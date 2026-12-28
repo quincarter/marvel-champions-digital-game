@@ -48,6 +48,22 @@ export function pickWordsOf(options: readonly ChoiceOption[], count: number): st
   return tPlural("choice.words.pickOption", count);
 }
 
+/**
+ * "Pick 1 card to discard", when every way of answering is known to discard what it picks; null when the action is not
+ * known. Confirm and the line that asks say the same thing with it.
+ */
+export function knownActionWords(state: GameState, choice: PendingChoice, deps: EngineDeps): string | null {
+  const least = confirmMinimum(choice);
+  if (choice.minSelections < 1 || isAcknowledgeOnly(choice) || !allCards(choice.options)) return null;
+  const sets =
+    choice.minSelections > 1
+      ? [choice.options.slice(0, choice.minSelections).map((o) => o.optionId)]
+      : choice.options.map((o) => [o.optionId]);
+  return sets.every((ids) => discardsPicks(state, choice, ids, deps))
+    ? tPlural("choice.words.pickDiscard", least)
+    : null;
+}
+
 export function confirmWordsOf(
   state: GameState,
   choice: PendingChoice,
@@ -60,11 +76,7 @@ export function confirmWordsOf(
   if (selected.length === 0 || missing > 0) {
     if (missing === 0) return commitLabelOf(choice);
     if (!allCards(choice.options)) return pickWordsOf(choice.options, missing);
-    const sets =
-      choice.minSelections > 1
-        ? [choice.options.slice(0, choice.minSelections).map((o) => o.optionId)]
-        : choice.options.map((o) => [o.optionId]);
-    const discards = sets.every((ids) => discardsPicks(state, choice, ids, deps));
+    const discards = knownActionWords(state, choice, deps) !== null;
     return tPlural(discards ? "choice.words.pickDiscard" : "choice.words.pick", missing);
   }
   if (choice.ordered) return t("choice.words.order");

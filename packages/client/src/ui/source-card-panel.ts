@@ -17,6 +17,7 @@ import type { ChoiceSourcePanel } from "../view/choice-source-panel.js";
 import type { Rect } from "../view/layout.js";
 import { instructionHeaderName } from "../view/choice-source.js";
 import { setupCallCopyFor } from "../campaign/story.js";
+import { askingText, COMPACT_SOURCE_HEIGHT } from "../view/choice-compact.js";
 import { sourceStripPlacement, type SourcePanelPlacement } from "../view/choice-source-panel-layout.js";
 import { RULES_TEXT_TABLE_LINES, ink, surface, typeRole, type TypeSpec } from "../tokens.js";
 import { noteHoverCard, noteHoverCardId } from "./card-hover-preview.js";
@@ -159,48 +160,68 @@ export function drawSourceCardPanel(
   return whole;
 }
 
-/** The asking card on one line, for a dock with no room for the strip: picture, name, a line of its text, tap to read. */
+const LINE_ART_HEIGHT = COMPACT_SOURCE_HEIGHT - 8;
+const LINE_ART_WIDTH = Math.round(LINE_ART_HEIGHT * 0.72);
+const LINE_NAME = { ...typeRole.rowTitle, size: 13 };
+
+/** Where the compact asking card's name and text start, and how wide the text under the name runs. */
+const lineColumn = (rect: Rect): { x: number; width: number } => {
+  const x = rect.x + 6 + LINE_ART_WIDTH + 8;
+  return { x, width: rect.x + rect.width - 8 - x };
+};
+
+function lineProbe(scene: Phaser.Scene, width: number): Phaser.GameObjects.Text {
+  return scene.add.text(0, 0, "", textStyle(typeRole.body, surface.ink.hex)).setWordWrapWidth(width);
+}
+
+/** The height the compact asking card needs to show all its text. */
+export function sourceCardLineHeight(scene: Phaser.Scene, rect: Rect, panel: ChoiceSourcePanel): number {
+  const name = scene.add.text(0, 0, panel.name, textStyle(LINE_NAME, surface.ink.hex));
+  const probe = lineProbe(scene, lineColumn(rect).width).setText(panel.rulesText);
+  const height = Math.ceil(name.height + probe.height) + 10;
+  name.destroy();
+  probe.destroy();
+  return Math.max(COMPACT_SOURCE_HEIGHT, height);
+}
+
+/**
+ * The asking card for a dock with no room for the strip: picture, name, as much of its text as `rect` holds (the part
+ * that asks first, see `askingText`), tap to read.
+ */
 export function drawSourceCardLine(
   scene: Phaser.Scene,
   rect: Rect,
   panel: ChoiceSourcePanel,
   onInspect: () => void,
+  actionStem: string | null,
 ): void {
   paintPanel(scene.add.graphics(), rect, "card", "rest");
-  const art: Rect = {
-    x: rect.x + 6,
-    y: rect.y + 4,
-    width: Math.round((rect.height - 8) * 0.72),
-    height: rect.height - 8,
-  };
+  const art: Rect = { x: rect.x + 6, y: rect.y + 4, width: LINE_ART_WIDTH, height: LINE_ART_HEIGHT };
   drawArt(scene, cardArt(scene).request(scene, panel.art), art, { fit: "contain" });
   const read = label(
     scene,
     rect.x + rect.width - 8,
-    rect.y + rect.height / 2,
+    rect.y + 6,
     t("choice.words.read"),
     typeRole.label,
     surface.ink.hex,
     ink.label,
-  ).setOrigin(1, 0.5);
-  const textX = art.x + art.width + 8;
-  const textWidth = Math.max(0, read.x - read.width - 8 - textX);
-  const name = scene.add.text(
-    textX,
-    rect.y + 5,
-    panel.name,
-    textStyle({ ...typeRole.rowTitle, size: 13 }, surface.ink.hex),
-  );
-  fitText(name, textWidth, 13);
+  ).setOrigin(1, 0);
+  const column = lineColumn(rect);
+  const name = scene.add.text(column.x, rect.y + 5, panel.name, textStyle(LINE_NAME, surface.ink.hex));
+  fitText(name, Math.max(0, read.x - read.width - 8 - column.x), 13);
+  const top = rect.y + 5 + name.height + 1;
+  const probe = lineProbe(scene, column.width);
+  const oneLine = probe.setText("Ag").height;
+  const twoLines = probe.setText("Ag\nAg").height;
+  const step = twoLines - oneLine;
+  const maxLines = Math.max(1, 1 + Math.floor((rect.y + rect.height - 3 - top - oneLine) / step));
+  const words = askingText(panel.rulesText, maxLines, (text) => probe.getWrappedText(text).length, actionStem);
+  probe.destroy();
   scene.add
-    .text(
-      textX,
-      rect.y + 5 + name.height + 1,
-      panel.rulesText,
-      textStyle(typeRole.body, surface.ink.hex, ink.secondary),
-    )
-    .setWordWrapWidth(textWidth)
-    .setMaxLines(1);
+    .text(column.x, top, words, textStyle(typeRole.body, surface.ink.hex, ink.secondary))
+    .setWordWrapWidth(column.width)
+    .setMaxLines(maxLines);
   const zone = scene.add
     .zone(rect.x, rect.y, rect.width, rect.height)
     .setOrigin(0, 0)

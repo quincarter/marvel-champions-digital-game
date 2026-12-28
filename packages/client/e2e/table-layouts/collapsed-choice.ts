@@ -98,6 +98,13 @@ export function collapsedChoiceSpec(layout: string): void {
         await keepLayoutIn(page, layout);
         await reach(page);
         const { tiles: options, onTable } = await waitFor(() => choicesShown(page), "the two choices", 15_000);
+        // The line that asks says what Confirm says, and the card's own part about it is on screen.
+        await waitFor(
+          async () => (await findVisibleText(page, "Pick 1 card to discard"))[0] ?? null,
+          "the line saying what is being picked",
+          15_000,
+        );
+        if (!onTable) expect((await findVisibleText(page, "discard an upgrade or support")).length).toBeGreaterThan(0);
         for (const rect of options) expect(rect.height).toBeGreaterThanOrEqual(44);
         if (!onTable) {
           const dock = (await villainDebugRect(page, "decisionDockRect"))!;

@@ -4,7 +4,7 @@ import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { startNowhereIsSafeGame } from "../store/dev-nowhere-is-safe-game.js";
 import { SessionStore } from "../store/session-store.js";
-import { confirmWordsOf } from "./choice-confirm-words.js";
+import { confirmWordsOf, knownActionWords } from "./choice-confirm-words.js";
 import { decisionLabel } from "./villain-walkthrough.js";
 
 describe("the docked Confirm's words on Nowhere is Safe", () => {
@@ -27,6 +27,11 @@ describe("the docked Confirm's words on Nowhere is Safe", () => {
   test("names the card it will discard once picked", () => {
     const foggy = choice.options.find((option) => option.label === "Foggy Nelson")!;
     expect(confirmWordsOf(state, choice, [foggy.optionId], name, POOL_DEPS)).toBe("Discard Foggy Nelson");
+  });
+
+  test("gives the line that asks the same words", () => {
+    expect(knownActionWords(state, choice, POOL_DEPS)).toBe("Pick 1 card to discard");
+    expect(knownActionWords(state, { ...choice, minSelections: 0 }, POOL_DEPS)).toBeNull();
   });
 
   test("a solo player is not told they pick as first player", () => {

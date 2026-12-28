@@ -6067,6 +6067,7 @@ export const en = {
   "choice.words.scroll": "scroll for more",
   "choice.words.hp": "HP {value}",
   "choice.words.threat": "{value} threat",
+  "choice.words.discardStem": "discard",
   "choice.words.read": "Read",
   "choice.confirmPicked": "Confirm — {title}",
   "tableScene.continue": "Tap a card to read it, anywhere else to continue",

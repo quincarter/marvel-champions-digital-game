@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { tileGrid, usualDockHeight } from "./choice-compact.js";
+import { askingText, tileGrid, usualDockHeight } from "./choice-compact.js";
 
 describe("the compact docked sheet", () => {
   const usual = usualDockHeight({ stackedSeat: false, sourceHeight: 94, options: 2 });
@@ -16,5 +16,28 @@ describe("the compact docked sheet", () => {
     expect(grid.scrolls).toBe(true);
     expect(grid.slots[1]!.x + grid.slots[1]!.width).toBeLessThanOrEqual(390);
     expect(tileGrid({ x: 0, y: 0, width: 400, height: 100 }, [48, 48], 2).scrolls).toBe(false);
+  });
+});
+
+describe("the asking card's text in the compact sheet", () => {
+  const counter = "When Revealed: Place 1 pursuit counter on Pursued by the Past.";
+  const asks = "Then, if it has any counters on it, discard an upgrade or support you control.";
+  const boost = "Boost: After this activation resolves, place 1 pursuit counter on Pursued by the Past.";
+  const text = `${counter} ${asks}\n${boost}`;
+  const linesOf = (words: string): number =>
+    words.split("\n").reduce((lines, paragraph) => lines + Math.ceil(paragraph.length / 50), 0);
+
+  test("is all there where it fits", () => {
+    expect(askingText(text, 6, linesOf, "discard")).toBe(text);
+  });
+
+  test("gives up the other paragraph, then the sentences before the one that asks", () => {
+    expect(askingText(text, 3, linesOf, "discard")).toBe(`${counter} ${asks}`);
+    expect(askingText(text, 2, linesOf, "discard")).toBe(`… ${asks}`);
+  });
+
+  test("stays as printed when the action is not known or no sentence says it", () => {
+    expect(askingText(text, 2, linesOf, null)).toBe(text);
+    expect(askingText(text, 2, linesOf, "exhaust")).toBe(text);
   });
 });

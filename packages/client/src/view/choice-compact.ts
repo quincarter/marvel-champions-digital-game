@@ -67,3 +67,29 @@ export function tileGrid(area: Rect, heights: readonly number[], columns: number
     scrolls,
   };
 }
+
+/**
+ * The asking card's text for `maxLines`: all of it where it fits. Else, where the engine says what is being done, the
+ * paragraph and whole sentences that say so (`actionStem`, "discard"), marked "…" for what went before; else as printed.
+ */
+export function askingText(
+  rulesText: string,
+  maxLines: number,
+  linesOf: (text: string) => number,
+  actionStem: string | null,
+): string {
+  if (linesOf(rulesText) <= maxLines || actionStem === null) return rulesText;
+  const stem = actionStem.toLocaleLowerCase();
+  const says = (text: string): boolean => text.toLocaleLowerCase().includes(stem);
+  const paragraph = rulesText.split(/\n+/).find(says);
+  if (paragraph === undefined) return rulesText;
+  if (linesOf(paragraph) <= maxLines) return paragraph;
+  const sentences = paragraph.split(/(?<=[.!?])\s+/);
+  const asks = sentences.findIndex(says);
+  if (asks <= 0) return paragraph;
+  // From the sentence that says it, with as many before it as still fit.
+  let from = asks;
+  const tail = (start: number): string => `${start > 0 ? "… " : ""}${sentences.slice(start).join(" ")}`;
+  while (from > 0 && linesOf(tail(from - 1)) <= maxLines) from--;
+  return tail(from);
+}

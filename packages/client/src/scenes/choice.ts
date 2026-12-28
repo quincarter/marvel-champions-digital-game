@@ -66,9 +66,9 @@ import {
   tileGrid,
   usualDockHeight,
 } from "../view/choice-compact.js";
-import { confirmWordsOf, pickWordsOf } from "../view/choice-confirm-words.js";
+import { confirmWordsOf, knownActionWords, pickWordsOf } from "../view/choice-confirm-words.js";
 import { STACKED_TITLE_MAX_SHEET_WIDTH } from "../view/choice-bar.js";
-import { drawSourceCardLine } from "../ui/source-card-panel.js";
+import { drawSourceCardLine, sourceCardLineHeight } from "../ui/source-card-panel.js";
 import {
   CHOICE_PEEK_STRIP,
   choicePeekBannerLayout,
@@ -2191,12 +2191,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     const x = sheet.x + COMPACT_INSET;
     const width = sheet.width - COMPACT_INSET * 2;
     let top = sheet.y + COMPACT_INSET;
-    if (sourcePanel) {
-      drawSourceCardLine(this, { x, y: top, width, height: COMPACT_SOURCE_HEIGHT }, sourcePanel, () =>
-        this.#inspectSource(sourcePanel),
-      );
-      top += COMPACT_SOURCE_HEIGHT + 4;
-    } else {
+    // Drawn last, once the choices have kept their sizes and the free height is known.
+    const sourceTop = top;
+    if (sourcePanel) top += COMPACT_SOURCE_HEIGHT + 4;
+    else {
       const title = this.add.text(
         x + 2,
         top,
@@ -2225,9 +2223,11 @@ export class ChoiceOverlay extends Phaser.Scene {
       shown.minSelections === shown.maxSelections
         ? shown.minSelections
         : `${shown.minSelections}–${shown.maxSelections}`;
+    const action = knownActionWords(game, choice, gameDeps());
     const instruction = [
       seat,
       special ??
+        action ??
         (shown.minSelections === shown.maxSelections
           ? pickWordsOf(shown.options, shown.minSelections)
           : t("choice.selectCount", { range })),
@@ -2245,6 +2245,22 @@ export class ChoiceOverlay extends Phaser.Scene {
     top += note.height + 4;
 
     const commitTop = sheet.y + sheet.height - COMPACT_COMMIT_HEIGHT - COMPACT_INSET;
+    if (sourcePanel) {
+      const rect: Rect = { x, y: sourceTop, width, height: COMPACT_SOURCE_HEIGHT };
+      const rows = Math.ceil(shown.options.length / this.#compactColumns(game, shown, width, shown.options.length));
+      const needs = rows * (COMPACT_TILE_MAX_HEIGHT + 4) - 4;
+      const free = Math.max(0, commitTop - 4 - top - needs - (choiceSheetNoteOf(game, choice, gameDeps()) ? 54 : 0));
+      const height = Math.min(sourceCardLineHeight(this, rect, sourcePanel), COMPACT_SOURCE_HEIGHT + free);
+      drawSourceCardLine(
+        this,
+        { ...rect, height },
+        sourcePanel,
+        () => this.#inspectSource(sourcePanel),
+        action ? t("choice.words.discardStem") : null,
+      );
+      note.y += height - COMPACT_SOURCE_HEIGHT;
+      top += height - COMPACT_SOURCE_HEIGHT;
+    }
     let area: Rect = { x, y: top, width, height: commitTop - top - 4 };
     area = this.#drawChoiceNote(area, choice);
     // A dock that cannot hold one whole tile opens the full sheet instead.
@@ -2254,6 +2270,12 @@ export class ChoiceOverlay extends Phaser.Scene {
       note.setText(`${t("choice.words.scroll")} · ${instruction}`);
     }
     this.#drawCommit(sheet, commitTop, choice);
+  }
+
+  /** Two tiles to a row where they fit and every one has a picture. */
+  #compactColumns(game: GameState, shown: PendingChoice, width: number, rows: number): 1 | 2 {
+    const pictured = shown.options.every((option) => optionArtOf(game, option.ref) !== null);
+    return rows > 1 && width >= COMPACT_TILE_MIN_WIDTH * 2 && pictured ? 2 : 1;
   }
 
   /** The options as tiles of picture and name, two to a row where they fit. A tap picks; a hold reads the card. */
@@ -2273,12 +2295,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         ? unavailableOptionReasons(game, choice.prompt.unavailable, gameDeps())
         : [];
     const rows = choiceRowsOf(shown, unavailable);
-    const columns =
-      rows.length > 1 &&
-      area.width >= COMPACT_TILE_MIN_WIDTH * 2 &&
-      shown.options.every((option) => optionArtOf(game, option.ref) !== null)
-        ? 2
-        : 1;
+    const columns = this.#compactColumns(game, shown, area.width, rows.length);
     const chars = Math.floor((area.width / columns - ROW_ART_INSET - 16) / (typeRole.rowTitle.size * 0.58));
     const texts = rows.map((row) => {
       if (row.kind === "unavailable") return wrapOptionLabel(`${row.label}\n${row.why}`, chars * 2);

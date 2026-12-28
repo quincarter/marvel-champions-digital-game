@@ -23,7 +23,7 @@ import { fitText, fitWrapped, McButton } from "../../../ui/widgets.js";
 import { cappedToggle, pickCapNoteOf } from "../../../view/capped-pick.js";
 import { villainHoverArea } from "../../../view/card-hover.js";
 import { cardName } from "../../../view/names.js";
-import { confirmWordsOf } from "../../../view/choice-confirm-words.js";
+import { confirmWordsOf, knownActionWords } from "../../../view/choice-confirm-words.js";
 import { canDeclineChoice, initialChoiceSelection } from "../../../view/choice-focus.js";
 import { choiceBackOutOf, type ChoiceBackOut } from "../../../view/choice-back-out.js";
 import { sheetIsCovered, choiceSheetKey } from "../../../view/choice-sheet-sync.js";
@@ -481,7 +481,9 @@ export class PlaySheetOverlay extends Phaser.Scene {
     const source = choiceSourceOf(game, question.choice)?.instanceId ?? null;
     const prompt = question.local?.title ?? promptTitleOf(question.choice.prompt, gameDeps(), question.choice, game);
     const card = source ? cardOf(game, source)?.name : null;
-    return { title: card ?? prompt, prompt: card ? prompt : "", source };
+    // A known action says what is being picked for; "choose a target" does not.
+    const action = question.local ? null : knownActionWords(game, question.choice, gameDeps());
+    return { title: card ?? prompt, prompt: action ?? (card ? prompt : ""), source };
   }
 
   /** The table is in view: a slim bar at the foot keeps the question and the way back. */
@@ -570,10 +572,12 @@ export class PlaySheetOverlay extends Phaser.Scene {
     }
   }
 
-  /** In the villain phase Confirm says what is missing or what it will do; elsewhere it is plain. */
+  /** In the villain phase, or for a known action, Confirm says what is missing or what it will do; else it is plain. */
   #confirmWords({ choice, local }: Question): string {
     const game = appSession().store.state.game;
-    if (!game || local || !this.scene.isActive(SCENES.villainPhase)) return t("choice.confirm");
+    if (!game || local) return t("choice.confirm");
+    if (!this.scene.isActive(SCENES.villainPhase) && !knownActionWords(game, choice, gameDeps()))
+      return t("choice.confirm");
     const nameOf = (option: ChoiceOption): string =>
       option.ref.kind === "card" ? cardName(game, option.ref.instanceId) : option.label;
     return confirmWordsOf(game, choice, this.#selected, nameOf, gameDeps());

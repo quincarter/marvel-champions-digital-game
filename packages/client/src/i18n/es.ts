@@ -6166,6 +6166,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "choice.words.scroll": "desliza para ver más",
   "choice.words.hp": "PG {value}",
   "choice.words.threat": "{value} de amenaza",
+  "choice.words.discardStem": "descart",
   "choice.words.read": "Leer",
   "choice.confirmPicked": "Confirmar — {title}",
   "tableScene.continue": "Toca una carta para leerla, o en otro sitio para continuar",
