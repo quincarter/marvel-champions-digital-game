@@ -6,7 +6,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { clickText, focusRect, hasText, settle, trackPageErrors, waitFor } from "../helpers.js";
 import { installPad, PAD, padTap, padWake } from "../pad-e2e-helpers.js";
-import { gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
+import { findVisibleText, gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
 import { cardRect, centre, expectOnScreen, finger } from "./shared.js";
 
 /** A layout's way of opening the app, and its own name for the screenshots. */
@@ -291,6 +291,37 @@ export function heldPickTests(layout: Layout): void {
   discardAt(layout, "bunker", { width: 768, height: 1024 });
   peekAt(layout, { width: 768, height: 1024 });
   peekAt(layout, { width: 1024, height: 768 });
+
+  test.describe("a large tablet by touch", () => {
+    test.use({ hasTouch: true, viewport: { width: 1366, height: 1024 } });
+
+    test("looks past the held row with Peek and comes back with its pick", async ({ page }) => {
+      test.setTimeout(150_000);
+      const errors = trackPageErrors(page);
+      await layout.keep(page);
+      await open(page, "cost");
+      const hand = await handOf(page);
+      const tap = async (rect: Rect) => {
+        const at = centre(rect);
+        await page.touchscreen.tap(at.x, at.y);
+        await ready(page);
+      };
+      const card = await cardRect(page, hand[0]!);
+      await tap({ ...card, height: (card.height * 2) / 3 });
+      expect(await picked(page)).toEqual([hand[0]]);
+      const [peek] = await findVisibleText(page, "Peek");
+      expect(peek, "Peek is offered to a touch screen at this width").toBeDefined();
+      // A found word's x and y are its middle.
+      await tap({ x: peek!.x, y: peek!.y, width: 0, height: 0 });
+      await waitFor(async () => (await stop(page, "peek-back")) !== null, "the peek banner");
+      await shot(page, layout.name, "peek");
+      expect(await pending(page), "peeking answers nothing").toBe("chooseCostCards");
+      await tap((await stop(page, "peek-back"))!);
+      await waitFor(async () => (await stop(page, "confirm")) !== null, "the question back");
+      expect(await picked(page)).toEqual([hand[0]]);
+      expect(errors).toEqual([]);
+    });
+  });
 
   test("the asking identity is shown large on the side that asks", async ({ page }) => {
     test.setTimeout(150_000);

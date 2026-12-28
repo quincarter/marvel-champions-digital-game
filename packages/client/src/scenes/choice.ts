@@ -57,8 +57,7 @@ import {
   heldBlockedOf,
   heldConfirmLabelOf,
   heldEnough,
-  heldForAsker,
-  heldKindOf,
+  heldHereOf,
   heldPickLinesOf,
   heldTitleOf,
   withinTotal,
@@ -1304,7 +1303,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       boardScene?.dropTableAsk();
       // The banner keeps the words of the question it stepped aside from, the hand's own where the hand asks it.
       const lifted =
-        boardScene?.looseCardsShown() && heldForAsker(state.game, choice, sourcePanel?.instanceId ?? null)
+        boardScene?.looseCardsShown() && heldHereOf(state.game, choice, sourcePanel?.instanceId ?? null)
           ? heldTitleOf(choice)
           : null;
       const question = choiceHeaderOf(
@@ -2843,8 +2842,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const local = this.#localNow();
     // The Board knows the decision as the game asks it, which a payment's own tiles are not.
     const asked = local || !game.pendingChoice ? key : choiceSheetKey(game.pendingChoice);
-    const own = local ? null : heldKindOf(choice.prompt);
-    const kind = own && heldForAsker(game, choice, source?.instanceId ?? null) ? own : null;
+    const kind = local ? null : heldHereOf(game, choice, source?.instanceId ?? null);
     // Only a table of loose cards holds the hand large for a card's question: elsewhere it is asked as it was.
     const lifts = kind === "discard" || (kind !== null && board.looseCardsShown() && board.takesTableAsk(asked, true));
     if (!may || !board.takesTableAsk(asked, lifts)) return board.askOnTable(asked, null);
@@ -2953,7 +2951,6 @@ export class ChoiceOverlay extends Phaser.Scene {
     };
     const { width, height } = this.scale.gameSize;
     const formFactor = formFactorFor(width, height);
-    const desktop = formFactor === "desktop";
     const small = formFactor === "phone" || formFactor === "phoneLandscape";
     // The hand held large has room for all three answers at once, as the sheet does.
     const lift =
@@ -2980,10 +2977,8 @@ export class ChoiceOverlay extends Phaser.Scene {
             },
             decline: decline && { label: decline.label, onClick: decline.onClick },
             back: backOut,
-            // A touch table has no key to look past the row with: the popup's own control, as it words it.
-            peek: desktop
-              ? null
-              : { label: choicePeekLabel(small), onClick: () => void (answers() && this.#setPeek(key)) },
+            // Looking past the row has a button at every size, as the popup had: the popup's own control and words.
+            peek: { label: choicePeekLabel(small), onClick: () => void (answers() && this.#setPeek(key)) },
             placed: (rects: { confirm: Rect | null; decline: Rect | null }) => {
               if (rects.confirm) this.#focusRects.set(choiceFocusKey({ kind: "confirm" }), rects.confirm);
               if (rects.decline) this.#focusRects.set(choiceFocusKey({ kind: "decline" }), rects.decline);

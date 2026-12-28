@@ -31,6 +31,19 @@ export function heldKindOf(prompt: ChoicePrompt): HeldKind | null {
 }
 
 /**
+ * The kind of held-hand question this is where the hand is held for it: one about the hand alone, and not one the popup
+ * keeps because of who asks or when. The question and its peek banner both ask this, so their words agree.
+ */
+export function heldHereOf(
+  state: GameState,
+  choice: Pick<PendingChoice, "prompt" | "playerId">,
+  source: InstanceId | null,
+): HeldKind | null {
+  const kind = heldKindOf(choice.prompt);
+  return kind && heldForAsker(state, choice, source) ? kind : null;
+}
+
+/**
  * False for a discard the popup keeps: one an effect asks in the villain phase, and one that another player's card asks,
  * as an effect or as a cost (each player's share of it). The hand lifts for the player's own turn and their own cards;
  * what comes at them from elsewhere is asked as it was. A cost of their own card lifts in any phase.
@@ -61,7 +74,9 @@ export function heldLeastOf(choice: Pick<PendingChoice, "prompt" | "minSelection
 
 /**
  * Whether the hand's commit may send `picked` cards: never none (going on with none is Decline's, or Nevermind's), and
- * never short of the cost. The button, the keys and the pad all ask this.
+ * never short of a cost that asks a number of cards. A cost that asks a combined value instead ("a combined resource
+ * cost of 3 or more") carries no number here: one card enables the commit, and a pick short of the value backs out of
+ * the ability, as from the popup. The button, the keys and the pad all ask this.
  */
 export function heldEnough(choice: Pick<PendingChoice, "prompt" | "minSelections">, picked: number): boolean {
   return picked >= Math.max(1, heldLeastOf(choice));
@@ -133,8 +148,8 @@ export function heldPickLinesOf(
   else if (least === most) lines.push(t("handPick.ready"));
   if (most > least) {
     lines.push(t("handPick.picked", { picked, max: most }));
-    if (picked === most && most > 1 && most < choice.options.length) lines.push(t("handPick.full"));
   }
+  if (picked === most && most > 1 && most < choice.options.length) lines.push(t("handPick.full"));
   const limit = maxTotalOf(choice);
   if (limit) {
     lines.push(t("handPick.total", { total: cardTotalOf(limit, selected), atMost: limit.atMost }));

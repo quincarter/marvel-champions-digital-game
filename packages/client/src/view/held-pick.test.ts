@@ -5,6 +5,7 @@ import {
   heldEnough,
   heldConfirmLabelOf,
   heldForAsker,
+  heldHereOf,
   heldKindOf,
   heldLeastOf,
   heldPickLinesOf,
@@ -97,7 +98,7 @@ describe("the count the panel says", () => {
   it("counts down what is owed", () => {
     const exactly = choice({ minSelections: 2, maxSelections: 2 });
     expect(heldPickLinesOf(exactly, [])).toEqual(["2 more to pick"]);
-    expect(heldPickLinesOf(exactly, ["a", "b"])).toEqual(["that is enough to go on"]);
+    expect(heldPickLinesOf(exactly, ["a", "b"])).toEqual(["that is enough to go on", "take one back to pick another"]);
   });
 
   it("says how many of the most are picked, and how to change a full pick", () => {
@@ -189,5 +190,25 @@ describe("the fewest a confirm may send", () => {
       maxSelections: 1,
     });
     expect([...heldBlockedOf(capped, offered, ["a"], hand).keys()]).toEqual(["d"]);
+  });
+});
+
+describe("whether the hand is held for a question", () => {
+  const state = { step: { phase: "player" }, instances: { s: { controllerId: "p1" } } } as unknown as GameState;
+  const asked = (prompt: PendingChoice["prompt"]) => choice({ prompt, playerId: "p1" as PlayerId });
+  const source = "s" as InstanceId;
+
+  it("is for a pick from one's own hand", () => {
+    expect(heldHereOf(state, asked(choice({}).prompt), source)).toBe("cards");
+  });
+
+  it("is not for a discard that any player's hand may pay, so no words say it comes from yours", () => {
+    const anyHand = { kind: "chooseTarget", slot: "d", abilityId: null, purpose: "discard" } as const;
+    expect(heldHereOf(state, asked(anyHand), source)).toBeNull();
+  });
+
+  it("is not for a discard another player's card asks", () => {
+    const thrown = { kind: "chooseTarget", slot: "d", abilityId: null, purpose: "discard", ownHand: true } as const;
+    expect(heldHereOf(state, choice({ prompt: thrown, playerId: "p2" as PlayerId }), source)).toBeNull();
   });
 });
