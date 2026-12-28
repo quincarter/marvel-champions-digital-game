@@ -99,7 +99,6 @@ import {
   resetHoverCards,
 } from "../ui/card-hover-preview.js";
 import { villainHoverArea } from "../view/card-hover.js";
-import { formFactorFor } from "../view/layout.js";
 import { floatingThemeSlot } from "../view/theme-button.js";
 import { McScrollRegion } from "../ui/scroll-region.js";
 import { VariableListScroll } from "../view/variable-list-scroll.js";
@@ -251,7 +250,7 @@ export class SetupDealScene extends Phaser.Scene {
   #bodyScroll = new VariableListScroll();
   /** The Card size factor this draw uses (`cardSizeFactor`; 1 for Fit to screen). */
   #cardScale = 1;
-  /** The desktop hover popover over the hand and the revealed setup card (`ui/card-hover-preview.ts`); takes no input. */
+  /** The mouse hover popover over the hand and the revealed setup card (`ui/card-hover-preview.ts`); takes no input. */
   #hover: HoverPreview | null = null;
   /** How far the body is scrolled, for the hover rects noted in content space; 0 when it is not in a scroll region. */
   #bodyShift = 0;
@@ -334,7 +333,7 @@ export class SetupDealScene extends Phaser.Scene {
       covers: () => [choiceDock(), peekBanner()],
       area: (pointer) => {
         const { width, height } = this.scale.gameSize;
-        // Desktop and mouse only, and nothing over the scene except a choice docked beside it or tucked into its
+        // A mouse only, and nothing over the scene except a choice docked beside it or tucked into its
         // banner.
         const overlays = Object.values(SCENES).filter(
           (key) =>
@@ -346,7 +345,6 @@ export class SetupDealScene extends Phaser.Scene {
             this.scene.isActive(key),
         );
         return villainHoverArea({
-          formFactor: formFactorFor(width, height),
           mouse: isMousePointer(pointer),
           scale: appSession().settings.cardHoverScale,
           overlays,
@@ -396,7 +394,7 @@ export class SetupDealScene extends Phaser.Scene {
         this.scene.isActive(SCENES.seatMove) ||
         this.scene.isActive(SCENES.inspect),
       onIntent: (intent: GamepadIntent) => this.#onIntent(intent),
-      // Hold Y (or E) enlarges the focused card as the desktop hover does; a tap still opens Inspect.
+      // Hold Y (or E) enlarges the focused card as the mouse hover does; a tap still opens Inspect.
       onInspectZoom: (zooming: boolean) => this.#setZoom(zooming),
       zoomEnabled: () => cardHoverFactor(appSession().settings.cardHoverScale) !== null,
     };

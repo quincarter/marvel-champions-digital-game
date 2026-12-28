@@ -698,7 +698,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
      */
     this.scale.on("resize", onResize, this);
 
-    // The desktop hover popover over the phase's own cards (the enemy, the revealed card, the interrupt card, the
+    // The mouse hover popover over the phase's own cards (the enemy, the revealed card, the interrupt card, the
     // recap's thumbnails), as on the table: the cards' rects are noted as they are drawn (`noteHoverCard`). The first
     // draw, which `store.subscribe` above already ran, noted them: a reset here emptied them.
     this.#hover = new HoverPreview(this, {
@@ -725,7 +725,6 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             this.scene.isActive(key),
         );
         return villainHoverArea({
-          formFactor: formFactorFor(width, height),
           mouse: isMousePointer(pointer),
           scale: appSession().settings.cardHoverScale,
           overlays,
@@ -3388,7 +3387,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           this.scene.launch(SCENES.inspect, { instanceId: boost.instanceId });
         };
         bindHoldTarget(this, zone, { key: boost.instanceId as string, onTap: openInspect, onInspect: openInspect });
-        // The desktop hover popover, as on every other card picture this screen draws.
+        // The mouse hover popover, as on every other card picture this screen draws.
         noteHoverCard(this, boost.instanceId, slot.art);
       }
 
@@ -4161,6 +4160,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const peekStrip = this.#encounterStrip(reveal, game, viewer);
     const gate = this.#gate(game, viewer, peekStrip?.current ?? this.#walkthrough.activation?.enemyInstanceId ?? null);
     addPressShield(this, layout.banner);
+    this.#boardScene()?.setVillainPeekBanner(layout.banner);
     if (inline || gate) addPressShield(this, footer);
     const panelsFrom = this.children.list.length;
     const stops = new Map<string, FocusStop>();

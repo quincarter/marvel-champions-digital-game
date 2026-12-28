@@ -31,6 +31,7 @@
  */
 import type { Command, GameEvent, GameState, InstanceId, PlayerId, ZoneId } from "@mc/engine";
 import type { BackOutTrailEntry } from "./back-out.js";
+import { t, type MessageKey } from "../i18n/translate.js";
 
 /** The commands that start a move of the hero's own; `resolveChoice`s after one belong to it. */
 const MOVE_COMMAND_TYPES: ReadonlySet<Command["type"]> = new Set([
@@ -426,7 +427,8 @@ export type UndoOffer =
       readonly command: Command;
       readonly revealed?: true;
     }
-  | { readonly kind: "unavailable"; readonly reason: string }
+  /** `reason` is a message key, worded where it is drawn so it follows a change of language. */
+  | { readonly kind: "unavailable"; readonly reason: MessageKey }
   /** A seated guest's Undo (#881): it asks the host, who decides; nothing is rewound here. */
   /**
    * A seated guest's Undo goes to the host's device. `own`: the room lets each player take back their own moves
@@ -436,13 +438,13 @@ export type UndoOffer =
 
 /** Says why nothing earlier can be undone, the reason the disabled Undo button shows. */
 export const UNDO_REASONS = {
-  nothing: "Nothing to undo this turn",
-  revealed: "Can't undo: something was drawn, revealed or random",
-  otherPlayer: "Can't undo another player's move",
-  boundary: "Can't undo past the start of the turn",
+  nothing: "undo.reason.nothing",
+  revealed: "undo.reason.revealed",
+  otherPlayer: "undo.reason.otherPlayer",
+  boundary: "undo.reason.boundary",
   /** A payment, a choice of cost or target, a sheet: Escape / Cancel closes it, Undo waits. */
-  selecting: "Finish or cancel what you're doing first",
-} as const;
+  selecting: "undo.reason.selecting",
+} as const satisfies Record<string, MessageKey>;
 
 /**
  * Whether Undo applies right now for `perspectiveId`, and what it would rewind to. Null when the button has no
@@ -502,19 +504,21 @@ export function undoneSummary(command: Command, cardName: (id: InstanceId) => st
   switch (command.type) {
     case "playCard":
     case "useAbility":
-      return `${command.type === "playCard" ? "played" : "used"} ${cardName(command.cardInstanceId)}`;
+      return t(command.type === "playCard" ? "undo.did.played" : "undo.did.used", {
+        card: cardName(command.cardInstanceId),
+      });
     case "basicAttack":
-      return "attack";
+      return t("undo.did.attack");
     case "basicThwart":
-      return "thwart";
+      return t("undo.did.thwart");
     case "basicRecover":
-      return "recover";
+      return t("undo.did.recover");
     case "changeForm":
-      return "change of form";
+      return t("undo.did.changeForm");
     case "endTurn":
-      return "end turn";
+      return t("undo.did.endTurn");
     default:
-      return "last move";
+      return t("undo.did.lastMove");
   }
 }
 

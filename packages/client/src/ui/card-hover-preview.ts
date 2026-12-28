@@ -1,5 +1,5 @@
 /**
- * The desktop card hover popover: rest a mouse on a card and see it larger beside the pointer, with the state it is
+ * The card hover popover: rest a mouse on a card and see it larger beside the pointer, with the state it is
  * in (exhausted, damage, threat, counters, attachments). A scene that shows cards creates one, feeds it after each
  * draw, and destroys it on shutdown: the Board for the table (`scenes/board.ts`), the villain phase for its own cards
  * (`scenes/villain-phase.ts`). Nothing here changes the game.
@@ -64,6 +64,8 @@ import {
   villainHoverArea,
   hoverPlacement,
   hoverRoomBeside,
+  hoverRoomFor,
+  hoverSizeOverBand,
   hoverStateLines,
   keepsHoverThroughDraw,
   rectContains,
@@ -71,9 +73,9 @@ import {
   type Size,
 } from "../view/card-hover.js";
 import { cardInspectModel, inspectModel, type InspectModel } from "../view/inspect-model.js";
-import { formFactorFor, type Rect } from "../view/layout.js";
+import type { Rect } from "../view/layout.js";
 import { zoomPlacement } from "../view/inspect-hold.js";
-import { peekCardSize, peekPlacement } from "../view/long-press-peek.js";
+import { peekCardSize, peekPlacement, peekReadable } from "../view/long-press-peek.js";
 import { tableGame } from "../view/table-game.js";
 import { canvasHidden } from "../dom/canvas-hidden.js";
 import { fillCardShape, strokeCardShape } from "./card-frame.js";
@@ -83,6 +85,10 @@ const HOVER_DEPTH = 2000;
 const STRIP_GAP = 6;
 /** A card back's shape, for a popover whose scan has not arrived. */
 const BACK_SHAPE: Rect = { x: 0, y: 0, width: 69, height: 100 };
+/** The least part of its size a facedown pile's card back is shrunk to for its caption: it says less than the words. */
+const HOVER_BACK_LEAST = 0.2;
+/** The width a facedown pile's caption wraps at under a back shrunk narrower than it for a short room. */
+const HOVER_CAPTION_WIDTH = 320;
 /** The scheme's threat meter under a scheme's popover: the board's own, a little taller to read at a glance. */
 const METER_HEIGHT = 26;
 /** The health plate a defend option's picture previews (#298): as tall as the table's own, so its numbers read. */
@@ -181,8 +187,8 @@ const COVERING_SCENES: readonly string[] = [
 ];
 
 /**
- * The popover's area for a whole-screen scene (the deck screens, Rules, the Aftermath picker): the whole screen on a
- * desktop with a mouse, and nothing while a covering scene (Inspect, Settings, a confirm) is running over this one.
+ * The popover's area for a whole-screen scene (the deck screens, Rules, the Aftermath picker): the whole screen for
+ * a mouse, and nothing while a covering scene (Inspect, Settings, a confirm) is running over this one.
  * `beneath` names covering scenes that sit under this one (Pause under Rules); `blocked` adds the scene's own modals.
  */
 export function screenHoverArea(
@@ -196,7 +202,6 @@ export function screenHoverArea(
     (key) => key !== scene.scene.key && !options.beneath?.includes(key) && scene.scene.manager.isActive(key),
   );
   return villainHoverArea({
-    formFactor: formFactorFor(width, height),
     mouse: isMousePointer(pointer),
     scale: appSession().settings.cardHoverScale,
     overlays,
@@ -228,6 +233,12 @@ export class HoverPreview {
   #pendingId: string | null = null;
   /** The rect of the picture `#candidate` last found, for the popover's size: one card can be shown in several places. */
   #candidateRect: Rect | null = null;
+  /** The picture the pointer is on, whatever kind it is (a card in play, a plain card, a facedown pile). */
+  #under: Rect | null = null;
+  /** The card's own rect when `#under` is the row or panel it is drawn in (`sizeRects`). */
+  #shape: Rect | null = null;
+  /** The room the shown popover was sized for, or null for a pinned one. */
+  #builtRoom: Rect | null = null;
   /** The health preview noted with that picture (a defend option's), if any. */
   #candidateHp: HoverHpPreview | null = null;
   #timer: Phaser.Time.TimerEvent | null = null;
@@ -374,7 +385,8 @@ export class HoverPreview {
 
   #showPinned(instant: boolean): void {
     const target = this.#pinned?.() ?? null;
-    if (!target) {
+    // A Peek with no room to read it in, once what is drawn over the area is taken off, shows nothing: Inspect opens.
+    if (!target || (target.at && !peekReadable(target.at, this.#room(target.area)))) {
       this.#clear();
       return;
     }
@@ -460,7 +472,7 @@ export class HoverPreview {
     const area = pointer ? this.#area() : null;
     // A draw that destroyed the popover (the Board's, a Phaser-drawn sheet's) rebuilds it: nothing to compare.
     if (!pointer || !visual || !visual.active || !area || this.#pendingId !== null) return false;
-    const candidate = this.#candidate(pointer, area);
+    const candidate = this.#cardAt(pointer, area);
     const slot = candidate === null ? null : slotOfHoverKey(candidate);
     const plain = slot === null ? undefined : this.deps.cardIds?.().get(slot);
     const source = plain ? this.#plainSource(plain.cardId, plain.face, plain.art, plain.card) : null;
@@ -469,7 +481,7 @@ export class HoverPreview {
       shownKey: this.#shownId,
       candidateKey: candidate,
       shownSignature: this.#shownPlain,
-      signatureNow: plain && source ? this.#plainSignature(source, plain, this.#room(area)) : null,
+      signatureNow: plain && source ? this.#plainSignature(source, plain, this.#roomAtPointer(area)) : null,
     });
     if (keep) this.#place(pointer, area);
     return keep;
@@ -572,6 +584,25 @@ export class HoverPreview {
     return this.#covers().reduce(hoverRoomBeside, area);
   }
 
+  /** `#room` for the card under the pointer, or null when a popover there would be no larger than the card. */
+  #roomToEnlarge(area: Rect): Rect | null {
+    const room = this.#room(area);
+    return this.#under ? hoverRoomFor(this.scene.scale.gameSize, room, this.#under, this.#shape ?? this.#under) : room;
+  }
+
+  /** Where the popover of the card under the pointer is sized and placed (`#cardAt` found it has room). */
+  #roomAtPointer(area: Rect): Rect {
+    return this.#roomToEnlarge(area) ?? this.#room(area);
+  }
+
+  /** `#candidate`, or null too when its popover could not be drawn larger than it already is. */
+  #cardAt(pointer: Phaser.Input.Pointer, area: Rect): string | null {
+    this.#under = null;
+    this.#shape = null;
+    const id = this.#candidate(pointer, area);
+    return id !== null && this.#roomToEnlarge(area) ? id : null;
+  }
+
   /** The popover's key for the card the pointer is resting on, or null: outside the area, not over a card, or something else drawn on top. */
   #candidate(pointer: Phaser.Input.Pointer, area: Rect): string | null {
     const { x, y } = pointer;
@@ -586,12 +617,17 @@ export class HoverPreview {
     const piles = this.deps.facedown?.() ?? [];
     if (piles.length > 0) {
       const pile = hoverCandidateAt(x, y, new Map(piles.map((entry) => [entry.key, entry.rect])), topmost);
-      if (pile !== null) return pile;
+      if (pile !== null) {
+        this.#under = piles.find((entry) => entry.key === pile)!.rect;
+        return pile;
+      }
     }
     const found = this.#gameCardAt(x, y, topmost);
     if (found !== null) {
       const { id, rect } = found;
       this.#candidateRect = rect;
+      this.#under = rect;
+      this.#shape = this.deps.sizeRects?.().get(id) ?? null;
       this.#candidateHp = found.hp ?? null;
       // The Hero card popover and Villain card popover settings turn those two kinds off.
       const game = tableGame(appSession().store.state.game);
@@ -604,9 +640,11 @@ export class HoverPreview {
     const plain = this.deps.cardIds?.();
     if (!plain) return null;
     const slot = hoverCardIdAt(x, y, plain, topmost);
-    const cardId = slot === null ? undefined : plain.get(slot)?.cardId;
-    if (slot === null || cardId === undefined) return null;
-    const type = (plain.get(slot)?.card ?? hoverCardOf(cardId))?.type;
+    const at = slot === null ? undefined : plain.get(slot);
+    if (slot === null || at === undefined) return null;
+    const { cardId } = at;
+    this.#under = at;
+    const type = (at.card ?? hoverCardOf(cardId))?.type;
     if (!hoverKindShown(type ? { type } : undefined, settings)) return null;
     return hoverKeyOfCardId(slot);
   }
@@ -631,7 +669,7 @@ export class HoverPreview {
 
   #update(pointer: Phaser.Input.Pointer, instant: boolean): void {
     const area = this.#area();
-    const id = area ? this.#candidate(pointer, area) : null;
+    const id = area ? this.#cardAt(pointer, area) : null;
     if (!area || id === null) {
       this.#suppressed = null;
       this.#artWait = null;
@@ -641,7 +679,9 @@ export class HoverPreview {
     if (id === this.#suppressed) return;
     this.#suppressed = null;
     if (id === this.#shownId) {
-      this.#place(pointer, area);
+      // Another picture of the same card (the recap's thumbnails) leaves other room beside it: sized for that one.
+      if (this.#builtRoom && !sameRects([this.#builtRoom], [this.#roomAtPointer(area)])) this.#rebuild();
+      else this.#place(pointer, area);
       return;
     }
     if (id === this.#pendingId) return;
@@ -660,7 +700,7 @@ export class HoverPreview {
     // The picture is asked for once the pointer has rested a moment, so a sweep across a row asks for nothing.
     this.#timer = this.scene.time.delayedCall(HOVER_PREFETCH_MS, () => {
       const now = this.#area();
-      if (now) this.#prefetch(id, this.#room(now));
+      if (now) this.#prefetch(id, this.#roomAtPointer(now));
       this.#timer = this.scene.time.delayedCall(HOVER_DELAY_MS - HOVER_PREFETCH_MS, () => this.#show(id));
     });
   }
@@ -742,14 +782,14 @@ export class HoverPreview {
     this.#timer = null;
     const pointer = this.#pointer;
     const area = this.#area();
-    if (this.#destroyed || !pointer || !area || pointer.isDown || this.#candidate(pointer, area) !== id) {
+    if (this.#destroyed || !pointer || !area || pointer.isDown || this.#cardAt(pointer, area) !== id) {
       this.#clear();
       return;
     }
     if (!instant && this.#stillHeld(id)) return;
     const pile = this.deps.facedown?.().find((entry) => entry.key === id);
     if (pile) {
-      const built = this.#buildFacedown(pile, this.#room(area));
+      const built = this.#buildFacedown(pile, this.#roomAtPointer(area));
       if (!instant && this.#holdForArt(id, built)) {
         built.container.destroy();
         return;
@@ -757,6 +797,7 @@ export class HoverPreview {
       this.#pendingId = null;
       this.#shownId = id;
       this.#adopt(built);
+      this.#builtRoom = this.#roomAtPointer(area);
       this.#place(pointer, area);
       this.#fadeIn(built.container, instant);
       return;
@@ -767,8 +808,8 @@ export class HoverPreview {
     const built = !rect
       ? null
       : plain
-        ? this.#buildPlain(plain.cardId, plain.face, rect, this.#room(area), plain.art, plain.card)
-        : this.#build(id as InstanceId, rect, this.#room(area), this.#candidateHp);
+        ? this.#buildPlain(plain.cardId, plain.face, rect, this.#roomAtPointer(area), plain.art, plain.card)
+        : this.#build(id as InstanceId, rect, this.#roomAtPointer(area), this.#candidateHp);
     if (!built) {
       this.#clear();
       return;
@@ -781,6 +822,7 @@ export class HoverPreview {
     this.#shownId = id;
     this.#shownPlain = "signature" in built ? (built.signature as string) : null;
     this.#adopt(built);
+    this.#builtRoom = this.#roomAtPointer(area);
     this.#place(pointer, area);
     this.#fadeIn(built.container, instant);
   }
@@ -796,7 +838,7 @@ export class HoverPreview {
   }
 
   #place(pointer: Phaser.Input.Pointer, area: Rect): void {
-    const at = hoverPlacement({ x: pointer.x, y: pointer.y }, this.#size, this.#room(area));
+    const at = hoverPlacement({ x: pointer.x, y: pointer.y }, this.#size, this.#roomAtPointer(area));
     this.#visual?.setPosition(at.x, at.y);
     this.#coverDom();
   }
@@ -821,6 +863,7 @@ export class HoverPreview {
     this.#pendingId = null;
     this.#shownId = null;
     this.#shownPlain = null;
+    this.#builtRoom = null;
     // Already gone when a Board draw destroyed the scene's children; destroying twice is a no-op.
     this.#visual?.destroy();
     this.#visual = null;
@@ -903,7 +946,7 @@ export class HoverPreview {
     const meterHeight = hp ? HP_PLATE_HEIGHT + 14 : scheme ? METER_HEIGHT + 14 : 0;
     // The card's icons and whether they count now, as read-only lines at the foot of the band (#1518). Not on a Peek.
     const iconRows = this.#peekAt ? [] : hoverIconLines(model.icons);
-    const icons =
+    let icons =
       iconRows.length > 0 ? this.#iconBlock(iconRows, lines.length > 0 || meterHeight > 0 ? 0 : HOVER_ICON_PAD) : null;
     let iconsHeight = icons ? icons.layout(size.width) : 0;
     // Long-press Peek (#1117) is sized around the finger, card and band together, and never by the hover setting.
@@ -925,31 +968,36 @@ export class HoverPreview {
         strip.setWordWrapWidth(Math.max(1, size.width - 20));
       }
       stripHeight = strip.height + 14;
-    } else if (!peekAt && (scheme || hp || iconsHeight > 0) && lines.length === 0) {
-      const room: Rect = { ...area, height: Math.max(1, area.height - meterHeight - iconsHeight - STRIP_GAP) };
-      const fitted = hoverCardSize(drawn, aspect, scale, room);
-      if (fitted.width < size.width) {
-        size = fitted;
-        iconsHeight = icons ? icons.layout(size.width) : 0;
+    } else if (!peekAt && (lines.length > 0 || meterHeight > 0 || iconsHeight > 0)) {
+      if (lines.length > 0) {
+        strip = this.scene.add.text(
+          0,
+          0,
+          lines.join("  ·  "),
+          textStyle({ ...typeRole.body, size: 18, weight: 700 }, surface.paper.hex),
+        );
       }
-    }
-    if (!peekAt && lines.length > 0) {
-      strip = this.scene.add.text(0, 0, lines.join("  ·  "), {
-        ...textStyle({ ...typeRole.body, size: 18, weight: 700 }, surface.paper.hex),
-        wordWrap: { width: Math.max(1, size.width - 20) },
-      });
-      stripHeight = strip.height + 14;
-      const room: Rect = {
-        ...area,
-        height: Math.max(1, area.height - stripHeight - meterHeight - iconsHeight - STRIP_GAP),
+      const bandHeight = (width: number): number => {
+        strip?.setWordWrapWidth(Math.max(1, width - 20));
+        stripHeight = strip ? strip.height + 14 : 0;
+        iconsHeight = icons ? icons.layout(width) : 0;
+        return stripHeight + meterHeight + iconsHeight + STRIP_GAP;
       };
-      const fitted = hoverCardSize(drawn, aspect, scale, room);
-      if (fitted.width < size.width) {
-        size = fitted;
-        strip.setWordWrapWidth(Math.max(1, size.width - 20));
-        stripHeight = strip.height + 14;
-        iconsHeight = icons ? icons.layout(size.width) : 0;
+      let fitted = hoverSizeOverBand(size, bandHeight, area);
+      if (!fitted && icons) {
+        // No room for the icons' lines under a card still worth reading: Inspect has them, and the card prints them.
+        for (const object of icons.objects) object.destroy();
+        icons = null;
+        fitted = hoverSizeOverBand(size, bandHeight, area);
       }
+      if (!fitted && strip) {
+        // Nor for the words (a short room over a villain phase's answers): the table shows that state, Inspect says it.
+        strip.destroy();
+        strip = null;
+        fitted = hoverSizeOverBand(size, bandHeight, area);
+      }
+      if (fitted) size = fitted;
+      bandHeight(size.width);
     }
 
     const band = stripHeight + meterHeight + iconsHeight;
@@ -1083,24 +1131,38 @@ export class HoverPreview {
     const container = this.scene.add.container(0, 0).setDepth(HOVER_DEPTH);
     // The pile's rect is a small corner, so the popover is sized as a whole card (`BACK_SHAPE` when the scan is not here yet).
     let size = hoverCardSize(BACK_SHAPE, aspect, scale, area);
-    const caption = this.scene.add.text(0, 0, pile.caption, {
-      ...textStyle({ ...typeRole.body, size: 18, weight: 700 }, surface.paper.hex),
-      wordWrap: { width: Math.max(1, size.width - 20) },
-    });
-    const room: Rect = { ...area, height: Math.max(1, area.height - caption.height - 14 - STRIP_GAP) };
-    const fitted = hoverCardSize(BACK_SHAPE, aspect, scale, room);
-    if (fitted.width < size.width) {
-      size = fitted;
-      caption.setWordWrapWidth(Math.max(1, size.width - 20));
+    const caption = this.scene.add.text(
+      0,
+      0,
+      pile.caption,
+      textStyle({ ...typeRole.body, size: 18, weight: 700 }, surface.paper.hex),
+    );
+    const bandHeight = (width: number): number => {
+      caption.setWordWrapWidth(Math.max(1, width - 20));
+      return caption.height + 14 + STRIP_GAP;
+    };
+    // The caption is what the popover is for. In a short room the back shrinks as far as `HOVER_BACK_LEAST` for it, and
+    // the caption then keeps a readable width under the narrow back (a caption no wider than the back only grows taller
+    // as the back shrinks). A room too short even then shows the back alone.
+    let captionLeast = 0;
+    let fitted = hoverSizeOverBand(size, bandHeight, area);
+    if (!fitted) {
+      captionLeast = Math.min(HOVER_CAPTION_WIDTH, area.width - HOVER_MARGIN * 2);
+      const under = (w: number): number => bandHeight(Math.max(w, captionLeast));
+      fitted = hoverSizeOverBand(size, under, area, HOVER_MARGIN, HOVER_BACK_LEAST);
     }
-    const stripHeight = caption.height + 14;
-    const card: Rect = { x: 0, y: 0, width: size.width, height: size.height };
+    if (fitted) size = fitted;
+    else caption.destroy();
+    const width = fitted ? Math.max(size.width, captionLeast) : size.width;
+    const stripHeight = fitted ? bandHeight(width) - STRIP_GAP : 0;
+    const extra = fitted ? STRIP_GAP + stripHeight : 0;
+    const card: Rect = { x: (width - size.width) / 2, y: 0, width: size.width, height: size.height };
     const shadow = this.scene.add.graphics();
     fillCardShape(shadow.fillStyle(surface.ink.hex, 0.35), {
-      x: 5,
+      x: card.x + 5,
       y: 6,
       width: size.width,
-      height: size.height + STRIP_GAP + stripHeight,
+      height: size.height + extra,
     });
     container.add(shadow);
     const image = drawArt(this.scene, key, card);
@@ -1111,14 +1173,16 @@ export class HoverPreview {
       strokeCardShape(plain.lineStyle(4, surface.ink.hex, 1), card, -2);
       container.add(plain);
     }
-    const bandTop = size.height + STRIP_GAP;
-    const bar = this.scene.add.graphics();
-    bar.fillStyle(surface.ink.hex, 1).fillRect(0, bandTop, size.width, stripHeight);
-    caption.setPosition(10, bandTop + 7);
-    container.add([bar, caption]);
+    if (fitted) {
+      const bandTop = size.height + STRIP_GAP;
+      const bar = this.scene.add.graphics();
+      bar.fillStyle(surface.ink.hex, 1).fillRect(0, bandTop, width, stripHeight);
+      caption.setPosition(10, bandTop + 7);
+      container.add([bar, caption]);
+    }
     return {
       container,
-      size: { width: size.width, height: size.height + STRIP_GAP + stripHeight },
+      size: { width, height: size.height + extra },
       waitingFor: image ? cardArt(this.scene).fullOnTheWay(image.texture.key) : key,
       scanned: image !== null,
     };

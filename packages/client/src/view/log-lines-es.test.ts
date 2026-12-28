@@ -406,3 +406,23 @@ describe("printed ability names and option labels in a line, worded when drawn (
     expect(shownLine(entry).text).toContain(label);
   });
 });
+
+test("a correction by hand names the viewer, and a kept line follows a change of language", () => {
+  const adjusted = (adjustment: object): GameEvent =>
+    ({ type: "manualAdjustment", adjustment }) as unknown as GameEvent;
+  const events = [
+    adjusted({ kind: "draw", playerId: viewer, count: 1 }),
+    adjusted({ kind: "damage", instanceId: rhino, amount: 1 }),
+  ];
+  const english = ["Manual adjust: draw 1 card for you.", "Manual adjust: +1 damage on Rhino."];
+  const spanish = ["Ajuste manual: 1 carta robada para ti.", "Ajuste manual: +1 de daño en Rhino."];
+  const keep = () => appendEvents(emptyLog(), events, state, viewer, POOL_DEPS);
+  const read = (log: ReturnType<typeof keep>) => log.lines.map((line) => shownLine(line).text);
+  const madeInEnglish = keep();
+  expect(read(madeInEnglish)).toEqual(english);
+  useSpanish();
+  expect(read(madeInEnglish)).toEqual(spanish);
+  const madeInSpanish = keep();
+  useEnglish();
+  expect(read(madeInSpanish)).toEqual(english);
+});

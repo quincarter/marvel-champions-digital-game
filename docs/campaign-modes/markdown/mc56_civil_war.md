@@ -499,17 +499,11 @@ The modular sets included in this expansion are fully compatible with the rest o
 
 Once you’ve created your own custom scenario, you are ready to play a game of _Marvel Champions_ ! The _Civil War_ expansion offers you two ways to do that: cooperatively or competitively. 
 
-_Note: The preconstructed scenarios outlined on pages 7-8 can be used to play both game modes. Each scenario was built to serve as a solid introduction to cooperative and copetitive play._ 
+_Note: The preconstructed scenarios outlined on pages 7-8 can be used to play both game modes. Each scenario was built to serve as a solid introduction to cooperative and competitive play._ 
 
 ##### **PLAYING A CUSTOM SCENARIO COOPERATIVELY (OR SOLO)** 
 
 The _Civil War_ expansion fully supports cooperative play for 1-4 players. However, many of the encounter cards in this set were built to highlight the exciting new possibilities of having an enemy team in competitive mode. As a result, some of the language on the cards requires clarification in cooperative mode. 
-
-##### **PLAYING A CUSTOM SCENARIO COMPETITIVELY** 
-
-One of the best things about creating your own custom scenario is the ability to share it with your friends and be surprised by theirs. When you don’t know what cards are in the encounter deck, each new encounter card revealed is an exciting moment! The competitive mode introduced in this expansion was created in part to allow players to experience the thrill of the unknown again and again. 
-
-In a competitive game of _Marvel Champions_ , two teams compete to see which side will defeat the enemy team’s leader first. Once underway, a competitive game of _Marvel Champions_ plays the same as a regular game but with a few twists. To learn how to play competitive mode, go to page 14. 
 
 To play a custom _Civil War_ scenario cooperatively, simply follow the normal rules of the game with these clarifications in mind: 
 
@@ -523,7 +517,13 @@ To play a custom _Civil War_ scenario cooperatively, simply follow the normal ru
 
 - **»** A card ability that refers to “your leader” cannot be resolved. 
 
-- **»** These cards typically have alternate effects that will resolve instead. Do as much as you can.
+- **»** These cards typically have alternate effects that will resolve instead. Do as much as you can. 
+
+##### **PLAYING A CUSTOM SCENARIO COMPETITIVELY** 
+
+One of the best things about creating your own custom scenario is the ability to share it with your friends and be surprised by theirs. When you don’t know what cards are in the encounter deck, each new encounter card revealed is an exciting moment! The competitive mode introduced in this expansion was created in part to allow players to experience the thrill of the unknown again and again. 
+
+In a competitive game of _Marvel Champions_ , two teams compete to see which side will defeat the enemy team’s leader first. Once underway, a competitive game of _Marvel Champions_ plays the same as a regular game but with a few twists. To learn how to play competitive mode, go to page 14.
 
 ---
 
@@ -553,7 +553,9 @@ The Maria Hill, Mighty Avengers, The Initiative, and Dangerous Recruits sets can
 
 _As a S.H.I.E.L.D. member and leader of Alpha Flight, Captain Marvel is a strong advocate for the chain of command. She believes superheroes should be properly trained and governed by S.H.I.E.L.D., and she agrees to arrest those who refuse._ 
 
-**Leader Deck** : Captain Marvel (I), Captain Marvel (II) Remove Captain Marvel (I) and (II) and add Captain Marvel (III) and (IV) for expert mode. 
+**Leader Deck** : Captain Marvel (I), Captain Marvel (II) 
+
+Remove Captain Marvel (I) and (II) and add Captain Marvel (III) and (IV) for expert mode. 
 
 **Main Scheme Deck** : S.H.I.E.L.D. Recruits, Hunting Rebel Heroes 
 
@@ -575,7 +577,9 @@ The _Civil War_ expansion comes with two preconstructed resistance scenarios: Ca
 
 _While trained to follow orders as a soldier during WWII, Captain America also witnessed what happens when a government is granted too much authority, and he opposed the Superhero Registration Act as a result. Now Cap assembles a team of renegade Avengers to fight crime and win back the public trust._ 
 
-**Leader Deck** : Captain America (I), Captain America (II) Remove Captain America (I) and (II) and add Captain America (III) and (IV) for expert mode. 
+**Leader Deck** : Captain America (I), Captain America (II) 
+
+Remove Captain America (I) and (II) and add Captain America (III) and (IV) for expert mode. 
 
 **Main Scheme Deck** : Gathering Support, Secret Avengers 
 
@@ -587,7 +591,9 @@ The New Avengers, Secret Avengers, Namor, and Atlanteans sets can be removed fro
 
 _As a former high-ranking S.H.I.E.L.D. agent, Spider-Woman has seen the global peace-keeping organization’s flaws first hand. When given the choice to reenlist or face arrest, she goes underground to help her superpowered colleagues fight for their freedom._ 
 
-**Leader Deck** : Spider-Woman (I), Spider-Woman (II) Remove Spider-Woman (I) and (II) and add SpiderWoman (III) and (IV) for expert mode. 
+**Leader Deck** : Spider-Woman (I), Spider-Woman (II) 
+
+Remove Spider-Woman (I) and (II) and add Spider-Woman (III) and (IV) for expert mode. 
 
 **Main Scheme Deck** : Open Rebellion, Neighborhood Protectors 
 
@@ -659,7 +665,7 @@ A character with steady can have one additional stunned status card and one addi
 
 The victory display is an out-of-play game area shared by all players. Cards in the victory display follow the standard rules for out-of-play cards. 
 
-#### **_AMPLIFY ICON (_** [star] **_)_** 
+#### **_AMPLIFY ICON (_** [amplify] **_)_** 
 
 The amplify icon increases the number of boost icons on boost cards. When a boost card is turned faceup **during an enemy activation** , add one additional boost icon to that card for each amplify icon in play. 
 
@@ -723,7 +729,7 @@ To set up a competitive game of _Marvel Champions_ , follow these instructions:
 
 **~~2.~~** The opposing teams sit across the table from each other. 
 
-**~~3.~~** Each team f i nds their chosen leader’s basic player cards and sets them aside. 
+**~~3.~~** Each team finds their chosen leader’s basic player cards and sets them aside. 
 
    - **»** The players on that leader’s team can earn those cards during the game. (Explained on page 16.) 
 
@@ -858,7 +864,7 @@ To resolve an attack by the enemy leader against your leader, follow these steps
 
 **~~1.~~** Give the attacking leader a facedown boost card from its encounter deck. 
 
-**~~2.~~** The f i rst player on the defending leader’s team turn s that card faceup and resolves its effects. 
+**~~2.~~** The first player on the defending leader’s team turns that card faceup and resolves its effects. 
 
 **~~3.~~** Place the attacking leader’s boost card into its encounter deck discard pile. 
 
@@ -890,6 +896,10 @@ The game does not end until both sides have played an equal number of phases.
 
 If the registration team is the first to lose the game either by the enemy leader completing its scheme or having each of their heroes defeated, the game will continue through the end of the resistance team’s next phase. If the resistance team also lose the game due to the enemy leader completing its scheme or having each of their heroes defeated, both teams lose the game. 
 
+If the registration team is the first to defeat the enemy leader, the game will continue through the end of the resistance team’s next phase. If the resistance team also defeats their enemy leader, the game is a tie. 
+
+If the registration team defeats the enemy leader during their hero phase, **the resistance leader does not leave play immediately** . It remains on the table through the end of the resistance team’s next phase so it can still be targeted by resistance player card effects. 
+
 ##### **TIE-BREAK CONDITIONS** 
 
 In the event of a tie, players can use the following tiebreak conditions in order to determine the winner: 
@@ -904,11 +914,7 @@ In the event of a tie, players can use the following tiebreak conditions in orde
 
 **~~5.~~** The team with the fewest attachments on the leader in their game area wins. 
 
-If the registration team is the first to defeat the enemy leader, the game will continue through the end of the resistance team’s next phase. If the resistance team also defeats their enemy leader, the game is a tie. 
-
-If the registration team defeats the enemy leader during their hero phase, **the resistance leader does not leave play immediately** . It remains on the table through the end of the resistance team’s next phase so it can still be targeted by resistance player card effects. 
-
-**ContInue the regIstratIon vs. resIstanCe ConFLICt wIth the synthezoId sMaCkdown sCenarIo PaCk!**
+**Continue the registration vs. resistance conflict with the Synthezoid Smackdown scenario pack!** 
 
 ---
 
@@ -992,7 +998,7 @@ Special thanks to Michael Boggs and José Guzmán.
 
 #### **FREQUENTLY ASKED QUESTIONS** 
 
-###### **Q. What happens in competitive mode if the enemy leader has the same card title as my identity or ally?** 
+**Q. What happens in competitive mode if the enemy leader has the same card title as my identity or ally?** 
 
 A. It does not matter if the enemy leader or a minion shares the same card title as a character you control. The unique rule only applies to friendly characters in competitive mode. This includes your leader but NOT any minions in your leader’s encounter deck. 
 
@@ -1000,11 +1006,11 @@ A. It does not matter if the enemy leader or a minion shares the same card title
 
 A. No. Each team builds their scenario independently of each other. 
 
-###### **Q. What happens if I reveal stage II of the enemy leader during the villain phase?** 
+**Q. What happens if I reveal stage II of the enemy leader during the villain phase?** 
 
 A. Resolve the stage II leader’s “ **When Revealed** ” ability, dealing a facedown encounter card to each player on your team. Their leader cannot take any more damage until the end of the villain phase. 
 
-###### **Q. Do I shuffle my identity’s obligation into the encounter deck during competitive play?** 
+**Q. Do I shuffle my identity’s obligation into the encounter deck during competitive play?** 
 
 A. Yes. Obligations are still shuffled into the encounter deck during setup when playing in competitive mode. 
 
@@ -1012,7 +1018,7 @@ A. Yes. Obligations are still shuffled into the encounter deck during setup when
 
 A. Yes it does. This can cause Captain Marvel to attack that leader. 
 
-###### **Q. What happens to a minion with Drafted (#80) attached when it’s defeated in competitive mode?** 
+**Q. What happens to a minion with Drafted (#80) attached when it’s defeated in competitive mode?** 
 
 A. Place that minion in the discard pile of the encounter deck it originated from and do the same with Drafted. 
 
@@ -1028,7 +1034,7 @@ The registration team goes first each round.
 
 The registration team completely resolves their hero phase. Then, the resistance team completely resolves their hero phase. 
 
-The registration team completely resolves their villain phase. Then, the resistance team completely resolves their villan phase. 
+The registration team completely resolves their villain phase. Then, the resistance team completely resolves their villain phase. 
 
 ##### **COMPETITIVE MODE RULES** 
 

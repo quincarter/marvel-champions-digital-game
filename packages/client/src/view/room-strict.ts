@@ -4,7 +4,7 @@
  * they hide or grey the controls with the reason, instead of offering a press that would be refused.
  */
 import type { SessionConfig } from "../engine/host.js";
-import { t } from "../i18n/translate.js";
+import { t, type MessageKey } from "../i18n/translate.js";
 import type { UndoPastTurn } from "../settings.js";
 import type { LobbySettings } from "@mc/sync-worker/room-protocol";
 import { seatUndoPolicyOf } from "./room-ask-policy.js";
@@ -14,8 +14,10 @@ import { seatNoRewind } from "./seat-context.js";
 export const roomStrictOf = (config: Pick<SessionConfig, "roomPlayMode"> | null | undefined): boolean =>
   config?.roomPlayMode === "strict";
 
+const STRICT_REASON: MessageKey = "room.strict.reason";
+
 /** The one line that says why a control is off. */
-export const strictReason = (): string => t("room.strict.reason");
+export const strictReason = (): string => t(STRICT_REASON);
 
 /**
  * True when a lobby room's game takes no Undo or Back out: Strict rules, or the host's Undo setting is Off
@@ -24,9 +26,9 @@ export const strictReason = (): string => t("room.strict.reason");
 export const roomUndoOffOf = (config: Pick<SessionConfig, "roomPlayMode" | "roomUndo"> | null | undefined): boolean =>
   roomStrictOf(config) || config?.roomUndo === "off";
 
-/** The one line that says why Undo is off: Strict rules, or the host's Undo setting. */
-export const undoOffReason = (config: Pick<SessionConfig, "roomPlayMode"> | null | undefined): string =>
-  roomStrictOf(config) ? strictReason() : t("room.undo.reason");
+/** The message that says why Undo is off: Strict rules, or the host's Undo setting. */
+export const undoOffReason = (config: Pick<SessionConfig, "roomPlayMode"> | null | undefined): MessageKey =>
+  roomStrictOf(config) ? STRICT_REASON : "room.undo.reason";
 
 /** The cheats a game honours: a room's game takes only the host's own, and only when the room has cheats on. */
 export interface EffectiveCheats {
@@ -57,10 +59,10 @@ export function roomCheatsOf(
   };
 }
 
-/** Why a guest's Undo is off: Strict rules say so, otherwise the host's Undo setting. */
-export const seatUndoReason = (settings: Pick<LobbySettings, "playMode" | "undo"> | null | undefined): string =>
+/** The message for why a guest's Undo is off: Strict rules say so, otherwise the host's Undo setting. */
+export const seatUndoReason = (settings: Pick<LobbySettings, "playMode" | "undo"> | null | undefined): MessageKey =>
   settings?.playMode === "strict"
-    ? strictReason()
+    ? STRICT_REASON
     : seatUndoPolicyOf(settings) === "host"
-      ? t("room.undo.hostDetail")
-      : t("room.undo.reason");
+      ? "room.undo.hostDetail"
+      : "room.undo.reason";

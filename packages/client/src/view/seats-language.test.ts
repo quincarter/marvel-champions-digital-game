@@ -9,6 +9,7 @@ import { aspectName, aspectStampOf } from "./aspect-stamp.js";
 import { deckCountText, deckListSortLabel } from "./deck-stats.js";
 import { deckCountTagOf, heroDeckRowOf, type HeroDeckRowFacts } from "./hero-deck-groups.js";
 import { conflictNoticeOf } from "./name-conflicts.js";
+import { loadCardText, resetCardTextForTest } from "./card-text.js";
 import { NOT_READY_REASON, shortWarningOf } from "./deck-list-model.js";
 import { reasonLabelOf } from "./deck-status.js";
 import { teamUpLabelOf } from "./seat-recommendations.js";
@@ -116,10 +117,14 @@ describe("short status words on Take your seats (#963 review)", () => {
     expect(reasonLabelOf("Too many copies of Swinging Web Kick.", "es")).toBe("Too many copies of Swinging Web Kick.");
   });
 
-  test("the Team-Up pill joins the two names with the language's own and", () => {
+  test("the Team-Up pill joins the two names with the language's own and", async () => {
     const pair = { names: ["Groot", "Rocket Raccoon"] } as const;
     expect(teamUpLabelOf(pair)).toBe("Team-Up: Groot and Rocket Raccoon");
     useSpanish();
     expect(teamUpLabelOf(pair)).toBe("Equipo: Groot y Rocket Raccoon");
+    // Once the card text is in, each character goes by the Spanish printed name.
+    await loadCardText("es");
+    expect(teamUpLabelOf(pair)).toBe("Equipo: Groot y Mapache Cohete");
+    resetCardTextForTest();
   });
 });
