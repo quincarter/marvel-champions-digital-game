@@ -23,7 +23,7 @@ import type { BoardDrawContext } from "../context.js";
 import { focusKey } from "../selection.js";
 import { nameForSlide, slidesAs } from "../slide-tag.js";
 import { drawSmallWords } from "../stat-chip.js";
-import { ghostScale, groupMotionOf, looksOther, type Drawn } from "./group-motion.js";
+import { groupMotionOf, looksOther, type Drawn } from "./group-motion.js";
 import { clipFan } from "./hand-fan.js";
 import { HEADING, HEADING_PRESS, ownMaps, thumbDrag } from "./stacks.js";
 
@@ -181,10 +181,10 @@ function ghostOf(ctx: BoardDrawContext, id: InstanceId, now: Drawn): Phaser.Game
   if (!was || !looksOther(was, now) || !motion.willMove(ctx.stacks.version, lessMotion())) return null;
   const unpressed: BoardDrawContext = { ...ctx, makeTapTarget: () => {}, frame: ownMaps(ctx.frame) };
   const middle = middleOf(now.rect);
-  const ghost = ctx.scene.add
-    .container(middle.x, middle.y, [pivoted(ctx, middleOf(was.rect), () => was.draw(unpressed))])
-    .setScale(ghostScale(was.rect, now.rect));
-  motion.fades(ghost, now.look === "strip");
+  const ghost = ctx.scene.add.container(middle.x, middle.y, [
+    pivoted(ctx, middleOf(was.rect), () => was.draw(unpressed)),
+  ]);
+  motion.fades(id, ghost, was.rect, now.look === "strip");
   return ghost;
 }
 

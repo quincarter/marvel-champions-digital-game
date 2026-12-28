@@ -42,9 +42,16 @@ export function looksOther(was: Drawn, now: Drawn): boolean {
   return was.look !== now.look || Math.max(width, height, 1 / width, 1 / height) > RESIZED;
 }
 
-/** How much larger than the new look the old one is drawn, so that it starts at its own size on a card set moving. */
-export const ghostScale = (was: Rect, now: Rect): number =>
-  1 / Math.min(was.width / now.width, was.height / now.height);
+/** How large something drawn over `drawn` is where it has to stay inside `at`, whatever shape each is. */
+const fitting = (at: Rect, drawn: Rect): number => Math.min(at.width / drawn.width, at.height / drawn.height);
+
+/** The look a card is losing, drawn over `was` and lying in the card's own box. */
+interface Ghost {
+  readonly key: string;
+  readonly ghost: Phaser.GameObjects.Container;
+  readonly was: Rect;
+  readonly fades: readonly [number, number];
+}
 
 type Movable = Phaser.GameObjects.GameObject & {
   x: number;
@@ -94,7 +101,7 @@ export class GroupMotion {
   readonly #looks = new Map<string, Drawn>();
   /** This draw's cards that were given in themselves, with their boxes. */
   readonly #given = new Map<string, { readonly pose: Pose; readonly box: Movable | null }>();
-  #ghosts: { readonly ghost: Phaser.GameObjects.Container; readonly fades: readonly [number, number] }[] = [];
+  #ghosts: Ghost[] = [];
   #over: readonly Phaser.GameObjects.GameObject[] = [];
   #poses = new Map<string, Pose>();
   #from = new Map<string, Pose>();
@@ -135,8 +142,8 @@ export class GroupMotion {
   }
 
   /** The look a card is losing, which fades as the cards move. */
-  fades(ghost: Phaser.GameObjects.Container, folding: boolean): void {
-    this.#ghosts.push({ ghost, fades: folding ? FADES_FOLDING : FADES_OUT });
+  fades(key: string, ghost: Phaser.GameObjects.Container, was: Rect, folding: boolean): void {
+    this.#ghosts.push({ key, ghost, was, fades: folding ? FADES_FOLDING : FADES_OUT });
   }
 
   /** The group that comes out passes over the cards that make way for it. */
@@ -210,7 +217,7 @@ export class GroupMotion {
       if (!object.scene) continue;
       const at = between(from, to, share);
       // A card drawn to another shape stays inside where it lay.
-      const scale = Math.min(at.rect.width / to.rect.width, at.rect.height / to.rect.height);
+      const scale = fitting(at.rect, to.rect);
       const middle = (rect: Rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
       const [now, end] = [middle(at.rect), middle(to.rect)];
       object.x = now.x + (x - end.x) * scale;
@@ -220,8 +227,14 @@ export class GroupMotion {
       if (from.angle !== to.angle) object.angle = angle + at.angle - to.angle;
     }
     const passed = this.#startedAt === null ? 1 : (performance.now() - this.#startedAt) / FAN_MS;
-    for (const { ghost, fades } of this.#ghosts)
-      if (ghost.scene) ghost.setAlpha(1 - clampedProgress(passed - fades[0], fades[1] - fades[0]));
+    for (const { key, ghost, was, fades } of this.#ghosts) {
+      const to = this.#poses.get(key)?.rect;
+      if (!ghost.scene || !to) continue;
+      const at = windowAt(this.#from.get(key)?.rect ?? to, to, share);
+      // Its box is sized for the new look: a tile that turns from tall to wide would swell the old one with it.
+      ghost.setScale(fitting(at, was) / fitting(at, to));
+      ghost.setAlpha(1 - clampedProgress(passed - fades[0], fades[1] - fades[0]));
+    }
   }
 
   #run(scene: Phaser.Scene): void {

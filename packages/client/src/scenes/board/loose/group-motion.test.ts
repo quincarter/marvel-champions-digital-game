@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { FAN_MS } from "../../../view/stack-fan.js";
 import { nameForSlide } from "../slide-tag.js";
-import { ghostScale, GroupMotion, looksOther, type Drawn } from "./group-motion.js";
+import { GroupMotion, looksOther, type Drawn } from "./group-motion.js";
 
 vi.mock("../../../ui/idle-render.js", () => ({ markRenderDirty: () => {} }));
 
@@ -30,15 +30,23 @@ function table() {
     for (const run of [...updates]) run();
   };
   /** Draws one card at `rect`, with the look it is losing over it once it is set moving. */
+  let was = strip;
   const draw = (motion: GroupMotion, version: number, rect: typeof strip, folding: boolean) => {
     const middle = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
     const box = { ...middle, scaleX: 1, scaleY: 1, angle: 0, visible: true, scene };
-    const ghost = { scene, alpha: 1, setAlpha: (alpha: number) => (ghost.alpha = alpha) };
+    const ghost = {
+      scene,
+      alpha: 1,
+      scale: 1,
+      setAlpha: (alpha: number) => (ghost.alpha = alpha),
+      setScale: (scale: number) => (ghost.scale = scale),
+    };
     nameForSlide(box, "card");
     motion.drawing();
-    if (motion.willMove(version, false)) motion.fades(ghost as never, folding);
+    if (motion.willMove(version, false)) motion.fades("card", ghost as never, was, folding);
     motion.put("card", { rect, angle: 0 }, box as never);
     motion.drawn(scene as never, version, () => rect, [], false);
+    was = rect;
     return { box, ghost };
   };
   return { draw, frame, scene };
@@ -51,8 +59,8 @@ it("starts a card where it lay, still looking as it did, and ends it in place wi
   const { box, ghost } = draw(motion, 1, whole, false);
   expect(box).toMatchObject({ x: 30, y: 45, scaleX: 0.5 });
   expect(ghost.alpha).toBe(1);
-  // The old look is drawn that much larger on the shrunk card, so it starts at its own size.
-  expect(box.scaleX * ghostScale(strip, whole)).toBeCloseTo(1);
+  // Drawn that much larger on the shrunk card, the old look starts at its own size.
+  expect(box.scaleX * ghost.scale).toBeCloseTo(1);
   frame(FAN_MS / 3);
   expect(ghost.alpha).toBeGreaterThan(0);
   expect(ghost.alpha).toBeLessThan(1);
@@ -71,6 +79,19 @@ it("keeps a card that folds under its neighbors solid until most of the way is g
   expect(ghost.alpha).toBe(1);
   frame(FAN_MS);
   expect(ghost.alpha).toBe(0);
+});
+
+it("never swells the old look of a tile that turns from tall to wide", () => {
+  const { draw, frame } = table();
+  const motion = new GroupMotion();
+  draw(motion, 0, { x: 0, y: 0, width: 60, height: 80 }, false);
+  const { box, ghost } = draw(motion, 1, { x: 0, y: 0, width: 150, height: 32 }, false);
+  expect(box.scaleX * ghost.scale).toBeCloseTo(1);
+  for (let ms = 0; ms < FAN_MS; ms += 40) {
+    frame(40);
+    expect(box.scaleX * ghost.scale).toBeLessThanOrEqual(1);
+  }
+  expect(box.scaleX * ghost.scale).toBeCloseTo(0.4);
 });
 
 it("fades only a card that looks different: another look, or the same one laid out for another size", () => {
