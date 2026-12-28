@@ -17,9 +17,11 @@ import {
   paymentOptions,
   paymentsFromOptionIds,
   planCost,
+  picksCanSpare,
   playRequirement,
   playRestrictionFault,
   priceOrNull,
+  NONE_TAKEN,
 } from "../actions.js";
 import { createCtx } from "../ctx.js";
 import { candidateDefenseBar, type DefenseBar } from "../defense-claim.js";
@@ -32,7 +34,7 @@ import {
   type ResolvedRequirement,
 } from "../resources.js";
 import type { AbilityId } from "@mc/content";
-import type { CostSelection } from "../commands.js";
+import type { CostChoices, CostSelection } from "../commands.js";
 import type { InstanceId, PlayerId } from "../ids.js";
 import { areaOfCard, cardOf, getInstance, getPlayer, playerOrder } from "../query.js";
 import { eventSides } from "../event-sides.js";
@@ -258,19 +260,18 @@ function costPayableAs(
   // board determines it, as the window asks them (`costBranchOf`).
   const branchCost = costBranchOf(state, deps, id, playerId, cost, selection.branch);
   const handPicks = defaultHandDiscardPicks(state, deps, id, playerId, branchCost);
+  const handChoices: CostChoices = handPicks ? { discard: handPicks } : {};
+  const inPlayPicks = defaultInPlayPicks(state, deps, id, playerId, branchCost, {
+    event,
+    ...(handPicks ? { choices: handChoices } : {}),
+  });
   const plan = planCost(
     state,
     deps,
     id,
     playerId,
     cost,
-    {
-      ...defaultInPlayPicks(state, deps, id, playerId, branchCost, {
-        event,
-        ...(handPicks ? { choices: { discard: handPicks } } : {}),
-      }),
-      ...(handPicks ? { discard: handPicks } : {}),
-    },
+    { ...inPlayPicks, ...handChoices },
     new Set(),
     selection,
     event,
@@ -295,12 +296,31 @@ function costPayableAs(
   const ctx = createCtx(state, deps);
   const exclude = fromHand ? id : null;
   const payingFor = plan.payingFor ?? id;
+  // The cards the cost takes whatever is picked (its own card, a pick with one way to pay it) cannot pay its resources
+  // too (`priceOf`). A pick with more than one way is the player's to make, so its default takes nothing here. That
+  // is so only of a card the picks can all be made without: two cards that both fit both picks are both taken (#1754).
+  const isOpen = (slot: string): boolean => {
+    const { [slot]: _default, ...others } = inPlayPicks;
+    return isPriceFault(
+      planCost(state, deps, id, playerId, cost, { ...others, ...handChoices }, new Set(), selection, event),
+    );
+  };
+  const open = new Set(
+    Object.keys(inPlayPicks)
+      .filter(isOpen)
+      .flatMap((slot) =>
+        (inPlayPicks[slot] ?? []).filter((card) => picksCanSpare(state, deps, id, playerId, branchCost, slot, card)),
+      ),
+  );
+  const taken = new Map([...(plan.spentInPlay ?? NONE_TAKEN)].filter(([card]) => !open.has(card)));
   // One use of a resource ability pays one amount: only the option for the most it generates counts toward the bound.
   // "Spend 3 Focus resources →" (`AbilityCost.resourcesWithKeyword`, #1169): only those sources count.
   const sources = keywordCostSources(
     state,
     deps,
-    paymentsFromOptionIds(paymentOptions(ctx, playerId, exclude, payingFor).map((option) => option.optionId)),
+    paymentsFromOptionIds(
+      paymentOptions(ctx, playerId, exclude, payingFor, false, taken).map((option) => option.optionId),
+    ),
     fromHand ? undefined : (plan.cost ?? cost),
   ).filter((source) => !isAlternativeAmount(source));
   // One card is spent once: each hand card counts as the most it could generate ("When you spend this card").
