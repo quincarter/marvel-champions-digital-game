@@ -225,8 +225,8 @@ function tableScene(width: number, height: number, over: (x: number, y: number) 
       events.emit("update");
       events.emit("render");
     },
-    /** The mouse comes to `x, y`, and rests there through the hover delay. */
     move,
+    /** The mouse comes to `x, y`, and rests there through the hover delay. */
     rest: (x: number, y: number) => {
       move(x, y);
       wait();
@@ -320,6 +320,23 @@ describe("the card popover in a small window", () => {
     frame();
     wait();
     expect(hover.shownKey).toBe(id);
+    hover.destroy();
+  });
+
+  it("opens nothing for the card that takes a clicked card's place", () => {
+    const screen = { x: 0, y: 0, width: 960, height: 540 };
+    const card = { x: 400, y: 200, width: 90, height: 126 };
+    let hits = [{ id, rect: card }];
+    const { scene, rest, frame, wait } = tableScene(960, 540, at([card]));
+    const hover = new HoverPreview(scene, { area: () => screen, hits: () => hits });
+    rest(445, 260);
+    scene.input.emit("pointerdown", { x: 445, y: 260, isDown: true });
+    hits = [{ id: "next" as InstanceId, rect: card }];
+    hover.onDraw();
+    frame();
+    frame();
+    wait();
+    expect(hover.shownKey).toBeNull();
     hover.destroy();
   });
 

@@ -458,11 +458,10 @@ export class HoverPreview {
   onDraw(): void {
     if (this.#destroyed) return;
     this.#draws += 1;
-    this.#fresh = {
-      look: this.#shownId !== null || this.#pendingId !== null || this.#fresh?.look === true,
-      shown: this.#shownId ?? this.#fresh?.shown ?? null,
-      rendered: false,
-    };
+    const look = this.#shownId !== null || this.#pendingId !== null || this.#fresh?.look === true;
+    this.#fresh = { look, shown: this.#shownId ?? this.#fresh?.shown ?? null, rendered: false };
+    // With no popover to keep, the old answer would open one for whatever card took a clicked card's place.
+    if (!look) this.#topmost = null;
     this.#lookAgain();
   }
 
