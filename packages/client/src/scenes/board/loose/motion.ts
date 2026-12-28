@@ -254,12 +254,11 @@ export class LooseMotion {
     // An event held up for its target carries on from there.
     const held = this.#heldUp;
     const using = this.#using;
-    const dropped = this.dropped;
-    this.dropped = null;
     this.#heldUp = null;
     this.#using = null;
     // A command landing on a table still held back: what was last drawn is two commands old, so it is not held again.
-    const stale = !this.#released;
+    // Nor is one whose own draw still waits for a press to end.
+    const stale = !this.#released || this.#owed;
     const cut = this.#plan !== null;
     this.#drop();
     // What the motion cut off was still waiting to show is shown now, before this command's own is queued.
@@ -279,7 +278,7 @@ export class LooseMotion {
       campaign: campaign?.changes ?? [],
       held,
       using,
-      dropped,
+      dropped: this.dropped,
       identity: (playerId) => {
         const seat = game.players.find((player) => player.playerId === playerId);
         if (!seat) return null;
@@ -294,6 +293,8 @@ export class LooseMotion {
         return home?.kind === "separateDeck" ? home.name : null;
       },
     });
+    // Kept for its own command: online a teammate's may land first.
+    if (plan?.acts.some((act) => act.kind === "lunge" && act.dropped)) this.dropped = null;
     this.#still = appSession().settings.reducedMotion;
     if (plan && this.#still) plan = stillPlan(plan);
     if (!plan) return null;
@@ -500,6 +501,7 @@ export class LooseMotion {
     this.#drop();
     this.#owed = false;
     this.#then = null;
+    this.dropped = null;
     this.#heldUp = null;
     this.#using = null;
     this.#calling = false;
@@ -575,7 +577,8 @@ export class LooseMotion {
     for (const place of this.#placers) place(at);
     if (hit) this.release();
     // Due, the screen is left as it is: the build draws what the moments would have.
-    if (draw && this.#stage !== "due") this.#redrawNow();
+    // The hit's own moment may have come and gone while a picture was still due that then could not be taken.
+    if ((draw || hit) && this.#stage !== "due") this.#redrawNow();
   }
 
   #redrawNow(): void {
@@ -603,7 +606,12 @@ export class LooseMotion {
 
   /** Pictures the table on screen and builds the new one, in one frame. */
   #buildNew(): void {
-    if (!this.#pictures!.captureOld(this.#table)) return this.#dropPictures();
+    if (!this.#pictures!.captureOld(this.#table)) {
+      this.#dropPictures();
+      // Not held back, the new table is wanted now; held, the hit draws it.
+      if (this.#released) this.#redrawNow();
+      return;
+    }
     this.#seen = this.#frame!;
     this.#stage = "building";
     this.#deferred = false;
