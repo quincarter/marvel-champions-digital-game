@@ -4,7 +4,7 @@
  * (`audio/music-controller.ts`'s `playEffects`).
  */
 import type { CardId } from "@mc/content";
-import type { Command, GameEvent, ZoneId } from "@mc/engine";
+import type { Command, GameEvent, InstanceId, ZoneId } from "@mc/engine";
 
 export type SoundEffect =
   | "extras-unlocked"
@@ -73,9 +73,21 @@ const IN_PLAY: ReadonlySet<ZoneId["kind"]> = new Set(["playArea", "villainArea",
  * engagement, an attachment moving hosts) is not entering play, and makes no sound.
  */
 export function cardEnteredPlay(events: readonly GameEvent[]): boolean {
-  return events.some(
-    (event) => event.type === "cardMoved" && IN_PLAY.has(event.to.kind) && !IN_PLAY.has(event.from.kind),
+  return cardsEnteringPlay(events).length > 0;
+}
+
+function cardsEnteringPlay(events: readonly GameEvent[]): InstanceId[] {
+  return events.flatMap((event) =>
+    event.type === "cardMoved" && IN_PLAY.has(event.to.kind) && !IN_PLAY.has(event.from.kind) ? [event.instanceId] : [],
   );
+}
+
+/** The cards `card-played` is for: those played, and those that entered play. */
+export function cardsSounded(events: readonly GameEvent[]): readonly InstanceId[] {
+  return [
+    ...events.flatMap((event) => (event.type === "cardPlayed" ? [event.instanceId] : [])),
+    ...cardsEnteringPlay(events),
+  ];
 }
 
 export interface CardSoundInfo {

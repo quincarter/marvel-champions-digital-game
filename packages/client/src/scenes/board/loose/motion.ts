@@ -56,6 +56,8 @@ import { handArrivalsFrom } from "../../../view/travel.js";
 import { holdRenderCheck } from "../../../ui/idle-render.js";
 import { pileKey, type BoardFrame } from "../context.js";
 import { drawCampaign } from "./motion-campaign.js";
+import { isHitSound, NOTHING_OPEN, shareSounds, type MotionCue, type OpenSounds } from "../../../view/motion-sounds.js";
+import type { SoundEffect } from "../../../view/sound-effects.js";
 import { MotionPictures, type PileUntil } from "./motion-picture.js";
 import { drawSpecial, type CardLook, type SpecialDraw } from "./motion-special.js";
 
@@ -172,8 +174,12 @@ export class LooseMotion {
   /** What this draw put up, each placed from the plan's clock. */
   #placers: ((at: number) => void)[] = [];
   #objects: Phaser.GameObjects.GameObject[] = [];
-  /** Called as each moment of the motion comes, by the animation's name. Sounds hang here. */
-  onCue: ((name: string, atMs: number) => void) | null = null;
+  /** Plays a sound of the motion as it comes; what it returns cuts that sound short. */
+  onCue: ((cue: MotionCue) => (() => void) | void) | null = null;
+  /** Sounds of this motion that may still be ringing. */
+  #ringing: (() => void)[] = [];
+  #muted: ReadonlySet<MotionCue["name"]> = new Set();
+  #openSounds: OpenSounds = NOTHING_OPEN;
   /** The last plan made, for tests and the e2e: the motion itself is on screen for a moment. */
   lastPlan: LooseMotionPlan | null = null;
   /** Draws the table. */
@@ -247,6 +253,30 @@ export class LooseMotion {
       pictures: this.#stage,
       placed: [...this.#rects.keys()],
     };
+  }
+
+  /** The table is about to sound a command that has just landed: takes out what the motion plays in its own time. */
+  share(effects: readonly SoundEffect[], cards: readonly InstanceId[], answers: boolean): readonly SoundEffect[] {
+    const plan = this.#step ? null : this.#plan;
+    const shown = !!plan && !this.#still && cards.length > 0 && cards.every((id) => plan.flown.has(id));
+    const { now, muted, open } = shareSounds({ effects, cues: plan?.cues ?? [], shown, answers }, this.#openSounds);
+    if (plan) this.#muted = muted;
+    this.#openSounds = open;
+    return now;
+  }
+
+  #sound(cue: MotionCue): void {
+    if (this.#muted.has(cue.name)) return;
+    const stop = this.onCue?.(cue);
+    if (stop) this.#ringing.push(stop);
+  }
+
+  /** The motion is cut short: its sounds stop, but a blow still to come has landed all the same. */
+  #cutSounds(): void {
+    for (const stop of this.#ringing.splice(0)) stop();
+    const left = this.#plan?.cues.slice(this.#cued) ?? [];
+    this.#cued = Number.POSITIVE_INFINITY;
+    for (const name of new Set(left.map((cue) => cue.name))) if (isHitSound(name)) this.#sound({ name, at: 0 });
   }
 
   /** Plans a fresh command's motion, ending whatever still played. `landing` null: nothing is to move. */
@@ -327,6 +357,8 @@ export class LooseMotion {
     this.#drop();
     this.#step = true;
     this.#start(plan, game, { ...landing, model: null }, landing);
+    // A card it lands was heard as its command landed.
+    this.#muted = new Set(["card-lands"]);
     // A step keeps to the phase's own time, which its delay was measured on.
     this.#clock = new MotionClock(Number.POSITIVE_INFINITY, this.#scene.time.now);
     // The phase's panel is over the table: a press there ends it too, after it has done its own job.
@@ -357,6 +389,7 @@ export class LooseMotion {
     this.#released = plan.releaseAt <= 0 || landing.model === null;
     this.#resolved = false;
     this.#cued = 0;
+    this.#muted = new Set();
     this.#rects.clear();
     this.#remember(drawn.frame);
     this.#rememberWas(drawn.frame);
@@ -498,6 +531,8 @@ export class LooseMotion {
   }
 
   reset(): void {
+    this.#cued = Number.POSITIVE_INFINITY;
+    this.#openSounds = NOTHING_OPEN;
     this.#drop();
     this.#owed = false;
     this.#then = null;
@@ -509,6 +544,7 @@ export class LooseMotion {
   }
 
   #drop(): void {
+    this.#cutSounds();
     this.#scene.input?.off(Phaser.Input.Events.POINTER_DOWN, this.#press, this);
     for (const event of CONTEXT_EVENTS) this.#scene.sys?.game?.renderer?.off?.(event, this.#press, this);
     this.#clearDrawn();
@@ -547,10 +583,11 @@ export class LooseMotion {
     const shown = this.#clock.at;
     const at = this.#clock.tick(this.#scene.time.now);
     while (this.#cued < plan.cues.length && plan.cues[this.#cued]!.at <= at) {
-      const cue = plan.cues[this.#cued++]!;
-      this.onCue?.(cue.name, cue.at);
+      this.#sound(plan.cues[this.#cued++]!);
     }
     if (at >= plan.endAt) {
+      // Its last sounds ring out.
+      this.#ringing = [];
       // Over pictures the table underneath is built: only a draw that waited is left to make.
       const owed = this.#stage !== "showing" || this.#deferred;
       this.#drop();
