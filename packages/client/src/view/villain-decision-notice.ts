@@ -18,6 +18,20 @@ const MAX_LISTED = 5;
 /** A decision that is plainly "Your decision" / "Ana decides" adds nothing the question line does not say. */
 const isBareDecider = (authority: PendingChoice["authority"]): boolean => authority === "player";
 
+/** Who decides, when a rule rather than the player's own turn put the decision here, and what the decision asks. */
+export function decisionAskOf(
+  state: GameState,
+  choice: PendingChoice,
+  viewer: PlayerId | null,
+  deps: EngineDeps,
+): { readonly decider: string | null; readonly question: string } {
+  const named = !isBareDecider(choice.authority) || choice.prompt.kind === "declareDefender";
+  return {
+    decider: named ? decisionLabel(choice, state, viewer) : null,
+    question: choiceHeaderText(state, choice, deps, promptTitleOf(choice.prompt, deps, choice, state)),
+  };
+}
+
 /**
  * The notice's body: the rule line (when a rule, not the player's own turn, put the decision here), the question with
  * the card that asks it, and one line per option. A window (`chooseTriggers`) is here only with more options than the
@@ -29,12 +43,8 @@ export function decisionNoticeOf(
   viewer: PlayerId | null,
   deps: EngineDeps,
 ): string {
-  const question = choiceHeaderText(state, choice, deps, promptTitleOf(choice.prompt, deps, choice, state));
-  const lines: string[] = [];
-  if (!isBareDecider(choice.authority) || choice.prompt.kind === "declareDefender") {
-    lines.push(decisionLabel(choice, state, viewer));
-  }
-  lines.push(question);
+  const { decider, question } = decisionAskOf(state, choice, viewer, deps);
+  const lines: string[] = decider === null ? [question] : [decider, question];
   const labels = answeredOptionLabelsOf(state, choice);
   const listed = labels.slice(0, MAX_LISTED).map((label) => `• ${label}`);
   lines.push(...listed);

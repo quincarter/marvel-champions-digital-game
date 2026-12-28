@@ -72,6 +72,14 @@ export function divideWordsOf(
   return t(upTo ? "choice.words.removeUpToThreat" : "choice.words.removeThreat", { count });
 }
 
+/** Answers of `size` picks that between them hold every option, so none on offer goes untried. */
+export function sampleAnswers(ids: readonly string[], size: number): string[][] {
+  return Array.from({ length: Math.ceil(ids.length / size) }, (_, index) => {
+    const start = Math.min(index * size, ids.length - size);
+    return ids.slice(start, start + size);
+  });
+}
+
 /**
  * "Pick 1 card to discard", when every way of answering is known to discard what it picks; null when the action is not
  * known. Confirm and the line that asks say the same thing with it.
@@ -80,11 +88,10 @@ export function knownActionWords(state: GameState, choice: PendingChoice, deps: 
   const least = confirmMinimum(choice);
   if (choice.minSelections < 1 || isAcknowledgeOnly(choice) || !allCards(choice.options)) return null;
   if (divideWordsOf(choice, 0) !== null) return null;
-  const sets =
-    choice.minSelections > 1
-      ? [choice.options.slice(0, choice.minSelections).map((o) => o.optionId)]
-      : choice.options.map((o) => [o.optionId]);
-  return sets.every((ids) => discardsPicks(state, choice, ids, deps))
+  const ids = choice.options.map((o) => o.optionId);
+  if (ids.length < choice.minSelections) return null;
+  const sets = sampleAnswers(ids, choice.minSelections);
+  return sets.every((picked) => discardsPicks(state, choice, picked, deps))
     ? choice.maxSelections > least
       ? t("choice.words.pickDiscardRange", { range: `${least}–${choice.maxSelections}` })
       : tPlural("choice.words.pickDiscard", least)

@@ -11,6 +11,7 @@ import {
   orderPlayersLine,
   orderWordsOf,
   pickWordsOf,
+  sampleAnswers,
 } from "./choice-confirm-words.js";
 import { decisionLabel } from "./villain-walkthrough.js";
 
@@ -45,6 +46,15 @@ describe("the docked Confirm's words on Nowhere is Safe", () => {
     expect(choice.authority).toBe("firstPlayerTargets");
     expect(decisionLabel(choice, state, choice.playerId)).toBe("Your decision");
   });
+});
+
+test("every card on offer is tried before the words promise a discard", () => {
+  expect(sampleAnswers(["a", "b", "c", "d", "e"], 2)).toEqual([
+    ["a", "b"],
+    ["c", "d"],
+    ["d", "e"],
+  ]);
+  expect(sampleAnswers(["a", "b"], 1)).toEqual([["a"], ["b"]]);
 });
 
 describe("the words for ordering the players", () => {

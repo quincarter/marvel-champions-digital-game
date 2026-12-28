@@ -51,6 +51,8 @@ import { drawTileCounter, drawTileName, drawTilePlate, shadeUnderName } from "./
 
 /** A tile at least this wide and high has room for the lines a row's tile says in words. */
 const WORDS = { width: 150, height: 90 } as const;
+const shownSchemeName = (scheme: SchemePanel): string =>
+  shownName(appSession().store.state.game, scheme.instanceId, scheme.name);
 const saysWords = (rect: Rect): boolean => rect.width >= WORDS.width && rect.height >= WORDS.height;
 
 /** A captive's line: its name, hit points and usable ability, tagged with its marks. */
@@ -103,7 +105,7 @@ function openCaptives(ctx: BoardDrawContext, scheme: SchemePanel): void {
   });
   ctx.openAreaFan?.(
     t("board.strip.captives", {
-      name: shownName(appSession().store.state.game, scheme.instanceId, scheme.name),
+      name: shownSchemeName(scheme),
     }),
     entries,
   );
@@ -361,10 +363,15 @@ function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, 
     );
   };
   const plate = scene.add.graphics();
-  const name = label(scene, rect.x + 10, place.nameY, scheme.name, typeRole.rowTitle, surface.paper.hex, dim).setOrigin(
-    0,
-    0.5,
-  );
+  const name = label(
+    scene,
+    rect.x + 10,
+    place.nameY,
+    shownSchemeName(scheme),
+    typeRole.rowTitle,
+    surface.paper.hex,
+    dim,
+  ).setOrigin(0, 0.5);
   fitWrapped(name, width - 20, 1, typeRole.rowTitle.size);
   shadeUnderName(plate, { ...rect, width }, place.nameY - 9, rect.y + rect.height);
   drawThreatBar(ctx, { ...rect, width }, scheme, dim, edge);
@@ -401,7 +408,7 @@ export function paintWholeScheme(ctx: BoardDrawContext, rect: Rect, scheme: Sche
   fillCardShape(under.fillStyle(surface.ink.hex, 1), rect, 2);
   if (!drawArt(scene, ctx.art.request(scene, scheme.art), rect, { alpha: dim })) {
     const name = { rect: { ...rect, y: rect.y + rect.height * 0.3, height: 30 }, lines: 2 } as const;
-    drawTileName(scene, name, scheme.name, false, dim);
+    drawTileName(scene, name, shownSchemeName(scheme), false, dim);
   }
   if (controller.abilityLine(id) !== null && controller.selection.kind === "idle")
     strokeCardShape(scene.add.graphics().lineStyle(2.5, signal.caution.hex, 1), rect);
@@ -439,6 +446,7 @@ function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel)
     }),
     ...attachedPlates(ctx, attached),
   ];
+  const name = shownSchemeName(scheme);
   const plan = pictureTilePlan({
     rect,
     stats: [],
@@ -447,7 +455,7 @@ function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel)
     counters: scheme.counters.length,
     attachments: scheme.attachments.length,
     plates,
-    name: scheme.name,
+    name,
   });
   ctx.frame.tagRooms.set(id, tagRoomOf(rect, plan));
   drawTilePicture(ctx, rect, scheme, dim);
@@ -456,7 +464,7 @@ function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel)
   shadeUnderName(shade, rect, plan.name.rect.y, plan.name.rect.y + plan.name.rect.height);
   if (usable && controller.selection.kind === "idle")
     strokeCardShape(shade.lineStyle(2.5, signal.caution.hex, 1), rect);
-  drawTileName(scene, plan.name, scheme.name, false, dim);
+  drawTileName(scene, plan.name, name, false, dim);
   if (plan.bar) drawThreatBarIn(ctx, plan.bar, scheme, dim, "outline", TILE_BAR_EDGE);
   plates.forEach((plate, index) => {
     const at = plan.plates[index];

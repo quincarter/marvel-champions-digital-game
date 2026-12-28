@@ -14,7 +14,7 @@ import { appSession } from "../../../session.js";
 import { accent, signal, status, surface, typeRole } from "../../../tokens.js";
 import { skin, textStyle } from "../../../ui/theme.js";
 import { fitText, hatchRect } from "../../../ui/widgets.js";
-import type { BoardModel, SeatRow } from "../../../view/board-model.js";
+import { pipLabel, type BoardModel, type SeatRow } from "../../../view/board-model.js";
 import { dealtPileParts, dealtWords } from "../../../view/dealt-pile.js";
 import { heroTagColour } from "../../../view/hero-hues.js";
 import type { Rect } from "../../../view/layout.js";
@@ -47,6 +47,7 @@ import { inRoomGame } from "../../../view/whose-turn.js";
 import { seatOfPlayerIn } from "../../../live/room-state.js";
 import { drawTurnOutline, drawTurnRing } from "./turn-ring.js";
 import { skewPath } from "./comic-bar.js";
+import { shownName } from "../../../view/shown-name.js";
 
 const LIGHT = surface.paperOnInk.hex;
 const NEUTRAL = 0x39332b;
@@ -114,7 +115,7 @@ function drawTag(
   const turn = out ? null : seat.done ? t("board.seatTag.turnDone") : theirTurn ? t("board.seatTag.theirTurn") : null;
   const thumb = out ? undefined : seat.attachments.find((one) => hasPicture(ctx, one));
   const dealt = seat.dealtFacedown.length;
-  const statuses = out ? [] : seat.statuses.map((pip): string => pip.status);
+  const statuses = out ? [] : seat.statuses.map((pip) => t(`choice.status.${pip.status}`));
   const handWords = tPlural("board.seatTag.cards", seat.handCount, { n: seat.handCount });
   const facts = {
     turn,
@@ -126,7 +127,7 @@ function drawTag(
     rest: out
       ? []
       : [
-          ...seat.attachments.map((one) => one.name),
+          ...seat.attachments.map((one) => shownName(game, one.instanceId, one.name)),
           ...seat.effects,
           ...seat.borrowed,
           ...(seat.shownTop ? [t("board.seatTag.top", { name: seat.shownTop.name })] : []),
@@ -589,7 +590,7 @@ function drawPips(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number): 
     g.fillStyle(status[name].hex, dim).fillRect(x, at.y, size, size);
     g.lineStyle(2, surface.inkOnHue.hex, dim).strokeRect(x, at.y, size, size);
     ctx.scene.add
-      .text(x + size / 2, at.y + size / 2, `${name.charAt(0).toUpperCase()}${count > 1 ? count : ""}`, {
+      .text(x + size / 2, at.y + size / 2, pipLabel({ status: name, count }), {
         ...textStyle(typeRole.statSmall, name === "confused" ? surface.paper.hex : surface.inkOnHue.hex, dim),
         fontSize: "11px",
       })
