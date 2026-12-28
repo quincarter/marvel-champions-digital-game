@@ -1054,6 +1054,7 @@ export class BoardScene extends Phaser.Scene {
     const tableLayout = this.#layoutAsked();
     if (this.#model && (tableLayout !== this.#tableLayout || this.#layoutPicks !== layoutPicksLanded())) {
       this.#motion.loose.finish();
+      this.#villainMotion?.finish();
       // Nor does an arrow over places that are about to move.
       this.#aim?.destroy();
       this.#tableLayout = tableLayout;
@@ -1423,6 +1424,7 @@ export class BoardScene extends Phaser.Scene {
     const onResize = (): void => {
       // A card in motion was placed on the old sizes.
       this.#motion.loose.finish();
+      this.#villainMotion?.finish();
       this.#draw();
     };
     /**
@@ -3721,7 +3723,9 @@ export class BoardScene extends Phaser.Scene {
     this.#motion.renderTravels(this.#frame);
     if (layout.looseCards && this.#drawnGame) this.#motion.loose.preload(this.#drawnGame, model.perspectiveId);
     this.#motion.loose.render(this.#frame, layout.tableWindow, layout.formFactor);
-    this.#villainMotion?.render(this.#frame, this.#drawnGame, layout.tableWindow, layout.smallScreen);
+    if (layout.looseCards)
+      this.#villainMotion?.render(this.#frame, this.#drawnGame, layout.tableWindow, layout.formFactor === "phone");
+    else this.#villainMotion?.stop();
     this.#renderAim();
     // Held while the villain-phase walkthrough or the round debrief covers the table: the walkthrough stays up
     // into the next player phase until the player continues or skips it, and every round after the first the

@@ -301,6 +301,12 @@ export class VillainMotion {
     return true;
   }
 
+  /** Drops everything without asking for a draw: the table being drawn has no loose cards to move on. */
+  stop(): void {
+    this.#spellTint = null;
+    if (this.#running.length > 0) this.#drop();
+  }
+
   /** Puts up this draw's copies of what is moving. Called at the end of every Board draw. */
   render(frame: BoardFrame, game: GameState | null, window: Rect, phone = false): void {
     this.#clearDrawn();
