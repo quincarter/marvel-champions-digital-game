@@ -97,14 +97,19 @@ test("keeps every zone and card on screen as the window changes shape", async ({
       expectOnScreen(page, rect, `${name} at ${at}`);
       zones.set(name, rect);
     }
-    // Upright, the play area is your whole mat: the hero stands inside it, beside the allies (`tiles/hero.ts`).
-    const onMat = (one: string, other: string) =>
-      size.height > size.width && ((one === "me" && other === "playArea") || (one === "playArea" && other === "me"));
+    // Upright, the play area is your whole mat: your hero and your piles stand inside it (`tiles/hero.ts`).
+    const inMat = (one: string, other: string) =>
+      size.height > size.width
+        ? [one, other].find(
+            (name) => name !== "playArea" && ["me", "myPiles"].includes(name) && [one, other].includes("playArea"),
+          )
+        : undefined;
     for (const [i, one] of MAT_ZONES.entries())
       for (const other of MAT_ZONES.slice(i + 1)) {
-        if (onMat(one, other)) {
-          const [hero, mat] = [zones.get("me")!, zones.get("playArea")!];
-          expect(hero.x >= mat.x - 1 && hero.y >= mat.y - 1 && hero.x + hero.width <= mat.x + mat.width + 1).toBe(true);
+        const inside = inMat(one, other);
+        if (inside) {
+          const [own, mat] = [zones.get(inside)!, zones.get("playArea")!];
+          expect(own.x >= mat.x - 1 && own.y >= mat.y - 1 && own.x + own.width <= mat.x + mat.width + 1).toBe(true);
           continue;
         }
         expect(overlap(zones.get(one)!, zones.get(other)!), `${one} over ${other} at ${at}`).toBe(false);
