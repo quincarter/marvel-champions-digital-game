@@ -35,6 +35,7 @@ function drawn(act: CampaignAct, from: number) {
     scene: { scale: { gameSize: { width: 1000, height: 800 } }, add: { graphics: () => object() as never } } as never,
     window: { x: 0, y: 0, width: 1000, height: 800 },
     still: false,
+    phone: false,
     seat: null,
     from,
     card: make,

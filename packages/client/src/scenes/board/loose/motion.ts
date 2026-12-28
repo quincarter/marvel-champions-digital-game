@@ -934,6 +934,7 @@ export class LooseMotion {
       scene: this.#scene,
       window: this.#window ?? { x: 0, y: 0, ...this.#scene.scale.gameSize },
       still,
+      phone: isPhoneBar(this.#formFactor),
       seat: this.#landing?.model?.perspectiveId ?? null,
       card: (id, rect, look) => this.#card(id, rect, look),
       add: (object) => this.#add(object),
@@ -1023,8 +1024,7 @@ export class LooseMotion {
           (isCard(rect) || (rect.width > rect.height && isScheme(cardOf(game, id)?.type))),
       )
       .map(([id, rect]) => ({ id, rect }))
-      .sort((a, b) => far(a.rect) - far(b.rect))
-      .slice(0, 6);
+      .sort((a, b) => far(a.rect) - far(b.rect));
   }
 
   #add<T extends Phaser.GameObjects.GameObject>(object: T): T {

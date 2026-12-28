@@ -7,7 +7,7 @@ import {
   type LooseMotionInput,
   type LooseMotionPlan,
 } from "./loose-motion.js";
-import { WORD_MS } from "./loose-motion-special.js";
+import { jolt, WORD_MS } from "./loose-motion-special.js";
 
 const p1 = "p1" as PlayerId;
 const id = (name: string) => name as InstanceId;
@@ -212,5 +212,14 @@ describe("a second deck", () => {
     expect(still.acts.some((act) => act.kind === "wash")).toBe(false);
     for (const act of still.acts)
       if (act.kind === "travel") expect(act).toMatchObject({ start: 0, land: 0, word: null });
+  });
+});
+
+describe("a heavy landing", () => {
+  it("shakes the whole table, far cards less and later, and a phone less", () => {
+    expect(jolt(0, false)).toEqual({ high: 20, wait: 0 });
+    expect(jolt(400, false)).toEqual({ high: 15, wait: 88 });
+    expect(jolt(2000, false).high).toBe(5);
+    expect(jolt(100, true)).toEqual({ high: 9, wait: 35 });
   });
 });

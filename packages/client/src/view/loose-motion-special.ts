@@ -99,6 +99,17 @@ export interface SpecialInput {
   readonly seat: PlayerId | null;
 }
 
+const JOLT = {
+  wide: { most: 20, least: 5, perPx: 80, msPerPx: 0.22 },
+  phone: { most: 11, least: 3, perPx: 50, msPerPx: 0.35 },
+};
+
+/** How high a card `far` px from a heavy landing hops, and how long after it: less and later the further off. */
+export function jolt(far: number, phone: boolean): { readonly high: number; readonly wait: number } {
+  const { most, least, perPx, msPerPx } = phone ? JOLT.phone : JOLT.wide;
+  return { high: Math.max(least, most - far / perPx), wait: far * msPerPx };
+}
+
 /** How long a stamped word stays up. */
 export const WORD_MS = 1000;
 /** A plain flip stamps the other side's name once that side shows; any other word comes as the new face lands. */

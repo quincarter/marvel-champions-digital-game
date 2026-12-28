@@ -11,7 +11,7 @@ import { fitText } from "../../../ui/widgets.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import { sideCardHeight } from "../../../view/loose-motion.js";
 import { stopsAt } from "../../../view/loose-motion-curve.js";
-import { WORD_MS, type Place, type SpecialAct, type SpecialWord } from "../../../view/loose-motion-special.js";
+import { jolt, WORD_MS, type Place, type SpecialAct, type SpecialWord } from "../../../view/loose-motion-special.js";
 import { clampedProgress, cubicBezier, lerp } from "../../../view/motion-math.js";
 import { AT_REST, formPose } from "../../../view/side-picture.js";
 import { poseSidePicture, type SidePicture } from "../side-picture.js";
@@ -36,9 +36,10 @@ export interface SpecialDraw {
   } | null;
   /** The strip of the screen the table has: what is held up over it stays inside. */
   readonly window: Rect;
+  readonly phone: boolean;
   /** The seat the table is drawn for. */
   readonly seat: PlayerId | null;
-  /** The cards lying on the table near `middle`, which a heavy landing shakes. */
+  /** The cards lying on the table round `middle`, the near ones first, which a heavy landing shakes. */
   near(middle: Point, but: InstanceId): readonly { readonly id: InstanceId; readonly rect: Rect }[];
   readonly still: boolean;
 }
@@ -526,22 +527,30 @@ function rings(draw: SpecialDraw, rect: Rect, at: number, tint: number, heavy: b
   });
 }
 
-/** The cards near a heavy landing hop. */
+const EASE_OUT = cubicBezier(0, 0, 0.58, 1);
+const JOLT_MS = 300;
+const JOLT_DEGREES = 1.6;
+
+/** Every card on the table hops, the near ones first. */
 function jump(draw: SpecialDraw, but: InstanceId, from: Point, at: number): void {
   for (const { id, rect } of draw.near(from, but)) {
     const slot = draw.slot(id, rect).setVisible(false);
     const card = draw.card(id, rect, "after");
     const rest = centerOf(rect);
-    const start = at + Math.hypot(rest.x - from.x, rest.y - from.y) * 0.35;
+    const { high, wait } = jolt(Math.hypot(rest.x - from.x, rest.y - from.y), draw.phone);
+    const start = at + wait;
     draw.place((now) => {
-      const p = (now - start) / 300;
-      const on = p > 0 && p < 1;
+      const on = now > start && now < start + JOLT_MS;
       slot.setVisible(on);
-      const up = Math.sin(Math.PI * clampedProgress(now - start, 300));
+      const up = stopsAt(EASE_OUT(span(now, start, start + JOLT_MS)), [
+        [0, 0],
+        [0.35, 1],
+        [1, 0],
+      ]);
       card
         .setVisible(on)
-        .setPosition(rest.x, rest.y - up * 14)
-        .setAngle(up * (rest.x > from.x ? 2 : -2));
+        .setPosition(rest.x, rest.y - up * high)
+        .setAngle(up * (rest.x > from.x ? JOLT_DEGREES : -JOLT_DEGREES));
     });
   }
 }
