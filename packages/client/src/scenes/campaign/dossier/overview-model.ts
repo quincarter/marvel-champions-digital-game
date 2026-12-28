@@ -1,8 +1,8 @@
 /**
  * The Dossier Overview's model: every panel the box has, from the overview view model (`view/campaign-dossier-model.ts`, which owns
  * every number, note and citation) as the strings the elements show. The chrome (headings, state words, captions) is translated here;
- * the authored story text (a pool card's destination) stays as the box wrote it, and a world row's note is
- * shown in Spanish as the log is (`view/campaign-recap-es.ts`).
+ * a pool card's own words and a world row's note are shown in Spanish as the log is (`view/campaign-recap-es.ts`), and
+ * text quoted from the rulebook stays as printed.
  */
 import type { PictureSource } from "@mc/ui";
 import type {
@@ -83,14 +83,14 @@ function poolOf(pool: CampaignPoolOverview, leases: PictureLeases, marks: Dossie
       fieldId: card.fieldId,
       ...poolPicture(leases, card.name),
       name: card.name,
-      destination: card.destination,
-      source: card.source,
+      destination: recapWords(card.destination),
+      source: recapWords(card.source),
       helps: card.helps,
       // The badge beside it already says which side the card is on.
       mark: marks.isNew([card.fieldId], card.helps ? "help" : "harm"),
       badge: card.helps ? t("dossier.pool.side").toLocaleUpperCase() : t("dossier.pool.against").toLocaleUpperCase(),
     })),
-    slots: empty ? pool.emptySlots.map((slot) => ({ name: slot.name, note: slot.note ?? "" })) : [],
+    slots: empty ? pool.emptySlots.map((slot) => ({ name: slot.name, note: recapWords(slot.note ?? "") })) : [],
     legend: empty ? "" : t("dossier.pool.legend"),
   };
 }
@@ -100,7 +100,7 @@ function stillOf(pool: CampaignPoolOverview | null): DossierStillModel | null {
   if (!pool || pool.filledSlots === 0 || pool.stillInPlayFor.length === 0) return null;
   return {
     heading: t("dossier.still"),
-    rows: pool.stillInPlayFor.map((row) => ({ name: row.name, citation: row.citation, note: row.note })),
+    rows: pool.stillInPlayFor.map((row) => ({ name: row.name, citation: row.citation, note: recapWords(row.note) })),
     legend: "",
   };
 }

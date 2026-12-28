@@ -5,6 +5,7 @@
  */
 import { cueFor, type MotionCue } from "./motion-sounds.js";
 import { NUMBER_POP_MS } from "./number-pop.js";
+import { motion } from "../tokens.js";
 import {
   EVENT_FADE_MS,
   EVENT_HIT_MS,
@@ -40,6 +41,12 @@ export interface MotionCard {
 
 export type MotionTone = "damage" | "threat";
 
+/** How long a beat such as "Defeated" floats over its card (`BoardMotion.drawBeats`). */
+export const DEFEATED_BEAT_MS = motion.damageMs * 2.4;
+
+/** An attacker is home upright this long before it tilts and dims (attack JSON: home at 1,970, exhausted at 2,039). */
+export const TILT_REST_MS = 69;
+
 /** One thing on the move. Every time is ms from the start of the plan. */
 export type MotionAct =
   | SpecialAct
@@ -55,6 +62,8 @@ export type MotionAct =
       readonly start: number;
       readonly hit: number;
       readonly end: number;
+      /** How long it then stands upright at home before the table shows it exhausted. */
+      readonly rest?: number;
     }
   /**
    * A card is held up, then flies: an event into its target, an upgrade or support used on one, a chosen discard onto
@@ -332,6 +341,9 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
       next = {
         kind: "lunge",
         ...(dropped ? { dropped: true as const } : {}),
+        ...(events.some((each) => each.type === "cardExhausted" && each.instanceId === act.card)
+          ? { rest: TILT_REST_MS }
+          : {}),
         card: act.card,
         target: act.targets[0]!,
         tone: act.tone,
@@ -501,15 +513,19 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     flown.add(event.instanceId);
   }
 
-  // A campaign box's cards follow the blow that set them off; their copies stand in until each lands.
-  const campaign = planCampaignMotion(input.campaign ?? [], releaseAt, LOOSE_MOTION_CAP_MS);
+  // A campaign box's cards follow the blow that set them off; their copies stand in until each lands. "My turn!"
+  // waits for the last villain's "Defeated" to be over: the end of the burst that says it, else of the floating word.
+  const fallen = events.flatMap((event) => (event.type === "characterDefeated" ? [event.instanceId] : []));
+  const said = out.flatMap((act) => (act.kind === "burst" && fallen.includes(act.target) ? [act.end] : []));
+  const quiet = said.length > 0 ? Math.max(...said) : fallen.length > 0 ? releaseAt + DEFEATED_BEAT_MS : 0;
+  const campaign = planCampaignMotion(input.campaign ?? [], releaseAt, LOOSE_MOTION_CAP_MS, quiet);
   out.push(...campaign.acts);
   cues.push(...campaign.cues);
   for (const id of campaign.flown) flown.add(id);
-  for (const { target, text, at } of campaign.bursts) {
+  for (const { target, text, at, tone = "damage" } of campaign.bursts) {
     // A card this command hit already bursts with its own number.
     if (!burst.has(target))
-      out.push({ kind: "burst", target, texts: [text], tone: "damage", start: at, end: at + NUMBER_POP_MS });
+      out.push({ kind: "burst", target, texts: [text], tone, start: at, end: at + NUMBER_POP_MS });
   }
   for (const id of campaign.said) burst.add(id);
   if (releaseAt === 0 && campaign.acts.length + campaign.bursts.length > 0) releaseAt = 1;
@@ -522,7 +538,10 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     acts: out,
     cues: cues.sort((a, b) => a.at - b.at),
     releaseAt,
-    endAt: Math.min(LOOSE_MOTION_CAP_MS, Math.max(special.endAt, closed, ...out.map((each) => each.end))),
+    endAt: Math.min(
+      LOOSE_MOTION_CAP_MS,
+      Math.max(special.endAt, closed, ...out.map((each) => each.end + (each.kind === "lunge" ? (each.rest ?? 0) : 0))),
+    ),
     burst,
     flown,
     leftHand,

@@ -86,6 +86,9 @@ export class MotionPictures {
   /** The new table's still objects, waiting to be pictured. */
   #still: Drawn[] = [];
   #held: Drawn[] = [];
+  /** The drawn cards that move, and which objects showed when the new table was last pictured. */
+  #moving: readonly Drawn[] = [];
+  #shown = "";
   #tweens: Phaser.Tweens.Tween[] = [];
   #old: string | null = null;
   #next = false;
@@ -112,10 +115,12 @@ export class MotionPictures {
    * Puts the old picture over the table just built, which stops painting. `table` is every object of that build,
    * `seen` and `under` where things are on the two tables. The new table is pictured by `picture`.
    */
-  cover(table: readonly Item[], seen: PressMap, under: PressMap): void {
+  cover(table: readonly Item[], seen: PressMap, under: PressMap, moving: readonly Item[] = []): void {
     const drawn = table as Drawn[];
     const inTable = new Set<Item>(drawn);
     const living = new Set<Item>();
+    // A card that moves is part of the picture, under what lies on it: `refresh` takes it again as cards leave and land.
+    this.#moving = moving as Drawn[];
     for (const tween of this.#scene.tweens.getTweens() as Phaser.Tweens.Tween[]) {
       const owner = tweenOwnerOf(tween);
       const targets = owner ? [owner] : ((tween.targets ?? []) as unknown[]);
@@ -151,14 +156,36 @@ export class MotionPictures {
    */
   picture(now = false): boolean {
     if (this.#next || (!now && this.#still.some(painting))) return true;
-    for (const object of this.#still) this.#paint(object);
-    const next = this.#capture(this.#still);
-    for (const object of this.#still) this.#unpaint(object);
+    const next = this.#captureNew();
     if (next === null) return false;
     const { width, height } = this.#scene.scale.gameSize;
     this.#images.push(this.#picture(next, UNDER, width, height));
     this.#next = true;
     return true;
+  }
+
+  /** Takes the new table's picture again when a card has been lifted off it, or set back, since the last one. */
+  refresh(): void {
+    if (!this.#next || this.#showing() === this.#shown) return;
+    const next = this.#captureNew();
+    if (next === null) return;
+    const image = this.#images[1]!;
+    const old = image.texture.key;
+    image.setTexture(next);
+    this.#scene.textures.remove(old);
+    this.#keys.splice(this.#keys.indexOf(old), 1);
+  }
+
+  #showing(): string {
+    return [...this.#still, ...this.#moving].map((object) => (object.visible ? 1 : 0)).join("");
+  }
+
+  #captureNew(): string | null {
+    for (const object of this.#still) this.#paint(object);
+    this.#shown = this.#showing();
+    const next = this.#capture(this.#still);
+    for (const object of this.#still) this.#unpaint(object);
+    return next;
   }
 
   /** The hit: the new table's picture shows, each pile keeping the old one until its card lands. */

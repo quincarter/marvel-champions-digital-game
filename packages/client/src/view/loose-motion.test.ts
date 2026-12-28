@@ -10,6 +10,7 @@ import {
   type MotionCard,
   type MotionRole,
   sideCardHeight,
+  DEFEATED_BEAT_MS,
 } from "./loose-motion.js";
 import { CARD_ASPECT } from "./layout.js";
 
@@ -349,5 +350,32 @@ describe("a hero's own card leaving its place", () => {
     expect(sideCardHeight({ x: 0, y: 44, width: 430, height: 229 })).toBe(229);
     // A place shaped like the card itself keeps the card's own size, or a turning card would shrink as it sets off.
     expect(sideCardHeight({ x: 0, y: 0, width: 220 * CARD_ASPECT, height: 220 })).toBe(220);
+  });
+});
+
+describe("another villain becoming active as one is defeated", () => {
+  const campaign = [{ kind: "activated" as const, card: id("villain"), old: id("minion") }];
+  const defeated = { type: "characterDefeated", instanceId: "minion" };
+  const said = (list: GameEvent[], beats: { anchor: InstanceId; text: string }[]) => {
+    const planned = plan(list, { campaign, beats })!;
+    const stamp = actsOf(planned.acts, "stamp")[0]!;
+    const cue = planned.cues.find((each) => each.name === "word-stamp")!;
+    return { planned, stamp, cue };
+  };
+
+  it('says "My turn!" once the burst that says "Defeated" is over, its sound with it', () => {
+    const beats = [{ anchor: id("minion"), text: "DEFEATED" }];
+    const { planned, stamp, cue } = said(events(damage("hero", "minion"), defeated, moved("minion")), beats);
+    const burst = actsOf(planned.acts, "burst")[0]!;
+    expect(stamp.start).toBe(burst.end);
+    expect(cue.at).toBeGreaterThan(burst.end - 500);
+    expect(planned.endAt).toBeGreaterThanOrEqual(stamp.end);
+  });
+
+  it("waits for the floating word where no burst says it, and not at all where nothing falls", () => {
+    const fallen = said(events(defeated), []);
+    expect(fallen.stamp.start).toBe(DEFEATED_BEAT_MS);
+    const none = said(events(), []);
+    expect(none.stamp.start).toBe(300);
   });
 });

@@ -3,6 +3,7 @@
  * bar and the captives it holds. `./schemes.ts` and `./tiles/schemes.ts` place them.
  */
 
+import { ownArt } from "../card-lift.js";
 import { appSession } from "../../../session.js";
 import { shownName } from "../../../view/shown-name.js";
 import type { InstanceId } from "@mc/engine";
@@ -42,6 +43,8 @@ import { ComicBar, skewPath } from "./comic-bar.js";
 import { fanPick } from "./fan-pick.js";
 import { drawCardMarks } from "./marks.js";
 import { pictureTilePlan, tagRoomOf } from "../../../view/picture-tile.js";
+import { drawDangerPlate } from "./danger-plate.js";
+import { comingThreat } from "../../../view/scheme-danger.js";
 import { schemePlates } from "../../../view/scheme-plates.js";
 import { attachedPlates, drawAttached, tapAttached } from "./tiles/attached.js";
 import { drawTileCounter, drawTileName, drawTilePlate, shadeUnderName } from "./tiles/tile-parts.js";
@@ -66,10 +69,12 @@ export function captiveWords(ctx: BoardDrawContext, id: InstanceId): { readonly 
 export function drawCaptive(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, id: InstanceId): () => void {
   const selection = ctx.controller.selection;
   const { text, tag } = captiveWords(ctx, id);
+  const from = ctx.scene.children.list.length;
   if (answersOnTable(selection, id)) paintCardPanel(ctx.scene.add.graphics(), rect, edgeState(selection, id));
   drawFootStrip(ctx.scene, rect, text, "threat", looseDim(ctx, id), tag);
   ctx.frame.hitRects.set(id, rect);
   ctx.frame.captivesShown.add(id);
+  ownArt(ctx.frame, ctx.scene, id, from);
   // A pick is taken by the tap target itself; otherwise a press reads the captives large.
   return () => ctx.makeTapTarget(rect, id, () => openCaptives(ctx, scheme));
 }
@@ -147,7 +152,7 @@ export function drawThreatBarIn(
     drawn.show({
       now: threat,
       max: scheme.meterMax ?? null,
-      coming: scheme.target === null ? 0 : (scheme.perRound?.total ?? 0),
+      coming: comingThreat(scheme),
       number: `${Math.round(threat)}`,
       rest: scheme.target !== null ? ` / ${scheme.target}` : scheme.targetDashed ? " / —" : "",
       word: beside ? "" : t("board.threatWord").toLowerCase(),
@@ -254,6 +259,7 @@ function drawLiveCell(ctx: BoardDrawContext, rect: Rect, chip: SchemePanel["atta
   const selection = ctx.controller.selection;
   // The card's own: the scheme it is on may be out of the question while the card is not.
   const dim = looseDim(ctx, card);
+  const from = scene.children.list.length;
   const g = scene.add.graphics();
   paintCardPanel(g, rect, edgeState(selection, card));
   g.fillStyle(surface.ink.hex, 0.95 * dim).fillRect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4);
@@ -273,6 +279,7 @@ function drawLiveCell(ctx: BoardDrawContext, rect: Rect, chip: SchemePanel["atta
     .setAlign("center");
   fitWrapped(name, rect.width - 8, rect.height >= 30 ? 2 : 1, typeRole.label.size);
   ctx.frame.hitRects.set(card, rect);
+  ownArt(ctx.frame, scene, card, from);
   return () => ctx.makeTapTarget(rect, card, () => ctx.controller.onCharacterTap(card));
 }
 
@@ -361,6 +368,7 @@ function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, 
   fitWrapped(name, width - 20, 1, typeRole.rowTitle.size);
   shadeUnderName(plate, { ...rect, width }, place.nameY - 9, rect.y + rect.height);
   drawThreatBar(ctx, { ...rect, width }, scheme, dim, edge);
+  drawDangerPlate(ctx, { ...rect, width }, place.nameY - 9, scheme, dim);
   drawLines();
   drawCardMarks(ctx, rect, id);
   ctx.makeTapTarget(rect, id, () => ctx.controller.onCharacterTap(id));
@@ -398,6 +406,7 @@ export function paintWholeScheme(ctx: BoardDrawContext, rect: Rect, scheme: Sche
   if (controller.abilityLine(id) !== null && controller.selection.kind === "idle")
     strokeCardShape(scene.add.graphics().lineStyle(2.5, signal.caution.hex, 1), rect);
   const meter: Rect = { x: shown.x + 4, y: rect.y + rect.height - 22, width: shown.width - 8, height: 18 };
+  drawDangerPlate(ctx, shown, meter.y, scheme, dim);
   drawThreatBarIn(ctx, meter, scheme, dim, "outline", TILE_BAR_EDGE);
   ctx.makeTapTarget(rect, id, () => controller.onCharacterTap(id));
 }
@@ -405,6 +414,7 @@ export function paintWholeScheme(ctx: BoardDrawContext, rect: Rect, scheme: Sche
 /** Something lies on or under `scheme` that its printed card does not show. */
 export const saysMore = (ctx: BoardDrawContext, scheme: SchemePanel): boolean =>
   scheme.attachments.length > 0 ||
+  scheme.crisisNote !== undefined ||
   scheme.tuckedCount > 0 ||
   scheme.counters.length > 0 ||
   (scheme.areaNotes ?? []).length > 0 ||

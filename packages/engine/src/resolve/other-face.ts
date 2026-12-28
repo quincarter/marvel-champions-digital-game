@@ -45,10 +45,10 @@ import {
 import { cardsInPlay, controllerOf } from "../select.js";
 import { cardFlippedEvent, type HostStep, type TriggerEvent } from "../trigger-events.js";
 import { engagedEvent } from "./apply-effect.js";
+import { minionEngagesWhom } from "./enter-play.js";
 import { announceNewFaceEntersPlay, eventFrame, pushEvents } from "./frames.js";
 import { type GameState, NO_STATUSES } from "../state.js";
 import { matchingCardInPlay } from "../unique.js";
-import { engagingPlayerFor } from "../team-phases.js";
 import { attachmentHostCandidates, revealNewFaceFrame } from "./reveal.js";
 import { settleUpgradeControl } from "./attach.js";
 
@@ -225,7 +225,7 @@ function relocate(
   }
   switch (to.type) {
     case "minion": {
-      const engaging = engagingPlayerFor(ctx.state, playerId);
+      const engaging = minionEngagesWhom(ctx, id, playerId);
       moveCard(ctx, id, { kind: "playArea", playerId: engaging });
       updateInstance(ctx, id, (i) => ({ ...i, engagedWith: engaging, controllerId: null }));
       break;

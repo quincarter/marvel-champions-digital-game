@@ -69,6 +69,14 @@ export const MTS_BATTLE: BattleStory = {
       citation: "MC21 p. 13",
     },
     {
+      id: "tower-held",
+      on: { kind: "villainHeldAtZero" },
+      voice: "narrator",
+      text: "The blow should have ended it. But neither of Thanos's hunters will fall while the other still stands.",
+      note: "A villain with no hit points left stays in play, still activates and can heal. Neither can be defeated while the other has hit points, so bring both to 0.",
+      citation: "MC21 pp. 10-11",
+    },
+    {
       id: "tower-damaged",
       on: { kind: "turnedOver", cardId: "21100a" },
       voice: "villain",
@@ -101,7 +109,7 @@ export const MTS_BATTLE: BattleStory = {
       on: { kind: "opening" },
       when: { flag: "cosmoInPool", is: false },
       voice: "you",
-      text: "He has all six Stones. We get one shot at this before he learns to use them.",
+      text: "He has the Gauntlet. We get one shot at this before he learns to use it.",
     },
     {
       id: "thanos-hack",

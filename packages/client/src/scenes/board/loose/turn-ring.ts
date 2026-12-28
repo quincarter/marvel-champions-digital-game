@@ -1,17 +1,20 @@
 /**
  * The gold ring round the tag of the teammate whose turn it is, online. When the turn passes to them the tag grows and
- * settles in 480 ms, biggest at 170; under reduced motion the ring only fades in.
+ * settles in 480 ms, biggest at a third of the way, eased out; under reduced motion the ring only fades in.
  */
 
 import type Phaser from "phaser";
 import { appSession } from "../../../session.js";
 import { signal } from "../../../tokens.js";
 import type { Rect } from "../../../view/layout.js";
+import { stopsAt } from "../../../view/loose-motion-curve.js";
+import { clampedProgress, cubicBezier } from "../../../view/motion-math.js";
 import type { Point } from "../../../view/side-panel-layout.js";
 
 const PASS_MS = 480;
-const PEAK_MS = 170;
-const GROWN = 1.14;
+const PEAK = 0.35;
+const GROWN = 1.25;
+const EASE_OUT = cubicBezier(0, 0, 0.58, 1);
 
 const passed = new WeakMap<Phaser.Scene, { player: string | null; since: number }>();
 
@@ -62,7 +65,11 @@ export function drawTurnRing(scene: Phaser.Scene, tag: Rect | null, player: stri
   }
   const grow = scene.add.container(cx, cy, drawn);
   const size = (at: number): number =>
-    at < PEAK_MS ? 1 + (GROWN - 1) * (at / PEAK_MS) : GROWN - (GROWN - 1) * ((at - PEAK_MS) / (PASS_MS - PEAK_MS));
+    stopsAt(EASE_OUT(clampedProgress(at, PASS_MS)), [
+      [0, 1],
+      [PEAK, GROWN],
+      [1, 1],
+    ]);
   grow.setScale(size(elapsed));
   const clock = { at: elapsed };
   scene.tweens.add({

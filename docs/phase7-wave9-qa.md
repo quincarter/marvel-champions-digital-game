@@ -483,8 +483,8 @@ delete its companion.
   Soldiers of Fortune boost does not offer "spend 1 resource" to a player with nothing to spend (owner Q33 = A): it gains its 3 icons with no choice.
 - **Zaran 50100 (RRG "Tuck" p. 45).** Defeated, the card tucked under him goes to its owner's discard pile, not the encounter discard pile or the
   victory display.
-- **M.O.D.O.K.'s status cards.** A damage-proof M.O.D.O.K. (Hostage Situation in play) still draws retaliate 1 when attacked (RRG "Retaliate X"
-  p. 38: "after ... is attacked", no damage needed). Psionic Force Field gives stalwart: a Mockingbird stun cannot be placed on him (control: it
+- **M.O.D.O.K.'s status cards.** A damage-proof M.O.D.O.K. (Hostage Situation in play) still draws retaliate 1 from an attack that
+  may target him, one with an effect besides damage (RRG "Retaliate X" p. 38: "after ... is attacked", no damage needed). Psionic Force Field gives stalwart: a Mockingbird stun cannot be placed on him (control: it
   lands). Expert M.O.D.O.K. (steady, RRG "Steady" p. 41): one stunned card does not stop his attack and stays; two stop it and both are removed.
 - **Sarah Garza 50107b against a tough Adaptoid (ruling January 26, 2026 - Ruling 3: overkill counts damage taken).** The tough card absorbs
   her 2 damage, the Adaptoid takes nothing, so nothing spills onto M.O.D.O.K. (control: without the card 1 spills).
