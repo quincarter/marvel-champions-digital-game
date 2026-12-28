@@ -234,6 +234,14 @@ const boxStops = (page: Page) =>
       .filter(([key]) => key === "cancel" || key.startsWith("bar:") || key.startsWith("source:")),
   );
 
+/** Every card on the table and in the hand. */
+const cardStops = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as { __mcBoardDebug: { allFocusRects(): [string, Rect][] } }).__mcBoardDebug
+      .allFocusRects()
+      .filter(([key]) => key.startsWith("card:")),
+  );
+
 for (const size of [
   { width: 1440, height: 900 },
   { width: 1024, height: 768 },
@@ -254,12 +262,18 @@ for (const size of [
       await paidToBe(page, 0);
       await settle(page);
       const hand = await rectOf(page, "hand");
+      const cards = await cardStops(page);
+      expect(cards.length).toBeGreaterThan(2);
       const stops = await boxStops(page);
       // The reduction, Pay and Cancel: beside a reduction there is no height for the row of what can pay.
       expect(stops.length).toBe(3);
       for (const [key, rect] of stops) {
         expect(rect.x, `${key} beside the hand`).toBeGreaterThanOrEqual(hand.x + hand.width - 1);
-        expect(rect.y, `${key} below the cards in play`).toBeGreaterThanOrEqual(hand.y - 1);
+        for (const [card, at] of cards)
+          expect(
+            rect.x + rect.width <= at.x || at.x + at.width <= rect.x || at.y + at.height <= rect.y,
+            `${key} clear of ${card}`,
+          ).toBe(true);
         expect(rect.height).toBeGreaterThanOrEqual(44);
       }
       expect(errors).toEqual([]);

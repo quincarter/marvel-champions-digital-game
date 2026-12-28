@@ -16,7 +16,8 @@ import { cardRect, centre, focusedKey, keepLayout, laidOut, walkTo } from "./hel
 
 /**
  * A crowded late game (#659): the minions lie as a stack that a swipe thumbs through, and fan out where they lie. The
- * same steps on a tablet held sideways, and on a desktop where the player asked for a stack.
+ * same steps on a tablet held sideways, and on a desktop where the player asked for a stack: there is the width there to
+ * open them as a row of whole cards, in which none is in front of another.
  */
 
 const SIZES = [
@@ -109,13 +110,17 @@ for (const { finger: touch, ...size } of SIZES)
       await press(strip);
       await opened(page, true);
       await settle(page);
-      expect((await focusRect(page, strip))!.height, "as large in the fan").toBeGreaterThan(rest.height * 0.85);
+      expect((await focusRect(page, strip))!.height, "as large in the fan").toBeGreaterThan(
+        rest.height * (touch ? 0.85 : 0.66),
+      );
       const { villain, scheme } = await cast(page);
       for (const card of [villain, scheme]) await cardRect(page, card);
 
-      await press(key(1));
-      await inFront(page, key(1));
-      await nothingOver(page);
+      if (touch) {
+        await press(key(1));
+        await inFront(page, key(1));
+        await nothingOver(page);
+      }
       await press(key(1));
       await waitFor(async () => ((await activeScenes(page)).includes("InspectOverlay") ? true : null), "the card read");
       await pressKey(page, "Escape");
@@ -123,9 +128,10 @@ for (const { finger: touch, ...size } of SIZES)
 
       await press(CLOSE);
       await opened(page, false);
-      expect((await minions(page)).front, "the last one stays in front").toBe(key(1));
+      const last = touch ? key(1) : strip;
+      expect((await minions(page)).front, "the last one stays in front").toBe(last);
 
-      await press(key(1));
+      await press(last);
       await opened(page, true);
       await pressKey(page, "Escape");
       await opened(page, false);
@@ -147,7 +153,8 @@ for (const { finger: touch, ...size } of SIZES)
       await opened(page, true);
       expect(await focusedKey(page)).toBe(last);
       await pressKey(page, "ArrowLeft");
-      await inFront(page, cards.at(-2)![0]);
+      expect(await focusedKey(page)).toBe(cards.at(-2)![0]);
+      if (touch) await inFront(page, cards.at(-2)![0]);
       await pressKey(page, "Escape");
       await opened(page, false);
       await nothingOver(page);
@@ -176,7 +183,7 @@ for (const { finger: touch, ...size } of SIZES)
       const at = (await focusRect(page, `card:${id}`))!;
       const lies = (await findText(page, "/", "Board")).some(
         (text) =>
-          /^\d+\/\d+$/.test(text.text) &&
+          /^\s*\/\s*\d+$/.test(text.text) &&
           text.x > at.x &&
           text.x < at.x + at.width &&
           text.y > at.y &&
