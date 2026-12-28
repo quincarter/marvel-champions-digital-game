@@ -21,6 +21,7 @@ import {
   mapIncoming,
   parseManifest,
   placeIncoming,
+  previewMedia,
   readManifest,
   readState,
   readUnpacked,
@@ -585,6 +586,21 @@ describe("incoming/", () => {
     assert.equal(errors.length, 4);
     assert.match(errors[0], /not a media file/);
     assert.match(errors[2], /new pack prefix/);
+  });
+
+  it("has the previews carry their media only for what the app would download but can't yet", async () => {
+    const real = await readManifest(path.resolve(import.meta.dirname, "..", ".."));
+    const preview = (...rels) => previewMedia(real, [".gitkeep", ...rels]);
+    assert.deepEqual(preview(), { full: false, note: "" });
+    // Built into every installer, or never in the app.
+    assert.deepEqual(preview("art/title/new.png", "music/soundtrack/new.mp3"), { full: false, note: "" });
+    for (const rel of ["assets/card-art/bundles/cards/01001a.png", "music/title/new.mp3", "art/heroes/x/new.png"]) {
+      assert.equal(preview(rel).full, true, rel);
+      assert.match(preview(rel).note, /^, with its media inside/);
+    }
+    const spanish = preview("assets/card-art-locales/es/bundles/cards/01001a.png");
+    assert.equal(spanish.full, false);
+    assert.match(spanish.note, /^, without the new Spanish card scans/);
   });
 
   it("puts everything the app downloads for a language in its all-media file, and nothing else", async () => {
