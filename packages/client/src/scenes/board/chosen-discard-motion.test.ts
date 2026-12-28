@@ -1,77 +1,141 @@
-import type { GameEvent } from "@mc/engine";
+import type { GameEvent, GameState } from "@mc/engine";
 import type Phaser from "phaser";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { BoardModel } from "../../view/board-model.js";
+import { CHOSEN_DISCARD } from "../../view/chosen-discard.js";
 import { ChosenDiscardMotion } from "./chosen-discard-motion.js";
-import type { TableChangeView } from "./table-change-motion.js";
+import { TableChangeMotion, type TableChangeView } from "./table-change-motion.js";
 
-const session = vi.hoisted(() => ({ game: {} as object | null, at: "discard" as string }));
+const session = vi.hoisted(() => ({ game: {} as object | null, at: "discard" as string, reducedMotion: false }));
+// What the table's other changes draw with: none of it is drawn here, and it brings Phaser with it.
+vi.mock("../../ui/exhibit-case.js", () => ({}));
+vi.mock("./scenery/museum-mount.js", () => ({}));
+vi.mock("../../ui/card-hover-preview.js", () => ({}));
+vi.mock("../../ui/tap.js", () => ({}));
+vi.mock("../../ui/widgets.js", () => ({}));
 vi.mock("../../session.js", () => ({
-  appSession: () => ({ settings: { reducedMotion: false }, store: { state: { game: session.game } } }),
+  appSession: () => ({
+    settings: { reducedMotion: session.reducedMotion },
+    store: { state: { game: session.game } },
+  }),
 }));
 vi.mock("../../view/table-game.js", () => ({ tableGame: (live: unknown) => live }));
 vi.mock("@mc/engine", async (actual) => ({ ...(await actual<object>()), locateCard: () => ({ kind: session.at }) }));
+vi.mock("../../art/card-art.js", () => ({ cardArt: () => ({ request: () => null }), drawArt: () => null }));
+vi.mock("../../ui/card-frame.js", () => ({ fillCardShape: () => {}, strokeCardShape: () => {} }));
+vi.mock("../../ui/theme.js", () => ({ textStyle: () => ({}) }));
+vi.mock("../../view/names-shown.js", () => ({ cardName: () => "Card" }));
+vi.mock("../../view/board-model.js", () => ({ attachmentArt: () => null }));
 
-beforeEach(() => (session.at = "discard"));
+beforeEach(() => Object.assign(session, { at: "discard", reducedMotion: false }));
 
-const model = (count: number): BoardModel =>
+const model = (...discard: string[]): BoardModel =>
   ({
     perspectiveId: "p1",
-    myPiles: { deck: 5, discard: count },
-    myDiscard: Array.from({ length: count }, (_, i) => `c${i}`),
-    myDiscardTop: count ? `top${count}` : null,
+    myPiles: { deck: 5, discard: discard.length },
+    myDiscard: discard,
+    myDiscardTop: discard[0] ?? null,
+    encounterPiles: { deck: 9, discard: 0 },
+    encounterDiscard: [],
   }) as unknown as BoardModel;
 
-const events = [
-  { type: "choiceResolved", choiceId: "x", playerId: "p1", selectedOptionIds: ["a"] },
-  {
-    type: "cardMoved",
-    instanceId: "a",
-    cardId: "c",
-    from: { kind: "playArea", playerId: "p1" },
-    to: { kind: "discard", playerId: "p1" },
-  },
-] as unknown as GameEvent[];
+const picked = (...ids: string[]) =>
+  ids.flatMap((id) => [
+    { type: "choiceResolved", choiceId: id, playerId: "p1", selectedOptionIds: [id] },
+    {
+      type: "cardMoved",
+      instanceId: id,
+      cardId: id,
+      from: { kind: "playArea", playerId: "p1" },
+      to: { kind: "discard", playerId: "p1" },
+    },
+  ]) as unknown as GameEvent[];
 
-function landed() {
-  const waits: number[] = [];
-  const scene = { time: { now: 0, delayedCall: (ms: number) => (waits.push(ms), { remove: () => {} }) } };
-  const motion = new ChosenDiscardMotion(scene as unknown as Phaser.Scene);
-  motion.heldModel(model(0), true);
-  motion.land(events, new Set());
-  const view = (visible: boolean) =>
-    ({ layout: { looseCards: true }, frame: { hitRects: new Map() }, visible, redraw: () => {} }) as unknown;
-  const draw = (visible: boolean) => motion.draw(view(visible) as TableChangeView);
-  return { motion, draw, waits };
+/** An object that takes any drawing call and hands itself back. */
+function thing(): unknown {
+  const target: Record<string, unknown> = { active: true, width: 80, height: 24 };
+  const self: unknown = new Proxy(target, { get: (on, key) => (key in on ? on[key as string] : () => self) });
+  return self;
 }
 
-it("keeps the discard pile as it was while the picked card is on its way, only on a table of loose cards", () => {
-  const { motion } = landed();
-  const shown = motion.heldModel(model(1), true);
-  expect([shown.myPiles.discard, shown.myDiscardTop]).toEqual([0, null]);
-  expect(motion.heldModel(model(1), false).myPiles.discard).toBe(1);
-  motion.clear();
-  expect(motion.heldModel(model(1), true).myPiles.discard).toBe(1);
+function table(...ids: string[]) {
+  const waits: { ms: number; run: () => void }[] = [];
+  const pointer = { isDown: false };
+  const redraw = vi.fn();
+  const scene = {
+    time: { now: 1, delayedCall: (ms: number, run: () => void) => (waits.push({ ms, run }), { remove: () => {} }) },
+    tweens: { addCounter: () => ({ remove: () => {} }) },
+    add: { graphics: thing, text: thing, container: thing },
+    input: { activePointer: pointer },
+  };
+  const motion = new ChosenDiscardMotion(scene as unknown as Phaser.Scene);
+  motion.land(picked(...ids), new Set());
+  const rect = { x: 0, y: 0, width: 100, height: 140 };
+  const draw = (visible: boolean) =>
+    motion.draw({
+      layout: { looseCards: true, viewport: { ...rect, width: 1440, height: 900 }, zones: { hand: rect } },
+      frame: { hitRects: new Map(), pileRects: new Map(), seatViewRects: new Map() },
+      seat: "p1",
+      visible,
+      redraw,
+    } as unknown as TableChangeView);
+  const shown = (...pile: string[]) => motion.heldModel(model(...pile), true, (left) => (left[0] ?? null) as never);
+  return { motion, draw, waits, scene, pointer, redraw, shown };
+}
+
+const has = (motion: ChosenDiscardMotion, id: string) => motion.has(id as never);
+
+it("holds back only the cards still on their way, so the pile takes each as it lands", () => {
+  const { draw, scene, shown } = table("a", "b");
+  // Something else discarded meanwhile shows at once.
+  const both = shown("c", "b", "a", "old");
+  expect([both.myDiscard, both.myPiles.discard, both.myDiscardTop]).toEqual([["c", "old"], 2, "c"]);
+  draw(true);
+  scene.time.now += CHOSEN_DISCARD.pileAt;
+  expect(shown("b", "a", "old").myDiscard).toEqual(["a", "old"]);
 });
 
-it("drops a card already shuffled out of its pile, so it holds no pile and no later card", () => {
-  const { motion, draw } = landed();
+it("holds nothing on a table without loose cards, or once reduced motion is switched on", () => {
+  const { motion, draw } = table("a");
+  expect(motion.heldModel(model("a"), false, () => null).myDiscard).toEqual(["a"]);
+  session.reducedMotion = true;
+  expect(motion.heldModel(model("a"), true, () => null).myDiscard).toEqual(["a"]);
+  draw(true);
+  expect(has(motion, "a")).toBe(false);
+});
+
+it("drops a card already shuffled out of its pile, so no later card waits on it", () => {
+  const { motion, draw } = table("a");
   session.at = "deck";
   draw(true);
-  expect(motion.has("a" as never)).toBe(false);
-  expect(motion.heldModel(model(1), true).myPiles.discard).toBe(1);
+  expect(has(motion, "a")).toBe(false);
 });
 
-it("looks again while something covers the table", () => {
-  const { motion, draw, waits } = landed();
+it("looks again while something covers the table, and keeps the card through a press", () => {
+  const { motion, draw, waits } = table("a");
   draw(false);
-  expect(waits).toEqual([400]);
-  expect(motion.has("a" as never)).toBe(true);
-});
-
-it("keeps a card still waiting for the table through a press", () => {
-  const { motion, draw } = landed();
-  draw(false);
+  expect(waits.map((wait) => wait.ms)).toEqual([400]);
   expect(motion.finish()).toBe(false);
-  expect(motion.has("a" as never)).toBe(true);
+  expect(has(motion, "a")).toBe(true);
+});
+
+it("ends the card playing at a press, keeps the next, and draws once the press is let go", () => {
+  const { motion, draw, waits, pointer, redraw, shown } = table("a", "b");
+  draw(true);
+  waits.length = 0;
+  pointer.isDown = true;
+  expect(motion.finish()).toBe(true);
+  expect([has(motion, "a"), has(motion, "b")]).toEqual([false, true]);
+  expect(shown("b", "a").myDiscard).toEqual(["a"]);
+  waits.shift()!.run();
+  expect(redraw).not.toHaveBeenCalled();
+  pointer.isDown = false;
+  waits.shift()!.run();
+  expect(redraw).toHaveBeenCalledTimes(1);
+});
+
+it("replays none of the picks in a resumed or reconnected game's past commands", () => {
+  const changes = new TableChangeMotion({} as unknown as Phaser.Scene);
+  changes.catchUp([...picked("a"), ...picked("b")], {} as GameState);
+  expect([has(changes.chosen, "a"), has(changes.chosen, "b")]).toEqual([false, false]);
 });

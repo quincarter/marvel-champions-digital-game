@@ -127,7 +127,13 @@ import { accent, dotGrid, hit, signal, surface, typeRole } from "../tokens.js";
 import { addPressShield } from "../ui/press-shield.js";
 import { cssOf, textStyle } from "../ui/theme.js";
 import { McButton, McSelectionRing, McTabs, fitTight, paintDotGrid } from "../ui/widgets.js";
-import { boardModel, type BoardModel, type SchemePanel, type CharacterPanel } from "../view/board-model.js";
+import {
+  topOfDiscard,
+  boardModel,
+  type BoardModel,
+  type SchemePanel,
+  type CharacterPanel,
+} from "../view/board-model.js";
 import { boardReadOnly, type BoardInputHold } from "../view/board-read-only.js";
 import { powersSayStats } from "../view/basic-powers-layout.js";
 import { highlights, legalEntriesOf, type Highlights } from "../view/highlights.js";
@@ -2038,7 +2044,7 @@ export class BoardScene extends Phaser.Scene {
     if (fresh && state.resumedHistory.length > 0) {
       this.#motion.tableChanges.reset();
       const missed = trail.slice(Math.max(0, this.#version)).flatMap((entry) => entry.events);
-      this.#motion.tableChanges.land(missed, state.game);
+      this.#motion.tableChanges.catchUp(missed, state.game);
     }
     // A replay seek (its update carries the history up to there and no events; position 0 has an empty one) starts the
     // log, the refill and the table's motion over from that history, not on top of wherever the replay was before.
@@ -3175,15 +3181,18 @@ export class BoardScene extends Phaser.Scene {
     // A villain phase's lunge shows the old numbers until it strikes.
     const struck = this.#villainMotion?.heldGame(upTo) ?? null;
     let model = this.#villainMotion?.heldModel(upTo) ?? upTo;
-    // A picked card on its way to a discard pile is not on the pile yet.
-    model = this.#motion.tableChanges.chosen.heldModel(model, this.#layout?.looseCards === true);
-    this.#drawnModel = model;
     const held = struck ?? hold?.game;
     this.#drawnGame =
       (held && this.#replayTable(held)) ??
       this.#motion.loose.heldGame(model.perspectiveId) ??
       appSession().store.state.game ??
       null;
+    // A picked card on its way to a discard pile is not on the pile yet.
+    const shownGame = this.#drawnGame;
+    model = this.#motion.tableChanges.chosen.heldModel(model, this.#layout?.looseCards === true, (pile) =>
+      shownGame ? topOfDiscard(shownGame, pile) : null,
+    );
+    this.#drawnModel = model;
     for (const scroll of this.#rowScrolls) scroll.beginDraw();
 
     // The positions cards held under whatever was drawn last — the only place
