@@ -40,6 +40,7 @@ import {
   type PlayGroup,
 } from "../view/play-sheet.js";
 import Phaser from "phaser";
+import { withoutDefeats } from "../view/loose-villain-motion.js";
 import { overlays } from "../services/overlays.js";
 import { POOL_CARDS } from "../content/pool.js";
 import { gameScenarios } from "../content/game-deps.js";
@@ -3840,7 +3841,12 @@ export class BoardScene extends Phaser.Scene {
     const announces = !this.#choiceOpen && !this.#motion.loose.awaited && !this.scene.isActive(SCENES.villainPhase);
     const banner = announces ? this.#motion.banner() : null;
     const moving = this.#motion.tableChanges.drawHandOvers({ ...changeView, visible: visible && banner !== "up" });
-    this.#motion.tableChanges.chosen.draw({ ...changeView, visible: visible && banner === null });
+    // A picked card also waits out a command's own motion, such as the event thrown with the same pick.
+    this.#motion.tableChanges.chosen.draw({
+      ...changeView,
+      visible: visible && banner === null,
+      moving: () => this.#motion.loose.running,
+    });
     const revealUp = this.#motion.tableChanges.drawReveal(
       { x: layout.tableWindow.x, y: 0, width: layout.tableWindow.width, height },
       { ...changeView, visible: visible && banner === null },
@@ -6436,8 +6442,9 @@ export class BoardScene extends Phaser.Scene {
    */
   #endMotionOnPress(): void {
     const end = (): void => {
-      this.#motion.loose.finish();
+      // The picked card first: ending the other motion draws, which would start one still waiting.
       this.#motion.tableChanges.chosen.finish();
+      this.#motion.loose.finish();
     };
     // A press anywhere ends a picked card's way to its pile (the loose motion listens for its own).
     const press = (): void => void this.#motion.tableChanges.chosen.finish();
@@ -7314,7 +7321,10 @@ export class BoardScene extends Phaser.Scene {
   /** A step's motion, taken before `setVillainReplay` draws the table it lands on. */
   landVillainMotion(plan: VillainMotionPlan): void {
     if (!this.#layout?.looseCards || !this.#villainMotion) return;
-    this.#villainMotion.land(plan, { model: this.#drawnModel, game: this.#drawnGame });
+    // A picked card leaves once, by its own motion. Kept, so "Show that again" hands over the same plan.
+    const own = this.#ownPlans.get(plan) ?? withoutDefeats(plan, (card) => this.#motion.tableChanges.chosen.has(card));
+    this.#ownPlans.set(plan, own);
+    this.#villainMotion.land(own, { model: this.#drawnModel, game: this.#drawnGame });
     this.#villainMotionOwed = true;
     this.#motion.dropTravels(
       new Set(plan.acts.flatMap((act) => (act.kind === "defeat" || act.kind === "discard" ? [act.card] : []))),
@@ -7324,6 +7334,8 @@ export class BoardScene extends Phaser.Scene {
     if (again) this.#playStep(again);
   }
 
+  /** A step's plan less the cards the picked-card motion shows. */
+  readonly #ownPlans = new WeakMap<VillainMotionPlan, VillainMotionPlan>();
   readonly #steps = new VillainStepMemory<VillainMotionPlan, StepMoved>();
 
   /** A card turning as it exhausts, and a campaign box's cards: after the lunge still to strike, if one is. */

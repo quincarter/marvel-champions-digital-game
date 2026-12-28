@@ -454,6 +454,18 @@ export function liftAfterHits(
   return { ...plan, acts, cues, endAt: Math.max(...acts.map((act) => act.end)) };
 }
 
+/**
+ * `plan` without the leaving of the cards `elsewhere` shows: their lift and landing, sounds and all. A card a player
+ * picked is the picked-card motion's (`scenes/board/chosen-discard-motion.ts`), so it flies and is heard once.
+ */
+export function withoutDefeats(plan: VillainMotionPlan, elsewhere: (card: InstanceId) => boolean): VillainMotionPlan {
+  const acts = plan.acts.filter((act) => act.kind !== "defeat" || !elsewhere(act.card));
+  if (acts.length === plan.acts.length) return plan;
+  const lifts = acts.flatMap((act) => (act.kind === "defeat" ? [liftCue(act.hit)] : []));
+  const cues = once([...plan.cues.filter((cue) => !cue.lift), ...lifts]);
+  return { ...plan, acts, cues, endAt: Math.max(0, ...acts.map((act) => act.end)) };
+}
+
 /** The defender declared between the reveal cursor at `from` and at `to`; null for none, or an attack left alone. */
 export function defenseBetween(
   beats: readonly VillainBeatLike[],

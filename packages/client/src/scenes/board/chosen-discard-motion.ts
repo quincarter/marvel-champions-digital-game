@@ -121,7 +121,18 @@ export class ChosenDiscardMotion {
     this.#seen = new Map(frame.hitRects);
   }
 
+  /** Looks again, without drawing, until the other motion is over: its end may make no draw of its own. */
+  #awaitStill(moving: () => boolean, redraw: () => void): void {
+    this.#timers.push(
+      this.#scene.time.delayedCall(50, () => {
+        if (moving()) this.#awaitStill(moving, redraw);
+        else redraw();
+      }),
+    );
+  }
+
   #advance(entry: Entry, view: TableChangeView): void {
+    if (entry.startedAt === null && view.moving?.()) return this.#awaitStill(view.moving, view.redraw);
     // A table behind the engine still has the card in play: it waits until the discard has happened there.
     const live = appSession().store.state.game;
     const game = tableGame(live);

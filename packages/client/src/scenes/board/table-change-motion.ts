@@ -65,6 +65,8 @@ export interface TableChangeView {
   /** False while a sheet or a full-screen villain phase covers the table. */
   readonly visible: boolean;
   readonly redraw: () => void;
+  /** Whether a command's own motion is still playing, which a picked card waits out. */
+  readonly moving?: () => boolean;
 }
 
 export class TableChangeMotion {

@@ -442,7 +442,8 @@ export class BoardMotion {
 
   /** Debug-only (`__mcBoardDebug.openingTurn`, e2e): the first turn's stamp is up. */
   debugOpeningTurn(): boolean {
-    return this.#opening !== null;
+    // Also while it is still to be drawn, or held until the table is in sight.
+    return this.#opening !== null || this.#phaseTransition?.transition.opening === true;
   }
 
   /** Debug-only (`__mcBoardDebug.phaseBandLog`, e2e): every band queued so far, whether it was held behind an overlay

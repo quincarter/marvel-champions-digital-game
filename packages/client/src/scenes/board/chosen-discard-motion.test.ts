@@ -3,6 +3,7 @@ import type Phaser from "phaser";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { BoardModel } from "../../view/board-model.js";
 import { CHOSEN_DISCARD } from "../../view/chosen-discard.js";
+import { planVillainMotion, withoutDefeats } from "../../view/loose-villain-motion.js";
 import { ChosenDiscardMotion } from "./chosen-discard-motion.js";
 import { TableChangeMotion, type TableChangeView } from "./table-change-motion.js";
 
@@ -62,6 +63,7 @@ function table(...ids: string[]) {
   const waits: { ms: number; run: () => void }[] = [];
   const pointer = { isDown: false };
   const redraw = vi.fn();
+  const flag = { moving: false };
   const scene = {
     time: { now: 1, delayedCall: (ms: number, run: () => void) => (waits.push({ ms, run }), { remove: () => {} }) },
     tweens: { addCounter: () => ({ remove: () => {} }) },
@@ -78,9 +80,10 @@ function table(...ids: string[]) {
       seat: "p1",
       visible,
       redraw,
+      moving: () => flag.moving,
     } as unknown as TableChangeView);
   const shown = (...pile: string[]) => motion.heldModel(model(...pile), true, (left) => (left[0] ?? null) as never);
-  return { motion, draw, waits, scene, pointer, redraw, shown };
+  return { motion, draw, waits, scene, pointer, redraw, shown, flag };
 }
 
 const has = (motion: ChosenDiscardMotion, id: string) => motion.has(id as never);
@@ -200,4 +203,40 @@ it("holds up a card with nowhere to fly, and stamps it there", () => {
   const after = drawnTo("p2", new Map(), CHOSEN_DISCARD.pileAt + 100);
   expect(after.card).toEqual(held);
   expect(after.stamp).toEqual(held);
+});
+
+it("leaves a picked ally out of the villain step's defeats, lift and landing sounds and all", () => {
+  const { motion } = table("a");
+  const step = (...ids: string[]) =>
+    planVillainMotion({
+      defeated: ids.map((card) => ({ card: card as never, playerId: "p1" as never })),
+      activation: null,
+      floats: [],
+      dealt: [],
+      opening: false,
+      still: false,
+    })!;
+  const gone = (card: string) => has(motion, card);
+  const own = withoutDefeats(step("a", "b"), gone);
+  expect(own.acts).toEqual(step("b").acts);
+  expect(own.cues).toEqual(step("b").cues);
+  const alone = withoutDefeats(step("a"), gone);
+  expect([alone.acts, alone.cues, alone.endAt]).toEqual([[], [], 0]);
+  const other = step("b");
+  expect(withoutDefeats(other, gone)).toBe(other);
+});
+
+it("waits for the command's own motion, is kept through a press, and plays once that is over", () => {
+  const { motion, draw, waits, redraw, shown, flag } = table("a");
+  flag.moving = true;
+  draw(true);
+  waits.shift()!.run();
+  expect(redraw).not.toHaveBeenCalled();
+  expect(motion.finish()).toBe(false);
+  expect(shown("a", "old").myDiscard).toEqual(["old"]);
+  flag.moving = false;
+  waits.shift()!.run();
+  expect(redraw).toHaveBeenCalledTimes(1);
+  draw(true);
+  expect(motion.finish()).toBe(true);
 });
