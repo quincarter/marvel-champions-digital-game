@@ -95,15 +95,13 @@ export const SPECTRUM_PACK_CARDS = defineAbilities({
     shuffleDeck(),
   ),
 
-  // Mighty Avengers (21015) — Play under any player's control. Max 1 Team per player (data). If each of your
-  // characters has the Avenger trait, each ally you control gets +1 THW and +1 ATK. Two ability ids per the printed
-  // "+1 THW and +1 ATK" split (the Avengers Tower/`cap` shape for the vacuous "each of your X" condition).
+  // Mighty Avengers (21015) — Play under any player's control. Max 1 TEAM card per player (data). If each of
+  // your characters has the Avenger trait, each ally you control gets +1 THW and +1 ATK (the Avengers Tower/`cap`
+  // shape for the vacuous "each of your X" condition).
   "21015.mighty-avengers-constant": constant(
     gets("thw", 1, query("ally", { controller: "you" }), {
       while: not(exists(query("character", { controller: "you", withoutTrait: AVENGER }))),
     }),
-  ),
-  "21015.mighty-avengers-constant-2": constant(
     gets("atk", 1, query("ally", { controller: "you" }), {
       while: not(exists(query("character", { controller: "you", withoutTrait: AVENGER }))),
     }),

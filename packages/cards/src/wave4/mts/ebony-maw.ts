@@ -20,6 +20,7 @@ import {
   enemyScheme,
   eventTarget,
   exhaust,
+  varAtLeast,
   exists,
   forcedInterrupt,
   forcedResponse,
@@ -162,21 +163,16 @@ export const EBONY_MAW = defineAbilities({
   ),
 
   // Agent of Thanos (21080, treachery) — When Revealed (Alter-Ego): place 1 threat on the main scheme for each
-  // Spell environment in your play area; if none, this card gains surge instead. When Revealed (Hero): the same as
-  // damage to your hero.
+  // Spell environment in your play area; if you place none, this card gains surge. When Revealed (Hero): the same as
+  // damage to your hero. "If you take no damage this way" reads what was taken, so damage a tough status card or a
+  // prevention stopped surges too (RRG 1.8 "Tough", p. 44; "Prevent", p. 35), and the same for prevented threat.
   "21080.when-revealed-alter-ego": whenRevealedAlterEgo(
-    ifThen(
-      exists(SPELL_ENVIRONMENTS_IN_YOUR_PLAY_AREA),
-      placeThreat(countOf(SPELL_ENVIRONMENTS_IN_YOUR_PLAY_AREA), theMainScheme),
-      surge(),
-    ),
+    placeThreat(countOf(SPELL_ENVIRONMENTS_IN_YOUR_PLAY_AREA), theMainScheme, { bind: "agent" }),
+    ifThen(not(varAtLeast("agent.amount")), surge()),
   ),
   "21080.when-revealed-hero": whenRevealedHero(
-    ifThen(
-      exists(SPELL_ENVIRONMENTS_IN_YOUR_PLAY_AREA),
-      dealDamage(countOf(SPELL_ENVIRONMENTS_IN_YOUR_PLAY_AREA), yourIdentity),
-      surge(),
-    ),
+    dealDamage(countOf(SPELL_ENVIRONMENTS_IN_YOUR_PLAY_AREA), yourIdentity, { bind: "agent" }),
+    ifThen(not(varAtLeast("agent.amount")), surge()),
   ),
 
   // Channeling Trance (21081, treachery) — When Revealed: Remove 1 invocation counter from each Spell environment in

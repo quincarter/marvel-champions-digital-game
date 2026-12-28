@@ -2713,6 +2713,10 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       for (const id of entering) {
         // A minion belongs to the encounter side even while it sits in a player's area.
         const isMinion = cardOf(ctx.state, id)?.type === "minion";
+        // One that "engages the first player" still engages the player this effect names for a moment, so "after a
+        // minion engages you" answers it, and then moves (`applyFirstPlayerEngagement`). An engine reading, which no
+        // source settles for a minion entering play, by analogy with FFG's on "Get Over Here!" and Garm (docs/
+        // rulings/rrg-1-0-to-1-4/35-mad-titans-shadow.md): docs/phase7-wave4.md §4 item 26.
         const under = isMinion ? engagingPlayerFor(ctx.state, underOf(id)) : underOf(id);
         takeOwnership(ctx, id, underOf(id));
         beforeEntry(id);

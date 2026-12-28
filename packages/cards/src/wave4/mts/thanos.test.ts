@@ -3,6 +3,7 @@ import {
   activeVillain,
   applyCommand,
   cardsInPlay,
+  characterProfile,
   type Command,
   type GameEvent,
   type GameState,
@@ -663,7 +664,7 @@ describe("Thanos II (21112) — When Revealed: search for Thanos's Helmet", () =
 });
 
 describe("Thanos III (21113) — reached by actually defeating Thanos II", () => {
-  it("21113.when-revealed: Thanos III searches for Thanos's Helmet again", () => {
+  it("21113.when-revealed: Thanos III searches for Thanos's Armor and it attaches to him", () => {
     // Thanos II prints 23 hit points for 1 hero: primed to 1 remaining, then a real basic attack lands the kill —
     // through the engine's own advance code, so stage III's own When Revealed frames push for real (`badoon.test.ts`
     // `defeatDrangI`'s own pattern). Sanctuary ("cannot take damage from player cards") is removed first, or the
@@ -692,7 +693,8 @@ describe("Thanos III (21113) — reached by actually defeating Thanos II", () =>
       WAVE4_DEPS,
     );
     expect(activeVillain(defeated)!.stageIndex).toBe(2); // Thanos III now active
-    expect(instancesOf(defeated, "21118").length).toBeGreaterThan(0); // 21113.when-revealed searched again
+    expect(inst(primed, instancesOf(primed, "21117")[0]!).attachedTo).toBeNull();
+    expect(inst(defeated, instancesOf(defeated, "21117")[0]!).attachedTo).toBe(villain);
   });
 
   it("21113.thanos-forced-response: gives Thanos a facedown boost card after the infinity stone deck runs out, at stage III", () => {
@@ -820,6 +822,29 @@ describe('Deviant Syndrome (21121) / "I Am Inevitable" (21122) / The Mad Titan (
     expect(cardsInPlay(settled)).not.toContain(ally); // the ally was defeated
     expect(settled.scenarioDecks["Infinity Stone"]!.deck.length).toBe(stoneDeckBefore - 1);
     void villain;
+  });
+
+  it("21123.boost: an attack that defeats a player's hero, with another player left, puts no stone into play", () => {
+    const start = startWave4Game(
+      spectrumScenario("thanos", { seed: 1, extraPlayers: [{ starterDeckId: "adam-warlock-all-aspects" }] }),
+    );
+    const hero = settle(runWave4(start, toHero()), firstLegal, undefined, WAVE4_DEPS);
+    const identity = identityOf(hero, P1);
+    const nearlyOut = patchInstance(hero, identity, {
+      damage: characterProfile(hero, identity, WAVE4_DEPS)!.maxHp - 1,
+    });
+    const staged = stackEncounterDeck(nearlyOut, "21123");
+    const undefended: Picker = (s) =>
+      s.pendingChoice?.prompt.kind === "declareDefender" && s.pendingChoice.minSelections === 0 ? [] : firstLegal(s);
+    const afterTurn = settle(runWave4(staged, endTurn()), undefended, undefined, WAVE4_DEPS);
+    const { state: ended, events } = driveEventsWith(afterTurn, (s) => undefended(s), endTurn(P2));
+    const out = events.findIndex((e) => e.type === "playerEliminated" && e.playerId === P1);
+    expect(out).toBeGreaterThan(-1);
+    expect(ended.outcome).toBeNull();
+    // The rest of that attack, up to the next activation: the boost ability's end-of-attack effect moves no card.
+    const rest = events.slice(out);
+    const attackEnd = rest.findIndex((e) => e.type === "stepChanged");
+    expect(rest.slice(0, attackEnd).filter((e) => e.type === "cardMoved")).toEqual([]);
   });
 });
 

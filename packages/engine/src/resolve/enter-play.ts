@@ -28,7 +28,7 @@ import {
   playerSideSchemeLimit,
   restrictedStanding,
 } from "../rules.js";
-import { cardsInPlay, controllerOf, isAlly, restrictedWeightOf, traitsOf } from "../select.js";
+import { activeAbilityRefs, cardsInPlay, controllerOf, isAlly, restrictedWeightOf, traitsOf } from "../select.js";
 import { playFrameOf, type StackFrame } from "../stack.js";
 import { activateEnemy } from "../villain/phase.js";
 import { defeatedAwaitingLeave } from "./defeat.js";
@@ -50,7 +50,7 @@ export function checkAllyLimits(ctx: Ctx): boolean {
 import type { AbilityRegistry, EngineDeps } from "../abilities.js";
 import type { GameState } from "../state.js";
 import type { TriggerEvent } from "../trigger-events.js";
-import { engagingPlayerFor } from "../team-phases.js";
+import { engagingPlayerFor, firstPlayerInReachOf } from "../team-phases.js";
 import { announce, base, eventFrame, pushEvent } from "./frames.js";
 import { eachTimeEffectsFor, hasCandidates, heard } from "./triggers.js";
 import { holdToughnessForReveal } from "./reveal-hold.js";
@@ -390,8 +390,8 @@ export function checkRestrictedAfterFlip(ctx: Ctx, id: InstanceId): boolean {
  * something done before the announcement, so an "Interrupt: when X enters play" ability gets a window first.
  */
 export function enterPlay(ctx: Ctx, id: InstanceId, playerId: PlayerId | null): void {
-  // A minion enters play for whoever it engaged (`engagingPlayerFor`).
-  const entersFor = playerId !== null && isMinion(ctx.state, id) ? engagingPlayerFor(ctx.state, playerId) : playerId;
+  // A minion enters play for whoever it engaged (`minionEngagesWhom`).
+  const entersFor = playerId !== null && isMinion(ctx.state, id) ? minionEngagesWhom(ctx, id, playerId) : playerId;
   announce(ctx, { kind: "cardEntersPlay", instanceId: id, playerId: entersFor });
 }
 
@@ -612,6 +612,32 @@ export function engagementOf(state: GameState, id: InstanceId): MinionEngaged | 
   const playerId = getInstance(state, id)?.engagedWith;
   if (!playerId || !isMinion(state, id)) return null;
   return { kind: "minionEngaged", minionInstanceId: id, playerId };
+}
+
+/**
+ * Whether the card says it "engages the first player" (`RuleSpec engagesFirstPlayer`). Read off the card itself, so it
+ * answers for one that is still entering play.
+ */
+export const engagesFirstPlayer = (ctx: Ctx, id: InstanceId): boolean =>
+  activeAbilityRefs(ctx.state, id, ctx.deps).some((ref) => {
+    const trigger = ctx.deps.abilities[ref.id]?.trigger;
+    return trigger?.kind === "constant" && (trigger.rules ?? []).some((rule) => rule.kind === "engagesFirstPlayer");
+  });
+
+/**
+ * Who a minion entering play for `named` engages when no effect names a player: the first player when the card says so,
+ * whoever revealed it (RRG 1.8 "Engage", p. 18: "Unless otherwise specified by the minion …"), and otherwise that player
+ * or whoever takes an eliminated one's minions (`engagingPlayerFor`). With two teams it is the first player on `named`'s
+ * side (MC56 p. 16). With the first player in another of Kang's game areas the card cannot reach them and its
+ * instruction is ignored (`firstPlayerInReachOf`; FFG, March 6, 2025, on dealing Azazel to a player in another area:
+ * "ignore that instruction"), so it engages `named`.
+ *
+ * Not for an effect that says who it engages: "put it into play engaged with you" (`putIntoPlay`) and "Get Over Here!"
+ * (`engageInPlayMinion`) engage that player for a moment, and `applyFirstPlayerEngagement` then moves it.
+ */
+export function minionEngagesWhom(ctx: Ctx, id: InstanceId, named: PlayerId): PlayerId {
+  const first = engagesFirstPlayer(ctx, id) ? firstPlayerInReachOf(ctx.state, named) : null;
+  return engagingPlayerFor(ctx.state, first ?? named);
 }
 
 /**

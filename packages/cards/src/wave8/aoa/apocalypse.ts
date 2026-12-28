@@ -103,7 +103,6 @@ const revealRandomPrelate = (): EffectSpec[] => [
 /** "Threat cannot be removed from this scheme while a [PRELATE] minion is in play." */
 const lockedWhilePrelate = () =>
   constant(rule({ kind: "threatCannotBeRemoved", target: { self: true }, while: exists(PRELATE_MINION) }));
-/** Dreadpool's form: "[Name] engages the first player" is on each Prelate (`prelates.ts`). */
 const attachToApocalypseBoost = () => boost(attachCard(self, APOCALYPSE_NAME));
 
 /**

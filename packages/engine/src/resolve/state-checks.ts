@@ -50,6 +50,7 @@ import {
   focusedMainSchemeId,
   matchesQuery,
 } from "../select.js";
+import type { TriggerEvent } from "../trigger-events.js";
 import type { StackFrame } from "../stack.js";
 import type { GameState } from "../state.js";
 import { defeatHeldOff, maxSustainedDamageOf, notDefeatedWithoutThreat } from "../rules.js";
@@ -60,13 +61,15 @@ import {
   checkAllyLimits,
   checkPlayerSideSchemeLimit,
   checkRestrictedLimits,
+  engagedInPlayFrames,
+  engageInPlayMinion,
   usesCountersOnEntering,
 } from "./enter-play.js";
 import { abilityFrame, eventFrame } from "./frames.js";
 import { syncOwnTreatments, syncRuleTreatments } from "../treat-as.js";
 import { syncRankedPicks } from "../ranked-picks.js";
 import { announceStatusDiscarded } from "./status-discarded.js";
-import { firstPlayerOfCard } from "../team-phases.js";
+import { firstPlayerInReachOf, firstPlayerOfCard } from "../team-phases.js";
 
 const registriesWithChecks = new WeakMap<AbilityRegistry, boolean>();
 const registriesWithRuleKind = new Map<RuleSpec["kind"], WeakMap<AbilityRegistry, boolean>>();
@@ -138,6 +141,8 @@ export function checkStateTriggers(ctx: Ctx): boolean {
   applyKeptExhaustion(ctx);
   // …and a card the first player controls follows the first player token (the Milano; §3.13).
   applyFirstPlayerControl(ctx);
+  // …and a minion that "engages the first player" engages the new one (Garm, Black Swan).
+  if (applyFirstPlayerEngagement(ctx)) return true;
   // …and an upgrade on a card another player controls is controlled by that player (RRG 1.8 p. 31).
   applyHostedUpgradeControl(ctx);
   // …and a permanent attachment waiting for the next villain attaches to it the moment one is in play (ruling 165).
@@ -382,6 +387,48 @@ export function applyFirstPlayerControl(ctx: Ctx): void {
       }
     }
   }
+}
+
+/**
+ * "Garm engages the first player." (`engagesFirstPlayer`): an engaged minion that says so moves to the first player
+ * when the token passes, and engages them as any in-play minion does (RRG 1.8 "Engage", p. 18), so "After Black Swan
+ * engages you" and quickstrike resolve for its new player. It stays where it is while the first player is in another of
+ * Kang's game areas (`firstPlayerInReachOf`).
+ *
+ * One another player engaged ("Get Over Here!" on Garm, or an effect that put it into play engaged with them) first
+ * finishes that engagement: its entering, its quickstrike and teamwork, and every interrupt and response, held by an
+ * "each time" loop or not. FFG (docs/rulings/rrg-1-0-to-1-4/35-mad-titans-shadow.md) has Thor "momentarily engage Garm,
+ * during which Thor could draw 2 cards", then Garm engages the first player again. Returns true when an engagement put
+ * something on the stack.
+ */
+function applyFirstPlayerEngagement(ctx: Ctx): boolean {
+  if (!hasRuleKind(ctx.deps.abilities, "engagesFirstPlayer") && !scenarioHasRule(ctx, "engagesFirstPlayer"))
+    return false;
+  const depth = ctx.state.stack.length;
+  const isAbout = (event: TriggerEvent, id: InstanceId): boolean =>
+    (event.kind === "minionEngaged" && event.minionInstanceId === id) ||
+    (event.kind === "cardEntersPlay" && event.instanceId === id) ||
+    (event.kind === "enemyAttack" && event.enemyInstanceId === id);
+  const engaging = (frame: StackFrame, id: InstanceId): boolean => {
+    if (frame.kind === "event") return isAbout(frame.event, id);
+    if (frame.kind === "window") return [frame.event, ...(frame.alsoEvents ?? [])].some((event) => isAbout(event, id));
+    if (frame.kind !== "effects") return false;
+    // Its own ability or teamwork step, or a loop still holding its keywords and responses.
+    const held = frame.heldLoopFrames;
+    return (
+      frame.selfInstanceId === id ||
+      (held ? [...held.keywords, ...held.after] : []).some((later) => engaging(later, id))
+    );
+  };
+  const stillEngaging = (id: InstanceId): boolean => ctx.state.stack.some((frame) => engaging(frame, id));
+  for (const { context } of activeRules(ctx.state, ctx.deps, "engagesFirstPlayer")) {
+    const id = context.selfInstanceId;
+    const engagedWith = id ? (ctx.state.instances[id]?.engagedWith ?? null) : null;
+    if (!id || engagedWith === null || stillEngaging(id)) continue;
+    const first = firstPlayerInReachOf(ctx.state, engagedWith);
+    if (first !== null && engageInPlayMinion(ctx, id, first)) pushFrames(ctx, engagedInPlayFrames(ctx, id));
+  }
+  return ctx.state.stack.length > depth;
 }
 
 /** A campaign-specific or scenario-specific player card with a player card back (RRG 1.8 "Ownership and Control", p. 31). */

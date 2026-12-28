@@ -67,6 +67,7 @@ import {
   campaignLogValue,
   chooseOneBy,
   chooseTarget,
+  damagedAtLeast,
   chosen,
   damageOn,
   deckCountOf,
@@ -202,7 +203,15 @@ function healToFull(id: string, citation: string, chooseScheme: boolean): Campai
           eachPlayer,
           ifThen(
             campaignLogAtLeast("remainingHp", 1, { seat: thatPlayer }),
-            chooseOneBy(thatPlayer, option("Heal to full", ...place, healFull), option("Decline", [])),
+            // Nothing to heal, so nothing to pay for: an undamaged identity is not asked.
+            ifThen(
+              damagedAtLeast(identityOf(thatPlayer), 1),
+              chooseOneBy(
+                thatPlayer,
+                option("Heal to full · +1 acceleration token", ...place, healFull),
+                option("Decline", []),
+              ),
+            ),
             [...place, healFull],
           ),
         ),
