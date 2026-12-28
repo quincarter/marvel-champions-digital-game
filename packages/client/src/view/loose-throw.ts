@@ -106,3 +106,28 @@ export function aimAt(
     to: clampedProgress(ms, AIM_GROWS_MS * share),
   };
 }
+
+/** A card spent as payment: it hops out of the hand, waits a beat, then flies to the discard pile. */
+export const SPEND_MS = 640;
+const HOP_MS = 180;
+const HOP_WAIT_MS = 120;
+const HOP = { wide: 60, phone: 30 };
+
+/** The spent card `ms` after it left. */
+export function spendPose(
+  ms: number,
+  from: EventThrow["from"],
+  pile: Point & { readonly scale: number },
+  phone: boolean,
+): ThrowPose {
+  const up = { x: from.x, y: from.y - (phone ? HOP.phone : HOP.wide) };
+  const hop = MOVE(clampedProgress(ms, HOP_MS));
+  const fly = MOVE(clampedProgress(ms - HOP_MS - HOP_WAIT_MS, SPEND_MS - HOP_MS - HOP_WAIT_MS));
+  return {
+    x: lerp(lerp(from.x, up.x, hop), pile.x, fly),
+    y: lerp(lerp(from.y, up.y, hop), pile.y, fly),
+    scale: lerp(lerp(from.scale, 1, hop), pile.scale, fly),
+    angle: lerp(from.angle, 0, hop),
+    alpha: 1,
+  };
+}

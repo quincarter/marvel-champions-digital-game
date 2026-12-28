@@ -37,7 +37,7 @@ import { t } from "../../../i18n/translate.js";
 import { faceOf, type BoardModel } from "../../../view/board-model.js";
 import { focusKey } from "../selection.js";
 import { CARD_ASPECT, type FormFactor, type Rect } from "../../../view/layout.js";
-import { aimAt, EVENT_RISE_MS, throwPose, type EventThrow } from "../../../view/loose-throw.js";
+import { aimAt, EVENT_RISE_MS, spendPose, throwPose, type EventThrow } from "../../../view/loose-throw.js";
 import { numberPop } from "../../../view/number-pop.js";
 import { LUNGE_TIMES, lungePose, type LungeKind } from "../../../view/loose-lunge.js";
 import { isPhoneBar } from "../../../view/loose-online.js";
@@ -970,11 +970,14 @@ export class LooseMotion {
       const pile = this.#pile(act.playerId);
       if (!from) return;
       const card = this.#card(act.card, from);
-      const to = pile ? centerOf(pile) : { x: from.x + from.width / 2, y: this.#scene.scale.gameSize.height + 80 };
+      const to = pile
+        ? { ...centerOf(pile), scale: pile.height / from.height }
+        : { x: from.x + from.width / 2, y: this.#scene.scale.gameSize.height + 80, scale: 0.6 };
+      const hand = { ...centerOf(from), scale: 1, angle: this.#leans.get(act.card) ?? 0 };
+      const phone = isPhoneBar(this.#formFactor);
       this.#placers.push((now) => {
-        const t = easeBoth(span(now, act.start, act.end));
-        const p = between(centerOf(from), to, t);
-        card.setPosition(p.x, p.y).setScale(lerp(1, pile ? pile.height / from.height : 0.6, t));
+        const pose = spendPose(now - act.start, hand, to, phone);
+        card.setPosition(pose.x, pose.y).setScale(pose.scale).setAngle(pose.angle);
         card.setVisible(now < act.end);
       });
       return;

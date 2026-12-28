@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
 import { pileLandsAt, planLooseMotion, type MotionCard } from "./loose-motion.js";
-import { aimAt, EVENT_HIT_MS, throwPose, type EventThrow } from "./loose-throw.js";
+import { aimAt, EVENT_HIT_MS, SPEND_MS, spendPose, throwPose, type EventThrow } from "./loose-throw.js";
 
 const p1 = "p1" as PlayerId;
 
@@ -86,5 +86,17 @@ describe("the event's way to its target", () => {
     expect(aimAt(at, 519)).toBeNull();
     expect(aimAt(at, 826)).toEqual({ from: 0, to: 1 });
     expect(aimAt(at, 1200)).toBeNull();
+  });
+});
+
+describe("a card spent as payment", () => {
+  const from = { x: 800, y: 840, scale: 1, angle: 6 };
+  const pile = { x: 1300, y: 600, scale: 0.59 };
+
+  it("hops up, waits, then flies to the discard pile in 640 ms", () => {
+    expect(spendPose(180, from, pile, false)).toMatchObject({ x: 800, y: 780, scale: 1, angle: 0 });
+    expect(spendPose(300, from, pile, false)).toEqual(spendPose(180, from, pile, false));
+    expect(spendPose(180, from, pile, true).y).toBe(810);
+    expect(spendPose(SPEND_MS, from, pile, false)).toMatchObject({ x: 1300, y: 600, scale: 0.59 });
   });
 });

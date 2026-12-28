@@ -14,6 +14,7 @@ import {
   HELD_HIT_MS,
   PAY_GAP_MS,
   PAY_LEAD_MS,
+  SPEND_MS,
 } from "./loose-throw.js";
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
 import type { CampaignChange } from "./loose-campaign-changes.js";
@@ -162,7 +163,6 @@ const DISCARD_AFTER_HIT = 620;
 const USE = { fly: 1110, hit: 1500, total: 1900 };
 const DISCARD = { fly: 1110, hit: 1500, total: 1500 };
 const PRELUDE_MS = 900;
-const SPEND_MS = 430;
 const DEFEAT_AFTER_HIT = 620;
 const DEFEAT_AFTER_DROP = 900 - DROPPED.hit;
 const DEFEAT_MS = 650;
