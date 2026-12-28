@@ -190,3 +190,29 @@ describe("a box that closes up", () => {
     expect(box.progress!.x + 113).toBeLessThanOrEqual(box.buttons[0]!.x);
   });
 });
+
+describe("a row of the mode's own", () => {
+  it.each([
+    ["a corner", 340, undefined],
+    ["a row across an upright tablet, short of the count and the buttons", 768, undefined],
+    ["a phone's foot, under the buttons", 375, true],
+  ] as const)("is as tall as it needs across the width it is drawn in: %s", (_name, width, beside) => {
+    const asked: number[] = [];
+    const strip = (across: number): number => {
+      asked.push(across);
+      return across < 500 ? 63 : 20;
+    };
+    const box = { x: 0, y: 700, width, height: 100 };
+    const layout = promptBoxLayout(box, {
+      title: 22,
+      lines: [15],
+      progress: beside ? 0 : 130,
+      buttons: [96, 96],
+      strip,
+      ...(beside ? { beside } : {}),
+    });
+    expect(asked).toEqual([layout.strip!.width]);
+    expect(layout.strip!.height).toBe(strip(layout.strip!.width));
+    for (const button of layout.buttons) expect(rectsOverlap(layout.strip!, button)).toBe(false);
+  });
+});

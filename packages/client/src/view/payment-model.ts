@@ -966,7 +966,7 @@ export function cardTapOption(payment: PaymentState, instanceId: InstanceId): st
 export const tileCardOf = (source: PaymentSourceView): InstanceId => source.pickedCard ?? source.instanceId;
 
 /** The cards that pay from the player's own hand row; a teammate's, or one under its host, has a tile instead. */
-export const handRowSources = (view: PaymentView): readonly InstanceId[] =>
+export const handRowSources = (view: Pick<PaymentView, "sources">): readonly InstanceId[] =>
   view.sources
     .filter((source) => source.kind === "handCard" && source.helperName === null && source.tuckedUnder === undefined)
     .map((source) => source.instanceId);

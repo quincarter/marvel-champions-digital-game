@@ -36,8 +36,8 @@ export interface PromptBoxParts {
   /** Each line of words' drawn height, top down. */
   readonly lines: readonly number[];
   readonly stepper?: boolean;
-  /** The height of a row of the mode's own over the stepper (a payment's cards). */
-  readonly strip?: number;
+  /** How tall a row of the mode's own over the stepper (a payment's cards) is across the width it gets. */
+  readonly strip?: (width: number) => number;
   /** The choices: how many, the least width one may have, and the height of the note under each (0: none). */
   readonly options?: { readonly count: number; readonly minWidth: number; readonly note: number };
   /** The width the progress count and its pips need; 0 or left out: none. */
@@ -113,6 +113,9 @@ export function spreadBox(box: PromptRect, height: number): Rect | null {
   return { x: reach, y: box.y + box.height, width: box.x + box.width - reach, height: 0 };
 }
 
+/** What a row `height` tall under the words adds to a box. */
+export const stripRowOf = (height: number): number => (height > 0 ? height + GAP : 0);
+
 export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayout {
   const beside = parts.beside === true;
   const lead = parts.lead ?? 0;
@@ -159,7 +162,9 @@ export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayo
   const footer = isRow ? 0 : foot + (ownRow ? countRow : 0) + (stacked ? hit.target + GAP : 0);
 
   const words = parts.lines.reduce((sum, height) => sum + height + LINE_GAP, 0);
-  const stripRow = parts.strip ? parts.strip + GAP : 0;
+  const stripWidth = beside ? full : inner;
+  const stripHeight = parts.strip?.(stripWidth) ?? 0;
+  const stripRow = stripRowOf(stripHeight);
   const rows = stripRow + (parts.stepper ? hit.target + GAP : 0) + (choiceBeside ? 0 : optionRows * optionRow);
   const head = edge + parts.title + LINE_GAP + words + edge;
   const content = beside
@@ -182,7 +187,7 @@ export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayo
 
   if (beside) y = rect.y + rect.height - rows;
 
-  const strip: Rect | null = parts.strip ? { x: left, y, width: beside ? full : inner, height: parts.strip } : null;
+  const strip: Rect | null = stripHeight > 0 ? { x: left, y, width: stripWidth, height: stripHeight } : null;
   y += stripRow;
 
   let stepper: PromptBoxLayout["stepper"] = null;

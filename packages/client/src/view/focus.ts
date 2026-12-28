@@ -278,6 +278,28 @@ export function firstBarStop(focus: FocusTarget): FocusTarget {
   return focus.kind === "bar" ? { kind: "bar", index: 0 } : focus;
 }
 
+/** Where the ring stood on a bar: its place among the stops, and the stop's own name when it has one. */
+export interface BarHeld {
+  readonly index: number;
+  readonly key: string | undefined;
+}
+
+/**
+ * A bar focus after the bar was drawn again: on the stop it was on, wherever that stands now (a payment gains its Pay
+ * once it is covered), and on nothing when that stop is gone, so the next press is never another button's.
+ */
+export function heldBarStop(
+  focus: FocusTarget | null,
+  held: BarHeld | null,
+  stops: readonly { readonly key?: string }[],
+): FocusTarget | null {
+  if (focus?.kind !== "bar" || held?.index !== focus.index) return focus;
+  const now = stops[focus.index];
+  if (!now || now.key === held.key) return focus;
+  const index = held.key === undefined ? -1 : stops.findIndex((stop) => stop.key === held.key);
+  return index < 0 ? null : { kind: "bar", index };
+}
+
 /** True when two focus targets name the same thing, so focus survives a redraw. */
 export function sameTarget(a: FocusTarget | null, b: FocusTarget | null): boolean {
   if (!a || !b || a.kind !== b.kind) return false;
