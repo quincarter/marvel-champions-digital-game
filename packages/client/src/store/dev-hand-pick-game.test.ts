@@ -3,7 +3,14 @@ import { POOL_DEPS } from "../content/pool.js";
 import { DevStateHost } from "../engine/dev-state-host.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { heldKindOf } from "../view/held-pick.js";
-import { advancedSuitState, payAdvancedSuit, startGeorgeStacyPick } from "./dev-hand-pick-game.js";
+import {
+  advancedSuitState,
+  payAdvancedSuit,
+  startBunkerDiscard,
+  startExperimentalResearch,
+  startGeorgeStacyPick,
+  startMeditationDiscard,
+} from "./dev-hand-pick-game.js";
 import { SessionStore } from "./session-store.js";
 
 /** The pending question, and which cards of the hand it offers. */
@@ -26,11 +33,28 @@ describe("the hand pick dev games", () => {
     expect(offered).toBeLessThan(hand);
   }, 120_000);
 
+  test.each([
+    ["Experimental Research", startExperimentalResearch, "chooseCards", 1],
+    ["Spiritual Meditation", startMeditationDiscard, "chooseTarget", 1],
+    ["the Champions Mobile Bunker", startBunkerDiscard, "chooseTarget", 2],
+  ] as const)(
+    "%s asks which cards of the hand are discarded",
+    async (_name, start, prompt, count) => {
+      const store = new SessionStore(new LocalEngineHost());
+      await start(store);
+      const choice = store.state.game!.pendingChoice!;
+      expect(choice.prompt.kind).toBe(prompt);
+      expect(asked(store).kind).toBe("discardPick");
+      expect([choice.minSelections, choice.maxSelections]).toEqual([count, count]);
+    },
+    120_000,
+  );
+
   test("Advanced Suit's Response asks which card of the hand pays for it", async () => {
     const store = new SessionStore(new DevStateHost(await advancedSuitState(), POOL_DEPS));
     await payAdvancedSuit(store);
     const { kind, offered, hand } = asked(store);
-    expect(kind).toBe("cost");
+    expect(kind).toBe("discardPick");
     expect(offered).toBe(hand);
     expect(hand).toBeGreaterThan(1);
 

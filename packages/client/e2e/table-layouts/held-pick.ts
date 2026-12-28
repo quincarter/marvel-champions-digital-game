@@ -4,7 +4,7 @@
  * Each layout's own specs call these with its way of opening the app.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { focusRect, hasText, settle, trackPageErrors, waitFor } from "../helpers.js";
+import { clickText, focusRect, hasText, settle, trackPageErrors, waitFor } from "../helpers.js";
 import { installPad, PAD, padTap, padWake } from "../pad-e2e-helpers.js";
 import { gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
 import { cardRect, centre, expectOnScreen, finger } from "./shared.js";
@@ -45,9 +45,17 @@ const press = async (page: Page, id: string) => {
   await ready(page);
 };
 
-async function open(page: Page, pick: "cards" | "cost"): Promise<void> {
+const PROMPTS = {
+  cards: "chooseCards",
+  cost: "chooseCostCards",
+  research: "chooseCards",
+  meditate: "chooseTarget",
+  bunker: "chooseTarget",
+} as const;
+
+async function open(page: Page, pick: keyof typeof PROMPTS): Promise<void> {
   await openApp(page, `screen=board&unlock=all&fixture=hand-pick&pick=${pick}`, { landing: "Board" });
-  const kind = pick === "cards" ? "chooseCards" : "chooseCostCards";
+  const kind = PROMPTS[pick];
   await waitFor(async () => (await pending(page)) === kind, "the question", 60_000);
   await ready(page);
 }
@@ -131,7 +139,67 @@ function costAt(layout: Layout, { width, height }: { width: number; height: numb
   });
 }
 
+const CARDS_OF = { research: 1, meditate: 1, bunker: 2 } as const;
+
+/** An effect's own discard: titled and buttoned as a discard, and sent only once all it takes are picked. */
+function discardAt(layout: Layout, pick: keyof typeof CARDS_OF, { width, height }: { width: number; height: number }) {
+  test(`an effect's discard (${pick}) is made from the hand held large at ${width}x${height}`, async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width, height });
+    await layout.keep(page);
+    await open(page, pick);
+    const count = CARDS_OF[pick];
+    const { hand } = await heldUp(page);
+    expect(await hasText(page, "from your hand"), "titled as a discard").toBe(true);
+    expect(await stop(page, "decline"), "some must go").toBeNull();
+    await shot(page, layout.name, pick);
+    for (let at = 0; at < count; at++) {
+      expect(await stop(page, "confirm"), "the commit button waits for every pick").toBeNull();
+      await press(page, hand[at]!);
+      expect(await picked(page)).toEqual(hand.slice(0, at + 1));
+    }
+    expect(await hasText(page, `Discard ${count}`)).toBe(true);
+    await shot(page, layout.name, `${pick}-picked`);
+    expect(await handOf(page), "nothing goes before Discard").toEqual(hand);
+    const confirm = centre((await stop(page, "confirm"))!);
+    await page.mouse.click(confirm.x, confirm.y);
+    await waitFor(async () => (await pending(page)) === null, "the discard made");
+    expect(await discardOf(page)).toEqual(expect.arrayContaining(hand.slice(0, count)));
+    expect(errors).toEqual([]);
+  });
+}
+
+/** A touch table has no key to look past the row with: the popup's Peek at table, and the pick kept on the way back. */
+function peekAt(layout: Layout, { width, height }: { width: number; height: number }) {
+  test(`the table is peeked at from the held hand and come back to at ${width}x${height}`, async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width, height });
+    await layout.keep(page);
+    await open(page, "cost");
+    const hand = await handOf(page);
+    await press(page, hand[0]!);
+    await clickText(page, "Peek", { until: async () => (await stop(page, "peek-back")) !== null });
+    await ready(page);
+    await shot(page, layout.name, "peek");
+    expect(await pending(page), "peeking answers nothing").toBe("chooseCostCards");
+    const back = centre((await stop(page, "peek-back"))!);
+    await page.mouse.click(back.x, back.y);
+    await waitFor(async () => (await stop(page, "confirm")) !== null, "the question back with its pick");
+    await ready(page);
+    expect(await picked(page)).toEqual([hand[0]]);
+    expect(errors).toEqual([]);
+  });
+}
+
 export function heldPickPhoneTests(layout: Layout): void {
+  discardAt(layout, "research", { width: 375, height: 667 });
+  discardAt(layout, "meditate", { width: 412, height: 924 });
+  discardAt(layout, "bunker", { width: 667, height: 375 });
+  peekAt(layout, { width: 375, height: 667 });
+  peekAt(layout, { width: 667, height: 375 });
+
   for (const size of [
     { width: 375, height: 667 },
     { width: 667, height: 375 },
@@ -176,6 +244,39 @@ function swipeAt(layout: Layout, { width, height }: { width: number; height: num
 }
 
 export function heldPickTests(layout: Layout): void {
+  discardAt(layout, "research", { width: 1440, height: 900 });
+  discardAt(layout, "meditate", { width: 1024, height: 768 });
+  discardAt(layout, "bunker", { width: 768, height: 1024 });
+  peekAt(layout, { width: 768, height: 1024 });
+  peekAt(layout, { width: 1024, height: 768 });
+
+  test("the asking identity is shown large on the side that asks", async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await layout.keep(page);
+    await open(page, "research");
+    const source = centre((await stop(page, "option:held-source"))!);
+    await page.mouse.move(source.x, source.y);
+    const shownKey = () =>
+      page.evaluate(() =>
+        (window as unknown as { __mcBoardDebug: { hoverShown(): string | null } }).__mcBoardDebug.hoverShown(),
+      );
+    await waitFor(async () => (await shownKey())?.includes("heldSource"), "the identity shown large");
+    const slot = (await shownKey())!.replace("card-id:", "");
+    const face = await page.evaluate(
+      (name) =>
+        (
+          window as unknown as { __mcBoardDebug: { cardHoverFace(slot: string): unknown } }
+        ).__mcBoardDebug.cardHoverFace(name),
+      slot,
+    );
+    // Bruce Banner asks: the card's default side is Hulk.
+    expect(face).toEqual({ kind: "alterEgo" });
+    await page.waitForTimeout(600);
+    await shot(page, layout.name, "research-hover");
+    expect(errors).toEqual([]);
+  });
+
   for (const size of [
     { width: 768, height: 1024 },
     { width: 1024, height: 768 },

@@ -8,6 +8,9 @@
  * - `"cost"`: an ally wearing Advanced Suit (45014) defeats a minion, and the Response is paid with one card discarded
  *   from hand. The ally, the suit and the minion are put in play by one state edit before the game starts
  *   (`DevStateHost`), as `dev-play-area-full-game.ts` does.
+ * - `"research"`: Bruce Banner uses Experimental Research (10001b): draw a card, then choose one to discard.
+ * - `"meditate"`: Scarlet Witch plays Spiritual Meditation (15019): draw 2, then discard 1.
+ * - `"bunker"`: Nova uses Champions Mobile Bunker (28020): draw 2, then discard 2.
  */
 import type { GameState, InstanceId } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
@@ -18,12 +21,15 @@ import { codeOf, ids, nextTurn, type Turn } from "./dev-game-steps.js";
 import { PLAY_AREA_FULL_CONFIG, playAreaFullState, withEnemies } from "./dev-play-area-full-game.js";
 import type { SessionStore } from "./session-store.js";
 
-export type HandPick = "cards" | "cost";
+export const HAND_PICKS = ["cards", "cost", "research", "meditate", "bunker"] as const;
+export type HandPick = (typeof HAND_PICKS)[number];
 
 export const GEORGE_STACY = "27007";
 export const ADVANCED_SUIT = "45014";
 /** Cable (X-FORCE), the ally that wears the suit: its host must be X-FORCE or X-MEN. */
 export const SUIT_WEARER = "45011";
+export const SPIRITUAL_MEDITATION = "15019";
+export const MOBILE_BUNKER = "28020";
 
 export const GEORGE_STACY_DEV_CONFIG: SessionConfig = {
   scenarioId: "rhino",
@@ -66,6 +72,85 @@ export async function startGeorgeStacyPick(store: SessionStore): Promise<void> {
     missing("George Stacy's action is not legal");
   await store.dispatch(use.example);
   if (store.state.game?.pendingChoice?.prompt.kind !== "chooseCards") missing("George Stacy asked for no card");
+}
+
+export const BRUCE_BANNER_DEV_CONFIG: SessionConfig = {
+  scenarioId: "rhino",
+  difficulty: "standard",
+  players: [{ starterDeckId: "hlk-aggression" }],
+  seed: 3,
+};
+
+export const MEDITATION_DEV_CONFIG: SessionConfig = {
+  scenarioId: "rhino",
+  difficulty: "standard",
+  players: [{ starterDeckId: "scw-justice" }],
+  seed: 3,
+  stack: { players: { 0: ids(SPIRITUAL_MEDITATION) } },
+};
+
+export const BUNKER_DEV_CONFIG: SessionConfig = {
+  scenarioId: "rhino",
+  difficulty: "standard",
+  players: [{ starterDeckId: "nova-aggression" }],
+  seed: 3,
+  stack: { players: { 0: ids(MOBILE_BUNKER) } },
+};
+
+/** The legal use of `code`'s ability this turn. */
+async function use(store: SessionStore, turn: Turn, code: string): Promise<void> {
+  const game = store.state.game!;
+  const entry =
+    turn.legal.find(({ action }) => action.kind === "useAbility" && codeOf(game, action.instanceId) === code) ??
+    missing(`${code}'s action is not legal`);
+  await store.dispatch(entry.example);
+}
+
+/** Answers what comes before the discard with the first options, and checks the discard is asked. */
+async function reachDiscard(store: SessionStore, what: string): Promise<void> {
+  for (let step = 0; step < 4; step++) {
+    const choice = store.state.game?.pendingChoice;
+    if (!choice) break;
+    if ((choice.prompt.kind === "chooseTarget" || choice.prompt.kind === "chooseCards") && choice.prompt.purpose)
+      return;
+    await store.resolveChoice(choice.options.slice(0, Math.max(1, choice.minSelections)).map((o) => o.optionId));
+  }
+  missing(`${what} asked for no discard`);
+}
+
+/** Bruce Banner's game, stopped on Experimental Research's discard. */
+export async function startExperimentalResearch(store: SessionStore): Promise<void> {
+  await store.start(BRUCE_BANNER_DEV_CONFIG);
+  const turn = (await nextTurn(store)) ?? missing("no first turn");
+  // The action is the identity's own (its alter-ego side).
+  const identity = store.state.game!.players[0]!.identity.instanceId;
+  const research =
+    turn.legal.find(({ action }) => action.kind === "useAbility" && action.instanceId === identity) ??
+    missing("Experimental Research is not legal");
+  await store.dispatch(research.example);
+  await reachDiscard(store, "Experimental Research");
+}
+
+/** Scarlet Witch's game, stopped on Spiritual Meditation's discard. */
+export async function startMeditationDiscard(store: SessionStore): Promise<void> {
+  await store.start(MEDITATION_DEV_CONFIG);
+  const turn = (await nextTurn(store)) ?? missing("no first turn");
+  await play(store, turn, SPIRITUAL_MEDITATION, []);
+  await reachDiscard(store, "Spiritual Meditation");
+}
+
+/** Nova's game, stopped on the Bunker's discard of two. */
+export async function startBunkerDiscard(store: SessionStore): Promise<void> {
+  await store.start(BUNKER_DEV_CONFIG);
+  const first = (await nextTurn(store)) ?? missing("no first turn");
+  await play(store, first, MOBILE_BUNKER, []);
+  const played = (await nextTurn(store)) ?? missing("no turn after the Bunker is played");
+  // Its action is a hero's.
+  const flip = played.legal.find(({ action }) => action.kind === "changeForm") ?? missing("no way to hero form");
+  await store.dispatch(flip.example);
+  const turn = (await nextTurn(store)) ?? missing("no turn in hero form");
+  await use(store, turn, MOBILE_BUNKER);
+  await reachDiscard(store, "the Bunker");
 }
 
 /** The table before its first turn: the suited ally in play and a minion one damage from defeat. */
@@ -112,6 +197,9 @@ export async function payAdvancedSuit(store: SessionStore): Promise<void> {
 
 export async function startHandPickDevGame(which: HandPick): Promise<void> {
   if (which === "cards") return startGeorgeStacyPick(appSession().store);
+  if (which === "research") return startExperimentalResearch(appSession().store);
+  if (which === "meditate") return startMeditationDiscard(appSession().store);
+  if (which === "bunker") return startBunkerDiscard(appSession().store);
   useDevHost(new DevStateHost(await advancedSuitState(), POOL_DEPS));
   await payAdvancedSuit(appSession().store);
 }

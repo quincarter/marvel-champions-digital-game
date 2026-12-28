@@ -1743,6 +1743,8 @@ export class BoardScene extends Phaser.Scene {
         hitRect: (id: string) => this.#frame.hitRects.get(id as InstanceId) ?? null,
         villainFooter: () => this.#villainDockRects?.footer ?? null,
         hoverShown: () => this.#hover?.shownKey ?? null,
+        // The side a plain card's hover is told to show (`HoverCardIdRect.face`); null where none was noted.
+        cardHoverFace: (slot: string) => this.#frame.cardHovers.get(slot)?.face ?? null,
         // Where the popover is drawn (the long-press Peek's sits above the finger, #1117), null while none shows or it
         // is still fading in (#1138).
         hoverRect: () => this.#hover?.shownRect ?? null,
