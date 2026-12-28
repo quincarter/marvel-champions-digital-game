@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { BurstStat, PrintedBurst } from "./printed-burst.js";
 import type { CharacterPanel, StatTile } from "./board-model.js";
-import { damageToSay, printedKindOf, printedObstacles, printedStatSpots, statCardKindOf } from "./printed-stats.js";
+import {
+  damageToSay,
+  printedKindOf,
+  printedObstacles,
+  printedStatSpots,
+  saysItAll,
+  statCardKindOf,
+} from "./printed-stats.js";
 
 const CARD = { x: 100, y: 50, width: 200, height: 280 };
 const OPEN = { top: 50, bottom: 330 };
@@ -83,6 +90,7 @@ describe("which cards show their own printed stats", () => {
     expect(damageToSay(ally(1), seen)).toBeNull();
     expect(damageToSay(ally(0), seen)).toBe(0);
     expect(damageToSay(ally(1), { ...seen, damageCovered: true })).toBe(1);
+    expect([ally(1), ally(0), ally(1, "2")].map(saysItAll)).toEqual([true, false, false]);
     const spots = printedStatSpots(CARD, "ally", ["THW"], ALLY, OPEN)!;
     const right = (panel: CharacterPanel) => {
       const [taken] = printedObstacles(spots, panel);

@@ -15,6 +15,7 @@ import {
   isChanged,
   printedKindOf,
   printedStatSpots,
+  saysItAll,
   type PrintedStatSpot,
   type StatLabel,
 } from "../../view/printed-stats.js";
@@ -37,7 +38,7 @@ export function printedStatsOn(
   const found = printedBurstsOf(scan.texture, kind, () => ctx.art.redrawAll());
   const labels = panel.stats.flatMap(({ label }): StatLabel[] => (label === "HP" ? [] : [label]));
   // Still being read: a card with nothing changed shows its own numbers meanwhile, so no badge flashes up on it.
-  if (!found) return panel.stats.some(isChanged) ? null : [];
+  if (!found) return saysItAll(panel) ? [] : null;
   return printedStatSpots(card, kind, labels, found, room);
 }
 

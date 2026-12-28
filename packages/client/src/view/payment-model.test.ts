@@ -38,7 +38,7 @@ import {
   togglePayment,
 } from "./payment-model.js";
 import type { PaymentSourceView, PaymentState } from "./payment-model.js";
-import { requiredLabelOf } from "./payment-model.js";
+import { requiredLabelOf, wayOf } from "./payment-model.js";
 
 const SPIDER_MAN_SOLO: SessionConfig = {
   scenarioId: "rhino",
@@ -545,6 +545,17 @@ describe("one hand card, spent one way at a time (issue #279)", () => {
     const two = togglePayment(one, exhaustTwo.optionId);
     expect(two.picked).toEqual([exhaustTwo.optionId]);
     expect(togglePayment(two, plain.optionId).picked).toEqual([plain.optionId]);
+  });
+
+  test("what it is worth is the way it is being spent, else its plain way", () => {
+    const ways = (spentId: string | null) =>
+      [plain, exhaustOne, exhaustTwo, otherCard].map((way) => ({
+        ...way,
+        spent: way.optionId === spentId,
+      })) as unknown as PaymentSourceView[];
+    expect(wayOf(ways(null), org)?.pool.mental).toBe(1);
+    expect(wayOf(ways(exhaustTwo.optionId), org)?.pool.mental).toBe(3);
+    expect(wayOf(ways(null), "missing" as InstanceId)).toBeUndefined();
   });
 
   test("a tap on the card itself takes back the way it is spent, or spends it plainly when it is not", () => {

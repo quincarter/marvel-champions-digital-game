@@ -11,7 +11,7 @@ const doubling = (id: string, made = 1) => {
 describe("what a hand card's resources can double for", () => {
   it("is the aspect its own text names", () => {
     const named = Object.fromEntries(
-      POOL_CARDS.filter((card) => /^The Power (of|in)/.test(card.name)).map((card) => [
+      POOL_CARDS.filter((card) => /^The Power (of|in) /.test(card.name)).map((card) => [
         card.name,
         doublingOf(card, 1, POOL_DEPS),
       ]),
@@ -22,6 +22,9 @@ describe("what a hand card's resources can double for", () => {
       "The Power of Leadership": "leadership",
       "The Power of Protection": "protection",
       "The Power in All of Us": "basic",
+      // For a trait, which has no colour of its own.
+      "The Power of Flight": "other",
+      "The Power of the Mind": "other",
     });
   });
 

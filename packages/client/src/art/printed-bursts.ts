@@ -17,6 +17,11 @@ type Found = Partial<Record<BurstStat, PrintedBurst | null>>;
 /** By texture, so a scan that is dropped and decoded again (new corners, another language) is read again. */
 const known = new WeakMap<Phaser.Textures.Texture, Map<StatCardKind, Found | null>>();
 
+/** The last answer for a scan by its name, whichever copy it came from: a sharper copy prints them in the same places. */
+const lastRead = new Map<string, Found>();
+const nameOf = (texture: Phaser.Textures.Texture, kind: StatCardKind): string =>
+  `${kind} ${texture.key.replace(/#full$/, "")}`;
+
 let reader: CanvasRenderingContext2D | null = null;
 
 function readPixels(source: CanvasImageSource & { width: number; height: number }): ReadPixels | null {
@@ -56,6 +61,7 @@ interface Asked {
   readonly kind: StatCardKind;
   readonly pixels: ReadPixels;
   readonly kinds: Map<StatCardKind, Found | null>;
+  readonly name: string;
 }
 
 /** Sent to the worker: `id` comes back with what was found. */
@@ -80,7 +86,9 @@ function answer(id: number, found: Found | null): void {
   const ask = asked.get(id);
   if (!ask) return;
   asked.delete(id);
-  ask.kinds.set(ask.kind, found ?? findPrintedBursts(ask.pixels, ask.kind));
+  const read = found ?? findPrintedBursts(ask.pixels, ask.kind);
+  ask.kinds.set(ask.kind, read);
+  lastRead.set(ask.name, read);
   if (asked.size > 0) return;
   const ready = whenRead;
   whenRead = null;
@@ -124,7 +132,7 @@ export function printedBurstsOf(
   const before = kinds.get(kind);
   if (before !== undefined) {
     if (before === null) whenRead = onRead;
-    return before;
+    return before ?? lastRead.get(nameOf(texture, kind)) ?? null;
   }
   const pixels = readPixels(texture.getSourceImage() as HTMLCanvasElement);
   const reader = pixels && burstWorker();
@@ -136,7 +144,8 @@ export function printedBurstsOf(
   kinds.set(kind, null);
   whenRead = onRead;
   const id = nextId++;
-  asked.set(id, { kind, pixels, kinds });
+  const name = nameOf(texture, kind);
+  asked.set(id, { kind, pixels, kinds, name });
   reader.postMessage({ id, kind, pixels } satisfies BurstRequest);
-  return null;
+  return lastRead.get(name) ?? null;
 }

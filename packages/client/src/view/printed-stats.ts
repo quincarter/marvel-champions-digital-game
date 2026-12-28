@@ -85,6 +85,14 @@ export function damageToSay(
   return live === undefined || (live === printed && !damageCovered) ? null : live;
 }
 
+/** Whether the card alone says all that counts now, so nothing needs drawing on it. */
+export const saysItAll = (panel: CharacterPanel): boolean =>
+  panel.stats.every(
+    (tile) =>
+      tile.label === "HP" ||
+      (!isChanged(tile) && damageToSay(panel, { stat: tile.label, damageCovered: false }) === null),
+  );
+
 /** What each stat takes up on the card, changed or not, for the pictures and tags that keep clear of it. */
 export const printedObstacles = (spots: readonly PrintedStatSpot[], panel: CharacterPanel): readonly Rect[] =>
   spots.map(({ stat, burst, chip, damage, damageCovered }) => {
@@ -95,7 +103,9 @@ export const printedObstacles = (spots: readonly PrintedStatSpot[], panel: Chara
       damageCovered ? damage.x + damage.width : 0,
     );
     const bottom = Math.max(burst.y + burst.height, panel.cardType === "ally" ? damage.y + damage.height : 0);
-    return { x: burst.x, y: burst.y, width: right - burst.x, height: bottom - burst.y };
+    // A small burst's "+1" stands a little over its top.
+    const top = right > burst.x + burst.width ? Math.min(burst.y, chip.y - 7) : burst.y;
+    return { x: burst.x, y: top, width: right - burst.x, height: bottom - top };
   });
 
 /**
