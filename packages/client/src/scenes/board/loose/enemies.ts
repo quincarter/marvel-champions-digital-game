@@ -33,7 +33,6 @@ import { hostOfGroup } from "../../../view/stack-state.js";
 import { drawCardGroup, drawHeld, drawLoneCard, underHeading } from "./card-group.js";
 import { attachmentItem, heldBy, minionItem } from "./group-items.js";
 import { drawCardMarks } from "./marks.js";
-import { drawChosenMinions } from "./minion-choice.js";
 import { withoutCaptivesShown } from "../../../view/loose-captives.js";
 
 /** The strip over the minions that says no villain is in play, on a table with no spot of his own. */
@@ -135,16 +134,6 @@ export function drawLooseEnemies(
     drawCardMarks(ctx, slot, environment.instanceId);
   });
   if (ctx.cardGroups) return drawGroupedMinions(ctx, layout.minionArea, model);
-  // Left to choose for itself, a row that fits stays as it is; past that the minions wrap rather than scroll.
-  if (ctx.minions && !(ctx.minions.choice === "auto" && !layout.scroll)) {
-    drawChosenMinions(
-      ctx,
-      layout.minionArea,
-      model.minions.map((minion) => ({ panel: minion, engaged: minion })),
-      { headroom: chipRoom, chipRows: maxRows },
-    );
-    return;
-  }
   minions.settle(layout.minionArea, items);
   drawMinions(ctx, minions, items, layout, model, maxRows);
 }

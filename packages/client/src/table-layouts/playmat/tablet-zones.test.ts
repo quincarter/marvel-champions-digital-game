@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
+import { besideOwner, layGroup, SCHEME_ASPECT, schemesPlaces } from "../../view/card-group.js";
+import { CARD_ASPECT, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
 import type { OpenGroup } from "../../view/open-group.js";
 import {
   ALLY_TILE,
@@ -22,8 +23,13 @@ const playmat = playmatLayout();
 const TABLETS: readonly (readonly [number, number])[] = [
   [820, 1180],
   [768, 1024],
-  [1180, 820],
+];
+/** Tablets held sideways and desktops: their groups fan out where they lie. */
+const WIDE: readonly (readonly [number, number])[] = [
   [1024, 768],
+  [1180, 820],
+  [1440, 900],
+  [1920, 1080],
 ];
 
 const OPENED: Readonly<Record<string, OpenGroup>> = {
@@ -111,9 +117,7 @@ function numbersInView(at: ReturnType<typeof placed>, open: OpenGroup | null): v
   }
 }
 
-describe.each(TABLETS)("Playmat on a tablet, %i by %i", (width, height) => {
-  const upright = width < height;
-
+describe.each(TABLETS)("Playmat on an upright tablet, %i by %i", (width, height) => {
   it("lays picture tiles that can open, with nothing over anything else or off the screen", () => {
     for (const playerCount of [1, 4]) {
       const at = placed(width, height, { playerCount });
@@ -135,7 +139,7 @@ describe.each(TABLETS)("Playmat on a tablet, %i by %i", (width, height) => {
         expect(at.opened!.group).toBe(openGroup.group);
         // Large whole cards: taller than any of its tiles were, and most of the mat's width.
         expect(row.height).toBeGreaterThanOrEqual(openGroup.sideways ? 150 : 200);
-        expect(row.width).toBeGreaterThanOrEqual(width * (upright ? 0.8 : 0.5));
+        expect(row.width).toBeGreaterThanOrEqual(width * 0.8);
         expect(at.zones.hand.height).toBeLessThan(rest.zones.hand.height);
         clear(at, openGroup, width, height);
         numbersInView(at, openGroup);
@@ -158,7 +162,7 @@ describe.each(TABLETS)("Playmat on a tablet, %i by %i", (width, height) => {
     const options: LayoutOptions = {
       playerCount: 1,
       openGroup: OPENED["upgrades"]!,
-      ...(upright ? { villainFoot: 240 } : { villainBand: { tall: true } }),
+      villainFoot: 240,
     };
     const at = placed(width, height, options);
     expect(at.opened).toBeUndefined();
@@ -173,6 +177,67 @@ describe.each(TABLETS)("Playmat on a tablet, %i by %i", (width, height) => {
       { kind: "upgrade", count: 9 },
       { kind: "support", count: 6 },
     ] as const;
-    expect(restTiles(room, groups, true, !upright, TABLET_REST_TILE).mode).toBe("groups");
+    expect(restTiles(room, groups, true, false, TABLET_REST_TILE).mode).toBe("groups");
+  });
+});
+
+describe.each(WIDE)("Playmat on a wide table, %i by %i", (width, height) => {
+  const cases: readonly (readonly [string, OpenGroup | null])[] = [
+    ["nothing", null],
+    ...Object.entries(OPENED),
+    ["what is attached to the villain", { group: "attached", alone: false, sideways: false }],
+    ["what is attached to a minion", { group: "on:m1", alone: false, sideways: false }],
+  ];
+
+  it.each(cases)("with %s out keeps every zone apart, and room for every number", (_name, openGroup) => {
+    for (const playerCount of [1, 4])
+      for (const side of [undefined, "right"] as const) {
+        const at = placed(width, height, { playerCount, ...(openGroup ? { openGroup } : {}) }, side);
+        expect(at.cardGroups).toEqual({ opens: true });
+        clear(at, null, width, height);
+        const { threat, villain, enemies } = at.zones;
+        expect(villain!.width).toBeGreaterThanOrEqual(110);
+        const under = (area: Rect): Rect => ({ ...area, y: area.y + 18, height: area.height - 18 });
+        const minions = under(besideOwner(enemies!, 2, 5).rest!);
+        const own = openGroup?.group.startsWith("on:") ? minions : under(enemies!);
+        const schemes = under(
+          schemesPlaces(threat!, {
+            mains: 1,
+            sides: 4,
+            sidesOpen: openGroup?.group === "schemes",
+            small: openGroup !== null && openGroup.group !== "schemes",
+          }).sides!,
+        );
+        for (const [area, count, aspect, group] of [
+          [own, 6, CARD_ASPECT, "enemies"],
+          [schemes, 4, SCHEME_ASPECT, "schemes"],
+        ] as const) {
+          const opened = openGroup?.group === group;
+          const { cards } = layGroup(area, { count, front: 0, aspect, numbered: true, readable: 96, opened });
+          for (const { shown } of cards) {
+            expect(shown.width).toBeGreaterThanOrEqual(36);
+            expect(shown.height).toBeGreaterThanOrEqual(36);
+            expect(shown.x + shown.width).toBeLessThanOrEqual(area.x + area.width + 1);
+          }
+        }
+      }
+  });
+
+  it("gives an opened group more of its mat than it had, and leaves the other mat as it was", () => {
+    const rest = placed(width, height, { playerCount: 1 });
+    for (const [name, zone] of [
+      ["minions", "enemies"],
+      ["side schemes", "threat"],
+    ] as const) {
+      const at = placed(width, height, { playerCount: 1, openGroup: OPENED[name]! });
+      expect(at.zones[zone]!.width).toBeGreaterThan(rest.zones[zone]!.width * 1.2);
+      expect(at.zones.playArea).toEqual(rest.zones.playArea);
+      expect(at.zones.hand).toEqual(rest.zones.hand);
+    }
+  });
+
+  it("opens nothing while a villain phase takes the room", () => {
+    const at = placed(width, height, { playerCount: 1, openGroup: OPENED["minions"]!, villainBand: { tall: true } });
+    expect(at.cardGroups).toEqual({ opens: false });
   });
 });

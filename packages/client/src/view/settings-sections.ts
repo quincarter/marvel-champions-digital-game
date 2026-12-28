@@ -11,6 +11,7 @@ import type { GuideSettingsRowId, SettingsRowId } from "./settings-rows.js";
 export type SettingsItemId =
   | SettingsRowId
   | "table-layout"
+  | "minion-layout"
   | "card-size"
   | "play-area-order"
   | "hand-order"
@@ -205,7 +206,13 @@ export function settingsSectionsOf(input: {
       ],
     },
     ...(input.tableView
-      ? [{ id: "table-view", title: t("tableView.title"), items: ["table-layout"] } satisfies SettingsSection]
+      ? [
+          {
+            id: "table-view",
+            title: t("tableView.title"),
+            items: ["table-layout", "minion-layout"],
+          } satisfies SettingsSection,
+        ]
       : []),
     ...(input.desktopWindow
       ? [

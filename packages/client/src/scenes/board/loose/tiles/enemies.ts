@@ -122,15 +122,7 @@ export function drawTileEnemies(
     return;
   }
   // Where the player chooses how the minions lie, their choice draws them (`../minion-choice.ts`).
-  if (ctx.minions && !spread) {
-    const minions = new Set(model.minions.map((minion) => minion.instanceId));
-    const chosen = enemies.map((entry) =>
-      minions.has(entry.id) ? { panel: entry.panel, engaged: entry.panel } : { panel: entry.panel, paint: entry.paint },
-    );
-    // Room over each row of whole cards for whom they are engaged with, at a table of several.
-    drawChosenMinions(ctx, area, chosen, { headroom: ctx.zones.team ? 24 : 0 });
-    return;
-  }
+  if (ctx.minions && !spread) return drawChosenMinions(ctx, area, enemies);
   const asked = choosingAmong(
     ctx,
     enemies.map((entry) => entry.panel),

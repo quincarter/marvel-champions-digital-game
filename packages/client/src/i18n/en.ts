@@ -1980,6 +1980,13 @@ export const en = {
   "tableView.title": "Table view",
   "tableView.detail": "How the table is set out",
   "tableView.layout": "Layout",
+  "tableView.minions": "Minions",
+  "tableView.minions.detail":
+    "How the minions engaged with a hero lie, on a layout with room for more than one way. Automatic shows whole cards while they fit.",
+  "tableView.minions.auto": "Automatic",
+  "tableView.minions.stack": "Stack",
+  "tableView.minions.row": "Row",
+  "tableView.minions.grid": "Grid",
   "tableView.done": "Done",
   "tableView.back": "Back",
   "tableView.backToMenu": "Back to the menu",

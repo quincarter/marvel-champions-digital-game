@@ -2012,6 +2012,13 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "tableView.title": "Vista de la mesa",
   "tableView.detail": "Cómo se coloca la mesa",
   "tableView.layout": "Disposición",
+  "tableView.minions": "Esbirros",
+  "tableView.minions.detail":
+    "Cómo se colocan los esbirros enfrentados a un héroe, en una disposición con espacio para más de una manera. Automático muestra cartas enteras mientras quepan.",
+  "tableView.minions.auto": "Automático",
+  "tableView.minions.stack": "Pila",
+  "tableView.minions.row": "Fila",
+  "tableView.minions.grid": "Cuadrícula",
   "tableView.done": "Listo",
   "tableView.back": "Volver",
   "tableView.backToMenu": "Volver al menú",
