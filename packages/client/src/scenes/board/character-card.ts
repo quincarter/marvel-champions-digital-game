@@ -59,6 +59,7 @@ export function drawCharacterCard(
     parts.push(name);
   }
   ctx.frame.characterCards.set(id, spot);
+  ctx.frame.characterCardArt.set(id, parts);
   // Exhausted it leans and darkens, as a card does wherever there is no room to turn it.
   if (panel.exhausted) {
     const shade = scene.add.graphics();

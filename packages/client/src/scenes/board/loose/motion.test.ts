@@ -73,6 +73,7 @@ const frame = {
   pileRects: new Map(),
   sideShapes: new Map(),
   characterCards: new Map(),
+  characterCardArt: new Map(),
 } as unknown as BoardFrame;
 
 vi.mock("../../../view/board-model.js", () => ({
@@ -427,6 +428,7 @@ describe("a second deck's card in flight", () => {
       pileRects: new Map([["separateDeck", deckBox]]),
       sideShapes: new Map(),
       characterCards: new Map(),
+      characterCardArt: new Map(),
     }) as unknown as BoardFrame;
   const move = (card: string, from: object, to: object) =>
     ({ type: "cardMoved", instanceId: card, from, to }) as unknown as GameEvent;
@@ -524,6 +526,59 @@ describe("a second deck's card in flight", () => {
     expect(near.some((each) => each.state.visible)).toBe(true);
   });
 
+  it("lifts a side's own card off the painting while it turns, and puts it back however the motion ends", () => {
+    session.reducedMotion = false;
+    const { clock, motion } = table();
+    const card = { x: 20, y: 200, width: 100, height: 140 };
+    const part = {
+      scene: {},
+      visible: true,
+      setVisible: (on: boolean) => void (part.visible = on),
+    };
+    const sided = () =>
+      ({
+        ...frameWith([["hero", { x: 0, y: 0, width: 260, height: 600 }]]),
+        sideShapes: new Map([["hero", []]]),
+        sidePictures: new Map(),
+        characterCards: new Map([["hero", { mode: "shown", rest: card }]]),
+        characterCardArt: new Map([["hero", [part]]]),
+      }) as unknown as BoardFrame;
+    const frame = sided();
+    const flip = { type: "formChanged", playerId: p1, to: "hero" } as unknown as GameEvent;
+    filled.length = 0;
+    motion.land([flip], changing, { frame, model: folded, game: changing });
+    motion.render(frame);
+    play(clock, motion, 100);
+    expect(part.visible).toBe(false);
+    // No card shape is filled where it stood.
+    expect(filled.filter((at) => at.x === card.x && at.y === card.y)).toEqual([]);
+    motion.finish();
+    expect(part.visible).toBe(true);
+  });
+
+  it("turns a card on the mat over with the mat under it, not a plate", () => {
+    session.reducedMotion = false;
+    const { clock, motion } = table();
+    const card = { x: 20, y: 200, width: 100, height: 140 };
+    const part = { scene: {}, visible: true, setVisible: (on: boolean) => void (part.visible = on) };
+    // Hidden on purpose before the motion: it stays so.
+    const hidden = { scene: {}, visible: false, setVisible: (on: boolean) => void (hidden.visible = on) };
+    const frame = {
+      ...frameWith([["hero", card]]),
+      characterCards: new Map(),
+      characterCardArt: new Map([["hero", [part, hidden]]]),
+    } as unknown as BoardFrame;
+    const flip = { type: "formChanged", playerId: p1, to: "hero" } as unknown as GameEvent;
+    filled.length = 0;
+    motion.land([flip], changing, { frame, model: folded, game: changing });
+    motion.render(frame);
+    play(clock, motion, 100);
+    expect(part.visible).toBe(false);
+    expect(filled.filter((at) => at.x === card.x && at.y === card.y)).toEqual([]);
+    motion.finish();
+    expect([part.visible, hidden.visible]).toEqual([true, false]);
+  });
+
   const gamma = { x: 250, y: 300, width: 100, height: 140 };
   const changing = {
     ...state,
@@ -557,7 +612,7 @@ describe("a second deck's card in flight", () => {
     expect(made.filter((object) => object.state.depth === 910).map((object) => object.state.x)).toContain(300);
   });
 
-  it("leaves a whole side its picture while its card turns over, where a card on the table leaves an empty place", () => {
+  it("paints no empty place on a whole side, where a card on the table leaves one", () => {
     session.reducedMotion = false;
     const emptyPlaces = (side: boolean, card = false): number => {
       const { motion } = table();
@@ -572,8 +627,8 @@ describe("a second deck's card in flight", () => {
     };
     expect(emptyPlaces(false)).toBeGreaterThan(0);
     expect(emptyPlaces(true)).toBe(0);
-    // Their own card standing on that side turns over too.
-    expect(emptyPlaces(true, true)).toBeGreaterThan(0);
+    // Their own card standing on that side is taken off it instead, so no plate either.
+    expect(emptyPlaces(true, true)).toBe(0);
   });
 
   it("keeps the old face up from the release until the change begins", () => {

@@ -208,6 +208,8 @@ export class LooseMotion {
   #seat: PlayerId | null = null;
   /** How far from its place in the fan each hand card still is, as the hand closes. */
   readonly #slid = new WeakMap<object, { x: number; y: number; angle: number }>();
+  /** Drawn cards a motion has lifted off their side, all put back whenever it sets out again or ends. */
+  readonly #lifted = new Set<Phaser.GameObjects.Image>();
   /** Where a drawn piece of the table stood before the motion swelled it. */
   readonly #rest = new WeakMap<object, { x: number; y: number; sx: number; sy: number }>();
   /** What this draw put up, each placed from the plan's clock. */
@@ -648,6 +650,8 @@ export class LooseMotion {
   }
 
   #clearDrawn(): void {
+    for (const drawn of this.#lifted) if (drawn.scene) drawn.setVisible(true);
+    this.#lifted.clear();
     for (const object of this.#objects) object.destroy();
     this.#objects = [];
     this.#placers = [];
@@ -867,6 +871,10 @@ export class LooseMotion {
       this.#arrange(seen, this.#window);
       // The new table is the one a later step of this motion reads.
       this.#frame = frame;
+      // Nor is a card that turns over on its side in the new table's picture.
+      for (const act of plan.acts)
+        if (act.kind === "form" && frame.characterCards.get(act.card)?.mode !== "tucked")
+          this.#lift(frame, act.card, true);
       if (this.#released) this.#showNew(plan);
       else if (!this.#pictures!.picture()) this.#dropPictures();
       return;
@@ -1234,12 +1242,33 @@ export class LooseMotion {
   }
 
   /** The place a card has left, as an empty one on the table. */
+  /** Takes the drawn card of `id` off the table, or puts back what that took. */
+  #lift(frame: BoardFrame, id: InstanceId, off: boolean): void {
+    for (const part of frame.characterCardArt?.get(id) ?? []) {
+      const drawn = part as Phaser.GameObjects.Image;
+      if (!drawn.scene || (off ? !drawn.visible : !this.#lifted.has(drawn))) continue;
+      drawn.setVisible(!off);
+      if (off) this.#lifted.add(drawn);
+      else this.#lifted.delete(drawn);
+    }
+  }
+
   #slot(id: InstanceId, rect: Rect, alpha = 0.72): Phaser.GameObjects.Graphics {
     const slot = this.#add(this.#scene.add.graphics().setDepth(900));
-    // A character with a whole side of the table lies on no place there, but for their card where it stands on it: the
-    // picture stays while the copy moves.
-    if (!this.#frame?.sideShapes.has(id) || this.#frame.characterCards.get(id)?.rest === rect)
-      fillCardShape(slot.fillStyle(surface.ink.hex, alpha), rect);
+    const frame = this.#frame;
+    // A character with a whole side of the table lies on no place there: the picture stays while the copy moves.
+    const side = frame?.sideShapes.has(id) ?? false;
+    // A card that turns over (an opaque place) is lifted off what is under it, so the mat or the painting shows round
+    // it: a plate would read as a hole.
+    const turns = side ? frame!.characterCards.get(id)?.rest === rect : alpha === 1;
+    if (turns && frame?.characterCardArt?.has(id)) {
+      const show = slot.setVisible.bind(slot);
+      slot.setVisible = (empty) => {
+        this.#lift(frame, id, empty);
+        return show(empty);
+      };
+      this.#lift(frame, id, true);
+    } else if (!side) fillCardShape(slot.fillStyle(surface.ink.hex, alpha), rect);
     return slot;
   }
 

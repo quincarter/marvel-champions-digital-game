@@ -33,6 +33,7 @@ export function drawLooseIdentity(ctx: BoardDrawContext, rect: Rect, model: Boar
   let hpTop: number | null = null;
   let badges: readonly Rect[] = [];
   let droppedTag: string | null = null;
+  const under = ctx.scene.children.list.length;
   drawCharacter(ctx, card, bare, {
     shape: "card",
     onStatBlock: (top, covered) => ((hpTop = top), (badges = covered)),
@@ -41,6 +42,11 @@ export function drawLooseIdentity(ctx: BoardDrawContext, rect: Rect, model: Boar
 
   const layout = layoutOf(ctx, card, panel, model, { hpTop, badges, droppedTag });
   drawPlates(ctx, me, layout);
+  // The card and the plates on it, all but what is pressed, for a motion that turns it over.
+  ctx.frame.characterCardArt.set(
+    me.instanceId,
+    ctx.scene.children.list.slice(under).filter((one) => one.type !== "Zone"),
+  );
   // After the card, so the pile takes the pointer.
   drawDealtPile(ctx, card, "card", model.perspectiveId, model.myDealt);
   drawRings(ctx, model, layout);

@@ -87,6 +87,7 @@ const frame = {
   pileRects: new Map(),
   sideShapes: new Map(),
   characterCards: new Map(),
+  characterCardArt: new Map(),
 } as unknown as BoardFrame;
 
 /** Anything a draw asks of the scene: every method returns the same object. */
