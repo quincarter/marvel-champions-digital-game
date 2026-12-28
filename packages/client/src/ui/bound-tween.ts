@@ -19,6 +19,17 @@ export interface CountTweenOptions {
   readonly onStep: (value: number) => void;
 }
 
+/** What a tween of a plain number or driver draws into, so what moves on the table can be told from what stands still. */
+const owners = new WeakMap<object, Phaser.GameObjects.GameObject>();
+
+export function ownTween(tween: object, owner: Phaser.GameObjects.GameObject): void {
+  owners.set(tween, owner);
+}
+
+export function tweenOwnerOf(tween: object): Phaser.GameObjects.GameObject | undefined {
+  return owners.get(tween);
+}
+
 export function countTween(
   scene: Phaser.Scene,
   owner: Phaser.GameObjects.GameObject,
@@ -39,5 +50,6 @@ export function countTween(
       options.onStep(driver.value);
     },
   });
+  ownTween(tween, owner);
   owner.once("destroy", () => tween.remove());
 }

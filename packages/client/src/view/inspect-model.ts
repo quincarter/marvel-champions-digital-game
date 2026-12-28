@@ -113,6 +113,7 @@ import {
 } from "./board-model.js";
 import { aspectName } from "./aspect-stamp.js";
 import { foeWord } from "./foe-words.js";
+import { defenseLockoutOf } from "./defense-lockout.js";
 import { cardForFace } from "./identity-printing-face.js";
 import { cardIconsInGame, printedCardIcons, type CardIconEntry } from "./card-icons.js";
 
@@ -1224,6 +1225,11 @@ function statusOf(
 ): InspectStatus {
   // A non-active seat's off-turn Actions (`notYourTurn`) carry the same legal and illegal lists as a turn.
   if (!legal || (legal.kind !== "turn" && legal.kind !== "notYourTurn")) {
+    // A defense card another player's defense has closed: the same reason its note in hand gives.
+    const lockout = legal?.kind === "choice" ? defenseLockoutOf(state, perspectiveId, deps) : null;
+    if (lockout?.cards.includes(instanceId)) {
+      return { playable: null, message: t(`defend.bar.${lockout.bar}`), targets: [] };
+    }
     return {
       playable: null,
       message: legal?.kind === "choice" ? "A decision is open — answer it first." : "",

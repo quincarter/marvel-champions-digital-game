@@ -1135,7 +1135,7 @@ function drawHandCard(
                 if (villain) return { text: villain.text, ground: villainTagGround(villain.kind) };
                 const reason = ctx.marks?.unplayable.get(card.instanceId);
                 // A card whose hand Action can be used now is not "can't afford": a tap uses that Action.
-                if (reason && !ctx.marks?.usableAbilities.has(card.instanceId)) {
+                if (reason && appSession().settings.handCardNotes && !ctx.marks?.usableAbilities.has(card.instanceId)) {
                   // "No target" because a card bars the attack (Face the Past, a guard minion): that card is named (#1241).
                   const text =
                     ctx.attackBarTags?.get(card.instanceId) ??
