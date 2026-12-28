@@ -1,44 +1,53 @@
 /**
- * What a hand card is worth as a resource, at a glance (issue #659): a tile for each resource it makes now, and what
- * its own text can double it to, in the colour of the condition. Read from the card's rules data, never from its name.
- * Plain numbers and rectangles; `scenes/board/hand-resources.ts` draws them.
+ * What a hand card is worth as a resource, at a glance (issue #659): a tile for each resource it makes now, and under
+ * them what its own text multiplies them by, with the symbol and colour of what that is for. Read from the card's rules
+ * data, never from its name. Plain numbers and rectangles; `scenes/board/hand-resources.ts` draws them.
  */
 import type { AnyCard, ResourceIconType } from "@mc/content";
-import type { EngineDeps, ValueSpec } from "@mc/engine";
+import type { EngineDeps } from "@mc/engine";
 import type { Rect } from "./layout.js";
 
 const ASPECTS = ["aggression", "basic", "justice", "leadership", "pool", "protection"] as const;
+const TRAITS = { AERIAL: "aerial", PSIONIC: "psionic" } as const;
 
-/** What doubling waits for: a card of an aspect ('Pool's own health too), or anything else the card's text names. */
-export type DoublingFor = (typeof ASPECTS)[number] | "other";
+/** What multiplying waits for: a card of an aspect or a trait, 'Pool's own health, or anything else the text names. */
+export type MultiplyingFor = (typeof ASPECTS)[number] | (typeof TRAITS)[keyof typeof TRAITS] | "other";
+
+export interface Multiplying {
+  readonly mark: `${MultiplyingFor}-x2` | "pool-x3";
+  /** The resources it stands under: what it multiplies. */
+  readonly over: readonly ResourceIconType[];
+}
 
 /**
- * What the card's own text doubles its resources for, when `made`, all it makes now, does not have that in it yet.
- * Null for a card with no such text.
+ * What the card's own text multiplies its resources by, given `made`, all it makes now. One that waits for the card
+ * being paid for is always told; one the table decides (a 'Pool card's, by the hero's health) only while it is so.
  */
-export function doublingOf(card: AnyCard, made: number, deps: EngineDeps): DoublingFor | null {
+export function multiplyingOf(card: AnyCard, made: readonly ResourceIconType[], deps: EngineDeps): Multiplying | null {
   for (const ref of "abilities" in card ? card.abilities : []) {
     const trigger = deps.abilities[ref.id]?.trigger;
-    const doubles = trigger?.kind === "constant" ? trigger.resourceMultiplier : undefined;
+    const multiplies = trigger?.kind === "constant" ? trigger.resourceMultiplier : undefined;
     // "Double … while paying for this card" is about the cards spent on it, not about spending it.
-    if (!doubles || "forThisCard" in doubles) continue;
-    if ("whilePayingFor" in doubles) {
-      if (doubles.factor !== 2) continue;
-      return ASPECTS.find((aspect) => aspect === doubles.whilePayingFor.aspect) ?? "other";
+    if (!multiplies || "forThisCard" in multiplies) continue;
+    if ("whilePayingFor" in multiplies) {
+      if (multiplies.factor !== 2) continue;
+      const { aspect, trait } = multiplies.whilePayingFor;
+      const named = ASPECTS.find((each) => each === aspect) ?? traitMark(trait) ?? "other";
+      return { mark: `${named}-x2`, over: made };
     }
-    // Its own state decides, so what it makes now already says whether it doubles.
-    if (!canDouble(doubles.factor) || made > printedResources(card)) continue;
-    return "aspect" in card && card.aspect === "pool" ? "pool" : "other";
+    if (multiplies.factor === undefined) continue;
+    const printed = printedResources(card);
+    const times = made.length / printed;
+    const over = made.slice(0, printed);
+    const pool = "aspect" in card && card.aspect === "pool";
+    if (times === 2) return { mark: pool ? "pool-x2" : "other-x2", over };
+    if (times === 3 && pool) return { mark: "pool-x3", over };
   }
   return null;
 }
 
-/** Whether a factor is 2, or is while some condition holds: anything else is not a "x2". */
-function canDouble(factor: number | ValueSpec | undefined): boolean {
-  if (typeof factor !== "object") return factor === 2;
-  if (factor.kind === "conditional") return canDouble(factor.then) || canDouble(factor.else);
-  return factor.kind === "const" && factor.value === 2;
-}
+const traitMark = (trait: unknown): MultiplyingFor | undefined =>
+  Object.entries(TRAITS).find(([name]) => name === trait)?.[1];
 
 /** How many icons the card prints for spending it. */
 function printedResources(card: AnyCard): number {
@@ -55,8 +64,8 @@ export interface ResourceTile {
 
 export interface HandResourceTiles {
   readonly tiles: readonly ResourceTile[];
-  /** The "x2" half behind the first tile. */
-  readonly doubling: Rect | null;
+  /** The tile for what multiplies them, right under the last one. */
+  readonly multiplier: Rect | null;
 }
 
 /** Tile sides tried, largest first, as shares of the card's width, never under what still reads. */
@@ -65,53 +74,48 @@ const LEAST_SIDE = 13;
 const MOST_SIDE = 30;
 /** Each tile's edge lies over the next one's. */
 const STACKED = 0.94;
-/** Where the second half stands behind the first (bluefireF5ran's picture). */
-const BEHIND = { x: 0.77, y: 0.11 } as const;
+/** How far down from the last resource the multiplier lies, their edges nested (bluefireF5ran's picture). */
+const UNDER = 188 / 256;
 
 /**
  * Tiles down the left of a hand card, in `room` (the part of it that shows, under any price) and clear of `taken` (a
  * tag that says why the card waits). They start at `from`, or higher where that leaves no room. Null when none fit.
+ * `multiplied`: the resources shown over a multiplier, or null for a card without one.
  */
 export function handResourceTiles(
   icons: readonly ResourceIconType[],
-  doubles: boolean,
+  multiplied: readonly ResourceIconType[] | null,
   cardWidth: number,
   room: Rect,
   from: number,
   taken: readonly Rect[],
 ): HandResourceTiles | null {
   if (icons.length === 0) return null;
-  const each = icons.map((icon) => ({ icon, count: 1 }));
+  const oneEach = (all: readonly ResourceIconType[]) => all.map((icon) => ({ icon, count: 1 }));
+  const each = oneEach(icons);
   const grouped = [...new Set(icons)].map((icon) => ({ icon, count: icons.filter((other) => other === icon).length }));
-  // Down the side with what it can double to, else without, else along the top, else one tile for each kind with its
+  // Down the side over what multiplies them, else without it, else along the top, else one tile for each kind with its
   // count beside it: what the card makes now is never given up for what it could make.
   const shapes = [
-    ...(doubles ? [{ stack: each, across: 0, down: STACKED, doubled: true }] : []),
-    { stack: each, across: 0, down: STACKED, doubled: false },
-    ...(each.length > 1 ? [{ stack: each, across: STACKED, down: 0, doubled: false }] : []),
-    ...(grouped.length < each.length ? [{ stack: grouped, across: 0, down: STACKED, doubled: false }] : []),
+    ...(multiplied ? [{ stack: oneEach(multiplied), across: 0, down: STACKED, under: UNDER }] : []),
+    { stack: each, across: 0, down: STACKED, under: 0 },
+    ...(each.length > 1 ? [{ stack: each, across: STACKED, down: 0, under: 0 }] : []),
+    ...(grouped.length < each.length ? [{ stack: grouped, across: 0, down: STACKED, under: 0 }] : []),
   ];
-  for (const { stack, across, down, doubled } of shapes)
+  for (const { stack, across, down, under } of shapes)
     for (const share of SIDES) {
       const side = Math.max(LEAST_SIDE, Math.min(MOST_SIDE, cardWidth * share));
       const more = stack.length - 1;
-      const beside = doubled ? BEHIND.x : stack.some(({ count }) => count > 1) ? 1 : 0;
-      const spot = freeSpot(
-        room,
-        from,
-        taken,
-        side * (1 + more * across + beside),
-        side * (1 + more * down + (doubled ? BEHIND.y : 0)),
-      );
+      const beside = stack.some(({ count }) => count > 1) ? 1 : 0;
+      const spot = freeSpot(room, from, taken, side * (1 + more * across + beside), side * (1 + more * down + under));
       if (!spot) continue;
       return {
         tiles: stack.map((tile, index) => ({
           ...tile,
           at: { x: spot.x + index * side * across, y: spot.y + index * side * down, width: side, height: side },
         })),
-        doubling: doubled
-          ? { x: spot.x + side * BEHIND.x, y: spot.y + side * BEHIND.y, width: side, height: side }
-          : null,
+        multiplier:
+          under > 0 ? { x: spot.x, y: spot.y + side * (more * down + under), width: side, height: side } : null,
       };
     }
   return null;
@@ -123,7 +127,7 @@ export function handResourceTiles(
  */
 export function handCardTiles(
   icons: readonly ResourceIconType[],
-  doubles: boolean,
+  multiplied: readonly ResourceIconType[] | null,
   costs: boolean,
   face: Rect,
   shown: Rect,
@@ -132,7 +136,7 @@ export function handCardTiles(
   const below = (top: number, clearOf: readonly Rect[]): HandResourceTiles | null =>
     handResourceTiles(
       icons,
-      doubles,
+      multiplied,
       Math.min(face.width, face.height),
       { ...shown, y: top, height: shown.y + shown.height - top },
       face.y + face.height * 0.19,
