@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { payerOrder, payerRow, payersBesideWords } from "./payer-row.js";
+import { payerOrder, payerRow, payersBesideWords, payersInRow } from "./payer-row.js";
 
 const source = (instanceId: string, kind: "handCard" | "resourceAbility") => ({ instanceId, kind });
 
@@ -43,5 +43,20 @@ describe("the cards beside a low box's words", () => {
   it("always leaves room for one, the identity, and for more only in a wider box", () => {
     expect(payersBesideWords(140)).toBe(1);
     expect(payersBesideWords(240)).toBe(2);
+  });
+});
+
+describe("payersInRow", () => {
+  const sources = [
+    source("peter", "resourceAbility"),
+    ...["a", "b", "c", "d", "e"].map((id) => source(id, "handCard")),
+  ];
+
+  it("shows everything that fits on one line", () => {
+    expect(payersInRow(320, sources)).toEqual(sources);
+  });
+
+  it("leaves the hand's cards out rather than take a second line", () => {
+    expect(payersInRow(260, sources).map((each) => each.instanceId)).toEqual(["peter"]);
   });
 });

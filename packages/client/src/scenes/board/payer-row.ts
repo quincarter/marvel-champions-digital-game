@@ -13,7 +13,15 @@ import { fitText } from "../../ui/widgets.js";
 import { faceOf } from "../../view/board-model.js";
 import { hoverSlotOf } from "../../view/card-hover.js";
 import { CARD_ASPECT, type Rect } from "../../view/layout.js";
-import { fromHand, GAP, LEAST_TILE, payerOrder, payerRow, payersBesideWords } from "../../view/payer-row.js";
+import {
+  fromHand,
+  GAP,
+  LEAST_TILE,
+  payerOrder,
+  payerRow,
+  payersBesideWords,
+  payersInRow,
+} from "../../view/payer-row.js";
 import { tileCardOf, type PaymentSourceView, type PaymentView } from "../../view/payment-model.js";
 import { resourceGlyph, resourceGlyphSpec } from "../../view/resource-glyphs.js";
 import { addBarStop } from "./bar-stops.js";
@@ -26,10 +34,15 @@ const CHECK = 8;
 
 /** The row's height in a box whose words are `width` wide. */
 export const payerRowHeight = (width: number, payment: PaymentView): number =>
-  payerRow(width, payment.sources.length).height;
+  payerRow(width, payersInRow(width, payment.sources).length).height;
+
+/** Whether the box has rows of its own (an X, a cost reduction): with the payers' row too it would reach the piles. */
+export const hasRows = (payment: PaymentView): boolean =>
+  payment.xPicker !== null || payment.costReductionOptions.length > 0;
 
 /** Where a payment's box reaches to once its row is in it, over the layout's own `box`. */
 export function payingRoom(box: Rect, payment: PaymentView): Rect {
+  if (hasRows(payment)) return box;
   const by = payerRowHeight(stripWidth(box), payment);
   return { ...box, y: box.y - by, height: box.height + by };
 }
@@ -41,12 +54,17 @@ function ordered(payment: PaymentView): readonly PaymentSourceView[] {
 }
 
 /**
- * What can pay from outside the hand, for a low box right beside the hand: as many as leave its words their room, the
- * identity first. The rest glow where they lie. Null with none.
+ * What can pay from outside the hand, at the end of a box with no height for the row: as many as leave the rest of it
+ * `keep`, the identity first. The others glow where they lie. Null with none.
  */
-export function payersBeside(ctx: BoardDrawContext, box: Rect, payment: PaymentView): BoxPrompt["aside"] | null {
+export function payersBeside(
+  ctx: BoardDrawContext,
+  box: Rect,
+  payment: PaymentView,
+  keep?: number,
+): BoxPrompt["aside"] | null {
   const outside = ordered(payment).filter((source) => !fromHand(source));
-  const count = Math.min(outside.length, payersBesideWords(box.width));
+  const count = Math.min(outside.length, payersBesideWords(box.width, keep));
   if (count === 0) return null;
   return {
     width: count * (LEAST_TILE + GAP) + GAP,
@@ -65,7 +83,7 @@ export function payersBeside(ctx: BoardDrawContext, box: Rect, payment: PaymentV
 
 export function drawPayerRow(ctx: BoardDrawContext, at: Rect, payment: PaymentView): void {
   ctx.frame.payersShown = true;
-  const sources = ordered(payment);
+  const sources = payersInRow(at.width, ordered(payment));
   const { slots } = payerRow(at.width, sources.length);
   sources.forEach((source, index) => {
     const slot = slots[index]!;

@@ -348,9 +348,6 @@ export function drawPromptBox(ctx: BoardDrawContext, whole: PromptRect, prompt: 
     asked[index]?.drawn?.(line);
   });
 
-  if (prompt.strip && layout.strip) prompt.strip.draw(layout.strip);
-  prompt.aside?.draw({ ...rect, x: rect.x + layout.rect.width, width: besideWords });
-
   const stepper = prompt.stepper;
   if (stepper && layout.stepper) {
     stepper.place(
@@ -406,6 +403,9 @@ export function drawPromptBox(ctx: BoardDrawContext, whole: PromptRect, prompt: 
       ctx.frame.focusRects.set(focusKey({ kind: "cancel" }), cancelRect);
     }
   }
+  // After the buttons, so the forward one keeps its place as a keyboard's and a pad's first stop.
+  if (prompt.strip && layout.strip) prompt.strip.draw(layout.strip);
+  prompt.aside?.draw({ ...rect, x: rect.x + layout.rect.width, width: besideWords });
   prompt.placed?.({ primary: primaryRect, cancel: cancelRect });
   return layout;
 }

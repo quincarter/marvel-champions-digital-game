@@ -25,7 +25,7 @@ import type { PaymentView } from "../../view/payment-model.js";
 import { resourceGlyph, resourceGlyphSpec } from "../../view/resource-glyphs.js";
 import type { BoardDrawContext } from "./context.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
-import { drawPayerRow, payerRowHeight, payersBeside } from "./payer-row.js";
+import { drawPayerRow, hasRows, payerRowHeight, payersBeside } from "./payer-row.js";
 import { focusKey } from "./selection.js";
 import type { TableAsk } from "./table-targeting.js";
 import { drawPromptBox, type BarTone, type BoxButton, type BoxPrompt } from "./prompt-box.js";
@@ -301,6 +301,8 @@ export function costPicture(ctx: BoardDrawContext, id: InstanceId | null): Pick<
   };
 }
 
+/** What a corner box keeps for its count, Pay and Cancel side by side. */
+const BUTTONS_LEAST = 288;
 const FOOT_PAY = 72;
 const FOOT_CANCEL = 84;
 
@@ -384,12 +386,13 @@ function drawPaymentBox(ctx: BoardDrawContext, box: Rect, payment: PaymentView):
       ? { drawn: (line: Phaser.GameObjects.Text) => drawOwedIcons(scene, line, payment.outstanding, inkHex) }
       : {}),
   });
+  const aside = hasRows(payment) ? payersBeside(ctx, box, payment, BUTTONS_LEAST) : null;
   drawPromptBox(ctx, box, {
     title: payment.headline,
     compacts: true,
     lines: paymentBoxLines(payment, whatToSpend(payment).trim(), ctx.smallScreen).map(boxLine),
     closedLines: closedPaymentBoxLines(payment, ctx.smallScreen).map(boxLine),
-    ...paymentStrip(ctx, payment),
+    ...(aside ? { aside } : hasRows(payment) ? {} : paymentStrip(ctx, payment)),
     ...paymentRows(ctx, payment),
     progress: {
       text: t("board.bar.countOf", { count: payment.paid, total: payment.requiredLabel }),

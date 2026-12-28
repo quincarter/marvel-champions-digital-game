@@ -52,7 +52,7 @@ export async function payWithIdentity(page: Page, keepLayout: (page: Page) => Pr
     async () =>
       (await gameFacts<boolean>(
         page,
-        `(s) => s.game.players[0].playArea.some((id) => s.game.instances[id].cardId === "${WEB_SHOOTER}")`,
+        `(s) => !s.game.players[0].hand.includes("${card}") && !s.game.players[0].discard.includes("${card}")`,
       )) || null,
     "Web-Shooter in play",
   );
