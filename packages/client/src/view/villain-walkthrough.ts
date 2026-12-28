@@ -260,6 +260,8 @@ export interface WalkthroughBeat {
   readonly dealt?: number;
   /** On an `attackResolved` beat, what its hit's own damage came to once dealt with; absent where nothing says. */
   readonly took?: number;
+  /** With `took`: the number of the first beat of the command that closed the hit. */
+  readonly closedFrom?: number;
   /** The boost card this beat turned faceup (`boostCardFlipped`), so the reveal can stop on one with a Boost ability (#1342). */
   readonly boostInstanceId?: InstanceId;
   /** The seat the event is attributable to (its `playerId` / `controllerId`), or null when none is. */
@@ -724,7 +726,11 @@ export function appendWalkthrough(
       const { beatId } = hit;
       hit = followed.hit;
       const { took } = followed;
-      if (took !== null) beats = beats.map((step) => step.map((b) => (b.id === beatId ? { ...b, took } : b)));
+      // `current.nextBeatId` opens this command's beats: none from there on was drawn while the hit was open.
+      if (took !== null)
+        beats = beats.map((step) =>
+          step.map((b) => (b.id === beatId ? { ...b, took, closedFrom: current.nextBeatId } : b)),
+        );
     }
     noteTable(at);
     floats.push(...(floating.get(at) ?? []));
