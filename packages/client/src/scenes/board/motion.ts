@@ -1382,7 +1382,12 @@ export class BoardMotion {
    * pending — on every redraw the command didn't cause (resize, focus
    * movement, a tab switch).
    */
-  startTravels(previous: BoardFrame, current: BoardFrame, layout: BoardLayout, replaying = false): void {
+  startTravels(
+    previous: BoardFrame,
+    current: BoardFrame,
+    layout: BoardLayout,
+    { replaying = false, spotlit = false }: { replaying?: boolean; spotlit?: boolean } = {},
+  ): void {
     // While the old table is still shown, what moved has nowhere new to land yet.
     if (this.#pendingMoves.length === 0 || this.loose.holding) return;
     // A card picked and discarded has a longer way of its own on a table of loose cards.
@@ -1415,7 +1420,7 @@ export class BoardMotion {
     const now = this.#scene.time.now;
     const moves = travelsFrom(events, anchorBefore, anchorAfter, artOf);
     const travels = layout.looseCards
-      ? looseTravels(events, moves, (id) => this.#lookOf(id), { seat: perspectiveId, replaying })
+      ? looseTravels(events, moves, (id) => this.#lookOf(id), { seat: perspectiveId, replaying, spotlit })
       : moves;
     if (layout.looseCards) this.#cardHeight = layout.zones.hand?.height ?? 0;
     this.#travels.push(...travels.map((travel) => ({ travel, startedAt: now })));
@@ -1444,6 +1449,7 @@ export class BoardMotion {
       back: encounter ? CARD_BACKS.encounter : CARD_BACKS.player,
       facedown: held?.facedownAs !== undefined,
       encounter,
+      character: card?.type === "ally" || card?.type === "minion" || held?.facedownAs !== undefined,
     };
     const art = cardArt(this.#scene);
     art.request(this.#scene, look.face);
@@ -1553,7 +1559,9 @@ export class BoardMotion {
       // A card of a loose table flies card-sized, as itself or its back, and not at all until that has loaded.
       let key: string | null = null;
       if (travel.picture) {
-        key = cardArt(scene).request(scene, travel.picture);
+        const art = cardArt(scene);
+        const gone = art.isMissing(travel.picture.key);
+        key = art.request(scene, gone ? (travel.spare ?? travel.picture) : travel.picture);
         if (!key) continue;
         const size = (rect: Rect): Rect => cardSized(rect, this.#cardHeight || rect.height);
         travel = { ...travel, from: size(travel.from), to: size(travel.to) };

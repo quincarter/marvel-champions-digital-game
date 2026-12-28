@@ -25,6 +25,7 @@ import {
   VILLAIN_OPEN_DOCK,
   VILLAIN_SHORT_DOCK,
   VILLAIN_SHORT_TABLE_DOCK,
+  askingDockHeight,
 } from "./loose-villain-panel-layout.js";
 import { playSheetAnswering } from "./play-sheet.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
@@ -117,6 +118,17 @@ export const openDockGrow = (viewport: Rect): number => dockGrowFor(viewport, op
 export const dockGrowFor = (viewport: Rect, height: number): number => {
   const low = shortDockHeight(viewport);
   return Math.min(1, Math.max(0, (height - low) / (tallDockHeight(viewport) - low)));
+};
+
+/**
+ * The `grow` the dock along the foot holds on loose cards, so the table keeps still through the phase: an upright phone's
+ * is laid out for the usual two answers from the start, and a taller question grows it once, where it stays. `held` is
+ * what the phase has needed so far, `needs` this step's own.
+ */
+export const heldDockGrow = (viewport: Rect, held: number, needs: number): number => {
+  const usual =
+    viewport.width < viewport.height && viewport.width < 600 ? dockGrowFor(viewport, askingDockHeight(2)) : 0;
+  return Math.max(usual, held, needs);
 };
 
 /**

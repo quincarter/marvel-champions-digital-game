@@ -353,6 +353,7 @@ import {
   confirmKeyPressesPhase,
   isLowDock,
   dockGrowFor,
+  heldDockGrow,
   openDockGrow,
   villainBandOptions,
   villainDockWidthFor,
@@ -659,6 +660,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#lastMotion = null;
     this.#armed = null;
     this.#dockOpen = false;
+    this.#heldGrow = 0;
     this.#dockMenu = false;
     this.#footSkipSince = null;
     this.#version = -2;
@@ -2421,6 +2423,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   /** The single answer pressed once on the table, waiting for its second press. */
   #armed: { readonly choiceId: string; readonly optionId: string } | null = null;
   #dockOpen = false;
+  /** How far the dock has had to grow this phase (`heldDockGrow`). */
+  #heldGrow = 0;
   /** Auto, Skip, Hide and Log are out over the steps of an upright phone's dock. */
   #dockMenu = false;
   /** Since when nothing has been asked, and Skip has stood where the named button does. */
@@ -2680,6 +2684,13 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             : stamped && width < height
               ? VILLAIN_STAMPED_DOCK
               : 0;
+      // The table keeps still through the phase: what a step has needed of the dock is not given back.
+      if (loose && kind === "band")
+        this.#heldGrow = heldDockGrow(
+          viewport,
+          this.#heldGrow,
+          Math.max(openForInterrupt ? openGrow : 0, footNeeds > 0 ? dockGrowFor(viewport, footNeeds) : 0),
+        );
       // The wide rail on desktop; the tall band on a tablet in landscape (TB1/TB2).
       boardScene.setVillainDock(
         kind,
@@ -2694,8 +2705,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             interruptWarning: !loose && costWarning !== null,
           }),
           // "All details" opens the short dock only as far as leaves the hero's mat and the hand whole.
-          ...(loose && (this.#dockOpen || openForInterrupt) ? { grow: openGrow } : {}),
-          ...(loose && footNeeds > 0 ? { grow: dockGrowFor(viewport, footNeeds) } : {}),
+          ...(loose ? { grow: Math.max(this.#heldGrow, this.#dockOpen ? openGrow : 0) } : {}),
         },
       );
       const panel = boardScene.villainDockRects()?.panel;

@@ -3794,7 +3794,11 @@ export class BoardScene extends Phaser.Scene {
     // this frame holds where every card ended up. A no-op on every other redraw.
     const replaying =
       this.#villainReplay !== null || this.#walkthroughLaunching || this.scene.isActive(SCENES.villainPhase);
-    this.#motion.startTravels(previous, this.#frame, layout, replaying);
+    // Whether a spotlight shows the boost cards (`#openTurnBoostSpotlight`, the villain phase's `#spotlightOn`).
+    const settings = appSession().settings;
+    const spotlit =
+      settings.boostSpotlight !== "off" && !settings.reducedMotion && !this.#replay && !followsHost(seatContext());
+    this.#motion.startTravels(previous, this.#frame, layout, { replaying, spotlit });
     // Last, so beats and traveling ghosts float above the table rather than
     // under a later panel.
     this.#motion.drawBeats(
@@ -7341,9 +7345,7 @@ export class BoardScene extends Phaser.Scene {
     this.#motion.dropTravels(
       new Set(
         plan.acts.flatMap((act) =>
-          act.kind === "defeat" || act.kind === "discard" || act.kind === "boost" || act.kind === "deal"
-            ? [act.card]
-            : [],
+          act.kind === "defeat" || act.kind === "discard" || act.kind === "deal" ? [act.card] : [],
         ),
       ),
     );

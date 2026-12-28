@@ -831,7 +831,7 @@ describe("cards that leave the hand", () => {
   });
 
   /** A card left in hand, that was at 100 and now lies at 160. */
-  function closing(more: readonly GameEvent[] = []) {
+  function closing(more: readonly GameEvent[] = [], stoodBelow = 0) {
     const made = table();
     const at = { x: 100, y: 500, angle: 0 };
     const box = {
@@ -848,7 +848,12 @@ describe("cards that leave the hand", () => {
       setAngle: (angle: number) => (Object.assign(at, { angle }), box),
     };
     const stood = (x: number) => new Map([["kept", { rect: rect(x), angle: 0 }]]);
-    const was = { ...frame, handTurns: stood(100), handBoxes: new Map() } as unknown as BoardFrame;
+    const low = { ...rect(100), y: rect(100).y + stoodBelow };
+    const was = {
+      ...frame,
+      handTurns: new Map([["kept", { rect: low, angle: 0 }]]),
+      handBoxes: new Map(),
+    } as unknown as BoardFrame;
     const now = {
       ...frame,
       handTurns: stood(160),
@@ -883,6 +888,12 @@ describe("cards that leave the hand", () => {
     expect(at.x).toBe(150);
     step(HAND_CLOSE_MS);
     expect(at.x).toBe(210);
+  });
+
+  it("only closes the gap where the whole row has moved since, never holding a card under what came up", () => {
+    const { at } = closing([], 400);
+    // Where the fan has it now, moved only sideways.
+    expect([at.x, at.y]).toEqual([150, 570]);
   });
 
   it("follows the fan as the mouse moves over it, and is the only one moving the card", () => {

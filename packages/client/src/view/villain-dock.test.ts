@@ -1,9 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { cardRow, REFERENCE_VIEWPORTS, scrollLayout, type Rect } from "./layout.js";
-import { sentenceDockHeight } from "./loose-villain-panel-layout.js";
+import { askingDockHeight, sentenceDockHeight } from "./loose-villain-panel-layout.js";
 import {
   dockGrowFor,
+  heldDockGrow,
   tallDockHeight,
   confirmKeyPressesPhase,
   villainDockRects,
@@ -276,5 +277,23 @@ describe("confirmKeyPressesPhase", () => {
     // A phone's loose table keeps the phase as a tab, and the full screen is no dock.
     for (const shape of ["tab", "full", "peek", "hidden"]) expect(confirmKeyPressesPhase(true, shape)).toBe(false);
     expect(confirmKeyPressesPhase(false, "rail")).toBe(false);
+  });
+});
+
+describe("the dock held through a villain phase on loose cards", () => {
+  const phone = { x: 0, y: 0, width: 412, height: 924 };
+  const tablet = { x: 0, y: 0, width: 768, height: 1024 };
+
+  test("is laid out for two answers on an upright phone from the start, and only ever grows", () => {
+    const start = heldDockGrow(phone, 0, 0);
+    expect(start).toBe(dockGrowFor(phone, askingDockHeight(2)));
+    expect(start).toBeGreaterThan(0);
+    const taller = heldDockGrow(phone, start, dockGrowFor(phone, askingDockHeight(2, true)));
+    expect(taller).toBeGreaterThan(start);
+    expect(heldDockGrow(phone, taller, 0)).toBe(taller);
+  });
+
+  test("reserves nothing where the short dock answers as it stands", () => {
+    expect(heldDockGrow(tablet, 0, 0)).toBe(0);
   });
 });

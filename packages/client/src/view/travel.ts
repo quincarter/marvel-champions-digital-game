@@ -51,6 +51,8 @@ export interface Travel {
   readonly facedown: boolean;
   /** On a table of loose cards: the face or back it flies as, loaded if need be. Such a travel is never a plain box. */
   readonly picture?: ArtSource;
+  /** What it flies as when `picture` turns out to have no file: its back. */
+  readonly spare?: ArtSource;
   /** The card's own face, when the scene already has it cached — the ghost draws the scan instead of a plain parchment rectangle. Null falls back to the rectangle, the same as before this existed. */
   readonly art: ArtSource | null;
 }
@@ -178,6 +180,8 @@ export interface LooseLook {
   /** It lies facedown where it went. */
   readonly facedown: boolean;
   readonly encounter: boolean;
+  /** An ally or a minion, or a card facedown as one: the villain phase flies its defeat itself. */
+  readonly character: boolean;
 }
 
 /** Where a card's face is not for reading: it goes there as its back. */
@@ -185,32 +189,53 @@ const FACEDOWN_ZONES = new Set<ZoneId["kind"]>([
   "deck",
   "encounterDeck",
   "separateDeck",
+  "scenarioDeck",
   "dealtEncounter",
   "boost",
   "tucked",
 ]);
 
+/** Where an encounter card nobody has turned over comes from. */
+const UNREVEALED = new Set<ZoneId["kind"]>(["encounterDeck", "scenarioDeck", "dealtEncounter"]);
+const IN_PLAY = new Set<ZoneId["kind"]>(["playArea", "villainArea"]);
+const BEATEN_TO = new Set<ZoneId["kind"]>(["discard", "encounterDiscard", "victoryDisplay"]);
+
 /**
- * The travels of a table of loose cards (#659), each a real card. A boost card leaving is shown by its spotlight; while
- * the villain phase replays, its own motion and rail show the encounter cards, and a flight ahead of them would name
- * what is still to be turned over. A card with no picture to fly as does not fly.
+ * The travels of a table of loose cards (#659), each a real card, or its back where it has no scan. A boost card leaving
+ * is left to its spotlight when one will show it. While the villain phase replays, what its own motion flies is left to
+ * it (the cards dealt, the characters defeated), and so is whatever came off the encounter deck in this command: a
+ * flight ahead of the rail would name what is still to be turned over.
  */
 export function looseTravels(
   events: readonly GameEvent[],
   travels: readonly Travel[],
   lookOf: (instanceId: InstanceId) => LooseLook,
-  table: { readonly seat: string; readonly replaying: boolean },
+  table: { readonly seat: string; readonly replaying: boolean; readonly spotlit: boolean },
 ): readonly Travel[] {
+  const drawnFromHidden = new Set(
+    events.flatMap((event) =>
+      event.type === "cardMoved" && UNREVEALED.has(event.from.kind) && lookOf(event.instanceId).encounter
+        ? [event.instanceId]
+        : [],
+    ),
+  );
   return travels.flatMap((travel) => {
     const event = events[Number(travel.id.slice("travel-".length))];
-    if (event?.type !== "cardMoved" || event.from.kind === "boost") return [];
+    if (event?.type !== "cardMoved") return [];
+    const { from, to } = event;
+    if (from.kind === "boost" && table.spotlit) return [];
     const look = lookOf(travel.instanceId);
-    if (table.replaying && look.encounter) return [];
-    const { to } = event;
+    const beaten = look.character && IN_PLAY.has(from.kind) && BEATEN_TO.has(to.kind);
+    if (table.replaying && (drawnFromHidden.has(travel.instanceId) || beaten)) return [];
     const facedown =
-      travel.draw || look.facedown || FACEDOWN_ZONES.has(to.kind) || (to.kind === "hand" && to.playerId !== table.seat);
-    const picture = facedown ? look.back : look.face;
-    return picture ? [{ ...travel, picture }] : [];
+      travel.draw ||
+      look.facedown ||
+      FACEDOWN_ZONES.has(to.kind) ||
+      (to.kind === "hand" && to.playerId !== table.seat) ||
+      // A boost card the rail has still to turn over.
+      (table.replaying && from.kind === "boost");
+    const picture = facedown ? look.back : (look.face ?? look.back);
+    return [{ ...travel, picture, spare: look.back }];
   });
 }
 

@@ -49,19 +49,22 @@ function table() {
       },
     },
   } as unknown as BoardDrawContext;
-  const card = (x: number) => ({
-    x,
-    y: 400,
-    width: 100,
-    height: 140,
-    angle: 0,
-    raised: { x, y: 360, width: 100, height: 140 },
-  });
-  const entries = ["a", "b"].map((id, i) => ({ id: id as InstanceId, card: card(i * 120), draw: () => undefined }));
-  drawFan(ctx, entries as unknown as FanEntry[], 0).place(0);
+  const draw = (row = 400) => {
+    const card = (x: number) => ({
+      x,
+      y: row,
+      width: 100,
+      height: 140,
+      angle: 0,
+      raised: { x, y: row - 40, width: 100, height: 140 },
+    });
+    const entries = ["a", "b"].map((id, i) => ({ id: id as InstanceId, card: card(i * 120), draw: () => undefined }));
+    drawFan(ctx, entries as unknown as FanEntry[], 0).place(0);
+  };
+  draw();
   (ctx as { onRegionScroll: () => void }).onRegionScroll = () => undefined;
   const hover = (x: number) => listeners.get("move")!({ x, y: 470, wasTouch: false });
-  return { ctx, hover, slid };
+  return { ctx, hover, slid, draw };
 }
 
 describe("the mouse over the fan", () => {
@@ -80,4 +83,13 @@ describe("the mouse over the fan", () => {
     hover(50);
     expect(slid).toContain(box);
   });
+});
+
+it("carries the hand with a row that moves, rather than gliding from where the row was", () => {
+  const { ctx, draw, slid } = table();
+  for (const row of [360, 300, 240]) {
+    draw(row);
+    expect(ctx.frame.handBoxes.get("a" as InstanceId)).toMatchObject({ y: row + 70 });
+  }
+  expect(slid).toEqual([]);
 });

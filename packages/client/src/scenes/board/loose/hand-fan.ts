@@ -56,6 +56,8 @@ interface Stood {
   readonly x: number;
   readonly y: number;
   readonly angle: number;
+  /** The place's height in the row, to tell a row that has moved. */
+  readonly row: number;
 }
 
 /** What the last draw of a hand left behind. */
@@ -162,7 +164,10 @@ export function drawFan(
     ctx.frame.handBoxes.set(id, box);
     // Drawn again in the same place, it goes on from where it stood.
     const from = was.get(id);
-    if (from?.slot === rest[index]!.x) box.setPosition(from.x - drawnAt, from.y).setAngle(from.angle);
+    // A row that has moved takes its cards with it: going on from the old row would hold them there for as long as it
+    // keeps moving (the villain phase's panel sliding in), each draw starting the glide again.
+    if (from?.slot === rest[index]!.x && from.row === rest[index]!.y)
+      box.setPosition(from.x - drawnAt, from.y).setAngle(from.angle);
   }
 
   const stand = (box: Phaser.GameObjects.Container, index: number, to: Rect, angle: number, slide: boolean): void => {
@@ -170,7 +175,8 @@ export function drawFan(
     const x = to.x - drawnAt + to.width / 2;
     const y = to.y + to.height / 2;
     const note = (): void => {
-      if (id !== null) stands.set(id, { slot: rest[index]!.x, x: box.x + drawnAt, y: box.y, angle: box.angle });
+      if (id !== null)
+        stands.set(id, { slot: rest[index]!.x, row: rest[index]!.y, x: box.x + drawnAt, y: box.y, angle: box.angle });
     };
     // Still sliding shut: its motion follows the rects `register` sets.
     if (closingBoxes.has(box)) return;
