@@ -6,6 +6,7 @@
  */
 
 import { CHROME_HEIGHT, isShortTable, scaledHand, scaleOf, type Rect, type TableSides } from "../../view/layout.js";
+import { faceCard, footPeek } from "./face-off-card.js";
 import { overReplay } from "../over-replay.js";
 import {
   isReplay,
@@ -15,6 +16,7 @@ import {
   phoneHand,
   uprightBarHeight,
 } from "../phone-shape.js";
+import { withSmallGroups } from "../small-groups.js";
 import type { PlacedZones, PlaceInput } from "../table-layout.js";
 
 const EDGE = 6;
@@ -52,14 +54,26 @@ const FACING_LEAST = 440;
 /** Faces lower than this say their stats as the small tiles do. */
 const CHIPS_UNDER = 200;
 
+/** A scheme tile this high says a long name in two lines (`pictureTilePlan`). */
+const SCHEMES_NAMED = 84;
+/** It takes that height only where this much stays for both sides' cards: three rows of enemies over the piles. */
+const CARDS_WITH_NAMES = 230;
+
 const clamp = (low: number, value: number, high: number): number => Math.round(Math.min(high, Math.max(low, value)));
+
+/** The two faces keep their places around the opened row. */
+const FACES = ["me", "villain"] as const;
 
 /** A replay's controls want the width of the screen, in one row where it is held sideways and has no height for two. */
 export const smallZones = overReplay(
   (input) =>
-    isSideways(input.viewport) && !(isShortTable(input.viewport) && input.area.width < FACING_LEAST)
-      ? sideways(input)
-      : upright(input),
+    withSmallGroups(
+      isSideways(input.viewport) && !(isShortTable(input.viewport) && input.area.width < FACING_LEAST)
+        ? sideways(input)
+        : upright(input),
+      input,
+      FACES,
+    ),
   ({ viewport }) => isSideways(viewport),
 );
 
@@ -112,6 +126,8 @@ function upright(input: PlaceInput): PlacedZones {
   const villainRect: Rect = { x: villainX, y: facesTop, width: area.x + area.width - villainX, height: faces };
   // Under the other heroes' row, or a replay's controls, there is nothing for a picture to show through.
   const behindBar = wideBar || teamRoom > 0 || isReplay(options) ? 0 : chrome.height;
+  const peek = footPeek(input.stored, own);
+  const card = faceCard(peek);
   const sides: TableSides = {
     hero: {
       rect: heroRect,
@@ -119,6 +135,7 @@ function upright(input: PlaceInput): PlacedZones {
       lean: { edge: "right", by: lean },
       chipsUnder: CHIPS_UNDER,
       behindBar,
+      ...card,
     },
     villain: {
       rect: villainRect,
@@ -126,11 +143,15 @@ function upright(input: PlaceInput): PlacedZones {
       lean: { edge: "left", by: lean },
       chipsUnder: CHIPS_UNDER,
       behindBar,
+      ...card,
     },
   };
 
-  const schemesTop = facesTop + faces + GAP;
-  const schemes = clamp(50, own * 0.12, 84);
+  const schemesTop = facesTop + faces + GAP + peek;
+  // High enough for a name in two lines where the rows of cards below keep their room.
+  const belowSchemes = tableHeight - teamRoom - faces - peek - GAP * 3;
+  const schemes =
+    belowSchemes - SCHEMES_NAMED >= CARDS_WITH_NAMES ? SCHEMES_NAMED : clamp(50, own * 0.12, SCHEMES_NAMED);
   const cardsTop = schemesTop + schemes + GAP;
   const cards = top + tableHeight - GAP - cardsTop;
   const piles = clamp(40, cards * 0.18, 62);
@@ -148,7 +169,7 @@ function upright(input: PlaceInput): PlacedZones {
       me: heroRect,
       villain: villainRect,
       threat: { x: left, y: schemesTop, width: usable, height: schemes },
-      // The piles stand in its foot, with the two buttons for its cards at their end (`apartPlaces`).
+      // The piles stand in its foot, under the groups of its cards.
       playArea: { x: left, y: cardsTop, width: column, height: cards },
       myPiles: { x: left, y: pilesTop, width: Math.round(column * 0.52), height: piles },
       enemies: { x: villainLeft, y: cardsTop, width: villainColumn, height: cards - piles - GAP },
@@ -159,7 +180,6 @@ function upright(input: PlaceInput): PlacedZones {
     tableWindow,
     contentHeight: tableHeight,
     looseCards: true,
-    pictureTiles: true,
     schemesAcross: true,
     sides,
     talk: {
@@ -294,7 +314,6 @@ function sideways(input: PlaceInput): PlacedZones {
     tableWindow,
     contentHeight: tableWindow.height,
     looseCards: true,
-    pictureTiles: true,
     schemesAcross: true,
     sides,
     warnings: { x: fieldLeft, y: top + GAP, width: field, height: hand.y - top - GAP * 2 },

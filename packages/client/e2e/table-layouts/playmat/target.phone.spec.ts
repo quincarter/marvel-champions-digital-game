@@ -160,36 +160,12 @@ const askWithNickFury = (page: Page) =>
     throw new Error("Nick Fury never asked");
   });
 
-test("a target half out of view comes in at the first press, with its outcome, and is picked at the next", async ({
-  page,
-}) => {
-  test.setTimeout(120_000);
-  const tap = await askAmongDrones(page, { width: 568, height: 320 });
-  // Four drones in a row of two and a half: the third is half under the row's edge.
-  const drones = await page.evaluate(() => {
-    const debug = (window as unknown as { __mcBoardDebug: { allFocusRects(): [string, Rect][] } }).__mcBoardDebug;
-    const villain = debug.allFocusRects().find(([key]) => key === "card:i1")![1];
-    return debug
-      .allFocusRects()
-      .filter(([key, r]) => key.startsWith("card:") && r.x < villain.x && r.y > villain.y + villain.height)
-      .sort((one, other) => one[1].x - other[1].x);
-  });
-  const [drone, before] = drones.at(-1)!;
-  expect(before.width, "half of it shows").toBeLessThan(drones.at(-2)![1].width);
-  const started = await version(page);
-  await tap({ ...before, width: before.width / 3 });
-  expect(await version(page), "nothing picked yet").toBe(started);
-  const after = (await focusRect(page, drone))!;
-  expect(after.x, "it came in").toBeLessThan(before.x);
-  await tap(after);
-  await expect.poll(() => version(page)).toBeGreaterThan(started);
-});
-
 test("targets that look alike are each read at one press and picked at the next, and no other needs two", async ({
   page,
 }) => {
   test.setTimeout(180_000);
-  const size = { width: 667, height: 375 };
+  // The smallest sideways phone: the tiles have no room to name who each drone is engaged with.
+  const size = { width: 568, height: 320 };
   const tap = await askAmongDrones(page, size);
   const minions = await dronesOf(page);
   expect(minions.length).toBe(4);
@@ -217,7 +193,8 @@ test("targets that look alike are each read at one press and picked at the next,
 
 test("a card's own question reads look-alikes too, by touch and by keyboard", async ({ page }) => {
   test.setTimeout(180_000);
-  const size = { width: 667, height: 375 };
+  // The smallest sideways phone: the tiles have no room to name who each drone is engaged with.
+  const size = { width: 568, height: 320 };
   const tap = await askAmongDrones(page, size);
   await tap((await focusRect(page, "cancel"))!);
   await askWithNickFury(page);

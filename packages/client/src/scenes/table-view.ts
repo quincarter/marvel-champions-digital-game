@@ -31,6 +31,7 @@ import { classicTableOnly, layoutChoicesOf } from "../view/table-view-model.js";
 import { FocusRoute } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import { LayoutPick } from "./table-view/layout-pick.js";
+import { minionChoice, pickMinionLayout } from "./table-view/minion-pick.js";
 import { TableStage } from "./table-view/table-stage.js";
 
 export interface TableViewData {
@@ -123,6 +124,9 @@ export class TableViewOverlay extends Phaser.Scene {
     switch (detail.type) {
       case "layout":
         return void this.#pick.pick(detail.id);
+      case "minions":
+        pickMinionLayout(detail.value);
+        return void this.#draw();
       case "all-settings":
         return void this.#close(() => overlays.openSettings({ focus: { item: "table-layout", tab: "display" } }));
       case "done":
@@ -163,6 +167,7 @@ export class TableViewOverlay extends Phaser.Scene {
       choices: layoutChoicesOf(appSession().settings),
       language: languageNow(),
       note: this.#pick.note ?? (classicOnly ? t("tableView.classicOnly") : null),
+      minions: minionChoice(),
       doneLabel: !this.#fromPause
         ? t("tableView.done")
         : t(fit.panel === "side" ? "tableView.backToMenu" : "tableView.back"),

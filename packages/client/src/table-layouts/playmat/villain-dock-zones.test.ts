@@ -8,6 +8,7 @@ import {
   villainDockWidthFor,
   villainPresentationFor,
 } from "../../view/villain-dock.js";
+import { playPlaces } from "../../view/tile-rows.js";
 import { boardLayout } from "../board-layout.js";
 import { currentTableLayout, DEFAULT_TABLE_LAYOUT_ID, useTableLayout } from "../index.js";
 import { playmatLayout } from "./playmat-layout.js";
@@ -46,8 +47,12 @@ describe.each(SCREENS)("the table while the villain phase is docked: %s", (_name
         for (const pinned of [at.tableWindow, at.zones.hand, at.zones.actionBar])
           expect(pinned.y + pinned.height).toBeLessThanOrEqual(at.villainFoot!.y);
       }
-      const { villain, enemies, me, playArea, threat, encounter } = at.zones;
-      const mats = [villain!, enemies!, me!, playArea!, threat!, encounter!];
+      const { villain, enemies, me, playArea, myPiles, threat, encounter } = at.zones;
+      // A table of tiles lays the hero inside the play area: its parts are what must not meet.
+      const own = rectsOverlap(playArea!, me!)
+        ? Object.values(playPlaces(playArea!, me!, myPiles ?? null))
+        : [playArea!];
+      const mats = [villain!, enemies!, me!, ...own, threat!, encounter!];
       mats.forEach((rect, index) => {
         expect(rect.height).toBeGreaterThanOrEqual(floor);
         for (const other of mats.slice(index + 1)) expect(rectsOverlap(rect, other)).toBe(false);

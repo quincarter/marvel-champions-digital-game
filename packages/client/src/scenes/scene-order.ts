@@ -129,6 +129,8 @@ export const SCENE_ORDER: readonly string[] = [
   // Above every screen and overlay, below the chrome that takes input.
   SCENES.powerSavingNotice,
   // Device sync's prompt over everything but the music and report chrome, and the watcher that opens it.
+  // "Choose your table": over Title, ahead of the other one-time questions.
+  SCENES.tableChoice,
   SCENES.syncSetupPrompt,
   SCENES.globalStatsPrompt,
   // The "Drawing without WebGL" notice: launched over Title in place of the two questions above.

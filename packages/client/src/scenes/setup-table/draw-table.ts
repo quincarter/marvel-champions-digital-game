@@ -5,6 +5,7 @@
  */
 
 import type Phaser from "phaser";
+import { StackState } from "../../view/stack-state.js";
 import type { GameState, InstanceId, PlayerId } from "@mc/engine";
 import type { CardArt } from "../../art/card-art.js";
 import { gameCardsById, gameDeps, gameScenarios } from "../../content/game-deps.js";
@@ -249,6 +250,8 @@ export function drawTable(input: DrawTableInput): DrawnTable {
     focusedGreyed: () => false,
     playAreaScroll: tools.playAreaScroll,
     environmentScroll: tools.environmentScroll,
+    stacks: new StackState(() => {}),
+    ...(layout.cardGroups ? { cardGroups: { ...layout.cardGroups, opens: false } } : {}),
     formFan: { open: false, t: 0, setOpen: () => {} },
     stepPlayAreaOrder: () => {},
     playAreaShuffle: tools.playAreaShuffle,

@@ -127,6 +127,7 @@ import { appSession, holdGameArt } from "../session.js";
 import { onArtChange, onLanguageChange } from "../language-change.js";
 import { bindGamepad, bindKeyboard } from "./board/input.js";
 import { addTapTarget } from "./board/tap-target.js";
+import { drawHeldCard } from "./setup-table/held-card.js";
 import { pressOverMotion } from "./setup-table/press.js";
 import { SetupTable, type SetupTableHost } from "./setup-table/setup-table.js";
 import { drawBacks, drawChecklist, drawOtherSeatCard, drawRevealedCard, drawSetupLog } from "./setup-panels.js";
@@ -1226,48 +1227,7 @@ export class SetupDealScene extends Phaser.Scene {
     this.#focusRects.set(`option:${card.instanceId}`, slot);
     noteHoverCard(this, card.instanceId, slot);
 
-    const g = this.add.graphics();
-    paintCardPanel(g, slot, picked ? "selected" : "rest");
-    const inner: Rect = { x: slot.x + 3, y: slot.y + 3, width: slot.width - 6, height: slot.height - 6 };
-    const key = this.#art.request(this, card.art);
-    const drawn = drawArt(this, key, inner, { fit: "contain" });
-    if (!drawn) {
-      this.add
-        .text(
-          inner.x + inner.width / 2,
-          inner.y + inner.height / 2,
-          card.name,
-          textStyle(typeRole.rowTitle, surface.ink.hex),
-        )
-        .setOrigin(0.5)
-        .setWordWrapWidth(inner.width - 8)
-        .setMaxLines(3);
-    }
-    if (picked) {
-      // The dim wash: this card leaves the hand, so its art reads as already half-gone.
-      const dim = this.add.graphics();
-      dim.fillStyle(surface.ink.hex, 0.55).fillRect(inner.x, inner.y, inner.width, inner.height);
-
-      const tagWidth = Math.min(inner.width - 8, 96);
-      const tagHeight = 20;
-      const band: Rect = {
-        x: inner.x + (inner.width - tagWidth) / 2,
-        y: inner.y + inner.height - tagHeight - 6,
-        width: tagWidth,
-        height: tagHeight,
-      };
-      const bandG = this.add.graphics();
-      bandG.fillStyle(accent.heroRed.hex, 1).fillRect(band.x, band.y, band.width, band.height);
-      const tagText = this.add
-        .text(
-          band.x + band.width / 2,
-          band.y + band.height / 2,
-          t("setupScreen.mulliganTag"),
-          textStyle(typeRole.label, surface.paper.hex),
-        )
-        .setOrigin(0.5);
-      fitText(tagText, band.width - 6, typeRole.label.size);
-    }
+    drawHeldCard(this, this.#art, slot, card, picked ? t("setupScreen.mulliganTag") : null);
 
     addTapTarget(this, slot, {
       onTap: () => this.#toggle(card.instanceId),

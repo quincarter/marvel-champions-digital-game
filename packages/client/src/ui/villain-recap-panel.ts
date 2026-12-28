@@ -70,6 +70,8 @@ export interface RecapPanelArgs {
     readonly kind: "rail" | "band" | "tab";
     readonly expandLabel: string;
     readonly onExpand: () => void;
+    /** A rail beside a table that needs the width: the subtitle runs below the buttons, not between them and the edge. */
+    readonly narrow?: boolean;
   };
 }
 
@@ -114,7 +116,7 @@ export function drawVillainRecapPanel(scene: Phaser.Scene, args: RecapPanelArgs)
     label(
       scene,
       layout.subtitle.x,
-      layout.subtitle.y,
+      layout.subtitle.y + (args.docked?.narrow ? 4 : 0),
       t("villainRecap.subtitle"),
       typeRole.label,
       surface.paper.hex,

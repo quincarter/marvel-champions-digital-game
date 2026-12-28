@@ -34,6 +34,8 @@ export interface StepPanelNeeds {
   readonly sum?: boolean;
   /** False with nothing to "Show that again". */
   readonly again?: boolean;
+  /** An answer wears the plate that says what it prevents. */
+  readonly stamped?: boolean;
   /** The choices are sentences, with no picture: a dock gives each a row. */
   readonly rows?: boolean;
   /** How long a warning is that must be read before anything is pressed (#1655), in characters. */
@@ -60,6 +62,8 @@ export interface StepPanelLayout {
   readonly menu: Rect;
   /** Empty on a dock too low for the row; the title bar says which step it is. */
   readonly steps: readonly Rect[];
+  /** The steps stand one to a row, with what each did; only the side panel. */
+  readonly stepRows?: boolean;
   /** The dock's row the steps share out (`dockSteps`); empty where they have none. */
   readonly stepsRow: Rect;
   /** "Happening now"; empty in the dock. */
@@ -274,7 +278,15 @@ function askingDock(parts: DockParts, needs: StepPanelNeeds): StepPanelLayout {
     // On the shortest, the question's line gives way to the picture, which says the same.
     // The card being revealed takes what the answers can spare.
     const spare = body.height - gap - tiles * (TILE_WORDED + gap) + gap;
-    const asked = needs.card && !pictured ? Math.max(line, Math.min(56, spare)) : line;
+    // Where an answer prevents damage, the question keeps its sum and the health at stake.
+    const roomy = body.height - tiles * ((tiles > 2 ? TILE_WORDED : STAMPED_LEAST) + gap);
+    const wanted = line + (tiles === 1 ? 64 : 46);
+    const asked =
+      needs.card && !pictured
+        ? Math.max(line, Math.min(56, spare))
+        : needs.stamped && !needs.warning
+          ? Math.max(line, Math.min(wanted, roomy))
+          : line;
     const height = pictured ? (body.height >= 140 ? 66 : 40) : asked + (needs.warning ? 2 + warned(body.width) : 0);
     told = { ...body, height };
     answers = { ...body, y: body.y + height + gap, height: body.height - height - gap };
@@ -364,9 +376,13 @@ const TILE_MOST = 128;
 const WORDS_MOST = 56;
 /** Below this the roomy rows leave the words a line or so, whatever is asked. */
 const ROOMY_LEAST = 620;
+/** From this height the listed steps are not set so close. */
+const TALL_ROWS = 940;
+/** The least an answer with its prevention plate keeps: the plate, its name and a line of its words. */
+const STAMPED_LEAST = 76;
 
 /** `tight`: thinner rows and buttons, for a panel the roomy arrangement does not fit. */
-function sideLayout(panel: Rect, needs: StepPanelNeeds, tight: boolean): StepPanelLayout {
+function sideLayout(panel: Rect, needs: StepPanelNeeds, tight: boolean, listed = false): StepPanelLayout {
   const pad = panel.width < 480 ? 12 : 16;
   const gap = 8;
   const x = panel.x + pad;
@@ -375,8 +391,12 @@ function sideLayout(panel: Rect, needs: StepPanelNeeds, tight: boolean): StepPan
   const hide: Rect = { ...header, x: x + width - 84, width: 84 };
   const auto: Rect = { ...header, x: hide.x - gap - 96, width: 96 };
   const title: Rect = { ...header, width: auto.x - gap - x };
-  const steps = across({ x, y: bottomOf(header) + (tight ? 6 : 10), width, height: tight ? 26 : 34 }, 5, 4);
-  const stepsEnd = bottomOf(steps[0]!);
+  const stepsTop = bottomOf(header) + (tight ? 6 : 10);
+  const rowHeight = panel.height >= TALL_ROWS ? 32 : 26;
+  const steps = listed
+    ? Array.from({ length: 5 }, (_, row) => ({ x, y: stepsTop + row * (rowHeight + 3), width, height: rowHeight }))
+    : across({ x, y: stepsTop, width, height: tight ? 26 : 34 }, 5, 4);
+  const stepsEnd = bottomOf(steps[4]!);
   const bottom = panel.y + panel.height - 12;
   const footer: Rect = { x, y: bottom - 36, width, height: 30 };
   const [log, again, skip] = across(footer, 3, gap) as [Rect, Rect, Rect];
@@ -450,6 +470,7 @@ function sideLayout(panel: Rect, needs: StepPanelNeeds, tight: boolean): StepPan
     details: again,
     menu: NONE,
     steps,
+    ...(listed ? { stepRows: true } : {}),
     stepsRow: NONE,
     nowLabel,
     card,
@@ -469,9 +490,19 @@ function sideLayout(panel: Rect, needs: StepPanelNeeds, tight: boolean): StepPan
 
 /**
  * The height of a narrow dock that asks: enough for the attack's picture or the question over an answer with its card
- * and words, and for a third.
+ * and words, and for a third. `stamped` answers prevent damage: the sum and the health at stake stand over them. On a
+ * short upright phone one such answer asks in less, so the piles above the hand stay in sight.
  */
-export const askingDockHeight = (tiles: number): number => (tiles > 2 ? 252 : 206);
+export const askingDockHeight = (tiles: number, stamped = false, screenHeight = Infinity): number => {
+  if (!stamped) return tiles > 2 ? 252 : 206;
+  if (tiles === 1) return screenHeight < SHORT_PHONE ? STAMPED_SHORT : 264;
+  return tiles === 2 ? 278 : 300;
+};
+const SHORT_PHONE = 700;
+const STAMPED_SHORT = 226;
+
+/** An upright tablet's dock with a prevention on offer: the health at stake under the pictured attack. */
+export const VILLAIN_STAMPED_DOCK = 214;
 
 /** Narrower than this an interrupt's own words do not read beside its card on an upright phone. */
 const WORDED_LINE = 200;
@@ -501,12 +532,17 @@ export const dockPictures = (panel: Rect, tiles: number): boolean =>
 
 export function stepPanelLayout(shape: StepPanelShape, panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
   if (shape === "dock") return dockLayout(panel, needs);
-  const roomy = panel.height >= ROOMY_LEAST ? sideLayout(panel, needs, false) : null;
-  const holds =
-    roomy !== null &&
-    roomy.choices.every((tile) => tile.height >= (needs.rows ? TILE_LEAST : 60)) &&
-    (needs.attack ? roomy.attack.height >= 80 : roomy.card.height >= 60);
-  return holds ? roomy : sideLayout(panel, needs, true);
+  const least = needs.rows ? TILE_LEAST : needs.stamped ? STAMPED_LEAST : 60;
+  const holds = (at: StepPanelLayout): boolean =>
+    at.choices.every((tile) => tile.height >= least) && (needs.attack ? at.attack.height >= 80 : at.card.height >= 60);
+  if (panel.height >= ROOMY_LEAST) {
+    // The steps listed with their results where that leaves the attack and every answer their room.
+    const listed = sideLayout(panel, needs, false, true);
+    if (holds(listed)) return listed;
+    const roomy = sideLayout(panel, needs, false);
+    if (holds(roomy)) return roomy;
+  }
+  return sideLayout(panel, needs, true);
 }
 
 /** Whether the panel holds the steps and every answer apart. Where it cannot, the question takes the full screen. */

@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { GameState } from "@mc/engine";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import type { DefendOptionView } from "./defend-choice.js";
 import {
   activationWords,
   attackOfActivation,
+  boostNoteOf,
+  whoDefendsOf,
   defenderLabel,
   defendPickLines,
   damageFigure,
@@ -70,6 +73,19 @@ describe("the sum in boxes", () => {
     expect(attack(2)).toBeNull();
   });
 
+  it("colors and names each number by what it is, in any language", () => {
+    const hues = ["atk", "sch", "def", "total"];
+    expect(attack(4)?.boxes.map((box) => box.hue)).toEqual(hues);
+    expect(attack(4)?.boxes.map((box) => box.label)).toEqual(["ATK", "Boost", "DEF", "Damage"]);
+    useSpanish();
+    try {
+      expect(attack(4)?.boxes.map((box) => box.hue)).toEqual(hues);
+      expect(attack(4)?.boxes.map((box) => box.label)).toEqual(["ATQ", "Aumento", "DEF", "Daño"]);
+    } finally {
+      useEnglish();
+    }
+  });
+
   it("says which scheme the threat went on when that is not the only main scheme", () => {
     expect(scheme("main")?.note).toBeUndefined();
     expect(scheme("side")?.note).toBe("Threat on Falcon");
@@ -98,6 +114,9 @@ describe("an answer beside its picture", () => {
     expect(damageFigure(option({}))).toBe("2–5");
     expect(damageFigure(option({ damageRange: { low: 1, high: 1 } }))).toBe("1");
     expect(defendFacts(option({}))).toEqual(["Now 9 of 9 HP", "Exhausts Vision"]);
+    expect(defendFacts(option({ costLine: "Exhausts Spider-Man (Peter Parker) · DEF 3." }))[1]).toBe(
+      "Exhausts Spider-Man · DEF 3.",
+    );
     expect(defendFacts(option({ hpAfterRange: { low: -3, high: 0 } }))[0]).toContain("defeated");
   });
 
@@ -165,5 +184,26 @@ describe("a card's words from what it does on", () => {
     "When Defeated: The defeating player places 2 counters, then heals 6 damage.",
   ])("keeps the words where that is not plain: %s", (text) => {
     expect(effectFirst(text)).toBe(text);
+  });
+});
+
+describe("a boost card turned up", () => {
+  const boost = (cancelled: "icons" | "ability" | "discarded" | null) => ({ boostIcons: 2, cancelled }) as never;
+
+  it("adds no icons once they are cancelled or the card is discarded", () => {
+    expect(boostNoteOf("Charge", boost(null))).toMatch(/^Charge · .*2/);
+    expect(boostNoteOf("Charge", boost("ability"))).toMatch(/2/);
+    expect(boostNoteOf("Charge", boost("icons"))).toMatch(/0/);
+    expect(boostNoteOf("Charge", boost("discarded"))).toMatch(/0/);
+  });
+});
+
+describe("who defends", () => {
+  const game = { players: [{ playerId: "p1" }], instances: {} } as unknown as GameState;
+
+  it('names an effect\'s attack off the question, before the walkthrough has one, and says "you"', () => {
+    const asked = { enemyInstanceId: "rhino", targetPlayerId: "p1" } as never;
+    const words = whoDefendsOf(game, asked, "p1" as never, null);
+    expect(words).toContain("attacks you. Who defends?");
   });
 });

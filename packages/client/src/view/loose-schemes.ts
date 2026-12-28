@@ -17,9 +17,10 @@ import {
   type SchemeRowSlot,
   type SchemeStackLayout,
 } from "./scheme-list-layout.js";
+import { pictureColumns, schemeTiles, tilesAbreast } from "./tile-rows.js";
 
-/** A full card with its lines under it, or a tile with its lines on it. */
-export type LooseSchemeLook = "card" | "tile";
+/** A full card with its lines under it, a tile with its lines on it, or a tile of its picture that counts what it has no room to say. */
+export type LooseSchemeLook = "card" | "tile" | "picture";
 
 export interface LooseSchemeRow extends SchemeRowSlot {
   readonly look: LooseSchemeLook;
@@ -259,6 +260,13 @@ function tileGrid(
   return { rows, heights, scrolls };
 }
 
+/** A scheme as a tile of its picture at `rect`: it counts the lines it has no room for, so they never set its size. */
+function pictureTile(index: number, input: LooseSchemeInput, rect: Rect): LooseSchemeRow {
+  const lines: Rect = { x: rect.x + 4, y: rect.y + 4, width: rect.width - 8, height: 0 };
+  const kind = index < input.mains ? "main" : "side";
+  return { index, kind, look: "picture", rect, card: rect, lines, pinned: true, scrollIndex: -1 };
+}
+
 /** The width of each large main card with tiles beside, no wider than `cap`; 0 where it would be too small. */
 function bigWidth(rect: Rect, input: LooseSchemeInput, bigs: number, cap: number): number {
   return widest(Math.min(BIG_MAX_WIDTH, cap), BIG_MIN_WIDTH, (width) =>
@@ -279,7 +287,33 @@ function besideArrangement(rect: Rect, input: LooseSchemeInput): Arrangement | n
   return { kind: "beside", bigs, ...tileColumns(rect.width - bigs * (width + LOOSE_GAP), total - bigs) };
 }
 
+/**
+ * The main scheme(s) large with every side scheme in view beside them: with its lines, or as a tile of its picture where
+ * those would scroll. That is decided for `standard`, the zone at Standard Card size.
+ */
 function beside(
+  rect: Rect,
+  standard: Rect,
+  input: LooseSchemeInput,
+  arrangement: Extract<Arrangement, { kind: "beside" }>,
+): LooseSchemeLayout {
+  const lined = besideWithLines(rect, input, arrangement);
+  const usual = besideWithLines(standard, input, arrangement);
+  if (!usual.scrolls) return lined;
+  const { bigs } = arrangement;
+  const tiles = input.mains + input.sides - bigs;
+  const beyond = (zone: Rect, layout: LooseSchemeLayout): Rect => {
+    const last = layout.rows[bigs - 1]!.rect;
+    const x = last.x + last.width + LOOSE_GAP;
+    return { ...zone, x, width: zone.x + zone.width - x };
+  };
+  const columns = pictureColumns(beyond(standard, usual), tiles);
+  if (columns === 0) return lined;
+  const slots = tilesAbreast(beyond(rect, lined), tiles, columns);
+  return fixed([...lined.rows.slice(0, bigs), ...slots.map((slot, at) => pictureTile(bigs + at, input, slot))]);
+}
+
+function besideWithLines(
   rect: Rect,
   input: LooseSchemeInput,
   arrangement: Extract<Arrangement, { kind: "beside" }>,
@@ -332,8 +366,30 @@ function overArrangement(rect: Rect, input: LooseSchemeInput): Arrangement {
   return { kind: "over", bigs, pinned };
 }
 
+/** Every scheme as a tile of its picture, the main one(s) over the rest, or null where they do not all show. */
+function allPictures(rect: Rect, input: LooseSchemeInput): LooseSchemeLayout | null {
+  const { mains, sides, together } = schemeTiles(rect, input.mains, input.sides);
+  if (together || mains.scrolls || sides.scrolls) return null;
+  return fixed([...mains.slots, ...sides.slots].map((slot, index) => pictureTile(index, input, slot)));
+}
+
 /** The main scheme(s) as strips over the tiles; everything scrolls where not even one row of tiles fits under them. */
-function over(rect: Rect, input: LooseSchemeInput, { bigs, pinned }: { bigs: number; pinned: boolean }) {
+function over(
+  rect: Rect,
+  standard: Rect,
+  input: LooseSchemeInput,
+  { bigs, pinned }: { bigs: number; pinned: boolean },
+): LooseSchemeLayout {
+  const laid = overWithLines(rect, input, { bigs, pinned });
+  const usual = overWithLines(standard, input, { bigs, pinned });
+  return usual.scrolls && allPictures(standard, input) ? (allPictures(rect, input) ?? laid) : laid;
+}
+
+function overWithLines(
+  rect: Rect,
+  input: LooseSchemeInput,
+  { bigs, pinned }: { bigs: number; pinned: boolean },
+): LooseSchemeLayout {
   const total = input.mains + input.sides;
   if (pinned) {
     const { width, height, area } = strips(rect, input, bigs);
@@ -378,9 +434,10 @@ const atStandard = (rect: Rect, height = rect.height): Rect => ({ ...rect, heigh
 
 export function looseSchemeLayout(rect: Rect, input: LooseSchemeInput): LooseSchemeLayout {
   if (input.large) return column(rect, input);
-  const arrangement = arrange(atStandard(rect, input.standardHeight), input);
-  if (arrangement.kind === "over") return over(rect, input, arrangement);
-  const laid = arrangement.kind === "row" ? row(rect, input) : beside(rect, input, arrangement);
+  const standard = atStandard(rect, input.standardHeight);
+  const arrangement = arrange(standard, input);
+  if (arrangement.kind === "over") return over(rect, standard, input, arrangement);
+  const laid = arrangement.kind === "row" ? row(rect, input) : beside(rect, standard, input, arrangement);
   if (!input.mirrored) return laid;
   return mainsAtRight(rect, laid, arrangement.kind === "row" ? input.mains : arrangement.bigs);
 }

@@ -20,6 +20,7 @@ import { overlayUp } from "./overlay-layer.js";
 const QUESTIONS: ReadonlySet<string> = new Set([
   SCENES.syncConflict,
   SCENES.syncSetupPrompt,
+  SCENES.tableChoice,
   SCENES.globalStatsPrompt,
   SCENES.rendererNotice,
   SCENES.tutorialResumeConfirm,

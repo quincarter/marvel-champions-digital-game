@@ -18,10 +18,11 @@ import {
   shouldShowSyncSetupPrompt,
   syncPromptAnswered,
   syncPromptSeen,
+  ALWAYS_UP_OVER_TITLE,
   titleIsTopScene,
   type SyncSetupPromptInputs,
 } from "../view/sync-setup-prompt.js";
-import { CHROME_SCENES, SCENES } from "./keys.js";
+import { SCENES } from "./keys.js";
 
 /** A check is under way (or the prompt is up) for this page load. */
 let checking = false;
@@ -64,16 +65,6 @@ async function hasOtherSaveData(local: Storage | null): Promise<boolean> {
   return (await rowCount("mc-decks", "decks")) + (await rowCount("mc-campaigns", "campaigns")) > 0;
 }
 
-/** Scenes that run for the whole session without covering Title. */
-const ALWAYS_UP: ReadonlySet<string> = new Set([
-  ...CHROME_SCENES,
-  SCENES.boot,
-  SCENES.music,
-  SCENES.reportButton,
-  SCENES.musicButton,
-  SCENES.languageButton,
-]);
-
 /**
  * Decides and launches. Safe to call on every Title visit: it does nothing once the player has answered, while sync is
  * on, with no online sync on offer (then it neither shows nor remembers anything, so a later launch asks), or while
@@ -110,7 +101,7 @@ async function run(scene: ScreenHost): Promise<boolean> {
   if (!(await syncIsAvailable())) return false;
   // Title must still be the top screen: the games list, Settings, a link's join question or anything else over it
   // means the moment has passed. The chance is not spent (`mcsync.seen` is written only once the prompt launches).
-  if (!scene.alive() || !titleIsTopScene(scene.runningKeys(), scene.key, ALWAYS_UP)) return false;
+  if (!scene.alive() || !titleIsTopScene(scene.runningKeys(), scene.key, ALWAYS_UP_OVER_TITLE)) return false;
   markSyncPromptSeen(local);
   scene.launch(SCENES.syncSetupPrompt);
   return true;

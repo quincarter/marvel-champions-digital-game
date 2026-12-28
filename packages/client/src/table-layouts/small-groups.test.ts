@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import { GROUP_HEADING, LOWEST_GROUP, smallPlayLie, smallPlayRects } from "../view/card-group.js";
+import type { LayoutOptions, Rect } from "../view/layout.js";
+import type { StackGroup } from "../view/stack-state.js";
+import { boardLayout } from "./board-layout.js";
+import { chooseTableLayout, TABLE_LAYOUTS } from "./index.js";
+
+const SCREENS = [
+  ["iPhone SE", 375, 667],
+  ["Pixel", 412, 924],
+  ["iPhone SE sideways", 667, 375],
+  ["Pixel sideways", 860, 360],
+  ["short phone", 360, 640],
+  ["tablet upright", 768, 1024],
+  ["large tablet upright", 820, 1180],
+] as const;
+const GROUPS: readonly StackGroup[] = ["ally", "upgrade", "support", "schemes", "enemies"];
+const KINDS = ["ally", "support", "upgrade", "other"] as const;
+
+describe.each(TABLE_LAYOUTS.map((entry) => entry.id))("a small table's groups: %s", (table) => {
+  describe.each(SCREENS)("%s", (_name, width, height) => {
+    it.each([1, 2, 4])("keeps the enemies and every closed group in reach with %i heroes", async (playerCount) => {
+      await chooseTableLayout(table);
+      for (const group of GROUPS) {
+        const options: LayoutOptions = { playerCount, openGroup: { group, sideways: group === "schemes" } };
+        const layout = boardLayout({ x: 0, y: 0, width, height }, options);
+        // A table that fans nothing lies as it always does.
+        if (!layout.cardGroups?.opens) {
+          expect(layout.opened).toBeUndefined();
+          continue;
+        }
+        const { enemies, playArea, me, myPiles } = layout.zones;
+        expect(enemies!.height, `${group}: enemies`).toBeGreaterThanOrEqual(LOWEST_GROUP);
+        const rects = smallPlayRects(playArea!, me!, myPiles ?? null, layout.opened!.rect);
+        const closed = KINDS.filter((kind) => kind !== group).map((kind) => ({ group: kind, count: 3 }));
+        const lie = smallPlayLie(rects.allies, rects.rest, closed, "ally", GROUP_HEADING);
+        const found = [...lie.places, ...lie.headings];
+        expect(found.map((each) => each.group).sort(), `${group}: every group`).toEqual(
+          closed.map((each) => each.group).sort(),
+        );
+        for (const { group: kind, rect } of lie.places)
+          expect(rect.height, `${group}: ${kind}`).toBeGreaterThanOrEqual(LOWEST_GROUP);
+        for (const { group: kind, rect } of lie.headings) {
+          expect(rect.height, `${group}: ${kind}`).toBeGreaterThanOrEqual(15);
+          expect(rect.width, `${group}: ${kind}`).toBeGreaterThanOrEqual(24);
+        }
+        // Your allies keep their cards.
+        if (group !== "ally")
+          expect(
+            lie.places.map((each) => each.group),
+            `${group}: allies`,
+          ).toContain("ally");
+        const all: readonly Rect[] = found.map((each) => each.rect);
+        all.forEach((rect, index) => {
+          for (const other of all.slice(index + 1)) {
+            const apart =
+              rect.x + rect.width <= other.x ||
+              other.x + other.width <= rect.x ||
+              rect.y + rect.height <= other.y ||
+              other.y + other.height <= rect.y;
+            expect(apart, `${group}: ${JSON.stringify([rect, other])}`).toBe(true);
+          }
+        });
+      }
+    });
+  });
+});
+
+describe.each(TABLE_LAYOUTS.filter((entry) => entry.minionLayouts))("the Minions setting: $id", ({ id }) => {
+  it.each([...SCREENS, ["desktop", 1440, 900], ["tablet", 1024, 768], ["short table", 960, 540]] as const)(
+    "reaches the table at %s",
+    async (_name, width, height) => {
+      await chooseTableLayout(id);
+      for (const minionLayout of ["auto", "stack", "row", "grid"] as const) {
+        const layout = boardLayout({ x: 0, y: 0, width, height }, { playerCount: 1, minionLayout });
+        expect(layout.minions?.choice).toBe(minionLayout);
+      }
+    },
+  );
+});
+
+// Upright phones of every size a window takes, with the rows a turn or a story adds under the bar.
+it.each(TABLE_LAYOUTS.map((entry) => entry.id))("puts no heading on your allies' cards: %s", async (id) => {
+  await chooseTableLayout(id);
+  const on: string[] = [];
+  for (let width = 320; width <= 480; width += 5)
+    for (let height = 520; height <= 720; height += 5)
+      for (const playerCount of [2, 4])
+        for (const chromeExtra of [0, 40]) {
+          const openGroup = { group: "upgrade", sideways: false } as const;
+          const layout = boardLayout({ x: 0, y: 0, width, height }, { playerCount, chromeExtra, openGroup });
+          if (!layout.cardGroups?.opens) continue;
+          const { playArea, me, myPiles } = layout.zones;
+          const rects = smallPlayRects(playArea!, me!, myPiles ?? null, layout.opened!.rect);
+          const closed = KINDS.filter((kind) => kind !== "upgrade").map((group) => ({ group, count: 3 }));
+          const lie = smallPlayLie(rects.allies, rects.rest, closed, "ally", GROUP_HEADING);
+          const cards = lie.places.map((each) => each.rect);
+          const under = lie.headings.some(({ rect }) =>
+            cards.some(
+              (card) =>
+                rect.x < card.x + card.width &&
+                card.x < rect.x + rect.width &&
+                rect.y < card.y + card.height &&
+                card.y < rect.y + rect.height,
+            ),
+          );
+          const low = cards.some((card) => card.height < LOWEST_GROUP);
+          if (under || low || !lie.places.some((each) => each.group === "ally"))
+            on.push(`${width}x${height} ${playerCount}h +${chromeExtra}`);
+        }
+  expect(on).toEqual([]);
+});

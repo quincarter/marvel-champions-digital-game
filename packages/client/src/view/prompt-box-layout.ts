@@ -24,6 +24,8 @@ const SHARED_VALUE = 36;
 /** A compact box's edge, and the height of a count on a row of its own, which nothing presses. */
 const COMPACT_EDGE = 4;
 const COUNT_ROW = 28;
+/** The least a single choice keeps where the mode's own row stands beside it. */
+const CHOICE_WITH_STRIP = 180;
 /** The least width of a choice that stands beside the count, and of a button wide enough to take its own row. */
 const CHOICE_BESIDE = 96;
 const STACK_FROM = 200;
@@ -36,6 +38,13 @@ export interface PromptBoxParts {
   /** Each line of words' drawn height, top down. */
   readonly lines: readonly number[];
   readonly stepper?: boolean;
+  /** How tall a row of the mode's own over the stepper (a payment's cards) is across the width it gets. */
+  readonly strip?: (width: number) => number;
+  /**
+   * The width that row would like. With it, a box with its buttons `beside` stands the row beside its stepper, or its
+   * one choice, rather than over them: a phone has no height for both.
+   */
+  readonly stripWanted?: number;
   /** The choices: how many, the least width one may have, and the height of the note under each (0: none). */
   readonly options?: { readonly count: number; readonly minWidth: number; readonly note: number };
   /** The width the progress count and its pips need; 0 or left out: none. */
@@ -60,6 +69,7 @@ export interface PromptBoxLayout {
   readonly title: Rect;
   readonly lines: readonly Rect[];
   readonly stepper: { readonly less: Rect; readonly value: Rect; readonly more: Rect } | null;
+  readonly strip: Rect | null;
   readonly options: readonly Rect[];
   readonly notes: readonly Rect[];
   readonly progress: Rect | null;
@@ -110,6 +120,9 @@ export function spreadBox(box: PromptRect, height: number): Rect | null {
   return { x: reach, y: box.y + box.height, width: box.x + box.width - reach, height: 0 };
 }
 
+/** What a row `height` tall under the words adds to a box. */
+export const stripRowOf = (height: number): number => (height > 0 ? height + GAP : 0);
+
 export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayout {
   const beside = parts.beside === true;
   const lead = parts.lead ?? 0;
@@ -156,7 +169,18 @@ export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayo
   const footer = isRow ? 0 : foot + (ownRow ? countRow : 0) + (stacked ? hit.target + GAP : 0);
 
   const words = parts.lines.reduce((sum, height) => sum + height + LINE_GAP, 0);
-  const rows = (parts.stepper ? hit.target + GAP : 0) + (choiceBeside ? 0 : optionRows * optionRow);
+  // Beside the stepper, which closes up for it, or else beside the one choice.
+  const joins =
+    beside && parts.stripWanted !== undefined ? (parts.stepper ? "stepper" : count === 1 ? "choice" : null) : null;
+  const stepperWidth = SHARED_STEP * 2 + SHARED_VALUE + GAP * 2;
+  const taken = joins === "stepper" ? stepperWidth : CHOICE_WITH_STRIP;
+  const stripWidth = joins ? Math.min(parts.stripWanted!, full - taken - GAP) : beside ? full : inner;
+  const stripHeight = parts.strip?.(stripWidth) ?? 0;
+  const joined = stripHeight > 0 ? joins : null;
+  const stripRow = joined ? 0 : stripRowOf(stripHeight);
+  /** What a shared row has over the height of what it joins. */
+  const taller = joined ? Math.max(0, stripHeight - hit.target) : 0;
+  const rows = stripRow + taller + (parts.stepper ? hit.target + GAP : 0) + (choiceBeside ? 0 : optionRows * optionRow);
   const head = edge + parts.title + LINE_GAP + words + edge;
   const content = beside
     ? Math.max(head, hit.target + edge * 2) + rows
@@ -178,11 +202,15 @@ export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayo
 
   if (beside) y = rect.y + rect.height - rows;
 
+  const strip: Rect | null =
+    stripHeight > 0 ? { x: joined ? left + full - stripWidth : left, y, width: stripWidth, height: stripHeight } : null;
+  y += stripRow + taller / 2;
+
   let stepper: PromptBoxLayout["stepper"] = null;
   const stepperTop = y;
   if (parts.stepper) {
-    const step = shares ? SHARED_STEP : STEP;
-    const room = shares ? inner - progress - GAP : inner;
+    const step = shares || joined ? SHARED_STEP : STEP;
+    const room = joined ? stepperWidth : shares ? inner - progress - GAP : inner;
     const at = (x: number, width: number): Rect => ({ x, y, width, height: hit.target });
     // A narrow box takes the room from the value, not from the two buttons.
     const value = Math.min(STEP_VALUE, room - step * 2 - GAP * 2);
@@ -191,10 +219,11 @@ export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayo
       value: at(left + step + GAP, value),
       more: at(left + step + value + GAP * 2, step),
     };
-    y += hit.target + GAP;
+    y += hit.target + GAP + taller / 2;
   }
 
-  const optionWidth = columns > 0 ? (inner - GAP * (columns - 1)) / columns : 0;
+  const choicesWidth = joined === "choice" ? inner - stripWidth - GAP : inner;
+  const optionWidth = columns > 0 ? (choicesWidth - GAP * (columns - 1)) / columns : 0;
   const footerTop = beside ? rect.y + (rect.height - rows - hit.target) / 2 : rect.y + rect.height - edge - hit.target;
   const rowTop = footerTop - (stacked ? hit.target + GAP : 0);
   const options = choiceBeside
@@ -228,7 +257,7 @@ export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayo
           }
         : null;
 
-  return { rect, title, lines, stepper, options, notes, progress: progressRect, buttons, tight };
+  return { rect, title, lines, stepper, strip, options, notes, progress: progressRect, buttons, tight };
 }
 
 /**

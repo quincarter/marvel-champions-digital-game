@@ -914,6 +914,10 @@ export function exhaustPickTiles(state: GameState, payment: PaymentState): reado
   });
 }
 
+/** A payer's name for the ring: an exhaust tile's option changes with which copy would exhaust the card. */
+export const payerKey = ({ optionId, exhaustFor, instanceId }: PaymentSourceView): string =>
+  exhaustFor ? `exhaust:${instanceId}` : optionId;
+
 /** What one pool adds over another, by type: an exhaust tile's share of its hand card's way of spending. */
 function poolLess(
   pool: Readonly<Record<ResourceIconType, number>>,
@@ -966,7 +970,7 @@ export function cardTapOption(payment: PaymentState, instanceId: InstanceId): st
 export const tileCardOf = (source: PaymentSourceView): InstanceId => source.pickedCard ?? source.instanceId;
 
 /** The cards that pay from the player's own hand row; a teammate's, or one under its host, has a tile instead. */
-export const handRowSources = (view: PaymentView): readonly InstanceId[] =>
+export const handRowSources = (view: Pick<PaymentView, "sources">): readonly InstanceId[] =>
   view.sources
     .filter((source) => source.kind === "handCard" && source.helperName === null && source.tuckedUnder === undefined)
     .map((source) => source.instanceId);
@@ -1563,3 +1567,9 @@ export function resourceCount(count: number, type: string): string {
   const key = `board.bar.resource.${type}`;
   return t("board.bar.missing", { count, type: Object.hasOwn(en, key) ? t(key as MessageKey) : type });
 }
+
+/** The way a card in hand is being spent, or its plain way while it is not. */
+export const wayOf = (sources: readonly PaymentSourceView[], id: InstanceId): PaymentSourceView | undefined => {
+  const ways = sources.filter((source) => source.instanceId === id);
+  return ways.find((way) => way.spent) ?? ways.find((way) => way.kind === "handCard") ?? ways[0];
+};

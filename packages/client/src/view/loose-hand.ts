@@ -1,6 +1,7 @@
 /**
  * The hand on a loose-cards table: cards held as a fan. They overlap when they do not fit side by side, the outer
- * ones sit lower and tilted, and a card picked out (mouse or focus) is lifted straight and whole.
+ * ones sit lower and tilted, and a card picked out (mouse or focus) is lifted straight and whole, the others making
+ * room for it (`partFan`).
  */
 
 import { CARD_ASPECT, type CardSlot, type Rect } from "./layout.js";
@@ -29,7 +30,7 @@ const SIDEWAYS_STRIP = 24;
 /** A tag on its side wrapped to two lines takes this much: the row never packs tighter, it scrolls instead. */
 export const PACKED_STRIP = 36;
 
-/** How a card's reason tag lies in the `strip` of the card that shows; null when too little does (under a raised card). */
+/** How a card's reason tag lies in the `strip` of the card that shows; null when too little does. */
 export function tagLie(strip: number): "across" | "sideways" | null {
   if (strip >= ACROSS_STRIP) return "across";
   return strip >= SIDEWAYS_STRIP ? "sideways" : null;
@@ -111,6 +112,39 @@ export function looseFan(
   });
 }
 
+/**
+ * Where the row's cards stand while the one at `lifted` is picked out, so it hides none of them: what follows it moves
+ * on by what it covered, and where the row has no more room the strips left of each card narrow alike. A row that
+ * scrolls narrows them no further than `strip` and runs on instead. The picked-out card moves only if it must.
+ */
+export function partFan(
+  cards: readonly FanCard[],
+  lifted: number,
+  area: Pick<Rect, "x" | "width">,
+  { scroll, strip = PACKED_STRIP }: { readonly scroll: boolean; readonly strip?: number },
+): readonly number[] {
+  const first = cards[0];
+  const last = cards.length - 1;
+  if (!first || !cards[lifted] || lifted >= last) return cards.map((card) => card.x);
+  const whole = (i: number): boolean => i === lifted || i === last;
+  const strips = cards.map((card, i) => (whole(i) ? card.width : card.seen));
+  const lean = (Math.sin((FAN_MAX_ANGLE * Math.PI) / 180) * first.height) / 2;
+  const from = Math.min(first.x, area.x + lean);
+  const to = Math.max(cards[last]!.x + cards[last]!.width, area.x + area.width - lean);
+  const fixed = cards[lifted]!.width + cards[last]!.width;
+  const loose = strips.reduce((total, seen) => total + seen, 0) - fixed;
+  const share = loose > 0 ? Math.min(1, Math.max(0, to - from - fixed) / loose) : 1;
+  const shown = strips.map((seen, i) => (whole(i) ? seen : Math.max(seen * share, scroll ? Math.min(seen, strip) : 0)));
+  const before = shown.slice(0, lifted).reduce((total, seen) => total + seen, 0);
+  const all = shown.reduce((total, seen) => total + seen, 0);
+  let x = Math.max(from, Math.min(cards[lifted]!.x - before, to - all));
+  return shown.map((seen) => {
+    const at = x;
+    x += seen;
+    return at;
+  });
+}
+
 /** The box a tilted card fills. */
 export function turnedBounds(rect: Rect, angle: number): Rect {
   const radians = (Math.abs(angle) * Math.PI) / 180;
@@ -129,36 +163,43 @@ function within(x: number, y: number, rect: Rect, angle: number): boolean {
   );
 }
 
+/** The card the mouse has picked out, and where the mouse was when it did. */
+export interface FanHover {
+  readonly index: number;
+  readonly x: number;
+  readonly y: number;
+}
+
 /**
- * What a picked-out card answers to: itself, straight, down to its resting foot or `floor` (the screen's edge). Under
- * the mouse (`hovered`) also the width its tilted resting box had, where it may have been picked out from; picked out
+ * What a picked-out card answers to: itself, straight, down to its resting foot or `floor` (the screen's edge). Picked
+ * out by the mouse it also reaches back to where the mouse picked it (`grip`), since it may move aside as it lifts;
  * by focus alone it keeps to its own sides, so a touch beside it is the neighbour's.
  */
-export function liftedRect(card: FanCard, floor: number, hovered: boolean): Rect {
+export function liftedRect(card: FanCard, floor: number, grip: Pick<FanHover, "x" | "y"> | null): Rect {
   const rest = turnedBounds(card, card.angle);
   const { raised } = card;
-  const x = hovered ? Math.min(raised.x, rest.x) : raised.x;
-  const right = hovered ? Math.max(raised.x + raised.width, rest.x + rest.width) : raised.x + raised.width;
+  const x = Math.min(raised.x, grip?.x ?? raised.x);
+  const y = Math.min(raised.y, grip?.y ?? raised.y);
+  const right = Math.max(raised.x + raised.width, grip?.x ?? raised.x);
   const bottom = Math.max(raised.y + raised.height, Math.min(floor, rest.y + rest.height));
-  return { x, y: raised.y, width: right - x, height: bottom - raised.y };
+  return { x, y, width: right - x, height: bottom - y };
 }
 
 export interface FanLift {
-  readonly hovered: number | null;
+  readonly hovered: FanHover | null;
   readonly focused: number | null;
   readonly floor: number;
 }
 
 /**
- * The card under a point as the fan is drawn: the hovered card is on top, then the focused one (both lifted), then the
- * latest resting card there. Null off the fan.
+ * The card under a point as the fan is drawn: the one picked out is on top (the mouse's, else the focused one), then
+ * the latest resting card there. Null off the fan.
  */
 export function fanCardAt(cards: readonly FanCard[], x: number, y: number, lift: FanLift): number | null {
-  for (const up of [lift.hovered, lift.focused]) {
-    if (up !== null && cards[up] && within(x, y, liftedRect(cards[up], lift.floor, up === lift.hovered), 0)) return up;
-  }
+  const up = lift.hovered?.index ?? lift.focused;
+  if (up !== null && cards[up] && within(x, y, liftedRect(cards[up], lift.floor, lift.hovered), 0)) return up;
   for (let i = cards.length - 1; i >= 0; i--) {
-    if (within(x, y, cards[i]!, cards[i]!.angle)) return i;
+    if (i !== up && within(x, y, cards[i]!, cards[i]!.angle)) return i;
   }
   return null;
 }

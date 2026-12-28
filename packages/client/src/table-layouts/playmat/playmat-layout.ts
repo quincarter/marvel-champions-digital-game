@@ -70,13 +70,13 @@ export const playmatLayout = (loadGround: () => Promise<Ground> = () => import("
 
   return {
     place(input) {
-      const placeZones =
-        isPhone(input.formFactor) || isShortTable(input.viewport)
-          ? phoneZones
-          : input.formFactor === "tabletPortrait"
-            ? tallZones
-            : wideZones;
-      const placed = placeZones(input);
+      const small = isPhone(input.formFactor) || isShortTable(input.viewport);
+      const upright = input.formFactor === "tabletPortrait";
+      const zones = (small ? phoneZones : upright ? tallZones : wideZones)(input);
+      // A small table has the choice from its card groups (`withSmallGroups`).
+      const placed = small
+        ? zones
+        : { ...zones, minions: { choice: input.options.minionLayout ?? "auto", compact: upright } };
       return schemeSideOf(input.stored) === "right" ? mirrorVillainMat(placed) : placed;
     },
     // The villain phase stands beside the table, as a side panel; on a phone, a tablet held upright or a short table,

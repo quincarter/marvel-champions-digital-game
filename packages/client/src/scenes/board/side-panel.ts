@@ -103,8 +103,10 @@ import {
   type LeadChip,
 } from "./character-panel.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
+import { drawCharacterCard } from "./character-card.js";
 import { drawDealtParts } from "./dealt-pile.js";
 import { boardTokenSize } from "./first-player-token.js";
+import { statIconsHere } from "./printed-stats.js";
 import { looseDimAlpha, focusKey, edgeState } from "./selection.js";
 import { addTapTarget } from "./tap-target.js";
 import { AT_REST } from "../../view/side-picture.js";
@@ -193,7 +195,7 @@ export function drawSide(
   // One opaque color, which a picture that ends early fades into with no edge.
   const groundColor = blend(surface.void.hex, kind === "hero" ? signal.cost.hex : accent.redDeep.hex, 0.45 * dim);
   const painted = sidePolygon(paintedSide(side));
-  scene.add.graphics().fillStyle(groundColor, 1).fillPoints(vectors(painted), true);
+  const ground = scene.add.graphics().fillStyle(groundColor, 1).fillPoints(vectors(painted), true);
   const pictureFoot = drawPicture(ctx, side, panel, kind, dim);
   // Painted once the stack is planned, and under it in draw order.
   const shade = scene.add.graphics();
@@ -367,6 +369,7 @@ export function drawSide(
     moreTap = moreTarget(ctx, press, id, plan.folded, blocks, options.inPlay);
   }
 
+  if (plan.hp) ctx.frame.sideHealth.set(id, plan.hp);
   if (plan.hp && panel.hp) drawHealth(ctx, plan.hp, panel, kind, dim, low && isPhoneBar(ctx.formFactor));
   // After the bar: a bonus chip on a large burst reaches up to its foot.
   if (chips && plan.stat) {
@@ -385,6 +388,14 @@ export function drawSide(
   }
 
   nudge(scene, firstInfo, ctx.motion.nudgeMs(id));
+  if (side.card)
+    drawCharacterCard(ctx, side, side.card, panel, {
+      stackTop: plan.top,
+      tagFoot,
+      dim,
+      under: ground,
+      covered: options.covers ?? [],
+    });
   drawStatusClearFlash(scene, hit, ctx.motion.statusClearFlash(id));
   drawDefeatFlash(scene, hit, ctx.motion.defeatFlash(id));
 
@@ -944,6 +955,7 @@ function drawBursts(
       value: tile.value,
       bonus: tile.bonus,
       ...(tile.star ? { star: true } : {}),
+      pictured: statIconsHere(ctx),
       alpha: dim,
     });
     const inset = size * 0.15;

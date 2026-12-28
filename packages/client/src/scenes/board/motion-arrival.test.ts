@@ -6,6 +6,7 @@ import { BoardMotion } from "./motion.js";
 
 const settings = { reducedMotion: false };
 vi.mock("phaser", () => ({ default: { Input: { Events: { POINTER_DOWN: "pointerdown" } } } }));
+vi.mock("../../ui/rex.js", () => ({ setMask: () => undefined }));
 vi.mock("../../session.js", () => ({
   appSession: () => ({ settings, store: { state: { perspectiveId: "p1", game: null } } }),
 }));

@@ -37,7 +37,7 @@ import {
 import { payingCards } from "../../../view/pay-on-table.js";
 import type { PaymentSourceView } from "../../../view/payment-model.js";
 import { playGroupFor } from "../../../view/play-sheet-cards.js";
-import { PLAY_GROUPS, type PlayGroup } from "../../../view/play-sheet.js";
+import { isPlayGroup, PLAY_GROUPS, type PlayGroup } from "../../../view/play-sheet.js";
 import { openCardStrip } from "../card-strip.js";
 import { drawCharacter } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
@@ -47,6 +47,10 @@ import { drawFormCards, drawPlayAreaSort, drawSeparateDecks, measureLabel } from
 import { drawAttachmentEdges } from "./attachment-edges.js";
 import { drawGroupTile, type TileStack } from "./group-tile.js";
 import { drawBarePile } from "./piles.js";
+import { gearPlaces } from "../../../view/card-group.js";
+import { drawCardGroup } from "./card-group.js";
+import { playItem } from "./group-items.js";
+import { slidesAs } from "../slide-tag.js";
 
 /** The name over a second deck's piles (`drawSeparateDecks`), and the room between two piles or fanned cards. */
 const DECK_HEADING = 14;
@@ -56,7 +60,7 @@ const HP_STRIP = 20;
 /** The name over an ally's tile, whose cropped picture loses the card's own. */
 const NAME_BAND = 18;
 
-export const GROUP_NAMES = {
+const GROUP_NAMES = {
   ally: "board.playGroup.ally",
   support: "board.playGroup.support",
   upgrade: "board.playGroup.upgrade",
@@ -67,7 +71,7 @@ export const GROUP_NAMES = {
 type Groups = ReadonlyMap<PlayGroup, readonly CharacterPanel[]>;
 
 /** A card in play with the copies that lie under it. */
-export interface Stack {
+interface Stack {
   readonly front: CharacterPanel;
   readonly under: readonly CharacterPanel[];
   readonly ready: number;
@@ -100,7 +104,9 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, model: Boar
     model.myPlayArea.length > 0 ? cards : [{ kind: "upgrade" as const, cards: [{ stack: null, attachments: 0 }] }];
   const room = drawSideColumn(ctx, rect, model, (x, width) => looseCardHeight(layoutIn(under(x, width), measured)));
   const inner = under(room.inner.x, room.inner.width);
-  const layout = layoutIn(inner, cards);
+  const laid = layoutIn(inner, cards);
+  const grouped = groupsPlayArea(ctx, laid);
+  const layout: LoosePlayAreaLayout = grouped ? { mode: "row", heads: [], lanes: [], tiles: [], end: null } : laid;
   drawHeaderLine(ctx, room.head, inner, model, layout);
   if (model.myPlayArea.length === 0) {
     ctx.playAreaShuffle.reset();
@@ -113,6 +119,17 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, model: Boar
     fitWrapped(hint, inner.width - 12, 3, typeRole.body.size);
     return;
   }
+  if (grouped) {
+    const top = LOOSE_PLAY_HEADER - 2;
+    drawGroupedPlayArea(ctx, { ...inner, y: inner.y + top, height: inner.height - top }, groups);
+    return;
+  }
+  for (const kind of PLAY_GROUPS)
+    ctx.stacks.lies(
+      kind,
+      groups.get(kind)!.map((panel) => panel.instanceId),
+      false,
+    );
   for (const head of layout.heads) drawHeading(ctx, head.rect, head.kind, groups.get(head.kind)!);
   // A step of the Sort order slides each card to its new place, in the row's own x before its scroll.
   const places = new Map<string, number>();
@@ -127,8 +144,49 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, model: Boar
   }
 }
 
+/** Whether the cards lie as groups that fan out: one of them is out, or they cannot all lie whole. */
+function groupsPlayArea(ctx: BoardDrawContext, laid: LoosePlayAreaLayout): boolean {
+  if (!ctx.cardGroups) return false;
+  return isPlayGroup(ctx.stacks.opened) || laid.mode === "scroll" || laid.mode === "tiles";
+}
+
+/** The narrowest a card of yours is read at a glance. */
+const PLAY_READ = 76;
+
+function drawGroupedPlayArea(ctx: BoardDrawContext, area: Rect, groups: Groups): void {
+  ctx.playAreaShuffle.reset();
+  const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
+  const { opened } = ctx.stacks;
+  const held = PLAY_GROUPS.map((group) => ({ group, count: groups.get(group)!.length })).filter(
+    ({ count }) => count > 0,
+  );
+  const out = held.find(({ group }) => group === opened)?.group ?? null;
+  for (const { group, rect } of gearPlaces(
+    area,
+    held,
+    out,
+    ["ally", "support"],
+    ctx.cardGroups?.alliesWhole ? PLAY_READ : undefined,
+  )) {
+    const panels = groups.get(group)!;
+    drawCardGroup(
+      ctx,
+      panels.map((panel) => playItem(panel, paying.get(panel.instanceId))),
+      {
+        group,
+        area: rect,
+        aspect: CARD_ASPECT,
+        numbered: group === "ally",
+        readable: PLAY_READ,
+        heading: { words: `${t(GROUP_NAMES[group])} ${panels.length}`, beside: group !== out },
+        sheet: () => ctx.openPlaySheet?.(group),
+      },
+    );
+  }
+}
+
 /** Whether the game is asking to choose among these cards, so each copy has to lie where it can be chosen. */
-export function choosingAmong(ctx: BoardDrawContext, cards: BoardModel["myPlayArea"]): boolean {
+function choosingAmong(ctx: BoardDrawContext, cards: BoardModel["myPlayArea"]): boolean {
   const { controller } = ctx;
   if (controller.selection.kind === "idle" && controller.pickIds() === null) return false;
   const wanted = new Set<InstanceId>(controller.pickIds() ?? []);
@@ -139,13 +197,13 @@ export function choosingAmong(ctx: BoardDrawContext, cards: BoardModel["myPlayAr
 }
 
 /** Each group keeps its own row's scroll, whichever lanes this draw has. */
-export function scrollOf(ctx: BoardDrawContext, kind: PlayGroup): PlayAreaScroll {
+function scrollOf(ctx: BoardDrawContext, kind: PlayGroup): PlayAreaScroll {
   let rows = ctx.playAreaScroll;
   for (let at = 0; at < PLAY_GROUPS.indexOf(kind); at += 1) rows = rows.aside();
   return rows;
 }
 
-export function stackOf(ctx: BoardDrawContext, panels: readonly CharacterPanel[], members: readonly number[]): Stack {
+function stackOf(ctx: BoardDrawContext, panels: readonly CharacterPanel[], members: readonly number[]): Stack {
   const copies = members.map((index) => panels[index]!);
   const front = frontCopy(
     copies.map((panel) => ({
@@ -292,6 +350,7 @@ function drawLane(
       const from = ctx.scene.children.list.length;
       drawStackBacks(rowCtx, at, stack);
       drawPlayCard(rowCtx, at, stack, entry, at.x - entry.slot.x, lane.landscape && entry.kind === "ally");
+      slidesAs(ctx.scene, from, stack.front.instanceId);
       const pays = paying.get(stack.front.instanceId);
       if (pays) {
         // Clear of the health strip along a character's foot.
@@ -326,7 +385,7 @@ function drawLane(
 }
 
 /** The frame holds one tab an end: what each lane's own arrow reads there. */
-export function noteTab(
+function noteTab(
   ctx: BoardDrawContext,
   tabs: Map<string, string>,
   lane: PlayGroup,
@@ -523,7 +582,7 @@ function drawAllyTile(ctx: BoardDrawContext, tile: Rect, panel: CharacterPanel):
  * Counters as a small number badge inside the card's top right, one per kind: what the card (each card of a stack)
  * holds. The kind is named by the card's hover and Inspect. Under the status marks where the card has any.
  */
-function drawCounterBadges(ctx: BoardDrawContext, card: Rect, panel: CharacterPanel): void {
+export function drawCounterBadges(ctx: BoardDrawContext, card: Rect, panel: CharacterPanel): void {
   const { scene } = ctx;
   const dim = looseDimAlpha(ctx.controller.selection, panel.instanceId);
   const marked = panel.statuses.length > 0 || (panel.retaliate ?? 0) > 0;

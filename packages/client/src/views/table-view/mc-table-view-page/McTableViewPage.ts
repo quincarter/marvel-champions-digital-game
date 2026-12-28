@@ -153,6 +153,17 @@ export class McTableViewPage extends FeatureElement<TableViewEventDetail> {
             layout-id=${model.choices.find((choice) => choice.selected)?.id ?? ""}
             language=${model.language}
           ></mc-layout-options>
+          ${
+            model.minions
+              ? html`<mc-segments
+                  page
+                  class="minions"
+                  .heading=${model.minions.title}
+                  .detail=${model.minions.detail}
+                  .options=${model.minions.cells}
+                ></mc-segments>`
+              : nothing
+          }
         </div>
         <footer>${allSettings}${side ? this.#done(model) : nothing}</footer>
       </div>`;

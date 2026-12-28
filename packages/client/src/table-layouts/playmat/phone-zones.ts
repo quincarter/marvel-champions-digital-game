@@ -15,6 +15,7 @@ import {
   phoneHand,
   uprightBarHeight,
 } from "../phone-shape.js";
+import { withSmallGroups } from "../small-groups.js";
 import type { PlacedZones, PlaceInput } from "../table-layout.js";
 
 /** Between a mat and the edge of the screen, between the mats, from a mat's edge to its cards, and between those. */
@@ -35,10 +36,29 @@ const TABLE_FLOOR = { upright: 400, sideways: 216 } as const;
  */
 const SQUEEZED_FLOOR = { upright: 290, sideways: 158 } as const;
 
+/** What an upright table's four rows are built from: a tablet held upright takes the same arrangement, larger. */
+export interface UprightMetrics {
+  readonly edge: number;
+  readonly between: number;
+  readonly pad: number;
+  readonly gap: number;
+  /** The piles at the end of the minions' row and of the last one. */
+  readonly pilesWidth: number;
+  /** The villain's and the hero's widths, as shares of the mat's, and the least the villain takes. */
+  readonly villainShare: number;
+  readonly villainLeast: number;
+  readonly heroShare: number;
+  /** The four rows' heights beside one another: the schemes', the minions', the hero's and the rest's. */
+  readonly rows: readonly [number, number, number, number];
+}
+
+/** Upright: under this the player's two piles cannot stand one over the other and still be read. */
+const PILES_STACK = 60;
+
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
 export const phoneZones = overReplay(
-  (input) => (isSideways(input.viewport) ? sideways(input) : upright(input)),
+  (input) => withSmallGroups(isSideways(input.viewport) ? sideways(input) : upright(input), input),
   ({ viewport }) => isSideways(viewport),
 );
 
@@ -100,12 +120,10 @@ function upright({ area, viewport, options }: PlaceInput): PlacedZones {
   };
   const handle = options.reviewHandle ?? 0;
   const restY = me.y + me.height + gap;
-  const myPiles: Rect = {
-    x: right - handle - pilesWidth,
-    y: restY,
-    width: pilesWidth,
-    height: heroTop + heroInner - restY,
-  };
+  const restHeight = heroTop + heroInner - restY;
+  // Squeezed by a villain phase the two stand side by side, each wide enough for its name and count.
+  const myWidth = (options.villainFoot ?? 0) > 0 && restHeight < PILES_STACK ? pilesWidth * 2 + gap : pilesWidth;
+  const myPiles: Rect = { x: right - handle - myWidth, y: restY, width: myWidth, height: restHeight };
   const playArea: Rect = { x: left, y: heroTop, width: right - handle - left, height: heroInner };
   const team: Rect | null =
     teamHeight > 0 ? { x: left, y: heroTop + heroInner + gap, width: right - handle - left, height: teamHeight } : null;
@@ -115,8 +133,62 @@ function upright({ area, viewport, options }: PlaceInput): PlacedZones {
     tableWindow,
     contentHeight: tableHeight + between,
     looseCards: true,
-    pictureTiles: true,
     ...(barHeight === BAR.upright ? { basics } : {}),
+  };
+}
+
+/** An upright table's four rows. */
+export function uprightRows(
+  metrics: UprightMetrics,
+  {
+    top,
+    height,
+    area,
+    teamHeight,
+    handle,
+    fixed,
+  }: {
+    readonly top: number;
+    readonly height: number;
+    readonly area: Rect;
+    readonly teamHeight: number;
+    readonly handle: number;
+    readonly fixed: Pick<PlacedZones["zones"], "chrome" | "tabs" | "hand" | "actionBar">;
+  },
+): Pick<PlacedZones, "zones"> {
+  const { edge, between, pad, gap, pilesWidth } = metrics;
+  const left = area.x + edge + pad;
+  const right = area.x + area.width - edge - pad;
+  const width = right - left;
+  const own = right - handle - left;
+  const spent = between + pad * 4 + gap * 2 + (teamHeight > 0 ? teamHeight + gap : 0);
+  const share = (height - spent) / metrics.rows.reduce((sum, weight) => sum + weight, 0);
+  let y = top + pad;
+  const [upper, lower, hero, rest] = metrics.rows.map((weight, row): Rect => {
+    if (row === 2) y += pad + between + pad - gap;
+    const at: Rect = { x: left, y, width: row > 1 ? own : width, height: Math.round(share * weight) };
+    y += at.height + gap;
+    return at;
+  }) as [Rect, Rect, Rect, Rect];
+  const villainWidth = Math.round(
+    Math.min(width * metrics.villainShare, Math.max(metrics.villainLeast, upper.height * CARD_ASPECT)),
+  );
+  const villain: Rect = { ...upper, x: right - villainWidth, width: villainWidth };
+  const encounter: Rect = { ...lower, x: right - pilesWidth, width: pilesWidth };
+  const enemies: Rect = { ...lower, width: encounter.x - gap - left };
+  const myPiles: Rect = { ...rest, x: rest.x + rest.width - pilesWidth, width: pilesWidth };
+  return {
+    zones: {
+      ...fixed,
+      threat: { ...upper, width: villain.x - gap - left },
+      villain,
+      enemies,
+      encounter,
+      me: { ...hero, width: Math.round(width * metrics.heroShare) },
+      playArea: { ...hero, height: rest.y + rest.height - hero.y },
+      myPiles,
+      team: teamHeight > 0 ? { x: left, y, width: own, height: teamHeight } : null,
+    },
   };
 }
 
@@ -188,7 +260,6 @@ function sideways({ formFactor, area, viewport, options }: PlaceInput): PlacedZo
     tableWindow,
     contentHeight: tableHeight + between,
     looseCards: true,
-    pictureTiles: true,
     ...(strip > 0 ? { basics } : {}),
   };
 }

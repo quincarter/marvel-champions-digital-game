@@ -25,5 +25,6 @@ export function mirrorVillainMat(placed: PlacedZones): PlacedZones {
     const rect: Rect | null | undefined = zones[name];
     if (rect) zones[name] = { ...rect, x: span.x * 2 + span.width - rect.x - rect.width };
   }
+  // A small table's opened row (`opened`) spans the table or lies under your hero: it stays where it was placed.
   return { ...placed, zones };
 }

@@ -11,17 +11,8 @@ import { finishedIdsOf, readConsent, wasAsked } from "../global-stats/global-con
 import { appSession } from "../session.js";
 import { syncIsAvailable } from "../sync/sync-available.js";
 import { shouldAskGlobal } from "../view/global-ask.js";
-import { titleIsTopScene } from "../view/sync-setup-prompt.js";
-import { CHROME_SCENES, SCENES } from "./keys.js";
-
-const ALWAYS_UP: ReadonlySet<string> = new Set([
-  ...CHROME_SCENES,
-  SCENES.boot,
-  SCENES.music,
-  SCENES.reportButton,
-  SCENES.musicButton,
-  SCENES.languageButton,
-]);
+import { ALWAYS_UP_OVER_TITLE, titleIsTopScene } from "../view/sync-setup-prompt.js";
+import { SCENES } from "./keys.js";
 
 let checking = false;
 /** The question has been put in this page load: with storage that cannot save the answer, it is still asked once. */
@@ -45,7 +36,7 @@ async function run(scene: ScreenHost, syncAskedThisVisit: boolean): Promise<void
   // nowhere. Nothing is remembered otherwise, so a later visit asks.
   if (!(await syncIsAvailable())) return;
   if (scene.isActive(SCENES.globalStatsPrompt)) return;
-  if (!scene.alive() || !titleIsTopScene(scene.runningKeys(), scene.key, ALWAYS_UP)) return;
+  if (!scene.alive() || !titleIsTopScene(scene.runningKeys(), scene.key, ALWAYS_UP_OVER_TITLE)) return;
   // Read again just before launching: an answer given elsewhere while the probe was out stands.
   if (wasAsked()) return;
   askedThisLoad = true;

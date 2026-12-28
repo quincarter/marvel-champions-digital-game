@@ -33,6 +33,8 @@ import {
   typeRole,
   type TypeSpec,
 } from "../tokens.js";
+import { addStatIcon, burstIcon, numberIcon, setStatIcon } from "../art/stat-icons/stat-icons.js";
+import type { StatIconFrame } from "../art/stat-icons/frames.js";
 import { fieldClipPath } from "../view/card-hover.js";
 import { threatMeterLayout, type TallGrowth } from "../view/threat-meter-layout.js";
 import type { ThreatMeterStyle } from "../settings.js";
@@ -284,9 +286,11 @@ export interface McButtonOptions {
   readonly value?: string;
   /**
    * A small line under the label, inside the button ("3 attacks coming" under End turn): the first of these that fits,
-   * longest first. Not for a `tint` button.
+   * longest first.
    */
   readonly note?: readonly string[];
+  /** The note at this size, read as one with the label ("Take 2 damage"): a glyph hint stands clear of both lines. */
+  readonly noteSize?: number;
   /** A status hue to hatch the button in: the status that cancels what it does. */
   readonly hatch?: number;
   /** Draws nothing: the caller paints the control, and the button keeps its press, hover and focus. */
@@ -529,7 +533,7 @@ export class McButton {
     return {
       top: this.#label.y - this.#label.displayHeight * this.#label.originY,
       cx: this.#label.x - this.#labelShift,
-      width: this.#label.displayWidth,
+      width: Math.max(this.#label.displayWidth, this.#joinedNote?.displayWidth ?? 0),
       minX: rect.x + (this.#options.labelInset ?? 0),
       maxX: rect.x + rect.width - (this.#options.labelInsetRight ?? 0) - (this.#value ? 40 : 0),
     };
@@ -544,7 +548,13 @@ export class McButton {
   nudgeLabel(dx: number): void {
     if (dx === this.#labelShift) return;
     this.#label.x += dx - this.#labelShift;
+    if (this.#joinedNote) this.#joinedNote.x = this.#label.x;
     this.#labelShift = dx;
+  }
+
+  /** The note, where it is one with the label (`noteSize`). */
+  get #joinedNote(): Phaser.GameObjects.Text | null {
+    return this.#options.noteSize === undefined ? null : this.#note;
   }
 
   redraw(): void {
@@ -592,18 +602,33 @@ export class McButton {
     // No label ever runs past its own control: a button that says
     // "REMOVE THIS SEA" is worse than one that says it a point smaller.
     const room = rect.width - inset - insetRight - (hasValue ? 40 : rect.width <= 44 ? 4 : rect.width < 90 ? 8 : 16);
+    this.#fitWithNote(room, cssOf(s.text, s.textAlpha));
+    this.#value?.setColor(cssOf(s.text, s.textAlpha)).setPosition(rect.x + rect.width - 12, rect.y + rect.height / 2);
+  }
+
+  /** The label, over the first of its notes that fits. */
+  #fitWithNote(room: number, color: string): void {
+    const { rect } = this.#options;
     const note = this.#note;
     if (note) {
-      note.setColor(cssOf(s.text, s.textAlpha)).setPosition(this.#label.x, rect.y + rect.height - 4);
-      for (const words of this.#options.note!) {
-        fitText(note.setText(words), room, BUTTON_NOTE.size);
+      note.setColor(color).setPosition(this.#label.x, rect.y + rect.height - 4);
+      const wordings = this.#options.note!;
+      const shortest = wordings.at(-1);
+      for (const words of wordings) {
+        // One with the label, it is read at its size: a shorter wording comes before a smaller one.
+        if (this.#joinedNote && words !== shortest) {
+          if (note.setText(words).setFontSize(this.#options.noteSize!).width <= room) break;
+          continue;
+        }
+        fitText(note.setText(words), room, this.#options.noteSize ?? BUTTON_NOTE.size);
         if (note.text === words) break;
       }
     }
     const noteHeight = note ? note.height : 0;
     this.#fitLabel(room, noteHeight);
     this.#label.y -= noteHeight / 2;
-    this.#value?.setColor(cssOf(s.text, s.textAlpha)).setPosition(rect.x + rect.width - 12, rect.y + rect.height / 2);
+    // One with the label, it stands right under it, in a tall button too.
+    if (note && this.#joinedNote) note.y = this.#label.y + this.#label.height / 2 + noteHeight;
   }
 
   /**
@@ -672,7 +697,7 @@ export class McButton {
       .setColor(cssOf(tintInk, dim))
       .setPosition(rect.x + rect.width / 2 - (hasValue ? 10 : 0) + this.#labelShift, rect.y + rect.height / 2);
     const room = rect.width - (hasValue ? 40 : rect.width <= 44 ? 4 : 20);
-    this.#fitLabel(room);
+    this.#fitWithNote(room, cssOf(tintInk, dim));
     this.#value?.setColor(cssOf(tintInk, dim)).setPosition(rect.x + rect.width - 12, rect.y + rect.height / 2);
   }
 
@@ -1785,6 +1810,8 @@ export interface McStatBadgeOptions {
   readonly consequential?: number | null;
   /** The widest bonus chip on the badges stacked with this one (`chipReach`): small badges put the plate past it. */
   readonly stackChip?: ChipReach | null;
+  /** Drawn with the cards' own burst and number (`art/stat-icons`). Only once `statIconsReady` says yes. */
+  readonly pictured?: boolean;
   readonly alpha?: number;
 }
 
@@ -1832,6 +1859,8 @@ export class McStatBadge {
   readonly #star: Phaser.GameObjects.Graphics;
   /** Made on the first draw that has consequential damage: most badges never do. */
   #plate: { readonly box: Phaser.GameObjects.Graphics; readonly text: Phaser.GameObjects.Text } | null = null;
+  /** The burst and the number as pictures, made on the first draw that asks for them. */
+  #pictures: { readonly burst: Phaser.GameObjects.Image; readonly number: Phaser.GameObjects.Image } | null = null;
   #options: McStatBadgeOptions;
   #chipReach: ChipReach | null = null;
 
@@ -1881,6 +1910,8 @@ export class McStatBadge {
     const { alpha = 1 } = this.#options;
     this.container.setPosition(cx, cy);
     const radius = size / 2;
+    // A bonus chip takes the number's star with it, as on the drawn badge.
+    const numbered = this.#options.pictured ? numberIcon(value, star && bonus === 0) : null;
 
     // The texts first: the layout needs their drawn size.
     const signed = bonus === 0 ? "" : `${bonus > 0 ? "+" : "\u2212"}${Math.abs(bonus)}`;
@@ -1899,7 +1930,7 @@ export class McStatBadge {
       size,
       labelWidth: this.#label.width,
       bonusText: signed ? { width: this.#chipText.width, height: this.#chipText.height } : null,
-      star,
+      star: star && !numbered?.star,
       consequential: consequential !== null,
       stackChip,
     });
@@ -1912,10 +1943,13 @@ export class McStatBadge {
       return new Phaser.Math.Vector2(Math.cos(angle) * reach, Math.sin(angle) * reach);
     });
     this.#burst.clear();
-    this.#burst.fillStyle(statHue[stat].hex, alpha).fillPoints(burst, true);
-    if (consequential === 0)
+    this.#drawPictures(numbered?.frame ?? null, stat, size, alpha);
+    this.#number.setVisible(!numbered);
+    if (!this.#options.pictured) this.#burst.fillStyle(statHue[stat].hex, alpha).fillPoints(burst, true);
+    // The ring follows the drawn burst's points, not the picture's; there the green "0" plate says it alone.
+    if (consequential === 0 && !this.#options.pictured)
       this.#burst.lineStyle(STAT_BADGE_FREE_RING, signal.heal.hex, alpha).strokePoints(burst, true, true);
-    this.#burst.lineStyle(2, surface.ink.hex, alpha).strokePoints(burst, true, true);
+    if (!this.#options.pictured) this.#burst.lineStyle(2, surface.ink.hex, alpha).strokePoints(burst, true, true);
 
     // White with an ink outline, as the card prints it: legible on any hue.
     this.#number
@@ -1953,6 +1987,28 @@ export class McStatBadge {
     }
 
     this.#drawConsequential(at.consequential, consequential, stat, alpha);
+  }
+
+  /** The printed burst standing on the ribbon, as wide as the drawn one, and the number in it. */
+  #drawPictures(number: StatIconFrame | null, stat: StatKey, size: number, alpha: number): void {
+    if (!this.#options.pictured) return;
+    const burst = burstIcon(stat);
+    if (!this.#pictures) {
+      const { scene } = this.container;
+      this.#pictures = { burst: addStatIcon(scene, burst), number: addStatIcon(scene, number ?? burst) };
+      this.container.addAt([this.#pictures.burst, this.#pictures.number], 1);
+    }
+    const width = size * 1.22;
+    for (const [image, frame] of [
+      [this.#pictures.burst, burst],
+      [this.#pictures.number, number],
+    ] as const) {
+      image.setVisible(frame !== null);
+      if (frame === null) continue;
+      setStatIcon(image, frame);
+      image.setScale(width / image.width).setAlpha(alpha);
+      image.setPosition(-width / 2, -size / 2);
+    }
   }
 
   /**

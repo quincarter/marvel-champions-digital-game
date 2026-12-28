@@ -47,6 +47,7 @@ import { nameIndexClient } from "../view/named-cards-client.js";
 import { bootWaitingOn, settledWithin } from "../ui/startup-watchdog.js";
 import { dismissBootLoader } from "../ui/boot-loader.js";
 import { mountChromeLayer } from "../dom/chrome-layer.js";
+import { notePlainOpen } from "../view/table-choice.js";
 
 /** How long Boot waits on the progress read before going on to Title without it (#871). */
 const BOOT_PROGRESS_WAIT_MS = 6000;
@@ -227,6 +228,8 @@ export class BootScene extends Phaser.Scene {
           }
           // A cold load of a screen's own path opens that screen (`router/routes.ts`); any other address, Title.
           const cold = appRouter().takeColdStart()?.scene;
+          // No link, no game to resume, no screen of its own: Title may ask its one-time table question (#659).
+          if (!gameLink && !importNews && !cold) notePlainOpen();
           goToScreen(this, importNews ? SCENES.title : (cold ?? SCENES.title));
           return;
         }

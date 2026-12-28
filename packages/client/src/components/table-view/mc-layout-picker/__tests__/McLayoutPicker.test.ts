@@ -44,4 +44,18 @@ describe("mc-layout-picker", () => {
     tiles(el)[0]!.click();
     expect(heard).toHaveBeenCalledExactlyOnceWith({ type: "layout", id: "one" });
   });
+
+  it("lays a layout's own sample picture over its miniature, lazily, and keeps the miniature when it fails", async () => {
+    const el = await mount();
+    el.choices = [{ ...choice("one", false), pictures: { wide: "w.webp", tall: "t.webp" } }, choice("two", true)];
+    await el.updateComplete;
+    const [pictured, plain] = tiles(el);
+    const img = pictured!.querySelector("img")!;
+    expect([img.getAttribute("src"), img.getAttribute("loading")]).toEqual(["w.webp", "lazy"]);
+    expect(pictured!.querySelector("source")!.getAttribute("srcset")).toBe("t.webp");
+    expect(pictured!.querySelector("svg path")).not.toBeNull();
+    expect(plain!.querySelector("img")).toBeNull();
+    img.dispatchEvent(new Event("error"));
+    expect(img.style.visibility).toBe("hidden");
+  });
 });

@@ -7,6 +7,8 @@
  * can change in place (a toggle, or a choice of a few options), how a press changes it, the groups, and where each
  * row of the results sits. A Settings row with no control here opens Settings on that row.
  */
+import { minionLayoutOffered } from "./table-view-model.js";
+import { minionLayoutRowInfoOf, nextSettingsAfterMinionLayout } from "./settings-rows.js";
 import type { EarnedItemId } from "../progression/earned-items.js";
 import type { GuidePrefs } from "../guide/guide-prefs.js";
 import type { GuideLevel } from "../guide/guide-prefs.js";
@@ -189,6 +191,8 @@ export function pauseSettingRowsOf(settings: Settings, guide: GuidePrefs, env: P
   choice("deck-list-on-open", deckListOnOpenRowInfoOf(settings), nextSettingsAfterDeckListOnOpen);
   choice("random-hero-from", randomHeroFromRowInfoOf(settings), nextSettingsAfterRandomHeroFrom);
   choice("card-hover", cardHoverRowInfoOf(settings), nextSettingsAfterCardHover);
+  if (minionLayoutOffered(settings.tableLayout))
+    choice("minion-layout", minionLayoutRowInfoOf(settings), nextSettingsAfterMinionLayout);
   choice("inspect-card", inspectCardRowInfoOf(settings), nextSettingsAfterInspectCard);
   choice("long-press-card", longPressCardRowInfoOf(settings), nextSettingsAfterLongPressCard);
   // Shown only where the bundle carries more than one language: Settings' tabs leave it out elsewhere.

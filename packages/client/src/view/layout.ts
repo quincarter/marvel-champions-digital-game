@@ -10,6 +10,9 @@
  * built from: the zones, the options a table is asked for, the breakpoints, and the card rows inside a zone.
  */
 
+import type { VillainPlace, VillainRowContent } from "./villain-row.js";
+import type { MinionLayout, MinionTable } from "./minion-layout.js";
+import type { OpenGroup } from "./open-group.js";
 import { desktopTypeSize } from "./desktop-type.js";
 import { hit } from "../tokens.js";
 import { villainRowPlan, villainRowSlotsFor } from "./villain-tile-layout.js";
@@ -172,6 +175,17 @@ export interface TableSide {
   readonly chipsUnder?: number;
   /** How far the picture goes on over `rect`, behind a see-through title bar. Nothing else stands there. */
   readonly behindBar?: number;
+  /** The character's own card beside or under this picture (`view/character-card.ts`). Absent: none. */
+  readonly card?: TableSideCard;
+}
+
+export interface TableSideCard {
+  /** On the side with its text to read, or under it with an edge showing. */
+  readonly mode: "shown" | "tucked";
+  /** What a tucked card lies under: the side's slanted edge, or its foot. */
+  readonly under: "edge" | "foot";
+  /** How much of a tucked card shows. */
+  readonly peek: number;
 }
 
 /** The two characters facing each other. The hero's `rect` is also the `me` zone, so whatever asks for that finds it. */
@@ -277,6 +291,23 @@ export interface BoardLayout {
    * Absent: from their identity, play area and piles down to the foot of the screen.
    */
   readonly playSheet?: Rect;
+  /**
+   * A crowded group of cards is a stack that fans out where it lies (`view/card-group.ts`), and its mat's other zones
+   * make room; absent, as the layout's drawers have it. `opens` is false while a villain phase takes that room.
+   * `alliesWhole`: in your play area the allies lie whole wherever the groups beside them can still stack.
+   * `foldsForSchemes`: the side schemes take height from the villain's row, so what is beside the minions folds.
+   * `stays`: the villain's groups no press or question fans out, as opening would show no more (`villain-row.ts`).
+   */
+  readonly cardGroups?: {
+    readonly opens: boolean;
+    readonly alliesWhole?: boolean;
+    readonly foldsForSchemes?: boolean;
+    readonly stays?: readonly VillainPlace[];
+  };
+  /** Where the opened group's heading and cards lie. Its other cards' zones have made room. */
+  readonly opened?: { readonly group: OpenGroup["group"]; readonly rect: Rect };
+  /** The minions lie as the player chose (`view/minion-layout.ts`); absent, as the layout's drawers have them. */
+  readonly minions?: MinionTable;
 }
 
 /** The replay bar's own height (two rows of the phone's controls), and the room its one- or two-line banner takes. */
@@ -297,6 +328,10 @@ export const promptRowHeight = (actions: number): number =>
   actions > 2 ? PROMPT_ROW_HEIGHT_STACKED : PROMPT_ROW_HEIGHT;
 
 export interface LayoutOptions {
+  /** The group that is out, which a layout gives a row of its own (`BoardLayout.opened`) or the room to fan out in. */
+  readonly openGroup?: OpenGroup;
+  /** `Settings.minionLayout`, for a layout that offers it (`BoardLayout.minions`). */
+  readonly minionLayout?: MinionLayout;
   /** Rows added to the foot of the title bar (`TURN_ROW_HEIGHT`, `PROMPT_ROW_HEIGHT`): the table starts below them. */
   readonly chromeExtra?: number;
   /**
@@ -337,6 +372,8 @@ export interface LayoutOptions {
    * the table and the hand stay in view and live beside the phase. Omitted or 0 lays the board out as usual.
    */
   readonly villainDock?: number;
+  /** What lies in the villain's row and the schemes, for a table that trades their room when a group fans out. */
+  readonly villainRow?: VillainRowContent;
   /**
    * The villain phase docked as the band over the long table (tablet landscape; `villainDockRects("band")`). With
    * `tall` set (a defend decision or the recap, TB1/TB2) the band takes the villain band and most of the player
@@ -414,7 +451,16 @@ export function scrollLayout(layout: BoardLayout, scrollY: number): BoardLayout 
   const sides = layout.sides && { hero: moved(layout.sides.hero), villain: moved(layout.sides.villain) };
   // Over the faces, which scroll with the sides.
   const talk = layout.talk && { ...layout.talk, y: layout.talk.y + delta };
-  return { ...layout, zones, ...(sides ? { sides } : {}), ...(talk ? { talk } : {}), scrollY: offset };
+  const { opened: open } = layout;
+  const opened = open && { ...open, rect: { ...open.rect, y: open.rect.y + delta } };
+  return {
+    ...layout,
+    zones,
+    ...(sides ? { sides } : {}),
+    ...(talk ? { talk } : {}),
+    ...(opened ? { opened } : {}),
+    scrollY: offset,
+  };
 }
 
 /** A physical card is 2.5″ × 3.5″; every card slot keeps that ratio. */

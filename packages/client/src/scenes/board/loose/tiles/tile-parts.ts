@@ -16,7 +16,7 @@ import type { PlateTone } from "../../../../view/tile-plates.js";
 import type { BoardDrawContext } from "../../context.js";
 import { edgeState } from "../../selection.js";
 import { drawSmallWords } from "../../stat-chip.js";
-import { skewPath } from "../schemes.js";
+import { skewPath } from "../scheme-tile.js";
 
 const isCardBack = (art: ArtSource | null): boolean => Object.values(CARD_BACKS).some((back) => back?.key === art?.key);
 

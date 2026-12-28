@@ -33,10 +33,13 @@ import type { LargeSchemeShape } from "../../view/scheme-list-layout.js";
 import type { ThreatMeterStyle } from "../../settings.js";
 import type { CharacterPanel, SchemePanel } from "../../view/board-model.js";
 import type { RowDrag } from "../../view/hand-scroll.js";
+import type { StackState } from "../../view/stack-state.js";
 import type { PlayAreaScroll } from "../../view/play-area-row.js";
 import type { BoardMotion } from "./motion.js";
 import type { TeamUpRole } from "../../view/team-up-model.js";
 import type { SidePicture } from "./side-picture.js";
+import type { CardSpot } from "../../view/character-card.js";
+import type { HoverCardIdRect } from "../../view/card-hover.js";
 import type { TeamUpRings } from "./team-up-badge.js";
 
 /**
@@ -49,6 +52,10 @@ export interface BoardFrame {
   readonly hitRects: Map<InstanceId, Rect>;
   /** The line to ring a character drawn as a whole side of the table with (`BoardLayout.sides`). */
   readonly sideShapes: Map<InstanceId, readonly Point[]>;
+  /** A character's own card beside or under their side, where their motion starts from. */
+  readonly characterCards: Map<InstanceId, CardSpot>;
+  /** Small pictures of cards beside the table's own, for the hover popover, by slot (`hoverSlotOf`). */
+  readonly cardHovers: Map<string, HoverCardIdRect>;
   /** The picture of a character drawn as a whole side, for what moves it. Absent until its art has loaded. */
   readonly sidePictures: Map<InstanceId, SidePicture>;
   /**
@@ -106,6 +113,8 @@ export interface BoardFrame {
   readonly statRects: Map<string, Rect>;
   /** The top of what is written over each character drawn as a whole side of the table: its name, numbers and notes. */
   readonly sideStackTops: Map<InstanceId, number>;
+  /** The health bar of each character drawn as a whole side of the table. */
+  readonly sideHealth: Map<InstanceId, Rect>;
   /** Where a side's corner tag ends: from here down to the stack's top is picture alone. */
   readonly sideTagFeet: Map<InstanceId, number>;
   /** Where a word about a card may lie on its picture tile (`view/picture-tile.ts`). */
@@ -134,6 +143,8 @@ export interface BoardFrame {
   readonly wheelRows: Rect[];
   /** Where a fanned hand's cards stand and how far they are tilted, so a drawn card's ghost lands as it lies. */
   readonly handTurns: Map<InstanceId, { readonly rect: Rect; readonly angle: number }>;
+  /** Each fanned hand card's own container, its middle at the card's: the focus ring goes in it, so it lies as the card. */
+  readonly handBoxes: Map<InstanceId, Phaser.GameObjects.Container>;
   /** The small-screen hand's clipped strip this draw (empty elsewhere): where a hand card shows and takes presses. */
   readonly handStrip: Rect[];
   /** The arrow on each edge of a scrolling row, while it shows, and the cards it leads to. */
@@ -148,6 +159,10 @@ export interface BoardFrame {
   readonly barStops: BarStop[];
   /** Where the open mode's prompt box was drawn this draw (`BoardLayout.prompt`), grown to what it holds. */
   promptBox: Rect | null;
+  /** Every one of them: beside a hand its words and its buttons are two boxes. */
+  readonly promptBoxes: Rect[];
+  /** The box holds the row of cards that can pay (`payer-row.ts`). */
+  payersShown: boolean;
   /** That box asks what the hand takes no part in, so the cards it lies over are no stops while it is up. */
   promptOverHand: boolean;
   /** The strip a mode asks in over the hand, on a layout with no prompt box; the key legend stays off it. */
@@ -200,6 +215,8 @@ export interface BarStop {
   readonly inspect?: () => void;
   /** The card a held Inspect enlarges on this stop, when it shows one. */
   readonly zoom?: Pick<PinnedHover, "id" | "plain">;
+  /** Its own name on a bar whose stops come and go while the ring is on one (a payment's cards and its Pay). */
+  readonly key?: string;
   /** Where the ring goes when what it was on leaves the route: a sheet's first card, once the sheet opens. */
   readonly start?: boolean;
 }
@@ -208,6 +225,8 @@ export const emptyFrame = (): BoardFrame => ({
   hitRects: new Map(),
   sideShapes: new Map(),
   sidePictures: new Map(),
+  characterCards: new Map(),
+  cardHovers: new Map(),
   hoverSizeRects: new Map(),
   tokenSpots: new Map(),
   cardActivate: new Map(),
@@ -226,10 +245,12 @@ export const emptyFrame = (): BoardFrame => ({
   tiled: new Set(),
   statRects: new Map(),
   sideStackTops: new Map(),
+  sideHealth: new Map(),
   sideTagFeet: new Map(),
   tagRooms: new Map(),
   pileRects: new Map(),
   handTurns: new Map(),
+  handBoxes: new Map(),
   handStrip: [],
   rowEdges: new Map(),
   handTags: [],
@@ -240,6 +261,8 @@ export const emptyFrame = (): BoardFrame => ({
   seatActs: new Map(),
   barStops: [],
   promptBox: null,
+  promptBoxes: [],
+  payersShown: false,
   promptOverHand: false,
   askStrip: null,
   raisedHand: null,
@@ -331,17 +354,25 @@ export interface BoardDrawContext {
   readonly schemeScroll: SchemeScrollState;
   /** The scroll drag of the sideways row being drawn, for a tap target registered without `makeTapTarget`. */
   readonly rowDrag?: RowDrag;
+  /** Set while a card lying under another is drawn: what lies on it takes no press of its own. */
+  readonly covered?: boolean;
   /**
    * The card keyboard/pad focus is on, when the board holds it and it is one of `ids`. Name only cards this draw lays
    * out differently when focused: each is drawn again in full on a focus step (`view/focus-redraw.ts#focusReader`).
    */
   readonly focusedAmong: (ids: Iterable<InstanceId>) => InstanceId | null;
+  /** The ring was put on a hand card as the turn began: a fanned hand leaves it lying until the player moves. */
+  readonly handResting?: boolean;
   /** The same for a greyed basic power, which says why while focused (`view/focus-redraw.ts#greyedReader`). */
   readonly focusedGreyed: (action: BasicAction) => boolean;
   /** The play area row's scroll, kept across draws like the hand's (`view/play-area-row.ts`). */
   readonly playAreaScroll: PlayAreaScroll;
   /** The phone's environment strip, when it scrolls sideways (issue #1310); kept across draws like the play area's. */
   readonly environmentScroll: PlayAreaScroll;
+  /** `BoardLayout.cardGroups`. */
+  readonly cardGroups?: BoardLayout["cardGroups"];
+  /** Which card is in front of each stack of a loose-cards table; kept across draws. */
+  readonly stacks: StackState;
   /** Whether the form cards beside the play area are fanned out, and how far the animation has got (issue #308). */
   readonly formFan: FormFan;
   /** Called when the schemes column or the play area row scrolls without a redraw, so rings that follow its cards move with them. */
@@ -410,6 +441,10 @@ export interface BoardDrawContext {
   inspect(id: InstanceId, siblings?: readonly InstanceId[]): void;
   /** A group heading or tile of the loose cards' play area was pressed: every card in play, large. */
   openPlaySheet?(group: PlayGroup): void;
+  /** The group opened out, and where. */
+  readonly opened?: BoardLayout["opened"];
+  /** How the minions lie where the player chooses it (`loose/minion-choice.ts`). */
+  readonly minions?: BoardLayout["minions"];
   /** Fans a pile out (`scenes/pile-view.ts`): every card in it, most recent first. */
   openPile(name: string, ids: readonly InstanceId[]): void;
   /** Fans a scenario area out in the same overlay, newest first and marked with whose each card is. */

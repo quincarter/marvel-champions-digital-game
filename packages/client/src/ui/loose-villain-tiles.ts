@@ -6,7 +6,7 @@
 import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
 import { t } from "../i18n/translate.js";
-import { accent, border, ink, typeRole } from "../tokens.js";
+import { accent, border, ink, signal, typeRole } from "../tokens.js";
 import type { Rect } from "../view/layout.js";
 import { TILE_PICTURED } from "../view/loose-villain-panel-layout.js";
 import type { StepAttack, StepTile } from "../view/loose-villain-panel-model.js";
@@ -18,6 +18,8 @@ const CARD_RATIO = 0.716;
 /** A tile lower than this holds one line of name and one of facts. */
 const THIN = 56;
 const TAG_ROW = 22;
+/** White on the green of a prevention, as the stamp of today's panel is. */
+const STAMP_INK = 0xffffff;
 
 /** Draws a card's picture in `rect`, with its presses. */
 export type DrawPicture = (instanceId: InstanceId, rect: Rect, key: string) => void;
@@ -56,6 +58,9 @@ function lines(
   return { bottom: at.y + text.height, cut: wrapped > room };
 }
 
+/** The smallest type a thin tile's one line of facts is set in before it says fewer of them. */
+const THIN_FACTS_MIN = 9;
+
 /** An answer's picture and words over its button; true when some of its words did not fit. */
 export function drawStepTile(
   scene: Phaser.Scene,
@@ -77,6 +82,24 @@ export function drawStepTile(
   const bottom = rect.y + rect.height - PAD;
   let column = rect.x + rect.width - PAD - x;
   let y = rect.y + PAD - 1;
+
+  // What it saves comes first and whole, on a plate of its own: nothing after it can push it off.
+  if (tile.stamp) {
+    const size = thin ? 12 : rect.height < 90 ? 14 : 20;
+    const words = scene.add
+      .text(x + 6, 0, tile.stamp.toUpperCase(), textStyle({ ...typeRole.barTitle, size }, STAMP_INK))
+      .setOrigin(0, 0.5);
+    fitText(words, column - 12, size);
+    const height = words.height + (thin ? 0 : 4);
+    scene.add
+      .graphics()
+      .fillStyle(signal.heal.hex, 1)
+      .fillRect(x, y + 1, column, height)
+      .lineStyle(border.detail, STAMP_INK, 1)
+      .strokeRect(x, y + 1, column, height);
+    scene.children.bringToTop(words.setY(y + 1 + height / 2));
+    y += height + (thin ? 2 : 5);
+  }
 
   // The number stands at the right of a wide tile and under the name of a narrow one.
   const { figure } = tile;
@@ -131,8 +154,16 @@ export function drawStepTile(
   }
   if (thin && tile.facts?.length) {
     // Under the number too: one line, shrunk to the tile.
-    const facts = scene.add.text(x, bottom, tile.facts.join(" · "), textStyle({ ...typeRole.body, size: 12 }, color));
-    fitText(facts.setOrigin(0, 1), across, 12);
+    const facts = scene.add.text(x, bottom, "", textStyle({ ...typeRole.body, size: 12 }, color)).setOrigin(0, 1);
+    // What still runs over at the smallest type is left to All details whole, never cut inside a word.
+    const said = tile.facts.join(" · ").split(" · ");
+    const over = (): boolean =>
+      facts.setFontSize(THIN_FACTS_MIN).setText(said.join(" · ").replace(/\.$/, "")).width > across;
+    while (over() && said.length > 1) {
+      said.pop();
+      cut = true;
+    }
+    fitText(facts, across, 12);
     return cut;
   }
   for (const fact of tile.facts ?? []) {
