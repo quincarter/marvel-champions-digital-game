@@ -14,6 +14,10 @@ export const nameForSlide = (object: object, key: string): void => void named.se
 /** What a side of the table is painted with (its ground and picture), apart from what is written on it. */
 export const SIDE_ART = "side-art";
 
+/** A side's health bar, and its attack and scheme numbers, which come in after it. */
+export const SIDE_HEALTH = "side-health";
+export const SIDE_STATS = "side-stats";
+
 export function slidesAs(scene: Phaser.Scene, from: number, key: string): void {
   for (const made of scene.children?.list.slice(from) ?? []) nameForSlide(made, key);
 }

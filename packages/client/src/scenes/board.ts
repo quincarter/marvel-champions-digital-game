@@ -40,6 +40,7 @@ import {
   type PlayGroup,
 } from "../view/play-sheet.js";
 import Phaser from "phaser";
+import { withoutDefeats } from "../view/loose-villain-motion.js";
 import { overlays } from "../services/overlays.js";
 import { POOL_CARDS } from "../content/pool.js";
 import { gameScenarios } from "../content/game-deps.js";
@@ -127,7 +128,13 @@ import { accent, dotGrid, hit, signal, surface, typeRole } from "../tokens.js";
 import { addPressShield } from "../ui/press-shield.js";
 import { cssOf, textStyle } from "../ui/theme.js";
 import { McButton, McSelectionRing, McTabs, fitTight, paintDotGrid } from "../ui/widgets.js";
-import { boardModel, type BoardModel, type SchemePanel, type CharacterPanel } from "../view/board-model.js";
+import {
+  topOfDiscard,
+  boardModel,
+  type BoardModel,
+  type SchemePanel,
+  type CharacterPanel,
+} from "../view/board-model.js";
 import { boardReadOnly, type BoardInputHold } from "../view/board-read-only.js";
 import { powersSayStats } from "../view/basic-powers-layout.js";
 import { highlights, legalEntriesOf, type Highlights } from "../view/highlights.js";
@@ -934,7 +941,11 @@ export class BoardScene extends Phaser.Scene {
   readonly #swap = new TableSwap({
     scene: this,
     reducedMotion: () => prefersLessMotion(appSession().settings.reducedMotion),
-    draw: () => this.#redrawLaidOut(),
+    // A step may have landed on the old table while the new layout's code was loading: it ends before the new one draws.
+    draw: () => {
+      this.#villainMotion?.stop();
+      this.#redrawLaidOut();
+    },
     redraw: () => this.#draw(),
     drawn: () => this.#layout && { layout: this.#layout, parts: this.#parts },
   });
@@ -1067,6 +1078,7 @@ export class BoardScene extends Phaser.Scene {
     if (this.#model && (tableLayout !== this.#tableLayout || this.#layoutPicks !== layoutPicksLanded())) {
       this.#motion.loose.finish();
       this.#villainMotion?.finish();
+      this.#villainMotion?.forget();
       // Nor does an arrow over places that are about to move.
       this.#aim?.destroy();
       this.#tableLayout = tableLayout;
@@ -1439,6 +1451,7 @@ export class BoardScene extends Phaser.Scene {
       // A card in motion was placed on the old sizes.
       this.#motion.loose.finish();
       this.#villainMotion?.finish();
+      this.#villainMotion?.forget();
       this.#draw();
     };
     /**
@@ -1877,6 +1890,7 @@ export class BoardScene extends Phaser.Scene {
         lastRemovedReveal: () => this.#motion.tableChanges.lastRemoved,
         // The last motion planned for loose cards, and whether it is still playing (#659).
         looseMotion: () => this.#motion.loose.debug(),
+        openingTurn: () => this.#motion.debugOpeningTurn(),
         // The arrow a hero or an ally is being dragged by, and what it says (#1341).
         dragAim: () => this.#aim?.debug() ?? null,
         // The same arrow where a target is picked on the table.
@@ -2041,7 +2055,7 @@ export class BoardScene extends Phaser.Scene {
     if (fresh && state.resumedHistory.length > 0) {
       this.#motion.tableChanges.reset();
       const missed = trail.slice(Math.max(0, this.#version)).flatMap((entry) => entry.events);
-      this.#motion.tableChanges.land(missed, state.game);
+      this.#motion.tableChanges.catchUp(missed, state.game);
     }
     // A replay seek (its update carries the history up to there and no events; position 0 has an empty one) starts the
     // log, the refill and the table's motion over from that history, not on top of wherever the replay was before.
@@ -3178,15 +3192,18 @@ export class BoardScene extends Phaser.Scene {
     // A villain phase's lunge shows the old numbers until it strikes.
     const struck = this.#villainMotion?.heldGame(upTo) ?? null;
     let model = this.#villainMotion?.heldModel(upTo) ?? upTo;
-    // A picked card on its way to a discard pile is not on the pile yet.
-    model = this.#motion.tableChanges.chosen.heldModel(model, this.#layout?.looseCards === true);
-    this.#drawnModel = model;
     const held = struck ?? hold?.game;
     this.#drawnGame =
       (held && this.#replayTable(held)) ??
       this.#motion.loose.heldGame(model.perspectiveId) ??
       appSession().store.state.game ??
       null;
+    // A picked card on its way to a discard pile is not on the pile yet.
+    const shownGame = this.#drawnGame;
+    model = this.#motion.tableChanges.chosen.heldModel(model, this.#layout?.looseCards === true, (pile) =>
+      shownGame ? topOfDiscard(shownGame, pile) : null,
+    );
+    this.#drawnModel = model;
     for (const scroll of this.#rowScrolls) scroll.beginDraw();
 
     // The positions cards held under whatever was drawn last — the only place
@@ -3824,7 +3841,12 @@ export class BoardScene extends Phaser.Scene {
     const announces = !this.#choiceOpen && !this.#motion.loose.awaited && !this.scene.isActive(SCENES.villainPhase);
     const banner = announces ? this.#motion.banner() : null;
     const moving = this.#motion.tableChanges.drawHandOvers({ ...changeView, visible: visible && banner !== "up" });
-    this.#motion.tableChanges.chosen.draw({ ...changeView, visible: visible && banner === null });
+    // A picked card also waits out a command's own motion, such as the event thrown with the same pick.
+    this.#motion.tableChanges.chosen.draw({
+      ...changeView,
+      visible: visible && banner === null,
+      moving: () => this.#motion.loose.running,
+    });
     const revealUp = this.#motion.tableChanges.drawReveal(
       { x: layout.tableWindow.x, y: 0, width: layout.tableWindow.width, height },
       { ...changeView, visible: visible && banner === null },
@@ -6420,8 +6442,9 @@ export class BoardScene extends Phaser.Scene {
    */
   #endMotionOnPress(): void {
     const end = (): void => {
-      this.#motion.loose.finish();
+      // The picked card first: ending the other motion draws, which would start one still waiting.
       this.#motion.tableChanges.chosen.finish();
+      this.#motion.loose.finish();
     };
     // A press anywhere ends a picked card's way to its pile (the loose motion listens for its own).
     const press = (): void => void this.#motion.tableChanges.chosen.finish();
@@ -7298,7 +7321,10 @@ export class BoardScene extends Phaser.Scene {
   /** A step's motion, taken before `setVillainReplay` draws the table it lands on. */
   landVillainMotion(plan: VillainMotionPlan): void {
     if (!this.#layout?.looseCards || !this.#villainMotion) return;
-    this.#villainMotion.land(plan, { model: this.#drawnModel, game: this.#drawnGame });
+    // A picked card leaves once, by its own motion. Kept, so "Show that again" hands over the same plan.
+    const own = this.#ownPlans.get(plan) ?? withoutDefeats(plan, (card) => this.#motion.tableChanges.chosen.has(card));
+    this.#ownPlans.set(plan, own);
+    this.#villainMotion.land(own, { model: this.#drawnModel, game: this.#drawnGame });
     this.#villainMotionOwed = true;
     this.#motion.dropTravels(
       new Set(plan.acts.flatMap((act) => (act.kind === "defeat" || act.kind === "discard" ? [act.card] : []))),
@@ -7308,6 +7334,8 @@ export class BoardScene extends Phaser.Scene {
     if (again) this.#playStep(again);
   }
 
+  /** A step's plan less the cards the picked-card motion shows. */
+  readonly #ownPlans = new WeakMap<VillainMotionPlan, VillainMotionPlan>();
   readonly #steps = new VillainStepMemory<VillainMotionPlan, StepMoved>();
 
   /** A card turning as it exhausts, and a campaign box's cards: after the lunge still to strike, if one is. */

@@ -1127,7 +1127,7 @@ function encounterDeckTopView(state: GameState, deps: EngineDeps, deckId?: Encou
   };
 }
 
-function topOfDiscard(state: GameState, pile: readonly InstanceId[]): ArtSource | null {
+export function topOfDiscard(state: GameState, pile: readonly InstanceId[]): ArtSource | null {
   const top = pile[0];
   return top ? artFor(cardOf(state, top), { kind: "front" }) : null;
 }

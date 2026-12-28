@@ -8,6 +8,7 @@ import {
   landAt,
   shakeAt,
   sideLeft,
+  barPose,
   openingPlan,
   SETUP_TIMING,
   shownPose,
@@ -153,4 +154,11 @@ describe("a campaign game's table", () => {
     expect(plan.lands[0]!.start).toBe(1900);
     expect(plan.cues.some((cue) => cue.name === "card-held-up")).toBe(false);
   });
+});
+
+test("a side's health bar slams in from its own edge, the villain's 320 ms after the hero's", () => {
+  expect(barPose(770, 0)).toEqual({ alpha: 0, dx: -40, scale: 1.15 });
+  expect(barPose(1110, 0)).toEqual({ alpha: 1, dx: -0, scale: 1 });
+  expect(barPose(1090, 1)).toEqual({ alpha: 0, dx: 40, scale: 1.15 });
+  expect(openingPlan({ groundMs: 0, held: 0, lands: 0, cards: 0, sides: true }).total).toBeGreaterThanOrEqual(1430);
 });

@@ -7,7 +7,7 @@
  * press ends it all with everything in place, and still does what it was pressed for.
  */
 import Phaser from "phaser";
-import { cardOf, getInstance, type GameState, type InstanceId } from "@mc/engine";
+import { cardOf, getInstance, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { artFor, CARD_BACKS, type ArtSource } from "../../../art/art-source.js";
 import { cardArt, drawArt } from "../../../art/card-art.js";
 import { t } from "../../../i18n/translate.js";
@@ -130,6 +130,13 @@ export class VillainMotion {
   #running: Running[] = [];
   /** The table as it was, while a lunge has not yet struck. */
   #held: (VillainLanding & { readonly until: number; readonly owner: Running }) | null = null;
+  /** Where each step's cards lay, and the table they came from, for "Show that again" after a blow removed one. */
+  #memory = new WeakMap<
+    VillainMotionPlan,
+    { readonly seat: PlayerId | undefined; readonly places: Running["places"]; readonly before: GameState | null }
+  >();
+  /** The places of the last step taken, for tests. */
+  lastPlaces: ReadonlyMap<InstanceId, Rect> = new Map();
   /** Where each card lay on the table as last drawn, and nothing older. */
   readonly #seen = new Map<InstanceId, Rect>();
   /** When each card last struck was, or is to be, hit. */
@@ -238,25 +245,33 @@ export class VillainMotion {
     });
     for (const act of plan.acts) if (act.kind === "lunge" && act.struck) this.#struckAt.set(act.target, now + act.hit);
     this.lastPlan = plan;
-    const places = placesFor(
-      plan,
-      (card) => this.#seen.get(card),
-      (card) =>
-        [...this.#running]
-          .reverse()
-          .find((each) => each.places.has(card))
-          ?.places.get(card),
-      (playerId) => {
-        const hero = landing.game?.players.find((player) => player.playerId === playerId)?.identity.instanceId;
-        return hero ? this.#seen.get(hero) : undefined;
-      },
-    );
+    const seat = landing.model?.perspectiveId;
+    const remembered = this.#memory.get(step);
+    const kept = remembered?.seat === seat ? remembered : undefined;
+    const places =
+      kept?.places ??
+      placesFor(
+        plan,
+        (card) => this.#seen.get(card),
+        (card) =>
+          [...this.#running]
+            .reverse()
+            .find((each) => each.places.has(card))
+            ?.places.get(card),
+        (playerId) => {
+          const hero = landing.game?.players.find((player) => player.playerId === playerId)?.identity.instanceId;
+          return hero ? this.#seen.get(hero) : undefined;
+        },
+      );
+    const before = kept ? kept.before : landing.game;
+    this.#memory.set(step, { seat, places, before });
+    this.lastPlaces = places;
     const running: Running = {
       plan,
       startedAt: now,
       cued: 0,
       slots: this.#slotsFor(plan),
-      before: landing.game,
+      before,
       places,
     };
     this.#running.push(running);
@@ -310,8 +325,15 @@ export class VillainMotion {
     return true;
   }
 
+  /** The table is laid out anew: nothing remembered of where cards lay holds. */
+  forget(): void {
+    this.#memory = new WeakMap();
+    this.lastPlaces = new Map();
+  }
+
   /** Drops everything without asking for a draw: the table being drawn has no loose cards to move on. */
   stop(): void {
+    this.forget();
     this.#spellTint = null;
     if (this.#running.length > 0) this.#drop();
   }

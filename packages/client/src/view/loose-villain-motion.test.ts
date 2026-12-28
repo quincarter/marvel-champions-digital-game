@@ -1,4 +1,5 @@
 import type { GameState, InstanceId, PlayerId } from "@mc/engine";
+import type { GameEvent } from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import { animationSoundCueMs } from "./animation-sounds.js";
 import type { Beat } from "./beats.js";
@@ -536,5 +537,70 @@ describe("how a defeated card sets off", () => {
     expect(defeatPose(lay, 0, 0, 0.3)).toEqual(lay);
     expect(defeatPose(lay, 1, 0, 0.3)).toEqual({ angle: -5, scale: 1.06, shade: 0 });
     expect(defeatPose(lay, 1, 1, 0.3)).toMatchObject({ angle: 0, shade: 0 });
+  });
+});
+
+describe("an attack prevented whole, with a choice opened before the hit closed", () => {
+  /** Ms. Marvel plays Wiggle Room, and Morphogenetics is offered before the hit is over. */
+  const events = (list: readonly object[]) => list as unknown as readonly GameEvent[];
+
+  it("strikes and says Dodged on the first beat told after it closed", async () => {
+    const store = new SessionStore(new LocalEngineHost());
+    await store.start({
+      scenarioId: "rhino",
+      difficulty: "standard",
+      players: [{ starterDeckId: "core-spider-man-justice" }],
+      seed: 1,
+    });
+    const game = store.state.game!;
+    const viewer = game.players[0]!.playerId;
+    const hero = game.players[0]!.identity.instanceId;
+    const enemy = game.villainArea[0]!;
+    const open = appendWalkthrough(
+      emptyWalkthrough(1),
+      events([
+        { type: "stepChanged", to: { phase: "villain", kind: "enemyActivations" } },
+        {
+          type: "attackResolved",
+          enemyInstanceId: enemy,
+          targetInstanceId: hero,
+          baseAtk: 2,
+          boostIcons: 0,
+          defenseReduction: 0,
+          damageDealt: 2,
+        },
+        { type: "framePushed", frameId: "f1", frame: "event" },
+        {
+          type: "triggerEvent",
+          event: { kind: "dealDamage", fromAttack: true, sourceInstanceId: enemy, targetInstanceId: hero },
+          phase: "initiated",
+        },
+        { type: "damagePrevented", targetInstanceId: hero, amount: 2, reason: "effect" },
+      ]),
+      game,
+      viewer,
+      POOL_DEPS,
+    );
+    const before = open.steps.flatMap((step) => step.beats);
+    expect(resolvedBetween(before, 0, before.length, game)).toBeNull();
+
+    const closed = appendWalkthrough(
+      open,
+      events([
+        { type: "framePopped", frameId: "f1", frame: "event" },
+        { type: "firstPlayerChanged", playerId: viewer },
+      ]),
+      game,
+      viewer,
+      POOL_DEPS,
+    );
+    const after = closed.steps.flatMap((step) => step.beats);
+    expect(after.length).toBeGreaterThan(before.length);
+    const activation = resolvedBetween(after, before.length, after.length, game)!;
+    expect(activation).toMatchObject({ target: hero, dodged: true });
+    const said = planVillainMotion(input({ activation, floats: [] }))!.acts.flatMap((act) =>
+      act.kind === "burst" ? [act.text] : [],
+    );
+    expect(said).toEqual(["Dodged!"]);
   });
 });
