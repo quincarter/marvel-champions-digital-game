@@ -352,6 +352,8 @@ export interface BoardDrawContext {
   readonly schemeScroll: SchemeScrollState;
   /** The scroll drag of the sideways row being drawn, for a tap target registered without `makeTapTarget`. */
   readonly rowDrag?: RowDrag;
+  /** Set while a card lying under another is drawn: what lies on it takes no press of its own. */
+  readonly covered?: boolean;
   /**
    * The card keyboard/pad focus is on, when the board holds it and it is one of `ids`. Name only cards this draw lays
    * out differently when focused: each is drawn again in full on a focus step (`view/focus-redraw.ts#focusReader`).

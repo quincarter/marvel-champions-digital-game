@@ -259,7 +259,7 @@ function drawTileLine(
     case "note": {
       const { note } = line;
       drawFootStrip(scene, rect, note.caption, note.urgent ? "threat" : "note", dim, scenarioAreaTag(note));
-      if (note.instanceIds.length === 0) return onScheme;
+      if (note.instanceIds.length === 0 || ctx.covered) return onScheme;
       const open = (): void => ctx.openScenarioArea(note.name);
       return () => addTapTarget(scene, rect, { onTap: open, onInspect: open, ...ctx.rowDrag });
     }
@@ -493,7 +493,7 @@ function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel)
     if (!at) return;
     if (plate.tucked) openTucked(ctx, at, under, id);
     const { area } = plate;
-    if (area === undefined) return;
+    if (area === undefined || ctx.covered) return;
     const open = (): void => ctx.openScenarioArea(area);
     addTapTarget(scene, at, { onTap: open, onInspect: open, ...ctx.rowDrag });
   });

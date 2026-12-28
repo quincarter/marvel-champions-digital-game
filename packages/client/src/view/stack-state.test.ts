@@ -80,6 +80,23 @@ describe("the group that is out", () => {
     expect(state.opened).toBe("enemies");
   });
 
+  it("fans out for a question already standing on a seat's first table", () => {
+    const redraw = vi.fn();
+    const state = new StackState(redraw);
+    const draw = (seat: string) => {
+      state.asks([a, b], seat);
+      state.lies("enemies", [a, b], true);
+    };
+    draw("p1");
+    expect(redraw).toHaveBeenCalledTimes(1);
+    draw("p1");
+    expect(state.opened).toBe("enemies");
+    draw("p2");
+    expect(state.opened).toBeNull();
+    draw("p2");
+    expect(state.opened).toBe("enemies");
+  });
+
   it("does not carry over to the next player's table", () => {
     const { state, draw } = table();
     state.toggle("enemies");

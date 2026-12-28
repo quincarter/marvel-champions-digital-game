@@ -156,6 +156,7 @@ function drawCard(
   const cardCtx: BoardDrawContext = {
     ...ctx,
     ...(drag ? { rowDrag: drag } : {}),
+    ...(front ? {} : { covered: true }),
     makeTapTarget: (target, target_, onTap_, own, onHover, clip, modeTap, host) => {
       // A covered card is one press: what lies on it is pressed once the card is in front.
       if (front || target_ === id)

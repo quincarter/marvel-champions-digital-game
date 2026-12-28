@@ -85,13 +85,17 @@ export class StackState {
   asks(ids: readonly string[] | null, seat: string): void {
     const drawn = this.#drawn;
     this.#drawn = new Map();
-    if (seat !== this.#seat) {
+    const turned = seat !== this.#seat;
+    if (turned) {
       if (this.#seat !== null) this.fold();
       this.#seat = seat;
       this.#question = null;
     }
     const question = ids && ids.length > 0 ? ids.join() : null;
     if (question === this.#question) return;
+    // No table of this seat's has been drawn yet (a game taken up again, a turn handed over): the question waits
+    // for the one about to be.
+    if (turned) return void this.#redraw();
     this.#question = question;
     const wanted = new Map<StackGroup, number>();
     for (const id of ids ?? []) {
