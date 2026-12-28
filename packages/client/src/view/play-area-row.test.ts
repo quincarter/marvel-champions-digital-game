@@ -166,6 +166,15 @@ describe("PlayAreaScroll", () => {
     expect(scroll.neighbor("elsewhere" as InstanceId, 1)).toBeNull();
   });
 
+  test("a card's own place lies on the row, also scrolled, and a tile of it by the hand does not", () => {
+    const scroll = new PlayAreaScroll(() => {});
+    const slot = settle(scroll, 13).slots[3]!;
+    const card = ids(13)[3]!;
+    expect(scroll.lies(card, { ...slot, x: slot.x - 200 })).toBe(true);
+    expect(scroll.lies(card, { ...slot, y: slot.y + slot.height })).toBe(false);
+    expect(scroll.lies("elsewhere" as InstanceId, slot)).toBe(false);
+  });
+
   test("a wheel scroll is kept by the next redraw of the same cards", () => {
     const scroll = new PlayAreaScroll(() => {});
     settle(scroll, 13);
