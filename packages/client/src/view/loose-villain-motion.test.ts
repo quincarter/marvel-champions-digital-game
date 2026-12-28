@@ -390,3 +390,18 @@ describe("a boost card dealt facedown", () => {
     expect(planVillainMotion(input({ ...only, still: true }))).toBeNull();
   });
 });
+
+describe("an attack prevented whole", () => {
+  const prevented: Beat = { id: "0", anchor: id("hero"), text: "PREVENTED", tone: "status" };
+  const words = (over: Partial<VillainMotionInput>) =>
+    planVillainMotion(input(over))!.acts.flatMap((act) => (act.kind === "burst" ? [act.text] : []));
+
+  it("says Dodged where the number would be", () => {
+    expect(words({ floats: [prevented] })).toEqual(["Dodged!"]);
+  });
+
+  it("keeps its word when some damage landed, or nothing lunged", () => {
+    expect(words({ floats: [prevented, hurt] })).toEqual(["PREVENTED", "\u22123"]);
+    expect(words({ floats: [prevented], activation: null })).toEqual(["PREVENTED"]);
+  });
+});

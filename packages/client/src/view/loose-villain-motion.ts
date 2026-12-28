@@ -3,6 +3,7 @@
  * the table drawn before and the table drawn now. Plain data with times from 0; `scenes/board/loose/villain-motion.ts`
  * draws it. The sequence and the pacing are the walkthrough's; this only reads what changed between two of its tables.
  */
+import { t } from "../i18n/translate.js";
 import { animationSoundCueMs, type AnimationSound } from "./animation-sounds.js";
 import { NUMBER_POP_MS } from "./number-pop.js";
 import { cardOf, type GameEvent, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
@@ -157,6 +158,17 @@ function summed(floats: readonly Beat[]): Beat[] {
   return [...seenBy.values()].map((entry) => entry.beat);
 }
 
+/** An attack that was prevented whole says "Dodged!" where its damage number would be. */
+function dodged(floats: readonly Beat[], target: InstanceId): readonly Beat[] {
+  if (floats.some((float) => float.anchor === target && float.tone === "damage")) return floats;
+  const prevented = t("beat.prevented");
+  return floats.map((float) =>
+    float.anchor === target && float.text === prevented
+      ? { ...float, text: t("motion.word.dodged"), tone: "heal" as const }
+      : float,
+  );
+}
+
 /** An attack or a scheme that has just resolved: who went, and at whom. */
 export interface VillainActivation {
   readonly enemy: InstanceId;
@@ -265,7 +277,8 @@ export function planVillainMotion(input: VillainMotionInput): VillainMotionPlan 
     cues.push(heardAt("lunge", at));
   }
   // "RESOLVED" says nothing a player can act on, and on a card mid-phase reads as if something ended.
-  const said = floats.filter((float) => float.text !== "RESOLVED");
+  const told = floats.filter((float) => float.text !== "RESOLVED");
+  const said = lunges && activation.tone === "damage" ? dodged(told, activation.target) : told;
   for (const { anchor, text, tone } of still ? summed(said) : said) {
     // A still text that stands for several, or shares its card with others, is given longer to be read.
     const told = still ? said.filter((float) => float.anchor === anchor).length : 1;

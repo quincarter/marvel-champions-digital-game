@@ -2478,6 +2478,7 @@ export const en = {
   "motion.form.dense": "Dense",
   "motion.word.named": "{name}!",
   "motion.word.defends": "Defends!",
+  "motion.word.dodged": "Dodged!",
   "motion.word.free": "Free!",
   "motion.word.dong": "Dong!",
   "motion.word.click": "Click!",
