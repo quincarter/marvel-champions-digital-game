@@ -39,6 +39,15 @@ export async function openGame(page: Page, query = "unlock=all", seed = 7): Prom
   await keepLayout(page);
   await openApp(page, query);
   await newGame(page, "rhino", seed);
+  // With motion on, the first press while "Round 1, your turn" plays only ends it.
+  await waitFor(
+    () =>
+      page.evaluate(
+        () =>
+          !(window as unknown as { __mcBoardDebug: { openingTurn(): boolean } }).__mcBoardDebug.openingTurn() || null,
+      ),
+    "the first turn's stamp is over",
+  );
 }
 
 export interface Flight {

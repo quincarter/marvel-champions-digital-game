@@ -1889,6 +1889,7 @@ export class BoardScene extends Phaser.Scene {
         lastRemovedReveal: () => this.#motion.tableChanges.lastRemoved,
         // The last motion planned for loose cards, and whether it is still playing (#659).
         looseMotion: () => this.#motion.loose.debug(),
+        openingTurn: () => this.#motion.debugOpeningTurn(),
         // The arrow a hero or an ally is being dragged by, and what it says (#1341).
         dragAim: () => this.#aim?.debug() ?? null,
         // The same arrow where a target is picked on the table.

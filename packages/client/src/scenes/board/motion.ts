@@ -440,6 +440,11 @@ export class BoardMotion {
     };
   }
 
+  /** Debug-only (`__mcBoardDebug.openingTurn`, e2e): the first turn's stamp is up. */
+  debugOpeningTurn(): boolean {
+    return this.#opening !== null;
+  }
+
   /** Debug-only (`__mcBoardDebug.phaseBandLog`, e2e): every band queued so far, whether it was held behind an overlay
    * and whether it has since been on screen. A durable record, so a test need not catch the band mid-flight. */
   debugPhaseBandLog(): readonly PhaseBandLogEntry[] {
