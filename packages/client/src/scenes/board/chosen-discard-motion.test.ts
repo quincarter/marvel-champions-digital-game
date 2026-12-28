@@ -69,9 +69,9 @@ it("looks again while something covers the table", () => {
   expect(motion.has("a" as never)).toBe(true);
 });
 
-it("ends at a press, with the pile as it now is", () => {
-  const { motion } = landed();
-  expect(motion.finish()).toBe(true);
-  expect(motion.heldModel(model(1), true).myPiles.discard).toBe(1);
+it("keeps a card still waiting for the table through a press", () => {
+  const { motion, draw } = landed();
+  draw(false);
   expect(motion.finish()).toBe(false);
+  expect(motion.has("a" as never)).toBe(true);
 });

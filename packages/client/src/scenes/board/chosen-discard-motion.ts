@@ -64,11 +64,14 @@ export class ChosenDiscardMotion {
     this.#shown = null;
   }
 
-  /** A press ends what is playing or waiting to, with every pile as it now is. True when there was any. */
+  /**
+   * A press ends the one playing, with its pile as it now is. One still waiting for the table stays: the press that
+   * gets the villain phase on to where it can be shown must not lose it. True when there was one playing.
+   */
   finish(): boolean {
-    if (this.#entries.length === 0) return false;
+    if (this.#entries[0]?.startedAt == null) return false;
     this.#clearDrawn();
-    this.#entries = [];
+    this.#entries.shift();
     if (this.#redraw) this.#timers.push(this.#scene.time.delayedCall(0, this.#redraw));
     return true;
   }
