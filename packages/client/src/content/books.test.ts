@@ -33,7 +33,7 @@ describe("the rulebooks", () => {
     }
   });
 
-  it("prints the Rules Reference's errata to the campaign rulebooks (RRG v1.8 pp. 66-67)", async () => {
+  it("prints the Rules Reference's errata to the campaign rulebooks (RRG v1.8 pp. 66-67 and 70)", async () => {
     const corrected = async (id: string): Promise<readonly string[]> =>
       (await loadBook(BOOKS.find((book) => book.id === id)!)).flatMap((section) =>
         section.blocks.map((block) => block.text).filter((text) => text.includes("(RRG v1.8 errata.)")),
@@ -41,16 +41,17 @@ describe("the rulebooks", () => {
     expect((await corrected("book:mc16"))[0]).toMatch(/^Expert Campaign Only: When setup ends, in player order/);
     expect((await corrected("book:mc21"))[0]).toContain("When a minion schemes");
     expect((await corrected("book:mc27"))[0]).toMatch(/^During the Resolve Mulligans step/);
+    expect((await corrected("book:mc55"))[0]).toContain("an Avatar of Loki villain or Fading Figment");
   });
 
   it("has a page picture for every all-art page of a campaign rulebook (#446)", async () => {
     for (const book of BOOKS.filter((b) => b.id.startsWith("book:mc"))) {
-      expect(book.pageArtId, book.id).toBeDefined();
       const sections = await loadBook(book);
       for (const section of sections)
         for (const block of section.blocks) {
           if (block.kind !== "illustration") continue;
           expect(block.page, `${book.id}: ${section.title}`).not.toBeNull();
+          expect(book.pageArtId, book.id).toBeDefined();
           const picture = campaignRulebookPageFor(CAMPAIGN_ART, book.pageArtId!, block.page!);
           expect(picture, `${book.id}: ${section.title}`).not.toBeNull();
         }
@@ -74,5 +75,23 @@ describe("the rulebooks", () => {
     expect(titles).toContain("Page 2: NEW KEYWORDS");
     expect(titles).toContain("Page 4");
     expect(titles).not.toContain("Table of Contents");
+  });
+
+  it("keeps the scrambled card pictures out of the scenario packs' rulebooks, which running the converter brings back", async () => {
+    for (const id of ["book:mc55", "book:mc57"]) {
+      // The first section is the book's summary, a quote of our own.
+      const [, ...sections] = await loadBook(BOOKS.find((book) => book.id === id)!);
+      expect(
+        sections.flatMap((section) => (section.blocks.some((block) => block.kind === "quote") ? [section.title] : [])),
+        id,
+      ).toEqual([]);
+    }
+  });
+
+  it("says a rulebook's icons in words, as the Mission guide does", async () => {
+    for (const book of BOOKS.filter(({ id }) => id.startsWith("book:mc"))) {
+      const text = (await loadBook(book)).flatMap((section) => section.blocks.map((block) => block.text)).join(" ");
+      expect(text.match(/\[[a-z_]+\]|iconboost|\( per/), book.id).toBeNull();
+    }
   });
 });

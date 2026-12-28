@@ -29,6 +29,7 @@ import type { ShelfDrillState } from "../../view/shelf-drill.js";
 import type { SetupDraft } from "../../view/setup-draft.js";
 import { unlockCostOf } from "../unlock-confirm.js";
 import { REC_SHELF_ID, deckLockOf, type SeatsBook } from "./seats-book.js";
+import { shownCharacterName } from "../../view/character-names.js";
 
 /** "Precon + Tested": the kinds of deck a multi-deck hero tile stands for, each once. */
 function sourceWordsOf(options: readonly DeckOption[]): string {
@@ -128,7 +129,7 @@ export function heroTileOf(
     tag,
     plate:
       rec && rec.teamUps.length > 0 && !seatedElsewhere && !entry?.isActiveSeat
-        ? t("seats.teamUpWith", { names: rec.teamUps.map((link) => link.partner).join(" + ") })
+        ? t("seats.teamUpWith", { names: rec.teamUps.map((link) => shownCharacterName(link.partner)).join(" + ") })
         : null,
     selected: entry?.isActiveSeat ?? false,
     dim: blockedBy !== null,

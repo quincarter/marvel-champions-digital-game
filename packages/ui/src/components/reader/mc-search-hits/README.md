@@ -14,6 +14,7 @@ A search field over the list of what it found: `mc-search-field` and an `mc-toc`
 | `selected`          | string       | The open hit's key.                        |
 | `empty`             | string       | What it says when nothing matches.         |
 | `search-stop`       | string       | The field's `data-stop` ("search").        |
+| `opens`             | boolean      | Each row ends in a ▸ (`mc-toc`).           |
 
 ## Slots
 

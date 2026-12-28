@@ -9,6 +9,7 @@ A table of contents: a scrolling list of rows, one marked as the open section. A
 | `rows`     | `McTocRow[]` | `{ key, title }`, in order.                               |
 | `selected` | string       | The `key` of the open row (inverted, and `aria-current`). |
 | `empty`    | string       | What it says when there are no rows (translated).         |
+| `opens`    | boolean      | A row leads to a page of its own: each ends in a ▸.       |
 
 ## Events
 

@@ -82,7 +82,7 @@ Welcome to the _Age of Apocalypse_ campaign expansion! This set features two new
 > at least:
 > • 3 – Unus gains retaliate 1.
 > • 6 – Unus gains stalwart.
-> • 9 – Unus gains the [star] icon.
+> • 9 – Unus gains the [amplify] icon.
 > SCH
 > ATK
 > VILLAIN
@@ -252,7 +252,7 @@ When a minion with villainous activates, give it a facedown boost card from the 
 
 The victory display is an out-of-play game area shared by all players. Cards in the victory display follow the standard rules for out-of-play cards. 
 
-# **_AMPLIFY ICON (_** [star] **_)_** 
+# **_AMPLIFY ICON (_** [amplify] **_)_** 
 
 The amplify icon increases the number of boost icons on boost cards. When a boost card is turned faceup **during an enemy activation** , add one additional boost icon to that card for each amplify icon in play. 
 
@@ -421,7 +421,7 @@ While a MISSION side scheme is in play, when a player plays an ally, they must c
 > at least:
 > • 3 – Unus gains retaliate 1.
 > • 6 – Unus gains stalwart.
-> • 9 – Unus gains the [star] icon.
+> • 9 – Unus gains the [amplify] icon.
 > UNUS (1/14) / HIT POINTS 12  Sebastián Guidobono[per_hero] © MARVEL © 2024 FFG 59
 > resolving step one of the villain
 > phase, place 1 threat on Gene Pool.

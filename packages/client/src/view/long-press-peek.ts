@@ -9,6 +9,7 @@
  * regions around that zone (above, below, left, right), preferring above, as the issue asks, whenever a readable card
  * fits there.
  */
+import { HOVER_BASE_LONG_SIDE, HOVER_MIN_GROWTH } from "./card-hover.js";
 import type { FormFactor, Rect } from "./layout.js";
 
 /** Room left between the touch point and the card's bottom edge: a fingertip's pad reaches about this far above it. */
@@ -22,6 +23,10 @@ export const PEEK_MAX_SHARE = 0.8;
 /** Above the finger wins whenever a card at least this share of the screen's height fits there. */
 export const PEEK_ABOVE_SHARE = 0.4;
 export const PEEK_MARGIN = 8;
+/** An upright card's width over its height. */
+const UPRIGHT = 5 / 7;
+/** The shortest upright card a Peek is worth: a hand card grown by `HOVER_MIN_GROWTH`. Smaller cannot be read. */
+export const PEEK_LEAST_HEIGHT = HOVER_BASE_LONG_SIDE * HOVER_MIN_GROWTH;
 
 interface Point {
   readonly x: number;
@@ -93,6 +98,14 @@ export function peekCardSize(point: Point, ratio: number, extra: number, area: R
   const above = fits[0]!;
   if (above.height >= area.height * PEEK_ABOVE_SHARE) return above;
   return fits.reduce((best, size) => (size.height > best.height ? size : best));
+}
+
+/**
+ * Whether a card held at `point` can be shown readably in `area`. False leaves the hold to Inspect, as on a phone whose
+ * docked villain phase leaves only the hand's strip of the table (#1117).
+ */
+export function peekReadable(point: Point, area: Rect): boolean {
+  return peekCardSize(point, UPRIGHT, 0, area).height >= PEEK_LEAST_HEIGHT;
 }
 
 /**

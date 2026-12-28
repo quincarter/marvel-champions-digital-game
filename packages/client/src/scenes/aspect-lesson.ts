@@ -691,7 +691,7 @@ export class AspectLessonScene extends Phaser.Scene {
     this.#hover?.onDraw();
   }
 
-  /** The signature cards on screen now, for the desktop hover popover (the columns scroll without a redraw). */
+  /** The signature cards on screen now, for the mouse hover popover (the columns scroll without a redraw). */
   #hoverCards(): ReadonlyMap<string, HoverCardIdRect> {
     const found = new Map<string, HoverCardIdRect>();
     const host = this.#hosts?.cards;

@@ -97,7 +97,7 @@ export function tableChanges(
   const removals: Removal[] = [];
   if (removed.size > 0 || collected.size > 0) {
     for (const player of previous.players) {
-      // The discard pile too: Balance the Scales (21115b) shuffles it into the deck before it removes half of that. A
+      // The discard pile too: Balance the Scales (21115a) shuffles it into the deck before it removes half of that. A
       // card removed straight out of the discard pile is quiet (`quietRemovalsOf`).
       for (const pile of ["hand", "deck", "discard"] as const) {
         for (const id of player[pile]) {
