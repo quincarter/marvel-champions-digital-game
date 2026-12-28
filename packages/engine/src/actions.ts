@@ -5470,6 +5470,18 @@ function openPickNeeds(
   });
 }
 
+/** Whether every pick of `cost` can be made without `card`, each with cards of its own. */
+export function picksCanSpare(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+  cost: AbilityCost | undefined,
+  card: InstanceId,
+): boolean {
+  return canMeetAll(openPickNeeds(state, deps, sourceId, playerId, cost, new Set(), new Set([card])));
+}
+
 /**
  * The cards to offer for the pick `slot` of a cost asked one pick at a time, after the picks in `choices`: not one an
  * answered pick took, nor one another open pick cannot do without (Stand Together's hero who is both an Avenger and a

@@ -55,6 +55,8 @@ const CLARITY = "31029"; // exhaust this and deal 1 damage to attached character
 const QUICK_QUIP = "52034"; // cost 2; deal 1 damage to a Web-Warrior you control →
 
 const STAND_TOGETHER = "23034"; // cost 4; exhaust an AVENGER character and a GUARDIAN character →
+const SERVE_AND_PROTECT = "47029"; // cost 2; exhaust an X-FORCE character and an X-MEN character →
+const CHILDREN = "49037"; // each X-FACTOR, X-FORCE or X-MEN character you control has all three traits
 const GAMORA = "22002"; // ally, GUARDIAN
 
 const HARD_CALL = "50006"; // cost 2; discard a S.H.I.E.L.D. support you control → deal its printed cost as damage
@@ -255,36 +257,51 @@ describe("The Hard Call discarding the Support Staff that helps pay for it", () 
   });
 });
 
-describe("Stand Together with a hero who is both an Avenger and a Guardian, paid with Organizational Support (#1754)", () => {
-  /** Whether Stand Together is offered on Rhino's attack, holding Organizational Support and 2 other resources. */
-  const offeredWith = (...allies: readonly string[]): boolean => {
-    let state = withTrait(withTrait(rhino(), "AVENGER"), "GUARDIAN");
-    // Room on the main scheme, so the game reaches Rhino's attack.
+describe("an event that exhausts a character of each of two traits, paid with Organizational Support (#1754)", () => {
+  /** Whether `event` is offered in the villain phase to a hero with `traits`, with `inPlay` beside him. */
+  const offered = (
+    event: string,
+    traits: readonly string[],
+    inPlay: readonly string[],
+    others: readonly string[],
+  ): boolean => {
+    let state = traits.reduce(withTrait, rhino());
+    // Room on the main scheme, so the game reaches Rhino's activation.
     state = patchInstance(state, state.mainScheme.instanceId, { threat: 0 });
-    for (const code of allies) state = intoPlay(state, code).state;
-    const held = handOf(state, STAND_TOGETHER, ORG_SUPPORT, CLOAK, SIRYN);
+    for (const code of inPlay) state = intoPlay(state, code).state;
+    const held = handOf(state, event, ORG_SUPPORT, ...others);
     // Nothing to draw at the end of the turn, so the hand stays as it is.
     const players = held.state.players.map((p) => ({ ...p, deck: [], discard: [] }));
     const ended = applyCommand({ ...held.state, players }, endTurn(), DEPS);
     if (!ended.ok) throw new Error(ended.error.message);
-    let offered = false;
+    let seen = false;
     settle(
       ended.state,
       (now) => {
-        offered ||= now.pendingChoice!.options.some((o) => o.optionId.startsWith(`${held.ids[0]}:`));
+        seen ||= now.pendingChoice!.options.some((o) => o.optionId.startsWith(`${held.ids[0]}:`));
         return firstLegal(now);
       },
       (now) => now.round > state.round,
       DEPS,
     );
-    return offered;
+    return seen;
   };
 
-  it("is not offered when Falcon must be the Avenger, so he cannot also be exhausted for the fourth resource", () => {
-    expect(offeredWith(FALCON)).toBe(false);
+  /** Stand Together with a hero who is both an Avenger and a Guardian. */
+  const standTogether = (...allies: readonly string[]): boolean =>
+    offered(STAND_TOGETHER, ["AVENGER", "GUARDIAN"], allies, [CLOAK, DAREDEVIL]);
+
+  it("Stand Together is not offered when Falcon must be the Avenger, so he cannot also be exhausted for the fourth resource", () => {
+    expect(standTogether(FALCON)).toBe(false);
   });
 
-  it("is offered with Gamora too: she and the hero pay the cost, and Falcon the fourth resource", () => {
-    expect(offeredWith(FALCON, GAMORA)).toBe(true);
+  it("Stand Together is offered with Gamora too: she and the hero pay the cost, and Falcon the fourth resource", () => {
+    expect(standTogether(FALCON, GAMORA)).toBe(true);
+  });
+
+  it("Serve and Protect is not offered when both characters fit both parts: both are exhausted either way", () => {
+    // Organizational Support alone is 1 of the 2 resources; Siryn could only add the other by not being exhausted.
+    expect(offered(SERVE_AND_PROTECT, ["X-MEN"], [SIRYN, CHILDREN], [])).toBe(false);
+    expect(offered(SERVE_AND_PROTECT, ["X-MEN"], [SIRYN, CHILDREN], [CLOAK])).toBe(true);
   });
 });
