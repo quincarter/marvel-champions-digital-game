@@ -12,7 +12,10 @@ import type { SceneryOverView } from "./table-scenery.js";
 
 const DRAWN: ReadonlySet<string> = new Set(["Text", "Image", "Sprite", "NineSlice"]);
 
-/** Where a picture shows: `getBounds` takes no notice of its crop, and a tile's art is cut from far more than the tile. */
+/**
+ * Where a picture shows: `getBounds` takes no notice of its crop, and a tile's art is cut from far more than the tile.
+ * A turned card's is rough: its press area counts too.
+ */
 function shownBounds(object: Phaser.GameObjects.Image): Rect {
   const { x, y, width, height } = object.getBounds();
   if (!object.isCropped) return { x, y, width, height };

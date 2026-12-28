@@ -130,6 +130,8 @@ describe("villainBandLayout", () => {
     };
     // The low band over a small landscape table needs that height for the question.
     expect(steps(44, 196)).toBe(false);
+    // An online Epic game's turn, prompt and pod rows push it down.
+    expect(steps(214, 108)).toBe(false);
     expect(steps(563, 461)).toBe(true);
   });
 
