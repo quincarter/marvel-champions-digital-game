@@ -68,6 +68,8 @@ const easeBoth = (p: number): number => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) 
 /** How a card held up comes to the middle and drops away from it. */
 const RISE = cubicBezier(0.2, 0.8, 0.3, 1);
 const DROP = cubicBezier(0.6, 0, 0.8, 0.4);
+/** A card narrowing to its edge, and opening out from it. */
+const CLOSE = cubicBezier(0.6, 0, 1, 0.6);
 const span = (at: number, from: number, to: number): number => clampedProgress(at - from, Math.max(1, to - from));
 
 export function drawSpecial(draw: SpecialDraw, act: SpecialAct): void {
@@ -265,34 +267,34 @@ function changeCard(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }
           );
       });
     } else {
-      // Turning over: the old face narrows to its edge, the new one opens from it.
+      // Turning over: the old face narrows to its edge, lifted, and the new one opens from it and settles.
       showOld &&= t < up - start;
-      const across = stopsAt(t, [
-        [0, 1],
-        [up - start, 0.03],
-      ]);
-      old.setScale(across, 1).setPosition(
-        rest.x,
-        rest.y -
-          stopsAt(t, [
-            [0, 0],
-            [up - start, 14],
-          ]),
-      );
+      const shut = CLOSE(clampedProgress(t, up - start));
+      old.setScale(lerp(1, 0.02, shut), lerp(1, 1.1, shut)).setPosition(rest.x, rest.y - 14 * shut);
       showNext &&= t >= up - start;
-      const open = stopsAt(t, [
-        [up - start, 0.03],
-        [up - start + 250, 1.06],
-        [end - start, 1],
-      ]);
-      next.setScale(open, open > 1 ? open : 1).setPosition(
-        rest.x,
-        rest.y -
-          stopsAt(t, [
-            [up - start, 14],
-            [end - start, 0],
+      const open = RISE(span(t, up - start, end - start));
+      next
+        .setScale(
+          stopsAt(open, [
+            [0, 0.02],
+            [0.6, 1.06],
+            [1, 1],
           ]),
-      );
+          stopsAt(open, [
+            [0, 1.1],
+            [0.6, 1.06],
+            [1, 1],
+          ]),
+        )
+        .setPosition(
+          rest.x,
+          rest.y -
+            stopsAt(open, [
+              [0, 14],
+              [0.6, 14],
+              [1, 0],
+            ]),
+        );
     }
     old.setVisible(showOld);
     next.setVisible(showNext);
@@ -337,17 +339,25 @@ function turn(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "turn" }>): vo
   draw.place((now) => {
     const on = now >= act.start && now < act.end;
     slot.setVisible(on);
-    const half = span(now, act.start, act.turn);
-    old.setVisible(on && now < act.turn).setScale(lerp(1, 0.03, half), lerp(1, 1.12, half));
-    const s = stopsAt(now - act.turn, [
-      [0, 0],
-      [140, 1],
-      [210, 1.2],
-      [320, 1],
-    ]);
+    const shut = CLOSE(span(now, act.start, act.turn));
+    old.setVisible(on && now < act.turn).setScale(lerp(1, 0.02, shut), lerp(1, 1.12, shut));
+    const open = RISE(span(now, act.turn, act.end));
     next
       .setVisible(on && now >= act.turn)
-      .setScale(Math.max(0.03, s), now < act.turn + 140 ? 1.12 : Math.max(1, s))
+      .setScale(
+        stopsAt(open, [
+          [0, 0.02],
+          [0.5, 1.35],
+          [0.7, 1.35],
+          [1, 1],
+        ]),
+        stopsAt(open, [
+          [0, 1.12],
+          [0.5, 1.35],
+          [0.7, 1.35],
+          [1, 1],
+        ]),
+      )
       .setPosition(rest.x, rest.y);
   });
 }
@@ -559,26 +569,39 @@ function washTexture(scene: Phaser.Scene, tint: number, solid: "middle" | "rim")
   return key;
 }
 
+const GLOW = { from: 260, to: 1140 };
 /** A form card's color flies to the hero and bursts over them. */
 function glow(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>, hero: Rect): void {
   const source = draw.rect({ kind: "card", id: act.source! }) ?? hero;
   const from = centerOf(source);
   const to = centerOf(hero);
-  const size = hero.height * 1.6;
+  const size = hero.height * 2.4;
   const light = draw.add(
     draw.scene.add.image(from.x, from.y, washTexture(draw.scene, act.tint, "middle")).setDepth(915),
   );
   draw.place((now) => {
-    const p = span(now, act.start, act.end);
-    const go = easeBoth(clampedProgress(p, 0.6));
+    const p = span(now, act.start + GLOW.from, act.start + GLOW.to);
+    const left = stopsAt(p, [
+      [0, 1],
+      [0.4, 0.4],
+      [0.65, 0],
+    ]);
+    const wide =
+      size *
+      stopsAt(p, [
+        [0, 0.05],
+        [0.4, 0.3],
+        [0.65, 0.9],
+        [1, 1.5],
+      ]);
     light
-      .setVisible(now >= act.start && now < act.end)
-      .setPosition(lerp(from.x, to.x, go), lerp(from.y, to.y, go))
-      .setDisplaySize(size * lerp(0.15, 1.4, p), size * lerp(0.15, 1.4, p))
+      .setVisible(now >= act.start + GLOW.from && now < act.start + GLOW.to)
+      .setPosition(lerp(to.x, from.x, left), lerp(to.y, from.y, left))
+      .setDisplaySize(wide, wide)
       .setAlpha(
         stopsAt(p, [
           [0, 0],
-          [0.2, 0.95],
+          [0.4, 0.95],
           [0.65, 0.9],
           [1, 0],
         ]),

@@ -103,6 +103,10 @@ export interface SpecialInput {
 export const WORD_MS = 1000;
 /** A plain flip stamps the other side's name once that side shows; any other word comes as the new face lands. */
 const FLIP_WORD_AT = 360;
+/** An energy's name waits for its color to reach the hero. */
+const ENERGY_WORD_AT = 520;
+/** A form card turns over, comes forward and settles again; its hero turns as it shows its new side. */
+const FORM_CARD = { turn: 200, total: 820 };
 
 const FORM_TIMES: Record<FormStyle, { readonly turn: number; readonly total: number }> = {
   flip: { turn: 230, total: 650 },
@@ -110,7 +114,7 @@ const FORM_TIMES: Record<FormStyle, { readonly turn: number; readonly total: num
   shrink: { turn: 560, total: 1000 },
   solid: { turn: 620, total: 1670 },
   phase: { turn: 500, total: 1670 },
-  energy: { turn: 520, total: 900 },
+  energy: { turn: 230, total: 650 },
 };
 /** Each change's sounds, and the moment each one is for. */
 const FORM_SOUNDS: Record<FormStyle, readonly (readonly [AnimationSound, number])[]> = {
@@ -369,7 +373,7 @@ export function planSpecialMoves(
       if (!shows(event.playerId)) continue;
       const face = input.identity(event.playerId);
       const card = event.instanceId;
-      const times = FORM_TIMES.flip;
+      const times = FORM_CARD;
       const style =
         event.formType === "energy" ? "energy" : event.formType === "mass" ? MASS_FORMS[event.formName] : undefined;
       found.push({
@@ -454,7 +458,7 @@ function formAct(
   source: InstanceId | null,
 ): Found {
   const times = FORM_TIMES[style];
-  const wordAt = style === "flip" ? FLIP_WORD_AT : times.turn;
+  const wordAt = style === "flip" ? FLIP_WORD_AT : style === "energy" ? ENERGY_WORD_AT : times.turn;
   return {
     face: { key: `form:${card}`, plain: style === "flip" },
     on: card,
