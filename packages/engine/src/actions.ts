@@ -1880,6 +1880,19 @@ const cardsPaidWith = (before: GameState, after: GameState): readonly InstanceId
   return [...inPlay, ...before.players.flatMap((p) => p.hand).filter((id) => !still.has(id))];
 };
 
+/**
+ * The resource abilities (`resourceAbilityKey`) `playerId` can use in `now` but no longer in `after`, once costs are
+ * paid: one whose last counter pays them, though its card is not taken (`cardsPaidWith`).
+ */
+const resourcesUsedUp = (now: Ctx, after: Ctx, playerId: PlayerId, taken: readonly InstanceId[]): readonly string[] => {
+  const usable = (ctx: Ctx) =>
+    paymentOptions(ctx, playerId, null, null, false, new Set(taken)).map((option) =>
+      resourceAbilityKey(option.optionId),
+    );
+  const left = new Set(usable(after));
+  return [...new Set(usable(now))].filter((key) => key.startsWith("ability:") && !left.has(key));
+};
+
 /** No card taken: a payment for something whose own cost takes no card in play. */
 const NONE_TAKEN: ReadonlySet<InstanceId> = new Set();
 
@@ -2993,6 +3006,9 @@ export function paymentOptions(
   return options;
 }
 
+/** A payment option's id without the picks it names (`ability:<card>:<ability>`): which resource ability it uses. */
+export const resourceAbilityKey = (optionId: string): string => optionId.split("@")[0] ?? optionId;
+
 /**
  * Option ids name payment entries: "hand:<id>", "hand:<id>:<abilityId>" for a card spent with its own "When you spend
  * this card" ability (`spentCardOptionId`), "ability:<id>:<abilityId>", "ability:<id>:<abilityId>:<n>" for the
@@ -3977,7 +3993,9 @@ export function selectCost(
       return { code: "invalid_choice", message: `choose a cost branch from 0 to ${either.length - 1}` };
     }
     if (index === undefined) {
-      const payable = either.findIndex((_, i) => {
+      // The first branch that can be paid, one that takes no card the payment already uses (`reserved`) if there is one.
+      let payable = -1;
+      for (const i of either.keys()) {
         const concrete = selectCost(
           state,
           deps,
@@ -3989,11 +4007,13 @@ export function selectCost(
           reserved,
           event,
         );
-        return (
-          !isFault(concrete) &&
-          !isFault(planCost(state, deps, sourceId, playerId, concrete.cost, choices, reserved, {}, event))
-        );
-      });
+        if (isFault(concrete)) continue;
+        const plan = planCost(state, deps, sourceId, playerId, concrete.cost, choices, reserved, {}, event);
+        if (isFault(plan)) continue;
+        const clear = !(plan.spentInPlay ?? []).some((id) => reserved.has(id));
+        if (clear || payable < 0) payable = i;
+        if (clear) break;
+      }
       index = payable < 0 ? 0 : payable;
     }
     chosen = branchCost(index);
@@ -9891,7 +9911,8 @@ function basicThwartWith(
         return engineError("no_valid_target", "you cannot pay the additional cost to thwart that scheme", command);
       }
       const taken = cardsPaidWith(ctx.state, afterOwnCosts.state);
-      askBasicThwartCost(ctx, command, schemeIds, cost, taken, by.instructed === true, termsOf(by));
+      const usedUp = resourcesUsedUp(ctx, afterOwnCosts, command.playerId, taken);
+      askBasicThwartCost(ctx, command, schemeIds, cost, { taken, usedUp }, by.instructed === true, termsOf(by));
       return null;
     }
   }

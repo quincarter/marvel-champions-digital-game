@@ -181,8 +181,11 @@ export function askBasicThwartCost(
   command: BasicThwart,
   schemeIds: readonly InstanceId[],
   cost: ThwartCost,
-  /** The cards the thwart's own costs take once this one is paid (`cardsPaidWith`), the thwarter's exhaust included. */
-  taken: readonly InstanceId[],
+  /**
+   * What the thwart's own costs, paid once this one is, leave out of it: the cards they take (`cardsPaidWith`), the
+   * thwarter's exhaust included, and the resource abilities they leave unusable (`resourcesUsedUp`).
+   */
+  own: { readonly taken: readonly InstanceId[]; readonly usedUp: readonly string[] },
   /** The thwart is one a card's effect has the player make (`EffectSpec basicPowerBy`, docs/phase7-wave8.md §3.64). */
   instructed = false,
   /** That effect's `BasicPowerTerms`, kept for the thwart made once the cost is paid (§H3.14). */
@@ -218,7 +221,8 @@ export function askBasicThwartCost(
           player: { kind: "controller" },
           resources: cost.resources,
           bind: "thwartCost",
-          ...(taken.length > 0 ? { taken } : {}),
+          ...(own.taken.length > 0 ? { taken: own.taken } : {}),
+          ...(own.usedUp.length > 0 ? { usedUp: own.usedUp } : {}),
         },
         ...(damage.length > 0
           ? [

@@ -31,6 +31,7 @@ import {
   isPriceFault as isFault,
   isSeparateDeckPlayFrom,
   paymentSheetOptions,
+  resourceAbilityKey,
   paymentsFromOptionIds,
   payPayment,
   cardsTakenBy,
@@ -4258,7 +4259,11 @@ function executeSpendResources(
     });
   const taken = new Set(effect.taken ?? []);
   if (frame.answer === null) {
-    const options = playerId ? paymentSheetOptions(ctx, playerId, null, null, taken) : [];
+    const options = playerId
+      ? paymentSheetOptions(ctx, playerId, null, null, taken).filter(
+          (option) => !effect.usedUp?.includes(resourceAbilityKey(option.optionId)),
+        )
+      : [];
     if (!playerId || options.length === 0 || times <= 0) return finish(false);
     const required = effect.required === true;
     if (required && !requiredSpendPayable(ctx, effect, context)) return finish(false);

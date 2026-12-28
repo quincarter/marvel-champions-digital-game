@@ -4247,6 +4247,8 @@ export type EffectSpec =
        * costs are paid with (RRG 1.8 "Cost", p. 13; "Exhausted", p. 19). Set by the engine; no card's text asks for it.
        */
       readonly taken?: readonly InstanceId[];
+      /** Resource abilities (`resourceAbilityKey`) not offered for the same reason: their last counter pays it. */
+      readonly usedUp?: readonly string[];
     }
   /**
    * "You may place any number of ratings counters on The Champion to reduce this damage by 1 for each counter placed

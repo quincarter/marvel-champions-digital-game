@@ -102,9 +102,14 @@ export function planFormChangeCosts(
   const picks: (readonly InstanceId[])[] = [];
   const asks: EachPlayerDiscardAsk[] = [];
   let requirement: ResolvedRequirement = combineRequirements(0, 0);
+  const taken = new Set<InstanceId>();
   for (const { sourceInstanceId, cost } of costs) {
     const plan = planCost(ctx.state, ctx.deps, sourceInstanceId, playerId, cost, costChoices, reserved);
     if (isFault(plan)) return plan;
+    for (const id of plan.spentInPlay ?? []) {
+      if (taken.has(id)) return { code: "invalid_choice", message: "one card cannot pay two costs" };
+      taken.add(id);
+    }
     planned.push(plan);
     requirement = combineRequirements(requirement, plan.requirement);
     // The cards this cost discards from hand, kept from the costs after it.
@@ -127,7 +132,7 @@ export function planFormChangeCosts(
       ? { ...plan, drawSpares: others }
       : plan;
   });
-  const pool = priceOf(ctx, playerId, payment, null, null, new Set(plans.flatMap((plan) => plan.spentInPlay ?? [])));
+  const pool = priceOf(ctx, playerId, payment, null, null, taken);
   if (isFault(pool)) return pool;
   // The status cards every cost and the payment's resource abilities give, checked for room together (#1235).
   const statuses = statusCostsTogetherFault(

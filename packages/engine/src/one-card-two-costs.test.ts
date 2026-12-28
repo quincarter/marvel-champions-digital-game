@@ -237,6 +237,38 @@ const BURNER = stubSupport({
   keywords: [{ name: "uses", count: 2, counterType: "fuel" }],
   abilities: [FUEL_RESOURCE.ref],
 });
+/** "Action: Either exhaust a gem you control or take 1 damage, and spend [physical] → …". */
+const SWITCH_ACTION = stubAbility(
+  "switch.action",
+  def({
+    trigger: { kind: "action" },
+    cost: {
+      either: [
+        { exhaustCards: { slot: "gem", query: { trait: trait("Gem"), controller: "you" }, min: 1, max: 1 } },
+        { damageSelf: 1 },
+      ],
+      resources: { generic: 0, physical: 1, mental: 0, energy: 0 },
+    },
+    effects: [mark],
+  }),
+);
+const SWITCH = stubSupport({ id: "switch", cost: 0, abilities: [SWITCH_ACTION.ref] });
+/** "As an additional cost to change form, exhaust your identity." */
+const shackle = (id: string) =>
+  stubAbility(
+    `${id}.constant`,
+    def({
+      trigger: {
+        kind: "constant",
+        rules: [{ kind: "formChangeCost", player: you, cost: { exhaustIdentity: true } }],
+      },
+      effects: [],
+    }),
+  );
+const CUFFED = shackle("cuffs");
+const CHAINED = shackle("chains");
+const CUFFS = stubSupport({ id: "cuffs", cost: 0, abilities: [CUFFED.ref] });
+const CHAINS = stubSupport({ id: "chains", cost: 0, abilities: [CHAINED.ref] });
 const VAULT = stubSupport({ id: "vault", cost: 0, abilities: [VAULT_ACTION.ref] });
 const DISCOUNT = stubSupport({ id: "discount", cost: 0, abilities: [DISCOUNT_INTERRUPT.ref] });
 const HOIST = stubSupport({ id: "hoist", cost: 0, abilities: [HOIST_RESOURCE.ref] });
@@ -264,6 +296,9 @@ const deps: EngineDeps = depsOf(
   SELF_PAY_RESOURCE,
   DISCOUNT_INTERRUPT,
   VAULT_ACTION,
+  SWITCH_ACTION,
+  CUFFED,
+  CHAINED,
   FUEL_RESOURCE,
   SCRAP_ACTION,
   RED,
@@ -281,7 +316,24 @@ const deps: EngineDeps = depsOf(
   LEASH,
 );
 const ALLIES = [LEAD, LISTENER, LEASHED, CRANE, HELPER];
-const SUPPORTS = [SELF_PAY, DISCOUNT, BURNER, VAULT, RUBY, GARNET, PEARL, OPAL, WINCH, HOIST, GRIM, WALL, RADIO];
+const SUPPORTS = [
+  SELF_PAY,
+  DISCOUNT,
+  BURNER,
+  SWITCH,
+  CUFFS,
+  CHAINS,
+  VAULT,
+  RUBY,
+  GARNET,
+  PEARL,
+  OPAL,
+  WINCH,
+  HOIST,
+  GRIM,
+  WALL,
+  RADIO,
+];
 const HAND = [RALLY, CHEER, CHEAP, SCRAP];
 
 interface Table {
@@ -492,6 +544,23 @@ describe("an event that discards the card whose counter pays for it", () => {
   });
 });
 
+describe("an either/or cost whose command names no branch", () => {
+  it("takes the branch that leaves the card paying for it alone", () => {
+    const t = table(LEAD, false, { resource: SWITCH, extra: [RUBY] });
+    const ruby = Object.values(t.state.instances).find((i) => i.cardId === RUBY.id && i.controllerId === P1)!;
+    const use = (branch?: number): Command => ({
+      type: "useAbility",
+      playerId: P1,
+      cardInstanceId: t.winch,
+      abilityId: SWITCH_ACTION.ref.id,
+      payment: [{ ability: { instanceId: ruby.instanceId, abilityId: RED.ref.id } }],
+      ...(branch === undefined ? {} : { costSelection: { branch } }),
+    });
+    expect(refusal(t, use(0))).toMatch(/two costs/);
+    expect(done(run(t, use()).state)).toBe(1);
+  });
+});
+
 describe("a play cost reduction that discards a card", () => {
   it("cannot discard the support that exhausts to pay for the play", () => {
     const t = table(LEAD, true, { card: CHEAP, resource: SELF_PAY, extra: [DISCOUNT] });
@@ -695,6 +764,27 @@ describe("a basic power whose additional cost is a resource", () => {
     }
   });
 
+  it.each([
+    [1, false],
+    [2, true],
+  ])("nor is a counter the ally's own tax needs offered: with %i, %s", (fuel, offered) => {
+    const t = table(LEAD, false, { scheme: TOLL_SCHEME, alsoScheme: TAX_SCHEME, card: CHEAP, resource: BURNER });
+    const burner = { ...mustInstance(t.state, t.winch), counters: { fuel } };
+    const fueled = { ...t, state: { ...t.state, instances: { ...t.state.instances, [t.winch]: burner } } };
+    const byBurner = `ability:${t.winch}:${FUEL_RESOURCE.ref.id}`;
+    const { payments, state } = run(fueled, {
+      type: "basicThwart",
+      playerId: P1,
+      thwarterInstanceId: t.lead,
+      schemeInstanceId: t.scheme!,
+      payment: [{ ability: { instanceId: t.winch, abilityId: FUEL_RESOURCE.ref.id } }],
+    });
+    expect(payments).toHaveLength(1);
+    expect(payments[0]).toContain(`hand:${t.card}`);
+    expect(payments[0]!.includes(byBurner)).toBe(offered);
+    expect(mustInstance(state, t.scheme!).threat).toBe(4);
+  });
+
   it("nor to cover that thwart's payment when it ends up short", () => {
     // Grim Resolve pays first; the Wall prevents its damage, so its resource is lost and a cover is asked for.
     const thwartWith = (two: boolean) => {
@@ -740,5 +830,13 @@ describe("a change of form that exhausts an ally and asks for a resource", () =>
     const t = table(LEASHED, true);
     expect(refusal(t, change([winching(t, t.lead)]))).toMatch(/two costs/);
     expect(legalFor(t, isChange)?.example).toEqual(change([winching(t, t.helper!)]));
+  });
+
+  it("cannot pay two such costs with one exhaust of the hero", () => {
+    const one = table(LEAD, false, { extra: [CUFFS] });
+    expect(refusal(one, change([]))).toBe("");
+    const both = table(LEAD, false, { extra: [CUFFS, CHAINS] });
+    expect(refusal(both, change([]))).toMatch(/two costs/);
+    expect(legalFor(both, isChange)).toBeUndefined();
   });
 });
