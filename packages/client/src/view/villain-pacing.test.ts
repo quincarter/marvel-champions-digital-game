@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { RoomVillainCursor } from "../live/room-state.js";
 import {
+  boostSpotlightShows,
+  BoostStandDowns,
   cursorFor,
   cursorToSend,
   followPlan,
@@ -142,5 +144,29 @@ describe("a guest's screen after a reconnect (#1017)", () => {
     expect(someoneArrived([host, ava("g1")], [host])).toBe(false);
     // A watcher coming and going says nothing new.
     expect(someoneArrived([host], [host, { id: "w1", seats: [] }])).toBe(false);
+  });
+});
+
+describe("whether a card's spotlight plays", () => {
+  const watching = { mode: "auto", reducedMotion: false };
+
+  it("plays only with its setting on, motion to show and the player watching", () => {
+    expect(boostSpotlightShows(watching)).toBe(true);
+    expect(boostSpotlightShows({ ...watching, mode: "off" })).toBe(false);
+    for (const reason of ["reducedMotion", "review", "replay", "following", "logView", "hidden"] as const) {
+      expect(boostSpotlightShows({ ...watching, [reason]: true }), reason).toBe(false);
+    }
+  });
+});
+
+describe("a boost card its spotlight stood down for", () => {
+  it("is not left to the spotlight while its window is open, nor once it is answered", () => {
+    const standDowns = new BoostStandDowns();
+    expect(standDowns.shows("card", true, "card")).toBe(false);
+    standDowns.stoodDown("card");
+    expect(standDowns.shows("card", true, undefined)).toBe(false);
+    expect(standDowns.shows("other", true, undefined)).toBe(true);
+    standDowns.forget();
+    expect(standDowns.shows("card", true, undefined)).toBe(true);
   });
 });
