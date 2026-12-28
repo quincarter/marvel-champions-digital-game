@@ -307,7 +307,7 @@ import { statusCancelAllowed } from "./status-cancel-confirm.js";
 import { artOf } from "../view/targeting-panel.js";
 import { AwayCards } from "./players-pick/away.js";
 import { drawPlayerStage, type PlayerStage } from "./players-pick/stage.js";
-import { PLAYER_RETURN_SCENE, PlayerReturnScene, type ReturningCard } from "./players-pick/return-flight.js";
+import type { ReturningCard } from "./players-pick/return-flight.js";
 import {
   playerPickArea,
   playerPickConfirmLabel,
@@ -315,6 +315,8 @@ import {
   playerPickLayout,
   NARROW_CAPTION,
   PICK_ART_WAIT_MS,
+  PICK_BAND_WAIT_MS,
+  PICK_SETTLE_MS,
   playerPickNeed,
   playerPickOf,
   playerPickReturnOrder,
@@ -536,7 +538,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     // Under the boost spotlight over the table (#1404) too: a decision the attack opened (Drax's response) or one a
     // followed host opened while a card waits for a press takes no pointer until it has played (its keys and pad wait
     // through `binding.blocked`).
-    const covered = this.#covered() || this.scene.isActive(SCENES.turnBoostSpotlight);
+    const covered = this.#hidden();
     if (covered) {
       this.input.enabled = false;
       this.sys.setVisible(false);
@@ -547,7 +549,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#wasCovered = covered;
     // Hidden under another screen the cards are not away from the table.
     if (covered) this.#away.release();
-    else this.#posePlayers();
+    else this.#posePlayers(time);
     const state = this.#sessionState();
     const pending = state.game?.pendingChoice;
     const pendingChoiceId = pending ? choiceSheetKey(shownChoiceOf(pending, state.game)) : null;
@@ -581,6 +583,11 @@ export class ChoiceOverlay extends Phaser.Scene {
   #hover: HoverPreview | null = null;
   /** Option cards drawn inside the scrolling grid: their noted rects move with its scroll. */
   #hoverScrolled = new Set<InstanceId>();
+
+  /** Under the villain phase, or under the boost spotlight over the table (#1404). */
+  #hidden(): boolean {
+    return this.#covered() || this.scene.isActive(SCENES.turnBoostSpotlight);
+  }
 
   /** True while the villain-phase walkthrough is drawn over this sheet to answer the decision itself. */
   #covered(): boolean {
@@ -1243,6 +1250,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     // A pick of players on a table of loose cards is made on their hero cards, flown out over the table (#659).
     const players = this.#playersAsked(choice);
     if (players) {
+      // A question the table was asking is over: its cards, keys and words go with it.
+      this.#onTable = null;
+      boardScene?.dropTableAsk();
       this.#drawPlayersQuestion(players, choice, state.game, key!, width, height);
       return;
     }
@@ -2318,9 +2328,11 @@ export class ChoiceOverlay extends Phaser.Scene {
     });
     if (this.#playersFlight?.key !== key) {
       const from = seats.map(({ panel }) => [panel.instanceId, board.drawnCard(panel.instanceId).rect] as const);
+      // Cards still on their way home give way to the new question's own.
+      this.scene.stop(SCENES.playersPickReturn);
       this.#playersFlight = { key, startedAt: null, from: new Map(from), stamped: this.#selected };
       this.#playersShown = null;
-    } else if (this.#playersFlight.stamped !== this.#selected) {
+    } else if (!sameSelection(this.#playersFlight.stamped, this.#selected)) {
       this.#landPlayers();
     }
     const flight = this.#playersFlight;
@@ -2376,10 +2388,13 @@ export class ChoiceOverlay extends Phaser.Scene {
       flight.startedAt = -Infinity;
       this.#toggle(optionId, choice.maxSelections);
     };
+    // Over the phase with the full screen (no room to dock), looking at the table is the phase's to do (#231).
+    const host = dock ? null : choiceSheetHost();
+    const aside = (): void => (host?.peek ? host.peek() : this.#setPeek(key));
     const look = (index: number): void => {
       if (!answers()) return;
       appSession().store.peekAtSeat(seats[index]!.option.playerId);
-      this.#setPeek(key);
+      aside();
     };
 
     const onStage = seats.map(({ option, player, panel }, index) => {
@@ -2400,7 +2415,13 @@ export class ChoiceOverlay extends Phaser.Scene {
           : option.playerId === session.perspectiveId
             ? `${nameOf(option.playerId)} · ${t("playerPick.you")}`
             : nameOf(option.playerId),
-        health: [form, panel.hp ? t("board.note.hp", panel.hp) : null].filter(Boolean).join(" · "),
+        health: [
+          player.sittingOut ? t("board.seat.sittingOut") : player.eliminated ? t("board.seat.eliminated") : null,
+          form,
+          panel.hp ? t("board.note.hp", panel.hp) : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
         minions: minions.map((id) => ({ id, art: artOf(game, id) })),
         minionWords: minions.length > 0 ? tPlural("playerPick.minions", minions.length) : "",
         note: prevented.get(option.optionId)?.note ?? null,
@@ -2454,10 +2475,11 @@ export class ChoiceOverlay extends Phaser.Scene {
         },
         decline,
         back,
+        // Docked, the phase offers no HIDE of its own for this question: the peek is here at every size.
         peek:
-          formFactor === "desktop"
+          formFactor === "desktop" && !dock && !host?.peek
             ? null
-            : { label: choicePeekLabel(small), onClick: () => void (answers() && this.#setPeek(key)) },
+            : { label: choicePeekLabel(small), onClick: () => void (answers() && aside()) },
         placed: (rects) => {
           if (rects.confirm) this.#focusRects.set(choiceFocusKey({ kind: "confirm" }), rects.confirm);
           if (rects.decline) this.#focusRects.set(choiceFocusKey({ kind: "decline" }), rects.decline);
@@ -2469,7 +2491,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       push: (button) => this.#buttons.push(button),
       hint: (button, ids) => void (this.#glyphsFit() && this.#hints.button(button, ids, "ink")),
     });
-    this.#padPeek = () => this.#setPeek(key);
+    this.#padPeek = aside;
     this.#drawnBackOut = wayOut?.target ?? null;
     this.#heldSource = source;
 
@@ -2500,37 +2522,51 @@ export class ChoiceOverlay extends Phaser.Scene {
         home: each.from,
       })),
     };
+    // A draw that follows an answer (another sheet's, or a refused one) takes input again, as every draw does.
+    this.#motion.enter(this, { scrim: [scrim], panels: [] });
     this.#posePlayers();
     this.#drawFocusRing();
   }
 
-  /** The flight's frame: the cards where they are by now, and their places on the table left bare. */
-  #posePlayers(): void {
+  /**
+   * The flight's frame: the cards where they are by now, and their places on the table left bare. The flight only sets
+   * off on a frame (`frame`): a sheet just launched has no clock of its own yet as it draws, and a flight counted from a
+   * stale one would be over before it was seen.
+   */
+  #posePlayers(frame?: number): void {
     const players = this.#players;
     const board = this.#boardScene();
     const flight = this.#playersFlight;
     if (!players || !board || !flight || this.#motion.leaving) return;
     const placeNow = (id: InstanceId): Rect | null => board.drawnCard(id).rect;
-    if (this.#covered()) return void players.stage.pose(0, placeNow);
+    if (this.#hidden()) return void players.stage.pose(0, placeNow);
     if (flight.startedAt === null) {
-      flight.askedAt ??= this.time.now;
-      if (!players.stage.artReady() && this.time.now - flight.askedAt < PICK_ART_WAIT_MS) return players.stage.wait();
-      flight.startedAt = this.time.now;
+      if (frame === undefined) return players.stage.wait();
+      flight.askedAt ??= frame;
+      const waited = frame - flight.askedAt;
+      // The band crossing the table finishes first, and each card's picture is in: none flies blank.
+      const early =
+        // A moment first: a band that comes with the question is put up as the table hears of it.
+        waited < PICK_SETTLE_MS ||
+        (board.phaseBandShowing() && waited < PICK_BAND_WAIT_MS) ||
+        (!players.stage.artReady() && waited < PICK_ART_WAIT_MS);
+      if (early && !appSession().settings.reducedMotion) return players.stage.wait();
+      flight.startedAt = frame;
     }
     this.#keepPlayersAway();
-    players.stage.pose(this.time.now - flight.startedAt, placeNow);
+    players.stage.pose((frame ?? this.time.now) - flight.startedAt, placeNow);
   }
 
   /** A press while the cards are on their way lands them at once, and still does what it was pressed for. */
   #landPlayers(): void {
     const flight = this.#playersFlight;
-    if (flight && flight.startedAt !== null) flight.startedAt = -Infinity;
+    if (flight && !this.#hidden()) flight.startedAt = -Infinity;
   }
 
   /** Runs after the table has drawn and before the screen is painted, so a table drawn again never shows one twice. */
   #keepPlayersAway(): void {
     const board = this.#boardScene();
-    if (!this.#players || !board || this.#motion.leaving || this.#covered()) return;
+    if (!this.#players || !board || this.#motion.leaving || this.#hidden()) return;
     // Not yet on their way: the table still draws them.
     if (this.#playersFlight?.startedAt === null) return;
     this.#away.keep(
@@ -2539,12 +2575,18 @@ export class ChoiceOverlay extends Phaser.Scene {
     );
   }
 
-  /** The answer is in: the picked cards pop and every card flies home, in a scene that outlives this one. */
-  #sendPlayersHome(selected: readonly string[]): void {
+  /**
+   * The answer is sent: the picked cards pop, and fly home once it is accepted, in a scene that outlives this one. The
+   * returned function says which way it went.
+   */
+  #sendPlayersHome(selected: readonly string[]): ((accepted: boolean) => void) | null {
     const players = this.#players;
     const pending = this.#sessionState().game?.pendingChoice;
     const pick = pending ? playerPickOf(pending) : null;
-    if (!players || !pick || appSession().settings.reducedMotion) return this.#endPlayers();
+    if (!players || !pick || appSession().settings.reducedMotion) {
+      this.#endPlayers();
+      return null;
+    }
     const cards = playerPickReturnOrder(pick, selected).map((optionId): ReturningCard => {
       const index = pick.options.findIndex((option) => option.optionId === optionId);
       const order = selected.indexOf(optionId);
@@ -2558,9 +2600,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     players.stage.hideCards();
     this.#endPlayers();
     this.#playersFlight = null;
-    if (!this.scene.manager.keys[PLAYER_RETURN_SCENE]) this.scene.add(PLAYER_RETURN_SCENE, PlayerReturnScene, false);
-    this.scene.launch(PLAYER_RETURN_SCENE, { cards });
-    this.scene.moveAbove(SCENES.choice, PLAYER_RETURN_SCENE);
+    let answer: (accepted: boolean) => void = () => {};
+    const accepted = new Promise<boolean>((resolve) => (answer = resolve));
+    this.scene.launch(SCENES.playersPickReturn, { cards, accepted });
+    return answer;
   }
 
   /** The decision as the table asks it now (`BoardScene.askOnTable`), or null while this scene draws it. */
@@ -5674,7 +5717,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     // A stunned hero's Counter-Punch is paid for and cancelled whole: ask first (#1591). The sheet stays on a back-out.
     if (!this.#localNow() && !(await statusCancelAllowed(this, selected))) return;
     if (this.#motion.leaving) return;
-    if (this.#players) this.#sendPlayersHome(selected);
+    const home = this.#players ? this.#sendPlayersHome(selected) : null;
     // Fade the moment the answer is sent, not once the store update lands —
     // dispatch is a round trip through the worker, so this runs while the
     // engine is still answering. If the Board stops this scene mid-fade
@@ -5694,6 +5737,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     // The store issues this as the player the engine named, not as "the human".
     const answered = this.#sessionState().game?.pendingChoice;
     const accepted = await appSession().store.resolveChoice(selected);
+    home?.(accepted);
     if (accepted && answered && isBreakChoice(answered)) clearBreakStart();
     if (!accepted) {
       // Rejected: the sheet is still the live way to answer this choice, so
@@ -5729,6 +5773,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
   }
 }
+
+const sameSelection = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((id, index) => id === b[index]);
 
 /**
  * The choice as the sheet draws it (`view/divide-sheet.ts`, `view/typed-spend.ts`, `view/spend-choice.ts`); answers

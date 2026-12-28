@@ -336,6 +336,7 @@ import {
 } from "../ui/card-hover-preview.js";
 import { villainHoverArea } from "../view/card-hover.js";
 import { slideOffset, villainSlideEdge, type SlideEdge, type VillainReview } from "../view/villain-review.js";
+import { playerPickOf } from "../view/player-pick.js";
 import { setChoiceDock, setChoiceSheetHost, type ChoiceSheetHost } from "../view/choice-dock.js";
 import {
   decisionOptionIsCard,
@@ -3050,6 +3051,14 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     }
     const tuck = (): void => (kind === "tab" ? this.#setPeeking(true) : this.#setHidden(true));
     const expand = (): void => this.#expandDecision(choiceId);
+    // A pick of players is made on the hero cards over the table (#659), which has its own View table and peek; a
+    // full-screen EXPAND would cover them with no way back, so neither control is drawn.
+    if (this.#picksPlayersOnTheTable()) {
+      this.#decisionDock = layout.sheet;
+      if (__MC_TEST_HOOKS__) this.#noteDockDebug(panel, layout.sheet, null, null);
+      this.#motion.enter(this, { scrim: [], panels: [] });
+      return;
+    }
     this.#padPeek = tuck;
     this.#padExpand = expand;
     this.#pushHinted(
@@ -3087,18 +3096,26 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       ]),
     );
     this.#decisionDock = layout.sheet;
-    if (__MC_TEST_HOOKS__) {
-      (window as unknown as { __mcVillainPhaseDebug?: unknown }).__mcVillainPhaseDebug = {
-        continueRect: () => null,
-        skipRect: () => null,
-        panelRect: () => panel,
-        presentation: () => this.#presentation,
-        expandRect: () => layout.expand,
-        tuckRect: () => layout.tuck,
-        decisionDockRect: () => layout.sheet,
-      };
-    }
+    if (__MC_TEST_HOOKS__) this.#noteDockDebug(panel, layout.sheet, layout.expand, layout.tuck);
     this.#motion.enter(this, { scrim: [], panels: [] });
+  }
+
+  #noteDockDebug(panel: Rect, sheet: Rect, expand: Rect | null, tuck: Rect | null): void {
+    (window as unknown as { __mcVillainPhaseDebug?: unknown }).__mcVillainPhaseDebug = {
+      continueRect: () => null,
+      skipRect: () => null,
+      panelRect: () => panel,
+      presentation: () => this.#presentation,
+      expandRect: () => expand,
+      tuckRect: () => tuck,
+      decisionDockRect: () => sheet,
+    };
+  }
+
+  /** True where the choice sheet asks the pending pick of players on the hero cards (`view/player-pick.ts`). */
+  #picksPlayersOnTheTable(): boolean {
+    const choice = this.#latest?.game?.pendingChoice;
+    return !!choice && this.#boardScene()?.looseCardsShown() === true && playerPickOf(choice) !== null;
   }
 
   /** Hands the choice sheet this draw's dock, or takes it back; an open sheet redraws when it moves. */

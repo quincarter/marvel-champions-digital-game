@@ -7,13 +7,12 @@
 import Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
 import { cardArt } from "../../art/card-art.js";
+import { appSession } from "../../session.js";
 import type { Rect } from "../../view/layout.js";
 import { cardWithin, homePose, PICK_FLIGHT_MS, PICK_STAGGER_MS, popScale, popsMs } from "../../view/player-pick.js";
 import { SCENES } from "../keys.js";
 import { AwayCards, type DrawnOnTable } from "./away.js";
 import { drawPlayerCard, type DrawnPlayerCard, type PlayerCardFace } from "./card.js";
-
-export const PLAYER_RETURN_SCENE = "PlayersPickReturn";
 
 /** One card to send home, listed in the order they leave. */
 export interface ReturningCard extends PlayerCardFace {
@@ -31,28 +30,44 @@ interface Flying {
   readonly of: ReturningCard;
 }
 
+export interface PlayerReturnData {
+  readonly cards: readonly ReturningCard[];
+  /** Whether the engine took the answer: they pop while it says, and go nowhere if it refuses. */
+  readonly accepted: Promise<boolean>;
+}
+
 export class PlayerReturnScene extends Phaser.Scene {
-  #cards: readonly ReturningCard[] = [];
+  #data!: PlayerReturnData;
+  /** The command trail's length once the answer is taken; a shorter one is an Undo. Null until then. */
+  #trail: number | null = null;
   #flying: readonly Flying[] = [];
   #away = new AwayCards();
   #inAir: readonly InstanceId[] = [];
   #started: number | null = null;
 
   constructor() {
-    super(PLAYER_RETURN_SCENE);
+    super(SCENES.playersPickReturn);
   }
 
-  init(data: { cards: readonly ReturningCard[] }): void {
-    this.#cards = data.cards;
+  init(data: PlayerReturnData): void {
+    this.#data = data;
   }
 
   create(): void {
     const art = cardArt(this);
     this.#away = new AwayCards();
-    this.#flying = this.#cards.map((of) => ({ card: drawPlayerCard(this, art, of.at, of), of }));
+    const data = this.#data;
+    this.#flying = data.cards.map((of) => ({ card: drawPlayerCard(this, art, of.at, of), of }));
     this.#started = null;
+    this.#trail = null;
+    void data.accepted.then((accepted) => {
+      // A later flight owns the scene by now.
+      if (this.#data !== data || this.#flying.length === 0) return;
+      if (accepted) this.#trail = appSession().store.state.commandTrail.length;
+      else this.#end();
+    });
     const finish = (): void => this.#end();
-    this.#inAir = this.#cards.map((each) => each.identityId);
+    this.#inAir = data.cards.map((each) => each.identityId);
     const keep = (): void => this.#keepAway();
     this.game.events.on(Phaser.Core.Events.PRE_RENDER, keep);
     this.input.on("pointerdown", finish);
@@ -70,6 +85,12 @@ export class PlayerReturnScene extends Phaser.Scene {
   override update(time: number): void {
     // Counted from the first frame: a scene added a moment ago has no clock of its own yet when it is created.
     this.#started ??= time;
+    // The table is gone, or what was answered has been taken back: there is nowhere to fly.
+    const trail = this.#trail;
+    if (!this.#table() || (trail !== null && appSession().store.state.commandTrail.length < trail)) return this.#end();
+    const pops = popsMs(this.#flying.filter(({ of }) => of.picked !== null).length);
+    // Held popped until the answer is taken.
+    if (trail === null && time - this.#started > pops) this.#started = time - pops;
     this.#pose(time - this.#started);
   }
 

@@ -106,6 +106,7 @@ export const SCENES = {
    * follow-up. `?screen=debrief` for QA. */
   roundDebrief: "RoundDebriefOverlay",
   // Overlays.
+  playersPickReturn: "PlayersPickReturnOverlay",
   choice: "ChoiceOverlay",
   inspect: "InspectOverlay",
   /** "Cards in this modular set" (`scenes/set-cards.ts`): any screen opens it over itself; below Inspect. */

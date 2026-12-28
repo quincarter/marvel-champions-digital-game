@@ -7,6 +7,8 @@
  *   The question is asked in the villain phase.
  * - `"one"`: Captain Marvel uses Commander ("Choose a player to draw 1 card"), a one-player pick on the hero's own turn.
  *   No state edit.
+ * - `"manifold"`: Black Panther plays Manifold and is offered his Response first, so the pick of a player comes after
+ *   another decision in the same command. No state edit (`SessionConfig.stack` sets the opening hand).
  */
 import type { GameState } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
@@ -14,10 +16,11 @@ import { DevStateHost } from "../engine/dev-state-host.js";
 import type { SessionConfig } from "../engine/host.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { appSession, useDevHost } from "../session.js";
-import { codeOf, nextTurn } from "./dev-game-steps.js";
+import { codeOf, ids, nextTurn } from "./dev-game-steps.js";
 import { SessionStore } from "./session-store.js";
 
-export const PLAYER_PICKS = ["order", "one"] as const;
+export const PLAYER_PICKS = ["order", "one", "manifold"] as const;
+export const MANIFOLD = "51014";
 export type PlayerPickDev = (typeof PLAYER_PICKS)[number];
 
 const DECKS = [
@@ -42,6 +45,14 @@ export const commanderConfig = (seats: number): SessionConfig => ({
   difficulty: "standard",
   players: seatsOf(seats),
   seed: 1,
+});
+
+export const manifoldConfig = (): SessionConfig => ({
+  scenarioId: "rhino",
+  difficulty: "standard",
+  players: [{ starterDeckId: "bp-justice" }, { starterDeckId: "core-spider-man-justice" }],
+  seed: 1,
+  stack: { players: { 0: ids(MANIFOLD) } },
 });
 
 const missing = (step: string): never => {
@@ -87,7 +98,28 @@ export async function useCommander(store: SessionStore): Promise<void> {
   if (store.state.game?.pendingChoice?.prompt.kind !== "choosePlayer") missing("Commander asked for no player");
 }
 
+/** Black Panther plays Manifold, and stops on the offer of his Response: the decision before the pick of a player. */
+export async function playManifold(store: SessionStore): Promise<void> {
+  const turn = (await nextTurn(store)) ?? missing("no first turn");
+  const game = store.state.game!;
+  const entry = turn.legal.find(
+    (each) => each.action.kind === "playCard" && codeOf(game, each.action.instanceId) === MANIFOLD,
+  );
+  if (entry?.example.type !== "playCard") return missing("Manifold cannot be played");
+  const played = entry.example.cardInstanceId;
+  const filler = game.players[0]!.hand.filter((id) => id !== played);
+  for (let paid = 0; paid <= filler.length; paid++) {
+    await store.dispatch({ ...entry.example, payment: filler.slice(0, paid).map((fromHand) => ({ fromHand })) });
+    if (!store.state.error) break;
+  }
+  if (!store.state.game?.pendingChoice) missing("Manifold's Response was not offered");
+}
+
 export async function startPlayerPickDevGame(which: PlayerPickDev, seats: number): Promise<void> {
+  if (which === "manifold") {
+    await appSession().store.start(manifoldConfig());
+    return playManifold(appSession().store);
+  }
   if (which === "one") {
     await appSession().store.start(commanderConfig(seats));
     return useCommander(appSession().store);

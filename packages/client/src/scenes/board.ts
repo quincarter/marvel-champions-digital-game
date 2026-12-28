@@ -4320,6 +4320,11 @@ export class BoardScene extends Phaser.Scene {
     if (this.#tableAskShown && this.sys.isActive()) this.#draw();
   }
 
+  /** A phase band is crossing the table, the round's or the villain phase's own: cards set flying wait for it. */
+  phaseBandShowing(): boolean {
+    return this.#motion.bandShowing() || (this.#villainMotion?.bannerUp ?? false);
+  }
+
   /** The foot of the table's title bar: a screen over the table keeps below it. */
   titleBarBottom(): number {
     const chrome = this.#layout?.zones.chrome;

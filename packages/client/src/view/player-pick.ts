@@ -213,6 +213,9 @@ export function playerPickLayout({ area, top, count }: PlayerPickRoom): PlayerPi
 export const PICK_FLIGHT_MS = 380;
 /** The longest the cards wait for their pictures before flying without them. */
 export const PICK_ART_WAIT_MS = 500;
+/** The longest they wait for the phase band to cross the table. */
+export const PICK_BAND_WAIT_MS = 3000;
+export const PICK_SETTLE_MS = 100;
 export const PICK_STAGGER_MS = 90;
 /** How long a picked card's pop takes, and how long after the one before it. */
 export const PICK_POP_MS = 180;

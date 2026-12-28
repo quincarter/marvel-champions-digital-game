@@ -85,6 +85,7 @@ export function drawPlayerStage(scene: Phaser.Scene, input: PlayerStageDraw): Pl
   const captions: Phaser.GameObjects.GameObject[] = [];
   const cards: Rect[] = [];
   const views: Rect[] = [];
+  const buttons: McButton[] = [];
 
   players.forEach((player, index) => {
     const place = layout.places[index]!;
@@ -119,6 +120,7 @@ export function drawPlayerStage(scene: Phaser.Scene, input: PlayerStageDraw): Pl
       onClick: () => input.view.onClick(index),
     });
     input.push(view);
+    buttons.push(view);
     views.push(place.view);
   });
 
@@ -151,6 +153,7 @@ export function drawPlayerStage(scene: Phaser.Scene, input: PlayerStageDraw): Pl
     wait() {
       for (const { card } of drawn) if (card.box.active) card.box.setVisible(false);
       for (const caption of captions) (caption as Phaser.GameObjects.Text).setAlpha?.(0);
+      for (const button of buttons) button.container.setAlpha(0);
     },
     pose(elapsedMs, placeNow) {
       const done = input.still || elapsedMs >= total;
@@ -169,6 +172,8 @@ export function drawPlayerStage(scene: Phaser.Scene, input: PlayerStageDraw): Pl
       });
       const shown = done ? 1 : Math.max(0, Math.min(1, (elapsedMs - (total - 160)) / 160));
       for (const caption of captions) (caption as Phaser.GameObjects.Text).setAlpha?.(shown);
+      // View table arrives with the card it belongs to.
+      for (const button of buttons) button.container.setAlpha(shown);
       return done;
     },
     hideCards() {

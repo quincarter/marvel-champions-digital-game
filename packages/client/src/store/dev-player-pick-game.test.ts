@@ -5,6 +5,8 @@ import { LocalEngineHost } from "../engine/local-host.js";
 import {
   assaultOnNoradState,
   commanderConfig,
+  manifoldConfig,
+  playManifold,
   norConfig,
   playToOrder,
   useCommander,
@@ -21,6 +23,17 @@ describe("the player pick dev games", () => {
     expect(game?.pendingChoice?.prompt).toEqual({ kind: "orderPlayers", reason: "forEachPlayer" });
     expect(game?.pendingChoice?.options).toHaveLength(seats);
     expect(game?.pendingChoice?.ordered).toBe(true);
+  });
+
+  it("stops Manifold on his Response, with the pick of a player behind it", async () => {
+    const store = new SessionStore(new LocalEngineHost());
+    await store.start(manifoldConfig());
+    await playManifold(store);
+    const offered = store.state.game!.pendingChoice!;
+    expect(offered.prompt.kind).not.toBe("choosePlayer");
+    await store.resolveChoice(offered.options.slice(0, 1).map((o) => o.optionId));
+    expect(store.state.game?.pendingChoice?.prompt.kind).toBe("choosePlayer");
+    expect(store.state.game?.pendingChoice?.options).toHaveLength(2);
   });
 
   it.each([2, 4])("stops Commander on a choice among %i players", async (seats) => {

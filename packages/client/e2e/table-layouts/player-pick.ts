@@ -4,7 +4,7 @@
  * these with its way of opening the app.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { hasText, settle, trackPageErrors, waitFor } from "../helpers.js";
+import { clickText, hasText, settle, trackPageErrors, waitFor } from "../helpers.js";
 import { installPad, PAD, padTap, padWake } from "../pad-e2e-helpers.js";
 import { gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
 import type { Layout } from "./held-pick.js";
@@ -154,6 +154,192 @@ function viewAt(layout: Layout, size: Size) {
   });
 }
 
+const RETURN = "PlayersPickReturnOverlay";
+
+interface Flights {
+  /** Frames a card of the question was seen short of its place, and the cards still short right after a redraw. */
+  out: number;
+  afterRedraw: number;
+  /** Frames a card was seen on its way home. */
+  home: number;
+}
+
+/**
+ * Counts, frame by frame, the cards seen in the air: a flight that never ran counts nothing. With `redraw`, the question
+ * is drawn again on the first such frame, as a picture coming in late draws it.
+ */
+const watchFlights = (page: Page, redraw = false) =>
+  page.addInitScript((again) => {
+    const seen = { out: 0, afterRedraw: 0, home: 0 };
+    (window as unknown as { __flights: typeof seen }).__flights = seen;
+    let redrawn = false;
+    type Drawn = { type: string; visible: boolean; scale: number };
+    const tick = (): void => {
+      const manager = (window as unknown as { __mcGame?: { scene?: unknown } }).__mcGame?.scene as
+        | { isActive(key: string): boolean; getScene(key: string): { children: { list: Drawn[] }; refresh(): void } }
+        | undefined;
+      const moving = (key: string): number =>
+        manager?.isActive(key)
+          ? manager
+              .getScene(key)
+              .children.list.filter((c) => c.type === "Container" && c.visible && Math.abs(c.scale - 1) > 0.01).length
+          : 0;
+      if (moving("ChoiceOverlay") > 0) {
+        seen.out++;
+        if (again && !redrawn) {
+          redrawn = true;
+          manager!.getScene("ChoiceOverlay").refresh();
+          // Counted before the clock moves: a redraw that landed the cards leaves none short of its place.
+          seen.afterRedraw = moving("ChoiceOverlay");
+        }
+      }
+      if (moving("PlayersPickReturnOverlay") > 0) seen.home++;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, redraw);
+const flights = (page: Page) => page.evaluate(() => (window as unknown as { __flights: Flights }).__flights);
+const returning = (page: Page) => page.evaluate((key) => window.__mcGame!.scene.isActive(key), RETURN);
+
+/** How much of each seat's hero card the table is drawing: the parts of it shown, and hidden. */
+const tableCards = (page: Page) =>
+  page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts" as string)) as {
+      appSession: () => { store: { state: { game: { players: { identity: { instanceId: string } }[] } } } };
+    };
+    const board = window.__mcGame!.scene.getScene("Board") as unknown as {
+      drawnCard(id: string): { parts: { visible: boolean }[] };
+    };
+    return appSession().store.state.game.players.map((player) => {
+      const { parts } = board.drawnCard(player.identity.instanceId);
+      return {
+        shown: parts.filter((part) => part.visible).length,
+        hidden: parts.filter((part) => !part.visible).length,
+      };
+    });
+  });
+const allHome = async (page: Page) =>
+  waitFor(
+    async () => !(await returning(page)) && (await tableCards(page)).every((card) => card.hidden === 0),
+    "every card back on the table",
+  );
+
+/** Answers the decision before the pick on the sheet or the table, as a player presses it. */
+async function answerOffer(page: Page): Promise<void> {
+  await waitFor(async () => {
+    const kind = await pending(page);
+    return kind !== null && kind !== "choosePlayer";
+  }, "the decision before the pick");
+  await ready(page);
+  // A single Response comes up already picked.
+  if ((await picked(page)).length === 0)
+    await press(page, `option:${await gameFacts<string>(page, "(s) => s.game.pendingChoice.options[0].optionId")}`);
+  await press(page, "confirm");
+  await waitFor(async () => (await pending(page)) === "choosePlayer", "the pick of a player");
+}
+
+async function openManifold(page: Page): Promise<void> {
+  await openApp(page, "screen=board&unlock=all&fixture=player-pick&pick=manifold", { landing: "Board" });
+  await answerOffer(page);
+  await waitFor(() => stop(page, "option:p1"), "the hero cards over the table", 60_000);
+  await ready(page);
+}
+
+/** Manifold: the pick comes after another decision in one command, is refused once, and is then taken. */
+function afterAnotherAt(layout: Layout, size: Size) {
+  test(`a pick behind another decision takes presses, and again after a refusal, at ${size.width}x${size.height}`, async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize(size);
+    await layout.keep(page);
+    await openManifold(page);
+    await laidOut(page, 2);
+    // A key before anything is chosen answers nothing: the last question's ask is gone from the table.
+    await page.keyboard.press("Enter");
+    await settle(page);
+    expect(await pending(page)).toBe("choosePlayer");
+    for (const each of await picked(page)) await press(page, `option:${each}`);
+    await press(page, "option:p2");
+    expect(await picked(page)).toEqual(["p2"]);
+    await shot(page, layout.name, "manifold");
+    await page.evaluate(async () => {
+      const { appSession } = (await import("/src/session.ts" as string)) as {
+        appSession: () => { store: { resolveChoice?: unknown } };
+      };
+      const store = appSession().store as { resolveChoice?: unknown };
+      // The next answer is refused, once: the own property goes and the store's own method answers again.
+      store.resolveChoice = () => {
+        delete store.resolveChoice;
+        return Promise.resolve(false);
+      };
+    });
+    await press(page, "confirm");
+    await ready(page);
+    expect(await pending(page), "refused: the question stands").toBe("choosePlayer");
+    expect(await returning(page), "and nothing flies home").toBe(false);
+    await press(page, "option:p1");
+    expect(await picked(page), "the cards still take a press").toEqual(["p1"]);
+    await press(page, "confirm");
+    await waitFor(async () => (await pending(page)) !== "choosePlayer", "the pick taken");
+    await allHome(page);
+    expect(errors).toEqual([]);
+  });
+}
+
+/** Neither the phase's EXPAND nor its HIDE stands beside the pick; the peek is the panel's. */
+function phaseControlsAt(layout: Layout, size: Size, auto: "on" | "off") {
+  test(`the phase offers no expand or hide over the pick, auto-advance ${auto}, at ${size.width}x${size.height}`, async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize(size);
+    await layout.keep(page);
+    await page.addInitScript((villainAutoAdvance) => {
+      const settings = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as object;
+      localStorage.setItem("mc-settings", JSON.stringify({ ...settings, villainAutoAdvance }));
+    }, auto);
+    await openApp(page, "screen=board&unlock=all&fixture=player-pick&pick=order&seats=2", { landing: "Board" });
+    await waitFor(async () => (await pending(page)) === "orderPlayers", "the question", 60_000);
+    // With Auto off the phase holds the decision behind ANSWER first.
+    await waitFor(
+      async () => {
+        if (await stop(page, "option:p1")) return true;
+        for (const gate of ["START VILLAIN PHASE", "ANSWER"])
+          if (await hasText(page, gate)) await clickText(page, gate);
+        return null;
+      },
+      "the hero cards over the table",
+      60_000,
+    );
+    await ready(page);
+    const phase = () =>
+      page.evaluate(() => {
+        const debug = (
+          window as unknown as {
+            __mcVillainPhaseDebug?: { expandRect?(): Rect | null; tuckRect?(): Rect | null };
+          }
+        ).__mcVillainPhaseDebug;
+        return [debug?.expandRect?.() ?? null, debug?.tuckRect?.() ?? null];
+      });
+    expect(await phase()).toEqual([null, null]);
+    // The phase's expand keys do nothing.
+    for (const key of ["f", "Semicolon"]) await page.keyboard.press(key);
+    await settle(page);
+    await cardOf(page, "p1");
+    expect(await pending(page)).toBe("orderPlayers");
+    // The panel's peek shows the table and comes back.
+    await clickText(page, "PEEK", { until: async () => (await stop(page, "peek-back")) !== null });
+    await ready(page);
+    await press(page, "peek-back");
+    await ready(page);
+    await cardOf(page, "p1");
+    expect(errors).toEqual([]);
+  });
+}
+
 export function playerPickTests(layout: Layout): void {
   orderAt(layout, 2, { width: 1440, height: 900 });
   orderAt(layout, 4, { width: 1024, height: 768 });
@@ -202,10 +388,38 @@ export function playerPickTests(layout: Layout): void {
     expect(errors).toEqual([]);
   });
 
+  afterAnotherAt(layout, { width: 1440, height: 900 });
+  phaseControlsAt(layout, { width: 1440, height: 900 }, "on");
+  phaseControlsAt(layout, { width: 1024, height: 768 }, "off");
+
   test.describe("with motion", () => {
     test.use({ reducedMotion: "no-preference" });
 
-    test("a press during the flight picks, and every card is back on the table afterwards", async ({ page }) => {
+    test("the cards fly out, through a redraw, and home, and the table draws none of them meanwhile", async ({
+      page,
+    }) => {
+      test.setTimeout(150_000);
+      const errors = trackPageErrors(page);
+      await layout.keep(page);
+      await watchFlights(page, true);
+      await openApp(page, "screen=board&unlock=all&fixture=player-pick&pick=one&seats=4", { landing: "Board" });
+      await waitFor(() => stop(page, "option:p4"), "the hero cards", 60_000);
+      await ready(page);
+      const seen = await flights(page);
+      expect(seen.out, "they flew").toBeGreaterThan(0);
+      expect(seen.afterRedraw, "a redraw did not land them").toBeGreaterThan(0);
+      const out = await tableCards(page);
+      expect(out[0]!.hidden, "the asker's card has left the table").toBeGreaterThan(0);
+      expect(out.every((card) => card.shown === 0)).toBe(true);
+      await press(page, "option:p2");
+      await press(page, "confirm");
+      await waitFor(async () => (await pending(page)) === null, "the player chosen");
+      await waitFor(async () => (await flights(page)).home > 0, "cards seen flying home");
+      await allHome(page);
+      expect(errors).toEqual([]);
+    });
+
+    test("a press during the flight lands the cards and picks", async ({ page }) => {
       test.setTimeout(150_000);
       const errors = trackPageErrors(page);
       await layout.keep(page);
@@ -228,24 +442,38 @@ export function playerPickTests(layout: Layout): void {
       await page.mouse.click(card.x, card.y);
       await waitFor(async () => (await picked(page)).length === 1, "the press picked the card");
       expect(await flying(), "the press landed the cards").toBe(0);
-      await ready(page);
-      await press(page, "confirm");
+      expect(errors).toEqual([]);
+    });
+
+    test("an Undo while the cards fly home stops them, and the next pick is asked and taken", async ({ page }) => {
+      test.setTimeout(150_000);
+      const errors = trackPageErrors(page);
+      await layout.keep(page);
+      await open(page, "one", 2);
+      await press(page, "option:p2");
+      const confirm = centre((await stop(page, "confirm"))!);
+      await page.mouse.click(confirm.x, confirm.y);
       await waitFor(async () => (await pending(page)) === null, "the player chosen");
-      await waitFor(
-        () =>
-          page.evaluate(
-            () => !window.__mcGame!.scene.getScenes(true).some((s) => s.sys.settings.key.startsWith("Players")),
-          ),
-        "the cards home",
-      );
-      const hero = await gameFacts<string>(page, "(s) => s.game.players[0].identity.instanceId");
-      const hidden = await page.evaluate((id) => {
-        const board = window.__mcGame!.scene.getScene("Board") as unknown as {
-          drawnCard(card: string): { parts: { visible: boolean }[] };
+      await page.evaluate(async () => {
+        const { appSession } = (await import("/src/session.ts" as string)) as {
+          appSession: () => {
+            store: { state: { commandTrail: unknown[] }; rewindTo(count: number): Promise<boolean> };
+          };
         };
-        return board.drawnCard(id).parts.filter((part) => !part.visible).length;
-      }, hero);
-      expect(hidden, "the table draws the hero card again").toBe(0);
+        const { store } = appSession();
+        await store.rewindTo(store.state.commandTrail.length - 1);
+      });
+      await waitFor(async () => (await pending(page)) === "choosePlayer", "the question again");
+      await waitFor(async () => !(await returning(page)), "the flight home stopped");
+      await ready(page);
+      await laidOut(page, 2);
+      expect((await tableCards(page))[0]!.shown, "no second copy on the table").toBe(0);
+      // Whatever the sheet still holds of the last answer is taken out first.
+      for (const each of await picked(page)) await press(page, `option:${each}`);
+      await press(page, "option:p1");
+      await press(page, "confirm");
+      await waitFor(async () => (await pending(page)) === null, "the second pick taken");
+      await allHome(page);
       expect(errors).toEqual([]);
     });
   });
@@ -258,6 +486,32 @@ export function playerPickPhoneTests(layout: Layout): void {
   orderAt(layout, 2, { width: 412, height: 924 });
   oneAt(layout, 4, { width: 375, height: 667 });
   viewAt(layout, { width: 375, height: 667 });
+
+  afterAnotherAt(layout, { width: 375, height: 667 });
+  phaseControlsAt(layout, { width: 412, height: 924 }, "on");
+
+  test.describe("turned mid-flight", () => {
+    test.use({ reducedMotion: "no-preference" });
+
+    test("the screen turns while the cards are on their way, and they land in the new places", async ({ page }) => {
+      test.setTimeout(150_000);
+      const errors = trackPageErrors(page);
+      await page.setViewportSize({ width: 375, height: 667 });
+      await layout.keep(page);
+      await watchFlights(page);
+      await openApp(page, "screen=board&unlock=all&fixture=player-pick&pick=one&seats=4", { landing: "Board" });
+      await waitFor(async () => (await flights(page))?.out > 0, "a card in the air", 60_000);
+      await page.setViewportSize({ width: 667, height: 375 });
+      await ready(page);
+      await laidOut(page, 4);
+      expect((await tableCards(page)).every((card) => card.shown === 0)).toBe(true);
+      await press(page, "option:p3");
+      await press(page, "confirm");
+      await waitFor(async () => (await pending(page)) === null, "the player chosen");
+      await allHome(page);
+      expect(errors).toEqual([]);
+    });
+  });
 
   test("a swipe across the hero cards picks nothing and a tap picks", async ({ page }) => {
     test.setTimeout(150_000);
