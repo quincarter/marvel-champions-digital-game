@@ -50,6 +50,7 @@ function drawn(act: CampaignAct, from: number) {
     rect: () => rect,
     side: () => null,
     near: () => [],
+    powers: () => [],
     name: () => null,
     was: () => rect,
     now: () => ({ ...rect, x: 400 }),

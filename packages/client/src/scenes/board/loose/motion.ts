@@ -204,6 +204,8 @@ export class LooseMotion {
   #formFactor: FormFactor = "desktop";
   /** The seat whose table it landed on. */
   #seat: PlayerId | null = null;
+  /** Where a drawn piece of the table stood before the motion swelled it. */
+  readonly #rest = new WeakMap<object, { x: number; y: number; sx: number; sy: number }>();
   /** What this draw put up, each placed from the plan's clock. */
   #placers: ((at: number) => void)[] = [];
   #objects: Phaser.GameObjects.GameObject[] = [];
@@ -966,6 +968,7 @@ export class LooseMotion {
         };
       },
       near: (middle, but) => this.#near(middle, but),
+      powers: () => this.#powers(),
       name: (id) => this.#faceName(id),
     };
   }
@@ -1019,6 +1022,26 @@ export class LooseMotion {
       stack?.cards.map((card) => of(card.instanceId)).find((rect) => rect !== undefined) ??
       null
     );
+  }
+
+  #powers(): ((size: number) => void)[] {
+    return (this.#frame?.powerArt ?? []).map(({ rect, objects }) => {
+      const middle = centerOf(rect);
+      const swell = (size: number): void => {
+        for (const object of objects) {
+          const drawn = object as Phaser.GameObjects.Image;
+          if (!drawn.scene) continue;
+          // Where it was drawn, read once: a second arrangement finds it mid-jump.
+          let rest = this.#rest.get(drawn);
+          if (!rest) this.#rest.set(drawn, (rest = { x: drawn.x, y: drawn.y, sx: drawn.scaleX, sy: drawn.scaleY }));
+          drawn
+            .setPosition(middle.x + (rest.x - middle.x) * size, middle.y + (rest.y - middle.y) * size)
+            .setScale(rest.sx * size, rest.sy * size);
+        }
+      };
+      this.keep(NO_TWEEN, () => swell(1));
+      return swell;
+    });
   }
 
   /** Every card lying on the table round `middle` and in the hand, the near ones first. */

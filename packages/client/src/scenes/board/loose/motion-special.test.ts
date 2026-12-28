@@ -80,3 +80,41 @@ describe("a card turning over on its way", () => {
     expect(slot.visible).toBe(true);
   });
 });
+
+describe("the stats after a change of form", () => {
+  it("jump one after the other once the new face is up", () => {
+    const sizes: number[] = [1, 1];
+    const run: ((at: number) => void)[] = [];
+    const form: SpecialAct = {
+      kind: "form",
+      card: "hero" as InstanceId,
+      playerId: "p1" as never,
+      style: "flip",
+      tint: 0,
+      word: null,
+      wordAt: 0,
+      source: null,
+      start: 0,
+      turn: 230,
+      end: 650,
+      tableAt: 230,
+    };
+    drawSpecial(
+      {
+        still: false,
+        seat: "p1",
+        rect: () => rect,
+        side: () => ({ picture: null, card: null }),
+        place: (each: (at: number) => void) => run.push(each),
+        powers: () => sizes.map((_, i) => (size: number) => (sizes[i] = size)),
+      } as unknown as SpecialDraw,
+      form,
+    );
+    const at = (now: number) => (run.forEach((each) => each(now)), [...sizes]);
+    expect(at(440)).toEqual([1, 1]);
+    const [first, second] = at(500);
+    expect(first).toBeGreaterThan(1);
+    expect(second).toBe(1);
+    expect(at(900)).toEqual([1, 1]);
+  });
+});

@@ -61,7 +61,20 @@ export function drawBasicPowers(
   const written = ctx.frame.sideStackTops.get(model.me.instanceId);
   const whyRoom = side && written !== undefined ? sideNoteRoom(side, written) : undefined;
 
-  for (const cell of cells) {
+  /** Keeps what `draw` puts up as one piece, which a change of form makes jump (`loose/motion-special.ts`). */
+  const piece = (rect: Rect, draw: () => void): void => {
+    const under = scene.children.list.length;
+    draw();
+    ctx.frame.powerArt.push({ rect, objects: scene.children.list.slice(under) });
+  };
+
+  for (const cell of cells) piece(cell.rect, () => drawCell(cell));
+  if (live)
+    piece(flip, () =>
+      drawBasicButton(ctx, model, "changeForm", { cell: flip, home: rect, whyRoom, stacked: row, brief: row }),
+    );
+
+  function drawCell(cell: PowerCell): void {
     const stat = powers.find((power) => power.key === cell.key)?.stat;
     if (stat) ctx.frame.statRects.set(`${model.me.instanceId}:${stat.label}`, squareOf(cell));
     if (live && cell.key !== "defend") {
@@ -72,7 +85,7 @@ export function drawBasicPowers(
         stacked: false,
         paint: (face) => drawPowerBurst(scene, cell, stat, face, blocks, pictured),
       });
-      continue;
+      return;
     }
     // A number only, hatched in the status hue when a status takes it away, as a wide panel's stat is.
     const cancelled = cell.key === "attack" || cell.key === "thwart" ? cell.key : null;
@@ -93,7 +106,6 @@ export function drawBasicPowers(
       pictured,
     );
   }
-  if (live) drawBasicButton(ctx, model, "changeForm", { cell: flip, home: rect, whyRoom, stacked: row, brief: row });
 }
 
 const squareOf = ({ burst: { cx, cy, radius } }: PowerCell): Rect => ({

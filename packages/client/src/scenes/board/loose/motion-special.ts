@@ -42,6 +42,8 @@ export interface SpecialDraw {
   /** The cards lying on the table and in the hand round `middle`, the near ones first, which a heavy landing shakes. */
   near(middle: Point, but: InstanceId): readonly Jolted[];
   readonly still: boolean;
+  /** The seat's stats and Change form as pieces that can each be swelled about its own middle, in order. */
+  powers(): readonly ((size: number) => void)[];
 }
 
 export interface Jolted {
@@ -131,7 +133,30 @@ function form(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>): vo
     // Their card stands on the picture, and turns over with it.
     if (side.card) changeCard(draw, act, side.card, side.card);
   } else changeCard(draw, act, place, rect);
-  if (!draw.still) around(draw, act, rect);
+  if (!draw.still) {
+    around(draw, act, rect);
+    swellPowers(draw, act);
+  }
+}
+
+/** When the stats jump after the new face is up, how long each does and the next one follows. */
+const POWERS = { after: 80, afterFlip: 210, each: 340, next: 70, size: 1.3 };
+const POWER_EASE = cubicBezier(0.2, 0.8, 0.3, 1);
+
+function swellPowers(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>): void {
+  const from = act.turn + (act.style === "flip" ? POWERS.afterFlip : POWERS.after);
+  draw.powers().forEach((swell, index) => {
+    const start = from + index * POWERS.next;
+    draw.place((now) =>
+      swell(
+        stopsAt(POWER_EASE(span(now, start, start + POWERS.each)), [
+          [0, 1],
+          [0.4, POWERS.size],
+          [1, 1],
+        ]),
+      ),
+    );
+  });
 }
 
 /** The card's place stands empty under its copy, which alone says which face it is on. */
