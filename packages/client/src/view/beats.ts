@@ -75,7 +75,7 @@ export function beatsFrom(events: readonly GameEvent[]): readonly Beat[] {
         if (event.amount > 0) push(event.schemeInstanceId, t("beat.threat", { amount: `−${event.amount}` }), "heal");
         break;
       case "threatPrevented":
-        push(event.schemeInstanceId, t("beat.prevented"), "status");
+        push(event.schemeInstanceId, t("beat.threatPrevented"), "status");
         break;
       case "threatRemovalBlocked":
         // Crisis is the commonest reason a thwart silently does nothing.

@@ -205,8 +205,8 @@ describe("teamUpDetail", () => {
     expect(detail.rule).toContain("RRG 1.8 p. 43");
     // Rogue is both Player 2's hero and Player 1's ally; the identity is found first.
     expect(detail.providers).toEqual([
-      { name: "Gambit", by: "Player 1's hero, in alter-ego form (Remy LeBeau)", showing: false },
-      { name: "Rogue", by: "Player 2's hero, in hero form", showing: true },
+      { name: "Gambit", by: "Player 1's hero, in alter-ego form (Remy LeBeau)", inPlay: true, showing: false },
+      { name: "Rogue", by: "Player 2's hero, in hero form", inPlay: true, showing: true },
     ]);
     expect(detail.cards.map((card) => card.name)).toEqual(["Beauty and the Thief"]);
     const [row] = detail.cards;
@@ -475,14 +475,14 @@ describe("presentTeamUps: present in any form, playable only when both show the 
   });
 
   test("teamUpStatus names every character still waiting, and an absent one as needing play", () => {
-    const showing = { name: "A", by: "x", showing: true };
+    const showing = { name: "A", by: "x", inPlay: true, showing: true };
     expect(teamUpStatus([showing, showing]).text).toBe("Team-Up cards can be played now.");
     const waiting = [
-      { name: "A", by: "p", showing: false },
-      { name: "B", by: "q", showing: false },
+      { name: "A", by: "p", inPlay: true, showing: false },
+      { name: "B", by: "q", inPlay: true, showing: false },
     ];
     expect(teamUpStatus(waiting).text).toBe("Team-Up cards need A and B in hero form.");
-    expect(teamUpStatus([showing, { name: "B", by: "not in play", showing: false }]).text).toBe(
+    expect(teamUpStatus([showing, { name: "B", by: "not in play", inPlay: false, showing: false }]).text).toBe(
       "Team-Up cards need B in play.",
     );
   });

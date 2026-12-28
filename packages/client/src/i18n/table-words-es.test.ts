@@ -3,7 +3,7 @@ import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { beatsFrom } from "../view/beats.js";
 import { adjustmentText } from "../view/manual-adjust-model.js";
-import { ringLabel, teamUpBlurbFor } from "../view/team-up-model.js";
+import { ringLabel, teamUpBlurbFor, teamUpPairsOf, teamUpStatus } from "../view/team-up-model.js";
 import { UNDO_REASONS, undoneSummary } from "../view/undo.js";
 import { useEnglish, useSpanish } from "./test-language.js";
 
@@ -27,7 +27,10 @@ test("why Undo is greyed, and what it took back", () => {
 });
 
 test("a Team-Up's label and what it waits for", () => {
-  expect(ringLabel({ label: "Gambito", playable: false })).toBe("Equipo: Gambito");
+  const [pair] = teamUpPairsOf([{ keywords: [{ name: "teamUp", names: ["Gambit", "Rogue"] }] } as never]);
+  expect(ringLabel({ label: pair!.label, playable: true })).toBe("Equipo activo: Gambit y Rogue");
+  const missing = { name: "Rogue", by: "", inPlay: false, showing: false };
+  expect(teamUpStatus([missing]).text).toBe("Las cartas de Equipo necesitan a Rogue en juego.");
   expect(teamUpBlurbFor(() => true)).toBe("Equipo: necesita forma de héroe");
 });
 
