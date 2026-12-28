@@ -416,55 +416,74 @@ describe("As One! / Stand Together (Alliance events, 23032/23034)", () => {
     expect(inst(after, villain).damage).toBe(warMachineAtk + gamoraAtk);
   });
 
-  // War Machine is an Avenger and, with Honorary Guardian, a Guardian too: Falcon has to be the Avenger (#1754).
+  // War Machine is an Avenger and, with Honorary Guardian, a Guardian too, so he can pay only one part (#1754).
   describe("a hero who is both an Avenger and a Guardian", () => {
-    const board = (falconReady: boolean, card: string) => {
-      const hero = changeForm(warMachineVsRhino(2));
-      const identity = identityOf(hero, P1);
-      const { state: withFalcon, id: falcon } = injectIntoPlay(hero, P1, "23014");
-      const { state: withGuardian, id: guardian } = injectIntoPlay(withFalcon, P1, "22035");
-      const attached = patchInstance(
-        patchInstance(patchInstance(withGuardian, falcon, { exhausted: !falconReady }), guardian, {
-          attachedTo: identity,
-        }),
-        identity,
-        { attachments: [...inst(withGuardian, identity).attachments, guardian] },
-      );
-      return { ...injectIntoHand(attached, P1, card), identity, falcon };
+    /** Allies ready beside him (Falcon 23014 is an Avenger, Gamora 22002 a Guardian), and `card` in hand. */
+    const board = (card: string, ...allies: readonly string[]) => {
+      let state = changeForm(warMachineVsRhino(2));
+      const identity = identityOf(state, P1);
+      const ids = allies.map((code) => {
+        const added = injectIntoPlay(state, P1, code);
+        state = added.state;
+        return added.id;
+      });
+      const { state: withGuardian, id: guardian } = injectIntoPlay(state, P1, "22035");
+      const attached = patchInstance(patchInstance(withGuardian, guardian, { attachedTo: identity }), identity, {
+        attachments: [...inst(withGuardian, identity).attachments, guardian],
+      });
+      return { ...injectIntoHand(attached, P1, card), identity, allies: ids };
     };
     const offered = (state: GameState, id: InstanceId): Command | undefined => {
       const actions = legalActions(state, P1, WAVE4_DEPS);
       if (actions.kind !== "turn") return undefined;
       return actions.legal.find((l) => l.action.kind === "playCard" && l.action.instanceId === id)?.example;
     };
-
-    it("As One! is offered, and pays with Falcon as the Avenger", () => {
-      const { state, id, identity, falcon } = board(true, "23032");
-      const { state: after } = applyOk(state, offered(state, id)!, WAVE4_DEPS);
-      expect([inst(after, identity).exhausted, inst(after, falcon).exhausted]).toEqual([true, true]);
-    });
-
-    it("Stand Together does not offer the hero as the Avenger, which would leave no Guardian", () => {
-      const { state, identity, falcon } = board(true, "23034");
+    /** Uses Stand Together on the first attack, answering each "who pays" prompt with `prefer` or its first option. */
+    const standTogether = (prefer: "hero" | "ally", ...allies: readonly string[]) => {
+      const { state, identity, allies: ids } = board("23034", ...allies);
       const asked: (readonly string[])[] = [];
       const pick: Picker = (now) => {
         const choice = now.pendingChoice!;
-        if (choice.prompt.kind === "chooseCostCards") {
-          asked.push(choice.options.map((o) => o.optionId));
-          return [choice.options[0]!.optionId];
-        }
-        if (choice.prompt.kind === "payForCard") return choice.options.map((o) => o.optionId);
-        return accepting("23034.stand-together-interrupt")(now);
+        const options = choice.options.map((o) => o.optionId);
+        if (choice.prompt.kind === "payForCard") return options;
+        if (choice.prompt.kind !== "chooseCostCards") return accepting("23034.stand-together-interrupt")(now);
+        asked.push(options);
+        return [options.find((id) => (id === identity) === (prefer === "hero")) ?? options[0]!];
       };
       const { state: after, events } = driveEventsWith(state, pick, endTurn());
-      expect(asked[0]).toEqual([falcon]);
-      expect(events.some((e) => e.type === "damagePrevented" && e.targetInstanceId === identity)).toBe(true);
-      expect([inst(after, identity).exhausted, inst(after, falcon).exhausted]).toEqual([true, true]);
+      const prevented = events.some((e) => e.type === "damagePrevented" && e.reason === "effect");
+      return {
+        identity,
+        ids,
+        asked,
+        prevented,
+        exhausted: [identity, ...ids].filter((id) => inst(after, id).exhausted),
+      };
+    };
+
+    it("As One! is offered with another Avenger, who pays that part", () => {
+      const { state, id, identity, allies } = board("23032", "23014");
+      const { state: after } = applyOk(state, offered(state, id)!, WAVE4_DEPS);
+      expect([identity, ...allies].map((one) => inst(after, one).exhausted)).toEqual([true, true]);
     });
 
-    it("As One! is not offered when the hero is the only ready character: one card cannot be both", () => {
-      const { state, id } = board(false, "23032");
+    it("As One! is not offered when he is the only ready character: one card cannot be both", () => {
+      const { state, id } = board("23032");
       expect(offered(state, id)).toBeUndefined();
+    });
+
+    it.each([
+      ["Avenger", "23014"],
+      ["Guardian", "22002"],
+    ])("Stand Together with one other %s asks nothing, since only one pair can pay", (_, code) => {
+      const used = standTogether("hero", code);
+      expect([used.asked, used.prevented, used.exhausted]).toEqual([[], true, [used.identity, ...used.ids]]);
+    });
+
+    it("Stand Together with one of each takes the hero as the Avenger when he is picked, and Gamora with him", () => {
+      const used = standTogether("hero", "23014", "22002");
+      expect(used.asked).toEqual([[used.identity, used.ids[0]]]);
+      expect([used.prevented, used.exhausted]).toEqual([true, [used.identity, used.ids[1]]]);
     });
   });
 

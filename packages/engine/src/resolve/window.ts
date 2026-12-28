@@ -10,8 +10,8 @@ import {
   handCardsIn,
   handDiscardCandidates,
   playFrameCost,
-  candidatesLeavingOthers,
-  inPlayCostCandidates,
+  openPickCandidates,
+  withForcedPicks,
   isPriceFault,
   payCost,
   handCardOfOptionId,
@@ -672,7 +672,7 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
     // A returned event picked again has had its new opportunity: it counts as played again only once the play goes
     // through (`playWindowEvent`), so backing out of its cost, or dropping it below, does not offer it a third time
     // (review of #824).
-    const picking = consumeReturn(frame, next);
+    let picking = consumeReturn(frame, next);
     // Its event was cancelled or replaced by an interrupt that resolved first (a shared window, §4.1 Q33 of wave 5).
     if (!stillImminent(ctx, frame, next)) return setFrame(ctx, { ...picking, queue: rest });
     // The damage it answers was changed by an interrupt that resolved first, and no longer meets its condition.
@@ -715,6 +715,7 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
     // Abilities", p. 24, step 2; #1461). It waits with the ones not picked, offered again if it has a target by then.
     if (nothingLeftToReady(ctx, frame, next)) return setFrame(ctx, backToPending(picking, next, rest));
     if (askCostBranch(ctx, picking, next, rest)) return;
+    picking = settleForcedPicks(ctx, picking, next);
     if (askCostPick(ctx, picking, next, rest)) return;
     if (askHandDiscard(ctx, picking, next, rest)) return;
     if (askCostCounters(ctx, picking, next, rest)) return;
@@ -1472,6 +1473,22 @@ function absorbCostCounters(ctx: Ctx, frame: Frame<"window">, answer: readonly s
 }
 
 /**
+ * The frame with the candidate's forced cost picks recorded beside the player's own (`withForcedPicks`), before
+ * anything is asked: a hero who is the only Avenger is not then offered as the Guardian too (Stand Together, #1754).
+ */
+function settleForcedPicks(ctx: Ctx, frame: Frame<"window">, candidate: TriggerCandidate): Frame<"window"> {
+  const made = costChoicesFor(frame, candidate);
+  const payer = costPayerOf(ctx, candidate);
+  const cost = pickedCost(ctx, frame, candidate);
+  const choices = withForcedPicks(ctx.state, ctx.deps, candidate.instanceId, payer, cost, made);
+  if (Object.keys(choices).length === Object.keys(made).length) return frame;
+  return {
+    ...frame,
+    costPicks: { key: candidateKey(candidate), choices, ...costSelectionFor(frame, candidate) },
+  };
+}
+
+/**
  * Asks the candidate's controller for the next cost pick of cards in play that is their choice, if one is left
  * (docs/phase7-wave4.md §3.17: Stand Together's "exhaust an [Avenger] character and a [Guardian] character" played
  * inside an interrupt window). RRG 1.8 "Initiating Abilities" (p. 24): the costs are determined (step 3) before they
@@ -1489,7 +1506,6 @@ function askCostPick(
   const cost = pickedCost(ctx, frame, candidate);
   if (!cost) return false;
   const choices = costChoicesFor(frame, candidate);
-  const taken = new Set(Object.values(choices).flat());
   for (const { mode, pick } of inPlayPicksOf(cost)) {
     if (choices[pick.slot] !== undefined) continue;
     // A pick the X counts ("choose X, then choose X characters →"; review of PR #1204): X is asked here, after the
@@ -1499,25 +1515,12 @@ function askCostPick(
       if (selection.x === undefined && askCostX(ctx, frame, candidate, rest, true)) return true;
       continue;
     }
-    const candidates = inPlayCostCandidates(ctx.state, ctx.deps, candidate.instanceId, controller, mode, pick).filter(
-      (id) => !taken.has(id),
-    );
+    const { instanceId } = candidate;
+    const open = openPickCandidates(ctx.state, ctx.deps, instanceId, controller, cost, pick.slot, choices);
     // A status pick offers each status card (`discardStatuses`, #1172): a character's second is `<id>#2`.
-    // An `each` pick takes every matching card (`InPlayCostPick.each`): nothing to ask.
-    if (pick.each || statusPickUnits(ctx.state, pick, candidates).length <= pick.min) continue;
-    // Not a card a later pick cannot do without. Down to one card it is still asked: `planCost` forces a pick only
-    // when no other card matches it.
-    const open = candidatesLeavingOthers(
-      ctx.state,
-      ctx.deps,
-      candidate.instanceId,
-      controller,
-      cost,
-      pick.slot,
-      taken,
-      candidates,
-    );
     const units = statusPickUnits(ctx.state, pick, open);
+    // An `each` pick takes every matching card (`InPlayCostPick.each`): nothing to ask.
+    if (pick.each || units.length <= pick.min) continue;
     // "This card and up to N others" (`InPlayCostPick.includesSelf`): the card itself is not a question, only the
     // others are, and picking none of them pays with the card alone (`absorbCostPick` adds it).
     const own = pick.includesSelf ? 1 : 0;
