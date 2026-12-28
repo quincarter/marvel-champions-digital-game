@@ -373,6 +373,7 @@ import {
   forgetTableTargeting,
   planPhoneTargeting,
   planTableTargeting,
+  withOutcomesShown,
   type PhoneTargetPlace,
   type TableAsk,
   type TableTargetMarks,
@@ -4314,16 +4315,18 @@ export class BoardScene extends Phaser.Scene {
   /** A target question's prompt box, sized for everything it may say; null when the panel is to ask it. */
   #planTableTargets(ctx: BoardDrawContext, box: Rect, height: number): TableTargetPlan | null {
     const selection = this.#controller.selection;
-    if (selection.kind !== "targeting" || inputDevice().mode === "touch") return null;
+    if (selection.kind !== "targeting") return null;
     const panel = this.#controller.targetingPanel();
     const cap = Math.max(box.height, Math.round(height * 0.36));
     return panel ? planTableTargeting(ctx, box, cap, panel, selection.prompt) : null;
   }
 
   /** The targets picked on the table, under a layout's prompt box; false when this question needs the panel. */
-  #drawTableTargetingIfShown(ctx: BoardDrawContext, viewport: Rect, top: number, plan: TableTargetPlan): boolean {
+  #drawTableTargetingIfShown(ctx: BoardDrawContext, viewport: Rect, top: number, planned: TableTargetPlan): boolean {
     const ids = this.#askedTargets();
     if (ids.length === 0) return false;
+    const byFinger = inputDevice().mode === "touch" && planned.tags === undefined;
+    const plan = byFinger ? withOutcomesShown(ctx, planned, (id) => this.#cardRect(id)) : planned;
     // Takes down a choice sheet an earlier question of this play put up.
     if (!this.#tableAsk) this.#syncLocalChoice();
     const covered = (id: InstanceId): boolean => {

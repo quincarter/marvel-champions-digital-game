@@ -73,6 +73,8 @@ export const forgetTableTargeting = (scene: object): void => void asked.delete(s
 /** One question's box, sized once for everything it may have to say, so it does not move under the pointer. */
 export interface TableTargetPlan {
   readonly panel: TargetingPanel;
+  /** What the box asks, on a wide table. */
+  readonly question?: string;
   readonly rect: Rect;
   promptFor(active: InstanceId | null): BoxPrompt;
   /** What happens to each target, written on its card: for a table with no pointer to ask it with. */
@@ -284,6 +286,20 @@ export function planPhoneTargeting(
   );
 }
 
+/** What a wide table's box holds. */
+const widePrompt = (
+  ctx: BoardDrawContext,
+  panel: TargetingPanel,
+  title: string,
+  lines: readonly string[],
+): BoxPrompt => ({
+  title,
+  lines: lines.map((text) => ({ text })),
+  // The panel's source card: a press reads it in full.
+  onTitle: () => ctx.inspect(panel.source.instanceId),
+  cancel: { label: t("common.cancel"), onClick: () => ctx.controller.cancel(), width: CANCEL_WIDTH },
+});
+
 /**
  * The box for `panel`'s question, `box` grown upward as far as `cap` for the tallest thing it says. Null when the
  * question and some card's own answer do not fit under the cap: the panel asks it. A question already on the table stays
@@ -297,13 +313,7 @@ export function planTableTargeting(
   panel: TargetingPanel,
   question: string,
 ): TableTargetPlan | null {
-  const prompt = (title: string, lines: readonly string[]): BoxPrompt => ({
-    title,
-    lines: lines.map((text) => ({ text })),
-    // The panel's source card: a press reads it in full.
-    onTitle: () => ctx.inspect(panel.source.instanceId),
-    cancel: { label: t("common.cancel"), onClick: () => ctx.controller.cancel(), width: CANCEL_WIDTH },
-  });
+  const prompt = (title: string, lines: readonly string[]) => widePrompt(ctx, panel, title, lines);
   // The box as the layout gives it, or spread over the hand when some answer is taller than that.
   let box: Rect = corner;
   const heightOf = (title: string, lines: readonly string[]): number =>
@@ -348,11 +358,66 @@ export function planTableTargeting(
   height = memo.room.of(key, height, pending, failed);
   return {
     panel,
+    question,
     rect: { x: box.x, y: box.y + box.height - height, width: box.width, height },
     promptFor(active) {
       const words = tableTargetWords(panel, question, active);
       const kept = cutToFit(words.whyNot, (lines) => heightOf(words.title, [...words.lines, ...lines]) <= height);
       return prompt(words.title, [...words.lines, ...kept]);
+    },
+  };
+}
+
+/**
+ * A wide table's question for a finger, which cannot point before it presses: each outcome lies on its card, else in
+ * the box, which keeps the size it was planned at. Where that has no room for them, a first press reads the card's own
+ * there and the next one picks it. Called once the cards are placed; `shownAt` is the part of a card to be seen.
+ */
+export function withOutcomesShown(
+  ctx: BoardDrawContext,
+  plan: TableTargetPlan,
+  shownAt: (id: InstanceId) => Rect | undefined,
+): TableTargetPlan {
+  const { panel, rect } = plan;
+  const fits = (id: InstanceId, words: string, amount?: number): boolean => {
+    const card = shownAt(id);
+    if (!card) return false;
+    const text = tagText(ctx, words, card.width);
+    const place = text.getWrappedText().length > 2 ? null : tagOn(ctx, id, card, text, amount);
+    text.destroy();
+    return place !== null;
+  };
+  const outcomes = targetOutcomes(panel, fits, (id) => ctx.frame.tagRooms.get(id)?.saysAll ?? true, {
+    readFirst: true,
+  })!;
+  const heightOf = (title: string, lines: readonly string[]) =>
+    measurePromptBox(ctx, rect, widePrompt(ctx, panel, title, lines));
+  const asking = plan.question ?? "";
+  const { title } = tableTargetWords(panel, asking, null);
+  const alike = outcomes.readFirst.size > 0 ? [t("board.aim.readFirst")] : [];
+  const allSaid = heightOf(title, [asking, ...alike, ...outcomes.lines]) <= rect.height;
+  const untold = panel.options.filter(
+    ({ instanceId, burstSaysAll, warning }) =>
+      !outcomes.tags.get(instanceId) && !(outcomes.bursts.has(instanceId) && burstSaysAll && !warning),
+  );
+  const readFirst = allSaid ? outcomes.readFirst : new Set(untold.map(({ instanceId }) => instanceId));
+  const hint = allSaid ? alike : [t("board.aim.pressToRead")];
+  const refused = new Set((panel.refusals ?? []).map(({ instanceId }) => instanceId));
+  return {
+    ...plan,
+    tags: outcomes.tags,
+    bursts: outcomes.bursts,
+    readFirst,
+    placeOf: (id) => {
+      const full = shownAt(id);
+      return full && { full, inView: true };
+    },
+    promptFor(active) {
+      const reads = active !== null && (refused.has(active) || readFirst.has(active));
+      const words = tableTargetWords(panel, asking, reads ? active : null);
+      const lines = [...words.lines, ...(reads ? [] : hint), ...(allSaid ? outcomes.lines : [])];
+      const kept = cutToFit(words.whyNot, (more) => heightOf(words.title, [...lines, ...more]) <= rect.height);
+      return widePrompt(ctx, panel, words.title, [...lines, ...kept]);
     },
   };
 }

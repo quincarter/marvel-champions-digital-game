@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, focusRect, pressAt, pressKey, settle, trackPageErrors, waitFor } from "../../helpers.js";
 import { gameFacts, openApp } from "../../wave6-helpers-b.js";
+import { fingerAttackTest } from "../finger-attack.js";
 import { walkTo } from "../layout-helpers.js";
 import { cardRect, cast, centre, finger, stops } from "../shared.js";
 import { focusedKey, keepLayout } from "./helpers.js";
@@ -168,3 +169,5 @@ for (const { finger: touch, ...size } of SIZES)
       expect(errors).toEqual([]);
     });
   });
+
+fingerAttackTest(keepLayout);

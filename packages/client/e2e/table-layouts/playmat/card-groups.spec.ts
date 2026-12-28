@@ -10,6 +10,7 @@ import {
   waitFor,
 } from "../../helpers.js";
 import { gameFacts, openApp } from "../../wave6-helpers-b.js";
+import { fingerAttackTest } from "../finger-attack.js";
 import { cast, finger, stops } from "../shared.js";
 import { cardRect, centre, focusedKey, keepLayout, laidOut, walkTo } from "./helpers.js";
 
@@ -185,3 +186,5 @@ for (const { finger: touch, ...size } of SIZES)
       expect(errors).toEqual([]);
     });
   });
+
+fingerAttackTest(keepLayout);

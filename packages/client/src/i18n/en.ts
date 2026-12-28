@@ -2056,6 +2056,7 @@ export const en = {
   "board.from.inDiscard": "in your discard",
   "choice.chooseOneOption": "choose one option to continue",
   "board.aim.readFirst": "Some look alike. Press one to read it, then again to pick it.",
+  "board.aim.pressToRead": "Press one to read what it takes, then again to pick it.",
   "board.aim.readFirstFocus": "Some look alike. Move to one to read it here.",
   "board.aim.outOfSight": "Targets out of sight: {count}. Scroll the table to see them.",
   "board.aim.toAttack": "Choose a target to attack",
