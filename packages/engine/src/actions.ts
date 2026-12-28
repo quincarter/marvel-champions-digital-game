@@ -1824,23 +1824,36 @@ export function resourceAbilityGenerates(
   });
 }
 
-/** The cards in play one use of a resource ability takes, for a use not paid yet; none when it can't be paid. */
+/**
+ * The cards in play one use of a resource ability takes, for a use not paid yet; none when it can't be paid.
+ *
+ * `damaged` false leaves out those it only damages: one of them may also pay the cost of the action being paid for (a
+ * character discarded for it is damaged in the same step; FFG ruling April 8, 2025, issue #827).
+ */
 export function cardsResourceUseTakes(
   state: GameState,
   deps: EngineDeps,
   use: ResourceAbilityUse,
   spender: PlayerId,
+  damaged = true,
 ): readonly InstanceId[] {
   const plan = resourceCostPlan(state, deps, use, spender);
-  return isFault(plan) ? [] : cardsSpentByResourceCost(deps, use, plan);
+  return isFault(plan) ? [] : cardsSpentByResourceCost(deps, use, plan, damaged);
 }
 
 /** The cards in play one use of a resource ability spends on its own cost: itself when it exhausts, and its picks. */
-function cardsSpentByResourceCost(deps: EngineDeps, use: ResourceAbilityUse, plan: CostPlan): readonly InstanceId[] {
+function cardsSpentByResourceCost(
+  deps: EngineDeps,
+  use: ResourceAbilityUse,
+  plan: CostPlan,
+  damaged = true,
+): readonly InstanceId[] {
   const cost = plan.cost ?? deps.abilities[use.abilityId]?.cost;
   return [
     ...(cost?.exhaustSelf ? [use.instanceId] : []),
-    ...inPlayPicksOf(cost).flatMap(({ pick }) => plan.bindings[pick.slot] ?? []),
+    ...inPlayPicksOf(cost).flatMap(({ mode, pick }) =>
+      damaged || mode !== "damage" ? (plan.bindings[pick.slot] ?? []) : [],
+    ),
   ];
 }
 

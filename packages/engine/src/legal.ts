@@ -97,6 +97,7 @@ import {
   DELEGABLE_COST_PARTS,
   type DelegableCostPart,
   type Payment,
+  type ResourceAbilityUse,
 } from "./commands.js";
 import { createCtx, perilBarsTrigger, type Ctx } from "./ctx.js";
 import { areaCostReductionFor } from "./effects.js";
@@ -3689,6 +3690,8 @@ function sourcesOf(
   // the rest of it (RRG 1.8 "Cost", p. 13: one card cannot pay two parts of a cost), so they are not offered.
   const claimed = new Set(payable.takes);
   const taken = (id: InstanceId): boolean => claimed.has(id);
+  const paysTwice = (use: ResourceAbilityUse, spender: PlayerId): boolean =>
+    claimed.size > 0 && cardsResourceUseTakes(state, deps, use, spender, false).some(taken);
   // "Treat the next card you spend as if it has double the resources" (`RuleSpec doubleNextCardSpent`): a waiting grant
   // doubles one card of the payment, whichever is spent first (`doubledSpentCard`), so a source's `pool` is its plain
   // value and `doubledPool` the value it has as that card. Which one it is follows the picks (`doubledPaymentSource`).
@@ -3750,7 +3753,7 @@ function sourcesOf(
         ...(amounts ? { costSelection: amounts } : {}),
       };
       const takes = cardsResourceUseTakes(state, deps, use, holder);
-      if (takes.some(taken)) return [];
+      if (paysTwice(use, holder)) return [];
       const hand = handCardResources(state, deps, spending.fromHand, holder, payable.payingFor);
       const generated = paidForMultiplied(
         state,
@@ -3788,7 +3791,7 @@ function sourcesOf(
       ...(costSelection ? { costSelection } : {}),
     };
     const takes = cardsResourceUseTakes(state, deps, ability, spender);
-    if (takes.some(taken)) return [];
+    if (paysTwice(ability, spender)) return [];
     const all = option.picksMany ? pickOf(option.ref.instanceId, option.ref.abilityId, spender) : undefined;
     const pick = all && withoutTaken(all, taken);
     return [
