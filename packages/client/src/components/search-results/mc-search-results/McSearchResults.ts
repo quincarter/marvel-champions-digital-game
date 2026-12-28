@@ -9,12 +9,13 @@ import { McSearchResultsStyles } from "./mc-search-results.styles.js";
  * # Search results
  * What the search found, in groups (Settings, Rules, Reference, More): a Settings switch or choice that can be changed in
  * place, and rows that open their page with what matched marked. While the worker has not answered, or when nothing
- * matches, a line says so above the groups. The page scrolls it, on the ink ground the pane turns while searching.
+ * matches, a line says so above the groups. The page scrolls it and gives it its ground: ink, or paper with `page`.
  *
  * Focus stops: `result:<id>`, `result:<id>:<value>` for a choice's cells.
  *
- * @element mc-pause-results
+ * @element mc-search-results
  * @prop input - The answer (`SearchResultsInput`).
+ * @attr page - On a paper page (Settings): ink words, its links as the page's own rows (Settings finds links only).
  * Presses are not raised here: each row carries the `action` its owner gave it, so the screen that composes this list (Pause,
  * Settings) reads them through its own relay and the list knows neither screen's events.
  */
@@ -23,13 +24,16 @@ export class McSearchResults extends LitElement {
 
   static override properties: PropertyDeclarations = {
     input: { attribute: false },
+    page: { type: Boolean, reflect: true },
   };
 
   declare input: SearchResultsInput | null;
+  declare page: boolean;
 
   constructor() {
     super();
     this.input = null;
+    this.page = false;
   }
 
   /** A row's identity: a switch's or link's stop (`result:<id>`), a choice's own id; never a translated word. */
@@ -58,7 +62,7 @@ export class McSearchResults extends LitElement {
           <mc-segments .options=${result.row.options} look=${result.row.look}></mc-segments>
         </div>`;
       case "link":
-        return searchLinkRow(result.row);
+        return searchLinkRow(result.row, this.page);
     }
   }
 

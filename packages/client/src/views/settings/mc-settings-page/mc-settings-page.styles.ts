@@ -1,6 +1,6 @@
 import { css } from "lit";
 
-/** Settings' own part of the shared shell: one column at most 640px wide, the tab rail or search field above the scrolling body. */
+/** Settings' own part of the shared shell: the tabs or the search field on the ink bar, joined to the page under it. */
 export const McSettingsPageStyles = css`
   :host {
     display: block;
@@ -14,10 +14,12 @@ export const McSettingsPageStyles = css`
     box-sizing: inherit;
   }
   mc-settings-shell {
-    --shell-column: 640px;
-    --shell-gutter: 16px;
-    --shell-pad-top: 0;
+    --shell-column: 100%;
+    --shell-pad-top: 24px;
     --shell-gap: 0;
+  }
+  :host([phone]) mc-settings-shell {
+    --shell-pad-top: 14px;
   }
   .end {
     display: inline-flex;
@@ -29,26 +31,40 @@ export const McSettingsPageStyles = css`
     height: 44px;
   }
   .tabs {
-    width: 100%;
-    max-width: 640px;
-    margin: 0 auto;
-    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    /* The shell's: the first tab starts where the title and the rows do. */
+    padding: 0 var(--shell-gutter);
+    background: var(--mc-fill-ink);
   }
-  mc-tab-rail,
+  :host([phone]) .tabs {
+    padding: 0 6px;
+  }
+  mc-tab-rail {
+    flex: 1;
+    min-width: 0;
+    height: 46px;
+    --mc-button-size: 15px;
+  }
+  :host([phone]) mc-tab-rail {
+    --mc-button-size: 13px;
+    --mc-button-pad-inline: 2px;
+    --mc-tab-gap: 3px;
+  }
   mc-search-field {
+    flex: 1;
     height: 44px;
+    margin-bottom: 10px;
   }
   .hint {
-    display: flex;
-    justify-content: flex-end;
-    height: 16px;
-    margin-top: 4px;
+    flex: none;
   }
-  .hint mc-glyph-hint {
-    position: relative;
+  .hint[drawn] {
+    margin-left: 10px;
   }
-  mc-search-results,
-  mc-settings-sections {
-    padding-bottom: 8px;
+  /* In the line beside its control, not hung over it. */
+  mc-glyph-hint {
+    position: static;
+    transform: none;
   }
 `;

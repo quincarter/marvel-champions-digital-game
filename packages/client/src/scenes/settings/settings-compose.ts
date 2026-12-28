@@ -28,22 +28,25 @@ export function firstStopOf(item: SettingsItem, id: string): string {
 export function resultsInputOf(results: readonly SettingsSearchResult[]): SearchResultsInput {
   return {
     note: results.length === 0 ? t("settings.noResults") : "",
-    groups: groupPauseResults(results).map((group) => ({
-      id: group.id,
-      title: group.title,
-      rows: group.results.map((result) => ({
-        kind: "link" as const,
-        row: {
-          stop: `result:${result.entry.id}`,
-          title: result.entry.title,
-          detail: result.entry.detail,
-          place: result.entry.place,
-          variant: "result" as const,
-          titleRanges: result.titleRanges,
-          detailRanges: result.detailRanges,
-          action: { type: "result" as const, id: result.entry.id },
-        },
+    // Pause keeps an empty Rules group for its glossary row; Settings has no such row.
+    groups: groupPauseResults(results)
+      .filter((group) => group.results.length > 0)
+      .map((group) => ({
+        id: group.id,
+        title: group.title,
+        rows: group.results.map((result) => ({
+          kind: "link" as const,
+          row: {
+            stop: `result:${result.entry.id}`,
+            title: result.entry.title,
+            detail: result.entry.detail,
+            place: result.entry.place,
+            variant: "result" as const,
+            titleRanges: result.titleRanges,
+            detailRanges: result.detailRanges,
+            action: { type: "result" as const, id: result.entry.id },
+          },
+        })),
       })),
-    })),
   };
 }

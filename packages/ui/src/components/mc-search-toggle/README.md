@@ -3,7 +3,8 @@
 `<mc-search-toggle>`
 
 A square button with a magnifier that shows or hides a search field (a phone's roster gets the row back). On while the
-field is shown or holds text. A tap raises `mc-press`; so does a focus stop's `click()`.
+field is shown or holds text. A tap raises `mc-press`; so does a focus stop's `click()`. A touch never moves the
+browser's focus onto the button: the field it opens wants the caret.
 
 ## Usage
 

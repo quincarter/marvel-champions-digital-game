@@ -35,8 +35,6 @@ export interface PageInput {
   readonly lock: string | null;
   readonly unlockCost: number;
   readonly customize: string | null;
-  /** The text now in the search field, if it holds more than the draft (the typist is ahead of the debounce). */
-  readonly liveSearchText: string | null;
 }
 
 export function pageModelOf(input: PageInput): ScenarioSelectPageModel {
@@ -75,7 +73,7 @@ export function pageModelOf(input: PageInput): ScenarioSelectPageModel {
       backGlyph: hints.glyph("back"),
     },
     filters: {
-      searchValue: input.liveSearchText ?? input.filter.text,
+      searchValue: input.filter.text,
       placeholder: t("scenario.search"),
       clearLabel: t("deckPicker.searchClear"),
       searchShown: wide || input.searchOpen,

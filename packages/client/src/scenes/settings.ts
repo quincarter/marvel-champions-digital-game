@@ -6,12 +6,13 @@
  * caller with no paused game to attach them to (Title), and Pause offers it too, full-screen. `Back` or Escape always just
  * `this.scene.stop()`s this overlay, so it returns to whichever scene launched it without needing to know which.
  *
- * **The screen is one custom element**, `mc-settings-page` (`views/settings/`): the ink `mc-top-bar` with the search
- * toggle, the tab rail (or the search field), and one scrolling body of the tab's sections (`components/settings/`: each row
- * is the generic switch row, choice strip or tile strip of `@mc/ui`) or, with something typed, what the search found. Every
- * row, its wording and what its controls do is `scenes/settings/settings-items.ts`; the wording is `view/settings-rows.ts`'s.
- * This scene keeps the press shield, the entrance and exit, the focus route (its ring drawn in the panel layer), the search
- * worker, the Resolution row's pending pick and the screens it opens.
+ * **The screen is one custom element**, `mc-settings-page` (`views/settings/`): an ink bar with the search toggle
+ * and Close, the tabs (or the search field) on it, and one scrolling paper page of the tab's sections
+ * (`components/settings/`: each row is the generic switch row, choice strip or tile strip of `@mc/ui`) or, with
+ * something typed, what the search found. Every row, its wording and what its controls do is
+ * `scenes/settings/settings-items.ts`; the wording is `view/settings-rows.ts`'s. This scene keeps the press shield, the
+ * entrance and exit, the focus route (its ring drawn in the panel layer), the search worker, the Resolution row's
+ * pending pick and the screens it opens.
  *
  * Every setting here is a client-only presentation preference (`settings.ts`: "nothing here reaches the engine"), read live
  * off `appSession().settings` by whatever draws with it: this scene only changes fields on that one shared object.
@@ -35,6 +36,7 @@ import { artLanguageNow } from "../art/art-source.js";
 import { onLanguageChange } from "../language-change.js";
 import { hasDesktopWindow, refreshDesktopMonitor } from "../platform/desktop-window.js";
 import { inputDevice } from "../platform/input-device.js";
+import { glyphsForShortcut } from "../view/input-glyph-model.js";
 import { unlocks } from "../progression/progression.js";
 import { appSession } from "../session.js";
 import type { Resolution, Settings } from "../settings.js";
@@ -53,6 +55,7 @@ import { SCENES } from "./keys.js";
 import { controlsShown, settingsTabsFor } from "./settings-env.js";
 import { SettingsDoors } from "./settings/settings-doors.js";
 import { firstStopOf, resultsInputOf } from "./settings/settings-compose.js";
+import { withTabSteps } from "./settings/settings-tab-steps.js";
 import { readSettingsEnvironment, watchSettingsEnvironment } from "./settings/settings-watch.js";
 import { SettingsItems, type SettingsHost } from "./settings/settings-items.js";
 import { bindTextFieldEscape } from "./text-field-escape.js";
@@ -88,8 +91,6 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
   #firstStopOf = new Map<string, string>();
   /** The next draw starts the body from its top (another tab, a search result). */
   #bodyFromTop = false;
-  /** The caret is in the search field: the focus route stands aside. */
-  #typing = false;
   #searchOpen = false;
   #query = "";
   #searchClient: SettingsSearchClient | null = null;
@@ -112,7 +113,6 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     this.#searchOpen = false;
     this.#searchResults = null;
     this.#query = "";
-    this.#typing = false;
     this.resolution.pending = null;
     this.resolution.open = false;
     this.#items = new SettingsItems(this);
@@ -141,9 +141,6 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
       this.#query = value;
       this.#onSearchChange(value);
     });
-    element.addEventListener("mc-search-focus", (event) => {
-      this.#typing = event.detail.focused;
-    });
     const unbind = bindStopFocus(element, (key) => this.#route?.focusKey(key));
     this.#glyphs = new ControlGlyphs(this, () => this.#draw());
     // Before the route: A, B or Start takes the caret out of the search field.
@@ -158,6 +155,10 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     this.#route = new FocusRoute(this, {
       onScroll: (_dx, dy) => this.#scroller()?.scrollBy({ top: dy }),
       ring: domFocusRing,
+      page: {
+        has: (key) => /^(row|result|list):/.test(key),
+        above: () => (this.#tabIds.length > 0 ? `tab:${lastTab}` : null),
+      },
       // Y opens and shuts the search where a controller is in use; the keyboard's Inspect key stays Inspect.
       onInspect: (source) => {
         if (source === "key" || inputDevice().mode !== "pad" || this.resolution.open) return false;
@@ -177,7 +178,9 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
       onPage: (direction) =>
         this.#scroller()?.scrollBy({ top: direction * (this.#scroller()?.clientHeight ?? 0) * 0.85 }),
       onHomeEnd: (edge) => this.#scroller()?.scrollTo({ top: edge === "home" ? 0 : Number.MAX_SAFE_INTEGER }),
-      blocked: () => this.#covered() || this.#typing,
+      // While the caret is in the search field. Asked of the field on the page (none once the search is shut): WebKit
+      // sends no blur for a focused field taken off it, so nothing may remember the caret here.
+      blocked: () => this.#covered() || (this.#mounted?.element.searchField?.isFocused ?? false),
       onCancel: () => {
         if (this.resolution.open) this.#closeResolutionList(true);
         else if (this.#searchOpen) this.#closeSearch();
@@ -187,7 +190,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     // In the desktop app a resize can also be a move to another monitor, whose sizes the Resolution row lists.
     const onResize = (): void => {
       this.#draw();
-      // A turned phone can move Sound off its tab.
+      // A turned phone or a resized window can show other rows (Card hover, Inspect card).
       this.#refreshSearch();
       if (hasDesktopWindow()) void refreshDesktopMonitor().then(() => this.#redrawIfOpen());
     };
@@ -382,6 +385,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
 
   #setTab(id: SettingsTabId): void {
     if (id === lastTab) return;
+    this.#render.next(null);
     lastTab = id;
     this.#bodyFromTop = true;
     this.#draw();
@@ -426,6 +430,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     const mounted = this.#mounted;
     // Already fading out for the close: a redraw mid-fade (a toggle fired just before it, a resize) would only flash new chrome.
     if (this.#motion.leaving || !mounted) return;
+    if (after) this.#render.next(after);
     const { region, element } = mounted;
     const { width, height } = this.scale.gameSize;
     const stamp = ++this.#stamp;
@@ -444,18 +449,23 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     this.#glyphs.reset();
     const model: SettingsPageModel = {
       phone,
+      hints: settings.inputGlyphs,
       bar: {
         title: t("settings.title"),
-        backLabel: phone ? "◂" : "◂ " + t("guide.back"),
+        backLabel: t(phone ? "common.close" : "settings.close"),
         backGlyph: hintGlyphOf(this.#glyphs.glyph("back", ["cancel"], "ink", 44)),
+        // Y opens the search on a pad only: the keyboard's Inspect key does not (`onInspect`), so it is never shown.
         searchLabel: t("settings.searchPlaceholder"),
-        searchGlyph: hintGlyphOf(this.#glyphs.glyph("search", ["inspect"], "ink", 22)),
+        searchGlyph:
+          this.#glyphs.glyph("search", [], "ink", 22, "inside", (set, { state, settings }) =>
+            set === "pad" && state.mode === "pad" ? glyphsForShortcut("inspect", state, settings, null) : null,
+          ) ?? null,
       },
       searchOpen: this.#searchOpen,
       search: { value: this.#query, placeholder: t("settings.searchPlaceholder"), clearLabel: t("decks.clearSearch") },
       tabs: tabs.map((tab) => ({ id: tab.id, label: tab.label })),
       tab: active.id,
-      tabGlyph: hintGlyphOf(this.#glyphs.glyph("tabs", ["zonePrevious", "zoneNext"], "ink", 22)),
+      tabGlyph: this.#glyphs.glyph("tabs", ["zonePrevious", "zoneNext"], "ink", 22) ?? null,
       sections: results
         ? []
         : active.sections.map((section) => ({
@@ -485,7 +495,10 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
       const order = this.resolution.open
         ? keys.filter((key) => key.startsWith("list:"))
         : keys.filter((key) => !key.startsWith("list:"));
-      this.#route?.set(order, stops);
+      this.#route?.set(
+        order,
+        withTabSteps(order, stops, `tab:${active.id}`, (key) => this.#route?.focusKey(key)),
+      );
       // Opening the list puts the ring on the size in use (as the Phaser list did), so the d-pad has somewhere to start.
       if (this.resolution.open && !this.#route?.focused?.startsWith("list:")) {
         const row = model.sections.flatMap((section) => section.rows).find((r) => r.kind === "resolution");
@@ -496,7 +509,6 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
         this.#route?.focusKey("row:resolution:field");
       }
       this.#listDrawnOpen = this.resolution.open;
-      after?.();
     });
   }
 }

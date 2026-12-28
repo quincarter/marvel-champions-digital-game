@@ -24,7 +24,7 @@ import { McSettingsMediaStyles } from "./mc-settings-media.styles.js";
  *   `media:clear`, `media:clear:link` and `media:cancel`.
  */
 export class McSettingsMedia extends LitElement {
-  static override styles = [McSettingsMediaStyles];
+  static override styles = McSettingsMediaStyles;
 
   static override properties: PropertyDeclarations = {
     input: { attribute: false },

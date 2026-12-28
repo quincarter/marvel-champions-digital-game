@@ -12,6 +12,7 @@ import { McSegmentCellStyles } from "./mc-segment-cell.styles.js";
  * @attr detail - A tile's second line.
  * @attr selected - Chosen.
  * @attr look - cell | tile.
+ * @attr page - On a paper page: white with an ink frame, ink with paper words when chosen.
  * @prop action - What a tap raises.
  * @fires mc-pressed - `PressDetail`.
  */
@@ -22,15 +23,18 @@ export class McSegmentCell extends McSelectable {
     ...McSelectable.properties,
     detail: { type: String },
     look: { type: String, reflect: true },
+    page: { type: Boolean, reflect: true },
   };
 
   declare detail: string;
   declare look: "cell" | "tile";
+  declare page: boolean;
 
   constructor() {
     super();
     this.detail = "";
     this.look = "cell";
+    this.page = false;
   }
 
   override render() {
