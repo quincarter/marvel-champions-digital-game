@@ -61,8 +61,8 @@ export function isInstallerBuild(env: Readonly<Record<string, string | undefined
 
 /**
  * Whether a bundle missing its checksum fails this build: an installer that ships without its card pictures, unless it
- * is a pull request's media test preview (`MC_MEDIA_PREVIEW=1`, the `Media downloads` label), which only testers get and
- * which may run ahead of an upload.
+ * is a pull request's preview (`MC_MEDIA_PREVIEW=1`, `pr-platform-builds.yml`), which only testers get and which may run
+ * ahead of an upload.
  */
 export function strictMediaChecksums(
   shippedWithoutCards: boolean,
