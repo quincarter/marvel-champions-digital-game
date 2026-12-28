@@ -175,4 +175,40 @@ describe("SceneRender", () => {
     expect(await turns.after(plainPage(), ran)).toBe(false);
     expect(ran).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps a request through an overtaken turn and runs it once, after the next settled one is wired", async () => {
+    const turns = new SceneRender();
+    const ran: string[] = [];
+    turns.next(() => ran.push("request"));
+    turns.render(plainPage(), () => ran.push("overtaken"));
+    turns.render(plainPage(), () => ran.push("wired"));
+    await vi.waitFor(() => expect(ran).toEqual(["wired", "request"]));
+    turns.render(plainPage(), () => ran.push("later"));
+    await vi.waitFor(() => expect(ran).toEqual(["wired", "request", "later"]));
+  });
+
+  it("drops a request when its turn fails to settle, when it is taken back, and when the scene closes", async () => {
+    vi.useFakeTimers();
+    const turns = new SceneRender(() => true, { timeoutMs: 100, onError: () => undefined });
+    const request = vi.fn();
+    const settles = async (): Promise<void> => {
+      const done = vi.fn();
+      turns.render(plainPage(), done);
+      await vi.advanceTimersByTimeAsync(50);
+      await flush();
+      expect(done).toHaveBeenCalledTimes(1);
+    };
+    turns.next(request);
+    turns.render(stuckPage(), () => undefined);
+    await vi.advanceTimersByTimeAsync(200);
+    await settles();
+    turns.next(request);
+    turns.next(null);
+    await settles();
+    turns.next(request);
+    turns.close();
+    turns.reopen();
+    await settles();
+    expect(request).not.toHaveBeenCalled();
+  });
 });

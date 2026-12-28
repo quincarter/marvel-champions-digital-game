@@ -12,6 +12,9 @@ import { McGlyphHintStyles } from "./mc-glyph-hint.styles.js";
  * @element mc-glyph-hint
  * @prop glyph - What to draw (`ControlGlyph`), or none.
  * @attr place - inside | left (reflected from the glyph).
+ * @attr steady - In a line beside other controls: keeps an open glyph's room once there has been a glyph, folded or
+ *   gone, so they do not move.
+ * @attr drawn - Reflected: it holds a glyph, or the room of one.
  */
 export class McGlyphHint extends LitElement {
   static override styles = [McGlyphHintStyles];
@@ -19,19 +22,30 @@ export class McGlyphHint extends LitElement {
   static override properties: PropertyDeclarations = {
     glyph: { attribute: false },
     place: { type: String, reflect: true },
+    steady: { type: Boolean },
+    drawn: { type: Boolean, reflect: true },
   };
 
   declare glyph: ControlGlyph | null | undefined;
   declare place: "inside" | "left";
+  declare steady: boolean;
+  declare drawn: boolean;
+  /** The room the last glyph takes when open, which a `steady` hint keeps. */
+  #held = 0;
 
   constructor() {
     super();
     this.glyph = null;
     this.place = "inside";
+    this.steady = false;
+    this.drawn = false;
   }
 
   protected override willUpdate(): void {
     this.place = this.glyph?.place ?? "inside";
+    this.#held = this.glyph?.width ?? (this.steady ? this.#held : 0);
+    this.drawn = this.#held > 0;
+    this.style.minInlineSize = this.steady ? `${this.#held}px` : "";
   }
 
   override render() {

@@ -3601,6 +3601,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "credits.notice.marvel": "(c) Marvel. Se usa en este proyecto de fans; no se reclama ninguna propiedad.",
   "credits.notice.artistNotRecorded": "Todavía no consta el artista ni la fuente original.",
   "settings.title": "Opciones",
+  "settings.close": "Cerrar opciones",
   "settings.searchPlaceholder": "Buscar opciones, reglas, desbloqueos…",
   "settings.noResults": "Nada coincide con esa búsqueda.",
   "settings.searchPlace": "Opciones ▸ {tab}",

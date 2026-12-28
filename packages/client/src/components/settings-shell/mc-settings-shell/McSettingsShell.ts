@@ -16,10 +16,14 @@ import { settingsShellBack } from "./mc-settings-shell.types.js";
  *
  * @element mc-settings-shell
  * @attr heading - The title, already translated.
- * @attr back-label - Back's word (the close's accessible name).
+ * @attr back-label - Back's word (the close's accessible name; in the `page` look, the close button's label).
  * @prop backGlyph - Back's key or pad glyph, or null.
+ * @attr look - `ink` (the default: an ink panel, its close × before the title) or `page` (Settings): a wider frame over
+ *   a darker scrim, the title first and a worded close button at the bar's end, tabs on the ink, and a paper page under
+ *   them. With `compact` it fills the screen, with no frame.
  * @attr compact - A phone's bar and gutters.
- * @attr max - The panel's widest, px (640).
+ * @attr steady - The page look's Close keeps its key glyph's room while the glyph is away (`mc-top-bar`).
+ * @attr max - The panel's widest, px (640, or 880 in the page look).
  * @attr fixed - The body does not scroll: the content fills it and scrolls itself. Under 560px tall the body scrolls after all.
  * @attr body-key - The body's `data-key` (the scene's scroll-position key).
  * @slot end - What sits at the bar's right end.
@@ -37,7 +41,9 @@ export class McSettingsShell extends LitElement {
     heading: { type: String },
     backLabel: { type: String, attribute: "back-label" },
     backGlyph: { attribute: false },
+    look: { type: String, reflect: true },
     compact: { type: Boolean, reflect: true },
+    steady: { type: Boolean },
     max: { type: Number },
     fixed: { type: Boolean, reflect: true },
     bodyKey: { type: String, attribute: "body-key" },
@@ -46,8 +52,10 @@ export class McSettingsShell extends LitElement {
   declare heading: string;
   declare backLabel: string;
   declare backGlyph: HintGlyph | null;
+  declare look: "ink" | "page";
   declare compact: boolean;
-  declare max: number;
+  declare steady: boolean;
+  declare max: number | null;
   declare fixed: boolean;
   declare bodyKey: string;
 
@@ -56,8 +64,10 @@ export class McSettingsShell extends LitElement {
     this.heading = "";
     this.backLabel = "";
     this.backGlyph = null;
+    this.look = "ink";
     this.compact = false;
-    this.max = 640;
+    this.steady = false;
+    this.max = null;
     this.fixed = false;
     this.bodyKey = "";
   }
@@ -75,15 +85,16 @@ export class McSettingsShell extends LitElement {
   };
 
   override render() {
-    return html`<mc-overlay-panel .max=${this.max} .label=${this.heading}
+    return html`<mc-overlay-panel .max=${this.max ?? (this.look === "page" ? 880 : 640)} .label=${this.heading}
       ><mc-top-bar
         class="bar"
-        variant="close"
+        variant=${this.look === "page" ? "close-word" : "close"}
         back-stop="back"
         .heading=${this.heading}
         .backLabel=${this.backLabel}
         .backGlyph=${this.backGlyph}
         ?compact=${this.compact}
+        ?steady=${this.steady}
         @mc-press=${this.#bar}
         ><slot name="end" slot="end"></slot></mc-top-bar
       ><slot name="tabs"></slot>

@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "vitest";
 import type { Rect } from "./layout.js";
-import { spatialPick, spatialStep } from "./spatial-nav.js";
+import { pageStep, spatialPick, spatialStep, type PageStop } from "./spatial-nav.js";
 
 const rect = (x: number, y: number, width = 100, height = 40): Rect => ({ x, y, width, height });
 
@@ -107,5 +107,82 @@ describe("spatialPick", () => {
     // Nothing that way at all: still stays put.
     expect(spatialStep(order, (k) => rects.get(k), "b", "right", true)).toBe("close");
     expect(spatialStep(order, (k) => rects.get(k), "close", "up", true)).toBe("close");
+  });
+});
+
+describe("pageStep", () => {
+  // Settings scrolled by 200: the tabs at 60 to 100, the page seen from 100 to 400, two rows gone behind the tabs.
+  const seenThrough = rect(0, 100, 1000, 300);
+  const tab = (x: number) => ({ rect: rect(x, 60), inPage: false, view: null });
+  const row = (box: Rect, view: Rect | null = seenThrough) => ({ rect: box, inPage: true, view });
+  const stepIn =
+    (stops: ReadonlyMap<string, PageStop>) => (from: string, direction: "up" | "down" | "left" | "right") =>
+      pageStep([...stops.keys()], (key) => stops.get(key), from, direction);
+  const step = stepIn(
+    new Map([
+      ["tab:a", tab(0)],
+      ["tab:b", tab(500)],
+      ["gone", row(rect(0, 0, 1000, 30))],
+      ["behind", row(rect(0, 40, 1000, 55))],
+      ["fit", row(rect(600, 125))],
+      ["large", row(rect(700, 125))],
+      ["switch", row(rect(0, 190, 1000, 60))],
+      ["far:1", row(rect(600, 900))],
+      ["far:2", row(rect(700, 900))],
+    ]),
+  );
+
+  test("Up goes to the row hidden behind the tabs, not to the tab that touches the page", () => {
+    expect(step("fit", "up")).toBe("behind");
+    expect(step("behind", "up")).toBe("gone");
+    expect(step("switch", "down")).toBe("far:1");
+    expect(step("far:2", "down")).toBeNull();
+  });
+
+  // The Display tab on a 4K screen: a choice of seven across the whole width, under choices at the right.
+  test.each([
+    ["scrolling", seenThrough],
+    ["fitting its window", null],
+  ])("a full-width line under right-hand ones misses none of them, on a page %s", (_name, view) => {
+    const display = stepIn(
+      new Map([
+        ["tab:a", tab(0)],
+        ["frame:60", row(rect(600, 120), view)],
+        ["frame:120", row(rect(800, 120), view)],
+        ["mode:off", row(rect(600, 200), view)],
+        ["couch:off", row(rect(0, 280), view)],
+        ["couch:300", row(rect(900, 280), view)],
+      ]),
+    );
+    expect(display("couch:off", "up")).toBe("mode:off");
+    expect(display("mode:off", "up")).toBe("frame:60");
+    expect(display("couch:300", "up")).toBe("mode:off");
+    expect(display("frame:120", "down")).toBe("mode:off");
+  });
+
+  // Two tiles at the left, a choice at the right under them, then a switch across the page.
+  test("Down from a left-hand tile takes the choice under it, not the full-width switch in its column", () => {
+    const tiles = stepIn(
+      new Map([
+        ["tile:a", row(rect(0, 120, 240, 160))],
+        ["tile:b", row(rect(250, 120, 240, 160))],
+        ["choice", row(rect(600, 300))],
+        ["switch", row(rect(0, 360, 1000, 60))],
+      ]),
+    );
+    expect(tiles("tile:a", "down")).toBe("choice");
+    expect(tiles("switch", "up")).toBe("choice");
+  });
+
+  test("Left and Right end with the line, and a row hidden behind the tabs is not beside them", () => {
+    expect(step("fit", "right")).toBe("large");
+    expect(step("fit", "left")).toBeNull();
+    expect(step("tab:a", "right")).toBe("tab:b");
+    expect(step("tab:b", "right")).toBeNull();
+  });
+
+  test("an option scrolled out of sight still steps along its own row", () => {
+    expect(step("far:1", "right")).toBe("far:2");
+    expect(step("far:1", "left")).toBeNull();
   });
 });

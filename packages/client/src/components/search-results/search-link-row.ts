@@ -23,12 +23,14 @@ export function marked(text: string, ranges: readonly TextRange[] | undefined) {
  * flat line: the title with what matched marked, the place it was found, the detail, a chevron). A tap raises the
  * row's action; a row with no target yet is dimmed, takes no chevron and does nothing.  The screen (Pause, Settings) only maps its input here:
  * the press, the focus stop and the look are the shared row's.
+ * `page` draws a search result for a paper page (Settings) instead of the ink panel.
  */
-export function searchLinkRow(row: SearchLinkRow): TemplateResult {
+export function searchLinkRow(row: SearchLinkRow, page = false): TemplateResult {
   const trail = row.disabled || row.variant === "compact" ? html`<span slot="trail"></span>` : nothing;
   if (row.variant === "result") {
     return html`<mc-link-row
       tone="flat"
+      ?page=${page}
       class="result"
       .stop=${row.stop}
       .action=${row.action}

@@ -13,6 +13,7 @@ import { McButtonStyles } from "./mc-button.styles.js";
  *
  * @element mc-button
  * @attr kind - primary | secondary | quiet | onInk | rail (a tab cell: parchment, an ink fill when selected)
+ *   | tab (a page's tab on an ink bar: dark at rest, the page's own paper when selected)
  * @attr selected - The control's on / chosen state.
  * @attr hug - The button is as wide as its word (a chip): the label is never shrunk to fit, the button pads it instead.
  * @attr wrap - A label that wraps onto a second line, shrinking a step before it would need a third.
@@ -185,8 +186,9 @@ export class McButton extends LitElement {
     const label = this.renderRoot.querySelector<HTMLElement>(".label");
     if (!label || this.clientWidth === 0) return;
     label.style.fontSize = "";
-    // A hugging button takes its width from the word, so there is nothing to fit it to.
-    if (this.hug) return;
+    // A hugging button takes its width from the word, so there is nothing to fit it to; a page's tabs are sized
+    // together by their rail (`mc-tab-rail`).
+    if (this.hug || this.kind === "tab") return;
     const style = getComputedStyle(label);
     // A primary call to action shrinks to fit only down to a size still read at a glance.
     const floor =

@@ -47,6 +47,8 @@
   --mc-text-spent: #2b241c;
   --mc-fill-spent: #2b241c;
   --mc-line-spent: #2b241c;
+  /* The open page tab's top edge: seen in dark mode only. */
+  --mc-line-tab-open: transparent;
   --mc-text-ink-on-hue: #14110f;
   --mc-fill-ink-on-hue: #14110f;
   --mc-line-ink-on-hue: #14110f;
@@ -118,6 +120,7 @@
   --mc-brand-google-line: #8e918f;
   --mc-text-ink: #f0e9db;
   --mc-line-ink: #d8cfbd;
+  --mc-line-tab-open: #d8cfbd;
   --mc-fill-paper: #3a342d;
   --mc-fill-parchment: #2e2924;
   --mc-fill-card: #48413a;

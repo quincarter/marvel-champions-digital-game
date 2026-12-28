@@ -1,4 +1,4 @@
-import type { HintGlyph, TabRailTab } from "@mc/ui";
+import type { ControlGlyph, HintGlyph, TabRailTab } from "@mc/ui";
 import type { SearchResultsInput } from "../search-results/mc-search-results/mc-search-results.types.js";
 
 /**
@@ -142,21 +142,23 @@ export interface SettingsSectionInput {
 
 export interface SettingsPageModel {
   readonly phone: boolean;
+  /** Key hints are switched on, so the bar and the tabs keep a hint's room while it is folded or put away. */
+  readonly hints: boolean;
   readonly bar: {
     readonly title: string;
     readonly backLabel: string;
     readonly backGlyph: HintGlyph | null;
     /** The search toggle's name and its Y glyph (a pad only). */
     readonly searchLabel: string;
-    readonly searchGlyph: HintGlyph | null;
+    readonly searchGlyph: ControlGlyph | null;
   };
   /** The search is open: the field stands where the tabs were. */
   readonly searchOpen: boolean;
   readonly search: { readonly value: string; readonly placeholder: string; readonly clearLabel: string };
   readonly tabs: readonly TabRailTab[];
   readonly tab: string;
-  /** LB / RB over the tab rail's end (a pad only). */
-  readonly tabGlyph: HintGlyph | null;
+  /** LB / RB (R / F on the keyboard) beside the tabs. */
+  readonly tabGlyph: ControlGlyph | null;
   readonly sections: readonly SettingsSectionInput[];
   /** What the search found, while something is typed; null shows the tab's rows. */
   readonly results: SearchResultsInput | null;

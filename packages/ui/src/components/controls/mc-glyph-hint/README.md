@@ -17,10 +17,12 @@ A control that makes room for an inside glyph reads `--mc-label-shift` (`mc-chip
 
 ## Properties
 
-| Name    | Type                      | Meaning                                                                           |
-| ------- | ------------------------- | --------------------------------------------------------------------------------- |
-| `glyph` | `ControlGlyph` (property) | What to draw: specs, height, ground, openness, still, place.                      |
-| `place` | `inside` / `left`         | Reflected from the glyph: inside the control at its left, or outside to its left. |
+| Name     | Type                      | Meaning                                                                           |
+| -------- | ------------------------- | --------------------------------------------------------------------------------- |
+| `glyph`  | `ControlGlyph` (property) | What to draw: specs, height, ground, openness, still, place.                      |
+| `place`  | `inside` / `left`         | Reflected from the glyph: inside the control at its left, or outside to its left. |
+| `steady` | boolean                   | Keeps an open glyph's room once there has been a glyph, folded or gone.           |
+| `drawn`  | boolean                   | Reflected: it holds a glyph, or the room of one.                                  |
 
 ## Events
 
