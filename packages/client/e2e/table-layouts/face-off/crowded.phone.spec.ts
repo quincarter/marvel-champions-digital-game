@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { focusRect, isSceneUp, settle, trackPageErrors, waitFor } from "../../helpers.js";
+import { findText, focusRect, isSceneUp, settle, trackPageErrors, waitFor } from "../../helpers.js";
+import { installWave6Helpers } from "../../wave6-helpers-a.js";
 import { hook, openApp, type Rect } from "../../wave6-helpers-b.js";
 import { cast, centre, countBuilds, facts, finger, splashGone, stops } from "../shared.js";
-import { keepLayout, rectOf } from "./helpers.js";
+import { drawn, keepLayout, rectOf } from "./helpers.js";
 
 /**
  * Twenty-five cards in play between two faces on a phone (#659): a finger that swipes from anything, or lifts over
@@ -88,3 +89,33 @@ for (const size of [
     expect(await facts(page), "nor does the sheet, or what it covers").toEqual(opened);
     expect(errors).toEqual([]);
   });
+
+for (const size of [
+  { width: 375, height: 667 },
+  { width: 667, height: 375 },
+])
+  test(`a stone deck and its discard say their counts at ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await installWave6Helpers(page);
+    await keepLayout(page);
+    await openApp(page, "screen=board&unlock=all&fixture=marks&kind=gauntlet", { landing: "Board" });
+    await settle(page);
+    for (const [name, count] of [
+      ["STONE DECK", "5"],
+      ["STONE DISCARD", "0"],
+    ] as const) {
+      const words = await drawn(page, name);
+      expect(words, `${name} whole`).not.toBeNull();
+      expect(await drawnBeside(page, count, words!), `the count of ${name}`).toBe(true);
+    }
+  });
+
+/** Whether `words` stand just to the right of `rect`, on its line. */
+const drawnBeside = async (page: Page, words: string, rect: Rect) =>
+  (await findText(page, words, "Board")).some(
+    (each) =>
+      each.text === words &&
+      each.x > rect.x + rect.width &&
+      each.x < rect.x + rect.width + 30 &&
+      Math.abs(each.y - (rect.y + rect.height / 2)) < 8,
+  );
