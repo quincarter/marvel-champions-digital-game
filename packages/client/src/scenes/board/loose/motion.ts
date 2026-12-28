@@ -79,8 +79,11 @@ import { drawCampaign } from "./motion-campaign.js";
 import { isHitSound, NOTHING_OPEN, shareSounds, type MotionCue, type OpenSounds } from "../../../view/motion-sounds.js";
 import type { SoundEffect } from "../../../view/sound-effects.js";
 import { MotionPictures, type PileUntil } from "./motion-picture.js";
-import { drawSpecial, type CardLook, type SpecialDraw } from "./motion-special.js";
+import { drawSpecial, type CardLook, type Jolted, type SpecialDraw } from "./motion-special.js";
 import { struckFlash, struckFlashAlpha, struckShakeX } from "./struck.js";
+
+/** A part of the motion that is put back by hand, with no tween of its own to remove. */
+const NO_TWEEN = { remove: () => undefined };
 
 /** What the Board last drew, as a command lands on it. */
 export interface LooseLanding {
@@ -1018,14 +1021,14 @@ export class LooseMotion {
     );
   }
 
-  /** The nearest few cards lying on the table round `middle`, the hand apart. */
-  #near(middle: Point, but: InstanceId): { id: InstanceId; rect: Rect }[] {
+  /** Every card lying on the table round `middle` and in the hand, the near ones first. */
+  #near(middle: Point, but: InstanceId): Jolted[] {
     const frame = this.#frame;
     const game = this.#game;
     if (!frame || !game) return [];
     const own = new Set([but, ...(getInstance(game, but)?.attachments ?? [])]);
     const far = (rect: Rect): number => Math.hypot(centerOf(rect).x - middle.x, centerOf(rect).y - middle.y);
-    return [...frame.hitRects]
+    const lying = [...frame.hitRects]
       .filter(
         // Only what lies as a whole card, upright or a scheme on its side: a copy of a tile would not look like it.
         ([id, rect]) =>
@@ -1035,8 +1038,20 @@ export class LooseMotion {
           rect.height >= 60 &&
           (isCard(rect) || (rect.width > rect.height && isScheme(cardOf(game, id)?.type))),
       )
-      .map(([id, rect]) => ({ id, rect }))
-      .sort((a, b) => far(a.rect) - far(b.rect));
+      .map(([id, rect]): Jolted => ({ id, rect }));
+    const held = [...(frame.handBoxes ?? [])].flatMap(([id, box]): Jolted[] => {
+      const turned = frame.handTurns.get(id);
+      if (!turned) return [];
+      const inHand = (lift: number, turn: number): void => {
+        // Where the fan has it now, which the mouse may have changed since the draw.
+        const fan = frame.handTurns.get(id) ?? turned;
+        const at = centerOf(fan.rect);
+        box.setPosition(at.x - (box.parentContainer?.x ?? 0), at.y - lift).setAngle(fan.angle + turn);
+      };
+      this.keep(NO_TWEEN, () => inHand(0, 0));
+      return [{ id, rect: turned.rect, inHand }];
+    });
+    return [...lying, ...held].sort((a, b) => far(a.rect) - far(b.rect));
   }
 
   #add<T extends Phaser.GameObjects.GameObject>(object: T): T {

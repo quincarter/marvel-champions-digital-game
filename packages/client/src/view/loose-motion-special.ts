@@ -216,7 +216,8 @@ const DECK_MOVES: Readonly<Record<string, DeckMove>> = {
     held: true,
     turns: true,
     word: { word: "laborDone", at: 520, tint: 0x8a6a1c },
-    sounds: [["triumph", 520]],
+    // The word is at its biggest as its sound comes.
+    sounds: [["triumph", 680]],
   },
   Sense: { total: 1500, land: 1500, effect: 1500, held: true, sounds: [["event-rise", 0]] },
 };
@@ -425,6 +426,12 @@ export function planSpecialMoves(
   let start = startAt;
   let releaseAt = 0;
   let last: { readonly deck: string | undefined; readonly at: number } | null = null;
+  // A deck's moves start together, so all of them by the longest.
+  const longest = (each: Found): number =>
+    Math.max(
+      ...found.map((other) => (each.deck !== undefined && other.deck === each.deck ? other.length : 0)),
+      each.length,
+    );
   for (const each of found) {
     if (each.face && kept.get(each.face.key) !== each) continue;
     const free = each.on === undefined ? start : Math.max(start, busyUntil.get(each.on) ?? 0);
@@ -432,7 +439,7 @@ export function planSpecialMoves(
     const at: number =
       last && each.deck !== undefined && each.deck === last.deck
         ? last.at
-        : Math.max(0, Math.min(free, cap - each.length));
+        : Math.max(0, Math.min(free, cap - longest(each)));
     last = { deck: each.deck, at };
     const made = each.place(at);
     acts.push(...made);

@@ -11,7 +11,7 @@ import type { CampaignAct } from "../../../view/loose-campaign-motion.js";
 import type { CampaignWord } from "../../../view/loose-campaign-table.js";
 import { stopsAt } from "../../../view/loose-motion-curve.js";
 import { clampedProgress, cubicBezier, lerp } from "../../../view/motion-math.js";
-import { stampWord, type SpecialDraw } from "./motion-special.js";
+import { bumpResting, stampWord, type SpecialDraw } from "./motion-special.js";
 
 /** What `motion.ts` lends this file, over what it lends `motion-special.ts`. */
 export interface CampaignDraw extends SpecialDraw {
@@ -154,6 +154,8 @@ function arrive(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "arrive" }
   const back = turns ? draw.card(act.card, big, "back") : null;
   // Where it waits until its turn: the new table has already let go of it there.
   const waiting = !turns && source ? draw.card(act.card, source, "before") : null;
+  // It lands, and the card it becomes gives a little; a tile or a strip entry takes the copy instead.
+  const resting = goal && isCard(goal) ? draw.card(act.card, goal, "after") : null;
   const rise = act.start + (act.land - act.start) * HELD.up;
   const leaveAt = act.start + (act.land - act.start) * HELD.leave;
   draw.place((now) => {
@@ -170,13 +172,20 @@ function arrive(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "arrive" }
       p = between(centerOf(big), centerOf(goal), down);
       s = lerp(1, landed(goal, big), down);
     }
-    const bump = stopsAt(now - act.land, [
-      [0, 1],
-      [90, 1.12],
-      [260, 1],
-    ]);
-    const on = now >= act.start && now < Math.min(act.end, goal ? act.land + 260 : act.end);
-    const alpha = goal ? 1 - span(now, act.land + 120, act.land + 260) : 1 - span(now, act.end - 260, act.end);
+    if (resting && goal) bumpResting(resting, goal, now - act.land);
+    const bump = resting
+      ? 1
+      : stopsAt(now - act.land, [
+          [0, 1],
+          [90, 1.12],
+          [260, 1],
+        ]);
+    const on = now >= act.start && now < Math.min(act.end, resting ? act.land : goal ? act.land + 260 : act.end);
+    const alpha = resting
+      ? 1
+      : goal
+        ? 1 - span(now, act.land + 120, act.land + 260)
+        : 1 - span(now, act.end - 260, act.end);
     const turned = span(now, act.start, act.land) - TURN.at;
     const across = turns ? lerp(0.03, 1, clampedProgress(Math.abs(turned), TURN.half)) : 1;
     const front = !turns || turned >= 0;
@@ -376,7 +385,7 @@ function tick(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "tick" }>): 
     slot.setVisible(on);
     const grow = stopsAt(EASE_OUT(span(now, act.start, act.end)), [
       [0, 1],
-      [0.3, 1.1],
+      [0.3, 1.12],
       [1, 1],
     ]);
     card.setVisible(on).setScale(grow);

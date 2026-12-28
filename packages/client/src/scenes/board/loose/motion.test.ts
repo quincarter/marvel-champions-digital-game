@@ -8,6 +8,7 @@ import { closingBoxes } from "./closing-boxes.js";
 import { LooseMotion } from "./motion.js";
 
 const session = vi.hoisted(() => ({ reducedMotion: false }));
+const printed = vi.hoisted(() => ({ traits: [] as string[] }));
 /** Every card shape filled: an empty place is the one filled right where a card lies. */
 const filled = vi.hoisted(() => [] as { x: number; y: number }[]);
 
@@ -40,7 +41,7 @@ vi.mock("../selection.js", () => ({ focusKey: () => "" }));
 // What a face is called and its traits are the engine's to say, and no part of what these tables are for.
 vi.mock("@mc/engine", async (original) => ({
   ...(await original<typeof import("@mc/engine")>()),
-  traitsOf: () => [],
+  traitsOf: () => printed.traits,
   currentName: () => null,
 }));
 vi.mock("../../../i18n/translate.js", () => ({ t: (key: string) => key }));
@@ -105,6 +106,7 @@ describe("loose card motion on the scene's clock", () => {
   });
   afterEach(() => {
     motion.reset();
+    printed.traits = [];
     vi.unstubAllGlobals();
   });
 
@@ -293,6 +295,48 @@ describe("loose card motion on the scene's clock", () => {
     } as unknown as GameState;
     const hit = [{ type: "damageDealt", sourceInstanceId: "minion", targetInstanceId: "ally", amount: 1 }];
     expect(motion.land(hit as unknown as GameEvent[], after, { frame, model: before, game: drawn })).toBeNull();
+  });
+
+  it("hops every card on the table and in the hand as a giant lands, however many", () => {
+    const names: string[] = [];
+    const node: object = new Proxy({}, { get: (_target, key) => (key === "then" ? undefined : () => node) });
+    const add = new Proxy({} as Record<string, unknown>, {
+      get: (_target, key) => (_x: number, _y: number, words: string) => {
+        if (key === "text") names.push(words);
+        return node;
+      },
+    });
+    const scene = {
+      time: clock,
+      add,
+      textures: { exists: () => true },
+      scale: { gameSize: { width: 800, height: 600 } },
+      input: { on: () => undefined, off: () => undefined, activePointer: pointer },
+    };
+    const drawing = new LooseMotion(scene as never, settle);
+    const others = Array.from({ length: 8 }, (_, i) => `a${i}`);
+    const table = {
+      ...game,
+      cardPool: {
+        ...game.cardPool,
+        ...Object.fromEntries(others.map((id) => [id, { type: "ally", name: `Ally ${id}` }])),
+      },
+      instances: {
+        ...game.instances,
+        ...Object.fromEntries(others.map((id) => [id, { instanceId: id, cardId: id, controllerId: "p1" }])),
+      },
+    } as unknown as GameState;
+    const rect = { x: 0, y: 0, width: 100, height: 140 };
+    const hero = game.players[0]!.identity.instanceId;
+    const placed = {
+      ...frame,
+      hitRects: new Map([hero, ...others].map((id, i) => [id, { ...rect, x: i * 110 }])),
+    } as unknown as BoardFrame;
+    printed.traits = ["GIANT"];
+    const form = [{ type: "formChanged", playerId: "p1", to: "hero" }] as unknown as GameEvent[];
+    drawing.land(form, table, { frame: placed, model: before, game: table });
+    drawing.render(placed);
+    expect(others.filter((id) => names.includes(`Ally ${id}`))).toEqual(others);
   });
 
   it("never draws the name under a facedown card, on the table or on its way off it", () => {

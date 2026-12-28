@@ -4,7 +4,11 @@ import type { CampaignAct } from "../../../view/loose-campaign-motion.js";
 import { drawCampaign, type CampaignDraw } from "./motion-campaign.js";
 
 vi.mock("phaser", () => ({ default: {} }));
-vi.mock("./motion-special.js", () => ({ stampWord: () => {} }));
+vi.mock("./motion-special.js", () => ({
+  stampWord: () => {},
+  bumpResting: (card: { setVisible(on: boolean): void }, _rect: unknown, since: number) =>
+    card.setVisible(since >= 0 && since < 300),
+}));
 
 const id = (name: string): InstanceId => name as InstanceId;
 

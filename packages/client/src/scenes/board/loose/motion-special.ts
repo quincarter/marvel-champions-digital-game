@@ -39,9 +39,16 @@ export interface SpecialDraw {
   readonly phone: boolean;
   /** The seat the table is drawn for. */
   readonly seat: PlayerId | null;
-  /** The cards lying on the table round `middle`, the near ones first, which a heavy landing shakes. */
-  near(middle: Point, but: InstanceId): readonly { readonly id: InstanceId; readonly rect: Rect }[];
+  /** The cards lying on the table and in the hand round `middle`, the near ones first, which a heavy landing shakes. */
+  near(middle: Point, but: InstanceId): readonly Jolted[];
   readonly still: boolean;
+}
+
+export interface Jolted {
+  readonly id: InstanceId;
+  readonly rect: Rect;
+  /** A card in the hand is moved itself, keeping its lean, in place of a copy: `lift` px up and `turn` degrees over. */
+  readonly inHand?: (lift: number, turn: number) => void;
 }
 
 export type CardLook = "before" | "after" | "back";
@@ -65,7 +72,21 @@ const cardIn = (place: Rect): Rect => {
   const middle = centerOf(place);
   return { x: middle.x - width / 2, y: middle.y - height / 2, width, height };
 };
-const easeBoth = (p: number): number => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
+/** A card only passing from one pile to another, as drawn. */
+const STRAIGHT = cubicBezier(0.4, 0, 0.3, 1);
+const LANDING_MS = 300;
+const LANDING_BUMP: readonly (readonly [number, number])[] = [
+  [0, 1],
+  [90, 1.12],
+  [LANDING_MS, 1],
+];
+const isCard = (rect: Rect): boolean => Math.abs(rect.width / rect.height - CARD_ASPECT) < 0.08;
+/** A copy of a card is never drawn smaller than it can be read on the way; lying on the table it is its place's size. */
+export const toSize = (rect: Rect): number => (rect.width > rect.height ? 1 : Math.min(1, rect.height / 96));
+/** A card that has just landed, `since` ms on: the copy of it lying in `rect` swells and settles. */
+export function bumpResting(card: Phaser.GameObjects.Container, rect: Rect, since: number): void {
+  card.setVisible(since >= 0 && since < LANDING_MS).setScale(toSize(rect) * stopsAt(since, LANDING_BUMP));
+}
 /** How a card held up comes to the middle and drops away from it. */
 const RISE = cubicBezier(0.2, 0.8, 0.3, 1);
 const DROP = cubicBezier(0.6, 0, 0.8, 0.4);
@@ -399,16 +420,21 @@ function travel(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "travel" }>)
   const small = (rect: Rect): number => Math.max(96 * 0.8, Math.min(rect.height, size.height)) / size.height;
   const rise = act.off + (act.land - act.off) * 0.3;
   const leave = act.off + (act.land - act.off) * 0.74;
+  // A card let go onto the table before its own turn comes is not in its place yet.
+  const emptyFrom = Math.min(act.tableAt, act.start);
+  // It lands, and the card or deck it lies on gives a little; the copy that flew is gone.
+  const resting = goal && isCard(goal) ? draw.card(act.card, goal, look === "back" ? "back" : "after") : null;
   draw.place((now) => {
-    slot?.setVisible(now >= act.start && now < act.land);
+    if (resting && goal) bumpResting(resting, goal, now - act.land);
+    slot?.setVisible(now >= emptyFrom && now < act.land);
     gone?.setVisible(now >= act.start && now < Math.min(act.tableAt, act.land));
     let p: Point;
     let s: number;
     if (!act.held) {
-      const go = easeBoth(span(now, act.off, act.land));
+      const go = STRAIGHT(span(now, act.off, act.land));
       const a = centerOf(from);
       const b = centerOf(to);
-      p = { x: lerp(a.x, b.x, go), y: lerp(a.y, b.y, go) - Math.sin(Math.PI * go) * from.height * 0.35 };
+      p = { x: lerp(a.x, b.x, go), y: lerp(a.y, b.y, go) };
       s = lerp(1, small(to), go);
     } else if (now < leave) {
       const up = RISE(span(now, act.off, rise));
@@ -423,14 +449,10 @@ function travel(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "travel" }>)
       p = { x: lerp(a.x, b.x, down), y: lerp(a.y, b.y, down) };
       s = lerp(1, small(to), down);
     }
-    // It lands, gives a little, and the table's own card takes over.
-    const bump = stopsAt(now - act.land, [
-      [0, 1],
-      [90, 1.12],
-      [260, 1],
-    ]);
-    const on = now >= act.off && now < Math.min(act.end, act.land + 260);
-    const alpha = 1 - span(now, act.land + 120, act.land + 260);
+    // With no card to give (a tile), the copy gives instead and fades into it.
+    const bump = resting ? 1 : stopsAt(now - act.land, LANDING_BUMP);
+    const on = now >= act.off && now < Math.min(act.end, resting ? act.land : act.land + 260);
+    const alpha = resting ? 1 : 1 - span(now, act.land + 120, act.land + 260);
     const turned = !act.flip || now >= act.flip.at;
     const across = act.flip ? lerp(0.03, 1, clampedProgress(Math.abs(now - act.flip.at), act.flip.half)) : 1;
     for (const [face, up] of [
@@ -533,24 +555,26 @@ const JOLT_DEGREES = 1.6;
 
 /** Every card on the table hops, the near ones first. */
 function jump(draw: SpecialDraw, but: InstanceId, from: Point, at: number): void {
-  for (const { id, rect } of draw.near(from, but)) {
-    const slot = draw.slot(id, rect).setVisible(false);
-    const card = draw.card(id, rect, "after");
+  for (const { id, rect, inHand } of draw.near(from, but)) {
+    const slot = inHand ? null : draw.slot(id, rect).setVisible(false);
+    const card = inHand ? null : draw.card(id, rect, "after").setScale(toSize(rect));
     const rest = centerOf(rect);
     const { high, wait } = jolt(Math.hypot(rest.x - from.x, rest.y - from.y), draw.phone);
     const start = at + wait;
     draw.place((now) => {
       const on = now > start && now < start + JOLT_MS;
-      slot.setVisible(on);
+      slot?.setVisible(on);
       const up = stopsAt(EASE_OUT(span(now, start, start + JOLT_MS)), [
         [0, 0],
         [0.35, 1],
         [1, 0],
       ]);
+      const turn = up * (rest.x > from.x ? JOLT_DEGREES : -JOLT_DEGREES);
+      inHand?.(up * high, turn);
       card
-        .setVisible(on)
+        ?.setVisible(on)
         .setPosition(rest.x, rest.y - up * high)
-        .setAngle(up * (rest.x > from.x ? JOLT_DEGREES : -JOLT_DEGREES));
+        .setAngle(turn);
     });
   }
 }

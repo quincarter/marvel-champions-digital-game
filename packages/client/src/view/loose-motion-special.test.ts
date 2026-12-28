@@ -175,7 +175,7 @@ describe("a second deck", () => {
 
   it("shows the back of a Ninja card going into the encounter deck", () => {
     const made = plan([moved("ninja", deck("Ninja"), { kind: "encounterDeck" } as ZoneId), formChanged("hero")]);
-    expect(travels(made)[0]!.face).toBe("back");
+    expect(travels(made)[0]).toMatchObject({ face: "back", flip: null });
     // The hero turns once the card is away, and keeps its old face from when the table is let go until then.
     expect(made!.releaseAt).toBe(720);
     expect(made!.acts.find((act) => act.kind === "form")).toMatchObject({ start: 870, tableAt: 720 });

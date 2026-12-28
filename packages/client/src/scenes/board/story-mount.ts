@@ -213,6 +213,8 @@ export class BoardStoryMount {
     const line = lineNow();
     const state = appSession().store.state;
     const game = state.game;
+    // A line that has gone (undone) is heard again when it is told again.
+    if (!line) this.#heard = null;
     if (!line || !game || table.covered()) return;
     const { viewport, logRect } = table;
     const chat = isBanter(line);
@@ -228,12 +230,16 @@ export class BoardStoryMount {
     if (chat && phone && !room) {
       const side = talkSideOf(line, game, state.perspectiveId);
       const spot = table.talk;
-      if (side && spot) this.#drawn = { line, opened, bubble: drawFaceBubble(this.#scene, { line, spot, side }) };
+      const loose = boardLayout(viewport, { playerCount: 1 }).looseCards === true;
+      const face = !!side && !!spot;
+      if (side && spot)
+        this.#drawn = { line, opened, bubble: drawFaceBubble(this.#scene, { line, spot, side, twoPops: loose }) };
       else if (table.barRect) {
         const rect = table.barRect;
         this.#drawn = { line, opened, bubble: drawStoryStrip(this.#scene, { ...speaker, rect, hitRect: rect }) };
       } else return banter.dismiss();
-      this.#drawn.bubble.pop(this.#popElapsed());
+      this.#drawn!.bubble.pop(this.#popElapsed());
+      if (loose && face) this.#hear(line.id);
       return;
     }
 
@@ -301,11 +307,15 @@ export class BoardStoryMount {
     this.#drawn = { line, opened, bubble };
     const elapsed = this.#popElapsed();
     bubble.pop(elapsed);
-    // Heard once, as it first opens: never for a redraw, nor where nothing moves.
-    if (loose && shape === "bubble" && this.#heard !== line.id && Number.isFinite(elapsed)) {
-      this.#heard = line.id;
-      if (elapsed < TWO_POPS_MS) void appSession().music?.playAnimationSound("bubble-pop");
-    }
+    if (loose && shape === "bubble") this.#hear(line.id);
+  }
+
+  /** Heard once, as a line first opens: never for a redraw, nor where nothing moves. */
+  #hear(id: string): void {
+    const elapsed = this.#popElapsed();
+    if (this.#heard === id || !Number.isFinite(elapsed)) return;
+    this.#heard = id;
+    if (elapsed < TWO_POPS_MS) void appSession().music?.playAnimationSound("bubble-pop");
   }
 
   /** The speaker's portrait, for the desktop card popover (`HoverPreview`'s plain cards). */

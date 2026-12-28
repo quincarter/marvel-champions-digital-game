@@ -243,7 +243,18 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
  */
 export function drawFaceBubble(
   scene: Phaser.Scene,
-  { line, spot, side }: { readonly line: BattleLine; readonly spot: Rect; readonly side: "hero" | "villain" },
+  {
+    line,
+    spot,
+    side,
+    twoPops,
+  }: {
+    readonly line: BattleLine;
+    readonly spot: Rect;
+    readonly side: "hero" | "villain";
+    /** It opens as a bubble does beside its portrait (`twoPopsAt`), on a table of loose cards. */
+    readonly twoPops?: boolean;
+  },
 ): DrawnStoryBubble {
   const said = line.meaning ? `${line.text} (${line.meaning})` : line.text;
   const hero = side === "hero";
@@ -280,7 +291,7 @@ export function drawFaceBubble(
   const popping = scene.add.container(pointAt.x, pointAt.y, [inner]).setDepth(DEPTH);
   return {
     pop: (elapsed) => {
-      const { scale, alpha } = popAt(elapsed);
+      const { scale, alpha } = twoPops ? twoPopsAt(elapsed).bubble : popAt(elapsed);
       popping.setScale(scale).setAlpha(alpha);
     },
     bounds: at,

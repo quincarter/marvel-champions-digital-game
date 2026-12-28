@@ -12,10 +12,17 @@ const mocks = vi.hoisted(() => ({
   side: null as null | "hero" | "villain",
   remark: null as null | { id: string },
   dismiss: vi.fn(),
+  sound: vi.fn(),
+  loose: true,
 }));
 
 vi.mock("../../session.js", () => ({
-  appSession: () => ({ store: { state: mocks.state }, settings: mocks.settings, guidedRun: null }),
+  appSession: () => ({
+    store: { state: mocks.state },
+    settings: mocks.settings,
+    guidedRun: null,
+    music: { playAnimationSound: mocks.sound },
+  }),
 }));
 vi.mock("../../campaign/battle/index.js", () => ({ battleStoryFor: () => Array.from({ length: mocks.stories }) }));
 vi.mock("../../platform/banter-memory.js", () => ({ banterMemory: () => undefined }));
@@ -45,6 +52,17 @@ vi.mock("../../view/battle-story-model.js", () => ({
   wordBeat: () => ({ id: "opening", speaker: null, text: "A line.", note: null, meaning: null }),
   wordingLanguage: () => "en",
 }));
+
+vi.mock("../../table-layouts/board-layout.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../table-layouts/board-layout.js")>();
+  return {
+    ...real,
+    boardLayout: (...args: Parameters<typeof real.boardLayout>) => ({
+      ...real.boardLayout(...args),
+      looseCards: mocks.loose,
+    }),
+  };
+});
 
 import type { Rect } from "../../view/layout.js";
 
@@ -87,6 +105,48 @@ beforeEach(() => {
   mocks.face.mockClear();
   mocks.dismiss.mockClear();
   mocks.remark = null;
+  mocks.side = null;
+  mocks.sound.mockClear();
+  mocks.loose = true;
+  mocks.settings.reducedMotion = false;
+});
+
+describe("a remark over the faces opening", () => {
+  const talk = { x: 0, y: 40, width: 375, height: 60 };
+  const drawn = (times = 1) => {
+    const { mount } = mounted();
+    mocks.remark = { id: "reaction:1" };
+    mocks.side = "hero";
+    for (let i = 0; i < times; i++) mount.draw({ ...table(null), talk });
+    return mount;
+  };
+
+  test("is heard once, not on a redraw", () => {
+    drawn(3);
+    expect(mocks.sound.mock.calls).toEqual([["bubble-pop"]]);
+  });
+
+  test("is heard again when it is taken back and told again", () => {
+    const mount = drawn();
+    const remark = mocks.remark;
+    mocks.remark = null;
+    mount.draw(table(null));
+    mocks.remark = remark;
+    mount.draw({ ...table(null), talk });
+    expect(mocks.sound).toHaveBeenCalledTimes(2);
+  });
+
+  test("is silent under reduced motion", () => {
+    mocks.settings.reducedMotion = true;
+    drawn();
+    expect(mocks.sound).not.toHaveBeenCalled();
+  });
+
+  test("is silent on Classic", () => {
+    mocks.loose = false;
+    drawn();
+    expect(mocks.sound).not.toHaveBeenCalled();
+  });
 });
 
 describe("the board's story mount", () => {
