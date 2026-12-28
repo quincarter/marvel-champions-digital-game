@@ -9,6 +9,7 @@
  * it is never also an answer to the sheet underneath.
  */
 import Phaser from "phaser";
+import { t } from "../i18n/translate.js";
 import { ensurePictureLoaded, type Picture } from "../art/pictures.js";
 import { surface, typeRole } from "../tokens.js";
 import { textStyle } from "../ui/theme.js";
@@ -132,7 +133,7 @@ export class TeamUpSplashOverlay extends Phaser.Scene {
       .text(
         layout.title.x + layout.title.width / 2,
         layout.title.y + layout.title.height / 2,
-        `TEAM-UP: ${this.#data.label}`.toUpperCase(),
+        t("teamUp.ring", { pair: this.#data.label }).toUpperCase(),
         textStyle(typeRole.barTitle, surface.paper.hex),
       )
       .setOrigin(0.5)

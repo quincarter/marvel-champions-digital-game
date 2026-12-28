@@ -24,7 +24,8 @@ import {
   type InstanceId,
   type PlayerId,
 } from "@mc/engine";
-import { cardName, identityNameOf, playerName } from "./names.js";
+import { cardName } from "./names-shown.js";
+import { identityNameOf, playerName } from "./names.js";
 import { faceVisible } from "./visibility.js";
 import { t, tPlural } from "../i18n/translate.js";
 
@@ -263,7 +264,7 @@ export function manualAdjustModel(game: GameState, seat: PlayerId | null): Adjus
     t("adjust.group.heroes"),
     seats.map((player) => {
       const id = player.identity.instanceId;
-      const name = identityNameOf(game, id) ?? playerName(game, player.playerId);
+      const name = identityNameOf(game, id) === null ? playerName(game, player.playerId) : cardName(game, id);
       return cardTarget(
         id,
         [...playChoices(game, seat, id), ...seatChoices(game, seat, player.playerId)],

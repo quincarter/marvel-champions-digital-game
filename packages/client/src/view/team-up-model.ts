@@ -25,7 +25,9 @@ import {
 } from "@mc/engine";
 import type { AnyCard } from "@mc/content";
 import { teamUpSlug } from "../art/team-up-art.js";
-import { listAnd, t } from "../i18n/translate.js";
+import { languageNow, listAnd, t } from "../i18n/translate.js";
+import { shownCharacterName } from "./character-names.js";
+import { localizedFaceTextOf } from "./localized-face.js";
 
 export interface TeamUpPair {
   /** The two names exactly as the keyword prints them. */
@@ -35,6 +37,9 @@ export interface TeamUpPair {
   /** "Gambit and Rogue", in the language that is on: a pair is kept for as long as its card pool. */
   readonly label: string;
 }
+
+/** "Gambit and Rogue" as a sentence says it: the printed names and the "and" of the language that is on. */
+const shownNames = (names: readonly string[]): string => listAnd(names.map(shownCharacterName));
 
 /** Every distinct pair named by a `teamUp` keyword on `cards`, in the order first met. */
 export function teamUpPairsOf(cards: Iterable<AnyCard>): readonly TeamUpPair[] {
@@ -50,7 +55,7 @@ export function teamUpPairsOf(cards: Iterable<AnyCard>): readonly TeamUpPair[] {
         names,
         key,
         get label(): string {
-          return listAnd(names);
+          return shownNames(names);
         },
       });
     }
@@ -197,6 +202,7 @@ export function resumedGame(state: { readonly version: number; readonly commandT
 }
 
 export interface TeamUpProvider {
+  /** The character as shown: the printed name in the language that is on. */
   readonly name: string;
   /**
    * "Player 1's hero, in hero form", "Player 2's hero, in alter-ego form (Kitty Pryde)", "Player 2's ally", or
@@ -244,7 +250,7 @@ function providerOf(game: GameState, name: string, seatName: (id: PlayerId) => s
         : alterEgo
           ? t("teamUp.byAlterEgoNamed", { seat, name: alterEgo })
           : t("teamUp.byAlterEgo", { seat });
-    return { name, by, inPlay: true, showing: characterTitledAs(game, id, name) };
+    return { name: shownCharacterName(name), by, inPlay: true, showing: characterTitledAs(game, id, name) };
   }
   for (const player of playerOrder(game)) {
     for (const id of player.playArea) {
@@ -253,10 +259,15 @@ function providerOf(game: GameState, name: string, seatName: (id: PlayerId) => s
         controllerOf(game, id) !== null &&
         characterTitledAs(game, id, name)
       )
-        return { name, by: t("teamUp.byAlly", { seat: seatName(player.playerId) }), inPlay: true, showing: true };
+        return {
+          name: shownCharacterName(name),
+          by: t("teamUp.byAlly", { seat: seatName(player.playerId) }),
+          inPlay: true,
+          showing: true,
+        };
     }
   }
-  return { name, by: t("teamUp.notInPlay"), inPlay: false, showing: false };
+  return { name: shownCharacterName(name), by: t("teamUp.notInPlay"), inPlay: false, showing: false };
 }
 
 /** The panel's one-line status for a pair: playable now, or which characters still need the hero side (or play). */
@@ -312,14 +323,17 @@ export function teamUpDetail(
         (instance) => instance.ownerId === player.playerId && cardOf(game, instance.instanceId)?.name === card.name,
       ).length;
       if (count === 0) return [];
-      const hero = cardOf(game, player.identity.instanceId)?.name ?? seatName(player.playerId);
+      const identity = cardOf(game, player.identity.instanceId);
+      const hero = identity ? shownCharacterName(identity.name) : seatName(player.playerId);
       return [t("teamUp.copies", { hero, count })];
     });
+    // The card as Inspect shows it: its name and rules text in the language that is on, else the English.
+    const local = localizedFaceTextOf(card, { kind: "front" }, languageNow());
     return {
       cardId: card.id as string,
-      name: card.name,
+      name: local?.named.n ?? card.name,
       cost: "cost" in card && card.cost !== null && card.cost !== undefined ? String(card.cost) : t("teamUp.noCost"),
-      text: "text" in card ? card.text.current : "",
+      text: local?.text ?? ("text" in card ? card.text.current : ""),
       copies: copies.length > 0 ? copies : [t("teamUp.noCopies")],
     };
   });
@@ -448,21 +462,20 @@ export const teamUpMissingForm = (game: GameState, pair: TeamUpPair): readonly s
 };
 
 /**
- * The engine's why-not for a Team-Up card ("Team-Up needs Shadowcat in play"), reworded when the character IS in play
- * on her alter-ego side: the client says "needs Shadowcat in hero form" rather than something that reads as false.
- * A pair that is not all in play keeps the engine's sentence, translated. Any other message comes back untouched.
+ * The engine's why-not for a Team-Up card (`teamUpFault`: "Team-Up needs Shadowcat in play") in the language that is
+ * on. Which characters are missing is the engine's answer (it counts only the player's own team and game area). When
+ * every one it names IS in play on the other side, the client says "needs Shadowcat in hero form" rather than something
+ * that reads as false. Any other message comes back untouched.
  */
 export function teamUpWhyNot(game: GameState, id: InstanceId, message: string): string {
-  if (!/^team-up needs/i.test(message)) return message;
+  const needed = /^Team-Up needs (.+) in play$/.exec(message)?.[1]?.split(" and ");
+  if (!needed) return message;
   const role = teamUpRoleOf(game, id, poolTeamUpPairs(game));
-  if (role?.kind !== "teamUpCard" || role.active) return message;
-  if (!role.present) {
-    // The engine's own sentence and names (`teamUpFault`), in the language that is on.
-    const friendly = friendlyCharacters(game);
-    const missing = role.pair.names.filter((name) => !friendly.some((other) => characterTitledAs(game, other, name)));
-    return missing.length > 0 ? t("teamUp.whyNotInPlay", { names: listAnd(missing) }) : message;
-  }
-  return t("teamUp.whyNot", { names: listAnd(teamUpMissingForm(game, role.pair)) });
+  if (role?.kind !== "teamUpCard") return message;
+  const wrongForm = teamUpMissingForm(game, role.pair);
+  return needed.every((name) => wrongForm.includes(name))
+    ? t("teamUp.whyNot", { names: shownNames(wrongForm) })
+    : t("teamUp.whyNotInPlay", { names: shownNames(needed) });
 }
 
 /**
@@ -499,7 +512,7 @@ export function teamUpNoticeFor(
       return {
         kind: "needs",
         heading: t("teamUp.word"),
-        text: t("teamUp.notice.needsForm", { names: listAnd(teamUpMissingForm(game, role.pair)) }),
+        text: t("teamUp.notice.needsForm", { names: shownNames(teamUpMissingForm(game, role.pair)) }),
         lines: [],
       };
     }
@@ -507,7 +520,7 @@ export function teamUpNoticeFor(
     return {
       kind: "needs",
       heading: t("teamUp.word"),
-      text: t("teamUp.notice.missing", { pair: role.pair.label, names: listAnd(missing) }),
+      text: t("teamUp.notice.missing", { pair: role.pair.label, names: shownNames(missing) }),
       lines: [],
     };
   }
@@ -515,7 +528,7 @@ export function teamUpNoticeFor(
     return {
       kind: "waiting",
       heading: t("teamUp.word"),
-      text: t("teamUp.notice.waiting", { partner: role.partner }),
+      text: t("teamUp.notice.waiting", { partner: shownCharacterName(role.partner) }),
       lines: [],
     };
   }
@@ -525,7 +538,7 @@ export function teamUpNoticeFor(
     kind: "completes",
     heading: t("teamUp.word"),
     text: t(cards.length > 0 ? "teamUp.notice.completesCards" : "teamUp.notice.completes", {
-      name: role.name,
+      name: shownCharacterName(role.name),
       pair: role.pair.label,
       cards: cards.join(", "),
     }),

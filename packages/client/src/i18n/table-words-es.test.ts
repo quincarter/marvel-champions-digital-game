@@ -2,7 +2,9 @@
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { beatsFrom } from "../view/beats.js";
+import { loadCardText, resetCardTextForTest } from "../view/card-text.js";
 import { adjustmentText } from "../view/manual-adjust-model.js";
+import { shownCharacterName } from "../view/character-names.js";
 import { ringLabel, teamUpBlurbFor, teamUpPairsOf, teamUpStatus } from "../view/team-up-model.js";
 import { UNDO_REASONS, undoneSummary } from "../view/undo.js";
 import { useEnglish, useSpanish } from "./test-language.js";
@@ -26,16 +28,24 @@ test("why Undo is greyed, and what it took back", () => {
   expect(undoneSummary(play, () => "Voltereta")).toBe("Voltereta (jugada)");
 });
 
-test("a Team-Up's label and what it waits for", () => {
+test("a Team-Up's label and what it waits for, with the Spanish printed names", async () => {
   // A pair is built once and kept, so its name must follow a later change of language.
   useEnglish();
   const [pair] = teamUpPairsOf([{ keywords: [{ name: "teamUp", names: ["Gambit", "Rogue"] }] } as never]);
   expect(pair!.label).toBe("Gambit and Rogue");
   useSpanish();
-  expect(ringLabel({ label: pair!.label, playable: true })).toBe("Equipo activo: Gambit y Rogue");
+  await loadCardText("es");
+  expect(ringLabel({ label: pair!.label, playable: true })).toBe("Equipo activo: Gambito y Pícara");
   const missing = { name: "Rogue", by: "", inPlay: false, showing: false };
   expect(teamUpStatus([missing]).text).toBe("Las cartas de Equipo necesitan a Rogue en juego.");
   expect(teamUpBlurbFor(() => true)).toBe("Equipo: necesita forma de héroe");
+  // Matching still reads the English names, and English still shows them.
+  expect(pair!.names).toEqual(["Gambit", "Rogue"]);
+  expect(shownCharacterName("Black Panther/Shuri")).toBe("Pantera Negra/Shuri");
+  expect(shownCharacterName("Miles Morales")).toBe("Miles Morales");
+  useEnglish();
+  expect(pair!.label).toBe("Gambit and Rogue");
+  resetCardTextForTest();
 });
 
 test("a correction by hand, as the log words it", () => {

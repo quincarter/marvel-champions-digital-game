@@ -3447,6 +3447,12 @@ export const en = {
   "undo.did.changeForm": "change of form",
   "undo.did.endTurn": "end turn",
   "undo.did.lastMove": "last move",
+  "undo.moves_one": "{count} move",
+  "undo.moves_other": "{count} moves",
+  "undo.notice": "Undid: {what}",
+  "undo.warn.pastReveal":
+    "Undoing this takes back a card that was drawn, revealed or picked at random. Making the same move again gives the same result.",
+  "undo.warn.anyway": "Undo anyway",
   "adjust.finishChoice": "Finish the open choice first.",
   "adjust.gameOver": "The game is over.",
   "adjust.noSeat": "No seat is able to act.",

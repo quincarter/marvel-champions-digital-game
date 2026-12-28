@@ -3504,6 +3504,12 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "undo.did.changeForm": "cambio de forma",
   "undo.did.endTurn": "fin del turno",
   "undo.did.lastMove": "última jugada",
+  "undo.moves_one": "{count} jugada",
+  "undo.moves_other": "{count} jugadas",
+  "undo.notice": "Deshecho: {what}",
+  "undo.warn.pastReveal":
+    "Si deshaces esto, se anula una carta que se robó, se reveló o salió al azar. Si repites la misma jugada, saldrá el mismo resultado.",
+  "undo.warn.anyway": "Deshacer de todos modos",
   "adjust.finishChoice": "Termina primero la decisión abierta.",
   "adjust.gameOver": "La partida ha terminado.",
   "adjust.noSeat": "Ningún jugador puede actuar.",

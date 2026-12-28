@@ -1,4 +1,6 @@
 import { beforeAll, describe, expect, test } from "vitest";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
+import { loadCardText, resetCardTextForTest } from "./card-text.js";
 import type { GameState, PlayerId } from "@mc/engine";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
@@ -123,5 +125,21 @@ describe("the game log and the Pause status", () => {
     expect(adjustedSuffixOf(pauseStatusOf(game, seat, null, [], undefined, true))).toBe(
       " · Adjusted: not counted toward stats",
     );
+  });
+});
+
+describe("the list in Spanish", () => {
+  test("cards go by the same Spanish names as the correction's log line", async () => {
+    const villainId = adjustTargetOf(manualAdjustModel(game, seat), game.villains[0]!.instanceId)!;
+    const cardId = villainId.cardId as string;
+    useSpanish();
+    try {
+      await loadCardText("es", async () => ({ [cardId]: { n: "Garra" } }));
+      const villain = manualAdjustModel(game, seat).groups.find((group) => group.id === "villain")!;
+      expect(villain.targets[0]!.name).toBe("Garra");
+    } finally {
+      useEnglish();
+      resetCardTextForTest();
+    }
   });
 });
