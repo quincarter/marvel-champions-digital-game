@@ -4,6 +4,7 @@
  * keyboard or pad does so by coming to it.
  */
 
+import { GROUP_HEADING } from "../../../view/card-group.js";
 import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
 import type { ArtSource } from "../../../art/art-source.js";
@@ -46,7 +47,7 @@ export interface WholeCard {
 }
 
 /** Over a stack, and over the opened cards. */
-export const HEADING = 18;
+export const HEADING = GROUP_HEADING;
 /** A thumb presses more than the heading's own height. */
 export const HEADING_PRESS = 30;
 const GROUP_WORDS = {

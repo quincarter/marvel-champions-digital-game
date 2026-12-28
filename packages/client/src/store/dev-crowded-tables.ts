@@ -69,6 +69,47 @@ export function zolaLate(game: GameState): GameState {
   } as GameState;
 }
 
+/**
+ * `zolaLate` with more beside the minions (`&extras=1`): a card attached to the last side scheme, one on Zola, and three
+ * Criminal Enterprises with their infamy.
+ */
+export function zolaExtras(game: GameState): GameState {
+  const late = zolaLate(game);
+  const cards = new Map(POOL_CARDS.map((card) => [card.id as string, card]));
+  const [deckId, pile] = Object.entries(late.encounterDecks)[0]!;
+  const taken = pile.deck.slice(0, 5);
+  const [onScheme, onVillain, ...environments] = taken as [InstanceId, InstanceId, ...InstanceId[]];
+  const scheme = late.villainArea.at(-1)!;
+  const villain = late.villains[0]!.instanceId;
+  const as = (id: InstanceId, code: string, more: object): [InstanceId, object] => [
+    id,
+    { ...late.instances[id]!, cardId: code as AnyCard["id"], faceup: true, ...more },
+  ];
+  const holding = (id: InstanceId, card: InstanceId): [InstanceId, object] => [
+    id,
+    { ...late.instances[id]!, attachments: [...late.instances[id]!.attachments, card] },
+  ];
+  return {
+    ...late,
+    cardPool: {
+      ...late.cardPool,
+      ...Object.fromEntries(["01098", "01099", "02006a"].map((code) => [code, cards.get(code)!])),
+    },
+    encounterDecks: { ...late.encounterDecks, [deckId]: { ...pile, deck: pile.deck.slice(taken.length) } },
+    villainArea: [...late.villainArea, ...environments],
+    instances: {
+      ...late.instances,
+      ...Object.fromEntries([
+        as(onScheme, "01099", { attachedTo: scheme }),
+        holding(scheme, onScheme),
+        as(onVillain, "01098", { attachedTo: villain }),
+        holding(villain, onVillain),
+        ...environments.map((id) => as(id, "02006a", { counters: { infamy: 3 } })),
+      ]),
+    },
+  } as GameState;
+}
+
 export const VILLAIN_STACK_CONFIG: SessionConfig = {
   scenarioId: "rhino",
   difficulty: "standard",
@@ -119,4 +160,5 @@ export async function startWideawakeGame(): Promise<void> {
   await nextTurn(store);
 }
 
-export const startZolaLateGame = (): Promise<void> => startEdited(ZOLA_CONFIG, zolaLate);
+export const startZolaLateGame = (extras = false): Promise<void> =>
+  startEdited(ZOLA_CONFIG, extras ? zolaExtras : zolaLate);

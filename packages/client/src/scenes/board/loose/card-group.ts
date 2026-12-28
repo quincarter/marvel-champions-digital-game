@@ -18,7 +18,7 @@ import { fitText } from "../../../ui/widgets.js";
 import { drawOrder, layGroup, type GroupCard, type GroupLie } from "../../../view/card-group.js";
 import type { Rect } from "../../../view/layout.js";
 import { isPlayGroup } from "../../../view/play-sheet.js";
-import type { StackGroup } from "../../../view/stack-state.js";
+import { hostOfGroup, villainPlaceOf, type StackGroup } from "../../../view/stack-state.js";
 import type { BoardDrawContext } from "../context.js";
 import { focusKey } from "../selection.js";
 import { nameForSlide } from "../slide-tag.js";
@@ -53,8 +53,6 @@ export interface GroupPlace {
   readonly sheet: () => void;
   /** The player asked for a stack even where whole cards fit. */
   readonly stacked?: boolean;
-  /** No press fans it out: its place is too low for the fan to show more than the stack does. */
-  readonly stays?: boolean;
   /** At rest, a card drawn narrower than this is not read by a press: the press fans the group out. */
   readonly readsFrom?: number;
   /** `GroupShape.rowShare`. */
@@ -104,7 +102,7 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
     lie = layGroup(area, { ...shape, front });
   }
   const covers = lie.mode === "stack" || lie.mode === "fan";
-  const canOpen = !opened && !place.stays && items.length > 1 && ctx.cardGroups?.opens === true;
+  const canOpen = !opened && items.length > 1 && mayFan(ctx, group);
   stacks.lies(
     group,
     ids,
@@ -194,6 +192,13 @@ function drawCard(
   return box;
 }
 
+/** Whether this table fans `group` out: it has the room, and opening it shows more than it does where it lies. */
+function mayFan(ctx: BoardDrawContext, group: StackGroup): boolean {
+  // A minion's own attachments open beside it either way: a question about one is answered there.
+  const place = hostOfGroup(group) === null ? villainPlaceOf(group) : null;
+  return ctx.cardGroups?.opens === true && !(place && ctx.cardGroups.stays?.includes(place));
+}
+
 /** "+2" in amber at a card's edge: how many cards are attached to it. A press fans them out beside it. */
 export function drawHeld(
   ctx: BoardDrawContext,
@@ -217,10 +222,10 @@ export function drawHeld(
   ctx.stacks.lies(group, ids, true);
   for (const id of ids) {
     ctx.frame.hitRects.set(id, at);
-    ctx.frame.cardActivate.set(id, open);
+    if (mayFan(ctx, group)) ctx.frame.cardActivate.set(id, open);
     groupMotionOf(ctx.stacks).put(id, { rect: at, angle: 0 }, null);
   }
-  if (ctx.controller.selection.kind !== "idle" || ctx.cardGroups?.opens !== true) return;
+  if (ctx.controller.selection.kind !== "idle" || !mayFan(ctx, group)) return;
   // A finger is wider than the badge.
   const press = { x: at.x - 6, y: at.y - 8, width: at.width + 9, height: at.height + 16 };
   ctx.makeTapTarget(press, ids[0]!, open, undefined, undefined, undefined, "own", item.id);

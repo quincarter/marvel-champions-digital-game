@@ -26,8 +26,9 @@ import type { PlacedZones, PlaceInput, TableLayout } from "../table-layout.js";
 import { edgeRoom, faceCard, footPeek, sideCard } from "./face-off-card.js";
 import { enterFaceOff } from "./face-off-entrance.js";
 import { drawFaceOffField } from "./face-off-field.js";
-import { schemesGrow, villainRowOf, villainRows } from "./face-off-groups.js";
-import { roomToOpen } from "../../view/stack-state.js";
+import { villainRowOf, villainRows } from "./face-off-groups.js";
+import { roomToOpen, villainPlaceOf } from "../../view/stack-state.js";
+import { groupsThatStay, type VillainPlace } from "../../view/villain-row.js";
 import { setFaceOffField } from "./face-off-setting.js";
 import { smallZones } from "./phone-zones.js";
 
@@ -159,10 +160,27 @@ function facingZones(input: PlaceInput): PlacedZones {
   const playerRow = rows - restSchemes - restEnemies;
   // A group of the villain's that is out takes height from the villain's other row, never from yours.
   const rest = { schemes: restSchemes, enemies: restEnemies };
-  const grows = schemesGrow(rest, { rows, chips });
-  const wanted = roomToOpen(options) ? villainRowOf(options.openGroup?.group ?? null) : null;
-  const open = wanted === "schemes" && !grows ? null : wanted;
-  const { schemes, enemies: enemyRow } = villainRows(rest, open, { rows, chips });
+  // The two places with a group out: the schemes' row and the villain's cards under it.
+  const placesWith = (out: VillainPlace | null) => {
+    const side = villainRowOf(out);
+    const { schemes, enemies } = villainRows(rest, side, { rows, chips });
+    const clear = side === "schemes" ? OPEN_CLEAR : 0;
+    return {
+      threat: { x: fieldLeft + clear, y: rowsTop, width: fieldWidth - clear * 2, height: schemes },
+      enemies: {
+        x: rowLeft + pileWidth + gap,
+        y: rowsTop + schemes + gap,
+        width: rowWidth - pileWidth - gap,
+        height: enemies,
+      },
+    };
+  };
+  const content = options.villainRow;
+  const stays = content && roomToOpen(options) ? groupsThatStay(content, placesWith, options.minionLayout) : [];
+  const wanted = roomToOpen(options) ? villainPlaceOf(options.openGroup?.group) : null;
+  const places = placesWith(wanted && stays.includes(wanted) ? null : wanted);
+  const schemes = places.threat.height;
+  const enemyRow = places.enemies.height;
   const enemyTop = rowsTop + schemes + gap;
   const playerTop = enemyTop + enemyRow + gap;
 
@@ -208,19 +226,9 @@ function facingZones(input: PlaceInput): PlacedZones {
       chrome,
       tabs: null,
       // Opened, the side schemes' heading stands at the row's very end: clear of the side's leaning edge there.
-      threat: {
-        x: fieldLeft + (open === "schemes" ? OPEN_CLEAR : 0),
-        y: rowsTop,
-        width: fieldWidth - (open === "schemes" ? OPEN_CLEAR * 2 : 0),
-        height: schemes,
-      },
+      threat: places.threat,
       encounter: { x: rowLeft, y: enemyTop, width: pileWidth, height: enemyRow },
-      enemies: {
-        x: rowLeft + pileWidth + gap,
-        y: enemyTop,
-        width: rowWidth - pileWidth - gap,
-        height: enemyRow,
-      },
+      enemies: places.enemies,
       me: heroRect,
       villain: villainRect,
       // The villain phase's handle stands on the table's right edge, over the villain's side: this has nothing to clear.
@@ -237,7 +245,12 @@ function facingZones(input: PlaceInput): PlacedZones {
     contentHeight: tableWindow.height,
     looseCards: true,
     sides,
-    cardGroups: { opens: roomToOpen(options), alliesWhole: true, ...(grows ? {} : { schemesStay: true }) },
+    cardGroups: {
+      opens: roomToOpen(options),
+      alliesWhole: true,
+      foldsForSchemes: true,
+      ...(stays.length > 0 ? { stays } : {}),
+    },
     minions: { choice: options.minionLayout ?? "auto", compact: false },
     schemesAcross: true,
     teamStacked: true,

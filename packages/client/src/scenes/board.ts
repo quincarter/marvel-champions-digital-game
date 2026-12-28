@@ -347,7 +347,7 @@ import type { LessonObservation } from "../view/lesson-model.js";
 import { drawHand, HandScroll } from "./board/hand.js";
 import { drawHeldHand, type HeldHandDrawn } from "./setup-table/held-hand.js";
 import type { RowDrag } from "../view/hand-scroll.js";
-import { StackState, type StackGroup } from "../view/stack-state.js";
+import { StackState, hostOfGroup, type StackGroup, villainPlaceOf } from "../view/stack-state.js";
 import { PlayAreaScroll, readyOutOfViewText } from "../view/play-area-row.js";
 import { LiveStatus } from "../dom/live-status.js";
 import {
@@ -3228,7 +3228,10 @@ export class BoardScene extends Phaser.Scene {
       this.#scrollUnderPanel = null;
     }
     // Too few cards left to fan out, or a villain phase in its place: it is folded, and stays so after.
-    if (atRest.cardGroups && (!openGroup || !atRest.cardGroups.opens)) this.#stacks.fold();
+    const groups = atRest.cardGroups;
+    const stays = villainPlaceOf(this.#stacks.opened);
+    const stay = hostOfGroup(this.#stacks.opened) === null && stays !== null && groups?.stays?.includes(stays) === true;
+    if (groups && (!openGroup || !groups.opens || stay)) this.#stacks.fold();
     const layout = scrollLayout(atRest, this.#tableScroll);
     this.#tableScroll = layout.scrollY;
     const scrolling = layout.maxScroll > 0;

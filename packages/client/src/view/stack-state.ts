@@ -32,6 +32,7 @@ export class StackState {
   #drawn = new Map<string, { readonly group: StackGroup; readonly folded: boolean }>();
   #version = 0;
   #answered: string | null = null;
+  #asked: readonly string[] = [];
   readonly #redraw: () => void;
   readonly #turned: (open: boolean) => void;
 
@@ -100,7 +101,10 @@ export class StackState {
       this.#seat = seat;
       this.#question = null;
     }
+    this.#asked = ids ?? [];
     const question = ids && ids.length > 0 ? ids.join() : null;
+    // The next question, even the same cards again, brings its card forward anew.
+    if (question === null) this.#answered = null;
     if (question === this.#question) return;
     this.#question = question;
     const wanted = new Map<StackGroup, number>();
@@ -134,6 +138,11 @@ export class StackState {
     return index;
   }
 
+  /** The cards the game asks to choose among, as last told; none with no question up. */
+  get asked(): readonly string[] {
+    return this.#asked;
+  }
+
   /** Before a group is laid out: `id` comes to its front, once for each `question`, so the player can turn it after. */
   answersAt(group: StackGroup, id: InstanceId, question: string): void {
     if (this.#answered === question) return;
@@ -154,6 +163,7 @@ export class StackState {
     this.#open = null;
     this.#question = null;
     this.#answered = null;
+    this.#asked = [];
     this.#seat = null;
     this.#drawn.clear();
     this.#fronts.clear();

@@ -10,6 +10,7 @@
  * built from: the zones, the options a table is asked for, the breakpoints, and the card rows inside a zone.
  */
 
+import type { VillainPlace, VillainRowContent } from "./villain-row.js";
 import type { MinionLayout, MinionTable } from "./minion-layout.js";
 import type { OpenGroup } from "./open-group.js";
 import { desktopTypeSize } from "./desktop-type.js";
@@ -294,10 +295,15 @@ export interface BoardLayout {
    * A crowded group of cards is a stack that fans out where it lies (`view/card-group.ts`), and its mat's other zones
    * make room; absent, as the layout's drawers have it. `opens` is false while a villain phase takes that room.
    * `alliesWhole`: in your play area the allies lie whole wherever the groups beside them can still stack.
-   * `schemesStay`: the field is too low to give the side schemes more room, so no press fans them out; a question that
-   * needs one of them still does, where they lie.
+   * `foldsForSchemes`: the side schemes take height from the villain's row, so what is beside the minions folds.
+   * `stays`: the villain's groups no press or question fans out, as opening would show no more (`villain-row.ts`).
    */
-  readonly cardGroups?: { readonly opens: boolean; readonly alliesWhole?: boolean; readonly schemesStay?: boolean };
+  readonly cardGroups?: {
+    readonly opens: boolean;
+    readonly alliesWhole?: boolean;
+    readonly foldsForSchemes?: boolean;
+    readonly stays?: readonly VillainPlace[];
+  };
   /** A pressed stack opens out into a row of its own; absent, it opens the sheet. */
   readonly opensGroups?: boolean;
   /** Where the opened group's heading and cards lie. Its other cards' zones have made room. */
@@ -368,6 +374,8 @@ export interface LayoutOptions {
    * the table and the hand stay in view and live beside the phase. Omitted or 0 lays the board out as usual.
    */
   readonly villainDock?: number;
+  /** What lies in the villain's row and the schemes, for a table that trades their room when a group fans out. */
+  readonly villainRow?: VillainRowContent;
   /**
    * The villain phase docked as the band over the long table (tablet landscape; `villainDockRects("band")`). With
    * `tall` set (a defend decision or the recap, TB1/TB2) the band takes the villain band and most of the player
