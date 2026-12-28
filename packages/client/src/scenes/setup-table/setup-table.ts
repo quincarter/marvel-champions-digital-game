@@ -49,6 +49,7 @@ import {
   shownRects,
   sideLeft,
   writingShown,
+  barPose,
   swapInPose,
   swapPlan,
   tokenPose,
@@ -73,7 +74,7 @@ import { tableLayoutFor } from "../../view/table-view-model.js";
 import type { HandCardView } from "../../view/board-model.js";
 import { pileKey } from "../board/context.js";
 import { boardTokenSize, boardTokenSpot } from "../board/first-player-token.js";
-import { SIDE_ART, slideKeyOf } from "../board/slide-tag.js";
+import { SIDE_ART, SIDE_HEALTH, SIDE_STATS, slideKeyOf } from "../board/slide-tag.js";
 import { drawBacks, drawChecklist, drawRevealedCard, drawSetupLog } from "../setup-panels.js";
 import { drawTable, tableModel, tableTools, type DrawnTable, type SetupPart, type TableTools } from "./draw-table.js";
 import { makeGhost } from "./ghosts.js";
@@ -155,6 +156,18 @@ interface Piece {
     readonly angle: number;
     readonly depth: number;
   }[];
+}
+
+/** The box round all of `rects`. */
+function boundsOf(rects: readonly Rect[]): Rect {
+  const x = Math.min(...rects.map((rect) => rect.x));
+  const y = Math.min(...rects.map((rect) => rect.y));
+  return {
+    x,
+    y,
+    width: Math.max(...rects.map((rect) => rect.x + rect.width)) - x,
+    height: Math.max(...rects.map((rect) => rect.y + rect.height)) - y,
+  };
 }
 
 export function piecesOf(objects: readonly Phaser.GameObjects.GameObject[], whole?: Piece["centre"]): Piece[] {
@@ -796,13 +809,29 @@ export class SetupTable {
     const sideParts = (sides && !drawn.layout.compactPlayerRow ? (["me", "villain"] as const) : []).filter(
       (name) => (based.get(name)?.length ?? 0) > 0,
     );
-    // A side's painted ground and picture slide; what is written on it fades in. One with no ground slides whole.
+    // A side's painted ground and picture slide, its health bar and numbers slam in after, and the rest of what is
+    // written on it fades in. One with no ground slides whole.
     const sidePieces = sideParts.map((name) => {
       const objects = drawn.parts.get(name)!;
       const art = objects.filter((object) => slideKeyOf(object) === SIDE_ART);
-      return art.length === 0
-        ? { slides: based.get(name)!, writing: [] }
-        : { slides: basedOn(art), writing: basedOn(objects.filter((object) => !art.includes(object))) };
+      if (art.length === 0) return { slides: based.get(name)!, writing: [], bars: [] };
+      const id = (name === "me" ? model.me : model.villain)?.instanceId;
+      const middle = id ? drawn.frame.sideHealth?.get(id) : undefined;
+      // Each pops about its own middle: the bar's, or the numbers' own.
+      const bars = [SIDE_HEALTH, SIDE_STATS].flatMap((key) => {
+        const these = objects.filter((object) => slideKeyOf(object) === key);
+        const rects = [...(drawn.frame.statRects ?? [])].flatMap(([stat, rect]) =>
+          stat.startsWith(`${id}:`) ? [rect] : [],
+        );
+        const about = key === SIDE_STATS && rects.length > 0 ? boundsOf(rects) : middle;
+        return these.length === 0 ? [] : piecesOf(these, about ? centreOf(about) : { x: 0, y: 0 });
+      });
+      const barred = new Set<string | undefined>([SIDE_ART, SIDE_HEALTH, SIDE_STATS]);
+      return {
+        slides: basedOn(art),
+        writing: basedOn(objects.filter((object) => !barred.has(slideKeyOf(object)))),
+        bars,
+      };
     });
     const villains = villainsOf(model);
     const carded = sideParts.includes("villain")
@@ -919,9 +948,10 @@ export class SetupTable {
       for (const name of sideParts) {
         const order = name === "me" ? 0 : 1;
         const left = sideLeft(t, order);
-        const { slides, writing } = sidePieces[order]!;
+        const { slides, writing, bars } = sidePieces[order]!;
         show(slides, left < 1 ? 1 : 0, 0, (order === 0 ? -1 : 1) * left * sideWidth(name) * 1.05);
         show(writing, writingShown(t));
+        for (const piece of bars) placePiece(piece, barPose(t, order));
       }
       ghosts.forEach((one, i) => {
         const span = plan.held[i]!;
