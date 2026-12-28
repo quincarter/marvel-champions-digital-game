@@ -22,8 +22,9 @@ const model = (over: Partial<ReaderPageModel> = {}): ReaderPageModel => ({
     ],
     current: "toc:0",
     pdfs: [],
+    note: "",
   },
-  text: { article: { title: "Cover", blocks: [] }, pictureMax: 300, pdfs: ["Rulebook"] },
+  text: { article: { title: "Cover", blocks: [] }, pictureMax: 300, pdfs: ["Rulebook"], alone: false },
   nav: { atStart: true, atEnd: false },
   ...over,
 });
@@ -54,6 +55,16 @@ describe("mc-reader-page", () => {
     await el.updateComplete;
     expect(el.shadowRoot!.querySelector("mc-reader-contents")).toBeNull();
     expect(el.shadowRoot!.querySelector("mc-reader-text")).not.toBeNull();
+  });
+
+  it("says a contents row opens where the text takes the list's place, and has no foot for one section", async () => {
+    const el = await page(model({ wide: false, phone: true }));
+    expect(el.shadowRoot!.querySelector("mc-reader-contents")!.opens).toBe(true);
+    el.model = model({ nav: null, text: { article: null, pictureMax: 300, pdfs: [], alone: true } });
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector("mc-reader-contents")!.opens).toBe(false);
+    expect(el.shadowRoot!.querySelector("mc-reader-nav")).toBeNull();
+    expect(el.shadowRoot!.querySelector("mc-reader-text")!.alone).toBe(true);
   });
 
   it("says why there is nothing to read instead of the sections", async () => {

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { roomCheatsOf, roomStrictOf, roomUndoOffOf, strictReason, undoOffReason } from "./room-strict.js";
+import { t } from "../i18n/translate.js";
 import { setSeatContextSource, setSeatGameUp } from "./seat-context.js";
 
 describe("roomStrictOf", () => {
@@ -26,8 +27,8 @@ describe("the room's Undo setting", () => {
   });
 
   test("the reason names Strict rules or the host's setting", () => {
-    expect(undoOffReason({ roomPlayMode: "strict" })).toBe("Strict rules: the host turned this off");
-    expect(undoOffReason({ roomPlayMode: "host" })).toBe("The host turned Undo off");
+    expect(t(undoOffReason({ roomPlayMode: "strict" }))).toBe("Strict rules: the host turned this off");
+    expect(t(undoOffReason({ roomPlayMode: "host" }))).toBe("The host turned Undo off");
   });
 });
 

@@ -262,7 +262,7 @@ The victory display is an out-of-play game area shared by all players. Cards in 
 
 When a card effect places one or more “all-purpose counters” on a card (e.g. S.H.I.E.L.D. Director ( 11)), or moves them from one card to another (e.g. Maria Hill ( 1A)), those counters lose any previously defined type and become the type defined by the new card. If the new card has no defined type for all-purpose counters on it, any counters on it are considered “all-purpose counters.” 
 
-#### **_AMPLIFY ICON (_** [star] **_)_** 
+#### **_AMPLIFY ICON (_** [amplify] **_)_** 
 
 The amplify icon increases the number of boost icons on boost cards. When a boost card is turned faceup **during an enemy activation** , add one additional boost icon to that card for each amplify icon in play. 
 

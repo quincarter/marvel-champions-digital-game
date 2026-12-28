@@ -8,7 +8,7 @@ import { McSeatsAvatarStyles } from "./mc-seats-avatar.styles.js";
  * One seat on the team bubble: a round art crop of the seated hero, or a dashed slot with its number; the picking seat
  * wears the heavy red frame and a filled number tab. It takes no press (the bubble around it is the one control).
  *
- * A seat with a hero is a card picture for the desktop hover popover, showing the hero (identity) face. It is hover-only
+ * A seat with a hero is a card picture for the mouse hover popover, showing the hero (identity) face. It is hover-only
  * (`HostCardWatch` with `hoverOnly`): a hold or right-click on it would compete with the bubble's own press, so it adds no
  * Inspect. The size is `--avatar` (the bubble sets it).
  *

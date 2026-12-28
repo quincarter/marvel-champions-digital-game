@@ -15,21 +15,21 @@ import { scenarioIntroIn } from "../../campaign/scenario-intros.js";
 import { storyFor } from "../../campaign/story.js";
 import type { PackCampaignRef } from "../../engine/campaign-storage.js";
 import type { BookSpec } from "../../content/books.js";
-import { MISSION_PAGES } from "../../content/mission-pages.js";
+import { MISSION_PAGES, type MissionWay } from "../../content/mission-pages.js";
 import { differencesBoxOf } from "../../campaign/differences/index.js";
 import type { SessionConfig } from "../../engine/host.js";
 import { loadedPacks } from "../../packs/pack-registry.js";
 import type { PackRuntime } from "../../packs/pack-runtime.js";
 import { t } from "../../i18n/translate.js";
-import type { BookBlock, BookSection } from "../../view/book-model.js";
+import type { BookBlock, BookPage, BookSection } from "../../view/book-model.js";
 import { cardTextDisplay, cardTextDisplayEs } from "../../view/card-text-display.js";
 import { blindRevealOf } from "../../view/civil-war-blind.js";
 import { localizedFaceTextOf } from "../../view/localized-face.js";
 import { missionDifferencesOf, type ShownDifference } from "../../view/mission-differences-model.js";
-import { missionNodeOf, type MissionScheme } from "../../view/mission-guide.js";
-import type { ToldBattle } from "../../view/mission-told-model.js";
+import { missionGuideOf, missionNodeOf, type MissionScheme } from "../../view/mission-guide.js";
+import { toldNotesOf, type ToldBattle } from "../../view/mission-told-model.js";
 import type { ReaderPageModel } from "../../views/reader/mc-reader-page/mc-reader-page.types.js";
-import { readerPageModelOf, type ReaderModelInput } from "../extras-reader/page-model.js";
+import { isOnlySection, readerPageModelOf, type ReaderModelInput } from "../extras-reader/page-model.js";
 
 /** What opens the guide. */
 export interface MissionGuideData {
@@ -60,6 +60,8 @@ export interface MissionGuideData {
   readonly villain?: string;
   /** The campaign instructions the game was composed with, by id. */
   readonly instructions?: readonly string[];
+  /** How the running game is played, where it is not the usual way. */
+  readonly way?: MissionWay;
   /** Opened over a running battle, so what it has told is listed. */
   readonly overBattle?: true;
   /** Opens on this section instead of the contents. */
@@ -102,12 +104,9 @@ export function missionCampaignOf({ campaignId, packs }: MissionGuideData): Camp
   return campaignDefinitionIn(campaignId, run) ?? null;
 }
 
-/**
- * The story held for this mission, for a scenario with no rulebook pages: the campaign issue's own words (a community
- * campaign's, or a box's without a rulebook), else the scenario's one-off intro.
- */
-export function missionStoryOf(data: MissionGuideData, lang: CardLanguage): readonly BookBlock[] {
-  const { campaignId, nodeId, packs, scenarioId } = data;
+/** The campaign issue's own words: a community campaign's, or a box's. */
+function issueWordsOf(data: MissionGuideData, lang: CardLanguage): readonly (string | undefined)[] {
+  const { campaignId, nodeId, packs } = data;
   const words: (string | undefined)[] = [];
   if (campaignId && nodeId) {
     const entry = packCampaignEntryOf(packs ?? [], campaignId) ?? packCampaignEntryOf(loadedPacks(), campaignId);
@@ -126,8 +125,14 @@ export function missionStoryOf(data: MissionGuideData, lang: CardLanguage): read
       }
     }
   }
+  return words;
+}
+
+/** The story held for this mission: the campaign issue's own words, else the scenario's one-off intro. */
+export function missionStoryOf(data: MissionGuideData, lang: CardLanguage): readonly BookBlock[] {
+  const words = [...issueWordsOf(data, lang)];
   if (words.length === 0)
-    for (const beat of scenarioIntroIn(scenarioId, lang)?.page.beats ?? [])
+    for (const beat of scenarioIntroIn(data.scenarioId, lang)?.page.beats ?? [])
       words.push(beat.caption, ...beat.lines.map((line) => line.fallback ?? line.text));
   return [...new Set(words)].flatMap((text): readonly BookBlock[] => (text ? [{ kind: "paragraph", text }] : []));
 }
@@ -138,7 +143,7 @@ export function missionStageIdsOf(
   game: GameState | null,
   scenario: Scenario | null,
 ): readonly string[] | undefined {
-  // A Competitive game's two teams play different picks, held per team: all are listed.
+  // A Competitive team builds its scenario in secret for the other: the guide lists all, never what was picked.
   if (!config || config.competitive) return undefined;
   const reveal = blindRevealOf(config, game);
   if (reveal && !reveal.stage2Reached) return undefined;
@@ -146,15 +151,27 @@ export function missionStageIdsOf(
   return picked?.length ? (picked as readonly string[]) : undefined;
 }
 
-/** The rulebook the guide offers: the scenario's own pages' book, else Civil War's (MC56 has no pages per scenario). */
-export const missionBookIdOf = (scenarioId: string, scenario: Scenario | null): string | null =>
-  MISSION_PAGES.get(scenarioId)?.bookId ?? ((scenario?.packCode as string) === "cw" ? "book:mc56" : null);
+/** The rulebook the guide offers: the one with the scenario's own pages. */
+export const missionBookIdOf = (scenarioId: string): string | null => MISSION_PAGES.get(scenarioId)?.bookId ?? null;
 
 /** The scenario the run's issue at `nodeId` plays, or null while none is picked or the node names no scenario. */
 export function issueScenarioIdOf(definition: CampaignDefinition | null, nodeId: string | null): string | null {
   const scenario = definition?.graph.nodes.find((node) => node.id === nodeId)?.scenario;
   return scenario?.kind === "fixed" ? (scenario.scenarioId as string) : null;
 }
+
+/** The pane a narrow screen opens on and goes back to. */
+export type MissionPane = "toc" | "text";
+
+/**
+ * The pane a narrow screen shows: the text at once when it is the guide's only section, since a contents list of one
+ * row reads as an empty page. Not while the rulebook loads, whose pages may join the list.
+ */
+export const missionPaneOf = (
+  chosen: MissionPane,
+  sections: readonly BookSection[] | null,
+  loading: boolean,
+): MissionPane => (isOnlySection(sections, loading) ? "text" : chosen);
 
 /** The scenario's name in the player's language (the villain table's, where it has one). */
 export const missionTitleOf = (scenario: Scenario | null, lang: CardLanguage): string =>
@@ -169,6 +186,8 @@ export function missionSchemesOf(
 ): readonly MissionScheme[] {
   if (!scenario) return [];
   const ids = new Set<string>([
+    // God of Lies' Worlds Collide, in a game area of its own: its setup is resolved first (MC55 p. 10).
+    ...(scenario.neutralCards ? [scenario.neutralCards.mainSchemeCardId as string] : []),
     scenario.mainSchemeCardId as string,
     ...((scenario.mainSchemeChoice?.cardIds ?? []) as readonly string[]),
   ]);
@@ -184,18 +203,19 @@ export function missionSchemesOf(
         {
           name: local?.named.n ?? stage.name ?? card.name,
           text: local?.text ? cardTextDisplayEs(local.text) : cardTextDisplay(english),
+          ...(lang !== "en" && !local?.text ? { englishOnly: true as const } : {}),
         },
       ];
     });
   });
   // Protection Racket's five schemes print one setup side: said once, under all their names.
-  const byText = new Map<string, string[]>();
-  for (const { name, text } of schemes) {
-    const names = byText.get(text) ?? [];
-    if (!names.includes(name)) names.push(name);
-    byText.set(text, names);
+  const byText = new Map<string, { readonly names: string[]; readonly scheme: MissionScheme }>();
+  for (const scheme of schemes) {
+    const said = byText.get(scheme.text) ?? { names: [], scheme };
+    if (!said.names.includes(scheme.name)) said.names.push(scheme.name);
+    byText.set(scheme.text, said);
   }
-  return [...byText].map(([text, names]) => ({ name: names.join(" · "), text }));
+  return [...byText.values()].map(({ names, scheme }) => ({ ...scheme, name: names.join(" · ") }));
 }
 
 /**
@@ -216,7 +236,10 @@ export function openSectionAfter(
 export const missionPageModelOf = (input: ReaderModelInput): ReaderPageModel =>
   readerPageModelOf({ ...input, failed: input.failed && !input.sections?.length });
 
-/** Icon tokens as words (the books are English), and a card's line breaks as paragraphs of their own. */
+/**
+ * The guide's own sections: icon tokens as words (the books are English, `loadBook` words theirs), and a card's line
+ * breaks as paragraphs of their own.
+ */
 function worded(blocks: readonly BookBlock[]): readonly BookBlock[] {
   return blocks.flatMap((block): readonly BookBlock[] => {
     if (block.kind === "illustration") return [block];
@@ -249,8 +272,8 @@ export function missionSectionsOf(input: MissionSectionsInput): readonly BookSec
   const sections: BookSection[] = [
     ...input.guide.map(({ title, blocks }) => ({ title, blocks: worded(blocks) })),
     ...(input.book ?? []).map(({ title, blocks }) => ({
-      title: t("missionGuide.rulebook", { title: cardTextDisplay(title) }),
-      blocks: worded(blocks),
+      title: t("missionGuide.rulebook", { title }),
+      blocks,
     })),
   ];
   if (sections.length === 0) {
@@ -267,6 +290,59 @@ export function missionSectionsOf(input: MissionSectionsInput): readonly BookSec
   return sections.map((section, index) =>
     index === at ? { title: section.title, blocks: [{ kind: "quote", text: note }, ...section.blocks] } : section,
   );
+}
+
+export interface MissionGuideSource {
+  readonly scenario: Scenario | null;
+  readonly cardOf: (id: string) => AnyCard | undefined;
+  readonly lang: CardLanguage;
+  /** What the battle under the guide had told when it opened. */
+  readonly told: ToldBattle | null;
+  /** The box's rulebook by page and as the reader lists it; null when it has none, is still loading or failed. */
+  readonly pages: readonly BookPage[] | null;
+  readonly rulebook: readonly BookSection[] | null;
+  readonly loading: boolean;
+  readonly failed: boolean;
+}
+
+/** Everything the guide lists for what opened it: its own sections, then the rulebook's. */
+export function missionGuideSectionsOf(
+  data: MissionGuideData,
+  source: MissionGuideSource,
+): readonly BookSection[] | null {
+  const { scenarioId, nodeId, modes, toggles, mainSchemeStageIds } = data;
+  const { scenario, cardOf, lang } = source;
+  const differences = missionDifferencesIn(data);
+  const told = source.told ? toldNotesOf(source.told) : [];
+  const pressed = data.note ? (toldNotesOf(data.note)[0] ?? null) : null;
+  const pages = MISSION_PAGES.get(scenarioId) ?? null;
+  const guide = missionGuideOf({
+    differences,
+    pressed,
+    told,
+    scenarioId,
+    pages,
+    book: source.pages,
+    campaign: missionCampaignOf(data),
+    ...(nodeId ? { nodeId } : {}),
+    balanced: modes?.campaign?.balanced === true,
+    ...(toggles ? { toggles } : {}),
+    ...(data.way ? { way: data.way } : {}),
+    story: missionStoryOf(data, lang),
+    storyFirst:
+      data.campaignId !== null && data.campaignId !== pages?.campaignId && issueWordsOf(data, lang).length > 0,
+    loading: source.loading,
+    lang,
+    schemes: missionSchemesOf(scenario, cardOf, lang, mainSchemeStageIds),
+  });
+  return missionSectionsOf({
+    guide,
+    translated: (differences.length > 0 || pressed ? 1 : 0) + (told.length > 0 ? 1 : 0),
+    book: source.rulebook,
+    loading: source.loading,
+    failed: source.failed,
+    lang,
+  });
 }
 
 /** The guide as a "book" for the shared reader's page model: the box's page pictures and PDF links, under this title. */

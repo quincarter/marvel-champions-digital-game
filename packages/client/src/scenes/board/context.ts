@@ -166,7 +166,7 @@ export interface FormFan {
   setOpen(open: boolean): void;
 }
 
-/** A pile of facedown dealt encounter cards the desktop hover popover can open on: the card back, with `caption` under it. */
+/** A pile of facedown dealt encounter cards the mouse hover popover can open on: the card back, with `caption` under it. */
 export interface FacedownHover {
   /** Unique per player, and never an instance id (the popover shares one pending/shown slot with the cards). */
   readonly key: string;

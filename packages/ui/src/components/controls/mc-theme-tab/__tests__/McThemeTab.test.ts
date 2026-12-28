@@ -30,6 +30,16 @@ describe("mc-theme-tab", () => {
     expect(el.getAttribute("aria-label")).toBe("Dark mode");
   });
 
+  it("hangs from the screen's top edge with its top rim off the screen", async () => {
+    const el = await tab((t) => {
+      t.tab = { x: 170, y: 0, width: 34, height: 20 };
+      t.area = { x: 165, y: 0, width: 44, height: 32 };
+    });
+    const inner = el.shadowRoot!.querySelector("mc-icon-button")!;
+    expect(inner.style.top).toBe("-2px");
+    expect(inner.style.getPropertyValue("--icon-button-size")).toBe("22px");
+  });
+
   it("draws nothing until it has both boxes", async () => {
     const el = await tab((t) => (t.area = null));
     expect(el.shadowRoot!.querySelector("mc-icon-button")).toBeNull();

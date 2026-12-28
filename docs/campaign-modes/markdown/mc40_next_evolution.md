@@ -380,8 +380,6 @@ The victory display is an out-of-play game area shared by all players. Cards in 
 
 The amplify icon increases the number of boost icons on boost cards. When a boost card is turned faceup **during an enemy activation** , add one additional boost icon to that card for each amplify icon in play. 
 
-[star]
-
 ---
 
 <a id="page-6"></a>

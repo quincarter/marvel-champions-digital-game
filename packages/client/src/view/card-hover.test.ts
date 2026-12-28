@@ -17,6 +17,8 @@ import {
   hoverCardSize,
   hoverPlacement,
   hoverRoomBeside,
+  hoverRoomFor,
+  hoverSizeOverBand,
   hoverStateLines,
   hoverWorthShowing,
   keepsHoverThroughDraw,
@@ -56,7 +58,6 @@ describe("hoverWaitsForArt (#1138)", () => {
 
 const VIEWPORT: Rect = { x: 0, y: 0, width: 1440, height: 900 };
 const GATE: HoverGate = {
-  formFactor: "desktop",
   mouse: true,
   scale: "3x",
   overlays: [],
@@ -73,12 +74,18 @@ describe("hoverWorthShowing", () => {
 });
 
 describe("hoverArea", () => {
-  test("the whole viewport on a desktop with a mouse and nothing over the table", () => {
+  test("the whole viewport with a mouse and nothing over the table", () => {
     expect(hoverArea(GATE)).toEqual(VIEWPORT);
   });
 
-  test.each(["phone", "phoneLandscape", "tabletPortrait", "tabletLandscape"] as const)("never on %s", (formFactor) => {
-    expect(hoverArea({ ...GATE, formFactor })).toBeNull();
+  test.each([
+    ["Couch mode at 200% on a 1080p screen", 960, 540],
+    ["a tablet-sized window", 820, 1180],
+    ["a phone-sized window", 390, 844],
+  ])("a mouse gets it in %s; a finger never does", (_name, width, height) => {
+    const viewport = { x: 0, y: 0, width, height };
+    expect(hoverArea({ ...GATE, viewport })).toEqual(viewport);
+    expect(hoverArea({ ...GATE, viewport, mouse: false })).toBeNull();
   });
 
   test("never for a touch pointer, and never with the setting off", () => {
@@ -101,17 +108,110 @@ describe("hoverArea", () => {
     expect(hoverArea({ ...GATE, overlays: ["VillainPhase"], dockPanel: panel })).toEqual({ ...VIEWPORT, height: 600 });
   });
 
-  test.each([
-    ["over the villain's half", { x: 0, y: 44, width: 1440, height: 420 }],
-    ["in a phone's tab, above the hand", { x: 0, y: 64, width: 1440, height: 600 }],
-  ])("docked %s leaves nowhere for it: the title bar above is no room", (_where, panel) => {
-    expect(hoverArea({ ...GATE, overlays: ["VillainPhase"], dockPanel: panel })).toBeNull();
+  test("a panel across the top (a tablet's band) leaves the room below it, and one that leaves too little hides it", () => {
+    const viewport = { x: 0, y: 0, width: 820, height: 1180 };
+    const band = (height: number) => ({ x: 12, y: 44, width: 808, height });
+    const gate = { ...GATE, viewport, overlays: ["VillainPhase"] };
+    expect(hoverArea({ ...gate, dockPanel: band(500) })).toEqual({ x: 0, y: 544, width: 820, height: 636 });
+    expect(hoverArea({ ...gate, dockPanel: band(950) })).toBeNull();
   });
 
   test("the villain phase full screen (not docked) hides it, and so does any other overlay beside it", () => {
     expect(hoverArea({ ...GATE, overlays: ["VillainPhase"], dockPanel: null })).toBeNull();
     const panel: Rect = { x: 960, y: 44, width: 480, height: 856 };
     expect(hoverArea({ ...GATE, overlays: ["VillainPhase", "InspectOverlay"], dockPanel: panel })).toBeNull();
+  });
+});
+
+describe("hoverSizeOverBand", () => {
+  const area = { x: 0, y: 0, width: 960, height: 540 };
+  const full = { width: 300, height: 420 };
+  /** A band of `length` px of text, wrapped at the card's width in 24px lines. */
+  const text =
+    (length: number) =>
+    (width: number): number =>
+      Math.ceil(length / Math.max(1, width - 20)) * 24;
+
+  test("a band that fits leaves the card as it is", () => {
+    expect(hoverSizeOverBand(full, text(500), area)).toEqual(full);
+  });
+
+  test("a band that wraps taller as the card narrows still ends inside, in the card's shape", () => {
+    for (let length = 1000; length <= 1600; length += 100) {
+      const size = hoverSizeOverBand(full, text(length), area)!;
+      expect(size.height + text(length)(size.width)).toBeLessThanOrEqual(540 - HOVER_MARGIN * 2 + 1);
+      expect(size.width / size.height).toBeCloseTo(300 / 420);
+      expect(size.height).toBeGreaterThanOrEqual(420 * 0.6);
+    }
+  });
+
+  test("a band too long for the screen says so, rather than shrinking the card to nothing", () => {
+    expect(hoverSizeOverBand(full, text(6000), area)).toBeNull();
+  });
+});
+
+describe("hoverRoomFor", () => {
+  const areas = [
+    { x: 0, y: 0, width: 960, height: 540 },
+    { x: 0, y: 0, width: 820, height: 1180 },
+    { x: 0, y: 0, width: 1180, height: 820 },
+  ];
+  const overlap = (a: Rect, b: Rect) =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+  test("the popover is inside the screen, off the card and larger than it, wherever the card is", () => {
+    for (const area of areas)
+      for (const [width, height, aspect] of [
+        [70, 98, 5 / 7],
+        [98, 70, 7 / 5],
+        [100, 140, 5 / 7],
+      ] as const)
+        for (let x = 0; x <= area.width - width; x += 45)
+          for (let y = 0; y <= area.height - height; y += 45) {
+            const card = { x, y, width, height };
+            const room = hoverRoomFor(area, area, card)!;
+            const size = hoverCardSize(card, aspect, "3x", room);
+            const at = hoverPlacement({ x: x + width / 2, y: y + height / 2 }, size, room);
+            expect(overlap({ ...at, ...size }, card)).toBe(false);
+            expect(at.x).toBeGreaterThanOrEqual(0);
+            expect(at.y).toBeGreaterThanOrEqual(0);
+            expect(at.x + size.width).toBeLessThanOrEqual(area.width);
+            expect(at.y + size.height).toBeLessThanOrEqual(area.height);
+            expect(size.height).toBeGreaterThanOrEqual(height * HOVER_MIN_GROWTH - 0.01);
+          }
+  });
+
+  test("a wide hero panel's upright card goes beside it on a short screen, where it is drawn largest", () => {
+    const area = { x: 0, y: 0, width: 960, height: 540 };
+    const panel = { x: 22, y: 66, width: 261, height: 118 };
+    expect(hoverRoomFor(area, area, panel)).toEqual({ x: 283, y: 0, width: 677, height: 540 });
+  });
+
+  test("a picture that fills most of a small window keeps the whole area", () => {
+    const area = { x: 0, y: 0, width: 390, height: 844 };
+    expect(hoverRoomFor(area, area, { x: 20, y: 200, width: 350, height: 490 })).toBe(area);
+  });
+});
+
+describe("hoverRoomFor, by screen and shape", () => {
+  const card = { x: 500, y: 300, width: 100, height: 140 };
+
+  test("a desktop's screen keeps the whole area, one pixel narrower goes beside the card", () => {
+    const area = { x: 0, y: 0, width: 1280, height: 800 };
+    expect(hoverRoomFor(area, area, card)).toBe(area);
+    const narrow = { ...area, width: 1279 };
+    expect(hoverRoomFor(narrow, narrow, card)).toEqual({ ...narrow, x: 600, width: 679 });
+  });
+
+  test("a sideways card in a wide row is placed by the card's shape, not the row's", () => {
+    const area = { x: 0, y: 0, width: 960, height: 540 };
+    const row = { x: 300, y: 60, width: 360, height: 70 };
+    expect(hoverRoomFor(area, area, row, { ...row, width: 98 })).toEqual({ x: 0, y: 130, width: 960, height: 410 });
+  });
+
+  test("no room to draw it any larger: none", () => {
+    const area = { x: 0, y: 854, width: 820, height: 200 };
+    expect(hoverRoomFor({ width: 820, height: 1180 }, area, { x: 100, y: 854, width: 143, height: 200 })).toBeNull();
   });
 });
 
