@@ -136,8 +136,7 @@ export function drawLooseEnemies(
   else if (block && theirs) {
     const area = blockArea(block);
     drawAttachedFan(ctx, area, theirs, area, "attached");
-  }
-  else if (block && model.villain) drawAttached(ctx, block, model.villain);
+  } else if (block && model.villain) drawAttached(ctx, block, model.villain);
   others.forEach((other, index) => drawOtherVillain(ctx, layout.others[index]!, other));
   model.environments.forEach((environment, index) => {
     const slot = layout.environments[index]!;
