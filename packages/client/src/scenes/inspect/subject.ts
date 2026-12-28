@@ -156,6 +156,14 @@ const poolOf =
 /** The payment the open payment mode says about this card, or null when none is open. */
 function paymentOf(view: PaymentView | null): InspectPayment | null {
   if (!view) return null;
+  // A card only a hand card could exhaust, when none has room for it: a tap on it changes nothing.
+  const locked = new Set(
+    view.tableSources
+      .filter(
+        (tile) => tile.exhaustFor && tile.lockedReason && !view.sources.some((s) => s.instanceId === tile.instanceId),
+      )
+      .map((tile) => tile.instanceId),
+  );
   return {
     subjectInstanceId: view.subject,
     paid: view.paid,
@@ -163,7 +171,7 @@ function paymentOf(view: PaymentView | null): InspectPayment | null {
     // By instance, not by option (`spendable` is keyed by option id: several options can share one instance): "is this
     // card usable at all", which every one of its options being spendable still answers the same way.
     spendableInstanceIds: new Set(
-      [...view.spendable.values()].flatMap((source) => sourceCardsOf(source, view.sources)),
+      [...view.spendable.values()].flatMap((source) => sourceCardsOf(source)).filter((id) => !locked.has(id)),
     ),
     notForInstanceIds: new Set(view.tableSources.filter((source) => source.notFor).map((source) => source.instanceId)),
   };
