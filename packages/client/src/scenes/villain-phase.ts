@@ -2932,6 +2932,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // hardcoded pixel guess or re-deriving `villainPhaseLayout`'s own math.
     if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcVillainPhaseDebug?: unknown }).__mcVillainPhaseDebug = {
+        presentation: () => this.#presentation,
         continueRect: () => (finished ? layout.footer : null),
         skipRect: () => layout.skip,
         flipRect: () => stops.get("flip")?.rect ?? null,

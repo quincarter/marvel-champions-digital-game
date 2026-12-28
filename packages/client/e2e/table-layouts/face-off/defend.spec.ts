@@ -3,6 +3,7 @@ import { pressAt, settle, trackPageErrors, waitFor } from "../../helpers.js";
 import { villainDebugRect } from "../../overlay-helpers.js";
 import { PAD, installPad, padTap, padWake } from "../../pad-e2e-helpers.js";
 import { gameFacts } from "../../wave6-helpers-b.js";
+import { focusStop } from "../villain-helpers.js";
 import { keepLayout, rectOf } from "./helpers.js";
 
 /**
@@ -89,8 +90,8 @@ test("a pad alone picks the defender on the table", async ({ page }) => {
   });
   await padWake(page);
   // Taking the hit comes first, then the one character who can defend.
-  await padTap(page, PAD.right);
-  await padTap(page, PAD.right);
+  const hero = await gameFacts<string>(page, "(s) => s.game.players[0].identity.instanceId");
+  await focusStop(page, `option:${hero}`, (way) => padTap(page, PAD[way]));
   await padTap(page, PAD.a);
   await waitFor(() => villainDebugRect(page, "confirmRect"), "the button that sends them");
   await settle(page, { quietMs: 300, maxMs: 2000 });
