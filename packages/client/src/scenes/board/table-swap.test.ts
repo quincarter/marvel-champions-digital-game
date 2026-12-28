@@ -505,6 +505,28 @@ describe("switching the table's layout", () => {
     expect(drawn).toHaveLength(0);
     expect(pictures()).toBe(0);
   });
+
+  it("brings that layout in once there is a connection, unless another was picked since", async () => {
+    let online = false;
+    const back = layout();
+    lists.entries.push(entry("gone", () => (online ? Promise.resolve(back) : Promise.reject(new Error("offline")))));
+    const { swap } = table();
+    await swap.to("gone");
+    const other = swap.to("a");
+    await tick();
+    fades[0]!();
+    await other;
+    online = true;
+    dispatchEvent(new Event("online"));
+    await tick();
+    expect(currentTableLayout()).not.toBe(back);
+    online = false;
+    await swap.to("gone");
+    online = true;
+    dispatchEvent(new Event("online"));
+    await tick();
+    expect(currentTableLayout()).toBe(back);
+  });
 });
 
 describe("cards sliding as a mat turns round", () => {

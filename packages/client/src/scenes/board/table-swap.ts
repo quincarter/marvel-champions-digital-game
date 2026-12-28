@@ -60,6 +60,8 @@ export class TableSwap {
   #enteredAt = 0;
   #lasts = ENTRANCE_MS;
   #waiting: (() => void) | null = null;
+  /** Asks again for a layout that could not be fetched, once there is a connection. */
+  #online: (() => void) | null = null;
   readonly #slide = new TableSlide();
   /** Cuts the sound of the switch or the slide short. */
   #hush: (() => void) | null = null;
@@ -164,10 +166,16 @@ export class TableSwap {
     markRenderDirty();
   }
 
+  #forgetOnline(): void {
+    if (this.#online) globalThis.removeEventListener?.("online", this.#online);
+    this.#online = null;
+  }
+
   /** Puts the saved layout on the table; resolves once its way in has begun, or once a later pick took over. */
   async to(saved: string | null): Promise<void> {
     const pick = ++this.#latest;
     const stale = (): boolean => pick !== this.#latest;
+    this.#forgetOnline();
     this.settle();
     // A saved layout still on its way from when the game opened must not land after this one.
     keepTableLayout();
@@ -179,6 +187,11 @@ export class TableSwap {
     // Code that cannot be fetched leaves the table as it is: Classic stands in only when a game opens.
     // What its ground needs comes with it, so that the mats are drawn with the table and not after it.
     const loaded = await loadTableLayout(entry, async (layout) => layout.prepare?.());
+    if (!loaded && !stale()) {
+      // Asked for by another device while this one was offline, nobody would pick it here again.
+      this.#online = () => void this.to(saved);
+      globalThis.addEventListener?.("online", this.#online, { once: true });
+    }
     if (stale() || !loaded || currentTableLayout() === loaded) return;
     // A table where nothing moves is drawn only now and then (`ui/idle-render.ts`): the switch starts on the next
     // frame.
@@ -326,6 +339,7 @@ export class TableSwap {
   stop(): void {
     this.#latest++;
     this.#stops++;
+    this.#forgetOnline();
     this.#waiting = null;
     this.#box?.remove();
     this.#silence();
