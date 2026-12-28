@@ -43,6 +43,8 @@ async function results(page: Page): Promise<readonly string[]> {
 
 async function search(page: Page, phone: boolean, query: string): Promise<void> {
   await pressStop(page, "search-toggle", phone);
+  // The press itself puts the caret in the field.
+  await expect(page.locator("input").first()).toBeFocused();
   await page.locator("input").first().pressSequentially(query, { delay: 20 });
   await waitFor(async () => ((await results(page)).length > 0 ? true : null), `results for ${query}`, 8000);
 }
@@ -87,6 +89,25 @@ test("issue #576: search lists settings and nested pages, best first, and a pres
   await stopRect(page, "tab:gameplay");
   expect(await activeScenes(page)).toContain("SettingsOverlay");
   expect(errors).toEqual([]);
+});
+
+test("a result puts the ring on its setting even when a resize redraws the page at once", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
+  await search(page, phone, "dark mode");
+  await page.locator('[data-stop="result:setting:dark-mode"]').evaluate((result: HTMLElement) => {
+    result.click();
+    (window as unknown as { __mcGame: { scale: { refresh(): void } } }).__mcGame.scale.refresh();
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __mcFocusState: Record<string, () => { focus: string | null }> }).__mcFocusState
+            .SettingsOverlay!().focus,
+      ),
+    )
+    .toBe("row:dark-mode");
 });
 
 test("issue #576: a swipe of the results that lifts on a row opens nothing", async ({ page }, info) => {

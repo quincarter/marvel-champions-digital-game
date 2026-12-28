@@ -98,6 +98,21 @@ describe("mc-search-field", () => {
     expect(inputOf(el).value).toBe("");
   });
 
+  it("keeps a letter typed while the answer to the last search is on its way", async () => {
+    const el = await field();
+    const seen: string[] = [];
+    el.addEventListener("mc-search", (event) => seen.push((event as CustomEvent<McSearchDetail>).detail.value));
+    type(el, "sp");
+    vi.runAllTimers();
+    type(el, "spi");
+    // The answer for "sp" lands: the screen redraws with the text it was told.
+    el.value = "sp";
+    await el.updateComplete;
+    expect(inputOf(el).value).toBe("spi");
+    vi.runAllTimers();
+    expect(seen).toEqual(["sp", "spi"]);
+  });
+
   it("reports focus changes and the focus placeholder while empty and focused", async () => {
     const el = await field({ placeholder: "Search" });
     el.focusPlaceholder = "Steam + X opens the keyboard";

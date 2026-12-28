@@ -118,6 +118,33 @@ test.describe("Take your seats panels", () => {
     expect(errors).toEqual([]);
   });
 
+  test("opening the search on a phone's layout puts the cursor in the field, by touch or by key", async ({
+    page,
+  }, info) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page);
+    const toggle = page.locator('[data-stop="hero-search-toggle"]');
+    if (info.project.name === "phone") await toggle.tap();
+    else {
+      const ringOn = (): Promise<string | null> =>
+        page.evaluate(
+          () =>
+            (window as unknown as { __mcFocusState: Record<string, () => { focus: string | null }> }).__mcFocusState[
+              "Seats"
+            ]!().focus,
+        );
+      for (let i = 0; i < 40 && (await ringOn()) !== "hero-search-toggle"; i++) await page.keyboard.press("Tab");
+      expect(await ringOn()).toBe("hero-search-toggle");
+      await page.keyboard.press("Enter");
+    }
+    await expect(page.locator('[data-stop="hero-search"] input')).toBeFocused();
+    const all = (await pictures(page)).length;
+    await page.keyboard.type("spider", { delay: 40 });
+    await waitFor(async () => ((await pictures(page)).length < all ? true : null), "fewer tiles", 15_000);
+    await expect(page.locator('[data-stop="hero-search"] input')).toHaveValue("spider");
+  });
+
   test("See all opens a pack as a grid, and Back to all packs returns", async ({ page }) => {
     test.setTimeout(120_000);
     const errors = trackPageErrors(page);

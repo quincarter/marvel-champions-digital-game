@@ -182,6 +182,12 @@ export const McTopBarStyles = css`
     align-items: center;
     gap: 8px;
   }
+  .word {
+    order: 4;
+    flex: none;
+    height: 44px;
+    --mc-button-size: 14.5px;
+  }
   .right + .end {
     margin-left: 0;
   }

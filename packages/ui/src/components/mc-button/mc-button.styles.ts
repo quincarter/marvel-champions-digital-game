@@ -192,6 +192,24 @@ export const McButtonStyles = css`
     --ink-alpha: 1;
   }
 
+  /* A page's tab on an ink bar: dark with paper words at rest; the open one takes the page's paper, so it joins the page
+     under it. */
+  :host([kind="tab"]) {
+    --stroke: 0px;
+    --fill: var(--mc-fill-spent);
+    --ink: var(--mc-text-paper);
+    --ink-alpha: 0.75;
+  }
+  :host([kind="tab"][selected]) {
+    --fill: var(--mc-fill-paper);
+    --ink: var(--mc-text-ink);
+    --ink-alpha: 1;
+  }
+  /* In dark mode the page is nearly as dark as a tab at rest, so the open one carries a light top edge as well. */
+  :host([kind="tab"][selected]) button {
+    box-shadow: inset 0 4px 0 var(--mc-line-tab-open);
+  }
+
   /* A chip: as wide as its word, with room each side. */
   :host([hug]) button {
     padding: 0 14px;
@@ -245,6 +263,10 @@ export const McButtonStyles = css`
     :host([kind="primary"]:hover:not([disabled])) {
       --fill: var(--mc-fill-red-deep);
       --line: var(--mc-line-red-deep);
+    }
+    :host([kind="tab"]:hover:not([disabled]):not([selected])) {
+      --fill: var(--mc-fill-red);
+      --ink-alpha: 1;
     }
     :host([kind="onInk"]:hover:not([disabled])) {
       --fill: var(--mc-fill-red);

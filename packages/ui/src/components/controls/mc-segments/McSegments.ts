@@ -27,6 +27,7 @@ const SHORT_LABEL = 6;
  * @attr look - cell | tile.
  * @attr heading - The row's title; none: the bare strip.
  * @attr detail - The line under the title.
+ * @attr page - A row of a paper page (Settings), as `mc-switch-row`'s: its cells are white, the chosen one ink.
  * @attr dimmed - Faded but still adjustable (a row whose feature is off).
  */
 export class McSegments extends LitElement {
@@ -38,6 +39,7 @@ export class McSegments extends LitElement {
     heading: { type: String },
     detail: { type: String },
     dimmed: { type: Boolean, reflect: true },
+    page: { type: Boolean, reflect: true },
   };
 
   declare options: readonly McSegmentOption[];
@@ -45,6 +47,7 @@ export class McSegments extends LitElement {
   declare heading: string;
   declare detail: string;
   declare dimmed: boolean;
+  declare page: boolean;
 
   constructor() {
     super();
@@ -53,6 +56,7 @@ export class McSegments extends LitElement {
     this.heading = "";
     this.detail = "";
     this.dimmed = false;
+    this.page = false;
   }
 
   override render() {
@@ -68,6 +72,7 @@ export class McSegments extends LitElement {
             .label=${option.label}
             .detail=${option.detail ?? ""}
             .look=${this.look}
+            ?page=${this.page}
             ?selected=${option.selected}
             .action=${option.action}
           ></mc-segment-cell>`,

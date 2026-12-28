@@ -203,7 +203,11 @@ Where several screens repeat a layout or a behaviour, the client composes one el
   primary action.
 - **Menu pages** (`components/settings-shell/mc-settings-shell`): the panel, ink top bar, `tabs` slot and one scrolling body that
   Settings, Controls, Save data and Unlocks share. It raises `mc-shell-back` only for the bar's own Back (`dom/top-bar-press.ts`,
-  `isBarOwnPress`: a control slotted into the bar is never Back); a page translates it into its own feature event.
+  `isBarOwnPress`: a control slotted into the bar is never Back); a page translates it into its own feature event. `look="page"` (Settings) is
+  the paper page: the title at the bar's left, a worded Close at its right, tabs joined to the paper under them. Its rows are
+  the shared controls with their `page` attribute, whose measures come from one layer, `PageRowStyles`
+  (`ui/src/shared/styles/page-row.styles.ts`): a new row for a paper page adopts that layer instead of its own padding (an element that is only ever such a row takes
+  `PageRowHostStyles`, the same layer with no attribute).
   `settings-row.ts` is the one `mc-switch-row` presenter those pages and the search results draw through.
 - **Search results** (`components/search-results/mc-search-results`): a neutral list whose rows carry the caller's `action`;
   Pause (`mc-pause-results`) and Settings both compose it and read their own rows through their own relay.
@@ -217,7 +221,7 @@ Where several screens repeat a layout or a behaviour, the client composes one el
 
 Every screen's top bar is the one `<mc-top-bar>` (`@mc/ui`): a screen composes it, with its `end` slot for what sits at the
 right (a button, a counter, a progress strip), and never writes a header of its own. Its `variant="close"` is the learning
-screens' drawn ×, and `tone="paper"` is a page heading on the paper (the Deck builder's).
+screens' drawn ×, `variant="close-word"` a worded close at the right end (Settings), and `tone="paper"` is a page heading on the paper (the Deck builder's).
 
 The dark mode toggle hangs from the top centre of a screen, and a title must never sit under it. The bar owns that rule
 (`shared/title-clearance.ts`, `titleClearance`): on a wide bar the title stays beside Back when the whole of it ends before
@@ -262,19 +266,20 @@ static styles: CSSResultOrNative[] = [BaseStyles, TypographyStyles, MyComponentS
 The layers live in `packages/ui/src/shared/styles/` and are exported from `@mc/ui`. Each is one small rule set; a component
 that needs more lists more (`[BaseStyles, BlockStyles, InkTextStyles, PressSurfaceStyles, ScrollerStyles, TextClipStyles, MyComponentStyles]`).
 
-| Layer                | Holds                                                                                          |
-| -------------------- | ---------------------------------------------------------------------------------------------- |
-| `BaseStyles`         | `:host` border-box, the body font, font smoothing, and `box-sizing: inherit` down the tree     |
-| `BlockStyles`        | `:host { display: block }`                                                                     |
-| `InkTextStyles`      | `:host { color: var(--mc-text-ink) }`                                                          |
-| `TypographyStyles`   | `.display`: the display face in capitals                                                       |
-| `TileTypeStyles`     | A tile's type scale: `.display`, the small capitals `.caption` and the `.body` line            |
-| `TextClipStyles`     | `.clip`: one line ending in an ellipsis                                                        |
-| `PressSurfaceStyles` | `:host([data-stop])`: pointer cursor, no selection, no touch callout, no tap flash             |
-| `PressHostStyles`    | The same for a host that is always a press target                                              |
-| `ScrollerStyles`     | `.scroller`: native scrolling, contained, with the lists' ink scrollbar                        |
-| `GroundStyles`       | `.ink` (ink fill, paper words) and `.paper` (parchment, 2px ink frame)                         |
-| `ThemeStyles`        | `[BaseStyles, InkTextStyles, TypographyStyles, ScrollerStyles]`, what `@mc/ui` components list |
+| Layer                | Holds                                                                                              |
+| -------------------- | -------------------------------------------------------------------------------------------------- |
+| `BaseStyles`         | `:host` border-box, the body font, font smoothing, and `box-sizing: inherit` down the tree         |
+| `BlockStyles`        | `:host { display: block }`                                                                         |
+| `InkTextStyles`      | `:host { color: var(--mc-text-ink) }`                                                              |
+| `TypographyStyles`   | `.display`: the display face in capitals                                                           |
+| `TileTypeStyles`     | A tile's type scale: `.display`, the small capitals `.caption` and the `.body` line                |
+| `TextClipStyles`     | `.clip`: one line ending in an ellipsis                                                            |
+| `PressSurfaceStyles` | `:host([data-stop])`: pointer cursor, no selection, no touch callout, no tap flash                 |
+| `PressHostStyles`    | The same for a host that is always a press target                                                  |
+| `PageRowStyles`      | A paper page's row (`page` rows): its type, padding and hairline; `PageRowHostStyles` for the host |
+| `ScrollerStyles`     | `.scroller`: native scrolling, contained, with the lists' ink scrollbar                            |
+| `GroundStyles`       | `.ink` (ink fill, paper words) and `.paper` (parchment, 2px ink frame)                             |
+| `ThemeStyles`        | `[BaseStyles, InkTextStyles, TypographyStyles, ScrollerStyles]`, what `@mc/ui` components list     |
 
 A screen's own type scale (`.label`, `.caption`, `.name`) differs from screen to screen, so it is a small layer beside the
 screen (`pause-type.styles.ts`, `stats-type.styles.ts`, `setup-type.styles.ts`, `builder-type.styles.ts`) listed after the
@@ -337,6 +342,8 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr label - The word as it reads in the sentence.
 - `<mc-glyph-hint>`: The key or pad glyph of a control, hung on it while a keyboard or pad is the input in use: inside the control at its left (beside its word), or outside, to its left (a small control).
   - attr place - inside | left (reflected from the glyph).
+  - attr steady - In a line beside other controls: keeps an open glyph's room while it is folded or gone.
+  - attr drawn - Reflected: it holds a glyph, or the room of one.
 - `<mc-hit-area>`: An invisible press area laid over part of a control (a set's picture and its "Cards" tab, over the tile that otherwise toggles the set): a sibling of the control rather than a child, so a tap on it is not also a tap on the control under it.
 - `<mc-icon-button>`: A square (or, with a short `label`, a little wider) chrome button: a picture on ink with a paper rim, paper while a mouse rests on it or the thing it opens is open (`lit`).
   - attr icon - The picture.
@@ -348,6 +355,8 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr heading - The row's title, already translated.
   - attr detail - The line under it, or none.
   - attr emphasis - The recommended row: a 2.5px caution outline.
+  - attr tone - card (default) | ink | flat (no box, a hairline under it).
+  - attr page - Whatever the tone: a row of a paper page (Settings), as `mc-switch-row`'s.
   - slot - Under the heading and detail: richer words (an aspect chip and its tagline).
   - slot lead - At the left, before the words.
   - slot trail - At the right (default: a "▸").
@@ -367,10 +376,12 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr detail - A tile's second line.
   - attr selected - Chosen.
   - attr look - cell | tile.
+  - attr page - On a paper page: white with an ink frame, ink with paper words when chosen.
 - `<mc-segments>`: A strip of `mc-segment-cell`s on an ink ground, one per option, equal in width (a card size, a guide level, a choice a search found).
   - attr look - cell | tile.
   - attr heading - The row's title; none: the bare strip.
   - attr detail - The line under the title.
+  - attr page - A row of a paper page (Settings), as `mc-switch-row`'s: its cells are white, the chosen one ink.
   - attr dimmed - Faded but still adjustable (a row whose feature is off).
 - `<mc-settings-list>`: A column of settings rows on an ink ground: group headings, choices (`mc-segments`), switches (`mc-switch-row`) and rows the owner draws itself in named slots (Pause's Table and Guide groups, the Controls settings).
   - attr rows - `McSettingsRow[]`: heading | choice | switch | slot.
@@ -392,6 +403,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr unavailable - The row cannot be used now: dimmed, a tap does nothing.
   - attr readonly - A state to read, not to press (a guest's view of a host's setting): full strength, a tap does nothing.
   - attr onpaper - For a paper ground: ink words and an ink frame in place of paper ones.
+  - attr page - A row of a paper page (Settings): larger words in their own case, a hairline under it, ink when on and white when off.
 
 ### General components
 
@@ -449,7 +461,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - prop stamps - The stamps (`McAspectStamp`: `label`, `fill`, `ink`, and for fit `code`, `letter`).
 - `<mc-bar-chart>`: A row of bars (`mc-chart-bar`) with a label under each, as tall as their count against the largest (never under 2px); the bars marked `highlight` are red, the rest ink with an outline.
 - `<mc-button>`: The client's `McButton` as a web component: the same kinds and states, pressed only by a tap (press and release on it, nothing scrolled between: `shared/tap.ts`), never by the lift that ends a swipe.
-  - attr kind - primary | secondary | quiet | onInk | rail (a tab cell: parchment, an ink fill when selected)
+  - attr kind - primary | secondary | quiet | onInk | rail (a tab cell: parchment, an ink fill when selected) | tab (a page's tab on an ink bar: dark at rest, the page's own paper when selected)
   - attr selected - The control's on / chosen state.
   - attr hug - The button is as wide as its word (a chip): the label is never shrunk to fit, the button pads it instead.
   - attr still - No label slide when a glyph makes room (reduced motion).
@@ -521,6 +533,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr selected - On.
   - attr disabled - Unavailable (dimmed); `reason` is its tooltip.
   - attr pressable - With `disabled`: a tap still raises `mc-press`.
+  - attr steady - Keeps an open glyph's room while it is folded or gone.
   - attr display - A Bangers label.
   - attr plain - A label in its own case.
   - attr hug - The button is as wide as its word (and glyph), never shrinking the word (a Back button).
@@ -634,6 +647,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
 - `<mc-stat-tiles>`: Boxed counts (`mc-stat-tile`) in rows of equal-width cells.
 - `<mc-tab-rail>`: A recessed strip of equal cells (`mc-button` kind `rail`), the chosen one an ink fill, with an optional count badge on a tab that has news.
   - attr selected - The chosen tab's id.
+  - attr look - rail (default) | page: tabs on an ink bar over a paper page, each as wide as its word needs, the chosen one the page's own paper (`mc-button` kind `tab`).
   - attr prefix - Put before a tab's id in its cell's `data-key` and in the key `mc-activate` reports ("tab:").
   - attr size - The cells' label size in px (0 keeps the button's own).
 - `<mc-text-field>`: A real `<input>` (one line) or `<textarea>` (`multiline`) in the panel, for a pasted decklist, a link or a name.
@@ -671,7 +685,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr text - What it says, already translated.
   - cssprop --mc-toast-bottom - How far it floats above the parent's bottom edge (16px).
 - `<mc-top-bar>`: The panel layer around a node, climbing out of shadow roots, or null (a bar made outside one).
-  - attr variant - `back` (a boxed Back button, the default) or `close` (a drawn ×, as the learning screens have).
+  - attr variant - `back` (a boxed Back button, the default), `close` (a drawn ×, as the learning screens have) or `close-word` (a boxed word at the bar's right end, as Settings has).
   - attr back-label - The Back button word, or the close × 's accessible name; no control when empty.
   - attr back-stop - The `data-stop` key of that control ("back", or "close" in the close variant).
   - attr back-name - The control's accessible name when its label is a bare arrow ("◂"); the label otherwise.
@@ -681,6 +695,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr right - The small caption at the right edge, already translated.
   - attr compact - A phone's smaller bar (a 22px title, 12px padding, a glyph-less Back).
   - attr italic - The title set in italics (Seats, Decks).
+  - attr steady - The worded close keeps its glyph's room while the glyph is away.
   - attr tone - `ink` (the ink bar, the default) or `paper` (no ground of its own: a page heading on the paper, as the Deck builder's).
   - slot end - What sits at the bar's right end (a button, a progress strip): it keeps its own width.
   - cssprop --mc-top-bar-height - The bar's minimum height (60px, 52px compact).
@@ -711,6 +726,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr right - The label at the right end (capitals), or none.
   - attr onink - Draws in paper on an ink ground.
   - attr stacked - The right label drops under the heading.
+  - cssprop --mc-heading-size - The heading's size (19px).
   - slot - A control at the row's end.
 - `<mc-stamp>`: A small capitals tag on a flat fill: WIN, LOSE, NEXT, RECOMMENDED, or a lesson's name in a chip.
   - attr label - The word, already translated.

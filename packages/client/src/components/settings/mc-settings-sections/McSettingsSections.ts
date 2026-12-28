@@ -59,6 +59,7 @@ export class McSettingsSections extends LitElement {
         on: row.on,
         mode: row.unavailable ? "unavailable" : "editable",
         action: press(row.id),
+        page: true,
       });
     }
     if (row.kind === "choice") {
@@ -70,6 +71,7 @@ export class McSettingsSections extends LitElement {
         action: press(`${row.id}:${option.value}`),
       }));
       return html`<mc-segments
+        page
         data-row=${row.id}
         look=${row.tiles ? "tile" : "cell"}
         .heading=${row.title}
@@ -87,7 +89,7 @@ export class McSettingsSections extends LitElement {
       (section) => section.id,
       (section) =>
         html`<section data-section=${section.id}>
-          ${section.title ? html`<mc-section-heading onink .label=${section.title}></mc-section-heading>` : nothing}
+          ${section.title ? html`<mc-section-heading .label=${section.title}></mc-section-heading>` : nothing}
           ${repeat(
             section.rows,
             (row) => ("id" in row ? row.id : row.kind),
