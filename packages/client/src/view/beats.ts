@@ -16,6 +16,7 @@
  */
 
 import { shownCounterName } from "./grid-space-name.js";
+import { t } from "../i18n/translate.js";
 import type { GameEvent, InstanceId } from "@mc/engine";
 
 /** Which of the design's signal colors a beat speaks in. */
@@ -61,41 +62,41 @@ export function beatsFrom(events: readonly GameEvent[]): readonly Beat[] {
         break;
       case "damagePrevented":
         // "0" is the whole point of Toughness: the attack happened and did nothing.
-        push(event.targetInstanceId, event.reason === "tough" ? "TOUGH" : "PREVENTED", "status");
+        push(event.targetInstanceId, event.reason === "tough" ? t("beat.tough") : t("beat.prevented"), "status");
         break;
       case "damageNotDealt":
         // "Cannot be dealt damage" (docs/phase7-wave11-scenarios.md §S3.5): nothing was dealt, so nothing prevented.
-        push(event.targetInstanceId, "NO DAMAGE", "status");
+        push(event.targetInstanceId, t("beat.noDamage"), "status");
         break;
       case "threatPlaced":
-        if (event.amount > 0) push(event.schemeInstanceId, `+${event.amount} THREAT`, "threat");
+        if (event.amount > 0) push(event.schemeInstanceId, t("beat.threat", { amount: `+${event.amount}` }), "threat");
         break;
       case "threatRemoved":
-        if (event.amount > 0) push(event.schemeInstanceId, `−${event.amount} THREAT`, "heal");
+        if (event.amount > 0) push(event.schemeInstanceId, t("beat.threat", { amount: `−${event.amount}` }), "heal");
         break;
       case "threatPrevented":
-        push(event.schemeInstanceId, "PREVENTED", "status");
+        push(event.schemeInstanceId, t("beat.threatPrevented"), "status");
         break;
       case "threatRemovalBlocked":
         // Crisis is the commonest reason a thwart silently does nothing.
-        push(event.schemeInstanceId, event.reason === "crisis" ? "CRISIS" : "BLOCKED", "status");
+        push(event.schemeInstanceId, event.reason === "crisis" ? t("beat.crisis") : t("beat.blocked"), "status");
         break;
       case "statusGiven":
-        push(event.instanceId, event.status.toUpperCase(), "status");
+        push(event.instanceId, t(`log.status.${event.status}`).toUpperCase(), "status");
         break;
       case "statusRemoved":
         // A status card leaving says so over its card, as one arriving does (#1589 follow-up). A tough card spent on
         // damage already floats "TOUGH" from its `damagePrevented`, so it does not say it twice. Keyed by card: one
         // that loses a tough to damage and another to an effect in the same batch shows only "TOUGH" (rare, acceptable).
         if (event.status === "tough" && toughSpent.has(event.instanceId)) break;
-        push(event.instanceId, `−${event.status.toUpperCase()}`, "status");
+        push(event.instanceId, `−${t(`log.status.${event.status}`).toUpperCase()}`, "status");
         break;
       case "characterDefeated":
       case "schemeDefeated":
-        push(event.instanceId, "DEFEATED", "defeat");
+        push(event.instanceId, t("beat.defeated"), "defeat");
         break;
       case "overkillSpilled":
-        push(event.toInstanceId, `−${event.amount} OVERKILL`, "damage");
+        push(event.toInstanceId, t("beat.overkill", { amount: `−${event.amount}` }), "damage");
         break;
       case "counterAdded":
         if (event.amount > 0) push(event.instanceId, `+${event.amount} ${shownCounterName(event.counterType)}`, "heal");
@@ -117,7 +118,7 @@ export function beatsFrom(events: readonly GameEvent[]): readonly Beat[] {
        * requiring a special "which pile" case here.
        */
       case "abilityResolved":
-        push(event.instanceId, "RESOLVED", "status");
+        push(event.instanceId, t("beat.resolved"), "status");
         break;
       default:
         break;

@@ -1136,7 +1136,7 @@ function describe(
     case "manualAdjustment":
       // Issue #791: a correction by hand, not a game event, so it is worded apart from the rules' own lines.
       return {
-        text: t("logLine.manualAdjust", { what: adjustmentText(event.adjustment, card, whom) }),
+        text: t("logLine.manualAdjust", { what: helperWords(() => adjustmentText(event.adjustment, card, whom)) }),
         voice: "player",
       };
     case "damageHealed":

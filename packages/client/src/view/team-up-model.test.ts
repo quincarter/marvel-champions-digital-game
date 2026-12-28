@@ -1,8 +1,10 @@
-import { beforeAll, describe, expect, test } from "vitest";
-import { getInstance, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { applyCommand, getInstance, legalActions, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { LocalEngineHost } from "../engine/local-host.js";
 import type { SessionConfig } from "../engine/host.js";
-import { POOL_CARDS } from "../content/pool.js";
+import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
+import { loadCardText, resetCardTextForTest } from "./card-text.js";
 import { SessionStore } from "../store/session-store.js";
 import {
   activeTeamUps,
@@ -16,8 +18,7 @@ import {
   teamUpWhyNot,
   presentTeamUps,
   ringLabel,
-  TEAM_UP_BLURB,
-  TEAM_UP_BLURB_SHORT,
+  splashTitle,
   teamUpBlurbFor,
   teamUpWaitingSeats,
   teamUpStatus,
@@ -207,8 +208,8 @@ describe("teamUpDetail", () => {
     expect(detail.rule).toContain("RRG 1.8 p. 43");
     // Rogue is both Player 2's hero and Player 1's ally; the identity is found first.
     expect(detail.providers).toEqual([
-      { name: "Gambit", by: "Player 1's hero, in alter-ego form (Remy LeBeau)", showing: false },
-      { name: "Rogue", by: "Player 2's hero, in hero form", showing: true },
+      { name: "Gambit", by: "Player 1's hero, in alter-ego form (Remy LeBeau)", inPlay: true, showing: false },
+      { name: "Rogue", by: "Player 2's hero, in hero form", inPlay: true, showing: true },
     ]);
     expect(detail.cards.map((card) => card.name)).toEqual(["Beauty and the Thief"]);
     const [row] = detail.cards;
@@ -477,14 +478,14 @@ describe("presentTeamUps: present in any form, playable only when both show the 
   });
 
   test("teamUpStatus names every character still waiting, and an absent one as needing play", () => {
-    const showing = { name: "A", by: "x", showing: true };
+    const showing = { name: "A", by: "x", inPlay: true, showing: true };
     expect(teamUpStatus([showing, showing]).text).toBe("Team-Up cards can be played now.");
     const waiting = [
-      { name: "A", by: "p", showing: false },
-      { name: "B", by: "q", showing: false },
+      { name: "A", by: "p", inPlay: true, showing: false },
+      { name: "B", by: "q", inPlay: true, showing: false },
     ];
     expect(teamUpStatus(waiting).text).toBe("Team-Up cards need A and B in hero form.");
-    expect(teamUpStatus([showing, { name: "B", by: "not in play", showing: false }]).text).toBe(
+    expect(teamUpStatus([showing, { name: "B", by: "not in play", inPlay: false, showing: false }]).text).toBe(
       "Team-Up cards need B in play.",
     );
   });
@@ -537,9 +538,70 @@ describe("which panels carry the yellow 'needs hero form' blurb", () => {
   });
 });
 
+describe("the splash banner", () => {
+  test("says Team-Up, or Equipo in Spanish", () => {
+    expect(splashTitle("Gambit and Rogue")).toBe("TEAM-UP: GAMBIT AND ROGUE");
+    useSpanish();
+    expect(splashTitle("Gambito y Pícara")).toBe("EQUIPO: GAMBITO Y PÍCARA");
+    useEnglish();
+  });
+});
+
 describe("the blurb's one-line text", () => {
   test("the full sentence when it fits, the short one when it does not", () => {
-    expect(teamUpBlurbFor(() => true)).toBe(TEAM_UP_BLURB);
-    expect(teamUpBlurbFor((text) => text.length < 20)).toBe(TEAM_UP_BLURB_SHORT);
+    expect(teamUpBlurbFor(() => true)).toBe("Team-Up: needs hero form");
+    expect(teamUpBlurbFor((text) => text.length < 20)).toBe("Team-Up: hero form");
+  });
+});
+
+describe("Team-Up in Spanish", () => {
+  let two: GameState;
+  let spider: GameState;
+
+  beforeAll(async () => {
+    two = heroForms(await startGame("gambit-justice", "rogue-protection"));
+    spider = heroForms(await startGame("gambit-justice", "core-spider-man-justice"));
+    useSpanish();
+    await loadCardText("es");
+  });
+  afterAll(() => {
+    useEnglish();
+    resetCardTextForTest();
+  });
+
+  test("the panel names and words each card as Inspect does, and names the characters in Spanish", () => {
+    const detail = teamUpDetail(two, GAMBIT_ROGUE, POOL_CARDS, (id) => seatLabel(two, id));
+    expect(detail.title).toBe("Equipo: Gambito y Pícara");
+    expect(detail.providers.map((p) => p.name)).toEqual(["Gambito", "Pícara"]);
+    const row = detail.cards.find((c) => c.cardId === BEAUTY)!;
+    expect(row.name).toBe("La bella y el ladrón");
+    expect(row.text).toMatch(/^Equipo \(Gambito y Pícara\)/);
+    expect(row.copies).toContain("en el mazo de Gambito: 1");
+  });
+
+  test("why it can't be played keeps the engine's missing character, in Spanish", () => {
+    // The engine's own refusal, past setup's mulligans, so the wording this reads is the one the engine writes.
+    let ready = spider;
+    for (let i = 0; i < 20 && ready.pendingChoice; i++) {
+      const { playerId, choiceId, options } = ready.pendingChoice;
+      const command = { type: "resolveChoice", playerId, choiceId, selectedOptionIds: [options[0]!.optionId] } as const;
+      const result = applyCommand(ready, command, POOL_DEPS);
+      if (!result.ok) throw new Error(result.error.message);
+      ready = result.state;
+    }
+    const { game, id } = withCardInHand(ready, ready.players[0]!.playerId, BEAUTY);
+    const legal = legalActions(game, game.players[0]!.playerId, POOL_DEPS);
+    if (legal.kind !== "turn") throw new Error(`expected a turn, got ${legal.kind}`);
+    const refused = legal.illegal.find((e) => e.action.kind === "playCard" && e.action.instanceId === id)!;
+    expect(teamUpWhyNot(game, id, refused.message)).toBe("Equipo necesita a Pícara en juego");
+  });
+
+  test("with the table split, a character in another game area stays missing, as the engine says", () => {
+    const split = {
+      ...two,
+      gameAreas: two.players.map((player, i) => ({ areaId: `area-${i}`, playerIds: [player.playerId] })),
+    } as unknown as GameState;
+    const { game, id } = withCardInHand(split, split.players[0]!.playerId, BEAUTY);
+    expect(teamUpWhyNot(game, id, "Team-Up needs Rogue in play")).toBe("Equipo necesita a Pícara en juego");
   });
 });

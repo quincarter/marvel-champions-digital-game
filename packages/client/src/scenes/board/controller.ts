@@ -98,7 +98,7 @@ import { activeSeat } from "../../platform/seat-play.js";
 import { bindUndo } from "../../view/undo-binding.js";
 import { seatOfPlayerIn } from "../../live/room-state.js";
 import { seatContext, seatNoRewind } from "../../view/seat-context.js";
-import { t, type MessageKey } from "../../i18n/translate.js";
+import { t, tPlural, type MessageKey } from "../../i18n/translate.js";
 import {
   undoOf,
   undoStepsOf,
@@ -118,9 +118,6 @@ const undoRules = (): UndoRules => ({
   pastReveals: roomCheatsOf(appSession().settings, appSession().store.state.config).undoPastTurn !== "off",
 });
 
-/** What the warning says before an Undo past a reveal. */
-const UNDO_PAST_REVEAL_SENTENCE =
-  "Undoing this takes back a card that was drawn, revealed or picked at random. Making the same move again gives the same result.";
 import {
   abilityActionsFor,
   legalEntriesOf,
@@ -130,6 +127,7 @@ import {
 } from "../../view/highlights.js";
 import { readyEntries } from "../../view/pending-targets.js";
 import { cardName, seatIdentityName } from "../../view/names.js";
+import { cardName as shownCardName } from "../../view/names-shown.js";
 import { thwartStatOptions, type ThwartStatOption } from "../../view/thwart-stat-choice.js";
 import {
   allianceHelpersOf,
@@ -437,7 +435,8 @@ export class BoardController {
   #selection: Selection = { kind: "idle" };
   #undoHover = false;
   #undoFocus = false;
-  #undoNotice: string | null = null;
+  /** Worded when it is drawn, so a change of language rewords a notice still up. */
+  #undoNotice: (() => string) | null = null;
   #undoNoticeTimer: ReturnType<typeof setTimeout> | null = null;
   /** True while an undo's rewind is in flight; `#undoSettledAt` is when the last one finished. */
   #undoing = false;
@@ -2552,7 +2551,7 @@ export class BoardController {
     if (!game || !perspectiveId || offTurnSeat !== null) return null;
     // An Epic table (#882): the pod has already heard its moves, so a rewind past them is refused. Greyed, with why.
     if (config?.epic) {
-      return game.outcome || game.pendingChoice ? null : { kind: "unavailable", reason: t("epic.undo.no") };
+      return game.outcome || game.pendingChoice ? null : { kind: "unavailable", reason: "epic.undo.no" };
     }
     // A seated guest never rewinds: in a Host control room Undo asks the host, in a Strict one it says who turned it off.
     // It is offered only while the acting hero is one this device holds (any other hero is not the guest's to undo).
@@ -2598,10 +2597,10 @@ export class BoardController {
    * Undo is greyed while the pointer is on it or the keyboard focus is.
    */
   undoWhy(): string | null {
-    if (this.#undoNotice) return this.#undoNotice;
+    if (this.#undoNotice) return this.#undoNotice();
     if (!this.#undoHover && !this.#undoFocus) return null;
     const offer = this.undoOffer();
-    return offer?.kind === "unavailable" ? offer.reason : null;
+    return offer?.kind === "unavailable" ? t(offer.reason) : null;
   }
 
   /** The pointer entered or left the Undo button. No redraw: the bar toggles its own label (a redraw would destroy the button under the pointer). */
@@ -2615,7 +2614,7 @@ export class BoardController {
   }
 
   /** Shows `text` beside Undo for a few seconds. */
-  #noteUndo(text: string): void {
+  #noteUndo(text: () => string): void {
     if (this.#undoNoticeTimer !== null) clearTimeout(this.#undoNoticeTimer);
     this.#undoNotice = text;
     this.#undoNoticeTimer = setTimeout(() => {
@@ -2652,11 +2651,11 @@ export class BoardController {
         if (!bound) return;
         const epoch = activeSeat()?.epoch;
         askHost("undo", "", { ...bound, ...(epoch === undefined ? {} : { epoch }) });
-        this.#noteUndo(t("ask.undoOwnSent"));
+        this.#noteUndo(() => t("ask.undoOwnSent"));
         return;
       }
       askHost("undo");
-      this.#noteUndo(t("ask.undoSent"));
+      this.#noteUndo(() => t("ask.undoSent"));
       return;
     }
     if (this.#readOnly) return;
@@ -2668,7 +2667,7 @@ export class BoardController {
     const offer = this.undoOffer();
     if (!offer || offer.kind === "ask") return;
     if (offer.kind === "unavailable") {
-      this.#noteUndo(offer.reason);
+      this.#noteUndo(() => t(offer.reason));
       return;
     }
     if (this.#undoing || Date.now() < this.#undoSettledAt + UNDO_COOLDOWN_MS) return;
@@ -2684,9 +2683,11 @@ export class BoardController {
     this.#undoing = true;
     try {
       const { game } = appSession().store.state;
-      const what = game ? undoneSummary(offer.command, (id) => cardName(game, id)) : "last move";
+      const what = (): string =>
+        game ? undoneSummary(offer.command, (id) => shownCardName(game, id)) : t("undo.did.lastMove");
       const adjusted = offer.revealed === true;
-      if (await appSession().store.rewindTo(offer.target, { adjusted, fromVersion })) this.#noteUndo(`Undid: ${what}`);
+      if (await appSession().store.rewindTo(offer.target, { adjusted, fromVersion }))
+        this.#noteUndo(() => t("undo.notice", { what: what() }));
     } finally {
       this.#undoing = false;
       this.#undoSettledAt = Date.now();
@@ -2709,8 +2710,8 @@ export class BoardController {
     const ask = this.#host.confirmAdjustGame.bind(this.#host);
     return new Promise((resolve) => {
       ask(
-        UNDO_PAST_REVEAL_SENTENCE,
-        "Undo anyway",
+        t("undo.warn.pastReveal"),
+        t("undo.warn.anyway"),
         () => resolve(true),
         () => resolve(false),
       );
@@ -2757,14 +2758,14 @@ export class BoardController {
     try {
       const offer = this.undoOffer();
       const { game } = appSession().store.state;
-      const what =
+      const what = (): string =>
         steps > 1
-          ? `${steps} moves`
+          ? tPlural("undo.moves", steps)
           : game && offer?.kind === "available"
-            ? undoneSummary(offer.command, (id) => cardName(game, id))
-            : "last move";
+            ? undoneSummary(offer.command, (id) => shownCardName(game, id))
+            : t("undo.did.lastMove");
       if (!(await appSession().store.rewindTo(target, { adjusted }))) return false;
-      this.#noteUndo(`Undid: ${what}`);
+      this.#noteUndo(() => t("undo.notice", { what: what() }));
       return true;
     } finally {
       this.#undoing = false;
