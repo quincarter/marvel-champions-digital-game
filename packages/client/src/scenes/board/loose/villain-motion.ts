@@ -20,7 +20,7 @@ import { faceOf, type BoardModel } from "../../../view/board-model.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import { sideCardHeight } from "../../../view/loose-motion.js";
 import { slidOut, type CardSpot } from "../../../view/character-card.js";
-import { characterCardFlight } from "../character-card.js";
+import { characterCardFlight } from "./character-card-flight.js";
 import {
   afterStrike,
   BANNER_HELD_AT,
@@ -325,7 +325,8 @@ export class VillainMotion {
     const from = this.#rect(frame, act.card);
     const game = getInstance(this.#game!, act.card) ? this.#game : running.before;
     const spot = frame.characterCards.get(act.card);
-    if (from && game) this.#lunge(act, startedAt, spot?.out ?? from, target, game, frame.sideShapes.has(act.card), spot);
+    if (from && game)
+      this.#lunge(act, startedAt, spot?.out ?? from, target, game, frame.sideShapes.has(act.card), spot);
   }
 
   /** "Defends!" stamped on the character, then the dashed aim line from the enemy to it. */

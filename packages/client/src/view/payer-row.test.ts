@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { payerOrder, payerRow } from "./payer-row.js";
+import { payerOrder, payerRow, payersBesideWords } from "./payer-row.js";
 
 const source = (instanceId: string, kind: "handCard" | "resourceAbility") => ({ instanceId, kind });
 
@@ -36,5 +36,12 @@ describe("payerRow", () => {
 
   it("takes no room with nothing to pay with", () => {
     expect(payerRow(396, 0)).toEqual({ height: 0, slots: [] });
+  });
+});
+
+describe("the cards beside a low box's words", () => {
+  it("always leaves room for one, the identity, and for more only in a wider box", () => {
+    expect(payersBesideWords(140)).toBe(1);
+    expect(payersBesideWords(240)).toBe(2);
   });
 });

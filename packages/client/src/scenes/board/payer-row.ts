@@ -12,13 +12,13 @@ import { textStyle } from "../../ui/theme.js";
 import { fitText } from "../../ui/widgets.js";
 import { faceOf } from "../../view/board-model.js";
 import { hoverSlotOf } from "../../view/card-hover.js";
-import type { Rect } from "../../view/layout.js";
-import { payerOrder, payerRow } from "../../view/payer-row.js";
+import { CARD_ASPECT, type Rect } from "../../view/layout.js";
+import { fromHand, GAP, LEAST_TILE, payerOrder, payerRow, payersBesideWords } from "../../view/payer-row.js";
 import { tileCardOf, type PaymentSourceView, type PaymentView } from "../../view/payment-model.js";
 import { resourceGlyph, resourceGlyphSpec } from "../../view/resource-glyphs.js";
 import { addBarStop } from "./bar-stops.js";
 import type { BoardDrawContext } from "./context.js";
-import { stripWidth } from "./prompt-box.js";
+import { stripWidth, type BoxPrompt } from "./prompt-box.js";
 import { addTapTarget } from "./tap-target.js";
 
 const BAND = 16;
@@ -34,11 +34,38 @@ export function payingRoom(box: Rect, payment: PaymentView): Rect {
   return { ...box, y: box.y - by, height: box.height + by };
 }
 
-export function drawPayerRow(ctx: BoardDrawContext, at: Rect, payment: PaymentView): void {
+function ordered(payment: PaymentView): readonly PaymentSourceView[] {
   const { game } = appSession().store.state;
-  if (!game) return;
-  const identities = new Set<InstanceId>(game.players.map((player) => player.identity.instanceId));
-  const sources = payerOrder(payment.sources, (source) => identities.has(tileCardOf(source)));
+  const identities = new Set<InstanceId>(game?.players.map((player) => player.identity.instanceId));
+  return payerOrder(payment.sources, (source) => identities.has(tileCardOf(source)));
+}
+
+/**
+ * What can pay from outside the hand, for a low box right beside the hand: as many as leave its words their room, the
+ * identity first. The rest glow where they lie. Null with none.
+ */
+export function payersBeside(ctx: BoardDrawContext, box: Rect, payment: PaymentView): BoxPrompt["aside"] | null {
+  const outside = ordered(payment).filter((source) => !fromHand(source));
+  const count = Math.min(outside.length, payersBesideWords(box.width));
+  if (count === 0) return null;
+  return {
+    width: count * (LEAST_TILE + GAP) + GAP,
+    draw: (at) => {
+      ctx.frame.payersShown = true;
+      const height = Math.min(Math.round(LEAST_TILE / CARD_ASPECT), at.height - GAP * 2);
+      const y = at.y + (at.height - height) / 2;
+      outside
+        .slice(0, count)
+        .forEach((source, index) =>
+          drawPayer(ctx, { x: at.x + index * (LEAST_TILE + GAP), y, width: LEAST_TILE, height }, source, index),
+        );
+    },
+  };
+}
+
+export function drawPayerRow(ctx: BoardDrawContext, at: Rect, payment: PaymentView): void {
+  ctx.frame.payersShown = true;
+  const sources = ordered(payment);
   const { slots } = payerRow(at.width, sources.length);
   sources.forEach((source, index) => {
     const slot = slots[index]!;

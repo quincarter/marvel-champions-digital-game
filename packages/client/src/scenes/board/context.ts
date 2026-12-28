@@ -156,6 +156,10 @@ export interface BoardFrame {
   readonly barStops: BarStop[];
   /** Where the open mode's prompt box was drawn this draw (`BoardLayout.prompt`), grown to what it holds. */
   promptBox: Rect | null;
+  /** Every one of them: beside a hand its words and its buttons are two boxes. */
+  readonly promptBoxes: Rect[];
+  /** The box holds the row of cards that can pay (`payer-row.ts`). */
+  payersShown: boolean;
   /** That box asks what the hand takes no part in, so the cards it lies over are no stops while it is up. */
   promptOverHand: boolean;
   /** The strip a mode asks in over the hand, on a layout with no prompt box; the key legend stays off it. */
@@ -251,6 +255,8 @@ export const emptyFrame = (): BoardFrame => ({
   seatActs: new Map(),
   barStops: [],
   promptBox: null,
+  promptBoxes: [],
+  payersShown: false,
   promptOverHand: false,
   askStrip: null,
   raisedHand: null,

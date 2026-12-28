@@ -1299,6 +1299,7 @@ export class BoardScene extends Phaser.Scene {
           ...this.#frame.cardHovers,
         ]),
       covers: () => [...replayCovers(), peekBanner()],
+      keepClear: () => (this.#frame.payersShown ? this.#frame.promptBoxes : []),
       area: (pointer) => (this.#aim?.live ? null : this.#hoverArea(isMousePointer(pointer))),
     });
     // When the villain phase closes, the table draws again without it: its review handle (`#drawVillainReviewHandle`)
@@ -1823,6 +1824,8 @@ export class BoardScene extends Phaser.Scene {
         }),
         allPileRects: () => [...this.#frame.pileRects.entries()],
         handStrip: () => this.#frame.handStrip[0] ?? null,
+        /** The hero's and the villain's own cards on their sides, where the layout draws them. */
+        characterCards: () => [...this.#frame.characterCards.values()],
         paymentView: () => this.paymentView(),
         // The open choice's direct-pick candidates and the page showing (`view/pick-assign.ts`), null when none is open.
         pickView: () => {

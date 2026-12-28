@@ -9,50 +9,14 @@ import { drawArt } from "../../art/card-art.js";
 import { surface, typeRole } from "../../tokens.js";
 import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
 import { textStyle } from "../../ui/theme.js";
-import { setMask } from "../../ui/rex.js";
 import { fitWrapped } from "../../ui/widgets.js";
 import { faceOf, type CharacterPanel } from "../../view/board-model.js";
 import { hoverSlotOf } from "../../view/card-hover.js";
-import { characterCardSpot, type CardSpot } from "../../view/character-card.js";
+import { characterCardSpot } from "../../view/character-card.js";
 import type { Rect, TableSide, TableSideCard } from "../../view/layout.js";
 import { clearOfFoot } from "../../view/side-panel-layout.js";
+import { TILT_SHADE, turnSideways } from "./character-panel.js";
 import type { BoardDrawContext } from "./context.js";
-
-/** A character's card on its way out and back: a copy seen only past its side, and one seen anywhere. */
-export interface CardFlight {
-  /** `under`: still coming out from under its side, or going back. */
-  place(at: { readonly x: number; readonly y: number }, scale: number, visible: boolean, under?: boolean): void;
-}
-
-export function characterCardFlight(
-  scene: Phaser.Scene,
-  spot: CardSpot,
-  make: () => Phaser.GameObjects.Container,
-  add: <T extends Phaser.GameObjects.GameObject>(object: T) => T,
-): CardFlight {
-  // Its place stands dark while it is away: all of a shown card's, the edge of a tucked one's.
-  const slot = add(scene.add.graphics().setDepth(900));
-  fillCardShape(slot.fillStyle(surface.ink.hex, 0.72), spot.edge ?? spot.rest);
-  let under: Phaser.GameObjects.Container | null = null;
-  if (spot.beyond) {
-    const mask = add(scene.make.graphics({}, false));
-    mask.fillStyle(0xffffff).fillPoints([...spot.beyond] as Phaser.Math.Vector2[], true);
-    under = make();
-    setMask(under, mask, "world");
-  }
-  const card = make();
-  return {
-    place(at, scale, visible, sliding = false) {
-      slot.setVisible(visible);
-      const masked = sliding && under !== null;
-      under?.setVisible(visible && masked).setPosition(at.x, at.y);
-      card
-        .setVisible(visible && !masked)
-        .setPosition(at.x, at.y)
-        .setScale(scale);
-    },
-  };
-}
 
 export interface CharacterCardRoom {
   readonly stackTop: number;
@@ -95,7 +59,17 @@ export function drawCharacterCard(
     parts.push(name);
   }
   ctx.frame.characterCards.set(id, spot);
-  if (spot.mode !== "tucked") return;
+  // Exhausted it leans and darkens, as a card does wherever there is no room to turn it.
+  if (panel.exhausted) {
+    const shade = scene.add.graphics();
+    fillCardShape(shade.fillStyle(surface.ink.hex, TILT_SHADE), at);
+    parts.push(shade);
+  }
+  if (spot.mode !== "tucked") {
+    const turning = ctx.motion.exhaustMotion(id);
+    if (panel.exhausted || turning) turnSideways(scene, at, parts, panel.exhausted, turning, true);
+    return;
+  }
   for (const part of parts) scene.children.moveBelow(part, room.under);
   // The edge that shows is the card too: the side's press and its hover reach only the side's own shape.
   const edge = clearOfFoot(spot.edge!, room.covered);

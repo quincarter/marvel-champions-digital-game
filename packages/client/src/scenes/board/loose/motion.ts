@@ -55,7 +55,7 @@ import { fitsPictures } from "../../../view/motion-picture-rules.js";
 import { handArrivalsFrom } from "../../../view/travel.js";
 import { holdRenderCheck } from "../../../ui/idle-render.js";
 import { pileKey, type BoardFrame } from "../context.js";
-import { characterCardFlight } from "../character-card.js";
+import { characterCardFlight } from "./character-card-flight.js";
 import { slidOut } from "../../../view/character-card.js";
 import { drawCampaign } from "./motion-campaign.js";
 import { isHitSound, NOTHING_OPEN, shareSounds, type MotionCue, type OpenSounds } from "../../../view/motion-sounds.js";
@@ -818,7 +818,15 @@ export class LooseMotion {
       slot: (id, rect) => this.#slot(id, rect, 1),
       place: (run) => this.#placers.push(run),
       rect: (place) => this.#placeRect(place),
-      side: (id) => (this.#frame?.sideShapes.has(id) ? { picture: this.#frame.sidePictures.get(id) ?? null } : null),
+      side: (id) => {
+        const frame = this.#frame;
+        if (!frame?.sideShapes.has(id)) return null;
+        const spot = frame.characterCards.get(id);
+        return {
+          picture: frame.sidePictures.get(id) ?? null,
+          card: spot?.mode === "shown" ? spot.rest : null,
+        };
+      },
       near: (middle, but) => this.#near(middle, but),
       name: (id) => this.#faceName(id),
     };
@@ -1000,8 +1008,10 @@ export class LooseMotion {
   /** The place a card has left, as an empty one on the table. */
   #slot(id: InstanceId, rect: Rect, alpha = 0.72): Phaser.GameObjects.Graphics {
     const slot = this.#add(this.#scene.add.graphics().setDepth(900));
-    // A character with a whole side of the table lies on no place there: their picture stays while the copy moves.
-    if (!this.#frame?.sideShapes.has(id)) fillCardShape(slot.fillStyle(surface.ink.hex, alpha), rect);
+    // A character with a whole side of the table lies on no place there, but for their card where it stands on it: the
+    // picture stays while the copy moves.
+    if (!this.#frame?.sideShapes.has(id) || this.#frame.characterCards.get(id)?.rest === rect)
+      fillCardShape(slot.fillStyle(surface.ink.hex, alpha), rect);
     return slot;
   }
 
@@ -1018,12 +1028,7 @@ export class LooseMotion {
     const changes = this.#plan!.acts.some((each) => each.kind === "form" && each.card === act.card);
     const make = () => this.#card(act.card, from, changes ? "before" : undefined);
     const flight = spot
-      ? characterCardFlight(
-          scene,
-          spot,
-          make,
-          <T extends Phaser.GameObjects.GameObject>(o: T) => this.#add(o),
-        )
+      ? characterCardFlight(scene, spot, make, <T extends Phaser.GameObjects.GameObject>(o: T) => this.#add(o))
       : null;
     const card = flight ? null : make();
     const tucked = spot?.mode === "tucked";

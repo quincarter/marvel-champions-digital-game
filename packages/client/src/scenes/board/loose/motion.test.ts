@@ -12,6 +12,7 @@ const filled = vi.hoisted(() => [] as { x: number; y: number }[]);
 vi.mock("phaser", () => ({
   default: { Input: { Events: { POINTER_DOWN: "pointerdown" } }, Math: { Vector2: class {} } },
 }));
+vi.mock("../../../ui/rex.js", () => ({ setMask: () => undefined }));
 vi.mock("../../../session.js", () => ({ appSession: () => ({ settings: session }) }));
 // Read off whole games (`loose-campaign-motion.test.ts`); these tables are too little of one.
 vi.mock("../../../view/loose-campaign-changes.js", () => ({
@@ -59,6 +60,7 @@ const frame = {
   focusRects: new Map(),
   pileRects: new Map(),
   sideShapes: new Map(),
+  characterCards: new Map(),
 } as unknown as BoardFrame;
 
 vi.mock("../../../view/board-model.js", () => ({
@@ -369,6 +371,7 @@ describe("a second deck's card in flight", () => {
       focusRects: new Map(),
       pileRects: new Map([["separateDeck", deckBox]]),
       sideShapes: new Map(),
+      characterCards: new Map(),
     }) as unknown as BoardFrame;
   const move = (card: string, from: object, to: object) =>
     ({ type: "cardMoved", instanceId: card, from, to }) as unknown as GameEvent;
@@ -471,10 +474,12 @@ describe("a second deck's card in flight", () => {
 
   it("leaves a whole side its picture while its card turns over, where a card on the table leaves an empty place", () => {
     session.reducedMotion = false;
-    const emptyPlaces = (side: boolean): number => {
+    const emptyPlaces = (side: boolean, card = false): number => {
       const { motion } = table();
       const frame = frameWith([["photon", gamma]]);
       if (side) frame.sideShapes.set("photon" as InstanceId, []);
+      const spot = { mode: "shown", rest: gamma, out: gamma, edge: null, beyond: null } as const;
+      if (card) frame.characterCards.set("photon" as InstanceId, spot);
       filled.length = 0;
       motion.land([turned], changing, { frame, model: folded, game: changing });
       motion.render(frame);
@@ -482,6 +487,8 @@ describe("a second deck's card in flight", () => {
     };
     expect(emptyPlaces(false)).toBeGreaterThan(0);
     expect(emptyPlaces(true)).toBe(0);
+    // Their own card standing on that side turns over too.
+    expect(emptyPlaces(true, true)).toBeGreaterThan(0);
   });
 
   it("keeps the old face up from the release until the change begins", () => {

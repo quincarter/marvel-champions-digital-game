@@ -30,7 +30,7 @@ describe("a shown card", () => {
   });
 
   it("is tucked where the words leave no card's height", () => {
-    const spot = characterCardSpot(hero, { mode: "shown", under: "edge", peek: 28 }, { stackTop: 420, tagFoot: 70 });
+    const spot = characterCardSpot(hero, { mode: "shown", under: "edge", peek: 28 }, { stackTop: 350, tagFoot: 70 });
     expect(spot.mode).toBe("tucked");
   });
 });
@@ -55,5 +55,11 @@ describe("a tucked card", () => {
     expect(spot.rest.y + spot.rest.height).toBe(216 + 26);
     expect(spot.out.y).toBeGreaterThanOrEqual(216);
     expect(spot.edge).toMatchObject({ y: 216, height: 26 });
+  });
+
+  it("starts higher on the face rather than being tucked where the words begin early", () => {
+    const spot = characterCardSpot(hero, { mode: "shown", under: "edge", peek: 28 }, { stackTop: 420, tagFoot: 70 });
+    expect(spot.mode).toBe("shown");
+    expect(spot.rest.y).toBeGreaterThan(70);
   });
 });

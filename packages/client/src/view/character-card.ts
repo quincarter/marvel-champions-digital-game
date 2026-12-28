@@ -23,8 +23,9 @@ const GAP = 6;
 /** A card shorter than this has text too small to read, so it is tucked away instead. */
 export const LEAST_SHOWN = 180;
 const MOST_SHOWN = 340;
-/** The top of a side its face has to itself. */
+/** The top of a side its face has to itself, and what is left of that where a card has no other room. */
 const FACE_SHARE = 0.3;
+const FACE_LEAST = 0.15;
 const MOST_TUCKED = 300;
 /** Far past any screen. */
 const FAR = 1e4;
@@ -39,7 +40,8 @@ export function characterCardSpot(
   if (card.under === "foot") return underFoot(side, card);
   if (card.mode === "shown") {
     const bottom = room.stackTop - GAP;
-    const top = Math.max(room.tagFoot + GAP, rect.y + rect.height * FACE_SHARE);
+    const highest = Math.max(room.tagFoot + GAP, rect.y + rect.height * FACE_LEAST);
+    const top = Math.max(highest, Math.min(bottom - LEAST_SHOWN, rect.y + rect.height * FACE_SHARE));
     const height = Math.floor(Math.min(bottom - top, info.width / CARD_ASPECT, MOST_SHOWN));
     if (height >= LEAST_SHOWN) {
       const width = Math.round(height * CARD_ASPECT);

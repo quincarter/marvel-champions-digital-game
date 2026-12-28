@@ -73,6 +73,8 @@ export interface BoxPrompt {
   };
   /** A row of the mode's own under its words, `height` tall in a box whose words are `width` wide. */
   readonly strip?: { readonly height: (width: number) => number; readonly draw: (rect: Rect) => void };
+  /** Something of the mode's own at the end of the box, `width` of it, which its words then stand clear of. */
+  readonly aside?: { readonly width: number; readonly draw: (rect: Rect) => void };
   readonly choices?: readonly BoxChoice[];
   /** The least width a choice may have; left out, two share a row when they fit. */
   readonly choiceWidth?: number;
@@ -215,8 +217,10 @@ export function measurePromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPr
   return rect.height;
 }
 
-export function drawPromptBox(ctx: BoardDrawContext, corner: PromptRect, prompt: BoxPrompt): PromptBoxLayout {
+export function drawPromptBox(ctx: BoardDrawContext, whole: PromptRect, prompt: BoxPrompt): PromptBoxLayout {
   const { scene } = ctx;
+  const besideWords = prompt.aside?.width ?? 0;
+  const corner: PromptRect = besideWords > 0 ? { ...whole, width: whole.width - besideWords } : whole;
   // Under everything the box holds, and painted once its height is known.
   const ground = scene.add.graphics();
   // Takes the presses and hovers of whatever the box lies over, from the moment it is made.
@@ -304,12 +308,13 @@ export function drawPromptBox(ctx: BoardDrawContext, corner: PromptRect, prompt:
   }
   const { title, asked, lines, layout } = placed;
 
-  const { rect } = layout;
+  const rect: Rect = { ...layout.rect, width: layout.rect.width + besideWords };
   ground.fillStyle(signal.caution.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
   ground.lineStyle(2, inkHex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
   shield.setPosition(rect.x, rect.y).setSize(rect.width, rect.height);
   shield.input?.hitArea.setSize(rect.width, rect.height);
   ctx.frame.promptBox = rect;
+  ctx.frame.promptBoxes.push(rect);
   ctx.frame.promptOverHand = prompt.coversHand === true;
 
   title.setPosition(layout.title.x, layout.title.y);
@@ -344,6 +349,7 @@ export function drawPromptBox(ctx: BoardDrawContext, corner: PromptRect, prompt:
   });
 
   if (prompt.strip && layout.strip) prompt.strip.draw(layout.strip);
+  prompt.aside?.draw({ ...rect, x: rect.x + layout.rect.width, width: besideWords });
 
   const stepper = prompt.stepper;
   if (stepper && layout.stepper) {

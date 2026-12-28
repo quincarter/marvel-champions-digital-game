@@ -6,18 +6,28 @@
 import { CARD_ASPECT, type Rect } from "./layout.js";
 import type { PaymentSourceView } from "./payment-model.js";
 
-const GAP = 6;
+export const GAP = 6;
 /** No narrower than a finger, and no wider than leaves a row of several. */
-const LEAST_TILE = 44;
+export const LEAST_TILE = 44;
 const MOST_TILE = 46;
+
+/** What a low box's words keep: the count, and the name of what is paid for. */
+const WORDS_LEAST = 124;
+
+/** How many small cards fit at the end of a low box `width` wide, beside its words: never fewer than one. */
+export const payersBesideWords = (width: number): number =>
+  Math.max(1, Math.floor((width - WORDS_LEAST) / (LEAST_TILE + GAP)));
+
+/** A card spent from the hand, itself or as an ability's cost. */
+export const fromHand = (source: Pick<PaymentSourceView, "kind" | "spendsHandCard">): boolean =>
+  source.kind === "handCard" || source.spendsHandCard === true;
 
 /** The identity first, then what else lies in play, then the hand: what a new player would not think of comes first. */
 export function payerOrder<Source extends Pick<PaymentSourceView, "kind" | "spendsHandCard">>(
   sources: readonly Source[],
   isIdentity: (source: Source) => boolean,
 ): readonly Source[] {
-  const inHand = (source: Source): boolean => source.kind === "handCard" || source.spendsHandCard === true;
-  const rank = (source: Source): number => (isIdentity(source) ? 0 : inHand(source) ? 2 : 1);
+  const rank = (source: Source): number => (isIdentity(source) ? 0 : fromHand(source) ? 2 : 1);
   return [...sources].sort((a, b) => rank(a) - rank(b));
 }
 

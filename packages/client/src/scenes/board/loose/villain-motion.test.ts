@@ -4,6 +4,7 @@ import { VillainMotion } from "./villain-motion.js";
 
 vi.mock("phaser", () => ({ default: { Scenes: { Events: { UPDATE: "update", SHUTDOWN: "shutdown" } } } }));
 vi.mock("../../../art/card-art.js", () => ({ cardArt: () => null, drawArt: () => null }));
+vi.mock("../../../ui/rex.js", () => ({ setMask: () => undefined }));
 vi.mock("../../../ui/card-frame.js", () => ({ fillCardShape: () => {}, strokeCardShape: () => {} }));
 vi.mock("../../../ui/theme.js", () => ({ cssOf: () => "", textStyle: () => ({}) }));
 vi.mock("../../../ui/widgets.js", () => ({ fitText: () => {} }));
