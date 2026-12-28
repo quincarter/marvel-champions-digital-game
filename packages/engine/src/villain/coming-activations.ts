@@ -27,8 +27,8 @@ export interface ComingActivations {
   /** An attack on a player in hero form, a scheme against one in alter-ego form. */
   readonly activation: "attack" | "scheme";
   /**
-   * The enemies that would attack, or scheme, by `activation`. Left out: one that cannot activate, one whose stun or confuse is spent
-   * instead, and one with a dash for the stat (`dashedStatSkipsActivation`).
+   * The enemies that would attack, or scheme, by `activation`. Left out: one that cannot activate, one whose stun or
+   * confuse is spent instead, and one with a dash for the stat (`dashedStatSkipsActivation`).
    */
   readonly enemyIds: readonly InstanceId[];
 }
@@ -49,9 +49,7 @@ const activationAgainst = (player: PlayerState): "attack" | "scheme" =>
   player.identity.form === "hero" ? "attack" : "scheme";
 
 /** What an ability does that changes how many activations a player faces, what kind they are, or whom they reach. */
-const CHANGES_THE_COUNT: ReadonlySet<string> = new Set<EffectSpec["kind"]>([
-  "cancelTriggeringEvent",
-  "replaceTriggeringEvent",
+const CHANGES_WHO_COMES: readonly EffectSpec["kind"][] = [
   "enemyAttack",
   "enemyScheme",
   "enemyActivation",
@@ -59,19 +57,34 @@ const CHANGES_THE_COUNT: ReadonlySet<string> = new Set<EffectSpec["kind"]>([
   "retargetAttack",
   "changeForm",
   "moveActiveCounter",
+  "setActiveVillain",
   "putIntoPlay",
   "putIntoPlayFacedown",
+  "engage",
   "defeat",
+];
+const BEFORE_THEM: ReadonlySet<string> = new Set(CHANGES_WHO_COMES);
+/** Answering the activation itself, an ability can also stop it or put something else in its place. */
+const DURING_THEM: ReadonlySet<string> = new Set<EffectSpec["kind"]>([
+  ...CHANGES_WHO_COMES,
+  "cancelTriggeringEvent",
+  "replaceTriggeringEvent",
 ]);
 
-const changesTheCount = (part: unknown): boolean =>
+const doesAnyOf = (kinds: ReadonlySet<string>, part: unknown): boolean =>
   typeof part === "object" &&
   part !== null &&
-  (("kind" in part && CHANGES_THE_COUNT.has(String(part.kind))) || Object.values(part).some(changesTheCount));
+  (("kind" in part && kinds.has(String(part.kind))) || Object.values(part).some((inner) => doesAnyOf(kinds, inner)));
+
+/** The villain phase beginning, and its step one: a minion that comes into play there activates in step two. */
+const beforeStepTwo = (answers: string): boolean =>
+  /"(placeThreat|villainStepResolved)"/.test(answers) ||
+  (answers.includes('"phaseBeginning"') && answers.includes('"phase":"villain"'));
 
 /**
  * Whether a forced ability in play answers one of these activations with more or fewer of them (Webbed Up cancels the
- * attack, Advanced Glider makes a second, Spiral schemes instead, Whirlwind attacks the other heroes too). Which of them
+ * attack, Advanced Glider makes a second, Spiral schemes instead, Whirlwind attacks the other heroes too), or brings an
+ * enemy before they begin (Assault on NORAD's Drones, as step one places its threat). Which of them
  * would really apply is only known as it happens, so any one in play counts, but one that only answers the card it is
  * attached to, on an enemy that is not among `enemies`.
  */
@@ -92,7 +105,10 @@ function answeredInPlay(
       const answers = JSON.stringify(trigger);
       const host = state.instances[id]?.attachedTo;
       if (host && answers.includes('"hostOfSelf":true') && !enemies.includes(host)) return false;
-      return changesTheCount(effects) && asked.test(answers);
+      return (
+        (asked.test(answers) && doesAnyOf(DURING_THEM, effects)) ||
+        (beforeStepTwo(answers) && doesAnyOf(BEFORE_THEM, effects))
+      );
     }),
   );
 }

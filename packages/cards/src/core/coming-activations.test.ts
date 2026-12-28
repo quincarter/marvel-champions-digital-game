@@ -47,6 +47,14 @@ describe("what a table says is coming, with cards that change it in play", () =>
     expect(comingActivations(run(start, toHero()), CORE_DEPS, P1)).toBeNull();
   });
 
+  it("says nothing on Assault on NORAD, whose threat in step one may bring a Drone before step two", () => {
+    const start = startCoreGame(
+      coreScenario("ultron", { players: [{ starterDeckId: "core-she-hulk-aggression" }], seed: 5 }),
+    );
+    const norad = { ...start, mainScheme: { ...start.mainScheme, stageIndex: 1 } };
+    expect(comingActivations(norad, CORE_DEPS, P1)).toBeNull();
+  });
+
   it("says nothing of attacks while Webbed Up is on the villain", () => {
     const state = table();
     const klaw = activeVillain(state).instanceId;
