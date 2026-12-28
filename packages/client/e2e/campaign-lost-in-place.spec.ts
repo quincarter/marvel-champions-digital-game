@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, clickText } from "./helpers.js";
+import { activeScenes, clickText, settle, waitFor } from "./helpers.js";
 import { keepLayoutIn } from "./table-layouts/layout-helpers.js";
 import {
   clickStop,
@@ -58,7 +58,12 @@ test("a lost issue tears the Playmat open, is logged once, and leads to its Brie
   expect((await activeScenes(page)).filter((key) => /GameOver|Choice|TeamUp/.test(key))).toEqual([]);
   expect((await outcomes(page)).filter((outcome) => outcome === "lost")).toHaveLength(1);
   await clickStop(page, "again", LOST);
-  await waitForScene(page, "CampaignBriefing", 40_000);
+  // The Briefing, or the Market it sends a run on to that has not shopped yet.
+  await waitFor(
+    async () => (await activeScenes(page)).some((key) => /^Campaign(Briefing|Market)/.test(key)) || null,
+    "the lost issue's Briefing",
+    40_000,
+  );
   await expect(lost).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -67,31 +72,47 @@ test("an issue lost in the villain phase waits for its recap, then tears the tab
   test.setTimeout(120_000);
   const errors = trackErrors(page);
   await openBattle(page, "playmat");
-  // The game goes on from here with a main scheme one threat short: the villain's own turn finishes it.
+  // The same battle with its main scheme about to fill, which the villain's own turn does.
   await page.evaluate(async () => {
     const session = await import("/src/session.ts" as string);
     const { DevStateHost } = await import("/src/engine/dev-state-host.ts" as string);
     const { gameDeps } = await import("/src/content/game-deps.ts" as string);
-    const { store } = session.appSession();
-    const { game, config } = store.state;
+    const { game, config } = session.appSession().store.state;
     const id = game.mainScheme.instanceId;
-    const instances = { ...game.instances, [id]: { ...game.instances[id], threat: 99 } };
+    const instances = { ...game.instances, [id]: { ...game.instances[id], threat: 19 } };
     session.useDevHost(new DevStateHost({ ...game, instances }, gameDeps()));
-    await session.appSession().store.start(config);
-    const next = session.appSession().store;
+    const { store } = session.appSession();
+    await store.start(config);
     const answer = async (): Promise<void> => {
-      for (let guard = 0; guard < 60 && next.state.legal?.actions.kind === "choice"; guard++) {
-        const { options, minSelections } = next.state.legal.actions.choice;
-        await next.resolveChoice(options.slice(0, minSelections).map((o: { optionId: string }) => o.optionId));
+      for (let guard = 0; guard < 60 && store.state.legal?.actions.kind === "choice"; guard++) {
+        const { options, minSelections } = store.state.legal.actions.choice;
+        await store.resolveChoice(options.slice(0, minSelections).map((o: { optionId: string }) => o.optionId));
       }
     };
     await answer();
-    const end = next.state.legal?.actions.legal?.find(
-      (each: { action: { kind: string } }) => each.action.kind === "endTurn",
-    );
-    await next.dispatch(end.example);
-    await answer();
+    const scenes = window.__mcGame!.scene;
+    for (const scene of scenes.getScenes(true)) scenes.stop(scene.sys.settings.key);
+    scenes.start("Board");
+    Object.assign(window, {
+      __endTurns: async () => {
+        for (let turn = 0; turn < 4 && !store.state.game.outcome; turn++) {
+          const end = store.state.legal?.actions.legal?.find(
+            (each: { action: { kind: string } }) => each.action.kind === "endTurn",
+          );
+          if (!end) break;
+          await store.dispatch(end.example);
+          await answer();
+        }
+        return store.state.game.outcome?.result ?? null;
+      },
+    });
   });
+  await waitForScene(page, "Board", 20_000);
+  await settle(page);
+  const result = await page.evaluate(() =>
+    (window as unknown as { __endTurns(): Promise<string | null> }).__endTurns(),
+  );
+  expect(result).toBe("loss");
   await expect
     .poll(
       async () => {

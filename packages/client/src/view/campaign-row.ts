@@ -35,6 +35,23 @@ export function campaignRow(area: Rect, count: number): CampaignRow | null {
   };
 }
 
+/**
+ * How a play area lies with `count` cards of the campaign's: in their own row while the played cards still lie whole
+ * over it, else with all of them together. `opened`: a group is out and takes the whole area.
+ */
+export function layOverCampaignRow<L extends { readonly mode: string }>(
+  area: Rect,
+  { count, opened }: { readonly count: number; readonly opened: boolean },
+  lay: (area: Rect, cards: "all" | "played") => L,
+): { readonly layout: L; readonly row: CampaignRow | null } {
+  const row = opened ? null : campaignRow(area, count);
+  if (row) {
+    const over = lay(row.rest, "played");
+    if (over.mode !== "crowded") return { layout: over, row };
+  }
+  return { layout: lay(area, "all"), row: null };
+}
+
 const ASIDE_GAP = 6;
 /** A small card's width on a side at most, and the least its picture is told at. */
 const ASIDE_WIDEST = 66;

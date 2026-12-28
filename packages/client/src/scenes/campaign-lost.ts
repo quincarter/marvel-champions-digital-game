@@ -144,15 +144,15 @@ export class CampaignLostOverlay extends Phaser.Scene {
   async #log(check: () => void): Promise<Lost | null> {
     const { store } = appSession();
     const service = campaignService();
-    const { config } = store.state;
-    if (!config?.campaign) return null;
+    const { config, game } = store.state;
+    if (!config?.campaign || !game) return null;
     const record = await service.recordForGame(config.campaign);
     if (!record?.attempt || !isAttemptGame(record, config)) return null;
     const { nodeId } = record.attempt;
     if (!this.#sourceOf(record, nodeId)) return null;
     const adjusted = store.state.adjusted === true;
     const folded = await foldLoss(service, record, await saveResult(store, record, check), adjusted);
-    rememberLoggedLoss({ runId: folded.id, nodeId });
+    rememberLoggedLoss(game, { runId: folded.id, nodeId });
     const definition = service.definitionFor(folded);
     const nodeIds = definition.graph.nodes.map((node) => node.id);
     const view = rewindViewOf(folded, nodeId, (id) => issueNumberOf(nodeIds, id), campaignCardsById(), definition);

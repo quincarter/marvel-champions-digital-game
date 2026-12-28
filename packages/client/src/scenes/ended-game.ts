@@ -32,10 +32,7 @@ const counted = new WeakMap<GameState, number>();
 const logged = new WeakMap<GameState, LoggedLoss>();
 
 /** The table logged the loss of the game on it, so Game over's Continue goes to that run and never logs it again. */
-export function rememberLoggedLoss(loss: LoggedLoss): void {
-  const { game } = appSession().store.state;
-  if (game) logged.set(game, loss);
-}
+export const rememberLoggedLoss = (game: GameState, loss: LoggedLoss): void => void logged.set(game, loss);
 
 export function loggedLoss(): LoggedLoss | null {
   const { game } = appSession().store.state;

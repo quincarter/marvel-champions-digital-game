@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { campaignAside, campaignRow } from "./campaign-row.js";
+import { campaignAside, campaignRow, layOverCampaignRow } from "./campaign-row.js";
 import type { TableSide } from "./layout.js";
 
 const AREA = { x: 40, y: 400, width: 800, height: 300 };
@@ -43,5 +43,32 @@ describe("campaignAside", () => {
   it("leaves a face its room, and cards that would be too small to tell to the play area", () => {
     expect(campaignAside(side, 4, 340)).toBeNull();
     expect(campaignAside(side, 7, 640)).toBeNull();
+  });
+});
+
+describe("layOverCampaignRow", () => {
+  /** Which cards were laid, in a play area that holds `whole` of them side by side. */
+  const laid = (area: typeof AREA, count: number, opened: boolean, playedFit: boolean) =>
+    layOverCampaignRow(area, { count, opened }, (_at, cards) => ({
+      cards,
+      mode: cards === "played" && playedFit ? "row" : "crowded",
+    }));
+
+  it("lays the played cards over the row while they lie whole there", () => {
+    const { layout, row } = laid(AREA, 4, false, true);
+    expect(row!.tiles).toHaveLength(4);
+    expect(layout.cards).toBe("played");
+  });
+
+  it("never leaves a campaign card out: without a row they lie with the rest", () => {
+    for (const [area, count, opened, fit] of [
+      [{ ...AREA, width: 461 }, 5, false, true],
+      [AREA, 4, true, true],
+      [AREA, 4, false, false],
+    ] as const) {
+      const { layout, row } = laid(area, count, opened, fit);
+      expect(row).toBeNull();
+      expect(layout.cards).toBe("all");
+    }
   });
 });

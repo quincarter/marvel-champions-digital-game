@@ -43,7 +43,7 @@ import { focusKey, looseDimAlpha } from "../selection.js";
 import { drawFormCards, drawPlayAreaSort, drawSeparateDecks, measureLabel } from "../zones.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
 import { drawBarePile } from "./piles.js";
-import { campaignRow, type CampaignRow } from "../../../view/campaign-row.js";
+import { layOverCampaignRow } from "../../../view/campaign-row.js";
 import { gearPlaces } from "../../../view/card-group.js";
 import { drawCampaignTiles } from "./campaign-cards.js";
 import { drawCardGroup } from "./card-group.js";
@@ -92,29 +92,23 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
       groups: held,
       cardScale: ctx.cardScale,
       standard: standard ? { ...area, height: standard.height - 4 } : undefined,
-      fold: !choosingAmong(ctx, model.myPlayArea),
+      fold: !choosingAmong(ctx, held === cards ? model.myPlayArea : played.flatMap(({ kind }) => groups.get(kind)!)),
     });
   const under = (x: number, width: number): Rect => ({ x, y: rect.y + 2, width, height: rect.height - 4 });
-  const opened = isPlayGroup(ctx.stacks.opened);
+  // A group whose cards have all left for the hero's side is not out here.
+  const out = ctx.stacks.opened;
+  const opened = isPlayGroup(out) && groups.get(out)!.length > 0;
   const campaign = groups.get("campaign")!;
   // With nothing played, the column is measured against the card that would be.
   const imagined: typeof cards = [{ kind: "upgrade", cards: [{ stack: null, attachments: 0 }] }];
   const played = cards.filter((group) => group.kind !== "campaign" && group.cards.length > 0);
-  // The campaign's cards keep a row of their own while the others still lie whole over it; else they are one more group.
-  const lay = (area: Rect, held: typeof cards): { layout: LoosePlayAreaLayout; row: CampaignRow | null } => {
-    const row = opened ? null : campaignRow(area, campaign.length);
-    const over = row && layoutIn(row.rest, held);
-    if (over && over.mode !== "crowded") return { layout: over, row };
-    return { layout: layoutIn(area, row || opened ? cards : held), row: null };
-  };
-  const room = drawSideColumn(
-    ctx,
-    rect,
-    model,
-    (x, width) => lay(under(x, width), played.length > 0 ? played : imagined).layout.cardHeight,
-  );
+  const lay = (area: Rect) =>
+    layOverCampaignRow(area, { count: campaign.length, opened }, (at, which) =>
+      layoutIn(at, which === "all" && model.myPlayArea.length > 0 ? cards : played.length > 0 ? played : imagined),
+    );
+  const room = drawSideColumn(ctx, rect, model, (x, width) => lay(under(x, width)).layout.cardHeight);
   const inner = under(room.inner.x, room.inner.width);
-  const { layout, row } = lay(inner, played);
+  const { layout, row } = lay(inner);
   // The cards lie as groups that fan out once one of them is out, or once they cannot all lie whole.
   const grouped = opened || layout.mode === "crowded";
   drawHeaderLine(ctx, room.head, inner, model, grouped ? null : layout.end);
