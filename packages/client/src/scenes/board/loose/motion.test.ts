@@ -129,7 +129,7 @@ describe("loose card motion on the scene's clock", () => {
 
   it("gives every cue once, in order, through long frames", () => {
     const cues: number[] = [];
-    motion.onCue = (_name, when) => void cues.push(when);
+    motion.onCue = ({ at: when }) => void cues.push(when);
     const plan = land()!;
     for (let now = 0; now <= 40_000; now += 400) {
       clock.now = now;
@@ -137,6 +137,56 @@ describe("loose card motion on the scene's clock", () => {
     }
     expect(cues).toEqual(plan.cues.map((cue) => cue.at));
     expect(motion.running).toBe(false);
+  });
+
+  describe("sounds", () => {
+    const heard = () => {
+      const names: string[] = [];
+      const stopped: string[] = [];
+      motion.onCue = ({ name }) => {
+        names.push(name);
+        return () => void stopped.push(name);
+      };
+      return { names, stopped };
+    };
+
+    it("plays the lunge into its blow, once, in place of the blow the command would sound", () => {
+      const { names, stopped } = heard();
+      land();
+      expect(motion.share(["basic-attack"], [], false)).toEqual([]);
+      at(819);
+      expect(names).toEqual(["lunge"]);
+      at(1600);
+      expect(names).toEqual(["lunge", "basic-attack"]);
+      expect(motion.running).toBe(false);
+      expect(stopped, "a motion that ran its course lets its sounds ring out").toEqual([]);
+    });
+
+    it("stops the sounds of a motion cut short, and still sounds the blow", () => {
+      const { names, stopped } = heard();
+      land();
+      motion.share(["basic-attack"], [], false);
+      at(600);
+      motion.finish();
+      expect(stopped).toEqual(["lunge"]);
+      expect(names).toEqual(["lunge", "basic-attack"]);
+    });
+
+    it("sounds nothing when the table goes", () => {
+      const { names } = heard();
+      land();
+      motion.reset();
+      expect(names).toEqual([]);
+    });
+
+    it("leaves every sound to the command with reduced motion", () => {
+      session.reducedMotion = true;
+      const { names } = heard();
+      land();
+      expect(motion.share(["basic-attack"], [], false)).toEqual(["basic-attack"]);
+      at(1600);
+      expect(names).toEqual([]);
+    });
   });
 
   it("keeps a draw asked for during the motion until it is over, and lets every other through", () => {

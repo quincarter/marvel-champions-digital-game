@@ -13,7 +13,7 @@ import type { EngineDeps, GameState, InstanceId, LegalAction, LegalActions } fro
 import { basicPowerStatOf, characterProfile, hasKeyword, statusActive } from "@mc/engine";
 import { t } from "../i18n/translate.js";
 import { attackAmountsOf, sharedAdditional } from "./attack-amount.js";
-import { cardName } from "./names.js";
+import { cardName } from "./names-shown.js";
 import { readyEntries } from "./pending-targets.js";
 import { artOf, type TargetingPanel } from "./targeting-panel.js";
 

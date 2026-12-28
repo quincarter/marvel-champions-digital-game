@@ -151,6 +151,7 @@ function drawCostChoiceBox(ctx: BoardDrawContext, box: Rect, prompt: CostChoiceP
   if (prompt.kind !== "counters") {
     const buttons: McButton[] = [];
     drawPromptBox(ctx, box, {
+      coversHand: true,
       title,
       // A press on the question points at the choices, as on the strip (#1339).
       onTitle: () => blink(scene, buttons),
@@ -185,6 +186,7 @@ function drawCostChoiceBox(ctx: BoardDrawContext, box: Rect, prompt: CostChoiceP
     return;
   }
   drawPromptBox(ctx, box, {
+    coversHand: true,
     title,
     choices: costCountValues(prompt).map((value) => ({
       button: {
@@ -333,6 +335,7 @@ export function drawCostHelpBar(
   const refusal = prompt.unavailable.map((who) => `${who.label}: ${who.reason}`).join(" ");
   if (tone === "box") {
     drawPromptBox(ctx, rect, {
+      coversHand: true,
       title: prompt.title,
       lines: refusal ? [{ text: t("board.bar.cannotHelp", { refusal }) }] : [],
       choices: prompt.options.map((option) => ({

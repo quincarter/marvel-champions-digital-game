@@ -128,8 +128,6 @@ export function zoneOfTarget(target: FocusTarget, members: ZoneMembers): BoardZo
     case "story":
     case "storyGuide":
     case "missionCard":
-    // The searched-pick sheet covers the table, zones and all.
-    case "searched":
       return null;
   }
 }

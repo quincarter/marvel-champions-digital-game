@@ -3,6 +3,8 @@
  * (`loose-motion.ts` asks for it). What a form or a deck looks like is one table each, keyed by what the engine says:
  * a face's traits, a form card's name, a deck's name. One not listed turns over or flies plainly.
  */
+import type { AnimationSound } from "./animation-sounds.js";
+import { cueFor, type MotionCue } from "./motion-sounds.js";
 import type { GameEvent, InstanceId, PlayerId, ZoneId } from "@mc/engine";
 import { SIDE_GROW_SWAP_MS } from "./side-picture.js";
 
@@ -106,6 +108,18 @@ const FORM_TIMES: Record<FormStyle, { readonly turn: number; readonly total: num
   phase: { turn: 500, total: 1670 },
   energy: { turn: 520, total: 900 },
 };
+/** Each change's sounds, and the moment each one is for. */
+const FORM_SOUNDS: Record<FormStyle, readonly (readonly [AnimationSound, number])[]> = {
+  flip: [["form-change", FORM_TIMES.flip.turn]],
+  grow: [
+    ["form-grow", FORM_TIMES.grow.turn],
+    ["giant-lands", FORM_TIMES.grow.turn],
+  ],
+  shrink: [["form-shrink", 0]],
+  solid: [["form-solid", FORM_TIMES.solid.turn]],
+  phase: [["form-phase", 650]],
+  energy: [["form-energy", 0]],
+};
 const FORM_TINT: Record<FormStyle, number> = {
   flip: 0x8a6a1c,
   grow: 0xc8102e,
@@ -123,11 +137,13 @@ const MASS_FORMS: Readonly<Record<string, FormStyle>> = {
 };
 const ENERGY_TINTS: Readonly<Record<string, number>> = { Gamma: 0x2f9e3f, Photon: 0x2f8fd6, Pulsar: 0xd9941a };
 /** Clear Skies, Hurricane, Thunderstorm, Blizzard. */
-const WEATHER: Readonly<Record<string, { readonly tint: number; readonly thunder?: true }>> = {
-  "36002": { tint: 0xc98a12 },
-  "36003": { tint: 0x2471b8 },
-  "36004": { tint: 0x5a4a86, thunder: true },
-  "36005": { tint: 0x4aa3c7 },
+const WEATHER: Readonly<
+  Record<string, { readonly tint: number; readonly sound: AnimationSound; readonly thunder?: true }>
+> = {
+  "36002": { tint: 0xc98a12, sound: "weather-sun" },
+  "36003": { tint: 0x2471b8, sound: "weather-wind" },
+  "36004": { tint: 0x5a4a86, sound: "weather-thunder", thunder: true },
+  "36005": { tint: 0x4aa3c7, sound: "weather-blizzard" },
 };
 
 interface DeckMove {
@@ -139,14 +155,42 @@ interface DeckMove {
   readonly word?: { readonly word: SpecialWord; readonly at: number; readonly tint: number };
   /** The card's effect is the card's own doing, never a character going to its target. */
   readonly claimsHits?: true;
+  /** What it sounds like before it lands, and when. */
+  readonly sounds?: readonly (readonly [AnimationSound, number])[];
 }
 const DECK_MOVES: Readonly<Record<string, DeckMove>> = {
-  Ninja: { total: 1660, land: 720, effect: 720, word: { word: "ninja", at: 820, tint: 0x7a1f8a } },
-  Invocation: { total: 1900, land: 1500, effect: 1060, held: true, claimsHits: true },
+  Ninja: {
+    total: 1660,
+    land: 720,
+    effect: 720,
+    word: { word: "ninja", at: 820, tint: 0x7a1f8a },
+    sounds: [
+      ["ninja-blade", 0],
+      ["word-stamp", 820],
+    ],
+  },
+  Invocation: {
+    total: 1900,
+    land: 1500,
+    effect: 1060,
+    held: true,
+    claimsHits: true,
+    sounds: [
+      ["event-rise", 0],
+      ["event-strike", 1060],
+    ],
+  },
   // A card coming into play has no place on the held table to fly to, so the table is let go as it sets off.
   Weather: { total: 1450, land: 720, effect: 1 },
-  Gift: { total: 2690, land: 2390, effect: 520, held: true, word: { word: "laborDone", at: 520, tint: 0x8a6a1c } },
-  Sense: { total: 1500, land: 1500, effect: 1500, held: true },
+  Gift: {
+    total: 2690,
+    land: 2390,
+    effect: 520,
+    held: true,
+    word: { word: "laborDone", at: 520, tint: 0x8a6a1c },
+    sounds: [["triumph", 520]],
+  },
+  Sense: { total: 1500, land: 1500, effect: 1500, held: true, sounds: [["event-rise", 0]] },
 };
 const PLAIN_MOVE: DeckMove = { total: 1100, land: 900, effect: 1 };
 const WEATHER_WASH = { from: 150, to: 1450, flash: 600 };
@@ -184,7 +228,7 @@ const HIDDEN_AT: ReadonlySet<string> = new Set(["encounterDeck", "deck", "hand"]
 
 export interface SpecialPlan {
   readonly acts: readonly SpecialAct[];
-  readonly cues: readonly { readonly name: string; readonly at: number }[];
+  readonly cues: readonly MotionCue[];
   /** When the table may show the new state; 0 with nothing to show. */
   readonly releaseAt: number;
   readonly endAt: number;
@@ -204,7 +248,7 @@ interface Found {
   readonly length: number;
   readonly release: number;
   readonly place: (start: number) => readonly SpecialAct[];
-  readonly cues: readonly { readonly name: string; readonly at: number }[];
+  readonly cues: readonly MotionCue[];
 }
 
 /** `startAt`: when what came before lets the next thing begin; `cap`: nothing runs past it. */
@@ -273,9 +317,10 @@ export function planSpecialMoves(
           ];
         },
         cues: [
-          { name: deck === "Weather" ? "weather" : `deck-${deck.toLowerCase()}`, at: 0 },
-          ...(weather?.thunder ? [{ name: "thunder", at: WEATHER_WASH.flash }] : []),
-          { name: "deck-land", at: how.land },
+          ...(how.sounds ?? []).map(([sound, at]) => cueFor(sound, at)),
+          ...(weather ? [cueFor(weather.sound, WEATHER_WASH.from)] : []),
+          ...(weather?.thunder ? [cueFor("lightning", WEATHER_WASH.flash)] : []),
+          cueFor("card-lands", how.land),
         ],
       });
     } else if (event.type === "formChanged") {
@@ -298,6 +343,8 @@ export function planSpecialMoves(
       const face = input.identity(event.playerId);
       const card = event.instanceId;
       const times = FORM_TIMES.flip;
+      const style =
+        event.formType === "energy" ? "energy" : event.formType === "mass" ? MASS_FORMS[event.formName] : undefined;
       found.push({
         face: { key: `turn:${card}`, plain: false },
         length: times.total,
@@ -313,10 +360,8 @@ export function planSpecialMoves(
             tableAt: 0,
           },
         ],
-        cues: [{ name: "form-card", at: 0 }],
+        cues: face && style ? [] : [cueFor("card-flipped", times.turn)],
       });
-      const style =
-        event.formType === "energy" ? "energy" : event.formType === "mass" ? MASS_FORMS[event.formName] : undefined;
       if (face && style) {
         const tint = style === "energy" ? (ENERGY_TINTS[event.formName] ?? FORM_TINT.energy) : FORM_TINT[style];
         found.push(formAct(face.id, event.playerId, style, tint, { name: event.formName }, card));
@@ -333,7 +378,7 @@ export function planSpecialMoves(
   }
 
   const acts: SpecialAct[] = [];
-  const cues: { name: string; at: number }[] = [];
+  const cues: MotionCue[] = [];
   let start = startAt;
   let releaseAt = 0;
   let last: { readonly deck: string | undefined; readonly at: number } | null = null;
@@ -404,7 +449,7 @@ function formAct(
         tableAt: 0,
       },
     ],
-    cues: [{ name: style === "flip" ? "hero-flip" : `form-${style}`, at: 0 }],
+    cues: FORM_SOUNDS[style].map(([sound, at]) => cueFor(sound, at)),
   };
 }
 

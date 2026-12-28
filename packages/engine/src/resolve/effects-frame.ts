@@ -30,7 +30,7 @@ import {
   inPlayCostCandidates,
   isPriceFault as isFault,
   isSeparateDeckPlayFrom,
-  paymentOptions,
+  paymentSheetOptions,
   paymentsFromOptionIds,
   payPayment,
   planCost,
@@ -1409,7 +1409,7 @@ function executeUseActionAbility(
   // Step 6: the resources, as an ability's payment; asked again (twice at most) should the engine refuse the whole.
   if (need > 0 && frame.answer === null) {
     // A hand card the cost discards is not spent too, in any of its ways (`hand:<id>`, `hand:<id>:<ability>…`).
-    const options = paymentOptions(ctx, playerId, null, card).filter((option) =>
+    const options = paymentSheetOptions(ctx, playerId, null, card).filter((option) =>
       paymentsFromOptionIds([option.optionId]).every((p) => !("fromHand" in p) || !reserved.has(p.fromHand)),
     );
     requestChoice(ctx, {
@@ -1714,7 +1714,7 @@ function executePlayFromHand(
   if (frame.answer === null) {
     const needed =
       requirement.generic + requirement.physical + requirement.mental + requirement.energy + (requirement.wild ?? 0);
-    const options = needed > 0 ? paymentOptions(ctx, playerId, card) : [];
+    const options = needed > 0 ? paymentSheetOptions(ctx, playerId, card) : [];
     if (options.length > 0) {
       // `mustPay`: no declining and no under-paying (owner decisions 62B and 63B, 2026-10-11). The cheapest payment in
       // full goes first and sets the minimum, so the first `minSelections` options are a legal answer.
@@ -2357,7 +2357,7 @@ function executeChangeForm(
       const asked = formChangeCostAsked(ctx, playerId, costs);
       setFrame(ctx, { ...frame, answer: null, vars });
       emit(ctx, { type: "formChangeCostAsked", playerId, to, sourceInstanceIds });
-      const options = paymentOptions(ctx, playerId, null);
+      const options = paymentSheetOptions(ctx, playerId, null);
       requestChoice(ctx, {
         playerId,
         prompt: {
@@ -4245,7 +4245,7 @@ function executeSpendResources(
       vars: { ...frame.vars, [`${effect.bind}.made`]: paid ? 1 : 0 },
     });
   if (frame.answer === null) {
-    const options = playerId ? paymentOptions(ctx, playerId, null) : [];
+    const options = playerId ? paymentSheetOptions(ctx, playerId, null) : [];
     if (!playerId || options.length === 0 || times <= 0) return finish(false);
     const required = effect.required === true;
     if (required && !requiredSpendPayable(ctx, effect, context)) return finish(false);
@@ -4387,7 +4387,7 @@ function executeSpendXResources(
     if (chosen === 0) return finish(0);
   }
   const price = priceOfX(chosen);
-  const options = paymentOptions(ctx, playerId, null);
+  const options = paymentSheetOptions(ctx, playerId, null);
   if (!canPaySpend(ctx.state, ctx.deps, playerId, price)) return finish(0);
   const fewest = fewestSpend(ctx.state, ctx.deps, playerId, price);
   setFrame(ctx, { ...frame, answer: null, vars: { ...vars, [pendingVar]: chosen } });

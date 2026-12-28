@@ -2217,6 +2217,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "decision.window.choosing": "eligiendo",
   "board.bar.withoutOverpaying": "Jugar sin pagar de más",
   "board.bar.overpaidBy": "Pagado de más: {n}",
+  "board.bar.exhaustsUpTo": "agota hasta {n} cartas",
   "board.bar.onTopNote":
     "Elegida la última, así que queda encima de tu pila de descartes. Pepper Potts y otras cartas que leen la carta superior la usan después. Para cambiar el orden, quita una carta y vuelve a elegirla: pasa al final.",
   "board.bar.underNote":
@@ -3203,6 +3204,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.bar.paying": "PAGANDO {paid} / {required}",
   "board.bar.use": "Usar {option}",
   "board.bar.using": "Usando {option}",
+  "board.bar.useSized": "Usar {option} (−{n})",
+  "board.bar.usingSized": "Usando {option} (−{n})",
   "board.bar.xMin": "X es al menos {min}",
   "board.bar.xMax": "No puedes pagar más de X = {max}",
   "board.bar.paidOf": "{paid} de {total} pagados",

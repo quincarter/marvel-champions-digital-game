@@ -2185,6 +2185,7 @@ export const en = {
   "decision.window.choosing": "choosing",
   "board.bar.withoutOverpaying": "Play without overpaying",
   "board.bar.overpaidBy": "Overpaid by {n}",
+  "board.bar.exhaustsUpTo": "exhausts up to {n} cards",
   "board.bar.onTopNote":
     "Picked last, so it ends up on top of your discard pile. Pepper Potts and other cards that read the top card use it next. To change the order, unpick a card and pick it again: it moves to the end.",
   "board.bar.underNote":
@@ -3155,6 +3156,8 @@ export const en = {
   "board.bar.paying": "PAYING {paid} / {required}",
   "board.bar.use": "Use {option}",
   "board.bar.using": "Using {option}",
+  "board.bar.useSized": "Use {option} (−{n})",
+  "board.bar.usingSized": "Using {option} (−{n})",
   "board.bar.xMin": "X is at least {min}",
   "board.bar.xMax": "You cannot pay for more than X = {max}",
   "board.bar.paidOf": "{paid} of {total} paid",

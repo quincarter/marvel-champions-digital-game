@@ -184,11 +184,12 @@ export function drawSourceBar(
   const heading = t(choice.power === "attack" ? "board.bar.attackWith" : "board.bar.thwartWithWho");
   if (tone === "box") {
     const { title } = drawPromptBox(ctx, rect, {
+      coversHand: true,
       title: heading,
       choices: choice.sources.map((source) => ({
         button: {
-          label: source.name,
-          value: source.stat,
+          // One label: a `value` beside it runs into a long name on a narrow choice.
+          label: `${source.name} · ${source.stat}`,
           ...(source.cancelledBy ? { hatch: status[source.cancelledBy].hex } : {}),
           onClick: () => controller.chooseSource(source.instanceId),
         },
@@ -282,6 +283,7 @@ export function drawFormBar(ctx: BoardDrawContext, rect: Rect, choice: FormChoic
   const { scene, controller } = ctx;
   if (tone === "box") {
     drawPromptBox(ctx, rect, {
+      coversHand: true,
       title: t("board.bar.whichForm"),
       choices: choice.sources.map((source) => ({
         button: { label: source.label, onClick: () => controller.chooseForm(source) },
@@ -351,6 +353,7 @@ export function drawThwartStatBar(
     `${option.label}${allyDamage ? ` · ${t("board.bar.damage", { count: option.consequential })}` : ""}`;
   if (tone === "box") {
     drawPromptBox(ctx, rect, {
+      coversHand: true,
       title: t("board.bar.thwartWith", { card: choice.subject }),
       choices: choice.options.map((option, index) => ({
         button: {
@@ -423,6 +426,7 @@ export function drawAbilityBar(
   const { scene, controller } = ctx;
   if (tone === "box") {
     drawPromptBox(ctx, rect, {
+      coversHand: true,
       title: t("board.bar.whichOne"),
       choices: choice.options.map((option, index) => ({
         button: { label: `${index + 1} ${option.label}`, onClick: () => pick(index) },
@@ -496,6 +500,7 @@ export function drawDestinationBar(
     `${index + 1} ${option.label}${option.costLabel ? ` · ${option.costLabel}` : ""}`;
   if (tone === "box") {
     drawPromptBox(ctx, rect, {
+      coversHand: true,
       title: choice.prompt,
       choices: choice.options.map((option, index) => ({
         button: { label: worded(option, index), onClick: () => void controller.chooseDestination(option) },

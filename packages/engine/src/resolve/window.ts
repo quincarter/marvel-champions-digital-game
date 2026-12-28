@@ -14,7 +14,7 @@ import {
   isPriceFault,
   payCost,
   handCardOfOptionId,
-  paymentOptions,
+  paymentSheetOptions,
   paymentsFromOptionIds,
   payPayment,
   costResourceRequirement,
@@ -1707,7 +1707,7 @@ function triggerCandidate(ctx: Ctx, frame: Frame<"window">, candidate: TriggerCa
   const chosenSize = resourcesChoiceOf(plan.cost ?? definition.cost);
   if (needed > 0 || definition.cost?.resourcesX !== undefined || chosenSize) {
     const payingFor = plan.payingFor ?? candidate.instanceId;
-    const options = withoutHandDiscards(frame, candidate, paymentOptions(ctx, payer, null, payingFor));
+    const options = withoutHandDiscards(frame, candidate, paymentSheetOptions(ctx, payer, null, payingFor));
     setFrame(ctx, { ...frame, awaiting: "pay", paying: candidate });
     requestChoice(ctx, {
       playerId: payer,
@@ -1868,7 +1868,7 @@ function requestWindowPayment(
     playWindowEvent(ctx, playing, []);
     return;
   }
-  const options = withoutHandDiscards(frame, candidate, paymentOptions(ctx, controller, candidate.instanceId));
+  const options = withoutHandDiscards(frame, candidate, paymentSheetOptions(ctx, controller, candidate.instanceId));
   setFrame(ctx, { ...frame, queue: rest, awaiting: "pay", paying: candidate });
   requestChoice(ctx, {
     playerId: controller,

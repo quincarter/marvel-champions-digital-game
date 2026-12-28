@@ -22,6 +22,8 @@ import {
   type EngineDeps,
 } from "./abilities.js";
 import {
+  cardSetPickOf,
+  type CardSetPick,
   basicPowerCost,
   costAsDetermined,
   costPartsPayableByAnyPlayer,
@@ -40,6 +42,7 @@ import {
   minimumChosenX,
   payableCostX,
   PRINTED_X_VAR,
+  cardsResourceUseTakes,
   mostFromEachHandCard,
   whenSpentCostSize,
   spentCardOptionId,
@@ -50,6 +53,7 @@ import {
   resourcesNotFor,
   paymentsFromOptionIds,
   resourceAbilityGenerates,
+  resourceSpender,
   resourceAbilityOptionId,
   defaultInPlayPicks,
   discardCombinedValue,
@@ -84,7 +88,7 @@ import {
   type HandCardRole,
 } from "./each-player-cost.js";
 import { chosenSizePayments } from "./payable.js";
-import type { PendingChoice } from "./choices.js";
+import type { ChoiceOption, PendingChoice } from "./choices.js";
 import {
   type Command,
   type CostChoices,
@@ -93,6 +97,7 @@ import {
   DELEGABLE_COST_PARTS,
   type DelegableCostPart,
   type Payment,
+  type ResourceAbilityUse,
 } from "./commands.js";
 import { createCtx, perilBarsTrigger, type Ctx } from "./ctx.js";
 import { areaCostReductionFor } from "./effects.js";
@@ -3268,6 +3273,11 @@ export interface PaymentSource {
   /** The cards this source's own cost picks, by slot (a resource ability's `ResourceAbilityUse.costChoices`). */
   readonly costChoices?: CostChoices;
   /**
+   * The cards in play this source's own cost takes: its card when that exhausts itself, and the cards its cost picks.
+   * A payment may hold one source per card (RRG 1.8 "Cost", p. 13). Absent: none.
+   */
+  readonly takes?: readonly InstanceId[];
+  /**
    * The amount this source's own cost removes when the source is one amount of several ("remove up to 2 threat from …
    * → generate a resource for each": a resource ability's `ResourceAbilityUse.costSelection`; docs/phase7-wave9.md
    * §3.7 (b)). The source for the most it can remove has none. A payment may hold one source of the same ability.
@@ -3278,8 +3288,11 @@ export interface PaymentSource {
    * (`SpentCardAbilityUse.costSelection`); the option id holds it too ("#damageSelf=<n>").
    */
   readonly costSelection?: CostSelection;
-  /** Its ability's cost picks a set of cards, one source per set (`ChoiceOption.picksMany`, issue #966). */
-  readonly picksMany?: true;
+  /**
+   * Its ability's cost picks a set of cards to exhaust, one source per set (issues #326, #966): the cards it may pick
+   * and how many. With many cards ready only some sets are listed; `paymentSourceWith` gives the source of any other.
+   */
+  readonly pick?: CardSetPick;
   /**
    * This `resourceAbility` source is a card in hand spent with its own "Interrupt: When you spend this card, [cost] →
    * generate …" (`Payment.whenSpent`; option id "hand:<id>:<abilityId>…"): `instanceId` is the hand card, choosing it
@@ -3377,6 +3390,8 @@ interface Payable {
   readonly excludeInstanceId: InstanceId | null;
   /** Hand cards the cost has already claimed (a "discard N cards" cost), so they cannot also pay. */
   readonly reserved: ReadonlySet<InstanceId>;
+  /** The cards in play the action's own cost takes: exhausting one for a resource would pay two costs with it. */
+  readonly takes: readonly InstanceId[];
   /** What the resources are being spent on, for "while paying for an [aspect] card". */
   readonly payingFor: InstanceId | null;
   /** Null when the engine refuses the cost as configured; `tryPayment` then says why. */
@@ -3529,6 +3544,7 @@ function payableFor(
       }),
       excludeInstanceId: id,
       reserved: new Set([id, ...picks]),
+      takes: planned?.spentInPlay ?? [],
       payingFor: planned?.payingFor ?? id,
       requirement,
       spendable: isSpendable(requirement, cost),
@@ -3560,6 +3576,7 @@ function payableFor(
       excludeInstanceId: null,
       // The ability's own card is not offered to pay for it (`evaluateAbility`).
       reserved: new Set([instanceId, ...picks]),
+      takes: planned?.spentInPlay ?? [],
       payingFor: planned?.payingFor ?? instanceId,
       requirement: planned?.requirement ?? null,
       spendable: isSpendable(planned?.requirement ?? null, cost),
@@ -3575,6 +3592,7 @@ function payableFor(
       build: (payment) => basicPowerCommandWith(playerId, action, target, costed.costChoices, payment),
       excludeInstanceId: null,
       reserved: costed.reserved,
+      takes: [action.instanceId, ...Object.values(costed.costChoices ?? {}).flat()],
       payingFor: null,
       requirement: costed.requirement,
       spendable: true,
@@ -3589,6 +3607,7 @@ function payableFor(
       build: costed.build,
       excludeInstanceId: null,
       reserved: costed.reserved,
+      takes: Object.values(costed.costChoices ?? {}).flat(),
       payingFor: null,
       requirement: costed.requirement,
       spendable: costed.requirement !== null && requirementTotal(costed.requirement) > 0,
@@ -3643,6 +3662,157 @@ function mentionsOverpaid(value: unknown): boolean {
   return Object.values(record).some(mentionsOverpaid);
 }
 
+/** A pick without the cards something else already takes. */
+function withoutTaken(pick: CardSetPick, taken: (id: InstanceId) => boolean): CardSetPick {
+  const candidates = pick.candidates.filter((id) => !taken(id));
+  return { ...pick, candidates, max: Math.min(pick.max, candidates.length) };
+}
+
+/** What each payment option contributes to this cost: a source, or none for a card the cost already claims. */
+function sourcesOf(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  payable: Payable,
+): (option: Pick<ChoiceOption, "optionId" | "label" | "ref" | "picksMany">) => readonly PaymentSource[] {
+  // Read as the player whose card it is, as the payment itself reads it (`resourceSpender`): a teammate helping to pay
+  // for an alliance card exhausts their own cards, and "your discard pile" is theirs.
+  const topOf = (id: PlayerId): InstanceId | null => getPlayer(state, id)?.discard[0] ?? null;
+  const holderOf = (id: InstanceId): PlayerId => {
+    const at = locateCard(state, id);
+    return at?.kind === "hand" ? at.playerId : playerId;
+  };
+  // Cards the cost already takes (Nebula's Ship exhausts the Milano): a resource ability that takes one as well is not
+  // offered (RRG 1.8 "Cost", p. 13: one card cannot pay two parts of a cost). One that doesn't still is: Peter Parker's
+  // Scientist pays for a cost that exhausts him.
+  const claimed = new Set(payable.takes);
+  const taken = (id: InstanceId): boolean => claimed.has(id);
+  const paysTwice = (use: ResourceAbilityUse, spender: PlayerId): boolean =>
+    claimed.size > 0 && cardsResourceUseTakes(state, deps, use, spender, false).some(taken);
+  // "Treat the next card you spend as if it has double the resources" (`RuleSpec doubleNextCardSpent`): a waiting grant
+  // doubles one card of the payment, whichever is spent first (`doubledSpentCard`), so a source's `pool` is its plain
+  // value and `doubledPool` the value it has as that card. Which one it is follows the picks (`doubledPaymentSource`).
+  const doubledPoolOf = (id: InstanceId, hand: ResourcePool, rest: ResourcePool = EMPTY_POOL) => {
+    const factor = spentCardDoublingFactor(state, deps, playerId, id);
+    return factor > 1 ? { doubledPool: addPools(scalePool(hand, factor), rest) } : {};
+  };
+  // One ability has a source per set, all with the same pick.
+  const picks = new Map<string, CardSetPick | undefined>();
+  const pickOf = (id: InstanceId, abilityId: string, spender: PlayerId): CardSetPick | undefined => {
+    const key = `${id}:${abilityId}`;
+    if (!picks.has(key)) picks.set(key, cardSetPickOf(state, deps, id, spender, abilityId));
+    return picks.get(key);
+  };
+  return (option) => {
+    if (option.ref.kind === "card") {
+      // A card the cost already claims cannot also be spent (RRG "Cost": each card pays once).
+      if (payable.reserved.has(option.ref.instanceId)) return [];
+      // A card spent "as if it were in their hand" from under its host (`RuleSpec spendableFromTucked`).
+      const at = locateCard(state, option.ref.instanceId);
+      // Priced as its owner's: "you" on another player's card spent for this one ("each Defender character you
+      // control", The Defenders 64033) is the player whose hand it is in, as the payment itself reads it.
+      const pool = handCardResources(
+        state,
+        deps,
+        option.ref.instanceId,
+        holderOf(option.ref.instanceId),
+        payable.payingFor,
+      );
+      return [
+        {
+          optionId: option.optionId,
+          kind: "handCard",
+          instanceId: option.ref.instanceId,
+          label: option.label,
+          pool,
+          ...doubledPoolOf(option.ref.instanceId, pool),
+          ...(at?.kind === "tucked" ? { tuckedUnder: at.hostInstanceId } : {}),
+        },
+      ];
+    }
+    if (option.ref.kind !== "ability") return [];
+    const [spending] = paymentsFromOptionIds([option.optionId]);
+    // A hand card spent with its own "When you spend this card" ability (`Payment.whenSpent`): the card's resources
+    // and the ability's together, since choosing this source is choosing both.
+    if (spending && "fromHand" in spending && spending.whenSpent) {
+      if (payable.reserved.has(spending.fromHand)) return [];
+      // One card to exhaust leaves no choice, so its option names none; the source still says which card it takes.
+      const holder = holderOf(spending.fromHand);
+      const all = pickOf(spending.fromHand, spending.whenSpent.abilityId, holder);
+      const forced = all?.candidates.length === all?.min ? all : undefined;
+      const chosen = spending.whenSpent.costChoices ?? (forced ? { [forced.slot]: forced.candidates } : undefined);
+      const pick = all && withoutTaken(all, taken);
+      const amounts = spending.whenSpent.costSelection;
+      const use = {
+        instanceId: spending.fromHand,
+        abilityId: spending.whenSpent.abilityId,
+        ...(chosen ? { costChoices: chosen } : {}),
+        ...(amounts ? { costSelection: amounts } : {}),
+      };
+      const takes = cardsResourceUseTakes(state, deps, use, holder);
+      if (paysTwice(use, holder)) return [];
+      const hand = handCardResources(state, deps, spending.fromHand, holder, payable.payingFor);
+      const generated = paidForMultiplied(
+        state,
+        deps,
+        payable.payingFor,
+        resourceAbilityGenerates(state, deps, use, holder, topOf(holder), payable.payingFor),
+        holder,
+      );
+      return [
+        {
+          optionId: option.optionId,
+          kind: "resourceAbility",
+          instanceId: spending.fromHand,
+          label: option.label,
+          pool: addPools(hand, generated),
+          // Only the card's own resources double; what its ability generates is not the card's (`priceOf`).
+          ...doubledPoolOf(spending.fromHand, hand, generated),
+          spendsHandCard: true,
+          ...(takes.length > 0 ? { takes } : {}),
+          ...(chosen ? { costChoices: chosen } : {}),
+          ...(pick ? { pick } : {}),
+          ...(amounts ? { costSelection: amounts } : {}),
+        },
+      ];
+    }
+    const use = paymentsFromOptionIds([option.optionId]).find((entry) => "ability" in entry);
+    const costChoices = use && "ability" in use ? use.ability.costChoices : undefined;
+    const costSelection = use && "ability" in use ? use.ability.costSelection : undefined;
+    const spender = resourceSpender(state, deps, option.ref.instanceId, option.ref.abilityId, playerId);
+    const ability = {
+      instanceId: option.ref.instanceId,
+      abilityId: option.ref.abilityId,
+      ...(costChoices ? { costChoices } : {}),
+      ...(costSelection ? { costSelection } : {}),
+    };
+    const takes = cardsResourceUseTakes(state, deps, ability, spender);
+    if (paysTwice(ability, spender)) return [];
+    const all = option.picksMany ? pickOf(option.ref.instanceId, option.ref.abilityId, spender) : undefined;
+    const pick = all && withoutTaken(all, taken);
+    return [
+      {
+        optionId: option.optionId,
+        kind: "resourceAbility",
+        instanceId: option.ref.instanceId,
+        label: option.label,
+        pool: paidForMultiplied(
+          state,
+          deps,
+          payable.payingFor,
+          resourceAbilityGenerates(state, deps, ability, spender, topOf(spender), payable.payingFor),
+          spender,
+        ),
+        ...(takes.length > 0 ? { takes } : {}),
+        ...(costChoices ? { costChoices } : {}),
+        ...(costSelection ? { costSelection } : {}),
+        ...(deps.abilities[option.ref.abilityId]?.overpayOnly ? { overpayOnly: true as const } : {}),
+        ...(pick ? { pick } : {}),
+      },
+    ];
+  };
+}
+
 /**
  * What the player must pay for `action`, what they may pay it with, and the
  * payment the engine itself would make. Null when there is nothing to decide:
@@ -3669,122 +3839,8 @@ export function paymentFor(
   // once the sources are known).
   if (!payable.spendable && action.kind !== "playCard") return null;
   const ctx = createCtx(state, deps);
-  const discardTop = getPlayer(state, playerId)?.discard[0] ?? null;
-  // Cards the cost's own picks already use (Nebula's Ship exhausts the Milano): their resource abilities cannot pay
-  // the rest of it (RRG 1.8 "Cost", p. 13: one card cannot pay two parts of a cost), so they are not offered.
-  const bare = payable.build([]);
-  const claimed = new Set<InstanceId>(
-    "costChoices" in bare && bare.costChoices ? Object.values(bare.costChoices).flat() : [],
-  );
-  // "Treat the next card you spend as if it has double the resources" (`RuleSpec doubleNextCardSpent`): a waiting grant
-  // doubles one card of the payment, whichever is spent first (`doubledSpentCard`), so a source's `pool` is its plain
-  // value and `doubledPool` the value it has as that card. Which one it is follows the picks (`doubledPaymentSource`).
-  const doubledPoolOf = (id: InstanceId, hand: ResourcePool, rest: ResourcePool = EMPTY_POOL) => {
-    const factor = spentCardDoublingFactor(state, deps, playerId, id);
-    return factor > 1 ? { doubledPool: addPools(scalePool(hand, factor), rest) } : {};
-  };
-  const sources = paymentOptions(ctx, playerId, payable.excludeInstanceId, payable.payingFor).flatMap<PaymentSource>(
-    (option) => {
-      if (option.ref.kind === "card") {
-        // A card the cost already claims cannot also be spent (RRG "Cost": each card pays once).
-        if (payable.reserved.has(option.ref.instanceId)) return [];
-        // A card spent "as if it were in their hand" from under its host (`RuleSpec spendableFromTucked`).
-        const at = locateCard(state, option.ref.instanceId);
-        // Priced as its owner's: "you" on another player's card spent for this one ("each Defender character you
-        // control", The Defenders 64033) is the player whose hand it is in, as the payment itself reads it.
-        const holder = at?.kind === "hand" ? at.playerId : playerId;
-        const pool = handCardResources(state, deps, option.ref.instanceId, holder, payable.payingFor);
-        return [
-          {
-            optionId: option.optionId,
-            kind: "handCard",
-            instanceId: option.ref.instanceId,
-            label: option.label,
-            pool,
-            ...doubledPoolOf(option.ref.instanceId, pool),
-            ...(at?.kind === "tucked" ? { tuckedUnder: at.hostInstanceId } : {}),
-          },
-        ];
-      }
-      if (option.ref.kind !== "ability") return [];
-      const [spending] = paymentsFromOptionIds([option.optionId]);
-      // A hand card spent with its own "When you spend this card" ability (`Payment.whenSpent`): the card's resources
-      // and the ability's together, since choosing this source is choosing both.
-      if (spending && "fromHand" in spending && spending.whenSpent) {
-        if (payable.reserved.has(spending.fromHand)) return [];
-        const picks = spending.whenSpent.costChoices;
-        const amounts = spending.whenSpent.costSelection;
-        const use = {
-          instanceId: spending.fromHand,
-          abilityId: spending.whenSpent.abilityId,
-          ...(amounts ? { costSelection: amounts } : {}),
-        };
-        const hand = handCardResources(state, deps, spending.fromHand, playerId, payable.payingFor);
-        const generated = paidForMultiplied(
-          state,
-          deps,
-          payable.payingFor,
-          resourceAbilityGenerates(
-            state,
-            deps,
-            { ...use, ...(picks ? { costChoices: picks } : {}) },
-            playerId,
-            discardTop,
-            payable.payingFor,
-          ),
-          playerId,
-        );
-        return [
-          {
-            optionId: option.optionId,
-            kind: "resourceAbility",
-            instanceId: spending.fromHand,
-            label: option.label,
-            pool: addPools(hand, generated),
-            // Only the card's own resources double; what its ability generates is not the card's (`priceOf`).
-            ...doubledPoolOf(spending.fromHand, hand, generated),
-            spendsHandCard: true,
-            ...(picks ? { costChoices: picks } : {}),
-            ...(amounts ? { costSelection: amounts } : {}),
-          },
-        ];
-      }
-      if (claimed.has(option.ref.instanceId)) return [];
-      const use = paymentsFromOptionIds([option.optionId]).find((entry) => "ability" in entry);
-      const costChoices = use && "ability" in use ? use.ability.costChoices : undefined;
-      const costSelection = use && "ability" in use ? use.ability.costSelection : undefined;
-      return [
-        {
-          optionId: option.optionId,
-          kind: "resourceAbility",
-          instanceId: option.ref.instanceId,
-          label: option.label,
-          pool: paidForMultiplied(
-            state,
-            deps,
-            payable.payingFor,
-            resourceAbilityGenerates(
-              state,
-              deps,
-              {
-                instanceId: option.ref.instanceId,
-                abilityId: option.ref.abilityId,
-                ...(costChoices ? { costChoices } : {}),
-                ...(costSelection ? { costSelection } : {}),
-              },
-              playerId,
-              discardTop,
-              payable.payingFor,
-            ),
-            playerId,
-          ),
-          ...(costChoices ? { costChoices } : {}),
-          ...(costSelection ? { costSelection } : {}),
-          ...(deps.abilities[option.ref.abilityId]?.overpayOnly ? { overpayOnly: true as const } : {}),
-          ...(option.picksMany ? { picksMany: true as const } : {}),
-        },
-      ];
-    },
+  const sources = paymentOptions(ctx, playerId, payable.excludeInstanceId, payable.payingFor).flatMap(
+    sourcesOf(state, deps, playerId, payable),
   );
   let suggested: readonly string[] = [];
   const spend = spendOrder(state, deps, playerId, payable.reserved, payable.payingFor);
@@ -3815,6 +3871,47 @@ export function paymentFor(
     ...(overpayMatters ? { overpayMatters: true as const } : {}),
     ...(payable.chosenResources ? { chosenResources: payable.chosenResources } : {}),
   };
+}
+
+/**
+ * The source that pays as `source` does with `cards` as the set its cost picks (`PaymentSource.pick`), whether or not
+ * the query listed that set: any set in the pick's range is legal, and `tryPayment` takes its option id. Null for cards
+ * outside the pick, or more or fewer than it allows.
+ */
+export function paymentSourceWith(
+  state: GameState,
+  playerId: PlayerId,
+  action: ActionRef,
+  options: PaymentContext,
+  source: PaymentSource,
+  cards: readonly InstanceId[],
+  deps: EngineDeps = DEFAULT_DEPS,
+): PaymentSource | null {
+  const { pick } = source;
+  const payable = payableFor(state, deps, playerId, action, options);
+  const [entry] = paymentsFromOptionIds([source.optionId]);
+  if (!pick || !payable || !entry) return null;
+  // In the pick's own order, as the listed sets are, so one set has one option id.
+  const chosen = pick.candidates.filter((id) => cards.includes(id));
+  if (chosen.length !== cards.length || chosen.length < pick.min || chosen.length > pick.max) return null;
+  const costChoices = { [pick.slot]: chosen };
+  const label = `${displayNameOf(state, source.instanceId)} (${chosen.map((id) => displayNameOf(state, id)).join(", ")})`;
+  const optionOf = (optionId: string, abilityId: AbilityId) => ({
+    optionId,
+    label,
+    ref: { kind: "ability" as const, instanceId: source.instanceId, abilityId },
+    picksMany: true as const,
+  });
+  const option =
+    "fromHand" in entry && entry.whenSpent
+      ? optionOf(
+          spentCardOptionId({ ...entry, whenSpent: { ...entry.whenSpent, costChoices } }),
+          entry.whenSpent.abilityId,
+        )
+      : "ability" in entry
+        ? optionOf(resourceAbilityOptionId({ ...entry.ability, costChoices }), entry.ability.abilityId)
+        : null;
+  return option ? (sourcesOf(state, deps, playerId, payable)(option)[0] ?? null) : null;
 }
 
 /**
