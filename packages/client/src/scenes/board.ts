@@ -985,7 +985,7 @@ export class BoardScene extends Phaser.Scene {
     this.#formFanOpen = false;
     this.#formFanT = 0;
     this.#formFanTween = null;
-    // The desktop card hover popover: one listener set on the scene's pointer, not one per card.
+    // The card hover popover, a mouse's: one listener set on the scene's pointer, not one per card.
     this.#hover = new HoverPreview(this, {
       cards: () => this.#frame.hitRects,
       sizeRects: () => this.#frame.hoverSizeRects,
@@ -999,7 +999,7 @@ export class BoardScene extends Phaser.Scene {
           // The speaker's portrait on a story line (#1681).
           ...(this.#story?.hoverCards() ?? []),
         ]),
-      covers: () => [...replayCovers(), peekBanner()],
+      covers: () => [...replayCovers(), peekBanner(), ...this.#villainPhaseCovers()],
       area: (pointer) => this.#hoverArea(isMousePointer(pointer)),
     });
     // When the villain phase closes, the table draws again without it: its review handle (`#drawVillainReviewHandle`)
@@ -1319,6 +1319,7 @@ export class BoardScene extends Phaser.Scene {
         missionCard: () =>
           this.#missionCard?.open ? { rect: this.#sidePanelRect, stops: [...this.#missionCard.stops()] } : null,
         hitRect: (id: string) => this.#frame.hitRects.get(id as InstanceId) ?? null,
+        villainFooter: () => this.#villainDockRects?.footer ?? null,
         hoverShown: () => this.#hover?.shownKey ?? null,
         // Where the popover is drawn (the long-press Peek's sits above the finger, #1117), null while none shows or it
         // is still fading in (#1138).
@@ -4470,6 +4471,12 @@ export class BoardScene extends Phaser.Scene {
     return null;
   }
 
+  /** What the villain phase draws over a tabbed table: its answers along the foot, and its banner while peeking. */
+  #villainPhaseCovers(): readonly (Rect | null)[] {
+    const rects = this.#villainDockRects;
+    return [rects?.footer ?? null, rects?.peekArea ? this.#villainPeekBanner : null];
+  }
+
   /**
    * The area the card popover may use now, or null when it must not show. `mouse` is false for a finger, which
    * has the long press instead (`peek`); the held-Inspect zoom has no pointer, and asks as a mouse does.
@@ -4490,13 +4497,15 @@ export class BoardScene extends Phaser.Scene {
         key !== SCENES.replayTransport &&
         key !== SCENES.music &&
         !CHROME_SCENES.has(key) &&
+        // Peeking at the table, the phase is its banner and answers (`#villainPhaseCovers`), not a sheet.
+        !(key === SCENES.villainPhase && this.#villainDockRects?.peekArea) &&
         // Docked in the villain phase's panel, the sheet leaves the table beside it to read (#231).
         !(key === SCENES.choice && (sheetCovered || choiceDock() !== null || choicePeeking())) &&
         this.scene.isActive(key),
     );
     return hoverArea({
       mouse: mouse || peek,
-      // Long-press Peek is its own setting: the desktop popover's being off does not turn it off.
+      // Long-press Peek is its own setting: the hover popover's being off does not turn it off.
       scale: peek ? "2.5x" : appSession().settings.cardHoverScale,
       overlays,
       villainPhaseKey: SCENES.villainPhase,
@@ -5031,6 +5040,8 @@ export class BoardScene extends Phaser.Scene {
   #dockShown: { readonly width: number; readonly grow: number } = { width: 0, grow: 0 };
   #dockTween: Phaser.Tweens.Tween | null = null;
   #villainDockRects: VillainDockRects | null = null;
+  /** Where the villain phase last drew its peek banner (`setVillainPeekBanner`): only meant while it peeks. */
+  #villainPeekBanner: Rect | null = null;
   /** What the last draw laid the table out with. */
   #layoutOptions: LayoutOptions | null = null;
 
@@ -5325,6 +5336,11 @@ export class BoardScene extends Phaser.Scene {
   /** Where the docked villain phase draws, as of the Board's last draw; null when it is not docked. */
   villainDockRects(): VillainDockRects | null {
     return this.#villainDockRects;
+  }
+
+  /** Where the peeking villain phase drew its banner: the card popover keeps clear of it. */
+  setVillainPeekBanner(rect: Rect): void {
+    this.#villainPeekBanner = rect;
   }
 
   /** Which phone tab is showing right now — off phone this is meaningless, but always some value (`view/layout.ts`'s own `boardLayout` treats `activeTab` the same way). */

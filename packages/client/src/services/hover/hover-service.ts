@@ -6,7 +6,7 @@
  * `watchCard`: mouse only, a finger never raises one, so the popover is the mouse's, at any window size). This
  * service listens for them on the shell, waits the same `HOVER_DELAY_MS` so sweeping across a row flashes nothing, and shows
  * the card's scan as an image beside the pointer, sized and placed by the same pure rules (`view/card-hover.ts`:
- * `hoverCardSize`, `hoverPlacement`, `hoverRoomOffCard`, `hoverWorthShowing`). It never takes input.
+ * `hoverCardSize`, `hoverPlacement`, `hoverRoomFor`, `hoverWorthShowing`). It never takes input.
  *
  * A card with no scan (a pack that ships none, a scan that does not load) shows its generated face instead
  * (`generated-face.ts`, the DOM twin of the Phaser drawing), from the card's own record.
@@ -28,12 +28,12 @@ import {
   HOVER_SCAN_WAIT_MS,
   hoverCardSize,
   hoverPlacement,
-  hoverRoomOffCard,
+  hoverRoomFor,
   hoverWorthShowing,
   type Size,
 } from "../../view/card-hover.js";
 import { zoomPlacement } from "../../view/inspect-hold.js";
-import { formFactorFor, type Rect } from "../../view/layout.js";
+import type { Rect } from "../../view/layout.js";
 
 export interface HoverDeps {
   /** The card record for an id, or undefined for one no pool knows. */
@@ -186,10 +186,10 @@ export class HoverService {
     return this.#inPage({ x: 0, y: 0, ...this.#deps.viewport() });
   }
 
-  /** The room for the popover of a picture drawn at `card`: off the picture on a page narrower than a desktop's. */
-  #roomBeside(card: Rect): Rect {
+  /** The room for the popover of a picture drawn at `card`, or null when it could not be drawn larger there. */
+  #roomBeside(card: Rect): Rect | null {
     const area = this.#area();
-    return formFactorFor(area.width, area.height) === "desktop" ? area : hoverRoomOffCard(area, card);
+    return hoverRoomFor(area, area, card);
   }
 
   /** Closes the popover (and any hover waiting to open) unless a held Inspect pins it: its panel closed or was covered. */
@@ -419,8 +419,9 @@ export class HoverService {
     if (pending.picture instanceof Node && !pending.picture.isConnected) return;
     this.#picture = pending.picture instanceof Node ? pending.picture : null;
     const { cardId, face, rect } = pending.detail;
-    const room = (): Rect =>
-      this.#roomBeside(this.#inPage({ x: rect.left, y: rect.top, width: rect.width, height: rect.height }));
+    const drawn = this.#inPage({ x: rect.left, y: rect.top, width: rect.width, height: rect.height });
+    if (!this.#roomBeside(drawn)) return;
+    const room = (): Rect => this.#roomBeside(drawn) ?? this.#area();
     this.#display(
       cardId,
       face,

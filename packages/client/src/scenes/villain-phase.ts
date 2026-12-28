@@ -4159,6 +4159,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const peekStrip = this.#encounterStrip(reveal, game, viewer);
     const gate = this.#gate(game, viewer, peekStrip?.current ?? this.#walkthrough.activation?.enemyInstanceId ?? null);
     addPressShield(this, layout.banner);
+    this.#boardScene()?.setVillainPeekBanner(layout.banner);
     if (inline || gate) addPressShield(this, footer);
     const panelsFrom = this.children.list.length;
     const stops = new Map<string, FocusStop>();

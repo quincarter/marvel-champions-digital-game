@@ -6,7 +6,7 @@
 import type { AnyCard } from "@mc/content";
 import { cardHoverFactor, type CardHoverScale } from "../settings.js";
 import type { ArtSource, CardFace } from "../art/art-source.js";
-import type { Rect } from "./layout.js";
+import { formFactorFor, type Rect } from "./layout.js";
 
 /** How long the pointer rests on a card before the popover opens, so sweeping across the table flashes nothing. */
 export const HOVER_DELAY_MS = 300;
@@ -361,6 +361,30 @@ export function hoverCardSize(
   return { width, height };
 }
 
+/** The least part of its own size a popover's card is shrunk to for the text band under it. */
+const HOVER_BAND_LEAST = 0.6;
+
+/**
+ * `full` made smaller until it and the text band under it fit in `area`. `bandHeight` wraps the band at a card's width
+ * and says how tall it is, its gap included: a narrower card wraps its band taller, which leaves the card less room, so
+ * it takes a few rounds. Null when the card would have to go below `HOVER_BAND_LEAST` of its size: the band is too long.
+ */
+export function hoverSizeOverBand(
+  full: Size,
+  bandHeight: (width: number) => number,
+  area: Rect,
+  margin: number = HOVER_MARGIN,
+): Size | null {
+  const ratio = full.width / full.height;
+  let size = full;
+  for (;;) {
+    const room = area.height - margin * 2 - bandHeight(size.width);
+    if (size.height <= room + 0.5) return size;
+    if (room < full.height * HOVER_BAND_LEAST) return null;
+    size = { width: room * ratio, height: room };
+  }
+}
+
 /**
  * Where the popover's top-left goes: beside the pointer on the right with a gap, flipped to the left when it would
  * run off, centered on the pointer vertically, then clamped inside the area. The clamp is the last word, so nothing
@@ -397,24 +421,26 @@ function sidesAround(area: Rect, rect: Rect): readonly Rect[] {
   ];
 }
 
-/** How much larger than the card under the pointer a popover beside it must be, or it may cover that card instead. */
-const HOVER_MIN_GROWTH_BESIDE = 1.1;
-
 /**
- * The part of `area` a popover for the picture at `card` may use on a screen narrower than a desktop's, where one beside
- * the pointer would cover most of the small card it enlarges: the side of the picture with room to draw it largest. The
- * whole area when no side can enlarge it (a picture that fills most of a small window).
+ * The part of `area` a popover for the picture at `card` may use on a `screen`, or null when it could not be drawn
+ * larger than the picture there. On a desktop's screen, the whole area: the popover sits beside the pointer. On a
+ * narrower one that would cover most of the small card it enlarges, so it gets the side of the picture with room to
+ * draw it largest; the whole area when no side can enlarge it (a picture that fills most of a small window).
+ * `shape` is the card's own rect when `card` is a row or panel it is drawn in.
  */
-export function hoverRoomOffCard(area: Rect, card: Rect): Rect {
+export function hoverRoomFor(screen: Size, area: Rect, card: Rect, shape: Rect = card): Rect | null {
+  if (formFactorFor(screen.width, screen.height) === "desktop") return area;
   const shown = clipHoverRect(card, area);
   if (!shown) return area;
-  // A picture much wider than a sideways card is a panel (a hero's numbers), whose popover is an upright card.
-  const drawn = card.width / Math.max(1, card.height);
-  const shape = drawn > 1 && drawn < 1.6 ? 7 / 5 : 5 / 7;
-  const longSide = (width: number, height: number): number => Math.min(width, height * shape) / Math.min(1, shape);
+  // A shape much wider than a sideways card is still a panel (a hero's numbers), whose popover is an upright card.
+  const drawn = shape.width / Math.max(1, shape.height);
+  const ratio = drawn > 1 && drawn < 1.6 ? 7 / 5 : 5 / 7;
+  const longSide = (width: number, height: number): number => Math.min(width, height * ratio) / Math.min(1, ratio);
   const room = (side: Rect): number => longSide(side.width - HOVER_MARGIN * 2, side.height - HOVER_MARGIN * 2);
+  const least = longSide(shape.width, shape.height);
   const best = sidesAround(area, shown).reduce((a, b) => (room(b) > room(a) ? b : a));
-  return room(best) >= longSide(card.width, card.height) * HOVER_MIN_GROWTH_BESIDE ? best : area;
+  if (room(best) > least) return best;
+  return room(area) > least ? area : null;
 }
 
 /**
