@@ -2199,8 +2199,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     const game = this.#sessionState().game;
     const overPhase = this.scene.isActive(SCENES.villainPhase);
     const loose = this.#boardScene()?.looseCardsShown() === true;
-    if (!game || this.#localNow() || !overPhase || !(loose || this.#commitHeight === COMPACT_COMMIT_HEIGHT))
-      return commitLabelOf(choice);
+    // The compact sheet is the docked phase's own, even drawn before the phase's scene counts as running.
+    const compact = this.#commitHeight === COMPACT_COMMIT_HEIGHT;
+    if (!game || this.#localNow() || !(compact || (overPhase && loose))) return commitLabelOf(choice);
     const nameOf = (option: PendingChoice["options"][number]): string =>
       option.ref.kind === "player" ? this.#seatName(game, option.ref.playerId) : optionLabelOf(game, option);
     return confirmWordsOf(game, choice, this.#selected, nameOf, gameDeps());

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { focusRect, settle, waitFor } from "../helpers.js";
+import { activeScenes, settle, waitFor } from "../helpers.js";
 import { villainDebugRect } from "../overlay-helpers.js";
 import { installWave6Helpers, trackErrors } from "../wave6-helpers-a.js";
 import { findVisibleText, gameFacts, type Rect } from "../wave6-helpers-b.js";
@@ -53,22 +53,27 @@ const offered = (page: Page) =>
   gameFacts<string[]>(page, "(s) => (s.game.pendingChoice?.options ?? []).map((o) => o.ref.instanceId)");
 
 /**
- * Where the two choices are drawn: the docked sheet's tiles, or the cards themselves where the layout asks on the table.
+ * Where the two choices are drawn: the docked sheet's tiles, or the cards on the sheet over the table.
  */
 async function choicesShown(page: Page): Promise<{ readonly tiles: Rect[]; readonly onTable: boolean } | null> {
   const tiles = (await tileRects(page)).filter(([key]) => key.startsWith("option:")).map(([, rect]) => rect);
   if (tiles.length === 2) return { tiles, onTable: false };
-  const cards = await Promise.all((await offered(page)).map((id) => focusRect(page, `card:${id}`)));
-  const found = cards.filter((rect): rect is Rect => !!rect);
+  const ids = await offered(page);
+  const cards = await page.evaluate(() =>
+    (
+      window as unknown as { __mcPlaySheetDebug?: { cards(): { id: string; rect: Rect }[] } }
+    ).__mcPlaySheetDebug?.cards(),
+  );
+  const found = (cards ?? []).filter((card) => ids.includes(card.id)).map((card) => card.rect);
   return found.length === 2 ? { tiles: found, onTable: true } : null;
 }
 
 /** A swipe that starts above `target` and lifts on it. */
-export async function swipeOnto(page: Page, target: Rect): Promise<void> {
+export async function swipeOnto(page: Page, target: Rect, from = 160): Promise<void> {
   await settle(page);
   const to = { x: target.x + target.width / 2, y: target.y + target.height / 2 };
   const cdp = await page.context().newCDPSession(page);
-  const at = (i: number) => ({ x: to.x, y: to.y - 160 + i * 16, id: 1 });
+  const at = (i: number) => ({ x: to.x, y: to.y - from + (i * from) / 10, id: 1 });
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at(0)] });
   for (let i = 1; i <= 10; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [at(i)] });
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
@@ -78,26 +83,39 @@ export async function swipeOnto(page: Page, target: Rect): Promise<void> {
 
 /** Reaches `fixture`'s decision, past the phase's Start, its boost card and its notice. */
 export async function reach(page: Page, fixture: string): Promise<void> {
-  await page.addInitScript(() =>
-    localStorage.setItem(
-      "mc-settings",
-      JSON.stringify({ version: 1, villainAutoAdvance: "off", flipEncounterCards: false, holdEncounterCards: false }),
-    ),
-  );
+  // Merged over what `keepLayoutIn` stored, so the layout under test is the one played.
+  await page.addInitScript(() => {
+    const settings = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as object;
+    const quiet = { version: 1, villainAutoAdvance: "off", flipEncounterCards: false, holdEncounterCards: false };
+    localStorage.setItem("mc-settings", JSON.stringify({ ...quiet, ...settings }));
+  });
   await installWave6Helpers(page);
   await page.goto(`/?screen=board&fixture=${fixture}`);
-  await tap(page, await waitFor(() => villainDebugRect(page, "startRect"), "START VILLAIN PHASE", 30_000));
+  const layout = await page.evaluate(
+    () => (JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as { tableLayout?: string }).tableLayout,
+  );
+  expect(layout, "a layout was asked for").toBeTruthy();
   await waitFor(
     async () => {
-      if (await villainDebugRect(page, "decisionDockRect")) return true;
-      const answer = await villainDebugRect(page, "answerRect");
-      // The boost card's spotlight is over the phase until it is tapped.
-      await tap(page, answer ?? { x: 180, y: 150, width: 2, height: 2 });
+      if ((await villainDebugRect(page, "decisionDockRect")) && (await openChoice(page))) return true;
+      // Start and the notices, where the layout stops on them; else the spotlight over the phase is tapped away.
+      const stop = (await villainDebugRect(page, "startRect")) ?? (await villainDebugRect(page, "answerRect"));
+      // The title bar is inert, so a press with no spotlight up opens nothing.
+      await tap(page, stop ?? { x: 100, y: 18, width: 2, height: 2 });
       return null;
     },
     "the docked decision",
     60_000,
   );
+  expect(await activeScenes(page), "nothing opened over the decision").not.toContain("Inspect");
+  // A press from the loop may have stepped the sheet over the table aside: CHOOSE brings it back.
+  await settle(page);
+  const aside = await page.evaluate(() =>
+    (window as unknown as { __mcPlaySheetDebug?: { peeking(): boolean } }).__mcPlaySheetDebug?.peeking(),
+  );
+  // A found word's x and y are its middle.
+  const [choose] = aside ? await findVisibleText(page, "CHOOSE") : [];
+  if (choose) await tap(page, { x: choose.x, y: choose.y, width: 0, height: 0 });
 }
 
 /** Where a size asks: on the docked compact sheet's tiles, or on the cards themselves, over the table. */
@@ -134,7 +152,8 @@ export function collapsedChoiceSpec(layout: string, routes: Readonly<Record<numb
           expect(confirm.height).toBeGreaterThanOrEqual(44);
         }
 
-        await swipeOnto(page, options[0]!);
+        // Over the table the swipe starts on the sheet: a press above it steps the sheet aside, by design.
+        await swipeOnto(page, options[0]!, onTable ? 80 : 160);
         const before = await openChoice(page);
         expect(before, "the swipe answered nothing").not.toBeNull();
         expect(await picked(page)).toEqual([]);
@@ -143,11 +162,12 @@ export function collapsedChoiceSpec(layout: string, routes: Readonly<Record<numb
         if (onTable) {
           // The table's own question: the card is marked, and Confirm names what it will do.
           const words = await waitFor(
-            async () => (await findVisibleText(page, "DISCARD "))[0] ?? null,
+            async () =>
+              (await findVisibleText(page, "Discard ")).find((match) => match.text.startsWith("DISCARD ")) ?? null,
             "Confirm naming the discard",
             15_000,
           );
-          await tap(page, { x: words.x, y: words.y, width: words.w, height: words.h });
+          await tap(page, { x: words.x, y: words.y, width: 0, height: 0 });
         } else {
           expect(await picked(page)).toHaveLength(1);
           await tap(page, (await tileRects(page)).find(([key]) => key === "confirm")![1]);
