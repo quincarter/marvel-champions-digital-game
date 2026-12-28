@@ -893,7 +893,13 @@ export function cardTapOption(payment: PaymentState, instanceId: InstanceId): st
   const base = pickGroupBases(payment.query.sources).find((candidate) =>
     pickGroupWays(payment.query.sources, candidate)[0]?.pick?.candidates.includes(instanceId),
   );
-  if (base) return pickGroupTileId(base, instanceId);
+  if (base) {
+    const ways = pickGroupWays(payment.query.sources, base);
+    const picked = picksOf(ways.find((way) => payment.picked.includes(way.optionId)));
+    // A full set takes no other card: the tap would change nothing.
+    const full = picked.length >= (ways[0]?.pick?.max ?? 0) && !picked.includes(instanceId);
+    return full ? null : pickGroupTileId(base, instanceId);
+  }
   const options = payment.query.sources.filter((source) => (pickedCardOf(source) ?? source.instanceId) === instanceId);
   const own = options.find((source) => payment.picked.includes(source.optionId)) ?? options[0];
   // A card in play a hand card could exhaust (Organizational Support): the tap is its tile's. One with a resource

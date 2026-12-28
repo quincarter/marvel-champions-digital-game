@@ -146,6 +146,20 @@ test("an ally paying for its own attack is not offered to Organizational Support
   expect(exhaustPickTiles(game, payment).map((tile) => tile.instanceId)).toEqual([team]);
 }, 60_000);
 
+test("an ally the other half of an either/or cost would exhaust can still pay the half picked", async () => {
+  // Mystic Incursion (60177): "spend a [mental] resource or exhaust a character you control". Spending exhausts nobody.
+  const { game } = await mariaState({ hand: ["50014"], play: ["60177", "50022", "50016"] });
+  const me = game.players[0]!;
+  const [incursion, ward, team] = ["60177", "50022", "50016"].map((code) =>
+    me.playArea.find((id) => game.instances[id]?.cardId === code)!,
+  );
+  const abilityId = Object.keys(POOL_DEPS.abilities).find((id) => id === "60177.mystic-incursion-action")!;
+  const branch = POOL_DEPS.abilities[abilityId]!.cost!.either!.findIndex((half) => half.resources !== undefined);
+  const action = { kind: "useAbility", instanceId: incursion!, abilityId } as ActionRef;
+  const payment = beginPayment(game, me.playerId, action, null, POOL_DEPS, undefined, { branch })!;
+  expect(exhaustPickTiles(game, payment).map((tile) => tile.instanceId)).toEqual([ward, team]);
+}, 60_000);
+
 test("Support Staff has two ways to pay, so each of its tiles is a stop of its own", async () => {
   const { game } = await mariaState({ hand: ["50014", "50009"], play: ["50016", "50008"] });
   const me = game.players[0]!;

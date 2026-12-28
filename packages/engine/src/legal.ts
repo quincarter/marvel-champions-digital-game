@@ -15,6 +15,7 @@
 import { costWithChangeForm } from "./change-form-cost.js";
 import type { AbilityId, AnyCard, ResourceIconType } from "@mc/content";
 import {
+  inPlayPicksOf,
   DEFAULT_DEPS,
   resourcesChoiceOf,
   type AbilityCost,
@@ -3387,6 +3388,8 @@ interface Payable {
   readonly exhaustsSelf?: InstanceId;
   /** The cost, for telling the cards it takes from those it only names (`namedOnlySlots`). */
   readonly cost?: AbilityCost;
+  /** The cost with the player's either/or choice made (`CostPlan.cost`), when that differs from `cost`. */
+  readonly paidCost?: AbilityCost;
   /** What the resources are being spent on, for "while paying for an [aspect] card". */
   readonly payingFor: InstanceId | null;
   /** Null when the engine refuses the cost as configured; `tryPayment` then says why. */
@@ -3540,6 +3543,7 @@ function payableFor(
       excludeInstanceId: id,
       reserved: new Set([id, ...picks]),
       ...(cost ? { cost } : {}),
+      ...(planned?.cost ? { paidCost: planned.cost } : {}),
       payingFor: planned?.payingFor ?? id,
       requirement,
       spendable: isSpendable(requirement, cost),
@@ -3572,6 +3576,7 @@ function payableFor(
       // The ability's own card is not offered to pay for it (`evaluateAbility`).
       reserved: new Set([instanceId, ...picks]),
       ...(cost ? { cost } : {}),
+      ...(planned?.cost ? { paidCost: planned.cost } : {}),
       ...((planned?.cost ?? cost)?.exhaustSelf ? { exhaustsSelf: instanceId } : {}),
       payingFor: planned?.payingFor ?? instanceId,
       requirement: planned?.requirement ?? null,
@@ -3657,9 +3662,17 @@ function mentionsOverpaid(value: unknown): boolean {
   return Object.values(record).some(mentionsOverpaid);
 }
 
-/** The slots of a cost's choices that only name a card: a target, or the host something is attached to. */
-function namedOnlySlots(cost: AbilityCost | undefined): ReadonlySet<string> {
-  return new Set([cost?.chooseTarget?.slot, cost?.chooseTargets?.slot, cost?.attach?.to.slot].flatMap((s) => s ?? []));
+/**
+ * The slots of a cost's choices that take no card: those that only name one (a target, or the host something is
+ * attached to), and those of an either/or branch the player isn't paying ("spend 2 resources or exhaust a character").
+ */
+function namedOnlySlots(cost: AbilityCost | undefined, paid: AbilityCost | undefined): ReadonlySet<string> {
+  const picks = (of: AbilityCost | undefined) => inPlayPicksOf(of).map(({ pick }) => pick.slot);
+  const paying = new Set(picks(paid));
+  return new Set([
+    ...[paid?.chooseTarget?.slot, paid?.chooseTargets?.slot, paid?.attach?.to.slot].flatMap((slot) => slot ?? []),
+    ...(cost?.either ?? []).flatMap(picks).filter((slot) => !paying.has(slot)),
+  ]);
 }
 
 /** A pick without the cards something else already takes. */
@@ -3685,7 +3698,7 @@ function sourcesOf(
   // Cards the cost's own picks already use (Nebula's Ship exhausts the Milano): their resource abilities cannot pay
   // the rest of it (RRG 1.8 "Cost", p. 13: one card cannot pay two parts of a cost), so they are not offered.
   const bare = payable.build([]);
-  const named = namedOnlySlots(payable.cost);
+  const named = namedOnlySlots(payable.cost, payable.paidCost ?? payable.cost);
   const claimed = new Set<InstanceId>(
     "costChoices" in bare && bare.costChoices
       ? Object.entries(bare.costChoices).flatMap(([slot, ids]) => (named.has(slot) ? [] : ids))
@@ -3789,9 +3802,11 @@ function sourcesOf(
     const costChoices = use && "ability" in use ? use.ability.costChoices : undefined;
     const costSelection = use && "ability" in use ? use.ability.costSelection : undefined;
     const spender = resourceSpender(state, deps, option.ref.instanceId, option.ref.abilityId, playerId);
-    if (Object.values(costChoices ?? {}).some((ids) => ids.some(taken))) return [];
-    const all = option.picksMany ? pickOf(option.ref.instanceId, option.ref.abilityId, spender) : undefined;
-    const pick = all && withoutTaken(all, taken);
+    const every = pickOf(option.ref.instanceId, option.ref.abilityId, spender);
+    // One card to exhaust leaves no choice, so the option names none.
+    const forced = every?.candidates.length === every?.min ? every?.candidates : undefined;
+    if ([...Object.values(costChoices ?? {}).flat(), ...(forced ?? [])].some(taken)) return [];
+    const pick = option.picksMany && every ? withoutTaken(every, taken) : undefined;
     return [
       {
         optionId: option.optionId,

@@ -123,4 +123,10 @@ test("the keyboard steps to a card Organizational Support can exhaust, and picks
     async () => ((await exhaustTiles(page)).some((t) => t.instanceId === staff && t.spent) ? true : null),
     "Support Staff is picked to exhaust",
   );
+  // Backing out takes the tiles away: the ring goes to Support Staff itself, not back to the start.
+  await page.keyboard.press("Escape");
+  await waitFor(
+    async () => ((await focusedKey(page)) === `card:${staff}` ? true : null),
+    "the ring is on Support Staff",
+  );
 });

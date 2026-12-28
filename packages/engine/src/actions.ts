@@ -1927,10 +1927,10 @@ function resourcePickChoices(
     // "This card and up to N others" (`InPlayCostPick.includesSelf`): only the picks holding the card pay.
     const holdsSelf = (ids: readonly InstanceId[]): boolean => !pick.includesSelf || ids.includes(instanceId);
     // Every combination, smallest first, up to the cap, as always. When that cuts the list short, then sets that share
-    // no card, of each size above one, so a second ability of the kind finds cards the first leaves (two copies of
-    // Organizational Support); they hold one option of each size the cap left out, the largest included, so a cost of "any number" (Enhanced Combat Sense, `spider-punisher-tw`: "exhaust any number of
-    // Weapon or Tech upgrades") can be paid in full and at every size between, however many candidates there are (#890
-    // item 2, PR #903 review). Below the cap the list is what it was.
+    // no card, of each size, so a second ability of the kind finds cards the first leaves (two copies of Organizational
+    // Support). They hold one option of each size the cap left out, the largest included, so a cost of "any number"
+    // (Enhanced Combat Sense, `spider-punisher-tw`: "exhaust any number of Weapon or Tech upgrades") can be paid in
+    // full and at every size between, however many candidates there are (#890 item 2, PR #903 review).
     const options: (readonly InstanceId[])[] = [];
     const every =
       (everySet || candidates.length <= FEW_CANDIDATES) &&
@@ -1942,14 +1942,15 @@ function resourcePickChoices(
         if (holdsSelf(ids)) options.push(ids);
       }
     }
-    const listed = new Set(options.map((ids) => ids.join()));
+    const keyOf = (ids: readonly InstanceId[]): string => [...ids].sort().join();
+    const listed = new Set(options.map(keyOf));
     const cutShort = options.length >= cap;
     const ordered = pick.includesSelf ? [instanceId, ...candidates.filter((id) => id !== instanceId)] : candidates;
     const sized: (readonly InstanceId[])[] = [];
     for (let size = Math.max(pick.min, 1); cutShort && size <= most; size++) {
       for (let from = 0; from + size <= ordered.length; from += size) {
         const apart = ordered.slice(from, from + size);
-        if (!listed.has(apart.join()) && holdsSelf(apart)) sized.push(apart);
+        if (!listed.has(keyOf(apart)) && holdsSelf(apart)) sized.push(apart);
       }
     }
     options.push(...sized);
@@ -5318,7 +5319,8 @@ function fewestExceeding(
 
 /**
  * One number per pick object, so a memo's key can name it. A registry's picks are the same objects for as long as it
- * lives; one sized by X (`sizedAtX`) is made anew on each call, so it is only never found in the memo.
+ * lives. One sized by X (`sizedAtX`), or narrowed to the cards whose counters the cost removes
+ * (`holdingCountersCostPaysWith`), is made anew on each call, so it is only never found in the memo.
  */
 const PICK_IDS = new WeakMap<InPlayCostPick, number>();
 let nextPickId = 0;

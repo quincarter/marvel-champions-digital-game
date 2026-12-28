@@ -564,6 +564,8 @@ export class BoardScene extends Phaser.Scene {
   /** Make the Call's or Hunted's list was up at the last draw, and what the ring was on when it opened. */
   #sheetUp = false;
   #focusBeforeSheet: FocusTarget | null = null;
+  /** The card the focused bar stop shows (a payment tile), which takes the ring when that stop goes. */
+  #barStopCard: InstanceId | null = null;
   #hover: HoverPreview | null = null;
   /** True while Inspect is held past the tap: the focused card shows enlarged (`#setZoom`). */
   #zoomOn = false;
@@ -4814,9 +4816,15 @@ export class BoardScene extends Phaser.Scene {
       const start = this.#frame.barStops.findIndex((stop) => stop.start);
       // A stop of the sheet's own went with the page it was on: the card is still the one to go back to.
       if (start >= 0 && focus.kind !== "bar") this.#focusBeforeSheet = focus;
-      this.#focus = start >= 0 ? { kind: "bar", index: start } : null;
-      return start >= 0 ? this.#placeFocusRing() : null;
+      const shown: FocusTarget | null =
+        focus.kind === "bar" && this.#barStopCard ? { kind: "card", instanceId: this.#barStopCard } : null;
+      this.#barStopCard = null;
+      if (start >= 0) this.#focus = { kind: "bar", index: start };
+      // One of a card's several payment tiles (Support Staff), gone with the payment: the ring goes to the card.
+      else this.#focus = shown && this.#controller.focusOrder().some((t) => sameTarget(t, shown)) ? shown : null;
+      return this.#focus ? this.#placeFocusRing() : null;
     }
+    this.#barStopCard = focus.kind === "bar" ? (this.#frame.barStops[focus.index]?.zoom?.id ?? null) : null;
     const rect = this.#frame.focusRects.get(focusKey(focus));
     if (!rect) return null;
     // Its buttons are DOM, over the canvas: so is their ring.
