@@ -13,8 +13,10 @@ import { accent, border, ink, signal, statHue, surface, typeRole } from "../toke
 import type { FocusStop } from "../scenes/focus-route.js";
 import { inspectModel } from "../view/inspect-model.js";
 import type { Rect } from "../view/layout.js";
+import type { StepAttack, StepTile } from "../view/loose-villain-panel-model.js";
+import { drawStepAttack, drawStepTile } from "./loose-villain-tiles.js";
 import { dockSteps, type StepPanelLayout, type StepPanelShape } from "../view/loose-villain-panel-layout.js";
-import { stepCaptionOf, type RevealedStep } from "../view/villain-phase-reveal.js";
+import type { RevealedStep } from "../view/villain-phase-reveal.js";
 import { noteHoverCard } from "./card-hover-preview.js";
 import { fillCardShape } from "./card-frame.js";
 import { bindHoldTarget } from "./hold-target.js";
@@ -33,6 +35,8 @@ export interface StepPanelAnswer {
   readonly label: string;
   /** What the answer costs or leaves, under the label. */
   readonly sub?: string;
+  /** Drawn as its card and what it does. */
+  readonly tile?: StepTile;
   readonly onPress: () => void;
   readonly enabled?: boolean;
   /** Picked and not yet confirmed. */
@@ -48,14 +52,18 @@ export interface StepPanelModel {
   readonly viewerId: PlayerId;
   readonly round: number;
   readonly steps: readonly RevealedStep[];
-  readonly paused: boolean;
   readonly headline: string;
-  readonly headlineAlone: string;
   /** One fact to a line, the outcome first. */
   readonly lines: readonly string[];
   /** The attack's or scheme's sum: drawn in boxes, in place of its own line. */
   readonly sum: VillainSum | null;
   readonly sumNeedsLine: boolean;
+  /** Said after `lines` where there is room; what is left out is behind "All details". */
+  readonly more: readonly string[];
+  /** Pictured in place of `card`. */
+  readonly attack: StepAttack | null;
+  /** The card the named button would use, shown as a choice is. */
+  readonly offer: StepTile | null;
   /**
    * The card beside the words; `facedown` draws its back, `turningMs` how long its turn still takes, `face` the face
    * of one that left play facedown (#291).
@@ -72,6 +80,8 @@ export interface StepPanelModel {
   /** The encounter cards dealt as far as the screen has got, while they are revealed. */
   readonly strip: EncounterStrip | null;
   readonly recent: readonly string[];
+  /** Whose question it is, said before a dock's headline. */
+  readonly seat: string | null;
   readonly boxTitle: string;
   /** Offered side by side (who defends). */
   readonly choices: readonly StepPanelAnswer[];
@@ -101,7 +111,7 @@ export interface StepPanelModel {
     readonly glyph: ShortcutId | null;
     readonly onPress: () => void;
   };
-  /** An upright phone's dock keeps Auto, Skip, Hide and Log behind one button over its steps. */
+  /** A narrow or low dock keeps Auto, Skip, Hide and Log behind one button. */
   readonly menu: { readonly open: boolean; readonly onToggle: () => void };
   readonly onInspect: (instanceId: InstanceId) => void;
   readonly buttons: McButton[];
@@ -121,6 +131,8 @@ interface PanelLook {
   readonly control: ButtonLook;
   readonly choice: ButtonLook;
   readonly main: ButtonLook;
+  /** An answer's words and its number, and both once it is picked. */
+  readonly tile: { readonly words: number; readonly accent: number; readonly picked: number };
 }
 
 const lookOf = (shape: StepPanelShape): PanelLook => {
@@ -132,6 +144,7 @@ const lookOf = (shape: StepPanelShape): PanelLook => {
       control: { kind: "onInk" },
       choice: { kind: "onInk" },
       main: { kind: "primary", tint: { fill: signal.caution.hex, ink: surface.ink.hex } },
+      tile: { words: surface.paper.hex, accent: signal.caution.hex, picked: surface.ink.hex },
     };
   const outlined = (fill: number): ButtonLook => ({ kind: "secondary", tint: { fill, ink: surface.ink.hex } });
   return {
@@ -141,6 +154,7 @@ const lookOf = (shape: StepPanelShape): PanelLook => {
     control: outlined(signal.caution.hex),
     choice: outlined(surface.paperOnInk.hex),
     main: { kind: "primary", tint: { fill: accent.heroRed.hex, ink: surface.paper.hex } },
+    tile: { words: surface.inkOnHue.hex, accent: accent.heroRed.hex, picked: surface.paper.hex },
   };
 };
 
@@ -188,11 +202,14 @@ export function drawStepPanel(
     if (glyph) model.hint?.(button, [glyph], look.on);
     stops.set(key, { rect, activate: onClick });
   };
-  // Behind one button where the steps need the row: then Skip has the foot while nothing is asked there.
+  // Behind one button where the steps, or a low dock's cards, need the room: Skip then has the foot while nothing is
+  // asked there.
   const folds = layout.menu.width > 0;
   const { open, onToggle } = model.menu;
   const idle = model.choices.length === 0 && model.primary === null && model.second === null;
   const controls = !folds || open;
+  // With no steps to lie over, the open controls take the place of everything else.
+  const covered = folds && open && layout.steps.length === 0;
   if (controls && model.auto.onToggle)
     small(
       "toggle",
@@ -201,72 +218,92 @@ export function drawStepPanel(
       model.auto.onToggle,
       null,
     );
-  if (controls) small("hide", model.hideLabel, layout.hide, model.onHide, "peek");
-  if (folds && idle) small("skip", t("villain.steps.skip"), layout.primary, model.onFootSkip, null);
+  if (controls || layout.steps.length === 0) small("hide", model.hideLabel, layout.hide, model.onHide, "peek");
+  if (folds && idle && !covered) small("skip", t("villain.steps.skip"), layout.primary, model.onFootSkip, null);
   else if (controls) small("skip", t("villain.steps.skip"), layout.skip, model.onSkip, null);
-  if (controls && model.onLog) small("log", t("villain.steps.log"), layout.log, model.onLog, "log");
+  if (controls && model.onLog) {
+    // In a dock its two keys are wider than the button, and would lie over the one that Hide shows beside it.
+    small("log", t("villain.steps.log"), layout.log, model.onLog, shape === "dock" ? null : "log");
+  }
+  // While the dock asks, it is one of the controls (`StepPanelLayout.again`).
+  const asks = shape === "dock" && layout.choices.length > 0;
+  const again = (): void => {
+    if (!model.onAgain || layout.again.width === 0) return;
+    small("again", shape === "dock" ? "↻" : t("villain.steps.again"), layout.again, model.onAgain, null);
+  };
+  if (asks && controls) again();
   if (folds) small("menu", open ? "×" : "•••", layout.menu, onToggle, null);
   const { details: full } = model;
-
-  const cut = drawHappening(scene, layout, model, look, stops);
-  // Neither shape can always hold everything: what was cut is opened from here.
-  const offered = full && (cut || full.always) ? full : null;
-  const active = model.steps.findIndex((step) => step.revealStatus === "active");
-  const row = dockSteps(layout.stepsRow, active, folds && offered ? DETAILS_WIDTH : 0);
-  if (!folds || !open) drawSteps(scene, shape === "dock" ? { ...layout, steps: row.steps } : layout, model);
-  if (offered) {
-    const beside = folds && !open ? row.details : layout.details;
-    small(offered.key, offered.label, shape === "dock" ? beside : layout.again, offered.onPress, offered.glyph);
+  if (covered) {
+    if (full) small(full.key, full.label, layout.details, full.onPress, full.glyph);
+    return stops;
   }
-  // The dock has a place for each, and there a question's own buttons take the whole foot. The side panel has one.
-  if (model.onAgain && (shape === "dock" ? model.choices.length === 0 : !stops.has(full?.key ?? "")))
-    small("again", shape === "dock" ? "↻" : t("villain.steps.again"), layout.again, model.onAgain, null);
-  drawBox(scene, layout, model, look, stops);
+
+  const told = drawHappening(scene, layout, model, look, stops);
+  const answered = drawBox(scene, layout, model, look, stops);
+  // Neither shape can always hold everything: what was cut is opened from here.
+  const offered = full && (told || answered || full.always) ? full : null;
+  const active = model.steps.findIndex((step) => step.revealStatus === "active");
+  if (shape === "side") drawSideSteps(scene, layout, model);
+  else if (layout.steps.length > 0) {
+    const row = dockSteps(layout.stepsRow, active, folds && offered ? DETAILS_WIDTH : 0);
+    if (!folds || !open) drawSteps(scene, row.steps, model);
+    if (offered)
+      small(offered.key, offered.label, folds && !open ? row.details : layout.details, offered.onPress, offered.glyph);
+  }
+  if (shape === "side" && offered) small(offered.key, offered.label, layout.again, offered.onPress, offered.glyph);
+  // The dock has a place for each while it only tells. The side panel has one.
+  if (!asks && (shape === "dock" || !stops.has(full?.key ?? ""))) again();
   return stops;
 }
 
-function drawSteps(scene: Phaser.Scene, layout: StepPanelLayout, model: StepPanelModel): void {
+/** The five steps in a row, colored as the phase's other panels color them; gold is kept for what can be pressed. */
+function drawSideSteps(scene: Phaser.Scene, layout: StepPanelLayout, model: StepPanelModel): void {
   model.steps.forEach((step, index) => {
     const rect = layout.steps[index];
+    if (!rect) return;
+    const pending = step.revealStatus === "pending";
+    const g = scene.add.graphics();
+    if (pending)
+      g.lineStyle(border.control, surface.paper.hex, 0.35).strokeRect(rect.x, rect.y, rect.width, rect.height);
+    else
+      g.fillStyle(step.revealStatus === "active" ? accent.heroRed.hex : signal.heal.hex, 1).fillRect(
+        rect.x,
+        rect.y,
+        rect.width,
+        rect.height,
+      );
+    const mark = step.revealStatus === "done" ? "✓" : String(step.number);
+    const chip = scene.add
+      .text(
+        rect.x + rect.width / 2,
+        rect.y + rect.height / 2,
+        !pending && rect.width >= 64 ? `${mark} ${t(`villain.steps.short.${step.kind}`)}` : mark,
+        textStyle(typeRole.label, surface.paper.hex, pending ? ink.disabled : 1),
+      )
+      .setOrigin(0.5);
+    fitText(chip, rect.width - 6, typeRole.label.size);
+  });
+}
+
+/** The dock's: the active one in ink, wide enough for its name. */
+function drawSteps(scene: Phaser.Scene, steps: readonly Rect[], model: StepPanelModel): void {
+  model.steps.forEach((step, index) => {
+    const rect = steps[index];
     if (!rect) return;
     const status = step.revealStatus;
     const g = scene.add.graphics();
     const mark = status === "done" ? "✓" : String(step.number);
-    if (layout.shape === "dock") {
-      const onHue = surface.inkOnHue.hex;
-      if (status !== "pending")
-        g.fillStyle(onHue, status === "active" ? 1 : 0.18).fillRect(rect.x, rect.y, rect.width, rect.height);
-      g.lineStyle(border.control, onHue, 1).strokeRect(rect.x, rect.y, rect.width, rect.height);
-      const words = status === "active" ? `${mark}. ${t(`villain.steps.short.${step.kind}`)}` : mark;
-      const color = status === "active" ? surface.paper.hex : onHue;
-      const chip = scene.add
-        .text(rect.x + rect.width / 2, rect.y + rect.height / 2, words, textStyle(typeRole.rowTitle, color))
-        .setOrigin(0.5);
-      fitText(chip, rect.width - 6, typeRole.rowTitle.size);
-      return;
-    }
-    if (status === "active") g.fillStyle(signal.caution.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
-    g.lineStyle(border.control, surface.paper.hex, status === "pending" ? 0.35 : 1);
-    g.strokeRect(rect.x, rect.y, rect.width, rect.height);
-    const color = status === "active" ? surface.ink.hex : surface.paper.hex;
-    const alpha = status === "pending" ? ink.disabled : ink.body;
-    const heading = scene.add
-      .text(
-        rect.x + 10,
-        rect.y + rect.height / 2,
-        `${mark}  ${t(`villain.steps.name.${step.kind}`)}`,
-        textStyle({ ...typeRole.rowTitle, size: 14 }, color, alpha),
-      )
-      .setOrigin(0, 0.5);
-    fitText(heading, rect.width - 20, 14);
-    const result = status === "done" ? stepCaptionOf(step.beats, model.paused) : null;
-    if (!result) return;
-    const room = rect.width - 36 - heading.width;
-    if (room < 48) return;
-    const right = scene.add
-      .text(rect.x + rect.width - 10, rect.y + rect.height / 2, result, textStyle(typeRole.label, color))
-      .setOrigin(1, 0.5);
-    fitText(right, room, typeRole.label.size);
+    const onHue = surface.inkOnHue.hex;
+    if (status !== "pending")
+      g.fillStyle(onHue, status === "active" ? 1 : 0.18).fillRect(rect.x, rect.y, rect.width, rect.height);
+    g.lineStyle(border.control, onHue, 1).strokeRect(rect.x, rect.y, rect.width, rect.height);
+    const words = status === "active" ? `${mark}. ${t(`villain.steps.short.${step.kind}`)}` : mark;
+    const color = status === "active" ? surface.paper.hex : onHue;
+    const chip = scene.add
+      .text(rect.x + rect.width / 2, rect.y + rect.height / 2, words, textStyle(typeRole.rowTitle, color))
+      .setOrigin(0.5);
+    fitText(chip, rect.width - 6, typeRole.rowTitle.size);
   });
 }
 
@@ -299,6 +336,7 @@ function cardPicture(
   instanceId: InstanceId,
   face: CardFace | undefined,
   key: string,
+  tap?: () => void,
 ): () => void {
   fillCardShape(scene.add.graphics().fillStyle(signal.spent.hex, 1), rect);
   const source = face
@@ -311,7 +349,7 @@ function cardPicture(
     .zone(rect.x, rect.y, rect.width, rect.height)
     .setOrigin(0, 0)
     .setInteractive({ useHandCursor: true });
-  bindHoldTarget(scene, zone, { key, onTap: open, onInspect: open });
+  bindHoldTarget(scene, zone, { key, onTap: tap ?? open, onInspect: open });
   return open;
 }
 
@@ -367,7 +405,16 @@ function drawHappening(
       t("villain.steps.now").toUpperCase(),
       textStyle(typeRole.label, surface.paper.hex, ink.label),
     );
-  const card = model.card;
+  // The attack stands in the card's place, and its attacker is what a press on "the card" reads.
+  const pictured = model.attack !== null && layout.attack.height > 0;
+  const card = pictured ? null : model.card;
+  if (model.attack && pictured) {
+    const { attacker } = model.attack;
+    drawStepAttack(scene, layout.attack, model.attack, look.words, (id, rect, key) =>
+      cardPicture(scene, rect, model, id, id === model.card?.instanceId ? model.card.face : undefined, key),
+    );
+    stops.set("card", { rect: layout.attack, activate: () => model.onInspect(attacker.instanceId) });
+  }
   if (card && layout.card.width > 0) {
     const rect = layout.card;
     if (card.facedown) {
@@ -387,31 +434,31 @@ function drawHappening(
     }
   }
   // With no card the words start at the panel's edge.
-  const shift = card && (dock || layout.card.width > 0) ? 0 : layout.headline.x - layout.card.x;
+  const shift = pictured || !layout.card.width || card ? 0 : layout.headline.x - layout.card.x;
   // Too little room for even a line: the headline is left out, and counts as cut.
-  const headless = !dock && layout.headline.height === 0;
+  const headless = layout.headline.height === 0;
   const widen = (rect: Rect): Rect => ({ ...rect, x: rect.x - shift, width: rect.width + shift });
   const headline = widen(layout.headline);
-  // Sideways a line just fits, beside a narrower headline.
-  const alone = dock && layout.text.height < 16;
+  const oneLine = headline.height < (dock ? 36 : 50);
+  const size = dock && !oneLine ? 16 : 22;
   const title = scene.add
     .text(
       headline.x,
       headline.y,
-      alone ? model.headlineAlone : model.headline,
-      textStyle({ ...typeRole.barTitle, size: 22 }, look.words),
+      dock && model.seat ? `${model.seat}: ${model.headline}` : model.headline,
+      textStyle({ ...typeRole.barTitle, size }, look.words),
     )
     .setWordWrapWidth(headline.width);
-  const oneLine = dock || headline.height < 50;
   title.setMaxLines(oneLine ? 1 : 2);
   if (oneLine) fitText(title.setWordWrapWidth(0), headline.width, headline.height < 24 ? 17 : 22);
+  const shortened = !headless && title.text.endsWith("…") && !model.headline.endsWith("…");
   if (headless) title.destroy();
 
   // Where the words and what follows them must end: the box of buttons, or the panel's own foot.
   const boxed = model.choices.length > 0 || model.primary !== null || model.second !== null;
   const textRect = widen(layout.text);
   const limit = dock ? textRect.y + textRect.height : (boxed ? layout.box.y : layout.skip.y) - 10;
-  const top = dock ? textRect.y : headline.y + (headless ? 0 : title.height + 6);
+  const top = dock || pictured ? textRect.y : headline.y + (headless ? 0 : title.height + 6);
   const { sum } = model;
   // In a short dock the words win where the boxes would push out the line that must be read with them.
   const under = dock && model.sumNeedsLine ? SUM_LINE : 0;
@@ -428,8 +475,12 @@ function drawHappening(
     }
   }
   const below = summed === null ? top : from + summed + 2;
-  const lines =
-    summed === null ? model.lines : model.lines.flatMap((line) => (line !== sum!.words ? [line] : (sum!.note ?? [])));
+  const lines = [
+    ...(summed === null
+      ? model.lines
+      : model.lines.flatMap((line) => (line !== sum!.words ? [line] : (sum!.note ?? [])))),
+    ...model.more,
+  ];
   // The dock's two lines run the facts along them; with room for more, each has its own.
   const separator = limit - below < 80 ? "  ·  " : "\n";
   const words = paragraph(
@@ -438,10 +489,10 @@ function drawHappening(
     lines.join(separator),
     textStyle({ ...typeRole.body, size: 15 }, look.words, dock ? 1 : ink.secondary),
   );
-  let cut = words.cut || headless;
+  let cut = words.cut || shortened || (headless && !pictured);
 
   // Under the card and the words, full width: boost cards turned up, the cards dealt this round, then the log.
-  const x = layout.card.x;
+  const x = pictured ? layout.attack.x : layout.card.width > 0 ? layout.card.x : headline.x;
   const width = headline.x + headline.width - x;
   let y = Math.max(words.bottom, card ? layout.card.y + layout.card.height : words.bottom) + 10;
   const end = dock ? textRect.y + textRect.height : limit;
@@ -493,9 +544,10 @@ function drawBox(
   model: StepPanelModel,
   look: PanelLook,
   stops: Map<string, FocusStop>,
-): void {
+): boolean {
   const answers = [...model.choices, model.primary, model.second].filter((entry) => entry !== null);
-  if (answers.length === 0) return;
+  if (answers.length === 0) return false;
+  let cut = false;
   const side = layout.shape === "side";
   if (side) {
     const { box } = layout;
@@ -518,13 +570,24 @@ function drawBox(
         textStyle(typeRole.label, surface.paper.hex, ink.label),
       );
   }
+  const tile = (rect: Rect, shown: StepTile, label: string, picked: boolean, key: string, tap?: () => void): void => {
+    const left = drawStepTile(
+      scene,
+      rect,
+      shown,
+      { label, ...look.tile, ...(picked ? { words: look.tile.picked, accent: look.tile.picked } : {}) },
+      (id, at, pressKey) => cardPicture(scene, at, model, id, undefined, pressKey, tap),
+      key,
+    );
+    cut ||= left;
+  };
   const make = (answer: StepPanelAnswer, rect: Rect, main: boolean): void => {
     const enabled = answer.enabled ?? true;
     const loud = !answer.quiet && (main || answer.selected === true);
     const button = new McButton(scene, {
       ...(loud ? look.main : look.choice),
-      label: answer.sub ? `${answer.label}\n${answer.sub}` : answer.label,
-      type: answer.sub ? { ...typeRole.label, size: 12 } : { ...typeRole.barTitle, size: side ? 22 : 18 },
+      label: answer.tile ? "" : answer.sub ? `${answer.label}\n${answer.sub}` : answer.label,
+      type: answer.sub ? { ...typeRole.label, size: 12 } : { ...typeRole.barTitle, size: side ? 22 : 17 },
       rect,
       enabled,
       // A long name is never cut: it wraps, and steps down a size until all of it is inside. In a low dock an answer
@@ -534,6 +597,8 @@ function drawBox(
       onClick: answer.onPress,
     });
     model.buttons.push(button);
+    if (answer.tile)
+      tile(rect, answer.tile, answer.label, answer.selected === true, `step-answer:${answer.key}`, answer.onPress);
     // A dimmed Confirm has no focus stop: Enter on it with nothing picked would decline the window.
     if (answer.glyph === undefined) {
       if (main && enabled) model.hint?.(button, ["activate"], look.on, answer.key);
@@ -545,10 +610,19 @@ function drawBox(
     const rect = layout.choices[index];
     if (rect) make(answer, rect, false);
   });
-  // In the dock the named button shares the foot with the choices only once one of them is picked.
-  if (model.primary) {
-    const rect = !side && model.choices.length > 0 ? layout.again : layout.primary;
-    make(model.primary, rect, true);
+  const [offered] = layout.choices;
+  if (model.offer && offered) {
+    // Only read here: the named button is what uses it.
+    const g = scene.add.graphics();
+    if (!side) g.fillStyle(surface.paperOnInk.hex, 1).fillRect(offered.x, offered.y, offered.width, offered.height);
+    g.lineStyle(border.control, side ? signal.caution.hex : surface.inkOnHue.hex, 1);
+    g.strokeRect(offered.x, offered.y, offered.width, offered.height);
+    const { name } = inspectModel(model.game, model.offer.card, null, model.viewerId, gameDeps());
+    tile(offered, model.offer, name, false, `step-offer:${model.offer.card}`);
+    const { card } = model.offer;
+    stops.set("offer", { rect: offered, activate: () => model.onInspect(card) });
   }
+  if (model.primary) make(model.primary, layout.primary, true);
   if (model.second) make(model.second, layout.second, false);
+  return cut;
 }

@@ -20,6 +20,7 @@ import type { ReferenceCardView } from "../../view/reference-cards.js";
 import type Phaser from "phaser";
 import type { GameState, InstanceId, PlayerId } from "@mc/engine";
 import type { CardArt } from "../../art/card-art.js";
+import type { PinnedHover } from "../../ui/card-hover-preview.js";
 import type { GlyphHints } from "../../ui/glyph-hints.js";
 import type { McButton, McSelectionRing } from "../../ui/widgets.js";
 import type { BasicAction, Highlights } from "../../view/highlights.js";
@@ -81,14 +82,17 @@ export interface BoardFrame {
   readonly stackedUnder: Map<InstanceId, InstanceId>;
   /** The cards in play that a row lit itself to pay with (`drawPayMark`), so the light moves with the row. */
   readonly paysInRow: Set<InstanceId>;
+  /**
+   * What draws each card in play on a table of loose cards, hidden while the card is still flying there. Not a card in a
+   * stack, whose place is never empty, nor one attached to another.
+   */
+  readonly inPlay: Map<InstanceId, readonly Phaser.GameObjects.GameObject[]>;
   /** Cards this draw lays out differently when focused: a focus step to or from one draws the table again. */
   readonly focusBound: Set<InstanceId>;
   /** Greyed basic powers this draw has a reason for: focus on one shows it, so a step to or from one draws again. */
   readonly greyedWhy: Set<BasicAction>;
   /** Things to press that are no card: a strip's headings, rules cards, evidence. Focus stops, by key. */
   readonly stripStops: Map<string, { activate(): void; inspect?(): void }>;
-  /** The searched-pick sheet's presses in the order drawn; empty while no sheet is up. */
-  readonly searchedStops: Map<string, { activate(): void; inspect?(): void }>;
   /** Captive allies the schemes drew under themselves, which the enemies leave out. */
   readonly captivesShown: Set<InstanceId>;
   /** Ground scenery keeps off besides cards and piles: headings and plates (`SceneryOverView.taken`). */
@@ -130,6 +134,8 @@ export interface BoardFrame {
   readonly wheelRows: Rect[];
   /** Where a fanned hand's cards stand and how far they are tilted, so a drawn card's ghost lands as it lies. */
   readonly handTurns: Map<InstanceId, { readonly rect: Rect; readonly angle: number }>;
+  /** Each fanned hand card's own container, its middle at the card's: the focus ring goes in it, so it lies as the card. */
+  readonly handBoxes: Map<InstanceId, Phaser.GameObjects.Container>;
   /** The small-screen hand's clipped strip this draw (empty elsewhere): where a hand card shows and takes presses. */
   readonly handStrip: Rect[];
   /** The arrow on each edge of a scrolling row, while it shows, and the cards it leads to. */
@@ -144,6 +150,8 @@ export interface BoardFrame {
   readonly barStops: BarStop[];
   /** Where the open mode's prompt box was drawn this draw (`BoardLayout.prompt`), grown to what it holds. */
   promptBox: Rect | null;
+  /** That box asks what the hand takes no part in, so the cards it lies over are no stops while it is up. */
+  promptOverHand: boolean;
   /** The strip a mode asks in over the hand, on a layout with no prompt box; the key legend stays off it. */
   askStrip: Rect | null;
   /** The hand of a phone while it stands on a question's box, up over the foot of the table. */
@@ -190,6 +198,12 @@ export interface BarStop {
   readonly primary: boolean;
   /** False for a greyed button: Start on it does nothing, and the button itself says why. */
   readonly enabled: boolean;
+  /** What the Inspect key opens on this stop, when it shows a card. */
+  readonly inspect?: () => void;
+  /** The card a held Inspect enlarges on this stop, when it shows one. */
+  readonly zoom?: Pick<PinnedHover, "id" | "plain">;
+  /** Where the ring goes when what it was on leaves the route: a sheet's first card, once the sheet opens. */
+  readonly start?: boolean;
 }
 
 export const emptyFrame = (): BoardFrame => ({
@@ -205,10 +219,10 @@ export const emptyFrame = (): BoardFrame => ({
   playAreaHeader: { right: null },
   stackedUnder: new Map(),
   paysInRow: new Set(),
+  inPlay: new Map(),
   focusBound: new Set(),
   greyedWhy: new Set(),
   stripStops: new Map(),
-  searchedStops: new Map(),
   taken: [],
   captivesShown: new Set(),
   tiled: new Set(),
@@ -218,6 +232,7 @@ export const emptyFrame = (): BoardFrame => ({
   tagRooms: new Map(),
   pileRects: new Map(),
   handTurns: new Map(),
+  handBoxes: new Map(),
   handStrip: [],
   rowEdges: new Map(),
   handTags: [],
@@ -228,6 +243,7 @@ export const emptyFrame = (): BoardFrame => ({
   seatActs: new Map(),
   barStops: [],
   promptBox: null,
+  promptOverHand: false,
   askStrip: null,
   raisedHand: null,
   buttons: [],
@@ -323,6 +339,8 @@ export interface BoardDrawContext {
    * out differently when focused: each is drawn again in full on a focus step (`view/focus-redraw.ts#focusReader`).
    */
   readonly focusedAmong: (ids: Iterable<InstanceId>) => InstanceId | null;
+  /** The ring was put on a hand card as the turn began: a fanned hand leaves it lying until the player moves. */
+  readonly handResting?: boolean;
   /** The same for a greyed basic power, which says why while focused (`view/focus-redraw.ts#greyedReader`). */
   readonly focusedGreyed: (action: BasicAction) => boolean;
   /** The play area row's scroll, kept across draws like the hand's (`view/play-area-row.ts`). */

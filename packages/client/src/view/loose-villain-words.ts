@@ -2,9 +2,10 @@
  * What the step panel of a docked villain phase says (`ui/loose-villain-panel.ts`), one fact to a line, in the app
  * language. Every number and name is the walkthrough's or the engine's own; this only words them.
  */
-import { cardOf, type GameState, type PlayerId } from "@mc/engine";
+import { cardOf, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { t } from "../i18n/translate.js";
-import { defeatLineOf, type DefendOptionView } from "./defend-choice.js";
+import { boostLabelOf, defeatLineOf, type DefendChoiceView, type DefendOptionView } from "./defend-choice.js";
+import type { StepAttack } from "./loose-villain-panel-model.js";
 import { cardName } from "./names.js";
 import { activationHeadline, breakdownOf } from "./villain-breakdown.js";
 import type { SumHue, VillainSum } from "./villain-sum.js";
@@ -135,28 +136,37 @@ export function damageWords(option: DefendOptionView): string {
   return option.hpAfterRange.low <= 0 ? t("villain.steps.mayBeDefeated", { damage: words }) : words;
 }
 
-/** The same for a small button: "take 2 to 5". A defeat goes first, so it is never what is cut. */
-export function takesWords(option: DefendOptionView): string {
-  const range = option.damageRange;
-  if (!range) return t("villain.steps.noDamage");
-  const { low, high } = range;
-  const n = low === high ? low : t("villain.steps.range", { low, high });
-  // Sent elsewhere, the damage and the health read are the other card's.
-  if (option.damageTo !== null) return t("villain.steps.otherTakes", { name: option.damageTo, n });
-  const after = option.hpAfterRange;
-  if (!after || after.low > 0) return t("villain.steps.takes", { n });
-  return t(after.high <= 0 ? "villain.steps.takesDefeated" : "villain.steps.takesMayFall", {
-    n: low === high ? low : `${low}–${high}`,
-  });
+const rangeOf = ({ damageRange: range }: DefendOptionView): string | null =>
+  range ? (range.low === range.high ? String(range.low) : `${range.low}–${range.high}`) : null;
+
+/** The damage as a number or a range, for the large figure; null when the engine reports none to read. */
+export function damageFigure(option: DefendOptionView): string | null {
+  // Sent elsewhere, it is not this character's: `defendFacts` says whose.
+  return option.damageTo === null ? rangeOf(option) : null;
 }
 
-/** "Rhino attacks You: 2 + 1 boost. Who defends?" */
-export function whoDefendsWords(
-  attack: string,
-  { baseAtk, facedownCount }: { readonly baseAtk: number; readonly facedownCount: number },
-): string {
-  const n = facedownCount > 0 ? t("villain.steps.plusBoost", { atk: baseAtk, n: facedownCount }) : baseAtk;
-  return t("villain.steps.whoDefends", { attack, n });
+/** An answer's facts beside its picture: the defeat first, then the health it leaves, the keywords and the cost. */
+export function defendFacts(option: DefendOptionView): readonly string[] {
+  const range = option.hpAfterRange;
+  const falls = option.damageTo === null && range !== null && range.low <= 0 && damageFigure(option) !== null;
+  const n = rangeOf(option);
+  const sent =
+    option.damageTo !== null && n !== null ? t("villain.steps.otherTakes", { name: option.damageTo, n }) : null;
+  return [
+    sent,
+    falls ? damageWords(option) : null,
+    option.hpLine,
+    defendShort(option),
+    option.costLine,
+    option.tag,
+  ].filter((line): line is string => !!line);
+}
+
+export function defenderLabel(option: DefendOptionView, hero: InstanceId, game: GameState): string {
+  if (option.defenderInstanceId === null) return t("villain.steps.noDefense");
+  return option.defenderInstanceId === hero
+    ? t("defend.youDefend")
+    : t("defend.defends", { name: cardName(game, option.defenderInstanceId) });
 }
 
 /** The keywords and the defeat threshold in short, for a button or a mark on the table; "" when neither applies. */
@@ -166,24 +176,15 @@ export function defendShort(option: DefendOptionView): string {
   return [option.consequencesShort, dies ? null : defeatLineOf(option)].filter((part) => !!part).join(" · ");
 }
 
-/** What the picked answer comes to: health first, then the sum, the cost and whatever else applies. */
+/** What the picked answer comes to beyond what its tile says: the sum, the cost and whatever else applies. */
 export function defendPickLines(
   option: DefendOptionView,
   game: GameState,
   /** Boost cards still facedown on the attack (`DefendSummaryView.facedownCount`). */
   boost: number,
 ): readonly string[] {
-  const now = option.hpNow;
-  const after = option.hpAfterRange;
   const id = option.defenderInstanceId;
   return [
-    now && after
-      ? t("villain.steps.hp", {
-          now: now.current,
-          max: now.max,
-          left: after.low === after.high ? String(after.low) : `${after.low}–${after.high}`,
-        })
-      : damageWords(option),
     t("villain.steps.sum", {
       atk: option.baseAtk,
       boost: boost > 0 ? ` ${t("villain.steps.sumBoost", { n: boost })}` : "",
@@ -205,4 +206,61 @@ export function defendPickLines(
     option.tag,
     ...option.reminders,
   ].filter((line) => !!line) as string[];
+}
+
+/** The attack a defend answers: its strength and the boost cards still facedown on it. */
+export function attackOfDefend({ summary }: DefendChoiceView): StepAttack {
+  return {
+    kind: "attack",
+    attacker: { instanceId: summary.attackerInstanceId, name: summary.attackerName },
+    target: { instanceId: summary.targetInstanceId, name: summary.targetCardName },
+    figure: String(summary.baseAtk),
+    boost: summary.facedownCount > 0 ? boostLabelOf(summary, true) : null,
+  };
+}
+
+/** An attack or a scheme as the walkthrough has it so far; what it comes to once it is resolved. */
+export function attackOfActivation(activation: ActivationBeat, game: GameState): StepAttack {
+  const name = (instanceId: InstanceId): string => cardName(game, instanceId);
+  const attacker = { instanceId: activation.enemyInstanceId, name: name(activation.enemyInstanceId) };
+  const boost =
+    activation.boosts.length > 0 && !activation.resolved
+      ? t("defend.boostShort", { count: activation.boosts.length })
+      : null;
+  if (activation.kind === "scheme") {
+    const scheme = activation.resolved?.schemeInstanceId ?? null;
+    return {
+      kind: "scheme",
+      attacker,
+      target: scheme ? { instanceId: scheme, name: name(scheme) } : null,
+      figure: activation.resolved ? String(activation.resolved.threatPlaced) : null,
+      boost,
+    };
+  }
+  const hit =
+    activation.resolved?.damageTo ??
+    activation.resolved?.targetInstanceId ??
+    activation.defender?.instanceId ??
+    game.players.find((player) => player.playerId === activation.attackedPlayerId)?.identity.instanceId ??
+    null;
+  return {
+    kind: "attack",
+    attacker,
+    target: hit ? { instanceId: hit, name: name(hit) } : null,
+    figure: activation.resolved ? String(activation.resolved.damageDealt) : null,
+    boost,
+  };
+}
+
+/**
+ * A card's words from what it does on ("… draw 1 card."), for an interrupt too small for all of them: its window
+ * already says when. The words unchanged where that is not plain, as in a list ("When you attack, thwart, or defend, …").
+ */
+export function effectFirst(text: string): string {
+  const found =
+    /^(?:[^:\n]{1,60}: )?(?:when|after|cuando|después de)\b[^,.:\n]*, (?!(?:or|and|o|u|y|e)\b)(.+)$/isu.exec(text);
+  const rest = found?.[1];
+  // Another comma before a joining word: the clause was only the start of a list.
+  if (!rest || /^[^.,]{1,40}, (?:or|and|o|u|y|e)\b/iu.test(rest)) return text;
+  return `… ${rest}`;
 }

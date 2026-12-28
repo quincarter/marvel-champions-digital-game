@@ -289,6 +289,12 @@ export class CardArt {
     return this.#requested.has(key) && !this.#missing.has(key) && !textures.exists(key);
   }
 
+  /** Something drawn with the scans on hand has come in too (the stat icons, where a scan prints its stats). */
+  noteArrival(): void {
+    this.#landedOther = true;
+    this.#notify();
+  }
+
   /** Tells every screen showing art to redraw, as an arrival does (a card language switch). */
   redrawAll(): void {
     this.#fireListeners("all");

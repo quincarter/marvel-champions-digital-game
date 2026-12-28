@@ -38,7 +38,7 @@ import {
   evenSplitOf,
   handDiscardCandidates,
   handCardOfOptionId,
-  paymentOptions,
+  paymentSheetOptions,
   paymentsFromOptionIds,
 } from "../actions.js";
 import {
@@ -394,7 +394,7 @@ export function executeBasicPowerBy(
   if (needs && requirementTotal(needs.requirement) > 0 && frame.answer === null) {
     // A card picked to be discarded is not also spent.
     const kept = new Set(needs.discard ?? []);
-    const options = paymentOptions(ctx, playerId, null).filter((option) => {
+    const options = paymentSheetOptions(ctx, playerId, null).filter((option) => {
       const card = handCardOfOptionId(option.optionId);
       return card === null || !kept.has(card);
     });

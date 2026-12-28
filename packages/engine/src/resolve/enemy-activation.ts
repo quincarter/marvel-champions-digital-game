@@ -11,7 +11,7 @@ import {
   isPriceFault,
   joinSpent,
   NOTHING_SPENT,
-  paymentOptions,
+  paymentSheetOptions,
   paymentsFromOptionIds,
   payPayment,
   priceOf,
@@ -1229,7 +1229,7 @@ export function settleDeclaredDefenderCost(
   };
   if (frame.answer === null) {
     emit(ctx, { type: "additionalPowerCostAsked", playerId: payer, characterInstanceId: defenderId, power: "defend" });
-    const options = paymentOptions(ctx, payer, null);
+    const options = paymentSheetOptions(ctx, payer, null);
     if (options.length === 0 || !canPaySpend(ctx.state, ctx.deps, payer, ruled.resources)) return notPaid();
     requestChoice(ctx, {
       playerId: payer,
@@ -1616,7 +1616,7 @@ function settleDefenseCost(
     return false;
   };
   if (frame.answer === null) {
-    const options = paymentOptions(ctx, payer, null);
+    const options = paymentSheetOptions(ctx, payer, null);
     if (options.length === 0) return notPaid();
     requestChoice(ctx, {
       playerId: payer,

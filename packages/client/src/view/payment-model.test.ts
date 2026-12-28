@@ -28,6 +28,9 @@ import {
   clearPayment,
   exhaustPickOptionId,
   exhaustPickTiles,
+  handRowSources,
+  severalWaysCards,
+  paymentCardState,
   outstandingTypes,
   pickGroupTiles,
   resourceCount,
@@ -37,8 +40,8 @@ import {
   spentTagText,
   togglePayment,
 } from "./payment-model.js";
-import type { PaymentSourceView, PaymentState } from "./payment-model.js";
-import { requiredLabelOf } from "./payment-model.js";
+import type { PaymentSourceView, PaymentState, PaymentView } from "./payment-model.js";
+import { requiredLabelOf, wayOf } from "./payment-model.js";
 
 const SPIDER_MAN_SOLO: SessionConfig = {
   scenarioId: "rhino",
@@ -547,6 +550,17 @@ describe("one hand card, spent one way at a time (issue #279)", () => {
     expect(togglePayment(two, plain.optionId).picked).toEqual([plain.optionId]);
   });
 
+  test("what it is worth is the way it is being spent, else its plain way", () => {
+    const ways = (spentId: string | null) =>
+      [plain, exhaustOne, exhaustTwo, otherCard].map((way) => ({
+        ...way,
+        spent: way.optionId === spentId,
+      })) as unknown as PaymentSourceView[];
+    expect(wayOf(ways(null), org)?.pool.mental).toBe(1);
+    expect(wayOf(ways(exhaustTwo.optionId), org)?.pool.mental).toBe(3);
+    expect(wayOf(ways(null), "missing" as InstanceId)).toBeUndefined();
+  });
+
   test("a tap on the card itself takes back the way it is spent, or spends it plainly when it is not", () => {
     expect(cardTapOption(opened, org)).toBe(plain.optionId);
     const spent = togglePayment(opened, exhaustTwo.optionId);
@@ -554,6 +568,18 @@ describe("one hand card, spent one way at a time (issue #279)", () => {
     expect(togglePayment(spent, cardTapOption(spent, org)!).picked).toEqual([]);
     expect(cardTapOption(opened, "missing" as InstanceId)).toBeNull();
   });
+});
+
+test("a card spent from under its host, or from a teammate's hand, is one stop: its tile", () => {
+  const source = (instanceId: string, more: object) => ({ kind: "handCard", instanceId, helperName: null, ...more });
+  const [mine, tucked, theirs] = [
+    source("mine", {}),
+    source("tucked", { tuckedUnder: "host" }),
+    source("theirs", { helperName: "Nick Fury" }),
+  ];
+  const view = { sources: [mine, tucked, theirs], tableSources: [tucked, theirs] } as unknown as PaymentView;
+  expect(handRowSources(view)).toEqual(["mine"]);
+  expect(severalWaysCards(view)).toEqual(new Set());
 });
 
 describe("Organizational Support's cards to exhaust, one tile per card (issue #326)", () => {
@@ -572,6 +598,7 @@ describe("Organizational Support's cards to exhaust, one tile per card (issue #3
     kind: "resourceAbility",
     spendsHandCard: true,
     costChoices: { exhaust: set },
+    pick: { slot: "exhaust", candidates: cards, min: 1, max: 3 },
     pool: { ...pool, mental: 1 + set.length },
   }));
   const wayOf = (...set: string[]) => ways.find((way) => way.costChoices.exhaust.join(",") === set.join(","))!;
@@ -615,9 +642,9 @@ describe("Organizational Support's cards to exhaust, one tile per card (issue #3
     expect(three.find((tile) => tile.instanceId === "d")?.lockedReason).toBe("exhausts up to 3 cards");
   });
 
-  test("with two copies in hand, only the copy being used shows its cards (else the first)", () => {
+  describe("two copies in hand", () => {
     const org2 = "org2" as InstanceId;
-    const copy = (source: (typeof ways)[number] | typeof plain) => ({
+    const copy = <T extends { readonly optionId: string }>(source: T): T => ({
       ...source,
       instanceId: org2,
       optionId: source.optionId.replace(`hand:${org}`, `hand:${org2}`),
@@ -626,9 +653,46 @@ describe("Organizational Support's cards to exhaust, one tile per card (issue #3
       ...opened,
       query: { ...opened.query, sources: [plain, ...ways, copy(plain), ...ways.map(copy)] },
     } as unknown as PaymentState;
-    expect(new Set(exhaustPickTiles(noGame, two).map((tile) => tile.exhaustFor))).toEqual(new Set([org]));
-    const usingSecond = togglePayment(two, `exhaust:${org2}:a`);
-    expect(new Set(exhaustPickTiles(noGame, usingSecond).map((tile) => tile.exhaustFor))).toEqual(new Set([org2]));
+    const tiles = (payment: PaymentState) => exhaustPickTiles(noGame, payment);
+    /** Taps the one tile showing `card`, whichever copy it belongs to. */
+    const press = (payment: PaymentState, card: string) =>
+      togglePayment(payment, tiles(payment).find((tile) => tile.instanceId === card)!.optionId);
+
+    test("share one tile per card, and the second copy exhausts what the first can't", () => {
+      expect(tiles(two).map((tile) => [tile.instanceId, tile.exhaustFor])).toEqual(cards.map((card) => [card, org]));
+      const three = ["a", "b", "c"].reduce(press, two);
+      expect(three.picked).toEqual([wayOf("a", "b", "c").optionId]);
+      expect(tiles(three).map((tile) => [tile.exhaustFor, tile.spent, tile.lockedReason])).toEqual([
+        [org, true, null],
+        [org, true, null],
+        [org, true, null],
+        [org2, false, null],
+      ]);
+      const four = press(three, "d");
+      expect(four.picked).toEqual([wayOf("a", "b", "c").optionId, copy(wayOf("d")).optionId]);
+      // A card taken back leaves the copy that exhausted it, not the other one.
+      expect(press(four, "a").picked).toEqual([copy(wayOf("d")).optionId, wayOf("b", "c").optionId]);
+    });
+
+    test("a card on the table pays as its tile does, and reads as part of the payment", () => {
+      const three = ["a", "b", "c"].reduce((p, card) => togglePayment(p, cardTapOption(p, card as InstanceId)!), two);
+      expect(three.picked).toEqual([wayOf("a", "b", "c").optionId]);
+      expect(paymentCardState(three, "a" as InstanceId)).toBe("selected");
+      expect(paymentCardState(three, "d" as InstanceId)).toBe("rest");
+      expect(paymentCardState(three, "elsewhere" as InstanceId)).toBe("unavailable");
+      // With one copy only, the fourth card has nothing left to exhaust it.
+      const full = ["a", "b", "c"].reduce((p, card) => togglePayment(p, cardTapOption(p, card as InstanceId)!), opened);
+      expect(paymentCardState(full, "d" as InstanceId)).toBe("unavailable");
+      // Keyboard and controller step to every card a hand card could exhaust.
+      const stops = new Set(two.query.sources.flatMap(sourceCardsOf));
+      expect(stops).toEqual(new Set([org, ...cards, org2]));
+    });
+
+    test("the copy already being spent exhausts cards before the one still in hand", () => {
+      const second = togglePayment(two, copy(plain).optionId);
+      expect(new Set(tiles(second).map((tile) => tile.exhaustFor))).toEqual(new Set([org2]));
+      expect(press(second, "a").picked).toEqual([copy(wayOf("a")).optionId]);
+    });
   });
 
   test("an amount to choose (Energy Siphon's damage) keeps one tile per amount, not exhaust tiles", () => {
@@ -661,8 +725,8 @@ describe("a resource ability whose cost exhausts any number of cards", () => {
     label: "Enhanced Combat Sense",
     pool: { physical: 0, mental: 0, energy: set.length, wild: 0 },
     costChoices: { exhaust: set },
-    // The engine marks every option of a cost that picks a set of cards (`PaymentSource.picksMany`).
-    picksMany: true,
+    // The engine names what a cost that picks a set of cards may pick (`PaymentSource.pick`).
+    pick: { slot: "exhaust", candidates: ups, min: 0, max: ups.length },
   }));
   const wayOf = (...set: string[]) => ways.find((way) => way.costChoices.exhaust.join(",") === set.join(","))!;
   const opened = {
@@ -702,10 +766,15 @@ describe("a resource ability whose cost exhausts any number of cards", () => {
     expect(tap(tap(other, "u1"), "u1").picked).toEqual(["hand:x"]);
   });
 
-  test("a set no option exhausts holds its tile", () => {
+  test("a tile past the most the cost can exhaust is held", () => {
     const capped = {
       ...opened,
-      query: { ...opened.query, sources: ways.filter((way) => way.costChoices.exhaust.length <= 2) },
+      query: {
+        ...opened.query,
+        sources: ways
+          .filter((way) => way.costChoices.exhaust.length <= 2)
+          .map((way) => ({ ...way, pick: { ...way.pick, max: 2 } })),
+      },
     } as unknown as PaymentState;
     const full = tap(tap(capped, "u1"), "u2");
     expect(tap(full, "u3")).toBe(full);
@@ -713,36 +782,33 @@ describe("a resource ability whose cost exhausts any number of cards", () => {
   });
 
   test("the focus route and spendable cards are the upgrades, and a tap on an upgrade toggles it", () => {
-    expect([...new Set(ways.flatMap((way) => sourceCardsOf(way as never, ways as never)))].sort()).toEqual(
-      [...ups, ecs].sort(),
-    );
-    expect(sourceCardsOf(wayOf("u1", "u2") as never, ways as never)).toEqual(["u1", "u2"]);
+    expect([...new Set(ways.flatMap((way) => sourceCardsOf(way as never)))]).toEqual(ups);
     const two = tap(opened, "u1");
     expect(togglePayment(two, cardTapOption(two, "u1" as InstanceId)!).picked).toEqual([]);
   });
 
   test("a single pick (Sync Ratio) stays one source per card, with no group tiles", () => {
-    const single = ups.map((card) => ({ ...wayOf(card), optionId: `${base}@suit=${card}`, picksMany: undefined }));
+    const single = ups.map((card) => ({ ...wayOf(card), optionId: `${base}@suit=${card}`, pick: undefined }));
     const payment = { ...opened, query: { ...opened.query, sources: single } } as unknown as PaymentState;
     expect(pickGroupTiles(noGame, payment)).toEqual([]);
-    expect(sourceCardsOf(single[0] as never, single as never)).toEqual(["u1"]);
+    expect(sourceCardsOf(single[0] as never)).toEqual(["u1"]);
   });
 
   test("with one upgrade to exhaust, its tile is that upgrade (PR #969 review)", () => {
-    const lone = [wayOf("u1")];
+    const lone = [{ ...wayOf("u1"), pick: { slot: "exhaust", candidates: ["u1"], min: 0, max: 1 } }];
     const payment = { ...opened, query: { ...opened.query, sources: lone } } as unknown as PaymentState;
     expect(pickGroupTiles(noGame, payment).map((tile) => tile.instanceId)).toEqual(["u1"]);
   });
 
   test("a cost that exhausts a fixed set (one card per slot) keeps one tile per set", () => {
-    // Not a set to build (no `picksMany`): its options stay one tile each.
+    // Not a set to build (no `pick`): its options stay one tile each.
     const pairs = [wayOf("u1", "u2"), wayOf("u1", "u3"), wayOf("u2", "u3")].map((way) => ({
       ...way,
-      picksMany: undefined,
+      pick: undefined,
     }));
     const payment = { ...opened, query: { ...opened.query, sources: pairs } } as unknown as PaymentState;
     expect(pickGroupTiles(noGame, payment)).toEqual([]);
-    expect(sourceCardsOf(pairs[0] as never, pairs as never)).toEqual([ecs]);
+    expect(sourceCardsOf(pairs[0] as never)).toEqual([ecs]);
   });
 });
 

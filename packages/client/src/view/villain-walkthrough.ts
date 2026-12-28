@@ -142,6 +142,8 @@ export interface AttackBreakdown {
   readonly boostIcons: number;
   readonly defenseReduction: number;
   readonly damageDealt: number;
+  /** Who took the damage, when an interrupt sent it to another character than the one attacked. */
+  readonly damageTo?: InstanceId;
 }
 
 /** `schemeResolved`'s own terms. */

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Energy">
+<path d="M20 20L236 48V236L20 208Z" fill="#000" stroke="#000" stroke-width="32" stroke-linejoin="miter"/>
+<path d="M20 20L236 48V236L20 208Z" fill="#E3B431" stroke="#F2F2F4" stroke-width="16" stroke-linejoin="miter"/>
+<g transform="translate(-85.13 -78.59) scale(0.6176)" fill="#7F6B27"><path d="M289.7 320.3L330.3 346.4L286.3 378.4L240.8 335.5L234.0 452.7L391.6 420.4L333.1 396.6L437.1 325.4L387.2 302.6L456.2 216.3L289.7 320.3Z" fill-rule="evenodd"/></g>
+</svg>

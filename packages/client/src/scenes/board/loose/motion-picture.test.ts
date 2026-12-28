@@ -110,4 +110,22 @@ describe("the table's pictures", () => {
     pictures.destroy();
     expect(Object.hasOwn(layer, "renderWebGLStep")).toBe(false);
   });
+
+  it("keeps the row a card is flying to out of the picture, with the card's own wait held until the hit", () => {
+    const { scene, pictures } = table(() => undefined);
+    const [face, plain] = [object("Image", undefined, false), object("Image")];
+    const row = object("Container", [face]);
+    Object.assign(face, { parentContainer: row });
+    const wait = { targets: [face], pause: vi.fn(), resume: vi.fn() };
+    scene.tweens.getTweens = () => [wait] as never[];
+    const rects = { focusRects: new Map(), hitRects: new Map(), pileRects: new Map() };
+    pictures.captureOld([row, plain] as never[]);
+    pictures.cover([row, plain] as never[], rects, rects);
+    expect(wait.pause).toHaveBeenCalled();
+    expect(row).toHaveProperty("renderWebGLStep");
+    pictures.release([]);
+    expect(wait.resume).toHaveBeenCalled();
+    expect(row, "drawn live from the hit on").not.toHaveProperty("renderWebGLStep");
+    expect(plain, "still a picture").toHaveProperty("renderWebGLStep");
+  });
 });

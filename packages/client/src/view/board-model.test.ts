@@ -4,6 +4,8 @@
  * the engine actually publishes.
  */
 
+import { changeOf, isChanged, printedKindOf } from "./printed-stats.js";
+import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import { activeEncounterDeck, activeVillain, cardOf, isMinion } from "@mc/engine";
 import { beforeAll, describe, expect, test } from "vitest";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
@@ -574,6 +576,40 @@ describe("stat buffs", () => {
   }, 60_000);
 });
 
+describe("what a card prints for its stats", () => {
+  test("an X that is 0 now is told from a printed 0, and a dash is no change", async () => {
+    const store = new SessionStore(new LocalEngineHost());
+    await store.start({
+      scenarioId: "rhino",
+      difficulty: "standard",
+      players: [{ starterDeckId: "core-spider-man-justice" }],
+      seed: 2,
+    });
+    const game = store.state.game!;
+    const id = game.players[0]!.hand[0]!;
+    const shown = (cardId: string) => {
+      const card = POOL_CARDS.find((candidate) => candidate.id === cardId)!;
+      const state = {
+        ...game,
+        instances: { ...game.instances, [id]: { ...game.instances[id]!, cardId: card.id } },
+      };
+      return characterPanel(state, id, POOL_DEPS);
+    };
+    // Spider-Man Noir, THW X and ATK X; Hulk, THW — and ATK 3.
+    const noir = shown("31015").stats.filter((tile) => tile.label !== "HP");
+    expect(noir.map((tile) => [tile.printed, tile.value, isChanged(tile), changeOf(tile)])).toEqual([
+      ["X", "0", true, 0],
+      ["X", "0", true, 0],
+    ]);
+    const hulk = shown("01050");
+    expect(hulk.stats.filter((tile) => tile.label !== "HP").map((tile) => [tile.printed, isChanged(tile)])).toEqual([
+      ["—", false],
+      ["3", false],
+    ]);
+    expect(hulk.printedConsequential).toEqual({ attack: 1, thwart: 0 });
+  }, 60_000);
+});
+
 describe("facedown minions", () => {
   /**
    * Regression: a facedown Drone has no printed stats — its ATK 1 / SCH 1 /
@@ -611,6 +647,9 @@ describe("facedown minions", () => {
     const panel = characterPanel(store.state.game!, drone!, CORE_DEPS);
     expect(panel.stats.length).toBeGreaterThan(0);
     for (const tile of panel.stats) expect(tile.bonus).toBe(0);
+    // No face is up to print them, whatever card lies underneath, so the table must write them itself.
+    for (const tile of panel.stats) expect(tile.printed).toBeUndefined();
+    expect(printedKindOf(panel)).toBeNull();
   }, 120_000);
 });
 

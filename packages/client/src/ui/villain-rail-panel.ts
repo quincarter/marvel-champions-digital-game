@@ -514,7 +514,7 @@ function drawCard(
 }
 
 /** A stamped tag ("TREACHERY", "HERO ABILITY"); returns its width so tags can sit in a row. */
-function tag(scene: Phaser.Scene, x: number, y: number, text: string, filled: boolean, color: number): number {
+export function tag(scene: Phaser.Scene, x: number, y: number, text: string, filled: boolean, color: number): number {
   // The ground goes down first so the text draws over it; it is sized once the text has been measured.
   const g = scene.add.graphics();
   const t = scene.add
@@ -570,7 +570,7 @@ function drawPreventionStamp(scene: Phaser.Scene, frame: Rect, preview: Preventi
 }
 
 /** How wide `tag` draws `text`. */
-function tagWidth(scene: Phaser.Scene, text: string): number {
+export function tagWidth(scene: Phaser.Scene, text: string): number {
   const t = scene.add.text(0, 0, text.toUpperCase(), textStyle({ ...typeRole.label, size: 10 }, surface.paper.hex));
   const width = t.width + 16;
   t.destroy();
@@ -1044,6 +1044,34 @@ function drawInterrupt(
 /** A row of tags, without the gap under it. */
 const TAG_ROW = 22;
 
+/** What an interrupt is with its cost ("Event · cost 2", "Hero ability"), and where it is offered from ("In play"). */
+export function interruptTagWords(
+  game: GameState,
+  option: InlineInterruptOption,
+  model: ReturnType<typeof inspectModel>,
+): readonly [string, string] {
+  const from = offeredFrom(game, option.instanceId);
+  const inHand = from === "hand";
+  const kindTag = option.abilityId
+    ? from !== null
+      ? t("villainPhase.tag.card")
+      : t("villainPhase.tag.hero")
+    : cardTypeWordOf(cardOf(game, option.instanceId)?.type ?? "event");
+  const costTag =
+    model.cost !== null && inHand
+      ? t("villainPhase.tag.cost", { kind: kindTag, cost: model.currentCost ?? model.cost })
+      : kindTag;
+  // The top of the deck is played "as if it was in your hand" at a reduced cost: no printed cost here, which it is not.
+  const fromTag = inHand
+    ? t("villainPhase.tag.hand")
+    : from === "deckTop"
+      ? t("villainPhase.tag.deck")
+      : option.abilityId
+        ? t("villainPhase.tag.inPlay")
+        : t("villainPhase.tag.free");
+  return [costTag, fromTag];
+}
+
 /**
  * What the interrupt is, where it is offered from and the counters it holds, from `top`; returns where they end. What
  * would pass `bottom` (a pick button, the foot of the text) is left out, the tags before the counters.
@@ -1058,27 +1086,9 @@ function drawInterruptTags(
   bottom: number,
 ): number {
   const { x, width } = layout.text;
-  const from = offeredFrom(game, first.instanceId);
-  const inHand = from === "hand";
+  const [costTag, fromTag] = interruptTagWords(game, first, model);
   let cursor = top;
   let tx = x;
-  const kindTag = first.abilityId
-    ? from !== null
-      ? t("villainPhase.tag.card")
-      : t("villainPhase.tag.hero")
-    : cardTypeWordOf(cardOf(game, first.instanceId)?.type ?? "event");
-  const costTag =
-    model.cost !== null && inHand
-      ? t("villainPhase.tag.cost", { kind: kindTag, cost: model.currentCost ?? model.cost })
-      : kindTag;
-  // The top of the deck is played "as if it was in your hand" at a reduced cost: no printed cost here, which it is not.
-  const fromTag = inHand
-    ? t("villainPhase.tag.hand")
-    : from === "deckTop"
-      ? t("villainPhase.tag.deck")
-      : first.abilityId
-        ? t("villainPhase.tag.inPlay")
-        : t("villainPhase.tag.free");
   // Where the two tags don't fit one row beside the card (a phone), the second stacks under the first rather than
   // running off the panel (#394).
   const costWidth = tagWidth(scene, costTag) + 6;

@@ -7,7 +7,7 @@ import type Phaser from "phaser";
 import { accent, hit, ink, signal, surface, typeRole, type TypeSpec } from "../../tokens.js";
 import { cssOf, textStyle } from "../../ui/theme.js";
 import { onTap } from "../../ui/tap.js";
-import { McButton, McTabs, clipLine } from "../../ui/widgets.js";
+import { McButton, McTabs, clipLine, fitWrapped } from "../../ui/widgets.js";
 import type { BoardModel } from "../../view/board-model.js";
 import { lerp } from "../../view/motion-math.js";
 import { turnBandFree, turnRowChatRect } from "../../view/ready-bar-slot.js";
@@ -454,6 +454,8 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
     // One line is shown: a step cut at its dash ("Setup — mulligan") ends at the word before it.
     const [shown = ""] = step.getWrappedText();
     if (/\s*[—–-]\s*$/.test(shown)) step.setText(shown.replace(/\s*[—–-]\s*$/, ""));
+    // A name wider than the room ("Spider-Man's turn") takes two small rows rather than run under the buttons.
+    if (step.width > room) fitWrapped(step.setMaxLines(2), room, 2, 11);
     if (told) stepGap = 6;
     // The eye stands where the step was named; without the room it goes, and the pause menu has the link.
     if (!told || left + stepGap + watchWidth > rightEdge) watchers = null;
