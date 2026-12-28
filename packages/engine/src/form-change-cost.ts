@@ -46,6 +46,8 @@ import {
   resourceVars,
   type SpentPayment,
   statusCostsTogetherFault,
+  type CostTake,
+  NONE_TAKEN,
 } from "./actions.js";
 import type { CostChoices, Payment } from "./commands.js";
 import { type Ctx, createCtx, emit } from "./ctx.js";
@@ -102,13 +104,13 @@ export function planFormChangeCosts(
   const picks: (readonly InstanceId[])[] = [];
   const asks: EachPlayerDiscardAsk[] = [];
   let requirement: ResolvedRequirement = combineRequirements(0, 0);
-  const taken = new Set<InstanceId>();
+  const taken = new Map<InstanceId, CostTake>();
   for (const { sourceInstanceId, cost } of costs) {
     const plan = planCost(ctx.state, ctx.deps, sourceInstanceId, playerId, cost, costChoices, reserved);
     if (isFault(plan)) return plan;
-    for (const id of plan.spentInPlay ?? []) {
+    for (const [id, how] of plan.spentInPlay ?? NONE_TAKEN) {
       if (taken.has(id)) return { code: "invalid_choice", message: "one card cannot pay two costs" };
-      taken.add(id);
+      taken.set(id, how);
     }
     planned.push(plan);
     requirement = combineRequirements(requirement, plan.requirement);
@@ -291,13 +293,13 @@ export function canPayFormChangeCosts(
     !isFault(planFormChangeCosts(ctx, playerId, costs, payment, {}));
   if (pays([])) return true;
   let total = 0;
-  const taken = new Set<InstanceId>();
+  const taken = new Map<InstanceId, CostTake>();
   for (const { sourceInstanceId, cost } of costs) {
     const plan = planCost(state, deps, sourceInstanceId, playerId, cost, {}, new Set());
     // A fault of the cost itself (a pick not made, a card already exhausted) is not one a payment can fix.
     if (isFault(plan)) return false;
     total += requirementTotal(plan.requirement);
-    for (const id of plan.spentInPlay ?? []) taken.add(id);
+    for (const [id, how] of plan.spentInPlay ?? NONE_TAKEN) taken.set(id, how);
   }
   const every = paymentsFromOptionIds(
     paymentOptions(ctx, playerId, null, null, false, taken).map((option) => option.optionId),

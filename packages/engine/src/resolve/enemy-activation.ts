@@ -16,6 +16,8 @@ import {
   payPayment,
   priceOf,
   type SpentPayment,
+  type TakenCards,
+  takenAs,
 } from "../actions.js";
 import {
   type Ctx,
@@ -1554,8 +1556,8 @@ export function defenseCostPayable(state: GameState, deps: EngineDeps, defenderI
  * The defender, when defending exhausts it: that is paid with the defense's additional cost, so the same card cannot
  * be exhausted for a resource in it (RRG 1.8 "Cost", p. 13; "Exhausted", p. 19).
  */
-const exhaustedToDefend = (state: GameState, deps: EngineDeps, defenderId: InstanceId): ReadonlySet<InstanceId> =>
-  new Set(defendsWithoutExhausting(state, deps, defenderId) ? [] : [defenderId]);
+const exhaustedToDefend = (state: GameState, deps: EngineDeps, defenderId: InstanceId): TakenCards =>
+  takenAs("exhausts", defendsWithoutExhausting(state, deps, defenderId) ? [] : [defenderId]);
 
 /**
  * The attack's event frame var a defense's held payment marks when it ends up short and is not covered

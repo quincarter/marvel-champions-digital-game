@@ -11,7 +11,14 @@
  * resources →", docs/phase7-wave8.md §3.62): the payments that fit its range, for `legalActions` and a timing window
  * to tell whether the ability can be offered.
  */
-import { isWhenSpentUse, mostFromEachHandCard, paymentOptions, paymentsFromOptionIds, priceOrNull } from "./actions.js";
+import {
+  isWhenSpentUse,
+  mostFromEachHandCard,
+  paymentOptions,
+  paymentsFromOptionIds,
+  priceOrNull,
+  type TakenCards,
+} from "./actions.js";
 import type { EngineDeps } from "./abilities.js";
 import { createCtx } from "./ctx.js";
 import type { Payment } from "./commands.js";
@@ -97,7 +104,7 @@ export function spendCover(
    */
   judgeMonotone = true,
   /** The cards in play the cost being paid takes itself, which cannot pay for it too (`priceOf`). */
-  taken?: ReadonlySet<InstanceId>,
+  taken?: TakenCards,
 ): "pays" | "none" | "cutShort" {
   const ctx = createCtx(state, deps);
   const requirement = combineRequirements(resources, 0);
@@ -159,7 +166,7 @@ export function fewestSpend(
   /** The card being played with this payment, which cannot pay for itself (`mustPay` plays). */
   excludeInstanceId: InstanceId | null = null,
   /** The cards in play the cost being paid takes itself, which cannot pay for it too (`priceOf`). */
-  taken?: ReadonlySet<InstanceId>,
+  taken?: TakenCards,
 ): readonly string[] | null {
   const ctx = createCtx(state, deps);
   const requirement = combineRequirements(resources, 0);

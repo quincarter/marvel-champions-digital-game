@@ -58,6 +58,7 @@ import {
   resourcesGeneratedEvents,
   savedOnPrintedCost,
   spentAnnouncements,
+  takenAs,
 } from "./actions.js";
 import type { Payment } from "./commands.js";
 import { COST_NOT_PAID_VAR, markCostNotPaid } from "./cost-damage.js";
@@ -377,7 +378,7 @@ class Ledger {
     const owed = residualRequirement(standing, coverage.requirement);
     // A hand card a hand discard still owed below needs (`pendingDiscards`) is not offered.
     const { held } = this.pendingDiscards();
-    const taken = new Set(coverage.taken);
+    const taken = takenAs("other", coverage.taken ?? []);
     const options = paymentSheetOptions(this.ctx, playerId, this.playing(), coverage.payingFor, taken).filter(
       (option) =>
         !coverage.usedUp?.includes(resourceAbilityKey(option.optionId)) &&
@@ -535,7 +536,14 @@ class Ledger {
     if (!coverage) return this.complete(false);
     const pool =
       payment.length > 0
-        ? priceOrNull(this.ctx, playerId, payment, this.playing(), coverage.payingFor, new Set(coverage.taken))
+        ? priceOrNull(
+            this.ctx,
+            playerId,
+            payment,
+            this.playing(),
+            coverage.payingFor,
+            takenAs("other", coverage.taken ?? []),
+          )
         : null;
     const byKeyword = pool ? this.byKeyword(playerId, payment) : {};
     const covers = pool !== null && !this.starvesDiscards(payment) && this.holds(pool, byKeyword);

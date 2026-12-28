@@ -20,6 +20,7 @@ import {
   playRequirement,
   playRestrictionFault,
   priceOrNull,
+  NONE_TAKEN,
 } from "../actions.js";
 import { createCtx } from "../ctx.js";
 import { candidateDefenseBar, type DefenseBar } from "../defense-claim.js";
@@ -303,7 +304,7 @@ function costPayableAs(
     );
   };
   const open = new Set(Object.keys(inPlayPicks).flatMap((slot) => (isOpen(slot) ? (inPlayPicks[slot] ?? []) : [])));
-  const taken = new Set((plan.spentInPlay ?? []).filter((card) => !open.has(card)));
+  const taken = new Map([...(plan.spentInPlay ?? NONE_TAKEN)].filter(([card]) => !open.has(card)));
   // One use of a resource ability pays one amount: only the option for the most it generates counts toward the bound.
   // "Spend 3 Focus resources →" (`AbilityCost.resourcesWithKeyword`, #1169): only those sources count.
   const sources = keywordCostSources(

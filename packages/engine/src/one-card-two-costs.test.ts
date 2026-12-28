@@ -237,6 +237,60 @@ const BURNER = stubSupport({
   keywords: [{ name: "uses", count: 2, counterType: "fuel" }],
   abilities: [FUEL_RESOURCE.ref],
 });
+/** Resourceful's shape: "Resource: Discard this card → generate a [wild] resource." Its name is the Scrap's pick. */
+const FLARE_RESOURCE = stubAbility(
+  "flare.resource",
+  def({
+    trigger: { kind: "resource" },
+    cost: { discardSelf: true },
+    generates: { kind: "amount", resource: "wild", amount: one },
+    effects: [],
+  }),
+);
+const FLARE = { ...stubSupport({ id: "flare", cost: 0, abilities: [FLARE_RESOURCE.ref] }), name: "burner" };
+/** "Action: Exhaust a burner you control and spend 1 resource → …". */
+const KINDLE_ACTION = stubAbility(
+  "kindle.action",
+  def({
+    trigger: { kind: "action" },
+    cost: {
+      exhaustCards: { slot: "burner", query: { controller: "you", name: "burner" }, min: 1, max: 1 },
+      resources: 1,
+    },
+    effects: [mark],
+  }),
+);
+const KINDLE = stubSupport({ id: "kindle", cost: 0, abilities: [KINDLE_ACTION.ref] });
+/** "Discard a support named self-pay and spend 1 resource → …", as an Action and as a Response to a thwart. */
+const salvageCost: AbilityCost = {
+  discardCards: { slot: "scrapped", query: { controller: "you", name: "self-pay" }, min: 1, max: 1 },
+  resources: 1,
+};
+const SALVAGE_ACTION = stubAbility(
+  "salvage.action",
+  def({ trigger: { kind: "action" }, cost: salvageCost, effects: [mark] }),
+);
+const SALVAGE = stubSupport({ id: "salvage", cost: 0, abilities: [SALVAGE_ACTION.ref] });
+const RECLAIM_RESPONSE = stubAbility(
+  "reclaim.response",
+  def({
+    trigger: { kind: "response", forced: false, on: { on: "thwart", playerIs: "controller" } },
+    cost: salvageCost,
+    effects: [mark],
+  }),
+);
+const RECLAIM = stubSupport({ id: "reclaim", cost: 0, abilities: [RECLAIM_RESPONSE.ref] });
+/** "Interrupt: When you play a card, exhaust this → reduce its cost by 1." */
+const COUPON_INTERRUPT = stubAbility(
+  "coupon.interrupt",
+  def({
+    trigger: { kind: "constant" },
+    cost: { exhaustSelf: true },
+    playCostReduction: { amount: 1 },
+    effects: [],
+  }),
+);
+const COUPON = stubSupport({ id: "coupon", cost: 0, abilities: [COUPON_INTERRUPT.ref] });
 /** "Action: Either exhaust a gem you control or take 1 damage, and spend [physical] → …". */
 const SWITCH_ACTION = stubAbility(
   "switch.action",
@@ -305,6 +359,11 @@ const deps: EngineDeps = depsOf(
   ROPED,
   FUEL_RESOURCE,
   SCRAP_ACTION,
+  FLARE_RESOURCE,
+  KINDLE_ACTION,
+  SALVAGE_ACTION,
+  RECLAIM_RESPONSE,
+  COUPON_INTERRUPT,
   RED,
   PALE,
   CHEAP_ACTION,
@@ -324,6 +383,11 @@ const SUPPORTS = [
   SELF_PAY,
   DISCOUNT,
   BURNER,
+  FLARE,
+  KINDLE,
+  SALVAGE,
+  RECLAIM,
+  COUPON,
   SWITCH,
   CUFFS,
   CHAINS,
@@ -549,6 +613,77 @@ describe("an event that discards the card whose counter pays for it", () => {
   });
 });
 
+describe("an event that discards the card whose own discard pays for it", () => {
+  it("is refused and not listed: it leaves play once", () => {
+    const t = table(LEAD, false, { card: SCRAP, resource: FLARE });
+    const pay: Payment = { ability: { instanceId: t.winch, abilityId: FLARE_RESOURCE.ref.id } };
+    const play: Command = {
+      type: "playCard",
+      playerId: P1,
+      cardInstanceId: t.card!,
+      payment: [pay],
+      attachToInstanceId: null,
+    };
+    expect(refusal(t, play)).toMatch(/two costs/);
+    expect(legalFor(t, (a) => a.kind === "playCard" && a.instanceId === t.card)).toBeUndefined();
+  });
+});
+
+describe("a card exhausted for a resource and discarded for the cost it pays", () => {
+  const inPlay = (t: Table, id: string): InstanceId =>
+    Object.values(t.state.instances).find((i) => i.cardId === id && i.controllerId === P1)!.instanceId;
+  const timesDiscarded = (state: GameState, id: InstanceId): number =>
+    mustPlayer(state, P1).discard.filter((card) => card === id).length;
+
+  it("pays for an Action, which is listed with it", () => {
+    const t = table(LEAD, false, { resource: SELF_PAY, extra: [SALVAGE] });
+    const salvage = legalFor(t, (a) => a.kind === "useAbility" && a.instanceId === inPlay(t, SALVAGE.id));
+    const { state } = run(t, salvage!.example);
+    expect([done(state), timesDiscarded(state, t.winch)]).toEqual([1, 1]);
+  });
+
+  it("pays for a Response, whose payment offers it", () => {
+    const t = table(LEAD, false, { resource: SELF_PAY, extra: [RECLAIM] });
+    const scheme = t.state.mainScheme.instanceId;
+    const instances = { ...t.state.instances, [scheme]: { ...mustInstance(t.state, scheme), threat: 5 } };
+    const { payments, state } = run(
+      { ...t, state: { ...t.state, instances } },
+      { type: "basicThwart", playerId: P1, thwarterInstanceId: heroOf(t), schemeInstanceId: scheme },
+    );
+    expect(payments).toEqual([[`ability:${t.winch}:${SELF_PAY_RESOURCE.ref.id}`]]);
+    expect([done(state), timesDiscarded(state, t.winch)]).toEqual([1, 1]);
+  });
+
+  it.each([1, 2])("is discarded once with a cost reduction beside it, from %i counters", (fuel) => {
+    const t = table(LEAD, false, { card: SCRAP, resource: BURNER, extra: [COUPON] });
+    const burner = { ...mustInstance(t.state, t.winch), counters: { fuel } };
+    const fueled = { ...t, state: { ...t.state, instances: { ...t.state.instances, [t.winch]: burner } } };
+    const { state } = run(fueled, {
+      type: "playCard",
+      playerId: P1,
+      cardInstanceId: t.card!,
+      payment: [{ ability: { instanceId: t.winch, abilityId: FUEL_RESOURCE.ref.id } }],
+      attachToInstanceId: null,
+      costReductionAbilities: [{ instanceId: inPlay(t, COUPON.id), abilityId: COUPON_INTERRUPT.ref.id as never }],
+    });
+    expect([done(state), timesDiscarded(state, t.winch)]).toEqual([1, 1]);
+  });
+
+  it("cannot be discarded for the resource when the cost exhausts it", () => {
+    const t = table(LEAD, false, { resource: FLARE, extra: [KINDLE] });
+    const kindle = inPlay(t, KINDLE.id);
+    const command: Command = {
+      type: "useAbility",
+      playerId: P1,
+      cardInstanceId: kindle,
+      abilityId: KINDLE_ACTION.ref.id,
+      payment: [{ ability: { instanceId: t.winch, abilityId: FLARE_RESOURCE.ref.id } }],
+    };
+    expect(refusal(t, command)).toMatch(/two costs/);
+    expect(legalFor(t, (a) => a.kind === "useAbility" && a.instanceId === kindle)).toBeUndefined();
+  });
+});
+
 describe("an either/or cost whose command names no branch", () => {
   it("takes the branch that leaves the card paying for it alone", () => {
     const t = table(LEAD, false, { resource: SWITCH, extra: [RUBY] });
@@ -569,7 +704,8 @@ describe("an either/or cost whose command names no branch", () => {
 });
 
 describe("a play cost reduction that discards a card", () => {
-  it("cannot discard the support that exhausts to pay for the play", () => {
+  // Exhausted for the resource and discarded for the reduction (`paysTwice`; the owner's reading, 2026-12-28).
+  it("may discard the support that exhausts to pay for the play", () => {
     const t = table(LEAD, true, { card: CHEAP, resource: SELF_PAY, extra: [DISCOUNT] });
     const discount = Object.values(t.state.instances).find((i) => i.cardId === DISCOUNT.id && i.controllerId === P1)!;
     const play = (payment: readonly Payment[], reduced: boolean): Command => ({
@@ -587,7 +723,9 @@ describe("a play cost reduction that discards a card", () => {
         : {}),
     });
     const selfPay: Payment = { ability: { instanceId: t.winch, abilityId: SELF_PAY_RESOURCE.ref.id } };
-    expect(refusal(t, play([selfPay], true))).toMatch(/two costs/);
+    const { state } = run(t, play([selfPay], true));
+    expect(done(state)).toBe(1);
+    expect(mustPlayer(state, P1).discard).toEqual(expect.arrayContaining([t.winch, t.card]));
     expect(refusal(t, play([selfPay], false))).toMatch(/Needs 2/);
   });
 });

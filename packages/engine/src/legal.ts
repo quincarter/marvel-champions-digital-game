@@ -42,6 +42,7 @@ import {
   minimumChosenX,
   payableCostX,
   PRINTED_X_VAR,
+  anyPaysTwice,
   cardsResourceUseTakes,
   mostFromEachHandCard,
   whenSpentCostSize,
@@ -68,6 +69,12 @@ import {
   paymentMayGiveStatus,
   paymentStatusPayers,
   repeatsWithNewPicks,
+  type CostTake,
+  type TakenCards,
+  NONE_TAKEN,
+  takenAs,
+  cardsTakenBy,
+  paysTwice,
 } from "./actions.js";
 import { statusCostDemands } from "./given-statuses-cost.js";
 import {
@@ -97,7 +104,6 @@ import {
   DELEGABLE_COST_PARTS,
   type DelegableCostPart,
   type Payment,
-  type ResourceAbilityUse,
 } from "./commands.js";
 import { createCtx, perilBarsTrigger, type Ctx } from "./ctx.js";
 import { areaCostReductionFor } from "./effects.js";
@@ -590,7 +596,7 @@ function spendOrder(
   /** `paymentOptions` for `playerId` and `payingFor` as payments, when the caller has them already. */
   listed?: readonly Payment[],
   /** The cards in play the action's own cost takes, which cannot pay for it too (`priceOf`). */
-  taken: ReadonlySet<InstanceId> = NO_RESERVED,
+  taken: TakenCards = NONE_TAKEN,
 ): readonly Payment[] {
   const payments = listed ?? paymentsListed(createCtx(state, deps), playerId, payingFor, taken);
   // One use of a resource ability pays one amount: the option for the most it generates (`isAlternativeAmount`).
@@ -626,7 +632,7 @@ const paymentsListed = (
   ctx: Ctx,
   playerId: PlayerId,
   payingFor: InstanceId | null,
-  taken: ReadonlySet<InstanceId>,
+  taken: TakenCards,
 ): readonly Payment[] =>
   paymentsFromOptionIds(paymentOptions(ctx, playerId, null, payingFor, false, taken).map((o) => o.optionId));
 
@@ -840,7 +846,7 @@ function walletsWithWhenSpent(
   reserved: ReadonlySet<InstanceId>,
   payingFor: InstanceId | null,
   spend: readonly Payment[],
-  taken: ReadonlySet<InstanceId> = NO_RESERVED,
+  taken: TakenCards = NONE_TAKEN,
 ): readonly (readonly Payment[])[] {
   const ctx = createCtx(state, deps);
   const listed = paymentsListed(ctx, playerId, payingFor, taken);
@@ -897,11 +903,11 @@ function walletsByTaken(
   playerId: PlayerId,
   payingFor: InstanceId,
   cost: AbilityCost | undefined,
-  walletsWithout: (taken: ReadonlySet<InstanceId>) => Wallets,
+  walletsWithout: (taken: TakenCards) => Wallets,
 ): WalletsByVariant {
   let payable: ReadonlySet<InstanceId> | undefined;
   const cardsPaymentsTake = (): ReadonlySet<InstanceId> => {
-    const uses = paymentsListed(createCtx(state, deps), playerId, payingFor, NO_RESERVED).flatMap((payment) =>
+    const uses = paymentsListed(createCtx(state, deps), playerId, payingFor, NONE_TAKEN).flatMap((payment) =>
       "ability" in payment
         ? [payment.ability]
         : payment.whenSpent
@@ -909,31 +915,40 @@ function walletsByTaken(
           : [],
     );
     return new Set(
-      uses.flatMap((use) =>
-        cardsResourceUseTakes(state, deps, use, resourceSpender(state, deps, use.instanceId, use.abilityId, playerId)),
-      ),
+      uses.flatMap((use) => [
+        ...cardsResourceUseTakes(
+          state,
+          deps,
+          use,
+          resourceSpender(state, deps, use.instanceId, use.abilityId, playerId),
+        ).keys(),
+      ]),
     );
   };
-  const clashes = new Map<Variant, readonly InstanceId[]>();
+  const clashes = new Map<Variant, TakenCards>();
   /** The cards `variant`'s cost takes that some payment could take too. */
-  const clashingIn = (variant: Variant): readonly InstanceId[] => {
+  const clashingIn = (variant: Variant): TakenCards => {
     const known = clashes.get(variant);
     if (known) return known;
     const takes = cardsCommandTakes(state, deps, playerId, payingFor, cost, variant.build([]));
-    const clashing = takes.length === 0 ? [] : takes.filter((id) => (payable ??= cardsPaymentsTake()).has(id)).sort();
+    const clashing: TakenCards = new Map(
+      [...takes]
+        .filter(([id]) => (payable ??= cardsPaymentsTake()).has(id))
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    );
     clashes.set(variant, clashing);
     return clashing;
   };
   const built = new Map<string, Wallets>();
   const walletsFor = (variant: Variant): Wallets => {
     const clashing = clashingIn(variant);
-    const key = clashing.join();
-    const wallets = built.get(key) ?? walletsWithout(new Set(clashing));
+    const key = [...clashing].join();
+    const wallets = built.get(key) ?? walletsWithout(clashing);
     built.set(key, wallets);
     return wallets;
   };
   const othersOf = (variant: Variant): readonly Variant[] => {
-    if (!cost || !payable || clashingIn(variant).length === 0) return [];
+    if (!cost || !payable || clashingIn(variant).size === 0) return [];
     return variantsSparing(state, deps, playerId, payingFor, cost, variant, sparedSets([...payable]));
   };
   return { walletsFor, othersOf };
@@ -1011,12 +1026,12 @@ function cardsCommandTakes(
   source: InstanceId,
   cost: AbilityCost | undefined,
   command: Command,
-): readonly InstanceId[] {
-  if (!cost || (command.type !== "playCard" && command.type !== "useAbility")) return [];
+): TakenCards {
+  if (!cost || (command.type !== "playCard" && command.type !== "useAbility")) return NONE_TAKEN;
   const { costChoices, costSelection } = command;
   const x = command.type === "playCard" ? command.x : undefined;
   const plan = planCost(state, deps, source, playerId, cost, costChoices ?? {}, NO_RESERVED, costSelection, null, x);
-  return "requirement" in plan ? (plan.spentInPlay ?? []) : [];
+  return "requirement" in plan ? (plan.spentInPlay ?? NONE_TAKEN) : NONE_TAKEN;
 }
 
 /**
@@ -1141,7 +1156,7 @@ function formChangeWithCost(
   readonly spend: readonly Payment[];
   readonly requirement: ResolvedRequirement | null;
   /** The cards in play the costs take (`priceOf`'s `taken`). */
-  readonly takes: readonly InstanceId[];
+  readonly takes: TakenCards;
   readonly tryWallets: readonly (readonly Payment[])[];
   readonly build: (payment: readonly Payment[]) => Command;
 } | null {
@@ -1152,12 +1167,12 @@ function formChangeWithCost(
     costs.flatMap(({ sourceInstanceId, cost }) => discardPicks(state, deps, playerId, sourceInstanceId, cost));
   const costChoices = mergeChoices(picks.length > 0 ? { discard: picks } : undefined, given);
   const reserved = new Set([...picks, ...held]);
-  const taken = new Set<InstanceId>();
+  const taken = new Map<InstanceId, CostTake>();
   let requirement: ResolvedRequirement | null = combineRequirements(0, 0);
   for (const { sourceInstanceId, cost } of costs) {
     const plan = planCost(state, deps, sourceInstanceId, playerId, cost, costChoices ?? {}, NO_RESERVED);
     requirement = requirement && "requirement" in plan ? combineRequirements(requirement, plan.requirement) : null;
-    for (const id of "requirement" in plan ? (plan.spentInPlay ?? []) : []) taken.add(id);
+    for (const [id, how] of "requirement" in plan ? (plan.spentInPlay ?? NONE_TAKEN) : NONE_TAKEN) taken.set(id, how);
   }
   const spend = spendOrder(state, deps, playerId, reserved, null, undefined, taken);
   const total = requirement ? requirementTotal(requirement) : 0;
@@ -1171,7 +1186,7 @@ function formChangeWithCost(
     reserved,
     spend,
     requirement,
-    takes: [...taken],
+    takes: taken,
     tryWallets: [...exact, ...walletsWithWhenSpent(state, deps, playerId, reserved, null, spend, taken)],
     build: (payment) => ({
       type: "changeForm",
@@ -1203,7 +1218,7 @@ function basicPowerWithCost(
   readonly reserved: ReadonlySet<InstanceId>;
   readonly requirement: ResolvedRequirement;
   /** The cards in play the power's costs take, the character included (`priceOf`'s `taken`). */
-  readonly takes: readonly InstanceId[];
+  readonly takes: TakenCards;
   readonly tryWallets: readonly (readonly Payment[])[];
 } | null {
   const power = action.kind === "basicAttack" ? "attack" : "thwart";
@@ -1217,14 +1232,14 @@ function basicPowerWithCost(
   if (total === 0) return null;
   const reserved = new Set(picks);
   // The character exhausts to use the power, so it cannot be exhausted to pay for it too.
-  const taken = new Set([character, ...needs.takes]);
+  const taken = cardsTakenBy({ spentInPlay: needs.takes }, takenAs("exhausts", [character]));
   const spend = spendOrder(state, deps, playerId, reserved, null, undefined, taken);
   const exact = chosenSizeWallets(state, deps, playerId, spend, { min: total, max: total }, null, FORM_CHANGE_WALLETS);
   return {
     costChoices,
     reserved,
     requirement: needs.requirement,
-    takes: [...taken],
+    takes: taken,
     tryWallets: [...exact, ...walletsWithWhenSpent(state, deps, playerId, reserved, null, spend, taken)],
   };
 }
@@ -3567,7 +3582,7 @@ interface Payable {
   /** Hand cards the cost has already claimed (a "discard N cards" cost), so they cannot also pay. */
   readonly reserved: ReadonlySet<InstanceId>;
   /** The cards in play the action's own cost takes: exhausting one for a resource would pay two costs with it. */
-  readonly takes: readonly InstanceId[];
+  readonly takes: TakenCards;
   /** What the resources are being spent on, for "while paying for an [aspect] card". */
   readonly payingFor: InstanceId | null;
   /** Null when the engine refuses the cost as configured; `tryPayment` then says why. */
@@ -3720,7 +3735,7 @@ function payableFor(
       }),
       excludeInstanceId: id,
       reserved: new Set([id, ...picks]),
-      takes: planned?.spentInPlay ?? [],
+      takes: planned?.spentInPlay ?? NONE_TAKEN,
       payingFor: planned?.payingFor ?? id,
       requirement,
       spendable: isSpendable(requirement, cost),
@@ -3752,7 +3767,7 @@ function payableFor(
       excludeInstanceId: null,
       // The ability's own card is not offered to pay for it (`evaluateAbility`).
       reserved: new Set([instanceId, ...picks]),
-      takes: planned?.spentInPlay ?? [],
+      takes: planned?.spentInPlay ?? NONE_TAKEN,
       payingFor: planned?.payingFor ?? instanceId,
       requirement: planned?.requirement ?? null,
       spendable: isSpendable(planned?.requirement ?? null, cost),
@@ -3838,9 +3853,9 @@ function mentionsOverpaid(value: unknown): boolean {
   return Object.values(record).some(mentionsOverpaid);
 }
 
-/** A pick without the cards something else already takes. */
-function withoutTaken(pick: CardSetPick, taken: (id: InstanceId) => boolean): CardSetPick {
-  const candidates = pick.candidates.filter((id) => !taken(id));
+/** A pick of cards to exhaust (`cardSetPickOf`) without those the cost paid for already takes. */
+function withoutTaken(pick: CardSetPick, taken: TakenCards): CardSetPick {
+  const candidates = pick.candidates.filter((id) => !paysTwice(taken, id, "exhausts"));
   return { ...pick, candidates, max: Math.min(pick.max, candidates.length) };
 }
 
@@ -3861,10 +3876,7 @@ function sourcesOf(
   // Cards the cost already takes (Nebula's Ship exhausts the Milano): a resource ability that takes one as well is not
   // offered (RRG 1.8 "Cost", p. 13: one card cannot pay two parts of a cost). One that doesn't still is: Peter Parker's
   // Scientist pays for a cost that exhausts him.
-  const claimed = new Set(payable.takes);
-  const taken = (id: InstanceId): boolean => claimed.has(id);
-  const paysTwice = (use: ResourceAbilityUse, spender: PlayerId): boolean =>
-    claimed.size > 0 && cardsResourceUseTakes(state, deps, use, spender).some(taken);
+  const taken = payable.takes;
   // "Treat the next card you spend as if it has double the resources" (`RuleSpec doubleNextCardSpent`): a waiting grant
   // doubles one card of the payment, whichever is spent first (`doubledSpentCard`), so a source's `pool` is its plain
   // value and `doubledPool` the value it has as that card. Which one it is follows the picks (`doubledPaymentSource`).
@@ -3926,7 +3938,7 @@ function sourcesOf(
         ...(amounts ? { costSelection: amounts } : {}),
       };
       const takes = cardsResourceUseTakes(state, deps, use, holder);
-      if (paysTwice(use, holder)) return [];
+      if (anyPaysTwice(taken, takes)) return [];
       const hand = handCardResources(state, deps, spending.fromHand, holder, payable.payingFor);
       const generated = paidForMultiplied(
         state,
@@ -3945,7 +3957,7 @@ function sourcesOf(
           // Only the card's own resources double; what its ability generates is not the card's (`priceOf`).
           ...doubledPoolOf(spending.fromHand, hand, generated),
           spendsHandCard: true,
-          ...(takes.length > 0 ? { takes } : {}),
+          ...(takes.size > 0 ? { takes: [...takes.keys()] } : {}),
           ...(chosen ? { costChoices: chosen } : {}),
           ...(pick ? { pick } : {}),
           ...(amounts ? { costSelection: amounts } : {}),
@@ -3963,7 +3975,7 @@ function sourcesOf(
       ...(costSelection ? { costSelection } : {}),
     };
     const takes = cardsResourceUseTakes(state, deps, ability, spender);
-    if (paysTwice(ability, spender)) return [];
+    if (anyPaysTwice(taken, takes)) return [];
     const all = option.picksMany ? pickOf(option.ref.instanceId, option.ref.abilityId, spender) : undefined;
     const pick = all && withoutTaken(all, taken);
     return [
@@ -3979,7 +3991,7 @@ function sourcesOf(
           resourceAbilityGenerates(state, deps, ability, spender, topOf(spender), payable.payingFor),
           spender,
         ),
-        ...(takes.length > 0 ? { takes } : {}),
+        ...(takes.size > 0 ? { takes: [...takes.keys()] } : {}),
         ...(costChoices ? { costChoices } : {}),
         ...(costSelection ? { costSelection } : {}),
         ...(deps.abilities[option.ref.abilityId]?.overpayOnly ? { overpayOnly: true as const } : {}),
@@ -4015,7 +4027,7 @@ export function paymentFor(
   // once the sources are known).
   if (!payable.spendable && action.kind !== "playCard") return null;
   const ctx = createCtx(state, deps);
-  const taken = new Set(payable.takes);
+  const taken = payable.takes;
   const sources = paymentOptions(ctx, playerId, payable.excludeInstanceId, payable.payingFor, false, taken).flatMap(
     sourcesOf(state, deps, playerId, payable),
   );

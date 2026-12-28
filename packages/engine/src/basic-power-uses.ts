@@ -21,6 +21,10 @@ import {
   isPriceFault,
   planCost,
   resourceVars,
+  type TakenCards,
+  NONE_TAKEN,
+  takenAs,
+  cardsTakenBy,
 } from "./actions.js";
 import type { Command } from "./commands.js";
 import { consequentialAmountOf } from "./consequential-amount.js";
@@ -272,7 +276,7 @@ export interface BasicPowerCostNeeds {
   /** The player picks the cards to discard: the cost has such a part with a minimum or a `combined` threshold. */
   readonly asksDiscard: boolean;
   /** The cards in play the cost takes (`CostPlan.spentInPlay`), besides the character exhausting for the power. */
-  readonly takes: readonly InstanceId[];
+  readonly takes: TakenCards;
 }
 
 /**
@@ -312,7 +316,7 @@ export function basicPowerCostNeeds(
     requirement: ruled ? combineRequirements(plan.requirement, ruled.resources) : plan.requirement,
     ...(picks ? { discard: picks } : {}),
     asksDiscard: part !== undefined && (part.min > 0 || part.combined !== undefined),
-    takes: plan.spentInPlay ?? [],
+    takes: plan.spentInPlay ?? NONE_TAKEN,
   };
 }
 
@@ -346,7 +350,10 @@ function declarable(
     const shaped = (pool: ResourcePool): boolean =>
       satisfies(pool, requirement) && !isPriceFault(resourceVars(pool, cost, requirement));
     const held = withoutInHand(state, needs.discard ?? []);
-    const taken = new Set([...needs.takes, ...(terms.withoutExhausting ? [] : [use.characterInstanceId])]);
+    const taken = cardsTakenBy(
+      { spentInPlay: needs.takes },
+      takenAs("exhausts", terms.withoutExhausting ? [] : [use.characterInstanceId]),
+    );
     if (!canPaySpend(held, deps, playerId, requirement, 0, null, shaped, null, true, taken)) return false;
     by = { ...terms, instructed: true, assumeCostPaid: true };
   }

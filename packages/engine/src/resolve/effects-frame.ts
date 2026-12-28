@@ -46,6 +46,10 @@ import {
   type ActionTiming,
   type PlayFromZone,
   useAbility,
+  type CostTake,
+  type TakenCards,
+  NONE_TAKEN,
+  takenAs,
 } from "../actions.js";
 import {
   canPayFormChangeCosts,
@@ -2435,15 +2439,15 @@ function formChangeCostAsked(
   ctx: Ctx,
   playerId: PlayerId,
   costs: readonly FormChangeCost[],
-): { readonly requirement: ResolvedRequirement; readonly sameType?: number; readonly taken: ReadonlySet<InstanceId> } {
-  const taken = new Set<InstanceId>();
+): { readonly requirement: ResolvedRequirement; readonly sameType?: number; readonly taken: TakenCards } {
+  const taken = new Map<InstanceId, CostTake>();
   let requirement = combineRequirements(0, 0);
   const sameTypes: number[] = [];
   for (const { sourceInstanceId, cost } of costs) {
     const planned = planCost(ctx.state, ctx.deps, sourceInstanceId, playerId, cost, {}, new Set());
     if (isFault(planned)) continue;
     requirement = combineRequirements(requirement, planned.requirement);
-    for (const id of planned.spentInPlay ?? []) taken.add(id);
+    for (const [id, how] of planned.spentInPlay ?? NONE_TAKEN) taken.set(id, how);
     if ((planned.cost ?? cost).sameResourceType) sameTypes.push(requirementTotal(planned.requirement));
   }
   const sameType = sameTypes.length === 1 ? sameTypes[0] : undefined;
@@ -3603,7 +3607,7 @@ function executeForEachCard(
 function requiredSpendPayable(ctx: Ctx, effect: EffectSpec, context: EffectContext): boolean {
   if (effect.kind !== "spendResources" || effect.required !== true) return true;
   const [playerId] = resolvePlayers(ctx.state, effect.player, context);
-  const taken = new Set(effect.taken);
+  const taken = takenAs("other", effect.taken ?? []);
   const { resources, distinctTypes = 0 } = effect;
   return (
     !playerId ||
@@ -4257,7 +4261,7 @@ function executeSpendResources(
       cursor: frame.cursor + 1,
       vars: { ...frame.vars, [`${effect.bind}.made`]: paid ? 1 : 0 },
     });
-  const taken = new Set(effect.taken ?? []);
+  const taken = takenAs("other", effect.taken ?? []);
   if (frame.answer === null) {
     const options = playerId
       ? paymentSheetOptions(ctx, playerId, null, null, taken).filter(

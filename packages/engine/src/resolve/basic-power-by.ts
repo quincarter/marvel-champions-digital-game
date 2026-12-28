@@ -40,6 +40,8 @@ import {
   handCardOfOptionId,
   paymentSheetOptions,
   paymentsFromOptionIds,
+  takenAs,
+  cardsTakenBy,
 } from "../actions.js";
 import {
   basicPowerCommand,
@@ -395,7 +397,10 @@ export function executeBasicPowerBy(
     // A card picked to be discarded is not also spent.
     const kept = new Set(needs.discard ?? []);
     // The character exhausts to use the power, unless the effect says otherwise, so it does not exhaust to pay too.
-    const taken = new Set([...needs.takes, ...(terms.withoutExhausting ? [] : [character])]);
+    const taken = cardsTakenBy(
+      { spentInPlay: needs.takes },
+      takenAs("exhausts", terms.withoutExhausting ? [] : [character]),
+    );
     const options = paymentSheetOptions(ctx, playerId, null, null, taken).filter((option) => {
       const card = handCardOfOptionId(option.optionId);
       return card === null || !kept.has(card);

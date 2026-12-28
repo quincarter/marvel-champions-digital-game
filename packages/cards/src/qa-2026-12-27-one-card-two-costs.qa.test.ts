@@ -4,6 +4,9 @@
  * Organizational Support (50014) exhausts allies and supports as it is spent. The card or character whose own cost is
  * being paid could be one of them, so one exhaust paid twice.
  *
+ * Exhausting a card for one cost and discarding it for another are different things, so both are allowed: no source
+ * settles it, and that is the owner's reading (2026-12-28, issue #1749).
+ *
  * Sources:
  * - RRG 1.8 "Cost" (p. 13): the parts of a cost are paid simultaneously. "Exhausted" (p. 19): "An exhausted card cannot
  *   be exhausted again until it" is readied.
@@ -16,6 +19,7 @@
 import { cardId } from "@mc/content";
 import {
   activeEncounterDeck,
+  activeVillain,
   applyCommand,
   legalActions,
   paymentFor,
@@ -38,6 +42,9 @@ const FALCON = "03011"; // ally, AERIAL and AVENGER
 const SIRYN = "42012"; // ally, AERIAL and X-FORCE
 const CLARITY = "31029"; // exhaust this and deal 1 damage to attached character → [wild]
 const QUICK_QUIP = "52034"; // cost 2; deal 1 damage to a Web-Warrior you control →
+
+const HARD_CALL = "50006"; // cost 2; discard a S.H.I.E.L.D. support you control → deal its printed cost as damage
+const SUPPORT_STAFF = "50008"; // S.H.I.E.L.D. support, cost 1: exhaust and remove 1 staff counter → [wild]
 
 const spending = (org: InstanceId, exhausted: readonly InstanceId[]): Payment => ({
   fromHand: org,
@@ -209,5 +216,27 @@ describe("one character damaged for one cost and used for another", () => {
     const played = drive(state, command);
     if (after === null) expect(played.state.outcome).toBeTruthy();
     else expect(inst(played.state, hero).damage).toBe(damage + after);
+  });
+});
+
+describe("The Hard Call discarding the Support Staff that helps pay for it", () => {
+  // With 1 staff counter left, paying removes the last one, which discards the support by itself.
+  it.each([3, 1])("is listed, offered and played with %i staff counters", (staff) => {
+    const put = intoPlay(withTrait(rhino(), "S.H.I.E.L.D."), SUPPORT_STAFF);
+    const { state, ids } = handOf(patchInstance(put.state, put.id, { counters: { staff } }), HARD_CALL, CLOAK);
+    const [call, other] = ids as [InstanceId, InstanceId];
+    // Cloak alone is 1 of the 2 resources, so only Support Staff can pay the rest.
+    expect(refusal(state, play(P1, call, [other]))).toMatch(/Needs 2/);
+    const example = legalFor(state, call)?.example;
+    expect(example && refusal(state, example)).toBe("");
+    const query = paymentFor(state, P1, { kind: "playCard", instanceId: call }, {}, DEPS);
+    expect(query?.sources.map((s) => s.instanceId).sort()).toEqual([other, put.id].sort());
+
+    const pays: Payment = { ability: { instanceId: put.id, abilityId: "50008.support-staff-resource" as never } };
+    const { state: after, accepted } = drive(state, play(P1, call, [other], { abilities: [pays] }));
+    expect(accepted).toBe(true);
+    expect(playerOf(after, P1).playArea).not.toContain(put.id);
+    expect([...playerOf(after, P1).discard].sort()).toEqual([put.id, call, other].sort());
+    expect(inst(after, activeVillain(after).instanceId).damage).toBe(1);
   });
 });
