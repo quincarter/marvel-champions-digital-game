@@ -397,18 +397,24 @@ function sidesAround(area: Rect, rect: Rect): readonly Rect[] {
   ];
 }
 
+/** How much larger than the card under the pointer a popover beside it must be, or it may cover that card instead. */
+const HOVER_MIN_GROWTH_BESIDE = 1.1;
+
 /**
- * The part of `area` a popover for `card` may use on a screen narrower than a desktop's, where one beside the pointer
- * would cover most of the small card it enlarges: the side of the card with room to draw it largest. The whole area when
- * no side can enlarge it by `HOVER_MIN_GROWTH` (a picture that fills most of a small window).
+ * The part of `area` a popover for the picture at `card` may use on a screen narrower than a desktop's, where one beside
+ * the pointer would cover most of the small card it enlarges: the side of the picture with room to draw it largest. The
+ * whole area when no side can enlarge it (a picture that fills most of a small window).
  */
 export function hoverRoomOffCard(area: Rect, card: Rect): Rect {
   const shown = clipHoverRect(card, area);
   if (!shown) return area;
-  const growth = (side: Rect): number =>
-    Math.min((side.width - HOVER_MARGIN * 2) / card.width, (side.height - HOVER_MARGIN * 2) / card.height);
-  const best = sidesAround(area, shown).reduce((a, b) => (growth(b) > growth(a) ? b : a));
-  return growth(best) >= HOVER_MIN_GROWTH ? best : area;
+  // A picture much wider than a sideways card is a panel (a hero's numbers), whose popover is an upright card.
+  const drawn = card.width / Math.max(1, card.height);
+  const shape = drawn > 1 && drawn < 1.6 ? 7 / 5 : 5 / 7;
+  const longSide = (width: number, height: number): number => Math.min(width, height * shape) / Math.min(1, shape);
+  const room = (side: Rect): number => longSide(side.width - HOVER_MARGIN * 2, side.height - HOVER_MARGIN * 2);
+  const best = sidesAround(area, shown).reduce((a, b) => (room(b) > room(a) ? b : a));
+  return room(best) >= longSide(card.width, card.height) * HOVER_MIN_GROWTH_BESIDE ? best : area;
 }
 
 /**

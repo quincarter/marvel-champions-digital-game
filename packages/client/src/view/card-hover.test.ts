@@ -148,6 +148,12 @@ describe("hoverRoomOffCard", () => {
           }
   });
 
+  test("a wide hero panel's upright card goes beside it on a short screen, where it is drawn largest", () => {
+    const area = { x: 0, y: 0, width: 960, height: 540 };
+    const panel = { x: 22, y: 66, width: 261, height: 118 };
+    expect(hoverRoomOffCard(area, panel)).toEqual({ x: 283, y: 0, width: 677, height: 540 });
+  });
+
   test("a picture that fills most of a small window keeps the whole area", () => {
     const area = { x: 0, y: 0, width: 390, height: 844 };
     expect(hoverRoomOffCard(area, { x: 20, y: 200, width: 350, height: 490 })).toBe(area);

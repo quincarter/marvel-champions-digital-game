@@ -939,29 +939,22 @@ export class HoverPreview {
         strip.setWordWrapWidth(Math.max(1, size.width - 20));
       }
       stripHeight = strip.height + 14;
-    } else if (!peekAt && (scheme || hp || iconsHeight > 0) && lines.length === 0) {
-      const room: Rect = { ...area, height: Math.max(1, area.height - meterHeight - iconsHeight - STRIP_GAP) };
-      const fitted = hoverCardSize(drawn, aspect, scale, room);
-      if (fitted.width < size.width) {
-        size = fitted;
-        iconsHeight = icons ? icons.layout(size.width) : 0;
-      }
-    }
-    if (!peekAt && lines.length > 0) {
-      strip = this.scene.add.text(0, 0, lines.join("  ·  "), {
-        ...textStyle({ ...typeRole.body, size: 18, weight: 700 }, surface.paper.hex),
-        wordWrap: { width: Math.max(1, size.width - 20) },
-      });
-      stripHeight = strip.height + 14;
-      const room: Rect = {
-        ...area,
-        height: Math.max(1, area.height - stripHeight - meterHeight - iconsHeight - STRIP_GAP),
-      };
-      const fitted = hoverCardSize(drawn, aspect, scale, room);
-      if (fitted.width < size.width) {
-        size = fitted;
-        strip.setWordWrapWidth(Math.max(1, size.width - 20));
+    } else if (!peekAt && (lines.length > 0 || meterHeight > 0 || iconsHeight > 0)) {
+      if (lines.length > 0) {
+        strip = this.scene.add.text(0, 0, lines.join("  ·  "), {
+          ...textStyle({ ...typeRole.body, size: 18, weight: 700 }, surface.paper.hex),
+          wordWrap: { width: Math.max(1, size.width - 20) },
+        });
         stripHeight = strip.height + 14;
+      }
+      // A narrower card wraps its band taller, which leaves less room for the card: a few rounds settle it.
+      for (let round = 0; round < 4; round++) {
+        const under = stripHeight + meterHeight + iconsHeight + STRIP_GAP;
+        const fitted = hoverCardSize(drawn, aspect, scale, { ...area, height: Math.max(1, area.height - under) });
+        if (fitted.width >= size.width) break;
+        size = fitted;
+        strip?.setWordWrapWidth(Math.max(1, size.width - 20));
+        if (strip) stripHeight = strip.height + 14;
         iconsHeight = icons ? icons.layout(size.width) : 0;
       }
     }
