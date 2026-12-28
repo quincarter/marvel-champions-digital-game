@@ -31,6 +31,7 @@
  */
 import type { Command, GameEvent, GameState, InstanceId, PlayerId, ZoneId } from "@mc/engine";
 import type { BackOutTrailEntry } from "./back-out.js";
+import { t } from "../i18n/translate.js";
 
 /** The commands that start a move of the hero's own; `resolveChoice`s after one belong to it. */
 const MOVE_COMMAND_TYPES: ReadonlySet<Command["type"]> = new Set([
@@ -434,14 +435,24 @@ export type UndoOffer =
    */
   | { readonly kind: "ask"; readonly own?: { readonly target: number } };
 
-/** Says why nothing earlier can be undone, the reason the disabled Undo button shows. */
+/** Says why nothing earlier can be undone, the reason the disabled Undo button shows, in the language that is on. */
 export const UNDO_REASONS = {
-  nothing: "Nothing to undo this turn",
-  revealed: "Can't undo: something was drawn, revealed or random",
-  otherPlayer: "Can't undo another player's move",
-  boundary: "Can't undo past the start of the turn",
+  get nothing(): string {
+    return t("undo.reason.nothing");
+  },
+  get revealed(): string {
+    return t("undo.reason.revealed");
+  },
+  get otherPlayer(): string {
+    return t("undo.reason.otherPlayer");
+  },
+  get boundary(): string {
+    return t("undo.reason.boundary");
+  },
   /** A payment, a choice of cost or target, a sheet: Escape / Cancel closes it, Undo waits. */
-  selecting: "Finish or cancel what you're doing first",
+  get selecting(): string {
+    return t("undo.reason.selecting");
+  },
 } as const;
 
 /**
@@ -502,19 +513,21 @@ export function undoneSummary(command: Command, cardName: (id: InstanceId) => st
   switch (command.type) {
     case "playCard":
     case "useAbility":
-      return `${command.type === "playCard" ? "played" : "used"} ${cardName(command.cardInstanceId)}`;
+      return t(command.type === "playCard" ? "undo.did.played" : "undo.did.used", {
+        card: cardName(command.cardInstanceId),
+      });
     case "basicAttack":
-      return "attack";
+      return t("undo.did.attack");
     case "basicThwart":
-      return "thwart";
+      return t("undo.did.thwart");
     case "basicRecover":
-      return "recover";
+      return t("undo.did.recover");
     case "changeForm":
-      return "change of form";
+      return t("undo.did.changeForm");
     case "endTurn":
-      return "end turn";
+      return t("undo.did.endTurn");
     default:
-      return "last move";
+      return t("undo.did.lastMove");
   }
 }
 

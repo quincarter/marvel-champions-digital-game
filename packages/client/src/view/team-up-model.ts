@@ -25,6 +25,7 @@ import {
 } from "@mc/engine";
 import type { AnyCard } from "@mc/content";
 import { teamUpSlug } from "../art/team-up-art.js";
+import { t } from "../i18n/translate.js";
 
 export interface TeamUpPair {
   /** The two names exactly as the keyword prints them. */
@@ -110,18 +111,16 @@ export function presentTeamUps(game: GameState, pairs: readonly TeamUpPair[]): r
 
 /** The ring's hover label: "Team-Up active: ..." when playable, else just the pair (the blurb on the hero says why not). */
 export function ringLabel(badge: { readonly label: string; readonly playable: boolean }): string {
-  return badge.playable ? `Team-Up active: ${badge.label}` : `Team-Up: ${badge.label}`;
+  return t(badge.playable ? "teamUp.ringActive" : "teamUp.ring", { pair: badge.label });
 }
 
-/** What the yellow blurb on a character that holds a present Team-Up up says. */
-export const TEAM_UP_BLURB = "Team-Up: needs hero form";
-
-/** The same blurb for a chip too narrow for the full sentence on one line (the Other Heroes rows beside an Act button). */
-export const TEAM_UP_BLURB_SHORT = "Team-Up: hero form";
-
-/** The longest blurb that fits on one line: the full sentence if `fits` says so, else the short one. */
+/**
+ * What the yellow blurb on a character that holds a present Team-Up up says: the full sentence if it `fits` on one line,
+ * else the short one, for a narrow chip (the Other Heroes rows beside an Act button).
+ */
 export function teamUpBlurbFor(fits: (text: string) => boolean): string {
-  return fits(TEAM_UP_BLURB) ? TEAM_UP_BLURB : TEAM_UP_BLURB_SHORT;
+  const full = t("teamUp.needsHero");
+  return fits(full) ? full : t("teamUp.needsHeroShort");
 }
 
 /**

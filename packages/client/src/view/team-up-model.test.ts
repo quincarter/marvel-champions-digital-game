@@ -16,8 +16,6 @@ import {
   teamUpWhyNot,
   presentTeamUps,
   ringLabel,
-  TEAM_UP_BLURB,
-  TEAM_UP_BLURB_SHORT,
   teamUpBlurbFor,
   teamUpWaitingSeats,
   teamUpStatus,
@@ -539,7 +537,7 @@ describe("which panels carry the yellow 'needs hero form' blurb", () => {
 
 describe("the blurb's one-line text", () => {
   test("the full sentence when it fits, the short one when it does not", () => {
-    expect(teamUpBlurbFor(() => true)).toBe(TEAM_UP_BLURB);
-    expect(teamUpBlurbFor((text) => text.length < 20)).toBe(TEAM_UP_BLURB_SHORT);
+    expect(teamUpBlurbFor(() => true)).toBe("Team-Up: needs hero form");
+    expect(teamUpBlurbFor((text) => text.length < 20)).toBe("Team-Up: hero form");
   });
 });
