@@ -51,6 +51,16 @@ export type TimedVillainAct = VillainAct & { readonly start: number; readonly hi
 export interface VillainCue {
   readonly name: AnimationSound;
   readonly at: number;
+  /** A defeated card leaving: timed again with it (`liftAfterHits`). */
+  readonly lift?: true;
+}
+
+const liftCue = (at: number): VillainCue => ({ ...heardAt("card-discarded", at), lift: true });
+
+/** `cues` in order, with one sound never started twice at once. */
+function once(cues: readonly VillainCue[]): VillainCue[] {
+  const heard = new Map(cues.map((cue) => [`${cue.name} ${cue.at} ${cue.lift ?? false}`, cue]));
+  return [...heard.values()].sort((a, b) => a.at - b.at);
 }
 
 /** `name` started early enough that its own moment meets `moment` on screen. */
@@ -212,7 +222,11 @@ export function leftBetween(
   });
   const discarded = [...new Set(revealed)].filter(
     (card) =>
-      cardOf(after, card)?.type === "treachery" && !pileOf(before, card) && pileOf(after, card)?.playerId === null,
+      cardOf(after, card)?.type === "treachery" &&
+      !pileOf(before, card) &&
+      // One that goes to the victory display does not fly to the encounter discard.
+      pileOf(after, card)?.playerId === null &&
+      !pileOf(after, card)?.victory,
   );
   return { defeated, discarded };
 }
@@ -295,7 +309,7 @@ export function planVillainMotion(input: VillainMotionInput): VillainMotionPlan 
     for (const gone of input.defeated ?? []) {
       const lift = blow + DEFEAT_AFTER_HIT_MS;
       acts.push({ kind: "defeat", ...gone, start: 0, hit: lift, end: lift + DEFEAT_MS });
-      cues.push(heardAt("card-discarded", lift));
+      cues.push(liftCue(lift));
     }
     const after = said.length > 0 ? DISCARD_AFTER_EFFECT_MS : 0;
     for (const card of input.discarded ?? []) {
@@ -329,7 +343,7 @@ export function planVillainMotion(input: VillainMotionInput): VillainMotionPlan 
   if (acts.length === 0) return null;
   return {
     acts,
-    cues: still ? [] : cues.sort((a, b) => a.at - b.at),
+    cues: still ? [] : once(cues),
     // Only a lunge holds the table as it was: everything else lands as it shows.
     releaseAt: at,
     endAt: Math.max(...acts.map((act) => act.end)),
@@ -407,18 +421,17 @@ export function liftAfterHits(
   sinceHit: (card: InstanceId) => number | null,
 ): VillainMotionPlan {
   let moved = false;
-  const cues = [...plan.cues];
   const acts = plan.acts.map((act) => {
     const since = act.kind === "defeat" ? sinceHit(act.card) : null;
     if (since === null) return act;
     const lift = Math.max(DEFEAT_LEAST_MS, DEFEAT_AFTER_HIT_MS - since);
-    const cue = cues.findIndex((each) => each.name === "card-discarded" && each.at === act.hit);
-    if (cue >= 0) cues[cue] = { name: "card-discarded", at: lift };
     moved = true;
     return { ...act, hit: lift, end: lift + DEFEAT_MS };
   });
   if (!moved) return plan;
-  return { ...plan, acts, cues: cues.sort((a, b) => a.at - b.at), endAt: Math.max(...acts.map((act) => act.end)) };
+  const lifts = acts.flatMap((act) => (act.kind === "defeat" ? [liftCue(act.hit)] : []));
+  const cues = once([...plan.cues.filter((cue) => !cue.lift), ...lifts]);
+  return { ...plan, acts, cues, endAt: Math.max(...acts.map((act) => act.end)) };
 }
 
 /** The defender declared between the reveal cursor at `from` and at `to`; null for none, or an attack left alone. */

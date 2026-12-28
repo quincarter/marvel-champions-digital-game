@@ -502,3 +502,28 @@ describe("where a step's cards go from", () => {
     expect(places([]).has(id("ally"))).toBe(false);
   });
 });
+
+describe("several cards going in one step", () => {
+  const names = (over: Partial<VillainMotionInput>) =>
+    planVillainMotion(input({ activation: null, floats: [], ...over }))!.cues.map((cue) => cue.name);
+  const defeated = [
+    { card: id("ally"), playerId: seat },
+    { card: id("minion"), playerId: null },
+  ];
+
+  it("start each sound once", () => {
+    expect(names({ defeated })).toEqual(["card-discarded"]);
+    const boosts = [
+      { card: id("b1"), enemy: id("rhino") },
+      { card: id("b2"), enemy: id("rhino") },
+    ];
+    expect(names({ boosts })).toEqual(["encounter-dealt"]);
+  });
+
+  it("keeps each lift's sound with its own card when one is timed again", () => {
+    const plan = planVillainMotion(input({ activation: null, floats: [], defeated }))!;
+    const moved = liftAfterHits(plan, (card) => (card === "ally" ? 400 : null));
+    const lifts = moved.acts.map((act) => act.hit).sort((a, b) => a - b);
+    expect(moved.cues.map((cue) => cue.at + animationSoundCueMs(cue.name))).toEqual(lifts);
+  });
+});
