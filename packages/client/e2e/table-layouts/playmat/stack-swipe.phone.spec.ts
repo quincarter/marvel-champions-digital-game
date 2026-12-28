@@ -9,17 +9,13 @@ import { centre, keepLayout, laidOut } from "./helpers.js";
  * or scrolls, wherever the finger lifts.
  */
 
-/** The upgrades' cards under their heading, and the one in front: the only one wider than a strip. */
+/** The upgrades that lie on the table, and the one in front: the only one wider than a strip. */
 async function upgrades(page: Page): Promise<{ readonly front: string; readonly cards: [string, Rect][] }> {
-  const heading = (await focusRect(page, "playGroup:upgrade"))!;
-  const cards = (await stops(page)).filter(
-    ([key, r]) =>
-      key.startsWith("card:") &&
-      r.x >= heading.x - 2 &&
-      r.x + r.width <= heading.x + heading.width + 2 &&
-      r.y >= heading.y + heading.height - 2 &&
-      r.y < heading.y + heading.height + 20,
+  const ids = await gameFacts<string[]>(
+    page,
+    "(s) => s.game.players[0].playArea.filter((i) => s.game.cardPool[s.game.instances[i].cardId].type === 'upgrade')",
   );
+  const cards = (await stops(page)).filter(([key]) => ids.some((id) => key === `card:${id}`));
   const widest = Math.max(...cards.map(([, r]) => r.width));
   // Copies of one card lie on one tile, under one rect: all their ids stand for it.
   const front = cards

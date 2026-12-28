@@ -97,9 +97,18 @@ test("keeps every zone and card on screen as the window changes shape", async ({
       expectOnScreen(page, rect, `${name} at ${at}`);
       zones.set(name, rect);
     }
+    // Upright, the play area is your whole mat: the hero stands inside it, beside the allies (`tiles/hero.ts`).
+    const onMat = (one: string, other: string) =>
+      size.height > size.width && ((one === "me" && other === "playArea") || (one === "playArea" && other === "me"));
     for (const [i, one] of MAT_ZONES.entries())
-      for (const other of MAT_ZONES.slice(i + 1))
+      for (const other of MAT_ZONES.slice(i + 1)) {
+        if (onMat(one, other)) {
+          const [hero, mat] = [zones.get("me")!, zones.get("playArea")!];
+          expect(hero.x >= mat.x - 1 && hero.y >= mat.y - 1 && hero.x + hero.width <= mat.x + mat.width + 1).toBe(true);
+          continue;
+        }
         expect(overlap(zones.get(one)!, zones.get(other)!), `${one} over ${other} at ${at}`).toBe(false);
+      }
     for (const [name, id] of [
       ["the villain", villain],
       ["the hero", hero],

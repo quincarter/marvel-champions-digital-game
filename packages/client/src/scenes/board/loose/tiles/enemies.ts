@@ -13,7 +13,7 @@ import { textStyle } from "../../../../ui/theme.js";
 import { shownName } from "../../../../view/shown-name.js";
 import { appSession } from "../../../../session.js";
 import type { BoardModel, CharacterPanel, VillainPanel } from "../../../../view/board-model.js";
-import { GROUP_GAP, lieOfRects } from "../../../../view/card-group.js";
+import { GROUP_GAP, lieOfRects, smallTableLie } from "../../../../view/card-group.js";
 import { CARD_ASPECT, rectsOverlap, type Rect } from "../../../../view/layout.js";
 import { withoutCaptivesShown } from "../../../../view/loose-captives.js";
 import { minionRects } from "../../../../view/minion-layout.js";
@@ -187,9 +187,22 @@ function drawExtras(
     numbered: false,
     readable: ATTACHED_READ,
     broad: true,
-    // Too narrow for words over it: how many there are stands along the foot.
-    heading: { words, ...(out ? {} : { beside: true }) },
+    // The words read upward only where the place is too low for them over the cards.
+    heading: { words, ...(!out && rect.height < HEADING + LOWEST_TILE ? { beside: true } : {}) },
     sheet: () => openTuckedCards(ctx, ids, t("board.tile.villainCardsTitle")),
+    ...(out
+      ? {}
+      : {
+          lie: (at: Rect, front: number) =>
+            smallTableLie(at, {
+              count: items.length,
+              front,
+              aspect: CARD_ASPECT,
+              numbered: false,
+              readable: ATTACHED_READ,
+              opened: false,
+            }),
+        }),
   });
   if (out || !cards.some(owes)) return;
   const dim = Math.max(...ids.map((id) => tileDim(ctx.controller.selection, id)));

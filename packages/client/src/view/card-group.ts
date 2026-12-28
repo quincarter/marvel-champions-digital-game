@@ -359,7 +359,7 @@ export function gearPlaces<Group extends string>(
 /** The strips of a small table's stack, and what its front card is left at the least (`broadStack`). */
 const BROAD = {
   numbered: { least: 24, most: 58, share: 0.55, front: 62 },
-  plain: { least: 8, most: 26, share: 0.5, front: 30 },
+  plain: { least: 8, most: 26, share: 0.5, front: 26 },
 } as const;
 
 /**

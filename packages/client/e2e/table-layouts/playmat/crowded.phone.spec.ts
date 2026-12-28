@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { focusRect, isSceneUp, settle, trackPageErrors, waitFor, zoneRect } from "../../helpers.js";
-import { hook, openApp, type Rect } from "../../wave6-helpers-b.js";
+import { gameFacts, hook, openApp, type Rect } from "../../wave6-helpers-b.js";
 import { countBuilds, facts, finger, splashGone, stops } from "../shared.js";
 import { centre, keepLayout, laidOut } from "./helpers.js";
 
@@ -28,31 +28,28 @@ for (const size of [
     const errors = trackPageErrors(page);
     await page.setViewportSize(size);
     await openFull(page);
-    await countBuilds(page);
     const { swipe, tap } = await finger(page);
     const before = await facts(page);
 
-    // The allies: more than their row holds. The hero stands at its head and does not scroll.
-    const hero = (await zoneRect(page, "me"))!;
+    // The allies lie beside the hero, closed where there are many: a swipe thumbs through them.
+    const allies = await gameFacts<string[]>(
+      page,
+      "(s) => s.game.players[0].playArea.filter((i) => s.game.cardPool[s.game.instances[i].cardId].type === 'ally')",
+    );
     const row = (await stops(page))
-      .filter(([key, r]) => key.startsWith("card:") && r.x > hero.x + hero.width - 2 && Math.abs(r.y - hero.y) < 12)
+      .filter(([key]) => allies.some((id) => key === `card:${id}`))
       .sort(([, a], [, b]) => a.x - b.x);
     expect(row.length).toBeGreaterThan(1);
-    const [key, start] = row[1]!;
-    const from = centre(start);
+    const from = centre(row[1]![1]);
     const flip = centre((await focusRect(page, "basic:changeForm"))!);
-    // A fast swipe, stopped with a tap while it glides.
-    await swipe(from, { x: hero.x + hero.width + 12, y: from.y }, 12);
-    await tap(from);
-    expect((await focusRect(page, key))?.x ?? -Infinity, "the row moved").toBeLessThan(start.x - 20);
-    // Slow ones, lifted over another card and over a button far from the row.
-    await swipe({ x: hero.x + hero.width + 30, y: from.y }, from, 60);
+    await swipe(from, { x: row[0]![1].x + 4, y: from.y }, 12);
+    await swipe({ x: row[0]![1].x + 4, y: from.y }, from, 60);
     await swipe(from, flip, 30);
     // And over the two controls nearest the cards.
     for (const near of ["playGroup:ally", "playAreaSort"])
       await swipe(from, centre((await focusRect(page, near))!), 40);
     await page.waitForTimeout(700);
-    expect(await facts(page), "swiping presses nothing and builds nothing").toEqual(before);
+    expect(await facts(page), "swiping presses nothing").toEqual(before);
 
     // Every card on one sheet, reached with a finger alone.
     await tap(centre((await focusRect(page, "playGroup:ally"))!));

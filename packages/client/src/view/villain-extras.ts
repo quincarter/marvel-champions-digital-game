@@ -47,7 +47,7 @@ export function villainExtras(
     const slots = groups.reduce((sum, one) => sum + (stacked.has(one.group) ? 1 : one.count), 0);
     // Capped only where nothing but a stack stands there: tiles keep their own widths.
     const narrow = groups.length > 0 && groups.every((one) => stacked.has(one.group));
-    return enemyTiles(rect, enemies, slots, apart, narrow ? widest : undefined);
+    return enemyTiles(rect, enemies, slots, apart, narrow && enemies > 0 ? widest : undefined);
   };
   let tiles = lay();
   const small = tiles.extraTiles.length === 0 || tiles.extraTiles.some((slot) => slot.width < LEAST_EXTRA_TILE);

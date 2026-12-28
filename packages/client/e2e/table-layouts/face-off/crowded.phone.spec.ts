@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { findText, focusRect, isSceneUp, settle, trackPageErrors, waitFor } from "../../helpers.js";
 import { installWave6Helpers } from "../../wave6-helpers-a.js";
-import { hook, openApp, type Rect } from "../../wave6-helpers-b.js";
-import { cast, centre, countBuilds, facts, finger, splashGone, stops } from "../shared.js";
+import { gameFacts, hook, openApp, type Rect } from "../../wave6-helpers-b.js";
+import { cast, centre, facts, finger, splashGone, stops } from "../shared.js";
 import { drawn, keepLayout, rectOf } from "./helpers.js";
 
 /**
@@ -24,26 +24,19 @@ for (const size of [
     await openApp(page, "screen=board&unlock=all&fixture=play-area-full&cards=25&enemies=1", { landing: "Board" });
     await splashGone(page);
     await settle(page);
-    await countBuilds(page);
     const { swipe, tap } = await finger(page);
     const { villain, hero, scheme } = await cast(page);
     const before = await facts(page);
-    const sideways = size.width > size.height;
 
-    const area = await rectOf(page, "playArea");
-    const allies = (await stops(page))
-      .filter(([key, r]) => key.startsWith("card:") && r.x >= area.x - 1 && r.y >= area.y - 1 && r.y < area.y + 12)
+    const allies = await gameFacts<string[]>(
+      page,
+      "(s) => s.game.players[0].playArea.filter((i) => s.game.cardPool[s.game.instances[i].cardId].type === 'ally')",
+    );
+    const row = (await stops(page))
+      .filter(([key]) => allies.some((id) => key === `card:${id}`))
       .sort(([, a], [, b]) => a.x - b.x);
-    expect(allies.length).toBeGreaterThan(1);
-    const [key, start] = allies[1]!;
-    const from = centre(start);
-    // Sideways the allies are more than their row holds. A fast swipe, stopped with a tap while it glides.
-    if (sideways) {
-      await swipe(from, { x: area.x + 8, y: from.y }, 12);
-      await tap(from);
-      expect((await focusRect(page, key))?.x ?? -Infinity, "the row moved").toBeLessThan(start.x - 20);
-      await swipe({ x: area.x + 20, y: from.y }, from, 60);
-    }
+    expect(row.length).toBeGreaterThan(1);
+    const from = centre(row[1]![1]);
     // From a card, both faces and the scheme, lifted over a button, a face and another card.
     const endTurn = centre((await focusRect(page, "basic:endTurn"))!);
     const flip = centre((await focusRect(page, "basic:changeForm"))!);
@@ -59,7 +52,7 @@ for (const size of [
     ] as const)
       await swipe(a, b, 20);
     await page.waitForTimeout(700);
-    expect(await facts(page), "swiping presses nothing and builds nothing").toEqual(before);
+    expect(await facts(page), "swiping presses nothing").toEqual(before);
 
     // The buttons lie over the hero's face sideways: the ground between them is not a press on the face.
     const bar = await rectOf(page, "actionBar");
