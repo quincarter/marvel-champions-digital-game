@@ -3383,6 +3383,8 @@ interface Payable {
   readonly excludeInstanceId: InstanceId | null;
   /** Hand cards the cost has already claimed (a "discard N cards" cost), so they cannot also pay. */
   readonly reserved: ReadonlySet<InstanceId>;
+  /** The ability's own card, when its cost exhausts it: no resource card can exhaust it as well. */
+  readonly exhaustsSelf?: InstanceId;
   /** What the resources are being spent on, for "while paying for an [aspect] card". */
   readonly payingFor: InstanceId | null;
   /** Null when the engine refuses the cost as configured; `tryPayment` then says why. */
@@ -3566,6 +3568,7 @@ function payableFor(
       excludeInstanceId: null,
       // The ability's own card is not offered to pay for it (`evaluateAbility`).
       reserved: new Set([instanceId, ...picks]),
+      ...((planned?.cost ?? cost)?.exhaustSelf ? { exhaustsSelf: instanceId } : {}),
       payingFor: planned?.payingFor ?? instanceId,
       requirement: planned?.requirement ?? null,
       spendable: isSpendable(planned?.requirement ?? null, cost),
@@ -3649,6 +3652,12 @@ function mentionsOverpaid(value: unknown): boolean {
   return Object.values(record).some(mentionsOverpaid);
 }
 
+/** A pick without the cards something else already takes. */
+function withoutTaken(pick: CardSetPick, taken: (id: InstanceId) => boolean): CardSetPick {
+  const candidates = pick.candidates.filter((id) => !taken(id));
+  return { ...pick, candidates, max: Math.min(pick.max, candidates.length) };
+}
+
 /** What each payment option contributes to this cost: a source, or none for a card the cost already claims. */
 function sourcesOf(
   state: GameState,
@@ -3676,6 +3685,8 @@ function sourcesOf(
     const factor = spentCardDoublingFactor(state, deps, playerId, id);
     return factor > 1 ? { doubledPool: addPools(scalePool(hand, factor), rest) } : {};
   };
+  // The cards in play the action's own cost takes: exhausting one for a resource would pay two costs with it.
+  const taken = (id: InstanceId): boolean => claimed.has(id) || id === payable.exhaustsSelf;
   // One ability has a source per set, all with the same pick.
   const picks = new Map<string, CardSetPick | undefined>();
   const pickOf = (id: InstanceId, abilityId: string, spender: PlayerId): CardSetPick | undefined => {
@@ -3718,9 +3729,11 @@ function sourcesOf(
       if (payable.reserved.has(spending.fromHand)) return [];
       // One card to exhaust leaves no choice, so its option names none; the source still says which card it takes.
       const holder = holderOf(spending.fromHand);
-      const pick = pickOf(spending.fromHand, spending.whenSpent.abilityId, holder);
-      const forced = pick?.candidates.length === pick?.min ? pick : undefined;
+      const all = pickOf(spending.fromHand, spending.whenSpent.abilityId, holder);
+      const forced = all?.candidates.length === all?.min ? all : undefined;
       const chosen = spending.whenSpent.costChoices ?? (forced ? { [forced.slot]: forced.candidates } : undefined);
+      if (Object.values(chosen ?? {}).some((ids) => ids.some(taken))) return [];
+      const pick = all && withoutTaken(all, taken);
       const amounts = spending.whenSpent.costSelection;
       const use = {
         instanceId: spending.fromHand,
@@ -3763,7 +3776,9 @@ function sourcesOf(
     const costChoices = use && "ability" in use ? use.ability.costChoices : undefined;
     const costSelection = use && "ability" in use ? use.ability.costSelection : undefined;
     const spender = resourceSpender(state, deps, option.ref.instanceId, option.ref.abilityId, playerId);
-    const pick = option.picksMany ? pickOf(option.ref.instanceId, option.ref.abilityId, spender) : undefined;
+    if (Object.values(costChoices ?? {}).some((ids) => ids.some(taken))) return [];
+    const all = option.picksMany ? pickOf(option.ref.instanceId, option.ref.abilityId, spender) : undefined;
+    const pick = all && withoutTaken(all, taken);
     return [
       {
         optionId: option.optionId,

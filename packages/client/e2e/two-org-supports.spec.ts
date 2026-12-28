@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { focusRect, pressUntil, settle, waitFor } from "./helpers.js";
+import { focusRect, focusedKey, pressUntil, settle, waitFor } from "./helpers.js";
 import { installWave6Helpers } from "./wave6-helpers-a.js";
 import { openApp } from "./wave6-helpers-b.js";
 import { SHOT, boardText, boardUp, bringIntoView, idsOf, payWith, playFromHand, press } from "./x-men-helpers.js";
@@ -27,12 +27,6 @@ const exhaustTiles = (page: Page): Promise<Tile[]> =>
   );
 
 const CARDS = ["50022", "50016", "50008", "50018"];
-
-const focusedKey = (page: Page): Promise<string | null> =>
-  page.evaluate(
-    () =>
-      (window as unknown as { __mcBoardDebug?: { focusedKey(): string | null } }).__mcBoardDebug?.focusedKey() ?? null,
-  );
 
 /** Maria Hill's turn with two Organizational Supports in hand, paying for The Iliad (6). */
 async function payForIliad(page: Page, phone: boolean): Promise<string[]> {

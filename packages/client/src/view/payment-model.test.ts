@@ -28,6 +28,8 @@ import {
   clearPayment,
   exhaustPickOptionId,
   exhaustPickTiles,
+  handRowSources,
+  severalWaysCards,
   paymentCardState,
   outstandingTypes,
   pickGroupTiles,
@@ -38,7 +40,7 @@ import {
   spentTagText,
   togglePayment,
 } from "./payment-model.js";
-import type { PaymentSourceView, PaymentState } from "./payment-model.js";
+import type { PaymentSourceView, PaymentState, PaymentView } from "./payment-model.js";
 import { requiredLabelOf } from "./payment-model.js";
 
 const SPIDER_MAN_SOLO: SessionConfig = {
@@ -555,6 +557,18 @@ describe("one hand card, spent one way at a time (issue #279)", () => {
     expect(togglePayment(spent, cardTapOption(spent, org)!).picked).toEqual([]);
     expect(cardTapOption(opened, "missing" as InstanceId)).toBeNull();
   });
+});
+
+test("a card spent from under its host, or from a teammate's hand, is one stop: its tile", () => {
+  const source = (instanceId: string, more: object) => ({ kind: "handCard", instanceId, helperName: null, ...more });
+  const [mine, tucked, theirs] = [
+    source("mine", {}),
+    source("tucked", { tuckedUnder: "host" }),
+    source("theirs", { helperName: "Nick Fury" }),
+  ];
+  const view = { sources: [mine, tucked, theirs], tableSources: [tucked, theirs] } as unknown as PaymentView;
+  expect(handRowSources(view)).toEqual(["mine"]);
+  expect(severalWaysCards(view)).toEqual(new Set());
 });
 
 describe("Organizational Support's cards to exhaust, one tile per card (issue #326)", () => {

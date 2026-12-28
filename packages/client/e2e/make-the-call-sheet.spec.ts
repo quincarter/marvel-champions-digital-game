@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { focusRect, handInstanceFor, settle, waitFor } from "./helpers.js";
+import { focusRect, focusedKey, handInstanceFor, settle, waitFor } from "./helpers.js";
 import { installWave6Helpers } from "./wave6-helpers-a.js";
 import { openApp } from "./wave6-helpers-b.js";
 import { SHOT, boardText, playFromHand, press, waitForBoardText } from "./x-men-helpers.js";
@@ -134,12 +134,6 @@ test("Make the Call: picking a 0-cost ally under a paid one plays that ally and 
   for (const ally of before.allies.filter((id) => id !== free)) expect(after.discard).toContain(ally);
   expect([...after.hand].sort()).toEqual(before.hand.filter((id) => id !== call).sort());
 });
-
-const focusedKey = (page: Page): Promise<string | null> =>
-  page.evaluate(
-    () =>
-      (window as unknown as { __mcBoardDebug?: { focusedKey(): string | null } }).__mcBoardDebug?.focusedKey() ?? null,
-  );
 
 const paying = (page: Page): Promise<boolean> =>
   page.evaluate(

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { applyCommand, cardsInPlay, legalActions } from "@mc/engine";
+import { applyCommand, cardsInPlay, legalActions, type ActionRef } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import {
   beginPayment,
@@ -8,6 +8,7 @@ import {
   offerPick,
   paymentCardState,
   paymentView,
+  setPaymentX,
   severalWaysCards,
   sourceCardsOf,
   togglePayment,
@@ -72,6 +73,41 @@ test.each(["from the first", "from the last"])(
   },
   60_000,
 );
+
+test("raising X keeps a picked set the engine did not list", async () => {
+  // Lethal Intent (22010) costs X.
+  const play = "50022 50016 50008 50018 50017 50019 50020 50021 50023 50013 50012 50016 50017 50019".split(" ");
+  const { game } = await mariaState({ hand: ["22010", "50014"], play });
+  const me = game.players[0]!;
+  const action = { kind: "playCard", instanceId: me.hand[0]! } as const;
+  let payment = beginPayment(game, me.playerId, action, null, POOL_DEPS)!;
+  const last = exhaustPickTiles(game, payment).slice(-3);
+  for (const { optionId } of last) {
+    payment = togglePayment(offerPick(game, me.playerId, payment, optionId, POOL_DEPS), optionId);
+  }
+  const raised = setPaymentX(game, me.playerId, payment, payment.x! + 1, POOL_DEPS);
+  expect(raised.x).toBe(payment.x! + 1);
+  expect(raised.picked).toEqual(payment.picked);
+  const spent = exhaustPickTiles(game, raised).filter((tile) => tile.spent);
+  expect(spent.map((tile) => tile.instanceId)).toEqual(last.map((tile) => tile.instanceId));
+}, 60_000);
+
+test("a card whose own cost exhausts it is not offered to Organizational Support as well", async () => {
+  // Cloak (60020): "Exhaust Cloak and spend [energy] [energy] →". RRG 1.8 "Cost", p. 13: one card can't pay two costs.
+  const { game } = await mariaState({ hand: ["50014"], play: ["60020", "50016"] });
+  const me = game.players[0]!;
+  const [cloak, team] = ["60020", "50016"].map((code) =>
+    me.playArea.find((id) => game.instances[id]?.cardId === code)!,
+  );
+  const { legal } = legalActions(game, me.playerId, POOL_DEPS) as { legal: readonly { action: ActionRef }[] };
+  const { illegal } = legalActions(game, me.playerId, POOL_DEPS) as { illegal: readonly { action: ActionRef }[] };
+  const { action } = [...legal, ...illegal].find(
+    (entry) => entry.action.kind === "useAbility" && entry.action.instanceId === cloak,
+  )!;
+  const payment = beginPayment(game, me.playerId, action, null, POOL_DEPS)!;
+  expect(exhaustPickTiles(game, payment).map((tile) => tile.instanceId)).toEqual([team]);
+  expect(cardTapOption(payment, cloak!)).toBeNull();
+}, 60_000);
 
 test("Support Staff has two ways to pay, so each of its tiles is a stop of its own", async () => {
   const { game } = await mariaState({ hand: ["50014", "50009"], play: ["50016", "50008"] });
