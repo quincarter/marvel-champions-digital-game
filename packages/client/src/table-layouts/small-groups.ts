@@ -17,7 +17,9 @@ export function withSmallGroups(
   fixed: readonly string[] = [],
 ): PlacedZones {
   const opens = roomToOpen(options) && rowLeavesRoom(placed.zones, viewport.height, fixed);
-  const cards = { ...placed, pictureTiles: true, cardGroups: { opens } };
+  // The player's way with their minions reaches every small shape: tiles, where Automatic is the grid.
+  const minions = { choice: options.minionLayout ?? "auto", compact: true };
+  const cards = { ...placed, pictureTiles: true, cardGroups: { opens }, minions };
   if (!opens || !options.openGroup) return cards;
   const { zones, opened } = insertOpenRow(placed.zones, options.openGroup, viewport.height, fixed);
   return { ...cards, zones, opened };

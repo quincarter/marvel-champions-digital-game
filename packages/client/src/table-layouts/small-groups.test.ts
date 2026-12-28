@@ -64,3 +64,16 @@ describe.each(TABLE_LAYOUTS.map((entry) => entry.id))("a small table's groups: %
     });
   });
 });
+
+describe.each(TABLE_LAYOUTS.filter((entry) => entry.minionLayouts))("the Minions setting: $id", ({ id }) => {
+  it.each([...SCREENS, ["desktop", 1440, 900], ["tablet", 1024, 768], ["short table", 960, 540]] as const)(
+    "reaches the table at %s",
+    async (_name, width, height) => {
+      await chooseTableLayout(id);
+      for (const minionLayout of ["auto", "stack", "row", "grid"] as const) {
+        const layout = boardLayout({ x: 0, y: 0, width, height }, { playerCount: 1, minionLayout });
+        expect(layout.minions?.choice).toBe(minionLayout);
+      }
+    },
+  );
+});

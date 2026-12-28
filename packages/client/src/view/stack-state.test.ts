@@ -125,3 +125,14 @@ describe("the group that is out", () => {
     expect(state.opened).toBeNull();
   });
 });
+
+it("brings the card holding what is asked about to the front", () => {
+  const state = new StackState(() => {});
+  state.frontOf("schemes", [a, b], null);
+  state.asks([c], "p1");
+  state.holderAnswers("schemes", [
+    { id: a, holds: [] },
+    { id: b, holds: [c] },
+  ]);
+  expect(state.frontOf("schemes", [a, b], null)).toBe(1);
+});

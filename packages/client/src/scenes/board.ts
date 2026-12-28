@@ -4735,8 +4735,9 @@ export class BoardScene extends Phaser.Scene {
         if (this.#controller.selection.kind !== "idle") this.#controller.cancel();
         // An Attack or Thwart pressed while its targets load is a mode too: Escape takes it back (#1365).
         else if (this.#controller.dropQueuedPress()) this.#draw();
-        // Looking at a teammate's side (the team rail's View): back to the seat that acts.
+        // A fanned-out group folds first.
         else if (this.#groupOut() && this.#stacks.close()) break;
+        // Looking at a teammate's side (the team rail's View): back to the seat that acts.
         else if (appSession().store.state.peekSeat !== null) appSession().store.endSeatPeek();
         else this.#openPause();
         break;

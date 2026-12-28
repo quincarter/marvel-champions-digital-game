@@ -38,6 +38,8 @@ export interface GroupItem {
   readonly strip: Paint;
   /** What is attached to it, folded into a badge that fans it out. */
   readonly held?: { readonly group: StackGroup; readonly ids: readonly InstanceId[]; readonly usable: boolean };
+  /** What lies on the card itself and is pressed there: found with it, by a question too. */
+  readonly holds?: readonly InstanceId[];
 }
 
 export interface GroupPlace {
@@ -102,6 +104,10 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
   };
   const laid = (front: number): GroupLie =>
     !opened && place.lie ? place.lie(area, front) : layGroup(area, { ...shape, front });
+  stacks.holderAnswers(
+    group,
+    items.map((item) => ({ id: item.id, holds: item.holds ?? [] })),
+  );
   let front = 0;
   let lie = laid(front);
   if (lie.mode === "stack" || lie.mode === "fan") {
@@ -113,6 +119,8 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
   const inSight = place.inSight === true && !opened && !covers && lie.mode !== "small";
   const canOpen = !opened && !inSight && items.length > 1 && mayFan(ctx, group);
   stacks.lies(group, ids, !inSight && lie.cards.some((card) => card.look !== "whole"));
+  // What is on a covered card folds with it.
+  for (const card of lie.cards) stacks.lies(group, items[card.index]!.holds ?? [], card.look !== "whole");
   const drag = covers ? thumbDrag(ctx, group, ids, front) : undefined;
   const { scene } = ctx;
   if (drag) {

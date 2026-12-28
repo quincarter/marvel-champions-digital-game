@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { rectsOverlap, type Rect } from "./layout.js";
-import { insertOpenRow, MAIN_BAR } from "./open-row.js";
+import { MAIN_BAR } from "./card-group.js";
+import { insertOpenRow } from "./open-row.js";
 
 /** A phone's upright table: the two faces, the schemes across it, and two columns under them. */
 const zones: Record<string, Rect | null> = {

@@ -73,7 +73,7 @@ export const playmatLayout = (loadGround: () => Promise<Ground> = () => import("
       const small = isPhone(input.formFactor) || isShortTable(input.viewport);
       const upright = input.formFactor === "tabletPortrait";
       const zones = (small ? phoneZones : upright ? tallZones : wideZones)(input);
-      // Phones keep their own way with the minions until they take this one too.
+      // A small table has the choice from its card groups (`withSmallGroups`).
       const placed = small
         ? zones
         : { ...zones, minions: { choice: input.options.minionLayout ?? "auto", compact: upright } };

@@ -7,6 +7,9 @@ export const TABLE_VIEW_FEATURE = defineFeature<TableViewEventDetail>(TABLE_VIEW
   layout: {
     id: ["string"],
   },
+  minions: {
+    value: ["string"],
+  },
   "all-settings": {},
   done: {},
 });

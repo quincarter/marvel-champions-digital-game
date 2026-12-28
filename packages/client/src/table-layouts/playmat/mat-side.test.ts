@@ -8,6 +8,7 @@ import { currentTableLayout, DEFAULT_TABLE_LAYOUT_ID, useTableLayout } from "../
 import { holdLayoutOptions } from "../stored-options.js";
 import { playmatLayout } from "./playmat-layout.js";
 import { matRects } from "./playmat-zones.js";
+import { mirrorVillainMat } from "./mat-side.js";
 
 const standing = currentTableLayout();
 const playmat = playmatLayout();
@@ -153,4 +154,13 @@ it.each([
     const { zones } = placed(viewport, options, side);
     expect(schemesInnerSide(zones, zones.threat!, width)).toBe(inner);
   }
+});
+
+it("leaves a small table's opened row where it was placed", () => {
+  const rect = { x: 137, y: 200, width: 320, height: 100 };
+  const placed = {
+    zones: { threat: { x: 12, y: 40, width: 260, height: 110 }, enemies: { x: 12, y: 170, width: 260, height: 110 } },
+    opened: { group: "enemies", rect },
+  } as unknown as Parameters<typeof mirrorVillainMat>[0];
+  expect(mirrorVillainMat(placed).opened).toEqual({ group: "enemies", rect });
 });

@@ -21,7 +21,7 @@ import { schemeTiles } from "../../../../view/tile-rows.js";
 import type { BoardDrawContext } from "../../context.js";
 import { slidesAs } from "../../slide-tag.js";
 import { drawCardGroup } from "../card-group.js";
-import { schemeItem } from "../group-items.js";
+import { schemeHolders, schemeItem } from "../group-items.js";
 import { drawScenarioStrip, foldedChips } from "../scenario-strip.js";
 import { paintSchemeTile, paintWholeScheme } from "../scheme-tile.js";
 import { HEADING } from "../stacks.js";
@@ -65,6 +65,8 @@ function drawTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across:
     slidesAs(ctx.scene, from, scheme.instanceId);
   });
   if (sides.length === 0) return;
+  const holders = schemeHolders(ctx, sides);
+  ctx.stacks.holderAnswers("schemes", holders);
   let area = layout.sideArea;
   if (together) {
     const after = together.slots[mains.length - 1]!;
@@ -100,6 +102,12 @@ function drawTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across:
       ),
     lie: (at, front) => sideLie(at, sides.length, front),
   });
+  // A question about something on one of these fans the schemes out, as one about a scheme does.
+  ctx.stacks.lies(
+    "schemes",
+    holders.flatMap((each) => each.holds),
+    true,
+  );
 }
 
 /** Side by side while each tile is wide enough, else a stack; small tiles where not even that has room. */

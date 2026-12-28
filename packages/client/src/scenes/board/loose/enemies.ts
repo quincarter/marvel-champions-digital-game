@@ -24,7 +24,7 @@ import { slidesAs } from "../slide-tag.js";
 import { besideOwner, lieOfRects } from "../../../view/card-group.js";
 import { minionRects } from "../../../view/minion-layout.js";
 import { hostOfGroup, villainPlaceOf, type StackGroup } from "../../../view/stack-state.js";
-import { MINION_READ, villainRow } from "../../../view/villain-row.js";
+import { ATTACHED_READ, MINION_READ, villainRow } from "../../../view/villain-row.js";
 import { drawCardGroup, drawHeld, drawLoneCard, underHeading } from "./card-group.js";
 import { attachmentItem, heldBy, minionItem } from "./group-items.js";
 import { drawCardMarks } from "./marks.js";
@@ -232,7 +232,7 @@ function drawGroupedMinions(ctx: BoardDrawContext, area: Rect, model: BoardModel
       aspect: CARD_ASPECT,
       numbered: true,
       readable: MINION_READ,
-      heading: { words, ...(together ? { note: t("board.group.attack", { count: attack }) } : {}) },
+      heading: { words, ...(together && attack > 0 ? { note: t("board.group.attack", { count: attack }) } : {}) },
       sheet: () =>
         ctx.openPile(
           words,
@@ -245,8 +245,6 @@ function drawGroupedMinions(ctx: BoardDrawContext, area: Rect, model: BoardModel
     },
   );
 }
-
-const ATTACHED_READ = 76;
 
 /** What `minion` hits for; a dash or an X counts for nothing. */
 export const attackOf = (minion: CharacterPanel): number =>

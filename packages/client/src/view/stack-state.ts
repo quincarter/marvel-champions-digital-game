@@ -108,7 +108,7 @@ export class StackState {
     const groups = new Set(found.map((at) => at.group));
     const hidden = found.some((at) => at.hidden);
     const only = groups.size === 1 && !hidden ? found[0]! : null;
-    if (only && (only.folded || only.group === this.opened)) {
+    if (only && (found.some((at) => at.folded) || only.group === this.opened)) {
       if (only.group === this.opened) return;
       this.#set({ group: only.group, asked: true });
       this.#turned(true);
@@ -145,6 +145,20 @@ export class StackState {
     if (this.#fronts.get(group)?.id === id) return;
     this.#fronts.set(group, { id, index: 0 });
     this.#version++;
+  }
+
+  /**
+   * Before a group is laid out: where the cards asked about lie on one of its cards and none of them is one of its own,
+   * the card holding them comes to the front.
+   */
+  holderAnswers(
+    group: StackGroup,
+    holders: readonly { readonly id: InstanceId; readonly holds: readonly string[] }[],
+  ): void {
+    const asked = this.#asked;
+    if (holders.some((each) => asked.includes(each.id))) return;
+    const holder = holders.find((each) => each.holds.some((id) => asked.includes(id)));
+    if (holder) this.answersAt(group, holder.id, asked.join());
   }
 
   bring(group: StackGroup, id: InstanceId, index: number): void {

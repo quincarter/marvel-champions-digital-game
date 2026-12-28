@@ -219,6 +219,8 @@ export interface TableLayoutEntry extends TableLayoutIntro {
   readonly picture: readonly LayoutShape[];
   /** Brings the layout's code in, so a player who never picks it never downloads it. */
   load(): Promise<TableLayout>;
+  /** It lays the engaged minions as the player picks (`BoardLayout.minions`): the Minions setting is offered. */
+  readonly minionLayouts?: boolean;
   /** Words Settings' search finds this layout's row by (its options' names, every language): searched, never drawn. */
   readonly searchWords?: readonly string[];
   /**

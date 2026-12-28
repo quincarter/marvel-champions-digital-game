@@ -24,6 +24,7 @@ const model = (width: number, height: number): TableViewPageModel => ({
   ],
   language: "en",
   note: null,
+  minions: null,
   doneLabel: "Done",
   doneGlyph: null,
   allSettingsLabel: "All display settings",
