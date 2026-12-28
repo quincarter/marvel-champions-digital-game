@@ -144,7 +144,8 @@ export interface BoardFrame {
   /** Rects whose wheel is a scrolling row's own; unlike `innerScroll`, a touch drag there still scrolls the table. */
   readonly wheelRows: Rect[];
   /** Where a fanned hand's cards stand and how far they are tilted, so a drawn card's ghost lands as it lies. */
-  readonly handTurns: Map<InstanceId, { readonly rect: Rect; readonly angle: number }>;
+  /** `row` is the height the whole fan lies at, to tell a row that has moved. */
+  readonly handTurns: Map<InstanceId, { readonly rect: Rect; readonly angle: number; readonly row?: number }>;
   /** Each fanned hand card's own container, its middle at the card's: the focus ring goes in it, so it lies as the card. */
   readonly handBoxes: Map<InstanceId, Phaser.GameObjects.Container>;
   /** What each basic power and Change form drew in a rect of their own, in the order they stand. */
