@@ -1,17 +1,17 @@
 /** Paying on a phone held sideways, where the question stands at each side of the hand, under each character's numbers. */
 import { expect, test } from "@playwright/test";
 import { focusRect, settle, trackPageErrors, waitFor } from "../../helpers.js";
+import { installWave6Helpers } from "../../wave6-helpers-a.js";
 import { gameFacts, openApp } from "../../wave6-helpers-b.js";
 import { playFromHand } from "../../x-men-helpers.js";
-import { splashGone } from "../shared.js";
 import { drawn, keepLayout } from "./helpers.js";
 
 test("paying sideways leaves both characters' numbers in sight", async ({ page }) => {
   const errors = trackPageErrors(page);
   await page.setViewportSize({ width: 667, height: 375 });
+  await installWave6Helpers(page);
   await keepLayout(page);
   await openApp(page, "screen=board&unlock=all&fixture=drones&seats=2", { landing: "Board" });
-  await splashGone(page);
   await settle(page);
   const card = await gameFacts<string>(
     page,
