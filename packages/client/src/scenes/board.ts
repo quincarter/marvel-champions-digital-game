@@ -5563,8 +5563,20 @@ export class BoardScene extends Phaser.Scene {
     this.#drawFocusRing(anchor);
   }
 
-  /** The card keyboard or pad focus is on, when the board holds it. */
+  /**
+   * The villain phase docked beside loose cards (its recap too) takes the keys and draws its own ring.
+   * Only that phase docks, and it undocks as it goes; asking the scene would miss the draw made while it starts.
+   */
+  #dockHasFocus(): boolean {
+    return this.#layout?.looseCards === true && !!this.#villainDockRects?.panel;
+  }
+
+  /**
+   * The card keyboard or pad focus is on, when the board holds it: none while the docked phase does, or a hand fan would
+   * keep that card up over the others.
+   */
   #focusedCard(): InstanceId | null {
+    if (this.#dockHasFocus()) return null;
     return this.#focusRegion === "board" && this.#focus?.kind === "card" ? this.#focus.instanceId : null;
   }
 
@@ -6013,9 +6025,7 @@ export class BoardScene extends Phaser.Scene {
     // The decision's controller is on the log's names: the table's ring and its legend ("E Inspect") would promise a press
     // the log takes. The table's focus is kept for when the decision is answered.
     if (this.#focusRegion !== "board" || logRing || this.#decisionLogCue) return null;
-    // The villain phase docked beside loose cards (its recap too) takes the keys and draws its own ring.
-    // Only that phase docks, and it undocks as it goes; asking the scene would miss the draw made while it starts.
-    if (this.#layout?.looseCards && this.#villainDockRects?.panel) return null;
+    if (this.#dockHasFocus()) return null;
     // A new cost prompt (the next answer a compound cost owes) starts on the bar's first stop, not the last one's.
     const promptSerial = this.#controller.costPromptSerial();
     if (promptSerial !== this.#costPromptSerial) {
