@@ -367,20 +367,22 @@ const HOVER_BAND_LEAST = 0.6;
 /**
  * `full` made smaller until it and the text band under it fit in `area`. `bandHeight` wraps the band at a card's width
  * and says how tall it is, its gap included: a narrower card wraps its band taller, which leaves the card less room, so
- * it takes a few rounds. Null when the card would have to go below `HOVER_BAND_LEAST` of its size: the band is too long.
+ * it takes a few rounds. Null when the card would have to go below `least` of its size, or to nothing: the band is too
+ * long.
  */
 export function hoverSizeOverBand(
   full: Size,
   bandHeight: (width: number) => number,
   area: Rect,
   margin: number = HOVER_MARGIN,
+  least: number = HOVER_BAND_LEAST,
 ): Size | null {
   const ratio = full.width / full.height;
   let size = full;
   for (;;) {
     const room = area.height - margin * 2 - bandHeight(size.width);
     if (size.height <= room + 0.5) return size;
-    if (room < full.height * HOVER_BAND_LEAST) return null;
+    if (room <= 0 || room < full.height * least) return null;
     size = { width: room * ratio, height: room };
   }
 }

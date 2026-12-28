@@ -75,7 +75,7 @@ import {
 import { cardInspectModel, inspectModel, type InspectModel } from "../view/inspect-model.js";
 import type { Rect } from "../view/layout.js";
 import { zoomPlacement } from "../view/inspect-hold.js";
-import { peekCardSize, peekPlacement } from "../view/long-press-peek.js";
+import { peekCardSize, peekPlacement, peekReadable } from "../view/long-press-peek.js";
 import { tableGame } from "../view/table-game.js";
 import { canvasHidden } from "../dom/canvas-hidden.js";
 import { fillCardShape, strokeCardShape } from "./card-frame.js";
@@ -85,6 +85,10 @@ const HOVER_DEPTH = 2000;
 const STRIP_GAP = 6;
 /** A card back's shape, for a popover whose scan has not arrived. */
 const BACK_SHAPE: Rect = { x: 0, y: 0, width: 69, height: 100 };
+/** The least part of its size a facedown pile's card back is shrunk to for its caption: it says less than the words. */
+const HOVER_BACK_LEAST = 0.2;
+/** The width a facedown pile's caption wraps at under a back shrunk narrower than it for a short room. */
+const HOVER_CAPTION_WIDTH = 320;
 /** The scheme's threat meter under a scheme's popover: the board's own, a little taller to read at a glance. */
 const METER_HEIGHT = 26;
 /** The health plate a defend option's picture previews (#298): as tall as the table's own, so its numbers read. */
@@ -380,7 +384,8 @@ export class HoverPreview {
 
   #showPinned(instant: boolean): void {
     const target = this.#pinned?.() ?? null;
-    if (!target) {
+    // A Peek with no room to read it in, once what is drawn over the area is taken off, shows nothing: Inspect opens.
+    if (!target || (target.at && !peekReadable(target.at, this.#room(target.area)))) {
       this.#clear();
       return;
     }
@@ -1135,15 +1140,28 @@ export class HoverPreview {
       caption.setWordWrapWidth(Math.max(1, width - 20));
       return caption.height + 14 + STRIP_GAP;
     };
-    size = hoverSizeOverBand(size, bandHeight, area) ?? size;
-    const stripHeight = bandHeight(size.width) - STRIP_GAP;
-    const card: Rect = { x: 0, y: 0, width: size.width, height: size.height };
+    // The caption is what the popover is for. In a short room the back shrinks as far as `HOVER_BACK_LEAST` for it, and
+    // the caption then keeps a readable width under the narrow back (a caption no wider than the back only grows taller
+    // as the back shrinks). A room too short even then shows the back alone.
+    let captionLeast = 0;
+    let fitted = hoverSizeOverBand(size, bandHeight, area);
+    if (!fitted) {
+      captionLeast = Math.min(HOVER_CAPTION_WIDTH, area.width - HOVER_MARGIN * 2);
+      const under = (w: number): number => bandHeight(Math.max(w, captionLeast));
+      fitted = hoverSizeOverBand(size, under, area, HOVER_MARGIN, HOVER_BACK_LEAST);
+    }
+    if (fitted) size = fitted;
+    else caption.destroy();
+    const width = fitted ? Math.max(size.width, captionLeast) : size.width;
+    const stripHeight = fitted ? bandHeight(width) - STRIP_GAP : 0;
+    const extra = fitted ? STRIP_GAP + stripHeight : 0;
+    const card: Rect = { x: (width - size.width) / 2, y: 0, width: size.width, height: size.height };
     const shadow = this.scene.add.graphics();
     fillCardShape(shadow.fillStyle(surface.ink.hex, 0.35), {
-      x: 5,
+      x: card.x + 5,
       y: 6,
       width: size.width,
-      height: size.height + STRIP_GAP + stripHeight,
+      height: size.height + extra,
     });
     container.add(shadow);
     const image = drawArt(this.scene, key, card);
@@ -1154,14 +1172,16 @@ export class HoverPreview {
       strokeCardShape(plain.lineStyle(4, surface.ink.hex, 1), card, -2);
       container.add(plain);
     }
-    const bandTop = size.height + STRIP_GAP;
-    const bar = this.scene.add.graphics();
-    bar.fillStyle(surface.ink.hex, 1).fillRect(0, bandTop, size.width, stripHeight);
-    caption.setPosition(10, bandTop + 7);
-    container.add([bar, caption]);
+    if (fitted) {
+      const bandTop = size.height + STRIP_GAP;
+      const bar = this.scene.add.graphics();
+      bar.fillStyle(surface.ink.hex, 1).fillRect(0, bandTop, width, stripHeight);
+      caption.setPosition(10, bandTop + 7);
+      container.add([bar, caption]);
+    }
     return {
       container,
-      size: { width: size.width, height: size.height + STRIP_GAP + stripHeight },
+      size: { width, height: size.height + extra },
       waitingFor: image ? cardArt(this.scene).fullOnTheWay(image.texture.key) : key,
       scanned: image !== null,
     };

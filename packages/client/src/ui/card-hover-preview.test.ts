@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** What the mocked session and card model answer with; the in-play tests set them. */
 const table = vi.hoisted(() => ({
@@ -52,8 +52,12 @@ vi.mock("../view/inspect-model.js", () => ({
 import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
 import { HoverPreview } from "./card-hover-preview.js";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
+import { dealtCaption, dealtReasonWords } from "../view/dealt-pile.js";
+import { boardLayout } from "../view/layout.js";
+import { villainDockRects } from "../view/villain-dock.js";
 import { chromeCovers } from "./chrome-cover.js";
-import { rectContains } from "../view/card-hover.js";
+import { hoverArea, rectContains } from "../view/card-hover.js";
 import type { Rect } from "../view/layout.js";
 
 type Listener = { readonly fn: (...args: unknown[]) => void; readonly context: unknown };
@@ -185,6 +189,7 @@ function fakeText(value: string): Record<string, unknown> {
   let wrap = Number.POSITIVE_INFINITY;
   Object.defineProperty(text, "height", { get: () => Math.ceil((value.length * 9) / Math.max(1, wrap)) * 22 });
   text["setWordWrapWidth"] = (width: number) => ((wrap = width), text);
+  text["destroy"] = () => (text["destroyed"] = true);
   return text;
 }
 
@@ -290,5 +295,95 @@ describe("the card popover in a small window", () => {
     });
     rest(730, 140);
     within(hover.shownRect!, screen);
+  });
+});
+
+describe("long-press Peek under the docked villain phase (#1117)", () => {
+  // The finger is on a hand card: the only cards a docked phase leaves on a phone or a tablet held upright.
+  const peekAt = (width: number, height: number, docked: boolean): HoverPreview => {
+    const viewport = { x: 0, y: 0, width, height };
+    const layout = boardLayout(viewport, { playerCount: 1 });
+    const { panel, footer } = villainDockRects("tab", layout, 0);
+    const hand = layout.zones.hand!;
+    const area = hoverArea({
+      mouse: true,
+      scale: "2.5x",
+      overlays: docked ? ["VillainPhase"] : [],
+      villainPhaseKey: "VillainPhase",
+      dockPanel: panel,
+      viewport,
+    })!;
+    const hover = new HoverPreview(fakeScene().scene, { area: () => null, covers: () => [docked ? footer : null] });
+    const at = { x: width / 2, y: hand.y + hand.height / 2 };
+    hover.pin(() => ({ id, rect: { x: at.x - 45, y: at.y - 63, width: 90, height: 126 }, area, at, plain: {} }));
+    return hover;
+  };
+
+  it.each([
+    [390, 844],
+    [412, 924],
+    [820, 1180],
+  ])("shows nothing at %ix%i, so Inspect opens: the strip left is too short to read a card in", (width, height) => {
+    const docked = peekAt(width, height, true);
+    expect(docked.shownKey).toBeNull();
+    expect(docked.shownRect).toBeNull();
+    docked.destroy();
+    const open = peekAt(width, height, false);
+    expect(open.shownKey, "the same hold peeks on the open table").toBe(id);
+    open.destroy();
+  });
+});
+
+describe("a facedown pile's popover in a short room", () => {
+  afterEach(useEnglish);
+  const room = { x: 0, y: 0, width: 960, height: 280 };
+  const pile = { x: 700, y: 100, width: 60, height: 84 };
+  const caption = (): string =>
+    dealtCaption(
+      3,
+      (["villainPhase", "hazard", "surge", "deckReset", "uniqueRule"] as const).map((why) =>
+        dealtReasonWords(why, null),
+      ),
+    );
+
+  it.each([
+    ["English", () => useEnglish()],
+    ["Spanish", () => useSpanish()],
+  ])("keeps its %s caption and shrinks the card back to stay on screen", (_language, use) => {
+    use();
+    table.scale = "3x";
+    const words = caption();
+    const { scene, rest } = tableScene(960, 280, at([pile]));
+    const drawn: Record<string, unknown>[] = [];
+    const text = scene.add.text.bind(scene.add);
+    scene.add.text = ((x: number, y: number, value: string) => {
+      const made = text(x, y, value) as unknown as Record<string, unknown>;
+      drawn.push(made);
+      return made;
+    }) as never;
+    const hover = new HoverPreview(scene, {
+      area: () => room,
+      facedown: () => [{ key: "facedown:p1", rect: pile, caption: words }],
+    });
+    rest(730, 140);
+    expect(drawn.map((made) => made["destroyed"] === true)).toEqual([false]);
+    within(hover.shownRect!, room);
+    // The back and the whole caption under it, both inside the room.
+    const captionHeight = drawn[0]!["height"] as number;
+    expect(hover.shownRect!.height).toBeGreaterThan(captionHeight + room.height * 0.15);
+    hover.destroy();
+  });
+
+  it("drops the caption, never the screen, when even a small back leaves it no room", () => {
+    const tiny = { x: 0, y: 0, width: 960, height: 100 };
+    const low = { x: 700, y: 10, width: 30, height: 40 };
+    const { scene, rest } = tableScene(960, 100, at([low]));
+    const hover = new HoverPreview(scene, {
+      area: () => tiny,
+      facedown: () => [{ key: "facedown:p1", rect: low, caption: "x".repeat(400) }],
+    });
+    rest(730, 30);
+    within(hover.shownRect!, tiny);
+    hover.destroy();
   });
 });

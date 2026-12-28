@@ -1005,7 +1005,7 @@ export class BoardScene extends Phaser.Scene {
           ...(this.#story?.hoverCards() ?? []),
         ]),
       covers: () => [...replayCovers(), peekBanner(), ...this.#villainPhaseCovers()],
-      area: (pointer) => this.#hoverArea(isMousePointer(pointer)),
+      area: (pointer) => this.#hoverArea(isMousePointer(pointer) ? "mouse" : "finger"),
     });
     // When the villain phase closes, the table draws again without it: its review handle (`#drawVillainReviewHandle`)
     // only shows once the phase is gone, and nothing else redraws the Board at that moment.
@@ -4484,10 +4484,11 @@ export class BoardScene extends Phaser.Scene {
   }
 
   /**
-   * The area the card popover may use now, or null when it must not show. `mouse` is false for a finger, which
-   * has the long press instead (`peek`); the held-Inspect zoom has no pointer, and asks as a mouse does.
+   * The area the card popover may use now, or null when it must not show. `by` is what asks: a pointer resting
+   * ("mouse"; a "finger" never hovers, it has the long press), the held-Inspect key or button ("zoom"), which has no
+   * pointer and follows the hover setting, or a long-press "peek" (#1117).
    */
-  #hoverArea(mouse: boolean, peek = false): Rect | null {
+  #hoverArea(by: "mouse" | "finger" | "zoom" | "peek"): Rect | null {
     const { width, height } = this.scale.gameSize;
     // A choice sheet the docked villain phase covers is hidden and inert (`sheetIsCovered`): it is no overlay.
     const manager = this.scene.manager;
@@ -4510,9 +4511,9 @@ export class BoardScene extends Phaser.Scene {
         this.scene.isActive(key),
     );
     return hoverArea({
-      mouse: mouse || peek,
+      mouse: by !== "finger",
       // Long-press Peek is its own setting: the hover popover's being off does not turn it off.
-      scale: peek ? "2.5x" : appSession().settings.cardHoverScale,
+      scale: by === "peek" ? "2.5x" : appSession().settings.cardHoverScale,
       overlays,
       villainPhaseKey: SCENES.villainPhase,
       dockPanel: this.#villainDockRects?.panel ?? (this.#layout?.tabbed ? null : this.#sidePanelRect),
@@ -4530,13 +4531,13 @@ export class BoardScene extends Phaser.Scene {
     if (!hover || appSession().settings.longPressCard !== "peek" || isMousePointer(pointer)) return false;
     // The finger already scrolled the table: the press is the scroll's, neither a peek nor Inspect.
     if (this.#tableDrag.scrolling) return true;
-    if (!this.#hoverArea(false, true)) return false;
+    if (!this.#hoverArea("peek")) return false;
     const at = { x: pointer.x, y: pointer.y };
     this.#peek = { pointer, downTime: pointer.downTime };
     // Read on every Board draw: a card that leaves the table (or a sheet that opens over it) takes the popover down.
     hover.pin(() => {
       const rect = this.#cardRect(id);
-      const area = this.#hoverArea(false, true);
+      const area = this.#hoverArea("peek");
       return rect && area ? { id, rect, area, at } : null;
     });
     // Nothing to show (a hidden card): the hold opens Inspect as it always did, rather than doing nothing.
@@ -4585,11 +4586,11 @@ export class BoardScene extends Phaser.Scene {
         this.#zoomOn && this.#focusRegion === "board" && !this.#logFocused && this.#focus?.kind === "bar"
           ? this.#frame.barStops[this.#focus.index]
           : undefined;
-      const over = stop?.zoom ? this.#hoverArea(false) : null;
+      const over = stop?.zoom ? this.#hoverArea("zoom") : null;
       if (stop?.zoom && over) return { ...stop.zoom, rect: stop.rect, area: over };
       const card = zoomCardOf(this.#zoomOn, this.#focusRegion === "board" ? this.#focus : null, this.#logFocused);
       const rect = card ? this.#cardRect(card.instanceId) : undefined;
-      const area = this.#hoverArea(true);
+      const area = this.#hoverArea("zoom");
       return card && rect && area ? { id: card.instanceId, rect, area } : null;
     });
   }
