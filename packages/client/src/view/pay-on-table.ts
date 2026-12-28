@@ -26,6 +26,7 @@ export function payFlanks(
   const right = hand.x + hand.width;
   if (hand.x < FLANK_WIDTH || width - right < FLANK_WIDTH) return null;
   const y = Math.max(hand.y, sidesFoot);
+  if (hand.y + hand.height - y < TABLE_PRESS) return null;
   const at = { y, height: hand.y + hand.height - y };
   return { words: { ...at, x: 0, width: hand.x }, buttons: { ...at, x: right, width: width - right } };
 }

@@ -155,16 +155,13 @@ describe.each(Object.entries(SCREENS))("on a %s", (_screen, viewport) => {
   });
 });
 
-/** What a 1080p television is laid out as at 175%, 200% and 300%, and what meets there in a player's own turn. */
-describe.each([screen(1097, 617), screen(960, 540), screen(889, 500)])(
-  "in couch mode at $width x $height",
-  (viewport) => {
-    it.each(["solo", "four heroes", "large cards", "review handle", "neutral area"])(
-      "gives everything room of its own: %s",
-      (name) => expectRoom(viewport, CASES[name]!),
-    );
-  },
-);
+/** What a 1080p television is laid out as at 175%, and what meets there in a player's own turn. Shorter ones lie as a phone does. */
+describe.each([screen(1097, 617)])("in couch mode at $width x $height", (viewport) => {
+  it.each(["solo", "four heroes", "large cards", "review handle", "neutral area"])(
+    "gives everything room of its own: %s",
+    (name) => expectRoom(viewport, CASES[name]!),
+  );
+});
 
 describe("the villain phase", () => {
   it.each([

@@ -85,5 +85,6 @@ describe("payFlanks", () => {
   it("starts them under the numbers of characters drawn as whole sides", () => {
     const { words, buttons } = payFlanks(hand, 667, 317)!;
     expect([words.y, words.height, buttons.y, buttons.height]).toEqual([317, 58, 317, 58]);
+    expect(payFlanks(hand, 667, 360), "too low a strip for a button").toBeNull();
   });
 });

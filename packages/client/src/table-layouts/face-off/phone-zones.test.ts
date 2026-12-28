@@ -15,6 +15,8 @@ const PHONES: readonly (readonly [string, number, number])[] = [
   ["the smallest phone sideways", 568, 320],
   ["iPhone Pro Max", 440, 956],
   ["iPhone Pro Max sideways", 956, 440],
+  ["a TV in couch mode at 200%", 960, 540],
+  ["a TV in couch mode at a saved 300%", 889, 500],
 ];
 
 function inputFor(width: number, height: number, { activeTab: _tab, ...options }: LayoutOptions): PlaceInput {
@@ -158,5 +160,39 @@ describe.each(PHONES)("both faces on a phone: %s", (_name, width, height) => {
     expect(playSheet!.height).toBeGreaterThan(height * 0.45);
     for (const rect of [zones.threat!, sides!.hero.info, sides!.villain.info])
       expect(rectsOverlap(playSheet!, rect)).toBe(false);
+  });
+});
+
+describe.each([
+  [960, 540],
+  [889, 500],
+])("a short table with something docked beside it, at %i x %i", (width, height) => {
+  it.each([
+    ["the log", 0, 364],
+    ["a lesson's guide", 300, 0],
+    ["both", 300, 360],
+  ])("keeps every zone inside what is left, and a hand to press: %s", (_name, left, dock) => {
+    for (const playerCount of [1, 4]) {
+      const input = inputFor(width, height, { playerCount });
+      const area: Rect = { x: left, y: 0, width: width - left - dock, height };
+      const at = smallZones({ ...input, area });
+      const { chrome, tabs: _tabs, playArea: _playArea, ...zones } = at.zones;
+      expect(chrome.width).toBe(width);
+      expect(zones.hand.width).toBeGreaterThanOrEqual(220);
+      const { me: _me, villain: _villain, ...rest } = zones;
+      // A table with too little room for four heroes scrolls, its piles going under the hand.
+      const scrolls = at.contentHeight > at.tableWindow.height;
+      const placed = Object.entries(rest).filter(
+        (zone): zone is [string, Rect] => Boolean(zone[1]) && !(scrolls && /^(hand|actionBar)$/.test(zone[0])),
+      );
+      for (const [index, [name, rect]] of placed.entries()) {
+        expect(inside(rect, area), name).toBe(true);
+        expect(rect.width, name).toBeGreaterThan(40);
+        for (const [other, against] of placed.slice(index + 1))
+          expect(rectsOverlap(rect, against), `${name} over ${other}`).toBe(false);
+      }
+      for (const side of [at.sides!.hero, at.sides!.villain])
+        for (const rect of [zones.hand, zones.actionBar, at.basics!]) expect(rectsOverlap(side.info, rect)).toBe(false);
+    }
   });
 });
