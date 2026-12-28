@@ -301,7 +301,8 @@ def clean_markdown_content(text: str) -> str:
         content = re.sub(r"<br\s*/?>", "\n", content)
         content = html.unescape(content)
         lines = [line.strip() for line in content.splitlines() if line.strip()]
-        if not lines:
+        # A callout of the amplify rule's own picture says nothing.
+        if not lines or lines == ["[amplify]"]:
             return ""
         quote_lines = ["\n> [!NOTE] Card / Graphic Callout"]
         for line in lines:

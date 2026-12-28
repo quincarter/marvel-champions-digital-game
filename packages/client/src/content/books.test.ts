@@ -89,9 +89,9 @@ describe("the rulebooks", () => {
   });
 
   it("says a rulebook's icons in words, as the Mission guide does", async () => {
-    const tt = await loadBook(BOOKS.find((book) => book.id === "book:mc55")!);
-    const text = tt.flatMap((section) => section.blocks.map((block) => block.text)).join(" ");
-    expect(text).toContain("20 per hero hit points");
-    expect(text).not.toMatch(/\[[a-z_]+\]/);
+    for (const book of BOOKS.filter(({ id }) => id.startsWith("book:mc"))) {
+      const text = (await loadBook(book)).flatMap((section) => section.blocks.map((block) => block.text)).join(" ");
+      expect(text.match(/\[[a-z_]+\]|iconboost|\( per/), book.id).toBeNull();
+    }
   });
 });

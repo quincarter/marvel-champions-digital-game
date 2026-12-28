@@ -114,11 +114,30 @@ const SPANISH_MATCHES_CORRECTED_ENGLISH = new Set(["12028"]);
 /**
  * Slips in MarvelCDB's English that the card data corrects on a side of a double-sided card, put right before the face
  * is fingerprinted: `[code, as MarvelCDB words it, as the card reads]`. The run stops when a phrase is no longer there.
- * - 01137a The Crimson Cowl: "Advanced to stage 1B"; the Spanish has "Avanza a la etapa 1B" (issue #1678).
+ * All from issue #1678, each a typo the Spanish does not share.
  */
 const ENGLISH_SLIPS: readonly (readonly [string, string, string])[] = [
   ["01137a", "Advanced to stage 1B", "Advance to stage 1B"],
+  ["11008a", "in turn oder", "in turn order"],
+  ["40121a", "Put Home Summers", "Put Hope Summers"],
+  ["50087a", "Batrocs's Brigade", "Batroc's Brigade"],
 ];
+
+/**
+ * Stages whose English and Spanish MarvelCDB files under opposite side codes: each side is checked against the other's
+ * English (issue #1678). 21115 Balance the Scales has its English the wrong way round; 27087 Maze of Mirrors and 27088
+ * their Spanish.
+ */
+const SIDES_CROSSED: ReadonlySet<string> = new Set(["21115", "27087", "27088"]);
+
+const englishCodeOf = (code: string): string =>
+  SIDES_CROSSED.has(code.slice(0, -1)) ? code.slice(0, -1) + (code.endsWith("a") ? "b" : "a") : code;
+
+/**
+ * Faces the number check turns away only because one language writes "1 card" and the other "a card", read against the
+ * English one by one (issue #1678): 16107a, 32064a, 45062a and 45147a, each a main scheme's setup side.
+ */
+const NUMBERS_READ_BY_HAND: ReadonlySet<string> = new Set(["16107a", "32064a", "45062a", "45147a"]);
 
 /**
  * Words MarvelCDB's Spanish drops, or leaves in English, put back: `[code, as MarvelCDB words it, as the card means it]`.
@@ -129,6 +148,7 @@ const ENGLISH_SLIPS: readonly (readonly [string, string, string])[] = [
  * - 48027 Azazel: "Kurt Wagner player" keeps an English word.
  * - 60069 Raising the Stakes: "Otherwise, shuffle this card" reads "De no ser posible" (if that is not possible), so a
  *   nonlethal attack would seem to keep the card in play; also "atque" for "ataque" (issue #995, Codex review).
+ * - 16107a "I Take What is Mine!": a doubled full stop.
  */
 const SPANISH_TEXT_CORRECTIONS: readonly (readonly [string, string, string])[] = [
   ["60100", "es igual a su INT y", "es igual a su INT básica y"],
@@ -140,6 +160,7 @@ const SPANISH_TEXT_CORRECTIONS: readonly (readonly [string, string, string])[] =
   ["48027", "Kurt Wagner player como", "Kurt Wagner como"],
   ["60069", "Si este atque derrota", "Si este ataque derrota"],
   ["60069", "De no ser posible, devuelve esta carta", "En caso contrario, devuelve esta carta"],
+  ["16107a", "boca abajo..", "boca abajo."],
 ];
 
 /**
@@ -199,14 +220,14 @@ for (const [code, card] of es) {
   if (!poolCodes.has(code)) continue;
   // A face with no English record at all has nothing to compare with: only its name is kept, and one MarvelCDB left in
   // English only repeats the English.
-  const english: RawCard = en.get(code) ?? transcribed.get(code) ?? { code };
+  const english: RawCard = en.get(englishCodeOf(code)) ?? transcribed.get(code) ?? { code };
   const fields: Record<string, string> = {};
   const name = (card.name ?? "").trim();
   if (name && !same(name, english.name ?? "")) fields.n = name;
   const text = corrected(SPANISH_TEXT_CORRECTIONS, code, balancedTraits(plain(card.text)));
   const englishText = corrected(ENGLISH_SLIPS, code, plain(english.real_text ?? english.text));
   // A translation whose numbers disagree may be another card's text, flavor and all: the face keeps only its name.
-  const wrong = text !== "" && englishText !== "" && !sameNumbers(text, englishText);
+  const wrong = text !== "" && englishText !== "" && !sameNumbers(text, englishText) && !NUMBERS_READ_BY_HAND.has(code);
   if (text && englishText && !same(text, plain(english.text)) && !wrong) fields.t = text;
   // Flavor needs an English record to check against (a face's flavor shows only where its fingerprint matches).
   const flavor = plain(card.flavor);

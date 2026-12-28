@@ -19,6 +19,7 @@ import {
   missionBookIdOf,
   missionGuideSectionsOf,
   missionPaneOf,
+  missionSchemesOf,
   missionStageIdsOf,
   type MissionGuideData,
 } from "./page-model.js";
@@ -169,18 +170,36 @@ test("a narrow screen opens a guide of one section on its text, never on a conte
   expect(missionPaneOf("toc", null, false)).toBe("toc");
 });
 
-test("Ultron's guide is in Spanish, and a scheme with no Spanish text says so", async () => {
-  useSpanish();
+/** The scenarios with a main scheme setup side the Spanish card text lacks. A new one is added on purpose. */
+const SETUP_IN_ENGLISH: readonly string[] = [
+  // Its setup has errata that the Spanish card does not.
+  "red-skull",
+  // Shadowland has no Spanish card text.
+  "heart-of-shadow",
+  "shadow-labyrinth",
+  "shadows-in-the-night",
+];
+
+test("the Spanish setup of every main scheme is shown, under its own stage's name, but those with none", async () => {
   expect(await loadCardText("es")).toBe(true);
-  const setupOf = async (id: string) => {
+  const english: string[] = [];
+  for (const scenario of POOL_SCENARIOS) {
+    const stages = oneOff(scenario).mainSchemeStageIds;
+    const schemes = (lang: CardLanguage) => missionSchemesOf(scenario, (id) => CARDS_BY_ID.get(id), lang, stages);
+    if (schemes("es").some((scheme) => scheme.englishOnly)) english.push(idOf(scenario));
+    const names = (lang: CardLanguage) => new Set(schemes(lang).map((scheme) => scheme.name)).size;
+    expect(names("es"), idOf(scenario)).toBe(names("en"));
+  }
+  expect(english.sort()).toEqual([...SETUP_IN_ENGLISH].sort());
+  // The guide says so.
+  useSpanish();
+  for (const [id, said] of [
+    ["ultron", false],
+    ["shadows-in-the-night", true],
+  ] as const) {
     const scenario = POOL_SCENARIOS.find((candidate) => idOf(candidate) === id)!;
-    const sections = await sectionsOf(scenario, oneOff(scenario), "es");
-    return sections!.find((section) => section.title === t("missionGuide.schemeSetup"))!.blocks.map(({ text }) => text);
-  };
-  const ultron = await setupOf("ultron");
-  expect(ultron.filter((text) => /Avanza a la etapa [123]B/.test(text))).toHaveLength(3);
-  expect(ultron.join(" ")).not.toMatch(/Advance|When Revealed/);
-  expect(ultron).not.toContain(t("missionGuide.schemesEnglishOnly"));
-  expect(await setupOf("shadows-in-the-night")).toContain(t("missionGuide.schemesEnglishOnly"));
+    const text = JSON.stringify(await sectionsOf(scenario, oneOff(scenario), "es"));
+    expect(text.includes(t("missionGuide.schemesEnglishOnly")), id).toBe(said);
+  }
   useEnglish();
 });
