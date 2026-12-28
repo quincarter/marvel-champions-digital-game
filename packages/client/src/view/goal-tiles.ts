@@ -8,10 +8,10 @@ import type { Rect } from "./layout.js";
 
 const GAP = 6;
 /** A tile under the schemes: its height as a share of their room, and the room they must keep. */
-const UNDER = { share: 0.22, least: 44, most: 64, schemesKeep: 120 } as const;
+const UNDER = { share: 0.22, least: 54, most: 66, schemesKeep: 120 } as const;
 const TILE_WIDTH = { least: 56, most: 230 } as const;
 /** In a row: the width a tile takes, and what each scheme must keep. */
-const BESIDE = { share: 0.24, least: 96, most: 230, schemeKeeps: 130, wideScheme: 260, height: 40 } as const;
+const BESIDE = { share: 0.24, least: 96, most: 230, schemeKeeps: 130, wideScheme: 260, height: 54 } as const;
 
 export interface GoalTileRoom {
   /** What is left for the schemes. */
