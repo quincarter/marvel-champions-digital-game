@@ -50,7 +50,7 @@ interface Fading {
   readonly was: Drawn;
   readonly fades: readonly [number, number];
   /** How solid it starts: a card turned back on the way still shows some of what it is turning back into. */
-  readonly from: number;
+  from: number;
   alpha: number;
 }
 
@@ -103,7 +103,7 @@ export class GroupMotion {
   /** This draw's cards that were given in themselves, with their boxes. */
   readonly #given = new Map<string, { readonly pose: Pose; readonly box: Movable | null }>();
   #fading = new Map<string, Fading>();
-  /** What `#fading` is drawn in, lying in the card's own box. */
+  /** What `#fading` is drawn in, lying in the card's own box or loose over the card. */
   readonly #ghosts = new Map<string, Phaser.GameObjects.Container>();
   #over: readonly Phaser.GameObjects.GameObject[] = [];
   #poses = new Map<string, Pose>();
@@ -205,7 +205,11 @@ export class GroupMotion {
     }
     this.#from = new Map();
     if (!starts && !going) return this.#end();
-    if (starts) this.#startedAt = performance.now();
+    if (starts) {
+      this.#startedAt = performance.now();
+      // A card drawn before the draw itself brought another one forward fades on from where it was.
+      for (const fading of this.#fading.values()) fading.from = fading.alpha;
+    }
     for (const [key, to] of this.#poses) {
       const last = before.get(key);
       const start = under.get(key);
@@ -249,7 +253,8 @@ export class GroupMotion {
       const { was, fades, from } = fading;
       const at = windowAt(this.#from.get(key)?.rect ?? to, to, share);
       // Its box is sized for the new look: a tile that turns from tall to wide would swell the old one with it.
-      ghost.setScale(fitting(at, was.rect) / fitting(at, to));
+      const box = ghost.parentContainer ? fitting(at, to) : 1;
+      ghost.setScale(fitting(at, was.rect) / box);
       fading.alpha = from * (1 - clampedProgress(passed - fades[0], fades[1] - fades[0]));
       ghost.setAlpha(fading.alpha);
     }

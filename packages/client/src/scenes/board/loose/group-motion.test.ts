@@ -35,6 +35,7 @@ function table() {
     const box = { ...middle, scaleX: 1, scaleY: 1, angle: 0, visible: true, scene };
     const ghost = {
       scene,
+      parentContainer: box,
       alpha: 1,
       scale: 1,
       setAlpha: (alpha: number) => (ghost.alpha = alpha),
@@ -93,6 +94,29 @@ it("goes on fading the old look when the table is drawn again on the way", () =>
   frame(FAN_MS);
   expect(again.ghost.alpha).toBe(0);
   expect(draw(motion, 1, whole, false).ghost.alpha).toBe(0);
+});
+
+it("sizes an old look that lies loose over its card by itself", () => {
+  const { scene } = table();
+  const motion = new GroupMotion();
+  const draw = (version: number, rect: typeof strip) => {
+    const made = () => {
+      const object = { x: 0, y: 0, scaleX: 1, scaleY: 1, angle: 0, visible: true, scene, setAlpha: () => {} };
+      return Object.assign(object, { setScale: (scale: number) => (object.scaleX = object.scaleY = scale) });
+    };
+    const [card, ghost] = [made(), made()];
+    for (const object of [card, ghost]) nameForSlide(object, "scheme");
+    scene.children.list.splice(0, Infinity, card, ghost);
+    motion.drawing();
+    if (motion.looks("scheme", { look: "tile", rect, draw: () => {} }, version, false))
+      motion.ghost("scheme", ghost as never);
+    motion.drawn(scene as never, version, () => rect, [], false);
+    return { card, ghost };
+  };
+  draw(0, whole);
+  const { card, ghost } = draw(1, strip);
+  expect(card.scaleX).toBeCloseTo(2);
+  expect(ghost.scaleX).toBeCloseTo(1);
 });
 
 it("turns a card back from as much of each look as it shows", () => {
