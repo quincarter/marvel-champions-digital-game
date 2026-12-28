@@ -10,7 +10,8 @@ import {
   handCardsIn,
   handDiscardCandidates,
   playFrameCost,
-  inPlayCostCandidates,
+  openPickCandidates,
+  withForcedPicks,
   isPriceFault,
   payCost,
   handCardOfOptionId,
@@ -672,7 +673,7 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
     // A returned event picked again has had its new opportunity: it counts as played again only once the play goes
     // through (`playWindowEvent`), so backing out of its cost, or dropping it below, does not offer it a third time
     // (review of #824).
-    const picking = consumeReturn(frame, next);
+    let picking = consumeReturn(frame, next);
     // Its event was cancelled or replaced by an interrupt that resolved first (a shared window, §4.1 Q33 of wave 5).
     if (!stillImminent(ctx, frame, next)) return setFrame(ctx, { ...picking, queue: rest });
     // The damage it answers was changed by an interrupt that resolved first, and no longer meets its condition.
@@ -716,6 +717,7 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
     if (nothingLeftToReady(ctx, frame, next)) return setFrame(ctx, backToPending(picking, next, rest));
     if (askCostBranch(ctx, picking, next, rest)) return;
     if (askCostPick(ctx, picking, next, rest)) return;
+    picking = settleForcedPicks(ctx, picking, next);
     if (askHandDiscard(ctx, picking, next, rest)) return;
     if (askCostCounters(ctx, picking, next, rest)) return;
     if (askCostX(ctx, picking, next, rest)) return;
@@ -1109,22 +1111,15 @@ function costSelectionFor(frame: Frame<"window">, candidate: TriggerCandidate): 
 }
 
 /**
- * The chosen count is spent once the candidate is paid for (or the payment is declined): a later use of the same
- * ability in this window is asked again rather than reusing it.
+ * The candidate's picks, count, X and branch are spent once it is paid for (or the payment is declined): a later use of
+ * the same ability in this window is settled and asked again rather than paying with cards that may be spent or gone.
  */
-function spendCostCounters(ctx: Ctx, frame: Frame<"window">): void {
-  const picked = frame.costPicks;
-  if (
-    picked?.branch === undefined &&
-    picked?.counters === undefined &&
-    picked?.x === undefined &&
-    picked?.counterTypes === undefined
-  )
-    return;
+function spendCostPicks(ctx: Ctx, frame: Frame<"window">): void {
+  if (!frame.costPicks) return;
   updateFrame(ctx, frame.frameId, (current) => {
-    if (current.kind !== "window" || !current.costPicks) return current;
-    const { branch: _branch, counters: _spent, x: _x, counterTypes: _types, ...picks } = current.costPicks;
-    return { ...current, costPicks: picks };
+    if (current.kind !== "window") return current;
+    const { costPicks: _spent, ...rest } = current;
+    return rest;
   });
 }
 
@@ -1472,6 +1467,23 @@ function absorbCostCounters(ctx: Ctx, frame: Frame<"window">, answer: readonly s
 }
 
 /**
+ * The frame with the candidate's forced cost picks recorded beside the player's own (`withForcedPicks`), once
+ * `askCostPick` has nothing left to ask: `planCost` cannot tell that a pick two cards match has only one answer, as
+ * when the hero is the only Guardian and so not the Avenger (Stand Together, #1754).
+ */
+function settleForcedPicks(ctx: Ctx, frame: Frame<"window">, candidate: TriggerCandidate): Frame<"window"> {
+  const made = costChoicesFor(frame, candidate);
+  const payer = costPayerOf(ctx, candidate);
+  const cost = pickedCost(ctx, frame, candidate);
+  const choices = withForcedPicks(ctx.state, ctx.deps, candidate.instanceId, payer, cost, made);
+  if (Object.keys(choices).length === Object.keys(made).length) return frame;
+  return {
+    ...frame,
+    costPicks: { key: candidateKey(candidate), choices, ...costSelectionFor(frame, candidate) },
+  };
+}
+
+/**
  * Asks the candidate's controller for the next cost pick of cards in play that is their choice, if one is left
  * (docs/phase7-wave4.md §3.17: Stand Together's "exhaust an [Avenger] character and a [Guardian] character" played
  * inside an interrupt window). RRG 1.8 "Initiating Abilities" (p. 24): the costs are determined (step 3) before they
@@ -1489,7 +1501,6 @@ function askCostPick(
   const cost = pickedCost(ctx, frame, candidate);
   if (!cost) return false;
   const choices = costChoicesFor(frame, candidate);
-  const taken = new Set(Object.values(choices).flat());
   for (const { mode, pick } of inPlayPicksOf(cost)) {
     if (choices[pick.slot] !== undefined) continue;
     // A pick the X counts ("choose X, then choose X characters →"; review of PR #1204): X is asked here, after the
@@ -1499,11 +1510,10 @@ function askCostPick(
       if (selection.x === undefined && askCostX(ctx, frame, candidate, rest, true)) return true;
       continue;
     }
-    const candidates = inPlayCostCandidates(ctx.state, ctx.deps, candidate.instanceId, controller, mode, pick).filter(
-      (id) => !taken.has(id),
-    );
+    const { instanceId } = candidate;
+    const open = openPickCandidates(ctx.state, ctx.deps, instanceId, controller, cost, pick.slot, choices);
     // A status pick offers each status card (`discardStatuses`, #1172): a character's second is `<id>#2`.
-    const units = statusPickUnits(ctx.state, pick, candidates);
+    const units = statusPickUnits(ctx.state, pick, open);
     // An `each` pick takes every matching card (`InPlayCostPick.each`): nothing to ask.
     if (pick.each || units.length <= pick.min) continue;
     // "This card and up to N others" (`InPlayCostPick.includesSelf`): the card itself is not a question, only the
@@ -1662,7 +1672,7 @@ function triggerCandidate(ctx: Ctx, frame: Frame<"window">, candidate: TriggerCa
   setFrame(ctx, frame);
   // Read now and spent unless a payment is asked for, which reads it again (`payWindowAbility`).
   const selection = costSelectionFor(frame, candidate);
-  spendCostCounters(ctx, frame);
+  spendCostPicks(ctx, frame);
   const on = answered(ctx, frame, candidate);
   const definition = ctx.deps.abilities[candidate.abilityId];
   const controller = candidate.controllerId;
@@ -1739,7 +1749,7 @@ function payWindowAbility(ctx: Ctx, frame: Frame<"window">, answer: readonly str
   const candidate = frame.paying;
   setFrame(ctx, { ...frame, answer: null, awaiting: null, paying: null });
   const selection = candidate ? costSelectionFor(frame, candidate) : {};
-  spendCostCounters(ctx, frame);
+  spendCostPicks(ctx, frame);
   const definition = candidate ? ctx.deps.abilities[candidate.abilityId] : undefined;
   if (!candidate || !definition) return;
   // The first player pays for an ability with no controller (`costPayerOf`); the ability frame keeps its null one.
@@ -1917,7 +1927,7 @@ function playWindowEvent(ctx: Ctx, frame: Frame<"window">, answer: readonly stri
   const candidate = frame.paying;
   setFrame(ctx, { ...frame, answer: null, awaiting: null, paying: null });
   const selection = candidate ? costSelectionFor(frame, candidate) : {};
-  spendCostCounters(ctx, frame);
+  spendCostPicks(ctx, frame);
   const controller = candidate?.controllerId;
   if (!candidate || !controller) return;
   // Still in hand, still on a host that lets it be played "as if it were in your hand", or still the top card of the

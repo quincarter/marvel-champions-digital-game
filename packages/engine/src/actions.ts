@@ -5414,10 +5414,181 @@ export function cardSetPickOf(
   return { slot: pick.slot, candidates, min: pick.min, max };
 }
 
+const NO_CARDS: ReadonlySet<InstanceId> = new Set();
+
+/** How many cards one pick of a cost still needs, and the cards it can take. */
+interface PickNeed {
+  readonly cards: readonly InstanceId[];
+  readonly min: number;
+}
+
+/** Whether every need can be met at once with no card meeting two (a bipartite matching, by augmenting paths). */
+function canMeetAll(needs: readonly PickNeed[]): boolean {
+  const places = needs.flatMap((need) => Array.from({ length: need.min }, () => need.cards));
+  const holder = new Map<InstanceId, number>();
+  const place = (index: number, tried: Set<InstanceId>): boolean =>
+    places[index]!.some((id) => {
+      if (tried.has(id)) return false;
+      tried.add(id);
+      const held = holder.get(id);
+      if (held !== undefined && !place(held, tried)) return false;
+      holder.set(id, index);
+      return true;
+    });
+  return places.every((_, index) => place(index, new Set()));
+}
+
+const withoutCards = (need: PickNeed, ids: readonly InstanceId[]): PickNeed => ({
+  cards: need.cards.filter((card) => !ids.includes(card)),
+  min: need.min,
+});
+
+/**
+ * Whether a pick uses up the card it takes, so no other part of the cost can take it (`planCost`). A status card
+ * discarded from a character is not the character, and a card only chosen has nothing done to it.
+ */
+const usesUpItsCard = (mode: InPlayCostMode, pick: InPlayCostPick): boolean =>
+  mode !== "choose" && statusPickOf(pick) === null;
+
+/**
+ * What the picks of `cost` not in `answered` need, apart from the cards `taken` already. A pick's `min` is what it
+ * needs: a total its cards must reach together (`combined`) is not weighed. No printed cost pairs one with another pick.
+ */
+function openPickNeeds(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+  cost: AbilityCost | undefined,
+  answered: ReadonlySet<string>,
+  taken: ReadonlySet<InstanceId>,
+): readonly PickNeed[] {
+  return inPlayPicksOf(cost).flatMap(({ mode, pick }) => {
+    if (pick.each || answered.has(pick.slot) || !usesUpItsCard(mode, pick)) return [];
+    const cards = inPlayCostCandidates(state, deps, sourceId, playerId, mode, pick).filter((id) => !taken.has(id));
+    return [{ cards, min: pick.min }];
+  });
+}
+
+/**
+ * Whether the pick `slot` of `cost`, which took `card`, could leave it for something else: every pick can be made
+ * without it, each with cards of its own. Not the ability's own card in "this card and up to 2 others". A pick that
+ * uses up no card (`usesUpItsCard`) has none to leave.
+ */
+export function picksCanSpare(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+  cost: AbilityCost | undefined,
+  slot: string,
+  card: InstanceId,
+): boolean {
+  const entry = inPlayPicksOf(cost).find(({ pick }) => pick.slot === slot);
+  if (!entry || !usesUpItsCard(entry.mode, entry.pick)) return false;
+  if (entry.pick.includesSelf && card === sourceId) return false;
+  return canMeetAll(openPickNeeds(state, deps, sourceId, playerId, cost, new Set(), new Set([card])));
+}
+
+/**
+ * The cards to offer for the pick `slot` of a cost asked one pick at a time, after the picks in `choices`: not one an
+ * answered pick took, nor one another open pick cannot do without (Stand Together's hero who is both an Avenger and a
+ * Guardian, #1754). Each card is judged alone, so a pick of two or more can still leave another short; no printed cost
+ * does. Every card not taken when the cost cannot be paid anyway.
+ */
+export function openPickCandidates(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+  cost: AbilityCost | undefined,
+  slot: string,
+  choices: CostChoices,
+): readonly InstanceId[] {
+  const slots = inPlayPicksOf(cost);
+  const entry = slots.find(({ pick }) => pick.slot === slot);
+  if (!entry) return [];
+  const { mode, pick } = entry;
+  const matching = inPlayCostCandidates(state, deps, sourceId, playerId, mode, pick);
+  const usesUp = usesUpItsCard(mode, pick);
+  // A card another part only chose is still free to be used up. The other way round, a prompt that only chooses leaves
+  // out every card already picked (review of PR #1204).
+  const takers = usesUp ? slots.filter((other) => usesUpItsCard(other.mode, other.pick)) : slots;
+  const taken = new Set(takers.flatMap((other) => choices[other.pick.slot] ?? []));
+  const cards = matching.filter((id) => !taken.has(id));
+  if (pick.each || !usesUp) return cards;
+  const answered = new Set([...Object.keys(choices), slot]);
+  const others = openPickNeeds(state, deps, sourceId, playerId, cost, answered, taken);
+  if (others.length === 0) return cards;
+  const rest = { cards, min: Math.max(0, pick.min - 1) };
+  const kept = cards.filter((id) => canMeetAll([rest, ...others].map((need) => withoutCards(need, [id]))));
+  return kept.length >= pick.min ? kept : cards;
+}
+
+/**
+ * `choices` with every pick that has only one answer filled in, however that comes about: only `min` cards match it, or
+ * the other picks leave it no more. Named for `planCost`, which fills in a pick itself only when just `min` cards match.
+ */
+export function withForcedPicks(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+  cost: AbilityCost | undefined,
+  choices: CostChoices,
+): CostChoices {
+  const slots = inPlayPicksOf(cost).filter(
+    ({ mode, pick }) => pick.min > 0 && !pick.each && pick.count === undefined && usesUpItsCard(mode, pick),
+  );
+  if (slots.length < 2) return choices;
+  const filled: Record<string, readonly InstanceId[] | undefined> = { ...choices };
+  const forced = (): boolean =>
+    slots.some(({ pick }) => {
+      if (filled[pick.slot] !== undefined) return false;
+      const cards = openPickCandidates(state, deps, sourceId, playerId, cost, pick.slot, filled as CostChoices);
+      if (cards.length !== pick.min) return false;
+      filled[pick.slot] = cards;
+      return true;
+    });
+  // Each pick filled in may leave another with one answer.
+  while (forced());
+  return filled as CostChoices;
+}
+
+/**
+ * The first `min` of `cards` that leave every later pick enough cards of its own: a hero who is both an Avenger and a
+ * Guardian is left to "a Guardian character" when an ally can be the Avenger (As One!, #1754). The plain first `min`
+ * when no choice does, so `planCost` reports what is missing. The cards in `last` (`DefaultPickContext.last`: the
+ * payment needs them) are left out of this pick and the later ones alike while the cost can be paid without them, so
+ * this pick does not force a later one onto them.
+ */
+function firstLeavingOthers(
+  cards: readonly InstanceId[],
+  min: number,
+  later: readonly PickNeed[],
+  last: ReadonlySet<InstanceId>,
+): readonly InstanceId[] {
+  if (last.size > 0) {
+    const [own, ...rest] = [{ cards, min }, ...later].map((need) => withoutCards(need, [...last]));
+    if (canMeetAll([own!, ...rest])) return firstLeavingOthers(own!.cards, min, rest, NO_CARDS);
+  }
+  const first = cards.slice(0, min);
+  if (!later.some((need) => need.cards.some((id) => first.includes(id)))) return first;
+  const chosen: InstanceId[] = [];
+  for (const id of cards) {
+    if (chosen.length === min) break;
+    const trial = [...chosen, id];
+    const needs = [{ cards, min: min - trial.length }, ...later];
+    if (canMeetAll(needs.map((need) => withoutCards(need, trial)))) chosen.push(id);
+  }
+  return chosen.length === min ? chosen : first;
+}
+
 /**
  * Default picks for costs paid with cards in play (`InPlayCostPick`), so an ability whose choice isn't forced can still
  * be judged payable: the first `min` candidates of each pick in play-area order, the smallest payment, with a card
- * taken by an earlier pick kept out of later ones ("an [Avenger] character and a [Guardian] character" needs two). A
+ * taken by an earlier pick kept out of later ones ("an [Avenger] character and a [Guardian] character" needs two), and
+ * one a later pick cannot do without left to it (`firstLeavingOthers`, #1754). A
  * pick with too few candidates is left out, so `planCost` reports why the cost can't be paid. The player's own picks
  * replace these (`legalActions`' example commands; a window's trigger candidates).
  */
@@ -5446,13 +5617,15 @@ export function defaultInPlayPicks(
   }
   const picks: Record<string, readonly InstanceId[]> = {};
   const taken = new Set<InstanceId>();
+  const passed = new Set<string>();
   for (const { mode, pick } of inPlayPicksOf(cost)) {
+    passed.add(pick.slot);
     const open = inPlayCostCandidates(state, deps, sourceId, playerId, mode, pick).filter((id) => !taken.has(id));
     // A pick that must hold the ability's own card (`includesSelf`) keeps it first.
-    const isLast = (id: InstanceId): boolean =>
-      context.last?.has(id) === true && !(pick.includesSelf && id === sourceId);
-    const early = open.filter((id) => !isLast(id));
-    const candidates = early.length === open.length ? open : [...early, ...open.filter(isLast)];
+    const last = new Set(context.last);
+    if (pick.includesSelf) last.delete(sourceId);
+    const early = open.filter((id) => !last.has(id));
+    const candidates = early.length === open.length ? open : [...early, ...open.filter((id) => last.has(id))];
     if (pick.each) {
       // "Each support you control" (`InPlayCostPick.each`) is no pick: `planCost` takes the whole set itself and
       // reports why it cannot. Its cards are still kept out of the later picks.
@@ -5474,7 +5647,12 @@ export function defaultInPlayPicks(
     const chosen = pick.combined
       ? (fewestExceeding(state, deps, sourceId, playerId, pick, early) ??
         fewestExceeding(state, deps, sourceId, playerId, pick, candidates))
-      : candidates.slice(0, pick.min);
+      : firstLeavingOthers(
+          candidates,
+          pick.min,
+          openPickNeeds(state, deps, sourceId, playerId, cost, passed, taken),
+          last,
+        );
     if (!chosen) continue;
     picks[pick.slot] = chosen;
     for (const id of chosen) taken.add(id);

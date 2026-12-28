@@ -28,7 +28,18 @@ import {
   type Payment,
 } from "@mc/engine";
 import { describe, expect, it } from "vitest";
-import { identityOf, inst, P1, patchInstance, play, playerOf, use } from "./testing/harness.js";
+import {
+  endTurn,
+  firstLegal,
+  identityOf,
+  inst,
+  P1,
+  patchInstance,
+  play,
+  playerOf,
+  settle,
+  use,
+} from "./testing/harness.js";
 import { conjure, DEPS, drive, intoPlay, rhino, withTrait } from "./testing/qa-bench.js";
 import { encounterCardInVillainArea } from "./testing/staging.js";
 
@@ -42,6 +53,11 @@ const FALCON = "03011"; // ally, AERIAL and AVENGER
 const SIRYN = "42012"; // ally, AERIAL and X-FORCE
 const CLARITY = "31029"; // exhaust this and deal 1 damage to attached character → [wild]
 const QUICK_QUIP = "52034"; // cost 2; deal 1 damage to a Web-Warrior you control →
+
+const STAND_TOGETHER = "23034"; // cost 4; exhaust an AVENGER character and a GUARDIAN character →
+const SERVE_AND_PROTECT = "47029"; // cost 2; exhaust an X-FORCE character and an X-MEN character →
+const CHILDREN = "49037"; // each X-FACTOR, X-FORCE or X-MEN character you control has all three traits
+const GAMORA = "22002"; // ally, GUARDIAN
 
 const HARD_CALL = "50006"; // cost 2; discard a S.H.I.E.L.D. support you control → deal its printed cost as damage
 const SUPPORT_STAFF = "50008"; // S.H.I.E.L.D. support, cost 1: exhaust and remove 1 staff counter → [wild]
@@ -238,5 +254,54 @@ describe("The Hard Call discarding the Support Staff that helps pay for it", () 
     expect(playerOf(after, P1).playArea).not.toContain(put.id);
     expect([...playerOf(after, P1).discard].sort()).toEqual([put.id, call, other].sort());
     expect(inst(after, activeVillain(after).instanceId).damage).toBe(1);
+  });
+});
+
+describe("an event that exhausts a character of each of two traits, paid with Organizational Support (#1754)", () => {
+  /** Whether `event` is offered in the villain phase to a hero with `traits`, with `inPlay` beside him. */
+  const offered = (
+    event: string,
+    traits: readonly string[],
+    inPlay: readonly string[],
+    others: readonly string[],
+  ): boolean => {
+    let state = traits.reduce(withTrait, rhino());
+    // Room on the main scheme, so the game reaches Rhino's activation.
+    state = patchInstance(state, state.mainScheme.instanceId, { threat: 0 });
+    for (const code of inPlay) state = intoPlay(state, code).state;
+    const held = handOf(state, event, ORG_SUPPORT, ...others);
+    // Nothing to draw at the end of the turn, so the hand stays as it is.
+    const players = held.state.players.map((p) => ({ ...p, deck: [], discard: [] }));
+    const ended = applyCommand({ ...held.state, players }, endTurn(), DEPS);
+    if (!ended.ok) throw new Error(ended.error.message);
+    let seen = false;
+    settle(
+      ended.state,
+      (now) => {
+        seen ||= now.pendingChoice!.options.some((o) => o.optionId.startsWith(`${held.ids[0]}:`));
+        return firstLegal(now);
+      },
+      (now) => now.round > state.round,
+      DEPS,
+    );
+    return seen;
+  };
+
+  /** Stand Together with a hero who is both an Avenger and a Guardian. */
+  const standTogether = (...allies: readonly string[]): boolean =>
+    offered(STAND_TOGETHER, ["AVENGER", "GUARDIAN"], allies, [CLOAK, DAREDEVIL]);
+
+  it("Stand Together is not offered when Falcon must be the Avenger, so he cannot also be exhausted for the fourth resource", () => {
+    expect(standTogether(FALCON)).toBe(false);
+  });
+
+  it("Stand Together is offered with Gamora too: she and the hero pay the cost, and Falcon the fourth resource", () => {
+    expect(standTogether(FALCON, GAMORA)).toBe(true);
+  });
+
+  it("Serve and Protect is not offered when both characters fit both parts: both are exhausted either way", () => {
+    // Organizational Support alone is 1 of the 2 resources; Siryn could only add the other by not being exhausted.
+    expect(offered(SERVE_AND_PROTECT, ["X-MEN"], [SIRYN, CHILDREN], [])).toBe(false);
+    expect(offered(SERVE_AND_PROTECT, ["X-MEN"], [SIRYN, CHILDREN], [CLOAK])).toBe(true);
   });
 });
