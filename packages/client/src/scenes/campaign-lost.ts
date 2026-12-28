@@ -11,6 +11,7 @@ import "@mc/ui";
 import "../components/lost-issue/mc-lost-issue/mc-lost-issue.js";
 import { foldLoss, saveResult } from "../campaign/fold-result.js";
 import { campaignMapOf } from "../campaign/maps/index.js";
+import { villainIn } from "../campaign/campaign-text.js";
 import { issueNumberOf, issueStoryFor, storyFor } from "../campaign/story.js";
 import { isAttemptGame } from "../campaign/unfolded-game.js";
 import { LOST_ISSUE_EVENT, type LostIssueEvent } from "../components/lost-issue/lost-issue.types.js";
@@ -34,7 +35,7 @@ import { lostIssueModelOf } from "../view/lost-issue-model.js";
 import { mediaSetupGlyphsOf } from "../views/media-setup/mc-media-setup-route/media-setup-glyphs.js";
 import { sourcePicture } from "./campaign/briefing/pictures.js";
 import { printedPagePicture } from "./campaign/rewind/page-model.js";
-import { countEndedGame, playResultMusic } from "./ended-game.js";
+import { countEndedGame, playResultMusic, rememberLoggedLoss } from "./ended-game.js";
 import { FocusRoute } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import { PressGuard } from "./press-guard.js";
@@ -122,7 +123,9 @@ export class CampaignLostOverlay extends Phaser.Scene {
     await new Promise((painted) => requestAnimationFrame(() => setTimeout(painted, 0)));
     if (!here()) return;
     try {
-      const lost = await this.#log();
+      const lost = await this.#log(() => {
+        if (!here()) throw new Error("the table was left");
+      });
       if (!here()) return;
       if (lost) {
         await pictureReady(this.#pictureOf(lost)?.src ?? null);
@@ -131,13 +134,14 @@ export class CampaignLostOverlay extends Phaser.Scene {
         return this.#draw();
       }
     } catch (cause) {
+      if (!here()) return;
       console.error("The lost issue could not be logged on the table:", cause);
     }
     if (here()) goToScreen(this.#board(), SCENES.gameOver);
   }
 
-  /** The loss in the log, or null when this game is no run's to log or there is no villain to look through. */
-  async #log(): Promise<Lost | null> {
+  /** The loss in the log, or null when this game is no run's to log or there is no villain to look through. `check` throws once the table is left. */
+  async #log(check: () => void): Promise<Lost | null> {
     const { store } = appSession();
     const service = campaignService();
     const { config } = store.state;
@@ -147,7 +151,8 @@ export class CampaignLostOverlay extends Phaser.Scene {
     const { nodeId } = record.attempt;
     if (!this.#sourceOf(record, nodeId)) return null;
     const adjusted = store.state.adjusted === true;
-    const folded = await foldLoss(service, record, await saveResult(store, record), adjusted);
+    const folded = await foldLoss(service, record, await saveResult(store, record, check), adjusted);
+    rememberLoggedLoss({ runId: folded.id, nodeId });
     const definition = service.definitionFor(folded);
     const nodeIds = definition.graph.nodes.map((node) => node.id);
     const view = rewindViewOf(folded, nodeId, (id) => issueNumberOf(nodeIds, id), campaignCardsById(), definition);
@@ -211,9 +216,10 @@ export class CampaignLostOverlay extends Phaser.Scene {
       element.model = lostIssueModelOf({
         view: lost.view,
         picture: this.#pictureOf(lost) ?? { src: null },
-        speaker: story?.villain ?? "",
+        speaker: villainIn(story?.villain ?? ""),
         taunt: story?.rewindTaunt ?? "",
         campaignLost: storyFor(campaignId)?.campaignLost ?? null,
+        seats: lost.record.seats.length,
         hasMap: campaignMapOf(campaignId) !== null,
         glyph,
       });

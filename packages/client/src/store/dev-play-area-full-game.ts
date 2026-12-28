@@ -4,7 +4,8 @@
  * play area stays readable and every card in it can be reached.
  *
  * A state edit made once before the game starts (`DevStateHost`): his deck's cards become the ones in play.
- * `&cards=25` puts the fixed table of 25 in `TWENTY_FIVE` down instead of the 30. `&enemies=1` adds four minions engaged
+ * `&cards=25` puts the fixed table of 25 in `TWENTY_FIVE` down instead of the 30, and `&cards=campaign` the few of
+ * `WITH_CAMPAIGN`, four of them won in a campaign. `&enemies=1` adds four minions engaged
  * with him and three side schemes.
  */
 import type { AnyCard } from "@mc/content";
@@ -37,6 +38,15 @@ export const TWENTY_FIVE: readonly string[] = [
   // Pepper Potts, Stark Tower, The Triskelion, Avengers Tower, Avengers Mansion, Helicarrier, Quincarrier
   ...["01033", "01034", "01073", "03024", "01091", "01092", "08023"],
 ];
+
+/** Hawkeye, four of his upgrades and two of his supports, and the four S.H.I.E.L.D. Tech upgrades Sinister Motives hands out. */
+export const WITH_CAMPAIGN: readonly string[] = [
+  ...["01066", "01035", "01036", "01037", "01038", "01033", "01034"],
+  // Compact Darts, Impact-Dampening Suit, Laser Goggles, Shock Knuckles
+  ...["27182a", "27183a", "27184a", "27187a"],
+];
+
+const NAMED_TABLES: Readonly<Record<string, readonly string[]>> = { "25": TWENTY_FIVE, campaign: WITH_CAMPAIGN };
 
 /** The first `count` cards of a type that any hero can put in a deck, one of each name. */
 function anyDeckCards(type: AnyCard["type"], count: number): readonly string[] {
@@ -122,7 +132,7 @@ export function withEnemies(game: GameState): GameState {
 }
 
 export async function startPlayAreaFullGame(cards?: string | null, enemies = false): Promise<void> {
-  const game = await playAreaFullState(cards === "25" ? TWENTY_FIVE : undefined);
+  const game = await playAreaFullState(cards ? NAMED_TABLES[cards] : undefined);
   useDevHost(new DevStateHost(enemies ? withEnemies(game) : game, POOL_DEPS));
   const store = appSession().store;
   await store.start(PLAY_AREA_FULL_CONFIG);

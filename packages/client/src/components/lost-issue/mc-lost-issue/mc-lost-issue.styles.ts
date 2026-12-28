@@ -82,7 +82,7 @@ export const McLostIssueStyles = css`
   }
   .edge {
     inset: -10px;
-    background: #fff;
+    background: var(--mc-fill-card);
   }
   .villain {
     background: var(--mc-fill-void);

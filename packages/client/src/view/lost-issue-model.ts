@@ -15,6 +15,7 @@ export interface LostIssueInput {
   readonly taunt: string;
   /** What the box says when its whole campaign is lost; null for its general words. */
   readonly campaignLost: { readonly headline: string; readonly line: string } | null;
+  readonly seats: number;
   /** The campaign has a map to go back to. */
   readonly hasMap: boolean;
   readonly glyph: ControlGlyph | undefined;
@@ -38,6 +39,7 @@ function keptOf(view: RewindView): string {
 export function lostIssueModelOf(input: LostIssueInput): LostIssueModel {
   const { view, picture, speaker, taunt, glyph } = input;
   const shown = { picture, speaker, taunt, glyph };
+  const one = input.seats === 1;
   const gone = view.gone.map((card) => t("rewind.goneLine", { name: card.name }));
   const result: LostIssueButton = { type: "result", label: t("lostIssue.result") };
   if (view.campaignLost) {
@@ -57,11 +59,19 @@ export function lostIssueModelOf(input: LostIssueInput): LostIssueModel {
     ...shown,
     headline: rewindHeadlineOf(view),
     kept: keptOf(view),
-    next: view.keepLog ? t("lostIssue.next.setup") : t("lostIssue.next.again"),
+    next: t(
+      view.keepLog
+        ? one
+          ? "lostIssue.next.setup"
+          : "lostIssue.next.setupMany"
+        : one
+          ? "lostIssue.next.again"
+          : "lostIssue.next.againMany",
+    ),
     gone,
     primary: { type: "again", label: view.keepLog ? plain(rewindActionLabelOf(view)) : t("lostIssue.again") },
     pair: [
-      { type: "edit-decks", label: t("lostIssue.editDeck") },
+      { type: "edit-decks", label: one ? t("lostIssue.editDeck") : t("rewind.editDecks") },
       { type: "map", label: input.hasMap ? t("lostIssue.map") : t("lostIssue.run") },
     ],
     more: [

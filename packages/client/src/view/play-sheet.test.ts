@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { playGroupFor } from "./play-sheet-cards.js";
 import type { PendingChoice, PlayerId } from "@mc/engine";
 import {
   boardQuestion,
@@ -214,5 +215,13 @@ describe("what the sheet offers", () => {
 
   it("offers Ready only and Close when nothing is asked", () => {
     expect(playSheetActions(null)).toEqual(["readyOnly", "close"]);
+  });
+});
+
+describe("playGroupFor", () => {
+  it("keeps the campaign's cards apart from the ones you played, but its allies with the allies", () => {
+    expect(playGroupFor({ cardType: "upgrade", hp: null })).toBe("upgrade");
+    expect(playGroupFor({ cardType: "upgrade", hp: null, campaign: true })).toBe("campaign");
+    expect(playGroupFor({ cardType: "ally", hp: { remaining: 2, max: 2 } as never, campaign: true })).toBe("ally");
   });
 });

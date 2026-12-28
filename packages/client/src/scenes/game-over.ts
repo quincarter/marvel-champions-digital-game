@@ -63,7 +63,7 @@ import { appSession, campaignService } from "../session.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import { aftermathTargetOf } from "./campaign/story-route.js";
-import { countEndedGame, playResultMusic, tableResult } from "./ended-game.js";
+import { countEndedGame, loggedLoss, playResultMusic, tableResult } from "./ended-game.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
 import { Unlocks, newsBetween, withWin, type UnlockNews } from "../progression/unlocks.js";
@@ -1018,14 +1018,13 @@ export class GameOverScene extends Phaser.Scene {
    */
   async #continueCampaign(campaign: NonNullable<SessionConfig["campaign"]>): Promise<void> {
     if (this.#busy) return;
-    this.#busy = true;
-    const service = campaignService();
-    const { game, gameId } = appSession().store.state;
-    const record = await service.recordForGame(campaign);
     // A loss the table already logged (`scenes/campaign-lost.ts`): on to its Rewind.
-    const logged = record || !gameId ? null : await service.recordOfLostGame(campaign, gameId);
+    const logged = loggedLoss();
+    if (logged) return goToScreen(this, SCENES.campaignRewind, logged);
+    this.#busy = true;
+    const { game } = appSession().store.state;
+    const record = await campaignService().recordForGame(campaign);
     this.#busy = false;
-    if (logged) return goToScreen(this, SCENES.campaignRewind, { runId: logged.id, nodeId: campaign.nodeId });
     if (!record) {
       this.#status?.setText(t("gameOver.campaignMissing"));
       return;

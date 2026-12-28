@@ -20,6 +20,7 @@ const modelOf = (view: Partial<RewindView>, input: Partial<LostIssueInput> = {})
     speaker: "Taskmaster",
     taunt: "Again.",
     campaignLost: null,
+    seats: 1,
     hasMap: true,
     glyph: undefined,
     ...input,
@@ -34,6 +35,12 @@ describe("lostIssueModelOf", () => {
     expect(waysOf(model)).toEqual(["again", "edit-decks", "map", "same-hands", "result"]);
     expect(model.kept).toBe("Everything from issues #1 to #2 is kept.");
     expect(model.pair.map((button) => button.label)).toEqual(["Edit deck", "Back to the map"]);
+  });
+
+  it("speaks of every deck at a table of several heroes", () => {
+    const model = modelOf({}, { seats: 2 });
+    expect(model.pair[0]!.label).toBe("Edit decks");
+    expect(model.next).toContain("your decks");
   });
 
   it("names what the log kept: nothing yet, one issue, or a log this defeat wrote in", () => {

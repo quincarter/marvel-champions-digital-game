@@ -184,24 +184,6 @@ describe("CampaignService", () => {
     expect(progressOf([], [clean]).wonCampaignIds).toEqual(["trors"]);
   });
 
-  // Issue #659: a loss logged on the table leaves no attempt for `recordForGame` to find.
-  test("a logged loss is found again by its game, and only by its own", async () => {
-    const campaigns = service();
-    const signed = await campaigns.start({ campaignId: "trors", seats: ROSTER, poolVersion: POOL_VERSION, seed: 11 });
-    const composed = await campaigns.compose(signed);
-    if (composed.kind !== "done") throw new Error("composing issue #1 asked a question");
-    const { nodeId } = composed.record.attempt!;
-    const core = new EngineSessionCore({ storage: new MemoryGameStorage() });
-    const started = await core.start(campaigns.launchConfig(composed.record));
-    core.dispatch({ type: "concede", playerId: started.snapshot.state.firstPlayerId });
-    const lost = await campaigns.fold(composed.record, core.save(), [], "game-1");
-    if (lost.kind !== "done") throw new Error("the fold asked a question");
-    const game = { campaignId: composed.record.campaignId, nodeId };
-    expect(await campaigns.recordForGame(game)).toBeNull();
-    expect((await campaigns.recordOfLostGame(game, "game-1"))?.id).toBe(composed.record.id);
-    expect(await campaigns.recordOfLostGame(game, "game-2")).toBeNull();
-  });
-
   // Issue #448: Aftermath folds again for every answer it sends, and each fold used to replay the whole game.
   test("folding the same save again reuses its first replay", async () => {
     const campaigns = service();

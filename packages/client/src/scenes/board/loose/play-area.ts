@@ -43,7 +43,9 @@ import { focusKey, looseDimAlpha } from "../selection.js";
 import { drawFormCards, drawPlayAreaSort, drawSeparateDecks, measureLabel } from "../zones.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
 import { drawBarePile } from "./piles.js";
+import { campaignRow, type CampaignRow } from "../../../view/campaign-row.js";
 import { gearPlaces } from "../../../view/card-group.js";
+import { drawCampaignTiles } from "./campaign-cards.js";
 import { drawCardGroup } from "./card-group.js";
 import { playItem } from "./group-items.js";
 import { slidesAs } from "../slide-tag.js";
@@ -59,6 +61,7 @@ const GROUP_NAMES = {
   ally: "board.playGroup.ally",
   support: "board.playGroup.support",
   upgrade: "board.playGroup.upgrade",
+  campaign: "board.playGroup.campaign",
   other: "board.playGroup.other",
 } as const;
 
@@ -72,12 +75,11 @@ interface Stack {
   readonly ready: number;
 }
 
-export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
+export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: BoardModel): void {
+  // The campaign's cards may lie on the hero's side already (`campaign-cards.ts`).
+  const model = { ...table, myPlayArea: table.myPlayArea.filter((panel) => !ctx.frame.inPlay.has(panel.instanceId)) };
   const groups: Groups = new Map(
-    PLAY_GROUPS.map((kind) => [
-      kind,
-      model.myPlayArea.filter((panel) => playGroupFor(panel.cardType, panel.hp) === kind),
-    ]),
+    PLAY_GROUPS.map((kind) => [kind, model.myPlayArea.filter((panel) => playGroupFor(panel) === kind)]),
   );
   const standard = ctx.standardZones.playArea;
   const cards = PLAY_GROUPS.map((kind) => ({
@@ -93,24 +95,41 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, model: Boar
       fold: !choosingAmong(ctx, model.myPlayArea),
     });
   const under = (x: number, width: number): Rect => ({ x, y: rect.y + 2, width, height: rect.height - 4 });
-  // With nothing in play, the column is measured against the card that would be.
-  const measured =
-    model.myPlayArea.length > 0 ? cards : [{ kind: "upgrade" as const, cards: [{ stack: null, attachments: 0 }] }];
-  const room = drawSideColumn(ctx, rect, model, (x, width) => layoutIn(under(x, width), measured).cardHeight);
+  const opened = isPlayGroup(ctx.stacks.opened);
+  const campaign = groups.get("campaign")!;
+  // With nothing played, the column is measured against the card that would be.
+  const imagined: typeof cards = [{ kind: "upgrade", cards: [{ stack: null, attachments: 0 }] }];
+  const played = cards.filter((group) => group.kind !== "campaign" && group.cards.length > 0);
+  // The campaign's cards keep a row of their own while the others still lie whole over it; else they are one more group.
+  const lay = (area: Rect, held: typeof cards): { layout: LoosePlayAreaLayout; row: CampaignRow | null } => {
+    const row = opened ? null : campaignRow(area, campaign.length);
+    const over = row && layoutIn(row.rest, held);
+    if (over && over.mode !== "crowded") return { layout: over, row };
+    return { layout: layoutIn(area, row || opened ? cards : held), row: null };
+  };
+  const room = drawSideColumn(
+    ctx,
+    rect,
+    model,
+    (x, width) => lay(under(x, width), played.length > 0 ? played : imagined).layout.cardHeight,
+  );
   const inner = under(room.inner.x, room.inner.width);
-  const layout = layoutIn(inner, cards);
+  const { layout, row } = lay(inner, played);
   // The cards lie as groups that fan out once one of them is out, or once they cannot all lie whole.
-  const grouped = isPlayGroup(ctx.stacks.opened) || layout.mode === "crowded";
+  const grouped = opened || layout.mode === "crowded";
   drawHeaderLine(ctx, room.head, inner, model, grouped ? null : layout.end);
-  if (model.myPlayArea.length === 0) {
+  const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
+  if (row) drawCampaignTiles(ctx, row.tiles, campaign);
+  if (row ? played.length === 0 : model.myPlayArea.length === 0) {
     ctx.playAreaShuffle.reset();
+    const empty = row?.rest ?? inner;
     const hint = ctx.scene.add
-      .text(inner.x + inner.width / 2, inner.y + inner.height / 2, t("board.playArea.empty"), {
+      .text(empty.x + empty.width / 2, empty.y + empty.height / 2, t("board.playArea.empty"), {
         ...textStyle(typeRole.body, surface.paper.hex, ink.meta),
         align: "center",
       })
       .setOrigin(0.5);
-    fitWrapped(hint, inner.width - 12, 3, typeRole.body.size);
+    fitWrapped(hint, empty.width - 12, 3, typeRole.body.size);
     return;
   }
   if (grouped) {
@@ -127,7 +146,6 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, model: Boar
   for (const head of layout.heads) drawHeading(ctx, head.rect, head.kind, groups.get(head.kind)!);
   // A step of the Sort order slides each card to its new place.
   const places = new Map<string, number>();
-  const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
   for (const lane of layout.lanes) drawLane(ctx, lane, groups, places, paying);
   ctx.playAreaShuffle.drawn(places, ctx.scene.time.now);
 }

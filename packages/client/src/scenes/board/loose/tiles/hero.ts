@@ -86,10 +86,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   const { me, myPiles } = ctx.zones;
   ctx.frame.playAreaHeader.right = rect.x + rect.width;
   const groups = new Map(
-    PLAY_GROUPS.map((kind) => [
-      kind,
-      model.myPlayArea.filter((panel) => playGroupFor(panel.cardType, panel.hp) === kind),
-    ]),
+    PLAY_GROUPS.map((kind) => [kind, model.myPlayArea.filter((panel) => playGroupFor(panel) === kind)]),
   );
   const opened = PLAY_GROUPS.find((kind) => kind === ctx.opened?.group);
   const closed = PLAY_GROUPS.filter((kind) => kind !== opened && groups.get(kind)!.length > 0).map((group) => ({
@@ -176,6 +173,7 @@ const GROUP_COUNTS = {
   ally: "board.group.allies",
   support: "board.group.supports",
   upgrade: "board.group.upgrades",
+  campaign: "board.group.campaign",
   other: "board.group.others",
 } as const;
 
