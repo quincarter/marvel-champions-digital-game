@@ -230,6 +230,7 @@ import { onReadyBarShowing, readyBarRect, readyBarShowing, setReadyBarSlot } fro
 import {
   barHoldsRoom,
   hasOneRowBar,
+  isPhoneBar,
   roomPromptKey,
   shortTurnKey,
   upReachesQuestion,
@@ -3724,7 +3725,7 @@ export class BoardScene extends Phaser.Scene {
     if (layout.looseCards && this.#drawnGame) this.#motion.loose.preload(this.#drawnGame, model.perspectiveId);
     this.#motion.loose.render(this.#frame, layout.tableWindow, layout.formFactor);
     if (layout.looseCards)
-      this.#villainMotion?.render(this.#frame, this.#drawnGame, layout.tableWindow, layout.formFactor === "phone");
+      this.#villainMotion?.render(this.#frame, this.#drawnGame, layout.tableWindow, isPhoneBar(layout.formFactor));
     else this.#villainMotion?.stop();
     this.#renderAim();
     // Held while the villain-phase walkthrough or the round debrief covers the table: the walkthrough stays up
