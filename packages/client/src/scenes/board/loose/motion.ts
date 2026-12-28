@@ -708,6 +708,7 @@ export class LooseMotion {
       else if (!this.#released && !this.#pictures!.picture()) this.#dropPictures();
       this.#pictures?.land(at);
       for (const place of this.#placers) place(at);
+      this.#pictures?.refresh();
       return;
     }
     for (const place of this.#placers) place(at);
@@ -879,7 +880,7 @@ export class LooseMotion {
     }
     if (building) {
       const seen = this.#seen!;
-      // A card that moves is left out of the new picture: it is drawn live, and lifted off while its copy is up.
+      // The drawn cards that move: the picture is taken again as they are lifted off and set back.
       const movers = plan.acts.flatMap((act) =>
         "card" in act ? (frame.cardArt?.get(act.card as InstanceId) ?? []) : [],
       );
@@ -1161,7 +1162,10 @@ export class LooseMotion {
       const blow = this.#plan!.acts.find(
         (each) => each.kind === "burst" && each.tone === "damage" && each.target === act.card,
       );
-      const flash = !still && blow?.kind === "burst" ? this.#add(struckFlash(this.#scene, from).setDepth(911)) : null;
+      // The flash is the copy's shape: a picture tile's box round it would show as a pale block on the mat.
+      const size = this.#copySize(act.card, from, this.#game!);
+      const over = { x: rest.x - size.width / 2, y: rest.y - size.height / 2, width: size.width, height: size.height };
+      const flash = !still && blow?.kind === "burst" ? this.#add(struckFlash(this.#scene, over).setDepth(911)) : null;
       const phone = isPhoneBar(this.#formFactor);
       this.#placers.push((now) => {
         const struck = blow?.kind === "burst" ? now - blow.start : -1;
@@ -1410,6 +1414,18 @@ export class LooseMotion {
     return this.#add(scene.add.container(0, 0, parts));
   }
 
+  /** How big the copy of a card lying in `rect` is made. */
+  #copySize(instanceId: InstanceId, rect: Rect, shown: GameState): { width: number; height: number } {
+    const game = this.#game!;
+    const card = cardOf(game, instanceId);
+    // A scheme lying on its side is copied as it lies, told by the face the copy wears: not by what it turns into.
+    const sideways = rect.width > rect.height && isScheme((cardOf(shown, instanceId) ?? card)?.type);
+    const mayFillSide =
+      card?.type === "villain" || game.players.some((player) => player.identity.instanceId === instanceId);
+    const height = sideways ? rect.height : Math.max(MIN_CARD_H, mayFillSide ? sideCardHeight(rect) : rect.height);
+    return { width: sideways ? rect.width : height * CARD_ASPECT, height };
+  }
+
   /** `instanceId` as a card of its own, the size of `rect`'s card, centered on its container. */
   #card(instanceId: InstanceId, rect: Rect, look?: CardLook): Phaser.GameObjects.Container {
     const scene = this.#scene;
@@ -1420,12 +1436,7 @@ export class LooseMotion {
     let shown = before && getInstance(before, instanceId)?.facedownAs ? before : game;
     if (look === "before") shown = before ?? game;
     else if (look === "after") shown = game;
-    // A scheme lying on its side is copied as it lies, told by the face the copy wears: not by what it turns into.
-    const sideways = rect.width > rect.height && isScheme((cardOf(shown, instanceId) ?? card)?.type);
-    const mayFillSide =
-      card?.type === "villain" || game.players.some((player) => player.identity.instanceId === instanceId);
-    const height = sideways ? rect.height : Math.max(MIN_CARD_H, mayFillSide ? sideCardHeight(rect) : rect.height);
-    const width = sideways ? rect.width : height * CARD_ASPECT;
+    const { width, height } = this.#copySize(instanceId, rect, shown);
     const local: Rect = { x: -width / 2, y: -height / 2, width, height };
     const shadow = scene.add.graphics();
     fillCardShape(shadow.fillStyle(surface.ink.hex, 0.4), { ...local, x: local.x + 8, y: local.y + 10 });

@@ -60,6 +60,20 @@ export function cardSlot(lift: CardLift, parts: () => readonly Phaser.GameObject
   return slot;
 }
 
+type Parted = Phaser.GameObjects.GameObject & { list?: readonly Parted[] };
+
+const holdsZone = (object: Parted): boolean =>
+  object.type === "Zone" || (Array.isArray(object.list) && object.list.some(holdsZone));
+
+/**
+ * What of `object` can be hidden without taking a press away: all of it, or, where a press zone lies inside, everything
+ * round the zone. A hidden box would take its zone with it.
+ */
+function unpressed(object: Parted): Phaser.GameObjects.GameObject[] {
+  if (object.type === "Zone") return [];
+  return holdsZone(object) ? (object.list ?? []).flatMap(unpressed) : [object];
+}
+
 /** Notes that what was drawn since `from` is the card `id`: its face and every plate, bar and counter on it. */
 export function ownArt(
   frame: { readonly cardArt: Map<InstanceId, readonly Phaser.GameObjects.GameObject[]> },
@@ -69,8 +83,7 @@ export function ownArt(
   /** Objects drawn apart from that span. */
   also: readonly Phaser.GameObjects.GameObject[] = [],
 ): void {
-  // What is pressed stays: an unseen zone has nothing to hide.
-  const drawn = [...(scene.children?.list.slice(from) ?? []), ...also].filter((one) => one.type !== "Zone");
+  const drawn = [...(scene.children?.list.slice(from) ?? []), ...also].flatMap(unpressed);
   if (drawn.length === 0) return;
   frame.cardArt.set(id, [...new Set([...(frame.cardArt.get(id) ?? []), ...drawn])]);
 }

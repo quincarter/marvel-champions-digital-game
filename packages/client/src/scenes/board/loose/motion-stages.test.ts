@@ -27,6 +27,7 @@ vi.mock("./motion-picture.js", () => ({
         picture: () => true,
         release: () => (say("release"), true),
         land: () => undefined,
+        refresh: () => undefined,
         destroy: () => say("destroy"),
       };
     },

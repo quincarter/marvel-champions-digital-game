@@ -122,6 +122,7 @@ import {
 } from "../../view/phase-wipe.js";
 import { statusGhostsFrom, statusStampsFrom, type StatusName } from "../../view/status-motion.js";
 import { threatTicksFrom, type ThreatTick } from "../../view/threat-motion.js";
+import { DEFEATED_BEAT_MS } from "../../view/loose-motion.js";
 import {
   cardSized,
   DRAW_SPREAD_MAX_MS,
@@ -1458,7 +1459,7 @@ export class BoardMotion {
     const scene = this.#scene;
     const now = scene.time.now;
     const reduced = appSession().settings.reducedMotion;
-    const lifetime = reduced ? motion.damageMs : motion.damageMs * 2.4;
+    const lifetime = reduced ? motion.damageMs : DEFEATED_BEAT_MS;
     this.#beats = this.#beats.filter((entry) => now - entry.startedAt < lifetime);
 
     this.#beats.forEach(({ beat, startedAt }, index) => {
