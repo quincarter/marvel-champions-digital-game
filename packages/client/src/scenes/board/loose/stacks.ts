@@ -146,7 +146,7 @@ export function drawOpened(
   const ground = ctx.scene.add.zone(area.x, area.y, area.width, area.height).setOrigin(0, 0).setInteractive();
   bindDragSurface(ctx.scene, ground, drag);
   const { scene } = ctx;
-  const boxes: Phaser.GameObjects.Container[] = [];
+  const layer = scene.add.container(0, 0);
   for (const index of backToFront(cards.length, front)) {
     const { rect, shown, angle, front: inFront } = fan.cards[index]!;
     const { id, paint } = cards[index]!;
@@ -174,11 +174,11 @@ export function drawOpened(
     }
     const box = scene.add.container(foot.x, foot.y, drawn).setAngle(angle);
     nameForSlide(box, id);
-    boxes.push(box);
+    layer.add(box);
     ctx.frame.hitRects.set(id, seen.width > 0 ? seen : { ...seen, width: 1 });
     ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), inFront ? inRow(moved(rect)) : seen);
   }
-  if (fan.over > 0) clipFan(ctx, boxes, area);
+  if (fan.over > 0) clipFan(ctx, [layer], { ...area, x: area.x - 3, width: area.width + 6 });
 }
 
 /** A group's name and how many cards it has. A press opens the group, or closes it (`open`). */
