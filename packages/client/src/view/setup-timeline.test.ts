@@ -81,11 +81,28 @@ describe("the times of a table being set", () => {
     expect(openingPlan({ groundMs: 0, held: 0, lands: 0, cards: 0 }).cues).toEqual([]);
   });
 
+  test("a mulligan of two: old cards out, new ones in their gaps in 380 ms, then the hand rests", () => {
+    const plan = swapPlan(2, 2);
+    expect(plan.outs.map((span) => span.start)).toEqual([120, 230]);
+    expect(plan.ins).toEqual([
+      { start: 640, duration: 380 },
+      { start: 780, duration: 380 },
+    ]);
+    expect(plan.total).toBe(1870);
+    expect(plan.cues.slice(0, 2)).toEqual([
+      { at: 120, name: "card-discarded" },
+      { at: 640, name: "card-dealt" },
+    ]);
+    // With the hand coming down straight after, the token sets out and lands when it is drawn to.
+    expect(plan.total + closingPlan(6).token.start).toBe(2490);
+  });
+
   test("a mulligan that swaps nothing takes no time, and the token lands last", () => {
     expect(swapPlan(0, 0).total).toBe(0);
     const plan = closingPlan(6);
     expect(plan.token.duration).toBe(620);
-    for (const span of plan.settles) expect(plan.token.start).toBeGreaterThanOrEqual(endOf(span));
+    // The token sets out as the last card comes down.
+    expect(endOf(plan.settles.at(-1)!) - plan.token.start).toBe(SETUP_TIMING.tokenOverlap);
     expect(plan.total).toBe(endOf(plan.token));
   });
 });

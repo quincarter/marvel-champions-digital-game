@@ -10,7 +10,14 @@ import { CARD_ASPECT, type Rect } from "./layout.js";
 /** The moments of a table being set that are heard (`view/animation-sounds.ts`). */
 export type SetupCueName = Extract<
   AnimationSound,
-  "mat-roll" | "sides-slide-in" | "card-held-up" | "card-slams" | "card-dealt" | "encounter-dealt" | "token-lands"
+  | "mat-roll"
+  | "sides-slide-in"
+  | "card-held-up"
+  | "card-slams"
+  | "card-dealt"
+  | "card-discarded"
+  | "encounter-dealt"
+  | "token-lands"
 >;
 
 export interface SetupCue {
@@ -55,15 +62,26 @@ export const SETUP_TIMING = {
   /** A card dealt from the deck into the hand. */
   deal: 520,
   dealGap: 125,
-  /** A swapped card flying to the discard pile, and a new one arriving. */
+  /** A swapped card flying to the discard pile, the first after `outLead`. */
+  outLead: 120,
   out: 430,
   outGap: 110,
+  /** A new card reaching its gap after a mulligan, the first just before the last old one is in the pile. */
+  swapIn: 380,
+  swapInEarly: 20,
+  /** A hand dealt later, with nothing swapped. */
   in: 950,
   inGap: 140,
+  /** How long the new hand is looked at before it comes down. */
+  rest: 710,
+  /** When the line saying what was drawn comes up. */
+  drewAt: 540,
   /** The hand coming down to its place for the first turn. */
   settle: 520,
   settleGap: 45,
   token: 620,
+  /** How long before the last card is down the token sets out. */
+  tokenOverlap: 125,
   /** Reduced motion: one fade. */
   fade: 200,
 } as const;
@@ -158,13 +176,18 @@ export interface SwapPlan {
 
 export function swapPlan(out: number, incoming: number): SwapPlan {
   const T = SETUP_TIMING;
-  const outs = spans(0, out, T.out, T.outGap);
-  const ins = spans(out > 0 ? lastEnd(outs, 0) - 100 : 0, incoming, T.in, T.inGap);
+  const outs = spans(T.outLead, out, T.out, T.outGap);
+  const ins =
+    out > 0 ? spans(lastEnd(outs, 0) - T.swapInEarly, incoming, T.swapIn, T.inGap) : spans(0, incoming, T.in, T.inGap);
+  const landed = lastEnd(ins, lastEnd(outs, 0));
   return {
     outs,
     ins,
-    total: lastEnd(ins, lastEnd(outs, 0)),
-    cues: ins.map((span) => ({ at: span.start, name: "card-dealt" as const })),
+    total: out > 0 ? landed + T.rest : landed,
+    cues: byTime([
+      ...(outs[0] ? [{ at: outs[0].start, name: "card-discarded" as const }] : []),
+      ...ins.map((span) => ({ at: span.start, name: "card-dealt" as const })),
+    ]),
   };
 }
 
@@ -179,7 +202,7 @@ export interface ClosingPlan {
 export function closingPlan(cards: number): ClosingPlan {
   const T = SETUP_TIMING;
   const settles = spans(0, cards, T.settle, T.settleGap);
-  const token: Span = { start: lastEnd(settles, 0) + 100, duration: T.token };
+  const token: Span = { start: Math.max(0, lastEnd(settles, 0) - T.tokenOverlap), duration: T.token };
   return { settles, token, total: endOf(token), cues: [{ at: endOf(token), name: "token-lands" }] };
 }
 
@@ -281,6 +304,65 @@ export function flightPose(
     scaleY: scale,
     angle: lerp(from.angle, to.angle, p),
     alpha: clamp(progress(t, span) * 8),
+  };
+}
+
+/** `cubic-bezier(x1,y1,x2,y2)` at share `p` of the time. */
+export function bezier(x1: number, y1: number, x2: number, y2: number, p: number): number {
+  if (p <= 0) return 0;
+  if (p >= 1) return 1;
+  const at = (s: number, one: number, two: number): number =>
+    3 * (1 - s) * (1 - s) * s * one + 3 * (1 - s) * s * s * two + s * s * s;
+  let low = 0;
+  let high = 1;
+  for (let step = 0; step < 24; step++) {
+    const mid = (low + high) / 2;
+    if (at(mid, x1, x2) < p) low = mid;
+    else high = mid;
+  }
+  return at((low + high) / 2, y1, y2);
+}
+
+/** A swapped card leaving: it waits its turn where it lies, then goes to the pile ever faster and is gone into it. */
+export function outPose(
+  t: number,
+  span: Span,
+  from: { x: number; y: number },
+  to: { x: number; y: number; scale: number },
+): Pose | null {
+  if (t >= endOf(span)) return null;
+  const p = progress(t, span);
+  const q = bezier(0.5, 0, 0.8, 0.6, p);
+  const go = clamp(q / 0.92);
+  const gone = clamp((q - 0.92) / 0.08);
+  const scale = lerp(1, to.scale, go) * (1 - 0.15 * gone);
+  return {
+    x: lerp(from.x, to.x, go),
+    y: lerp(from.y, to.y, go),
+    scaleX: scale,
+    scaleY: scale,
+    angle: -14 * go,
+    alpha: 1 - gone,
+  };
+}
+
+/** A new card after a mulligan: it comes off the deck face up, straight into its gap. */
+export function swapInPose(
+  t: number,
+  span: Span,
+  from: { x: number; y: number; scale: number },
+  to: { x: number; y: number },
+): Pose | null {
+  if (t < span.start) return null;
+  const p = progress(t, span);
+  const scale = lerp(from.scale, 1, p);
+  return {
+    x: lerp(from.x, to.x, p),
+    y: lerp(from.y, to.y, p),
+    scaleX: scale,
+    scaleY: scale,
+    angle: lerp(10, 0, p),
+    alpha: clamp((p * span.duration) / 60),
   };
 }
 

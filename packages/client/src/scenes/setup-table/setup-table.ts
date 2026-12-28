@@ -39,12 +39,14 @@ import {
   heldSize,
   landAt,
   openingPlan,
+  outPose,
   progress,
   SETUP_TIMING,
   shakeAt,
   shownPose,
   shownRects,
   sideLeft,
+  swapInPose,
   swapPlan,
   tokenPose,
   type ClosingPlan,
@@ -58,6 +60,7 @@ import {
   captionedVillain,
   openingCaptions,
   SETUP_STEPS,
+  swapCaption,
   type SetupCaption,
 } from "../../view/setup-captions.js";
 import { isPhoneSetup, mulliganPlaces, setupPanelParts, setupPanelRect } from "../../view/setup-table-places.js";
@@ -910,22 +913,28 @@ export class SetupTable {
       return was ? [{ objects: cardObjects.get(slot.key) ?? [], was, now: slot.rect }] : [];
     });
 
+    // What a mulligan drew, said once the old cards have left.
+    const caption = leaving.length > 0 && arriving.length > 0 && !arriving.some((one) => one.down);
+    const drew = caption ? swapCaption(arriving.length, isPhoneSetup({ x: 0, y: 0, width, height })) : null;
+    const say = this.#say;
+    let said = false;
+
     this.#run(plan.cues, plan.total, (t) => {
+      if (drew && !said && t >= drew.at) {
+        said = true;
+        say?.(drew);
+      }
       leaving.forEach((one, i) => {
-        const span = plan.outs[i]!;
-        const from = { ...centreOf(one.rect), scale: 1, angle: 0 };
-        const pose =
-          t < span.start
-            ? { x: from.x, y: from.y, scaleX: 1, scaleY: 1, angle: 0, alpha: 1 }
-            : t < endOf(span)
-              ? flightPose(t, span, from, { ...discard, angle: -14 }, "inOut")
-              : null;
-        one.ghost.place(pose && { ...pose, alpha: 1 });
+        one.ghost.place(outPose(t, plan.outs[i]!, centreOf(one.rect), discard));
       });
       arriving.forEach((one, i) => {
         const span = plan.ins[i]!;
-        const pose = t < endOf(span) ? dealPose(t, span, deck, centreOf(one.rect)) : null;
-        one.ghost.place(pose, one.down || (pose?.faceUp ?? true));
+        if (t >= endOf(span)) one.ghost.place(null);
+        else if (leaving.length > 0) one.ghost.place(swapInPose(t, span, deck, centreOf(one.rect)), !one.down);
+        else {
+          const pose = dealPose(t, span, deck, centreOf(one.rect));
+          one.ghost.place(pose, one.down || (pose?.faceUp ?? true));
+        }
         show(cardObjects.get(one.key) ?? [], t >= endOf(span) ? 1 : 0);
       });
       // A kept card closes up to its new place as the others leave.

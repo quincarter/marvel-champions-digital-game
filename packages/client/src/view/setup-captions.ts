@@ -100,6 +100,16 @@ export function openingCaptions(input: {
   return captions;
 }
 
+/** What a mulligan drew, once the old cards have left. */
+export function swapCaption(count: number, phone: boolean): SetupCaption {
+  return {
+    at: SETUP_TIMING.drewAt,
+    step: SETUP_STEPS,
+    title: tPlural("setupScreen.swap.drew", count),
+    words: t(phone ? "setupScreen.swap.whereShort" : "setupScreen.swap.where"),
+  };
+}
+
 /** The caption up at `t`. */
 export const captionAt = (captions: readonly SetupCaption[], t: number): SetupCaption | null =>
   captions.filter((caption) => t >= caption.at).at(-1) ?? captions[0] ?? null;
