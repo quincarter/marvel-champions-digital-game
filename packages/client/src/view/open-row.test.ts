@@ -42,6 +42,18 @@ describe("a small table's opened row", () => {
     expect(opened.rect.y).toBeLessThan(zones["threat"]!.y + zones["threat"]!.height);
   });
 
+  it("lies under your hero on a mat beside the villain's, when held sideways", () => {
+    const sideways: Record<string, Rect> = {
+      threat: { x: 12, y: 41, width: 214, height: 130 },
+      enemies: { x: 12, y: 177, width: 267, height: 110 },
+      playArea: { x: 343, y: 41, width: 312, height: 246 },
+      me: { x: 343, y: 41, width: 97, height: 130 },
+    };
+    const { zones: out, opened } = insertOpenRow(sideways, { group: "enemies", sideways: false }, 375);
+    expect(out).toEqual(sideways);
+    expect(opened.rect).toEqual({ x: 343, y: 177, width: 312, height: 110 });
+  });
+
   it("leaves a scheme beside the villain's card as it is", () => {
     const beside = { ...zones, threat: { x: 6, y: 262, width: 270, height: 84 } };
     const { zones: out } = insertOpenRow(beside, { group: "schemes", sideways: true }, 924, FACES);

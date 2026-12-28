@@ -359,7 +359,7 @@ export function gearPlaces<Group extends string>(
 /** The strips of a small table's stack, and what its front card is left at the least (`broadStack`). */
 const BROAD = {
   numbered: { least: 24, most: 58, share: 0.55, front: 62 },
-  plain: { least: 8, most: 26, share: 0.5, front: 40 },
+  plain: { least: 8, most: 26, share: 0.5, front: 30 },
 } as const;
 
 /**
@@ -397,7 +397,7 @@ export function broadStack(area: Rect, { count, front, numbered }: GroupShape): 
 }
 
 /** How narrow a small table's cards stand side by side before they fold into a stack. */
-export const SIDE_BY_SIDE_LEAST = { ally: 52, plain: 84 } as const;
+export const SIDE_BY_SIDE_LEAST = { ally: 50, plain: 84 } as const;
 const WHOLE_LEAST = 96;
 /** A tile grows no wider than this for its height on a small table. */
 const BROAD_TILE = 1.7;

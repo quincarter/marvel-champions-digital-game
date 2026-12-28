@@ -33,7 +33,7 @@ import type { LargeSchemeShape } from "../../view/scheme-list-layout.js";
 import type { ThreatMeterStyle } from "../../settings.js";
 import type { CharacterPanel, SchemePanel } from "../../view/board-model.js";
 import type { RowDrag } from "../../view/hand-scroll.js";
-import type { StackGroup, StackState } from "../../view/stack-state.js";
+import type { StackState } from "../../view/stack-state.js";
 import type { PlayAreaScroll } from "../../view/play-area-row.js";
 import type { BoardMotion } from "./motion.js";
 import type { TeamUpRole } from "../../view/team-up-model.js";

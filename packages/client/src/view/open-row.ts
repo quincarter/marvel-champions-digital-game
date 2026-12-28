@@ -4,7 +4,7 @@
  * layout: it works on the zones the layout already placed.
  */
 
-import type { Rect } from "./layout.js";
+import { rectsOverlap, type Rect } from "./layout.js";
 import type { OpenGroup } from "./open-group.js";
 
 type Zones = Readonly<Record<string, Rect | null | undefined>>;
@@ -17,6 +17,7 @@ const SIDEWAYS_ROW = 0.86;
 const ATTACHED_ROW = 1;
 /** The most of what lies under the schemes the row may take. */
 const MOST_OF_BELOW = 0.52;
+const MOST_OF_BELOW_SHORT = 0.47;
 /** The main scheme over its fanned side schemes: a bar with its name and its threat. */
 export const MAIN_BAR = 58;
 /** A main scheme this wide beside the zones under it lies across the table, and draws down into a bar. */
@@ -24,7 +25,10 @@ const ACROSS = 0.8;
 
 const KEPT: readonly string[] = ["myPiles", "encounter", "team"];
 /** A pile or a row of heroes under this height is one along the foot of its column. */
-const FOOT_ROW = 90;
+const FOOT_ROW = 60;
+/** A screen lower than this has no room to give between the schemes and the minions. */
+const SHORT = 500;
+const LEAST_UNDER_HERO = 70;
 
 /**
  * Where a height between `cut` and `bottom` goes once that band starts at `after`: what the zones cover draws up
@@ -77,8 +81,22 @@ export function insertOpenRow<Z extends Zones>(
   const cut = threat.y + threat.height;
   const start = bar ? threat.y + MAIN_BAR : cut;
   const bottom = Math.max(...movable.map((name) => rects.get(name)!.y + rects.get(name)!.height));
+  // Held sideways with your mat beside the villain's: the row lies under your hero, and every number stays in sight.
+  const mat = rects.get("playArea");
+  const hero = rects.get("me");
+  if (screenHeight < SHORT && mat && hero && mat.y < cut - 2 && rectsOverlap(mat, hero)) {
+    const y = hero.y + hero.height + ROW_GAP;
+    // Your piles stay beside it.
+    const piles = rects.get("myPiles");
+    const right = piles && piles.x > hero.x && rectsOverlap(mat, piles) ? piles.x - ROW_GAP : mat.x + mat.width;
+    const rect = { x: hero.x, y, width: right - hero.x, height: mat.y + mat.height - y };
+    if (rect.height >= LEAST_UNDER_HERO) return { zones: placed, opened: { group: open.group, rect } };
+  }
   const height = Math.round(
-    Math.min(openRowHeight(open, screenHeight), (bottom - start) * MOST_OF_BELOW + (cut - start)),
+    Math.min(
+      openRowHeight(open, screenHeight),
+      (bottom - start) * (screenHeight < SHORT ? MOST_OF_BELOW_SHORT : MOST_OF_BELOW) + (cut - start),
+    ),
   );
   const moved = lowered(
     under.map((name) => rects.get(name)!),

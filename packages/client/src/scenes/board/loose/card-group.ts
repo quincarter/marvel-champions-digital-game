@@ -255,6 +255,9 @@ function drawHeadingBeside(ctx: BoardDrawContext, rect: Rect, { group, heading, 
     .setOrigin(0.5)
     .setAngle(-90);
   fitText(words, rect.height - 8, typeRole.label.size);
+  // Too low for the words: the count says it, rather than a word cut off.
+  const count = /^\d+/.exec(heading.words)?.[0];
+  if (count && words.text !== heading.words) words.setText(count).setAngle(0);
   headingStop(ctx, group, rect, { ...rect, x: rect.x - 8, width: rect.width + 12 }, sheet);
   const box = scene.add.container(0, 0, scene.children.list.slice(from));
   groupMotionOf(ctx.stacks).put(`heading:${group}`, { rect: { ...rect, height: HEADING, width: 1 }, angle: 0 }, box);

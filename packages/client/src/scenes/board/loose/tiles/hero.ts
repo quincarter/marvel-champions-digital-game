@@ -155,8 +155,10 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   if (opened) draw(opened, ctx.opened!.rect);
   if (model.myPlayArea.length === 0) return drawEmpty(ctx, rest);
   const places = smallGearPlaces(allies, rest, closed, "ally", HEADING);
-  for (const { group, rect: area } of places) draw(group, area);
-  if (model.myPlayArea.length > 1 && places[0]) drawSort(ctx, places[0].rect);
+  // Held sideways, the row under your hero leaves no room for the groups that lie there: they wait for its Close.
+  const shown = places.filter(({ rect: area }) => area.height >= LOWEST_GROUP);
+  for (const { group, rect: area } of shown) draw(group, area);
+  if (model.myPlayArea.length > 1 && shown[0]) drawSort(ctx, shown[0].rect);
 }
 
 /** Sort, at the end of the first group's heading line, where there is the width for it after the words. */
@@ -174,6 +176,7 @@ const GROUPS_LEAST_WIDTH = 113;
 const SORT_WIDTH = 44;
 const SORT_FROM = 130;
 const LEAST_CARD = 40;
+const LOWEST_GROUP = 30;
 const GROUP_COUNTS = {
   ally: "board.group.allies",
   support: "board.group.supports",
