@@ -125,9 +125,12 @@ export class McPictureTile extends LitElement {
           ? `;border-radius:calc(${c}) / calc(${c} * ${aspect})`
           : `;border-radius:calc(${c} / ${aspect}) / calc(${c})`
         : "";
+    const at = objectPositionFor(subject, natural, { width: this.clientWidth || 1, height: this.clientHeight || 1 });
+    // Growing from the point the crop is held by leaves that point in place: the same crop, closer.
+    const closer = subject.zoom ? `;transform:scale(${subject.zoom});transform-origin:${at}` : "";
     const imgStyle =
       fit === "cover"
-        ? `object-fit:cover;object-position:${objectPositionFor(subject, natural, { width: this.clientWidth || 1, height: this.clientHeight || 1 })}`
+        ? `object-fit:cover;object-position:${at}${closer}`
         : cut
           ? `object-fit:contain;--mc-picture-aspect:${aspect}`
           : "object-fit:contain";
