@@ -7210,6 +7210,9 @@ export class BoardScene extends Phaser.Scene {
     if (!this.#layout?.looseCards || !this.#villainMotion) return;
     this.#villainMotion.land(plan, { model: this.#drawnModel, game: this.#drawnGame });
     this.#villainMotionOwed = true;
+    this.#motion.dropTravels(
+      new Set(plan.acts.flatMap((act) => (act.kind === "defeat" || act.kind === "discard" ? [act.card] : []))),
+    );
     const defends = plan.acts.find((act) => act.kind === "defend");
     const again = this.#steps.landed(plan, defends?.card ?? null);
     if (again) this.#playStep(again);

@@ -5,7 +5,7 @@
  */
 import { animationSoundCueMs, type AnimationSound } from "./animation-sounds.js";
 import { NUMBER_POP_MS } from "./number-pop.js";
-import type { GameEvent, GameState, InstanceId, PlayerId } from "@mc/engine";
+import { cardOf, type GameEvent, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import type { Beat, BeatTone } from "./beats.js";
 
 export type VillainTone = BeatTone;
@@ -34,6 +34,10 @@ export type VillainAct =
   | { readonly kind: "deal"; readonly card: InstanceId; readonly playerId: PlayerId }
   /** A character steps up: "Defends!" over it, then the aim line from the enemy to it. */
   | { readonly kind: "defend"; readonly card: InstanceId; readonly enemy: InstanceId }
+  /** A character that left play lifts and drops onto its pile, `hit` being when it lifts. */
+  | ({ readonly kind: "defeat" } & Defeated)
+  /** A revealed encounter card, resolved, goes from the phase's panel to the encounter discard. */
+  | { readonly kind: "discard"; readonly card: InstanceId }
   /** "Villain phase" sweeping across the table. */
   | { readonly kind: "banner" };
 
@@ -86,6 +90,14 @@ export const DEAL_GAP_MS = 260;
 export const BANNER_SWEEP_MS = 1250;
 /** When the banner has swept in and is held to be read. */
 export const BANNER_HELD_AT = 250;
+/** A defeated character lifts this long after the blow, and takes this long to reach its pile (ally-defeated.json). */
+export const DEFEAT_AFTER_HIT_MS = 760;
+export const DEFEAT_MS = 650;
+/** The least a defeated card stays to be seen, when its blow was some steps ago. */
+export const DEFEAT_LEAST_MS = 200;
+/** A resolved encounter card goes once what it did has burst (encounter-effect.json). */
+export const DISCARD_AFTER_EFFECT_MS = 1000;
+export const DISCARD_MS = 480;
 /** A fade, which is all reduced motion shows. */
 export const STILL_MS = 700;
 
@@ -149,7 +161,46 @@ export interface VillainActivation {
   readonly defended?: true;
 }
 
+/** A character gone from play, and whose pile it is on: null for the encounter discard or the victory display. */
+export interface Defeated {
+  readonly card: InstanceId;
+  readonly playerId: PlayerId | null;
+  readonly victory?: true;
+}
+
+function pileOf(game: GameState, id: InstanceId): Omit<Defeated, "card"> | null {
+  const owner = game.players.find((player) => player.discard.includes(id));
+  if (owner) return { playerId: owner.playerId };
+  if (Object.values(game.encounterDecks).some((deck) => deck.discard.includes(id))) return { playerId: null };
+  return game.victoryDisplay.includes(id) ? { playerId: null, victory: true } : null;
+}
+
+/**
+ * What went to a pile between the tables `before` and `after`: allies and minions that were in play, and those of the
+ * phase's `revealed` cards that are treacheries.
+ */
+export function leftBetween(
+  before: GameState,
+  after: GameState,
+  revealed: readonly InstanceId[],
+): { readonly defeated: readonly Defeated[]; readonly discarded: readonly InstanceId[] } {
+  const inPlay = [...before.villainArea, ...before.players.flatMap((player) => player.playArea)];
+  const defeated = inPlay.flatMap((card): Defeated[] => {
+    const type = cardOf(before, card)?.type;
+    const character = type === "ally" || type === "minion" || Boolean(before.instances[card]?.facedownAs);
+    const pile = character ? pileOf(after, card) : null;
+    return pile ? [{ card, ...pile }] : [];
+  });
+  const discarded = [...new Set(revealed)].filter(
+    (card) =>
+      cardOf(after, card)?.type === "treachery" && !pileOf(before, card) && pileOf(after, card)?.playerId === null,
+  );
+  return { defeated, discarded };
+}
+
 export interface VillainMotionInput {
+  readonly defeated?: readonly Defeated[];
+  readonly discarded?: readonly InstanceId[];
   /** The attack or scheme that strikes on this step, if one does. */
   readonly activation: VillainActivation | null;
   /** What floats over the cards on this step (`WalkthroughBeat.floats`). */
@@ -203,6 +254,19 @@ export function planVillainMotion(input: VillainMotionInput): VillainMotionPlan 
     // Several numbers that land together are one blow to the ear.
     if (sound && !cues.some((cue) => cue.name === sound && cue.at === at)) cues.push(heardAt(sound, at));
   }
+  if (!still) {
+    const blow = lunges ? at : 0;
+    for (const gone of input.defeated ?? []) {
+      const lift = blow + DEFEAT_AFTER_HIT_MS;
+      acts.push({ kind: "defeat", ...gone, start: 0, hit: lift, end: lift + DEFEAT_MS });
+      cues.push(heardAt("card-discarded", lift));
+    }
+    const after = said.length > 0 ? DISCARD_AFTER_EFFECT_MS : 0;
+    for (const card of input.discarded ?? []) {
+      acts.push({ kind: "discard", card, start: after, hit: after, end: after + DISCARD_MS });
+      cues.push(heardAt("card-discarded", after));
+    }
+  }
   if (input.defense) {
     const { defender, enemy } = input.defense;
     acts.push({ kind: "defend", card: defender, enemy, start: 0, hit: DEFEND_WORD_AT, end: DEFEND_MS });
@@ -254,6 +318,29 @@ export function afterStrike(plan: VillainMotionPlan, remaining: number): Villain
       .sort((a, b) => a.at - b.at),
     endAt: Math.max(...acts.map((act) => act.end)),
   };
+}
+
+/**
+ * `plan` with each defeat timed from its card's blow where that was struck in an earlier step: `sinceHit` is how long
+ * ago (negative: still to come), or null when the card was not seen struck.
+ */
+export function liftAfterHits(
+  plan: VillainMotionPlan,
+  sinceHit: (card: InstanceId) => number | null,
+): VillainMotionPlan {
+  let moved = false;
+  const cues = [...plan.cues];
+  const acts = plan.acts.map((act) => {
+    const since = act.kind === "defeat" ? sinceHit(act.card) : null;
+    if (since === null) return act;
+    const lift = Math.max(DEFEAT_LEAST_MS, DEFEAT_AFTER_HIT_MS - since);
+    const cue = cues.findIndex((each) => each.name === "card-discarded" && each.at === act.hit);
+    if (cue >= 0) cues[cue] = { name: "card-discarded", at: lift };
+    moved = true;
+    return { ...act, hit: lift, end: lift + DEFEAT_MS };
+  });
+  if (!moved) return plan;
+  return { ...plan, acts, cues: cues.sort((a, b) => a.at - b.at), endAt: Math.max(...acts.map((act) => act.end)) };
 }
 
 /** The defender declared between the reveal cursor at `from` and at `to`; null for none, or an attack left alone. */

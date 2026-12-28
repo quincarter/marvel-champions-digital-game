@@ -33,7 +33,9 @@ import {
   LUNGE_STRIKE_MS,
   DEFEND_AIM_AT,
   DEFEND_WORD_MS,
+  DISCARD_MS,
   hushedPlan,
+  liftAfterHits,
   tintedStatus,
   type Hush,
   burstY,
@@ -66,6 +68,8 @@ interface Running {
   readonly slots: ReadonlyMap<TimedVillainAct, number>;
   /** The table before this step, for a card the step took out of the game. */
   readonly before: GameState | null;
+  /** Where each card that leaves in this step lay as it landed. */
+  readonly places: ReadonlyMap<InstanceId, Rect>;
 }
 
 /** What the Board last drew, as a step of the phase lands on it. */
@@ -82,6 +86,13 @@ const span = (at: number, from: number, to: number): number => clampedProgress(a
 const easeOut = (t: number): number => 1 - (1 - t) ** 2;
 const STRIKE_EASE = cubicBezier(0.7, 0, 0.9, 0.5);
 const HOME_EASE = cubicBezier(0.4, 0, 0.2, 1);
+const FLIGHT_EASE = cubicBezier(0.4, 0, 0.3, 1);
+/** A defeated card's lift, its tilt in degrees, and when it is up and leaves (ally-defeated.json). */
+const LIFT_PX = 24;
+const LIFT_TILT = -5;
+const LIFTED_MS = 170;
+const LEAVES_MS = 230;
+const FALLEN_MS = 650;
 
 /** The dashed line from an enemy to what it goes at: it wipes open, holds, and follows its head out as it goes. */
 function aimLine(g: Phaser.GameObjects.Graphics, from: Point, to: Point, at: number, length: number): void {
@@ -117,6 +128,8 @@ export class VillainMotion {
   #held: (VillainLanding & { readonly until: number; readonly owner: Running }) | null = null;
   /** Where each card was last drawn: a lunge and its number go on there when the card has left the table. */
   readonly #seen = new Map<InstanceId, Rect>();
+  /** When each card last struck was, or is to be, hit. */
+  readonly #struckAt = new Map<InstanceId, number>();
   #objects: Phaser.GameObjects.GameObject[] = [];
   #placers: ((now: number) => void)[] = [];
   /** The table the copies on screen were made from. */
@@ -209,8 +222,26 @@ export class VillainMotion {
       if (tinted !== plan || --this.#spellSteps <= 0) this.#spellTint = null;
       plan = tinted;
     }
+    plan = liftAfterHits(plan, (card) => {
+      const hit = this.#struckAt.get(card);
+      return hit === undefined || plan.acts.some((act) => act.kind === "lunge") ? null : now - hit;
+    });
+    for (const act of plan.acts) if (act.kind === "lunge" && act.struck) this.#struckAt.set(act.target, now + act.hit);
     this.lastPlan = plan;
-    const running: Running = { plan, startedAt: now, cued: 0, slots: this.#slotsFor(plan), before: landing.game };
+    const places = new Map(
+      plan.acts.flatMap((act) => {
+        const rect = act.kind === "defeat" ? this.#seen.get(act.card) : undefined;
+        return act.kind === "defeat" && rect ? [[act.card, rect] as const] : [];
+      }),
+    );
+    const running: Running = {
+      plan,
+      startedAt: now,
+      cued: 0,
+      slots: this.#slotsFor(plan),
+      before: landing.game,
+      places,
+    };
     this.#running.push(running);
     // A step that holds nothing leaves an earlier lunge's hold until it strikes.
     if (plan.releaseAt > 0) this.#held = { ...landing, until: now + plan.releaseAt, owner: running };
@@ -361,6 +392,8 @@ export class VillainMotion {
       if (defender) this.#defend(act, startedAt, defender, this.#rect(frame, act.enemy), still);
       return;
     }
+    if (act.kind === "defeat") return this.#defeat(act, running, frame);
+    if (act.kind === "discard") return this.#discard(act, running, frame);
     const target = this.#rect(frame, act.target);
     if (!target) return;
     if (act.kind === "burst") return this.#burst(act, startedAt, target, still, running.slots.get(act) ?? 0);
@@ -389,6 +422,11 @@ export class VillainMotion {
     const moving = own as readonly (Phaser.GameObjects.GameObject & { x: number })[];
     const rests = moving.map((object) => object.x);
     if (moving.length > 0) this.#unshake.push(() => moving.forEach((object, i) => (object.x = rests[i]!)));
+    // A defeated card shakes on the copy that goes on to its pile.
+    if (running.plan.acts.some((each) => each.kind === "defeat" && each.card === act.target)) {
+      this.#placers.push((now) => flash.setAlpha(struckFlashAlpha(now - startedAt - act.hit)));
+      return;
+    }
     const game = getInstance(this.#game!, act.target) ? this.#game : running.before;
     let copy: Phaser.GameObjects.Container | null = null;
     let slot: Phaser.GameObjects.Graphics | null = null;
@@ -407,6 +445,65 @@ export class VillainMotion {
       copy?.setVisible(shaking);
       if (copy) copy.x = centerOf(rect).x + dx;
       flash.x = dx;
+    });
+  }
+
+  /** A card's face as the table has it, or had it before this step; a facedown one keeps its back. */
+  #sourceOf(card: InstanceId, game: GameState): ArtSource | null {
+    return getInstance(game, card)?.facedownAs ? CARD_BACKS.encounter : artFor(cardOf(game, card), faceOf(game, card));
+  }
+
+  /** It stays where it lay, lifts and tilts, then falls onto its pile. */
+  #defeat(act: Extract<TimedVillainAct, { kind: "defeat" }>, running: Running, frame: BoardFrame): void {
+    const from = running.places.get(act.card);
+    const game = running.before ?? this.#game;
+    if (!from || !game) return;
+    const pile = act.victory
+      ? frame.pileRects.get(pileKey("victoryDisplay"))
+      : act.playerId === null
+        ? frame.pileRects.get(pileKey("encounterDiscard"))
+        : frame.pileRects.get(pileKey("discard", act.playerId));
+    const card = this.#card(this.#sourceOf(act.card, game), from);
+    const rest = centerOf(from);
+    const up = { x: rest.x, y: rest.y - LIFT_PX };
+    const down = pile ? centerOf(pile) : { x: rest.x, y: rest.y + from.height };
+    const landed = pile ? Math.min(1, pile.height / from.height) : 0.5;
+    const blow = running.plan.acts.find((each) => each.kind === "lunge" && each.struck && each.target === act.card);
+    this.#placers.push((now) => {
+      const at = now - running.startedAt;
+      card.setVisible(at >= act.start && at < act.end);
+      const gone = at - act.hit;
+      const rise = FLIGHT_EASE(span(gone, 0, LIFTED_MS));
+      const fall = FLIGHT_EASE(span(gone, LEAVES_MS, FALLEN_MS));
+      const p = between(between(rest, up, rise), down, fall);
+      const shake = blow ? struckShakeX(at - blow.hit, this.#phone) : 0;
+      card.setPosition(p.x + shake, p.y).setScale(lerp(lerp(1, 1.06, rise), landed, fall));
+      card.setAngle(LIFT_TILT * rise * (1 - fall)).setAlpha(pile ? 1 : 1 - fall);
+    });
+  }
+
+  /** From beside the phase's panel, at the table's far edge, onto the encounter discard. */
+  #discard(act: Extract<TimedVillainAct, { kind: "discard" }>, running: Running, frame: BoardFrame): void {
+    const pile = frame.pileRects.get(pileKey("encounterDiscard"));
+    const game = this.#game;
+    const window = this.#window;
+    if (!pile || !game || !window) return;
+    const height = Math.min(pile.height * 2.2, window.height * 0.6);
+    const width = height * CARD_ASPECT;
+    const from: Rect = {
+      x: window.x + window.width - width - 12,
+      y: window.y + (window.height - height) / 2,
+      width,
+      height,
+    };
+    const card = this.#card(this.#sourceOf(act.card, game), from);
+    const landed = Math.min(1, pile.height / sideCardHeight(from));
+    this.#placers.push((now) => {
+      const at = now - running.startedAt - act.start;
+      card.setVisible(at >= 0 && at < DISCARD_MS);
+      const flown = FLIGHT_EASE(span(at, 0, DISCARD_MS));
+      const p = between(centerOf(from), centerOf(pile), flown);
+      card.setPosition(p.x, p.y).setScale(lerp(1, landed, flown));
     });
   }
 
@@ -485,10 +582,7 @@ export class VillainMotion {
     /** Where the attacker's own card lies, when the table shows it: it goes from there and back. */
     spot?: CardSpot,
   ): void {
-    const printed = cardOf(game, act.card);
-    // A card facedown as a minion (a Drone) keeps its back.
-    const facedown = Boolean(getInstance(game, act.card)?.facedownAs);
-    const source = facedown ? CARD_BACKS.encounter : artFor(printed, faceOf(game, act.card));
+    const source = this.#sourceOf(act.card, game);
     const rest = centerOf(from);
     const goal = centerOf(target);
     const slot = this.#add(this.#scene.add.graphics().setDepth(DEPTH - 1));

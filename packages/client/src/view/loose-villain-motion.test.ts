@@ -12,6 +12,10 @@ import {
   DEAL_GAP_MS,
   LUNGE_HIT_MS,
   LUNGE_STRIKE_MS,
+  DEFEAT_AFTER_HIT_MS,
+  DEFEAT_LEAST_MS,
+  leftBetween,
+  liftAfterHits,
   motionStep,
   planVillainMotion,
   resolvedBetween,
@@ -326,5 +330,48 @@ describe("the lunge's aim line and the hit", () => {
 
   it("shakes nothing when no damage landed", () => {
     expect(lungeOf({ floats: [] })).toMatchObject({ struck: false });
+  });
+});
+
+describe("what leaves the table in a step", () => {
+  const game = (over: { playArea?: string[]; discard?: string[]; encounterDiscard?: string[] }): GameState =>
+    ({
+      instances: { cat: { cardId: "cat" }, goon: { cardId: "goon" }, charge: { cardId: "charge" } },
+      cardPool: { cat: { type: "ally" }, goon: { type: "minion" }, charge: { type: "treachery" } },
+      villainArea: [],
+      victoryDisplay: [],
+      players: [{ playerId: seat, playArea: over.playArea ?? [], discard: over.discard ?? [] }],
+      encounterDecks: { main: { discard: over.encounterDiscard ?? [] } },
+    }) as unknown as GameState;
+
+  it("finds an ally and a minion gone to their piles, and a resolved treachery", () => {
+    const before = game({ playArea: ["cat", "goon"] });
+    const after = game({ discard: ["cat"], encounterDiscard: ["goon", "charge"] });
+    expect(leftBetween(before, after, [id("charge")])).toEqual({
+      defeated: [
+        { card: "cat", playerId: seat },
+        { card: "goon", playerId: null },
+      ],
+      discarded: ["charge"],
+    });
+    expect(leftBetween(after, after, [id("charge")])).toEqual({ defeated: [], discarded: [] });
+  });
+
+  const gone = { card: id("cat"), playerId: seat };
+  const defeatOf = (plan: ReturnType<typeof planVillainMotion>) => plan!.acts.find((act) => act.kind === "defeat")!;
+
+  it("lifts a defeated card after the blow of the same step, and nothing when still", () => {
+    expect(defeatOf(planVillainMotion(input({ defeated: [gone] })))).toMatchObject({
+      hit: LUNGE_HIT_MS + DEFEAT_AFTER_HIT_MS,
+    });
+    expect(planVillainMotion(input({ defeated: [gone], still: true }))!.acts.map((act) => act.kind)).toEqual(["burst"]);
+  });
+
+  it("counts from an earlier step's blow, its sound with it", () => {
+    const plan = planVillainMotion(input({ activation: null, floats: [], defeated: [gone] }))!;
+    const moved = liftAfterHits(plan, () => 500);
+    expect(defeatOf(moved).hit).toBe(DEFEAT_AFTER_HIT_MS - 500);
+    expect(moved.cues).toEqual([{ name: "card-discarded", at: DEFEAT_AFTER_HIT_MS - 500 }]);
+    expect(defeatOf(liftAfterHits(plan, () => 9000)).hit).toBe(DEFEAT_LEAST_MS);
   });
 });

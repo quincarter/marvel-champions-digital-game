@@ -228,7 +228,13 @@ import {
   type StepAnswer,
   type StepFacts,
 } from "../view/loose-villain-panel-model.js";
-import { defenseBetween, motionStep, planVillainMotion, resolvedBetween } from "../view/loose-villain-motion.js";
+import {
+  defenseBetween,
+  leftBetween,
+  motionStep,
+  planVillainMotion,
+  resolvedBetween,
+} from "../view/loose-villain-motion.js";
 import {
   activationHeadline,
   activationHiddenFace,
@@ -2413,7 +2419,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const beats = this.#walkthrough.steps.flatMap((step) => step.beats);
     const facedownAt = (at: number) => tableHoldOf(this.#walkthrough, at)?.facedown ?? [];
     const dealtBefore = new Set(facedownAt(from).map((card) => card.instanceId));
+    const before = tableAt(this.#walkthrough, from);
+    const revealed = beats.slice(0, to).flatMap((beat) => (beat.encounterInstanceId ? [beat.encounterInstanceId] : []));
     const plan = planVillainMotion({
+      ...(before ? leftBetween(before, after, revealed) : {}),
       activation: resolvedBetween(beats, from, to, after),
       floats: beats.slice(from, to).flatMap((beat) => beat.floats ?? []),
       dealt: facedownAt(to).filter((card) => !dealtBefore.has(card.instanceId)),
