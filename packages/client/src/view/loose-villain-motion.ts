@@ -494,8 +494,7 @@ export function tintedStatus(plan: VillainMotionPlan, tint: number): VillainMoti
 
 /** The little of a walkthrough beat this reads. */
 export interface VillainBeatLike {
-  readonly id?: string;
-  /** With `took`: the number of the first beat of the command that closed the hit (`WalkthroughBeat.closedFrom`). */
+  /** With `took`: how many beats the phase had before the command that closed the hit. */
   readonly closedFrom?: number;
   readonly eventType?: GameEvent["type"];
   readonly floats?: readonly Beat[];
@@ -555,8 +554,8 @@ function strikeBeat(beats: readonly VillainBeatLike[], resolvedAt: number, targe
   const at = prevented >= 0 ? prevented : stopped;
   const closedFrom = beats[resolvedAt]!.closedFrom;
   if (!nothing || closedFrom === undefined || at < 0) return at;
-  const told = (beat: VillainBeatLike): boolean => Number(beat.id?.slice("beat-".length)) >= closedFrom;
-  return told(beats[at]!) ? at : beats.findIndex((beat, index) => index > at && told(beat));
+  if (at >= closedFrom) return at;
+  return closedFrom < beats.length ? closedFrom : -1;
 }
 
 /** The attack or scheme that strikes between the reveal cursor at `from` and at `to`. */

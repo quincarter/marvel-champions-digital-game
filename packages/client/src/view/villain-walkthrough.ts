@@ -260,7 +260,7 @@ export interface WalkthroughBeat {
   readonly dealt?: number;
   /** On an `attackResolved` beat, what its hit's own damage came to once dealt with; absent where nothing says. */
   readonly took?: number;
-  /** With `took`: the number of the first beat of the command that closed the hit. */
+  /** With `took`: how many beats the phase had before the command that closed the hit. */
   readonly closedFrom?: number;
   /** The boost card this beat turned faceup (`boostCardFlipped`), so the reveal can stop on one with a Boost ability (#1342). */
   readonly boostInstanceId?: InstanceId;
@@ -605,6 +605,7 @@ export function appendWalkthrough(
   let floats: Beat[] = [];
 
   const beatCount = (): number => beats.reduce((sum, step) => sum + step.length, 0);
+  const beatsAtStart = beatCount();
 
   /**
    * Keeps the state event `at` left, if the host recorded one, against the beats pushed so far: it goes up with the
@@ -726,11 +727,9 @@ export function appendWalkthrough(
       const { beatId } = hit;
       hit = followed.hit;
       const { took } = followed;
-      // `current.nextBeatId` opens this command's beats: none from there on was drawn while the hit was open.
+      // None of this command's beats was drawn while the hit was open.
       if (took !== null)
-        beats = beats.map((step) =>
-          step.map((b) => (b.id === beatId ? { ...b, took, closedFrom: current.nextBeatId } : b)),
-        );
+        beats = beats.map((step) => step.map((b) => (b.id === beatId ? { ...b, took, closedFrom: beatsAtStart } : b)));
     }
     noteTable(at);
     floats.push(...(floating.get(at) ?? []));
