@@ -85,4 +85,13 @@ describe("the tiles down a hand card", () => {
     const tagged = handResourceTiles(["wild"], true, 80, strip, 40, [{ x: 10, y: 40, width: 18, height: 120 }])!;
     expect([tagged.tiles.length, tagged.doubling]).toEqual([1, null]);
   });
+
+  it("goes beside the cost where a sideways tag leaves no room under it", () => {
+    const strip = { x: 0, y: 2, width: 34, height: 70 };
+    const cost = { x: 0, y: 0, width: 10, height: 20 };
+    const tag = { x: 0, y: 25, width: 27, height: 40 };
+    const [tile] = handResourceTiles(["energy"], false, 50, strip, 14, [tag, cost])!.tiles;
+    expect(tile!.at.x).toBeGreaterThanOrEqual(10);
+    expect(tile!.at.y + tile!.at.height).toBeLessThanOrEqual(25);
+  });
 });

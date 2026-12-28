@@ -25,16 +25,16 @@ export function drawHandResources(
 ): void {
   if (!statIconsHere(ctx)) return;
   const doublingFor = paying ? null : card.doublingFor;
-  // Under the printed cost and type, or right under the cost on a card shown low; a card without a cost has its top free.
-  const top = face.y + (card.cost === null ? 2 : Math.max(20, face.height * 0.12));
-  const room: Rect = { ...shown, y: top, height: shown.y + shown.height - top };
+  // Under the printed cost and type, or right under the cost on a card shown low, else beside the cost.
+  const room: Rect = { ...shown, y: face.y + 2, height: shown.y + shown.height - face.y - 2 };
+  const cost: Rect = { x: face.x, y: face.y, width: face.width * 0.2, height: Math.max(20, face.height * 0.12) };
   const plan = handResourceTiles(
     paying ?? card.resourceIcons,
     doublingFor !== null,
     Math.min(face.width, face.height),
     room,
     face.y + face.height * 0.19,
-    taken,
+    card.cost === null ? taken : [...taken, cost],
   );
   if (!plan) return;
   const { scene } = ctx;

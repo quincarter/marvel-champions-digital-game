@@ -1,6 +1,6 @@
 /** What the specs of the stat and resource icons (#659) share between the layouts. */
 import { expect, type Page } from "@playwright/test";
-import { focusRect, settle, waitFor } from "../helpers.js";
+import { focusRect, settle, waitFor, zoneRect } from "../helpers.js";
 import type { Rect } from "../wave6-helpers-b.js";
 
 /** Fourteen cards that make something: doubles of three kinds, two and three of a resource, and cards that wait. */
@@ -107,7 +107,9 @@ export const icons = (page: Page) =>
 
 /** Every card in sight says what it makes, and no tile lies under the next card or a tag. */
 export async function expectTilesInSight(page: Page, hand: readonly string[]): Promise<void> {
-  const screen = page.viewportSize()!;
+  // The row scrolls: a card past its end is drawn, and cut off there.
+  const row = (await zoneRect(page, "hand"))!;
+  const end = Math.min(row.x + row.width, page.viewportSize()!.width);
   const cards: Rect[] = [];
   for (const id of hand) {
     const rect = await focusRect(page, `card:${id}`);
@@ -120,8 +122,9 @@ export async function expectTilesInSight(page: Page, hand: readonly string[]): P
     const found: { text: string; left: number; right: number; top: number; bottom: number }[] = [];
     const visit = (list: any[]): void => {
       for (const each of list) {
+        if (!each.visible || each.alpha === 0) continue;
         if (each.list) visit(each.list);
-        if (!each.visible || each.type !== "Text" || !/\p{L}{2}/u.test(each.text)) continue;
+        if (each.type !== "Text" || !/\p{L}{2}/u.test(each.text)) continue;
         const { left, right, top, bottom } = each.getBounds();
         found.push({ text: each.text, left, right, top, bottom });
       }
@@ -134,7 +137,7 @@ export async function expectTilesInSight(page: Page, hand: readonly string[]): P
     const next = cards[index + 1]?.x ?? card.x + card.width;
     // The first card is lifted over the ones after it, and one it covers has nothing to show.
     const from = index === 0 ? card.x : Math.max(card.x, cards[0]!.x + cards[0]!.width);
-    if (card.x < 0 || next > screen.width || next - from < 20) continue;
+    if (card.x < 0 || next > end || next - from < 20) continue;
     seen++;
     const own = tiles.filter(({ left, y }) => left >= from && left < next && y > card.y && y < card.y + card.height);
     expect(own.length, `card ${index} says what it makes`).toBeGreaterThan(0);
@@ -150,5 +153,5 @@ export async function expectTilesInSight(page: Page, hand: readonly string[]): P
       expect(over, `${tile.name} on card ${index} is clear of the tags`).toEqual([]);
     }
   }
-  expect(seen, "cards in sight").toBeGreaterThan(4);
+  expect(seen, "cards in sight").toBeGreaterThan(2);
 }
