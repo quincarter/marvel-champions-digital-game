@@ -447,11 +447,21 @@ function drawHandZone(
 
   const focusedId = fanCards ? ctx.focusedAmong(model.hand.map((card) => card.instanceId)) : null;
   const focused = model.hand.findIndex((card) => card.instanceId === focusedId);
-  const parted = (up: number): readonly number[] => partFan(fanCards ?? [], up, row.cardArea, smallScreen);
-  const standing = fanCards && focused >= 0 ? parted(focused) : slots.map((slot) => slot.x);
-  /** How much of a fanned card is left of the next one, with the others making room for the focused card. */
+  // The card a turn begins on lies in the fan until the player moves.
+  const lifted = focused >= 0 && !ctx.handResting ? focused : null;
+  const flat = slots.map((slot) => slot.x);
+  const parts = fanCards?.map((_, up) =>
+    partFan(fanCards, up, row.cardArea, { scroll: smallScreen, ...(boxUp ? { strip: hit.target } : {}) }),
+  );
+  const standing = (lifted === null ? null : parts?.[lifted]) ?? flat;
+  /** How much of a fanned card is left of the next one, whichever other card is picked out. */
   const seenOf = (index: number): number =>
-    Math.min(slots[index]!.width, (standing[index + 1] ?? Infinity) - standing[index]!);
+    Math.min(
+      slots[index]!.width,
+      ...[flat, ...(parts ?? [])]
+        .filter((_, i) => i - 1 !== index)
+        .map((xs) => (xs[index + 1] ?? Infinity) - xs[index]!),
+    );
   const rowRight = slots.reduce((max, slot, i) => Math.max(max, standing[i]! + slot.width), row.cardArea.x);
   // A tilted card at the end reaches a little past its slot.
   hand.measure(row.cardArea, fanCards && rowRight > row.cardArea.x + row.cardArea.width ? rowRight + 12 : rowRight);
@@ -516,10 +526,11 @@ function drawHandZone(
                   discard,
                   clip,
                   {
-                    seen: seenOf(index),
+                    seen: index === lifted ? slot.width : seenOf(index),
                     foot: docked ? handFoot : bottom,
                     // The row's last card shows whole only once it is scrolled in: until then its tag has its left side.
-                    tagStrip: hand.canScroll && index !== focused ? PACKED_STRIP : seenOf(index),
+                    tagStrip:
+                      hand.canScroll && index !== lifted ? PACKED_STRIP : index === lifted ? slot.width : seenOf(index),
                   },
                   boxUp,
                 );
@@ -528,11 +539,13 @@ function drawHandZone(
       }),
       drawnAt,
       clip,
-      parted,
+      // A card still sliding to its place in the order is as far from it there.
+      (up) => parts![up]!.map((x, i) => x + (places.get(model.hand[i]!.instanceId) ?? flat[i]!) - flat[i]!),
+      lifted,
     );
     drawn.place(drawnAt);
     if (hand.canScroll) {
-      clipFan(ctx, [drawn.layer, ...ctx.frame.handTagLayer], row.cardArea);
+      clipFan(ctx, drawn.layer, row.cardArea);
       const hint = drawHandScrollHint(
         scene,
         row.cardArea,

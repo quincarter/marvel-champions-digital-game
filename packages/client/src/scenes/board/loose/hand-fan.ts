@@ -8,7 +8,7 @@ import type { InstanceId } from "@mc/engine";
 import { prefersLessMotion } from "../../../components/campaign/shared/entrance.controller.js";
 import { appSession } from "../../../session.js";
 import { setMask } from "../../../ui/rex.js";
-import { fanCardAt, liftedRect, turnedBounds, type FanCard } from "../../../view/loose-hand.js";
+import { fanCardAt, liftedRect, turnedBounds, type FanCard, type FanHover } from "../../../view/loose-hand.js";
 import type { Rect } from "../../../view/layout.js";
 import { focusKey } from "../selection.js";
 import type { BoardDrawContext } from "../context.js";
@@ -57,7 +57,14 @@ interface Stood {
   readonly angle: number;
 }
 
-const stood = new WeakMap<object, Map<InstanceId, Stood>>();
+/** What the last draw of a hand left behind. */
+interface Before {
+  readonly stands: Map<InstanceId, Stood>;
+  /** The card the mouse had picked out, and the place in the row it had. */
+  hover: { readonly id: InstanceId; readonly slot: number; readonly at: FanHover } | null;
+}
+
+const before = new WeakMap<object, Before>();
 
 /** `drawnAt` is the row's scroll the cards are drawn at; the rects follow `place`. */
 export function drawFan(
@@ -68,6 +75,8 @@ export function drawFan(
   sides: Rect | null = null,
   /** Where every card stands while the one at this place in the row is picked out (`partFan`). */
   parted: (lifted: number) => readonly number[] = () => entries.map(({ card }) => card.x),
+  /** The place in the row of the card focus lifts. */
+  focused: number | null = null,
 ): DrawnFan {
   const { scene } = ctx;
   const layer = scene.add.container(0, 0);
@@ -75,9 +84,9 @@ export function drawFan(
   entries.forEach((entry, index) => {
     const { card } = entry;
     if (!entry.draw) return;
-    const before = scene.children.list.length;
+    const count = scene.children.list.length;
     entry.draw({ x: card.x - drawnAt, y: card.y, width: card.width, height: card.height });
-    const drawn = scene.children.list.slice(before) as (Phaser.GameObjects.GameObject & { x: number; y: number })[];
+    const drawn = scene.children.list.slice(count) as (Phaser.GameObjects.GameObject & { x: number; y: number })[];
     const cx = card.x - drawnAt + card.width / 2;
     const cy = card.y + card.height / 2;
     for (const child of drawn) {
@@ -94,16 +103,13 @@ export function drawFan(
   const rest = entries.map((entry) => entry.card);
   let cards: readonly FanCard[] = rest;
   const floor = scene.scale.gameSize.height;
-  const focusedId = ctx.focusedAmong(entries.flatMap((entry) => (entry.id === null ? [] : [entry.id])));
-  const found = entries.findIndex((entry) => entry.id !== null && entry.id === focusedId);
-  const focused = found < 0 ? null : found;
-  let hovered: number | null = null;
+  let hovered: FanHover | null = null;
   let scroll = drawnAt;
 
   // One card at a time: the one under the mouse, else the focused one.
-  const lifted = (index: number): boolean => index === (hovered ?? focused);
+  const lifted = (index: number): boolean => index === (hovered?.index ?? focused);
   const makeRoom = (): void => {
-    const up = hovered ?? focused;
+    const up = hovered?.index ?? focused;
     const xs = up === null ? null : parted(up);
     cards = xs
       ? rest.map((card, i) => {
@@ -120,7 +126,7 @@ export function drawFan(
       const up = lifted(index);
       const at = (rect: Rect): Rect => ({ ...rect, x: rect.x - scroll });
       const seen = at(up ? card.raised : turnedBounds(card, card.angle));
-      ctx.frame.hitRects.set(id, up ? at(liftedRect(card, floor, index === hovered)) : seen);
+      ctx.frame.hitRects.set(id, up ? at(liftedRect(card, floor, hovered)) : seen);
       ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), seen);
       ctx.frame.handTurns.set(id, { rect: at(up ? card.raised : card), angle: up ? 0 : card.angle });
       // The hover popover grows from the card, not from its longer press area.
@@ -129,9 +135,11 @@ export function drawFan(
     });
   };
 
-  const was = stood.get(ctx.hand) ?? new Map<InstanceId, Stood>();
+  const last = before.get(ctx.hand);
+  const was = last?.stands ?? new Map<InstanceId, Stood>();
   const stands = new Map<InstanceId, Stood>();
-  stood.set(ctx.hand, stands);
+  const now: Before = { stands, hover: null };
+  before.set(ctx.hand, now);
   const still = prefersLessMotion(appSession().settings.reducedMotion);
 
   for (const { box, index } of held) {
@@ -139,8 +147,8 @@ export function drawFan(
     if (id === null) continue;
     ctx.frame.handBoxes.set(id, box);
     // Drawn again in the same place, it goes on from where it stood.
-    const before = was.get(id);
-    if (before?.slot === rest[index]!.x) box.setPosition(before.x - drawnAt, before.y).setAngle(before.angle);
+    const from = was.get(id);
+    if (from?.slot === rest[index]!.x) box.setPosition(from.x - drawnAt, from.y).setAngle(from.angle);
   }
 
   const stand = (box: Phaser.GameObjects.Container, index: number, to: Rect, angle: number, slide: boolean): void => {
@@ -173,7 +181,7 @@ export function drawFan(
         shapeZone(zone, area);
         continue;
       }
-      const reach = liftedRect(card, floor, index === hovered);
+      const reach = liftedRect(card, floor, hovered);
       shapeZone(zone, {
         x: reach.x - at.x - at.width / 2,
         y: reach.y - at.y - at.height / 2,
@@ -182,15 +190,25 @@ export function drawFan(
       });
     }
   };
+  // The mouse's card stays the mouse's: the row is not laid down and picked from again.
+  const kept = entries.findIndex(
+    ({ id }, i) => id !== null && id === last?.hover?.id && rest[i]!.x === last.hover.slot,
+  );
+  if (last?.hover && kept >= 0) hovered = { ...last.hover.at, index: kept };
   makeRoom();
   pose((id, index) => id !== null && was.get(id)?.slot === rest[index]!.x);
   // Picks out the card under the mouse again; set once the row listens for it.
   let rehover = (): void => {};
 
   if (entries.some((entry) => entry.id !== null)) {
-    const set = (index: number | null): void => {
-      if (index === hovered) return;
-      hovered = index;
+    const remember = (): void => {
+      const id = hovered && entries[hovered.index]?.id;
+      now.hover = hovered && id ? { id, slot: rest[hovered.index]!.x, at: hovered } : null;
+    };
+    const set = (at: FanHover | null): void => {
+      if (at?.index === hovered?.index) return;
+      hovered = at;
+      remember();
       makeRoom();
       pose(() => true);
       register();
@@ -198,14 +216,18 @@ export function drawFan(
     const onMove = (pointer: Phaser.Input.Pointer): void => {
       if (pointer.wasTouch) return;
       const clipped = sides !== null && (pointer.x < sides.x || pointer.x > sides.x + sides.width);
-      set(clipped ? null : fanCardAt(cards, pointer.x + scroll, pointer.y, { hovered, focused, floor }));
+      const [x, { y }] = [pointer.x + scroll, pointer];
+      const index = clipped ? null : fanCardAt(cards, x, y, { hovered, focused, floor });
+      set(index === null ? null : { index, x, y });
     };
     const onOut = (): void => set(null);
     // A redraw under a still mouse keeps its card up, unless the mouse has left the game.
     const pointer = scene.input.activePointer;
     rehover = () => {
-      if (pointer && scene.input.isOver !== false) onMove(pointer);
+      if (pointer && !pointer.wasTouch && scene.input.isOver !== false) onMove(pointer);
+      else set(null);
     };
+    remember();
     rehover();
     scene.input.on(Phaser.Input.Events.POINTER_MOVE, onMove);
     scene.input.on(Phaser.Input.Events.GAME_OUT, onOut);
@@ -230,9 +252,9 @@ export function drawFan(
 }
 
 /** Clips a scrolling fan to its row's sides only: a lifted card stands above the zone. */
-export function clipFan(ctx: BoardDrawContext, layers: readonly Phaser.GameObjects.Container[], sides: Rect): void {
+export function clipFan(ctx: BoardDrawContext, layer: Phaser.GameObjects.Container, sides: Rect): void {
   const mask = ctx.scene.make.graphics({}, false);
   mask.fillStyle(0xffffff).fillRect(sides.x, 0, sides.width, ctx.scene.scale.gameSize.height);
   ctx.frame.masks.push(mask);
-  for (const layer of layers) setMask(layer, mask, "world");
+  setMask(layer, mask, "world");
 }

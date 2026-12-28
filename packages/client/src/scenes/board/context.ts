@@ -339,6 +339,8 @@ export interface BoardDrawContext {
    * out differently when focused: each is drawn again in full on a focus step (`view/focus-redraw.ts#focusReader`).
    */
   readonly focusedAmong: (ids: Iterable<InstanceId>) => InstanceId | null;
+  /** The ring was put on a hand card as the turn began: a fanned hand leaves it lying until the player moves. */
+  readonly handResting?: boolean;
   /** The same for a greyed basic power, which says why while focused (`view/focus-redraw.ts#greyedReader`). */
   readonly focusedGreyed: (action: BasicAction) => boolean;
   /** The play area row's scroll, kept across draws like the hand's (`view/play-area-row.ts`). */
