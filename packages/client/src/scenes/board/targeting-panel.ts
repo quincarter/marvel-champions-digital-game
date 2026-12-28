@@ -9,6 +9,7 @@
  * that data out and wires the taps.
  */
 
+import { takesTouch } from "../../platform/takes-touch.js";
 import { appSession } from "../../session.js";
 import { inputDevice } from "../../platform/input-device.js";
 import { cancelLabel } from "../../view/glyph-placement.js";
@@ -130,7 +131,7 @@ export function drawTargetingPanel(
       border.detail,
     );
 
-  const touch = scene.sys.game.device.input.touch;
+  const touch = takesTouch();
   // Each tile's pick glyph is registered after the tiles are drawn: a glyph made while they draw would be swept into
   // the scrolling container and moved by the scroll twice (its place already follows the scroll).
   const glyphs: (() => void)[] = [];

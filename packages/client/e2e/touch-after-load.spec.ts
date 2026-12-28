@@ -10,8 +10,21 @@ import { declineMulligans, gameFacts, openApp, startGame } from "./wave6-helpers
 
 type Point = { readonly x: number; readonly y: number };
 
+/**
+ * Hides the touch support of the machine the browser runs on while the page loads: a machine that takes touch would
+ * otherwise pass this without the fix. Runs in the page.
+ */
+function openWithoutTouch(): void {
+  Object.defineProperty(navigator, "maxTouchPoints", { value: 0, configurable: true });
+  // The browser puts this one back after an init script, so it goes once the page is parsed, before the game's code runs.
+  const hide = () => delete (HTMLElement.prototype as { ontouchstart?: unknown }).ontouchstart;
+  document.addEventListener("readystatechange", hide, { once: true });
+}
+
 /** What a browser's phone view changes on a page already open: its size, its pixel density and touch. */
-async function phoneViewOn(cdp: CDPSession): Promise<void> {
+async function phoneViewOn(page: Page, cdp: CDPSession): Promise<void> {
+  // The page reads the real value again.
+  await page.evaluate(() => Reflect.deleteProperty(navigator, "maxTouchPoints"));
   await cdp.send("Emulation.setDeviceMetricsOverride", {
     width: 412,
     height: 924,
@@ -29,21 +42,21 @@ const heroForm = (page: Page) => gameFacts<string>(page, "(state) => state.game.
 
 test("a page switched to a phone view takes taps and holds without a refresh", async ({ page }) => {
   test.skip(isPhonePage(page), "the phone project's page has touch from the start");
+  await page.addInitScript(openWithoutTouch);
   await openApp(page, "unlock=all");
-  // Read from the machine the browser runs on, and with touch from the start this would pass without the fix.
-  const touchAtLoad = await page.evaluate(() => navigator.maxTouchPoints);
-  test.skip(touchAtLoad > 0, "this machine takes touch, so the page cannot open without it");
+  expect(await page.evaluate(() => window.__mcGame!.device.input.touch)).toBe(false);
   await startGame(page, { scenarioId: "rhino", decks: ["core-spider-man-justice"], seed: 7 });
   await declineMulligans(page);
   await settle(page);
 
   const cdp = await page.context().newCDPSession(page);
-  await phoneViewOn(cdp);
+  await phoneViewOn(page, cdp);
   await waitFor(
     () => page.evaluate(() => (window.__mcGame!.scale.gameSize.width === 412 ? true : null)),
     "the table laid out for the phone",
   );
   await settle(page);
+  expect(await page.evaluate(() => navigator.maxTouchPoints)).toBeGreaterThan(0);
 
   expect(await heroForm(page)).toBe("alterEgo");
   const flip = await waitFor(() => focusRect(page, "basic:changeForm"), "the form button");
