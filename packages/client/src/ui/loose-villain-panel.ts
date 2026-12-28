@@ -12,6 +12,7 @@ import { t } from "../i18n/translate.js";
 import { accent, border, ink, signal, statHue, surface, typeRole } from "../tokens.js";
 import type { FocusStop } from "../scenes/focus-route.js";
 import { inspectModel } from "../view/inspect-model.js";
+import { cardName } from "../view/names.js";
 import type { Rect } from "../view/layout.js";
 import type { StepAttack, StepTile } from "../view/loose-villain-panel-model.js";
 import { drawStepAttack, drawStepTile } from "./loose-villain-tiles.js";
@@ -323,7 +324,7 @@ function drawStepRows(scene: Phaser.Scene, layout: StepPanelLayout, model: StepP
         textStyle({ ...typeRole.rowTitle, size: 13 }, surface.paper.hex, alpha),
       )
       .setOrigin(0, 0.5);
-    const results = stepResultsOf(step);
+    const results = stepResultsOf(step, (id) => cardName(model.game, id));
     fitText(name, results.length > 0 ? rect.width * 0.5 : rect.width - 16, 13);
     if (results.length === 0) return;
     const width = rect.x + rect.width - 8 - (name.x + name.displayWidth + 10);
@@ -489,7 +490,11 @@ function drawPhaseLog(scene: Phaser.Scene, rect: Rect, groups: readonly LogGroup
   // Room for the line that says where the rest is, kept while anything is left to draw.
   const MORE = 18;
   const rows = groups.flatMap((group) => [
-    { head: true, text: `${group.number} · ${t(`villain.steps.name.${group.kind}`)}` },
+    {
+      head: true,
+      text:
+        group.kind === null ? t("villainPhase.drawTag") : `${group.number} · ${t(`villain.steps.name.${group.kind}`)}`,
+    },
     ...group.lines.map((text) => ({ head: false, text })),
   ]);
   for (const [index, row] of rows.entries()) {

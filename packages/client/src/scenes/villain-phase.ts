@@ -211,6 +211,8 @@ import {
   attackOfActivation,
   attackOfDefend,
   boostNames,
+  boostNoteOf,
+  whoDefendsOf,
   damageFigure,
   damageWords,
   defendFacts,
@@ -235,7 +237,7 @@ import {
   breakdownOf,
   type Breakdown,
 } from "../view/villain-breakdown.js";
-import { preventionPreviewOf } from "../view/interrupt-prevention.js";
+import { preventionAmountOf, preventionPreviewOf } from "../view/interrupt-prevention.js";
 import { activeVillainWording } from "../view/villain-active-change.js";
 import { decisionNoticeOf, soleAnswerOf } from "../view/villain-decision-notice.js";
 import { villainPhaseLayout } from "../view/villain-phase-layout.js";
@@ -468,9 +470,10 @@ function actionWords(game: GameState, option: InlineInterruptOption): string {
 /** Each boost card turned up so far, by name with its icons: its picture alone says neither. */
 function boostNotesOf(game: GameState, activation: ActivationBeat | null, shown: readonly InstanceId[]): string[] {
   return shown.map((id) => {
-    const boost = activation?.boosts.find((entry) => entry.instanceId === id);
-    const name = cardName(game, id);
-    return boost ? `${name} · ${t("villain.steps.icons", { n: boost.boostIcons })}` : name;
+    return boostNoteOf(
+      cardName(game, id),
+      activation?.boosts.find((entry) => entry.instanceId === id),
+    );
   });
 }
 
@@ -505,18 +508,6 @@ function orderWords(
         ? `${shortSeatName(game, choice.playerId, null)} — ${decisionLabel(choice, game, viewer)}`
         : null,
   };
-}
-
-/** The attack's headline, or the attacker's name before the walkthrough has one. */
-function activationHeadlineOrName(
-  game: GameState,
-  activation: Walkthrough["activation"],
-  attacker: InstanceId,
-  viewer: PlayerId | null,
-): string {
-  return activation?.enemyInstanceId === attacker
-    ? activationHeadline(activation, game, viewer)
-    : cardName(game, attacker);
 }
 
 export class VillainPhaseOverlay extends Phaser.Scene {
@@ -2582,7 +2573,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const steps = stepsAsk && docking === "band";
     // An upright phone's foot opens for the answers with their cards.
     const stamped =
-      stepsAsk && pausedInline.some((option) => preventionPreviewOf(game, gameDeps(), option)) && costWarning === null;
+      stepsAsk && pausedInline.some((option) => preventionAmountOf(game, gameDeps(), option)) && costWarning === null;
     const openGrow =
       width < height && width < 600
         ? dockGrowFor(viewport, askingDockHeight(pausedInline?.length ?? 0, stamped))
@@ -4735,16 +4726,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
               rulesText: hidden ? "" : rulesOf(revealed),
             },
       defend:
-        defendView && choice
+        defendView && choice?.prompt.kind === "declareDefender"
           ? {
-              headline: t("villain.steps.whoDefends", {
-                attack: activationHeadlineOrName(
-                  game,
-                  this.#walkthrough.activation,
-                  defendView.summary.attackerInstanceId,
-                  viewer,
-                ),
-              }),
+              headline: whoDefendsOf(game, choice.prompt.attack, viewer, this.#walkthrough.activation),
               card: source ?? defendView.summary.attackerInstanceId,
               picked,
               options: defendView.options.map((entry) => ({
@@ -4790,6 +4774,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
                 action: actionWords(game, entry),
                 title: interruptName(game, entry),
                 saves: preventionPreviewOf(game, gameDeps(), entry),
+                prevents: preventionAmountOf(game, gameDeps(), entry),
                 ...this.#offerWords(game, entry, seat),
               })),
               picks: answers.picks,
@@ -4892,7 +4877,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#padPeek = hide;
     // The newest beat is left out of the log only where the words above already say it (#1342).
     const said = content.lines.includes(reveal.current?.text ?? "") || railBodyTells(happening, reveal.current);
-    const log = phaseLogOf(reveal.steps, said ? (reveal.current?.text ?? "") : null);
+    const log = phaseLogOf(reveal.steps, said ? (reveal.current?.text ?? "") : null, this.#endOfTurnText(game, viewer));
     const motion = this.#lastMotion;
     const card =
       content.card === null

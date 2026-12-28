@@ -5,6 +5,8 @@ import type { DefendOptionView } from "./defend-choice.js";
 import {
   activationWords,
   attackOfActivation,
+  boostNoteOf,
+  whoDefendsOf,
   defenderLabel,
   defendPickLines,
   damageFigure,
@@ -182,5 +184,26 @@ describe("a card's words from what it does on", () => {
     "When Defeated: The defeating player places 2 counters, then heals 6 damage.",
   ])("keeps the words where that is not plain: %s", (text) => {
     expect(effectFirst(text)).toBe(text);
+  });
+});
+
+describe("a boost card turned up", () => {
+  const boost = (cancelled: "icons" | "ability" | "discarded" | null) => ({ boostIcons: 2, cancelled }) as never;
+
+  it("adds no icons once they are cancelled or the card is discarded", () => {
+    expect(boostNoteOf("Charge", boost(null))).toMatch(/^Charge · .*2/);
+    expect(boostNoteOf("Charge", boost("ability"))).toMatch(/2/);
+    expect(boostNoteOf("Charge", boost("icons"))).toMatch(/0/);
+    expect(boostNoteOf("Charge", boost("discarded"))).toMatch(/0/);
+  });
+});
+
+describe("who defends", () => {
+  const game = { players: [{ playerId: "p1" }], instances: {} } as unknown as GameState;
+
+  it('names an effect\'s attack off the question, before the walkthrough has one, and says "you"', () => {
+    const asked = { enemyInstanceId: "rhino", targetPlayerId: "p1" } as never;
+    const words = whoDefendsOf(game, asked, "p1" as never, null);
+    expect(words).toContain("attacks you. Who defends?");
   });
 });
