@@ -14,6 +14,7 @@ import {
   LUNGE_STRIKE_MS,
   DEFEAT_AFTER_HIT_MS,
   DEFEAT_LEAST_MS,
+  boostsBetween,
   leftBetween,
   liftAfterHits,
   motionStep,
@@ -373,5 +374,19 @@ describe("what leaves the table in a step", () => {
     expect(defeatOf(moved).hit).toBe(DEFEAT_AFTER_HIT_MS - 500);
     expect(moved.cues).toEqual([{ name: "card-discarded", at: DEFEAT_AFTER_HIT_MS - 500 }]);
     expect(defeatOf(liftAfterHits(plan, () => 9000)).hit).toBe(DEFEAT_LEAST_MS);
+  });
+});
+
+describe("a boost card dealt facedown", () => {
+  const game = (boostCards: string[]): GameState =>
+    ({ instances: { rhino: { instanceId: "rhino", boostCards } } }) as unknown as GameState;
+
+  it("flies to its enemy once, and nowhere when still", () => {
+    const boosts = boostsBetween(game([]), game(["b1"]));
+    expect(boosts).toEqual([{ card: "b1", enemy: "rhino" }]);
+    expect(boostsBetween(game(["b1"]), game(["b1"]))).toEqual([]);
+    const only = { activation: null, floats: [], boosts };
+    expect(planVillainMotion(input(only))!.acts.map((act) => act.kind)).toEqual(["boost"]);
+    expect(planVillainMotion(input({ ...only, still: true }))).toBeNull();
   });
 });

@@ -24,6 +24,7 @@ import { characterCardFlight } from "./character-card-flight.js";
 import { struckFlash, struckFlashAlpha, struckShakeX, STRUCK_SHAKE_MS } from "./struck.js";
 import {
   afterStrike,
+  BOOST_FLY_MS,
   AIM_MS,
   BANNER_HELD_AT,
   LUNGE_BACK_MS,
@@ -392,6 +393,12 @@ export class VillainMotion {
       if (defender) this.#defend(act, startedAt, defender, this.#rect(frame, act.enemy), still);
       return;
     }
+    if (act.kind === "boost") {
+      const from = frame.pileRects.get(pileKey("encounterDeck"));
+      const enemy = this.#rect(frame, act.enemy);
+      if (from && enemy) this.#boost(act, startedAt, from, enemy);
+      return;
+    }
     if (act.kind === "defeat") return this.#defeat(act, running, frame);
     if (act.kind === "discard") return this.#discard(act, running, frame);
     const target = this.#rect(frame, act.target);
@@ -709,6 +716,22 @@ export class VillainMotion {
       const flown = easeOut(span(t, act.start, act.end));
       const p = between(centerOf(from), centerOf(to), flown);
       card.setPosition(p.x, p.y).setScale(lerp(1, landed, flown));
+    });
+  }
+
+  /** Facedown from the encounter deck onto the enemy it is for. */
+  #boost(act: Extract<TimedVillainAct, { kind: "boost" }>, startedAt: number, from: Rect, to: Rect): void {
+    const card = this.#card(CARD_BACKS.encounter, from);
+    const landed = Math.min(1, (to.height * 0.5) / from.height);
+    this.#placers.push((now) => {
+      const at = now - startedAt;
+      card.setVisible(at >= act.start && at < act.end);
+      const flown = FLIGHT_EASE(span(at, act.start, BOOST_FLY_MS));
+      const p = between(centerOf(from), centerOf(to), flown);
+      card
+        .setPosition(p.x, p.y)
+        .setScale(lerp(1, landed, flown))
+        .setAlpha(1 - span(at, BOOST_FLY_MS, act.end));
     });
   }
 

@@ -38,6 +38,8 @@ export type VillainAct =
   | ({ readonly kind: "defeat" } & Defeated)
   /** A revealed encounter card, resolved, goes from the phase's panel to the encounter discard. */
   | { readonly kind: "discard"; readonly card: InstanceId }
+  /** A boost card dealt facedown to an enemy. */
+  | { readonly kind: "boost"; readonly card: InstanceId; readonly enemy: InstanceId }
   /** "Villain phase" sweeping across the table. */
   | { readonly kind: "banner" };
 
@@ -98,6 +100,9 @@ export const DEFEAT_LEAST_MS = 200;
 /** A resolved encounter card goes once what it did has burst (encounter-effect.json). */
 export const DISCARD_AFTER_EFFECT_MS = 1000;
 export const DISCARD_MS = 480;
+/** A boost card flies to its enemy, then lies there a moment (boost-dealt.json). */
+export const BOOST_FLY_MS = 480;
+export const BOOST_DEAL_MS = 600;
 /** A fade, which is all reduced motion shows. */
 export const STILL_MS = 700;
 
@@ -198,7 +203,23 @@ export function leftBetween(
   return { defeated, discarded };
 }
 
+export interface DealtBoost {
+  readonly card: InstanceId;
+  readonly enemy: InstanceId;
+}
+
+/** The boost cards dealt to an enemy between the tables `before` and `after`. */
+export function boostsBetween(before: GameState, after: GameState): readonly DealtBoost[] {
+  return Object.values(after.instances).flatMap((instance) => {
+    const had = before.instances[instance.instanceId]?.boostCards ?? [];
+    return (instance.boostCards ?? [])
+      .filter((card) => !had.includes(card))
+      .map((card) => ({ card, enemy: instance.instanceId }));
+  });
+}
+
 export interface VillainMotionInput {
+  readonly boosts?: readonly DealtBoost[];
   readonly defeated?: readonly Defeated[];
   readonly discarded?: readonly InstanceId[];
   /** The attack or scheme that strikes on this step, if one does. */
@@ -267,6 +288,11 @@ export function planVillainMotion(input: VillainMotionInput): VillainMotionPlan 
       cues.push(heardAt("card-discarded", after));
     }
   }
+  if (!still)
+    for (const { card, enemy } of input.boosts ?? []) {
+      acts.push({ kind: "boost", card, enemy, start: 0, hit: BOOST_FLY_MS, end: BOOST_DEAL_MS });
+      cues.push(heardAt("encounter-dealt", 0));
+    }
   if (input.defense) {
     const { defender, enemy } = input.defense;
     acts.push({ kind: "defend", card: defender, enemy, start: 0, hit: DEFEND_WORD_AT, end: DEFEND_MS });
