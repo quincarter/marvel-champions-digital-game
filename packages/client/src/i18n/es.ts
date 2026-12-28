@@ -2020,7 +2020,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "tableView.layout": "Disposición",
   "tableView.minions": "Esbirros",
   "tableView.minions.detail":
-    "Cómo se colocan los esbirros enfrentados a un héroe, en una disposición con espacio para más de una manera. Automático muestra cartas enteras mientras quepan.",
+    "Cómo se colocan en la mesa los esbirros enfrentados a un héroe. Automático elige lo que mejor encaja en esta pantalla.",
   "tableView.minions.auto": "Automático",
   "tableView.minions.stack": "Pila",
   "tableView.minions.row": "Fila",

@@ -1987,7 +1987,7 @@ export const en = {
   "tableView.layout": "Layout",
   "tableView.minions": "Minions",
   "tableView.minions.detail":
-    "How the minions engaged with a hero lie, on a layout with room for more than one way. Automatic shows whole cards while they fit.",
+    "How the minions engaged with a hero lie on the table. Automatic picks what fits this screen best.",
   "tableView.minions.auto": "Automatic",
   "tableView.minions.stack": "Stack",
   "tableView.minions.row": "Row",
