@@ -10,7 +10,7 @@ import { textStyle } from "../../../../ui/theme.js";
 import { fitWrapped, McButton } from "../../../../ui/widgets.js";
 import type { BoardModel, CharacterPanel } from "../../../../view/board-model.js";
 import { dealtPileParts } from "../../../../view/dealt-pile.js";
-import { CARD_ASPECT, rectsOverlap, type Rect } from "../../../../view/layout.js";
+import { CARD_ASPECT, isShortTable, rectsOverlap, type Rect } from "../../../../view/layout.js";
 import { copyStackKey } from "../../../../view/loose-play-stacks.js";
 import { lerp } from "../../../../view/motion-math.js";
 import { playGroupFor } from "../../../../view/play-sheet-cards.js";
@@ -26,6 +26,8 @@ import {
   groupsLeast,
   playPlaces,
   restTiles,
+  SMALL_TILE,
+  TABLET_REST_TILE,
   tileGrid,
   tileRows,
   TILE_GAP,
@@ -55,6 +57,13 @@ const LEAST_STACK = 34;
 /** The narrowest its cards stand side by side; under this they fold into a stack. */
 const GROUP_TILE: TileSize = { minWidth: 58, minHeight: LEAST_STACK, maxWidth: 400 };
 const RING_CLEAR = { top: 24, foot: 42 } as const;
+
+const TABLET_CONTROLS = 112;
+
+/** A tablet's table, which has more room than the short ones that share these tiles. */
+const isTablet = (ctx: BoardDrawContext): boolean =>
+  (ctx.formFactor === "tabletPortrait" || ctx.formFactor === "tabletLandscape") &&
+  !isShortTable(ctx.scene.scale.gameSize);
 
 export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
   const { me } = model;
@@ -157,6 +166,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
     kinds.map((kind) => ({ kind, count: stacks.get(kind)!.length })),
     !choosingAmong(ctx, cards),
     apart,
+    isTablet(ctx) ? TABLET_REST_TILE : SMALL_TILE,
   );
   if (layout.mode === "cards") drawRow(ctx, kinds[0]!, room, others, layout.rows, tabs);
   else for (const { kind, rect: at } of layout.groups) drawFoldedGroup(ctx, at, kind, stacks.get(kind)!);
@@ -181,7 +191,9 @@ function markUsable(ctx: BoardDrawContext): void {
 function drawControls(ctx: BoardDrawContext, rest: Rect, spot: Rect | null, cards: number, both: boolean): Rect {
   if (cards < 2) return rest;
   const { width } = controlsRoom(rest, false);
-  const place = spot ?? { ...rest, x: rest.x + rest.width - width, width };
+  const room = spot ?? { ...rest, x: rest.x + rest.width - width, width };
+  // Two buttons in a tablet's tall row stay buttons, not columns as high as the mat.
+  const place = isTablet(ctx) ? { ...room, height: Math.min(room.height, TABLET_CONTROLS) } : room;
   const across = place.width > CONTROLS;
   const all: Rect = !both
     ? place
