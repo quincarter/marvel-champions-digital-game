@@ -171,7 +171,8 @@ export function opensWell(rest: GroupLie, open: GroupLie): boolean {
   if (!readable(open)) return false;
   const was = front(rest);
   const now = front(open);
-  if (now.width < was.width - 1 || now.height < was.height - 1) return false;
+  // A stack's front card is large already: what fanning gives is the cards under it, whatever the front one does.
+  if (rest.mode !== "stack" && (now.width < was.width - 1 || now.height < was.height - 1)) return false;
   const least = Math.min(...rest.cards.map(({ shown }) => shown.width * shown.height));
   return now.width * now.height >= least * GAIN;
 }

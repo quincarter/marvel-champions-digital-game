@@ -61,3 +61,13 @@ describe("a small table's opened row", () => {
     expect(out["threat"]).toEqual(beside.threat);
   });
 });
+
+it("keeps the row under a villain who stands beside the main scheme", () => {
+  const zones = {
+    villain: { x: 372, y: 49, width: 102, height: 118 },
+    threat: { x: 6, y: 49, width: 420, height: 60 + 58 },
+    enemies: { x: 6, y: 175, width: 468, height: 120 },
+  };
+  const { opened } = insertOpenRow(zones, { group: "schemes", sideways: true }, 665);
+  expect(opened.rect.y).toBeGreaterThanOrEqual(zones.villain.y + zones.villain.height);
+});

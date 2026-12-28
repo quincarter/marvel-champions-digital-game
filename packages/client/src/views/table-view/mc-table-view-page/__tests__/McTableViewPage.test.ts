@@ -124,3 +124,30 @@ describe("mc-table-view-page", () => {
     expect(animate).not.toHaveBeenCalled();
   });
 });
+
+it("draws the Minions cells with a stop each and says the pick, and nothing where there is no choice", async () => {
+  const el = await mount();
+  expect(part(el, "mc-segments")).toBeNull();
+  el.model = {
+    ...model(1440, 900),
+    minions: {
+      title: "Minions",
+      detail: "How they lie.",
+      cells: ["auto", "stack"].map((value) => ({
+        stop: `option:minions-${value}`,
+        label: value,
+        selected: value === "auto",
+        action: { type: "minions", value },
+      })),
+    },
+  };
+  await el.updateComplete;
+  const spy = heard(el);
+  await new Promise((done) => setTimeout(done));
+  const stops = collectStops(el, { includeHidden: true });
+  expect(stops.map((stop) => stop.key)).toEqual(
+    expect.arrayContaining(["option:minions-auto", "option:minions-stack"]),
+  );
+  stops.find((stop) => stop.key === "option:minions-stack")!.element.click();
+  expect(spy.mock.calls.map(([detail]) => detail)).toEqual([{ type: "minions", value: "stack" }]);
+});

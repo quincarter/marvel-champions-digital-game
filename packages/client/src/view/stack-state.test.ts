@@ -136,3 +136,30 @@ it("brings the card holding what is asked about to the front", () => {
   ]);
   expect(state.frontOf("schemes", [a, b], null)).toBe(1);
 });
+
+it("does not open a group the table may not fan out", () => {
+  const sound = vi.fn();
+  const state = new StackState(() => {}, sound);
+  const draw = (asked: readonly string[] | null) => {
+    state.asks(asked, "p1");
+    state.lies("enemies", [a, b], true);
+    state.mayOpen("enemies", false);
+  };
+  draw(null);
+  draw([a, b]);
+  expect(state.opened).toBeNull();
+  expect(sound).not.toHaveBeenCalled();
+});
+
+it("brings a card forward in each group holding one asked about", () => {
+  const state = new StackState(() => {});
+  state.asks([c], "p1");
+  for (const group of ["ally", "upgrade"] as const) {
+    state.frontOf(group, [a, b], null);
+    state.holderAnswers(group, [
+      { id: a, holds: [] },
+      { id: b, holds: [c] },
+    ]);
+    expect(state.frontOf(group, [a, b], null)).toBe(1);
+  }
+});

@@ -119,6 +119,7 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
   const inSight = place.inSight === true && !opened && !covers && lie.mode !== "small";
   const canOpen = !opened && !inSight && items.length > 1 && mayFan(ctx, group);
   stacks.lies(group, ids, !inSight && lie.cards.some((card) => card.look !== "whole"));
+  stacks.mayOpen(group, items.length > 1 && mayFan(ctx, group));
   // What is on a covered card folds with it.
   for (const card of lie.cards) stacks.lies(group, items[card.index]!.holds ?? [], card.look !== "whole");
   const drag = covers ? thumbDrag(ctx, group, ids, front) : undefined;
@@ -146,7 +147,7 @@ export function drawGroupHeading(
   { group, area, words, sheet }: { group: StackGroup; area: Rect; words: string; sheet: () => void },
 ): void {
   const place = { group, area, aspect: 1, numbered: false, readable: 0, heading: { words }, sheet };
-  drawHeading(ctx, { ...area, height: HEADING }, place, false);
+  drawHeading(ctx, { ...area, height: Math.min(HEADING, area.height) }, place, false);
   ctx.stacks.lies(group, ids, true, true);
 }
 

@@ -18,15 +18,15 @@ import {
 } from "../table-layouts/index.js";
 import type { LayoutShape, TableLayoutEntry } from "../table-layouts/table-layout.js";
 
-/**
- * Whether there is a choice of layouts: the button, the Pause row, the Settings section and the shortcut ask only this.
- */
 /** Whether the chosen layout lays the minions as the player picks: elsewhere the Minions setting does nothing. */
 export const minionLayoutOffered = (
   saved: string | null,
   layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
 ): boolean => tableLayoutEntry(saved, layouts).minionLayouts === true;
 
+/**
+ * Whether there is a choice of layouts: the button, the Pause row, the Settings section and the shortcut ask only this.
+ */
 export const tableViewOffered = (layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS): boolean => layouts.length > 1;
 
 /**

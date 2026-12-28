@@ -364,7 +364,7 @@ import type { VillainMotionPlan } from "../view/loose-villain-motion.js";
 import { PlayAreaShuffle } from "../view/play-area-shuffle.js";
 import { SchemeScrollState } from "./board/schemes.js";
 import { drawSide } from "./board/side-panel.js";
-import { payingRoom } from "./board/payer-row.js";
+import { forgetPayerPage, payingRoom } from "./board/payer-row.js";
 import type { LargeSchemeShape } from "../view/scheme-list-layout.js";
 import { scenarioAreaPile } from "../view/scenario-area-pile.js";
 import { drawTargetingPanel, TargetingScrollState, type TargetingHover } from "./board/targeting-panel.js";
@@ -3202,6 +3202,7 @@ export class BoardScene extends Phaser.Scene {
     // The phase's room is still partly taken while the table widens again.
     // An open log or mission card takes the side at once, and is never laid out for a panel on its way out.
     const room = dock ?? (this.#sidePanelOpen() ? null : (this.#dockSlide?.leaving ?? null));
+    if (!this.#controller.paymentView()) forgetPayerPage(this);
     this.#stacks.asks(this.#askedCards(), model.perspectiveId);
     const openGroup = openGroupOf(model, this.#stacks.opened);
     const layoutOptions: LayoutOptions = {

@@ -28,7 +28,10 @@ export class StackState {
   /** As last drawn: which group each card lies in, and whether that lay folded. */
   #drawn = new Map<string, { readonly group: StackGroup; readonly folded: boolean; readonly hidden: boolean }>();
   #version = 0;
-  #answered: string | null = null;
+  /** The question each group last brought a card forward for. */
+  readonly #answered = new Map<StackGroup, string>();
+  /** As last drawn: the groups the table may not fan out. */
+  #shut = new Set<StackGroup>();
   #asked: readonly string[] = [];
   readonly #redraw: () => void;
   readonly #turned: (open: boolean) => void;
@@ -76,6 +79,12 @@ export class StackState {
     this.#version++;
   }
 
+  /** As a group is drawn: whether the table may fan it out, so a question never opens one it would only shut again. */
+  mayOpen(group: StackGroup, may: boolean): void {
+    if (may) this.#shut.delete(group);
+    else this.#shut.add(group);
+  }
+
   /** A group as it is drawn: `folded` where its cards do not all lie whole, `hidden` where only its heading shows. */
   lies(group: StackGroup, ids: readonly string[], folded: boolean, hidden = false): void {
     for (const id of ids) this.#drawn.set(id, { group, folded, hidden });
@@ -89,6 +98,8 @@ export class StackState {
   asks(ids: readonly string[] | null, seat: string): void {
     const drawn = this.#drawn;
     this.#drawn = new Map();
+    const shut = this.#shut;
+    this.#shut = new Set();
     const turned = seat !== this.#seat;
     if (turned) {
       if (this.#seat !== null) this.fold();
@@ -98,7 +109,7 @@ export class StackState {
     this.#asked = ids ?? [];
     const question = ids && ids.length > 0 ? ids.join() : null;
     // The next question, even the same cards again, brings its card forward anew.
-    if (question === null) this.#answered = null;
+    if (question === null) this.#answered.clear();
     if (question === this.#question) return;
     // No table of this seat's has been drawn yet (a game taken up again, a turn handed over): the question waits
     // for the one about to be.
@@ -108,7 +119,7 @@ export class StackState {
     const groups = new Set(found.map((at) => at.group));
     const hidden = found.some((at) => at.hidden);
     const only = groups.size === 1 && !hidden ? found[0]! : null;
-    if (only && (found.some((at) => at.folded) || only.group === this.opened)) {
+    if (only && (only.group === this.opened || (found.some((at) => at.folded) && !shut.has(only.group)))) {
       if (only.group === this.opened) return;
       this.#set({ group: only.group, asked: true });
       this.#turned(true);
@@ -140,8 +151,8 @@ export class StackState {
 
   /** Before a group is laid out: `id` comes to its front, once for each `question`, so the player can turn it after. */
   answersAt(group: StackGroup, id: InstanceId, question: string): void {
-    if (this.#answered === question) return;
-    this.#answered = question;
+    if (this.#answered.get(group) === question) return;
+    this.#answered.set(group, question);
     if (this.#fronts.get(group)?.id === id) return;
     this.#fronts.set(group, { id, index: 0 });
     this.#version++;
@@ -171,7 +182,8 @@ export class StackState {
   reset(): void {
     this.#open = null;
     this.#question = null;
-    this.#answered = null;
+    this.#answered.clear();
+    this.#shut.clear();
     this.#asked = [];
     this.#seat = null;
     this.#drawn.clear();

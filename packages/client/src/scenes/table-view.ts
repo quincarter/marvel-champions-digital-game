@@ -13,11 +13,7 @@ import { prefersLessMotion } from "../components/campaign/shared/entrance.contro
 import { onSyncApplied } from "../sync/sync-events.js";
 import { watchTableLayout } from "../table-layouts/index.js";
 import { LAYOUT_OPTIONS_CHANGE, type LayoutOptionsChange } from "../table-layouts/table-layout.js";
-import {
-  TABLE_VIEW_EVENT,
-  type TableViewEventDetail,
-  type TableViewPageModel,
-} from "../components/table-view/table-view.types.js";
+import { TABLE_VIEW_EVENT, type TableViewEventDetail } from "../components/table-view/table-view.types.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
@@ -31,34 +27,16 @@ import { roomState } from "../platform/room.js";
 import { appSession } from "../session.js";
 import { addPressShield } from "../ui/press-shield.js";
 import { tableViewFit } from "../view/table-view-fit.js";
-import type { MinionLayout } from "../view/minion-layout.js";
-import { minionLayoutRowInfoOf, nextSettingsAfterMinionLayout } from "../view/settings-rows.js";
-import { classicTableOnly, layoutChoicesOf, minionLayoutOffered } from "../view/table-view-model.js";
+import { classicTableOnly, layoutChoicesOf } from "../view/table-view-model.js";
 import { FocusRoute } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import { LayoutPick } from "./table-view/layout-pick.js";
+import { minionChoice, pickMinionLayout } from "./table-view/minion-pick.js";
 import { TableStage } from "./table-view/table-stage.js";
 
 export interface TableViewData {
   /** Opened from Pause, which has closed for it: closing goes back there. */
   readonly fromPause?: boolean;
-}
-
-/** The Minions setting's cells, where the chosen layout has a use for it. */
-function minionChoice(): TableViewPageModel["minions"] {
-  const settings = appSession().settings;
-  if (!minionLayoutOffered(settings.tableLayout)) return null;
-  const { title, detail, options, selected } = minionLayoutRowInfoOf(settings);
-  return {
-    title,
-    detail,
-    cells: options.map(({ value, label }) => ({
-      stop: `option:minions-${value}`,
-      label,
-      selected: value === selected,
-      action: { type: "minions", value },
-    })),
-  };
 }
 
 export class TableViewOverlay extends Phaser.Scene {
@@ -146,11 +124,9 @@ export class TableViewOverlay extends Phaser.Scene {
     switch (detail.type) {
       case "layout":
         return void this.#pick.pick(detail.id);
-      case "minions": {
-        const settings = appSession().settings;
-        appSession().settings = nextSettingsAfterMinionLayout(settings, detail.value as MinionLayout);
+      case "minions":
+        pickMinionLayout(detail.value);
         return void this.#draw();
-      }
       case "all-settings":
         return void this.#close(() => overlays.openSettings({ focus: { item: "table-layout", tab: "display" } }));
       case "done":

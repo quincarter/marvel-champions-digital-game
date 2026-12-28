@@ -90,6 +90,9 @@ function ordered(payment: PaymentView) {
 /** Which page of its payers each board's box is on, for one payment. */
 const PAGES = new WeakMap<Phaser.Scene, { readonly payment: string; readonly page: number }>();
 
+/** The box closed: the next one opens on its first page. */
+export const forgetPayerPage = (scene: Phaser.Scene): void => void PAGES.delete(scene);
+
 const paymentKey = (payment: PaymentView): string => `${payment.subject}|${payment.headline}`;
 
 /** The row in `slots`: the cards of this page, then the "+N" tile that brings the next where some are left out. */
@@ -105,10 +108,12 @@ function drawPage(
   const held = PAGES.get(ctx.scene);
   const page = held?.payment === paymentKey(payment) ? held.page : 0;
   const { shown, more } = payerPage(columns, sources, isIdentity, page);
-  const places = slots(shown.length + (more > 0 ? 1 : 0));
+  // A cut row's "+N" keeps the last place on every page, however many the page holds: a second tap picks no card.
+  const count = more > 0 ? Math.max(columns, shown.length + 1) : shown.length;
+  const places = slots(count);
   shown.forEach((source, index) => drawPayer(ctx, places[index]!, source, index));
   if (more === 0) return;
-  drawMore(ctx, places[shown.length]!, more, () => {
+  drawMore(ctx, places[count - 1]!, more, () => {
     PAGES.set(ctx.scene, { payment: paymentKey(payment), page: page + 1 });
     ctx.requestDraw();
   });

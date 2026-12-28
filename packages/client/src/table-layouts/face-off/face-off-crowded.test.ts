@@ -133,3 +133,22 @@ describe("Face-off's crowded rows stay readable", () => {
     expect(boardLayout(at(900, 768), options(content(6), "schemes", { guideRail })).cardGroups?.opens).not.toBe(true);
   });
 });
+
+// A stack's front card is large already: the gain is the cards under it.
+it.each([
+  [1440, 900],
+  [1024, 768],
+])("fans a stack of minions out wherever that shows more of them, at %ix%i", async (width, height) => {
+  await chooseTableLayout("face-off");
+  for (let minions = 2; minions <= 8; minions++) {
+    const row = content(minions);
+    const more = { minionLayout: "stack" } as const;
+    const rest = boardLayout(at(width, height), options(row, null, more));
+    const out = boardLayout(at(width, height), options(row, "enemies", more));
+    const lying = minionsLie(rowIn(rest.zones.enemies!, row, null).layout.minionArea, minions, false, "stack");
+    if (lying.mode !== "stack") continue;
+    expect(out.cardGroups?.stays ?? [], `${minions} minions`).not.toContain("enemies");
+    const opened = minionsLie(rowIn(out.zones.enemies!, row, "enemies").layout.minionArea, minions, true, "stack");
+    everyMinionReadable(opened);
+  }
+});
