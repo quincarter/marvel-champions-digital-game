@@ -144,7 +144,8 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
     const words = tPlural(GROUP_COUNTS[group], panels.length);
     drawGroupHeading(
       ctx,
-      panels.map((panel) => panel.instanceId),
+      // With what is attached to them: a question about that has to find them hidden too.
+      panels.flatMap((panel) => [panel.instanceId, ...panel.attachments.map((each) => each.instanceId)]),
       {
         group,
         area,

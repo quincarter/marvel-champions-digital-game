@@ -565,6 +565,13 @@ export function smallPlayRects(
   return { allies: places.allies, rest, apart };
 }
 
+/** A heading may be drawn this low where that is all there is under your allies. */
+const LEAST_HEADING = 15;
+
+/** Whether headings have a line that is not on the allies' cards: under them, or one they are high enough to give up. */
+export const headingsFit = (allies: Rect, rest: Rect): boolean =>
+  rest.height >= LEAST_HEADING || allies.height - GROUP_HEADING - GEAR_GAP >= LOWEST_GROUP;
+
 export interface SmallPlayLie<Group extends string> {
   /** The groups with room for their cards. */
   readonly places: readonly GearPlace<Group>[];
@@ -585,8 +592,9 @@ export function smallPlayLie<Group extends string>(
   if (low.length === 0) return { places: all, headings: [] };
   let places = all.filter(({ rect }) => rect.height >= LOWEST_GROUP);
   // Under the cards' own place where it is free and high enough; else at the foot of the first group, which gives it up.
-  const free = rest.height >= heading && !places.some(({ rect }) => rectsOverlap(rect, rest));
-  let line: Rect = { ...(free || places.length === 0 ? (free ? rest : allies) : places[0]!.rect), height: heading };
+  const free = rest.height >= LEAST_HEADING && !places.some(({ rect }) => rectsOverlap(rect, rest));
+  const base = free ? rest : places.length === 0 ? allies : places[0]!.rect;
+  let line: Rect = { ...base, height: free ? Math.min(heading, rest.height) : heading };
   if (!free && places.length > 0) {
     const room = (rect: Rect): number => rect.height - heading - GEAR_GAP;
     const host = places.findIndex(({ rect }) => room(rect) >= LOWEST_GROUP);

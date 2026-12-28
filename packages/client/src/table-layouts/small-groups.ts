@@ -5,7 +5,7 @@
  * out of sight.
  */
 
-import { LOWEST_GROUP, smallPlayRects } from "../view/card-group.js";
+import { headingsFit, LOWEST_GROUP, smallPlayRects } from "../view/card-group.js";
 import { insertOpenRow } from "../view/open-row.js";
 import { roomToOpen } from "../view/stack-state.js";
 import type { PlacedZones, PlaceInput } from "./table-layout.js";
@@ -30,6 +30,6 @@ function rowLeavesRoom(placed: PlacedZones["zones"], screenHeight: number, fixed
   const { zones, opened } = insertOpenRow(placed, { group: "upgrade", sideways: false }, screenHeight, fixed);
   const { playArea, me, myPiles, enemies } = zones;
   if (!playArea || !enemies) return true;
-  const { allies } = smallPlayRects(playArea, me ?? null, myPiles ?? null, opened.rect);
-  return Math.min(allies.height, enemies.height) >= LOWEST_GROUP;
+  const { allies, rest } = smallPlayRects(playArea, me ?? null, myPiles ?? null, opened.rect);
+  return Math.min(allies.height, enemies.height) >= LOWEST_GROUP && headingsFit(allies, rest);
 }

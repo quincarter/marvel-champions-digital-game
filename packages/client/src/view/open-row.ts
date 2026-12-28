@@ -73,7 +73,13 @@ export function insertOpenRow<Z extends Zones>(
   const left = Math.min(threat.x, ...under.map((name) => rects.get(name)!.x));
   let right = Math.max(threat.x + threat.width, ...under.map((name) => rects.get(name)!.x + rects.get(name)!.width));
   // Schemes across the table draw down to a bar, and give the row what they had.
-  const bar = open.group === "schemes" && threat.width >= (right - left) * ACROSS && threat.height > MAIN_BAR;
+  // Not where something stands beside them: the row would lie on it.
+  const beside = movable.some((name) => {
+    const rect = rects.get(name)!;
+    return name !== "threat" && rect.y < threat.y + threat.height - 2 && rect.y + rect.height > threat.y + 2;
+  });
+  const bar =
+    open.group === "schemes" && !beside && threat.width >= (right - left) * ACROSS && threat.height > MAIN_BAR;
   const cut = threat.y + threat.height;
   const start = bar ? threat.y + MAIN_BAR : cut;
   const bottom = Math.max(...movable.map((name) => rects.get(name)!.y + rects.get(name)!.height));
