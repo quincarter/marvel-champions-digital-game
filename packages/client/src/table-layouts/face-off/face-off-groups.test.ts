@@ -62,7 +62,7 @@ describe("Face-off's wide tables make way for a group that fans out", () => {
   it("opens nothing with the villain phase along its foot", async () => {
     await chooseTableLayout("face-off");
     const options = { ...open("schemes"), villainFoot: 200 };
-    const layout = boardLayout({ width: 1180, height: 820 }, options);
+    const layout = boardLayout(WIDE[1]!, options);
     expect(layout.cardGroups).toEqual({ opens: false });
   });
 });
