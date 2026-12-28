@@ -159,7 +159,8 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
   const shields: Phaser.GameObjects.Zone[] = [];
   // On a phone's table of loose cards the strip stands on the hand, over the foot of the table: the cards are what it
   // asks for, and they keep their height.
-  const raised = ctx.looseCards === true && isPhoneHand(ctx);
+  const short = foot && isShortTable(scene.scale.gameSize);
+  const raised = ctx.looseCards === true && (isPhoneHand(ctx) || short);
   const bar = (height: number): Rect => {
     if (prompt) {
       boxUp = foot;
@@ -272,7 +273,7 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
   if (boxUp) top = rect.y;
   else if (column) {
     top = rect.y;
-    if (captioned) drawHandColumn(ctx, rect, model);
+    if (captioned) drawHandColumn(ctx, rect, model, short);
   } else if (!stripUp) {
     const caption = label(
       scene,
@@ -358,7 +359,7 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
   // While it pays, a card's resources at its foot have to show.
   const hang = fanned && !flanked && rect.y + rect.height >= scene.scale.gameSize.height - 24;
   const bottom = hang ? scene.scale.gameSize.height : rect.y + rect.height - 4;
-  const fanTop = top + FAN_HEADROOM + (hang && isShortTable(scene.scale.gameSize) ? rect.height * SHORT_RISE : 0);
+  const fanTop = top + FAN_HEADROOM + (hang && short ? rect.height * SHORT_RISE : 0);
   const fanCards = fanned
     ? looseFan(
         { x: row.cardArea.x, y: fanTop, width: row.cardArea.width, height: bottom - fanTop },
@@ -591,12 +592,10 @@ function drawHandSort(
  * What the flat hand's caption row says and offers, stacked down the left of a fanned hand (`FAN_COLUMN`): the hand's
  * size, its Sort button, the zone keys and a Forced Action still owed.
  */
-function drawHandColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
+function drawHandColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel, short: boolean): void {
   const { scene, smallScreen } = ctx;
   const x = rect.x + 6;
   const phone = isPhoneHand(ctx);
-  // A short table's column stands on the screen's foot: the key strip of a card picked out lies over it.
-  const short = isShortTable(scene.scale.gameSize);
   const width = fanColumn(ctx) - 6;
   const words = model.handHidden
     ? t(model.handHiddenByPeril ? "hand.hiddenPeril" : "hand.hidden", { count: model.handLimit })
@@ -604,6 +603,7 @@ function drawHandColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel): v
   const caption = label(scene, x, rect.y + 4, words.replace(" · ", "\n"), typeRole.label, surface.paper.hex, ink.label);
   if (model.handHidden) caption.setWordWrapWidth(width, true);
   else fitTight(caption, width, typeRole.label.size);
+  // A short table's column stands on the screen's foot: the key strip of a card picked out lies over it.
   if (short && !model.handHidden) caption.setY(Math.max(caption.y, rect.y + rect.height - caption.height - 50));
   let y = caption.y + caption.height + (short ? 2 : 6);
   if (!model.handHidden && model.hand.length >= 2) {
@@ -631,7 +631,11 @@ function drawHandColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel): v
       0,
       0.5,
     );
-    ctx.hints.inline(x, y + 8, ["zonePrevious", "zoneNext"], 14, { word });
+    ctx.hints.inline(x, y + 8, ["zonePrevious", "zoneNext"], 14, {
+      word,
+      // A question's box may be drawn over the column afterwards.
+      when: () => !ctx.frame.promptBox,
+    });
     y += 22;
   }
   const endTurn = ctx.marks?.basics.find((basic) => basic.action === "endTurn");
