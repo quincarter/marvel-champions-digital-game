@@ -25,6 +25,7 @@
 
 import { cardsChangedBetween, cardsTouchedBy } from "../view/cards-touched.js";
 import { focusOnTop } from "../view/loose-play-stacks.js";
+import { onlySent } from "../view/motion-picture-rules.js";
 import {
   boardQuestion,
   choiceNeedsPlaySheet,
@@ -546,6 +547,8 @@ export class BoardScene extends Phaser.Scene {
   #soundTrail = -1;
   /** The game from the previous fresh state; handed to the villain phase scene as its recap's "before". */
   #previousGame: GameState | null = null;
+  /** The store update heard before this one (`onlySent`). */
+  #heardState: SessionState | null = null;
   /**
    * The table log and card history as they stood at each command version, so a Back out (`SessionStore.rewindTo`)
    * restores them exactly instead of keeping lines for the play it undid.
@@ -1061,6 +1064,14 @@ export class BoardScene extends Phaser.Scene {
     this.#motion.loose.redraw = () => {
       if (this.#model && !this.#leaving) this.#draw();
     };
+    this.#motion.loose.clean = () =>
+      this.#controller.selection.kind === "idle" &&
+      this.#controller.targetingPanel() === null &&
+      this.#controller.searchedPick() === null &&
+      this.#villainReplay === null &&
+      this.#layout?.maxScroll === 0 &&
+      !this.#zoomOn &&
+      this.#peek === null;
     // In use already when its code was fetched at boot (`main.ts`); one arriving later is drawn as it comes.
     this.#tableLayout = this.#layoutAsked();
     this.#layoutPicks = layoutPicksLanded();
@@ -1886,6 +1897,8 @@ export class BoardScene extends Phaser.Scene {
   }
 
   #onState(state: SessionState): void {
+    const sent = onlySent(this.#heardState, state);
+    this.#heardState = state;
     if (!state.game || state.perspectiveId === null) return;
     this.#scenery ??= sceneriesFor(this, state.config, this.#replay !== null);
     // The table's sounds (`view/sound-effects.ts`): a card played, then its attack or thwart, then the end-of-turn
@@ -2187,6 +2200,8 @@ export class BoardScene extends Phaser.Scene {
       };
       this.#tip?.onObservation(observation, this.#tipBlocked(), appSession().guidedRun);
     }
+    // A command on its way changes nothing on a table of loose cards: it moves as soon as the engine answers.
+    if (sent && this.#layout?.looseCards && this.#motion.loose.drawnAsIs) return;
     this.#draw();
   }
 
@@ -2963,6 +2978,8 @@ export class BoardScene extends Phaser.Scene {
   #draw(): void {
     // A row scrolled by `#viewHeldChange` asks for a draw from inside this one.
     if (this.#revealing) return;
+    // While cards move nothing builds the table: the draw is made as the motion ends (`board/loose/motion.ts`).
+    if (this.#villainReplay === null && this.#motion.loose.defer()) return;
     this.#drawnInput = inputSignature(inputDevice());
     this.#fullAsks.clear();
     const stopNoting = this.#art.noteFullAsks(this.#fullAsks);

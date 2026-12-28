@@ -2,9 +2,12 @@
  * Draws a command's motion on a table of loose cards (`view/loose-motion.ts` plans it): a hero's or ally's lunge, a
  * card held up and thrown, the numbers on what was hit and a defeated card dropping onto its pile.
  *
- * The plan is data with a start time, so a redraw (which clears the display list) goes on where it was. While it has not
- * hit, the Board keeps drawing the table as it was (`heldModel`), so numbers and statuses change at the hit. Nothing
- * here is interactive: the next press ends it with everything in place, and still does what it was pressed for.
+ * The plan is data on a clock of its own (`view/motion-clock.ts`), so a redraw (which clears the display list) goes on
+ * where it was, and the work of landing a command does not eat into the motion. While it has not hit, the table shows as
+ * it was, so numbers and statuses change at the hit. An attack, a thwart or a played card starts over the table on
+ * screen, builds the new one once, early, and from there moves over pictures of the two tables (`motion-picture.ts`); any other motion, or a screen
+ * with no WebGL, has the Board draw the held table (`heldModel`) and build again at its moments. Nothing here is
+ * interactive: the next press ends it with everything in place, and still does what it was pressed for.
  */
 import Phaser from "phaser";
 import {
@@ -46,9 +49,14 @@ import {
   sideCardHeight,
 } from "../../../view/loose-motion.js";
 import type { Place } from "../../../view/loose-motion-special.js";
+import { MotionClock } from "../../../view/motion-clock.js";
 import { clampedProgress, lerp } from "../../../view/motion-math.js";
+import { fitsPictures } from "../../../view/motion-picture-rules.js";
+import { handArrivalsFrom } from "../../../view/travel.js";
+import { holdRenderCheck } from "../../../ui/idle-render.js";
 import { pileKey, type BoardFrame } from "../context.js";
 import { drawCampaign } from "./motion-campaign.js";
+import { MotionPictures, type PileUntil } from "./motion-picture.js";
 import { drawSpecial, type CardLook, type SpecialDraw } from "./motion-special.js";
 
 /** What the Board last drew, as a command lands on it. */
@@ -62,6 +70,15 @@ type Point = { readonly x: number; readonly y: number };
 
 const TONE: Record<MotionTone, number> = { damage: accent.heroRed.hex, threat: signal.cost.hex };
 const GOLD = 0xd9a21a;
+/** Phaser's `Renderer.Events.LOSE_WEBGL` and `RESTORE_WEBGL`. */
+const CONTEXT_EVENTS = ["losewebgl", "restorewebgl"] as const;
+/**
+ * How far into the motion the new table's build can wait for what the store has still to say: by then the line of aim
+ * shows, so the one long frame does not read as a press that did nothing.
+ */
+const BUILD_AFTER_MS = 120;
+/** A lunge's card draws back this long before its hit (`#lunge`): the new table is built by then, whatever the store. */
+const WIND_UP_MS = 520;
 /** The smallest a moving card is drawn, for a source that is only a tag or an edge. */
 const MIN_CARD_H = 96;
 
@@ -105,7 +122,26 @@ export class LooseMotion {
   #piles: BoardModel | null = null;
   /** The plan's moments that need a draw: the hit, and each pile's card landing. */
   #moments: number[] = [];
-  #startedAt = 0;
+  #clock = new MotionClock();
+  /** The table as pictures, while this motion is drawn over them. */
+  #pictures: MotionPictures | null = null;
+  /**
+   * Where the pictures stand: `due`, the table on screen (as it was, or held) is live and the new one waits to be
+   * built; `building`, the draw now made builds it; `showing`, the pictures are up over it.
+   */
+  #stage: "none" | "due" | "building" | "showing" = "none";
+  /** The table as the old picture has it, and the objects of the one drawn last. */
+  #seen: BoardFrame | null = null;
+  #table: readonly Phaser.GameObjects.GameObject[] = [];
+  /** The last draw had nothing on it that a picture may not keep: no selection, sheet or scrolled table. */
+  #cleanDraw = false;
+  /** A draw this motion asks for itself, which does not wait for its end. */
+  #forced = false;
+  /** A draw asked for during the motion, made at its end. */
+  #deferred = false;
+  /** Cards drawn in this command fly by redraws of their own, so none wait. */
+  #timed = false;
+  #unhold: (() => void) | null = null;
   #landing: LooseLanding | null = null;
   #game: GameState | null = null;
   /** Where each card and pile was last drawn, kept for the ones the new table no longer has. */
@@ -142,6 +178,16 @@ export class LooseMotion {
   lastPlan: LooseMotionPlan | null = null;
   /** Draws the table. */
   redraw: () => void = () => undefined;
+  /** Whether the table as drawn now may be kept as a picture; the Board's to say. */
+  clean: () => boolean = () => false;
+
+  /** True while the screen shows its last draw with nothing laid over the plain table: a draw now would be the same. */
+  get drawnAsIs(): boolean {
+    return this.#cleanDraw && this.clean();
+  }
+  /** What waits for the hit starts now (`BoardMotion`), or, cut short before it, is not played. */
+  release: () => void = () => undefined;
+  unplayed: () => void = () => undefined;
 
   constructor(scene: Phaser.Scene, settle: () => void) {
     this.#scene = scene;
@@ -161,7 +207,23 @@ export class LooseMotion {
 
   /** True while the Board is to draw the table as it was. */
   get holding(): boolean {
-    return !this.#released;
+    return !this.#released && !this.pictured;
+  }
+
+  /** The new table is built or being built, and the old one is its picture. */
+  get pictured(): boolean {
+    return this.#stage === "building" || this.#stage === "showing";
+  }
+
+  /**
+   * Asked before the table is built: true while a motion is up and the draw can wait for its end, which it then does.
+   * A new command, a layout switch or a resize ends the motion first, so theirs never wait.
+   */
+  defer(): boolean {
+    // Reduced motion holds nothing back, so nothing waits for its fades.
+    if (!this.#plan || this.#still || this.#step || this.#forced || this.#timed || !this.#resolved) return false;
+    this.#deferred = true;
+    return true;
   }
 
   /** True while a decision or Game Over is waiting for the motion to end. */
@@ -181,7 +243,8 @@ export class LooseMotion {
     return {
       plan: this.lastPlan,
       running: this.running,
-      at: this.#plan ? this.#scene.time.now - this.#startedAt : null,
+      at: this.#plan ? this.#clock.at : null,
+      pictures: this.#stage,
       placed: [...this.#rects.keys()],
     };
   }
@@ -239,6 +302,7 @@ export class LooseMotion {
     // Only the used card's name to carry on: nothing moves yet.
     if (plan.acts.length === 0) return null;
     this.#start(plan, game, stale ? { ...landing, model: null, game: null } : landing, landing);
+    this.#picture(plan, events);
     const piles = [null, "victory" as const, ...game.players.map((p) => p.playerId)];
     const lands = plan.acts.flatMap((act) => (act.kind === "travel" ? [act.land] : []));
     this.#moments = [plan.releaseAt, ...lands, ...piles.map((pile) => pileLandsAt(plan, pile))]
@@ -262,6 +326,8 @@ export class LooseMotion {
     this.#drop();
     this.#step = true;
     this.#start(plan, game, { ...landing, model: null }, landing);
+    // A step keeps to the phase's own time, which its delay was measured on.
+    this.#clock = new MotionClock(Number.POSITIVE_INFINITY, this.#scene.time.now);
     // The phase's panel is over the table: a press there ends it too, after it has done its own job.
     globalThis.window?.addEventListener("pointerdown", this.#pressedStep, true);
     globalThis.window?.addEventListener("keydown", this.#pressedStep, true);
@@ -295,13 +361,56 @@ export class LooseMotion {
     this.#rememberWas(drawn.frame);
     this.#seat = drawn.model?.perspectiveId ?? null;
     this.#moments = [];
-    this.#startedAt = this.#scene.time.now;
+    this.#clock = new MotionClock();
+    this.#unhold = holdRenderCheck();
+    // A lost context gives the copied pictures back empty: the table itself is shown instead.
+    for (const event of CONTEXT_EVENTS) this.#scene.sys?.game?.renderer?.on?.(event, this.#press, this);
+  }
+
+  /** Decides whether this command's motion runs over pictures, and sets its cards out if the screen can stay. */
+  #picture(plan: LooseMotionPlan, events: readonly GameEvent[]): void {
+    const model = this.#landing?.model;
+    this.#timed = !!model && handArrivalsFrom(events, model.perspectiveId).length > 0;
+    // Reduced motion only fades: the table changes at once, and pictures of it would be taken for nothing.
+    if (this.#still || this.#timed || !model || !fitsPictures(plan)) return;
+    this.#pictures = MotionPictures.of(this.#scene);
+    if (!this.#pictures) return;
+    // A card leaving the hand, or anything on the screen the held table would not have, needs that table built. With
+    // nothing held back the screen only lends the old picture its piles.
+    const asShown =
+      this.#released ||
+      (this.#cleanDraw &&
+        !model.hand.some((card) => plan.leftHand.has(card.instanceId)) &&
+        plan.acts.every((act) => act.kind !== "lunge" || (this.#rects.has(act.card) && this.#rects.has(act.target))));
+    this.#stage = "due";
+    if (!asShown) return;
+    // No draw is made for this: the cards move over the table as it stands until the new one is built.
+    this.#resolved = true;
+    this.#arrange(this.#landing!.frame, this.#window);
+  }
+
+  /** Back to drawing the table live: a draw came that the pictures cannot stand for. */
+  #dropPictures(): void {
+    this.#pictures?.destroy();
+    this.#pictures = null;
+    this.#stage = "none";
+    this.#seen = null;
+  }
+
+  /** A draw this motion did not ask for makes the pictures wrong. The held table's own, the first, does not. */
+  #dropStale(): void {
+    if (this.#stage === "showing" || (this.#stage === "due" && this.#resolved)) this.#dropPictures();
   }
 
   /** The model to draw now: the one from before the command until it hits, less the cards already in flight. */
   heldModel(live: BoardModel): BoardModel {
+    this.#dropStale();
     const before = this.#landing?.model;
     if (!this.#plan) return live;
+    if (this.#stage === "building") {
+      if (before?.perspectiveId === live.perspectiveId) return live;
+      this.#dropPictures();
+    }
     // A seat left mid-command (a look at a teammate ends) is not drawn again for the sake of holding its numbers.
     if (this.#released || !before || before.perspectiveId !== live.perspectiveId) return this.#withOldPiles(live);
     const gone = this.#plan.leftHand;
@@ -314,7 +423,7 @@ export class LooseMotion {
     const before = this.#piles;
     if (!before) return live;
     const plan = this.#plan!;
-    const at = this.#scene.time.now - this.#startedAt;
+    const at = this.#clock.at;
     let model = live;
     // A player's own pile only while their seat is still the one shown; the villain's side is everyone's.
     if (before.perspectiveId === live.perspectiveId && at < pileLandsAt(plan, live.perspectiveId))
@@ -356,16 +465,20 @@ export class LooseMotion {
 
   /** The game that model was drawn from, while it is held. */
   heldGame(perspectiveId: PlayerId | null): GameState | null {
-    if (this.#released || this.#landing?.model?.perspectiveId !== perspectiveId) return null;
+    if (this.#released || this.pictured || this.#landing?.model?.perspectiveId !== perspectiveId) return null;
     return this.#landing.game;
   }
 
   /** Ends the motion with everything in place, drawn, and lets what waited for it go on. True when there was any. */
   finish(): boolean {
     if (!this.#plan) return false;
+    // Over pictures past the hit the table is already as it ends.
+    const built = this.#stage === "showing" && this.#released && !this.#deferred;
+    // Cut short before the hit, what was timed to it never plays.
+    if (this.#stage !== "none" && !this.#released) this.unplayed();
     this.#drop();
     this.#settle();
-    this.#owed = true;
+    if (!built) this.#owed = true;
     this.#pay();
     return true;
   }
@@ -395,7 +508,13 @@ export class LooseMotion {
 
   #drop(): void {
     this.#scene.input?.off(Phaser.Input.Events.POINTER_DOWN, this.#press, this);
+    for (const event of CONTEXT_EVENTS) this.#scene.sys?.game?.renderer?.off?.(event, this.#press, this);
     this.#clearDrawn();
+    this.#dropPictures();
+    this.#unhold?.();
+    this.#unhold = null;
+    this.#deferred = false;
+    this.#timed = false;
     this.#plan = null;
     this.#landing = null;
     this.#game = null;
@@ -418,32 +537,110 @@ export class LooseMotion {
     this.finish();
   }
 
-  /** Once a frame: moves what is drawn, fires what is due and draws the table at the plan's moments. */
+  /** Once a frame: moves what is drawn, fires what is due and meets the plan's moments. */
   tick(): void {
     this.#pay();
     const plan = this.#plan;
     if (!plan) return;
-    const at = this.#scene.time.now - this.#startedAt;
+    const shown = this.#clock.at;
+    const at = this.#clock.tick(this.#scene.time.now);
     while (this.#cued < plan.cues.length && plan.cues[this.#cued]!.at <= at) {
       const cue = plan.cues[this.#cued++]!;
       this.onCue?.(cue.name, cue.at);
     }
     if (at >= plan.endAt) {
+      // Over pictures the table underneath is built: only a draw that waited is left to make.
+      const owed = this.#stage !== "showing" || this.#deferred;
       this.#drop();
-      this.#owed = true;
+      this.#owed ||= owed;
       return this.#pay();
     }
-    for (const place of this.#placers) place(at);
     let draw = false;
     while (this.#moments.length > 0 && this.#moments[0]! <= at) {
       this.#moments.shift();
       draw = true;
     }
-    if (at >= plan.releaseAt) this.#released = true;
-    if (draw) this.redraw();
+    if (this.#stage === "due" && this.#mayBuild(at, shown, plan)) return this.#buildNew();
+    // Until the new table is built the hit waits with it: a finger still down keeps the old one.
+    const hit = !this.#released && this.#stage !== "due" && at >= plan.releaseAt;
+    if (hit) this.#released = true;
+    if (this.#stage === "showing") {
+      if (hit) this.#showNew(plan);
+      // Cannot be pictured: the table is built already, so it is shown as it is.
+      else if (!this.#released && !this.#pictures!.picture()) this.#dropPictures();
+      this.#pictures?.land(at);
+      for (const place of this.#placers) place(at);
+      return;
+    }
+    for (const place of this.#placers) place(at);
+    if (hit) this.release();
+    // Due, the screen is left as it is: the build draws what the moments would have.
+    if (draw && this.#stage !== "due") this.#redrawNow();
   }
 
-  #remember(frame: BoardFrame): void {
+  #redrawNow(): void {
+    this.#forced = true;
+    try {
+      this.redraw();
+    } finally {
+      this.#forced = false;
+    }
+  }
+
+  /**
+   * Whether to build the new table on this frame. A frame of the motion is shown first, and a press still down keeps
+   * the control it went down on, as in `#pay`. With nothing held back the screen is already wrong, so it is at once.
+   */
+  #mayBuild(at: number, shown: number, plan: LooseMotionPlan): boolean {
+    if (this.#scene.input.activePointer.isDown) return false;
+    if (this.#released) return true;
+    if (at <= 0) return false;
+    // A dropped card strikes too soon for a build to come first: its blow is drawn, then the table is built under it.
+    if (plan.acts.some((act) => act.kind === "lunge" && act.dropped)) return shown >= plan.releaseAt;
+    const latest = Math.max(1, plan.releaseAt - WIND_UP_MS);
+    return at >= latest || (at >= BUILD_AFTER_MS && !this.#storeSettling());
+  }
+
+  /** Pictures the table on screen and builds the new one, in one frame. */
+  #buildNew(): void {
+    if (!this.#pictures!.captureOld(this.#table)) return this.#dropPictures();
+    this.#seen = this.#frame!;
+    this.#stage = "building";
+    this.#deferred = false;
+    // Built at or past the hit (a dropped card, or a finger that stayed down): the draw shows it at once.
+    this.#released ||= this.#clock.at >= this.#plan!.releaseAt;
+    this.release();
+    this.#redrawNow();
+  }
+
+  /**
+   * Whether the store has another update on the way: which teammates may act (`SessionStore#findOffTurnSeats`), or the
+   * rest of a basic power's targets (`#fillPendingTargets`).
+   */
+  #storeSettling(): boolean {
+    const store = appSession().store;
+    const actions = store?.state.legal?.actions;
+    const filling = actions?.kind === "turn" && actions.legal.some((entry) => "targetsPending" in entry);
+    return filling || (store?.offTurnSeatsPending ?? false);
+  }
+
+  /** The hit over pictures: the new one shows, and the cards are set out again by the table they are now over. */
+  #showNew(plan: LooseMotionPlan): void {
+    this.#arrange(this.#frame!, this.#window);
+    const piles: PileUntil[] = [];
+    const seen = this.#seen!;
+    const keep = (key: string, at: number): void => {
+      const rect = seen.pileRects.get(key);
+      if (rect && at > this.#clock.at) piles.push({ rect, at });
+    };
+    keep(pileKey("encounterDiscard"), pileLandsAt(plan, null));
+    keep(pileKey("victoryDisplay"), pileLandsAt(plan, "victory"));
+    for (const player of this.#game!.players)
+      keep(pileKey("discard", player.playerId), pileLandsAt(plan, player.playerId));
+    if (!this.#pictures!.release(piles)) this.#dropPictures();
+  }
+
+  #remember(frame: BoardFrame, onlyNew = false): void {
     for (const act of this.#plan?.acts ?? []) {
       if (act.kind === "wash") continue;
       const ids = act.kind === "burst" ? [act.target] : [act.card];
@@ -453,7 +650,7 @@ export class LooseMotion {
       for (const id of ids) {
         // A card on its way out of a hand or out of play may already show on a pile: it starts where it was.
         const leaving = this.#plan!.flown.has(id) || this.#plan!.leftHand.has(id);
-        if (leaving && this.#rects.has(id)) continue;
+        if ((leaving || onlyNew) && this.#rects.has(id)) continue;
         const rect =
           frame.handTurns.get(id)?.rect ??
           frame.hitRects.get(id) ??
@@ -514,21 +711,44 @@ export class LooseMotion {
 
   /** Puts up this draw's copy of what is moving. Called at the end of every Board draw. */
   render(frame: BoardFrame, window?: Rect): void {
-    this.#frame = frame;
     this.#window = window ?? null;
     this.#clearDrawn();
+    this.#dropStale();
+    this.#table = [...(this.#scene.children?.list ?? [])];
+    this.#cleanDraw = this.clean();
+    this.#frame = frame;
     const plan = this.#plan;
     if (!plan) return;
-    // Where things stand on the first draw after the command (scrolled into view) holds for the whole motion.
+    const building = this.#stage === "building";
+    // Where things stand on the first draw after the command (scrolled into view) holds for the whole motion. Over a
+    // picture they stand where the picture has them.
     if (!this.#resolved) {
       this.#resolved = true;
-      this.#remember(frame);
+      this.#remember(frame, building);
     }
+    if (building) {
+      const seen = this.#seen!;
+      this.#pictures!.cover(this.#table, seen, frame);
+      this.#stage = "showing";
+      this.#arrange(seen, this.#window);
+      // The new table is the one a later step of this motion reads.
+      this.#frame = frame;
+      if (this.#released) this.#showNew(plan);
+      else if (!this.#pictures!.picture()) this.#dropPictures();
+      return;
+    }
+    this.#arrange(frame, this.#window);
+  }
+
+  /** Sets out the moving cards by `frame`, the table they are over. */
+  #arrange(frame: BoardFrame, window: Rect | null): void {
+    this.#clearDrawn();
+    this.#frame = frame;
+    this.#window = window;
     // A pile's own place is read every draw: the victory display is only drawn once a card is in it.
     for (const [key, rect] of frame.pileRects) this.#rects.set(key, rect);
-    const at = this.#scene.time.now - this.#startedAt;
-    for (const act of plan.acts) this.#draw(act);
-    for (const place of this.#placers) place(at);
+    for (const act of this.#plan!.acts) this.#draw(act);
+    for (const place of this.#placers) place(this.#clock.at);
   }
 
   #special(still: boolean): SpecialDraw {

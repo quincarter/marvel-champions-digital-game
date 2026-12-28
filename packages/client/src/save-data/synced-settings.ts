@@ -43,6 +43,7 @@ export const SETTING_SYNC: Readonly<Record<keyof Settings, SettingSync>> = {
   undoPastTurn: "synced",
   allowManualAdjust: "synced",
   notOfferedNotices: "synced",
+  handCardNotes: "synced",
   lossCallouts: "synced",
   battleBanter: "synced",
   missionCard: "synced",

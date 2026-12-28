@@ -3770,6 +3770,9 @@ export const en = {
   "settings.notOffered.title": "Explain abilities not offered",
   "settings.notOffered.detail":
     "The first time a card's interrupt or response can't be used (no target, or a cost you can't pay), say why. The log always says it.",
+  "settings.handCardNotes.title": "Notes on hand cards",
+  "settings.handCardNotes.detail":
+    "Say on a card in your hand why you can't play it now. Off, it is still darker, and Inspect still says why.",
   "settings.battleBanter.title": "Battle banter",
   "settings.battleBanter.detail":
     "The villain and your heroes swap remarks as a fight turns. Campaign story lines stay either way.",
