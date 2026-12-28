@@ -33,6 +33,7 @@ export async function watchesAgain(page: Page, layout: string, phone: boolean): 
   const recapUp = async () => ((await stops(page)).some((stop) => stop.key === "watch-again") ? true : null);
   const press = async (key: string) => {
     if (!phone) return clickStop(page, key);
+    await settle(page);
     const { x, y, width, height }: Rect = (await stops(page)).find((stop) => stop.key === key)!.rect;
     await page.touchscreen.tap(x + width / 2, y + height / 2);
   };
