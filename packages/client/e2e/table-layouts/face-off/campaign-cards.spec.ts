@@ -23,11 +23,18 @@ test("on a short table a few of the campaign's cards lie in the play area alone,
   await openCampaignCards(page, "face-off", "campaign2");
   const drawn = () =>
     page.evaluate(() => {
-      const pictures = window.__mcGame!.scene.getScene("Board").children.list as unknown as {
+      interface Made {
         type: string;
         texture?: { key: string };
-      }[];
-      return pictures.filter((one) => one.type === "Image" && /2718[23]a/.test(one.texture!.key)).length;
+        list?: Made[];
+      }
+      const count = (made: Made[]): number =>
+        made.reduce(
+          (sum, one) =>
+            sum + (one.type === "Image" && /2718[23]a/.test(one.texture!.key) ? 1 : 0) + count(one.list ?? []),
+          0,
+        );
+      return count(window.__mcGame!.scene.getScene("Board").children.list as unknown as Made[]);
     });
   await expect.poll(drawn, { timeout: 20_000 }).toBeGreaterThan(1);
   await page.waitForTimeout(500);
