@@ -239,7 +239,8 @@ function drawAnswers(ctx: BoardDrawContext, panel: Rect, input: HeldHandDraw): v
   });
   if (lift.source && at.source) drawSource(ctx, at.source, lift.source);
   const title = scene.add.text(at.title.x, at.title.y, input.title, textStyle(typeRole.barTitle, surface.paper.hex));
-  fitText(title, at.title.width, at.wordLines === 1 ? PHONE_TITLE_SIZE : typeRole.barTitle.size);
+  if (at.titleLines > 1) fitWrapped(title, at.title.width, at.titleLines, PHONE_TITLE_SIZE - 3);
+  else fitText(title, at.title.width, at.wordLines === 1 ? PHONE_TITLE_SIZE : typeRole.barTitle.size);
   const words = scene.add.text(
     at.words.x,
     at.words.y,
