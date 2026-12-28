@@ -39,7 +39,8 @@ for (const size of [
     await press(PAD.a);
     await go("basic:attack");
     await press(PAD.a);
-    await waitFor(async () => ((await facts(page)).damage > 0 ? true : null), "the attack on the villain");
+    const hit = "(s) => s.game.instances[s.game.villains[0].instanceId].damage > 0 || null";
+    await waitFor(() => gameFacts<true | null>(page, hit), "the attack on the villain");
 
     const card = await gameFacts<string>(
       page,
