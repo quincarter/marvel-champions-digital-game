@@ -822,7 +822,7 @@ describe("cards that leave the hand", () => {
   });
 
   /** A card left in hand, that was at 100 and now lies at 160. */
-  function closing() {
+  function closing(more: readonly GameEvent[] = []) {
     const made = table();
     const at = { x: 100, y: 500, angle: 0 };
     const box = {
@@ -844,10 +844,12 @@ describe("cards that leave the hand", () => {
       ...frame,
       handTurns: stood(160),
       handBoxes: new Map([["kept", box]]),
+      // The hero's own card, which a change of form plays on.
+      hitRects: new Map([["hero", rect(600)]]),
     } as unknown as BoardFrame;
     // Spent onto its pile, it lands a while after the hit.
     const spent = { ...back, to: { kind: "discard", playerId: "p1" } } as GameEvent;
-    const events = [...played, spent];
+    const events = [...played, spent, ...more];
     made.motion.land(events, playing([]), { frame: was, model: before, game: playing(["spell", "kept"]) });
     play(made.clock, made.motion, made.motion.lastPlan!.releaseAt + 16);
     at.x = 210;
@@ -887,6 +889,24 @@ describe("cards that leave the hand", () => {
     expect(slide.removed).toBe(false);
     (slide.config.onComplete as () => void)();
     expect(closingBoxes.has(box)).toBe(false);
+  });
+
+  it("hops a card from where the closing hand has it when something heavy lands", () => {
+    printed.traits = ["GIANT"];
+    const { at, clock, motion, step } = closing([
+      { type: "formChanged", playerId: "p1", to: "hero" } as unknown as GameEvent,
+    ]);
+    step(0);
+    const hops: number[] = [];
+    for (let now = clock.now + 16; now <= motion.lastPlan!.endAt; now += 16) {
+      play(clock, motion, now);
+      // Its place in the fan is at y 570: anything higher is the hop.
+      if (at.y < 569) hops.push(at.x);
+    }
+    printed.traits = [];
+    expect(hops.length).toBeGreaterThan(3);
+    // 60 px of closing still to go, all the while.
+    expect(new Set(hops)).toEqual(new Set([150]));
   });
 
   it("is together at once when a press cuts the motion short", () => {
