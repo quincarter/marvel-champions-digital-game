@@ -66,7 +66,9 @@ export function handQuestionOf(
   const { prompt } = choice;
   const hand = state.players.find((player) => player.playerId === choice.playerId)?.hand ?? [];
   const limits = large && heldKindOf(prompt) !== null;
-  if (!HAND_PROMPTS.has(prompt.kind) || (prompt.kind === "chooseCards" && prompt.maxTotal && !limits)) return null;
+  // A discard an effect asks as a choice of targets is asked by the hand only when it is held large.
+  const known = HAND_PROMPTS.has(prompt.kind) || (prompt.kind === "chooseTarget" && limits);
+  if (!known || (prompt.kind === "chooseCards" && prompt.maxTotal && !limits)) return null;
   if (choice.options.length === 0 || !onePerCard(choice, limits)) return null;
   const optionIds = new Map<InstanceId, string>();
   for (const { optionId, ref, picksMany } of choice.options) {

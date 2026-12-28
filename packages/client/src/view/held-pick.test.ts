@@ -1,6 +1,15 @@
-import type { InstanceId, PendingChoice } from "@mc/engine";
+import type { GameState, InstanceId, PendingChoice, PlayerId } from "@mc/engine";
 import { describe, expect, it } from "vitest";
-import { heldBlockedOf, heldConfirmLabelOf, heldKindOf, heldPickLinesOf, withinTotal } from "./held-pick.js";
+import {
+  heldBlockedOf,
+  heldConfirmLabelOf,
+  heldForAsker,
+  heldKindOf,
+  heldLeastOf,
+  heldPickLinesOf,
+  heldTitleOf,
+  withinTotal,
+} from "./held-pick.js";
 
 const id = (value: string): InstanceId => value as InstanceId;
 const hand = ["a", "b", "c", "d"].map(id);
@@ -34,7 +43,7 @@ describe("the questions a hand held large takes", () => {
     expect(heldKindOf(choice({}).prompt)).toBe("cards");
     expect(heldKindOf({ kind: "chooseCards", slot: "x" })).toBeNull();
     const cost = { kind: "chooseCostCards", instanceId: id("s"), abilityId: "x" as never, slot: "discard" } as const;
-    expect(heldKindOf({ ...cost, mode: "discardFromHand" })).toBe("cost");
+    expect(heldKindOf({ ...cost, mode: "discardFromHand" })).toBe("discardPick");
     expect(heldKindOf({ ...cost, mode: "exhaust" })).toBeNull();
   });
 });
@@ -42,7 +51,10 @@ describe("the questions a hand held large takes", () => {
 describe("what the commit button says", () => {
   it("names what it does, with how many are picked", () => {
     expect([heldConfirmLabelOf("cards", 0), heldConfirmLabelOf("cards", 2)]).toEqual(["Pick", "Pick 2"]);
-    expect([heldConfirmLabelOf("cost", 0), heldConfirmLabelOf("cost", 1)]).toEqual(["Discard", "Discard 1"]);
+    expect([heldConfirmLabelOf("discardPick", 0), heldConfirmLabelOf("discardPick", 1)]).toEqual([
+      "Discard",
+      "Discard 1",
+    ]);
     expect(heldConfirmLabelOf("discard", 3)).toBe("Discard 3");
   });
 });
@@ -97,5 +109,59 @@ describe("the count the panel says", () => {
 
   it("says the total against its limit", () => {
     expect(heldPickLinesOf(total, ["a"])).toContain("printed cost 3 of 4");
+  });
+});
+
+describe("a discard an effect asks", () => {
+  const thrown = { kind: "chooseTarget", slot: "discard", abilityId: null, purpose: "discard", ownHand: true } as const;
+  const at = (phase: string, controllerId: string | null): GameState =>
+    ({ step: { phase }, instances: { s: { controllerId } } }) as unknown as GameState;
+  const asked = { prompt: thrown, playerId: "p1" as PlayerId };
+
+  it("is held large, and titled and buttoned as a discard", () => {
+    expect(heldKindOf(thrown)).toBe("discardPick");
+    expect(heldKindOf({ kind: "chooseCards", slot: "x", ownHand: true, purpose: "discard" })).toBe("discardPick");
+    expect(heldKindOf({ kind: "chooseTarget", slot: "victim", abilityId: null })).toBeNull();
+    const exactly = (n: number) => choice({ prompt: thrown, minSelections: n, maxSelections: n });
+    expect([heldTitleOf(exactly(1)), heldTitleOf(exactly(2))]).toEqual([
+      "Discard a card from your hand",
+      "Discard 2 cards from your hand",
+    ]);
+    expect(heldTitleOf(choice({ prompt: thrown }))).toBe("Discard cards from your hand");
+    expect(heldTitleOf(choice({}))).toBeNull();
+  });
+
+  it("is left to the popup in the villain phase, or when another player's card asks", () => {
+    expect(heldForAsker(at("player", "p1"), asked, id("s"))).toBe(true);
+    expect(heldForAsker(at("player", null), asked, id("s"))).toBe(true);
+    expect(heldForAsker(at("player", "p2"), asked, id("s"))).toBe(false);
+    expect(heldForAsker(at("villain", "p1"), asked, id("s"))).toBe(false);
+  });
+});
+
+describe("the fewest a confirm may send", () => {
+  const cost = choice({
+    prompt: {
+      kind: "chooseCostCards",
+      instanceId: id("s"),
+      abilityId: "x" as never,
+      slot: "discard",
+      mode: "discardFromHand",
+      atLeast: 2,
+    },
+    maxSelections: 2,
+  });
+
+  it("is a discard cost's own count, though the engine lets fewer back out", () => {
+    expect(heldLeastOf(cost)).toBe(2);
+    expect(heldPickLinesOf(cost, ["a"])).toEqual(["1 more to pick"]);
+  });
+
+  it("lets a single pick swap under a cap of one", () => {
+    const capped = choice({
+      prompt: { ...(cost.prompt as object), atLeast: 1, atMostOf: { cards: hand, atMost: 1 } } as never,
+      maxSelections: 1,
+    });
+    expect([...heldBlockedOf(capped, offered, ["a"], hand).keys()]).toEqual(["d"]);
   });
 });

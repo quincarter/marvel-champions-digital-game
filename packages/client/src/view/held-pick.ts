@@ -3,17 +3,61 @@
  * which cards of the hand cannot be picked and why, and the count the panel says. Pure; the rules are the engine's own.
  */
 
-import { cardTotalFault, cardTotalOf, type ChoicePrompt, type InstanceId, type PendingChoice } from "@mc/engine";
+import {
+  cardTotalFault,
+  cardTotalOf,
+  getInstance,
+  type ChoicePrompt,
+  type GameState,
+  type InstanceId,
+  type PendingChoice,
+} from "@mc/engine";
 import { t, tPlural } from "../i18n/translate.js";
-import { cappedOptionIds, pickCapNoteOf } from "./capped-pick.js";
+import { cappedOptionIds, pickCapNoteOf, pickCapOf } from "./capped-pick.js";
 
-/** The end-of-turn discard, a cost paid by discarding from hand, or an effect that picks from one's own hand alone. */
-export type HeldKind = "discard" | "cost" | "cards";
+/**
+ * The end-of-turn discard, any other pick whose cards are discarded (a cost, or an effect), or an effect that picks from
+ * one's own hand alone for something else.
+ */
+export type HeldKind = "discard" | "discardPick" | "cards";
 
 export function heldKindOf(prompt: ChoicePrompt): HeldKind | null {
   if (prompt.kind === "discardDownToHandSize") return "discard";
-  if (prompt.kind === "chooseCostCards") return prompt.mode === "discardFromHand" ? "cost" : null;
-  return prompt.kind === "chooseCards" && prompt.ownHand ? "cards" : null;
+  if (prompt.kind === "chooseCostCards") return prompt.mode === "discardFromHand" ? "discardPick" : null;
+  if (prompt.kind === "chooseTarget") return prompt.purpose === "discard" && prompt.ownHand ? "discardPick" : null;
+  if (prompt.kind !== "chooseCards" || !prompt.ownHand) return null;
+  return prompt.purpose === "discard" ? "discardPick" : "cards";
+}
+
+/**
+ * False for a discard an effect asks that the popup keeps: one raised in the villain phase, or by another player's card
+ * (the hand lifts for the player's own turn; what comes at them from elsewhere is asked as it was).
+ */
+export function heldForAsker(
+  state: GameState,
+  choice: Pick<PendingChoice, "prompt" | "playerId">,
+  source: InstanceId | null,
+): boolean {
+  if (choice.prompt.kind !== "chooseTarget") return true;
+  const controller = source ? getInstance(state, source)?.controllerId : null;
+  return state.step.phase !== "villain" && (!controller || controller === choice.playerId);
+}
+
+/**
+ * The fewest cards a confirm may send: the engine's own minimum, or what a discard cost needs where it asks for none so
+ * that fewer backs out, and never none.
+ */
+export function heldLeastOf(choice: Pick<PendingChoice, "prompt" | "minSelections">): number {
+  const cost = choice.prompt.kind === "chooseCostCards" ? (choice.prompt.atLeast ?? 0) : 0;
+  return Math.max(choice.minSelections, cost);
+}
+
+/** The title of a discard the engine only words as a pick ("Choose cards", "Choose a target"), or null for the rest. */
+export function heldTitleOf(choice: Pick<PendingChoice, "prompt" | "minSelections" | "maxSelections">): string | null {
+  const { prompt, minSelections: least, maxSelections: most } = choice;
+  if (prompt.kind !== "chooseCards" && prompt.kind !== "chooseTarget") return null;
+  if (prompt.purpose !== "discard") return null;
+  return least === most ? tPlural("handPick.title", least) : t("handPick.titleSome");
 }
 
 type Counted = Pick<PendingChoice, "prompt" | "minSelections" | "maxSelections">;
@@ -38,7 +82,9 @@ export function heldBlockedOf(
   selected: readonly string[],
   hand: readonly InstanceId[],
 ): ReadonlyMap<InstanceId, string> {
-  const capped = cappedOptionIds(choice, selected);
+  // With one pick only a press swaps it, so a card under the cap's own count can always be taken in place of another.
+  const swaps = choice.maxSelections === 1 && (pickCapOf(choice)?.atMost ?? 0) > 0;
+  const capped = swaps ? new Set<string>() : cappedOptionIds(choice, selected);
   const blocked = new Map<InstanceId, string>();
   for (const id of hand) {
     const optionId = optionIds.get(id);
@@ -62,7 +108,8 @@ export function heldPickLinesOf(
   choice: Counted & Pick<PendingChoice, "options">,
   selected: readonly string[],
 ): string[] {
-  const { minSelections: least, maxSelections: most } = choice;
+  const least = heldLeastOf(choice);
+  const most = choice.maxSelections;
   const picked = selected.length;
   const lines: string[] = [];
   if (picked < least) lines.push(tPlural("handPick.left", least - picked));

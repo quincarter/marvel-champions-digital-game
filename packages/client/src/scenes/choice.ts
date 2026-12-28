@@ -52,7 +52,16 @@ import type { ShortcutId } from "../view/input-shortcuts.js";
 import { costDamageWarningOf } from "../view/cost-damage-warning.js";
 import { choiceSheetNoteOf } from "../view/choice-sheet-notes.js";
 import { spendQuestionOf } from "../view/spend-question.js";
-import { heldBlockedOf, heldConfirmLabelOf, heldKindOf, heldPickLinesOf, withinTotal } from "../view/held-pick.js";
+import {
+  heldBlockedOf,
+  heldConfirmLabelOf,
+  heldForAsker,
+  heldKindOf,
+  heldLeastOf,
+  heldPickLinesOf,
+  heldTitleOf,
+  withinTotal,
+} from "../view/held-pick.js";
 import { handQuestionOf, tableQuestionOf } from "../view/table-question.js";
 import type { HandLift } from "./setup-table/held-hand.js";
 import { answeredCardNamesOf } from "../view/trigger-answered-card.js";
@@ -2209,12 +2218,14 @@ export class ChoiceOverlay extends Phaser.Scene {
     const local = this.#localNow();
     // The Board knows the decision as the game asks it, which a payment's own tiles are not.
     const asked = local || !game.pendingChoice ? key : choiceSheetKey(game.pendingChoice);
-    const kind = local ? null : heldKindOf(choice.prompt);
+    const own = local ? null : heldKindOf(choice.prompt);
+    const kind = own && heldForAsker(game, choice, source?.instanceId ?? null) ? own : null;
     // Only a table of loose cards holds the hand large for a card's question: elsewhere it is asked as it was.
     const lifts = kind === "discard" || (kind !== null && board.looseCardsShown() && board.takesTableAsk(asked, true));
     if (!may || !board.takesTableAsk(asked, lifts)) return board.askOnTable(asked, null);
     const deps = gameDeps();
-    const title = local?.title ?? promptTitleOf(choice.prompt, deps, choice, game);
+    const title =
+      local?.title ?? (lifts ? heldTitleOf(choice) : null) ?? promptTitleOf(choice.prompt, deps, choice, game);
     const header = choiceHeaderOf(game, choice, deps, title);
     // The Board's own question says itself what it is for.
     const label = local?.title ?? header.title;
@@ -2248,7 +2259,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     const session = this.#sessionState();
     const whose = decisionLabel(choice, game, session.perspectiveId);
     const { minSelections: least, maxSelections: most } = choice;
+    // The hand's own question says its count first, where the eye starts.
+    const count = lifts && inHand && board.looseCardsShown() ? held?.line || counted?.join("  ·  ") : null;
     const words = [
+      count,
       local && source ? cardName(game, source.instanceId) : header.subtitle,
       whose === t("decision.yours") ? null : whose,
       choice.soleDecider ? t("choice.peril") : null,
@@ -2257,10 +2271,12 @@ export class ChoiceOverlay extends Phaser.Scene {
       // One press answers a single pick: its cards say what each comes to, and nothing is picked to count.
       many ? local?.note(this.#selected) : null,
       spending ? (sheet?.note ?? label) : null,
-      (inHand && held?.line) ||
-        counted?.join("  ·  ") ||
-        discardCountNoteOf(choice.prompt, choice) ||
-        (many && !spending ? t("choice.selectCount", { range: least === most ? least : `${least}–${most}` }) : null),
+      count
+        ? null
+        : (inHand && held?.line) ||
+          counted?.join("  ·  ") ||
+          discardCountNoteOf(choice.prompt, choice) ||
+          (many && !spending ? t("choice.selectCount", { range: least === most ? least : `${least}–${most}` }) : null),
     ].filter((line) => Boolean(line));
     this.#tableShown = inlineShownFor(this.#tableShown, key, Date.now());
     // A press that began with the one that raised the question is no answer to it (#253).
@@ -2324,7 +2340,7 @@ export class ChoiceOverlay extends Phaser.Scene {
             source: source ? this.#heldSourceOf(game, source) : null,
             confirm: {
               label: heldConfirmLabelOf(kind!, this.#selected.length),
-              enabled: this.#selected.length > 0 && this.#canCommit(choice),
+              enabled: this.#selected.length >= Math.max(1, heldLeastOf(choice)) && this.#canCommit(choice),
               onClick: () => void (answers() && this.#confirm()),
             },
             decline: decline && { label: decline.label, onClick: decline.onClick },
@@ -3943,6 +3959,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     const payment = this.#paymentSheet();
     if (payment) return payment.canConfirm;
     const local = this.#localNow();
+    // The hand's button backs out by Nevermind alone, never by a confirm that is short of the cost.
+    if (this.#onTable?.held && this.#selected.length < heldLeastOf(choice)) return false;
     return canConfirmChoice(choice, this.#selected.length) && (!local || local.canConfirm(this.#selected));
   }
 
