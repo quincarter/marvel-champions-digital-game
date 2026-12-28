@@ -3,7 +3,7 @@ import { pressAt, pressEndTurn, settle, trackPageErrors, waitFor } from "../../h
 import { villainDebugRect } from "../../overlay-helpers.js";
 import { PAD, installPad, padTap, padWake } from "../../pad-e2e-helpers.js";
 import { gameFacts } from "../../wave6-helpers-b.js";
-import { keepLayout, openPicked, rectOf } from "./helpers.js";
+import { closeTableView, keepLayout, openPicked, rectOf } from "./helpers.js";
 
 /**
  * Naming a defender on Face-off (#659): the characters who can take the hit are picked on the table itself, by a press
@@ -110,6 +110,7 @@ test("the card you were on goes back into the hand once the villain phase has th
   const errors = trackPageErrors(page);
   await page.setViewportSize({ width: 1180, height: 820 });
   await openPicked(page);
+  await closeTableView(page);
   await waitFor(
     async () => {
       await page.keyboard.press("ArrowDown");
