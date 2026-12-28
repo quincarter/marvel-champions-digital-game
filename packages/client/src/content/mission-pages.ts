@@ -1,17 +1,34 @@
 /**
  * Where each scenario of a campaign box is in its rulebook (`content/books.ts`): the pages the Mission guide reads
  * (`view/mission-guide.ts`, issue #1678). `pages` are the scenario's own, first and last included; `campaign` are the
- * pages with the campaign's own rules. A box whose rulebook the repo does not have (MojoMania) has no entry, and its
- * guide is built from the campaign and the cards alone; nor has Civil War (MC56), which has no campaign.
+ * pages with the campaign's own rules, none for a scenario pack without a campaign (`pack`). A box whose rulebook the repo
+ * does not have (MojoMania, the Core Set) has no entry, and its guide is built from the campaign and the cards alone.
  */
 export interface MissionPages {
   readonly bookId: string;
-  /** The box's own campaign: only a game of it reads the book's campaign lists and rules. */
-  readonly campaignId: string;
+  /** The box's own campaign, where it has one: only a game of it reads the book's campaign lists and rules. */
+  readonly campaignId?: string;
   readonly pages: readonly [first: number, last: number];
+  /** The heading the scenario's own words stand under, up to the next one, where its page has others' too (MC56 p. 7). */
+  readonly under?: string;
+  /**
+   * More of its rules elsewhere in the book, after its own: its questions (MC55 pp. 22-23), or what a pack's cards mean
+   * in cooperative play (MC56 p. 6, MC57 p. 4). `under` as above, the heading shown with it.
+   */
+  readonly also?: MorePages;
+  /** What a game played another way reads in place of `also`: the book has other rules for it (MC55 p. 9, MC56 p. 16). */
+  readonly ways?: Readonly<Partial<Record<MissionWay, MorePages>>>;
   readonly campaign: readonly number[];
   /** The page whose EXPERT CAMPAIGN RULES heading starts the box's expert rules, where they follow its last scenario. */
   readonly expert?: number;
+}
+
+/** Team against team (Civil War), or one group of an Epic Multiplayer event (MC55). */
+export type MissionWay = "competitive" | "epic";
+
+export interface MorePages {
+  readonly pages: readonly Span[];
+  readonly under?: string;
 }
 
 type Span = readonly [first: number, last: number];
@@ -27,6 +44,30 @@ const box = (
     scenarioId,
     { bookId, campaignId, pages, campaign, ...(expert === undefined ? {} : { expert }) },
   ]);
+
+/** A scenario pack's scenarios: no campaign, so no campaign rules. */
+const pack = (
+  bookId: string,
+  missions: Readonly<Record<string, Omit<MissionPages, "bookId" | "campaign" | "campaignId">>>,
+): readonly (readonly [string, MissionPages])[] =>
+  Object.entries(missions).map(([scenarioId, mission]) => [scenarioId, { bookId, campaign: [], ...mission }]);
+
+type Modes = Pick<MissionPages, "also" | "ways">;
+const CIVIL_WAR: Modes = {
+  also: { pages: [[6, 6]], under: "PLAYING A CUSTOM SCENARIO COOPERATIVELY (OR SOLO)" },
+  ways: {
+    competitive: {
+      pages: [
+        [16, 17],
+        [20, 20],
+      ],
+    },
+  },
+};
+const SYNTHEZOID: Modes = {
+  also: { pages: [[4, 4]], under: "PLAYING COOPERATIVELY" },
+  ways: { competitive: { pages: [[12, 18]] } },
+};
 
 /** By scenario id. */
 export const MISSION_PAGES: ReadonlyMap<string, MissionPages> = new Map([
@@ -97,6 +138,37 @@ export const MISSION_PAGES: ReadonlyMap<string, MissionPages> = new Map([
     modok: [13, 14],
     thunderbolts: [15, 17],
     "baron-zemo": [18, 21],
+  }),
+  ...pack("book:mc55", {
+    enchantress: { pages: [6, 7], also: { pages: [[22, 22]] } },
+    "god-of-lies": {
+      pages: [8, 9],
+      also: {
+        pages: [
+          [10, 10],
+          [18, 21],
+          [23, 23],
+        ],
+      },
+      ways: {
+        epic: {
+          pages: [
+            [11, 21],
+            [23, 23],
+          ],
+        },
+      },
+    },
+  }),
+  ...pack("book:mc56", {
+    "registration-iron-man": { pages: [7, 7], under: "IRON MAN", ...CIVIL_WAR },
+    "registration-captain-marvel": { pages: [7, 7], under: "CAPTAIN MARVEL", ...CIVIL_WAR },
+    "resistance-captain-america": { pages: [8, 8], under: "CAPTAIN AMERICA", ...CIVIL_WAR },
+    "resistance-spider-woman": { pages: [8, 8], under: "SPIDER-WOMAN", ...CIVIL_WAR },
+  }),
+  ...pack("book:mc57", {
+    "registration-she-hulk": { pages: [6, 6], under: "SHE-HULK", ...SYNTHEZOID },
+    "resistance-vision": { pages: [7, 7], under: "VISION", ...SYNTHEZOID },
   }),
   ...box("book:mc60", "fne", [8, 9], {
     "protection-racket": [13, 14],

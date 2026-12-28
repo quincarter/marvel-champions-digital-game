@@ -542,7 +542,7 @@ export class ChoiceOverlay extends Phaser.Scene {
   #logLineMoved = false;
   /** The Board's own question came, went or moved on since the last frame. */
   #localMoved = false;
-  /** The desktop hover popover over the sheet's cards: the source card, the options, the defend matchup (issue #149). */
+  /** The mouse hover popover over the sheet's cards: the source card, the options, the defend matchup (issue #149). */
   #hover: HoverPreview | null = null;
   /** Option cards drawn inside the scrolling grid: their noted rects move with its scroll. */
   #hoverScrolled = new Set<InstanceId>();
@@ -3219,7 +3219,7 @@ export class ChoiceOverlay extends Phaser.Scene {
   /** A card's scan at its current face, with a plain ink plate until (or unless) the image arrives. */
   /**
    * A card drawn on the sheet on its own (the defend matchup's attacker and target): tap, hold or right-click reads it
-   * in Inspect, and the desktop hover popover opens on it, as on the table.
+   * in Inspect, and the mouse hover popover opens on it, as on the table.
    */
   #readableScan(instanceId: InstanceId, rect: Rect): void {
     if (rect.width <= 0 || rect.height <= 0) return;

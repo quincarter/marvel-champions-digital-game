@@ -3,10 +3,10 @@
  * `ui/card-hover-preview.ts`, stays for the table and the screens still on scene hosts).
  *
  * A card picture says "a card is here" with the composed events `@mc/ui` raises (`mc-card-hover`, `mc-card-hover-end`,
- * `watchCard`: mouse only, a finger never raises one, so the popover is desktop and mouse as the standing rule says). This
+ * `watchCard`: mouse only, a finger never raises one, so the popover is the mouse's, at any window size). This
  * service listens for them on the shell, waits the same `HOVER_DELAY_MS` so sweeping across a row flashes nothing, and shows
  * the card's scan as an image beside the pointer, sized and placed by the same pure rules (`view/card-hover.ts`:
- * `hoverCardSize`, `hoverPlacement`, `hoverArea`'s desktop and setting gate, `hoverWorthShowing`). It never takes input.
+ * `hoverCardSize`, `hoverPlacement`, `hoverRoomFor`, `hoverWorthShowing`). It never takes input.
  *
  * A card with no scan (a pack that ships none, a scan that does not load) shows its generated face instead
  * (`generated-face.ts`, the DOM twin of the Phaser drawing), from the card's own record.
@@ -28,11 +28,12 @@ import {
   HOVER_SCAN_WAIT_MS,
   hoverCardSize,
   hoverPlacement,
+  hoverRoomFor,
   hoverWorthShowing,
   type Size,
 } from "../../view/card-hover.js";
 import { zoomPlacement } from "../../view/inspect-hold.js";
-import { formFactorFor, type Rect } from "../../view/layout.js";
+import type { Rect } from "../../view/layout.js";
 
 export interface HoverDeps {
   /** The card record for an id, or undefined for one no pool knows. */
@@ -185,6 +186,12 @@ export class HoverService {
     return this.#inPage({ x: 0, y: 0, ...this.#deps.viewport() });
   }
 
+  /** The room for the popover of a picture drawn at `card`, or null when it could not be drawn larger there. */
+  #roomBeside(card: Rect): Rect | null {
+    const area = this.#area();
+    return hoverRoomFor(area, area, card);
+  }
+
   /** Closes the popover (and any hover waiting to open) unless a held Inspect pins it: its panel closed or was covered. */
   dismiss(): void {
     if (this.#pinned === null) this.#clear();
@@ -318,10 +325,7 @@ export class HoverService {
     // A held Inspect's zoom stays until its release.
     if (this.#pinned !== null) return;
     this.#clear();
-    // Desktop only: a phone or tablet layout has long-press Inspect instead. Asked of the window, not of the smaller size
-    // couch mode lays the page out at: that is still a computer with a mouse, whatever layout its page is in.
-    const view = this.#deps.viewport();
-    if (formFactorFor(view.width, view.height) !== "desktop" || this.#deps.scale() === "off") return;
+    if (this.#deps.scale() === "off") return;
     const rect = detail.rect;
     const drawn = this.#inPage({ x: rect.left, y: rect.top, width: rect.width, height: rect.height });
     if (!large && !hoverWorthShowing(drawn)) return;
@@ -396,12 +400,8 @@ export class HoverService {
   #reveal(): void {
     // The wait is asynchronous: the page may have left, or something above it (an overlay, a dialog) opened meanwhile.
     const gone = this.#picture !== null && !this.#picture.isConnected;
-    // Or the hover was turned off, or the window became a phone or tablet layout (only a held Inspect zoom shows there).
-    const view = this.#deps.viewport();
-    const off =
-      this.#deps.scale() === "off" ||
-      (this.#pinned === null &&
-        (this.#deps.allowed?.() === false || formFactorFor(view.width, view.height) !== "desktop"));
+    // Or the hover was turned off.
+    const off = this.#deps.scale() === "off" || (this.#pinned === null && this.#deps.allowed?.() === false);
     if (gone || off) {
       this.#clear();
       return;
@@ -419,15 +419,19 @@ export class HoverService {
     if (pending.picture instanceof Node && !pending.picture.isConnected) return;
     this.#picture = pending.picture instanceof Node ? pending.picture : null;
     const { cardId, face, rect } = pending.detail;
+    const drawn = this.#inPage({ x: rect.left, y: rect.top, width: rect.width, height: rect.height });
+    if (!this.#roomBeside(drawn)) return;
+    const room = (): Rect => this.#roomBeside(drawn) ?? this.#area();
     this.#display(
       cardId,
       face,
       rect,
       () => {
         const cursor = this.#inPage({ ...this.#cursor, width: 0, height: 0 });
-        return hoverPlacement(cursor, this.#size, this.#area());
+        return hoverPlacement(cursor, this.#size, room());
       },
       pending.source?.(cardId, face),
+      room,
     );
   }
 
@@ -441,14 +445,14 @@ export class HoverService {
     rect: { readonly left: number; readonly top: number; readonly width: number; readonly height: number },
     at: () => { x: number; y: number },
     sourced?: HoverSourced,
+    // The window as it is when the popover shows: the scan's wait may have spanned a resize.
+    areaNow: () => Rect = () => this.#area(),
   ): void {
     this.#at = at;
     const { card, shownFace, art } = this.#resolve(cardId, face, sourced);
     if (!art && !card) return;
     const token = this.#token;
     // No picture, or none that loads: the card's own generated face, when its record is known.
-    // The window as it is when the popover shows: the scan's wait may have spanned a resize.
-    const areaNow = (): Rect => this.#area();
     const generated = (): void => {
       if (token !== this.#token) return;
       // A scan that failed or is slow, and no record to draw a face from: nothing shows (until the scan lands).

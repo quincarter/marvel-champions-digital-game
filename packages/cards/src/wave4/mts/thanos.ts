@@ -184,10 +184,10 @@ export const THANOS = defineAbilities({
     ...putTopStoneIntoPlay(firstPlayer),
     searchAndReveal(cardName("21116"), ["deck"]),
   ),
-  // Balance the Scales 2B (21115b) — When Revealed: Each player shuffles their discard pile into their deck. Each
-  // player removes the top half of their deck (rounded down) from the game. 2A's own "the players lose the game if
+  // Balance the Scales 2A (21115a) — When Revealed: Each player shuffles their discard pile into their deck. Each
+  // player removes the top half of their deck (rounded down) from the game. 2B's own "the players lose the game if
   // completed" reminder needs no ability ref (`completionLoses`, data).
-  "21115b.when-revealed": whenRevealed(
+  "21115a.when-revealed": whenRevealed(
     forEachPlayer(
       eachPlayer,
       moveCards(zone("discard", thatPlayer), "deckShuffle"),

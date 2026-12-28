@@ -710,7 +710,7 @@ describe("The Infinity Stones (21114) / Balance the Scales (21115)", () => {
     expect(state.scenarioDecks["Infinity Stone"]!.deck.length).toBe(5);
   });
 
-  it("21115b.when-revealed: each player shuffles their discard into their deck and removes the top half (rounded down) from the game", () => {
+  it("21115a.when-revealed: each player shuffles their discard into their deck and removes the top half (rounded down) from the game", () => {
     const state = thanosGame(1); // 1 hero: stage 1 targetThreat 12, acceleration 1/round.
     const scheme = state.mainScheme.instanceId;
     // A few cards in the discard pile so "shuffle discard into deck" is observable, then one threat below target so

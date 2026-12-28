@@ -226,7 +226,7 @@ function drawScan(scene: Phaser.Scene, game: GameState, instanceId: InstanceId, 
 }
 
 /**
- * A card picture's own press target, so the desktop hover popover opens on it (it only opens over a card that is its
+ * A card picture's own press target, so the mouse hover popover opens on it (it only opens over a card that is its
  * own tap target) and a hold or right-click reads it in Inspect, as on the full defend sheet. A tap does `tap`, or
  * opens Inspect too.
  */

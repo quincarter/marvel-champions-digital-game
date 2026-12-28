@@ -2,6 +2,7 @@ import type { Deck } from "@mc/content";
 import { describe, expect, it } from "vitest";
 import type { RosterDeckOption } from "../../../view/campaign-roster-model.js";
 import type { SearchDocument } from "../../../view/deck-search.js";
+import { loadCardText, resetCardTextForTest } from "../../../view/card-text.js";
 import { pickStopOf } from "./picker-model.js";
 import { recsKeyOf } from "./recs-key.js";
 import { searchKeyOf } from "./search-key.js";
@@ -22,7 +23,7 @@ const option = (d: Deck, blocked = false): RosterDeckOption =>
 
 const input = (options: readonly RosterDeckOption[], extra: Partial<Parameters<typeof recsKeyOf>[0]> = {}) => ({
   poolKey: "pool-1",
-  language: "en",
+  language: "en" as "en" | "es",
   seat: 2,
   seats: [deck("a"), null, null, null] as (Deck | null)[],
   options,
@@ -56,6 +57,13 @@ describe("the recommendations key", () => {
   it("changes with the pool revision and with the language its reasons are worded in", () => {
     expect(recsKeyOf(input(base, { poolKey: "pool-2" }))).not.toBe(recsKeyOf(input(base)));
     expect(recsKeyOf(input(base, { language: "es" }))).not.toBe(recsKeyOf(input(base)));
+  });
+
+  it("changes when the language's card text arrives, so reasons worded without it are worked out again", async () => {
+    const before = recsKeyOf(input(base, { language: "es" }));
+    await loadCardText("es", async () => ({}));
+    expect(recsKeyOf(input(base, { language: "es" }))).not.toBe(before);
+    resetCardTextForTest();
   });
 });
 

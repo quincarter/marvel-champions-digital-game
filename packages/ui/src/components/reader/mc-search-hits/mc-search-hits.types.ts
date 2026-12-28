@@ -9,4 +9,6 @@ export interface McSearchHitsProps {
   selected: string;
   empty: string;
   searchStop: string;
+  /** Each row leads to a page of its own, and says so (`mc-toc`). */
+  opens: boolean;
 }

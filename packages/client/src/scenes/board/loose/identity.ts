@@ -13,7 +13,6 @@ import { inactiveKeywordNote } from "../../../view/keyword-tags.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import { identityPlates, looseIdentityLayout, type IdentityLayout } from "../../../view/loose-identity.js";
 import { ringDiameterFor } from "../../../view/team-up-layout.js";
-import { TEAM_UP_BLURB_SHORT } from "../../../view/team-up-model.js";
 import { drawCharacter, drawFootStrip } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawDealtPile } from "../dealt-pile.js";
@@ -76,7 +75,7 @@ function layoutOf(
     plates: identityPlates({
       defeat,
       effects: panel.effects,
-      teamUp: ctx.teamUpRings?.waiting.has(seat) ? TEAM_UP_BLURB_SHORT : null,
+      teamUp: ctx.teamUpRings?.waiting.has(seat) ? t("teamUp.needsHeroShort") : null,
       droppedTag,
       inactive: inactiveKeywordNote(panel.inactiveKeywords),
       form: panel.subtitle,
