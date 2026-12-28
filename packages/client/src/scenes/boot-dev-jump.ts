@@ -1280,6 +1280,30 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=nowhere-is-safe`: Daredevil stopped in the villain phase on Nowhere is Safe's discard, two supports in
+  // play, for the docked decision's choices (`store/dev-nowhere-is-safe-game.ts`).
+  if (screen === "board" && params.get("fixture") === "nowhere-is-safe") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startNowhereIsSafeGame } = await import("../store/dev-nowhere-is-safe-game.js");
+      const finish = await startNowhereIsSafeGame(store);
+      // The walkthrough only collects beats while Board is mounted.
+      window.setTimeout(() => void finish(), 1500);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
+  // `&fixture=order-players&heroes=N`: stopped on Assault on NORAD's "order the players" (`store/dev-order-players-game.ts`).
+  if (screen === "board" && params.get("fixture") === "order-players") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startOrderPlayersGame } = await import("../store/dev-order-players-game.js");
+      const finish = await startOrderPlayersGame(store, Number(params.get("heroes") ?? 2));
+      window.setTimeout(() => void finish(), 1500);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=engaged-target`: Iron Man and Spider-Man against Ultron, each with a facedown Drone, on Repulsor Blast's
   // choose-an-enemy, so each Drone tile says who it is engaged with (`store/dev-engaged-target-game.ts`, issue #1001).
   if (screen === "board" && params.get("fixture") === "engaged-target") {

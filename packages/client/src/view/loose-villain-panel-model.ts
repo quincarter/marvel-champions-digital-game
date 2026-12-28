@@ -252,6 +252,12 @@ const confirm = (enabled: boolean, action: StepAction): StepAnswer => ({
   action,
 });
 
+/** Confirm says what is missing, then the picked answer's own words where a button holds them. */
+const picking = (picked: string | null, action: StepAction): StepAnswer => ({
+  ...confirm(picked !== null, action),
+  label: picked === null ? t("villain.steps.pickOne") : picked.length <= 26 ? picked : t("villain.steps.confirm"),
+});
+
 export function stepPanelContent(facts: StepFacts): StepContent {
   let body: StepContent["body"] = "happening";
   let { headline, card } = facts.happening;
@@ -309,7 +315,7 @@ export function stepPanelContent(facts: StepFacts): StepContent {
       primary: false,
       action: { kind: "pickDefender", optionId: entry.optionId },
     }));
-    primary = confirm(option !== null, { kind: "confirmDefend" });
+    primary = picking(option?.label ?? null, { kind: "confirmDefend" });
   } else if (interrupt) {
     // What the window is about stays in view: the attack, or the card being revealed. The answers show their own cards.
     body = "happening";
@@ -459,10 +465,12 @@ export function stepPanelContent(facts: StepFacts): StepContent {
         action: { kind: "tapPick", optionId: option.optionId },
       };
     });
-    primary = {
-      ...confirm(order.picked.length >= order.min, { kind: "confirmPick" }),
-      ...(order.max > 1 ? { label: t("villain.steps.confirmOrder") } : {}),
-    };
+    const ready = order.picked.length >= order.min;
+    const chosen = order.options.find((option) => option.optionId === order.picked[0]);
+    primary =
+      order.max > 1
+        ? { ...confirm(ready, { kind: "confirmPick" }), label: t("villain.steps.confirmOrder") }
+        : picking(chosen && ready ? t("choice.words.choose", { name: chosen.name }) : null, { kind: "confirmPick" });
   } else if (chooseOne) {
     body = "happening";
     attack = null;
@@ -479,12 +487,8 @@ export function stepPanelContent(facts: StepFacts): StepContent {
       primary: false,
       action: { kind: "tapPick", optionId: row.optionId },
     }));
-    primary = {
-      key: "confirm",
-      label: t(chooseOne.picked === null ? "villain.steps.pickOne" : "choice.confirm"),
-      enabled: chooseOne.picked !== null,
-      action: { kind: "confirmPick" },
-    };
+    const row = chooseOne.rows.find((entry) => entry.optionId === chooseOne.picked);
+    primary = picking(row?.label ?? null, { kind: "confirmPick" });
   } else if (facts.flipWaits) {
     waiting = true;
     primary = { key: "flip", label: t("villain.steps.flip"), action: { kind: "flip" } };
