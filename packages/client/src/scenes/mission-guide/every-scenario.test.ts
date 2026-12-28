@@ -191,6 +191,13 @@ test("the Spanish setup of every main scheme is shown, under its own stage's nam
     expect(names("es"), idOf(scenario)).toBe(names("en"));
   }
   expect(english.sort()).toEqual([...SETUP_IN_ENGLISH].sort());
+  // Cards whose two sides MarvelCDB crosses: the setup side's own text.
+  const setupOf = (id: string) => {
+    const scenario = POOL_SCENARIOS.find((candidate) => idOf(candidate) === id)!;
+    return missionSchemesOf(scenario, (card) => CARDS_BY_ID.get(card), "es").map((scheme) => scheme.text);
+  };
+  expect(setupOf("thanos").at(-1)).toMatch(/^Cuando se muestre esta carta: cada jugador devuelve/);
+  expect(setupOf("mysterio")[0]).toMatch(/^Contenido: Mysterio/);
   // The guide says so.
   useSpanish();
   for (const [id, said] of [

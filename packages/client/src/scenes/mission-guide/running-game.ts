@@ -1,6 +1,6 @@
 /** What the Mission guide (issue #1678) opens on over a running game: Pause and the setup screen both ask here. */
 import type { Scenario } from "@mc/content";
-import { activeTeamOf, teamOf, type GameState, type PlayerId } from "@mc/engine";
+import { activeTeamOf, teamOf, type GameState } from "@mc/engine";
 import { packScenarioRecords } from "@mc/mod-sdk/game";
 import { gameScenarios } from "../../content/game-deps.js";
 import type { SessionConfig } from "../../engine/host.js";
@@ -12,11 +12,12 @@ import { missionStageIdsOf, type MissionGuideData } from "./page-model.js";
 
 /**
  * The scenario this device plays against. A Competitive game's config names the registration team's, but the teams trade
- * scenarios (MC56 p. 14): each faces the other's leader. One device with both teams has the team that is active.
+ * scenarios (MC56 p. 14): each faces the other's leader. One device with both teams (no room, or a
+ * host who goes on without it) has the team that is active, as the board does.
  */
 function facedScenarioId(config: SessionConfig, game: GameState | null): string {
   if (!config.competitive || !game) return config.scenarioId;
-  const seat = devicePlayers()[0] ?? (config.localSeats?.[0] as PlayerId | undefined);
+  const [seat] = devicePlayers();
   const team = seat ? teamOf(game, seat) : activeTeamOf(game);
   const [registration, resistance] = config.competitive.teams;
   return (team?.side === "resistance" ? registration : resistance).leaderScenarioId;

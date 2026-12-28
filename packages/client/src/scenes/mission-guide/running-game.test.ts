@@ -36,11 +36,11 @@ describe("the Mission guide over a running game", () => {
       state.game = null;
       return scenarioId;
     };
-    expect(faced({ localSeats: ["p1"] }, "b")).toBe("resistance-captain-america");
-    expect(faced({ localSeats: ["p2"] }, "a")).toBe("registration-iron-man");
     // One device with both teams: the team that is active.
     expect(faced({}, "a")).toBe("resistance-captain-america");
     expect(faced({}, "b")).toBe("registration-iron-man");
+    // A host who goes on without the room plays both, whatever seats its config still names.
+    expect(faced({ localSeats: ["p1"] }, "b")).toBe("registration-iron-man");
     // A room's guest: its config has no `localSeats`, so its seats are the room's.
     const seat = (id: string, team: string, mine: boolean) => ({ id, team, mine });
     const seats = [seat("s1", "registration", false), seat("s2", "resistance", true)];

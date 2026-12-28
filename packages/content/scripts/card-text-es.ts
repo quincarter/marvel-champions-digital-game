@@ -125,8 +125,8 @@ const ENGLISH_SLIPS: readonly (readonly [string, string, string])[] = [
 
 /**
  * Stages whose English and Spanish MarvelCDB files under opposite side codes: each side is checked against the other's
- * English (issue #1678). 21115 Balance the Scales has its English the wrong way round; 27087 Maze of Mirrors and 27088
- * their Spanish.
+ * English (issue #1678). 21115 Balance the Scales has its English the wrong way round (the card data corrects it), 27087
+ * Maze of Mirrors and 27088 their Spanish.
  */
 const SIDES_CROSSED: ReadonlySet<string> = new Set(["21115", "27087", "27088"]);
 
@@ -140,6 +140,29 @@ const englishCodeOf = (code: string): string =>
 const NUMBERS_READ_BY_HAND: ReadonlySet<string> = new Set(["16107a", "32064a", "45062a", "45147a"]);
 
 /**
+ * What the faces in the two lists above said when they were read, as `<English>.<Spanish>` fingerprints. The run stops
+ * when MarvelCDB rewords either, so the face is read again.
+ */
+const READ_AS: Readonly<Record<string, string>> = {
+  "45062a": "ccgm1j.fleckd",
+  "45147a": "12vbt73.kukdag",
+  "16107a": "1d2yj1y.1t81ab2",
+  "21115a": "mw86e2.2d3cbx",
+  "21115b": "kuvgg4.80fz13",
+  "32064a": "16smuyy.yx4klp",
+  "27087a": "keguob.1ka4zuk",
+  "27087b": "1406d5i.1e6bowr",
+  "27088a": "we5t2m.1pipsx8",
+  "27088b": "1yj1enp.btih50",
+};
+
+const checkRead = (code: string, english: string, spanish: string): void => {
+  if (!SIDES_CROSSED.has(code.slice(0, -1)) && !NUMBERS_READ_BY_HAND.has(code)) return;
+  const now = `${fingerprint(english)}.${fingerprint(spanish)}`;
+  if (READ_AS[code] !== now) throw new Error(`${code}: MarvelCDB's text changed, read it again; now "${now}"`);
+};
+
+/**
  * Words MarvelCDB's Spanish drops, or leaves in English, put back: `[code, as MarvelCDB words it, as the card means it]`.
  * The number check cannot see these (no digits differ). The run stops when a phrase is no longer there, so a fix on
  * MarvelCDB's side is noticed and the entry removed. Add one only after reading the Spanish against the English card.
@@ -149,6 +172,7 @@ const NUMBERS_READ_BY_HAND: ReadonlySet<string> = new Set(["16107a", "32064a", "
  * - 60069 Raising the Stakes: "Otherwise, shuffle this card" reads "De no ser posible" (if that is not possible), so a
  *   nonlethal attack would seem to keep the card in play; also "atque" for "ataque" (issue #995, Codex review).
  * - 16107a "I Take What is Mine!": a doubled full stop.
+ * - 27087b Maze of Mirrors, 27088a: misspellings; 45062a: "Reveal the Gene Pool side scheme" in English word order.
  */
 const SPANISH_TEXT_CORRECTIONS: readonly (readonly [string, string, string])[] = [
   ["60100", "es igual a su INT y", "es igual a su INT básica y"],
@@ -161,6 +185,9 @@ const SPANISH_TEXT_CORRECTIONS: readonly (readonly [string, string, string])[] =
   ["60069", "Si este atque derrota", "Si este ataque derrota"],
   ["60069", "De no ser posible, devuelve esta carta", "En caso contrario, devuelve esta carta"],
   ["16107a", "boca abajo..", "boca abajo."],
+  ["27087b", "efrentado", "enfrentado"],
+  ["27088a", "oblligada", "obligada"],
+  ["45062a", "Muestra Acervo genético Plan secundario", "muestra el Plan secundario Acervo genético"],
 ];
 
 /**
@@ -226,6 +253,7 @@ for (const [code, card] of es) {
   if (name && !same(name, english.name ?? "")) fields.n = name;
   const text = corrected(SPANISH_TEXT_CORRECTIONS, code, balancedTraits(plain(card.text)));
   const englishText = corrected(ENGLISH_SLIPS, code, plain(english.real_text ?? english.text));
+  checkRead(code, englishText, text);
   // A translation whose numbers disagree may be another card's text, flavor and all: the face keeps only its name.
   const wrong = text !== "" && englishText !== "" && !sameNumbers(text, englishText) && !NUMBERS_READ_BY_HAND.has(code);
   if (text && englishText && !same(text, plain(english.text)) && !wrong) fields.t = text;

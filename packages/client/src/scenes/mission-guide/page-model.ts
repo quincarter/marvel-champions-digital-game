@@ -236,7 +236,10 @@ export function openSectionAfter(
 export const missionPageModelOf = (input: ReaderModelInput): ReaderPageModel =>
   readerPageModelOf({ ...input, failed: input.failed && !input.sections?.length });
 
-/** The guide's own sections: icon tokens as words (the books are English, `loadBook` words theirs), and a card's line breaks as paragraphs of their own. */
+/**
+ * The guide's own sections: icon tokens as words (the books are English, `loadBook` words theirs), and a card's line
+ * breaks as paragraphs of their own.
+ */
 function worded(blocks: readonly BookBlock[]): readonly BookBlock[] {
   return blocks.flatMap((block): readonly BookBlock[] => {
     if (block.kind === "illustration") return [block];

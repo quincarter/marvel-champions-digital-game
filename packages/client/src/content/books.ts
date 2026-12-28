@@ -176,9 +176,9 @@ export const BOOKS: readonly BookSpec[] = [
 ];
 
 /**
- * The Rules Reference's errata to the campaign rulebooks (RRG v1.8 pp. 66-67 and 70) that the printed pages do not have. Official
- * errata outranks the printed text, so a reader sees the corrected sentence, marked as such. Not listed: the corrections
- * to MC16 p. 18 and MC27 p. 17, which the transcriptions already have.
+ * The Rules Reference's errata to the campaign rulebooks (RRG v1.8 pp. 66-67 and 70) that the printed pages do not have.
+ * Official errata outranks the printed text, so a reader sees the corrected sentence, marked as such. Not listed: the
+ * corrections to MC16 p. 18 and MC27 p. 17, which the transcriptions already have.
  */
 const RULEBOOK_ERRATA: readonly { readonly source: string; readonly printed: string; readonly now: string }[] = [
   {
