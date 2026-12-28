@@ -60,3 +60,26 @@ export const hoverShown = (page: Page) =>
   page.evaluate(() =>
     (window as unknown as { __mcBoardDebug: { hoverShown(): string | null } }).__mcBoardDebug.hoverShown(),
   );
+
+/** The colour that leads the hero's mat as printed: the lower of the two mats on the table. */
+const heroMat = (page: Page) =>
+  page.evaluate(() => {
+    type Image = { y: number; visible: boolean; texture: { key: string; getSourceImage(): CanvasImageSource } };
+    const game = (
+      window as unknown as { __mcGame: { scene: { getScene(k: string): { children: { list: Image[] } } } } }
+    ).__mcGame;
+    const mats = game.scene
+      .getScene("Board")
+      .children.list.filter((made) => made.visible && made.texture?.key.startsWith("table-mat:"))
+      .sort((a, b) => a.y - b.y);
+    if (mats.length < 2) return "none";
+    const dot = document.createElement("canvas");
+    dot.width = dot.height = 1;
+    const draw = dot.getContext("2d")!;
+    draw.drawImage(mats.at(-1)!.texture.getSourceImage(), 0, 0, 1, 1);
+    const [red = 0, , blue = 0] = draw.getImageData(0, 0, 1, 1).data;
+    return red > blue + 20 ? "red" : blue > red + 20 ? "blue" : "neither";
+  });
+
+export const heroMatIs = (page: Page, colour: "red" | "blue") =>
+  waitFor(async () => ((await heroMat(page)) === colour ? true : null), `a ${colour} mat under the hero`);

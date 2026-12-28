@@ -1,6 +1,5 @@
 import "@mc/ui";
 import { ThemeStyles, type McSegmentOption, type PressEvent, type SlideDetail, type StepDetail } from "@mc/ui";
-import { surroundingScale } from "@mc/ui/layout-scale";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import type { CardLanguage } from "../../../art/card-language.js";
 import { settleElements } from "../../../dom/element-settle.js";
@@ -9,7 +8,6 @@ import { switchRow } from "../../../dom/switch-row.js";
 import { extras, refreshUnlocks } from "../../../progression/progression.js";
 import { appSession } from "../../../session.js";
 import { onSyncApplied } from "../../../sync/sync-events.js";
-import { formFactorFor } from "../../../view/layout.js";
 import { LAYOUT_OPTIONS_CHANGE, type LayoutOptionsChange, type LayoutOptionsElement } from "../../table-layout.js";
 import { HERO_MATS, MATCH_HERO, VILLAIN_MATS, matLockOf, type MatEntry } from "../mat-catalogue.js";
 import { matOptionsOf, withMatOptions, type MatOptions } from "../mat-options.js";
@@ -69,8 +67,6 @@ export class McPlaymatOptions extends LitElement implements LayoutOptionsElement
   #stops: (() => void)[] = [];
   /** The controls the screen was last told of; null before it was told anything. */
   #told: readonly HTMLElement[] | null = null;
-  /** Whether it was hidden when the screen was last told. */
-  #toldHidden = false;
   /** The stop to put the focus on once it is drawn. */
   #focusStop: string | null = null;
 
@@ -88,9 +84,8 @@ export class McPlaymatOptions extends LitElement implements LayoutOptionsElement
   override connectedCallback(): void {
     super.connectedCallback();
     const again = (): void => this.requestUpdate();
-    addEventListener("resize", again);
     this.#told = null;
-    this.#stops = [onOwnPictureChange(again), onSyncApplied(again), () => removeEventListener("resize", again)];
+    this.#stops = [onOwnPictureChange(again), onSyncApplied(again)];
     // What is earned may have changed since the app last looked.
     void refreshUnlocks().then(again, () => undefined);
   }
@@ -99,13 +94,6 @@ export class McPlaymatOptions extends LitElement implements LayoutOptionsElement
     for (const stop of this.#stops) stop();
     this.#stops = [];
     super.disconnectedCallback();
-  }
-
-  /** A phone still gets today's table, where no mat shows. Lifted when this layout has a phone table of its own. */
-  get #phone(): boolean {
-    // In the page's own pixels, which the game sizes its table by.
-    const scale = surroundingScale(this);
-    return formFactorFor(innerWidth / scale.x, innerHeight / scale.y).startsWith("phone");
   }
 
   protected override updated(): void {
@@ -119,9 +107,7 @@ export class McPlaymatOptions extends LitElement implements LayoutOptionsElement
     const controls = collectStops(this.renderRoot).map((stop) => stop.element);
     const focus = this.#focusStop;
     const same = this.#told?.length === controls.length && controls.every((one, i) => this.#told![i] === one);
-    // Hidden or shown again is news by itself: the room around it follows, and its controls can only be read then.
-    if (same && !focus && this.#toldHidden === Boolean(this.hidden)) return;
-    this.#toldHidden = Boolean(this.hidden);
+    if (same && !focus) return;
     this.#told = controls;
     this.#focusStop = null;
     const detail: LayoutOptionsChange = focus ? { focus } : {};
@@ -278,8 +264,6 @@ export class McPlaymatOptions extends LitElement implements LayoutOptionsElement
   }
 
   override render() {
-    this.hidden = this.#phone;
-    if (this.hidden) return nothing;
     const words = MAT_WORDS[this.language];
     const options = this.#options;
     const own = currentOwnPicture();
