@@ -53,6 +53,8 @@ export interface GroupPlace {
   readonly sheet: () => void;
   /** The player asked for a stack even where whole cards fit. */
   readonly stacked?: boolean;
+  /** No press fans it out: its place is too low for the fan to show more than the stack does. */
+  readonly stays?: boolean;
   /** At rest, a card drawn narrower than this is not read by a press: the press fans the group out. */
   readonly readsFrom?: number;
   /** `GroupShape.rowShare`. */
@@ -102,7 +104,7 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
     lie = layGroup(area, { ...shape, front });
   }
   const covers = lie.mode === "stack" || lie.mode === "fan";
-  const canOpen = !opened && items.length > 1 && ctx.cardGroups?.opens === true;
+  const canOpen = !opened && !place.stays && items.length > 1 && ctx.cardGroups?.opens === true;
   stacks.lies(
     group,
     ids,

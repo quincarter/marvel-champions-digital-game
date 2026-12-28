@@ -27,8 +27,9 @@ import type { VillainSpot } from "../zone-drawers.js";
 import { drawAttachedCard, drawCompactVillain, drawEngagedChip, drawEnvironment, drawTileChip } from "../zones.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
 import { slidesAs } from "../slide-tag.js";
-import { besideOwner, lieOfRects } from "../../../view/card-group.js";
+import { besideOwner, foldedAside, lieOfRects } from "../../../view/card-group.js";
 import { minionRects } from "../../../view/minion-layout.js";
+import { villainPlaceOf } from "../../../view/stack-state.js";
 import { hostOfGroup, type StackGroup } from "../../../view/stack-state.js";
 import { drawCardGroup, drawHeld, drawLoneCard, underHeading } from "./card-group.js";
 import { attachmentItem, heldBy, minionItem } from "./group-items.js";
@@ -77,9 +78,18 @@ export function drawLooseEnemies(
   const theirs = ctx.cardGroups !== undefined && attached.length > 0 ? model.villain : null;
   const theirsOut = theirs !== null && ctx.stacks.opened === "attached";
   const theirWidth = Math.round(zone.width * ATTACHED_OUT);
+  // While the minions or the schemes are out, what else lies in this row folds small and leaves it to them.
+  const place = villainPlaceOf(ctx.stacks.opened);
+  const folded =
+    ctx.cardGroups !== undefined &&
+    (place === "enemies" || place === "schemes") &&
+    model.minions.length > 0 &&
+    (theirs !== null || model.environments.length > 0)
+      ? foldedAside(zone, { attached: theirs !== null, environments: model.environments.length })
+      : null;
   const rect = theirsOut
     ? { ...zone, x: zone.x + theirWidth + ATTACHED_GAP, width: zone.width - theirWidth - ATTACHED_GAP }
-    : (block?.rest ?? zone);
+    : (folded?.rest ?? block?.rest ?? zone);
   // Nobody to say anything about: neither a villain of his own side nor another one here.
   const noVillain = villainAside ? !model.villain && others.length === 0 : active === null;
   // His attachments fan out beside him, in the part of his spot his card leaves.
@@ -93,10 +103,10 @@ export function drawLooseEnemies(
       otherVillains: others.length,
       otherCards,
       minions: model.minions.length,
-      environments: model.environments.length,
+      environments: folded ? 0 : model.environments.length,
       attachments: ctx.cardGroups ? 0 : (active?.attachments.length ?? 0),
       captionRoom: noVillain && own === null ? CAPTION_ROOM : 0,
-      ...(standard ? { standard } : {}),
+      ...(standard && !folded ? { standard } : {}),
       chipRoom,
       mirrored: schemesMirrored(ctx.standardZones),
     });
@@ -133,14 +143,14 @@ export function drawLooseEnemies(
     ctx.scene.add.text(spot.x + 8, spot.y + 2, t("board.noVillain"), textStyle(typeRole.label, surface.paper.hex, 0.8));
   }
   if (theirsOut) drawAttachedFan(ctx, { ...zone, width: theirWidth }, theirs);
+  else if (folded?.attached && theirs) drawAttachedFan(ctx, folded.attached, theirs, folded.attached, "attached", true);
   else if (block && theirs) {
     const area = blockArea(block);
     drawAttachedFan(ctx, area, theirs, area, "attached");
-  }
-  else if (block && model.villain) drawAttached(ctx, block, model.villain);
+  } else if (block && model.villain) drawAttached(ctx, block, model.villain);
   others.forEach((other, index) => drawOtherVillain(ctx, layout.others[index]!, other));
   model.environments.forEach((environment, index) => {
-    const slot = layout.environments[index]!;
+    const slot = folded?.environments[index] ?? layout.environments[index]!;
     drawEnvironment(ctx, slot, environment);
     drawCardMarks(ctx, slot, environment.instanceId);
   });
@@ -181,6 +191,7 @@ function drawAttachedFan(
   host: CharacterPanel,
   over: Rect = area,
   group: StackGroup = ctx.stacks.opened!,
+  beside = false,
 ): void {
   const words = t("board.side.attachedTo", { name: host.name });
   const items = host.attachments.map((each) => attachmentItem(each, host.instanceId));
@@ -191,7 +202,7 @@ function drawAttachedFan(
     numbered: false,
     readable: ATTACHED_READ,
     rowShare: 0.5,
-    heading: { words, over },
+    heading: { words, over, beside },
     sheet: () =>
       ctx.openPile(
         words,

@@ -332,7 +332,8 @@ const villainsOut = (ctx: BoardDrawContext): boolean => {
 function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): void {
   const mains = [model.mainScheme, ...model.extraMainSchemes];
   const sides = model.sideSchemes;
-  const sidesOpen = ctx.stacks.opened === "schemes";
+  const sidesOpen = ctx.stacks.opened === "schemes" && ctx.cardGroups?.schemesStay !== true;
+  bringHolderForward(ctx, sides);
   const places = schemesPlaces(rect, {
     mains: mains.length,
     sides: sides.length,
@@ -357,12 +358,35 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
     readable: sidesOpen ? SCHEME_OPEN_READ : SCHEME_CARD_READ,
     readsFrom: SCHEME_READ,
     heading: { words },
+    stays: ctx.cardGroups?.schemesStay === true,
     sheet: () =>
       ctx.openPile(
         words,
         sides.map((scheme) => scheme.instanceId),
       ),
   });
+  // A question about one of these fans the schemes out, as one about a scheme does.
+  ctx.stacks.lies(
+    "schemes",
+    sides.flatMap((scheme) => heldOn(ctx, scheme)),
+    true,
+  );
+}
+
+/** What lies on a scheme and is pressed there: its attachments and the captives it holds. */
+const heldOn = (ctx: BoardDrawContext, scheme: SchemePanel): readonly InstanceId[] => [
+  ...scheme.attachments.map((chip) => chip.instanceId),
+  ...(ctx.tableMarks?.captives.get(scheme.instanceId) ?? []),
+];
+
+/** As a pick opens that no side scheme takes but something on one does, that scheme comes to the front of its group. */
+function bringHolderForward(ctx: BoardDrawContext, sides: readonly SchemePanel[]): void {
+  const { selection } = ctx.controller;
+  if (selection.kind !== "targeting") return;
+  const { targets } = selection.action;
+  if (sides.some((scheme) => targets.includes(scheme.instanceId))) return;
+  const holder = sides.find((scheme) => heldOn(ctx, scheme).some((id) => targets.includes(id)));
+  if (holder) ctx.stacks.answersAt("schemes", holder.instanceId, targets.map(String).join(","));
 }
 
 /** How far the schemes' own drawing reaches in `rect`: what they leave is the scenario strip's to take. */
