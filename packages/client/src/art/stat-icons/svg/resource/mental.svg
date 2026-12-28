@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Mental">
+<path d="M20 20L236 48V236L20 208Z" fill="#000" stroke="#000" stroke-width="32" stroke-linejoin="miter"/>
+<path d="M20 20L236 48V236L20 208Z" fill="#5161A5" stroke="#F2F2F4" stroke-width="16" stroke-linejoin="miter"/>
+<g transform="translate(-62.23 -57.01) scale(0.5871)" fill="#ADB6D6"><circle cx="261.0" cy="243.8" r="53.0"/><circle cx="376.3" cy="355.2" r="63.8"/><circle cx="248.6" cy="406.6" r="32.9"/><path d="M254.6 250.4L369.9 361.8L385.1 346.2L269.8 234.8Z"/><path d="M250.6 243.0L238.2 405.8L258.8 407.4L271.2 244.6Z"/></g>
+</svg>

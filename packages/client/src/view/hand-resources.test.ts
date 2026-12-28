@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
+import { doublingOf, handResourceTiles } from "./hand-resources.js";
+
+const doubling = (id: string, made = 1) => {
+  const card = POOL_CARDS.find((candidate) => candidate.id === id);
+  if (!card) throw new Error(`no card ${id}`);
+  return doublingOf(card, made, POOL_DEPS);
+};
+
+describe("what a hand card's resources can double for", () => {
+  it("is the aspect its own text names", () => {
+    const named = Object.fromEntries(
+      POOL_CARDS.filter((card) => /^The Power (of|in)/.test(card.name)).map((card) => [
+        card.name,
+        doublingOf(card, 1, POOL_DEPS),
+      ]),
+    );
+    expect(named).toMatchObject({
+      "The Power of Aggression": "aggression",
+      "The Power of Justice": "justice",
+      "The Power of Leadership": "leadership",
+      "The Power of Protection": "protection",
+      "The Power in All of Us": "basic",
+    });
+  });
+
+  it("is 'Pool for Self Confidence, until it doubles by itself", () => {
+    expect(doubling("44025", 1)).toBe("pool");
+    expect(doubling("44025", 2)).toBeNull();
+    expect(doubling("44025", 3)).toBeNull();
+  });
+
+  it("is nothing for a plain card, a double resource, or a card that doubles what is spent on it", () => {
+    // Uppercut, Energy, Lightspeed Flight.
+    expect(["01053", "01088", "28004"].map((id) => doubling(id))).toEqual([null, null, null]);
+  });
+});
+
+describe("the tiles down a hand card", () => {
+  const room = { x: 10, y: 40, width: 100, height: 120 };
+
+  it("stacks one for each resource, and grows only sideways for a doubling", () => {
+    const two = handResourceTiles(["energy", "energy"], false, 140, room, [])!;
+    expect(two.tiles.map((tile) => tile.count)).toEqual([1, 1]);
+    expect(two.tiles[1]!.at.y).toBeGreaterThan(two.tiles[0]!.at.y);
+    expect(two.doubling).toBeNull();
+    const one = handResourceTiles(["wild"], true, 140, room, [])!;
+    expect(one.doubling!.x).toBeGreaterThan(one.tiles[0]!.at.x);
+  });
+
+  it("moves beside or below a tag, and never over it", () => {
+    const beside = handResourceTiles(["mental"], false, 80, room, [{ x: 10, y: 40, width: 18, height: 120 }])!;
+    expect(beside.tiles[0]!.at.x).toBeGreaterThanOrEqual(28);
+    const below = handResourceTiles(["mental"], false, 80, room, [{ x: 10, y: 40, width: 100, height: 30 }])!;
+    expect(below.tiles[0]!.at.y).toBeGreaterThanOrEqual(70);
+  });
+
+  it("counts on one tile what has no room for a tile each, and draws none where not even that fits", () => {
+    const low = { ...room, height: 20 };
+    expect(handResourceTiles(["wild", "wild", "wild"], false, 80, low, [])!.tiles.map((tile) => tile.count)).toEqual([
+      3,
+    ]);
+    expect(handResourceTiles(["wild"], false, 80, { ...room, height: 10 }, [])).toBeNull();
+    expect(handResourceTiles([], false, 80, room, [])).toBeNull();
+  });
+});

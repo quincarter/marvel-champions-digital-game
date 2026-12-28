@@ -79,6 +79,8 @@ import { abilityLineWithLimit } from "../../view/ability-limit-note.js";
 import { gameDeps } from "../../content/game-deps.js";
 import type { BoardDrawContext } from "./context.js";
 import type { DefeatFlashState, ExhaustMotionState, StatusClearFlashState, StatusStampState } from "./motion.js";
+import { printedObstacles } from "../../view/printed-stats.js";
+import { drawPrintedStats, printedStatsOn, statIconsHere } from "./printed-stats.js";
 import { dimAlpha, looseDimAlpha, sharedEdge, tapAnswersFor } from "./selection.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { drawTuckedRow, openTuckedCards, type TuckedRowDrawn } from "./tucked-row.js";
@@ -1182,18 +1184,27 @@ function drawCardShapedPanel(
           }
         : undefined,
     );
+  // On the loose tables a card that prints its stats keeps them, with only a changed number drawn into its burst (#659).
+  const printedFor = (reserved: number, foot: number | undefined) =>
+    scan && hasStats
+      ? printedStatsOn(ctx, scan, scannedCard(scan), panel, {
+          top: marksBottom,
+          bottom: foot ?? inner.y + inner.height - reserved,
+        })
+      : null;
   const pictured =
     rect.height >= 80 ? watchedFirst(panel.attachments.filter((attachment) => !needsWords(ctx, attachment))) : [];
   let plan = planStrips(panel.attachments.filter((attachment) => !pictured.includes(attachment)));
   let thumbs: ThumbLayout | null = null;
   if (pictured.length > 0) {
     const column = hasStats ? columnFor(plan.reserved) : null;
+    const printed = printedFor(plan.reserved, column?.hp?.y);
     thumbs = cardThumbLayout({
       face: inner,
       // Under the status marks, and under the card's printed name.
       top: Math.max(marksBottom + 3, inner.y + inner.height * 0.14),
       bottom: (column?.hp?.y ?? inner.y + inner.height - plan.reserved) - 3,
-      obstacles: badgeObstacles(column?.badges ?? [], badgeFacesOf(panel)),
+      obstacles: printed ? printedObstacles(printed, panel) : badgeObstacles(column?.badges ?? [], badgeFacesOf(panel)),
       count: pictured.length,
     });
     if (!thumbs) plan = planStrips(panel.attachments);
@@ -1204,8 +1215,13 @@ function drawCardShapedPanel(
   // Hit points along the foot, the same widgets as the wide panel.
   if (hasStats) {
     const block = columnFor(reserved);
-    drawStatBlock(ctx, block, panel, dim);
-    onStatBlock?.(block.hp?.y ?? null, badgeObstacles(block.badges, badgeFacesOf(panel)));
+    const printed = printedFor(reserved, block.hp?.y);
+    if (printed) drawPrintedStats(ctx, printed, panel, dim);
+    drawStatBlock(ctx, printed ? { ...block, badges: [] } : block, panel, dim);
+    onStatBlock?.(
+      block.hp?.y ?? null,
+      printed ? printedObstacles(printed, panel) : badgeObstacles(block.badges, badgeFacesOf(panel)),
+    );
   }
   const stripTargets: { readonly rect: Rect; readonly instanceId: InstanceId }[] = [];
   const tuckTargets: {
@@ -1336,6 +1352,7 @@ function drawStatBlock(ctx: BoardDrawContext, block: StatBlock, panel: Character
           bonus: tile.bonus,
           ...(tile.star ? { star: true } : {}),
           consequential: marks.find((mark) => mark.stat === tile.label)?.value ?? null,
+          pictured: statIconsHere(ctx),
           alpha: dim,
         }),
       );

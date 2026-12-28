@@ -33,6 +33,8 @@ import {
   typeRole,
   type TypeSpec,
 } from "../tokens.js";
+import { addStatIcon, burstIcon, numberIcon, setStatIcon } from "../art/stat-icons/stat-icons.js";
+import type { StatIconFrame } from "../art/stat-icons/frames.js";
 import { fieldClipPath } from "../view/card-hover.js";
 import { threatMeterLayout, type TallGrowth } from "../view/threat-meter-layout.js";
 import type { ThreatMeterStyle } from "../settings.js";
@@ -1758,6 +1760,8 @@ export interface McStatBadgeOptions {
   readonly consequential?: number | null;
   /** The widest bonus chip on the badges stacked with this one (`chipReach`): small badges put the plate past it. */
   readonly stackChip?: ChipReach | null;
+  /** Drawn with the cards' own burst and number (`art/stat-icons`). Only once `statIconsReady` says yes. */
+  readonly pictured?: boolean;
   readonly alpha?: number;
 }
 
@@ -1805,6 +1809,8 @@ export class McStatBadge {
   readonly #star: Phaser.GameObjects.Graphics;
   /** Made on the first draw that has consequential damage: most badges never do. */
   #plate: { readonly box: Phaser.GameObjects.Graphics; readonly text: Phaser.GameObjects.Text } | null = null;
+  /** The burst and the number as pictures, made on the first draw that asks for them. */
+  #pictures: { readonly burst: Phaser.GameObjects.Image; readonly number: Phaser.GameObjects.Image } | null = null;
   #options: McStatBadgeOptions;
   #chipReach: ChipReach | null = null;
 
@@ -1854,6 +1860,8 @@ export class McStatBadge {
     const { alpha = 1 } = this.#options;
     this.container.setPosition(cx, cy);
     const radius = size / 2;
+    // A bonus chip takes the number's star with it, as on the drawn badge.
+    const numbered = this.#options.pictured ? numberIcon(value, star && bonus === 0) : null;
 
     // The texts first: the layout needs their drawn size.
     const signed = bonus === 0 ? "" : `${bonus > 0 ? "+" : "\u2212"}${Math.abs(bonus)}`;
@@ -1872,7 +1880,7 @@ export class McStatBadge {
       size,
       labelWidth: this.#label.width,
       bonusText: signed ? { width: this.#chipText.width, height: this.#chipText.height } : null,
-      star,
+      star: star && !numbered?.star,
       consequential: consequential !== null,
       stackChip,
     });
@@ -1885,10 +1893,13 @@ export class McStatBadge {
       return new Phaser.Math.Vector2(Math.cos(angle) * reach, Math.sin(angle) * reach);
     });
     this.#burst.clear();
-    this.#burst.fillStyle(statHue[stat].hex, alpha).fillPoints(burst, true);
-    if (consequential === 0)
+    this.#drawPictures(numbered?.frame ?? null, stat, size, alpha);
+    this.#number.setVisible(!numbered);
+    if (!this.#options.pictured) this.#burst.fillStyle(statHue[stat].hex, alpha).fillPoints(burst, true);
+    // The ring follows the drawn burst's points, not the picture's; there the green "0" plate says it alone.
+    if (consequential === 0 && !this.#options.pictured)
       this.#burst.lineStyle(STAT_BADGE_FREE_RING, signal.heal.hex, alpha).strokePoints(burst, true, true);
-    this.#burst.lineStyle(2, surface.ink.hex, alpha).strokePoints(burst, true, true);
+    if (!this.#options.pictured) this.#burst.lineStyle(2, surface.ink.hex, alpha).strokePoints(burst, true, true);
 
     // White with an ink outline, as the card prints it: legible on any hue.
     this.#number
@@ -1926,6 +1937,33 @@ export class McStatBadge {
     }
 
     this.#drawConsequential(at.consequential, consequential, stat, alpha);
+  }
+
+  /** The printed burst standing on the ribbon, as wide as the drawn one, and the number in it. */
+  #drawPictures(number: StatIconFrame | null, stat: StatKey, size: number, alpha: number): void {
+    if (!this.#options.pictured) {
+      this.#pictures?.burst.destroy();
+      this.#pictures?.number.destroy();
+      this.#pictures = null;
+      return;
+    }
+    const burst = burstIcon(stat);
+    if (!this.#pictures) {
+      const { scene } = this.container;
+      this.#pictures = { burst: addStatIcon(scene, burst), number: addStatIcon(scene, number ?? burst) };
+      this.container.addAt([this.#pictures.burst, this.#pictures.number], 1);
+    }
+    const width = size * 1.22;
+    for (const [image, frame] of [
+      [this.#pictures.burst, burst],
+      [this.#pictures.number, number],
+    ] as const) {
+      image.setVisible(frame !== null);
+      if (frame === null) continue;
+      setStatIcon(image, frame);
+      image.setScale(width / image.width).setAlpha(alpha);
+      image.setPosition(-width / 2, -size / 2);
+    }
   }
 
   /**
