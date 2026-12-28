@@ -24,7 +24,7 @@ import {
   payersInRow,
   payersOf,
 } from "../../view/payer-row.js";
-import { tileCardOf, type PaymentSourceView, type PaymentView } from "../../view/payment-model.js";
+import { payerKey, tileCardOf, type PaymentSourceView, type PaymentView } from "../../view/payment-model.js";
 import { stripRowOf } from "../../view/prompt-box-layout.js";
 import { resourceGlyph, resourceGlyphSpec } from "../../view/resource-glyphs.js";
 import { addBarStop } from "./bar-stops.js";
@@ -175,7 +175,7 @@ function drawPayer(ctx: BoardDrawContext, rect: Rect, source: PaymentSourceView,
           ? void ctx.controller.payWithCard(source.instanceId)
           : ctx.controller.togglePaymentOption(source.optionId);
   addTapTarget(scene, rect, { onTap: press, onInspect: () => ctx.inspect(id) });
-  addBarStop(ctx, rect, press, { inspect: () => ctx.inspect(id), zoom: { id }, key: `payer:${source.optionId}` });
+  addBarStop(ctx, rect, press, { inspect: () => ctx.inspect(id), zoom: { id }, key: `payer:${payerKey(source)}` });
   ctx.frame.focusRects.set(`payer:${source.optionId}`, rect);
   if (card)
     ctx.frame.cardHovers.set(hoverSlotOf(card.id, `payer${index}`), {

@@ -42,6 +42,7 @@ import {
   type PaymentSourceView,
   type PaymentView,
   wayOf,
+  payerKey,
 } from "../../view/payment-model.js";
 import type { BoardDrawContext } from "./context.js";
 import {
@@ -881,7 +882,7 @@ function drawPaymentTable(
       addBarStop(ctx, tile, press, {
         inspect: () => ctx.inspect(shown),
         zoom: { id: shown },
-        key: `payment:${source.optionId}`,
+        key: `payment:${payerKey(source)}`,
       });
     else ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: shown }), tile);
     // By option as well (e2e presses a mode's tile by this one).

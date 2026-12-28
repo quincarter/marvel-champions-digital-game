@@ -914,6 +914,10 @@ export function exhaustPickTiles(state: GameState, payment: PaymentState): reado
   });
 }
 
+/** A payer's name for the ring: an exhaust tile's option changes with which copy would exhaust the card. */
+export const payerKey = ({ optionId, exhaustFor, instanceId }: PaymentSourceView): string =>
+  exhaustFor ? `exhaust:${instanceId}` : optionId;
+
 /** What one pool adds over another, by type: an exhaust tile's share of its hand card's way of spending. */
 function poolLess(
   pool: Readonly<Record<ResourceIconType, number>>,

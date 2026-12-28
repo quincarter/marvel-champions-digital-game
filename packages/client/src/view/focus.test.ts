@@ -159,6 +159,11 @@ describe("heldBarStop", () => {
     expect(heldBarStop(ring, held, [pay, a, b, c])).toEqual({ kind: "bar", index: 2 });
     expect(heldBarStop({ kind: "bar", index: 2 }, { index: 2, key: "payer:b" }, [a, b, c])).toEqual(ring);
     expect(heldBarStop(ring, held, [a, b, c])).toBe(ring);
+    // The last card of the bar, whose old place is past the end once Pay is gone.
+    expect(heldBarStop({ kind: "bar", index: 3 }, { index: 3, key: "payer:c" }, [a, b, c])).toEqual({
+      kind: "bar",
+      index: 2,
+    });
   });
 
   test("no other button takes the ring of one that is gone", () => {

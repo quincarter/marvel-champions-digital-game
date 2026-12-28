@@ -295,7 +295,7 @@ export function heldBarStop(
 ): FocusTarget | null {
   if (focus?.kind !== "bar" || held?.index !== focus.index) return focus;
   const now = stops[focus.index];
-  if (!now || now.key === held.key) return focus;
+  if (now ? now.key === held.key : held.key === undefined) return focus;
   const index = held.key === undefined ? -1 : stops.findIndex((stop) => stop.key === held.key);
   return index < 0 ? null : { kind: "bar", index };
 }
