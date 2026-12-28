@@ -382,7 +382,7 @@ function wheel(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "wheel" }>)
   });
 }
 
-/** A soft gold light round a card, up and gone. */
+/** A card's shot at its target: it swells, flies at it and fades past it. */
 function shot(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "shot" }>): void {
   const from = draw.was(act.card) ?? draw.now(act.card);
   const to = draw.now(act.target) ?? draw.was(act.target);
@@ -432,6 +432,7 @@ function shot(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "shot" }>): 
   });
 }
 
+/** A soft gold light round a card, up and gone. */
 function glow(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "glow" }>): void {
   const rect = draw.now(act.card);
   if (!rect || draw.still) return;
