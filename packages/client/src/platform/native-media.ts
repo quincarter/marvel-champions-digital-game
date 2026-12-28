@@ -16,7 +16,7 @@
  * web build never calls any of this.
  */
 import manifest from "../../../../assets/manifest.json";
-import { mediaBundled } from "./media-bundled.js";
+import { mediaBundled, musicBundled, partBundled } from "./media-bundled.js";
 import { detectPlatform } from "./platform.js";
 import { refreshArtLanguage, setNativeCardArt } from "../art/art-source.js";
 import {
@@ -358,11 +358,18 @@ let appliedMusicCount = 0;
 /** The downloaded card languages the last `applyMediaState` saw, to notice when they change. */
 let appliedLanguages = "";
 
-/** Points the card art, the card languages, the art and the music at the installed packs, and redraws what changed. */
+/**
+ * Points the card art, the card languages, the art and the music at the installed packs, and redraws what changed. A part
+ * the build carries stays the build's own: a pull request's full preview holds media newer than what an earlier install
+ * downloaded.
+ */
 export function applyMediaState(state: MediaState, base: string): void {
-  const { cardArt, music, art, revisions } = installedMedia(state, base, packRevisions(state.installed));
+  const media = installedMedia(state, base, packRevisions(state.installed));
+  const { cardArt, art, revisions } = media;
+  const music = musicBundled() ? {} : media.music;
+  const cardFiles = new Map([...cardArt].filter(([lang]) => !partBundled("cards", lang)));
   setInstalledArt(art);
-  setNativeCardArt(cardArt.size > 0 ? { base, files: cardArt, revisions } : null);
+  setNativeCardArt(cardFiles.size > 0 ? { base, files: cardFiles, revisions } : null);
   setInstalledCardLanguages([...cardArt.keys()]);
   refreshArtLanguage();
   // The default card language is worked out from the languages on offer: one that arrives (or goes) can change it.
