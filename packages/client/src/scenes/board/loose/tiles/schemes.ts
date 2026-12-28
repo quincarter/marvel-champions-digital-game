@@ -90,7 +90,7 @@ function drawTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across:
     numbered: true,
     readable: OPEN_READ,
     broad: true,
-    stays: true,
+    inSight: true,
     // Too low for a heading over the cards: it is read upward beside them.
     heading: { words, beside: !out && place.height < HEADING + LOWEST_TILE },
     sheet: () =>

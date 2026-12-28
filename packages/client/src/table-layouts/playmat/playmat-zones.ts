@@ -13,8 +13,8 @@ import {
   type BoardLayout,
   type Rect,
 } from "../../view/layout.js";
+import { roomToOpen, villainPlaceOf } from "../../view/stack-state.js";
 import { rectHull } from "../../view/rect-hull.js";
-import type { StackGroup } from "../../view/stack-state.js";
 import { overReplay } from "../over-replay.js";
 import type { PlacedZones, PlaceInput } from "../table-layout.js";
 import { withSmallGroups } from "../small-groups.js";
@@ -113,16 +113,6 @@ const standardWidths =
     return widerHero({ ...placed, zones: { ...placed.zones, ...zones } }, input);
   };
 
-/** Which part of the villain's mat makes room for `group`; null for one of the player's, who fan out in their own area. */
-function outOn(group: StackGroup | undefined): "schemes" | "enemies" | "attached" | null {
-  if (group === "schemes" || group === "attached") return group;
-  return group === "enemies" || group?.startsWith("on:") ? "enemies" : null;
-}
-
-/** Whether this table may open a group out: a villain phase along its foot or grown over it leaves no room. */
-const opens = ({ villainFoot, villainBand }: PlaceInput["options"]): boolean =>
-  (villainFoot ?? 0) === 0 && !villainBand?.tall;
-
 /**
  * The table held sideways or on a desktop: each mat one row of cards, the piles at its right end. A group that is out
  * takes most of its own mat's width; the mats themselves never change size.
@@ -134,7 +124,7 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const bottom = area.y + area.height;
   const baseHand = Math.min(area.height > 1100 ? 320 : 180, Math.max(136, Math.round(area.height * 0.18)));
   const tablet = formFactor === "tabletLandscape";
-  const open = opens(options) ? outOn(options.openGroup?.group) : null;
+  const open = roomToOpen(options) ? villainPlaceOf(options.openGroup?.group) : null;
   const handHeight = scaledHand(baseHand, scale, area.height, 0.3);
 
   // The buttons stand either side of the hand, so a wide table gives them more.
@@ -222,7 +212,7 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
     // than that holds spreads over the hand, never up over the cards in play. A replay never asks.
     ...(options.replay || options.replayBar ? {} : { prompt: { ...actionBar, reach } }),
     ...(compact ? { compactPlayerRow: true } : {}),
-    cardGroups: { opens: opens(options) },
+    cardGroups: { opens: roomToOpen(options) },
   };
 });
 

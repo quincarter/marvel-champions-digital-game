@@ -241,7 +241,7 @@ function drawEnemyGroup(ctx: BoardDrawContext, area: Rect, model: BoardModel, en
     numbered: true,
     readable: MINION_READ,
     broad: true,
-    stays: true,
+    inSight: true,
     stacked: choice === "stack",
     heading: {
       words,

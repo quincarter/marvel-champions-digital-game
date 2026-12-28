@@ -5,7 +5,7 @@
  * written into the layout's own folder. Run it again whenever a table's look changes.
  *
  * Needs a dev server with the card art (`pnpm assets:fetch`):
- *   node scripts/bake-table-previews.mjs [--url http://localhost:5173] [--fixture crowded-hero]
+ *   node scripts/bake-table-previews.mjs [--url http://localhost:5173] [--fixture zola-full]
  */
 import { readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -16,7 +16,7 @@ import { chromium } from "playwright";
 const { values } = parseArgs({
   options: {
     url: { type: "string", default: "http://localhost:5173" },
-    fixture: { type: "string", default: "crowded-hero" },
+    fixture: { type: "string", default: "zola-full" },
   },
 });
 
@@ -54,7 +54,8 @@ for (const shot of SHOTS) {
     );
     const page = await context.newPage();
     await page.goto(`${values.url}/?screen=board&fixture=${values.fixture}`, { timeout: 180_000 });
-    await page.waitForTimeout(12000);
+    // Past the table's way in and the "Now playing" label.
+    await page.waitForTimeout(20000);
     const png = await page.screenshot();
     const webp = await encoder.evaluate(
       async ({ data, width }) => {

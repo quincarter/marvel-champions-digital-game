@@ -134,7 +134,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
         numbered,
         readable: PLAY_READ,
         broad: true,
-        stays: true,
+        inSight: true,
         heading: {
           words: tPlural(GROUP_COUNTS[group], panels.length),
           beside: group !== opened && area.height < HEADING + LEAST_CARD,

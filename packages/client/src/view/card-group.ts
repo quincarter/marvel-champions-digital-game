@@ -315,6 +315,39 @@ export function schemesPlaces(
 /** The main scheme over its opened side schemes: a bar with its name and its threat. */
 const MAIN_BAR = 58;
 
+/** What is folded small: the attached cards' stack, its heading beside it, and each other card's width. */
+const FOLD_ATTACHED = 88;
+const FOLD_CARD = 68;
+/** The lowest a folded card is, before they take a second column. */
+const FOLD_LEAST = 30;
+
+/**
+ * The villain's row while another group is out: what is attached to him folded at its head, his environments folded at
+ * its end, one over another, and the rest of it for the group.
+ */
+export function foldedAside(
+  area: Rect,
+  { attached, environments }: { readonly attached: boolean; readonly environments: number },
+): { readonly attached: Rect | null; readonly environments: readonly Rect[]; readonly rest: Rect } {
+  const stack = attached ? { ...area, width: FOLD_ATTACHED } : null;
+  const x = stack ? area.x + FOLD_ATTACHED + GROUP_GAP : area.x;
+  const rows = Math.max(1, Math.min(environments, Math.floor((area.height + GROUP_GAP) / (FOLD_LEAST + GROUP_GAP))));
+  const columns = Math.ceil(environments / rows);
+  const taken = columns * (FOLD_CARD + GROUP_GAP);
+  const height = Math.floor((area.height - GROUP_GAP * (rows - 1)) / rows);
+  const left = area.x + area.width - taken + GROUP_GAP;
+  return {
+    attached: stack,
+    environments: Array.from({ length: environments }, (_unused, index) => ({
+      x: left + Math.floor(index / rows) * (FOLD_CARD + GROUP_GAP),
+      y: area.y + (index % rows) * (height + GROUP_GAP),
+      width: FOLD_CARD,
+      height,
+    })),
+    rest: { ...area, x, width: area.x + area.width - taken - x },
+  };
+}
+
 /** One group of the player's cards in play, and its place. */
 export interface GearPlace<Group> {
   readonly group: Group;
@@ -360,7 +393,7 @@ export function gearPlaces<Group extends string>(
     const weight = row.reduce((total, { count }) => total + count + 0.6, 0);
     const across = area.width - GEAR_GAP * (row.length - 1);
     const widths = row.map(({ count }) => (across * (count + 0.6)) / weight);
-    const granted = whole === undefined ? null : grantWhole(row, widths, height, whole);
+    const granted = whole === undefined || row[0]!.group !== first[0] ? null : grantWhole(row, widths, height, whole);
     let x = area.x;
     return row.map(({ group, count }, index) => {
       const width = granted?.[index] ?? (across * (count + 0.6)) / weight;

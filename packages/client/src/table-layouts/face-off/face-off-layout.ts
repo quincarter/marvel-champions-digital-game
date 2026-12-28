@@ -26,7 +26,8 @@ import type { PlacedZones, PlaceInput, TableLayout } from "../table-layout.js";
 import { edgeRoom, faceCard, footPeek, sideCard } from "./face-off-card.js";
 import { enterFaceOff } from "./face-off-entrance.js";
 import { drawFaceOffField } from "./face-off-field.js";
-import { opensGroups, villainRowOf, villainRows } from "./face-off-groups.js";
+import { schemesGrow, villainRowOf, villainRows } from "./face-off-groups.js";
+import { roomToOpen } from "../../view/stack-state.js";
 import { setFaceOffField } from "./face-off-setting.js";
 import { smallZones } from "./phone-zones.js";
 import { withSmallGroups } from "../small-groups.js";
@@ -159,11 +160,11 @@ function facingZones(input: PlaceInput): PlacedZones {
   const restEnemies = spares ? Math.min(evenRow, underRows) : evenRow;
   const playerRow = rows - restSchemes - restEnemies;
   // A group of the villain's that is out takes height from the villain's other row, never from yours.
-  const open = opensGroups(options) ? villainRowOf(options.openGroup?.group ?? null) : null;
-  const { schemes, enemies: enemyRow } = villainRows({ schemes: restSchemes, enemies: restEnemies }, open, {
-    rows,
-    chips,
-  });
+  const rest = { schemes: restSchemes, enemies: restEnemies };
+  const grows = schemesGrow(rest, { rows, chips });
+  const wanted = roomToOpen(options) ? villainRowOf(options.openGroup?.group ?? null) : null;
+  const open = wanted === "schemes" && !grows ? null : wanted;
+  const { schemes, enemies: enemyRow } = villainRows(rest, open, { rows, chips });
   const enemyTop = rowsTop + schemes + gap;
   const playerTop = enemyTop + enemyRow + gap;
 
@@ -238,7 +239,7 @@ function facingZones(input: PlaceInput): PlacedZones {
     contentHeight: tableWindow.height,
     looseCards: true,
     sides,
-    cardGroups: { opens: opensGroups(options), alliesWhole: true },
+    cardGroups: { opens: roomToOpen(options), alliesWhole: true, ...(grows ? {} : { schemesStay: true }) },
     minions: { choice: options.minionLayout ?? "auto", compact: false },
     schemesAcross: true,
     teamStacked: true,
@@ -370,7 +371,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
     ...(formFactor === "tabletPortrait"
       ? {}
       : {
-          cardGroups: { opens: opensGroups(options), alliesWhole: true },
+          cardGroups: { opens: false, alliesWhole: true },
           minions: { choice: options.minionLayout ?? "auto", compact: false },
         }),
     // Over the row of buttons, from edge to edge.

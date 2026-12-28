@@ -293,9 +293,11 @@ export interface BoardLayout {
   /**
    * A crowded group of cards is a stack that fans out where it lies (`view/card-group.ts`), and its mat's other zones
    * make room; absent, as the layout's drawers have it. `opens` is false while a villain phase takes that room.
+   * `alliesWhole`: in your play area the allies lie whole wherever the groups beside them can still stack.
+   * `schemesStay`: the field is too low to give the side schemes more room, so no press fans them out; a question that
+   * needs one of them still does, where they lie.
    */
-  /** `alliesWhole`: in your play area the allies lie whole wherever the groups beside them can still stack. */
-  readonly cardGroups?: { readonly opens: boolean; readonly alliesWhole?: boolean };
+  readonly cardGroups?: { readonly opens: boolean; readonly alliesWhole?: boolean; readonly schemesStay?: boolean };
   /** Where the opened group's heading and cards lie. Its other cards' zones have made room. */
   readonly opened?: { readonly group: OpenGroup["group"]; readonly rect: Rect };
   /** The minions lie as the player chose (`view/minion-layout.ts`); absent, as the layout's drawers have them. */

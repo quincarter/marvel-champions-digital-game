@@ -53,6 +53,8 @@ export interface GroupPlace {
   readonly sheet: () => void;
   /** The player asked for a stack even where whole cards fit. */
   readonly stacked?: boolean;
+  /** No press fans it out: its place is too low for the fan to show more than the stack does. */
+  readonly stays?: boolean;
   /** At rest, a card drawn narrower than this is not read by a press: the press fans the group out. */
   readonly readsFrom?: number;
   /** `GroupShape.rowShare`. */
@@ -62,7 +64,7 @@ export interface GroupPlace {
   /** `GroupShape.broad`. */
   readonly broad?: boolean;
   /** Where its cards lie whole or side by side, a press reads one and a question leaves them there. */
-  readonly stays?: boolean;
+  readonly inSight?: boolean;
 }
 
 /** A whole card narrower than this on a tablet is pressed to fan its group out, not to read it. */
@@ -109,9 +111,10 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
     lie = laid(front);
   }
   const covers = lie.mode === "stack" || lie.mode === "fan";
-  const stays = place.stays === true && !opened && !covers && lie.mode !== "small";
-  const canOpen = !opened && !stays && items.length > 1 && ctx.cardGroups?.opens === true;
-  stacks.lies(group, ids, !stays && lie.cards.some((card) => card.look !== "whole"));
+  // Every card in sight: a press reads the one it is on, and nothing is folded away.
+  const inSight = place.inSight === true && !opened && !covers && lie.mode !== "small";
+  const canOpen = !opened && !place.stays && !inSight && items.length > 1 && ctx.cardGroups?.opens === true;
+  stacks.lies(group, ids, !inSight && lie.cards.some((card) => card.look !== "whole"));
   const drag = covers ? thumbDrag(ctx, group, ids, front) : undefined;
   const { scene } = ctx;
   if (drag) {
