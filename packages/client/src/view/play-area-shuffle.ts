@@ -30,11 +30,19 @@ export interface ShuffleStyle {
   readonly liftPx: number;
 }
 
+export interface Stand {
+  readonly y: number;
+  readonly angle: number;
+}
+
 export class PlayAreaShuffle {
   /** Each card's x in the row at the last draw, before the row's scroll, by instance id. */
   #lastDrawn = new Map<string, number>();
   /** Where each card starts its slide, while one runs. */
   #from: ReadonlyMap<string, number> | null = null;
+  /** Where each card stood up and down and how it leaned, for a row that is a fan. */
+  #lastStood = new Map<string, Stand>();
+  #stoodFrom: ReadonlyMap<string, Stand> = new Map();
   /** When the order stepped. */
   #steppedAt = 0;
   /** When the slide's first draw happened: its clock. Null until then. */
@@ -58,6 +66,7 @@ export class PlayAreaShuffle {
     if (this.#lastDrawn.size === 0) return;
     this.#style = style ?? this.#plain;
     this.#from = new Map(this.#lastDrawn);
+    this.#stoodFrom = new Map(this.#lastStood);
     this.#steppedAt = now;
     this.#clock = null;
     this.#started++;
@@ -92,6 +101,14 @@ export class PlayAreaShuffle {
     return lerp(from, to, this.#share(now, index));
   }
 
+  /** How high the card `id` stands and how it leans, on its way to `to`. */
+  standFor(id: string, to: Stand, now: number, index = 0): Stand {
+    const from = this.#from?.has(id) ? this.#stoodFrom.get(id) : undefined;
+    if (!from) return to;
+    const share = this.#share(now, index);
+    return { y: lerp(from.y, to.y, share), angle: lerp(from.angle, to.angle, share) };
+  }
+
   /** How far above its row the card `id` is as it passes the others; 0 for one that stays put. */
   liftFor(id: string, to: number, now: number, index = 0): number {
     const from = this.#from?.get(id);
@@ -115,8 +132,9 @@ export class PlayAreaShuffle {
    * Where this draw put each card (row x, before the scroll `scrollX`), the start of the next slide. The slide's first
    * draw starts its clock; a draw at the slide's end ends it.
    */
-  drawn(places: ReadonlyMap<string, number>, now: number, scrollX = 0): void {
+  drawn(places: ReadonlyMap<string, number>, now: number, scrollX = 0, stands?: ReadonlyMap<string, Stand>): void {
     this.#lastDrawn = new Map(places);
+    this.#lastStood = new Map(stands);
     if (this.#from === null) return;
     if (this.#clock === null) {
       this.#clock = now;
@@ -127,6 +145,7 @@ export class PlayAreaShuffle {
   /** The play area went away (a new game, an empty row): nothing to slide from. */
   reset(): void {
     this.#lastDrawn.clear();
+    this.#lastStood.clear();
     this.#from = null;
     this.#clock = null;
   }

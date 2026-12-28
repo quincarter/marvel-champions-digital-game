@@ -37,9 +37,9 @@ import { t } from "../../../i18n/translate.js";
 import { faceOf, type BoardModel } from "../../../view/board-model.js";
 import { focusKey } from "../selection.js";
 import { CARD_ASPECT, type FormFactor, type Rect } from "../../../view/layout.js";
-import { aimAt, EVENT_RISE_MS, spendPose, throwPose, type EventThrow } from "../../../view/loose-throw.js";
+import { aimAt, EVENT_RISE_MS, spendPose, throwPoses, type EventThrow } from "../../../view/loose-throw.js";
 import { numberPop } from "../../../view/number-pop.js";
-import { LUNGE_TIMES, lungePose, type LungeKind } from "../../../view/loose-lunge.js";
+import { LUNGE_TIMES, lungePoses, lungeReach, type LungeKind } from "../../../view/loose-lunge.js";
 import { isPhoneBar } from "../../../view/loose-online.js";
 import {
   campaignStepPlan,
@@ -60,6 +60,7 @@ import { clampedProgress, cubicBezier, lerp } from "../../../view/motion-math.js
 import { fitsPictures } from "../../../view/motion-picture-rules.js";
 import { handArrivalsFrom } from "../../../view/travel.js";
 import { holdRenderCheck } from "../../../ui/idle-render.js";
+import { ownTween } from "../../../ui/bound-tween.js";
 import { pileKey, type BoardFrame } from "../context.js";
 import { characterCardFlight } from "./character-card-flight.js";
 import { slidOut } from "../../../view/character-card.js";
@@ -118,6 +119,13 @@ const HAND_CLOSE = cubicBezier(0.3, 0.8, 0.3, 1);
 const centerOf = (rect: Rect): Point => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
 const between = (a: Point, b: Point, t: number): Point => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) });
 const easeOut = (t: number): number => 1 - (1 - t) ** 2;
+/** A card shown to be discarded comes up and drops away on the curves of one held up. */
+const SHOWN_RISE_MS = 450;
+const SHOWN_RISE = cubicBezier(0.2, 0.8, 0.3, 1);
+const SHOWN_DROP = cubicBezier(0.6, 0, 0.8, 0.4);
+/** A defeated card lifts and leans, waits a moment, then drops. */
+const BEATEN = { liftMs: 170, waitMs: 58, liftPx: { wide: 24, phone: 8 }, lean: -5 };
+const BEATEN_MOVE = cubicBezier(0.4, 0, 0.3, 1);
 const easeIn = (t: number): number => t * t;
 const easeBoth = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 const isCard = (rect: Rect): boolean => Math.abs(rect.width / rect.height - CARD_ASPECT) < 0.08;
@@ -200,6 +208,14 @@ export class LooseMotion {
   #openSounds: OpenSounds = NOTHING_OPEN;
   /** The last plan made, for tests and the e2e: the motion itself is on screen for a moment. */
   lastPlan: LooseMotionPlan | null = null;
+  /** Tweens of the table made for this motion, which a press that cuts it short ends where they would have. */
+  readonly #tail: { readonly tween: { remove(): unknown }; readonly end: () => void }[] = [];
+  /** The hand's own of those, made anew each draw. */
+  #closing: { remove(): unknown }[] = [];
+  /** The cards that left a hand and are in one again once the command is done, as an event that returns. */
+  #returned: ReadonlySet<InstanceId> = new Set();
+  /** The motion was cut short: hits not yet seen to the end are not to be played over again. */
+  skipped: () => void = () => undefined;
   /** Draws the table. */
   redraw: () => void = () => undefined;
   /** Whether the table as drawn now may be kept as a picture; the Board's to say. */
@@ -317,7 +333,14 @@ export class LooseMotion {
 
   /** True for a card this motion has taken out of the hand: its place there stays empty until it has landed. */
   hidesInHand(id: InstanceId): boolean {
-    return this.#plan !== null && !this.#still && this.#plan.leftHand.has(id);
+    if (this.#plan === null || this.#still || !this.#plan.leftHand.has(id)) return false;
+    // One that is in a hand again is only missing from the table drawn as it was.
+    return !this.#returned.has(id) || this.holding;
+  }
+
+  /** `tween` is part of this motion: `end` puts what it moves where it would have left it. */
+  keep(tween: { remove(): unknown }, end: () => void): void {
+    this.#tail.push({ tween, end });
   }
 
   /** Plans a fresh command's motion, ending whatever still played. `landing` null: nothing is to move. */
@@ -373,6 +396,8 @@ export class LooseMotion {
     this.#using = plan.using;
     // Only the used card's name to carry on: nothing moves yet.
     if (plan.acts.length === 0) return null;
+    const hands = new Set(game.players.flatMap((player) => player.hand ?? []));
+    this.#returned = new Set([...plan.leftHand].filter((id) => hands.has(id)));
     this.#start(plan, game, stale ? { ...landing, model: null, game: null } : landing, landing);
     this.#picture(plan, events);
     const piles = [null, "victory" as const, ...game.players.map((p) => p.playerId)];
@@ -553,8 +578,18 @@ export class LooseMotion {
     const built = this.#stage === "showing" && this.#released && !this.#deferred;
     // Cut short before the hit, what was timed to it never plays.
     if (this.#stage !== "none" && !this.#released) this.unplayed();
+    const step = this.#step;
+    const tail = this.#tail.splice(0);
     this.#drop();
     this.#settle();
+    // The villain phase's own hits go on: only the motion of a player's command lands at once.
+    if (!step) {
+      for (const { tween, end } of tail) {
+        tween.remove();
+        end();
+      }
+      this.skipped();
+    }
     if (!built) this.#owed = true;
     this.#pay();
     return true;
@@ -606,6 +641,7 @@ export class LooseMotion {
     globalThis.window?.removeEventListener("keydown", this.#pressedStep, true);
     this.#scene.input?.gamepad?.off("down", this.#pressedStep);
     this.#was.clear();
+    this.#tail.length = 0;
   }
 
   #clearDrawn(): void {
@@ -839,6 +875,7 @@ export class LooseMotion {
    * waits for the hit with the rest.
    */
   #closeHand(frame: BoardFrame): void {
+    for (const tween of this.#closing.splice(0)) tween.remove();
     const plan = this.#plan;
     if (!plan || this.#still || plan.leftHand.size === 0) return;
     const lands = handLandsAt(plan.acts, plan.leftHand);
@@ -855,18 +892,29 @@ export class LooseMotion {
       const turn = was.angle - now.angle;
       if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(turn) < 0.5) continue;
       const rest = { x: box.x, y: box.y, angle: box.angle };
+      const drawn = centerOf(now.rect);
       const place = (share: number): void => {
         const left = 1 - HAND_CLOSE(share);
-        box.setPosition(rest.x + dx * left, rest.y + dy * left).setAngle(rest.angle + turn * left);
+        // The mouse may have moved the fan since: the card closes up on where the fan has it now.
+        const fan = frame.handTurns.get(id) ?? now;
+        const at = centerOf(fan.rect);
+        const moved = fan === now ? 0 : (box.parentContainer?.x ?? 0);
+        box
+          .setPosition(rest.x + at.x - drawn.x - moved + dx * left, rest.y + at.y - drawn.y + dy * left)
+          .setAngle(rest.angle + fan.angle - now.angle + turn * left);
       };
       place(done / HAND_CLOSE_MS);
-      this.#scene.tweens.add({
-        targets: box,
-        closed: { from: done / HAND_CLOSE_MS, to: 1 },
+      // Not of the box itself, which the fan stops the tweens of as the mouse moves over it.
+      const tween = this.#scene.tweens.add({
+        targets: { closed: done / HAND_CLOSE_MS },
+        closed: 1,
         duration: HAND_CLOSE_MS - done,
         delay: Math.max(0, lands - from),
         onUpdate: (_tween: unknown, _target: unknown, _key: unknown, share: number) => place(share),
       });
+      ownTween(tween, box);
+      this.#closing.push(tween);
+      this.keep(tween, () => place(1));
     }
   }
 
@@ -1046,18 +1094,22 @@ export class LooseMotion {
       this.#placers.push((now) => {
         const struck = blow?.kind === "burst" ? now - blow.start : -1;
         const shake = still ? 0 : struckShakeX(struck, phone);
-        flash?.setX(shake).setAlpha(card.visible ? struckFlashAlpha(struck) : 0);
+        const up = now >= act.start && now < act.end;
+        card.setVisible(up);
+        flash?.setX(shake).setAlpha(up ? struckFlashAlpha(struck) : 0);
         slot.setVisible(!still && !this.#released && now >= act.lift);
-        card.setVisible(now >= act.start && now < act.end);
         if (still) return void card.setPosition(rest.x, rest.y).setAlpha(1 - span(now, act.start, act.end));
-        const lifted = { x: rest.x, y: rest.y - from.height * 0.18 };
-        const rise = easeOut(span(now, act.lift, act.lift + 200));
-        const drop = easeIn(span(now, act.lift + 200, act.lift + 590));
-        const up = between(rest, lifted, rise);
-        const p = between(up, pile ? centerOf(pile) : { x: rest.x, y: rest.y + from.height }, drop);
+        const lifted = { x: rest.x, y: rest.y - (phone ? BEATEN.liftPx.phone : BEATEN.liftPx.wide) };
+        const rise = BEATEN_MOVE(span(now, act.lift, act.lift + BEATEN.liftMs));
+        const drop = BEATEN_MOVE(span(now, act.lift + BEATEN.liftMs + BEATEN.waitMs, act.end));
+        const p = between(
+          between(rest, lifted, rise),
+          pile ? centerOf(pile) : { x: rest.x, y: rest.y + from.height },
+          drop,
+        );
         const landed = pile ? Math.min(1, pile.height / from.height) : 0.5;
         card.setPosition(p.x + shake, p.y).setScale(lerp(lerp(1, 1.1, rise), landed, drop));
-        card.setAngle(lerp(0, -8, rise) * (1 - drop));
+        card.setAngle(BEATEN.lean * rise * (1 - drop));
         card.setAlpha(pile ? 1 : 1 - drop);
       });
       return;
@@ -1096,10 +1148,12 @@ export class LooseMotion {
         phone: isPhoneBar(this.#formFactor),
       };
       const aim = this.#add(this.#scene.add.graphics().setDepth(905));
+      const poses = throwPoses(event);
       this.#placers.push((now) => {
-        const pose = throwPose(event, now);
+        const pose = poses(now);
         card.setPosition(pose.x, pose.y).setScale(pose.scale).setAngle(pose.angle).setAlpha(pose.alpha);
-        card.setVisible(now >= act.start && now < act.end && pose.alpha > 0);
+        // Waiting on its payment it lies in the hand, whose place for it stands empty.
+        card.setVisible(now < act.end && pose.alpha > 0);
         aim.clear();
         const line = aimAt(event, now);
         if (!line || line.to <= line.from) return;
@@ -1109,10 +1163,13 @@ export class LooseMotion {
       return;
     }
     // Held up for its target, it rises as a played event does.
-    const riseMs = played ? EVENT_RISE_MS : 420;
+    // A card chosen to be discarded.
+    const shown = !played && act.from === "hand" && act.target === null && act.pile !== null;
+    const riseMs = played ? EVENT_RISE_MS : shown ? SHOWN_RISE_MS : 420;
+    const [come, go] = shown ? [SHOWN_RISE, SHOWN_DROP] : [easeBoth, easeIn];
     this.#placers.push((now) => {
-      const rise = act.held ? 1 : easeBoth(span(now, act.start, act.start + riseMs));
-      const fly = goal ? easeIn(span(now, act.fly, act.hit)) : 0;
+      const rise = act.held ? 1 : come(span(now, act.start, act.start + riseMs));
+      const fly = goal ? go(span(now, act.fly, act.hit)) : 0;
       const risen = between(centerOf(from), centerOf(up), rise);
       const p = goal ? between(risen, centerOf(goal), fly) : risen;
       card.setPosition(p.x, p.y).setScale(lerp(lerp(fromScale, 1, rise), goalScale, fly));
@@ -1156,7 +1213,15 @@ export class LooseMotion {
     const windAt = !tucked ? act.hit - times.lean - times.strike : act.dropped ? act.start : act.hit - 520;
     const goAt = !tucked ? windAt + times.lean : act.dropped ? act.start + 165 : act.hit - 260;
     const backAt = act.hit + (act.dropped ? 130 : 180);
-    const struck = between(rest, goal, 0.8);
+    const aimed = {
+      kind,
+      rest,
+      goal: { ...goal, width: target.width, height: target.height },
+      phone,
+      thwart: act.tone === "threat",
+    };
+    const struck = lungeReach(aimed);
+    const poses = lungePoses(aimed);
     const underAt = tucked ? lerp(backAt, act.end, 0.55) : act.end;
     this.#placers.push((now) => {
       const on = now >= act.start && now < act.end;
@@ -1169,7 +1234,7 @@ export class LooseMotion {
       let angle = 0;
       let sliding = false;
       if (!tucked) {
-        ({ scale, angle, ...p } = lungePose(now - windAt, kind, rest, goal, phone));
+        ({ scale, angle, ...p } = poses(now - windAt));
       } else if (now >= underAt) {
         p = slidOut(spot, 1 - span(now, underAt, act.end));
         sliding = true;

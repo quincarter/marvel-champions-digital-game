@@ -3,16 +3,23 @@ import type { GameEvent, GameState } from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
 import { BoardMotion } from "./motion.js";
 
-const loose = vi.hoisted(() => ({ release: () => undefined as void, unplayed: () => undefined as void }));
+const loose = vi.hoisted(() => ({
+  release: () => undefined as void,
+  unplayed: () => undefined as void,
+  skipped: () => undefined as void,
+  struckDelay: 0,
+}));
 
 vi.mock("phaser", () => ({ default: {} }));
 vi.mock("./loose/motion.js", () => ({
   LooseMotion: class {
     release = () => undefined as void;
     unplayed = () => undefined as void;
-    struckDelay = () => 0;
+    skipped = () => undefined as void;
+    struckDelay = () => loose.struckDelay;
     constructor() {
       Object.assign(loose, {
+        skipped: () => this.skipped(),
         release: () => this.release(),
         unplayed: () => this.unplayed(),
       });
@@ -81,5 +88,28 @@ describe("what waits for a card's hit", () => {
     clock.now = 1900;
     expect(motion.hpTick("minion" as never)).toBeNull();
     expect(motion.exhaustMotion("ally" as never)).toBeNull();
+  });
+});
+
+describe("a card's shake and flash on a table of loose cards", () => {
+  it("counts from its own blow, which a second actor's comes to later", () => {
+    const { clock, motion } = landed();
+    loose.struckDelay = 300;
+    expect(motion.struckAt("minion" as never)).toBeNull();
+    clock.now = 1100;
+    loose.release();
+    expect(motion.struckAt("minion" as never)).toBe(-300);
+    clock.now = 1450;
+    expect(motion.struckAt("minion" as never)).toBe(50);
+    loose.struckDelay = 0;
+  });
+
+  it("is not played again once a press has cut the motion short", () => {
+    const { clock, motion } = landed();
+    clock.now = 1100;
+    loose.release();
+    expect(motion.struckAt("minion" as never)).toBe(0);
+    loose.skipped();
+    expect(motion.struckAt("minion" as never)).toBeNull();
   });
 });
