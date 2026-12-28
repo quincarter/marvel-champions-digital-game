@@ -1080,6 +1080,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   #again = false;
   /** When the recap came back after it; null while the phase plays again. */
   #backAt: number | null = null;
+  #againAt = 0;
+
+  /** The step panel's Log, where Watch again was a moment ago: the second tap of a quick two does not open it. */
+  #pressLog(): void {
+    if (!this.#again || footSkipAnswers(this.#againAt, this.time.now)) this.toggleLog();
+  }
 
   #watchingAgain(): boolean {
     return this.#again && this.#revealed < totalBeatsOf(this.#walkthrough);
@@ -1106,6 +1112,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#closeTimer?.remove();
     this.#closeTimer = null;
     this.#again = true;
+    this.#againAt = this.time.now;
     this.#backAt = null;
     // A phase told to its end was started, whatever Auto says from here on: no START for it, and nothing to take back.
     this.#started = true;
@@ -4541,7 +4548,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       hintSecondary: (button, stop) => this.#hintSecondary(button, stop),
       onSkip: () => this.#skip(),
       onHide: hide,
-      onLog: this.#logLocked() ? null : () => this.toggleLog(),
+      onLog: this.#logLocked() ? null : () => this.#pressLog(),
       onToggle: () => this.#toggleAutoAdvance(),
       onInspect: (instanceId) => this.scene.launch(SCENES.inspect, { instanceId }),
     });
@@ -5040,7 +5047,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       },
       onHide: hide,
       hideLabel: t("villain.steps.hide"),
-      onLog: this.#logLocked() ? null : () => this.toggleLog(),
+      onLog: this.#logLocked() ? null : () => this.#pressLog(),
       onAgain: motion ? () => this.#boardScene()?.landVillainMotion(motion) : null,
       ...(details ? { details } : {}),
       menu: { open: this.#dockMenu, onToggle: () => this.#toggleDockMenu() },
