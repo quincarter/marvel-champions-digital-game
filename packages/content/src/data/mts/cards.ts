@@ -2971,10 +2971,10 @@ export const MTS_CARDS: readonly AnyCard[] = [
     traits: [],
     keywords: [],
     text: {
-      printed: "When Revealed: Choose and discard an infinity stone from play.",
-      current: "When Revealed: Choose and discard an infinity stone from play.",
+      printed: "When Defeated: Choose and discard an infinity stone from play.",
+      current: "When Defeated: Choose and discard an infinity stone from play.",
     },
-    abilities: [{ id: abilityId("21124.when-revealed") }],
+    abilities: [{ id: abilityId("21124.when-defeated") }],
   },
   {
     id: cardId("21125"),

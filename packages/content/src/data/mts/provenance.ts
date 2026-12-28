@@ -394,7 +394,14 @@ export const MTS_PROVENANCE: readonly CardProvenance[] = [
   { cardId: cardId("21121"), cardSetCode: "thanos", marvelcdbCodes: ["21121"], corrections: [] },
   { cardId: cardId("21122"), cardSetCode: "thanos", marvelcdbCodes: ["21122"], corrections: [] },
   { cardId: cardId("21123"), cardSetCode: "thanos", marvelcdbCodes: ["21123"], corrections: [] },
-  { cardId: cardId("21124"), cardSetCode: "thanos", marvelcdbCodes: ["21124"], corrections: [] },
+  {
+    cardId: cardId("21124"),
+    cardSetCode: "thanos",
+    marvelcdbCodes: ["21124"],
+    corrections: [
+      "21124: MarvelCDB says The Titan's Throne discards an infinity stone when it is revealed, but the card prints \"When Defeated\" (issue #1752). [evidence: card scan (assets/card-art/bundles/cards/21124.png), read 2026-12-28; raw's own Spanish text says it too (\"Cuando se derrote esta carta\").]",
+    ],
+  },
   {
     cardId: cardId("21125"),
     cardSetCode: "children_of_thanos",

@@ -23,13 +23,14 @@ import {
   P1,
   P2,
   patchInstance,
+  picking,
   settle,
   settleUntil,
   stackEncounterDeck,
   toHero,
   type Picker,
 } from "../../testing/harness.js";
-import { driveEvents } from "../../testing/staging.js";
+import { driveEvents, encounterCardInVillainArea } from "../../testing/staging.js";
 import { WAVE4_DEPS } from "../index.js";
 import { runWave4, startWave4Game } from "../testing.js";
 import { wave4Scenario } from "../setup.js";
@@ -548,14 +549,33 @@ describe("Deviant Syndrome (21121)", () => {
 const STONE_CODES = ["21130", "21131", "21132", "21133", "21134", "21135"];
 
 describe("The Titan's Throne (21124)", () => {
-  it("21124.when-revealed: discards a chosen infinity stone from play", () => {
-    const state = thanosGame(1); // The Infinity Stones 1B already put one stone into play at setup.
-    const stoneInPlay = STONE_CODES.flatMap((code) => instancesOf(state, code)).find((id) =>
-      cardsInPlay(state).includes(id),
-    );
-    expect(stoneInPlay).toBeDefined();
-    const { state: revealed } = revealTopEncounterCard(state, "21124");
-    expect(cardsInPlay(revealed)).not.toContain(stoneInPlay);
+  const stonesInPlay = (state: GameState): InstanceId[] =>
+    STONE_CODES.flatMap((code) => instancesOf(state, code)).filter((id) => cardsInPlay(state).includes(id));
+
+  it("21124.when-defeated: discards the infinity stone the player chooses once the scheme is defeated (#1752)", () => {
+    const setUp = thanosGame(1); // The Infinity Stones 1B already put one stone into play at setup.
+    const pile = setUp.scenarioDecks["Infinity Stone"]!;
+    const [second, ...deck] = pile.deck;
+    const state: GameState = {
+      ...patchInstance(setUp, second!, { faceup: true }),
+      scenarioDecks: { ...setUp.scenarioDecks, "Infinity Stone": { ...pile, deck } },
+      villainArea: [...setUp.villainArea, second!],
+    };
+    const before = stonesInPlay(state);
+    expect(before).toHaveLength(2);
+    const { state: staged, id: throne } = encounterCardInVillainArea(state, "21124", 1);
+    const near = settle(runWave4(staged, toHero(P1)), firstLegal, undefined, WAVE4_DEPS);
+
+    const thwart: Command = {
+      type: "basicThwart",
+      playerId: P1,
+      thwarterInstanceId: identityOf(near, P1),
+      schemeInstanceId: throne,
+    };
+    const [kept, chosen] = before;
+    const after = settle(runWave4(near, thwart), picking(chosen!), undefined, WAVE4_DEPS);
+    expect(cardsInPlay(after)).not.toContain(throne);
+    expect(stonesInPlay(after)).toEqual([kept]);
   });
 });
 

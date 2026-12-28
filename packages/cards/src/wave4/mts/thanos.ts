@@ -277,8 +277,8 @@ export const THANOS = defineAbilities({
     atEndOfAttack(ifThen({ kind: "currentAttack", key: "defeated", atLeast: 1 }, putTopStoneIntoPlay(firstPlayer))),
   ),
 
-  // The Titan's Throne (21124, amplify 1) — When Revealed: Choose and discard an infinity stone from play.
-  "21124.when-revealed": whenRevealed(
+  // The Titan's Throne (21124, amplify 1) — When Defeated: Choose and discard an infinity stone from play.
+  "21124.when-defeated": whenDefeated(
     chooseTarget("stone", query("environment", { trait: INFINITY_STONE })),
     discard(chosen("stone")),
   ),

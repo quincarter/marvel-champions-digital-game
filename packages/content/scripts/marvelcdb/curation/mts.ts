@@ -39,6 +39,16 @@ export const MTS_CURATION: PackCuration = {
 
   corrections: [
     {
+      code: "21124",
+      reason:
+        "MarvelCDB says The Titan's Throne discards an infinity stone when it is revealed, but the card prints " +
+        '"When Defeated" (issue #1752).',
+      evidence:
+        "card scan (assets/card-art/bundles/cards/21124.png), read 2026-12-28; raw's own Spanish text says it too " +
+        '("Cuando se derrote esta carta").',
+      textReplace: { find: "When Revealed", replace: "When Defeated" },
+    },
+    {
       code: "21183",
       reason:
         'MarvelCDB has no text for Shawarma and sends deck_limit 3, but the card prints "Max 1 per deck." (issue #807).',
