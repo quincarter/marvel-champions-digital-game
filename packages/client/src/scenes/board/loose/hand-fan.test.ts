@@ -2,7 +2,7 @@ import type { InstanceId } from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
 import type { BoardDrawContext } from "../context.js";
 import { closingBoxes } from "./closing-boxes.js";
-import { drawFan } from "./hand-fan.js";
+import { drawFan, type FanEntry } from "./hand-fan.js";
 
 vi.mock("phaser", () => ({ default: { Input: { Events: { POINTER_MOVE: "move", GAME_OUT: "out" } } } }));
 vi.mock("../../../components/campaign/shared/entrance.controller.js", () => ({ prefersLessMotion: () => false }));
@@ -58,7 +58,8 @@ function table() {
     raised: { x, y: 360, width: 100, height: 140 },
   });
   const entries = ["a", "b"].map((id, i) => ({ id: id as InstanceId, card: card(i * 120), draw: () => undefined }));
-  drawFan(ctx, entries, 0).place(0);
+  drawFan(ctx, entries as unknown as FanEntry[], 0).place(0);
+  (ctx as { onRegionScroll: () => void }).onRegionScroll = () => undefined;
   const hover = (x: number) => listeners.get("move")!({ x, y: 470, wasTouch: false });
   return { ctx, hover, slid };
 }
