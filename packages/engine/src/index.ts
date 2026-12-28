@@ -240,7 +240,7 @@ export type {
   ResourceAbilityUse,
   SpentCardAbilityUse,
 } from "./commands.js";
-export type { AttackAtkParts, CardMoveWhy, GameEvent, GameEventType, HandDiscardWhy } from "./events.js";
+export type { ActivationStatParts, CardMoveWhy, GameEvent, GameEventType, HandDiscardWhy } from "./events.js";
 export { settledPlayPayment, withoutAbandonedPlays, type SettledPlayPayment } from "./plays-made.js";
 export type { EngineError, EngineErrorCode, IllegalDeck } from "./errors.js";
 

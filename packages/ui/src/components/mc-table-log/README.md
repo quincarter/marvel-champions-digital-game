@@ -10,7 +10,7 @@ a scheme, its sum. Classic's log is `mc-game-log`.
 
 | Property    | Type                 | Notes                                                             |
 | ----------- | -------------------- | ----------------------------------------------------------------- |
-| groups      | TableLogGroup[]      | the log, oldest first                                             |
+| groups      | TableLogGroup[]      | the log, newest first                                             |
 | words       | TableLogWords        | every word, already translated                                    |
 | actionLabel | string               | a full-width button under the title; empty for none               |
 | closeGlyph  | ControlGlyph or null | the key or pad glyph on close (give it `place: "left"`)           |
@@ -29,5 +29,6 @@ Focus stops (`data-stop`): `close`, `action`, `filter:<name>`, `undo:<key>`.
 Methods for the scene: `scroller`, `closeButton`, `following`, `jumpToLatest()`, `scrollToLatest()`, `cuedCard`,
 `inspectCued()`, `moveCue(step)` (left and right), `moveCueRow(step)` (up and down; false leaves the log).
 
-Rows appended while the log follows slide in. Rows are "appended" when they come after the last old row still there, so an
-attack's result slides in although it replaces the rows that led to it, and a move taken back moves nothing.
+The newest row is on top, and stays in view while the log is at its top. Rows that arrive there slide in and push the
+rest down. Rows have "arrived" when they are over the first old row still there, so an attack's result slides in although
+it replaces the rows that led to it, and a move taken back moves nothing.

@@ -54,8 +54,8 @@ export const tableLogWords = (close: string): TableLogWords => ({
   close,
   empty: t("log.empty"),
   emptyFilter: t("logLine.row.emptyFilter"),
-  newer: t("log.newer"),
-  latest: t("log.latest"),
+  newer: t("logLine.row.newer"),
+  latest: t("logLine.row.latest"),
   undo: t("logLine.row.undo"),
   filtersLabel: t("logLine.row.filters"),
   filters: {

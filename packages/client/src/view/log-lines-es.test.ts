@@ -285,8 +285,8 @@ describe("a log worded when it is read (review of #1573)", () => {
       log = appendEvents(log, [{ type: "roundStarted", round } as GameEvent, attack()], state, viewer, POOL_DEPS);
     }
     expect(log.lines.length).toBe(400);
-    // Every line is plain data: its words, links and facts (`log-facts.ts`), no getter, closure or game object. It survives a JSON round trip
-    // and a structured clone unchanged, and the whole log stays small.
+    // Every line is plain data: its words, links and facts (`log-facts.ts`), no getter, closure or game object. It
+    // survives a JSON round trip and a structured clone unchanged, and the whole log stays small.
     const json = JSON.stringify(log.lines);
     expect(json.length).toBeLessThan(300_000);
     expect(structuredClone(log.lines)).toEqual(JSON.parse(json));

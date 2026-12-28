@@ -5,7 +5,8 @@
  * (`log-words.ts`).
  */
 import type { CardBack } from "../art/art-source.js";
-import type { LogAmountKind, LogFacts, LogKind, LogPicture, LogRole, LogTerm } from "./log-facts.js";
+import type { LogAmountKind, LogFacts, LogPicture, LogRole, LogTerm } from "./log-facts.js";
+import type { LogKind } from "./log-kinds.js";
 import type { LogCardMention } from "./log-card-mentions.js";
 import type { LogEntry, LogState, LogTag, LogVoice } from "./log-lines.js";
 import { msg, renderWords, shownLine, wordingKey, wordingNow } from "./log-words.js";
@@ -43,7 +44,7 @@ type RoleOf<K extends LogRole["is"]> = Extract<LogRole, { is: K }>;
 /** A row while its lines are gathered, still in no language. */
 interface Draft {
   readonly entry: LogEntry;
-  readonly heading: string | null;
+  readonly heading: string;
   /** The headings' own lines ("Round 3 begins") just above it, which have no row. */
   readonly above: readonly LogEntry[];
   /** Every line the row tells, its own first or not: an undo point on any of them is the row's. */
@@ -107,7 +108,7 @@ function settleAttack(draft: Draft, role: RoleOf<"attack">, of: Activation): voi
 
 /** A scheme's row as far as its threat is known. */
 function settleScheme(draft: Draft, role: RoleOf<"scheme">, of: Activation): void {
-  const terms = [role.sch, ...boostTerms(of.boosts, role.boost)];
+  const terms = [...role.sch, ...boostTerms(of.boosts, role.boost)];
   const placed = role.came?.landed ?? role.placed;
   const more = role.placed - sumOf(terms);
   const prevented = Math.min(role.came?.prevented ?? 0, Math.max(0, role.placed - placed));
@@ -125,12 +126,13 @@ function settleScheme(draft: Draft, role: RoleOf<"scheme">, of: Activation): voi
 }
 
 /** The log's lines as rows, still in no language. */
-function draftsOf(lines: readonly LogEntry[]): readonly Draft[] {
+export function draftsOf(lines: readonly LogEntry[]): readonly Draft[] {
   const drafts: Draft[] = [];
   const told = new Set<Draft>();
   const activations = new Map<string, Activation>();
   let above: LogEntry[] = [];
-  let heading: string | null = null;
+  // The seed line comes before anything happened.
+  let heading = msg("logLine.row.setup");
 
   const push = (entry: LogEntry): Draft => {
     const facts = entry.facts;
@@ -324,7 +326,7 @@ let last: {
 } | null = null;
 
 /**
- * The log's rows under their headings, oldest first. `undoLines` says where a move began (`undoLinesOf`): the row that
+ * The log's rows under their headings, the newest of both on top, as drawn. `undoLines` says where a move began (`undoLinesOf`): the row that
  * tells that line gets the "Go back to here" button. The last answer is kept, as the table asks on every draw.
  */
 export function tableLogOf(
@@ -334,7 +336,7 @@ export function tableLogOf(
   const undo = JSON.stringify([...undoLines]);
   const wording = wordingKey(wordingNow());
   if (last && last.lines === log.lines && last.undo === undo && last.wording === wording) return last.groups;
-  const groups: { id: string; heading: string | null; rows: LogRow[] }[] = [];
+  const groups: { id: string; heading: string; rows: LogRow[] }[] = [];
   for (const draft of draftsOf(log.lines)) {
     // Two moves told by one row: back to before the first. A heading's own point (an End turn) is for a row that has none.
     const pointsOf = (entries: readonly LogEntry[]) => entries.flatMap((entry) => undoLines.get(entry.id) ?? []);
@@ -345,9 +347,10 @@ export function tableLogOf(
     if (open && open.heading === draft.heading) open.rows.push(row);
     else groups.push({ id: `group-${draft.entry.id}`, heading: draft.heading, rows: [row] });
   }
-  const answer = groups.map((group) => ({
+  const answer = groups.reverse().map((group) => ({
     ...group,
-    heading: group.heading === null ? "" : plain(group.heading),
+    rows: group.rows.reverse(),
+    heading: plain(group.heading),
   }));
   last = { lines: log.lines, undo, wording, groups: answer };
   return answer;
@@ -356,7 +359,7 @@ export function tableLogOf(
 /**
  * Where each move Undo can still take back began, by the id of its first line: for each point Undo could go back to
  * (`BoardController.undoTargets`), the line after the last one the log had there. A point whose log is not on record
- * (from before a reload) or with no line after it is left out.
+ * or with no line after it is left out.
  */
 export function undoLinesOf(
   lines: readonly LogEntry[],

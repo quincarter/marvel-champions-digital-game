@@ -147,9 +147,9 @@ export type CardMoveWhy =
 export const leftWithOwner = (why: CardMoveWhy | undefined): boolean =>
   why?.kind === "playerEliminated" || (why?.kind === "takenByEffect" && why.ownerEliminated === true);
 
-/** An attack's ATK before its boost icons, by what gave it (`attackResolved.atkParts`). */
-export interface AttackAtkParts {
-  /** The enemy's base ATK. */
+/** An enemy's ATK or SCH before its boost icons, by what gave it (`attackResolved.atkParts`, `schemeResolved.schParts`). */
+export interface ActivationStatParts {
+  /** The enemy's base ATK or SCH. */
   readonly base: number;
   /** Each modifier and the card it came from; null for one whose card is not recorded ("+N ATK for this attack"). */
   readonly modifiers: readonly { readonly sourceInstanceId: InstanceId | null; readonly amount: number }[];
@@ -1502,10 +1502,9 @@ export type GameEvent =
        * What `baseAtk` was made of, so a log can add the attack up by card ("Rhino 2, Charge +3"): Charge has left play
        * by the end of the command, so no later state says it. `base` plus every modifier is exactly `baseAtk`. Absent
        * when nothing modified the ATK, when they don't add up to it (a doubled, capped or replaced ATK, or one
-       * that stopped at 0), and on events
-       * from older logs. Informational only.
+       * that stopped at 0), and on events from older logs. Informational only.
        */
-      readonly atkParts?: AttackAtkParts;
+      readonly atkParts?: ActivationStatParts;
     }
   /**
    * An enemy attacked another enemy (`EffectSpec enemyAttacksEnemy`, docs/phase7-wave3.md §3.23): not an activation, so
@@ -1534,6 +1533,8 @@ export type GameEvent =
       readonly boostIcons: number;
       readonly threatBonus: number;
       readonly threatPlaced: number;
+      /** What `baseSch` was made of, as `attackResolved.atkParts` is for an attack. */
+      readonly schParts?: ActivationStatParts;
       /**
        * The activation removed its total from the scheme instead of placing it (`modifyAttack.removesThreat`,
        * docs/phase7-wave6.md §3.35); `threatPlaced` is then 0 and a `removeThreat` event follows.

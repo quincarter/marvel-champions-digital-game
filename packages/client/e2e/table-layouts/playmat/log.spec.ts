@@ -28,7 +28,7 @@ test("adds an attack up, filters, shows a card and takes a move back", async ({ 
   }
 
   // One known scheme, term by term: a sum can come out right with a wrong term in it.
-  await expect(log.locator(".sum").last()).toHaveText(
+  await expect(log.locator(".sum").first()).toHaveText(
     /^\s*Rhino scheme\s*1\s*Boost: Shadow of the Past\s*\+2\s*Threat on The Break-In!\s*3\s*$/,
   );
 
@@ -47,13 +47,13 @@ test("adds an attack up, filters, shows a card and takes a move back", async ({ 
   await settle(page);
   await expect(log.locator(".newer")).toHaveCount(0);
 
-  await log.locator(".row button.pic").last().hover();
+  await log.locator(".row button.pic").first().hover();
   await waitFor(() => hook<string | null>(page, "__mcBoardDebug", "hoverShown"), "the picture's card, large");
   await page.mouse.move(5, 5);
 
   const hand = () => gameFacts<number>(page, "(s) => s.game.players[0].hand.length");
   const before = await hand();
-  await log.locator(".undo").last().click();
+  await log.locator(".undo").first().click();
   await waitFor(async () => ((await hand()) > before ? true : null), "the played card back in hand");
   await expect(rows).toHaveCount(all - 1);
   expect(errors).toEqual([]);

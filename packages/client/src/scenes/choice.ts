@@ -4888,6 +4888,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       logOpen: board.tableLogOpen(),
       bannerFocused: focus !== null && this.#route.some((target) => sameChoiceTarget(target, focus)),
       marked: this.#logByKeys,
+      rows: board.looseCardsShown(),
       intent,
     });
     // A key or the pad reaching the log marks its names (`peekLogPress`).
@@ -4898,6 +4899,8 @@ export class ChoiceOverlay extends Phaser.Scene {
         return board.logCueShown();
       case "stepCue":
         return board.moveLogCue(intent === "left" ? -1 : 1);
+      case "stepRow":
+        return board.moveLogCueRow(intent === "up" ? -1 : 1);
       case "openCue":
         return !ignoreActivate(source, this.#revealKeyDown) && board.pressLogCue(true);
       case "inspectCue":

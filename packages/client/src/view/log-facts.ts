@@ -8,6 +8,7 @@ import {
   cardOf,
   getInstance,
   mainSchemeValue,
+  type ActivationStatParts,
   type EngineDeps,
   type GameEvent,
   type GameState,
@@ -19,11 +20,11 @@ import type { LOG_LINES_EN } from "../i18n/log-lines-en.js";
 import { faceOf } from "./board-model.js";
 import type { ActivationOutcome } from "./log-activations.js";
 import { faceAtLine, faceChangesAfter } from "./log-face-then.js";
+import { LOG_KINDS, type LogKind } from "./log-kinds.js";
 import { msg } from "./log-words.js";
 import { playerName } from "./names.js";
 
 export type LogAmountKind = "damage" | "heal" | "threatUp" | "threatDown";
-export type LogKind = "damage" | "threat" | "cards";
 
 export interface LogPicture {
   readonly cardId: string;
@@ -60,7 +61,7 @@ export type LogRole =
     }
   | {
       readonly is: "scheme";
-      readonly sch: LogTerm;
+      readonly sch: readonly LogTerm[];
       readonly boost: number;
       /** The threat it set out to place, and what came of it, once known. */
       readonly placed: number;
@@ -98,81 +99,6 @@ type RowKey = Extract<keyof typeof LOG_LINES_EN, `logLine.row.${string}`>;
 const row = (key: RowKey, params?: Parameters<typeof msg>[1]): string => msg(key, params);
 
 type EventType = GameEvent["type"];
-/** The lines each filter keeps besides those with an amount of its kind. */
-const DAMAGE_EVENTS: ReadonlySet<EventType> = new Set<EventType>([
-  "attackResolved",
-  "damageDealt",
-  "damageHealed",
-  "damagePrevented",
-  "damagePlaced",
-  "damageReduced",
-  "damageCapped",
-  "damageNotDealt",
-  "damageAboveCapRemoved",
-  "damageDoubled",
-  "healBlocked",
-  "consequentialDamageModified",
-  "enemyAttackedEnemy",
-  "playerAttackEnded",
-  "attackRetargeted",
-  "attackTargetSkipped",
-  "defenderDeclared",
-  "defenseDeclined",
-  "characterDefeated",
-  "playerEliminated",
-  "overkillSpilled",
-  "retaliateIgnoredByRanged",
-  "hitPointsSet",
-  "hitPointsFell",
-  "damagePoolResolved",
-]);
-const THREAT_EVENTS: ReadonlySet<EventType> = new Set<EventType>([
-  "schemeResolved",
-  "threatPlaced",
-  "threatRemoved",
-  "threatRemovalBlocked",
-  "playerThwartEnded",
-  "schemeDefeated",
-  "mainSchemeAdvanced",
-  "mainSchemeCompleted",
-  "accelerationTokenAdded",
-  "accelerationTokenRedirected",
-]);
-const CARD_EVENTS: ReadonlySet<EventType> = new Set<EventType>([
-  "cardPlayed",
-  "cardMoved",
-  "cardDrawn",
-  "cardDiscardedFromPlay",
-  "cardPutIntoPlayFacedown",
-  "cardAddedFromCollection",
-  "cardNotTucked",
-  "cardsSwapped",
-  "boostCardDealt",
-  "boostCardFlipped",
-  "characterBoostCardFlipped",
-  "boostCancelled",
-  "boostIgnored",
-  "encounterCardRevealed",
-  "surgeTriggered",
-  "revealedCardDiscarded",
-  "playCostReduced",
-  "playerDeckReset",
-  "scenarioDeckReset",
-  "separateDeckReset",
-  "searchFoundNothing",
-  "deckTopShown",
-  "deckDiscardCostSettled",
-  "handRefilled",
-  "putIntoPlayRefused",
-  "uniqueEntryBlocked",
-]);
-
-const kindsOf = (type: EventType): readonly LogKind[] => [
-  ...(DAMAGE_EVENTS.has(type) ? (["damage"] as const) : []),
-  ...(THREAT_EVENTS.has(type) ? (["threat"] as const) : []),
-  ...(CARD_EVENTS.has(type) ? (["cards"] as const) : []),
-];
-
 /** What part of the game a line belongs to, as `appendEvents` folds the events (`LogState.heading`). */
 export function headingAfter(
   event: GameEvent,
@@ -204,6 +130,23 @@ export interface FactsContext {
   readonly heading: string;
   readonly of?: string;
   readonly card: (id: InstanceId) => string;
+  /** The thwarts under way (`thwartsAfter`). */
+  readonly thwarts: readonly OpenThwart[];
+  /** The card the line names though it is hidden by now, if the table had seen it. */
+  readonly shownThen: (id: InstanceId) => string | null;
+}
+
+export interface OpenThwart {
+  readonly thwarter: InstanceId;
+  readonly scheme: InstanceId;
+}
+
+/** The thwarts under way once `event` has happened. */
+export function thwartsAfter(open: readonly OpenThwart[], event: GameEvent): readonly OpenThwart[] {
+  if (event.type !== "triggerEvent" || event.event.kind !== "thwart") return open;
+  const { thwarterInstanceId: thwarter, schemeInstanceId: scheme } = event.event;
+  const others = open.filter((each) => each.thwarter !== thwarter || each.scheme !== scheme);
+  return event.phase === "initiated" ? [...others, { thwarter, scheme }] : others;
 }
 
 /** The card an instance showed when the line happened; none while its face is hidden. */
@@ -211,7 +154,10 @@ function pictureOf(id: InstanceId | null | undefined, ctx: FactsContext): LogPic
   if (!id) return undefined;
   const card = cardOf(ctx.state, id);
   const now = faceOf(ctx.state, id);
-  if (!card || now.kind === "back") return undefined;
+  if (!card || now.kind === "back") {
+    const then = ctx.shownThen(id);
+    return then ? { cardId: then } : undefined;
+  }
   const then = faceAtLine(ctx.state, id, card, now, faceChangesAfter(ctx.events, ctx.at));
   return then ? { cardId: then.card.id, face: then.face } : { cardId: card.id, face: now };
 }
@@ -247,17 +193,6 @@ function threatThen(id: InstanceId, ctx: FactsContext): { readonly now: number; 
   return { now, of: target > 0 ? target : null };
 }
 
-/** Whether a threat removal is part of a thwart by `thwarter` (its trigger is open around it). */
-function thwartedBy(thwarter: InstanceId, scheme: InstanceId, ctx: FactsContext): boolean {
-  for (let i = ctx.at - 1; i >= 0; i--) {
-    const earlier = ctx.events[i]!;
-    if (earlier.type !== "triggerEvent" || earlier.event.kind !== "thwart") continue;
-    if (earlier.event.schemeInstanceId !== scheme) continue;
-    return earlier.phase === "initiated" && earlier.event.thwarterInstanceId === thwarter;
-  }
-  return false;
-}
-
 /** What the new tables' log needs of `event` besides its line. */
 export function factsOf(event: GameEvent, ctx: FactsContext): LogFacts {
   const { state, viewer, card } = ctx;
@@ -271,12 +206,21 @@ export function factsOf(event: GameEvent, ctx: FactsContext): LogFacts {
     const picture = pictureOf(id, ctx);
     return { words, n, ...(picture ? { card: picture } : {}) };
   };
+  /** An activation's stat by what gave it: `own` alone when the event doesn't say. */
+  const statTerms = (own: LogTerm, parts: ActivationStatParts | undefined, bonus: string): readonly LogTerm[] => [
+    parts ? { ...own, n: parts.base } : own,
+    ...(parts?.modifiers ?? []).map((part) =>
+      part.sourceInstanceId === null
+        ? term(bonus, part.amount)
+        : term(card(part.sourceInstanceId), part.amount, part.sourceInstanceId),
+    ),
+  ];
   const subject = "instanceId" in event && event.instanceId ? cardOf(state, event.instanceId)?.id : undefined;
   const player = "playerId" in event ? state.players.find((p) => p.playerId === event.playerId) : undefined;
   const seat = pictureOf(player?.identity.instanceId, ctx);
   const base = {
     heading: ctx.heading,
-    kinds: kindsOf(event.type),
+    kinds: LOG_KINDS[event.type],
     ...(ctx.of !== undefined ? { of: ctx.of } : {}),
     ...(subject ? { subject } : {}),
     ...(seat ? { seat } : {}),
@@ -337,15 +281,8 @@ export function factsOf(event: GameEvent, ctx: FactsContext): LogFacts {
       const enemy = card(event.enemyInstanceId);
       const you = mine(hurt);
       const target = card(hurt);
-      const parts = event.atkParts;
-      const atk = [
-        term(row("logLine.row.sum.attack", { enemy }), parts?.base ?? event.baseAtk, event.enemyInstanceId),
-        ...(parts?.modifiers ?? []).map((part) =>
-          part.sourceInstanceId === null
-            ? term(row("logLine.row.sum.thisAttack"), part.amount)
-            : term(card(part.sourceInstanceId), part.amount, part.sourceInstanceId),
-        ),
-      ];
+      const own = term(row("logLine.row.sum.attack", { enemy }), event.baseAtk, event.enemyInstanceId);
+      const atk = statTerms(own, event.atkParts, row("logLine.row.sum.thisAttack"));
       return {
         ...base,
         ...pic(event.enemyInstanceId),
@@ -382,7 +319,11 @@ export function factsOf(event: GameEvent, ctx: FactsContext): LogFacts {
         amount: { kind: "threatUp", n: event.threatPlaced },
         role: {
           is: "scheme",
-          sch: term(row("logLine.row.sum.scheme", { enemy }), event.baseSch, event.enemyInstanceId),
+          sch: statTerms(
+            term(row("logLine.row.sum.scheme", { enemy }), event.baseSch, event.enemyInstanceId),
+            event.schParts,
+            row("logLine.row.sum.thisScheme"),
+          ),
           boost: event.boostIcons,
           placed: event.threatPlaced,
           total: row("logLine.row.sum.threat", { scheme: card(event.schemeInstanceId) }),
@@ -475,7 +416,9 @@ export function factsOf(event: GameEvent, ctx: FactsContext): LogFacts {
       const scheme = card(event.schemeInstanceId);
       const by = event.viaInstanceId ?? event.sourceInstanceId;
       const thwarter = event.viaInstanceId === undefined ? event.sourceInstanceId : null;
-      const thwarts = thwarter !== null && thwartedBy(thwarter, event.schemeInstanceId, ctx);
+      const thwarts =
+        thwarter !== null &&
+        ctx.thwarts.some((open) => open.thwarter === thwarter && open.scheme === event.schemeInstanceId);
       const lead =
         by === null
           ? row("logLine.row.fell", { scheme })

@@ -88,9 +88,6 @@ function scrolled(log: Log, top: number): { top: number; height: number; view: n
       state.top = value;
     },
   });
-  // The log takes this box as its own before the list is scrolled in it.
-  log.scrollToLatest();
-  state.top = top;
   return state;
 }
 
@@ -203,7 +200,7 @@ describe("mc-table-log", () => {
   });
 
   it("walks a row sideways, up to the filters and back", async () => {
-    const log = await mounted([group("a", row("0", { undo: "z" }), full("1"))], { cue: true });
+    const log = await mounted([group("a", full("1"), row("0", { undo: "z" }))], { cue: true });
     const at = () => log.cuedCard?.dataset.stop ?? log.cuedCard?.dataset.control;
     expect(at()).toBe("undo:key-1");
     expect(log.moveCue(1)).toBe(false);
@@ -225,20 +222,21 @@ describe("mc-table-log", () => {
   });
 
   it("walks rows up and down, leaving at either end, and presses what it marks", async () => {
-    const log = await mounted([group("a", row("1", { undo: "a" }), row("2"), row("3", { undo: "b" }))], { cue: true });
+    const log = await mounted([group("a", row("3", { undo: "b" }), row("2"), row("1", { undo: "a" }))], { cue: true });
     const sent = acts(log);
     const at = () => log.cuedCard?.dataset.stop;
     expect(at()).toBe("undo:b");
-    expect(log.moveCueRow(1)).toBe(false);
-    expect(log.moveCueRow(-1)).toBe(true);
+    expect(log.moveCueRow(1)).toBe(true);
     // Row 2 has no control: the step goes over it.
     expect(at()).toBe("undo:a");
+    expect(log.moveCueRow(1)).toBe(false);
+    log.moveCueRow(-1);
     log.moveCueRow(-1);
     expect(at()).toBe("filter:all");
     log.moveCueRow(1);
-    expect(at()).toBe("undo:a");
+    expect(at()).toBe("undo:b");
     expect(log.inspectCued()).toBe(true);
-    expect(sent).toEqual([{ type: "undo", key: "a" }]);
+    expect(sent).toEqual([{ type: "undo", key: "b" }]);
     log.cue = false;
     await log.updateComplete;
     expect(log.cuedCard).toBeNull();
@@ -256,66 +254,39 @@ describe("mc-table-log", () => {
     });
     const rows = Array.from({ length: 10 }, (_, index) => row(`${index}`, { undo: `${index}` }));
     const log = await mounted([group("a", ...rows)]);
-    const state = scrolled(log, 750);
+    const state = scrolled(log, 0);
     log.cue = true;
     await log.updateComplete;
-    expect(log.cuedCard?.dataset.stop).toBe("undo:9");
-    for (let step = 0; step < 3; step += 1) log.moveCueRow(-1);
-    expect(log.cuedCard?.dataset.stop).toBe("undo:6");
-    expect(state.top).toBe(600);
+    expect(log.cuedCard?.dataset.stop).toBe("undo:0");
+    for (let step = 0; step < 3; step += 1) log.moveCueRow(1);
+    expect(log.cuedCard?.dataset.stop).toBe("undo:3");
+    expect(state.top).toBe(150);
+    state.top = 700;
+    log.scroller!.dispatchEvent(new Event("scroll"));
+    expect(log.cuedCard?.dataset.stop).toBe("undo:7");
     state.top = 0;
     log.scroller!.dispatchEvent(new Event("scroll"));
-    expect(log.cuedCard?.dataset.stop).toBe("undo:1");
-    log.moveCueRow(-1);
     log.moveCueRow(-1);
     log.scroller!.dispatchEvent(new Event("scroll"));
     expect(log.cuedCard?.dataset.stop).toBe("filter:all");
   });
 
-  it("follows the newest row, shows what is below once scrolled up, and goes back", async () => {
-    const log = await mounted([group("a", row("1"), row("2"))]);
-    const state = scrolled(log, 750);
-    log.groups = [group("a", row("1"), row("2"), row("3"))];
-    state.height = 1100;
-    await log.updateComplete;
-    expect(state.top).toBe(1100);
-    state.top = 0;
-    log.scroller!.dispatchEvent(new Event("scroll"));
-    await log.updateComplete;
-    expect(log.following).toBe(false);
-    expect(one(log, ".newer")).toBeDefined();
-    log.groups = [group("a", row("1"), row("2"), row("3"), row("4"))];
+  it("keeps the newest row in view, says when it is above, and goes back to it", async () => {
+    const log = await mounted([group("a", row("2"), row("1"))]);
+    const state = scrolled(log, 0);
+    log.groups = [group("a", row("3"), row("2"), row("1"))];
     await log.updateComplete;
     expect(state.top).toBe(0);
+    expect(all(log, ".newer")).toEqual([]);
+    state.top = 300;
+    log.scroller!.dispatchEvent(new Event("scroll"));
+    await log.updateComplete;
+    expect(log.following).toBe(false);
     tap(one(log, ".newer"));
     await log.updateComplete;
+    expect(state.top).toBe(0);
     expect(log.following).toBe(true);
     expect(all(log, ".newer")).toEqual([]);
-  });
-
-  it("stays on the newest row when the list's box changes, as when a phone is turned", async () => {
-    const log = await mounted([group("a", row("1"), row("2"), row("3"))]);
-    const state = scrolled(log, 750);
-    // Taller, and scrolled by the browser before the new size is reported.
-    state.view = 400;
-    state.top = 300;
-    log.scroller!.dispatchEvent(new Event("scroll"));
-    expect(log.following).toBe(true);
-    expect(state.top).toBe(1000);
-    // The same box: that scroll is the player's.
-    state.top = 300;
-    log.scroller!.dispatchEvent(new Event("scroll"));
-    expect(log.following).toBe(false);
-  });
-
-  it("stays on the newest row when rows turn out taller than the browser first took them for", async () => {
-    const log = await mounted([group("a", row("1"), row("2"), row("3"))]);
-    const state = scrolled(log, 750);
-    log.scrollToLatest();
-    state.height = 1060;
-    log.scroller!.dispatchEvent(new Event("scroll"));
-    expect(log.following).toBe(true);
-    expect(state.top).toBe(1060);
   });
 
   /** Items 100px apart. */
@@ -324,70 +295,88 @@ describe("mc-table-log", () => {
       const items = [...(this.closest(".list")?.querySelectorAll(".heading, .row") ?? [])];
       return Math.max(items.indexOf(this), 0) * 100;
     });
+  /** Rows `to - 1` down to `from`, the newest first. */
   const make = (from: number, to: number) => [
-    group("a", ...Array.from({ length: to - from }, (_, index) => row(`${from + index}`))),
+    group("a", ...Array.from({ length: to - from }, (_, index) => row(`${to - 1 - index}`))),
   ];
 
-  it("keeps the reader's place when old rows are trimmed", async () => {
+  it("keeps the reader's place when rows come in above it and old ones are trimmed", async () => {
     laidOut();
     const log = await mounted(make(0, 10));
-    // Row 3 is the fifth item (after the heading): 60px of the list's top above it.
+    // Row 7 is the fourth item (after the heading), 40px of it scrolled past.
     const state = scrolled(log, 340);
     log.scroller!.dispatchEvent(new Event("scroll"));
     log.groups = make(2, 12);
     await log.updateComplete;
-    expect(state.top).toBe(140);
+    expect(state.top).toBe(540);
   });
 
-  it("goes to the next row left when the row being read was trimmed, and to the newest when all from it on were undone", async () => {
+  it("goes to the newest row when the move being read was undone, and to the foot when it was trimmed", async () => {
     laidOut();
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(100);
     const log = await mounted(make(0, 10));
     const state = scrolled(log, 340);
     log.scroller!.dispatchEvent(new Event("scroll"));
-    log.groups = make(5, 12);
+    // Row 7 is the first in view: pressing its undo takes it and everything after it away.
+    log.groups = make(0, 7);
     await log.updateComplete;
-    expect(state.top).toBe(100);
-    log.scroller!.dispatchEvent(new Event("scroll"));
-    // Row 5 is the first in view: pressing its undo takes it and everything after it away.
-    log.groups = [group("old", row("4"))];
-    state.height = 200;
-    await log.updateComplete;
-    expect(state.top).toBe(200);
+    expect(state.top).toBe(0);
     expect(log.following).toBe(true);
+    state.top = 500;
+    log.scroller!.dispatchEvent(new Event("scroll"));
+    log.groups = make(6, 20);
+    await log.updateComplete;
+    expect(state.top).toBe(1000);
   });
 
-  it("counts the rows below the view on its chip", async () => {
+  it("counts the rows above the view on its chip", async () => {
     laidOut();
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(100);
     const log = await mounted(make(0, 10));
-    // The heading and rows 0 to 3 are in view or begun.
-    scrolled(log, 240);
+    // The heading and three rows are above; the fourth has begun to leave.
+    scrolled(log, 440);
     log.scroller!.dispatchEvent(new Event("scroll"));
     await log.updateComplete;
-    expect(one(log, ".newer").textContent!.trim()).toBe("6 newer");
+    expect(one(log, ".newer").textContent!.trim()).toBe("3 newer");
   });
 
   it("lands on the newest row when the filter changes", async () => {
     const log = await mounted([group("a", row("1", { kinds: ["damage"] }), row("2", { kinds: ["damage"] }))]);
-    const state = scrolled(log, 0);
+    const state = scrolled(log, 500);
     log.scroller!.dispatchEvent(new Event("scroll"));
     await choose(log, "damage");
-    expect(state.top).toBe(1000);
+    expect(state.top).toBe(0);
     expect(log.following).toBe(true);
+  });
+
+  it("glides the rows already there down under new ones, but not from more than a view away", async () => {
+    laidOut();
+    const log = await mounted(make(0, 5));
+    scrolled(log, 0);
+    const list = one(log, ".list");
+    log.groups = make(0, 7);
+    await log.updateComplete;
+    expect(list.classList.contains("push")).toBe(true);
+    expect(list.style.getPropertyValue("--table-log-push")).toBe("-200px");
+    list.classList.remove("push");
+    log.groups = make(0, 10);
+    await log.updateComplete;
+    expect(list.classList.contains("push")).toBe(false);
   });
 
   const entering = (log: Log): string[] => all(log, ".row.enter").map((each) => each.dataset.id!);
   const delays = (log: Log): string[] =>
     all(log, ".row.enter").map((each) => each.style.getPropertyValue("--table-log-delay"));
 
-  it("slides in only appended rows, staggered to a limit, and takes the class off again", async () => {
+  it("slides in only new rows, the oldest first, staggered to a limit, and takes the class off again", async () => {
     vi.useFakeTimers();
     const rows = Array.from({ length: 9 }, (_, index) => row(`${index}`));
     const log = await mounted([group("a", rows[0]!)]);
     expect(entering(log)).toEqual([]);
-    log.groups = [group("a", ...rows)];
+    log.groups = [group("a", ...rows.toReversed())];
     await log.updateComplete;
-    expect(entering(log)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8"]);
-    expect(delays(log)).toEqual(["0ms", "40ms", "80ms", "120ms", "160ms", "200ms", "200ms", "200ms"]);
+    expect(entering(log)).toEqual(["8", "7", "6", "5", "4", "3", "2", "1"]);
+    expect(delays(log)).toEqual(["200ms", "200ms", "200ms", "160ms", "120ms", "80ms", "40ms", "0ms"]);
     vi.advanceTimersByTime(1000);
     expect(entering(log)).toEqual([]);
   });
@@ -395,12 +384,12 @@ describe("mc-table-log", () => {
   it("does not move for a filter, another language, a taken-back move, or with still", async () => {
     const one_ = row("1", { kinds: ["damage"], amount: amount("-1") });
     const two = row("2", { kinds: ["damage"] });
-    const log = await mounted([group("a", one_, two)]);
+    const log = await mounted([group("a", two, one_)]);
     await choose(log, "damage");
     await choose(log, "all");
     expect(entering(log)).toEqual([]);
     log.words = { ...words, heading: "Registro" };
-    log.groups = [group("a", one_, two, row("3"))];
+    log.groups = [group("a", row("3"), two, one_)];
     await log.updateComplete;
     expect(entering(log)).toEqual([]);
     // The newest rows are gone: a move was taken back.
@@ -408,14 +397,14 @@ describe("mc-table-log", () => {
     await log.updateComplete;
     expect(entering(log)).toEqual([]);
     log.still = true;
-    log.groups = [group("a", one_, row("9"))];
+    log.groups = [group("a", row("9"), one_)];
     await log.updateComplete;
     expect(entering(log)).toEqual([]);
   });
 
   it("slides in an attack's result, which takes the place of the rows that led to it", async () => {
-    const log = await mounted([group("a", row("1"), row("start"), row("boost"))]);
-    log.groups = [group("a", row("1"), full("result"))];
+    const log = await mounted([group("a", row("boost"), row("start"), row("1"))]);
+    log.groups = [group("a", full("result"), row("1"))];
     await log.updateComplete;
     expect(entering(log)).toEqual(["result"]);
   });
@@ -423,7 +412,7 @@ describe("mc-table-log", () => {
   it("still slides when the client hands equal words anew, and pops a changed number without sliding", async () => {
     const log = await mounted([group("a", row("1", { amount: amount("-1") }))]);
     log.words = { ...words };
-    log.groups = [group("a", row("1", { amount: amount("-2") }), row("2"))];
+    log.groups = [group("a", row("2"), row("1", { amount: amount("-2") }))];
     await log.updateComplete;
     expect(entering(log)).toEqual(["2"]);
     expect(one(log, '.row[data-id="1"] .amount').classList.contains("pop")).toBe(true);

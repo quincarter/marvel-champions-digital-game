@@ -203,7 +203,7 @@ describe("the log's key and line under a decision (issue #1514)", () => {
 
 describe("peekLogPress: the log's card names beside a peeking decision (#1516)", () => {
   const at = (intent: string, over: Partial<Parameters<typeof peekLogPress>[0]> = {}) =>
-    peekLogPress({ peeking: true, logOpen: true, bannerFocused: false, marked: true, intent, ...over });
+    peekLogPress({ peeking: true, logOpen: true, bannerFocused: false, marked: true, rows: false, intent, ...over });
 
   it("left and right step the marked name, Enter / A opens it, while no banner control is focused", () => {
     expect(at("left")).toBe("stepCue");
@@ -228,6 +228,14 @@ describe("peekLogPress: the log's card names beside a peeking decision (#1516)",
       expect(at("left", { bannerFocused: true, marked })).toBe("sheet");
       expect(at("right", { bannerFocused: true, marked })).toBe("sheet");
       expect(at("activate", { bannerFocused: true, marked })).toBe("sheet");
+    }
+  });
+
+  it("up and down step the rows of the new tables' log, marking the newest first", () => {
+    for (const intent of ["up", "down"]) {
+      expect(at(intent, { rows: true })).toBe("stepRow");
+      expect(at(intent, { rows: true, marked: false })).toBe("markCue");
+      expect(at(intent, { rows: true, bannerFocused: true })).toBe("sheet");
     }
   });
 

@@ -195,11 +195,6 @@ export class LogPanel {
     return this.#region?.element.inspectCued() ?? false;
   }
 
-  /** Presses whatever is marked, a filter included, for a screen whose activate press is the close button's. */
-  pressMarked(): boolean {
-    return this.#rect !== null && (this.#region?.element.inspectCued() ?? false);
-  }
-
   /**
    * The controller's activate press on the log: the "newer" chip while it shows, else the marked card name. Rows have
    * buttons of their own to press while reading back, so there the mark comes first.

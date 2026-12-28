@@ -414,6 +414,7 @@ import { sideMarkPlace, type Point } from "../view/side-panel-layout.js";
 import { LogPanel, logCardInspect } from "./board/log.js";
 import { logDockRect, logDockWidthFor, logTickerOf, logTypeFor } from "../view/log-dock.js";
 import { undoLinesOf } from "../view/table-log.js";
+import { commandPoints } from "../view/resumed-log.js";
 import { TEAM_UP_ART, teamUpArtFor } from "../art/team-up-art.js";
 import { evidenceInputOf } from "../view/evidence-model.js";
 import type { PileViewData } from "./pile-view.js";
@@ -665,6 +666,10 @@ export class BoardScene extends Phaser.Scene {
    * what the right stick scrolls and what the ring is drawn round. Any move of the board's own focus ends it.
    */
   #logFocused = false;
+  /** The open log covers the whole table, which then has nothing in sight to focus or press. */
+  #logWhole = false;
+  /** Whether a decision had stepped aside for its banner at the last draw. */
+  #drawnPeeking = false;
   /** A decision sheet peeking beside the open log has its controller: its card names stay marked (issue #1516). */
   #decisionLogCue = false;
   /** The game log is open: docked beside the table, or in the table's place on a small screen (`view/log-dock.ts`). */
@@ -1071,6 +1076,8 @@ export class BoardScene extends Phaser.Scene {
       })
     )
       this.#draw();
+    // A decision stepped aside for the open log, or came back: the log makes room for its banner, or has the screen.
+    if (this.#model && this.#logOpen && choicePeeking() !== this.#drawnPeeking) this.#draw();
     this.#swap.update();
     this.#motion.loose.tick();
     this.#aim?.tick();
@@ -2115,15 +2122,28 @@ export class BoardScene extends Phaser.Scene {
           : { before: state.resumedHistory, phase: [] as readonly GameEvent[], endOfTurn: null };
         const phase = eventsForBlindLog(parts.phase, blind);
         const latest = eventsForBlindLog(state.lastEvents, blind);
+        const before = eventsForBlindLog(parts.before, blind);
+        // Undo reaches back past the reload, so the log is kept as it was at each command it can go back to.
+        const points = commandPoints(
+          before.length + phase.length + latest.length,
+          state.commandTrail.map(({ events }) => eventsForBlindLog(events, blind)),
+        );
+        const cardHistory = this.#cardHistory;
+        const keep = (log: LogState, at: number): void => {
+          for (const { version, start, refill } of points)
+            if (start === at) this.#logAt.set(version, { log, cardHistory, refill });
+        };
         this.#log = appendEvents(
           this.#log,
-          eventsForBlindLog(parts.before, blind),
+          before,
           state.game,
           state.perspectiveId,
           gameDeps(),
           undefined,
           undefined,
           [...phase, ...latest],
+          points.map(({ start }) => start),
+          keep,
         );
         if (seed) resumedPhase = { seed, logBefore: this.#log, endOfTurn: parts.endOfTurn };
         this.#log = appendEvents(
@@ -2135,6 +2155,8 @@ export class BoardScene extends Phaser.Scene {
           undefined,
           undefined,
           latest,
+          points.map(({ start }) => start - before.length),
+          (log, at) => keep(log, at + before.length),
         );
       }
       const latest = eventsForBlindLog(state.lastEvents, blind);
@@ -3721,8 +3743,10 @@ export class BoardScene extends Phaser.Scene {
     const sideRect = this.#sidePanelOpen()
       ? (zones.log ?? logDockRect(layout, logDockWidthFor(width, looseTableInUse())))
       : null;
-    // The new tables' log takes a small screen whole, under the bar, as they draw it (#659); a replay keeps its controls.
-    const wholeScreen = layout.looseCards && layout.smallScreen && !this.#replay;
+    // The new tables' log takes a small screen whole, under the bar, as they draw it (#659). A replay keeps its
+    // controls, and a decision that stepped aside for the log keeps its banner under it (`update` hears it do so).
+    this.#drawnPeeking = choicePeeking();
+    const wholeScreen = layout.looseCards === true && layout.smallScreen && !this.#replay && !this.#drawnPeeking;
     const barFoot = layout.zones.chrome.y + layout.zones.chrome.height;
     const logRect =
       !this.#logOpen || !sideRect
@@ -3730,6 +3754,7 @@ export class BoardScene extends Phaser.Scene {
         : wholeScreen
           ? { x: 0, y: barFoot, width, height: height - barFoot }
           : sideRect;
+    this.#logWhole = wholeScreen && logRect !== null;
     if (logRect) {
       this.#logPanel.draw(this, logRect, this.#tableLog(), {
         type: logTypeFor(layout.formFactor),
@@ -4736,13 +4761,21 @@ export class BoardScene extends Phaser.Scene {
         return;
       }
     }
+    // Over the whole table, the log has every press until it is shut.
+    const inWholeLog = this.#logWhole && this.#focusRegion === "board";
+    if (inWholeLog && !this.#logFocused) {
+      this.#logFocused = true;
+      this.#drawFocusRing();
+    }
     switch (intent) {
       case "next":
         if (this.#focusRegion === "guide") this.#moveGuideFocus(1);
+        else if (inWholeLog) this.#logPanel.moveCueRow(1);
         else this.#moveFocus(1);
         break;
       case "previous":
         if (this.#focusRegion === "guide") this.#moveGuideFocus(-1);
+        else if (inWholeLog) this.#logPanel.moveCueRow(-1);
         else this.#moveFocus(-1);
         break;
       case "up":
@@ -4753,11 +4786,11 @@ export class BoardScene extends Phaser.Scene {
         if (this.#focusRegion === "guide") this.#moveGuideFocus(linearIntent(intent) === "next" ? 1 : -1);
         // With the log focused, left and right step the marked card name (issue #1340); past either end they leave.
         else if (this.#logFocused && (intent === "left" || intent === "right")) {
-          if (!this.#logPanel.moveCue(intent === "left" ? -1 : 1)) this.#moveFocusToward(intent);
+          if (!this.#logPanel.moveCue(intent === "left" ? -1 : 1) && !inWholeLog) this.#moveFocusToward(intent);
         }
         // On the new tables' log, up and down step from row to row; past either end they leave.
         else if (this.#logFocused && this.#logPanel.moveCueRow(intent === "up" ? -1 : 1)) break;
-        else this.#moveFocusToward(intent);
+        else if (!inWholeLog) this.#moveFocusToward(intent);
         break;
       case "activate":
         if (this.#focusRegion === "guide") this.#activateGuideFocus();
@@ -4999,9 +5032,15 @@ export class BoardScene extends Phaser.Scene {
     return this.#logOpen && this.#logPanel.moveCue(step);
   }
 
+  /** Up / down from there, on the new tables' log: the mark steps to the row above or below (true when it moved). */
+  moveLogCueRow(step: 1 | -1): boolean {
+    return this.#logOpen && this.#logPanel.moveCueRow(step);
+  }
+
   /**
    * Enter / A (`activate`) or Inspect / Y from a decision peeking beside the open log, as on a focused log: A takes the
-   * "newer" chip while it shows, else opens the marked card name; Inspect only opens it. False when neither happened.
+   * "newer" chip while it shows, else opens the marked card name; Inspect only opens it. On the new tables A presses the
+   * marked control, a row's undo included, and takes the chip when none is marked. False when nothing happened.
    */
   pressLogCue(activate: boolean): boolean {
     if (!this.#logOpen) return false;
@@ -7821,7 +7860,7 @@ export class BoardScene extends Phaser.Scene {
   /**
    * The log moments Pause's "Jump to a moment" can rewind to, by log line id: for each point Undo could reach this
    * turn (`BoardController.undoTargets`), the last line the log had at that point. Going back to it is pressing Undo
-   * that many times. A point whose log is not on record (from before a reload), or whose last line is the newest
+   * that many times. A point whose log is not on record, or whose last line is the newest
    * line now, is left out; two points that end on the same line keep the nearer one.
    */
   undoMoments(): ReadonlyMap<string, number> {

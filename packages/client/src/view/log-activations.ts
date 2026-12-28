@@ -2,9 +2,10 @@
  * Which enemy attack or scheme each log line belongs to, for the new tables' log (#659), which tells one as a single row.
  * Followed through the engine's own events: an activation runs from its `enemyAttack` / `enemyScheme` beginning to its
  * end. Others may begin meanwhile and wait for it (a quickstrike minion put into play by an interrupt attacks after the
- * villain's attack, RRG 1.8 "Activation", p. 6), so each event goes to its own enemy's activation. Its damage or threat lands between its result (`attackResolved`, `schemeResolved`)
- * and what it goes on to trigger (`characterAttacked`, the placement's end). Plain data, kept in `LogState`, since a
- * choice in the middle of an attack splits it over several commands.
+ * villain's attack, RRG 1.8 "Activation", p. 6), so each event goes to its own enemy's activation. Its damage or threat
+ * lands between its result (`attackResolved`, `schemeResolved`) and what it goes on to trigger (`characterAttacked`,
+ * the placement's end). Plain data, kept in `LogState`, since a choice in the middle of an attack splits it over
+ * several commands.
  */
 import type { GameEvent, InstanceId } from "@mc/engine";
 

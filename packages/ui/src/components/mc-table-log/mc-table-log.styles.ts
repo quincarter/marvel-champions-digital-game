@@ -16,8 +16,6 @@ export const McTableLogStyles = css`
     border-left: 4px solid var(--mc-line-ink);
     box-shadow: -18px 0 40px color-mix(in srgb, var(--mc-fill-void) 67%, transparent);
     --table-log-rule: color-mix(in srgb, var(--mc-line-ink) 13%, var(--mc-fill-paper));
-    --table-log-heal: #2f9e63;
-    --table-log-threat-down: #2471b8;
     --table-log-enter: 220ms;
     --table-log-pop: 160ms;
     /* Room round a row for its rings: a row the browser may skip clips what is drawn past its box. */
@@ -235,14 +233,14 @@ export const McTableLogStyles = css`
     background: var(--mc-fill-red);
   }
   .amount[data-kind="heal"] {
-    background: var(--table-log-heal);
+    background: var(--mc-fill-heal);
   }
   .amount[data-kind="threatUp"] {
     color: var(--mc-text-ink-on-hue);
     background: var(--mc-fill-caution);
   }
   .amount[data-kind="threatDown"] {
-    background: var(--table-log-threat-down);
+    background: var(--mc-fill-cost);
   }
   .undo {
     flex: none;
@@ -354,7 +352,7 @@ export const McTableLogStyles = css`
     outline-offset: 3px;
   }
 
-  /* Motion: transform and opacity only, so the list's layout (and following it) is the same from the first frame. */
+  /* Motion: transform and opacity only, so the list's layout is the same from the first frame. */
   .row.enter {
     content-visibility: visible;
     animation: table-log-row var(--table-log-enter) ease-out var(--table-log-delay, 0ms) backwards;
@@ -368,6 +366,9 @@ export const McTableLogStyles = css`
   }
   .amount.pop {
     animation: table-log-pop var(--table-log-pop) ease-out;
+  }
+  .list.push {
+    animation: table-log-push var(--table-log-enter) ease-out;
   }
   .list.swap {
     animation: table-log-fade var(--mc-motion-fast, 120ms) ease-out;
@@ -392,6 +393,11 @@ export const McTableLogStyles = css`
     from {
       opacity: 0;
       transform: scaleY(0.6);
+    }
+  }
+  @keyframes table-log-push {
+    from {
+      transform: translateY(var(--table-log-push));
     }
   }
   @keyframes table-log-fade {

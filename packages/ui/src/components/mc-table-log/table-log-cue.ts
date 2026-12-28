@@ -18,8 +18,8 @@ const centre = (element: Element): number => {
 };
 
 /**
- * The controller's mark (`data-cued`) over the filters and the rows' controls. By default it is on the last control
- * wholly in view; a step chooses one, kept while it stays in view (a filter always).
+ * The controller's mark (`data-cued`) over the filters and the rows' controls. By default it is on the newest
+ * row's last control wholly in view; a step chooses one, kept while it stays in view (a filter always).
  */
 export class TableLogCue {
   readonly #host: TableLogCueHost;
@@ -54,7 +54,10 @@ export class TableLogCue {
     return step < 0 ? this.#toFilters(cued) : false;
   }
 
-  /** Up (-1) or down (1): to the nearest control of the next row that way, and from the first row to the filters. */
+  /**
+   * Up (-1) or down (1): to the nearest control of the next row that way. Between the filters and the first row in view
+   * it goes to that row's last control, where the mark starts.
+   */
   vertical(step: 1 | -1): boolean {
     const cued = this.marked;
     const scroller = this.#host.scroller;
@@ -64,7 +67,7 @@ export class TableLogCue {
       if (step < 0) return false;
       const view = scroller.getBoundingClientRect();
       const first = rows.find((controls) => this.#inView(controls[0]!, view)) ?? rows[0];
-      return first ? this.#take(first[0]!) : false;
+      return first ? this.#take(first.at(-1)!) : false;
     }
     const at = rows.findIndex((controls) => controls.includes(cued));
     if (at < 0) return false;
@@ -93,9 +96,8 @@ export class TableLogCue {
     const target =
       this.#chosen ??
       this.#rows()
-        .flat()
-        .filter((control) => this.#inView(control, view))
-        .at(-1) ??
+        .map((controls) => controls.filter((control) => this.#inView(control, view)).at(-1))
+        .find((control) => control !== undefined) ??
       this.#host.pressed;
     target?.setAttribute("data-cued", "");
   }

@@ -43,7 +43,7 @@ import { heroFaceNameAt } from "./hero-names.js";
 import { cardName, faceUpName, optionLabelOf, playerName, seatName } from "./names.js";
 import { faceVisible } from "./visibility.js";
 import { adjustmentText } from "./manual-adjust-model.js";
-import { factsOf, headingAfter, type LogFacts } from "./log-facts.js";
+import { factsOf, headingAfter, thwartsAfter, type LogFacts, type OpenThwart } from "./log-facts.js";
 import { cardMentionsOf, type LogCardMention } from "./log-card-mentions.js";
 import {
   ENGLISH,
@@ -178,6 +178,8 @@ export interface LogState {
   readonly heading?: string;
   /** The enemy attacks and schemes under way, whose lines the new tables' log tells as one row. */
   readonly activations?: ActivationState;
+  /** The thwarts under way: a choice in the middle of one puts its threat in a later command. */
+  readonly thwarts?: readonly OpenThwart[];
   readonly lines: readonly LogEntry[];
   /** Beats so far in the current round, for the `R3.5` reference. */
   readonly round: number;
@@ -295,6 +297,12 @@ export function appendEvents(
    * phase words the game before the phase first): not given lines here, only read to name a card as it was (#1655).
    */
   after: readonly GameEvent[] = [],
+  /**
+   * Places in `events` (an event's index) to keep the log of as well, handed to `keep` in order: a resumed game's whole
+   * history comes at once, and Undo can go back to any command in it.
+   */
+  points: readonly number[] = [],
+  keep: (log: LogState, point: number) => void = () => {},
 ): LogState {
   const known = after.length > 0 ? [...events, ...after] : events;
   let round = log.round;
@@ -302,10 +310,18 @@ export function appendEvents(
   let nextId = log.nextId;
   let heading = log.heading ?? t("logLine.row.setup");
   let activations = log.activations ?? NO_ACTIVATIONS;
+  let thwarts = log.thwarts ?? [];
   /** What the attacks and schemes that landed in these events came to. */
   const came = new Map<string, ActivationOutcome>();
   /** The new lines, made once the loop is done: their fields, their words and the event each says. */
-  const fresh: { fields: LineFields; words: string; at: number; heading: string; of?: string }[] = [];
+  const fresh: {
+    fields: LineFields;
+    words: string;
+    at: number;
+    heading: string;
+    thwarts: readonly OpenThwart[];
+    of?: string;
+  }[] = [];
   let previous: GameEvent | undefined;
   // Cards a surge dealt that have not been revealed since, kept in event order as the loop runs: a deal from any other
   // source clears the mark (encounter instance ids survive the deck reset), and a reveal uses it up.
@@ -318,7 +334,24 @@ export function appendEvents(
     if (j >= 0) dealtBefore.splice(j, 1);
   };
 
+  /** The log so far, all but its lines: `made` of the new ones. */
+  const soFar = () => ({
+    made: fresh.length,
+    fields: {
+      round,
+      beat,
+      nextId,
+      heading,
+      activations,
+      thwarts,
+      surgeDealt: surgeDealt.slice(-40),
+      dealtBefore: dealtBefore.slice(-40),
+    },
+  });
+  const kept: { readonly point: number; readonly at: ReturnType<typeof soFar> }[] = [];
+
   for (const [at, event] of events.entries()) {
+    if (points.includes(at)) kept.push({ point: at, at: soFar() });
     if (event.type === "encounterCardDealt") {
       unmark(event.instanceId);
       if (event.source === "surge") surgeDealt.push(event.instanceId);
@@ -338,6 +371,7 @@ export function appendEvents(
     heading = headingAfter(event, heading, round, state, perspectiveId);
     const followed = followActivations(activations, event);
     activations = followed.state;
+    thwarts = thwartsAfter(thwarts, event);
     if (followed.outcome) came.set(followed.outcome.of, followed.outcome.came);
     // A card moving into a scenario area only reads as a *redirect* ("instead of a discard pile") when it actually
     // was on its way to one: `leavePlay` emits `cardDiscardedFromPlay` right before the `cardMoved` it redirects
@@ -370,6 +404,7 @@ export function appendEvents(
       words: described.text,
       at,
       heading,
+      thwarts,
       ...(followed.of !== undefined ? { of: followed.of } : {}),
     });
   }
@@ -390,7 +425,9 @@ export function appendEvents(
           at: line.at,
           heading: line.heading,
           ...(line.of !== undefined ? { of: line.of } : {}),
+          thwarts: line.thwarts,
           card: cardNamer(event, state, undefined, { events: known, at: line.at }),
+          shownThen: (id) => shownThen(id, event, state, { events: known, at: line.at }),
         })
       : null;
     lines.push({
@@ -401,16 +438,11 @@ export function appendEvents(
     });
   });
 
-  return {
-    lines: came.size > 0 ? lines.map((line) => withOutcome(line, came)) : lines,
-    round,
-    beat,
-    nextId,
-    heading,
-    activations,
-    surgeDealt: surgeDealt.slice(-40),
-    dealtBefore: dealtBefore.slice(-40),
-  };
+  const told = came.size > 0 ? lines.map((line) => withOutcome(line, came)) : lines;
+  for (const { point, at } of kept) {
+    keep({ lines: told.slice(0, Math.max(0, log.lines.length + at.made - dropped)), ...at.fields }, point);
+  }
+  return { lines: told, ...soFar().fields };
 }
 
 /**
@@ -498,6 +530,8 @@ function swappedOutName(state: GameState, id: InstanceId, event: GameEvent, burs
   return null;
 }
 
+type AnyCardId = Parameters<typeof getCard>[1];
+
 /** A facedown card's role, for a line about it before a later event in the command took it out of play (#291). */
 function hiddenThenName(id: InstanceId, burst: Burst | undefined): string | null {
   const role = burst ? facedownUntilLater(burst.events, burst.at, id) : null;
@@ -505,18 +539,17 @@ function hiddenThenName(id: InstanceId, burst: Burst | undefined): string | null
 }
 
 /**
- * The printed name of a card that went back into its owner's separate deck in this command instead of leaving play
- * (Daredevil's Sense upgrades): it was faceup in play a moment ago, so the lines about it
- * name it, though by the end of the command it sits hidden in the deck ("a facedown card", issue #782's log).
+ * A card that went back into its owner's separate deck in this command instead of leaving play (Daredevil's Sense
+ * upgrades): it was faceup in play a moment ago, so the lines about it name it, though by the end of the command it sits hidden in the deck ("a facedown card", issue #782's log).
  */
-function returnedName(id: InstanceId, event: GameEvent, state: GameState, burst: Burst | undefined): string | null {
+function returnedCard(id: InstanceId, event: GameEvent, burst: Burst | undefined): AnyCardId | null {
   const returned = [event, ...(burst?.events ?? [])].find(
     (candidate): candidate is Extract<GameEvent, { type: "returnedToSeparateDeck" }> =>
       // `replaced`: it left play (`landedInSeparateDeck`), so the table saw it faceup. A return without it is a move
       // from anywhere, a hidden zone included (an eliminated player's dealt encounter cards), and stays unnamed.
       candidate.type === "returnedToSeparateDeck" && candidate.instanceId === id && candidate.replaced === true,
   );
-  return returned ? (printedName(state, returned.cardId) ?? null) : null;
+  return returned?.cardId ?? null;
 }
 
 /** The command's whole event list and where `event` sits in it: a few lines read the events around them. */
@@ -554,15 +587,20 @@ function cardNamer(
   faceNames: ReadonlyMap<InstanceId, string> | undefined,
   burst: Burst | undefined,
 ): (id: InstanceId) => string {
+  const named = (cardId: AnyCardId | null): string | null => cardId && cardIdName(state, cardId);
   return (id) =>
     faceNames?.get(id) ??
     hiddenThenName(id, burst) ??
     swappedOutName(state, id, event, burst) ??
-    returnedName(id, event, state, burst) ??
-    openThenName(id, state, burst) ??
+    named(returnedCard(id, event, burst)) ??
+    named(openThenCard(id, state, burst)) ??
     faceNameAsOf(state, id, burst) ??
     shownName(state, id);
 }
+
+/** The card a line names though it is hidden by now, for its picture; null for one the table had not seen. */
+const shownThen = (id: InstanceId, event: GameEvent, state: GameState, burst: Burst): AnyCardId | null =>
+  hiddenThenName(id, burst) === null ? (returnedCard(id, event, burst) ?? openThenCard(id, state, burst)) : null;
 
 /**
  * The face a card showed when this happened, if the command changed it since (`log-face-then.ts`): the threat came off
@@ -3065,7 +3103,7 @@ function leftPlayJustBefore(burst: Burst, at: number, id: InstanceId): boolean {
 const FACEDOWN_CAPABLE: ReadonlySet<string> = new Set(["scenarioArea", "attachment"]);
 
 /**
- * The name of a card that was faceup at the moment of the event being described, though the state after the command
+ * The card that was faceup at the moment of the event being described, though the state after the command
  * holds it hidden (dealt facedown on defeat, shuffled back into the encounter deck after a reveal, discarded from the
  * deck and then reset into it; issue #1006 section 1.2). Read from the command's own events: the nearest reveal or move
  * of the card at or before the event says where it was then (none: the first move after it says where it came from). A
@@ -3073,7 +3111,7 @@ const FACEDOWN_CAPABLE: ReadonlySet<string> = new Set(["scenarioArea", "attachme
  * looked up, so every card that reads fine keeps its name. A card in play facedown by the end of the command (Mitigated
  * Threat, discarded and then put into play as a facedown minion; #1655) is looked up only before it went facedown.
  */
-function openThenName(id: InstanceId, state: GameState, burst: Burst | undefined): string | null {
+function openThenCard(id: InstanceId, state: GameState, burst: Burst | undefined): AnyCardId | null {
   if (!burst) return null;
   const instance = state.instances[id];
   if (!instance || faceVisible(state, id)) return null;
@@ -3082,9 +3120,8 @@ function openThenName(id: InstanceId, state: GameState, burst: Burst | undefined
   let entered = false;
   for (let i = Math.min(burst.at, burst.events.length - 1); i >= 0; i--) {
     const earlier = burst.events[i]!;
-    if (earlier.type === "encounterCardRevealed" && earlier.instanceId === id) return cardIdName(state, earlier.cardId);
-    if (!entered && earlier.type === "cardFlippedToOtherFace" && earlier.instanceId === id)
-      return cardIdName(state, earlier.to);
+    if (earlier.type === "encounterCardRevealed" && earlier.instanceId === id) return earlier.cardId;
+    if (!entered && earlier.type === "cardFlippedToOtherFace" && earlier.instanceId === id) return earlier.to;
     // A card turned facedown in play, or played from a hand (an Ultron Drone is a player card in play facedown), is
     // not one the table has seen.
     if (
@@ -3118,7 +3155,7 @@ function openThenName(id: InstanceId, state: GameState, burst: Burst | undefined
         continue;
       }
       return OPEN_ZONES.has(earlier.to.kind) && !(earlier.to.kind === "playArea" && earlier.from.kind === "hand")
-        ? cardIdName(state, earlier.cardId)
+        ? earlier.cardId
         : null;
     }
   }
@@ -3127,14 +3164,14 @@ function openThenName(id: InstanceId, state: GameState, burst: Burst | undefined
     // Facedown until this: what it is was not known yet.
     if (later.type === "cardTurnedFaceup" && later.instanceId === id) return null;
     // It was another card until this (a Holding Cell that opens into the ally inside).
-    if (later.type === "cardFlippedToOtherFace" && later.instanceId === id) return cardIdName(state, later.from);
+    if (later.type === "cardFlippedToOtherFace" && later.instanceId === id) return later.from;
     if (later.type === "cardMoved" && later.instanceId === id && !staysInPlay(later)) {
       // The engine says it was faceup until this move (Universal Weapon, shuffled away by its own ability; #1655).
-      if (later.wasFaceup) return cardIdName(state, later.cardId);
+      if (later.wasFaceup) return later.cardId;
       if (FACEDOWN_CAPABLE.has(later.from.kind) || !OPEN_ZONES.has(later.from.kind)) return null;
       // A card in play may be facedown (a Drone): only a leave-play event right before its move shows it was faceup.
       if (ENTERS_PLAY.has(later.from.kind) && !leftPlayJustBefore(burst, i, id)) return null;
-      return cardIdName(state, later.cardId);
+      return later.cardId;
     }
   }
   return null;
@@ -3343,8 +3380,7 @@ function withoutCounterClause(label: string, instanceId: InstanceId, burst: Burs
 }
 
 /** A card's printed name from its id; only for cards an event has already made open to every player. */
-const cardIdName = (state: GameState, cardId: Parameters<typeof getCard>[1]): string =>
-  printedName(state, cardId) ?? t("logLine.aCard");
+const cardIdName = (state: GameState, cardId: AnyCardId): string => printedName(state, cardId) ?? t("logLine.aCard");
 
 /** A hidden pile's table name: the pile ids are scenario-defined, so only the known envelopes are dressed up. */
 const pileLabel = (pile: string): string => (pile === "aim" ? "A.I.M." : pile === "shield" ? "S.H.I.E.L.D." : pile);

@@ -1,13 +1,14 @@
 /** The new tables' log (#659): the log's lines as rows, with an attack told once and added up. */
+import type { GameEvent, GameState, InstanceId, PlayerId } from "@mc/engine";
 import { beforeAll, describe, expect, it } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
 import type { LogFacts, LogRole, LogTerm } from "./log-facts.js";
-import { appendEvents, emptyLog, type LogEntry, type LogState } from "./log-lines.js";
+import { appendEvents, emptyLog, withSeedLine, type LogEntry, type LogState } from "./log-lines.js";
 import { logWithShownBeats } from "./log-dock.js";
 import { shownLine } from "./log-words.js";
-import { tableLogOf, undoLinesOf, type LogRow } from "./table-log.js";
+import { draftsOf, tableLogOf, undoLinesOf, type LogRow } from "./table-log.js";
 
 /** Damage and threat, by the kind of amount a row shows them as. */
 interface Dealt {
@@ -67,7 +68,11 @@ async function played(
 
 const rhinoGame = async () => (await played("rhino", ["core-spider-man-justice"])).logs;
 
-const rowsOf = (log: Pick<LogState, "lines">): readonly LogRow[] => tableLogOf(log).flatMap((group) => group.rows);
+/** Every row in the order it was played: the log itself shows the newest first. */
+const rowsOf = (log: Pick<LogState, "lines">): readonly LogRow[] =>
+  tableLogOf(log)
+    .flatMap((group) => group.rows)
+    .reverse();
 const sumText = (row: LogRow | undefined): readonly string[] =>
   row?.sum ? [...row.sum.rows, row.sum.total].map((line) => `${line.label} ${line.value}`) : [];
 
@@ -97,12 +102,15 @@ describe("a real game against Rhino", () => {
   });
   const log = (): LogState => logs.at(-1)!;
 
-  it("groups the rows under each part of the round, in the order they were played", () => {
-    expect(
-      tableLogOf(log())
-        .slice(0, 4)
-        .map((group) => group.heading),
-    ).toEqual(["Round 1: your turn", "Round 1: villain phase", "Round 2: your turn", "Round 2: villain phase"]);
+  it("groups the rows under each part of the round, the newest part and its newest row on top", () => {
+    const groups = tableLogOf(log());
+    expect(groups.slice(-4).map((group) => group.heading)).toEqual([
+      "Round 2: villain phase",
+      "Round 2: your turn",
+      "Round 1: villain phase",
+      "Round 1: your turn",
+    ]);
+    expect(groups.at(-4)!.rows.at(-1)!.text).toMatch(/^The Break-In! grew to/);
   });
 
   it("tells an attack once, with its boost card named and the sum ending in the damage taken", () => {
@@ -136,9 +144,11 @@ describe("a real game against Rhino", () => {
   });
 
   it("loses no line: each is a row, a heading, or told by the row that takes it in", () => {
-    const alone = (line: LogEntry): boolean => line.facts?.role === undefined;
-    const ids = new Set(rowsOf(log()).map((row) => row.id));
-    expect(log().lines.filter((line) => alone(line) && !ids.has(line.id))).toEqual([]);
+    const drafts = draftsOf(log().lines);
+    const told = drafts.flatMap((draft) => [...draft.above, ...draft.entries]).map((line) => line.id);
+    expect(new Set(told).size).toBe(told.length);
+    const lost = log().lines.filter((line) => !told.includes(line.id) && line.facts?.role?.is !== "heading");
+    expect(lost).toEqual([]);
   });
 
   it("pictures only the back of a facedown card", () => {
@@ -170,6 +180,81 @@ describe("a real game against Rhino", () => {
       ["Rhino attacks you", expect.objectContaining({ cardId: "01094" })],
       ["You did not defend", expect.objectContaining({ cardId: "01001a" })],
     ]);
+  });
+});
+
+describe("a line read from the events around it", () => {
+  let state: GameState;
+  let me: PlayerId;
+  beforeAll(async () => {
+    const store = new SessionStore(new LocalEngineHost());
+    await store.start({
+      scenarioId: "rhino",
+      difficulty: "standard",
+      players: [{ starterDeckId: "core-spider-man-justice" }],
+      seed: 3,
+    });
+    state = store.state.game!;
+    me = state.players[0]!.playerId;
+  }, 60_000);
+  const after = (log: LogState, ...events: readonly object[]): LogState =>
+    appendEvents(log, events as readonly GameEvent[], state, me, POOL_DEPS);
+
+  it("puts the seed under the setup, with what the setup did", () => {
+    const seat = state.players[0]!;
+    const log = after(withSeedLine(emptyLog(), 3), {
+      type: "damageHealed",
+      targetInstanceId: seat.identity.instanceId,
+      amount: 1,
+    });
+    expect(tableLogOf(log).map((group) => [group.heading, group.rows.length])).toEqual([["Setup", 2]]);
+  });
+
+  it("still says you thwarted when a choice in the middle put the threat in the next command", () => {
+    const hero = state.players[0]!.identity.instanceId;
+    const scheme = state.mainScheme.instanceId;
+    const thwart = (phase: string) => ({
+      type: "triggerEvent",
+      phase,
+      event: { kind: "thwart", thwarterInstanceId: hero, schemeInstanceId: scheme, playerId: me, basic: true },
+    });
+    const removed = { type: "threatRemoved", schemeInstanceId: scheme, sourceInstanceId: hero, amount: 1 };
+    const log = after(after(after(emptyLog(), thwart("initiated")), removed), thwart("resolved"), removed);
+    expect(rowsOf(log).map((row) => row.text)).toEqual([
+      "You thwarted The Break-In!",
+      "You took threat off The Break-In!",
+    ]);
+  });
+
+  it("keeps the picture of a card it names that went back into a deck, and none for one nobody saw", () => {
+    const [deckId, pile] = Object.entries(state.encounterDecks)[0]!;
+    const [shown, unseen] = pile.deck as [InstanceId, InstanceId];
+    const revealed = {
+      type: "encounterCardRevealed",
+      playerId: me,
+      instanceId: shown,
+      cardId: state.instances[shown]!.cardId,
+    };
+    const back = {
+      type: "cardMoved",
+      instanceId: shown,
+      cardId: revealed.cardId,
+      from: { kind: "encounterDiscard", deckId },
+      to: { kind: "encounterDeck", deckId },
+    };
+    const [row] = rowsOf(after(emptyLog(), revealed, back));
+    expect(row?.picture).toEqual({ cardId: revealed.cardId });
+    const healed = { type: "damageHealed", targetInstanceId: unseen, amount: 1 };
+    const [hidden] = rowsOf(after(emptyLog(), healed));
+    expect(hidden).toMatchObject({ picture: null });
+  });
+
+  it("lists a card discarded from a hand under Cards", () => {
+    const seat = state.players[0]!;
+    const card = seat.hand[0]!;
+    const cardId = state.instances[card]!.cardId;
+    const log = after(emptyLog(), { type: "cardDiscardedFromHand", playerId: me, instanceId: card, cardId });
+    expect(rowsOf(log)[0]?.kinds).toContain("cards");
   });
 });
 
@@ -271,7 +356,7 @@ describe("adding an attack up", () => {
       "Rhino schemes.",
       {
         is: "scheme",
-        sch: term("Rhino scheme", 1),
+        sch: [term("Rhino scheme", 1)],
         boost: 2,
         placed: 3,
         came: { landed: 1, elsewhere: 0, prevented: 1 },

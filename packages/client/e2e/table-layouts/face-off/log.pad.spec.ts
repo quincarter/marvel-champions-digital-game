@@ -20,7 +20,10 @@ test("a controller opens the log, walks it and goes back to a move", async ({ pa
   await settle(page);
 
   const marked = () =>
-    log.evaluate((element) => (element as HTMLElement & { cuedCard: HTMLElement | null }).cuedCard?.dataset.stop ?? "");
+    log.evaluate((element) => {
+      const { cuedCard } = element as HTMLElement & { cuedCard: HTMLElement | null };
+      return cuedCard?.dataset.stop ?? cuedCard?.dataset.card ?? "";
+    });
   // The newest move's undo is marked first.
   await expect.poll(marked).toMatch(/^undo:/);
   for (let step = 0; step < 40 && !(await marked()).startsWith("filter:"); step++) await padTap(page, PAD.up);
@@ -36,10 +39,28 @@ test("a controller opens the log, walks it and goes back to a move", async ({ pa
   await padTap(page, PAD.a);
   await expect(log.locator('[data-stop="filter:all"]')).toHaveAttribute("aria-pressed", "true");
 
-  for (let step = 0; step < 60 && !(await marked()).startsWith("undo:"); step++) await padTap(page, PAD.down);
+  // Back down on the newest row, on its undo again.
+  await padTap(page, PAD.down);
+  expect(await marked()).toMatch(/^undo:/);
   const commands = () => gameFacts<number>(page, "(s) => s.commandTrail.length");
   const before = await commands();
   await padTap(page, PAD.a);
   await waitFor(async () => ((await commands()) < before ? true : null), "the move taken back");
+
+  // On a small screen the log covers the table, so nothing under it takes the controller while it is open.
+  await padTap(page, PAD.b);
+  await log.waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 412, height: 924 });
+  await settle(page);
+  await padHold(page, PAD.view);
+  await log.waitFor({ state: "visible" });
+  await padRelease(page, PAD.view);
+  await settle(page);
+  for (const way of [PAD.down, PAD.down, PAD.right, PAD.right, PAD.down]) await padTap(page, way);
+  expect(await marked()).not.toBe("");
+  const played = await commands();
+  await padTap(page, PAD.b);
+  await log.waitFor({ state: "hidden" });
+  expect(await commands()).toBe(played);
   expect(errors).toEqual([]);
 });

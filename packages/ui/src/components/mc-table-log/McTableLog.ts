@@ -11,8 +11,8 @@ import { TableLogCue } from "./table-log-cue.js";
 import { PRESS, tableLogRow, type TableLogRowActions } from "./table-log-row.js";
 
 const FILTERS: readonly TableLogFilter[] = ["all", "damage", "threat", "cards"];
-/** How near the bottom counts as at the bottom: sub-pixel scroll positions and the scrollbar's rounding. */
-const BOTTOM_SLACK_PX = 6;
+/** How near the top counts as at the top: sub-pixel scroll positions. */
+const TOP_SLACK_PX = 6;
 
 const NO_WORDS: TableLogWords = {
   heading: "",
@@ -27,7 +27,7 @@ const NO_WORDS: TableLogWords = {
   statusNames: {},
 };
 
-/** The reader's place: the first heading or row in view, how far below the top it was, and what came after it. */
+/** The reader's place: the first heading or row in view, how far below the top it was, and what is under it. */
 interface Place {
   readonly offset: number;
   readonly keys: readonly string[];
@@ -36,11 +36,12 @@ interface Place {
 /**
  * # Table log
  * The game log of the table layouts (issue #659): a title and a close button, four filters, then every beat of the game
- * under its round's heading, each with a picture, its words, the number it moved and, where it can be taken back, an undo
- * button. It follows the newest row while the reader is at the bottom; scrolled up, an ink chip at the foot says how
- * much is below. Rows that arrive while it follows slide in. Every word comes in as a property, already translated.
+ * under its round's heading, the newest on top as drawn, each with a picture, its words, the number it moved and, where it
+ * can be taken back, an undo button. It keeps the newest row in view while the reader is at the top; scrolled down, an ink
+ * chip at the foot says how much is above. Rows that arrive at the top slide in and push the rest down. Every word comes
+ * in as a property, already translated.
  *
- * With `cue` on (a controller has the log) one control is marked `data-cued`: by default the last one wholly in view.
+ * With `cue` on (a controller has the log) one control is marked `data-cued`: by default the newest row's last one in view.
  * `moveCueRow` steps it up and down the rows, `moveCue` left and right, and `inspectCued` presses it.
  *
  * @element mc-table-log
@@ -81,10 +82,8 @@ export class McTableLog extends LitElement {
   #following = true;
   #place: Place | null = null;
   #news: TableLogNews | null = null;
-  #resize: ResizeObserver | null = null;
-  /** The list's box and how far down it was when last looked at, to tell the player's scrolling from the browser's. */
-  #box = "";
-  #at = 0;
+  /** Where the first row that stays was before new ones came in above it. */
+  #pushed: { readonly id: string; readonly top: number } | null = null;
   readonly #cue: TableLogCue;
   /** Elements mid-animation and the timer that takes each one's class off again. */
   readonly #moving = new Map<HTMLElement, { name: string; timer: ReturnType<typeof setTimeout> }>();
@@ -137,7 +136,7 @@ export class McTableLog extends LitElement {
     return this.renderRoot.querySelector("button.close");
   }
 
-  /** Whether the list follows the newest row (the reader is at the bottom). */
+  /** Whether the list follows the newest row (the reader is at the top). */
   get following(): boolean {
     return this.#following;
   }
@@ -147,18 +146,17 @@ export class McTableLog extends LitElement {
     return this.#cue.marked;
   }
 
-  /** Back down to the newest row when the chip is showing (true), else nothing (false). */
+  /** Back up to the newest row when the chip is showing (true), else nothing (false). */
   jumpToLatest(): boolean {
     if (this.#following) return false;
     this.scrollToLatest();
     return true;
   }
 
-  /** Back down to the newest row, and following it again. */
+  /** Back up to the newest row, and following it again. */
   scrollToLatest(): void {
     const scroller = this.scroller;
-    if (scroller) scroller.scrollTop = scroller.scrollHeight;
-    this.#look();
+    if (scroller) scroller.scrollTop = 0;
     this.#following = true;
     this._behind = false;
     this._newer = 0;
@@ -188,32 +186,16 @@ export class McTableLog extends LitElement {
     return this.#cue.vertical(step);
   }
 
-  override connectedCallback(): void {
-    super.connectedCallback();
-    // A row measured after it first showed (the browser skips far rows until then) must not leave a following list
-    // above the bottom.
-    if (typeof ResizeObserver !== "undefined") {
-      this.#resize = new ResizeObserver(() => this.#onResize());
-      this.#observe();
-    }
-  }
-
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    this.#resize?.disconnect();
-    this.#resize = null;
     // An animation class left on would play again when the panel comes back.
     for (const element of [...this.#moving.keys()]) this.#settle(element);
-  }
-
-  override firstUpdated(): void {
-    this.#observe();
-    this.scrollToLatest();
   }
 
   override willUpdate(changed: PropertyValues): void {
     this.#place = null;
     this.#news = null;
+    this.#pushed = null;
     if (!this.hasUpdated || changed.has("filter")) return;
     const before = changed.get("groups") as readonly TableLogGroup[] | undefined;
     const spoken = changed.get("words") as TableLogWords | undefined;
@@ -221,7 +203,13 @@ export class McTableLog extends LitElement {
     const retold = spoken !== undefined && JSON.stringify(spoken) !== JSON.stringify(this.words);
     if (before && !retold && !this.still) this.#news = tableLogNews(before, this.groups);
     const scroller = this.scroller;
-    if (!(before || retold) || this.#following || !scroller) return;
+    if (!(before || retold) || !scroller) return;
+    if (this.#following) {
+      const id = this.#news?.first;
+      const row = id == null ? undefined : this.#items(scroller).find((item) => item.dataset.id === id);
+      if (row) this.#pushed = { id: id!, top: row.offsetTop };
+      return;
+    }
     const items = this.#items(scroller);
     const first = items.findIndex((item) => item.offsetTop + item.offsetHeight > scroller.scrollTop);
     if (first < 0) return;
@@ -264,6 +252,14 @@ export class McTableLog extends LitElement {
       const amount = rows.get(id)?.querySelector<HTMLElement>(".amount");
       if (amount) this.#play(amount, "pop", POP_MS);
     }
+    // The rows already there glide down to their new places, when that is less than a whole view away.
+    const pushed = this.#pushed;
+    const list = this.renderRoot.querySelector<HTMLElement>(".list");
+    const by = pushed && list ? (rows.get(pushed.id)?.offsetTop ?? pushed.top) - pushed.top : 0;
+    if (list && by > 0 && by < scroller.clientHeight) {
+      list.style.setProperty("--table-log-push", `${-by}px`);
+      this.#play(list, "push", ENTER_MS);
+    }
   }
 
   /** Puts an animation class on `element` for `ms` after `delay`. */
@@ -283,27 +279,15 @@ export class McTableLog extends LitElement {
     this.#moving.delete(element);
   }
 
-  #observe(): void {
-    const list = this.renderRoot.querySelector(".list");
-    const scroller = this.scroller;
-    if (list) this.#resize?.observe(list);
-    if (scroller) this.#resize?.observe(scroller);
-  }
-
-  #onResize(): void {
-    if (this.#following) this.scrollToLatest();
-    else this.#measure();
-  }
-
   /** The headings and rows, in the order they are drawn. */
   #items(scroller: HTMLElement): HTMLElement[] {
     return [...scroller.querySelectorAll<HTMLElement>(".heading, .row")];
   }
 
   /**
-   * No scroll anchoring in WebKit, so the place is put back by hand. If the anchor was trimmed away, the first thing that
-   * came after it and survives goes to the top. If nothing after it does, that move and all after it were taken back: the
-   * newest row left is where the game is now.
+   * No scroll anchoring in WebKit, so the place is put back by hand. If the row being read is gone, the first one under it
+   * that is left goes to the top: with nothing over that one, the move and all after it were taken back, and the newest row
+   * is where the game is now. If nothing under it is left either, the oldest rows were trimmed away: to the foot.
    */
   #restorePlace(): void {
     const scroller = this.scroller;
@@ -319,40 +303,28 @@ export class McTableLog extends LitElement {
     }
     const survivor = later.find((key) => byKey.has(key));
     const target = survivor === undefined ? undefined : byKey.get(survivor);
-    if (target) scroller.scrollTop = target.offsetTop;
-    else this.scrollToLatest();
+    if (!target) scroller.scrollTop = scroller.scrollHeight;
+    else if (items.indexOf(target) <= 1) this.scrollToLatest();
+    else scroller.scrollTop = target.offsetTop;
   }
 
   readonly #onScroll = (): void => {
-    // A phone turned, or a row getting its true height as it is first shown, scrolls the list or leaves it short of the
-    // bottom before any new size is reported. Only a scroll up is the player leaving the newest row.
-    const moved = this.#box !== this.#boxNow() || (this.scroller?.scrollTop ?? 0) >= this.#at;
-    if (this.#following && moved) this.scrollToLatest();
-    else this.#measure();
+    this.#measure();
     this.#cue.mark();
   };
 
-  #look(): void {
-    this.#box = this.#boxNow();
-    this.#at = this.scroller?.scrollTop ?? 0;
-  }
-
-  #boxNow(): string {
-    return `${this.scroller?.clientWidth}x${this.scroller?.clientHeight}`;
-  }
-
-  /** At the bottom follows the newest row; above it shows the chip and how much is below. */
+  /** At the top follows the newest row; below it shows the chip and how much is above. */
   #measure(): void {
     const scroller = this.scroller;
     if (!scroller) return;
-    this.#look();
-    const below = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
-    this.#following = below <= BOTTOM_SLACK_PX;
+    const { scrollTop } = scroller;
+    this.#following = scrollTop <= TOP_SLACK_PX;
     this._behind = !this.#following;
-    const edge = scroller.scrollTop + scroller.clientHeight;
     this._newer = this.#following
       ? 0
-      : [...scroller.querySelectorAll<HTMLElement>(".row")].filter((row) => row.offsetTop >= edge).length;
+      : [...scroller.querySelectorAll<HTMLElement>(".row")].filter(
+          (row) => row.offsetTop + row.offsetHeight <= scrollTop,
+        ).length;
   }
 
   #send(act: TableLogAct): void {

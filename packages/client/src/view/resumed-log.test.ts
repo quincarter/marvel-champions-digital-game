@@ -1,0 +1,83 @@
+/** After a reload the log is kept as it was at each command, as it is while playing: Undo and its buttons read it. */
+import { expect, it } from "vitest";
+import { POOL_DEPS } from "../content/pool.js";
+import { MemoryGameStorage } from "../engine/game-storage.js";
+import { LocalEngineHost } from "../engine/local-host.js";
+import { SessionStore } from "../store/session-store.js";
+import { appendEvents, emptyLog, type LogState } from "./log-lines.js";
+import { commandPoints } from "./resumed-log.js";
+import { NO_REFILL, trackRefill } from "./villain-end-of-turn.js";
+
+/** Moves tried, on the way through the first villain phase to the second turn. */
+const TRIES = 40;
+
+it("keeps the log a reload finds at each command as a game played on has it", async () => {
+  const storage = new MemoryGameStorage();
+  const host = new LocalEngineHost(storage);
+  const store = new SessionStore(host);
+  await store.start({
+    scenarioId: "rhino",
+    difficulty: "standard",
+    players: [{ starterDeckId: "core-spider-man-justice" }],
+    seed: 2026,
+  });
+  const viewer = store.state.perspectiveId!;
+  const live: LogState[] = [];
+  const refills: unknown[] = [];
+  let refill = NO_REFILL;
+  const record = (): void => {
+    const { lastEvents, game } = store.state;
+    live.push(appendEvents(live.at(-1) ?? emptyLog(), lastEvents, game!, viewer, POOL_DEPS));
+    refill = trackRefill(refill, lastEvents).tracker;
+    refills.push(refill);
+  };
+  record();
+  for (let step = 0; step < TRIES && store.state.legal; step++) {
+    const { version, legal } = store.state;
+    const { actions } = legal;
+    if (actions.kind === "turn" && store.state.game!.round > 1) break;
+    if (actions.kind === "choice") {
+      const { choice } = actions;
+      await store.resolveChoice(choice.options.slice(0, choice.minSelections).map((option) => option.optionId));
+    } else if (actions.kind === "turn") {
+      const wanted = step % 5 === 4 ? ["endTurn"] : ["playCard", "changeForm", "endTurn"];
+      const move = wanted.flatMap((kind) => actions.legal.filter((entry) => entry.action.kind === kind))[0]!;
+      await store.dispatch(move.example);
+    }
+    if (store.state.version > version) record();
+  }
+  expect(store.state.game!.round).toBeGreaterThan(1);
+  expect(store.state.game!.outcome).toBeFalsy();
+
+  await host.flushed();
+  const reloaded = new SessionStore(new LocalEngineHost(storage));
+  await reloaded.resume((await storage.list())[0]!.id);
+  const { resumedHistory, lastEvents, commandTrail, game } = reloaded.state;
+  expect(lastEvents).toEqual([]);
+  const points = commandPoints(
+    resumedHistory.length,
+    commandTrail.map(({ events }) => events),
+  );
+  expect(points.map(({ version }) => version)).toEqual(live.slice(1).map((_, version) => version));
+  const kept = new Map<number, LogState>();
+  appendEvents(
+    emptyLog(),
+    resumedHistory,
+    game!,
+    viewer,
+    POOL_DEPS,
+    undefined,
+    undefined,
+    undefined,
+    points.map(({ start }) => start),
+    (log, at) => kept.set(at, log),
+  );
+  for (const { version, start } of points) {
+    const { lines, ...rest } = kept.get(start)!;
+    const { lines: liveLines, ...liveRest } = live[version]!;
+    expect([version, lines.map((line) => line.id)]).toEqual([version, liveLines.map((line) => line.id)]);
+    expect(rest).toEqual(liveRest);
+  }
+  // The refill counts from the first command, as the setup's draws are none of it.
+  expect(points.slice(1).map((point) => point.refill)).toEqual(refills.slice(1, -1));
+});

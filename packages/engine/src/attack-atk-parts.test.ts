@@ -1,5 +1,5 @@
 /**
- * `attackResolved.atkParts`: what an enemy's ATK was made of, for the log that adds an attack up ("Rhino attack 2,
+ * `attackResolved.atkParts` and `schemeResolved.schParts`: what an enemy's ATK or SCH was made of, for the log that adds an attack up ("Rhino attack 2,
  * Charge +3", #659). It is told only when the base and the modifiers add up to the ATK the attack used, so a log never
  * shows a sum that is wrong. The attack itself reads none of it.
  */
@@ -46,6 +46,17 @@ const ABILITIES = {
     trigger: { kind: "action" },
     effects: [{ kind: "enemyAttack", enemies: { kind: "villain" }, against: { kind: "controller" } }],
   }),
+  schemePlus2: stubAbility("scheme-plus-2.action", {
+    trigger: { kind: "action" },
+    effects: [
+      {
+        kind: "enemyScheme",
+        enemies: { kind: "villain" },
+        against: { kind: "controller" },
+        schBonus: { kind: "const", value: 2 },
+      },
+    ],
+  }),
   attackPlus2: stubAbility("attack-plus-2.action", {
     trigger: { kind: "action" },
     effects: [
@@ -70,6 +81,15 @@ const deps = depsOf(...Object.values(ABILITIES));
 
 /** The villain (ATK 2, SCH 1) attacks by `attack` with `inPlay` on the table: its report, and each card's id. */
 function attacked(attack: "attack" | "attackPlus2", ...inPlay: readonly Key[]) {
+  const { events, ids } = activated(attack, ...inPlay);
+  const report = events.find(
+    (event): event is Extract<GameEvent, { type: "attackResolved" }> => event.type === "attackResolved",
+  );
+  if (!report) throw new Error("the villain did not attack");
+  return { report, ids };
+}
+
+function activated(attack: "attack" | "attackPlus2" | "schemePlus2", ...inPlay: readonly Key[]) {
   let state = gameAtFirstTurn({
     cards: [...Object.values(CARDS), NO_ICONS],
     deps,
@@ -94,11 +114,7 @@ function attacked(attack: "attack" | "attackPlus2", ...inPlay: readonly Key[]) {
       payment: [],
     },
   ]);
-  const report = events.find(
-    (event): event is Extract<GameEvent, { type: "attackResolved" }> => event.type === "attackResolved",
-  );
-  if (!report) throw new Error("the villain did not attack");
-  return { report, ids };
+  return { events, ids };
 }
 
 describe("attackResolved.atkParts", () => {
@@ -136,5 +152,23 @@ describe("attackResolved.atkParts", () => {
     const { report, ids } = attacked("attack", "up3", "threatInstead");
     expect(report.removesThreatFrom).toBeDefined();
     expect(report.atkParts).toEqual({ base: 2, modifiers: [{ sourceInstanceId: ids.up3, amount: 3 }] });
+  });
+});
+
+describe("schemeResolved.schParts", () => {
+  it("names each card that raised the SCH, and has none for a bonus to this scheme", () => {
+    const { events, ids } = activated("schemePlus2", "sch3", "up3");
+    const report = events.find((event) => event.type === "schemeResolved");
+    expect(report).toMatchObject({
+      baseSch: 5,
+      threatPlaced: 5,
+      schParts: {
+        base: 1,
+        modifiers: [
+          { sourceInstanceId: ids.sch3, amount: 2 },
+          { sourceInstanceId: null, amount: 2 },
+        ],
+      },
+    });
   });
 });
