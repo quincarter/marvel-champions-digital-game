@@ -69,6 +69,7 @@ const DROP = cubicBezier(0.6, 0, 0.8, 0.4);
 /** A card out of a deck narrows to its edge and opens on its face. */
 const TURN = { at: 0.21, half: 0.09 };
 const WHEEL_EASE = cubicBezier(0.2, 0.6, 0.3, 1);
+const SWOOP = cubicBezier(0.5, 0, 0.6, 1);
 const EASE_OUT = cubicBezier(0, 0, 0.58, 1);
 const easeBoth = (p: number): number => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
 const span = (at: number, from: number, to: number): number => clampedProgress(at - from, Math.max(1, to - from));
@@ -111,6 +112,8 @@ export function drawCampaign(draw: CampaignDraw, act: Exclude<CampaignAct, { kin
       return capture(draw, act);
     case "activate":
       return activate(draw, act);
+    case "shot":
+      return shot(draw, act);
     case "glow":
       return glow(draw, act);
     case "tick":
@@ -361,6 +364,55 @@ function wheel(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "wheel" }>)
 }
 
 /** A soft gold light round a card, up and gone. */
+function shot(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "shot" }>): void {
+  const from = draw.was(act.card) ?? draw.now(act.card);
+  const to = draw.now(act.target) ?? draw.was(act.target);
+  if (!from || !to || draw.still) return;
+  const tall = Math.max(from.height, draw.phone ? 90 : 150);
+  const a = centerOf(from);
+  const b = centerOf(to);
+  const flying = { x: a.x - (tall * CARD_ASPECT) / 2, y: a.y - tall / 2, width: tall * CARD_ASPECT, height: tall };
+  emptied(draw, act.card, Math.max(act.start, draw.from), act.end);
+  const card = draw.card(act.card, flying, "before").setDepth(940);
+  draw.place((now) => {
+    const p = SWOOP(span(now, act.start, act.end));
+    // As shares of the way to what it shoots: it is past it as it fades.
+    const along = (past: number): number =>
+      stopsAt(p, [
+        [0, 0],
+        [0.25, 0],
+        [0.7, 0.8],
+        [1, past],
+      ]);
+    card
+      .setVisible(now >= act.start && now < act.end)
+      .setPosition(a.x + (b.x - a.x) * along(1.3), a.y + (b.y - a.y) * along(1.35))
+      .setScale(
+        stopsAt(p, [
+          [0, 0.6],
+          [0.25, 1.25],
+          [0.7, 1.1],
+          [1, 0.5],
+        ]),
+      )
+      .setAngle(
+        stopsAt(p, [
+          [0, 0],
+          [0.25, -6],
+          [0.7, 8],
+          [1, 14],
+        ]),
+      )
+      .setAlpha(
+        stopsAt(p, [
+          [0, 1],
+          [0.7, 1],
+          [1, 0],
+        ]),
+      );
+  });
+}
+
 function glow(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "glow" }>): void {
   const rect = draw.now(act.card);
   if (!rect || draw.still) return;
@@ -406,7 +458,7 @@ function ring(draw: CampaignDraw, rect: Rect, start: number, end: number, tint: 
 function tick(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "tick" }>): void {
   const rect = draw.now(act.card) ?? draw.was(act.card);
   if (!rect || draw.still) return;
-  ring(draw, rect, act.start, act.end + 200, signal.cost.hex);
+  if (!act.bare) ring(draw, rect, act.start, act.end + 200, signal.cost.hex);
   // A card lying whole gives a kick; a tile or a strip entry only rings, a copy of it would not look like it.
   if (!isCard(rect)) return;
   const slot = draw.slot(act.card, rect).setVisible(false);

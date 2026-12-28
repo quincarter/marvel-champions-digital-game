@@ -47,10 +47,24 @@ export type CampaignAct =
       readonly land: number;
       readonly end: number;
     }
+  /** A ship's card lifts off and flies past what it shoots. */
+  | {
+      readonly kind: "shot";
+      readonly card: InstanceId;
+      readonly target: InstanceId;
+      readonly start: number;
+      readonly end: number;
+    }
   /** A card glows gold as something comes to it. */
   | { readonly kind: "glow"; readonly card: InstanceId; readonly start: number; readonly end: number }
-  /** A counter comes off: the card gives a small kick. */
-  | { readonly kind: "tick"; readonly card: InstanceId; readonly start: number; readonly end: number }
+  /** A counter comes off: the card gives a small kick. `bare` rings nothing round it. */
+  | {
+      readonly kind: "tick";
+      readonly card: InstanceId;
+      readonly start: number;
+      readonly end: number;
+      readonly bare?: true;
+    }
   /** A card whose last counter came off is held up large and goes off. */
   | { readonly kind: "goesOff"; readonly card: InstanceId; readonly start: number; readonly end: number }
   | {
@@ -98,7 +112,13 @@ export interface CampaignPlan {
   readonly acts: readonly CampaignAct[];
   readonly cues: readonly MotionCue[];
   /** Numbers to burst over a card. */
-  readonly bursts: readonly { readonly target: InstanceId; readonly text: string; readonly at: number }[];
+  readonly bursts: readonly {
+    readonly target: InstanceId;
+    readonly text: string;
+    readonly at: number;
+    /** The color of its burst: damage's, unless it takes something else away. */
+    readonly tone?: "threat";
+  }[];
   /** Cards whose floating words these acts already say. */
   readonly said: ReadonlySet<InstanceId>;
   /** Cards flown here, whose ordinary travel chip is not drawn too. */
@@ -119,6 +139,7 @@ const LENGTH: Record<CampaignChange["kind"], number> = {
   activated: 1300,
   captured: 2420,
   stone: 1800,
+  shot: 1720,
   fills: 1650,
   marker: 1820,
   called: 1800,
@@ -131,7 +152,7 @@ const WHEEL_MS = 1300;
 export function planCampaignMotion(changes: readonly CampaignChange[], startAt: number, cap: number): CampaignPlan {
   const acts: CampaignAct[] = [];
   const cues: MotionCue[] = [];
-  const bursts: { target: InstanceId; text: string; at: number }[] = [];
+  const bursts: CampaignPlan["bursts"][number][] = [];
   const said = new Set<InstanceId>();
   const flown = new Set<InstanceId>();
   let start = startAt;
@@ -206,6 +227,14 @@ export function planCampaignMotion(changes: readonly CampaignChange[], startAt: 
         stamp(change.on, "captured", 1420);
         cue("card-lands", 1500);
         cue("ally-captured", 1580);
+        break;
+      case "shot":
+        acts.push({ kind: "shot", card: change.card, target: change.target, start: at, end: at + 1000 });
+        acts.push({ kind: "tick", card: change.target, start: at + 720, end: at + 1020, bare: true });
+        bursts.push({ target: change.target, text: `-${change.amount}`, at: at + 720, tone: "threat" });
+        said.add(change.target);
+        cue("ship-swoop", 0);
+        cue("ship-blast", 720);
         break;
       case "stone":
         arrive(change.card, "scenarioDeck");

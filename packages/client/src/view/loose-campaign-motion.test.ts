@@ -486,3 +486,15 @@ it("brings an Infinity Stone out of its deck as the Gauntlet glows", () => {
   ]);
   expect(plan.cues.map((cue) => cue.name)).toEqual(["stone-glow", "stone-set"]);
 });
+
+it("flies the ship past what it shoots and bursts what was taken off it", () => {
+  const card = "milano" as InstanceId;
+  const target = "ship" as InstanceId;
+  const plan = planCampaignMotion([{ kind: "shot", card, target, amount: 2 }], 0, 10_000);
+  expect(plan.acts).toEqual([
+    { kind: "shot", card, target, start: 0, end: 1000 },
+    { kind: "tick", card: target, start: 720, end: 1020, bare: true },
+  ]);
+  expect(plan.bursts).toEqual([{ target, text: "-2", at: 720, tone: "threat" }]);
+  expect(plan.cues.map((cue) => cue.name)).toEqual(["ship-swoop", "ship-blast"]);
+});

@@ -49,6 +49,8 @@ export type CampaignChange =
   | { readonly kind: "freed"; readonly card: InstanceId; readonly from: InstanceId }
   /** An ally was taken from its player and is held under `on`. */
   | { readonly kind: "captured"; readonly card: InstanceId; readonly on: InstanceId }
+  /** A ship was exhausted to shoot counters off `target`. */
+  | { readonly kind: "shot"; readonly card: InstanceId; readonly target: InstanceId; readonly amount: number }
   /** An Infinity Stone came out of its deck into play; `gauntlet` is what takes it, where it is on the table. */
   | { readonly kind: "stone"; readonly card: InstanceId; readonly gauntlet: InstanceId | null }
   /** Another villain took the active counter; `old` had it. */
@@ -73,6 +75,9 @@ export type CampaignChange =
   /** A campaign card's use called this ally out of a deck. */
   | { readonly kind: "called"; readonly card: InstanceId; readonly playerId: PlayerId; readonly hero: InstanceId }
   | { readonly kind: "mission"; readonly card: InstanceId; readonly area: string };
+
+/** Who shoots what off whom: the Milano at Nebula's Ship's evasion (16093, "Shoot the Thrusters!"). */
+const SHOTS = [["16142", "16093", "evasion"]] as const;
 
 /** The Infinity Gauntlet's own deck of Stones, and the Gauntlet (MC21 p. 16). */
 const STONE_DECK = "Infinity Stone";
@@ -136,6 +141,15 @@ export function campaignChanges(
     const on =
       next?.attachedTo ?? Object.values(after.instances).find((each) => each.tucked.includes(id))?.instanceId ?? null;
     if (on !== null) changes.push({ kind: "captured", card: id, on });
+  }
+
+  for (const [ship, target, counter] of SHOTS) {
+    const card = [...now].find((id) => cardOf(after, id)?.id === ship);
+    const at = [...now].find((id) => cardOf(after, id)?.id === target);
+    if (card === undefined || at === undefined) continue;
+    if (getInstance(before, card)?.exhausted !== false || getInstance(after, card)?.exhausted !== true) continue;
+    const amount = (getInstance(before, at)?.counters[counter] ?? 0) - (getInstance(after, at)?.counters[counter] ?? 0);
+    if (amount > 0) changes.push({ kind: "shot", card, target: at, amount });
   }
 
   for (const id of now) {

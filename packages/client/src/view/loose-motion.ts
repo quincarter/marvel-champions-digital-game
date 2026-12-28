@@ -506,10 +506,10 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
   out.push(...campaign.acts);
   cues.push(...campaign.cues);
   for (const id of campaign.flown) flown.add(id);
-  for (const { target, text, at } of campaign.bursts) {
+  for (const { target, text, at, tone = "damage" } of campaign.bursts) {
     // A card this command hit already bursts with its own number.
     if (!burst.has(target))
-      out.push({ kind: "burst", target, texts: [text], tone: "damage", start: at, end: at + NUMBER_POP_MS });
+      out.push({ kind: "burst", target, texts: [text], tone, start: at, end: at + NUMBER_POP_MS });
   }
   for (const id of campaign.said) burst.add(id);
   if (releaseAt === 0 && campaign.acts.length + campaign.bursts.length > 0) releaseAt = 1;
