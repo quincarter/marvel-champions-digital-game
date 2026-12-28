@@ -10,7 +10,8 @@ import { describe, expect, test } from "vitest";
 import type { CardId } from "@mc/content";
 import { encounterDeckId, type GameEvent, type InstanceId, type PlayerId, type ZoneId } from "@mc/engine";
 import type { Rect } from "./layout.js";
-import { DRAW_SPREAD_MAX_MS, DRAW_STAGGER_MS, handArrivalsFrom, travelsFrom } from "./travel.js";
+import { DRAW_SPREAD_MAX_MS, DRAW_STAGGER_MS, handArrivalsFrom, travelsFrom, cardSized } from "./travel.js";
+import { CARD_ASPECT } from "./layout.js";
 
 const id = (value: string): InstanceId => value as InstanceId;
 const player = (value: string): PlayerId => value as PlayerId;
@@ -260,5 +261,14 @@ describe("travelsFrom", () => {
       ];
       expect(handArrivalsFrom(events, "p1")).toEqual([id("mine")]);
     });
+  });
+});
+
+describe("a card sized from where it was drawn", () => {
+  it("takes a panel or a side down to a card about its middle, and leaves a card as it is", () => {
+    const sized = cardSized({ x: 0, y: 0, width: 300, height: 600 }, 140);
+    expect([sized.height, sized.x + sized.width / 2, sized.y + sized.height / 2]).toEqual([140, 150, 300]);
+    const card = { x: 4, y: 5, width: 100 * CARD_ASPECT, height: 100 };
+    expect(cardSized(card, 140)).toEqual(card);
   });
 });

@@ -43,11 +43,11 @@ export function drawLooseIdentity(ctx: BoardDrawContext, rect: Rect, model: Boar
 
   const layout = layoutOf(ctx, card, panel, model, { hpTop, badges, droppedTag });
   drawPlates(ctx, me, layout);
-  // The card and the plates on it.
-  ownArt(ctx.frame, ctx.scene, me.instanceId, under);
   // After the card, so the pile takes the pointer.
   drawDealtPile(ctx, card, "card", model.perspectiveId, model.myDealt);
   drawRings(ctx, model, layout);
+  // The card and everything lying on it.
+  ownArt(ctx.frame, ctx.scene, me.instanceId, under);
 }
 
 function layoutOf(
@@ -97,12 +97,11 @@ function layoutOf(
   });
 }
 
-/** The plates and the "+N" that opens the rest; held back while the card is still turning under them. */
+/** The plates and the "+N" that opens the rest. */
 function drawPlates(ctx: BoardDrawContext, panel: CharacterPanel, layout: IdentityLayout): void {
   const { scene } = ctx;
   const id = panel.instanceId;
   const dim = looseDimAlpha(ctx.controller.selection, id);
-  const before = scene.children.list.length;
   for (const { plate, rect } of layout.plates)
     // Out of the game is said at full strength on the greyed card.
     drawFootStrip(scene, rect, plate.words, plate.tone, plate.tone === "threat" ? 1 : dim);
@@ -116,13 +115,6 @@ function drawPlates(ctx: BoardDrawContext, panel: CharacterPanel, layout: Identi
     addTapTarget(scene, rect, { onTap: open, onInspect: open });
     ctx.frame.focusRects.set(focusKey({ kind: "identityNotes", instanceId: id }), rect);
   }
-  const turning = ctx.motion.exhaustMotion(id);
-  if (!turning) return;
-  const drawn = scene.children.list.slice(before) as unknown as (Phaser.GameObjects.Graphics & { active: boolean })[];
-  for (const one of drawn) one.setVisible(false);
-  scene.time.delayedCall(turning.remainingMs, () => {
-    for (const one of drawn) if (one.active) one.setVisible(true);
-  });
 }
 
 /** The seat's Team-Up rings, drawn after the card, so a click on one is the ring's. */
