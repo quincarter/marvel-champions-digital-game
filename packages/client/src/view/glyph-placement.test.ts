@@ -291,6 +291,12 @@ describe("legendRectClear", () => {
     expect(legendRectClear(card, size, viewport, [panel])).toEqual({ x: 330, y: 764, ...size });
   });
 
+  it("lies against the screen's edge when that is the only clear spot", () => {
+    // Everything right of the strip's own width is taken, so no spot beside the card or the panel is left.
+    const rest = { x: size.width, y: 0, width: 1440 - size.width, height: 900 };
+    expect(legendRectClear(card, size, viewport, [rest])!.x).toBe(viewport.x);
+  });
+
   it("is not drawn when there is no clear room", () => {
     expect(legendRectClear(card, size, viewport, [viewport])).toBeNull();
   });

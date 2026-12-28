@@ -33,7 +33,6 @@ import {
   formFactorFor,
   isShortTable,
   scrollLayout,
-  SHORT_TABLE_MAX_HEIGHT,
   type BoardLayout,
   type LayoutOptions,
   type Rect,
@@ -84,7 +83,7 @@ export function villainPresentationFor(input: VillainPresentationInput): Villain
  * answer.
  */
 export const isLowDock = (size: Size): boolean =>
-  size.width > size.height && size.height < SHORT_TABLE_MAX_HEIGHT && askedOf(size) === "foot";
+  size.width > size.height && (size.height < 500 || isShortTable(size)) && askedOf(size) === "foot";
 
 const shortDockHeight = (viewport: Rect): number =>
   !isLowDock(viewport) ? VILLAIN_SHORT_DOCK : isShortTable(viewport) ? VILLAIN_SHORT_TABLE_DOCK : VILLAIN_LOW_DOCK;

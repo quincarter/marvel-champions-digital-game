@@ -126,8 +126,9 @@ function sideways({ formFactor, area, viewport, options }: PlaceInput): PlacedZo
   const docked = short && (options.villainFoot ?? 0) > 0;
   const strip = isReplay(options) || docked ? 0 : short ? BAR.short : BAR.sideways;
   const handHeight = Math.max(strip, scaledHand(docked ? DOCKED_HAND : phoneHand(viewport), scale, area.height, 0.34));
-  const commitWidth = Math.round(clamp(area.width * 0.25, 160, 230));
-  const basicsWidth = Math.round(clamp(area.width * 0.27, 170, 250));
+  // Narrower than a thumb wants only where a lesson's guide and the log leave a short table that little.
+  const commitWidth = Math.round(Math.min(area.width * 0.3, clamp(area.width * 0.25, 160, 230)));
+  const basicsWidth = Math.round(Math.min(area.width * 0.32, clamp(area.width * 0.27, 170, 250)));
   const actionBar: Rect = {
     x: area.x + area.width - commitWidth,
     y: bottom - strip,

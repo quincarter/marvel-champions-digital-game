@@ -1877,12 +1877,14 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
   /**
    * The shape the phase opens in before anything is drawn, as `#drawNow` works it out: docked unless the docked table
-   * is off or a lesson's guide strip takes a small screen full screen (a desktop lesson's guide rail still docks).
+   * is off or a lesson's guide strip takes a small screen full screen (a desktop lesson's guide rail still docks,
+   * but on a short table, whose low dock has no room for a lesson's panel).
    */
   #dockedShape(): VillainDockKind {
     const { width, height } = this.scale.gameSize;
     const formFactor = formFactorFor(width, height);
     if (isSmallScreen(formFactor) && this.#boardScene()?.guideStripContent() != null) return "full";
+    if (this.#guideActive() && isLowDock({ width, height })) return "full";
     return villainPresentationFor({
       size: { width, height },
       dockTable: appSession().settings.villainDockTable,
@@ -2475,7 +2477,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const docking = villainPresentationFor({
       size: { width, height },
       dockTable: settings.villainDockTable,
-      recap: (recapNow && !dockedRecap) || guideStrip !== null,
+      recap: (recapNow && !dockedRecap) || guideStrip !== null || (guideRailWidth > 0 && isLowDock({ width, height })),
       // A defend peeks too (#231): the banner's ANSWER brings its docked panel back.
       peeking: this.#peeking && !dockedRecap,
     });

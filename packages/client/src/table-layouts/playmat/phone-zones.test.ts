@@ -4,8 +4,12 @@ import { isPlayed, LAYOUT_CASES } from "../layout-cases.js";
 import { transportLayout } from "../../view/replay-transport-model.js";
 import type { PlaceInput } from "../table-layout.js";
 import { playPlaces } from "../../view/tile-rows.js";
+import { boardLayout } from "../board-layout.js";
+import { currentTableLayout, DEFAULT_TABLE_LAYOUT_ID, useTableLayout } from "../index.js";
 import { playmatLayout } from "./playmat-layout.js";
+import { matRects } from "./playmat-zones.js";
 
+const atRest = currentTableLayout();
 const playmat = playmatLayout();
 const PHONES: readonly (readonly [string, number, number])[] = [
   ["iPhone SE", 375, 667],
@@ -51,6 +55,22 @@ describe.each(PHONES)("the two mats on a phone: %s", (_name, width, height) => {
     });
   });
 
+  it.each([1, 4])("lays its two mats apart, on the screen and clear of the title bar, %i seats", (playerCount) => {
+    useTableLayout("playmat", playmat);
+    try {
+      const at = boardLayout({ x: 0, y: 0, width, height }, { playerCount });
+      const { villain, hero } = matRects(at);
+      expect(rectsOverlap(villain!, hero!)).toBe(false);
+      for (const mat of [villain!, hero!]) {
+        expect(mat.x).toBeGreaterThanOrEqual(0);
+        expect(mat.x + mat.width).toBeLessThanOrEqual(width);
+        expect(mat.y).toBeGreaterThanOrEqual(at.zones.chrome.y + at.zones.chrome.height);
+      }
+    } finally {
+      useTableLayout(DEFAULT_TABLE_LAYOUT_ID, atRest);
+    }
+  });
+
   it.each([1, 2, 4])(
     "a watched replay of %i players has its controls on the screen and its hand above them, with nothing to scroll",
     (playerCount) => {
@@ -74,4 +94,18 @@ describe.each(PHONES)("the two mats on a phone: %s", (_name, width, height) => {
     const at = playmat.place(inputFor(width, height, { playerCount: 1, cardScale }));
     expect(at.contentHeight).toBeLessThanOrEqual(at.tableWindow.height + 1);
   });
+});
+
+it("keeps room for the hand on a short table between a lesson's guide and an open log", () => {
+  for (const [width, height] of [
+    [960, 540],
+    [889, 500],
+  ] as const) {
+    const options: LayoutOptions = { playerCount: 1, guideRail: { side: "left", width: 300 }, villainDock: 360 };
+    const at = playmat.place({
+      ...inputFor(width, height, options),
+      area: { x: 300, y: 0, width: width - 660, height },
+    });
+    expect(at.zones.hand.width).toBeGreaterThan(80);
+  }
 });

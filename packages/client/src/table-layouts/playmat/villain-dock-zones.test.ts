@@ -84,25 +84,32 @@ describe.each([
   });
 });
 
-describe.each(SCREENS.filter((screen) => screen[3] === "foot"))(
-  "the dock opened for its details: %s",
-  (_n, width, height) => {
-    const viewport: Rect = { x: 0, y: 0, width, height };
+const SHORT = [
+  ["a TV in couch mode at 200%", 960, 540],
+  ["a TV in couch mode at a saved 300%", 889, 500],
+] as const;
 
-    it.each([1, 2, 3, 4])("leaves the whole table and the hand above it, %i seats", (playerCount) => {
-      useTableLayout("playmat", playmat);
-      try {
-        const at = boardLayout(viewport, { playerCount, ...villainBandOptions(viewport, openDockGrow(viewport)) });
-        expect(at.villainFoot?.height).toBe(openDockHeight(viewport));
-        expect(at.maxScroll).toBe(0);
-        for (const pinned of [at.tableWindow, at.zones.hand])
-          expect(pinned.y + pinned.height).toBeLessThanOrEqual(at.villainFoot!.y);
-        expect(rectsOverlap(at.tableWindow, at.zones.hand)).toBe(false);
-        // Smaller than the short dock's, and still a card that can be read and pressed.
-        expect(at.zones.me!.height).toBeGreaterThanOrEqual(80);
-      } finally {
-        useTableLayout(DEFAULT_TABLE_LAYOUT_ID, onPhone);
-      }
-    });
-  },
-);
+const DOCKED: readonly (readonly [string, number, number])[] = [
+  ...SCREENS.filter((screen) => screen[3] === "foot").map(([name, width, height]) => [name, width, height] as const),
+  ...SHORT,
+];
+
+describe.each(DOCKED)("the dock opened for its details: %s", (_n, width, height) => {
+  const viewport: Rect = { x: 0, y: 0, width, height };
+
+  it.each([1, 2, 3, 4])("leaves the whole table and the hand above it, %i seats", (playerCount) => {
+    useTableLayout("playmat", playmat);
+    try {
+      const at = boardLayout(viewport, { playerCount, ...villainBandOptions(viewport, openDockGrow(viewport)) });
+      expect(at.villainFoot?.height).toBe(openDockHeight(viewport));
+      expect(at.maxScroll).toBe(0);
+      for (const pinned of [at.tableWindow, at.zones.hand])
+        expect(pinned.y + pinned.height).toBeLessThanOrEqual(at.villainFoot!.y);
+      expect(rectsOverlap(at.tableWindow, at.zones.hand)).toBe(false);
+      // Smaller than the short dock's, and still a card that can be read and pressed.
+      expect(at.zones.me!.height).toBeGreaterThanOrEqual(80);
+    } finally {
+      useTableLayout(DEFAULT_TABLE_LAYOUT_ID, onPhone);
+    }
+  });
+});
