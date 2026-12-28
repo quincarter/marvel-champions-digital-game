@@ -1,6 +1,6 @@
 /**
- * Maria Hill in hero form on her own first turn, with the cards a test names already in her hand, in play and in the
- * discard piles, and up to three teammates. A state edit made once before the game goes on (`DevStateHost`), so a spec
+ * Maria Hill in hero form on her own first turn, with the cards a test names already in her hand and in play, and up to
+ * three teammates. A state edit made once before the game goes on (`DevStateHost`), so a spec
  * can stand Organizational Support (50014) or Make the Call (01071) in front of any table (#659).
  */
 import type { AnyCard } from "@mc/content";
@@ -17,9 +17,6 @@ export interface MariaTable {
   /** The cards in her hand, and no others. */
   readonly hand: readonly string[];
   readonly play?: readonly string[];
-  /** Codes in play that are exhausted. */
-  readonly exhausted?: readonly string[];
-  readonly discard?: readonly string[];
   /** Teammates' starter decks, and what each has in hand, in play and in the discard pile. */
   readonly mates?: readonly {
     readonly deck: string;
@@ -27,7 +24,6 @@ export interface MariaTable {
     readonly play?: readonly string[];
     readonly discard?: readonly string[];
   }[];
-  readonly alterEgo?: boolean;
 }
 
 const CARDS = new Map(POOL_CARDS.map((card) => [card.id as string, card]));
@@ -49,7 +45,6 @@ function stand(
   seatIndex: number,
   where: "hand" | "playArea" | "discard",
   codes: readonly string[],
-  exhausted: readonly string[] = [],
 ): GameState {
   const seat = game.players[seatIndex]!;
   const taken: readonly InstanceId[] = seat.deck.slice(0, codes.length);
@@ -63,7 +58,7 @@ function stand(
         ...game.instances[id]!,
         cardId: code as AnyCard["id"],
         faceup: where !== "hand",
-        exhausted: where === "playArea" && exhausted.includes(code),
+        exhausted: false,
         counters: where === "playArea" ? (USES[code] ?? {}) : {},
       },
     ] as const;
@@ -101,14 +96,13 @@ export async function mariaState(table: MariaTable): Promise<{ game: GameState; 
   await probe.start(config);
   const turn = await nextTurn(probe);
   const flip = turn?.legal.find((entry) => entry.action.kind === "changeForm");
-  if (!table.alterEgo && flip) {
+  if (flip) {
     await probe.dispatch(flip.example);
     await nextTurn(probe);
   }
   let game = withoutHand(probe.state.game!, 0);
   game = stand(game, 0, "hand", table.hand);
-  game = stand(game, 0, "playArea", table.play ?? [], table.exhausted);
-  game = stand(game, 0, "discard", table.discard ?? []);
+  game = stand(game, 0, "playArea", table.play ?? []);
   (table.mates ?? []).forEach((mate, index) => {
     if (mate.hand) game = stand(withoutHand(game, index + 1), index + 1, "hand", mate.hand);
     game = stand(game, index + 1, "playArea", mate.play ?? []);

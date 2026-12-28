@@ -13,7 +13,8 @@
 import { trait } from "@mc/content";
 import { describe, expect, it } from "vitest";
 import type { AbilityDefinition, EngineDeps } from "./abilities.js";
-import { paymentOptions, spentCardOptionId } from "./actions.js";
+import { paymentOptions, paymentSheetOptions, spentCardOptionId } from "./actions.js";
+import { canPaySpend } from "./payable.js";
 import type { Command, Payment } from "./commands.js";
 import { createCtx } from "./ctx.js";
 import { applyCommand, replay, startSession } from "./engine.js";
@@ -420,21 +421,35 @@ describe("a resource card's 'Interrupt: When you spend this card, exhaust up to 
       return { t, state, counted, agents: [t.agent, ...more] };
     };
 
-    // "Up to 3" of 9 is 9 + 36 + 84 sets, of 11 is 231; of 12 is 298, more than are listed, so the first 20 and one of
-    // each size left out. "Any number" of 8 is 255 sets with the empty one left out, and of 9 is 511.
+    // "Up to 3" of 9 is 9 + 36 + 84 sets, of 11 is 231; of 12 is 298, more than are listed, so the first 20 and
+    // sets sharing no card, of each size. "Any number" of 8 is 255 sets with the empty one left out, and of 9 is 511.
     it.each([
-      [3, 9, 129, 21],
-      [3, 11, 231, 21],
-      [3, 12, 21, 21],
+      [3, 9, 129, 26],
+      [3, 11, 231, 27],
+      [3, 12, 29, 29],
       [undefined, 8, 255, 255],
-      [undefined, 9, 27, 27],
+      [undefined, 9, 33, 33],
     ])("up to %s of %i cards lists %i sets, %i in the pay step", (max, count, sets, inPayStep) => {
       const { t, state, counted } = crowd(count, max);
-      const options = paymentOptions(createCtx(state, counted), P1, t.card).filter((o) => o.optionId.includes("@"));
+      const options = paymentSheetOptions(createCtx(state, counted), P1, t.card).filter((o) =>
+        o.optionId.includes("@"),
+      );
       expect(options).toHaveLength(sets);
       // The pay step has a set it leaves out priced when it is picked (`paymentSourceWith`).
       const { sources } = paymentFor(state, P1, { kind: "playCard", instanceId: t.card }, {}, counted)!;
       expect(sources.filter((s) => s.pick)).toHaveLength(inPayStep);
+    });
+
+    it.each([9, 11, 14])("two copies are counted for all six cards they can exhaust, with %i ready", (count) => {
+      const { t, state, counted } = crowd(count, 3);
+      const twin = { ...mustInstance(state, t.backing[0]!), instanceId: "twin" as InstanceId };
+      const two: GameState = {
+        ...state,
+        instances: { ...state.instances, [twin.instanceId]: twin },
+        players: state.players.map((p) => (p.playerId === P1 ? { ...p, hand: [t.backing[0]!, twin.instanceId] } : p)),
+      };
+      expect(canPaySpend(two, counted, P1, { generic: 8 })).toBe(true);
+      expect(canPaySpend(two, counted, P1, { generic: 9 })).toBe(false);
     });
 
     it("a set that isn't listed is priced on request, and the engine takes the payment", () => {
@@ -443,7 +458,7 @@ describe("a resource card's 'Interrupt: When you spend this card, exhaust up to 
       const { sources } = paymentFor(state, P1, action, {}, counted)!;
       const source = sources.find((s) => s.pick)!;
       expect(source.pick).toEqual({ slot: "exhausted", candidates: agents, min: 1, max: 3 });
-      const last = agents.slice(-3);
+      const last = [agents[1]!, agents[6]!, agents[11]!];
       const withCards = (...cards: readonly InstanceId[]) =>
         paymentSourceWith(state, P1, action, {}, source, cards, counted);
       const priced = withCards(...[...last].reverse())!;

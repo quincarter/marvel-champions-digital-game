@@ -46,7 +46,7 @@ import {
   overpayOnlyPool,
   paidCardRecords,
   paidCardTypeVars,
-  paymentOptions,
+  paymentSheetOptions,
   paymentsFromOptionIds,
   payPayment,
   priceOrNull,
@@ -376,7 +376,7 @@ class Ledger {
     const owed = residualRequirement(standing, coverage.requirement);
     // A hand card a hand discard still owed below needs (`pendingDiscards`) is not offered.
     const { held } = this.pendingDiscards();
-    const options = paymentOptions(this.ctx, playerId, this.playing(), coverage.payingFor).filter(
+    const options = paymentSheetOptions(this.ctx, playerId, this.playing(), coverage.payingFor).filter(
       (option) => !paymentsFromOptionIds([option.optionId]).some((p) => "fromHand" in p && held.has(p.fromHand)),
     );
     // Asked only when something the payer holds covers it, judged as the answer will be (`holds`), or when the search

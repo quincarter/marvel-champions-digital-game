@@ -1910,7 +1910,7 @@ function resourcePickChoices(
   instanceId: InstanceId,
   abilityId: string,
   spender: PlayerId,
-  everySet = true,
+  everySet = false,
 ): readonly (CostChoices | undefined)[] {
   const picks = inPlayPicksOf(deps.abilities[abilityId]?.cost);
   let sets: CostChoices[] = [{}];
@@ -1926,8 +1926,9 @@ function resourcePickChoices(
     const most = Math.min(pick.max ?? candidates.length, candidates.length);
     // "This card and up to N others" (`InPlayCostPick.includesSelf`): only the picks holding the card pay.
     const holdsSelf = (ids: readonly InstanceId[]): boolean => !pick.includesSelf || ids.includes(instanceId);
-    // Every combination, smallest first, up to the cap, as always; then one option of each size the cap left out, the
-    // largest included, so a cost of "any number" (Enhanced Combat Sense, `spider-punisher-tw`: "exhaust any number of
+    // Every combination, smallest first, up to the cap, as always. When that cuts the list short, then sets that share
+    // no card, of each size above one, so a second ability of the kind finds cards the first leaves (two copies of
+    // Organizational Support); they hold one option of each size the cap left out, the largest included, so a cost of "any number" (Enhanced Combat Sense, `spider-punisher-tw`: "exhaust any number of
     // Weapon or Tech upgrades") can be paid in full and at every size between, however many candidates there are (#890
     // item 2, PR #903 review). Below the cap the list is what it was.
     const options: (readonly InstanceId[])[] = [];
@@ -1941,12 +1942,15 @@ function resourcePickChoices(
         if (holdsSelf(ids)) options.push(ids);
       }
     }
-    const sizes = new Set(options.map((ids) => ids.length));
+    const listed = new Set(options.map((ids) => ids.join()));
+    const cutShort = options.length >= cap;
     const ordered = pick.includesSelf ? [instanceId, ...candidates.filter((id) => id !== instanceId)] : candidates;
     const sized: (readonly InstanceId[])[] = [];
-    for (let size = Math.max(pick.min, 1); size <= most; size++) {
-      const first = ordered.slice(0, size);
-      if (!sizes.has(size) && holdsSelf(first)) sized.push(first);
+    for (let size = Math.max(pick.min, 1); cutShort && size <= most; size++) {
+      for (let from = 0; from + size <= ordered.length; from += size) {
+        const apart = ordered.slice(from, from + size);
+        if (!listed.has(apart.join()) && holdsSelf(apart)) sized.push(apart);
+      }
     }
     options.push(...sized);
     sets = sets
@@ -2722,6 +2726,16 @@ export function keywordSubsetPricer(
   };
 }
 
+/** `paymentOptions` for a payment the player builds on the payment sheet out of the options themselves. */
+export function paymentSheetOptions(
+  ctx: Ctx,
+  playerId: PlayerId,
+  excludeInstanceId: InstanceId | null,
+  payingFor: InstanceId | null = excludeInstanceId,
+): readonly ChoiceOption[] {
+  return paymentOptions(ctx, playerId, excludeInstanceId, payingFor, true);
+}
+
 /** Every resource a player could spend right now, as fully described choice options. */
 export function paymentOptions(
   ctx: Ctx,
@@ -2735,10 +2749,11 @@ export function paymentOptions(
    */
   payingFor: InstanceId | null = excludeInstanceId,
   /**
-   * Whether to list every set a cost's pick allows. The pay step and legality leave it off: the pay step has a set the
-   * list leaves out priced when it is picked (`paymentSourceWith`), and listing hundreds is slow on a phone.
+   * Whether to list every set a cost's pick allows: only for the payment sheet, which builds a pick out of the listed
+   * sets (`paymentSheetOptions`). The pay step has any other set priced when it is picked (`paymentSourceWith`), and a
+   * search over hundreds of sets is slow, or stops at its cap (`spendCover`).
    */
-  everySet = true,
+  everySet = false,
 ): readonly ChoiceOption[] {
   const options: ChoiceOption[] = [];
   // An alliance card: every player's hand, the paying player's first (docs/phase7-wave4.md §3.17).

@@ -12,8 +12,8 @@ import {
   severalWaysCards,
   sourceCardsOf,
   togglePayment,
-} from "../view/payment-model.js";
-import { mariaState } from "./dev-maria-hill-game.js";
+} from "./payment-model.js";
+import { mariaState } from "../store/dev-maria-hill-game.js";
 
 test("two Organizational Supports exhaust four cards between them, and the engine takes the payment", async () => {
   const { game } = await mariaState({
@@ -90,6 +90,33 @@ test("raising X keeps a picked set the engine did not list", async () => {
   expect(raised.picked).toEqual(payment.picked);
   const spent = exhaustPickTiles(game, raised).filter((tile) => tile.spent);
   expect(spent.map((tile) => tile.instanceId)).toEqual(last.map((tile) => tile.instanceId));
+}, 60_000);
+
+test.each([8, 9, 14])(
+  "two copies count for eight resources with %i cards ready",
+  async (ready) => {
+    const cards = "50022 50016 50008 50018 50017 50019 50020 50021 50023 50013 50012 50016 50017 50019".split(" ");
+    // Lethal Intent (22010) costs X: each copy's own resource and three cards' worth.
+    const { game } = await mariaState({ hand: ["22010", "50014", "50014"], play: cards.slice(0, ready) });
+    const me = game.players[0]!;
+    const action = { kind: "playCard", instanceId: me.hand[0]! } as const;
+    const payment = beginPayment(game, me.playerId, action, null, POOL_DEPS)!;
+    expect(exhaustPickTiles(game, payment)).toHaveLength(ready);
+    expect(payment.xRange!.max).toBeGreaterThanOrEqual(8);
+  },
+  60_000,
+);
+
+test("a card a cost only names can still be exhausted for a resource", async () => {
+  // Energy Transfer (38007) attaches Touched (38002) to a character: naming Grant Ward takes nothing from him.
+  const { game } = await mariaState({ hand: ["38007", "50014", "38002"], play: ["50022", "50016"] });
+  const me = game.players[0]!;
+  const [ward, team] = ["50022", "50016"].map((code) => me.playArea.find((id) => game.instances[id]?.cardId === code)!);
+  const action = { kind: "playCard", instanceId: me.hand[0]! } as const;
+  const { slot } =
+    POOL_DEPS.abilities[Object.keys(POOL_DEPS.abilities).find((id) => id.startsWith("38007."))!]!.cost!.attach!.to;
+  const payment = beginPayment(game, me.playerId, action, null, POOL_DEPS, undefined, { [slot]: [ward!] })!;
+  expect(exhaustPickTiles(game, payment).map((tile) => tile.instanceId)).toEqual([ward, team]);
 }, 60_000);
 
 test("a card whose own cost exhausts it is not offered to Organizational Support as well", async () => {
