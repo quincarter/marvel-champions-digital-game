@@ -487,7 +487,9 @@ export class HoverPreview {
 
   /** The cards moved under the mouse with nothing drawn again (a scrolled region): it looks at what is there now. */
   onScroll(): void {
-    if (!this.#destroyed) this.#lookAgain();
+    if (this.#destroyed) return;
+    if (this.#fresh) this.#fresh = { ...this.#fresh, moved: true };
+    this.#lookAgain();
   }
 
   #lookAgain(): void {
@@ -606,7 +608,10 @@ export class HoverPreview {
         const area = this.#area();
         const id = area ? this.#cardAt(this.#pointer, area) : null;
         if (moved || id === keep) this.#update(this.#pointer, shown);
-        else if (keep !== null && (this.#shownId === keep || this.#pendingId === keep)) this.#clear();
+        else if (keep !== null && (this.#shownId === keep || this.#pendingId === keep)) {
+          this.#artWait = null;
+          this.#clear();
+        }
       }
     }
     if (this.#visual && !sameRects(this.#besideCovers, this.#covers())) {
