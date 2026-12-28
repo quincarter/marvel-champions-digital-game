@@ -41,6 +41,16 @@ describe("a group at rest", () => {
     }
   });
 
+  it("keeps the front card whole and in its shape where there is less than its full width", () => {
+    const area: Rect = { ...desktop, width: 390 };
+    const lie = layGroup(area, shape(6, { stacked: true }));
+    const front = lie.cards[0]!;
+    expect([lie.mode, front.look]).toEqual(["stack", "whole"]);
+    expect(front.rect.height).toBeLessThan(area.height);
+    expect(front.rect.width / front.rect.height).toBeCloseTo(CARD_ASPECT, 1);
+    allSeen(area, lie, 42);
+  });
+
   it("is small tiles where not even the strips have room, every one of them in its place", () => {
     const narrow: Rect = { x: 0, y: 0, width: 130, height: 250 };
     const lie = layGroup(narrow, shape(6));

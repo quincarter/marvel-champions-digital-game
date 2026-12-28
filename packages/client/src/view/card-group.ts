@@ -133,15 +133,21 @@ function evenTiles(area: Rect, { count, numbered, aspect }: GroupShape): GroupLi
 }
 
 /** The front card, and a strip of each other one in the group's order; null with no room for every strip. */
-function stack(area: Rect, { count, front, aspect, numbered, readable }: GroupShape): GroupLie | null {
+function stack(place: Rect, { count, front, aspect, numbered, readable }: GroupShape): GroupLie | null {
+  let area = place;
   const strip = numbered ? STRIP.numbered : STRIP.plain;
-  const own = Math.floor(area.height * aspect);
+  let own = Math.floor(area.height * aspect);
   const face = Math.max(strip.front, Math.min(own, area.width) * FRONT_SHARE);
   if (count < 2 || area.width - strip.least * (count - 1) < face) return null;
   const at = within(front, count);
   const each = Math.floor(Math.max(strip.least, Math.min(strip.most, (area.width - own) / (count - 1))));
   const frontWidth = Math.min(own, area.width - each * (count - 1));
-  const whole = frontWidth >= own - 1 && own >= Math.min(readable, 100);
+  const whole = frontWidth >= Math.min(readable, 100);
+  // A front card with less than its full width keeps its shape, and the strips are as tall as it is.
+  if (whole && frontWidth < own - 1) {
+    own = frontWidth;
+    area = { ...area, height: Math.floor(own / aspect) };
+  }
   let x = area.x;
   const cards = Array.from({ length: count }, (_unused, index): GroupCard => {
     const left = x;
