@@ -54,7 +54,7 @@ import type { InstanceId } from "@mc/engine";
 import { HoverPreview } from "./card-hover-preview.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { dealtCaption, dealtReasonWords } from "../view/dealt-pile.js";
-import { boardLayout } from "../view/layout.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
 import { villainDockRects } from "../view/villain-dock.js";
 import { chromeCovers } from "./chrome-cover.js";
 import { hoverArea, rectContains } from "../view/card-hover.js";
