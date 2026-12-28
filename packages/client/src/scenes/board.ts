@@ -2180,6 +2180,7 @@ export class BoardScene extends Phaser.Scene {
             )
           : state.lastEvents,
       );
+      if (this.#villainReplay !== null || this.scene.isActive(SCENES.villainPhase)) this.#motion.awaitRail();
       if (resumedPhase) this.#motion.tableChanges.muteUntilCaughtUp();
       // A hero going down is the one change nobody may miss. The last one
       // standing falling is the game ending instead, and Game Over says that.
@@ -3195,6 +3196,8 @@ export class BoardScene extends Phaser.Scene {
     const struck = this.#villainMotion?.heldGame(upTo) ?? null;
     let model = this.#villainMotion?.heldModel(upTo) ?? upTo;
     const held = struck ?? hold?.game;
+    // The rail is behind the engine, or the last beat's blow has not landed.
+    this.#tableHeld = hold !== null || struck !== null;
     this.#drawnGame =
       (held && this.#replayTable(held)) ??
       this.#motion.loose.heldGame(model.perspectiveId) ??
@@ -3795,7 +3798,7 @@ export class BoardScene extends Phaser.Scene {
     // this frame holds where every card ended up. A no-op on every other redraw.
     const replaying =
       this.#villainReplay !== null || this.#walkthroughLaunching || this.scene.isActive(SCENES.villainPhase);
-    const heldTable = this.#villainReplay?.hold ? this.#drawnGame : null;
+    const heldTable = this.#tableHeld ? this.#drawnGame : null;
     const behind =
       !layout.looseCards || !(heldTable || this.#walkthroughLaunching)
         ? null
@@ -7386,6 +7389,8 @@ export class BoardScene extends Phaser.Scene {
   }
   /** The game the last draw showed: the engine's, or the villain phase replay's beat (`view/table-changes.ts`). */
   #drawnGame: GameState | null = null;
+  /** Whether the last draw showed an earlier table than the engine's, for a villain phase's waiting moves. */
+  #tableHeld = false;
   /** The model the last draw drew (dev e2e hook: whose side, and how its hand shows). */
   #drawnModel: BoardModel | null = null;
   /** The game ended while the villain phase was still replaying; Game Over waits for `releaseOutcome`. */
@@ -7459,7 +7464,8 @@ export class BoardScene extends Phaser.Scene {
       this.#villainMotion?.awaitSpell(null);
     }
     if (replay === null) this.#motion.forgetWaitingMoves();
-    if (same && !this.#villainMotionOwed && !this.#motion.hasWaitingMoves) return;
+    this.#motion.heardRail();
+    if (same && !this.#villainMotionOwed && !this.#movesDueOn(replay)) return;
     this.#moveStep(replay);
     this.#villainMotionOwed = false;
     this.#villainReplay = replay;
@@ -7468,6 +7474,15 @@ export class BoardScene extends Phaser.Scene {
     // Pause's log and the report read what the table shows: nothing of a phase the rail has not shown yet.
     appSession().gameLog = this.#tableLog();
     this.#draw();
+  }
+
+  /** Whether a move waiting for its beat has happened on the table `replay` shows. */
+  #movesDueOn(replay: { readonly hold: TableHold | null } | null): boolean {
+    const live = appSession().store.state.game;
+    if (!this.#motion.hasWaitingMoves || !live) return false;
+    const hold = replay?.hold;
+    const table = hold?.game ? this.#replayTable(withFacedownHeld(hold.game, hold.facedown ?? [])) : live;
+    return this.#motion.hasDueMoves((id) => locateCard(table, id));
   }
 
   /**

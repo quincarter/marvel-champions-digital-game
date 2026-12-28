@@ -208,18 +208,18 @@ describe("a move of the villain phase and the held table", () => {
     );
     motion.land(events, table.game as GameState, null, untold ? events : []);
     let at = 0;
-    const draw = (zoneNow: ZoneId | null) => {
+    const draw = (zoneNow: ZoneId | null | "live") => {
       made.length = 0;
       scene.time.now = at += 5000;
       const now = frame(400);
       motion.startTravels(frame(0), now, layout, {
         replaying: true,
-        behind: { zoneNow: zoneNow ? () => zoneNow : null },
+        behind: zoneNow === "live" ? null : { zoneNow: zoneNow ? () => zoneNow : null },
       });
       motion.renderTravels(now);
       return made.length;
     };
-    return { motion, draw };
+    return { motion, draw, made };
   }
 
   beforeEach(() => {
@@ -249,6 +249,30 @@ describe("a move of the villain phase and the held table", () => {
     ]);
     expect(draw(encounterDeck)).toBe(0);
     expect(draw(discard)).toBe(1);
+  });
+
+  /**
+   * The Board's order when an answer is sent during a pause: it lands the command and draws with the rail still saying
+   * it has caught up, then the rail speaks and draws again.
+   */
+  it("shows nothing of a command landing during a pause until the rail has spoken", () => {
+    const { motion, draw } = held([[attached, discard]]);
+    motion.awaitRail();
+    // The Board's own draw: no hold, so it passes no table behind, and the live game already has the card discarded.
+    expect(draw("live")).toBe(0);
+    motion.heardRail();
+    expect(motion.hasDueMoves(() => attached)).toBe(false);
+    expect(draw(attached)).toBe(0);
+    expect(motion.hasDueMoves(() => discard)).toBe(true);
+    expect(draw(discard)).toBe(1);
+  });
+
+  it("shows the back of a card from the encounter deck or a boost while the phase replays", () => {
+    for (const from of [boost, encounterDeck]) {
+      const { made, draw } = held([[from, discard]]);
+      expect(draw(discard)).toBe(1);
+      expect(made).toEqual([[{ picture: "encounter-back" }]]);
+    }
   });
 
   it("flies at once what happened ahead of the phase, and drops what the phase flies itself", () => {

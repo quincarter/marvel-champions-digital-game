@@ -392,6 +392,7 @@ import {
   cursorFor,
   followPlan,
   boostSpotlightShows,
+  BoostStandDowns,
   followsHost,
   followsHostNow,
   hostCursorOf,
@@ -599,6 +600,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
    * `encounterSpotlightKey`, so each plays once.
    */
   #spotlit = new Set<string>();
+  readonly #standDowns = new BoostStandDowns();
   /**
    * The card spotlight playing now (a boost card's or an encounter card's) and when it began, so a redraw mid-way
    * recreates it where it had got to. `at` is the reveal cursor the card came up on: the panel under the spotlight is
@@ -664,6 +666,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#armed = null;
     this.#dockOpen = false;
     this.#heldDock = null;
+    this.#standDowns.forget();
     this.#dockMenu = false;
     this.#footSkipSince = null;
     this.#version = -2;
@@ -1350,6 +1353,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           this.#movedTo = 0;
           this.#lastMotion = null;
           this.#released = new Set();
+          this.#standDowns.forget();
           this.#spotlit = new Set();
           // A spotlight from the phase before does not play over this one.
           this.#spotlightTimer?.remove();
@@ -2057,7 +2061,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
   /** Whether this boost card is shown by its spotlight here, for the table to leave its leaving to it. */
   spotlightShows(card: InstanceId): boolean {
-    return this.#spotlightOn("boost") && this.#shownPause()?.countedBoost?.instanceId !== card;
+    return this.#standDowns.shows(card, this.#spotlightOn("boost"), this.#shownPause()?.countedBoost?.instanceId);
   }
 
   /** Starts the spotlight on the boost card just turned faceup or the encounter card just revealed, if one is due. */
@@ -2092,7 +2096,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         // icons) is the player's to answer first, and the panel shows the card for it: the spotlight stands down. Any
         // other decision due after the flip (a damage window, a defend) waits under it until it has played
         // (`#orderAgainstChoice`).
-        return this.#shownPause()?.countedBoost?.instanceId === spot.card ? null : spot;
+        if (this.#shownPause()?.countedBoost?.instanceId !== spot.card) return spot;
+        this.#standDowns.stoodDown(spot.card);
+        return null;
       }
     }
     return this.#spotlightOn("encounter") ? this.#dueEncounterSpotlight(game, beats) : null;
@@ -2437,7 +2443,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   /** The single answer pressed once on the table, waiting for its second press. */
   #armed: { readonly choiceId: string; readonly optionId: string } | null = null;
   #dockOpen = false;
-  /** How far the dock has had to grow this phase (`heldDockHeight`). */
+  /** The height the table keeps for the dock through the current step (`heldDockHeight`). */
   #heldDock: HeldDock | null = null;
   /** Auto, Skip, Hide and Log are out over the steps of an upright phone's dock. */
   #dockMenu = false;
@@ -2699,7 +2705,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             : stamped && width < height
               ? VILLAIN_STAMPED_DOCK
               : 0;
-      // The table keeps still through the phase: what a step has needed of the dock is not given back.
+      // The table keeps still through a step: what the step has needed of the dock is not given back until the next.
       if (loose && kind === "band")
         this.#heldDock = heldDockHeight(
           viewport,
@@ -2722,7 +2728,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             interruptOptions: loose ? 0 : (pausedInline?.length ?? 0),
             interruptWarning: !loose && costWarning !== null,
           }),
-          // "All details" opens the short dock only as far as leaves the hero's mat and the hand whole.
+          // What the step has needed, or as far as "All details" opens it.
           ...(loose ? { grow: dock > 0 ? dockGrowFor(viewport, dock) : 0 } : {}),
         },
       );

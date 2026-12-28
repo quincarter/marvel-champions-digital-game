@@ -220,6 +220,8 @@ const FACEDOWN_ZONES = new Set<ZoneId["kind"]>([
   "tucked",
 ]);
 
+/** Where an encounter card nobody has turned over comes from. */
+const UNREVEALED = new Set<ZoneId["kind"]>(["encounterDeck", "scenarioDeck", "dealtEncounter"]);
 const IN_PLAY = new Set<ZoneId["kind"]>(["playArea", "villainArea"]);
 const BEATEN_TO = new Set<ZoneId["kind"]>(["discard", "encounterDiscard", "victoryDisplay"]);
 
@@ -245,8 +247,14 @@ export function looseTravels(
     if (from.kind === "boost" && table.spotlit(travel.instanceId)) return [];
     const look = lookOf(travel.instanceId);
     if (table.replaying && look.character && IN_PLAY.has(from.kind) && BEATEN_TO.has(to.kind)) return [];
+    // While the phase replays, a card off the encounter deck or a boost card may be one the rail has not turned over.
+    const unturned = table.replaying && (from.kind === "boost" || (look.encounter && UNREVEALED.has(from.kind)));
     const facedown =
-      travel.draw || look.facedown || FACEDOWN_ZONES.has(to.kind) || (to.kind === "hand" && to.playerId !== table.seat);
+      unturned ||
+      travel.draw ||
+      look.facedown ||
+      FACEDOWN_ZONES.has(to.kind) ||
+      (to.kind === "hand" && to.playerId !== table.seat);
     const picture = facedown ? look.back : (look.face ?? look.back);
     return [{ ...travel, picture, spare: look.back }];
   });

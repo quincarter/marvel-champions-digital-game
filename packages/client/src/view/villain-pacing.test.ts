@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RoomVillainCursor } from "../live/room-state.js";
 import {
   boostSpotlightShows,
+  BoostStandDowns,
   cursorFor,
   cursorToSend,
   followPlan,
@@ -155,5 +156,17 @@ describe("whether a card's spotlight plays", () => {
     for (const reason of ["reducedMotion", "review", "replay", "following", "logView", "hidden"] as const) {
       expect(boostSpotlightShows({ ...watching, [reason]: true }), reason).toBe(false);
     }
+  });
+});
+
+describe("a boost card its spotlight stood down for", () => {
+  it("is not left to the spotlight while its window is open, nor once it is answered", () => {
+    const standDowns = new BoostStandDowns();
+    expect(standDowns.shows("card", true, "card")).toBe(false);
+    standDowns.stoodDown("card");
+    expect(standDowns.shows("card", true, undefined)).toBe(false);
+    expect(standDowns.shows("other", true, undefined)).toBe(true);
+    standDowns.forget();
+    expect(standDowns.shows("card", true, undefined)).toBe(true);
   });
 });

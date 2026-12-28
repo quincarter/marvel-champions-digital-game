@@ -216,6 +216,8 @@ export class BoardMotion {
   /** The last command's events nothing else shows (`land`), and the villain phase's moves waiting for their beat. */
   #untold: ReadonlySet<GameEvent> = new Set();
   #waiting: readonly Extract<GameEvent, { type: "cardMoved" }>[] = [];
+  /** A command landed with the replay open and the rail has not spoken since: the table counts as behind. */
+  #awaitingRail = false;
   /**
    * Hand cards whose ghost has not landed yet, by when it does: their slot stays empty until then (`isArriving`), so a
    * drawn card is seen to come from the deck rather than to be there already. Set when the command lands, before the
@@ -473,6 +475,7 @@ export class BoardMotion {
     this.#beats = [];
     this.#pendingMoves = [];
     this.#waiting = [];
+    this.#awaitingRail = false;
     this.#travels = [];
     this.#arriving.clear();
     this.#banners = [];
@@ -511,6 +514,7 @@ export class BoardMotion {
     this.#beats = [];
     this.#pendingMoves = [];
     this.#waiting = [];
+    this.#awaitingRail = false;
     this.#travels = [];
     this.#arriving.clear();
     this.loose.reset();
@@ -936,10 +940,28 @@ export class BoardMotion {
   }
 
   /**
+   * The Board hears a command before the rail does, and draws while the rail still says it has caught up (a paused
+   * phase): until the rail's next word (`heardRail`) nothing of that command is shown to have happened.
+   */
+  awaitRail(): void {
+    this.#awaitingRail = true;
+  }
+
+  heardRail(): void {
+    this.#awaitingRail = false;
+  }
+
+  /** Whether a waiting move has happened on the table `zoneNow` reads, so it is worth a draw. */
+  hasDueMoves(zoneNow: (id: InstanceId) => ZoneId | null): boolean {
+    return releaseMoves(this.#waiting, zoneNow).due.length > 0;
+  }
+
+  /**
    * The moves to fly on this draw. While the table is `behind` the engine, what the phase tells waits until the table
    * drawn shows it (`zoneNow`, null while the table to hold is not up yet); once it has caught up, what waited flies.
    */
-  #movesDue(behind: { readonly zoneNow: ((id: InstanceId) => ZoneId | null) | null } | null): readonly GameEvent[] {
+  #movesDue(table: { readonly zoneNow: ((id: InstanceId) => ZoneId | null) | null } | null): readonly GameEvent[] {
+    const behind = this.#awaitingRail ? { zoneNow: null } : table;
     const pending = this.#pendingMoves;
     this.#pendingMoves = [];
     if (!behind && this.#waiting.length === 0) return pending;
