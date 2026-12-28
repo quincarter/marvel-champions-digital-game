@@ -41,27 +41,36 @@ describe("the tiles down a hand card", () => {
   const room = { x: 10, y: 40, width: 100, height: 120 };
 
   it("stacks one for each resource, and grows only sideways for a doubling", () => {
-    const two = handResourceTiles(["energy", "energy"], false, 140, room, [])!;
+    const two = handResourceTiles(["energy", "energy"], false, 140, room, 40, [])!;
     expect(two.tiles.map((tile) => tile.count)).toEqual([1, 1]);
     expect(two.tiles[1]!.at.y).toBeGreaterThan(two.tiles[0]!.at.y);
     expect(two.doubling).toBeNull();
-    const one = handResourceTiles(["wild"], true, 140, room, [])!;
+    const one = handResourceTiles(["wild"], true, 140, room, 40, [])!;
     expect(one.doubling!.x).toBeGreaterThan(one.tiles[0]!.at.x);
   });
 
   it("moves beside or below a tag, and never over it", () => {
-    const beside = handResourceTiles(["mental"], false, 80, room, [{ x: 10, y: 40, width: 18, height: 120 }])!;
+    const beside = handResourceTiles(["mental"], false, 80, room, 40, [{ x: 10, y: 40, width: 18, height: 120 }])!;
     expect(beside.tiles[0]!.at.x).toBeGreaterThanOrEqual(28);
-    const below = handResourceTiles(["mental"], false, 80, room, [{ x: 10, y: 40, width: 100, height: 30 }])!;
+    const below = handResourceTiles(["mental"], false, 80, room, 40, [{ x: 10, y: 40, width: 100, height: 30 }])!;
     expect(below.tiles[0]!.at.y).toBeGreaterThanOrEqual(70);
   });
 
+  it("starts under the printed cost, and goes above a tag that leaves no room there", () => {
+    const from = (taken: { x: number; y: number; width: number; height: number }[]) =>
+      handResourceTiles(["mental"], false, 80, room, 70, taken)!.tiles[0]!.at.y;
+    expect(from([])).toBe(70);
+    expect(from([{ x: 10, y: 60, width: 100, height: 100 }])).toBe(40);
+  });
+
   it("counts on one tile what has no room for a tile each, and draws none where not even that fits", () => {
-    const low = { ...room, height: 20 };
-    expect(handResourceTiles(["wild", "wild", "wild"], false, 80, low, [])!.tiles.map((tile) => tile.count)).toEqual([
-      3,
-    ]);
-    expect(handResourceTiles(["wild"], false, 80, { ...room, height: 10 }, [])).toBeNull();
-    expect(handResourceTiles([], false, 80, room, [])).toBeNull();
+    const low = { ...room, width: 36, height: 20 };
+    const row = handResourceTiles(["wild", "wild"], false, 80, low, 40, [])!.tiles;
+    expect([row.length, row[0]!.at.y === row[1]!.at.y]).toEqual([2, true]);
+    expect(
+      handResourceTiles(["wild", "wild", "wild"], false, 80, low, 40, [])!.tiles.map((tile) => tile.count),
+    ).toEqual([3]);
+    expect(handResourceTiles(["wild"], false, 80, { ...room, height: 10 }, 40, [])).toBeNull();
+    expect(handResourceTiles([], false, 80, room, 40, [])).toBeNull();
   });
 });

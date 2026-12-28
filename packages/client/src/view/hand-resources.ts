@@ -42,7 +42,7 @@ function printedResources(card: AnyCard): number {
 export interface ResourceTile {
   readonly icon: ResourceIconType;
   readonly at: Rect;
-  /** How many it stands for, when there is no room for one tile each. */
+  /** How many it stands for, when there is no room for one tile each; written in the tile's width to its right. */
   readonly count: number;
 }
 
@@ -62,30 +62,43 @@ const STACKED = 0.94;
 const BEHIND = { x: 0.77, y: 0.11 } as const;
 
 /**
- * Tiles down the left of a hand card, in `room` (the part of it that shows, under its price) and clear of `taken` (a
- * tag that says why the card waits). Null when none fit.
+ * Tiles down the left of a hand card, in `room` (the part of it that shows, under any price) and clear of `taken` (a
+ * tag that says why the card waits). They start at `from`, or higher where that leaves no room. Null when none fit.
  */
 export function handResourceTiles(
   icons: readonly ResourceIconType[],
   doubles: boolean,
   cardWidth: number,
   room: Rect,
+  from: number,
   taken: readonly Rect[],
 ): HandResourceTiles | null {
   if (icons.length === 0) return null;
   const each = icons.map((icon) => ({ icon, count: 1 }));
   const grouped = [...new Set(icons)].map((icon) => ({ icon, count: icons.filter((other) => other === icon).length }));
-  for (const share of SIDES)
-    for (const stack of grouped.length < each.length ? [each, grouped] : [each]) {
+  // Down the side, else along the top, else one tile for each kind with its count beside it.
+  const shapes = [
+    { stack: each, across: 0, down: STACKED },
+    ...(each.length > 1 && !doubles ? [{ stack: each, across: STACKED, down: 0 }] : []),
+    ...(grouped.length < each.length && !doubles ? [{ stack: grouped, across: 0, down: STACKED }] : []),
+  ];
+  for (const { stack, across, down } of shapes)
+    for (const share of SIDES) {
       const side = Math.max(LEAST_SIDE, Math.min(MOST_SIDE, cardWidth * share));
-      const width = doubles ? side * (1 + BEHIND.x) : side;
-      const height = side * (1 + (stack.length - 1) * STACKED + (doubles ? BEHIND.y : 0));
-      const spot = freeSpot(room, taken, width, height);
+      const more = stack.length - 1;
+      const beside = doubles ? BEHIND.x : stack.some(({ count }) => count > 1) ? 1 : 0;
+      const spot = freeSpot(
+        room,
+        from,
+        taken,
+        side * (1 + more * across + beside),
+        side * (1 + more * down + (doubles ? BEHIND.y : 0)),
+      );
       if (!spot) continue;
       return {
         tiles: stack.map((tile, index) => ({
           ...tile,
-          at: { x: spot.x, y: spot.y + index * side * STACKED, width: side, height: side },
+          at: { x: spot.x + index * side * across, y: spot.y + index * side * down, width: side, height: side },
         })),
         doubling: doubles
           ? { x: spot.x + side * BEHIND.x, y: spot.y + side * BEHIND.y, width: side, height: side }
@@ -95,15 +108,16 @@ export function handResourceTiles(
   return null;
 }
 
-/** The highest free place at the left, or else beside what is in the way. */
+/** The first free place down the left from `from`, then at the top, or else beside what is in the way. */
 function freeSpot(
   room: Rect,
+  from: number,
   taken: readonly Rect[],
   width: number,
   height: number,
 ): { readonly x: number; readonly y: number } | null {
   const xs = [room.x, ...taken.map((at) => at.x + at.width + 1)];
-  const ys = [room.y, ...taken.map((at) => at.y + at.height + 1)];
+  const ys = [from, ...taken.map((at) => at.y + at.height + 1), room.y];
   for (const x of xs)
     for (const y of ys) {
       if (x < room.x || y < room.y || x + width > room.x + room.width || y + height > room.y + room.height) continue;

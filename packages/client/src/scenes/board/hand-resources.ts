@@ -12,37 +12,44 @@ import { statIconsHere } from "./printed-stats.js";
 
 /**
  * `paying`: what it makes toward the card being paid for, which has any doubling in it already; null outside a payment.
- * `room` is the part of the card that shows under its price, `taken` the tags already on it.
+ * `face` is the whole card and `shown` the part of it in sight; `taken` are the tags already on it. Never dimmed with the
+ * card: a resource card, which is never playable itself, is dimmed most of the time and is there for these.
  */
 export function drawHandResources(
   ctx: BoardDrawContext,
   card: HandCardView,
   paying: readonly ResourceIconType[] | null,
-  cardWidth: number,
-  room: Rect,
+  face: Rect,
+  shown: Rect,
   taken: readonly Rect[],
-  alpha: number,
 ): void {
   if (!statIconsHere(ctx)) return;
   const doublingFor = paying ? null : card.doublingFor;
-  const plan = handResourceTiles(paying ?? card.resourceIcons, doublingFor !== null, cardWidth, room, taken);
+  // Under the printed cost and type, or right under the cost on a card shown low; a card without a cost has its top free.
+  const top = face.y + (card.cost === null ? 2 : Math.max(20, face.height * 0.12));
+  const room: Rect = { ...shown, y: top, height: shown.y + shown.height - top };
+  const plan = handResourceTiles(
+    paying ?? card.resourceIcons,
+    doublingFor !== null,
+    Math.min(face.width, face.height),
+    room,
+    face.y + face.height * 0.19,
+    taken,
+  );
   if (!plan) return;
   const { scene } = ctx;
   const place = (frame: StatIconFrame, at: Rect): void => {
     const image = addStatIcon(scene, frame);
-    image
-      .setPosition(at.x, at.y)
-      .setScale(at.width / image.width)
-      .setAlpha(alpha);
+    image.setPosition(at.x, at.y).setScale(at.width / image.width);
   };
   if (plan.doubling && doublingFor) place(`double/${doublingFor}-x2`, plan.doubling);
   for (const { icon, at, count } of plan.tiles) {
     place(`resource/${icon}`, at);
     if (count < 2) continue;
     scene.add
-      .text(at.x + at.width, at.y + at.height, `×${count}`, textStyle(typeRole.statSmall, surface.paper.hex, alpha))
-      .setFontSize(Math.max(11, Math.round(at.height * 0.6)))
-      .setStroke(cssOf(surface.ink.hex, alpha), 3)
-      .setOrigin(1, 1);
+      .text(at.x + at.width + 1, at.y + at.height / 2, `×${count}`, textStyle(typeRole.statSmall, surface.paper.hex))
+      .setFontSize(Math.max(11, Math.round(at.height * 0.75)))
+      .setStroke(cssOf(surface.ink.hex), 3)
+      .setOrigin(0, 0.5);
   }
 }

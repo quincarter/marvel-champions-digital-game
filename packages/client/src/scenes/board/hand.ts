@@ -3,6 +3,7 @@
  * card's face — a scan, or the generated fallback.
  */
 
+import { drawHandResources } from "./hand-resources.js";
 import { countChipText } from "../../view/gift-count.js";
 import { handTagWord, noTargetTag, unpayableTag, type HandTag } from "../../view/hand-reason.js";
 import { teamUpTagFor, type TeamUpRole } from "../../view/team-up-model.js";
@@ -19,7 +20,7 @@ import { zonesHintFits } from "../../view/glyph-placement.js";
 import { addPressShield } from "../../ui/press-shield.js";
 import { McButton, McSelectionRing, fitText, fitTight, fitWrapped, label } from "../../ui/widgets.js";
 import { sortChipAt } from "../../view/play-area-header.js";
-import { faceOf, type BoardModel, type HandCardView } from "../../view/board-model.js";
+import { faceOf, resourceIconList, type BoardModel, type HandCardView } from "../../view/board-model.js";
 import type { DiscardChoiceView } from "../../view/discard-choice-model.js";
 import { FORCED_ACTION_CODE } from "../../view/forced-actions.js";
 import type { IllegalReason } from "../../view/highlights.js";
@@ -1208,6 +1209,18 @@ function drawHandCard(
   const onScreen = shown ? Math.min(inner.height, shown.foot - inner.y) : inner.height;
   drawCountChip(scene, { ...inner, width: Math.min(inner.width, seen), height: onScreen }, card, alpha);
   if (!payment && !discard) drawTeamUpTag(ctx, slot, card, tag !== null);
+  // What it is worth to spend: not on the card being paid for, nor on one that cannot pay (in payment, or not in hand).
+  if (!subject && (source || (!payment && card.from === null))) {
+    const covered = shown?.covered ?? 0;
+    drawHandResources(
+      ctx,
+      card,
+      source ? resourceIconList(source.pool) : null,
+      inner,
+      { x: inner.x + covered, y: inner.y, width: Math.min(inner.width, seen) - covered, height: onScreen },
+      ctx.frame.handTags.slice(tagsBefore).map((text) => text.getBounds()),
+    );
+  }
 
   if (glow) {
     const picks = payment ? !subject && source !== undefined : (discard?.candidates.includes(card.instanceId) ?? false);
