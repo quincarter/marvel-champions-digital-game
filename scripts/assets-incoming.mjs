@@ -7,8 +7,9 @@
  * media-incoming.yml runs `--pack`, which uploads the bundles they join and opens a pull request with the new
  * manifest and an emptied incoming/ (its .gitkeep stays).
  *
- * Usage: node scripts/assets-incoming.mjs [--check | --place | --pack]
+ * Usage: node scripts/assets-incoming.mjs [--check | --preview | --place | --pack]
  *   --check  (default) list where each file goes; exit 1 if one has nowhere to go
+ *   --preview  print what a pull request's native previews do about them, as workflow outputs (`previewMedia`)
  *   --place  copy them into place over what assets:fetch installed
  *   --pack   fetch the bundles they join, place them, pack and upload those bundles, then delete them from incoming/
  *
@@ -26,6 +27,7 @@ import {
   listFiles,
   mapIncoming,
   placeIncoming,
+  previewMedia,
   readManifest,
   readState,
   sourcesOf,
@@ -37,7 +39,13 @@ const root = path.resolve(import.meta.dirname, "..");
 const mode = process.argv.includes("--pack") ? "pack" : process.argv.includes("--place") ? "place" : "check";
 
 const manifest = await readManifest(root);
-const { files, errors } = mapIncoming(manifest, await listFiles(path.join(root, INCOMING_DIR)));
+const rels = await listFiles(path.join(root, INCOMING_DIR));
+if (process.argv.includes("--preview")) {
+  const { full, note } = previewMedia(manifest, rels);
+  console.log(`media_preview=${!full}\nmedia_note=${note}`);
+  process.exit(0);
+}
+const { files, errors } = mapIncoming(manifest, rels);
 for (const { rel, bundle } of files) console.log(`[incoming] ${rel} → ${bundle.name}`);
 if (errors.length > 0) {
   console.error(errors.map((e) => `[incoming] ${e}`).join("\n"));

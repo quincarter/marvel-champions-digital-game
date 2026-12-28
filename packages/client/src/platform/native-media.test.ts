@@ -28,7 +28,7 @@ import {
   setInstalledCardLanguages,
 } from "../art/card-language.js";
 import { CARDS_BY_ID } from "../content/pool.js";
-import { mergeMusicFiles } from "../audio/music-catalog.js";
+import { MUSIC_CATALOG, mergeMusicFiles } from "../audio/music-catalog.js";
 
 const MANIFEST: MediaManifest = {
   repo: "owner/content",
@@ -359,6 +359,44 @@ describe("applying what is installed", () => {
       applyMediaState({ ...state, installed: [] }, "http://mcmedia.localhost/");
       setArtLanguage("en");
     }
+  });
+});
+
+describe("a build that carries its media, over an install that downloaded some", () => {
+  const MEDIA = "http://mcmedia.localhost/";
+  const pack = (name: string, dir: string, file: string) => ({ name, sha256: "aa", dir, bytes: 1, files: [file] });
+  const state = {
+    root: "/m",
+    running: false,
+    freeBytes: 1e9,
+    metered: false,
+    installed: [
+      pack("card-art-core", "assets/card-art/bundles/cards", "01001a.png"),
+      pack("card-art-es", "assets/card-art-locales/es", "bundles/cards/01001a.png"),
+      pack("music-title", "music/title", "downloaded-only.mp3"),
+    ],
+  };
+  const hero = () => artFor(CARDS_BY_ID.get("01001a"), { kind: "hero" })!.url;
+  const downloadedTrack = () => MUSIC_CATALOG.title.some((track) => track.url.startsWith(MEDIA));
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setArtLanguage("en");
+    applyMediaState({ ...state, installed: [] }, MEDIA);
+  });
+
+  it("draws and plays its own copies, and still takes a language it lacks from the download", () => {
+    applyMediaState(state, MEDIA);
+    expect(hero()).toBe(`${MEDIA}assets/card-art/bundles/cards/01001a.png`);
+    expect(downloadedTrack()).toBe(true);
+
+    vi.stubGlobal("__MEDIA_BUNDLED__", true);
+    vi.stubGlobal("__MUSIC_BUNDLED__", true);
+    applyMediaState(state, MEDIA);
+    expect(hero()).not.toContain(MEDIA);
+    expect(downloadedTrack()).toBe(false);
+    setArtLanguage("es");
+    expect(hero()).toContain(`${MEDIA}assets/card-art-locales/es/`);
   });
 });
 
