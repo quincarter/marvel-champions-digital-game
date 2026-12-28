@@ -1,5 +1,6 @@
-/** Which cards in play pay for a card where they lie on a phone's table, and which are shown as tiles beside the hand. */
+/** Which cards in play pay for a card where they lie on a table of loose cards, and which are shown as tiles beside the hand. */
 
+import type { InstanceId } from "@mc/engine";
 import type { PaymentSourceView } from "./payment-model.js";
 import type { Rect } from "./layout.js";
 
@@ -27,6 +28,15 @@ export interface PayRoom {
  * the box over the hand grows a line, or when a source that was held back can be picked.
  */
 export function paysOnTable(source: PaymentSourceView, all: readonly PaymentSourceView[], room: PayRoom): boolean {
+  if (!pressPays(source, all) || room.scrolls(source)) return false;
+  const at = room.rectOf(source);
+  if (!at || at.width < TABLE_PRESS || at.y < room.top) return false;
+  const floor = Math.min(room.handTop, room.handRest - HAND_RISE);
+  return Math.min(at.y + at.height, floor) - at.y >= TABLE_PRESS;
+}
+
+/** Whether a press on the card of `source` can only mean paying with it that one way, with nothing more to say. */
+function pressPays(source: PaymentSourceView, all: readonly PaymentSourceView[]): boolean {
   const special =
     source.pickedCard ??
     source.exhaustFor ??
@@ -34,10 +44,11 @@ export function paysOnTable(source: PaymentSourceView, all: readonly PaymentSour
     source.helperName ??
     source.lockedReason ??
     source.amountNote;
-  if (special || source.overpayOnly || room.scrolls(source)) return false;
-  if (all.some((other) => other !== source && other.instanceId === source.instanceId)) return false;
-  const at = room.rectOf(source);
-  if (!at || at.width < TABLE_PRESS || at.y < room.top) return false;
-  const floor = Math.min(room.handTop, room.handRest - HAND_RISE);
-  return Math.min(at.y + at.height, floor) - at.y >= TABLE_PRESS;
+  if (special || source.overpayOnly) return false;
+  return !all.some((other) => other !== source && other.instanceId === source.instanceId);
+}
+
+/** The sources whose card a press pays with, by card: a row of cards in play lights its own as it draws them. */
+export function payingCards(all: readonly PaymentSourceView[]): ReadonlyMap<InstanceId, PaymentSourceView> {
+  return new Map(all.filter((source) => pressPays(source, all)).map((source) => [source.instanceId, source]));
 }

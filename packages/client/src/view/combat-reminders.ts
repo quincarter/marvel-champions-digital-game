@@ -36,7 +36,7 @@ import {
 import { t } from "../i18n/translate.js";
 import type { OptionPrevention } from "./choice-prevention.js";
 import { abilityParagraphOf, sourceCardPanelFor } from "./choice-source-panel.js";
-import { cardName } from "./names.js";
+import { cardName } from "./names-shown.js";
 import { askPreview, PREVIEW_UNAVAILABLE } from "./previews.js";
 
 /** The ability's own paragraph of the card's text, without its reminder text; nothing when the text does not single it out. */

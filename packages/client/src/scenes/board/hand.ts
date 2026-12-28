@@ -246,12 +246,28 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
     rect = { ...rect, y: rect.y - Math.max(0, under) };
     ctx.frame.raisedHand = rect;
   }
-  // Nothing over the hand: a loose-cards table puts the caption beside the cards then.
+  // Shown in the row: what the box and the table do not.
+  const lit = ctx.looseCards === true;
+  const pressable: PayRoom = {
+    rectOf: (source) => ctx.frame.focusRects.get(focusKey({ kind: "card", instanceId: source.instanceId })),
+    scrolls: (source) => ctx.scrollsAway?.(source.instanceId) ?? false,
+    top: ctx.zones.chrome.y + ctx.zones.chrome.height,
+    handRest: boxUp && !flanked ? handRest : Infinity,
+    handTop: rect.y,
+  };
+  const sources = payment?.tableSources.filter(
+    (source) =>
+      !(lit && (ctx.frame.paysInRow.has(source.instanceId) || paysOnTable(source, payment.tableSources, pressable))),
+  );
+  const subjectTile = payment && !lit && payment.subject !== null && !payment.subjectInHand ? payment.subject : null;
+  const tableTiles = sources ? sources.length + (subjectTile ? 1 : 0) : (discard?.helperCards.length ?? 0);
+  // Nothing over the hand: a loose-cards table puts the caption beside the cards then, unless tiles need its room.
   const column = ctx.looseCards && !stripUp && !boxUp;
+  const captioned = column && tableTiles === 0;
   if (boxUp) top = rect.y;
   else if (column) {
     top = rect.y;
-    drawHandColumn(ctx, rect, model);
+    if (captioned) drawHandColumn(ctx, rect, model);
   } else if (!stripUp) {
     const caption = label(
       scene,
@@ -300,7 +316,7 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
     }
   }
 
-  const left = boxUp ? 2 : column ? fanColumn(ctx) + (isPhoneHand(ctx) ? 2 : 8) : 10;
+  const left = boxUp ? 2 : captioned ? fanColumn(ctx) + (isPhoneHand(ctx) ? 2 : 8) : 10;
   const inner: Rect = {
     x: rect.x + left,
     y: top,
@@ -323,19 +339,6 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
   const fan: false | "expanded" = smallScreen ? "expanded" : false;
   // Where the table has its own place for the piles (`ctx.myPiles`), they are drawn there with the table's zones.
   const piles = ctx.myPiles ? "none" : smallScreen ? "stacked" : "flank";
-  // Shown in the row: what the box and the table do not.
-  const pressable: PayRoom = {
-    rectOf: (source) => ctx.frame.focusRects.get(focusKey({ kind: "card", instanceId: source.instanceId })),
-    scrolls: (source) => ctx.scrollsAway?.(source.instanceId) ?? false,
-    top: ctx.zones.chrome.y + ctx.zones.chrome.height,
-    handRest: flanked ? Infinity : handRest,
-    handTop: rect.y,
-  };
-  const sources = payment?.tableSources.filter(
-    (source) => !(boxUp && paysOnTable(source, payment.tableSources, pressable)),
-  );
-  const subjectTile = payment && !boxUp && payment.subject !== null && !payment.subjectInHand ? payment.subject : null;
-  const tableTiles = sources ? sources.length + (subjectTile ? 1 : 0) : (discard?.helperCards.length ?? 0);
   // Flat while cards from the table stand in the row with it.
   const fanned = (column || boxUp) && tableTiles === 0;
   const row = handRow(inner, {
@@ -371,8 +374,8 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
     smallScreen || fanCards
       ? scene.add.zone(row.cardArea.x, top, row.cardArea.width, rect.y + rect.height - top).setOrigin(0, 0)
       : null;
-  if (payment && boxUp) glowOnTable(ctx, payment, sources ?? []);
-  if (payment && sources) drawPaymentTable(ctx, row, subjectTile, sources, boxUp);
+  if (payment && lit) glowOnTable(ctx, payment, sources ?? []);
+  if (payment && sources) drawPaymentTable(ctx, row, subjectTile, sources, lit);
   else if (discard && discard.helperCards.length > 0) drawHelperDiscardTable(ctx, row, discard);
 
   const rowRight = slots.reduce((max, slot) => Math.max(max, slot.x + slot.width), row.cardArea.x);
@@ -848,13 +851,18 @@ function drawGlow(ctx: BoardDrawContext, at: Rect, picked: boolean, inside = fal
 
 const CHECK_RADIUS = 11;
 
+/** What a card in play pays, `foot` over its lower edge, and the gold edge that says a press pays it. */
+export function drawPayMark(ctx: BoardDrawContext, at: Rect, source: PaymentSourceView, foot = 0): void {
+  tableTag(ctx.scene, { ...at, height: at.height - foot }, poolText(source.pool), signal.cost.hex, "bottom");
+  drawGlow(ctx, at, source.spent);
+}
+
 /** Lights the cards in play that pay where they lie, each with what it adds. */
 function glowOnTable(ctx: BoardDrawContext, payment: PaymentView, inRow: readonly PaymentSourceView[]): void {
   for (const source of payment.tableSources) {
     const at = ctx.frame.focusRects.get(focusKey({ kind: "card", instanceId: source.instanceId }));
-    if (!at || inRow.includes(source)) continue;
-    tableTag(ctx.scene, at, poolText(source.pool), signal.cost.hex, "bottom");
-    drawGlow(ctx, at, source.spent);
+    if (!at || inRow.includes(source) || ctx.frame.paysInRow.has(source.instanceId)) continue;
+    drawPayMark(ctx, at, source);
   }
 }
 
@@ -907,8 +915,7 @@ function tableTag(
     .setOrigin(1, edge === "top" ? 0 : 1)
     .setPadding(4, 2, 4, 2)
     .setBackgroundColor(cssOf(ground));
-  if (tag.width > tile.width - 6) tag.setLetterSpacing(0);
-  fitText(tag, tile.width - 6, typeRole.label.size);
+  fitTight(tag, tile.width - 6, typeRole.label.size);
 }
 
 /** What a source adds, with the type carried by its glyph: "+1M", "+1W". */

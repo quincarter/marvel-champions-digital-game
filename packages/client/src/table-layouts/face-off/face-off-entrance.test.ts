@@ -115,12 +115,17 @@ it("brings in every part of the table, so none stands on the field before the si
   ).toEqual(Object.keys(parts).sort());
 });
 
-it("sounds the sides once, and cuts that short only when the way in is", () => {
+it("sounds the sides once, and cuts that short only when they had not stopped", () => {
   const whole = table();
   whole.step(200);
   whole.step(ENTRANCE_MS);
   expect(playAnimationSound.mock.calls).toEqual([["sides-slide-in"]]);
   whole.complete();
+  expect(hush).not.toHaveBeenCalled();
+  // The table swap may end the way in by the clock, a frame before the tween says it is complete.
+  const late = table();
+  late.step(ENTRANCE_MS - 10);
+  late.end();
   expect(hush).not.toHaveBeenCalled();
   const pressed = table();
   pressed.step(200);

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, focusRect, pressKey, settle, trackPageErrors, waitFor } from "../../helpers.js";
+import { activeScenes, focusRect, hasText, pressKey, settle, trackPageErrors, waitFor } from "../../helpers.js";
 import { PAD, installPad, padTap, padWake } from "../../pad-e2e-helpers.js";
+import { installWave6Helpers } from "../../wave6-helpers-a.js";
 import { gameFacts } from "../../wave6-helpers-b.js";
 import { cast, focusedKey, keepLayout, laidOut, openGame, walkTo } from "./helpers.js";
 import { teamUpGone } from "../layout-helpers.js";
@@ -254,5 +255,50 @@ test("P confirms in the docked villain phase, and the ring and key strip step as
   await waitFor(async () => ((await running(page)).includes("VillainPhaseOverlay") ? true : null), "the recap");
   await settle(page);
   expect(await shown(), "behind the recap").toEqual({ ring: false, strip: false });
+  expect(errors).toEqual([]);
+});
+
+test("the ring on a greyed power says why, and a step away takes it back from a resting mouse too", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors = trackPageErrors(page);
+  await installWave6Helpers(page);
+  await devTable(page, "fixture=mission");
+  const arrow = (way: string) => pressKey(page, `Arrow${way[0]!.toUpperCase()}${way.slice(1)}`);
+  // Peter Parker has no damage to heal.
+  const why = await gameFacts<string>(
+    page,
+    "(s) => s.legal.actions.illegal.find((e) => e.action.kind === 'basicRecover').message",
+  );
+  const said = () => hasText(page, why.slice(1), "Board");
+  const hero = await gameFacts<string>(page, "(s) => s.game.players[0].identity.instanceId");
+  await walkTo(page, `card:${hero}`, arrow);
+  await settle(page);
+  expect(await said()).toBe(false);
+  await walkTo(page, "basic:recover", arrow);
+  await settle(page);
+  expect(await said(), "the ring shows the reason").toBe(true);
+  await walkTo(page, `card:${hero}`, arrow);
+  await settle(page);
+  expect(await said(), "a step away takes it back").toBe(false);
+
+  const { x, y, width, height } = (await focusRect(page, "basic:recover"))!;
+  await page.mouse.move(x + width / 2, y + height / 2, { steps: 4 });
+  await settle(page);
+  expect(await said(), "the mouse shows it").toBe(true);
+  // A table drawn again for something else leaves it up: neither the mouse nor the ring has moved.
+  await page.evaluate(() => {
+    const { scale } = window.__mcGame as unknown as {
+      scale: { gameSize: object; baseSize: object; displaySize: object; emit(event: string, ...sizes: object[]): void };
+    };
+    scale.emit("resize", scale.gameSize, scale.baseSize, scale.displaySize);
+  });
+  await settle(page);
+  expect(await said(), "a redraw leaves it up").toBe(true);
+  await arrow("up");
+  await settle(page);
+  expect(await focusedKey(page)).not.toBe("basic:recover");
+  expect(await said(), "a step of the ring takes it back").toBe(false);
   expect(errors).toEqual([]);
 });

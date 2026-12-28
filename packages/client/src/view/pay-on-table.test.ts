@@ -1,6 +1,6 @@
 import type { InstanceId } from "@mc/engine";
 import { describe, expect, it } from "vitest";
-import { paysOnTable, type PayRoom } from "./pay-on-table.js";
+import { payingCards, paysOnTable, type PayRoom } from "./pay-on-table.js";
 import type { PaymentSourceView } from "./payment-model.js";
 
 const plain = {
@@ -59,5 +59,14 @@ describe("paysOnTable", () => {
       expect(new Set(answers).size, `one answer for the whole payment at ${y}`).toBe(1);
     }
     expect(pays(plain, at(410))).toBe(false);
+  });
+});
+
+describe("payingCards", () => {
+  it("gives a row the cards a press pays with, and leaves out one with two ways to pay or a teammate's", () => {
+    const web = { ...plain, optionId: "web", instanceId: "i2" as InstanceId };
+    const theirs = { ...plain, optionId: "theirs", instanceId: "i3" as InstanceId, helperName: "She-Hulk" };
+    const cards = payingCards([plain, { ...plain, optionId: "b" }, web, theirs]);
+    expect([...cards]).toEqual([["i2", web]]);
   });
 });

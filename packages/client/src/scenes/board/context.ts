@@ -79,6 +79,8 @@ export interface BoardFrame {
   readonly playAreaHeader: { right: number | null; captionRight?: number };
   /** Cards lying under another in a stack, with the one on top: focus and scrolling go to that one. */
   readonly stackedUnder: Map<InstanceId, InstanceId>;
+  /** The cards in play that a row lit itself to pay with (`drawPayMark`), so the light moves with the row. */
+  readonly paysInRow: Set<InstanceId>;
   /** Cards this draw lays out differently when focused: a focus step to or from one draws the table again. */
   readonly focusBound: Set<InstanceId>;
   /** Greyed basic powers this draw has a reason for: focus on one shows it, so a step to or from one draws again. */
@@ -198,6 +200,7 @@ export const emptyFrame = (): BoardFrame => ({
   readyTabs: new Map(),
   playAreaHeader: { right: null },
   stackedUnder: new Map(),
+  paysInRow: new Set(),
   focusBound: new Set(),
   greyedWhy: new Set(),
   stripStops: new Map(),
@@ -310,8 +313,8 @@ export interface BoardDrawContext {
    * out differently when focused: each is drawn again in full on a focus step (`view/focus-redraw.ts#focusReader`).
    */
   readonly focusedAmong: (ids: Iterable<InstanceId>) => InstanceId | null;
-  /** The key of whatever stop holds that focus (`selection.ts#focusKey`). */
-  readonly focusedStop: string | null;
+  /** The same for a greyed basic power, which says why while focused (`view/focus-redraw.ts#greyedReader`). */
+  readonly focusedGreyed: (action: BasicAction) => boolean;
   /** The play area row's scroll, kept across draws like the hand's (`view/play-area-row.ts`). */
   readonly playAreaScroll: PlayAreaScroll;
   /** The phone's environment strip, when it scrolls sideways (issue #1310); kept across draws like the play area's. */
