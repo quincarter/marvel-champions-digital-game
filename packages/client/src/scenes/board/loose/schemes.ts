@@ -197,7 +197,7 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
 function drawLooseScheme(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: SchemePanel, tap?: SchemeTap): void {
   const id: InstanceId = scheme.instanceId;
   const from = ctx.scene.children?.list.length ?? 0;
-  if (item.look === "picture") {
+  if (item.look !== "card") {
     paintSchemeTile(ctx, item.rect, scheme);
     return slidesAs(ctx.scene, from, id);
   }
