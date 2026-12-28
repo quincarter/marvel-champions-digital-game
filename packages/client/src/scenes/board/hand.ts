@@ -483,6 +483,13 @@ function drawHandZone(
     const slot = slots[index];
     if (slot) places.set(card.instanceId, ctx.handShuffle.xFor(card.instanceId, slot.x, now, index));
   });
+  // A fan's cards also move up or down its arc and lean anew.
+  const stands = new Map(
+    model.hand.flatMap((card, index) => {
+      const to = fanCards?.[index];
+      return to ? [[card.instanceId, ctx.handShuffle.standFor(card.instanceId, to, now, index)] as const] : [];
+    }),
+  );
   const lifts = model.hand.map((card, index) => {
     const slot = slots[index];
     return slot ? ctx.handShuffle.liftFor(card.instanceId, slot.x, now, index) : 0;
@@ -504,7 +511,7 @@ function drawHandZone(
   }
   const drawnAt = hand.scrollX;
   if (!fanCards) drawCards(drawnAt);
-  ctx.handShuffle.drawn(places, now, drawnAt);
+  ctx.handShuffle.drawn(places, now, drawnAt, stands);
   if (fanCards) {
     // Presses are clipped only where the row scrolls: an unscrolled fan's outer cards lean past the card area.
     const across = hand.canScroll ? row.cardArea : rect;
@@ -518,8 +525,9 @@ function drawHandZone(
         const x = places.get(card.instanceId) ?? slot.x;
         // A card picked to pay stands out of the row.
         const picked = boxUp && isPicked(card.instanceId, payment, discard) ? PICKED_RISE : 0;
-        const y = slot.y - picked - lifts[index]!;
-        const at = { ...slot, x, y, raised: { ...slot.raised, x } };
+        const stand = stands.get(card.instanceId) ?? slot;
+        const y = stand.y - picked - lifts[index]!;
+        const at = { ...slot, x, y, angle: stand.angle, raised: { ...slot.raised, x } };
         return {
           id: card.instanceId,
           card: at,

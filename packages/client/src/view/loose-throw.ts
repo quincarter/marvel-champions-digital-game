@@ -56,8 +56,8 @@ export interface EventThrow {
   readonly phone: boolean;
 }
 
-/** The card at `now`. */
-export function throwPose(at: EventThrow, now: number): ThrowPose {
+/** The card by the plan's clock. */
+export function throwPoses(at: EventThrow): (now: number) => ThrowPose {
   const still = { angle: 0, alpha: 1 };
   const mix = (a: ThrowPose, b: ThrowPose, t: number): ThrowPose => ({
     x: lerp(a.x, b.x, t),
@@ -66,12 +66,12 @@ export function throwPose(at: EventThrow, now: number): ThrowPose {
     angle: lerp(a.angle, b.angle, t),
     alpha: lerp(a.alpha, b.alpha, t),
   });
-  const part = (from: number, length: number): number => clampedProgress(now - from, length);
   const strike = at.hit - EVENT_STRIKE_MS;
   const wind = strike - EVENT_WIND_MS;
   const dx = at.goal.x - at.up.x;
   const far = Math.hypot(dx, at.goal.y - at.up.y) || 1;
   const pull = at.phone ? PULL.phone : PULL.wide;
+  const from: ThrowPose = { ...at.from, alpha: 1 };
   const held: ThrowPose = { ...at.up, scale: 1, ...still };
   const wound: ThrowPose = {
     x: at.up.x - (dx / far) * pull,
@@ -80,15 +80,16 @@ export function throwPose(at: EventThrow, now: number): ThrowPose {
     ...still,
   };
   const struck: ThrowPose = { ...at.goal, angle: TURN * Math.sign(dx), alpha: 1 };
-  if (now < wind) {
-    if (at.held) return held;
-    return mix({ ...at.from, alpha: 1 }, held, MOVE(part(at.start, EVENT_RISE_MS)));
-  }
-  if (now < strike) return mix(held, wound, MOVE(part(wind, EVENT_WIND_MS)));
-  if (now < at.hit) return mix(wound, struck, MOVE(part(strike, EVENT_STRIKE_MS)));
+  const onPile: ThrowPose | null = at.pile ? { ...at.pile, ...still } : null;
   const leaving = at.hit + EVENT_STAY_MS;
-  if (at.pile) return mix(struck, { ...at.pile, ...still }, DROP(part(leaving, EVENT_LANDS_MS - EVENT_STAY_MS)));
-  return { ...struck, alpha: 1 - part(leaving, EVENT_FADE_MS) };
+  return (now) => {
+    const part = (start: number, length: number): number => clampedProgress(now - start, length);
+    if (now < wind) return at.held ? held : mix(from, held, MOVE(part(at.start, EVENT_RISE_MS)));
+    if (now < strike) return mix(held, wound, MOVE(part(wind, EVENT_WIND_MS)));
+    if (now < at.hit) return mix(wound, struck, MOVE(part(strike, EVENT_STRIKE_MS)));
+    if (onPile) return mix(struck, onPile, DROP(part(leaving, EVENT_LANDS_MS - EVENT_STAY_MS)));
+    return { ...struck, alpha: 1 - part(leaving, EVENT_FADE_MS) };
+  };
 }
 
 /** The line of aim at `now`: how much of the way its tail and its tip have gone; null while there is none. */
@@ -129,5 +130,29 @@ export function spendPose(
     scale: lerp(lerp(from.scale, 1, hop), pile.scale, fly),
     angle: lerp(from.angle, 0, hop),
     alpha: 1,
+  };
+}
+
+/** A card chosen to be discarded comes up and drops away on the curves of one held up. */
+export const SHOWN_RISE_MS = 450;
+export const shownRise = cubicBezier(0.2, 0.8, 0.3, 1);
+export const shownDrop = cubicBezier(0.6, 0, 0.8, 0.4);
+
+/** A defeated card lifts and leans, waits a moment, then drops. */
+const BEATEN = { liftMs: 170, waitMs: 58, liftPx: { wide: 24, phone: 8 }, lean: -5, grown: 1.06 };
+const BEATEN_MOVE = cubicBezier(0.4, 0, 0.3, 1);
+
+/** How a defeated card stands `ms` after it starts to lift, of `length` to its pile. */
+export function beatenPose(ms: number, length: number, phone: boolean) {
+  const rise = BEATEN_MOVE(clampedProgress(ms, BEATEN.liftMs));
+  const fall = BEATEN.liftMs + BEATEN.waitMs;
+  const drop = BEATEN_MOVE(clampedProgress(ms - fall, length - fall));
+  return {
+    rise,
+    drop,
+    /** How far above its place it lifts. */
+    up: phone ? BEATEN.liftPx.phone : BEATEN.liftPx.wide,
+    scale: lerp(1, BEATEN.grown, rise),
+    angle: BEATEN.lean * rise * (1 - drop),
   };
 }

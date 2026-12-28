@@ -235,7 +235,7 @@ describe("loose card motion", () => {
         moved("minion"),
       ),
     )!;
-    expect(pileLandsAt(made, null)).toBe(820 + 620 + 590);
+    expect(pileLandsAt(made, null)).toBe(820 + 620 + 650);
     expect(pileLandsAt(made, p1)).toBe(0);
   });
 
@@ -266,7 +266,7 @@ describe("loose card motion", () => {
         { type: "cardMoved", instanceId: "minion", from: { kind: "playArea" }, to: { kind: "victoryDisplay" } },
       ),
     )!;
-    expect(pileLandsAt(made, "victory")).toBe(820 + 620 + 590);
+    expect(pileLandsAt(made, "victory")).toBe(820 + 620 + 650);
     expect(pileLandsAt(made, null)).toBe(0);
   });
 

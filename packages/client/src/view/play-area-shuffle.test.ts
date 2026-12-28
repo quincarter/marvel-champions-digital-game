@@ -137,3 +137,17 @@ describe("the hand's sort (#659)", () => {
     expect(started().liftFor("a", 0, 190)).toBe(0);
   });
 });
+
+describe("a fan's cards in a sort", () => {
+  test("also move along the arc and lean anew", () => {
+    const shuffle = new PlayAreaShuffle();
+    const stands = new Map([["a", { y: 500, angle: -8 }]]);
+    shuffle.drawn(new Map([["a", 0]]), 0, 0, stands);
+    shuffle.start(0, HAND_SORT);
+    const to = { y: 480, angle: 8 };
+    expect(shuffle.standFor("a", to, 0)).toEqual({ y: 500, angle: -8 });
+    shuffle.drawn(new Map([["a", 0]]), 0, 0, stands);
+    expect(shuffle.standFor("a", to, HAND_SORT.durationMs / 2).angle).toBeCloseTo(0);
+    expect(shuffle.standFor("a", to, HAND_SORT.durationMs)).toEqual(to);
+  });
+});

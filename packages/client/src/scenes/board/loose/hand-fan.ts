@@ -11,6 +11,7 @@ import { setMask } from "../../../ui/rex.js";
 import { fanCardAt, liftedRect, turnedBounds, type FanCard, type FanHover } from "../../../view/loose-hand.js";
 import type { Rect } from "../../../view/layout.js";
 import { focusKey } from "../selection.js";
+import { closingBoxes } from "./closing-boxes.js";
 import type { BoardDrawContext } from "../context.js";
 
 export interface FanEntry {
@@ -171,6 +172,8 @@ export function drawFan(
     const note = (): void => {
       if (id !== null) stands.set(id, { slot: rest[index]!.x, x: box.x + drawnAt, y: box.y, angle: box.angle });
     };
+    // Still sliding shut: its motion follows the rects `register` sets.
+    if (closingBoxes.has(box)) return;
     scene.tweens.killTweensOf(box);
     if (!slide || still || (box.x === x && box.y === y && box.angle === angle)) {
       box.setPosition(x, y).setAngle(angle);

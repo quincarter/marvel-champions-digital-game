@@ -47,6 +47,7 @@ import { gearPlaces } from "../../../view/card-group.js";
 import { drawCardGroup } from "./card-group.js";
 import { playItem } from "./group-items.js";
 import { slidesAs } from "../slide-tag.js";
+import { strikeStack } from "./struck-card.js";
 
 /** The name over a second deck's piles (`drawSeparateDecks`), and the room between two piles or fanned cards. */
 const DECK_HEADING = 14;
@@ -292,6 +293,8 @@ function drawLane(
     const from = ctx.scene.children.list.length;
     drawStackBacks(ctx, at, stack);
     drawPlayCard(ctx, at, stack, entry, at.x - entry.slot.x);
+    const under = stack.under.map((panel) => panel.instanceId);
+    strikeStack(ctx, id, under, at, from);
     slidesAs(ctx.scene, from, id);
     const pays = paying.get(id);
     if (pays) {
