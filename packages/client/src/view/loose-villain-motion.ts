@@ -435,7 +435,7 @@ export interface VillainBeatLike {
         readonly attackedPlayerId?: PlayerId;
         /** The hit is still open: its damage may yet come. */
         readonly landing?: true;
-        readonly defender?: { readonly instanceId: InstanceId | null } | null;
+        readonly defender?: { readonly instanceId: InstanceId | null; readonly labeled?: true } | null;
         readonly resolved: {
           readonly targetInstanceId?: InstanceId;
           readonly damageTo?: InstanceId;
@@ -519,7 +519,8 @@ export function resolvedBetween(
         enemy: activation.enemyInstanceId,
         target,
         tone: scheme ? "threat" : "damage",
-        ...(activation.defender?.instanceId ? { defended: true as const } : {}),
+        // A "(defense)" card with nobody declared draws no "Defends!", so no aim line either.
+        ...(activation.defender?.instanceId && !activation.defender.labeled ? { defended: true as const } : {}),
       };
   }
   return null;

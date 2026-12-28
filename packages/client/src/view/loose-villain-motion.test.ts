@@ -450,3 +450,24 @@ describe("an attack prevented whole", () => {
     expect(words(beats)).toEqual(["-"]);
   });
 });
+
+describe("a defense played as a card", () => {
+  const attack = (labeled: boolean): VillainBeatLike[] => [
+    {
+      floats: [hurt],
+      activation: {
+        kind: "attack",
+        enemyInstanceId: id("rhino"),
+        attackedPlayerId: seat,
+        defender: { instanceId: id("hero"), ...(labeled ? { labeled: true as const } : {}) },
+        resolved: { targetInstanceId: id("hero"), damageDealt: 3 },
+      },
+    },
+  ];
+  const defended = (labeled: boolean) => resolvedBetween(attack(labeled), 0, 1, table())?.defended;
+
+  it("still has the aim line, where a declared defender has drawn it already", () => {
+    expect(defended(true)).toBeUndefined();
+    expect(defended(false)).toBe(true);
+  });
+});
