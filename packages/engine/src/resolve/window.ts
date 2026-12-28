@@ -10,6 +10,7 @@ import {
   handCardsIn,
   handDiscardCandidates,
   playFrameCost,
+  candidatesLeavingOthers,
   inPlayCostCandidates,
   isPriceFault,
   payCost,
@@ -1502,9 +1503,21 @@ function askCostPick(
       (id) => !taken.has(id),
     );
     // A status pick offers each status card (`discardStatuses`, #1172): a character's second is `<id>#2`.
-    const units = statusPickUnits(ctx.state, pick, candidates);
     // An `each` pick takes every matching card (`InPlayCostPick.each`): nothing to ask.
-    if (pick.each || units.length <= pick.min) continue;
+    if (pick.each || statusPickUnits(ctx.state, pick, candidates).length <= pick.min) continue;
+    // Not a card a later pick cannot do without. Down to one card it is still asked: `planCost` forces a pick only
+    // when no other card matches it.
+    const open = candidatesLeavingOthers(
+      ctx.state,
+      ctx.deps,
+      candidate.instanceId,
+      controller,
+      cost,
+      pick.slot,
+      taken,
+      candidates,
+    );
+    const units = statusPickUnits(ctx.state, pick, open);
     // "This card and up to N others" (`InPlayCostPick.includesSelf`): the card itself is not a question, only the
     // others are, and picking none of them pays with the card alone (`absorbCostPick` adds it).
     const own = pick.includesSelf ? 1 : 0;

@@ -5238,10 +5238,105 @@ export function cardSetPickOf(
   return { slot: pick.slot, candidates, min: pick.min, max };
 }
 
+/** How many cards one pick of a cost still needs, and the cards it can take. */
+interface PickNeed {
+  readonly cards: readonly InstanceId[];
+  readonly min: number;
+}
+
+/** Whether every need can be met at once with no card meeting two (a bipartite matching, by augmenting paths). */
+function canMeetAll(needs: readonly PickNeed[]): boolean {
+  const places = needs.flatMap((need) => Array.from({ length: need.min }, () => need.cards));
+  const holder = new Map<InstanceId, number>();
+  const place = (index: number, tried: Set<InstanceId>): boolean =>
+    places[index]!.some((id) => {
+      if (tried.has(id)) return false;
+      tried.add(id);
+      const held = holder.get(id);
+      if (held !== undefined && !place(held, tried)) return false;
+      holder.set(id, index);
+      return true;
+    });
+  return places.every((_, index) => place(index, new Set()));
+}
+
+const withoutCards = (need: PickNeed, ids: readonly InstanceId[]): PickNeed => ({
+  cards: need.cards.filter((card) => !ids.includes(card)),
+  min: need.min,
+});
+
+/** What the picks of `cost` after the one at `index` need, apart from the cards `taken` already. */
+function laterPickNeeds(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+  cost: AbilityCost | undefined,
+  index: number,
+  taken: ReadonlySet<InstanceId>,
+): readonly PickNeed[] {
+  return inPlayPicksOf(cost)
+    .slice(index + 1)
+    .filter(({ pick }) => !pick.each)
+    .map(({ mode, pick }) => ({
+      cards: inPlayCostCandidates(state, deps, sourceId, playerId, mode, pick).filter((id) => !taken.has(id)),
+      min: pick.min,
+    }));
+}
+
+/**
+ * The `candidates` to offer for the pick `slot` of a cost asked one pick at a time: those that leave every later pick
+ * enough cards of its own, so no answer makes the cost unpayable (Stand Together's hero who is both an Avenger and a
+ * Guardian, #1754). All of them when too few do.
+ */
+export function candidatesLeavingOthers(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+  cost: AbilityCost | undefined,
+  slot: string,
+  taken: ReadonlySet<InstanceId>,
+  candidates: readonly InstanceId[],
+): readonly InstanceId[] {
+  const slots = inPlayPicksOf(cost);
+  const index = slots.findIndex(({ pick }) => pick.slot === slot);
+  const min = slots[index]?.pick.min ?? 0;
+  const later = laterPickNeeds(state, deps, sourceId, playerId, cost, index, taken);
+  if (later.length === 0) return candidates;
+  const kept = candidates.filter((id) =>
+    canMeetAll([{ cards: candidates, min: Math.max(0, min - 1) }, ...later].map((need) => withoutCards(need, [id]))),
+  );
+  return kept.length >= min ? kept : candidates;
+}
+
+/**
+ * The first `min` of `cards` that leave every later pick enough cards of its own: a hero who is both an Avenger and a
+ * Guardian is left to "a Guardian character" when an ally can be the Avenger (As One!, #1754). The plain first `min`
+ * when no choice does, so `planCost` reports what is missing.
+ */
+function firstLeavingOthers(
+  cards: readonly InstanceId[],
+  min: number,
+  later: readonly PickNeed[],
+): readonly InstanceId[] {
+  const first = cards.slice(0, min);
+  if (!later.some((need) => need.cards.some((id) => first.includes(id)))) return first;
+  const chosen: InstanceId[] = [];
+  for (const id of cards) {
+    if (chosen.length === min) break;
+    const trial = [...chosen, id];
+    const needs = [{ cards, min: min - trial.length }, ...later];
+    if (canMeetAll(needs.map((need) => withoutCards(need, trial)))) chosen.push(id);
+  }
+  return chosen.length === min ? chosen : first;
+}
+
 /**
  * Default picks for costs paid with cards in play (`InPlayCostPick`), so an ability whose choice isn't forced can still
  * be judged payable: the first `min` candidates of each pick in play-area order, the smallest payment, with a card
- * taken by an earlier pick kept out of later ones ("an [Avenger] character and a [Guardian] character" needs two). A
+ * taken by an earlier pick kept out of later ones ("an [Avenger] character and a [Guardian] character" needs two), and
+ * one a later pick cannot do without left to it (`firstLeavingOthers`, #1754). A
  * pick with too few candidates is left out, so `planCost` reports why the cost can't be paid. The player's own picks
  * replace these (`legalActions`' example commands; a window's trigger candidates).
  */
@@ -5270,7 +5365,7 @@ export function defaultInPlayPicks(
   }
   const picks: Record<string, readonly InstanceId[]> = {};
   const taken = new Set<InstanceId>();
-  for (const { mode, pick } of inPlayPicksOf(cost)) {
+  for (const [index, { mode, pick }] of inPlayPicksOf(cost).entries()) {
     const candidates = inPlayCostCandidates(state, deps, sourceId, playerId, mode, pick).filter((id) => !taken.has(id));
     if (pick.each) {
       // "Each support you control" (`InPlayCostPick.each`) is no pick: `planCost` takes the whole set itself and
@@ -5292,7 +5387,7 @@ export function defaultInPlayPicks(
     // "With a combined THW greater than …" (`InPlayCostPick.combined`): the fewest cards that exceed it.
     const chosen = pick.combined
       ? fewestExceeding(state, deps, sourceId, playerId, pick, candidates)
-      : candidates.slice(0, pick.min);
+      : firstLeavingOthers(candidates, pick.min, laterPickNeeds(state, deps, sourceId, playerId, cost, index, taken));
     if (!chosen) continue;
     picks[pick.slot] = chosen;
     for (const id of chosen) taken.add(id);

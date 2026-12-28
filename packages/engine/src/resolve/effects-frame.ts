@@ -27,6 +27,7 @@ import {
   eventActionsForEffectPlay,
   hostChoicesForEffectPlay,
   hostForEffectPlay,
+  candidatesLeavingOthers,
   inPlayCostCandidates,
   isPriceFault as isFault,
   isSeparateDeckPlayFrom,
@@ -1286,9 +1287,10 @@ function executeUseActionAbility(
     if (!entry) return next({ "_use.step": 4 });
     const { mode, pick } = entry;
     const taken = new Set(Object.values(chosenSoFar()).flat());
-    const candidates = inPlayCostCandidates(ctx.state, ctx.deps, card, playerId, mode, pick).filter(
-      (id) => !taken.has(id),
-    );
+    const open = inPlayCostCandidates(ctx.state, ctx.deps, card, playerId, mode, pick).filter((id) => !taken.has(id));
+    const candidates = pick.each
+      ? open
+      : candidatesLeavingOthers(ctx.state, ctx.deps, card, playerId, cost, pick.slot, taken, open);
     const max = Math.min(pick.max ?? candidates.length, candidates.length);
     // Not a question: an "each" pick, or a forced one (exactly `min` candidates).
     if (pick.each || candidates.length <= pick.min) {
