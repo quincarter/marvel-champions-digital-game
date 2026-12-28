@@ -19,6 +19,8 @@ const GAP = 16;
 /** Drawn no larger than this on a 4K screen; the SVGs hold 292x211 and 256x256. */
 const BURST = { width: 196, height: 142 };
 const TILE = { width: 124, height: 124 };
+/** One, two or three damage icons in a row, each picture as wide as they are together. */
+const DAMAGE_HEIGHT = 60;
 
 const svg = (folder, name) => readFileSync(path.join(home, "svg", folder, `${name}.svg`), "utf8");
 const names = (folder) =>
@@ -26,6 +28,12 @@ const names = (folder) =>
     .filter((file) => file.endsWith(".svg"))
     .map((file) => file.slice(0, -4))
     .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+
+/** As wide as the picture's own box makes it at `height`. */
+function sized(source, height) {
+  const [, width, tall] = /viewBox="0 0 (\d+) (\d+)"/.exec(source).map(Number);
+  return { width: Math.round((width * height) / tall), height };
+}
 
 /** What lies behind the printed resource in a "double" picture: its first group, moved into a tile's own box. */
 function behind(source) {
@@ -47,6 +55,10 @@ const pictures = [
   ),
   ...names("resource").map((name) => ({ name: `resource/${name}`, source: svg("resource", name), size: TILE })),
   ...names("double").map((name) => ({ name: `double/${name}`, source: behind(svg("double", name)), size: TILE })),
+  ...names("consequential").map((name) => {
+    const source = svg("consequential", name);
+    return { name: `consequential/${name}`, source, size: sized(source, DAMAGE_HEIGHT) };
+  }),
 ];
 
 const frames = {};

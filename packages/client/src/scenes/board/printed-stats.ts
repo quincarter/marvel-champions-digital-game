@@ -1,8 +1,8 @@
 /** Draws a card's changed stats into the bursts it prints (`view/printed-stats.ts` places them; issue #659). */
 import Phaser from "phaser";
 import { printedBurstsOf } from "../../art/printed-bursts.js";
-import type { StatIconFrame } from "../../art/stat-icons/frames.js";
-import { addStatIcon, numberIcon, statIconsReady } from "../../art/stat-icons/stat-icons.js";
+import { STAT_ICON_FRAMES, type StatIconFrame } from "../../art/stat-icons/frames.js";
+import { addStatIcon, consequentialIcon, numberIcon, statIconsReady } from "../../art/stat-icons/stat-icons.js";
 import { accent, signal, surface, typeRole } from "../../tokens.js";
 import { fillPlate, plateRadius, strokePlate } from "../../ui/card-frame.js";
 import { STAT_BADGE_STROKE } from "../../ui/stat-badge-geometry.js";
@@ -74,7 +74,8 @@ export function drawPrintedStats(
       if (change !== 0) drawBonus(scene, spot, change, dim);
     }
     const damage = damageToSay(panel, spot);
-    if (damage !== null) drawDamage(scene, spot, damage, dim);
+    if (damage !== null)
+      drawDamage(scene, spot, damage, panel.printedConsequential?.[stat === "ATK" ? "attack" : "thwart"], dim);
   }
 }
 
@@ -100,8 +101,34 @@ function drawBonus(scene: Phaser.Scene, { burst, chip }: PrintedStatSpot, bonus:
 }
 
 /** What using the stat costs an ally now, over the icons that say otherwise; the names are `McStatBadge`'s. */
-function drawDamage(scene: Phaser.Scene, { stat, damage }: PrintedStatSpot, value: number, dim: number): void {
+function drawDamage(
+  scene: Phaser.Scene,
+  { stat, burst, damage, damageCovered }: PrintedStatSpot,
+  value: number,
+  printed: number | undefined,
+  dim: number,
+): void {
   const box = scene.add.graphics();
+  // Beside the burst there is only room for a number.
+  const icons = damageCovered ? null : consequentialIcon(value);
+  if (icons) {
+    const image = addStatIcon(scene, icons);
+    // As tall as printed, or the word over them is cut.
+    const height = damage.height * 0.76;
+    const y = damage.y + (damage.height - height) / 2;
+    const scale = height / image.height;
+    const reach = (width: number): { x: number; width: number } => {
+      // Three reach past the ribbon they are printed on: they keep off the card's edge.
+      return { x: Math.max(burst.x, damage.x + (damage.width - width) / 2), width };
+    };
+    const at = reach(image.width * scale);
+    // The ribbon's own ink over the printed ones, which may be more.
+    const under = consequentialIcon(printed ?? 0);
+    const gone = reach(Math.max(at.width, under ? STAT_ICON_FRAMES[under][2] * scale : 0));
+    box.fillStyle(surface.ink.hex, 1).fillRect(gone.x, y + height * 0.14, gone.width, height * 0.8);
+    image.setPosition(at.x, y).setScale(scale).setAlpha(dim);
+    return;
+  }
   const radius = plateRadius(damage, 0.25, 5);
   fillPlate(box.fillStyle(value === 0 ? signal.heal.hex : accent.heroRed.hex, dim), damage, radius);
   strokePlate(box.lineStyle(STAT_BADGE_STROKE.consequential, surface.paper.hex, dim), damage, radius);

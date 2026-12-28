@@ -4,6 +4,8 @@
  */
 
 import Phaser from "phaser";
+import { addStatIcon, burstIcon, numberIcon } from "../../art/stat-icons/stat-icons.js";
+import type { StatIconFrame } from "../../art/stat-icons/frames.js";
 import { appSession } from "../../session.js";
 import { t } from "../../i18n/translate.js";
 import { ink, statHue, status, surface, typeRole } from "../../tokens.js";
@@ -15,9 +17,13 @@ import { powersShown, shortPowerWord } from "../../view/basic-powers.js";
 import { rectsOverlap, type Rect, type TableSide } from "../../view/layout.js";
 import { sideNoteRoom } from "../../view/side-panel-layout.js";
 import type { BoardDrawContext } from "./context.js";
+import { statIconsHere } from "./printed-stats.js";
 import { drawBasicButton, type BasicFace } from "./basic-button.js";
 
 const BURST_HUE = { thwart: statHue.thw, attack: statHue.atk, recover: statHue.rec, defend: statHue.def } as const;
+const BURST_STAT = { thwart: "thw", attack: "atk", recover: "rec", defend: "def" } as const;
+/** How much wider than the drawn starburst the printed one is, for the same height. */
+const PICTURED = 1.22;
 /** The letters printed on the card for each. */
 const LETTERS = { thwart: "THW", attack: "ATK", recover: "REC", defend: "DEF" } as const;
 
@@ -49,6 +55,7 @@ export function drawBasicPowers(
   );
 
   const blocks = row && height > width;
+  const pictured = !blocks && statIconsHere(ctx);
   const written = ctx.frame.sideStackTops.get(model.me.instanceId);
   const whyRoom = side && written !== undefined ? sideNoteRoom(side, written) : undefined;
 
@@ -61,7 +68,7 @@ export function drawBasicPowers(
         home: rect,
         whyRoom,
         stacked: false,
-        paint: (face) => drawPowerBurst(scene, cell, stat, face, blocks),
+        paint: (face) => drawPowerBurst(scene, cell, stat, face, blocks, pictured),
       });
       continue;
     }
@@ -81,6 +88,7 @@ export function drawBasicPowers(
             : null,
       },
       blocks,
+      pictured,
     );
   }
   if (live) drawBasicButton(ctx, model, "changeForm", { cell: flip, home: rect, whyRoom, stacked: row, brief: row });
@@ -113,6 +121,8 @@ function drawPowerBurst(
   stat: StatTile | undefined,
   shown: Shown,
   block: boolean,
+  /** The burst and number as the cards print them (`art/stat-icons`). */
+  pictured: boolean,
 ): (over: boolean) => void {
   const { cx, cy, radius } = cell.burst;
   const face = "faded" in shown ? null : shown;
@@ -131,7 +141,21 @@ function drawPowerBurst(
     (point) => new Phaser.Math.Vector2(point.x, point.y),
   );
   const g = scene.add.graphics();
+  const iconWidth = Math.min(cell.rect.width, radius * 2 * PICTURED);
+  const picture = (frame: StatIconFrame, grown = 1): Phaser.GameObjects.Image => {
+    const image = addStatIcon(scene, frame).setOrigin(0.5).setPosition(cx, cy).setAlpha(alpha);
+    return image.setScale((iconWidth / image.width) * grown);
+  };
+  const burst = burstIcon(BURST_STAT[cell.key]);
+  // Behind the picture, which has a white edge and an ink one of its own: another paper edge round both.
+  const edge = pictured ? picture(burst).setTint(surface.paperOnInk.hex).setTintMode(Phaser.TintModes.FILL) : null;
+  if (pictured) picture(burst);
   const paint = (over: boolean): void => {
+    if (edge) {
+      edge.setVisible(selected || (over && enabled));
+      edge.setScale((iconWidth / edge.width) * (selected ? 1.2 : 1.1)).setAlpha(1);
+      return;
+    }
     g.clear();
     g.fillStyle(BURST_HUE[cell.key].hex, alpha).fillPoints(points, true);
     g.lineStyle(2, surface.ink.hex, alpha).strokePoints(points, true, true);
@@ -157,12 +181,15 @@ function drawPowerBurst(
       0.85,
     );
   }
-  scene.add
-    .text(cx, cy, stat?.value ?? "—", textStyle(typeRole.stat, surface.paperOnInk.hex, alpha))
-    .setOrigin(0.5)
-    .setFontSize(Math.round(radius * (block ? 1.5 : 1)))
-    .setStroke(outline, 3);
   const bonus = stat?.bonus ?? 0;
+  const numbered = pictured ? numberIcon(stat?.value ?? "—", (stat?.star ?? false) && bonus === 0) : null;
+  if (numbered) picture(numbered.frame);
+  else
+    scene.add
+      .text(cx, cy, stat?.value ?? "—", textStyle(typeRole.stat, surface.paperOnInk.hex, alpha))
+      .setOrigin(0.5)
+      .setFontSize(Math.round(radius * (block ? 1.5 : 1)))
+      .setStroke(outline, 3);
   if (bonus !== 0) {
     scene.add
       .text(
@@ -174,7 +201,7 @@ function drawPowerBurst(
       .setOrigin(0.5)
       .setStroke(outline, 3);
   }
-  if (stat?.star) {
+  if (stat?.star && !numbered?.star) {
     // Low on the left, clear of the bonus and of the key glyph in the corner above.
     const at = { x: cx - radius * 0.8, y: cy + radius * 0.6 };
     const star = starPoints(Math.max(6, radius * 0.34)).map(

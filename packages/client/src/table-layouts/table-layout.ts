@@ -177,9 +177,8 @@ export const LAYOUT_PICTURE = { width: 120, height: 76 } as const;
 
 /**
  * What draws a layout's own options on Table view and in Settings: a custom element the layout defines, which reads and
- * writes what it shows itself. It raises `LAYOUT_OPTIONS_CHANGE` when its controls are not the ones they were, when it
- * hides or shows itself (`hidden`: it then takes no room) and when it asks for the focus on one of them
- * (`LayoutOptionsChange`), and keeps its own controls' presses to itself.
+ * writes what it shows itself. It raises `LAYOUT_OPTIONS_CHANGE` when its controls are not the ones they were and when
+ * it asks for the focus on one of them (`LayoutOptionsChange`), and keeps its own controls' presses to itself.
  */
 export interface LayoutOptionsElement extends HTMLElement {
   language: CardLanguage;
