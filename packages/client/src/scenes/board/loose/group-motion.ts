@@ -95,6 +95,7 @@ export class GroupMotion {
   /** This draw's cards that were given in themselves, with their boxes. */
   readonly #given = new Map<string, { readonly pose: Pose; readonly box: Movable | null }>();
   #ghosts: { readonly ghost: Phaser.GameObjects.Container; readonly fades: readonly [number, number] }[] = [];
+  #over: readonly Phaser.GameObjects.GameObject[] = [];
   #poses = new Map<string, Pose>();
   #from = new Map<string, Pose>();
   #moved: Moved[] = [];
@@ -111,6 +112,7 @@ export class GroupMotion {
   drawing(): void {
     this.#given.clear();
     this.#ghosts = [];
+    this.#over = [];
     this.#moved = [];
     this.#marks = [];
   }
@@ -135,6 +137,17 @@ export class GroupMotion {
   /** The look a card is losing, which fades as the cards move. */
   fades(ghost: Phaser.GameObjects.Container, folding: boolean): void {
     this.#ghosts.push({ ghost, fades: folding ? FADES_FOLDING : FADES_OUT });
+  }
+
+  /** The group that comes out passes over the cards that make way for it. */
+  over(cards: readonly Phaser.GameObjects.GameObject[]): void {
+    this.#over = cards;
+  }
+
+  /** Puts `#over` right over the last card that moves, and so still under everything that lies on the table. */
+  #lift(scene: Phaser.Scene): void {
+    const top = this.#moved.reduce((last, { object }) => Math.max(last, scene.children.getIndex(object)), -1);
+    for (const card of this.#over) if (scene.children.getIndex(card) < top) scene.children.moveTo(card, top);
   }
 
   /**
@@ -184,6 +197,7 @@ export class GroupMotion {
         this.#moved.push({ object, x, y, scaleX, scaleY, angle, from, to });
       }
     }
+    this.#lift(scene);
     this.#marks = marks.map((mark) => mark as Movable).filter((mark) => mark.visible);
     for (const mark of this.#marks) mark.setVisible?.(false);
     this.#pose();

@@ -18,7 +18,13 @@ function table() {
     once: () => {},
     off: (_name: string, run: () => void) => updates.delete(run),
   };
-  const scene = { events, children: { list: [] as object[] } };
+  const list: object[] = [];
+  const children = {
+    list,
+    getIndex: (object: object) => list.indexOf(object),
+    moveTo: (object: object, index: number) => list.splice(index, 0, ...list.splice(list.indexOf(object), 1)),
+  };
+  const scene = { events, children };
   const frame = (ms: number) => {
     vi.advanceTimersByTime(ms);
     for (const run of [...updates]) run();
@@ -35,7 +41,7 @@ function table() {
     motion.drawn(scene as never, version, () => rect, [], false);
     return { box, ghost };
   };
-  return { draw, frame };
+  return { draw, frame, scene };
 }
 
 it("starts a card where it lay, still looking as it did, and ends it in place with the old look gone", () => {
@@ -73,4 +79,22 @@ it("fades only a card that looks different: another look, or the same one laid o
   expect(looksOther(drawn("strip", whole), drawn("whole", whole))).toBe(true);
   expect(looksOther(drawn("whole", whole), drawn("whole", strip))).toBe(true);
   expect(looksOther(drawn("whole", strip), drawn("whole", whole))).toBe(true);
+});
+
+it("draws the group that comes out over the cards that make way for it, and under what lies on the table", () => {
+  const { scene } = table();
+  const motion = new GroupMotion();
+  const card = (name: string) => ({ name, x: 0, y: 0, scaleX: 1, scaleY: 1, angle: 0, visible: true, scene });
+  const [first, second, inTheWay, panel] = ["first", "second", "in the way", "panel"].map(card);
+  const draw = (version: number, y: number) => {
+    scene.children.list.splice(0, Infinity, first!, second!, inTheWay!, panel!);
+    motion.drawing();
+    for (const made of [first!, second!, inTheWay!])
+      motion.put(made.name, { rect: { ...strip, y }, angle: 0 }, made as never);
+    motion.over([first, second] as never);
+    motion.drawn(scene as never, version, () => undefined, [], false);
+    return scene.children.list;
+  };
+  expect(draw(0, 0)).toEqual([first, second, inTheWay, panel]);
+  expect(draw(1, 100)).toEqual([inTheWay, first, second, panel]);
 });

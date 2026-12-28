@@ -136,8 +136,9 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
     return drawCard(ctx, item, card, lie, area, drag);
   });
   // Upgrades and supports may run past their place: only what lies in it shows.
-  if (lie.mode === "fan" && !numbered)
-    clipFan(ctx, scene.add.container(0, 0, boxes), { ...area, x: area.x - 4, width: area.width + 8 });
+  const clipped = lie.mode === "fan" && !numbered ? scene.add.container(0, 0, boxes) : null;
+  if (clipped) clipFan(ctx, clipped, { ...area, x: area.x - 4, width: area.width + 8 });
+  if (opened) groupMotionOf(stacks).over(clipped ? [clipped] : boxes);
 }
 
 /** A group with no height for its cards: its heading alone, which opens the sheet of them. */
