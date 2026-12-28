@@ -48,6 +48,7 @@ import {
   shownPose,
   shownRects,
   sideLeft,
+  writingShown,
   swapInPose,
   swapPlan,
   tokenPose,
@@ -72,7 +73,7 @@ import { tableLayoutFor } from "../../view/table-view-model.js";
 import type { HandCardView } from "../../view/board-model.js";
 import { pileKey } from "../board/context.js";
 import { boardTokenSize, boardTokenSpot } from "../board/first-player-token.js";
-import { slideKeyOf } from "../board/slide-tag.js";
+import { SIDE_ART, slideKeyOf } from "../board/slide-tag.js";
 import { drawBacks, drawChecklist, drawRevealedCard, drawSetupLog } from "../setup-panels.js";
 import { drawTable, tableModel, tableTools, type DrawnTable, type SetupPart, type TableTools } from "./draw-table.js";
 import { makeGhost } from "./ghosts.js";
@@ -151,11 +152,12 @@ interface Piece {
     readonly alpha: number;
     readonly scaleX: number;
     readonly scaleY: number;
+    readonly angle: number;
     readonly depth: number;
   }[];
 }
 
-function piecesOf(objects: readonly Phaser.GameObjects.GameObject[], whole?: Piece["centre"]): Piece[] {
+export function piecesOf(objects: readonly Phaser.GameObjects.GameObject[], whole?: Piece["centre"]): Piece[] {
   const groups = whole ? [{ objects, centre: whole }] : cardGroups(objects);
   return groups.map(({ objects: drawn, centre }) => ({
     centre,
@@ -168,13 +170,14 @@ function piecesOf(objects: readonly Phaser.GameObjects.GameObject[], whole?: Pie
         alpha: object.alpha!,
         scaleX: object.scaleX ?? 1,
         scaleY: object.scaleY ?? 1,
+        angle: object.angle ?? 0,
         depth: object.depth ?? 0,
       })),
   }));
 }
 
 /** Shows a card `scale` times its size about its middle, turned, and `dx`, `dy` off its place; `above` lifts it. */
-function placePiece(
+export function placePiece(
   { centre, objects }: Piece,
   pose: { alpha: number; dx?: number; dy?: number; scale?: number; angle?: number; above?: number },
 ): void {
@@ -195,7 +198,7 @@ function placePiece(
     object.y = centre.y + ox * sin + oy * cos + dy;
     object.scaleX = each.scaleX * scale;
     object.scaleY = each.scaleY * scale;
-    object.angle = angle;
+    object.angle = each.angle + angle;
     object.depth = above ?? each.depth;
   }
 }
@@ -793,6 +796,14 @@ export class SetupTable {
     const sideParts = (sides && !drawn.layout.compactPlayerRow ? (["me", "villain"] as const) : []).filter(
       (name) => (based.get(name)?.length ?? 0) > 0,
     );
+    // A side's painted ground and picture slide; what is written on it fades in. One with no ground slides whole.
+    const sidePieces = sideParts.map((name) => {
+      const objects = drawn.parts.get(name)!;
+      const art = objects.filter((object) => slideKeyOf(object) === SIDE_ART);
+      return art.length === 0
+        ? { slides: based.get(name)!, writing: [] }
+        : { slides: basedOn(art), writing: basedOn(objects.filter((object) => !art.includes(object))) };
+    });
     const villains = villainsOf(model);
     const carded = sideParts.includes("villain")
       ? villains.filter((villain) => villain.instanceId !== model.villain?.instanceId)
@@ -908,7 +919,9 @@ export class SetupTable {
       for (const name of sideParts) {
         const order = name === "me" ? 0 : 1;
         const left = sideLeft(t, order);
-        show(based.get(name)!, left < 1 ? 1 : 0, 0, (order === 0 ? -1 : 1) * left * sideWidth(name) * 1.05);
+        const { slides, writing } = sidePieces[order]!;
+        show(slides, left < 1 ? 1 : 0, 0, (order === 0 ? -1 : 1) * left * sideWidth(name) * 1.05);
+        show(writing, writingShown(t));
       }
       ghosts.forEach((one, i) => {
         const span = plan.held[i]!;

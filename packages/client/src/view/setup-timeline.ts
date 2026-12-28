@@ -59,6 +59,8 @@ export const SETUP_TIMING = {
   side: 560,
   sideAfter: 250,
   sideGap: 320,
+  /** A side's names and writing fade in where they stand, as the second side stops. */
+  writing: { start: 850, duration: 300 },
   /** A card dealt from the deck into the hand. */
   deal: 520,
   dealGap: 125,
@@ -500,6 +502,11 @@ export function sideLeft(t: number, order: number): number {
   // Drawn easing is over the whole move, with straight steps between the keyframes.
   const share = bezier(0.2, 0.8, 0.3, 1, p);
   return share < 0.8 ? lerp(1, past, share / 0.8) : lerp(past, 0, (share - 0.8) / 0.2);
+}
+
+/** How much of a side's names and writing shows at `t`. */
+export function writingShown(t: number): number {
+  return bezier(0.2, 0.8, 0.3, 1, progress(t, SETUP_TIMING.writing));
 }
 
 /** The first player token at `t`: it spins down large from above its spot, hits, and settles. */

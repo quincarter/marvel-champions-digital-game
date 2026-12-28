@@ -2,7 +2,7 @@ import type Phaser from "phaser";
 import type { GameState } from "@mc/engine";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SETUP_TIMING } from "../../view/setup-timeline.js";
-import { SETUP_WAIT_MS, SetupTable, type SetupTableHost } from "./setup-table.js";
+import { piecesOf, placePiece, SETUP_WAIT_MS, SetupTable, type SetupTableHost } from "./setup-table.js";
 
 /** What the fake app holds: one test's game, as the screen would read it. */
 const app = vi.hoisted(() => ({
@@ -415,4 +415,13 @@ describe("the table as it is set", () => {
     expect(made.mode()).toBe("screen");
     vi.useRealTimers();
   });
+});
+
+it("turns a card about its middle without laying its sideways writing flat", () => {
+  const label = { type: "Text", x: 40, y: 50, alpha: 1, angle: -90, scaleX: 1, scaleY: 1, depth: 0, active: true };
+  const [piece] = piecesOf([label as unknown as Phaser.GameObjects.Text], { x: 50, y: 50 });
+  placePiece(piece!, { alpha: 1, angle: 10 });
+  expect(label.angle).toBe(-80);
+  placePiece(piece!, { alpha: 1 });
+  expect([label.angle, label.x, label.y]).toEqual([-90, 40, 50]);
 });
