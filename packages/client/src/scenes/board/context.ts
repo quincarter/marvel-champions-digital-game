@@ -37,6 +37,8 @@ import type { PlayAreaScroll } from "../../view/play-area-row.js";
 import type { BoardMotion } from "./motion.js";
 import type { TeamUpRole } from "../../view/team-up-model.js";
 import type { SidePicture } from "./side-picture.js";
+import type { CardSpot } from "../../view/character-card.js";
+import type { HoverCardIdRect } from "../../view/card-hover.js";
 import type { TeamUpRings } from "./team-up-badge.js";
 
 /**
@@ -49,6 +51,10 @@ export interface BoardFrame {
   readonly hitRects: Map<InstanceId, Rect>;
   /** The line to ring a character drawn as a whole side of the table with (`BoardLayout.sides`). */
   readonly sideShapes: Map<InstanceId, readonly Point[]>;
+  /** A character's own card beside or under their side, where their motion starts from. */
+  readonly characterCards: Map<InstanceId, CardSpot>;
+  /** Small pictures of cards beside the table's own, for the hover popover, by slot (`hoverSlotOf`). */
+  readonly cardHovers: Map<string, HoverCardIdRect>;
   /** The picture of a character drawn as a whole side, for what moves it. Absent until its art has loaded. */
   readonly sidePictures: Map<InstanceId, SidePicture>;
   /**
@@ -208,6 +214,8 @@ export const emptyFrame = (): BoardFrame => ({
   hitRects: new Map(),
   sideShapes: new Map(),
   sidePictures: new Map(),
+  characterCards: new Map(),
+  cardHovers: new Map(),
   hoverSizeRects: new Map(),
   tokenSpots: new Map(),
   cardActivate: new Map(),

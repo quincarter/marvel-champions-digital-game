@@ -25,6 +25,7 @@ import type { PaymentView } from "../../view/payment-model.js";
 import { resourceGlyph, resourceGlyphSpec } from "../../view/resource-glyphs.js";
 import type { BoardDrawContext } from "./context.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
+import { drawPayerRow, payerRowHeight } from "./payer-row.js";
 import { focusKey } from "./selection.js";
 import type { TableAsk } from "./table-targeting.js";
 import { drawPromptBox, type BarTone, type BoxButton, type BoxPrompt } from "./prompt-box.js";
@@ -249,6 +250,7 @@ export function drawPaymentFoot(
       ...notes.map((text) => ({ text })),
     ],
     beside: true,
+    ...paymentStrip(ctx, payment),
     ...paymentRows(ctx, payment),
     progress: { text: "", paid: payment.paid, pips: promptPips(payment.required, payment.requiredLabel) },
   };
@@ -314,6 +316,17 @@ const paymentNotes = (ctx: BoardDrawContext, payment: PaymentView, order = payme
     ctx.smallScreen && payment.orderNote ? order : null,
   ].filter((text): text is string => text !== null);
 
+/** Every card that can pay, as a row in the box. */
+const paymentStrip = (ctx: BoardDrawContext, payment: PaymentView): Pick<BoxPrompt, "strip"> =>
+  payment.sources.length === 0
+    ? {}
+    : {
+        strip: {
+          height: (width) => payerRowHeight(width, payment),
+          draw: (at) => drawPayerRow(ctx, at, payment),
+        },
+      };
+
 /** The X stepper and the cost reductions, where this payment has them. */
 function paymentRows(ctx: BoardDrawContext, payment: PaymentView): Pick<BoxPrompt, "stepper" | "choices"> {
   const { scene, controller } = ctx;
@@ -373,6 +386,7 @@ function drawPaymentBox(ctx: BoardDrawContext, box: Rect, payment: PaymentView):
     compacts: true,
     lines: paymentBoxLines(payment, whatToSpend(payment).trim(), ctx.smallScreen).map(boxLine),
     closedLines: closedPaymentBoxLines(payment, ctx.smallScreen).map(boxLine),
+    ...paymentStrip(ctx, payment),
     ...paymentRows(ctx, payment),
     progress: {
       text: t("board.bar.countOf", { count: payment.paid, total: payment.requiredLabel }),

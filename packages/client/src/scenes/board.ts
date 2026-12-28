@@ -357,6 +357,7 @@ import type { VillainMotionPlan } from "../view/loose-villain-motion.js";
 import { PlayAreaShuffle } from "../view/play-area-shuffle.js";
 import { SchemeScrollState } from "./board/schemes.js";
 import { drawSide } from "./board/side-panel.js";
+import { payingRoom } from "./board/payer-row.js";
 import type { LargeSchemeShape } from "../view/scheme-list-layout.js";
 import { scenarioAreaPile } from "../view/scenario-area-pile.js";
 import { drawTargetingPanel, TargetingScrollState, type TargetingHover } from "./board/targeting-panel.js";
@@ -1291,6 +1292,8 @@ export class BoardScene extends Phaser.Scene {
           ...(this.#scenery?.hoverCards() ?? []),
           // The speaker's portrait on a story line (#1681).
           ...(this.#story?.hoverCards() ?? []),
+          // The small cards in a payment's box and a tucked card's edge.
+          ...this.#frame.cardHovers,
         ]),
       covers: () => [...replayCovers(), peekBanner()],
       area: (pointer) => (this.#aim?.live ? null : this.#hoverArea(isMousePointer(pointer))),
@@ -3527,7 +3530,10 @@ export class BoardScene extends Phaser.Scene {
         keepPicture,
         ...(among ? { leadChips: villainLeadChips(among) } : {}),
       };
-      const side = plan ? sideAbove(sides.villain, plan.rect) : sides.villain;
+      // A payment's box stands over this side's foot and grows with its row of cards: his words move up by it.
+      const paying = !plan && layout.prompt ? this.#controller.paymentView() : null;
+      const under = plan?.rect ?? (paying && payingRoom(layout.prompt!, paying));
+      const side = under ? sideAbove(sides.villain, under) : sides.villain;
       part("villain", () => drawSide(ctx, side, villain, options));
     }
     if (myPiles) part("myPiles", () => draw.myPiles?.(ctx, myPiles, model));

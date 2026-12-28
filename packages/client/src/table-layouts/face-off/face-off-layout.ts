@@ -23,6 +23,7 @@ import { VILLAIN_SHORT_TABLE_DOCK } from "../../view/loose-villain-panel-layout.
 import { FOLD_HEIGHT, STRIP_SPACE } from "../../view/scenario-strip.js";
 import { replayStrip } from "../../view/replay-transport-model.js";
 import type { PlacedZones, PlaceInput, TableLayout } from "../table-layout.js";
+import { sideCard } from "./face-off-card.js";
 import { enterFaceOff } from "./face-off-entrance.js";
 import { drawFaceOffField } from "./face-off-field.js";
 import { setFaceOffField } from "./face-off-setting.js";
@@ -173,6 +174,7 @@ function facingZones(input: PlaceInput): PlacedZones {
       rect: heroRect,
       info: { x: area.x + gap, y: basics.y - infoHeight, width: sideWidth - lean - gap * 2, height: infoHeight },
       lean: { edge: "right", by: lean },
+      ...sideCard(input.stored),
     },
     villain: {
       rect: villainRect,
@@ -183,6 +185,7 @@ function facingZones(input: PlaceInput): PlacedZones {
         height: infoHeight,
       },
       lean: { edge: "left", by: lean },
+      ...sideCard(input.stored),
     },
   };
 

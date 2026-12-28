@@ -55,6 +55,8 @@ import { fitsPictures } from "../../../view/motion-picture-rules.js";
 import { handArrivalsFrom } from "../../../view/travel.js";
 import { holdRenderCheck } from "../../../ui/idle-render.js";
 import { pileKey, type BoardFrame } from "../context.js";
+import { characterCardFlight } from "../character-card.js";
+import { slidOut } from "../../../view/character-card.js";
 import { drawCampaign } from "./motion-campaign.js";
 import { isHitSound, NOTHING_OPEN, shareSounds, type MotionCue, type OpenSounds } from "../../../view/motion-sounds.js";
 import type { SoundEffect } from "../../../view/sound-effects.js";
@@ -1003,34 +1005,59 @@ export class LooseMotion {
     return slot;
   }
 
-  #lunge(act: Extract<MotionAct, { kind: "lunge" }>, from: Rect, target: Rect): void {
+  #lunge(act: Extract<MotionAct, { kind: "lunge" }>, place: Rect, target: Rect): void {
     const scene = this.#scene;
+    // A character whose card lies on or under their side attacks with that card.
+    const spot = this.#frame?.characterCards.get(act.card);
+    const from = spot?.out ?? place;
     const rest = centerOf(from);
     const goal = centerOf(target);
     const color = TONE[act.tone];
-    const slot = this.#slot(act.card, from);
+    const slot = spot ? null : this.#slot(act.card, from);
     const aim = this.#add(scene.add.graphics().setDepth(905));
     const changes = this.#plan!.acts.some((each) => each.kind === "form" && each.card === act.card);
-    const card = this.#card(act.card, from, changes ? "before" : undefined);
+    const make = () => this.#card(act.card, from, changes ? "before" : undefined);
+    const flight = spot
+      ? characterCardFlight(
+          scene,
+          spot,
+          make,
+          <T extends Phaser.GameObjects.GameObject>(o: T) => this.#add(o),
+        )
+      : null;
+    const card = flight ? null : make();
+    const tucked = spot?.mode === "tucked";
     const windAt = act.dropped ? act.start : act.hit - 520;
     const goAt = act.dropped ? act.start + 165 : act.hit - 260;
     const backAt = act.hit + (act.dropped ? 130 : 180);
-    const back = between(rest, goal, -0.08);
+    // A tucked card slides out where another draws back, and slides under again once it is home.
+    const back = tucked ? rest : between(rest, goal, -0.08);
     const struck = between(rest, goal, 0.8);
+    const underAt = tucked ? lerp(backAt, act.end, 0.55) : act.end;
     this.#placers.push((now) => {
       const on = now >= act.start && now < act.end;
-      slot.setVisible(on);
-      card.setVisible(on);
+      slot?.setVisible(on);
+      card?.setVisible(on);
       aim.clear();
-      if (!on) return;
+      if (!on) return void flight?.place(rest, 1, false);
       let p = rest;
       let scale = 1;
-      if (now >= backAt) p = between(struck, rest, easeBoth(span(now, backAt, act.end)));
+      let sliding = false;
+      if (tucked && now >= underAt) {
+        p = slidOut(spot, 1 - span(now, underAt, act.end));
+        sliding = true;
+      } else if (now >= backAt) p = between(struck, rest, easeBoth(span(now, backAt, underAt)));
       else if (now >= goAt) p = between(back, struck, easeIn(span(now, goAt, act.hit)));
-      else p = between(rest, back, easeOut(span(now, windAt, goAt)));
-      if (now >= windAt && now < backAt) scale = lerp(1, 1.1, easeOut(span(now, windAt, goAt)));
-      else if (now >= backAt) scale = lerp(1.1, 1, span(now, backAt, act.end));
-      card.setPosition(p.x, p.y).setScale(scale);
+      else if (tucked) {
+        p = slidOut(spot, span(now, windAt, goAt));
+        sliding = true;
+      } else p = between(rest, back, easeOut(span(now, windAt, goAt)));
+      if (tucked && sliding) scale = 1;
+      else if (now >= windAt && now < backAt)
+        scale = lerp(1, 1.1, easeOut(span(now, tucked ? goAt : windAt, tucked ? act.hit : goAt)));
+      else if (now >= backAt) scale = lerp(1.1, 1, span(now, backAt, underAt));
+      card?.setPosition(p.x, p.y).setScale(scale);
+      flight?.place(p, scale, true, sliding);
       if (now >= goAt || act.dropped) return;
       // The aim: a dashed line growing from the card to what it is going for.
       const reach = easeOut(span(now, act.start, act.start + 220));

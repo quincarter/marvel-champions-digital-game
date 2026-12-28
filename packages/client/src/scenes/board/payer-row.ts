@@ -1,0 +1,113 @@
+/**
+ * Every card that can pay, as small pictures in the payment's box: the resources each gives as their shapes, a check on
+ * the picked ones. A press is the press of the card itself.
+ */
+
+import { cardOf, identityFace, type InstanceId } from "@mc/engine";
+import { artFor } from "../../art/art-source.js";
+import { drawArt } from "../../art/card-art.js";
+import { appSession } from "../../session.js";
+import { accent, signal, surface, typeRole } from "../../tokens.js";
+import { textStyle } from "../../ui/theme.js";
+import { fitText } from "../../ui/widgets.js";
+import { faceOf } from "../../view/board-model.js";
+import { hoverSlotOf } from "../../view/card-hover.js";
+import type { Rect } from "../../view/layout.js";
+import { payerOrder, payerRow } from "../../view/payer-row.js";
+import { tileCardOf, type PaymentSourceView, type PaymentView } from "../../view/payment-model.js";
+import { resourceGlyph, resourceGlyphSpec } from "../../view/resource-glyphs.js";
+import { addBarStop } from "./bar-stops.js";
+import type { BoardDrawContext } from "./context.js";
+import { stripWidth } from "./prompt-box.js";
+import { addTapTarget } from "./tap-target.js";
+
+const BAND = 16;
+const CHECK = 8;
+
+/** The row's height in a box whose words are `width` wide. */
+export const payerRowHeight = (width: number, payment: PaymentView): number =>
+  payerRow(width, payment.sources.length).height;
+
+/** Where a payment's box reaches to once its row is in it, over the layout's own `box`. */
+export function payingRoom(box: Rect, payment: PaymentView): Rect {
+  const by = payerRowHeight(stripWidth(box), payment);
+  return { ...box, y: box.y - by, height: box.height + by };
+}
+
+export function drawPayerRow(ctx: BoardDrawContext, at: Rect, payment: PaymentView): void {
+  const { game } = appSession().store.state;
+  if (!game) return;
+  const identities = new Set<InstanceId>(game.players.map((player) => player.identity.instanceId));
+  const sources = payerOrder(payment.sources, (source) => identities.has(tileCardOf(source)));
+  const { slots } = payerRow(at.width, sources.length);
+  sources.forEach((source, index) => {
+    const slot = slots[index]!;
+    drawPayer(ctx, { ...slot, x: at.x + slot.x, y: at.y + slot.y }, source, index);
+  });
+}
+
+function drawPayer(ctx: BoardDrawContext, rect: Rect, source: PaymentSourceView, index: number): void {
+  const { scene } = ctx;
+  const game = appSession().store.state.game!;
+  const id = tileCardOf(source);
+  const card = cardOf(game, id);
+  const art = card ? ctx.art.request(scene, artFor(card, faceOf(game, id))) : null;
+  const ground = scene.add.graphics();
+  ground.fillStyle(surface.parchment.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
+  if (!drawArt(scene, art, rect, { fit: "cover" })) {
+    const player = game.players.find((seat) => seat.identity.instanceId === id);
+    const name = player ? identityFace(game, player).face.faceName : (card?.name ?? "");
+    const words = scene.add
+      .text(rect.x + rect.width / 2, rect.y + 4, name, textStyle(typeRole.label, surface.ink.hex))
+      .setOrigin(0.5, 0);
+    fitText(words, rect.width - 4, typeRole.label.size);
+  }
+  const over = scene.add.graphics();
+  // Faded where it cannot be spent now; the band below says so without color.
+  const blocked = Boolean(source.notFor || source.lockedReason);
+  if (blocked) over.fillStyle(surface.ink.hex, 0.45).fillRect(rect.x, rect.y, rect.width, rect.height);
+  const band: Rect = { x: rect.x, y: rect.y + rect.height - BAND, width: rect.width, height: BAND };
+  over.fillStyle(surface.ink.hex, 0.9).fillRect(band.x, band.y, band.width, band.height);
+  const icons = source.notFor
+    ? "\u00d7"
+    : (Object.entries(source.pool) as [keyof PaymentSourceView["pool"], number][])
+        .flatMap(([type, count]) => Array.from({ length: count }, () => resourceGlyph(type)))
+        .join("");
+  const glyphs = scene.add
+    .text(
+      band.x + band.width / 2,
+      band.y + band.height / 2,
+      icons || "0",
+      textStyle(resourceGlyphSpec({ ...typeRole.emphasis, size: 12 }), surface.paper.hex),
+    )
+    .setOrigin(0.5);
+  if (glyphs.width > band.width - 2) glyphs.setScale((band.width - 2) / glyphs.width);
+  over
+    .lineStyle(source.spent ? 3 : 1, source.spent ? accent.heroRed.hex : surface.ink.hex, 1)
+    .strokeRect(rect.x, rect.y, rect.width, rect.height);
+  if (source.spent) {
+    const x = rect.x + rect.width - CHECK - 1;
+    const y = rect.y + CHECK + 1;
+    over.fillStyle(signal.heal.hex, 1).fillCircle(x, y, CHECK);
+    over.lineStyle(2.5, surface.paper.hex, 1);
+    over.lineBetween(x - 4, y, x - 1, y + 3).lineBetween(x - 1, y + 3, x + 4, y - 3);
+  }
+
+  // The same press as the card's own tile on the hand row (`hand.ts#drawPaymentTable`): one that cannot pay for this
+  // card opens it, and its inspect panel says why.
+  const press = (): void =>
+    source.notFor
+      ? ctx.inspect(source.instanceId)
+      : ctx.handAsk?.hand?.payment
+        ? ctx.handAsk.press(source.instanceId)
+        : ctx.controller.togglePaymentOption(source.optionId);
+  addTapTarget(scene, rect, { onTap: press, onInspect: () => ctx.inspect(id) });
+  addBarStop(ctx, rect, press, { inspect: () => ctx.inspect(id), zoom: { id } });
+  ctx.frame.focusRects.set(`payer:${source.optionId}`, rect);
+  if (card)
+    ctx.frame.cardHovers.set(hoverSlotOf(card.id, `payer${index}`), {
+      ...rect,
+      cardId: card.id,
+      face: faceOf(game, id),
+    });
+}

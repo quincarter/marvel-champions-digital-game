@@ -19,6 +19,8 @@ import type { AnimationSound } from "../../../view/animation-sounds.js";
 import { faceOf, type BoardModel } from "../../../view/board-model.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import { sideCardHeight } from "../../../view/loose-motion.js";
+import { slidOut, type CardSpot } from "../../../view/character-card.js";
+import { characterCardFlight } from "../character-card.js";
 import {
   afterStrike,
   BANNER_HELD_AT,
@@ -322,7 +324,8 @@ export class VillainMotion {
     if (act.kind === "burst") return this.#burst(act, startedAt, target, still, running.slots.get(act) ?? 0);
     const from = this.#rect(frame, act.card);
     const game = getInstance(this.#game!, act.card) ? this.#game : running.before;
-    if (from && game) this.#lunge(act, startedAt, from, target, game, frame.sideShapes.has(act.card));
+    const spot = frame.characterCards.get(act.card);
+    if (from && game) this.#lunge(act, startedAt, spot?.out ?? from, target, game, frame.sideShapes.has(act.card), spot);
   }
 
   /** "Defends!" stamped on the character, then the dashed aim line from the enemy to it. */
@@ -410,6 +413,8 @@ export class VillainMotion {
     game: GameState,
     /** The attacker has a whole side of the table, whose picture stays while the copy moves. */
     side: boolean,
+    /** Where the attacker's own card lies, when the table shows it: it goes from there and back. */
+    spot?: CardSpot,
   ): void {
     const printed = cardOf(game, act.card);
     // A card facedown as a minion (a Drone) keeps its back.
@@ -419,21 +424,42 @@ export class VillainMotion {
     const goal = centerOf(target);
     const slot = this.#add(this.#scene.add.graphics().setDepth(DEPTH - 1));
     if (!side) fillCardShape(slot.fillStyle(surface.ink.hex, 0.72), from);
-    const card = this.#card(source, from);
+    const flight = spot
+      ? characterCardFlight(
+          this.#scene,
+          spot,
+          () => this.#card(source, from),
+          <T extends Phaser.GameObjects.GameObject>(o: T) => this.#add(o),
+        )
+      : null;
+    const card = flight ? null : this.#card(source, from);
+    const tucked = spot?.mode === "tucked";
     const strike = startedAt + act.hit;
-    const back = between(rest, goal, -0.08);
+    const back = tucked ? rest : between(rest, goal, -0.08);
     const struck = between(rest, goal, 0.75);
     this.#placers.push((now) => {
       const at = now - startedAt;
       const on = at >= act.start && at < act.end;
       slot.setVisible(on);
-      card.setVisible(on);
-      if (!on) return;
-      const home = span(now, strike + 180, startedAt + act.end);
+      card?.setVisible(on);
+      if (!on) return void flight?.place(rest, 1, false);
+      // A tucked card slides out where another draws back, and slides under again once it is home.
+      const underAt = tucked ? lerp(act.hit + 180, act.end, 0.55) : act.end;
+      const home = span(now, strike + 180, startedAt + underAt);
       let p = between(rest, back, easeOut(span(at, 0, act.hit * 0.35)));
-      if (now >= strike + 180) p = between(struck, rest, easeOut(home));
+      let sliding = false;
+      if (tucked && at >= underAt) {
+        p = slidOut(spot, 1 - span(at, underAt, act.end));
+        sliding = true;
+      } else if (now >= strike + 180) p = between(struck, rest, easeOut(home));
       else if (at >= act.hit * 0.35) p = between(back, struck, span(at, act.hit * 0.35, act.hit) ** 2);
-      card.setPosition(p.x, p.y).setScale(lerp(1.1, 1, home));
+      else if (tucked) {
+        p = slidOut(spot, span(at, 0, act.hit * 0.35));
+        sliding = true;
+      }
+      const scale = sliding ? 1 : lerp(1.1, 1, home);
+      card?.setPosition(p.x, p.y).setScale(scale);
+      flight?.place(p, scale, true, sliding);
     });
   }
 

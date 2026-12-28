@@ -71,6 +71,8 @@ export interface BoxPrompt {
     readonly less: BoxButton;
     readonly more: BoxButton;
   };
+  /** A row of the mode's own under its words, `height` tall in a box whose words are `width` wide. */
+  readonly strip?: { readonly height: (width: number) => number; readonly draw: (rect: Rect) => void };
   readonly choices?: readonly BoxChoice[];
   /** The least width a choice may have; left out, two share a row when they fit. */
   readonly choiceWidth?: number;
@@ -155,6 +157,9 @@ interface Compact {
   readonly oneLine: boolean;
   readonly title: boolean;
 }
+
+/** What a box's own row is sized for: its width less its two edges. */
+export const stripWidth = (box: Rect): number => box.width - 24;
 
 const leadOf = (prompt: BoxPrompt): number => (prompt.picture ? PICTURE_WIDTH + PICTURE_GAP : 0);
 
@@ -251,6 +256,7 @@ export function drawPromptBox(ctx: BoardDrawContext, corner: PromptRect, prompt:
         title: title.height,
         lines: lines.map((line) => line.height),
         ...(prompt.stepper ? { stepper: true } : {}),
+        ...(prompt.strip ? { strip: prompt.strip.height(stripWidth(box)) } : {}),
         ...(choices.length > 0
           ? {
               options: {
@@ -336,6 +342,8 @@ export function drawPromptBox(ctx: BoardDrawContext, corner: PromptRect, prompt:
     line.setPosition(at.x, at.y);
     asked[index]?.drawn?.(line);
   });
+
+  if (prompt.strip && layout.strip) prompt.strip.draw(layout.strip);
 
   const stepper = prompt.stepper;
   if (stepper && layout.stepper) {
