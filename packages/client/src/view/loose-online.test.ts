@@ -11,6 +11,7 @@ import {
   QuestionFocus,
   roomPromptKey,
   shortTurnKey,
+  turnAndPhaseFit,
   turnRingOn,
   upReachesQuestion,
   type BarNotice,
@@ -202,6 +203,20 @@ describe("what the title bar keeps at a narrow width", () => {
     expect(at(290).turn).toBeGreaterThan(0);
     expect(at(290).turn).toBeLessThan(108);
     expect(at(230).turn).toBe(0);
+  });
+});
+
+describe("the phase beside whose turn it is", () => {
+  const row = { from: 0, turn: 100, chat: 96, watch: 42, firstPlayer: 118 };
+  const at = (to: number) => turnAndPhaseFit({ ...row, to }, 260);
+
+  it("is said where the log keeps a line and nothing else gives way for it", () => {
+    expect(at(1000)).toMatchObject({ phase: true, fit: { turn: 260, firstPlayer: true, watch: true } });
+    expect(at(700).phase).toBe(false);
+  });
+
+  it("leaves the bar as it was where there is no room", () => {
+    for (const to of [300, 460, 600, 700]) expect(at(to).fit).toEqual(barRowFit({ ...row, to }));
   });
 });
 

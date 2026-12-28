@@ -4,6 +4,9 @@
  * the screens' slots every frame and publish here; the layer listens and draws. Nothing here paints.
  */
 import type { Rect } from "../view/layout.js";
+import { setMusicSlot } from "./music-slot.js";
+import { setReportSlot } from "./report-slot.js";
+import { setThemeSlot } from "./theme-slot.js";
 
 export type ChromeButtonKey = "theme" | "language" | "music" | "report";
 
@@ -46,6 +49,14 @@ let quiet = false;
 export function setQuietBar(sceneKey: string, on: boolean): void {
   if (on) quietBars.add(sceneKey);
   else quietBars.delete(sceneKey);
+}
+
+/** `sceneKey` has no top bar any more: its buttons' places go with it, and so does the bar's look. */
+export function clearChromeBar(sceneKey: string): void {
+  setThemeSlot(sceneKey, null);
+  setReportSlot(sceneKey, null);
+  setMusicSlot(sceneKey, null);
+  setQuietBar(sceneKey, false);
 }
 
 /** The buttons stand in `sceneKey`'s bar now (`scenes/report-button.ts` follows it). */

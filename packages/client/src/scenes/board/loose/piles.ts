@@ -173,6 +173,6 @@ export function drawLooseEncounter(
       );
       fitText(boost.setOrigin(0, 1), band.width - 10, 11);
     }
-    bindPile(ctx, box, pile);
+    bindPile(ctx, box, pile, { foot, runsOut });
   });
 }

@@ -4,7 +4,7 @@ import { villainDebugRect } from "../overlay-helpers.js";
 import { answerChoiceSheet, installWave6Helpers } from "../wave6-helpers-a.js";
 import { gameFacts, type Rect } from "../wave6-helpers-b.js";
 import { keepLayoutIn } from "./layout-helpers.js";
-import { cardRect, centre } from "./shared.js";
+import { cardRect, cast, centre } from "./shared.js";
 
 /** The villain phase on a table of loose cards (#659): a real Rhino game taken to its START gate, and what a spec reads. */
 
@@ -122,17 +122,21 @@ export async function toStart(page: Page): Promise<void> {
 }
 
 /** The main scheme's threat as the table writes it. */
-export const drawnThreat = (page: Page): Promise<number> => barNumber(page, 7);
+export async function drawnThreat(page: Page): Promise<number> {
+  return barNumber(page, 7, on(await cardRect(page, (await cast(page)).scheme)));
+}
 
 /** The hero's hit points as written on the card: the number beside "/ 10". -1 with none drawn. */
 export async function drawnHp(page: Page, hero: string): Promise<number> {
   const card = await cardRect(page, hero);
-  return barNumber(
-    page,
-    10,
-    (t) => t.x > card.x - 4 && t.x < card.x + card.width + 4 && t.y > card.y - 4 && t.y < card.y + card.height + 30,
-  );
+  return barNumber(page, 10, on(card));
 }
+
+/** On a card, or on the lines just under it. */
+const on =
+  (card: Rect) =>
+  (at: { x: number; y: number }): boolean =>
+    at.x > card.x - 4 && at.x < card.x + card.width + 4 && at.y > card.y - 4 && at.y < card.y + card.height + 30;
 
 /** What a bar counts: the number drawn at the left of its "/ max". -1 with none drawn. */
 async function barNumber(

@@ -31,7 +31,14 @@ import type { LivePill } from "../../view/live-pill.js";
 import { appSession } from "../../session.js";
 import { skewPath } from "./loose/comic-bar.js";
 import { drawBarNotice } from "./loose/online-notice.js";
-import { barRowFit, barStripRect, isPhoneBar, phoneStripRect, type BarNotice } from "../../view/loose-online.js";
+import {
+  barRowFit,
+  turnAndPhaseFit,
+  barStripRect,
+  isPhoneBar,
+  phoneStripRect,
+  type BarNotice,
+} from "../../view/loose-online.js";
 import { setReportSlot } from "../../ui/report-slot.js";
 import { setQuietBar } from "../../ui/chrome-state.js";
 import { setMusicSlot } from "../../ui/music-slot.js";
@@ -447,27 +454,22 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   if (options.onBar && !ownRow) {
     // The log's line keeps its room: what gives way is decided in the model (`barRowFit`).
     const { readyCheck, notice } = options.onBar;
-    const fitOf = (turn: number): ReturnType<typeof barRowFit> =>
-      barRowFit({
-        from: left,
-        to: rightEdge + firstPlayerWidth,
-        turn: Math.ceil(turn),
-        chat: chatInRow,
-        watch: watchWidth,
-        firstPlayer: firstPlayerWidth,
-        asking: readyCheck === true || notice?.asks === true,
-      });
-    let fit = fitOf(step.width);
+    const row = {
+      from: left,
+      to: rightEdge + firstPlayerWidth,
+      turn: Math.ceil(step.width),
+      chat: chatInRow,
+      watch: watchWidth,
+      firstPlayer: firstPlayerWidth,
+      asking: readyCheck === true || notice?.asks === true,
+    };
+    let fit = barRowFit(row);
     if (turnWords && model.phase === "villain") {
-      // Whose turn took the place of the step, which alone says that it is the villain phase: both, where both fit.
-      const alone = step.width;
-      step.setText(`${turnLine(turnWords)} · ${model.stepLabel}`);
-      const both = fitOf(step.width);
-      if (both.turn >= step.width && both.firstPlayer === fit.firstPlayer && both.watch === fit.watch) fit = both;
-      else {
-        step.setText(turnLine(turnWords));
-        fit = fitOf(alone);
-      }
+      const turn = step.text;
+      step.setText(`${turn} · ${model.stepLabel}`);
+      const said = turnAndPhaseFit(row, Math.ceil(step.width));
+      if (!said.phase) step.setText(turn);
+      fit = said.fit;
     }
     if (firstPlayerWords && !fit.firstPlayer) {
       firstPlayerWords.setVisible(false);

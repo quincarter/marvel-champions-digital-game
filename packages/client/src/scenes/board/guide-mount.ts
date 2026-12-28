@@ -87,6 +87,7 @@ import { waitingNoteKeyOf, waitingNoteVisible } from "../../view/guide-waiting-n
 import { ComicBar } from "./loose/comic-bar.js";
 import { looseBarFill } from "./loose/scheme-tile.js";
 import { schemeMeterRect } from "./schemes.js";
+import { threatMeterLayout } from "../../view/threat-meter-layout.js";
 import { appSession } from "../../session.js";
 import { cardSizeFactor } from "../../settings.js";
 import { onTap } from "../../ui/tap.js";
@@ -1044,8 +1045,9 @@ export class BoardGuideMount {
     const meter = schemeMeterRect(rect, cardSizeFactor(appSession().settings.cardSize), shape);
     const scene = this.#scene;
     if (shape?.mode === "foot") {
-      // The bar it covers, with what the thwart takes away striped.
-      new ComicBar(scene, meter, {
+      const style = appSession().settings.threatMeterStyle;
+      // The bar it covers (whole, where the count stands beside it), with what the thwart takes away striped.
+      new ComicBar(scene, threatMeterLayout(meter, style === "beside" ? "box" : style).bar, {
         fill: looseBarFill(scheme),
         alpha: 1,
         edge: { color: surface.inkOnHue.hex, width: 2 },
