@@ -195,6 +195,15 @@ test("Make the Call: the keyboard picks an ally, confirms it and reaches the pay
   );
   await page.keyboard.press("Enter");
   await waitFor(async () => ((await focusedKey(page)) === "bar:0" ? true : null), "the list is up again");
+  // So does its Cancel button.
+  await tabTo(page, "cancel", "Cancel is a stop");
+  await page.keyboard.press("Enter");
+  await waitFor(
+    async () => ((await focusedKey(page)) === `card:${call}` ? true : null),
+    "Cancel gives the ring back to the card",
+  );
+  await page.keyboard.press("Enter");
+  await waitFor(async () => ((await focusedKey(page)) === "bar:0" ? true : null), "the list opens again");
   // The ring is on the first ally's face, not on the hand card under the sheet.
   const [ring, tile] = [await focusRect(page, "bar:0"), await focusRect(page, "searched:0")];
   expect(ring!.x).toBeGreaterThanOrEqual(tile!.x);

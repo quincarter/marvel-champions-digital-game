@@ -423,15 +423,18 @@ describe("a resource card's 'Interrupt: When you spend this card, exhaust up to 
     // "Up to 3" of 9 is 9 + 36 + 84 sets, of 11 is 231; of 12 is 298, more than are listed, so the first 20 and one of
     // each size left out. "Any number" of 8 is 255 sets with the empty one left out, and of 9 is 511.
     it.each([
-      [3, 9, 129],
-      [3, 11, 231],
-      [3, 12, 21],
-      [undefined, 8, 255],
-      [undefined, 9, 27],
-    ])("up to %s of %i cards lists %i sets", (max, count, sets) => {
+      [3, 9, 129, 21],
+      [3, 11, 231, 21],
+      [3, 12, 21, 21],
+      [undefined, 8, 255, 255],
+      [undefined, 9, 27, 27],
+    ])("up to %s of %i cards lists %i sets, %i in the pay step", (max, count, sets, inPayStep) => {
       const { t, state, counted } = crowd(count, max);
       const options = paymentOptions(createCtx(state, counted), P1, t.card).filter((o) => o.optionId.includes("@"));
       expect(options).toHaveLength(sets);
+      // The pay step has a set it leaves out priced when it is picked (`paymentSourceWith`).
+      const { sources } = paymentFor(state, P1, { kind: "playCard", instanceId: t.card }, {}, counted)!;
+      expect(sources.filter((s) => s.pick)).toHaveLength(inPayStep);
     });
 
     it("a set that isn't listed is priced on request, and the engine takes the payment", () => {

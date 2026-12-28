@@ -590,7 +590,9 @@ function spendOrder(
 ): readonly Payment[] {
   const payments =
     listed ??
-    paymentsFromOptionIds(paymentOptions(createCtx(state, deps), playerId, null, payingFor).map((o) => o.optionId));
+    paymentsFromOptionIds(
+      paymentOptions(createCtx(state, deps), playerId, null, payingFor, false).map((o) => o.optionId),
+    );
   // One use of a resource ability pays one amount: the option for the most it generates (`isAlternativeAmount`).
   // A cost that picks cards in play is one option per pick (Enhanced Combat Sense's "any number of upgrades", #890
   // item 2): only the option picking the most cards is tried, so the other picks do not claim the same cards twice.
@@ -831,7 +833,7 @@ function walletsWithWhenSpent(
   spend: readonly Payment[],
 ): readonly (readonly Payment[])[] {
   const ctx = createCtx(state, deps);
-  const listed = paymentsFromOptionIds(paymentOptions(ctx, playerId, null, payingFor).map((o) => o.optionId));
+  const listed = paymentsFromOptionIds(paymentOptions(ctx, playerId, null, payingFor, false).map((o) => o.optionId));
   const largest = withLargestAmounts(spend, listed);
   const plain = withPaymentOnlyWallets(ctx, playerId, payingFor, [
     ...wallets(ctx, playerId, payingFor, spend),
@@ -1571,7 +1573,7 @@ export function handCardRoles(
   keyworded: boolean,
 ): (id: InstanceId) => HandCardRole {
   const ctx = createCtx(state, deps);
-  const listed = paymentsFromOptionIds(paymentOptions(ctx, playerId, null, source).map((o) => o.optionId));
+  const listed = paymentsFromOptionIds(paymentOptions(ctx, playerId, null, source, false).map((o) => o.optionId));
   const order = spendOrder(state, deps, playerId, new Set([source, ...picks]), source, listed);
   const spend = keyworded ? keywordCostSources(state, deps, order, cost) : order;
   const spendable = new Set(spend.flatMap((p) => ("fromHand" in p ? [p.fromHand] : [])));
@@ -2457,7 +2459,7 @@ function reachFilter(
   hosts: readonly (InstanceId | null)[],
 ): (set: readonly { readonly abilityId: AbilityId }[]) => boolean {
   const ctx = createCtx(state, deps);
-  const listed = paymentsFromOptionIds(paymentOptions(ctx, playerId, null, id).map((o) => o.optionId));
+  const listed = paymentsFromOptionIds(paymentOptions(ctx, playerId, null, id, false).map((o) => o.optionId));
   const spend = spendOrder(state, deps, playerId, new Set([id, ...picks]), id);
   const pool = listed.some(isWhenSpentUse)
     ? null
@@ -3383,7 +3385,7 @@ interface Payable {
   readonly excludeInstanceId: InstanceId | null;
   /** Hand cards the cost has already claimed (a "discard N cards" cost), so they cannot also pay. */
   readonly reserved: ReadonlySet<InstanceId>;
-  /** The ability's own card, when its cost exhausts it: no resource card can exhaust it as well. */
+  /** The card using the ability or basic power, when that exhausts it: no resource card can exhaust it as well. */
   readonly exhaustsSelf?: InstanceId;
   /** What the resources are being spent on, for "while paying for an [aspect] card". */
   readonly payingFor: InstanceId | null;
@@ -3584,6 +3586,7 @@ function payableFor(
       build: (payment) => basicPowerCommandWith(playerId, action, target, costed.costChoices, payment),
       excludeInstanceId: null,
       reserved: costed.reserved,
+      exhaustsSelf: action.instanceId,
       payingFor: null,
       requirement: costed.requirement,
       spendable: true,
@@ -3839,7 +3842,7 @@ export function paymentFor(
   // once the sources are known).
   if (!payable.spendable && action.kind !== "playCard") return null;
   const ctx = createCtx(state, deps);
-  const sources = paymentOptions(ctx, playerId, payable.excludeInstanceId, payable.payingFor).flatMap(
+  const sources = paymentOptions(ctx, playerId, payable.excludeInstanceId, payable.payingFor, false).flatMap(
     sourcesOf(state, deps, playerId, payable),
   );
   let suggested: readonly string[] = [];

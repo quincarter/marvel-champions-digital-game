@@ -109,6 +109,16 @@ test("a card whose own cost exhausts it is not offered to Organizational Support
   expect(cardTapOption(payment, cloak!)).toBeNull();
 }, 60_000);
 
+test("an ally paying for its own attack is not offered to Organizational Support", async () => {
+  // Divided Loyalties (50173) adds a resource to an ally's attack. RRG 1.8 "Cost", p. 13.
+  const { game } = await mariaState({ hand: ["50014"], play: ["50173", "50022", "50016"] });
+  const me = game.players[0]!;
+  const [ward, team] = ["50022", "50016"].map((code) => me.playArea.find((id) => game.instances[id]?.cardId === code)!);
+  const action = { kind: "basicAttack", instanceId: ward! } as const;
+  const payment = beginPayment(game, me.playerId, action, game.villains[0]!.instanceId, POOL_DEPS)!;
+  expect(exhaustPickTiles(game, payment).map((tile) => tile.instanceId)).toEqual([team]);
+}, 60_000);
+
 test("Support Staff has two ways to pay, so each of its tiles is a stop of its own", async () => {
   const { game } = await mariaState({ hand: ["50014", "50009"], play: ["50016", "50008"] });
   const me = game.players[0]!;

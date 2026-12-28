@@ -4797,7 +4797,8 @@ export class BoardScene extends Phaser.Scene {
     }
     // A sheet of cards that closes gives the ring back to the card it was opened from.
     const sheetUp = this.#controller.selection.kind === "choosingSearched";
-    if (this.#sheetUp && !sheetUp && this.#focus?.kind === "bar") this.#focus = this.#focusBeforeSheet;
+    const onSheet = this.#focus?.kind === "bar" || this.#focus?.kind === "cancel";
+    if (this.#sheetUp && !sheetUp && onSheet) this.#focus = this.#focusBeforeSheet;
     if (sheetUp !== this.#sheetUp) this.#focusBeforeSheet = null;
     this.#sheetUp = sheetUp;
     const focus = this.#focus;
@@ -4811,7 +4812,8 @@ export class BoardScene extends Phaser.Scene {
       this.#controller.setUndoFocus(false);
       // A sheet of cards opened from the focused card (Make the Call): the ring goes to its first card.
       const start = this.#frame.barStops.findIndex((stop) => stop.start);
-      if (start >= 0) this.#focusBeforeSheet = focus;
+      // A stop of the sheet's own went with the page it was on: the card is still the one to go back to.
+      if (start >= 0 && focus.kind !== "bar") this.#focusBeforeSheet = focus;
       this.#focus = start >= 0 ? { kind: "bar", index: start } : null;
       return start >= 0 ? this.#placeFocusRing() : null;
     }

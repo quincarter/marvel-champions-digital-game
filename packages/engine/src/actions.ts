@@ -1872,6 +1872,8 @@ const MAX_PICK_OPTIONS = 20;
  * Sense; Organizational Support), and a set the cap left out could not be reached from the cards picked so far.
  */
 const ALL_SETS_UP_TO = 256;
+/** The most candidates whose sets are all listed for a caller that does not need every one (`paymentOptions`). */
+const FEW_CANDIDATES = 8;
 
 /** How many sets of `least` to `most` cards there are among `count` cards. */
 function setCount(count: number, least: number, most: number): number {
@@ -1908,6 +1910,7 @@ function resourcePickChoices(
   instanceId: InstanceId,
   abilityId: string,
   spender: PlayerId,
+  everySet = true,
 ): readonly (CostChoices | undefined)[] {
   const picks = inPlayPicksOf(deps.abilities[abilityId]?.cost);
   let sets: CostChoices[] = [{}];
@@ -1928,7 +1931,10 @@ function resourcePickChoices(
     // Weapon or Tech upgrades") can be paid in full and at every size between, however many candidates there are (#890
     // item 2, PR #903 review). Below the cap the list is what it was.
     const options: (readonly InstanceId[])[] = [];
-    const cap = setCount(candidates.length, pick.min, most) <= ALL_SETS_UP_TO ? ALL_SETS_UP_TO : MAX_PICK_OPTIONS;
+    const every =
+      (everySet || candidates.length <= FEW_CANDIDATES) &&
+      setCount(candidates.length, pick.min, most) <= ALL_SETS_UP_TO;
+    const cap = every ? ALL_SETS_UP_TO : MAX_PICK_OPTIONS;
     for (let size = pick.min; size <= most && options.length < cap; size++) {
       for (const ids of combinations(candidates, size)) {
         if (options.length >= cap) break;
@@ -2728,6 +2734,11 @@ export function paymentOptions(
    * that only pays for one kind of card pays for nothing in particular.
    */
   payingFor: InstanceId | null = excludeInstanceId,
+  /**
+   * Whether to list every set a cost's pick allows. The pay step and legality leave it off: the pay step has a set the
+   * list leaves out priced when it is picked (`paymentSourceWith`), and listing hundreds is slow on a phone.
+   */
+  everySet = true,
 ): readonly ChoiceOption[] {
   const options: ChoiceOption[] = [];
   // An alliance card: every player's hand, the paying player's first (docs/phase7-wave4.md §3.17).
@@ -2755,7 +2766,7 @@ export function paymentOptions(
       // pick of the ability's cost, after the plain spending, each showing what it generates. One of them at most
       // joins a payment (`isWhenSpentUse`).
       for (const abilityId of whenSpentAbilitiesOf(ctx.state, ctx.deps, id)) {
-        for (const choices of resourcePickChoices(ctx.state, ctx.deps, id, abilityId, payerId)) {
+        for (const choices of resourcePickChoices(ctx.state, ctx.deps, id, abilityId, payerId, everySet)) {
           // "… take up to 3 damage → …" (`CostSelection.damageSelf`, hero-packs H3.14): one option per amount the
           // cost could take now, fewest first; `[undefined]` for a cost with no such choice.
           const amounts = resourceDamageAmounts(ctx.state, ctx.deps, id, abilityId, payerId, choices ?? {});
@@ -2819,7 +2830,7 @@ export function paymentOptions(
       if (forAbilitiesOnly(ctx.deps, ref.id) && !isAbilityPayment(excludeInstanceId, payingFor)) continue;
       const spender = resourceSpender(ctx.state, ctx.deps, id, ref.id, playerId);
       // A cost that picks cards in play: one option per legal pick, so each shows what it generates (Sync Ratio).
-      const pickChoices = resourcePickChoices(ctx.state, ctx.deps, id, ref.id, spender);
+      const pickChoices = resourcePickChoices(ctx.state, ctx.deps, id, ref.id, spender, everySet);
       if (pickChoices.some((choices) => choices !== undefined)) {
         for (const choices of pickChoices) {
           if (!choices) continue;

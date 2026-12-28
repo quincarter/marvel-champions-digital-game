@@ -1,7 +1,7 @@
 /**
  * Building an "any number" pick one card at a time (issue #966, Enhanced Combat Sense) out of the sets the engine
- * offers. Up to eight candidates the engine offers every set, so every tap changes only the card tapped. Past eight it
- * caps the list, and a tap never picks a card the player did not tap: adding a card that makes a set the engine does
+ * offers. While a cost allows at most 256 sets the engine offers every one, so every tap changes only the card tapped.
+ * Past that it caps the list, and a tap never picks a card the player did not tap: adding a card that makes a set the engine does
  * not list changes nothing (its tile says so), and taking a card out of such a set clears the whole pick, so a picked
  * card can always be put back and no card is exhausted by surprise. For the payment sheet (`spend-choice.ts`); the pay
  * bar has any set priced on the tap (`offerPick`, `payment-model.ts`).
