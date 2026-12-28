@@ -7,6 +7,7 @@
  * "this device was asked" is about the device, like the recovery code's own `mcsync.code`.
  */
 import { t } from "../i18n/translate.js";
+import { CHROME_SCENES, SCENES } from "../scenes/keys.js";
 import { syncRowTitle } from "./sync-model.js";
 
 /** Set once the player has answered (Set up, Join or Not now); the prompt is never shown again after it. */
@@ -143,6 +144,16 @@ export function hasProgressKeys(keys: Iterable<string>): boolean {
   }
   return false;
 }
+
+/** Scenes that run for the whole session without covering Title: what `titleIsTopScene` is asked to look past. */
+export const ALWAYS_UP_OVER_TITLE: ReadonlySet<string> = new Set([
+  ...CHROME_SCENES,
+  SCENES.boot,
+  SCENES.music,
+  SCENES.reportButton,
+  SCENES.musicButton,
+  SCENES.languageButton,
+]);
 
 /**
  * Whether the prompt may launch now: every running scene other than Title is chrome that is always up (the music

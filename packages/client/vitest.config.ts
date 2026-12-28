@@ -15,8 +15,5 @@ export default defineConfig({
     // The store tests build and play real games (2 to 3 s each on a quiet machine); the 5 s default times out on a
     // four-core CI runner and whenever several suites run at once. Same headroom as `@mc/cards`.
     testTimeout: 30_000,
-    // A table layout is fetched on demand, so the first hook that picks one may read much of the app with it: 3 to 4 s
-    // on a quiet machine, over the 10 s default beside many other files.
-    hookTimeout: 30_000,
   },
 });
