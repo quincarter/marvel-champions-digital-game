@@ -62,6 +62,8 @@ import { seatContext } from "../view/seat-context.js";
 import { narrationViewer } from "../view/seat-gate.js";
 import type { VersusSpotlight } from "../view/rps-versus.js";
 import { looseVersusCues } from "../view/rps-versus-motion.js";
+import type { MotionCue } from "../view/motion-sounds.js";
+import { linePopCues } from "../view/tic-tac-toe-placed.js";
 import type { AnimationSound } from "../view/animation-sounds.js";
 import { TABLE_SCENE_TIMING, tableSceneEndAt, type TableSceneTiming } from "../view/table-scene.js";
 import type { GridSpotlight } from "../view/tic-tac-toe-placed.js";
@@ -209,7 +211,16 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
   /** A loose table's versus has sounds of its own, each in its time. */
   #cueVersus(result: VersusSpotlight["result"]): void {
     if (!this.#loose() || appSession().settings.reducedMotion) return;
-    this.#cued = looseVersusCues(result).map(({ name, at }) =>
+    this.#cue(looseVersusCues(result));
+  }
+
+  /** A pop for each mark of Tic-Tac-Toe's line, as it is struck through. */
+  #cueLine(): void {
+    if (this.#loose() && !appSession().settings.reducedMotion) this.#cue(linePopCues());
+  }
+
+  #cue(cues: readonly MotionCue[]): void {
+    this.#cued = cues.map(({ name, at }) =>
       this.time.delayedCall(at, () => void appSession().music?.playAnimationSound(name as AnimationSound)),
     );
   }
@@ -233,7 +244,7 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
       if (spot.kind === "versus") {
         appSession().music?.playEffect("versus-whoosh");
         this.#cueVersus(spot.result);
-      }
+      } else this.#cueLine();
     } else {
       const timing = cardSpotlightTimingOf(spot, appSession().settings);
       this.#playing = { timed: false, spot, startedAt, timing };
