@@ -24,6 +24,8 @@ export interface StepPanelNeeds {
   readonly offer?: boolean;
   /** The attack (or scheme) is pictured: who, how much, at whom. */
   readonly attack?: boolean;
+  /** The answers carry their cards' own words (interrupts, minions): a narrow dock gives them the attack's room. */
+  readonly worded?: boolean;
   /** Its sum is added up in boxes: a narrow dock gives the picture's room to them. */
   readonly sum?: boolean;
   /** False with nothing to "Show that again": a dock's answers then take that button's place too. */
@@ -131,6 +133,8 @@ const DOCK_NARROW = 600;
 const DOCK_LOW = 140;
 /** An answer with its card needs this much width; narrower, they stand in two rows. */
 const TILE_WIDTH = 96;
+/** The least height of an answer that has a line to itself. */
+const TILE_LINE = 42;
 const LINE = 18;
 /** What a character of the words takes at the size they are drawn. */
 const CHARACTER = 7.4;
@@ -244,49 +248,47 @@ function tellingDock(parts: DockParts, needs: StepPanelNeeds): StepPanelLayout {
 
 /** Answers told with their cards; the buttons that answer stand in a column at the end. */
 function askingDock(parts: DockParts, needs: StepPanelNeeds): StepPanelLayout {
-  const { body } = parts;
+  const { body, panel } = parts;
   const gap = 4;
   const tiles = tilesOf(needs);
+  const low = panel.height < DOCK_LOW;
   const stacked = body.width < 560;
+  const pictured = needs.attack === true && !(stacked && needs.worded);
+  const line = 20;
   const warned = (width: number): number => Math.ceil(((needs.warning ?? 0) * CHARACTER) / width) * LINE;
   let told: Rect;
   let answers: Rect;
   if (stacked) {
-    // The question's line gives way to the picture, which says the same, on the shortest.
-    const roomy = body.height >= 140;
-    const height = needs.attack ? (roomy ? 74 : 40) : 22 + warned(body.width);
+    // On the shortest, the question's line gives way to the picture, which says the same.
+    const height = pictured ? (body.height >= 140 ? 66 : 40) : line + warned(body.width);
     told = { ...body, height };
     answers = { ...body, y: body.y + height + gap, height: body.height - height - gap };
   } else {
     // Many answers need the width more than the picture's names do.
-    const share = Math.round(body.width * (tiles > 2 ? 0.24 : 0.32));
+    const share = Math.round(body.width * (low || tiles > 2 ? 0.26 : 0.32));
     told = { ...body, width: Math.min(300, share) };
     answers = { ...body, x: body.x + told.width + 8, width: body.width - told.width - 8 };
   }
-  const buttons = Math.round(Math.min(140, Math.max(88, body.width * 0.18)));
+  const buttons = Math.round(Math.min(140, Math.max(88, body.width * (low ? 0.14 : 0.18))));
   const column: Rect = { ...answers, x: answers.x + answers.width - buttons, width: buttons };
   const [primary, second] = needs.second ? (grid(column, 2, 1, gap) as [Rect, Rect]) : [column, NONE];
   const area: Rect = { ...answers, width: answers.width - buttons - gap };
-  const oneRow = (area.width + gap) / tiles - gap >= TILE_WIDTH || area.height < 80;
-  const choices = grid(area, tiles, oneRow ? tiles : Math.ceil(tiles / 2), gap);
+  // Upright, each answer has a line as wide as the dock while there is height for it.
+  const perRow =
+    stacked && (area.height + gap) / tiles - gap >= TILE_LINE
+      ? 1
+      : (area.width + gap) / tiles - gap >= TILE_WIDTH || area.height < 80
+        ? tiles
+        : Math.ceil(tiles / 2);
+  const choices = grid(area, tiles, perRow, gap);
 
-  const line = 20;
-  let card = NONE;
-  let attack = NONE;
-  let headline: Rect;
-  let text: Rect;
-  if (needs.attack) {
-    // Where the picture leaves the headline no line, the picture alone tells it.
-    headline = told.height >= 64 ? { ...told, height: line } : NONE;
-    const top = headline.height > 0 ? bottomOf(headline) + 2 : told.y;
-    attack = { ...told, y: top, height: Math.min(100, bottomOf(told) - top) };
-    const under = bottomOf(attack) + 4;
-    text = { ...told, y: under, height: Math.max(0, bottomOf(told) - under) };
-  } else {
-    headline = { ...told, height: line };
-    text = { ...told, y: headline.y + line + 2, height: Math.max(0, told.height - line - 2) };
-  }
-  return { ...dockRow(parts), card, attack, headline, text, choices, primary, second, again: NONE };
+  // Low, the picture has the whole height and the title bar says the rest.
+  const headline: Rect = pictured && (low || told.height < 64) ? NONE : { ...told, height: line };
+  const top = headline.height > 0 ? bottomOf(headline) + 2 : told.y;
+  const attack: Rect = pictured ? { ...told, y: top, height: Math.min(100, bottomOf(told) - top) } : NONE;
+  const under = pictured ? bottomOf(attack) + 4 : top;
+  const text: Rect = { ...told, y: under, height: Math.max(0, bottomOf(told) - under) };
+  return { ...dockRow(parts), card: NONE, attack, headline, text, choices, primary, second, again: NONE };
 }
 
 /** An upright phone's "choose one": a row for each option, as wide as the dock, and Confirm under them. */
@@ -444,6 +446,7 @@ export function dockAsksInterrupt(panel: Rect, interrupts: number, warning: stri
     choices: interrupts > 1 ? interrupts : 0,
     offer: interrupts === 1,
     second: true,
+    worded: true,
     ...(warning === null ? { attack: true } : { warning: warning.length }),
   });
   if (choices.some((at) => at.width < 84 || at.height < 56)) return false;

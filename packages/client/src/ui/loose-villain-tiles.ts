@@ -14,7 +14,8 @@ import { textStyle } from "./theme.js";
 import { fitText } from "./widgets.js";
 
 const CARD_RATIO = 0.716;
-const PAD = 6;
+/** A tile lower than this holds one line of name and one of facts. */
+const THIN = 56;
 /** Narrower than this a tile's words need all of it, and its picture is left out. */
 const PICTURED = 104;
 const TAG_ROW = 22;
@@ -32,6 +33,9 @@ function lines(
   most = Infinity,
 ): { readonly bottom: number; readonly cut: boolean } {
   const text = scene.add.text(at.x, at.y, content, style).setWordWrapWidth(at.width);
+  // A word wider than the column is never cut: the type steps down until it fits.
+  for (let size = Number.parseFloat(String(text.style.fontSize)); text.width > at.width + 0.5 && size > 9; size--)
+    text.setFontSize(size - 1);
   const wrapped = Math.max(1, text.getWrappedText(content).length);
   const room = Math.min(most, Math.floor((bottom - at.y + 1) / (text.height / wrapped)));
   if (room < 1) {
@@ -52,6 +56,8 @@ export function drawStepTile(
   key: string,
 ): boolean {
   const color = answer.words;
+  const thin = rect.height < THIN;
+  const PAD = thin ? 3 : 6;
   const pictured = rect.width >= PICTURED;
   const height = rect.height - PAD * 2;
   const width = Math.min(height * CARD_RATIO, rect.width * 0.42);
@@ -64,7 +70,7 @@ export function drawStepTile(
 
   // The number stands at the right of a wide tile and under the name of a narrow one.
   const { figure } = tile;
-  const wide = column >= 210;
+  const wide = column >= 200;
   const drawFigure = (fx: number, fy: number, right: boolean, size: number): Phaser.GameObjects.Text =>
     scene.add
       .text(
@@ -74,20 +80,21 @@ export function drawStepTile(
         textStyle({ ...typeRole.barTitle, size }, answer.accent),
       )
       .setOrigin(right ? 1 : 0, 0);
-  if (figure && wide) column -= drawFigure(rect.x + rect.width - PAD - 4, y, true, 24).width + 12;
+  const across = column;
+  if (figure && wide) column -= drawFigure(rect.x + rect.width - PAD - 4, y, true, thin ? 17 : 24).width + 12;
 
   const name = lines(
     scene,
     { x, y, width: column, height: 0 },
     bottom,
     answer.label,
-    textStyle({ ...typeRole.rowTitle, size: rect.height < 70 ? 13 : 15 }, color),
-    2,
+    textStyle({ ...typeRole.rowTitle, size: rect.height < 76 ? 13 : 15 }, color),
+    thin ? 1 : 2,
   );
   y = name.bottom + 1;
   let cut = name.cut;
   if (figure && !wide) {
-    const size = rect.height < 70 ? 16 : 19;
+    const size = rect.height < 76 ? 15 : 19;
     if (y + size <= bottom) {
       const drawn = drawFigure(x, y, false, size);
       fitText(drawn, column, size);
@@ -110,6 +117,12 @@ export function drawStepTile(
       y = drawn.bottom + 2;
       cut ||= drawn.cut;
     }
+  }
+  if (thin && tile.facts?.length) {
+    // Under the number too: one line, shrunk to the tile.
+    const facts = scene.add.text(x, bottom, tile.facts.join(" · "), textStyle({ ...typeRole.body, size: 12 }, color));
+    fitText(facts.setOrigin(0, 1), across, 12);
+    return cut;
   }
   for (const fact of tile.facts ?? []) {
     const drawn = lines(

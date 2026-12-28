@@ -212,6 +212,7 @@ export const stepPanelNeedsOf = (
   attack: content.attack !== null,
   sum: content.sum !== null,
   rows: content.sentences,
+  worded: content.offer !== null || content.choices.some((choice) => choice.tile?.text !== undefined),
   warning: content.warning,
 });
 
@@ -357,7 +358,8 @@ export function stepPanelContent(facts: StepFacts): StepContent {
   } else if (gate) {
     waiting = !gate.waiting;
     boxTitle = t("villain.steps.choice");
-    // The question first: the picture already says who attacks, and ANSWER shows the answers with their cards.
+    // The question first; ANSWER shows the answers with their cards.
+    attack = null;
     const [question] = said(gate.text.split("\n"));
     headline = question ?? gate.title;
     lines = question === undefined ? lines : [gate.title];
