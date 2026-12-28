@@ -108,6 +108,16 @@ const DROP = stubAbility(
     effects: [],
   }),
 );
+const DROP_TWO = stubAbility(
+  "dropper-two.constant",
+  def({
+    trigger: {
+      kind: "constant",
+      basicPowerCosts: [{ power: "attack", cost: { discardFromHand: { min: 2, max: 2 } } }],
+    },
+    effects: [],
+  }),
+);
 /** Both at once: "discard 1 card from your hand and spend 1 resource". */
 const DROP_AND_TAX = stubAbility(
   "both.constant",
@@ -264,6 +274,7 @@ const ORDERS = stubSupport({ id: "order", cost: 0, abilities: [ORDER.ref] });
 const LISTENER = stubSupport({ id: "listener", cost: 0, abilities: [HEAR.ref] });
 const TAXED = stubAlly({ id: "taxed", cost: 0, atk: 2, thw: null, hp: 3, abilities: [TAX.ref] });
 const DROPPER = stubAlly({ id: "dropper", cost: 0, atk: 2, thw: null, hp: 3, abilities: [DROP.ref] });
+const DOUBLE_DROPPER = stubAlly({ id: "dropper-two", cost: 0, atk: 2, thw: null, hp: 3, abilities: [DROP_TWO.ref] });
 const BOTH = stubAlly({ id: "both", cost: 0, atk: 2, thw: null, hp: 3, abilities: [DROP_AND_TAX.ref] });
 const BODYGUARD = stubMinion({ id: "bodyguard", atk: 1, sch: 1, hp: 10, keywords: [{ name: "guard" }] });
 const CRISIS = stubSideScheme({ id: "crisis", startingThreat: 3, icons: ["crisis"] });
@@ -279,6 +290,7 @@ const deps: EngineDeps = depsOf(
   TOLL,
   SPLIT,
   DROP,
+  DROP_TWO,
   DROP_AND_TAX,
   EITHER,
   WEARING,
@@ -321,6 +333,7 @@ function setup(): Setup {
       LISTENER,
       TAXED,
       DROPPER,
+      DOUBLE_DROPPER,
       BOTH,
       BODYGUARD,
       CRISIS,
@@ -348,6 +361,7 @@ function setup(): Setup {
       SPARK.id,
       SPLITTER.id,
       DROPPER.id,
+      DOUBLE_DROPPER.id,
       BOTH.id,
       BRAWLER.id,
       WEARER.id,
@@ -618,6 +632,18 @@ describe("basicPowerBy — 'that player makes a basic attack or thwart with a ch
 
   // Code review, Piece 10b: the instructed power could pay only a resource cost; any other cost shape was never
   // offered. RRG 1.8 "Cost" (p. 13): an additional cost is paid with the power's other costs, whoever's turn it is.
+  it("a power's cost of two cards says so, and a cost of one says nothing (#659)", () => {
+    const s = setup();
+    const asked = (card: typeof DROPPER) => {
+      const dropper = playerCardIntoPlay(patch(s.state, s.ally, { exhausted: true }), card.id, P2);
+      const plan = { player: P2, power: `attack:${dropper.id}`, target: s.villain };
+      const discard = mustPlayer(dropper.state, P2).hand.slice(0, card === DOUBLE_DROPPER ? 2 : 1);
+      return prompt(run(dropper.state, { ...plan, discard }, use(s.phone, CALL)).seen, "chooseCostCards")?.prompt;
+    };
+    expect(asked(DOUBLE_DROPPER)).toHaveProperty("atLeast", 2);
+    expect(asked(DROPPER)).not.toHaveProperty("atLeast");
+  });
+
   it("a power whose own cost is 'discard 1 card from your hand' asks the chosen player which card and pays it", () => {
     const s = setup();
     const dropper = playerCardIntoPlay(patch(s.state, s.ally, { exhausted: true }), DROPPER.id, P2);

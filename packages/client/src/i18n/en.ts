@@ -6142,6 +6142,7 @@ export const en = {
   "handPick.title_one": "Discard a card from your hand",
   "handPick.title_other": "Discard {count} cards from your hand",
   "handPick.titleSome": "Discard cards from your hand",
+  "handPick.titleMay": "You may discard a card from your hand",
   "handPick.keepAll": "Keep all",
   "handPick.left_one": "{count} more to pick",
   "handPick.left_other": "{count} more to pick",

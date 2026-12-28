@@ -2,6 +2,7 @@ import type { GameState, InstanceId, PendingChoice, PlayerId } from "@mc/engine"
 import { describe, expect, it } from "vitest";
 import {
   heldBlockedOf,
+  heldEnough,
   heldConfirmLabelOf,
   heldForAsker,
   heldKindOf,
@@ -128,6 +129,7 @@ describe("a discard an effect asks", () => {
       "Discard 2 cards from your hand",
     ]);
     expect(heldTitleOf(choice({ prompt: thrown }))).toBe("Discard cards from your hand");
+    expect(heldTitleOf(choice({ prompt: thrown, maxSelections: 1 }))).toBe("You may discard a card from your hand");
     expect(heldTitleOf(choice({}))).toBeNull();
   });
 
@@ -136,6 +138,26 @@ describe("a discard an effect asks", () => {
     expect(heldForAsker(at("player", null), asked, id("s"))).toBe(true);
     expect(heldForAsker(at("player", "p2"), asked, id("s"))).toBe(false);
     expect(heldForAsker(at("villain", "p1"), asked, id("s"))).toBe(false);
+  });
+
+  it("is judged the same when it is asked as a pick of cards, and a pick kept is no discard", () => {
+    const prompt = { kind: "chooseCards", slot: "x", ownHand: true, purpose: "discard" } as const;
+    expect(heldForAsker(at("villain", "p1"), { ...asked, prompt }, id("s"))).toBe(false);
+    expect(heldForAsker(at("player", "p2"), { ...asked, prompt }, id("s"))).toBe(false);
+    expect(heldForAsker(at("villain", "p2"), { ...asked, prompt: choice({}).prompt }, id("s"))).toBe(true);
+  });
+
+  it("keeps the popup for a cost another player's card asks, and lifts for one's own in any phase", () => {
+    const prompt = {
+      kind: "chooseCostCards",
+      instanceId: id("s"),
+      abilityId: "x" as never,
+      slot: "discard",
+      mode: "discardFromHand",
+    } as const;
+    expect(heldForAsker(at("player", "p2"), { ...asked, prompt }, null)).toBe(false);
+    expect(heldForAsker(at("villain", "p1"), { ...asked, prompt }, null)).toBe(true);
+    expect(heldForAsker(at("villain", null), { ...asked, prompt }, null)).toBe(true);
   });
 });
 
@@ -154,6 +176,9 @@ describe("the fewest a confirm may send", () => {
 
   it("is a discard cost's own count, though the engine lets fewer back out", () => {
     expect(heldLeastOf(cost)).toBe(2);
+    expect([0, 1, 2].map((picked) => heldEnough(cost, picked))).toEqual([false, false, true]);
+    // Never a confirm of nothing, where the engine would take one.
+    expect(heldEnough(choice({}), 0)).toBe(false);
     expect(heldPickLinesOf(cost, ["a"])).toEqual(["1 more to pick"]);
   });
 

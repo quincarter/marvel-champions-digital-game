@@ -265,6 +265,15 @@ describe("an additional cost to attack one enemy: a basic attack", () => {
     expect(discarded(after.events)).toEqual([second]);
     expect(handOf(after.state)).toHaveLength(2);
     expect(offered(after.events, "discard")).toEqual([handOf(table.state)]);
+    // What the client words the pick by (#659).
+    const asked = after.events.flatMap((e) => (e.type === "choiceRequested" ? [e.choice.prompt] : []));
+    expect(asked).toContainEqual({
+      kind: "chooseTarget",
+      slot: "discard",
+      abilityId: null,
+      purpose: "discard",
+      ownHand: true,
+    });
   });
 
   it("an ally's attack: its controller discards", () => {

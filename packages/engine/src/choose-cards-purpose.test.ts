@@ -46,6 +46,21 @@ describe("a discard from hand says what it is for", () => {
     expect(choice?.prompt).toEqual({ kind: "chooseCards", slot: "picked", ownHand: true, purpose: "discard" });
   });
 
+  it("on a pick wrapped in an if, discarded by the step after it", () => {
+    const always = {
+      kind: "compare",
+      left: { kind: "const", value: 1 },
+      op: "atLeast",
+      right: { kind: "const", value: 1 },
+    };
+    const wrapped = { kind: "if", condition: always, then: [choose] } as unknown as EffectSpec;
+    const choice = promptFor([wrapped, { kind: "moveCards", cards: chosen, to: "discard" }]);
+    expect(choice?.prompt).toHaveProperty("purpose", "discard");
+    expect(promptFor([wrapped, { kind: "moveCards", cards: chosen, to: "hand" }])?.prompt).not.toHaveProperty(
+      "purpose",
+    );
+  });
+
   it("not on a pick that goes elsewhere, or with nothing after it", () => {
     expect(promptFor([choose])?.prompt).not.toHaveProperty("purpose");
     expect(promptFor([choose, { kind: "moveCards", cards: chosen, to: "hand" }])?.prompt).not.toHaveProperty("purpose");

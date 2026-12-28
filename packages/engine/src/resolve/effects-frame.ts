@@ -3268,9 +3268,20 @@ function findsOnlyCopies(
 
 const DECK_ZONES: ReadonlySet<ZoneId["kind"]> = new Set(["deck", "encounterDeck", "separateDeck", "scenarioDeck"]);
 
-/** The frame's next step discards the cards chosen into `slot` ("Choose and discard 1 card from your hand"). */
-function discardsNext(frame: Frame<"effects">, slot: string): boolean {
-  const next = frame.effects[frame.cursor + 1];
+/**
+ * The next step discards the cards chosen into `slot` ("Choose and discard 1 card from your hand"): the frame's own, or,
+ * for a pick that ends an `if`'s branch, the one after the `if` in the frame the branch returns to.
+ */
+function discardsNext(state: GameState, frame: Frame<"effects">, slot: string): boolean {
+  let next = frame.effects[frame.cursor + 1];
+  let branch: Frame<"effects"> = frame;
+  while (next === undefined && branch.returnBindingsTo !== undefined && branch.returnBindingsTo !== null) {
+    const parent = findFrame(state, branch.returnBindingsTo);
+    if (parent?.kind !== "effects") break;
+    // The parent's cursor is on the `if` still, or already past it.
+    next = parent.effects[parent.effects[parent.cursor]?.kind === "if" ? parent.cursor + 1 : parent.cursor];
+    branch = parent;
+  }
   return (
     next?.kind === "moveCards" &&
     next.to === "discard" &&
@@ -3368,7 +3379,7 @@ function executeChooseCards(
       ...(findsOnlyCopies(ctx.state, effect, candidates) ? { sameCopies: true as const } : {}),
       ...(effect.note !== undefined ? { note: effect.note } : {}),
       // Said of a pick from one's own hand only, which is where the client words it so (#659).
-      ...(ownHand && discardsNext(frame, effect.slot) ? { purpose: "discard" as const } : {}),
+      ...(ownHand && discardsNext(ctx.state, frame, effect.slot) ? { purpose: "discard" as const } : {}),
     },
     // "Different cards" by name: the offered ids are one per name, so any selection is legal.
     options,

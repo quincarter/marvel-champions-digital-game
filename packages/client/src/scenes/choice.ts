@@ -56,9 +56,9 @@ import { spendQuestionOf } from "../view/spend-question.js";
 import {
   heldBlockedOf,
   heldConfirmLabelOf,
+  heldEnough,
   heldForAsker,
   heldKindOf,
-  heldLeastOf,
   heldPickLinesOf,
   heldTitleOf,
   withinTotal,
@@ -1314,11 +1314,16 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#onTable = null;
     if (peekingNow) {
       boardScene?.dropTableAsk();
+      // The banner keeps the words of the question it stepped aside from, the hand's own where the hand asks it.
+      const lifted =
+        boardScene?.looseCardsShown() && heldForAsker(state.game, choice, sourcePanel?.instanceId ?? null)
+          ? heldTitleOf(choice)
+          : null;
       const question = choiceHeaderOf(
         state.game,
         choice,
         gameDeps(),
-        promptTitleOf(choice.prompt, gameDeps(), choice, state.game),
+        lifted ?? promptTitleOf(choice.prompt, gameDeps(), choice, state.game),
       ).title;
       this.#drawPeekBanner(state.game, question, width, height, formFactor);
       return;
@@ -2714,7 +2719,7 @@ export class ChoiceOverlay extends Phaser.Scene {
             source: source ? this.#heldSourceOf(game, source) : null,
             confirm: {
               label: heldConfirmLabelOf(kind!, this.#selected.length),
-              enabled: this.#selected.length >= Math.max(1, heldLeastOf(choice)) && this.#canCommit(choice),
+              enabled: heldEnough(choice, this.#selected.length) && this.#canCommit(choice),
               onClick: () => void (answers() && this.#confirm()),
             },
             decline: decline && { label: decline.label, onClick: decline.onClick },
@@ -4339,7 +4344,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (payment) return payment.canConfirm;
     const local = this.#localNow();
     // The hand's button backs out by Nevermind alone, never by a confirm that is short of the cost.
-    if (this.#onTable?.held && this.#selected.length < heldLeastOf(choice)) return false;
+    if (this.#onTable?.held && !heldEnough(choice, this.#selected.length)) return false;
     return canConfirmChoice(choice, this.#selected.length) && (!local || local.canConfirm(this.#selected));
   }
 
