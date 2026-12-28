@@ -8,6 +8,7 @@ import {
   type GameEvent,
   type GameState,
   type InstanceId,
+  legalActions,
 } from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import {
@@ -413,6 +414,77 @@ describe("As One! / Stand Together (Alliance events, 23032/23034)", () => {
     expect(inst(after, identity).exhausted).toBe(true);
     expect(inst(after, gamora).exhausted).toBe(true);
     expect(inst(after, villain).damage).toBe(warMachineAtk + gamoraAtk);
+  });
+
+  // War Machine is an Avenger and, with Honorary Guardian, a Guardian too, so he can pay only one part (#1754).
+  describe("a hero who is both an Avenger and a Guardian", () => {
+    /** Allies ready beside him (Falcon 23014 is an Avenger, Gamora 22002 a Guardian), and `card` in hand. */
+    const board = (card: string, ...allies: readonly string[]) => {
+      let state = changeForm(warMachineVsRhino(2));
+      const identity = identityOf(state, P1);
+      const ids = allies.map((code) => {
+        const added = injectIntoPlay(state, P1, code);
+        state = added.state;
+        return added.id;
+      });
+      const { state: withGuardian, id: guardian } = injectIntoPlay(state, P1, "22035");
+      const attached = patchInstance(patchInstance(withGuardian, guardian, { attachedTo: identity }), identity, {
+        attachments: [...inst(withGuardian, identity).attachments, guardian],
+      });
+      return { ...injectIntoHand(attached, P1, card), identity, allies: ids };
+    };
+    const offered = (state: GameState, id: InstanceId): Command | undefined => {
+      const actions = legalActions(state, P1, WAVE4_DEPS);
+      if (actions.kind !== "turn") return undefined;
+      return actions.legal.find((l) => l.action.kind === "playCard" && l.action.instanceId === id)?.example;
+    };
+    /** Uses Stand Together on the first attack, answering each "who pays" prompt with `prefer` or its first option. */
+    const standTogether = (prefer: "hero" | "ally", ...allies: readonly string[]) => {
+      const { state, identity, allies: ids } = board("23034", ...allies);
+      const asked: (readonly string[])[] = [];
+      const pick: Picker = (now) => {
+        const choice = now.pendingChoice!;
+        const options = choice.options.map((o) => o.optionId);
+        if (choice.prompt.kind === "payForCard") return options;
+        if (choice.prompt.kind !== "chooseCostCards") return accepting("23034.stand-together-interrupt")(now);
+        asked.push(options);
+        return [options.find((id) => (id === identity) === (prefer === "hero")) ?? options[0]!];
+      };
+      const { state: after, events } = driveEventsWith(state, pick, endTurn());
+      const prevented = events.some((e) => e.type === "damagePrevented" && e.reason === "effect");
+      return {
+        identity,
+        ids,
+        asked,
+        prevented,
+        exhausted: [identity, ...ids].filter((id) => inst(after, id).exhausted),
+      };
+    };
+
+    it("As One! is offered with another Avenger, who pays that part", () => {
+      const { state, id, identity, allies } = board("23032", "23014");
+      const { state: after } = applyOk(state, offered(state, id)!, WAVE4_DEPS);
+      expect([identity, ...allies].map((one) => inst(after, one).exhausted)).toEqual([true, true]);
+    });
+
+    it("As One! is not offered when he is the only ready character: one card cannot be both", () => {
+      const { state, id } = board("23032");
+      expect(offered(state, id)).toBeUndefined();
+    });
+
+    it.each([
+      ["Avenger", "23014"],
+      ["Guardian", "22002"],
+    ])("Stand Together with one other %s asks nothing, since only one pair can pay", (_, code) => {
+      const used = standTogether("hero", code);
+      expect([used.asked, used.prevented, used.exhausted]).toEqual([[], true, [used.identity, ...used.ids]]);
+    });
+
+    it("Stand Together with one of each takes the hero as the Avenger when he is picked, and Gamora with him", () => {
+      const used = standTogether("hero", "23014", "22002");
+      expect(used.asked).toEqual([[used.identity, used.ids[0]]]);
+      expect([used.prevented, used.exhausted]).toEqual([true, [used.identity, used.ids[1]]]);
+    });
   });
 
   it("23034.stand-together-interrupt: prevents all of the intercepted attack's damage and deals that exact amount back to the attacking enemy", () => {
