@@ -16,7 +16,7 @@ import {
   uprightBarHeight,
 } from "../phone-shape.js";
 import { withSmallGroups } from "../small-groups.js";
-import type { PlacedZones, PlaceInput } from "../table-layout.js";
+import type { PlacedZones, PlaceInput, UngroupedZones } from "../table-layout.js";
 
 /** Between a mat and the edge of the screen, between the mats, from a mat's edge to its cards, and between those. */
 export const PHONE = { edge: 6, between: 6, pad: 6, gap: 6 } as const;
@@ -62,7 +62,7 @@ export const phoneZones = overReplay(
   ({ viewport }) => isSideways(viewport),
 );
 
-function upright({ area, viewport, options }: PlaceInput): PlacedZones {
+function upright({ area, viewport, options }: PlaceInput): UngroupedZones {
   const { edge, between, pad, gap } = PHONE;
   const scale = scaleOf(options);
   const squeezed = scale > 1 || (options.villainFoot ?? 0) > 0 || isReplay(options);
@@ -132,7 +132,6 @@ function upright({ area, viewport, options }: PlaceInput): PlacedZones {
     zones: { chrome, tabs: null, threat, villain, enemies, encounter, me, playArea, myPiles, team, hand, actionBar },
     tableWindow,
     contentHeight: tableHeight + between,
-    looseCards: true,
     ...(barHeight === BAR.upright ? { basics } : {}),
   };
 }
@@ -192,7 +191,7 @@ export function uprightRows(
   };
 }
 
-function sideways({ formFactor, area, viewport, options }: PlaceInput): PlacedZones {
+function sideways({ formFactor, area, viewport, options }: PlaceInput): UngroupedZones {
   const { edge, between, pad, gap } = PHONE;
   const scale = scaleOf(options);
   const squeezed = scale > 1 || (options.villainFoot ?? 0) > 0 || isReplay(options);
@@ -259,7 +258,6 @@ function sideways({ formFactor, area, viewport, options }: PlaceInput): PlacedZo
     zones: { chrome, tabs: null, threat, villain, enemies, encounter, me, playArea, myPiles, team, hand, actionBar },
     tableWindow,
     contentHeight: tableHeight + between,
-    looseCards: true,
     ...(strip > 0 ? { basics } : {}),
   };
 }

@@ -16,7 +16,7 @@ import {
 import { roomToOpen, villainPlaceOf } from "../../view/stack-state.js";
 import { rectHull } from "../../view/rect-hull.js";
 import { overReplay } from "../over-replay.js";
-import type { PlacedZones, PlaceInput } from "../table-layout.js";
+import type { PlacedZones, PlaceInput, UngroupedZones } from "../table-layout.js";
 import { withSmallGroups } from "../small-groups.js";
 import { PHONE, uprightRows, type UprightMetrics } from "./phone-zones.js";
 
@@ -244,7 +244,7 @@ const tallRows = (input: PlaceInput): PlacedZones => {
   const fits = Math.round((actionBar.y - baseHand - top - between / 2) * scale);
   // The short dock, opened or not, leaves the whole table on screen; only a fully grown one makes it scroll.
   const tableHeight = (options.villainFoot ?? 0) > VILLAIN_OPEN_DOCK ? Math.max(DOCKED_TABLE_FLOOR, fits) : fits;
-  const placed: PlacedZones = {
+  const placed: UngroupedZones = {
     ...uprightRows(UPRIGHT_TABLET, {
       top,
       height: tableHeight,
@@ -255,7 +255,6 @@ const tallRows = (input: PlaceInput): PlacedZones => {
     }),
     tableWindow,
     contentHeight: top + tableHeight + between / 2 - windowTop,
-    looseCards: true,
     ...(options.replay ? {} : { basics }),
     // Held upright the corner is one row of buttons, so the box takes the whole row under the hand, where it lies
     // over no card (`view/prompt-box-layout.ts` sets a short wide box's words beside its buttons).

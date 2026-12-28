@@ -17,7 +17,7 @@ import {
   uprightBarHeight,
 } from "../phone-shape.js";
 import { withSmallGroups } from "../small-groups.js";
-import type { PlacedZones, PlaceInput } from "../table-layout.js";
+import type { PlaceInput, UngroupedZones } from "../table-layout.js";
 
 const EDGE = 6;
 const GAP = 6;
@@ -81,7 +81,7 @@ export const smallZones = overReplay(
 const shortBar = ({ formFactor, viewport, options }: PlaceInput): Rect | null =>
   isShortTable(viewport) ? { ...viewport, height: CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0) } : null;
 
-function upright(input: PlaceInput): PlacedZones {
+function upright(input: PlaceInput): UngroupedZones {
   const { area, viewport, options } = input;
   const foot = options.villainFoot ?? 0;
   const wideBar = shortBar(input);
@@ -179,7 +179,6 @@ function upright(input: PlaceInput): PlacedZones {
     },
     tableWindow,
     contentHeight: tableHeight,
-    looseCards: true,
     schemesAcross: true,
     sides,
     talk: {
@@ -197,7 +196,7 @@ function upright(input: PlaceInput): PlacedZones {
 const INFO_LEAD = 10;
 
 /** The two sides run to the foot of the screen, so this table never scrolls: its rows do, each on its own. */
-function sideways(input: PlaceInput): PlacedZones {
+function sideways(input: PlaceInput): UngroupedZones {
   const { area, viewport, options } = input;
   const wideBar = shortBar(input);
   const row = wideBar ? BAR.short : BAR.sideways;
@@ -313,7 +312,6 @@ function sideways(input: PlaceInput): PlacedZones {
     },
     tableWindow,
     contentHeight: tableWindow.height,
-    looseCards: true,
     schemesAcross: true,
     sides,
     warnings: { x: fieldLeft, y: top + GAP, width: field, height: hand.y - top - GAP * 2 },
