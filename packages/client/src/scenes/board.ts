@@ -2167,6 +2167,8 @@ export class BoardScene extends Phaser.Scene {
         state.resumedHistory.length === 0 &&
         this.#villainReplay === null &&
         !this.scene.isActive(SCENES.villainPhase);
+      // A phase may begin with the last one's recap still up.
+      if (beginsVillainPhase(state.lastEvents)) this.#motion.forgetWaitingMoves();
       this.#motion.land(
         state.lastEvents,
         state.game,
@@ -7454,7 +7456,7 @@ export class BoardScene extends Phaser.Scene {
    * "Your turn". Told by the phase, the table keeps the villain phase's round and step in its chrome while the rail is
    * behind, and has no End turn or Undo until the phase closes. Null when no replay is open.
    */
-  setVillainReplay(replay: { readonly hold: TableHold | null } | null): void {
+  setVillainReplay(replay: { readonly hold: TableHold | null; readonly beats: number } | null): void {
     const was = this.#villainReplay;
     const same =
       (was === null) === (replay === null) &&
@@ -7467,7 +7469,7 @@ export class BoardScene extends Phaser.Scene {
       this.#villainMotion?.awaitSpell(null);
     }
     if (replay === null) this.#motion.forgetWaitingMoves();
-    this.#motion.heardRail();
+    this.#motion.heardRail(replay?.beats ?? 0);
     if (same && !this.#villainMotionOwed && !this.#movesDueOn(replay)) return;
     this.#moveStep(replay);
     this.#villainMotionOwed = false;

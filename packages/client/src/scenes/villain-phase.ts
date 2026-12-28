@@ -2605,6 +2605,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (!this.#review) {
       this.#moveTable(game);
       this.#boardScene()?.setVillainReplay({
+        beats: this.#revealed,
         hold: tableHoldOf(
           this.#walkthrough,
           this.#revealed,

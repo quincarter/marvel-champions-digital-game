@@ -201,6 +201,11 @@ export interface PhaseBandLogEntry {
   played: boolean;
 }
 
+interface WaitedMove {
+  readonly move: Extract<GameEvent, { type: "cardMoved" }>;
+  readonly at: number;
+}
+
 export class BoardMotion {
   readonly #scene: Phaser.Scene;
   /** Beats still floating, with when each started, so a redraw doesn't kill them. */
@@ -216,8 +221,15 @@ export class BoardMotion {
   /** The last command's events nothing else shows (`land`), and the villain phase's moves waiting for their beat. */
   #untold: ReadonlySet<GameEvent> = new Set();
   #waiting: readonly Extract<GameEvent, { type: "cardMoved" }>[] = [];
-  /** Every move that has waited this phase, for a second watch of it (`rewindMoves`). */
-  #waited: readonly Extract<GameEvent, { type: "cardMoved" }>[] = [];
+  /**
+   * Every move that has waited this phase and where the rail was when its command landed. On a second watch each joins
+   * there again (`#rejoining`), not before: a card may lie in one place twice in a phase.
+   */
+  #waited: readonly WaitedMove[] = [];
+  #rejoining: readonly WaitedMove[] = [];
+  /** How many beats the rail had shown at its last word, and as the last command landed. */
+  #railAt = 0;
+  #landedAt = 0;
   /** A command landed with the replay open and the rail has not spoken since: the table counts as behind. */
   #awaitingRail = false;
   /**
@@ -876,6 +888,7 @@ export class BoardMotion {
     );
     this.#holdDrawnCards(events, now);
     this.#untold = new Set(untold);
+    this.#landedAt = this.#railAt;
     this.queueMills(events);
 
     const transition = phaseTransitionFrom(events);
@@ -940,11 +953,14 @@ export class BoardMotion {
   forgetWaitingMoves(): void {
     this.#waiting = [];
     this.#waited = [];
+    this.#rejoining = [];
+    this.#railAt = 0;
   }
 
   /** Watch again: the phase's moves wait for their beats once more. Skipped out of (`again` false), none is left to. */
   rewindMoves(again: boolean): void {
-    this.#waiting = again ? this.#waited : [];
+    this.#waiting = [];
+    this.#rejoining = again ? this.#waited : [];
   }
 
   /**
@@ -955,8 +971,14 @@ export class BoardMotion {
     this.#awaitingRail = true;
   }
 
-  heardRail(): void {
+  /** The rail has shown `beats` of the phase. */
+  heardRail(beats: number): void {
     this.#awaitingRail = false;
+    this.#railAt = beats;
+    const joins = this.#rejoining.filter(({ at }) => at <= beats);
+    if (joins.length === 0) return;
+    this.#rejoining = this.#rejoining.filter(({ at }) => at > beats);
+    this.#waiting = [...this.#waiting, ...joins.map(({ move }) => move)];
   }
 
   /** Whether a waiting move has happened on the table `zoneNow` reads, so it is worth a draw. */
@@ -978,7 +1000,9 @@ export class BoardMotion {
       if (event.type !== "cardMoved" || !behind || this.#untold.has(event)) now.push(event);
       else {
         this.#waiting = [...this.#waiting, event];
-        this.#waited = [...this.#waited, event];
+        // One that lands during a second watch belongs after all the phase had already.
+        const at = Math.max(this.#landedAt, this.#waited.at(-1)?.at ?? 0);
+        this.#waited = [...this.#waited, { move: event, at }];
         // Its hand slot is not held for a flight that is still to come.
         if (this.#arriving.delete(event.instanceId)) this.#wakeNow = true;
       }
