@@ -10,7 +10,7 @@ export type StepPanelShape = "side" | "dock";
 export const VILLAIN_SHORT_DOCK = 158;
 /** On a phone held sideways: the steps' row over one of the words beside the buttons. */
 export const VILLAIN_LOW_DOCK = 88;
-/** On a short table: the same, its buttons taller, with room over them for the keys that hang there. */
+/** On a short table: the same, with room for the keys that hang over its buttons. */
 export const VILLAIN_SHORT_TABLE_DOCK = 122;
 /** The same opened for "All details": the most that leaves the table above it whole on the shortest tablet. */
 export const VILLAIN_OPEN_DOCK = 280;
@@ -50,8 +50,6 @@ export interface StepPanelLayout {
   readonly footnote: Rect;
   readonly again: Rect;
 }
-
-const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
 const NONE: Rect = { x: 0, y: 0, width: 0, height: 0 };
 
@@ -147,9 +145,9 @@ const answerCells = (cells: readonly Rect[], needs: StepPanelNeeds) => {
 function lowDock(parts: DockParts, needs: StepPanelNeeds): StepPanelLayout {
   const { panel, top } = parts;
   const gap = 4;
+  const row = 40;
   const y = top.y + top.height + gap;
   const height = panel.y + panel.height - 8 - y;
-  const row = clamp(height - 20, 40, 52);
   const count = needs.choices + (needs.second ? 1 : 0) + 1;
   const wordsWidth = Math.round(top.width * (needs.choices > 2 ? 0.28 : 0.46));
   const card: Rect = { x: top.x, y, width: Math.round(Math.min(height, 90) * 0.716), height: Math.min(height, 90) };

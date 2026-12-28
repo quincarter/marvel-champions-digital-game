@@ -107,7 +107,7 @@ const isPhoneHand = ({ formFactor }: BoardDrawContext): boolean =>
  * On a short table a fanned card lies this share of the hand's height under its top: picked out it then stands whole on
  * the screen's foot, and still under the mats, whose lowest cards show their health there.
  */
-const SHORT_RISE = 0.18;
+const SHORT_RISE = 0.27;
 /** The least room at each side of the hand for a payment's words, and for its buttons. */
 const FLANK_WIDTH = 140;
 const fanColumn = (ctx: BoardDrawContext): number => (isPhoneHand(ctx) ? PHONE_COLUMN : FAN_COLUMN);

@@ -1439,7 +1439,6 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (choice.playerId !== state.perspectiveId || this.#expanded.has(choice.choiceId)) return null;
     if (this.#decisionAhead()) return null;
     const { width, height } = this.scale.gameSize;
-    const formFactor = formFactorFor(width, height);
     // A lesson narrates the sheet's own options (the guide's GUIDE PICK stamp): it keeps the sheet.
     if (this.#guideActive()) return null;
     const kind = villainPresentationFor({
@@ -1533,7 +1532,6 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const settings = appSession().settings;
     if (this.#autoAdvance() !== "off") return false;
     const { width, height } = this.scale.gameSize;
-    const formFactor = formFactorFor(width, height);
     // A lesson narrates the sheet's own options (its GUIDE PICK stamp and spotlight), so it keeps the sheet on top.
     if (this.#guideActive()) return false;
     const kind = villainPresentationFor({

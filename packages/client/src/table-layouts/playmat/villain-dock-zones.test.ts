@@ -58,6 +58,8 @@ describe.each([
   ["iPhone SE sideways", 667, 375],
   ["Pixel sideways", 924, 412],
   ["a low phone sideways", 860, 360],
+  ["a TV in couch mode at 200%", 960, 540],
+  ["a TV in couch mode at a saved 300%", 889, 500],
 ])("the table while the villain phase is docked on a phone: %s", (_name, width, height) => {
   const viewport: Rect = { x: 0, y: 0, width, height };
 

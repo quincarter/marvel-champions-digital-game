@@ -14,6 +14,8 @@ const PHONES: readonly (readonly [string, number, number])[] = [
   ["Pixel sideways", 924, 412],
   ["iPhone Pro Max", 440, 956],
   ["iPhone Pro Max sideways", 956, 440],
+  ["a TV in couch mode at 200%", 960, 540],
+  ["a TV in couch mode at a saved 300%", 889, 500],
 ];
 
 function inputFor(width: number, height: number, { activeTab: _tab, ...options }: LayoutOptions): PlaceInput {

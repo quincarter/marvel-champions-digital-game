@@ -230,9 +230,12 @@ export function legendRectClear(
   const bottom = viewport.y + viewport.height;
   const right = viewport.x + viewport.width;
   const blockers = [card, ...keepClear];
-  const xs = [first.x, ...blockers.flatMap((one) => [one.x - gap - width, one.x + one.width + gap])].filter(
-    (x) => x >= viewport.x && x + width <= right,
-  );
+  const xs = [
+    first.x,
+    viewport.x,
+    right - width,
+    ...blockers.flatMap((one) => [one.x - gap - width, one.x + one.width + gap]),
+  ].filter((x) => x >= viewport.x && x + width <= right);
   const ys = [first.y, ...blockers.flatMap((one) => [one.y - gap - height, one.y + one.height + gap])].filter(
     (y) => y >= viewport.y && y + height <= bottom,
   );
