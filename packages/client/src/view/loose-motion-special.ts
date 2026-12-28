@@ -60,6 +60,10 @@ export type SpecialAct =
       readonly face: "front" | "back";
       /** Held up large on the way, so it can be read. */
       readonly held: boolean;
+      /** When it comes out: until then it is not to be seen. */
+      readonly off: number;
+      /** It turns over on the way, up to `face` from the other side: narrowed to its edge at `at`, over `half` each way. */
+      readonly flip: { readonly at: number; readonly half: number } | null;
       readonly start: number;
       readonly land: number;
       readonly end: number;
@@ -153,6 +157,12 @@ interface DeckMove {
   readonly effect: number;
   readonly held?: true;
   readonly word?: { readonly word: SpecialWord; readonly at: number; readonly tint: number };
+  /** How long it waits before it comes out, while the table says why. */
+  readonly off?: number;
+  /** It turns face up as it comes out of the deck. */
+  readonly turns?: true;
+  /** How the card it replaces goes back into the deck, turning face down. */
+  readonly back?: { readonly total: number; readonly flipAt: number };
   /** The card's effect is the card's own doing, never a character going to its target. */
   readonly claimsHits?: true;
   /** What it sounds like before it lands, and when. */
@@ -181,17 +191,22 @@ const DECK_MOVES: Readonly<Record<string, DeckMove>> = {
     ],
   },
   // A card coming into play has no place on the held table to fly to, so the table is let go as it sets off.
-  Weather: { total: 1450, land: 720, effect: 1 },
+  Weather: { total: 1800, land: 1500, effect: 1, held: true, turns: true, back: { total: 720, flipAt: 590 } },
   Gift: {
-    total: 2690,
-    land: 2390,
+    total: 2950,
+    land: 2650,
+    off: 1150,
     effect: 520,
     held: true,
+    turns: true,
     word: { word: "laborDone", at: 520, tint: 0x8a6a1c },
     sounds: [["triumph", 520]],
   },
   Sense: { total: 1500, land: 1500, effect: 1500, held: true, sounds: [["event-rise", 0]] },
 };
+/** A card held up turns face up on its way there, and one only passing through turns as it arrives. */
+const HELD_FLIP = { at: 315, half: 135 };
+const PASSING_FLIP_HALF = 58;
 const PLAIN_MOVE: DeckMove = { total: 1100, land: 900, effect: 1 };
 const WEATHER_WASH = { from: 150, to: 1450, flash: 600 };
 const MOVES_MOST = 3;
@@ -284,10 +299,19 @@ export function planSpecialMoves(
       flown.add(card);
       const entering = origin.kind === "separateDeck" && event.to.kind === "playArea";
       const weather = deck === "Weather" && entering ? WEATHER[input.cardId(card) ?? ""] : undefined;
-      const back = HIDDEN_AT.has(event.to.kind);
+      const returning = origin.kind === "playArea" && event.to.kind === "separateDeck" ? how.back : undefined;
+      const back = returning !== undefined || HIDDEN_AT.has(event.to.kind);
+      const total = returning?.total ?? how.total;
+      const land = returning?.total ?? how.land;
+      const off = returning ? 0 : (how.off ?? 0);
+      const flip = returning
+        ? { at: returning.flipAt, half: PASSING_FLIP_HALF }
+        : how.turns && origin.kind === "separateDeck"
+          ? { at: off + HELD_FLIP.at, half: HELD_FLIP.half }
+          : null;
       found.push({
         deck,
-        length: how.total,
+        length: total,
         release: how.effect,
         place: (start) => {
           if (how.claimsHits) claims = start + how.effect;
@@ -297,10 +321,12 @@ export function planSpecialMoves(
             from,
             to,
             face: back ? "back" : "front",
-            held: how.held === true,
+            held: how.held === true && !returning,
+            flip: flip && { at: start + flip.at, half: flip.half },
             start,
-            land: start + how.land,
-            end: start + how.total,
+            off: start + off,
+            land: start + land,
+            end: start + total,
             word: how.word ? { ...how.word, at: start + how.word.at } : null,
             tableAt: 0,
           };
@@ -320,7 +346,8 @@ export function planSpecialMoves(
           ...(how.sounds ?? []).map(([sound, at]) => cueFor(sound, at)),
           ...(weather ? [cueFor(weather.sound, WEATHER_WASH.from)] : []),
           ...(weather?.thunder ? [cueFor("lightning", WEATHER_WASH.flash)] : []),
-          cueFor("card-lands", how.land),
+          // The one going back in makes no landing of its own.
+          ...(returning ? [] : [cueFor("card-lands", how.land)]),
         ],
       });
     } else if (event.type === "formChanged") {
@@ -456,6 +483,7 @@ function formAct(
 /** Reduced motion: a changed card only fades from its old face, and nothing flies or flashes. */
 export function stillSpecial(act: SpecialAct, length: number): SpecialAct[] {
   if (act.kind === "wash") return [];
-  if (act.kind === "travel") return [{ ...act, held: false, start: 0, land: 0, end: length, word: null, tableAt: 0 }];
+  if (act.kind === "travel")
+    return [{ ...act, held: false, flip: null, start: 0, off: 0, land: 0, end: length, word: null, tableAt: 0 }];
   return [{ ...act, start: 0, turn: 0, end: length, tableAt: 0 }];
 }

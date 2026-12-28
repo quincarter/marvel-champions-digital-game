@@ -12,7 +12,7 @@ import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import { sideCardHeight } from "../../../view/loose-motion.js";
 import { stopsAt } from "../../../view/loose-motion-curve.js";
 import { WORD_MS, type Place, type SpecialAct, type SpecialWord } from "../../../view/loose-motion-special.js";
-import { clampedProgress, lerp } from "../../../view/motion-math.js";
+import { clampedProgress, cubicBezier, lerp } from "../../../view/motion-math.js";
 import { AT_REST, formPose } from "../../../view/side-picture.js";
 import { poseSidePicture, type SidePicture } from "../side-picture.js";
 
@@ -65,6 +65,9 @@ const cardIn = (place: Rect): Rect => {
   return { x: middle.x - width / 2, y: middle.y - height / 2, width, height };
 };
 const easeBoth = (p: number): number => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
+/** How a card held up comes to the middle and drops away from it. */
+const RISE = cubicBezier(0.2, 0.8, 0.3, 1);
+const DROP = cubicBezier(0.6, 0, 0.8, 0.4);
 const span = (at: number, from: number, to: number): number => clampedProgress(at - from, Math.max(1, to - from));
 
 export function drawSpecial(draw: SpecialDraw, act: SpecialAct): void {
@@ -379,28 +382,31 @@ function travel(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "travel" }>)
   const slot =
     act.to.kind === "card" && act.to.id === act.card && goal ? draw.slot(act.card, goal).setVisible(false) : null;
   const card = draw.card(act.card, size, look);
+  // A card turning over wears the other side until its edge is to the eye.
+  const under: CardLook = act.face === "front" ? "back" : act.from.kind === "card" ? "before" : "after";
+  const first = act.flip ? draw.card(act.card, size, under) : null;
   const small = (rect: Rect): number => Math.max(96 * 0.8, Math.min(rect.height, size.height)) / size.height;
-  const rise = act.start + (act.land - act.start) * 0.25;
-  const leave = act.land - (act.land - act.start) * 0.3;
+  const rise = act.off + (act.land - act.off) * 0.3;
+  const leave = act.off + (act.land - act.off) * 0.74;
   draw.place((now) => {
     slot?.setVisible(now >= act.start && now < act.land);
     gone?.setVisible(now >= act.start && now < Math.min(act.tableAt, act.land));
     let p: Point;
     let s: number;
     if (!act.held) {
-      const go = easeBoth(span(now, act.start, act.land));
+      const go = easeBoth(span(now, act.off, act.land));
       const a = centerOf(from);
       const b = centerOf(to);
       p = { x: lerp(a.x, b.x, go), y: lerp(a.y, b.y, go) - Math.sin(Math.PI * go) * from.height * 0.35 };
       s = lerp(1, small(to), go);
     } else if (now < leave) {
-      const up = easeBoth(span(now, act.start, rise));
+      const up = RISE(span(now, act.off, rise));
       const a = centerOf(from);
       const b = centerOf(big);
       p = { x: lerp(a.x, b.x, up), y: lerp(a.y, b.y, up) };
       s = lerp(small(from), 1, up);
     } else {
-      const down = easeBoth(span(now, leave, act.land));
+      const down = DROP(span(now, leave, act.land));
       const a = centerOf(big);
       const b = centerOf(to);
       p = { x: lerp(a.x, b.x, down), y: lerp(a.y, b.y, down) };
@@ -412,9 +418,19 @@ function travel(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "travel" }>)
       [90, 1.12],
       [260, 1],
     ]);
-    card.setPosition(p.x, p.y).setScale(s * bump);
-    card.setVisible(now >= act.start && now < Math.min(act.end, act.land + 260));
-    card.setAlpha(1 - span(now, act.land + 120, act.land + 260));
+    const on = now >= act.off && now < Math.min(act.end, act.land + 260);
+    const alpha = 1 - span(now, act.land + 120, act.land + 260);
+    const turned = !act.flip || now >= act.flip.at;
+    const across = act.flip ? lerp(0.03, 1, clampedProgress(Math.abs(now - act.flip.at), act.flip.half)) : 1;
+    for (const [face, up] of [
+      [card, turned],
+      [first, !turned],
+    ] as const)
+      face
+        ?.setPosition(p.x, p.y)
+        .setScale(s * bump * across, s * bump)
+        .setVisible(on && up)
+        .setAlpha(alpha);
   });
   if (act.word) stampWord(draw, t(WORDS[act.word.word]), act.word.tint, centerOf(to), act.word.at);
 }

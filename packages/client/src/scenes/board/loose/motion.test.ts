@@ -29,7 +29,11 @@ vi.mock("../../../ui/card-frame.js", () => ({
 }));
 vi.mock("../../../ui/widgets.js", () => ({ fitText: () => undefined }));
 vi.mock("../../../ui/theme.js", () => ({ cssOf: () => "", textStyle: () => ({}) }));
-vi.mock("../../../art/art-source.js", () => ({ artFor: () => undefined, artLanguageNow: () => "en" }));
+vi.mock("../../../art/art-source.js", () => ({
+  artFor: () => undefined,
+  artLanguageNow: () => "en",
+  CARD_BACKS: {},
+}));
 vi.mock("../selection.js", () => ({ focusKey: () => "" }));
 // What a face is called and its traits are the engine's to say, and no part of what these tables are for.
 vi.mock("@mc/engine", async (original) => ({
@@ -417,7 +421,7 @@ describe("a second deck's card in flight", () => {
     // The redraw the Board does on being let go: the new card is in play where the old one was.
     made.length = 0;
     motion.render(frameWith([["next", { ...inPlay, x: 700 }]]));
-    play(clock, motion, 720);
+    play(clock, motion, 1500);
     const centers = made.filter((object) => object.state.visible && object.state.depth === 910);
     expect(centers.map((object) => object.state.x)).toContain(750);
   });
