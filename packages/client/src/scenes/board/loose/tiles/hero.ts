@@ -118,6 +118,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
         inSight: true,
         heading: {
           words: tPlural(GROUP_COUNTS[group], panels.length),
+          ready: panels.filter((panel) => !panel.exhausted).length,
           beside: group !== opened && area.height < HEADING + LEAST_CARD,
         },
         sheet: () => ctx.openPlaySheet?.(group),

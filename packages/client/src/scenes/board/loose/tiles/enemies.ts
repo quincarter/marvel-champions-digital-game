@@ -7,6 +7,7 @@
  */
 
 import type { InstanceId } from "@mc/engine";
+import { withoutGoalTiles } from "../goal-tile.js";
 import { t, tPlural } from "../../../../i18n/translate.js";
 import { surface, typeRole } from "../../../../tokens.js";
 import { textStyle } from "../../../../ui/theme.js";
@@ -49,7 +50,7 @@ export function drawTileEnemies(
   all: BoardModel,
   { villain: spot, villainAside }: VillainSpot,
 ): void {
-  const model = withoutCaptivesShown(all, ctx.frame.captivesShown);
+  const model = withoutGoalTiles(withoutCaptivesShown(all, ctx.frame.captivesShown), ctx.frame.goalTiled);
   const active = villainAside ? null : model.villain;
   const seatOf = (id: InstanceId): VillainPanel | undefined =>
     model.villains.length > 1 ? model.villains.find((one) => one.panel.instanceId === id) : undefined;
