@@ -409,6 +409,7 @@ export function paintWholeScheme(ctx: BoardDrawContext, rect: Rect, scheme: Sche
 /** Something lies on or under `scheme` that its printed card does not show. */
 export const saysMore = (ctx: BoardDrawContext, scheme: SchemePanel): boolean =>
   scheme.attachments.length > 0 ||
+  scheme.crisisNote !== undefined ||
   scheme.tuckedCount > 0 ||
   scheme.counters.length > 0 ||
   (scheme.areaNotes ?? []).length > 0 ||

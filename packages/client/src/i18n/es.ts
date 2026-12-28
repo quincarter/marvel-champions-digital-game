@@ -5785,6 +5785,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "scheme.more": "+{count} más",
   "scheme.tile.crisis": "Crisis",
   "scheme.tile.danger": "Peligro",
+  "scheme.crisisFirst": "Crisis: primero despeja {name}",
+  "scheme.crisisFirstMany": "Crisis: primero despeja {count} planes",
   "scheme.tile.hazard": "Riesgo",
   "board.goal.flipsIn": "Se voltea al quedar {count}",
   "board.goal.loseAtThreat": "Derrota con {count} de Amenaza",

@@ -160,7 +160,11 @@ function drawGroupedPlayArea(ctx: BoardDrawContext, area: Rect, groups: Groups):
         aspect: CARD_ASPECT,
         numbered: group === "ally",
         readable: PLAY_READ,
-        heading: { words: `${t(GROUP_NAMES[group])} ${panels.length}`, beside: group !== out },
+        heading: {
+          words: `${t(GROUP_NAMES[group])} ${panels.length}`,
+          ready: readyCount(panels),
+          beside: group !== out,
+        },
         sheet: () => ctx.openPlaySheet?.(group),
       },
     );
@@ -232,10 +236,12 @@ function drawHeaderLine(ctx: BoardDrawContext, rect: Rect, inner: Rect, model: B
   if (header.sort) drawPlayAreaSort(ctx, rect, top, header.sort, words, null);
 }
 
+const readyCount = (panels: readonly CharacterPanel[]): number => panels.filter((panel) => !panel.exhausted).length;
+
 /** A group's heading, read bottom to top beside its cards: its name and count, and how many are ready. */
 function drawHeading(ctx: BoardDrawContext, rect: Rect, kind: PlayGroup, panels: readonly CharacterPanel[]): void {
   const { scene } = ctx;
-  const ready = panels.filter((panel) => !panel.exhausted).length;
+  const ready = readyCount(panels);
   const g = scene.add.graphics();
   g.fillStyle(surface.ink.hex, 0.85).fillRoundedRect(rect.x, rect.y, rect.width, rect.height, 8);
   g.lineStyle(2, surface.paper.hex, 0.25).strokeRoundedRect(rect.x, rect.y, rect.width, rect.height, 8);

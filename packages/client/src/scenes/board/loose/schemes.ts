@@ -101,6 +101,7 @@ function schemeLines(ctx: BoardDrawContext, scheme: SchemePanel, dim: number, ta
   // A plain "Side scheme" says nothing the card does not.
   const subtitle = scheme.areaLabel ? `${scheme.subtitle} · ${scheme.areaLabel}` : scheme.subtitle;
   if (subtitle !== t("board.subtitle.sideScheme")) lines.push(strip(subtitle, "note"));
+  if (scheme.crisisNote) lines.push(strip(scheme.crisisNote, "threat"));
   for (const note of scheme.areaNotes ?? []) {
     const line = strip(note.caption, note.urgent ? "threat" : "note", scenarioAreaTag(note));
     lines.push({

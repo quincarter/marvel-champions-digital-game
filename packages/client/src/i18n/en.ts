@@ -5688,6 +5688,8 @@ export const en = {
   "scheme.more": "+{count} more",
   "scheme.tile.crisis": "Crisis",
   "scheme.tile.danger": "Danger",
+  "scheme.crisisFirst": "Crisis: clear {name} first",
+  "scheme.crisisFirstMany": "Crisis: clear {count} schemes first",
   "scheme.tile.hazard": "Hazard",
   "board.goal.flipsIn": "Flips at {count} left",
   "board.goal.loseAtThreat": "Lose at {count} threat",

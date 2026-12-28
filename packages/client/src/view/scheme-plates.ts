@@ -25,6 +25,8 @@ export function schemePlates(
   if (facts.usable) plates.push({ words: "▶", rank: 1, tone: "ability" });
   if (scheme.perRound) plates.push({ words: perRoundWords(scheme.perRound.total), rank: 1, tone: "danger" });
   if (scheme.crisis) plates.push({ words: t("scheme.tile.crisis"), rank: 1, tone: "danger" });
+  if (scheme.crisisNote)
+    plates.push({ words: scheme.crisisNote, short: t("scheme.tile.crisis"), rank: 1, tone: "danger" });
   for (const { icon, count } of scheme.icons ?? []) {
     const times = count > 1 ? ` ×${count}` : "";
     if (icon === "hazard") plates.push({ words: `${t("scheme.tile.hazard")}${times}`, rank: 2, tone: "danger" });

@@ -87,6 +87,7 @@ import { breakPointOf } from "./break-point.js";
 import { statStarsOf } from "./stat-stars.js";
 import { encounterRunsOut, playerDeckRunsOut } from "./pile-run-out.js";
 import { removalCostOf, removalCostText, type RemovalCost } from "./attachment-removal-cost.js";
+import { withCrisisNote } from "./crisis-note.js";
 import { comingNoteOf } from "./coming-activations.js";
 import { environmentGoalOf, type EnvironmentGoal } from "./environment-goal.js";
 import { perRoundLabel, perRoundThreatOf, type PerRoundThreat } from "./per-round-threat.js";
@@ -546,6 +547,8 @@ export interface SchemePanel {
    */
   readonly areaLabel?: string | null;
   readonly crisis: boolean;
+  /** On a main scheme: which side scheme's crisis guards it (`crisis-note.ts`). */
+  readonly crisisNote?: string;
   /** The icons the scheme card shows now, printed and gained (the engine's count); absent with none. */
   readonly icons?: readonly SchemeIconCount[];
   readonly accelerationTokens: number;
@@ -1356,8 +1359,13 @@ export function boardModel(
       ? null
       : characterPanel(state, activeVillain(state).instanceId, deps),
     villains: villainPanels(state, deps),
-    mainScheme: withAreaNotes(schemePanel(state, state.mainScheme.instanceId, deps, true), scenarioAreas),
-    extraMainSchemes: otherMainSchemes.map((scheme) => schemePanel(state, scheme.instanceId, deps, true)),
+    mainScheme: withCrisisNote(
+      withAreaNotes(schemePanel(state, state.mainScheme.instanceId, deps, true), scenarioAreas),
+      sideSchemes,
+    ),
+    extraMainSchemes: otherMainSchemes.map((scheme) =>
+      withCrisisNote(schemePanel(state, scheme.instanceId, deps, true), sideSchemes),
+    ),
     sideSchemes,
     minions: minionsOf(state).map((id) => characterPanel(state, id, deps)),
     environments: state.villainArea
@@ -2867,15 +2875,18 @@ function scopeToViewerArea(model: BoardModel, state: GameState, perspectiveId: P
     turnLine: competitiveTurnLine(activeSide, phase, active),
     other: competitiveAreaView(state, theirs, deps),
   };
+  const areaSides = area.sideSchemeIds.map((id) => schemePanel(state, id, deps, false));
   return {
     ...model,
     stepLabel: state.outcome ? model.stepLabel : competitive.turnLine,
     competitive,
     villain: leaderId && !villainIsOut(state, leaderId) ? characterPanel(state, leaderId, deps) : null,
     villains,
-    mainScheme: mainScheme ? schemePanel(state, mainScheme.instanceId, deps, true) : model.mainScheme,
+    mainScheme: mainScheme
+      ? withCrisisNote(schemePanel(state, mainScheme.instanceId, deps, true), areaSides)
+      : model.mainScheme,
     extraMainSchemes: [],
-    sideSchemes: area.sideSchemeIds.map((id) => schemePanel(state, id, deps, false)),
+    sideSchemes: areaSides,
     minions: minionsInArea(state, area.areaId).map((id) => characterPanel(state, id, deps)),
     environments: model.environments.filter((env) => areaOfCardId(state, env.instanceId) === area.areaId),
     encounterPiles: { deck: deck?.deck.length ?? 0, discard: deck?.discard.length ?? 0 },
