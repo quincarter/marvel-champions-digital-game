@@ -32,7 +32,7 @@
 
 import type { GameEvent, InstanceId, ZoneId } from "@mc/engine";
 import type { ArtSource } from "../art/art-source.js";
-import type { Rect } from "./layout.js";
+import { CARD_ASPECT, type Rect } from "./layout.js";
 
 export interface Travel {
   /** Stable within one command, so a list can key on it. */
@@ -49,6 +49,8 @@ export interface Travel {
    * card's face, whatever it became since (a card dealt and revealed in one command is already in play).
    */
   readonly facedown: boolean;
+  /** On a table of loose cards: the face or back it flies as, loaded if need be. Such a travel is never a plain box. */
+  readonly picture?: ArtSource;
   /** The card's own face, when the scene already has it cached — the ghost draws the scan instead of a plain parchment rectangle. Null falls back to the rectangle, the same as before this existed. */
   readonly art: ArtSource | null;
 }
@@ -166,4 +168,55 @@ export function travelsFrom(
     const order = draws.indexOf(travel);
     return order > 0 ? { ...travel, delayMs: Math.round(order * gap) } : travel;
   });
+}
+
+/** What a card could fly as on a table of loose cards. */
+export interface LooseLook {
+  /** Its scan, or null for a card that has none. */
+  readonly face: ArtSource | null;
+  readonly back: ArtSource;
+  /** It lies facedown where it went. */
+  readonly facedown: boolean;
+  readonly encounter: boolean;
+}
+
+/** Where a card's face is not for reading: it goes there as its back. */
+const FACEDOWN_ZONES = new Set<ZoneId["kind"]>([
+  "deck",
+  "encounterDeck",
+  "separateDeck",
+  "dealtEncounter",
+  "boost",
+  "tucked",
+]);
+
+/**
+ * The travels of a table of loose cards (#659), each a real card. A boost card leaving is shown by its spotlight; while
+ * the villain phase replays, its own motion and rail show the encounter cards, and a flight ahead of them would name
+ * what is still to be turned over. A card with no picture to fly as does not fly.
+ */
+export function looseTravels(
+  events: readonly GameEvent[],
+  travels: readonly Travel[],
+  lookOf: (instanceId: InstanceId) => LooseLook,
+  table: { readonly seat: string; readonly replaying: boolean },
+): readonly Travel[] {
+  return travels.flatMap((travel) => {
+    const event = events[Number(travel.id.slice("travel-".length))];
+    if (event?.type !== "cardMoved" || event.from.kind === "boost") return [];
+    const look = lookOf(travel.instanceId);
+    if (table.replaying && look.encounter) return [];
+    const { to } = event;
+    const facedown =
+      travel.draw || look.facedown || FACEDOWN_ZONES.has(to.kind) || (to.kind === "hand" && to.playerId !== table.seat);
+    const picture = facedown ? look.back : look.face;
+    return picture ? [{ ...travel, picture }] : [];
+  });
+}
+
+/** `rect` as a card no taller than `maxHeight`, about its middle: a panel or a side is not a card. */
+export function cardSized(rect: Rect, maxHeight: number): Rect {
+  const height = Math.min(rect.height, maxHeight, rect.width / CARD_ASPECT);
+  const width = height * CARD_ASPECT;
+  return { x: rect.x + (rect.width - width) / 2, y: rect.y + (rect.height - height) / 2, width, height };
 }

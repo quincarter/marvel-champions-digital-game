@@ -3790,7 +3790,9 @@ export class BoardScene extends Phaser.Scene {
     this.#revealTargets();
     // Turns the moves of a fresh state (if any landed) into travels, now that
     // this frame holds where every card ended up. A no-op on every other redraw.
-    this.#motion.startTravels(previous, this.#frame, layout);
+    const replaying =
+      this.#villainReplay !== null || this.#walkthroughLaunching || this.scene.isActive(SCENES.villainPhase);
+    this.#motion.startTravels(previous, this.#frame, layout, replaying);
     // Last, so beats and traveling ghosts float above the table rather than
     // under a later panel.
     this.#motion.drawBeats(
@@ -7318,7 +7320,13 @@ export class BoardScene extends Phaser.Scene {
     this.#villainMotion.land(plan, { model: this.#drawnModel, game: this.#drawnGame });
     this.#villainMotionOwed = true;
     this.#motion.dropTravels(
-      new Set(plan.acts.flatMap((act) => (act.kind === "defeat" || act.kind === "discard" ? [act.card] : []))),
+      new Set(
+        plan.acts.flatMap((act) =>
+          act.kind === "defeat" || act.kind === "discard" || act.kind === "boost" || act.kind === "deal"
+            ? [act.card]
+            : [],
+        ),
+      ),
     );
     const defends = plan.acts.find((act) => act.kind === "defend");
     const again = this.#steps.landed(plan, defends?.card ?? null);
