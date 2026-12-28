@@ -19,6 +19,8 @@ html`<mc-theme-tab
 The host is the press area (`area`); the drawn tab (`tab`) is set into it. Its box is published for the top bars through
 `setThemeTab` by the client (`scenes/theme-button.ts`).
 
+`--theme-tab-rim` sets the width of its rim (0 in a quiet bar).
+
 ## Properties
 
 | Name    | Type                      | Meaning                                      |

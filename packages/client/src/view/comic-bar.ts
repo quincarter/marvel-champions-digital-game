@@ -81,3 +81,25 @@ export function barType(height: number): {
     comic,
   };
 }
+
+export interface BarWords {
+  readonly number: string;
+  readonly rest: string;
+  readonly word: string;
+}
+
+/**
+ * A reading in as few words as `room` asks for: a plain word goes first, then the spaces round the "/", then a mark that
+ * has to stay ("▲2", `keepWord`) loses its number. What is still too wide is drawn smaller.
+ */
+export function wordsThatFit(
+  whole: BarWords,
+  keepWord: boolean,
+  room: number,
+  widthOf: (words: BarWords) => number,
+): BarWords {
+  const plain = keepWord ? whole : { ...whole, word: "" };
+  const tight = { ...plain, rest: plain.rest.replaceAll(" ", "") };
+  const least = { ...tight, word: tight.word.slice(0, 1) };
+  return [whole, plain, tight].find((words) => widthOf(words) <= room) ?? least;
+}

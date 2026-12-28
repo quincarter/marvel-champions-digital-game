@@ -60,6 +60,7 @@ import {
   caseOf,
   cssOf,
   fontFamilyOf,
+  FLAT_WASH,
   leaningSkin,
   skin,
   textStyle,
@@ -599,7 +600,16 @@ export class McButton {
     const s = lean ?? skin(kind, state);
     this.#graphics.clear();
     if (lean && look === "flat")
-      this.#graphics.fillStyle(lean.fill, lean.fillAlpha).fillRoundedRect(rect.x, rect.y, rect.width, rect.height, 8);
+      this.#graphics
+        .fillStyle(
+          surface.paperOnInk.hex,
+          state === "hover" || state === "selected"
+            ? FLAT_WASH.lit
+            : state === "unavailable"
+              ? FLAT_WASH.off
+              : FLAT_WASH.rest,
+        )
+        .fillRoundedRect(rect.x, rect.y, rect.width, rect.height, 8);
     else if (lean) paintLeaning(this.#graphics, rect, lean);
     else if (state !== this.#underlaid) paintPanel(this.#graphics, rect, kind, state);
     if (this.#options.hatch !== undefined) {

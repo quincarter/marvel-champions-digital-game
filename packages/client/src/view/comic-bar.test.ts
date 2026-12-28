@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BAR_LEAN, barType, comingPart, comingStripes, leaning } from "./comic-bar.js";
+import { BAR_LEAN, barType, comingPart, comingStripes, leaning, wordsThatFit } from "./comic-bar.js";
 
 const BAR = { x: 10, y: 20, width: 140, height: 20 };
 
@@ -38,5 +38,23 @@ describe("a bar's number", () => {
     const [topLeft, , , footLeft] = leaning(BAR);
     expect((topLeft!.x + footLeft!.x) / 2).toBeCloseTo(BAR.x);
     expect(topLeft!.x).toBeGreaterThan(footLeft!.x);
+  });
+});
+
+describe("wordsThatFit", () => {
+  const widthOf = ({ number, rest, word }: { number: string; rest: string; word: string }): number =>
+    (number + rest + word).length;
+  const threat = { number: "3", rest: " / 6", word: "threat" };
+  const raised = { number: "5", rest: " / 12", word: "▲2" };
+
+  test("the word goes before the spaces", () => {
+    expect(wordsThatFit(threat, false, 11, widthOf)).toEqual(threat);
+    expect(wordsThatFit(threat, false, 5, widthOf)).toEqual({ ...threat, word: "" });
+    expect(wordsThatFit(threat, false, 3, widthOf)).toEqual({ number: "3", rest: "/6", word: "" });
+  });
+
+  test("a raised maximum keeps its mark however short the bar is", () => {
+    expect(wordsThatFit(raised, true, 6, widthOf)).toEqual({ number: "5", rest: "/12", word: "▲2" });
+    expect(wordsThatFit(raised, true, 1, widthOf)).toEqual({ number: "5", rest: "/12", word: "▲" });
   });
 });

@@ -28,6 +28,7 @@ export function drawHealthBar(ctx: BoardDrawContext, at: Rect, panel: CharacterP
       number: hpNumber(current),
       rest: ` / ${hpNumber(hp.max)}`,
       word: bonus === 0 ? "" : bonus > 0 ? `▲${bonus}` : `▼${-bonus}`,
+      keepWord: true,
     });
   show(hp.current);
   const tick = ctx.motion.hpTick(panel.instanceId);

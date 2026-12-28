@@ -5,7 +5,7 @@
 import { t, type MessageKey } from "../../i18n/translate.js";
 import type Phaser from "phaser";
 import { accent, hit, ink, signal, surface, typeRole, type TypeSpec } from "../../tokens.js";
-import { type ButtonLook, cssOf, textStyle } from "../../ui/theme.js";
+import { type ButtonLook, cssOf, FLAT_WASH, textStyle } from "../../ui/theme.js";
 import { onTap } from "../../ui/tap.js";
 import { McButton, McTabs, clipLine, fitWrapped } from "../../ui/widgets.js";
 import type { BoardModel } from "../../view/board-model.js";
@@ -171,7 +171,8 @@ export interface ChromeOptions {
  *
  * The menu button sits at the very right edge, ahead of even the "NOT SAVING"
  * chip and the 1st-player mark — pausing has to stay reachable regardless of
- * how much else the bar is showing. It reads "MENU" on the long table
+ * how much else the bar is showing. A table of loose cards (`quiet`) reads "≡" at
+ * every width and has no phase toggle: its step says the phase. Otherwise it reads "MENU" on the long table
  * (`rect.width >= 640`, the same breakpoint the phase toggle uses) and "≡" on
  * the phone board, matching `Board - Long Table.dc.html` / `Board - Phone.dc.html`.
  *
@@ -314,7 +315,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
     phoneChat = ownRow
       ? { ...logRow, x: logRow.x + logRow.width - PHONE_CHAT, width: PHONE_CHAT }
       : { ...menuRect, x: iconsLeft - 8 - PHONE_CHAT, width: PHONE_CHAT };
-    drawPhoneChat(scene, phoneChat, options.chat, options.buttons, !options.viewOnly);
+    drawPhoneChat(scene, phoneChat, options.chat, options.buttons, !options.viewOnly, look);
     if (ownRow) logRow = { ...logRow, width: logRow.width - PHONE_CHAT - 6 };
     else {
       anchorX = phoneChat.x - 2;
@@ -445,15 +446,29 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   let stepGap = 16;
   if (options.onBar && !ownRow) {
     // The log's line keeps its room: what gives way is decided in the model (`barRowFit`).
-    const fit = barRowFit({
-      from: left,
-      to: rightEdge + firstPlayerWidth,
-      turn: Math.ceil(step.width),
-      chat: chatInRow,
-      watch: watchWidth,
-      firstPlayer: firstPlayerWidth,
-      asking: options.onBar.readyCheck === true || options.onBar.notice?.asks === true,
-    });
+    const { readyCheck, notice } = options.onBar;
+    const fitOf = (turn: number): ReturnType<typeof barRowFit> =>
+      barRowFit({
+        from: left,
+        to: rightEdge + firstPlayerWidth,
+        turn: Math.ceil(turn),
+        chat: chatInRow,
+        watch: watchWidth,
+        firstPlayer: firstPlayerWidth,
+        asking: readyCheck === true || notice?.asks === true,
+      });
+    let fit = fitOf(step.width);
+    if (turnWords && model.phase === "villain") {
+      // Whose turn took the place of the step, which alone says that it is the villain phase: both, where both fit.
+      const alone = step.width;
+      step.setText(`${turnLine(turnWords)} · ${model.stepLabel}`);
+      const both = fitOf(step.width);
+      if (both.turn >= step.width && both.firstPlayer === fit.firstPlayer && both.watch === fit.watch) fit = both;
+      else {
+        step.setText(turnLine(turnWords));
+        fit = fitOf(alone);
+      }
+    }
     if (firstPlayerWords && !fit.firstPlayer) {
       firstPlayerWords.setVisible(false);
       rightEdge += firstPlayerWidth;
@@ -568,12 +583,14 @@ function drawPhoneChat(
   chat: NonNullable<ChromeOptions["chat"]>,
   buttons: McButton[],
   enabled: boolean,
+  look: { readonly look?: ButtonLook },
 ): void {
   // Short for a thumb: the press area takes the gaps around it, over the table's edge.
   const press: Rect = { x: rect.x - 3, y: rect.y - 4, width: rect.width + 9, height: rect.height + 16 };
   buttons.push(
     new McButton(scene, {
       kind: "onInk",
+      ...look,
       label: "",
       type: typeRole.label,
       rect,
@@ -867,8 +884,7 @@ function drawLogTicker(scene: Phaser.Scene, rect: Rect, options: ChromeOptions):
   if (rect.width < 90) return;
   const g = scene.add.graphics();
   if (options.quiet) {
-    g.fillStyle(surface.inkOnHue.hex, 0.62);
-    if (log.open) g.fillStyle(surface.paperOnInk.hex, 0.2);
+    g.fillStyle(surface.paperOnInk.hex, log.open ? FLAT_WASH.lit : FLAT_WASH.rest);
     g.fillRoundedRect(rect.x, rect.y, rect.width, rect.height, Math.min(16, rect.height / 2));
   } else {
     g.lineStyle(1.5, surface.paper.hex, log.open ? 1 : ink.disabled);

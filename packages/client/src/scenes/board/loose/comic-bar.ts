@@ -3,27 +3,27 @@
 import type Phaser from "phaser";
 import { surface, typeRole } from "../../../tokens.js";
 import { cssOf, textStyle } from "../../../ui/theme.js";
-import { BAR_LEAN, barType, comingPart, comingStripes, type Point } from "../../../view/comic-bar.js";
+import {
+  barType,
+  type BarWords,
+  comingPart,
+  comingStripes,
+  leaning,
+  type Point,
+  wordsThatFit,
+} from "../../../view/comic-bar.js";
 import type { Rect } from "../../../view/layout.js";
 
 /** A skewed comic bar: `rect` leaning about its middle line `middle`. */
 export function skewPath(g: Phaser.GameObjects.Graphics, rect: Rect, middle: number): Phaser.GameObjects.Graphics {
-  const top = (middle - rect.y) * BAR_LEAN;
-  const bottom = (middle - rect.y - rect.height) * BAR_LEAN;
-  g.beginPath();
-  g.moveTo(rect.x + top, rect.y);
-  g.lineTo(rect.x + rect.width + top, rect.y);
-  g.lineTo(rect.x + rect.width + bottom, rect.y + rect.height);
-  g.lineTo(rect.x + bottom, rect.y + rect.height);
-  g.closePath();
+  polygonPath(g, leaning(rect, middle));
   return g;
 }
 
-function polygon(g: Phaser.GameObjects.Graphics, points: readonly Point[]): void {
+function polygonPath(g: Phaser.GameObjects.Graphics, points: readonly Point[]): void {
   g.beginPath();
   points.forEach(({ x, y }, index) => (index === 0 ? g.moveTo(x, y) : g.lineTo(x, y)));
   g.closePath();
-  g.fillPath();
 }
 
 export interface ComicBarLook {
@@ -44,6 +44,8 @@ export interface ComicBarReading {
   readonly rest?: string;
   /** "threat": it goes first where the bar is short. */
   readonly word?: string;
+  /** The word is a fact of its own (a raised maximum), which a short bar keeps. */
+  readonly keepWord?: boolean;
 }
 
 /** One bar at `rect`: `show` draws a reading, as often as a count moves. */
@@ -90,19 +92,27 @@ export class ComicBar {
     if (part) {
       skewPath(g.fillStyle(fill, alpha), part, middle).fillPath();
       g.fillStyle(surface.inkOnHue.hex, alpha);
-      for (const stripe of comingStripes(part)) polygon(g, stripe);
+      for (const stripe of comingStripes(part)) {
+        polygonPath(g, stripe);
+        g.fillPath();
+      }
     }
     skewPath(g.lineStyle(edge.width, edge.color, alpha), at, middle).strokePath();
     this.#write(reading);
   }
 
-  #write({ number, rest = "", word = "" }: ComicBarReading): void {
+  #write({ number, rest = "", word = "", keepWord = false }: ComicBarReading): void {
     const room = this.#words.width - 8;
-    const texts = [this.#number.setText(number), this.#rest.setText(rest), this.#word.setText(word)];
-    const width = (): number => texts.reduce((sum, text) => sum + (text.text ? drawnWidth(text) : 0), 0) + gap();
+    const texts = [this.#number, this.#rest, this.#word];
     const gap = (): number => (this.#word.text ? 4 : 0);
-    if (width() > room) this.#word.setText("");
-    if (width() > room && this.#rest.text) this.#rest.setText(rest.replaceAll(" ", ""));
+    const width = (): number => texts.reduce((sum, text) => sum + (text.text ? drawnWidth(text) : 0), 0) + gap();
+    const put = (words: BarWords): number => {
+      this.#number.setText(words.number);
+      this.#rest.setText(words.rest);
+      this.#word.setText(words.word);
+      return width();
+    };
+    put(wordsThatFit({ number, rest, word }, keepWord, room, put));
     const scale = Math.min(1, room / Math.max(1, width()));
     // They stand on one baseline, low enough that the big digits sit in the middle of the bar.
     const line = this.#words.y + this.#words.height / 2 + this.#type.big * scale * 0.36;

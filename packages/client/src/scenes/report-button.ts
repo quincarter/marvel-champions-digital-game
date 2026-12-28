@@ -28,6 +28,7 @@ export class ReportButtonScene extends Phaser.Scene {
   create(): void {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       setShownReportButton(null);
+      setChromeHost(null);
       setChromeButton("report", { rect: null, lit: false });
     });
     this.#place(null);

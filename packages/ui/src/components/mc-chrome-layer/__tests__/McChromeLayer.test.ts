@@ -30,6 +30,19 @@ describe("mc-chrome-layer", () => {
     expect(root.querySelector("mc-icon-button[icon=bug]")).not.toBeNull();
   });
 
+  it("draws every button quiet in a quiet bar, and none elsewhere", async () => {
+    const buttons = {
+      theme: { slot: box(10), press: box(10), icon: "moon" as const, name: "Dark mode" },
+      language: null,
+      music: { slot: box(60), name: "Music", lit: false },
+      report: { slot: box(160), name: "Report", lit: false },
+    };
+    const quiet = await layer({ ...buttons, quiet: true });
+    expect(quiet.shadowRoot!.querySelectorAll(".quiet")).toHaveLength(3);
+    const plain = await layer(buttons);
+    expect(plain.shadowRoot!.querySelectorAll(".quiet")).toHaveLength(0);
+  });
+
   it("marks the theme tab floating only while no row button is up, so it drops below the download strip", async () => {
     const theme = { slot: box(10), press: box(10), icon: "moon" as const, name: "Dark mode" };
     const alone = await layer({ theme, language: null, music: null, report: null });

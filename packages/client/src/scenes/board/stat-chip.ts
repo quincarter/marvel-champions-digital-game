@@ -37,8 +37,7 @@ export function drawStatChip(
   words: string,
   hue: number,
   alpha = 1,
-  color = surface.paper.hex,
-  square = false,
+  { color = surface.paper.hex, square = false }: { readonly color?: number; readonly square?: boolean } = {},
 ): void {
   const g = scene.add.graphics();
   if (square) {

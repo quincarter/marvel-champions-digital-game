@@ -36,8 +36,8 @@ function drawPileCount(
   const word = scene.add.text(0, 0, name, textStyle(wordRole, surface.paper.hex, alpha)).setOrigin(0.5);
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
-  if (box.height < 48) {
-    fitTight(word, box.width - number.displayWidth - 10, wordRole.size);
+  const low = box.height < 48;
+  if (low && number.displayWidth + 5 + word.displayWidth <= box.width - 6) {
     const across = number.displayWidth + 5 + word.displayWidth;
     number.setPosition(cx - across / 2 + number.displayWidth / 2, cy);
     word.setPosition(cx + across / 2 - word.displayWidth / 2, cy);
@@ -45,13 +45,14 @@ function drawPileCount(
   }
   fitText(number, box.width - 4, typeRole.stat.size);
   fitTight(word, box.width - 4, wordRole.size);
-  number.setPosition(cx, cy - 9);
-  word.setPosition(cx, cy + 10);
-  if (!runsOut) return;
-  const low = scene.add
+  number.setPosition(cx, cy - (low ? 7 : 9));
+  word.setPosition(cx, cy + (low ? 8 : 10));
+  // The red wash and edge say it on a pile too low for the word.
+  if (!runsOut || box.height < 64) return;
+  const tag = scene.add
     .text(cx, cy + 25, pileRunOut.name, textStyle({ ...wordRole, size: 11 }, signal.caution.hex))
     .setOrigin(0.5);
-  fitTight(low, box.width - 4, 11);
+  fitTight(tag, box.width - 4, 11);
 }
 
 /** A stack of cards lying on the table: the top card (or an empty outline) and the plate at its foot. */

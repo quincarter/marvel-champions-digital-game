@@ -178,6 +178,9 @@ export function skin(kind: WidgetKind, state: WidgetState): Skin {
  */
 export type ButtonLook = "square" | "leaning" | "flat";
 
+/** What a flat button and the log's pill lie on: a light wash, seen on the opaque bar and over a picture alike. */
+export const FLAT_WASH = { rest: 0.11, off: 0.05, lit: 0.26 } as const;
+
 /** A leaning button's colors. Its ground shows behind it, so nothing here swaps with the color scheme. */
 export function leaningSkin(kind: "primary" | "onInk", state: WidgetState): Skin & { readonly strokeAlpha: number } {
   const lit = state === "hover" || state === "selected";

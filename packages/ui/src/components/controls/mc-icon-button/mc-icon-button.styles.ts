@@ -10,7 +10,7 @@ export const McIconButtonStyles = [
       display: block;
       width: var(--icon-button-width, var(--icon-button-size, 44px));
       height: var(--icon-button-size, 44px);
-      --ib-fill: var(--mc-fill-ink);
+      --ib-fill: var(--icon-button-fill, var(--mc-fill-ink));
       --ib-ink: var(--mc-text-paper);
     }
     .box {
