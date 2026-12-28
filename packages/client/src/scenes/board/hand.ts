@@ -28,7 +28,7 @@ import { handRow, type HandRowLayout } from "../../view/hand-row.js";
 import { handSink, looseFan, PACKED_STRIP, tagLie } from "../../view/loose-hand.js";
 import { clipFan, drawFan } from "./loose/hand-fan.js";
 import type { VillainHandTagKind } from "../../view/villain-hand-tags.js";
-import type { Rect } from "../../view/layout.js";
+import { isShortTable, type Rect } from "../../view/layout.js";
 import { paysOnTable, type PayRoom } from "../../view/pay-on-table.js";
 import { BAR_ROW } from "../../view/payment-bar-layout.js";
 import {
@@ -103,6 +103,11 @@ const FAN_COLUMN = 96;
 const PHONE_COLUMN = 52;
 const isPhoneHand = ({ formFactor }: BoardDrawContext): boolean =>
   formFactor === "phone" || formFactor === "phoneLandscape";
+/**
+ * On a short table a fanned card lies this share of the hand's height under its top: picked out it then stands whole on
+ * the screen's foot, and still under the mats, whose lowest cards show their health there.
+ */
+const SHORT_RISE = 0.18;
 /** The least room at each side of the hand for a payment's words, and for its buttons. */
 const FLANK_WIDTH = 140;
 const fanColumn = (ctx: BoardDrawContext): number => (isPhoneHand(ctx) ? PHONE_COLUMN : FAN_COLUMN);
@@ -353,9 +358,10 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
   // While it pays, a card's resources at its foot have to show.
   const hang = fanned && !flanked && rect.y + rect.height >= scene.scale.gameSize.height - 24;
   const bottom = hang ? scene.scale.gameSize.height : rect.y + rect.height - 4;
+  const fanTop = top + FAN_HEADROOM + (hang && isShortTable(scene.scale.gameSize) ? rect.height * SHORT_RISE : 0);
   const fanCards = fanned
     ? looseFan(
-        { x: row.cardArea.x, y: top + FAN_HEADROOM, width: row.cardArea.width, height: bottom - top - FAN_HEADROOM },
+        { x: row.cardArea.x, y: fanTop, width: row.cardArea.width, height: bottom - fanTop },
         {
           count: model.hand.length,
           landscape: model.hand.map((card) => card.landscape),
@@ -589,6 +595,8 @@ function drawHandColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel): v
   const { scene, smallScreen } = ctx;
   const x = rect.x + 6;
   const phone = isPhoneHand(ctx);
+  // A short table's column stands on the screen's foot: the key strip of a card picked out lies over it.
+  const short = isShortTable(scene.scale.gameSize);
   const width = fanColumn(ctx) - 6;
   const words = model.handHidden
     ? t(model.handHiddenByPeril ? "hand.hiddenPeril" : "hand.hidden", { count: model.handLimit })
@@ -596,25 +604,27 @@ function drawHandColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel): v
   const caption = label(scene, x, rect.y + 4, words.replace(" · ", "\n"), typeRole.label, surface.paper.hex, ink.label);
   if (model.handHidden) caption.setWordWrapWidth(width, true);
   else fitTight(caption, width, typeRole.label.size);
-  let y = caption.y + caption.height + 6;
+  if (short && !model.handHidden) caption.setY(Math.max(caption.y, rect.y + rect.height - caption.height - 50));
+  let y = caption.y + caption.height + (short ? 2 : 6);
   if (!model.handHidden && model.hand.length >= 2) {
     const order = appSession().settings.handOrder;
-    const chip: Rect = { x, y, width, height: phone ? 38 : 32 };
+    const chip: Rect = { x, y, width, height: phone ? 38 : short ? 26 : 32 };
     const button = new McButton(scene, {
       kind: "secondary",
       // On two lines, what it does over the order it shows.
-      label: phone
-        ? t("board.hand.sortShort")
-        : t("board.playArea.sort", {
-            order: t(order === "played" ? "board.hand.sort.played" : `board.playArea.sort.${order}`),
-          }).replace(": ", ":\n"),
+      label:
+        phone || short
+          ? t("board.hand.sortShort")
+          : t("board.playArea.sort", {
+              order: t(order === "played" ? "board.hand.sort.played" : `board.playArea.sort.${order}`),
+            }).replace(": ", ":\n"),
       type: typeRole.label,
       rect: chip,
       onClick: ctx.stepHandOrder,
     });
     ctx.frame.buttons.push(button);
     ctx.frame.focusRects.set(focusKey({ kind: "handSort" }), chip);
-    y += chip.height + 6;
+    y += chip.height + (short ? 1 : 6);
   }
   if (ctx.glyphsFit) {
     const word = label(scene, 0, 0, t("board.hand.zones"), typeRole.label, surface.paper.hex, ink.label).setOrigin(
@@ -625,7 +635,8 @@ function drawHandColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel): v
     y += 22;
   }
   const endTurn = ctx.marks?.basics.find((basic) => basic.action === "endTurn");
-  if (!smallScreen && endTurn?.code === FORCED_ACTION_CODE && endTurn.reason) {
+  // (A short table's End turn says it, as a phone's does.)
+  if (!smallScreen && !short && endTurn?.code === FORCED_ACTION_CODE && endTurn.reason) {
     scene.add.text(x, y, endTurn.reason, textStyle(typeRole.label, signal.caution.hex)).setWordWrapWidth(width, true);
   }
 }

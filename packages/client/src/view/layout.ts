@@ -475,6 +475,18 @@ export function formFactorFor(width: number, height: number): FormFactor {
   return width >= height ? "tabletLandscape" : "tabletPortrait";
 }
 
+/** A landscape table under this height that is not a phone's: couch mode at its largest, or a low window. */
+export const SHORT_TABLE_MAX_HEIGHT = 600;
+
+/**
+ * Whether a table laid out at `size` is short (`TableLayout.villainPhase`, `BoardLayout.pictureTiles`): it takes the
+ * arrangement of a phone held sideways, and stays a mouse's or a controller's table in everything else.
+ */
+export function isShortTable({ width, height }: Pick<Rect, "width" | "height">): boolean {
+  const formFactor = formFactorFor(width, height);
+  return height < SHORT_TABLE_MAX_HEIGHT && (formFactor === "tabletLandscape" || formFactor === "desktop");
+}
+
 /** The space round the table's zones, and between them. */
 export const GUTTER = { phone: 8, phoneLandscape: 6, tabletPortrait: 12, tabletLandscape: 12, desktop: 16 } as const;
 /**

@@ -138,7 +138,7 @@ describe("a villain phase while the sheet asks", () => {
   // Beside the table it would leave the villain and schemes no room above the sheet.
   it("does not stand beside the table, and does again once the question is gone", () => {
     const beside = () =>
-      villainPresentationFor({ formFactor: "desktop", dockTable: true, recap: false, peeking: false });
+      villainPresentationFor({ size: { width: 1440, height: 900 }, dockTable: true, recap: false, peeking: false });
     expect(beside()).toBe("rail");
     setPlaySheetState({ open: true, peeking: false, answering: true });
     expect(beside()).toBe("full");
