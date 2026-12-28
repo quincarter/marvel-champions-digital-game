@@ -112,6 +112,16 @@ function devRoundDebriefData(isFinal: boolean): RoundDebriefData {
   };
 }
 
+/**
+ * Plays `finish` once the Board has been created: its walkthrough only collects the beats it was mounted for, and on a
+ * slow load a fixed wait ran the villain phase before that, leaving the question with no phase panel.
+ */
+function onceBoardIsUp(finish: () => Promise<void>): void {
+  const up = (window as unknown as { __mcBoardDebug?: unknown }).__mcBoardDebug !== undefined;
+  if (up) window.setTimeout(() => void finish(), 1500);
+  else window.setTimeout(() => onceBoardIsUp(finish), 100);
+}
+
 export async function devScreenJump(): Promise<{ readonly key: string; readonly data?: object } | null> {
   // Dev builds only: `scripts/shoot-app.mjs`, this jump's one caller, only ever points at the Vite dev server
   // (`http://localhost:5173`, its own doc comment) for visual QA against the design canvases — never at a
@@ -1288,7 +1298,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       const { startNowhereIsSafeGame } = await import("../store/dev-nowhere-is-safe-game.js");
       const finish = await startNowhereIsSafeGame(store);
       // The walkthrough only collects beats while Board is mounted.
-      window.setTimeout(() => void finish(), 1500);
+      onceBoardIsUp(finish);
     }
     return { key: SCENES.board, data: {} };
   }
@@ -1299,7 +1309,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     if (!gameRunning(store)) {
       const { startOrderPlayersGame } = await import("../store/dev-order-players-game.js");
       const finish = await startOrderPlayersGame(store, Number(params.get("heroes") ?? 2));
-      window.setTimeout(() => void finish(), 1500);
+      onceBoardIsUp(finish);
     }
     return { key: SCENES.board, data: {} };
   }

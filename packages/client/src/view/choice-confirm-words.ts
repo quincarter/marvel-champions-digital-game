@@ -53,21 +53,24 @@ export function pickWordsOf(options: readonly ChoiceOption[], count: number): st
  * A division's words ("Assign 3 damage", then "2 left to place"): its options are one point each, not cards to pick.
  * Null for any other choice.
  */
-export function divideWordsOf(choice: Pick<PendingChoice, "prompt">, selected: number): string | null {
-  const { prompt } = choice;
+export function divideWordsOf(
+  choice: Pick<PendingChoice, "prompt" | "minSelections">,
+  selected: number,
+): string | null {
+  const { prompt, minSelections } = choice;
   if (prompt.kind !== "divide" && prompt.kind !== "assignIndirectDamage") return null;
-  const left = prompt.amount - selected;
-  if (selected > 0 && left > 0) return t("choice.words.leftToPlace", { count: left });
+  // Short of the minimum, Confirm is off and the words say what is missing; past it they say what it will do.
+  if (selected > 0 && selected < minSelections)
+    return t("choice.words.leftToPlace", { count: minSelections - selected });
   const what = prompt.kind === "divide" ? prompt.what : "damage";
-  const key =
-    what === "damage"
-      ? "choice.words.assignDamage"
-      : what === "threat"
-        ? "choice.words.assignThreat"
-        : what === "heal"
-          ? "choice.words.assignHeal"
-          : "choice.words.assignPoints";
-  return t(key, { count: prompt.amount });
+  const upTo = selected === 0 && minSelections < prompt.amount;
+  const count = selected > 0 ? selected : prompt.amount;
+  if (what === "damage") return t(upTo ? "choice.words.assignUpToDamage" : "choice.words.assignDamage", { count });
+  if (what === "heal") return t(upTo ? "choice.words.assignUpToHeal" : "choice.words.assignHeal", { count });
+  if (what !== "threat") return t(upTo ? "choice.words.assignUpToPoints" : "choice.words.assignPoints", { count });
+  // A divided threat is threat taken off schemes; "Assign 3 threat" only asks, before any point is placed.
+  if (upTo) return t("choice.words.removeUpToThreat", { count });
+  return t(selected > 0 ? "choice.words.removeThreat" : "choice.words.assignThreat", { count });
 }
 
 /**
@@ -83,7 +86,9 @@ export function knownActionWords(state: GameState, choice: PendingChoice, deps: 
       ? [choice.options.slice(0, choice.minSelections).map((o) => o.optionId)]
       : choice.options.map((o) => [o.optionId]);
   return sets.every((ids) => discardsPicks(state, choice, ids, deps))
-    ? tPlural("choice.words.pickDiscard", least)
+    ? choice.maxSelections > least
+      ? t("choice.words.pickDiscardRange", { range: `${least}–${choice.maxSelections}` })
+      : tPlural("choice.words.pickDiscard", least)
     : null;
 }
 

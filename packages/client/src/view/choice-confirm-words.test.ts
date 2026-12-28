@@ -6,6 +6,7 @@ import { startNowhereIsSafeGame } from "../store/dev-nowhere-is-safe-game.js";
 import { SessionStore } from "../store/session-store.js";
 import {
   confirmWordsOf,
+  divideWordsOf,
   knownActionWords,
   orderPlayersLine,
   orderWordsOf,
@@ -91,16 +92,16 @@ describe("the words for dividing points", () => {
     ({ prompt, options, minSelections: 3, maxSelections: 3 }) as unknown as PendingChoice;
 
   test.each([
-    ["a divide", { kind: "divide", what: "damage", amount: 3 }, "Assign 3 damage"],
-    ["indirect damage", { kind: "assignIndirectDamage", amount: 3, caps: {} }, "Assign 3 damage"],
-    ["a divided removal", { kind: "divide", what: "threat", amount: 3 }, "Assign 3 threat"],
-  ])("%s is assigned, never picked as cards", (_name, prompt, words) => {
+    ["a divide", { kind: "divide", what: "damage", amount: 3 }, "Assign 3 damage", "Assign 3 damage"],
+    ["indirect damage", { kind: "assignIndirectDamage", amount: 3, caps: {} }, "Assign 3 damage", "Assign 3 damage"],
+    ["a divided removal", { kind: "divide", what: "threat", amount: 3 }, "Assign 3 threat", "Remove 3 threat"],
+  ])("%s is assigned, never picked as cards", (_name, prompt, words, done) => {
     const choice = asked(prompt);
     const say = (picked: string[]): string =>
       confirmWordsOf({} as GameState, choice, picked, (option) => option.label, POOL_DEPS);
     expect(say([])).toBe(words);
     expect(say(["c1#1"])).toBe("2 left to place");
-    expect(say(["c1#1", "c1#2", "c1#3"])).toBe(words);
+    expect(say(["c1#1", "c1#2", "c1#3"])).toBe(done);
   });
 });
 
@@ -115,5 +116,19 @@ describe("the noun a pick is counted in", () => {
       "Pick 2 options",
       "Pick 2 options",
     ]);
+  });
+});
+
+describe("divideWordsOf with a minimum", () => {
+  const threat = (minSelections: number) => ({
+    prompt: { kind: "divide" as const, what: "threat" as const, amount: 5 },
+    minSelections,
+  });
+
+  it("never says what is left once Confirm can be pressed", () => {
+    expect(divideWordsOf(threat(1), 0)).toBe("Remove up to 5 threat");
+    expect(divideWordsOf(threat(1), 2)).toBe("Remove 2 threat");
+    expect(divideWordsOf(threat(5), 2)).toBe("3 left to place");
+    expect(divideWordsOf(threat(3), 1)).toBe("2 left to place");
   });
 });

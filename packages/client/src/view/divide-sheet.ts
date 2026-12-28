@@ -116,7 +116,7 @@ export function divideSheetOf(
     if (instanceId) counts.set(instanceId, (counts.get(instanceId) ?? 0) + 1);
   }
   const left = prompt.amount - selected.length;
-  const leftWords = left > 0 ? `${left} to place` : "all placed";
+  const leftWords = left > 0 ? t("divide.toPlace", { count: left }) : t("divide.allPlaced");
   const picked = order.filter((instanceId) => counts.has(instanceId));
   if (picked.length === 0) return { labels, tally: "", tallies: [] };
 
@@ -177,7 +177,8 @@ const threatHeld = (state: GameState, instanceId: InstanceId): number =>
   Math.max(0, state.instances[instanceId]?.threat ?? 0);
 
 function holdsOf(state: GameState, instanceId: InstanceId, what: string): string {
-  if (what === "threat") return `Threat ${threatHeld(state, instanceId)}`;
-  if (what === "damage" || what === "heal") return `Damage ${state.instances[instanceId]?.damage ?? 0}`;
+  if (what === "threat") return t("divide.holdsThreat", { count: threatHeld(state, instanceId) });
+  if (what === "damage" || what === "heal")
+    return t("divide.holdsDamage", { count: state.instances[instanceId]?.damage ?? 0 });
   return "";
 }

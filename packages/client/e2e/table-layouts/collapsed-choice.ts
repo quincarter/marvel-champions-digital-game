@@ -108,14 +108,23 @@ export async function reach(page: Page, fixture: string): Promise<void> {
     60_000,
   );
   expect(await activeScenes(page), "nothing opened over the decision").not.toContain("Inspect");
-  // A press from the loop may have stepped the sheet over the table aside: CHOOSE brings it back.
+  // The loop's own press on the title bar is a press outside the sheet over the table, which steps it aside: CHOOSE
+  // brings it back.
   await settle(page);
-  const aside = await page.evaluate(() =>
-    (window as unknown as { __mcPlaySheetDebug?: { peeking(): boolean } }).__mcPlaySheetDebug?.peeking(),
+  await waitFor(
+    async () => {
+      const aside = await page.evaluate(() =>
+        (window as unknown as { __mcPlaySheetDebug?: { peeking(): boolean } }).__mcPlaySheetDebug?.peeking(),
+      );
+      if (!aside) return true;
+      // The top bar can say "chooses", so the button is the lowest match. A found word's x and y are its middle.
+      const [choose] = (await findVisibleText(page, "CHOOSE")).sort((a, b) => b.y - a.y);
+      if (choose) await tap(page, { x: choose.x, y: choose.y, width: 0, height: 0 });
+      return null;
+    },
+    "the question back on the sheet",
+    15_000,
   );
-  // A found word's x and y are its middle.
-  const [choose] = aside ? await findVisibleText(page, "CHOOSE") : [];
-  if (choose) await tap(page, { x: choose.x, y: choose.y, width: 0, height: 0 });
 }
 
 /** Where a size asks: on the docked compact sheet's tiles, or on the cards themselves, over the table. */
@@ -152,8 +161,7 @@ export function collapsedChoiceSpec(layout: string, routes: Readonly<Record<numb
           expect(confirm.height).toBeGreaterThanOrEqual(44);
         }
 
-        // Over the table the swipe starts on the sheet: a press above it steps the sheet aside, by design.
-        await swipeOnto(page, options[0]!, onTable ? 80 : 160);
+        await swipeOnto(page, options[0]!);
         const before = await openChoice(page);
         expect(before, "the swipe answered nothing").not.toBeNull();
         expect(await picked(page)).toEqual([]);

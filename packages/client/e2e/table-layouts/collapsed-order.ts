@@ -54,7 +54,7 @@ export function collapsedOrderSpec(layout: string): void {
           expect(await picked(page), "the swipe picked nothing").toEqual([]);
 
           await tap(page, (await seats(page))[0]!);
-          await says(page, "PICK ");
+          await says(page, `PICK ${heroes - 1} MORE`);
           expect(await picked(page)).toHaveLength(1);
           await tap(page, (await seats(page))[0]!);
           expect(await picked(page), "a second tap unpicks").toEqual([]);

@@ -1197,8 +1197,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#padPeek?.();
   }
 
-  /** The pad's R3 (or X): EXPAND on the docked decision, recap or defend, the same call its control makes. */
-  /** False when it could not: something is over the phase, or there is nothing to open. */
+  /**
+   * The pad's R3 (or X): EXPAND on the docked decision, recap or defend, the same call its control makes. False when
+   * it could not: something is over the phase, or there is nothing to open.
+   */
   padExpand(): boolean {
     if (this.#spotlight !== null || !this.#padExpand || this.#sameToggle()) return false;
     this.#padExpand();
