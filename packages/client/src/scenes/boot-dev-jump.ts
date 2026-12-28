@@ -1605,6 +1605,12 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
         : tables.startVillainStackGame());
     return { key: SCENES.board, data: {} };
   }
+  // `&fixture=zola-full[&heroes=N]` (#659): every group of cards crowded (`store/dev-zola-full-game.ts`).
+  if (screen === "board" && params.get("fixture") === "zola-full") {
+    const { startZolaFullGame } = await import("../store/dev-zola-full-game.js");
+    await startZolaFullGame(Number(params.get("heroes") ?? 1));
+    return { key: SCENES.board, data: {} };
+  }
   // `&fixture=play-area-pick` (#659): the same table on Caught Off Guard's pick, or with
   // `&from=defend` on the villain's attack before it (`store/dev-play-area-pick-game.ts`).
   if (screen === "board" && params.get("fixture") === "play-area-pick") {

@@ -209,7 +209,7 @@ export function drawOpened(
     ctx.frame.hitRects.set(id, seen.width > 0 ? seen : { ...seen, width: 1 });
     ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), inFront ? inRow(moved(rect)) : seen);
   }
-  if (fan.over > 0) clipFan(ctx, [layer], { ...area, x: area.x - 3, width: area.width + 6 });
+  if (fan.over > 0) clipFan(ctx, layer, { ...area, x: area.x - 3, width: area.width + 6 });
 }
 
 /** A group's name and how many cards it has. A press opens the group, or closes it (`open`). */
