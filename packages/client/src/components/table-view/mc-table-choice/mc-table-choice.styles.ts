@@ -111,10 +111,20 @@ export const McTableChoiceStyles = css`
     border: 3px solid var(--mc-line-ink);
     border-radius: var(--mc-radius, 0);
   }
+  /* Picked: ink, a red ring and a tick. Only being looked at: parchment inside a dashed line. */
   .choice[aria-checked="true"] {
     background: var(--mc-fill-ink);
     color: var(--mc-text-paper);
     box-shadow: 0 0 0 4px var(--mc-fill-red);
+  }
+  .choice[aria-checked="true"] .name::after {
+    content: "\\2713";
+    content: "\\2713" / "";
+    float: right;
+  }
+  .choice[data-shown][aria-checked="false"] {
+    background: var(--mc-fill-parchment);
+    border-style: dashed;
   }
   .choice:focus-visible {
     outline: 3px solid var(--mc-fill-cost);
@@ -185,7 +195,7 @@ export const McTableChoiceStyles = css`
     .page {
       padding-top: 16px;
     }
-    .choice[aria-checked="false"] .about {
+    .choice:not([data-shown]) .about {
       display: none;
     }
   }
@@ -201,7 +211,7 @@ export const McTableChoiceStyles = css`
     .choice {
       padding: 4px 10px;
     }
-    .choice[aria-checked="false"] .about {
+    .choice:not([data-shown]) .about {
       display: none;
     }
     .name {

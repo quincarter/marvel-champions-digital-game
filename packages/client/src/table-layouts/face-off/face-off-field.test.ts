@@ -9,9 +9,10 @@ import { drawFaceOffField } from "./face-off-field.js";
 // The entrance's sound brings in the whole app, seconds of code the first hook would wait for.
 vi.mock("../../audio/landing-sound.js", () => ({ landingSound: () => ({ at() {}, end() {} }) }));
 
+// The first pick of a layout may read much of the app with it: over the 10 s default beside many other files.
 beforeEach(async () => {
   await chooseTableLayout("face-off");
-});
+}, 30_000);
 afterEach(() => chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID));
 
 /** What the ground is painted with, left to right, and the plain color a renderer without gradients would use. */

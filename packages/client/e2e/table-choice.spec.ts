@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, pressKey, settle, trackPageErrors, waitFor } from "./helpers.js";
+import { installMediaShell } from "./media-shell.js";
+import { installPad, PAD, padTap } from "./pad-e2e-helpers.js";
 import { clickStop, routeStops, waitForScene } from "./wave6-helpers-a.js";
 import { openApp } from "./wave6-helpers-b.js";
 
@@ -22,6 +24,8 @@ const layout = (page: Page) =>
   page.evaluate(() => JSON.parse(localStorage.getItem("mc-settings") ?? "{}").tableLayout as string | undefined);
 const pickedRow = (page: Page) =>
   page.locator("mc-table-choice [role=radio][aria-checked=true]").getAttribute("data-stop");
+
+const shownRow = (page: Page) => page.locator("mc-table-choice [role=radio][data-shown]").getAttribute("data-stop");
 
 async function waitForPopup(page: Page): Promise<void> {
   await waitFor(async () => ((await activeScenes(page)).includes(POPUP) ? true : null), "the table question", 20_000);
@@ -50,14 +54,16 @@ test("the table question shows a layout as the keys reach it, keeps the one used
 
   const rows = (await routeStops(page, POPUP))!.stops.map((stop) => stop.key).filter((key) => key.startsWith("table:"));
   const before = await pickedRow(page);
+  // The first press lands on the picked row, which shows nothing new, so these are not presses verified one by one.
   await waitFor(
     async () => {
-      await pressKey(page, "ArrowDown");
-      return (await pickedRow(page)) !== before ? true : null;
+      await page.keyboard.press("ArrowDown");
+      return (await shownRow(page)) !== before ? true : null;
     },
     "the arrows show another layout",
     10_000,
   );
+  expect(await pickedRow(page), "showing is not picking").toBe(before);
   expect(await layout(page), "showing is not choosing").toBeUndefined();
   const wanted = rows.find((key) => key !== before)!;
   await clickStop(page, wanted, POPUP);
@@ -117,3 +123,88 @@ test("a swipe over the rows picks nothing, and the button is on screen at every 
     expect(await activeScenes(page)).toContain(POPUP);
   }
 });
+
+/** The `data-stop` of whatever has real focus, through every shadow root. */
+const focusedStop = (page: Page) =>
+  page.evaluate(() => {
+    let node: Element | null = document.activeElement;
+    while (node?.shadowRoot?.activeElement) node = node.shadowRoot.activeElement;
+    for (let at: Node | null = node; at; at = at instanceof ShadowRoot ? at.host : at.parentNode)
+      if (at instanceof HTMLElement && at.dataset.stop) return at.dataset.stop;
+    return null;
+  });
+
+/** One press at a time (Tab, or a d-pad step down) until focus is on `key`; answers every stop passed. */
+async function walkTo(page: Page, key: string, press: () => Promise<unknown>): Promise<string[]> {
+  const passed: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    const before = await focusedStop(page);
+    if (before === key) return passed;
+    await press();
+    await waitFor(async () => ((await focusedStop(page)) !== before ? true : null), `focus leaves ${before}`, 5000);
+    passed.push((await focusedStop(page))!);
+  }
+  throw new Error(`no way to ${key}: passed ${passed.join(", ")}`);
+}
+
+const INPUTS = [
+  { name: "keys", step: (page: Page) => pressKey(page, "Tab"), confirm: (page: Page) => pressKey(page, "Enter") },
+  { name: "a controller", step: (page: Page) => padTap(page, PAD.down), confirm: (page: Page) => padTap(page, PAD.a) },
+] as const;
+
+/**
+ * Commits the middle table by `input` alone: pick it, walk on past the last row to the button (which shows that row's
+ * sample game on the way), and use it.
+ */
+async function pickMiddle(page: Page, input: (typeof INPUTS)[number]): Promise<void> {
+  await walkTo(page, "table:playmat", () => input.step(page));
+  expect(await pickedRow(page), "landing on a row only shows it").toBe("table:classic");
+  await input.confirm(page);
+  await expect.poll(() => pickedRow(page)).toBe("table:playmat");
+  const passed = await walkTo(page, "next", () => input.step(page));
+  expect(passed).toContain("table:face-off");
+  expect(await pickedRow(page)).toBe("table:playmat");
+  await expect(page.locator("mc-table-choice [data-stop=next]")).toContainText("Playmat");
+  await input.confirm(page);
+}
+
+for (const input of INPUTS) {
+  test(`the middle table can be used with ${input.name} alone, from the popup`, async ({ page }) => {
+    test.setTimeout(150_000);
+    if (input.name !== "keys") await installPad(page);
+    await openApp(page);
+    await loadTitle(page);
+    await waitForPopup(page);
+    await pickMiddle(page, input);
+    await waitFor(
+      async () => ((await activeScenes(page)).includes(POPUP) ? null : true),
+      "the question closes",
+      10_000,
+    );
+    expect(await layout(page)).toBe("playmat");
+  });
+
+  test(`the middle table can be used with ${input.name} alone, in the first-launch setup`, async ({ page }) => {
+    test.setTimeout(150_000);
+    if (input.name !== "keys") await installPad(page);
+    await installMediaShell(page, []);
+    // The shell is of a player past the first launch; this one is on it.
+    await page.addInitScript(() => localStorage.removeItem("mc-media-setup"));
+    await page.goto(`/?tableChoice=ask&load=${++loads}`);
+    await expect(page.locator("mc-media-language")).toBeVisible({ timeout: 30_000 });
+    await walkTo(page, "next", () => input.step(page));
+    await input.confirm(page);
+    await expect(page.locator("mc-table-choice")).toBeVisible();
+    await pickMiddle(page, input);
+    // The step after the table: why it downloads, or what to download.
+    await expect(page.locator("mc-media-why, mc-media-parts")).toBeVisible();
+    expect(await layout(page)).toBe("playmat");
+
+    // Back keeps the answer, and a controller's ring starts on it rather than on the first table.
+    if (input.name === "keys") await pressKey(page, "Escape");
+    else await padTap(page, PAD.b);
+    await expect(page.locator("mc-table-choice")).toBeVisible();
+    await expect.poll(() => pickedRow(page)).toBe("table:playmat");
+    if (input.name !== "keys") await expect.poll(() => focusedStop(page)).toBe("table:playmat");
+  });
+}

@@ -10,7 +10,7 @@ export const McSettingsLayoutsStyles = [
     }
     mc-layout-picker {
       margin-top: 5px;
-      max-width: 600px;
+      max-width: 900px;
     }
     mc-layout-options {
       max-width: 900px;

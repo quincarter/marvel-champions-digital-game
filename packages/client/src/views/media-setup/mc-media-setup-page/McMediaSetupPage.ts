@@ -78,7 +78,7 @@ export const UPDATE_AFTER_BYTES = 120e6;
  * The installed app's first launch (#1486), the page of the routed `mc-media-setup-route`: Language, then Choose your
  * table (#659, on a device that has not answered it), then Why it downloads (once, to a player updating from an older
  * version), then What to download, then the Splash while the cards come in. It composes the
- * four step elements and holds the step and the parts picked; the download itself is the media store's
+ * five step elements and holds the step and the parts picked; the download itself is the media store's
  * (`shared/stores/media-download.store.ts`), so it goes on after the page is gone.
  *
  * @element mc-media-setup-page
@@ -216,7 +216,7 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
 
   #shownStep: MediaSetupStep | null = null;
 
-  /** The first control of a new step takes focus, so the keyboard and a pad's confirm work at once. */
+  /** The first control of a new step (the one it marks `data-first-stop`, else its first) takes focus, so the keyboard and a pad's confirm work at once. */
   #focusFirst(): void {
     if (this.#shownStep === this.step) return;
     this.#shownStep = this.step;
@@ -225,7 +225,12 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
 
   #firstControl(): HTMLElement | null {
     const step = this.renderRoot.firstElementChild as HTMLElement | null;
-    return step?.shadowRoot?.querySelector<HTMLElement>("[data-stop]:not([disabled])") ?? null;
+    const root = step?.shadowRoot;
+    return (
+      root?.querySelector<HTMLElement>("[data-first-stop]") ??
+      root?.querySelector<HTMLElement>("[data-stop]:not([disabled])") ??
+      null
+    );
   }
 
   #exit(exit: MediaSetupExit): void {

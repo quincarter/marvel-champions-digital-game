@@ -27,6 +27,7 @@ async function mount(): Promise<McTableChoice> {
 }
 
 const all = (el: McTableChoice, selector: string) => [...el.shadowRoot!.querySelectorAll<HTMLElement>(selector)];
+const pickedOf = (el: McTableChoice) => all(el, "[role=radio][aria-checked=true]")[0]!.dataset.stop;
 const shown = (el: McTableChoice) => all(el, ".shot[data-on] img, .shot[data-on] svg")[0]!;
 
 describe("mc-table-choice", () => {
@@ -42,7 +43,7 @@ describe("mc-table-choice", () => {
     expect(all(el, ".shot[data-on] source")[0]!.getAttribute("srcset")).toBe("two-tall.webp");
   });
 
-  it("only shows a layout on a press on its row, and answers with it from the button", async () => {
+  it("picks a layout on a press on its row, and answers with it from the button", async () => {
     const el = await mount();
     const heard = vi.fn();
     el.addEventListener("mc-table-choice", (event) => heard(event.detail));
@@ -56,12 +57,50 @@ describe("mc-table-choice", () => {
     expect(heard).toHaveBeenCalledExactlyOnceWith({ type: "use", id: "one" });
   });
 
-  it("shows the layout a controller lands on, and keeps it when it moves on to the button", async () => {
+  it("walks every stop without changing the pick: each row is only shown, and the button keeps the pick", async () => {
     const el = await mount();
-    all(el, "[data-stop='table:one']")[0]!.focus();
-    all(el, "[data-stop=next]")[0]!.focus();
+    const heard = vi.fn();
+    el.addEventListener("mc-table-choice", (event) => heard(event.detail));
+    const use = all(el, "[data-stop=next]")[0] as HTMLElement & { label: string };
+    const walk = async (key: string) => {
+      const stop = all(el, `[data-stop='${key}']`)[0]!;
+      // The button is an element of its own: its inner button takes the focus.
+      (stop.shadowRoot?.querySelector("button") ?? stop).focus();
+      await el.updateComplete;
+      return [shown(el).getAttribute("src") ?? "miniature", pickedOf(el), use.label];
+    };
+    // "two" is the middle row, the one the player has.
+    expect(await walk("table:one")).toEqual(["one-wide.webp", "table:two", "Use Name two"]);
+    expect(await walk("table:two")).toEqual(["two-wide.webp", "table:two", "Use Name two"]);
+    expect(await walk("table:bare")).toEqual(["miniature", "table:two", "Use Name two"]);
+    expect(await walk("next")).toEqual(["two-wide.webp", "table:two", "Use Name two"]);
+
+    // Picking the middle one over another pick, then walking past the last to the button, keeps it.
+    all(el, "[data-stop='table:one']")[0]!.click();
+    await walk("table:two");
+    all(el, "[data-stop='table:two']")[0]!.click();
+    await walk("table:bare");
+    expect(await walk("next")).toEqual(["two-wide.webp", "table:two", "Use Name two"]);
+    use.dispatchEvent(new CustomEvent("mc-press"));
+    expect(heard).toHaveBeenCalledExactlyOnceWith({ type: "use", id: "two" });
+  });
+
+  it("shows nothing for the focus a pointer's press gives, so no row moves under it", async () => {
+    const el = await mount();
+    const row = all(el, "[data-stop='table:one']")[0]!;
+    row.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    row.focus();
     await el.updateComplete;
-    expect(shown(el).getAttribute("src")).toBe("one-wide.webp");
+    expect(shown(el).getAttribute("src")).toBe("two-wide.webp");
+  });
+
+  it("marks the picked row as the one focus starts on", async () => {
+    const el = await mount();
+    const first = () => all(el, "[data-first-stop]").map((row) => row.dataset.stop);
+    expect(first()).toEqual(["table:two"]);
+    all(el, "[data-stop='table:one']")[0]!.click();
+    await el.updateComplete;
+    expect(first()).toEqual(["table:one"]);
   });
 
   it("shows the miniature of a layout with no pictures", async () => {

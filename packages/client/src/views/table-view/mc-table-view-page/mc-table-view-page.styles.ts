@@ -137,4 +137,8 @@ export const McTableViewPageStyles = css`
       height: 44px;
     }
   }
+  /* An upright screen's sheet is short: the sample pictures leave each layout's name and sentence in sight. */
+  mc-layout-picker {
+    --mc-layout-picture-max: 17vh;
+  }
 `;

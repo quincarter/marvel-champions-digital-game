@@ -16,6 +16,7 @@ import { MediaDownloadStore } from "../../../../shared/stores/media-download.sto
 import type { McMediaSetupPage, MediaSetupExit } from "../McMediaSetupPage.js";
 import "../mc-media-setup-page.js";
 import { TABLE_ASKED_KEY } from "../../../../view/table-choice.js";
+import { layoutChoicesOf } from "../../../../view/table-view-model.js";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -701,5 +702,26 @@ describe("mc-media-setup-page: Choose your table", () => {
     expect(step(page).localName).toBe("mc-media-parts");
     expect(localStorage.getItem(TABLE_ASKED_KEY)).toBe("1");
     expect(used).toEqual(["classic"]);
+  });
+
+  it("keeps the earlier answer on coming Back to it, with that row the one focus starts on", async () => {
+    const { page } = setup();
+    let saved: string | null = null;
+    page.askTable = true;
+    page.tableChoices = (lang) => layoutChoicesOf({ tableLayout: saved }, undefined, lang);
+    page.useTable = (id) => (saved = id);
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    inside(page, "[data-stop='table:playmat']").click();
+    await settle(page);
+    inside(page, "[data-stop=next]").dispatchEvent(new CustomEvent("mc-press"));
+    await settle(page);
+    expect(step(page).localName).toBe("mc-media-parts");
+    expect(page.goBack()).toBe(true);
+    await settle(page);
+    expect(inside(page, "[role=radio][aria-checked=true]").dataset.stop).toBe("table:playmat");
+    expect(inside(page, "[data-first-stop]").dataset.stop).toBe("table:playmat");
   });
 });
