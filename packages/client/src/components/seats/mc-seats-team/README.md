@@ -16,5 +16,5 @@ whole bubble is one focus stop. Pressing it opens the four seat cards under it; 
 | ---------- | ---------------------------------- |
 | `mc-seats` | `{ type: "toggle", what: "team" }` |
 
-Focus stop: `team-toggle`. An avatar with a hero carries `data-card` (the identity card), so the desktop hover popover
+Focus stop: `team-toggle`. An avatar with a hero carries `data-card` (the identity card), so the mouse hover popover
 opens on it.

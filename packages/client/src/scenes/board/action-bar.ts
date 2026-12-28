@@ -298,7 +298,7 @@ export function drawActionBar(
         ? { x: rect.x + 10, y: endTurnRect.y, width: undoWidth, height: endTurnRect.height }
         : { x: endTurnRect.x - undoGap - undoWidth, y: rect.y + 4, width: undoWidth, height: hit.target - 8 };
     ctx.frame.focusRects.set(focusKey({ kind: "undo" }), undoRect);
-    why = drawWhyLine(scene, rect, undoRect, undo.kind === "unavailable" ? undo.reason : null, controller.undoWhy());
+    why = drawWhyLine(scene, rect, undoRect, undo.kind === "unavailable" ? t(undo.reason) : null, controller.undoWhy());
     // The reason stands where End turn's and Undo's badges do on loose cards: it is read over them.
     if (ctx.looseCards) why.setDepth(WHY_OVER_HINTS);
     const undoButton = new McButton(scene, {
@@ -315,7 +315,7 @@ export function drawActionBar(
       type: typeRole.label,
       rect: undoRect,
       enabled: undo.kind === "available" || undo.kind === "ask",
-      ...(undo.kind === "unavailable" ? { reason: undo.reason } : {}),
+      ...(undo.kind === "unavailable" ? { reason: t(undo.reason) } : {}),
       // A greyed Undo says why on hover (pointer), on focus (keyboard) and on press (touch, Enter, Z): the label
       // below is drawn hidden when there is nothing to say and toggled here without a redraw.
       onHover: (over) => {

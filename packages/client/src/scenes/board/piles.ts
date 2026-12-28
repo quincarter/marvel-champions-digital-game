@@ -82,7 +82,7 @@ export function drawMyPiles(
 
   const top = model.myDiscard[0];
   if (top) {
-    // The top card's rect is registered so the desktop hover popover reads it, as it does the encounter piles.
+    // The top card's rect is registered so the mouse hover popover reads it, as it does the encounter piles.
     ctx.frame.hitRects.set(top, row.discard);
     addTapTarget(scene, row.discard, {
       onTap: () => ctx.openPile(t("board.pile.discardPile"), model.myDiscard),

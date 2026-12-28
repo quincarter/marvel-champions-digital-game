@@ -16,7 +16,6 @@ import { lerp } from "../../../../view/motion-math.js";
 import { playGroupFor } from "../../../../view/play-sheet-cards.js";
 import { PLAY_GROUPS, type PlayGroup } from "../../../../view/play-sheet.js";
 import { ringDiameterFor } from "../../../../view/team-up-layout.js";
-import { TEAM_UP_BLURB_SHORT } from "../../../../view/team-up-model.js";
 import { ALLY_TILE, playPlaces, restTiles, tileRows, TILE_GAP } from "../../../../view/tile-rows.js";
 import { openCardStrip } from "../../card-strip.js";
 import type { BoardDrawContext } from "../../context.js";
@@ -65,7 +64,7 @@ export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: Board
     hero: true,
     keep: [...(model.firstPlayerId === seat ? [token] : []), ...(dealt ? [dealt] : []), ...spots],
     notes: [
-      ...(rings?.waiting.has(seat) ? [TEAM_UP_BLURB_SHORT] : []),
+      ...(rings?.waiting.has(seat) ? [t("teamUp.needsHeroShort")] : []),
       ...(badges.length < worn.length ? [t("controls.shortcut.teamUp")] : []),
       me.subtitle,
     ],

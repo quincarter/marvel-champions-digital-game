@@ -246,8 +246,6 @@ A card with the setup keyword begins the game in play.
 
 A character that has the stalwart keyword cannot be stunned or confused. 
 
-[star]� 
-
 ###### **Team-Up** 
 
 The team-up keyword names two characters. To include a card with the team-up keyword in your deck, your chosen identity must match one of the named characters. Additionally, a card with the team-up keyword cannot be played unless both of the named characters (hero or ally) are in play. 
@@ -360,7 +358,7 @@ Cards #178–187 are campaign-specific encounter cards in The Galaxy’s Most Wa
 > ATK
 > Expert Mode Only. Hinder 4[per_hero]. Victory 1. When Defeated : Deal 2 damage to each player.
 > 5
-> [star] CAMPAIGN – EXPERT CHALLENGE
+> [amplify] CAMPAIGN – EXPERT CHALLENGE
 > © MARVEL © 2021 FFG
 > 180B
 > "T ihere ns eoscaPe"

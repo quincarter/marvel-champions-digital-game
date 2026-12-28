@@ -31,7 +31,7 @@ import { OverlayMotion } from "../ui/transitions.js";
 import { McButton, fitText, label, paintPanel, paintThreatMeter } from "../ui/widgets.js";
 import type { SchemePanel } from "../view/board-model.js";
 import { villainHoverArea } from "../view/card-hover.js";
-import { formFactorFor, type Rect } from "../view/layout.js";
+import type { Rect } from "../view/layout.js";
 import { schemeFanLayout, schemeFanTitle, type FanShape, type SchemeFanLayout } from "../view/scheme-fan-layout.js";
 import { VariableListScroll } from "../view/variable-list-scroll.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
@@ -137,7 +137,6 @@ export class SchemeFanOverlay extends Phaser.Scene {
       area: (pointer) => {
         const { width, height } = this.scale.gameSize;
         return villainHoverArea({
-          formFactor: formFactorFor(width, height),
           mouse: isMousePointer(pointer),
           scale: appSession().settings.cardHoverScale,
           overlays: this.scene.isActive(SCENES.inspect) ? [SCENES.inspect] : [],

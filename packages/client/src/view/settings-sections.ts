@@ -93,7 +93,7 @@ export interface SettingsSection {
 
 /**
  * The sections, top to bottom. `guideRowIds` is the Guide group's rows in draw order (`guideRowInfoOf`), which grows
- * with the hint warnings. `cardHover` is false off desktop, where there is no mouse popover to size. `gameVolume` is
+ * with the hint warnings. `cardHover` is false without a mouse, where there is no popover to size. `gameVolume` is
  * true in the Windows desktop app, whose own entry in the Windows volume mixer it sets (#243). The Music and Effects
  * volumes show everywhere: a device's own volume moves both together, never one against the other. `desktopWindow` is
  * true only in the desktop app, the one build that can change its own window; the Window section is left out elsewhere.
