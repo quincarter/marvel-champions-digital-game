@@ -76,6 +76,8 @@ export interface PaymentCoverage {
    * cover either. Absent: none.
    */
   readonly taken?: readonly InstanceId[];
+  /** Resource abilities those costs use up (`EffectSpec spendResources.usedUp`), kept from a cover for the same reason. */
+  readonly usedUp?: readonly string[];
   /**
    * For a "spend resources" effect's payment (`executeSpendResources`): left unpaid, these deltas are added to the
    * effect's own frame vars (`<bind>.made` back to 0, an X back to 0) instead of marking it `COST_NOT_PAID_VAR`, so the

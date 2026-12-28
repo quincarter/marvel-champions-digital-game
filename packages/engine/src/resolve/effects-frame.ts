@@ -4312,6 +4312,7 @@ function executeSpendResources(
       requirement,
       ...(distinctTypes > 0 ? { rule: { distinctTypes } } : {}),
       ...(effect.taken ? { taken: effect.taken } : {}),
+      ...(effect.usedUp ? { usedUp: effect.usedUp } : {}),
       onUnpaid: { [`${effect.bind}.made`]: -1 },
     });
 }

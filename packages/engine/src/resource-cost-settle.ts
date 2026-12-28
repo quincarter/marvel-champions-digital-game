@@ -47,6 +47,7 @@ import {
   paidCardRecords,
   paidCardTypeVars,
   paymentSheetOptions,
+  resourceAbilityKey,
   paymentsFromOptionIds,
   payPayment,
   priceOrNull,
@@ -378,14 +379,20 @@ class Ledger {
     const { held } = this.pendingDiscards();
     const taken = new Set(coverage.taken);
     const options = paymentSheetOptions(this.ctx, playerId, this.playing(), coverage.payingFor, taken).filter(
-      (option) => !paymentsFromOptionIds([option.optionId]).some((p) => "fromHand" in p && held.has(p.fromHand)),
+      (option) =>
+        !coverage.usedUp?.includes(resourceAbilityKey(option.optionId)) &&
+        !paymentsFromOptionIds([option.optionId]).some((p) => "fromHand" in p && held.has(p.fromHand)),
     );
+    const usesUp = (payment: readonly Payment[]): boolean =>
+      payment.some(
+        (p) => "ability" in p && coverage.usedUp?.includes(`ability:${p.ability.instanceId}:${p.ability.abilityId}`),
+      );
     // Asked only when something the payer holds covers it, judged as the answer will be (`holds`), or when the search
     // for one was cut short at its caps (`spendCover`): a cover past them may pay, so the payer is asked and the cost
     // is left unpaid only if their answer does not cover it (owner ruling B, #1235). A cover that would leave a hand
     // discard still owed short (`starvesDiscards`) does not cover.
     const covers = (pool: ResourcePool, payment: readonly Payment[]): boolean =>
-      !this.starvesDiscards(payment) && this.holds(pool, this.byKeyword(playerId, payment));
+      !usesUp(payment) && !this.starvesDiscards(payment) && this.holds(pool, this.byKeyword(playerId, payment));
     if (
       options.length === 0 ||
       spendCover(

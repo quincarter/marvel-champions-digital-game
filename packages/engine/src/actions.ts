@@ -3954,7 +3954,8 @@ export function costAsDetermined(
  * check and pay:
  *
  * - `either`: exactly one branch is paid, with the rest of the cost. `selection.branch` names it; with none, the first
- *   branch whose non-resource components can be paid now is taken (a command that names none; a timing window asks
+ *   branch whose non-resource components can be paid now is taken, one that needs no card the payment uses before
+ *   any other (a command that names none; a timing window asks
  *   its payer among the payable branches first, `askCostBranch`, and names the answer). A branch index out of range
  *   is refused. RRG 1.8 "Choose (Option)" (p. 12): a player "cannot choose an option that cannot be at least
  *   partially resolved", including one with "a cost the player cannot pay".
@@ -3993,7 +3994,9 @@ export function selectCost(
       return { code: "invalid_choice", message: `choose a cost branch from 0 to ${either.length - 1}` };
     }
     if (index === undefined) {
-      // The first branch that can be paid, one that takes no card the payment already uses (`reserved`) if there is one.
+      // The first branch that can be paid, one that takes no card the payment already uses (`reserved`) if there is
+      // one. A card the player picked for the cost names its branch all the same.
+      const named = new Set(Object.values(choices).flat());
       let payable = -1;
       for (const i of either.keys()) {
         const concrete = selectCost(
@@ -4010,7 +4013,7 @@ export function selectCost(
         if (isFault(concrete)) continue;
         const plan = planCost(state, deps, sourceId, playerId, concrete.cost, choices, reserved, {}, event);
         if (isFault(plan)) continue;
-        const clear = !(plan.spentInPlay ?? []).some((id) => reserved.has(id));
+        const clear = !(plan.spentInPlay ?? []).some((id) => reserved.has(id) && !named.has(id));
         if (clear || payable < 0) payable = i;
         if (clear) break;
       }
@@ -5105,7 +5108,9 @@ export function planCost(
   if (isFault(named)) return named;
   return {
     // A card only damaged may pay another cost in the same step (`cardsResourceUseTakes`).
-    spentInPlay: [...spentInPlay.filter((id) => !damagedOnly.has(id)), ...(cost.discardSelf ? [sourceId] : [])],
+    spentInPlay: [
+      ...new Set([...spentInPlay.filter((id) => !damagedOnly.has(id)), ...(cost.discardSelf ? [sourceId] : [])]),
+    ],
     requirement,
     bindings,
     vars,

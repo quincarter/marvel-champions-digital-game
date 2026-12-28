@@ -254,19 +254,22 @@ const SWITCH_ACTION = stubAbility(
 );
 const SWITCH = stubSupport({ id: "switch", cost: 0, abilities: [SWITCH_ACTION.ref] });
 /** "As an additional cost to change form, exhaust your identity." */
-const shackle = (id: string) =>
+const shackle = (id: string, cost: AbilityCost = { exhaustIdentity: true }) =>
   stubAbility(
     `${id}.constant`,
     def({
       trigger: {
         kind: "constant",
-        rules: [{ kind: "formChangeCost", player: you, cost: { exhaustIdentity: true } }],
+        rules: [{ kind: "formChangeCost", player: you, cost }],
       },
       effects: [],
     }),
   );
 const CUFFED = shackle("cuffs");
 const CHAINED = shackle("chains");
+/** "As an additional cost to change form, exhaust and discard this card." */
+const ROPED = shackle("rope", { exhaustSelf: true, discardSelf: true });
+const ROPE = stubSupport({ id: "rope", cost: 0, abilities: [ROPED.ref] });
 const CUFFS = stubSupport({ id: "cuffs", cost: 0, abilities: [CUFFED.ref] });
 const CHAINS = stubSupport({ id: "chains", cost: 0, abilities: [CHAINED.ref] });
 const VAULT = stubSupport({ id: "vault", cost: 0, abilities: [VAULT_ACTION.ref] });
@@ -299,6 +302,7 @@ const deps: EngineDeps = depsOf(
   SWITCH_ACTION,
   CUFFED,
   CHAINED,
+  ROPED,
   FUEL_RESOURCE,
   SCRAP_ACTION,
   RED,
@@ -323,6 +327,7 @@ const SUPPORTS = [
   SWITCH,
   CUFFS,
   CHAINS,
+  ROPE,
   VAULT,
   RUBY,
   GARNET,
@@ -558,6 +563,8 @@ describe("an either/or cost whose command names no branch", () => {
     });
     expect(refusal(t, use(0))).toMatch(/two costs/);
     expect(done(run(t, use()).state)).toBe(1);
+    // A gem picked for the cost is the player's own answer: the damage is not taken in its place.
+    expect(refusal(t, { ...use(), costChoices: { gem: [ruby.instanceId] } } as Command)).toMatch(/two costs/);
   });
 });
 
@@ -816,6 +823,24 @@ describe("a basic power whose additional cost is a resource", () => {
     expect(mustInstance(covered.state, covered.t.scheme!).threat).toBe(4);
     // With no other ally nothing covers it: no second prompt.
     expect(thwartWith(false).asked).toHaveLength(1);
+    // Nor does the last counter, which pays the ally's own tax: nothing is spent and the counter stays.
+    const t = table(LEAD, false, {
+      scheme: TOLL_SCHEME,
+      alsoScheme: TAX_SCHEME,
+      resource: BURNER,
+      extra: [GRIM, WALL],
+    });
+    const burner = { ...mustInstance(t.state, t.winch), counters: { fuel: 1 } };
+    const fueled = { ...t, state: { ...t.state, instances: { ...t.state.instances, [t.winch]: burner } } };
+    const { payments, state } = run(fueled, {
+      type: "basicThwart",
+      playerId: P1,
+      thwarterInstanceId: t.lead,
+      schemeInstanceId: t.scheme!,
+      payment: [{ ability: { instanceId: t.winch, abilityId: FUEL_RESOURCE.ref.id } }],
+    });
+    expect(payments).toHaveLength(1);
+    expect(mustInstance(state, t.winch).counters).toEqual({ fuel: 1 });
   });
 });
 
@@ -830,6 +855,11 @@ describe("a change of form that exhausts an ally and asks for a resource", () =>
     const t = table(LEASHED, true);
     expect(refusal(t, change([winching(t, t.lead)]))).toMatch(/two costs/);
     expect(legalFor(t, isChange)?.example).toEqual(change([winching(t, t.helper!)]));
+  });
+
+  it("may exhaust and discard the same card for one cost", () => {
+    const t = table(LEAD, false, { extra: [ROPE] });
+    expect(refusal(t, change([]))).toBe("");
   });
 
   it("cannot pay two such costs with one exhaust of the hero", () => {
