@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
-import { pileLandsAt, planLooseMotion, type MotionCard } from "./loose-motion.js";
+import { handLandsAt, pileLandsAt, planLooseMotion, type MotionCard } from "./loose-motion.js";
 import { aimAt, EVENT_HIT_MS, SPEND_MS, spendPose, throwPose, type EventThrow } from "./loose-throw.js";
 
 const p1 = "p1" as PlayerId;
@@ -98,5 +98,13 @@ describe("a card spent as payment", () => {
     expect(spendPose(300, from, pile, false)).toEqual(spendPose(180, from, pile, false));
     expect(spendPose(180, from, pile, true).y).toBe(810);
     expect(spendPose(SPEND_MS, from, pile, false)).toMatchObject({ x: 1300, y: 600, scale: 0.59 });
+  });
+});
+
+describe("the hand's places", () => {
+  it("are empty until the event lands, and the motion lasts until the hand has closed over them", () => {
+    const plan = played(["a", "b"]);
+    expect(handLandsAt(plan.acts, plan.leftHand)).toBe(2590);
+    expect(plan.endAt).toBeGreaterThanOrEqual(2590 + 320);
   });
 });

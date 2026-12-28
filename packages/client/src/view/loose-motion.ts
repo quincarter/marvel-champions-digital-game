@@ -510,11 +510,14 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
   if (releaseAt === 0 && campaign.acts.length + campaign.bursts.length > 0) releaseAt = 1;
 
   if (out.length === 0 && !(input.choicePending && used !== undefined)) return null;
+  // The motion lasts until the hand has closed up.
+  const handLands = handLandsAt(out, leftHand);
+  const closed = handLands === 0 ? 0 : handLands + HAND_CLOSE_MS;
   return {
     acts: out,
     cues: cues.sort((a, b) => a.at - b.at),
     releaseAt,
-    endAt: Math.min(LOOSE_MOTION_CAP_MS, Math.max(special.endAt, ...out.map((each) => each.end))),
+    endAt: Math.min(LOOSE_MOTION_CAP_MS, Math.max(special.endAt, closed, ...out.map((each) => each.end))),
     burst,
     flown,
     leftHand,
@@ -539,6 +542,20 @@ export function campaignStepPlan(changes: readonly CampaignChange[], delay: numb
     holding: null,
     using: null,
   };
+}
+
+/** The hand closes over the places its cards left, in this long, once the last of them has landed. */
+export const HAND_CLOSE_MS = 320;
+
+/** When the last card that left the hand has landed; 0 with none. A card only held up for its target has not. */
+export function handLandsAt(acts: readonly MotionAct[], leftHand: ReadonlySet<InstanceId>): number {
+  let at = 0;
+  for (const act of acts) {
+    if (act.kind === "spend") at = Math.max(at, act.end);
+    else if (act.kind === "throw" && leftHand.has(act.card) && (act.target !== null || act.pile !== null))
+      at = Math.max(at, act.lands ?? act.hit);
+  }
+  return at;
 }
 
 /** When the last card on its way to this pile (null: the encounter discard) lands on it; 0 with none. */

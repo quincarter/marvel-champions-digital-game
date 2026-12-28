@@ -1255,6 +1255,8 @@ export class BoardMotion {
 
   /** Whether this hand card is still in flight from the deck: the hand leaves its slot empty and the ghost fills it. */
   isArriving(instanceId: InstanceId): boolean {
+    // One on its way out, on a table of loose cards, keeps its place empty the same way.
+    if (this.loose.hidesInHand(instanceId)) return true;
     const landsAt = this.#arriving.get(instanceId);
     return landsAt !== undefined && landsAt > this.#scene.time.now && !appSession().settings.reducedMotion;
   }

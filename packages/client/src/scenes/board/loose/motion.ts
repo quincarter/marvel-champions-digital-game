@@ -43,6 +43,8 @@ import { LUNGE_TIMES, lungePose, type LungeKind } from "../../../view/loose-lung
 import { isPhoneBar } from "../../../view/loose-online.js";
 import {
   campaignStepPlan,
+  HAND_CLOSE_MS,
+  handLandsAt,
   pileLandsAt,
   planLooseMotion,
   stillPlan,
@@ -54,7 +56,7 @@ import {
 } from "../../../view/loose-motion.js";
 import type { Place } from "../../../view/loose-motion-special.js";
 import { MotionClock } from "../../../view/motion-clock.js";
-import { clampedProgress, lerp } from "../../../view/motion-math.js";
+import { clampedProgress, cubicBezier, lerp } from "../../../view/motion-math.js";
 import { fitsPictures } from "../../../view/motion-picture-rules.js";
 import { handArrivalsFrom } from "../../../view/travel.js";
 import { holdRenderCheck } from "../../../ui/idle-render.js";
@@ -112,6 +114,7 @@ function cardFacts(game: GameState, before: GameState | null, id: InstanceId): M
   return { role: "other", playerId };
 }
 
+const HAND_CLOSE = cubicBezier(0.3, 0.8, 0.3, 1);
 const centerOf = (rect: Rect): Point => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
 const between = (a: Point, b: Point, t: number): Point => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) });
 const easeOut = (t: number): number => 1 - (1 - t) ** 2;
@@ -156,6 +159,8 @@ export class LooseMotion {
   #unhold: (() => void) | null = null;
   #landing: LooseLanding | null = null;
   #game: GameState | null = null;
+  /** Where the fanned hand's cards lay as this plan landed, for the slide that closes it up. */
+  #stood: BoardFrame["handTurns"] = new Map();
   /** The tilt each moving card had in the fanned hand. */
   #leans = new Map<InstanceId, number>();
   /** Where each card and pile was last drawn, kept for the ones the new table no longer has. */
@@ -310,6 +315,11 @@ export class LooseMotion {
     return burst?.kind === "burst" ? Math.max(0, burst.start - plan!.releaseAt) : 0;
   }
 
+  /** True for a card this motion has taken out of the hand: its place there stays empty until it has landed. */
+  hidesInHand(id: InstanceId): boolean {
+    return this.#plan !== null && !this.#still && this.#plan.leftHand.has(id);
+  }
+
   /** Plans a fresh command's motion, ending whatever still played. `landing` null: nothing is to move. */
   land(events: readonly GameEvent[], game: GameState, landing: LooseLanding | null): LooseMotionPlan | null {
     // An event held up for its target carries on from there.
@@ -424,6 +434,7 @@ export class LooseMotion {
     this.#muted = new Set();
     this.#rects.clear();
     this.#leans.clear();
+    this.#stood = new Map(drawn.frame.handTurns);
     this.#remember(drawn.frame);
     this.#rememberWas(drawn.frame);
     this.#seat = drawn.model?.perspectiveId ?? null;
@@ -480,9 +491,8 @@ export class LooseMotion {
     }
     // A seat left mid-command (a look at a teammate ends) is not drawn again for the sake of holding its numbers.
     if (this.#released || !before || before.perspectiveId !== live.perspectiveId) return this.#withOldPiles(live);
-    const gone = this.#plan.leftHand;
-    // The first pile a card goes to has no place to fly to until it is drawn: see `#withOldPiles`.
-    return gone.size === 0 ? before : { ...before, hand: before.hand.filter((card) => !gone.has(card.instanceId)) };
+    // The cards on their way keep their places, left empty (`hidesInHand`).
+    return before;
   }
 
   /** A discard pile keeps its old top card and count until the card flying to it lands. */
@@ -796,6 +806,7 @@ export class LooseMotion {
     this.#formFactor = formFactor;
     this.#clearDrawn();
     this.#dropStale();
+    this.#closeHand(frame);
     this.#table = [...(this.#scene.children?.list ?? [])];
     this.#cleanDraw = this.clean();
     this.#frame = frame;
@@ -820,6 +831,43 @@ export class LooseMotion {
       return;
     }
     this.#arrange(frame, this.#window);
+  }
+
+  /**
+   * The hand just drawn without the cards that left it holds its old places until they have landed, then slides
+   * together. A tween on each card, so over pictures of the table (`motion-picture.ts`) the hand is drawn live and
+   * waits for the hit with the rest.
+   */
+  #closeHand(frame: BoardFrame): void {
+    const plan = this.#plan;
+    if (!plan || this.#still || plan.leftHand.size === 0) return;
+    const lands = handLandsAt(plan.acts, plan.leftHand);
+    // Built ahead of the hit, the slide's wait is counted from the hit, where its tween is let go.
+    const from = Math.max(this.#clock.at, plan.releaseAt);
+    const done = Math.max(0, from - lands);
+    if (done >= HAND_CLOSE_MS) return;
+    for (const [id, box] of frame.handBoxes ?? []) {
+      const was = this.#stood.get(id);
+      const now = frame.handTurns.get(id);
+      if (!was || !now || plan.leftHand.has(id)) continue;
+      const dx = centerOf(was.rect).x - centerOf(now.rect).x;
+      const dy = centerOf(was.rect).y - centerOf(now.rect).y;
+      const turn = was.angle - now.angle;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(turn) < 0.5) continue;
+      const rest = { x: box.x, y: box.y, angle: box.angle };
+      const place = (share: number): void => {
+        const left = 1 - HAND_CLOSE(share);
+        box.setPosition(rest.x + dx * left, rest.y + dy * left).setAngle(rest.angle + turn * left);
+      };
+      place(done / HAND_CLOSE_MS);
+      this.#scene.tweens.add({
+        targets: box,
+        closed: { from: done / HAND_CLOSE_MS, to: 1 },
+        duration: HAND_CLOSE_MS - done,
+        delay: Math.max(0, lands - from),
+        onUpdate: (_tween: unknown, _target: unknown, _key: unknown, share: number) => place(share),
+      });
+    }
   }
 
   /** Sets out the moving cards by `frame`, the table they are over. */
