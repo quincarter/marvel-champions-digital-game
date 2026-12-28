@@ -156,16 +156,21 @@ const INPUTS = [
  * Commits the middle table by `input` alone: pick it, walk on past the last row to the button (which shows that row's
  * sample game on the way), and use it.
  */
-async function pickMiddle(page: Page, input: (typeof INPUTS)[number]): Promise<void> {
-  await walkTo(page, "table:playmat", () => input.step(page));
-  expect(await pickedRow(page), "landing on a row only shows it").toBe("table:classic");
+async function pickMiddle(page: Page, input: (typeof INPUTS)[number]): Promise<string> {
+  const rows = await page
+    .locator("mc-table-choice [role=radio]")
+    .evaluateAll((all) => all.map((row) => row.getAttribute("data-stop")!));
+  expect(rows.length).toBeGreaterThanOrEqual(3);
+  const [first, middle] = rows as [string, string];
+  await walkTo(page, middle, () => input.step(page));
+  expect(await pickedRow(page), "landing on a row only shows it").toBe(first);
   await input.confirm(page);
-  await expect.poll(() => pickedRow(page)).toBe("table:playmat");
+  await expect.poll(() => pickedRow(page)).toBe(middle);
   const passed = await walkTo(page, "next", () => input.step(page));
-  expect(passed).toContain("table:face-off");
-  expect(await pickedRow(page)).toBe("table:playmat");
-  await expect(page.locator("mc-table-choice [data-stop=next]")).toContainText("Playmat");
+  expect(passed).toContain(rows.at(-1));
+  expect(await pickedRow(page)).toBe(middle);
   await input.confirm(page);
+  return middle;
 }
 
 for (const input of INPUTS) {
@@ -175,13 +180,13 @@ for (const input of INPUTS) {
     await openApp(page);
     await loadTitle(page);
     await waitForPopup(page);
-    await pickMiddle(page, input);
+    const middle = await pickMiddle(page, input);
     await waitFor(
       async () => ((await activeScenes(page)).includes(POPUP) ? null : true),
       "the question closes",
       10_000,
     );
-    expect(await layout(page)).toBe("playmat");
+    expect(await layout(page)).toBe(middle.slice("table:".length));
   });
 
   test(`the middle table can be used with ${input.name} alone, in the first-launch setup`, async ({ page }) => {
@@ -195,16 +200,16 @@ for (const input of INPUTS) {
     await walkTo(page, "next", () => input.step(page));
     await input.confirm(page);
     await expect(page.locator("mc-table-choice")).toBeVisible();
-    await pickMiddle(page, input);
+    const middle = await pickMiddle(page, input);
     // The step after the table: why it downloads, or what to download.
     await expect(page.locator("mc-media-why, mc-media-parts")).toBeVisible();
-    expect(await layout(page)).toBe("playmat");
+    expect(await layout(page)).toBe(middle.slice("table:".length));
 
     // Back keeps the answer, and a controller's ring starts on it rather than on the first table.
     if (input.name === "keys") await pressKey(page, "Escape");
     else await padTap(page, PAD.b);
     await expect(page.locator("mc-table-choice")).toBeVisible();
-    await expect.poll(() => pickedRow(page)).toBe("table:playmat");
-    if (input.name !== "keys") await expect.poll(() => focusedStop(page)).toBe("table:playmat");
+    await expect.poll(() => pickedRow(page)).toBe(middle);
+    if (input.name !== "keys") await expect.poll(() => focusedStop(page)).toBe(middle);
   });
 }

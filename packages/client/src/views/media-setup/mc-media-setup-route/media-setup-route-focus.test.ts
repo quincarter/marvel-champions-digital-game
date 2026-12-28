@@ -25,7 +25,7 @@ describe("media setup focus handlers", () => {
   it("starts a step on the control it names, else on its first", () => {
     const element = (named: boolean) => ({ hasAttribute: (name: string) => named && name === "data-first-stop" });
     const stop = (id: string, named = false) => ({ id, element: element(named) as unknown as Element });
-    expect(firstStopOf([stop("table:classic"), stop("table:playmat", true), stop("next")])).toBe("table:playmat");
+    expect(firstStopOf([stop("table:one"), stop("table:two", true), stop("next")])).toBe("table:two");
     expect(firstStopOf([stop("en"), stop("next")])).toBe("en");
     expect(firstStopOf([])).toBeUndefined();
   });

@@ -15,6 +15,7 @@ import {
 import { MediaDownloadStore } from "../../../../shared/stores/media-download.store.js";
 import type { McMediaSetupPage, MediaSetupExit } from "../McMediaSetupPage.js";
 import "../mc-media-setup-page.js";
+import { TABLE_LAYOUTS } from "../../../../table-layouts/index.js";
 import { TABLE_ASKED_KEY } from "../../../../view/table-choice.js";
 import { layoutChoicesOf } from "../../../../view/table-view-model.js";
 
@@ -714,14 +715,15 @@ describe("mc-media-setup-page: Choose your table", () => {
     await settle(page);
     inside(page, "[data-stop=next]").click();
     await settle(page);
-    inside(page, "[data-stop='table:playmat']").click();
+    const middle = `table:${TABLE_LAYOUTS[1]!.id}`;
+    inside(page, `[data-stop='${middle}']`).click();
     await settle(page);
     inside(page, "[data-stop=next]").dispatchEvent(new CustomEvent("mc-press"));
     await settle(page);
     expect(step(page).localName).toBe("mc-media-parts");
     expect(page.goBack()).toBe(true);
     await settle(page);
-    expect(inside(page, "[role=radio][aria-checked=true]").dataset.stop).toBe("table:playmat");
-    expect(inside(page, "[data-first-stop]").dataset.stop).toBe("table:playmat");
+    expect(inside(page, "[role=radio][aria-checked=true]").dataset.stop).toBe(middle);
+    expect(inside(page, "[data-first-stop]").dataset.stop).toBe(middle);
   });
 });
