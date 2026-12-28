@@ -384,7 +384,10 @@ export const MTS_PROVENANCE: readonly CardProvenance[] = [
     cardId: cardId("21114a"),
     cardSetCode: "thanos",
     marvelcdbCodes: ["21114a", "21114b", "21115a", "21115b"],
-    corrections: [],
+    corrections: [
+      "21115a: MarvelCDB has the texts of Balance the Scales' two sides the wrong way round (issue #1678). [evidence: card scans (assets/card-art/bundles/cards/21115.png is 2A, 21115b.png is 2B), read 2026-12-27]",
+      "21115b: The other side of 21115a's swap (issue #1678). [evidence: card scans (assets/card-art/bundles/cards/21115.png is 2A, 21115b.png is 2B), read 2026-12-27]",
+    ],
   },
   { cardId: cardId("21116"), cardSetCode: "thanos", marvelcdbCodes: ["21116"], corrections: [] },
   { cardId: cardId("21117"), cardSetCode: "thanos", marvelcdbCodes: ["21117"], corrections: [] },

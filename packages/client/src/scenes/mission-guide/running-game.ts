@@ -1,19 +1,36 @@
 /** What the Mission guide (issue #1678) opens on over a running game: Pause and the setup screen both ask here. */
 import type { Scenario } from "@mc/content";
+import { activeTeamOf, teamOf, type GameState } from "@mc/engine";
 import { packScenarioRecords } from "@mc/mod-sdk/game";
 import { gameScenarios } from "../../content/game-deps.js";
+import type { SessionConfig } from "../../engine/host.js";
 import { appSession } from "../../session.js";
 import { balancedTogglesIn } from "../../view/mission-guide.js";
 import { toldBattleOf, type ToldBattle } from "../../view/mission-told-model.js";
+import { devicePlayers } from "../device-players.js";
 import { missionStageIdsOf, type MissionGuideData } from "./page-model.js";
+
+/**
+ * The scenario this device plays against. A Competitive game's config names the registration team's, but the teams trade
+ * scenarios (MC56 p. 14): each faces the other's leader. One device with both teams (no room, or a
+ * host who goes on without it) has the team that is active, as the board does.
+ */
+function facedScenarioId(config: SessionConfig, game: GameState | null): string {
+  if (!config.competitive || !game) return config.scenarioId;
+  const [seat] = devicePlayers();
+  const team = seat ? teamOf(game, seat) : activeTeamOf(game);
+  const [registration, resistance] = config.competitive.teams;
+  return (team?.side === "resistance" ? registration : resistance).leaderScenarioId;
+}
 
 /** The running game's scenario, a pack's own first; null when it is not one the game knows. */
 export function runningScenario(): Scenario | null {
-  const { config } = appSession().store.state;
+  const { config, game } = appSession().store.state;
   if (!config?.scenarioId) return null;
+  const scenarioId = facedScenarioId(config, game);
   return (
     [...packScenarioRecords(config.packs ?? []), ...gameScenarios()].find(
-      (candidate) => (candidate.id as string) === config.scenarioId,
+      (candidate) => (candidate.id as string) === scenarioId,
     ) ?? null
   );
 }
@@ -29,10 +46,11 @@ export function missionGuideNow(): MissionGuideData | null {
     config.villainSetId ?? (options && options.keyedBy !== "card" ? (options.defaultSetId as string) : undefined);
   const mainSchemeStageIds = missionStageIdsOf(config, game, scenario);
   return {
-    scenarioId: config.scenarioId,
+    scenarioId: facedScenarioId(config, game),
     campaignId: config.campaign?.campaignId ?? null,
     players: config.players.length,
     overBattle: true,
+    ...(config.competitive ? { way: "competitive" as const } : config.epic ? { way: "epic" as const } : {}),
     modes: config.campaign?.modes ?? config.modes ?? (config.difficulty === "expert" ? { expert: true } : {}),
     ...(config.campaign
       ? {

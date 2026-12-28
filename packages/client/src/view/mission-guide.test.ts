@@ -28,7 +28,7 @@ const textOf = (sections: readonly BookSection[], title: string): readonly strin
 
 const EVERY_MISSION = CAMPAIGNS.flatMap((id) => scenariosOf(definition(id)).map((scenario) => [id, scenario] as const));
 
-const MAPPED = [...MISSION_PAGES.keys()];
+const MAPPED = [...MISSION_PAGES].flatMap(([scenario, pages]) => (pages.campaignId ? [scenario] : []));
 /** A community campaign that plays a box's scenario, with steps of its own. */
 const community = (scenarioId: string): CampaignDefinition => {
   const step = (id: string, text: string) => ({ id, text });
@@ -65,7 +65,7 @@ async function guideWith(
 }
 
 const boxStepsOf = (scenarioId: string): readonly string[] => {
-  const campaign = definition(MISSION_PAGES.get(scenarioId)!.campaignId);
+  const campaign = definition(MISSION_PAGES.get(scenarioId)!.campaignId!);
   const node = campaign.graph.nodes.find(
     (each) => each.scenario.kind === "fixed" && (each.scenario.scenarioId as string) === scenarioId,
   )!;
@@ -95,6 +95,30 @@ describe("the mission guide", () => {
     const quotes = shown.flatMap((section) => section.blocks.filter((block) => block.kind === "quote"));
     expect(quotes).toHaveLength(1);
     expect(textOf(shown, "Campaign setup")[0]).toBe(quotes[0]!.text);
+  });
+
+  test("reads a Competitive game its own rules, not the co-op ones (MC56 p. 16, MC57 p. 13)", async () => {
+    for (const scenario of ["registration-iron-man", "resistance-vision"]) {
+      const words = textOf(await guideWith(scenario, { way: "competitive" }), "This mission").join(" ");
+      expect(words, scenario).toContain("refer to the players on the team you are playing against");
+      expect(words, scenario).toContain("TIE-BREAK CONDITIONS");
+      if (scenario === "registration-iron-man")
+        expect(words).toContain("COMPETITIVE MODE QUICK REFERENCE GUIDE: ROUND STRUCTURE");
+      expect(words, scenario).toContain("Obligations are still shuffled into the encounter deck");
+      expect(words, scenario).not.toMatch(/© MARVEL|scenario pack!/);
+      expect(words, scenario).not.toContain("cannot be resolved");
+    }
+  });
+
+  test("tells another campaign's story over the book's, and any story when the book did not load", async () => {
+    const story = [{ kind: "paragraph" as const, text: "Their own story." }];
+    const theirs = textOf(await guideWith("enchantress", { story, storyFirst: true }), "This mission");
+    expect(theirs[0]).toBe("Their own story.");
+    expect(theirs.length).toBeGreaterThan(1);
+    const without = async (loading: boolean) =>
+      textOf(await guideWith("enchantress", { story, book: null, loading }), "This mission");
+    expect(await without(true)).toEqual([]);
+    expect(await without(false)).toEqual(["Their own story."]);
   });
 
   test("tells the story it is given only where the scenario has no pages", async () => {
@@ -196,7 +220,7 @@ describe("the mission guide", () => {
 
   test("covers every scenario of every campaign", () => {
     const paged = EVERY_MISSION.filter(([id]) => id !== "mojo").map(([, scenario]) => scenario);
-    expect([...MISSION_PAGES.keys()].sort()).toEqual([...paged].sort());
+    expect([...MAPPED].sort()).toEqual([...paged].sort());
   });
 
   test.each(EVERY_MISSION)("%s: %s has its setup and its win, in the right lists", async (id, scenario) => {
@@ -231,6 +255,57 @@ describe("the mission guide", () => {
     const rules = textOf(await guide("mts", "tower-defense"), "This mission");
     expect(rules[0]).toMatch(/^Ebony Maw failed to capture the Power Stone/);
     expect(rules).toContain("TWO VILLAINS");
+  });
+
+  test("a scenario pack's scenario has its insert's story and rules, corrected (MC55 pp. 6-23)", async () => {
+    const enchantress = textOf(await guide(null, "enchantress"), "This mission");
+    expect(enchantress[0]).toMatch(/^Loki, God of Lies, approaches Amora/);
+    expect(enchantress).toContain("ENCHANTMENT ATTACHMENTS");
+    const loki = textOf(await guide(null, "god-of-lies"), "This mission");
+    expect(loki[0]).toMatch(/^While Enchantress is entangled/);
+    expect(loki.some((text) => /To play in Single Group Mode, follow standard setup/.test(text))).toBe(true);
+    expect(loki.filter((text) => text.includes("(RRG v1.8 errata.)"))).toHaveLength(1);
+    // Every rule under its own heading, and only those of the way it is played (p. 9).
+    const headings = async (way?: "epic") =>
+      (await guideWith("god-of-lies", way ? { way } : {}))[0]!.blocks.flatMap((block) =>
+        block.kind === "heading" ? [block.text] : [],
+      );
+    const both = [
+      "RULES FOR BOTH MODES: LOKI, GOD OF LIES AND WORLDS COLLIDE",
+      "SHATTER COUNTERS",
+      "SHATTERING THE ILLUSION",
+      "SWAPPING AVATARS OF LOKI",
+      "TRACKING DAMAGE ON LOKI, GOD OF LIES",
+      "TRACKING THREAT ON WORLDS COLLIDE",
+      "GOD OF LIES SCENARIO",
+    ];
+    expect(await headings()).toEqual(["SINGLE GROUP MODE: SETUP", "GROUP PODS", ...both]);
+    expect(await headings("epic")).toEqual([
+      "EPIC MULTIPLAYER MODE",
+      "SETUP",
+      "PLAYING IN SEPARATE GAME AREAS",
+      "GROUP PODS",
+      "EVENT ORGANIZER",
+      "TIME LIMIT",
+      "THE MANGOG AND DOOR BETWEEN WORLDS",
+      "SYNERGY ENVIRONMENTS AND CROSS-GROUP COMMUNICATION",
+      ...both,
+    ]);
+  });
+
+  test("a leader's scenario has only its own half of the page it shares (MC56 p. 7)", async () => {
+    const marvel = textOf(await guide(null, "registration-captain-marvel"), "This mission");
+    expect(marvel[0]).toMatch(/^As a S\.H\.I\.E\.L\.D\. member/);
+    expect(marvel.join(" ")).not.toContain("Iron Man");
+    // Its decks are the ready-made scenario's, which a custom or blind game does not play; then the co-op rules (p. 6).
+    expect(marvel[1]).toBe("PRECONSTRUCTED SCENARIO");
+    expect(marvel[2]).toBe("Leader Deck: Captain Marvel (I), Captain Marvel (II)");
+    expect(marvel).toContain("PLAYING A CUSTOM SCENARIO COOPERATIVELY (OR SOLO)");
+    expect(marvel).toContain("Any rule or ability that refers to “the enemy team” refers to the players.");
+    expect(marvel.join(" ")).not.toContain("COMPETITIVELY");
+    const iron = textOf(await guide(null, "registration-iron-man"), "This mission");
+    expect(iron[0]).toMatch(/^Iron Man was horrified/);
+    expect(iron.join(" ")).not.toContain("Captain Marvel");
   });
 
   test("a scenario played on its own has no campaign parts", async () => {

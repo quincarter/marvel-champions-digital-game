@@ -12,6 +12,7 @@
  * far too much for every web, desktop and mobile build to carry. A link opens the repo's own copy on GitHub, which
  * shows a PDF in the browser; `books.test.ts` fails if a link names a file the repo doesn't have.
  */
+import { cardTextDisplay } from "../view/card-text-display.js";
 import {
   parseBook,
   parseBookPages,
@@ -164,16 +165,20 @@ export const BOOKS: readonly BookSpec[] = [
     "mc50_agents_of_shield_campaign_log.pdf",
     "aos",
   ),
+  // Trickster Takeover and Synthezoid Smackdown are scenario packs: no campaign, so no log sheet, no Saga volume and no
+  // all-art pages.
+  campaign("MC55", "Trickster Takeover", "mc55_trickster_takeover.md", "mc55_rulebook-web.pdf", null),
   // Civil War has no campaign mode (MC56 p. 3), so no log sheet and no Saga volume.
   campaign("MC56", "Civil War", "mc56_civil_war.md", "mc56_rulebook-web_1.pdf", null, undefined, "civil_war"),
+  campaign("MC57", "Synthezoid Smackdown", "mc57_synthezoid_smackdown.md", "mc57_rulebook-web.pdf", null),
   campaign("MC60", "Fear No Evil", "mc60_fear_no_evil.md", "mc60_rulebook-web.pdf", "mc60_campaign_log.pdf", "fne"),
   campaign("MC65", "Shadowland", "mc65_shadowland.md", "mc65_rulebook-web.pdf", null, "shadowland"),
 ];
 
 /**
- * The Rules Reference's errata to the campaign rulebooks (RRG v1.8 pp. 66-67) that the printed pages do not have. Official
- * errata outranks the printed text, so a reader sees the corrected sentence, marked as such. Not listed: the corrections
- * to MC16 p. 18 and MC27 p. 17, which the transcriptions already have, and MC55's, which is not in Rulebooks.
+ * The Rules Reference's errata to the campaign rulebooks (RRG v1.8 pp. 66-67 and 70) that the printed pages do not have.
+ * Official errata outranks the printed text, so a reader sees the corrected sentence, marked as such. Not listed: the
+ * corrections to MC16 p. 18 and MC27 p. 17, which the transcriptions already have.
  */
 const RULEBOOK_ERRATA: readonly { readonly source: string; readonly printed: string; readonly now: string }[] = [
   {
@@ -193,6 +198,13 @@ const RULEBOOK_ERRATA: readonly { readonly source: string; readonly printed: str
     source: "docs/campaign-modes/markdown/mc27_sinister_motives.md",
     printed: "During step 13 of game setup, each player may take 1 additional mulligan.",
     now: "During the Resolve Mulligans step of game setup, each player may take 1 additional mulligan. (RRG v1.8 errata.)",
+  },
+  {
+    // MC55 p. 19, Swapping Avatars of Loki, paragraph 1.
+    source: "docs/campaign-modes/markdown/mc55_trickster_takeover.md",
+    printed:
+      "When a card effect instructs the players to “swap an Avatar of Loki villain with a random set-aside Avatar of Loki villain,” they should replace the Avatar of Loki villain in play with one of the other set-aside versions of the Avatar of Loki villain.",
+    now: "When a card effect instructs the players to swap an Avatar of Loki villain or Fading Figment with a random set-aside Avatar of Loki villain, they should replace the villain in play with one of the other set-aside versions of the Avatar of Loki villain. (RRG v1.8 errata.)",
   },
 ];
 
@@ -223,12 +235,22 @@ export const hasBookText = (book: BookSpec): boolean => loaderFor(book.source) !
 
 const parsed = new Map<string, Promise<readonly BookSection[]>>();
 
+/** Icon tokens (`[per_hero]`) as words, as every reader shows them. */
+const wordedSection = ({ title, blocks }: BookSection): BookSection => ({
+  title: cardTextDisplay(title),
+  blocks: blocks.map((block) =>
+    block.kind === "illustration" ? block : { ...block, text: cardTextDisplay(block.text) },
+  ),
+});
+
 /** A book's sections, fetched and parsed once per session. */
 export function loadBook(book: BookSpec): Promise<readonly BookSection[]> {
   let sections = parsed.get(book.id);
   if (!sections) {
     const load = loaderFor(book.source);
-    sections = load ? load().then((markdown) => parseBook(markdown, book.parse)) : Promise.resolve([]);
+    sections = load
+      ? load().then((markdown) => parseBook(markdown, book.parse).map(wordedSection))
+      : Promise.resolve([]);
     sections.catch(() => parsed.delete(book.id));
     parsed.set(book.id, sections);
   }

@@ -7,6 +7,8 @@ import { openApp } from "./wave6-helpers-b.js";
  * mulligan, and Pause's Mission guide row. Back leaves setup as it was.
  */
 
+/** Ultron's box has no rulebook here, so a one-off game's guide is its main scheme alone. */
+const ULTRON = "screen=setup-deal&scenario=ultron&deck=core-spider-man-justice&seed=11";
 const SETUP = "screen=setup-deal&scenario=tower-defense&deck=core-spider-man-justice&seed=11";
 
 interface Rect {
@@ -96,4 +98,63 @@ test("GUIDE opens the Mission guide over a decision and at the mulligan, and so 
   await closeGuide(page);
   expect(await activeScenes(page)).toContain("SetupDeal");
   expect(errors).toEqual([]);
+});
+
+test("a guide with one section opens on its words, not on a list of one row", async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const phone = info.project.name === "phone";
+  const errors = trackPageErrors(page);
+  await openApp(page, ULTRON, { landing: "SetupDeal" });
+  await waitFor(async () => ((await rectOf(page, "guide")) ? true : null), "GUIDE is on the bar", 60_000);
+  await settle(page);
+
+  await press(page, phone, "guide");
+  await expect(guide(page)).toBeVisible({ timeout: 20_000 });
+  await expect(guide(page).getByText("Put the Ultron Drones environment into play")).toBeInViewport();
+  if (phone) {
+    await expect(guide(page).locator('[data-stop^="toc:"]')).toHaveCount(0);
+    await expect(guide(page).locator('[data-stop="contents"]')).toHaveCount(0);
+  }
+  // One press of Back is enough, by the button and by the keyboard.
+  await closeGuide(page);
+  await press(page, phone, "guide");
+  await expect(guide(page)).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press("Escape");
+  await expect(guide(page)).toHaveCount(0);
+  expect(await activeScenes(page)).toContain("SetupDeal");
+  expect(errors).toEqual([]);
+});
+
+test("on a phone, a swipe over the text that lifts over the PDF button opens nothing", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "a phone has the button right over the text");
+  test.setTimeout(120_000);
+  // Without its rulebook the guide has one section, and the text holds the PDF button.
+  await page.route(/mc55_trickster_takeover/, (route) => route.abort());
+  await openApp(page, "screen=setup-deal&scenario=enchantress&deck=core-spider-man-justice&seed=11", {
+    landing: "SetupDeal",
+  });
+  await waitFor(async () => ((await rectOf(page, "guide")) ? true : null), "GUIDE is on the bar", 60_000);
+  await settle(page);
+  await press(page, true, "guide");
+  const pdf = guide(page).locator('[data-stop^="pdf:"]');
+  await expect(pdf).toBeVisible({ timeout: 20_000 });
+
+  const opened: string[] = [];
+  page.context().on("page", (popup) => opened.push(popup.url()));
+  const box = (await pdf.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const steps = 10;
+  const cdp = await page.context().newCDPSession(page);
+  const at = (i: number) => [{ x, y: y + 250 - (250 * i) / steps, id: 1 }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+  for (let i = 1; i <= steps; i++)
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(i) });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+  await page.waitForTimeout(600);
+  expect(opened).toEqual([]);
+  // The same button does answer a tap, so the swipe was over a live control.
+  await page.touchscreen.tap(x, y);
+  await expect.poll(() => opened.length).toBe(1);
 });

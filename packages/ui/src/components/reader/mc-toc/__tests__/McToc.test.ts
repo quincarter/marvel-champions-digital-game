@@ -34,6 +34,14 @@ describe("mc-toc", () => {
     expect(heard).toHaveBeenCalledWith("toc:0");
   });
 
+  it("ends each row in an arrow only where a row opens a page of its own", async () => {
+    const el = await toc((t) => (t.rows = [{ key: "toc:0", title: "Cover" }]));
+    expect(el.shadowRoot!.querySelector(".opens")).toBeNull();
+    el.opens = true;
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector(".opens")!.textContent).toBe("▸");
+  });
+
   it("says why it is empty when it has a message", async () => {
     const el = await toc((t) => (t.empty = "Nothing matches."));
     expect(el.shadowRoot!.querySelector("mc-empty-state")!.getAttribute("message")).toBe("Nothing matches.");
