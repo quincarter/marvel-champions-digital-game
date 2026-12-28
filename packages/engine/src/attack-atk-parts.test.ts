@@ -1,7 +1,7 @@
 /**
- * `attackResolved.atkParts` and `schemeResolved.schParts`: what an enemy's ATK or SCH was made of, for the log that adds an attack up ("Rhino attack 2,
- * Charge +3", #659). It is told only when the base and the modifiers add up to the ATK the attack used, so a log never
- * shows a sum that is wrong. The attack itself reads none of it.
+ * `attackResolved.atkParts` and `schemeResolved.schParts`: what an enemy's ATK or SCH was made of, for the log that adds
+ * an attack up ("Rhino attack 2, Charge +3", #659). It is told only when the base and the modifiers add up to the ATK
+ * the attack used, so a log never shows a sum that is wrong. The attack itself reads none of it.
  */
 import { flat } from "@mc/content";
 import { describe, expect, it } from "vitest";
@@ -170,5 +170,12 @@ describe("schemeResolved.schParts", () => {
         ],
       },
     });
+  });
+
+  it("is followed by the threat it placed, with what the scheme then holds", () => {
+    const { events } = activated("schemePlus2");
+    const placed = events.filter((event) => event.type === "threatPlaced").at(-1);
+    expect(placed).toMatchObject({ amount: 3, total: 3 });
+    expect(placed?.target).toBeGreaterThan(0);
   });
 });

@@ -69,9 +69,9 @@ export interface TableLogWords {
   readonly empty: string;
   /** Shown when a filter keeps nothing. */
   readonly emptyFilter: string;
-  /** The chip while reading back: "▼ {count} newer · latest". */
+  /** The chip while reading back: "▲ {count} newer · latest". */
   readonly newer: string;
-  /** The chip when nothing is below the view: "▼ latest". */
+  /** The chip when nothing is above the view: "▲ latest". */
   readonly latest: string;
   readonly undo: string;
   readonly filters: Readonly<Record<TableLogFilter, string>>;

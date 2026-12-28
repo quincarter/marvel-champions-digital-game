@@ -5,12 +5,12 @@
  * inside its own panel.
  *
  * The DOM does the list: native scrolling (a wheel, a trackpad, a finger drag), the browser skipping lines far from the
- * view, and following the newest line while the reader is at the bottom. What stays here is what the scene needs of
+ * view, and following the newest line while the reader is at its end of the log. What stays here is what the scene needs of
  * it: the panel's ground, the close button's glyph (`dom/control-glyphs.ts`), the close button's rect for the focus
  * route, the right stick's scroll and the focus ring round the panel (drawn in the DOM, since a Phaser ring would sit
  * under it).
  *
- * The tables of loose cards (Playmat and Face-off, #659) show the same log as rows of pictures and amounts, in
+ * The tables of loose cards (#659) show the same log as rows of pictures and amounts, in
  * `mc-table-log` (`LogPanelOptions.table`). Both elements scroll, follow, mark and close the same way, so everything
  * here but handing over the lines is shared.
  */
@@ -174,7 +174,7 @@ export class LogPanel {
     this.#region?.setHidden(true);
   }
 
-  /** The right stick while the log has focus: `dy` pixels (positive scrolls toward the newest line). */
+  /** The right stick while the log has focus: `dy` pixels, positive down the panel. */
   onPadScroll(dy: number): void {
     if (!this.#rect) return;
     this.#region?.element.scroller?.scrollBy({ top: dy });
@@ -221,7 +221,7 @@ export class LogPanel {
     return this.#rect !== null && (this.#region?.element.moveCue(step) ?? false);
   }
 
-  /** Down to the newest line if the chip is showing; false if not. */
+  /** To the newest line if the chip is showing; false if not. */
   jumpToLatest(): boolean {
     return this.#rect !== null && (this.#region?.element.jumpToLatest() ?? false);
   }

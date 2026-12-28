@@ -31,6 +31,7 @@
 
 import type { Adjustment, Command } from "./commands.js";
 import { emit, pushFrames, updateInstance, type Ctx } from "./ctx.js";
+import { putThreat } from "./put-threat.js";
 import {
   addCounters,
   discardFromHand,
@@ -213,8 +214,7 @@ function adjustDamage(ctx: Ctx, id: InstanceId, amount: number, command: AdjustC
  */
 function adjustThreat(ctx: Ctx, id: InstanceId, amount: number, command: AdjustCommand): EngineError | null {
   if (amount > 0) {
-    updateInstance(ctx, id, (i) => ({ ...i, threat: i.threat + amount }));
-    emit(ctx, { type: "threatPlaced", schemeInstanceId: id, amount, sourceInstanceId: null });
+    putThreat(ctx, id, amount, null);
     if (mainSchemeStateOf(ctx.state, id)) checkOneMainScheme(ctx, id);
     return null;
   }

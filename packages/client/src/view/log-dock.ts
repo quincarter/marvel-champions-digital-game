@@ -81,12 +81,13 @@ export interface ShownBeat {
 export const shownBeatsOf = (beats: readonly ShownBeat[], facedownPending: boolean): readonly ShownBeat[] =>
   facedownPending ? beats.slice(0, -1) : beats;
 
-/** An attack's line without what came of it while what prevented some of it is still to be shown. */
+/** An attack's or scheme's line without what came of it while what tells it is still to be shown. */
 function withoutComing(line: LogEntry, shown: readonly LogEntry[], coming: readonly LogEntry[]): LogEntry {
   const { facts } = line;
-  if (!facts || facts.role?.is !== "attack" || !facts.role.came) return line;
+  if (!facts || (facts.role?.is !== "attack" && facts.role?.is !== "scheme") || !facts.role.came) return line;
+  const teller = facts.role.is === "attack" ? "prevented" : "threat";
   const waits = coming.some(
-    (each) => each.facts?.of === facts.of && each.facts?.role?.is === "prevented" && !shown.includes(each),
+    (each) => each.facts?.of === facts.of && each.facts?.role?.is === teller && !shown.includes(each),
   );
   if (!waits) return line;
   const { came: _came, ...role } = facts.role;

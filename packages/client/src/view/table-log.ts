@@ -318,24 +318,20 @@ function shown(draft: Draft, undo: number | null): LogRow {
 }
 
 const NO_UNDO: ReadonlyMap<string, number> = new Map();
-let last: {
-  readonly lines: readonly LogEntry[];
-  readonly undo: string;
-  readonly wording: string;
-  readonly groups: readonly LogRowGroup[];
-} | null = null;
+const answers = new WeakMap<readonly LogEntry[], { readonly key: string; readonly groups: readonly LogRowGroup[] }>();
 
 /**
- * The log's rows under their headings, the newest of both on top, as drawn. `undoLines` says where a move began (`undoLinesOf`): the row that
- * tells that line gets the "Go back to here" button. The last answer is kept, as the table asks on every draw.
+ * The log's rows under their headings, the newest of both on top, as drawn. `undoLines` says where a move began
+ * (`undoLinesOf`): the row that tells that line gets the "Go back to here" button. The last answer for a list of lines
+ * is kept, as the table asks on every draw.
  */
 export function tableLogOf(
   log: Pick<LogState, "lines">,
   undoLines: ReadonlyMap<string, number> = NO_UNDO,
 ): readonly LogRowGroup[] {
-  const undo = JSON.stringify([...undoLines]);
-  const wording = wordingKey(wordingNow());
-  if (last && last.lines === log.lines && last.undo === undo && last.wording === wording) return last.groups;
+  const key = JSON.stringify([wordingKey(wordingNow()), ...undoLines]);
+  const last = answers.get(log.lines);
+  if (last?.key === key) return last.groups;
   const groups: { id: string; heading: string; rows: LogRow[] }[] = [];
   for (const draft of draftsOf(log.lines)) {
     // Two moves told by one row: back to before the first. A heading's own point (an End turn) is for a row that has none.
@@ -352,7 +348,7 @@ export function tableLogOf(
     rows: group.rows.reverse(),
     heading: plain(group.heading),
   }));
-  last = { lines: log.lines, undo, wording, groups: answer };
+  answers.set(log.lines, { key, groups: answer });
   return answer;
 }
 

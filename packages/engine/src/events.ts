@@ -1170,6 +1170,12 @@ export type GameEvent =
       readonly sourceInstanceId: InstanceId | null;
       /** The threat the scheme entered play with, not a placement (`TriggerEvent placeThreat.entering`). */
       readonly entering?: true;
+      /**
+       * The scheme's threat just after, and a main scheme's target threat then. Absent on events from older logs.
+       * Informational only (the game log); nothing in the engine reads them back.
+       */
+      readonly total?: number;
+      readonly target?: number;
     }
   | {
       readonly type: "threatRemoved";

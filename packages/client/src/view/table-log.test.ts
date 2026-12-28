@@ -76,6 +76,36 @@ const rowsOf = (log: Pick<LogState, "lines">): readonly LogRow[] =>
 const sumText = (row: LogRow | undefined): readonly string[] =>
   row?.sum ? [...row.sum.rows, row.sum.total].map((line) => `${line.label} ${line.value}`) : [];
 
+it("names the hero of every turn when one person plays them all", async () => {
+  const store = new SessionStore(new LocalEngineHost());
+  await store.start({
+    scenarioId: "rhino",
+    difficulty: "standard",
+    players: [{ starterDeckId: "core-black-panther-protection" }, { starterDeckId: "core-she-hulk-aggression" }],
+    seed: 2026,
+  });
+  let log = emptyLog();
+  for (let step = 0; step < 30 && store.state.game!.round === 1; step++) {
+    // The board reads the log as the seat that acts.
+    const { lastEvents, game, perspectiveId, legal } = store.state;
+    log = appendEvents(log, lastEvents, game!, perspectiveId, POOL_DEPS);
+    if (legal!.actions.kind === "choice") {
+      const { choice } = legal!.actions;
+      await store.resolveChoice(choice.options.slice(0, choice.minSelections).map((option) => option.optionId));
+    } else if (legal!.actions.kind === "turn") {
+      const of = (kind: string) =>
+        legal!.actions.kind === "turn" && legal!.actions.legal.find((e) => e.action.kind === kind);
+      const flip = game!.players.find((p) => p.playerId === perspectiveId)!.identity.form === "alterEgo";
+      await store.dispatch(((flip && of("changeForm")) || of("endTurn") || undefined)!.example);
+    }
+  }
+  const headings = tableLogOf(log).map((group) => group.heading);
+  expect(headings).toEqual(
+    expect.arrayContaining(["Round 1: Black Panther (T'Challa)'s turn", "Round 1: She-Hulk's turn"]),
+  );
+  expect(headings).not.toContain("Round 1: your turn");
+});
+
 it("shows each point of damage and threat once, and only sums that add up", async () => {
   const { logs, dealt } = await played("klaw", ["core-black-panther-protection", "core-she-hulk-aggression"]);
   const rows = rowsOf(logs.at(-1)!);
@@ -247,6 +277,41 @@ describe("a line read from the events around it", () => {
     const healed = { type: "damageHealed", targetInstanceId: unseen, amount: 1 };
     const [hidden] = rowsOf(after(emptyLog(), healed));
     expect(hidden).toMatchObject({ picture: null });
+  });
+
+  it("says whom an attack was made on when its damage goes to another character", () => {
+    const [villain, scheme] = [state.villains[0]!.instanceId, state.mainScheme.instanceId];
+    const [row] = rowsOf(
+      after(emptyLog(), {
+        type: "attackResolved",
+        enemyInstanceId: villain,
+        targetInstanceId: state.players[0]!.identity.instanceId,
+        damageTo: scheme,
+        baseAtk: 2,
+        boostIcons: 0,
+        defenseReduction: 0,
+        damageDealt: 2,
+      }),
+    );
+    expect(row?.text).toBe("Rhino hit The Break-In! instead of you");
+  });
+
+  it("says when threat was the only option left, and for which card", () => {
+    const [villain, scheme] = [state.villains[0]!.instanceId, state.mainScheme.instanceId];
+    const placed = {
+      type: "threatPlaced",
+      schemeInstanceId: scheme,
+      sourceInstanceId: null,
+      amount: 2,
+      total: 5,
+      target: 7,
+    };
+    const only = { type: "optionChosen", onlyOption: true };
+    const chosen = { type: "targetChosen", instanceIds: [villain] };
+    expect(rowsOf(after(emptyLog(), chosen, only, placed)).at(-1)?.text).toBe(
+      "The Break-In! grew to 5 of 7. It was the only option left for Rhino",
+    );
+    expect(rowsOf(after(emptyLog(), placed)).at(-1)?.text).toBe("The Break-In! grew to 5 of 7");
   });
 
   it("lists a card discarded from a hand under Cards", () => {

@@ -311,8 +311,12 @@ export function appendEvents(
   let heading = log.heading ?? t("logLine.row.setup");
   let activations = log.activations ?? NO_ACTIVATIONS;
   let thwarts = log.thwarts ?? [];
+  // One person may play several heroes, each "you" in turn, so the new tables' rows name them all.
+  const you = state.players.length > 1 ? null : perspectiveId;
   /** What the attacks and schemes that landed in these events came to. */
   const came = new Map<string, ActivationOutcome>();
+  /** Where in the events each was known. */
+  const cameAt = new Map<string, number>();
   /** The new lines, made once the loop is done: their fields, their words and the event each says. */
   const fresh: {
     fields: LineFields;
@@ -368,11 +372,14 @@ export function appendEvents(
       round = event.round;
       beat = 0;
     }
-    heading = headingAfter(event, heading, round, state, perspectiveId);
+    heading = headingAfter(event, heading, round, state, you);
     const followed = followActivations(activations, event);
     activations = followed.state;
     thwarts = thwartsAfter(thwarts, event);
-    if (followed.outcome) came.set(followed.outcome.of, followed.outcome.came);
+    if (followed.outcome) {
+      came.set(followed.outcome.of, followed.outcome.came);
+      cameAt.set(followed.outcome.of, at);
+    }
     // A card moving into a scenario area only reads as a *redirect* ("instead of a discard pile") when it actually
     // was on its way to one: `leavePlay` emits `cardDiscardedFromPlay` right before the `cardMoved` it redirects
     // (engine `effects.ts`'s own comment, "The discard is still attempted ... so it is logged as one"). A plain move
@@ -419,8 +426,7 @@ export function appendEvents(
     const facts = links
       ? factsOf(event, {
           state,
-          viewer: perspectiveId,
-          deps,
+          viewer: you,
           events: known,
           at: line.at,
           heading: line.heading,
@@ -428,6 +434,7 @@ export function appendEvents(
           thwarts: line.thwarts,
           card: cardNamer(event, state, undefined, { events: known, at: line.at }),
           shownThen: (id) => shownThen(id, event, state, { events: known, at: line.at }),
+          onlyOption: onlyOptionBefore({ events: known, at: line.at }),
         })
       : null;
     lines.push({
@@ -440,7 +447,12 @@ export function appendEvents(
 
   const told = came.size > 0 ? lines.map((line) => withOutcome(line, came)) : lines;
   for (const { point, at } of kept) {
-    keep({ lines: told.slice(0, Math.max(0, log.lines.length + at.made - dropped)), ...at.fields }, point);
+    const count = Math.max(0, log.lines.length + at.made - dropped);
+    // An attack still under way there has not come to anything yet.
+    const then = told
+      .slice(0, count)
+      .map((line, i) => ((cameAt.get(line.facts?.of ?? "") ?? -1) < point ? line : lines[i]!));
+    keep({ lines: then, ...at.fields }, point);
   }
   return { lines: told, ...soFar().fields };
 }
@@ -540,7 +552,8 @@ function hiddenThenName(id: InstanceId, burst: Burst | undefined): string | null
 
 /**
  * A card that went back into its owner's separate deck in this command instead of leaving play (Daredevil's Sense
- * upgrades): it was faceup in play a moment ago, so the lines about it name it, though by the end of the command it sits hidden in the deck ("a facedown card", issue #782's log).
+ * upgrades): it was faceup in play a moment ago, so the lines about it name it, though by the end of the command it sits
+ * hidden in the deck ("a facedown card", issue #782's log).
  */
 function returnedCard(id: InstanceId, event: GameEvent, burst: Burst | undefined): AnyCardId | null {
   const returned = [event, ...(burst?.events ?? [])].find(

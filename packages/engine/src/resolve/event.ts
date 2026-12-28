@@ -27,6 +27,7 @@ import { applyEncounterWouldDiscard } from "./encounter-would-discard.js";
 import { applyWouldDiscard, wouldDiscardNotMade } from "./would-discard.js";
 import { basicPowerStatusHeld, resumeBasicPower, statusReplacesBasicPower } from "../actions.js";
 import { type Ctx, emit, findFrame, popFrame, pushFrames, setFrame, updateFrame, updateInstance } from "../ctx.js";
+import { putThreat } from "../put-threat.js";
 import { overkillRecipient } from "../defend-preview.js";
 import {
   expireEventLastingEffects,
@@ -3031,14 +3032,7 @@ function applyPlaceThreat(ctx: Ctx, event: Extract<TriggerEvent, { kind: "placeT
     if (closing) checkMainSchemeCompletion(ctx);
     return;
   }
-  updateInstance(ctx, event.schemeInstanceId, (i) => ({ ...i, threat: i.threat + event.amount }));
-  emit(ctx, {
-    type: "threatPlaced",
-    schemeInstanceId: event.schemeInstanceId,
-    amount: event.amount,
-    sourceInstanceId: event.sourceInstanceId,
-    ...(event.entering ? { entering: true as const } : {}),
-  });
+  putThreat(ctx, event.schemeInstanceId, event.amount, event.sourceInstanceId, event.entering === true);
   addFrameVars(ctx, frameId, { amount: event.amount });
   addFrameVars(ctx, event.parentFrameId, { threatPlaced: event.amount });
   if (event.completionCheck === "deferred") return;

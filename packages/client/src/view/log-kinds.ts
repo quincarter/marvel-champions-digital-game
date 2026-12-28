@@ -102,7 +102,7 @@ export const LOG_KINDS: Readonly<Record<GameEvent["type"], readonly LogKind[]>> 
   damageDealt: DAMAGE,
   damageDoubled: DAMAGE,
   damageHealed: DAMAGE,
-  tokensDiscarded: ALL_ONLY,
+  tokensDiscarded: ["damage", "threat"],
   damageIncreased: ALL_ONLY,
   amountIncreased: ALL_ONLY,
   damageReduced: DAMAGE,

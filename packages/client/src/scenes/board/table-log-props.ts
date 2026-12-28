@@ -4,6 +4,7 @@
  */
 import type { TableLogGroup, TableLogPicture, TableLogRow, TableLogWords } from "@mc/ui";
 import { artFor, CARD_BACKS } from "../../art/art-source.js";
+import { isPackArtKey } from "../../art/pack-art.js";
 import type { PictureLeases } from "../../dom/picture-leases.js";
 import { t } from "../../i18n/translate.js";
 import { currentCardsById } from "../../content/pool.js";
@@ -19,8 +20,13 @@ function pictureOf(picture: NonNullable<LogRow["picture"]>, leases: PictureLease
   }
   const card = currentCardsById().get(picture.cardId);
   if (!card) return null;
-  const held = leases.image(artFor(card, picture.face ?? { kind: "front" }));
-  return { card: refOf(picture), source: { ...held, cover: artCutOf(card.type) } };
+  const art = artFor(card, picture.face ?? { kind: "front" });
+  const held = leases.image(art);
+  // A pack's own card may have its art anywhere, so its picture is not cut to a printed card's (as `drawTileArt`).
+  return {
+    card: refOf(picture),
+    source: art && isPackArtKey(art.key) ? held : { ...held, cover: artCutOf(card.type) },
+  };
 }
 
 const rowProps = (row: LogRow, leases: PictureLeases): TableLogRow => ({

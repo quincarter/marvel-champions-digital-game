@@ -73,10 +73,7 @@ it("keeps the log a reload finds at each command as a game played on has it", as
     (log, at) => kept.set(at, log),
   );
   for (const { version, start } of points) {
-    const { lines, ...rest } = kept.get(start)!;
-    const { lines: liveLines, ...liveRest } = live[version]!;
-    expect([version, lines.map((line) => line.id)]).toEqual([version, liveLines.map((line) => line.id)]);
-    expect(rest).toEqual(liveRest);
+    expect([version, kept.get(start)]).toEqual([version, live[version]]);
   }
   // The refill counts from the first command, as the setup's draws are none of it.
   expect(points.slice(1).map((point) => point.refill)).toEqual(refills.slice(1, -1));

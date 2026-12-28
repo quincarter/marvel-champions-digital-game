@@ -571,6 +571,23 @@ interface StepMoved {
   readonly landing: LooseLanding;
 }
 
+/** What a press may still do while the log covers the table: read the log, shut it, and open the recap or Pause. */
+const WHOLE_LOG_INTENTS: ReadonlySet<GamepadIntent> = new Set<GamepadIntent>([
+  "up",
+  "down",
+  "left",
+  "right",
+  "next",
+  "previous",
+  "activate",
+  "inspect",
+  "cancel",
+  "view",
+  "recap",
+  "pause",
+  "toggleGuide",
+]);
+
 export class BoardScene extends Phaser.Scene {
   /** Team-Ups present in the latest state (relevant to this game, both characters in play in any form). */
   #teamUps: readonly TeamUpPair[] = [];
@@ -1587,7 +1604,7 @@ export class BoardScene extends Phaser.Scene {
         this.#scrollFocused(dx, dy);
       },
       // A replay has no actions or abilities to use: its triggers raise no layer.
-      onLayer: (layer) => this.#setPadLayer(this.#replay ? null : layer),
+      onLayer: (layer) => this.#setPadLayer(this.#replay || this.#logCoversTable() ? null : layer),
       onViewTap: () => this.#actOnIntent("recap"),
       onInspectZoom: (zooming) => {
         if (!zooming || !(this.#pressSpent() || this.#aim?.live)) this.#setZoom(zooming);
@@ -1597,12 +1614,13 @@ export class BoardScene extends Phaser.Scene {
       // Under a held trigger a replay's face buttons do nothing (no layer to press, and not their own meaning either).
       onLayerPress: (layer, index) => {
         if (this.#pressTaken()) return;
+        if (this.#logCoversTable()) return;
         appSession().store.cancelSeatTake();
         if (!this.#replay) this.#pressLayer(layer, index);
       },
       // With one layout there is nothing to open, and View under a trigger is the recap and the log, as it is alone.
       onLayerView: (layer) => {
-        if (this.#pressTaken()) return true;
+        if (this.#pressTaken() || this.#logCoversTable()) return true;
         if (layerActionOf(layer, GAMEPAD_BUTTON.view) !== "tableView" || !tableViewOffered()) return false;
         appSession().store.cancelSeatTake();
         this.#openTableView();
@@ -1622,7 +1640,7 @@ export class BoardScene extends Phaser.Scene {
       pickOpen: () => this.#controller.pickIds() !== null,
       onBumper: (bumper) => this.#hints.setBumper(bumper),
       onBumperPick: (bumper, index) => {
-        if (this.#pressTaken()) return;
+        if (this.#pressTaken() || this.#logCoversTable()) return;
         if (this.#controller.pickIds() !== null) {
           appSession().store.cancelSeatTake();
           const slot = padPickSlotOf(bumper, index);
@@ -4761,8 +4779,8 @@ export class BoardScene extends Phaser.Scene {
         return;
       }
     }
-    // Over the whole table, the log has every press until it is shut.
-    const inWholeLog = this.#logWhole && this.#focusRegion === "board";
+    const inWholeLog = this.#logCoversTable();
+    if (inWholeLog && !WHOLE_LOG_INTENTS.has(intent)) return;
     if (inWholeLog && !this.#logFocused) {
       this.#logFocused = true;
       this.#drawFocusRing();
@@ -4820,7 +4838,7 @@ export class BoardScene extends Phaser.Scene {
         break;
       case "pause":
         // With a mode bar's forward action on the table (Pay, Play it, Confirm), Start presses it; Pause is for the idle table.
-        if (!this.#pressPrimary()) this.#openPause();
+        if (inWholeLog || !this.#pressPrimary()) this.#openPause();
         break;
       case "recap":
         this.openVillainReview();
@@ -5047,6 +5065,11 @@ export class BoardScene extends Phaser.Scene {
     return activate ? this.#logPanel.pressCued() : this.#logPanel.inspectCued();
   }
 
+  /** Over the whole table the log has every press until it is shut: nothing under it is played unseen. */
+  #logCoversTable(): boolean {
+    return this.#logWhole && this.#focusRegion === "board";
+  }
+
   /** A guided run keeps the log locked until its last lesson (`view/log-gate-model.ts`). */
   logLocked(): boolean {
     return this.#guide?.logGate().locked === true;
@@ -5157,6 +5180,10 @@ export class BoardScene extends Phaser.Scene {
       if (this.#replay) {
         const reading = boardKeyActionOf(event, hand);
         if (!reading || !REPLAY_READING_KEYS.has(reading.kind)) return;
+      }
+      if (this.#logCoversTable()) {
+        const reading = boardKeyActionOf(event, hand)?.kind;
+        if (reading !== "log" && reading !== "recap") return;
       }
       const slot = choiceSlotOf(event, hand);
       if (slot !== null && this.#answerChoiceBar(slot)) {

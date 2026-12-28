@@ -6,10 +6,7 @@
  */
 import {
   cardOf,
-  getInstance,
-  mainSchemeValue,
   type ActivationStatParts,
-  type EngineDeps,
   type GameEvent,
   type GameState,
   type InstanceId,
@@ -98,7 +95,6 @@ export interface LogFacts {
 type RowKey = Extract<keyof typeof LOG_LINES_EN, `logLine.row.${string}`>;
 const row = (key: RowKey, params?: Parameters<typeof msg>[1]): string => msg(key, params);
 
-type EventType = GameEvent["type"];
 /** What part of the game a line belongs to, as `appendEvents` folds the events (`LogState.heading`). */
 export function headingAfter(
   event: GameEvent,
@@ -123,8 +119,8 @@ export function headingAfter(
 /** What `factsOf` reads: the event's place in its command, and the log's own way of naming a card there. */
 export interface FactsContext {
   readonly state: GameState;
+  /** Who "you" is; null in a game of several heroes, where every one is named. */
   readonly viewer: PlayerId | null;
-  readonly deps: EngineDeps;
   readonly events: readonly GameEvent[];
   readonly at: number;
   readonly heading: string;
@@ -134,6 +130,8 @@ export interface FactsContext {
   readonly thwarts: readonly OpenThwart[];
   /** The card the line names though it is hidden by now, if the table had seen it. */
   readonly shownThen: (id: InstanceId) => string | null;
+  /** The event is the only option a choice had left, for this card if one was chosen; undefined when it is not one. */
+  readonly onlyOption: InstanceId | null | undefined;
 }
 
 export interface OpenThwart {
@@ -160,37 +158,6 @@ function pictureOf(id: InstanceId | null | undefined, ctx: FactsContext): LogPic
   }
   const then = faceAtLine(ctx.state, id, card, now, faceChangesAfter(ctx.events, ctx.at));
   return then ? { cardId: then.card.id, face: then.face } : { cardId: card.id, face: now };
-}
-
-/** Events after which a scheme's threat now says nothing about its threat at the line. */
-const RESETS_THREAT: ReadonlySet<EventType> = new Set<EventType>([
-  "mainSchemeAdvanced",
-  "mainSchemeCompleted",
-  "mainSchemeSwapped",
-  "mainSchemeFlippedToOtherFace",
-  "mainSchemeStageRevealed",
-  "schemeDefeated",
-  "manualAdjustment",
-  "tokensDiscarded",
-]);
-
-/**
- * A scheme's threat just after the line, and its target: its threat now, less what later events of the command did. Null
- * when a later event changed the scheme itself, so the row leaves the total out rather than guess.
- */
-function threatThen(id: InstanceId, ctx: FactsContext): { readonly now: number; readonly of: number | null } | null {
-  const instance = getInstance(ctx.state, id);
-  if (!instance) return null;
-  let now = instance.threat;
-  for (let i = ctx.at + 1; i < ctx.events.length; i++) {
-    const later = ctx.events[i]!;
-    if (RESETS_THREAT.has(later.type)) return null;
-    if (later.type === "threatPlaced" && later.schemeInstanceId === id) now -= later.amount;
-    if (later.type === "threatRemoved" && later.schemeInstanceId === id) now += later.amount;
-  }
-  if (now < 0) return null;
-  const target = ctx.state.mainScheme.instanceId === id ? mainSchemeValue(ctx.state, "targetThreat", ctx.deps) : 0;
-  return { now, of: target > 0 ? target : null };
 }
 
 /** What the new tables' log needs of `event` besides its line. */
@@ -281,16 +248,27 @@ export function factsOf(event: GameEvent, ctx: FactsContext): LogFacts {
       const enemy = card(event.enemyInstanceId);
       const you = mine(hurt);
       const target = card(hurt);
+      // Its damage dealt to another character: whom it attacked is told too.
+      const attacked = card(event.targetInstanceId);
+      const youAttacked = mine(event.targetInstanceId);
       const own = term(row("logLine.row.sum.attack", { enemy }), event.baseAtk, event.enemyInstanceId);
       const atk = statTerms(own, event.atkParts, row("logLine.row.sum.thisAttack"));
       return {
         ...base,
         ...pic(event.enemyInstanceId),
-        lead: you ? row("logLine.row.hit.you", { enemy }) : row("logLine.row.hit", { enemy, target }),
+        lead: event.damageTo
+          ? youAttacked
+            ? row("logLine.row.hit.insteadOfYou", { enemy, target })
+            : row("logLine.row.hit.insteadOf", { enemy, target, attacked })
+          : you
+            ? row("logLine.row.hit.you", { enemy })
+            : row("logLine.row.hit", { enemy, target }),
         amount: { kind: "damage", n: event.damageDealt },
         role: {
           is: "attack",
-          missed: you ? row("logLine.row.attacked.you", { enemy }) : row("logLine.row.attacked", { enemy, target }),
+          missed: youAttacked
+            ? row("logLine.row.attacked.you", { enemy })
+            : row("logLine.row.attacked", { enemy, target: attacked }),
           defeats: you ? row("logLine.row.defeats.you", { enemy }) : row("logLine.row.defeats", { enemy, target }),
           atk,
           boost: event.boostIcons,
@@ -396,18 +374,24 @@ export function factsOf(event: GameEvent, ctx: FactsContext): LogFacts {
     }
     case "threatPlaced": {
       const scheme = card(event.schemeInstanceId);
-      const then = threatThen(event.schemeInstanceId, ctx);
       const lead = event.entering
         ? row("logLine.row.entered", { scheme })
-        : !then
+        : event.total === undefined
           ? row("logLine.row.grew", { scheme })
-          : then.of === null
-            ? row("logLine.row.grewTo", { scheme, now: then.now })
-            : row("logLine.row.grewToOf", { scheme, now: then.now, of: then.of });
+          : event.target
+            ? row("logLine.row.grewToOf", { scheme, now: event.total, of: event.target })
+            : row("logLine.row.grewTo", { scheme, now: event.total });
+      const only = ctx.onlyOption;
       return {
         ...base,
         ...pic(event.schemeInstanceId),
         lead,
+        ...(only === undefined
+          ? {}
+          : {
+              rest:
+                only === null ? row("logLine.row.onlyOption") : row("logLine.row.onlyOption.for", { card: card(only) }),
+            }),
         amount: { kind: "threatUp", n: event.amount },
         role: { is: "threat" },
       };

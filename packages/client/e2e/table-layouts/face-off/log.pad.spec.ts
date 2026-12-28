@@ -59,6 +59,16 @@ test("a controller opens the log, walks it and goes back to a move", async ({ pa
   for (const way of [PAD.down, PAD.down, PAD.right, PAD.right, PAD.down]) await padTap(page, way);
   expect(await marked()).not.toBe("");
   const played = await commands();
+  // The bumpers and a held trigger with a face button play nothing on the table under it.
+  await padTap(page, PAD.rb);
+  for (const button of [PAD.x, PAD.y, PAD.lb]) {
+    await padHold(page, PAD.lt);
+    await padTap(page, button);
+    await padRelease(page, PAD.lt);
+  }
+  await settle(page);
+  expect(await commands()).toBe(played);
+  await expect(log).toBeVisible();
   await padTap(page, PAD.b);
   await log.waitFor({ state: "hidden" });
   expect(await commands()).toBe(played);
