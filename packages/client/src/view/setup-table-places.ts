@@ -133,6 +133,8 @@ export function mulliganPlaces(input: {
   readonly others: number;
   /** The Card size setting's factor. */
   readonly cardScale?: number;
+  /** A span the cards keep to whatever it costs them in size: two rows of it before they cover what stands beside. */
+  readonly keep?: { readonly left: number; readonly right: number } | null;
 }): MulliganPlaces {
   const { viewport, hero, piles, count, others } = input;
   const scale = Math.max(1, input.cardScale ?? 1);
@@ -150,7 +152,7 @@ export function mulliganPlaces(input: {
   const readable = scale > 1 ? READABLE_LARGER * scale : READABLE;
   const least = scale > 1 ? WIDEST * scale : READABLE;
   const fits = count * least + (count - 1) * GAP <= between.right - between.left;
-  const { left, right } = fits ? between : full;
+  const { left, right } = input.keep ?? (fits ? between : full);
   const width = Math.max(1, right - left);
   const bottom = panel.y - 12;
   // The hand keeps to the player's half of the table and under the top bar; a phone held sideways has no lower half.

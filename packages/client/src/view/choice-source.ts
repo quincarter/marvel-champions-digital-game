@@ -767,6 +767,26 @@ export function discardCountNoteOf(
   return counts.maxSelections > counts.minSelections ? `${least} · ${t("choice.discard.more")}` : least;
 }
 
+/**
+ * The discard's title and line for a hand that shows its picks: a short title, and the line counts down what is still
+ * owed as cards are picked.
+ */
+export function heldDiscardWordsOf(
+  handSize: number,
+  counts: Pick<PendingChoice, "minSelections" | "maxSelections">,
+  picked: number,
+): { readonly title: string; readonly line: string } {
+  const { minSelections: least, maxSelections: most } = counts;
+  if (least <= 0) return { title: t("choice.title.discardAny"), line: t("choice.discard.any") };
+  const title = t("handPick.owed", { count: least });
+  if (picked < least)
+    return {
+      title,
+      line: `${tPlural("handPick.left", least - picked)} · ${t("handPick.handSize", { count: handSize })}`,
+    };
+  return { title, line: picked < most ? t("choice.discard.more") : t("handPick.ready") };
+}
+
 /** True when `node`, anywhere in an ability's effect tree, is a `setActiveVillain` that reads the answer bound to `slot`. */
 function setsActiveVillainFrom(node: unknown, slot: string): boolean {
   if (Array.isArray(node)) return node.some((child) => setsActiveVillainFrom(child, slot));

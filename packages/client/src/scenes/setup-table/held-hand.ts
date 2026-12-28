@@ -1,0 +1,234 @@
+/**
+ * A decision about the cards in hand, asked on a table of loose cards with the hand lifted and held large, as the
+ * mulligan holds it (`setup-table.ts`): the table stays in view, a press on a card picks or unpicks it, and the panel
+ * under the cards holds the answers. The decision scene keeps the picks and sends them (`TableAsk`); this only draws
+ * what it is told and says where everything stands.
+ */
+
+import type Phaser from "phaser";
+import type { InstanceId } from "@mc/engine";
+import { SETUP_TIMING } from "../../view/setup-timeline.js";
+import { heldButtons, heldHand } from "../../view/held-hand.js";
+import type { HandScroll } from "../../view/hand-scroll.js";
+import type { Rect } from "../../view/layout.js";
+import type { HandCardView } from "../../view/board-model.js";
+import { bindDragSurface } from "../../ui/hold-target.js";
+import { textStyle } from "../../ui/theme.js";
+import { fitText, fitWrapped, McButton } from "../../ui/widgets.js";
+import { surface, typeRole } from "../../tokens.js";
+import { BACK_OUT_GLYPH_IDS, DECLINE_GLYPH_IDS } from "../../view/choice-glyphs.js";
+import type { BoardDrawContext } from "../board/context.js";
+import { focusKey } from "../board/selection.js";
+import { drawHeldCard, drawHeldPanel } from "./held-card.js";
+
+/** How long the hand takes to come up. */
+export const LIFT_MS = 380;
+
+/** A phone's title, over one line of words. */
+const PHONE_TITLE_SIZE = 18;
+
+/** What a lifted hand is asked with, beyond its cards and picks (`TableAsk.hand`). */
+export interface HandLift {
+  /** Written on a picked card. */
+  readonly tag: string;
+  readonly confirm: { readonly label: string; readonly enabled: boolean; readonly onClick: () => void };
+  /** Going on with none picked; null where some must be. */
+  readonly decline: { readonly label: string; readonly onClick: () => void } | null;
+  /** Taking the question back (Nevermind); null where there is no way back. */
+  readonly back: { readonly label: string; readonly onClick: () => void } | null;
+  /** Where the answers were drawn, for the keys and the pad. A button that cannot be pressed is left out. */
+  readonly placed: (rects: { confirm: Rect | null; decline: Rect | null }) => void;
+}
+
+export interface HeldHandDraw {
+  readonly title: string;
+  readonly words: string;
+  readonly lift: HandLift;
+  readonly cards: readonly HandCardView[];
+  readonly picked: ReadonlySet<InstanceId>;
+  readonly viewport: Rect;
+  readonly hero: Rect | null;
+  readonly piles: Rect | null;
+  /** Where the hero's and the villain's names and health stand, on a table with a side for each. */
+  readonly sides: { readonly hero: Rect; readonly villain: Rect } | null;
+  /** What the cards leave showing: the minions and the villain's health, and the hero's where there is room. */
+  readonly inSight: readonly Rect[];
+  readonly inSightIfRoom: readonly Rect[];
+  /** The row's scroll, kept by the Board across draws. */
+  readonly scroll: HandScroll;
+  /** Where each card lay in the hand before it was lifted; a card with none comes straight up. */
+  readonly from: ReadonlyMap<InstanceId, Rect>;
+  readonly still: boolean;
+  /** The cards were scrolled: what is laid over them follows. */
+  readonly moved: () => void;
+}
+
+export interface HeldHandDrawn {
+  /** Poses the lift as it is `elapsedMs` after it began; true once every card is in its place. */
+  pose(elapsedMs: number): boolean;
+}
+
+interface Based {
+  readonly box: Phaser.GameObjects.Container;
+  readonly to: Rect;
+  readonly from: Rect | null;
+}
+
+const easeOut = (t: number): number => 1 - (1 - t) ** 3;
+
+export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHandDrawn {
+  const { scene } = ctx;
+  const { cards, lift, scroll, viewport } = input;
+  const held = heldHand({
+    viewport,
+    hero: input.hero,
+    piles: input.piles,
+    sides: input.sides,
+    inSight: input.inSight,
+    inSightIfRoom: input.inSightIfRoom,
+    count: cards.length,
+    cardScale: ctx.cardScale,
+  });
+  const row = held.row;
+  const last = held.cards.at(-1);
+  if (row && last) scroll.measure(row, last.x + last.width);
+  else scroll.release();
+  const at = row ? scroll.scrollX : 0;
+
+  // The gaps between the cards answer nothing on the table below; a drag that starts in one still scrolls the row.
+  const block = around(row ? [row] : held.cards);
+  const ground = scene.add.zone(block.x, block.y, block.width, block.height).setOrigin(0, 0).setInteractive();
+  if (row) bindDragSurface(scene, ground, scroll.drag);
+  ctx.frame.raisedHand = around([block, held.panel]);
+  ctx.frame.innerScroll.push(block, held.panel);
+
+  const strip = scene.add.container(0, 0);
+  const place = (scrollX: number): void => {
+    cards.forEach((card, index) => {
+      const slot = held.cards[index]!;
+      const rect = { ...slot, x: slot.x - scrollX };
+      ctx.frame.hitRects.set(card.instanceId, rect);
+      ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: card.instanceId }), rect);
+    });
+  };
+  const moving: Based[] = cards.map((card, index) => {
+    const slot = held.cards[index]!;
+    const rect = { ...slot, x: slot.x - at };
+    const start = scene.children.list.length;
+    drawHeldCard(scene, ctx.art, rect, card, input.picked.has(card.instanceId) ? lift.tag : null);
+    ctx.makeTapTarget(
+      rect,
+      card.instanceId,
+      undefined,
+      row ? scroll.drag : undefined,
+      undefined,
+      row ? { x: row.x, y: row.y, width: row.width, height: row.height } : undefined,
+    );
+    const box = scene.add.container(0, 0, scene.children.list.slice(start));
+    strip.add(box);
+    return { box, to: rect, from: input.from.get(card.instanceId) ?? null };
+  });
+  place(at);
+
+  drawHeldPanel(scene, held.panel);
+  drawAnswers(ctx, held.panel, input);
+
+  if (row) {
+    const style = { ...textStyle({ ...typeRole.label, size: 26 }, surface.paper.hex), fontStyle: "bold" };
+    const chevron = (x: number, glyph: string): Phaser.GameObjects.Text =>
+      scene.add
+        .text(x, row.y + row.height / 2, glyph, style)
+        .setOrigin(0.5)
+        .setStroke("#000000", 6);
+    const back = chevron(row.x + 9, "‹");
+    const more = chevron(row.x + row.width - 9, "›");
+    const hint = (scrollX: number): void => {
+      back.setVisible(scrollX > 0.5);
+      more.setVisible(scrollX < scroll.maxScroll - 0.5);
+    };
+    hint(at);
+    scroll.attach((scrollX) => {
+      strip.setX(at - scrollX);
+      place(scrollX);
+      hint(scrollX);
+      input.moved();
+    });
+  }
+
+  return {
+    pose(elapsedMs) {
+      const duration = input.still ? SETUP_TIMING.fade : LIFT_MS;
+      const t = Math.min(1, Math.max(0, elapsedMs / duration));
+      const eased = easeOut(t);
+      for (const { box, to, from } of moving) {
+        if (!box.active) continue;
+        if (input.still) {
+          box.setAlpha(t);
+          continue;
+        }
+        if (!from) {
+          box.setAlpha(eased);
+          continue;
+        }
+        // Grown and carried about its own middle, from the middle of where it lay.
+        const scale = from.width / to.width + (1 - from.width / to.width) * eased;
+        const cx = to.x + to.width / 2;
+        const cy = to.y + to.height / 2;
+        const x = from.x + from.width / 2 + (cx - from.x - from.width / 2) * eased;
+        const y = from.y + from.height / 2 + (cy - from.y - from.height / 2) * eased;
+        box.setScale(scale).setPosition(x - scale * cx, y - scale * cy);
+      }
+      return t >= 1;
+    },
+  };
+}
+
+/** The box around `rects`. */
+function around(rects: readonly Rect[]): Rect {
+  const x = Math.min(...rects.map((rect) => rect.x));
+  const y = Math.min(...rects.map((rect) => rect.y));
+  const right = Math.max(...rects.map((rect) => rect.x + rect.width));
+  const bottom = Math.max(...rects.map((rect) => rect.y + rect.height));
+  return { x, y, width: right - x, height: bottom - y };
+}
+
+function drawAnswers(ctx: BoardDrawContext, panel: Rect, input: HeldHandDraw): void {
+  const { scene } = ctx;
+  const { lift } = input;
+  const at = heldButtons(panel, input.viewport, { decline: lift.decline !== null, back: lift.back !== null });
+  const title = scene.add.text(at.title.x, at.title.y, input.title, textStyle(typeRole.barTitle, surface.paper.hex));
+  fitText(title, at.title.width, at.wordLines === 1 ? PHONE_TITLE_SIZE : typeRole.barTitle.size);
+  const words = scene.add.text(at.words.x, at.words.y, input.words, textStyle(typeRole.body, surface.paper.hex));
+  if (at.wordLines === 1) fitText(words, at.words.width, typeRole.body.size);
+  else fitWrapped(words, at.words.width, at.wordLines, typeRole.body.size);
+
+  const button = (
+    rect: Rect,
+    kind: "primary" | "quiet" | "onInk",
+    label: string,
+    onClick: () => void,
+    enabled = true,
+  ): McButton => {
+    const made = new McButton(scene, {
+      kind,
+      label,
+      type: kind === "onInk" ? typeRole.label : typeRole.barTitle,
+      rect,
+      enabled,
+      onClick,
+    });
+    ctx.frame.buttons.push(made);
+    return made;
+  };
+  button(at.confirm, "primary", lift.confirm.label, lift.confirm.onClick, lift.confirm.enabled);
+  if (lift.decline && at.decline) {
+    const decline = button(at.decline, "quiet", lift.decline.label, lift.decline.onClick);
+    if (ctx.glyphsFit) ctx.hints.button(decline, DECLINE_GLYPH_IDS, "ink");
+  }
+  if (lift.back && at.back) {
+    const back = button(at.back, "onInk", lift.back.label, lift.back.onClick);
+    if (ctx.glyphsFit) ctx.hints.button(back, BACK_OUT_GLYPH_IDS, "ink");
+    ctx.frame.focusRects.set("handBack", at.back);
+  }
+  lift.placed({ confirm: lift.confirm.enabled ? at.confirm : null, decline: at.decline });
+}

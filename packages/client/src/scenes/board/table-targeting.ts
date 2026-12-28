@@ -32,6 +32,7 @@ import type { BoardDrawContext } from "./context.js";
 import { aimLabelWidth, buildAimLabel, paintAimArrow } from "./drag-aim.js";
 import { registerPickGlyph, registerPickMore } from "./pick-hints.js";
 import { drawPromptBox, measurePromptBox, type BoxPrompt } from "./prompt-box.js";
+import type { HandLift } from "../setup-table/held-hand.js";
 
 /** How far the light around a legal target reaches: its ring and the health plate hung under it. */
 const HOLE_MARGIN = 4;
@@ -101,6 +102,8 @@ export interface TableAsk {
     readonly source: InstanceId | null;
     /** The decision is a payment: drawn as a play's own is, by cards in play too. */
     readonly payment?: PaymentView;
+    /** The hand lifts off the table and is held large, with its own panel of answers (`setup-table/held-hand.ts`). */
+    readonly lift?: HandLift;
   };
   readonly question: string;
   readonly buttons: Pick<BoxPrompt, "primary" | "cancel" | "placed"> & { readonly onTitle?: (() => void) | undefined };
