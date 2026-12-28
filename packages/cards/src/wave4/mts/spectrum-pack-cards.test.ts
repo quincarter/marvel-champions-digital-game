@@ -88,16 +88,16 @@ describe("Kaluu (21014)", () => {
 });
 
 describe("Mighty Avengers (21015)", () => {
-  it("21015.mighty-avengers-constant, 21015.mighty-avengers-constant-2: +1 THW/+1 ATK to each ally while every character is an Avenger", () => {
+  it("21015.mighty-avengers-constant: +1 THW/+1 ATK to each ally while every character is an Avenger", () => {
     const state = spectrumVsRhino(24);
     const hero = settle(runWith(WAVE4_DEPS, state, toHero()), firstLegal, undefined, WAVE4_DEPS);
     // Kaluu (Avenger, Mystic) is cheaper than Captain America, leaving enough hand cards to also pay for Mighty
     // Avengers (cost 3).
     const { state: withKaluu, id: kaluu } = playFromHand(hero, "21014", 2);
-    const before = characterProfile(withKaluu, kaluu, WAVE4_DEPS)!.thw;
+    const { thw, atk } = characterProfile(withKaluu, kaluu, WAVE4_DEPS)!;
     const { state: after } = playFromHand(withKaluu, "21015", 3);
     // Kaluu has the Avenger trait, and Spectrum is the only other character in play, so the condition holds.
-    expect(characterProfile(after, kaluu, WAVE4_DEPS)!.thw).toBe(before + 1);
+    expect(characterProfile(after, kaluu, WAVE4_DEPS)).toMatchObject({ thw: thw + 1, atk: atk + 1 });
   });
 });
 

@@ -279,7 +279,8 @@ describe("stepPanelContent", () => {
     expect([before.lines, before.more]).toEqual([defend.lines, defend.more]);
     expect(before.choices[0]?.tile).toMatchObject({ card: "vision", figure: { value: "2" }, facts: ["Tough"] });
     const after = stepPanelContent({ ...facts, defend: { ...defend, picked: "d" } });
-    expect(after.primary?.enabled).toBe(true);
+    expect(before.primary?.label).toBe("Pick one");
+    expect(after.primary).toMatchObject({ enabled: true, label: "Vision defends" });
     expect(after.lines).toEqual(["Forced Interrupt", "ATK 2 - DEF 0 = 2 damage"]);
   });
 
@@ -352,6 +353,6 @@ describe("a card's own choose one", () => {
   it("confirms the option picked", () => {
     const content = stepPanelContent({ ...facts, chooseOne: { ...chooseOne, picked: "0" } });
     expect(content.choices[0]!.selected).toBe(true);
-    expect(content.primary).toMatchObject({ enabled: true, action: { kind: "confirmPick" } });
+    expect(content.primary).toMatchObject({ enabled: true, label: "Take 2 damage", action: { kind: "confirmPick" } });
   });
 });

@@ -233,7 +233,7 @@ export class BoardGauntletMount extends LastingMark<string, true, true, Size> {
 
   drawOver(view: SceneryOverView): void {
     const game = this.game;
-    const row = game ? gauntletView(game) : null;
+    const row = game ? gauntletView(game, view.airborne) : null;
     this.#drawn = null;
     this.rect = null;
     const lit = new Map(litStones(row).map((id) => [id, true as const]));

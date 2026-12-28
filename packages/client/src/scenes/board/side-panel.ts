@@ -724,6 +724,7 @@ function blocksOf(
     });
   };
 
+  if (panel.unhurtable) note("unhurtable", 1, t("board.tag.unhurtable"), "damage");
   (panel.traitNotes ?? []).forEach((words, index) => note(`trait${index}`, 12, words));
   if (panel.handSize) note("hand", 11, handSizeChipText(panel.handSize));
   if (panel.countNote) note("count", 10, panel.countNote);

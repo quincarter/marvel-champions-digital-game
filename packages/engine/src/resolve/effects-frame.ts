@@ -3784,6 +3784,9 @@ function executeChooseOne(
     ...(onlyOption ? { onlyOption: true as const } : {}),
     ...(chosen.tag !== undefined ? { tag: chosen.tag } : {}),
     ...(onlyOption && unavailable ? { unavailable } : {}),
+    ...(frame.answer !== null && optionChooser && context.selfInstanceId
+      ? { askedBy: { playerId: optionChooser, sourceInstanceId: context.selfInstanceId } }
+      : {}),
   });
   pushEffects(ctx, {
     effects: chosen.effects,

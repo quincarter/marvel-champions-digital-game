@@ -1068,7 +1068,9 @@ export function decisionLabel(choice: ChoiceLike, state: GameState, viewer: Play
   switch (choice.authority) {
     // RRG "First Player": an encounter card names a target and several are
     // eligible, so the first player selects on the card's behalf.
+    // A solo player picks for nobody but themselves, so the rule is not worth naming.
     case "firstPlayerTargets":
+      if (state.players.length < 2) return t("decision.yours");
       return yours ? t("decision.firstPlayerTargets.you") : t("decision.firstPlayerTargets.other", { who });
     // RRG "First Player", "Simultaneous Resolution".
     case "firstPlayerOrders":

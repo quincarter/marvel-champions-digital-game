@@ -1,5 +1,6 @@
 /** Cards that are no character, told as one so the same picture tile draws them (`view/picture-tile.ts`). */
 
+import { goalOutcomeWords } from "./goal-words.js";
 import { t } from "../i18n/translate.js";
 import { damageNote, type AttachmentChip, type CharacterPanel, type EnvironmentPanel } from "./board-model.js";
 import { shownCounterName } from "./grid-space-name.js";
@@ -36,10 +37,20 @@ export interface TilePanel {
   readonly panel: CharacterPanel;
   /** Its plates (`PlateFacts.lead`). */
   readonly lead: NonNullable<PlateFacts["lead"]>;
+  /** Its count loses the game: the tile takes a red stripe. */
+  readonly losing?: true;
 }
 
 export function environmentPanel(environment: EnvironmentPanel, name: string): TilePanel {
   const { instanceId, art, attachments, tucked, tuckedCount, damage, counters } = environment;
+  // A card too small a place for a goal tile still says what losing takes, after the count itself.
+  const lose = environment.goal?.outcome === "loss" ? goalOutcomeWords(environment.goal) : null;
+  const counts = counters
+    .filter((counter) => counter.limit !== undefined)
+    .map((counter) => ({
+      words: `${counter.count}/${counter.limit} ${shownCounterName(counter.name)}`,
+      ...(counter.danger || (lose && counter.name === environment.goal!.name) ? { tone: "danger" as const } : {}),
+    }));
   return {
     panel: {
       ...BLANK,
@@ -52,12 +63,8 @@ export function environmentPanel(environment: EnvironmentPanel, name: string): T
       counters: counters.filter((counter) => counter.limit === undefined),
       damageNote: damageNote(damage, null),
     },
-    lead: counters
-      .filter((counter) => counter.limit !== undefined)
-      .map((counter) => ({
-        words: `${counter.count}/${counter.limit} ${shownCounterName(counter.name)}`,
-        ...(counter.danger ? { tone: "danger" as const } : {}),
-      })),
+    lead: lose ? [...counts, { words: lose, tone: "danger" as const }] : counts,
+    ...(lose ? { losing: true as const } : {}),
   };
 }
 

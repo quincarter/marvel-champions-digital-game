@@ -47,6 +47,14 @@ export type CampaignChange =
       readonly stamps: readonly { readonly on: InstanceId; readonly word: CampaignWord }[];
     }
   | { readonly kind: "freed"; readonly card: InstanceId; readonly from: InstanceId }
+  /** An ally was taken from its player and is held on or under `on`, `facedown` or not. */
+  | { readonly kind: "captured"; readonly card: InstanceId; readonly on: InstanceId; readonly facedown: boolean }
+  /** A ship was exhausted to shoot counters off `target`. */
+  | { readonly kind: "shot"; readonly card: InstanceId; readonly target: InstanceId; readonly amount: number }
+  /** An Infinity Stone came out of its deck into play; `gauntlet` is what takes it, where it is on the table. */
+  | { readonly kind: "stone"; readonly card: InstanceId; readonly gauntlet: InstanceId | null }
+  /** Another villain took the active counter; `old` had it. */
+  | { readonly kind: "activated"; readonly card: InstanceId; readonly old: InstanceId }
   | { readonly kind: "lock"; readonly card: InstanceId }
   | { readonly kind: "cell"; readonly cell: InstanceId; readonly card: InstanceId }
   | {
@@ -67,6 +75,13 @@ export type CampaignChange =
   /** A campaign card's use called this ally out of a deck. */
   | { readonly kind: "called"; readonly card: InstanceId; readonly playerId: PlayerId; readonly hero: InstanceId }
   | { readonly kind: "mission"; readonly card: InstanceId; readonly area: string };
+
+/** Who shoots what off whom: the Milano at Nebula's Ship's evasion (16093, "Shoot the Thrusters!"). */
+const SHOTS = [["16142", "16093", "evasion"]] as const;
+
+/** The Infinity Gauntlet's own deck of Stones, and the Gauntlet (MC21 p. 16). */
+export const STONE_DECK = "Infinity Stone";
+const GAUNTLET = "21129";
 
 export interface CampaignRead {
   readonly changes: readonly CampaignChange[];
@@ -119,6 +134,39 @@ export function campaignChanges(
       ...(from?.kind === "dealtEncounter" ? { dealtTo: from.playerId } : {}),
     });
   }
+
+  // Held faceup on a card under nobody's control, or put under a scheme that keeps it (32104, 56064b, 50081).
+  for (const id of was) {
+    if (typeOf(before, id) !== "ally") continue;
+    const next = getInstance(after, id);
+    let on: InstanceId | null = null;
+    if (now.has(id)) on = isCaptiveAlly(after, id) && !isCaptiveAlly(before, id) ? (next?.attachedTo ?? null) : null;
+    else {
+      const host = Object.values(after.instances).find((each) => each.tucked.includes(id))?.instanceId;
+      if (host !== undefined && typeOf(after, host)?.endsWith("scheme")) on = host;
+    }
+    if (on !== null) changes.push({ kind: "captured", card: id, on, facedown: next?.faceup === false });
+  }
+
+  for (const [ship, target, counter] of SHOTS) {
+    const card = [...now].find((id) => cardOf(after, id)?.id === ship);
+    const at = [...now].find((id) => cardOf(after, id)?.id === target);
+    if (card === undefined || at === undefined) continue;
+    if (getInstance(before, card)?.exhausted !== false || getInstance(after, card)?.exhausted !== true) continue;
+    const amount = (getInstance(before, at)?.counters[counter] ?? 0) - (getInstance(after, at)?.counters[counter] ?? 0);
+    if (amount > 0) changes.push({ kind: "shot", card, target: at, amount });
+  }
+
+  for (const id of now) {
+    const from = was.has(id) ? null : locateCard(before, id);
+    if (from?.kind !== "scenarioDeck" || from.name !== STONE_DECK) continue;
+    const gauntlet = [...now].find((each) => cardOf(after, each)?.id === GAUNTLET) ?? null;
+    changes.push({ kind: "stone", card: id, gauntlet });
+  }
+
+  // A villain that was not on the table (a new one coming in) is not one taking over from another.
+  if (before.activeVillainId !== after.activeVillainId && was.has(after.activeVillainId))
+    changes.push({ kind: "activated", card: after.activeVillainId, old: before.activeVillainId });
 
   const ticked: InstanceId[] = [];
   const off: InstanceId[] = [];

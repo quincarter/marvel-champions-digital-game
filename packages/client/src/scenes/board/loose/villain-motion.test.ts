@@ -22,6 +22,13 @@ vi.mock("../selection.js", () => ({ focusKey: () => "" }));
 vi.mock("../context.js", () => ({ pileKey: () => "" }));
 vi.mock("../character-panel.js", () => ({ TILT_ANGLE: 0, TILT_FIT: 1, TILT_SHADE: 0 }));
 vi.mock("./character-card-flight.js", () => ({ characterCardFlight: () => null }));
+vi.mock("../../../art/art-source.js", () => ({ artFor: () => null, CARD_BACKS: { encounter: { key: "back" } } }));
+vi.mock("../../../view/board-model.js", () => ({ faceOf: () => ({ kind: "front" }) }));
+vi.mock("@mc/engine", async (original) => ({
+  ...(await original<typeof import("@mc/engine")>()),
+  cardOf: () => undefined,
+  getInstance: () => ({}),
+}));
 
 const lunge: VillainMotionPlan = planVillainMotion({
   activation: { enemy: "rhino" as InstanceId, target: "hero" as InstanceId, tone: "damage" },
@@ -137,5 +144,69 @@ describe("a step shown again after its blow removed a card", () => {
     expect(shownAgain((motion) => motion.forget())).toEqual(["rhino"]);
     expect(shownAgain((motion) => motion.stop())).toEqual(["rhino"]);
     expect(shownAgain(() => {}, "p2")).toEqual(["rhino"]);
+  });
+});
+
+describe("a card of the table that is hit", () => {
+  it("shakes as it is drawn, each object once by its outermost box, and no copy stands in for it", () => {
+    let update: (() => void) | null = null;
+    const made: string[] = [];
+    const node: unknown = new Proxy({} as Record<string, unknown>, {
+      get: (target, key: string) => (key in target ? target[key] : key === "then" ? undefined : () => node),
+    });
+    const add = new Proxy({}, { get: (_t, key: string) => () => (made.push(key), node) });
+    const clock = { now: 0 };
+    const stage = {
+      time: clock,
+      add,
+      scale: { gameSize: { width: 800, height: 600 } },
+      events: {
+        on: (_name: string, run: () => void, by: unknown) => void (update = run.bind(by)),
+        once: () => {},
+        off: () => {},
+      },
+      input: {},
+    };
+    const box = { x: 10 } as { x: number; parentContainer?: unknown };
+    const [face, again] = [
+      { x: 0, parentContainer: box },
+      { x: 0, parentContainer: box },
+    ];
+    const bar = { x: 40 };
+    const rect = { x: 0, y: 0, width: 100, height: 140 };
+    const frame = {
+      hitRects: new Map([
+        ["rhino", { ...rect, x: 400 }],
+        ["hero", rect],
+      ]),
+      focusRects: new Map(),
+      pileRects: new Map(),
+      sideShapes: new Map(),
+      characterCards: new Map(),
+      inPlay: new Map(),
+      cardArt: new Map([["hero", [face, again, bar]]]),
+    } as never;
+    const plan = planVillainMotion({
+      activation: { enemy: "rhino" as InstanceId, target: "hero" as InstanceId, tone: "damage" },
+      floats: [{ anchor: "hero" as InstanceId, text: "-2", tone: "damage" } as never],
+      dealt: [],
+      opening: false,
+      still: false,
+    })!;
+    const lunging = plan.acts.find((act) => act.kind === "lunge")!;
+    expect(lunging).toHaveProperty("struck", true);
+    const motion = new VillainMotion(stage as never);
+    motion.land(plan, { model: null, game: null });
+    const game = { instances: { rhino: {}, hero: {} }, cardPool: {} } as never;
+    motion.render(frame, game, rect);
+    const moved: number[][] = [];
+    for (clock.now = 0; clock.now < plan.endAt; clock.now += 16) {
+      update!();
+      moved.push([box.x - 10, bar.x - 40, face.x, again.x]);
+    }
+    const shaken = moved.filter(([dx]) => dx !== 0);
+    expect(shaken.length).toBeGreaterThan(3);
+    for (const [dx, onBar, inBox, other] of shaken)
+      expect([onBar!.toFixed(3), inBox, other]).toEqual([dx!.toFixed(3), 0, 0]);
   });
 });

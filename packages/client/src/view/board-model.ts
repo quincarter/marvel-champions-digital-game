@@ -18,6 +18,7 @@ import {
   handSize,
   printedHandSize,
   cardOf,
+  cannotBeHurtAtAll,
   cardsInPlay,
   characterProfile,
   controllerOf,
@@ -86,7 +87,9 @@ import { breakPointOf } from "./break-point.js";
 import { statStarsOf } from "./stat-stars.js";
 import { encounterRunsOut, playerDeckRunsOut } from "./pile-run-out.js";
 import { removalCostOf, removalCostText, type RemovalCost } from "./attachment-removal-cost.js";
+import { withCrisisNote } from "./crisis-note.js";
 import { comingNoteOf } from "./coming-activations.js";
+import { environmentGoalOf, type EnvironmentGoal } from "./environment-goal.js";
 import { perRoundLabel, perRoundThreatOf, type PerRoundThreat } from "./per-round-threat.js";
 import { giftReaderNote, giftSeatNote } from "./gift-count.js";
 import { counterGoalsOf } from "./counter-goal.js";
@@ -229,6 +232,8 @@ export interface CharacterPanel {
   readonly subtitle: string;
   readonly traits: readonly string[];
   readonly keywords: readonly string[];
+  /** No damage can reach it at all right now; a rule with an exception or a source limit is not this. */
+  readonly unhurtable?: boolean;
   /**
    * Keywords the card has right now that it does not print (Hurricane's "each character gains retaliate 1"), as the
    * table words them ("Retaliate 1"), so a granted keyword is on the board and not only in Inspect.
@@ -542,6 +547,8 @@ export interface SchemePanel {
    */
   readonly areaLabel?: string | null;
   readonly crisis: boolean;
+  /** On a main scheme: which side scheme's crisis guards it (`crisis-note.ts`). */
+  readonly crisisNote?: string;
   /** The icons the scheme card shows now, printed and gained (the engine's count); absent with none. */
   readonly icons?: readonly SchemeIconCount[];
   readonly accelerationTokens: number;
@@ -693,6 +700,8 @@ export interface EnvironmentPanel {
     readonly danger?: true;
   }[];
   readonly art: ArtSource | null;
+  /** What its own text counts toward (`environment-goal.ts`); absent for one that waits for nothing. */
+  readonly goal?: EnvironmentGoal;
   /**
    * Damage placed on this environment (Avengers Tower, Tower Defense's own "Forced Response: After damage is
    * placed here...", `mts` 21100a, docs/phase7-wave4.md §5) — 0 for every environment nothing damages, which is
@@ -1350,8 +1359,14 @@ export function boardModel(
       ? null
       : characterPanel(state, activeVillain(state).instanceId, deps),
     villains: villainPanels(state, deps),
-    mainScheme: withAreaNotes(schemePanel(state, state.mainScheme.instanceId, deps, true), scenarioAreas),
-    extraMainSchemes: otherMainSchemes.map((scheme) => schemePanel(state, scheme.instanceId, deps, true)),
+    mainScheme: withCrisisNote(
+      withAreaNotes(schemePanel(state, state.mainScheme.instanceId, deps, true), scenarioAreas),
+      state,
+      deps,
+    ),
+    extraMainSchemes: otherMainSchemes.map((scheme) =>
+      withCrisisNote(schemePanel(state, scheme.instanceId, deps, true), state, deps),
+    ),
     sideSchemes,
     minions: minionsOf(state).map((id) => characterPanel(state, id, deps)),
     environments: state.villainArea
@@ -1574,6 +1589,7 @@ export function characterPanel(state: GameState, id: InstanceId, deps: EngineDep
     traits: card ? traitsOf(state, id, deps) : [],
     keywords: keywordsOf(state, id, deps).map((keyword) => keyword.name),
     grantedKeywords: grantedKeywordLabels(state, id, deps),
+    ...(cannotBeHurtAtAll(state, deps, id) ? { unhurtable: true } : {}),
     statuses,
     stats: defeat ? [] : statTiles(state, id, profile, identityForm(state, instance), current, max),
     art: artFor(card, faceOf(state, id)),
@@ -2433,6 +2449,7 @@ export function environmentPanel(state: GameState, id: InstanceId, deps: EngineD
       ? [{ name: "damage", count: damage, ...(damageAt !== null ? { limit: damageAt } : {}) }]
       : [];
   const tucked = tuckedCardsUnder(state, id);
+  const reached = environmentGoalOf(state, id, deps);
   const limits = counterLimitsOf(state, id, deps);
   const held = countersOf(state, id);
   const threat = threatOnCard(state, id);
@@ -2470,6 +2487,7 @@ export function environmentPanel(state: GameState, id: InstanceId, deps: EngineD
     subtitle: goalNote ?? t("board.subtitle.environment"),
     counters,
     art: artFor(card, faceOf(state, id)),
+    ...(reached ? { goal: reached } : {}),
     damage,
     tucked,
     tuckedCount: tucked.length,
@@ -2864,7 +2882,9 @@ function scopeToViewerArea(model: BoardModel, state: GameState, perspectiveId: P
     competitive,
     villain: leaderId && !villainIsOut(state, leaderId) ? characterPanel(state, leaderId, deps) : null,
     villains,
-    mainScheme: mainScheme ? schemePanel(state, mainScheme.instanceId, deps, true) : model.mainScheme,
+    mainScheme: mainScheme
+      ? withCrisisNote(schemePanel(state, mainScheme.instanceId, deps, true), state, deps)
+      : model.mainScheme,
     extraMainSchemes: [],
     sideSchemes: area.sideSchemeIds.map((id) => schemePanel(state, id, deps, false)),
     minions: minionsInArea(state, area.areaId).map((id) => characterPanel(state, id, deps)),

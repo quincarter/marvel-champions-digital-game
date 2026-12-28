@@ -402,6 +402,12 @@ describe("a defended attack", () => {
   });
 });
 
+/** The first player's rules are only worth naming with someone else at the table. */
+const withSecondSeat = (state: GameState): GameState => ({
+  ...state,
+  players: [...state.players, { ...state.players[0]!, playerId: "p2" as PlayerId }],
+});
+
 describe("pauseFor", () => {
   let played: Played;
 
@@ -463,7 +469,7 @@ describe("pauseFor", () => {
   });
 
   test("names the rule that made this player the decider", () => {
-    expect(pauseFor(choice("firstPlayerTargets"), played.state, played.viewer).label).toContain(
+    expect(pauseFor(choice("firstPlayerTargets"), withSecondSeat(played.state), played.viewer).label).toContain(
       "as first player, you pick the target",
     );
     expect(pauseFor(choice("firstPlayerOrders"), played.state, played.viewer).label).toContain("order these effects");
@@ -474,7 +480,8 @@ describe("pauseFor", () => {
 
   test("addresses another seat by name rather than in the second person", () => {
     const other = "player-does-not-exist" as PlayerId;
-    const pause = pauseFor({ ...choice("firstPlayerTargets"), playerId: other }, played.state, played.viewer);
+    const table = withSecondSeat(played.state);
+    const pause = pauseFor({ ...choice("firstPlayerTargets"), playerId: other }, table, played.viewer);
 
     expect(pause.label).not.toContain("you");
     expect(pause.playerId).toBe(other);
@@ -646,7 +653,7 @@ describe("decisionLabel", () => {
   });
 
   test("still names the rule that made this player the decider", () => {
-    expect(decisionLabel(choice("firstPlayerTargets"), played.state, played.viewer)).toBe(
+    expect(decisionLabel(choice("firstPlayerTargets"), withSecondSeat(played.state), played.viewer)).toBe(
       "As first player, you pick the target",
     );
     expect(decisionLabel(choice("firstPlayerOrders"), played.state, played.viewer)).toBe(

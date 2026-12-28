@@ -16,11 +16,14 @@
 
 import {
   activeVillain,
+  cannotBeDefeated,
   cardOf,
+  cardsInPlay,
   cardTypeName,
   getCard,
   getInstance,
   isOwnedEncounterCard,
+  maxHitPoints,
   playerCardOwnerOf,
   tuckLimitOf,
   type EngineDeps,
@@ -30,6 +33,7 @@ import {
   type PlayerId,
 } from "@mc/engine";
 import { gameEncounterSetName } from "../content/game-deps.js";
+import { GAUNTLET_CARD, STONES } from "./scenery/gauntlet.js";
 import { inLanguage, type MessageKey, type Params, type PluralBase } from "../i18n/translate.js";
 import { abilityShortLabelOf } from "./ability-label.js";
 import { cardNameResolverOf, localizedOptionLabel } from "./option-label-text.js";
@@ -785,6 +789,22 @@ function describe(
           voice: "player",
         };
       }
+      // An Infinity Stone put into play from its deck (Thanos, Loki): the card shows on the table, but what it does
+      // waits for the Infinity Gauntlet's next Forced Response, so the line says when.
+      if (
+        event.from.kind === "scenarioDeck" &&
+        event.to.kind === "villainArea" &&
+        STONES.some((stone) => stone.cardId === event.cardId)
+      ) {
+        const gauntlet = cardsInPlay(state).find((id) => state.instances[id]?.cardId === GAUNTLET_CARD);
+        const params = { card: cardIdName(state, event.cardId) };
+        return {
+          text: gauntlet
+            ? t("logLine.stoneEnters.gauntlet", { ...params, gauntlet: card(gauntlet) })
+            : t("logLine.stoneEnters", params),
+          voice: "villain",
+        };
+      }
       // An attachment changing hosts by an ability (the Power Stone, #1655). A move its holder leaving play caused, or
       // one that changed who controls it, has its own line.
       if (
@@ -1051,29 +1071,32 @@ function describe(
         };
       }
       const selfDealt = event.sourceInstanceId !== null && event.sourceInstanceId === event.targetInstanceId;
+      // A villain left at no hit points that cannot be defeated yet (Proxima Midnight while Corvus Glaive stands): it
+      // stays, activates and can heal, which read as a bug with nothing said.
+      const held = villainHeldAtZero(state, deps, event.targetInstanceId, burst)
+        ? ` ${cap(t("logLine.heldAtZero", { card: card(event.targetInstanceId) }))}`
+        : "";
       // Named, so a player can see the keyword worked (#444: "Rhino took 1 damage from Black Panther" read as nothing).
       if (event.retaliate && event.sourceInstanceId) {
         return {
-          text: t("logLine.retaliate", {
+          text: `${t("logLine.retaliate", {
             card: card(event.targetInstanceId),
             amount: event.amount,
             source: card(event.sourceInstanceId),
-          }),
+          })}${held}`,
           voice: "player",
         };
       }
-      return {
-        text: !event.sourceInstanceId
-          ? t("logLine.damage", { card: card(event.targetInstanceId), amount: event.amount })
-          : selfDealt
-            ? t("logLine.damage.self", { card: card(event.targetInstanceId), amount: event.amount })
-            : t("logLine.damage.from", {
-                card: card(event.targetInstanceId),
-                amount: event.amount,
-                source: card(event.sourceInstanceId),
-              }),
-        voice: "player",
-      };
+      const text = !event.sourceInstanceId
+        ? t("logLine.damage", { card: card(event.targetInstanceId), amount: event.amount })
+        : selfDealt
+          ? t("logLine.damage.self", { card: card(event.targetInstanceId), amount: event.amount })
+          : t("logLine.damage.from", {
+              card: card(event.targetInstanceId),
+              amount: event.amount,
+              source: card(event.sourceInstanceId),
+            });
+      return { text: `${text}${held}`, voice: "player" };
     }
     case "damagePrevented":
       // Part of the damage may still land, on the next line, so these say how much was stopped, and by what when the
@@ -2814,6 +2837,19 @@ function describe(
     // A "choose one" that asked nobody because the other options could not be chosen: say why each was not offered, so
     // nobody thinks an option was skipped by mistake (#412). One with every option offered is the answer, not a line.
     case "optionChosen": {
+      // What a player chose for a side scheme's ability, mostly as it was defeated (Sanctuary: how much to spend, or
+      // nothing) or revealed (Reactor Overload). A defeated scheme is gone by then, so without a line a "Spend none"
+      // looks like the scheme did nothing.
+      const asked = event.askedBy;
+      if (asked && cardOf(state, asked.sourceInstanceId)?.type === "side_scheme") {
+        return {
+          text: say(asked.playerId, "logLine.schemeChoice", {
+            card: card(asked.sourceInstanceId),
+            label: helperWords(() => localizedOptionLabel(event.label, undefined, cardNameResolverOf(state))),
+          }),
+          voice: "player",
+        };
+      }
       if (!event.onlyOption || !event.unavailable || isLastSpaceTaken(event, state)) return null;
       const unavailable = event.unavailable;
       const why = [
@@ -2910,6 +2946,14 @@ function onlyOptionBefore(burst: Burst | undefined): InstanceId | null | undefin
   for (i--; i >= 0 && isFrameEvent(burst.events[i]!); i--);
   const target = burst.events[i];
   return target?.type === "targetChosen" && target.instanceIds.length === 1 ? target.instanceIds[0]! : null;
+}
+
+/** Whether this hit, its target's last in the command, left a villain at no hit points that cannot be defeated yet. */
+function villainHeldAtZero(state: GameState, deps: EngineDeps, id: InstanceId, burst: Burst | undefined): boolean {
+  if (!state.villains.some((villain) => villain.instanceId === id)) return false;
+  const max = maxHitPoints(state, id, deps);
+  if (max === undefined || (state.instances[id]?.damage ?? 0) < max || !cannotBeDefeated(state, deps, id)) return false;
+  return !burst?.events.slice(burst.at + 1).some((e) => e.type === "damageDealt" && e.targetInstanceId === id);
 }
 
 /**

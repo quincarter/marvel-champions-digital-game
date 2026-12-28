@@ -19,9 +19,11 @@ import { PLAY_GROUPS, type PlayGroup } from "../../../../view/play-sheet.js";
 import { ringDiameterFor } from "../../../../view/team-up-layout.js";
 import { TILE_GAP } from "../../../../view/tile-rows.js";
 import type { BoardDrawContext } from "../../context.js";
+import { ownArt } from "../../card-lift.js";
 import { drawDealtPile } from "../../dealt-pile.js";
 import { drawTeamUpRing } from "../../team-up-badge.js";
 import { drawFormCards, drawPlayAreaSort, drawSeparateDecks } from "../../zones.js";
+import { readyCount } from "../../../../view/ready-count.js";
 import { drawCardGroup, drawGroupHeading } from "../card-group.js";
 import { playItem } from "../group-items.js";
 import { drawBarePile } from "../piles.js";
@@ -67,15 +69,16 @@ export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: Board
     ],
   });
   ctx.frame.tokenSpots.set(me.instanceId, token);
-  // After the tile, so the pile and the ring take their own press.
+  // After the tile, so the pile and the ring take their own press. They lie on the hero, and go where it goes.
+  const over = ctx.scene.children.list.length;
   drawDealtPile(ctx, rect, "card", seat, model.myDealt);
-  if (!rings) return;
   const radius = diameter / 2;
-  spots.forEach((at, index) => {
+  for (const [index, at] of (rings ? spots : []).entries()) {
     const badge = badges[index]!;
     const slot = { key: `${badge.key}@${me.instanceId}`, cx: at.x + radius, cy: at.y + radius, radius };
-    drawTeamUpRing(ctx.scene, slot, badge, rings);
-  });
+    drawTeamUpRing(ctx.scene, slot, badge, rings!);
+  }
+  ownArt(ctx.frame, ctx.scene, me.instanceId, over);
 }
 
 /**
@@ -118,6 +121,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
         inSight: true,
         heading: {
           words: tPlural(GROUP_COUNTS[group], panels.length),
+          ready: readyCount(panels),
           beside: group !== opened && area.height < HEADING + LEAST_CARD,
         },
         sheet: () => ctx.openPlaySheet?.(group),

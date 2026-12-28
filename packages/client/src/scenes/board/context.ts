@@ -54,6 +54,8 @@ export interface BoardFrame {
   readonly sideShapes: Map<InstanceId, readonly Point[]>;
   /** A character's own card beside or under their side, where their motion starts from. */
   readonly characterCards: Map<InstanceId, CardSpot>;
+  /** What each card is drawn as, its plates and bars too, for a motion that lifts it off the table (`card-lift.ts`). */
+  readonly cardArt: Map<InstanceId, readonly Phaser.GameObjects.GameObject[]>;
   /** Small pictures of cards beside the table's own, for the hover popover, by slot (`hoverSlotOf`). */
   readonly cardHovers: Map<string, HoverCardIdRect>;
   /** The picture of a character drawn as a whole side, for what moves it. Absent until its art has loaded. */
@@ -102,6 +104,8 @@ export interface BoardFrame {
   readonly stripStops: Map<string, { activate(): void; inspect?(): void }>;
   /** Captive allies the schemes drew under themselves, which the enemies leave out. */
   readonly captivesShown: Set<InstanceId>;
+  /** Environments the schemes drew as goal tiles, which the enemies leave out. */
+  readonly goalTiled: Set<InstanceId>;
   /** Ground scenery keeps off besides cards and piles: headings and plates (`SceneryOverView.taken`). */
   readonly taken: Rect[];
   /**
@@ -143,6 +147,8 @@ export interface BoardFrame {
   readonly handTurns: Map<InstanceId, { readonly rect: Rect; readonly angle: number }>;
   /** Each fanned hand card's own container, its middle at the card's: the focus ring goes in it, so it lies as the card. */
   readonly handBoxes: Map<InstanceId, Phaser.GameObjects.Container>;
+  /** What each basic power and Change form drew in a rect of their own, in the order they stand. */
+  readonly powerArt: { readonly rect: Rect; readonly objects: readonly Phaser.GameObjects.GameObject[] }[];
   /** The small-screen hand's clipped strip this draw (empty elsewhere): where a hand card shows and takes presses. */
   readonly handStrip: Rect[];
   /** The arrow on each edge of a scrolling row, while it shows, and the cards it leads to. */
@@ -224,6 +230,7 @@ export const emptyFrame = (): BoardFrame => ({
   sideShapes: new Map(),
   sidePictures: new Map(),
   characterCards: new Map(),
+  cardArt: new Map(),
   cardHovers: new Map(),
   hoverSizeRects: new Map(),
   tokenSpots: new Map(),
@@ -240,6 +247,7 @@ export const emptyFrame = (): BoardFrame => ({
   stripStops: new Map(),
   taken: [],
   captivesShown: new Set(),
+  goalTiled: new Set(),
   statRects: new Map(),
   sideStackTops: new Map(),
   sideHealth: new Map(),
@@ -248,6 +256,7 @@ export const emptyFrame = (): BoardFrame => ({
   pileRects: new Map(),
   handTurns: new Map(),
   handBoxes: new Map(),
+  powerArt: [],
   handStrip: [],
   rowEdges: new Map(),
   handTags: [],
