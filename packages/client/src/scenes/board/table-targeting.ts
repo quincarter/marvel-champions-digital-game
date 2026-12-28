@@ -5,6 +5,7 @@
  * dim and the burst follow a row that scrolls.
  */
 
+import { inputDevice } from "../../platform/input-device.js";
 import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
 import { aimLabelPlace, aimWordsOf, type LabelRoom } from "../../view/drag-aim.js";
@@ -23,6 +24,7 @@ import {
 import { HeldRoom, panelKey } from "../../view/pending-room.js";
 import { appSession } from "../../session.js";
 import { tagSpot, type TagRoom } from "../../view/picture-tile.js";
+import type { PaymentView } from "../../view/payment-model.js";
 import { PICKED } from "../../view/table-question.js";
 import type { TargetingPanel } from "../../view/targeting-panel.js";
 import type { BoardDrawContext } from "./context.js";
@@ -74,6 +76,8 @@ export interface TableTargetPlan {
   readonly bursts?: ReadonlyMap<InstanceId, number>;
   readonly placeOf?: (id: InstanceId) => PhoneTargetPlace | undefined;
   readonly hiddenByTable?: (id: InstanceId) => boolean;
+  /** `TargetOutcomes.readFirst`: a finger's first press on one of these reads it in the box, and the next picks it. */
+  readonly readFirst?: ReadonlySet<InstanceId>;
   /** The part of a row's arrow the scrolled table shows. */
   readonly edgePart?: (rect: Rect) => Rect | null;
 }
@@ -91,6 +95,8 @@ export interface TableAsk {
     readonly title: string;
     readonly picked: ReadonlySet<InstanceId>;
     readonly source: InstanceId | null;
+    /** The decision is a payment: drawn as a play's own is, by cards in play too. */
+    readonly payment?: PaymentView;
   };
   readonly question: string;
   readonly buttons: Pick<BoxPrompt, "primary" | "cancel" | "placed"> & { readonly onTitle?: (() => void) | undefined };
@@ -222,16 +228,20 @@ export function planPhoneTargeting(
   });
   const heightOf = (title: string, lines: readonly string[]): number =>
     measurePromptBox(ctx, box, prompt(title, lines));
-  // A target pointed at has nothing to add; a card that cannot be chosen says why.
-  const barred = (id: InstanceId | null) => (panel.refusals?.some((entry) => entry.instanceId === id) ? id : null);
+  const byFinger = inputDevice().mode === "touch";
+  const refused = (panel.refusals ?? []).map((entry) => entry.instanceId);
   const wordsFor = (outcomes: TargetOutcomes, active: InstanceId | null) => {
-    const words = tableTargetWords(panel, question, barred(active));
-    return { ...words, lines: [...words.lines, ...more, ...outcomes.lines] };
+    // Any other target pointed at has nothing to add: what it takes is said already.
+    const reads = active !== null && (refused.includes(active) || outcomes.readFirst.has(active));
+    const words = tableTargetWords(panel, question, reads ? active : null);
+    const unread =
+      outcomes.readFirst.size > 0 && !reads ? [t(byFinger ? "board.aim.readFirst" : "board.aim.readFirstFocus")] : [];
+    return { ...words, lines: [...words.lines, ...unread, ...more, ...outcomes.lines] };
   };
   const planWith = (outcomes: TargetOutcomes | null, keep: boolean): TableTargetPlan | null => {
     if (!outcomes) return null;
     let height = box.height;
-    for (const state of [null, ...(panel.refusals ?? []).map((entry) => entry.instanceId)]) {
+    for (const state of [null, ...refused, ...outcomes.readFirst]) {
       const words = wordsFor(outcomes, state);
       const needs = heightOf(words.title, words.lines);
       if (needs > cap && !keep) return null;
@@ -245,6 +255,7 @@ export function planPhoneTargeting(
       bursts: outcomes.bursts,
       placeOf,
       hiddenByTable,
+      readFirst: outcomes.readFirst,
       promptFor(active) {
         const words = wordsFor(outcomes, active);
         const kept = cutToFit(words.whyNot, (lines) => heightOf(words.title, [...words.lines, ...lines]) <= height);
@@ -257,6 +268,11 @@ export function planPhoneTargeting(
   return (
     planWith(targetOutcomes(panel, fits, saysAll), false) ??
     planWith(targetOutcomes(panel, fits, saysAll, { numbersFirst: false }), false) ??
+    // Words on a card spare it the extra press, so the way with the fewest to read goes first.
+    [true, false]
+      .map((numbersFirst) => targetOutcomes(panel, fits, saysAll, { numbersFirst, readFirst: true })!)
+      .sort((a, b) => a.readFirst.size - b.readFirst.size)
+      .reduce<TableTargetPlan | null>((plan, outcomes) => plan ?? planWith(outcomes, false), null) ??
     (held ? planWith(targetOutcomes(panel, fits, saysAll, { numbersFirst: false, held }), true) : null)
   );
 }

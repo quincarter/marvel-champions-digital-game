@@ -203,14 +203,18 @@ A pull request builds the native apps only for the platform labels it carries. W
 
 | Label     | What it builds                                                                                |
 | --------- | --------------------------------------------------------------------------------------------- |
-| `Windows` | The Windows 11 installers (`.msi`, `-setup.exe`), as workflow artifacts (`desktop-build.yml`) |
+| `Windows` | The Windows 11 installers (`-setup.exe`), as workflow artifacts (`desktop-build.yml`)         |
 | `MacOS`   | The macOS `.dmg` for Apple silicon only, as the pre-release `macos-preview-pr-<number>`       |
 | `Linux`   | The Linux AppImage, as the pre-release `linux-preview-pr-<number>`, linked in a PR comment    |
 | `Android` | The Android APK signed with the release key, as the pre-release `android-preview-pr-<number>` |
 | `iOS`     | The unsigned `.ipa` and a Simulator build, as the pre-release `ios-preview-pr-<number>`       |
 
-With the `Media downloads` label as well (add it first), the Android, Linux, macOS and iOS previews ship without card pictures
-and music, so testers get the first-launch download flow (#1486). A media bundle not uploaded yet only warns there.
+The previews ship without card pictures, music or full-size art, like a release's installers (#1486): the app downloads the
+published media on first launch and keeps what an earlier install downloaded. While [`incoming/`](#contributing-images-and-music)
+holds media the app can't download yet, from the pull request or still waiting on `main`, the previews carry their media
+instead, and their comments say so (the run's summary, for Windows). New Spanish scans are in neither kind, which the
+comment says too: see those on the pull request's web preview, with its cards set to Spanish. A
+derived bundle the manifest names but nobody has packed yet only warns in a preview's build log.
 
 - Adding a label builds that platform once, right away; adding any other label builds nothing. Opening a pull request
   that already carries labels builds each of them once. A later push rebuilds nothing, to save Actions minutes (macOS

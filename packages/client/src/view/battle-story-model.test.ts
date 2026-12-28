@@ -19,6 +19,7 @@ import {
   conditionsOf,
   logMarks,
   storyLogOf,
+  talkSideOf,
   storyUnread,
   wordBeat,
 } from "./battle-story-model.js";
@@ -436,5 +437,30 @@ describe("the written lines", () => {
           for (const when of conditionsOf(beat.when)) expect(fields, beat.id).toContain(when.flag);
       }
     }
+  });
+});
+
+describe("which face on the table says a line", () => {
+  const game = {
+    players: [
+      { playerId: "p1", identity: { cardId: "hero-1" } },
+      { playerId: "p2", identity: { cardId: "hero-2" } },
+    ],
+    villains: [
+      { instanceId: "i1", cardId: "villain-1" },
+      { instanceId: "i2", cardId: "villain-2" },
+    ],
+    activeVillainId: "i1",
+  } as unknown as GameState;
+  const said = (cardId: string, instanceId?: string) =>
+    talkSideOf({ speaker: { name: "", cardId }, ...(instanceId ? { instanceId } : {}) } as never, game, "p1");
+
+  test("your hero and the villain in play, and nobody else", () => {
+    expect(said("hero-1")).toBe("hero");
+    expect(said("hero-2")).toBeNull();
+    expect(said("villain-1")).toBe("villain");
+    expect(said("villain-1", "i1")).toBe("villain");
+    expect(said("villain-2", "i2")).toBeNull();
+    expect(talkSideOf({ speaker: null } as never, game, "p1")).toBeNull();
   });
 });

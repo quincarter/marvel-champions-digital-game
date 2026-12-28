@@ -69,7 +69,16 @@ describe("the times of a table being set", () => {
     const heard: string[] = [];
     for (let from = -1; from < plan.total; from += 97) heard.push(...cuesBetween(plan.cues, from, from + 97));
     expect(heard).toEqual(plan.cues.map((cue) => cue.name));
-    expect(heard[0]).toBe("mat-roll");
+    expect(heard.slice(0, 3)).toEqual(["mat-roll", "mat-roll", "card-held-up"]);
+  });
+
+  test("two sides are heard sliding in as each starts, never as mats", () => {
+    const plan = openingPlan({ groundMs: 1130, sides: true, held: 0, lands: 0, cards: 0 });
+    expect(plan.cues).toEqual([
+      { at: 250, name: "sides-slide-in" },
+      { at: 570, name: "sides-slide-in" },
+    ]);
+    expect(openingPlan({ groundMs: 0, held: 0, lands: 0, cards: 0 }).cues).toEqual([]);
   });
 
   test("a mulligan that swaps nothing takes no time, and the token lands last", () => {

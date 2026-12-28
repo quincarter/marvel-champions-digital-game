@@ -53,6 +53,8 @@ export class BoardTipMount {
   readonly #deps: () => EngineDeps;
   #state: TipScheduleState = initialTipScheduleState;
   #displayed: Tip | null = null;
+  /** The last draw had a title row for a tip to wait folded on. */
+  #folds = false;
   /** The tip the player opened from its folded line (`draw`'s `strip`). */
   #opened: Tip | null = null;
   /** This frame's toast, if one was drawn — kept only for a headless click-through's `debugRects` hook, mirroring
@@ -92,6 +94,11 @@ export class BoardTipMount {
     if (result.tip) {
       this.#displayed = result.tip;
     }
+  }
+
+  /** Its text is on screen, or about to be: not one that waits folded on a phone's title row. */
+  get speaking(): boolean {
+    return this.#displayed !== null && (this.#opened === this.#displayed || !this.#folds);
   }
 
   /** True while a tip is currently up, whether or not it's actually drawing this frame (`blocked` can hide it
@@ -135,6 +142,7 @@ export class BoardTipMount {
   ): void {
     this.#lastToast = null;
     this.hintRead = false;
+    this.#folds = strip !== null;
     if (!this.#displayed || blocked) return;
     this.hintRead = !this.#regionActive;
     const { settings } = appSession();

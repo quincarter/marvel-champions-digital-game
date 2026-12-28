@@ -77,7 +77,6 @@ describe("Giant Wasp, whose attack can be divided", () => {
     setPreviewSource(() => null);
     expect(said()).toContain(PREVIEW_PENDING);
     setPreviewSource();
-    controller.forgetDragStart();
     expect(said()).not.toContain(PREVIEW_PENDING);
     expect(said().join()).toMatch(/HP/);
   });
@@ -87,8 +86,6 @@ describe("Giant Wasp, whose attack can be divided", () => {
     const [first] = mercenaries(store.state.game!) as [InstanceId, InstanceId];
     const start = controller.dragStart(wasp());
     expect(start?.kind).toBe("aim");
-    // Asked again by a redraw, with nothing changed, it previews nothing a second time.
-    expect(controller.dragStart(wasp())).toBe(start);
     controller.chooseBasic("attack");
     const { selection } = controller;
     expect(controller.dragStart(wasp())).toBeNull();

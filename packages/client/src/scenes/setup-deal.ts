@@ -302,6 +302,8 @@ export class SetupDealScene extends Phaser.Scene {
     appSession().music?.playSetup(appSession().store.state.config?.scenarioId);
 
     this.#table = new SetupTable(this.#tableHost());
+    this.#table.onCue = (cue) => appSession().music?.playAnimationSound(cue) ?? (() => {});
+    if (this.#table.mode() !== "screen") appSession().music?.prepareAnimationSounds();
     const { store } = appSession();
     // A game left during setup never reached the table, which is what forgets the plans otherwise.
     forgetCameoPlans();

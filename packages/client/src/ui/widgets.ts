@@ -284,6 +284,11 @@ export interface McButtonOptions {
   readonly selected?: boolean;
   /** Drawn beside the label, e.g. the "2" on the Attack button. */
   readonly value?: string;
+  /**
+   * A small line under the label, inside the button ("3 attacks coming" under End turn): the first of these that fits,
+   * longest first. Not for a `tint` button.
+   */
+  readonly note?: readonly string[];
   /** A status hue to hatch the button in: the status that cancels what it does. */
   readonly hatch?: number;
   /** Draws nothing: the caller paints the control, and the button keeps its press, hover and focus. */
@@ -323,6 +328,9 @@ export interface McButtonOptions {
   readonly wrapFit?: boolean;
 }
 
+/** `McButtonOptions.note`. */
+const BUTTON_NOTE: TypeSpec = { ...typeRole.body, size: 11, weight: 800 };
+
 /**
  * A button. Hover swaps ground and ink; it never moves or scales, per the
  * design system. An unavailable button stays exactly where it is and drops to
@@ -333,6 +341,7 @@ export class McButton {
   readonly #graphics: Phaser.GameObjects.Graphics;
   readonly #label: Phaser.GameObjects.Text;
   readonly #value: Phaser.GameObjects.Text | null;
+  readonly #note: Phaser.GameObjects.Text | null;
   readonly #zone: Phaser.GameObjects.Zone;
 
   /** The press area, for a caller that also binds a drag to it (a button over a scrolling row's edge, `bindDragSurface`). */
@@ -375,6 +384,9 @@ export class McButton {
     this.#value = options.value
       ? scene.add.text(0, 0, options.value, textStyle(options.type, 0)).setOrigin(1, 0.5)
       : null;
+    this.#note = options.note
+      ? scene.add.text(0, 0, options.note[0]!, { ...textStyle(BUTTON_NOTE, 0), align: "center" }).setOrigin(0.5, 1)
+      : null;
 
     const press = options.hit ?? rect;
     this.#zone = scene.add
@@ -407,6 +419,7 @@ export class McButton {
       this.#graphics,
       this.#label,
       ...(this.#value ? [this.#value] : []),
+      ...(this.#note ? [this.#note] : []),
       this.#zone,
     ]);
     this.container.once(Phaser.GameObjects.Events.DESTROY, () => this.#endTouchHover?.(false));
@@ -543,6 +556,7 @@ export class McButton {
       this.#graphics.clear();
       this.#label.setVisible(false);
       this.#value?.setVisible(false);
+      this.#note?.setVisible(false);
       return;
     }
     const tint = this.#options.tint;
@@ -580,12 +594,25 @@ export class McButton {
     // No label ever runs past its own control: a button that says
     // "REMOVE THIS SEA" is worse than one that says it a point smaller.
     const room = rect.width - inset - insetRight - (hasValue ? 40 : rect.width <= 44 ? 4 : rect.width < 90 ? 8 : 16);
-    this.#fitLabel(room);
+    const note = this.#note;
+    if (note) {
+      note.setColor(cssOf(s.text, s.textAlpha)).setPosition(this.#label.x, rect.y + rect.height - 4);
+      for (const words of this.#options.note!) {
+        fitText(note.setText(words), room, BUTTON_NOTE.size);
+        if (note.text === words) break;
+      }
+    }
+    const noteHeight = note ? note.height : 0;
+    this.#fitLabel(room, noteHeight);
+    this.#label.y -= noteHeight / 2;
     this.#value?.setColor(cssOf(s.text, s.textAlpha)).setPosition(rect.x + rect.width - 12, rect.y + rect.height / 2);
   }
 
-  /** The label in `room` wide: shrunk to one line, or wrapped (and, with `wrapFit`, no taller than the button). */
-  #fitLabel(room: number): void {
+  /**
+   * The label in `room` wide: shrunk to one line, or wrapped (and, with `wrapFit`, no taller than the button less the
+   * height its `note` has `taken`).
+   */
+  #fitLabel(room: number, taken = 0): void {
     const { rect, type, wrap, wrapFit } = this.#options;
     if (!wrap) {
       // A redraw starts from the type's own letter spacing, which the last fit may have dropped.
@@ -598,7 +625,7 @@ export class McButton {
     if (!wrapFit) return;
     // A wrapped label that runs taller than its button (three lines in a half-width button), or has a word wider than
     // it, steps down a point at a time until it fits, never below the caption floor.
-    const over = (): boolean => this.#label.height > rect.height - 4 || this.#label.width > room;
+    const over = (): boolean => this.#label.height > rect.height - 4 - taken || this.#label.width > room;
     for (let size = type.size - 1; over() && size >= CAPTION_FLOOR; size--) {
       this.#label.setFontSize(size);
     }

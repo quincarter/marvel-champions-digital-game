@@ -363,6 +363,32 @@ describe("the table as it is set", () => {
     expect(motionOf(made)).toBeNull();
   });
 
+  it("cuts its sounds short when a press skips them, and lets the last ring out when it is watched", async () => {
+    const heard = async (skipped: boolean | "resized"): Promise<[number, number]> => {
+      const made = await table();
+      const stop = vi.fn();
+      made.onCue = vi.fn(() => stop);
+      draw(made);
+      runTo(made, skipped ? 1500 : SETUP_TIMING.openingCap + 1000);
+      if (skipped === "resized") {
+        // The setup screen takes over at this size, with no press left that could stop them.
+        app.width = 390;
+        expect(made.mode()).toBe("screen");
+      } else if (skipped) made.finish();
+      const stopped = stop.mock.calls.length;
+      made.destroy();
+      expect(stop.mock.calls.length).toBe(stopped);
+      return [vi.mocked(made.onCue).mock.calls.length, stopped];
+    };
+    const [played, stopped] = await heard(true);
+    expect(played).toBeGreaterThan(0);
+    expect(stopped).toBe(played);
+    const resized = await heard("resized");
+    expect(resized[1]).toBe(resized[0]);
+    app.width = 1440;
+    expect((await heard(false))[1]).toBe(0);
+  });
+
   it("goes on as the setup screen when the layout's code is slow to arrive", () => {
     vi.useFakeTimers();
     app.choose = () => new Promise(() => {});

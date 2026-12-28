@@ -231,6 +231,11 @@ export interface BoardLayout {
    * `me` and `enemies`.
    */
   readonly sides?: TableSides;
+  /**
+   * Where a remark is said over the two faces, clear of their numbers, where the title bar has no room for one. Absent:
+   * across the title bar.
+   */
+  readonly talk?: Rect;
   /** The other heroes are tiles as wide as `team`, one under another, rather than tags standing side by side. */
   readonly teamStacked?: boolean;
   /** The schemes stand in a row across `threat` rather than in a column down it. */
@@ -398,7 +403,9 @@ export function scrollLayout(layout: BoardLayout, scrollY: number): BoardLayout 
     info: { ...side.info, y: side.info.y + delta },
   });
   const sides = layout.sides && { hero: moved(layout.sides.hero), villain: moved(layout.sides.villain) };
-  return { ...layout, zones, ...(sides ? { sides } : {}), scrollY: offset };
+  // Over the faces, which scroll with the sides.
+  const talk = layout.talk && { ...layout.talk, y: layout.talk.y + delta };
+  return { ...layout, zones, ...(sides ? { sides } : {}), ...(talk ? { talk } : {}), scrollY: offset };
 }
 
 /** A physical card is 2.5″ × 3.5″; every card slot keeps that ratio. */

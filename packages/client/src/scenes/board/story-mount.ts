@@ -19,11 +19,12 @@ import { gameDeps } from "../../content/game-deps.js";
 import type { SessionState } from "../../store/session-store.js";
 import { hit } from "../../tokens.js";
 import { seatContext } from "../../view/seat-context.js";
-import { drawStoryBubble, drawStoryStrip, type DrawnStoryBubble } from "../../ui/story-bubble.js";
+import { drawFaceBubble, drawStoryBubble, drawStoryStrip, type DrawnStoryBubble } from "../../ui/story-bubble.js";
 import {
   beatsTold,
   logMarks,
   storyLogOf,
+  talkSideOf,
   storyUnread,
   wordBeat,
   wordingLanguage,
@@ -105,6 +106,9 @@ export interface StoryDraw {
   readonly playAreaRect: Rect | null;
   /** The title bar's log line this draw, the place a phone's strip takes. */
   readonly logRect: Rect | null;
+  /** Where a remark goes when that log line is too narrow for it: over the faces, else across this much of the bar. */
+  readonly talk: Rect | null;
+  readonly barRect: Rect | null;
   readonly keepClear: readonly Rect[];
   readonly cards: () => readonly Weighted[];
   readonly covered: () => boolean;
@@ -218,8 +222,17 @@ export class BoardStoryMount {
     };
     const phone = storyShapeOf(viewport) === "strip";
     const room = !!logRect && stripHasRoom(logRect.width);
-    // A phone never gets banter as a bubble it did not ask for: with no line to stand in, the remark goes unsaid.
-    if (chat && phone && !room) return banter.dismiss();
+    if (chat && phone && !room) {
+      const side = talkSideOf(line, game, state.perspectiveId);
+      const spot = table.talk;
+      if (side && spot) this.#drawn = { line, opened, bubble: drawFaceBubble(this.#scene, { line, spot, side }) };
+      else if (table.barRect) {
+        const rect = table.barRect;
+        this.#drawn = { line, opened, bubble: drawStoryStrip(this.#scene, { ...speaker, rect, hitRect: rect }) };
+      } else return banter.dismiss();
+      this.#drawn.bubble.pop(this.#popElapsed());
+      return;
+    }
 
     const place = chat ? banter.place : queue.place;
     const size = `${viewport.width}x${viewport.height}`;
@@ -345,6 +358,14 @@ export class BoardStoryMount {
     if (!this.#drawn.bubble.strip) return this.#dismiss();
     queue.open();
     this.#scene.requestGuideRedraw();
+  }
+
+  /** A remark is up, or due this frame, and not said over the faces (`talk`): it has the title bar while it is read. */
+  remarkOnBar(talk: Rect | null): boolean {
+    const line = lineNow();
+    if (line === null || !isBanter(line)) return false;
+    const { game, perspectiveId } = appSession().store.state;
+    return !(talk && game && talkSideOf(line, game, perspectiveId));
   }
 
   /** Whether Escape or B would close a line here. */

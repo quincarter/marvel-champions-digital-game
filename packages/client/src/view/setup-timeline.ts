@@ -4,16 +4,14 @@
  * and a press can jump to the end. `scenes/setup-table/` draws it.
  */
 
+import type { AnimationSound } from "./animation-sounds.js";
 import { CARD_ASPECT, type Rect } from "./layout.js";
 
-/** The moments of a set-up table that may get a sound later. */
-export type SetupCueName =
-  | "mat-roll"
-  | "card-held-up"
-  | "card-slams"
-  | "card-dealt"
-  | "encounter-dealt"
-  | "token-lands";
+/** The moments of a table being set that are heard (`view/animation-sounds.ts`). */
+export type SetupCueName = Extract<
+  AnimationSound,
+  "mat-roll" | "sides-slide-in" | "card-held-up" | "card-slams" | "card-dealt" | "encounter-dealt" | "token-lands"
+>;
 
 export interface SetupCue {
   readonly at: number;
@@ -48,6 +46,8 @@ export const SETUP_TIMING = {
   shown: 1450,
   shownGap: 110,
   shake: 420,
+  /** When the villain's mat and the hero's each start to roll, for their sounds. */
+  mats: [150, 550],
   /** One of two sides coming in, and how long after the first the other does. */
   side: 560,
   sideAfter: 250,
@@ -94,6 +94,8 @@ export interface OpeningPlan {
  */
 export function openingPlan(input: {
   readonly groundMs: number;
+  /** The ground is two sides that slide in, not mats that roll out. */
+  readonly sides?: boolean;
   readonly held: number;
   readonly lands: number;
   readonly shown?: number;
@@ -122,8 +124,13 @@ export function openingPlan(input: {
     T.deal,
     T.dealGap,
   );
+  const grounds: readonly SetupCue[] = input.sides
+    ? [0, 1].map((order) => ({ at: T.sideAfter + order * T.sideGap, name: "sides-slide-in" }))
+    : input.groundMs > 0
+      ? T.mats.map((at) => ({ at, name: "mat-roll" }))
+      : [];
   const cues: SetupCue[] = [
-    ...(input.groundMs > 0 ? [{ at: 0, name: "mat-roll" as const }] : []),
+    ...grounds,
     ...held.flatMap((span) => [
       { at: span.start, name: "card-held-up" as const },
       { at: endOf(span) - T.slam, name: "card-slams" as const },

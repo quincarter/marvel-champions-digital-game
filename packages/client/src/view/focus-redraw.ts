@@ -13,7 +13,8 @@ export const inputSignature = ({ mode, pad }: Pick<InputModeState, "mode" | "pad
 
 /**
  * How a drawer reads the focused card: it names the cards it lays out differently when one of them is focused, which
- * marks them (`BoardFrame.focusBound`), and hears which is. There is no other way to the focus from a draw.
+ * marks them (`BoardFrame.focusBound`), and hears which is. A draw has no other way to the focus than this and
+ * `greyedReader`.
  */
 export const focusReader =
   (focused: InstanceId | null, bound: Set<InstanceId>) =>
@@ -24,6 +25,14 @@ export const focusReader =
       if (id === focused) found = id;
     }
     return found;
+  };
+
+/** The same for a greyed basic power (`BoardFrame.greyedWhy`), which says why while it is focused. */
+export const greyedReader =
+  (focused: FocusTarget | null, greyed: Set<BasicAction>) =>
+  (action: BasicAction): boolean => {
+    greyed.add(action);
+    return focused?.kind === "basic" && focused.action === action;
   };
 
 export interface FocusStep {

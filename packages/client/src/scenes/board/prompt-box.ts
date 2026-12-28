@@ -108,7 +108,7 @@ function promptWords(ctx: BoardDrawContext, box: Rect, prompt: BoxPrompt) {
 
   // The engine's last refusal, which the action bar under the box would have said (not while paying, as there).
   const error = ctx.controller.selection.kind === "paying" ? null : appSession().store.state.error;
-  const asked = [...(prompt.lines ?? []), ...(error ? [{ text: error }] : [])];
+  const asked = [...(prompt.lines ?? []), ...(error && prompt.title ? [{ text: error }] : [])];
   const lines = asked.map(({ text }) => {
     const line = scene.add.text(0, 0, text, textStyle(typeRole.emphasis, inkHex));
     line.setWordWrapWidth(inner);

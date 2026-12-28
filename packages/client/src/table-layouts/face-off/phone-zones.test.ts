@@ -67,6 +67,12 @@ describe.each(PHONES)("both faces on a phone: %s", (_name, width, height) => {
       myPiles,
       team,
     };
+    // A remark lies over the faces: two lines of it, clear of the first line of either side's numbers.
+    if (height > width) {
+      expect(inside(at.talk!, area)).toBe(true);
+      expect(at.talk!.height).toBeGreaterThanOrEqual(38);
+      for (const side of [hero, villain]) expect(at.talk!.y + at.talk!.height).toBeLessThanOrEqual(side.info.y + 8);
+    } else expect(at.talk).toBeUndefined();
     const zones = Object.entries(table).filter((zone): zone is [string, Rect] => zone[1] !== null);
     zones.forEach(([name, rect], index) => {
       expect(rect.width, name).toBeGreaterThan(40);

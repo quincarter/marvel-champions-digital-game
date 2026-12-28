@@ -221,6 +221,59 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
   };
 }
 
+/**
+ * A remark over the faces of a table that shows them side by side: it stands against the other one's edge and its tail
+ * points at the one speaking, so it needs no portrait. It leaves by itself and takes no press.
+ */
+export function drawFaceBubble(
+  scene: Phaser.Scene,
+  { line, spot, side }: { readonly line: BattleLine; readonly spot: Rect; readonly side: "hero" | "villain" },
+): DrawnStoryBubble {
+  const said = line.meaning ? `${line.text} (${line.meaning})` : line.text;
+  const hero = side === "hero";
+  // Any shorter and `speechBubble` draws no tail.
+  const tail = 22;
+  const pad = { x: 10, y: 6 };
+  const widest = spot.width - tail;
+  // Long words take the width first, then smaller print: a taller bubble would lie over the numbers under the faces.
+  const tries = [
+    { size: 13, maxWidth: Math.round(widest * 0.7) },
+    ...[13, 12, 11].map((size) => ({ size, maxWidth: widest })),
+  ];
+  let fit = tries[0]!;
+  let made = speechBubble(scene, 0, 0, fit.maxWidth, said, { size: fit.size, pad });
+  for (const next of tries.slice(1)) {
+    if (made.rect.height <= spot.height) break;
+    for (const object of made.objects) object.destroy();
+    fit = next;
+    made = speechBubble(scene, 0, 0, fit.maxWidth, said, { size: fit.size, pad });
+  }
+  const { width, height } = made.rect;
+  for (const object of made.objects) object.destroy();
+  // Against the far edge, away from the one speaking.
+  const at: Rect = {
+    x: Math.round(hero ? spot.x + spot.width - width : spot.x),
+    y: Math.round(spot.y + Math.max(0, (spot.height - height) / 2)),
+    width,
+    height,
+  };
+  const pointAt = { x: hero ? at.x - tail : at.x + width + tail, y: at.y + height / 2 };
+  const { objects } = speechBubble(scene, at.x, at.y, fit.maxWidth, said, { size: fit.size, pad, pointAt });
+  for (const object of objects) scene.children.remove(object);
+  const inner = scene.add.container(-pointAt.x, -pointAt.y, [...objects]);
+  const popping = scene.add.container(pointAt.x, pointAt.y, [inner]).setDepth(DEPTH);
+  return {
+    pop: (elapsed) => {
+      const { scale, alpha } = popAt(elapsed);
+      popping.setScale(scale).setAlpha(alpha);
+    },
+    bounds: at,
+    width,
+    rects: [],
+    parts: [at],
+  };
+}
+
 export interface StoryStripInput {
   readonly line: BattleLine;
   readonly speakerCard: AnyCard | undefined;

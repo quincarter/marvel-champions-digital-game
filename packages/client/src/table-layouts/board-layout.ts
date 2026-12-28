@@ -95,6 +95,7 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     ...(placed.teamStacked ? { teamStacked: true } : {}),
     // Drawn with `me` and `enemies`, which an open log on a small screen takes the place of.
     ...(placed.sides && !panelOpen ? { sides: placed.sides } : {}),
+    ...(placed.talk && !panelOpen ? { talk: placed.talk } : {}),
     ...(placed.warnings && !panelOpen ? { warnings: placed.warnings } : {}),
     // On a phone they stand beside the bar, clear of the log.
     ...(placed.basics && !(panelOpen && rectsOverlap(placed.basics, tableWindow)) ? { basics: placed.basics } : {}),
