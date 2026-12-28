@@ -3,6 +3,7 @@
  * card's face — a scan, or the generated fallback.
  */
 
+import { drawHandResources } from "./hand-resources.js";
 import { countChipText } from "../../view/gift-count.js";
 import { handTagWord, noTargetTag, unpayableTag, type HandTag } from "../../view/hand-reason.js";
 import { teamUpTagFor, type TeamUpRole } from "../../view/team-up-model.js";
@@ -19,7 +20,7 @@ import { zonesHintFits } from "../../view/glyph-placement.js";
 import { addPressShield } from "../../ui/press-shield.js";
 import { McButton, McSelectionRing, fitText, fitTight, fitWrapped, label } from "../../ui/widgets.js";
 import { sortChipAt } from "../../view/play-area-header.js";
-import { faceOf, type BoardModel, type HandCardView } from "../../view/board-model.js";
+import { faceOf, resourceIconList, type BoardModel, type HandCardView } from "../../view/board-model.js";
 import type { DiscardChoiceView } from "../../view/discard-choice-model.js";
 import { FORCED_ACTION_CODE } from "../../view/forced-actions.js";
 import type { IllegalReason } from "../../view/highlights.js";
@@ -40,6 +41,7 @@ import {
   tileCardOf,
   type PaymentSourceView,
   type PaymentView,
+  wayOf,
 } from "../../view/payment-model.js";
 import type { BoardDrawContext } from "./context.js";
 import {
@@ -1186,7 +1188,7 @@ function drawHandCard(
   const { scene } = ctx;
   const seen = Math.min(slot.width, shown?.seen ?? slot.width);
   const { spent, subject, alpha } = paintHandSlot(ctx, slot, card, payment, discard, glow);
-  const source = payment?.sources.find((candidate) => candidate.instanceId === card.instanceId);
+  const source = payment ? wayOf(payment.sources, card.instanceId) : undefined;
 
   // A hand slot keeps the physical card's 2.5:3.5, and a scan is that same
   // shape, so the scan *is* the card face: it fills the slot with nothing
@@ -1283,11 +1285,35 @@ function drawHandCard(
       drawSidewaysTag(ctx, slot, tag, shown);
     } else ctx.frame.handTags.push(tagText);
   }
-  drawPriceChip(scene, inner, card, alpha);
+  const priceChip = drawPriceChip(scene, inner, card, alpha);
   // Clear of the screen's edge where the card's foot runs off it.
   const onScreen = shown ? Math.min(inner.height, shown.foot - inner.y) : inner.height;
-  drawCountChip(scene, { ...inner, width: Math.min(inner.width, seen), height: onScreen }, card, alpha);
+  const covered = shown?.covered ?? 0;
+  // The part of the picture in sight; a neighbour in a fan leans over its edge by a pixel or two.
+  const right = seen < slot.width ? slot.x + seen - 2 : inner.x + inner.width;
+  const left = covered > 0 ? slot.x + covered : inner.x;
+  const countChip = drawCountChip(
+    scene,
+    { ...inner, width: Math.min(inner.width, right - inner.x), height: onScreen },
+    card,
+    alpha,
+  );
   if (!payment && !discard) drawTeamUpTag(ctx, slot, card, tag !== null);
+  // What it is worth to spend: not on the card being paid for, nor on one that cannot pay (in payment, or not in hand).
+  // A card drawn without its scan has its own pips.
+  if (drawn && !subject && (source || (!payment && card.from === null))) {
+    drawHandResources(
+      ctx,
+      card,
+      source ? resourceIconList(source.pool) : null,
+      inner,
+      { x: left, y: inner.y, width: right - left, height: onScreen },
+      [
+        ...ctx.frame.handTags.slice(tagsBefore).map((text) => text.getBounds()),
+        ...[priceChip, countChip].filter((chip) => chip !== null),
+      ],
+    );
+  }
 
   if (glow) {
     const picks = payment ? !subject && source !== undefined : (discard?.candidates.includes(card.instanceId) ?? false);
@@ -1405,9 +1431,9 @@ function drawTeamUpTag(ctx: BoardDrawContext, slot: Rect, card: HandCardView, ha
  * (PLAN.md Phase 4 accessibility, "never color alone"). `costSources` names the card responsible; the chip has
  * no room for it, so Inspect and the payment bar carry the name.
  */
-function drawPriceChip(scene: Phaser.Scene, inner: Rect, card: HandCardView, alpha: number): void {
+function drawPriceChip(scene: Phaser.Scene, inner: Rect, card: HandCardView, alpha: number): Rect | null {
   const { cost, currentCost } = card;
-  if (cost === null || currentCost === null || currentCost === cost) return;
+  if (cost === null || currentCost === null || currentCost === cost) return null;
 
   const chip: Rect = { x: inner.x, y: inner.y, width: Math.min(40, inner.width - 4), height: 18 };
   const ground = currentCost < cost ? signal.heal.hex : accent.heroRed.hex;
@@ -1422,6 +1448,7 @@ function drawPriceChip(scene: Phaser.Scene, inner: Rect, card: HandCardView, alp
     )
     .setOrigin(0.5);
   fitText(text, chip.width - 4, typeRole.statSmall.size);
+  return chip;
 }
 
 /**
@@ -1429,8 +1456,8 @@ function drawPriceChip(scene: Phaser.Scene, inner: Rect, card: HandCardView, alp
  * so the number the price or the effect turns on is on the card and not only in the log. Words and a number, never a
  * color alone; the full sentence ("Counts Gift cards you control: 2") is in Inspect.
  */
-function drawCountChip(scene: Phaser.Scene, inner: Rect, card: HandCardView, alpha: number): void {
-  if (!card.countNote || inner.width < 60) return;
+function drawCountChip(scene: Phaser.Scene, inner: Rect, card: HandCardView, alpha: number): Rect | null {
+  if (!card.countNote || inner.width < 60) return null;
   const chip: Rect = { x: inner.x, y: inner.y + inner.height - 16, width: inner.width, height: 16 };
   scene.add
     .graphics()
@@ -1445,6 +1472,7 @@ function drawCountChip(scene: Phaser.Scene, inner: Rect, card: HandCardView, alp
     )
     .setOrigin(0.5);
   fitText(text, chip.width - 6, typeRole.label.size);
+  return chip;
 }
 
 /**

@@ -8,6 +8,7 @@
  * client-side sum is exactly how a UI starts disagreeing with the rules.
  */
 
+import { doublingOf, type DoublingFor } from "./hand-resources.js";
 import type { AbilityId, Aspect, AnyCard, ResourceIconType, StatStar } from "@mc/content";
 import { seatContext } from "./seat-context.js";
 import { seatResultLabel, seatResultOf } from "./team-outcome.js";
@@ -128,6 +129,11 @@ export interface StatTile {
    * and for a printed dash, which no modifier makes usable.
    */
   readonly bonus: number;
+  /**
+   * What the face that is up prints for it: a number, "X", or "—". Absent when no face is up (a facedown Drone), for HP,
+   * and where nobody asks (`printedStatText`).
+   */
+  readonly printed?: string;
   /** The card prints a star beside this stat on the face that is up: an ability tied to it (issue #766). */
   readonly star?: boolean;
 }
@@ -163,13 +169,17 @@ export function profileStatTiles(
   max: number | undefined,
   /** The stats the face that is up prints a star beside (`statStarsOf`). */
   stars: readonly StatStar[] = [],
+  /** What the face that is up prints for a stat (`StatTile.printed`). */
+  printedText: (stat: "thw" | "atk" | "def" | "rec" | "sch") => string | undefined = () => undefined,
 ): readonly StatTile[] {
   const tiles: StatTile[] = rows.map((stat) => {
+    const text = printedText(stat);
     const dashed = (stat === "atk" || stat === "thw" || stat === "sch") && profile.missing.includes(stat);
     return {
       label: stat.toUpperCase() as StatTile["label"],
       value: dashed ? "—" : String(profile[stat]),
       bonus: dashed || !printed ? 0 : profile[stat] - printed[stat],
+      ...(text === undefined ? {} : { printed: text }),
       ...(stars.includes(stat) ? { star: true } : {}),
     };
   });
@@ -334,6 +344,8 @@ export interface CharacterPanel {
    * card that never takes consequential damage (every character but an ally, and a minion treated as one).
    */
   readonly consequential?: { readonly attack?: number; readonly thwart?: number };
+  /** The same as the ally's own card prints them, to tell a changed one. Absent for every card but an ally. */
+  readonly printedConsequential?: { readonly attack: number; readonly thwart: number };
 }
 
 /** What holds a character that sits on another card instead of in a play area. */
@@ -794,6 +806,8 @@ export interface HandCardView {
   readonly rulesText: string;
   /** The icons this card produces when spent as a resource. */
   readonly resourceIcons: readonly ResourceIconType[];
+  /** What its own text would double those for, and does not yet: "while paying for a Justice card" (The Power of Justice). */
+  readonly doublingFor: DoublingFor | null;
   /** The whole card scan; the hand draws it behind the frame. */
   readonly art: ArtSource | null;
   /** The printed face is sideways (a player side scheme): the hand draws it as a horizontal card. */
@@ -1604,12 +1618,15 @@ function combatFactsOf(
   state: GameState,
   id: InstanceId,
   deps: EngineDeps,
-): Pick<CharacterPanel, "retaliate" | "consequential"> {
+): Pick<CharacterPanel, "retaliate" | "consequential" | "printedConsequential"> {
   const retaliate = keywordTotal(state, id, "retaliate", deps);
   const missing = characterProfile(state, id, deps)?.missing ?? [];
   const attack = missing.includes("atk") ? null : standingConsequentialDamage(state, deps, id, "attack");
   const thwart = missing.includes("thw") ? null : standingConsequentialDamage(state, deps, id, "thwart");
+  const card = cardOf(state, id);
+  const printed = card?.type === "ally" ? card.consequentialDamage : null;
   return {
+    ...(printed ? { printedConsequential: { attack: printed.attack ?? 0, thwart: printed.thwart ?? 0 } } : {}),
     ...(retaliate > 0 ? { retaliate } : {}),
     ...(attack !== null || thwart !== null
       ? { consequential: { ...(attack !== null ? { attack } : {}), ...(thwart !== null ? { thwart } : {}) } }
@@ -1994,7 +2011,25 @@ function statTiles(
       : profile.kind === "ally"
         ? ["thw", "atk"]
         : ["atk", "sch"];
-  return profileStatTiles(profile, printed, rows, current, max, statStarsOf(state, id));
+  return profileStatTiles(profile, printed, rows, current, max, statStarsOf(state, id), (stat) =>
+    printed ? printedStatText(state, id, printed, stat) : undefined,
+  );
+}
+
+/** A stat as its card prints it. `printedProfile` reads an "X" as the 0 it starts from, so the card itself is asked. */
+function printedStatText(
+  state: GameState,
+  id: InstanceId,
+  printed: Profile,
+  stat: "thw" | "atk" | "def" | "rec" | "sch",
+): string {
+  if (printed.missing.some((missing) => missing === stat)) return "—";
+  const card = cardOf(state, id);
+  const flipped = getInstance(state, id)?.flipped && card && "flipSide" in card ? card.flipSide : undefined;
+  const raw: unknown =
+    (flipped as Partial<Record<string, unknown>> | undefined)?.[stat] ??
+    (card as Partial<Record<string, unknown>> | undefined)?.[stat];
+  return raw === "X" ? "X" : String(printed[stat]);
 }
 
 /**
@@ -2542,6 +2577,7 @@ export function handCardView(state: GameState, id: InstanceId, playerId: PlayerI
       countNote: null,
       rulesText: "",
       resourceIcons: [],
+      doublingFor: null,
       art: null,
       landscape: false,
       from: null,
@@ -2553,6 +2589,7 @@ export function handCardView(state: GameState, id: InstanceId, playerId: PlayerI
   // Priced with no attachment host: an upgrade's host is only chosen once the play is under way, and a
   // host-conditional modifier that hasn't been earned yet must not quote a price the player can't get.
   const price = playCostOf(state, playerId, id, deps);
+  const resourceIcons = resourceIconList(handCardResources(state, deps, id, playerId, null));
   return {
     instanceId: id,
     name: card.name,
@@ -2565,7 +2602,8 @@ export function handCardView(state: GameState, id: InstanceId, playerId: PlayerI
     rulesText: "text" in card ? card.text.current : "",
     // What it generates right now, not only printed icons: Band Together (`mts` 21018) prints none and generates a
     // [wild] per ally you control (docs/phase7-wave4.md §3.38).
-    resourceIcons: resourceIconList(handCardResources(state, deps, id, playerId, null)),
+    resourceIcons,
+    doublingFor: doublingOf(card, resourceIcons.length, deps),
     art: artFor(card, { kind: "front" }),
     landscape: isLandscapeType(card.type),
     from: null,
