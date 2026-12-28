@@ -16,13 +16,16 @@ import { textStyle } from "../../../ui/theme.js";
 import { fitText } from "../../../ui/widgets.js";
 import type { RowDrag } from "../../../view/hand-scroll.js";
 import type { Rect } from "../../../view/layout.js";
+import { PLAY_GROUPS, type PlayGroup } from "../../../view/play-sheet.js";
 import { backToFront, closedStack, everyTile, openFan, Thumb, type StackKind } from "../../../view/stack-fan.js";
 import type { StackGroup } from "../../../view/stack-state.js";
 import type { TileRows } from "../../../view/tile-rows.js";
+import { makeAttachedTap } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { focusKey, tileDim } from "../selection.js";
 import { nameForSlide, slidesAs } from "../slide-tag.js";
 import { clipFan } from "./hand-fan.js";
+import { moveStack } from "./stack-motion.js";
 import { drawTileArt } from "./tiles/tile-parts.js";
 
 export interface StackedCard {
@@ -53,6 +56,8 @@ const GROUP_WORDS = {
   support: "board.playGroup.support",
   upgrade: "board.playGroup.upgrade",
   other: "board.playGroup.other",
+  attached: "board.tile.villainCardsTitle",
+  environments: "board.tile.villainCardsTitle",
 } as const satisfies Record<StackGroup, string>;
 
 export interface StackPlace {
@@ -60,6 +65,8 @@ export interface StackPlace {
   readonly kind: StackKind;
   /** How the cards would lie as tiles: kept while they fit in one row. */
   readonly tiles: TileRows;
+  /** What a press on the front card does, where it is not opening the group into a row. */
+  readonly open?: () => void;
 }
 
 /**
@@ -87,19 +94,26 @@ export function drawStack(
   bindDragSurface(ctx.scene, ground, drag);
   const at = new Map(lie.map((card) => [card.index, card]));
   const frontPlace = at.get(front)!.shown;
+  const open = place.open ?? (ctx.toggleGroup && (() => ctx.toggleGroup?.(group)));
+  const motion = moveStack(ctx, group, ids, area, lie, front);
+  // A card drawn only for the look of it while the stack slides: it answers nothing.
+  const unpressed = (): BoardDrawContext => ({ ...ctx, makeTapTarget: () => {}, frame: ownMaps(ctx.frame) });
   for (const index of backToFront(cards.length, front)) {
-    const place = at.get(index);
-    if (!place) {
+    const slot = at.get(index);
+    const { id, paint, paintStrip: strip } = cards[index]!;
+    if (!slot) {
       // Out of sight, but the keyboard comes to it past the last strip, which brings it forward.
-      ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: ids[index]! }), frontPlace);
-      ctx.frame.hitRects.set(ids[index]!, frontPlace);
+      ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), frontPlace);
+      ctx.frame.hitRects.set(id, frontPlace);
+      const was = motion?.from(id);
+      if (was && was.width > 0)
+        motion!.card(id, was.x, () => (strip ? strip(unpressed(), was, was) : paint(unpressed(), was)));
       continue;
     }
-    const { rect, shown, front: inFront } = place;
-    const { id, paint, paintStrip: strip } = cards[index]!;
+    const { rect, shown, front: inFront } = slot;
     const from = ctx.scene.children.list.length;
     if (!inFront) ctx.frame.cardActivate.set(id, () => ctx.stacks.bring(group, id, index));
-    else if (ctx.toggleGroup) ctx.frame.cardActivate.set(id, () => ctx.toggleGroup?.(group));
+    else if (open) ctx.frame.cardActivate.set(id, open);
     const cardCtx: BoardDrawContext = {
       ...ctx,
       rowDrag: drag,
@@ -108,12 +122,27 @@ export function drawStack(
         if (inFront || target_ === id) ctx.makeTapTarget(target, target_, onTap, drag, onHover, clip, modeTap, host);
       },
     };
-    if (inFront) paint(cardCtx, rect);
-    else if (strip) strip(cardCtx, rect, shown);
-    else paint(cardCtx, shown);
+    const draw = (): void => {
+      if (inFront) paint(cardCtx, rect);
+      else if (strip) strip(cardCtx, rect, shown);
+      else paint(cardCtx, shown);
+    };
+    // The card that was in front goes on looking so while its place narrows.
+    const was =
+      !inFront && motion && motion.from(id).width > shown.width + 1
+        ? () => paint(unpressed(), { ...area, x: shown.x, width: frontPlace.width })
+        : undefined;
+    if (motion) motion.card(id, shown.x, draw, was);
+    else draw();
     slidesAs(ctx.scene, from, id);
   }
   return true;
+}
+
+/** `frame` with maps of its own, so that what is drawn for looks only leaves the table's own places alone. */
+function ownMaps(frame: BoardDrawContext["frame"]): BoardDrawContext["frame"] {
+  const copies = Object.entries(frame).map(([key, value]) => [key, value instanceof Map ? new Map(value) : value]);
+  return Object.fromEntries(copies) as BoardDrawContext["frame"];
 }
 
 /**
@@ -133,7 +162,9 @@ export function drawOpened(
   const area: Rect = { ...at, y: at.y + HEADING, height: at.height - HEADING };
   const ids = cards.map((card) => card.id);
   const front = ctx.stacks.frontOf(group, ids, ctx.focusedAmong(ids));
-  const fan = openFan(area, cards.length, front, aspect);
+  // Only your own cards that are no allies may scroll out of sight: the others' numbers stay (READ FIRST, issue 659).
+  const scrolls = group === "upgrade" || group === "support" || group === "other";
+  const fan = openFan(area, cards.length, front, aspect, scrolls);
   // A fan wider than its row lies so that the front card and those next to it show.
   const ahead = fan.cards[front]!.rect;
   const scroll = Math.max(0, Math.min(fan.over, ahead.x + ahead.width / 2 - area.x - area.width / 2));
@@ -214,7 +245,7 @@ export function drawGroupHeading(
   fitText(words, room, typeRole.label.size);
   const press = open ? HEADING_PRESS : rect.height;
   const zone = scene.add.zone(rect.x, rect.y + rect.height - press, rect.width, press).setOrigin(0, 0);
-  const sheet = group === "schemes" || group === "enemies" ? null : group;
+  const sheet = isPlayGroup(group) ? group : null;
   onTap(
     zone.setInteractive({ useHandCursor: true }),
     () => (ctx.toggleGroup ? ctx.toggleGroup(group) : sheet && ctx.openPlaySheet?.(sheet)),
@@ -222,6 +253,8 @@ export function drawGroupHeading(
   );
   if (sheet && sheet !== "ally") ctx.frame.focusRects.set(focusKey({ kind: "playGroup", group: sheet }), rect);
 }
+
+const isPlayGroup = (group: StackGroup): group is PlayGroup => (PLAY_GROUPS as readonly string[]).includes(group);
 
 /** Begun afresh by each press, and kept through the redraw each card brings: the press outlives the zone it began on. */
 function thumbDrag(ctx: BoardDrawContext, group: StackGroup, ids: readonly InstanceId[], front: number): RowDrag {
@@ -243,7 +276,14 @@ export function paintStrip(
   ctx: BoardDrawContext,
   rect: Rect,
   shown: Rect,
-  card: { readonly id: InstanceId; readonly art: ArtSource | null; readonly dark: boolean; readonly usable: boolean },
+  card: {
+    readonly id: InstanceId;
+    readonly art: ArtSource | null;
+    readonly dark: boolean;
+    readonly usable: boolean;
+    /** The card it hangs on, which answers a target only it can. */
+    readonly host?: InstanceId;
+  },
 ): void {
   const { scene, controller } = ctx;
   const { id } = card;
@@ -255,5 +295,7 @@ export function paintStrip(
   if (card.dark) fillCardShape(over.fillStyle(surface.ink.hex, 0.62), rect);
   const edge = card.usable ? signal.caution.hex : surface.ink.hex;
   strokeCardShape(over.lineStyle(card.usable ? 2.5 : 1.5, edge, 1), rect);
-  ctx.makeTapTarget(shown, id, () => controller.onCharacterTap(id));
+  const press = (): void => controller.onCharacterTap(id);
+  if (card.host) makeAttachedTap(ctx, shown, id, card.host, press);
+  else ctx.makeTapTarget(shown, id, press);
 }

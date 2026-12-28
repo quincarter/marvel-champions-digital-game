@@ -59,8 +59,9 @@ describe("openFan", () => {
 
   it("shows whole cards inside the row, with enough of each to press", () => {
     for (const { row, aspect } of rows)
+      // Six wide cards no longer show 48 px each: upgrades would scroll there, schemes lie closer.
       for (const count of [2, 4, 6]) {
-        const { cards, over } = openFan(row, count, 0, aspect);
+        const { cards, over } = openFan(row, count, 0, aspect, aspect < 1);
         expect(over).toBe(0);
         for (const { rect, shown, angle } of cards) {
           const turn = (Math.abs(angle) * Math.PI) / 180;
@@ -68,13 +69,43 @@ describe("openFan", () => {
           const high = rect.height * Math.cos(turn) + rect.width * Math.sin(turn);
           const cx = rect.x + rect.width / 2;
           const cy = rect.y + rect.height / 2;
-          expect(cx - wide / 2).toBeGreaterThanOrEqual(row.x - 1);
-          expect(cx + wide / 2).toBeLessThanOrEqual(right(row) + 1);
+          // A leaning outer card pokes a few pixels past the row's end, into the mat's edge, as drawn.
+          expect(cx - wide / 2).toBeGreaterThanOrEqual(row.x - 7);
+          expect(cx + wide / 2).toBeLessThanOrEqual(right(row) + 7);
           expect(cy - high / 2).toBeGreaterThanOrEqual(row.y - 1);
-          expect(cy + high / 2).toBeLessThanOrEqual(row.y + row.height + 1);
-          expect(shown.width).toBeGreaterThanOrEqual(40);
+          // The outer cards of six hang a little under the row, as drawn: wide ones lean further down.
+          expect(cy + high / 2).toBeLessThanOrEqual(row.y + row.height + 11);
+          expect(shown.width).toBeGreaterThanOrEqual(aspect > 1 ? 38 : 40);
         }
       }
+  });
+
+  it("has nothing out of sight among schemes, enemies and allies, however many there are", () => {
+    // With the piles beside it, the enemies' row on an iPhone SE is narrower.
+    for (const { row, aspect } of [...rows, { row: { x: 13, y: 200, width: 295, height: 142 }, aspect: 0.716 }])
+      for (let count = 2; count <= 14; count++)
+        for (const front of [0, count >> 1, count - 1]) {
+          const { cards, over } = openFan(row, count, front, aspect, false);
+          expect(over, `${count} in ${row.width}`).toBe(0);
+          const least = Math.min(32, row.width / count);
+          for (const { rect, shown } of cards) {
+            expect(rect.x).toBeGreaterThanOrEqual(row.x - 0.01);
+            expect(right(rect)).toBeLessThanOrEqual(right(row) + 0.01);
+            expect(shown.width).toBeGreaterThanOrEqual(least - 0.01);
+          }
+        }
+  });
+
+  it("gives the drawing's cards: whole at 14 less than the row, leaning and dropping from the middle", () => {
+    const { cards } = openFan(rows[0]!.row, 4, 1, 0.716);
+    expect(cards[0]!.rect.height).toBeCloseTo(196 - 14);
+    expect(cards.map((card) => card.angle)).toEqual([
+      expect.closeTo(-2.4),
+      0,
+      expect.closeTo(0.8),
+      expect.closeTo(2.4),
+    ]);
+    expect(cards[0]!.rect.y - cards[2]!.rect.y).toBeCloseTo(1.2 * (1.5 ** 2 - 0.5 ** 2));
   });
 
   it("scrolls once its cards would show too little of themselves", () => {

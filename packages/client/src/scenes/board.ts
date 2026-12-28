@@ -3068,6 +3068,7 @@ export class BoardScene extends Phaser.Scene {
     if (!live) return;
     this.#viewHeldChange(hold);
     this.#swap.redrawn();
+    this.#stacks.drawing();
     // The table's chrome says the phase the rail is on, not the one the engine has already reached.
     // Until a moving card hits, loose cards keep showing the table it set out from.
     const upTo: BoardModel = hold

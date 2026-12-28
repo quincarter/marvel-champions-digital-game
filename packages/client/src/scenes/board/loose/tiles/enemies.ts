@@ -1,24 +1,26 @@
 /**
  * The villain's side in picture tiles: the villain in his own spot, and one row of what is with him. What is his but no
- * enemy (environments, what is attached to him) stands small at the left, or on one pile when there is too much of it;
- * the other villains and the minions take the rest, and scroll once they no longer fit. Where he is a whole side of the
+ * enemy (environments, what is attached to him) stands small at the left, or in a closed stack a group when there is too
+ * much of it (`view/villain-extras.ts`); the other villains and the minions take the rest, and scroll once they no longer
+ * fit. Where he is a whole side of the
  * table, all of it may stand in a column instead, his own cards under the enemies.
  */
 
 import type { InstanceId } from "@mc/engine";
 import { t } from "../../../../i18n/translate.js";
-import { signal, surface, typeRole } from "../../../../tokens.js";
-import { fillCardShape, strokeCardShape } from "../../../../ui/card-frame.js";
+import { surface, typeRole } from "../../../../tokens.js";
 import { textStyle } from "../../../../ui/theme.js";
 import { shownName } from "../../../../view/shown-name.js";
 import { appSession } from "../../../../session.js";
-import type { ArtSource } from "../../../../art/art-source.js";
 import type { BoardModel, CharacterPanel, VillainPanel } from "../../../../view/board-model.js";
 import { CARD_ASPECT, type Rect } from "../../../../view/layout.js";
 import { withoutCaptivesShown } from "../../../../view/loose-captives.js";
 import { attachmentPanel, environmentPanel, type TilePanel } from "../../../../view/tile-panels.js";
-import { enemyTiles, MINION_TILE, tileGrid, tileRows } from "../../../../view/tile-rows.js";
-import { isOwed, openTucked } from "../../character-panel.js";
+import { everyTile } from "../../../../view/stack-fan.js";
+import { MINION_TILE, tileGrid, tileRows } from "../../../../view/tile-rows.js";
+import { villainExtras, type ExtraGroup } from "../../../../view/villain-extras.js";
+import { isOwed } from "../../character-panel.js";
+import { openTuckedCards } from "../../tucked-row.js";
 import { openCardStrip } from "../../card-strip.js";
 import type { BoardDrawContext } from "../../context.js";
 import { tileDim } from "../../selection.js";
@@ -26,15 +28,17 @@ import type { VillainSpot } from "../../zone-drawers.js";
 import { drawCompactVillain } from "../../zones.js";
 import { drawChosenMinions } from "../minion-choice.js";
 import { choosingAmong } from "../play-area.js";
-import { drawOpened, drawStack } from "../stacks.js";
+import { drawOpened, drawStack, paintStrip, type StackedCard } from "../stacks.js";
 import { wholeCard } from "./whole-card.js";
 import { drawPictureTile, type PictureTileOptions } from "./picture-tile.js";
-import { drawTileArt, drawTilePlate } from "./tile-parts.js";
+import { drawTilePlate } from "./tile-parts.js";
 
 /** One thing in the row, drawn at whatever slot it is given. */
 interface Entry {
   readonly id: InstanceId;
   readonly panel: CharacterPanel;
+  /** The card it hangs on. */
+  readonly host?: InstanceId;
   readonly paint: (ctx: BoardDrawContext, at: Rect) => void;
 }
 
@@ -53,8 +57,10 @@ export function drawTileEnemies(
     panel,
     paint: (rowCtx, at) => drawPictureTile(rowCtx, at, panel, options),
   });
-  const told = ({ panel, lead }: TilePanel, host?: InstanceId): Entry =>
-    tile(panel, { lead, ...(host ? { host } : {}) });
+  const told = ({ panel, lead }: TilePanel, host?: InstanceId): Entry => ({
+    ...tile(panel, { lead, ...(host ? { host } : {}) }),
+    ...(host ? { host } : {}),
+  });
 
   const others = model.villains
     .filter((one) => one.panel.instanceId !== model.villain?.instanceId)
@@ -65,11 +71,12 @@ export function drawTileEnemies(
     });
   const enemies = [...others, ...model.minions.map((minion) => tile(minion))];
   const game = appSession().store.state.game;
+  // Those on a villain who is a side of the table lie here too: his side draws none (`side-panel.ts`).
+  const attached = (model.villain?.attachments ?? []).map((chip) =>
+    told(attachmentPanel(chip, isOwed(ctx, chip)), model.villain!.instanceId),
+  );
   const extras = [
-    // Those on a villain who is a side of the table lie here too: his side draws none (`side-panel.ts`).
-    ...(model.villain?.attachments ?? []).map((chip) =>
-      told(attachmentPanel(chip, isOwed(ctx, chip)), model.villain!.instanceId),
-    ),
+    ...attached,
     ...model.environments.map((one) => told(environmentPanel(one, shownName(game, one.instanceId, one.name)))),
   ];
 
@@ -80,11 +87,19 @@ export function drawTileEnemies(
   } else if (!villainAside && spot)
     ctx.scene.add.text(spot.x + 4, spot.y + 4, t("board.noVillain"), textStyle(typeRole.label, surface.paper.hex, 0.8));
 
-  const layout = enemyTiles(rect, enemies.length, extras.length, villainAside);
-  const folded = layout.extras !== null && layout.extraTiles.length === 0;
-  // A pile answers no question about one card in it, so those lie out in the row while there is one.
+  const { tiles: layout, places } = villainExtras(
+    rect,
+    enemies.length,
+    attached.length,
+    extras.length - attached.length,
+    {
+      apart: villainAside,
+      phone: ctx.formFactor === "phone" || ctx.formFactor === "phoneLandscape",
+    },
+  );
+  // A stack answers no question about a card behind its front one, so those lie out in the row while there is one.
   const spread =
-    folded &&
+    (places.some((place) => place.count > 1) || (layout.extras !== null && layout.extraTiles.length === 0)) &&
     choosingAmong(
       ctx,
       extras.map((entry) => entry.panel),
@@ -94,8 +109,9 @@ export function drawTileEnemies(
   const slots = spread
     ? (villainAside ? tileGrid : tileRows)(rect, entries.length, MINION_TILE).slots
     : layout.rows.slots;
-  if (folded && !spread) drawPile(ctx, layout.extras!, extras);
-  layout.extraTiles.forEach((at, index) => extras[index]!.paint(ctx, at));
+  if (!spread)
+    for (const { group, first, count, rect: at } of places)
+      drawExtras(ctx, at, group, extras.slice(first, first + count));
   if (ctx.opened?.group === "enemies") {
     drawOpened(
       ctx,
@@ -137,36 +153,42 @@ function leadOf(villain: VillainPanel): NonNullable<PictureTileOptions["lead"]> 
   ];
 }
 
-/** Several cards on one pile, the edges of those under it showing, with how many there are: a press opens them all. */
-function drawPile(ctx: BoardDrawContext, rect: Rect, cards: readonly Entry[]): void {
+/**
+ * One card as its tile, or several as a closed stack: a swipe thumbs through it, and a press on the front card opens
+ * them all. It says how many there are, and that one behind must be used.
+ */
+function drawExtras(ctx: BoardDrawContext, rect: Rect, group: ExtraGroup, cards: readonly Entry[]): void {
+  if (cards.length === 1) return cards[0]!.paint(ctx, rect);
   const { scene } = ctx;
   const ids = cards.map((entry) => entry.id);
+  const heldBy = (entry: Entry): readonly InstanceId[] => [
+    entry.id,
+    ...entry.panel.attachments.map((one) => one.instanceId),
+  ];
+  const owes = (entry: Entry): boolean => heldBy(entry).some((id) => ctx.marks?.owed?.has(id) ?? false);
+  const stacked = cards.map((entry): StackedCard => ({
+    id: entry.id,
+    paint: entry.paint,
+    paintStrip: (stripCtx, at, shown) =>
+      paintStrip(stripCtx, at, shown, {
+        id: entry.id,
+        art: entry.panel.art,
+        dark: entry.panel.exhausted,
+        ...(entry.host ? { host: entry.host } : {}),
+        usable: owes(entry) || heldBy(entry).some((id) => ctx.marks?.usableAbilities.has(id) ?? false),
+      }),
+  }));
+  const drawn = drawStack(ctx, rect, stacked, {
+    group,
+    kind: "attached",
+    tiles: { slots: [], rows: 1, scrolls: true },
+    open: () => openTuckedCards(ctx, ids, t("board.tile.villainCardsTitle")),
+  });
+  // Too small even for a stack: every card as a small tile.
+  if (!drawn) return everyTile(rect, cards.length).forEach((at, index) => cards[index]!.paint(ctx, at));
   const dim = Math.max(...ids.map((id) => tileDim(ctx.controller.selection, id)));
-  const held = cards.flatMap((entry) => [entry.id, ...entry.panel.attachments.map((one) => one.instanceId)]);
-  const owed = held.some((id) => ctx.marks?.owed?.has(id) ?? false);
-  const usable = owed || held.some((id) => ctx.marks?.usableAbilities.has(id) ?? false);
-  const g = scene.add.graphics();
-  const step = 4;
-  const shown = Math.min(3, cards.length);
-  const card: Rect = { ...rect, width: rect.width - step * (shown - 1), height: rect.height - step * (shown - 1) };
-  for (let back = shown - 1; back >= 0; back -= 1) {
-    const at: Rect = { ...card, x: card.x + back * step, y: card.y + (shown - 1 - back) * step };
-    fillCardShape(g.fillStyle(back === 0 ? surface.ink.hex : surface.parchment.hex, 1), at);
-    strokeCardShape(g.lineStyle(1.5, surface.ink.hex, 1), at);
-  }
-  const front: Rect = { ...card, y: card.y + (shown - 1) * step };
-  const art: ArtSource | null = cards[0]!.panel.art;
-  drawTileArt(ctx, front, art, dim);
-  strokeCardShape(scene.add.graphics().lineStyle(2.5, usable ? signal.caution.hex : surface.ink.hex, 1), front);
-  const words = t("board.tile.villainCards", { count: cards.length });
-  drawTilePlate(
-    scene,
-    { x: front.x, y: front.y + front.height - 16, width: front.width, height: 16 },
-    words,
-    "note",
-    dim,
-  );
-  if (owed) drawTilePlate(scene, { ...front, height: 16 }, t("attached.owed"), "danger", dim);
-  for (const id of ids) ctx.frame.hitRects.set(id, front);
-  openTucked(ctx, rect, ids, ids[0]!, t("board.tile.villainCardsTitle"));
+  const plate: Rect = { x: rect.x, y: rect.y + rect.height - 16, width: rect.width, height: 16 };
+  // Too narrow for a heading or the front card's name: how many there are stands along the foot.
+  drawTilePlate(scene, plate, t("board.tile.villainCards", { count: cards.length }), "note", dim);
+  if (cards.some(owes)) drawTilePlate(scene, { ...rect, height: 16 }, t("attached.owed"), "danger", dim);
 }
