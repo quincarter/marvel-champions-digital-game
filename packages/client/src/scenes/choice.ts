@@ -15,6 +15,7 @@
 import { GlyphHints } from "../ui/glyph-hints.js";
 import { resourceName } from "../view/resource-glyphs.js";
 import { drawTicTacToeGrid } from "../ui/tic-tac-toe-grid.js";
+import { popGrid } from "../ui/grid-opening.js";
 import {
   carriedSelection,
   CLOSED_BESIDE,
@@ -464,6 +465,8 @@ export class ChoiceOverlay extends Phaser.Scene {
    * plays the entrance again rather than trying to "un-leave" this one.
    */
   #motion = new OverlayMotion();
+  /** The Tic-Tac-Toe card whose board has been seen to come up, while this sheet is open. */
+  #openedGrid: InstanceId | null = null;
 
   /** When this sheet began sitting "answered" on an unchanged, idle decision (`stuckSheetShouldRecover`); null otherwise. */
   #idleSince: number | null = null;
@@ -577,6 +580,7 @@ export class ChoiceOverlay extends Phaser.Scene {
 
   create(): void {
     this.#hints = new GlyphHints(this, () => [...this.#focusRects.values()]);
+    this.#openedGrid = null;
     this.#motion = new OverlayMotion();
     // Phaser keeps this instance across stop and launch: a launch is a fresh sheet, with nothing of the last one
     // still picked or revealed.
@@ -1840,7 +1844,9 @@ export class ChoiceOverlay extends Phaser.Scene {
       closed!.setPosition(laid.words.x, laid.words.y);
     }
     if (grid && gridLayout) {
+      const under = this.children.list.length;
       this.#drawTicTacToe(state.game, choice, grid, gridLayout, paidWith);
+      const gridObjects = this.children.list.slice(under);
       this.#drawCommit(sheet, commitTop, choice);
       this.cameras.main.setBackgroundColor(cssOf(accent.heroRed.hex, 0));
       const guideStripRects = guideStrip
@@ -1848,6 +1854,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         : null;
       this.#route = [...this.#route, ...this.#registerGuideStripFocus(guideStripRects)];
       this.#motion.enter(this, { scrim: [scrim], panels: this.children.list.slice(panelsFrom) });
+      this.#openGrid(grid, gridLayout, gridObjects);
       return;
     }
 
@@ -2135,6 +2142,16 @@ export class ChoiceOverlay extends Phaser.Scene {
       .setOrigin(0.5, 0)
       .setAlign("center")
       .setWordWrapWidth(area.width);
+  }
+
+  /** Its board pops up out of its card the first time it is asked, on a table of loose cards. */
+  #openGrid(grid: TicTacToeGrid, layout: GridLayout, objects: readonly Phaser.GameObjects.GameObject[]): void {
+    const board = this.#boardScene();
+    if (this.#openedGrid === grid.source || appSession().settings.reducedMotion) return;
+    this.#openedGrid = grid.source;
+    if (board?.looseCardsShown() !== true) return;
+    const { x, y, width, height } = layout.grid;
+    popGrid(this, objects, { x: x + width / 2, y: y + height / 2 }, board.tableCardRect(grid.source));
   }
 
   /** Tic-Tac-Toe's grid, its spaces to tap, and the cards that paid beside it (issue #1655). */

@@ -112,10 +112,15 @@ export class MotionPictures {
    * Puts the old picture over the table just built, which stops painting. `table` is every object of that build,
    * `seen` and `under` where things are on the two tables. The new table is pictured by `picture`.
    */
-  cover(table: readonly Item[], seen: PressMap, under: PressMap): void {
+  cover(table: readonly Item[], seen: PressMap, under: PressMap, moving: readonly Item[] = []): void {
     const drawn = table as Drawn[];
     const inTable = new Set<Item>(drawn);
     const living = new Set<Item>();
+    for (const part of moving) {
+      let item = part as Drawn;
+      while (item.parentContainer) item = item.parentContainer;
+      living.add(item);
+    }
     for (const tween of this.#scene.tweens.getTweens() as Phaser.Tweens.Tween[]) {
       const owner = tweenOwnerOf(tween);
       const targets = owner ? [owner] : ((tween.targets ?? []) as unknown[]);

@@ -6,8 +6,11 @@ import { frameSignature } from "../../../ui/idle-render.js";
 import { HAND_CLOSE_MS } from "../../../view/loose-motion.js";
 import { closingBoxes } from "./closing-boxes.js";
 import { LooseMotion } from "./motion.js";
+import { bindPile } from "../bind-pile.js";
+import { encounterPilesOf } from "../../../view/loose-piles.js";
 
 const session = vi.hoisted(() => ({ reducedMotion: false }));
+const printed = vi.hoisted(() => ({ traits: [] as string[] }));
 /** Every card shape filled: an empty place is the one filled right where a card lies. */
 const filled = vi.hoisted(() => [] as { x: number; y: number }[]);
 
@@ -18,6 +21,7 @@ vi.mock("../../../ui/rex.js", () => ({ setMask: () => undefined }));
 vi.mock("../../../session.js", () => ({ appSession: () => ({ settings: session }) }));
 // Read off whole games (`loose-campaign-motion.test.ts`); these tables are too little of one.
 vi.mock("../../../view/loose-campaign-changes.js", () => ({
+  STONE_DECK: "Infinity Stone",
   campaignChanges: () => ({ changes: [], calling: false }),
 }));
 vi.mock("../../../content/game-deps.js", () => ({ gameDeps: () => ({}) }));
@@ -31,12 +35,18 @@ vi.mock("../../../ui/card-frame.js", () => ({
 }));
 vi.mock("../../../ui/widgets.js", () => ({ fitText: () => undefined }));
 vi.mock("../../../ui/theme.js", () => ({ cssOf: () => "", textStyle: () => ({}) }));
-vi.mock("../../../art/art-source.js", () => ({ artFor: () => undefined, artLanguageNow: () => "en" }));
+vi.mock("../../../art/art-source.js", () => ({
+  artFor: () => undefined,
+  artLanguageNow: () => "en",
+  CARD_BACKS: {},
+}));
 vi.mock("../selection.js", () => ({ focusKey: () => "" }));
+vi.mock("../piles.js", () => ({ drawDeckLeftGlyph: () => undefined }));
+vi.mock("../tap-target.js", () => ({ addTapTarget: () => undefined }));
 // What a face is called and its traits are the engine's to say, and no part of what these tables are for.
 vi.mock("@mc/engine", async (original) => ({
   ...(await original<typeof import("@mc/engine")>()),
-  traitsOf: () => [],
+  traitsOf: () => printed.traits,
   currentName: () => null,
 }));
 vi.mock("../../../i18n/translate.js", () => ({ t: (key: string) => key }));
@@ -63,6 +73,7 @@ const frame = {
   pileRects: new Map(),
   sideShapes: new Map(),
   characterCards: new Map(),
+  cardArt: new Map(),
 } as unknown as BoardFrame;
 
 vi.mock("../../../view/board-model.js", () => ({
@@ -101,6 +112,7 @@ describe("loose card motion on the scene's clock", () => {
   });
   afterEach(() => {
     motion.reset();
+    printed.traits = [];
     vi.unstubAllGlobals();
   });
 
@@ -291,6 +303,48 @@ describe("loose card motion on the scene's clock", () => {
     expect(motion.land(hit as unknown as GameEvent[], after, { frame, model: before, game: drawn })).toBeNull();
   });
 
+  it("hops every card on the table and in the hand as a giant lands, however many", () => {
+    const names: string[] = [];
+    const node: object = new Proxy({}, { get: (_target, key) => (key === "then" ? undefined : () => node) });
+    const add = new Proxy({} as Record<string, unknown>, {
+      get: (_target, key) => (_x: number, _y: number, words: string) => {
+        if (key === "text") names.push(words);
+        return node;
+      },
+    });
+    const scene = {
+      time: clock,
+      add,
+      textures: { exists: () => true },
+      scale: { gameSize: { width: 800, height: 600 } },
+      input: { on: () => undefined, off: () => undefined, activePointer: pointer },
+    };
+    const drawing = new LooseMotion(scene as never, settle);
+    const others = Array.from({ length: 8 }, (_, i) => `a${i}`);
+    const table = {
+      ...game,
+      cardPool: {
+        ...game.cardPool,
+        ...Object.fromEntries(others.map((id) => [id, { type: "ally", name: `Ally ${id}` }])),
+      },
+      instances: {
+        ...game.instances,
+        ...Object.fromEntries(others.map((id) => [id, { instanceId: id, cardId: id, controllerId: "p1" }])),
+      },
+    } as unknown as GameState;
+    const rect = { x: 0, y: 0, width: 100, height: 140 };
+    const hero = game.players[0]!.identity.instanceId;
+    const placed = {
+      ...frame,
+      hitRects: new Map([hero, ...others].map((id, i) => [id, { ...rect, x: i * 110 }])),
+    } as unknown as BoardFrame;
+    printed.traits = ["GIANT"];
+    const form = [{ type: "formChanged", playerId: "p1", to: "hero" }] as unknown as GameEvent[];
+    drawing.land(form, table, { frame: placed, model: before, game: table });
+    drawing.render(placed);
+    expect(others.filter((id) => names.includes(`Ally ${id}`))).toEqual(others);
+  });
+
   it("never draws the name under a facedown card, on the table or on its way off it", () => {
     const names: string[] = [];
     const node: object = new Proxy({}, { get: (_target, key) => (key === "then" ? undefined : () => node) });
@@ -374,6 +428,7 @@ describe("a second deck's card in flight", () => {
       pileRects: new Map([["separateDeck", deckBox]]),
       sideShapes: new Map(),
       characterCards: new Map(),
+      cardArt: new Map(),
     }) as unknown as BoardFrame;
   const move = (card: string, from: object, to: object) =>
     ({ type: "cardMoved", instanceId: card, from, to }) as unknown as GameEvent;
@@ -419,7 +474,7 @@ describe("a second deck's card in flight", () => {
     // The redraw the Board does on being let go: the new card is in play where the old one was.
     made.length = 0;
     motion.render(frameWith([["next", { ...inPlay, x: 700 }]]));
-    play(clock, motion, 720);
+    play(clock, motion, 1500);
     const centers = made.filter((object) => object.state.visible && object.state.depth === 910);
     expect(centers.map((object) => object.state.x)).toContain(750);
   });
@@ -439,6 +494,154 @@ describe("a second deck's card in flight", () => {
     expect(motion.heldModel(model(1)).separateDecks[0]!.discardCount).toBe(0);
     play(clock, motion, 1500);
     expect(motion.heldModel(model(1)).separateDecks[0]!.discardCount).toBe(1);
+  });
+
+  it("flies an Infinity Stone out of the box its deck's pile was drawn in", () => {
+    session.reducedMotion = false;
+    const { clock, motion, made } = table();
+    const frame = frameWith([["spell", inPlay]]);
+    const box = { x: 40, y: 60, width: 50, height: 70 };
+    const deckPile = encounterPilesOf(
+      {
+        encounterPiles: { deck: 1, discard: 0 },
+        encounterDiscard: [],
+        scenarioDecks: [{ name: "Infinity Stone", deckCount: 5, discardCount: 0, hasDiscard: false }],
+        scenarioAreas: [],
+        victoryDisplay: [],
+      } as unknown as BoardModel,
+      { deck: "deck", discard: "discard" },
+    ).find((each) => each.kind === "scenarioDeck")!;
+    // Bound as the table's own painter binds it.
+    bindPile({ frame, looseCards: true, scene: {}, deckLeftTabs: () => [] } as never, box, deckPile);
+    motion.step(
+      [{ kind: "stone", card: "spell" as InstanceId, gauntlet: null }],
+      state,
+      { frame, model: model(0), game: state },
+      0,
+    );
+    motion.render(frame);
+    play(clock, motion, 1);
+    // Just off the box, whose centre is (65, 95): not mid-table, where the card is held up.
+    const near = made.filter((each) => Math.hypot(each.state.x - 65, each.state.y - 95) < 10);
+    expect(near.some((each) => each.state.visible)).toBe(true);
+  });
+
+  it("lifts a side's own card off the painting while it turns, and puts it back however the motion ends", () => {
+    session.reducedMotion = false;
+    const { clock, motion } = table();
+    const card = { x: 20, y: 200, width: 100, height: 140 };
+    const part = {
+      scene: {},
+      visible: true,
+      setVisible: (on: boolean) => void (part.visible = on),
+    };
+    const sided = () =>
+      ({
+        ...frameWith([["hero", { x: 0, y: 0, width: 260, height: 600 }]]),
+        sideShapes: new Map([["hero", []]]),
+        sidePictures: new Map(),
+        characterCards: new Map([["hero", { mode: "shown", rest: card }]]),
+        cardArt: new Map([["hero", [part]]]),
+      }) as unknown as BoardFrame;
+    const frame = sided();
+    const flip = { type: "formChanged", playerId: p1, to: "hero" } as unknown as GameEvent;
+    filled.length = 0;
+    motion.land([flip], changing, { frame, model: folded, game: changing });
+    motion.render(frame);
+    play(clock, motion, 100);
+    expect(part.visible).toBe(false);
+    // No card shape is filled where it stood.
+    expect(filled.filter((at) => at.x === card.x && at.y === card.y)).toEqual([]);
+    motion.finish();
+    expect(part.visible).toBe(true);
+  });
+
+  it("turns a card on the mat over with the mat under it, not a plate", () => {
+    session.reducedMotion = false;
+    const { clock, motion } = table();
+    const card = { x: 20, y: 200, width: 100, height: 140 };
+    const part = { scene: {}, visible: true, setVisible: (on: boolean) => void (part.visible = on) };
+    // Hidden on purpose before the motion: it stays so.
+    const hidden = { scene: {}, visible: false, setVisible: (on: boolean) => void (hidden.visible = on) };
+    const frame = {
+      ...frameWith([["hero", card]]),
+      characterCards: new Map(),
+      cardArt: new Map([["hero", [part, hidden]]]),
+    } as unknown as BoardFrame;
+    const flip = { type: "formChanged", playerId: p1, to: "hero" } as unknown as GameEvent;
+    filled.length = 0;
+    motion.land([flip], changing, { frame, model: folded, game: changing });
+    motion.render(frame);
+    play(clock, motion, 100);
+    expect(part.visible).toBe(false);
+    expect(filled.filter((at) => at.x === card.x && at.y === card.y)).toEqual([]);
+    motion.finish();
+    expect([part.visible, hidden.visible]).toEqual([true, false]);
+  });
+
+  describe("a card off the table while it attacks", () => {
+    const art = () => {
+      const self = { scene: {}, visible: true, setVisible: (on: boolean) => void (self.visible = on) };
+      return self;
+    };
+    const attacking = (card: ReturnType<typeof art>) =>
+      ({
+        ...frameWith([
+          ["ally", inPlay],
+          ["minion", deckBox],
+        ]),
+        cardArt: new Map([["ally", [card]]]),
+      }) as unknown as BoardFrame;
+    function away() {
+      session.reducedMotion = false;
+      const made = table();
+      const card = art();
+      const frame = attacking(card);
+      made.motion.land(events, game, { frame, model: before, game });
+      made.motion.render(frame);
+      play(made.clock, made.motion, 300);
+      expect(card.visible).toBe(false);
+      return { ...made, card, frame };
+    }
+
+    it("is back once it has come home and stood upright", () => {
+      const { clock, motion, card } = away();
+      const lunge = motion.lastPlan!.acts.find((act) => act.kind === "lunge")!;
+      // Home at its end, then upright for a moment more, the drawn card still off the table.
+      play(clock, motion, lunge.end + 40);
+      expect(card.visible).toBe(false);
+      play(clock, motion, lunge.end + 90);
+      expect(card.visible).toBe(true);
+    });
+
+    it("stays off through a redraw, as the new table draws it, and the old drawing is let go", () => {
+      const { motion, card } = away();
+      const redrawn = art();
+      motion.render(attacking(redrawn));
+      expect([card.visible, redrawn.visible]).toEqual([true, false]);
+      motion.finish();
+      expect(redrawn.visible).toBe(true);
+    });
+
+    it.each([
+      ["a press skips the motion", (motion: LooseMotion) => void motion.finish()],
+      ["the scene closes or the table is rebuilt for a new size", (motion: LooseMotion) => motion.reset()],
+      ["an undo lands with nothing to move", (motion: LooseMotion) => void motion.land([], game, null)],
+    ])("is back when %s", (_why, cut) => {
+      const { motion, card } = away();
+      cut(motion);
+      expect(card.visible).toBe(true);
+    });
+
+    it("is never taken off with less motion", () => {
+      session.reducedMotion = true;
+      const { motion } = table();
+      const card = art();
+      const frame = attacking(card);
+      motion.land(events, game, { frame, model: before, game });
+      motion.render(frame);
+      expect(card.visible).toBe(true);
+    });
   });
 
   const gamma = { x: 250, y: 300, width: 100, height: 140 };
@@ -474,23 +677,18 @@ describe("a second deck's card in flight", () => {
     expect(made.filter((object) => object.state.depth === 910).map((object) => object.state.x)).toContain(300);
   });
 
-  it("leaves a whole side its picture while its card turns over, where a card on the table leaves an empty place", () => {
+  it("paints no empty place for a card that turns over, on a whole side or on the mat", () => {
     session.reducedMotion = false;
-    const emptyPlaces = (side: boolean, card = false): number => {
+    const emptyPlaces = (side: boolean): number => {
       const { motion } = table();
       const frame = frameWith([["photon", gamma]]);
       if (side) frame.sideShapes.set("photon" as InstanceId, []);
-      const spot = { mode: "shown", rest: gamma, out: gamma, edge: null, beyond: null } as const;
-      if (card) frame.characterCards.set("photon" as InstanceId, spot);
       filled.length = 0;
       motion.land([turned], changing, { frame, model: folded, game: changing });
       motion.render(frame);
       return filled.filter((at) => at.x === gamma.x && at.y === gamma.y).length;
     };
-    expect(emptyPlaces(false)).toBeGreaterThan(0);
-    expect(emptyPlaces(true)).toBe(0);
-    // Their own card standing on that side turns over too.
-    expect(emptyPlaces(true, true)).toBeGreaterThan(0);
+    expect([emptyPlaces(false), emptyPlaces(true)]).toEqual([0, 0]);
   });
 
   it("keeps the old face up from the release until the change begins", () => {
@@ -624,7 +822,7 @@ describe("cards that leave the hand", () => {
   });
 
   /** A card left in hand, that was at 100 and now lies at 160. */
-  function closing() {
+  function closing(more: readonly GameEvent[] = []) {
     const made = table();
     const at = { x: 100, y: 500, angle: 0 };
     const box = {
@@ -646,10 +844,12 @@ describe("cards that leave the hand", () => {
       ...frame,
       handTurns: stood(160),
       handBoxes: new Map([["kept", box]]),
+      // The hero's own card, which a change of form plays on.
+      hitRects: new Map([["hero", rect(600)]]),
     } as unknown as BoardFrame;
     // Spent onto its pile, it lands a while after the hit.
     const spent = { ...back, to: { kind: "discard", playerId: "p1" } } as GameEvent;
-    const events = [...played, spent];
+    const events = [...played, spent, ...more];
     made.motion.land(events, playing([]), { frame: was, model: before, game: playing(["spell", "kept"]) });
     play(made.clock, made.motion, made.motion.lastPlan!.releaseAt + 16);
     at.x = 210;
@@ -689,6 +889,24 @@ describe("cards that leave the hand", () => {
     expect(slide.removed).toBe(false);
     (slide.config.onComplete as () => void)();
     expect(closingBoxes.has(box)).toBe(false);
+  });
+
+  it("hops a card from where the closing hand has it when something heavy lands", () => {
+    printed.traits = ["GIANT"];
+    const { at, clock, motion, step } = closing([
+      { type: "formChanged", playerId: "p1", to: "hero" } as unknown as GameEvent,
+    ]);
+    step(0);
+    const hops: number[] = [];
+    for (let now = clock.now + 16; now <= motion.lastPlan!.endAt; now += 16) {
+      play(clock, motion, now);
+      // Its place in the fan is at y 570: anything higher is the hop.
+      if (at.y < 569) hops.push(at.x);
+    }
+    printed.traits = [];
+    expect(hops.length).toBeGreaterThan(3);
+    // 60 px of closing still to go, all the while.
+    expect(new Set(hops)).toEqual(new Set([150]));
   });
 
   it("is together at once when a press cuts the motion short", () => {

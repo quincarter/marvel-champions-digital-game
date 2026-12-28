@@ -1,5 +1,6 @@
 /** The villain's side of the table: the active villain in its own spot, the rest of its cards beside it. */
 
+import { ownArt } from "../card-lift.js";
 import { t, tPlural } from "../../../i18n/translate.js";
 import { signal, surface, typeRole } from "../../../tokens.js";
 import { textStyle } from "../../../ui/theme.js";
@@ -135,6 +136,7 @@ function drawGroupedVillain(ctx: BoardDrawContext, card: Rect, active: Character
   const held = ctx.stacks.opened === "attached" ? undefined : heldBy(ctx, active);
   if (held) drawHeld(ctx, { id, held }, card, card, "whole");
   slidesAs(ctx.scene, from, id);
+  ownArt(ctx.frame, ctx.scene, id, from);
 }
 
 /** The place `attachedBlock` gave the attached cards, its caption included. */

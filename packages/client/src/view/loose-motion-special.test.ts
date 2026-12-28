@@ -7,7 +7,7 @@ import {
   type LooseMotionInput,
   type LooseMotionPlan,
 } from "./loose-motion.js";
-import { WORD_MS } from "./loose-motion-special.js";
+import { jolt, WORD_MS } from "./loose-motion-special.js";
 
 const p1 = "p1" as PlayerId;
 const id = (name: string) => name as InstanceId;
@@ -161,9 +161,21 @@ describe("a second deck", () => {
     expect(made!.acts.filter((act) => act.kind === "wash")).toMatchObject([{ flash: 600 }]);
   });
 
+  it("holds the new weather up as it turns over, and turns the old one face down on its way back", () => {
+    const made = plan([moved("sun", playArea, deck("Weather")), moved("storm", deck("Weather"), playArea)]);
+    const [old, next] = travels(made);
+    expect(old).toMatchObject({ face: "back", held: false, land: 720, flip: { at: 590 } });
+    expect(next).toMatchObject({ face: "front", held: true, land: 1500, flip: { at: 315 } });
+  });
+
+  it("brings a Gift out only after its Labor has been seen to fall", () => {
+    const [gift] = travels(plan([moved("gift", deck("Gift"), playArea)]));
+    expect(gift).toMatchObject({ off: 1150, land: 2650, flip: { at: 1465 } });
+  });
+
   it("shows the back of a Ninja card going into the encounter deck", () => {
     const made = plan([moved("ninja", deck("Ninja"), { kind: "encounterDeck" } as ZoneId), formChanged("hero")]);
-    expect(travels(made)[0]!.face).toBe("back");
+    expect(travels(made)[0]).toMatchObject({ face: "back", flip: null });
     // The hero turns once the card is away, and keeps its old face from when the table is let go until then.
     expect(made!.releaseAt).toBe(720);
     expect(made!.acts.find((act) => act.kind === "form")).toMatchObject({ start: 870, tableAt: 720 });
@@ -200,5 +212,14 @@ describe("a second deck", () => {
     expect(still.acts.some((act) => act.kind === "wash")).toBe(false);
     for (const act of still.acts)
       if (act.kind === "travel") expect(act).toMatchObject({ start: 0, land: 0, word: null });
+  });
+});
+
+describe("a heavy landing", () => {
+  it("shakes the whole table, far cards less and later, and a phone less", () => {
+    expect(jolt(0, false)).toEqual({ high: 20, wait: 0 });
+    expect(jolt(400, false)).toEqual({ high: 15, wait: 88 });
+    expect(jolt(2000, false).high).toBe(5);
+    expect(jolt(100, true)).toEqual({ high: 9, wait: 35 });
   });
 });

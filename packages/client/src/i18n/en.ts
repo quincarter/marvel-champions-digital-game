@@ -2473,6 +2473,8 @@ export const en = {
   "motion.word.tiny": "Tiny!",
   "motion.word.ninja": "Ninja!",
   "motion.word.labor": "Labor done!",
+  "motion.word.myTurn": "My turn!",
+  "motion.word.captured": "Captured!",
   "motion.form.dense": "Dense",
   "motion.word.named": "{name}!",
   "motion.word.defends": "Defends!",

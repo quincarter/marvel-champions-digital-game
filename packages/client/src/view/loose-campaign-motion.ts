@@ -15,6 +15,9 @@ export type CampaignAct =
       readonly card: InstanceId;
       readonly from:
         | "encounterDeck"
+        | "scenarioDeck"
+        /** It turns up out of the wheel, in the middle of the table. */
+        | "wheel"
         | "deck"
         | "hand"
         | { readonly under: InstanceId }
@@ -27,8 +30,43 @@ export type CampaignAct =
   | { readonly kind: "leave"; readonly card: InstanceId; readonly start: number; readonly end: number }
   /** The wheel that picks a show, spinning down; `card` is the wheel's own. */
   | { readonly kind: "wheel"; readonly card: InstanceId; readonly start: number; readonly end: number }
-  /** A counter comes off: the card gives a small kick. */
-  | { readonly kind: "tick"; readonly card: InstanceId; readonly start: number; readonly end: number }
+  /** The next villain grows out of its place into the active one's, and `old` settles into a place of its own. */
+  | {
+      readonly kind: "activate";
+      readonly card: InstanceId;
+      readonly old: InstanceId;
+      readonly start: number;
+      readonly end: number;
+    }
+  /** A captured ally is held up large and flies to what holds it, turning facedown, and `on` takes it with a kick. */
+  | {
+      readonly kind: "capture";
+      readonly card: InstanceId;
+      readonly on: InstanceId;
+      /** It is turned over on the way, as it will lie. */
+      readonly facedown: boolean;
+      readonly start: number;
+      readonly land: number;
+      readonly end: number;
+    }
+  /** A ship's card lifts off and flies past what it shoots. */
+  | {
+      readonly kind: "shot";
+      readonly card: InstanceId;
+      readonly target: InstanceId;
+      readonly start: number;
+      readonly end: number;
+    }
+  /** A card glows gold as something comes to it. */
+  | { readonly kind: "glow"; readonly card: InstanceId; readonly start: number; readonly end: number }
+  /** A counter comes off: the card gives a small kick. `bare` rings nothing round it. */
+  | {
+      readonly kind: "tick";
+      readonly card: InstanceId;
+      readonly start: number;
+      readonly end: number;
+      readonly bare?: true;
+    }
   /** A card whose last counter came off is held up large and goes off. */
   | { readonly kind: "goesOff"; readonly card: InstanceId; readonly start: number; readonly end: number }
   | {
@@ -51,6 +89,8 @@ export type CampaignAct =
       readonly start: number;
       readonly turn: number;
       readonly end: number;
+      /** A place card going over on its middle line, with no glow. */
+      readonly flat?: true;
     }
   /** A marker flies in an arc from one scheme to the next. */
   | {
@@ -74,7 +114,13 @@ export interface CampaignPlan {
   readonly acts: readonly CampaignAct[];
   readonly cues: readonly MotionCue[];
   /** Numbers to burst over a card. */
-  readonly bursts: readonly { readonly target: InstanceId; readonly text: string; readonly at: number }[];
+  readonly bursts: readonly {
+    readonly target: InstanceId;
+    readonly text: string;
+    readonly at: number;
+    /** The color of its burst: damage's, unless it takes something else away. */
+    readonly tone?: "threat";
+  }[];
   /** Cards whose floating words these acts already say. */
   readonly said: ReadonlySet<InstanceId>;
   /** Cards flown here, whose ordinary travel chip is not drawn too. */
@@ -92,22 +138,29 @@ const LENGTH: Record<CampaignChange["kind"], number> = {
   lock: 1000,
   cell: 2440,
   flip: 1420,
+  activated: 1300,
+  captured: 2420,
+  stone: 1800,
+  shot: 1720,
   fills: 1650,
   marker: 1820,
   called: 1800,
   mission: 1800,
 };
+const ROOFTOP = { total: 1260, turn: 210, card: 420, stamp: 260 };
+const WHEEL_MS = 1300;
 
 /** `startAt`: when what came before lets these begin; `cap`: nothing runs past it. */
 export function planCampaignMotion(changes: readonly CampaignChange[], startAt: number, cap: number): CampaignPlan {
   const acts: CampaignAct[] = [];
   const cues: MotionCue[] = [];
-  const bursts: { target: InstanceId; text: string; at: number }[] = [];
+  const bursts: CampaignPlan["bursts"][number][] = [];
   const said = new Set<InstanceId>();
   const flown = new Set<InstanceId>();
   let start = startAt;
   for (const change of changes) {
-    const length = change.kind === "place" && change.wheel ? 2850 : LENGTH[change.kind];
+    const climbs = change.kind === "flip" && (change.word === "up" || change.word === "down");
+    const length = change.kind === "place" && change.wheel ? 2850 : climbs ? ROOFTOP.total : LENGTH[change.kind];
     // What would run past the cap starts sooner, over what came before, rather than be dropped.
     const at = Math.max(0, Math.min(start, cap - length));
     const cue = (name: AnimationSound, after: number): void => void cues.push(cueFor(name, at + after));
@@ -126,14 +179,18 @@ export function planCampaignMotion(changes: readonly CampaignChange[], startAt: 
       case "place": {
         const spin = change.wheel ? 850 : 0;
         if (change.wheel) {
-          acts.push({ kind: "wheel", card: change.wheel, start: at, end: at + 1000 });
+          acts.push({ kind: "wheel", card: change.wheel, start: at, end: at + WHEEL_MS });
           cue("wheel-spin", 0);
         } else cue("card-held-up", 0);
         for (const card of change.gone) {
           acts.push({ kind: "leave", card, start: at, end: at + 720 });
           flown.add(card);
         }
-        const from = change.dealtTo ? { dealtTo: change.dealtTo } : ("encounterDeck" as const);
+        const from = change.wheel
+          ? ("wheel" as const)
+          : change.dealtTo
+            ? { dealtTo: change.dealtTo }
+            : ("encounterDeck" as const);
         arrive(change.card, from, change.wheel ? 1050 : 200, 1700 + spin);
         cue("card-lands", 1700 + spin);
         break;
@@ -161,6 +218,40 @@ export function planCampaignMotion(changes: readonly CampaignChange[], startAt: 
         cue("card-lands", 1500);
         cue("triumph", 1600);
         break;
+      case "activated":
+        acts.push({ kind: "activate", card: change.card, old: change.old, start: at, end: at + 480 });
+        stamp(change.card, "myTurn", 300);
+        cue("word-stamp", 460);
+        break;
+      case "captured":
+        acts.push({
+          kind: "capture",
+          card: change.card,
+          on: change.on,
+          facedown: change.facedown,
+          start: at,
+          land: at + 1500,
+          end: at + 1800,
+        });
+        flown.add(change.card);
+        stamp(change.on, "captured", 1420);
+        cue("card-lands", 1500);
+        cue("ally-captured", 1580);
+        break;
+      case "shot":
+        acts.push({ kind: "shot", card: change.card, target: change.target, start: at, end: at + 1000 });
+        acts.push({ kind: "tick", card: change.target, start: at + 720, end: at + 1020, bare: true });
+        bursts.push({ target: change.target, text: `-${change.amount}`, at: at + 720, tone: "threat" });
+        said.add(change.target);
+        cue("ship-swoop", 0);
+        cue("ship-blast", 720);
+        break;
+      case "stone":
+        arrive(change.card, "scenarioDeck");
+        if (change.gauntlet) acts.push({ kind: "glow", card: change.gauntlet, start: at + 300, end: at + 1100 });
+        cue("stone-glow", 0);
+        cue("stone-set", 1500);
+        break;
       case "lock":
         stamp(change.card, "click", 0);
         cue("lock-off", 160);
@@ -173,6 +264,19 @@ export function planCampaignMotion(changes: readonly CampaignChange[], startAt: 
         cue("card-lands", 1600);
         break;
       case "flip": {
+        if (climbs) {
+          acts.push({
+            kind: "reface",
+            card: change.card,
+            start: at,
+            turn: at + ROOFTOP.turn,
+            end: at + ROOFTOP.card,
+            flat: true,
+          });
+          if (change.word) stamp(change.card, change.word, ROOFTOP.stamp);
+          cue("rooftop-climb", 0);
+          break;
+        }
         acts.push({ kind: "reface", card: change.card, start: at + 200, turn: at + 410, end: at + 1220 });
         if (change.wash !== null) {
           acts.push({ kind: "wash", tint: change.wash, start: at, flash: null, end: at + 1200 });
@@ -186,14 +290,8 @@ export function planCampaignMotion(changes: readonly CampaignChange[], startAt: 
           );
         }
         cue(
-          change.word === "dong"
-            ? "bell-rings"
-            : change.word === "enthralled"
-              ? "enthralled"
-              : change.word === "up" || change.word === "down"
-                ? "rooftop-climb"
-                : "card-flipped",
-          change.word === "dong" ? 580 : change.word === "up" || change.word === "down" ? 0 : 410,
+          change.word === "dong" ? "bell-rings" : change.word === "enthralled" ? "enthralled" : "card-flipped",
+          change.word === "dong" ? 580 : 410,
         );
         break;
       }

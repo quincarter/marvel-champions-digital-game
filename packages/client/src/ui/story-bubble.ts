@@ -20,6 +20,7 @@ import {
   HARD,
   placeStory,
   popAt,
+  twoPopsAt,
   SAME,
   storySizesOf,
   stripHasRoom,
@@ -63,6 +64,8 @@ export interface StoryBubbleInput {
   readonly onDismiss?: () => void;
   /** Opens the Mission guide on the line's rule note: the note then says so and takes its own press. */
   readonly onGuide?: () => void;
+  /** The portrait pops by itself and the bubble opens after it (`twoPopsAt`). */
+  readonly twoPops?: boolean;
 }
 
 export interface DrawnStoryBubble {
@@ -175,7 +178,14 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
     return null;
   }
 
-  if (portrait) drawPortrait(scene, input, portrait);
+  const face = portrait ? drawPortrait(scene, input, portrait) : null;
+  let faced: Phaser.GameObjects.Container | null = null;
+  if (input.twoPops && portrait && face) {
+    const cx = portrait.x + portrait.width / 2;
+    const cy = portrait.y + portrait.height / 2;
+    const about = scene.add.container(-cx, -cy, face);
+    faced = scene.add.container(cx, cy, [about]).setDepth(DEPTH);
+  }
 
   // The tail's tip, or the caption's middle: what the pop grows from.
   const pivot = narrator
@@ -209,6 +219,12 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
 
   return {
     pop: (elapsed) => {
+      if (input.twoPops) {
+        const two = twoPopsAt(elapsed);
+        faced?.setScale(two.portrait);
+        popping.setScale(two.bubble.scale).setAlpha(two.bubble.alpha);
+        return;
+      }
       const { scale, alpha } = popAt(elapsed);
       popping.setScale(scale).setAlpha(alpha);
     },
@@ -227,7 +243,18 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
  */
 export function drawFaceBubble(
   scene: Phaser.Scene,
-  { line, spot, side }: { readonly line: BattleLine; readonly spot: Rect; readonly side: "hero" | "villain" },
+  {
+    line,
+    spot,
+    side,
+    twoPops,
+  }: {
+    readonly line: BattleLine;
+    readonly spot: Rect;
+    readonly side: "hero" | "villain";
+    /** It opens as a bubble does beside its portrait (`twoPopsAt`), on a table of loose cards. */
+    readonly twoPops?: boolean;
+  },
 ): DrawnStoryBubble {
   const said = line.meaning ? `${line.text} (${line.meaning})` : line.text;
   const hero = side === "hero";
@@ -264,7 +291,7 @@ export function drawFaceBubble(
   const popping = scene.add.container(pointAt.x, pointAt.y, [inner]).setDepth(DEPTH);
   return {
     pop: (elapsed) => {
-      const { scale, alpha } = popAt(elapsed);
+      const { scale, alpha } = twoPops ? twoPopsAt(elapsed).bubble : popAt(elapsed);
       popping.setScale(scale).setAlpha(alpha);
     },
     bounds: at,

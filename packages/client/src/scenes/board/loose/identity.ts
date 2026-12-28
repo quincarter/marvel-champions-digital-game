@@ -4,8 +4,8 @@
  * (`view/loose-identity.ts` places them).
  */
 
+import { ownArt } from "../card-lift.js";
 import { t } from "../../../i18n/translate.js";
-import { turnedRect } from "../../../view/attachment-thumbs.js";
 import { surface } from "../../../tokens.js";
 import { handSizeChipText, type BoardModel, type CharacterPanel } from "../../../view/board-model.js";
 import { dealtPileParts } from "../../../view/dealt-pile.js";
@@ -33,14 +33,18 @@ export function drawLooseIdentity(ctx: BoardDrawContext, rect: Rect, model: Boar
   let hpTop: number | null = null;
   let badges: readonly Rect[] = [];
   let droppedTag: string | null = null;
+  const under = ctx.scene.children.list.length;
   drawCharacter(ctx, card, bare, {
     shape: "card",
+    exhaustTilt: true,
     onStatBlock: (top, covered) => ((hpTop = top), (badges = covered)),
     onTagDropped: (tag) => (droppedTag = tag),
   });
 
   const layout = layoutOf(ctx, card, panel, model, { hpTop, badges, droppedTag });
   drawPlates(ctx, me, layout);
+  // The card and the plates on it.
+  ownArt(ctx.frame, ctx.scene, me.instanceId, under);
   // After the card, so the pile takes the pointer.
   drawDealtPile(ctx, card, "card", model.perspectiveId, model.myDealt);
   drawRings(ctx, model, layout);
@@ -63,15 +67,13 @@ function layoutOf(
     : null;
   const taken: Rect[] = [
     ...panel.attachments.flatMap((one) => ctx.frame.hitRects.get(one.instanceId) ?? []),
-    // Attachment rects come turned with an exhausted card; the badges' are told upright.
-    ...(panel.exhausted ? badges.map((badge) => turnedRect(badge, card)) : badges),
+    ...badges,
   ];
   // The status marks run along the top right, a second row under them for a Retaliate chip that needs it.
   const mark = Math.max(16, Math.min(26, Math.round(card.width * 0.2)));
   const markRows = panel.statuses.length > 0 && (panel.retaliate ?? 0) > 0 ? 2 : 1;
   return looseIdentityLayout({
     card,
-    exhausted: panel.exhausted,
     plates: identityPlates({
       defeat,
       effects: panel.effects,
@@ -79,7 +81,7 @@ function layoutOf(
       droppedTag,
       inactive: inactiveKeywordNote(panel.inactiveKeywords),
       form: panel.subtitle,
-      // The turned card says it too; the word keeps it from resting on shape alone.
+      // The leaning card says it too; the word keeps it from resting on shape alone.
       exhausted: panel.exhausted ? t("board.chip.exhausted") : null,
       handSize: model.me.handSize ? handSizeChipText(model.me.handSize) : null,
     }),

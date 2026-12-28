@@ -4,6 +4,7 @@
  * table's play area does (`../zones.ts#drawPlayArea`). Too many to lie whole, they are groups that fan out (`card-group.ts`).
  */
 
+import { ownArt } from "../card-lift.js";
 import type { InstanceId } from "@mc/engine";
 import { t, tPlural } from "../../../i18n/translate.js";
 import { appSession } from "../../../session.js";
@@ -292,6 +293,7 @@ function drawLane(
     const at = { ...entry.slot, x };
     const from = ctx.scene.children.list.length;
     drawStackBacks(ctx, at, stack);
+    const front = ctx.scene.children.list.length;
     drawPlayCard(ctx, at, stack, entry, at.x - entry.slot.x);
     const under = stack.under.map((panel) => panel.instanceId);
     strikeStack(ctx, id, under, at, from);
@@ -302,6 +304,7 @@ function drawLane(
       drawPayMark(ctx, at, pays, stack.front.hp === null ? 0 : HP_STRIP);
       ctx.frame.paysInRow.add(pays.instanceId);
     }
+    ownArt(ctx.frame, ctx.scene, id, front);
     if (stack.under.length === 0) ctx.frame.inPlay.set(id, ctx.scene.children.list.slice(from));
     // A copy under the top card is found where its stack lies.
     for (const panel of stack.under) {

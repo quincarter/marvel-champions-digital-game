@@ -16,6 +16,7 @@ import {
   type InstanceId,
   type PlayerId,
   type ZoneId,
+  getInstance,
 } from "@mc/engine";
 import { artFor, CARD_BACKS, defaultFaceFor, type ArtSource } from "../../art/art-source.js";
 import { cardArt, drawArt } from "../../art/card-art.js";
@@ -121,7 +122,15 @@ import {
 } from "../../view/phase-wipe.js";
 import { statusGhostsFrom, statusStampsFrom, type StatusName } from "../../view/status-motion.js";
 import { threatTicksFrom, type ThreatTick } from "../../view/threat-motion.js";
-import { DRAW_SPREAD_MAX_MS, handArrivalsFrom, travelsFrom, type Travel } from "../../view/travel.js";
+import {
+  cardSized,
+  DRAW_SPREAD_MAX_MS,
+  handArrivalsFrom,
+  looseTravels,
+  travelsFrom,
+  type LooseLook,
+  type Travel,
+} from "../../view/travel.js";
 import { pileKey, type BoardFrame } from "./context.js";
 import { LossCalloutStrip } from "./loss-callout.js";
 import { TableChangeMotion } from "./table-change-motion.js";
@@ -213,6 +222,8 @@ export class BoardMotion {
   #wakeNow = false;
   /** Travels still in flight, with when each started — the same trick as beats, so a redraw mid-flight re-derives the ghost's position instead of losing it. */
   #travels: { readonly travel: Travel; readonly startedAt: number }[] = [];
+  /** The tallest a flying card of a loose table is: a hand card. */
+  #cardHeight = 0;
 
   /**
    * Full-table announcements ("SPIDER-MAN IS DOWN"), oldest first. Unlike a
@@ -890,7 +901,9 @@ export class BoardMotion {
     }
 
     for (const exhaust of exhaustMotionsFrom(untold))
-      this.#exhaustMotions.set(exhaust.instanceId, { direction: exhaust.direction, startedAt: now });
+      // One that attacks is shown exhausted once it is home: a turn played while it is away would be over unseen.
+      if (!this.loose.tiltsHome(exhaust.instanceId))
+        this.#exhaustMotions.set(exhaust.instanceId, { direction: exhaust.direction, startedAt: now });
     for (const tick of hpTicksFrom(untold)) this.#hpTicks.set(tick.instanceId, { tick, startedAt: now });
     for (const id of defeatFlashesFrom(untold)) this.#defeatFlashes.set(id, now);
     for (const tick of threatTicksFrom(untold)) this.#threatTicks.set(tick.schemeInstanceId, { tick, startedAt: now });
@@ -1368,7 +1381,7 @@ export class BoardMotion {
    * pending — on every redraw the command didn't cause (resize, focus
    * movement, a tab switch).
    */
-  startTravels(previous: BoardFrame, current: BoardFrame, layout: BoardLayout): void {
+  startTravels(previous: BoardFrame, current: BoardFrame, layout: BoardLayout, replaying = false): void {
     // While the old table is still shown, what moved has nowhere new to land yet.
     if (this.#pendingMoves.length === 0 || this.loose.holding) return;
     // A card picked and discarded has a longer way of its own on a table of loose cards.
@@ -1399,7 +1412,11 @@ export class BoardMotion {
     };
 
     const now = this.#scene.time.now;
-    const travels = travelsFrom(events, anchorBefore, anchorAfter, artOf);
+    const moves = travelsFrom(events, anchorBefore, anchorAfter, artOf);
+    const travels = layout.looseCards
+      ? looseTravels(events, moves, (id) => this.#lookOf(id), { seat: perspectiveId, replaying })
+      : moves;
+    if (layout.looseCards) this.#cardHeight = layout.zones.hand?.height ?? 0;
     this.#travels.push(...travels.map((travel) => ({ travel, startedAt: now })));
     this.#lastWake = now;
     for (const travel of travels) {
@@ -1413,6 +1430,24 @@ export class BoardMotion {
         this.#wakeNow = true;
       }
     }
+  }
+
+  /** What a moved card flies as on a table of loose cards, its pictures asked for now. */
+  #lookOf(instanceId: InstanceId): LooseLook {
+    const game = appSession().store.state.game;
+    const card = game ? cardOf(game, instanceId) : undefined;
+    const held = game ? getInstance(game, instanceId) : undefined;
+    const encounter = held?.ownerId === null || card?.type === "treachery" || card?.type === "minion";
+    const look: LooseLook = {
+      face: (game && artFor(card, faceOf(game, instanceId))) ?? null,
+      back: encounter ? CARD_BACKS.encounter : CARD_BACKS.player,
+      facedown: held?.facedownAs !== undefined,
+      encounter,
+    };
+    const art = cardArt(this.#scene);
+    art.request(this.#scene, look.face);
+    art.request(this.#scene, look.back);
+    return look;
   }
 
   /**
@@ -1513,7 +1548,15 @@ export class BoardMotion {
     for (const { travel: planned, startedAt } of this.#travels) {
       // A draw is aimed at where its slot and its deck are *now*: the hand moves when the villain phase docks beside
       // the table, and a ghost flown to the slot's old place would land beside the card it carries.
-      const travel = planned.draw ? this.#retargeted(planned, live, perspectiveId) : planned;
+      let travel = planned.draw ? this.#retargeted(planned, live, perspectiveId) : planned;
+      // A card of a loose table flies card-sized, as itself or its back, and not at all until that has loaded.
+      let key: string | null = null;
+      if (travel.picture) {
+        key = cardArt(scene).request(scene, travel.picture);
+        if (!key) continue;
+        const size = (rect: Rect): Rect => cardSized(rect, this.#cardHeight || rect.height);
+        travel = { ...travel, from: size(travel.from), to: size(travel.to) };
+      }
       // Into a fanned hand, the ghost turns as it flies, to land as the card will lie.
       const tilt = travel.draw ? (live.handTurns.get(travel.instanceId)?.angle ?? 0) : 0;
       // A draw waits its turn in the line: its card is still on the deck, and its slot stays empty meanwhile.
@@ -1538,26 +1581,28 @@ export class BoardMotion {
       // A facedown deal is the encounter card back, whatever the card turned out to be.
       const backArt = travel.facedown ? CARD_BACKS.encounter : CARD_BACKS.player;
       const backKey = (travel.draw || travel.facedown) && this.#scene.textures.exists(backArt.key) ? backArt.key : null;
-      const image =
-        (backKey ?? travel.art?.key)
-          ? drawArt(
-              scene,
-              (backKey ?? travel.art?.key)!,
-              { x: -halfW, y: -halfH, width: travel.from.width, height: travel.from.height },
-              { fit: "cover" },
-            )
-          : null;
-      const ghost = scene.add.graphics();
-      if (!image)
+      if (!travel.picture) key = backKey ?? travel.art?.key ?? null;
+      const image = key
+        ? drawArt(
+            scene,
+            key,
+            { x: -halfW, y: -halfH, width: travel.from.width, height: travel.from.height },
+            { fit: "cover" },
+          )
+        : null;
+      if (travel.picture && !image) continue;
+      // Classic's flight is a ringed card, or a plain box; a loose card is only itself.
+      const ghost = travel.picture ? null : scene.add.graphics();
+      if (ghost && !image)
         ghost
           .fillStyle(surface.parchment.hex, travel.draw || travel.facedown ? 1 : 0.55)
           .fillRect(-halfW, -halfH, travel.from.width, travel.from.height);
-      ghost.lineStyle(3, accent.heroRed.hex, 0.85).strokeRect(-halfW, -halfH, travel.from.width, travel.from.height);
+      ghost?.lineStyle(3, accent.heroRed.hex, 0.85).strokeRect(-halfW, -halfH, travel.from.width, travel.from.height);
 
       const container = scene.add.container(
         lerp(fromCenter.x, toCenter.x, progress),
         lerp(fromCenter.y, toCenter.y, progress),
-        [...(image ? [image] : []), ghost],
+        [...(image ? [image] : []), ...(ghost ? [ghost] : [])],
       );
       container.setScale(lerp(1, scaleTo.x, progress), lerp(1, scaleTo.y, progress));
       container.setDepth(900).setAngle(lerp(0, tilt, progress));

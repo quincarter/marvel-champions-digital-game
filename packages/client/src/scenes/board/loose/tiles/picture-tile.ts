@@ -4,6 +4,7 @@
  * whole card does (`../../character-panel.ts`).
  */
 
+import { ownArt } from "../../card-lift.js";
 import type { InstanceId } from "@mc/engine";
 import { statHue, surface } from "../../../../tokens.js";
 import { fillCardShape } from "../../../../ui/card-frame.js";
@@ -116,6 +117,7 @@ export function drawPictureTile(
   if (panel.exhausted || turning)
     turnSideways(scene, rect, scene.children.list.slice(firstDrawn), panel.exhausted, turning, true);
   drawDefeatFlash(scene, rect, ctx.motion.defeatFlash(id));
+  ownArt(ctx.frame, scene, id, firstDrawn);
 
   // The tile first, so what lies on it takes its own press.
   const press = (): void => controller.onCharacterTap(id);
@@ -144,6 +146,9 @@ function drawPlates(
     if (!at) return;
     const from = scene.children.list.length;
     drawTilePlate(scene, at, plan.shortened ? (short ?? words) : words, tone, dim);
+    // A plate that names an attached card stands for it, until that card has landed there.
+    const { attached } = plates[index]!;
+    if (attached) ownArt(ctx.frame, scene, attached, from);
     if (tone !== "stunned" && tone !== "confused" && tone !== "tough") return;
     const stamp = ctx.motion.statusStamp(panel.instanceId, tone);
     if (stamp) stampFade(scene, from, at, stamp, "in");

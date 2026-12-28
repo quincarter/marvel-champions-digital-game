@@ -7,6 +7,7 @@
  * panel, where the scan *is* the panel and the live numbers ride on top.
  */
 
+import { ownArt } from "./card-lift.js";
 import { drawHealthBar } from "./loose/health-bar.js";
 import { drawCardMarks } from "./loose/marks.js";
 import { flashStruck, shakeStruck } from "./loose/struck-card.js";
@@ -192,6 +193,17 @@ export function drawCharacter(
   rect: Rect,
   source: CharacterPanel,
   options: DrawCharacterOptions = {},
+): void {
+  const from = ctx.scene.children?.list.length ?? 0;
+  paintCharacter(ctx, rect, source, options);
+  if (ctx.looseCards) ownArt(ctx.frame, ctx.scene, source.instanceId, from);
+}
+
+function paintCharacter(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  source: CharacterPanel,
+  options: DrawCharacterOptions,
 ): void {
   const panel = options.attachmentsElsewhere ? { ...source, attachments: [] } : source;
   const { scene, controller } = ctx;

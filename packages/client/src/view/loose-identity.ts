@@ -3,7 +3,6 @@
  * token, the facedown pile, the HP plate, the stat badges and attachment pictures, and what folds into "+N" when they do
  * not all fit. `scenes/board/loose/identity.ts` draws what this decides.
  */
-import { turnedRect } from "./attachment-thumbs.js";
 import { footStripLayout } from "./foot-strip-layout.js";
 import type { Rect } from "./layout.js";
 import { panelRings } from "./team-up-layout.js";
@@ -43,7 +42,6 @@ export function identityPlates(words: IdentityWords): readonly IdentityPlate[] {
 
 export interface IdentityLayoutInput {
   readonly card: Rect;
-  readonly exhausted: boolean;
   readonly plates: readonly IdentityPlate[];
   /** The first player token's box on the card's top left. */
   readonly token: Rect;
@@ -70,13 +68,12 @@ export interface IdentityLayout {
   }[];
 }
 
-/** A column plates stack down, or up from its floor (`up`), so the first lies against what is under it. */
+/** A column plates stack down. */
 interface Run {
   readonly x: number;
   readonly width: number;
   readonly top: number;
   readonly floor: number;
-  readonly up?: true;
 }
 
 export const MORE_SIZE = { width: 36, height: 18 } as const;
@@ -91,31 +88,19 @@ const overlaps = (a: Rect, b: Rect): boolean =>
 
 /** The first place along `run` a box `width` by `height` (at the run's right) clears everything in `taken`. */
 function fit(run: Run, width: number, height: number, taken: readonly Rect[]): Rect | null {
-  let y = run.up ? run.floor - GAP - height : run.top;
-  while (y >= run.top && y + height <= run.floor) {
+  let y = run.top;
+  while (y + height <= run.floor) {
     const box: Rect = { x: run.x + run.width - width, y, width, height };
     const hit = taken.filter((other) => overlaps(box, other));
     if (hit.length === 0) return box;
-    y = run.up
-      ? Math.floor(Math.min(...hit.map((other) => other.y))) - GAP - height
-      : Math.ceil(Math.max(...hit.map((other) => other.y + other.height))) + GAP;
+    y = Math.ceil(Math.max(...hit.map((other) => other.y + other.height))) + GAP;
   }
   return null;
 }
 
-/** Where plates may run: under an upright card's marks, or in the table a turned card leaves above and below it. */
-function runsOf({ card, exhausted, token, pile, hpTop, marksBottom }: IdentityLayoutInput): readonly Run[] {
+/** Where plates may run: under the status marks and the token. An exhausted card only leans, so they stay put. */
+function runsOf({ card, token, hpTop, marksBottom }: IdentityLayoutInput): readonly Run[] {
   const right = card.x + card.width;
-  const tokenRight = Math.ceil(token.x + token.width) + GAP;
-  if (exhausted) {
-    const turned = turnedRect(card, card);
-    const end = pile && pile.y < turned.y ? pile.x - GAP : right;
-    const below = Math.ceil(turned.y + turned.height) + GAP;
-    return [
-      { x: tokenRight, width: end - tokenRight, top: card.y, floor: turned.y, up: true },
-      { x: card.x, width: card.width, top: below, floor: card.y + card.height },
-    ];
-  }
   const width = Math.round(card.width * 0.62);
   const floor = hpTop === null ? card.y + card.height - GAP : hpTop - GAP;
   const underName = card.y + Math.max(34, Math.ceil(card.height * NAME_SHARE));
@@ -127,11 +112,10 @@ function runsOf({ card, exhausted, token, pile, hpTop, marksBottom }: IdentityLa
 }
 
 function ringsOf(input: IdentityLayoutInput): IdentityLayout["rings"] {
-  const { card, rings, exhausted, hpTop } = input;
+  const { card, rings, hpTop } = input;
   if (rings.keys.length === 0) return [];
   const flat: Rect = { x: card.x, y: card.y, width: card.width, height: 0 };
-  const turned = turnedRect(card, card);
-  const floor = exhausted ? turned.y + turned.height : (hpTop ?? card.y + card.height);
+  const floor = hpTop ?? card.y + card.height;
   return panelRings(flat, card, rings.keys, rings.diameter).map((slot) => ({
     ...slot,
     cy: Math.min(slot.cy, floor - slot.radius - GAP),
