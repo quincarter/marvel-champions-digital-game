@@ -314,6 +314,27 @@ describe("Agent of Thanos and Channeling Trance with a Spell upgrade on your ide
     const { events, id } = reveal(state, "21080");
     const damage = events.flatMap((e) => (e.type === "damageDealt" && e.sourceInstanceId === id ? [e.amount] : []));
     expect(damage.reduce((sum, n) => sum + n, 0)).toBe(1);
+    expect(events.some((e) => e.type === "surgeTriggered" && e.instanceId === id)).toBe(false);
+  });
+
+  // RRG 1.8 "Tough" (p. 44): prevented damage is not taken, so "If you take no damage this way" is true.
+  it("Agent of Thanos (hero), one Spell environment and a tough status card: no damage taken, so it gains surge", () => {
+    const state = table("21076", true);
+    const identity = identityOf(state, P1);
+    // Ebony Maw is stunned, so his own attack neither uses up the tough card first nor takes a boost card.
+    const tough = patchInstance(
+      patchInstance(state, state.activeVillainId, {
+        statuses: { ...inst(state, state.activeVillainId).statuses, stunned: 1 },
+      }),
+      identity,
+      { statuses: { ...inst(state, identity).statuses, tough: 1 } },
+    );
+    const { events } = driveEvents(WAVE4_DEPS, stackEncounterDeck(tough, "21080", "01186"), endTurn(P1));
+    const resolved = events.find((e) => e.type === "abilityResolved" && e.abilityId === "21080.when-revealed-hero");
+    const id = resolved?.type === "abilityResolved" ? resolved.instanceId : null;
+    expect(id).not.toBeNull();
+    expect(events.some((e) => e.type === "damageDealt" && e.sourceInstanceId === id && e.amount > 0)).toBe(false);
+    expect(events.some((e) => e.type === "surgeTriggered" && e.instanceId === id)).toBe(true);
   });
 
   it("Channeling Trance, the upgrade alone: you have no Spell environments, so one is found and put into play", () => {

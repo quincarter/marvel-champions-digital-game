@@ -2377,6 +2377,11 @@ export const entersPlayExhausted = (target: TargetQuery, opts: { readonly while?
   rules: [{ kind: "entersPlayExhausted", target, ...(opts.while ? { while: opts.while } : {}) }],
 });
 /**
+ * "Garm engages the first player." (`mts` 21143): `constant(engagesFirstPlayer())`. The minion enters play engaged with
+ * the first player and moves to the new one when the token passes (`RuleSpec engagesFirstPlayer`).
+ */
+export const engagesFirstPlayer = (): ConstantPart => ({ rules: [{ kind: "engagesFirstPlayer" }] });
+/**
  * "Exhaust each ally you control." printed as a constant, with no "When Revealed" heading (The Merc with the Mouth,
  * `deadpool` 44032; docs/phase7-wave7.md §4.1): `constant(keepsExhausted(query("ally", { controller: "you" })))`. A
  * standing instruction (RRG 1.8 "Ability", p. 4): between frames every matching ready card in play is exhausted, so it

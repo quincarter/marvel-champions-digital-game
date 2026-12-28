@@ -171,6 +171,14 @@ describe("§3.7 the random starting villain and setup (21165a.setup)", () => {
     expect([...setAside, startCard].slice().sort()).toEqual([...LOKIS].sort());
   });
 
+  it("War in Asgard, in play from setup, adds nothing to a boost card without icons (the card prints no amplify icon)", () => {
+    const state = stackEncounterDeck(lokiGame(3), "01186");
+    expect(state.villainArea.some((id) => state.instances[id]?.cardId === cardId("21167"))).toBe(true);
+    const { events } = driveEvents(WAVE4_DEPS, state, endTurn());
+    const scheme = events.find((e) => e.type === "schemeResolved");
+    expect(scheme).toMatchObject({ boostIcons: 0 });
+  });
+
   it("21165a.setup: puts War in Asgard into play and reveals the top infinity stone card", () => {
     const state = lokiGame(1);
     expect(state.villainArea.some((id) => state.instances[id]?.cardId === cardId("21167"))).toBe(true);

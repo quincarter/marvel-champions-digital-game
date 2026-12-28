@@ -39,6 +39,86 @@ export const MTS_CURATION: PackCuration = {
 
   corrections: [
     {
+      code: "21095",
+      reason: 'MarvelCDB labels Corvus Glaive\'s ability a Forced Interrupt, but the card prints "Forced Response".',
+      evidence: "card scan (assets/card-art/bundles/cards/21095.png), read 2026-12-28",
+      textReplace: { find: "Forced Interrupt", replace: "Forced Response" },
+    },
+    {
+      code: "21096",
+      reason: 'MarvelCDB labels Corvus Glaive\'s ability a Forced Interrupt, but the card prints "Forced Response".',
+      evidence: "card scan (assets/card-art/bundles/cards/21096.png), read 2026-12-28",
+      textReplace: { find: "Forced Interrupt", replace: "Forced Response" },
+    },
+    {
+      code: "21096",
+      reason: 'MarvelCDB brackets the boost icon as a trait, so the text read "each boost icon boost on that card".',
+      evidence: "card scan (assets/card-art/bundles/cards/21096.png), read 2026-12-28",
+      textReplace: { find: "boost icon boost on", replace: "boost icon ([boost]) on" },
+    },
+    {
+      code: "21096",
+      reason: "MarvelCDB leaves out the closing full stop.",
+      evidence: "card scan (assets/card-art/bundles/cards/21096.png), read 2026-12-28",
+      textReplace: { find: "any hit points remaining", replace: "any hit points remaining." },
+    },
+    {
+      code: "21097",
+      reason: 'MarvelCDB labels Corvus Glaive\'s ability a Forced Interrupt, but the card prints "Forced Response".',
+      evidence: "card scan (assets/card-art/bundles/cards/21097.png), read 2026-12-28",
+      textReplace: { find: "Forced Interrupt", replace: "Forced Response" },
+    },
+    {
+      code: "21097",
+      reason: 'MarvelCDB brackets the boost icon as a trait, so the text read "each boost icon boost on that card".',
+      evidence: "card scan (assets/card-art/bundles/cards/21097.png), read 2026-12-28",
+      textReplace: { find: "boost icon boost on", replace: "boost icon ([boost]) on" },
+    },
+    {
+      code: "21097",
+      reason: "MarvelCDB leaves out the closing full stop.",
+      evidence: "card scan (assets/card-art/bundles/cards/21097.png), read 2026-12-28",
+      textReplace: { find: "any hit points remaining", replace: "any hit points remaining." },
+    },
+    {
+      code: "21085",
+      reason: 'MarvelCDB\'s typo: the card prints "attacks gain overkill".',
+      evidence: "card scan (assets/card-art/bundles/cards/21085.png), read 2026-12-28",
+      textReplace: { find: "attack gain overkill", replace: "attacks gain overkill" },
+    },
+    {
+      code: "21140",
+      reason: 'MarvelCDB\'s typo: the card prints "Skurge".',
+      evidence: "card scan (assets/card-art/bundles/cards/21140.png), read 2026-12-28",
+      textReplace: { find: "Skurg,", replace: "Skurge," },
+    },
+    {
+      code: "21149",
+      reason: 'MarvelCDB\'s typo: the card prints "this attack".',
+      evidence: "card scan (assets/card-art/bundles/cards/21149.png), read 2026-12-28",
+      textReplace: { find: "this attach", replace: "this attack" },
+    },
+    {
+      code: "21170",
+      reason: 'MarvelCDB\'s typo: the card prints "Attach this card to Loki".',
+      evidence: "card scan (assets/card-art/bundles/cards/21170.png), read 2026-12-28",
+      textReplace: { find: "Attack this card", replace: "Attach this card" },
+    },
+    {
+      code: "21113",
+      reason:
+        "MarvelCDB repeats stage II's search for Thanos's Helmet on Thanos III, but the card prints Thanos's Armor.",
+      evidence:
+        "card scan (assets/card-art/bundles/cards/21113.png), read 2026-12-28; raw's own Spanish text says it too.",
+      textReplace: { find: "Thanos's Helmet", replace: "Thanos's Armor" },
+    },
+    {
+      code: "21167",
+      reason: "MarvelCDB sends scheme_amplify 1 for War in Asgard, but the card prints no amplify icon.",
+      evidence: "card scan (assets/card-art/bundles/cards/21167.png), read 2026-12-28",
+      amplifyIcons: 0,
+    },
+    {
       code: "21124",
       reason:
         "MarvelCDB says The Titan's Throne discards an infinity stone when it is revealed, but the card prints " +

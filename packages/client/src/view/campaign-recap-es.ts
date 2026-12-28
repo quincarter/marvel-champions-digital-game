@@ -58,6 +58,7 @@ const SENTENCES: Readonly<Record<string, string>> = {
   "The campaign allies are gone.": "Los Aliados de campaña quedan fuera.",
   "Gone for the rest of the campaign.": "Fuera durante el resto de la campaña.",
   "One copy shuffled into each deck.": "Se baraja una copia en cada mazo.",
+  "One copy for each player, in play from the start.": "Una copia para cada jugador, en juego desde el principio.",
   "In play, on his King side.": "En juego, por su cara de Rey.",
   "Shuffled into the encounter deck.": "Se baraja en el mazo de encuentros.",
   "Issue #3: the players' own cards among them are removed from the game.":

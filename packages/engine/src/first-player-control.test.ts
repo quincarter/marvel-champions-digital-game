@@ -12,18 +12,20 @@ import type { CardId } from "@mc/content";
 import { describe, expect, it } from "vitest";
 import type { AbilityDefinition, EngineDeps } from "./abilities.js";
 import { applyCommand, replay, startSession } from "./engine.js";
-import type { PlayerId } from "./ids.js";
-import { mustInstance, mustPlayer } from "./query.js";
+import type { GameEvent } from "./events.js";
+import type { InstanceId, PlayerId } from "./ids.js";
+import { activeEncounterDeckId, mustInstance, mustPlayer } from "./query.js";
 import { controllerOf } from "./select.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { driveSession } from "./testing/drive.js";
-import { stubEnvironment, stubSideScheme, stubSupport, stubTreachery } from "./testing/fixtures.js";
+import { stubEnvironment, stubMinion, stubSideScheme, stubSupport, stubTreachery } from "./testing/fixtures.js";
 import { defaultPick, giveCard, UPGRADE } from "./testing/scenario.js";
 import {
   copiesOf,
   encounterCardInVillainArea,
   gameAtFirstTurn,
+  minionEngagedWith,
   onTopOfEncounterDeck,
   P1,
   P2,
@@ -63,9 +65,37 @@ const COMMAND_SHIP_INTERRUPT = stubAbility("command-ship.interrupt", {
 const COMMAND_SHIP = stubEnvironment({ id: "command-ship", abilities: [COMMAND_SHIP_INTERRUPT.ref] });
 const BLANK = stubTreachery({ id: "blank", boostIcons: 0 });
 
-const deps: EngineDeps = depsOf(MILANO_CONTROL, MILANO_PILOTING, BLOCKADE_ACTION, COMMAND_SHIP_INTERRUPT);
-const CARDS = [MILANO, BLOCKADE, COMMAND_SHIP, BLANK];
-const ENCOUNTER: readonly CardId[] = [BLOCKADE.id, COMMAND_SHIP.id, ...copiesOf(BLANK.id, 30)];
+/** Shaped like Black Swan (`mts` 21182b): "… engages the first player. Forced Response: After … engages you, …". */
+const FOLLOWS_FIRST = stubAbility("follower.constant", {
+  trigger: { kind: "constant", rules: [{ kind: "engagesFirstPlayer" }] },
+  effects: [],
+});
+const FOLLOWER_ENGAGED = stubAbility("follower.response", {
+  trigger: {
+    kind: "response",
+    forced: true,
+    on: { on: "minionEngaged", selfIs: "source", playerIs: "controller" },
+  },
+  effects: [{ kind: "draw", player: { kind: "controller" }, amount: { kind: "const", value: 1 } }],
+});
+const FOLLOWER = stubMinion({
+  id: "follower",
+  atk: 0,
+  sch: 0,
+  hp: 5,
+  abilities: [FOLLOWS_FIRST.ref, FOLLOWER_ENGAGED.ref],
+});
+
+const deps: EngineDeps = depsOf(
+  FOLLOWS_FIRST,
+  FOLLOWER_ENGAGED,
+  MILANO_CONTROL,
+  MILANO_PILOTING,
+  BLOCKADE_ACTION,
+  COMMAND_SHIP_INTERRUPT,
+);
+const CARDS = [MILANO, BLOCKADE, COMMAND_SHIP, BLANK, FOLLOWER];
+const ENCOUNTER: readonly CardId[] = [FOLLOWER.id, BLOCKADE.id, COMMAND_SHIP.id, ...copiesOf(BLANK.id, 30)];
 
 const start = (): GameState =>
   gameAtFirstTurn({
@@ -118,6 +148,51 @@ describe("§3.13 a card the first player controls", () => {
     );
     expect(result.ok).toBe(true);
     if (result.ok) expect(mustInstance(result.state, placed.id).exhausted).toBe(true);
+  });
+});
+
+describe("a minion that engages the first player", () => {
+  const engagements = (events: readonly GameEvent[], id: InstanceId): number =>
+    events.filter((e) => e.type === "abilityResolved" && e.instanceId === id).length;
+
+  it("engages the new first player when the token passes, answering that engagement once", () => {
+    const placed = minionEngagedWith(start(), FOLLOWER.id, P1);
+    const midRound = driveSession(startSession(placed.state), deps, [endTurn(P1)]);
+    expect(mustInstance(midRound.session.state, placed.id).engagedWith).toBe(P1);
+    expect(engagements(midRound.events, placed.id)).toBe(0);
+    const nextRound = driveSession(midRound.session, deps, [endTurn(P2)]);
+    expect(nextRound.session.state.firstPlayerId).toBe(P2);
+    expect(mustInstance(nextRound.session.state, placed.id).engagedWith).toBe(P2);
+    expect(mustPlayer(nextRound.session.state, P2).playArea).toContain(placed.id);
+    expect(engagements(nextRound.events, placed.id)).toBe(1);
+    const replayed = replay(nextRound.session.log, deps);
+    if (!replayed.ok) throw new Error(replayed.error.message);
+    expect(replayed.state).toEqual(nextRound.session.state);
+  });
+
+  it("revealed by the second player, it engages the first player alone", () => {
+    // Each player's activation takes a boost card first, then player 1 reveals a blank and player 2 the follower.
+    const state = start();
+    const deckId = activeEncounterDeckId(state);
+    const piles = state.encounterDecks[deckId]!;
+    const follower = piles.deck.find((i) => mustInstance(state, i).cardId === FOLLOWER.id)!;
+    const others = piles.deck.filter((i) => i !== follower);
+    const stacked: GameState = {
+      ...state,
+      encounterDecks: {
+        ...state.encounterDecks,
+        [deckId]: { ...piles, deck: [...others.slice(0, 3), follower, ...others.slice(3)] },
+      },
+    };
+    const run = driveSession(startSession(stacked), deps, [endTurn(P1), endTurn(P2)]);
+    const revealed = run.events.find((e) => e.type === "encounterCardRevealed" && e.instanceId === follower);
+    expect(revealed).toMatchObject({ playerId: P2 });
+    // Engaged with player 1 on entering, then with player 2, who has the token by the next round.
+    const moves = run.events.flatMap((e) =>
+      e.type === "cardMoved" && e.instanceId === follower && e.to.kind === "playArea" ? [e.to.playerId] : [],
+    );
+    expect(moves).toEqual([P1, P2]);
+    expect(engagements(run.events, follower)).toBe(2);
   });
 });
 

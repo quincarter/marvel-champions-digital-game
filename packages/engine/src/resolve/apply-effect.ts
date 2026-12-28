@@ -298,6 +298,7 @@ import {
   engagementOf,
   playerSideSchemeEntersPlay,
   engageInPlayMinion,
+  minionEngagesWhom,
   quickstrikeFrame,
   rotateEngagement,
   teamworkFrame,
@@ -2713,7 +2714,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       for (const id of entering) {
         // A minion belongs to the encounter side even while it sits in a player's area.
         const isMinion = cardOf(ctx.state, id)?.type === "minion";
-        const under = isMinion ? engagingPlayerFor(ctx.state, underOf(id)) : underOf(id);
+        const under = isMinion ? minionEngagesWhom(ctx, id, underOf(id)) : underOf(id);
         takeOwnership(ctx, id, underOf(id));
         beforeEntry(id);
         moveCard(

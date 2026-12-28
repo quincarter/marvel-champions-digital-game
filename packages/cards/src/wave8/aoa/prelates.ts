@@ -13,10 +13,9 @@ import {
   defineAbilities,
   discard,
   each,
-  engage,
+  engagesFirstPlayer,
   eventDealt,
   eventTarget,
-  firstPlayer,
   forcedInterrupt,
   forcedResponse,
   gets,
@@ -46,11 +45,8 @@ import {
  * minions, the reverse faces of the Overseers. Never in the encounter deck; the Apocalypse scenario sets them aside
  * and its main scheme and side schemes reveal them one at a time (`apocalypse.ts`).
  *
- * "X engages the first player" is Dreadpool's form (`deadpool` 44038): a forced interrupt on entering play that
- * engages the first player. Every Prelate of this scenario is revealed by the first player, so it only restates what
- * the reveal already did, and holds if another card reveals one. Abyss prints it on the same ref as his hit point
- * line, and one ref is one trigger kind, so there it is true by construction (the scenario's reveals all name the
- * first player) and the ref carries the hit points.
+ * "X engages the first player" is a constant (`engagesFirstPlayer`): the Prelate moves to the new first player when the
+ * token passes, as FFG ruled for Black Swan and Garm. Abyss prints it on the same ref as his hit point line.
  *
  * Abyss's hit points count the facedown cards attached to him (`facedown: true`, host self); a facedown attached card
  * is a blank, so the query names no category. When he leaves play the attached cards go to their owners' discard
@@ -66,8 +62,6 @@ import {
  * - 45183b Mikhail Rasputin (minion)
  */
 
-const engagesFirstPlayer = () => forcedInterrupt(on.entersPlay("self"), engage(self, firstPlayer));
-
 /** "The ally you control with the highest THW", every tied ally a candidate. */
 const HIGHEST_THW_ALLY = superlative(
   "highest",
@@ -77,10 +71,10 @@ const HIGHEST_THW_ALLY = superlative(
 
 export const PRELATES: AbilityRegistry = defineAbilities({
   // Mister Sinister: Retaliate 1, Toughness, Villainous, Victory 3 are data. Engages the first player.
-  "45179b.mister-sinister-constant": engagesFirstPlayer(),
+  "45179b.mister-sinister-constant": constant(engagesFirstPlayer()),
 
   // The Shadow King: engages the first player.
-  "45180b.the-shadow-king-constant": engagesFirstPlayer(),
+  "45180b.the-shadow-king-constant": constant(engagesFirstPlayer()),
   // [star] Forced Response: After The Shadow King attacks you, choose an ally you control with the highest THW. Either
   // discard that ally, or place threat on the main scheme equal to its THW.
   "45180b.the-shadow-king-forced-response": forcedResponse(
@@ -96,7 +90,10 @@ export const PRELATES: AbilityRegistry = defineAbilities({
   ),
 
   // Abyss: +2 hit points for each facedown card attached to him; engages the first player (see the header).
-  "45181b.abyss-constant": constant(gets("hp", product(2, countOf({ host: self, facedown: true })), { self: true })),
+  "45181b.abyss-constant": constant(
+    gets("hp", product(2, countOf({ host: self, facedown: true })), { self: true }),
+    engagesFirstPlayer(),
+  ),
   // [star] Forced Response: After Abyss activates against you, attach the top card of your deck to him, facedown.
   "45181b.abyss-forced-response": forcedResponse(
     on.enemyActivates("self", { againstYou: true }),
@@ -105,7 +102,7 @@ export const PRELATES: AbilityRegistry = defineAbilities({
   ),
 
   // Sugar Man: engages the first player.
-  "45182b.sugar-man-constant": engagesFirstPlayer(),
+  "45182b.sugar-man-constant": constant(engagesFirstPlayer()),
   // [star] Forced Interrupt: When Sugar Man attacks, this attack gains piercing. If this attack defeats a character,
   // heal 5 damage from Sugar Man.
   "45182b.sugar-man-forced-interrupt": forcedInterrupt(
@@ -120,7 +117,7 @@ export const PRELATES: AbilityRegistry = defineAbilities({
   ),
 
   // Mikhail Rasputin: engages the first player.
-  "45183b.mikhail-rasputin-constant": engagesFirstPlayer(),
+  "45183b.mikhail-rasputin-constant": constant(engagesFirstPlayer()),
   // [star] Forced Interrupt: When Mikhail Rasputin attacks you, deal 1 damage to your identity.
   "45183b.mikhail-rasputin-forced-interrupt": forcedInterrupt(
     when.enemyAttacks("self", { againstYou: true }),

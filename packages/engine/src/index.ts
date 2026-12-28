@@ -353,6 +353,7 @@ export type {
 } from "./lasting.js";
 export {
   allyLimitFor,
+  cannotBeDefeated,
   cannotEnterPlay,
   enterPlayBarMessage,
   cannotFlip,
