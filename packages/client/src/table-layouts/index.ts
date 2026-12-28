@@ -7,8 +7,11 @@
  */
 
 import { state, watch } from "../shared/stores/signals.js";
+import { classicIntro } from "./classic/intro.js";
 import { classicLayout } from "./classic/classic-layout.js";
 import { devTableLayout } from "./dev-table-layout.js";
+import { faceOffIntro } from "./face-off/intro.js";
+import { playmatIntro } from "./playmat/intro.js";
 import { MAT_SEARCH_WORDS } from "./playmat/mat-search-words.js";
 import type { TableLayout, TableLayoutEntry } from "./table-layout.js";
 
@@ -19,7 +22,7 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
   {
     id: DEFAULT_TABLE_LAYOUT_ID,
     name: { en: "Classic", es: "Clásica" },
-    about: { en: "Today's table", es: "La mesa de siempre" },
+    ...classicIntro,
     picture: [
       { d: "M0 0H120V76H0Z", fill: "ink" },
       { d: "M5 7H41V35H5ZM45 7H101V35H45ZM5 39H33V61H5Z", fill: "paper" },
@@ -32,7 +35,6 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
   {
     id: "playmat",
     name: { en: "Playmat", es: "Tapete" },
-    about: { en: "Cards on two mats, nothing boxed in", es: "Cartas sobre dos tapetes, sin recuadros" },
     picture: [
       { d: "M0 0H120V76H0Z", fill: "ink" },
       { d: "M4 4H116V30H4ZM4 34H116V60H4Z", fill: "red" },
@@ -40,6 +42,7 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
       { d: "M104 8H112V18H104ZM104 38H112V48H104Z", fill: "caution" },
       { d: "M40 64H80V76H40Z", fill: "parchment" },
     ],
+    ...playmatIntro,
     searchWords: MAT_SEARCH_WORDS,
     load: async () => (await import("./playmat/playmat-layout.js")).playmatLayout(),
     loadOptions: async () => {
@@ -50,7 +53,6 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
   {
     id: "face-off",
     name: { en: "Face-off", es: "Cara a cara" },
-    about: { en: "Your hero on one side, the villain on the other", es: "Tu héroe a un lado y el villano al otro" },
     picture: [
       { d: "M0 0H120V76H0Z", fill: "ink" },
       { d: "M0 0H33L27 76H0Z", fill: "caution" },
@@ -59,6 +61,7 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
       { d: "M37 19H51V36H37ZM54 19H68V36H54ZM71 19H84V36H71ZM36 41H50V58H36ZM53 41H67V58H53Z", fill: "paper" },
       { d: "M42 64H52V76H42ZM55 62H65V76H55ZM68 64H78V76H68Z", fill: "parchment" },
     ],
+    ...faceOffIntro,
     load: async () => (await import("./face-off/face-off-layout.js")).faceOffLayout,
   },
   // Never in a shipped build: a second table for the tests and `?tableLayouts=test`.

@@ -9,8 +9,9 @@ const pickOf = (id: string): LayoutPickAction => ({ type: "layout", id });
 
 /**
  * # Layout picker
- * The table layouts as tiles (`mc-press-card`): the table in miniature, the name, and a line about it, which is left
- * out where there is only a phone's width. The one in use is ink with a red ring and reads as pressed. Each tile is its
+ * The table layouts as tiles (`mc-press-card`): the table in miniature, the name, and the sentence that describes it
+ * (from the layout's own folder). Tiles stand side by side, or one a row where the picker is narrow. The one in use is
+ * ink with a red ring and reads as pressed. Each tile is its
  * own focus stop and raises its own `mc-pressed` with `actionOf(id)`, for the owning screen to turn into its event.
  *
  * @element mc-layout-picker
@@ -54,11 +55,15 @@ export class McLayoutPicker extends LitElement {
             ?selected=${choice.selected}
             .action=${this.actionOf(choice.id)}
           >
-            <svg viewBox="0 0 ${LAYOUT_PICTURE.width} ${LAYOUT_PICTURE.height}" aria-hidden="true">
-              ${choice.picture.map((shape) => svg`<path class=${shape.fill} d=${shape.d}></path>`)}
-            </svg>
-            <span class="name">${choice.name}</span>
-            <span class="about">${choice.about}</span>
+            <span class="tile">
+              <svg viewBox="0 0 ${LAYOUT_PICTURE.width} ${LAYOUT_PICTURE.height}" aria-hidden="true">
+                ${choice.picture.map((shape) => svg`<path class=${shape.fill} d=${shape.d}></path>`)}
+              </svg>
+              <span class="words">
+                <span class="name">${choice.name}</span>
+                <span class="about">${choice.about}</span>
+              </span>
+            </span>
           </mc-press-card>`,
       )}
     </div>`;

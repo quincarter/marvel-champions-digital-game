@@ -37,6 +37,7 @@ export interface LayoutChoice {
   readonly name: string;
   readonly about: string;
   readonly picture: readonly LayoutShape[];
+  readonly pictures?: TableLayoutEntry["pictures"];
   readonly selected: boolean;
 }
 
@@ -46,11 +47,12 @@ export function layoutChoicesOf(
   language: CardLanguage = languageNow(),
 ): readonly LayoutChoice[] {
   const inUse = tableLayoutShown(settings.tableLayout, layouts);
-  return layouts.map(({ id, name, about, picture }) => ({
+  return layouts.map(({ id, name, about, picture, pictures }) => ({
     id,
     name: name[language],
     about: about[language],
     picture,
+    ...(pictures ? { pictures } : {}),
     selected: id === inUse,
   }));
 }

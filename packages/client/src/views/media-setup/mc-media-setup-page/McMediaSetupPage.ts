@@ -12,6 +12,8 @@ import "../../../components/media-setup/mc-media-language/mc-media-language.js";
 import "../../../components/media-setup/mc-media-parts/mc-media-parts.js";
 import "../../../components/media-setup/mc-media-splash/mc-media-splash.js";
 import "../../../components/media-setup/mc-media-why/mc-media-why.js";
+import "../../../components/table-view/mc-table-choice/mc-table-choice.js";
+import type { TableChoiceDetail } from "../../../components/table-view/mc-table-choice/mc-table-choice.types.js";
 import type {
   MediaPartRow,
   MediaSplashPart,
@@ -47,10 +49,12 @@ import {
   readMediaSetup,
   speedLabel,
 } from "../../../view/media-setup-model.js";
+import { markTableChoiceAnswered, tableChoiceWords } from "../../../view/table-choice.js";
+import type { LayoutChoice } from "../../../view/table-view-model.js";
 import { MEDIA_STEP_EVENT, type MediaStepDetail } from "../../../components/media-setup/media-setup.types.js";
 import { McMediaSetupPageStyles } from "./mc-media-setup-page.styles.js";
 
-export type MediaSetupStep = "language" | "why" | "parts" | "splash";
+export type MediaSetupStep = "language" | "table" | "why" | "parts" | "splash";
 
 /** "225 / 450 MB"; both units are written when they differ ("500 MB / 1.2 GB"). */
 function soFarLabel(doneBytes: number, bytes: number, lang: CardLanguage): string {
@@ -71,8 +75,9 @@ export const UPDATE_AFTER_BYTES = 120e6;
 
 /**
  * # Media setup (page)
- * The installed app's first launch (#1486), the page of the routed `mc-media-setup-route`: Language, then Why it downloads (once, to a player
- * updating from an older version), then What to download, then the Splash while the cards come in. It composes the
+ * The installed app's first launch (#1486), the page of the routed `mc-media-setup-route`: Language, then Choose your
+ * table (#659, on a device that has not answered it), then Why it downloads (once, to a player updating from an older
+ * version), then What to download, then the Splash while the cards come in. It composes the
  * four step elements and holds the step and the parts picked; the download itself is the media store's
  * (`shared/stores/media-download.store.ts`), so it goes on after the page is gone.
  *
@@ -80,6 +85,10 @@ export const UPDATE_AFTER_BYTES = 120e6;
  * @prop store - The media download store.
  * @prop lang - The language the flow opens in; a pick changes it.
  * @prop showWhy - Show the "why it downloads" step.
+ * @prop askTable - Show the "Choose your table" step.
+ * @prop tableChoices - The layouts it offers, worded in a language.
+ * @prop useTable - Keeps the layout it is answered with.
+ * @prop reducedMotion - The game's own reduced-motion setting, for that step's pictures.
  * @prop setLanguage - Applies a picked language to the app (text and card pictures).
  * @prop confirmGlyph - The Start glyph on the step's main button while a controller is in use (`ControlGlyph`).
  * @prop confirmQuietGlyph - The same glyph on the splash's quiet (paper) Play now button.
@@ -93,6 +102,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     store: { attribute: false },
     lang: { attribute: false },
     showWhy: { type: Boolean },
+    askTable: { type: Boolean },
+    reducedMotion: { type: Boolean },
     confirmGlyph: { attribute: false },
     confirmQuietGlyph: { attribute: false },
     backGlyph: { attribute: false },
@@ -103,6 +114,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
   declare store: MediaDownloadStore | null;
   declare lang: CardLanguage;
   declare showWhy: boolean;
+  declare askTable: boolean;
+  declare reducedMotion: boolean;
   declare confirmGlyph: ControlGlyph | undefined;
   declare confirmQuietGlyph: ControlGlyph | undefined;
   declare backGlyph: ControlGlyph | undefined;
@@ -110,6 +123,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
   declare picked: ReadonlySet<MediaPart>;
   setLanguage: (lang: CardLanguage) => void = () => {};
   onExit: (exit: MediaSetupExit) => void = () => {};
+  tableChoices: (lang: CardLanguage) => readonly LayoutChoice[] = () => [];
+  useTable: (id: string) => void = () => {};
   #exited = false;
   /** The language the app was last set to from this page (a pick, or Next on the language it opened on). */
   #applied: CardLanguage | null = null;
@@ -121,6 +136,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     this.store = null;
     this.lang = "en";
     this.showWhy = false;
+    this.askTable = false;
+    this.reducedMotion = false;
     this.confirmGlyph = undefined;
     this.confirmQuietGlyph = undefined;
     this.backGlyph = undefined;
@@ -239,7 +256,21 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       this.picked = defaultParts(this.lang);
       this.setLanguage(this.lang);
     }
-    this.step = this.showWhy ? "why" : "parts";
+    this.step = this.askTable ? "table" : this.#afterTable();
+  }
+
+  #afterTable(): MediaSetupStep {
+    return this.showWhy ? "why" : "parts";
+  }
+
+  #answerTable(detail: TableChoiceDetail): void {
+    if (detail.type === "back") {
+      this.goBack();
+      return;
+    }
+    this.useTable(detail.id);
+    markTableChoiceAnswered();
+    this.step = this.#afterTable();
   }
 
   /**
@@ -247,8 +278,10 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
    * first step and the splash (a download under way) stay. True when a step was left.
    */
   goBack(): boolean {
-    if (this.step === "parts") this.step = this.showWhy ? "why" : "language";
-    else if (this.step === "why") this.step = "language";
+    const beforeWhy: MediaSetupStep = this.askTable ? "table" : "language";
+    if (this.step === "parts") this.step = this.showWhy ? "why" : beforeWhy;
+    else if (this.step === "why") this.step = beforeWhy;
+    else if (this.step === "table") this.step = "language";
     else return false;
     return true;
   }
@@ -335,6 +368,18 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
       @mc-media-pick=${(event: CustomEvent<string>) => this.#pickLanguage(event.detail)}
       @mc-media-next=${() => this.#afterLanguage()}
     ></mc-media-language>`;
+  }
+
+  #tableStep(): TemplateResult {
+    return html`<mc-table-choice
+      .choices=${this.tableChoices(this.lang)}
+      .words=${tableChoiceWords(this.lang)}
+      .backLabel=${this.#t("common.back")}
+      .confirmGlyph=${this.confirmGlyph}
+      .backGlyph=${this.backGlyph}
+      ?reduced-motion=${this.reducedMotion}
+      @mc-table-choice=${(event: CustomEvent<TableChoiceDetail>) => this.#answerTable(event.detail)}
+    ></mc-table-choice>`;
   }
 
   #whyStep(): TemplateResult {
@@ -502,6 +547,8 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     switch (this.step) {
       case "language":
         return this.#languageStep();
+      case "table":
+        return this.#tableStep();
       case "why":
         return this.#whyStep();
       case "parts":

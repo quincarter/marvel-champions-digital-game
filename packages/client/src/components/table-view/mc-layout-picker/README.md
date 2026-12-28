@@ -1,6 +1,6 @@
 # mc-layout-picker
 
-The table layouts as tiles: the table in miniature (an inline SVG from the layout's `picture`), its name, and a line about it. The line is left out on a phone (the picker under 360px wide, or a screen under 600px). Two to four tiles, wrapping.
+The table layouts as tiles: the table in miniature (an inline SVG from the layout's `picture`), its name, and the sentence describing it (the layout's `about`, from its own folder). Two to four tiles side by side; one a row under 500px of the picker's own width.
 
 | Property     | Type / attribute         | Meaning                                                        |
 | ------------ | ------------------------ | -------------------------------------------------------------- |

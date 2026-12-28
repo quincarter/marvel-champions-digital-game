@@ -15,6 +15,7 @@ import {
 import { MediaDownloadStore } from "../../../../shared/stores/media-download.store.js";
 import type { McMediaSetupPage, MediaSetupExit } from "../McMediaSetupPage.js";
 import "../mc-media-setup-page.js";
+import { TABLE_ASKED_KEY } from "../../../../view/table-choice.js";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -675,5 +676,30 @@ describe("mc-media-setup-page", () => {
     // Every part the step showed, so the Title does not offer one the player left off (#1721).
     expect(record.asked).toEqual(["cards", "art", "music"]);
     localStorage.removeItem(MEDIA_SETUP_KEY);
+  });
+});
+
+describe("mc-media-setup-page: Choose your table", () => {
+  it("asks it between Language and what to download, and keeps the answer on the device", async () => {
+    const { page } = setup();
+    page.askTable = true;
+    const used: string[] = [];
+    page.useTable = (id) => used.push(id);
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    expect(step(page).localName).toBe("mc-table-choice");
+    expect(page.goBack()).toBe(true);
+    await settle(page);
+    expect(step(page).localName).toBe("mc-media-language");
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    expect(localStorage.getItem(TABLE_ASKED_KEY)).toBeNull();
+    step(page).dispatchEvent(new CustomEvent("mc-table-choice", { detail: { type: "use", id: "classic" } }));
+    await settle(page);
+    expect(step(page).localName).toBe("mc-media-parts");
+    expect(localStorage.getItem(TABLE_ASKED_KEY)).toBe("1");
+    expect(used).toEqual(["classic"]);
   });
 });

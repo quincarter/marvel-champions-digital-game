@@ -28,6 +28,8 @@ import {
   openingLanguage,
   readMediaSetup,
 } from "../../../view/media-setup-model.js";
+import { settingsAfterTableChoice, tableChoiceDue } from "../../../view/table-choice.js";
+import { layoutChoicesOf } from "../../../view/table-view-model.js";
 import { mediaSetupGlyphsOf, NO_MEDIA_GLYPHS } from "./media-setup-glyphs.js";
 import { mediaSetupFocusHandlers } from "./media-setup-route-focus.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
@@ -39,6 +41,12 @@ import type { McMediaSetupPage } from "../mc-media-setup-page/McMediaSetupPage.j
  */
 function applyLanguage(lang: CardLanguage): void {
   appSession().chooseCardLanguage(lang);
+}
+
+const tableChoices = (lang: CardLanguage) => layoutChoicesOf(appSession().settings, undefined, lang);
+
+function useTable(id: string): void {
+  appSession().settings = settingsAfterTableChoice(appSession().settings, id);
 }
 
 /**
@@ -58,6 +66,7 @@ export class McMediaSetupRoute extends McRoutePage {
   #host: ScreenHost | null = null;
   #page: McMediaSetupPage | null = null;
   #showWhy = false;
+  #askTable = false;
   #lang: CardLanguage = "en";
   #step: string | null = null;
   #wiring = 0;
@@ -113,6 +122,8 @@ export class McMediaSetupRoute extends McRoutePage {
     }
     noteMediaSetupShown();
     this.#showWhy = record.updating && !record.whySeen;
+    // Decided once: a player who steps back to it still finds it.
+    this.#askTable = tableChoiceDue();
     this.#lang = openingLanguage(
       artLanguageNow(),
       globalThis.navigator?.languages ?? [],
@@ -196,6 +207,10 @@ export class McMediaSetupRoute extends McRoutePage {
       .store=${mediaDownload()}
       .lang=${this.#lang}
       .showWhy=${this.#showWhy}
+      .askTable=${this.#askTable}
+      .tableChoices=${tableChoices}
+      .useTable=${useTable}
+      .reducedMotion=${appSession().settings.reducedMotion}
       .setLanguage=${applyLanguage}
       .confirmGlyph=${shown.confirm}
       .confirmQuietGlyph=${shown.confirmQuiet}

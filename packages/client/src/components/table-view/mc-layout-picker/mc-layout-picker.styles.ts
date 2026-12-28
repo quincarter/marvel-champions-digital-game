@@ -1,35 +1,10 @@
 import { BaseStyles } from "@mc/ui";
-import { css, unsafeCSS } from "lit";
-
-/** A phone's width, said of the picker's own box or of the screen. */
-const NARROW = unsafeCSS(`
-    .tiles {
-      gap: 8px;
-    }
-    /* Four in a phone's width: two rows of two, never three and one. */
-    .tiles[data-count="4"] {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .about {
-      display: none;
-    }
-    .name {
-      font-size: 18px;
-      text-align: center;
-      margin-top: 4px;
-    }
-    mc-press-card {
-      --press-card-pad: 6px;
-    }
-    svg {
-      height: 48px;
-    }
-`);
+import { css } from "lit";
 
 /**
  * Tiles side by side; a fourth layout makes two rows of two where four would not fit. The picture's colors are the
- * tokens that stay put in dark mode, so a miniature looks the same on every ground. Narrow (its own width, or a phone's
- * screen): the lines about the layouts are left out and the names centre.
+ * tokens that stay put in dark mode, so a miniature looks the same on every ground. Narrow (its own width): one layout a
+ * row, the miniature beside its words, so the sentence keeps a readable line.
  */
 export const McLayoutPickerStyles = [
   BaseStyles,
@@ -107,11 +82,30 @@ export const McLayoutPickerStyles = [
       line-height: 1.3;
       margin-top: 2px;
     }
-    @container (max-width: 359px) {
-      ${NARROW}
+    .tile,
+    .words {
+      display: block;
     }
-    @container mc-screen (max-width: 599px) {
-      ${NARROW}
+    @container (max-width: 499px) {
+      .tiles,
+      .tiles[data-count] {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+      }
+      mc-press-card {
+        --press-card-pad: 8px;
+      }
+      .tile {
+        display: grid;
+        grid-template-columns: 72px minmax(0, 1fr);
+        align-items: center;
+        gap: 10px;
+        text-align: left;
+      }
+      .name {
+        font-size: 19px;
+        margin-top: 0;
+      }
     }
   `,
 ];

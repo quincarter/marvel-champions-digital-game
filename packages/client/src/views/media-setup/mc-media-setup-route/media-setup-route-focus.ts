@@ -8,6 +8,7 @@ import type { FocusHandlers } from "../../../services/focus/focus-service.js";
 /** The step's main button, the one Start presses. */
 export const MEDIA_PRIMARY_STOP: Readonly<Record<string, string>> = {
   language: "next",
+  table: "next",
   why: "next",
   parts: "download",
   splash: "play",
