@@ -5261,8 +5261,9 @@ export class BoardScene extends Phaser.Scene {
    * Left or right from a card in a play area row that scrolls, onto the next stop along the row scrolled wholly off it:
    * that card has no rect this frame for `spatialStep` to find, so the row scrolls it in and focus moves onto it. A pad
    * then walks the whole row, the way the phone's hand already does; in a mode whose stops are only some of the row
-   * (targets, payment) it skips the cards that are not stops. False (nothing done) when that stop is on screen, there is
-   * none, or focus is not on a card of the row (an attachment's strip: up or down onto its card first).
+   * (targets, payment) it skips the cards that are not stops, and those whose stop is a tile by the hand. False (nothing
+   * done) when that stop is on screen, there is none, or focus is not on a card of the row (an attachment's strip: up or
+   * down onto its card first; a tile by the hand).
    */
   #stepAlongPlayArea(step: 1 | -1): boolean {
     const focus = this.#focus;
@@ -5270,11 +5271,17 @@ export class BoardScene extends Phaser.Scene {
     // The phone's environment strip scrolls the same way (issue #1310), so a pad walks it too.
     const row = this.#scrollRowOf(focus.instanceId);
     if (!row) return false;
+    const inRow = (id: InstanceId): boolean | null => {
+      const rect = this.#frame.focusRects.get(focusKey({ kind: "card", instanceId: id }));
+      return rect ? row.lies(id, rect) : null;
+    };
+    if (inRow(focus.instanceId) === false) return false;
     const route = this.#controller.focusOrder((id) => this.#scrollRowOf(id) !== null);
     for (let at = row.neighbor(focus.instanceId, step); at !== null;) {
       const target: FocusTarget = { kind: "card", instanceId: at };
-      if (route.some((stop) => sameTarget(stop, target))) {
-        if (this.#frame.focusRects.has(focusKey(target))) return false;
+      const there = inRow(at);
+      if (there !== false && route.some((stop) => sameTarget(stop, target))) {
+        if (there) return false;
         // Scrolled in before the focus moves, so the card has its rect (and a place on the route) in the draw that
         // rings it.
         row.revealCard(at);
