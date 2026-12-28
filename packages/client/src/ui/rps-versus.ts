@@ -16,6 +16,7 @@ import { LOOSE_VERSUS_MS, looseVersusAt } from "../view/rps-versus-motion.js";
 import { sceneCardName } from "../view/table-scene.js";
 import { bangers } from "./campaign-chrome.js";
 import { fillCardShape, strokeCardShape } from "./card-frame.js";
+import { noteHoverCardId } from "./card-hover-preview.js";
 import { drawSpotlightCardSide } from "./spotlight-card.js";
 import { playTableScene, sceneWords, sceneZones, type TableSceneDraw } from "./table-scene.js";
 import { textStyle } from "./theme.js";
@@ -107,6 +108,15 @@ export function drawRpsVersus(scene: Phaser.Scene, draw: RpsVersusDraw): VersusL
   const home = { chosen: chosen.root.x, discarded: discarded.root.x };
   const facedown = draw.loose && !draw.still ? discarded.back() : null;
   const line = words.objects.slice(0, 2).map((text) => ({ text, y: text.y }));
+  // On a loose table the discarded card is nobody's to read until it has turned over: no hover, no tap, no Inspect.
+  let faceUp = !draw.loose;
+  let noted = false;
+  const noteDiscarded = (): void => {
+    faceUp = true;
+    const card = cardOf(game, spot.discarded);
+    if (!noted && card) noteHoverCardId(scene, card.id, layout.discarded);
+    noted = true;
+  };
   playTableScene(
     scene,
     draw,
@@ -119,8 +129,13 @@ export function drawRpsVersus(scene: Phaser.Scene, draw: RpsVersusDraw): VersusL
         facedown?.setVisible(!pose.faceUp);
         facedown?.setScale(pose.across, 1);
         discarded.face.setVisible(pose.faceUp).setScale(pose.across, 1);
+        faceUp = pose.faceUp;
+        if (faceUp) noteDiscarded();
         for (const pip of discarded.pips) (pip as unknown as Phaser.GameObjects.Text).setVisible(pose.faceUp);
-        vs.setScale(pose.vs.scale).setAlpha(pose.vs.alpha);
+        // With less motion it stands where the stamp would have been, and stays.
+        vs.setScale(draw.still ? 1 : pose.vs.scale)
+          .setAlpha(draw.still ? 1 : pose.vs.alpha)
+          .setAngle(pose.vs.angle);
         winner?.ring.setVisible(pose.dim > 0);
         winner?.root.setScale(pose.winner);
         loser?.shade.setAlpha(0.5 * pose.dim);
@@ -138,7 +153,7 @@ export function drawRpsVersus(scene: Phaser.Scene, draw: RpsVersusDraw): VersusL
   );
   sceneZones(scene, draw, `versus:${spot.key}`, [
     ...(spot.chosen ? [{ id: spot.chosen, rect: layout.chosen }] : []),
-    { id: spot.discarded, rect: layout.discarded },
+    { id: spot.discarded, rect: layout.discarded, ...(draw.loose ? { ready: () => faceUp } : {}) },
   ]);
   return layout;
 }

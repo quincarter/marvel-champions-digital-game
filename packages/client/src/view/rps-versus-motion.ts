@@ -13,14 +13,15 @@ const VS_AT = 950;
 const VERDICT_AT = 1450;
 const VERDICT_MS = 360;
 const WORDS_MS = 174;
+const VS_MS = 1000;
 /** By now everything has stopped moving. */
-export const LOOSE_VERSUS_MS = VERDICT_AT + VERDICT_MS;
+export const LOOSE_VERSUS_MS = VS_AT + VS_MS;
 
 export interface LooseVersusPose {
   /** The discarded card shows its face, and how wide it stands as it turns. */
   readonly faceUp: boolean;
   readonly across: number;
-  readonly vs: { readonly scale: number; readonly alpha: number };
+  readonly vs: { readonly scale: number; readonly alpha: number; readonly angle: number };
   /** How far the loser has dimmed, and the winner's size. */
   readonly dim: number;
   readonly winner: number;
@@ -39,8 +40,19 @@ export function looseVersusAt(ms: number): LooseVersusPose {
         [0, 0.4],
         [160, 1.12],
         [260, 1],
+        [820, 1],
+        [VS_MS, 1.1],
       ]),
-      alpha: clampedProgress(since, 100),
+      alpha: stopsAt(since, [
+        [0, 0],
+        [160, 1],
+        [820, 1],
+        [VS_MS, 0],
+      ]),
+      angle: stopsAt(since, [
+        [0, -10],
+        [160, -4],
+      ]),
     },
     dim: clampedProgress(ms - VERDICT_AT, VERDICT_MS),
     winner: stopsAt(ms - VERDICT_AT, [

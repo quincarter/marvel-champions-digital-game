@@ -47,8 +47,8 @@ export type CampaignChange =
       readonly stamps: readonly { readonly on: InstanceId; readonly word: CampaignWord }[];
     }
   | { readonly kind: "freed"; readonly card: InstanceId; readonly from: InstanceId }
-  /** An ally was taken from its player and is held under `on`. */
-  | { readonly kind: "captured"; readonly card: InstanceId; readonly on: InstanceId }
+  /** An ally was taken from its player and is held on or under `on`, `facedown` or not. */
+  | { readonly kind: "captured"; readonly card: InstanceId; readonly on: InstanceId; readonly facedown: boolean }
   /** A ship was exhausted to shoot counters off `target`. */
   | { readonly kind: "shot"; readonly card: InstanceId; readonly target: InstanceId; readonly amount: number }
   /** An Infinity Stone came out of its deck into play; `gauntlet` is what takes it, where it is on the table. */
@@ -80,7 +80,7 @@ export type CampaignChange =
 const SHOTS = [["16142", "16093", "evasion"]] as const;
 
 /** The Infinity Gauntlet's own deck of Stones, and the Gauntlet (MC21 p. 16). */
-const STONE_DECK = "Infinity Stone";
+export const STONE_DECK = "Infinity Stone";
 const GAUNTLET = "21129";
 
 export interface CampaignRead {
@@ -135,12 +135,17 @@ export function campaignChanges(
     });
   }
 
-  for (const id of new Set([...was, ...now])) {
-    if (!isCaptiveAlly(after, id) || isCaptiveAlly(before, id) || !was.has(id)) continue;
+  // Held faceup on a card under nobody's control, or put under a scheme that keeps it (32104, 56064b, 50081).
+  for (const id of was) {
+    if (typeOf(before, id) !== "ally") continue;
     const next = getInstance(after, id);
-    const on =
-      next?.attachedTo ?? Object.values(after.instances).find((each) => each.tucked.includes(id))?.instanceId ?? null;
-    if (on !== null) changes.push({ kind: "captured", card: id, on });
+    let on: InstanceId | null = null;
+    if (now.has(id)) on = isCaptiveAlly(after, id) && !isCaptiveAlly(before, id) ? (next?.attachedTo ?? null) : null;
+    else {
+      const host = Object.values(after.instances).find((each) => each.tucked.includes(id))?.instanceId;
+      if (host !== undefined && typeOf(after, host)?.endsWith("scheme")) on = host;
+    }
+    if (on !== null) changes.push({ kind: "captured", card: id, on, facedown: next?.faceup === false });
   }
 
   for (const [ship, target, counter] of SHOTS) {

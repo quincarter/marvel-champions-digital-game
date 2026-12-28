@@ -6,6 +6,8 @@ import { frameSignature } from "../../../ui/idle-render.js";
 import { HAND_CLOSE_MS } from "../../../view/loose-motion.js";
 import { closingBoxes } from "./closing-boxes.js";
 import { LooseMotion } from "./motion.js";
+import { bindPile } from "../bind-pile.js";
+import { encounterPilesOf } from "../../../view/loose-piles.js";
 
 const session = vi.hoisted(() => ({ reducedMotion: false }));
 const printed = vi.hoisted(() => ({ traits: [] as string[] }));
@@ -19,6 +21,7 @@ vi.mock("../../../ui/rex.js", () => ({ setMask: () => undefined }));
 vi.mock("../../../session.js", () => ({ appSession: () => ({ settings: session }) }));
 // Read off whole games (`loose-campaign-motion.test.ts`); these tables are too little of one.
 vi.mock("../../../view/loose-campaign-changes.js", () => ({
+  STONE_DECK: "Infinity Stone",
   campaignChanges: () => ({ changes: [], calling: false }),
 }));
 vi.mock("../../../content/game-deps.js", () => ({ gameDeps: () => ({}) }));
@@ -38,6 +41,8 @@ vi.mock("../../../art/art-source.js", () => ({
   CARD_BACKS: {},
 }));
 vi.mock("../selection.js", () => ({ focusKey: () => "" }));
+vi.mock("../piles.js", () => ({ drawDeckLeftGlyph: () => undefined }));
+vi.mock("../tap-target.js", () => ({ addTapTarget: () => undefined }));
 // What a face is called and its traits are the engine's to say, and no part of what these tables are for.
 vi.mock("@mc/engine", async (original) => ({
   ...(await original<typeof import("@mc/engine")>()),
@@ -487,6 +492,36 @@ describe("a second deck's card in flight", () => {
     expect(motion.heldModel(model(1)).separateDecks[0]!.discardCount).toBe(0);
     play(clock, motion, 1500);
     expect(motion.heldModel(model(1)).separateDecks[0]!.discardCount).toBe(1);
+  });
+
+  it("flies an Infinity Stone out of the box its deck's pile was drawn in", () => {
+    session.reducedMotion = false;
+    const { clock, motion, made } = table();
+    const frame = frameWith([["spell", inPlay]]);
+    const box = { x: 40, y: 60, width: 50, height: 70 };
+    const deckPile = encounterPilesOf(
+      {
+        encounterPiles: { deck: 1, discard: 0 },
+        encounterDiscard: [],
+        scenarioDecks: [{ name: "Infinity Stone", deckCount: 5, discardCount: 0, hasDiscard: false }],
+        scenarioAreas: [],
+        victoryDisplay: [],
+      } as unknown as BoardModel,
+      { deck: "deck", discard: "discard" },
+    ).find((each) => each.kind === "scenarioDeck")!;
+    // Bound as the table's own painter binds it.
+    bindPile({ frame, looseCards: true, scene: {}, deckLeftTabs: () => [] } as never, box, deckPile);
+    motion.step(
+      [{ kind: "stone", card: "spell" as InstanceId, gauntlet: null }],
+      state,
+      { frame, model: model(0), game: state },
+      0,
+    );
+    motion.render(frame);
+    play(clock, motion, 1);
+    // Just off the box, whose centre is (65, 95): not mid-table, where the card is held up.
+    const near = made.filter((each) => Math.hypot(each.state.x - 65, each.state.y - 95) < 10);
+    expect(near.some((each) => each.state.visible)).toBe(true);
   });
 
   const gamma = { x: 250, y: 300, width: 100, height: 140 };

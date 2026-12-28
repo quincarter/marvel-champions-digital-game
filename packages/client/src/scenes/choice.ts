@@ -2133,7 +2133,6 @@ export class ChoiceOverlay extends Phaser.Scene {
       .setWordWrapWidth(area.width);
   }
 
-  /** Tic-Tac-Toe's grid, its spaces to tap, and the cards that paid beside it (issue #1655). */
   /** Its board pops up out of its card the first time it is asked, on a table of loose cards. */
   #openGrid(grid: TicTacToeGrid, layout: GridLayout, objects: readonly Phaser.GameObjects.GameObject[]): void {
     const board = this.#boardScene();
@@ -2144,6 +2143,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     popGrid(this, objects, { x: x + width / 2, y: y + height / 2 }, board.tableCardRect(grid.source));
   }
 
+  /** Tic-Tac-Toe's grid, its spaces to tap, and the cards that paid beside it (issue #1655). */
   #drawTicTacToe(
     game: GameState,
     choice: PendingChoice,

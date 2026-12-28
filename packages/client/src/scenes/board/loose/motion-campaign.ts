@@ -5,13 +5,13 @@
 import Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import { t } from "../../../i18n/translate.js";
-import { accent, signal } from "../../../tokens.js";
+import { accent, signal, surface } from "../../../tokens.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import type { CampaignAct } from "../../../view/loose-campaign-motion.js";
 import type { CampaignWord } from "../../../view/loose-campaign-table.js";
 import { stopsAt } from "../../../view/loose-motion-curve.js";
 import { clampedProgress, cubicBezier, lerp } from "../../../view/motion-math.js";
-import { bumpResting, stampWord, type SpecialDraw } from "./motion-special.js";
+import { bumpResting, stampWord, toSize, type SpecialDraw } from "./motion-special.js";
 
 /** What `motion.ts` lends this file, over what it lends `motion-special.ts`. */
 export interface CampaignDraw extends SpecialDraw {
@@ -209,6 +209,10 @@ function arrive(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "arrive" }
   });
 }
 
+/** A scheme lying on its side: a whole card still, which a copy of it looks like. */
+const isSideways = (rect: Rect): boolean =>
+  rect.width > rect.height && Math.abs(rect.height / rect.width - CARD_ASPECT) < 0.08;
+
 /** When a captured ally is at its edge, turning its back, as shares of its way, and the holder's kick. */
 const HELD_BACK = { at: 0.82, half: 0.08, kick: 300 };
 
@@ -221,7 +225,7 @@ function capture(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "capture"
   const shown = draw.now(act.card);
   const gap = shown ? draw.slot(act.card, shown).setVisible(false) : null;
   const card = draw.card(act.card, big, "before");
-  const back = draw.card(act.card, big, "back");
+  const back = act.facedown ? draw.card(act.card, big, "back") : null;
   const length = act.land - act.start;
   const small = Math.max(96 * 0.4, Math.min(goal.height, big.height) * 0.4) / big.height;
   draw.place((now) => {
@@ -235,30 +239,31 @@ function capture(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "capture"
       s = lerp(1, small, away);
     }
     const turned = span(now, act.start, act.land) - HELD_BACK.at;
-    const across = lerp(0.03, 1, clampedProgress(Math.abs(turned), HELD_BACK.half));
+    const across = back ? lerp(0.03, 1, clampedProgress(Math.abs(turned), HELD_BACK.half)) : 1;
     const on = now >= draw.from && now < act.land;
     for (const [face, showing] of [
-      [card, turned < 0],
+      [card, !back || turned < 0],
       [back, turned >= 0],
     ] as const)
       face
-        .setVisible(on && showing)
+        ?.setVisible(on && showing)
         .setPosition(p.x, p.y)
         .setScale(s * across, s);
   });
   // What holds it takes it with a kick.
-  if (!isCard(goal)) return ring(draw, goal, act.land, act.land + HELD_BACK.kick, signal.cost.hex);
+  if (!isCard(goal) && !isSideways(goal)) return ring(draw, goal, act.land, act.land + HELD_BACK.kick, signal.cost.hex);
   const slot = draw.slot(act.on, goal).setVisible(false);
   const holder = draw.card(act.on, goal, "after");
   draw.place((now) => {
     const on = now >= act.land && now < act.land + HELD_BACK.kick;
     slot.setVisible(on);
     holder.setVisible(on).setScale(
-      stopsAt(EASE_OUT(span(now, act.land, act.land + HELD_BACK.kick)), [
-        [0, 1],
-        [0.3, 1.12],
-        [1, 1],
-      ]),
+      toSize(goal) *
+        stopsAt(EASE_OUT(span(now, act.land, act.land + HELD_BACK.kick)), [
+          [0, 1],
+          [0.3, 1.12],
+          [1, 1],
+        ]),
     );
   });
 }
@@ -270,28 +275,42 @@ function activate(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "activat
   if (draw.still) return;
   const to = draw.now(act.card);
   const from = draw.was(act.card);
-  if (to && from) {
-    // Where every villain keeps its own place (Face-off), it only comes up to full strength.
-    const stays = Math.abs(from.height - to.height) < 2 && Math.abs(from.x - to.x) < 2 && Math.abs(from.y - to.y) < 2;
+  const side = draw.side(act.card);
+  const tile = draw.now(act.old);
+  const oldWas = draw.was(act.old);
+  // Waiting its turn, the table shows who was where: both villains as they were.
+  const waits = (now: number): boolean => now >= draw.from && now < act.start;
+  if (side?.shape) {
+    // A villain with a whole side (Face-off) only comes up to full strength, where it stands.
+    const veil = draw.add(draw.scene.add.graphics().setDepth(900));
+    veil.fillStyle(surface.ink.hex, 1).fillPoints(side.shape as Phaser.Math.Vector2[], true);
+    draw.place((now) =>
+      veil
+        .setVisible(now >= draw.from && now < act.start + ACTIVATE.fade)
+        .setAlpha(0.4 * (1 - span(now, act.start, act.start + ACTIVATE.fade))),
+    );
+  } else if (to && from) {
     const gap = draw.slot(act.card, to).setVisible(false);
     const card = draw.card(act.card, to, "after");
     const a = centerOf(from);
     const b = centerOf(to);
+    const before = draw.card(act.card, from, "before");
+    const old = oldWas && isCard(oldWas) && tile ? draw.card(act.old, oldWas, "before") : null;
     draw.place((now) => {
-      const on = now >= draw.from && now < act.start + ACTIVATE.grow;
+      const on = now >= act.start && now < act.start + ACTIVATE.grow;
       const p = RISE(span(now, act.start, act.start + ACTIVATE.grow));
       const at = between(a, b, p);
-      gap.setVisible(on);
+      gap.setVisible(on || waits(now));
+      before.setVisible(waits(now));
+      old?.setVisible(waits(now));
       card
         .setVisible(on)
         .setPosition(at.x, at.y)
-        .setScale(lerp(from.height / to.height, 1, p))
-        .setAlpha(stays ? lerp(0.6, 1, span(now, act.start, act.start + ACTIVATE.fade)) : 1);
+        .setScale(lerp(from.height / to.height, 1, p));
     });
   }
-  const tile = draw.now(act.old);
   // A villain beaten as it lost the counter has no place to settle into.
-  if (!tile || !draw.was(act.old) || !isCard(tile)) return;
+  if (!tile || !oldWas || !isCard(tile)) return;
   const gap = draw.slot(act.old, tile).setVisible(false);
   const old = draw.card(act.old, tile, "after");
   draw.place((now) => {

@@ -6,6 +6,7 @@ import { drawCampaign, type CampaignDraw } from "./motion-campaign.js";
 vi.mock("phaser", () => ({ default: {} }));
 vi.mock("./motion-special.js", () => ({
   stampWord: () => {},
+  toSize: () => 1,
   bumpResting: (card: { setVisible(on: boolean): void }, _rect: unknown, since: number) =>
     card.setVisible(since >= 0 && since < 300),
 }));
@@ -84,5 +85,90 @@ describe("before the table is let go", () => {
       800,
     );
     expect(shown(900)).toBeGreaterThan(0);
+  });
+});
+
+/** A drawing of `act` that says which copies are up at a time, each by its card, its look and where it was made. */
+function copies(act: CampaignAct, more: Partial<CampaignDraw> = {}) {
+  const made: { key: string; node: { visible: boolean } }[] = [];
+  const places: ((at: number) => void)[] = [];
+  const rect = { x: 100, y: 100, width: 100, height: 140 };
+  const draw = {
+    scene: { scale: { gameSize: { width: 1000, height: 800 } }, add: { graphics: () => object() as never } },
+    window: { x: 0, y: 0, width: 1000, height: 800 },
+    still: false,
+    from: 0,
+    card: (card: InstanceId, at: { x: number }, look = "after") => {
+      const node = object();
+      made.push({ key: `${card} ${look} ${at.x}`, node });
+      return node as never;
+    },
+    add: (each: unknown) => each,
+    slot: () => object() as never,
+    place: (run: (at: number) => void) => void places.push(run),
+    side: () => null,
+    was: () => rect,
+    now: () => rect,
+    ...more,
+  } as unknown as CampaignDraw;
+  drawCampaign(draw, act as Exclude<CampaignAct, { kind: "wash" }>);
+  return (at: number): string[] => {
+    for (const run of places) run(at);
+    return made.filter((each) => each.node.visible).map((each) => each.key);
+  };
+}
+
+describe("an ally being captured", () => {
+  const capture: CampaignAct = {
+    kind: "capture",
+    card: id("ally"),
+    on: id("prison"),
+    facedown: true,
+    start: 0,
+    land: 1500,
+    end: 1800,
+  };
+
+  it("turns its back on the way when it will lie facedown", () => {
+    const shown = copies(capture);
+    expect(shown(400)).toEqual([expect.stringMatching(/^ally before /)]);
+    expect(shown(1400)).toEqual([expect.stringMatching(/^ally back /)]);
+  });
+
+  it("keeps its face when it is held faceup", () => {
+    const shown = copies({ ...capture, facedown: false });
+    expect(shown(1400)).toEqual([expect.stringMatching(/^ally before /)]);
+  });
+});
+
+describe("another villain becoming active", () => {
+  const act: CampaignAct = { kind: "activate", card: id("next"), old: id("old"), start: 800, end: 1280 };
+  const big = { x: 500, y: 100, width: 200, height: 280 };
+  const tile = { x: 800, y: 100, width: 100, height: 140 };
+  const places = {
+    was: (card: InstanceId) => (card === "next" ? tile : big),
+    now: (card: InstanceId) => (card === "next" ? big : tile),
+  };
+
+  it("shows both as they were while it waits its turn, then grows the new one", () => {
+    const shown = copies(act, places);
+    expect(shown(400)).toEqual(expect.arrayContaining(["next before 800", "old before 500"]));
+    expect(shown(400)).not.toContain("next after 500");
+    expect(shown(900)).toContain("next after 500");
+    expect(shown(900)).not.toContain("old before 500");
+  });
+
+  it("sends no copy of a villain that has a whole side across the table", () => {
+    const shape = [{ x: 0, y: 0 }];
+    const shown = copies(act, { ...places, side: () => ({ picture: null, card: null, shape }) });
+    expect(shown(900).filter((key) => key.startsWith("next"))).toEqual([]);
+  });
+});
+
+describe("a ship that shoots", () => {
+  it("is in the air until it is back in its place", () => {
+    const shown = copies({ kind: "shot", card: id("ship"), target: id("target"), start: 0, end: 1000 });
+    expect(shown(500).length).toBeGreaterThan(0);
+    expect(shown(1100)).toEqual([]);
   });
 });

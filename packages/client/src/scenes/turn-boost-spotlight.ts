@@ -63,10 +63,9 @@ import { cardName } from "../view/names.js";
 import { seatContext } from "../view/seat-context.js";
 import { narrationViewer } from "../view/seat-gate.js";
 import type { VersusSpotlight } from "../view/rps-versus.js";
-import { looseVersusCues } from "../view/rps-versus-motion.js";
+import { looseVersusAt, looseVersusCues } from "../view/rps-versus-motion.js";
 import type { MotionCue } from "../view/motion-sounds.js";
 import { linePopCues } from "../view/tic-tac-toe-placed.js";
-import type { AnimationSound } from "../view/animation-sounds.js";
 import { TABLE_SCENE_TIMING, tableSceneEndAt, type TableSceneTiming } from "../view/table-scene.js";
 import type { GridSpotlight } from "../view/tic-tac-toe-placed.js";
 import { bindExtraInput } from "./extra-input.js";
@@ -302,7 +301,15 @@ export class TurnBoostSpotlightOverlay extends Phaser.Scene {
     if (playing.timed) {
       // The key reads the scene's cards in turn, the discarded one first: the other the player has often just picked.
       const { spot } = playing;
-      const cards = spot.kind === "versus" ? [spot.discarded, spot.chosen].filter((id) => id !== null) : spot.paidWith;
+      // Not the discarded card while it still lies facedown.
+      const down =
+        this.#loose() &&
+        !appSession().settings.reducedMotion &&
+        !looseVersusAt(this.time.now - playing.startedAt).faceUp;
+      const cards =
+        spot.kind === "versus"
+          ? [down ? null : spot.discarded, spot.chosen].filter((id) => id !== null)
+          : spot.paidWith;
       const read = this.#read === null ? -1 : cards.indexOf(this.#read);
       return this.#inspectScene(cards[(read + 1) % Math.max(1, cards.length)] ?? spot.source);
     }

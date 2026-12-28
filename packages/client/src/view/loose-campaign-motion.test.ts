@@ -468,9 +468,9 @@ it("grows the next active villain into its place, settles the old one and says w
 it("flies a captured ally to what holds it and stamps it there", () => {
   const card = "ally" as InstanceId;
   const on = "prison" as InstanceId;
-  const plan = planCampaignMotion([{ kind: "captured", card, on }], 0, 10_000);
+  const plan = planCampaignMotion([{ kind: "captured", card, on, facedown: true }], 0, 10_000);
   expect(plan.acts).toEqual([
-    { kind: "capture", card, on, start: 0, land: 1500, end: 1800 },
+    { kind: "capture", card, on, facedown: true, start: 0, land: 1500, end: 1800 },
     { kind: "stamp", card: on, word: "captured", start: 1420, end: 2420 },
   ]);
   expect([...plan.flown]).toEqual([card]);
@@ -497,4 +497,109 @@ it("flies the ship past what it shoots and bursts what was taken off it", () => 
   ]);
   expect(plan.bursts).toEqual([{ target, text: "-2", at: 720, tone: "threat" }]);
   expect(plan.cues.map((cue) => cue.name)).toEqual(["ship-swoop", "ship-blast"]);
+});
+
+/** Surgery: `id` out of every pile and into the player's play area. */
+function putInPlay(state: GameState, id: InstanceId, fields: Record<string, unknown> = {}): GameState {
+  const out = (pile: readonly InstanceId[]) => pile.filter((each) => each !== id);
+  return set(
+    {
+      ...state,
+      players: state.players.map((player, at) => ({
+        ...player,
+        deck: out(player.deck),
+        hand: out(player.hand),
+        discard: out(player.discard),
+        playArea: at === 0 ? [...out(player.playArea), id] : out(player.playArea),
+      })),
+      encounterSetAside: out(state.encounterSetAside),
+    },
+    id,
+    { faceup: true, controllerId: me(state).playerId, ...fields },
+  );
+}
+const instanceOf = (state: GameState, code: string) =>
+  Object.values(state.instances).find((each) => each.cardId === cardId(code))!.instanceId;
+
+describe("an ally that is captured", () => {
+  it("is turned over under Operation Zero Tolerance when an attack defeats it (32104)", async () => {
+    const start32 = asHero(await start("project-wideawake", 1));
+    const ally = instanceOf(start32, "01002");
+    const before = putInPlay(start32, ally, { damage: 1 });
+    const prison = inPlay(before, "32104");
+    const { after } = run(before, { type: "endTurn", playerId: me(before).playerId }, (choice) => {
+      const mine = choice.options.find((option) => option.optionId.includes(ally));
+      return mine ? [mine.optionId] : fewest(choice);
+    });
+    expect(changesOf(before, after)).toContainEqual({ kind: "captured", card: ally, on: prison, facedown: true });
+  });
+
+  it("stays faceup on Hostage Situation (50121)", async () => {
+    const modok = await start("modok", 1);
+    // A Holding Cell turned to its Rescued ally: out of the cell deck and into play on that face.
+    const [ally, ...cells] = modok.scenarioDecks["Holding Cell"]!.deck;
+    const emptied = {
+      ...modok,
+      scenarioDecks: {
+        ...modok.scenarioDecks,
+        "Holding Cell": { ...modok.scenarioDecks["Holding Cell"]!, deck: cells },
+      },
+    } as GameState;
+    let before = putInPlay(emptied, ally!, { cardId: (cardOf(emptied, ally!) as { otherFaceId: string }).otherFaceId });
+    const hostage = instanceOf(before, "50121");
+    before = {
+      ...before,
+      encounterDecks: Object.fromEntries(
+        Object.entries(before.encounterDecks).map(([key, pile]) => {
+          const rest = pile.deck.filter((id) => id !== hostage);
+          return [key, { ...pile, deck: [rest[0]!, rest[1]!, hostage, ...rest.slice(2)] }];
+        }),
+      ),
+    };
+    // Under the two boost cards of the villain's activations: the card dealt to the player.
+    const { after } = endTurn(before);
+    expect(changesOf(before, after)).toContainEqual({ kind: "captured", card: ally!, on: hostage, facedown: false });
+  });
+});
+
+describe("a ship that shoots (the Milano at Nebula's Ship)", () => {
+  it("is a shot once its action exhausts it and takes evasion off", async () => {
+    let state = asHero(await start("nebula", 1));
+    state = endTurn(state).after;
+    const ship = inPlay(state, "16093");
+    const milano = inPlay(state, "16142");
+    const actions = legalActions(state, me(state).playerId, POOL_DEPS);
+    if (actions.kind !== "turn") throw new Error("not a turn");
+    const action = actions.legal
+      .map((entry) => entry.example)
+      .find((example) => example.type === "useAbility" && example.cardInstanceId === ship)!;
+    const { after, events } = run(state, action, takeIt);
+    const change = changesOf(state, after).find((each) => each.kind === "shot");
+    expect(change).toMatchObject({ card: milano, target: ship });
+    expect(planned(state, after, events).acts).toContainEqual(expect.objectContaining({ kind: "shot", card: milano }));
+  });
+});
+
+describe("an Infinity Stone", () => {
+  it("is one when it comes out of its deck into play", async () => {
+    const { before, after } = await until("thanos", (changes) => kinds(changes).includes("stone"));
+    const change = changesOf(before, after).find((each) => each.kind === "stone")!;
+    expect(change).toMatchObject({ gauntlet: inPlay(after, "21129") });
+    expect(cardsInPlay(before)).not.toContain(change.kind === "stone" && change.card);
+  });
+});
+
+describe("another villain taking the active counter", () => {
+  it("is heard when the active one is defeated (Sinister Six)", async () => {
+    const six = asHero(await start("sinister-six", 1));
+    const old = six.activeVillainId;
+    const before = set(six, old, { damage: 999 });
+    const { after } = run(before, {
+      type: "basicAttack",
+      playerId: me(before).playerId,
+      attackerInstanceId: hero(before),
+      targetInstanceId: old,
+    });
+    expect(changesOf(before, after)).toContainEqual({ kind: "activated", card: after.activeVillainId, old });
+  });
 });

@@ -118,3 +118,37 @@ describe("the stats after a change of form", () => {
     expect(at(900)).toEqual([1, 1]);
   });
 });
+
+describe("an energy form's stats", () => {
+  it("wait until 600 ms, as drawn", () => {
+    let size = 1;
+    const run: ((at: number) => void)[] = [];
+    drawSpecial(
+      {
+        still: false,
+        seat: "p1",
+        rect: () => rect,
+        side: () => ({ picture: null, card: null }),
+        place: (each: (at: number) => void) => run.push(each),
+        powers: () => [(next: number) => (size = next)],
+      } as unknown as SpecialDraw,
+      {
+        kind: "form",
+        card: "hero" as InstanceId,
+        playerId: "p1" as never,
+        style: "energy",
+        tint: 0,
+        word: null,
+        wordAt: 0,
+        source: null,
+        start: 0,
+        turn: 230,
+        end: 650,
+        tableAt: 230,
+      } as Extract<SpecialAct, { kind: "form" }>,
+    );
+    const at = (now: number) => (run.forEach((each) => each(now)), size);
+    expect(at(590)).toBe(1);
+    expect(at(700)).toBeGreaterThan(1);
+  });
+});

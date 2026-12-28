@@ -33,14 +33,15 @@ export function sceneZones(
   scene: Phaser.Scene,
   draw: TableSceneDraw,
   key: string,
-  cards: readonly { readonly id: InstanceId; readonly rect: Rect }[],
+  /** `ready` false: still facedown, so a press on it goes on like any other and it notes its own hover once up. */
+  cards: readonly { readonly id: InstanceId; readonly rect: Rect; readonly ready?: () => boolean }[],
 ): void {
   const zone = ({ x, y, width, height }: Rect, id: string, press: () => void): void =>
     onTap(scene.add.zone(x, y, width, height).setOrigin(0).setInteractive({ useHandCursor: true }), press, id);
   zone(draw.view, key, draw.onPress);
-  for (const { id, rect } of cards) {
-    zone(rect, `${key}:${id}`, () => draw.onInspect(id));
-    const card = cardOf(draw.game, id);
+  for (const { id, rect, ready } of cards) {
+    zone(rect, `${key}:${id}`, () => (ready && !ready() ? draw.onPress() : draw.onInspect(id)));
+    const card = ready ? undefined : cardOf(draw.game, id);
     if (card) noteHoverCardId(scene, card.id, rect);
   }
 }

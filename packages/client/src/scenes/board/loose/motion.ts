@@ -70,6 +70,7 @@ import { clampedProgress, cubicBezier, lerp } from "../../../view/motion-math.js
 import { fitsPictures } from "../../../view/motion-picture-rules.js";
 import { handArrivalsFrom } from "../../../view/travel.js";
 import { closingBoxes } from "./closing-boxes.js";
+import { STONE_DECK } from "../../../view/loose-campaign-changes.js";
 import { holdRenderCheck } from "../../../ui/idle-render.js";
 import { ownTween } from "../../../ui/bound-tween.js";
 import { keepDiscardPile } from "../../../view/held-piles.js";
@@ -205,6 +206,8 @@ export class LooseMotion {
   #formFactor: FormFactor = "desktop";
   /** The seat whose table it landed on. */
   #seat: PlayerId | null = null;
+  /** How far from its place in the fan each hand card still is, as the hand closes. */
+  readonly #slid = new WeakMap<object, { x: number; y: number; angle: number }>();
   /** Where a drawn piece of the table stood before the motion swelled it. */
   readonly #rest = new WeakMap<object, { x: number; y: number; sx: number; sy: number }>();
   /** What this draw put up, each placed from the plan's clock. */
@@ -898,6 +901,7 @@ export class LooseMotion {
         // Where the fan has it now, which the mouse may have changed since the draw.
         const fan = frame.handTurns.get(id) ?? now;
         const at = centerOf(fan.rect);
+        this.#slid.set(box, { x: dx * left, y: dy * left, angle: turn * left });
         box
           .setPosition(at.x - (box.parentContainer?.x ?? 0) + dx * left, at.y + dy * left)
           .setAngle(fan.angle + turn * left);
@@ -905,6 +909,7 @@ export class LooseMotion {
       const done = (): void => {
         place(HAND_CLOSE_MS);
         closingBoxes.delete(box);
+        this.#slid.delete(box);
       };
       this.#scene.tweens.killTweensOf(box);
       closingBoxes.add(box);
@@ -953,6 +958,7 @@ export class LooseMotion {
         const spot = frame.characterCards.get(id);
         return {
           picture: frame.sidePictures.get(id) ?? null,
+          shape: frame.sideShapes.get(id)!,
           card: spot?.mode === "shown" ? spot.rest : null,
         };
       },
@@ -1058,7 +1064,11 @@ export class LooseMotion {
         // Where the fan has it now, which the mouse may have changed since the draw.
         const fan = frame.handTurns.get(id) ?? turned;
         const at = centerOf(fan.rect);
-        box.setPosition(at.x - (box.parentContainer?.x ?? 0), at.y - lift).setAngle(fan.angle + turn);
+        // On top of where closing the hand has it just now.
+        const off = this.#slid.get(box);
+        box
+          .setPosition(at.x - (box.parentContainer?.x ?? 0) + (off?.x ?? 0), at.y + (off?.y ?? 0) - lift)
+          .setAngle(fan.angle + (off?.angle ?? 0) + turn);
       };
       this.keep(NO_TWEEN, () => inHand(0, 0));
       return [{ id, rect: turned.rect, inHand }];
@@ -1090,7 +1100,9 @@ export class LooseMotion {
                 ? pileKey("dealt", pile.dealtTo)
                 : pile === "deck"
                   ? pileKey("deck", this.#seat ?? undefined)
-                  : pileKey(pile),
+                  : pile === "scenarioDeck"
+                    ? pileKey(pile, undefined, STONE_DECK)
+                    : pileKey(pile),
             ) ?? null,
         },
         act,

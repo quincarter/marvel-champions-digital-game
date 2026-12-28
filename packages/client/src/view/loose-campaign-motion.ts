@@ -43,6 +43,8 @@ export type CampaignAct =
       readonly kind: "capture";
       readonly card: InstanceId;
       readonly on: InstanceId;
+      /** It is turned over on the way, as it will lie. */
+      readonly facedown: boolean;
       readonly start: number;
       readonly land: number;
       readonly end: number;
@@ -222,7 +224,15 @@ export function planCampaignMotion(changes: readonly CampaignChange[], startAt: 
         cue("word-stamp", 460);
         break;
       case "captured":
-        acts.push({ kind: "capture", card: change.card, on: change.on, start: at, land: at + 1500, end: at + 1800 });
+        acts.push({
+          kind: "capture",
+          card: change.card,
+          on: change.on,
+          facedown: change.facedown,
+          start: at,
+          land: at + 1500,
+          end: at + 1800,
+        });
         flown.add(change.card);
         stamp(change.on, "captured", 1420);
         cue("card-lands", 1500);

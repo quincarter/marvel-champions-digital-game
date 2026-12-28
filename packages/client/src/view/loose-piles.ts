@@ -77,6 +77,8 @@ export interface EncounterPile {
   /** The title of the fan a tap opens; absent, the tap opens the top card. */
   readonly pileTitle?: string;
   readonly areaName?: string;
+  /** A scenario deck's own name, for a card to come out of its box. */
+  readonly deck?: string;
 }
 
 /** Every pile on the villain's side, in the order the table shows them. */
@@ -90,6 +92,7 @@ export function encounterPilesOf(
     const short = deck.name.trim().split(/\s+/).at(-1) ?? deck.name;
     const drawPile: EncounterPile = {
       kind: "scenarioDeck",
+      deck: deck.name,
       name: t("board.pile.scenarioDeck", { name: short.toUpperCase() }),
       count: deck.deckCount,
       art: CARD_BACKS.encounter,

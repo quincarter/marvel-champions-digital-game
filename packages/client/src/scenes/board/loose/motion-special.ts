@@ -11,7 +11,14 @@ import { fitText } from "../../../ui/widgets.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import { sideCardHeight } from "../../../view/loose-motion.js";
 import { stopsAt } from "../../../view/loose-motion-curve.js";
-import { jolt, WORD_MS, type Place, type SpecialAct, type SpecialWord } from "../../../view/loose-motion-special.js";
+import {
+  jolt,
+  WORD_MS,
+  type FormStyle,
+  type Place,
+  type SpecialAct,
+  type SpecialWord,
+} from "../../../view/loose-motion-special.js";
 import { clampedProgress, cubicBezier, lerp } from "../../../view/motion-math.js";
 import { AT_REST, formPose } from "../../../view/side-picture.js";
 import { poseSidePicture, type SidePicture } from "../side-picture.js";
@@ -31,6 +38,8 @@ export interface SpecialDraw {
   /** A character drawn as a whole side of the table: its picture moves, not a card. Null for one that is a card. */
   side(id: InstanceId): {
     readonly picture: SidePicture | null;
+    /** The side's outline on the table. */
+    readonly shape?: readonly Point[];
     /** Where the character's own card stands on that side, whole and in sight; null for none, or one tucked under it. */
     readonly card: Rect | null;
   } | null;
@@ -140,18 +149,24 @@ function form(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>): vo
 }
 
 /** When the stats jump after the new face is up, how long each does and the next one follows. */
-const POWERS = { after: 80, afterFlip: 210, each: 340, next: 70, size: 1.3 };
+const POWERS = {
+  after: 80,
+  later: { flip: 210, energy: 370 } as Partial<Record<FormStyle, number>>,
+  each: 340,
+  next: 70,
+};
+const POWER_SIZE = 1.3;
 const POWER_EASE = cubicBezier(0.2, 0.8, 0.3, 1);
 
 function swellPowers(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>): void {
-  const from = act.turn + (act.style === "flip" ? POWERS.afterFlip : POWERS.after);
+  const from = act.turn + (POWERS.later[act.style] ?? POWERS.after);
   draw.powers().forEach((swell, index) => {
     const start = from + index * POWERS.next;
     draw.place((now) =>
       swell(
         stopsAt(POWER_EASE(span(now, start, start + POWERS.each)), [
           [0, 1],
-          [0.4, POWERS.size],
+          [0.4, POWER_SIZE],
           [1, 1],
         ]),
       ),
@@ -586,6 +601,7 @@ function jump(draw: SpecialDraw, but: InstanceId, from: Point, at: number): void
     const rest = centerOf(rect);
     const { high, wait } = jolt(Math.hypot(rest.x - from.x, rest.y - from.y), draw.phone);
     const start = at + wait;
+    let lifted = false;
     draw.place((now) => {
       const on = now > start && now < start + JOLT_MS;
       slot?.setVisible(on);
@@ -595,7 +611,9 @@ function jump(draw: SpecialDraw, but: InstanceId, from: Point, at: number): void
         [1, 0],
       ]);
       const turn = up * (rest.x > from.x ? JOLT_DEGREES : -JOLT_DEGREES);
-      inHand?.(up * high, turn);
+      // Only while it hops, and once more to set it down: otherwise the hand is closing's to move.
+      if (on || lifted) inHand?.(up * high, turn);
+      lifted = on;
       card
         ?.setVisible(on)
         .setPosition(rest.x, rest.y - up * high)
