@@ -23,6 +23,7 @@
  *  - `input.ts`, `tap-target.ts` — keyboard, gamepad and the card gesture.
  */
 
+import { ownArt } from "./board/card-lift.js";
 import { cardsChangedBetween, cardsTouchedBy } from "../view/cards-touched.js";
 import { focusOnTop } from "../view/loose-play-stacks.js";
 import { lessMotion } from "./board/loose/card-group.js";
@@ -63,6 +64,7 @@ import {
   type ZoneId,
   type PendingChoice,
   lossCountdowns,
+  locateCard,
 } from "@mc/engine";
 import type { VillainPhaseLaunchData, VillainPhaseOverlay } from "./villain-phase.js";
 import { NO_REFILL, trackRefill, type EndOfTurnDraws, type RefillTracker } from "../view/villain-end-of-turn.js";
@@ -427,7 +429,7 @@ import { rpsVersusOf } from "../view/rps-versus.js";
 import { gridSpotlightOf } from "../view/tic-tac-toe-placed.js";
 import { handVisibleHere } from "./hand-privacy-here.js";
 import { tableScenePlaysHere } from "../view/seat-gate.js";
-import { followsHost } from "../view/villain-pacing.js";
+import { boostSpotlightShows, followsHost } from "../view/villain-pacing.js";
 import type { TeamUpInfoData } from "./team-up-info.js";
 import type { TeamUpBadge, TeamUpRings } from "./board/team-up-badge.js";
 import {
@@ -2168,6 +2170,7 @@ export class BoardScene extends Phaser.Scene {
             )
           : state.lastEvents,
       );
+      if (this.#villainReplay !== null || this.scene.isActive(SCENES.villainPhase)) this.#motion.awaitRail();
       if (resumedPhase) this.#motion.tableChanges.muteUntilCaughtUp();
       // A hero going down is the one change nobody may miss. The last one
       // standing falling is the game ending instead, and Game Over says that.
@@ -3204,6 +3207,8 @@ export class BoardScene extends Phaser.Scene {
     const struck = this.#villainMotion?.heldGame(upTo) ?? null;
     let model = this.#villainMotion?.heldModel(upTo) ?? upTo;
     const held = struck ?? hold?.game;
+    // The rail is behind the engine, or the last beat's blow has not landed.
+    this.#tableHeld = hold !== null || struck !== null;
     this.#drawnGame =
       (held && this.#replayTable(held)) ??
       this.#motion.loose.heldGame(model.perspectiveId) ??
@@ -3803,7 +3808,18 @@ export class BoardScene extends Phaser.Scene {
     this.#revealTargets();
     // Turns the moves of a fresh state (if any landed) into travels, now that
     // this frame holds where every card ended up. A no-op on every other redraw.
-    this.#motion.startTravels(previous, this.#frame, layout);
+    const replaying =
+      this.#villainReplay !== null || this.#walkthroughLaunching || this.scene.isActive(SCENES.villainPhase);
+    const heldTable = this.#tableHeld ? this.#drawnGame : null;
+    const behind =
+      !layout.looseCards || !(heldTable || this.#walkthroughLaunching)
+        ? null
+        : { zoneNow: heldTable && !this.#walkthroughLaunching ? (id: InstanceId) => locateCard(heldTable, id) : null };
+    this.#motion.startTravels(previous, this.#frame, layout, {
+      replaying,
+      behind,
+      spotlit: (card) => this.#boostSpotlit(card),
+    });
     // Last, so beats and traveling ghosts float above the table rather than
     // under a later panel.
     this.#motion.drawBeats(
@@ -3869,6 +3885,7 @@ export class BoardScene extends Phaser.Scene {
       slot: this.#warningSlot(layout),
       viewport,
       focusRects: this.#frame.focusRects,
+      airborne: this.#motion.loose.airborne(),
       // Every card, pile and control drawn, the hand, the bars and a warning on screen.
       taken: () =>
         [
@@ -4049,6 +4066,7 @@ export class BoardScene extends Phaser.Scene {
           : chrome
             ? firstPlayerFallbackOn(chrome, this.#chromeExtra, this.#turnRowShown, this.#chatShown)
             : { x: 8, y: 8, width: 40, height: 40 };
+    const from = this.children.list.length;
     this.#firstPlayerToken.draw(
       this,
       this.#debugFirstPlayer ?? model.firstPlayerId,
@@ -4069,6 +4087,13 @@ export class BoardScene extends Phaser.Scene {
             rect ? [rect] : [],
           ),
     );
+    // The token lies on its hero, and goes with it while a motion has the card away.
+    const first = this.#debugFirstPlayer ?? model.firstPlayerId;
+    const holder =
+      first === model.perspectiveId
+        ? model.me.instanceId
+        : model.team.find((row) => row.playerId === first)?.identityInstanceId;
+    if (layout.looseCards && holder) ownArt(this.#frame, this, holder, from);
   }
 
   /**
@@ -7338,7 +7363,11 @@ export class BoardScene extends Phaser.Scene {
     this.#villainMotion.land(own, { model: this.#drawnModel, game: this.#drawnGame });
     this.#villainMotionOwed = true;
     this.#motion.dropTravels(
-      new Set(plan.acts.flatMap((act) => (act.kind === "defeat" || act.kind === "discard" ? [act.card] : []))),
+      new Set(
+        plan.acts.flatMap((act) =>
+          act.kind === "defeat" || act.kind === "discard" || act.kind === "deal" ? [act.card] : [],
+        ),
+      ),
     );
     const defends = plan.acts.find((act) => act.kind === "defend");
     const again = this.#steps.landed(plan, defends?.card ?? null);
@@ -7371,10 +7400,26 @@ export class BoardScene extends Phaser.Scene {
   }
   /** The game the last draw showed: the engine's, or the villain phase replay's beat (`view/table-changes.ts`). */
   #drawnGame: GameState | null = null;
+  /** Whether the last draw showed an earlier table than the engine's, for a villain phase's waiting moves. */
+  #tableHeld = false;
   /** The model the last draw drew (dev e2e hook: whose side, and how its hand shows). */
   #drawnModel: BoardModel | null = null;
   /** The game ended while the villain phase was still replaying; Game Over waits for `releaseOutcome`. */
   #outcomeHeld = false;
+
+  /** Whether a boost card's spotlight will show it leaving: the villain phase's, or the one over a player's turn. */
+  #boostSpotlit(card: InstanceId): boolean {
+    if (this.scene.isActive(SCENES.villainPhase)) {
+      return (this.scene.get(SCENES.villainPhase) as VillainPhaseOverlay).spotlightShows(card);
+    }
+    const settings = appSession().settings;
+    return boostSpotlightShows({
+      mode: settings.boostSpotlight,
+      reducedMotion: settings.reducedMotion,
+      replay: this.#replay !== null,
+      following: followsHost(seatContext()),
+    });
+  }
 
   /** A table of the replay as it is drawn: without what has already gone from it, and with its defender turned. */
   #replayTable(game: GameState): GameState {
@@ -7429,7 +7474,9 @@ export class BoardScene extends Phaser.Scene {
       this.#villainMotion?.finish();
       this.#villainMotion?.awaitSpell(null);
     }
-    if (same && !this.#villainMotionOwed) return;
+    if (replay === null) this.#motion.forgetWaitingMoves();
+    this.#motion.heardRail();
+    if (same && !this.#villainMotionOwed && !this.#movesDueOn(replay)) return;
     this.#moveStep(replay);
     this.#villainMotionOwed = false;
     this.#villainReplay = replay;
@@ -7438,6 +7485,15 @@ export class BoardScene extends Phaser.Scene {
     // Pause's log and the report read what the table shows: nothing of a phase the rail has not shown yet.
     appSession().gameLog = this.#tableLog();
     this.#draw();
+  }
+
+  /** Whether a move waiting for its beat has happened on the table `replay` shows. */
+  #movesDueOn(replay: { readonly hold: TableHold | null } | null): boolean {
+    const live = appSession().store.state.game;
+    if (!this.#motion.hasWaitingMoves || !live) return false;
+    const hold = replay?.hold;
+    const table = hold?.game ? this.#replayTable(withFacedownHeld(hold.game, hold.facedown ?? [])) : live;
+    return this.#motion.hasDueMoves((id) => locateCard(table, id));
   }
 
   /**

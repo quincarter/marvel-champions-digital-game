@@ -16,6 +16,8 @@ import {
   type InstanceId,
   type PlayerId,
   type ZoneId,
+  getInstance,
+  locateCard,
 } from "@mc/engine";
 import { artFor, CARD_BACKS, defaultFaceFor, type ArtSource } from "../../art/art-source.js";
 import { cardArt, drawArt } from "../../art/card-art.js";
@@ -121,7 +123,17 @@ import {
 } from "../../view/phase-wipe.js";
 import { statusGhostsFrom, statusStampsFrom, type StatusName } from "../../view/status-motion.js";
 import { threatTicksFrom, type ThreatTick } from "../../view/threat-motion.js";
-import { DRAW_SPREAD_MAX_MS, handArrivalsFrom, travelsFrom, type Travel } from "../../view/travel.js";
+import { DEFEATED_BEAT_MS } from "../../view/loose-motion.js";
+import {
+  cardSized,
+  DRAW_SPREAD_MAX_MS,
+  handArrivalsFrom,
+  looseTravels,
+  releaseMoves,
+  travelsFrom,
+  type LooseLook,
+  type Travel,
+} from "../../view/travel.js";
 import { pileKey, type BoardFrame } from "./context.js";
 import { LossCalloutStrip } from "./loss-callout.js";
 import { TableChangeMotion } from "./table-change-motion.js";
@@ -201,6 +213,11 @@ export class BoardMotion {
    * cleared by `startTravels`.
    */
   #pendingMoves: readonly GameEvent[] = [];
+  /** The last command's events nothing else shows (`land`), and the villain phase's moves waiting for their beat. */
+  #untold: ReadonlySet<GameEvent> = new Set();
+  #waiting: readonly Extract<GameEvent, { type: "cardMoved" }>[] = [];
+  /** A command landed with the replay open and the rail has not spoken since: the table counts as behind. */
+  #awaitingRail = false;
   /**
    * Hand cards whose ghost has not landed yet, by when it does: their slot stays empty until then (`isArriving`), so a
    * drawn card is seen to come from the deck rather than to be there already. Set when the command lands, before the
@@ -213,6 +230,8 @@ export class BoardMotion {
   #wakeNow = false;
   /** Travels still in flight, with when each started — the same trick as beats, so a redraw mid-flight re-derives the ghost's position instead of losing it. */
   #travels: { readonly travel: Travel; readonly startedAt: number }[] = [];
+  /** The tallest a flying card of a loose table is: a hand card. */
+  #cardHeight = 0;
 
   /**
    * Full-table announcements ("SPIDER-MAN IS DOWN"), oldest first. Unlike a
@@ -455,6 +474,8 @@ export class BoardMotion {
   reset(): void {
     this.#beats = [];
     this.#pendingMoves = [];
+    this.#waiting = [];
+    this.#awaitingRail = false;
     this.#travels = [];
     this.#arriving.clear();
     this.#banners = [];
@@ -492,6 +513,8 @@ export class BoardMotion {
   seat(): void {
     this.#beats = [];
     this.#pendingMoves = [];
+    this.#waiting = [];
+    this.#awaitingRail = false;
     this.#travels = [];
     this.#arriving.clear();
     this.loose.reset();
@@ -850,6 +873,7 @@ export class BoardMotion {
         ),
     );
     this.#holdDrawnCards(events, now);
+    this.#untold = new Set(untold);
     this.queueMills(events);
 
     const transition = phaseTransitionFrom(events);
@@ -890,7 +914,9 @@ export class BoardMotion {
     }
 
     for (const exhaust of exhaustMotionsFrom(untold))
-      this.#exhaustMotions.set(exhaust.instanceId, { direction: exhaust.direction, startedAt: now });
+      // One that attacks is shown exhausted once it is home: a turn played while it is away would be over unseen.
+      if (!this.loose.tiltsHome(exhaust.instanceId))
+        this.#exhaustMotions.set(exhaust.instanceId, { direction: exhaust.direction, startedAt: now });
     for (const tick of hpTicksFrom(untold)) this.#hpTicks.set(tick.instanceId, { tick, startedAt: now });
     for (const id of defeatFlashesFrom(untold)) this.#defeatFlashes.set(id, now);
     for (const tick of threatTicksFrom(untold)) this.#threatTicks.set(tick.schemeInstanceId, { tick, startedAt: now });
@@ -900,6 +926,62 @@ export class BoardMotion {
   dropTravels(ids: ReadonlySet<InstanceId>): void {
     this.#pendingMoves = this.#pendingMoves.filter((event) => event.type !== "cardMoved" || !ids.has(event.instanceId));
     this.#travels = this.#travels.filter((entry) => !ids.has(entry.travel.instanceId));
+    this.#waiting = this.#waiting.filter((move) => !ids.has(move.instanceId));
+  }
+
+  /** Whether a villain phase's move still waits for its beat. */
+  get hasWaitingMoves(): boolean {
+    return this.#waiting.length > 0;
+  }
+
+  /** The phase was closed: what still waited is already where it lies. */
+  forgetWaitingMoves(): void {
+    this.#waiting = [];
+  }
+
+  /**
+   * The Board hears a command before the rail does, and draws while the rail still says it has caught up (a paused
+   * phase): until the rail's next word (`heardRail`) nothing of that command is shown to have happened.
+   */
+  awaitRail(): void {
+    this.#awaitingRail = true;
+  }
+
+  heardRail(): void {
+    this.#awaitingRail = false;
+  }
+
+  /** Whether a waiting move has happened on the table `zoneNow` reads, so it is worth a draw. */
+  hasDueMoves(zoneNow: (id: InstanceId) => ZoneId | null): boolean {
+    return releaseMoves(this.#waiting, zoneNow).due.length > 0;
+  }
+
+  /**
+   * The moves to fly on this draw. While the table is `behind` the engine, what the phase tells waits until the table
+   * drawn shows it (`zoneNow`, null while the table to hold is not up yet); once it has caught up, what waited flies.
+   */
+  #movesDue(table: { readonly zoneNow: ((id: InstanceId) => ZoneId | null) | null } | null): readonly GameEvent[] {
+    const behind = this.#awaitingRail ? { zoneNow: null } : table;
+    const pending = this.#pendingMoves;
+    this.#pendingMoves = [];
+    if (!behind && this.#waiting.length === 0) return pending;
+    const now: GameEvent[] = [];
+    for (const event of pending) {
+      if (event.type !== "cardMoved" || !behind || this.#untold.has(event)) now.push(event);
+      else {
+        this.#waiting = [...this.#waiting, event];
+        // Its hand slot is not held for a flight that is still to come.
+        if (this.#arriving.delete(event.instanceId)) this.#wakeNow = true;
+      }
+    }
+    const live = appSession().store.state.game;
+    const zoneNow = behind ? behind.zoneNow : live ? (id: InstanceId) => locateCard(live, id) : null;
+    if (!zoneNow) return now;
+    const { due, waiting } = releaseMoves(this.#waiting, zoneNow);
+    this.#waiting = behind ? waiting : [];
+    const at = this.#scene.time.now;
+    for (const move of due) if (move.to.kind === "hand") this.#arriving.set(move.instanceId, at);
+    return [...now, ...due];
   }
 
   /** The status pip/tag at `instanceId` for `status`, if it was just given and is still within its stamp window. */
@@ -1368,14 +1450,27 @@ export class BoardMotion {
    * pending — on every redraw the command didn't cause (resize, focus
    * movement, a tab switch).
    */
-  startTravels(previous: BoardFrame, current: BoardFrame, layout: BoardLayout): void {
+  startTravels(
+    previous: BoardFrame,
+    current: BoardFrame,
+    layout: BoardLayout,
+    {
+      replaying = false,
+      spotlit = () => false,
+      behind = null,
+    }: {
+      replaying?: boolean;
+      spotlit?: (instanceId: InstanceId) => boolean;
+      behind?: { readonly zoneNow: ((id: InstanceId) => ZoneId | null) | null } | null;
+    } = {},
+  ): void {
     // While the old table is still shown, what moved has nowhere new to land yet.
-    if (this.#pendingMoves.length === 0 || this.loose.holding) return;
+    if ((this.#pendingMoves.length === 0 && this.#waiting.length === 0) || this.loose.holding) return;
     // A card picked and discarded has a longer way of its own on a table of loose cards.
-    const events = this.#pendingMoves.filter(
+    const events = this.#movesDue(behind).filter(
       (event) => !(layout.looseCards && event.type === "cardMoved" && this.#tables.chosen.has(event.instanceId)),
     );
-    this.#pendingMoves = [];
+    if (events.length === 0) return;
 
     const perspectiveId = appSession().store.state.perspectiveId;
     if (perspectiveId === null) return;
@@ -1399,7 +1494,11 @@ export class BoardMotion {
     };
 
     const now = this.#scene.time.now;
-    const travels = travelsFrom(events, anchorBefore, anchorAfter, artOf);
+    const moves = travelsFrom(events, anchorBefore, anchorAfter, artOf);
+    const travels = layout.looseCards
+      ? looseTravels(events, moves, (id) => this.#lookOf(id), { seat: perspectiveId, replaying, spotlit })
+      : moves;
+    if (layout.looseCards) this.#cardHeight = layout.zones.hand?.height ?? 0;
     this.#travels.push(...travels.map((travel) => ({ travel, startedAt: now })));
     this.#lastWake = now;
     for (const travel of travels) {
@@ -1415,6 +1514,25 @@ export class BoardMotion {
     }
   }
 
+  /** What a moved card flies as on a table of loose cards, its pictures asked for now. */
+  #lookOf(instanceId: InstanceId): LooseLook {
+    const game = appSession().store.state.game;
+    const card = game ? cardOf(game, instanceId) : undefined;
+    const held = game ? getInstance(game, instanceId) : undefined;
+    const encounter = held?.ownerId === null || card?.type === "treachery" || card?.type === "minion";
+    const look: LooseLook = {
+      face: (game && artFor(card, faceOf(game, instanceId))) ?? null,
+      back: encounter ? CARD_BACKS.encounter : CARD_BACKS.player,
+      facedown: held?.facedownAs !== undefined,
+      encounter,
+      character: card?.type === "ally" || card?.type === "minion" || held?.facedownAs !== undefined,
+    };
+    const art = cardArt(this.#scene);
+    art.request(this.#scene, look.face);
+    art.request(this.#scene, look.back);
+    return look;
+  }
+
   /**
    * Floats each live beat off its anchor. A beat whose anchor is off screen —
    * a hidden phone tab, a card that has since left play — is simply not drawn;
@@ -1424,7 +1542,7 @@ export class BoardMotion {
     const scene = this.#scene;
     const now = scene.time.now;
     const reduced = appSession().settings.reducedMotion;
-    const lifetime = reduced ? motion.damageMs : motion.damageMs * 2.4;
+    const lifetime = reduced ? motion.damageMs : DEFEATED_BEAT_MS;
     this.#beats = this.#beats.filter((entry) => now - entry.startedAt < lifetime);
 
     this.#beats.forEach(({ beat, startedAt }, index) => {
@@ -1513,7 +1631,17 @@ export class BoardMotion {
     for (const { travel: planned, startedAt } of this.#travels) {
       // A draw is aimed at where its slot and its deck are *now*: the hand moves when the villain phase docks beside
       // the table, and a ghost flown to the slot's old place would land beside the card it carries.
-      const travel = planned.draw ? this.#retargeted(planned, live, perspectiveId) : planned;
+      let travel = planned.draw ? this.#retargeted(planned, live, perspectiveId) : planned;
+      // A card of a loose table flies card-sized, as itself or its back, and not at all until that has loaded.
+      let key: string | null = null;
+      if (travel.picture) {
+        const art = cardArt(scene);
+        const gone = art.isMissing(travel.picture.key);
+        key = art.request(scene, gone ? (travel.spare ?? travel.picture) : travel.picture);
+        if (!key) continue;
+        const size = (rect: Rect): Rect => cardSized(rect, this.#cardHeight || rect.height);
+        travel = { ...travel, from: size(travel.from), to: size(travel.to) };
+      }
       // Into a fanned hand, the ghost turns as it flies, to land as the card will lie.
       const tilt = travel.draw ? (live.handTurns.get(travel.instanceId)?.angle ?? 0) : 0;
       // A draw waits its turn in the line: its card is still on the deck, and its slot stays empty meanwhile.
@@ -1538,26 +1666,28 @@ export class BoardMotion {
       // A facedown deal is the encounter card back, whatever the card turned out to be.
       const backArt = travel.facedown ? CARD_BACKS.encounter : CARD_BACKS.player;
       const backKey = (travel.draw || travel.facedown) && this.#scene.textures.exists(backArt.key) ? backArt.key : null;
-      const image =
-        (backKey ?? travel.art?.key)
-          ? drawArt(
-              scene,
-              (backKey ?? travel.art?.key)!,
-              { x: -halfW, y: -halfH, width: travel.from.width, height: travel.from.height },
-              { fit: "cover" },
-            )
-          : null;
-      const ghost = scene.add.graphics();
-      if (!image)
+      if (!travel.picture) key = backKey ?? travel.art?.key ?? null;
+      const image = key
+        ? drawArt(
+            scene,
+            key,
+            { x: -halfW, y: -halfH, width: travel.from.width, height: travel.from.height },
+            { fit: "cover" },
+          )
+        : null;
+      if (travel.picture && !image) continue;
+      // Classic's flight is a ringed card, or a plain box; a loose card is only itself.
+      const ghost = travel.picture ? null : scene.add.graphics();
+      if (ghost && !image)
         ghost
           .fillStyle(surface.parchment.hex, travel.draw || travel.facedown ? 1 : 0.55)
           .fillRect(-halfW, -halfH, travel.from.width, travel.from.height);
-      ghost.lineStyle(3, accent.heroRed.hex, 0.85).strokeRect(-halfW, -halfH, travel.from.width, travel.from.height);
+      ghost?.lineStyle(3, accent.heroRed.hex, 0.85).strokeRect(-halfW, -halfH, travel.from.width, travel.from.height);
 
       const container = scene.add.container(
         lerp(fromCenter.x, toCenter.x, progress),
         lerp(fromCenter.y, toCenter.y, progress),
-        [...(image ? [image] : []), ghost],
+        [...(image ? [image] : []), ...(ghost ? [ghost] : [])],
       );
       container.setScale(lerp(1, scaleTo.x, progress), lerp(1, scaleTo.y, progress));
       container.setDepth(900).setAngle(lerp(0, tilt, progress));

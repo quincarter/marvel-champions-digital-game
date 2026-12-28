@@ -17,8 +17,10 @@ export function bindPile(
 ): void {
   const { scene } = ctx;
   const { kind, count, instanceId, siblings, pileTitle, areaName } = pile;
+  // A loose table flies a stone out of its deck's box.
+  if (kind === "scenarioDeck" && ctx.looseCards) ctx.frame.pileRects.set(pileKey(kind, undefined, pile.deck), box);
   // A card revealed from the deck or discarded to the pile travels from or to this box. A scenario area or deck is not
-  // a travel anchor yet: no printed effect moves a card there with a motion this app plays.
+  // any other travel's anchor yet: no printed effect moves a card there with a motion this app plays.
   if (kind === "encounterDeck" || kind === "encounterDiscard" || kind === "victoryDisplay")
     ctx.frame.pileRects.set(pileKey(kind), box);
   if (kind === "victoryDisplay") ctx.frame.focusRects.set(focusKey({ kind: "victoryDisplay" }), box);

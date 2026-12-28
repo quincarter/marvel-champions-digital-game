@@ -17,6 +17,7 @@ vi.mock("./loose/motion.js", () => ({
     unplayed = () => undefined as void;
     skipped = () => undefined as void;
     struckDelay = () => loose.struckDelay;
+    tiltsHome = (id: string) => id === "attacker";
     constructor() {
       Object.assign(loose, {
         skipped: () => this.skipped(),
@@ -53,6 +54,7 @@ vi.mock("../../ui/card-frame.js", () => ({ fillCardShape: () => undefined, strok
 
 const hit = [
   { type: "cardExhausted", instanceId: "ally" },
+  { type: "cardExhausted", instanceId: "attacker" },
   { type: "damageDealt", sourceInstanceId: "ally", targetInstanceId: "minion", amount: 2 },
 ] as unknown as GameEvent[];
 const game = { players: [], instances: {} } as unknown as GameState;
@@ -80,6 +82,13 @@ describe("what waits for a card's hit", () => {
     clock.now = 5000;
     // Started at 1100, not at the 1820 it was first set for: over by now either way.
     expect(motion.hpTick("minion" as never)).toBeNull();
+  });
+
+  it("plays no exhaust turn for an attacker, which the table shows exhausted once its copy is home", () => {
+    const { clock, motion } = landed();
+    clock.now = 1100;
+    loose.release();
+    expect(motion.exhaustMotion("attacker" as never)).toBeNull();
   });
 
   it("never plays once it is cut short", () => {

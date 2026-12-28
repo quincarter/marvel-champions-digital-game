@@ -27,6 +27,7 @@ vi.mock("./motion-picture.js", () => ({
         picture: () => true,
         release: () => (say("release"), true),
         land: () => undefined,
+        refresh: () => undefined,
         destroy: () => say("destroy"),
       };
     },
@@ -87,6 +88,7 @@ const frame = {
   pileRects: new Map(),
   sideShapes: new Map(),
   characterCards: new Map(),
+  cardArt: new Map(),
 } as unknown as BoardFrame;
 
 /** Anything a draw asks of the scene: every method returns the same object. */

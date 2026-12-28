@@ -9,6 +9,7 @@
  * with no WebGL, has the Board draw the held table (`heldModel`) and build again at its moments. Nothing here is
  * interactive: the next press ends it with everything in place, and still does what it was pressed for.
  */
+import { CardLift, cardSlot, type Slot } from "../card-lift.js";
 import Phaser from "phaser";
 import {
   cardOf,
@@ -70,6 +71,7 @@ import { clampedProgress, cubicBezier, lerp } from "../../../view/motion-math.js
 import { fitsPictures } from "../../../view/motion-picture-rules.js";
 import { handArrivalsFrom } from "../../../view/travel.js";
 import { closingBoxes } from "./closing-boxes.js";
+import { STONE_DECK } from "../../../view/loose-campaign-changes.js";
 import { holdRenderCheck } from "../../../ui/idle-render.js";
 import { ownTween } from "../../../ui/bound-tween.js";
 import { keepDiscardPile } from "../../../view/held-piles.js";
@@ -80,8 +82,11 @@ import { drawCampaign } from "./motion-campaign.js";
 import { isHitSound, NOTHING_OPEN, shareSounds, type MotionCue, type OpenSounds } from "../../../view/motion-sounds.js";
 import type { SoundEffect } from "../../../view/sound-effects.js";
 import { MotionPictures, type PileUntil } from "./motion-picture.js";
-import { drawSpecial, type CardLook, type SpecialDraw } from "./motion-special.js";
+import { drawSpecial, type CardLook, type Jolted, type SpecialDraw } from "./motion-special.js";
 import { struckFlash, struckFlashAlpha, struckShakeX } from "./struck.js";
+
+/** A part of the motion that is put back by hand, with no tween of its own to remove. */
+const NO_TWEEN = { remove: () => undefined };
 
 /** What the Board last drew, as a command lands on it. */
 export interface LooseLanding {
@@ -202,6 +207,12 @@ export class LooseMotion {
   #formFactor: FormFactor = "desktop";
   /** The seat whose table it landed on. */
   #seat: PlayerId | null = null;
+  /** How far from its place in the fan each hand card still is, as the hand closes. */
+  readonly #slid = new WeakMap<object, { x: number; y: number; angle: number }>();
+  /** The drawn cards this motion holds off the table. */
+  readonly #lift = new CardLift();
+  /** Where a drawn piece of the table stood before the motion swelled it. */
+  readonly #rest = new WeakMap<object, { x: number; y: number; sx: number; sy: number }>();
   /** What this draw put up, each placed from the plan's clock. */
   #placers: ((at: number) => void)[] = [];
   #objects: Phaser.GameObjects.GameObject[] = [];
@@ -336,6 +347,18 @@ export class LooseMotion {
     return burst?.kind === "burst" ? Math.max(0, burst.start - plan!.releaseAt) : 0;
   }
 
+  /** Cards on their way to their place: what counts them waits until they land. */
+  airborne(): ReadonlySet<InstanceId> {
+    const at = this.#clock.at;
+    const acts = this.#still ? [] : (this.#plan?.acts ?? []);
+    return new Set(acts.flatMap((act) => (act.kind === "arrive" && at < act.land ? [act.card] : [])));
+  }
+
+  /** True for a card this motion brings home upright before the table shows it exhausted: no turn is played for it. */
+  tiltsHome(id: InstanceId): boolean {
+    return this.#plan?.acts.some((act) => act.kind === "lunge" && act.card === id && act.rest !== undefined) ?? false;
+  }
+
   /** True for a card this motion has taken out of the hand: its place there stays empty until it has landed. */
   hidesInHand(id: InstanceId): boolean {
     if (this.#plan === null || this.#still || !this.#plan.leftHand.has(id)) return false;
@@ -406,7 +429,7 @@ export class LooseMotion {
     this.#start(plan, game, stale ? { ...landing, model: null, game: null } : landing, landing);
     this.#picture(plan, events);
     const piles = [null, "victory" as const, ...game.players.map((p) => p.playerId)];
-    const lands = plan.acts.flatMap((act) => (act.kind === "travel" ? [act.land] : []));
+    const lands = plan.acts.flatMap((act) => (act.kind === "travel" || act.kind === "arrive" ? [act.land] : []));
     this.#moments = [plan.releaseAt, ...lands, ...piles.map((pile) => pileLandsAt(plan, pile))]
       .filter((at) => at > 0)
       .sort((a, b) => a - b);
@@ -428,8 +451,11 @@ export class LooseMotion {
     this.#drop();
     this.#step = true;
     this.#start(plan, game, { ...landing, model: null }, landing);
+    this.#moments = plan.acts.flatMap((act) => (act.kind === "arrive" ? [act.land] : [])).sort((a, b) => a - b);
     // A card it lands was heard as its command landed, unless it was in play all along, as a captive or in a cell.
-    const freed = changes.some((change) => change.kind === "freed" || change.kind === "cell");
+    const freed = changes.some(
+      (change) => change.kind === "freed" || change.kind === "cell" || change.kind === "captured",
+    );
     if (!freed) this.#muted = new Set(["card-lands"]);
     // A step keeps to the phase's own time, which its delay was measured on.
     this.#clock = new MotionClock(Number.POSITIVE_INFINITY, this.#scene.time.now);
@@ -638,6 +664,7 @@ export class LooseMotion {
   }
 
   #clearDrawn(): void {
+    this.#lift.clear();
     for (const object of this.#objects) object.destroy();
     this.#objects = [];
     this.#placers = [];
@@ -681,6 +708,7 @@ export class LooseMotion {
       else if (!this.#released && !this.#pictures!.picture()) this.#dropPictures();
       this.#pictures?.land(at);
       for (const place of this.#placers) place(at);
+      this.#pictures?.refresh();
       return;
     }
     for (const place of this.#placers) place(at);
@@ -788,6 +816,8 @@ export class LooseMotion {
       const ids = [act.card];
       if (act.kind === "arrive" && typeof act.from === "object" && "under" in act.from) ids.push(act.from.under);
       if (act.kind === "glide") ids.push(act.from);
+      if (act.kind === "activate") ids.push(act.old);
+      if (act.kind === "capture") ids.push(act.on);
       for (const id of ids) {
         const rect =
           frame.handTurns.get(id)?.rect ??
@@ -850,7 +880,11 @@ export class LooseMotion {
     }
     if (building) {
       const seen = this.#seen!;
-      this.#pictures!.cover(this.#table, seen, frame);
+      // The drawn cards that move: the picture is taken again as they are lifted off and set back.
+      const movers = plan.acts.flatMap((act) =>
+        "card" in act ? (frame.cardArt?.get(act.card as InstanceId) ?? []) : [],
+      );
+      this.#pictures!.cover(this.#table, seen, frame, movers);
       this.#stage = "showing";
       this.#arrange(seen, this.#window);
       // The new table is the one a later step of this motion reads.
@@ -880,7 +914,9 @@ export class LooseMotion {
       const now = frame.handTurns.get(id);
       if (!was || !now || plan.leftHand.has(id)) continue;
       const dx = centerOf(was.rect).x - centerOf(now.rect).x;
-      const dy = centerOf(was.rect).y - centerOf(now.rect).y;
+      const fell = centerOf(was.rect).y - centerOf(now.rect).y;
+      // A row that has moved since (the villain phase's panel came up under it) takes its cards: only the gap closes.
+      const dy = Math.abs((was.row ?? 0) - (now.row ?? 0)) > now.rect.height / 10 ? 0 : fell;
       const turn = was.angle - now.angle;
       if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(turn) < 0.5) continue;
       // By the ms since the cards landed: below zero it still waits, where it stood.
@@ -889,6 +925,7 @@ export class LooseMotion {
         // Where the fan has it now, which the mouse may have changed since the draw.
         const fan = frame.handTurns.get(id) ?? now;
         const at = centerOf(fan.rect);
+        this.#slid.set(box, { x: dx * left, y: dy * left, angle: turn * left });
         box
           .setPosition(at.x - (box.parentContainer?.x ?? 0) + dx * left, at.y + dy * left)
           .setAngle(fan.angle + turn * left);
@@ -896,6 +933,7 @@ export class LooseMotion {
       const done = (): void => {
         place(HAND_CLOSE_MS);
         closingBoxes.delete(box);
+        this.#slid.delete(box);
       };
       this.#scene.tweens.killTweensOf(box);
       closingBoxes.add(box);
@@ -931,10 +969,11 @@ export class LooseMotion {
       scene: this.#scene,
       window: this.#window ?? { x: 0, y: 0, ...this.#scene.scale.gameSize },
       still,
+      phone: isPhoneBar(this.#formFactor),
       seat: this.#landing?.model?.perspectiveId ?? null,
       card: (id, rect, look) => this.#card(id, rect, look),
       add: (object) => this.#add(object),
-      slot: (id, rect) => this.#slot(id, rect, 1),
+      slot: (id) => this.#slot(id),
       place: (run) => this.#placers.push(run),
       rect: (place) => this.#placeRect(place),
       side: (id) => {
@@ -943,10 +982,12 @@ export class LooseMotion {
         const spot = frame.characterCards.get(id);
         return {
           picture: frame.sidePictures.get(id) ?? null,
+          shape: frame.sideShapes.get(id)!,
           card: spot?.mode === "shown" ? spot.rest : null,
         };
       },
       near: (middle, but) => this.#near(middle, but),
+      powers: () => this.#powers(),
       name: (id) => this.#faceName(id),
     };
   }
@@ -1002,14 +1043,34 @@ export class LooseMotion {
     );
   }
 
-  /** The nearest few cards lying on the table round `middle`, the hand apart. */
-  #near(middle: Point, but: InstanceId): { id: InstanceId; rect: Rect }[] {
+  #powers(): ((size: number) => void)[] {
+    return (this.#frame?.powerArt ?? []).map(({ rect, objects }) => {
+      const middle = centerOf(rect);
+      const swell = (size: number): void => {
+        for (const object of objects) {
+          const drawn = object as Phaser.GameObjects.Image;
+          if (!drawn.scene) continue;
+          // Where it was drawn, read once: a second arrangement finds it mid-jump.
+          let rest = this.#rest.get(drawn);
+          if (!rest) this.#rest.set(drawn, (rest = { x: drawn.x, y: drawn.y, sx: drawn.scaleX, sy: drawn.scaleY }));
+          drawn
+            .setPosition(middle.x + (rest.x - middle.x) * size, middle.y + (rest.y - middle.y) * size)
+            .setScale(rest.sx * size, rest.sy * size);
+        }
+      };
+      this.keep(NO_TWEEN, () => swell(1));
+      return swell;
+    });
+  }
+
+  /** Every card lying on the table round `middle` and in the hand, the near ones first. */
+  #near(middle: Point, but: InstanceId): Jolted[] {
     const frame = this.#frame;
     const game = this.#game;
     if (!frame || !game) return [];
     const own = new Set([but, ...(getInstance(game, but)?.attachments ?? [])]);
     const far = (rect: Rect): number => Math.hypot(centerOf(rect).x - middle.x, centerOf(rect).y - middle.y);
-    return [...frame.hitRects]
+    const lying = [...frame.hitRects]
       .filter(
         // Only what lies as a whole card, upright or a scheme on its side: a copy of a tile would not look like it.
         ([id, rect]) =>
@@ -1019,9 +1080,24 @@ export class LooseMotion {
           rect.height >= 60 &&
           (isCard(rect) || (rect.width > rect.height && isScheme(cardOf(game, id)?.type))),
       )
-      .map(([id, rect]) => ({ id, rect }))
-      .sort((a, b) => far(a.rect) - far(b.rect))
-      .slice(0, 6);
+      .map(([id, rect]): Jolted => ({ id, rect }));
+    const held = [...(frame.handBoxes ?? [])].flatMap(([id, box]): Jolted[] => {
+      const turned = frame.handTurns.get(id);
+      if (!turned) return [];
+      const inHand = (lift: number, turn: number): void => {
+        // Where the fan has it now, which the mouse may have changed since the draw.
+        const fan = frame.handTurns.get(id) ?? turned;
+        const at = centerOf(fan.rect);
+        // On top of where closing the hand has it just now.
+        const off = this.#slid.get(box);
+        box
+          .setPosition(at.x - (box.parentContainer?.x ?? 0) + (off?.x ?? 0), at.y + (off?.y ?? 0) - lift)
+          .setAngle(fan.angle + (off?.angle ?? 0) + turn);
+      };
+      this.keep(NO_TWEEN, () => inHand(0, 0));
+      return [{ id, rect: turned.rect, inHand }];
+    });
+    return [...lying, ...held].sort((a, b) => far(a.rect) - far(b.rect));
   }
 
   #add<T extends Phaser.GameObjects.GameObject>(object: T): T {
@@ -1048,7 +1124,9 @@ export class LooseMotion {
                 ? pileKey("dealt", pile.dealtTo)
                 : pile === "deck"
                   ? pileKey("deck", this.#seat ?? undefined)
-                  : pileKey(pile),
+                  : pile === "scenarioDeck"
+                    ? pileKey(pile, undefined, STONE_DECK)
+                    : pileKey(pile),
             ) ?? null,
         },
         act,
@@ -1078,7 +1156,7 @@ export class LooseMotion {
     if (act.kind === "defeat") {
       if (!from) return;
       // Over its old place while the held table still draws it there.
-      const slot = this.#slot(act.card, from);
+      const slot = this.#slot(act.card);
       const card = this.#card(act.card, from);
       const pile = this.#pile(act.victory ? "victory" : act.playerId);
       const rest = centerOf(from);
@@ -1086,7 +1164,10 @@ export class LooseMotion {
       const blow = this.#plan!.acts.find(
         (each) => each.kind === "burst" && each.tone === "damage" && each.target === act.card,
       );
-      const flash = !still && blow?.kind === "burst" ? this.#add(struckFlash(this.#scene, from).setDepth(911)) : null;
+      // The flash is the copy's shape: a picture tile's box round it would show as a pale block on the mat.
+      const size = this.#copySize(act.card, from, this.#game!);
+      const over = { x: rest.x - size.width / 2, y: rest.y - size.height / 2, width: size.width, height: size.height };
+      const flash = !still && blow?.kind === "burst" ? this.#add(struckFlash(this.#scene, over).setDepth(911)) : null;
       const phone = isPhoneBar(this.#formFactor);
       this.#placers.push((now) => {
         const struck = blow?.kind === "burst" ? now - blow.start : -1;
@@ -1179,14 +1260,12 @@ export class LooseMotion {
     });
   }
 
-  /** The place a card has left, as an empty one on the table. */
-  #slot(id: InstanceId, rect: Rect, alpha = 0.72): Phaser.GameObjects.Graphics {
-    const slot = this.#add(this.#scene.add.graphics().setDepth(900));
-    // A character with a whole side of the table lies on no place there, but for their card where it stands on it: the
-    // picture stays while the copy moves.
-    if (!this.#frame?.sideShapes.has(id) || this.#frame.characterCards.get(id)?.rest === rect)
-      fillCardShape(slot.fillStyle(surface.ink.hex, alpha), rect);
-    return slot;
+  /** The place a card has left: the card and all that is on it come off the table, and the mat shows. */
+  #slot(id: InstanceId): Slot {
+    const frame = this.#frame;
+    // Reduced motion flies nothing, so nothing is taken off.
+    const parts = (): readonly Phaser.GameObjects.GameObject[] => (this.#still ? [] : (frame?.cardArt?.get(id) ?? []));
+    return cardSlot(this.#lift, parts).setVisible(true);
   }
 
   #lunge(act: Extract<MotionAct, { kind: "lunge" }>, place: Rect, target: Rect): void {
@@ -1197,7 +1276,7 @@ export class LooseMotion {
     const rest = centerOf(from);
     const goal = centerOf(target);
     const color = TONE[act.tone];
-    const slot = spot ? null : this.#slot(act.card, from);
+    const slot = this.#slot(act.card);
     const aim = this.#add(scene.add.graphics().setDepth(905));
     const changes = this.#plan!.acts.some((each) => each.kind === "form" && each.card === act.card);
     const make = () => this.#card(act.card, from, changes ? "before" : undefined);
@@ -1224,8 +1303,8 @@ export class LooseMotion {
     const poses = lungePoses(aimed);
     const underAt = tucked ? lerp(backAt, act.end, 0.55) : act.end;
     this.#placers.push((now) => {
-      const on = now >= act.start && now < act.end;
-      slot?.setVisible(on);
+      const on = now >= act.start && now < act.end + (act.rest ?? 0);
+      slot.setVisible(on);
       card?.setVisible(on);
       aim.clear();
       if (!on) return void flight?.place(rest, 1, false);
@@ -1337,6 +1416,18 @@ export class LooseMotion {
     return this.#add(scene.add.container(0, 0, parts));
   }
 
+  /** How big the copy of a card lying in `rect` is made. */
+  #copySize(instanceId: InstanceId, rect: Rect, shown: GameState): { width: number; height: number } {
+    const game = this.#game!;
+    const card = cardOf(game, instanceId);
+    // A scheme lying on its side is copied as it lies, told by the face the copy wears: not by what it turns into.
+    const sideways = rect.width > rect.height && isScheme((cardOf(shown, instanceId) ?? card)?.type);
+    const mayFillSide =
+      card?.type === "villain" || game.players.some((player) => player.identity.instanceId === instanceId);
+    const height = sideways ? rect.height : Math.max(MIN_CARD_H, mayFillSide ? sideCardHeight(rect) : rect.height);
+    return { width: sideways ? rect.width : height * CARD_ASPECT, height };
+  }
+
   /** `instanceId` as a card of its own, the size of `rect`'s card, centered on its container. */
   #card(instanceId: InstanceId, rect: Rect, look?: CardLook): Phaser.GameObjects.Container {
     const scene = this.#scene;
@@ -1347,12 +1438,7 @@ export class LooseMotion {
     let shown = before && getInstance(before, instanceId)?.facedownAs ? before : game;
     if (look === "before") shown = before ?? game;
     else if (look === "after") shown = game;
-    // A scheme lying on its side is copied as it lies, told by the face the copy wears: not by what it turns into.
-    const sideways = rect.width > rect.height && isScheme((cardOf(shown, instanceId) ?? card)?.type);
-    const mayFillSide =
-      card?.type === "villain" || game.players.some((player) => player.identity.instanceId === instanceId);
-    const height = sideways ? rect.height : Math.max(MIN_CARD_H, mayFillSide ? sideCardHeight(rect) : rect.height);
-    const width = sideways ? rect.width : height * CARD_ASPECT;
+    const { width, height } = this.#copySize(instanceId, rect, shown);
     const local: Rect = { x: -width / 2, y: -height / 2, width, height };
     const shadow = scene.add.graphics();
     fillCardShape(shadow.fillStyle(surface.ink.hex, 0.4), { ...local, x: local.x + 8, y: local.y + 10 });

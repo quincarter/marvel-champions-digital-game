@@ -1,6 +1,4 @@
 import type Phaser from "phaser";
-import { surface } from "../../../tokens.js";
-import { fillCardShape } from "../../../ui/card-frame.js";
 import { setMask } from "../../../ui/rex.js";
 import type { CardSpot } from "../../../view/character-card.js";
 
@@ -22,9 +20,6 @@ export function characterCardFlight(
   make: () => Phaser.GameObjects.Container,
   add: <T extends Phaser.GameObjects.GameObject>(object: T) => T,
 ): CardFlight {
-  // Its place stands dark while it is away: all of a shown card's, the edge of a tucked one's.
-  const slot = add(scene.add.graphics().setDepth(900));
-  fillCardShape(slot.fillStyle(surface.ink.hex, 0.72), spot.edge ?? spot.rest);
   let under: Phaser.GameObjects.Container | null = null;
   if (spot.beyond) {
     const mask = add(scene.make.graphics({}, false));
@@ -35,7 +30,6 @@ export function characterCardFlight(
   const card = make();
   return {
     place(at, scale, visible, sliding = false, angle = 0) {
-      slot.setVisible(visible);
       const masked = sliding && under !== null;
       under?.setVisible(visible && masked).setPosition(at.x, at.y);
       card

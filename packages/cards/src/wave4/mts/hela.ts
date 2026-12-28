@@ -8,6 +8,7 @@ import {
   defineAbilities,
   discard,
   each,
+  engagesFirstPlayer,
   eachPlayer,
   encounterCards,
   encounterSetAside,
@@ -99,12 +100,8 @@ import {
  * **The side-scheme chain (21140–21142) reveals its own next links "the first player reveals … and puts them into
  * play"**: `revealCard(chosen(...), firstPlayer)` for each, which (docs/phase7-wave4.md §3.8's own
  * `enterPlayOnReveal`, `reveal.ts`) engages a revealed minion with *the revealing player* — always `firstPlayer`
- * here, by construction. That is exactly Garm/Skurge/Nidhogg's own printed "X engages the first player"
- * (21143/21144/21145's own `-constant` refs): since these three minions only ever enter play through this
- * scenario's own always-first-player reveals (setup, for Garm; the chained side-scheme defeats, for Skurge and
- * Nidhogg), the printed sentence is already true by construction and needs no override rule —
- * `coveredByEngineRule()`, the same "no ability needed" precedent `wave2/trors/red-skull.ts`'s New World Hydra
- * constant already uses for a similarly-subsumed sentence.
+ * here. Garm, Skurge and Nidhogg's own "X engages the first player" (21143/21144/21145) is a constant that also moves
+ * them when the first player token passes (`engagesFirstPlayer`; FFG's answer on Garm is quoted on the rule).
  *
  * **Expert mode** plays the separate expert villain card, 21137a, which `MTS_SCENARIOS`' `hela.expertVillains` names
  * (MC21 p. 20: "Villain deck Hela A (Hela B instead for expert mode)"; the Escape the Museum Collector shape).
@@ -192,7 +189,7 @@ const ODIN_KING_CONSTANT_2 = constant(
 // Side schemes (21140-21142)
 // ---------------------------------------------------------------------------
 
-/** Gnipahellir (21140) — "When Defeated: The first player reveals Gjallerbru and Skurg, and puts them into play.
+/** Gnipahellir (21140) — "When Defeated: The first player reveals Gjallerbru and Skurge, and puts them into play.
  * Deal each other player 1 facedown encounter card." */
 const GNIPAHELLIR_WHEN_DEFEATED = whenDefeated(
   selectCards("gjallerbru", encounterSetAside({ name: "Gjallerbru" })),
@@ -221,9 +218,6 @@ const GJALLERBRU_WHEN_DEFEATED = whenDefeated(
 // Minions (21143-21145)
 // ---------------------------------------------------------------------------
 
-/** "Garm engages the first player." (21143) — covered by construction (module docblock): Garm only ever enters
- * play via this scenario's own always-first-player reveal (setup). */
-const ENGAGES_FIRST_PLAYER_BY_CONSTRUCTION = () => coveredByEngineRule();
 /** "Threat cannot be removed from Gnipahellir." (21143). */
 const THREAT_CANNOT_BE_REMOVED_FROM_GNIPAHELLIR = constant(
   rule({ kind: "threatCannotBeRemoved", target: query("sideScheme", { name: "Gnipahellir" }) }),
@@ -350,12 +344,12 @@ export const HELA = defineAbilities({
   "21142.when-defeated": GJALLERBRU_WHEN_DEFEATED,
 
   // Minions.
-  "21143.garm-constant": ENGAGES_FIRST_PLAYER_BY_CONSTRUCTION(),
+  "21143.garm-constant": constant(engagesFirstPlayer()),
   "21143.garm-constant-2": THREAT_CANNOT_BE_REMOVED_FROM_GNIPAHELLIR,
-  "21144.skurge-constant": ENGAGES_FIRST_PLAYER_BY_CONSTRUCTION(),
+  "21144.skurge-constant": constant(engagesFirstPlayer()),
   "21144.skurge-constant-2": SKURGE_GAINS_PIERCING,
   "21144.skurge-constant-3": THREAT_CANNOT_BE_REMOVED_FROM_GJALLERBRU,
-  "21145.nidhogg-constant": ENGAGES_FIRST_PLAYER_BY_CONSTRUCTION(),
+  "21145.nidhogg-constant": constant(engagesFirstPlayer()),
   "21145.nidhogg-constant-2": NIDHOGG_GAINS_OVERKILL,
   "21145.nidhogg-constant-3": THREAT_CANNOT_BE_REMOVED_FROM_HALL_OF_NASTROND,
 

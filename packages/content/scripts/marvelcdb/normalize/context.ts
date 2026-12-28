@@ -279,7 +279,7 @@ export function baseFields(
     ...(p.cardBack ? { cardBack: p.cardBack } : {}),
     ...(p.definedCounterTypes ? { definedCounterTypes: p.definedCounterTypes } : {}),
     ...(p.errata ? { errata: errataStatus(p.errata) } : {}),
-    ...(p.amplifyIcons !== undefined ? { amplifyIcons: p.amplifyIcons } : amplifyIconsField(p.raw)),
+    ...amplifyIconsField(p.amplifyIcons !== undefined ? { ...p.raw, scheme_amplify: p.amplifyIcons } : p.raw),
     ...schemeIconsField(p.raw),
   };
 }

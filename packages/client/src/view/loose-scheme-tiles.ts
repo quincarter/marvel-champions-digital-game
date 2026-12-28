@@ -206,6 +206,7 @@ export function schemeTileLines(
       lines.push({ ...short, full: { ...short, text: long, ...stripSize(long) } });
     }
   }
+  if (scheme.crisisNote) text(scheme.crisisNote, RANK.urgent);
   for (const note of scheme.areaNotes ?? [])
     lines.push({
       kind: "note",

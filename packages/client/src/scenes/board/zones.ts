@@ -3,6 +3,7 @@
  * area and the other heroes' seats. The game log is `log.ts`.
  */
 
+import { ownArt } from "./card-lift.js";
 import { shownName } from "../../view/shown-name.js";
 import { shownCounterName } from "../../view/grid-space-name.js";
 import { t, tPlural } from "../../i18n/translate.js";
@@ -910,7 +911,7 @@ const chipStripe = (counter: EnvironmentCounter): number => (counter.danger ? ac
 const chipStripeWidth = (counter: EnvironmentCounter): number => (counter.danger ? 5 : 3);
 
 /** Loose cards draw the card in its language, so its title is too. */
-const environmentTitle = (ctx: BoardDrawContext, environment: EnvironmentPanel): string =>
+export const environmentTitle = (ctx: BoardDrawContext, environment: EnvironmentPanel): string =>
   ctx.looseCards
     ? shownName(appSession().store.state.game, environment.instanceId, environment.name)
     : environment.name;
@@ -1829,6 +1830,7 @@ export function drawFormCards(
     const front = index === 0;
     // Folded, the cards behind are dimmed edges; they brighten as they fan out.
     const dim = front ? 1 : ink.secondary + (1 - ink.secondary) * fan.t;
+    const from = scene.children.list.length;
     const frame = scene.add.graphics();
     fillCardShape(frame.fillStyle(surface.ink.hex, 1), rect, 1);
     fillCardShape(frame.fillStyle(surface.paper.hex, 1), rect);
@@ -1844,7 +1846,10 @@ export function drawFormCards(
         .setOrigin(0.5);
       fitText(name, rect.width - 4, typeRole.label.size);
     }
-    if (!front && !fan.open) continue;
+    if (!front && !fan.open) {
+      ownArt(ctx.frame, scene, card.instanceId, from);
+      continue;
+    }
     const foot = { x: rect.x, y: rect.y + rect.height - 16, width: rect.width, height: 16 };
     if (isSet && card.active) {
       const ring = scene.add.graphics();
@@ -1857,6 +1862,7 @@ export function drawFormCards(
     if (card.tokens && rect.height >= 60) {
       drawFootStrip(scene, { x: rect.x, y: rect.y, width: rect.width, height: 16 }, card.tokens, "threat", 1);
     }
+    ownArt(ctx.frame, scene, card.instanceId, from);
   }
   const ids = cards.map((card) => card.instanceId);
   if (fan.open) {

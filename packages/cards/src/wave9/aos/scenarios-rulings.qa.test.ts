@@ -48,7 +48,7 @@ import { driveEventsPicking, encounterCardInVillainArea, withForm } from "../../
 import { WAVE8_ABILITIES } from "../../wave8/index.js";
 import { WAVE9_CARDS } from "../cards.js";
 import { wave9Scenario, wave9StarterDeckSetup } from "../setup.js";
-import { codeOf, inPlayCard, piles, revealedCodes, stunWith, types } from "../testing.js";
+import { codeOf, heroicStrike, inPlayCard, piles, revealedCodes, stunWith, types } from "../testing.js";
 import { AOS_BUILTIN_PACK } from "./pack.js";
 
 vi.setConfig({ testTimeout: 180_000 });
@@ -717,10 +717,19 @@ describe("M.O.D.O.K., retaliate and a damage-proof M.O.D.O.K. (RRG 1.8 'Retaliat
   // "After a character with the retaliate X keyword is attacked, deal X damage to the attacker." The keyword does not ask
   // that the attack dealt damage.
 
-  it("with Hostage Situation in play (M.O.D.O.K. cannot take damage) an attack on him still draws retaliate 1", () => {
+  // RRG v1.8 p. 43 "Target" and FFG ruling March 19, 2026 - Ruling 2: a target that cannot take damage is not valid for
+  // an ability or basic attack whose only effect on it is damage.
+  it("with Hostage Situation in play (M.O.D.O.K. cannot take damage) a basic attack cannot target him", () => {
     let t = open("modok", [SPIDER_MAN], { cleared: true });
     t = withState(t, encounterCardInVillainArea(t.state, HOSTAGE_SITUATION, 3).state);
-    const r = run(t.state, {}, basicAttack(t.state, t.villain));
+    expect(applyCommand(t.state, basicAttack(t.state, t.villain), DEPS).ok).toBe(false);
+  });
+
+  it("an attack that also stuns him may target him: no damage, and it still draws retaliate 1", () => {
+    let t = open("modok", [SPIDER_MAN], { cleared: true });
+    t = withState(t, encounterCardInVillainArea(t.state, HOSTAGE_SITUATION, 3).state);
+    const r = heroicStrike(DEPS, t.state, t.villain);
+    expect(inst(r.state, t.villain).statuses.stunned).toBe(1);
     expect(damageOf(r.state, t.villain)).toBe(0);
     expect(damageOf(r.state, identityOf(r.state))).toBe(1);
   });

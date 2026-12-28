@@ -6,6 +6,7 @@
  * later step's motion plays over the end of the one before. Nothing here is interactive or waits to be waited on: any
  * press ends it all with everything in place, and still does what it was pressed for.
  */
+import { CardLift, cardSlot, type Slot } from "../card-lift.js";
 import Phaser from "phaser";
 import { cardOf, getInstance, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { artFor, CARD_BACKS, type ArtSource } from "../../../art/art-source.js";
@@ -19,10 +20,11 @@ import type { AnimationSound } from "../../../view/animation-sounds.js";
 import { faceOf, type BoardModel } from "../../../view/board-model.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import { sideCardHeight } from "../../../view/loose-motion.js";
+import { cardSized } from "../../../view/travel.js";
 import { slidOut, type CardSpot } from "../../../view/character-card.js";
 import { characterCardFlight } from "./character-card-flight.js";
 import { TILT_ANGLE, TILT_FIT, TILT_SHADE } from "../character-panel.js";
-import { struckFlash, struckFlashAlpha, struckShakeX, STRUCK_SHAKE_MS } from "./struck.js";
+import { struckFlash, struckFlashAlpha, struckShakeX } from "./struck.js";
 import {
   afterStrike,
   BOOST_FLY_MS,
@@ -125,6 +127,14 @@ function aimLine(g: Phaser.GameObjects.Graphics, from: Point, to: Point, at: num
   }
 }
 
+type Shaken = Phaser.GameObjects.GameObject & { x: number; parentContainer?: Shaken | null };
+
+const outermost = (object: Phaser.GameObjects.GameObject): Shaken => {
+  let item = object as Shaken;
+  while (item.parentContainer) item = item.parentContainer;
+  return item;
+};
+
 export class VillainMotion {
   readonly #scene: Phaser.Scene;
   #running: Running[] = [];
@@ -150,6 +160,8 @@ export class VillainMotion {
   #phone = false;
   /** Puts back the table's own objects a shake moved. */
   #unshake: (() => void)[] = [];
+  /** The drawn cards this motion holds off the table. */
+  readonly #lift = new CardLift();
   /** Called as each moment comes, by the animation's name. Sounds hang here. */
   onCue: ((sound: AnimationSound) => void) | null = null;
   /** The last plan made, for tests and the e2e. */
@@ -380,6 +392,7 @@ export class VillainMotion {
   }
 
   #clearDrawn(): void {
+    this.#lift.clear();
     for (const back of this.#unshake.splice(0)) back();
     for (const object of this.#objects) object.destroy();
     this.#objects = [];
@@ -455,7 +468,7 @@ export class VillainMotion {
     const game = getInstance(this.#game!, act.card) ? this.#game : running.before;
     const spot = frame.characterCards.get(act.card);
     if (from && game) {
-      this.#lunge(act, startedAt, spot?.out ?? from, target, game, frame.sideShapes.has(act.card), spot);
+      this.#lunge(act, startedAt, spot?.out ?? from, target, game, this.#slot(frame, act.card), spot);
       if (act.struck) this.#struck(act, startedAt, target, running, frame);
     }
   }
@@ -469,37 +482,35 @@ export class VillainMotion {
     frame: BoardFrame,
   ): void {
     const spot = frame.characterCards.get(act.target);
-    const over = spot ? (spot.edge ?? spot.rest) : rect;
+    // A defeated card goes on as a card: the flash takes that shape, not the box of the tile it lay in.
+    const fallen = running.plan.acts.some((each) => each.kind === "defeat" && each.card === act.target);
+    const over = spot ? (spot.edge ?? spot.rest) : fallen ? cardSized(rect, rect.height) : rect;
     const flash = this.#add(struckFlash(this.#scene, over).setDepth(DEPTH + 1));
-    // A character with a whole side of the table stays where it is.
-    const own = frame.sideShapes.has(act.target) ? [] : (frame.inPlay.get(act.target) ?? []);
-    const moving = own as readonly (Phaser.GameObjects.GameObject & { x: number })[];
+    // A character with a whole side of the table stays where it is. Any other shakes as it is drawn, leaning and
+    // dim if it is exhausted: each object once, by the outermost box that holds it.
+    const own = frame.sideShapes.has(act.target)
+      ? []
+      : [...(frame.inPlay.get(act.target) ?? []), ...(frame.cardArt.get(act.target) ?? [])];
+    const moving = [...new Set(own.map(outermost))];
     const rests = moving.map((object) => object.x);
     if (moving.length > 0) this.#unshake.push(() => moving.forEach((object, i) => (object.x = rests[i]!)));
     // A defeated card shakes on the copy that goes on to its pile.
-    if (running.plan.acts.some((each) => each.kind === "defeat" && each.card === act.target)) {
+    if (fallen) {
       this.#placers.push((now) => flash.setAlpha(struckFlashAlpha(now - startedAt - act.hit)));
       return;
-    }
-    const game = getInstance(this.#game!, act.target) ? this.#game : running.before;
-    let copy: Phaser.GameObjects.Container | null = null;
-    let slot: Phaser.GameObjects.Graphics | null = null;
-    if (moving.length === 0 && !frame.sideShapes.has(act.target) && game) {
-      slot = this.#add(this.#scene.add.graphics().setDepth(DEPTH - 2));
-      fillCardShape(slot.fillStyle(surface.ink.hex, 0.72), rect);
-      copy = this.#card(artFor(cardOf(game, act.target), faceOf(game, act.target)), rect).setDepth(DEPTH - 1);
     }
     this.#placers.push((now) => {
       const at = now - startedAt - act.hit;
       flash.setAlpha(struckFlashAlpha(at));
       const dx = struckShakeX(at, this.#phone);
       moving.forEach((object, i) => (object.x = rests[i]! + dx));
-      const shaking = at >= 0 && at < STRUCK_SHAKE_MS;
-      slot?.setVisible(shaking);
-      copy?.setVisible(shaking);
-      if (copy) copy.x = centerOf(rect).x + dx;
       flash.x = dx;
     });
+  }
+
+  /** The place a card has left or is shaking out of: the card comes off the table while it is shown. */
+  #slot(frame: BoardFrame, id: InstanceId): Slot {
+    return cardSlot(this.#lift, () => frame.cardArt?.get(id) ?? []);
   }
 
   /** A card's face as the table has it, or had it before this step; a facedown one keeps its back. */
@@ -643,16 +654,13 @@ export class VillainMotion {
     from: Rect,
     target: Rect,
     game: GameState,
-    /** The attacker has a whole side of the table, whose picture stays while the copy moves. */
-    side: boolean,
+    slot: Slot,
     /** Where the attacker's own card lies, when the table shows it: it goes from there and back. */
     spot?: CardSpot,
   ): void {
     const source = this.#sourceOf(act.card, game);
     const rest = centerOf(from);
     const goal = centerOf(target);
-    const slot = this.#add(this.#scene.add.graphics().setDepth(DEPTH - 1));
-    if (!side) fillCardShape(slot.fillStyle(surface.ink.hex, 0.72), from);
     const flight = spot
       ? characterCardFlight(
           this.#scene,
