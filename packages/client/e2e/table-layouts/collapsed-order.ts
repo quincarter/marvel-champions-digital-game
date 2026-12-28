@@ -1,14 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { settle, waitFor } from "../helpers.js";
-import { villainDebugRect } from "../overlay-helpers.js";
 import { trackErrors } from "../wave6-helpers-a.js";
 import { findVisibleText, type Rect } from "../wave6-helpers-b.js";
 import { openChoice, picked, reach, swipeOnto, tap, tileRects } from "./collapsed-choice.js";
 import { keepLayoutIn } from "./layout-helpers.js";
 
 /**
- * "Order the players" (Assault on NORAD) in the collapsed villain phase: every seat is a tile answered where it stands.
- * Each layout's own spec calls this with its id.
+ * "Order the players" (Assault on NORAD) asked in the collapsed villain phase of a game played to it: every seat is
+ * picked on its hero card over the table (#659), with no Expand. Each layout's own spec calls this with its id.
  */
 
 const SIZES = [
@@ -36,15 +35,13 @@ export function collapsedOrderSpec(layout: string): void {
           const errors = trackErrors(page);
           await keepLayoutIn(page, layout);
           await reach(page, `order-players&heroes=${heroes}`);
-          await waitFor(async () => ((await seats(page)).length === heroes ? true : null), "a tile a seat", 15_000);
+          await waitFor(async () => ((await seats(page)).length === heroes ? true : null), "a card a seat", 30_000);
           await says(page, "Each player resolves Assault on NORAD");
-          await says(page, `PICK ${heroes} PLAYERS IN ORDER`);
-          const dock = (await villainDebugRect(page, "decisionDockRect"))!;
-          const confirm = await control(page, "confirm");
+          await says(page, `Pick ${heroes} players in order`);
+          // The cards wait for the villain phase's band, then fly: none takes a press before it lands.
+          await page.waitForTimeout(3500);
           for (const rect of await seats(page)) {
             expect(rect.height).toBeGreaterThanOrEqual(44);
-            expect(rect.y).toBeGreaterThanOrEqual(dock.y);
-            expect(rect.y + rect.height).toBeLessThanOrEqual(confirm.y);
           }
           const views = (await tileRects(page)).filter(([key]) => key.startsWith("option:view-table:"));
           expect(views).toHaveLength(heroes);
@@ -54,23 +51,27 @@ export function collapsedOrderSpec(layout: string): void {
           expect(await picked(page), "the swipe picked nothing").toEqual([]);
 
           await tap(page, (await seats(page))[0]!);
-          await says(page, `PICK ${heroes - 1} MORE`);
+          await says(page, `Pick ${heroes - 1} more`);
           expect(await picked(page)).toHaveLength(1);
           await tap(page, (await seats(page))[0]!);
           expect(await picked(page), "a second tap unpicks").toEqual([]);
           for (let seat = 0; seat < heroes; seat++) await tap(page, (await seats(page))[seat]!);
           expect(await picked(page)).toHaveLength(heroes);
-          await says(page, ", THEN ");
+          // The button says who goes first.
+          await says(page, heroes === 2 ? ", THEN " : "CONFIRM: ");
 
           // Turned on its side and back, the picks and the question stand.
           await page.setViewportSize({ width: size.height, height: size.width });
           await settle(page);
           await page.setViewportSize(size);
           await settle(page);
-          await waitFor(async () => ((await seats(page)).length === heroes ? true : null), "the tiles again", 15_000);
+          await waitFor(async () => ((await seats(page)).length === heroes ? true : null), "the cards again", 15_000);
           expect(await picked(page)).toHaveLength(heroes);
+          await page.waitForTimeout(1000);
 
-          await tap(page, await control(page, "confirm"));
+          const confirm = await control(page, "confirm");
+          for (const rect of await seats(page)) expect(rect.y + rect.height).toBeLessThanOrEqual(confirm.y);
+          await tap(page, confirm);
           await waitFor(async () => ((await openChoice(page)) !== before ? true : null), "the order answered", 15_000);
           expect(errors).toEqual([]);
         });
