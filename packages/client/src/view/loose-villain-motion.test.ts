@@ -16,6 +16,7 @@ import {
   DEFEAT_LEAST_MS,
   boostsBetween,
   readRemaining,
+  placesFor,
   leftBetween,
   liftAfterHits,
   motionStep,
@@ -483,5 +484,21 @@ describe("how long the phase stays open for a blow", () => {
 
   it("waits for nothing under reduced motion", () => {
     expect(readRemaining(planVillainMotion(input({ still: true }))!, 0)).toBe(0);
+  });
+});
+
+describe("where a step's cards go from", () => {
+  const places = (drawn: readonly string[]) =>
+    placesFor(
+      planVillainMotion(input({ activation: null, floats: [], defeated: [{ card: id("ally"), playerId: seat }] }))!,
+      (card) => (drawn.includes(card) ? "drawn" : undefined),
+      () => "old",
+      () => (drawn.includes("hero") ? "portrait" : undefined),
+    );
+
+  it("takes a defeated card from the last draw, else its owner's portrait, never from an older place", () => {
+    expect(places(["ally", "hero"]).get(id("ally"))).toBe("drawn");
+    expect(places(["hero"]).get(id("ally"))).toBe("portrait");
+    expect(places([]).has(id("ally"))).toBe(false);
   });
 });

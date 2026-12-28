@@ -337,6 +337,33 @@ export function planVillainMotion(input: VillainMotionInput): VillainMotionPlan 
   };
 }
 
+/**
+ * Where each card `plan` shows something at lay as it landed: on the table as last drawn, else where a step still
+ * moving had it. A defeated card goes only from where it is drawn now, or its owner's portrait; with neither it has no
+ * entry and does not fly.
+ */
+export function placesFor<R>(
+  plan: VillainMotionPlan,
+  drawn: (card: InstanceId) => R | undefined,
+  earlier: (card: InstanceId) => R | undefined,
+  portraitOf: (playerId: PlayerId) => R | undefined,
+): ReadonlyMap<InstanceId, R> {
+  const places = new Map<InstanceId, R>();
+  const put = (card: InstanceId, place: R | undefined): void => {
+    if (place !== undefined) places.set(card, place);
+  };
+  const last = (card: InstanceId): void => put(card, drawn(card) ?? earlier(card));
+  for (const act of plan.acts) {
+    if (act.kind === "lunge") [act.card, act.target].forEach(last);
+    else if (act.kind === "burst") last(act.target);
+    else if (act.kind === "defend") [act.card, act.enemy].forEach(last);
+    else if (act.kind === "boost") last(act.enemy);
+    else if (act.kind === "defeat")
+      put(act.card, drawn(act.card) ?? (act.playerId === null ? undefined : portraitOf(act.playerId)));
+  }
+  return places;
+}
+
 /** How long, `elapsed` ms in, until the blow has landed and what it says and does has been seen. */
 export function readRemaining(plan: VillainMotionPlan, elapsed: number): number {
   if (plan.still) return 0;

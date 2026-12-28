@@ -37,6 +37,7 @@ import {
   DISCARD_MS,
   hushedPlan,
   liftAfterHits,
+  placesFor,
   readRemaining,
   tintedStatus,
   type Hush,
@@ -70,7 +71,7 @@ interface Running {
   readonly slots: ReadonlyMap<TimedVillainAct, number>;
   /** The table before this step, for a card the step took out of the game. */
   readonly before: GameState | null;
-  /** Where each card that leaves in this step lay as it landed. */
+  /** Where each card this step shows something at lay as it landed (`placesFor`). */
   readonly places: ReadonlyMap<InstanceId, Rect>;
 }
 
@@ -128,7 +129,7 @@ export class VillainMotion {
   #running: Running[] = [];
   /** The table as it was, while a lunge has not yet struck. */
   #held: (VillainLanding & { readonly until: number; readonly owner: Running }) | null = null;
-  /** Where each card was last drawn: a lunge and its number go on there when the card has left the table. */
+  /** Where each card lay on the table as last drawn, and nothing older. */
   readonly #seen = new Map<InstanceId, Rect>();
   /** When each card last struck was, or is to be, hit. */
   readonly #struckAt = new Map<InstanceId, number>();
@@ -236,11 +237,18 @@ export class VillainMotion {
     });
     for (const act of plan.acts) if (act.kind === "lunge" && act.struck) this.#struckAt.set(act.target, now + act.hit);
     this.lastPlan = plan;
-    const places = new Map(
-      plan.acts.flatMap((act) => {
-        const rect = act.kind === "defeat" ? this.#seen.get(act.card) : undefined;
-        return act.kind === "defeat" && rect ? [[act.card, rect] as const] : [];
-      }),
+    const places = placesFor(
+      plan,
+      (card) => this.#seen.get(card),
+      (card) =>
+        [...this.#running]
+          .reverse()
+          .find((each) => each.places.has(card))
+          ?.places.get(card),
+      (playerId) => {
+        const hero = landing.game?.players.find((player) => player.playerId === playerId)?.identity.instanceId;
+        return hero ? this.#seen.get(hero) : undefined;
+      },
     );
     const running: Running = {
       plan,
@@ -313,6 +321,7 @@ export class VillainMotion {
     this.#game = game;
     this.#window = window;
     this.#phone = phone;
+    this.#seen.clear();
     for (const [id, rect] of frame.hitRects) this.#seen.set(id, rect);
     for (const [key, rect] of frame.focusRects)
       if (key.startsWith("card:") && !frame.hitRects.has(key.slice(5) as InstanceId))
@@ -380,11 +389,12 @@ export class VillainMotion {
     return object;
   }
 
-  #rect(frame: BoardFrame, id: InstanceId): Rect | null {
+  /** Where a card is on this draw, else where it lay as `running`'s step landed. */
+  #rect(frame: BoardFrame, id: InstanceId, running: Running): Rect | null {
     return (
       frame.hitRects.get(id) ??
       frame.focusRects.get(focusKey({ kind: "card", instanceId: id })) ??
-      this.#seen.get(id) ??
+      running.places.get(id) ??
       null
     );
   }
@@ -397,27 +407,28 @@ export class VillainMotion {
       const from = frame.pileRects.get(pileKey("encounterDeck"));
       // A seat whose pile has no place of its own on screen is dealt to where its cards lie.
       const hero = this.#game?.players.find((player) => player.playerId === act.playerId)?.identity.instanceId;
-      const to = frame.pileRects.get(pileKey("dealt", act.playerId)) ?? (hero ? this.#rect(frame, hero) : null);
+      const to =
+        frame.pileRects.get(pileKey("dealt", act.playerId)) ?? (hero ? this.#rect(frame, hero, running) : null);
       if (from && to) this.#deal(act, startedAt, from, to);
       return;
     }
     if (act.kind === "defend") {
-      const defender = this.#rect(frame, act.card);
-      if (defender) this.#defend(act, startedAt, defender, this.#rect(frame, act.enemy), still);
+      const defender = this.#rect(frame, act.card, running);
+      if (defender) this.#defend(act, startedAt, defender, this.#rect(frame, act.enemy, running), still);
       return;
     }
     if (act.kind === "boost") {
       const from = frame.pileRects.get(pileKey("encounterDeck"));
-      const enemy = this.#rect(frame, act.enemy);
+      const enemy = this.#rect(frame, act.enemy, running);
       if (from && enemy) this.#boost(act, startedAt, from, enemy);
       return;
     }
     if (act.kind === "defeat") return this.#defeat(act, running, frame);
     if (act.kind === "discard") return this.#discard(act, running, frame);
-    const target = this.#rect(frame, act.target);
+    const target = this.#rect(frame, act.target, running);
     if (!target) return;
     if (act.kind === "burst") return this.#burst(act, startedAt, target, still, running.slots.get(act) ?? 0);
-    const from = this.#rect(frame, act.card);
+    const from = this.#rect(frame, act.card, running);
     const game = getInstance(this.#game!, act.card) ? this.#game : running.before;
     const spot = frame.characterCards.get(act.card);
     if (from && game) {
