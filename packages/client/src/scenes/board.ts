@@ -1084,6 +1084,7 @@ export class BoardScene extends Phaser.Scene {
   create(): void {
     this.#villainMotion = new VillainMotion(this);
     this.#villainMotion.redraw = () => this.#draw();
+    this.#villainMotion.onCue = (sound) => void appSession().music?.playAnimationSound(sound);
     this.#villainMotionOwed = false;
     // A slide cut off by the scene stopping leaves no half-taken room behind.
     this.#dockSlide = null;

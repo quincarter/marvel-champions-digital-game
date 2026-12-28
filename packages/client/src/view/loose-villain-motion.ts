@@ -3,6 +3,7 @@
  * the table drawn before and the table drawn now. Plain data with times from 0; `scenes/board/loose/villain-motion.ts`
  * draws it. The sequence and the pacing are the walkthrough's; this only reads what changed between two of its tables.
  */
+import { animationSoundCueMs, type AnimationSound } from "./animation-sounds.js";
 import type { GameEvent, GameState, InstanceId, PlayerId } from "@mc/engine";
 import type { Beat, BeatTone } from "./beats.js";
 
@@ -29,10 +30,17 @@ export type VillainAct =
 /** One act and when it runs, ms from the start of its plan. `hit` is a lunge's moment of contact. */
 export type TimedVillainAct = VillainAct & { readonly start: number; readonly hit: number; readonly end: number };
 
+/** A sound and when it starts, ms from the start of the plan. */
 export interface VillainCue {
-  readonly name: "lunge" | "threat-lands" | "burst-damage" | "card-dealt" | "phase-banner" | "word-stamp";
+  readonly name: AnimationSound;
   readonly at: number;
 }
+
+/** `name` started early enough that its own moment meets `moment` on screen. */
+const heardAt = (name: AnimationSound, moment: number): VillainCue => ({
+  name,
+  at: Math.max(0, moment - animationSoundCueMs(name)),
+});
 
 export interface VillainMotionPlan {
   readonly acts: readonly TimedVillainAct[];
@@ -56,6 +64,8 @@ export const THREAT_MS = 900;
 export const DEAL_MS = 420;
 export const DEAL_GAP_MS = 260;
 export const BANNER_SWEEP_MS = 1250;
+/** When the banner has swept in and is held to be read. */
+export const BANNER_HELD_AT = 250;
 /** A fade, which is all reduced motion shows. */
 export const STILL_MS = 700;
 
@@ -138,7 +148,7 @@ export function planVillainMotion(input: VillainMotionInput): VillainMotionPlan 
 
   if (opening && !still) {
     acts.push({ kind: "banner", start: 0, hit: 0, end: BANNER_SWEEP_MS });
-    cues.push({ name: "phase-banner", at: 0 });
+    cues.push(heardAt("phase-banner", BANNER_HELD_AT));
   }
   const lunges = activation !== null && !still && activation.enemy !== activation.target;
   if (lunges) {
@@ -151,7 +161,7 @@ export function planVillainMotion(input: VillainMotionInput): VillainMotionPlan 
       hit: LUNGE_HIT_MS,
       end: LUNGE_MS,
     });
-    cues.push({ name: "lunge", at: 0 });
+    cues.push(heardAt("lunge", LUNGE_HIT_MS));
   }
   const at = lunges ? LUNGE_HIT_MS : 0;
   // "RESOLVED" says nothing a player can act on, and on a card mid-phase reads as if something ended.
@@ -161,13 +171,14 @@ export function planVillainMotion(input: VillainMotionInput): VillainMotionPlan 
     const told = still ? said.filter((float) => float.anchor === anchor).length : 1;
     const length = still ? Math.min(STILL_MOST_MS, STILL_MS + STILL_MORE_MS * (told - 1)) : THREAT_MS;
     acts.push({ kind: "burst", target: anchor, text, tone, start: at, hit: at, end: at + length });
-    if (tone === "damage") cues.push({ name: "burst-damage", at });
-    else if (tone === "threat") cues.push({ name: "threat-lands", at });
+    const sound = tone === "damage" ? "villain-strike" : tone === "threat" ? "threat-added" : null;
+    // Several numbers that land together are one blow to the ear.
+    if (sound && !cues.some((cue) => cue.name === sound && cue.at === at)) cues.push(heardAt(sound, at));
   }
   if (input.defense) {
     const { defender, enemy } = input.defense;
     acts.push({ kind: "defend", card: defender, enemy, start: 0, hit: DEFEND_WORD_AT, end: DEFEND_MS });
-    cues.push({ name: "word-stamp", at: DEFEND_WORD_AT });
+    cues.push(heardAt("word-stamp", DEFEND_WORD_AT));
   }
   if (!still)
     dealt.forEach((card, index) => {
@@ -180,7 +191,7 @@ export function planVillainMotion(input: VillainMotionInput): VillainMotionPlan 
         hit: start + DEAL_MS,
         end: start + DEAL_MS,
       });
-      cues.push({ name: "card-dealt", at: start });
+      cues.push(heardAt("encounter-dealt", start));
     });
   if (acts.length === 0) return null;
   return {
@@ -208,7 +219,9 @@ export function afterStrike(plan: VillainMotionPlan, remaining: number): Villain
     acts,
     cues: plan.cues
       .map((cue) =>
-        cue.name === "burst-damage" || cue.name === "threat-lands" ? { ...cue, at: Math.max(cue.at, remaining) } : cue,
+        cue.name === "villain-strike" || cue.name === "threat-added"
+          ? { ...cue, at: Math.max(cue.at, remaining) }
+          : cue,
       )
       .sort((a, b) => a.at - b.at),
     endAt: Math.max(...acts.map((act) => act.end)),

@@ -187,6 +187,8 @@ describe("stepPanelContent", () => {
       gate: { kind: "decision", title: "Your decision", text: "", cardInstanceId: null, waiting: false },
     });
     expect([held.primary?.action.kind, held.choices]).toEqual(["answer", []]);
+    // The attack before it is over: neither its words nor its card stand under the question.
+    expect([held.lines, held.card]).toEqual([[], null]);
   });
 
   it("confirms an order once every enemy has its number", () => {

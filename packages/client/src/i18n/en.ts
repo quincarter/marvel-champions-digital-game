@@ -2085,7 +2085,6 @@ export const en = {
   "villain.steps.otherTakes": "{name} takes {n}",
   "villain.steps.attacks": "Attacks",
   "villain.steps.schemes": "Schemes",
-  "villain.steps.againShort": "Again",
   "villain.steps.confirm": "Confirm",
   "villain.steps.damageUnit": "damage",
   "villain.steps.confirmOrder": "Confirm this order",

@@ -364,6 +364,11 @@ export function stepPanelContent(facts: StepFacts): StepContent {
     headline = question ?? gate.title;
     lines = question === undefined ? lines : [gate.title];
     card = gate.cardInstanceId ?? card;
+    // Which enemy goes next is not about the attack before it, which the title and the picture would still tell.
+    if (order) {
+      lines = said([order.decider]);
+      card = null;
+    }
     if (!gate.waiting) primary = { key: "answer", label: t("villain.steps.answer"), action: { kind: "answer" } };
   } else if (order) {
     body = "happening";

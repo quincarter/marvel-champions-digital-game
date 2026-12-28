@@ -2117,7 +2117,6 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "villain.steps.otherTakes": "{name} recibe {n}",
   "villain.steps.attacks": "Ataca",
   "villain.steps.schemes": "Trama",
-  "villain.steps.againShort": "Otra vez",
   "villain.steps.confirm": "Confirmar",
   "villain.steps.damageUnit": "de daño",
   "villain.steps.confirmOrder": "Confirmar este orden",

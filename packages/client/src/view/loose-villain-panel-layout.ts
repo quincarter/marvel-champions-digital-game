@@ -277,7 +277,8 @@ function askingDock(parts: DockParts, needs: StepPanelNeeds): StepPanelLayout {
   }
   // Low, two buttons over each other would be too thin for a thumb: they stand side by side.
   const sideBySide = low && needs.second;
-  const buttons = Math.round(Math.min(140, Math.max(sideBySide ? 132 : 88, body.width * (low ? 0.14 : 0.18))));
+  const pair = tiles > 2 ? 132 : 156;
+  const buttons = sideBySide ? pair : Math.round(Math.min(140, Math.max(88, body.width * (low ? 0.14 : 0.18))));
   const column: Rect = { ...answers, x: answers.x + answers.width - buttons, width: buttons };
   const [primary, second] = needs.second ? (grid(column, 2, sideBySide ? 2 : 1, gap) as [Rect, Rect]) : [column, NONE];
   const area: Rect = { ...answers, width: answers.width - buttons - gap };
@@ -369,7 +370,8 @@ function sideLayout(panel: Rect, needs: StepPanelNeeds, tight: boolean): StepPan
   const under = tight ? 8 : 14 + inner;
   const frame = 34 + noteHeight + answerHeight + under;
   // What is happening keeps its picture; the answers share what is left.
-  const kept = needs.attack ? (tight ? 29 : 28 + 104 + 28) : tight ? 29 : 132;
+  // Tight, a card's own words need the picture's room more: the headline says who attacks.
+  const kept = needs.attack ? (tight ? (needs.worded ? 29 : 29 + 68) : 28 + 104 + 28) : tight ? 29 : 132;
   const spare = footer.y - 10 - headTop - kept - frame;
   const each = (perRow: number): number => Math.floor(spare / Math.max(1, Math.ceil(tiles / perRow))) - gap;
   const perRow = tiles < 2 || each(1) >= (needs.rows ? TILE_LEAST : TILE_ROW_LEAST) ? 1 : 2;

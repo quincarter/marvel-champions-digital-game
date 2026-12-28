@@ -1,11 +1,13 @@
 import type { GameState, InstanceId, PlayerId } from "@mc/engine";
 import { describe, expect, it } from "vitest";
+import { animationSoundCueMs } from "./animation-sounds.js";
 import type { Beat } from "./beats.js";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
 import {
   afterStrike,
+  BANNER_HELD_AT,
   burstY,
   DEAL_GAP_MS,
   LUNGE_HIT_MS,
@@ -55,8 +57,15 @@ describe("what a villain phase step moves on loose cards", () => {
     const told = planVillainMotion(input({ activation: null }))!;
     const waiting = afterStrike(told, 80);
     expect(waiting.acts[0]).toMatchObject({ start: 80, hit: 80 });
-    expect(waiting.cues).toEqual([{ name: "burst-damage", at: 80 }]);
+    expect(waiting.cues).toEqual([{ name: "villain-strike", at: 80 }]);
     expect(afterStrike(told, 0)).toBe(told);
+  });
+
+  it("sounds so that each sound's own moment meets what it is for, and one blow once", () => {
+    const heard = planVillainMotion(input({ floats: [hurt, { ...hurt, id: "1" }], opening: true }))!.cues;
+    expect(heard.map((cue) => cue.name)).toEqual(["phase-banner", "lunge", "villain-strike"]);
+    const met = heard.map((cue) => cue.at + animationSoundCueMs(cue.name));
+    expect(met).toEqual([BANNER_HELD_AT, LUNGE_HIT_MS, LUNGE_HIT_MS]);
   });
 
   it("only fades under reduced motion: nothing travels, holds the table or sounds", () => {
