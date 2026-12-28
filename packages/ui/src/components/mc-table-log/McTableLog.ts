@@ -82,8 +82,9 @@ export class McTableLog extends LitElement {
   #place: Place | null = null;
   #news: TableLogNews | null = null;
   #resize: ResizeObserver | null = null;
-  /** The list's box when its place in it was last taken: a scroll that comes with another box is not the player's. */
+  /** The list's box and how far down it was when last looked at, to tell the player's scrolling from the browser's. */
   #box = "";
+  #at = 0;
   readonly #cue: TableLogCue;
   /** Elements mid-animation and the timer that takes each one's class off again. */
   readonly #moving = new Map<HTMLElement, { name: string; timer: ReturnType<typeof setTimeout> }>();
@@ -157,7 +158,7 @@ export class McTableLog extends LitElement {
   scrollToLatest(): void {
     const scroller = this.scroller;
     if (scroller) scroller.scrollTop = scroller.scrollHeight;
-    this.#box = this.#boxNow();
+    this.#look();
     this.#following = true;
     this._behind = false;
     this._newer = 0;
@@ -323,11 +324,18 @@ export class McTableLog extends LitElement {
   }
 
   readonly #onScroll = (): void => {
-    // A phone turned or a window made taller scrolls the list by itself, before the size is reported.
-    if (this.#following && this.#box !== this.#boxNow()) this.scrollToLatest();
+    // A phone turned, or a row getting its true height as it is first shown, scrolls the list or leaves it short of the
+    // bottom before any new size is reported. Only a scroll up is the player leaving the newest row.
+    const moved = this.#box !== this.#boxNow() || (this.scroller?.scrollTop ?? 0) >= this.#at;
+    if (this.#following && moved) this.scrollToLatest();
     else this.#measure();
     this.#cue.mark();
   };
+
+  #look(): void {
+    this.#box = this.#boxNow();
+    this.#at = this.scroller?.scrollTop ?? 0;
+  }
 
   #boxNow(): string {
     return `${this.scroller?.clientWidth}x${this.scroller?.clientHeight}`;
@@ -337,7 +345,7 @@ export class McTableLog extends LitElement {
   #measure(): void {
     const scroller = this.scroller;
     if (!scroller) return;
-    this.#box = this.#boxNow();
+    this.#look();
     const below = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
     this.#following = below <= BOTTOM_SLACK_PX;
     this._behind = !this.#following;

@@ -308,6 +308,16 @@ describe("mc-table-log", () => {
     expect(log.following).toBe(false);
   });
 
+  it("stays on the newest row when rows turn out taller than the browser first took them for", async () => {
+    const log = await mounted([group("a", row("1"), row("2"), row("3"))]);
+    const state = scrolled(log, 750);
+    log.scrollToLatest();
+    state.height = 1060;
+    log.scroller!.dispatchEvent(new Event("scroll"));
+    expect(log.following).toBe(true);
+    expect(state.top).toBe(1060);
+  });
+
   /** Items 100px apart. */
   const laidOut = () =>
     vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {

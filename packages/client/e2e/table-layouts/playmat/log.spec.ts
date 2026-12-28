@@ -1,6 +1,6 @@
 /** The new tables' game log (#659) with a mouse: its rows, an attack added up, the filters, and going back to a move. */
 import { expect, test } from "@playwright/test";
-import { trackPageErrors, waitFor } from "../../helpers.js";
+import { settle, trackPageErrors, waitFor } from "../../helpers.js";
 import { gameFacts, hook } from "../../wave6-helpers-b.js";
 import { openLog, playToThirdTurn, tableLog } from "../table-log.js";
 import { LAYOUT } from "./helpers.js";
@@ -43,6 +43,9 @@ test("adds an attack up, filters, shows a card and takes a move back", async ({ 
   expect(await rows.count()).toBeLessThan(all);
   await log.locator('[data-stop="filter:all"]').click();
   await expect(rows).toHaveCount(all);
+  // Back on every line, the newest is in view, not under the button that goes to it.
+  await settle(page);
+  await expect(log.locator(".newer")).toHaveCount(0);
 
   await log.locator(".row button.pic").last().hover();
   await waitFor(() => hook<string | null>(page, "__mcBoardDebug", "hoverShown"), "the picture's card, large");
