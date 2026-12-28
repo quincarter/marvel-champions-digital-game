@@ -9,6 +9,8 @@ vi.mock("../../../art/card-art.js", () => ({ cardArt: () => ({}), drawArt: () =>
 vi.mock("../../../ui/card-frame.js", () => ({ fillCardShape: () => undefined, strokeCardShape: () => undefined }));
 vi.mock("../../../ui/widgets.js", () => ({ fitText: () => undefined }));
 vi.mock("../../../ui/theme.js", () => ({ cssOf: () => "", textStyle: () => ({}) }));
+vi.mock("../../../ui/rex.js", () => ({ setMask: () => undefined }));
+vi.mock("./character-card-flight.js", () => ({ characterCardFlight: () => null }));
 
 const scene = () =>
   ({
