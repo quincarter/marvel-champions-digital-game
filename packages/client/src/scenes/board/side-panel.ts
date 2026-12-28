@@ -399,8 +399,8 @@ export function drawSide(
       covered: options.covers ?? [],
     });
   shakeStruck(ctx, id, firstCard);
-  // The flash lies on the card where one is shown, else over the whole side.
-  flashStruck(ctx, id, ctx.frame.characterCards.get(id)?.rest ?? hit);
+  // The flash is a card: the one shown on the side, else a card's shape in its middle.
+  flashStruck(ctx, id, ctx.frame.characterCards.get(id)?.rest ?? ctx.frame.hoverSizeRects.get(id) ?? hit);
   drawStatusClearFlash(scene, hit, ctx.motion.statusClearFlash(id));
   drawDefeatFlash(scene, hit, ctx.motion.defeatFlash(id));
 

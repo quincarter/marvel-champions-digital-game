@@ -9,6 +9,7 @@ import {
   EVENT_FADE_MS,
   EVENT_HIT_MS,
   EVENT_LANDS_MS,
+  EVENT_RISE_MS,
   EVENT_STAY_MS,
   EVENT_STRIKE_MS,
   HELD_HIT_MS,
@@ -162,7 +163,11 @@ const DROPPED = { hit: 331, total: 920, own: 1000 };
 const DISCARD_AFTER_HIT = 620;
 const USE = { fly: 1110, hit: 1500, total: 1900 };
 const DISCARD = { fly: 1110, hit: 1500, total: 1500 };
-const PRELUDE_MS = 900;
+/**
+ * An event held up for its pick is let go this long after it starts to rise. With the end of the hold in the next
+ * command's `HELD_HIT_MS`, that is the drawn hold when the pick follows at once.
+ */
+const PRELUDE_MS = EVENT_RISE_MS + 380;
 const DEFEAT_AFTER_HIT = 620;
 const DEFEAT_AFTER_DROP = 900 - DROPPED.hit;
 const DEFEAT_MS = 650;
