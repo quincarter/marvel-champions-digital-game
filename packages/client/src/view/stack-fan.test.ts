@@ -18,9 +18,22 @@ describe("closedStack", () => {
         }
   });
 
-  it("gives up where the front card would be no more than another strip", () => {
-    expect(closedStack({ ...area, width: 40 + 12 * 6 }, 7, 0, "plain")).not.toBeNull();
-    expect(closedStack({ ...area, width: 40 + 12 * 6 - 1 }, 7, 0, "plain")).toBeNull();
+  it("shows the cards nearest the front one where a strip each has no room", () => {
+    const place = { ...area, width: 100 };
+    const seen = [0, 6, 12].map((front) => closedStack(place, 13, front, "plain")!.map((card) => card.index));
+    expect(seen).toEqual([
+      [0, 1, 2, 3, 4, 5],
+      [4, 5, 6, 7, 8, 9],
+      [7, 8, 9, 10, 11, 12],
+    ]);
+    const last = closedStack(place, 13, 12, "plain")!.at(-1)!;
+    expect(last.front).toBe(true);
+    expect(right(last.rect)).toBe(right(place));
+  });
+
+  it("is no stack where a card's number would be out of sight", () => {
+    expect(closedStack({ ...area, width: 78 + 42 * 4 }, 5, 0, "numbered")).toHaveLength(5);
+    expect(closedStack({ ...area, width: 78 + 42 * 4 - 1 }, 5, 0, "numbered")).toBeNull();
   });
 });
 

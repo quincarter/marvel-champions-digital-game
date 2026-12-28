@@ -27,7 +27,7 @@ export interface StackCard {
 const STRIPS: Readonly<
   Record<StackKind, { readonly least: number; readonly most: number; readonly share: number; readonly front: number }>
 > = {
-  numbered: { least: 38, most: 56, share: 0.62, front: 60 },
+  numbered: { least: 42, most: 58, share: 0.4, front: 78 },
   plain: { least: 12, most: 26, share: 0.5, front: 40 },
   attached: { least: 9, most: 26, share: 0.5, front: 28 },
 };
@@ -40,18 +40,22 @@ const clampFront = (front: number, count: number): number => Math.max(0, Math.mi
 
 /**
  * `count` cards as a closed stack that fills `area`, in the group's order from left to right: the front card, and a
- * strip of each other one. Null where even the narrowest strips leave the front card too little.
+ * strip of each other one. Where there is no room for all the strips, those nearest the front card have one and the
+ * swipe reaches the rest; but numbers must all stay in sight, so a `numbered` group is null there.
  */
 export function closedStack(area: Rect, count: number, front: number, kind: StackKind): readonly StackCard[] | null {
   if (count < 2) return null;
-  const behind = count - 1;
   const { least, most, share, front: leastFront } = STRIPS[kind];
+  const at = clampFront(front, count);
+  const room = Math.floor((area.width - leastFront) / least);
+  if (room < 1 || (kind === "numbered" && room < count - 1)) return null;
+  const behind = Math.min(count - 1, room);
+  const first = Math.max(0, Math.min(count - 1 - behind, at - Math.floor(behind / 2)));
   const strip = Math.floor(Math.max(least, Math.min(most, (area.width * share) / behind)));
   const frontWidth = area.width - strip * behind;
-  if (frontWidth < leastFront) return null;
-  const at = clampFront(front, count);
   let x = area.x;
-  return Array.from({ length: count }, (_unused, index): StackCard => {
+  return Array.from({ length: behind + 1 }, (_unused, offset): StackCard => {
+    const index = first + offset;
     const left = x;
     if (index === at) {
       x += frontWidth;

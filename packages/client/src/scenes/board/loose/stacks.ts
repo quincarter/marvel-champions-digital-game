@@ -15,7 +15,7 @@ import { backToFront, closedStack, everyTile, Thumb, type StackKind } from "../.
 import type { StackGroup } from "../../../view/stack-state.js";
 import type { TileRows } from "../../../view/tile-rows.js";
 import type { BoardDrawContext } from "../context.js";
-import { tileDim } from "../selection.js";
+import { focusKey, tileDim } from "../selection.js";
 import { slidesAs } from "../slide-tag.js";
 import { drawTileArt } from "./tiles/tile-parts.js";
 
@@ -52,15 +52,24 @@ export function drawStack(
   const front = ctx.stacks.frontOf(group, ids, ctx.focusedAmong(ids));
   const lie = closedStack(area, cards.length, front, kind);
   if (!lie) {
-    if (!tiles.scrolls) return false;
+    if (!tiles.scrolls || kind !== "numbered") return false;
     everyTile(area, cards.length).forEach((at, index) => cards[index]!.paint(ctx, at));
     return true;
   }
   const drag = thumbDrag(ctx, group, ids, front);
   const ground = ctx.scene.add.zone(area.x, area.y, area.width, area.height).setOrigin(0, 0).setInteractive();
   bindDragSurface(ctx.scene, ground, drag);
+  const at = new Map(lie.map((card) => [card.index, card]));
+  const frontPlace = at.get(front)!.shown;
   for (const index of backToFront(cards.length, front)) {
-    const { rect, shown, front: inFront } = lie[index]!;
+    const place = at.get(index);
+    if (!place) {
+      // Out of sight, but the keyboard comes to it past the last strip, which brings it forward.
+      ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: ids[index]! }), frontPlace);
+      ctx.frame.hitRects.set(ids[index]!, frontPlace);
+      continue;
+    }
+    const { rect, shown, front: inFront } = place;
     const { id, paint, paintStrip: strip } = cards[index]!;
     const from = ctx.scene.children.list.length;
     if (!inFront) ctx.frame.cardActivate.set(id, () => ctx.stacks.bring(group, id, index));
