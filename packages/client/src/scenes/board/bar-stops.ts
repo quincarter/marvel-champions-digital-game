@@ -8,7 +8,8 @@
  */
 
 import { McButton, type McButtonOptions } from "../../ui/widgets.js";
-import type { BoardDrawContext } from "./context.js";
+import type { Rect } from "../../view/layout.js";
+import type { BarStop, BoardDrawContext } from "./context.js";
 import { focusKey } from "./selection.js";
 
 /** The bar's way out: the focus route's `cancel` stop, with its glyph (B / Esc) beside the word. */
@@ -27,19 +28,36 @@ export function addBarCancel(ctx: BoardDrawContext, options: McButtonOptions): M
 export function addBarButton(
   ctx: BoardDrawContext,
   options: McButtonOptions,
-  extra: { readonly primary?: boolean } = {},
+  extra: { readonly primary?: boolean; readonly start?: boolean } = {},
 ): McButton {
   const button = new McButton(ctx.scene, options);
   ctx.frame.buttons.push(button);
-  const index = ctx.frame.barStops.length;
   const enabled = options.enabled !== false;
-  ctx.frame.barStops.push({
-    rect: options.rect,
-    press: options.onClick,
+  addBarStop(ctx, options.rect, options.onClick, {
     primary: extra.primary === true,
     enabled,
+    start: extra.start === true,
   });
-  ctx.frame.focusRects.set(focusKey({ kind: "bar", index }), options.rect);
   if (extra.primary === true && enabled) ctx.hints.button(button, ["confirm"], "paper");
   return button;
+}
+
+/** A `bar` focus stop for something drawn without a button: a card face on a sheet (`searched-pick-sheet.ts`). */
+export function addBarStop(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  press: () => void,
+  extra: Partial<Omit<BarStop, "rect" | "press">> = {},
+): void {
+  const index = ctx.frame.barStops.length;
+  ctx.frame.barStops.push({
+    rect,
+    press,
+    primary: extra.primary === true,
+    enabled: extra.enabled !== false,
+    ...(extra.inspect ? { inspect: extra.inspect } : {}),
+    ...(extra.zoom ? { zoom: extra.zoom } : {}),
+    ...(extra.start ? { start: true } : {}),
+  });
+  ctx.frame.focusRects.set(focusKey({ kind: "bar", index }), rect);
 }

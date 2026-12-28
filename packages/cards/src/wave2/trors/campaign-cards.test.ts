@@ -12,6 +12,8 @@ import {
   characterProfile,
   createGame,
   handSize,
+  paymentFor,
+  tryPayment,
   validateDeck,
   type CampaignGameInput,
   type DeckContext,
@@ -38,6 +40,7 @@ import {
   toHero,
   use,
 } from "../../testing/harness.js";
+import { starterDeckSetup } from "../../core/setup.js";
 import { wave2Scenario, wave2StarterDeckSetup } from "../setup.js";
 import { runWave2, startWave2Game, WAVE2_DEPS } from "../testing.js";
 
@@ -71,12 +74,10 @@ function campaignInputFor(identityCardId: CardId): CampaignGameInput {
  * card in `extra` would otherwise refuse setup outright — legality against the *campaign* context is this file's
  * own `expectRemovedFromCampaign`'s job (`validateDeck` called directly, with the context these cards actually need).
  */
-function deckConfig(scenarioId: string, extra: readonly string[], seed: number): GameSetupConfig {
+function deckConfig(scenarioId: string, extra: readonly string[], seed: number, hero = HAWKEYE): GameSetupConfig {
   return {
     ...wave2Scenario(scenarioId, {
-      players: [
-        { identityCardId: HAWKEYE.identityCardId, aspects: HAWKEYE_ASPECTS, deck: [...HAWKEYE.deck, ...extra] },
-      ],
+      players: [{ identityCardId: hero.identityCardId, aspects: hero.aspects ?? [], deck: [...hero.deck, ...extra] }],
       seed,
     }),
     requireLegalDecks: false,
@@ -95,8 +96,12 @@ function campaignConfig(scenarioId: string, extra: readonly string[], seed = 202
  * top of the deck and P1 mulligans one card (step 15), and the mulligan's draw draws it. Either way the draw is the engine's
  * own; only the deck order is arranged. Returns the game at the first player phase and the obligation's instance.
  */
-function drawnIntoPlay(code: string, seed = 2026): { readonly state: GameState; readonly id: InstanceId } {
-  const created = createGame(deckConfig("rhino", [code], seed), WAVE2_DEPS);
+function drawnIntoPlay(
+  code: string,
+  seed = 2026,
+  hero = HAWKEYE,
+): { readonly state: GameState; readonly id: InstanceId } {
+  const created = createGame(deckConfig("rhino", [code], seed, hero), WAVE2_DEPS);
   if (!created.ok) throw new Error(`setup failed: ${created.error.message}`);
   let state = settleUntil(created.state, "mulligan", firstLegal, WAVE2_DEPS);
   const isCode = (i: InstanceId) => state.instances[i]?.cardId === cardId(code);
@@ -460,6 +465,16 @@ describe("Zola's Algorithm (04163)", () => {
     const used = runWave2(inHand.state, use(P1, zola, "04163.obligation", [{ fromHand: payment }]));
     expect(inst(used, identity).exhausted).toBe(true);
     expect(playerOf(used, P1).playArea).not.toContain(zola);
+  });
+
+  it("Peter Parker pays with Scientist, which doesn't exhaust him, though the cost does", () => {
+    const drawn = drawnIntoPlay("04163", 2026, starterDeckSetup("core-spider-man-justice"));
+    const state = inAlterEgo(drawn.state);
+    const action = { kind: "useAbility", instanceId: drawn.id, abilityId: "04163.obligation" as never } as const;
+    const peter = identityOf(state);
+    const scientist = paymentFor(state, P1, action, {}, WAVE2_DEPS)?.sources.find((s) => s.instanceId === peter);
+    expect(scientist).toBeDefined();
+    expect(tryPayment(state, P1, action, [scientist!.optionId], {}, WAVE2_DEPS).ok).toBe(true);
   });
 });
 

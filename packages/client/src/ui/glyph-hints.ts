@@ -139,6 +139,12 @@ export class GlyphHints {
     this.#legend = null;
   }
 
+  /** A sheet now covers everything drawn so far: its hints are hidden, so no glyph of the table shows on the sheet. */
+  coverDrawn(): void {
+    for (const entry of this.#entries) this.#hide(entry);
+    this.#entries = [];
+  }
+
   /**
    * A trigger was pulled or let go. While one is held every base hint steps aside (the legend strip too) and only the
    * layer's own glyphs show, each on what its button now presses; on release the base hints return.
