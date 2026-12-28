@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { focusRect, handInstanceFor, settle, waitFor } from "./helpers.js";
+import { focusRect, focusedKey, handInstanceFor, settle, waitFor } from "./helpers.js";
 import { installWave6Helpers } from "./wave6-helpers-a.js";
 import { openApp } from "./wave6-helpers-b.js";
 import { SHOT, boardText, playFromHand, press, waitForBoardText } from "./x-men-helpers.js";
@@ -133,4 +133,85 @@ test("Make the Call: picking a 0-cost ally under a paid one plays that ally and 
   // The paid allies stay in the discard pile, and only Make the Call left the hand.
   for (const ally of before.allies.filter((id) => id !== free)) expect(after.discard).toContain(ally);
   expect([...after.hand].sort()).toEqual(before.hand.filter((id) => id !== call).sort());
+});
+
+const paying = (page: Page): Promise<boolean> =>
+  page.evaluate(
+    () =>
+      ((window as unknown as { __mcBoardDebug?: { paymentView(): unknown } }).__mcBoardDebug?.paymentView() ?? null) !==
+      null,
+  );
+
+async function tabTo(page: Page, key: string, what: string): Promise<void> {
+  for (let step = 0; step < 40 && (await focusedKey(page)) !== key; step++) {
+    const before = await focusedKey(page);
+    await page.keyboard.press("Tab");
+    await waitFor(async () => ((await focusedKey(page)) !== before ? true : null), "Tab moves the focus");
+  }
+  expect(await focusedKey(page), what).toBe(key);
+}
+
+test("Make the Call: the keyboard turns the pages without leaving Next", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "a phone has no Tab");
+  test.setTimeout(240_000);
+  // A small window: the list needs more than one page.
+  await page.setViewportSize({ width: 860, height: 420 });
+  await installWave6Helpers(page);
+  await openApp(page, "screen=board&fixture=make-the-call&many=1&unlock=all", { landing: "Board" });
+  await settle(page);
+  const call = await waitFor(() => handInstanceFor(page, MAKE_THE_CALL), "Make the Call is in the hand", 60000);
+  // A click on so small a window opens Inspect first; the keyboard goes straight to the list.
+  await tabTo(page, `card:${call}`, "Tab reaches Make the Call");
+  await page.keyboard.press("Enter");
+  await waitForBoardText(page, /^Page 1 of \d+$/, "the list has pages");
+  await tabTo(page, "bar:1", "Next is a stop");
+  await page.keyboard.press("Enter");
+  await waitForBoardText(page, /^Page 2 of \d+$/, "Enter on Next turns the page");
+  expect(await focusedKey(page), "the ring stays on Next").toBe("bar:1");
+  await page.keyboard.press("Enter");
+  await settle(page);
+  expect(await sheetUp(page), "a second press picks no card").toBe(true);
+  expect((await waitForBoardText(page, /^Confirm$/i, "Confirm is still there")).x).toBeGreaterThan(0);
+  expect(await focusedKey(page)).toBe("bar:1");
+});
+
+/** The list could only be answered with a mouse or a finger: the focus route held the hand card and Cancel. */
+test("Make the Call: the keyboard picks an ally, confirms it and reaches the payment", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "a phone has no Tab");
+  test.setTimeout(240_000);
+  await installWave6Helpers(page);
+  await openApp(page, "screen=board&fixture=make-the-call&unlock=all", { landing: "Board" });
+  await settle(page);
+  const call = await waitFor(() => handInstanceFor(page, MAKE_THE_CALL), "Make the Call is in the hand", 60000);
+  await tabTo(page, `card:${call}`, "Tab reaches Make the Call");
+  await page.keyboard.press("Enter");
+  await waitForBoardText(page, TITLE, "Enter opens the list");
+  await waitFor(async () => ((await focusedKey(page)) === "bar:0" ? true : null), "the ring starts on the first ally");
+  // Escape backs out to the card the list was opened from.
+  await page.keyboard.press("Escape");
+  await waitFor(
+    async () => ((await focusedKey(page)) === `card:${call}` ? true : null),
+    "the ring is back on the card",
+  );
+  await page.keyboard.press("Enter");
+  await waitFor(async () => ((await focusedKey(page)) === "bar:0" ? true : null), "the list is up again");
+  // So does its Cancel button.
+  await tabTo(page, "cancel", "Cancel is a stop");
+  await page.keyboard.press("Enter");
+  await waitFor(
+    async () => ((await focusedKey(page)) === `card:${call}` ? true : null),
+    "Cancel gives the ring back to the card",
+  );
+  await page.keyboard.press("Enter");
+  await waitFor(async () => ((await focusedKey(page)) === "bar:0" ? true : null), "the list opens again");
+  // The ring is on the first ally's face, not on the hand card under the sheet.
+  const [ring, tile] = [await focusRect(page, "bar:0"), await focusRect(page, "searched:0")];
+  expect(ring!.x).toBeGreaterThanOrEqual(tile!.x);
+  expect(ring!.y).toBeGreaterThanOrEqual(tile!.y);
+  await page.keyboard.press("Enter");
+  await settle(page);
+  if (SHOT) await page.screenshot({ path: `${SHOT}/make-the-call-${info.project.name}-keyboard.png` });
+  // P is the key for a decision's forward button: Confirm, once an ally is selected.
+  await page.keyboard.press("p");
+  await waitFor(async () => ((await paying(page)) ? true : null), "Confirm goes on to the pay step", 10000);
 });
