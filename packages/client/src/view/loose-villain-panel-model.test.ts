@@ -105,6 +105,71 @@ describe("stepPanelContent", () => {
     expect(stepPanelContent({ ...attack, interrupt: costly }).sum).toBeNull();
   });
 
+  describe("what an answer prevents", () => {
+    const hp = { targetName: "Spider-Man", now: 10, ifResolves: 7, withInterrupt: 10 };
+    const saving = { incoming: 3, prevented: 3, hp };
+    const offering = (over: Partial<StepInterrupt["options"][number]>, more: Partial<StepInterrupt> = {}) =>
+      stepPanelContent({
+        ...facts,
+        interrupt: { ...interrupt, options: [{ ...interrupt.options[0]!, ...over }], hp, ...more },
+      });
+
+    it("is on the card's plate, with the damage each press comes to under it", () => {
+      const content = offering({ saves: saving });
+      expect(content.offer?.stamp).toBe("Prevents 3 damage");
+      expect([content.primary?.note?.[0], content.second?.note?.[0]]).toEqual(["Take 0 damage", "Take 3 damage"]);
+      expect(content.lines[0]).toBe("Spider-Man: 10 HP now · 7 HP if it resolves");
+    });
+
+    it("says how much of the damage, and the health it leaves, where it prevents a part", () => {
+      const part = { incoming: 3, prevented: 1, hp: { ...hp, withInterrupt: 8 } };
+      const content = offering({ saves: part }, { hp: part.hp });
+      expect(content.offer?.stamp).toBe("Prevents 1 of 3 damage");
+      expect([content.primary?.note?.[0], content.second?.note?.[0]]).toEqual(["Take 2 damage", "Take 3 damage"]);
+      expect(content.lines[0]).toBe("Spider-Man: 10 HP now · 7 HP if it resolves · 8 HP with Backflip");
+    });
+
+    it("is left out where the engine cannot say", () => {
+      const content = offering({ saves: null }, { hp: null });
+      expect(content.offer?.stamp).toBeUndefined();
+      expect([content.primary?.note?.[0], content.second?.note?.[0]]).toEqual([undefined, undefined]);
+      expect(stepPanelNeedsOf(content).stamped).toBe(false);
+    });
+
+    it("is on each of several answers that prevents, and on no other", () => {
+      const options = [{ ...two.options[0]!, saves: saving }, two.options[1]!];
+      const content = stepPanelContent({ ...facts, interrupt: { ...two, options, hp } });
+      expect(content.choices.map((choice) => choice.tile?.stamp)).toEqual(["Prevents 3 damage", undefined]);
+      expect(content.second?.note?.[0]).toBe("Take 3 damage");
+      expect(stepPanelNeedsOf(content).stamped).toBe(true);
+    });
+  });
+
+  it("keeps the attack as the headline of a window, and says after it what the window is about", () => {
+    const attack = {
+      kind: "attack",
+      attacker: { instanceId: id("rhino"), name: "Rhino" },
+      target: null,
+      figure: "2",
+      boost: null,
+    } as const;
+    const asked = { ...interrupt, headline: "You are about to take 2 damage" };
+    const content = stepPanelContent({ ...facts, attack, interrupt: asked });
+    expect(content.headline).toBe("Rhino attacks you");
+    expect(content.lines).toEqual(["Damage 2", "You are about to take 2 damage"]);
+    // The sum in its boxes already comes to that damage, so the room goes to the health at stake.
+    const sum = { boxes: [], ops: [], words: "Damage 2" };
+    const summed = stepPanelContent({
+      ...facts,
+      attack,
+      happening: { ...facts.happening, landing: true, sum },
+      interrupt: { ...asked, hp: { targetName: "Spider-Man", now: 10, ifResolves: 8, withInterrupt: 10 } },
+    });
+    expect(summed.lines).toEqual(["Spider-Man: 10 HP now · 8 HP if it resolves", "Damage 2"]);
+    // With no attack on show the window's own words are the headline.
+    expect(stepPanelContent({ ...facts, interrupt: asked }).headline).toBe("You are about to take 2 damage");
+  });
+
   it("never makes a press that leaves a cost unpaid the default", () => {
     const content = stepPanelContent({ ...facts, interrupt: { ...interrupt, costWarning: "You would not pay." } });
     expect(content.primary?.primary).toBe(false);

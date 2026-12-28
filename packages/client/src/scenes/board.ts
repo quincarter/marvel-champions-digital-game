@@ -4323,6 +4323,9 @@ export class BoardScene extends Phaser.Scene {
   #drawVillainMarks(): void {
     for (const object of this.#villainMarkObjects) object.destroy();
     const marks = this.#villainMarksCovered ? [] : this.#villainMarks;
+    // The hand runs under a dock along the foot, and past the foot of the screen: no words go with it.
+    const dock = marks.length > 0 ? this.villainDockRects()?.panel : null;
+    const foot = dock && dock.x <= 0 && dock.y > 0 ? dock.y : this.scale.gameSize.height;
     this.#villainMarkObjects = marks.flatMap((mark) => {
       const rect = this.tableCardRect(mark.instanceId);
       // A sliver of a card at a row's edge has no room for a mark: it shows once the row is scrolled to it.
@@ -4330,7 +4333,7 @@ export class BoardScene extends Phaser.Scene {
       const written = this.#frame.sideStackTops.get(mark.instanceId);
       const side = rect && shape && written !== undefined ? sideMarkPlace(rect, shape, written) : null;
       return rect && (side || rect.width >= rect.height * 0.45)
-        ? drawTableMark(this, rect, mark.label, mark.selected, side, this.#frame.tagRooms.get(mark.instanceId))
+        ? drawTableMark(this, rect, mark.label, mark.selected, foot, side, this.#frame.tagRooms.get(mark.instanceId))
         : [];
     });
   }

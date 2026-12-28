@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { GameState } from "@mc/engine";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import type { DefendOptionView } from "./defend-choice.js";
 import {
   activationWords,
@@ -70,6 +71,19 @@ describe("the sum in boxes", () => {
     expect(attack(2)).toBeNull();
   });
 
+  it("colors and names each number by what it is, in any language", () => {
+    const hues = ["atk", "sch", "def", "total"];
+    expect(attack(4)?.boxes.map((box) => box.hue)).toEqual(hues);
+    expect(attack(4)?.boxes.map((box) => box.label)).toEqual(["ATK", "Boost", "DEF", "Damage"]);
+    useSpanish();
+    try {
+      expect(attack(4)?.boxes.map((box) => box.hue)).toEqual(hues);
+      expect(attack(4)?.boxes.map((box) => box.label)).toEqual(["ATQ", "Aumento", "DEF", "Daño"]);
+    } finally {
+      useEnglish();
+    }
+  });
+
   it("says which scheme the threat went on when that is not the only main scheme", () => {
     expect(scheme("main")?.note).toBeUndefined();
     expect(scheme("side")?.note).toBe("Threat on Falcon");
@@ -98,6 +112,9 @@ describe("an answer beside its picture", () => {
     expect(damageFigure(option({}))).toBe("2–5");
     expect(damageFigure(option({ damageRange: { low: 1, high: 1 } }))).toBe("1");
     expect(defendFacts(option({}))).toEqual(["Now 9 of 9 HP", "Exhausts Vision"]);
+    expect(defendFacts(option({ costLine: "Exhausts Spider-Man (Peter Parker) · DEF 3." }))[1]).toBe(
+      "Exhausts Spider-Man · DEF 3.",
+    );
     expect(defendFacts(option({ hpAfterRange: { low: -3, high: 0 } }))[0]).toContain("defeated");
   });
 
