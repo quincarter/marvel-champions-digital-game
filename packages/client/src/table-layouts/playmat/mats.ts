@@ -9,6 +9,7 @@ import { reusableCanvasOf } from "../../art/bitmap-canvas.js";
 import { onIos, onWebKit } from "../../art/memory-budget.js";
 import { currentPackArt, leasePackUrl, type PackUrlLease } from "../../art/pack-art.js";
 import { BAKE_WORKER_TIMEOUT_MS } from "../../art/picture-bake-client.js";
+import { GROUND } from "../../scenes/board/passing.js";
 import { currentRenderScale } from "../../ui/render-scale.js";
 import type { Rect } from "../../view/layout.js";
 import { fromSiteRoot } from "../../view/site-root.js";
@@ -345,6 +346,7 @@ function show(printer: MatPrinter, image: Phaser.GameObjects.Image, print: Print
       shown.height / scale,
     )
     .setVisible(true);
+  image.setData(GROUND, true);
   print.holds++;
   image.once("destroy", () => printer.release(print));
 }

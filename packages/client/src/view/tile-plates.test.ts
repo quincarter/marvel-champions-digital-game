@@ -29,6 +29,12 @@ const words = (plates: readonly TonedPlate[]): string[] =>
 describe("the plates of a card drawn as a picture tile", () => {
   const panel = { ...attachmentPanel(chip(), false).panel };
 
+  it("says a mark's short words where the tile would cut the whole ones off", () => {
+    const marks = [{ words: "CAMPAIGN · 0 LEFT", short: "0 LEFT", tone: "info" as const }];
+    expect(words(tilePlates(panel as never, { ...FACTS, marks, width: 84 }))).toContain("0 LEFT");
+    expect(words(tilePlates(panel as never, { ...FACTS, marks, width: 140 }))).toContain("CAMPAIGN · 0 LEFT");
+  });
+
   it("puts what may be done now before what merely lasts", () => {
     const card = {
       ...panel,

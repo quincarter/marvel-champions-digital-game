@@ -1924,12 +1924,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const { width, height } = this.scale.gameSize;
     const formFactor = formFactorFor(width, height);
     if (isSmallScreen(formFactor) && this.#boardScene()?.guideStripContent() != null) return "full";
-    if (this.#guideActive() && isLowDock({ width, height })) return "full";
     return villainPresentationFor({
       size: { width, height },
       dockTable: appSession().settings.villainDockTable,
       recap: false,
       peeking: false,
+      guided: this.#guideActive(),
     });
   }
 
@@ -2536,7 +2536,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const docking = villainPresentationFor({
       size: { width, height },
       dockTable: settings.villainDockTable,
-      recap: (recapNow && !dockedRecap) || guideStrip !== null || (guideRailWidth > 0 && isLowDock({ width, height })),
+      recap: (recapNow && !dockedRecap) || guideStrip !== null,
+      guided: guideRailWidth > 0,
       // A defend peeks too (#231): the banner's ANSWER brings its docked panel back.
       peeking: this.#peeking && !dockedRecap,
     });
