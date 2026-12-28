@@ -189,6 +189,8 @@ describe("on a table too low for the boost cards under what happens now", () => 
     { x: 281, y: 0, width: 679, height: 540 },
     { x: 281, y: 0, width: 608, height: 500 },
     { x: 0, y: 0, width: 800, height: 620 },
+    { x: 234, y: 0, width: 566, height: 620 },
+    { x: 234, y: 0, width: 534, height: 600 },
     { x: 0, y: 0, width: 924, height: 412 },
   ];
 
@@ -202,6 +204,8 @@ describe("on a table too low for the boost cards under what happens now", () => 
         for (const other of parts.slice(index + 1)) expect(rectsOverlap(rect, other)).toBe(false);
       });
       expect(layout.happeningNow.height).toBeGreaterThanOrEqual(140);
+      expect(layout.happeningNow.width).toBeGreaterThanOrEqual(270);
+      expect(layout.boosts.width).toBeGreaterThanOrEqual(190);
       if (boosts > 0) expect(layout.boosts.height).toBeGreaterThanOrEqual(140);
     }
   });

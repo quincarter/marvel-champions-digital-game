@@ -3,7 +3,7 @@
  * `Playmat-tablet-tall`): the villain's mat above, the player's below, the hand between the buttons under them.
  */
 
-import { VILLAIN_OPEN_DOCK } from "../../view/loose-villain-panel-layout.js";
+import { VILLAIN_OPEN_DOCK, VILLAIN_SHORT_TABLE_DOCK } from "../../view/loose-villain-panel-layout.js";
 import {
   CARD_ASPECT,
   CHROME_HEIGHT,
@@ -129,8 +129,8 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const villainRow = { y: top + pad, height: villainMat - pad * 2 };
   const pilesWidth = Math.min(cardWidth((villainRow.height - 12) / 2), Math.max(36, Math.round((right - left) * 0.09)));
   const encounter: Rect = { x: right - pilesWidth, ...villainRow, width: pilesWidth };
-  // Over a villain phase along the foot, the room beside the villain is the minions'.
-  const besideVillain = (options.villainFoot ?? 0) > 0 ? 0 : 90;
+  // Over a villain phase along the foot, the room beside the villain is the minions': more of it as the phase slides in.
+  const besideVillain = Math.round(90 * (1 - Math.min(1, (options.villainFoot ?? 0) / VILLAIN_SHORT_TABLE_DOCK)));
   const villainWidth = Math.min(cardWidth(villainRow.height) + besideVillain, Math.round((right - left) * 0.24));
   // Between docked panels the schemes give way first, so the enemies keep a readable strip.
   const threatRoom = encounter.x - left - villainWidth - gap * 3 - ENEMIES_MIN_WIDTH;

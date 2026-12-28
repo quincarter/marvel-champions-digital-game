@@ -16,6 +16,7 @@ import {
   type Rect,
 } from "../../view/layout.js";
 import { looseEnemiesLayout } from "../../view/loose-enemies.js";
+import { VILLAIN_SHORT_TABLE_DOCK } from "../../view/loose-villain-panel-layout.js";
 import { LOOSE_PLAY_FLOOR } from "../../view/loose-play-area.js";
 import { splitMissionArea } from "../../view/mission-area-layout.js";
 import { logDockWidthFor } from "../../view/log-dock.js";
@@ -48,7 +49,7 @@ afterEach(() => chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID));
 /** At the standard size a play area this tall takes two rows, which larger cards give up. */
 const TWO_ROWS_FROM = LOOSE_PLAY_FLOOR * 2;
 
-/** The phase docks along the foot on an upright tablet alone. */
+/** These stand along the foot of an upright tablet; a landscape table's foot has a test of its own. */
 const CASES: Readonly<Record<string, LayoutOptions>> = {
   ...LAYOUT_CASES,
   replay: { playerCount: 2, replay: true },
@@ -91,6 +92,24 @@ function expectRoom(viewport: Rect, options: LayoutOptions): void {
   expect(inside(sides!.villain.info, sides!.villain.rect)).toBe(true);
   expect(sides!.hero.rect).toEqual(zones.me);
 }
+
+describe.each([
+  [768, 600],
+  [800, 620],
+  [940, 700],
+])("with the villain phase along the foot of a small landscape table, %ix%i", (width, height) => {
+  it.each([1, 4])("keeps both rows of cards readable and nothing under another, %i seats", (playerCount) => {
+    const viewport = screen(width, height);
+    const dock = villainBandOptions(viewport, 0);
+    expect(dock.villainFoot).toBe(VILLAIN_SHORT_TABLE_DOCK);
+    const { zones, tableWindow, villainFoot, maxScroll } = boardLayout(viewport, { playerCount, ...dock });
+    expect(maxScroll).toBe(0);
+    for (const row of [zones.enemies!, zones.playArea!]) expect(row.height).toBeGreaterThanOrEqual(108);
+    expect(tableWindow.y + tableWindow.height).toBeLessThanOrEqual(zones.hand.y);
+    expect(zones.hand.y + zones.hand.height).toBeLessThanOrEqual(villainFoot!.y);
+    expect(zones.playArea!.y + zones.playArea!.height).toBeLessThanOrEqual(zones.hand.y);
+  });
+});
 
 describe.each(Object.entries(SCREENS))("on a %s", (_screen, viewport) => {
   it.each(Object.entries(CASES))("gives everything room of its own: %s", (_name, options: LayoutOptions) =>

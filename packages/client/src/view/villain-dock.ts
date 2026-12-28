@@ -48,11 +48,14 @@ type Size = Pick<Rect, "width" | "height">;
 /** The least a panel beside the table may leave it: with less, the minions are slivers and half the row is hidden. */
 const BESIDE_TABLE_MIN = 520;
 
-/** Where the table in use has the phase dock; along the foot where the side it asks for would crowd it out. */
+/**
+ * Where the table in use has the phase dock; along the foot where the side it asks for would crowd it out. A short
+ * table has no height to give for that, so there the layout's own answer stands.
+ */
 function askedOf(size: Size): "beside" | "foot" | null {
   const asked = currentTableLayout().villainPhase?.(formFactorFor(size.width, size.height), isShortTable(size)) ?? null;
   const crowded = size.width - villainDockWidthFor(size.width) < BESIDE_TABLE_MIN;
-  return asked === "beside" && crowded ? "foot" : asked;
+  return asked === "beside" && crowded && !isShortTable(size) ? "foot" : asked;
 }
 
 const isPhoneSize = (size: Size): boolean => {
@@ -98,7 +101,7 @@ export function villainPresentationFor(input: VillainPresentationInput): Villain
  * room to grow for a longer answer.
  */
 export const isLowDock = (size: Size): boolean =>
-  size.width > size.height && (size.height < 500 || !isPhoneSize(size)) && askedOf(size) === "foot";
+  size.width >= size.height && (size.height < 500 || !isPhoneSize(size)) && askedOf(size) === "foot";
 
 const shortDockHeight = (viewport: Rect): number =>
   !isLowDock(viewport) ? VILLAIN_SHORT_DOCK : isPhoneSize(viewport) ? VILLAIN_LOW_DOCK : VILLAIN_SHORT_TABLE_DOCK;

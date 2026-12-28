@@ -110,6 +110,8 @@ const isPhoneHand = ({ formFactor }: BoardDrawContext): boolean =>
 const SHORT_RISE = 0.27;
 /** The least room at each side of the hand for a payment's words, and for its buttons. */
 const FLANK_WIDTH = 140;
+/** The lowest hand whose column has room for the order it shows and the keys under it. */
+const FULL_COLUMN = 100;
 /** The narrowest hand that still gives up a column to its caption. */
 const CAPTIONED_HAND = 180;
 const fanColumn = (ctx: BoardDrawContext): number => (isPhoneHand(ctx) ? PHONE_COLUMN : FAN_COLUMN);
@@ -277,7 +279,7 @@ export function drawHand(ctx: BoardDrawContext, zone: Rect, model: BoardModel, p
   if (boxUp) top = rect.y;
   else if (column) {
     top = rect.y;
-    if (captioned) drawHandColumn(ctx, rect, model, short);
+    if (captioned) drawHandColumn(ctx, rect, model, short || rect.height < FULL_COLUMN);
   } else if (!stripUp) {
     const caption = label(
       scene,
@@ -607,7 +609,7 @@ function drawHandColumn(ctx: BoardDrawContext, rect: Rect, model: BoardModel, sh
   const caption = label(scene, x, rect.y + 4, words.replace(" · ", "\n"), typeRole.label, surface.paper.hex, ink.label);
   if (model.handHidden) caption.setWordWrapWidth(width, true);
   else fitTight(caption, width, typeRole.label.size);
-  // A short table's column stands on the screen's foot: the key strip of a card picked out lies over it.
+  // A low column stands on the screen's foot: the key strip of a card picked out lies over it.
   if (short && !model.handHidden) caption.setY(Math.max(caption.y, rect.y + rect.height - caption.height - 50));
   let y = caption.y + caption.height + (short ? 2 : 6);
   if (!model.handHidden && model.hand.length >= 2) {

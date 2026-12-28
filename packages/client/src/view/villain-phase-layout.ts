@@ -38,6 +38,8 @@ const PAD_PHONE = 12;
 const PAD_WIDE = 24;
 const RAIL_WIDTH = 300;
 const CORNER_BUTTONS = 44;
+/** Under this width the rail gives way too, so what happens now keeps the larger half. */
+const NARROW_PANEL = 700;
 const RAIL_GAP = 16;
 const MAIN_SCHEME_HEIGHT = 92;
 /**
@@ -100,7 +102,9 @@ export function villainPhaseLayout(bounds: Rect, formFactor: FormFactor, boostCo
   const tablet = formFactor === "tabletLandscape" || formFactor === "tabletPortrait";
   const boostsHeightWide = boostCount > 0 ? BOOSTS_HEIGHT_WIDE : 0;
   const boostsHeightPhone = boostCount > 0 ? BOOSTS_HEIGHT_PHONE : 0;
-  const tight = phone || bounds.height < SHORT_TABLE_MAX_HEIGHT;
+  // Beside a lesson's guide on a small landscape table, or on a low screen.
+  const narrow = !phone && bounds.width < NARROW_PANEL;
+  const tight = phone || narrow || bounds.height < SHORT_TABLE_MAX_HEIGHT;
   const margin = tight ? MARGIN_PHONE : MARGIN_WIDE;
   const pad = tight ? PAD_PHONE : PAD_WIDE;
   const panel: Rect = {
@@ -179,14 +183,15 @@ export function villainPhaseLayout(bounds: Rect, formFactor: FormFactor, boostCo
     };
   }
 
-  const railX = contentX + contentWidth - RAIL_WIDTH;
-  const mainWidth = contentWidth - RAIL_WIDTH - RAIL_GAP;
+  const railWidth = narrow ? Math.min(RAIL_WIDTH, Math.round(contentWidth * 0.4)) : RAIL_WIDTH;
+  const railX = contentX + contentWidth - railWidth;
+  const mainWidth = contentWidth - railWidth - RAIL_GAP;
   const nowHeight = Math.min(168, bodyBottom - y);
   const boostsY = y + nowHeight + 12;
 
   // Too low for the boost cards under "happening now": they take the rail while they are up.
   if (boostCount > 0 && boostsY + BOOSTS_HEIGHT_WIDE > footer.y) {
-    const none: Rect = { x: railX, y: bodyBottom, width: RAIL_WIDTH, height: 0 };
+    const none: Rect = { x: railX, y: bodyBottom, width: railWidth, height: 0 };
     const queuedY = Math.min(bodyBottom, boostsY);
     return {
       panel,
@@ -196,7 +201,7 @@ export function villainPhaseLayout(bounds: Rect, formFactor: FormFactor, boostCo
       stepStrip,
       stepLine,
       happeningNow: { x: contentX, y, width: mainWidth, height: nowHeight },
-      boosts: { x: railX, y, width: RAIL_WIDTH, height: Math.min(BOOSTS_HEIGHT_WIDE, bodyBottom - y) },
+      boosts: { x: railX, y, width: railWidth, height: Math.min(BOOSTS_HEIGHT_WIDE, bodyBottom - y) },
       teamStatus: none,
       mainScheme: none,
       queued: { x: contentX, y: queuedY, width: mainWidth, height: bodyBottom - queuedY },
@@ -211,17 +216,17 @@ export function villainPhaseLayout(bounds: Rect, formFactor: FormFactor, boostCo
   // and "queued this phase" already narrate it, and this rail's whole point is
   // to keep everyone's HP legible behind the walkthrough, not to duplicate the log.
   const mainScheme: Rect = tablet
-    ? { x: railX, y: bodyBottom - MAIN_SCHEME_HEIGHT, width: RAIL_WIDTH, height: MAIN_SCHEME_HEIGHT }
-    : { x: railX, y, width: RAIL_WIDTH, height: MAIN_SCHEME_HEIGHT };
+    ? { x: railX, y: bodyBottom - MAIN_SCHEME_HEIGHT, width: railWidth, height: MAIN_SCHEME_HEIGHT }
+    : { x: railX, y, width: railWidth, height: MAIN_SCHEME_HEIGHT };
   const teamStatus: Rect = tablet
-    ? { x: railX, y, width: RAIL_WIDTH, height: Math.max(0, mainScheme.y - 12 - y) }
+    ? { x: railX, y, width: railWidth, height: Math.max(0, mainScheme.y - 12 - y) }
     : { x: railX, y, width: 0, height: 0 };
   const phaseLog: Rect = tablet
-    ? { x: railX, y: bodyBottom, width: RAIL_WIDTH, height: 0 }
+    ? { x: railX, y: bodyBottom, width: railWidth, height: 0 }
     : {
         x: railX,
         y: y + MAIN_SCHEME_HEIGHT + 12,
-        width: RAIL_WIDTH,
+        width: railWidth,
         height: Math.max(0, bodyBottom - (y + MAIN_SCHEME_HEIGHT + 12)),
       };
 
