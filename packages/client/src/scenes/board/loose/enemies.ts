@@ -29,7 +29,7 @@ import { drawAttachmentEdges } from "./attachment-edges.js";
 import { slidesAs } from "../slide-tag.js";
 import { besideOwner, lieOfRects } from "../../../view/card-group.js";
 import { minionRects } from "../../../view/minion-layout.js";
-import { hostOfGroup } from "../../../view/stack-state.js";
+import { hostOfGroup, type StackGroup } from "../../../view/stack-state.js";
 import { drawCardGroup, drawHeld, drawLoneCard, underHeading } from "./card-group.js";
 import { attachmentItem, heldBy, minionItem } from "./group-items.js";
 import { drawCardMarks } from "./marks.js";
@@ -133,7 +133,10 @@ export function drawLooseEnemies(
     ctx.scene.add.text(spot.x + 8, spot.y + 2, t("board.noVillain"), textStyle(typeRole.label, surface.paper.hex, 0.8));
   }
   if (theirsOut) drawAttachedFan(ctx, { ...zone, width: theirWidth }, theirs);
-  else if (block && theirs) drawAttachedFan(ctx, blockArea(block), theirs);
+  else if (block && theirs) {
+    const area = blockArea(block);
+    drawAttachedFan(ctx, area, theirs, area, "attached");
+  }
   else if (block && model.villain) drawAttached(ctx, block, model.villain);
   others.forEach((other, index) => drawOtherVillain(ctx, layout.others[index]!, other));
   model.environments.forEach((environment, index) => {
@@ -172,11 +175,17 @@ function blockArea({ caption, cards }: AttachedBlock): Rect {
 }
 
 /** What is attached to `host`, fanned out in `area`. */
-function drawAttachedFan(ctx: BoardDrawContext, area: Rect, host: CharacterPanel, over: Rect = area): void {
+function drawAttachedFan(
+  ctx: BoardDrawContext,
+  area: Rect,
+  host: CharacterPanel,
+  over: Rect = area,
+  group: StackGroup = ctx.stacks.opened!,
+): void {
   const words = t("board.side.attachedTo", { name: host.name });
   const items = host.attachments.map((each) => attachmentItem(each, host.instanceId));
   drawCardGroup(ctx, items, {
-    group: ctx.stacks.opened!,
+    group,
     area,
     aspect: CARD_ASPECT,
     numbered: false,
