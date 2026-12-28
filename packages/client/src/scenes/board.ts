@@ -934,7 +934,11 @@ export class BoardScene extends Phaser.Scene {
   readonly #swap = new TableSwap({
     scene: this,
     reducedMotion: () => prefersLessMotion(appSession().settings.reducedMotion),
-    draw: () => this.#redrawLaidOut(),
+    // A step may have landed on the old table while the new layout's code was loading: it ends before the new one draws.
+    draw: () => {
+      this.#villainMotion?.stop();
+      this.#redrawLaidOut();
+    },
     redraw: () => this.#draw(),
     drawn: () => this.#layout && { layout: this.#layout, parts: this.#parts },
   });
@@ -1067,6 +1071,7 @@ export class BoardScene extends Phaser.Scene {
     if (this.#model && (tableLayout !== this.#tableLayout || this.#layoutPicks !== layoutPicksLanded())) {
       this.#motion.loose.finish();
       this.#villainMotion?.finish();
+      this.#villainMotion?.forget();
       // Nor does an arrow over places that are about to move.
       this.#aim?.destroy();
       this.#tableLayout = tableLayout;
@@ -1439,6 +1444,7 @@ export class BoardScene extends Phaser.Scene {
       // A card in motion was placed on the old sizes.
       this.#motion.loose.finish();
       this.#villainMotion?.finish();
+      this.#villainMotion?.forget();
       this.#draw();
     };
     /**
