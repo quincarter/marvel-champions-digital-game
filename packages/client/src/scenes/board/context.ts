@@ -104,8 +104,6 @@ export interface BoardFrame {
   readonly captivesShown: Set<InstanceId>;
   /** Ground scenery keeps off besides cards and piles: headings and plates (`SceneryOverView.taken`). */
   readonly taken: Rect[];
-  /** Cards drawn only as a small picture in a group tile: a choice among them opens the sheet of cards in play. */
-  readonly tiled: Set<InstanceId>;
   /**
    * Each stat badge drawn this draw, by `${instanceId}:${label}` ("ATK", "SCH"): where the boost spotlight's number
    * lands (#1388).
@@ -242,7 +240,6 @@ export const emptyFrame = (): BoardFrame => ({
   stripStops: new Map(),
   taken: [],
   captivesShown: new Set(),
-  tiled: new Set(),
   statRects: new Map(),
   sideStackTops: new Map(),
   sideHealth: new Map(),
