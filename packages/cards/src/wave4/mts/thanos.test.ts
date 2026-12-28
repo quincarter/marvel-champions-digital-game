@@ -552,6 +552,20 @@ describe("The Titan's Throne (21124)", () => {
   const stonesInPlay = (state: GameState): InstanceId[] =>
     STONE_CODES.flatMap((code) => instancesOf(state, code)).filter((id) => cardsInPlay(state).includes(id));
 
+  const defeatThrone = (state: GameState, answer: Parameters<typeof settle>[1]): GameState => {
+    const { state: staged, id: throne } = encounterCardInVillainArea(state, "21124", 1);
+    const near = settle(runWave4(staged, toHero(P1)), firstLegal, undefined, WAVE4_DEPS);
+    const thwart: Command = {
+      type: "basicThwart",
+      playerId: P1,
+      thwarterInstanceId: identityOf(near, P1),
+      schemeInstanceId: throne,
+    };
+    const after = settle(runWave4(near, thwart), answer, undefined, WAVE4_DEPS);
+    expect(cardsInPlay(after)).not.toContain(throne);
+    return after;
+  };
+
   it("21124.when-defeated: discards the infinity stone the player chooses once the scheme is defeated (#1752)", () => {
     const setUp = thanosGame(1); // The Infinity Stones 1B already put one stone into play at setup.
     const pile = setUp.scenarioDecks["Infinity Stone"]!;
@@ -563,19 +577,27 @@ describe("The Titan's Throne (21124)", () => {
     };
     const before = stonesInPlay(state);
     expect(before).toHaveLength(2);
-    const { state: staged, id: throne } = encounterCardInVillainArea(state, "21124", 1);
-    const near = settle(runWave4(staged, toHero(P1)), firstLegal, undefined, WAVE4_DEPS);
-
-    const thwart: Command = {
-      type: "basicThwart",
-      playerId: P1,
-      thwarterInstanceId: identityOf(near, P1),
-      schemeInstanceId: throne,
-    };
     const [kept, chosen] = before;
-    const after = settle(runWave4(near, thwart), picking(chosen!), undefined, WAVE4_DEPS);
-    expect(cardsInPlay(after)).not.toContain(throne);
+    const after = defeatThrone(state, picking(chosen!));
     expect(stonesInPlay(after)).toEqual([kept]);
+    expect(after.scenarioDecks["Infinity Stone"]!.discard).toContain(chosen);
+  });
+
+  it("21124.when-defeated: is defeated all the same with no infinity stone in play", () => {
+    const setUp = thanosGame(1);
+    const stones = stonesInPlay(setUp);
+    const pile = setUp.scenarioDecks["Infinity Stone"]!;
+    const discard = [...pile.discard, ...stones];
+    const after = defeatThrone(
+      {
+        ...setUp,
+        villainArea: setUp.villainArea.filter((id) => !stones.includes(id)),
+        scenarioDecks: { ...setUp.scenarioDecks, "Infinity Stone": { ...pile, discard } },
+      },
+      firstLegal,
+    );
+    expect(stonesInPlay(after)).toEqual([]);
+    expect(after.scenarioDecks["Infinity Stone"]!.discard).toEqual(discard);
   });
 });
 

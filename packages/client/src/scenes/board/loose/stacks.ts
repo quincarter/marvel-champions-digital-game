@@ -13,7 +13,7 @@ import type { Rect } from "../../../view/layout.js";
 import { Thumb } from "../../../view/stack-fan.js";
 import type { StackGroup } from "../../../view/stack-state.js";
 import { makeAttachedTap } from "../character-panel.js";
-import type { BoardDrawContext } from "../context.js";
+import type { BoardDrawContext, BoardFrame } from "../context.js";
 import { tileDim } from "../selection.js";
 import { drawTileArt } from "./tiles/tile-parts.js";
 
@@ -22,10 +22,27 @@ export const HEADING = GROUP_HEADING;
 /** A thumb presses more than the heading's own height. */
 export const HEADING_PRESS = 30;
 
-/** `frame` with maps of its own, so that what is drawn for looks only leaves the table's own places alone. */
-export function ownMaps(frame: BoardDrawContext["frame"]): BoardDrawContext["frame"] {
-  const copies = Object.entries(frame).map(([key, value]) => [key, value instanceof Map ? new Map(value) : value]);
-  return Object.fromEntries(copies) as BoardDrawContext["frame"];
+/** What the next draw has to destroy, also of something drawn for looks only. */
+const DESTROYED: ReadonlySet<string> = new Set<keyof BoardFrame>(["buttons", "rings", "masks", "regions"]);
+
+const copyOf = (value: unknown): unknown => {
+  if (value instanceof Map) return new Map(value);
+  if (value instanceof Set) return new Set(value);
+  return Array.isArray(value) ? [...value] : value;
+};
+
+/** `frame` with notes of its own, so that what is drawn for looks only leaves the table's own alone. */
+export function ownNotes(frame: BoardFrame): BoardFrame {
+  const copies = Object.entries(frame).map(([key, value]) => [key, DESTROYED.has(key) ? value : copyOf(value)]);
+  return Object.fromEntries(copies) as BoardFrame;
+}
+
+/** Nothing in `drawn` answers a press or a mouse any more, whoever registered it. */
+export function unpressable(drawn: Phaser.GameObjects.Container): void {
+  for (const made of drawn.list) {
+    if (made.input) made.disableInteractive();
+    if ("list" in made) unpressable(made as Phaser.GameObjects.Container);
+  }
 }
 
 /** Begun afresh by each press, and kept through the redraw each card brings: the press outlives the zone it began on. */

@@ -23,9 +23,9 @@ import type { BoardDrawContext } from "../context.js";
 import { focusKey } from "../selection.js";
 import { nameForSlide, slidesAs } from "../slide-tag.js";
 import { drawSmallWords } from "../stat-chip.js";
-import { groupMotionOf, looksOther, type Drawn } from "./group-motion.js";
+import { groupMotionOf, type Drawn } from "./group-motion.js";
 import { clipFan } from "./hand-fan.js";
-import { HEADING, HEADING_PRESS, ownMaps, thumbDrag } from "./stacks.js";
+import { HEADING, HEADING_PRESS, ownNotes, thumbDrag, unpressable } from "./stacks.js";
 
 type Paint = (ctx: BoardDrawContext, rect: Rect, shown: Rect) => void;
 
@@ -172,19 +172,19 @@ function pivoted(ctx: BoardDrawContext, middle: { x: number; y: number }, draw: 
 }
 
 /**
- * How a card looked before, over how it looks now, where the draw under way sets the cards moving and the two differ:
- * without it a strip would turn into a whole card in one frame, before anything has moved. It answers no press.
+ * How a card looked before, over how it looks now, while the cards move and the two differ: without it a strip would turn into a whole card in one frame, before anything has moved. It answers no press.
  */
 function ghostOf(ctx: BoardDrawContext, id: InstanceId, now: Drawn): Phaser.GameObjects.Container | null {
   const motion = groupMotionOf(ctx.stacks);
-  const was = motion.looks(id, now);
-  if (!was || !looksOther(was, now) || !motion.willMove(ctx.stacks.version, lessMotion())) return null;
-  const unpressed: BoardDrawContext = { ...ctx, makeTapTarget: () => {}, frame: ownMaps(ctx.frame) };
+  const was = motion.looks(id, now, ctx.stacks.version, lessMotion());
+  if (!was) return null;
+  const unpressed: BoardDrawContext = { ...ctx, makeTapTarget: () => {}, frame: ownNotes(ctx.frame) };
   const middle = middleOf(now.rect);
   const ghost = ctx.scene.add.container(middle.x, middle.y, [
     pivoted(ctx, middleOf(was.rect), () => was.draw(unpressed)),
   ]);
-  motion.fades(id, ghost, was.rect, now.look === "strip");
+  unpressable(ghost);
+  motion.ghost(id, ghost);
   return ghost;
 }
 

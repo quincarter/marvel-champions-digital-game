@@ -45,12 +45,13 @@ export function looksOther(was: Drawn, now: Drawn): boolean {
 /** How large something drawn over `drawn` is where it has to stay inside `at`, whatever shape each is. */
 const fitting = (at: Rect, drawn: Rect): number => Math.min(at.width / drawn.width, at.height / drawn.height);
 
-/** The look a card is losing, drawn over `was` and lying in the card's own box. */
-interface Ghost {
-  readonly key: string;
-  readonly ghost: Phaser.GameObjects.Container;
-  readonly was: Rect;
+/** A look a card is losing for as long as the cards move, however often the table is drawn meanwhile. */
+interface Fading {
+  readonly was: Drawn;
   readonly fades: readonly [number, number];
+  /** How solid it starts: a card turned back on the way still shows some of what it is turning back into. */
+  readonly from: number;
+  alpha: number;
 }
 
 type Movable = Phaser.GameObjects.GameObject & {
@@ -101,7 +102,9 @@ export class GroupMotion {
   readonly #looks = new Map<string, Drawn>();
   /** This draw's cards that were given in themselves, with their boxes. */
   readonly #given = new Map<string, { readonly pose: Pose; readonly box: Movable | null }>();
-  #ghosts: Ghost[] = [];
+  #fading = new Map<string, Fading>();
+  /** What `#fading` is drawn in, lying in the card's own box. */
+  readonly #ghosts = new Map<string, Phaser.GameObjects.Container>();
   #over: readonly Phaser.GameObjects.GameObject[] = [];
   #poses = new Map<string, Pose>();
   #from = new Map<string, Pose>();
@@ -118,21 +121,33 @@ export class GroupMotion {
   /** The table is about to be drawn: what was moving goes with its drawing. */
   drawing(): void {
     this.#given.clear();
-    this.#ghosts = [];
+    this.#ghosts.clear();
     this.#over = [];
     this.#moved = [];
     this.#marks = [];
   }
 
-  /** Takes note of how a card is drawn; gives back how it was before. */
-  looks(key: string, drawn: Drawn): Drawn | undefined {
+  /**
+   * Takes note of how a card is drawn, and gives back the look that has to be drawn over it (and given to `ghost`):
+   * the one it loses as the draw under way sets the cards moving, or is still losing from when they were set moving.
+   */
+  looks(key: string, now: Drawn, version: number, still: boolean): Drawn | null {
     const was = this.#looks.get(key);
-    this.#looks.set(key, drawn);
-    return was;
+    this.#looks.set(key, now);
+    if (version !== this.#version) {
+      const turning = this.#fading.get(key);
+      this.#fading.delete(key);
+      // A card the last draw did not show has no look to lose.
+      if (this.#willMove(version, still) && was && this.#poses.has(key) && looksOther(was, now)) {
+        const from = turning && !looksOther(turning.was, now) ? 1 - turning.alpha : 1;
+        this.#fading.set(key, { was, fades: now.look === "strip" ? FADES_FOLDING : FADES_OUT, from, alpha: from });
+      }
+    }
+    return (still ? null : this.#fading.get(key)?.was) ?? null;
   }
 
   /** Whether the draw under way will set the cards moving. */
-  willMove(version: number, still: boolean): boolean {
+  #willMove(version: number, still: boolean): boolean {
     return !still && version !== this.#version && this.#poses.size > 0;
   }
 
@@ -141,9 +156,9 @@ export class GroupMotion {
     this.#given.set(key, { pose, box: box as Movable | null });
   }
 
-  /** The look a card is losing, which fades as the cards move. */
-  fades(key: string, ghost: Phaser.GameObjects.Container, was: Rect, folding: boolean): void {
-    this.#ghosts.push({ key, ghost, was, fades: folding ? FADES_FOLDING : FADES_OUT });
+  /** What the look given back by `looks` was drawn in, which fades as the cards move. */
+  ghost(key: string, ghost: Phaser.GameObjects.Container): void {
+    this.#ghosts.set(key, ghost);
   }
 
   /** The group that comes out passes over the cards that make way for it. */
@@ -171,7 +186,7 @@ export class GroupMotion {
     const share = this.#share();
     const before = this.#poses;
     const under = this.#from;
-    const starts = this.willMove(version, still);
+    const starts = this.#willMove(version, still);
     const going = !starts && !still && share < 1;
     this.#version = version;
     const objects = new Map<string, Movable[]>();
@@ -227,13 +242,16 @@ export class GroupMotion {
       if (from.angle !== to.angle) object.angle = angle + at.angle - to.angle;
     }
     const passed = this.#startedAt === null ? 1 : (performance.now() - this.#startedAt) / FAN_MS;
-    for (const { key, ghost, was, fades } of this.#ghosts) {
+    for (const [key, ghost] of this.#ghosts) {
+      const fading = this.#fading.get(key);
       const to = this.#poses.get(key)?.rect;
-      if (!ghost.scene || !to) continue;
+      if (!ghost.scene || !fading || !to) continue;
+      const { was, fades, from } = fading;
       const at = windowAt(this.#from.get(key)?.rect ?? to, to, share);
       // Its box is sized for the new look: a tile that turns from tall to wide would swell the old one with it.
-      ghost.setScale(fitting(at, was) / fitting(at, to));
-      ghost.setAlpha(1 - clampedProgress(passed - fades[0], fades[1] - fades[0]));
+      ghost.setScale(fitting(at, was.rect) / fitting(at, to));
+      fading.alpha = from * (1 - clampedProgress(passed - fades[0], fades[1] - fades[0]));
+      ghost.setAlpha(fading.alpha);
     }
   }
 
@@ -262,6 +280,7 @@ export class GroupMotion {
     this.#moved = [];
     this.#marks = [];
     this.#from.clear();
+    this.#fading.clear();
     this.#stop?.();
   }
 

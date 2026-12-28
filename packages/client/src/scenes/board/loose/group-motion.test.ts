@@ -30,7 +30,6 @@ function table() {
     for (const run of [...updates]) run();
   };
   /** Draws one card at `rect`, with the look it is losing over it once it is set moving. */
-  let was = strip;
   const draw = (motion: GroupMotion, version: number, rect: typeof strip, folding: boolean) => {
     const middle = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
     const box = { ...middle, scaleX: 1, scaleY: 1, angle: 0, visible: true, scene };
@@ -43,10 +42,11 @@ function table() {
     };
     nameForSlide(box, "card");
     motion.drawing();
-    if (motion.willMove(version, false)) motion.fades("card", ghost as never, was, folding);
+    const drawn = { look: folding ? "strip" : "whole", rect, draw: () => {} };
+    if (motion.looks("card", drawn, version, false)) motion.ghost("card", ghost as never);
+    else ghost.alpha = 0;
     motion.put("card", { rect, angle: 0 }, box as never);
     motion.drawn(scene as never, version, () => rect, [], false);
-    was = rect;
     return { box, ghost };
   };
   return { draw, frame, scene };
@@ -79,6 +79,45 @@ it("keeps a card that folds under its neighbors solid until most of the way is g
   expect(ghost.alpha).toBe(1);
   frame(FAN_MS);
   expect(ghost.alpha).toBe(0);
+});
+
+it("goes on fading the old look when the table is drawn again on the way", () => {
+  const { draw, frame } = table();
+  const motion = new GroupMotion();
+  draw(motion, 0, strip, true);
+  const first = draw(motion, 1, whole, false);
+  frame(FAN_MS / 4);
+  const again = draw(motion, 1, whole, false);
+  expect(again.ghost).toMatchObject({ alpha: first.ghost.alpha, scale: first.ghost.scale });
+  expect(again.box.x).toBeCloseTo(first.box.x);
+  frame(FAN_MS);
+  expect(again.ghost.alpha).toBe(0);
+  expect(draw(motion, 1, whole, false).ghost.alpha).toBe(0);
+});
+
+it("turns a card back from as much of each look as it shows", () => {
+  const { draw, frame } = table();
+  const motion = new GroupMotion();
+  draw(motion, 0, strip, true);
+  const out = draw(motion, 1, whole, false);
+  frame(FAN_MS / 4);
+  expect(out.ghost.alpha).toBeGreaterThan(0.5);
+  expect(draw(motion, 2, strip, true).ghost.alpha).toBeCloseTo(1 - out.ghost.alpha);
+});
+
+it("gives no old look to a card the table did not show just before", () => {
+  const { scene } = table();
+  const motion = new GroupMotion();
+  const draw = (version: number, key: string, look: string) => {
+    motion.drawing();
+    const was = motion.looks(key, { look, rect: strip, draw: () => {} }, version, false);
+    motion.put(key, { rect: strip, angle: 0 }, null);
+    motion.drawn(scene as never, version, () => undefined, [], false);
+    return was;
+  };
+  draw(0, "hers", "whole");
+  draw(1, "his", "whole");
+  expect(draw(2, "hers", "strip")).toBeNull();
 });
 
 it("never swells the old look of a tile that turns from tall to wide", () => {
