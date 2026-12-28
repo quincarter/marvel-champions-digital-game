@@ -8,7 +8,8 @@ import type { McReaderTextProps } from "./mc-reader-text.types.js";
 /**
  * # Reader text
  * The open section: a row of tools over a natively scrolling article. A wide screen puts the PDF buttons at the right of
- * the row; a phone puts a CONTENTS button there instead, to go back to the list.
+ * the row; a phone puts a CONTENTS button there instead, to go back to the list, or the PDF buttons too when the section is
+ * the only one and there is no list.
  *
  * @element mc-reader-text
  * @fires mc-reader - `contents` (and `pdf` from the buttons in the tools row).
@@ -18,12 +19,14 @@ export class McReaderText extends ReaderElement implements McReaderTextProps {
 
   static override properties: PropertyDeclarations = {
     wide: { type: Boolean, reflect: true },
+    alone: { type: Boolean },
     article: { attribute: false },
     pictureMax: { type: Number, attribute: "picture-max" },
     pdfs: { attribute: false },
   };
 
   declare wide: boolean;
+  declare alone: boolean;
   declare article: McArticleModel | null;
   declare pictureMax: number;
   declare pdfs: readonly string[];
@@ -31,6 +34,7 @@ export class McReaderText extends ReaderElement implements McReaderTextProps {
   constructor() {
     super();
     this.wide = false;
+    this.alone = false;
     this.article = null;
     this.pictureMax = 480;
     this.pdfs = [];
@@ -44,7 +48,7 @@ export class McReaderText extends ReaderElement implements McReaderTextProps {
   }
 
   #tools() {
-    if (!this.wide) {
+    if (!this.wide && !this.alone) {
       return html`<div class="tools">
         <mc-button
           class="contents"

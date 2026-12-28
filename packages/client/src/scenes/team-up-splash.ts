@@ -16,6 +16,7 @@ import { destroyChildren } from "../ui/destroy-children.js";
 import { afterWallMs } from "../ui/wall-timer.js";
 import { OverlayMotion } from "../ui/transitions.js";
 import { splashLayout } from "../view/team-up-layout.js";
+import { splashTitle } from "../view/team-up-model.js";
 import { bindExtraInput } from "./extra-input.js";
 import { lockInput, releaseInput } from "./overlay/silenced-input.js";
 import { SCENES } from "./keys.js";
@@ -132,7 +133,7 @@ export class TeamUpSplashOverlay extends Phaser.Scene {
       .text(
         layout.title.x + layout.title.width / 2,
         layout.title.y + layout.title.height / 2,
-        `TEAM-UP: ${this.#data.label}`.toUpperCase(),
+        splashTitle(this.#data.label),
         textStyle(typeRole.barTitle, surface.paper.hex),
       )
       .setOrigin(0.5)

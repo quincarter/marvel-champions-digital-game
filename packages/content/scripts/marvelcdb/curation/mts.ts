@@ -39,6 +39,25 @@ export const MTS_CURATION: PackCuration = {
 
   corrections: [
     {
+      code: "21115a",
+      reason: "MarvelCDB has the texts of Balance the Scales' two sides the wrong way round (issue #1678).",
+      evidence: "card scans (assets/card-art/bundles/cards/21115.png is 2A, 21115b.png is 2B), read 2026-12-27",
+      textReplace: {
+        find: "If this stage is completed, the players lose the game.",
+        replace:
+          "When Revealed: Each player shuffles their discard pile into their deck. Each player removes the top half of their deck (rounded down) from the game.",
+      },
+    },
+    {
+      code: "21115b",
+      reason: "The other side of 21115a's swap (issue #1678).",
+      evidence: "card scans (assets/card-art/bundles/cards/21115.png is 2A, 21115b.png is 2B), read 2026-12-27",
+      textReplace: {
+        find: "When Revealed: Each player shuffles their discard pile into their deck. Each player removes the top half of their deck (rounded down) from the game.",
+        replace: "If this stage is completed, the players lose the game.",
+      },
+    },
+    {
       code: "21183",
       reason:
         'MarvelCDB has no text for Shawarma and sends deck_limit 3, but the card prints "Max 1 per deck." (issue #807).',

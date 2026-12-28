@@ -30,7 +30,7 @@ import { McVirtualList, type VirtualListRow } from "../ui/virtual-list.js";
 import { McButton, fitText } from "../ui/widgets.js";
 import { faceOf } from "../view/board-model.js";
 import { villainHoverArea } from "../view/card-hover.js";
-import { formFactorFor, type Rect } from "../view/layout.js";
+import type { Rect } from "../view/layout.js";
 import { POOL_GRID_GAP } from "../view/deck-pool-grid.js";
 import { ListScroll } from "../view/list-scroll.js";
 import type { ExhibitGallery } from "../view/museum-model.js";
@@ -153,7 +153,7 @@ export class PileViewOverlay extends Phaser.Scene {
       },
     });
     this.#artOff = cardArt(this).onArrived(() => this.#draw());
-    // The desktop hover popover over the pile's own cards, as on the table; their rects follow the scroll.
+    // The mouse hover popover over the pile's own cards, as on the table; their rects follow the scroll.
     resetHoverCards(this);
     this.#hover = new HoverPreview(this, {
       cards: () => this.#visibleCards(),
@@ -171,7 +171,6 @@ export class PileViewOverlay extends Phaser.Scene {
             this.scene.isActive(key),
         );
         return villainHoverArea({
-          formFactor: formFactorFor(width, height),
           mouse: isMousePointer(pointer),
           scale: appSession().settings.cardHoverScale,
           overlays,

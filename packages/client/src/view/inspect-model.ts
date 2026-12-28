@@ -79,7 +79,6 @@ import { basicRefusalWords } from "./basic-refusal-words.js";
 import {
   poolTeamUpPairs,
   presentTeamUps,
-  TEAM_UP_BLURB,
   teamUpNoticeFor,
   teamUpWaitingSeats,
   teamUpWhyNot,
@@ -556,7 +555,7 @@ function seatLines(state: GameState, id: InstanceId, deps: EngineDeps): readonly
   return [
     form,
     ...seatNotesOf(state, seat.playerId, deps),
-    ...(waiting ? [TEAM_UP_BLURB] : []),
+    ...(waiting ? [t("teamUp.needsHero")] : []),
     ...(inactive ? [inactive] : []),
     ...(instance?.exhausted ? [t("board.chip.exhausted")] : []),
     handSizeChipText({ value, printed }),

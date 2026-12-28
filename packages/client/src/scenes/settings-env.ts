@@ -164,6 +164,9 @@ export function rowSearchWordsOf(id: SettingsItemId): { readonly keywords?: read
   return { keywords: TABLE_LAYOUTS.flatMap((layout) => layout.searchWords ?? []) };
 }
 
+/** Whether a mouse or trackpad is there to rest on a card, whatever the window's size. */
+const hasMouse = (): boolean => globalThis.matchMedia?.("(any-hover: hover) and (any-pointer: fine)").matches ?? false;
+
 /** The tabs Settings shows on this device at `width` by `height`. */
 export function settingsTabsFor(
   game: Phaser.Game,
@@ -174,7 +177,7 @@ export function settingsTabsFor(
 ) {
   return settingsTabsOf({
     guideRowIds: guideRows.map((row) => row.id),
-    cardHover: formFactorFor(width, height) === "desktop",
+    cardHover: formFactorFor(width, height) === "desktop" || hasMouse(),
     cardLanguage: availableCardLanguages().length > 1,
     media: mediaStoreNow() !== null && anyMediaDownloadable(),
     inspectCard: formFactorFor(width, height) === "phone",

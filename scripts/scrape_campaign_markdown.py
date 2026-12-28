@@ -41,7 +41,7 @@ PUA_ICON_MAP: Dict[str, str] = {
     "\uf527": "[mental]",
     "\uf528": "[wild]",
     "\uf520": "[boost]",
-    "\uf521": "[star]",
+    "\uf521": "[amplify]",
     "\uf522": "[consequential]",
     "\uf531": "[unique]",
     "\uf52e": "[crisis]",
@@ -65,6 +65,8 @@ class CampaignMetadata:
     output_filename: str = ""
     description: str = ""
     aliases: List[str] = field(default_factory=list)
+    # The transcript was corrected by hand (pictures taken out, columns and lists put in order), so a full run keeps it.
+    hand_corrected: bool = False
 
 
 CAMPAIGNS: List[CampaignMetadata] = [
@@ -198,7 +200,22 @@ CAMPAIGNS: List[CampaignMetadata] = [
         description="S.H.I.E.L.D. espionage campaign featuring Infiltration cards, captive rescue, and clandestine operations.",
     ),
     CampaignMetadata(
+        code="MC55",
+        hand_corrected=True,
+        title="Trickster Takeover",
+        rulebook_pdf="mc55_rulebook-web.pdf",
+        heroes=["None (scenario pack: two scenarios, no heroes)"],
+        scenarios=[
+            "Scenario #1: Enchantress",
+            "Scenario #2: God of Lies",
+        ],
+        log_sheet_pdf=None,
+        output_filename="mc55_trickster_takeover.md",
+        description="Scenario pack with Enchantress and God of Lies (Loki), the Trickster Magic modular set and Epic Multiplayer Mode.",
+    ),
+    CampaignMetadata(
         code="MC56",
+        hand_corrected=True,
         title="Civil War",
         rulebook_pdf="mc56_rulebook-web_1.pdf",
         heroes=["Tigra", "Hulkling"],
@@ -212,6 +229,7 @@ CAMPAIGNS: List[CampaignMetadata] = [
     ),
     CampaignMetadata(
         code="MC57",
+        hand_corrected=True,
         title="Synthezoid Smackdown",
         rulebook_pdf="mc57_rulebook-web.pdf",
         heroes=["None (scenario pack: two leaders, no heroes)"],
@@ -221,7 +239,7 @@ CAMPAIGNS: List[CampaignMetadata] = [
         ],
         log_sheet_pdf=None,
         output_filename="mc57_synthezoid_smackdown.md",
-        description="Civil War scenario pack adding She-Hulk (registration) and Vision (resistance) as leaders with four modular encounter sets per side; the competitive-mode diagram pages (pp. 10 to 11) come out scrambled in text extraction.",
+        description="Civil War scenario pack adding She-Hulk (registration) and Vision (resistance) as leaders with four modular encounter sets per side.",
     ),
     CampaignMetadata(
         code="MC60",
@@ -256,6 +274,9 @@ def clean_markdown_content(text: str) -> str:
 
     text = re.sub(r"[\uE000-\uF8FF]", pua_fallback, text)
 
+    # The amplify rule's own picture lands on a line by itself, often under another rule: drop it.
+    text = re.sub(r"(?m)^[#\s]*\[amplify\]\W*$", "", text)
+
     # 3. Strip repeated background InDesign template headers
     # E.g. "N e w W o r l d H y d r a" stamped from Rise of Red Skull template
     text = re.sub(r"(?im)^\s*N\s*e\s*w\s*[Ww]\s*o\s*r\s*l\s*d\s*H\s*y\s*d\s*r\s*a\s*$", "", text)
@@ -280,7 +301,8 @@ def clean_markdown_content(text: str) -> str:
         content = re.sub(r"<br\s*/?>", "\n", content)
         content = html.unescape(content)
         lines = [line.strip() for line in content.splitlines() if line.strip()]
-        if not lines:
+        # A callout of the amplify rule's own picture says nothing.
+        if not lines or lines == ["[amplify]"]:
             return ""
         quote_lines = ["\n> [!NOTE] Card / Graphic Callout"]
         for line in lines:
@@ -466,13 +488,13 @@ def generate_master_index(campaigns: List[CampaignMetadata], output_dir: Path) -
         "| `[mental]` | Mental resource icon | `Spend a [mental] resource` |",
         "| `[wild]` | Wild resource icon | `Spend a [wild] resource` |",
         "| `[boost]` | Boost icon on encounter card | `Boost: [boost][boost]` |",
-        "| `[star]` | Star / Boost ability icon | `[star] Boost: Give the villain a tough card` |",
         "| `[consequential]` | Consequential damage icon on allies | `[consequential] THW 2, [consequential] ATK 2` |",
         "| `[unique]` | Unique character indicator | `[unique] Black Widow` |",
         "| `[crisis]` | Crisis icon on side schemes | Scheme prevents threat removal from main scheme |",
         "| `[acceleration]` | Acceleration icon | Adds 1 additional threat per round |",
         "| `[hazard]` | Hazard icon | Deals 1 additional encounter card during villain phase |",
         "| `[amplify]` | Amplify icon | Increases boost icon count by 1 |",
+        "| `[per_group]` | Per-group icon | Multiplies value by the number of groups (Epic Multiplayer Mode) |",
         "",
         "## Campaign Expansions Index",
         "",
@@ -567,7 +589,10 @@ def main() -> None:
             print(f"Error: No campaign matching '{args.single}' found.", file=sys.stderr)
             sys.exit(1)
     else:
-        campaigns_to_process = CAMPAIGNS
+        campaigns_to_process = [c for c in CAMPAIGNS if not c.hand_corrected]
+        for c in CAMPAIGNS:
+            if c.hand_corrected:
+                print(f"Skipping {c.code} ({c.title}): corrected by hand. Use --single {c.code} to overwrite it.")
 
     print(f"Starting campaign PDF scrape: {len(campaigns_to_process)} campaign(s)")
     print(f"  Input dir:  {input_dir}")

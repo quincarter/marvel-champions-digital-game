@@ -155,7 +155,6 @@ export class PlaySheetOverlay extends Phaser.Scene {
       area: (pointer) => {
         const { width, height } = this.scale.gameSize;
         return villainHoverArea({
-          formFactor: formFactorFor(width, height),
           mouse: isMousePointer(pointer),
           scale: appSession().settings.cardHoverScale,
           overlays: this.#blocked() || this.#peeking ? [SCENES.inspect] : [],
