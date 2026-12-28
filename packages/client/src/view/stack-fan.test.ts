@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { Rect } from "./layout.js";
 import { everyTile, openFan, Thumb, THUMB_STEP } from "./stack-fan.js";
 
-const area: Rect = { x: 13, y: 200, width: 230, height: 110 };
 const right = (rect: Rect): number => rect.x + rect.width;
 
 it("keeps every card of a group in sight where no stack fits", () => {

@@ -6,8 +6,9 @@
  * follows from the room alone. Rules: MC-digital-design, `table-layouts/crowded-areas.md`.
  */
 
-import { CARD_ASPECT, type Rect } from "./layout.js";
+import { CARD_ASPECT, rectsOverlap, type Rect } from "./layout.js";
 import { everyTile, openFan } from "./stack-fan.js";
+import { playPlaces } from "./tile-rows.js";
 
 /** How a card is drawn: the whole printed card, a cut of its picture, or a strip just wide enough for its numbers. */
 export type CardLook = "whole" | "tile" | "strip";
@@ -531,4 +532,83 @@ export function smallGearPlaces<Group extends string>(
       return { group, rect };
     }),
   ];
+}
+
+/** A closed group lower than this draws no cards, only its heading; an opened row never presses the allies or the
+ * enemies lower. */
+export const LOWEST_GROUP = 30;
+const PLAY_GAP = 6;
+
+/** Where the player's closed groups lie on a small table: the allies in `allies`, the rest in `rest`. */
+export function smallPlayRects(
+  playArea: Rect,
+  me: Rect | null,
+  piles: Rect | null,
+  opened: Rect | null,
+): { readonly allies: Rect; readonly rest: Rect; readonly apart: boolean } {
+  // A hero who is a whole side of the table leaves the area to the cards, one column over the piles.
+  const apart = me !== null && !rectsOverlap(playArea, me);
+  if (apart) {
+    const held = piles !== null && rectsOverlap(playArea, piles);
+    const beside = held && piles.x > playArea.x + 1;
+    const right = beside ? piles.x - PLAY_GAP : playArea.x + playArea.width;
+    const foot = held && !beside ? piles.y - PLAY_GAP : playArea.y + playArea.height;
+    const column = { ...playArea, width: right - playArea.x, height: foot - playArea.y };
+    return { allies: column, rest: column, apart };
+  }
+  const places = playPlaces(playArea, me, piles);
+  let { rest } = places;
+  // The opened row lies across this area: what is under the hero starts under the row.
+  if (opened && me && rectsOverlap(opened, playArea) && opened.y >= me.y + me.height - 2) {
+    const y = opened.y + opened.height + PLAY_GAP;
+    rest = { ...rest, y, height: Math.max(0, rest.y + rest.height - y) };
+  }
+  return { allies: places.allies, rest, apart };
+}
+
+export interface SmallPlayLie<Group extends string> {
+  /** The groups with room for their cards. */
+  readonly places: readonly GearPlace<Group>[];
+  /** Those without, as headings in one line, so each can still be opened. */
+  readonly headings: readonly GearPlace<Group>[];
+}
+
+/** `smallGearPlaces`, keeping a heading for every group the place has no height for. */
+export function smallPlayLie<Group extends string>(
+  allies: Rect,
+  rest: Rect,
+  groups: readonly { readonly group: Group; readonly count: number }[],
+  ally: Group,
+  heading: number,
+): SmallPlayLie<Group> {
+  const all = smallGearPlaces(allies, rest, groups, ally, heading);
+  const low = all.filter(({ rect }) => rect.height < LOWEST_GROUP);
+  if (low.length === 0) return { places: all, headings: [] };
+  let places = all.filter(({ rect }) => rect.height >= LOWEST_GROUP);
+  // Under the cards' own place where it is free and high enough; else at the foot of the first group, which gives it up.
+  const free = rest.height >= heading && !places.some(({ rect }) => rectsOverlap(rect, rest));
+  let line: Rect = { ...(free || places.length === 0 ? (free ? rest : allies) : places[0]!.rect), height: heading };
+  if (!free && places.length > 0) {
+    const room = (rect: Rect): number => rect.height - heading - GEAR_GAP;
+    const host = places.findIndex(({ rect }) => room(rect) >= LOWEST_GROUP);
+    if (host >= 0) {
+      const { rect } = places[host]!;
+      line = { ...rect, y: rect.y + room(rect) + GEAR_GAP, height: heading };
+      places = places.map((each, at) => (at === host ? { ...each, rect: { ...rect, height: room(rect) } } : each));
+    } else {
+      // No group can give up a line: the last that is not your allies gives up its cards.
+      const last = [...places].reverse().find(({ group }) => group !== ally);
+      if (last) {
+        line = { ...last.rect, height: heading };
+        places = places.filter((each) => each !== last);
+        low.push(last);
+      }
+    }
+  }
+  const width = Math.floor((line.width - GEAR_GAP * (low.length - 1)) / low.length);
+  const headings = low.map(({ group }, index) => ({
+    group,
+    rect: { ...line, x: line.x + index * (width + GEAR_GAP), width },
+  }));
+  return { places, headings };
 }

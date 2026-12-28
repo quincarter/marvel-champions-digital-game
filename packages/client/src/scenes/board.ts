@@ -933,6 +933,7 @@ export class BoardScene extends Phaser.Scene {
   readonly #parts = new Map<TablePart, readonly Phaser.GameObjects.GameObject[]>();
   /** The target set a reveal last ran for, so a target prompt scrolls its first target into view once, not every draw. */
   #revealedTargets: string | null = null;
+  #revealedGroup: string | null = null;
 
   get #art(): CardArt {
     this.#artCache ??= cardArt(this);
@@ -1227,6 +1228,7 @@ export class BoardScene extends Phaser.Scene {
     this.#scrollUnderPanel = null;
     this.#scrollDirty = false;
     this.#revealedTargets = null;
+    this.#revealedGroup = null;
     this.#version = -1;
     this.#soundTrail = -1;
     this.#previousGame = null;
@@ -3229,7 +3231,9 @@ export class BoardScene extends Phaser.Scene {
     const groups = atRest.cardGroups;
     const stays = villainPlaceOf(this.#stacks.opened);
     const stay = hostOfGroup(this.#stacks.opened) === null && stays !== null && groups?.stays?.includes(stays) === true;
-    if (!openGroup || !groups?.opens || stay) this.#stacks.fold();
+    // An open log or mission card takes a small screen's table: the group waits under it.
+    const underPanel = atRest.smallScreen && this.#sidePanelOpen();
+    if (!underPanel && (!openGroup || !groups?.opens || stay)) this.#stacks.fold();
     const layout = scrollLayout(atRest, this.#tableScroll);
     this.#tableScroll = layout.scrollY;
     const scrolling = layout.maxScroll > 0;
@@ -3237,6 +3241,7 @@ export class BoardScene extends Phaser.Scene {
     // Cards scrolled up under the bar must not show in it.
     const seeThrough = oneRow && !scrolling;
     this.#layout = layout;
+    this.#revealOpened(layout);
     // The panel is given its whole place while it slides in: only the table makes room by degrees.
     const full =
       dock && this.#dockSlide
@@ -6237,6 +6242,15 @@ export class BoardScene extends Phaser.Scene {
     if (focus.kind === "card" ? !this.#hiddenByScroll(focus.instanceId, rect) : fullyInWindow(rect, layout.tableWindow))
       return;
     this.#scrollTableTo(revealScroll(layout.scrollY, rect, layout.tableWindow, layout.maxScroll));
+  }
+
+  /** A group just opened above what a scrolled table shows: its row comes into view. */
+  #revealOpened(layout: BoardLayout): void {
+    const group = layout.opened?.group ?? null;
+    if (group === this.#revealedGroup) return;
+    this.#revealedGroup = group;
+    if (!layout.opened || layout.maxScroll <= 0 || fullyInWindow(layout.opened.rect, layout.tableWindow)) return;
+    this.#scrollTableTo(revealScroll(layout.scrollY, layout.opened.rect, layout.tableWindow, layout.maxScroll));
   }
 
   /**

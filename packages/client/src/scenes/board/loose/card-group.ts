@@ -131,6 +131,17 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
     clipFan(ctx, scene.add.container(0, 0, boxes), { ...area, x: area.x - 4, width: area.width + 8 });
 }
 
+/** A group with no height for its cards: its heading alone, which opens the sheet of them. */
+export function drawGroupHeading(
+  ctx: BoardDrawContext,
+  ids: readonly InstanceId[],
+  { group, area, words, sheet }: { group: StackGroup; area: Rect; words: string; sheet: () => void },
+): void {
+  const place = { group, area, aspect: 1, numbered: false, readable: 0, heading: { words }, sheet };
+  drawHeading(ctx, { ...area, height: HEADING }, place, false);
+  ctx.stacks.lies(group, ids, true, true);
+}
+
 /** One card standing whole beside its group, which moves with it. */
 export function drawLoneCard(ctx: BoardDrawContext, item: GroupItem, rect: Rect): void {
   const card: GroupCard = { index: 0, rect, shown: rect, look: "whole", front: true, angle: 0, card: rect };

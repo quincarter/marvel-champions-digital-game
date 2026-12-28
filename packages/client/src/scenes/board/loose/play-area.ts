@@ -60,7 +60,7 @@ const HP_STRIP = 20;
 /** The name over an ally's tile, whose cropped picture loses the card's own. */
 const NAME_BAND = 18;
 
-export const GROUP_NAMES = {
+const GROUP_NAMES = {
   ally: "board.playGroup.ally",
   support: "board.playGroup.support",
   upgrade: "board.playGroup.upgrade",
@@ -71,7 +71,7 @@ export const GROUP_NAMES = {
 type Groups = ReadonlyMap<PlayGroup, readonly CharacterPanel[]>;
 
 /** A card in play with the copies that lie under it. */
-export interface Stack {
+interface Stack {
   readonly front: CharacterPanel;
   readonly under: readonly CharacterPanel[];
   readonly ready: number;
@@ -186,7 +186,7 @@ function drawGroupedPlayArea(ctx: BoardDrawContext, area: Rect, groups: Groups):
 }
 
 /** Whether the game is asking to choose among these cards, so each copy has to lie where it can be chosen. */
-export function choosingAmong(ctx: BoardDrawContext, cards: BoardModel["myPlayArea"]): boolean {
+function choosingAmong(ctx: BoardDrawContext, cards: BoardModel["myPlayArea"]): boolean {
   const { controller } = ctx;
   if (controller.selection.kind === "idle" && controller.pickIds() === null) return false;
   const wanted = new Set<InstanceId>(controller.pickIds() ?? []);
@@ -197,13 +197,13 @@ export function choosingAmong(ctx: BoardDrawContext, cards: BoardModel["myPlayAr
 }
 
 /** Each group keeps its own row's scroll, whichever lanes this draw has. */
-export function scrollOf(ctx: BoardDrawContext, kind: PlayGroup): PlayAreaScroll {
+function scrollOf(ctx: BoardDrawContext, kind: PlayGroup): PlayAreaScroll {
   let rows = ctx.playAreaScroll;
   for (let at = 0; at < PLAY_GROUPS.indexOf(kind); at += 1) rows = rows.aside();
   return rows;
 }
 
-export function stackOf(ctx: BoardDrawContext, panels: readonly CharacterPanel[], members: readonly number[]): Stack {
+function stackOf(ctx: BoardDrawContext, panels: readonly CharacterPanel[], members: readonly number[]): Stack {
   const copies = members.map((index) => panels[index]!);
   const front = frontCopy(
     copies.map((panel) => ({
@@ -385,7 +385,7 @@ function drawLane(
 }
 
 /** The frame holds one tab an end: what each lane's own arrow reads there. */
-export function noteTab(
+function noteTab(
   ctx: BoardDrawContext,
   tabs: Map<string, string>,
   lane: PlayGroup,

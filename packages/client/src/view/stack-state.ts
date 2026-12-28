@@ -26,7 +26,7 @@ export class StackState {
   #question: string | null = null;
   #seat: string | null = null;
   /** As last drawn: which group each card lies in, and whether that lay folded. */
-  #drawn = new Map<string, { readonly group: StackGroup; readonly folded: boolean }>();
+  #drawn = new Map<string, { readonly group: StackGroup; readonly folded: boolean; readonly hidden: boolean }>();
   #version = 0;
   #answered: string | null = null;
   #asked: readonly string[] = [];
@@ -76,14 +76,15 @@ export class StackState {
     this.#version++;
   }
 
-  /** A group as it is drawn: `folded` where its cards do not all lie whole. */
-  lies(group: StackGroup, ids: readonly string[], folded: boolean): void {
-    for (const id of ids) this.#drawn.set(id, { group, folded });
+  /** A group as it is drawn: `folded` where its cards do not all lie whole, `hidden` where only its heading shows. */
+  lies(group: StackGroup, ids: readonly string[], folded: boolean, hidden = false): void {
+    for (const id of ids) this.#drawn.set(id, { group, folded, hidden });
   }
 
   /**
    * Before a table is laid out: whose side it shows, and the cards the game asks to choose among, or null. A folded
-   * group with some of them fans out, and folds again once the question is over. What one player opened stays theirs.
+   * group holding all of those that lie in groups fans out, and folds again once the question is over. Cards in more
+   * than one group light where they lie. What one player opened stays theirs, unless it hides one of them.
    */
   asks(ids: readonly string[] | null, seat: string): void {
     const drawn = this.#drawn;
@@ -103,19 +104,17 @@ export class StackState {
     // for the one about to be.
     if (turned) return void this.#redraw();
     this.#question = question;
-    const wanted = new Map<StackGroup, number>();
-    for (const id of ids ?? []) {
-      const at = drawn.get(id);
-      if (at && (at.folded || at.group === this.opened)) wanted.set(at.group, (wanted.get(at.group) ?? 0) + 1);
-    }
-    const [most] = [...wanted].sort(([, a], [, b]) => b - a);
-    if (!most) {
-      if (!this.#open?.asked) return;
+    const found = (ids ?? []).flatMap((id) => drawn.get(id) ?? []);
+    const groups = new Set(found.map((at) => at.group));
+    const hidden = found.some((at) => at.hidden);
+    const only = groups.size === 1 && !hidden ? found[0]! : null;
+    if (only && (only.folded || only.group === this.opened)) {
+      if (only.group === this.opened) return;
+      this.#set({ group: only.group, asked: true });
+      this.#turned(true);
+    } else if (this.#open && (this.#open.asked || hidden)) {
       this.fold();
       this.#turned(false);
-    } else if (most[0] !== this.opened) {
-      this.#set({ group: most[0], asked: true });
-      this.#turned(true);
     }
   }
 

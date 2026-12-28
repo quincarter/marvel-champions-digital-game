@@ -9,21 +9,21 @@ import { ink, surface, typeRole } from "../../../../tokens.js";
 import { textStyle } from "../../../../ui/theme.js";
 import { fitWrapped } from "../../../../ui/widgets.js";
 import type { BoardModel, CharacterPanel } from "../../../../view/board-model.js";
-import { smallGearPlaces, smallTableLie } from "../../../../view/card-group.js";
+import { smallPlayLie, smallPlayRects, smallTableLie } from "../../../../view/card-group.js";
 import { dealtPileParts } from "../../../../view/dealt-pile.js";
-import { CARD_ASPECT, rectsOverlap, type Rect } from "../../../../view/layout.js";
+import { CARD_ASPECT, type Rect } from "../../../../view/layout.js";
 import { lerp } from "../../../../view/motion-math.js";
 import { payingCards } from "../../../../view/pay-on-table.js";
 import { playGroupFor } from "../../../../view/play-sheet-cards.js";
 import { PLAY_GROUPS, type PlayGroup } from "../../../../view/play-sheet.js";
 import { ringDiameterFor } from "../../../../view/team-up-layout.js";
 import { TEAM_UP_BLURB_SHORT } from "../../../../view/team-up-model.js";
-import { playPlaces, TILE_GAP } from "../../../../view/tile-rows.js";
+import { TILE_GAP } from "../../../../view/tile-rows.js";
 import type { BoardDrawContext } from "../../context.js";
 import { drawDealtPile } from "../../dealt-pile.js";
 import { drawTeamUpRing } from "../../team-up-badge.js";
 import { drawFormCards, drawPlayAreaSort, drawSeparateDecks } from "../../zones.js";
-import { drawCardGroup } from "../card-group.js";
+import { drawCardGroup, drawGroupHeading } from "../card-group.js";
 import { playItem } from "../group-items.js";
 import { drawBarePile } from "../piles.js";
 import { HEADING } from "../stacks.js";
@@ -97,27 +97,9 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
     group,
     count: groups.get(group)!.length,
   }));
-  // A hero who is a whole side of the table leaves the area to the cards, one column over the piles.
-  const apart = me !== null && !rectsOverlap(rect, me);
-  let allies: Rect;
-  let rest: Rect;
-  if (apart) {
-    const held = myPiles !== null && rectsOverlap(rect, myPiles);
-    const beside = held && myPiles.x > rect.x + 1;
-    const right = beside ? myPiles.x - GEAR_SPACE : rect.x + rect.width;
-    const foot = held && !beside ? myPiles.y - GEAR_SPACE : rect.y + rect.height;
-    allies = rest = { ...rect, width: right - rect.x, height: foot - rect.y };
-  } else {
-    const places = playPlaces(rect, me, myPiles);
-    allies = places.allies;
-    rest = places.rest;
-    // The opened row lies across this area: what is under the hero starts under the row.
-    const row = ctx.opened?.rect;
-    if (row && me && rectsOverlap(row, rect) && row.y >= me.y + me.height - 2) {
-      const y = row.y + row.height + GEAR_SPACE;
-      rest = { ...rest, y, height: Math.max(0, rest.y + rest.height - y) };
-    }
-  }
+  const lie = smallPlayRects(rect, me, myPiles, ctx.opened?.rect ?? null);
+  const { apart } = lie;
+  let { allies, rest } = lie;
   rest = drawOwnDecks(ctx, rest, model, apart, GROUPS_LEAST_WIDTH);
   if (apart) allies = rest;
   const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
@@ -154,11 +136,24 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   };
   if (opened) draw(opened, ctx.opened!.rect);
   if (model.myPlayArea.length === 0) return drawEmpty(ctx, rest);
-  const places = smallGearPlaces(allies, rest, closed, "ally", HEADING);
-  // Held sideways, the row under your hero leaves no room for the groups that lie there: they wait for its Close.
-  const shown = places.filter(({ rect: area }) => area.height >= LOWEST_GROUP);
-  for (const { group, rect: area } of shown) draw(group, area);
-  if (model.myPlayArea.length > 1 && shown[0]) drawSort(ctx, shown[0].rect);
+  const { places, headings } = smallPlayLie(allies, rest, closed, "ally", HEADING);
+  for (const { group, rect: area } of places) draw(group, area);
+  // Held sideways, the row under your hero leaves no height for the groups under it: their headings stay.
+  for (const { group, rect: area } of headings) {
+    const panels = groups.get(group)!;
+    const words = tPlural(GROUP_COUNTS[group], panels.length);
+    drawGroupHeading(
+      ctx,
+      panels.map((panel) => panel.instanceId),
+      {
+        group,
+        area,
+        words: area.width < HEADING_NARROW ? String(panels.length) : words,
+        sheet: () => ctx.openPlaySheet?.(group),
+      },
+    );
+  }
+  if (model.myPlayArea.length > 1 && places[0]) drawSort(ctx, places[0].rect);
 }
 
 /** Sort, at the end of the first group's heading line, where there is the width for it after the words. */
@@ -171,12 +166,12 @@ function drawSort(ctx: BoardDrawContext, first: Rect): void {
 }
 
 const PLAY_READ = 76;
-const GEAR_SPACE = 6;
+/** Narrower than this, a heading with no cards under it says its count alone. */
+const HEADING_NARROW = 70;
 const GROUPS_LEAST_WIDTH = 113;
 const SORT_WIDTH = 44;
 const SORT_FROM = 130;
 const LEAST_CARD = 40;
-const LOWEST_GROUP = 30;
 const GROUP_COUNTS = {
   ally: "board.group.allies",
   support: "board.group.supports",

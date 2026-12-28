@@ -1,11 +1,10 @@
 /**
  * Where picture tiles lie (`view/picture-tile.ts`): rows of them that share the room there is and never go under a
- * readable size (a row that would scrolls instead), and the player's half, where cards that would not all fit fold into
- * one tile a group (`view/loose-group-tile.ts`). Pure geometry, for any table whose cards are picture tiles.
+ * readable size (a row that would scrolls instead), and the two places of the player's half. Pure geometry, for any
+ * table whose cards are picture tiles.
  */
 
-import { rectsOverlap, type Rect } from "./layout.js";
-import type { PlayGroup } from "./play-sheet.js";
+import type { Rect } from "./layout.js";
 
 export const TILE_GAP = 5;
 
@@ -26,7 +25,6 @@ export interface TileRows {
 }
 
 export const MINION_TILE: TileSize = { minWidth: 56, minHeight: 50, maxWidth: 190 };
-export const ALLY_TILE: TileSize = { minWidth: 54, minHeight: 70, maxWidth: 120 };
 export const SIDE_SCHEME_TILE: TileSize = { minWidth: 56, minHeight: 40, maxWidth: 400 };
 export const SMALL_TILE: TileSize = { minWidth: 50, minHeight: 40, maxWidth: 86 };
 
@@ -316,175 +314,5 @@ export function playPlaces(
   return {
     allies: { x, y: playArea.y, width: Math.max(0, right - x), height: Math.max(0, under - playArea.y) },
     rest: { x: playArea.x, y, width: Math.max(0, end - playArea.x), height: Math.max(0, bottom - y) },
-  };
-}
-
-/** Where the player's cards lie when the hero stands apart from them, as a whole side of the table. */
-export interface OwnPlaces {
-  readonly allies: Rect;
-  readonly rest: Rect;
-  /** Room for the two buttons over all the cards: beside the piles in a column's foot, before them in a row. */
-  readonly controls: Rect | null;
-}
-
-/** What the rest needs beside the allies once it is folded, and the lowest a group's tile stands under them. */
-const GROUPS_WIDTH = 180;
-/** The narrowest they stand while the allies need the room, and what they weigh in a column. */
-const GROUPS_LEAST = 113;
-const GROUPS_HEIGHT = 100;
-const GROUP_FLOOR = 54;
-
-/** The two buttons over all your cards, one over the other where the row is high enough and else side by side. */
-export const CONTROLS = 46;
-const LEAST_CONTROL = 26;
-/** With the allies in the row too, a lower one than this wide has room for "All" alone: its sheet still shows every card. */
-const BOTH_CONTROLS = 400;
-
-export interface ControlsRoom {
-  readonly width: number;
-  /** Sort stands beside "All". */
-  readonly sort: boolean;
-}
-
-/** What the buttons take at the end of a row of the player's cards, with the allies in it or not. */
-export function controlsRoom(row: Rect, withAllies: boolean): ControlsRoom {
-  if (row.height >= LEAST_CONTROL * 2 + TILE_GAP) return { width: CONTROLS, sort: true };
-  return withAllies && row.width < BOTH_CONTROLS
-    ? { width: CONTROLS, sort: false }
-    : { width: CONTROLS * 2 + TILE_GAP, sort: true };
-}
-
-/** Lower than this, a place cannot hold the allies over the rest whatever its width. */
-const COLUMN_LEAST = 100;
-/** The narrowest a group's tile is read and pressed. */
-const GROUP_LEAST = 40;
-
-/** What the rest needs beside the allies to be drawn at all: a tile for each group. */
-export const groupsLeast = (groups: number): number => Math.max(0, groups * (GROUP_LEAST + TILE_GAP) - TILE_GAP);
-
-/**
- * A column has the allies over the rest and the piles in its foot; a row has them side by side with the piles at its
- * end. Each gets room for its count.
- */
-export function apartPlaces(
-  playArea: Rect,
-  piles: Rect | null,
-  allies: number,
-  rest: number,
-  /** The width of the buttons' column at a row's end, 0 with no buttons to draw. */
-  buttons = 0,
-  /**
-   * With less than `width` left beside the allies the rest is behind the "All" button alone, unless there is something
-   * in it that button does not show (`keep`): the allies then scroll.
-   */
-  needs: { readonly width: number; readonly keep: boolean } = { width: GROUP_LEAST, keep: false },
-): OwnPlaces {
-  const held = piles !== null && rectsOverlap(playArea, piles);
-  const atFoot = held && piles.x < playArea.x + 1;
-  const right = playArea.x + playArea.width;
-  const end = held && !atFoot ? piles.x - TILE_GAP : right;
-  const width = end - playArea.x - (atFoot || buttons === 0 ? 0 : buttons + TILE_GAP);
-  const height = atFoot ? piles.y - TILE_GAP - playArea.y : playArea.height;
-  const room: Rect = { ...playArea, width, height };
-  const x = atFoot ? piles.x + piles.width + TILE_GAP : end - buttons;
-  const controls = atFoot ? { ...piles, x, width: right - x } : buttons > 0 ? { ...playArea, x, width: buttons } : null;
-  if (allies === 0) return { allies: { ...room, width: 0, height: 0 }, rest: room, controls };
-  if (rest === 0) return { allies: room, rest: { ...room, y: room.y + height, height: 0 }, controls };
-  if (!isColumn(room) || height < COLUMN_LEAST) {
-    const wanted = allies * ALLY_TILE.minWidth * 1.2;
-    // Past a tile for each group and the two buttons, the rest has all it needs (`restTiles`).
-    const share = wanted / (wanted + Math.min(rest * SMALL_TILE.minWidth, GROUPS_WIDTH));
-    // Every ally in sight comes first here too, down to the least the rest can fold to.
-    const every = allies * (ALLY_TILE.minWidth + TILE_GAP) - TILE_GAP;
-    const others = Math.min(rest * (SMALL_TILE.minWidth + TILE_GAP) - TILE_GAP, GROUPS_LEAST);
-    // One whole tile, however narrow the row.
-    const least = Math.max(Math.min(every, width - TILE_GAP - others), ALLY_TILE.minWidth);
-    const most = Math.min((width - TILE_GAP) * 0.62, width - TILE_GAP - Math.min(others, SMALL_TILE.minWidth));
-    const asked = Math.round(Math.max(least, Math.min(most, (width - TILE_GAP) * Math.max(0.25, share))));
-    // The allies narrow for the rest's sake, never past where every one of them shows, unless the rest has to stay.
-    const floor = needs.keep ? ALLY_TILE.minWidth : Math.max(every, ALLY_TILE.minWidth);
-    const wide = Math.min(asked, Math.max(floor, width - TILE_GAP - needs.width));
-    if (!needs.keep && width - wide - TILE_GAP < needs.width)
-      return { allies: room, rest: { ...room, x: room.x + width, width: 0 }, controls };
-    const after = room.x + wide + TILE_GAP;
-    return {
-      allies: { ...room, width: wide },
-      rest: { ...room, x: after, width: room.x + width - after },
-      controls,
-    };
-  }
-  const rowsOf = (count: number, size: TileSize): number =>
-    Math.ceil(count / Math.max(1, Math.floor((width + TILE_GAP) / (size.minWidth + TILE_GAP))));
-  const allyRows = rowsOf(allies, ALLY_TILE);
-  const wanted = allyRows * ALLY_TILE.minHeight;
-  // Every ally in sight comes before the rest, which can fold into a tile a group.
-  const least = Math.min(wanted + TILE_GAP * (allyRows - 1), height - GROUP_FLOOR - TILE_GAP);
-  // A tile for each of the rest while that leaves the allies enough; past that it folds, and weighs what two groups do.
-  const restRows = rowsOf(rest, SMALL_TILE);
-  const restNeeds = restRows * (SMALL_TILE.minHeight + TILE_GAP);
-  const folds = height - restNeeds < least;
-  const share = wanted / (wanted + (folds ? GROUPS_HEIGHT : restRows * SMALL_TILE.minHeight));
-  const most = Math.min(height * 0.65, folds ? height : height - restNeeds);
-  const tall = Math.round(Math.max(least, Math.min(most, height * share)));
-  const upper: Rect = { ...room, height: tall };
-  // The rest starts where the allies end: a few of them do not fill their share.
-  const allyFoot = Math.max(...tileGrid(upper, allies, ALLY_TILE).slots.map((slot) => slot.y + slot.height));
-  const under = allyFoot + TILE_GAP;
-  return {
-    allies: { ...upper, height: allyFoot - room.y },
-    rest: { ...room, y: under, height: room.y + height - under },
-    controls,
-  };
-}
-
-export type RestTiles =
-  | { readonly mode: "cards"; readonly rows: TileRows }
-  | { readonly mode: "groups"; readonly groups: readonly { readonly kind: PlayGroup; readonly rect: Rect }[] };
-
-/**
- * A tablet's least for a card that lies loose among the other groups' cards. Under it each group lies apart under its
- * own heading, as tiles or a closed stack, and that heading opens it out.
- */
-export const TABLET_REST_TILE: TileSize = { minWidth: 96, minHeight: 96, maxWidth: 150 };
-
-/** Everything in play that is no ally: a tile a card while they all fit, else a tile a group. */
-export function restTiles(
-  rest: Rect,
-  groups: readonly { readonly kind: PlayGroup; readonly count: number }[],
-  /** False while the game asks to choose among them: each then keeps a tile of its own, in a row that scrolls. */
-  fold: boolean,
-  /** The hero stands apart from the cards (`apartPlaces`), so they may have a column. */
-  apart = false,
-  /** The least a card may be and still lie among the other groups' cards. */
-  size: TileSize = SMALL_TILE,
-): RestTiles {
-  const held = groups.filter((group) => group.count > 0);
-  const rows = (apart && isColumn(rest) ? tileGrid : tileRows)(
-    rest,
-    held.reduce((sum, group) => sum + group.count, 0),
-    size,
-  );
-  if (!rows.scrolls || !fold) return { mode: "cards", rows };
-  // Each by how many pictures it holds, none under two thirds of an even share or too narrow to press.
-  const room = rest.width - TILE_GAP * (held.length - 1);
-  const total = held.reduce((sum, group) => sum + group.count, 0);
-  const wanted = held.map((group) => Math.max((room / held.length) * 0.66, (room * group.count) / total));
-  const least = Math.min(GROUP_LEAST, Math.floor(room / held.length));
-  // What is over the least is shared out by those wishes.
-  const over = wanted.map((width) => Math.max(0, width - least));
-  const scale =
-    (room - least * held.length) /
-    Math.max(
-      1,
-      over.reduce((sum, width) => sum + width, 0),
-    );
-  let x = rest.x;
-  return {
-    mode: "groups",
-    groups: held.map(({ kind }, index) => {
-      const rect = { ...rest, x, width: Math.floor(least + over[index]! * scale) };
-      x += rect.width + TILE_GAP;
-      return { kind, rect };
-    }),
   };
 }

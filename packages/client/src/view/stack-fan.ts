@@ -1,6 +1,7 @@
 /**
- * A crowded group of cards on a loose-cards table: the fan it opens into, and the swipe that thumbs through it, closed
- * or open. Pure geometry and gesture, for every group of both layouts; how it lies closed is `card-group.ts`. Drawn in MC-digital-design, `table-layouts/prototypes/fan.html`; rules in `crowded-areas.md`.
+ * A crowded group of cards on a loose-cards table: the fan it opens into and the swipe that thumbs through it. Pure
+ * geometry and gesture; how a group lies closed is `card-group.ts`. Drawn in MC-digital-design,
+ * `table-layouts/prototypes/fan.html`; rules in `crowded-areas.md`.
  */
 
 import type { Rect } from "./layout.js";
