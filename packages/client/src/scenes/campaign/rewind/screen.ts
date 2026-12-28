@@ -5,16 +5,14 @@
  * this screen writes nothing to the run. The routed page (`mc-campaign-rewind-route`) draws what `paint` sets; the scene
  * is only its identity.
  */
-import { issueNumberOf } from "../../../campaign/story.js";
 import { REWIND_EVENT, type RewindEvent } from "../../../components/rewind/rewind.types.js";
-import { campaignCardsById } from "../../../content/campaign-pool.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { pictureReady } from "../../../dom/picture-ready.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession, campaignService } from "../../../session.js";
 import { villainPicture } from "../../../ui/campaign-chrome.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
-import { rewindViewOf, type RewindView } from "../../../view/campaign-rewind-model.js";
+import type { RewindView } from "../../../view/campaign-rewind-model.js";
 import "../../../views/rewind/mc-rewind-page/mc-rewind-page.js";
 import { SCENES } from "../../keys.js";
 import type { CampaignRewindData } from "../routes.js";
@@ -22,6 +20,7 @@ import { prefersLessMotion } from "../../../components/campaign/shared/entrance.
 import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-screen-host.js";
 import { LOADING, type StatusState } from "../status/status-state.js";
 import { printedPagePicture, rewindPageModelOf } from "./page-model.js";
+import { againWay, editDecksWay, rewoundView, type WayOn } from "./ways-on.js";
 
 /** The losses whose tear has played, so coming back here (from the decks, or by Back) does not play one again. */
 const torn = new Set<string>();
@@ -39,29 +38,17 @@ export function startRewindScreen(
     void host.navigate(() => requestScreenAsync(scene, SCENES.campaignSaga));
   };
 
+  const go = (way: WayOn | null): void => {
+    if (way) void host.navigate(() => requestScreenAsync(scene, way.key, way.data));
+  };
+
   /** A plain rewind deals a fresh shuffle; `replaySeed` replays the lost attempt's own deal instead. */
   const rewind = (replaySeed?: number): void => {
-    const run = record;
-    if (!run) return;
-    void host.navigate(() =>
-      requestScreenAsync(scene, SCENES.campaignBriefing, {
-        runId: run.id,
-        ...(replaySeed === undefined ? {} : { replaySeed }),
-      }),
-    );
+    if (record) go(againWay(record.id, replaySeed));
   };
 
   const editDecks = (): void => {
-    const run = record;
-    const seatNumber = run?.seats[0]?.seatNumber;
-    if (!run || seatNumber === undefined) return;
-    void host.navigate(() =>
-      requestScreenAsync(scene, SCENES.campaignDeckEdit, {
-        runId: run.id,
-        seatNumber,
-        returnTo: { key: SCENES.campaignRewind, data },
-      }),
-    );
+    if (record) go(editDecksWay(record, data));
   };
 
   const scrollBy = (top: number): void => {
@@ -78,15 +65,7 @@ export function startRewindScreen(
       const service = campaignService();
       const found = await service.load(data.runId);
       if (!found) return null;
-      const definition = service.definitionFor(found);
-      const nodeIds = definition.graph.nodes.map((node) => node.id);
-      const rewound = rewindViewOf(
-        found,
-        data.nodeId,
-        (id) => issueNumberOf(nodeIds, id),
-        campaignCardsById(),
-        definition,
-      );
+      const rewound = rewoundView(service, found, data.nodeId);
       const loss = `${found.id}:${found.history.length}`;
       const fresh = data.fresh === true && !torn.has(loss);
       const pictures = [villainPicture(data.nodeId), printedPagePicture(found.campaignId as string, data.nodeId)];

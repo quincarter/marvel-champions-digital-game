@@ -91,7 +91,7 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
       area,
       groups: held,
       cardScale: ctx.cardScale,
-      standard: standard ? { ...area, height: standard.height - 4 } : undefined,
+      standard: standard ? { ...area, height: standard.height - rect.height + area.height } : undefined,
       fold: !choosingAmong(ctx, held === cards ? model.myPlayArea : played.flatMap(({ kind }) => groups.get(kind)!)),
     });
   const under = (x: number, width: number): Rect => ({ x, y: rect.y + 2, width, height: rect.height - 4 });

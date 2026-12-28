@@ -7531,7 +7531,7 @@ export class BoardScene extends Phaser.Scene {
     this.#toGameOver = true;
     this.#closeSheets();
     this.#draw();
-    this.scene.launch(SCENES.campaignLost);
+    this.scene.launch(SCENES.campaignLost, { over: SCENES.board });
   }
 
   #villainHandTags: ReadonlyMap<InstanceId, VillainHandTag> | null = null;

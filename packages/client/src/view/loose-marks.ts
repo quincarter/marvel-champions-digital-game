@@ -33,6 +33,8 @@ export interface CardMark {
   readonly words: string;
   /** What a small tile says where `words` do not fit. */
   readonly short?: string;
+  /** What a campaign card has left to use, 0 included; absent for one that counts nothing. */
+  readonly left?: number;
   /** `danger` is a count close to what it sets off; said in the words too, never by color alone. */
   readonly tone: "info" | "good" | "danger";
 }
@@ -105,7 +107,7 @@ export function looseMarks(state: GameState, deps: EngineDeps): LooseMarks {
     );
     if (campaign) {
       const words = counts ? t("board.mark.campaignLeft", { count: left }) : t("board.mark.campaign");
-      const short = counts ? { short: t("board.mark.left", { count: left }) } : {};
+      const short = counts ? { short: t("board.mark.left", { count: left }), left } : {};
       add(id, { kind: "campaign", words, ...short, tone: "info" });
     }
     const counter = Object.entries(instance.counters).find(([name]) => name in COUNTDOWN_COUNTERS);

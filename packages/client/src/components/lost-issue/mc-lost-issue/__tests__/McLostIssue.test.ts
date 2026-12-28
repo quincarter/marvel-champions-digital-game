@@ -64,6 +64,18 @@ describe("mc-lost-issue", () => {
     expect(said).toEqual(["again", "edit-decks", "map", "result"]);
   });
 
+  it("names the cards the loss struck from the campaign", async () => {
+    const el = await mount<LostIssue>("mc-lost-issue", { still: true, model: MODEL });
+    expect(wordsOf(el)).toContain("Laser Blaster is gone.");
+  });
+
+  it("says one line at its foot, before there is a model too", async () => {
+    const el = await mount<LostIssue>("mc-lost-issue");
+    el.say("Still logging");
+    await settle(el);
+    expect(find(el, "[role=status]")!.textContent).toBe("Still logging");
+  });
+
   it("draws no bubble for a villain with nothing to say", async () => {
     const el = await mount<LostIssue>("mc-lost-issue", { still: true, model: { ...MODEL, taunt: "" } });
     expect(findAll(el, ".bubble")).toHaveLength(0);

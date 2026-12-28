@@ -56,7 +56,7 @@ function drawSmallCard(ctx: BoardDrawContext, panel: CharacterPanel, at: Rect, p
   paintStrip(ctx, at, at, { id, art: panel.art, dark: panel.exhausted, usable }, (dim) => {
     drawArt(scene, ctx.art.request(scene, panel.art), at, { fit: "cover", alpha: dim });
   });
-  const uses = panel.counters[0]?.count;
+  const uses = ctx.tableMarks?.byCard.get(id)?.find((mark) => mark.kind === "campaign")?.left;
   if (uses !== undefined) {
     const badge = { x: at.x + at.width - COUNTER + 4, y: at.y - 4, width: COUNTER, height: COUNTER };
     drawTileCounter(scene, badge, uses, tileDim(ctx.controller.selection, id));
@@ -76,13 +76,17 @@ export interface CampaignAside {
   readonly draw: () => void;
 }
 
-/** The campaign's cards on `side` over its words, or null where its own card or its face would lose its place to them. */
+/**
+ * The campaign's cards on `side` over its words, or null where its own card or its face would lose its place to them,
+ * or where one of them holds a card, which has no place so small.
+ */
 export function campaignAsideOf(
   ctx: BoardDrawContext,
   side: TableSide,
   panels: readonly CharacterPanel[],
   room: { readonly stackTop: number; readonly tagFoot: number },
 ): CampaignAside | null {
+  if (panels.some((panel) => panel.attachments.length > 0)) return null;
   const aside = campaignAside(side, panels.length, room.stackTop);
   if (!aside) return null;
   const { card } = side;

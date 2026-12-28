@@ -49,6 +49,7 @@ const { RoutedCampaignHost } = await import("../../../views/campaign/mc-campaign
 const { campaignFrameOf } = await import("../../../view/campaign-frame.js");
 const { SCENES } = await import("../../keys.js");
 const { startRewindScreen } = await import("./screen.js");
+const { editDecksWay } = await import("./ways-on.js");
 
 /** The villain's picture, there at once or not at all. */
 vi.stubGlobal(
@@ -230,6 +231,14 @@ describe("the Rewind screen", () => {
         seatNumber: 3,
         returnTo: { key: SCENES.campaignRewind, data: { runId: "run-1", nodeId: "n2" } },
       },
+    });
+  });
+
+  it("Edit decks with several heroes opens the page that has every hero's deck", () => {
+    const seats = [{ seatNumber: 1 }, { seatNumber: 2 }];
+    expect(editDecksWay({ id: "run-1", seats } as never, { runId: "run-1", nodeId: "n2" })).toEqual({
+      key: SCENES.campaignDossier,
+      data: { runId: "run-1", tab: "heroes", seatNumber: 1 },
     });
   });
 

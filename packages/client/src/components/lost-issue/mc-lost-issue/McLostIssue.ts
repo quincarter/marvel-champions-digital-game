@@ -25,6 +25,7 @@ const TEAR_TO_END_MS = 1170;
  *
  * @element mc-lost-issue
  * @prop model - `LostIssueModel`, or null while the loss is being logged.
+ * @prop note - One line at the foot, set by `say`: the logging takes long, or a screen could not open.
  * @attr still - Nothing moves (the Reduced motion setting; the system's own does the same).
  * @attr leaving - It fades out to the dark, with the table.
  * @attr entering - While the tear opens, set by the entrance.
@@ -37,11 +38,13 @@ export class McLostIssue extends LitElement {
 
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
+    note: { attribute: false },
     still: { type: Boolean, reflect: true },
     leaving: { type: Boolean, reflect: true },
   };
 
   declare model: LostIssueModel | null;
+  declare note: string;
   declare still: boolean;
   declare leaving: boolean;
   #greyFrom = 0;
@@ -54,6 +57,7 @@ export class McLostIssue extends LitElement {
   constructor() {
     super();
     this.model = null;
+    this.note = "";
     this.still = false;
     this.leaving = false;
   }
@@ -66,6 +70,11 @@ export class McLostIssue extends LitElement {
   /** Still opening, or the press that ended the opening is still down: no control takes a key or pad press yet. */
   get covered(): boolean {
     return !this.model || this.#entrance.holdsPress;
+  }
+
+  /** Says one line at the foot of the page, or nothing. */
+  say(note: string): void {
+    this.note = note;
   }
 
   /** The right stick: the ways on, where they do not all fit. */
@@ -156,6 +165,7 @@ export class McLostIssue extends LitElement {
               </div>
             </div>`
           : nothing
-      }`;
+      }
+      <p class="note" role="status">${this.note}</p>`;
   }
 }

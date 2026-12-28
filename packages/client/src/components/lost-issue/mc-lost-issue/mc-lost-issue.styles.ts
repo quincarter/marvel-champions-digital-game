@@ -158,6 +158,19 @@ export const McLostIssueStyles = css`
     --mc-primary-label-size: 25px;
     --line: var(--mc-line-paper);
   }
+  .note {
+    position: absolute;
+    inset: auto 16px 16px;
+    margin: 0 auto;
+    width: fit-content;
+    padding: 8px 14px;
+    background: var(--mc-fill-ink);
+    font-weight: 700;
+    pointer-events: none;
+  }
+  .note:empty {
+    display: none;
+  }
   .row {
     display: flex;
     gap: 12px;

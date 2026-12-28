@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, clickText, settle, waitFor } from "./helpers.js";
+import { activeScenes, clickText, settle, waitFor, waitForText } from "./helpers.js";
 import { keepLayoutIn } from "./table-layouts/layout-helpers.js";
 import {
   clickStop,
@@ -18,10 +18,16 @@ import { openApp } from "./wave6-helpers-b.js";
 
 const LOST = "CampaignLostOverlay";
 
-async function openBattle(page: Page, tableLayout: string): Promise<void> {
+async function openBattle(page: Page, tableLayout: string, view: "Board" | "SetupDeal" = "Board"): Promise<void> {
   await keepLayoutIn(page, tableLayout);
   await installWave6Helpers(page);
-  await openApp(page, "screen=campaign-battle&campaign=gmw&stop=afterIssue1", { landing: "Board" });
+  await openApp(
+    page,
+    `screen=campaign-battle&campaign=gmw&stop=afterIssue1${view === "SetupDeal" ? "&view=setup" : ""}`,
+    {
+      landing: view,
+    },
+  );
 }
 
 async function lose(page: Page, tableLayout: string): Promise<void> {
@@ -138,6 +144,75 @@ test("from Face-off's lost issue the result opens, and Continue goes on to the l
   await waitForScene(page, "CampaignRewind", 40_000);
   expect((await outcomes(page)).filter((outcome) => outcome === "lost")).toHaveLength(1);
   expect(errors).toEqual([]);
+});
+
+test("an issue conceded from Pause while the table is being set tears that table open", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  await openBattle(page, "playmat", "SetupDeal");
+  await waitForText(page, "Keep all", { sceneKey: "SetupDeal", timeoutMs: 60_000 });
+  await page.keyboard.press("Escape");
+  await waitForScene(page, "PauseOverlay", 20_000);
+  await expect
+    .poll(
+      async () => {
+        const keys = (await routeStops(page, "PauseOverlay"))?.stops.map((stop) => stop.key) ?? [];
+        if (!keys.includes("concede-confirm-yes"))
+          await clickStop(page, "concede", "PauseOverlay").catch(() => undefined);
+        return keys.includes("concede-confirm-yes");
+      },
+      { timeout: 30_000, intervals: [1000] },
+    )
+    .toBe(true);
+  await clickStop(page, "concede-confirm-yes", "PauseOverlay");
+  await expect.poll(() => ways(page), { timeout: 30_000 }).toContain("again");
+  const open = await activeScenes(page);
+  expect(open).toContain("SetupDeal");
+  expect(open.filter((key) => /GameOver|Choice|Pause/.test(key))).toEqual([]);
+  // Two heroes: the page that has both decks.
+  await clickStop(page, "edit-decks", LOST);
+  await waitForScene(page, "CampaignDossier", 40_000);
+  expect((await outcomes(page)).filter((outcome) => outcome === "lost")).toHaveLength(1);
+  expect(errors).toEqual([]);
+});
+
+test("a game whose campaign is gone goes to Game over instead", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openBattle(page, "playmat");
+  await page.evaluate(async () => {
+    const { appSession, campaignService } = await import("/src/session.ts" as string);
+    const { storage } = campaignService();
+    for (const run of await storage.list()) await storage.setStatus(run.id, "abandoned");
+    const { store } = appSession();
+    await store.dispatch({ type: "concede", playerId: store.state.game.firstPlayerId });
+  });
+  await waitForScene(page, "GameOver", 40_000);
+});
+
+test("a swipe of the ways on that lifts over one of them presses nothing", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "touch");
+  test.setTimeout(120_000);
+  // Too low for all of them at once.
+  await page.setViewportSize({ width: 568, height: 230 });
+  await lose(page, "playmat");
+  await expect.poll(() => ways(page), { timeout: 30_000 }).toContain("again");
+  const list = page.locator("mc-lost-issue .ways");
+  expect(await list.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
+  const box = (await list.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: string, y?: number) =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type: type as "touchStart",
+      touchPoints: y === undefined ? [] : [{ x, y, id: 1 }],
+    });
+  await touch("touchStart", box.y + box.height - 20);
+  for (let i = 1; i <= 8; i++) await touch("touchMove", box.y + box.height - 20 - i * 14);
+  await touch("touchEnd");
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await settle(page);
+  expect(await activeScenes(page)).toEqual(expect.arrayContaining(["Board", LOST]));
+  expect(await page.locator("mc-lost-issue").evaluate((el) => el.hasAttribute("leaving"))).toBe(false);
 });
 
 test("the Classic table still goes to Game over, with the loss not yet logged", async ({ page }) => {

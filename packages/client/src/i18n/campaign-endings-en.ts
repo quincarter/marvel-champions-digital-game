@@ -188,6 +188,8 @@ export const ENDINGS_EN = {
   "lostIssue.next.againMany": "This battle starts again, and you can change your decks first.",
   "lostIssue.next.setup": "You choose a scenario again, and you can change your deck first.",
   "lostIssue.next.setupMany": "You choose a scenario again, and you can change your decks first.",
+  "lostIssue.logging": "Writing the loss into the campaign log…",
+  "lostIssue.refused": "That screen could not open. Try again.",
   "lostIssue.again": "Try again, new shuffle",
   "lostIssue.sameHands": "Same hands again",
   "lostIssue.editDeck": "Edit deck",

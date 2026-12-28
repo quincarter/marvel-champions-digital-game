@@ -329,7 +329,10 @@ export function drawSide(
   const aside = low ? null : campaignAsideOf(ctx, side, options.campaign ?? [], { stackTop: plan.top, tagFoot });
   const stackTop = aside?.top ?? plan.top;
   ctx.frame.sideStackTops.set(id, stackTop);
-  ctx.frame.tagRooms.set(id, sideTagRoom(hit, info, low ? rect.y : tagFoot, plan, nameReach, align, low, corners));
+  ctx.frame.tagRooms.set(
+    id,
+    sideTagRoom(hit, info, low ? rect.y : tagFoot, { ...plan, top: stackTop }, nameReach, align, low, corners),
+  );
   paintShade(shade, side, stackTop, pictureFoot, groundColor);
 
   name.setPosition(align === "left" ? info.x : info.x + info.width - name.width, plan.name.y);
