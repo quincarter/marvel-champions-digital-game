@@ -413,14 +413,6 @@ export function loosePlayAreaLayout(input: LoosePlayAreaInput): LoosePlayAreaLay
 /** A second deck or form card is never cut smaller than this to match small cards in play: its count has to read. */
 const COLUMN_CARD_LEAST = 96;
 
-/** How tall a card lies in this layout: the cards that are not allies, which keep the row's full height. */
-export function looseCardHeight(layout: LoosePlayAreaLayout): number {
-  const entries = layout.lanes.flatMap((each) => each.entries);
-  const others = entries.filter((entry) => entry.kind !== "ally");
-  const heights = (others.length > 0 ? others : entries).map((entry) => entry.slot.height);
-  return heights.length > 0 ? Math.min(...heights) : 0;
-}
-
 /**
  * How tall the column's piles and form cards are: as tall as a card in play, less where its rows would not all end
  * above `bottom`. `rows` gives each row's own lines (heading, footer), and the rows are `gap` apart from `top` down.

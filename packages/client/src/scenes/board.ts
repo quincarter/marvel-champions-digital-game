@@ -5893,7 +5893,7 @@ export class BoardScene extends Phaser.Scene {
     });
     if (!mayOpen) return;
     const items = playSheetItems(game, model);
-    const seen = items.map(({ id, ownPlace }) => ({ id, ownPlace, tiled: this.#frame.tiled.has(id) }));
+    const seen = items.map(({ id, ownPlace }) => ({ id, ownPlace }));
     if (!choiceNeedsPlaySheet(asked, seen, this.#frame.hitRects)) return;
     this.#playSheetFor = choiceSheetKey(asked);
     const first = asked.options[0]!.ref;

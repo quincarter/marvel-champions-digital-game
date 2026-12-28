@@ -108,8 +108,6 @@ export interface DrawCharacterOptions {
    * read (a short row of loose cards).
    */
   readonly exhaustTilt?: boolean;
-  /** More than the panel leans and shades with it: all drawn since `from` (a tile's name band), over `rect`. */
-  readonly leansWith?: { readonly from: number; readonly rect: Rect };
   /**
    * Called with the keyword tag a card-shaped panel had no room to draw as a strip under its art (the stat badges come
    * first), so the caller can carry it somewhere else, as the minion row does on its chip above the tile.
@@ -204,7 +202,7 @@ export function drawCharacter(
   // Captured before the frame is painted, because on a card-shaped panel the
   // *frame* turns with the card — it is the card's border, not a box the card
   // sits in. See `turnSideways`.
-  const firstDrawn = options.leansWith?.from ?? scene.children.list.length;
+  const firstDrawn = scene.children.list.length;
   const g = scene.add.graphics();
   const frameState = sharedEdge(ctx, panel.instanceId);
   // A card-shaped panel is the card, so its frame takes the card's corners; a wide panel stays a square box.
@@ -1292,13 +1290,12 @@ function drawCardShapedPanel(
 
   // The card itself turns, the way it does on the table. No word needed.
   const exhaustMotion = ctx.motion.exhaustMotion(panel.instanceId);
-  const turns = options.leansWith?.rect ?? rect;
   if (tilt && panel.exhausted) {
     const shade = scene.add.graphics().fillStyle(surface.ink.hex, TILT_SHADE);
-    shade.fillRoundedRect(turns.x, turns.y, turns.width, turns.height, 8);
+    shade.fillRoundedRect(rect.x, rect.y, rect.width, rect.height, 8);
   }
   if (panel.exhausted || exhaustMotion)
-    turnSideways(scene, turns, scene.children.list.slice(firstDrawn), panel.exhausted, exhaustMotion, tilt);
+    turnSideways(scene, rect, scene.children.list.slice(firstDrawn), panel.exhausted, exhaustMotion, tilt);
 
   drawDefeatFlash(scene, rect, ctx.motion.defeatFlash(panel.instanceId));
 
