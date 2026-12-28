@@ -1827,8 +1827,8 @@ export function resourceAbilityGenerates(
 /**
  * The cards in play one use of a resource ability takes, for a use not paid yet; none when it can't be paid.
  *
- * `damaged` false leaves out those it only damages: one of them may also pay the cost of the action being paid for (a
- * character discarded for it is damaged in the same step; FFG ruling April 8, 2025, issue #827).
+ * `damaged` false leaves out those it only damages: a character discarded, or exhausted, for the action being paid for
+ * may be damaged in the same step (RRG 1.8 "Cost", p. 13; by extension of the FFG ruling of April 8, 2025, issue #827).
  */
 export function cardsResourceUseTakes(
   state: GameState,

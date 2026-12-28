@@ -3392,8 +3392,6 @@ interface Payable {
   readonly reserved: ReadonlySet<InstanceId>;
   /** The cards in play the action's own cost takes: exhausting one for a resource would pay two costs with it. */
   readonly takes: readonly InstanceId[];
-  /** The card using the ability or basic power, whose resource abilities that don't exhaust it may still pay. */
-  readonly user?: InstanceId;
   /** What the resources are being spent on, for "while paying for an [aspect] card". */
   readonly payingFor: InstanceId | null;
   /** Null when the engine refuses the cost as configured; `tryPayment` then says why. */
@@ -3579,7 +3577,6 @@ function payableFor(
       // The ability's own card is not offered to pay for it (`evaluateAbility`).
       reserved: new Set([instanceId, ...picks]),
       takes: planned?.spentInPlay ?? [],
-      user: instanceId,
       payingFor: planned?.payingFor ?? instanceId,
       requirement: planned?.requirement ?? null,
       spendable: isSpendable(planned?.requirement ?? null, cost),
@@ -3596,7 +3593,6 @@ function payableFor(
       excludeInstanceId: null,
       reserved: costed.reserved,
       takes: [action.instanceId, ...Object.values(costed.costChoices ?? {}).flat()],
-      user: action.instanceId,
       payingFor: null,
       requirement: costed.requirement,
       spendable: true,
@@ -3686,8 +3682,9 @@ function sourcesOf(
     const at = locateCard(state, id);
     return at?.kind === "hand" ? at.playerId : playerId;
   };
-  // Cards the cost's own picks already use (Nebula's Ship exhausts the Milano): their resource abilities cannot pay
-  // the rest of it (RRG 1.8 "Cost", p. 13: one card cannot pay two parts of a cost), so they are not offered.
+  // Cards the cost already takes (Nebula's Ship exhausts the Milano): a resource ability that takes one as well is not
+  // offered (RRG 1.8 "Cost", p. 13: one card cannot pay two parts of a cost). One that doesn't still is: Peter Parker's
+  // Scientist pays for a cost that exhausts him.
   const claimed = new Set(payable.takes);
   const taken = (id: InstanceId): boolean => claimed.has(id);
   const paysTwice = (use: ResourceAbilityUse, spender: PlayerId): boolean =>
@@ -3779,7 +3776,6 @@ function sourcesOf(
         },
       ];
     }
-    if (option.ref.instanceId !== payable.user && claimed.has(option.ref.instanceId)) return [];
     const use = paymentsFromOptionIds([option.optionId]).find((entry) => "ability" in entry);
     const costChoices = use && "ability" in use ? use.ability.costChoices : undefined;
     const costSelection = use && "ability" in use ? use.ability.costSelection : undefined;

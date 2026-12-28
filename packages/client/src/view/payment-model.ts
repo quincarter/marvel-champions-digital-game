@@ -935,19 +935,20 @@ function handCardSpentBy(payment: PaymentState, optionId: string): InstanceId | 
  * one is picked, so the tap takes it back out, else the first way the engine offers.
  */
 export function cardTapOption(payment: PaymentState, instanceId: InstanceId): string | null {
+  const options = payment.query.sources.filter((source) => (pickedCardOf(source) ?? source.instanceId) === instanceId);
+  const paying = options.find((source) => payment.picked.includes(source.optionId));
   // A card a multi-pick ability could exhaust: the tap toggles it in the set, as its tile does.
   const base = pickGroupBases(payment.query.sources).find((candidate) =>
     pickGroupWays(payment.query.sources, candidate)[0]?.pick?.candidates.includes(instanceId),
   );
-  if (base) {
+  if (base && !paying) {
     const ways = pickGroupWays(payment.query.sources, base);
     const picked = picksOf(ways.find((way) => payment.picked.includes(way.optionId)));
     // A full set takes no other card: the tap is for any other way that card pays.
     const full = picked.length >= (ways[0]?.pick?.max ?? 0) && !picked.includes(instanceId);
     if (!full) return pickGroupTileId(base, instanceId);
   }
-  const options = payment.query.sources.filter((source) => (pickedCardOf(source) ?? source.instanceId) === instanceId);
-  const own = options.find((source) => payment.picked.includes(source.optionId)) ?? options[0];
+  const own = paying ?? options[0];
   // A card in play a hand card could exhaust (Organizational Support): the tap is its tile's. One with a resource
   // ability of its own (Support Staff) keeps that, unless a hand card exhausts it already.
   const card = exhausterOf(payment, instanceId);
