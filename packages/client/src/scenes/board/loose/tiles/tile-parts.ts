@@ -6,7 +6,7 @@ import { CARD_BACKS, type ArtSource } from "../../../../art/art-source.js";
 import { artKeyFor, drawArt } from "../../../../art/card-art.js";
 import { isPackArtKey } from "../../../../art/pack-art.js";
 import { accent, signal, status as statusHue, statusInk, surface, typeRole } from "../../../../tokens.js";
-import { paintCardPanel, strokeCardShape } from "../../../../ui/card-frame.js";
+import { paintLooseCard, strokeCardShape } from "../../../../ui/card-frame.js";
 import { textStyle } from "../../../../ui/theme.js";
 import { fitTight, fitWrapped } from "../../../../ui/widgets.js";
 import type { Rect } from "../../../../view/layout.js";
@@ -56,6 +56,20 @@ export interface TileLook {
   readonly shadeFrom: number;
 }
 
+/** Dark by the time the name starts, from nothing a little above it: thin bars, as a gradient fill blanks some GPUs. */
+export function shadeUnderName(g: Phaser.GameObjects.Graphics, inner: Rect, nameTop: number, foot: number): void {
+  const from = Math.max(inner.y, nameTop - 18);
+  const steps = Math.max(1, Math.ceil((nameTop - from) / 2));
+  for (let step = 0; step < steps; step += 1) {
+    const y = from + ((nameTop - from) * step) / steps;
+    g.fillStyle(surface.inkOnHue.hex, (NAME_SHADE * (step + 1)) / (steps + 1));
+    g.fillRect(inner.x, y, inner.width, (nameTop - from) / steps);
+  }
+  g.fillStyle(surface.inkOnHue.hex, NAME_SHADE).fillRect(inner.x, nameTop, inner.width, Math.max(0, foot - nameTop));
+}
+
+const NAME_SHADE = 0.62;
+
 /** The frame a tile's picture lies in, the picture, and the shade its name stands on. */
 export function drawTileGround(
   ctx: BoardDrawContext,
@@ -74,15 +88,12 @@ export function drawTileGround(
     height: rect.height - TILE_INSET * 2,
   };
   const g = scene.add.graphics();
-  paintCardPanel(g, rect, state);
+  paintLooseCard(g, rect, state);
   g.fillStyle(surface.ink.hex, 1).fillRect(inner.x, inner.y, inner.width, inner.height);
   drawTileArt(ctx, inner, art, dim);
   const over = scene.add.graphics();
   const foot = inner.y + inner.height;
-  // Two steps of shade, so the name reads over any picture.
-  const soft = Math.max(inner.y, look.shadeFrom - 8);
-  over.fillStyle(surface.ink.hex, 0.3).fillRect(inner.x, soft, inner.width, foot - soft);
-  over.fillStyle(surface.ink.hex, 0.5).fillRect(inner.x, look.shadeFrom, inner.width, foot - look.shadeFrom);
+  shadeUnderName(over, inner, look.shadeFrom, foot);
   if (state !== "rest") return;
   if (look.usable) strokeCardShape(over.lineStyle(2.5, signal.caution.hex, 1), rect, -1);
   else if (look.hero) strokeCardShape(over.lineStyle(3, surface.paper.hex, 1), rect, -1);
@@ -97,13 +108,16 @@ const plateColors = (tone: PlateTone): { readonly fill: number; readonly ink: nu
   return { fill: statusHue[tone].hex, ink: statusInk[tone] };
 };
 
-/** A plate of words on a tile. */
+/** A plate of words on a tile, leaning as the bars do; a row of icons stands straight. */
 export function drawTilePlate(scene: Phaser.Scene, at: Rect, words: string, tone: PlateTone, alpha = 1): void {
   const { fill, ink } = plateColors(tone);
   const g = scene.add.graphics();
-  g.fillStyle(fill, 0.94 * alpha).fillRect(at.x, at.y, at.width, at.height);
-  g.lineStyle(1, tone === "note" ? surface.paper.hex : surface.ink.hex, 0.8 * alpha);
-  g.strokeRect(at.x, at.y, at.width, at.height);
+  const middle = at.y + at.height / 2;
+  g.fillStyle(fill, 0.96 * alpha);
+  g.lineStyle(1.5, tone === "note" ? surface.paper.hex : surface.inkOnHue.hex, 0.9 * alpha);
+  if (tone === "icons") {
+    g.fillRoundedRect(at.x, at.y, at.width, at.height, 4).strokeRoundedRect(at.x, at.y, at.width, at.height, 4);
+  } else skewPath(g, at, middle).fillPath().strokePath();
   drawSmallWords(scene, at, words, ink, tone === "icons" ? 11 : 10, alpha, tone === "icons");
 }
 

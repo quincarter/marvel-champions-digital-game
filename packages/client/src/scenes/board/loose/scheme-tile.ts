@@ -11,7 +11,7 @@ import { isPackArtKey } from "../../../art/pack-art.js";
 import { t } from "../../../i18n/translate.js";
 import { signal, surface, threatMeter, typeRole } from "../../../tokens.js";
 import { countTween } from "../../../ui/bound-tween.js";
-import { fillCardShape, paintCardPanel, strokeCardShape } from "../../../ui/card-frame.js";
+import { fillCardShape, paintCardPanel, paintLooseCard, strokeCardShape } from "../../../ui/card-frame.js";
 import { fitWrapped, label } from "../../../ui/widgets.js";
 import {
   type SchemePanel,
@@ -44,7 +44,7 @@ import { drawCardMarks } from "./marks.js";
 import { pictureTilePlan, tagRoomOf } from "../../../view/picture-tile.js";
 import { schemePlates } from "../../../view/scheme-plates.js";
 import { attachedPlates, drawAttached, tapAttached } from "./tiles/attached.js";
-import { drawTileCounter, drawTileName, drawTilePlate } from "./tiles/tile-parts.js";
+import { drawTileCounter, drawTileName, drawTilePlate, shadeUnderName } from "./tiles/tile-parts.js";
 
 /** A tile at least this wide and high has room for the lines a row's tile says in words. */
 const WORDS = { width: 150, height: 90 } as const;
@@ -171,8 +171,7 @@ export function drawThreatBarIn(
 export function drawTilePicture(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, dim: number): number {
   const { scene } = ctx;
   const under = scene.add.graphics();
-  under.fillStyle(surface.ink.hex, 0.45 * dim).fillRect(rect.x, rect.y + 4, rect.width, rect.height);
-  paintCardPanel(
+  paintLooseCard(
     under,
     { x: rect.x - 3, y: rect.y - 3, width: rect.width + 6, height: rect.height + 6 },
     edgeState(ctx.controller.selection, scheme.instanceId),
@@ -203,7 +202,6 @@ export function drawTilePicture(ctx: BoardDrawContext, rect: Rect, scheme: Schem
         .setCrop(cut.crop.x, cut.crop.y, cut.crop.width, cut.crop.height);
     } else drawArt(scene, given, rect, { alpha: dim, fit: "cover", focusY: 0.3 });
   }
-  strokeCardShape(scene.add.graphics().lineStyle(3, surface.ink.hex, dim), rect);
   return textWidth;
 }
 
@@ -361,7 +359,7 @@ function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, 
     0.5,
   );
   fitWrapped(name, width - 20, 1, typeRole.rowTitle.size);
-  plate.fillStyle(surface.ink.hex, 0.85 * dim).fillRect(rect.x + 2, place.nameY - 10, name.width + 16, 20);
+  shadeUnderName(plate, { ...rect, width }, place.nameY - 9, rect.y + rect.height);
   drawThreatBar(ctx, { ...rect, width }, scheme, dim, edge);
   drawLines();
   drawCardMarks(ctx, rect, id);
@@ -391,7 +389,7 @@ export function paintWholeScheme(ctx: BoardDrawContext, rect: Rect, scheme: Sche
   const edge = edgeState(controller.selection, id);
   const grown = { x: rect.x - 3, y: rect.y - 3, width: rect.width + 6, height: rect.height + 6 };
   const under = scene.add.graphics();
-  paintCardPanel(under, grown, edge);
+  paintLooseCard(under, grown, edge);
   fillCardShape(under.fillStyle(surface.ink.hex, 1), rect, 2);
   if (!drawArt(scene, ctx.art.request(scene, scheme.art), rect, { alpha: dim })) {
     const name = { rect: { ...rect, y: rect.y + rect.height * 0.3, height: 30 }, lines: 2 } as const;
@@ -443,9 +441,9 @@ function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel)
   });
   ctx.frame.tagRooms.set(id, tagRoomOf(rect, plan));
   drawTilePicture(ctx, rect, scheme, dim);
-  const shade = scene.add.graphics().fillStyle(surface.ink.hex, 0.6);
+  const shade = scene.add.graphics();
   // Under the name alone: the art shows round the bar.
-  shade.fillRect(rect.x, plan.name.rect.y, rect.width, plan.name.rect.height);
+  shadeUnderName(shade, rect, plan.name.rect.y, plan.name.rect.y + plan.name.rect.height);
   if (usable && controller.selection.kind === "idle")
     strokeCardShape(shade.lineStyle(2.5, signal.caution.hex, 1), rect);
   drawTileName(scene, plan.name, scheme.name, false, dim);

@@ -3366,6 +3366,7 @@ export class BoardScene extends Phaser.Scene {
       let strip: Rect | null = null;
       if (onBar) this.#followNews();
       drawChrome(this, zones.chrome, model, {
+        ...(layout.looseCards ? { quiet: true } : {}),
         ...(onBar
           ? {
               onBar: {

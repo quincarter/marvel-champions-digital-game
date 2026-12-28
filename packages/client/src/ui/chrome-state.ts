@@ -38,3 +38,22 @@ export function onChromeChange(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
+
+const quietBars = new Set<string>();
+let quiet = false;
+
+/** Whether `sceneKey`'s top bar is a quiet one, whose buttons have no rim. */
+export function setQuietBar(sceneKey: string, on: boolean): void {
+  if (on) quietBars.add(sceneKey);
+  else quietBars.delete(sceneKey);
+}
+
+/** The buttons stand in `sceneKey`'s bar now (`scenes/report-button.ts` follows it). */
+export function setChromeHost(sceneKey: string | null): void {
+  const next = sceneKey !== null && quietBars.has(sceneKey);
+  if (next === quiet) return;
+  quiet = next;
+  for (const listener of [...listeners]) listener();
+}
+
+export const chromeQuiet = (): boolean => quiet;

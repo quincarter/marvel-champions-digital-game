@@ -173,6 +173,26 @@ export function skin(kind: WidgetKind, state: WidgetState): Skin {
 }
 
 /**
+ * How a button is drawn: square in the design's border model; on a table of loose cards leaning and free-standing, or
+ * flat, a rounded block with no rim, in its top bar.
+ */
+export type ButtonLook = "square" | "leaning" | "flat";
+
+/** A leaning button's colors. Its ground shows behind it, so nothing here swaps with the color scheme. */
+export function leaningSkin(kind: "primary" | "onInk", state: WidgetState): Skin & { readonly strokeAlpha: number } {
+  const lit = state === "hover" || state === "selected";
+  if (state === "unavailable" || (kind === "onInk" && !lit))
+    return {
+      ...solid(surface.inkOnHue.hex, surface.paperOnInk.hex, surface.paperOnInk.hex, border.control),
+      fillAlpha: 0.94,
+      textAlpha: state === "unavailable" ? ink.disabled : ink.body,
+      strokeAlpha: 0.28,
+    };
+  const fill = kind === "primary" && lit ? accent.redDeep.hex : accent.heroRed.hex;
+  return { ...solid(fill, surface.paperOnInk.hex, surface.inkOnHue.hex, border.control), strokeAlpha: 1 };
+}
+
+/**
  * The color to draw a shape (an icon's triangle, a bar, a dot) in when its text color is `color`. A button's skin gives
  * paper or ink as the *text* color, and text keeps paper bright in dark mode; a filled shape goes through `fillStyle`,
  * which turns paper into the charcoal ground and so left a paper icon on an ink button dark on dark (the replay

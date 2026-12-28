@@ -5,7 +5,7 @@
 import { t, type MessageKey } from "../../i18n/translate.js";
 import type Phaser from "phaser";
 import { accent, hit, ink, signal, surface, typeRole, type TypeSpec } from "../../tokens.js";
-import { cssOf, textStyle } from "../../ui/theme.js";
+import { type ButtonLook, cssOf, textStyle } from "../../ui/theme.js";
 import { onTap } from "../../ui/tap.js";
 import { McButton, McTabs, clipLine, fitWrapped } from "../../ui/widgets.js";
 import type { BoardModel } from "../../view/board-model.js";
@@ -29,9 +29,11 @@ import type { BoardMotion, StatusStampState } from "./motion.js";
 import type { WatchBadge } from "../../view/live-watch-ui.js";
 import type { LivePill } from "../../view/live-pill.js";
 import { appSession } from "../../session.js";
+import { skewPath } from "./loose/comic-bar.js";
 import { drawBarNotice } from "./loose/online-notice.js";
 import { barRowFit, barStripRect, isPhoneBar, phoneStripRect, type BarNotice } from "../../view/loose-online.js";
 import { setReportSlot } from "../../ui/report-slot.js";
+import { setQuietBar } from "../../ui/chrome-state.js";
 import { setMusicSlot } from "../../ui/music-slot.js";
 import { setThemeSlot } from "../../ui/theme-slot.js";
 import { languageSlotBeside } from "../../view/language-button.js";
@@ -87,6 +89,8 @@ export interface ChromeOptions {
   readonly oneRow?: boolean;
   /** The table shows through that row, drawn before it. */
   readonly seeThrough?: boolean;
+  /** Flat buttons, the phase in words and the log in a pill: the bar over a table of loose cards. */
+  readonly quiet?: boolean;
   /** Epic games (#882): Loki, Worlds Collide, the tables and the clock, as the bar's last rows. */
   readonly podStrip?: ChromePodStrip | null;
   /** Room games with chat on (#881): the turn row's Chat control, with a count of lines not yet read. */
@@ -224,7 +228,12 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   // One row on a phone held sideways that is no wider than this: the icon and the log take the words' room.
   const narrowRow = !ownRow && rect.width < 768;
   const wide = rect.width >= 640 && !narrowRow;
-  const menuWidth = wide ? 76 : 40;
+  // A table of loose cards has a quiet bar: flat buttons, the phase in words, the log in a pill.
+  const quiet = options.quiet === true;
+  const look = quiet ? ({ look: "flat" } as const) : {};
+  setQuietBar(scene.scene.key, quiet);
+  const spelled = wide && !quiet;
+  const menuWidth = spelled ? 76 : wide ? 44 : 40;
   const menuRect: Rect = {
     x: rect.x + rect.width - 8 - menuWidth,
     y: rect.y + 5,
@@ -240,12 +249,13 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   options.buttons.push(
     new McButton(scene, {
       kind: "onInk",
-      label: wide ? t("board.menu") : "≡",
+      ...look,
+      label: spelled ? t("board.menu") : "≡",
       // The phone board's "≡" is a symbol standing in for a whole word, not a
       // short label — at `typeRole.label`'s own 9px it rendered as a barely
       // visible smudge (fidelity pass, 2026-09-17). Bigger and untracked, so
       // the three bars actually read as a hamburger icon on a touch screen.
-      type: wide ? typeRole.label : MENU_ICON_TYPE,
+      type: spelled ? typeRole.label : MENU_ICON_TYPE,
       rect: menuRect,
       enabled: true,
       onClick: options.onMenu,
@@ -261,6 +271,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
     options.buttons.push(
       new McButton(scene, {
         kind: "onInk",
+        ...look,
         label: wide ? t("board.evidence") : t("board.evidenceShort"),
         type: typeRole.label,
         rect: evidenceRect,
@@ -334,7 +345,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
           height: tableRect.height + 8,
         }
       : tableRect;
-    drawTableViewButton(scene, tableRect, press, options.buttons, options.onTableView, !options.viewOnly);
+    drawTableViewButton(scene, tableRect, press, options.buttons, options.onTableView, !options.viewOnly, look);
     if (!ownRow && !oneRow) setMusicSlot(scene.scene.key, musicRect, tableRect.x);
     options.onTableViewRect?.(tableRect);
     if (wide && !options.viewOnly) options.hints?.hang(tableRect, ["tableView"], 16);
@@ -346,7 +357,9 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   const chip: Rect = { x: rect.x + 8, y: rect.y + 5, width: 54, height: rect.height - 10 };
   const chipFirstDrawn = scene.children.list.length;
   const chipG = scene.add.graphics();
-  chipG.fillStyle(accent.heroRed.hex, 1).fillRect(chip.x, chip.y, chip.width, chip.height);
+  chipG.fillStyle(accent.heroRed.hex, 1);
+  if (quiet) skewPath(chipG, { ...chip, y: chip.y + 3, height: chip.height - 6 }, chip.y + chip.height / 2).fillPath();
+  else chipG.fillRect(chip.x, chip.y, chip.width, chip.height);
   scene.add
     .text(
       chip.x + chip.width / 2,
@@ -413,7 +426,9 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
       turnWords ? turnLine(turnWords) : told ? "" : model.stepLabel,
       turnWords
         ? textStyle(TURN_TYPE, turnWords.tone === "away" ? signal.caution.hex : surface.paper.hex)
-        : textStyle(typeRole.emphasis, surface.paper.hex, ink.secondary),
+        : quiet
+          ? textStyle(TURN_TYPE, surface.paper.hex)
+          : textStyle(typeRole.emphasis, surface.paper.hex, ink.secondary),
     )
     .setOrigin(0, 0.5);
   // Chat and the watchers stand between the step and the log; their room is taken before the toggle's and the log's.
@@ -424,7 +439,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   const toggleWidth = 86 * 2 + 18;
   // The toggle says what the step label says, so on a narrow bar the log's line takes its room.
   const showToggle =
-    wide && (ownRow || rightEdge - stepLeft - toggleWidth - step.width - besideLog - 16 >= TICKER_MIN_WIDTH);
+    spelled && (ownRow || rightEdge - stepLeft - toggleWidth - step.width - besideLog - 16 >= TICKER_MIN_WIDTH);
   const left = stepLeft + (showToggle ? toggleWidth : 0);
   step.setX(left);
   let stepGap = 16;
@@ -491,6 +506,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
     options.buttons.push(
       new McButton(scene, {
         kind: "onInk",
+        ...look,
         label: chatWord,
         type: { ...typeRole.label, size: 12 },
         rect: chatRect,
@@ -517,7 +533,8 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   // No room for both on a small phone: while the turn is another player's, whose it is comes before the log's line.
   const unsaid = oneRow && told && told.tone !== "mine" && !step.visible ? turnLine(told) : null;
   const ticker: Rect = ownRow ? logRow : { x: tickerX, y: chip.y, width: rightEdge - tickerX, height: chip.height };
-  drawLogTicker(scene, ticker, unsaid ? { ...options, log: { ...options.log, text: unsaid } } : options);
+  const logged = unsaid ? { ...options, log: { ...options.log, text: unsaid } } : options;
+  drawLogTicker(scene, quiet && !ownRow ? pillIn(ticker, rect.x + rect.width / 2) : ticker, logged);
   if (!options.onBar) return;
   // Where the log's room is very narrow the strip covers the bar up to the buttons other scenes draw (`anchorX`).
   const strip =
@@ -529,6 +546,14 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
     );
   options.onBar.onStrip?.(strip);
   drawBarNotice(scene, strip, options.onBar.notice, options.buttons, options.onBar.onNoticeRect);
+}
+
+const PILL_MAX = 460;
+
+/** The log's pill in `room`: in the middle of the bar where it can be. */
+function pillIn(room: Rect, middle: number): Rect {
+  const width = Math.min(PILL_MAX, room.width);
+  return { ...room, width, x: Math.max(room.x, Math.min(middle - width / 2, room.x + room.width - width)) };
 }
 
 const turnLine = (turn: ChromeTurn): string =>
@@ -577,8 +602,20 @@ function drawTableViewButton(
   buttons: McButton[],
   onClick: () => void,
   enabled: boolean,
+  look: { readonly look?: ButtonLook },
 ): void {
-  buttons.push(new McButton(scene, { kind: "onInk", label: "", type: typeRole.label, rect, hit, enabled, onClick }));
+  buttons.push(
+    new McButton(scene, {
+      kind: "onInk",
+      ...look,
+      label: "",
+      type: typeRole.label,
+      rect,
+      hit,
+      enabled,
+      onClick,
+    }),
+  );
   const mark = scene.add.graphics().setAlpha(enabled ? 1 : ink.illegal);
   drawTableLayoutIcon(mark, rect.x + rect.width / 2, rect.y + rect.height / 2, surface.paper.hex);
 }
@@ -829,8 +866,15 @@ function drawLogTicker(scene: Phaser.Scene, rect: Rect, options: ChromeOptions):
   const { log, hints } = options;
   if (rect.width < 90) return;
   const g = scene.add.graphics();
-  g.lineStyle(1.5, surface.paper.hex, log.open ? 1 : ink.disabled).strokeRect(rect.x, rect.y, rect.width, rect.height);
-  if (log.open) g.fillStyle(surface.paper.hex, 0.14).fillRect(rect.x, rect.y, rect.width, rect.height);
+  if (options.quiet) {
+    g.fillStyle(surface.inkOnHue.hex, 0.62);
+    if (log.open) g.fillStyle(surface.paperOnInk.hex, 0.2);
+    g.fillRoundedRect(rect.x, rect.y, rect.width, rect.height, Math.min(16, rect.height / 2));
+  } else {
+    g.lineStyle(1.5, surface.paper.hex, log.open ? 1 : ink.disabled);
+    g.strokeRect(rect.x, rect.y, rect.width, rect.height);
+    if (log.open) g.fillStyle(surface.paper.hex, 0.14).fillRect(rect.x, rect.y, rect.width, rect.height);
+  }
   const middle = rect.y + rect.height / 2;
   const alpha = log.enabled ? ink.body : ink.meta;
   const word = options.live

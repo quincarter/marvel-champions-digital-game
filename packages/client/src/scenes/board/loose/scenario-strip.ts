@@ -9,7 +9,7 @@ import { drawArt } from "../../../art/card-art.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession } from "../../../session.js";
 import { ink, signal, surface, typeRole } from "../../../tokens.js";
-import { fillCardShape, paintCardPanel, strokeCardShape } from "../../../ui/card-frame.js";
+import { fillCardShape, paintLooseCard, strokeCardShape } from "../../../ui/card-frame.js";
 import { textStyle } from "../../../ui/theme.js";
 import { fitText, fitTight, fitWrapped, label } from "../../../ui/widgets.js";
 import { counterNote, faceOf, type ScenarioPlayAreaCard, type SchemePanel } from "../../../view/board-model.js";
@@ -307,14 +307,13 @@ function drawAreaScheme(ctx: BoardDrawContext, box: Rect, card: ScenarioPlayArea
   const id: InstanceId = card.instanceId;
   const dim = looseDim(ctx, id);
   const g = scene.add.graphics();
-  paintCardPanel(
+  paintLooseCard(
     g,
     { x: box.x - 2, y: box.y - 2, width: box.width + 4, height: box.height + 4 },
     edgeState(ctx.controller.selection, id),
   );
   fillCardShape(g.fillStyle(surface.ink.hex, dim), box);
   drawArt(scene, ctx.art.request(scene, scheme.art), box, { alpha: dim, fit: "cover", focusY: 0.3 });
-  strokeCardShape(scene.add.graphics().lineStyle(3, surface.ink.hex, dim), box);
   const attached = scheme.attachments
     .map((chip) => shownName(appSession().store.state.game, chip.instanceId, chip.name))
     .join(", ");

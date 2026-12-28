@@ -89,7 +89,7 @@ import { drawTuckedRow, openTuckedCards, type TuckedRowDrawn } from "./tucked-ro
 import { statWords } from "../../view/stat-words.js";
 import { TUCKED_HEADER_HEIGHT } from "../../view/tucked-row-layout.js";
 import { panelRings, ringDiameterFor } from "../../view/team-up-layout.js";
-import { fillCardFoot, fillCardShape, paintCardPanel, strokeCardShape } from "../../ui/card-frame.js";
+import { fillCardFoot, fillCardShape, paintCardPanel, paintLooseCard, strokeCardShape } from "../../ui/card-frame.js";
 
 export interface DrawCharacterOptions {
   /**
@@ -207,7 +207,8 @@ export function drawCharacter(
   const g = scene.add.graphics();
   const frameState = sharedEdge(ctx, panel.instanceId);
   // A card-shaped panel is the card, so its frame takes the card's corners; a wide panel stays a square box.
-  if (panelShape(rect, options.shape) === "card") paintCardPanel(g, rect, frameState);
+  if (panelShape(rect, options.shape) === "card")
+    (ctx.looseCards ? paintLooseCard : paintCardPanel)(g, rect, frameState);
   else paintPanel(g, rect, "card", frameState);
 
   // A panel that is already roughly card-shaped *is* the card: the scan fills

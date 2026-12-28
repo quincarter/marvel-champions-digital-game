@@ -11,7 +11,7 @@
 import Phaser from "phaser";
 import { overlays } from "../services/overlays.js";
 import type { ScreenHost } from "../services/screen-host.js";
-import { setChromeButton } from "../ui/chrome-state.js";
+import { setChromeButton, setChromeHost } from "../ui/chrome-state.js";
 import { reportSlots, setShownReportButton } from "../ui/report-slot.js";
 import { reportButtonSlot } from "../view/report-button.js";
 import type { Rect } from "../view/layout.js";
@@ -49,6 +49,7 @@ export class ReportButtonScene extends Phaser.Scene {
       .map((scene) => ({ key: scene.scene.key, visible: scene.sys.settings.visible }));
     const slot = reportButtonSlot(running, reportSlots());
     this.#place(slot?.rect ?? null);
+    setChromeHost(slot?.key ?? null);
     // The Report panel hides this scene while it is up (`scenes/report-issue.ts`).
     const hidden = chromeDrawnByDom(slot?.key) || !this.sys.settings.visible;
     setChromeButton("report", { rect: hidden ? null : this.#rect, lit: false });

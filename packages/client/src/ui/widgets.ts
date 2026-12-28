@@ -39,6 +39,7 @@ import { fieldClipPath } from "../view/card-hover.js";
 import { threatMeterLayout, type TallGrowth } from "../view/threat-meter-layout.js";
 import type { ThreatMeterStyle } from "../settings.js";
 import { pointInRect } from "../view/drag-gesture.js";
+import { leaning } from "../view/comic-bar.js";
 import type { Rect } from "../view/layout.js";
 import { PressArm, withinTapSlop } from "../view/press-arm.js";
 import { fillPlate, fillPlateFoot, plateRadius, strokePlate, strokeShape } from "./card-frame.js";
@@ -54,7 +55,17 @@ import { noteTapFired, registerTap, tapId, releaseIsVoid } from "./tap.js";
 // are constructed directly instead of through `RexUIPlugin`.
 import { bindHoldTarget } from "./hold-target.js";
 import { addInputText, addTextArea, addTextAreaInput } from "./rex.js";
-import { caseOf, cssOf, fontFamilyOf, skin, textStyle, type WidgetKind, type WidgetState } from "./theme.js";
+import {
+  type ButtonLook,
+  caseOf,
+  cssOf,
+  fontFamilyOf,
+  leaningSkin,
+  skin,
+  textStyle,
+  type WidgetKind,
+  type WidgetState,
+} from "./theme.js";
 import { CHROME_SCENES } from "../scenes/keys.js";
 import { inputDevice } from "../platform/input-device.js";
 import { colorScheme, onColorSchemeChange, schemeCss } from "../view/color-scheme.js";
@@ -67,6 +78,14 @@ export function paintPanel(g: Phaser.GameObjects.Graphics, rect: Rect, kind: Wid
   g.lineStyle(s.strokeWidth, s.stroke, s.fillAlpha);
   if (s.dashed) dashedRect(g, rect, s.strokeWidth);
   else g.strokeRect(rect.x, rect.y, rect.width, rect.height);
+}
+
+/** A leaning button, standing off the table on a hard shadow. */
+function paintLeaning(g: Phaser.GameObjects.Graphics, rect: Rect, s: ReturnType<typeof leaningSkin>): void {
+  const shape = (at: Rect): Phaser.Math.Vector2[] => leaning(at).map(({ x, y }) => new Phaser.Math.Vector2(x, y));
+  g.fillStyle(surface.inkOnHue.hex, 0.55).fillPoints(shape({ ...rect, y: rect.y + 4 }), true);
+  g.fillStyle(s.fill, s.fillAlpha).fillPoints(shape(rect), true);
+  g.lineStyle(s.strokeWidth, s.stroke, s.strokeAlpha).strokePoints(shape(rect), true, true);
 }
 
 /** A dashed outline: the system's mark for a slot that isn't filled yet. */
@@ -293,6 +312,8 @@ export interface McButtonOptions {
   readonly noteSize?: number;
   /** A status hue to hatch the button in: the status that cancels what it does. */
   readonly hatch?: number;
+  /** `ButtonLook`, for the "primary" and "onInk" kinds: "square" unless said. */
+  readonly look?: ButtonLook;
   /** Draws nothing: the caller paints the control, and the button keeps its press, hover and focus. */
   readonly bare?: boolean;
   /**
@@ -572,9 +593,15 @@ export class McButton {
       this.#redrawTinted(tint, state);
       return;
     }
-    const s = skin(this.#options.kind, state);
+    const { kind } = this.#options;
+    const look = kind === "primary" || kind === "onInk" ? this.#options.look : undefined;
+    const lean = look && look !== "square" ? leaningSkin(kind as "primary" | "onInk", state) : null;
+    const s = lean ?? skin(kind, state);
     this.#graphics.clear();
-    if (state !== this.#underlaid) paintPanel(this.#graphics, rect, this.#options.kind, state);
+    if (lean && look === "flat")
+      this.#graphics.fillStyle(lean.fill, lean.fillAlpha).fillRoundedRect(rect.x, rect.y, rect.width, rect.height, 8);
+    else if (lean) paintLeaning(this.#graphics, rect, lean);
+    else if (state !== this.#underlaid) paintPanel(this.#graphics, rect, kind, state);
     if (this.#options.hatch !== undefined) {
       hatchRect(
         this.#graphics,

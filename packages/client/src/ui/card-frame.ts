@@ -3,6 +3,7 @@
  * printed card's rounded corners when Settings > Card corners is Rounded (`art/card-corners.ts`). The scan itself is cut
  * when it is decoded; these keep what is drawn behind and around it from showing square corners past it.
  */
+import { surface } from "../tokens.js";
 import type Phaser from "phaser";
 import { cardCornerRadiusOf, cardCorners } from "../art/card-corners.js";
 import type { Rect } from "../view/layout.js";
@@ -59,6 +60,24 @@ export function paintCardPanel(g: Phaser.GameObjects.Graphics, rect: Rect, state
   g.lineStyle(s.strokeWidth, s.stroke, s.fillAlpha);
   strokeCardShape(g, scan, CARD_TILE_INSET);
 }
+
+/**
+ * The edge of a card lying loose on a mat: at rest no frame, only the soft shadow under it; in any other state the
+ * frame every card has, so a pick, a target or the focus reads the same on each table.
+ */
+export function paintLooseCard(g: Phaser.GameObjects.Graphics, rect: Rect, state: WidgetState): void {
+  if (state !== "rest") return paintCardPanel(g, rect, state);
+  const scan = grown(rect, -CARD_TILE_INSET);
+  for (const [out, alpha] of LOOSE_SHADOW)
+    fillCardShape(g.fillStyle(surface.inkOnHue.hex, alpha), { ...scan, y: scan.y + 3 }, out);
+}
+
+/** The shadow's steps from the outside in: how far past the card, and how dark. */
+const LOOSE_SHADOW = [
+  [4, 0.12],
+  [2.5, 0.16],
+  [1, 0.26],
+] as const;
 
 /**
  * Fills a band laid over the foot of a card drawn in `card` (a caption, a note), with the card's bottom corners, so the
