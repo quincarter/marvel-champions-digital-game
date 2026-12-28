@@ -139,7 +139,9 @@ describe("loose card motion", () => {
     )!;
     expect(actsOf(made.acts, "lunge")).toEqual([]);
     expect(actsOf(made.acts, "spend").map((act) => act.start)).toEqual([0, 110]);
-    expect(actsOf(made.acts, "throw")).toMatchObject([{ card: "kick", target: "minion", hit: 1960, end: 2900 }]);
+    expect(actsOf(made.acts, "throw")).toMatchObject([
+      { card: "kick", target: "minion", start: 580, hit: 1960, end: 2290 },
+    ]);
     expect(actsOf(made.acts, "defeat")).toMatchObject([{ card: "minion", lift: 2580, end: 3230 }]);
     expect([...made.leftHand].sort()).toEqual(["kick", "res", "res2"]);
     expect([...made.flown].sort()).toEqual(["kick", "minion", "res", "res2"]);
@@ -200,6 +202,11 @@ describe("loose card motion", () => {
       }),
     )!;
     expect(actsOf(made.acts, "throw")).toMatchObject([{ card: "res", pile: p1, target: null, fly: 1110, end: 1500 }]);
+    // Heard as it sets off and as it lands.
+    expect(made.cues.map((cue) => [cue.name, cue.at])).toEqual([
+      ["event-rise", 0],
+      ["card-discarded", 1500],
+    ]);
   });
 
   it("still shows the table from before until the hit when a decision opens after it", () => {
@@ -238,7 +245,7 @@ describe("loose card motion", () => {
     expect(actsOf(made.acts, "lunge")).toEqual([]);
   });
 
-  it("makes a thrown event's pile wait for its hit, even when an earlier command played it", () => {
+  it("makes a thrown event's pile wait until it lands, even when an earlier command played it", () => {
     const resolving = {
       type: "cardMoved",
       instanceId: "kick",
@@ -247,7 +254,7 @@ describe("loose card motion", () => {
     };
     const made = plan(events(damage("hero", "minion"), resolving), { held: id("kick") })!;
     const [thrown] = actsOf(made.acts, "throw");
-    expect(pileLandsAt(made, p1)).toBe(thrown!.hit);
+    expect(pileLandsAt(made, p1)).toBe(thrown!.hit + 630);
   });
 
   it("sends a defeated card with Victory to the victory display, leaving the discard piles alone", () => {

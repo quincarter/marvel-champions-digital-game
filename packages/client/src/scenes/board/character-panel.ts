@@ -8,6 +8,7 @@
  */
 
 import { drawCardMarks } from "./loose/marks.js";
+import { flashStruck, shakeStruck } from "./loose/struck-card.js";
 import { planAttachmentChips, type ChipInput } from "../../view/attachment-chip-plan.js";
 import { t } from "../../i18n/translate.js";
 import {
@@ -785,7 +786,7 @@ export function drawCharacter(
   // The whole panel nudges on damage and flashes on defeat, the same as a
   // card-shaped panel (`drawCardShapedPanel`) — wrapped from `firstDrawn`, so
   // it also catches the art column, header and attachment chips above.
-  nudge(scene, firstDrawn, ctx.motion.nudgeMs(panel.instanceId));
+  hitShake(ctx, panel.instanceId, firstDrawn, rect);
   drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(panel.instanceId));
   drawDefeatFlash(scene, rect, ctx.motion.defeatFlash(panel.instanceId));
 
@@ -1282,7 +1283,7 @@ function drawCardShapedPanel(
   // exhaust turn below re-parents this same span again if both land in the
   // same command, so a hit that also exhausts its target nudges, then turns,
   // as one container inside another.
-  nudge(scene, firstDrawn, ctx.motion.nudgeMs(panel.instanceId));
+  hitShake(ctx, panel.instanceId, firstDrawn, rect);
 
   // Before the turn, so a card that exhausts and loses a status in one command flashes over its turned footprint.
   drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(panel.instanceId));
@@ -1490,6 +1491,12 @@ export function nudge(scene: Phaser.Scene, firstDrawn: number, ms: number | null
   if (drawn.length === 0) return;
   const container = scene.add.container(0, 0, [...drawn]);
   scene.tweens.add({ targets: container, x: { from: -4, to: 0 }, duration: ms, ease: "Sine.easeOut" });
+}
+
+/** A panel's card takes a hit: as drawn on a table of loose cards (`loose/struck-card.ts`), else the small nudge. */
+export function hitShake(ctx: BoardDrawContext, id: InstanceId, firstDrawn: number, rect: Rect): void {
+  if (!shakeStruck(ctx, id, firstDrawn)) return nudge(ctx.scene, firstDrawn, ctx.motion.nudgeMs(id));
+  flashStruck(ctx, id, rect);
 }
 
 /**

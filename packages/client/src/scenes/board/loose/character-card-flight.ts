@@ -7,7 +7,13 @@ import type { CardSpot } from "../../../view/character-card.js";
 /** A character's card on its way out and back: a copy seen only past its side, and one seen anywhere. */
 export interface CardFlight {
   /** `under`: still coming out from under its side, or going back. */
-  place(at: { readonly x: number; readonly y: number }, scale: number, visible: boolean, under?: boolean): void;
+  place(
+    at: { readonly x: number; readonly y: number },
+    scale: number,
+    visible: boolean,
+    under?: boolean,
+    angle?: number,
+  ): void;
 }
 
 export function characterCardFlight(
@@ -28,14 +34,15 @@ export function characterCardFlight(
   }
   const card = make();
   return {
-    place(at, scale, visible, sliding = false) {
+    place(at, scale, visible, sliding = false, angle = 0) {
       slot.setVisible(visible);
       const masked = sliding && under !== null;
       under?.setVisible(visible && masked).setPosition(at.x, at.y);
       card
         .setVisible(visible && !masked)
         .setPosition(at.x, at.y)
-        .setScale(scale);
+        .setScale(scale)
+        .setAngle(angle);
     },
   };
 }

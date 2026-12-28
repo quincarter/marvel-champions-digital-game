@@ -14,6 +14,7 @@ import { schemesMirrored } from "../../../view/loose-schemes.js";
 import { attachedBlock, OTHER_CARD, type AttachedBlock, type LooseEnemiesLayout } from "../../../view/loose-enemies.js";
 import { splitMissionArea } from "../../../view/mission-area-layout.js";
 import { drawCharacter, type DrawCharacterOptions } from "../character-panel.js";
+import { shakeStruck } from "./struck-card.js";
 import { openCardStrip, type CardStrip } from "../card-strip.js";
 import type { BoardDrawContext } from "../context.js";
 import { dimAlpha, focusKey } from "../selection.js";
@@ -421,11 +422,8 @@ function drawMinionTile(
     fitTight(name, tile.width - 8, typeRole.label.size);
     name.setPosition(tile.x + 4, tile.y + (bandHeight - name.height) / 2);
     // The name shakes with its card on damage (the panel nudges only what it draws itself).
-    const tick = ctx.motion.hpTick(id);
-    if (tick && tick.tick.kind === "damage") {
-      const shaken = scene.add.container(0, 0, [ground, name]);
-      scene.tweens.add({ targets: shaken, x: { from: -4, to: 0 }, duration: tick.remainingMs, ease: "Sine.easeOut" });
-    }
+    // The two were drawn just now, so they are what `shakeStruck` takes; the panel below flashes itself.
+    shakeStruck(ctx, id, scene.children.getIndex(ground));
   }
   const whole: BoardDrawContext = {
     ...ctx,
