@@ -3,8 +3,7 @@
  * villain's cards under them trade height; the player's row and the two sides never move.
  */
 
-import { villainPlaceOf } from "../../view/stack-state.js";
-import type { StackGroup } from "../../view/stack-state.js";
+import { villainPlaceOf, type StackGroup } from "../../view/stack-state.js";
 
 /** The row of schemes while the villain's cards are out: tiles that still say name and threat. */
 const SCHEMES_SHORT = 80;
@@ -18,16 +17,6 @@ export function villainRowOf(group: StackGroup | null): "schemes" | "enemies" | 
   const place = villainPlaceOf(group);
   return place === "attached" ? "enemies" : place;
 }
-
-/** What the opened side schemes' row has over them: the main scheme's bar, their heading and the fan's own room. */
-const OPEN_OVERHEAD = 83;
-
-/**
- * Whether the side schemes would open larger than they lie in the row at rest; in a low window they would not, and they
- * fan out where they lie instead.
- */
-export const schemesGrow = (rest: Rows, size: RowsSize): boolean =>
-  villainRows(rest, "schemes", size).schemes - OPEN_OVERHEAD >= rest.schemes;
 
 interface Rows {
   readonly schemes: number;

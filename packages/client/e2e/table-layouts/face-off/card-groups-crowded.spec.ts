@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { focusRect, pressAt, settle, trackPageErrors, waitFor } from "../../helpers.js";
+import { activeScenes, focusRect, pressAt, settle, trackPageErrors, waitFor } from "../../helpers.js";
 import { gameFacts, openApp } from "../../wave6-helpers-b.js";
 import { centre, stops, type Box } from "../shared.js";
 import { keepLayout } from "./helpers.js";
@@ -68,5 +68,37 @@ test("opened side schemes leave every minion in view", async ({ page }, info) =>
     expect(rect.width).toBeGreaterThanOrEqual(40);
     expect(rect.height).toBeGreaterThanOrEqual(36);
   }
+  expect(errors).toEqual([]);
+});
+
+test("an attachment on a covered side scheme is picked once its scheme comes forward", async ({ page }, info) => {
+  const errors = trackPageErrors(page);
+  await open(page, "zola-late&heroes=3&extras=1");
+  await page.screenshot({ path: info.outputPath("rest.png") });
+  const held = await gameFacts<[string, string]>(
+    page,
+    "(s) => Object.values(s.game.instances).filter((i) => i.attachedTo && s.game.cardPool[s.game.instances[i.attachedTo].cardId].type === 'side_scheme').map((i) => [i.instanceId, i.attachedTo])[0]",
+  );
+  const [card, scheme] = held;
+  expect(await focusRect(page, `card:${card}`), "covered at rest").toBeNull();
+  const press = async (key: string) => {
+    const spot = centre((await focusRect(page, key))!);
+    await pressAt(page, spot.x, spot.y);
+    await settle(page);
+  };
+  await press(`card:${scheme}`);
+  await waitFor(async () => ((await focusRect(page, `card:${card}`)) ? true : null), "the scheme's attachment");
+  await page.screenshot({ path: info.outputPath("holder.png") });
+  await press(`card:${card}`);
+  await waitFor(async () => ((await activeScenes(page)).includes("InspectOverlay") ? true : null), "the card read");
+  await page.screenshot({ path: info.outputPath("picked.png") });
+  expect(errors).toEqual([]);
+});
+
+test("the minions beside folded cards", async ({ page }, info) => {
+  const errors = trackPageErrors(page);
+  await open(page, "zola-late&heroes=3&extras=1");
+  await fanOut(page, MINIONS, "enemies");
+  await page.screenshot({ path: info.outputPath("minions.png") });
   expect(errors).toEqual([]);
 });

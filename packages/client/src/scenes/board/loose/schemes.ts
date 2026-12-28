@@ -5,6 +5,7 @@
  */
 
 import type { InstanceId } from "@mc/engine";
+import { SCHEME_CARD_READ, SCHEME_OPEN_READ } from "../../../view/villain-row.js";
 import { drawArt } from "../../../art/card-art.js";
 import { t, tPlural } from "../../../i18n/translate.js";
 import { surface, typeRole } from "../../../tokens.js";
@@ -49,10 +50,6 @@ import { stripItems } from "../../../view/loose-strip-items.js";
 import { INK_EDGE, captiveWords, drawCaptive, drawThreatBar, paintSchemeTile } from "./scheme-tile.js";
 
 const LINE_GAP = 3;
-/** The narrowest a side scheme is read at a glance on a table where they lie as a group. */
-const SCHEME_CARD_READ = 130;
-/** And once opened: narrower ones overlap in a fan instead, each larger. */
-const SCHEME_OPEN_READ = 200;
 /** A row of cards tucked under a full card: its header strip and the small backs. */
 const TUCKED_ROW_HEIGHT = 60;
 
@@ -332,7 +329,7 @@ const villainsOut = (ctx: BoardDrawContext): boolean => {
 function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): void {
   const mains = [model.mainScheme, ...model.extraMainSchemes];
   const sides = model.sideSchemes;
-  const sidesOpen = ctx.stacks.opened === "schemes" && ctx.cardGroups?.schemesStay !== true;
+  const sidesOpen = ctx.stacks.opened === "schemes";
   bringHolderForward(ctx, sides);
   const places = schemesPlaces(rect, {
     mains: mains.length,
@@ -358,7 +355,6 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
     readable: sidesOpen ? SCHEME_OPEN_READ : SCHEME_CARD_READ,
     readsFrom: SCHEME_READ,
     heading: { words },
-    stays: ctx.cardGroups?.schemesStay === true,
     sheet: () =>
       ctx.openPile(
         words,
@@ -379,14 +375,12 @@ const heldOn = (ctx: BoardDrawContext, scheme: SchemePanel): readonly InstanceId
   ...(ctx.tableMarks?.captives.get(scheme.instanceId) ?? []),
 ];
 
-/** As a pick opens that no side scheme takes but something on one does, that scheme comes to the front of its group. */
+/** As a question opens that no side scheme answers but something on one does, that scheme comes to the front. */
 function bringHolderForward(ctx: BoardDrawContext, sides: readonly SchemePanel[]): void {
-  const { selection } = ctx.controller;
-  if (selection.kind !== "targeting") return;
-  const { targets } = selection.action;
-  if (sides.some((scheme) => targets.includes(scheme.instanceId))) return;
-  const holder = sides.find((scheme) => heldOn(ctx, scheme).some((id) => targets.includes(id)));
-  if (holder) ctx.stacks.answersAt("schemes", holder.instanceId, targets.map(String).join(","));
+  const { asked } = ctx.stacks;
+  if (sides.some((scheme) => asked.includes(scheme.instanceId))) return;
+  const holder = sides.find((scheme) => heldOn(ctx, scheme).some((id) => asked.includes(id)));
+  if (holder) ctx.stacks.answersAt("schemes", holder.instanceId, asked.join());
 }
 
 /** How far the schemes' own drawing reaches in `rect`: what they leave is the scenario strip's to take. */

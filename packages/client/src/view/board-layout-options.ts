@@ -123,7 +123,7 @@ export function storyRowFor(
 
 /** The options of a table with nothing open over it; the Board adds what it has open. */
 export function restingLayoutOptions(input: {
-  readonly model: Pick<BoardModel, "team" | "scenarioPlayAreas">;
+  readonly model: Pick<BoardModel, "team" | "scenarioPlayAreas"> & Partial<VillainModel>;
   readonly chromeExtra: number;
   readonly storyRow: number;
   readonly guideRail?: LayoutOptions["guideRail"];
@@ -137,6 +137,26 @@ export function restingLayoutOptions(input: {
     scenarioArea: model.scenarioPlayAreas.length > 0,
     ...(guideRail ? { guideRail } : {}),
     ...(cardScale > 1 ? { cardScale } : {}),
+    ...villainRowContent(model),
+  };
+}
+
+type VillainModel = Pick<
+  BoardModel,
+  "minions" | "villain" | "environments" | "mainScheme" | "extraMainSchemes" | "sideSchemes"
+>;
+
+function villainRowContent(model: Partial<VillainModel>): Pick<LayoutOptions, "villainRow"> {
+  const { minions, environments, extraMainSchemes, sideSchemes } = model;
+  if (!minions || !environments || !extraMainSchemes || !sideSchemes) return {};
+  return {
+    villainRow: {
+      minions: minions.length,
+      attached: model.villain?.attachments.length ?? 0,
+      environments: environments.length,
+      mains: 1 + extraMainSchemes.length,
+      sides: sideSchemes.length,
+    },
   };
 }
 

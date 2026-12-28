@@ -1601,7 +1601,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     await (crowded === "wideawake"
       ? tables.startWideawakeGame()
       : crowded === "zola-late"
-        ? tables.startZolaLateGame()
+        ? tables.startZolaLateGame(params.get("extras") === "1")
         : tables.startVillainStackGame());
     return { key: SCENES.board, data: {} };
   }

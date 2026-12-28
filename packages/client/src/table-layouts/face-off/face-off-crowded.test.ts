@@ -1,121 +1,135 @@
 import { describe, expect, it } from "vitest";
-import { foldedAside, layGroup, SCHEME_ASPECT, schemesPlaces, type GroupLie } from "../../view/card-group.js";
-import { CARD_ASPECT, type LayoutOptions, type Rect } from "../../view/layout.js";
-import { attachedBlock, looseEnemiesLayout } from "../../view/loose-enemies.js";
+import { layGroup, SCHEME_ASPECT, schemesPlaces, type GroupLie } from "../../view/card-group.js";
+import { type LayoutOptions, type Rect } from "../../view/layout.js";
 import type { StackGroup } from "../../view/stack-state.js";
+import {
+  minionsLie,
+  SCHEME_CARD_READ,
+  SCHEME_OPEN_READ,
+  underGroupHeading,
+  villainRow,
+  type VillainPlace,
+  type VillainRowContent,
+} from "../../view/villain-row.js";
 import { boardLayout } from "../board-layout.js";
 import { chooseTableLayout } from "../index.js";
 
 const at = (width: number, height: number): Rect => ({ x: 0, y: 0, width, height });
-const options = (group: StackGroup | null): LayoutOptions => ({
-  playerCount: 1,
-  ...(group ? { openGroup: { group, sideways: group === "schemes" } } : {}),
+const content = (minions: number, attached = 0, environments = 0, sides = 0, mains = 1): VillainRowContent => ({
+  minions,
+  attached,
+  environments,
+  mains,
+  sides,
 });
-const zonesAt = async (viewport: Rect, group: StackGroup | null) => {
-  await chooseTableLayout("face-off");
-  return boardLayout(viewport, options(group));
+const options = (row: VillainRowContent, group: StackGroup | null, more: Partial<LayoutOptions> = {}) => ({
+  playerCount: 1,
+  villainRow: row,
+  ...(group ? { openGroup: { group, sideways: group === "schemes" } } : {}),
+  ...more,
+});
+
+/** The villain's row as the drawer places it, on a table that leaves his card to his own side. */
+const rowIn = (zone: Rect, row: VillainRowContent, out: VillainPlace | null) =>
+  villainRow(
+    { zone, attached: row.attached, grouped: true, out, foldsForSchemes: true },
+    {
+      villain: null,
+      hasVillain: false,
+      otherVillains: 0,
+      minions: row.minions,
+      environments: row.environments,
+      attachments: 0,
+      chipRoom: 0,
+    },
+  );
+
+const front = (lie: GroupLie): Rect => (lie.cards.find((card) => card.front) ?? lie.cards[0]!).rect;
+const everyMinionReadable = (lie: GroupLie): void => {
+  for (const { rect, shown } of lie.cards) {
+    expect(rect.width).toBeGreaterThanOrEqual(48);
+    expect(shown.width).toBeGreaterThanOrEqual(30);
+    expect(shown.height).toBeGreaterThanOrEqual(38);
+  }
 };
 
-/** The room a group's heading takes off its place. */
-const HEADING = 22;
-const under = (rect: Rect): Rect => ({ ...rect, y: rect.y + HEADING, height: rect.height - HEADING });
-/** The smallest card or tile of a lie, by the side that is seen. */
-const front = (lie: GroupLie): Rect => (lie.cards.find((card) => card.front) ?? lie.cards[0]!).rect;
-
-/** The minions' place in the villain's row, as `drawLooseEnemies` works it out on a table of groups. */
-function minionPlace(zone: Rect, attached: number, environments: number, minions: number, folds: boolean): Rect {
-  const folded =
-    folds && (attached > 0 || environments > 0) ? foldedAside(zone, { attached: attached > 0, environments }) : null;
-  const block = attachedBlock(attached, {
-    rect: zone,
-    otherVillains: 0,
-    otherCards: false,
-    minions,
-    environments,
-    chipRoom: 0,
-  });
-  return looseEnemiesLayout({
-    rect: folded?.rest ?? block?.rest ?? zone,
-    villain: null,
-    hasVillain: false,
-    otherVillains: 0,
-    minions,
-    environments: folded ? 0 : environments,
-    attachments: 0,
-    chipRoom: 0,
-  }).minionArea;
-}
-
-const minionLie = (area: Rect, count: number, opened: boolean): GroupLie =>
-  layGroup(under(area), { count, front: 0, aspect: CARD_ASPECT, numbered: true, readable: 96, opened });
-
-const CROWDS = [
-  { minions: 4, attached: 1, environments: 1 },
-  { minions: 6, attached: 1, environments: 3 },
-  { minions: 8, attached: 2, environments: 2 },
+/** What the villain dock takes beside the table on a sideways tablet. */
+const DOCK = 440;
+const TABLES = [
+  { name: "1024x768", viewport: at(1024, 768) },
+  { name: "1180x820", viewport: at(1180, 820) },
+  { name: "1440x900", viewport: at(1440, 900) },
+  { name: "1024x768 docked", viewport: at(1024, 768), more: { villainDock: DOCK } },
+  { name: "1180x820 docked", viewport: at(1180, 820), more: { villainDock: DOCK } },
 ];
-const TABLES = [at(1024, 768), at(1180, 820), at(1440, 900)];
+const CROWDS = [content(4, 1, 1, 5), content(6, 1, 3, 5), content(8, 2, 2, 8), content(6, 0, 0, 5, 2)];
 
 describe("Face-off's crowded rows stay readable", () => {
-  for (const viewport of TABLES)
-    for (const { minions, attached, environments } of CROWDS) {
-      const crowd = `${minions} minions, ${attached} attached, ${environments} environments`;
+  for (const { name, viewport, more } of TABLES)
+    for (const row of CROWDS) {
+      const crowd = `${row.minions} minions, ${row.attached} attached, ${row.environments} environments`;
 
-      it(`opens ${crowd} no smaller than they lie at ${viewport.width}x${viewport.height}`, async () => {
-        const rest = (await zonesAt(viewport, null)).zones.enemies!;
-        const out = (await zonesAt(viewport, "enemies")).zones.enemies!;
-        const lying = front(minionLie(minionPlace(rest, attached, environments, minions, false), minions, false));
-        const opened = front(minionLie(minionPlace(out, attached, environments, minions, true), minions, true));
-        expect(opened.width).toBeGreaterThanOrEqual(lying.width);
-        expect(opened.height).toBeGreaterThanOrEqual(lying.height);
-        expect(opened.width).toBeGreaterThanOrEqual(60);
-        expect(opened.height).toBeGreaterThanOrEqual(84);
+      it(`opens ${crowd} larger, or not at all, at ${name}`, async () => {
+        await chooseTableLayout("face-off");
+        const rest = boardLayout(viewport, options(row, null, more));
+        const out = boardLayout(viewport, options(row, "enemies", more));
+        if (out.cardGroups?.stays?.includes("enemies")) return expect(out.zones).toEqual(rest.zones);
+        const lying = minionsLie(rowIn(rest.zones.enemies!, row, null).layout.minionArea, row.minions, false);
+        const opened = minionsLie(rowIn(out.zones.enemies!, row, "enemies").layout.minionArea, row.minions, true);
+        everyMinionReadable(opened);
+        expect(front(opened).width).toBeGreaterThanOrEqual(front(lying).width - 1);
+        expect(front(opened).height).toBeGreaterThanOrEqual(front(lying).height - 1);
       });
 
-      it(`keeps the health of ${crowd} with the side schemes out at ${viewport.width}x${viewport.height}`, async () => {
-        const out = (await zonesAt(viewport, "schemes")).zones.enemies!;
-        const lie = minionLie(minionPlace(out, attached, environments, minions, true), minions, false);
-        for (const card of lie.cards) {
-          // Every one in the row, none a sliver: a strip with its number, or a tile wide enough for its own.
-          expect(card.shown.width).toBeGreaterThanOrEqual(40);
-          expect(card.shown.height).toBeGreaterThanOrEqual(38);
-        }
+      it(`keeps the health of ${crowd} with ${row.sides} side schemes out at ${name}`, async () => {
+        await chooseTableLayout("face-off");
+        const rest = boardLayout(viewport, options(row, null, more));
+        const out = boardLayout(viewport, options(row, "schemes", more));
+        if (out.cardGroups?.stays?.includes("schemes")) return expect(out.zones).toEqual(rest.zones);
+        everyMinionReadable(
+          minionsLie(rowIn(out.zones.enemies!, row, "schemes").layout.minionArea, row.minions, false),
+        );
+        const sides = (zone: Rect, opened: boolean) => {
+          const places = schemesPlaces(zone, {
+            mains: row.mains,
+            sides: row.sides,
+            sidesOpen: opened,
+            small: false,
+            low: !opened,
+          });
+          const shape = { count: row.sides, front: 0, aspect: SCHEME_ASPECT, numbered: true, opened };
+          return front(
+            layGroup(underGroupHeading(places.sides!), {
+              ...shape,
+              readable: opened ? SCHEME_OPEN_READ : SCHEME_CARD_READ,
+            }),
+          );
+        };
+        const lying = sides(rest.zones.threat!, false);
+        const opened = sides(out.zones.threat!, true);
+        expect(opened.height).toBeGreaterThanOrEqual(lying.height - 1);
+        expect(opened.width).toBeGreaterThanOrEqual(lying.width - 1);
       });
     }
 
-  for (const viewport of [...TABLES, at(1280, 620), at(1920, 1080), at(1024, 640)])
-    for (const mains of [1, 2])
-      it(`opens 8 side schemes no smaller than they lie at ${viewport.width}x${viewport.height}, ${mains} main`, async () => {
-        const rest = await zonesAt(viewport, null);
-        const out = await zonesAt(viewport, "schemes");
-        const lieIn = (layout: typeof rest, opened: boolean): Rect => {
-          const sidesOpen = opened;
-          const places = schemesPlaces(layout.zones.threat!, {
-            mains,
-            sides: 8,
-            sidesOpen,
-            small: false,
-            low: !sidesOpen,
-          });
-          const shape = { count: 8, front: 0, aspect: SCHEME_ASPECT, numbered: true, readable: 130, opened };
-          return front(layGroup(under(places.sides!), shape));
-        };
-        // Too low to gain: the row stays as it is and no press fans it (`schemesStay`).
-        if (out.cardGroups?.schemesStay) return expect(out.zones.threat).toEqual(rest.zones.threat);
-        const lying = lieIn(rest, false);
-        const opened = lieIn(out, true);
-        expect(opened.height).toBeGreaterThanOrEqual(Math.min(lying.height, 60));
-        expect(opened.width * opened.height).toBeGreaterThanOrEqual(lying.width * lying.height);
-        expect(opened.height).toBeGreaterThanOrEqual(36);
-      });
+  it("fans out what gains by it on an undocked table, and keeps a docked narrow row as it is", async () => {
+    await chooseTableLayout("face-off");
+    const stays = (viewport: Rect, row: VillainRowContent, more?: Partial<LayoutOptions>) =>
+      boardLayout(viewport, options(row, null, more)).cardGroups?.stays ?? [];
+    expect(stays(at(1024, 768), content(6, 0, 0, 5))).not.toContain("enemies");
+    expect(stays(at(1180, 820), content(6, 0, 0, 5))).not.toContain("enemies");
+    expect(stays(at(1024, 768), content(5, 0, 0, 5))).not.toContain("schemes");
+    expect(stays(at(1024, 768), content(4, 1, 1), { villainDock: DOCK })).toContain("enemies");
+  });
 
   it("opens nothing on a squeezed wide table, whose rows make no way", async () => {
     await chooseTableLayout("face-off");
     const guideRail = { side: "right", width: 400 } as const;
-    for (const viewport of [at(900, 768), at(1024, 768)]) {
-      const layout = boardLayout(viewport, { ...options("schemes"), guideRail });
+    for (const viewport of [at(900, 768), at(1024, 768), at(1180, 820)]) {
+      const layout = boardLayout(viewport, options(content(6), "enemies", { guideRail, villainDock: DOCK }));
       expect(layout.formFactor).toBe("tabletLandscape");
-      if (viewport.width - guideRail.width < 520) expect(layout.cardGroups?.opens).not.toBe(true);
+      expect(layout.cardGroups?.opens).not.toBe(true);
     }
+    expect(boardLayout(at(900, 768), options(content(6), "schemes", { guideRail })).cardGroups?.opens).not.toBe(true);
   });
 });

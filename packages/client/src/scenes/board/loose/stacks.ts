@@ -3,6 +3,8 @@
  * through it closed, and a covered card's strip.
  */
 
+import { GROUP_HEADING } from "../../../view/card-group.js";
+import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
 import type { ArtSource } from "../../../art/art-source.js";
 import { signal, surface } from "../../../tokens.js";
@@ -17,7 +19,7 @@ import { tileDim } from "../selection.js";
 import { drawTileArt } from "./tiles/tile-parts.js";
 
 /** Over a group's cards. */
-export const HEADING = 18;
+export const HEADING = GROUP_HEADING;
 /** A thumb presses more than the heading's own height. */
 export const HEADING_PRESS = 30;
 
