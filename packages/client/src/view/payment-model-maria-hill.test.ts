@@ -115,7 +115,7 @@ test("a card a cost only names can still be exhausted for a resource", async () 
   const action = { kind: "playCard", instanceId: me.hand[0]! } as const;
   const { slot } =
     POOL_DEPS.abilities[Object.keys(POOL_DEPS.abilities).find((id) => id.startsWith("38007."))!]!.cost!.attach!.to;
-  const payment = beginPayment(game, me.playerId, action, null, POOL_DEPS, undefined, { [slot]: [ward!] })!;
+  const payment = beginPayment(game, me.playerId, action, null, POOL_DEPS, undefined, undefined, { [slot]: [ward!] })!;
   expect(exhaustPickTiles(game, payment).map((tile) => tile.instanceId)).toEqual([ward, team]);
 }, 60_000);
 
@@ -158,6 +158,19 @@ test("an ally the other half of an either/or cost would exhaust can still pay th
   const action = { kind: "useAbility", instanceId: incursion!, abilityId } as ActionRef;
   const payment = beginPayment(game, me.playerId, action, null, POOL_DEPS, undefined, { branch })!;
   expect(exhaustPickTiles(game, payment).map((tile) => tile.instanceId)).toEqual([ward, team]);
+}, 60_000);
+
+test("an ally the cost only damages can still be exhausted for a resource", async () => {
+  // Thwip Thwip! (31017) deals 1 damage to a character you control as its cost; Spider-Woman (27041) can be both.
+  const { game } = await mariaState({ hand: ["31017", "50014"], play: ["27041"] });
+  const me = game.players[0]!;
+  const action = { kind: "playCard", instanceId: me.hand[0]! } as const;
+  const { slot } = [
+    POOL_DEPS.abilities[Object.keys(POOL_DEPS.abilities).find((id) => id.startsWith("31017."))!]!.cost!.damageCards!,
+  ].flat()[0]!;
+  const ally = me.playArea.find((id) => game.instances[id]?.cardId === "27041")!;
+  const payment = beginPayment(game, me.playerId, action, null, POOL_DEPS, undefined, undefined, { [slot]: [ally] })!;
+  expect(exhaustPickTiles(game, payment).map((tile) => tile.instanceId)).toEqual([ally]);
 }, 60_000);
 
 test("Support Staff has two ways to pay, so each of its tiles is a stop of its own", async () => {

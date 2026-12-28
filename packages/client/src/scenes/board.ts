@@ -4847,7 +4847,9 @@ export class BoardScene extends Phaser.Scene {
       this.#model?.hand.some((card) => card.instanceId === focus.instanceId)
     )
       this.children.moveBelow(this.#focusRing.graphics, tagLayer);
-    return focus.kind === "card" && glyphsFitLayout(this.#layout?.tabbed ?? true) ? rect : null;
+    // A payment tile that is a stop of its own reads as its card. A sheet's faces have their buttons beside them.
+    const onCard = focus.kind === "card" || (this.#barStopCard !== null && !sheetUp);
+    return onCard && glyphsFitLayout(this.#layout?.tabbed ?? true) ? rect : null;
   }
 
   /**

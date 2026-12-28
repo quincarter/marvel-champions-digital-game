@@ -948,7 +948,8 @@ export function cardTapOption(payment: PaymentState, instanceId: InstanceId): st
     const full = picked.length >= (ways[0]?.pick?.max ?? 0) && !picked.includes(instanceId);
     if (!full) return pickGroupTileId(base, instanceId);
   }
-  const own = paying ?? options[0];
+  // A set's own options are its tiles', not another way for the card to pay.
+  const own = paying ?? options.find((source) => !base || optionBase(source.optionId) !== base);
   // A card in play a hand card could exhaust (Organizational Support): the tap is its tile's. One with a resource
   // ability of its own (Support Staff) keeps that, unless a hand card exhausts it already.
   const card = exhausterOf(payment, instanceId);

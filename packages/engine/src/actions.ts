@@ -1841,7 +1841,7 @@ export function cardsResourceUseTakes(
   return isFault(plan) ? [] : cardsSpentByResourceCost(deps, use, plan, damaged);
 }
 
-/** The cards in play one use of a resource ability spends on its own cost: itself when it exhausts, and its picks. */
+/** The cards in play one use of a resource ability spends on its own cost: itself when that exhausts or discards it, and its picks. */
 function cardsSpentByResourceCost(
   deps: EngineDeps,
   use: ResourceAbilityUse,
@@ -1850,7 +1850,7 @@ function cardsSpentByResourceCost(
 ): readonly InstanceId[] {
   const cost = plan.cost ?? deps.abilities[use.abilityId]?.cost;
   return [
-    ...(cost?.exhaustSelf ? [use.instanceId] : []),
+    ...(cost?.exhaustSelf || cost?.discardSelf ? [use.instanceId] : []),
     ...inPlayPicksOf(cost).flatMap(({ mode, pick }) =>
       damaged || mode !== "damage" ? (plan.bindings[pick.slot] ?? []) : [],
     ),
@@ -3764,7 +3764,10 @@ export interface CostPlan {
    * plan is paid exactly as it was checked. Absent: the cost as written.
    */
   readonly cost?: AbilityCost;
-  /** The cards in play this cost takes, none of which can pay another (RRG 1.8 "Cost", p. 13). Absent: none. */
+  /**
+   * The cards in play this cost takes, none of which can pay another (RRG 1.8 "Cost", p. 13); not those it only
+   * damages. Absent: none.
+   */
   readonly spentInPlay?: readonly InstanceId[];
   /**
    * The parts another player pays in the user's place (`CostSelection.paidBy`, checked by `costPartPayers`): only
@@ -4986,6 +4989,7 @@ export function planCost(
   // may still pay another part of the cost.
   // A card only chosen (`chooseTargets`) has nothing done to it, so it pays no part either.
   const inPlayIds = picked.flatMap((entry) => (statusPickOf(entry.pick) || entry.mode === "choose" ? [] : entry.ids));
+  const damagedOnly = new Set(picked.flatMap((entry) => (entry.mode === "damage" ? entry.ids : [])));
   // RRG 1.8 "Cost" (p. 13): a cost's components are paid simultaneously, so one card can't pay two of them. It can't
   // be exhausted twice, exhausted and also returned, or picked here and also exhausted for a resource in the payment.
   const spentInPlay = [
@@ -5027,7 +5031,8 @@ export function planCost(
   );
   if (isFault(named)) return named;
   return {
-    spentInPlay,
+    // A card only damaged may pay another cost in the same step (`cardsResourceUseTakes`).
+    spentInPlay: spentInPlay.filter((id) => !damagedOnly.has(id)),
     requirement,
     bindings,
     vars,
