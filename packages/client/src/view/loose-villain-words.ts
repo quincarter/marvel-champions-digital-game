@@ -11,45 +11,45 @@ import { activationHeadline, breakdownOf } from "./villain-breakdown.js";
 import type { SumHue, VillainSum } from "./villain-sum.js";
 import type { ActivationBeat, CountedBoost } from "./villain-walkthrough.js";
 
-const CELLS: Readonly<Record<string, "base" | "boost" | "defense" | "damage" | "sch" | "threatMod" | "threat">> = {
-  BASE: "base",
-  BOOST: "boost",
-  DEFENSE: "defense",
-  DAMAGE: "damage",
-  SCH: "sch",
-  "THREAT MOD": "threatMod",
-  THREAT: "threat",
-};
+type Cell = "base" | "boost" | "defense" | "damage" | "sch" | "threatMod" | "threat";
+
+/** What each cell of `breakdownOf` is, in its order: its own labels are in the app language. */
+const cellsOf = (activation: ActivationBeat, count: number): readonly Cell[] =>
+  activation.kind === "attack"
+    ? ["base", "boost", "defense", "damage"]
+    : count > 3
+      ? ["sch", "boost", "threatMod", "threat"]
+      : ["sch", "boost", "threat"];
+
+const cellWord = (cell: Cell): string => t(`villain.steps.cell.${cell}`);
 
 /** "DAMAGE 3 = BASE 2 + BOOST 1 − DEFENSE 0", the result first. */
 function breakdownWords(activation: ActivationBeat, game: GameState): string | null {
   const breakdown = breakdownOf(activation);
   if (!breakdown) return null;
+  const kinds = cellsOf(activation, breakdown.cells.length);
   const total = breakdown.cells.at(-1)!;
   const terms = breakdown.cells
     .slice(0, -1)
     .map(
-      (cell, i) => `${cellWord(cell.label)} ${cell.value}${i < breakdown.ops.length - 1 ? ` ${breakdown.ops[i]}` : ""}`,
+      (cell, i) => `${cellWord(kinds[i]!)} ${cell.value}${i < breakdown.ops.length - 1 ? ` ${breakdown.ops[i]}` : ""}`,
     )
     .join(" ");
   const scheme =
     activation.kind === "scheme" && activation.resolved
       ? ` → ${cardName(game, activation.resolved.schemeInstanceId)}`
       : "";
-  return `${cellWord(total.label)} ${total.value}${scheme} = ${terms}`;
+  return `${cellWord(kinds.at(-1)!)} ${total.value}${scheme} = ${terms}`;
 }
 
-/** A breakdown cell's name in the app language. */
-function cellWord(label: string): string {
-  const cell = CELLS[label];
-  return cell ? t(`villain.steps.cell.${cell}`) : label;
-}
-
-const HUES: Readonly<Record<string, SumHue>> = {
-  BASE: "atk",
-  DEFENSE: "def",
-  DAMAGE: "total",
-  THREAT: "total",
+const HUES: Readonly<Record<Cell, SumHue>> = {
+  base: "atk",
+  boost: "sch",
+  defense: "def",
+  damage: "total",
+  sch: "sch",
+  threatMod: "sch",
+  threat: "total",
 };
 
 /**
@@ -72,13 +72,17 @@ function sumOf(activation: ActivationBeat, game: GameState): VillainSum | null {
   const scheme = activation.kind === "scheme" ? activation.resolved?.schemeInstanceId : undefined;
   const usual = game.mainScheme.instanceId === scheme && !game.extraMainSchemes?.length;
   const icons = String(activation.resolved.boostIcons);
+  const kinds = cellsOf(activation, breakdown.cells.length);
   return {
-    boxes: breakdown.cells.map((cell) => ({
-      // The sign before a threat modifier is its operator.
-      value: cell.label === "BOOST" ? icons : cell.value.replace(/^[+−]/, ""),
-      label: cellWord(cell.label),
-      hue: HUES[cell.label] ?? "sch",
-    })),
+    boxes: breakdown.cells.map((cell, i) => {
+      const kind = kinds[i]!;
+      return {
+        // The sign before a threat modifier is its operator.
+        value: kind === "boost" ? icons : cell.value.replace(/^[+−]/, ""),
+        label: cellWord(kind),
+        hue: HUES[kind],
+      };
+    }),
     ops: breakdown.ops,
     words,
     ...(scheme && !usual ? { note: t("villain.steps.threatOn", { name: cardName(game, scheme) }) } : {}),
@@ -101,10 +105,14 @@ function boostWords(activation: ActivationBeat, counted: CountedBoost | null, ga
     });
     return counted.icons === null ? what : `${what} · ${t("villain.steps.icons", { n: counted.icons })}`;
   }
-  if (activation.boosts.length > 0)
-    return `${t("villain.steps.cell.boost")}: ${activation.boosts.map((b) => cardName(game, b.instanceId)).join(", ")}`;
-  return activation.resolved ? null : t("villain.steps.boostFacedown");
+  return boostNames(activation, game) ?? (activation.resolved ? null : t("villain.steps.boostFacedown"));
 }
+
+/** The boost cards turned up so far, by name in one line; null with none. */
+export const boostNames = (activation: ActivationBeat, game: GameState): string | null =>
+  activation.boosts.length > 0
+    ? `${t("villain.steps.cell.boost")}: ${activation.boosts.map((b) => cardName(game, b.instanceId)).join(", ")}`
+    : null;
 
 /** The headline and the lines of an attack or a scheme: what it came to first. */
 export function activationWords(
@@ -157,7 +165,8 @@ export function defendFacts(option: DefendOptionView): readonly string[] {
     falls ? damageWords(option) : null,
     option.hpLine,
     defendShort(option),
-    option.costLine,
+    // The picture beside it says who: a hero's other name would push the rest off a phone's line.
+    option.costLine.replace(/ \([^)]*\)/, ""),
     option.tag,
   ].filter((line): line is string => !!line);
 }

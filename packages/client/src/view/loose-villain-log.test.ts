@@ -1,0 +1,153 @@
+import type { InstanceId } from "@mc/engine";
+import { beforeAll, describe, expect, it } from "vitest";
+import { POOL_DEPS } from "../content/pool.js";
+import { LocalEngineHost } from "../engine/local-host.js";
+import { DAMAGE_INTERRUPT_CONFIG } from "../store/dev-damage-interrupt-game.js";
+import { SessionStore } from "../store/session-store.js";
+import { phaseLogOf, stepResultsOf } from "./loose-villain-log.js";
+import { revealOf, type RevealedStep } from "./villain-phase-reveal.js";
+import {
+  appendWalkthrough,
+  emptyWalkthrough,
+  VILLAIN_STEPS,
+  type VillainStepKind,
+  type Walkthrough,
+  type WalkthroughBeat,
+} from "./villain-walkthrough.js";
+
+/** A real Rhino phase against Spider-Man in hero form: nobody defends and nothing is answered. */
+async function wholePhase(): Promise<Walkthrough> {
+  const store = new SessionStore(new LocalEngineHost());
+  await store.start(DAMAGE_INTERRUPT_CONFIG);
+  const viewer = store.state.game!.players[0]!.playerId;
+  let walkthrough = emptyWalkthrough(1);
+  let flipped = false;
+  for (let i = 0; i < 60 && !walkthrough.complete; i++) {
+    const actions = store.state.legal?.actions;
+    if (actions?.kind === "choice") {
+      const { choice } = actions;
+      await store.resolveChoice(choice.options.slice(0, choice.minSelections).map((option) => option.optionId));
+    } else if (actions?.kind === "turn") {
+      const kind = flipped ? "endTurn" : "changeForm";
+      flipped = true;
+      await store.dispatch(actions.legal.find((entry) => entry.action.kind === kind)!.example);
+    } else break;
+    walkthrough = appendWalkthrough(walkthrough, store.state.lastEvents, store.state.game!, viewer, POOL_DEPS);
+  }
+  return walkthrough;
+}
+
+describe("the log of a real villain phase", () => {
+  let steps: readonly RevealedStep[];
+  let all: readonly WalkthroughBeat[];
+
+  beforeAll(async () => {
+    const walkthrough = await wholePhase();
+    const reveal = revealOf(walkthrough, 999);
+    expect(reveal.caughtUp && walkthrough.complete).toBe(true);
+    ({ steps } = reveal);
+    all = steps.flatMap((step) => step.beats);
+  }, 60_000);
+
+  it("groups what happened by step, the newest step and the newest line first", () => {
+    const log = phaseLogOf(steps, null);
+    const numbers = log.map((group) => group.number);
+    expect(numbers).toEqual([...numbers].sort((a, b) => b - a));
+    expect(numbers).toContain(1);
+    const activations = log.find((group) => group.kind === "enemyActivations")!;
+    expect(activations.lines.at(-1), "the first thing said is the last line").toMatch(/^You did not defend|^Boost: /);
+    expect(activations.lines.some((line) => line.startsWith("Rhino hit Spider-Man"))).toBe(true);
+  });
+
+  it("says no pause, no attack begun once its hit is told, and no hit twice", () => {
+    const lines = phaseLogOf(steps, null).flatMap((group) => group.lines);
+    const pauses = all.filter((beat) => beat.pause !== null).map((beat) => beat.text);
+    expect(pauses.length, "the phase did stop for the player").toBeGreaterThan(0);
+    for (const pause of pauses) expect(lines).not.toContain(pause);
+    expect(all.filter((beat) => beat.text === "Rhino attacks you.")).toHaveLength(2);
+    // The villain's own activation is told by its hit; the attack Assault made it start is what the card did.
+    const saying = phaseLogOf(steps, null).filter((group) => group.lines.includes("Rhino attacks you."));
+    expect(saying.map((group) => group.kind)).toEqual(["revealEncounterCards"]);
+    expect(all.some((beat) => /took \d+ damage from Rhino/.test(beat.text))).toBe(true);
+    expect(lines.filter((line) => /took \d+ damage from Rhino/.test(line))).toEqual([]);
+  });
+
+  it("gives each finished step what it did", () => {
+    const [threat, attack, dealt, revealed] = steps.map((each) => stepResultsOf(each).join(" "));
+    expect(threat).toMatch(/threat placed on/);
+    expect(attack, "short enough for its row: the log has the sum").toMatch(/^Rhino hit Spider-Man for \d+\.?$/);
+    expect(dealt).not.toBe("");
+    expect(revealed).toMatch(/^You revealed /);
+  });
+});
+
+const id = (value: string): InstanceId => value as InstanceId;
+const beat = (text: string, over: Partial<WalkthroughBeat> = {}): WalkthroughBeat => ({
+  id: text,
+  text,
+  pause: null,
+  activation: null,
+  ...over,
+});
+const step = (
+  kind: VillainStepKind,
+  beats: readonly WalkthroughBeat[],
+  revealStatus: RevealedStep["revealStatus"],
+): RevealedStep =>
+  ({ kind, number: VILLAIN_STEPS.indexOf(kind) + 1, title: kind, beats, revealStatus }) as unknown as RevealedStep;
+
+const attacking = (enemy: string, resolved = false): Pick<WalkthroughBeat, "activation"> =>
+  ({
+    activation: {
+      kind: "attack",
+      enemyInstanceId: id(enemy),
+      ...(resolved ? { resolved: { targetInstanceId: id("hero") } } : { resolved: null }),
+    },
+  }) as unknown as Pick<WalkthroughBeat, "activation">;
+
+describe("what the log keeps of a step", () => {
+  it("keeps an attack that has begun and not yet landed, whoever attacked before it", () => {
+    const beats = [
+      beat("Shocker attacks you.", { eventType: "enemyActivated", ...attacking("shocker") }),
+      beat("Shocker hit you for 2.", { eventType: "attackResolved", ...attacking("shocker", true) }),
+      beat("Sandman attacks you.", { eventType: "enemyActivated", ...attacking("sandman") }),
+    ];
+    const [group] = phaseLogOf([step("enemyActivations", beats, "active")], null);
+    expect(group!.lines).toEqual(["Sandman attacks you.", "Shocker hit you for 2."]);
+  });
+
+  it("keeps damage of its own that the same attack did after its hit", () => {
+    const hurt = { eventType: "damageDealt", hurt: id("hero"), ...attacking("shocker", true) } as const;
+    const beats = [
+      beat("Shocker hit you for 2.", { eventType: "attackResolved", ...attacking("shocker", true) }),
+      beat("You took 2 damage.", hurt),
+      beat("You took 1 damage.", hurt),
+      beat("Vision took 1 damage.", { ...hurt, hurt: id("vision"), friendlyHurt: true }),
+    ];
+    const [group] = phaseLogOf([step("enemyActivations", beats, "active")], null);
+    expect(group!.lines).toEqual(["Vision took 1 damage.", "You took 1 damage.", "Shocker hit you for 2."]);
+  });
+
+  it("leaves out the newest line where the words above say it, and never an older one like it", () => {
+    const twice = [beat("You draw a card."), beat("You are dealt a card."), beat("You draw a card.")];
+    const steps = [step("dealEncounterCards", twice, "active")];
+    expect(phaseLogOf(steps, "You draw a card.")[0]!.lines).toEqual(["You are dealt a card.", "You draw a card."]);
+    expect(phaseLogOf(steps, null)[0]!.lines).toHaveLength(3);
+  });
+
+  it("says each minion's own result on the step's row, and nothing before the step is over", () => {
+    const beats = [
+      beat("Rhino hit you for 2.", { eventType: "attackResolved", ...attacking("rhino", true) }),
+      beat("Shocker hit you for 1.", { eventType: "attackResolved", ...attacking("shocker", true) }),
+    ];
+    const results = ["Rhino hit you for 2.", "Shocker hit you for 1."];
+    expect(stepResultsOf(step("enemyActivations", beats, "done"))).toEqual(results);
+    expect(stepResultsOf(step("enemyActivations", beats, "active"))).toEqual([]);
+  });
+
+  it("says no threat was placed where something else happened to it", () => {
+    const beats = [beat("You took 1 damage instead.", { eventType: "damageDealt" })];
+    const results = ["No threat placed.", "You took 1 damage instead."];
+    expect(stepResultsOf(step("placeThreat", beats, "done"))).toEqual(results);
+  });
+});
