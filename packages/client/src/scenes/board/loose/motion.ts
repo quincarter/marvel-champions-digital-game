@@ -37,7 +37,17 @@ import { t } from "../../../i18n/translate.js";
 import { faceOf, type BoardModel } from "../../../view/board-model.js";
 import { focusKey } from "../selection.js";
 import { CARD_ASPECT, type FormFactor, type Rect } from "../../../view/layout.js";
-import { aimAt, EVENT_RISE_MS, spendPose, throwPoses, type EventThrow } from "../../../view/loose-throw.js";
+import {
+  aimAt,
+  beatenPose,
+  EVENT_RISE_MS,
+  SHOWN_RISE_MS,
+  shownDrop,
+  shownRise,
+  spendPose,
+  throwPoses,
+  type EventThrow,
+} from "../../../view/loose-throw.js";
 import { numberPop } from "../../../view/number-pop.js";
 import { LUNGE_TIMES, lungePoses, lungeReach, type LungeKind } from "../../../view/loose-lunge.js";
 import { isPhoneBar } from "../../../view/loose-online.js";
@@ -59,6 +69,7 @@ import { MotionClock } from "../../../view/motion-clock.js";
 import { clampedProgress, cubicBezier, lerp } from "../../../view/motion-math.js";
 import { fitsPictures } from "../../../view/motion-picture-rules.js";
 import { handArrivalsFrom } from "../../../view/travel.js";
+import { closingBoxes } from "./closing-boxes.js";
 import { holdRenderCheck } from "../../../ui/idle-render.js";
 import { ownTween } from "../../../ui/bound-tween.js";
 import { pileKey, type BoardFrame } from "../context.js";
@@ -119,13 +130,6 @@ const HAND_CLOSE = cubicBezier(0.3, 0.8, 0.3, 1);
 const centerOf = (rect: Rect): Point => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
 const between = (a: Point, b: Point, t: number): Point => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) });
 const easeOut = (t: number): number => 1 - (1 - t) ** 2;
-/** A card shown to be discarded comes up and drops away on the curves of one held up. */
-const SHOWN_RISE_MS = 450;
-const SHOWN_RISE = cubicBezier(0.2, 0.8, 0.3, 1);
-const SHOWN_DROP = cubicBezier(0.6, 0, 0.8, 0.4);
-/** A defeated card lifts and leans, waits a moment, then drops. */
-const BEATEN = { liftMs: 170, waitMs: 58, liftPx: { wide: 24, phone: 8 }, lean: -5 };
-const BEATEN_MOVE = cubicBezier(0.4, 0, 0.3, 1);
 const easeIn = (t: number): number => t * t;
 const easeBoth = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 const isCard = (rect: Rect): boolean => Math.abs(rect.width / rect.height - CARD_ASPECT) < 0.08;
@@ -880,9 +884,8 @@ export class LooseMotion {
     if (!plan || this.#still || plan.leftHand.size === 0) return;
     const lands = handLandsAt(plan.acts, plan.leftHand);
     // Built ahead of the hit, the slide's wait is counted from the hit, where its tween is let go.
-    const from = Math.max(this.#clock.at, plan.releaseAt);
-    const done = Math.max(0, from - lands);
-    if (done >= HAND_CLOSE_MS) return;
+    const since = Math.max(this.#clock.at, plan.releaseAt) - lands;
+    if (since >= HAND_CLOSE_MS) return;
     for (const [id, box] of frame.handBoxes ?? []) {
       const was = this.#stood.get(id);
       const now = frame.handTurns.get(id);
@@ -891,30 +894,35 @@ export class LooseMotion {
       const dy = centerOf(was.rect).y - centerOf(now.rect).y;
       const turn = was.angle - now.angle;
       if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(turn) < 0.5) continue;
-      const rest = { x: box.x, y: box.y, angle: box.angle };
-      const drawn = centerOf(now.rect);
-      const place = (share: number): void => {
-        const left = 1 - HAND_CLOSE(share);
-        // The mouse may have moved the fan since: the card closes up on where the fan has it now.
+      // By the ms since the cards landed: below zero it still waits, where it stood.
+      const place = (ms: number): void => {
+        const left = 1 - HAND_CLOSE(clampedProgress(ms, HAND_CLOSE_MS));
+        // Where the fan has it now, which the mouse may have changed since the draw.
         const fan = frame.handTurns.get(id) ?? now;
         const at = centerOf(fan.rect);
-        const moved = fan === now ? 0 : (box.parentContainer?.x ?? 0);
         box
-          .setPosition(rest.x + at.x - drawn.x - moved + dx * left, rest.y + at.y - drawn.y + dy * left)
-          .setAngle(rest.angle + fan.angle - now.angle + turn * left);
+          .setPosition(at.x - (box.parentContainer?.x ?? 0) + dx * left, at.y + dy * left)
+          .setAngle(fan.angle + turn * left);
       };
-      place(done / HAND_CLOSE_MS);
-      // Not of the box itself, which the fan stops the tweens of as the mouse moves over it.
+      const done = (): void => {
+        place(HAND_CLOSE_MS);
+        closingBoxes.delete(box);
+      };
+      this.#scene.tweens.killTweensOf(box);
+      closingBoxes.add(box);
+      place(since);
+      // No delay: Phaser says nothing during one, and the mouse may move the fan meanwhile.
+      const clock = { ms: since };
       const tween = this.#scene.tweens.add({
-        targets: { closed: done / HAND_CLOSE_MS },
-        closed: 1,
-        duration: HAND_CLOSE_MS - done,
-        delay: Math.max(0, lands - from),
-        onUpdate: (_tween: unknown, _target: unknown, _key: unknown, share: number) => place(share),
+        targets: clock,
+        ms: HAND_CLOSE_MS,
+        duration: HAND_CLOSE_MS - since,
+        onUpdate: () => place(clock.ms),
+        onComplete: done,
       });
       ownTween(tween, box);
       this.#closing.push(tween);
-      this.keep(tween, () => place(1));
+      this.keep(tween, done);
     }
   }
 
@@ -1099,17 +1107,17 @@ export class LooseMotion {
         flash?.setX(shake).setAlpha(up ? struckFlashAlpha(struck) : 0);
         slot.setVisible(!still && !this.#released && now >= act.lift);
         if (still) return void card.setPosition(rest.x, rest.y).setAlpha(1 - span(now, act.start, act.end));
-        const lifted = { x: rest.x, y: rest.y - (phone ? BEATEN.liftPx.phone : BEATEN.liftPx.wide) };
-        const rise = BEATEN_MOVE(span(now, act.lift, act.lift + BEATEN.liftMs));
-        const drop = BEATEN_MOVE(span(now, act.lift + BEATEN.liftMs + BEATEN.waitMs, act.end));
+        const beaten = beatenPose(now - act.lift, act.end - act.lift, phone);
+        const lifted = { x: rest.x, y: rest.y - beaten.up };
+        const { drop } = beaten;
         const p = between(
-          between(rest, lifted, rise),
+          between(rest, lifted, beaten.rise),
           pile ? centerOf(pile) : { x: rest.x, y: rest.y + from.height },
           drop,
         );
         const landed = pile ? Math.min(1, pile.height / from.height) : 0.5;
-        card.setPosition(p.x + shake, p.y).setScale(lerp(lerp(1, 1.1, rise), landed, drop));
-        card.setAngle(BEATEN.lean * rise * (1 - drop));
+        card.setPosition(p.x + shake, p.y).setScale(lerp(beaten.scale, landed, drop));
+        card.setAngle(beaten.angle);
         card.setAlpha(pile ? 1 : 1 - drop);
       });
       return;
@@ -1166,12 +1174,15 @@ export class LooseMotion {
     // A card chosen to be discarded.
     const shown = !played && act.from === "hand" && act.target === null && act.pile !== null;
     const riseMs = played ? EVENT_RISE_MS : shown ? SHOWN_RISE_MS : 420;
-    const [come, go] = shown ? [SHOWN_RISE, SHOWN_DROP] : [easeBoth, easeIn];
+    const [come, go] = shown ? [shownRise, shownDrop] : [easeBoth, easeIn];
+    // It leaves the hand leaning as it lay there, and stands up as it rises.
+    const lean = act.from === "hand" && !act.held ? (this.#leans.get(act.card) ?? 0) : 0;
     this.#placers.push((now) => {
       const rise = act.held ? 1 : come(span(now, act.start, act.start + riseMs));
       const fly = goal ? go(span(now, act.fly, act.hit)) : 0;
       const risen = between(centerOf(from), centerOf(up), rise);
       const p = goal ? between(risen, centerOf(goal), fly) : risen;
+      card.setAngle(lerp(lean, 0, rise));
       card.setPosition(p.x, p.y).setScale(lerp(lerp(fromScale, 1, rise), goalScale, fly));
       // Into its target it is gone on the hit; onto a pile it lies there until the end.
       const gone = act.target ? span(now, act.hit, act.hit + 160) : 0;

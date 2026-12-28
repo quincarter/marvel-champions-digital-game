@@ -15,6 +15,8 @@ export interface LungeTimes {
 
 export type LungeKind = "attack" | "thwart" | "dropped";
 
+// The prototype eases its whole lunge out as well, so there the card arrives a little before the number bursts. Here the
+// card lands on the number and its sound, on purpose.
 export const LUNGE_TIMES: Readonly<Record<LungeKind, LungeTimes>> = {
   attack: { lean: 210, strike: 189, hold: 230, back: 420 },
   thwart: { lean: 250, strike: 375, hold: 125, back: 500 },

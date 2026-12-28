@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BoardModel } from "../../../view/board-model.js";
 import type { BoardFrame } from "../context.js";
 import { frameSignature } from "../../../ui/idle-render.js";
+import { HAND_CLOSE_MS } from "../../../view/loose-motion.js";
+import { closingBoxes } from "./closing-boxes.js";
 import { LooseMotion } from "./motion.js";
 
 const session = vi.hoisted(() => ({ reducedMotion: false }));
@@ -598,6 +600,7 @@ describe("cards that leave the hand", () => {
       scale: { gameSize: { width: 1180, height: 820 } },
       add: { graphics: add, container: add, image: add, text: add },
       tweens: {
+        killTweensOf: () => undefined,
         add: (config: Record<string, unknown>) => {
           const tween = { config, removed: false, remove: () => void (tween.removed = true) };
           tweens.push(tween);
@@ -655,26 +658,41 @@ describe("cards that leave the hand", () => {
     play(made.clock, made.motion, made.motion.lastPlan!.releaseAt + 16);
     at.x = 210;
     made.motion.render(now);
-    return { ...made, at, now };
+    const slide = made.tweens.at(-1)!;
+    const clock = slide.config.targets as { ms: number };
+    /** The slide's tween, `ms` after the cards landed. */
+    const step = (ms: number): void => {
+      clock.ms = ms;
+      (slide.config.onUpdate as () => void)();
+    };
+    return { ...made, at, now, slide, step };
   }
 
   it("holds the rest of the hand in its old places, then slides it together", () => {
-    const { at, tweens } = closing();
+    const { at, slide, step } = closing();
     // 60 px left of where it was just drawn: still where it stood.
     expect(at.x).toBe(150);
-    const slide = tweens.at(-1)!;
-    expect(slide.config.delay).toBeGreaterThan(0);
-    (slide.config.onUpdate as (...args: unknown[]) => void)(null, null, null, 1);
+    expect(slide.config.delay).toBeUndefined();
+    expect((slide.config.targets as { ms: number }).ms).toBeLessThan(0);
+    step(0);
+    expect(at.x).toBe(150);
+    step(HAND_CLOSE_MS);
     expect(at.x).toBe(210);
   });
 
-  it("follows the fan as the mouse moves over it, without ending early", () => {
-    const { at, now, tweens } = closing();
+  it("follows the fan as the mouse moves over it, and is the only one moving the card", () => {
+    const { at, now, slide, step } = closing();
+    const box = now.handBoxes.get("kept" as InstanceId)!;
+    expect(closingBoxes.has(box)).toBe(true);
     now.handTurns.set("kept" as InstanceId, { rect: rect(180), angle: 0 });
-    const slide = tweens.at(-1)!;
-    (slide.config.onUpdate as (...args: unknown[]) => void)(null, null, null, 0);
+    // Still waiting for the cards to land: where it stood, moved as far as the fan moved it.
+    step(-100);
     expect(at.x).toBe(170);
+    step(HAND_CLOSE_MS);
+    expect(at.x).toBe(230);
     expect(slide.removed).toBe(false);
+    (slide.config.onComplete as () => void)();
+    expect(closingBoxes.has(box)).toBe(false);
   });
 
   it("is together at once when a press cuts the motion short", () => {
@@ -699,5 +717,77 @@ describe("cards that leave the hand", () => {
     expect(motion.struckDelay("minion" as InstanceId)).toBe(0);
     expect(motion.struckDelay("villain" as InstanceId)).toBeGreaterThan(0);
     motion.reset();
+  });
+});
+
+describe("an event waiting for its payment", () => {
+  it("lies in the hand's place until it rises", () => {
+    session.reducedMotion = false;
+    const at = { x: 0, y: 0, visible: true };
+    const cards: (typeof at)[] = [];
+    const container = (x: number, y: number) => {
+      const made = drawn();
+      Object.assign(made.state, { x, y });
+      cards.push(made.state);
+      return made;
+    };
+    const scene = {
+      time: { now: 0 },
+      input: { on: () => undefined, off: () => undefined, activePointer: { isDown: false } },
+      scale: { gameSize: { width: 1180, height: 820 } },
+      add: { graphics: drawn, container, image: drawn, text: drawn },
+      tweens: { add: () => ({ remove: () => undefined }), killTweensOf: () => undefined },
+    };
+    const motion = new LooseMotion(scene as never, () => undefined);
+    const rect = { x: 300, y: 600, width: 100, height: 140 };
+    const hand = {
+      ...frame,
+      handTurns: new Map([
+        ["spell", { rect, angle: 0 }],
+        ["coin", { rect: { ...rect, x: 420 }, angle: 0 }],
+      ]),
+    } as unknown as BoardFrame;
+    const game2 = {
+      ...game,
+      instances: {
+        ...game.instances,
+        hero: { instanceId: "hero", cardId: "vision", controllerId: "p1" },
+        spell: { instanceId: "spell", cardId: "storm", controllerId: "p1" },
+        coin: { instanceId: "coin", cardId: "storm", controllerId: "p1" },
+      },
+      cardPool: { ...game.cardPool, storm: { type: "event" } },
+    } as unknown as GameState;
+    const events = [
+      { type: "cardDiscardedFromHand", playerId: "p1", instanceId: "coin", why: { kind: "spent" } },
+      { type: "cardPlayed", playerId: "p1", instanceId: "spell" },
+      { type: "damageDealt", sourceInstanceId: "hero", targetInstanceId: "minion", amount: 2 },
+    ] as unknown as GameEvent[];
+    const table = { ...hand, hitRects: new Map([["minion", { ...rect, y: 100 }]]) } as unknown as BoardFrame;
+    motion.land(events, game2, { frame: table, model: before, game: game2 });
+    const event = motion.lastPlan!.acts.find((act) => act.kind === "throw")!;
+    expect(event.kind === "throw" && event.start).toBeGreaterThan(0);
+    motion.render(table);
+    expect(cards.filter((card) => card.visible && card.x === 350 && card.y === 670)).toHaveLength(1);
+    motion.reset();
+  });
+});
+
+describe("a press during a step of the villain phase", () => {
+  it("leaves the step's hits to be seen to the end", () => {
+    session.reducedMotion = false;
+    const scene = {
+      time: { now: 0 },
+      input: { on: () => undefined, off: () => undefined, activePointer: { isDown: false } },
+    };
+    const motion = new LooseMotion(scene as never, () => undefined);
+    const skipped = vi.fn<() => void>();
+    const ended = vi.fn<() => void>();
+    motion.skipped = skipped;
+    motion.step([{ kind: "lock", card: "ally" as InstanceId }], game, { frame, model: before, game }, 0);
+    expect(motion.running).toBe(true);
+    motion.keep({ remove: ended }, ended);
+    motion.finish();
+    expect(skipped).not.toHaveBeenCalled();
+    expect(ended).not.toHaveBeenCalled();
   });
 });
