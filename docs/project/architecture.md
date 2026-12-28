@@ -62,7 +62,7 @@ The client is two layers in one page, both views of the engine's state, never an
   shared state through `@lit-labs/signals` (`src/shared/stores/signals.ts`).
 - **Workers.** Anything that doesn't draw runs off the main thread (`src/workers/`, plus the engine worker in
   `src/engine/`): the rules engine, deck and settings search, player stats, progression, replays, card picture
-  baking, text painting, pack loading and validation, Discord presence, and the online room and seat connections.
+  baking, finding the printed stat bursts on a scan, text painting, pack loading and validation, Discord presence, and the online room and seat connections.
 - **Saves** are kept on the device in IndexedDB (`src/engine/idb-*-storage.ts`), and single player never needs the
   network.
 

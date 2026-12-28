@@ -514,6 +514,16 @@ export const CREDITS: readonly CreditEntry[] = [
     notice: "SIL Open Font License 1.1.",
   },
   {
+    id: "stat-resource-icons",
+    group: "tools",
+    title: "Stat and resource icons",
+    shownIn: "Changed stats, stat badges and the resources on hand cards, on the new table layouts",
+    credit:
+      "The stat bursts, their numbers and the resource tiles, drawn by bluefireF5ran (github.com/bluefireF5ran) from measurements of the printed cards.",
+    notice: FFG_MARVEL,
+    url: "https://github.com/bluefireF5ran",
+  },
+  {
     id: "champions-icons",
     group: "tools",
     title: "Champions icon font",

@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { pressAt, pressEndTurn, settle, trackPageErrors, waitFor } from "../../helpers.js";
+import { clickText, isSceneUp, pressAt, pressEndTurn, settle, trackPageErrors, waitFor } from "../../helpers.js";
 import { villainDebugRect } from "../../overlay-helpers.js";
 import { PAD, installPad, padTap, padWake } from "../../pad-e2e-helpers.js";
+import { installWave6Helpers } from "../../wave6-helpers-a.js";
 import { gameFacts } from "../../wave6-helpers-b.js";
 import { focusStop } from "../villain-helpers.js";
 import { closeTableView, keepLayout, openPicked, rectOf } from "./helpers.js";
@@ -112,6 +113,7 @@ test("the card you were on goes back into the hand once the villain phase has th
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
   await page.setViewportSize({ width: 1180, height: 820 });
+  await installWave6Helpers(page);
   await openPicked(page);
   await closeTableView(page);
   await waitFor(
@@ -124,7 +126,11 @@ test("the card you were on goes back into the hand once the villain phase has th
     15_000,
   );
   await pressEndTurn(page);
-  await waitFor(() => villainDebugRect(page, "startRect"), "the villain phase", 30_000);
+  // The end of the turn offers to discard first.
+  await waitFor(async () => (await isSceneUp(page, "ChoiceOverlay")) || null, "the discard offer");
+  await settle(page, { quietMs: 300, maxMs: 2000 });
+  await clickText(page, "Decline", { sceneKey: "ChoiceOverlay" });
+  await waitFor(() => villainDebugRect(page, "panelRect"), "the villain phase", 30_000);
   await settle(page, { quietMs: 300, maxMs: 2000 });
   // Up, it and its frame would cover the cards beside it, in a hand the panel has made narrower.
   expect(await cardLifted(page)).toBe(false);

@@ -106,6 +106,7 @@ import { pileKey, type BoardDrawContext } from "./context.js";
 import { drawCharacterCard } from "./character-card.js";
 import { drawDealtParts } from "./dealt-pile.js";
 import { boardTokenSize } from "./first-player-token.js";
+import { statIconsHere } from "./printed-stats.js";
 import { looseDimAlpha, focusKey, edgeState } from "./selection.js";
 import { addTapTarget } from "./tap-target.js";
 import { AT_REST } from "../../view/side-picture.js";
@@ -953,6 +954,7 @@ function drawBursts(
       value: tile.value,
       bonus: tile.bonus,
       ...(tile.star ? { star: true } : {}),
+      pictured: statIconsHere(ctx),
       alpha: dim,
     });
     const inset = size * 0.15;
