@@ -10,7 +10,7 @@ import { appSession } from "../../session.js";
 import { accent, surface, typeRole } from "../../tokens.js";
 import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
 import { textStyle } from "../../ui/theme.js";
-import { attachmentArt } from "../../view/board-model.js";
+import { attachmentArt, type BoardModel } from "../../view/board-model.js";
 import {
   CHOSEN_DISCARD,
   chosenDiscardsOf,
@@ -18,6 +18,7 @@ import {
   stampPose,
   type ChosenDiscard,
 } from "../../view/chosen-discard.js";
+import { keepDiscardPile } from "../../view/held-piles.js";
 import { CARD_ASPECT, type Rect } from "../../view/layout.js";
 import { cardName } from "../../view/names-shown.js";
 import { lerp } from "../../view/motion-math.js";
@@ -30,7 +31,10 @@ const DEPTH = 996;
 interface Entry extends ChosenDiscard {
   /** Where it lay, as last drawn. */
   from: Rect | null;
+  /** The table as shown before the card left: its pile stays so until the card lands. */
+  readonly before: BoardModel | null;
   startedAt: number | null;
+  heard: boolean;
 }
 
 export class ChosenDiscardMotion {
@@ -40,6 +44,8 @@ export class ChosenDiscardMotion {
   #seen: ReadonlyMap<InstanceId, Rect> = new Map();
   #drawn: { destroy(): void }[] = [];
   #timers: { remove(): void }[] = [];
+  /** The model the table was last drawn from. */
+  #shown: BoardModel | null = null;
 
   constructor(scene: Phaser.Scene) {
     this.#scene = scene;
@@ -54,6 +60,7 @@ export class ChosenDiscardMotion {
     this.#clearDrawn();
     this.#entries = [];
     this.#seen = new Map();
+    this.#shown = null;
   }
 
   /** Takes in a command's events; `flown` are the cards already shown on their way. */
@@ -61,7 +68,27 @@ export class ChosenDiscardMotion {
     if (appSession().settings.reducedMotion) return;
     for (const one of chosenDiscardsOf(events))
       if (!flown.has(one.instanceId) && !this.has(one.instanceId))
-        this.#entries.push({ ...one, from: this.#seen.get(one.instanceId) ?? null, startedAt: null });
+        this.#entries.push({
+          ...one,
+          from: this.#seen.get(one.instanceId) ?? null,
+          before: this.#shown,
+          startedAt: null,
+          heard: false,
+        });
+  }
+
+  /** The model to draw: a discard pile keeps its count and top card until the card flying to it has landed. */
+  heldModel(live: BoardModel, looseCards: boolean): BoardModel {
+    let model = live;
+    // Latest first, so the pile shows what it had before the earliest card still on its way.
+    for (const { before, pile, startedAt } of looseCards ? [...this.#entries].reverse() : []) {
+      if (!before || before.perspectiveId !== live.perspectiveId) continue;
+      if (startedAt !== null && this.#scene.time.now - startedAt >= CHOSEN_DISCARD.pileAt) continue;
+      if (pile.kind === "encounterDiscard") model = keepDiscardPile(model, before, "encounter");
+      else if (pile.playerId === live.perspectiveId) model = keepDiscardPile(model, before, "mine");
+    }
+    this.#shown = model;
+    return model;
   }
 
   /** Once a Board draw, over the table. */
@@ -71,9 +98,15 @@ export class ChosenDiscardMotion {
     if (!layout.looseCards) return this.clear();
     const entry = this.#entries[0];
     // A table behind the engine still has the card in play: it waits until the discard has happened there.
-    const game = entry && tableGame(appSession().store.state.game);
-    if (entry && game && view.visible && locateCard(game, entry.instanceId)?.kind === entry.pile.kind)
-      this.#play(entry, view);
+    const live = appSession().store.state.game;
+    const game = entry && tableGame(live);
+    const at = entry && game ? locateCard(game, entry.instanceId)?.kind : undefined;
+    if (entry && at === entry.pile.kind && view.visible) this.#play(entry, view);
+    // Moved on again before it could be shown (the discard shuffled back): its pile is held no longer.
+    else if (entry && game === live && at !== undefined && at !== entry.pile.kind && at !== "playArea") {
+      this.#entries.shift();
+      this.#timers.push(this.#scene.time.delayedCall(0, view.redraw));
+    }
     this.#seen = new Map(frame.hitRects);
   }
 
@@ -138,7 +171,6 @@ export class ChosenDiscardMotion {
       .setDepth(DEPTH + 1);
     this.#drawn.push(card, stamp);
 
-    let landed = elapsed >= CHOSEN_DISCARD.pileAt;
     const at = (ms: number): void => {
       if (!card.active) return;
       const pose = discardPose(ms);
@@ -149,8 +181,8 @@ export class ChosenDiscardMotion {
         const y = lerp(lerp(start.y, held.y, pose.up), middle.y, pose.away);
         const scale = lerp(lerp(from.width / width, 1, pose.up), end.width / width, pose.away);
         card.setPosition(x, y).setScale(Math.min(1, scale));
-      } else if (!landed) {
-        landed = true;
+      } else if (!entry.heard) {
+        entry.heard = true;
         appSession().music?.playAnimationSound("card-discarded");
       }
       const mark = stampPose(ms);
@@ -165,5 +197,8 @@ export class ChosenDiscardMotion {
       onUpdate: (counter) => at(counter.getValue() ?? CHOSEN_DISCARD.total),
     });
     this.#timers.push(tween, scene.time.delayedCall(CHOSEN_DISCARD.total - elapsed + 10, view.redraw));
+    // The pile takes the card in as it lands.
+    if (elapsed < CHOSEN_DISCARD.pileAt)
+      this.#timers.push(scene.time.delayedCall(CHOSEN_DISCARD.pileAt - elapsed, view.redraw));
   }
 }

@@ -61,6 +61,7 @@ import { fitsPictures } from "../../../view/motion-picture-rules.js";
 import { handArrivalsFrom } from "../../../view/travel.js";
 import { holdRenderCheck } from "../../../ui/idle-render.js";
 import { ownTween } from "../../../ui/bound-tween.js";
+import { keepDiscardPile } from "../../../view/held-piles.js";
 import { pileKey, type BoardFrame } from "../context.js";
 import { characterCardFlight } from "./character-card-flight.js";
 import { slidOut } from "../../../view/character-card.js";
@@ -529,23 +530,11 @@ export class LooseMotion {
     let model = live;
     // A player's own pile only while their seat is still the one shown; the villain's side is everyone's.
     if (before.perspectiveId === live.perspectiveId && at < pileLandsAt(plan, live.perspectiveId))
-      model = {
-        ...model,
-        myPiles: { ...model.myPiles, discard: before.myPiles.discard },
-        myDiscard: before.myDiscard,
-        myDiscardTop: before.myDiscardTop,
-      };
+      model = keepDiscardPile(model, before, "mine");
     // The first card there has no pile to fly to until the pile is drawn, so only a pile already up is kept as it was.
     if (before.victoryDisplay.length > 0 && at < pileLandsAt(plan, "victory"))
       model = { ...model, victoryDisplay: before.victoryDisplay, victoryDisplayTop: before.victoryDisplayTop };
-    if (at < pileLandsAt(plan, null))
-      model = {
-        ...model,
-        encounterPiles: { ...model.encounterPiles, discard: before.encounterPiles.discard },
-        encounterDiscard: before.encounterDiscard,
-        encounterDiscardTop: before.encounterDiscardTop,
-        encounterDiscardTopInstanceId: before.encounterDiscardTopInstanceId,
-      };
+    if (at < pileLandsAt(plan, null)) model = keepDiscardPile(model, before, "encounter");
     // A second deck's own discard, the same: a card flying to it is not there yet.
     for (const act of plan.acts) {
       if (act.kind !== "travel" || act.to.kind !== "pile" || act.to.pile !== "separateDiscard" || at >= act.land)

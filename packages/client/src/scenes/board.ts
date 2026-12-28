@@ -3180,6 +3180,8 @@ export class BoardScene extends Phaser.Scene {
     // A villain phase's lunge shows the old numbers until it strikes.
     const struck = this.#villainMotion?.heldGame(upTo) ?? null;
     let model = this.#villainMotion?.heldModel(upTo) ?? upTo;
+    // A picked card on its way to a discard pile is not on the pile yet.
+    model = this.#motion.tableChanges.chosen.heldModel(model, this.#layout?.looseCards === true);
     this.#drawnModel = model;
     const held = struck ?? hold?.game;
     this.#drawnGame =
