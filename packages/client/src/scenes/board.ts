@@ -139,7 +139,7 @@ import { artLanguageNow } from "../art/art-source.js";
 import { turnSpotlightsOfCommand } from "../view/turn-spotlights.js";
 import type { PaymentView } from "../view/payment-model.js";
 import { tabKeysTouchedBy } from "../view/tab-badges.js";
-import { playerName } from "../view/names.js";
+import { playerName, shortPlayerName } from "../view/names.js";
 import { directionOf, GAMEPAD_BUTTON, linearIntent, type GamepadIntent } from "../view/gamepad.js";
 import { reachStep, spatialStep, type FocusDirection } from "../view/spatial-nav.js";
 import {
@@ -357,7 +357,8 @@ import {
   currentKeyboardHand,
   type IntentBinding,
 } from "./board/input.js";
-import { BoardMotion } from "./board/motion.js";
+import { seatOfPlayerIn } from "../live/room-state.js";
+import { BoardMotion, type OpeningTable } from "./board/motion.js";
 import type { LooseLanding } from "./board/loose/motion.js";
 import { VillainMotion } from "./board/loose/villain-motion.js";
 import type { VillainMotionPlan } from "../view/loose-villain-motion.js";
@@ -1031,6 +1032,7 @@ export class BoardScene extends Phaser.Scene {
 
   /** The hand's flick coasts frame by frame; everything else on the table moves by tween or by redraw. */
   override update(_time: number, deltaMs: number): void {
+    this.#motion.update(deltaMs);
     if (this.#toView.length > 0) {
       this.#bringIntoView(this.#toView);
       this.#toView = [];
@@ -2884,6 +2886,21 @@ export class BoardScene extends Phaser.Scene {
     });
   }
 
+  /** What the first turn's stamp needs of this table (`motion.ts#drawPhaseWipe`). */
+  #openingTable(game: GameState, seat: PlayerId): OpeningTable {
+    const acting = game.step.phase === "player" && game.step.kind === "turn" ? game.step.activePlayerId : seat;
+    const theirs = acting !== seat || seatOfPlayerIn(roomState(), acting)?.mine === false;
+    return {
+      buttons: [...(this.#parts.get("basics") ?? []), ...(this.#parts.get("actionBar") ?? [])],
+      words: {
+        title: t("board.opening.round", { round: game.round }),
+        under: theirs
+          ? t("board.opening.theirTurn", { name: shortPlayerName(game, acting) })
+          : t("board.opening.yourTurn"),
+      },
+    };
+  }
+
   /**
    * Whether an overlay covers the table for the round/phase band (`motion.ts#drawPhaseWipe`). Phaser only marks a
    * launched scene active on its next step, so the draw that follows `#openVillainWalkthrough`'s own launch would
@@ -3735,7 +3752,11 @@ export class BoardScene extends Phaser.Scene {
     const bandArea: Rect = guideRail
       ? { x: guideRail.width, y: 0, width: width - guideRail.width, height }
       : { x: 0, y: 0, width, height };
-    this.#motion.drawPhaseWipe(bandArea, () => this.#tableCoveredForBand());
+    this.#motion.drawPhaseWipe(
+      bandArea,
+      () => this.#tableCoveredForBand(),
+      layout.looseCards && this.#drawnGame ? this.#openingTable(this.#drawnGame, model.perspectiveId) : undefined,
+    );
     // They wait out the phase band too, which would cross them and use up their time.
     const visible = this.#tableInSight() && !this.#motion.bandShowing();
     const changeView = {
@@ -4592,6 +4613,8 @@ export class BoardScene extends Phaser.Scene {
       appSession().store.cancelSeatTake();
       return this.#openPause();
     }
+    // Likewise while the first turn is stamped on the table.
+    if (this.#motion.skipOpening() && intent !== "pause") return;
     // A held stick ends a card's motion too. A decision or Game Over it was holding opens, and takes the press.
     if (this.#motion.loose.finish() && (this.#choiceOpen || this.#toGameOver)) return;
     // A seat take still waiting on the host (#1079 review): Back cancels it (and does nothing else), and any other press
@@ -6056,7 +6079,7 @@ export class BoardScene extends Phaser.Scene {
 
   /** A press that only ends what is up: a held peek, or the table changing layout. */
   #pressSpent(): boolean {
-    return this.#shutHeldPeek() || this.#swap.press();
+    return this.#shutHeldPeek() || this.#swap.press() || this.#motion.skipOpening();
   }
 
   /** `#pressSpent`, or a press that lets go of a card being dragged. Either way it does nothing else. */
