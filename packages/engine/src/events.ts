@@ -147,6 +147,14 @@ export type CardMoveWhy =
 export const leftWithOwner = (why: CardMoveWhy | undefined): boolean =>
   why?.kind === "playerEliminated" || (why?.kind === "takenByEffect" && why.ownerEliminated === true);
 
+/** An attack's ATK before its boost icons, by what gave it (`attackResolved.atkParts`). */
+export interface AttackAtkParts {
+  /** The enemy's base ATK. */
+  readonly base: number;
+  /** Each modifier and the card it came from; null for one whose card is not recorded ("+N ATK for this attack"). */
+  readonly modifiers: readonly { readonly sourceInstanceId: InstanceId | null; readonly amount: number }[];
+}
+
 export type GameEvent =
   | {
       readonly type: "gameCreated";
@@ -1490,6 +1498,14 @@ export type GameEvent =
        */
       readonly removesThreatFrom?: InstanceId;
       readonly threatInstead?: number;
+      /**
+       * What `baseAtk` was made of, so a log can add the attack up by card ("Rhino 2, Charge +3"): Charge has left play
+       * by the end of the command, so no later state says it. `base` plus every modifier is exactly `baseAtk`. Absent
+       * when nothing modified the ATK, when they don't add up to it (a doubled, capped or replaced ATK, or one
+       * that stopped at 0), and on events
+       * from older logs. Informational only.
+       */
+      readonly atkParts?: AttackAtkParts;
     }
   /**
    * An enemy attacked another enemy (`EffectSpec enemyAttacksEnemy`, docs/phase7-wave3.md §3.23): not an activation, so

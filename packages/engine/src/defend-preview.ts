@@ -33,11 +33,12 @@
 import { DEFAULT_DEPS, type EngineDeps } from "./abilities.js";
 import type { InstanceId, FrameId, PlayerId } from "./ids.js";
 import { attackKeywordsOf, keywordTotal } from "./keywords.js";
-import { activationStatCeiling, amplifyIconsInPlay, boostIconsFor } from "./modifiers.js";
+import { activationStatCeiling, amplifyIconsInPlay, boostIconsFor, modifiersFor } from "./modifiers.js";
 import {
   activationStat,
   activationStatTotal,
   activeVillain,
+  baseStat,
   cardOf,
   characterProfile,
   encounterDeckOf,
@@ -66,6 +67,7 @@ import {
   DEFENDER_SLOT,
   gainedBoostAbilities,
 } from "./select.js";
+import type { AttackAtkParts } from "./events.js";
 import type { AttackKeyword } from "./spec.js";
 import type { StackFrame, Vars } from "./stack.js";
 import type { GameState } from "./state.js";
@@ -134,6 +136,33 @@ export function plannedAttackDamage(
   const defenseReduction =
     override.basicDefense && defenderProfile?.kind === "identity" ? defenderProfile[defenseStat] : 0;
   return { baseAtk, totalAtk, defenseReduction, damage: Math.max(0, totalAtk - defenseReduction) };
+}
+
+/**
+ * What `baseAtk` (`plannedAttackDamage`) was made of, or null when there is nothing to tell: no modifier, or an ATK
+ * that is not its base plus its modifiers (doubled, capped, stopped at 0, or another stat in its place), where a sum would be wrong.
+ */
+export function attackAtkParts(
+  state: GameState,
+  deps: EngineDeps,
+  frame: Extract<StackFrame, { kind: "enemyAttack" }>,
+  baseAtk: number,
+): AttackAtkParts | null {
+  const enemy = frame.enemyInstanceId;
+  // Another stat in place of its ATK, or an ATK printed "—": its ATK modifiers are not what was read.
+  if (statUsedInPlaceOf(state, deps, enemy, "atk") !== undefined) return null;
+  if (characterProfile(state, enemy, deps)?.missing.includes("atk")) return null;
+  const base = baseStat(state, enemy, "atk", deps);
+  const bonus = activationVarsOf(state, frame.eventFrameId).atkBonus ?? 0;
+  const modifiers = [
+    ...modifiersFor(state, deps, enemy, "atk")
+      .filter((modifier) => !modifier.setBase && modifier.amount !== 0)
+      .map(({ sourceInstanceId, amount }) => ({ sourceInstanceId, amount })),
+    ...(bonus !== 0 ? [{ sourceInstanceId: null, amount: bonus }] : []),
+  ];
+  if (modifiers.length === 0) return null;
+  const total = modifiers.reduce((sum, modifier) => sum + modifier.amount, base);
+  return total === baseAtk ? { base, modifiers } : null;
 }
 
 /**
