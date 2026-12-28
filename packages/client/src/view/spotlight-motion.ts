@@ -4,7 +4,7 @@
  */
 import { animationSoundCueMs, type AnimationSound } from "./animation-sounds.js";
 import { SPOTLIGHT_INTRO_MS, SPOTLIGHT_OPEN_MS, spotlightLeaveAt, type SpotlightTiming } from "./boost-spotlight.js";
-import { ENCOUNTER_TURN_MS, encounterTurnAt, type EncounterTiming } from "./encounter-spotlight.js";
+import { ENCOUNTER_ENTER_MS, ENCOUNTER_TURN_MS, encounterTurnAt, type EncounterTiming } from "./encounter-spotlight.js";
 import { lerp } from "./motion-math.js";
 import type { VillainCue } from "./loose-villain-motion.js";
 
@@ -27,7 +27,9 @@ export function boostSpotlightCues(timing: SpotlightTiming): readonly VillainCue
 
 /** An encounter card leaves for wherever it goes; one that goes to the discard pile flies there with its own sound. */
 export function encounterSpotlightCues(timing: EncounterTiming, faceUp: boolean): readonly VillainCue[] {
-  return faceUp ? [] : [meeting("encounter-reveal", encounterTurnAt(timing) + ENCOUNTER_TURN_MS / 2)];
+  // One that came in face up is revealed as it arrives.
+  const faceAt = faceUp ? ENCOUNTER_ENTER_MS : encounterTurnAt(timing) + ENCOUNTER_TURN_MS / 2;
+  return [meeting("encounter-reveal", faceAt)];
 }
 
 /** Plays each of `cues` due by `elapsed` that `sounded` does not have yet: a redraw never plays one again. */

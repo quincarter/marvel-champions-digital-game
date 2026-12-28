@@ -24,8 +24,11 @@ describe("the card spotlights' sounds", () => {
     expect(boostSpotlightCues({ holdMs: null, releaseMs: null })[2]!.at).toBe(Number.POSITIVE_INFINITY);
   });
 
-  it("has nothing to turn for a card that came in face up", () => {
-    expect(encounterSpotlightCues({ turnMs: 0, holdMs: null, releaseMs: null }, true)).toEqual([]);
+  it("says the reveal once for a card that came in face up, and waits for the turn of one that did not", () => {
+    const timing = { turnMs: null, holdMs: null, releaseMs: null };
+    expect(encounterSpotlightCues(timing, true).map((cue) => cue.name)).toEqual(["encounter-reveal"]);
+    expect(Number.isFinite(encounterSpotlightCues(timing, true)[0]!.at)).toBe(true);
+    expect(encounterSpotlightCues(timing, false)[0]!.at).toBe(Number.POSITIVE_INFINITY);
   });
 });
 
