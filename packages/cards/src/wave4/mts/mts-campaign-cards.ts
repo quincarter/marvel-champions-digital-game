@@ -14,6 +14,7 @@ import {
   discardFromHand,
   encounterCards,
   encounterSetAside,
+  engagesFirstPlayer,
   exists,
   flipCard,
   forcedInterrupt,
@@ -76,23 +77,20 @@ import {
  * lives and fires its "enters play" triggers (starting threat + hinder for a side scheme, engagement for a
  * minion), and already sends the new face's controller to `context.controllerId ?? firstPlayerId` — a side
  * scheme's own `whenDefeated` ability has no controller, so this is *already* "the first player" by construction
- * for every flip below (the same "covered by construction" shape `hela.ts` uses for Garm/Skurge/Nidhogg's own
- * "engages the first player").
+ * for every flip below.
  *
  * - **Secure the Landing Pad (21180a) → Cosmo (21180b)**: "The first player gains control of Cosmo" is
- *   `coveredByEngineRule()` (`21180b.cosmo-constant`) — a side scheme's own `whenDefeated` has no `context.
- *   controllerId`, so `apply-effect.ts`'s `flipCard` case already resolves the new face's controller to
- *   `ctx.state.firstPlayerId` by construction (`other-face.ts`'s own doc comment names this exact sentence);
+ *   `controlledByFirstPlayer` (`21180b.cosmo-constant`): he follows the first player token, as FFG says of Cosmo,
+ *   Odin and Garm (docs/rulings/rrg-1-0-to-1-4/35-mad-titans-shadow.md);
  *   "Cosmo does not count against the ally limit" is a genuine standing rule (`21180b.cosmo-constant-2`); "Forced
  *   Interrupt: When Cosmo leaves play, remove him from the game" is `coveredByEngineRule()` — Cosmo is
  *   double-sided, and RRG 1.8 "Double-Sided Card" (p. 17) already sends a double-sided card leaving play out of the
  *   game (the same reasoning `hela.ts`'s Odin uses).
  * - **Security Breach (21181)**: a facedown-tuck-then-return pair, `tuckCards`/`tuckedUnder`.
  * - **Save the Shawarma Place (21182a) → Black Swan (21182b)**: "Black Swan engages the first player" is
- *   `coveredByEngineRule()` (`21182b.black-swan-constant`) — the same `flipCard`/`firstPlayerId` default as Cosmo
- *   above, and `other-face.ts`'s own `engagedEvent` push for the newly-flipped minion face; "Forced Response: After
- *   Black Swan engages you, discard 1 card from your hand" is genuinely triggered
- *   (`21182b.black-swan-forced-response`).
+ *   `engagesFirstPlayer` (`21182b.black-swan-constant`): she moves when the token passes, and that is an engagement
+ *   (RRG 1.8 "Engage", p. 18), so "Forced Response: After Black Swan engages you, discard 1 card from your hand"
+ *   (`21182b.black-swan-forced-response`) resolves for her new player each time.
  * - **Hack Sanctuary's Computer (21184a) → Defensive Protocols (21184b)**: a plain "search deck+discard for 1
  *   card" reward, then a crash-counter countdown to System Shock, scripted with a pack-local `counterAtLeast`
  *   predicate (the same `gob/local.ts` shape — no `dsl` wrapper exists for it yet).
@@ -136,8 +134,8 @@ export const MTS_CAMPAIGN_CARDS = defineAbilities({
   // --- Secure the Landing Pad (21180a) / Cosmo (21180b) --------------------------------------------------------
   // "Hinder 1[per_hero] (data).\nWhen Defeated: Flip this card over."
   "21180a.when-defeated": whenDefeated(flipCard(self)),
-  // "The first player gains control of Cosmo." — the flip's own default (module docblock).
-  "21180b.cosmo-constant": coveredByEngineRule(),
+  // "The first player gains control of Cosmo."
+  "21180b.cosmo-constant": constant({ rules: [{ kind: "controlledByFirstPlayer", target: { self: true } }] }),
   // "Cosmo does not count against the ally limit."
   "21180b.cosmo-constant-2": constant({ rules: [{ kind: "excludedFromAllyLimit", target: { self: true } }] }),
   // "Forced Interrupt: When Cosmo leaves play, remove him from the game." — double-sided leave-play (module docblock).
@@ -169,8 +167,8 @@ export const MTS_CAMPAIGN_CARDS = defineAbilities({
     ),
     flipCard(self),
   ),
-  // "Black Swan engages the first player." — the flip's own default (module docblock).
-  "21182b.black-swan-constant": coveredByEngineRule(),
+  // "Black Swan engages the first player."
+  "21182b.black-swan-constant": constant(engagesFirstPlayer()),
   // "Forced Response: After Black Swan engages you, discard 1 card from your hand."
   "21182b.black-swan-forced-response": forcedResponse(
     { on: "minionEngaged", selfIs: "source", playerIs: "controller" },

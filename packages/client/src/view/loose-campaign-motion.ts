@@ -150,8 +150,15 @@ const LENGTH: Record<CampaignChange["kind"], number> = {
 const ROOFTOP = { total: 1260, turn: 210, card: 420, stamp: 260 };
 const WHEEL_MS = 1300;
 
-/** `startAt`: when what came before lets these begin; `cap`: nothing runs past it. */
-export function planCampaignMotion(changes: readonly CampaignChange[], startAt: number, cap: number): CampaignPlan {
+/**
+ * `startAt`: when what came before lets these begin; `cap`: nothing runs past it; `quiet`: no word is said before it.
+ */
+export function planCampaignMotion(
+  changes: readonly CampaignChange[],
+  startAt: number,
+  cap: number,
+  quiet = 0,
+): CampaignPlan {
   const acts: CampaignAct[] = [];
   const cues: MotionCue[] = [];
   const bursts: CampaignPlan["bursts"][number][] = [];
@@ -218,11 +225,13 @@ export function planCampaignMotion(changes: readonly CampaignChange[], startAt: 
         cue("card-lands", 1500);
         cue("triumph", 1600);
         break;
-      case "activated":
+      case "activated": {
         acts.push({ kind: "activate", card: change.card, old: change.old, start: at, end: at + 480 });
-        stamp(change.card, "myTurn", 300);
-        cue("word-stamp", 460);
+        const word = Math.max(300, quiet - at);
+        stamp(change.card, "myTurn", word);
+        cue("word-stamp", word + 160);
         break;
+      }
       case "captured":
         acts.push({
           kind: "capture",

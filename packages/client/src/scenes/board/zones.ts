@@ -911,7 +911,7 @@ const chipStripe = (counter: EnvironmentCounter): number => (counter.danger ? ac
 const chipStripeWidth = (counter: EnvironmentCounter): number => (counter.danger ? 5 : 3);
 
 /** Loose cards draw the card in its language, so its title is too. */
-const environmentTitle = (ctx: BoardDrawContext, environment: EnvironmentPanel): string =>
+export const environmentTitle = (ctx: BoardDrawContext, environment: EnvironmentPanel): string =>
   ctx.looseCards
     ? shownName(appSession().store.state.game, environment.instanceId, environment.name)
     : environment.name;

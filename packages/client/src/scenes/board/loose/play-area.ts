@@ -46,6 +46,7 @@ import { drawAttachmentEdges } from "./attachment-edges.js";
 import { drawBarePile } from "./piles.js";
 import { gearPlaces } from "../../../view/card-group.js";
 import { drawCardGroup } from "./card-group.js";
+import { readyCount, readyOfWords, readyWords } from "../../../view/ready-count.js";
 import { playItem } from "./group-items.js";
 import { slidesAs } from "../slide-tag.js";
 import { strikeStack } from "./struck-card.js";
@@ -161,7 +162,11 @@ function drawGroupedPlayArea(ctx: BoardDrawContext, area: Rect, groups: Groups):
         aspect: CARD_ASPECT,
         numbered: group === "ally",
         readable: PLAY_READ,
-        heading: { words: `${t(GROUP_NAMES[group])} ${panels.length}`, beside: group !== out },
+        heading: {
+          words: `${t(GROUP_NAMES[group])} ${panels.length}`,
+          ready: readyCount(panels),
+          beside: group !== out,
+        },
         sheet: () => ctx.openPlaySheet?.(group),
       },
     );
@@ -190,7 +195,7 @@ function stackOf(ctx: BoardDrawContext, panels: readonly CharacterPanel[], membe
   return {
     front: copies[front]!,
     under: copies.filter((_panel, at) => at !== front),
-    ready: copies.filter((panel) => !panel.exhausted).length,
+    ready: readyCount(copies),
   };
 }
 
@@ -236,7 +241,7 @@ function drawHeaderLine(ctx: BoardDrawContext, rect: Rect, inner: Rect, model: B
 /** A group's heading, read bottom to top beside its cards: its name and count, and how many are ready. */
 function drawHeading(ctx: BoardDrawContext, rect: Rect, kind: PlayGroup, panels: readonly CharacterPanel[]): void {
   const { scene } = ctx;
-  const ready = panels.filter((panel) => !panel.exhausted).length;
+  const ready = readyCount(panels);
   const g = scene.add.graphics();
   g.fillStyle(surface.ink.hex, 0.85).fillRoundedRect(rect.x, rect.y, rect.width, rect.height, 8);
   g.lineStyle(2, surface.paper.hex, 0.25).strokeRoundedRect(rect.x, rect.y, rect.width, rect.height, 8);
@@ -254,16 +259,18 @@ function drawHeading(ctx: BoardDrawContext, rect: Rect, kind: PlayGroup, panels:
       const title = scene.add.text(cx, cy - 16, t(GROUP_NAMES[kind]), style(surface.paper.hex)).setOrigin(0.5);
       fitTight(title, rect.width - 4, typeRole.label.size);
     }
-    // Shorter still, the two counts share a line: one under the other ran over the tile's edges.
-    const flat = rect.height < 44;
-    const count = { x: flat ? cx - 9 : cx, y: flat || named ? cy : cy - 8 };
-    const readyAt = { x: flat ? cx + 9 : cx, y: flat ? cy : cy + (named ? 16 : 8) };
-    scene.add.text(count.x, count.y, String(panels.length), style(surface.paper.hex)).setOrigin(0.5);
-    scene.add.text(readyAt.x, readyAt.y, String(ready), style(signal.caution.hex)).setOrigin(0.5);
+    // The ready count only with its word: a bare second number under the group's size reads as nothing.
+    const said = scene.add.text(cx, cy, readyOfWords(ready, panels.length), style(signal.caution.hex)).setOrigin(0.5);
+    const fits = said.width <= rect.width - 4 && rect.height >= (named ? 40 : 20);
+    if (fits) said.setY(named ? cy + 6 : cy);
+    else {
+      said.destroy();
+      scene.add.text(cx, cy, String(panels.length), style(surface.paper.hex)).setOrigin(0.5);
+    }
   } else {
     const lines = [
       scene.add.text(cx - 9, cy, name.toUpperCase(), style(surface.paper.hex)),
-      scene.add.text(cx + 9, cy, `${ready} ${tPlural("board.playArea.ready", ready)}`, style(signal.caution.hex)),
+      scene.add.text(cx + 9, cy, readyWords(ready), style(signal.caution.hex)),
     ];
     for (const line of lines) {
       line.setOrigin(0.5).setAngle(-90);

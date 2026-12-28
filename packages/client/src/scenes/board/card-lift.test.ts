@@ -47,3 +47,13 @@ describe("a card taken off the table while its copy moves", () => {
     expect(frame.cardArt.get("ally" as InstanceId)).toEqual([face, plate]);
   });
 });
+
+it("records what a box draws round its press zone, never the box that would take the zone with it", () => {
+  const [face, zone, plate] = [part(), part(true, "Zone"), part()];
+  const inner = Object.assign(part(true, "Container"), { list: [face, zone] });
+  const box = Object.assign(part(true, "Container"), { list: [inner] });
+  const whole = Object.assign(part(true, "Container"), { list: [plate] });
+  const frame = { cardArt: new Map<InstanceId, readonly Phaser.GameObjects.GameObject[]>() };
+  ownArt(frame, { children: { list: parts(box, whole) } } as unknown as Phaser.Scene, "ally" as InstanceId, 0);
+  expect(frame.cardArt.get("ally" as InstanceId)).toEqual([face, whole]);
+});

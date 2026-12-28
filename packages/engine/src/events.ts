@@ -2478,6 +2478,11 @@ export type GameEvent =
       readonly onlyOption?: true;
       readonly tag?: string;
       readonly unavailable?: UnavailableOptions;
+      /**
+       * The player who was asked and the card whose ability asked, so the log can name both once the answer is in.
+       * Absent when nobody was asked (`onlyOption`), and in an older log.
+       */
+      readonly askedBy?: { readonly playerId: PlayerId; readonly sourceInstanceId: InstanceId };
     }
   /**
    * A "choose one" none of whose options could be chosen, so it resolved to nothing: every option and why it was barred

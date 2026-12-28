@@ -23,6 +23,7 @@
  *  - `input.ts`, `tap-target.ts` — keyboard, gamepad and the card gesture.
  */
 
+import { ownArt } from "./board/card-lift.js";
 import { cardsChangedBetween, cardsTouchedBy } from "../view/cards-touched.js";
 import { focusOnTop } from "../view/loose-play-stacks.js";
 import { lessMotion } from "./board/loose/card-group.js";
@@ -4042,6 +4043,7 @@ export class BoardScene extends Phaser.Scene {
           : chrome
             ? firstPlayerFallbackOn(chrome, this.#chromeExtra, this.#turnRowShown, this.#chatShown)
             : { x: 8, y: 8, width: 40, height: 40 };
+    const from = this.children.list.length;
     this.#firstPlayerToken.draw(
       this,
       this.#debugFirstPlayer ?? model.firstPlayerId,
@@ -4062,6 +4064,13 @@ export class BoardScene extends Phaser.Scene {
             rect ? [rect] : [],
           ),
     );
+    // The token lies on its hero, and goes with it while a motion has the card away.
+    const first = this.#debugFirstPlayer ?? model.firstPlayerId;
+    const holder =
+      first === model.perspectiveId
+        ? model.me.instanceId
+        : model.team.find((row) => row.playerId === first)?.identityInstanceId;
+    if (layout.looseCards && holder) ownArt(this.#frame, this, holder, from);
   }
 
   /**

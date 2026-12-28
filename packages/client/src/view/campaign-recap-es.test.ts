@@ -119,6 +119,15 @@ describe("the recap of every box", () => {
     expect(recapWordsEs("+1 headhunter defeated?")).toBe("+1 Cazarrecompensas derrotado");
   });
 
+  it("each box's own pool copy, which the Dossier shows, has its Spanish", () => {
+    const copies = Object.keys(CAMPAIGNS).flatMap((id) => Object.values(storyFor(id)?.poolCopy ?? {}));
+    expect(copies.length).toBeGreaterThan(0);
+    const words = copies
+      .flatMap((copy) => [copy.destination, copy.source, copy.stillInPlayFor ?? copy.source])
+      .map((text) => text.replaceAll("{firstPlayer}", "Spectrum"));
+    expect(words.filter((text) => recapWordsEs(text) === text)).toEqual([]);
+  });
+
   it.each(BOXES)("%s: the Dossier's log has the same Spanish", async (_name, seed) => {
     const log = await dossierLogOf(seed);
     const ours = [

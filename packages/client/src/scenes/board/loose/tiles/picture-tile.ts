@@ -6,7 +6,7 @@
 
 import { ownArt } from "../../card-lift.js";
 import type { InstanceId } from "@mc/engine";
-import { statHue, surface } from "../../../../tokens.js";
+import { accent, statHue, surface } from "../../../../tokens.js";
 import { fillCardShape } from "../../../../ui/card-frame.js";
 import { pipLabel, type CharacterPanel } from "../../../../view/board-model.js";
 import { consequentialMarks } from "../../../../view/combat-badges.js";
@@ -44,6 +44,8 @@ export interface PictureTileOptions {
   readonly host?: InstanceId;
   readonly lead?: NonNullable<PlateFacts["lead"]>;
   readonly notes?: readonly string[];
+  /** Its count loses the game: a red stripe down its side. */
+  readonly losing?: boolean;
 }
 
 export function drawPictureTile(
@@ -97,6 +99,7 @@ export function drawPictureTile(
 
   const idleUse = usable && controller.selection.kind === "idle";
   drawTileGround(ctx, rect, id, panel.art, dim, { hero, usable: idleUse, shadeFrom: plan.name.rect.y });
+  if (options.losing) scene.add.graphics().fillStyle(accent.heroRed.hex, dim).fillRect(rect.x, rect.y, 5, rect.height);
   drawTileName(scene, plan.name, panel.name, hero, dim);
   if (plan.bar) drawHealthBar(ctx, plan.bar, panel, dim);
   plan.stats.forEach((at, index) => {

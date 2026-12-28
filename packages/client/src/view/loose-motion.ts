@@ -41,7 +41,7 @@ export interface MotionCard {
 
 export type MotionTone = "damage" | "threat";
 
-/** How long a "Defeated" floats over its card (`BoardMotion.drawBeats`). */
+/** How long a beat such as "Defeated" floats over its card (`BoardMotion.drawBeats`). */
 export const DEFEATED_BEAT_MS = motion.damageMs * 2.4;
 
 /** An attacker is home upright this long before it tilts and dims (attack JSON: home at 1,970, exhausted at 2,039). */
@@ -513,20 +513,14 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     flown.add(event.instanceId);
   }
 
-  // A campaign box's cards follow the blow that set them off; their copies stand in until each lands.
-  const campaign = planCampaignMotion(input.campaign ?? [], releaseAt, LOOSE_MOTION_CAP_MS);
-  // "My turn!" is said once the last villain's "Defeated" is over, never on top of it.
-  const myTurn = campaign.acts.find((act) => act.kind === "stamp" && act.word === "myTurn");
-  const late =
-    myTurn?.kind === "stamp" && events.some((event) => event.type === "characterDefeated")
-      ? Math.max(0, releaseAt + DEFEATED_BEAT_MS - myTurn.start)
-      : 0;
-  out.push(
-    ...campaign.acts.map((act) =>
-      act === myTurn && act.kind === "stamp" ? { ...act, start: act.start + late, end: act.end + late } : act,
-    ),
-  );
-  cues.push(...campaign.cues.map((cue) => (cue.name === "word-stamp" ? { ...cue, at: cue.at + late } : cue)));
+  // A campaign box's cards follow the blow that set them off; their copies stand in until each lands. "My turn!"
+  // waits for the last villain's "Defeated" to be over: the end of the burst that says it, else of the floating word.
+  const fallen = events.flatMap((event) => (event.type === "characterDefeated" ? [event.instanceId] : []));
+  const said = out.flatMap((act) => (act.kind === "burst" && fallen.includes(act.target) ? [act.end] : []));
+  const quiet = said.length > 0 ? Math.max(...said) : fallen.length > 0 ? releaseAt + DEFEATED_BEAT_MS : 0;
+  const campaign = planCampaignMotion(input.campaign ?? [], releaseAt, LOOSE_MOTION_CAP_MS, quiet);
+  out.push(...campaign.acts);
+  cues.push(...campaign.cues);
   for (const id of campaign.flown) flown.add(id);
   for (const { target, text, at, tone = "damage" } of campaign.bursts) {
     // A card this command hit already bursts with its own number.

@@ -19,11 +19,13 @@ import type { EncounterDeckId, InstanceId, PlayerId, TeamId } from "./ids.js";
 import {
   activeEncounterDeckId,
   areaOfCard,
+  areaOfPlayer,
   encounterDeckArea,
   getPlayer,
   nextClockwisePlayer,
   playerCardOwnerOf,
   playerOrder,
+  sameGameArea,
   villainOf,
 } from "./query.js";
 import type { GameState, PlayerState } from "./state.js";
@@ -182,6 +184,17 @@ export function firstPlayerOfCard(state: GameState, id: InstanceId): PlayerId {
 export function firstPlayerOfPlayersSide(state: GameState, playerId: PlayerId): PlayerId {
   if (!state.teams) return state.firstPlayerId;
   return teamFirstPlayerOf(state, teamOf(state, playerId));
+}
+
+/**
+ * The first player `playerId`'s cards can reach: `firstPlayerOfPlayersSide`, or null while that player is in another
+ * separate game area (The Once and Future Kang insert, "Playing With Separate Game Areas": "Cards and components in one
+ * game area cannot affect another game area"). An area has no first player of its own: the one token keeps passing in
+ * turn order (docs/phase7-wave2.md §3.1).
+ */
+export function firstPlayerInReachOf(state: GameState, playerId: PlayerId): PlayerId | null {
+  const first = firstPlayerOfPlayersSide(state, playerId);
+  return sameGameArea(areaOfPlayer(state, playerId), areaOfPlayer(state, first)) ? first : null;
 }
 
 /**

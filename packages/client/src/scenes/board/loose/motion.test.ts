@@ -521,9 +521,18 @@ describe("a second deck's card in flight", () => {
     );
     motion.render(frame);
     play(clock, motion, 1);
+    expect([...motion.airborne()]).toEqual(["spell"]);
     // Just off the box, whose centre is (65, 95): not mid-table, where the card is held up.
     const near = made.filter((each) => Math.hypot(each.state.x - 65, each.state.y - 95) < 10);
     expect(near.some((each) => each.state.visible)).toBe(true);
+    // As it lands the table is drawn again, so what counts it (the Gauntlet's sockets) takes it up.
+    const redraw = vi.fn<() => void>();
+    motion.redraw = redraw;
+    play(clock, motion, 1400);
+    expect(redraw).not.toHaveBeenCalled();
+    play(clock, motion, 1520);
+    expect(redraw).toHaveBeenCalledTimes(1);
+    expect([...motion.airborne()]).toEqual([]);
   });
 
   it("lifts a side's own card off the painting while it turns, and puts it back however the motion ends", () => {

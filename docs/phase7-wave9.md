@@ -1146,7 +1146,8 @@ no reset; a "+X hit points" attachment and the reset (§4.1 Q3).
    then the Adaptoid's When Defeated (1 more counter from an environment).
 6. Baron Zemo A1, the three Board Members at 2, 2 and 0 secret counters: the first player removes 3 from among them
    (§3.27), hit points 12. With only 2 counters in play: both removed.
-7. Hostage Situation in play ("M.O.D.O.K. cannot take damage"): an attack deals 0 and nothing resets.
+7. Hostage Situation in play ("M.O.D.O.K. cannot take damage"): a basic or damage-only attack cannot target him (RRG
+   v1.8 "Target", p. 43; FFG, March 19, 2026); an attack with another effect deals 0 and nothing resets.
 
 ### 3.6 All-purpose counters: any type, retyped by the card they land on, a uses card emptied by a move
 

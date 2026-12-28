@@ -12,9 +12,9 @@ import {
   each,
   encounterSetAside,
   engage,
+  engagesFirstPlayer,
   eventTarget,
   exists,
-  firstPlayer,
   forEachPlayer,
   forcedInterrupt,
   host,
@@ -51,7 +51,7 @@ import {
  *
  * - **Crisis of Infinite Deadpools (44037)**: "you" reveals the minion, then the side scheme (text order); the rest of
  *   the set-aside set is shuffled into the encounter deck; Crisis is removed from the game.
- * - **Dreadpool (44038)**: "Dreadpool engages the first player" is an interrupt as he enters play, so it also holds
+ * - **Dreadpool (44038)**: "Dreadpool engages the first player" is constant (`engagesFirstPlayer`), so it also holds
  *   when he is revealed by the player who defeated him (When Defeated deals him facedown to that player). Defeated by
  *   no player (an encounter effect), nobody is dealt him and he is discarded.
  * - **Anti-Regeneration Ray (44040)**: the forced interrupt is heard for the attached character's own attacks, whichever
@@ -87,7 +87,7 @@ export const DREADPOOL: AbilityRegistry = defineAbilities({
   ),
 
   // Dreadpool
-  "44038.dreadpool-constant": forcedInterrupt(on.entersPlay("self"), engage(self, firstPlayer)),
+  "44038.dreadpool-constant": constant(engagesFirstPlayer()),
   "44038.when-defeated": whenDefeated(dealAsEncounterCard(self, defeatingPlayer)),
 
   // Dreadful Deeds (starting threat 2 is data)

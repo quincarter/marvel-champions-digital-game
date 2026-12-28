@@ -2173,6 +2173,20 @@ Each is implemented the way stated, or not at all, and named here rather than de
     is no valid target, so it is never offered. Caught Off Guard surges when its choice finds nothing
     (`choiceFoundNothing`). Tested in `packages/cards/src/wave4/permanent-forms.test.ts`.
 
+26. **A minion that "engages the first player" (Garm, Black Swan, Dreadpool, the Prelates): who does it engage?**
+    `engagesFirstPlayer`; found 2026-12-28 analyzing the Mad Titan's Shadow campaign.
+    - **Settled by the authority order:** revealed by another player, it engages the first player and never the revealer
+      (RRG 1.8 "Engage", p. 18: "Unless otherwise specified by the minion or by the effect that put the minion into
+      play …"). It moves when the token passes (FFG on Black Swan and Garm, `docs/rulings/rrg-1-0-to-1-4/
+      10-expansion-card-questions-part-2.md`). While Kang's players are in separate game areas it stays with, or on
+      entering play engages, the player in its own area, until that area holds the first player (Kang insert, "Playing
+      With Separate Game Areas"; FFG, March 6, 2025, on Azazel: "ignore that instruction").
+    - **Owner decision 2026-12-28 (A), no official source:** an effect puts it into play "engaged with" another player (Space Stone,
+      Defender of the Nine Realms). No source says which instruction wins. Implemented as: it engages that player for a
+      moment, so "after a minion engages you" answers it, then engages the first player, by analogy with FFG on "Get
+      Over Here!" and Garm (`35-mad-titans-shadow.md`), where Garm was already in play. Not chosen: the first
+      player at once. Tests: `engine/src/first-player-control.test.ts`, `game-areas.test.ts`.
+
 ## 5. What this asks of the other agents
 
 - **`card-data-pipeline`** (after §1 lands):

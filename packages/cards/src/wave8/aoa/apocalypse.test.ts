@@ -255,6 +255,17 @@ describe("The Age of Apocalypse: target threat and Setup", () => {
   });
 });
 
+describe("a Prelate engages the first player", () => {
+  it.each(PRELATE_CODES)("%s engages player 2 once the first player token passes to them", (code) => {
+    const s = setupGame({ players: 2 });
+    const held = prelatesInPlay(s)[0]!;
+    const start = patchInstance(s, held, { cardId: code as never });
+    expect(inst(start, held).engagedWith).toBe(P1);
+    const passed = drive({ ...start, firstPlayerId: P2 }, { type: "endTurn", playerId: P1 });
+    expect(inst(passed.state, held).engagedWith).toBe(P2);
+  });
+});
+
 describe("the side scheme chain (45104a, 45104b, 45105a)", () => {
   /** A scheme with 2 threat is thwarted in one go by the hero's basic thwart. */
   const thwartOut = (s: GameState, scheme: InstanceId, player = P1) => {

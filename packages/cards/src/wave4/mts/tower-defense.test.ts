@@ -2,12 +2,12 @@
  * Tower Defense (docs/phase7-wave4.md §2.2, §3.2-§3.5, §3.23): Proxima Midnight, Corvus Glaive, Under Siege / The
  * Armies of Thanos, Focused Defense, Avengers Tower, and the Tower Defense encounter set's own modulars.
  *
- * Every registered ref (identical stages share one factory function, `proximaForcedInterrupt`/`corvusForcedInterrupt`/
+ * Every registered ref (identical stages share one factory function, `proximaForcedInterrupt`/`corvusForcedResponse`/
  * `protectedWhileOtherHasHp` in `tower-defense.ts`, exercised here on whichever stage each seed's game reaches):
  * 21092.proxima-midnight-forced-interrupt, 21092.proxima-midnight-constant, 21093.proxima-midnight-forced-interrupt,
  * 21093.proxima-midnight-constant, 21094.proxima-midnight-forced-interrupt, 21094.proxima-midnight-constant,
- * 21095.corvus-glaive-forced-interrupt, 21095.corvus-glaive-constant, 21096.corvus-glaive-forced-interrupt,
- * 21096.corvus-glaive-constant, 21097.corvus-glaive-forced-interrupt, 21097.corvus-glaive-constant, 21098a.setup,
+ * 21095.corvus-glaive-forced-response, 21095.corvus-glaive-constant, 21096.corvus-glaive-forced-response,
+ * 21096.corvus-glaive-constant, 21097.corvus-glaive-forced-response, 21097.corvus-glaive-constant, 21098a.setup,
  * 21098b.under-siege-constant, 21098b.under-siege-forced-interrupt, 21099a.when-revealed,
  * 21099b.the-armies-of-thanos-constant, 21099b.the-armies-of-thanos-forced-interrupt, 21100a.avengers-tower-constant,
  * 21100a.avengers-tower-forced-response, 21100b.when-revealed, 21100b.avengers-tower-forced-response,
@@ -304,10 +304,10 @@ describe("villains (§3.3 mutual protection; Forced Interrupts)", () => {
     expect(inst(after, tower).damage).toBe(beforeDamage + 1);
   });
 
-  it("21095.corvus-glaive-forced-interrupt: after his undefended attack, damage equals the discarded card's boost icons exactly", () => {
+  it("21095.corvus-glaive-forced-response: after his undefended attack, damage equals the discarded card's boost icons exactly", () => {
     // Round 2: one round transition puts Proxima active (round 1), a second swaps back to Corvus (round 2), so his
     // own scheduled activation is what this ref reacts to. Stack: his own boost draw (0 icons), the card his own
-    // Forced Interrupt discards ("21105" Direct Assault, printed 2 boost icons), then a harmless filler for the
+    // Forced Response discards ("21105" Direct Assault, printed 2 boost icons), then a harmless filler for the
     // per-player dealt card.
     const round1 = endRound(start());
     if (round1.outcome) return;

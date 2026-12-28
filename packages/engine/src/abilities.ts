@@ -2514,6 +2514,15 @@ export type RuleSpec =
    */
   | { readonly kind: "controlledByFirstPlayer"; readonly target: TargetQuery; readonly while?: Predicate }
   /**
+   * "Garm engages the first player." (`mts` 21143): this minion enters play engaged with the first player whoever
+   * reveals it, and engages the new one whenever the first player changes. FFG (Alex, docs/rulings/rrg-1-0-to-1-4/
+   * 10-expansion-card-questions-part-2.md, Black Swan and Garm): "constant abilities; both of them will be constantly
+   * checking who the first player is, and are intended to move when the first player marker does." Always about the
+   * card that prints it. Applied as it enters play (`minionEngagesWhom`) and between frames
+   * (`applyFirstPlayerEngagement`): one another player was told to engage goes back once that engagement is answered.
+   */
+  | { readonly kind: "engagesFirstPlayer" }
+  /**
    * "While White Queen is engaged with you, you are confused." (`mut_gen` 32056); "While Telepathic Restraint is
    * attached to your identity, you are stunned." (32059). A continuous rule, applied between frames (docs/phase7-
    * wave6.md §3.9): each matching character in play holding fewer `status` cards than it may (`statusCapacity`: steady
