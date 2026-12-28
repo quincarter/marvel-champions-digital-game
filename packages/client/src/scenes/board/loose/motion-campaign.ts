@@ -5,7 +5,7 @@
 import Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import { t } from "../../../i18n/translate.js";
-import { signal } from "../../../tokens.js";
+import { accent, signal } from "../../../tokens.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import type { CampaignAct } from "../../../view/loose-campaign-motion.js";
 import type { CampaignWord } from "../../../view/loose-campaign-table.js";
@@ -44,6 +44,7 @@ const WORDS: Record<
   { readonly key: Parameters<typeof t>[0]; readonly tint: number; readonly tilt?: number }
 > = {
   free: { key: "motion.word.free", tint: signal.heal.hex },
+  myTurn: { key: "motion.word.myTurn", tint: accent.heroRed.hex },
   dong: { key: "motion.word.dong", tint: GOLD },
   click: { key: "motion.word.click", tint: 0x4a4a55 },
   up: { key: "motion.word.up", tint: signal.heal.hex },
@@ -102,6 +103,8 @@ export function drawCampaign(draw: CampaignDraw, act: Exclude<CampaignAct, { kin
       return leave(draw, act);
     case "wheel":
       return wheel(draw, act);
+    case "activate":
+      return activate(draw, act);
     case "tick":
       return tick(draw, act);
     case "goesOff":
@@ -183,6 +186,48 @@ function arrive(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "arrive" }
       ?.setVisible(on && !front)
       .setPosition(p.x, p.y)
       .setScale(s * across, s);
+  });
+}
+
+/** How the next villain comes to the active place, and the old one into its own, as drawn (ms of the act). */
+const ACTIVATE = { grow: 460, popFrom: 60, fade: 300 };
+
+function activate(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "activate" }>): void {
+  if (draw.still) return;
+  const to = draw.now(act.card);
+  const from = draw.was(act.card);
+  if (to && from) {
+    // Where every villain keeps its own place (Face-off), it only comes up to full strength.
+    const stays = Math.abs(from.height - to.height) < 2 && Math.abs(from.x - to.x) < 2 && Math.abs(from.y - to.y) < 2;
+    const gap = draw.slot(act.card, to).setVisible(false);
+    const card = draw.card(act.card, to, "after");
+    const a = centerOf(from);
+    const b = centerOf(to);
+    draw.place((now) => {
+      const on = now >= draw.from && now < act.start + ACTIVATE.grow;
+      const p = RISE(span(now, act.start, act.start + ACTIVATE.grow));
+      const at = between(a, b, p);
+      gap.setVisible(on);
+      card
+        .setVisible(on)
+        .setPosition(at.x, at.y)
+        .setScale(lerp(from.height / to.height, 1, p))
+        .setAlpha(stays ? lerp(0.6, 1, span(now, act.start, act.start + ACTIVATE.fade)) : 1);
+    });
+  }
+  const tile = draw.now(act.old);
+  // A villain beaten as it lost the counter has no place to settle into.
+  if (!tile || !draw.was(act.old) || !isCard(tile)) return;
+  const gap = draw.slot(act.old, tile).setVisible(false);
+  const old = draw.card(act.old, tile, "after");
+  draw.place((now) => {
+    const on = now >= draw.from && now < act.end;
+    const p = RISE(span(now, act.start + ACTIVATE.popFrom, act.end));
+    gap.setVisible(on);
+    old
+      .setVisible(on)
+      .setScale(lerp(1.6, 1, p))
+      .setAlpha(p);
   });
 }
 

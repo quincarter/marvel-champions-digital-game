@@ -47,6 +47,8 @@ export type CampaignChange =
       readonly stamps: readonly { readonly on: InstanceId; readonly word: CampaignWord }[];
     }
   | { readonly kind: "freed"; readonly card: InstanceId; readonly from: InstanceId }
+  /** Another villain took the active counter; `old` had it. */
+  | { readonly kind: "activated"; readonly card: InstanceId; readonly old: InstanceId }
   | { readonly kind: "lock"; readonly card: InstanceId }
   | { readonly kind: "cell"; readonly cell: InstanceId; readonly card: InstanceId }
   | {
@@ -119,6 +121,10 @@ export function campaignChanges(
       ...(from?.kind === "dealtEncounter" ? { dealtTo: from.playerId } : {}),
     });
   }
+
+  // A villain that was not on the table (a new one coming in) is not one taking over from another.
+  if (before.activeVillainId !== after.activeVillainId && was.has(after.activeVillainId))
+    changes.push({ kind: "activated", card: after.activeVillainId, old: before.activeVillainId });
 
   const ticked: InstanceId[] = [];
   const off: InstanceId[] = [];

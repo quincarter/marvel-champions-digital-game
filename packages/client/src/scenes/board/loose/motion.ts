@@ -799,6 +799,7 @@ export class LooseMotion {
       const ids = [act.card];
       if (act.kind === "arrive" && typeof act.from === "object" && "under" in act.from) ids.push(act.from.under);
       if (act.kind === "glide") ids.push(act.from);
+      if (act.kind === "activate") ids.push(act.old);
       for (const id of ids) {
         const rect =
           frame.handTurns.get(id)?.rect ??

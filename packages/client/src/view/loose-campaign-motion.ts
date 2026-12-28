@@ -29,6 +29,14 @@ export type CampaignAct =
   | { readonly kind: "leave"; readonly card: InstanceId; readonly start: number; readonly end: number }
   /** The wheel that picks a show, spinning down; `card` is the wheel's own. */
   | { readonly kind: "wheel"; readonly card: InstanceId; readonly start: number; readonly end: number }
+  /** The next villain grows out of its place into the active one's, and `old` settles into a place of its own. */
+  | {
+      readonly kind: "activate";
+      readonly card: InstanceId;
+      readonly old: InstanceId;
+      readonly start: number;
+      readonly end: number;
+    }
   /** A counter comes off: the card gives a small kick. */
   | { readonly kind: "tick"; readonly card: InstanceId; readonly start: number; readonly end: number }
   /** A card whose last counter came off is held up large and goes off. */
@@ -96,6 +104,7 @@ const LENGTH: Record<CampaignChange["kind"], number> = {
   lock: 1000,
   cell: 2440,
   flip: 1420,
+  activated: 1300,
   fills: 1650,
   marker: 1820,
   called: 1800,
@@ -171,6 +180,11 @@ export function planCampaignMotion(changes: readonly CampaignChange[], startAt: 
         stamp(change.card, "free", 1440);
         cue("card-lands", 1500);
         cue("triumph", 1600);
+        break;
+      case "activated":
+        acts.push({ kind: "activate", card: change.card, old: change.old, start: at, end: at + 480 });
+        stamp(change.card, "myTurn", 300);
+        cue("word-stamp", 460);
         break;
       case "lock":
         stamp(change.card, "click", 0);

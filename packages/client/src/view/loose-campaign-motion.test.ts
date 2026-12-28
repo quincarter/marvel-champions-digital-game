@@ -453,3 +453,14 @@ it("turns a climber's place card over on its middle line and stamps as it opens"
     { kind: "stamp", card: "place", word: "up", start: 260, end: 1260 },
   ]);
 });
+
+it("grows the next active villain into its place, settles the old one and says whose turn it is", () => {
+  const card = "next" as InstanceId;
+  const old = "last" as InstanceId;
+  const plan = planCampaignMotion([{ kind: "activated", card, old }], 0, 10_000);
+  expect(plan.acts).toEqual([
+    { kind: "activate", card, old, start: 0, end: 480 },
+    { kind: "stamp", card, word: "myTurn", start: 300, end: 1300 },
+  ]);
+  expect(plan.cues.map((cue) => cue.name)).toEqual(["word-stamp"]);
+});
