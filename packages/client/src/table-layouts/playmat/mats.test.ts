@@ -2,6 +2,7 @@ import type { PackManifest } from "@mc/content";
 import type Phaser from "phaser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { releasePackArt, resetPackArt, setPackArt } from "../../art/pack-art.js";
+import { GROUND } from "../../scenes/board/passing.js";
 import { matFor } from "./mat-art.js";
 import { drawMat, freeMats, type MatDescription } from "./mats.js";
 
@@ -47,6 +48,7 @@ class FakeWorker {
 interface FakeImage {
   texture: string;
   visible: boolean;
+  ground: boolean;
   destroy(): void;
   alive: boolean;
 }
@@ -88,6 +90,11 @@ function fakeScene() {
       setPosition: () => made,
       setCrop: () => made,
       setAlpha: () => made,
+      ground: false,
+      setData(key: string, value: boolean) {
+        if (key === GROUND) made.ground = value;
+        return made;
+      },
       once: (_event: string, then: () => void) => onDestroy.push(then),
       destroy() {
         made.alive = false;
@@ -115,7 +122,8 @@ function fakeScene() {
     clear(from = 0): void {
       for (const made of images.splice(from)) made.destroy();
     },
-    shown: (): string | undefined => images.filter((made) => made.visible).at(-1)?.texture,
+    /** The print on screen, marked as ground so that what stands on the table finds room on it. */
+    shown: (): string | undefined => images.filter((made) => made.visible && made.ground).at(-1)?.texture,
   };
 }
 

@@ -1,11 +1,11 @@
 import { type Page } from "@playwright/test";
-import { focusRect, isSceneUp, settle, waitFor, zoneRect } from "../../helpers.js";
-import { answerChoice, declineMulligans, gameFacts, openApp, startGame, type Rect } from "../../wave6-helpers-b.js";
+import { isSceneUp, settle, waitFor, zoneRect } from "../../helpers.js";
+import { answerChoice, declineMulligans, gameFacts, openApp, startGame } from "../../wave6-helpers-b.js";
 import { keepLayoutIn } from "../layout-helpers.js";
 
 export { focusedKey, rectOf, walkTo } from "../layout-helpers.js";
 
-export { cast, centre, expectOnScreen } from "../shared.js";
+export { cardRect, cast, centre, expectOnScreen } from "../shared.js";
 
 export const LAYOUT = "playmat";
 
@@ -13,7 +13,8 @@ export const HERO_DECK = "core-spider-man-justice";
 
 /** The tables a pad plays on: the project's own size, and couch mode's short ones (a 1080p TV at 200%, and at 300%). */
 export const PAD_SIZES = [null, { width: 960, height: 540 }, { width: 889, height: 500 }] as const;
-export const sizeName = (size: (typeof PAD_SIZES)[number]) => (size ? ` at ${size.width}x${size.height}` : "");
+export const sizeName = (size: { readonly width: number; readonly height: number } | null) =>
+  size ? ` at ${size.width}x${size.height}` : "";
 
 /** Every visit opens with this layout already chosen in Settings, whatever else the app has saved there. */
 export const keepLayout = (page: Page) => keepLayoutIn(page, LAYOUT);
@@ -59,7 +60,3 @@ export const hoverShown = (page: Page) =>
   page.evaluate(() =>
     (window as unknown as { __mcBoardDebug: { hoverShown(): string | null } }).__mcBoardDebug.hoverShown(),
   );
-
-export async function cardRect(page: Page, id: string): Promise<Rect> {
-  return waitFor(() => focusRect(page, `card:${id}`), `the card ${id} on the table`);
-}
