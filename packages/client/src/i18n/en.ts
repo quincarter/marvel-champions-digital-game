@@ -6143,6 +6143,8 @@ export const en = {
   "handPick.owed": "Discard at least {count}",
   "handPick.handSize": "hand size {count}",
   "handPick.ready": "that is enough to go on",
+  "handPick.pick": "Pick",
+  "handPick.pickCount": "Pick {count}",
   "handPick.picked": "{picked} of {max} picked",
   "handPick.full": "take one back to pick another",
   "handPick.total": "printed cost {total} of {atMost}",

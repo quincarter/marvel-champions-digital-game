@@ -51,6 +51,12 @@ export function heldBlockedOf(
   return blocked;
 }
 
+/** The hand's commit button says what it does, as the end-of-turn discard's does: the verb, then how many are picked. */
+export function heldConfirmLabelOf(kind: HeldKind, picked: number): string {
+  if (kind === "cards") return picked > 0 ? t("handPick.pickCount", { count: picked }) : t("handPick.pick");
+  return picked > 0 ? t("handPick.discardCount", { count: picked }) : t("handPick.discard");
+}
+
 /** The count lines of a cost's or an effect's pick: what is still owed or how many are picked, and each limit. */
 export function heldPickLinesOf(
   choice: Counted & Pick<PendingChoice, "options">,

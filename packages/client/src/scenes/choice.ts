@@ -52,7 +52,7 @@ import type { ShortcutId } from "../view/input-shortcuts.js";
 import { costDamageWarningOf } from "../view/cost-damage-warning.js";
 import { choiceSheetNoteOf } from "../view/choice-sheet-notes.js";
 import { spendQuestionOf } from "../view/spend-question.js";
-import { heldBlockedOf, heldKindOf, heldPickLinesOf, withinTotal } from "../view/held-pick.js";
+import { heldBlockedOf, heldConfirmLabelOf, heldKindOf, heldPickLinesOf, withinTotal } from "../view/held-pick.js";
 import { handQuestionOf, tableQuestionOf } from "../view/table-question.js";
 import type { HandLift } from "./setup-table/held-hand.js";
 import { answeredCardNamesOf } from "../view/trigger-answered-card.js";
@@ -2323,12 +2323,7 @@ export class ChoiceOverlay extends Phaser.Scene {
             ),
             source: source ? this.#heldSourceOf(game, source) : null,
             confirm: {
-              label:
-                kind === "cards"
-                  ? commitLabelOf(choice)
-                  : this.#selected.length > 0
-                    ? t("handPick.discardCount", { count: this.#selected.length })
-                    : t("handPick.discard"),
+              label: heldConfirmLabelOf(kind!, this.#selected.length),
               enabled: this.#selected.length > 0 && this.#canCommit(choice),
               onClick: () => void (answers() && this.#confirm()),
             },

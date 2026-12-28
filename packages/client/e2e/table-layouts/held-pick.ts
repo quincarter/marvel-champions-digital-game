@@ -5,6 +5,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import { focusRect, hasText, settle, trackPageErrors, waitFor } from "../helpers.js";
+import { installPad, PAD, padTap, padWake } from "../pad-e2e-helpers.js";
 import { gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
 import { cardRect, centre, expectOnScreen, finger } from "./shared.js";
 
@@ -31,6 +32,10 @@ const stop = (page: Page, key: string) =>
     const hook = window as unknown as { __mcChoiceDebug: { allRects(): [string, Rect | null][] } };
     return hook.__mcChoiceDebug.allRects().find(([each]) => each === name)?.[1] ?? null;
   }, key);
+const focusedOf = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as { __mcChoiceDebug: { focusKey(): string | null } }).__mcChoiceDebug.focusKey(),
+  );
 const picked = (page: Page) =>
   page.evaluate(() => (window as unknown as { __mcChoiceDebug: { selected(): string[] } }).__mcChoiceDebug.selected());
 /** A press on the strip of a card that no neighbor covers. */
@@ -77,7 +82,8 @@ function cardsAt(layout: Layout, { width, height }: { width: number; height: num
     const other = hand.find((id) => !offered.includes(id))!;
     expect(await hasText(page, "CAN'T PICK"), "why it cannot be picked, in words").toBe(true);
     expect(await focusRect(page, "handBack"), "the way back, where the engine allows it").not.toBeNull();
-    expect(await stop(page, "confirm"), "Confirm waits for a pick").toBeNull();
+    expect(await stop(page, "confirm"), "the commit button waits for a pick").toBeNull();
+    expect(await hasText(page, "1 more to pick"), "what is missing").toBe(true);
     await shot(page, layout.name, "cards");
 
     await press(page, other);
@@ -87,6 +93,7 @@ function cardsAt(layout: Layout, { width, height }: { width: number; height: num
     // One pick only: the next press takes its place.
     await press(page, offered[1]!);
     expect(await picked(page)).toEqual([offered[1]]);
+    expect(await hasText(page, "Pick 1"), "the button says what it does").toBe(true);
     await shot(page, layout.name, "cards-picked");
     expect(await handOf(page), "nothing moves before Confirm").toEqual(hand);
     const confirm = centre((await stop(page, "confirm"))!);
@@ -116,7 +123,7 @@ function costAt(layout: Layout, { width, height }: { width: number; height: numb
     expect(await handOf(page), "nothing goes before Discard").toEqual(hand);
     const confirm = centre((await stop(page, "confirm"))!);
     await page.mouse.click(confirm.x, confirm.y);
-    // The Response may be offered again: the suit has no limit.
+    // The dev game lists the suit both in the play area and on its host, so its Response is offered a second time.
     await waitFor(async () => (await pending(page)) !== "chooseCostCards", "the cost paid");
     expect(await discardOf(page)).toContain(hand[0]);
     expect(errors).toEqual([]);
@@ -194,10 +201,22 @@ export function heldPickTests(layout: Layout): void {
     await page.mouse.move(2, 2);
 
     const offered = await offeredOf(page);
-    const focused = () =>
-      page.evaluate(() =>
-        (window as unknown as { __mcChoiceDebug: { focusKey(): string | null } }).__mcChoiceDebug.focusKey(),
-      );
+    // A card that cannot be picked can still be read under the mouse.
+    const greyed = (await handOf(page)).find((id) => !offered.includes(id))!;
+    const over = await cardRect(page, greyed);
+    await page.mouse.move(over.x + over.width / 2, over.y + over.height / 3);
+    await waitFor(
+      () =>
+        page.evaluate(
+          (id) =>
+            (window as unknown as { __mcBoardDebug: { hoverShown(): string | null } }).__mcBoardDebug.hoverShown() ===
+            id,
+          greyed,
+        ),
+      "the greyed card shown large",
+    );
+    await page.mouse.move(2, 2);
+    const focused = () => focusedOf(page);
     // The first press lands on a card to pick, not on the card asking.
     await page.keyboard.press("ArrowRight");
     await settle(page);
@@ -213,6 +232,64 @@ export function heldPickTests(layout: Layout): void {
     await page.keyboard.press("Escape");
     await waitFor(async () => (await pending(page)) === null, "the play taken back");
     expect(await handOf(page)).toEqual(expect.arrayContaining(offered));
+    expect(errors).toEqual([]);
+  });
+
+  test("a pad picks the cost and sends it", async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await installPad(page);
+    await layout.keep(page);
+    await open(page, "cost");
+    const hand = await handOf(page);
+    await padWake(page);
+    await padTap(page, PAD.right);
+    await settle(page);
+    const card = (await focusedOf(page))!.slice("option:".length);
+    expect(hand, "the ring on a card of the hand").toContain(card);
+    await padTap(page, PAD.a);
+    await ready(page);
+    expect(await picked(page)).toEqual([card]);
+    /** Down to the answers, then along them to the one that sends. */
+    for (const [button, there] of [
+      [PAD.down, (at: string | null) => at === "confirm" || at === "decline"],
+      [PAD.left, (at: string | null) => at === "confirm"],
+    ] as const)
+      for (let i = 0; i < 12 && !there(await focusedOf(page)); i++) {
+        await padTap(page, button);
+        await settle(page);
+      }
+    expect(await focusedOf(page), "the commit button with the ring").toBe("confirm");
+    await padTap(page, PAD.a);
+    await waitFor(async () => (await pending(page)) !== "chooseCostCards", "the cost paid");
+    expect(await discardOf(page)).toContain(card);
+    expect(errors).toEqual([]);
+  });
+
+  test("the card paid with flies from the held hand to the discard pile", async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await layout.keep(page);
+    await open(page, "cost");
+    const card = (await handOf(page))[0]!;
+    await press(page, card);
+    const confirm = centre((await stop(page, "confirm"))!);
+    await page.mouse.click(confirm.x, confirm.y);
+    const flying = await waitFor(
+      () =>
+        page.evaluate(() => {
+          const hook = window as unknown as {
+            __mcBoardDebug: {
+              looseMotion(): { running: boolean; plan: { acts: Record<string, unknown>[] } | null };
+            };
+          };
+          const motion = hook.__mcBoardDebug.looseMotion();
+          return motion.running ? motion.plan!.acts : null;
+        }),
+      "the card in the air",
+    );
+    expect(flying).toContainEqual(expect.objectContaining({ kind: "throw", card, from: "hand", pile: "p1" }));
     expect(errors).toEqual([]);
   });
 }

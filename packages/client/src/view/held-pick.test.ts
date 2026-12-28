@@ -1,6 +1,6 @@
 import type { InstanceId, PendingChoice } from "@mc/engine";
 import { describe, expect, it } from "vitest";
-import { heldBlockedOf, heldKindOf, heldPickLinesOf, withinTotal } from "./held-pick.js";
+import { heldBlockedOf, heldConfirmLabelOf, heldKindOf, heldPickLinesOf, withinTotal } from "./held-pick.js";
 
 const id = (value: string): InstanceId => value as InstanceId;
 const hand = ["a", "b", "c", "d"].map(id);
@@ -36,6 +36,14 @@ describe("the questions a hand held large takes", () => {
     const cost = { kind: "chooseCostCards", instanceId: id("s"), abilityId: "x" as never, slot: "discard" } as const;
     expect(heldKindOf({ ...cost, mode: "discardFromHand" })).toBe("cost");
     expect(heldKindOf({ ...cost, mode: "exhaust" })).toBeNull();
+  });
+});
+
+describe("what the commit button says", () => {
+  it("names what it does, with how many are picked", () => {
+    expect([heldConfirmLabelOf("cards", 0), heldConfirmLabelOf("cards", 2)]).toEqual(["Pick", "Pick 2"]);
+    expect([heldConfirmLabelOf("cost", 0), heldConfirmLabelOf("cost", 1)]).toEqual(["Discard", "Discard 1"]);
+    expect(heldConfirmLabelOf("discard", 3)).toBe("Discard 3");
   });
 });
 
