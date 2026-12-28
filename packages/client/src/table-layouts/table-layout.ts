@@ -124,6 +124,11 @@ export interface TableLayout {
    */
   enter?(scene: Phaser.Scene, layout: BoardLayout, parts: TableParts): TableEntrance;
   /**
+   * How a teammate's table opens, once it is drawn in place of yours; ended and timed as `enter` is. Never called with
+   * reduced motion. Left out: it is simply there.
+   */
+  opensPeek?(table: PeekedTable): TableEntrance;
+  /**
    * With `setTable`, a game is set up on this layout's own table (where it also lays loose cards) and not on the setup
    * screen. `prepare` brings in whatever the ground needs first, so `drawGround` then draws it at once.
    */
@@ -139,6 +144,14 @@ export interface TableLayout {
    * still be on screen until the redraw.
    */
   leave?(): void;
+}
+
+/** A teammate's table just drawn, and `picture`: what was shown before it, to lay over it or leave hidden. */
+export interface PeekedTable {
+  readonly scene: Phaser.Scene;
+  readonly layout: BoardLayout;
+  readonly parts: TableParts;
+  readonly picture: HTMLCanvasElement;
 }
 
 /**

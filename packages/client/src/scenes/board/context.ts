@@ -439,6 +439,8 @@ export interface BoardDrawContext {
   dealtCaptionOf(ids: readonly InstanceId[]): string;
   /** Opens a card. `siblings` is the list ◂ ▸ steps through; without it, the hand when the card is in it. */
   inspect(id: InstanceId, siblings?: readonly InstanceId[]): void;
+  /** `open` shows a teammate's table: in with the layout's own wipe or slide. */
+  opensTeammate(open: () => void): void;
   /** A group heading or tile of the loose cards' play area was pressed: every card in play, large. */
   openPlaySheet?(group: PlayGroup): void;
   /** The group opened out, and where. */

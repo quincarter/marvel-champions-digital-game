@@ -8,7 +8,7 @@ import { SIDE_ART, slideKeyOf } from "../../scenes/board/slide-tag.js";
 import type { BoardLayout } from "../../view/layout.js";
 import { bezier } from "../../view/setup-timeline.js";
 import { cardGroups } from "../card-groups.js";
-import type { TableEntrance, TablePart, TableParts } from "../table-layout.js";
+import type { PeekedTable, TableEntrance, TablePart, TableParts } from "../table-layout.js";
 
 export interface Move {
   readonly part: TablePart;
@@ -128,9 +128,15 @@ function tracksOf(layout: BoardLayout, parts: TableParts): Track[] {
   return tracks;
 }
 
-export function enterFaceOff(scene: Phaser.Scene, layout: BoardLayout, parts: TableParts): TableEntrance {
-  let running = tracksOf(layout, parts);
-  const sound = landingSound("sides-slide-in", SIDES_MS);
+/** Plays `tracks` over `durationMs`; what comes back ends it at once with everything in place. */
+function play(
+  scene: Phaser.Scene,
+  parts: TableParts,
+  tracks: Track[],
+  durationMs: number,
+  sound?: ReturnType<typeof landingSound>,
+): TableEntrance {
+  let running = tracks;
   const at = (ms: number): void => {
     running = running.filter((track) => track.object.active && track.object[track.field] === track.set);
     for (const track of running) {
@@ -150,22 +156,44 @@ export function enterFaceOff(scene: Phaser.Scene, layout: BoardLayout, parts: Ta
   const end = (): void => {
     for (const mark of marks.splice(0)) if (mark.active) mark.visible = true;
     clock.remove();
-    sound.end();
-    at(ENTRANCE_MS);
+    sound?.end();
+    at(durationMs);
     running = [];
   };
   at(0);
-  sound.at(0);
+  sound?.at(0);
   const clock = scene.tweens.addCounter({
     from: 0,
-    to: ENTRANCE_MS,
-    duration: ENTRANCE_MS,
+    to: durationMs,
+    duration: durationMs,
     onUpdate: (tween) => {
-      const ms = tween.getValue() ?? ENTRANCE_MS;
-      sound.at(ms);
+      const ms = tween.getValue() ?? durationMs;
+      sound?.at(ms);
       at(ms);
     },
     onComplete: end,
   });
-  return Object.assign(end, { durationMs: ENTRANCE_MS });
+  return Object.assign(end, { durationMs });
+}
+
+export function enterFaceOff(scene: Phaser.Scene, layout: BoardLayout, parts: TableParts): TableEntrance {
+  return play(scene, parts, tracksOf(layout, parts), ENTRANCE_MS, landingSound("sides-slide-in", SIDES_MS));
+}
+
+/** A teammate's table: their side, cards and piles slide in a little from the right as they fade in. */
+export const PEEK = { durationMs: 280, dx: 24, alpha: 0.3 } as const;
+const PEEKED: readonly TablePart[] = ["me", "playArea", "myPiles", "hand"];
+
+export function peekFaceOff({ scene, parts, picture }: PeekedTable): TableEntrance {
+  // Theirs comes in on the table itself, with nothing over it.
+  picture.style.display = "none";
+  const time = { startMs: 0, durationMs: PEEK.durationMs, ease: soft };
+  const tracks = PEEKED.flatMap((part) => (parts.get(part) ?? []) as Drawn[])
+    // A tap zone never moves.
+    .filter((object) => object.type !== "Zone")
+    .flatMap((object) => [
+      ...track(object, "x", (x) => x + PEEK.dx, time),
+      ...track(object, "alpha", (alpha) => alpha * PEEK.alpha, time),
+    ]);
+  return play(scene, parts, tracks, PEEK.durationMs);
 }

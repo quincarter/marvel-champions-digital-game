@@ -13,6 +13,7 @@ import { BLANK, RETRY_MS, drawMatBase } from "./mat-bare.js";
 import { mirrorVillainMat, schemeSideOf } from "./mat-side.js";
 import { phoneZones } from "./phone-zones.js";
 import { matRects, tallZones, wideZones } from "./playmat-zones.js";
+import { peekMat } from "./mat-peek.js";
 
 const isPhone = (formFactor: FormFactor): boolean => formFactor === "phone" || formFactor === "phoneLandscape";
 
@@ -106,6 +107,7 @@ export const playmatLayout = (loadGround: () => Promise<Ground> = () => import("
       // Not to be had (offline, never fetched): the bare mats stand, and the next draw asks again.
       ground ??= await loadGround().catch(() => null);
     },
+    opensPeek: peekMat,
     setTable: (scene, layout, drawn) => ground?.rollMats?.(scene, layout, drawn) ?? { durationMs: 0, pose: () => {} },
   };
 };

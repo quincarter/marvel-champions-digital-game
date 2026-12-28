@@ -2124,7 +2124,7 @@ export function drawSeatView(ctx: BoardDrawContext, chip: Rect, playerId: Player
   const home = store.state.peekSeat !== null && store.state.perspectiveId === playerId;
   const look = (): void => {
     if (home) store.endSeatPeek();
-    else store.peekAtSeat(playerId);
+    else ctx.opensTeammate(() => store.peekAtSeat(playerId));
   };
   const button = new McButton(ctx.scene, {
     kind: home ? "primary" : "secondary",

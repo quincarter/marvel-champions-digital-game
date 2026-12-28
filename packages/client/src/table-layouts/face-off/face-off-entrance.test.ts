@@ -3,7 +3,7 @@ import type Phaser from "phaser";
 import type { BoardLayout, Rect, TableSide } from "../../view/layout.js";
 import type { TablePart } from "../table-layout.js";
 import { nameForSlide, SIDE_ART } from "../../scenes/board/slide-tag.js";
-import { CARDS, ENTRANCE_MS, enterFaceOff, faceOffMoves } from "./face-off-entrance.js";
+import { CARDS, ENTRANCE_MS, enterFaceOff, faceOffMoves, PEEK, peekFaceOff } from "./face-off-entrance.js";
 
 const hush = vi.fn();
 const playAnimationSound = vi.fn((_sound: string) => hush);
@@ -127,6 +127,26 @@ it("fades the writing on a side and the buttons in once the sides have stopped",
   expect([name.alpha, button.alpha]).toEqual([0, 0]);
   step(690);
   expect([art.x, name.alpha, button.alpha]).toEqual([10, 1, 1]);
+});
+
+it("slides a teammate's side in from a little to the right, with the old picture out of the way", () => {
+  const card = { type: "Image", x: 100, y: 20, alpha: 1, active: true };
+  const picture = { style: { display: "" } };
+  let step = (_ms: number): void => {};
+  const scene = {
+    tweens: {
+      addCounter: (config: { onUpdate: (tween: { getValue: () => number }) => void }) => {
+        step = (ms) => config.onUpdate({ getValue: () => ms });
+        return { remove: () => {} };
+      },
+    },
+  } as unknown as Phaser.Scene;
+  const parts = new Map([["playArea", [card] as unknown as Phaser.GameObjects.GameObject[]]] as const);
+  const table = { scene, layout, parts, picture: picture as unknown as HTMLCanvasElement };
+  expect(peekFaceOff(table).durationMs).toBe(280);
+  expect([card.x, card.alpha, picture.style.display]).toEqual([124, 0.3, "none"]);
+  step(PEEK.durationMs);
+  expect([card.x, card.alpha]).toEqual([100, 1]);
 });
 
 it("puts everything in place at once when it is cut short", () => {

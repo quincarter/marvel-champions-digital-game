@@ -24,7 +24,7 @@ import { FOLD_HEIGHT, STRIP_SPACE } from "../../view/scenario-strip.js";
 import { replayStrip } from "../../view/replay-transport-model.js";
 import type { PlacedZones, PlaceInput, TableLayout } from "../table-layout.js";
 import { edgeRoom, faceCard, footPeek, sideCard } from "./face-off-card.js";
-import { enterFaceOff } from "./face-off-entrance.js";
+import { enterFaceOff, peekFaceOff } from "./face-off-entrance.js";
 import { drawFaceOffField } from "./face-off-field.js";
 import { villainRowOf, villainRows } from "./face-off-groups.js";
 import { roomToOpen, villainPlaceOf } from "../../view/stack-state.js";
@@ -89,6 +89,7 @@ export const faceOffLayout: TableLayout = {
   drawGround: drawFaceOffField,
   setTable: setFaceOffField,
   enter: enterFaceOff,
+  opensPeek: peekFaceOff,
   narrowest: SLIM_UNDER,
   // Neither side is below the other here, so there is no villain's half to cover.
   villainPhase: (formFactor, short) =>
