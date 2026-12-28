@@ -1,0 +1,47 @@
+/** The new tables' game log (#659) on a phone: a finger scrolls it without pressing anything, and a tap goes back. */
+import { expect, test } from "@playwright/test";
+import { settle, trackPageErrors, waitFor } from "../../helpers.js";
+import { gameFacts } from "../../wave6-helpers-b.js";
+import { centre, expectOnScreen, finger } from "../shared.js";
+import { openLog, playToThirdTurn, tableLog } from "../table-log.js";
+import { LAYOUT } from "./helpers.js";
+
+test("a swipe lifted over undo or a filter presses nothing, a tap does, upright and on its side", async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors = trackPageErrors(page);
+  await playToThirdTurn(page, LAYOUT);
+  await openLog(page, true);
+  const log = tableLog(page);
+  const { swipe, tap } = await finger(page);
+  const commands = () => gameFacts<number>(page, "(s) => s.commandTrail.length");
+  const at = async (selector: string) => centre((await log.locator(selector).last().boundingBox())!);
+
+  const before = await commands();
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 860, height: 360 },
+  ]) {
+    await page.setViewportSize(size);
+    await settle(page);
+    await log.evaluate((element) => (element as HTMLElement & { jumpToLatest(): void }).jumpToLatest());
+    await settle(page);
+    for (const selector of [".close", ".filter", ".undo"])
+      expectOnScreen(page, (await log.locator(selector).last().boundingBox())!, selector);
+    const undo = await at(".undo");
+    await swipe({ x: undo.x, y: undo.y - 120 }, undo, 15);
+    const filter = await at('[data-stop="filter:cards"]');
+    await swipe({ x: filter.x, y: filter.y + 120 }, filter, 15);
+    await settle(page);
+    expect(await commands()).toBe(before);
+    await expect(log.locator('[data-stop="filter:all"]')).toHaveAttribute("aria-pressed", "true");
+    await tap(await at('[data-stop="filter:cards"]'));
+    await expect(log.locator('[data-stop="filter:cards"]')).toHaveAttribute("aria-pressed", "true");
+    await tap(await at('[data-stop="filter:all"]'));
+    await expect(log.locator('[data-stop="filter:all"]')).toHaveAttribute("aria-pressed", "true");
+  }
+
+  await settle(page);
+  await tap(await at(".undo"));
+  await waitFor(async () => ((await commands()) < before ? true : null), "the move taken back");
+  expect(errors).toEqual([]);
+});
