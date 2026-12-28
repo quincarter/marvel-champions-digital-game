@@ -6,7 +6,7 @@
  * the player isn't entitled to see.
  */
 
-import { activeEncounterDeck, activeVillain, cardOf, keywordsOf } from "@mc/engine";
+import { activeAbilityRefs, activeEncounterDeck, activeVillain, cardOf, keywordsOf } from "@mc/engine";
 import { cardTextDisplay } from "./card-text-display.js";
 import { beforeAll, describe, expect, test } from "vitest";
 import { CORE_DEPS } from "@mc/cards";
@@ -57,6 +57,9 @@ function asLeader(game: GameState): GameState {
   } as unknown as GameState;
 }
 
+const isDefense = (ref: { readonly id: string }): boolean =>
+  CORE_DEPS.abilities[ref.id as keyof typeof CORE_DEPS.abilities]?.label?.includes("defense") === true;
+
 describe("inspectModel", () => {
   test("a villain's type line says VILLAIN, a leader's says LEADER", () => {
     const id = activeVillain(state).instanceId;
@@ -85,6 +88,23 @@ describe("inspectModel", () => {
     const card = state.cardPool[state.instances[withText!.instanceId]!.cardId]!;
     // `current`, not `printed`: the errata'd wording is what the game plays by.
     expect(withText!.rulesText).toBe("text" in card ? cardTextDisplay(card.text.current) : "");
+  });
+
+  test("says a defense card is closed by another player's defense, while a decision is open", () => {
+    const mine = Object.values(state.instances).filter((instance) => instance.ownerId === me);
+    const defense = mine.find((i) => activeAbilityRefs(state, i.instanceId, CORE_DEPS).some(isDefense))!.instanceId;
+    const other = mine.find((i) => !activeAbilityRefs(state, i.instanceId, CORE_DEPS).some(isDefense))!.instanceId;
+    // Another player has resolved a "(defense)" ability during the enemy attack in progress.
+    const attack = { kind: "event", event: { kind: "enemyAttack" }, slots: {}, defenseLabeledBy: "p2" };
+    const during = {
+      ...state,
+      players: state.players.map((p) => (p.playerId === me ? { ...p, hand: [defense, other] } : p)),
+      stack: [attack],
+    } as unknown as GameState;
+    const choice = { kind: "choice", choice: {} } as unknown as LegalActions;
+    const message = (id: InstanceId) => inspectModel(during, id, choice, me, CORE_DEPS).status.message;
+    expect(message(defense)).toBe("another player already used a defense card for this attack");
+    expect(message(other)).toBe("A decision is open — answer it first.");
   });
 
   test("names the set and collector number from the content, never invented", () => {

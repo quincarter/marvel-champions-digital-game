@@ -263,11 +263,49 @@ export class BoardMotion {
   /** A threat meter counting tween in progress, by scheme. */
   #threatTicks = new Map<InstanceId, { readonly tick: ThreatTick; readonly startedAt: number }>();
 
+  /** When what waits for a card's hit is set to start. */
+  #due: number | null = null;
+
   constructor(scene: Phaser.Scene) {
     this.#scene = scene;
     this.#loss = new LossCalloutStrip(scene);
     this.#tables = new TableChangeMotion(scene);
     this.loose = new LooseMotion(scene, () => this.#settle());
+    this.loose.release = () => this.#startWaiting();
+    this.loose.unplayed = () => this.#dropStarted();
+  }
+
+  /**
+   * What the last command set to show at its card's hit starts now: the card's clock runs behind the scene's when
+   * frames are long.
+   */
+  #startWaiting(): void {
+    const from = this.#due;
+    if (from === null) return;
+    const now = this.#scene.time.now;
+    this.#due = now;
+    this.#restamp(from, now);
+  }
+
+  /** Cut short with the new table already built and these started but never shown: they are not to play. */
+  #dropStarted(): void {
+    const from = this.#due;
+    if (from === null) return;
+    this.#restamp(from, Number.POSITIVE_INFINITY);
+    this.#travels = this.#travels.filter((entry) => entry.startedAt < from);
+  }
+
+  #restamp(from: number, to: number): void {
+    const move = <T extends { readonly startedAt: number }>(entry: T): T =>
+      entry.startedAt === from ? { ...entry, startedAt: to } : entry;
+    this.#beats = this.#beats.map(move);
+    for (const map of [this.#hpTicks, this.#threatTicks, this.#exhaustMotions, this.#statusClearFlashes])
+      for (const [id, entry] of map as Map<InstanceId, { readonly startedAt: number }>)
+        map.set(id, move(entry) as never);
+    for (const [id, startedAt] of this.#defeatFlashes) if (startedAt === from) this.#defeatFlashes.set(id, to);
+    for (const [id, list] of this.#statusGhosts) this.#statusGhosts.set(id, list.map(move));
+    for (const byStatus of this.#statusStamps.values())
+      for (const [status, startedAt] of byStatus) if (startedAt === from) byStatus.set(status, to);
   }
 
   /**
@@ -769,6 +807,7 @@ export class BoardMotion {
     const plan = game ? this.loose.land(events, game, loose) : null;
     // What a card in motion changes is shown when it hits.
     const now = landedAt + (plan?.releaseAt ?? 0);
+    this.#due = plan && plan.releaseAt > 0 ? now : null;
     if (game) this.#loss.land(events, game);
     if (game) this.#tables.land(events, game);
     this.#beats = beatsFrom(untold)
