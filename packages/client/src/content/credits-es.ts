@@ -325,7 +325,7 @@ export const CREDITS_ES: Readonly<Record<string, CreditTextEs>> = {
   },
   "stat-resource-icons": {
     shownIn:
-      "Los atributos modificados y los recursos de las cartas de la mano, en las nuevas disposiciones de la mesa",
+      "Los atributos modificados, las insignias de atributos y los recursos de las cartas de la mano, en las nuevas disposiciones de la mesa",
     credit:
       "Los símbolos de atributos, sus números y las fichas de recursos, dibujados por bluefireF5ran (github.com/bluefireF5ran) a partir de medidas de las cartas impresas.",
     notice: "Marvel Champions pertenece a Fantasy Flight Games. Ilustraciones y personajes (c) Marvel.",
