@@ -224,12 +224,13 @@ export function cannotBeDealtDamage(
 }
 
 /**
- * Whether no damage at all can reach this character right now: a "cannot take damage" (or "prevent all damage to")
- * rule with no exception and no limit on the source. Read only, for a table that says so on the card; nothing in the
- * rules reads it. "Cannot take damage except from [X]" and "from [X]" are false here.
+ * Whether no damage at all can reach this character right now: a "cannot take damage" rule with no exception and no
+ * limit on the source. Read only, for a table that says so on the card; nothing in the rules reads it. "Cannot take
+ * damage except from [X]" and "from [X]" are false here, and so is "prevent all damage", which unpreventable damage
+ * passes.
  */
 export function cannotBeHurtAtAll(state: GameState, deps: EngineDeps, targetId: InstanceId): boolean {
-  const blocked = activeRules(state, deps, "cannotTakeDamage").some(
+  return activeRules(state, deps, "cannotTakeDamage").some(
     ({ rule, context }) =>
       !rule.fromSource &&
       !rule.exceptFromSource &&
@@ -237,12 +238,6 @@ export function cannotBeHurtAtAll(state: GameState, deps: EngineDeps, targetId: 
       !rule.exceptAttackCard &&
       !rule.exceptAttackKeyword &&
       matchesQuery(state, targetId, rule.target, context),
-  );
-  return (
-    blocked ||
-    activeRules(state, deps, "preventAllDamage").some(
-      ({ rule, context }) => !rule.consequential && matchesQuery(state, targetId, rule.target, context),
-    )
   );
 }
 

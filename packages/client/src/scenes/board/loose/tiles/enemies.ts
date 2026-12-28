@@ -59,8 +59,8 @@ export function drawTileEnemies(
     panel,
     paint: (rowCtx, at) => drawPictureTile(rowCtx, at, panel, options),
   });
-  const told = ({ panel, lead }: TilePanel, host?: InstanceId): Entry => ({
-    ...tile(panel, { lead, ...(host ? { host } : {}) }),
+  const told = ({ panel, lead, losing }: TilePanel, host?: InstanceId): Entry => ({
+    ...tile(panel, { lead, ...(losing ? { losing } : {}), ...(host ? { host } : {}) }),
     ...(host ? { host } : {}),
   });
 

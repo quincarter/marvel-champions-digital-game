@@ -43,6 +43,16 @@ describe("a character no damage can reach", () => {
     expect(villainIn(putIntoPlay(start, "50121").state).unhurtable).toBe(true);
   }, 60_000);
 
+  it("is not said under Abjuration, which prevents damage and is removed by attacking him", async () => {
+    const rhino = await startOf("rhino");
+    const villain = villainIn(rhino).instanceId;
+    const placed = putIntoPlay(rhino, "21082");
+    const state = changed(changed(placed.state, placed.id, { attachedTo: villain }), villain, {
+      attachments: [placed.id],
+    });
+    expect(villainIn(state).unhurtable).toBeUndefined();
+  }, 60_000);
+
   it("is not said for a block with an exception: Defeat the Hydra lets Hercules through", async () => {
     const start = await startOf("rhino");
     const minion = putIntoPlay(start, "01101");

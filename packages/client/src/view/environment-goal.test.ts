@@ -39,6 +39,16 @@ describe("what an environment counts toward", () => {
     });
   }, 60_000);
 
+  it("Pursued by the Past says nothing of the flip, which turns on whose nemesis minion is in play", async () => {
+    const { state, id } = putIntoPlay(await startOf("rhino"), "45075a");
+    expect(goalOf(changed(state, id, { counters: { pursuit: 2 } }), id)).toEqual({
+      name: "pursuit",
+      count: 2,
+      max: 4,
+      outcome: null,
+    });
+  }, 60_000);
+
   it("a Holding Cell runs down the locks it entered play with", async () => {
     const state = await startOf("modok");
     // One of the four cells, drawn at random.
