@@ -53,6 +53,9 @@ export interface BurstReply {
 
 /** Reading a scan's pixels back and searching them both take milliseconds, so a worker does it where there is one. */
 let worker: Worker | null | undefined;
+/** How long the worker may say nothing while asked before its scans are read here instead (`picture-bake-client.ts`). */
+export const BURST_WORKER_TIMEOUT_MS = 4000;
+let silence: ReturnType<typeof setTimeout> | undefined;
 let nextId = 1;
 const asked = new Map<number, Asked>();
 /** Called once when every scan asked about is answered, and only if one reads differently from what was drawn. */
@@ -63,15 +66,33 @@ function answer(id: number, found: FoundBursts | null): void {
   const ask = asked.get(id);
   if (!ask) return;
   asked.delete(id);
-  const read = found ?? readHere(ask.source, ask.kind);
-  ask.kinds.set(ask.kind, read);
-  differs ||= JSON.stringify(lastRead.get(ask.name)) !== JSON.stringify(read);
-  lastRead.set(ask.name, read);
+  // A scan dropped while it waited has an empty canvas by now, and says nothing about the next copy of it.
+  if (!found && !ask.source.width) ask.kinds.set(ask.kind, {});
+  else {
+    const read = found ?? readHere(ask.source, ask.kind);
+    ask.kinds.set(ask.kind, read);
+    differs ||= JSON.stringify(lastRead.get(ask.name)) !== JSON.stringify(read);
+    lastRead.set(ask.name, read);
+  }
   if (asked.size > 0) return;
   const ready = differs ? whenRead : null;
   whenRead = null;
   differs = false;
   ready?.();
+}
+
+/** Starts the wait for the worker's next answer again, or ends it when nothing is asked. */
+function awaitWorker(): void {
+  clearTimeout(silence);
+  silence = asked.size > 0 ? setTimeout(retireWorker, BURST_WORKER_TIMEOUT_MS) : undefined;
+}
+
+/** The worker did not start, broke or went silent: what it was asked is read here, and so is every later scan. */
+function retireWorker(): void {
+  worker?.terminate();
+  worker = null;
+  for (const id of [...asked.keys()]) answer(id, null);
+  awaitWorker();
 }
 
 function burstWorker(): Worker | null {
@@ -88,13 +109,11 @@ function burstWorker(): Worker | null {
       type: "module",
       name: "mc-printed-bursts",
     });
-    made.onmessage = (event: MessageEvent<BurstReply>) => answer(event.data.id, event.data.found);
-    // It did not start, or broke: what it was asked is read here, and so is every later scan.
-    made.onerror = () => {
-      worker = null;
-      made.terminate();
-      for (const id of [...asked.keys()]) answer(id, null);
+    made.onmessage = (event: MessageEvent<BurstReply>) => {
+      answer(event.data.id, event.data.found);
+      awaitWorker();
     };
+    made.onerror = retireWorker;
     worker = made;
   } catch {
     worker = null;
@@ -130,6 +149,7 @@ export function printedBurstsOf(
   const id = nextId++;
   const name = nameOf(texture, kind);
   asked.set(id, { kind, source, kinds, name });
+  if (asked.size === 1) awaitWorker();
   createImageBitmap(source).then(
     // The worker may have broken meanwhile: then this one has been answered already.
     (scan) => (asked.has(id) ? reading.postMessage({ id, kind, scan } satisfies BurstRequest, [scan]) : scan.close()),

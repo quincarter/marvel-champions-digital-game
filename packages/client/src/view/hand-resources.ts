@@ -7,10 +7,10 @@ import type { AnyCard, ResourceIconType } from "@mc/content";
 import type { EngineDeps, ValueSpec } from "@mc/engine";
 import type { Rect } from "./layout.js";
 
-const ASPECTS = ["aggression", "basic", "justice", "leadership", "protection"] as const;
+const ASPECTS = ["aggression", "basic", "justice", "leadership", "pool", "protection"] as const;
 
-/** What doubling waits for: a card of an aspect, 'Pool's own health, or anything else the card's text names. */
-export type DoublingFor = (typeof ASPECTS)[number] | "pool" | "other";
+/** What doubling waits for: a card of an aspect ('Pool's own health too), or anything else the card's text names. */
+export type DoublingFor = (typeof ASPECTS)[number] | "other";
 
 /**
  * What the card's own text doubles its resources for, when `made`, all it makes now, does not have that in it yet.

@@ -33,6 +33,7 @@ export function drawHandResources(
     const image = addStatIcon(scene, frame);
     image.setPosition(at.x, at.y).setScale(at.width / image.width);
   };
+  // Its colour is a shortcut: the card's own text says what it waits for, here and in Inspect.
   if (plan.doubling && doublingFor) place(`double/${doublingFor}-x2`, plan.doubling);
   for (const { icon, at, count } of plan.tiles) {
     place(`resource/${icon}`, at);

@@ -82,8 +82,8 @@ export function readBurstPixels(
   const down = scan.height / READ_HEIGHT;
   reader.imageSmoothingQuality = "high";
   reader.clearRect(0, 0, width, height);
-  reader.drawImage(scan, x * across, y * down, width * across, height * down, 0, 0, width, height);
   try {
+    reader.drawImage(scan, x * across, y * down, width * across, height * down, 0, 0, width, height);
     return reader.getImageData(0, 0, width, height).data;
   } catch {
     return null;
