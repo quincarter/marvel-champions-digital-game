@@ -5,21 +5,25 @@
  */
 
 import { drawArt } from "../../../art/card-art.js";
-import { t } from "../../../i18n/translate.js";
 import { accent, signal, surface, typeRole } from "../../../tokens.js";
 import { fillCardShape, paintLooseCard, strokeCardShape } from "../../../ui/card-frame.js";
 import { fitWrapped, label } from "../../../ui/widgets.js";
 import type { BoardModel, EnvironmentPanel } from "../../../view/board-model.js";
 import { fitsGoalTile, goalTileRoom } from "../../../view/goal-tiles.js";
-import { shownCounterName } from "../../../view/grid-space-name.js";
+import { goalCount, goalOutcomeWords } from "../../../view/goal-words.js";
 import type { Rect } from "../../../view/layout.js";
 import type { BoardDrawContext } from "../context.js";
 import { looseDimAlpha, sharedEdge } from "../selection.js";
 import { environmentTitle } from "../zones.js";
 import { ComicBar } from "./comic-bar.js";
 import { drawCardMarks } from "./marks.js";
+import { drawTilePlate } from "./tiles/tile-parts.js";
 
 const BAR_HEIGHT = 18;
+/** Below this a count down has no room for its unit beside "left". */
+const NARROW_BAR = 120;
+/** The plate at the head that says what happens at the goal. */
+const OUTCOME = { width: 76, height: 14 } as const;
 const TWO_LINES = 38;
 
 /** Draws the goal tiles in their part of the schemes' `rect` and returns what is left for the schemes. */
@@ -39,12 +43,6 @@ export function takeGoalTiles(ctx: BoardDrawContext, rect: Rect, model: BoardMod
 export const withoutGoalTiles = (model: BoardModel, tiled: ReadonlySet<string>): BoardModel =>
   tiled.size === 0 ? model : { ...model, environments: model.environments.filter((e) => !tiled.has(e.instanceId)) };
 
-function goalWord(name: string): string {
-  if (name === "damage") return t("board.goal.damageWord");
-  if (name === "threat") return t("board.threatWord").toLowerCase();
-  return shownCounterName(name);
-}
-
 function drawGoalTile(ctx: BoardDrawContext, rect: Rect, environment: EnvironmentPanel): void {
   const { scene, controller } = ctx;
   const id = environment.instanceId;
@@ -59,15 +57,28 @@ function drawGoalTile(ctx: BoardDrawContext, rect: Rect, environment: Environmen
   const usable = controller.selection.kind === "idle" && controller.abilityLine(id) !== null;
   const bar = { x: rect.x + 6, y: rect.y + rect.height - BAR_HEIGHT - 3, width: rect.width - 12, height: BAR_HEIGHT };
   // ▶ says it has an ability to use, beside the outline.
-  drawName(ctx, rect, bar.y, `${usable ? "▶ " : ""}${environmentTitle(ctx, environment)}`, dim);
-  const fill = goal.name === "damage" ? accent.heroRed.hex : signal.caution.hex;
+  const head = goalOutcomeWords(goal) ? rect.y + OUTCOME.height + 2 : rect.y;
+  drawName(
+    ctx,
+    { ...rect, y: head, height: rect.y + rect.height - head },
+    bar.y,
+    `${usable ? "▶ " : ""}${environmentTitle(ctx, environment)}`,
+    dim,
+  );
+  const lose = goal.outcome === "loss";
+  const fill = lose ? accent.heroRed.hex : signal.caution.hex;
   new ComicBar(scene, bar, { fill, alpha: dim, edge: { color: surface.ink.hex, width: 2 } }).show({
     now: goal.count,
     max: goal.max,
-    number: `${goal.count}`,
-    rest: ` / ${goal.max}`,
-    word: goalWord(goal.name),
+    ...goalCount(goal, bar.width < NARROW_BAR),
   });
+  if (lose) scene.add.graphics().fillStyle(accent.heroRed.hex, dim).fillRect(rect.x, rect.y, 5, rect.height);
+  const outcome = goalOutcomeWords(goal);
+  if (outcome) {
+    const width = Math.min(OUTCOME.width, rect.width - 8);
+    const at = { x: rect.x + rect.width - width - 4, y: rect.y + 2, width, height: OUTCOME.height };
+    drawTilePlate(scene, at, outcome, lose ? "danger" : "note", dim);
+  }
   if (usable) strokeCardShape(scene.add.graphics().lineStyle(2.5, signal.caution.hex, 1), rect);
   drawCardMarks(ctx, rect, id);
   ctx.makeTapTarget(rect, id, () => controller.onCharacterTap(id));

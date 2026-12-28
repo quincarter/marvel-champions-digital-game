@@ -1,4 +1,8 @@
-/** A main scheme whose coming threat would finish it: the number is the one its bar's stripes show. Pure. */
+/**
+ * A main scheme whose coming threat would finish it: the number is the one its bar's stripes show. It covers villain
+ * phase step one only (the per round threat, with its acceleration tokens and icons), not what a scheming villain,
+ * minion or encounter card adds after it. Pure.
+ */
 
 import type { SchemePanel } from "./board-model.js";
 
