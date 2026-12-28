@@ -419,8 +419,10 @@ export function appendEvents(
     });
   }
 
-  // Only the lines kept are made, and their card names found: a resumed game folds its whole history here.
-  const dropped = Math.max(0, log.lines.length + fresh.length - limit);
+  // Only the lines kept are made, and their card names found: a resumed game folds its whole history here. The log at an
+  // earlier point has the lines before that point, older than the newest ones.
+  const until = (made: number): number => log.lines.length + made;
+  const dropped = Math.max(0, until(kept[0]?.at.made ?? fresh.length) - limit);
   const lines = log.lines.slice(Math.min(dropped, log.lines.length));
   fresh.forEach((line, i) => {
     if (log.lines.length + i < dropped) return;
@@ -457,14 +459,15 @@ export function appendEvents(
 
   const told = came.size > 0 ? lines.map((line) => withOutcome(line, came)) : lines;
   for (const { point, at } of kept) {
-    const count = Math.max(0, log.lines.length + at.made - dropped);
+    const end = until(at.made) - dropped;
+    const start = Math.max(0, end - limit);
     // An attack still under way there has not come to anything yet.
     const then = told
-      .slice(0, count)
-      .map((line, i) => ((cameAt.get(line.facts?.of ?? "") ?? -1) < point ? line : lines[i]!));
+      .slice(start, end)
+      .map((line, i) => ((cameAt.get(line.facts?.of ?? "") ?? -1) < point ? line : lines[start + i]!));
     keep({ lines: then, ...at.fields }, point);
   }
-  return { lines: told, ...soFar().fields };
+  return { lines: told.slice(Math.max(0, told.length - limit)), ...soFar().fields };
 }
 
 /**

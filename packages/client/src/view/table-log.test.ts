@@ -5,7 +5,7 @@ import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
 import type { LogFacts, LogRole, LogTerm } from "./log-facts.js";
-import { appendEvents, emptyLog, withSeedLine, type LogEntry, type LogState } from "./log-lines.js";
+import { appendEvents, emptyLog, plainLogLine, withSeedLine, type LogEntry, type LogState } from "./log-lines.js";
 import { logWithShownBeats } from "./log-dock.js";
 import { shownLine } from "./log-words.js";
 import { draftsOf, tableLogOf, undoLinesOf, type LogRow } from "./table-log.js";
@@ -297,6 +297,33 @@ describe("a line read from the events around it", () => {
       }),
     );
     expect(row?.text).toBe("Rhino hit The Break-In! instead of you");
+  });
+
+  it("lists an attack that took threat off a scheme under Threat, not Damage", () => {
+    const [villain, scheme] = [state.villains[0]!.instanceId, state.mainScheme.instanceId];
+    const attack = {
+      type: "attackResolved",
+      enemyInstanceId: villain,
+      targetInstanceId: state.players[0]!.identity.instanceId,
+      removesThreatFrom: scheme,
+      baseAtk: 2,
+      boostIcons: 0,
+      defenseReduction: 0,
+      damageDealt: 2,
+    };
+    expect(rowsOf(after(emptyLog(), attack))[0]?.kinds).toEqual(["threat"]);
+  });
+
+  it("keeps the picture of a status line the villain phase has shown", () => {
+    const held = withSeedLine(emptyLog(), 3);
+    const live = after(held, {
+      type: "statusGiven",
+      instanceId: state.villains[0]!.instanceId,
+      status: "tough",
+    });
+    const beat = { step: 2, text: plainLogLine(shownLine(live.lines.at(-1)!)).text };
+    const [row] = rowsOf(logWithShownBeats(held, 1, [beat], live)).slice(-1);
+    expect(row).toMatchObject({ picture: { cardId: "01094" }, tags: [{ status: "tough" }] });
   });
 
   it("says when threat was the only option left, and for which card", () => {

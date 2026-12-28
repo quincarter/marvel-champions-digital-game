@@ -6,8 +6,7 @@
  * says.
  */
 import type { BoardLayout, FormFactor, Rect } from "./layout.js";
-import type { LogState } from "./log-lines.js";
-import type { LogEntry } from "./log-lines.js";
+import { plainLogLine, type LogEntry, type LogState } from "./log-lines.js";
 import { linksByName, msg, shownLine, wordingKey, wordingNow } from "./log-words.js";
 import type { LogCardMention } from "./log-card-mentions.js";
 
@@ -123,7 +122,7 @@ export function logWithShownBeats(
   const coming = live ? live.lines.slice(live.lines.findIndex((line) => line.id === log.lines.at(-1)?.id) + 1) : [];
   let next = 0;
   const lineOf = (beat: ShownBeat): LogEntry | null => {
-    const at = coming.findIndex((line, index) => index >= next && shownLine(line).text === beat.text);
+    const at = coming.findIndex((line, index) => index >= next && plainLogLine(shownLine(line)).text === beat.text);
     if (at < 0) return null;
     next = at + 1;
     return coming[at]!;

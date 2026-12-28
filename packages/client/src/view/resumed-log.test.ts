@@ -10,6 +10,8 @@ import { NO_REFILL, trackRefill } from "./villain-end-of-turn.js";
 
 /** Moves tried, on the way through the first villain phase to the second turn. */
 const TRIES = 40;
+/** Fewer lines than the game writes, so the oldest are let go on the way. */
+const LIMIT = 8;
 
 it("keeps the log a reload finds at each command as a game played on has it", async () => {
   const storage = new MemoryGameStorage();
@@ -27,7 +29,7 @@ it("keeps the log a reload finds at each command as a game played on has it", as
   let refill = NO_REFILL;
   const record = (): void => {
     const { lastEvents, game } = store.state;
-    live.push(appendEvents(live.at(-1) ?? emptyLog(), lastEvents, game!, viewer, POOL_DEPS));
+    live.push(appendEvents(live.at(-1) ?? emptyLog(), lastEvents, game!, viewer, POOL_DEPS, LIMIT));
     refill = trackRefill(refill, lastEvents).tracker;
     refills.push(refill);
   };
@@ -48,6 +50,7 @@ it("keeps the log a reload finds at each command as a game played on has it", as
   }
   expect(store.state.game!.round).toBeGreaterThan(1);
   expect(store.state.game!.outcome).toBeFalsy();
+  expect(live.at(-1)!.nextId).toBeGreaterThan(2 * LIMIT);
 
   await host.flushed();
   const reloaded = new SessionStore(new LocalEngineHost(storage));
@@ -60,13 +63,13 @@ it("keeps the log a reload finds at each command as a game played on has it", as
   );
   expect(points.map(({ version }) => version)).toEqual(live.slice(1).map((_, version) => version));
   const kept = new Map<number, LogState>();
-  appendEvents(
+  const whole = appendEvents(
     emptyLog(),
     resumedHistory,
     game!,
     viewer,
     POOL_DEPS,
-    undefined,
+    LIMIT,
     undefined,
     undefined,
     points.map(({ start }) => start),
@@ -75,6 +78,7 @@ it("keeps the log a reload finds at each command as a game played on has it", as
   for (const { version, start } of points) {
     expect([version, kept.get(start)]).toEqual([version, live[version]]);
   }
+  expect(whole).toEqual(live.at(-1));
   // The refill counts from the first command, as the setup's draws are none of it.
   expect(points.slice(1).map((point) => point.refill)).toEqual(refills.slice(1, -1));
 });

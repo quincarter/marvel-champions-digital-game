@@ -246,7 +246,7 @@ export function factsOf(event: GameEvent, ctx: FactsContext): LogFacts {
         role: { is: "defense" },
       };
     case "attackResolved": {
-      if (event.removesThreatFrom !== undefined) return { ...base, ...pic(event.enemyInstanceId) };
+      if (event.removesThreatFrom !== undefined) return { ...base, kinds: ["threat"], ...pic(event.enemyInstanceId) };
       const hurt = event.damageTo ?? event.targetInstanceId;
       const enemy = card(event.enemyInstanceId);
       const you = mine(hurt);
