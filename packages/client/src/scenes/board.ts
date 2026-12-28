@@ -340,6 +340,7 @@ import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonObservation } from "../view/lesson-model.js";
 import { drawHand, HandScroll } from "./board/hand.js";
 import type { RowDrag } from "../view/hand-scroll.js";
+import { StackState } from "../view/stack-state.js";
 import { PlayAreaScroll, readyOutOfViewText } from "../view/play-area-row.js";
 import { LiveStatus } from "../dom/live-status.js";
 import {
@@ -856,6 +857,9 @@ export class BoardScene extends Phaser.Scene {
     (counts) => this.#readyStatus.say(readyOutOfViewText(counts)),
   );
   readonly #environmentScroll = new PlayAreaScroll(() => this.#draw());
+  readonly #stacks = new StackState(() => {
+    this.#scrollDirty = true;
+  });
   /** Every row of cards that scrolls sideways (`board/card-strip.ts`). */
   readonly #rowScrolls = [this.#playAreaScroll, this.#environmentScroll, this.#schemeScroll.across];
   /** The form cards' fan beside the play area (issue #308): where it is going, and how far the animation has got. */
@@ -3227,6 +3231,7 @@ export class BoardScene extends Phaser.Scene {
       focusedGreyed: greyedReader(this.#focusRegion === "board" ? this.#focus : null, this.#frame.greyedWhy),
       playAreaScroll: this.#playAreaScroll,
       environmentScroll: this.#environmentScroll,
+      stacks: this.#stacks,
       formFan: { open: this.#formFanOpen, t: this.#formFanT, setOpen: (open) => this.#setFormFan(open) },
       stepPlayAreaOrder: () => this.#stepPlayAreaOrder(),
       ...(layout.looseCards ? { openPlaySheet: (group: PlayGroup) => this.#openPlaySheet(group) } : {}),

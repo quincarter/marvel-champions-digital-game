@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Rect } from "./layout.js";
-import { backToFront, closedStack, openFan, stackLimits, Thumb, THUMB_STEP } from "./stack-fan.js";
+import { backToFront, closedStack, everyTile, openFan, stackLimits, Thumb, THUMB_STEP } from "./stack-fan.js";
 
 const area: Rect = { x: 13, y: 200, width: 230, height: 110 };
 const plain = stackLimits("plain", false);
@@ -14,15 +14,15 @@ describe("closedStack", () => {
         for (let front = 0; front < count; front++) {
           const cards = closedStack(area, count, front, limits)!;
           expect(cards.map((card) => card.front).indexOf(true)).toBe(front);
-          expect(cards[0]!.shown.x).toBe(area.x);
-          cards.slice(1).forEach((card, at) => expect(card.shown.x).toBe(right(cards[at]!.shown)));
-          expect(right(cards.at(-1)!.shown)).toBeLessThanOrEqual(right(area));
-          for (const card of cards) expect(card.shown.width).toBeGreaterThanOrEqual(limits.strip.least);
+          expect(cards[0]!.rect.x).toBe(area.x);
+          cards.slice(1).forEach((card, at) => expect(card.rect.x).toBeGreaterThanOrEqual(right(cards[at]!.rect)));
+          expect(right(cards.at(-1)!.rect)).toBeLessThanOrEqual(right(area));
+          for (const card of cards) expect(card.rect.width).toBeGreaterThanOrEqual(limits.strip.least - 2);
         }
   });
 
   it("keeps its width when another card comes forward, so its neighbours stay put", () => {
-    const widths = [0, 1, 2, 3].map((front) => right(closedStack(area, 4, front, plain)!.at(-1)!.shown));
+    const widths = [0, 1, 2, 3].map((front) => right(closedStack(area, 4, front, plain)!.at(-1)!.rect));
     expect(new Set(widths).size).toBe(1);
   });
 
@@ -30,6 +30,17 @@ describe("closedStack", () => {
     expect(closedStack({ ...area, width: 78 + 42 * 5 }, 6, 0, numbered)).not.toBeNull();
     expect(closedStack({ ...area, width: 78 + 42 * 5 - 1 }, 6, 0, numbered)).toBeNull();
   });
+});
+
+it("keeps every card of a group in sight where no stack fits", () => {
+  const place: Rect = { x: 200, y: 400, width: 190, height: 150 };
+  const tiles = everyTile(place, 7);
+  expect(tiles).toHaveLength(7);
+  for (const tile of tiles) {
+    expect(right(tile)).toBeLessThanOrEqual(right(place));
+    expect(tile.y + tile.height).toBeLessThanOrEqual(place.y + place.height);
+    expect(tile.width).toBeGreaterThan(40);
+  }
 });
 
 describe("openFan", () => {

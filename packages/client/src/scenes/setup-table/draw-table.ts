@@ -5,6 +5,7 @@
  */
 
 import type Phaser from "phaser";
+import { StackState } from "../../view/stack-state.js";
 import type { GameState, InstanceId, PlayerId } from "@mc/engine";
 import type { CardArt } from "../../art/card-art.js";
 import { gameCardsById, gameDeps, gameScenarios } from "../../content/game-deps.js";
@@ -96,6 +97,7 @@ export function tableTools(scene: Phaser.Scene, redraw: () => void, inspect: (id
     schemeScroll: new SchemeScrollState(),
     playAreaScroll: new PlayAreaScroll(redraw),
     environmentScroll: new PlayAreaScroll(redraw),
+    stacks: new StackState(() => {}),
     playAreaShuffle: new PlayAreaShuffle(),
     handShuffle: new PlayAreaShuffle(),
     motion: new BoardMotion(scene),

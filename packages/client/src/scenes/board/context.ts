@@ -32,6 +32,7 @@ import type { LargeSchemeShape } from "../../view/scheme-list-layout.js";
 import type { ThreatMeterStyle } from "../../settings.js";
 import type { CharacterPanel, SchemePanel } from "../../view/board-model.js";
 import type { RowDrag } from "../../view/hand-scroll.js";
+import type { StackState } from "../../view/stack-state.js";
 import type { PlayAreaScroll } from "../../view/play-area-row.js";
 import type { BoardMotion } from "./motion.js";
 import type { TeamUpRole } from "../../view/team-up-model.js";
@@ -329,6 +330,8 @@ export interface BoardDrawContext {
   readonly playAreaScroll: PlayAreaScroll;
   /** The phone's environment strip, when it scrolls sideways (issue #1310); kept across draws like the play area's. */
   readonly environmentScroll: PlayAreaScroll;
+  /** Which card is in front of each stack of a loose-cards table; kept across draws. */
+  readonly stacks: StackState;
   /** Whether the form cards beside the play area are fanned out, and how far the animation has got (issue #308). */
   readonly formFan: FormFan;
   /** Called when the schemes column or the play area row scrolls without a redraw, so rings that follow its cards move with them. */

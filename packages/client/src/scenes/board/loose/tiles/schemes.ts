@@ -1,7 +1,7 @@
 /**
  * The schemes of a table of picture tiles: the main scheme wide, the side schemes in a row under it, small enough that
- * four stand on a phone, or after it in the same row (`across`). A row with more than fit scrolls. The scenario's own
- * strip keeps its place at the foot, or at the row's end.
+ * four stand on a phone, or after it in the same row (`across`). More than fit fold into a stack, or a row that scrolls
+ * while one of them is to be picked. The scenario's own strip keeps its place at the foot, or at the row's end.
  */
 
 import type { BoardModel, SchemePanel } from "../../../../view/board-model.js";
@@ -12,6 +12,7 @@ import type { BoardDrawContext } from "../../context.js";
 import { drawStripAcross } from "../../schemes.js";
 import { drawScenarioStrip, foldedChips } from "../scenario-strip.js";
 import { paintSchemeTile } from "../scheme-tile.js";
+import { drawStack } from "../stacks.js";
 import { stripItems } from "../../../../view/loose-strip-items.js";
 
 export function drawTileSchemes(
@@ -50,5 +51,12 @@ function drawTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across:
     });
   if (layout.together) return strip(rect, [...mains, ...sides], layout.together.slots);
   mains.forEach((scheme, index) => paintSchemeTile(ctx, layout.mains.slots[index]!, scheme));
-  if (sides.length > 0) strip(layout.sideArea, sides, layout.sides.slots);
+  if (sides.length === 0) return;
+  const cards = sides.map((scheme) => ({
+    id: scheme.instanceId,
+    paint: (stackCtx: BoardDrawContext, at: Rect) => paintSchemeTile(stackCtx, at, scheme),
+  }));
+  const stack = { group: "schemes", kind: "numbered", tiles: layout.sides } as const;
+  if (ctx.controller.selection.kind === "idle" && drawStack(ctx, layout.sideArea, cards, stack)) return;
+  strip(layout.sideArea, sides, layout.sides.slots);
 }

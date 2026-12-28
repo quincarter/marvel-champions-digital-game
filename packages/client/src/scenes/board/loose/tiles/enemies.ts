@@ -25,6 +25,7 @@ import { tileDim } from "../../selection.js";
 import type { VillainSpot } from "../../zone-drawers.js";
 import { drawCompactVillain } from "../../zones.js";
 import { choosingAmong } from "../play-area.js";
+import { drawStack } from "../stacks.js";
 import { drawPictureTile, type PictureTileOptions } from "./picture-tile.js";
 import { drawTileArt, drawTilePlate } from "./tile-parts.js";
 
@@ -91,9 +92,15 @@ export function drawTileEnemies(
   const slots = spread
     ? (villainAside ? tileGrid : tileRows)(rect, entries.length, MINION_TILE).slots
     : layout.rows.slots;
-  const strip = openCardStrip(ctx, ctx.environmentScroll, area);
   if (folded && !spread) drawPile(ctx, layout.extras!, extras);
   layout.extraTiles.forEach((at, index) => extras[index]!.paint(ctx, at));
+  const asked = choosingAmong(
+    ctx,
+    enemies.map((entry) => entry.panel),
+  );
+  const stack = { group: "enemies", kind: "numbered", tiles: layout.rows } as const;
+  if (!spread && !asked && drawStack(ctx, area, enemies, stack)) return;
+  const strip = openCardStrip(ctx, ctx.environmentScroll, area);
   const items = entries.map((entry, index) => ({ id: entry.id, slot: slots[index]! }));
   strip.settle(area, items);
   strip.draw(items, (rowCtx, at, index) => entries[index]!.paint(rowCtx, at), {

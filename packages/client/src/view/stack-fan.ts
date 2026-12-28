@@ -5,6 +5,7 @@
  */
 
 import type { Rect } from "./layout.js";
+import { TILE_GAP, tilesAbreast } from "./tile-rows.js";
 
 /** A finger travels this far sideways for each card, whatever the size of the screen. */
 export const THUMB_STEP = 35;
@@ -21,8 +22,6 @@ export interface StackCard {
   readonly index: number;
   readonly rect: Rect;
   readonly front: boolean;
-  /** The part no other card covers. */
-  readonly shown: Rect;
 }
 
 export interface StackLimits {
@@ -37,10 +36,9 @@ export function stackLimits(kind: StackKind, shortScreen: boolean): StackLimits 
   return shortScreen ? { strip: { least: 10, most: 30 }, front: 52 } : { strip: { least: 14, most: 30 }, front: 62 };
 }
 
-/** How far a strip goes on under the card that covers it. */
-const LAP = 12;
-/** A strip stands this much lower and shorter than the front card. */
+/** A strip stands this much lower and shorter than the front card, and this far from the card after it. */
 const STEP_IN = 3;
+const STRIP_GAP = 2;
 
 const clampFront = (front: number, count: number): number => Math.max(0, Math.min(count - 1, front));
 
@@ -67,18 +65,20 @@ export function closedStack(
     const left = x;
     if (index === at) {
       x += frontWidth;
-      const rect = { ...area, x: left, width: frontWidth };
-      return { index, rect, front: true, shown: rect };
+      return { index, rect: { ...area, x: left, width: frontWidth }, front: true };
     }
     x += strip;
-    const y = area.y + STEP_IN;
-    const height = area.height - STEP_IN * 2;
-    const rect = { x: index < at ? left : left - LAP, y, width: strip + LAP, height };
-    return { index, rect, front: false, shown: { x: left, y, width: strip, height } };
+    const rect = {
+      x: index < at ? left : left + STRIP_GAP,
+      y: area.y + STEP_IN,
+      width: strip - STRIP_GAP,
+      height: area.height - STEP_IN * 2,
+    };
+    return { index, rect, front: false };
   });
 }
 
-/** The order to draw a stack's or a fan's cards in: the ones farthest from the front first, the front last. */
+/** The order to draw a fan's cards in: the ones farthest from the front first, the front last. */
 export function backToFront(count: number, front: number): readonly number[] {
   const at = clampFront(front, count);
   return Array.from({ length: count }, (_unused, index) => index).sort(
@@ -87,6 +87,8 @@ export function backToFront(count: number, front: number): readonly number[] {
 }
 
 export interface FanCard extends StackCard {
+  /** The part no other card covers. */
+  readonly shown: Rect;
   /** How far it leans, in degrees, about its foot's middle. */
   readonly angle: number;
 }
@@ -104,6 +106,8 @@ const SMALLER = 0.65;
 /** Each card leans this much more than the one before it. */
 const LEAN = 1.6;
 const MOST_LEAN = 5;
+/** The most two cards of a fan with room to spare stand apart. */
+const FAN_GAP = 6;
 /** The front card stands this much higher than the rest. */
 export const FAN_LIFT = 8;
 
@@ -126,7 +130,7 @@ export function openFan(area: Rect, count: number, front: number, aspect: number
   const side = Math.sin(outer) * height;
   const room = Math.max(width, area.width - side);
   const apart = count === 1 ? 0 : (room - width) / (count - 1);
-  const step = count === 1 ? 0 : Math.max(Math.min(FAN_LEAST, width), Math.min(apart, width + LAP / 2));
+  const step = count === 1 ? 0 : Math.max(Math.min(FAN_LEAST, width), Math.min(apart, width + FAN_GAP));
   const total = width + step * (count - 1);
   const over = Math.max(0, Math.ceil(total + side - area.width));
   const x = over > 0 ? area.x + side / 2 : area.x + (area.width - total) / 2;
@@ -139,6 +143,19 @@ export function openFan(area: Rect, count: number, front: number, aspect: number
     return { index, rect, front: index === at, shown, angle: (index - middle) * lean };
   });
   return { cards, over };
+}
+
+/** The smallest tiles a group goes down to, all `count` of them in sight in the rows that keep them biggest. */
+export function everyTile(area: Rect, count: number): readonly Rect[] {
+  let best = { columns: 1, big: 0 };
+  for (let columns = 1; columns <= count; columns++) {
+    const rows = Math.ceil(count / columns);
+    const width = (area.width - TILE_GAP * (columns - 1)) / columns;
+    const height = (area.height - TILE_GAP * (rows - 1)) / rows;
+    const big = Math.min(width / 60, height / 48);
+    if (big > best.big) best = { columns, big };
+  }
+  return tilesAbreast(area, count, best.columns);
 }
 
 /**
