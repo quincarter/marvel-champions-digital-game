@@ -51,13 +51,15 @@ export interface PlateFacts {
 
 const keywordWords = (panel: CharacterPanel): readonly string[] => {
   const said = new Set(panel.inactiveKeywords.map((word) => word.toLowerCase()));
-  return [...panel.keywords, ...panel.grantedKeywords].filter((word) => {
-    const key = word.toLowerCase();
-    // Retaliate has its own plate, with the total.
-    if (said.has(key) || (key.startsWith("retaliate") && (panel.retaliate ?? 0) > 0)) return false;
-    said.add(key);
-    return true;
-  });
+  return [...panel.keywords, ...panel.grantedKeywords]
+    .filter((word) => {
+      const key = word.toLowerCase();
+      // Retaliate has its own plate, with the total.
+      if (said.has(key) || (key.startsWith("retaliate") && (panel.retaliate ?? 0) > 0)) return false;
+      said.add(key);
+      return true;
+    })
+    .map((word) => word.charAt(0).toLocaleUpperCase() + word.slice(1));
 };
 
 export function tilePlates(panel: CharacterPanel, facts: PlateFacts): readonly TonedPlate[] {

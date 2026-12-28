@@ -222,6 +222,7 @@ export function drawActionBar(
     ctx.frame.buttons.push(
       new McButton(scene, {
         kind: "onInk",
+        ...(ctx.looseCards ? { look: "leaning" as const } : {}),
         label: t("common.back"),
         type: typeRole.label,
         rect: back,
@@ -317,6 +318,7 @@ export function drawActionBar(
     showsAlone();
     const undoButton = new McButton(scene, {
       kind: "onInk",
+      ...(ctx.looseCards ? { look: "leaning" as const } : {}),
       // Taking the previous hero's End turn back (`view/end-turn-takeback.ts`) reads as what it is.
       label:
         undo.kind === "ask"
@@ -347,6 +349,7 @@ export function drawActionBar(
   const waiting = ctx.waitingOnTurn === true;
   const endTurnButton = new McButton(scene, {
     kind: waiting ? "onInk" : "primary",
+    ...(ctx.looseCards ? { look: "leaning" as const } : {}),
     // A Forced Action still owed (a Trance, a Temptation): End turn waits for it, and says which card.
     label: waiting
       ? t("board.action.waiting")

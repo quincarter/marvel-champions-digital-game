@@ -154,3 +154,17 @@ export function encounterPilesOf(
       : []),
   ];
 }
+
+/** How tall a key's glyph is over a pile, and what it keeps clear at a count in the middle, with "low" under it. */
+export const PILE_HINT = 14;
+const HINT_CLEAR = { count: 22, low: 33 } as const;
+
+/**
+ * Where a key's glyph lies on a pile, from its top: the middle, unless the count stands there (`foot` 0, as a painter
+ * says it); then under the count, or over it where "low" takes that room.
+ */
+export function hintTop(box: Pick<Rect, "height">, foot: number | null, runsOut = false): number {
+  if (foot !== 0) return box.height * 0.5;
+  const under = box.height - PILE_HINT - 4;
+  return under >= box.height / 2 + (runsOut ? HINT_CLEAR.low : HINT_CLEAR.count) ? under : 2;
+}

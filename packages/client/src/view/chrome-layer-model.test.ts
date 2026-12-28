@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { setChromeButton } from "../ui/chrome-state.js";
+import { setChromeButton, setChromeHost, setQuietBar } from "../ui/chrome-state.js";
 import { chromeLayerInput } from "./chrome-layer-model.js";
 import { themeHitRect } from "./theme-button.js";
 
@@ -11,7 +11,23 @@ afterEach(() => {
 
 describe("the chrome layer input", () => {
   it("draws nothing while every chrome scene hides its button", () => {
-    expect(chromeLayerInput()).toEqual({ theme: null, language: null, music: null, report: null, toasts: [] });
+    expect(chromeLayerInput()).toEqual({
+      theme: null,
+      language: null,
+      music: null,
+      report: null,
+      toasts: [],
+      quiet: false,
+    });
+  });
+
+  it("goes quiet with the bar of the scene its buttons stand in", () => {
+    setQuietBar("Board", true);
+    setChromeHost("Board");
+    expect(chromeLayerInput().quiet).toBe(true);
+    setChromeHost("Title");
+    expect(chromeLayerInput().quiet).toBe(false);
+    setQuietBar("Board", false);
   });
 
   it("gives the theme tab its drawn box and its touch-target press area", () => {

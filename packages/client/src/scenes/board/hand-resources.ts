@@ -11,7 +11,7 @@ import type { BoardDrawContext } from "./context.js";
 import { statIconsHere } from "./printed-stats.js";
 
 /**
- * `paying`: what it makes toward the card being paid for, which has any doubling in it already; null outside a payment.
+ * `paying`: what it makes toward the card being paid for, which has any multiplying in it already; null outside a payment.
  * `face` is the whole card and `shown` the part of it in sight; `taken` are the tags and chips already on it. Never dimmed with the
  * card: a resource card, which is never playable itself, is dimmed most of the time and is there for these.
  */
@@ -24,17 +24,17 @@ export function drawHandResources(
   taken: readonly Rect[],
 ): void {
   if (!statIconsHere(ctx)) return;
-  const doublingFor = paying ? null : card.doublingFor;
+  const multiplying = paying ? null : card.multiplying;
   const icons = paying ?? card.resourceIcons;
-  const plan = handCardTiles(icons, doublingFor !== null, card.cost !== null, face, shown, taken);
+  const plan = handCardTiles(icons, multiplying?.over ?? null, card.cost !== null, face, shown, taken);
   if (!plan) return;
   const { scene } = ctx;
   const place = (frame: StatIconFrame, at: Rect): void => {
     const image = addStatIcon(scene, frame);
     image.setPosition(at.x, at.y).setScale(at.width / image.width);
   };
-  // Its colour is a shortcut: the card's own text says what it waits for, here and in Inspect.
-  if (plan.doubling && doublingFor) place(`double/${doublingFor}-x2`, plan.doubling);
+  // A shortcut: the card's own text says what it waits for, here and in Inspect. The resource's edge lies over it.
+  if (plan.multiplier && multiplying) place(`double/${multiplying.mark}`, plan.multiplier);
   for (const { icon, at, count } of plan.tiles) {
     place(`resource/${icon}`, at);
     if (count < 2) continue;

@@ -140,6 +140,8 @@ export function dockSteps(
 const DOCK_NARROW = 600;
 /** Lower than this the row of steps gives its line to the cards. */
 const DOCK_LOW = 130;
+/** With nothing asked the words are what a dock opens for, and beside the steps they would get less than unopened. */
+const DOCK_LOW_TELLING = 141;
 /** Narrower than this an answer has no room for its card's picture. */
 export const TILE_PICTURED = 104;
 /** The least height of an answer that has a line to itself. */
@@ -197,7 +199,7 @@ function dockLayout(panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
   };
   const count = dockAsks(needs) && needs.again !== false ? 6 : 5;
   let parts: DockParts;
-  if (panel.height < DOCK_LOW) {
+  if (panel.height < (dockAsks(needs) || panel.width < DOCK_NARROW ? DOCK_LOW : DOCK_LOW_TELLING)) {
     // The controls stand at the end, one over the other: the cards take the whole height.
     const column: Rect = { ...inside, x: inside.x + inside.width - 44, width: 44 };
     const [menu, hide] = grid(column, 2, 1, gap) as [Rect, Rect];
@@ -225,9 +227,9 @@ function dockLayout(panel: Rect, needs: StepPanelNeeds): StepPanelLayout {
 
 /** Nothing to pick: what is happening, and the named button. */
 function tellingDock(parts: DockParts, needs: StepPanelNeeds): StepPanelLayout {
-  const { body, panel } = parts;
+  const { body } = parts;
   const gap = 4;
-  const low = panel.height < DOCK_LOW;
+  const low = parts.steps.length === 0;
   const row = low ? 48 : 42;
   const foot: Rect = low
     ? {

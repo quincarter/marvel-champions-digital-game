@@ -24,7 +24,7 @@ import { FOLD_HEIGHT, STRIP_SPACE } from "../../view/scenario-strip.js";
 import { replayStrip } from "../../view/replay-transport-model.js";
 import type { PlacedZones, PlaceInput, TableLayout } from "../table-layout.js";
 import { edgeRoom, faceCard, footPeek, sideCard } from "./face-off-card.js";
-import { enterFaceOff } from "./face-off-entrance.js";
+import { enterFaceOff, peekFaceOff } from "./face-off-entrance.js";
 import { drawFaceOffField } from "./face-off-field.js";
 import { villainRowOf, villainRows } from "./face-off-groups.js";
 import { roomToOpen, villainPlaceOf } from "../../view/stack-state.js";
@@ -89,6 +89,7 @@ export const faceOffLayout: TableLayout = {
   drawGround: drawFaceOffField,
   setTable: setFaceOffField,
   enter: enterFaceOff,
+  opensPeek: peekFaceOff,
   narrowest: SLIM_UNDER,
   // Neither side is below the other here, so there is no villain's half to cover.
   villainPhase: (formFactor, short) =>
@@ -153,7 +154,7 @@ function facingZones(input: PlaceInput): PlacedZones {
   const chips = options.neutralArea ? CHIP_ROW : 0;
   const restSchemes = clamp(clamp(64, rows - ROWS_UNDER_SCHEMES, SCHEMES_MIN_HEIGHT), rows * 0.17, 190) + chips;
   const evenRow = Math.round((rows - restSchemes) * 0.5);
-  const pileWidth = clamp(64, fieldWidth * 0.11, 140);
+  const pileWidth = clamp(56, fieldWidth * 0.075, 84);
   const playWidth = rowWidth - pileWidth - gap;
   // Only where two rows come of it: larger cards need more height than this.
   const underRows = rows - restSchemes - TWO_ROWS;
@@ -380,13 +381,10 @@ function uprightZones(input: PlaceInput): PlacedZones {
     playSheet: { x: area.x, y: sheetTop, width: area.width, height: bottom - sheetTop },
     looseCards: true,
     schemesAcross: true,
-    // A wide table squeezed by what is docked beside it keeps its crowded cards in groups.
-    ...(formFactor === "tabletPortrait"
-      ? {}
-      : {
-          cardGroups: { opens: false, alliesWhole: true },
-          minions: { choice: options.minionLayout ?? "auto", compact: false },
-        }),
+    // A wide table squeezed by what is docked beside it keeps its crowded cards in groups. A tablet held upright takes
+    // the small table's groups over these (`withSmallGroups`).
+    cardGroups: { opens: false, alliesWhole: true },
+    minions: { choice: options.minionLayout ?? "auto", compact: false },
     // Over the row of buttons, from edge to edge.
     ...(options.replay || options.replayBar ? {} : { prompt: actionBar }),
     sides: {

@@ -121,7 +121,8 @@ export const dockGrowFor = (viewport: Rect, height: number): number => {
 
 /**
  * Less on a shorter tablet: any more and its villain mat has no room to show the scheme as a card. A phone held sideways
- * keeps what the table's two rows and the edge of the hand take over it, until the dock would open for nothing.
+ * keeps what the table's two rows and the edge of the hand take over it, until the dock would open for nothing:
+ * on a screen lower than 346 it opens all the same, and the table scrolls by what is missing.
  */
 export const openDockHeight = (viewport: Rect): number =>
   isLowDock(viewport)

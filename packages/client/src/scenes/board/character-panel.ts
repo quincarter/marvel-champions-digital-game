@@ -7,7 +7,9 @@
  * panel, where the scan *is* the panel and the live numbers ride on top.
  */
 
+import { drawHealthBar } from "./loose/health-bar.js";
 import { drawCardMarks } from "./loose/marks.js";
+import { flashStruck, shakeStruck } from "./loose/struck-card.js";
 import { planAttachmentChips, type ChipInput } from "../../view/attachment-chip-plan.js";
 import { t } from "../../i18n/translate.js";
 import {
@@ -88,7 +90,7 @@ import { drawTuckedRow, openTuckedCards, type TuckedRowDrawn } from "./tucked-ro
 import { statWords } from "../../view/stat-words.js";
 import { TUCKED_HEADER_HEIGHT } from "../../view/tucked-row-layout.js";
 import { panelRings, ringDiameterFor } from "../../view/team-up-layout.js";
-import { fillCardFoot, fillCardShape, paintCardPanel, strokeCardShape } from "../../ui/card-frame.js";
+import { fillCardFoot, fillCardShape, paintCardPanel, paintLooseCard, strokeCardShape } from "../../ui/card-frame.js";
 
 export interface DrawCharacterOptions {
   /**
@@ -106,8 +108,6 @@ export interface DrawCharacterOptions {
    * read (a short row of loose cards).
    */
   readonly exhaustTilt?: boolean;
-  /** More than the panel leans and shades with it: all drawn since `from` (a tile's name band), over `rect`. */
-  readonly leansWith?: { readonly from: number; readonly rect: Rect };
   /**
    * Called with the keyword tag a card-shaped panel had no room to draw as a strip under its art (the stat badges come
    * first), so the caller can carry it somewhere else, as the minion row does on its chip above the tile.
@@ -202,11 +202,12 @@ export function drawCharacter(
   // Captured before the frame is painted, because on a card-shaped panel the
   // *frame* turns with the card — it is the card's border, not a box the card
   // sits in. See `turnSideways`.
-  const firstDrawn = options.leansWith?.from ?? scene.children.list.length;
+  const firstDrawn = scene.children.list.length;
   const g = scene.add.graphics();
   const frameState = sharedEdge(ctx, panel.instanceId);
   // A card-shaped panel is the card, so its frame takes the card's corners; a wide panel stays a square box.
-  if (panelShape(rect, options.shape) === "card") paintCardPanel(g, rect, frameState);
+  if (panelShape(rect, options.shape) === "card")
+    (ctx.looseCards ? paintLooseCard : paintCardPanel)(g, rect, frameState);
   else paintPanel(g, rect, "card", frameState);
 
   // A panel that is already roughly card-shaped *is* the card: the scan fills
@@ -785,7 +786,7 @@ export function drawCharacter(
   // The whole panel nudges on damage and flashes on defeat, the same as a
   // card-shaped panel (`drawCardShapedPanel`) — wrapped from `firstDrawn`, so
   // it also catches the art column, header and attachment chips above.
-  nudge(scene, firstDrawn, ctx.motion.nudgeMs(panel.instanceId));
+  hitShake(ctx, panel.instanceId, firstDrawn, rect);
   drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(panel.instanceId));
   drawDefeatFlash(scene, rect, ctx.motion.defeatFlash(panel.instanceId));
 
@@ -1282,20 +1283,19 @@ function drawCardShapedPanel(
   // exhaust turn below re-parents this same span again if both land in the
   // same command, so a hit that also exhausts its target nudges, then turns,
   // as one container inside another.
-  nudge(scene, firstDrawn, ctx.motion.nudgeMs(panel.instanceId));
+  hitShake(ctx, panel.instanceId, firstDrawn, rect);
 
   // Before the turn, so a card that exhausts and loses a status in one command flashes over its turned footprint.
   drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(panel.instanceId));
 
   // The card itself turns, the way it does on the table. No word needed.
   const exhaustMotion = ctx.motion.exhaustMotion(panel.instanceId);
-  const turns = options.leansWith?.rect ?? rect;
   if (tilt && panel.exhausted) {
     const shade = scene.add.graphics().fillStyle(surface.ink.hex, TILT_SHADE);
-    shade.fillRoundedRect(turns.x, turns.y, turns.width, turns.height, 8);
+    shade.fillRoundedRect(rect.x, rect.y, rect.width, rect.height, 8);
   }
   if (panel.exhausted || exhaustMotion)
-    turnSideways(scene, turns, scene.children.list.slice(firstDrawn), panel.exhausted, exhaustMotion, tilt);
+    turnSideways(scene, rect, scene.children.list.slice(firstDrawn), panel.exhausted, exhaustMotion, tilt);
 
   drawDefeatFlash(scene, rect, ctx.motion.defeatFlash(panel.instanceId));
 
@@ -1372,6 +1372,7 @@ function drawStatBlock(ctx: BoardDrawContext, block: StatBlock, panel: Character
     .map((badge) => badge.chipReach)
     .reduce((widest, chip) => (chip && (!widest || chip.right > widest.right) ? chip : widest), null);
   if (marks.length > 0 && stackChip) for (const badge of badges) badge.update({ stackChip });
+  if (block.hp && panel.hp && ctx.looseCards) return drawHealthBar(ctx, block.hp, panel, dim);
   if (block.hp && panel.hp) {
     const plate = new McHpPlate(scene, {
       rect: block.hp,
@@ -1397,8 +1398,8 @@ function drawStatBlock(ctx: BoardDrawContext, block: StatBlock, panel: Character
 }
 
 /** How a leaning exhausted card stands (`exhaustTilt`): its angle, its scale and the shade over it. */
-const TILT_ANGLE = 0.11;
-const TILT_FIT = 0.95;
+export const TILT_ANGLE = 0.11;
+export const TILT_FIT = 0.95;
 export const TILT_SHADE = 0.42;
 
 /**
@@ -1490,6 +1491,12 @@ export function nudge(scene: Phaser.Scene, firstDrawn: number, ms: number | null
   if (drawn.length === 0) return;
   const container = scene.add.container(0, 0, [...drawn]);
   scene.tweens.add({ targets: container, x: { from: -4, to: 0 }, duration: ms, ease: "Sine.easeOut" });
+}
+
+/** A panel's card takes a hit: as drawn on a table of loose cards (`loose/struck-card.ts`), else the small nudge. */
+export function hitShake(ctx: BoardDrawContext, id: InstanceId, firstDrawn: number, rect: Rect): void {
+  if (!shakeStruck(ctx, id, firstDrawn)) return nudge(ctx.scene, firstDrawn, ctx.motion.nudgeMs(id));
+  flashStruck(ctx, id, rect);
 }
 
 /**

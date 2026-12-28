@@ -189,7 +189,7 @@ export function drawBasicButton(
     ...(action === "changeForm" && !brief && formSources.length > 1 ? { value: `×${formSources.length}` } : {}),
     type: typeRole.label,
     rect: cell,
-    ...(paint ? { bare: true } : {}),
+    ...(paint ? { bare: true } : ctx.looseCards ? { look: "leaning" as const, wrap: true, wrapFit: true } : {}),
     enabled: button?.enabled ?? false,
     selected: chosen,
     ...(cancelledBy ? { hatch: cancelledBy.hex } : {}),

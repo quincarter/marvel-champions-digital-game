@@ -6,6 +6,7 @@
 import { drawHandResources } from "./hand-resources.js";
 import { countChipText } from "../../view/gift-count.js";
 import { handTagWord, noTargetTag, unpayableTag, type HandTag } from "../../view/hand-reason.js";
+import { hopCard } from "./refusal-note.js";
 import { teamUpTagFor, type TeamUpRole } from "../../view/team-up-model.js";
 import type Phaser from "phaser";
 import type { ResourceIconType } from "@mc/content";
@@ -481,13 +482,24 @@ function drawHandZone(
   const places = new Map<string, number>();
   model.hand.forEach((card, index) => {
     const slot = slots[index];
-    if (slot) places.set(card.instanceId, ctx.handShuffle.xFor(card.instanceId, slot.x, now));
+    if (slot) places.set(card.instanceId, ctx.handShuffle.xFor(card.instanceId, slot.x, now, index));
+  });
+  // A fan's cards also move up or down its arc and lean anew.
+  const stands = new Map(
+    model.hand.flatMap((card, index) => {
+      const to = fanCards?.[index];
+      return to ? [[card.instanceId, ctx.handShuffle.standFor(card.instanceId, to, now, index)] as const] : [];
+    }),
+  );
+  const lifts = model.hand.map((card, index) => {
+    const slot = slots[index];
+    return slot ? ctx.handShuffle.liftFor(card.instanceId, slot.x, now, index) : 0;
   });
   const drawCards = (scrollX: number): void => {
     model.hand.forEach((card, index) => {
       const slot = slots[index];
       if (!slot) return;
-      const drawn: Rect = { ...slot, x: (places.get(card.instanceId) ?? slot.x) - scrollX };
+      const drawn: Rect = { ...slot, x: (places.get(card.instanceId) ?? slot.x) - scrollX, y: slot.y - lifts[index]! };
       ctx.frame.hitRects.set(card.instanceId, drawn);
       ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: card.instanceId }), drawn);
     });
@@ -500,7 +512,7 @@ function drawHandZone(
   }
   const drawnAt = hand.scrollX;
   if (!fanCards) drawCards(drawnAt);
-  ctx.handShuffle.drawn(places, now, drawnAt);
+  ctx.handShuffle.drawn(places, now, drawnAt, stands);
   if (fanCards) {
     // Presses are clipped only where the row scrolls: an unscrolled fan's outer cards lean past the card area.
     const across = hand.canScroll ? row.cardArea : rect;
@@ -513,8 +525,10 @@ function drawHandZone(
         const slot = fanCards[index]!;
         const x = places.get(card.instanceId) ?? slot.x;
         // A card picked to pay stands out of the row.
-        const y = slot.y - (boxUp && isPicked(card.instanceId, payment, discard) ? PICKED_RISE : 0);
-        const at = { ...slot, x, y, raised: { ...slot.raised, x } };
+        const picked = boxUp && isPicked(card.instanceId, payment, discard) ? PICKED_RISE : 0;
+        const stand = stands.get(card.instanceId) ?? slot;
+        const y = stand.y - picked - lifts[index]!;
+        const at = { ...slot, x, y, angle: stand.angle, raised: { ...slot.raised, x } };
         return {
           id: card.instanceId,
           card: at,
@@ -580,7 +594,7 @@ function drawHandZone(
     if (slot && !ctx.motion.isArriving(card.instanceId))
       drawHandCard(
         ctx,
-        { ...slot, x: (places.get(card.instanceId) ?? slot.x) - drawnAt },
+        { ...slot, x: (places.get(card.instanceId) ?? slot.x) - drawnAt, y: slot.y - lifts[index]! },
         card,
         payment,
         discard,
@@ -1193,6 +1207,8 @@ function drawHandCard(
   glow = false,
 ): void {
   const { scene } = ctx;
+  const firstDrawn = scene.children.list.length;
+  const hop = ctx.hopOf?.(card.instanceId) ?? null;
   const seen = Math.min(slot.width, shown?.seen ?? slot.width);
   const { spent, subject, alpha } = paintHandSlot(ctx, slot, card, payment, discard, glow);
   const source = payment ? wayOf(payment.sources, card.instanceId) : undefined;
@@ -1346,6 +1362,7 @@ function drawHandCard(
     onHover,
     clip ?? undefined,
   );
+  if (hop !== null) hopCard(scene, firstDrawn, hop);
 }
 
 /** The card the mouse is over while it carries the "on top" note, so a redraw under the mouse keeps the note open. */
@@ -1565,7 +1582,7 @@ function villainTagGround(kind: VillainHandTagKind): number {
  * The engine's reason as a tag that fits on a card corner. The full sentence
  * stays available — this only picks the short form of a code the engine gave.
  */
-function shortReason(reason: IllegalReason, role: TeamUpRole | null): HandTag | null {
+export function shortReason(reason: IllegalReason, role: TeamUpRole | null): HandTag | null {
   if (isDefenseBarMessage(reason.message)) return DEFENSE_LOCKOUT_TAG;
   switch (reason.code) {
     case "wrong_form":

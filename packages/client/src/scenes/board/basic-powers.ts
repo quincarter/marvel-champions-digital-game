@@ -17,6 +17,7 @@ import { powersShown, shortPowerWord } from "../../view/basic-powers.js";
 import { rectsOverlap, type Rect, type TableSide } from "../../view/layout.js";
 import { sideNoteRoom } from "../../view/side-panel-layout.js";
 import type { BoardDrawContext } from "./context.js";
+import { skewPath } from "./loose/comic-bar.js";
 import { statIconsHere } from "./printed-stats.js";
 import { drawBasicButton, type BasicFace } from "./basic-button.js";
 
@@ -55,7 +56,8 @@ export function drawBasicPowers(
   );
 
   const blocks = row && height > width;
-  const pictured = !blocks && statIconsHere(ctx);
+  // The Canvas renderer cannot tint the paper edge of a chosen picture.
+  const pictured = !blocks && scene.sys.renderer.type === Phaser.WEBGL && statIconsHere(ctx);
   const written = ctx.frame.sideStackTops.get(model.me.instanceId);
   const whyRoom = side && written !== undefined ? sideNoteRoom(side, written) : undefined;
 
@@ -211,6 +213,7 @@ function drawPowerBurst(
     mark.fillStyle(surface.paper.hex, alpha).fillPoints(star, true);
     mark.lineStyle(1.5, surface.ink.hex, alpha).strokePoints(star, true, true);
   }
+  const plate = block ? null : scene.add.graphics();
   const word = scene.add
     .text(cell.word.x, cell.word.y, shown.word, textStyle(typeRole.label, surface.paperOnInk.hex, alpha))
     .setOrigin(0.5)
@@ -224,5 +227,10 @@ function drawPowerBurst(
       cell.word.width,
       typeRole.label.size,
     );
+  if (plate) {
+    const wide = Math.min(cell.rect.width, word.displayWidth + 12);
+    const at = { x: cell.word.x - wide / 2, y: cell.word.y - 8, width: wide, height: 16 };
+    skewPath(plate.fillStyle(surface.inkOnHue.hex, 0.9), at, cell.word.y).fillPath();
+  }
   return paint;
 }

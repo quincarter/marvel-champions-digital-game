@@ -20,8 +20,8 @@ import type {
   Zones,
 } from "../view/layout.js";
 
-/** The zones at rest, the window they scroll in, and how tall they are together (`BoardLayout` says more of each). */
-export interface PlacedZones {
+/** What every table places, its cards loose or in panels. */
+interface PlacedTable {
   /**
    * Every zone but the open log's, which the shared table places (`board-layout.ts`). `myPiles` left out keeps the
    * player's deck and discard beside the hand, and `villain` left out keeps the active villain among the enemies.
@@ -30,7 +30,6 @@ export interface PlacedZones {
   readonly tableWindow: Rect;
   readonly contentHeight: number;
   readonly compactPlayerRow?: boolean;
-  readonly looseCards?: boolean;
   /** `BoardLayout.pictureTiles`. */
   readonly pictureTiles?: boolean;
   /** `BoardLayout.sides`, `.schemesAcross`, `.basics` and `.prompt`: left out, each is drawn as ever. */
@@ -46,13 +45,24 @@ export interface PlacedZones {
   readonly prompt?: PromptRect;
   /** `BoardLayout.playSheet`: left out, the sheet covers your identity, play area and piles. */
   readonly playSheet?: Rect;
-  /** `BoardLayout.cardGroups`. */
-  readonly cardGroups?: BoardLayout["cardGroups"];
   /** `BoardLayout.opened`. */
   readonly opened?: BoardLayout["opened"];
   /** `BoardLayout.minions`. */
   readonly minions?: BoardLayout["minions"];
 }
+
+/** A small table's loose cards before `withSmallGroups` (`./small-groups.ts`) gives them their groups. */
+export type UngroupedZones = PlacedTable;
+
+/**
+ * The zones at rest, the window they scroll in, and how tall they are together (`BoardLayout` says more of each). Cards
+ * that lie loose always come with their groups: it is the only way a crowded table of them is drawn.
+ */
+export type PlacedZones = PlacedTable &
+  (
+    | { readonly looseCards: true; readonly cardGroups: NonNullable<BoardLayout["cardGroups"]> }
+    | { readonly looseCards?: false; readonly cardGroups?: never }
+  );
 
 /** What a layout is asked for. An open log or mission card is not its business, so `activeTab` never says `"log"`. */
 export type PlaceOptions = Omit<LayoutOptions, "activeTab"> & { readonly activeTab?: Exclude<PhoneTab, "log"> };
@@ -124,6 +134,11 @@ export interface TableLayout {
    */
   enter?(scene: Phaser.Scene, layout: BoardLayout, parts: TableParts): TableEntrance;
   /**
+   * How a teammate's table opens, once it is drawn in place of yours; ended and timed as `enter` is. Never called with
+   * reduced motion. Left out: it is simply there.
+   */
+  opensPeek?(table: PeekedTable): TableEntrance;
+  /**
    * With `setTable`, a game is set up on this layout's own table (where it also lays loose cards) and not on the setup
    * screen. `prepare` brings in whatever the ground needs first, so `drawGround` then draws it at once.
    */
@@ -139,6 +154,14 @@ export interface TableLayout {
    * still be on screen until the redraw.
    */
   leave?(): void;
+}
+
+/** A teammate's table just drawn, and `picture`: what was shown before it, to lay over it or leave hidden. */
+export interface PeekedTable {
+  readonly scene: Phaser.Scene;
+  readonly layout: BoardLayout;
+  readonly parts: TableParts;
+  readonly picture: HTMLCanvasElement;
 }
 
 /**

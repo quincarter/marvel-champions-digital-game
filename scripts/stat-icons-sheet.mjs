@@ -35,18 +35,14 @@ function sized(source, height) {
   return { width: Math.round((width * height) / tall), height };
 }
 
-/** What lies behind the printed resource in a "double" picture: its first group, moved into a tile's own box. */
-function behind(source) {
-  const start = source.indexOf('<g transform="translate(198 28)">');
-  if (start < 0) throw new Error("a double picture without its back tile");
-  let depth = 0;
-  for (const tag of source.slice(start).matchAll(/<g\b|<\/g>/g)) {
-    depth += tag[0] === "</g>" ? -1 : 1;
-    if (depth > 0) continue;
-    const inner = source.slice(start, start + tag.index).replace('<g transform="translate(198 28)">', "");
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">${inner}</svg>`;
-  }
-  throw new Error("unclosed group");
+/** A "double" picture is a column: the printed resource, and under it a tile for what it becomes. This is that tile. */
+const LOWER = '<path d="M20 208L236 236V424L20 396Z"';
+function lowerTile(name) {
+  const source = svg("double", name);
+  const start = source.indexOf(LOWER);
+  if (start < 0) throw new Error(`no lower tile in double/${name}`);
+  const edge = `${LOWER} fill="#000" stroke="#000" stroke-width="32"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 188 256 256">${edge}${source.slice(start)}`;
 }
 
 const pictures = [
@@ -54,7 +50,7 @@ const pictures = [
     names(folder).map((name) => ({ name: `${folder}/${name}`, source: svg(folder, name), size: BURST })),
   ),
   ...names("resource").map((name) => ({ name: `resource/${name}`, source: svg("resource", name), size: TILE })),
-  ...names("double").map((name) => ({ name: `double/${name}`, source: behind(svg("double", name)), size: TILE })),
+  ...names("double").map((name) => ({ name: `double/${name}`, source: lowerTile(name), size: TILE })),
   ...names("consequential").map((name) => {
     const source = svg("consequential", name);
     return { name: `consequential/${name}`, source, size: sized(source, DAMAGE_HEIGHT) };

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, focusRect, pressAt, settle, trackPageErrors, waitFor } from "../../helpers.js";
-import { gameFacts, openApp } from "../../wave6-helpers-b.js";
+import { gameFacts, hook, openApp } from "../../wave6-helpers-b.js";
 import { centre, stops, type Box } from "../shared.js";
 import { keepLayout } from "./helpers.js";
 
@@ -38,8 +38,11 @@ async function open(page: Page, fixture: string): Promise<void> {
   await openApp(page, `screen=board&unlock=all&fixture=${fixture}`, { landing: "Board" });
   await waitFor(async () => ((await lying(page, MINIONS)).length > 0 ? true : null), "the table");
   await settle(page);
-  // Past the banner that names the phase.
-  await page.waitForTimeout(2500);
+  // Past the banner that names the phase, which lies over the table.
+  await waitFor(async () => {
+    const band = await hook<{ deferred: boolean; elapsedMs: number } | null>(page, "__mcBoardDebug", "phaseBand");
+    return band === null || (!band.deferred && band.elapsedMs >= 3500) ? true : null;
+  }, "the phase's banner to go");
 }
 
 test("opened minions are no smaller than at rest", async ({ page }, info) => {

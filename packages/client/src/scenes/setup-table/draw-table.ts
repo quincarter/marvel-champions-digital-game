@@ -280,6 +280,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
     openScenarioArea: () => {},
     deckLeftTabs: () => [],
     openDeckLeft: () => {},
+    opensTeammate: (open) => open(),
     inspectReference: () => {},
   };
 
@@ -360,6 +361,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
   let slot: Rect | null = null;
   let menu: Rect | null = null;
   drawChrome(scene, zones.chrome, model, {
+    quiet: true,
     onLogRect: (rect) => (slot = rect),
     ...(roomView.turn
       ? {

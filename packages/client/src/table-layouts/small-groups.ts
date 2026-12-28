@@ -8,18 +8,18 @@
 import { headingsFit, LOWEST_GROUP, smallPlayRects } from "../view/card-group.js";
 import { insertOpenRow } from "../view/open-row.js";
 import { roomToOpen } from "../view/stack-state.js";
-import type { PlacedZones, PlaceInput } from "./table-layout.js";
+import type { PlacedZones, PlaceInput, UngroupedZones } from "./table-layout.js";
 
-/** `placed` with its groups; `fixed` names the zones the opened row never moves. */
+/** `placed` with its cards loose and in groups; `fixed` names the zones the opened row never moves. */
 export function withSmallGroups(
-  placed: PlacedZones,
+  placed: UngroupedZones,
   { viewport, options }: PlaceInput,
   fixed: readonly string[] = [],
 ): PlacedZones {
   const opens = roomToOpen(options) && rowLeavesRoom(placed.zones, viewport.height, fixed);
   // The player's way with their minions reaches every small shape: tiles, where Automatic is the grid.
   const minions = { choice: options.minionLayout ?? "auto", compact: true };
-  const cards = { ...placed, pictureTiles: true, cardGroups: { opens }, minions };
+  const cards = { ...placed, looseCards: true as const, pictureTiles: true, cardGroups: { opens }, minions };
   if (!opens || !options.openGroup) return cards;
   const { zones, opened } = insertOpenRow(placed.zones, options.openGroup, viewport.height, fixed);
   return { ...cards, zones, opened };

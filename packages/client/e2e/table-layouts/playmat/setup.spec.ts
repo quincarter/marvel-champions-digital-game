@@ -1,5 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, isSceneUp, pressKey, settle, trackPageErrors, waitFor, waitForText } from "../../helpers.js";
+import {
+  activeScenes,
+  findText,
+  isSceneUp,
+  pressKey,
+  settle,
+  trackPageErrors,
+  waitFor,
+  waitForText,
+} from "../../helpers.js";
 import { gameFacts, openApp, type Rect } from "../../wave6-helpers-b.js";
 import { centre, keepLayout, laidOut } from "./helpers.js";
 
@@ -81,6 +90,9 @@ test.describe("with motion", () => {
 
     // The same place does open Pause once nothing moves.
     await dealt(page);
+    // The bar the table has once the game starts, not the long table's.
+    expect(await findText(page, "≡", "SetupDeal")).toHaveLength(1);
+    expect(await findText(page, "MENU", "SetupDeal")).toHaveLength(0);
     await page.mouse.down();
     await page.waitForTimeout(100);
     await page.mouse.up();

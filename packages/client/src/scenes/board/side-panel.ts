@@ -102,6 +102,7 @@ import {
   watchedFirst,
   type LeadChip,
 } from "./character-panel.js";
+import { flashStruck, shakeStruck } from "./loose/struck-card.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
 import { drawCharacterCard } from "./character-card.js";
 import { drawDealtParts } from "./dealt-pile.js";
@@ -114,6 +115,7 @@ import { poseSidePicture, type SidePicture } from "./side-picture.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { drawStatChip } from "./stat-chip.js";
 import { drawTuckedRow, openTuckedCards } from "./tucked-row.js";
+import { SIDE_ART, SIDE_HEALTH, SIDE_STATS, slidesAs } from "./slide-tag.js";
 
 /** A phone held sideways: a side lower than this has no height to spare. */
 const SHORT_SIDE = 420;
@@ -195,6 +197,7 @@ export function drawSide(
   // One opaque color, which a picture that ends early fades into with no edge.
   const groundColor = blend(surface.void.hex, kind === "hero" ? signal.cost.hex : accent.redDeep.hex, 0.45 * dim);
   const painted = sidePolygon(paintedSide(side));
+  const artFrom = scene.children?.list.length ?? 0;
   const ground = scene.add.graphics().fillStyle(groundColor, 1).fillPoints(vectors(painted), true);
   const pictureFoot = drawPicture(ctx, side, panel, kind, dim);
   // Painted once the stack is planned, and under it in draw order.
@@ -203,6 +206,7 @@ export function drawSide(
   const [topLeft, topRight, footRight, footLeft] = painted;
   const [from, to] = side.lean.edge === "right" ? [topRight!, footRight!] : [topLeft!, footLeft!];
   edges.lineStyle(3, surface.ink.hex, 1).lineBetween(from.x, from.y, to.x, to.y);
+  slidesAs(scene, artFrom, SIDE_ART);
 
   // The hero's corner is where the first player token is set down (`first-player-token.ts`).
   const tokenRoom = kind === "hero" ? Math.round(boardTokenSize(hit) * 0.92) : 0;
@@ -370,13 +374,17 @@ export function drawSide(
   }
 
   if (plan.hp) ctx.frame.sideHealth.set(id, plan.hp);
+  const healthFrom = scene.children?.list.length ?? 0;
   if (plan.hp && panel.hp) drawHealth(ctx, plan.hp, panel, kind, dim, low && isPhoneBar(ctx.formFactor));
+  slidesAs(scene, healthFrom, SIDE_HEALTH);
+  const statsFrom = scene.children?.list.length ?? 0;
   // After the bar: a bonus chip on a large burst reaches up to its foot.
   if (chips && plan.stat) {
     const { y } = plan.stat;
     const slots = chips.chips.map((chip) => ({ ...chip, y }));
     drawChips(ctx, panel, chipStats, slots, dim);
   } else if (!chips && plan.stat) drawBursts(ctx, plan.stat, panel, tiles, sizes.burst, align, dim);
+  slidesAs(scene, statsFrom, SIDE_STATS);
 
   const edge = edgeState(controller.selection, id);
   if (edge === "selected" || edge === "aimed") {
@@ -387,8 +395,9 @@ export function drawSide(
     if (plan.hp) g.strokeRect(plan.hp.x - 3, plan.hp.y - 3, plan.hp.width + 6, plan.hp.height + 6);
   }
 
-  nudge(scene, firstInfo, ctx.motion.nudgeMs(id));
-  if (side.card)
+  if (!shakeStruck(ctx, id, firstInfo)) nudge(scene, firstInfo, ctx.motion.nudgeMs(id));
+  const firstCard = scene.children?.list.length ?? 0;
+  if (side.card) {
     drawCharacterCard(ctx, side, side.card, panel, {
       stackTop: plan.top,
       tagFoot,
@@ -396,6 +405,12 @@ export function drawSide(
       under: ground,
       covered: options.covers ?? [],
     });
+    // The card travels with its side.
+    slidesAs(scene, firstCard, SIDE_ART);
+  }
+  shakeStruck(ctx, id, firstCard);
+  // The flash is a card: the one shown on the side, else a card's shape in its middle.
+  flashStruck(ctx, id, ctx.frame.characterCards.get(id)?.rest ?? ctx.frame.hoverSizeRects.get(id) ?? hit);
   drawStatusClearFlash(scene, hit, ctx.motion.statusClearFlash(id));
   drawDefeatFlash(scene, hit, ctx.motion.defeatFlash(id));
 
@@ -917,7 +932,9 @@ function drawChips(
     if (name === "HP") return;
     const at = slots[index]!;
     ctx.frame.statRects.set(`${panel.instanceId}:${name}`, at);
-    drawStatChip(ctx.scene, at, `${name} ${value}${extra}`, statHue[BADGE_STAT[name]].hex, dim);
+    drawStatChip(ctx.scene, at, `${name} ${value}${extra}`, statHue[BADGE_STAT[name]].hex, dim, {
+      square: !ctx.looseCards,
+    });
     hatchCancelled(ctx, panel, name, at, dim);
   });
 }

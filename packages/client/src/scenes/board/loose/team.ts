@@ -46,7 +46,7 @@ import { barHoldsRoom, turnRingOn } from "../../../view/loose-online.js";
 import { inRoomGame } from "../../../view/whose-turn.js";
 import { seatOfPlayerIn } from "../../../live/room-state.js";
 import { drawTurnOutline, drawTurnRing } from "./turn-ring.js";
-import { skewPath } from "./scheme-tile.js";
+import { skewPath } from "./comic-bar.js";
 
 const LIGHT = surface.paperOnInk.hex;
 const NEUTRAL = 0x39332b;
@@ -221,7 +221,7 @@ function drawTag(
   ctx.frame.hitRects.set(id, tag);
   const look = (): void => {
     if (store.state.peekSeat !== null && store.state.perspectiveId === seat.playerId) store.endSeatPeek();
-    else store.peekAtSeat(seat.playerId);
+    else ctx.opensTeammate(() => store.peekAtSeat(seat.playerId));
   };
   ctx.makeTapTarget(tag, id, () => (views ? look() : ctx.inspect(id)));
   for (const { rect: at, id: card } of pictures) {

@@ -14,15 +14,13 @@ describe("Playmat's villain row", () => {
     expect(layout.cardGroups?.foldsForSchemes).toBeUndefined();
     const placed = (out: VillainPlace) =>
       villainRow(
-        { zone: layout.zones.enemies!, attached: 0, grouped: true, out },
+        { zone: layout.zones.enemies!, attached: 0, out },
         {
           villain: null,
           hasVillain: true,
           otherVillains: 0,
           minions: content.minions,
           environments: content.environments,
-          attachments: 0,
-          chipRoom: 0,
         },
       );
     expect(placed("schemes").folded).toBeNull();

@@ -4,14 +4,14 @@ import { accent, signal, surface, typeRole } from "../../../tokens.js";
 import { textStyle } from "../../../ui/theme.js";
 import { fitText } from "../../../ui/widgets.js";
 import type { InstanceId } from "@mc/engine";
+import { BAR_LEAN } from "../../../view/comic-bar.js";
 import type { Rect } from "../../../view/layout.js";
 import type { CardMark } from "../../../view/loose-marks.js";
 import type { BoardDrawContext } from "../context.js";
 import { looseDim } from "../selection.js";
 
 const HEIGHT = 18;
-/** `skewX(-8deg)`. */
-const LEAN = Math.tan((8 * Math.PI) / 180) * HEIGHT;
+const LEAN = BAR_LEAN * HEIGHT;
 
 const fillOf = (tone: CardMark["tone"]): { readonly fill: number; readonly ink: number } =>
   tone === "danger"

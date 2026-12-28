@@ -5,14 +5,10 @@
  */
 
 import type { InstanceId } from "@mc/engine";
-import { accent, signal, statHue, status as statusHue, surface, typeRole } from "../../../../tokens.js";
-import { countTween } from "../../../../ui/bound-tween.js";
+import { statHue, surface } from "../../../../tokens.js";
 import { fillCardShape } from "../../../../ui/card-frame.js";
-import { textStyle } from "../../../../ui/theme.js";
 import { pipLabel, type CharacterPanel } from "../../../../view/board-model.js";
 import { consequentialMarks } from "../../../../view/combat-badges.js";
-import { hpNumber, hpRatio } from "../../../../view/hp-format.js";
-import { hpFromValue } from "../../../../view/hp-motion.js";
 import type { Rect } from "../../../../view/layout.js";
 import { pictureTilePlan, tagRoomOf, type PictureTilePlan } from "../../../../view/picture-tile.js";
 import { tilePlates, type PlateFacts, type TonedPlate } from "../../../../view/tile-plates.js";
@@ -21,7 +17,7 @@ import {
   drawDefeatFlash,
   drawStatusClearFlash,
   makeAttachedTap,
-  nudge,
+  hitShake,
   openTucked,
   stampFade,
   statusEntries,
@@ -32,7 +28,7 @@ import {
 } from "../../character-panel.js";
 import type { BoardDrawContext } from "../../context.js";
 import { tileDim } from "../../selection.js";
-import { skewPath } from "../scheme-tile.js";
+import { drawHealthBar } from "../health-bar.js";
 import { attachedPlates, drawAttached, tapAttached } from "./attached.js";
 import { drawStatChip } from "../../stat-chip.js";
 import { statMarks } from "../../../../view/stat-chip.js";
@@ -101,7 +97,7 @@ export function drawPictureTile(
   const idleUse = usable && controller.selection.kind === "idle";
   drawTileGround(ctx, rect, id, panel.art, dim, { hero, usable: idleUse, shadeFrom: plan.name.rect.y });
   drawTileName(scene, plan.name, panel.name, hero, dim);
-  if (plan.bar) drawHealthBar(ctx, plan.bar, panel, hero, dim);
+  if (plan.bar) drawHealthBar(ctx, plan.bar, panel, dim);
   plan.stats.forEach((at, index) => {
     const { label, value, extra } = stats[index]!;
     drawStatChip(scene, at, `${plan.labelled ? `${label} ` : ""}${value}${extra}`, statHue[BADGE_STAT[label]].hex, dim);
@@ -113,7 +109,7 @@ export function drawPictureTile(
 
   drawAttached(ctx, plan, attached, dim);
 
-  nudge(scene, firstDrawn, ctx.motion.nudgeMs(id));
+  hitShake(ctx, id, firstDrawn, rect);
   drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(id));
   const turning = ctx.motion.exhaustMotion(id);
   if (panel.exhausted) fillCardShape(scene.add.graphics().fillStyle(surface.ink.hex, TILT_SHADE), rect);
@@ -160,38 +156,4 @@ function drawPlates(
       drawTilePlate(scene, at, pipLabel({ status, count }), status, dim);
       stampFade(scene, from, at, ghost!, "out");
     });
-}
-
-/** The leaning health bar with "7/10" across it, counting on a change. */
-function drawHealthBar(ctx: BoardDrawContext, at: Rect, panel: CharacterPanel, hero: boolean, dim: number): void {
-  const { scene } = ctx;
-  const hp = panel.hp!;
-  const bonus = panel.stats.find((tile) => tile.label === "HP")?.bonus ?? 0;
-  const raised = bonus === 0 ? "" : bonus > 0 ? " ▲" : " ▼";
-  const color = hero || panel.cardType === "ally" ? signal.heal.hex : accent.heroRed.hex;
-  const tough = panel.statuses.some(({ status }) => status === "tough");
-  const middle = at.y + at.height / 2;
-  const g = scene.add.graphics();
-  const size = Math.min(14, Math.max(11, at.height - 3));
-  const text = scene.add
-    .text(at.x + at.width / 2, middle, "", textStyle({ ...typeRole.statSmall, size }, surface.paper.hex, dim))
-    .setOrigin(0.5)
-    .setStroke("#000000", 3);
-  const show = (current: number): void => {
-    g.clear();
-    skewPath(g.fillStyle(surface.ink.hex, dim), at, middle).fillPath();
-    const width = at.width * hpRatio(current, hp.max);
-    if (width > 0) skewPath(g.fillStyle(color, dim), { ...at, width }, middle).fillPath();
-    skewPath(g.lineStyle(tough ? 3 : 1.5, tough ? statusHue.tough.hex : surface.ink.hex, dim), at, middle).strokePath();
-    text.setText(`${hpNumber(current)}/${hpNumber(hp.max)}${raised}`);
-  };
-  show(hp.current);
-  const tick = ctx.motion.hpTick(panel.instanceId);
-  if (!tick || tick.tick.kind === "set") return;
-  countTween(scene, g, {
-    from: hpFromValue(hp.current, tick.tick),
-    to: hp.current,
-    durationMs: tick.remainingMs,
-    onStep: (value) => show(Math.round(value)),
-  });
 }

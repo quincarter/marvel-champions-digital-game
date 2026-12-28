@@ -9,7 +9,7 @@ import { SCHEME_CARD_READ, SCHEME_OPEN_READ } from "../../../view/villain-row.js
 import { drawArt } from "../../../art/card-art.js";
 import { t, tPlural } from "../../../i18n/translate.js";
 import { surface, typeRole } from "../../../tokens.js";
-import { fillCardShape, paintCardPanel, strokeCardShape } from "../../../ui/card-frame.js";
+import { fillCardShape, paintLooseCard } from "../../../ui/card-frame.js";
 import { textStyle } from "../../../ui/theme.js";
 import { fitWrapped, label } from "../../../ui/widgets.js";
 import { type BoardModel, type SchemePanel, scenarioAreaTag } from "../../../view/board-model.js";
@@ -156,9 +156,7 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
   const { scene } = ctx;
   const { card, look } = item;
   const under = scene.add.graphics();
-  under.fillStyle(surface.ink.hex, 0.45 * dim);
-  fillCardShape(under, { ...card, y: card.y + 4 });
-  paintCardPanel(
+  paintLooseCard(
     under,
     { x: card.x - 3, y: card.y - 3, width: card.width + 6, height: card.height + 6 },
     edgeState(ctx.controller.selection, scheme.instanceId),
@@ -170,7 +168,6 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
   const drawn =
     drawArt(scene, key, card, look === "card" ? { alpha: dim } : { alpha: dim, fit: "cover", focusY: 0.3 }) !== null;
   const edge = scene.add.graphics();
-  strokeCardShape(edge.lineStyle(3, surface.ink.hex, dim), card);
   if (look === "card") {
     if (drawn) return;
     const name = scene.add

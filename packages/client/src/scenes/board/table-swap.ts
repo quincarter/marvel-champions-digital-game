@@ -19,7 +19,7 @@ import {
   tableLayoutInUse,
   useTableLayout,
 } from "../../table-layouts/index.js";
-import type { TableParts } from "../../table-layouts/table-layout.js";
+import type { TableEntrance, TableParts } from "../../table-layouts/table-layout.js";
 import { markRenderDirty } from "../../ui/idle-render.js";
 import type { BoardLayout, Rect } from "../../view/layout.js";
 import { TableSlide } from "./table-slide.js";
@@ -47,6 +47,8 @@ export interface TableSwapHost {
 export class TableSwap {
   readonly #host: TableSwapHost;
   #latest = 0;
+  /** How often the table has closed, so that nothing started on one opens onto the next. */
+  #stops = 0;
   #old: { readonly box: HTMLElement } | null = null;
   /** The old table's picture is still going. After that its box stays, empty, while the new table comes in. */
   #fading = false;
@@ -54,7 +56,7 @@ export class TableSwap {
   #box: HTMLElement | null = null;
   /** Gives the table's camera back after the fade. */
   #leave: (() => void) | null = null;
-  #finish: (() => void) | null = null;
+  #finish: TableEntrance | null = null;
   #enteredAt = 0;
   #lasts = ENTRANCE_MS;
   #waiting: (() => void) | null = null;
@@ -132,6 +134,34 @@ export class TableSwap {
     // Changed back before it was down: the sound starts over with it.
     this.#silence();
     this.#hush = this.onCue?.("mat-ends-swap") ?? null;
+  }
+
+  /**
+   * `open` puts a teammate's table where yours is: the layout in use may wipe or slide it in (`opensPeek`). A press ends
+   * that as it ends a switch.
+   */
+  async peek(open: () => void): Promise<void> {
+    const layout = currentTableLayout();
+    if (!layout.opensPeek || this.#playing || this.#host.reducedMotion()) return open();
+    const pick = this.#latest;
+    const stops = this.#stops;
+    const { scene } = this.#host;
+    markRenderDirty();
+    await new Promise<void>((resolve) => scene.game.events.once(Phaser.Core.Events.POST_RENDER, () => resolve()));
+    if (stops !== this.#stops) return;
+    // A layout picked meanwhile: nothing to play.
+    if (pick !== this.#latest) return open();
+    this.settle();
+    const old = pictureOf(scene.game.canvas);
+    open();
+    const drawn = this.#host.drawn();
+    if (!drawn) return old.box.remove();
+    this.#old = old;
+    this.#shield(old.box);
+    this.#enteredAt = performance.now();
+    this.#finish = layout.opensPeek({ scene, ...drawn, picture: old.canvas });
+    this.#lasts = this.#finish.durationMs ?? ENTRANCE_MS;
+    markRenderDirty();
   }
 
   /** Puts the saved layout on the table; resolves once its way in has begun, or once a later pick took over. */
@@ -295,6 +325,7 @@ export class TableSwap {
   /** The table closes: nothing under way may touch it again. */
   stop(): void {
     this.#latest++;
+    this.#stops++;
     this.#waiting = null;
     this.#box?.remove();
     this.#silence();

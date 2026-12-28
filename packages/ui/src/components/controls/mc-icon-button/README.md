@@ -31,6 +31,11 @@ nothing scrolled between (`shared/tap.ts`). The focus route presses it through `
 | `data-stop` | string                                                                                                                                               | Its focus stop's key.                  |
 | `action`    | unknown (property)                                                                                                                                   | What a tap raises.                     |
 
+## Styling hooks
+
+`--icon-button-width`, `--icon-button-size`, `--icon-size`; `--icon-button-rim` (0 for no rim), `--icon-button-radius` and
+`--icon-button-fill` (its ground at rest) for a quiet bar.
+
 ## Events
 
 `mc-pressed` (bubbles, composed): `{ action, hold }`.

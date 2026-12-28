@@ -104,8 +104,6 @@ export interface BoardFrame {
   readonly captivesShown: Set<InstanceId>;
   /** Ground scenery keeps off besides cards and piles: headings and plates (`SceneryOverView.taken`). */
   readonly taken: Rect[];
-  /** Cards drawn only as a small picture in a group tile: a choice among them opens the sheet of cards in play. */
-  readonly tiled: Set<InstanceId>;
   /**
    * Each stat badge drawn this draw, by `${instanceId}:${label}` ("ATK", "SCH"): where the boost spotlight's number
    * lands (#1388).
@@ -242,7 +240,6 @@ export const emptyFrame = (): BoardFrame => ({
   stripStops: new Map(),
   taken: [],
   captivesShown: new Set(),
-  tiled: new Set(),
   statRects: new Map(),
   sideStackTops: new Map(),
   sideHealth: new Map(),
@@ -439,6 +436,10 @@ export interface BoardDrawContext {
   dealtCaptionOf(ids: readonly InstanceId[]): string;
   /** Opens a card. `siblings` is the list ◂ ▸ steps through; without it, the hand when the card is in it. */
   inspect(id: InstanceId, siblings?: readonly InstanceId[]): void;
+  /** How far into its refusal hop this hand card is, in ms; null or left out where it is not hopping. */
+  hopOf?(id: InstanceId): number | null;
+  /** `open` shows a teammate's table: in with the layout's own wipe or slide. */
+  opensTeammate(open: () => void): void;
   /** A group heading or tile of the loose cards' play area was pressed: every card in play, large. */
   openPlaySheet?(group: PlayGroup): void;
   /** The group opened out, and where. */
