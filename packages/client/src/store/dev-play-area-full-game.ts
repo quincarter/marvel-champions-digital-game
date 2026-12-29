@@ -5,7 +5,8 @@
  *
  * A state edit made once before the game starts (`DevStateHost`): his deck's cards become the ones in play.
  * `&cards=25` puts the fixed table of 25 in `TWENTY_FIVE` down instead of the 30, and `&cards=campaign` the few of
- * `WITH_CAMPAIGN`, four of them won in a campaign (`&cards=campaign2`: two). `&enemies=1` adds four minions engaged
+ * `WITH_CAMPAIGN`, four of them won in a campaign (`&cards=campaign2`: two). `&cards=3`, `7` and `12` are ordinary
+ * tables, to see how large the cards are drawn. `&enemies=1` adds four minions engaged
  * with him and three side schemes.
  */
 import type { AnyCard } from "@mc/content";
@@ -47,6 +48,10 @@ export const WITH_CAMPAIGN: readonly string[] = [
 ];
 
 const NAMED_TABLES: Readonly<Record<string, readonly string[]>> = {
+  "3": ["01030", "01035", "01033"],
+  "7": ["01030", "01066", "01035", "01036", "01037", "01033", "01034"],
+  // Three allies, six upgrades, two of them copies, and three supports.
+  "12": ["01030", "01066", "01068", ...IRON_MAN_UPGRADES.slice(0, 6), "01033", "01034", "01091"],
   "25": TWENTY_FIVE,
   campaign: WITH_CAMPAIGN,
   campaign2: WITH_CAMPAIGN.slice(0, -2),
