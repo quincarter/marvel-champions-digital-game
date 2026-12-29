@@ -8,6 +8,7 @@ interface Board {
   __mcBoardDebug: {
     focusRect(key: string): Rect | null;
     hitRect(id: string): Rect | null;
+    allPileRects(): [string, Rect][];
     selectionKind(): string;
     paymentView(): { headline: string } | null;
     lossWarning(): number;
@@ -32,6 +33,12 @@ const boardRect = (page: Page, key: string) =>
   page.evaluate((k) => (window as unknown as Board).__mcBoardDebug.focusRect(k), key);
 const hitRect = (page: Page, id: string) =>
   page.evaluate((k) => (window as unknown as Board).__mcBoardDebug.hitRect(k), id);
+const scenarioDeckRect = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as unknown as Board).__mcBoardDebug.allPileRects().find(([key]) => key.startsWith("scenarioDeck"))?.[1] ??
+      null,
+  );
 const headline = (page: Page) =>
   page.evaluate(() => (window as unknown as Board).__mcBoardDebug.paymentView()?.headline ?? "");
 const picking = (page: Page) => page.evaluate(() => (window as unknown as Board).__mcBoardDebug.selectionKind());
@@ -254,6 +261,7 @@ for (const size of [
   test(`with Stack schemes on, a scenario deck lies clear of a lone main scheme at ${size.width}x${size.height}`, async ({
     page,
   }) => {
+    const errors = trackPageErrors(page);
     await page.setViewportSize(size);
     await keepLayout(page);
     await page.addInitScript(() => {
@@ -262,15 +270,13 @@ for (const size of [
     });
     await openApp(page, "unlock=all");
     await newGame(page, "crossbones");
-    const [scheme, weapon] = await gameFacts<[string, string]>(
-      page,
-      "(s) => [s.game.mainScheme.instanceId, Object.values(s.game.scenarioDecks)[0].deck[0]]",
-    );
+    const scheme = await gameFacts<string>(page, "(s) => s.game.mainScheme.instanceId");
     const card = await waitFor(() => hitRect(page, scheme), "the main scheme");
-    const pile = await waitFor(() => hitRect(page, weapon), "the weapons deck");
+    const pile = await waitFor(() => scenarioDeckRect(page), "the weapons deck");
     expect(rectsOverlap(card, pile), JSON.stringify({ card, pile })).toBe(false);
     const zone = (await zoneRect(page, "threat"))!;
     expect(pile.x + pile.width, "inside the schemes' part of the mat").toBeLessThanOrEqual(zone.x + zone.width + 1);
+    expect(errors).toEqual([]);
   });
 }
 
