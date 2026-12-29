@@ -1,5 +1,6 @@
 import { ThemeStyles, type McSearchField } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { LAYOUT_OPTIONS_CHANGE } from "../../../table-layouts/table-layout.js";
 import { ownedTabId } from "../../../dom/tab-activation.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../../../components/search-results/mc-search-results/mc-search-results.js";
@@ -71,13 +72,26 @@ export class McSettingsPage extends LitElement {
     return this.renderRoot.querySelector<McSearchField>("mc-search-field");
   }
 
-  /** Brings a row into view (a search result landing on it). */
+  /** Brings a row into view (a search result landing on it), and again if a layout's options come in over it. */
   showRow(id: string): void {
-    this.renderRoot
-      .querySelector<McSettingsSections>("mc-settings-sections")
-      ?.rowElement(id)
-      ?.scrollIntoView({ block: "nearest" });
+    const show = (): void =>
+      this.renderRoot
+        .querySelector<McSettingsSections>("mc-settings-sections")
+        ?.rowElement(id)
+        ?.scrollIntoView({ block: "nearest" });
+    show();
+    this.#landing?.abort();
+    const landing = (this.#landing = new AbortController());
+    const { signal } = landing;
+    this.addEventListener(LAYOUT_OPTIONS_CHANGE, () => requestAnimationFrame(() => signal.aborted || show()), {
+      signal,
+    });
+    // The player's own next move ends it.
+    for (const move of ["wheel", "pointerdown", "keydown"] as const)
+      this.addEventListener(move, () => landing.abort(), { signal, passive: true });
   }
+
+  #landing: AbortController | null = null;
 
   /** Brings the picked size into view in the open Resolution list. */
   showPickedResolution(): void {
