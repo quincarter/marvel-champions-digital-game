@@ -5,14 +5,21 @@
  */
 import { CARD_LANGUAGES, type CardLanguage } from "../art/card-language.js";
 import type { MediaPackRequest, MediaState } from "../platform/native-media.js";
-import { coveredFills, packLabel, partSizes, type DownloadSummary, type MediaPart } from "./media-download-model.js";
+import {
+  coveredFills,
+  MEDIA_PARTS,
+  packLabel,
+  partSizes,
+  type DownloadSummary,
+  type MediaPart,
+} from "./media-download-model.js";
 
 /** Where the all-media files are published (`.github/workflows/all-media.yml`), for the player to download by hand. */
 export const ALL_MEDIA_PAGE = "https://github.com/quincarter/marvel-champions-content/releases/tag/all-media";
 
 export interface MediaSettingsPart {
-  readonly part: MediaPart | "otherCards";
-  /** For `otherCards`: the card language whose pictures these are (installed, but not the language in use). */
+  readonly part: MediaPart | "otherCards" | "otherV2Art";
+  /** For `otherCards` and `otherV2Art`: the card language whose pictures these are (installed, but not the language in use). */
   readonly language?: CardLanguage;
   /** Every pack of the part. */
   readonly packs: readonly string[];
@@ -29,8 +36,8 @@ export interface MediaSettingsPart {
 }
 
 /**
- * The parts for a player in `lang`, in order: the cards of `lang`, the English cards beside another language, the art,
- * the music.
+ * The parts for a player in `lang`, in order: the cards of `lang`, the English cards beside another language, the
+ * version 2 style pictures, the art, the music.
  * `downloading` holds the pack names of the download under way (empty when none). `installed` is the packs at the current
  * version (what needs no download); `present` is the packs on disk at any version (what can be removed), `installed` when
  * not given.
@@ -46,7 +53,7 @@ export function mediaSettingsParts(
   // An English fill-in the installed English set already carries is not part of anything to show or download.
   const covered = coveredFills(packs, lang, installed);
   const out: MediaSettingsPart[] = [];
-  for (const part of ["cards", "keepEnglish", "art", "music"] as const) {
+  for (const part of MEDIA_PARTS) {
     const group = sizes[part].packs.filter((p) => !covered.has(p.name));
     if (group.length === 0) continue;
     const installedPacks = group.filter((p) => present.has(p.name)).map((p) => p.name);
@@ -64,36 +71,44 @@ export function mediaSettingsParts(
       inUse: part === "cards",
     });
   }
-  // The cards of another language that are installed and not already listed (English beside Spanish is the "keep English"
-  // part): a row to remove them, since the language in use no longer needs them.
+  // The pictures of another language that are installed and not already listed (English beside Spanish is the "keep
+  // English" part): a row each for its cards and its version 2 style ones, to remove them, since the language in use no
+  // longer needs them.
   const listed = new Set(out.flatMap((p) => p.packs));
   for (const other of CARD_LANGUAGES) {
     if (other === lang) continue;
-    const packsOf = partSizes(packs, other).cards.packs.filter((p) => !listed.has(p.name));
-    const installedPacks = packsOf.filter((p) => present.has(p.name)).map((p) => p.name);
-    if (installedPacks.length === 0) continue;
-    for (const name of installedPacks) listed.add(name);
-    out.push({
-      part: "otherCards",
-      language: other,
-      packs: installedPacks,
-      installedPacks,
-      bytes: packsOf.filter((p) => present.has(p.name)).reduce((sum, p) => sum + p.size, 0),
-      missingBytes: 0,
-      state: "installed",
-      downloading: packsOf.some((p) => downloading.has(p.name)),
-      inUse: false,
-    });
+    const { cards, v2Art } = partSizes(packs, other);
+    for (const [part, group] of [
+      ["otherCards", cards],
+      ["otherV2Art", v2Art],
+    ] as const) {
+      const here = group.packs.filter((p) => !listed.has(p.name) && present.has(p.name));
+      if (here.length === 0) continue;
+      const names = here.map((p) => p.name);
+      for (const name of names) listed.add(name);
+      out.push({
+        part,
+        language: other,
+        packs: names,
+        installedPacks: names,
+        bytes: here.reduce((sum, p) => sum + p.size, 0),
+        missingBytes: 0,
+        state: "installed",
+        downloading: names.some((name) => downloading.has(name)),
+        inUse: false,
+      });
+    }
   }
   return out;
 }
 
 /** What the strip says is downloading: the cards until they are in, then the rest; the pack in hand wins when known. */
 export function stripKind(
-  summary: Pick<DownloadSummary, "current" | "blockingDone">,
+  summary: Pick<DownloadSummary, "current" | "next" | "blockingDone">,
 ): ReturnType<typeof packLabel>["kind"] {
   if (summary.current !== null) return packLabel(summary.current).kind;
-  return summary.blockingDone ? "music" : "cards";
+  if (!summary.blockingDone) return "cards";
+  return summary.next === null ? "music" : packLabel(summary.next).kind;
 }
 
 /** The box a cards pack carries (`card-art-<box>`), for the strip's second line; null for a language pack or music. */

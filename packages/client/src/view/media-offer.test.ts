@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setCardArtStyle } from "../art/art-source.js";
 import type { MediaProgress, MediaState, NativeMediaBridge } from "../platform/native-media.js";
 import { MediaDownloadStore } from "../shared/stores/media-download.store.js";
 import { watch } from "../shared/stores/signals.js";
@@ -530,5 +531,31 @@ describe("a download started from the banner (#1721)", () => {
     localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards"], asked: [] }));
     pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.close);
     expect(readMediaSetup().asked).toEqual(["music"]);
+  });
+});
+
+describe("the version 2 style pictures", () => {
+  const withV2 = (installed: string[]) => {
+    const made = storeOf({ installed });
+    const V2 = { name: "card-art-v2", dir: "assets/card-art/bundles/cards-v2", size: 63_000_000, url: "", sha256: "v" };
+    return { ...made, store: Object.assign(made.store, { packs: [...PACKS, V2] }) as unknown as MediaDownloadStore };
+  };
+  afterEach(() => setCardArtStyle("original"));
+
+  it("are offered only to a player whose Card art style is on them, after any other part", () => {
+    expect(mediaOffer(withV2([...READY, "art-campaigns"]).store, "en")).toBeNull();
+    setCardArtStyle("v2");
+    expect(mediaOffer(withV2(READY).store, "en")!.detail).toBe("Hero, scenario and comic art · 251 MB");
+    const { store, start } = withV2([...READY, "art-campaigns"]);
+    expect(mediaOffer(store, "en")!.detail).toBe("Version 2 card art · 63 MB");
+    pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.download);
+    expect(start).toHaveBeenCalledWith("en", new Set(["v2Art"]), { wifiOnly: true, asked: true });
+  });
+
+  it("are not offered again once the banner is closed", () => {
+    setCardArtStyle("v2");
+    const { store } = withV2([...READY, "art-campaigns"]);
+    pressMediaOffer(store, "en", MEDIA_OFFER_KEYS.close);
+    expect(mediaOffer(store, "en")).toBeNull();
   });
 });

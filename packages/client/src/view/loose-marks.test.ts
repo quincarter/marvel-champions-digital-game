@@ -9,9 +9,7 @@ import { nextTurn } from "../store/dev-game-steps.js";
 import { SessionStore } from "../store/session-store.js";
 import { boardModel } from "./board-model.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
-import { withoutCaptivesShown } from "./loose-captives.js";
 import { looseMarks, type MarkKind } from "./loose-marks.js";
-import { schemeTileLines } from "./loose-scheme-tiles.js";
 import { stripItems } from "./loose-strip-items.js";
 
 async function start(scenarioId: string): Promise<GameState> {
@@ -187,24 +185,6 @@ describe("the villain's side and captives", () => {
     const { items, headings } = stripItems(model(), { evidence: null, referenceCards: [] });
     expect(headings.size).toBe(1);
     expect(items.map((item) => item.kind)).toContain("scheme");
-  });
-
-  test("only a captive a scheme drew leaves the enemies", () => {
-    const panel = (id: string) => ({ instanceId: id as InstanceId });
-    const table = { minions: [panel("a"), panel("b")] } as unknown as ReturnType<typeof model>;
-    expect(withoutCaptivesShown(table, new Set(["a" as InstanceId])).minions.map((each) => each.instanceId)).toEqual([
-      "b",
-    ]);
-    expect(withoutCaptivesShown(table, new Set()).minions).toHaveLength(2);
-  });
-
-  test("a scheme tile has a line for each captive it holds", () => {
-    const lines = schemeTileLines(model().mainScheme, {
-      ability: null,
-      live: new Set(),
-      captives: [{ id: "odin" as InstanceId, text: "Odin", tag: "CAPTIVE" }],
-    });
-    expect(lines).toContainEqual(expect.objectContaining({ kind: "captive", id: "odin" }));
   });
 });
 

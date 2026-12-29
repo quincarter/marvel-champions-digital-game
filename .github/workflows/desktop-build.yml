@@ -175,7 +175,7 @@ jobs:
       - name: Fetch media assets
         uses: ./.github/actions/assets
         with:
-          bundles: ${{ inputs.media-preview && 'art' || format('card-art music art{0}', inputs.lang == 'es' && ' card-art-es' || '') }}
+          bundles: ${{ inputs.media-preview && 'art' || format('card-art card-art-v2 music art{0}', inputs.lang == 'es' && ' card-art-es card-art-es-v2' || '') }}
 
       # Signs and notarizes the macOS bundle once the Apple secrets exist (see
       # README, "macOS signing"). Only the secrets that are set are exported:

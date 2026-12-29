@@ -1,12 +1,14 @@
 /** The words beside a card's picture follow the scan being shown (issues #1539, #1655). */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { cardId, deckId, type Deck } from "@mc/content";
 import { currentCardsById } from "../content/pool.js";
-import { setCoreArtStyle } from "../art/art-source.js";
+import { setCardArtStyle } from "../art/art-source.js";
+import { loadV2Text } from "../art/v2-text.js";
 import { deckCheckPageModel } from "./deck-check-page-model.js";
 import { cardInspectModel, writtenRulesOf } from "./inspect-model.js";
 
-afterEach(() => setCoreArtStyle("original"));
+beforeAll(() => loadV2Text("en"));
+afterEach(() => setCardArtStyle("original"));
 
 const spiderTracer = currentCardsById().get("01007")!;
 const rules = () => writtenRulesOf(cardInspectModel(spiderTracer, { kind: "front" }));
@@ -39,13 +41,13 @@ const caption = () =>
 
 describe("writtenRulesOf", () => {
   it("prints the original wording with the original scans", () => {
-    setCoreArtStyle("original");
+    setCardArtStyle("original");
     expect(rules()).toMatch(/^Attach to a minion/);
     expect(caption()).toMatch(/^Attach to a minion/);
   });
 
   it("prints the V2 scan's wording while that scan shows, in Deck check's captions too", () => {
-    setCoreArtStyle("v2");
+    setCardArtStyle("v2");
     expect(rules()).toMatch(/^When Played: Attach to a minion/);
     expect(caption()).toMatch(/^When Played: Attach to a minion/);
   });

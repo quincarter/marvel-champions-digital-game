@@ -64,7 +64,10 @@ const PAST_HEADING = HEADING_BESIDE + 4;
 const LEAST_UNDER_HEADING = 40;
 
 /** Whether a small table's closed group in `area` has its heading beside its cards, for want of height. */
-export const headingBeside = (area: Rect): boolean => area.height < GROUP_HEADING + LEAST_UNDER_HEADING;
+export const headingBeside = (area: Pick<Rect, "height">): boolean => area.height < GROUP_HEADING + LEAST_UNDER_HEADING;
+
+/** The width that heading takes from a group in `area`: none where it stands over the cards. */
+export const headingWidth = (area: Pick<Rect, "height">): number => (headingBeside(area) ? PAST_HEADING : 0);
 
 /** The room `area` leaves a group's cards: under its heading, or past one `beside` them. */
 export const cardsPlace = (area: Rect, beside = false): Rect =>
@@ -483,6 +486,9 @@ const BROAD = {
   tight: { least: 20, most: 24, share: 1, front: 42 },
 } as const;
 
+/** The least width whose stack of `count` numbered cards has a front card and strips that all read (`broadStack`). */
+export const numberedStackLeast = (count: number): number => BROAD.numbered.front + BROAD.numbered.least * (count - 1);
+
 /**
  * A stack whose front card takes all the strips leave, as a tile of its picture: how a phone's groups lie closed, its
  * columns being far wider than a card of their height. Null where there is no strip for every card.
@@ -763,16 +769,21 @@ const SHARED_ALLY_ROW = 1.5;
 /** The Sort button at the end of a heading's line: its width, the gap before it, and the narrowest group that has it. */
 const SORT = { width: 44, gap: 4, from: 130 } as const;
 
-/** Sort at the right end of the first row, and the group whose heading ends before it; null with no width for it. */
+/**
+ * Sort at the right end of the first row, and the group whose heading ends before it; null with no width for it. A
+ * group with a deck's tile at its head (`shown`, its cards' narrowed place) has the tile's width for Sort too.
+ */
 export function sortPlace<Group>(
   places: readonly GearPlace<Group>[],
+  shown: readonly GearPlace<Group>[] = places,
 ): { readonly group: Group; readonly chip: Rect; readonly heading: Rect } | null {
   const row = places.filter(({ rect }) => rect.y === places[0]!.rect.y && !headingBeside(rect));
   const last = row.filter(({ rect }) => rect.width >= SORT.from).sort((a, b) => b.rect.x - a.rect.x)[0];
   if (!last) return null;
   const { x, y, width } = last.rect;
-  const heading = { x, y, width: width - SORT.width - SORT.gap, height: GROUP_HEADING };
-  return { group: last.group, heading, chip: { ...heading, x: x + width - SORT.width, width: SORT.width } };
+  const chip = { x: x + width - SORT.width, y, width: SORT.width, height: GROUP_HEADING };
+  const left = shown.find(({ group }) => group === last.group)?.rect.x ?? x;
+  return { group: last.group, chip, heading: { ...chip, x: left, width: chip.x - SORT.gap - left } };
 }
 
 type Held<Group> = { readonly group: Group; readonly count: number };

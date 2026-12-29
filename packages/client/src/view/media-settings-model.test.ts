@@ -56,9 +56,11 @@ describe("mediaSettingsParts", () => {
 
 describe("the strip's words", () => {
   it("names music once the cards are in, and the pack in hand when known", () => {
-    expect(stripKind({ current: null, blockingDone: false })).toBe("cards");
-    expect(stripKind({ current: null, blockingDone: true })).toBe("music");
-    expect(stripKind({ current: "music-a", blockingDone: false })).toBe("music");
+    expect(stripKind({ current: null, next: null, blockingDone: false })).toBe("cards");
+    expect(stripKind({ current: null, next: null, blockingDone: true })).toBe("music");
+    expect(stripKind({ current: "music-a", next: "music-a", blockingDone: false })).toBe("music");
+    // The connection dropped, so none is in hand: the one being tried again says what it is.
+    expect(stripKind({ current: null, next: "card-art-v2", blockingDone: true })).toBe("v2Art");
     expect(stripBox("card-art-core")).toBe("core");
     expect(stripBox("card-art-es")).toBeNull();
     expect(stripBox(null)).toBeNull();
@@ -108,5 +110,32 @@ describe("a Spanish player who kept the whole English set", () => {
     expect(cards.installedPacks).toEqual(["card-art-core"]);
     expect(cards.state).not.toBe("missing");
     expect(cards.missingBytes).toBeGreaterThan(0);
+  });
+});
+
+describe("the version 2 style pictures", () => {
+  const V2 = [
+    ...PACKS,
+    pack("card-art-v2", "assets/card-art/bundles/cards-v2"),
+    pack("card-art-es-v2", "assets/card-art-locales/es/bundles/cards-v2"),
+  ];
+
+  it("have a row of their own that can be removed, in the card language", () => {
+    const parts = mediaSettingsParts(V2, "en", new Set(["card-art-core", "card-art-v2"]));
+    expect(parts.map((p) => p.part)).toEqual(["cards", "v2Art", "music"]);
+    expect(parts[1]).toMatchObject({ state: "installed", inUse: false, installedPacks: ["card-art-v2"] });
+  });
+
+  it("have a row of their own beside the other language's cards once the language changes", () => {
+    const parts = mediaSettingsParts(V2, "en", new Set(["card-art-core", "card-art-es", "card-art-es-v2"]));
+    expect(parts.slice(-2)).toMatchObject([
+      { part: "otherCards", language: "es", installedPacks: ["card-art-es"] },
+      { part: "otherV2Art", language: "es", installedPacks: ["card-art-es-v2"] },
+    ]);
+    // Beside Spanish the English cards are "Also keep English cards", which must not take the V2 pictures' name.
+    const spanish = mediaSettingsParts(V2, "es", new Set(["card-art-core", "card-art-v2", "card-art-es"]));
+    expect(spanish.filter((p) => p.part.startsWith("other"))).toMatchObject([
+      { part: "otherV2Art", language: "en", installedPacks: ["card-art-v2"] },
+    ]);
   });
 });

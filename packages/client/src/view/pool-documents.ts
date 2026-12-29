@@ -8,12 +8,13 @@ import type { CardLanguage } from "../art/card-language.js";
 import { cardNamesReady, localizedNameOf } from "./card-names.js";
 import { cardSearchDocumentOf } from "./card-search-document.js";
 import type { SearchDocument } from "./deck-search.js";
+import { v2TextReady } from "../art/v2-text.js";
 import { spanishSearchReady, spanishWordsOf } from "./spanish-search.js";
 
 /**
  * Documents already made, by the card they were made from (a pool revision or an updated pack makes new card objects,
  * so an old document is never reused for changed text) and by the language and whether that language's names and text
- * had loaded (an English-only document made while a table failed is never final).
+ * had loaded (a document made while a table failed is never final).
  */
 export type PoolDocumentCache = WeakMap<AnyCard, Map<string, SearchDocument>>;
 
@@ -27,7 +28,7 @@ export function poolSearchDocuments(
   cache?: PoolDocumentCache,
 ): readonly SearchDocument[] {
   const spanish = lang === "es" && spanishSearchReady(lang);
-  const state = `${lang}:${cardNamesReady(lang) ? "names" : "bare"}:${spanish ? "text" : "no-text"}`;
+  const state = `${lang}:${cardNamesReady(lang) ? "names" : "bare"}:${spanish ? "text" : "no-text"}:${v2TextReady("en")}:${v2TextReady(lang)}`;
   return cards.map((card) => {
     let byState = cache?.get(card);
     const cached = byState?.get(state);

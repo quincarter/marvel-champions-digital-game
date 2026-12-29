@@ -21,8 +21,7 @@
  */
 import type { PoolCancel } from "./pool-channel.js";
 import { PoolHost, type PoolSource } from "./pool-host.js";
-import { tablesNeededBy } from "./pool-tables.js";
-import { loadSpanishSearch } from "./spanish-search.js";
+import { tablesFor } from "./pool-tables.js";
 import type { BlobName, BlobRef, PoolAnswer, PoolArgs, PoolOpName, PoolSpec } from "./pool-protocol.js";
 
 /** The part of `DeckSearchClient` the pool client uses, so a test can stand in for it. */
@@ -96,7 +95,7 @@ export class PoolClient {
 
   /**
    * True while a worker answers (so an answer may arrive after `read`); false where the fallback answers at once
-   * (but for a filter that has to load the Spanish tables first).
+   * (but for a filter that has to load the search tables first).
    */
   get async(): boolean {
     return this.#transport.usesWorker;
@@ -139,10 +138,10 @@ export class PoolClient {
       op,
       args,
       () => {
-        const lang = tablesNeededBy(args);
+        const tables = tablesFor(args);
         const answer = (): PoolAnswer<K> => localAnswer(snapshot, op, args);
-        // A table that fails to load is matched without (English only); the next question tries it again.
-        return lang ? loadSpanishSearch(lang).then(answer) : answer();
+        // A table that fails to load is matched without; the next question tries it again.
+        return tables ? tables.then(answer) : answer();
       },
       (answer) => {
         if (wanted()) done(answer);
@@ -159,7 +158,7 @@ export class PoolClient {
 
   /**
    * One question, answered to `done`; `fail` if it cannot be answered. With no worker it is answered here, before this
-   * returns, unless its filter has to load the Spanish tables first.
+   * returns, unless its filter has to load the search tables first.
    */
   ask<K extends PoolOpName>(
     op: K,

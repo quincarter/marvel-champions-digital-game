@@ -664,17 +664,17 @@ describe("Card corners row", () => {
   });
 });
 
-describe("Core Set art row (#1539)", () => {
-  test("offers the original and the version 2 style, in English and Spanish, with the selected one marked", () => {
+describe("Card art style row (#1539)", () => {
+  test("offers the official scans and the version 2 style, in English and Spanish, with the selected one marked", () => {
     const info = coreArtRowInfoOf({ ...BASE, coreArt: "v2" });
-    expect(info.title).toBe("Core Set art");
+    expect(info.title).toBe("Card art style");
     expect(info.options.map((o) => o.value)).toEqual(["original", "v2"]);
-    expect(info.options.map((o) => o.label)).toEqual(["Original", "Version 2 style"]);
+    expect(info.options.map((o) => o.label)).toEqual(["Official", "Version 2 style"]);
     expect(info.selected).toBe("v2");
     useSpanish();
     try {
-      expect(coreArtRowInfoOf(BASE).title).toBe("Arte de la Caja básica");
-      expect(coreArtRowInfoOf(BASE).options.map((o) => o.label)).toEqual(["Original", "Estilo versión 2"]);
+      expect(coreArtRowInfoOf(BASE).title).toBe("Estilo del arte de las cartas");
+      expect(coreArtRowInfoOf(BASE).options.map((o) => o.label)).toEqual(["Oficial", "Estilo versión 2"]);
     } finally {
       useEnglish();
     }

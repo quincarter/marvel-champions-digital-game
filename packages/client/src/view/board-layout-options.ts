@@ -3,6 +3,9 @@
  * table being set up (#659): what setup lays out is where the Board then draws.
  */
 
+import { besideItems } from "./beside-schemes.js";
+import type { LooseMarks } from "./loose-marks.js";
+import { foldedChips, stripItems } from "./loose-strip-items.js";
 import type { GameState } from "@mc/engine";
 import { battleStoryFor } from "../campaign/battle/index.js";
 import type { RoomState } from "../live/room-state.js";
@@ -128,8 +131,10 @@ export function restingLayoutOptions(input: {
   readonly storyRow: number;
   readonly guideRail?: LayoutOptions["guideRail"];
   readonly cardScale: number;
+  /** What the drawers read of the same game (`looseMarks`), so the two agree on which places have a tile. */
+  readonly marks?: TableMarks;
 }): LayoutOptions {
-  const { model, chromeExtra, storyRow, guideRail, cardScale } = input;
+  const { model, chromeExtra, storyRow, guideRail, cardScale, marks = null } = input;
   return {
     ...(chromeExtra + storyRow > 0 ? { chromeExtra: chromeExtra + storyRow } : {}),
     playerCount: model.team.length + 1,
@@ -137,17 +142,19 @@ export function restingLayoutOptions(input: {
     scenarioArea: model.scenarioPlayAreas.length > 0,
     ...(guideRail ? { guideRail } : {}),
     ...(cardScale > 1 ? { cardScale } : {}),
-    ...villainRowContent(model),
+    ...villainRowContent(model, marks),
   };
 }
 
 type VillainModel = Pick<
   BoardModel,
-  "minions" | "villain" | "environments" | "mainScheme" | "extraMainSchemes" | "sideSchemes"
+  "minions" | "captives" | "villain" | "environments" | "mainScheme" | "extraMainSchemes" | "sideSchemes"
 >;
 
-function villainRowContent(model: Partial<VillainModel>): Pick<LayoutOptions, "villainRow"> {
-  const { minions, environments, extraMainSchemes, sideSchemes } = model;
+type TableMarks = Pick<LooseMarks, "byCard" | "evidence"> | null;
+
+function villainRowContent(model: Partial<VillainModel>, marks: TableMarks): Pick<LayoutOptions, "villainRow"> {
+  const { minions, captives = [], environments, extraMainSchemes, sideSchemes } = model;
   if (!minions || !environments || !extraMainSchemes || !sideSchemes) return {};
   return {
     villainRow: {
@@ -156,9 +163,15 @@ function villainRowContent(model: Partial<VillainModel>): Pick<LayoutOptions, "v
       environments: environments.length,
       mains: 1 + extraMainSchemes.length,
       sides: sideSchemes.length,
+      beside: besideItems({ captives, environments }, marks?.byCard),
+      // A test or setup table may give only what the row counts.
+      ...("setAside" in model ? { chips: chipsOf(model as BoardModel, marks?.evidence ?? null) } : {}),
     },
   };
 }
+
+const chipsOf = (model: BoardModel, evidence: number | null): number =>
+  foldedChips(stripItems(model, { evidence, referenceCards: [] }));
 
 /**
  * The options of the table a game is set up on: the Board's own resting ones, with the rows its title bar will have and
@@ -176,8 +189,9 @@ export function setupLayoutOptions(input: {
   readonly now: number;
   readonly nameOf: (cardId: string) => string;
   readonly onBar?: boolean;
+  readonly marks?: TableMarks;
 }): { readonly options: LayoutOptions; readonly roomView: RoomView; readonly storyRow: number } {
-  const { model, viewport, room, game, hostPrompt, campaign, guidedRun, cardScale, now, nameOf } = input;
+  const { model, viewport, room, game, hostPrompt, campaign, guidedRun, cardScale, now, nameOf, marks = null } = input;
   const roomView = roomViewOf({ room, game, replay: false, waiting: new Set(), hostPrompt });
   const podStrip =
     epicStripOf({ room, game, viewport, now, flipBanner: false, nameOf }) ?? sidesStripOf(model, viewport.width);
@@ -196,6 +210,6 @@ export function setupLayoutOptions(input: {
     guidedRun && (form === "desktop" || form === "tabletLandscape")
       ? { side: "left" as const, width: guideRailWidthFor(viewport.width, form) }
       : undefined;
-  const options = restingLayoutOptions({ model, chromeExtra, storyRow, guideRail, cardScale });
+  const options = restingLayoutOptions({ model, chromeExtra, storyRow, guideRail, cardScale, marks });
   return { options, roomView, storyRow };
 }
