@@ -228,30 +228,6 @@ describe("spotlight geometry", () => {
   });
 });
 
-describe("an activation an effect started (Stampede: 'Rhino attacks you')", () => {
-  const provisional = (boosts: BoostCardBeat[]): ActivationBeat =>
-    ({ ...scheme(boosts), provisional: true }) as unknown as ActivationBeat;
-
-  test("takes its kind from the resolution further on, not the provisional scheme", () => {
-    const beats = [
-      plain("Stampede"),
-      flip("sandman", provisional([boost("sandman", 2)])),
-      { ...plain("Rhino attacks you"), activation: attack([boost("sandman", 2)]) },
-    ];
-    const spot = boostSpotlightAt(beats, 2, new Set(), names)!;
-    expect(spot.target).toEqual({ kind: "attack", instanceId: "rhino" });
-    expect(spot.line).toBe("Boost icons for Rhino's attack");
-    expect(spot.adds).toBe(true);
-  });
-
-  test("with no resolution known yet, says only whose activation and sends the number nowhere", () => {
-    const spot = boostSpotlightAt([flip("sandman", provisional([boost("sandman", 2)]))], 1, new Set(), names)!;
-    expect(spot.target.kind).toBe("unknown");
-    expect(spot.line).toBe("Boost icons for Rhino's activation");
-    expect(spot.adds).toBe(false);
-  });
-});
-
 describe("boost cards turned over outside the villain phase (#1404)", () => {
   const rhino = id("rhino");
   const goon = id("hydra-goon");

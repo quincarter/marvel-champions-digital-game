@@ -190,6 +190,8 @@ export interface FocusRouteOptions {
   readonly page?: {
     readonly has: (key: string) => boolean;
     readonly above: () => string | null;
+    /** For a screen that is such a page only some of the time (a recap told as a list); left out, always. */
+    readonly active?: () => boolean;
   };
   /**
    * While true, Up and Down walk the stops in route order, as Tab does, rather than by where they are drawn: for a
@@ -662,7 +664,7 @@ export class FocusRoute {
           break;
         }
         const page = this.#page;
-        if (page && this.#focus !== null) {
+        if (page && page.active?.() !== false && this.#focus !== null) {
           let next = pageStep(this.#order, (key) => this.#pageStopOf(key, page.has(key)), this.#focus, intent);
           if (intent === "up" && page.has(this.#focus) && (next === null || !page.has(next))) {
             const above = page.above();

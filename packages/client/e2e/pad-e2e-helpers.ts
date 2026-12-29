@@ -176,3 +176,13 @@ export async function glyphCount(page: Page, sceneKey: string, text: string, rec
 
 export const glyphIn = async (page: Page, sceneKey: string, text: string, rect: Rect): Promise<boolean> =>
   (await glyphCount(page, sceneKey, text, rect)) > 0;
+
+/** Holds a stick axis at `value` (0 lets it go). */
+export async function setAxis(page: Page, index: number, value: number): Promise<void> {
+  await page.evaluate(
+    ([i, v]) => {
+      (window as unknown as { __fakePad: { axes: number[] } }).__fakePad.axes[i as number] = v as number;
+    },
+    [index, value] as const,
+  );
+}
