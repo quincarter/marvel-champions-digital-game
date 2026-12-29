@@ -32,6 +32,19 @@ const en = {
   "shots.setup": "Setting up the table, step by step as the rulebook says",
   "shots.board": "Your turn against Rhino",
 
+  "tables.title": 'Three tables, <span class="g">one game</span>',
+  "tables.text": "Pick how your cards lie, and switch in the middle of a game.",
+  "tables.pick": "Choose a table",
+  "tables.classic": "Classic",
+  "tables.classic.about": "Every card in its own clear panel. The table you know.",
+  "tables.playmat": "Playmat",
+  "tables.playmat.about": "Cards on two mats, the villain's above and yours below, like a game at home.",
+  "tables.faceOff": "Face-off",
+  "tables.faceOff.about": "Your hero and the villain square off in big portraits, with the cards between them.",
+  "tables.alt": "One game against Zola on the {name} table",
+  "tables.play": "▶ Watch it in play",
+  "tables.clip": "A short clip of a turn on the {name} table",
+
   "story.title": "Story-rich campaigns",
   "story.text":
     "Campaign scenarios that immerse you in the story, chapter by chapter, with comic pages between the fights. Comic art by Joey Vazquez.",
@@ -179,6 +192,19 @@ const es: Catalog<LandingKey> = {
   "shots.seats": "Ocupad vuestros asientos: hasta cuatro héroes, cada uno con su mazo",
   "shots.setup": "Preparando la mesa, paso a paso como dice el reglamento",
   "shots.board": "Tu turno contra Rhino",
+
+  "tables.title": 'Tres mesas, <span class="g">una partida</span>',
+  "tables.text": "Elige cómo se colocan tus cartas y cámbialo en plena partida.",
+  "tables.pick": "Elige una mesa",
+  "tables.classic": "Clásica",
+  "tables.classic.about": "Cada carta en su propio panel. La mesa que ya conoces.",
+  "tables.playmat": "Tapete",
+  "tables.playmat.about": "Las cartas sobre dos tapetes, el del villano arriba y el tuyo abajo, como en casa.",
+  "tables.faceOff": "Cara a cara",
+  "tables.faceOff.about": "Tu héroe y el villano frente a frente en grandes retratos, con las cartas entre los dos.",
+  "tables.alt": "Una partida contra Zola en la mesa {name}",
+  "tables.play": "▶ Verla en juego",
+  "tables.clip": "Un vídeo corto de un turno en la mesa {name}",
 
   "story.title": "Campañas llenas de historia",
   "story.text":

@@ -323,6 +323,114 @@ body {
   display: block;
 }
 
+/* ---- Tables: one game on each layout, wiped from one to the next ---- */
+.tables {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  gap: 40px;
+  align-items: center;
+}
+.table-picks {
+  display: grid;
+  gap: 6px;
+}
+.table-picks button {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 0;
+  border-left: 5px solid var(--line);
+  background: none;
+  color: var(--muted);
+  text-align: left;
+  font: 400 16px/1.4 var(--b);
+  transition:
+    color 0.3s,
+    border-color 0.3s,
+    background 0.3s;
+}
+.table-picks b {
+  font: 400 34px/1 var(--d);
+  letter-spacing: 0.02em;
+}
+.table-picks button:hover {
+  color: var(--fg);
+}
+.table-picks button[aria-pressed="true"] {
+  border-left-color: var(--gold);
+  background: rgb(240 180 42 / 0.08);
+  color: var(--fg);
+}
+.table-picks button[aria-pressed="true"] b {
+  color: var(--gold);
+}
+#tables .g {
+  white-space: nowrap;
+}
+.table-view {
+  display: grid;
+  justify-items: center;
+  gap: 32px;
+}
+/* Whole on the screen, a phone held sideways included. */
+.table-stage {
+  position: relative;
+  width: min(100%, max(320px, 125svh));
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border: 4px solid var(--gold);
+  box-shadow: 14px 14px 0 var(--red);
+  background: #000;
+}
+.table-layer {
+  position: absolute;
+  inset: 0;
+}
+.table-layer img,
+.table-stage video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.table-stage video {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: #000;
+}
+.table-layer.waiting {
+  visibility: hidden;
+}
+/* The new table and the band that uncovers it are cut on the same slant and run together. */
+.table-layer.wiping {
+  animation: table-wipe 0.75s cubic-bezier(0.6, 0, 0.25, 1) both;
+}
+.table-band {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(100deg, var(--gold) 0 50%, var(--red) 0);
+  animation: table-band 0.75s cubic-bezier(0.6, 0, 0.25, 1) both;
+}
+@keyframes table-wipe {
+  from {
+    clip-path: polygon(-20% 0, 0 0, -20% 100%, -40% 100%);
+  }
+  to {
+    clip-path: polygon(-20% 0, 120% 0, 100% 100%, -40% 100%);
+  }
+}
+@keyframes table-band {
+  from {
+    clip-path: polygon(0 0, 7% 0, -13% 100%, -20% 100%);
+  }
+  to {
+    clip-path: polygon(120% 0, 127% 0, 107% 100%, 100% 100%);
+  }
+}
+
 /* ---- Pieces that rise into place as they scroll into view ---- */
 .reveal {
   opacity: 0;
@@ -853,6 +961,51 @@ body {
   }
   .links {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1000px) {
+  .tables {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .table-picks {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .table-picks button {
+    align-content: start;
+    border-left: 0;
+    border-top: 4px solid var(--line);
+    padding: 10px 8px;
+    font-size: 14px;
+  }
+  .table-picks button[aria-pressed="true"] {
+    border-top-color: var(--gold);
+  }
+  .table-picks b {
+    font-size: 26px;
+  }
+}
+/* An upright phone shows the game as it is on a phone, whole on the screen, with the picked table's line under all three. */
+@media (max-width: 700px) and (orientation: portrait) {
+  .table-picks {
+    position: relative;
+    padding-bottom: 4.4em;
+  }
+  .table-picks span {
+    display: none;
+  }
+  .table-picks button[aria-pressed="true"] span {
+    display: block;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3.6em;
+    font-size: 16px;
+  }
+  .table-stage {
+    aspect-ratio: 1 / 2;
+    width: min(100%, 36svh);
   }
 }
 @media (max-width: 760px) {
