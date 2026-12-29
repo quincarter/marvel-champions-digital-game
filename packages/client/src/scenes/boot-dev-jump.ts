@@ -1794,6 +1794,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       hand: codes("hand"),
       atMission: codes("atmission"),
       top: codes("top"),
+      attempts: Number(params.get("attempts") ?? 0),
     });
     return { key: SCENES.board, data: {} };
   }

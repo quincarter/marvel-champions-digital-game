@@ -147,17 +147,47 @@ describe("the plates of a scheme too small for lines of words", () => {
     expect(counted!.slots).toBeUndefined();
     expect(counted!.words).toMatch(/2/);
     expect(places!.rank).toBeLessThan(counted!.rank);
-    expect(under({ tuckedCount: 2, tuckedLimit: 12 })[0]!.slots).toBeUndefined();
+  });
+
+  it("has a place for every card four heroes may lose at, and past that says both numbers as early", () => {
+    const under = (over: Partial<SchemePanel>) => schemePlates(scheme(over), { usable: false, marks: [] });
+    expect(under({ tuckedCount: 5, tuckedLimit: 7 })[0]).toMatchObject({ slots: { filled: 5, of: 7 }, rank: 2 });
+    const [worded] = under({ tuckedCount: 5, tuckedLimit: 12 });
+    expect(worded).toMatchObject({ words: "UNDER 5 OF 12", short: "5/12", rank: 2, tucked: true });
+    expect(worded!.slots).toBeUndefined();
   });
 
   it("keeps every place on its plate, however narrow", () => {
-    for (const width of [62, 40]) {
+    for (const [width, of] of [
+      [62, 4],
+      [40, 4],
+      [62, 7],
+      [54, 7],
+    ] as const) {
       const at = { x: 10, y: 5, width, height: 14 };
-      const places = slotRects(at, { filled: 1, of: 4 });
-      expect(places).toHaveLength(4);
+      const places = slotRects(at, { filled: 1, of });
+      expect(places).toHaveLength(of);
       expect(places[0]!.x).toBeGreaterThan(at.x);
-      expect(places[3]!.x + places[3]!.width).toBeLessThan(at.x + width);
+      expect(places.at(-1)!.x + places.at(-1)!.width).toBeLessThan(at.x + width);
       expect(places[1]!.x).toBeGreaterThan(places[0]!.x + places[0]!.width);
+      expect(places[0]!.width).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it("says what each counter on it counts, and toward what", () => {
+    const counters = [
+      { name: "attempt", count: 1, limit: 4 },
+      { name: "power", count: 3 },
+    ];
+    const plates = schemePlates(scheme({ counters }), { usable: false, marks: [] });
+    expect(plates.map((plate) => plate.words)).toEqual(["Attempt 1 of 4", "Power ×3"]);
+    expect(plates[0]!.short).toBe("Attempt 1/4");
+    useSpanish();
+    try {
+      const [spanish] = schemePlates(scheme({ counters }), { usable: false, marks: [] });
+      expect(spanish!.words).toBe("Intento 1 de 4");
+    } finally {
+      useEnglish();
     }
   });
 

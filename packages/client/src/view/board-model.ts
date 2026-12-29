@@ -594,8 +594,11 @@ export interface SchemePanel {
    * Defense, §3.2). Empty for every scheme nothing is attached to, which is every scheme before wave 4.
    */
   readonly attachments: readonly AttachmentChip[];
-  /** Counters on the scheme card itself (En Sabah Nur's Pyramid collects power counters). Empty draws nothing. */
-  readonly counters: readonly { readonly name: string; readonly count: number }[];
+  /**
+   * Counters on the scheme card itself (En Sabah Nur's Pyramid collects power counters), each with the count the
+   * scheme's own text waits for (a mission's fourth attempt). Empty draws nothing.
+   */
+  readonly counters: readonly { readonly name: string; readonly count: number; readonly limit?: number }[];
   /** Each scenario area, on the central main scheme only (`SchemeAreaNote`); absent on every other scheme. */
   readonly areaNotes?: readonly SchemeAreaNote[];
 }
@@ -2129,7 +2132,7 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
       ),
       art: artFor(card, faceOf(state, id)),
       attachments,
-      counters: countersOf(state, id),
+      counters: schemeCountersOf(state, id, deps),
     };
   }
 
@@ -2167,8 +2170,15 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
     ...schemeTuckFields(state, id, deps, null),
     art: artFor(card, { kind: "front" }),
     attachments: schemeAttachmentChipsOf(state, instance, deps),
-    counters: countersOf(state, id),
+    counters: schemeCountersOf(state, id, deps),
   };
+}
+
+function schemeCountersOf(state: GameState, id: InstanceId, deps: EngineDeps): SchemePanel["counters"] {
+  const counters = countersOf(state, id);
+  const goal = counters.length > 0 ? environmentGoalOf(state, id, deps) : null;
+  if (!goal || goal.down) return counters;
+  return counters.map((counter) => (counter.name === goal.name ? { ...counter, limit: goal.max } : counter));
 }
 
 /** The tucked list and its words for a scheme panel (docs/phase7-wave10.md §3.15); the target is the engine's number. */
