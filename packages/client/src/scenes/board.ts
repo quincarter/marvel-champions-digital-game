@@ -324,6 +324,7 @@ import {
 } from "../view/seat-peek.js";
 import { escapeMeaning } from "../view/escape-meaning.js";
 import { openGroupOf } from "../view/open-group.js";
+import { splitCaptives } from "../view/loose-captives.js";
 import { guideHintText } from "../view/guide-hint.js";
 import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
 import { looseExtras, villainSideSplit, withCampaignCards } from "./board/table-extras.js";
@@ -3275,6 +3276,8 @@ export class BoardScene extends Phaser.Scene {
     model = this.#motion.tableChanges.chosen.heldModel(model, this.#layout?.looseCards === true, (pile) =>
       shownGame ? topOfDiscard(shownGame, pile) : null,
     );
+    // A captive is not a minion: split before anything counts or lays out the enemies.
+    if (looseTableInUse()) model = splitCaptives(model);
     this.#drawnModel = model;
     for (const scroll of this.#rowScrolls) scroll.beginDraw();
 

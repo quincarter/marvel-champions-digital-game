@@ -11,7 +11,6 @@ import { fillCardShape, paintLooseCard, strokeCardShape } from "../../../ui/card
 import { fitWrapped, label } from "../../../ui/widgets.js";
 import type { BoardModel, EnvironmentPanel } from "../../../view/board-model.js";
 import { captiveTileRoom, fitsGoalTile, goalTileRoom } from "../../../view/goal-tiles.js";
-import { isHeldCaptive } from "../../../view/loose-captives.js";
 import { goalCount, goalOutcomeWords } from "../../../view/goal-words.js";
 import type { Rect } from "../../../view/layout.js";
 import type { BoardDrawContext } from "../context.js";
@@ -30,8 +29,8 @@ const OUTCOME = { width: 76, height: 14 } as const;
 const TWO_LINES = 38;
 
 /** Draws the captives' and goals' tiles in their part of the schemes' `rect` and returns what is left for the schemes. */
-export function takeGoalTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): Rect {
-  const captives = model.minions.filter(isHeldCaptive);
+export function takeSchemeSideTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): Rect {
+  const captives = model.captives ?? [];
   const goals = model.environments.filter(fitsGoalTile);
   const schemes = 1 + model.extraMainSchemes.length + model.sideSchemes.length;
   // Both together where there is room; else the captives alone, and the goals stay with the other environments.

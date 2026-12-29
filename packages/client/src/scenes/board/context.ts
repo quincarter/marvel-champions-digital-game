@@ -104,8 +104,6 @@ export interface BoardFrame {
   readonly greyedWhy: Set<BasicAction>;
   /** Things to press that are no card: a strip's headings, rules cards, evidence. Focus stops, by key. */
   readonly stripStops: Map<string, { activate(): void; inspect?(): void }>;
-  /** Captive allies the schemes drew under themselves, which the enemies leave out. */
-  readonly captivesShown: Set<InstanceId>;
   /** Environments the schemes drew as goal tiles, which the enemies leave out. */
   readonly goalTiled: Set<InstanceId>;
   /** Ground scenery keeps off besides cards and piles: headings and plates (`SceneryOverView.taken`). */
@@ -254,7 +252,6 @@ export const emptyFrame = (): BoardFrame => ({
   greyedWhy: new Set(),
   stripStops: new Map(),
   taken: [],
-  captivesShown: new Set(),
   goalTiled: new Set(),
   statRects: new Map(),
   sideStackTops: new Map(),
@@ -321,7 +318,7 @@ export interface BoardDrawContext {
   readonly openEvidence?: () => void;
   /** Opens a separate area's cards large over the table (`scenes/scheme-fan.ts`). */
   readonly openAreaFan?: (title: string, entries: readonly AreaFanEntry[]) => void;
-  /** A captive ally's panel, for its line under the scheme that holds it. */
+  /** A captive ally's panel, for the captives read large. */
   readonly captivePanel?: (id: InstanceId) => CharacterPanel | undefined;
   readonly scene: Phaser.Scene;
   /** The game this draw shows, which a card still on its way holds back from the live one. */

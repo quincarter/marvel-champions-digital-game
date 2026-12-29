@@ -32,7 +32,6 @@ export function drawCaptive(ctx: BoardDrawContext, rect: Rect, captive: Characte
   const dim = looseDimAlpha(controller.selection, id);
   const from = scene.children.list.length;
   ctx.frame.hitRects.set(id, rect);
-  ctx.frame.captivesShown.add(id);
   const grown = { x: rect.x - 3, y: rect.y - 3, width: rect.width + 6, height: rect.height + 6 };
   const under = scene.add.graphics();
   paintLooseCard(under, grown, sharedEdge(ctx, id));

@@ -32,7 +32,6 @@ import { drawBesideGroups, drawCardGroup, drawHeld, drawLoneCard, underHeading }
 import { withoutGoalTiles } from "./goal-tile.js";
 import { attachmentItem, heldBy, minionItem } from "./group-items.js";
 import { drawCardMarks } from "./marks.js";
-import { withoutCaptivesShown } from "../../../view/loose-captives.js";
 import { shownName } from "../../../view/shown-name.js";
 import { appSession } from "../../../session.js";
 
@@ -47,8 +46,7 @@ export function drawLooseEnemies(
   all: BoardModel,
   { villain, villainAside }: VillainSpot,
 ): void {
-  // A captive ally lies under the scheme that holds it where that scheme is drawn with its lines, else here.
-  const model = withoutGoalTiles(withoutCaptivesShown(all, ctx.frame.captivesShown), ctx.frame.goalTiled);
+  const model = withoutGoalTiles(all, ctx.frame.goalTiled);
   const active = villainAside ? null : model.villain;
   const own = villainAside ? null : villain;
   // Several villains: the active one is the card, the rest are tiles in the order they act.
