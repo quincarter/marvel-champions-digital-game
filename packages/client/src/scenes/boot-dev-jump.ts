@@ -1621,6 +1621,13 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     await startDevPlayAreaOrderGame(params.get("order"), params.get("copies") === "1");
     return { key: SCENES.board, data: {} };
   }
+  // `&fixture=player-pick&pick=order|one|manifold|mission[&seats=2..4]` (#659): a question that picks players (`store/dev-player-pick-game.ts`).
+  if (screen === "board" && params.get("fixture") === "player-pick") {
+    const { PLAYER_PICKS, startPlayerPickDevGame } = await import("../store/dev-player-pick-game.js");
+    const pick = PLAYER_PICKS.find((each) => each === params.get("pick")) ?? "order";
+    if (!gameRunning(appSession().store)) await startPlayerPickDevGame(pick, intParam(params.get("seats"), 2));
+    return { key: SCENES.board, data: {} };
+  }
   // `&fixture=hand-pick&pick=cards|cost|cost-two|research|meditate|bunker` (#659): a question about the hand alone (`store/dev-hand-pick-game.ts`).
   if (screen === "board" && params.get("fixture") === "hand-pick") {
     const { HAND_PICKS, startHandPickDevGame } = await import("../store/dev-hand-pick-game.js");

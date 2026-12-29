@@ -220,6 +220,14 @@ export class VillainMotion {
     return Math.max(0, ...this.#running.map((running) => readRemaining(running.plan, now - running.startedAt)));
   }
 
+  /** The red VILLAIN PHASE band of a step's motion is still crossing the screen. */
+  get bannerUp(): boolean {
+    const now = this.#scene.time.now;
+    return this.#running.some(({ plan, startedAt }) =>
+      plan.acts.some((act) => act.kind === "banner" && now - startedAt < act.end),
+    );
+  }
+
   get running(): boolean {
     return this.#running.length > 0;
   }
