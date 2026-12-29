@@ -1,28 +1,25 @@
 /** Every small table with a hero's own cards on it, at rest and with each group open: nothing is lost or unreachable. */
 import { expect, it } from "vitest";
-import {
-  alliesRead,
-  closedPlayLie,
-  GROUP_HEADING,
-  LOWEST_GROUP,
-  smallPlayLie,
-  smallPlayRects,
-  type SmallPlayLie,
-} from "../view/card-group.js";
+import { alliesRead, GROUP_HEADING, smallPlayRects } from "../view/card-group.js";
 import { rectsOverlap, type Rect } from "../view/layout.js";
 import { pressPlaces } from "../view/own-cards.js";
-import { ownTiles } from "../view/own-tiles.js";
+import { HEADING_WORDS, ownTiles } from "../view/own-tiles.js";
+import { PLAY_GROUPS, type PlayGroup } from "../view/play-sheet.js";
 import { holdTableDensity } from "../view/table-density.js";
 import { boardLayout } from "./board-layout.js";
 import { chooseTableLayout } from "./index.js";
 
 const SCREENS = [
   [375, 667],
+  [360, 640],
   [412, 924],
   [667, 375],
   [860, 360],
+  // The smallest phone held sideways.
+  [568, 320],
   [768, 1024],
   // Low windows, which take the arrangement of a phone held sideways with more room.
+  [600, 440],
   [1024, 560],
   [1280, 540],
   // Wide tables, which take it too at the Tablet density.
@@ -32,129 +29,108 @@ const SCREENS = [
   [1440, 900],
   [1920, 1080],
 ] as const;
-const KINDS = ["ally", "support", "upgrade", "campaign"] as const;
-type Kind = (typeof KINDS)[number];
-type Counts = Readonly<Record<Kind, number>>;
-const WORDS: Counts = { ally: 74, support: 74, upgrade: 80, campaign: 102 };
-const OPEN = [null, ...KINDS, "schemes", "enemies"] as const;
-const isMine = (group: (typeof OPEN)[number]): group is Kind => KINDS.some((kind) => kind === group);
+/** The rows a turn, a room or a story adds under the title bar, which only a low screen feels. */
+const extraRows = (height: number): readonly number[] => (height < 700 ? [0, 96] : [0]);
+type Counts = Readonly<Record<PlayGroup, number>>;
+const OPEN = [null, ...PLAY_GROUPS, "schemes", "enemies"] as const;
+const isMine = (group: (typeof OPEN)[number]): group is PlayGroup => PLAY_GROUPS.some((kind) => kind === group);
 
-/** What each hero brings, and how the old tables counted it. */
+/** The tiles each hero brings, and how many with each set of form cards on one. */
 const HEROES = {
-  "one deck": { tiles: 1, folded: 1, parts: 1, discards: false },
-  "a deck and its used pile": { tiles: 2, folded: 2, parts: 1, discards: true },
-  "two decks": { tiles: 2, folded: 2, parts: 1, discards: false },
-  "three forms": { tiles: 3, folded: 1, parts: 1, discards: false },
+  "one deck": { tiles: 1, folded: 1 },
+  "two decks": { tiles: 2, folded: 2 },
+  "two decks and a card out of one": { tiles: 3, folded: 3 },
+  "three forms": { tiles: 3, folded: 1 },
 };
-type Hero = (typeof HEROES)[keyof typeof HEROES];
 
-/** What the groups had left before the tiles (#659), when the decks were one block of \`parts\` at the left end. */
-function oldRest(whole: Rect, apart: boolean, { discards }: Hero, allies: number): Rect {
-  const over = apart && whole.height > 130 && whole.height > whole.width * 0.7;
-  const height = over ? Math.min(130, Math.round(whole.height * 0.48)) : whole.height;
-  if (over) return { ...whole, y: whole.y + height + 6, height: whole.height - height - 6 };
-  const card = (height - 28) / 1.4;
-  const share = apart && whole.width * 0.45 < 113 ? 1 : 0.55;
-  const beside = (width: number): Rect => ({
-    ...whole,
-    x: whole.x + width + 6,
-    width: Math.max(0, whole.width - width - 6),
-  });
-  let width = Math.min(whole.width * share, Math.max(56, discards ? card * 2 + 6 : card * 1.4));
-  if (!apart || allies === 0) return beside(width);
-  const reads = (rest: Rect): boolean => alliesRead({ ...rest, height: LOWEST_GROUP }, Math.min(allies, 4));
-  for (width = Math.floor(width); width > (discards ? 50 : 36) && !reads(beside(width));) width -= 1;
-  return beside(width);
+const COUNTS: readonly Counts[] = [0, 1, 2, 3].flatMap((ally) =>
+  [0, 1, 3].flatMap((support) =>
+    [0, 2, 4].flatMap((upgrade) =>
+      [
+        { campaign: 0, other: 0 },
+        { campaign: 1, other: 0 },
+        { campaign: 1, other: 2 },
+      ].map((more) => ({ ally, support, upgrade, ...more })),
+    ),
+  ),
+);
+
+/** What a screen too small for the usual has instead. */
+interface Floor {
+  /** The least that any of several tiles is pressed at. */
+  readonly press: number;
+  /** Up to how many allies are sure to be read. */
+  readonly allies: number;
 }
+/** One tile alone always has a finger's 44; and the rules let a player control three allies. */
+const USUAL: Floor = { press: 35, allies: 3 };
 
-const seen = ({ places }: SmallPlayLie<Kind>, group: Kind, count: number): number => {
-  const place = places.find((each) => each.group === group);
-  if (!place) return 0;
-  return { small: 1, stack: 2, whole: 3, tiles: 3, fan: 3 }[closedPlayLie(place, count, group === "ally").mode];
-};
-
-/**
- * Lays them on every small screen `table` has. `lessThanBefore`: where a hero of two piles (a deck and its used
- * pile, two decks) sees less of the groups than before, and by how many steps at the most (a group that stacked, or whose stack became
- * specks): the two had some 50 px between them, and now have the 44 each that a finger needs. No hero of one tile, and
- * no set of forms, may be among them.
- */
-export function sweepOwnTiles(table: string, lessThanBefore: Readonly<Record<string, number>>): void {
+/** Lays them on every small screen `table` has. `floors`: the screens with no room for `USUAL`, and what they have. */
+export function sweepOwnTiles(table: string, floors: Readonly<Record<string, Partial<Floor>>>): void {
   it.each(SCREENS)("%ix%i", async (width, height) => {
     holdTableDensity("tablet");
     await chooseTableLayout(table);
+    const floor: Floor = { ...USUAL, ...floors[`${width}x${height}`] };
     const wrong = new Set<string>();
-    const less = new Map<string, number>();
     const done = new Set<string>();
     for (const playerCount of [1, 2, 3, 4])
-      for (const open of OPEN) {
-        const openGroup = open && { openGroup: { group: open, sideways: open === "schemes" } };
-        const layout = boardLayout({ x: 0, y: 0, width, height }, { playerCount, ...openGroup });
-        // Held sideways a table may lay small whole cards instead.
-        if (!layout.pictureTiles) continue;
-        const { playArea, me, myPiles } = layout.zones;
-        const row = layout.opened?.rect ?? null;
-        const rects = smallPlayRects(playArea!, me ?? null, myPiles ?? null, row);
-        const opened = isMine(open) ? row : null;
-        const column = layout.formFactor === "tabletPortrait";
-        // Another number of heroes often leaves the same places.
-        const places = JSON.stringify([rects, open]);
-        if (done.has(places)) continue;
-        done.add(places);
-        for (const [hero, own] of Object.entries(HEROES))
-          for (const ally of [0, 1, 2, 3, 4])
-            for (const support of [0, 1, 3])
-              for (const upgrade of [0, 1, 2, 4])
-                for (const campaign of [0, 1]) {
-                  const counts: Counts = { ally, support, upgrade, campaign };
-                  if (isMine(open) && counts[open] === 0) continue;
-                  const at = `${playerCount} heroes, ${open ?? "nothing"} open, ${hero}, ${JSON.stringify(counts)}`;
-                  const groups = KINDS.filter((group) => group !== open && counts[group] > 0).map((group) => ({
-                    group,
-                    count: counts[group],
-                    words: WORDS[group],
-                  }));
-                  const hosts = ["support", "upgrade", "campaign", "ally"] as const;
-                  const laid = ownTiles({
-                    ...{ ...rects, ...own, groups, ally: "ally", hosts, heading: GROUP_HEADING, column, opened },
-                  });
-                  if (!laid) {
-                    wrong.add(`${at}: no place`);
-                    continue;
-                  }
-                  if (laid.tiles.length !== own.tiles && laid.tiles.length !== own.folded) wrong.add(`${at}: lost one`);
-                  const cards = [...laid.places, ...laid.headings].map(({ rect }) => rect);
-                  if (laid.opened) cards.push(laid.opened);
-                  const homes = [rects.allies, rects.rest, ...(opened ? [opened] : [])];
-                  const presses = pressPlaces(laid.tiles);
-                  laid.tiles.forEach((tile, index) => {
-                    const others = [...laid.tiles.slice(index + 1), ...cards];
-                    if (others.some((other) => rectsOverlap(tile, other))) wrong.add(`${at}: overlap`);
-                    if (!homes.some((home) => inside(tile, home))) wrong.add(`${at}: outside`);
-                    if (Math.min(tile.width, tile.height) < 22) wrong.add(`${at}: a speck`);
-                    const press = presses[index]!;
-                    if (press.width < 44 && laid.tiles.length === 1) wrong.add(`${at}: press ${press.width}`);
-                    for (const other of presses.slice(index + 1))
-                      if (rectsOverlap(press, other)) wrong.add(`${at}: presses overlap`);
-                  });
-                  // On a mat with a group open the old block had no height, and was not there at all.
-                  const rest = oldRest(rects.rest, rects.apart, own, ally);
-                  if (rest.height < 28) continue;
-                  const old = smallPlayLie(rects.apart ? rest : rects.allies, rest, groups, "ally", GROUP_HEADING);
-                  const sum = (lie: SmallPlayLie<Kind>): number =>
-                    groups.reduce((total, { group, count }) => total + seen(lie, group, count), 0);
-                  const lost = sum(old) - sum(laid);
-                  if (lost > 0 && own.folded === 1) wrong.add(`${at}: sees ${lost} less`);
-                  if (lost > 0) {
-                    const key = `${width}x${height}, ${open ? "a group open" : "at rest"}`;
-                    less.set(key, Math.max(less.get(key) ?? 0, lost));
-                  }
-                }
-      }
+      for (const chromeExtra of extraRows(height))
+        for (const open of OPEN) {
+          const openGroup = open && { openGroup: { group: open, sideways: open === "schemes" } };
+          const layout = boardLayout({ x: 0, y: 0, width, height }, { playerCount, chromeExtra, ...openGroup });
+          // Held sideways a table may lay small whole cards instead.
+          if (!layout.pictureTiles) continue;
+          const { playArea, me, myPiles } = layout.zones;
+          const row = layout.opened?.rect ?? null;
+          const rects = smallPlayRects(playArea!, me ?? null, myPiles ?? null, row);
+          const opened = isMine(open) ? row : null;
+          const column = layout.formFactor === "tabletPortrait";
+          // Another number of heroes often leaves the same places.
+          const places = JSON.stringify([rects, open]);
+          if (done.has(places)) continue;
+          done.add(places);
+          for (const [hero, own] of Object.entries(HEROES))
+            for (const counts of COUNTS) {
+              if (isMine(open) && counts[open] === 0) continue;
+              const at = `${playerCount} heroes, +${chromeExtra}, ${open ?? "nothing"} open, ${hero}, ${JSON.stringify(counts)}`;
+              const groups = PLAY_GROUPS.filter((group) => group !== open && counts[group] > 0).map((group) => ({
+                group,
+                count: counts[group],
+                words: HEADING_WORDS[group],
+              }));
+              const hosts = ["support", "upgrade", "other", "campaign", "ally"] as const;
+              const laid = ownTiles<PlayGroup>({
+                ...{ ...rects, ...own, groups, ally: "ally", hosts, heading: GROUP_HEADING, column, opened },
+              })!;
+              if (laid.tiles.length !== own.tiles && laid.tiles.length !== own.folded) wrong.add(`${at}: lost one`);
+              const cards = [...laid.places.map(({ rect }) => rect), ...(laid.opened ? [laid.opened] : [])];
+              const headings = laid.headings.map(({ rect }) => rect);
+              const homes = [rects.allies, rects.rest, ...(opened ? [opened] : [])];
+              const presses = pressPlaces(laid.tiles);
+              laid.tiles.forEach((tile, index) => {
+                const others = [...laid.tiles.slice(index + 1), ...cards, ...headings];
+                if (others.some((other) => rectsOverlap(tile, other))) wrong.add(`${at}: overlap`);
+                if (!homes.some((home) => inside(tile, home))) wrong.add(`${at}: outside`);
+                const press = presses[index]!;
+                const reach = Math.min(press.width, press.height);
+                if (reach < (laid.tiles.length === 1 ? 44 : floor.press)) wrong.add(`${at}: press ${reach}`);
+                for (const other of presses.slice(index + 1))
+                  if (rectsOverlap(press, other)) wrong.add(`${at}: presses overlap`);
+              });
+              // Every group is there to open, and no heading lies on cards.
+              const seen = [...laid.places, ...laid.headings].map(({ group }) => group);
+              if (new Set(seen).size !== groups.length || seen.length !== groups.length)
+                wrong.add(`${at}: shows ${seen.join()}`);
+              if (headings.some((heading) => cards.some((card) => rectsOverlap(heading, card))))
+                wrong.add(`${at}: a heading on cards`);
+              // Your allies keep their cards, and each one's health is read.
+              const allies = laid.places.find(({ group }) => group === "ally");
+              const sure = open !== "ally" && counts.ally > 0 && counts.ally <= floor.allies;
+              if (sure && !(allies && alliesRead(allies.rect, counts.ally)))
+                wrong.add(`${at}: allies ${JSON.stringify(allies?.rect)}`);
+            }
+        }
     expect([...wrong]).toEqual([]);
-    expect(Object.fromEntries(less)).toEqual(
-      Object.fromEntries(Object.entries(lessThanBefore).filter(([key]) => key.startsWith(`${width}x${height},`))),
-    );
   });
 }
 

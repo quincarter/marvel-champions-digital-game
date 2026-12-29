@@ -18,7 +18,7 @@ import {
 import { dealtPileParts } from "../../../../view/dealt-pile.js";
 import { withoutForms } from "../../../../view/hero-side-cards.js";
 import { foldedOwnCards, ownCards } from "../../../../view/own-cards.js";
-import { ownTiles } from "../../../../view/own-tiles.js";
+import { HEADING_WORDS, ownTiles } from "../../../../view/own-tiles.js";
 import { CARD_ASPECT, type Rect } from "../../../../view/layout.js";
 import { payingCards } from "../../../../view/pay-on-table.js";
 import { playGroupFor } from "../../../../view/play-sheet-cards.js";
@@ -161,8 +161,6 @@ function drawSort(ctx: BoardDrawContext, at: Rect): void {
 
 /** Narrower than this, a heading with no cards under it says its count alone. */
 const HEADING_NARROW = 70;
-/** How wide a group's heading is with these words and its mark, in the longer of the two languages. */
-const HEADING_WORDS = { ally: 74, support: 74, upgrade: 80, campaign: 102, other: 90 } as const;
 const GROUP_COUNTS = {
   ally: "board.group.allies",
   support: "board.group.supports",

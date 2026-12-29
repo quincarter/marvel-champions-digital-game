@@ -115,6 +115,23 @@ describe("ownTiles", () => {
     expect(laid.places.find(({ group }) => group === "ally")!.rect.x).toBeGreaterThan(allies.x + laid.tiles[0]!.width);
   });
 
+  it.each([
+    ["a place too low and narrow", { x: 0, y: 0, width: 70, height: 24 }],
+    ["no height at all", { x: 0, y: 0, width: 148, height: -20 }],
+  ])("splits it evenly in %s", (_name, place) => {
+    const groups = [held("ally", 3), held("support", 1)];
+    for (const apart of [true, false]) {
+      const rest = apart ? place : { ...place, height: 0 };
+      const { tiles } = ownTiles(input({ allies: place, rest, apart, groups, folded: 3 }))!;
+      expect(tiles).toHaveLength(3);
+      tiles.forEach((tile, index) => {
+        expect(Math.min(tile.width, tile.height)).toBeGreaterThan(0);
+        expect(tile.x + tile.width).toBeLessThanOrEqual(place.width);
+        for (const other of tiles.slice(index + 1)) expect(rectsOverlap(tile, other)).toBe(false);
+      });
+    }
+  });
+
   it("has nothing to lay for a hero who brings none", () => {
     expect(ownTiles(input({ tiles: 0, folded: 0 }))).toBeNull();
   });
