@@ -20,6 +20,12 @@ export async function cardRect(page: Page, id: string): Promise<Rect> {
   return waitFor(() => focusRect(page, `card:${id}`), `the card ${id} on the table`);
 }
 
+/** The card shown large, by instance id. */
+export const hoverShown = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as { __mcBoardDebug: { hoverShown(): string | null } }).__mcBoardDebug.hoverShown(),
+  );
+
 /** The game's villain, hero and main scheme, by instance id. */
 export const cast = async (page: Page) => {
   const [villain, hero, scheme] = await gameFacts<string[]>(

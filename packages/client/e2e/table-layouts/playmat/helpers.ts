@@ -5,7 +5,7 @@ import { keepLayoutIn } from "../layout-helpers.js";
 
 export { focusedKey, rectOf, walkTo } from "../layout-helpers.js";
 
-export { cardRect, cast, centre, expectOnScreen } from "../shared.js";
+export { cardRect, cast, centre, expectOnScreen, hoverShown } from "../shared.js";
 
 export const LAYOUT = "playmat";
 
@@ -64,11 +64,6 @@ export const flight = (page: Page) =>
 
 export const landed = (page: Page) =>
   waitFor(async () => ((await flight(page)).running ? null : true), "the cards have landed", 15_000);
-
-export const hoverShown = (page: Page) =>
-  page.evaluate(() =>
-    (window as unknown as { __mcBoardDebug: { hoverShown(): string | null } }).__mcBoardDebug.hoverShown(),
-  );
 
 /** The colour that leads the hero's mat as printed: the lower of the two mats on the table. */
 const heroMat = (page: Page) =>
