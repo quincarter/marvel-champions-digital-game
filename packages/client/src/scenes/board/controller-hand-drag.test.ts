@@ -27,6 +27,8 @@ import { legalEntriesOf } from "../../view/highlights.js";
 import type { Highlights } from "../../view/highlights.js";
 import { BoardController } from "./controller.js";
 
+const WEBBED_UP = "01009";
+
 class NoopWorker {
   addEventListener(): void {}
   removeEventListener(): void {}
@@ -250,6 +252,38 @@ test("an Action the player may take on another's turn is pulled out then too, an
     } as unknown as typeof state);
   during(actions.legal.filter(({ action }) => action.kind === "playCard" && action.instanceId === card));
   expect(controller.handPull(card)?.words.allowed).toBe(true);
+  // The rest of the hand waits for the player's own turn, and says so.
+  expect(controller.handPull(inHand(MOCKINGBIRD))?.words).toMatchObject({ allowed: false, lines: ["Not your turn"] });
   during([]);
   expect(controller.handPull(card)).toBeNull();
+});
+
+/** Spider-Man's second turn, in hero form, with a minion engaged and Webbed Up ("Attach to an enemy") to pay for. */
+async function startWebbedUp(store: SessionStore): Promise<void> {
+  const MINION = "01101";
+  await store.start({
+    ...HAND_DRAG_CONFIG,
+    players: [{ starterDeckId: "core-spider-man-justice" }],
+    stack: { players: { 0: ids(WEBBED_UP) }, encounter: ids("01104", MINION) },
+  });
+  for (const kind of ["endTurn", "changeForm"]) {
+    const turn = await nextTurn(store);
+    await store.dispatch(turn!.legal.find(({ action }) => action.kind === kind)!.example);
+  }
+  await nextTurn(store);
+}
+
+test("an upgrade for an enemy is dropped on the villain as on a minion", async () => {
+  const { controller } = await open(startWebbedUp);
+  const game = store.state.game!;
+  const minion = game.players[0]!.playArea.find(
+    (id) => game.cardPool[codeOf(game, id) as never]!["type"] === "minion",
+  )!;
+  for (const enemy of [game.activeVillainId, minion]) {
+    expect(controller.handPull(inHand(WEBBED_UP))!.targets.get(enemy)).toMatchObject({ allowed: true });
+    await controller.commitPull(inHand(WEBBED_UP), enemy);
+    const { selection } = controller;
+    expect(selection.kind === "paying" && selection.payment.target).toBe(enemy);
+    controller.cancel();
+  }
 });

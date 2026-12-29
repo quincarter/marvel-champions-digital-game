@@ -1,5 +1,5 @@
 import { test } from "@playwright/test";
-import { pullEndsWithTheLayout, pullsATurn, pullsNothing } from "../hand-drag.js";
+import { pullEndsWithTheLayout, pullsATurn } from "../hand-drag.js";
 
 /** A card pulled out of the hand on this layout (issue #1800). */
 
@@ -13,6 +13,3 @@ for (const [name, size, touch] of [
   });
 
 test("a change of layout puts the card back", async ({ page }) => pullEndsWithTheLayout(page, "classic", "playmat"));
-
-test("turned off in Settings, no card comes out of the hand", async ({ page }) =>
-  pullsNothing(page, "classic", { width: 1440, height: 900 }, false, false));

@@ -20,9 +20,8 @@ import type {
   LegalActions,
   PendingChoice,
   PlayerId,
-  ZoneId,
 } from "@mc/engine";
-import { locateCard, paymentFor, tryPayment } from "@mc/engine";
+import { paymentFor, tryPayment } from "@mc/engine";
 import { appSession } from "../../session.js";
 import { abilityLabelOf, abilityShortLabelOf } from "../../view/ability-label.js";
 import { pagedOffset } from "../../view/pick-assign.js";
@@ -463,16 +462,6 @@ const JUDGE_RETRIES = 3;
 /** How long a notice beside Undo stays, and the pause after an undo in which another is ignored. */
 const UNDO_NOTICE_MS = 3500;
 const UNDO_COOLDOWN_MS = 350;
-
-/** Where a card has to be for another to be dropped on it. */
-const ON_TABLE: ReadonlySet<string | undefined> = new Set<ZoneId["kind"]>([
-  "playArea",
-  "identity",
-  "villainArea",
-  "scenarioArea",
-  "scenarioPlayArea",
-  "attachment",
-]);
 
 export class BoardController {
   readonly #host: BoardControllerHost;
@@ -1195,12 +1184,14 @@ export class BoardController {
     if (entry) return playablePull(id, name, usable ? null : this.#pullPanel(game, entry));
     if (usable) return usablePull(id, name);
     const reason = this.#host.marks()?.unplayable.get(id);
-    return reason ? refusedPull(id, name, this.#host.refusalWords?.(id, reason) ?? reason.message) : null;
+    if (reason) return refusedPull(id, name, this.#host.refusalWords?.(id, reason) ?? reason.message);
+    // On another player's turn the engine lists only the Actions, so no other card has a reason of its own.
+    return this.#turnActions()?.kind === "notYourTurn" ? refusedPull(id, name, t("board.deckTop.notYourTurn")) : null;
   }
 
   /**
-   * Where a card being pulled out can be put, when that is the first thing its play asks and every answer is a card on
-   * the table; null for any other, whose questions follow the drop as they follow a tap.
+   * The cards a card being pulled out can be put on, when that is the first thing its play asks; null for any other,
+   * whose questions follow the drop as they follow a tap.
    */
   #pullPanel(game: GameState, entry: LegalAction): TargetingPanel | null {
     const { perspectiveId } = appSession().store.state;
@@ -1218,7 +1209,6 @@ export class BoardController {
     // One card it can go on and others it can't is still a choice of where to let go.
     const places = [...aimed.targets, ...aimed.blockedTargets.map(({ instanceId }) => instanceId)];
     if (aimed.targets.length === 0 || places.length < 2) return null;
-    if (!places.every((place) => ON_TABLE.has(locateCard(game, place)?.kind))) return null;
     return targetingPanelOf(
       game,
       aimed,
