@@ -61,7 +61,7 @@
 import Phaser from "phaser";
 import { cameoPlansOf, forgetCameoPlans } from "./cameo-game-plans.js";
 import { t, tPlural } from "../i18n/translate.js";
-import { onRoomState, talkedAnswer, type RoomState } from "../platform/room.js";
+import { onRoomState, roomState, talkedAnswer, type RoomState } from "../platform/room.js";
 import type { SoleTargetOutcome } from "../view/sole-target-answer.js";
 import { TableAnswerer } from "../view/table-answer.js";
 import { activeSeat } from "../platform/seat-play.js";
@@ -69,7 +69,7 @@ import { seatContext } from "../view/seat-context.js";
 import { boardMustFollowSeat } from "../view/seat-move-model.js";
 import { handVisibleTo } from "../view/hand-privacy.js";
 import { heldElsewhere } from "../view/seat-gate.js";
-import { whoseTurnOf } from "../view/whose-turn.js";
+import { inRoomGame, whoseTurnOf } from "../view/whose-turn.js";
 import type { InstanceId, PendingChoice } from "@mc/engine";
 import { gameDeps, gameCardsById } from "../content/game-deps.js";
 import { accent, dotGrid, ink, surface, typeRole, type TypeSpec } from "../tokens.js";
@@ -92,6 +92,7 @@ import { setupMetrics } from "../view/setup-metrics.js";
 import { choiceDock, setChoiceDock, setSheetBase } from "../view/choice-dock.js";
 import { choicePeeking, peekBanner } from "../view/choice-peek.js";
 import { PAUSE_SHEETS, ROOM_SHEETS } from "./scene-order.js";
+import { showOutcome } from "./show-outcome.js";
 import { cardHoverFactor, cardSizeFactor } from "../settings.js";
 import {
   HoverPreview,
@@ -340,6 +341,7 @@ export class SetupDealScene extends Phaser.Scene {
         this.scene.isActive(SCENES.pause) ||
         this.scene.isActive(SCENES.missionGuide) ||
         this.scene.isActive(SCENES.seatMove) ||
+        this.scene.isActive(SCENES.campaignLost) ||
         this.scene.isActive(SCENES.inspect),
       onIntent: (intent: GamepadIntent) => this.#onIntent(intent),
       // Hold Y (or E) enlarges the focused card as the mouse hover does; a tap still opens Inspect.
@@ -397,9 +399,7 @@ export class SetupDealScene extends Phaser.Scene {
       if (this.scene.isActive(SCENES.choice)) this.scene.stop(SCENES.choice);
       // Left for anything but the Board (Game over, a room that refused the start): what is open over the table closes
       // with it, as the Board's own shutdown does. The Board takes them over instead.
-      if (!this.#toBoard)
-        for (const overlay of [...PAUSE_SHEETS, ...ROOM_SHEETS])
-          if (this.scene.isActive(overlay) || this.scene.isSleeping(overlay)) this.scene.stop(overlay);
+      if (!this.#toBoard) this.#closeSheets([...PAUSE_SHEETS, ...ROOM_SHEETS]);
       setChoiceDock(null);
       clearChromeBar(SCENES.setupDeal);
       this.#hover?.destroy();
@@ -546,6 +546,20 @@ export class SetupDealScene extends Phaser.Scene {
     );
   }
 
+  /** As `BoardScene#showOutcome`: a campaign issue lost at a new layout's table is shown there, else Game over. */
+  #showOutcome({ game, config }: SessionState): void {
+    const looseCards = this.#table?.mode() === "table";
+    const inRoom = activeSeat() !== null || inRoomGame(roomState());
+    showOutcome(this, SCENES.setupDeal, { game, config, looseCards, inRoom }, () => {
+      this.#closeSheets([SCENES.choice, SCENES.inspect, ...PAUSE_SHEETS, ...ROOM_SHEETS]);
+      this.#choiceOpen = false;
+    });
+  }
+
+  #closeSheets(keys: readonly string[]): void {
+    for (const key of keys) if (this.scene.isActive(key) || this.scene.isSleeping(key)) this.scene.stop(key);
+  }
+
   #onState(state: SessionState): void {
     if (!state.game || this.#handedOff || this.#leaving) return;
     // Undo rewinds the engine's choice ids: an answer to a choice asked after the version it went back to is gone.
@@ -556,13 +570,13 @@ export class SetupDealScene extends Phaser.Scene {
 
     this.#table?.observe(state.game);
 
-    // A finished game (a concession from Pause) goes straight to Game over, which reads only the session: handed to the
+    // A finished game (a concession from Pause) goes straight to its result, which reads only the session: handed to the
     // Board instead, the Board's own entrance fade swallows its hand-over and leaves the player on a finished table.
     if (state.game.outcome) {
       this.#handedOff = true;
       this.#tracker = trackSetupWalkthrough(this.#tracker, state, state.game, state.perspectiveId, gameDeps());
       appSession().gameLog = this.#tracker.log.log;
-      goToScreen(this, SCENES.gameOver);
+      this.#showOutcome(state);
       return;
     }
     // Setup is over: hand off to the Board.

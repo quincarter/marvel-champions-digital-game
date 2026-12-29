@@ -52,6 +52,22 @@ function sceneWithoutAudio() {
   return { music, loads, adds };
 }
 
+describe("the music of a result", () => {
+  it("goes on when the same result is shown again, and is picked anew after other music", () => {
+    const { music, loads } = sceneWithoutAudio();
+    music.playOutcome("rhino", "loss");
+    expect(loads).toHaveBeenCalledTimes(1);
+    const pick = vi.spyOn(Math, "random");
+    music.playOutcome("rhino", "loss");
+    expect(pick).not.toHaveBeenCalled();
+    expect(loads).toHaveBeenCalledTimes(1);
+    music.playBattle({ packCode: "core" });
+    music.playOutcome("rhino", "loss");
+    expect(pick).toHaveBeenCalled();
+    pick.mockRestore();
+  });
+});
+
 describe("downloaded music landing (#1486)", () => {
   it("never starts music that was not playing", () => {
     const music = new MusicScene();

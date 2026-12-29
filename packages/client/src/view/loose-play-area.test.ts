@@ -111,6 +111,7 @@ function table(count: number): readonly LooseGroupInput[] {
     ally: allies,
     support: supports,
     upgrade: count - allies - others - supports,
+    campaign: 0,
     other: others,
   };
   return PLAY_GROUPS.map((kind) => ({

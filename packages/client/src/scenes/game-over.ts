@@ -63,14 +63,14 @@ import { appSession, campaignService } from "../session.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import { aftermathTargetOf } from "./campaign/story-route.js";
-import type { MusicButtonScene } from "./music-button.js";
+import { countEndedGame, loggedLoss, playResultMusic, tableResult } from "./ended-game.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
 import { Unlocks, newsBetween, withWin, type UnlockNews } from "../progression/unlocks.js";
-import { Extras, aspectsOfSeat, extrasNewsBetween, identityOfSeat, withEndedGame } from "../progression/extras.js";
-import { isCustomSave, isLessonSave } from "../engine/game-storage.js";
+import { identityOfSeat } from "../progression/extras.js";
+import { isCustomSave } from "../engine/game-storage.js";
 import { seatResultOf } from "../view/team-outcome.js";
-import { extras, refreshUnlocks, unlocks } from "../progression/progression.js";
+import { refreshUnlocks, unlocks } from "../progression/progression.js";
 import { setGuideRunLevelOverride } from "../guide/guide-store.js";
 import { t } from "../i18n/translate.js";
 import { artLanguageNow } from "../art/art-source.js";
@@ -89,13 +89,6 @@ import {
 import { competitiveWideLayout, competitiveTallLayout } from "../view/competitive-game-over-layout.js";
 import { drawResultPanel, drawTeamColumn, type CompetitiveKit } from "./game-over-competitive.js";
 import { competitiveGameOverOf } from "../view/competitive-game-over.js";
-
-/**
- * The result as the table's records read it: a competitive game's per-team result (`result: "teams"`, MC56 p. 17) counts
- * as played but unresolved, like a concession, until the competitive game-over screen words it (plan M9).
- */
-const tableResult = (outcome: GameOutcome): "win" | "loss" | "conceded" =>
-  outcome.result === "teams" ? "conceded" : outcome.result;
 
 /** Dots on the outcome ground, darker than the paper grid so they read on red and green. */
 const GROUND_DOTS = { spacing: 9, radius: 1, alpha: 0.22 } as const;
@@ -226,36 +219,9 @@ export class GameOverScene extends Phaser.Scene {
           )
         : null;
     this.#news = null;
-    this.#extrasNews = 0;
+    this.#extrasNews = countEndedGame(this);
     // A guest who played from a seat has no game of their own: nothing here counts toward their progress (#881).
     const seatGame = activeSeat() !== null;
-    if (game?.outcome && config && !seatGame) {
-      const before = extras();
-      const heroIds = seated;
-      // A lesson counts for nothing in the saves (`isLessonSave`), so it opens nothing here either.
-      const { guidedRun, guidedRunKind } = appSession();
-      const lesson =
-        (guidedRun && guidedRunKind !== undefined && isLessonSave({ guided: guidedRunKind })) ||
-        isCustomSave({ config }) ||
-        appSession().store.state.adjusted;
-      const after = new Extras(
-        lesson
-          ? before.progress
-          : withEndedGame(before.progress, {
-              scenarioId: config.scenarioId,
-              result: tableResult(game.outcome),
-              heroIds,
-              aspects: config.players.flatMap(aspectsOfSeat),
-              gameId: appSession().store.state.gameId ?? null,
-              deckCardIds: [...new Set(Object.values(game.instances).map((instance) => instance.cardId as string))],
-            }),
-        { everything: before.everything },
-      );
-      this.#extrasNews = extrasNewsBetween(before, after);
-      // "New song earned" (#191): the tink and notice for what this result opened, as the result lands.
-      (this.scene.get(SCENES.musicButton) as MusicButtonScene | null)?.extrasOpened(after);
-      if (game.outcome.result !== "win") void refreshUnlocks().catch(() => false);
-    }
     // An adjusted game (issue #791) earns no unlocks: its save is left out of them (`isAdjustedSave`).
     if (
       !seatGame &&
@@ -280,12 +246,7 @@ export class GameOverScene extends Phaser.Scene {
       // A custom-content win earns no base progress but may earn a mod achievement (§11.12): read the saves again.
       void refreshUnlocks().catch(() => false);
     }
-    if (game?.outcome && config) {
-      const packCode = gameScenarios().find((s) => s.id === config.scenarioId)?.packCode;
-      // The music is this device's result (`seatResultOf`): a competitive win plays win music; a tie is neutral.
-      const heard = seatResultOf(game.outcome, game.teams, config.localSeats);
-      appSession().music?.playOutcome(config.scenarioId, heard === "tie" ? "conceded" : heard, packCode);
-    }
+    playResultMusic();
     // Names in the player's language, drawn English until the table is in.
     const lang = artLanguageNow();
     if (!cardNamesReady(lang) || !cardTextReady(lang)) {
@@ -1057,15 +1018,18 @@ export class GameOverScene extends Phaser.Scene {
    */
   async #continueCampaign(campaign: NonNullable<SessionConfig["campaign"]>): Promise<void> {
     if (this.#busy) return;
+    // A loss the table already logged (`scenes/campaign-lost.ts`): on to its Rewind.
+    const logged = loggedLoss();
+    if (logged) return goToScreen(this, SCENES.campaignRewind, logged);
     this.#busy = true;
+    const { game } = appSession().store.state;
     const record = await campaignService().recordForGame(campaign);
     this.#busy = false;
     if (!record) {
       this.#status?.setText(t("gameOver.campaignMissing"));
       return;
     }
-    const result = appSession().store.state.game?.outcome?.result;
-    const target = aftermathTargetOf(record, campaign.nodeId, result);
+    const target = aftermathTargetOf(record, campaign.nodeId, game?.outcome?.result);
     goToScreen(this, target.key, target.data);
   }
 

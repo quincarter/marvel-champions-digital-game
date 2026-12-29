@@ -26,6 +26,7 @@ import type { DossierPageModel } from "../../../views/dossier/mc-dossier-page/mc
 import { heroFace, sourcePicture } from "../briefing/pictures.js";
 import { recapWords } from "../../../view/campaign-recap-es.js";
 import { copyWhoOf } from "../saga/copy-models.js";
+import { SCENES } from "../../keys.js";
 import { dossierMarksOf, type DossierMarks } from "./marks.js";
 import { overviewModelOf } from "./overview-model.js";
 import { STACKED_HEROES_BELOW, tabsOf, type DossierState, type LoadedDossier } from "./state.js";
@@ -181,7 +182,8 @@ export function dossierPageModelOf(input: DossierPageInput): DossierPageModel {
   const readOnly = state.data.fromRoom === true || state.data.copy === true || loaded?.copy != null;
   const showEdit = loaded !== null && state.tab === "heroes" && !loaded.finishedRun && !readOnly;
   const offer = showEdit ? heroSwitchOfferOf(loaded, state.seatNumber) : null;
-  const backKey = state.data.fromRoom ? "room.campaign.logBack" : readOnly ? "online.copy.back" : "dossier.back";
+  const ownBack = state.data.returnTo?.key === SCENES.campaignRewind ? "rewind.returnTo" : "dossier.back";
+  const backKey = state.data.fromRoom ? "room.campaign.logBack" : readOnly ? "online.copy.back" : ownBack;
   return {
     phone: frame.phone,
     reducedMotion: appSession().settings.reducedMotion,

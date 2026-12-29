@@ -262,7 +262,7 @@ import { hoverArea } from "../view/card-hover.js";
 import { zoomCardOf } from "../view/inspect-hold.js";
 import { choiceSheetKey, sheetIsCovered } from "../view/choice-sheet-sync.js";
 import type { PlaySheetData } from "./board/loose/play-sheet.js";
-import { playSheetItems } from "../view/play-sheet-cards.js";
+import { campaignForSide, playSheetItems } from "../view/play-sheet-cards.js";
 import { syncSceneClock } from "../ui/scene-clock.js";
 import { replayReturnTarget } from "./replay-entry.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
@@ -294,6 +294,8 @@ import { onPasswordWait, setPasswordWait, watchPasswordWait } from "../platform/
 import type { SoleTargetOutcome } from "../view/sole-target-answer.js";
 import { TableAnswerer } from "../view/table-answer.js";
 import { PAUSE_SHEETS } from "./scene-order.js";
+import { lostInPlace } from "./board/lost-in-place.js";
+import { showOutcome } from "./show-outcome.js";
 import { watchBadgeOf, watchToastOf, type WatchShareOutcome } from "../view/live-watch-ui.js";
 import { livePillKey, livePillOf } from "../view/live-pill.js";
 import { deliverReplayLink } from "../replay/replay-share.js";
@@ -534,6 +536,7 @@ const TABLE_OVERLAYS: readonly string[] = [
   SCENES.settings,
   SCENES.roundDebrief,
   SCENES.campaignBeat,
+  SCENES.campaignLost,
   SCENES.teamUpSplash,
   SCENES.teamUpInfo,
   SCENES.holdOn,
@@ -1118,9 +1121,12 @@ export class BoardScene extends Phaser.Scene {
     // overlay each close themselves (Skip, Continue, an answered decision) without dispatching a command, so a
     // beat queued behind either would otherwise wait for the *next* command instead of opening the moment the way
     // is actually clear.
-    this.#tryOpenCampaignBeat();
-    this.#tryOpenTeamUpSplash();
-    this.#tryOpenTurnSpotlight();
+    // Not over a finished game's result: that stays up on the table for a lost campaign issue.
+    if (!this.#toGameOver) {
+      this.#tryOpenCampaignBeat();
+      this.#tryOpenTeamUpSplash();
+      this.#tryOpenTurnSpotlight();
+    }
     // Same reasoning as the campaign beat above, for the guide's own spotlight — see `BoardGuideMount.pollBanner`'s
     // own doc comment.
     this.#guide?.pollBanner();
@@ -1686,24 +1692,8 @@ export class BoardScene extends Phaser.Scene {
        * `#choiceOpen` resets too, or the next Board would think the sheet was
        * already up and never relaunch it.
        */
-      for (const overlay of [
-        ...PAUSE_SHEETS,
-        SCENES.choice,
-        SCENES.pileView,
-        SCENES.deckLeft,
-        SCENES.schemeFan,
-        SCENES.playSheet,
-        SCENES.villainPhase,
-        SCENES.campaignBeat,
-        SCENES.roundDebrief,
-        SCENES.teamUpSplash,
-        SCENES.turnBoostSpotlight,
-        SCENES.teamUpInfo,
-        SCENES.replayTransport,
-      ]) {
-        if (this.scene.isActive(overlay) || this.scene.isSleeping(overlay)) this.scene.stop(overlay);
-      }
-      this.#choiceOpen = false;
+      this.#closeSheets();
+      if (this.scene.isActive(SCENES.replayTransport)) this.scene.stop(SCENES.replayTransport);
       // However the replay was left, the game's own host and store come back and the replay closes.
       if (this.#replay) {
         this.#replay = null;
@@ -2285,7 +2275,7 @@ export class BoardScene extends Phaser.Scene {
         this.#draw();
         return;
       }
-      goToScreen(this, SCENES.gameOver);
+      this.#showOutcome();
       return;
     }
     // Only a *new* command can start a villain phase; a plain redraw re-reads
@@ -2997,6 +2987,27 @@ export class BoardScene extends Phaser.Scene {
     );
   }
 
+  /** Closes whatever the table has open over it. */
+  #closeSheets(): void {
+    for (const overlay of [
+      ...PAUSE_SHEETS,
+      SCENES.choice,
+      SCENES.pileView,
+      SCENES.deckLeft,
+      SCENES.schemeFan,
+      SCENES.playSheet,
+      SCENES.villainPhase,
+      SCENES.campaignBeat,
+      SCENES.roundDebrief,
+      SCENES.teamUpSplash,
+      SCENES.turnBoostSpotlight,
+      SCENES.teamUpInfo,
+    ]) {
+      if (this.scene.isActive(overlay) || this.scene.isSleeping(overlay)) this.scene.stop(overlay);
+    }
+    this.#choiceOpen = false;
+  }
+
   /** Whether a sheet, splash or notice other than the villain phase and the decision sheet is over the table. */
   #overlayUp(): boolean {
     return this.#turnSpotlightUp() || playSheetCovering() || TABLE_OVERLAYS.some((key) => this.scene.isActive(key));
@@ -3655,6 +3666,7 @@ export class BoardScene extends Phaser.Scene {
             statsElsewhere: powersSayStats(layout.basics),
             covers,
             dealt: model.myDealt,
+            campaign: campaignForSide(model, layout),
           });
         } else draw.identity(ctx, me, model);
       });
@@ -6455,8 +6467,7 @@ export class BoardScene extends Phaser.Scene {
       // What was held back for the sheet (an announcement, a tip) has its turn if none opened.
       this.#draw();
     } else if (!this.#outcomeHeld) {
-      this.#toGameOver = true;
-      goToScreen(this, SCENES.gameOver);
+      this.#showOutcome();
     }
   }
 
@@ -7559,7 +7570,22 @@ export class BoardScene extends Phaser.Scene {
     if (this.#replay || !this.#outcomeHeld) return;
     if (from === "villainPhase" ? this.#turnSpotlightUp() : this.#villainReplayHoldsOutcome()) return;
     this.#outcomeHeld = false;
-    if (appSession().store.state.game?.outcome) goToScreen(this, SCENES.gameOver);
+    if (appSession().store.state.game?.outcome) this.#showOutcome();
+  }
+
+  /** The finished game's result: Game over, or a campaign issue lost on a new table shown on the table itself. */
+  #showOutcome(): void {
+    const { game, config } = appSession().store.state;
+    const inRoom = inRoomGame(this.#room) || activeSeat() !== null;
+    const looseCards = this.#layout?.looseCards === true;
+    const ended = { game, config, looseCards, inRoom };
+    // Asked again by every later word from the store (the save's own).
+    if (this.#toGameOver && lostInPlace(ended)) return;
+    this.#toGameOver = true;
+    showOutcome(this, SCENES.board, ended, () => {
+      this.#closeSheets();
+      this.#draw();
+    });
   }
 
   #villainHandTags: ReadonlyMap<InstanceId, VillainHandTag> | null = null;
