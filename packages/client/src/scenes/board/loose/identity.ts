@@ -1,7 +1,7 @@
 /**
  * The identity as a bare card: its HP plate, stats, status marks and strips as any card-shaped character draws them, and
- * what only the wide panel said (form and aspect, hand size, lasting effects, Team-Up rings) on small plates over it
- * (`view/loose-identity.ts` places them).
+ * what only the wide panel said (form and aspect, lasting effects, Team-Up rings) on small plates over it, with a changed
+ * hand size under it (`view/loose-identity.ts` places them).
  */
 
 import { ownArt } from "../card-lift.js";
@@ -10,9 +10,10 @@ import { surface } from "../../../tokens.js";
 import { changedHandSizeText, type BoardModel, type CharacterPanel } from "../../../view/board-model.js";
 import { dealtPileParts } from "../../../view/dealt-pile.js";
 import { inactiveKeywordNote } from "../../../view/keyword-tags.js";
-import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
+import type { Rect } from "../../../view/layout.js";
 import {
   firstPlateOn,
+  identityCardIn,
   identityPlates,
   looseIdentityLayout,
   type IdentityLayout,
@@ -27,33 +28,35 @@ import { addTapTarget } from "../tap-target.js";
 import { drawTeamUpRing } from "../team-up-badge.js";
 
 export function drawLooseIdentity(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
-  const height = Math.floor(Math.min(rect.height, rect.width / CARD_ASPECT));
-  const card: Rect = { x: rect.x, y: rect.y, width: Math.floor(height * CARD_ASPECT), height };
   const me = model.me;
+  const handSize = changedHandSizeText(me.handSize);
+  const { card, handSize: under } = identityCardIn(rect, handSize);
   // What the player put on the identity lies in the play row; what is on it besides stays on the card.
   const inRow = new Set(model.myPlayArea.map((panel) => panel.instanceId));
   const panel: CharacterPanel = { ...me, attachments: me.attachments.filter((one) => !inRow.has(one.instanceId)) };
-  // A changed hand size has a plate of its own, so the card draws no strip for it.
+  // Said under the card, the card draws no strip for it.
   const { handSize: _handSize, ...bare } = panel;
   let hpTop: number | null = null;
   let badges: readonly Rect[] = [];
   let droppedTag: string | null = null;
-  const under = ctx.scene.children.list.length;
-  drawCharacter(ctx, card, bare, {
+  const from = ctx.scene.children.list.length;
+  drawCharacter(ctx, card, under ? bare : panel, {
     shape: "card",
     exhaustTilt: true,
-    spare: firstPlateOn(card, me.subtitle),
+    ...(ctx.cardLabels ? { spare: firstPlateOn(card, me.subtitle) } : {}),
     onStatBlock: (top, covered) => ((hpTop = top), (badges = covered)),
     onTagDropped: (tag) => (droppedTag = tag),
   });
 
   const layout = layoutOf(ctx, card, panel, model, { hpTop, badges, droppedTag });
   drawPlates(ctx, me, layout);
+  if (under && handSize)
+    drawFootStrip(ctx.scene, under, handSize, "note", looseDimAlpha(ctx.controller.selection, me.instanceId));
   // After the card, so the pile takes the pointer.
   drawDealtPile(ctx, card, "card", model.perspectiveId, model.myDealt);
   drawRings(ctx, model, layout);
   // The card and everything lying on it.
-  ownArt(ctx.frame, ctx.scene, me.instanceId, under);
+  ownArt(ctx.frame, ctx.scene, me.instanceId, from);
 }
 
 function layoutOf(
@@ -86,10 +89,9 @@ function layoutOf(
       teamUp: ctx.teamUpRings?.waiting.has(seat) ? t("teamUp.needsHeroShort") : null,
       droppedTag,
       inactive: inactiveKeywordNote(panel.inactiveKeywords),
-      form: panel.subtitle,
+      form: ctx.cardLabels ? panel.subtitle : null,
       // The leaning card says it too; the word keeps it from resting on shape alone.
       exhausted: panel.exhausted ? t("board.chip.exhausted") : null,
-      handSize: changedHandSizeText(model.me.handSize),
     }),
     token: { x: tokenAt.x - tokenSize / 2, y: tokenAt.y - tokenSize / 2, width: tokenSize, height: tokenSize },
     pile: model.myDealt.length > 0 ? (dealtPileParts(card, "card")?.rect ?? null) : null,

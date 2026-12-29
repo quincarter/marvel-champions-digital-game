@@ -366,6 +366,8 @@ export interface BoardDrawContext {
   readonly largeSchemes: boolean;
   /** The Stack schemes setting: the schemes stacked like a deck in their panel, fanned out on a tap (`schemes.ts`). */
   readonly schemeStack: boolean;
+  /** The Labels on cards setting: names on attached cards' edges, the form and aspects on the hero's card. */
+  readonly cardLabels: boolean;
   /** The Threat bar setting: how a scheme's threat meter shows its count (`ui/widgets.ts` `paintThreatMeter`). */
   readonly threatMeterStyle: ThreatMeterStyle;
   /** Asks for the table to be drawn again on the next frame (the scheme stack brought another card forward). */
@@ -410,6 +412,9 @@ export interface BoardDrawContext {
   readonly handAsk?: TableAsk | null;
   /** The play area's Sort button (#1584): steps this device's play area order (`BoardScene#stepPlayAreaOrder`). */
   readonly stepPlayAreaOrder: () => void;
+  /** The Empty play area text setting (`play-area-hint.ts`), and what the × beside the text does; no × without it. */
+  readonly playAreaHint: boolean;
+  readonly hidePlayAreaHint?: () => void;
   /** The play area's cards sliding to their new places when the order steps (`view/play-area-shuffle.ts`). */
   readonly playAreaShuffle: PlayAreaShuffle;
   /** The hand's Sort button (#1584): steps this device's hand order (`BoardScene#stepHandOrder`). */

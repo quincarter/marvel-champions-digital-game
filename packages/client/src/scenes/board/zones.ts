@@ -68,6 +68,7 @@ import { missionSlots, neutralRow, neutralStack } from "../../view/mission-area-
 import type { ReferenceCardView } from "../../view/reference-cards.js";
 import {
   attachmentChipDamageTag,
+  attachmentLiveText,
   attachmentChipText,
   compactVillainNote,
   counterNote,
@@ -130,6 +131,7 @@ import { drawPile, tintRunOut } from "./piles.js";
 import { bindPile } from "./bind-pile.js";
 import { encounterPilesOf } from "../../view/loose-piles.js";
 import { drawDealtPile } from "./dealt-pile.js";
+import { drawPlayAreaHint } from "./play-area-hint.js";
 import { dealtPileParts, dealtWords } from "../../view/dealt-pile.js";
 import { addTapTarget } from "./tap-target.js";
 import { dimAlpha, focusKey, sharedEdge, targetState } from "./selection.js";
@@ -333,7 +335,15 @@ export function drawAttachedCard(
   const dim = dimAlpha(controller.selection, id) * (attachment.dormant ? ink.secondary : 1);
   ctx.frame.hitRects.set(id, rect);
   // A strip over the card's foot covers the picture's damage tag, so the strip says it and the picture goes untagged.
-  const wordy = needsWords(ctx, attachment);
+  // With the Labels on cards setting off, the card's own printing says its name and how to remove it, if there is a picture.
+  const named = ctx.cardLabels || !hasPicture(ctx, attachment);
+  const said = named
+    ? chipText(ctx, attachment)
+    : [isOwed(ctx, attachment) ? t("attached.owed") : null, attachmentLiveText(attachment)].filter(Boolean).join(" · ");
+  // With no label it is all the strip may say: it stays through a selection, as `needsWords` has it.
+  const marked = named ? isUsable(ctx, attachment) : ctx.marks?.usableAbilities.has(id);
+  const words = [marked ? "▶" : null, said].filter(Boolean).join(" ");
+  const wordy = needsWords(ctx, attachment) && words !== "";
   const covered = wordy || attachment.tuckedCount > 0;
   const damage = attachmentChipDamageTag(attachment);
   const tagRoom = damage ? 50 : 0;
@@ -354,7 +364,6 @@ export function drawAttachedCard(
   }
   if (wordy) {
     const usable = isUsable(ctx, attachment);
-    const words = `${usable ? "▶ " : ""}${chipText(ctx, attachment)}`;
     const height = Math.min(
       rect.height,
       Math.max(FOOT_STRIP_HEIGHT, measuredFootStripHeight(scene, words, rect.width, tagRoom)),
@@ -1646,15 +1655,7 @@ export function drawPlayArea(
     // A dashed slot: present, not yet filled.
     const empty = scene.add.graphics();
     paintPanel(empty, inner, "quiet", "unavailable");
-    const hint = scene.add
-      .text(inner.x + inner.width / 2, inner.y + inner.height / 2, t("board.playArea.empty"), {
-        ...textStyle(typeRole.body, surface.ink.hex, ink.meta),
-        align: "center",
-      })
-      .setOrigin(0.5);
-    // Narrow beside fanned-out form cards on a phone: wrap rather than run past the slot.
-    fitWrapped(hint, inner.width - 12, 3, typeRole.body.size);
-    // (a compact strip shows the same line, shortened by its caption)
+    drawPlayAreaHint(ctx, inner, surface.ink.hex);
     return;
   }
   // A step of the order slides each card from where it was drawn to its new slot (#1584), in the row's own x before its

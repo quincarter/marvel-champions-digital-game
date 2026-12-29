@@ -130,6 +130,8 @@ const BASE: Settings = {
   schemeFanBackground: "0",
   threatMeterStyle: "box",
   playAreaOrder: "played",
+  playAreaHint: true,
+  cardLabels: true,
   handOrder: "played",
   hoverHeroCard: true,
   hoverVillainCard: true,
@@ -225,6 +227,8 @@ describe("settingsRowInfoOf", () => {
       schemeFanBackground: "0",
       threatMeterStyle: "box",
       playAreaOrder: "played",
+      playAreaHint: false,
+      cardLabels: false,
       handOrder: "played",
       hoverHeroCard: true,
       hoverVillainCard: true,
@@ -306,6 +310,25 @@ describe("settingsRowInfoOf", () => {
     expect(info.options.map((option) => option.label)).toEqual(["Box", "Taller bar", "Beside", "Outlined"]);
     expect(nextSettingsAfterThreatMeterStyle(BASE, "beside").threatMeterStyle).toBe("beside");
     expect(nextSettingsAfterThreatMeterStyle(BASE, "huge" as never)).toBe(BASE);
+  });
+
+  test("the empty play area's text and the labels on cards are on by default, each its own switch", () => {
+    const on = (settings: Settings) =>
+      settingsRowInfoOf(settings).flatMap((row) =>
+        row.id === "play-area-hint" || row.id === "card-labels" ? [[row.id, row.on]] : [],
+      );
+    expect(on(BASE)).toEqual([
+      ["play-area-hint", true],
+      ["card-labels", true],
+    ]);
+    expect(on(nextSettingsAfterToggle(BASE, "play-area-hint", 1))).toEqual([
+      ["play-area-hint", false],
+      ["card-labels", true],
+    ]);
+    expect(on(nextSettingsAfterToggle(BASE, "card-labels", 1))).toEqual([
+      ["play-area-hint", true],
+      ["card-labels", false],
+    ]);
   });
 
   test("Stack schemes is off by default and toggles on its own", () => {
