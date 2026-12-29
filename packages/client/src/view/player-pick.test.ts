@@ -178,6 +178,18 @@ describe("where the cards stand", () => {
       [667, 375],
       [924, 412],
     ] as const;
+    // Where the cards, laid out with no room kept, leave the caption nowhere to stand. Every other case has a spot.
+    const lost = [
+      "375x667 x4 260x58",
+      "375x667 x4 340x32",
+      "412x924 x3 260x58",
+      "412x924 x3 340x32",
+      "412x924 x4 260x58",
+      "412x924 x4 340x32",
+      "768x1024 x4 260x58",
+      "768x1024 x4 340x32",
+      "667x375 x2 340x32",
+    ];
     for (const [width, height] of screens) {
       for (const count of [2, 3, 4]) {
         const area = { x: 0, y: 0, width, height };
@@ -187,6 +199,8 @@ describe("where the cards stand", () => {
           { width: 340, height: 32 },
         ]) {
           const spot = playerPickCaptionSpot({ area, top: 50, layout, size });
+          const at = `${width}x${height} x${count} ${size.width}x${size.height}`;
+          expect(spot === null, at).toBe(lost.includes(at));
           if (!spot) continue;
           expect(spot.y).toBeGreaterThanOrEqual(50);
           expect(spot.x).toBeGreaterThanOrEqual(0);
