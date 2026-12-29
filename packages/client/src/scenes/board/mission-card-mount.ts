@@ -2,7 +2,8 @@
  * The board's mount for the mission card (#1681, `components/mission-card`): as a campaign battle opens, what the
  * mission does that a normal game does not, under the battle's first story line. It stands where the open log does
  * (`view/log-dock.ts`): beside the table, which is laid out in what is left, or in the table's place on a small screen,
- * so it never lies over a card. The words are the Mission guide's own points; it only reads the game.
+ * so it never lies over a card. On a table that keeps its cards loose it is the designed sheet: the issue's number, and
+ * the schemes and environments in play as pictures with the hover card. The words are the Mission guide's own points; it only reads the game.
  *
  * It opens once a game, by itself, on the first clear sight of a fresh table, and closes for good: Pause's Mission guide
  * has the same points from then on. Whether it is open is kept outside the scene, so leaving the Board and coming back
@@ -12,16 +13,20 @@ import type { GameState, PlayerId } from "@mc/engine";
 import type Phaser from "phaser";
 import "../../components/mission-card/mc-mission-card/mc-mission-card.js";
 import type { MissionCardModel } from "../../components/mission-card/mc-mission-card/mc-mission-card.types.js";
-import { artLanguageNow } from "../../art/art-source.js";
+import { artFor, artLanguageNow } from "../../art/art-source.js";
+import { issueNumberOf } from "../../campaign/story.js";
+import { campaignCardsById } from "../../content/campaign-pool.js";
+import { PictureLeases } from "../../dom/picture-leases.js";
 import { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { type DomRegion, renderNow } from "../../dom/dom-region.js";
 import { domFocusRing } from "../../dom/dom-ring.js";
 import { mountElement } from "../../dom/element-region.js";
 import { collectStops } from "../../dom/element-stops.js";
 import { onLanguageChange } from "../../language-change.js";
-import { appSession } from "../../session.js";
+import { appSession, campaignService } from "../../session.js";
 import { addPressShield } from "../../ui/press-shield.js";
 import { paintPanel } from "../../ui/widgets.js";
+import { clipHoverRect, hoverSlotOf, type HoverCardIdRect } from "../../view/card-hover.js";
 import type { MissionCardButton } from "../../view/focus.js";
 import type { Rect } from "../../view/layout.js";
 import { missionCardModelOf, playedHere, playedSinceSetup } from "../../view/mission-card-model.js";
@@ -31,6 +36,8 @@ import { missionGuideNow, runningScenario } from "../mission-guide/running-game.
 import { gameKeyOf, BoardStoryMount, type OpeningLine } from "./story-mount.js";
 
 const BUTTON_HEIGHT = 44;
+const CARDS_SHOWN = 3;
+const PICTURED = new Set(["side_scheme", "player_side_scheme", "environment"]);
 const BUTTONS: readonly MissionCardButton[] = ["guide", "close"];
 
 interface OpenCard {
@@ -62,6 +69,19 @@ export interface MissionCardHost {
   readonly seats: (game: GameState) => readonly PlayerId[];
 }
 
+/** The number of the issue being played; null for a box that numbers its issues only as they are picked. */
+function issueNumberNow(): number | null {
+  const campaign = appSession().store.state.config?.campaign;
+  if (!campaign) return null;
+  try {
+    const { graph } = campaignService().definitionFor({ campaignId: campaign.campaignId });
+    const nodes = graph.nodes.map((node) => node.id);
+    return graph.kind === "choice" ? null : issueNumberOf(nodes, campaign.nodeId) || null;
+  } catch {
+    return null;
+  }
+}
+
 export class BoardMissionCard {
   readonly #scene: Phaser.Scene;
   readonly #host: MissionCardHost;
@@ -72,6 +92,8 @@ export class BoardMissionCard {
   #shown = false;
   #drawing = false;
   #modelKey = "";
+  readonly #leases = new PictureLeases();
+  #sheet = false;
 
   constructor(scene: Phaser.Scene, host: MissionCardHost) {
     this.#scene = scene;
@@ -145,11 +167,28 @@ export class BoardMissionCard {
     return true;
   }
 
-  /** `glyphs`: whether this layout has room for button hints. */
-  draw(rect: Rect, hints: boolean): void {
+  /** The pictures under the mouse, for the Board's card hover popover. */
+  hoverCards(): ReadonlyMap<string, HoverCardIdRect> {
+    const found = new Map<string, HoverCardIdRect>();
+    const region = this.#region;
+    const scroller = region?.element.scroller;
+    if (!region || !this.#shown || !scroller) return found;
+    const view = region.rectOf(scroller);
+    for (const element of region.element.shadowRoot?.querySelectorAll<HTMLElement>("[data-card-id]") ?? []) {
+      const rect = region.rectOf(element);
+      const seen = rect && view && rect.width > 0 ? clipHoverRect(rect, view) : null;
+      const cardId = element.dataset.cardId!;
+      if (seen) found.set(hoverSlotOf(cardId, "mission"), { ...seen, cardId, through: true });
+    }
+    return found;
+  }
+
+  /** `glyphs`: whether this layout has room for button hints. `sheet`: draw it as the designed panel. */
+  draw(rect: Rect, hints: boolean, sheet = false): void {
     this.#drawing = true;
-    const ground = this.#scene.add.graphics();
-    paintPanel(ground, rect, "rail", "rest");
+    // The sheet paints itself and slides in over the table, so nothing is painted under it.
+    if (!sheet) paintPanel(this.#scene.add.graphics(), rect, "rail", "rest");
+    this.#sheet = sheet;
     addPressShield(this.#scene, rect);
     const region = (this.#region ??= this.#mount(rect));
     region.setRect(rect);
@@ -159,7 +198,12 @@ export class BoardMissionCard {
     glyphs.reset();
     const closeGlyph = (hints && glyphs.glyph("close", ["cancel"], "paper", BUTTON_HEIGHT)) || null;
     glyphs.settled();
+    region.element.look = sheet ? "sheet" : "";
+    // A sheet as wide as the screen comes up from its foot; a column beside the table comes in from the side.
+    region.element.edge = sheet && rect.width > this.#scene.scale.gameSize.width * 0.8 ? "bottom" : "";
+    this.#leases.begin();
     const model = this.#model(closeGlyph);
+    this.#leases.end();
     const key = JSON.stringify(model);
     if (key !== this.#modelKey) {
       this.#modelKey = key;
@@ -231,7 +275,28 @@ export class BoardMissionCard {
       points: missionDifferencesIn(guide),
       line: card.line?.() ?? null,
       closeGlyph,
+      ...(this.#sheet ? { issueNumber: issueNumberNow(), cards: this.#cards() } : {}),
     });
+  }
+
+  /** The first few schemes and environments in play; the main scheme is in sight on the table. */
+  #cards(): NonNullable<MissionCardModel["cards"]> {
+    const game = appSession().store.state.game;
+    if (!game) return [];
+    const found = new Map<string, NonNullable<MissionCardModel["cards"]>[number]>();
+    for (const id of game.villainArea) {
+      const cardId = game.instances[id]?.cardId;
+      const def = cardId ? campaignCardsById().get(cardId) : undefined;
+      if (!cardId || !def || !PICTURED.has(def.type) || found.size >= CARDS_SHOWN) continue;
+      const held = this.#leases.image(artFor(def, { kind: "front" }));
+      if (held.src)
+        found.set(cardId, {
+          cardId,
+          name: def.name,
+          picture: { src: held.src, ...(held.retry !== undefined ? { retry: held.retry } : {}) },
+        });
+    }
+    return [...found.values()];
   }
 
   #mount(rect: Rect): DomRegion<HTMLElementTagNameMap["mc-mission-card"]> {
@@ -248,6 +313,7 @@ export class BoardMissionCard {
     region.onShown = () => {
       if (!this.#drawing) this.#host.redraw();
     };
+    this.#leases.watch(element);
     this.#glyphs = new ControlGlyphs(this.#scene, () => this.#host.redraw());
     this.#offLanguage = onLanguageChange(() => this.#host.redraw());
     return region;
@@ -262,6 +328,7 @@ export class BoardMissionCard {
     this.#ring = null;
     this.#region?.destroy();
     this.#region = null;
+    this.#leases.dispose();
     this.#shown = false;
     this.#modelKey = "";
   }

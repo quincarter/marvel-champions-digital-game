@@ -1384,6 +1384,7 @@ export class BoardScene extends Phaser.Scene {
           ...(this.#scenery?.hoverCards() ?? []),
           // The speaker's portrait on a story line (#1681).
           ...(this.#story?.hoverCards() ?? []),
+          ...(this.#missionCard?.hoverCards() ?? []),
           // The small cards in a payment's box and a tucked card's edge.
           ...this.#frame.cardHovers,
         ]),
@@ -3839,7 +3840,7 @@ export class BoardScene extends Phaser.Scene {
       this.#frame.innerScroll.push(logRect);
     } else this.#logPanel.hide();
     if (sideRect && !logRect && this.#missionCard?.open) {
-      this.#missionCard.draw(sideRect, glyphsFitTable(layout));
+      this.#missionCard.draw(sideRect, glyphsFitTable(layout), !!layout.looseCards);
       this.#frame.innerScroll.push(sideRect);
       for (const [button, rect] of this.#missionCard.stops())
         this.#frame.focusRects.set(focusKey({ kind: "missionCard", button }), rect);

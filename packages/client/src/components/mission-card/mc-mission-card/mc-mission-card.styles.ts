@@ -278,4 +278,136 @@ export const McMissionCardStyles = css`
     --mc-enter-row-delay: 440ms;
     --mc-enter-step-ms: 80ms;
   }
+
+  /* The designed sheet (\`look="sheet"\`): the heading over the issue, white rule cards under amber edges. */
+  .cards {
+    display: none;
+  }
+  :host([look="sheet"]) {
+    background: none;
+    outline: 0;
+    --title: 24px;
+    --point: 16px;
+    --words: 13.5px;
+  }
+  :host([look="sheet"]) .frame {
+    background: var(--mc-fill-paper);
+    border-inline-start: 4px solid var(--mc-line-ink);
+  }
+  :host([look="sheet"]) header {
+    flex-direction: column-reverse;
+    gap: 4px;
+    padding: 14px 16px 4px;
+    border-bottom: 0;
+    background: none;
+  }
+  :host([look="sheet"]) h2 {
+    letter-spacing: 0.5px;
+  }
+  :host([look="sheet"]) .mission {
+    font-size: var(--words);
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+    color: inherit;
+  }
+  :host([look="sheet"]) .scroller {
+    padding: 10px 16px 14px;
+  }
+  :host([look="sheet"]) .points {
+    gap: 12px;
+  }
+  :host([look="sheet"]) .points > li {
+    padding: 10px 14px 12px;
+    background: var(--mc-fill-card);
+    border-inline-start: 8px solid var(--mc-fill-caution);
+  }
+  :host([look="sheet"]) h3 {
+    font-family: var(--mc-font-display);
+    font-size: calc(var(--point) + 4px);
+    font-weight: 400;
+    letter-spacing: 0.5px;
+    line-height: 1.1;
+  }
+  :host([look="sheet"]) .points p {
+    font-weight: 600;
+  }
+  :host([look="sheet"]) footer {
+    border-top: 0;
+    background: none;
+    padding: 8px 16px 14px;
+    gap: 10px;
+  }
+  :host([look="sheet"]) .guide {
+    flex: 0 1 auto;
+  }
+  :host([look="sheet"]) .close-wrap {
+    flex: 1 1 0;
+    --mc-button-size: 20px;
+  }
+
+  @container (min-width: 380px) and (min-height: 520px) {
+    :host([look="sheet"]) .frame {
+      --title: 32px;
+      --point: 20px;
+      --words: 15px;
+    }
+    :host([look="sheet"]) header {
+      padding: 24px 24px 4px;
+    }
+    :host([look="sheet"]) .scroller {
+      padding: 12px 24px 18px;
+    }
+    :host([look="sheet"]) footer {
+      padding: 10px 24px 22px;
+    }
+    :host([look="sheet"]) .cards {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+  }
+  .card {
+    position: relative;
+    flex: 1 1 0;
+    max-width: 150px;
+    min-width: 0;
+    aspect-ratio: 1.42 / 1;
+    border-radius: 7px;
+    overflow: hidden;
+    box-shadow: 0 6px 16px color-mix(in srgb, var(--mc-fill-ink-on-hue) 40%, transparent);
+  }
+  .card mc-picture-tile {
+    position: absolute;
+    inset: 0;
+  }
+
+  /* The sheet slides in: from the side as a column, from below where it fills the width of a phone. */
+  @keyframes mc-mission-slide-side {
+    from {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes mc-mission-slide-up {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  :host([look="sheet"][entering]) header {
+    animation: none;
+  }
+  :host([look="sheet"][entering]) .frame {
+    animation: mc-mission-slide-side 340ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  }
+  /* The sheet from the foot of a narrow screen: rounded at the top. */
+  :host([look="sheet"][edge="bottom"]) .frame {
+    border-inline-start: 0;
+    border-top: 3px solid var(--mc-line-ink);
+    border-radius: 16px 16px 0 0;
+  }
+  :host([look="sheet"][edge="bottom"][entering]) .frame {
+    animation-name: mc-mission-slide-up;
+  }
 `;

@@ -88,4 +88,14 @@ describe("mc-mission-card", () => {
     const el = await show({ id: "still" }, { reducedMotion: true });
     expect(el.hasAttribute("entering")).toBe(false);
   });
+  it("on the sheet says the issue before the mission and pictures the cards in play", async () => {
+    const cards = [{ cardId: "32090", name: "Zero Tolerance", picture: { src: null } }];
+    const plain = await show({ id: "plain", issue: "Issue #2", cards });
+    expect(find(plain, "[data-card-id]")).toBeNull();
+    expect(find(plain, ".mission")!.textContent!.trim()).toBe("Nebula");
+
+    const sheet = await show({ id: "sheet", issue: "Issue #2", cards }, { look: "sheet" });
+    expect(find(sheet, ".mission")!.textContent!.trim()).toBe("Issue #2, Nebula");
+    expect(findAll(sheet, "[data-card-id]").map((card) => card.getAttribute("aria-label"))).toEqual(["Zero Tolerance"]);
+  });
 });
