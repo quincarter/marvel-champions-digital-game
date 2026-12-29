@@ -43,6 +43,9 @@ const NOTE_PAD = 8;
 /** A bubble over its speaker's side: in from the edge, and its tail this far below it. */
 const OVER_INSET = 16;
 const OVER_TAIL = 24;
+/** Over the faces: how far past them a story line's plate may reach, and the width kept for the corner tag. */
+const FACE_REACH = 14;
+const FACE_TAG = 48;
 /** A headline bubble stands under the title bar. */
 const HEADLINE_TOP = 48;
 /** A headline bubble keeps this far off the left edge. */
@@ -310,12 +313,14 @@ export function drawFaceBubble(
 ): DrawnStoryBubble {
   const said = !onOpen && line.meaning ? `${line.text} (${line.meaning})` : line.text;
   const chip = !!onOpen && !!line.note;
-  const room = spot.height - (chip ? CHIP_HEIGHT - CHIP_LAP : 0);
+  // A story line's plate may reach down onto the top of the stats, and its words keep clear of the villain's tag.
+  const room = spot.height + (chip ? FACE_REACH - (CHIP_HEIGHT - CHIP_LAP) : 0);
+  const corner = onOpen ? FACE_TAG : 0;
   const hero = side === "hero";
   // Any shorter and `speechBubble` draws no tail.
   const tail = 22;
-  const pad = { x: 10, y: 6 };
-  const widest = spot.width - tail;
+  const pad = onOpen ? { x: 10, y: CHIP_LAP } : { x: 10, y: 6 };
+  const widest = spot.width - tail - corner;
   // Long words take the width first, then smaller print: a taller bubble would lie over the numbers under the faces.
   const tries = [
     { size: 13, maxWidth: Math.round(widest * 0.7) },
@@ -335,7 +340,7 @@ export function drawFaceBubble(
   const { width, height } = measure(shown);
   // Against the far edge, away from the one speaking.
   const at: Rect = {
-    x: Math.round(hero ? spot.x + spot.width - width : spot.x),
+    x: Math.round(hero ? spot.x + spot.width - corner - width : spot.x),
     y: Math.round(spot.y + Math.max(0, (room - height) / 2)),
     width,
     height,
