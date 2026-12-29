@@ -24,6 +24,7 @@ import {
 } from "../../../view/loose-play-area.js";
 import { copyStackKey, frontCopy } from "../../../view/loose-play-stacks.js";
 import { playAreaHeaderLayout } from "../../../view/play-area-header.js";
+import { handSink, raisedHandTop } from "../../../view/loose-hand.js";
 import { ownCards, ownColumn } from "../../../view/own-cards.js";
 import { payingCards } from "../../../view/pay-on-table.js";
 import type { PaymentSourceView } from "../../../view/payment-model.js";
@@ -70,10 +71,10 @@ interface Stack {
 export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: BoardModel): void {
   // Some may lie on the hero's side already (`hero-aside.ts`).
   const { laidAside } = ctx.frame;
-  const own = ownCards(table).filter((card) => !laidAside.has(card.key));
+  const own = ownCards(table).filter((card) => !laidAside.own.has(card.key));
   const model = {
     ...table,
-    myPlayArea: table.myPlayArea.filter((panel) => !laidAside.has(panel.instanceId)),
+    myPlayArea: table.myPlayArea.filter((panel) => !laidAside.campaign.has(panel.instanceId)),
   };
   const groups: Groups = new Map(
     PLAY_GROUPS.map((kind) => [kind, model.myPlayArea.filter((panel) => playGroupFor(panel) === kind)]),
@@ -112,7 +113,12 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
       which === "all" ? layoutIn(at, filled, true) : layoutIn(at, played, false),
     );
   const place: Rect = { x: rect.x + 4, y: rect.y + 2, width: rect.width - 8, height: rect.height - 4 };
-  const { cards: small, rest: inner } = ownColumn(place, own.length);
+  // A card raised out of the hand stands over the foot of this place, and the column's lowest card is still to be read.
+  const { hand } = ctx.standardZones;
+  const sink = hand ? handSink(ctx.settledZones.hand.height, hand.height, ctx.cardScale) : 1;
+  const clear = hand ? raisedHandTop(hand, ctx.scene.scale.gameSize.height, sink) - 4 : Infinity;
+  const { cards: small, rest } = ownColumn({ ...place, height: Math.min(place.height, clear - place.y) }, own.length);
+  const inner = { ...rest, height: place.height };
   drawOwnCards(ctx, own, small, "card", model.perspectiveId);
   const { layout, row } = lay(inner);
   // The cards lie as groups that fan out once one of them is out, or once they cannot all lie whole.

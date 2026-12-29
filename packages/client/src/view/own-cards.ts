@@ -11,7 +11,8 @@ import type {
   SeparateDeckOutsideCard,
   SeparateDeckPile,
 } from "./board-model.js";
-import { CARD_ASPECT, type BoardLayout, type Rect, type TableSide } from "./layout.js";
+import { characterCardSpot, type CardRoom } from "./character-card.js";
+import { CARD_ASPECT, type Rect, type TableSide } from "./layout.js";
 
 export type OwnCard =
   /** `single`: the only one of its kind, which turns over; the others of a set are facedown while one is in force. */
@@ -44,12 +45,6 @@ export const foldedOwnCards = (model: Pick<BoardModel, "formCards" | "separateDe
   ),
   ...ownCards({ formCards: [], separateDecks: model.separateDecks }),
 ];
-
-/** Those the hero's side may lay over the name. A table of picture tiles keeps them all in its play area. */
-export const ownForSide = (
-  model: Pick<BoardModel, "formCards" | "separateDecks">,
-  { pictureTiles }: Pick<BoardLayout, "pictureTiles">,
-): readonly OwnCard[] => (pictureTiles ? [] : ownCards(model));
 
 /** The card out of its deck that lies nowhere on the table itself (in the victory display), whose words are its place. */
 export const unseenOutside = ({ outside }: SeparateDeckPile): SeparateDeckOutsideCard | undefined =>
@@ -93,28 +88,75 @@ function smallRow({ rect, info, lean }: TableSide, count: number, stackTop: numb
   };
 }
 
+/** A finger's reach. */
+const REACH = 44;
+
+/**
+ * Where each of the small cards at `places` is pressed: a finger's reach, but no farther than halfway to the next,
+ * in its row or in the one over or under it.
+ */
+export function pressPlaces(places: readonly Rect[]): readonly Rect[] {
+  return places.map((at) => {
+    const [right, foot] = [at.x + at.width, at.y + at.height];
+    let [left, over, after, under] = [Infinity, Infinity, Infinity, Infinity];
+    for (const other of places) {
+      if (other === at) continue;
+      const [otherRight, otherFoot] = [other.x + other.width, other.y + other.height];
+      if (other.y < foot && at.y < otherFoot) {
+        if (otherRight <= at.x) left = Math.min(left, (at.x - otherRight) / 2);
+        else after = Math.min(after, (other.x - right) / 2);
+      } else if (otherFoot <= at.y) over = Math.min(over, (at.y - otherFoot) / 2);
+      else under = Math.min(under, (other.y - foot) / 2);
+    }
+    const [wide, high] = [Math.max(0, REACH - at.width) / 2, Math.max(0, REACH - at.height) / 2];
+    const [x, y] = [at.x - Math.min(wide, left), at.y - Math.min(high, over)];
+    return { x, y, width: right + Math.min(wide, after) - x, height: foot + Math.min(high, under) - y };
+  });
+}
+
 export interface HeroAside {
   /** Empty where they have no room on the side. */
   readonly own: readonly Rect[];
   readonly campaign: readonly Rect[];
   /** Where what lies over the side's words ends now. */
   readonly top: number;
+  /** The height of the hero's own card, which moves up for them (`CardRoom.keeps`). */
+  readonly keeps: number;
 }
 
-/**
- * The room over the name on a hero's side, given out: the hero's own cards and the campaign's in one row, else the
- * hero's own with the campaign's in a row over them. A kind without the room gets none, the campaign's first.
- */
-export function heroAside(
-  side: TableSide,
-  { own, campaign }: { readonly own: number; readonly campaign: number },
-  stackTop: number,
-): HeroAside {
+interface Counts {
+  readonly own: number;
+  readonly campaign: number;
+}
+
+/** The hero's own cards and the campaign's in one row, else the hero's own with the campaign's in a row over them. */
+function rowsOver(side: TableSide, { own, campaign }: Counts, stackTop: number): Omit<HeroAside, "keeps"> {
   const all = smallRow(side, own + campaign, stackTop);
   if (all) return { own: all.cards.slice(0, own), campaign: all.cards.slice(own), top: all.top };
   const first = smallRow(side, own, stackTop);
   const over = smallRow(side, campaign, first?.top ?? stackTop);
   return { own: first?.cards ?? [], campaign: over?.cards ?? [], top: (over ?? first)?.top ?? stackTop };
+}
+
+/**
+ * The room over the name on a hero's side, given out; null where there is none. A kind without the room gets none: the
+ * campaign's give way first, and either to the hero's own card, which would lose its place on the side to them.
+ */
+export function heroAside(side: TableSide, { own, campaign }: Counts, room: CardRoom): HeroAside | null {
+  const { card } = side;
+  const spot = card && characterCardSpot(side, card, room);
+  const keeps = spot?.rest.height ?? 0;
+  for (const counts of [
+    { own, campaign },
+    { own, campaign: 0 },
+    { own: 0, campaign },
+  ]) {
+    const aside = rowsOver(side, counts, room.stackTop);
+    if (aside.top === room.stackTop) continue;
+    const now = card && characterCardSpot(side, card, { ...room, stackTop: aside.top, keeps });
+    if (now?.mode === spot?.mode) return { ...aside, keeps };
+  }
+  return null;
 }
 
 /** Between the column and the cards in play. */

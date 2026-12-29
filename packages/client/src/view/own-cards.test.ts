@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FormCardView, SeparateDeckPile } from "./board-model.js";
 import { rectsOverlap, type Rect, type TableSide } from "./layout.js";
-import { foldedOwnCards, heroAside, ownCards, ownColumn } from "./own-cards.js";
+import { foldedOwnCards, heroAside, ownCards, ownColumn, pressPlaces } from "./own-cards.js";
 
 const form = (instanceId: string) => ({ instanceId, name: instanceId }) as unknown as FormCardView;
 const deck = (name: string, more: Partial<SeparateDeckPile> = {}) =>
@@ -38,6 +38,7 @@ describe("heroAside", () => {
     info: { x: 12, y: 600, width: 240, height: 230 },
     lean: { edge: "right", by: 50 },
   };
+  const at = (stackTop: number) => ({ stackTop, tagFoot: 60 });
   const inside = (cards: readonly Rect[], stackTop: number) => {
     for (const card of cards) {
       expect(card.y + card.height).toBeLessThan(stackTop);
@@ -46,14 +47,14 @@ describe("heroAside", () => {
   };
 
   it("lays the hero's own cards first and the campaign's after them, in one row over the name", () => {
-    const { own, campaign, top } = heroAside(side, { own: 2, campaign: 2 }, 640);
+    const { own, campaign, top } = heroAside(side, { own: 2, campaign: 2 }, at(640))!;
     expect([...own, ...campaign].every((card) => card.y === top)).toBe(true);
     inside([...own, ...campaign], 640);
     expect(campaign[0]!.x).toBeGreaterThan(own.at(-1)!.x + own.at(-1)!.width);
   });
 
   it("puts the campaign's in a row over them once one row is too narrow for all", () => {
-    const { own, campaign, top } = heroAside(side, { own: 3, campaign: 3 }, 640);
+    const { own, campaign, top } = heroAside(side, { own: 3, campaign: 3 }, at(640))!;
     expect(own).toHaveLength(3);
     inside(own, 640);
     inside(campaign, own[0]!.y);
@@ -61,10 +62,38 @@ describe("heroAside", () => {
   });
 
   it("gives the campaign's up first where the face has no room for both, then the hero's own", () => {
-    expect(heroAside(side, { own: 3, campaign: 3 }, 440)).toMatchObject({ campaign: [] });
-    expect(heroAside(side, { own: 3, campaign: 3 }, 440).own).toHaveLength(3);
-    expect(heroAside(side, { own: 3, campaign: 3 }, 340)).toEqual({ own: [], campaign: [], top: 340 });
-    expect(heroAside(side, { own: 0, campaign: 7 }, 640).campaign).toEqual([]);
+    const low = heroAside(side, { own: 3, campaign: 3 }, at(440))!;
+    expect([low.own.length, low.campaign.length]).toEqual([3, 0]);
+    expect(heroAside(side, { own: 3, campaign: 3 }, at(340))).toBeNull();
+    expect(heroAside(side, { own: 0, campaign: 7 }, at(640))).toBeNull();
+  });
+
+  it("gives them up, the campaign's first, where the hero's own card would be tucked away", () => {
+    const shown: TableSide = { ...side, card: { mode: "shown", under: "edge", peek: 20 } };
+    // His card is told at 180 high under a face that keeps 15% of the side: from 6 over the words up to 169.
+    const lengths = (stackTop: number) => {
+      const aside = heroAside(shown, { own: 3, campaign: 3 }, at(stackTop));
+      return aside && [aside.own.length, aside.campaign.length];
+    };
+    expect(lengths(640)).toEqual([3, 3]);
+    expect(lengths(500)).toEqual([3, 0]);
+    expect(lengths(400)).toBeNull();
+  });
+});
+
+describe("pressPlaces", () => {
+  const card = (x: number, y: number, width: number, height = 60): Rect => ({ x, y, width, height });
+
+  it("grows a small card to a finger's reach, and no farther than halfway to the next", () => {
+    expect(pressPlaces([card(100, 0, 22)])).toEqual([card(89, 0, 44)]);
+    const [one, two, under] = pressPlaces([card(100, 0, 22, 30), card(128, 0, 22, 30), card(100, 36, 22, 30)]);
+    expect(one).toEqual({ x: 89, y: -7, width: 36, height: 40 });
+    expect(two).toEqual({ x: 125, y: -7, width: 36, height: 40 });
+    expect(under).toEqual({ x: 89, y: 33, width: 44, height: 40 });
+  });
+
+  it("leaves one that is large enough as it is", () => {
+    expect(pressPlaces([card(0, 0, 66, 92)])).toEqual([card(0, 0, 66, 92)]);
   });
 });
 

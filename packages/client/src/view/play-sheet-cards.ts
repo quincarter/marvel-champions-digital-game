@@ -2,7 +2,6 @@
 import { cardOf, controllerOf, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { gameDeps } from "../content/game-deps.js";
 import { characterPanel, type BoardModel, type CharacterPanel } from "./board-model.js";
-import type { BoardLayout } from "./layout.js";
 import type { PlayGroup, PlaySheetCard } from "./play-sheet.js";
 
 export interface PlaySheetItem extends PlaySheetCard<InstanceId> {
@@ -56,9 +55,3 @@ export function playSheetItems(state: GameState, model: BoardModel): readonly Pl
     ...elsewhere.map((id) => item(characterPanel(state, id, gameDeps()), false)),
   ];
 }
-
-/** The campaign cards the hero's side may lay beside them. A table of picture tiles keeps them all in its play area. */
-export const campaignForSide = (
-  { myPlayArea }: Pick<BoardModel, "myPlayArea">,
-  { pictureTiles }: Pick<BoardLayout, "pictureTiles">,
-): readonly CharacterPanel[] => (pictureTiles ? [] : myPlayArea.filter((panel) => playGroupFor(panel) === "campaign"));

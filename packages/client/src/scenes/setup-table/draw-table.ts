@@ -4,8 +4,7 @@
  * (actions, targets, payments) is not here: a card can only be looked at.
  */
 
-import { ownForSide } from "../../view/own-cards.js";
-import { campaignForSide } from "../../view/play-sheet-cards.js";
+import { heroSideCards, withoutForms } from "../../view/hero-side-cards.js";
 import type Phaser from "phaser";
 import { StackState } from "../../view/stack-state.js";
 import type { GameState, InstanceId, PlayerId } from "@mc/engine";
@@ -335,17 +334,13 @@ export function drawTable(input: DrawTableInput): DrawnTable {
         drawCompactIdentity(ctx, me, model.me, null);
         drawDealtPile(ctx, me, "compact", model.perspectiveId, model.myDealt);
       } else if (sides) {
-        drawSide(ctx, sides.hero, model.me, {
+        drawSide(ctx, sides.hero, withoutForms(model), {
           kind: "hero",
           playerId: model.perspectiveId,
           statsElsewhere: powersSayStats(layout.basics),
           covers,
           dealt: model.myDealt,
-          aside: {
-            own: ownForSide(model, layout),
-            campaign: campaignForSide(model, layout),
-            seat: model.perspectiveId,
-          },
+          aside: heroSideCards(model, layout),
         });
       } else drawers.identity(ctx, me, model);
     });

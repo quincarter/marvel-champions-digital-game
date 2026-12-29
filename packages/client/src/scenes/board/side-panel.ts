@@ -103,7 +103,8 @@ import {
   watchedFirst,
   type LeadChip,
 } from "./character-panel.js";
-import { heroAsideOf, type AsideCards } from "./loose/hero-aside.js";
+import { heroAsideOf } from "./loose/hero-aside.js";
+import type { HeroSideCards } from "../../view/hero-side-cards.js";
 import { flashStruck, shakeStruck } from "./loose/struck-card.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
 import { drawCharacterCard } from "./character-card.js";
@@ -137,7 +138,7 @@ export interface DrawSideOptions {
   /** The cards that lie in the play area beside this side, each with its own place and press there. */
   readonly inPlay?: ReadonlySet<InstanceId>;
   /** The small cards that lie over the name where there is room. */
-  readonly aside?: AsideCards;
+  readonly aside?: HeroSideCards;
   /** What the layout paints over the sides' feet (its bars): the side takes no press or ring there. */
   readonly covers?: readonly Rect[];
 }
@@ -424,6 +425,7 @@ export function drawSide(
     drawCharacterCard(ctx, side, side.card, panel, {
       stackTop,
       tagFoot,
+      ...(aside ? { keeps: aside.keeps } : {}),
       dim,
       under: ground,
       covered: options.covers ?? [],

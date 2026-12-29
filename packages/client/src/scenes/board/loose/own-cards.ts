@@ -6,7 +6,7 @@ import type { InstanceId, PlayerId } from "@mc/engine";
 import type { ArtSource } from "../../../art/art-source.js";
 import { drawArt } from "../../../art/card-art.js";
 import { gameDeps } from "../../../content/game-deps.js";
-import { t } from "../../../i18n/translate.js";
+import { t, tPlural } from "../../../i18n/translate.js";
 import { appSession } from "../../../session.js";
 import { ink, signal, surface, typeRole } from "../../../tokens.js";
 import { fillCardFoot, fillCardShape, strokeCardShape } from "../../../ui/card-frame.js";
@@ -16,7 +16,7 @@ import type { FormCardGroup, FormCardView, SeparateDeckPile } from "../../../vie
 import { settledActions } from "../../../view/pending-targets.js";
 import { deckTopPlaysOf } from "../../../view/inspect-model.js";
 import type { Rect } from "../../../view/layout.js";
-import { unseenOutside, type OwnCard } from "../../../view/own-cards.js";
+import { pressPlaces, unseenOutside, type OwnCard } from "../../../view/own-cards.js";
 import { ownArt } from "../card-lift.js";
 import { pileKey, type BoardDrawContext } from "../context.js";
 import { focusKey, tileDim } from "../selection.js";
@@ -26,8 +26,6 @@ import { drawTileArt } from "./tiles/tile-parts.js";
 /** `card`: small and whole. `tile`: a cut of its picture, on a screen too small to tell a whole card by. */
 export type OwnLook = "card" | "tile";
 
-/** A finger's reach, which a smaller card's press area is grown to. */
-const REACH = 44;
 const WORDS = { size: 11, least: 16, line: 12, pad: 3 } as const;
 
 /** Draws each of `cards` in the place with its number. */
@@ -39,8 +37,9 @@ export function drawOwnCards(
   /** Whose they are. */
   seat: PlayerId,
 ): void {
+  const presses = pressPlaces(places);
   cards.forEach((own, index) => {
-    const at = places[index]!;
+    const at: Spot = { ...places[index]!, press: presses[index]! };
     if (own.kind === "form") drawForm(ctx, at, own.card, own.single, look);
     else if (own.kind === "forms") drawFormSet(ctx, at, own.group, look);
     else if (own.kind === "deck") drawDeck(ctx, at, own.deck, seat);
@@ -49,12 +48,14 @@ export function drawOwnCards(
   });
 }
 
-/** A card's press, a finger's size at least, with the focus ring on the card itself. */
-function press(ctx: BoardDrawContext, at: Rect, id: InstanceId, onTap: () => void): void {
-  const width = Math.max(REACH, at.width);
-  const height = Math.max(REACH, at.height);
-  const reach = { x: at.x - (width - at.width) / 2, y: at.y - (height - at.height) / 2, width, height };
-  ctx.makeTapTarget(reach, id, onTap);
+/** A card's place, and where it is pressed. */
+interface Spot extends Rect {
+  readonly press: Rect;
+}
+
+/** A card's press, with the focus ring on the card itself. */
+function press(ctx: BoardDrawContext, at: Spot, id: InstanceId, onTap: () => void): void {
+  ctx.makeTapTarget(at.press, id, onTap);
   ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), at);
 }
 
@@ -100,7 +101,7 @@ function drawFormFace(
 }
 
 /** Gold while it is in force, dark while it lies facedown; a card that is one form on each side says the other. */
-function drawForm(ctx: BoardDrawContext, at: Rect, card: FormCardView, single: boolean, look: OwnLook): void {
+function drawForm(ctx: BoardDrawContext, at: Spot, card: FormCardView, single: boolean, look: OwnLook): void {
   const inForce = single || card.active;
   const flips = single && card.otherFace ? t("board.note.flipsTo", { name: card.otherFace.toUpperCase() }) : null;
   const foot = flips ?? (look === "tile" ? card.name : inForce ? t("board.note.formActive") : null);
@@ -109,7 +110,7 @@ function drawForm(ctx: BoardDrawContext, at: Rect, card: FormCardView, single: b
 }
 
 /** The form in force, or the first, standing for the whole set, which a press lays out to read. */
-function drawFormSet(ctx: BoardDrawContext, at: Rect, { title, cards }: FormCardGroup, look: OwnLook): void {
+function drawFormSet(ctx: BoardDrawContext, at: Spot, { title, cards }: FormCardGroup, look: OwnLook): void {
   const front = cards.find((card) => card.active) ?? cards[0]!;
   drawFormFace(ctx, at, front, look, { dark: !front.active, foot: `${cards.length} ${title}` });
   const ids = cards.map((card) => card.instanceId);
@@ -155,7 +156,7 @@ function playsNow(ctx: BoardDrawContext, top: InstanceId, seat: PlayerId): boole
   return deckTopPlaysOf(ctx.game, top, actions, seat, gameDeps(), true).plays.length > 0;
 }
 
-function drawDeck(ctx: BoardDrawContext, at: Rect, deck: SeparateDeckPile, seat: PlayerId): void {
+function drawDeck(ctx: BoardDrawContext, at: Spot, deck: SeparateDeckPile, seat: PlayerId): void {
   const top = deck.topInstanceId;
   drawPile(ctx, at, {
     count: deck.deckCount,
@@ -169,7 +170,7 @@ function drawDeck(ctx: BoardDrawContext, at: Rect, deck: SeparateDeckPile, seat:
 }
 
 /** The deck's own discard pile, which a press lays out, as it does the player's. */
-function drawUsed(ctx: BoardDrawContext, at: Rect, deck: SeparateDeckPile, seat: PlayerId): void {
+function drawUsed(ctx: BoardDrawContext, at: Spot, deck: SeparateDeckPile, seat: PlayerId): void {
   const top = deck.discardTopInstanceId;
   const name = t("board.pile.loose.used");
   drawPile(ctx, at, { count: deck.discardCount, name, top, art: deck.discardTopArt, playable: false });
@@ -180,20 +181,32 @@ function drawUsed(ctx: BoardDrawContext, at: Rect, deck: SeparateDeckPile, seat:
   press(ctx, at, top, open);
 }
 
-/** Where the deck's cards are that are out of it ("In play: Defeat the Hydra on Rhino"), in words: they lie there. */
-function drawOut(ctx: BoardDrawContext, at: Rect, deck: SeparateDeckPile): void {
+/**
+ * Where the deck's cards are that are out of it ("In play: Defeat the Hydra on Rhino"), in words: they lie there. How
+ * many are out where that is too long for the tile, or the number alone; a press says the rest.
+ */
+function drawOut(ctx: BoardDrawContext, at: Spot, deck: SeparateDeckPile): void {
   const { scene } = ctx;
   const [first] = deck.outside;
   const ids = deck.outside.map((card) => card.instanceId);
   const g = scene.add.graphics();
   fillCardShape(g.fillStyle(surface.ink.hex, 0.72), at);
   strokeCardShape(g.lineStyle(1.5, surface.paper.hex, 0.5), at);
-  const words = ids.length === 1 ? first!.line : t("board.ownCards.out", { count: ids.length, deck: deck.name });
-  const text = scene.add.text(0, 0, words, {
+  const count = ids.length;
+  const text = scene.add.text(0, 0, "", {
     ...textStyle({ ...typeRole.rowTitle, size: WORDS.size, lineHeight: 1 }, surface.paper.hex),
     align: "center",
   });
-  fitWrapped(text, at.width - WORDS.pad * 2, Math.floor((at.height - 6) / WORDS.line), WORDS.size);
+  for (const words of [
+    ...(count === 1 ? [first!.line] : []),
+    tPlural("board.ownCards.out", count, { deck: deck.name }),
+    String(count),
+  ]) {
+    text.setText(words);
+    fitWrapped(text, at.width - WORDS.pad * 2, Math.max(1, Math.floor((at.height - 6) / WORDS.line)), WORDS.size);
+    // Cut short, it ends in other words than it was given.
+    if (text.text === words) break;
+  }
   text.setPosition(at.x + (at.width - text.width) / 2, at.y + (at.height - text.height) / 2);
   const open = (): void => (ids.length === 1 ? ctx.inspect(ids[0]!) : ctx.openPile(deck.ownerLabel, ids));
   // A card that lies on the table keeps its focus stop there.

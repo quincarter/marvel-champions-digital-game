@@ -267,8 +267,9 @@ import { hoverArea } from "../view/card-hover.js";
 import { zoomCardOf } from "../view/inspect-hold.js";
 import { choiceSheetKey, sheetIsCovered } from "../view/choice-sheet-sync.js";
 import type { PlaySheetData } from "./board/loose/play-sheet.js";
-import { ownCardStops, ownForSide } from "../view/own-cards.js";
-import { campaignForSide, playSheetItems } from "../view/play-sheet-cards.js";
+import { heroSideCards, withoutForms } from "../view/hero-side-cards.js";
+import { ownCardStops } from "../view/own-cards.js";
+import { playSheetItems } from "../view/play-sheet-cards.js";
 import { syncSceneClock } from "../ui/scene-clock.js";
 import { replayReturnTarget } from "./replay-entry.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
@@ -3789,18 +3790,14 @@ export class BoardScene extends Phaser.Scene {
           drawDealtPile(ctx, me, "compact", model.perspectiveId, model.myDealt);
         } else if (sides) {
           const side = plan ? sideAbove(sides.hero, plan.rect) : sides.hero;
-          drawSide(ctx, side, model.me, {
+          drawSide(ctx, side, withoutForms(model), {
             inPlay: new Set(model.myPlayArea.map((panel) => panel.instanceId)),
             kind: "hero",
             playerId: model.perspectiveId,
             statsElsewhere: powersSayStats(layout.basics),
             covers,
             dealt: model.myDealt,
-            aside: {
-              own: ownForSide(model, layout),
-              campaign: campaignForSide(model, layout),
-              seat: model.perspectiveId,
-            },
+            aside: heroSideCards(model, layout),
           });
         } else draw.identity(ctx, me, model);
       });
