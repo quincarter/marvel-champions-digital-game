@@ -23,13 +23,18 @@ export function withSmallGroups(
   const cards = { ...placed, looseCards: true as const, pictureTiles: true, cardGroups: { opens }, minions };
   if (!opens || !options.openGroup) return cards;
   const open = options.openGroup;
-  const rows = GIVES.map((less) => insertOpenRow(placed.zones, open, viewport.height, fixed, less));
   // The row gives up a little of its height where your closed cards would have too little to be read in.
-  const { zones, opened } = rows.find((row) => cardsKeepRoom(row.zones, row.opened.rect)) ?? rows[0]!;
+  const highest = insertOpenRow(placed.zones, open, viewport.height, fixed);
+  let row = highest;
+  for (const less of GIVES) {
+    if (cardsKeepRoom(row.zones, row.opened.rect)) break;
+    row = insertOpenRow(placed.zones, open, viewport.height, fixed, less);
+  }
+  const { zones, opened } = cardsKeepRoom(row.zones, row.opened.rect) ? row : highest;
   return { ...cards, zones, opened };
 }
 
-const GIVES = [0, 8, 16, 24] as const;
+const GIVES = [8, 16, 24] as const;
 
 /** Whether a column of your cards has the height for your allies and a line of headings under them. */
 function cardsKeepRoom({ playArea, me, myPiles }: PlacedZones["zones"], opened: Rect): boolean {

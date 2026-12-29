@@ -71,7 +71,9 @@ it("keeps the smallest minion's health clear of its numbers and of the count of 
 
 it("says on a card too small for its name only what must be known, and that it can be used where that fits", () => {
   const at = (width: number, height: number) => ({ x: 0, y: 0, width, height });
-  expect([at(28, 19), at(57, 60), at(90, 33), at(58, 34)].map(isMiniCard)).toEqual([true, true, true, false]);
+  expect([at(28, 19), at(57, 60), at(39, 120), at(90, 33)].every(isMiniCard)).toBe(true);
+  // One alone in a tall narrow place has no group to say its name for it.
+  expect([at(55, 147), at(57, 108), at(58, 34)].some(isMiniCard)).toBe(false);
   const plates = [
     { words: "S", rank: 2 },
     { words: "\u25b6", rank: USABLE_RANK },

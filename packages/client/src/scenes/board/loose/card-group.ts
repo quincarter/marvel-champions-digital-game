@@ -30,7 +30,7 @@ import {
 } from "../../../view/card-group.js";
 import type { Rect } from "../../../view/layout.js";
 import { isPlayGroup } from "../../../view/play-sheet.js";
-import { fansOut, pressHeading, type StackGroup } from "../../../view/stack-state.js";
+import { fansOut, hostOfGroup, pressHeading, type StackGroup } from "../../../view/stack-state.js";
 import type { BoardDrawContext } from "../context.js";
 import { focusKey } from "../selection.js";
 import { nameForSlide, slidesAs } from "../slide-tag.js";
@@ -43,6 +43,8 @@ type Paint = (ctx: BoardDrawContext, rect: Rect, shown: Rect) => void;
 
 export interface GroupItem {
   readonly id: InstanceId;
+  /** The group it fans out with, where the stack it lies in holds the cards of two. */
+  readonly group?: StackGroup;
   /** The whole card; `shown` is what the cards over it leave, where its number must stay in sight. */
   readonly whole: Paint;
   readonly tile: Paint;
@@ -99,8 +101,6 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
   const { stacks } = ctx;
   const opened = stacks.opened === group;
   const beside = place.heading.beside === true;
-  if (beside) drawHeadingBeside(ctx, { ...place.area, width: HEADING_BESIDE }, place);
-  else drawHeading(ctx, { ...(place.heading.over ?? place.area), height: HEADING }, place, opened);
   const area = cardsPlace(place.area, beside);
   const ids = items.map((item) => item.id);
   const shape = {
@@ -125,6 +125,11 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
     front = stacks.frontOf(group, ids, ctx.focusedAmong(ids));
     lie = laid(front);
   }
+  // Where two groups share the stack, the heading and a press open the one whose card is in front.
+  const groupAt = (index: number): StackGroup => items[index]!.group ?? group;
+  const ahead = { ...place, group: groupAt(front) };
+  if (beside) drawHeadingBeside(ctx, { ...place.area, width: HEADING_BESIDE }, ahead);
+  else drawHeading(ctx, { ...(place.heading.over ?? place.area), height: HEADING }, ahead, opened);
   const covers = lie.mode === "stack" || lie.mode === "fan";
   const { inSight, reads } = groupPress(lie.mode, {
     opened,
@@ -133,21 +138,24 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
   });
   // One card alone is read by a press on it, as large as the fan would show it; its heading still fans it out.
   const canOpen = !opened && !reads && items.length > 1 && mayFan(ctx, group);
-  stacks.lies(group, ids, !inSight && lie.cards.some((card) => card.look !== "whole"));
-  stacks.mayOpen(group, items.length > 1 && mayFan(ctx, group));
+  const folded = !inSight && lie.cards.some((card) => card.look !== "whole");
+  items.forEach((item, index) => {
+    stacks.lies(groupAt(index), [item.id], folded);
+    stacks.mayOpen(groupAt(index), items.length > 1 && mayFan(ctx, groupAt(index)));
+  });
   // What is on a covered card folds with it.
-  for (const card of lie.cards) stacks.lies(group, items[card.index]!.holds ?? [], card.look !== "whole");
+  for (const card of lie.cards) stacks.lies(groupAt(card.index), items[card.index]!.holds ?? [], card.look !== "whole");
   const drag = covers ? thumbDrag(ctx, group, ids, front) : undefined;
   const { scene } = ctx;
   if (drag) {
     const ground = scene.add.zone(area.x, area.y, area.width, area.height).setOrigin(0, 0).setInteractive();
     bindDragSurface(scene, ground, drag);
   }
-  const open = (): void => stacks.toggle(group);
   const boxes = drawOrder(lie.cards, front).map((card) => {
     const item = items[card.index]!;
     if (!card.front) ctx.frame.cardActivate.set(item.id, () => stacks.bring(group, item.id, card.index));
-    else if (canOpen && opensOnPress(ctx, lie, card, place.readsFrom ?? 0)) ctx.frame.cardActivate.set(item.id, open);
+    else if (canOpen && opensOnPress(ctx, lie, card, place.readsFrom ?? 0))
+      ctx.frame.cardActivate.set(item.id, () => stacks.toggle(groupAt(card.index)));
     return drawCard(ctx, item, card, lie, area, drag);
   });
   // Upgrades and supports may run past their place: only what lies in it shows.
@@ -337,7 +345,7 @@ function readyBeside(
 }
 
 /** The mark on a heading that fans its group out: the room it takes, and the lowest heading read upward that has it. */
-export const CARET = { room: 17, beside: 56 } as const;
+export const CARET = { room: 17, beside: 34 } as const;
 
 /** The plate of a heading, edged as the buttons are where a press on it does something here. */
 export function drawPressPlate(g: Phaser.GameObjects.Graphics, at: Rect, edged = true): void {
@@ -353,7 +361,9 @@ export function drawCaret(g: Phaser.GameObjects.Graphics, x: number, y: number, 
 }
 
 /** The count alone in `text` where `words` ("3 cards", "Upgrades 12") were cut off to fit: "3", never "3 ca…". Whether it was. */
-function countInstead(text: Phaser.GameObjects.Text, words: string): boolean {
+function countInstead(text: Phaser.GameObjects.Text, words: string, group: StackGroup): boolean {
+  // Named for the card it is attached to, whose name may end in a number: "Pyro 4.0".
+  if (hostOfGroup(group) !== null) return false;
   const count = /^\d+|\d+$/.exec(words)?.[0];
   if (!count || text.text === words) return false;
   text.setText(count);
@@ -380,7 +390,7 @@ function drawHeadingBeside(ctx: BoardDrawContext, rect: Rect, { group, heading, 
     .setAngle(-90);
   fitText(words, said.height - 8, typeRole.label.size);
   // Too low for the words.
-  if (countInstead(words, heading.words)) words.setAngle(0);
+  if (countInstead(words, heading.words, group)) words.setAngle(0);
   if (heading.ready !== undefined) readyBeside(scene, said, words, heading.ready, /(\d+)$/.exec(heading.words)?.[1]);
   headingStop(ctx, group, rect, { ...rect, x: rect.x - 8, width: rect.width + 12 }, sheet);
   const box = scene.add.container(0, 0, scene.children.list.slice(from));
@@ -417,7 +427,7 @@ function drawHeading(
     .setOrigin(0, 0.5)
     .setShadow(0, 1, "#000000", 3);
   fitText(words, room, typeRole.label.size);
-  countInstead(words, heading.words);
+  countInstead(words, heading.words, group);
   let wide = words.width;
   const after = (text: string, color: number): Phaser.GameObjects.Text => {
     const note = scene.add

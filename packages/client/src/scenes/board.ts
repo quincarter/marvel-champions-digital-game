@@ -323,7 +323,9 @@ import {
   type SeatShortcut,
 } from "../view/seat-peek.js";
 import { escapeMeaning } from "../view/escape-meaning.js";
+import { withoutCaptivesShown } from "../view/loose-captives.js";
 import { openGroupOf } from "../view/open-group.js";
+import { withoutGoalTiles } from "./board/loose/goal-tile.js";
 import { guideHintText } from "../view/guide-hint.js";
 import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
 import { looseExtras, villainSideSplit, withCampaignCards } from "./board/table-extras.js";
@@ -3248,6 +3250,12 @@ export class BoardScene extends Phaser.Scene {
     this.#noteRowFocus(focused);
   }
 
+  /** `model` as its groups are drawn: without what the last draw showed by the schemes, the campaign's cards yours. */
+  #groupedModel(model: BoardModel, last: BoardFrame): BoardModel {
+    const shown = withoutGoalTiles(withoutCaptivesShown(model, last.captivesShown), last.goalTiled);
+    return this.#drawnGame ? withCampaignCards(this.#drawnGame, shown) : shown;
+  }
+
   #drawTable(): void {
     const hold = this.#villainReplay?.hold ?? null;
     const live = this.#heldModel(hold);
@@ -3350,7 +3358,7 @@ export class BoardScene extends Phaser.Scene {
     const room = dock ?? (this.#sidePanelOpen() ? null : (this.#dockSlide?.leaving ?? null));
     if (!this.#controller.paymentView()) forgetPayerPage(this);
     this.#stacks.asks(this.#askedCards(), model.perspectiveId);
-    const openGroup = openGroupOf(model, this.#stacks.opened);
+    const openGroup = openGroupOf(this.#groupedModel(model, previous), this.#stacks.opened);
     const layoutOptions: LayoutOptions = {
       ...restingLayoutOptions({ model, chromeExtra, storyRow, guideRail, cardScale }),
       ...(openGroup ? { openGroup } : {}),

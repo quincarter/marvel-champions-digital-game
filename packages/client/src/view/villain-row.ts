@@ -230,12 +230,13 @@ export function villainRow(
   return { block: sized, theirs, folded, rect, layout };
 }
 
-/** A tile lower than this has no room for a minion's health under its numbers. */
+/** A tile lower than this has no room for a minion's health under its numbers, nor one narrower for both beside. */
 const NUMBERS_OVER_HEALTH = 33;
+const LEAST_ABREAST = 40;
 
 /**
- * A small table's closed minions as the player chose them; on Automatic, a stack with every health on its strips where
- * the grid's tiles would be too low to say it.
+ * A small table's closed minions as the player chose them. On Automatic, where the grid's tiles would be too low to say
+ * a minion's health, they stand in one row, or in a stack with every health on its strips.
  */
 export function smallMinionsLie(
   choice: Exclude<MinionLayout, "stack">,
@@ -245,6 +246,15 @@ export function smallMinionsLie(
 ): GroupLie {
   const grid = lieOfRects(minionRects(choice, box, count, { compact: true }));
   if (choice !== "auto" || grid.cards.every(({ rect }) => rect.height >= NUMBERS_OVER_HEALTH)) return grid;
+  const width = Math.floor((box.width - GROUP_GAP * (count - 1)) / count);
+  if (width >= LEAST_ABREAST && box.height >= NUMBERS_OVER_HEALTH) {
+    const slots = Array.from({ length: count }, (_unused, at) => ({
+      ...box,
+      x: box.x + at * (width + GROUP_GAP),
+      width,
+    }));
+    return lieOfRects({ whole: false, slots });
+  }
   const shape = { count, front, aspect: CARD_ASPECT, numbered: true, readable: 0, opened: false };
   return broadStack(box, shape) ?? grid;
 }

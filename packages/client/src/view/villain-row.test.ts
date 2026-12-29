@@ -156,6 +156,11 @@ describe("a small table's closed minions", () => {
     expect(lie.cards).toHaveLength(4);
     for (const { shown } of lie.cards) expect(shown.width).toBeGreaterThanOrEqual(20);
   });
+  it("stand in one row, each in sight, where that has the width", () => {
+    const lie = smallMinionsLie("auto", box(230, 57), 4, 0);
+    expect(lie.mode).toBe("tiles");
+    expect(lie.cards.map(({ rect }) => rect.height)).toEqual([57, 57, 57, 57]);
+  });
   it("lie as the player chose all the same", () => {
     expect(smallMinionsLie("grid", box(106, 57), 4, 0).mode).toBe("tiles");
   });

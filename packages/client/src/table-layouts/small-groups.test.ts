@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   alliesRead,
+  cardsPlace,
   GROUP_HEADING,
   headingPress,
+  layGroup,
   LOWEST_GROUP,
+  PLAY_READ,
   smallPlayLie,
   smallPlayRects,
 } from "../view/card-group.js";
-import { rectsOverlap, type LayoutOptions, type Rect } from "../view/layout.js";
+import { CARD_ASPECT, rectsOverlap, type LayoutOptions, type Rect } from "../view/layout.js";
 import type { StackGroup } from "../view/stack-state.js";
 import { ownDecksPlace } from "../view/own-decks.js";
 import { boardLayout } from "./board-layout.js";
@@ -41,6 +44,14 @@ describe.each(TABLE_LAYOUTS.map((entry) => entry.id))("a small table's groups: %
           continue;
         }
         const { enemies, playArea, me, myPiles } = layout.zones;
+        // The fan itself is large enough to read and to press, however low its row.
+        if (group !== "schemes")
+          for (const count of [1, 4, 16]) {
+            const shape = { count, front: 0, aspect: CARD_ASPECT, numbered: false, readable: PLAY_READ, opened: true };
+            const { rect } = layGroup(cardsPlace(layout.opened!.rect), shape).cards[0]!;
+            expect(rect.width, `${group}: ${count} fanned out`).toBeGreaterThanOrEqual(40);
+            expect(rect.height, `${group}: ${count} fanned out`).toBeGreaterThanOrEqual(40);
+          }
         expect(enemies!.height, `${group}: enemies`).toBeGreaterThanOrEqual(LOWEST_GROUP);
         const rects = smallPlayRects(playArea!, me!, myPiles ?? null, layout.opened!.rect);
         const closed = KINDS.filter((kind) => kind !== group).map((kind) => ({ group: kind, count: 3 }));

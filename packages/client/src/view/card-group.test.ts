@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  alliesRead,
+  cardsPlace,
+  headingBeside,
   headingOverPress,
+  PLAY_READ,
   GROUP_HEADING,
   groupPress,
   besideOwner,
@@ -230,4 +234,34 @@ describe("a press on a small card of a group", () => {
 it("presses a heading a finger high, and never on the group over it", () => {
   const heading = { x: 10, y: 100, width: 80, height: GROUP_HEADING };
   expect(headingOverPress(heading)).toEqual({ ...heading, y: 91, height: GROUP_HEADING + 9 });
+});
+
+describe("a fan in a row too low for whole cards", () => {
+  const low = { x: 200, y: 100, width: 590, height: 46 };
+  const lie = (count: number, front: number, numbered = false) =>
+    layGroup(low, { count, front, aspect: CARD_ASPECT, numbered, readable: 76, opened: true });
+
+  it("has them as picture tiles as tall as the row, and brings the front one into view", () => {
+    for (const front of [0, 8, 15]) {
+      const { mode, cards } = lie(16, front);
+      expect(mode).toBe("fan");
+      for (const { rect, look } of cards) expect([rect.width >= 74, rect.height, look]).toEqual([true, 46, "tile"]);
+      expect(cards[front]!.shown).toEqual(cards[front]!.rect);
+    }
+  });
+
+  it("keeps every card with a number in sight", () => {
+    for (const { rect, shown } of lie(8, 0, true).cards) expect(shown).toEqual(rect);
+  });
+});
+
+it("leaves the strips of allies that are read wide enough for their health", () => {
+  for (let width = 80; width < 200; width += 1)
+    for (const count of [2, 3, 4]) {
+      const area = { x: 0, y: 0, width, height: 40 };
+      if (!alliesRead(area, count)) continue;
+      const shape = { count, front: 0, aspect: CARD_ASPECT, numbered: true, readable: PLAY_READ, opened: false };
+      const { cards } = smallTableLie(cardsPlace(area, headingBeside(area)), shape);
+      for (const { shown } of cards) expect(shown.width, `${count} in ${width}`).toBeGreaterThanOrEqual(20);
+    }
 });

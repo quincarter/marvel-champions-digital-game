@@ -168,6 +168,8 @@ function drawExtras(
     const whole = chip && host ? attachmentItem(chip, host).whole : entry.paint;
     return {
       id: entry.id,
+      // A stack both groups share: what is attached to the villain has him as its host.
+      ...(group === "attached" && !entry.host ? { group: "environments" as const } : {}),
       whole,
       tile: entry.paint,
       strip: (stripCtx, at, shown) =>

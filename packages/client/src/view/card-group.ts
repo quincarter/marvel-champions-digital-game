@@ -231,10 +231,37 @@ function fan(area: Rect, { count, front, aspect, numbered }: GroupShape): GroupL
   };
 }
 
+/** A fan's whole cards narrower than this say nothing: a row that low has its cards as picture tiles instead. */
+const FAN_READ = 40;
+/** How wide such a tile is for its height, one with numbers beside its name wider, and the narrowest one that runs past the row is. */
+const FAN_TILE = { shape: 1.8, numbered: 2.8, least: 74 } as const;
+
+/** The opened group of a row too low for whole cards: tiles as tall as the row, moved so that the front one is in view. */
+function tileFan(area: Rect, { count, front, numbered }: GroupShape): GroupLie {
+  const share = Math.floor((area.width - GROUP_GAP * (count - 1)) / count);
+  const most = Math.max(FAN_TILE.least, Math.floor(area.height * (numbered ? FAN_TILE.numbered : FAN_TILE.shape)));
+  // Cards with a number all stay in sight; the others run past the row and are swiped along.
+  const width = Math.min(most, numbered ? share : Math.max(share, FAN_TILE.least));
+  const total = width * count + GROUP_GAP * (count - 1);
+  const over = Math.max(0, total - area.width);
+  const ahead = within(front, count) * (width + GROUP_GAP) + width / 2;
+  const scroll = Math.max(0, Math.min(over, ahead - area.width / 2));
+  const x = over > 0 ? area.x - scroll : area.x + (area.width - total) / 2;
+  const cards = slots({ ...area, x }, count, count, width, area.height, "tile").map((card): GroupCard => {
+    const left = Math.max(area.x, card.rect.x);
+    const right = Math.min(area.x + area.width, card.rect.x + width);
+    return { ...card, shown: { ...card.rect, x: left, width: Math.max(0, right - left) } };
+  });
+  return { mode: "fan", cards };
+}
+
 /** Where `shape.count` cards lie in `area`, under the group's heading. */
 export function layGroup(area: Rect, shape: GroupShape): GroupLie {
   if (shape.count < 1) return { mode: "whole", cards: [] };
-  if (shape.opened) return openRow(area, shape) ?? fan(area, shape);
+  if (shape.opened) {
+    const lie = openRow(area, shape) ?? fan(area, shape);
+    return lie.cards[0]!.rect.width < FAN_READ && shape.aspect < 1 ? tileFan(area, shape) : lie;
+  }
   if (shape.stacked) {
     const lie = shape.broad ? broadStack(area, shape) : stack(area, shape);
     if (lie) return lie;

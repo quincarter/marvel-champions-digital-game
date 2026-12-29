@@ -98,7 +98,7 @@ const CAPITAL = 0.9;
 export const plateWidth = (words: string): number =>
   Math.ceil(words.length * PLATE_CHAR + (words.match(/\p{Lu}(?=\p{Lu})/gu)?.length ?? 0) * CAPITAL) + 8;
 
-/** The stats side by side, else one under another, else their numbers alone. None is ever left out. */
+/** The stats side by side, else one under another, else their numbers alone. */
 function placeStats(
   input: PictureTileInput,
   top: number,
@@ -265,11 +265,15 @@ const MUST_SAY = 2;
 /** The rank of the "▶" that says a card can be used, beside its gold edge. */
 export const USABLE_RANK = 4;
 
+const MINI = { sliver: 40, narrow: 58, tall: 84 } as const;
+
 /**
  * Too small for a name to say more than its first letters: such a card is its picture in a card's pale edge, so it still
- * looks like a card to press, and the group it fans out into says the rest.
+ * looks like a card to press, and the group it fans out into says the rest. A narrow one with the height for a name on
+ * two lines still says it.
  */
-export const isMiniCard = ({ width, height }: Rect): boolean => width < 58 || height < 34;
+export const isMiniCard = ({ width, height }: Rect): boolean =>
+  height < 34 || width < MINI.sliver || (width < MINI.narrow && height < MINI.tall);
 
 /** What a mini card still says: what the player must know, and the sign that it can be used where that has room. */
 export const miniPlates = <Plate extends TilePlate>(plates: readonly Plate[], rect: Rect): readonly Plate[] => {
@@ -394,8 +398,8 @@ function planWith(
   // The attached cards stand in a row over the name, from the right; what does not fit is counted.
   const thumbs: Rect[] = [];
   let moreAttached: PictureTilePlan["moreAttached"] = null;
-  /** Attached cards with no room for a count of their own, which join the other one. */
-  let uncounted = 0;
+  /** Numbers left out, and attached cards with no room for a count of their own, which join the other one. */
+  let uncounted = rects.length - stats.length;
   if (input.attachments > 0) {
     const y = areaFoot - 1 - THUMB.height;
     const slots: Rect[] = [];
@@ -416,7 +420,7 @@ function planWith(
       if (at) {
         moreAttached = { rect: at, count };
         taken.push(at);
-      } else uncounted = count;
+      } else uncounted += count;
     }
     taken.push(...thumbs);
   }
