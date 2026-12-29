@@ -316,6 +316,8 @@ import { type BoostSpotlight, boostSpotlightAt, type SpotlightTiming } from "../
 import type { SessionState } from "../store/session-store.js";
 import { openPauseOverTable } from "./extra-input.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
+import { tableLayoutShown } from "../table-layouts/index.js";
+import { recapViewsOffered } from "../view/table-view-model.js";
 import { inputDevice } from "../platform/input-device.js";
 import { currentKeyboardHand } from "./board/input.js";
 import { boardKeyActionOf, typingInTextField } from "../view/keyboard-intent.js";
@@ -568,7 +570,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   #recapScrolls: VariableListScroll[] = Array.from({ length: RECAP_SCROLL_SLOTS }, () => new VariableListScroll());
   /** The recap list's scroll position, and its region while it is on screen, for the right stick. */
   #recapListScroll = new VariableListScroll();
-  #recapListRegion: McScrollRegion | null = null;
+  #recapRegions: readonly McScrollRegion[] = [];
   #hover: HoverPreview | null = null;
   /** When the recap began sliding in, for a redraw mid-slide. */
   #recapShownAt: number | null = null;
@@ -785,7 +787,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       onFocusChange: () => this.#hints.refresh(),
       // The recap's list goes line by line, scrolled out of sight or not, and Up from its top reaches the switch.
       page: {
-        active: () => this.#recapListRegion !== null,
+        active: () => this.#recapView() === "list" && this.#recapRegions.length > 0,
         has: (key) => key.startsWith("recap-line:"),
         above: () => "recap-view",
       },
@@ -829,7 +831,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       onScroll: (_dx, dy) => {
         if (this.#spotlight !== null) return;
         this.#logPanel.onPadScroll(dy);
-        this.#recapListRegion?.scrollByPx(dy);
+        for (const region of this.#recapRegions) region.scrollByPx(dy);
       },
     });
     // F1-F4, the docked table's team rail View (#1237): the table's own keys are held while this phase is up.
@@ -2675,7 +2677,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#mainSchemeRect = null;
     this.#hints.reset();
     this.#pickTaps.clear();
-    this.#recapListRegion = null;
+    this.#recapRegions = [];
     this.#answerCards.clear();
     this.#primaryStop = null;
     this.#secondaryStop = null;
@@ -3622,7 +3624,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       width: panel.width + margin * 2,
       height: panel.height + margin * 2,
     };
-    const { layout, stops } = drawVillainRecapPanel(this, {
+    const { layout, stops, regions } = drawVillainRecapPanel(this, {
       bounds,
       formFactor,
       recap,
@@ -3647,6 +3649,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         narrow: this.#boardScene()?.looseCardsShown() === true,
       },
     });
+    this.#recapRegions = regions;
     this.#padExpand = onExpand;
     this.#route?.set(villainPhaseFocusOrder(true, [], undefined, true, true), stops);
     this.#debugDockedRecap(layout.cta, layout.hide, layout.toggle, panel);
@@ -3667,7 +3670,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
   /** How the recap is shown: the player's pick on a table of loose cards, and null where there is only the grid. */
   #recapView(): VillainRecapView | null {
-    return this.#boardScene()?.looseCardsShown() ? appSession().settings.villainRecapView : null;
+    const { tableLayout, villainRecapView } = appSession().settings;
+    // The Settings row's own gate; a game only Classic has room for is drawn by Classic whatever is saved.
+    const offered = recapViewsOffered(tableLayoutShown(tableLayout)) && this.#boardScene()?.looseCardsShown() === true;
+    return offered ? villainRecapView : null;
   }
 
   /** The Grid | List switch: the same recap, told the other way. */
@@ -3703,11 +3709,14 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       hint: (button, ids, ground, primary, enabled) =>
         this.#hintButton(button, ids, ground ?? "ink", primary ?? null, enabled ?? true),
       hintSecondary: (button, stop) => this.#hintSecondary(button, stop, false, "paper"),
+      primary: (stop) => {
+        this.#primaryStop = stop;
+      },
       ...words,
       ctaLabel: ctaLabel ?? t("villainRecap.list.startRound", { round: recap.round + 1 }),
       ...(docked ? { docked } : {}),
     });
-    this.#recapListRegion = drawn.region;
+    this.#recapRegions = [drawn.region];
     return drawn;
   }
 
@@ -3726,7 +3735,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       }
       return;
     }
-    const { layout, stops } = drawVillainRecapPanel(this, {
+    const { layout, stops, regions } = drawVillainRecapPanel(this, {
       bounds,
       formFactor,
       recap,
@@ -3745,6 +3754,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       ...this.#recapWords(),
       ...(listed ? { onView: (view) => this.#setRecapView(view) } : {}),
     });
+    this.#recapRegions = regions;
     // The recap is finished by definition, so Start player phase is first in the route.
     this.#route?.set(villainPhaseFocusOrder(true, [], undefined, true), stops);
     if (__MC_TEST_HOOKS__) {

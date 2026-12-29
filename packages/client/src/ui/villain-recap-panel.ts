@@ -81,6 +81,8 @@ export interface RecapPanelArgs {
 }
 
 export interface RecapPanelResult {
+  /** The scrolling regions drawn, for a controller's right stick. */
+  readonly regions: readonly McScrollRegion[];
   readonly layout: VillainRecapLayout;
   readonly stops: ReadonlyMap<string, FocusStop>;
 }
@@ -101,6 +103,7 @@ export function drawVillainRecapPanel(scene: Phaser.Scene, args: RecapPanelArgs)
       ? villainDockedRecapLayout(args.bounds, dockedKind, recap.changes.length, !!args.onAgain, !!args.onView)
       : villainRecapLayout(args.bounds, formFactor, recap.changes.length, !!args.onAgain, !!args.onView);
   const stops = new Map<string, FocusStop>();
+  const regions: McScrollRegion[] = [];
 
   const g = scene.add.graphics();
   g.fillStyle(surface.ink.hex, 1).fillRect(layout.panel.x, layout.panel.y, layout.panel.width, layout.panel.height);
@@ -207,6 +210,7 @@ export function drawVillainRecapPanel(scene: Phaser.Scene, args: RecapPanelArgs)
     });
     scrollRegion.content.add(objects);
     scrollRegion.syncInteractivity();
+    regions.push(scrollRegion);
     // The region scrolls without a redraw: the thumbnails' hover rects follow it (a card scrolled up from under the
     // footer bar hovers where it now is).
     scrollHoverCards(scene, hoverMark, scrollRegion.content, region);
@@ -247,7 +251,7 @@ export function drawVillainRecapPanel(scene: Phaser.Scene, args: RecapPanelArgs)
   );
   args.hint?.(start, ["activate"], "ink", "continue");
 
-  return { layout, stops };
+  return { layout, stops, regions };
 }
 
 function drawTile(scene: Phaser.Scene, rect: Rect, change: RecapChange, phone: boolean): void {

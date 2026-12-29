@@ -7,17 +7,19 @@ import Phaser from "phaser";
 import type { GameState, InstanceId } from "@mc/engine";
 import { cardOf } from "@mc/engine";
 import { artFor, isHiddenArt, type CardFace } from "../art/art-source.js";
-import { artKeyFor, cardArt } from "../art/card-art.js";
+import { cardArt } from "../art/card-art.js";
 import type { FocusStop } from "../scenes/focus-route.js";
 import { SCENES } from "../scenes/keys.js";
 import { VILLAIN_RECAP_PAUSE_MS, type VillainAutoAdvance, type VillainRecapView } from "../settings.js";
-import { accent, border, ink, signal, surface, typeRole } from "../tokens.js";
+import { accent, border, hit, ink, signal, surface, typeRole } from "../tokens.js";
 import { faceOf } from "../view/board-model.js";
 import type { FormFactor, Rect } from "../view/layout.js";
 import type { VariableListScroll } from "../view/variable-list-scroll.js";
 import type { RecapChip, RecapFigure, RecapLine, RecapList, RecapPicture } from "../view/villain-recap-list.js";
 import { recapListLayout, type RecapListLayout } from "../view/villain-recap-list-layout.js";
 import { t } from "../i18n/translate.js";
+import { glyphBesideLabel } from "../view/glyph-placement.js";
+import { drawCardArtCrop } from "./card-art-crop.js";
 import { hoverCardMark, noteHoverCard, scrollHoverCards } from "./card-hover-preview.js";
 import { drawRecapViewSwitch } from "./recap-view-switch.js";
 import { drawSeatAvatar } from "./seat-avatar.js";
@@ -48,6 +50,8 @@ export interface RecapListArgs {
   readonly onAgain?: () => void;
   readonly onView: (view: VillainRecapView) => void;
   readonly hint?: RailHint;
+  /** The stop Enter / A presses while nothing is focused, where its button has no room for the glyph. */
+  readonly primary?: (stop: string) => void;
   readonly hintSecondary?: (button: McButton, stop: string) => void;
 }
 
@@ -195,7 +199,10 @@ export function drawVillainRecapListPanel(scene: Phaser.Scene, args: RecapListAr
     button("watch-again", t("villainRecap.watchAgain"), layout.again, "secondary", args.onAgain);
   }
   const start = button("continue", args.ctaLabel, layout.cta, "primary", args.onStart);
-  args.hint?.(start, ["activate"], "paper", "continue");
+  // Its key's glyph sits inside the button or not at all: hung outside, it floated over the sheet.
+  if (glyphBesideLabel(layout.cta, start.labelBox, START_GLYPH, START_GLYPH, 1)) {
+    args.hint?.(start, ["activate"], "paper", "continue");
+  } else args.primary?.("continue");
 
   return { layout, stops, lineStops, region };
 }
@@ -214,13 +221,16 @@ function drawFigure(scene: Phaser.Scene, rect: Rect, figure: RecapFigure): void 
     textStyle({ ...typeRole.rowTitle, size: 11 }, surface.paper.hex),
   );
   fitText(name, inner, 11);
+  // A short figure (two rows of them beside the footer) takes a smaller number.
+  const short = rect.height < 52;
+  const size = short ? 18 : 22;
   const number = scene.add.text(
     rect.x + 7,
-    rect.y + 18,
+    rect.y + (short ? 17 : 18),
     figure.max === null ? `${figure.value}` : `${figure.value} / ${figure.max}`,
-    textStyle({ ...typeRole.stat, size: 22 }, surface.paper.hex),
+    textStyle({ ...typeRole.stat, size }, surface.paper.hex),
   );
-  fitText(number, inner, 22);
+  fitText(number, inner, size);
   if (!figure.note) return;
   const note = scene.add.text(
     rect.x + 7,
@@ -234,6 +244,8 @@ function drawFigure(scene: Phaser.Scene, rect: Rect, figure: RecapFigure): void 
 }
 
 const CHIP_WIDTH = 34;
+/** The widest key cap the Start button's glyph draws ("Space"). */
+const START_GLYPH = 64;
 
 function drawChip(scene: Phaser.Scene, right: number, middle: number, chip: RecapChip): void {
   const fill =
@@ -272,24 +284,7 @@ function drawArtSquare(
   g.fillStyle(surface.parchment.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
   const card = cardOf(game, instanceId);
   const source = artFor(card, face ?? faceOf(game, instanceId));
-  const asked = cardArt(scene).request(scene, source);
-  // The full-size scan where the crop is bigger than the table's copy holds.
-  const key = artKeyFor(scene, asked, { ...rect, width: rect.width * 1.4, height: rect.height * 1.4 });
-  if (key) {
-    const image = scene.add.image(0, 0, key).setOrigin(0, 0);
-    const { width, height } = image;
-    const tall = height >= width;
-    // The picture's own window on a printed card: under the title, over the text box. A scheme that lies wide keeps
-    // its picture to the right of its words.
-    const side = tall ? width * 0.72 : height * 0.68;
-    const left = (width - side) * (tall ? 0.5 : 0.82);
-    const top = tall ? height * 0.11 : height * 0.14;
-    const scale = rect.width / side;
-    image
-      .setScale(scale)
-      .setCrop(left, top, side, side)
-      .setPosition(rect.x - left * scale, rect.y - top * scale);
-  } else {
+  if (!drawCardArtCrop(scene, cardArt(scene), rect, source, card?.type)) {
     scene.add
       .text(
         rect.x + rect.width / 2,
@@ -312,20 +307,28 @@ function drawPicture(scene: Phaser.Scene, rect: Rect, picture: RecapPicture, gam
   } else if (picture.kind === "dealt") {
     // Facedown: whom each went to is all there is to show.
     const size = Math.min(rect.width, picture.playerIds.length > 1 ? (rect.width + 4) / 2 : rect.width);
-    picture.playerIds.slice(0, 4).forEach((playerId, i) => {
-      drawSeatAvatar(
-        scene,
-        {
-          x: rect.x + (i % 2) * (size - 4),
-          y: rect.y + Math.floor(i / 2) * (size - 4),
-          width: size,
-          height: size,
-        },
-        game,
-        playerId,
-        surface.ink.hex,
-      );
+    const cell = (i: number): Rect => ({
+      x: rect.x + (i % 2) * (size - 4),
+      y: rect.y + Math.floor(i / 2) * (size - 4),
+      width: size,
+      height: size,
     });
+    // Four faces at most: past that the last cell counts the rest.
+    const shown = picture.playerIds.length > 4 ? 3 : picture.playerIds.length;
+    picture.playerIds.slice(0, shown).forEach((playerId, i) => {
+      drawSeatAvatar(scene, cell(i), game, playerId, surface.ink.hex);
+    });
+    if (shown < picture.playerIds.length) {
+      const last = cell(shown);
+      scene.add
+        .text(
+          last.x + size / 2,
+          last.y + size / 2,
+          `+${picture.playerIds.length - shown}`,
+          textStyle({ ...typeRole.rowTitle, size: 12 }, surface.ink.hex),
+        )
+        .setOrigin(0.5);
+    }
   } else if (picture.kind === "token") {
     scene.add
       .graphics()
@@ -353,15 +356,15 @@ function drawLines(
   const hoverMark = hoverCardMark(scene);
   const heights: number[] = [];
   const lineStops: string[] = [];
-  const rows: { readonly line: RecapLine; readonly top: number; readonly height: number }[] = [];
+  const rows: ({ readonly line: RecapLine; readonly top: number } & DrawnLine)[] = [];
   let y = rect.y;
   // The scrollbar's own column is left clear.
   const width = rect.width - 8;
   for (const line of args.list.lines) {
-    const height = drawLine(scene, { x: rect.x, y, width, height: 0 }, line, args.game, phone);
-    rows.push({ line, top: y, height });
-    heights.push(height);
-    y += height;
+    const drawn = drawLine(scene, { x: rect.x, y, width, height: 0 }, line, args.game, phone);
+    rows.push({ line, top: y, ...drawn });
+    heights.push(drawn.height);
+    y += drawn.height;
   }
   if (rows.length === 0) {
     scene.add.text(rect.x, rect.y + 8, t("villainRecap.nothing"), textStyle(typeRole.body, surface.ink.hex, ink.meta));
@@ -371,7 +374,7 @@ function drawLines(
   region.content.add(objects);
   region.syncInteractivity();
   scrollHoverCards(scene, hoverMark, region.content, rect);
-  rows.forEach(({ line, top, height }, i) => {
+  rows.forEach(({ line, top, height, boosts }, i) => {
     const key = `recap-line:${line.key}`;
     lineStops.push(key);
     const picture = line.picture;
@@ -385,12 +388,33 @@ function drawLines(
       activate: open,
       inspect: open,
     });
+    // A boost card is opened on its own: Right from its line, in the same words a finger or the mouse has.
+    boosts.forEach((boost, b) => {
+      const boostKey = `${key}:boost:${b}`;
+      const read = (): void => {
+        scene.scene.launch(SCENES.inspect, { instanceId: boost.instanceId });
+      };
+      lineStops.push(boostKey);
+      stops.set(boostKey, {
+        rect: () => ({ ...boost.rect, y: boost.rect.y - args.scroll.offsetPx }),
+        view: rect,
+        ensureVisible: () => region.scrollIntoView(i),
+        activate: read,
+        inspect: read,
+      });
+    });
   });
   return { region, lineStops };
 }
 
-/** One line; returns its height. */
-function drawLine(scene: Phaser.Scene, slot: Rect, line: RecapLine, game: GameState, phone: boolean): number {
+interface DrawnLine {
+  readonly height: number;
+  /** Where each boost card's press target is, before any scrolling. */
+  readonly boosts: readonly { readonly instanceId: InstanceId; readonly rect: Rect }[];
+}
+
+/** One line. */
+function drawLine(scene: Phaser.Scene, slot: Rect, line: RecapLine, game: GameState, phone: boolean): DrawnLine {
   const indent = line.under ? 14 : 0;
   const pad = line.under ? 4 : 7;
   const thumb = line.under ? 30 : phone ? 42 : 46;
@@ -412,30 +436,41 @@ function drawLine(scene: Phaser.Scene, slot: Rect, line: RecapLine, game: GameSt
   for (const detail of line.detail) add(detail, 11, 400, ink.secondary);
   const boostWidth = 22;
   const boostHeight = 31;
+  // Each card's press target, wider and taller than its picture, side by side.
+  const boostStep = hit.target;
   const boostTop = textY;
-  if (line.boostInstanceIds.length > 0) textY += boostHeight + 2;
+  if (line.boostInstanceIds.length > 0) textY += hit.target;
   const textHeight = Math.max(0, textY - 2);
   const height = Math.max(line.under ? 36 : 56, textHeight + pad * 2, thumb + pad * 2);
   const top = slot.y + (height - textHeight) / 2;
   for (const text of texts) text.y += top;
 
+  const boosts: { instanceId: InstanceId; rect: Rect }[] = [];
   if (line.boostInstanceIds.length > 0) {
+    const boostMiddle = top + boostTop + hit.target / 2;
     const word = scene.add.text(
       textX,
-      top + boostTop + boostHeight / 2,
+      boostMiddle,
       t("villainRecap.list.boost"),
       textStyle({ ...typeRole.body, size: 11 }, surface.ink.hex, ink.secondary),
     );
     word.setOrigin(0, 0.5);
     line.boostInstanceIds.forEach((id, i) => {
-      const r = {
-        x: textX + word.width + 6 + i * (boostWidth + 4),
+      const target = {
+        x: textX + word.width + 6 + i * boostStep,
         y: top + boostTop,
+        width: boostStep,
+        height: hit.target,
+      };
+      const card = {
+        x: target.x + (boostStep - boostWidth) / 2,
+        y: boostMiddle - boostHeight / 2,
         width: boostWidth,
         height: boostHeight,
       };
-      noteHoverCard(scene, id, r);
-      drawArtSquare(scene, { ...r, y: r.y + (boostHeight - boostWidth) / 2, height: boostWidth }, id, game);
+      noteHoverCard(scene, id, card);
+      drawArtSquare(scene, { ...card, y: boostMiddle - boostWidth / 2, height: boostWidth }, id, game);
+      boosts.push({ instanceId: id, rect: target });
     });
   }
 
@@ -455,5 +490,16 @@ function drawLine(scene: Phaser.Scene, slot: Rect, line: RecapLine, game: GameSt
     };
     bindHoldTarget(scene, zone, { key: `recap-line:${line.key}`, onTap: open, onInspect: open });
   }
-  return height;
+  // Over the line's own target, so a press on a boost card reads that card and not the line's.
+  boosts.forEach(({ instanceId, rect }, i) => {
+    const zone = scene.add
+      .zone(rect.x, rect.y, rect.width, rect.height)
+      .setOrigin(0, 0)
+      .setInteractive({ useHandCursor: true });
+    const read = (): void => {
+      scene.scene.launch(SCENES.inspect, { instanceId });
+    };
+    bindHoldTarget(scene, zone, { key: `recap-line:${line.key}:boost:${i}`, onTap: read, onInspect: read });
+  });
+  return { height, boosts };
 }
