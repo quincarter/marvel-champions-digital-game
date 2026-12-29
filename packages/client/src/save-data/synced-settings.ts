@@ -66,6 +66,8 @@ export const SETTING_SYNC: Readonly<Record<keyof Settings, SettingSync>> = {
   encounterSpotlightTime: "synced",
   perilHidesHands: "synced",
   playAreaOrder: "synced",
+  playAreaHint: "synced",
+  cardLabels: "synced",
   handOrder: "synced",
   inspectCard: "synced",
   longPressCard: "synced",

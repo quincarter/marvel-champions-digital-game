@@ -123,29 +123,44 @@ export function handResourceTiles(
 
 /**
  * The tiles on the hand card at `face`, of which `shown` is in sight: under its printed cost and type, or right under
- * the cost on a card shown low. Only where nothing fits there do they go beside the cost, over the card's name.
+ * the cost on a card shown low, and beside an ally's printed THW and ATK, else under them. Only where nothing fits there
+ * do they go beside the cost, over the card's name.
  */
 export function handCardTiles(
   icons: readonly ResourceIconType[],
   multiplied: readonly ResourceIconType[] | null,
-  costs: boolean,
+  prints: { readonly costs: boolean; readonly ally: boolean },
   face: Rect,
   shown: Rect,
   taken: readonly Rect[],
 ): HandResourceTiles | null {
-  const below = (top: number, clearOf: readonly Rect[]): HandResourceTiles | null =>
+  const below = (top: number, clearOf: readonly Rect[], right = 0): HandResourceTiles | null =>
     handResourceTiles(
       icons,
       multiplied,
       Math.min(face.width, face.height),
-      { ...shown, y: top, height: shown.y + shown.height - top },
+      { x: shown.x + right, y: top, width: shown.width - right, height: shown.y + shown.height - top },
       face.y + face.height * 0.19,
       clearOf,
     );
-  if (!costs) return below(face.y + 2, taken);
+  if (!prints.costs) return below(face.y + 2, taken);
   const cost: Rect = { x: face.x, y: face.y, width: face.width * 0.2, height: Math.max(20, face.height * 0.12) };
-  return below(cost.y + cost.height, taken) ?? below(face.y + 2, [...taken, cost]);
+  const top = cost.y + cost.height;
+  if (prints.ally) {
+    const stats = {
+      x: face.x,
+      y: face.y + face.height * STATS.from,
+      width: face.width * STATS.width,
+      height: face.height * (STATS.to - STATS.from),
+    };
+    const clear = below(top, taken, stats.x + stats.width - shown.x) ?? below(top, [...taken, stats]);
+    if (clear) return clear;
+  }
+  return below(top, taken) ?? below(face.y + 2, [...taken, cost]);
 }
+
+/** Where an ally prints its THW and ATK, as shares of the card. */
+const STATS = { from: 0.17, to: 0.55, width: 0.2 };
 
 /** The first free place down the left from `from`, then at the top, or else beside what is in the way. */
 function freeSpot(

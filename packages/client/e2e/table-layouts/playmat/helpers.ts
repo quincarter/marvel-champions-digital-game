@@ -50,6 +50,12 @@ export async function openGame(page: Page, query = "unlock=all", seed = 7): Prom
   );
 }
 
+/** The hand's cards that stand up out of the fan. */
+export const lifted = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as { __mcBoardDebug: { handLifted(): readonly string[] } }).__mcBoardDebug.handLifted(),
+  );
+
 export interface Flight {
   readonly running: boolean;
   /** Ms into the motion, null with none. */

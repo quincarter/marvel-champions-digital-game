@@ -322,6 +322,13 @@ export interface Settings {
   readonly threatMeterStyle: ThreatMeterStyle;
   /** The order the cards in each play area are drawn in (`view/play-area-order.ts`); the game's own order never changes. Defaults to as played. */
   readonly playAreaOrder: PlayAreaOrder;
+  /** "Play a card to put it here" in an empty play area; the × beside it turns it off. Defaults on. */
+  readonly playAreaHint: boolean;
+  /**
+   * On a table of loose cards: the names along the edges of attached cards, and the form and aspects on your hero's card.
+   * What a player has to know now (counters, damage, an ability to use) shows either way. Defaults on.
+   */
+  readonly cardLabels: boolean;
   /**
    * The order the cards in your hand are drawn in, by the same orders (#1584): "played" keeps the order they were drawn
    * in. The game's own order never changes. Defaults to as drawn.
@@ -753,6 +760,8 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     schemeFanBackground: "0",
     threatMeterStyle: "box",
     playAreaOrder: "played",
+    playAreaHint: true,
+    cardLabels: true,
     handOrder: "played",
     inspectCard: "sideBySide",
     longPressCard: "inspect",

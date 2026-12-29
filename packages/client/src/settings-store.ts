@@ -95,6 +95,8 @@ const BOOLEAN_FIELDS = [
   "hoverVillainCard",
   "largeSchemes",
   "schemeStack",
+  "playAreaHint",
+  "cardLabels",
   "ultronDroneArt",
   "fadedCampaignArt",
   "promoArtOn",
