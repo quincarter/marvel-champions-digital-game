@@ -7,8 +7,8 @@
  * must not queue behind it. So that a slow build can never win over a newer one, each \`docs-spec\` is given a generation
  * and the pool as it is at that moment; a build installs its documents only if it is still the newest, and a query waits
  * for the newest build to settle (a build that was overtaken makes it wait for the one that overtook it). A pool request
- * whose filter reads the search tables (`view/search-tables.ts`) leaves the line while they load and joins it again after, so nothing waits for a
- * download it does not need.
+ * whose filter reads the search tables (`view/search-tables.ts`) leaves the line while they load and
+ * joins it again after, so nothing waits for a download it does not need.
  */
 import type { AnyCard } from "@mc/content";
 import { DeckSearchHost, type DeckSearchRequest, type DeckWorkerResponse, type SearchDocument } from "./deck-search.js";

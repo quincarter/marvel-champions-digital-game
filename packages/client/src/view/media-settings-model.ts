@@ -104,10 +104,11 @@ export function mediaSettingsParts(
 
 /** What the strip says is downloading: the cards until they are in, then the rest; the pack in hand wins when known. */
 export function stripKind(
-  summary: Pick<DownloadSummary, "current" | "blockingDone">,
+  summary: Pick<DownloadSummary, "current" | "next" | "blockingDone">,
 ): ReturnType<typeof packLabel>["kind"] {
   if (summary.current !== null) return packLabel(summary.current).kind;
-  return summary.blockingDone ? "music" : "cards";
+  if (!summary.blockingDone) return "cards";
+  return summary.next === null ? "music" : packLabel(summary.next).kind;
 }
 
 /** The box a cards pack carries (`card-art-<box>`), for the strip's second line; null for a language pack or music. */

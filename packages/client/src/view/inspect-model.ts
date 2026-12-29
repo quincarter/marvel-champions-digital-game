@@ -1069,8 +1069,10 @@ function printedInspectModel(card: AnyCard | undefined, face: CardFace): Inspect
 function localizedSheet(base: InspectModel, card: AnyCard, face: CardFace): InspectModel {
   const lang = artLanguageNow();
   // A V2-style scan's wording comes from its own table (issue #1539), in Spanish wherever the scan was read.
+  // Until it is in, the sheet has the official text alone, never the English wording.
+  const { scanText: _english, ...plain } = base;
   const scan = lang === "es" ? v2TextOf(artFor(card, face), lang) : null;
-  const sheet = scan === null ? base : { ...base, scanText: cardTextDisplayEs(scan) };
+  const sheet = scan !== null ? { ...plain, scanText: cardTextDisplayEs(scan) } : lang === "es" ? plain : base;
   const shown = localizedFaceTextOf(card, face, lang);
   if (!shown) return sheet;
   const { named, flavor } = shown;

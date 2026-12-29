@@ -53,9 +53,8 @@ describe("the V2 text table", () => {
   });
 
   it("gives a Kang stage's two sides their own wording", () => {
-    expect(v2TextOf({ key: "k", url: "/card-art/bundles/cards-v2/11007.png" })).not.toBe(
-      v2TextOf({ key: "k", url: "/card-art/bundles/cards-v2/11007a.png" }),
-    );
+    expect(v2TextOf({ key: "k", url: "/card-art/bundles/cards-v2/11008.png" })).toMatch(/^Forced Interrupt/);
+    expect(v2TextOf({ key: "k", url: "/card-art/bundles/cards-v2/11008a.png" })).toMatch(/^When Revealed/);
   });
 
   it("answers only for a V2 scan whose wording changed", () => {

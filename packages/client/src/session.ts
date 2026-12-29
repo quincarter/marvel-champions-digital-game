@@ -202,7 +202,6 @@ export function appSession(): AppSession {
     const bringInText = ({ cardLanguage, coreArt }: Settings): void => {
       // The card language's text (issue #391), and the wording printed on the V2-style scans (issue #1539).
       bringInCardText(cardLanguage);
-      // The language the cards are drawn in: a build without the chosen one draws, and words, the English scans.
       bringInV2Text(coreArt, artLanguageNow());
     };
     bringInText(settingsStore.current);
@@ -271,7 +270,12 @@ export function appSession(): AppSession {
     };
     // A language switch: every screen built from the game state builds again, now in the new language.
     const current = session;
-    onLanguageChange(() => current.store.republish());
+    onLanguageChange(() => {
+      // The version 2 wording is the drawn cards' own: in the installed app the language settles only once its downloads
+      // are read, after the settings are applied.
+      bringInV2Text(settingsStore.current.coreArt, artLanguageNow());
+      current.store.republish();
+    });
     // A Balanced Galaxy's Most Wanted game's edited scans (issue #609) follow the game screens' lifetime, below.
     followArtOf(current.store);
   }

@@ -56,9 +56,11 @@ describe("mediaSettingsParts", () => {
 
 describe("the strip's words", () => {
   it("names music once the cards are in, and the pack in hand when known", () => {
-    expect(stripKind({ current: null, blockingDone: false })).toBe("cards");
-    expect(stripKind({ current: null, blockingDone: true })).toBe("music");
-    expect(stripKind({ current: "music-a", blockingDone: false })).toBe("music");
+    expect(stripKind({ current: null, next: null, blockingDone: false })).toBe("cards");
+    expect(stripKind({ current: null, next: null, blockingDone: true })).toBe("music");
+    expect(stripKind({ current: "music-a", next: "music-a", blockingDone: false })).toBe("music");
+    // The connection dropped, so none is in hand: the one being tried again says what it is.
+    expect(stripKind({ current: null, next: "card-art-v2", blockingDone: true })).toBe("v2Art");
     expect(stripBox("card-art-core")).toBe("core");
     expect(stripBox("card-art-es")).toBeNull();
     expect(stripBox(null)).toBeNull();

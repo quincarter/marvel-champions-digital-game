@@ -15,6 +15,7 @@ const IDLE: DownloadSummary = {
   fraction: 1,
   current: null,
   failed: [],
+  next: null,
   blockingDone: true,
   finished: true,
 };

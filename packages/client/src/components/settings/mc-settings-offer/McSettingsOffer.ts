@@ -5,7 +5,7 @@ import { McSettingsOfferStyles } from "./mc-settings-offer.styles.js";
 
 /**
  * # Settings offer
- * The download a choice needs, under its row: a line saying what it is, a notice, then either Download (and Wait for
+ * The download a choice needs, under its row: a line saying what it is, a notice, then Download (and Wait for
  * Wi-Fi on mobile data), and the progress of the download under way above a disabled Download: it stays, so the focus of
  * the player who pressed it does too. A Download that cannot be pressed now says why.
  * Stops `row:<rowId>:download` and `row:<rowId>:download-wifi`.

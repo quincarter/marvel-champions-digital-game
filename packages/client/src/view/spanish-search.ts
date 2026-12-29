@@ -1,7 +1,8 @@
 /**
  * The words the card search reads in Spanish (issue #1655), when the card language is Spanish: each card's rules and
- * flavor text exactly as Inspect shows them on every printed face (the V2 scans' wording is `v2-wording.ts`'s), its traits, keywords, type and aspect translated from the same ones the English search
- * reads (so an identity, which English finds by no trait, has none here either), and the packs' Spanish names.
+ * flavor text exactly as Inspect shows them on every printed face (the V2 scans' wording is `v2-wording.ts`'s), its
+ * traits, keywords, type and aspect translated from the same ones the English search reads (so an identity, which
+ * English finds by no trait, has none here either), and the packs' Spanish names.
  *
  * The tables are loaded on demand (`loadSpanishSearch`), so an English player never downloads them. Every thread that
  * matches or builds search documents has its own copy of this module and loads them itself. Until they are in, and if

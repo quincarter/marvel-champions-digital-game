@@ -14,7 +14,7 @@
  * and no catch-up, and no other language to download.
  */
 import type Phaser from "phaser";
-import { artLanguageNow } from "../../art/art-source.js";
+import { artLanguageNow, cardArtStyleNow } from "../../art/art-source.js";
 import { onLanguageChange } from "../../language-change.js";
 import { mediaBundled } from "../../platform/media-bundled.js";
 import { appRouter, type AppRouter } from "../../router/app-router.js";
@@ -93,6 +93,7 @@ export async function catchUpMedia(
     store.presentNames.get(),
     record.parts,
     record.removed,
+    cardArtStyleNow() === "v2",
   );
   if (plan.packs.length === 0) return false;
   // A Play now keeps the player's own Wi-Fi choice; a finished player's quiet catch-up never spends mobile data.

@@ -63,8 +63,9 @@ export function partDownloadOffer(
     // The part's own progress, not the whole run's: the cards go first.
     const own = store.parts.get().find((p) => p.part === offered);
     const fraction = own && own.bytes > 0 ? own.doneBytes / own.bytes : 0;
+    // Queued with the cards in is only waiting for the first bytes.
     const line =
-      !own || own.state === "queued"
+      (!own || own.state === "queued") && !store.summary.get().blockingDone
         ? t(words.queued)
         : t(words.downloading, { percent: percentLabel(fraction, lang) });
     const label = t("media.parts.download", { size: bytesLabel(part.missingBytes, lang) });

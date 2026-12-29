@@ -24,6 +24,7 @@ function storeOf(over: {
   partials?: Record<string, number>;
   music?: { state: "queued" | "active"; doneBytes: number };
   failed?: { name: string; error: string }[];
+  cardsIn?: boolean;
 }) {
   const start = vi.fn(async () => {});
   const value = <T>(v: T) => ({ get: () => v });
@@ -36,7 +37,7 @@ function storeOf(over: {
     removing: value(false),
     waitingForWifi: value(false),
     plan: value(over.running ? [PACKS[3]] : []),
-    summary: value({ fraction: 0.9, failed: over.failed ?? [] }),
+    summary: value({ fraction: 0.9, failed: over.failed ?? [], blockingDone: over.cardsIn ?? false }),
     parts: value(over.music ? [{ part: "music", bytes: 4_000_000, packs: 1, packsDone: 0, ...over.music }] : []),
     mediaState: value({ metered: over.metered ?? false, freeBytes: over.free ?? 1e12, partials: over.partials }),
     start,
@@ -87,6 +88,13 @@ describe("the Music player's download offer", () => {
     expect(queued.download?.disabled).toMatch(/once the cards/);
     expect(queued.progress?.fraction).toBe(0);
     expect(queued.progress?.line).toMatch(/once the cards/);
+    const asked = partDownloadOffer(
+      storeOf({ running: true, cardsIn: true, music: { state: "queued", doneBytes: 0 } }).store,
+      "en",
+      "music",
+      false,
+    )!;
+    expect(asked.progress?.line).toContain("0%");
     const active = partDownloadOffer(
       storeOf({ running: true, music: { state: "active", doneBytes: 1_000_000 } }).store,
       "en",

@@ -163,6 +163,8 @@ export interface DownloadSummary {
   readonly fraction: number;
   /** The pack downloading now, or null between packs. */
   readonly current: string | null;
+  /** The first pack of the plan still to come in (the current one, or the one that is queued or tried again). */
+  readonly next: string | null;
   /** Packs that failed for good, with why. */
   readonly failed: readonly { readonly name: string; readonly error: string }[];
   /** Every pack of a blocking part is done (or nothing blocking was asked for). */
@@ -180,6 +182,7 @@ export function summarize(
   let totalBytes = 0;
   let doneBytes = 0;
   let current: string | null = null;
+  let next: string | null = null;
   let blockingDone = true;
   let finished = true;
   const failed: { name: string; error: string }[] = [];
@@ -189,7 +192,10 @@ export function summarize(
     const done = p?.phase === "done";
     doneBytes += done ? pack.size : Math.min(p?.received ?? 0, pack.size);
     if (p?.phase === "failed") failed.push({ name: pack.name, error: p.error ?? "" });
-    if (!done && p?.phase !== "failed") finished = false;
+    if (!done && p?.phase !== "failed") {
+      finished = false;
+      next ??= pack.name;
+    }
     if (!done && BLOCKING_PARTS.includes(partOf(pack, lang) ?? "music")) blockingDone = false;
     if (current === null && (p?.phase === "download" || p?.phase === "verify" || p?.phase === "unpack")) {
       current = pack.name;
@@ -200,6 +206,7 @@ export function summarize(
     doneBytes,
     fraction: totalBytes > 0 ? doneBytes / totalBytes : 1,
     current,
+    next,
     failed,
     blockingDone,
     finished,
