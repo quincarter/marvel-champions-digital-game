@@ -150,7 +150,7 @@ describe("mc-inspect-sheet", () => {
         card: { ...base.card, picture: { src: "/art/photon.webp", missing: "no scan" } },
       }),
     );
-    expect(el.shadowRoot!.querySelector('[data-stop="expand"]')!.getAttribute("aria-pressed")).toBe("true");
+    expect(el.hasAttribute("stacked")).toBe(true);
     const seen: InspectEventDetail[] = [];
     el.addEventListener("mc-inspect-page", (e) => seen.push(e.detail));
     const art = el.shadowRoot!.querySelector<HTMLElement>('[data-stop="expand"]')!;

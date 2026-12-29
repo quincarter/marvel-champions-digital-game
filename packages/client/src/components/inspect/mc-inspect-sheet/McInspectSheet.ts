@@ -133,7 +133,6 @@ export class McInspectSheet extends LitElement {
       role="button"
       data-stop="expand"
       aria-label=${input.expandLabel}
-      aria-pressed=${input.stacked ? "true" : "false"}
       ${tapped(() => sayInspect(this, { type: "expand" }), undefined, { click: true })}
     >
       ${picture}

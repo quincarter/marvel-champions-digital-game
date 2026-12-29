@@ -1514,7 +1514,8 @@ function choiceAttackBars(
 
 /**
  * What an ability's target choices would offer now, and the enemies an attack's choice leaves out for a bar: each
- * `chooseTarget` the ability lists that does not wait on its own bindings (`playTargets`).
+ * `chooseTarget` the ability lists at its top level that does not wait on its own bindings (`playTargets`). Choices
+ * nested in other effects (Berserker Barrage, Arctic Attack) are left out.
  */
 export function openingTargetsOf(
   state: GameState,

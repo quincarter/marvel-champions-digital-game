@@ -109,7 +109,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #choice: InspectData["choice"] = undefined;
   #note: string | undefined = undefined;
   #unsubscribe: (() => void) | null = null;
-  /** Phone only: "Full rules text" grows the sheet to the full viewport. Resets on step/reopen. */
+  /** Phone only: the picture was pressed, which swaps it between large and small. Resets on step and reopen. */
   #toggled = false;
   #scanSizes: ScanSizes | null = null;
   /** Holds the picture's URL while the page shows it (a custom pack's `blob:` URL), from one rebuild to the next. */
