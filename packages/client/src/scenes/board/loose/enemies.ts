@@ -28,7 +28,7 @@ import {
   villainRow,
   type AttachedBlock,
 } from "../../../view/villain-row.js";
-import { drawBesideGroups, drawCardGroup, drawHeld, drawLoneCard } from "./card-group.js";
+import { drawBesideGroups, drawCardGroup, drawHeld, drawLoneCard, type GroupItem } from "./card-group.js";
 import { withoutGoalTiles } from "./goal-tile.js";
 import { attachmentItem, heldBy, minionItem } from "./group-items.js";
 import { drawCardMarks } from "./marks.js";
@@ -189,11 +189,16 @@ export function drawAttachedFan(
   over: Rect = area,
   group: StackGroup = ctx.stacks.opened!,
   beside = false,
+  /** How one is drawn as a tile, in a row too low for whole cards. */
+  tileOf?: (chip: CharacterPanel["attachments"][number]) => GroupItem["tile"],
 ): void {
   const words = t("board.side.attachedTo", {
     name: shownName(appSession().store.state.game, host.instanceId, host.name),
   });
-  const items = host.attachments.map((each) => attachmentItem(each, host.instanceId));
+  const items = host.attachments.map((each) => ({
+    ...attachmentItem(each, host.instanceId),
+    ...(tileOf ? { tile: tileOf(each) } : {}),
+  }));
   drawCardGroup(ctx, items, {
     group,
     area,

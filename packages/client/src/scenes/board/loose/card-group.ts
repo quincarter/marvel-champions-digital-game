@@ -30,7 +30,7 @@ import {
 } from "../../../view/card-group.js";
 import type { Rect } from "../../../view/layout.js";
 import { isPlayGroup } from "../../../view/play-sheet.js";
-import { fansOut, hostOfGroup, pressHeading, type StackGroup } from "../../../view/stack-state.js";
+import { fansOut, hostOfGroup, pressHeading, type FrontKey, type StackGroup } from "../../../view/stack-state.js";
 import type { BoardDrawContext } from "../context.js";
 import { focusKey } from "../selection.js";
 import { nameForSlide, slidesAs } from "../slide-tag.js";
@@ -115,14 +115,15 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
   };
   const laid = (front: number): GroupLie =>
     !opened && place.lie ? place.lie(area, front) : layGroup(area, { ...shape, front });
+  const fronts: FrontKey = items.some((item) => (item.group ?? group) !== group) ? "villain" : group;
   stacks.holderAnswers(
-    group,
+    fronts,
     items.map((item) => ({ id: item.id, holds: item.holds ?? [] })),
   );
   let front = 0;
   let lie = laid(front);
   if (lie.mode === "stack" || lie.mode === "fan") {
-    front = stacks.frontOf(group, ids, ctx.focusedAmong(ids));
+    front = stacks.frontOf(fronts, ids, ctx.focusedAmong(ids));
     lie = laid(front);
   }
   // Where two groups share the stack, the heading and a press open the one whose card is in front.
@@ -137,7 +138,7 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
     tilesFan: place.tilesFan === true,
   });
   // One card alone is read by a press on it, as large as the fan would show it; its heading still fans it out.
-  const canOpen = !opened && !reads && items.length > 1 && mayFan(ctx, group);
+  const canOpen = !opened && !reads && items.length > 1;
   const folded = !inSight && lie.cards.some((card) => card.look !== "whole");
   items.forEach((item, index) => {
     stacks.lies(groupAt(index), [item.id], folded);
@@ -145,7 +146,7 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
   });
   // What is on a covered card folds with it.
   for (const card of lie.cards) stacks.lies(groupAt(card.index), items[card.index]!.holds ?? [], card.look !== "whole");
-  const drag = covers ? thumbDrag(ctx, group, ids, front) : undefined;
+  const drag = covers ? thumbDrag(ctx, fronts, ids, front) : undefined;
   const { scene } = ctx;
   if (drag) {
     const ground = scene.add.zone(area.x, area.y, area.width, area.height).setOrigin(0, 0).setInteractive();
@@ -153,9 +154,9 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
   }
   const boxes = drawOrder(lie.cards, front).map((card) => {
     const item = items[card.index]!;
-    if (!card.front) ctx.frame.cardActivate.set(item.id, () => stacks.bring(group, item.id, card.index));
-    else if (canOpen && opensOnPress(ctx, lie, card, place.readsFrom ?? 0))
-      ctx.frame.cardActivate.set(item.id, () => stacks.toggle(groupAt(card.index)));
+    if (!card.front) ctx.frame.cardActivate.set(item.id, () => stacks.bring(fronts, item.id, card.index));
+    else if (canOpen && mayFan(ctx, groupAt(card.index)) && opensOnPress(ctx, lie, card, place.readsFrom ?? 0))
+      ctx.frame.cardActivate.set(item.id, () => stacks.toggle(groupAt(card.index), item.id));
     return drawCard(ctx, item, card, lie, area, drag);
   });
   // Upgrades and supports may run past their place: only what lies in it shows.

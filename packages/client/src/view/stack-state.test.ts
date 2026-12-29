@@ -185,3 +185,13 @@ describe("a press on a group's heading", () => {
     expect(press(stays, "schemes")).toBe("fans");
   });
 });
+
+it("opens a group with the pressed card in front, and keeps the shared stack's own", () => {
+  const state = new StackState(() => {});
+  state.bring("villain", c, 2);
+  state.toggle("environments", c);
+  expect(state.frontOf("environments", [b, c], null)).toBe(1);
+  state.frontOf("attached", [a], null);
+  state.close();
+  expect(state.frontOf("villain", [a, b, c], null)).toBe(2);
+});

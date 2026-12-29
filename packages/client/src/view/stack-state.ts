@@ -13,13 +13,16 @@ export type NamedGroup = "schemes" | "enemies" | PlayGroup | ExtraGroup;
 /** Or what is attached to one minion, by the minion's instance id. */
 export type StackGroup = NamedGroup | `on:${string}`;
 
+/** Whose card in front is kept: a group's, or the one stack both of the villain's groups share. */
+export type FrontKey = StackGroup | "villain";
+
 /** The minion a group is attached to, or null for any other group. */
 export const hostOfGroup = (group: StackGroup | null): string | null =>
   group?.startsWith("on:") ? group.slice(3) : null;
 
 export class StackState {
-  readonly #fronts = new Map<StackGroup, { readonly id: InstanceId; readonly index: number }>();
-  readonly #focused = new Map<StackGroup, InstanceId | null>();
+  readonly #fronts = new Map<FrontKey, { readonly id: InstanceId; readonly index: number }>();
+  readonly #focused = new Map<FrontKey, InstanceId | null>();
   /** The one group out, and whether a question fanned it out rather than the player. */
   #open: { readonly group: StackGroup; readonly asked: boolean } | null = null;
   /** The cards a question was last asked about: it fans a group out once, and the player may fold it again. */
@@ -29,7 +32,7 @@ export class StackState {
   #drawn = new Map<string, { readonly group: StackGroup; readonly folded: boolean; readonly hidden: boolean }>();
   #version = 0;
   /** The question each group last brought a card forward for. */
-  readonly #answered = new Map<StackGroup, string>();
+  readonly #answered = new Map<FrontKey, string>();
   /** As last drawn: the groups the table may fan out. */
   #openable = new Set<StackGroup>();
   #asked: readonly string[] = [];
@@ -52,9 +55,10 @@ export class StackState {
     return this.#version;
   }
 
-  /** Opens `group` out, any other one closing, or closes it when it is the one open. */
-  toggle(group: StackGroup): void {
+  /** Opens `group` out, any other one closing, or closes it when it is the one open. `ahead` is the card pressed. */
+  toggle(group: StackGroup, ahead?: InstanceId): void {
     if (this.#open?.group === group) return void this.close();
+    if (ahead !== undefined) this.#fronts.set(group, { id: ahead, index: 0 });
     this.#set({ group, asked: false });
     this.#turned(true);
     this.#redraw();
@@ -133,7 +137,7 @@ export class StackState {
    * The place in `ids` of the card in front. A card the keyboard or pad has just come to (`focused`) comes forward;
    * where the one in front has left the table, whichever took its place does.
    */
-  frontOf(group: StackGroup, ids: readonly InstanceId[], focused: InstanceId | null): number {
+  frontOf(group: FrontKey, ids: readonly InstanceId[], focused: InstanceId | null): number {
     const cameTo = focused !== (this.#focused.get(group) ?? null) ? focused : null;
     this.#focused.set(group, focused);
     const known = this.#fronts.get(group);
@@ -150,7 +154,7 @@ export class StackState {
   }
 
   /** Before a group is laid out: `id` comes to its front, once for each `question`, so the player can turn it after. */
-  answersAt(group: StackGroup, id: InstanceId, question: string): void {
+  answersAt(group: FrontKey, id: InstanceId, question: string): void {
     if (this.#answered.get(group) === question) return;
     this.#answered.set(group, question);
     if (this.#fronts.get(group)?.id === id) return;
@@ -163,7 +167,7 @@ export class StackState {
    * the card holding them comes to the front.
    */
   holderAnswers(
-    group: StackGroup,
+    group: FrontKey,
     holders: readonly { readonly id: InstanceId; readonly holds: readonly string[] }[],
   ): void {
     const asked = this.#asked;
@@ -172,7 +176,7 @@ export class StackState {
     if (holder) this.answersAt(group, holder.id, asked.join());
   }
 
-  bring(group: StackGroup, id: InstanceId, index: number): void {
+  bring(group: FrontKey, id: InstanceId, index: number): void {
     if (this.#fronts.get(group)?.id === id) return;
     this.#fronts.set(group, { id, index });
     this.#version++;

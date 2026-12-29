@@ -533,7 +533,7 @@ export function tagRoomOf(
           },
         }
       : {}),
-    saysAll: morePlates === null,
+    saysAll: morePlates === null && plan.plates.every((at) => at !== null),
   };
 }
 

@@ -7,7 +7,7 @@
  */
 
 import { CARD_ASPECT, rectsOverlap, type Rect } from "./layout.js";
-import { everyTile, openFan } from "./stack-fan.js";
+import { everyTile, FAN_ROOM, MOST_WIDE, openFan } from "./stack-fan.js";
 import { playPlaces } from "./tile-rows.js";
 
 /** How a card is drawn: the whole printed card, a cut of its picture, or a strip just wide enough for its numbers. */
@@ -236,10 +236,13 @@ const FAN_READ = 40;
 /** How wide such a tile is for its height, one with numbers beside its name wider, and the narrowest one that runs past the row is. */
 const FAN_TILE = { shape: 1.8, numbered: 2.8, least: 74 } as const;
 
+const fanTileWidth = (height: number, numbered: boolean): number =>
+  Math.max(FAN_TILE.least, Math.floor(height * (numbered ? FAN_TILE.numbered : FAN_TILE.shape)));
+
 /** The opened group of a row too low for whole cards: tiles as tall as the row, moved so that the front one is in view. */
 function tileFan(area: Rect, { count, front, numbered }: GroupShape): GroupLie {
   const share = Math.floor((area.width - GROUP_GAP * (count - 1)) / count);
-  const most = Math.max(FAN_TILE.least, Math.floor(area.height * (numbered ? FAN_TILE.numbered : FAN_TILE.shape)));
+  const most = fanTileWidth(area.height, numbered);
   // Cards with a number all stay in sight; the others run past the row and are swiped along.
   const width = Math.min(most, numbered ? share : Math.max(share, FAN_TILE.least));
   const total = width * count + GROUP_GAP * (count - 1);
@@ -278,6 +281,34 @@ export const lieOfRects = ({ whole, slots: at }: { whole: boolean; slots: readon
 /** The order to draw a group in: the cards farthest from the front one first. */
 export function drawOrder(cards: readonly GroupCard[], front: number): readonly GroupCard[] {
   return [...cards].sort((a, b) => Math.abs(b.index - front) - Math.abs(a.index - front) || a.index - b.index);
+}
+
+/**
+ * One minion in a small table's opened `row` with its attachments fanned out beside it, the two together in the middle:
+ * a whole card, or in a row too low for one a tile. `attached` has the heading's height over its cards.
+ */
+export function hostOutPlaces(
+  row: Rect,
+  attachments: number,
+): { readonly host: Rect; readonly attached: Rect; readonly look: "whole" | "tile" } {
+  const y = row.y + GROUP_HEADING;
+  const height = row.height - GROUP_HEADING;
+  const beside = GROUP_GAP * attachments;
+  const share = (row.width - beside) / (attachments + 1);
+  const whole = Math.floor(Math.min(height * CARD_ASPECT, share));
+  const look = Math.min(whole, (height - FAN_ROOM) * CARD_ASPECT) < FAN_READ ? "tile" : "whole";
+  const width = look === "whole" ? whole : Math.floor(Math.min(fanTileWidth(height, true), share));
+  const tall = look === "whole" ? Math.floor(whole / CARD_ASPECT) : height;
+  const each = look === "whole" ? whole : fanTileWidth(height, false);
+  // A fan of one card keeps it from filling its place, so that place is wider than the card.
+  const wanted = Math.max(each * attachments + beside - GROUP_GAP, look === "whole" ? Math.ceil(each / MOST_WIDE) : 0);
+  const room = Math.min(wanted, row.width - width - GROUP_GAP);
+  const x = row.x + Math.floor((row.width - width - GROUP_GAP - room) / 2);
+  return {
+    host: { x, y: y + Math.floor((height - tall) / 2), width, height: tall },
+    attached: { ...row, x: x + width + GROUP_GAP, width: room },
+    look,
+  };
 }
 
 /** The share of the minions' place that one of them takes with its `attachments` fanned out beside it. */

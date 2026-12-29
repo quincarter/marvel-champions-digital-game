@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { isMiniCard, miniPlates, pictureTilePlan, USABLE_RANK } from "./picture-tile.js";
+import { isMiniCard, miniPlates, pictureTilePlan, tagRoomOf, USABLE_RANK } from "./picture-tile.js";
 
 it("plans a sliver of a tile, with nowhere to say anything, without a place it does not have", () => {
   const plates = [1, 4, 6].map((rank) => ({ words: "Hazard", rank }));
@@ -81,4 +81,23 @@ it("says on a card too small for its name only what must be known, and that it c
   ];
   expect(miniPlates(plates, at(50, 50)).map(({ rank }) => rank)).toEqual([2, USABLE_RANK]);
   expect(miniPlates(plates, at(16, 14)).map(({ rank }) => rank)).toEqual([2]);
+});
+
+it("never counts a tile as saying everything when a plate has no place on it", () => {
+  const input = {
+    rect: { x: 0, y: 0, width: 42, height: 56 },
+    stats: [
+      { label: "ATK", value: "1" },
+      { label: "SCH", value: "1" },
+    ],
+    bar: true,
+    hero: false,
+    counters: 0,
+    attachments: 0,
+    plates: [{ words: "vs Captain Marvel", rank: 3 }],
+    name: "Drone",
+  };
+  const plan = pictureTilePlan(input);
+  expect(plan.plates).toEqual([null]);
+  expect(tagRoomOf(input.rect, plan).saysAll).toBe(false);
 });

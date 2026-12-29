@@ -4,6 +4,7 @@ import {
   cardsPlace,
   headingBeside,
   headingOverPress,
+  hostOutPlaces,
   PLAY_READ,
   GROUP_HEADING,
   groupPress,
@@ -264,4 +265,35 @@ it("leaves the strips of allies that are read wide enough for their health", () 
       const { cards } = smallTableLie(cardsPlace(area, headingBeside(area)), shape);
       for (const { shown } of cards) expect(shown.width, `${count} in ${width}`).toBeGreaterThanOrEqual(20);
     }
+});
+
+describe("a minion out with its attachments", () => {
+  const rows = [
+    { x: 137, y: 100, width: 393, height: 69 },
+    { x: 176, y: 100, width: 508, height: 64 },
+    { x: 12, y: 200, width: 351, height: 117 },
+    { x: 6, y: 200, width: 348, height: 92 },
+    { x: 440, y: 200, width: 246, height: 105 },
+  ];
+  it.each(rows)("shows both large enough to read in a row of $width x $height", (row) => {
+    for (const count of [1, 2]) {
+      const { host, attached } = hostOutPlaces(row, count);
+      const { cards } = layGroup(cardsPlace(attached), {
+        count,
+        front: 0,
+        aspect: CARD_ASPECT,
+        numbered: false,
+        readable: 76,
+        rowShare: 0.5,
+        opened: true,
+      });
+      const all = [host, ...cards.map((card) => card.rect)];
+      for (const rect of all) {
+        expect(rect.width).toBeGreaterThanOrEqual(40);
+        expect(rect.x).toBeGreaterThanOrEqual(row.x - 0.5);
+        expect(rect.x + rect.width).toBeLessThanOrEqual(row.x + row.width + 0.5);
+      }
+      for (const { rect } of cards) expect(rectsOverlap(rect, host)).toBe(false);
+    }
+  });
 });
