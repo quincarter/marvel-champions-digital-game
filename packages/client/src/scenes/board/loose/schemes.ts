@@ -47,17 +47,15 @@ import { hostOfGroup } from "../../../view/stack-state.js";
 import { drawBesideGroups, drawCardGroup } from "./card-group.js";
 import { paintScheme, SCHEME_READ, schemeHolders, schemeItem } from "./group-items.js";
 import { drawDangerPlate } from "./danger-plate.js";
-import { takeBesideSchemes } from "./goal-tile.js";
+import { takeBesideSchemes } from "./beside-schemes.js";
 import { drawCardMarks } from "./marks.js";
-import { drawScenarioStrip, foldedChips } from "./scenario-strip.js";
-import { stripItems } from "../../../view/loose-strip-items.js";
+import { drawScenarioStrip } from "./scenario-strip.js";
+import { foldedChips, stripItems } from "../../../view/loose-strip-items.js";
 import { INK_EDGE, captiveWords, drawCaptive, drawThreatBar, paintSchemeTile } from "./scheme-tile.js";
 import { shownName } from "../../../view/shown-name.js";
 import { appSession } from "../../../session.js";
 
 const LINE_GAP = 3;
-/** The width a row leaves for the scenario's own strip before places take any. */
-const STRIP_RESERVE = 100;
 /** A row of cards tucked under a full card: its header strip and the small backs. */
 const TUCKED_ROW_HEIGHT = 60;
 
@@ -411,17 +409,21 @@ export function drawLooseSchemes(
     referenceCards: ctx.referenceCards ?? [],
   });
   const across = options.across === true;
-  const rowWidth = (width: number): number => {
+  const rowRight = (rest: Rect): number => {
     const mains = 1 + model.extraMainSchemes.length;
     const sides = model.sideSchemes.length;
-    const row = extentOf(looseSchemeTiles({ ...rect, width }, { mains, sides, scale: ctx.cardScale }).slots);
-    return row.right - row.left;
+    return extentOf(looseSchemeTiles(rest, { mains, sides, scale: ctx.cardScale }).slots).right;
   };
-  rect = takeBesideSchemes(ctx, rect, model, {
+  const room = takeBesideSchemes(ctx, rect, model, {
     across,
-    reserve: across && strip.items.length > 0 ? STRIP_RESERVE : 0,
-    ...(across ? { rowWidth } : { cardsAt: schemesMirrored(ctx.standardZones) ? "end" : "start" }),
+    chips: strip.items.length > 0 ? foldedChips(strip) : 0,
+    ...(across ? { rowRight } : { cardsAt: schemesMirrored(ctx.standardZones) ? "end" : "start" }),
   });
+  rect = room.rest;
+  if (room.strip) {
+    drawSchemesIn(ctx, rect, model, options);
+    return drawScenarioStrip(ctx, room.strip, strip, true);
+  }
   if (strip.items.length === 0) return drawSchemesIn(ctx, rect, model, options);
   const grouped = groupsSchemes(ctx, rect, model, options.across === true);
   const used = grouped ? extentOf([rect]) : schemesExtent(ctx, rect, model, options.across === true);

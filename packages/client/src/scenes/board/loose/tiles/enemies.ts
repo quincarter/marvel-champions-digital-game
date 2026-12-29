@@ -7,7 +7,7 @@
  */
 
 import type { InstanceId } from "@mc/engine";
-import { withoutSchemesOwn } from "../goal-tile.js";
+import { withoutSchemesOwn } from "../beside-schemes.js";
 import { t, tPlural } from "../../../../i18n/translate.js";
 import { surface, typeRole } from "../../../../tokens.js";
 import { textStyle } from "../../../../ui/theme.js";

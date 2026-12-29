@@ -1,11 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { TABLE_LAYOUTS } from "../table-layouts/index.js";
-import { besideSchemesRoom, fitsPlaceStrip, PLACE_STRIP } from "./beside-schemes.js";
+import {
+  BESIDE_RANK,
+  besideSchemesRoom,
+  environmentsInRow,
+  fitsPlaceTile,
+  followRow,
+  WIDE_TILE,
+  type BesideItem,
+  type BesideSchemesInput,
+} from "./beside-schemes.js";
 import type { EnvironmentPanel } from "./board-model.js";
 import { formFactorFor, rectsOverlap, type Rect } from "./layout.js";
+import { schemeTiles } from "./tile-rows.js";
 
 const env = (over: Partial<EnvironmentPanel> = {}): EnvironmentPanel =>
-  ({ counters: [], attachments: [], tuckedCount: 0, ...over }) as unknown as EnvironmentPanel;
+  ({ place: "place", counters: [], attachments: [], tuckedCount: 0, ...over }) as unknown as EnvironmentPanel;
+
+const place: BesideItem = { goal: false, rank: BESIDE_RANK.other };
+const goal: BesideItem = { goal: true, rank: BESIDE_RANK.goal };
+const places = (count: number): readonly BesideItem[] => Array.from({ length: count }, () => place);
 
 const SCREENS = [
   [375, 667],
@@ -20,7 +34,7 @@ const SCREENS = [
 
 /** The schemes' place of every table that draws loose cards, at each screen and player count. */
 async function schemeZones() {
-  const zones: { name: string; rect: Rect; across: boolean }[] = [];
+  const zones: { name: string; rect: Rect; across: boolean; shares: boolean }[] = [];
   for (const entry of TABLE_LAYOUTS) {
     const layout = await entry.load();
     for (const [width, height] of SCREENS)
@@ -33,9 +47,9 @@ async function schemeZones() {
           options: { playerCount },
         });
         if (!placed.looseCards || !placed.zones.threat) continue;
-        const across = placed.schemesAcross === true;
         const name = `${entry.id} ${width}x${height} ${playerCount}p`;
-        zones.push({ name, rect: placed.zones.threat, across });
+        const across = placed.schemesAcross === true;
+        zones.push({ name, rect: placed.zones.threat, across, shares: placed.pictureTiles === true });
       }
   }
   return zones;
@@ -47,92 +61,110 @@ const inside = (inner: Rect, outer: Rect): boolean =>
   inner.x + inner.width <= outer.x + outer.width &&
   inner.y + inner.height <= outer.y + outer.height;
 
-describe("place strips beside the schemes", () => {
-  it("keeps as a card one with a goal, three counts, or cards on or under it", () => {
-    expect(fitsPlaceStrip(env())).toBe(true);
-    expect(fitsPlaceStrip(env({ goal: {} as never }))).toBe(false);
-    expect(fitsPlaceStrip(env({ counters: [{}, {}, {}] as never }))).toBe(false);
-    expect(fitsPlaceStrip(env({ attachments: [{}] as never }))).toBe(false);
-    expect(fitsPlaceStrip(env({ tuckedCount: 1 }))).toBe(false);
+const filled = (slots: readonly (Rect | null)[]): Rect[] => slots.filter((slot): slot is Rect => slot !== null);
+
+describe("wide tiles beside the schemes", () => {
+  it("takes a place, show or ship with nothing on it and no more than two counters", () => {
+    expect(fitsPlaceTile(env())).toBe(true);
+    const { place: _place, ...other } = env();
+    expect(fitsPlaceTile(other as EnvironmentPanel)).toBe(false);
+    expect(fitsPlaceTile(env({ goal: {} as never }))).toBe(false);
+    expect(fitsPlaceTile(env({ counters: [{}, {}, {}] as never }))).toBe(false);
+    expect(fitsPlaceTile(env({ attachments: [{}] as never }))).toBe(false);
+    expect(fitsPlaceTile(env({ tuckedCount: 1 }))).toBe(false);
   });
 
-  it("never lies over the schemes, leaves them readable, and gives every environment a strip or none", async () => {
+  it("splits strip, places and schemes with nothing lying over anything, at every size", async () => {
     const zones = await schemeZones();
     expect(zones.length).toBeGreaterThan(40);
-    for (const { name, rect, across } of zones)
-      for (let schemes = 1; schemes <= 4; schemes += 1)
-        for (let count = 1; count <= 3; count += 1) {
-          const at = `${name}, ${schemes} schemes, ${count} places`;
-          const sides = schemes - 1;
-          const room = besideSchemesRoom(rect, { tiles: 0, places: count }, { across, mains: 1, sides });
-          if (room.places.length === 0) {
-            expect(room.rest, at).toEqual(rect);
-            continue;
+    const mixes = [places(1), places(2), places(3), [goal, place]];
+    for (const { name, rect, across, shares } of zones)
+      for (const sides of [0, 1, 3])
+        for (const chips of [0, 1])
+          for (const items of mixes) {
+            const at = `${name}, ${sides} sides, ${chips} chips, ${items.length} items`;
+            const input = { across, shares, mains: 1, sides, chips };
+            const room = besideSchemesRoom(rect, items, input);
+            const slots = filled(room.slots);
+            if (slots.length === 0) {
+              expect(room.rest, at).toEqual(rect);
+              continue;
+            }
+            const parts = [room.rest, ...slots, ...[room.strip, room.sideRow].filter((each) => each !== null)];
+            parts.forEach((part, index) => {
+              expect(inside(part, rect), at).toBe(true);
+              for (const other of parts.slice(index + 1)) expect(rectsOverlap(part, other), at).toBe(false);
+            });
+            const hasGoal = items.some((item, index) => item.goal && room.slots[index]);
+            for (const slot of slots) {
+              expect(slot.width, at).toBeGreaterThanOrEqual(WIDE_TILE.least);
+              expect(slot.height, at).toBeGreaterThanOrEqual(hasGoal ? WIDE_TILE.goalLowest : WIDE_TILE.lowest);
+            }
+            // The main scheme's own height, after the side schemes have taken theirs.
+            const main = !shares
+              ? room.rest.height
+              : schemeTiles(room.rest, 1, room.sideRow ? 0 : sides, across).mains.slots[0]!.height;
+            expect(main, at).toBeGreaterThanOrEqual(across ? WIDE_TILE.lowest : 64);
           }
-          expect(room.places, at).toHaveLength(count);
-          expect(inside(room.rest, rect), at).toBe(true);
-          if (across) expect(room.rest.width, at).toBeGreaterThanOrEqual(130 + sides * 96);
-          else expect(room.rest.height, at).toBeGreaterThanOrEqual(64 + sides * 44);
-          room.places.forEach((slot, index) => {
-            expect(inside(slot, rect), at).toBe(true);
-            expect(slot.width, at).toBeGreaterThanOrEqual(PLACE_STRIP.least);
-            expect(slot.height, at).toBeGreaterThanOrEqual(PLACE_STRIP.lowest);
-            expect(rectsOverlap(slot, room.rest), at).toBe(false);
-            for (const other of room.places.slice(index + 1)) expect(rectsOverlap(slot, other), at).toBe(false);
-          });
+  });
+
+  it("has room for one and two places beside a lone main scheme at every size, with the scenario's strip too", async () => {
+    for (const { name, rect, across, shares } of await schemeZones())
+      for (const count of [1, 2])
+        for (const chips of [0, 1]) {
+          // On the lowest of these the scenario's strip and two tiles cannot both have a place under the schemes.
+          if (!across && chips > 0 && count > 1) continue;
+          const input = { across, shares, mains: 1, sides: 0, chips };
+          const room = besideSchemesRoom(rect, places(count), input);
+          expect(filled(room.slots), `${name}, ${count}, ${chips}`).toHaveLength(count);
         }
   });
 
-  it("has room for one and two places beside a lone main scheme at every screen and player count", async () => {
-    for (const { name, rect, across } of await schemeZones())
-      for (const count of [1, 2])
-        expect(
-          besideSchemesRoom(rect, { tiles: 0, places: count }, { across, mains: 1, sides: 0 }).places,
-          `${name}, ${count}`,
-        ).toHaveLength(count);
-  });
-
-  it("stands the strips right after a row's schemes, the two centred, as tall as they are", () => {
-    const area = { x: 100, y: 50, width: 800, height: 100 };
-    const room = besideSchemesRoom(
-      area,
-      { tiles: 0, places: 1 },
-      { across: true, mains: 1, sides: 0, rowWidth: () => 300 },
-    );
-    const [slot] = room.places;
-    expect(slot!.height).toBe(area.height);
-    expect(slot!.x).toBe(room.rest.x + room.rest.width + 6);
-    expect(room.rest.x - area.x).toBeCloseTo(area.x + area.width - (slot!.x + slot!.width), -1);
-  });
-
-  it("lies under a column of whole cards at the side they stand, about a card wide", () => {
-    const area = { x: 100, y: 50, width: 600, height: 300 };
-    for (const cardsAt of ["start", "end"] as const) {
-      const input = { across: false, mains: 1, sides: 0, cardsAt };
-      const [slot] = besideSchemesRoom(area, { tiles: 0, places: 1 }, input).places;
-      expect(slot!.width).toBe(260);
-      expect(cardsAt === "start" ? slot!.x : slot!.x + slot!.width).toBe(cardsAt === "start" ? 100 : 700);
+  it("keeps a place's zone when a side scheme comes out on a table of tiles", async () => {
+    for (const { name, rect, across, shares } of await schemeZones()) {
+      if (!shares) continue;
+      for (const chips of [0, 1]) {
+        const slot = (sides: number) =>
+          besideSchemesRoom(rect, places(1), { across, shares, mains: 1, sides, chips }).slots[0];
+        const lone = slot(0);
+        for (const sides of [1, 3]) {
+          const at = `${name}, ${sides} sides, ${chips} chips`;
+          expect(slot(sides), at).not.toBeNull();
+          if (across) expect(slot(sides)!.height, at).toBe(lone!.height);
+          else expect(slot(sides)!.y + slot(sides)!.height, at).toBe(lone!.y + lone!.height);
+        }
+      }
     }
   });
 
-  it("stands a narrow strip tall enough for two rows of plates, where the schemes can spare it", () => {
-    const input = { across: false, mains: 1, sides: 0, cardsAt: "start" as const };
-    const heightIn = (height: number) =>
-      besideSchemesRoom({ x: 0, y: 0, width: 210, height }, { tiles: 0, places: 2 }, input).places[0]?.height;
-    expect(heightIn(180)).toBe(58);
-    expect(heightIn(120)).toBe(46);
+  it("gives what room there is to the most important first", () => {
+    const area = { x: 0, y: 0, width: 190, height: 70 };
+    const input: BesideSchemesInput = { across: true, mains: 1, sides: 0 };
+    const now: BesideItem = { goal: false, rank: BESIDE_RANK.now };
+    const room = besideSchemesRoom(area, [place, place, now], input);
+    expect(room.slots.map((slot) => slot !== null)).toEqual([false, false, true]);
   });
 
-  it("gives the goal tiles their own room where the places have none", () => {
-    const low = { x: 0, y: 0, width: 600, height: 300 };
-    const room = besideSchemesRoom(
-      { ...low, width: 250, height: 190 },
-      { tiles: 1, places: 3 },
-      { across: false, mains: 1, sides: 0 },
-    );
-    expect(room.places).toHaveLength(0);
-    expect(room.tiles).toHaveLength(1);
-    const both = besideSchemesRoom(low, { tiles: 1, places: 1 }, { across: false, mains: 1, sides: 0 });
-    expect([both.tiles.length, both.places.length]).toEqual([1, 1]);
+  it("never makes a goal tile lower than its count needs", () => {
+    const column = { x: 0, y: 0, width: 300, height: 120 };
+    const input: BesideSchemesInput = { across: false, shares: true, mains: 1, sides: 0 };
+    expect(besideSchemesRoom(column, [place], input).slots[0]!.height).toBe(46);
+    // The goal has no room, and the place takes what it can.
+    const [tile, strip] = besideSchemesRoom(column, [goal, place], input).slots;
+    expect(tile).toBeNull();
+    expect(strip!.height).toBe(46);
+  });
+
+  it("moves a row's tiles up to where its schemes end", () => {
+    const slots = [{ x: 500, y: 0, width: 100, height: 60 }, null];
+    expect(followRow(slots, 400)[0]!.x).toBe(406);
+    expect(followRow(slots, 494)[0]!.x).toBe(500);
+  });
+
+  it("leaves in the villain's row what the schemes do not take", () => {
+    const content = { environments: 3, mains: 1, sides: 0, beside: places(2) };
+    const look = { across: true };
+    expect(environmentsInRow(content, { x: 0, y: 0, width: 900, height: 100 }, look)).toBe(1);
+    expect(environmentsInRow(content, { x: 0, y: 0, width: 150, height: 100 }, look)).toBe(3);
   });
 });

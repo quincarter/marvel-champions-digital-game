@@ -84,6 +84,7 @@ import { artFor, CARD_BACKS, type ArtSource, type CardBack, type CardFace, type 
 import { gameEncounterSetName } from "../content/game-deps.js";
 import { gameDeps } from "../content/game-deps.js";
 import { breakPointOf } from "./break-point.js";
+import { PLACE_TRAITS, REPLACING_PLACES } from "./loose-kind-table.js";
 import { statStarsOf } from "./stat-stars.js";
 import { encounterRunsOut, playerDeckRunsOut } from "./pile-run-out.js";
 import { removalCostOf, removalCostText, type RemovalCost } from "./attachment-removal-cost.js";
@@ -703,6 +704,11 @@ export interface EnvironmentPanel {
     readonly danger?: true;
   }[];
   readonly art: ArtSource | null;
+  /**
+   * A place, show or ship by its own card data: it lies beside the schemes. `location` for one whose card says
+   * Location, which the table says where nothing else says where it stands.
+   */
+  readonly place?: "place" | "location";
   /** What its own text counts toward (`environment-goal.ts`); absent for one that waits for nothing. */
   readonly goal?: EnvironmentGoal;
   /**
@@ -2441,6 +2447,15 @@ function neutralCard(state: GameState, id: InstanceId, deps: EngineDeps): Scenar
   return null;
 }
 
+function placeKindOf(state: GameState, id: InstanceId, deps: EngineDeps): Pick<EnvironmentPanel, "place"> {
+  const traits = traitsOf(state, id, deps).map((trait) => trait.toUpperCase() as string);
+  if (traits.includes("LOCATION")) return { place: "location" };
+  const card = cardOf(state, id);
+  return traits.some((trait) => PLACE_TRAITS.has(trait)) || (card && REPLACING_PLACES.has(card.id))
+    ? { place: "place" }
+    : {};
+}
+
 export function environmentPanel(state: GameState, id: InstanceId, deps: EngineDeps): EnvironmentPanel {
   const card = cardOf(state, id);
   const instance = getInstance(state, id);
@@ -2491,6 +2506,7 @@ export function environmentPanel(state: GameState, id: InstanceId, deps: EngineD
     subtitle: goalNote ?? t("board.subtitle.environment"),
     counters,
     art: artFor(card, faceOf(state, id)),
+    ...placeKindOf(state, id, deps),
     ...(reached ? { goal: reached } : {}),
     damage,
     tucked,

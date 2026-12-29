@@ -29,7 +29,7 @@ import {
   type AttachedBlock,
 } from "../../../view/villain-row.js";
 import { drawBesideGroups, drawCardGroup, drawHeld, drawLoneCard, underHeading } from "./card-group.js";
-import { withoutSchemesOwn } from "./goal-tile.js";
+import { withoutSchemesOwn } from "./beside-schemes.js";
 import { attachmentItem, heldBy, minionItem } from "./group-items.js";
 import { drawCardMarks } from "./marks.js";
 import { withoutCaptivesShown } from "../../../view/loose-captives.js";

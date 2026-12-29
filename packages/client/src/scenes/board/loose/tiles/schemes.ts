@@ -15,14 +15,14 @@ import {
   type GroupShape,
 } from "../../../../view/card-group.js";
 import type { Rect } from "../../../../view/layout.js";
-import { stripItems } from "../../../../view/loose-strip-items.js";
+import { foldedChips, stripItems } from "../../../../view/loose-strip-items.js";
 import { placeStrip, stripAtEnd } from "../../../../view/scenario-strip.js";
 import { schemeTiles } from "../../../../view/tile-rows.js";
 import type { BoardDrawContext } from "../../context.js";
 import { drawBesideGroups, drawCardGroup } from "../card-group.js";
-import { takeBesideSchemes } from "../goal-tile.js";
+import { takeBesideSchemes } from "../beside-schemes.js";
 import { schemeHolders, schemeItem } from "../group-items.js";
-import { drawScenarioStrip, foldedChips } from "../scenario-strip.js";
+import { drawScenarioStrip } from "../scenario-strip.js";
 import { paintSchemeTile, paintWholeScheme } from "../scheme-tile.js";
 import { HEADING } from "../stacks.js";
 
@@ -36,13 +36,19 @@ export function drawTileSchemes(
     evidence: ctx.tableMarks?.evidence ?? null,
     referenceCards: ctx.referenceCards ?? [],
   });
-  // In a row the scenario's own strip has the very end, and places stand between it and the schemes.
-  if (across && strip.items.length > 0) {
-    const place = stripAtEnd(rect, foldedChips(strip));
-    drawTiles(ctx, takeBesideSchemes(ctx, place.schemes, model, { across }), model, across);
+  const chips = strip.items.length > 0 ? foldedChips(strip) : 0;
+  const room = takeBesideSchemes(ctx, rect, model, { across, chips, shares: true });
+  if (room.strip) {
+    drawTiles(ctx, room.rest, model, across, room.sideRow);
+    return drawScenarioStrip(ctx, room.strip, strip, true);
+  }
+  if (room.sideRow) return drawTiles(ctx, room.rest, model, across, room.sideRow);
+  rect = room.rest;
+  if (across && chips > 0) {
+    const place = stripAtEnd(rect, chips);
+    drawTiles(ctx, place.schemes, model, across);
     return drawScenarioStrip(ctx, place.strip, strip, true);
   }
-  rect = takeBesideSchemes(ctx, rect, model, { across });
   if (strip.items.length === 0) return drawTiles(ctx, rect, model, across);
   const all = { left: rect.x, right: rect.x + rect.width, bottom: rect.y + rect.height };
   const inner = rect.x + rect.width / 2 <= ctx.scene.scale.gameSize.width / 2 ? "right" : "left";
@@ -55,11 +61,18 @@ export function drawTileSchemes(
  * The side schemes as a group (`../card-group.ts`) beside or under the main scheme: a stack once they do not all stand
  * side by side, fanned in the table's opened row while it is out.
  */
-function drawTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): void {
+function drawTiles(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  model: BoardModel,
+  across: boolean,
+  /** Where the side schemes go instead, beside the wide tiles under the main scheme. */
+  sideRow: Rect | null = null,
+): void {
   const mains = [model.mainScheme, ...model.extraMainSchemes];
   const sides = model.sideSchemes;
   const out = ctx.opened?.group === "schemes" ? ctx.opened.rect : null;
-  const layout = schemeTiles(rect, mains.length, out ? 0 : sides.length, across);
+  const layout = schemeTiles(rect, mains.length, out || sideRow ? 0 : sides.length, across);
   const together = out ? undefined : layout.together;
   mains.forEach((scheme, index) => {
     const slot = (together ?? layout.mains).slots[index]!;
@@ -72,8 +85,8 @@ function drawTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across:
   if (sides.length === 0) return;
   const holders = schemeHolders(ctx, sides);
   ctx.stacks.holderAnswers("schemes", holders);
-  let area = layout.sideArea;
-  if (together) {
+  let area = sideRow ?? layout.sideArea;
+  if (together && !sideRow) {
     const after = together.slots[mains.length - 1]!;
     const x = after.x + after.width + GROUP_GAP;
     area = { x, y: rect.y, width: rect.x + rect.width - x, height: rect.height };
