@@ -5,7 +5,8 @@
  */
 
 import type Phaser from "phaser";
-import { accent, signal, surface, typeRole } from "../../tokens.js";
+import { surface, typeRole } from "../../tokens.js";
+import { paintYellowBox, YELLOW_TINT } from "../yellow-box.js";
 import { textStyle } from "../../ui/theme.js";
 import { onTap } from "../../ui/tap.js";
 import { addPressShield } from "../../ui/press-shield.js";
@@ -125,13 +126,13 @@ const TITLE_SHRINK = 0.8;
 const outlined = (): Pick<McButtonOptions, "kind" | "type" | "tint"> => ({
   kind: "secondary",
   type: typeRole.label,
-  tint: { fill: signal.caution.hex, ink: surface.ink.hex },
+  tint: YELLOW_TINT.outlined,
 });
 
 const filled = (): Pick<McButtonOptions, "kind" | "type" | "tint"> => ({
   kind: "primary",
   type: typeRole.label,
-  tint: { fill: accent.heroRed.hex, ink: surface.paper.hex },
+  tint: YELLOW_TINT.filled,
 });
 
 const buttonWidth = (button: BoxButton & { readonly width?: number }): number =>
@@ -312,8 +313,7 @@ export function drawPromptBox(ctx: BoardDrawContext, whole: PromptRect, prompt: 
   const { title, asked, lines, layout } = placed;
 
   const rect: Rect = { ...layout.rect, width: layout.rect.width + besideWords };
-  ground.fillStyle(signal.caution.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
-  ground.lineStyle(2, inkHex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
+  paintYellowBox(ground, rect);
   shield.setPosition(rect.x, rect.y).setSize(rect.width, rect.height);
   shield.input?.hitArea.setSize(rect.width, rect.height);
   ctx.frame.promptBox = rect;
