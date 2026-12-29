@@ -335,10 +335,13 @@ export function drawAttachedCard(
   const dim = dimAlpha(controller.selection, id) * (attachment.dormant ? ink.secondary : 1);
   ctx.frame.hitRects.set(id, rect);
   // A strip over the card's foot covers the picture's damage tag, so the strip says it and the picture goes untagged.
-  // With the Labels on cards setting off, the card's own printing says its name and how to remove it.
-  const said = ctx.cardLabels
-    ? chipText(ctx, attachment)
-    : [isOwed(ctx, attachment) ? t("attached.owed") : null, attachmentLiveText(attachment)].filter(Boolean).join(" · ");
+  // With the Labels on cards setting off, the card's own printing says its name and how to remove it, if there is a picture.
+  const said =
+    ctx.cardLabels || !hasPicture(ctx, attachment)
+      ? chipText(ctx, attachment)
+      : [isOwed(ctx, attachment) ? t("attached.owed") : null, attachmentLiveText(attachment)]
+          .filter(Boolean)
+          .join(" · ");
   const words = [isUsable(ctx, attachment) ? "▶" : null, said].filter(Boolean).join(" ");
   const wordy = needsWords(ctx, attachment) && words !== "";
   const covered = wordy || attachment.tuckedCount > 0;

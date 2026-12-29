@@ -6588,7 +6588,9 @@ export class BoardScene extends Phaser.Scene {
         focus.kind === "scenarioArea" ||
         focus.kind === "strip" ||
         (focus.kind === "discard" && layout.zones.myPiles !== null));
-    if (focus.kind !== "card" && !pile) return;
+    // The play area's own controls lie in it, on every table.
+    const inPlayArea = focus.kind === "playAreaHint" || focus.kind === "playAreaSort";
+    if (focus.kind !== "card" && !pile && !inPlayArea) return;
     const rect = this.#frame.focusRects.get(focusKey(focus));
     if (!rect) return;
     if (focus.kind === "card" ? !this.#hiddenByScroll(focus.instanceId, rect) : fullyInWindow(rect, layout.tableWindow))

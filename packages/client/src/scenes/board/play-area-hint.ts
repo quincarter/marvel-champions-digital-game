@@ -25,7 +25,8 @@ export function drawPlayAreaHint(ctx: BoardDrawContext, room: Rect, colour: numb
   if (!ctx.playAreaHint || appSession().store.state.peekSeat !== null) return;
   const { scene, hidePlayAreaHint: hide } = ctx;
   const middle = room.y + room.height / 2;
-  const cross = hide && room.width >= CROSS_FROM ? CROSS + GAP : 0;
+  // Its room is kept while setup shows the text with no ×, so the words stay put as the game begins.
+  const cross = room.width >= CROSS_FROM ? CROSS + GAP : 0;
   const hint = scene.add
     .text(room.x + (room.width - cross) / 2, middle, t("board.playArea.empty"), {
       ...textStyle(typeRole.body, colour, ink.meta),
