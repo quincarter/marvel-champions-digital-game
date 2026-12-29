@@ -141,3 +141,32 @@ test("a stack fanned out stays against his side, its heading and Close over it, 
   expect(await span()).toEqual(closed);
   expect(errors).toEqual([]);
 });
+
+for (const [name, size, settings] of [
+  ["the Tablet density", { width: 1440, height: 900 }, { tableDensity: "tablet" }],
+  ["Couch mode in a low window", { width: 1440, height: 900 }, { couchMode: "175%" }],
+] as const)
+  test(`${name} has his cards at his side too`, async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize(size);
+    await keepLayout(page);
+    await page.addInitScript((own) => {
+      const kept = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as object;
+      localStorage.setItem("mc-settings", JSON.stringify({ ...kept, ...own }));
+    }, settings);
+    await openApp(page, "screen=board&unlock=all&fixture=zola-full", { landing: "Board" });
+    await settle(page);
+    const minions = await gameFacts<string[]>(
+      page,
+      "(s) => s.game.players[0].playArea.filter((i) => s.game.cardPool[s.game.instances[i].cardId].type === 'minion')",
+    );
+    const row = await rectOf(page, "enemies");
+    const piles = await rectOf(page, "encounter");
+    const face = await rectOf(page, "villain");
+    expect(piles.x).toBeGreaterThanOrEqual(row.x + row.width);
+    expect(piles.x + piles.width).toBeLessThanOrEqual(face.x + 8);
+    const rects = await Promise.all(minions.map((id) => cardRect(page, id)));
+    for (const rect of rects) expect(rect.x + rect.width).toBeLessThanOrEqual(piles.x);
+    expect(errors).toEqual([]);
+  });

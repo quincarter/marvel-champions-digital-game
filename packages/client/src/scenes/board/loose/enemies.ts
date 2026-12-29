@@ -200,6 +200,13 @@ interface AttachedFan {
   readonly tileOf?: (chip: CharacterPanel["attachments"][number]) => GroupItem["tile"];
 }
 
+/** How far from the left of `area` the fan of `count` attached cards starts when it lies at the right end. */
+export function fanAtEndBy(area: Rect, count: number): number {
+  const fan = cardsPlace(area);
+  const lie = layGroup(fan, { ...ATTACHED_SHAPE, count, front: 0, opened: true });
+  return Math.max(0, groupSpan(groupAtEnd(lie, fan)).left - area.x);
+}
+
 /** What is attached to `host`, fanned out in `area`. */
 export function drawAttachedFan(
   ctx: BoardDrawContext,
@@ -245,12 +252,8 @@ function drawGroupedMinions(ctx: BoardDrawContext, area: Rect, model: BoardModel
     const right = own.x + own.width;
     const x = own.x + width + 10;
     const area = { ...own, x, width: right - x };
-    const count = host.attachments.length;
-    const fan = cardsPlace(area);
-    const shift = atEnd
-      ? groupSpan(groupAtEnd(layGroup(fan, { ...ATTACHED_SHAPE, count, front: 0, opened: true }), fan)).left - x
-      : 0;
-    const card = { x: own.x + Math.max(0, shift), y: cards.y + 6, width, height: width / CARD_ASPECT };
+    const shift = atEnd ? fanAtEndBy(area, host.attachments.length) : 0;
+    const card = { x: own.x + shift, y: cards.y + 6, width, height: width / CARD_ASPECT };
     drawAttachedFan(ctx, area, host, { over: { ...own, x: card.x, width: right - card.x }, atEnd });
     drawLoneCard(ctx, minionItem(ctx, host, { bare: true }), card);
   }

@@ -19,7 +19,14 @@ import { CARD_ASPECT, rectsOverlap, type Rect } from "../../../../view/layout.js
 import { hostOfGroup } from "../../../../view/stack-state.js";
 import { attachmentPanel, environmentPanel, type TilePanel } from "../../../../view/tile-panels.js";
 import { villainLead } from "../../../../view/tile-plates.js";
-import { closedExtras, villainExtras, type ExtraGroup, type ExtraPlace } from "../../../../view/villain-extras.js";
+import { villainAtEnd } from "../../../../view/loose-enemies.js";
+import {
+  closedExtras,
+  extrasAtEnd,
+  villainExtras,
+  type ExtraGroup,
+  type ExtraPlace,
+} from "../../../../view/villain-extras.js";
 import { isOwed } from "../../character-panel.js";
 import { ATTACHED_READ, MINION_READ, smallMinionsLie } from "../../../../view/villain-row.js";
 import type { BoardDrawContext } from "../../context.js";
@@ -28,7 +35,7 @@ import { openTuckedCards } from "../../tucked-row.js";
 import type { VillainSpot } from "../../zone-drawers.js";
 import { drawDefeatedVillain } from "../../zones.js";
 import { drawCardGroup, drawLoneCard, type GroupItem } from "../card-group.js";
-import { attackOf, drawAttachedFan } from "../enemies.js";
+import { attackOf, drawAttachedFan, fanAtEndBy } from "../enemies.js";
 import { attachmentItem, minionItem } from "../group-items.js";
 import { paintStrip } from "../stacks.js";
 import { drawPictureTile, type PictureTileOptions } from "./picture-tile.js";
@@ -99,16 +106,21 @@ export function drawTileEnemies(
     },
   );
   const chips = model.villain?.attachments ?? [];
-  const { minions: field, others: beside } = apartFromMinions(rect, layout.enemies, places);
+  const atEnd = villainAtEnd(ctx.standardZones, villainAside);
+  const parted = apartFromMinions(rect, layout.enemies, places);
+  const beside = atEnd ? extrasAtEnd(rect, parted.others) : parted.others;
+  const field = atEnd
+    ? { ...parted.minions, x: rect.x * 2 + rect.width - parted.minions.x - parted.minions.width }
+    : parted.minions;
   // One that is out lies in the table's opened row, not where it came from.
   const fanned = ctx.opened?.group === "attached" || ctx.opened?.group === "environments" ? ctx.opened.group : null;
   for (const { group, first, count, rect: at } of closedExtras(beside, attached.length, fanned))
-    drawExtras(ctx, at, group, extras.slice(first, first + count), chips);
+    drawExtras(ctx, at, group, extras.slice(first, first + count), chips, atEnd);
   if (ctx.opened && fanned) {
     const own = fanned === "attached" ? extras.slice(0, attached.length) : extras.slice(attached.length);
-    drawExtras(ctx, ctx.opened.rect, fanned, own, chips);
+    drawExtras(ctx, ctx.opened.rect, fanned, own, chips, atEnd);
   }
-  drawEnemyGroup(ctx, field, model, enemies);
+  drawEnemyGroup(ctx, field, model, enemies, atEnd);
 }
 
 /** The most of the field the villain's other cards take under the minions, where no column beside them holds them. */
@@ -145,6 +157,8 @@ function drawExtras(
   cards: readonly Entry[],
   /** What is attached to the villain: opened, each shows its whole card. */
   chips: CharacterPanel["attachments"],
+  /** `GroupPlace.atEnd`. */
+  atEnd: boolean,
 ): void {
   const out = ctx.opened?.group === group;
   if (cards.length === 1 && !out) return cards[0]!.paint(ctx, rect);
@@ -182,6 +196,7 @@ function drawExtras(
     numbered: false,
     readable: ATTACHED_READ,
     broad: true,
+    atEnd,
     // The words read upward only where the place is too low for them over the cards.
     heading: { words, ...(!out && headingBeside(rect) ? { beside: true } : {}) },
     sheet: () => openTuckedCards(ctx, ids, t("board.tile.villainCardsTitle")),
@@ -208,10 +223,16 @@ function drawExtras(
  * The minions and other villains as one group. The minion whose attachments are out stands with them in the table's
  * opened row, and the others keep together where they lie.
  */
-function drawEnemyGroup(ctx: BoardDrawContext, area: Rect, model: BoardModel, enemies: readonly Entry[]): void {
+function drawEnemyGroup(
+  ctx: BoardDrawContext,
+  area: Rect,
+  model: BoardModel,
+  enemies: readonly Entry[],
+  atEnd: boolean,
+): void {
   const host = model.minions.find((minion) => minion.instanceId === hostOfGroup(ctx.stacks.opened));
   const row = ctx.opened?.rect ?? null;
-  if (host && row) drawHostOut(ctx, row, host);
+  if (host && row) drawHostOut(ctx, row, host, atEnd);
   const others = enemies.filter((entry) => entry.id !== host?.instanceId);
   if (others.length === 0) return;
   const minions = model.minions.filter((minion) => minion !== host);
@@ -237,6 +258,7 @@ function drawEnemyGroup(ctx: BoardDrawContext, area: Rect, model: BoardModel, en
     numbered: true,
     readable: MINION_READ,
     broad: true,
+    atEnd,
     inSight: true,
     stacked: choice === "stack",
     heading: {
@@ -254,17 +276,19 @@ function drawEnemyGroup(ctx: BoardDrawContext, area: Rect, model: BoardModel, en
 }
 
 /** `host` at the left of the opened row, and what is attached to it fanned beside it. */
-function drawHostOut(ctx: BoardDrawContext, row: Rect, host: CharacterPanel): void {
+function drawHostOut(ctx: BoardDrawContext, row: Rect, host: CharacterPanel, atEnd: boolean): void {
   const places = hostOutPlaces(row, host.attachments.length);
+  const shift = atEnd ? fanAtEndBy(places.attached, host.attachments.length) : 0;
+  const own = { ...places.host, x: places.host.x + shift };
   // The heading and its Close keep the row's whole width.
   const tileOf = (chip: CharacterPanel["attachments"][number]): GroupItem["tile"] => {
     const { panel, lead, losing } = attachmentPanel(chip, isOwed(ctx, chip));
     return (rowCtx, at) =>
       drawPictureTile(rowCtx, at, panel, { lead, ...(losing ? { losing } : {}), host: host.instanceId });
   };
-  drawAttachedFan(ctx, places.attached, host, { over: row, tileOf });
+  drawAttachedFan(ctx, places.attached, host, { over: row, tileOf, atEnd });
   const item = minionItem(ctx, host, { bare: true });
-  if (places.look === "whole") return drawLoneCard(ctx, item, places.host);
+  if (places.look === "whole") return drawLoneCard(ctx, item, own);
   const alone = { ...host, attachments: [] };
-  drawLoneCard(ctx, { ...item, whole: (at, rect) => drawPictureTile(at, rect, alone, {}) }, places.host);
+  drawLoneCard(ctx, { ...item, whole: (at, rect) => drawPictureTile(at, rect, alone, {}) }, own);
 }

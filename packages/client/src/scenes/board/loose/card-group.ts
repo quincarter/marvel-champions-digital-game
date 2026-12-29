@@ -22,6 +22,7 @@ import {
   drawOrder,
   groupAtEnd,
   groupPress,
+  groupSpan,
   HEADING_BESIDE,
   headingAtEnd,
   headingOverPress,
@@ -146,8 +147,10 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
       stacks.keepsFront("villain", ids[front]!, front);
   }
   const ahead = { ...place, group: groupAt(front) };
-  if (beside) drawHeadingBeside(ctx, { ...place.area, width: HEADING_BESIDE }, ahead);
-  else {
+  if (beside) {
+    const x = place.atEnd ? groupSpan(lie).left - (area.x - place.area.x) : place.area.x;
+    drawHeadingBeside(ctx, { ...place.area, x: Math.max(place.area.x, x), width: HEADING_BESIDE }, ahead);
+  } else {
     const over =
       place.heading.over ??
       (place.atEnd ? headingAtEnd(place.area, lie, headingWants(ctx, ahead, opened)) : place.area);

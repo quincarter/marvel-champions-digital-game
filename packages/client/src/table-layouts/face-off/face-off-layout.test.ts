@@ -17,6 +17,7 @@ import {
   type Rect,
 } from "../../view/layout.js";
 import { looseEnemiesLayout, villainAtEnd } from "../../view/loose-enemies.js";
+import { holdTableDensity } from "../../view/table-density.js";
 import { minionsLie } from "../../view/villain-row.js";
 import { VILLAIN_SHORT_TABLE_DOCK } from "../../view/loose-villain-panel-layout.js";
 import { LOOSE_PLAY_FLOOR } from "../../view/loose-play-area.js";
@@ -239,8 +240,30 @@ describe("the villain's cards", () => {
     }
   });
 
+  it("lie there in a low window and at the Tablet density", () => {
+    const low = screen(960, 540);
+    try {
+      for (const [viewport, density] of [
+        [low, "desktop"],
+        [SCREENS.desktop, "tablet"],
+        [SCREENS["small sideways tablet"], "tablet"],
+        [screen(3440, 1440), "tablet"],
+      ] as const) {
+        holdTableDensity(density);
+        for (const playerCount of [1, 4]) {
+          const { zones, sides } = boardLayout(viewport, { playerCount });
+          expect(atEnd(viewport, { playerCount })).toBe(true);
+          expect(zones.encounter!.x + zones.encounter!.width).toBeLessThanOrEqual(sides!.villain.rect.x);
+          expect(zones.enemies!.x).toBe(zones.playArea!.x);
+        }
+      }
+    } finally {
+      holdTableDensity("desktop");
+    }
+  });
+
   it("keep their place on an upright tablet and on a phone", () => {
-    for (const viewport of [SCREENS["upright tablet"], screen(412, 924), screen(924, 412), screen(960, 540)])
+    for (const viewport of [SCREENS["upright tablet"], screen(412, 924), screen(924, 412), screen(667, 375)])
       expect(atEnd(viewport, { playerCount: 1 })).toBe(false);
   });
 });

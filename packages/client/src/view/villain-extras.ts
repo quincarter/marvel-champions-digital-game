@@ -48,6 +48,19 @@ export function closedExtras(
   });
 }
 
+/**
+ * `places` at the other end of `row`: each group takes the slots opposite its own, and still reads from the left. What is
+ * attached to the villain is then the outermost.
+ */
+export function extrasAtEnd(row: Rect, places: readonly ExtraPlace[]): readonly ExtraPlace[] {
+  const slots = places.map(({ rect }) => ({ ...rect, x: row.x * 2 + row.width - rect.x - rect.width }));
+  return places.map((place, index) => {
+    const own = slots.filter((_slot, at) => places[at]!.group === place.group);
+    const nth = places.slice(0, index).filter((one) => one.group === place.group).length;
+    return { ...place, rect: own.sort((a, b) => a.y - b.y || a.x - b.x)[nth]! };
+  });
+}
+
 export function villainExtras(
   rect: Rect,
   enemies: number,
