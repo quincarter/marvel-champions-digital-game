@@ -17,7 +17,7 @@ import type { ChoiceSourcePanel } from "../view/choice-source-panel.js";
 import type { Rect } from "../view/layout.js";
 import { instructionHeaderName } from "../view/choice-source.js";
 import { setupCallCopyFor } from "../campaign/story.js";
-import { askingText, COMPACT_SOURCE_HEIGHT } from "../view/choice-compact.js";
+import { cardWords, COMPACT_SOURCE_HEIGHT } from "../view/choice-compact.js";
 import { sourceStripPlacement, type SourcePanelPlacement } from "../view/choice-source-panel-layout.js";
 import { RULES_TEXT_TABLE_LINES, ink, surface, typeRole, type TypeSpec } from "../tokens.js";
 import { noteHoverCard, noteHoverCardId } from "./card-hover-preview.js";
@@ -216,7 +216,7 @@ export function drawSourceCardLine(
   const twoLines = probe.setText("Ag\nAg").height;
   const step = twoLines - oneLine;
   const maxLines = Math.max(1, 1 + Math.floor((rect.y + rect.height - 3 - top - oneLine) / step));
-  const words = askingText(panel.rulesText, maxLines, (text) => probe.getWrappedText(text).length, actionStem);
+  const words = cardWords(panel.rulesText, maxLines, (text) => probe.getWrappedText(text).length, actionStem);
   probe.destroy();
   scene.add
     .text(column.x, top, words, textStyle(typeRole.body, surface.ink.hex, ink.secondary))

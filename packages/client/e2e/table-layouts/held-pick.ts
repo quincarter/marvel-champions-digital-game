@@ -6,7 +6,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { clickText, focusRect, hasText, settle, trackPageErrors, waitFor } from "../helpers.js";
 import { installPad, PAD, padTap, padWake } from "../pad-e2e-helpers.js";
-import { gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
+import { findVisibleText, gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
 import { cardRect, centre, expectOnScreen, finger } from "./shared.js";
 
 /** A layout's way of opening the app, and its own name for the screenshots. */
@@ -90,6 +90,8 @@ function cardsAt(layout: Layout, { width, height }: { width: number; height: num
     const { hand, offered } = await heldUp(page);
     const other = hand.find((id) => !offered.includes(id))!;
     expect(await hasText(page, "CAN'T PICK"), "why it cannot be picked, in words").toBe(true);
+    // What the pick is for, in the card's own words; a phone held sideways may have no room for them.
+    if (height > 500) expect(await hasText(page, "attach 1 event"), "the asking card's text").toBe(true);
     expect(await focusRect(page, "handBack"), "the way back, where the engine allows it").not.toBeNull();
     expect(await stop(page, "confirm"), "the commit button waits for a pick").toBeNull();
     expect(await hasText(page, "1 more to pick"), "what is missing").toBe(true);
@@ -141,6 +143,7 @@ function costAt(layout: Layout, { width, height }: { width: number; height: numb
 }
 
 const CARDS_OF = { research: 1, meditate: 1, bunker: 2 } as const;
+const CARD_WORDS = { research: "Choose and discard 1 card", meditate: "discard 1 card", bunker: "from their hand" };
 
 /** An effect's own discard: titled and buttoned as a discard, and sent only once all it takes are picked. */
 function discardAt(layout: Layout, pick: keyof typeof CARDS_OF, { width, height }: { width: number; height: number }) {
@@ -152,7 +155,9 @@ function discardAt(layout: Layout, pick: keyof typeof CARDS_OF, { width, height 
     await open(page, pick);
     const count = CARDS_OF[pick];
     const { hand } = await heldUp(page);
-    expect(await hasText(page, "from your hand"), "titled as a discard").toBe(true);
+    expect(await hasText(page, "to discard"), "titled as a discard").toBe(true);
+    // The card's own words beside its picture, the part that asks; a phone held sideways has no room for them.
+    if (height > 500) expect(await hasText(page, CARD_WORDS[pick]), "the asking card's text").toBe(true);
     expect(await stop(page, "decline"), "some must go").toBeNull();
     await shot(page, layout.name, pick);
     for (let at = 0; at < count; at++) {
@@ -286,6 +291,37 @@ export function heldPickTests(layout: Layout): void {
   discardAt(layout, "bunker", { width: 768, height: 1024 });
   peekAt(layout, { width: 768, height: 1024 });
   peekAt(layout, { width: 1024, height: 768 });
+
+  test.describe("a large tablet by touch", () => {
+    test.use({ hasTouch: true, viewport: { width: 1366, height: 1024 } });
+
+    test("looks past the held row with Peek and comes back with its pick", async ({ page }) => {
+      test.setTimeout(150_000);
+      const errors = trackPageErrors(page);
+      await layout.keep(page);
+      await open(page, "cost");
+      const hand = await handOf(page);
+      const tap = async (rect: Rect) => {
+        const at = centre(rect);
+        await page.touchscreen.tap(at.x, at.y);
+        await ready(page);
+      };
+      const card = await cardRect(page, hand[0]!);
+      await tap({ ...card, height: (card.height * 2) / 3 });
+      expect(await picked(page)).toEqual([hand[0]]);
+      const [peek] = await findVisibleText(page, "Peek");
+      expect(peek, "Peek is offered to a touch screen at this width").toBeDefined();
+      // A found word's x and y are its middle.
+      await tap({ x: peek!.x, y: peek!.y, width: 0, height: 0 });
+      await waitFor(async () => (await stop(page, "peek-back")) !== null, "the peek banner");
+      await shot(page, layout.name, "peek");
+      expect(await pending(page), "peeking answers nothing").toBe("chooseCostCards");
+      await tap((await stop(page, "peek-back"))!);
+      await waitFor(async () => (await stop(page, "confirm")) !== null, "the question back");
+      expect(await picked(page)).toEqual([hand[0]]);
+      expect(errors).toEqual([]);
+    });
+  });
 
   test("the asking identity is shown large on the side that asks", async ({ page }) => {
     test.setTimeout(150_000);

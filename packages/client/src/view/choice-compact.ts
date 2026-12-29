@@ -125,3 +125,22 @@ export function firstThatFits(
   const index = variants.findIndex((text) => heightOf(text) <= room);
   return index < 0 ? null : index;
 }
+
+/**
+ * `askingText` as it is drawn in `maxLines` lines: a text that still runs over is cut at a whole word and ends in an
+ * ellipsis, so it is never read as the end of the sentence.
+ */
+export function cardWords(
+  rulesText: string,
+  maxLines: number,
+  linesOf: (text: string) => number,
+  actionStem: string | null,
+): string {
+  const words = askingText(rulesText, maxLines, linesOf, actionStem);
+  if (linesOf(words) <= maxLines) return words;
+  const parts = words.split(/(?<=\s)/);
+  let kept = parts.length - 1;
+  const cut = (): string => `${parts.slice(0, kept).join("").trimEnd()} …`;
+  while (kept > 1 && linesOf(cut()) > maxLines) kept--;
+  return cut();
+}

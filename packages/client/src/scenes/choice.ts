@@ -57,8 +57,7 @@ import {
   heldBlockedOf,
   heldConfirmLabelOf,
   heldEnough,
-  heldForAsker,
-  heldKindOf,
+  heldHereOf,
   heldPickLinesOf,
   heldTitleOf,
   withinTotal,
@@ -534,6 +533,8 @@ export class ChoiceOverlay extends Phaser.Scene {
    */
   #padPeek: (() => void) | null = null;
   #padExpand: (() => void) | null = null;
+  /** Asks the phase for the full sheet until it can open it. */
+  #expandWish: Phaser.Time.TimerEvent | null = null;
 
   constructor() {
     super({ key: SCENES.choice });
@@ -1243,6 +1244,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#hints.reset();
     this.#padPeek = null;
     this.#padExpand = null;
+    this.#dropExpandWish();
     this.#commitHeight = hit.primary;
     this.#focusRing?.destroy();
     this.#focusRing = null;
@@ -1358,7 +1360,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       boardScene?.dropTableAsk();
       // The banner keeps the words of the question it stepped aside from, the hand's own where the hand asks it.
       const lifted =
-        boardScene?.looseCardsShown() && heldForAsker(state.game, choice, sourcePanel?.instanceId ?? null)
+        boardScene?.looseCardsShown() && heldHereOf(state.game, choice, sourcePanel?.instanceId ?? null)
           ? heldTitleOf(choice)
           : null;
       const question = choiceHeaderOf(
@@ -2340,17 +2342,26 @@ export class ChoiceOverlay extends Phaser.Scene {
 
   /**
    * The dock cannot hold this decision: the phase brings up the full sheet. Once, so COLLAPSE stays collapsed, and only
-   * counted once it opened: a spotlight over the phase refuses it for a while.
+   * counted once it opened: a spotlight over the phase refuses it for as long as the player reads it. The next draw
+   * takes the wish back, and asks again if it still holds.
    */
-  #openExpanded(tries = 20): void {
+  #openExpanded(): void {
     const asked = this.#sessionState().game?.pendingChoice;
-    if (!asked || this.#autoExpanded.has(asked)) return;
-    this.time.delayedCall(tries === 20 ? 0 : 250, () => {
-      if (this.#sessionState().game?.pendingChoice !== asked || this.#autoExpanded.has(asked)) return;
-      if (!this.scene.isActive(SCENES.villainPhase)) return;
-      if ((this.scene.get(SCENES.villainPhase) as VillainPhaseOverlay).padExpand()) this.#autoExpanded.add(asked);
-      else if (tries > 0) this.#openExpanded(tries - 1);
-    });
+    if (!asked || this.#autoExpanded.has(asked) || this.#expandWish) return;
+    const open = (): void => {
+      const over = this.#sessionState().game?.pendingChoice !== asked || !this.scene.isActive(SCENES.villainPhase);
+      // Opening draws again at once, which may have wished for it a second time.
+      if (over || this.#autoExpanded.has(asked)) return this.#dropExpandWish();
+      if (!(this.scene.get(SCENES.villainPhase) as VillainPhaseOverlay).padExpand()) return;
+      this.#autoExpanded.add(asked);
+      this.#dropExpandWish();
+    };
+    this.#expandWish = this.time.addEvent({ delay: 250, startAt: 250, loop: true, callback: open });
+  }
+
+  #dropExpandWish(): void {
+    this.#expandWish?.remove(false);
+    this.#expandWish = null;
   }
 
   /**
@@ -3085,6 +3096,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       : null;
     const formFactor = formFactorFor(width, height);
     const small = formFactor === "phone" || formFactor === "phoneLandscape";
+    const asking = source ? this.#heldSourceOf(game, source, null) : null;
     const stage = drawPlayerStage(this, {
       layout,
       viewport: area,
@@ -3094,7 +3106,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       words,
       refused: session.error,
       answers: {
-        source: source ? this.#heldSourceOf(game, source) : null,
+        // The picture alone: what the card says is in the panel's own sentence.
+        source: asking && { ...asking, text: "" },
         confirm: {
           label: playerPickConfirmLabel(pick, names),
           enabled: this.#canCommit(choice),
@@ -3269,8 +3282,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const local = this.#localNow();
     // The Board knows the decision as the game asks it, which a payment's own tiles are not.
     const asked = local || !game.pendingChoice ? key : choiceSheetKey(game.pendingChoice);
-    const own = local ? null : heldKindOf(choice.prompt);
-    const kind = own && heldForAsker(game, choice, source?.instanceId ?? null) ? own : null;
+    const kind = local ? null : heldHereOf(game, choice, source?.instanceId ?? null);
     // Only a table of loose cards holds the hand large for a card's question: elsewhere it is asked as it was.
     const lifts = kind === "discard" || (kind !== null && board.looseCardsShown() && board.takesTableAsk(asked, true));
     if (!may || !board.takesTableAsk(asked, lifts)) return board.askOnTable(asked, null);
@@ -3379,7 +3391,6 @@ export class ChoiceOverlay extends Phaser.Scene {
     };
     const { width, height } = this.scale.gameSize;
     const formFactor = formFactorFor(width, height);
-    const desktop = formFactor === "desktop";
     const small = formFactor === "phone" || formFactor === "phoneLandscape";
     // The hand held large has room for all three answers at once, as the sheet does.
     const lift =
@@ -3392,7 +3403,13 @@ export class ChoiceOverlay extends Phaser.Scene {
               this.#selected,
               game.players.find((player) => player.playerId === choice.playerId)!.hand,
             ),
-            source: source ? this.#heldSourceOf(game, source) : null,
+            source: source
+              ? this.#heldSourceOf(
+                  game,
+                  source,
+                  t(kind === "cards" ? "handPick.fromHandStem" : "choice.words.discardStem"),
+                )
+              : null,
             confirm: {
               label: heldConfirmLabelOf(kind!, this.#selected.length),
               enabled: heldEnough(choice, this.#selected.length) && this.#canCommit(choice),
@@ -3400,10 +3417,8 @@ export class ChoiceOverlay extends Phaser.Scene {
             },
             decline: decline && { label: decline.label, onClick: decline.onClick },
             back: backOut,
-            // A touch table has no key to look past the row with: the popup's own control, as it words it.
-            peek: desktop
-              ? null
-              : { label: choicePeekLabel(small), onClick: () => void (answers() && this.#setPeek(key)) },
+            // Looking past the row has a button at every size, as the popup had: the popup's own control and words.
+            peek: { label: choicePeekLabel(small), onClick: () => void (answers() && this.#setPeek(key)) },
             placed: (rects: { confirm: Rect | null; decline: Rect | null }) => {
               if (rects.confirm) this.#focusRects.set(choiceFocusKey({ kind: "confirm" }), rects.confirm);
               if (rects.decline) this.#focusRects.set(choiceFocusKey({ kind: "decline" }), rects.decline);
@@ -3467,7 +3482,7 @@ export class ChoiceOverlay extends Phaser.Scene {
   }
 
   /** The asking card for the panel of the hand held large: its picture, what a press reads and the keys' stop. */
-  #heldSourceOf(game: GameState, source: ChoiceSourcePanel): HandLift["source"] {
+  #heldSourceOf(game: GameState, source: ChoiceSourcePanel, stem: string | null): HandLift["source"] {
     const cardId = cardOf(game, source.instanceId)?.id;
     if (!cardId) return null;
     const inspect = (): void => this.#inspectSource(source);
@@ -3477,6 +3492,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       name: source.name,
       art: source.art,
       face: source.otherSide?.face ?? faceOf(game, source.instanceId),
+      text: source.rulesText,
+      stem,
       inspect,
       placed: (rect) => this.#focusRects.set(stop, rect),
     };

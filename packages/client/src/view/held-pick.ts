@@ -14,6 +14,7 @@ import {
 } from "@mc/engine";
 import { t, tPlural } from "../i18n/translate.js";
 import { cappedOptionIds, pickCapNoteOf, pickCapOf } from "./capped-pick.js";
+import { pickDiscardRangeWords, pickDiscardWords } from "./choice-confirm-words.js";
 
 /**
  * The end-of-turn discard, any other pick whose cards are discarded (a cost, or an effect), or an effect that picks from
@@ -27,6 +28,19 @@ export function heldKindOf(prompt: ChoicePrompt): HeldKind | null {
   if (prompt.kind === "chooseTarget") return prompt.purpose === "discard" && prompt.ownHand ? "discardPick" : null;
   if (prompt.kind !== "chooseCards" || !prompt.ownHand) return null;
   return prompt.purpose === "discard" ? "discardPick" : "cards";
+}
+
+/**
+ * The kind of held-hand question this is where the hand is held for it: one about the hand alone, and not one the popup
+ * keeps because of who asks or when. The question and its peek banner both ask this, so their words agree.
+ */
+export function heldHereOf(
+  state: GameState,
+  choice: Pick<PendingChoice, "prompt" | "playerId">,
+  source: InstanceId | null,
+): HeldKind | null {
+  const kind = heldKindOf(choice.prompt);
+  return kind && heldForAsker(state, choice, source) ? kind : null;
 }
 
 /**
@@ -60,7 +74,9 @@ export function heldLeastOf(choice: Pick<PendingChoice, "prompt" | "minSelection
 
 /**
  * Whether the hand's commit may send `picked` cards: never none (going on with none is Decline's, or Nevermind's), and
- * never short of the cost. The button, the keys and the pad all ask this.
+ * never short of a cost that asks a number of cards. A cost that asks a combined value instead ("a combined resource
+ * cost of 3 or more") carries no number here: one card enables the commit, and a pick short of the value backs out of
+ * the ability, as from the popup. The button, the keys and the pad all ask this.
  */
 export function heldEnough(choice: Pick<PendingChoice, "prompt" | "minSelections">, picked: number): boolean {
   return picked >= Math.max(1, heldLeastOf(choice));
@@ -71,7 +87,8 @@ export function heldTitleOf(choice: Pick<PendingChoice, "prompt" | "minSelection
   const { prompt, minSelections: least, maxSelections: most } = choice;
   if (prompt.kind !== "chooseCards" && prompt.kind !== "chooseTarget") return null;
   if (prompt.purpose !== "discard") return null;
-  if (least === most) return tPlural("handPick.title", least);
+  if (least === most) return pickDiscardWords(least);
+  if (least > 0) return pickDiscardRangeWords(least, most);
   return t(most === 1 ? "handPick.titleMay" : "handPick.titleSome");
 }
 
@@ -131,8 +148,8 @@ export function heldPickLinesOf(
   else if (least === most) lines.push(t("handPick.ready"));
   if (most > least) {
     lines.push(t("handPick.picked", { picked, max: most }));
-    if (picked === most && most > 1 && most < choice.options.length) lines.push(t("handPick.full"));
   }
+  if (picked === most && most > 1 && most < choice.options.length) lines.push(t("handPick.full"));
   const limit = maxTotalOf(choice);
   if (limit) {
     lines.push(t("handPick.total", { total: cardTotalOf(limit, selected), atMost: limit.atMost }));

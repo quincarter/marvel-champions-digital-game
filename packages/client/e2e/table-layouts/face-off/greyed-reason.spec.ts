@@ -151,7 +151,8 @@ for (const [name, size, settings, says] of [
         const rect = (await focusRect(page, key))!;
         const at = [rect.x + rect.width / 2, rect.y + rect.height / 2] as const;
         if (touch) await page.touchscreen.tap(...at);
-        else await page.mouse.move(...at);
+        // Across the table as a hand moves it: a single jump can fall in the frame that builds the buttons again.
+        else await page.mouse.move(...at, { steps: 6 });
         await expectClear(page, key === "basic:changeForm" ? undefined : says);
       }
       expect(errors).toEqual([]);
