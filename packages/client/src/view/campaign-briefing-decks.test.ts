@@ -155,6 +155,48 @@ describe("answered calls stick across a deck edit", () => {
     ]);
   });
 
+  test("a sealed draw that was taken comes back taken, though its trace names no card", () => {
+    const sealed = (drawn: number) =>
+      ({
+        nodeId: "n",
+        steps: [
+          {
+            instructionId: "evidence",
+            choices: [{ slot: "gained", seatNumber: null, picked: [], random: true, sealed: true, drawn }],
+          },
+        ],
+      }) as unknown as CampaignAttempt;
+    expect(answersOfAttempt(sealed(1))[0]!.picked).toEqual([CAMPAIGN_ACCEPT]);
+    expect(answersOfAttempt(sealed(0))[0]!.picked).toEqual([]);
+  });
+
+  test("a declined Red Skull obligation stays declined, and a taken one stays the same card (#1795, MC10 p. 7)", async () => {
+    const svc = service();
+    let record = await seedDesignRun(svc, "afterIssue1", { expertCampaign: true });
+    const answers: CampaignChoiceAnswer[] = [];
+    for (let guard = 0; guard < 20 && !record.attempt; guard++) {
+      const result = await svc.compose(record, answers);
+      if (result.kind === "done") {
+        record = result.record;
+        break;
+      }
+      // Seat 1 declines the obligation, seat 2 takes one.
+      const { choice } = result;
+      expect(choice.slot).toBe("obligation");
+      answers.push({ ...choice, picked: choice.seatNumber === 1 ? [] : [CAMPAIGN_ACCEPT] });
+    }
+    expect(answers.map((answer) => answer.seatNumber)).toEqual([1, 2]);
+    const obligations = (of: typeof record) => of.seats.map((seat) => seat.fields.obligations);
+    const before = obligations(record);
+    expect(before).toEqual([undefined, { kind: "cardList", cardIds: [expect.any(String)] }]);
+
+    const again = await svc.compose(await svc.discardAttempt(record), answersOfAttempt(record.attempt!));
+    expect(again.kind).toBe("done");
+    if (again.kind !== "done") return;
+    expect(obligations(again.record)).toEqual(before);
+    expect(again.record.seats.map((seat) => seat.grants)).toEqual(record.seats.map((seat) => seat.grants));
+  });
+
   test("a picked Fear No Evil scenario stays picked: the issue composes again without asking (#451)", async () => {
     const svc = service();
     let record = await seedFneFresh(svc);

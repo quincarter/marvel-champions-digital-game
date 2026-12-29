@@ -13,6 +13,7 @@ import {
   illegalDecksOf,
   type CampaignAttempt,
   type CampaignChoiceAnswer,
+  type CampaignChoiceRecord,
   type CampaignDefinition,
   type CampaignStepTrace,
   type DeckProblem,
@@ -665,11 +666,17 @@ export function withSwitchedOffReason(
   return out;
 }
 
+/** Whether a `random` op drew anything. A sealed draw's trace hides its cards and keeps only how many (`drawn`). */
+const drewCards = (choice: CampaignChoiceRecord): boolean =>
+  choice.sealed ? (choice.drawn ?? 0) > 0 : choice.picked.length > 0;
+
 /**
  * The calls a composed attempt already answered, as answers a re-compose replays — so a deck edit (which throws the
  * attempt away, `discardAttempt`) re-asks nothing the player already decided. A drawn `random` op comes back as its
  * accept token; the draw itself is the log's own RNG, restored with the attempt, so it reproduces and cannot be
- * rerolled by editing a deck and returning. An answer the recompose no longer asks is ignored by the engine.
+ * rerolled by editing a deck and returning. A draw the player declined ("each player **may**", MC10 p. 7) is recorded
+ * as `random` too, with nothing drawn, and comes back as the decline it was (#1795). An answer the recompose no longer
+ * asks is ignored by the engine.
  *
  * A `choice` graph's scenario pick (Fear No Evil, MC60 p. 9 step 4) is not one of the attempt's steps, so it rides
  * along as the attempt's own node: without it a deck edit asked for the scenario again and replayed its opening
@@ -681,7 +688,7 @@ export function answersOfAttempt(attempt: CampaignAttempt): readonly CampaignCho
       instructionId: step.instructionId,
       slot: choice.slot,
       seatNumber: choice.seatNumber,
-      picked: choice.random ? [CAMPAIGN_ACCEPT] : choice.picked,
+      picked: choice.random && drewCards(choice) ? [CAMPAIGN_ACCEPT] : choice.picked,
     })),
   );
   return [
