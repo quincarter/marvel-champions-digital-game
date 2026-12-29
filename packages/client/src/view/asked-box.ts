@@ -14,7 +14,7 @@ import { pickCapNoteOf } from "./capped-pick.js";
 import { choiceRowsOf } from "./choice-option-rows.js";
 import { choiceSheetNoteOf } from "./choice-sheet-notes.js";
 import { choiceHeadOf, choiceOptionName, choiceOptionNotesOf } from "./choice-option-words.js";
-import { choiceInstructionOf, instructionHeaderName } from "./choice-source.js";
+import { choiceInstructionOf, instructionHeaderName, promptTitleOf } from "./choice-source.js";
 import { choiceSourcePanelOf, sourceCardPanelFor, type ChoiceSourcePanel } from "./choice-source-panel.js";
 import type { groupOptionLabel } from "./epic-lobby-model.js";
 import { isSpendChoice } from "./spend-choice.js";
@@ -215,7 +215,13 @@ export function askedBoxOf(asked: BoxAsked): AskedBox {
 
   return {
     asker,
-    title: single?.copies ? `${header.title} ×${single.copies}` : header.title,
+    // Abilities of several cards are no one card's question: each row names its own.
+    title:
+      !effects && cards.size > 1 && !subject
+        ? promptTitleOf(choice.prompt, deps, choice, state)
+        : single?.copies
+          ? `${header.title} ×${single.copies}`
+          : header.title,
     lines: [...new Set(lines)],
     // The one card's words are at the head already, so its row is not repeated under it.
     rows: single ? [] : rows,

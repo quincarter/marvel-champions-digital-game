@@ -3,7 +3,8 @@ import { LocalEngineHost } from "../engine/local-host.js";
 import { startOneOfEffects, startResponse, startSchemePick } from "./dev-asked-box-game.js";
 import { SessionStore } from "./session-store.js";
 
-describe("the asked box dev games", () => {
+// What each game asks with one seat is proven by the box's own tests (`view/asked-box.test.ts`).
+describe("the asked box dev games with two heroes", () => {
   test.each([
     ["one of several effects", startOneOfEffects, "chooseOption"],
     ["a Response", startResponse, "chooseTriggers"],
@@ -11,14 +12,11 @@ describe("the asked box dev games", () => {
   ] as const)(
     "reaches %s",
     async (_name, start, prompt) => {
-      for (const seats of [1, 2]) {
-        const store = new SessionStore(new LocalEngineHost());
-        await start(store, seats);
-        const choice = store.state.game!.pendingChoice!;
-        expect(choice.prompt.kind).toBe(prompt);
-        expect(choice.options.length).toBeGreaterThan(0);
-        if (prompt === "chooseTarget") expect(choice.options.length).toBeGreaterThan(1);
-      }
+      const store = new SessionStore(new LocalEngineHost());
+      await start(store, 2);
+      const choice = store.state.game!.pendingChoice!;
+      expect(choice.prompt.kind).toBe(prompt);
+      expect(choice.options.length).toBeGreaterThan(prompt === "chooseTarget" ? 1 : 0);
     },
     120_000,
   );

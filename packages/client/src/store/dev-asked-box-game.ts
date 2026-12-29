@@ -1,11 +1,13 @@
 /**
  * Real Rhino games stopped on a question a table of loose cards asks beside the asking card (#659, `view/asked-box.ts`).
  * Each is played forward through the store on the engine's own example commands, with the opening hand and the top of
- * the encounter deck set by `SessionConfig.stack`; no state is edited. `dev-asked-box-game.test.ts` proves each reaches
+ * the encounter deck set by `SessionConfig.stack`; no state is edited. `view/asked-box.test.ts` proves each reaches
  * the question it claims.
  *
  * - `"effects"`: Spider-Man plays Nick Fury (01084), who asks one of three effects.
  * - `"response"`: Daredevil (01058) has thwarted, and his Response is offered.
+ * - `"abilities"`: Black Panther has defended, and two Responses from different cards are offered at once: Indomitable
+ *   (01082, in play) and Counter-Punch (01077, in the hand).
  * - `"scheme"`: Spider-Man plays For Justice! (01060) with a side scheme beside the main scheme, and picks which.
  */
 import type { SessionConfig } from "../engine/host.js";
@@ -13,13 +15,15 @@ import { appSession } from "../session.js";
 import { codeOf, ids, nextTurn, type Turn } from "./dev-game-steps.js";
 import type { SessionStore } from "./session-store.js";
 
-export const ASKED_BOXES = ["effects", "response", "scheme"] as const;
+export const ASKED_BOXES = ["effects", "response", "abilities", "scheme"] as const;
 export type AskedBoxPick = (typeof ASKED_BOXES)[number];
 
 export const NICK_FURY = "01084";
 export const DAREDEVIL = "01058";
 export const FOR_JUSTICE = "01060";
 export const BREAKIN_AND_TAKIN = "01107";
+export const COUNTER_PUNCH = "01077";
+export const INDOMITABLE = "01082";
 
 const configOf = (hand: readonly string[], seats: number, encounter: readonly string[] = []): SessionConfig => ({
   scenarioId: "rhino",
@@ -113,9 +117,36 @@ export async function startSchemePick(store: SessionStore, seats = 1): Promise<v
   if (store.state.game?.pendingChoice?.prompt.kind !== "chooseTarget") missing("For Justice! asked for no scheme");
 }
 
+export async function startTwoResponses(store: SessionStore): Promise<void> {
+  await store.start({
+    ...configOf([], 1),
+    players: [{ starterDeckId: "core-black-panther-protection" }],
+    // The second card pays for the upgrade, so Counter-Punch stays in the hand.
+    stack: { players: { 0: ids(INDOMITABLE, "01080", COUNTER_PUNCH) } },
+  });
+  await play(store, await turnWith(store, "playCard"), INDOMITABLE);
+  const first = await turnWith(store, "changeForm");
+  await store.dispatch(first.legal.find(({ action }) => action.kind === "changeForm")!.example);
+  await endTurn(store, await turnWith(store, "endTurn"));
+  for (let guard = 0; guard < 40; guard++) {
+    const choice = store.state.game?.pendingChoice;
+    if (!choice) return missing("the villain never attacked");
+    if (choice.prompt.kind === "chooseTriggers" && choice.options.length > 1) return;
+    // The hero defends; everything else on the way is answered with as little as it takes.
+    const hero = store.state.game!.players[0]!.identity.instanceId;
+    const picks =
+      choice.prompt.kind === "declareDefender"
+        ? choice.options.filter((option) => option.ref.kind === "card" && option.ref.instanceId === hero).slice(0, 1)
+        : choice.options.slice(0, choice.minSelections);
+    await store.resolveChoice(picks.map((option) => option.optionId));
+  }
+  return missing("two Responses were never offered at once");
+}
+
 export async function startAskedBoxDevGame(which: AskedBoxPick, seats = 1): Promise<void> {
   const { store } = appSession();
   if (which === "effects") return startOneOfEffects(store, seats);
   if (which === "response") return startResponse(store, seats);
+  if (which === "abilities") return startTwoResponses(store);
   return startSchemePick(store, seats);
 }
