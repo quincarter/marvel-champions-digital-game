@@ -1588,7 +1588,9 @@ export class BoardMotion {
 
   /** On a table of loose cards, a card on its way into play is seen once: in the air, then in its place. */
   #keepPlaceEmpty(live: BoardFrame, instanceId: InstanceId, remainingMs: number): void {
-    const drawn = (live.inPlay.get(instanceId) ?? []) as readonly (Phaser.GameObjects.GameObject & {
+    // In a fanned hand it is what the card's box holds that waits: the box itself is the fan's to move and to stop.
+    const inHand = live.handBoxes?.get(instanceId)?.list ?? [];
+    const drawn = [...(live.inPlay.get(instanceId) ?? []), ...inHand] as readonly (Phaser.GameObjects.GameObject & {
       visible?: boolean;
       setVisible?: (visible: boolean) => unknown;
     })[];
