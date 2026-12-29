@@ -2,11 +2,13 @@
  * `choose.skipWhenEmpty` (#679): an optional pick whose source has nothing left is passed, with the empty pick a
  * decline records, instead of asking the players a question with no options. MC16 p. 5's Market is the shape: one
  * printed copy of each card for the table, so once the cards are taken the slots after them have nothing to sell.
+ * `random.skipWhenEmpty` (#1794) is the same for an optional draw (MC10 p. 17), and records nothing.
  */
 import { describe, expect, it } from "vitest";
 import { campaignId, cardId, encounterSetId, scenarioId, type PlayModes } from "@mc/content";
 import type { CampaignDefinition, CampaignOp } from "../campaign.js";
 import { stubEvent } from "../testing/fixtures.js";
+import { CAMPAIGN_ACCEPT } from "./ops.js";
 import {
   createCampaignLog,
   resolveBetweenGames,
@@ -32,15 +34,18 @@ const SEATS = [seat(1), seat(2)];
 const INSTRUCTION = "only.setup.stall";
 
 /** Each seat may take the stall's one card, then the slot after it ("after") asks again from what is left. */
-const definitionOf = (more: Partial<Extract<CampaignOp, { kind: "choose" }>>): CampaignDefinition => {
+const definitionOf = (more: Partial<Extract<CampaignOp, { kind: "choose" }>>): CampaignDefinition =>
+  stallDefinition((slot) => ({
+    kind: "choose",
+    slot,
+    chooser: "eachSeat",
+    from: { kind: "campaignSet", encounterSetId: STALL, excludeGranted: true },
+    ...more,
+  }));
+
+const stallDefinition = (pick: (slot: string) => CampaignOp): CampaignDefinition => {
   const slot = (name: string): CampaignOp[] => [
-    {
-      kind: "choose",
-      slot: name,
-      chooser: "eachSeat",
-      from: { kind: "campaignSet", encounterSetId: STALL, excludeGranted: true },
-      ...more,
-    },
+    pick(name),
     {
       kind: "if",
       when: { kind: "choiceMade", slot: name },
@@ -133,5 +138,31 @@ describe("choose.skipWhenEmpty", () => {
     expect(outcome.kind).toBe("pending");
     if (outcome.kind !== "pending") return;
     expect([outcome.choice.slot, outcome.choice.options]).toEqual(["after", []]);
+  });
+});
+
+describe("random.skipWhenEmpty (#1794)", () => {
+  const drawing = (more: Partial<Extract<CampaignOp, { kind: "random" }>>): CampaignDefinition =>
+    stallDefinition((slot) => ({
+      kind: "random",
+      slot,
+      optional: true,
+      from: { kind: "campaignSet", encounterSetId: STALL, excludeGranted: true },
+      ...more,
+    }));
+
+  it("does not offer an optional draw with nothing left, and records nobody declining it", () => {
+    const outcome = stepOf(drawing({ skipWhenEmpty: true }), [take("first", 1, [CAMPAIGN_ACCEPT])]);
+    expect(outcome.kind).toBe("done");
+    if (outcome.kind !== "done") return;
+    expect(outcome.value.seats.map((of) => of.grants.map((grant) => grant.cardId))).toEqual([["stall-1"], []]);
+    expect(outcome.value.attempt?.steps.flatMap((step) => step.choices.map((choice) => choice.slot))).toEqual([
+      "first",
+    ]);
+  });
+
+  it("still offers it while a card is left", () => {
+    const outcome = stepOf(drawing({ skipWhenEmpty: true }), []);
+    expect(outcome.kind === "pending" && outcome.choice.options).toEqual([CAMPAIGN_ACCEPT]);
   });
 });

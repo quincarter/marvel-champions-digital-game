@@ -865,6 +865,13 @@ export type CampaignOp =
        */
       readonly optional?: true;
       /**
+       * `choose.skipWhenEmpty` for a draw: an optional draw with nothing left to draw is not asked, and the ops after
+       * it run with `choiceMade` false. MC10 p. 17's set holds four obligations, and a player may already have all
+       * four (#1794): asked, they could accept a draw of nothing. Nothing is recorded, unlike the empty pick of
+       * `choose`, because a random draw's empty pick is traced as "declined" and nobody was asked. Only with `optional`.
+       */
+      readonly skipWhenEmpty?: true;
+      /**
        * A fresh draw on every attempt at the node (MC45 p. 5, owner decision docs/phase7-wave8.md §4.1 Q22 = B: a
        * lost scenario that is retried "runs setup again", so the mission and the Overseer are drawn again from what
        * is still available). Without it a retry repeats its draw, because a loss restores the campaign's RNG with the

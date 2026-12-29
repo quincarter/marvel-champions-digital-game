@@ -551,7 +551,11 @@ describe("TRORS_CAMPAIGN_DEFINITION's between-games instructions, all five scena
         .asked.filter((choice) => choice.slot === "obligation")
         .map((choice) => choice.seatNumber);
     expect(offersTo(holding(OBLIGATION_IDS))).toEqual([2]);
-    const held = compose(holding(OBLIGATION_IDS)).value.seats[0]!;
+    const composed = compose(holding(OBLIGATION_IDS)).value;
+    // Not traced as seat 1 declining: only seat 2 was asked.
+    const step = composed.attempt!.steps.find((entry) => entry.instructionId === "mc10.s2.setup.obligation");
+    expect(step?.choices.map((choice) => choice.seatNumber)).toEqual([2]);
+    const held = composed.seats[0]!;
     expect(obligationsOf(held)).toEqual(OBLIGATION_IDS);
     expect(held.fields.healedByObligation, "last scenario's heal does not carry into this one").toBeUndefined();
     // A run saved before the fix may hold a repeat: four cards, but one title still to draw.

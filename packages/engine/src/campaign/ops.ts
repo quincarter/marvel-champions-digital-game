@@ -1139,6 +1139,7 @@ function runRandom(
 ): void {
   const options = resolveChoiceSource(run, op.from, run.seatScope);
   const count = op.count ?? 1;
+  if (op.optional && op.skipWhenEmpty && options.length === 0) return;
   if (op.optional) {
     const key: CampaignChoiceKey = { instructionId: instruction.id, slot: op.slot, seatNumber: run.seatScope };
     const answer = run.answers.get(campaignChoiceKey(key));

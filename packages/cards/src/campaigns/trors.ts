@@ -51,7 +51,6 @@ import {
   type CampaignDefinition,
   type CampaignInstruction,
   type CampaignOp,
-  type CampaignPredicate,
 } from "@mc/engine";
 import {
   campaignLogCards,
@@ -85,8 +84,6 @@ const CONDITION = trait("CONDITION");
 /** The two campaign-specific sets `TRORS_CAMPAIGN.campaignSetIds` names: the upgrades, and the obligations. */
 const HYDRA_CAMPAIGN_SET = encounterSetId("hydra_camp");
 const EXPERT_CAMPAIGN_SET = encounterSetId("expcamp");
-/** MC10 p. 17: "Each set contains the same four obligation cards", one copy of each. */
-const OBLIGATION_IDS = ["04163", "04164", "04165", "04166"] as const;
 
 /**
  * What a player draws an obligation from: their own Expert Campaign Set (MC10 p. 17), so without the ones already in
@@ -97,12 +94,6 @@ const OWN_OBLIGATIONS_LEFT: CampaignChoiceSource = {
   kind: "excludingTitles",
   from: { kind: "campaignSet", encounterSetId: EXPERT_CAMPAIGN_SET },
   titlesIn: { kind: "field", field: "obligations", seat: "self" },
-};
-
-/** The player's deck already holds all four, by title: a run saved before #1794 may list one of them twice. */
-const HOLDS_EVERY_OBLIGATION: CampaignPredicate = {
-  kind: "and",
-  of: OBLIGATION_IDS.map((value) => ({ kind: "fieldContains", field: "obligations", value, seat: "self" })),
 };
 
 /** MC10 p. 12's Zola-set side scheme the allies are imprisoned beneath. */
@@ -160,9 +151,11 @@ function obligationSetup(prefix: string, citation: string): readonly CampaignIns
               { kind: "clearField", field: "healedByObligation", seat: "self" },
               // The heal is bought "by adding an obligation" (MC10 p. 17), so a player with all four is not offered it.
               {
-                kind: "if",
-                when: { kind: "not", of: HOLDS_EVERY_OBLIGATION },
-                then: [{ kind: "random", slot: "obligation", optional: true, from: OWN_OBLIGATIONS_LEFT }],
+                kind: "random",
+                slot: "obligation",
+                optional: true,
+                skipWhenEmpty: true,
+                from: OWN_OBLIGATIONS_LEFT,
               },
               {
                 kind: "if",
