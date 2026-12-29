@@ -21,6 +21,9 @@ const SCREENS = [
   [667, 375],
   [860, 360],
   [768, 1024],
+  // Low windows, which take the arrangement of a phone held sideways with more room.
+  [1024, 560],
+  [1280, 540],
 ] as const;
 const KINDS = ["ally", "support", "upgrade", "campaign"] as const;
 type Kind = (typeof KINDS)[number];

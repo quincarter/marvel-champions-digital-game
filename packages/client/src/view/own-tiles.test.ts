@@ -74,6 +74,14 @@ describe("ownTiles", () => {
     expect(laid.tiles.map(({ width }) => width)).toEqual([72, 72]);
   });
 
+  it("gives them a row of their own where a deck's name fits no tile beside the cards", () => {
+    const column = { x: 0, y: 0, width: 176, height: 310 };
+    const groups = [held("ally", 4), held("upgrade", 10)];
+    const laid = ownTiles(input({ allies: column, rest: column, apart: true, groups, tiles: 2, folded: 2 }))!;
+    expect(laid.tiles[0]!.width).toBeGreaterThanOrEqual(56);
+    for (const { rect } of laid.places) expect(rect.y + rect.height).toBeLessThanOrEqual(laid.tiles[0]!.y);
+  });
+
   it("stands a deck and its used pile between the hero and a few allies, over each other", () => {
     const groups = [held("ally", 2), held("upgrade", 3)];
     const [deck, used] = ownTiles(input({ groups, tiles: 2, folded: 2 }))!.tiles;

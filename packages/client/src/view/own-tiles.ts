@@ -17,7 +17,7 @@ import { ownColumn } from "./own-cards.js";
 
 const GAP = 6;
 /** A tile's width: with the gap beside it the least is a finger's 44, and from `words` on a deck's name fits in it. */
-const WIDTH = { least: 38, words: 58, most: 72, step: 2 } as const;
+const WIDTH = { least: 38, words: 56, most: 72, step: 2 } as const;
 /** A tile under the least, where the allies could not be read beside a wider one. */
 const CRAMPED = { width: 22, height: 28, step: 4 } as const;
 const TALLEST = 112;
@@ -212,11 +212,11 @@ function seen<Group extends string>(
 /**
  * What a way is worth, the first number that differs deciding: the allies' health is read; a finger finds each tile;
  * the groups are seen (`seen`, summed: one that opens is worth another that folds, and as much as Sort or the first
- * heading's words), the allies before the others; every heading keeps its words; each form card has a tile of its own; a
- * tile has the width for a deck's name.
+ * heading's words), the allies before the others; every heading keeps its words; each form card has a tile of its own; in
+ * a hero's own column with cards, a tile has the width for a deck's name (on a mat they rather stand beside the hero).
  */
 function scoreOf<Group extends string>(
-  { groups, ally, tiles }: OwnTilesInput<Group>,
+  { apart, groups, ally, tiles }: OwnTilesInput<Group>,
   laid: OwnTiles<Group>,
 ): readonly number[] {
   const allies = groups.find(({ group }) => group === ally);
@@ -235,7 +235,7 @@ function scoreOf<Group extends string>(
     allies ? seen(allies, laid, ally) : 0,
     named.filter(Boolean).length + (laid.sort ? 1 : 0),
     laid.tiles.length === tiles ? 1 : 0,
-    width >= WIDTH.words ? 1 : 0,
+    !apart || groups.length === 0 || width >= WIDTH.words ? 1 : 0,
   ];
 }
 

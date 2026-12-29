@@ -9,5 +9,7 @@ describe("a hero's form cards and second decks on a small table", () => {
     "667x375, a group open": 1,
     "860x360, at rest": 1,
     "860x360, a group open": 1,
+    "1024x560, a group open": 1,
+    "1280x540, a group open": 1,
   });
 });
