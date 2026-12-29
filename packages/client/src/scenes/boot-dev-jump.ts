@@ -1204,7 +1204,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       laborsOut: params.get("labors") === "out",
       hand: (params.get("hand") ?? "").split(",").filter(Boolean),
     };
-    if (isFormDeckHero(hero)) await startDevFormDeckGame(hero, side, undefined, more);
+    if (isFormDeckHero(hero)) await startDevFormDeckGame(hero, side, more);
     return { key: SCENES.board, data: {} };
   }
 

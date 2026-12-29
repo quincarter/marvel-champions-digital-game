@@ -63,17 +63,16 @@ export interface FormDeckEdits {
   readonly hand?: readonly string[];
 }
 
-/** Plays that game on `store`, or on the app's own table with the state edits the jump asks for. */
+/** Plays that game on the app's own table, with the state edits the jump asks for. */
 export async function startDevFormDeckGame(
   hero: FormDeckHero,
   side: "hero" | "alter-ego",
-  store?: SessionStore,
   { cards = 0, laborsOut = false, hand = [] }: FormDeckEdits = {},
 ): Promise<void> {
-  const played = store ?? appSession().store;
-  await playToFormTurn(played, hero, side, hand);
-  const { game } = played.state;
-  if (!game || store || (cards <= 0 && !laborsOut && side !== "hero")) return;
+  const { store } = appSession();
+  await playToFormTurn(store, hero, side, hand);
+  const { game } = store.state;
+  if (!game || (cards <= 0 && !laborsOut && side !== "hero")) return;
   const changeable: GameState = {
     ...game,
     players: game.players.map((player) => ({

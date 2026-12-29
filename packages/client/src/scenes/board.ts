@@ -413,7 +413,7 @@ import { drawTargetPrompt } from "./board/prompt-box.js";
 import { aboveBox, cardUnder, mostlyUnder, picksOnTable, sideAbove } from "../view/table-targeting.js";
 import { formBoxCover } from "../view/form-box-layout.js";
 import { asksWhichForm } from "../view/form-panels.js";
-import { villainSides } from "../view/shared-side.js";
+import { highestOverDrawn, villainSides } from "../view/shared-side.js";
 import { askedCard } from "../view/table-question.js";
 import { localChoice, setLocalChoice } from "../view/local-choice.js";
 import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
@@ -429,7 +429,7 @@ import { sourceFocusKey } from "../view/guide-source-override.js";
 import { drawSourceBar } from "./board/controller-bar.js";
 import { aimedAt, basicPowerOf, dragAxisOf, exhaustedWords, type LabelRoom } from "../view/drag-aim.js";
 import { drawTableMark, type VillainCardMark } from "../ui/loose-villain-mark.js";
-import { highestOverSides, sideMarkPlace, type Point } from "../view/side-panel-layout.js";
+import { sideMarkPlace, type Point } from "../view/side-panel-layout.js";
 import { LogPanel, logCardInspect } from "./board/log.js";
 import { playerPickOnTable, type PlayerPick } from "../view/player-pick.js";
 import { logDockRect, logDockWidthFor, logTickerOf, logTypeFor } from "../view/log-dock.js";
@@ -3827,7 +3827,7 @@ export class BoardScene extends Phaser.Scene {
     const promptRect = plan?.rect ?? layout.prompt;
     // Forms shown as pictures stand taller than the place they are asked at.
     const askedAt = layout.prompt ?? layout.targetFoot?.box;
-    this.#frame.formBox = askedAt ? planFormBox(ctx, askedAt, sides) : null;
+    this.#frame.formBox = askedAt ? planFormBox(ctx, askedAt, highestOverDrawn(sides, model)) : null;
     const asked = this.#boxAsk?.forms ? this.#boxAsk.rect : null;
     const forms = this.#frame.formBox ? formBoxCover(this.#frame.formBox.layout) : asked;
     // What stands over the sides' feet (their lower halves: `clearOfFoot`), which take no press there.
@@ -4529,12 +4529,12 @@ export class BoardScene extends Phaser.Scene {
    */
   askBoxAnchor(): AskedAnchor | null {
     const layout = this.#layout;
-    if (!layout?.askedCorner || this.#replay) return null;
+    if (!layout?.askedCorner || !this.#model || this.#replay) return null;
     return {
       ...layout.askedCorner,
       top: this.titleBarBottom(),
       keepClear: layout.questionKeepClear ?? null,
-      formsTop: highestOverSides(layout.sides),
+      formsTop: highestOverDrawn(layout.sides, this.#model),
     };
   }
 

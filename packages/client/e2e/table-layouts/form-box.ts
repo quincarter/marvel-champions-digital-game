@@ -219,7 +219,7 @@ export function energyFormTests(layout: Layout): void {
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Enter");
-    await waitFor(async () => (await energyForm(page)) !== null || null, "an energy form to be taken");
+    await waitFor(async () => (await energyForm(page)) === PHOTON || null, "Spectrum to be Photon");
   });
 }
 

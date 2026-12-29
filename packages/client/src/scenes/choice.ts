@@ -3046,7 +3046,7 @@ export class ChoiceOverlay extends Phaser.Scene {
           ? shortSeatName(game, choice.playerId, null)
           : null;
     const note = [whose, choice.soleDecider ? t("choice.peril") : null].filter(Boolean).join("  ·  ") || null;
-    const place = { prompt: anchor.corner, highest: anchor.formsTop ?? 0, outs: ways.length, note };
+    const place = { question: choice, prompt: anchor.corner, highest: anchor.formsTop ?? 0, outs: ways.length, note };
     const plan = planForms(table, game, forms, place);
     if (!plan) return false;
     const press = ({ id }: FormPanel): void => {

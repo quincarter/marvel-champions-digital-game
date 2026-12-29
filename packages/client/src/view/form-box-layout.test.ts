@@ -15,6 +15,7 @@ import {
   TAG_ROOM,
 } from "./side-panel-layout.js";
 import { holdTableDensity, type TableDensity } from "./table-density.js";
+import { sharedSide } from "./shared-side.js";
 import { sideAbove } from "./table-targeting.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { currentTableLayout, DEFAULT_TABLE_LAYOUT_ID, TABLE_LAYOUTS, useTableLayout } from "../table-layouts/index.js";
@@ -38,6 +39,7 @@ const SCREENS: Readonly<Record<string, readonly [number, number, TableDensity?]>
   "a tablet": [1024, 768],
   "a TV in couch mode at 200%": [960, 540],
   "a TV in couch mode at a saved 300%": [889, 500],
+  "a low desktop at the Tablet density": [1280, 720, "tablet"],
   "a desktop": [1440, 900],
   "a desktop at the Tablet density": [1440, 900, "tablet"],
   "an ultrawide": [2560, 1080],
@@ -191,6 +193,21 @@ describe.each(TABLES.flatMap(({ id: table }) => Object.keys(SCREENS).map((name) 
         } else expect(name).toBe("iPhone SE sideways");
       }
     });
+
+    const shared = sides && sharedSide(sides.villain)?.main;
+    if (shared)
+      test("the active of two villains keeps his words clear of the box and of the other's band", () => {
+        const top = Math.max(highestOver(sides.hero), highestOver(shared));
+        for (const picker of FORM_PICKERS)
+          for (const forms of [
+            [TINY, GIANT],
+            [ENERGY, ENERGY, ENERGY],
+          ]) {
+            const layout = formBoxLayout(picker, prompt, screen, forms, top)!;
+            expectReadable(layout, forms, screen);
+            expectWordsClear(shared, formBoxCover(layout));
+          }
+      });
   },
 );
 

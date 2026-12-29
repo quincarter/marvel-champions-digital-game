@@ -78,6 +78,7 @@ type Drawn = Pictured<FormPanel> & { readonly slot: FormSlot };
 
 /** The forms asked of, with their pictures and places. */
 export interface FormBoxPlan<Form extends FormPanel = FormPanel> {
+  readonly question: object;
   readonly layout: FormBoxLayout;
   readonly note: string | null;
   readonly pictures: readonly Pictured<Form>[];
@@ -96,6 +97,8 @@ export function askFormArt(
 
 /** Where the box stands: the place the table asks at, what it may not reach over, and its buttons beside the forms. */
 export interface FormBoxPlace {
+  /** The question being asked: the same object for as long as it is open, a new one each time. */
+  readonly question: object;
   readonly prompt: PromptRect;
   readonly highest: number;
   readonly outs: number;
@@ -108,7 +111,7 @@ export function planForms<Form extends FormPanel>(
   table: Pick<FormBoxTable, "scene" | "art">,
   game: GameState,
   forms: readonly Form[],
-  { prompt, highest, outs, note = null }: FormBoxPlace,
+  { question, prompt, highest, outs, note = null }: FormBoxPlace,
 ): FormBoxPlan<Form> | null {
   const { scene } = table;
   const pictures = forms.map((form) => {
@@ -127,7 +130,7 @@ export function planForms<Form extends FormPanel>(
     hand: form.handSize !== null,
   }));
   const layout = formBoxLayout(look, prompt, scene.scale.gameSize, shapes, highest, outs, note !== null);
-  return layout && { layout, note, pictures };
+  return layout && { question, layout, note, pictures };
 }
 
 /** What a form answers: a press takes it, a hold or a right-click reads its card. */
@@ -144,20 +147,18 @@ export function readForm(scene: Phaser.Scene, { cardId, face }: FormPanel): void
   scene.scene.bringToTop(SCENES.inspect);
 }
 
-/** Where each scene last drew its forms, and when they last moved under the player. */
-const drawnAt = new WeakMap<Phaser.Scene, { readonly forms: string; readonly slots: string; readonly moved: number }>();
+/** Where each question's forms were last drawn, and when they last moved under the player. */
+const drawnAt = new WeakMap<object, { readonly slots: string; readonly moved: number }>();
 
 /**
  * Whether the forms have stood where they are for a moment. A wide card that comes in late (Archangel's) moves them, and
  * no press meant for one may take the other.
  */
-function settledForms(scene: Phaser.Scene, { layout, pictures }: FormBoxPlan): () => boolean {
-  const forms = pictures.map(({ form }) => form.id).join();
+function settledForms({ question, layout }: FormBoxPlan): () => boolean {
   const slots = JSON.stringify(layout.slots.map(({ rect }) => rect));
-  const last = drawnAt.get(scene);
-  const same = last?.forms === forms;
-  const moved = !same ? 0 : last.slots === slots ? last.moved : Date.now();
-  drawnAt.set(scene, { forms, slots, moved });
+  const last = drawnAt.get(question);
+  const moved = !last ? 0 : last.slots === slots ? last.moved : Date.now();
+  drawnAt.set(question, { slots, moved });
   return () => Date.now() - moved >= INLINE_ARM_MS;
 }
 
@@ -169,7 +170,7 @@ export function drawForms<Form extends FormPanel>(
 ): void {
   const { scene } = table;
   const { layout, note, pictures } = plan;
-  const settled = settledForms(scene, plan);
+  const settled = settledForms(plan);
   const choose = (form: Form): void => void (settled() && press.choose(form));
   const { box, title, slots, picker } = layout;
   // Under everything the box holds: a press between the forms reaches no card below.

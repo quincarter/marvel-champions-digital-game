@@ -6,8 +6,7 @@ import { typeRole } from "../../tokens.js";
 import { hoverSlotOf } from "../../view/card-hover.js";
 import { needsFormChoice } from "../../view/change-form-choice.js";
 import { formPanels, type SourcedForm } from "../../view/form-panels.js";
-import type { PromptRect, TableSides } from "../../view/layout.js";
-import { highestOverSides } from "../../view/side-panel-layout.js";
+import type { PromptRect } from "../../view/layout.js";
 import { askFormArt, drawForms, planForms, type FormBoxPlan } from "../form-box/draw.js";
 import { YELLOW_TINT } from "../yellow-box.js";
 import { addBarCancel, addBarStop } from "./bar-stops.js";
@@ -26,16 +25,16 @@ export function readyFormBox(ctx: BoardDrawContext): void {
   for (const form of formPanels(game, sources, artLanguageNow()) ?? []) askFormArt(ctx, game, form);
 }
 
-/** The open question's forms, or null while it is not open and where they cannot be shown this way. */
+/** The open question's forms, or null while it is not open and where they cannot be shown under `highest`. */
 export function planFormBox(
   ctx: BoardDrawContext,
   prompt: PromptRect,
-  sides: TableSides | undefined,
+  highest: number,
 ): FormBoxPlan<SourcedForm> | null {
   const { game } = ctx;
   const choice = ctx.controller.formChoice();
   const forms = game && choice && formPanels(game, choice.sources, artLanguageNow());
-  return forms ? planForms(ctx, game, forms, { prompt, highest: highestOverSides(sides), outs: 1 }) : null;
+  return forms ? planForms(ctx, game, forms, { question: choice.sources, prompt, highest, outs: 1 }) : null;
 }
 
 /** Draws the question as it was planned. */
