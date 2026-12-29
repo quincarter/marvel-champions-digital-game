@@ -6,6 +6,10 @@ import { startKillerInstinctGame } from "../store/dev-killer-instinct-game.js";
 import { SessionStore } from "../store/session-store.js";
 import { answersInBox, askedBoxOf, type BoxAsked } from "./asked-box.js";
 import { decisionLabel } from "./villain-walkthrough.js";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
+import { loadCardNames } from "./card-names.js";
+import { choiceHeadOf } from "./choice-option-words.js";
+import { choiceHeaderText } from "./choice-source.js";
 
 async function asked(start: (store: SessionStore, seats: number) => Promise<void>, seats = 1) {
   const store = new SessionStore(new LocalEngineHost());
@@ -40,6 +44,20 @@ describe("the box that asks beside the asking card", () => {
     expect(drawn.rows.map((row) => row.kind)).toEqual(["barred", "option", "option"]);
     expect(drawn.rows[0]).toMatchObject({ why: "Not available: no scheme has threat on it." });
     expect(drawn.lines.join(" ")).not.toContain("choose one");
+  }, 120_000);
+
+  test("in Spanish the box calls its card by its Spanish name, and every other surface as it did", async () => {
+    const { state, choice, box } = await asked(startSchemePick);
+    useSpanish();
+    try {
+      await loadCardNames("es");
+      expect(box().title).toContain("¡Por la justicia!");
+      expect(choiceHeadOf(state, choice, gameDeps(), null).title).toContain("For Justice!");
+      expect(choiceHeaderText(state, choice, gameDeps(), "Elige")).toContain("For Justice!");
+      expect(choiceHeaderText(state, choice, gameDeps(), "Elige", true)).toContain("¡Por la justicia!");
+    } finally {
+      useEnglish();
+    }
   }, 120_000);
 
   test("one Response alone is its card's question, to use or pass", async () => {

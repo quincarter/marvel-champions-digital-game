@@ -174,7 +174,7 @@ export function askedBoxOf(asked: BoxAsked): AskedBox {
   const headOnly = asker !== null && shown === null;
 
   const instruction = asker ? null : choiceInstructionOf(state, choice);
-  const header = choiceHeadOf(state, choice, deps, epic);
+  const header = choiceHeadOf(state, choice, deps, epic, null, true);
   const context = triggerWindowContextOf(state, choice, viewer, deps);
   const whose = decisionLabel(choice, state, perspectiveId);
   const decider =

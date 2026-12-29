@@ -120,7 +120,7 @@ export function choiceOptionNotesOf(state: GameState, choice: PendingChoice, dep
 
 /**
  * A decision's two heading lines: who asks and what is asked (`choiceHeaderOf`), with the group tables' own title.
- * `title` replaces what the prompt would be called.
+ * `title` replaces what the prompt would be called; `localName` as in `choiceHeaderText`.
  */
 export function choiceHeadOf(
   state: GameState,
@@ -128,6 +128,7 @@ export function choiceHeadOf(
   deps: EngineDeps,
   epic: Epic,
   title: string | null = null,
+  localName = false,
 ): ChoiceHeader {
   const grouped =
     choice.prompt.kind === "chooseOption" &&
@@ -140,5 +141,6 @@ export function choiceHeadOf(
     choice,
     deps,
     title ?? (grouped ? t("epic.group.title") : promptTitleOf(choice.prompt, deps, choice, state)),
+    localName,
   );
 }
