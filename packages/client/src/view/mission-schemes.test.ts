@@ -1,8 +1,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
 import { boardModel, type BoardModel } from "./board-model.js";
-import { withMissionsAmongSchemes } from "./mission-schemes.js";
+import { schemesWithStrip, withMissionsAmongSchemes } from "./mission-schemes.js";
+import type { StripPlace } from "./scenario-strip.js";
 import { startedRhinoGame, withMission } from "./wave8-fixture.js";
+
+const box = { x: 0, y: 0, width: 400, height: 100 };
+const place = (folded: boolean): StripPlace => ({ schemes: box, strip: box, folded, beside: false });
+const nothing = { evidence: null, referenceCards: [] };
 
 describe("withMissionsAmongSchemes", () => {
   let model: BoardModel;
@@ -31,6 +36,29 @@ describe("withMissionsAmongSchemes", () => {
     const among = withMissionsAmongSchemes(alone);
     expect(among.scenarioPlayAreas).toEqual([]);
     expect(withMissionsAmongSchemes(among)).toBe(among);
+  });
+
+  it("moves out of a strip that would fold, which says that who is left is at the mission", () => {
+    const { model: laid, laid: strip } = schemesWithStrip(model, nothing, (table) => place(table === model));
+    expect(laid.sideSchemes.at(-1)!.instanceId).toBe(mission);
+    expect(strip!.place.folded).toBe(false);
+    expect([...strip!.strip.headings.values()]).toEqual(["AT MISSION"]);
+    expect(strip!.strip.items.some((item) => item.kind === "scheme")).toBe(false);
+  });
+
+  it("stays in a strip with room for its picture", () => {
+    const { model: laid, laid: strip } = schemesWithStrip(model, nothing, () => place(false));
+    expect(laid).toBe(model);
+    expect([...strip!.strip.headings.values()]).toEqual(["MISSION"]);
+    expect(strip!.strip.items.some((item) => item.kind === "scheme")).toBe(true);
+  });
+
+  it("leaves no strip when it was the only thing there", () => {
+    const [area] = model.scenarioPlayAreas;
+    const alone = { ...model, scenarioPlayAreas: [{ ...area!, cards: area!.cards.slice(0, 1) }] };
+    const { model: laid, laid: strip } = schemesWithStrip(alone, nothing, () => place(true));
+    expect(laid.sideSchemes.at(-1)!.instanceId).toBe(mission);
+    expect(strip).toBeNull();
   });
 
   it("leaves a neutral area as it is", () => {

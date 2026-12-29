@@ -31,9 +31,9 @@ export function stripItems(
   const items: StripItem[] = [];
   const entries: StripEntry[] = [];
   const headings = new Map<number, string>();
-  const add = (item: StripItem, group: number): void => {
+  const add = (item: StripItem, group: number, kind: StripEntry["kind"] = item.kind): void => {
     items.push(item);
-    entries.push({ kind: item.kind, group });
+    entries.push({ kind, group });
   };
   for (const pile of encounterPilesOf(model, { deck: "", discard: "" })) {
     if (pile.kind !== "encounterDeck" && pile.kind !== "encounterDiscard") add({ kind: "pile", pile }, 0);
@@ -44,13 +44,18 @@ export function stripItems(
   model.scenarioPlayAreas.forEach((area, index) => {
     const group = index + 1;
     const kind = area.neutral ? "neutral" : "mission";
+    // With the mission itself among the schemes, these are only the cards that are there.
+    const there = !area.neutral && area.cards.length > 0 && area.cards.every((card) => card.scheme === null);
     areas.set(group, {
-      short: t(`board.strip.short.${kind}`),
+      short: t(`board.strip.short.${there ? "atMission" : kind}`),
       full: t(`board.strip.area.${kind}`, { name: area.name }),
     });
     headings.set(group, areas.get(group)!.short);
     if (area.cards.length === 0) add({ kind: "empty" }, group);
-    for (const card of area.cards) add({ kind: card.scheme ? "scheme" : "card", card }, group);
+    for (const card of area.cards) {
+      if (card.scheme) add({ kind: "scheme", card }, group);
+      else add({ kind: "card", card }, group, area.neutral ? "card" : "character");
+    }
     if (area.neutral) for (const reference of extra.referenceCards) add({ kind: "reference", reference }, group);
   });
   return { items, entries, headings, areas };

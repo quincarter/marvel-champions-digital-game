@@ -33,9 +33,9 @@ import {
   schemesMirrored,
   schemesTurned,
 } from "../../../view/loose-schemes.js";
-import { withMissionsAmongSchemes } from "../../../view/mission-schemes.js";
+import { schemesWithStrip } from "../../../view/mission-schemes.js";
 import { SCHEME_ATTACHMENT_ROWS, schemeAttachmentStripsHeight } from "../../../view/scheme-attachment-layout.js";
-import { schemeTokenStrips } from "../../../view/scheme-token-strips.js";
+import { looseTokenStrips } from "../../../view/scheme-token-strips.js";
 import { type SchemesExtent, placeStrip } from "../../../view/scenario-strip.js";
 import { TALL_METER_GROWTH } from "../../../view/threat-meter-layout.js";
 import { drawFootStrip } from "../character-panel.js";
@@ -51,8 +51,7 @@ import { paintScheme, SCHEME_READ, schemeHolders, schemeItem } from "./group-ite
 import { drawDangerPlate } from "./danger-plate.js";
 import { takeGoalTiles } from "./goal-tile.js";
 import { drawCardMarks } from "./marks.js";
-import { drawScenarioStrip, foldedChips } from "./scenario-strip.js";
-import { stripItems } from "../../../view/loose-strip-items.js";
+import { drawScenarioStrip, foldedChips, stripExtra } from "./scenario-strip.js";
 import { INK_EDGE, captiveWords, drawCaptive, drawThreatBar, paintSchemeTile } from "./scheme-tile.js";
 import { shownName } from "../../../view/shown-name.js";
 import { appSession } from "../../../session.js";
@@ -122,7 +121,7 @@ function schemeLines(ctx: BoardDrawContext, scheme: SchemePanel, dim: number, ta
     });
   }
   for (const text of looseIconLines(scheme)) lines.push(strip(text, "note"));
-  for (const token of schemeTokenStrips(scheme))
+  for (const token of looseTokenStrips(scheme))
     lines.push(strip(token.text, token.kind === "acceleration" ? "threat" : "note"));
   if (scheme.tuckedCount > 0 && scheme.tuckedLabel) {
     const tuckedLabel = scheme.tuckedLabel;
@@ -403,35 +402,20 @@ function schemesExtent(ctx: BoardDrawContext, rect: Rect, model: BoardModel, acr
 
 export function drawLooseSchemes(
   ctx: BoardDrawContext,
-  rect: Rect,
-  model: BoardModel,
+  whole: Rect,
+  table: BoardModel,
   options: { readonly across?: boolean } = {},
 ): void {
-  drawSchemesAndStrip(ctx, takeGoalTiles(ctx, rect, model, options.across === true), model, options);
-}
-
-function drawSchemesAndStrip(
-  ctx: BoardDrawContext,
-  rect: Rect,
-  model: BoardModel,
-  options: { readonly across?: boolean },
-): void {
-  const strip = stripItems(model, {
-    evidence: ctx.tableMarks?.evidence ?? null,
-    referenceCards: ctx.referenceCards ?? [],
-  });
-  if (strip.items.length === 0) return drawSchemesIn(ctx, rect, model, options);
-  const grouped = groupsSchemes(ctx, rect, model, options.across === true);
-  const used = grouped ? extentOf([rect]) : schemesExtent(ctx, rect, model, options.across === true);
-  const headed = new Set(strip.headings.keys());
+  const across = options.across === true;
+  const rect = takeGoalTiles(ctx, whole, table, across);
   const inner = schemesInnerSide(ctx.standardZones, rect, ctx.scene.scale.gameSize.width);
-  const place = placeStrip(rect, used, strip.entries, headed, foldedChips(strip), inner);
-  if (place.folded) {
-    const among = withMissionsAmongSchemes(model);
-    if (among !== model) return drawSchemesAndStrip(ctx, rect, among, options);
-  }
-  drawSchemesIn(ctx, place.schemes, model, { ...options, besideStrip: place.beside });
-  drawScenarioStrip(ctx, place.strip, strip, place.folded);
+  const { model, laid } = schemesWithStrip(table, stripExtra(ctx), (at, strip) => {
+    const used = groupsSchemes(ctx, rect, at, across) ? extentOf([rect]) : schemesExtent(ctx, rect, at, across);
+    return placeStrip(rect, used, strip.entries, new Set(strip.headings.keys()), foldedChips(strip), inner);
+  });
+  if (!laid) return drawSchemesIn(ctx, rect, model, options);
+  drawSchemesIn(ctx, laid.place.schemes, model, { ...options, besideStrip: laid.place.beside });
+  drawScenarioStrip(ctx, laid.place.strip, laid.strip, laid.place.folded);
 }
 
 function drawSchemesIn(

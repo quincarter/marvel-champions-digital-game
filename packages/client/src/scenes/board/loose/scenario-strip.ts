@@ -18,7 +18,8 @@ import { SCHEME_ATTACHMENT_ROWS, schemeAttachmentStripsHeight } from "../../../v
 import { setAsideLines } from "../../../view/encounter-pile-layout.js";
 import type { Rect } from "../../../view/layout.js";
 import { foldLayout, stripLayout } from "../../../view/scenario-strip.js";
-import type { StripItem, StripItems } from "../../../view/loose-strip-items.js";
+import { schemeCounterWords } from "../../../view/scheme-token-strips.js";
+import type { StripItem, StripItems, stripItems } from "../../../view/loose-strip-items.js";
 import { bindPile } from "../bind-pile.js";
 import { drawCharacter, drawFootStrip } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
@@ -29,6 +30,7 @@ import { drawSchemeAttachments } from "../schemes.js";
 import { addTapTarget } from "../tap-target.js";
 import { fanPick } from "./fan-pick.js";
 import { drawBarePile } from "./piles.js";
+import { drawPictureTile } from "./tiles/picture-tile.js";
 
 /** One card of an area as the fan shows it: its picture, its numbers and notes, and what its press does. */
 function fanEntry(ctx: BoardDrawContext, item: StripItem): AreaFanEntry | null {
@@ -51,7 +53,9 @@ function fanEntry(ctx: BoardDrawContext, item: StripItem): AreaFanEntry | null {
   const lines = [
     panel.hp ? t("board.note.hp", { current: panel.hp.current, max: panel.hp.max }) : "",
     card.scheme ? t("board.strip.threat", { count: card.scheme.threat }) : "",
-    counterNote(panel.counters) ?? "",
+    ...(card.scheme
+      ? card.scheme.counters.map((counter) => schemeCounterWords(counter).words)
+      : [counterNote(panel.counters) ?? ""]),
     card.note ?? "",
     ctx.controller.abilityLine(card.instanceId) ?? "",
     ...(ctx.tableMarks?.byCard.get(card.instanceId) ?? []).map((mark) => mark.words),
@@ -215,6 +219,12 @@ function drawStripPile(
   scene.children.bringToTop(words);
 }
 
+/** What the table knows of for the strip that is not in its model (`stripItems`). */
+export const stripExtra = (ctx: BoardDrawContext): Parameters<typeof stripItems>[1] => ({
+  evidence: ctx.tableMarks?.evidence ?? null,
+  referenceCards: ctx.referenceCards ?? [],
+});
+
 /** What a folded strip has one chip for: each pile, set-aside and evidence, and each separate area whole. */
 export function foldedChips(strip: StripItems): number {
   return strip.items.filter((_item, index) => strip.entries[index]!.group === 0).length + strip.areas.size;
@@ -281,8 +291,12 @@ function drawSetAside(ctx: BoardDrawContext, box: Rect, count: number, names: re
   if (list.y + list.height > box.y + box.height) list.setVisible(false);
 }
 
-/** A character in an area no player controls, with what its shared numbers do under it. */
+/** A character in an area no player controls, with what its shared numbers do under it; in a wide box, its tile. */
 function drawAreaCard(ctx: BoardDrawContext, box: Rect, card: ScenarioPlayAreaCard): void {
+  if (box.width > box.height) {
+    drawPictureTile(ctx, box, card.panel, { notes: card.note ? [card.note] : [] });
+    return;
+  }
   const height = card.note ? Math.max(0, box.height - 16) : box.height;
   drawCharacter(ctx, { ...box, height }, card.panel, { shape: "card" });
   if (!card.note) return;
@@ -317,7 +331,8 @@ function drawAreaScheme(ctx: BoardDrawContext, box: Rect, card: ScenarioPlayArea
   const attached = scheme.attachments
     .map((chip) => shownName(appSession().store.state.game, chip.instanceId, chip.name))
     .join(", ");
-  const extra = [counterNote(card.panel.counters), attached, card.note].filter(Boolean).join(" · ");
+  const counted = scheme.counters.map((counter) => schemeCounterWords(counter).words);
+  const extra = [...counted, attached, card.note].filter(Boolean).join(" · ");
   const name = shownName(appSession().store.state.game, id, card.name);
   drawNote(ctx, box, extra ? `${name} · ${extra}` : name, dim);
   const bar: Rect = { x: box.x + 3, y: box.y + box.height - 21, width: box.width - 6, height: 18 };

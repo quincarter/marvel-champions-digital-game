@@ -16,45 +16,32 @@ import {
   type GroupShape,
 } from "../../../../view/card-group.js";
 import type { Rect } from "../../../../view/layout.js";
-import { stripItems } from "../../../../view/loose-strip-items.js";
-import { withMissionsAmongSchemes } from "../../../../view/mission-schemes.js";
+import { schemesWithStrip } from "../../../../view/mission-schemes.js";
 import { placeStrip, stripAtEnd } from "../../../../view/scenario-strip.js";
 import { schemeTiles } from "../../../../view/tile-rows.js";
 import type { BoardDrawContext } from "../../context.js";
 import { drawBesideGroups, drawCardGroup } from "../card-group.js";
 import { takeGoalTiles } from "../goal-tile.js";
 import { schemeHolders, schemeItem } from "../group-items.js";
-import { drawScenarioStrip, foldedChips } from "../scenario-strip.js";
+import { drawScenarioStrip, foldedChips, stripExtra } from "../scenario-strip.js";
 import { paintSchemeTile, paintWholeScheme } from "../scheme-tile.js";
 
 export function drawTileSchemes(
   ctx: BoardDrawContext,
-  rect: Rect,
-  model: BoardModel,
+  whole: Rect,
+  table: BoardModel,
   { across }: { readonly across: boolean },
 ): void {
-  drawSchemesAndStrip(ctx, takeGoalTiles(ctx, rect, model, across), model, across);
-}
-
-function drawSchemesAndStrip(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): void {
-  const strip = stripItems(model, {
-    evidence: ctx.tableMarks?.evidence ?? null,
-    referenceCards: ctx.referenceCards ?? [],
-  });
-  if (strip.items.length === 0) return drawTiles(ctx, rect, model, across);
-  const among = withMissionsAmongSchemes(model);
-  if (across) {
-    if (among !== model) return drawSchemesAndStrip(ctx, rect, among, across);
-    const place = stripAtEnd(rect, foldedChips(strip));
-    drawTiles(ctx, place.schemes, model, across);
-    return drawScenarioStrip(ctx, place.strip, strip, true);
-  }
+  const rect = takeGoalTiles(ctx, whole, table, across);
   const all = { left: rect.x, right: rect.x + rect.width, bottom: rect.y + rect.height };
   const inner = rect.x + rect.width / 2 <= ctx.scene.scale.gameSize.width / 2 ? "right" : "left";
-  const place = placeStrip(rect, all, strip.entries, new Set(strip.headings.keys()), foldedChips(strip), inner);
-  if (place.folded && among !== model) return drawSchemesAndStrip(ctx, rect, among, across);
-  drawTiles(ctx, place.schemes, model, across);
-  drawScenarioStrip(ctx, place.strip, strip, place.folded);
+  const { model, laid } = schemesWithStrip(table, stripExtra(ctx), (_model, strip) => {
+    const chips = foldedChips(strip);
+    if (across) return { ...stripAtEnd(rect, chips), folded: true, beside: false };
+    return placeStrip(rect, all, strip.entries, new Set(strip.headings.keys()), chips, inner);
+  });
+  drawTiles(ctx, laid?.place.schemes ?? rect, model, across);
+  if (laid) drawScenarioStrip(ctx, laid.place.strip, laid.strip, laid.place.folded);
 }
 
 /**
