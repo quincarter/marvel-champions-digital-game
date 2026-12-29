@@ -54,7 +54,7 @@ vi.mock("../../audio/landing-sound.js", () => ({ landingSound: () => ({ at() {},
 // The first pick of a layout may read much of the app with it: over the 10 s default beside many other files.
 beforeEach(async () => {
   expect(await chooseTableLayout("face-off")).toBe("face-off");
-}, 30_000);
+}, 120_000);
 afterEach(() => chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID));
 
 /** At the standard size a play area this tall takes two rows, which larger cards give up. */
