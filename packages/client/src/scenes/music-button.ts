@@ -18,7 +18,7 @@ import Phaser from "phaser";
 import { overlays } from "../services/overlays.js";
 import type { Track } from "../audio/music-catalog.js";
 import { font } from "../tokens.js";
-import { musicSlots, pillEdgeOf, setShownMusicButton, shownMusicButton } from "../ui/music-slot.js";
+import { askingStripOf, musicSlots, pillEdgeOf, setShownMusicButton, shownMusicButton } from "../ui/music-slot.js";
 import { reportButtonSlot } from "../view/report-button.js";
 import { languageSlotBeside } from "../view/language-button.js";
 import { themeSlotBeside } from "../view/theme-button.js";
@@ -28,6 +28,7 @@ import {
   NOW_PLAYING_HOLD_MS,
   NOW_PLAYING_LATE_MS,
   NOW_PLAYING_OPEN_MS,
+  clearOfAsking,
   nowPlayingBanner,
   nowPlayingPhonePill,
   nowPlayingPill,
@@ -80,6 +81,9 @@ export class MusicButtonScene extends Phaser.Scene {
   #progress = 0;
   #tween: Phaser.Tweens.Tween | null = null;
   #holdTimer: Phaser.Time.TimerEvent | null = null;
+  /** The key of the screen whose slot the button is drawn in, and its bar question as the notice was last drawn. */
+  #slotKey: string | undefined;
+  #asking: Rect | null = null;
   #unsubscribe: (() => void) | null = null;
 
   constructor() {
@@ -147,7 +151,14 @@ export class MusicButtonScene extends Phaser.Scene {
       .map((scene) => ({ key: scene.scene.key, visible: scene.sys.settings.visible }));
     const slot = reportButtonSlot(running, musicSlots());
     this.#place(slot?.rect ?? null);
+    this.#slotKey = slot?.key;
     this.#dom = chromeDrawnByDom(slot?.key);
+    // A question that comes or goes while the notice is up moves the notice.
+    const asking = askingStripOf(this.#slotKey);
+    if (asking?.y !== this.#asking?.y || asking?.height !== this.#asking?.height) {
+      this.#asking = asking;
+      this.#shown?.redraw(this.#progress);
+    }
     setChromeButton("music", {
       rect: this.#dom || !this.sys.settings.visible ? null : this.#rect,
       lit: playerUp,
@@ -269,14 +280,16 @@ export class MusicButtonScene extends Phaser.Scene {
     let publish: (p: number) => void;
     if (asBanner) {
       const strip = nowPlayingBanner(icon, width);
-      publish = (p) =>
-        // Slides down from above the screen into place under the bar.
-        toast(strip, p, {
-          dy: lerp(-(strip.y + strip.height + 8), 0, p),
+      publish = (p) => {
+        const box = clearOfAsking(strip, askingStripOf(this.#slotKey));
+        // Slides down from above the screen into place under the bar; under a question it only fades, not across it.
+        toast(box, p, {
+          dy: box === strip ? lerp(-(strip.y + strip.height + 8), 0, p) : 0,
           alpha: Math.min(1, p * 1.5),
           oneLine: false,
           finalWidth: strip.width,
         });
+      };
     } else {
       const textWidth = Math.max(textWidthOf(label, 9, 800, 1.2), textWidthOf(name, 13, 800, 0));
       // The pill opens out to the left of the card language button (#337) and the dark mode toggle (#459), which stay
@@ -294,7 +307,8 @@ export class MusicButtonScene extends Phaser.Scene {
           setToasts(SOURCE, []);
           return;
         }
-        toast({ x: right - w, y: pill.y, width: w, height: pill.height }, p, {
+        const { y } = clearOfAsking(pill, askingStripOf(this.#slotKey));
+        toast({ x: right - w, y, width: w, height: pill.height }, p, {
           dy: 0,
           alpha: 1,
           oneLine: pill.height < 34,

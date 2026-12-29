@@ -239,8 +239,9 @@ import {
   writeVillainPhaseMarker,
 } from "../view/villain-phase-resume.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
-import { musicSlots, shownMusicButton } from "../ui/music-slot.js";
+import { musicSlots, setAskingStrip, shownMusicButton } from "../ui/music-slot.js";
 import { onReadyBarShowing, readyBarRect, readyBarShowing, setReadyBarSlot } from "../view/ready-bar-slot.js";
+import { coveringRect } from "../view/music-player.js";
 import {
   barHoldsRoom,
   hasOneRowBar,
@@ -3512,6 +3513,7 @@ export class BoardScene extends Phaser.Scene {
           })
         : null;
       let strip: Rect | null = null;
+      const answers: Rect[] = [];
       if (onBar) this.#followNews();
       drawChrome(this, zones.chrome, model, {
         ...(layout.looseCards ? { quiet: true } : {}),
@@ -3520,7 +3522,10 @@ export class BoardScene extends Phaser.Scene {
               onBar: {
                 notice,
                 readyCheck: readyBarShowing(),
-                onNoticeRect: (index: number, rect: Rect) => this.#frame.focusRects.set(`prompt:${index}`, rect),
+                onNoticeRect: (index: number, rect: Rect) => {
+                  answers.push(rect);
+                  this.#frame.focusRects.set(`prompt:${index}`, rect);
+                },
                 onStrip: (rect: Rect) => (strip = rect),
               },
             }
@@ -3643,6 +3648,9 @@ export class BoardScene extends Phaser.Scene {
       // On a table of loose cards the ready check takes the log's place too, unless a host is waiting to be claimed
       // there: its toast then stands in its column, so neither is hidden.
       const logPlace = strip as Rect | null;
+      // "Now playing" stays off a question's buttons and the ready check, which take the log's place.
+      const asks = logPlace !== null && (answers.length > 0 || readyBarShowing());
+      setAskingStrip(this.scene.key, asks ? coveringRect(logPlace, answers) : null);
       setReadyBarSlot(
         this.scene.key,
         onBar
