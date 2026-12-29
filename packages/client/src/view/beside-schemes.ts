@@ -299,6 +299,7 @@ function closeUnder(area: Rect, count: number): Fit | null {
     sideRow: null,
   };
 }
+
 /** `count` captives in the least they take, at the end of the schemes. */
 function narrowAtEnd(area: Rect, count: number): Fit {
   const width = Math.floor(Math.min(NARROW_CAPTIVE, (area.width - GAP * count) / (count + 1)));
