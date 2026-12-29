@@ -2685,7 +2685,14 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     boardScene?.setVillainHandTags(docked ? this.#handTags(game, actor) : null);
     // Peeked past a pick of players: the whole table, and the question's own banner is the way back.
     // The log, opened from there, is still the phase's to show.
-    if (!this.#logView && this.#pickAside !== null && this.#pickAside === game.pendingChoice?.choiceId) {
+    // A phase with the whole screen ("Show the table beside it" off) steps off for the pick itself too: the cards come
+    // from the table and go home to it. Not before the sheet may be on top: the phase has its steps to show first.
+    const coversPick =
+      kind === "full" &&
+      (this.#pickFlying ||
+        (this.#picksPlayersOnTheTable() && !this.#placement().recapOnTop && this.#spotlight === null));
+    const lookedPast = this.#pickAside !== null && this.#pickAside === game.pendingChoice?.choiceId;
+    if (!this.#logView && (lookedPast || coversPick)) {
       boardScene?.setVillainDock(null);
       this.#presentation = "hidden";
       return;
@@ -2743,11 +2750,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       // A pick of players is asked on the hero cards over the table (#659), so nothing under them moves: the dock stays
       // as the phase had it while it is asked and while the cards fly home.
       const still = loose && (this.#pickFlying || this.#picksPlayersOnTheTable());
-      if (loose && kind === "band" && !(still && this.#heldDock))
+      if (loose && kind === "band")
         this.#heldDock = heldDockHeight(
           viewport,
           this.#heldDock,
-          this.#stepAt(this.#revealed),
+          still && this.#heldDock ? this.#heldDock.step : this.#stepAt(this.#revealed),
           still ? 0 : Math.max(openForInterrupt ? openHeight : 0, footNeeds),
         );
       const held = this.#heldDock?.dock ?? 0;

@@ -100,7 +100,7 @@ function orderAt(layout: Layout, seats: number, size: Size) {
     await press(page, `option:${order[1]}`);
     for (const player of order) await press(page, `option:${player}`);
     expect(await picked(page)).toEqual(order);
-    expect(await hasText(page, seats > 2 ? "first" : ", then "), "the button says what it does").toBe(true);
+    expect(await hasText(page, seats > 2 ? ", +" : ", then "), "the button says what it does").toBe(true);
     await shot(page, layout.name, `order${seats}-picked`);
     await press(page, "confirm");
     // The first in the order is asked first.
@@ -406,9 +406,9 @@ function logOverPeekAt(layout: Layout, size: Size) {
   });
 }
 
-/** A log left open from an earlier peek: the pick steps aside for it once, and BACK brings the cards. */
+/** A log the player keeps open stays theirs through a pick: the cards come out over it, and it is there after. */
 function logLeftOpenAt(layout: Layout, size: Size) {
-  test(`a log left open from an earlier peek is shut by back, at ${size.width}x${size.height}`, async ({ page }) => {
+  test(`a log kept open hides under the pick and is there after, at ${size.width}x${size.height}`, async ({ page }) => {
     test.setTimeout(180_000);
     const errors = trackPageErrors(page);
     await page.setViewportSize(size);
@@ -430,12 +430,47 @@ function logLeftOpenAt(layout: Layout, size: Size) {
     await ready(page);
     expect(await logOpen(page), "kept open from the table").toBe(true);
     await answerOffer(page);
-    await waitFor(() => stop(page, "peek-back"), "the pick stepped aside for the log", 60_000);
+    // The log hides under the cards, as under any sheet: the question does not step aside for it.
+    await cardOf(page, "p2");
     await ready(page);
-    await press(page, "peek-back");
-    await waitFor(() => stop(page, "option:p1"), "the hero cards");
-    expect(await logOpen(page)).toBe(false);
+    expect(await stop(page, "peek-back"), "no banner").toBeNull();
+    await press(page, "option:p2");
+    await press(page, "confirm");
+    await waitFor(async () => (await pending(page)) !== "choosePlayer", "the pick answered");
+    await ready(page);
+    expect(await logOpen(page), "the player's log is still there").toBe(true);
     expect(errors).toEqual([]);
+  });
+}
+
+/** With no table beside the phase ("Show the table beside it" off), the phase steps off it for the pick. */
+function fullPhaseAt(layout: Layout, size: Size) {
+  test.describe("with motion and the phase full screen", () => {
+    test.use({ reducedMotion: "no-preference" });
+    test(`the table is in view under the pick, at ${size.width}x${size.height}`, async ({ page }) => {
+      test.setTimeout(150_000);
+      const errors = trackPageErrors(page);
+      await page.setViewportSize(size);
+      await layout.keep(page);
+      await page.addInitScript(() => {
+        const settings = JSON.parse(localStorage.getItem("mc-settings") ?? '{"version":1}') as object;
+        localStorage.setItem("mc-settings", JSON.stringify({ ...settings, villainDockTable: false }));
+      });
+      await openApp(page, "screen=board&unlock=all&fixture=player-pick&pick=order&seats=2", { landing: "Board" });
+      await waitFor(async () => (await pending(page)) === "orderPlayers", "the question", 60_000);
+      await watchTable(page);
+      await cardOf(page, "p1");
+      await ready(page);
+      await press(page, "option:p2");
+      await press(page, "option:p1");
+      await press(page, "confirm");
+      await waitFor(async () => (await watched(page)).some((each) => each.cards === "home"), "the flight home");
+      await waitFor(async () => !(await returning(page)), "the cards home");
+      const samples = (await watched(page)).filter((each) => each.cards !== null);
+      expect(samples.some((each) => each.cards === "landed")).toBe(true);
+      expect(Math.max(...samples.map((each) => each.phase)), "nothing of the phase under the cards").toBe(0);
+      expect(errors).toEqual([]);
+    });
   });
 }
 
@@ -446,6 +481,8 @@ interface Still {
   readonly panel: string;
   /** The cards flying home are drawn over the sheet and the phase's panel. */
   readonly onTop: boolean;
+  /** How many things the villain phase is showing. */
+  readonly phase: number;
 }
 
 /** Notes, every frame from now on, where the main scheme and the phase's panel are and what the hero cards do. */
@@ -467,7 +504,11 @@ const watchTable = (page: Page) =>
       const home = game.scene.isActive(flight);
       const hook = (window as unknown as { __mcChoiceDebug?: { playersLanded(): boolean } }).__mcChoiceDebug;
       const landed = game.scene.isActive("ChoiceOverlay") && hook?.playersLanded() === true;
+      const phase = game.scene.isActive("VillainPhaseOverlay")
+        ? (game.scene.getScene("VillainPhaseOverlay") as unknown as { children: { list: { visible: boolean }[] } })
+        : null;
       samples.push({
+        phase: phase?.children.list.filter((each) => each.visible).length ?? 0,
         cards: home ? "home" : landed ? "landed" : null,
         scheme: words(board.drawnCard(appSession().store.state.game.mainScheme.instanceId).rect),
         panel: words(board.villainDockRects()?.panel),
@@ -660,6 +701,7 @@ export function playerPickTests(layout: Layout): void {
 
   logOverPeekAt(layout, { width: 1440, height: 900 });
   logLeftOpenAt(layout, { width: 1440, height: 900 });
+  fullPhaseAt(layout, { width: 1440, height: 900 });
   lookedBeforeDueAt(layout, { width: 1440, height: 900 });
   afterAnotherAt(layout, { width: 1440, height: 900 });
   phaseControlsAt(layout, { width: 1440, height: 900 }, "on");
@@ -823,6 +865,7 @@ export function playerPickPhoneTests(layout: Layout): void {
   });
 
   logOverPeekAt(layout, { width: 412, height: 924 });
+  fullPhaseAt(layout, { width: 412, height: 924 });
   lookedBeforeDueAt(layout, { width: 667, height: 375 });
   afterAnotherAt(layout, { width: 375, height: 667 });
   phaseControlsAt(layout, { width: 412, height: 924 }, "on");

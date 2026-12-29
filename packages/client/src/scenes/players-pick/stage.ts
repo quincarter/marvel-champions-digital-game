@@ -56,6 +56,8 @@ export interface PlayerStageDraw {
   readonly lead: string;
   readonly words: string;
   readonly refused: string | null;
+  /** Where Back is drawn, when it is. */
+  readonly backRect: (rect: Rect) => void;
   readonly answers: Pick<HandLift, "source" | "confirm" | "decline" | "back" | "peek" | "placed">;
   readonly view: { readonly label: string; readonly onClick: (index: number) => void };
   readonly still: boolean;
@@ -83,7 +85,7 @@ export interface PlayerStage {
 export function drawPlayerStage(scene: Phaser.Scene, input: PlayerStageDraw): PlayerStage {
   const { layout, players, art } = input;
   const drawn: { card: DrawnPlayerCard; to: Rect; from: Rect | null; identityId: InstanceId }[] = [];
-  const captions: Phaser.GameObjects.GameObject[] = [];
+  const captions: Phaser.GameObjects.Container[] = [];
   const cards: Rect[] = [];
   const views: Rect[] = [];
   const buttons: McButton[] = [];
@@ -106,7 +108,7 @@ export function drawPlayerStage(scene: Phaser.Scene, input: PlayerStageDraw): Pl
     const start = scene.children.list.length;
     captionLines(scene, player, place);
     if (place.minions && player.minions.length > 0) minionLine(scene, art, player, place.minions, hovers);
-    captions.push(...scene.children.list.slice(start));
+    captions.push(scene.add.container(0, 0, scene.children.list.slice(start)));
 
     const zone = scene.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0);
     bindHoldTarget(scene, zone.setInteractive({ useHandCursor: true }), {
@@ -138,7 +140,7 @@ export function drawPlayerStage(scene: Phaser.Scene, input: PlayerStageDraw): Pl
       button: input.push,
       hint: input.hint,
       hover: (cardId, rect) => noteHoverCardId(scene, cardId, rect, false, rect.face as CardFace | undefined),
-      backRect: () => {},
+      backRect: input.backRect,
     },
     layout.panel,
     {
@@ -159,7 +161,7 @@ export function drawPlayerStage(scene: Phaser.Scene, input: PlayerStageDraw): Pl
     artReady: () => keys.every((key) => key === null || scene.textures.exists(key) || art.isMissing(key)),
     wait() {
       for (const { card } of drawn) if (card.box.active) card.box.setVisible(false);
-      for (const caption of captions) (caption as Phaser.GameObjects.Text).setAlpha?.(0);
+      for (const caption of captions) caption.setAlpha(0);
       for (const button of buttons) button.container.setAlpha(0);
       for (const zone of zones) zone.setVisible(false);
     },
@@ -184,7 +186,7 @@ export function drawPlayerStage(scene: Phaser.Scene, input: PlayerStageDraw): Pl
         card.box.setScale(pose.scale).setPosition(pose.x, pose.y);
       });
       const shown = done ? 1 : Math.max(0, Math.min(1, (elapsedMs - (total - 160)) / 160));
-      for (const caption of captions) (caption as Phaser.GameObjects.Text).setAlpha?.(shown);
+      for (const caption of captions) caption.setAlpha(shown);
       // View table arrives with the card it belongs to.
       for (const button of buttons) button.container.setAlpha(shown);
       return done;

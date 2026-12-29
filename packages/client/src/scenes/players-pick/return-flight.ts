@@ -75,10 +75,27 @@ export class PlayerReturnScene extends Phaser.Scene {
     this.game.events.on(Phaser.Core.Events.PRE_RENDER, keep);
     this.input.on("pointerdown", finish);
     window.addEventListener("keydown", finish);
+    // A pad press too. A button still down from the answer itself is not one: this scene's pads are new to it.
+    const down = (): number[] =>
+      [...(navigator.getGamepads?.() ?? [])].flatMap((pad) =>
+        (pad?.buttons ?? []).flatMap((button, index) => (button.pressed ? [index] : [])),
+      );
+    const carried = new Set(down());
+    const release = (): void => {
+      const now = down();
+      for (const index of carried) if (!now.includes(index)) carried.delete(index);
+    };
+    const pad = (_pad: unknown, button: Phaser.Input.Gamepad.Button): void => {
+      if (!carried.has(button.index)) this.#end();
+    };
+    this.events.on(Phaser.Scenes.Events.UPDATE, release);
+    this.input.gamepad?.on("down", pad);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.game.events.off(Phaser.Core.Events.PRE_RENDER, keep);
       this.input.off("pointerdown", finish);
       window.removeEventListener("keydown", finish);
+      this.events.off(Phaser.Scenes.Events.UPDATE, release);
+      this.input.gamepad?.off("down", pad);
       this.#away.release();
       this.#flying = [];
       // The table may move again: the cards are home.

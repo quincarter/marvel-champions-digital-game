@@ -783,12 +783,14 @@ export class ChoiceOverlay extends Phaser.Scene {
     const land = (): void => this.#landPlayers();
     this.input.on("pointerdown", land);
     this.input.keyboard?.on("keydown", land);
+    this.input.gamepad?.on("down", land);
     const keepAway = (): void => this.#keepPlayersAway();
     this.game.events.on(Phaser.Core.Events.PRE_RENDER, keepAway);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.game.events.off(Phaser.Core.Events.PRE_RENDER, keepAway);
       this.input.off("pointerdown", land);
       this.input.keyboard?.off("keydown", land);
+      this.input.gamepad?.off("down", land);
       setPeekBanner(null);
       setSceneBannerOnly(SCENES.choice, false);
       this.#boardScene()?.setDecisionLogCue(false);
@@ -2905,6 +2907,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     return this.#players !== null && this.#playersFlight?.startedAt === null;
   }
 
+  /** Whether the table's log was open when the pick being asked came up: that one is the player's to keep. */
+  #pickLog: { readonly key: string; kept: boolean } | null = null;
+
   /** The first frame the cards are on screen: a teammate's side looked at while they were not is left. */
   #showPlayers(): void {
     const flight = this.#playersFlight;
@@ -2938,19 +2943,24 @@ export class ChoiceOverlay extends Phaser.Scene {
     const deps = gameDeps();
     const header = choiceHeaderOf(game, choice, deps, promptTitleOf(choice.prompt, deps, choice, game));
     this.#logPeekKey = key;
-    this.#bannerOnly = true;
+    // A log the player already kept open hides under the cards, as under any sheet, and is there again after (#1514).
+    if (this.#pickLog?.key !== key) this.#pickLog = { key, kept: board.tableLogOpen() };
+    else if (!board.tableLogOpen()) this.#pickLog.kept = false;
+    const kept = this.#pickLog.kept;
+    const openedSince = board.tableLogOpen() && !kept;
     // Another seat looked at, or the log opened beside the table: the question steps aside, as it does from the table.
     // A pick not on screen yet does not step aside: there is nothing of it to look past.
     const lookedPast = session.peekSeat !== null && this.#playersFlight?.key === key && this.#playersFlight.seen;
-    if (this.#peekingAt !== key && !this.#hidden() && (board.tableLogOpen() || lookedPast)) {
+    if (this.#peekingAt !== key && !this.#hidden() && (openedSince || lookedPast)) {
       this.#peekingAt = key;
-      this.#peekForLog = board.tableLogOpen();
-      // Nothing was peeked first: BACK shuts the log, or the question would step aside for it again.
-      this.#logOpenBeforePeek = false;
+      this.#peekForLog = openedSince;
+      // Nothing was peeked first: BACK shuts a log opened just now, and leaves a kept one.
+      this.#logOpenBeforePeek = kept;
       // Not from inside this draw: the phase redraws this sheet as its dock goes.
       this.time.delayedCall(0, () => void (this.#peekingAt === key && this.#setPickAside(choice.choiceId)));
     }
     if (this.#peekingAt === key) {
+      this.#bannerOnly = true;
       this.#endPlayers();
       this.#playersFlight = null;
       this.#drawPeekBanner(game, header.title, width, height, formFactorFor(width, height));
@@ -3105,6 +3115,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       lead,
       words,
       refused: session.error,
+      backRect: (rect) => this.#focusRects.set(choiceFocusKey({ kind: "option", optionId: BACK_STOP }), rect),
       answers: {
         // The picture alone: what the card says is in the panel's own sentence.
         source: asking && { ...asking, text: "" },
@@ -3141,8 +3152,10 @@ export class ChoiceOverlay extends Phaser.Scene {
       ...stops.map(([, view]): ChoiceFocusTarget => ({ kind: "option", optionId: view })),
       ...(this.#canCommit(choice) ? [{ kind: "confirm" } as const] : []),
       ...(decline ? [{ kind: "decline" } as const] : []),
+      ...(back ? [{ kind: "option", optionId: BACK_STOP } as const] : []),
       ...(source ? [{ kind: "option", optionId: HELD_SOURCE_STOP } as const] : []),
     ];
+    this.#playersBack = back?.onClick ?? null;
     stops.forEach(([optionId, viewStop], index) => {
       const rect = stage.cards[index]!;
       this.#focusRects.set(choiceFocusKey({ kind: "option", optionId }), rect);
@@ -3194,6 +3207,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (flight.startedAt === null) {
       if (frame === undefined || moment === "wait") return players.stage.wait();
       flight.startedAt = frame;
+      this.#drawFocusRing();
     }
     this.#keepPlayersAway();
     this.#playersLanded = players.stage.pose((frame ?? this.time.now) - flight.startedAt, placeNow);
@@ -5929,6 +5943,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       case "down":
       case "left":
       case "right": {
+        if (this.#playersWaiting()) break;
         const direction = directionOf(intent);
         if (direction) {
           // The arrows and the D-pad: the nearest option or button that way on the sheet (issue #206).
@@ -6218,6 +6233,10 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#rebuild();
       return;
     }
+    if (focus.kind === "option" && focus.optionId === BACK_STOP) {
+      this.#playersBack?.();
+      return;
+    }
     if (focus.kind === "option" && focus.optionId.startsWith(VIEW_STOP)) {
       this.#viewTables.get(focus.optionId)?.();
       return;
@@ -6262,8 +6281,13 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (this.#canCommit(choice)) void this.#confirm();
   }
 
+  /** Back / Nevermind of the pick on the hero cards, for its stop on the route. */
+  #playersBack: (() => void) | null = null;
+
   /** Opens the card a stop that only reads one stands for; false for any other option. */
   #readStop(optionId: string): boolean {
+    // Back reads nothing.
+    if (optionId === BACK_STOP) return true;
     if (optionId === HELD_SOURCE_STOP) {
       if (this.#heldSource) this.#inspectSource(this.#heldSource);
       return true;
@@ -6340,7 +6364,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#focusRing?.destroy();
     this.#focusRing = null;
     const focus = this.#focus;
-    if (!focus) return;
+    if (!focus || this.#playersWaiting()) return;
     if (!this.#route.some((target) => sameChoiceTarget(target, focus))) {
       this.#focus = null;
       return;
@@ -6524,6 +6548,8 @@ function compactBarNote(bar: TileBar): string {
 
 /** A choose-a-player row's VIEW TABLE, as a focus stop (`#activate`). */
 const VIEW_STOP = "view-table:";
+/** The stop for Back on the hero cards' panel. */
+const BACK_STOP = "back-out";
 /** A collection search page button's focus stop: `page:-1` and `page:1`. */
 const PAGE_STOP = "page:";
 /** The collection search's page buttons and the page count between them, from the sheet's right edge. */

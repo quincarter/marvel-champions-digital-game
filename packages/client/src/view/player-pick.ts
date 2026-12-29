@@ -7,7 +7,7 @@
 
 import type { ChoicePrompt, PendingChoice, PlayerId } from "@mc/engine";
 import { t, tPlural } from "../i18n/translate.js";
-import { orderPlayersLine } from "./choice-confirm-words.js";
+import { orderPlayersLine, orderWordsOf } from "./choice-confirm-words.js";
 import { hit } from "../tokens.js";
 import { CARD_ASPECT, type Rect } from "./layout.js";
 import { isPhoneSetup, setupPanelRect } from "./setup-table-places.js";
@@ -115,11 +115,8 @@ export function shortHeroNames(names: readonly string[]): readonly string[] {
 export function playerPickConfirmLabel(pick: PlayerPick, names: readonly string[]): string {
   if (names.length < pick.least || names.length === 0)
     return pick.ordered ? t("playerPick.confirm.order") : t("playerPick.confirm.choose");
-  const [first, second] = names;
-  if (names.length === 1) return t("playerPick.confirm.one", { name: first! });
-  if (names.length > 2) return t("playerPick.confirm.first", { name: first! });
-  // Two names are only ever an order: a choice of players takes one.
-  return t("playerPick.confirm.then", { first: first!, second: second! });
+  // In the collapsed sheet's words, so the two say the same thing the same way.
+  return orderWordsOf(names);
 }
 
 /** The order the cards go home in: as picked, but the chosen one of a single pick last. Options not picked lead. */

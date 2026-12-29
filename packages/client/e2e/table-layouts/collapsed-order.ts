@@ -34,6 +34,15 @@ const landed = (page: Page) =>
     30_000,
   );
 
+/** The height of the villain phase's dock, 0 with none. */
+const dockHeight = (page: Page) =>
+  page.evaluate(() => {
+    const board = (
+      window as unknown as { __mcGame: { scene: { getScene(key: string): unknown } } }
+    ).__mcGame.scene.getScene("Board") as { villainDockRects(): { panel: Rect | null } | null };
+    return Math.round(board.villainDockRects()?.panel?.height ?? 0);
+  });
+
 export function collapsedOrderSpec(layout: string): void {
   for (const size of SIZES) {
     for (const heroes of [2, 4]) {
@@ -68,13 +77,16 @@ export function collapsedOrderSpec(layout: string): void {
           for (let seat = 0; seat < heroes; seat++) await tap(page, (await seats(page))[seat]!);
           expect(await picked(page)).toHaveLength(heroes);
           // The button says who goes first.
-          await says(page, heroes === 2 ? ", THEN " : "CONFIRM: ");
+          await says(page, heroes === 2 ? ", THEN " : ", +2");
 
-          // Turned on its side and back, the picks and the question stand.
+          // Turned on its side and back, the picks and the question stand, and the dock is the new screen's own.
+          const upright = await dockHeight(page);
           await page.setViewportSize({ width: size.height, height: size.width });
           await settle(page);
+          await waitFor(async () => ((await dockHeight(page)) < upright / 1.5 ? true : null), "a low dock", 10_000);
           await page.setViewportSize(size);
           await settle(page);
+          await waitFor(async () => ((await dockHeight(page)) === upright ? true : null), "the dock again", 10_000);
           await waitFor(async () => ((await seats(page)).length === heroes ? true : null), "the cards again", 15_000);
           expect(await picked(page)).toHaveLength(heroes);
           await landed(page);

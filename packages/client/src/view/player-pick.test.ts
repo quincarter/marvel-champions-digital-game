@@ -91,7 +91,7 @@ describe("what the panel says", () => {
     expect(playerPickConfirmLabel(order, ["Iron Man"])).toBe("Confirm order");
     expect(playerPickConfirmLabel(order, ["Iron Man", "Spider-Man"])).toBe("Iron Man, then Spider-Man");
     const four = pickOf(asked({ options: players(4), minSelections: 4, maxSelections: 4 }));
-    expect(playerPickConfirmLabel(four, ["Hulk", "Thor", "Groot", "Nova"])).toBe("Confirm: Hulk first");
+    expect(playerPickConfirmLabel(four, ["Hulk", "Thor", "Groot", "Nova"])).toBe("Hulk, then Thor, +2");
     expect(playerPickConfirmLabel(pickOf(one()), ["Spider-Man"])).toBe("Choose Spider-Man");
     expect(playerPickConfirmLabel(pickOf(one()), [])).toBe("Choose");
   });
