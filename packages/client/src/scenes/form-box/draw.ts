@@ -31,6 +31,7 @@ import type { FormPanel } from "../../view/form-panels.js";
 import type { FormPicker } from "../../view/form-picker.js";
 import { rectsOverlap, type PromptRect, type Rect } from "../../view/layout.js";
 import { isSidewaysScan, type ArtWindow } from "../../view/loose-scheme-tiles.js";
+import { INLINE_ARM_MS } from "../../view/villain-walkthrough.js";
 import { SCENES } from "../keys.js";
 import { drawHeldCard } from "../setup-table/held-card.js";
 import { paintYellowBox } from "../yellow-box.js";
@@ -143,13 +144,33 @@ export function readForm(scene: Phaser.Scene, { cardId, face }: FormPanel): void
   scene.scene.bringToTop(SCENES.inspect);
 }
 
+/** Where each scene last drew its forms, and when they last moved under the player. */
+const drawnAt = new WeakMap<Phaser.Scene, { readonly forms: string; readonly slots: string; readonly moved: number }>();
+
+/**
+ * Whether the forms have stood where they are for a moment. A wide card that comes in late (Archangel's) moves them, and
+ * no press meant for one may take the other.
+ */
+function settledForms(scene: Phaser.Scene, { layout, pictures }: FormBoxPlan): () => boolean {
+  const forms = pictures.map(({ form }) => form.id).join();
+  const slots = JSON.stringify(layout.slots.map(({ rect }) => rect));
+  const last = drawnAt.get(scene);
+  const same = last?.forms === forms;
+  const moved = !same ? 0 : last.slots === slots ? last.moved : Date.now();
+  drawnAt.set(scene, { forms, slots, moved });
+  return () => Date.now() - moved >= INLINE_ARM_MS;
+}
+
 /** Draws the box, its title and the forms. */
 export function drawForms<Form extends FormPanel>(
   table: FormBoxTable,
-  { layout, note, pictures }: FormBoxPlan<Form>,
+  plan: FormBoxPlan<Form>,
   press: FormPress<Form>,
 ): void {
   const { scene } = table;
+  const { layout, note, pictures } = plan;
+  const settled = settledForms(scene, plan);
+  const choose = (form: Form): void => void (settled() && press.choose(form));
   const { box, title, slots, picker } = layout;
   // Under everything the box holds: a press between the forms reaches no card below.
   addPressShield(scene, box);
@@ -162,7 +183,7 @@ export function drawForms<Form extends FormPanel>(
   pictures.forEach((picture, index) => {
     const slot = slots[index]!;
     drawForm(table, picker, { ...picture, slot });
-    pressForm(scene, picture.form, slot.rect, press);
+    pressForm(scene, picture.form, slot.rect, { ...press, choose });
   });
 }
 

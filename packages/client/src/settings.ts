@@ -112,7 +112,10 @@ export interface Settings {
   readonly tableLayout: string | null;
   /** How the engaged minions lie on a table that offers the choice (`view/minion-layout.ts`). Defaults to "auto". */
   readonly minionLayout: MinionLayout;
-  /** How "Which form?" shows a hero's forms on a table that offers the choice (`view/form-picker.ts`). Defaults to "panels". */
+  /**
+   * How "Which form?" shows a hero's forms on a table that offers the choice (`view/form-picker.ts`). Defaults to
+   * "panels".
+   */
   readonly formPicker: FormPicker;
   /** Whole cards, or a tablet's larger pictures, on a wide table (`view/table-density.ts`). Defaults to "desktop". */
   readonly tableDensity: TableDensity;

@@ -150,7 +150,7 @@ export function formPanels(
   );
 }
 
-/** The cards a question offers, where each is a form of the asked player's that lies facedown until they change to it. */
+/** The cards a question offers, where each is a form of the asked player's, facedown until they change to it. */
 function formCardsAsked(state: GameState, { prompt, options, playerId }: PendingChoice): readonly InstanceId[] | null {
   if (prompt.kind !== "chooseTarget") return null;
   const types = new Set<string>();

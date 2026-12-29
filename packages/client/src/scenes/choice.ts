@@ -782,6 +782,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#hover = new HoverPreview(this, {
       cards: () => this.#hoverCards(),
       cardIds: () => new Map([...hoverCardIdsOf(this), ...this.#spareHovers()]),
+      // A form's card is read beside the others it is picked from.
+      keepClear: () => (this.#formsAsked.size > 0 && this.#askedAt ? [this.#askedAt.rect] : []),
       area: (pointer) =>
         screenHoverArea(this, pointer, {
           beneath: [SCENES.villainPhase],
@@ -2883,8 +2885,6 @@ export class ChoiceOverlay extends Phaser.Scene {
 
   /** The forms the box shows, by their options, for the keys that read a card. */
   #formsAsked: ReadonlyMap<string, FormPanel> = new Map();
-  /** Where they were last drawn, for the question `key`. */
-  #formsPlaced: { readonly key: string; readonly at: string } | null = null;
 
   /**
    * One of several effects, or an ability to use or pass, in a yellow box beside the card that asks (#659,
@@ -3049,11 +3049,6 @@ export class ChoiceOverlay extends Phaser.Scene {
     const place = { prompt: anchor.corner, highest: anchor.formsTop ?? 0, outs: ways.length, note };
     const plan = planForms(table, game, forms, place);
     if (!plan) return false;
-    // A wide card that came in late (Archangel's) moves the forms: no press meant for one may take the other.
-    const placed = JSON.stringify(plan.layout.slots.map(({ rect }) => rect));
-    if (this.#formsPlaced?.key === key && this.#formsPlaced.at !== placed)
-      this.#tableShown = { choiceId: key, at: Date.now() };
-    this.#formsPlaced = { key, at: placed };
     const press = ({ id }: FormPanel): void => {
       if (!answers()) return;
       this.#selected = [id];

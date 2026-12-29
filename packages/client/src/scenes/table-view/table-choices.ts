@@ -1,4 +1,7 @@
-/** Table view's settings with a few values each: their cells where the chosen layout has a use for them, and a pick saved. */
+/**
+ * Table view's settings with a few values each: their cells where the chosen layout has a use for them, and a pick
+ * saved.
+ */
 
 import type { TableViewChoice } from "../../components/table-view/table-view.types.js";
 import { appSession } from "../../session.js";

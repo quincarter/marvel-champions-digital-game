@@ -1,7 +1,8 @@
 /**
  * Where "Which form?" stands in the yellow box, in each of the looks a player may pick (`Settings.formPicker`): pure
  * geometry. The box keeps the prompt's bottom edge and grows upward. Pictures need more height than the hand's row has,
- * so it does not spread to `PromptRect.reach` as boxes of words do: it lies over the end of the play area until answered.
+ * so it does not spread to `PromptRect.reach` as boxes of words do: it lies over the end of the play area until
+ * answered.
  */
 import { hit } from "../tokens.js";
 import { askedFoot } from "./asked-box-layout.js";
