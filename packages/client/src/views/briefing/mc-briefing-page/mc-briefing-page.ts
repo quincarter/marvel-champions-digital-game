@@ -8,6 +8,8 @@ import "../../../components/briefing/mc-briefing-differences/mc-briefing-differe
 import "../../../components/briefing/mc-briefing-easier-start/mc-briefing-easier-start.js";
 import "../../../components/briefing/mc-briefing-setup-variants/mc-briefing-setup-variants.js";
 import "../../../components/briefing/mc-briefing-handled/mc-briefing-handled.js";
+import "../../../components/briefing/mc-briefing-hero/mc-briefing-hero.js";
+import "../../../components/briefing/mc-briefing-in-play/mc-briefing-in-play.js";
 import "../../../components/briefing/mc-briefing-mission/mc-briefing-mission.js";
 import "../../../components/briefing/mc-briefing-modes/mc-briefing-modes.js";
 import "../../../components/briefing/mc-briefing-pool/mc-briefing-pool.js";
@@ -31,14 +33,15 @@ import type { BriefingPageModel } from "./mc-briefing-page.types.js";
 
 /**
  * # Campaign Briefing (page)
- * The whole screen as one element that only composes sections: the box art faded across the page, the ink top bar, the speaker, "From
- * the pool" or "Handled for you", the issue sections (side scheme, mission, case file, easier start), "Your call", the Decks panel
- * on the coloured pane with its paper panel, the modes, the phone strip, the ink action bar and the "which deck?" chooser. The
+ * The whole screen as one element that only composes sections: the box art faded across the page, the ink top bar, the issue's own
+ * picture, the speaker, "From the pool" or "Handled for you", the issue sections (side scheme, mission, case file, easier start),
+ * "Your call", the decks, the modes, "In play when you start", the phone strip, the ink action bar and the "which deck?" chooser. The
  * scene mounts it in a `DomRegion`, sets `model`, and listens for `mc-briefing` (a `BriefingDetail`); every control is a `data-stop`
  * the focus route walks. Layout is CSS only, native scrolling.
  *
- * Phone: one scrolling page (the story, then the coloured pane across its foot). Wide: the left column (scrolling on its own) and
- * the right pane. While the call scrolls itself (role-building) the page and the left column do not scroll.
+ * Wide: the picture is a column at the left, the rest a paper sheet that scrolls, with the action bar under it. A narrow or
+ * upright page stands the picture as a banner over the sheet; a phone does the same, one scrolling page under it (held sideways,
+ * the picture stands at the side). While the call scrolls itself (role-building) the sheet does not, and the call does.
  *
  * @element mc-briefing-page
  * @prop model - `BriefingPageModel`.
@@ -117,13 +120,13 @@ export class McBriefingPage extends BriefingElement {
     const root = this.renderRoot;
     return [
       root.querySelector<HTMLElement>(".page:not([data-own])"),
-      root.querySelector<HTMLElement>(".left:not([data-own])"),
+      root.querySelector<HTMLElement>(".sheet:not([data-own])"),
       this.#call?.scroller ?? null,
-      root.querySelector<HTMLElement>(".right .panel"),
+      root.querySelector<HTMLElement>(".sheet[data-own] .aside"),
     ].filter((one): one is HTMLElement => one !== null);
   }
 
-  /** The scroller the stick and the page keys move now: the page, else the left column, else the call list, else the right pane. */
+  /** The scroller the stick and the page keys move now: the page or the sheet, else the call list, else the decks. */
   get scroller(): HTMLElement | null {
     return this.scrollers[0] ?? null;
   }
@@ -175,57 +178,96 @@ export class McBriefingPage extends BriefingElement {
       : nothing;
   }
 
-  /** The speaker, then the pool or the handled rows, then the issue sections and the call: the column both layouts share. */
+  /** Who speaks the story's line, and the moment before it: what heads the sheet. */
+  #lead(m: BriefingPageModel) {
+    if (m.plan.seatCall) return nothing;
+    return html`${briefingMomentTemplate(m.moment)}
+    ${m.speaker ? html`<mc-briefing-speaker ?phone=${m.phone} .model=${m.speaker}></mc-briefing-speaker>` : nothing}`;
+  }
+
+  /** The pool or the handled rows, what's different, the issue sections and the call. */
   #story(m: BriefingPageModel, withMain: boolean) {
     const { plan } = m;
     return html`<div class="story">
       ${
         plan.seatCall
           ? nothing
-          : html`${briefingMomentTemplate(m.moment)}
-            ${m.speaker ? html`<mc-briefing-speaker ?phone=${m.phone} .model=${m.speaker}></mc-briefing-speaker>` : nothing}
-            ${m.differences ? html`<mc-briefing-differences .model=${m.differences}></mc-briefing-differences>` : nothing}
-            ${
+          : html`${
               plan.hasPool && m.pool
                 ? html`<mc-briefing-pool ?phone=${m.phone} .model=${m.pool}></mc-briefing-pool>`
                 : html`<mc-briefing-handled .model=${m.handled}></mc-briefing-handled>`
             }
-            ${withMain ? html`${this.#issueSections(m)}${m.phone ? this.#modes(m) : nothing}` : nothing}`
+            ${m.differences ? html`<mc-briefing-differences .model=${m.differences}></mc-briefing-differences>` : nothing}
+            ${withMain ? this.#issueSections(m) : nothing}`
       }
       ${this.#callNode(m.call) ?? (m.composing ? html`<p class="composing">${m.composing}</p>` : nothing)}
     </div>`;
   }
 
-  /** The Decks panel (or "Handled for you" with a pool). */
+  /** The decks (or "Handled for you" with a pool). */
   #panelBody(m: BriefingPageModel) {
     return m.plan.hasPool && !m.plan.seatCall
       ? html`<mc-briefing-handled .model=${m.handled}></mc-briefing-handled>`
       : html`<mc-briefing-decks .model=${m.decks}></mc-briefing-decks>`;
   }
 
+  /** Once nothing is being asked: what setup puts on the table. */
+  #inPlay(m: BriefingPageModel) {
+    return !m.plan.seatCall && !m.call && m.inPlay?.length
+      ? html`<mc-briefing-in-play ?phone=${m.phone} .cards=${m.inPlay}></mc-briefing-in-play>`
+      : nothing;
+  }
+
+  #hero(m: BriefingPageModel) {
+    return m.hero ? html`<mc-briefing-hero .model=${m.hero}></mc-briefing-hero>` : nothing;
+  }
+
+  /** The watch strip (a phone), the error line and the action bar: the foot of the sheet's column. */
+  #foot(m: BriefingPageModel) {
+    return html`${m.phone && m.strip ? html`<mc-briefing-watch-strip .reason=${m.strip.reason} .watch=${m.strip.watch}></mc-briefing-watch-strip>` : nothing}
+      ${
+        m.error
+          ? html`<mc-campaign-status
+              class="status"
+              kind="error"
+              .message=${m.error}
+              .retryLabel=${m.retry ?? ""}
+              @mc-campaign-retry=${this.#retry}
+            ></mc-campaign-status>`
+          : nothing
+      } <mc-briefing-action-bar ?phone=${m.phone} .model=${m.actionBar}></mc-briefing-action-bar>`;
+  }
+
   #phone(m: BriefingPageModel) {
     const own = m.plan.callOwnsScroll;
-    return html`<div class="page" ?data-own=${own}>
-      ${this.#story(m, true)}
-      ${
-        own
-          ? nothing
-          : html`<div class="pane">
-              ${m.art.picture ? html`<mc-picture-tile class="pane-art" .picture=${m.art.picture} .frame=${0}></mc-picture-tile>` : nothing}
-              <div class="panel">${this.#panelBody(m)}</div>
-            </div>`
-      }
+    return html`<div class="columns" data-own=${own ? "true" : nothing}>
+      ${own ? nothing : this.#hero(m)}
+      <div class="paper">
+        <div class="page" ?data-own=${own}>
+          ${this.#lead(m)} ${this.#story(m, true)}
+          ${own ? nothing : html`<div class="aside">${this.#panelBody(m)}${m.plan.seatCall ? nothing : this.#modes(m)}</div>`}
+          ${this.#inPlay(m)}
+        </div>
+        ${this.#foot(m)}
+      </div>
     </div>`;
   }
 
   #wide(m: BriefingPageModel) {
     const { plan } = m;
-    const aside = plan.seatCall ? nothing : html`${plan.hasPool ? nothing : this.#issueSections(m)}${this.#modes(m)}`;
+    const aside = plan.seatCall ? nothing : html`${plan.hasPool ? nothing : this.#modes(m)}`;
     return html`<div class="columns">
-      <div class="left" ?data-own=${plan.callOwnsScroll}>${this.#story(m, plan.hasPool)}</div>
-      <div class="right pane">
-        ${m.art.picture ? html`<mc-picture-tile class="pane-art" .picture=${m.art.picture} .frame=${0}></mc-picture-tile>` : nothing}
-        <div class="panel">${this.#panelBody(m)}${aside}</div>
+      ${this.#hero(m)}
+      <div class="paper">
+        <div class="sheet" ?data-own=${plan.callOwnsScroll}>
+          ${this.#lead(m)}
+          <div class="cols">
+            <div class="left">${this.#story(m, true)}</div>
+            <div class="aside">${this.#panelBody(m)}${plan.hasPool && !plan.seatCall ? this.#modes(m) : aside}</div>
+          </div>
+          ${this.#inPlay(m)}
+        </div>
+        ${this.#foot(m)}
       </div>
     </div>`;
   }
@@ -293,20 +335,7 @@ export class McBriefingPage extends BriefingElement {
           : nothing
       }
       ${marker ? html`<p class="marker">${marker}</p>` : nothing}
-      <div class="body" style=${`--pane-ground:${m.art.paneGround}`}>${m.phone ? this.#phone(m) : this.#wide(m)}</div>
-      ${m.phone && m.strip ? html`<mc-briefing-watch-strip .reason=${m.strip.reason} .watch=${m.strip.watch}></mc-briefing-watch-strip>` : nothing}
-      ${
-        m.error
-          ? html`<mc-campaign-status
-              class="status"
-              kind="error"
-              .message=${m.error}
-              .retryLabel=${m.retry ?? ""}
-              @mc-campaign-retry=${this.#retry}
-            ></mc-campaign-status>`
-          : nothing
-      }
-      <mc-briefing-action-bar slot="actions" ?phone=${m.phone} .model=${m.actionBar}></mc-briefing-action-bar>
+      <div class="body" style=${`--hero-ground:${m.art.paneGround}`}>${m.phone ? this.#phone(m) : this.#wide(m)}</div>
       ${m.seatPicker ? html`<mc-briefing-seat-picker slot="overlay" .model=${m.seatPicker}></mc-briefing-seat-picker>` : nothing}
     </mc-campaign-page>`;
   }

@@ -5,22 +5,27 @@ export const McBriefingHandledRowStyles = css`
     display: flex;
     align-items: flex-start;
     gap: 12px;
-    padding: 8px 12px 12px;
+    padding: 10px 0;
     min-width: 0;
   }
+  /* A filled disc with the mark in it: the shape says it as well as the colour. */
   .mark {
     flex: none;
     width: 24px;
-    text-align: center;
+    height: 24px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     font-weight: 800;
     font-size: 14px;
-    line-height: 1.25;
+    color: var(--mc-text-on-hue, var(--mc-text-paper));
   }
   .mark.done {
-    color: var(--mc-text-heal);
+    background: var(--mc-fill-heal);
   }
   .mark.later {
-    color: var(--mc-text-cost);
+    background: var(--mc-fill-cost);
   }
   .text {
     flex: 1;
@@ -31,14 +36,15 @@ export const McBriefingHandledRowStyles = css`
   }
   .title {
     font-weight: 800;
-    font-size: 14px;
-    line-height: 1.25;
+    font-size: 15px;
+    line-height: 1.3;
     overflow-wrap: anywhere;
   }
   .detail {
-    font-size: var(--mc-small-11);
-    line-height: 1.45;
-    opacity: 0.75;
+    font-size: 14px;
+    line-height: 1.4;
+    font-weight: 600;
+    opacity: 0.85;
     overflow-wrap: anywhere;
   }
   .citation {
@@ -50,6 +56,6 @@ export const McBriefingHandledRowStyles = css`
     font-size: var(--mc-small-10);
     letter-spacing: 1.2px;
     text-transform: uppercase;
-    opacity: 0.4;
+    opacity: 0.6;
   }
 `;

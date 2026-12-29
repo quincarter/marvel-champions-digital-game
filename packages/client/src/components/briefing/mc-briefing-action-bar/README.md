@@ -2,7 +2,7 @@
 
 `<mc-briefing-action-bar>`
 
-The ink bar at the foot: EDIT DECKS (a phone: DECKS) and the one red OPEN ISSUE button. Beside the buttons on a wide screen it says why Open waits in red words or, with nothing to say, holds the watch toggle. Open stays in place, dimmed, while it cannot be pressed, and is a focus stop (`open`) only when it can.
+The ink bar at the foot: Back to the map (a phone: MAP), EDIT DECKS (a phone: DECKS) and the one red OPEN ISSUE button. Beside the buttons on a wide screen it says why Open waits in red words or, with nothing to say, holds the watch toggle. Open stays in place, dimmed, while it cannot be pressed, and is a focus stop (`open`) only when it can.
 
 ## Usage
 
@@ -15,7 +15,7 @@ The ink bar at the foot: EDIT DECKS (a phone: DECKS) and the one red OPEN ISSUE 
 | Name    | Kind      | What it is                                                                          |
 | ------- | --------- | ----------------------------------------------------------------------------------- |
 | `model` | property  | `ActionBarModel`.                                                                   |
-| `phone` | attribute | Two equal buttons across the bar; the reason and the toggle are on the strip above. |
+| `phone` | attribute | The three buttons across the bar; the reason and the toggle are on the strip above. |
 
 ## Entrance
 
@@ -23,7 +23,7 @@ The ink bar at the foot: EDIT DECKS (a phone: DECKS) and the one red OPEN ISSUE 
 
 ## Events
 
-- `mc-briefing`: `{ type: "edit-decks" }`, `{ type: "open" }`, `{ type: "watch" }`.
+- `mc-briefing`: `{ type: "back" }`, `{ type: "edit-decks" }`, `{ type: "open" }`, `{ type: "watch" }`.
 
 ## Files
 

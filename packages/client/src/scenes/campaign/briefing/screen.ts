@@ -19,6 +19,7 @@ import type { CampaignBriefingData } from "../routes.js";
 import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-screen-host.js";
 import { FORWARD_STOPS, briefingBusy, newBriefingState } from "./context.js";
 import { issueGuideDataOf } from "./guide-data.js";
+import { inPlayKnown, readInPlay } from "./in-play.js";
 import { BriefingFlow } from "./flow.js";
 import { pageModelOf } from "./page-model.js";
 
@@ -114,6 +115,12 @@ export function startBriefingScreen(
         reducedMotion: appSession().settings.reducedMotion,
         deckProblems: (record) => flow.deckProblems(record),
       });
+      // What setup puts on the table is read once the issue is composed, and drawn when it is known.
+      const record = state.record;
+      if (record?.attempt && !inPlayKnown(record))
+        void readInPlay(record).then((found) => {
+          if (found && host.alive) host.draw();
+        });
     },
     // The page order, the watch toggle after Open; nothing behind the "which deck?" chooser can be reached.
     arrange: (keys) => {

@@ -21,6 +21,14 @@ export function cardPicture(leases: PictureLeases, cardId: string, missing: stri
   return { src: held.src, missing, ...(held.retry !== undefined ? { retry: held.retry } : {}) };
 }
 
+/** The main scheme as it lies in play: its first stage's B side. */
+export function mainSchemePicture(leases: PictureLeases, cardId: string, missing: string): PictureSource {
+  const held = leases.image(
+    artFor(campaignCardsById().get(cardId), { kind: "mainSchemeStage", stageIndex: 0, side: "B" }),
+  );
+  return { src: held.src, missing, ...(held.retry !== undefined ? { retry: held.retry } : {}) };
+}
+
 /** A picture with a source key (a box cover, a villain), cropped toward the face; null when there is none. */
 export function sourcePicture(
   leases: PictureLeases,
