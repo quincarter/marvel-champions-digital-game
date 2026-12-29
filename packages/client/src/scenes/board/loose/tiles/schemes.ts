@@ -20,7 +20,7 @@ import { placeStrip, stripAtEnd } from "../../../../view/scenario-strip.js";
 import { schemeTiles } from "../../../../view/tile-rows.js";
 import type { BoardDrawContext } from "../../context.js";
 import { drawBesideGroups, drawCardGroup } from "../card-group.js";
-import { takeGoalTiles } from "../goal-tile.js";
+import { takeBesideSchemes } from "../goal-tile.js";
 import { schemeHolders, schemeItem } from "../group-items.js";
 import { drawScenarioStrip, foldedChips } from "../scenario-strip.js";
 import { paintSchemeTile, paintWholeScheme } from "../scheme-tile.js";
@@ -32,11 +32,12 @@ export function drawTileSchemes(
   model: BoardModel,
   { across }: { readonly across: boolean },
 ): void {
-  rect = takeGoalTiles(ctx, rect, model, across);
   const strip = stripItems(model, {
     evidence: ctx.tableMarks?.evidence ?? null,
     referenceCards: ctx.referenceCards ?? [],
   });
+  const reserve = across && strip.items.length > 0 ? STRIP_RESERVE : 0;
+  rect = takeBesideSchemes(ctx, rect, model, { across, reserve });
   if (strip.items.length === 0) return drawTiles(ctx, rect, model, across);
   if (across) {
     const place = stripAtEnd(rect, foldedChips(strip));
@@ -130,6 +131,8 @@ function sideLie(area: Rect, count: number, front: number): GroupLie {
   return broadStack(area, shape) ?? layGroup(area, shape);
 }
 
+/** The width a row leaves for the scenario's own strip before places take any. */
+const STRIP_RESERVE = 100;
 /** A scheme's tile side by side from this width, and how wide one grows for its height. */
 const SIDE_LEAST = 72;
 const SIDE_WIDEST = 2.6;

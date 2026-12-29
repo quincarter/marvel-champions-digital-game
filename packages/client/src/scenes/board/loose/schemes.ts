@@ -47,7 +47,7 @@ import { hostOfGroup } from "../../../view/stack-state.js";
 import { drawBesideGroups, drawCardGroup } from "./card-group.js";
 import { paintScheme, SCHEME_READ, schemeHolders, schemeItem } from "./group-items.js";
 import { drawDangerPlate } from "./danger-plate.js";
-import { takeGoalTiles } from "./goal-tile.js";
+import { takeBesideSchemes } from "./goal-tile.js";
 import { drawCardMarks } from "./marks.js";
 import { drawScenarioStrip, foldedChips } from "./scenario-strip.js";
 import { stripItems } from "../../../view/loose-strip-items.js";
@@ -56,6 +56,8 @@ import { shownName } from "../../../view/shown-name.js";
 import { appSession } from "../../../session.js";
 
 const LINE_GAP = 3;
+/** The width a row leaves for the scenario's own strip before places take any. */
+const STRIP_RESERVE = 100;
 /** A row of cards tucked under a full card: its header strip and the small backs. */
 const TUCKED_ROW_HEIGHT = 60;
 
@@ -404,10 +406,21 @@ export function drawLooseSchemes(
   model: BoardModel,
   options: { readonly across?: boolean } = {},
 ): void {
-  rect = takeGoalTiles(ctx, rect, model, options.across === true);
   const strip = stripItems(model, {
     evidence: ctx.tableMarks?.evidence ?? null,
     referenceCards: ctx.referenceCards ?? [],
+  });
+  const across = options.across === true;
+  const rowWidth = (width: number): number => {
+    const mains = 1 + model.extraMainSchemes.length;
+    const sides = model.sideSchemes.length;
+    const row = extentOf(looseSchemeTiles({ ...rect, width }, { mains, sides, scale: ctx.cardScale }).slots);
+    return row.right - row.left;
+  };
+  rect = takeBesideSchemes(ctx, rect, model, {
+    across,
+    reserve: across && strip.items.length > 0 ? STRIP_RESERVE : 0,
+    ...(across ? { rowWidth } : {}),
   });
   if (strip.items.length === 0) return drawSchemesIn(ctx, rect, model, options);
   const grouped = groupsSchemes(ctx, rect, model, options.across === true);

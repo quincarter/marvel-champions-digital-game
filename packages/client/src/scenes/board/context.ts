@@ -106,8 +106,8 @@ export interface BoardFrame {
   readonly stripStops: Map<string, { activate(): void; inspect?(): void }>;
   /** Captive allies the schemes drew under themselves, which the enemies leave out. */
   readonly captivesShown: Set<InstanceId>;
-  /** Environments the schemes drew as goal tiles, which the enemies leave out. */
-  readonly goalTiled: Set<InstanceId>;
+  /** Environments the schemes drew beside them (goal tiles, place strips), which the enemies leave out. */
+  readonly drawnBySchemes: Set<InstanceId>;
   /** Ground scenery keeps off besides cards and piles: headings and plates (`SceneryOverView.taken`). */
   readonly taken: Rect[];
   /**
@@ -255,7 +255,7 @@ export const emptyFrame = (): BoardFrame => ({
   stripStops: new Map(),
   taken: [],
   captivesShown: new Set(),
-  goalTiled: new Set(),
+  drawnBySchemes: new Set(),
   statRects: new Map(),
   sideStackTops: new Map(),
   sideHealth: new Map(),

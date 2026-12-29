@@ -1,6 +1,6 @@
 /**
- * An environment with a goal as a wide picture tile by the schemes: its art, its name and a leaning bar of its count
- * against the goal. It answers as the card does: a press reads it (with any ability to use), hover opens it, the
+ * What lies by the schemes (`takeBesideSchemes`), and the tile of an environment with a goal: its art, its name and a
+ * leaning bar of its count against the goal. It answers as the card does: a press reads it (with any ability to use), hover opens it, the
  * keyboard, pad and a question reach it, and its marks lie on it.
  */
 
@@ -9,7 +9,7 @@ import { accent, signal, surface, typeRole } from "../../../tokens.js";
 import { fillCardShape, paintLooseCard, strokeCardShape } from "../../../ui/card-frame.js";
 import { fitWrapped, label } from "../../../ui/widgets.js";
 import type { BoardModel, EnvironmentPanel } from "../../../view/board-model.js";
-import { fitsGoalTile, goalTileRoom } from "../../../view/goal-tiles.js";
+import { besideSchemesOf, besideSchemesRoom, type BesideSchemesInput } from "../../../view/beside-schemes.js";
 import { goalCount, goalOutcomeWords } from "../../../view/goal-words.js";
 import type { Rect } from "../../../view/layout.js";
 import type { BoardDrawContext } from "../context.js";
@@ -17,6 +17,7 @@ import { looseDimAlpha, sharedEdge } from "../selection.js";
 import { environmentTitle } from "../zones.js";
 import { ComicBar } from "./comic-bar.js";
 import { drawCardMarks } from "./marks.js";
+import { drawPlaceStrip } from "./place-strip.js";
 import { drawTilePlate } from "./tiles/tile-parts.js";
 
 const BAR_HEIGHT = 18;
@@ -26,22 +27,37 @@ const NARROW_BAR = 120;
 const OUTCOME = { width: 76, height: 14 } as const;
 const TWO_LINES = 38;
 
-/** Draws the goal tiles in their part of the schemes' `rect` and returns what is left for the schemes. */
-export function takeGoalTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): Rect {
-  const goals = model.environments.filter(fitsGoalTile);
-  const schemes = 1 + model.extraMainSchemes.length + model.sideSchemes.length;
-  const room = goalTileRoom(rect, goals.length, across, schemes);
-  if (!room) return rect;
-  goals.forEach((environment, index) => {
-    drawGoalTile(ctx, room.slots[index]!, environment);
-    ctx.frame.goalTiled.add(environment.instanceId);
+/**
+ * Draws what lies beside the schemes, goal tiles and the strips of places, shows and ships, in their part of the
+ * schemes' `rect`, and returns what is left for the schemes (`view/beside-schemes.ts` hands out the room).
+ */
+export function takeBesideSchemes(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  model: BoardModel,
+  room: Omit<BesideSchemesInput, "mains" | "sides">,
+): Rect {
+  const { goals, places } = besideSchemesOf(model.environments);
+  if (goals.length + places.length === 0) return rect;
+  const given = besideSchemesRoom(
+    rect,
+    { tiles: goals.length, places: places.length },
+    { ...room, mains: 1 + model.extraMainSchemes.length, sides: model.sideSchemes.length },
+  );
+  given.tiles.forEach((slot, index) => {
+    drawGoalTile(ctx, slot, goals[index]!);
+    ctx.frame.drawnBySchemes.add(goals[index]!.instanceId);
   });
-  return room.rest;
+  given.places.forEach((slot, index) => {
+    drawPlaceStrip(ctx, slot, places[index]!);
+    ctx.frame.drawnBySchemes.add(places[index]!.instanceId);
+  });
+  return given.rest;
 }
 
 /** The environments not already drawn by the schemes. */
-export const withoutGoalTiles = (model: BoardModel, tiled: ReadonlySet<string>): BoardModel =>
-  tiled.size === 0 ? model : { ...model, environments: model.environments.filter((e) => !tiled.has(e.instanceId)) };
+export const withoutSchemesOwn = (model: BoardModel, drawn: ReadonlySet<string>): BoardModel =>
+  drawn.size === 0 ? model : { ...model, environments: model.environments.filter((e) => !drawn.has(e.instanceId)) };
 
 function drawGoalTile(ctx: BoardDrawContext, rect: Rect, environment: EnvironmentPanel): void {
   const { scene, controller } = ctx;
