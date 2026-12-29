@@ -29,10 +29,10 @@ function peek(point: { x: number; y: number }, ratio: number, extra: number, are
 }
 
 test("the setting shows where a finger can hold a card", () => {
-  expect(longPressRowShown("phoneLandscape", 5)).toBe(true);
-  expect(longPressRowShown("tabletLandscape", 0)).toBe(true);
-  expect(longPressRowShown("desktop", 10)).toBe(true);
-  expect(longPressRowShown("desktop", 0)).toBe(false);
+  expect(longPressRowShown("phoneLandscape", true)).toBe(true);
+  expect(longPressRowShown("tabletLandscape", false)).toBe(true);
+  expect(longPressRowShown("desktop", true)).toBe(true);
+  expect(longPressRowShown("desktop", false)).toBe(false);
 });
 
 describe("peekCardSize", () => {
