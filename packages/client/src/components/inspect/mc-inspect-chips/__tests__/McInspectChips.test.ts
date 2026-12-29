@@ -27,6 +27,26 @@ describe("mc-inspect-chips", () => {
     expect(root.querySelector(".plain")!.textContent).toBe("Avenger");
   });
 
+  it("opens the card in play on a hold or right-click too, never the printed one behind it", async () => {
+    const el = document.createElement("mc-inspect-chips");
+    el.row = {
+      heading: "Cards that matter here",
+      chips: [{ text: "Web-Shooter", action: { type: "card", id: "i7" }, hover: { cardId: "01008" } }],
+    };
+    document.body.append(el);
+    await el.updateComplete;
+    const pressed: unknown[] = [];
+    const printed: unknown[] = [];
+    document.addEventListener("mc-pressed", (event) => pressed.push((event as CustomEvent).detail));
+    document.addEventListener("mc-card-inspect", (event) => printed.push(event));
+    const chip = el.shadowRoot!.querySelector("mc-chip")!;
+    chip.dispatchEvent(
+      new CustomEvent("mc-card-inspect", { detail: { cardId: "01008" }, bubbles: true, composed: true }),
+    );
+    expect(pressed).toEqual([{ type: "card", id: "i7" }]);
+    expect(printed).toEqual([]);
+  });
+
   it("marks a card chip named by card id as a hover picture", async () => {
     const el = document.createElement("mc-inspect-chips");
     el.row = {

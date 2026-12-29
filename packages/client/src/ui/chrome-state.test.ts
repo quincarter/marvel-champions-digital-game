@@ -8,6 +8,7 @@ import {
   setChromeHost,
   setQuietBar,
 } from "./chrome-state.js";
+import { askingStripOf, setAskingStrip } from "./music-slot.js";
 import { reportSlots, setReportSlot } from "./report-slot.js";
 
 describe("the chrome state", () => {
@@ -29,7 +30,9 @@ describe("the chrome state", () => {
   it("forgets a bar whole, so a screen without one never gets the last bar's buttons or their look", () => {
     setReportSlot("SetupDeal", { x: 1, y: 2, width: 3, height: 4 });
     setQuietBar("SetupDeal", true);
+    setAskingStrip("SetupDeal", { x: 1, y: 2, width: 3, height: 4 });
     clearChromeBar("SetupDeal");
+    expect(askingStripOf("SetupDeal")).toBeNull();
     expect(reportSlots().has("SetupDeal")).toBe(false);
     setChromeHost("SetupDeal");
     expect(chromeQuiet()).toBe(false);

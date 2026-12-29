@@ -41,6 +41,10 @@ describe("glyphBesideLabel", () => {
     expect(label.cx + placed.labelShift - label.width / 2).toBe(157 + 20 + 6);
   });
 
+  it("stands on the label's line where the label is raised over a note", () => {
+    expect(glyphBesideLabel(button, { ...label, cy: 20 }, 20, 20, 1)!.y).toBe(20);
+  });
+
   it("leaves the word where the button put it when closed", () => {
     expect(glyphBesideLabel(button, label, 20, 6, 0)!.labelShift).toBe(0);
   });

@@ -274,11 +274,12 @@ function randomPrefix(
   after: GameState,
   events: readonly GameEvent[],
   command: Command,
+  answers: PreviewAnswers,
   deps: EngineDeps,
 ): number {
   if (before.rng.draws === after.rng.draws && before.rng.value === after.rng.value) return events.length;
   const reseeded: GameState = { ...before, rng: { ...before.rng, value: (before.rng.value ^ 0x9e3779b9) >>> 0 } };
-  const shadow = applyCommand(reseeded, command, deps);
+  const shadow = runCommand(reseeded, command, answers, deps);
   // A rejection under another seed is not something to reason from: report nothing as certain past the first event.
   if (!shadow.ok) return 0;
   const limit = Math.min(events.length, shadow.events.length);
@@ -289,15 +290,61 @@ function randomPrefix(
 }
 
 /**
+ * Answers to the target choices a previewed command parks, in order: the card ids picked at each ("play this, at that
+ * enemy"). An answer is applied only while the command's own player is asked to choose a target that offers every id;
+ * otherwise the preview stops at that choice, with the answers after it unused.
+ */
+export type PreviewAnswers = readonly (readonly InstanceId[])[];
+
+interface Ran {
+  readonly state: GameState;
+  readonly events: readonly GameEvent[];
+  readonly states: readonly { readonly at: number; readonly state: GameState }[];
+}
+
+/** `command`, then each answer that applies, as one run: the events and the states they left, in order. */
+function runCommand(state: GameState, command: Command, answers: PreviewAnswers, deps: EngineDeps) {
+  // Every event's state is kept (references, never copies), so a truncated preview can read its counters at the cut.
+  let result = applyCommand(state, command, deps, { recordStates: () => true });
+  if (!result.ok) return { ok: false as const, error: result.error };
+  let ran: Ran = { state: result.state, events: result.events, states: result.states ?? [] };
+  for (const picks of answers) {
+    const choice = ran.state.pendingChoice;
+    if (!choice || !("playerId" in command) || choice.playerId !== command.playerId) break;
+    if (choice.prompt.kind !== "chooseTarget" || choice.prompt.purpose) break;
+    const offered = new Set<string>(choice.options.map((option) => option.optionId));
+    if (!picks.every((id) => offered.has(id))) break;
+    result = applyCommand(
+      ran.state,
+      { type: "resolveChoice", playerId: choice.playerId, choiceId: choice.choiceId, selectedOptionIds: picks },
+      deps,
+      { recordStates: () => true },
+    );
+    if (!result.ok) break;
+    const before = ran.events.length;
+    ran = {
+      state: result.state,
+      events: [...ran.events, ...result.events],
+      states: [...ran.states, ...(result.states ?? []).map((each) => ({ at: before + each.at, state: each.state }))],
+    };
+  }
+  return { ok: true as const, ...ran };
+}
+
+/**
  * Runs `command` against `state` and reports what it would do, without changing anything.
  *
  * Cheap enough to call per candidate target and re-call on every state change: a single probe is well under a
  * millisecond, and there is deliberately no caching — a preview must always be computed against the state as it is
  * right now.
  */
-export function preview(state: GameState, command: Command, deps: EngineDeps = DEFAULT_DEPS): OutcomePreview {
-  // Every event's state is kept (references, never copies), so a truncated preview can read its counters at the cut.
-  const result = applyCommand(state, command, deps, { recordStates: () => true });
+export function preview(
+  state: GameState,
+  command: Command,
+  deps: EngineDeps = DEFAULT_DEPS,
+  answers: PreviewAnswers = [],
+): OutcomePreview {
+  const result = runCommand(state, command, answers, deps);
   if (!result.ok) {
     return {
       stop: { kind: "rejected", reason: result.error.code, message: result.error.message },
@@ -310,7 +357,7 @@ export function preview(state: GameState, command: Command, deps: EngineDeps = D
   const all = result.events;
   const cut = Math.min(
     certainPrefix(state, result.state, all, deps),
-    randomPrefix(state, result.state, all, command, deps),
+    randomPrefix(state, result.state, all, command, answers, deps),
   );
   const events = cut < all.length ? all.slice(0, cut) : all;
   const truncated = cut < all.length;

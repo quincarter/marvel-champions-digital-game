@@ -5,6 +5,8 @@ import type { ControlGlyph } from "@mc/ui";
 import type { CardPlaySection } from "../../progression/card-play.js";
 import type { WordedSideToggle } from "../../view/card-side-toggle.js";
 import type { InspectModel } from "../../view/inspect-model.js";
+import type { InspectFacts } from "../../view/inspect-facts.js";
+import type { InspectChipInput } from "../../components/inspect/shared/inspect.types.js";
 
 /** The cards a card is linked to, by id and shown name. */
 export interface LinkedChips {
@@ -25,6 +27,9 @@ export interface NamedChip {
   readonly stands?: number;
 }
 
+/** A card in play as a chip: its name, art and hover. */
+export type CardChip = Pick<InspectChipInput, "text" | "picture" | "hover">;
+
 /** What the choice buttons say, when the sheet was opened from an open decision. */
 export interface InspectChoice {
   readonly optionId: string;
@@ -35,6 +40,12 @@ export interface InspectChoice {
 /** Everything the page model words besides the `InspectModel` itself: the scene's state and what the table says. */
 export interface InspectContext {
   readonly model: InspectModel;
+  /** The design's "Right now", its lines, words and cards (`view/inspect-facts.ts`); absent with no game behind it. */
+  readonly facts?: InspectFacts | null;
+  /** The art of a card in play, for "Cards that matter here" and the attached chips. */
+  readonly cardChips?: (instanceId: InstanceId) => CardChip | null;
+  /** The pack's name and the hero's, for the card's set line. */
+  readonly setName?: { readonly pack: string; readonly hero: string | null };
   readonly instanceId: InstanceId | null;
   readonly choice: InspectChoice | undefined;
   /** The card Back returns to (#1679), by shown name (null: it has none now); absent or null with no way back. */
