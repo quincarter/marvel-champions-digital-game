@@ -118,6 +118,21 @@ describe("ownColumn", () => {
     expect(rest.x + rest.width).toBe(area.x + area.width);
   });
 
+  it("stays narrow in a low place, so the cards in play keep their room", () => {
+    // Two cards that need a few px more go under a raised card; three take two narrow columns.
+    expect(ownColumn(area, 2, 104).rest.x - area.x).toBeLessThan(55);
+    expect(ownColumn(area, 3, 114).rest.x - area.x).toBeLessThan(105);
+    expect(ownColumn(area, 3, 92).rest.x - area.x).toBeLessThan(165);
+  });
+
+  it("stays narrow in a low place, so the cards in play keep their room", () => {
+    const taken = (count: number, clear: number) => ownColumn(area, count, clear).rest.x - area.x;
+    // Two cards that need a few px more go under a raised card; three take two or three narrow columns.
+    expect(taken(2, 104)).toBeLessThan(55);
+    expect(taken(3, 114)).toBeLessThan(105);
+    expect(taken(3, 92)).toBeLessThan(165);
+  });
+
   it("keeps a card readable where a raised hand card leaves its place next to nothing", () => {
     for (const clear of [29, 0, -40]) {
       const { cards } = ownColumn({ ...area, height: 140 }, 3, clear);

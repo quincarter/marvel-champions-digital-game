@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { setArtLanguage } from "../art/art-source.js";
 import { LocalEngineHost } from "../engine/local-host.js";
-import { POOL_DEPS } from "../content/pool.js";
+import { CARDS_BY_ID, POOL_DEPS } from "../content/pool.js";
 import { playWorkLifeWithAlly } from "../store/dev-work-life-game.js";
 import { SessionStore } from "../store/session-store.js";
 import { WAVE10_DEPS } from "@mc/cards";
@@ -15,6 +15,7 @@ import {
   refusedAbilityLine,
   queryNounOf,
   CONDITION_UNMET,
+  deckWord,
 } from "./ability-refusal.js";
 import { loadCardText, resetCardTextForTest } from "./card-text.js";
 import { optionNoticesOf, unofferedNoticesOf } from "./option-notice.js";
@@ -34,6 +35,16 @@ afterEach(() => {
 });
 
 describe("refusal wording in Spanish", () => {
+  test("every hero's second deck has a Spanish name", () => {
+    const decks = [...CARDS_BY_ID.values()].flatMap((card) =>
+      "separateDecks" in card ? (card.separateDecks ?? []) : [],
+    );
+    const names = [...new Set(decks.map(({ name }) => name))];
+    expect(names.length).toBeGreaterThanOrEqual(6);
+    setArtLanguage("es");
+    // "Ninja" is the same word in both.
+    expect(names.filter((name) => name !== "Ninja" && deckWord(name) === name)).toEqual([]);
+  });
   test("traits read as printed: Vengador, X-Men and S.H.I.E.L.D. keep their form; an unlisted multiword trait stays English", () => {
     setArtLanguage("es");
     expect(queryNounOf({ categories: ["ally"], trait: "AVENGER" as never })?.noun).toBe("aliado con el rasgo Vengador");

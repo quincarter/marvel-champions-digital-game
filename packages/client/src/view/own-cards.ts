@@ -181,6 +181,10 @@ export function heroAside(side: TableSide, { own, campaign }: Counts, room: Card
 const COLUMN_GAP = 12;
 /** The lowest a card in the column is still told at, and a finger finds it; a lower place takes a second column. */
 const LEAST_HEIGHT = 54;
+/** How far the lowest card may lie under a raised one, sooner than a second column taking the cards' room. */
+const UNDER_HAND = 14;
+/** The tallest once there are several columns: as wide as a finger, so they leave the cards in play their room. */
+const BESIDE_HEIGHT = 62;
 
 interface HandUnder {
   /** Its zone at the Standard card size, and its height at the one set once a sliding panel has arrived. */
@@ -215,10 +219,14 @@ export function ownColumn(
   clear = area.height,
 ): { readonly cards: readonly Rect[]; readonly rest: Rect } {
   const room = Math.min(area.height, Math.max(clear, LEAST_HEIGHT));
-  const heightAt = (rows: number): number => Math.floor((room - GAP * (rows - 1)) / rows);
+  const low = Math.min(area.height, room + UNDER_HAND);
+  const heightAt = (rows: number): number => {
+    const height = Math.floor((room - GAP * (rows - 1)) / rows);
+    return height < LEAST_HEIGHT && LEAST_HEIGHT * rows + GAP * (rows - 1) <= low ? LEAST_HEIGHT : height;
+  };
   let rows = Math.max(1, count);
   while (rows > 1 && heightAt(rows) < LEAST_HEIGHT) rows -= 1;
-  const height = Math.min(heightAt(rows), Math.round(WIDEST / CARD_ASPECT));
+  const height = Math.min(heightAt(rows), rows < count ? BESIDE_HEIGHT : Math.round(WIDEST / CARD_ASPECT));
   const width = Math.round(height * CARD_ASPECT);
   const cards = Array.from({ length: count }, (_unused, index) => ({
     x: area.x + Math.floor(index / rows) * (width + GAP),

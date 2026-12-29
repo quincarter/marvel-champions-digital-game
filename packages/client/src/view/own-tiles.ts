@@ -216,21 +216,25 @@ function ownRow(area: Rect, count: number, height: number, heading: number, leas
   return block && { ...block, room };
 }
 
-/** The last resort, in a place too small for any other way: half the largest place, shared evenly however narrow. */
+/** The last resort, in a place too small for any other way: half the largest place, shared evenly along its longer side. */
 function evenSplit<Group extends string>(input: OwnTilesInput<Group>): OwnTiles<Group> {
   const { allies, rest, apart, groups, ally, heading, folded: count } = input;
   const inAllies = apart || allies.width * allies.height >= rest.width * rest.height;
   const area = inAllies ? allies : rest;
   const taken = groups.length > 0 ? area.width / 2 : area.width;
-  const width = Math.max(1, taken / count - GAP);
+  const down = area.height > taken;
+  const width = Math.max(1, (down ? taken : taken / count) - GAP);
   // A window too low for any cards leaves no height at all.
-  const height = Math.max(CRAMPED.stacked, Math.min(TALLEST, area.height));
+  const height = down ? (area.height + GAP) / count - GAP : Math.max(CRAMPED.stacked, Math.min(TALLEST, area.height));
   const room = { ...area, x: area.x + taken, width: area.width - taken };
   const lie = smallPlayLie(inAllies ? room : allies, inAllies && !apart ? rest : room, groups, ally, heading);
   return {
     ...lie,
     tiles: Array.from({ length: count }, (_unused, index) => ({
-      ...{ x: area.x + index * (width + GAP), y: area.y, width, height },
+      x: area.x + (down ? 0 : index * (width + GAP)),
+      y: area.y + (down ? index * (height + GAP) : 0),
+      width,
+      height,
     })),
     sort: sortPlace(lie.places),
     room,

@@ -40,6 +40,7 @@ const HEROES = {
   "one deck": { tiles: 1, folded: 1 },
   "two decks": { tiles: 2, folded: 2 },
   "two decks and a card out of one": { tiles: 3, folded: 3 },
+  "two decks and a card out of each": { tiles: 4, folded: 4 },
   "three forms": { tiles: 3, folded: 1 },
 };
 
@@ -64,6 +65,9 @@ interface Floor {
 }
 /** One tile alone always has a finger's 44; and the rules let a player control three allies. */
 const USUAL: Floor = { press: 35, allies: 3 };
+/** Four tiles, a card out of each of two decks, are rare and share a place made for three. */
+const leastPress = (tiles: number, { press }: Floor): number =>
+  tiles === 1 ? 44 : tiles > 3 ? Math.min(22, press) : press;
 
 /** Lays them on every small screen `table` has. `floors`: the screens with no room for `USUAL`, and what they have. */
 export function sweepOwnTiles(table: string, floors: Readonly<Record<string, Partial<Floor>>>): void {
@@ -113,7 +117,7 @@ export function sweepOwnTiles(table: string, floors: Readonly<Record<string, Par
                 if (!homes.some((home) => inside(tile, home))) wrong.add(`${at}: outside`);
                 const press = presses[index]!;
                 const reach = Math.min(press.width, press.height);
-                if (reach < (laid.tiles.length === 1 ? 44 : floor.press)) wrong.add(`${at}: press ${reach}`);
+                if (reach < leastPress(laid.tiles.length, floor)) wrong.add(`${at}: press ${reach}`);
                 for (const other of presses.slice(index + 1))
                   if (rectsOverlap(press, other)) wrong.add(`${at}: presses overlap`);
               });
