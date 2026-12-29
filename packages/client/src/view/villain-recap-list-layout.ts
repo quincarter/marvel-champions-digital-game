@@ -160,3 +160,10 @@ export function recapListLayout(input: RecapListLayoutInput): RecapListLayout {
     cta,
   };
 }
+
+/**
+ * The part of a line the focus ring stops on. A line with boost cards stops above them, so they are a line of their own
+ * to the d-pad: they sit left of the line's centre, where no Right would reach them.
+ */
+export const lineStopRect = (row: Rect, boosts: readonly { readonly rect: Rect }[]): Rect =>
+  boosts.length === 0 ? row : { ...row, height: Math.min(...boosts.map((boost) => boost.rect.y)) - row.y };

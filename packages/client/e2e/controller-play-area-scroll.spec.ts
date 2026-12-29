@@ -3,6 +3,7 @@ import { settle } from "./helpers.js";
 import { installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
 import { declineMulligans, hook, openApp, startGame } from "./wave6-helpers-b.js";
 import { shot } from "./wave7-screens-helpers.js";
+import { setAxis } from "./pad-e2e-helpers.js";
 
 /**
  * A board full of supports and allies, played with a controller alone (a Discord report, 2026-10-28): the play area row
@@ -73,15 +74,6 @@ async function padTap(page: Page, index: number): Promise<void> {
   await setButton(page, index, false);
   await page.waitForFunction((i) => navigator.getGamepads()[0]?.buttons[i]?.pressed === false, index);
   await frames(page, 8);
-}
-
-async function setAxis(page: Page, index: number, value: number): Promise<void> {
-  await page.evaluate(
-    ([i, v]) => {
-      (window as unknown as { __fakePad: { axes: number[] } }).__fakePad.axes[i as number] = v as number;
-    },
-    [index, value] as const,
-  );
 }
 
 const board = <T>(page: Page, method: string, ...args: unknown[]): Promise<T | null> =>

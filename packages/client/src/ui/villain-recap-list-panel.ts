@@ -16,7 +16,7 @@ import { faceOf } from "../view/board-model.js";
 import type { FormFactor, Rect } from "../view/layout.js";
 import type { VariableListScroll } from "../view/variable-list-scroll.js";
 import type { RecapChip, RecapFigure, RecapLine, RecapList, RecapPicture } from "../view/villain-recap-list.js";
-import { recapListLayout, type RecapListLayout } from "../view/villain-recap-list-layout.js";
+import { lineStopRect, recapListLayout, type RecapListLayout } from "../view/villain-recap-list-layout.js";
 import { t } from "../i18n/translate.js";
 import { glyphBesideLabel } from "../view/glyph-placement.js";
 import { drawCardArtCrop } from "./card-art-crop.js";
@@ -381,14 +381,16 @@ function drawLines(
     const open = (): void => {
       if (picture.kind === "card") scene.scene.launch(SCENES.inspect, { instanceId: picture.instanceId });
     };
+    const boostsNow = () =>
+      boosts.map((boost) => ({ rect: { ...boost.rect, y: boost.rect.y - args.scroll.offsetPx } }));
     stops.set(key, {
-      rect: () => ({ x: rect.x, y: top - args.scroll.offsetPx, width, height }),
+      rect: () => lineStopRect({ x: rect.x, y: top - args.scroll.offsetPx, width, height }, boostsNow()),
       view: rect,
       ensureVisible: () => region.scrollIntoView(i),
       activate: open,
       inspect: open,
     });
-    // A boost card is opened on its own: Right from its line, in the same words a finger or the mouse has.
+    // A boost card is opened on its own: Down from its line reaches them, Left and Right go across.
     boosts.forEach((boost, b) => {
       const boostKey = `${key}:boost:${b}`;
       const read = (): void => {

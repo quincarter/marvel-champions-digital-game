@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { FormFactor, Rect } from "./layout.js";
-import { recapListLayout, type RecapListLayoutInput } from "./villain-recap-list-layout.js";
+import { lineStopRect, recapListLayout, type RecapListLayoutInput } from "./villain-recap-list-layout.js";
+import { pageStep } from "./spatial-nav.js";
 
 const SCREENS: readonly (readonly [FormFactor, number, number])[] = [
   ["phone", 375, 667],
@@ -93,5 +94,29 @@ describe("recapListLayout", () => {
     expect(desktop.width).toBe(640);
     expect(desktop.x).toBe(400);
     expect(recapListLayout(input("phone", 375, 667)).sheet).toEqual({ x: 0, y: 0, width: 375, height: 667 });
+  });
+});
+
+describe("lineStopRect", () => {
+  const row = (y: number, height: number) => ({ x: 0, y, width: 600, height });
+  const boost = (i: number) => ({ rect: { x: 100 + i * 44, y: 40, width: 44, height: 44 } });
+  const boosts = [boost(0), boost(1)];
+  const rects: Record<string, Rect> = {
+    line: lineStopRect(row(0, 92), boosts),
+    first: boosts[0]!.rect,
+    second: boosts[1]!.rect,
+    next: lineStopRect(row(92, 56), []),
+  };
+  const step = (from: string, direction: "up" | "down" | "left" | "right") =>
+    pageStep(Object.keys(rects), (key) => ({ rect: rects[key]!, view: null, inPage: true }), from, direction);
+
+  test("reaches a line's boost cards by d-pad, and leaves them again", () => {
+    // Down lands on the card nearest the middle of the line; Left and Right reach the others.
+    expect(step("line", "down")).toBe("second");
+    expect(step("second", "left")).toBe("first");
+    expect(step("first", "right")).toBe("second");
+    expect(step("first", "up")).toBe("line");
+    expect(step("second", "down")).toBe("next");
+    expect(step("next", "up")).toBe("second");
   });
 });

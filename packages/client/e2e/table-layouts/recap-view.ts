@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { activeScenes, pressEndTurn, settle, trackPageErrors, waitFor } from "../helpers.js";
-import { PAD, installPad, padTap, padWake } from "../pad-e2e-helpers.js";
+import { PAD, frames, installPad, padTap, padWake, setAxis } from "../pad-e2e-helpers.js";
 import { answerChoiceSheet } from "../wave6-helpers-a.js";
 import { openApp, type Rect } from "../wave6-helpers-b.js";
 import { SCENE, clickStop, facts, focusStop, manualPhase, phaseFocus, stops } from "./villain-helpers.js";
@@ -158,6 +158,56 @@ export async function switchesByPad(page: Page, layout: string): Promise<void> {
   expect(await phaseFocus(page), "Up from the first line is the switch").toBe("recap-view");
   await tap(PAD.a);
   await waitFor(async () => ((await lines(page)) === 0 ? true : null), "the grid, by one press");
+  expect(await facts(page)).toEqual(game);
+  expect(errors).toEqual([]);
+}
+
+/** By pad alone: the right stick scrolls the grid, and Down from a list line opens one of its boost cards. */
+export async function readsAndScrollsByPad(page: Page, layout: string): Promise<void> {
+  const errors = trackPageErrors(page);
+  await installPad(page);
+  // Low enough that the grid has more than it shows.
+  await page.setViewportSize({ width: 900, height: 600 });
+  await manualPhase(page, layout);
+  await openApp(page, QUERY, { landing: "Board" });
+  await settle(page);
+  await toRecap(page, (key) => clickStop(page, key));
+  await padWake(page);
+  const game = await facts(page);
+
+  const tap = async (button: number) => {
+    await settle(page);
+    await padTap(page, button);
+  };
+  const shot = async () => {
+    await settle(page);
+    await frames(page, 8);
+    return (await page.screenshot({ animations: "disabled" })).toString("base64");
+  };
+  const stick = async (value: number) => {
+    await setAxis(page, 3, value);
+    await frames(page, 45);
+    await setAxis(page, 3, 0);
+  };
+  const top = await shot();
+  await stick(1);
+  await waitFor(async () => ((await shot()) !== top ? true : null), "the grid scrolled by the stick");
+  await stick(-1);
+
+  // Up the footer to the sheet's top row, then across to the switch.
+  for (let i = 0; i < 6 && !["recap-view", "full-log", "expand"].includes((await phaseFocus(page)) ?? ""); i++)
+    await tap(PAD.up);
+  for (let i = 0; i < 4 && (await phaseFocus(page)) !== "recap-view"; i++) await tap(PAD.left);
+  expect(await phaseFocus(page), "the pad reaches the switch").toBe("recap-view");
+  await tap(PAD.a);
+  await waitFor(async () => ((await lines(page)) > 0 ? true : null), "the list");
+  const onBoost = async () => (await phaseFocus(page))?.includes(":boost:") === true;
+  for (let i = 0; i < 40 && !(await onBoost()); i++) await tap(PAD.down);
+  expect(await onBoost(), "Down reaches a boost card").toBe(true);
+  await tap(PAD.a);
+  await waitFor(async () => ((await activeScenes(page)).includes("InspectOverlay") ? true : null), "the card, read");
+  await tap(PAD.b);
+  await waitFor(async () => ((await activeScenes(page)).includes("InspectOverlay") ? null : true), "back to the list");
   expect(await facts(page)).toEqual(game);
   expect(errors).toEqual([]);
 }
