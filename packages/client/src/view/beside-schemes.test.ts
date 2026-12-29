@@ -152,14 +152,15 @@ describe("wide tiles beside the schemes", () => {
         for (const sides of [1, 3]) {
           const at = `${name}, ${sides} sides, ${chips} chips`;
           // Too narrow for a tile, the main scheme where it shares the row, the side schemes' group and the chips:
-          // the place goes back among the cards.
-          const taken =
-            (across ? 96 + 6 : 0) +
-            WIDE_TILE.least +
-            2 * 6 +
-            sideGroupLeast(sides, across ? rect.height : 46) +
-            chips * (54 + 8);
-          if (rect.width < taken) continue;
+          // the place goes back among the cards. A column's row is 58 high where the main scheme keeps its 64.
+          const low = rect.height - 58 - 6 >= 64 ? 58 : 46;
+          const taken = across
+            ? 96 + 6 + WIDE_TILE.least + 2 * 6 + sideGroupLeast(sides, rect.height) + chips * (54 + 8)
+            : WIDE_TILE.least + 6 + sideGroupLeast(sides, low) + chips * (54 + 6);
+          if (rect.width < taken) {
+            expect(slot(sides), at).toBeNull();
+            continue;
+          }
           expect(slot(sides), at).not.toBeNull();
           if (across) expect(slot(sides)!.height, at).toBe(lone!.height);
           else expect(slot(sides)!.y + slot(sides)!.height, at).toBe(lone!.y + lone!.height);
