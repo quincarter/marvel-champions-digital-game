@@ -3,9 +3,12 @@ import { dealtPileParts } from "./dealt-pile.js";
 import { heroTagColour, HERO_HUES } from "./hero-hues.js";
 import type { Rect } from "./layout.js";
 import { contrastRatio } from "./aspect-stamp.js";
+import { tagPlace } from "./picture-tile.js";
+import { boardTokenSize, boardTokenSpot } from "./token-spot.js";
 import {
   looseTeamTags,
   pictureTagParts,
+  seatTagRoom,
   stackedTeamTags,
   tagWords,
   tallTagParts,
@@ -273,5 +276,39 @@ describe("loose team tags", () => {
       if (index > 0) expect(tag.y).toBeGreaterThanOrEqual(tags[index - 1]!.y + tags[index - 1]!.height);
     });
     expect(tags.at(-1)!.y + tags.at(-1)!.height).toBeLessThanOrEqual(height);
+  });
+});
+
+/** "0–3 damage" and "0–3" as the mark draws them, on the rows a phone gives one to three teammates. */
+describe("what an answer does, written on a teammate's row", () => {
+  const sizes = [
+    { width: 80, height: 15 },
+    { width: 28, height: 15 },
+  ];
+  test.each([
+    [351, 1],
+    [380, 1],
+    [351, 2],
+    [388, 2],
+    [351, 3],
+    [388, 3],
+  ])("%i wide with %i teammates: inside the row, over no number, button or token", (width, count) => {
+    const { orientation, tags } = looseTeamTags({ x: 10, y: 20, width, height: 52 }, count);
+    expect(orientation).toBe("wide");
+    for (const needs of [nothing, { ...nothing, firstPlayer: true, minions: true }]) {
+      const tag = tags[0]!;
+      const parts = wideTagParts(tag, needs);
+      const place = tagPlace(seatTagRoom(tag, parts, 60, needs.firstPlayer), sizes);
+      expect(place, JSON.stringify(parts)).not.toBeNull();
+      const at = { ...place!.spot, x: place!.spot.x + tag.x, y: place!.spot.y + tag.y };
+      expect(inside(at, tag)).toBe(true);
+      for (const part of [parts.hp, parts.form, parts.view, parts.minions])
+        if (part) expect(overlaps(at, part), JSON.stringify({ at, part })).toBe(false);
+      if (needs.firstPlayer) {
+        const size = boardTokenSize(tag);
+        const { x, y } = boardTokenSpot(tag, size);
+        expect(overlaps(at, { x: x - size / 2, y: y - size / 2, width: size, height: size })).toBe(false);
+      }
+    }
   });
 });

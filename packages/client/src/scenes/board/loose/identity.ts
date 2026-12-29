@@ -11,7 +11,12 @@ import { changedHandSizeText, type BoardModel, type CharacterPanel } from "../..
 import { dealtPileParts } from "../../../view/dealt-pile.js";
 import { inactiveKeywordNote } from "../../../view/keyword-tags.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
-import { identityPlates, looseIdentityLayout, type IdentityLayout } from "../../../view/loose-identity.js";
+import {
+  firstPlateOn,
+  identityPlates,
+  looseIdentityLayout,
+  type IdentityLayout,
+} from "../../../view/loose-identity.js";
 import { ringDiameterFor } from "../../../view/team-up-layout.js";
 import { drawCharacter, drawFootStrip } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
@@ -37,6 +42,7 @@ export function drawLooseIdentity(ctx: BoardDrawContext, rect: Rect, model: Boar
   drawCharacter(ctx, card, bare, {
     shape: "card",
     exhaustTilt: true,
+    spare: firstPlateOn(card, me.subtitle),
     onStatBlock: (top, covered) => ((hpTop = top), (badges = covered)),
     onTagDropped: (tag) => (droppedTag = tag),
   });

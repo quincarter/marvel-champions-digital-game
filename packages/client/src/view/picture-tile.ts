@@ -40,7 +40,7 @@ export interface PictureTilePlan {
   readonly labelled: boolean;
   readonly bar: Rect | null;
   readonly name: { readonly rect: Rect; readonly lines: 1 | 2 };
-  /** Null on a tile so low that the line would lie over the face: its stats say the form, and Inspect the rest. */
+  /** Null on a tile so low that the line would lie over the face; `morePlates` counts it then. */
   readonly form: { readonly rect: Rect; readonly words: string } | null;
   /** Squares, one a Team-Up picture; empty where they have no room, and words have to stand for them. */
   readonly rings: readonly Rect[];
@@ -63,11 +63,13 @@ const FORM_HEIGHT = 13;
 /** How far down a tile its face reaches, as a share of the tile's height. */
 const FACE_FOOT = 0.41;
 /** The least of its own width the form's line is drawn at, its letters a little smaller. */
-const FORM_LEAST = 0.85;
+const FORM_LEAST = 0.77;
 const CHIP_HEIGHT = 15;
 const PLATE_CHAR = 5.9;
 const THUMB = { width: 22, height: 31 } as const;
 const MORE = { width: 22, height: PLATE_HEIGHT } as const;
+/** The least height "+N" is read at. */
+const LOW_MORE = 11;
 /** A bare "+N", where there is no more room. */
 const NARROW_MORE = 18;
 /** A counter's coin, and its size where that finds no place. */
@@ -76,6 +78,8 @@ const COUNTERS = [20, 16] as const;
 const RING = { most: 48, least: 26 } as const;
 /** How much of a tile's width a ring may take from the right, beside the face. */
 const RING_SIDE = 0.3;
+/** The widest plate that may stand beside a hero's face, as a share of the tile's width. */
+const SIGN_SIDE = 0.2;
 /** What a health bar keeps for its numbers. */
 const LEAST_BAR = 28;
 /** A name with less room than this says nothing. */
@@ -156,11 +160,18 @@ function free(area: Rect, width: number, height: number, taken: readonly Rect[],
  * Team-Up pictures under the stats at the left, else in a column at the right beside the face; none where neither holds
  * them all at a size worth drawing.
  */
-function placeRings(area: Rect, count: number, stats: readonly Rect[], taken: readonly Rect[]): readonly Rect[] {
+function placeRings(
+  area: Rect,
+  faceFoot: number,
+  count: number,
+  stats: readonly Rect[],
+  taken: readonly Rect[],
+): readonly Rect[] {
   if (count === 0) return [];
   const foot = area.y + area.height;
   const under = Math.max(area.y, ...stats.map((at) => at.y + at.height + GAP));
   const right = area.x + area.width;
+  const beyond = Math.max(area.x, ...stats.map((at) => at.x + at.width));
   const row = (size: number): Rect[] =>
     Array.from({ length: count }, (_, index) => ({
       x: area.x + index * (size + GAP),
@@ -183,28 +194,40 @@ function placeRings(area: Rect, count: number, stats: readonly Rect[], taken: re
   ] as const)
     for (let size = most; size >= RING.least; size -= 1) {
       const rings = at(size);
-      if (rings.every((ring) => ring.y >= area.y && !taken.some((other) => overlaps(ring, other)))) return rings;
+      // Past the stats a second picture starts under the face.
+      const clear = (ring: Rect, index: number): boolean =>
+        ring.y >= (at === row && index > 0 && ring.x + size > beyond ? faceFoot : area.y) &&
+        !taken.some((other) => overlaps(ring, other));
+      if (rings.every(clear)) return rings;
     }
   return [];
 }
 
-/** The form's line on the name; null where it would lie over the face, a stat or most of what is kept clear. */
+const formLineTop = (name: Rect): number => name.y - FORM_HEIGHT;
+const underTheFace = (rect: Rect, y: number): boolean => y >= rect.y + rect.height * FACE_FOOT;
+
+/**
+ * The form's line on the name; null where it would lie over the face, or where the stats and what is kept clear leave it
+ * no room. Beside either of those it is the aspect alone: the stats say which side is up.
+ */
 function placeForm(
   { rect, form, keep = [] }: PictureTileInput,
   name: Rect,
   stats: readonly Rect[],
 ): PictureTilePlan["form"] {
-  if (!form) return null;
-  const wanted = Math.min(name.width, plateWidth(form));
-  const line: Rect = { x: name.x, y: name.y - FORM_HEIGHT, width: wanted, height: FORM_HEIGHT };
-  if (line.y < rect.y + rect.height * FACE_FOOT || stats.some((at) => overlaps(at, line))) return null;
-  const room = Math.min(name.width, ...keep.filter((at) => overlaps(at, line)).map((at) => at.x - GAP - line.x));
-  // Beside a dealt pile the aspect alone: the stats say which side is up.
-  for (const words of [form, form.split(" · ").slice(1).join(" · ")]) {
-    const wide = Math.min(name.width, plateWidth(words));
-    if (words && room >= wide * FORM_LEAST) return { words, rect: { ...line, width: Math.min(room, wide) } };
+  const y = formLineTop(name);
+  if (!form || !underTheFace(rect, y)) return null;
+  const line: Rect = { x: name.x, y, width: name.width, height: FORM_HEIGHT };
+  const x = Math.max(line.x, ...stats.filter((at) => overlaps(at, line)).map((at) => at.x + at.width + GAP));
+  const right = Math.min(line.x + line.width, ...keep.filter((at) => overlaps(at, line)).map((at) => at.x - GAP));
+  const room = right - x;
+  const aspects = form.split(" · ").slice(1).join(" · ");
+  for (const words of [form, aspects]) {
+    const wide = plateWidth(words);
+    if (words && room >= wide * FORM_LEAST) return { words, rect: { ...line, x, width: Math.min(room, wide) } };
   }
-  return null;
+  // With the whole line and still too long (a deck of every aspect), as much of it as fits.
+  return room >= name.width ? { words: aspects || form, rect: line } : null;
 }
 
 /** What a crowded tile gives up, in this order, until it can say every status and count the rest it cannot. */
@@ -231,7 +254,9 @@ export function pictureTilePlan(input: PictureTileInput): PictureTilePlan {
     plan = planWith(input, concessions);
     const { plates, morePlates } = plan;
     const unsaid = plates.some((at, index) => at === null && (!morePlates || input.plates[index]!.rank <= MUST_SAY));
-    if (!unsaid && plan.counters.length === input.counters && plan.name.rect.width >= NAME_ROOM) break;
+    // The stats as numbers leave the form its line, where the face does.
+    const crowdedOut = input.form && !plan.form && underTheFace(input.rect, formLineTop(plan.name.rect));
+    if (!unsaid && !crowdedOut && plan.counters.length === input.counters && plan.name.rect.width >= NAME_ROOM) break;
   }
   return plan!;
 }
@@ -279,7 +304,7 @@ function planWith(
     name = { ...name, x: right, width: Math.max(0, name.x + name.width - right) };
   }
   const taken: Rect[] = [...stats, ...(form ? [form.rect] : []), ...(input.keep ?? [])];
-  const rings = placeRings(area, input.rings ?? 0, stats, taken);
+  const rings = placeRings(area, faceFoot, input.rings ?? 0, stats, taken);
   taken.push(...rings);
   /** Where what has no free place goes: the end of the name's line, or of the bar's once the name has given it all. */
   const offLine = (width: number = MORE.width, least = LEAST_BAR): Rect | null => {
@@ -299,13 +324,11 @@ function planWith(
     for (const index of order.sort((a, b) => input.plates[a]!.rank - input.plates[b]!.rank)) {
       // A hero's lesser words go as low as they can and never over the face: the rest are counted.
       const fromFoot = hero && input.plates[index]!.rank > MUST_SAY;
-      const at = free(
-        fromFoot ? underFace : area,
-        Math.min(area.width, plateWidth(wordsOf(input.plates[index]!))),
-        PLATE_HEIGHT,
-        taken,
-        fromFoot,
-      );
+      const width = Math.min(area.width, plateWidth(wordsOf(input.plates[index]!)));
+      const at =
+        free(fromFoot ? underFace : area, width, PLATE_HEIGHT, taken, fromFoot) ??
+        // A sign ("▶") is small enough to stand beside the face.
+        (fromFoot && width <= area.width * SIGN_SIDE ? free(area, width, PLATE_HEIGHT, taken, true) : null);
       if (!at) continue;
       plates[index] = at;
       placed.push(index);
@@ -357,17 +380,24 @@ function planWith(
   }
 
   placePlates((rank) => rank > MUST_SAY);
-  let left = plates.filter((at) => at === null).length + input.counters - counters.length + uncounted;
+  // On a hero the count keeps to the right of the face, a little lower where the token leaves it less.
+  const beside: Rect = { ...area, x: area.x + area.width - MORE.width, width: MORE.width };
+  const moreSpot = (): Rect | null =>
+    (hero
+      ? (free(beside, MORE.width, MORE.height, taken, true) ?? free(beside, MORE.width, LOW_MORE, taken, true))
+      : null) ?? free(area, MORE.width, MORE.height, taken, hero);
+  const formless = input.form && !form ? 1 : 0;
+  let left = plates.filter((at) => at === null).length + formless + input.counters - counters.length + uncounted;
   let morePlates: PictureTilePlan["morePlates"] = null;
   if (left > 0) {
-    let at = free(area, MORE.width, MORE.height, taken, hero);
+    let at = moreSpot();
     // The least important plate drawn gives its place to the count.
     while (!at && placed.length > 0 && input.plates[placed.at(-1)!]!.rank > MUST_SAY) {
       const index = placed.pop()!;
       taken.splice(taken.indexOf(plates[index]!), 1);
       plates[index] = null;
       left += 1;
-      at = free(area, MORE.width, MORE.height, taken, hero);
+      at = moreSpot();
     }
     at ??= offLine() ?? offLine(NARROW_MORE);
     if (at) morePlates = { rect: at, count: left };
@@ -402,11 +432,23 @@ export interface TagRoom {
   readonly avoid: readonly Rect[];
   /** Covered only where the tag has no other place: whoever the tag is about, its numbers are not. */
   readonly stats: readonly Rect[];
-  /** A hero's: what a tag may stand in for under the face, first to last, and the line it stands on. */
+  /** What a tag may stand in for, first to last, covering the whole of it, and a line that may have room beside it. */
   readonly words?: { readonly line: Rect; readonly plates: readonly Rect[] };
   /** Every plate has its place, so the tile itself says all there is to say about the card. */
   readonly saysAll: boolean;
 }
+
+/** The box round them all. */
+const around = (boxes: readonly Rect[]): Rect => {
+  const x = Math.min(...boxes.map((at) => at.x));
+  const y = Math.min(...boxes.map((at) => at.y));
+  return {
+    x,
+    y,
+    width: Math.max(...boxes.map((at) => at.x + at.width)) - x,
+    height: Math.max(...boxes.map((at) => at.y + at.height)) - y,
+  };
+};
 
 /** `namePlate`: a hero's name as it was drawn, which leaves the rest of its line free. */
 export function tagRoomOf(
@@ -428,61 +470,96 @@ export function tagRoomOf(
     avoid: [...held, ...counters, ...thumbs, ...rings, ...keep].map(own),
     stats: stats.map(own),
     ...(namePlate
-      ? { words: { line: own(name.rect), plates: [...(form ? [form.rect] : []), namePlate].map(own) } }
+      ? {
+          words: {
+            line: own(name.rect),
+            plates: [...(form ? [form.rect] : []), namePlate].map(own),
+          },
+        }
       : {}),
     saysAll: morePlates === null,
   };
 }
 
+/** How much taller than what it covers a tag may be. */
+const TAG_OVER = 8;
+
 /**
- * A hero's tag keeps off the face: beside the name where that leaves room, else in the place of the form's line or of
- * the name, covering the whole of it. Whose card it is can be told from the picture; its numbers cannot.
+ * A tag that keeps off a face: beside the words on their line where that leaves room, else in the place of some of them,
+ * covering the whole. Whose card it is can be told from the picture; its numbers cannot.
  */
-function spotOnWords(
-  { line, plates }: NonNullable<TagRoom["words"]>,
-  taken: readonly Rect[],
-  width: number,
-  height: number,
-): Rect | null {
-  const foot = line.y + line.height;
+function spotOnWords({ area, avoid, stats, words }: TagRoom, width: number, height: number): Rect | null {
+  if (!words) return null;
+  const { line, plates } = words;
+  const taken = [...avoid, ...stats];
   const right = line.x + line.width;
   const clear = (at: Rect, others: readonly Rect[]): boolean =>
     at.x >= line.x && at.x + at.width <= right && !others.some((other) => overlaps(at, other));
-  const beside = { x: right - width, y: foot - height, width, height };
+  const beside = { x: right - width, y: line.y + line.height - height, width, height };
   if (clear(beside, [...taken, ...plates])) return beside;
-  for (const plate of plates) {
+  // Two lines of a tag take the place of them all.
+  for (const plate of plates.length > 1 ? [...plates, around(plates)] : plates) {
+    if (height > plate.height + TAG_OVER) continue;
     const at = {
-      x: plate.x,
-      y: plate.y + plate.height - height,
+      x: Math.max(line.x, Math.min(plate.x, right - Math.max(width, plate.width))),
+      y: Math.max(area.y, plate.y + plate.height - Math.max(height, plate.height)),
       width: Math.max(width, plate.width),
-      height,
+      height: Math.max(height, plate.height),
     };
-    if (height >= plate.height && height <= plate.height + 8 && clear(at, taken)) return at;
+    if (clear(at, [...taken, ...plates.filter((other) => !within(other, plate))])) return at;
   }
   return null;
 }
 
-/** Where a tag of this size lies in `room`, as near its middle as it can; null when it would cover what must be read. */
-export function tagSpot(room: TagRoom, width: number, height: number): Rect | null {
-  const { area, avoid, stats } = room;
-  const onWords = room.words && spotOnWords(room.words, [...avoid, ...stats], width, height);
-  if (onWords) return onWords;
+const within = (inner: Rect, outer: Rect): boolean =>
+  inner.x >= outer.x &&
+  inner.y >= outer.y &&
+  inner.x + inner.width <= outer.x + outer.width &&
+  inner.y + inner.height <= outer.y + outer.height;
+
+/** In the room's free part, as near its middle as it can, over none of `taken`. */
+function spotInArea({ area }: TagRoom, taken: readonly Rect[], width: number, height: number): Rect | null {
   const spareX = area.width - width;
   const spareY = area.height - height;
   if (spareX < 0 || spareY < 0) return null;
   const steps = Array.from({ length: Math.floor(spareY) + 1 }, (_, step) => step);
   steps.sort((a, b) => Math.abs(a - spareY / 2) - Math.abs(b - spareY / 2));
-  for (const taken of [[...avoid, ...stats], avoid])
-    for (const x of [
-      area.x + spareX / 2,
-      area.x + spareX,
-      area.x,
-      ...taken.flatMap((at) => [at.x - GAP - width, at.x + at.width + GAP]),
-    ])
-      for (const step of steps) {
-        const at = { x, y: area.y + step, width, height };
-        if (x < area.x || x > area.x + spareX) break;
-        if (!taken.some((other) => overlaps(at, other))) return at;
-      }
+  for (const x of [
+    area.x + spareX / 2,
+    area.x + spareX,
+    area.x,
+    ...taken.flatMap((at) => [at.x - GAP - width, at.x + at.width + GAP]),
+  ])
+    for (const step of steps) {
+      const at = { x, y: area.y + step, width, height };
+      if (x < area.x || x > area.x + spareX) break;
+      if (!taken.some((other) => overlaps(at, other))) return at;
+    }
   return null;
 }
+
+/**
+ * Where a tag goes on a card, given in several sizes, its fullest words first: a shorter one that covers nothing that
+ * must be read before a longer one that does. `index` says which. Null when even the shortest would hide what the card
+ * has to say.
+ */
+export function tagPlace(
+  room: TagRoom,
+  sizes: readonly { readonly width: number; readonly height: number }[],
+): { readonly spot: Rect; readonly index: number } | null {
+  const ways: readonly ((width: number, height: number) => Rect | null)[] = [
+    (width, height) => spotOnWords(room, width, height),
+    (width, height) => spotInArea(room, [...room.avoid, ...room.stats], width, height),
+    (width, height) => spotInArea(room, room.avoid, width, height),
+  ];
+  for (const way of ways)
+    for (const [index, { width, height }] of sizes.entries()) {
+      const spot = way(width, height);
+      if (spot) return { spot, index };
+    }
+  return null;
+}
+
+/** Where a tag of this size lies in `room`; null when it would cover what must be read. */
+export const tagSpot = (room: TagRoom, width: number, height: number): Rect | null =>
+  tagPlace(room, [{ width, height }])?.spot ?? null;

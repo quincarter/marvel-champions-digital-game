@@ -148,7 +148,9 @@ export function drawPictureTile(
   plates.forEach((plate, index) => {
     const at = plan.plates[index];
     const under = panel.tucked.map((card) => card.instanceId);
-    if (at && plate.tucked) openTucked(ctx, at, under, id);
+    // Counted in "+N", they open from there.
+    const press = at ?? plan.morePlates?.rect;
+    if (press && plate.tucked) openTucked(ctx, press, under, id);
   });
   tapAttached(ctx, plan, attached, plates, id);
   return plan.rings;

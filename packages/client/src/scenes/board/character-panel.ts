@@ -110,6 +110,8 @@ export interface DrawCharacterOptions {
    * read (a short row of loose cards).
    */
   readonly exhaustTilt?: boolean;
+  /** A line of words the caller lays over the card: its attached pictures leave it clear where they can. */
+  readonly spare?: Rect;
   /**
    * Called with the keyword tag a card-shaped panel had no room to draw as a strip under its art (the stat badges come
    * first), so the caller can carry it somewhere else, as the minion row does on its chip above the tile.
@@ -1230,6 +1232,7 @@ function drawCardShapedPanel(
       bottom: (column?.hp?.y ?? inner.y + inner.height - plan.reserved) - 3,
       obstacles: printed ? printedObstacles(printed, panel) : badgeObstacles(column?.badges ?? [], badgeFacesOf(panel)),
       count: pictured.length,
+      ...(options.spare ? { spare: options.spare } : {}),
     });
     if (!thumbs) plan = planStrips(panel.attachments);
   }

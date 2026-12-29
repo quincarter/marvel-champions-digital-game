@@ -9,6 +9,8 @@ import { panelRings } from "./team-up-layout.js";
 
 export interface IdentityPlate {
   readonly words: string;
+  /** Said instead where the words have no room. */
+  readonly short?: string;
   readonly tone: "note" | "threat" | "ability";
 }
 
@@ -34,10 +36,16 @@ export function identityPlates(words: IdentityWords): readonly IdentityPlate[] {
     ...plate(words.teamUp),
     ...plate(words.droppedTag),
     ...plate(words.inactive),
-    ...plate(words.form),
+    ...plate(words.form).map((form) => ({ ...form, ...aspectsOf(form.words) })),
     ...plate(words.exhausted),
     ...plate(words.handSize),
   ];
+}
+
+/** The card prints which side is up; its aspects are written nowhere else on it. */
+function aspectsOf(form: string): Pick<IdentityPlate, "short"> {
+  const aspects = form.split(" · ").slice(1).join(" · ");
+  return aspects ? { short: aspects } : {};
 }
 
 export interface IdentityLayoutInput {
@@ -104,6 +112,17 @@ function placeOf(
   return null;
 }
 
+/** The first plate's own place at the foot of the picture, which attached pictures are laid clear of. */
+export function firstPlateOn(card: Rect, words: string): Rect {
+  const { width, height } = sizesOf(words, card)[0]!;
+  return {
+    x: card.x + card.width - 4 - width,
+    y: Math.round(card.y + card.height * FORM_FOOT) - height,
+    width,
+    height,
+  };
+}
+
 /** A plate on one row where the card is wide enough for its words, else narrower and wrapped. */
 function sizesOf(words: string, card: Rect): readonly { readonly width: number; readonly height: number }[] {
   return [
@@ -157,11 +176,13 @@ export function looseIdentityLayout(input: IdentityLayoutInput): IdentityLayout 
   const placed: { plate: IdentityPlate; rect: Rect }[] = [];
   const folded: IdentityPlate[] = [];
   for (const plate of input.plates) {
-    const rect = placeOf(input, sizesOf(plate.words, input.card), taken);
-    if (!rect) folded.push(plate);
+    const said = [plate.words, ...(plate.short ? [plate.short] : [])]
+      .map((words) => ({ plate: { ...plate, words }, rect: placeOf(input, sizesOf(words, input.card), taken) }))
+      .find((one): one is { plate: IdentityPlate; rect: Rect } => one.rect !== null);
+    if (!said) folded.push(plate);
     else {
-      placed.push({ plate, rect });
-      taken.push(rect);
+      placed.push(said);
+      taken.push(said.rect);
     }
   }
   if (folded.length === 0) return { plates: placed, more: null, rings };

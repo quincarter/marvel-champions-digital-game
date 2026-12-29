@@ -18,8 +18,8 @@ import { pipLabel, type BoardModel, type SeatRow } from "../../../view/board-mod
 import { dealtPileParts, dealtWords } from "../../../view/dealt-pile.js";
 import { heroTagColour } from "../../../view/hero-hues.js";
 import type { Rect } from "../../../view/layout.js";
-import type { TagRoom } from "../../../view/picture-tile.js";
 import {
+  seatTagRoom,
   looseTeamTags,
   pictureTagParts,
   stackedTeamTags,
@@ -27,7 +27,6 @@ import {
   tallTagParts,
   wideTagParts,
   type TagNeeds,
-  type TagParts,
 } from "../../../view/loose-team.js";
 import { otherSeatAbilityCards, type OtherSeatAbilityCard } from "../../../view/other-seat-abilities.js";
 import { seatContext } from "../../../view/seat-context.js";
@@ -87,36 +86,6 @@ export function drawLooseTeam(ctx: BoardDrawContext, rect: Rect, model: BoardMod
   const side = card && ctx.frame.sideShapes.get(model.me.instanceId);
   if (side) drawTurnOutline(ctx.scene, side, turnOf);
   else drawTurnRing(ctx.scene, card ?? null, card ? turnOf : null, ctx.scene.children.list.length);
-}
-
-/** Where what a press does to this hero may be written: clear of all the tag says, but for its last line. */
-function seatTagRoom(tag: Rect, parts: TagParts, nameWidth: number): TagRoom {
-  const { name, hp, form, minions, statuses, view, act, usable, ringMark, thumb, dealt, hand, turn, more, info } =
-    parts;
-  const held = [
-    hp,
-    form,
-    minions,
-    statuses,
-    view,
-    act,
-    usable,
-    ringMark,
-    thumb,
-    dealt,
-    hand,
-    turn,
-    more,
-    ...parts.rings,
-  ];
-  const own = (at: Rect): Rect => ({ ...at, x: at.x - tag.x, y: at.y - tag.y });
-  const shown = [...held, name && { ...name, width: nameWidth }].filter((at) => at !== null);
-  return {
-    area: { x: 2, y: 2, width: tag.width - 4, height: tag.height - 4 },
-    avoid: shown.map(own),
-    stats: info ? [own(info)] : [],
-    saysAll: true,
-  };
 }
 
 function drawTag(
@@ -255,7 +224,7 @@ function drawTag(
   }
 
   ctx.frame.hitRects.set(id, tag);
-  if (orientation !== "tall") ctx.frame.tagRooms.set(id, seatTagRoom(tag, parts, nameWidth));
+  if (orientation !== "tall") ctx.frame.tagRooms.set(id, seatTagRoom(tag, parts, nameWidth, seat.isFirstPlayer));
   const look = (): void => {
     if (store.state.peekSeat !== null && store.state.perspectiveId === seat.playerId) store.endSeatPeek();
     else ctx.opensTeammate(() => store.peekAtSeat(seat.playerId));

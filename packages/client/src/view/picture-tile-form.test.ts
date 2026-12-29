@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { dealtPileParts } from "./dealt-pile.js";
 import type { Rect } from "./layout.js";
-import { pictureTilePlan, tagRoomOf, tagSpot, type PictureTileInput } from "./picture-tile.js";
+import { pictureTilePlan, tagPlace, tagRoomOf, tagSpot, type PictureTileInput } from "./picture-tile.js";
 
 const heroStats = ["THW", "ATK", "DEF"].map((label) => ({ label, value: "2" }));
 
@@ -71,10 +71,45 @@ it("counts a hero's lesser note that has no place under the face", () => {
   expect(plan.morePlates?.count).toBe(1);
 });
 
-it("leaves the form out of a tile so low that its line would cross the face", () => {
+it("counts the form on a tile so low that its line would cross the face", () => {
   const plan = pictureTilePlan(heroTile(116, 80));
   expect(plan.form).toBeNull();
-  expect(plan.morePlates).toBeNull();
+  expect(plan.morePlates?.count).toBe(1);
+});
+
+/** Every height a phone gives a hero, from a small one held upright with four players to a large one alone. */
+it.each([98, 111, 117, 128])("a %s wide hero always writes its aspect or counts it", (width) => {
+  for (let height = 60; height <= 170; height += 1) {
+    const { form, morePlates, stats, name, bar } = pictureTilePlan(heroTile(width, height));
+    if (!form) {
+      expect(morePlates?.count, `${height}`).toBe(1);
+      expect(height).toBeLessThan(92);
+      continue;
+    }
+    expect(form.words, `${height}`).toContain("Aggression");
+    for (const at of [...stats, name.rect, bar]) if (at) expect(meet(at, form.rect), `${height}`).toBe(false);
+  }
+});
+
+it("says the aspects alone where they do not fit after the form", () => {
+  const aspects = "Aggression + Justice + Leadership + Protection";
+  const plan = pictureTilePlan(heroTile(128, 158, { form: `Hero · ${aspects}` }));
+  expect(plan.form!.words).toBe(aspects);
+});
+
+it("keeps the sign of a usable ability on a tile with no room under the face, off the stats", () => {
+  const plan = pictureTilePlan(
+    heroTile(116, 105, {
+      plates: [
+        { words: "▶", rank: 4 },
+        { words: "3 tucked", rank: 7 },
+      ],
+    }),
+  );
+  expect(plan.plates[0]).not.toBeNull();
+  expect(plan.plates[1]).toBeNull();
+  expect(plan.morePlates?.count).toBe(1);
+  for (const at of [...plan.stats, plan.form!.rect]) expect(meet(at, plan.plates[0]!)).toBe(false);
 });
 
 /** An iPhone SE's tile with one player, and with two to four. */
@@ -103,7 +138,10 @@ describe("a Team-Up picture on a hero's tile", () => {
 
   it("is drawn on a tile with room for it, and left to words on the lowest", () => {
     expect(pictureTilePlan(heroTile(128, 140, { rings: 1 })).rings).toHaveLength(1);
-    expect(pictureTilePlan(heroTile(128, 158, { rings: 2 })).rings).toHaveLength(2);
+    const { rings } = pictureTilePlan(heroTile(128, 158, { rings: 2 }));
+    expect(rings).toHaveLength(2);
+    // The second is under the face, or in the strip at the right of it.
+    expect(rings[1]!.y >= 300 + 158 * 0.41 || rings[1]!.x >= 10 + 128 * 0.65).toBe(true);
     expect(pictureTilePlan(heroTile(116, 58, { rings: 1 })).rings).toHaveLength(0);
   });
 });
@@ -120,7 +158,7 @@ describe("what an answer does, written on a hero's tile", () => {
 
   it.each([
     [128, 140],
-    [128, 66],
+    [192, 167],
   ])("stands beside a short name at %sx%s, over no number or word", (width, height) => {
     const { plan, plate, at } = spotOn(width, height, 0.48);
     for (const other of [...plan.stats, plan.form?.rect, plate, plan.bar])
@@ -134,10 +172,44 @@ describe("what an answer does, written on a hero's tile", () => {
     for (const other of [...plan.stats, plate]) expect(meet(at, other)).toBe(false);
   });
 
+  /** "1–4 damage, may be defeated" on two lines, and the same without the defeat. */
+  it.each([
+    [111, 100],
+    [116, 105],
+    [116, 119],
+    [128, 144],
+    [128, 158],
+  ])("covers no stat and no face with two lines at %sx%s", (width, height) => {
+    const { rect, ...rest } = heroTile(width, height);
+    const plan = pictureTilePlan({ rect, ...rest });
+    const plate = { ...plan.name.rect, width: plan.name.rect.width * 0.8, height: plan.name.rect.height - 2 };
+    const { spot } = tagPlace(tagRoomOf(rect, plan, [], plate), [
+      { width: 92, height: 26 },
+      { width: 78, height: 15 },
+    ])!;
+    expect(spot.y).toBeGreaterThanOrEqual(height * 0.41);
+    for (const stat of plan.stats) expect(meet({ ...spot, x: spot.x + rect.x, y: spot.y + rect.y }, stat)).toBe(false);
+  });
+
   it("takes the place of a long name on a tile with no form line, never of a stat", () => {
     const { plan, plate, at } = spotOn(128, 66, 0.8);
     expect(plan.form).toBeNull();
     expect(at.width).toBeGreaterThanOrEqual(plate.width);
     for (const stat of plan.stats) expect(meet(at, stat)).toBe(false);
   });
+});
+
+it("keeps the count of the rest at the right of the face, under the token and over the ability's sign", () => {
+  const token = { x: 10 + 117 - 24, y: 294, width: 30, height: 30 };
+  const { morePlates, plates } = pictureTilePlan({
+    ...heroTile(117, 105, { rings: 1, keep: [token], form: "Alter-ego · Aggression", name: "Tony Stark" }),
+    stats: [{ label: "REC", value: "3" }],
+    plates: [
+      { words: "▶", rank: 4 },
+      { words: "Team-Up: hero form", rank: 9 },
+    ],
+  });
+  expect(plates[0]).not.toBeNull();
+  expect(morePlates!.rect.x).toBeGreaterThan(10 + 117 * 0.7);
+  expect(meet(morePlates!.rect, token)).toBe(false);
 });
