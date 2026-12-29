@@ -1612,7 +1612,7 @@ export class BoardScene extends Phaser.Scene {
         this.#scrollFocused(dx, dy);
       },
       // A replay has no actions or abilities to use: its triggers raise no layer.
-      onLayer: (layer) => this.#setPadLayer(this.#replay || this.#logCoversTable() ? null : layer),
+      onLayer: (layer) => this.#setPadLayer(this.#replay || this.logCoversTable() ? null : layer),
       onViewTap: () => this.#actOnIntent("recap"),
       onInspectZoom: (zooming) => {
         if (!zooming || !(this.#pressSpent() || this.#aim?.live)) this.#setZoom(zooming);
@@ -1622,13 +1622,13 @@ export class BoardScene extends Phaser.Scene {
       // Under a held trigger a replay's face buttons do nothing (no layer to press, and not their own meaning either).
       onLayerPress: (layer, index) => {
         if (this.#pressTaken()) return;
-        if (this.#logCoversTable()) return;
+        if (this.logCoversTable()) return;
         appSession().store.cancelSeatTake();
         if (!this.#replay) this.#pressLayer(layer, index);
       },
       // With one layout there is nothing to open, and View under a trigger is the recap and the log, as it is alone.
       onLayerView: (layer) => {
-        if (this.#pressTaken() || this.#logCoversTable()) return true;
+        if (this.#pressTaken() || this.logCoversTable()) return true;
         if (layerActionOf(layer, GAMEPAD_BUTTON.view) !== "tableView" || !tableViewOffered()) return false;
         appSession().store.cancelSeatTake();
         this.#openTableView();
@@ -1648,7 +1648,7 @@ export class BoardScene extends Phaser.Scene {
       pickOpen: () => this.#controller.pickIds() !== null,
       onBumper: (bumper) => this.#hints.setBumper(bumper),
       onBumperPick: (bumper, index) => {
-        if (this.#pressTaken() || this.#logCoversTable()) return;
+        if (this.#pressTaken() || this.logCoversTable()) return;
         if (this.#controller.pickIds() !== null) {
           appSession().store.cancelSeatTake();
           const slot = padPickSlotOf(bumper, index);
@@ -4826,7 +4826,7 @@ export class BoardScene extends Phaser.Scene {
         return;
       }
     }
-    const inWholeLog = this.#logCoversTable();
+    const inWholeLog = this.logCoversTable();
     if (inWholeLog && !WHOLE_LOG_INTENTS.has(intent)) return;
     if (inWholeLog && !this.#logFocused) {
       this.#logFocused = true;
@@ -5113,7 +5113,7 @@ export class BoardScene extends Phaser.Scene {
   }
 
   /** Over the whole table the log has every press until it is shut: nothing under it is played unseen. */
-  #logCoversTable(): boolean {
+  logCoversTable(): boolean {
     return this.#logWhole && this.#focusRegion === "board";
   }
 
@@ -5228,7 +5228,7 @@ export class BoardScene extends Phaser.Scene {
         const reading = boardKeyActionOf(event, hand);
         if (!reading || !REPLAY_READING_KEYS.has(reading.kind)) return;
       }
-      if (this.#logCoversTable()) {
+      if (this.logCoversTable()) {
         const reading = boardKeyActionOf(event, hand)?.kind;
         if (reading !== "log" && reading !== "recap") return;
       }

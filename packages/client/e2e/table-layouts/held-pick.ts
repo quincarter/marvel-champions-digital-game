@@ -8,6 +8,7 @@ import { clickText, focusRect, hasText, settle, trackPageErrors, waitFor } from 
 import { installPad, PAD, padTap, padWake } from "../pad-e2e-helpers.js";
 import { findVisibleText, gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
 import { cardRect, centre, expectOnScreen, finger } from "./shared.js";
+import { openLog, tableLog } from "./table-log.js";
 
 /** A layout's way of opening the app, and its own name for the screenshots. */
 export interface Layout {
@@ -414,6 +415,25 @@ export function heldPickTests(layout: Layout): void {
     await page.keyboard.press("Escape");
     await waitFor(async () => (await pending(page)) === null, "the play taken back");
     expect(await handOf(page)).toEqual(expect.arrayContaining(offered));
+    expect(errors).toEqual([]);
+  });
+
+  test("a log over the whole table shuts on the first Escape, and the question under it is not answered unseen", async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 412, height: 924 });
+    await layout.keep(page);
+    await open(page, "cards");
+    const { offered } = await heldUp(page);
+    await press(page, offered[0]!);
+    await openLog(page, false);
+    await page.keyboard.press("Escape");
+    await tableLog(page).waitFor({ state: "hidden" });
+    await waitFor(async () => (await stop(page, "option:held-source")) !== null, "the question back");
+    expect(await pending(page)).toBe("chooseCards");
+    expect(await picked(page), "with its pick").toEqual([offered[0]]);
     expect(errors).toEqual([]);
   });
 
