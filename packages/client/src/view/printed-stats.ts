@@ -27,9 +27,6 @@ export interface PrintedStatSpot {
   readonly bright: boolean;
 }
 
-/** A burst narrower than this prints a number too small to read, so the card wears its badges instead. */
-const LEAST_BURST = 18;
-
 /** Which printed column a panel's stats belong to; null when its card does not print them (an ally or hero that is a minion). */
 export function statCardKindOf(
   labels: readonly StatLabel[],
@@ -141,16 +138,21 @@ export const printedObstacles = (spots: readonly PrintedStatSpot[], panel: Chara
     return { x: burst.x, y: top, width: right - burst.x, height: bottom - top };
   });
 
+/** A number drawn into a burst narrower than this cannot be read. */
+const LEAST_REDRAWN = 18;
+
 /**
- * Each stat's place on the printed card at `card`, or null when any of them cannot be read there: the whole card then
- * wears badges, never half of each. `top` and `bottom` are where the marks over the card end and its foot begins.
+ * Each stat's place on the printed card at `card`, or null when the card must wear badges, never half of each: when a
+ * burst cannot be seen there, or a number that is no longer the printed one would be too small to read in it. A card
+ * whose numbers still hold keeps them however small it lies, for a badge would cover its picture and text. `top` and
+ * `bottom` are what lies over its column of stats and where its foot begins; `redrawn` says a number has to be drawn.
  */
 export function printedStatSpots(
   card: Rect,
   kind: StatCardKind,
   labels: readonly StatLabel[],
   found: Partial<Record<BurstStat, PrintedBurst | null>>,
-  room: { readonly top: number; readonly bottom: number },
+  room: { readonly top: number; readonly bottom: number; readonly redrawn?: boolean },
 ): readonly PrintedStatSpot[] | null {
   const spots: PrintedStatSpot[] = [];
   for (const stat of labels) {
@@ -188,7 +190,8 @@ export function printedStatSpots(
       : under + side <= room.bottom
         ? { ...icons, x: chip.x, y: under }
         : { ...icons, x: chip.x + chip.width + 1, y: room.bottom - side };
-    if (burst.width < LEAST_BURST || burst.y < room.top || burst.y + burst.height > room.bottom) return null;
+    if (room.redrawn && burst.width < LEAST_REDRAWN) return null;
+    if (burst.y < room.top || burst.y + burst.height > room.bottom) return null;
     spots.push({ stat, burst, number, chip, damage, damageCovered, bright: at.bright });
   }
   return spots;

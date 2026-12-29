@@ -9,7 +9,7 @@
 // secrets exist: the top level is the live game, deployed only when a release is published, from its tag; the `beta`
 // environment below is the one beta site, rebuilt from main and replaced in place on every merge.
 //
-// The build carries every card scan in both languages: about 10,300 files and 1.6 GB, under the free plan's 20,000
+// The build carries every card scan in both languages: about 13,700 files and 1.8 GB, under the free plan's 20,000
 // files, with nothing near its 25 MiB a file (docs/custom-content-packs.md §4.1). A third card language would pass
 // 20,000 and need a paid plan.
 //

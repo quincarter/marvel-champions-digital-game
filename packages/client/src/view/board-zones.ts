@@ -64,6 +64,8 @@ export function tableCardsOf(model: BoardModel): TableCards {
     ...withAttachments(model.mainScheme),
     ...model.extraMainSchemes.flatMap(withAttachments),
     ...model.sideSchemes.flatMap(withAttachments),
+    // A captive on a loose-cards table lies by the schemes (`splitCaptives`).
+    ...(model.captives ?? []).flatMap(withAttachments),
     ...neutral.flatMap((area) => area.cards.flatMap(areaCard)),
   ];
   return {

@@ -3,11 +3,12 @@ import { settle, trackPageErrors } from "./helpers.js";
 import { openApp } from "./wave6-helpers-b.js";
 
 /**
- * Core Set art (issue #1539): Settings ▸ Cards ▸ Core Set art switches every Core Set card between the original scans
- * and bluefireF5ran's version 2 style ones (`bundles/cards/<code>-v2.png`). Original is the default.
+ * Card art style (issue #1539): Settings ▸ Cards ▸ Card art style switches the cards of the Core Set and waves 1 to 5
+ * between the official scans and bluefireF5ran's version 2 style ones (`bundles/cards-v2/<code>.png`). Official is the
+ * default.
  */
 
-const V2_SCAN = /\/card-art(?:-[a-z]{2})?\/bundles\/cards\/01\d{3}[a-z]?-v2\.png/;
+const V2_SCAN = /\/card-art(?:-[a-z]{2})?\/bundles\/cards-v2\/01\d{3}[a-z]?\.png/;
 
 const storedCoreArt = (page: Page): Promise<string | undefined> =>
   page.evaluate(() => {
@@ -24,7 +25,7 @@ function trackArt(page: Page): string[] {
   return asked;
 }
 
-test("a new player sees the original Core Set scans", async ({ page }) => {
+test("a new player sees the official scans", async ({ page }) => {
   const asked = trackArt(page);
   await openApp(page, "screen=board&seed=79874", { landing: "Board" });
   await expect
@@ -34,11 +35,14 @@ test("a new player sees the original Core Set scans", async ({ page }) => {
   expect(asked.filter((url) => V2_SCAN.test(url))).toEqual([]);
 });
 
-test("a saved Version 2 style draws the Core Set cards from the V2 scans", async ({ page }) => {
+test("a saved Version 2 style draws the Core Set, wave 1 and wave 2 cards from the V2 scans", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mc-settings", JSON.stringify({ version: 1, coreArt: "v2" })));
-  const drawn = page.waitForRequest(V2_SCAN, { timeout: 60000 });
-  await openApp(page, "screen=board&seed=79874", { landing: "Board" });
-  await drawn;
+  // Core Set and Thor cards in Thor's deck, and Crossbones.
+  const drawn = [/01\d{3}[a-z]?/, /06\d{3}[a-z]?/, /04\d{3}[a-z]?/].map((code) =>
+    page.waitForRequest(new RegExp(`/bundles/cards-v2/${code.source}\\.png`), { timeout: 60000 }),
+  );
+  await openApp(page, "screen=board&scenario=crossbones&deck=thor-aggression&seed=5", { landing: "Board" });
+  await Promise.all(drawn);
 });
 
 test("picking Version 2 style in Settings saves it and the table behind redraws in it", async ({ page }, info) => {

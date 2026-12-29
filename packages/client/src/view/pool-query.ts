@@ -15,7 +15,7 @@
  * Each field also has a Spanish name (`coste`, `tipo`, `rasgo`, `clave`, `texto`, `aspecto`, `ciclo`, `única`, ...),
  * accepted in every language, with or without accents. With the card language Spanish, values may be Spanish too: `x:`
  * and `v:` read the Spanish text Inspect shows beside the English, and `t:` `k:` `kw:` `f:` `e:` `y:` the Spanish
- * words (`spanish-search.ts`, issue #1655). `x:` reads a Core Set card's V2 wording too.
+ * words (`spanish-search.ts`, issue #1655). `x:` reads the V2-style scans' wording too.
  *
  * Operators: `:` (or `=`) is "is" (a word: contains it), `!` is "is not", `>` `<` `>=` `<=` compare numbers. `|`
  * separates alternatives ("t:ally|event"), and quotes hold spaces (k:"s.h.i.e.l.d. agent"). A term with an unknown
@@ -24,7 +24,7 @@
 import type { AnyCard } from "@mc/content";
 import type { CardLanguage } from "../art/card-language.js";
 import type { PackInfo } from "./deck-builder-model.js";
-import { coreV2WordingsOf } from "./core-v2-wording.js";
+import { v2WordingsOf } from "./v2-wording.js";
 import { spanishPackNameOf, spanishWordsOf, type SpanishWords } from "./spanish-search.js";
 
 export type QueryOp = ":" | "!" | ">" | "<" | ">=" | "<=";
@@ -226,7 +226,7 @@ function wordsOf(card: AnyCard, field: QueryField, packs: readonly PackInfo[]): 
       return "keywords" in card ? card.keywords.map((k) => (k.name === "teamUp" ? "team up" : k.name)) : [];
     case "text": {
       const text = "text" in card ? (card.text as { readonly current?: string } | string | undefined) : undefined;
-      return [typeof text === "string" ? text : (text?.current ?? ""), ...coreV2WordingsOf(card, "en")];
+      return [typeof text === "string" ? text : (text?.current ?? ""), ...v2WordingsOf(card, "en")];
     }
     case "flavor":
       return "flavor" in card && typeof card.flavor === "string" ? [card.flavor] : [];
@@ -265,6 +265,7 @@ export const readsSpanish = (field: QueryField): boolean =>
 
 function spanishOf(card: AnyCard, field: QueryField, packs: readonly PackInfo[]): readonly string[] {
   const key = SPANISH_FIELDS[field];
+  if (key === "text") return [...spanishWordsOf(card).text, ...v2WordingsOf(card, "es")];
   if (key) return spanishWordsOf(card)[key];
   const pack = packs.find((p) => p.code === (card.setCode as string));
   const name = pack && spanishPackNameOf(field === "pack" ? pack.name : pack.cycleName);

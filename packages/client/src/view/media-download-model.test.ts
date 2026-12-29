@@ -178,3 +178,27 @@ describe("what is left to fetch", () => {
     expect(due.map((p) => p.name)).toEqual(["card-art-es"]);
   });
 });
+
+describe("the version 2 style pictures", () => {
+  const V2 = [
+    ...PACKS,
+    pack("card-art-v2", "assets/card-art/bundles/cards-v2", 60),
+    pack("card-art-es-v2", "assets/card-art-locales/es/bundles/cards-v2", 70),
+  ];
+
+  it("are a part of their own in the card language, never the cards nor the extra English set", () => {
+    expect(partSizes(V2, "en").v2Art.packs.map((p) => p.name)).toEqual(["card-art-v2"]);
+    expect(partSizes(V2, "es").v2Art.packs.map((p) => p.name)).toEqual(["card-art-es-v2"]);
+    expect(planFor(V2, "en", new Set(["cards"])).map((p) => p.name)).toEqual(["card-art-core"]);
+    expect(planFor(V2, "es", new Set(["cards", "keepEnglish"])).map((p) => p.name)).toEqual([
+      "card-art-es",
+      "card-art-core",
+    ]);
+  });
+
+  it("have a name of their own while they download, and count for nothing an installer carried", () => {
+    expect(packLabel("card-art-v2")).toEqual({ kind: "v2Art", box: null });
+    expect(packLabel("card-art-es-v2")).toEqual({ kind: "v2Art", box: null });
+    expect(installerBytes(V2, "en")).toBe(installerBytes(PACKS, "en"));
+  });
+});

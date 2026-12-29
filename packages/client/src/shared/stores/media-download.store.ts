@@ -34,8 +34,20 @@ import {
 import { partialBytes, roomShort } from "../../view/media-settings-model.js";
 import { computed, state } from "./signals.js";
 
-/** The media groups the parts are drawn from: every card language's pictures, the art, and the music. */
-export const PART_GROUPS: readonly string[] = ["card-art", "card-art-es", "art", "music"];
+/**
+ * The media groups the parts are drawn from: every card language's pictures, their version 2 style ones, the art, and
+ * the music. The version 2 pictures have groups of their own so that nothing that wants the plain cards takes them:
+ * the all-media file, and an older game fetching a new version's media before it updates, which reads any folder of
+ * card pictures as the cards.
+ */
+export const PART_GROUPS: readonly string[] = [
+  "card-art",
+  "card-art-es",
+  "card-art-v2",
+  "card-art-es-v2",
+  "art",
+  "music",
+];
 
 export { CANCELLED, INTERRUPTED, METERED };
 /** How soon a download waiting for Wi-Fi first asks whether the connection changed; each ask doubles the pause. */

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TitleStore } from "./title.store.js";
 import { watch } from "./signals.js";
+import { announceArtChange } from "../../language-change.js";
 
 const platform = vi.hoisted(() => ({ kind: "web" }));
 const store = vi.hoisted(() => ({
@@ -99,6 +100,20 @@ describe("TitleStore", () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(slow.media).toEqual({ heading: "a" });
     updateAnswer.now = Promise.resolve(null);
+    mediaStore.now = null;
+    offer.now = null;
+  });
+
+  it("follows the card art style, which Settings opened over the Title can change", async () => {
+    vi.useFakeTimers();
+    mediaStore.now = {};
+    const feeds = new TitleStore(() => true);
+    feeds.start(() => {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(feeds.media).toBeNull();
+    offer.now = { heading: "a" };
+    announceArtChange();
+    expect(feeds.media).toEqual({ heading: "a" });
     mediaStore.now = null;
     offer.now = null;
   });

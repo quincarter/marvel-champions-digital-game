@@ -375,7 +375,7 @@ TSV manifests and the card backs stay in git.
 # Everything the game uses (every media bundle)
 pnpm assets:fetch
 
-# Only some: groups (card-art, card-art-es, music, art) or bundle names (card-art-aoa, music-scenarios ...)
+# Only some: groups (card-art, card-art-es, card-art-v2, card-art-es-v2, music, art) or bundle names (card-art-aoa, music-scenarios ...)
 pnpm assets:fetch card-art music
 
 # Nothing, for engine-only work or a typecheck build
@@ -393,6 +393,12 @@ without reading it. A file you changed locally is kept, with a warning, until yo
 
 Each bundle is one folder, or for card scans one cycle's packs: a scan's name is its card code, and the code's first
 two digits are its pack, so `card-art-aoa` holds the scans whose names start `45` to `49`.
+
+The version 2 style scans (Settings, Cards, Card art style) are bundles of their own, `card-art-v2` and
+`card-art-es-v2`, in `bundles/cards-v2/` beside the official `bundles/cards/`, under the same card codes with no suffix
+(`bundles/cards-v2/01001a.png`). The one exception is the B side of Kang's three alternate stages, `11007.png` to
+`11009.png`, whose A sides end in `a`. The installed app downloads them only for a player who turns the style on, so the
+all-media file leaves them out.
 
 ### Contributing images and music
 
