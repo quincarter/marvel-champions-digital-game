@@ -9,17 +9,19 @@
  *   No state edit.
  * - `"manifold"`: Black Panther plays Manifold and is offered his Response first, so the pick of a player comes after
  *   another decision in the same command. No state edit (`SessionConfig.stack` sets the opening hand).
+ * - `"mission"`: a campaign battle on its first turn, so the mission card opens beside the table; Commander (`useCommander`)
+ *   then asks for a player. No state edit.
  */
 import type { GameState } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { DevStateHost } from "../engine/dev-state-host.js";
 import type { SessionConfig } from "../engine/host.js";
 import { LocalEngineHost } from "../engine/local-host.js";
-import { appSession, useDevHost } from "../session.js";
+import { appSession, campaignService, useDevHost } from "../session.js";
 import { codeOf, ids, nextTurn } from "./dev-game-steps.js";
 import { SessionStore } from "./session-store.js";
 
-export const PLAYER_PICKS = ["order", "one", "manifold"] as const;
+export const PLAYER_PICKS = ["order", "one", "manifold", "mission"] as const;
 export const MANIFOLD = "51014";
 export type PlayerPickDev = (typeof PLAYER_PICKS)[number];
 
@@ -116,6 +118,13 @@ export async function playManifold(store: SessionStore): Promise<void> {
 }
 
 export async function startPlayerPickDevGame(which: PlayerPickDev, seats: number): Promise<void> {
+  if (which === "mission") {
+    const { seedPickRun } = await import("../campaign/dev-fixtures.js");
+    const service = campaignService();
+    await appSession().store.start(service.launchConfig(await seedPickRun(service)));
+    await nextTurn(appSession().store);
+    return;
+  }
   if (which === "manifold") {
     await appSession().store.start(manifoldConfig());
     return playManifold(appSession().store);

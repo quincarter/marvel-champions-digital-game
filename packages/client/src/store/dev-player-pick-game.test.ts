@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { POOL_DEPS } from "../content/pool.js";
+import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
+import { seedPickRun } from "../campaign/dev-fixtures.js";
+import { CampaignService } from "../campaign/campaign-service.js";
+import { MemoryCampaignStorage } from "../engine/campaign-storage.js";
 import { DevStateHost } from "../engine/dev-state-host.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import {
@@ -12,6 +15,8 @@ import {
   useCommander,
 } from "./dev-player-pick-game.js";
 import { SessionStore } from "./session-store.js";
+
+const cardPool = Object.fromEntries(POOL_CARDS.map((card) => [card.id as string, card]));
 
 describe("the player pick dev games", () => {
   it.each([2, 4])("stops Assault on NORAD on the order of %i players", async (seats) => {
@@ -43,5 +48,19 @@ describe("the player pick dev games", () => {
     expect(store.state.game?.pendingChoice?.prompt.kind).toBe("choosePlayer");
     expect(store.state.game?.pendingChoice?.options).toHaveLength(seats);
     expect(store.state.game?.pendingChoice?.maxSelections).toBe(1);
+  });
+
+  it("starts a campaign battle whose first player can ask for a player with Commander", async () => {
+    const service = new CampaignService({
+      storage: new MemoryCampaignStorage(),
+      campaignDeps: { pool: cardPool },
+      engineDeps: POOL_DEPS,
+    });
+    const store = new SessionStore(new LocalEngineHost());
+    await store.start(service.launchConfig(await seedPickRun(service)));
+    expect(store.state.config?.campaign?.campaignId).toBe("trors");
+    await useCommander(store);
+    expect(store.state.game?.pendingChoice?.prompt.kind).toBe("choosePlayer");
+    expect(store.state.game?.pendingChoice?.options).toHaveLength(2);
   });
 });

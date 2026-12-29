@@ -3837,7 +3837,7 @@ export class BoardScene extends Phaser.Scene {
       });
       this.#frame.innerScroll.push(logRect);
     } else this.#logPanel.hide();
-    if (sideRect && !logRect && !underPick && this.#missionCard) {
+    if (sideRect && !logRect && this.#missionCard?.open) {
       this.#missionCard.draw(sideRect, glyphsFitTable(layout));
       this.#frame.innerScroll.push(sideRect);
       for (const [button, rect] of this.#missionCard.stops())

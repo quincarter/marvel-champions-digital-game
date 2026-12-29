@@ -580,6 +580,49 @@ function logReopenedInPeekAt(layout: Layout, size: Size) {
   });
 }
 
+/** A campaign battle's mission card beside the table is still there after a pick and its flight home. */
+function missionCardAt(layout: Layout, size: Size) {
+  test.describe("with motion and a mission card", () => {
+    test.use({ reducedMotion: "no-preference" });
+    test(`the mission card is there after a pick, at ${size.width}x${size.height}`, async ({ page }) => {
+      test.setTimeout(180_000);
+      const errors = trackPageErrors(page);
+      await page.setViewportSize(size);
+      await layout.keep(page);
+      await page.addInitScript(() => {
+        const settings = JSON.parse(localStorage.getItem("mc-settings") ?? '{"version":1}') as object;
+        localStorage.setItem("mc-settings", JSON.stringify({ ...settings, missionCard: true }));
+      });
+      await openApp(page, "screen=board&unlock=all&fixture=player-pick&pick=mission", { landing: "Board" });
+      // Its buttons are told only while it is drawn: a card open but left off the screen has none.
+      const drawn = () =>
+        page.evaluate(() => {
+          const hook = window as unknown as { __mcBoardDebug?: { missionCard(): { stops: unknown[] } | null } };
+          return hook.__mcBoardDebug?.missionCard()?.stops.length ?? 0;
+        });
+      await waitFor(async () => (await drawn()) > 0, "the mission card", 60_000);
+      await page.evaluate(async () => {
+        const { appSession } = (await import("/src/session.ts" as string)) as { appSession: () => { store: unknown } };
+        const { useCommander } = (await import("/src/store/dev-player-pick-game.ts" as string)) as {
+          useCommander: (store: unknown) => Promise<void>;
+        };
+        await useCommander(appSession().store);
+      });
+      await cardOf(page, "p2");
+      await ready(page);
+      await press(page, "option:p2");
+      await press(page, "confirm");
+      await waitFor(async () => (await pending(page)) === null, "the player chosen");
+      await allHome(page);
+      await settle(page);
+      expect(await drawn(), "the mission card is drawn").toBeGreaterThan(0);
+      await expect(page.locator("mc-mission-card")).toBeVisible();
+      await shot(page, layout.name, "mission-after");
+      expect(errors).toEqual([]);
+    });
+  });
+}
+
 /**
  * In an online room a pick another seat holds is not asked here: the villain phase keeps its panel beside the table,
  * or on the screen with "Show the table beside it" off.
@@ -1031,6 +1074,7 @@ export function playerPickTests(layout: Layout): void {
   logOverPeekAt(layout, { width: 1440, height: 900 });
   logLeftOpenAt(layout, { width: 1440, height: 900 });
   logAfterUndoAt(layout, { width: 1440, height: 900 });
+  missionCardAt(layout, { width: 1440, height: 900 });
   heldSeatAt(layout, { width: 1440, height: 900 }, true);
   heldSeatAt(layout, { width: 1440, height: 900 }, false);
   flightInputTests(layout);

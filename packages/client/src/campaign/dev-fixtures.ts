@@ -287,6 +287,18 @@ export async function seedGmwRun(
 }
 
 /** Stores a run at `stop` and returns it. Each call makes a new run. */
+/** The Rise of Red Skull's first issue composed for Captain Marvel and Spider-Man (`store/dev-player-pick-game.ts`). */
+export async function seedPickRun(service: CampaignService): Promise<CampaignRecord> {
+  const decks = preconDecks(POOL_VERSION);
+  const seats = ["core-captain-marvel", "core-spider-man-justice"].map((name) => {
+    const deck = decks.find((candidate) => (candidate.id as string).includes(name));
+    if (!deck) throw new Error(`no precon for ${name}`);
+    return { identityCardId: deck.identityCardId, deck };
+  });
+  const record = await service.start({ campaignId: "trors", seats, poolVersion: POOL_VERSION, seed: 1616 });
+  return settle((answers) => service.compose(record, answers));
+}
+
 /** A fresh run of any campaign, signed with two precons, for its first Briefing. */
 export async function seedFreshRun(service: CampaignService, campaignId: string): Promise<CampaignRecord> {
   const decks = preconDecks(POOL_VERSION);
