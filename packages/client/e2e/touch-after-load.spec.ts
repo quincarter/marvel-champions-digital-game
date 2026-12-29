@@ -1,5 +1,7 @@
 import { expect, test, type CDPSession, type Page } from "@playwright/test";
 import { activeScenes, focusRect, isPhonePage, settle, waitFor, waitForText } from "./helpers.js";
+import { keepLayoutIn } from "./table-layouts/layout-helpers.js";
+import { hoverShown } from "./table-layouts/playmat/helpers.js";
 import { declineMulligans, gameFacts, openApp, startGame } from "./wave6-helpers-b.js";
 
 /**
@@ -55,28 +57,42 @@ async function touchFocus(page: Page, cdp: CDPSession, key: string): Promise<voi
 
 const heroForm = (page: Page) => gameFacts<string>(page, "(state) => state.game.players[0].identity.form");
 
-test("a page switched to a phone view takes taps and holds without a refresh", async ({ page }) => {
-  test.skip(isPhonePage(page), "the phone project's page has touch from the start");
-  await page.addInitScript(openWithoutTouch);
-  await openApp(page, "unlock=all");
-  expect(await page.evaluate(() => window.__mcGame!.device.input.touch)).toBe(false);
-  await startGame(page, { scenarioId: "rhino", decks: ["core-spider-man-justice"], seed: 7 });
-  await declineMulligans(page);
-  await settle(page);
+const layoutDrawn = (page: Page) =>
+  page.evaluate(async () => {
+    const { tableLayoutInUse } = (await import("/src/table-layouts/index.ts" as string)) as {
+      tableLayoutInUse: () => string;
+    };
+    return tableLayoutInUse();
+  });
 
-  const cdp = await phoneViewOn(page);
-  expect(await heroForm(page)).toBe("alterEgo");
-  await touchFocus(page, cdp, "basic:changeForm");
-  await expect.poll(() => heroForm(page)).toBe("hero");
-  await settle(page);
+for (const layout of ["classic", "playmat", "face-off"])
+  test(`a page switched to a phone view takes taps and holds without a refresh, on the ${layout} table`, async ({
+    page,
+  }) => {
+    test.skip(isPhonePage(page), "the phone project's page has touch from the start");
+    await page.addInitScript(openWithoutTouch);
+    await keepLayoutIn(page, layout);
+    await openApp(page, "unlock=all");
+    expect(await page.evaluate(() => window.__mcGame!.device.input.touch)).toBe(false);
+    await startGame(page, { scenarioId: "rhino", decks: ["core-spider-man-justice"], seed: 7 });
+    await declineMulligans(page);
+    await settle(page);
+    expect(await layoutDrawn(page)).toBe(layout);
 
-  const held = await gameFacts<string>(page, "(state) => state.game.players[0].hand[0]");
-  const card = await waitFor(() => focusRect(page, `card:${held}`), "the first card in hand");
-  await fingerDown(cdp, { x: card.x + 14, y: card.y + card.height / 2 });
-  // Before the finger lifts: a hold opens the card, a tap would open it only on the release.
-  await expect.poll(() => activeScenes(page)).toContain("InspectOverlay");
-  await fingerUp(cdp);
-});
+    const cdp = await phoneViewOn(page);
+    expect(await heroForm(page)).toBe("alterEgo");
+    await touchFocus(page, cdp, "basic:changeForm");
+    await expect.poll(() => heroForm(page)).toBe("hero");
+    await settle(page);
+
+    const held = await gameFacts<string>(page, "(state) => state.game.players[0].hand[0]");
+    const card = await waitFor(() => focusRect(page, `card:${held}`), "the first card in hand");
+    await fingerDown(cdp, { x: card.x + 14, y: card.y + card.height / 2 });
+    // Before the finger lifts, so it is the hold and not a tap: Classic opens the card, the other tables show it large.
+    if (layout === "classic") await expect.poll(() => activeScenes(page)).toContain("InspectOverlay");
+    else await expect.poll(() => hoverShown(page)).toBe(held);
+    await fingerUp(cdp);
+  });
 
 test("a page switched to a phone view says Tap, not Click", async ({ page }) => {
   test.skip(isPhonePage(page), "the phone project's page has touch from the start");
