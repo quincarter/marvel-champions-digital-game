@@ -7,7 +7,7 @@ import { gameDeps } from "../../content/game-deps.js";
 import { characterPanel, type BoardModel, type ScenarioPlayAreaPanel } from "../../view/board-model.js";
 import { setAsideFooterHeight, setAsideLines, splitSetAside } from "../../view/encounter-pile-layout.js";
 import type { BoardLayout } from "../../view/layout.js";
-import { campaignCardsOf, looseMarks } from "../../view/loose-marks.js";
+import { campaignCardsOf, looseMarks, type LooseMarks } from "../../view/loose-marks.js";
 import { splitMissionArea, splitNeutralTab } from "../../view/mission-area-layout.js";
 import type { ReferenceCardView } from "../../view/reference-cards.js";
 import type { BoardDrawContext } from "./context.js";
@@ -20,9 +20,11 @@ export function looseExtras(
   model: BoardModel,
   referenceCards: readonly ReferenceCardView[],
   doors: Pick<BoardDrawContext, "openEvidence" | "openAreaFan"> = {},
+  /** Already read for the same game, where the layout asked first. */
+  marks: LooseMarks | null = null,
 ): Extras {
   return {
-    tableMarks: looseMarks(game, gameDeps()),
+    tableMarks: marks ?? looseMarks(game, gameDeps()),
     referenceCards,
     captivePanel: (id: InstanceId) => model.minions.find((panel) => panel.instanceId === id),
     ...doors,

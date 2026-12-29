@@ -3319,7 +3319,7 @@ export class BoardScene extends Phaser.Scene {
     // A table of loose cards tells the room on the bar itself; Competitive's long line keeps the panel table's rows.
     const online = inRoomGame(this.#room) || watchBadgeOf(liveStatus()) !== null;
     // Which places have a tile by the schemes, and the chips beside them, are part of the layout.
-    const marks = this.#drawnGame ? looseMarks(this.#drawnGame, gameDeps()) : null;
+    const marks = looseTableInUse() && this.#drawnGame ? looseMarks(this.#drawnGame, gameDeps()) : null;
     const onBar =
       online &&
       !model.competitive &&
@@ -3443,10 +3443,16 @@ export class BoardScene extends Phaser.Scene {
         this.#scrollDirty = true;
       },
       ...(layout.looseCards && this.#drawnGame
-        ? looseExtras(this.#drawnGame, model, this.#referenceCards(), {
-            openEvidence: () => this.#openEvidence(),
-            openAreaFan: (title, entries) => this.#openAreaFan(title, entries),
-          })
+        ? looseExtras(
+            this.#drawnGame,
+            model,
+            this.#referenceCards(),
+            {
+              openEvidence: () => this.#openEvidence(),
+              openAreaFan: (title, entries) => this.#openAreaFan(title, entries),
+            },
+            marks,
+          )
         : {}),
       openSchemeFan: (schemes, onPick) => this.#openSchemeFan(schemes, onPick),
       controller: this.#controller,
