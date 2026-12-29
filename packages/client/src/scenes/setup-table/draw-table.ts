@@ -5,6 +5,7 @@
  */
 
 import type Phaser from "phaser";
+import { StackState } from "../../view/stack-state.js";
 import type { GameState, InstanceId, PlayerId } from "@mc/engine";
 import type { CardArt } from "../../art/card-art.js";
 import { gameCardsById, gameDeps, gameScenarios } from "../../content/game-deps.js";
@@ -17,7 +18,7 @@ import { unreadChatCount } from "../../view/room-chat-unread.js";
 import { tableViewOffered } from "../../view/table-view-model.js";
 import { t } from "../../i18n/translate.js";
 import { setupLayoutOptions } from "../../view/board-layout-options.js";
-import { barHoldsRoom, shortTurnKey } from "../../view/loose-online.js";
+import { barHoldsRoom, hasOneRowBar, shortTurnKey } from "../../view/loose-online.js";
 import { inRoomGame } from "../../view/whose-turn.js";
 import { hostPromptEntry } from "../../view/room-host-prompt.js";
 import { cardSizeFactor } from "../../settings.js";
@@ -27,6 +28,7 @@ import type { TableCast, TableCharacter, TablePart } from "../../table-layouts/t
 import { dotGrid } from "../../tokens.js";
 import { GlyphHints } from "../../ui/glyph-hints.js";
 import { paintDotGrid, type McButton } from "../../ui/widgets.js";
+import { powersSayStats } from "../../view/basic-powers-layout.js";
 import { boardModel, type BoardModel, type CharacterPanel } from "../../view/board-model.js";
 import { scrollLayout, type BoardLayout, type LayoutOptions, type Rect } from "../../view/layout.js";
 import { withSeedLine, type LogState } from "../../view/log-lines.js";
@@ -230,6 +232,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
     smallScreen: layout.smallScreen,
     glyphsFit: false,
     looseCards: true,
+    table: layout.tableWindow,
     myPiles: layout.zones.myPiles,
     standardZones: standardZonesOf(viewport, tableOptions(model, viewport), layout),
     settledZones: layout.zones,
@@ -247,6 +250,8 @@ export function drawTable(input: DrawTableInput): DrawnTable {
     focusedGreyed: () => false,
     playAreaScroll: tools.playAreaScroll,
     environmentScroll: tools.environmentScroll,
+    stacks: new StackState(() => {}),
+    ...(layout.cardGroups ? { cardGroups: { ...layout.cardGroups, opens: false } } : {}),
     formFan: { open: false, t: 0, setOpen: () => {} },
     stepPlayAreaOrder: () => {},
     playAreaShuffle: tools.playAreaShuffle,
@@ -275,6 +280,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
     openScenarioArea: () => {},
     deckLeftTabs: () => [],
     openDeckLeft: () => {},
+    opensTeammate: (open) => open(),
     inspectReference: () => {},
   };
 
@@ -323,7 +329,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
         drawSide(ctx, sides.hero, model.me, {
           kind: "hero",
           playerId: model.perspectiveId,
-          statsElsewhere: layout.basics !== undefined,
+          statsElsewhere: powersSayStats(layout.basics),
           covers,
           dealt: model.myDealt,
         });
@@ -355,6 +361,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
   let slot: Rect | null = null;
   let menu: Rect | null = null;
   drawChrome(scene, zones.chrome, model, {
+    quiet: true,
     onLogRect: (rect) => (slot = rect),
     ...(roomView.turn
       ? {
@@ -366,6 +373,8 @@ export function drawTable(input: DrawTableInput): DrawnTable {
       : {}),
     ...(onBarAt(model) ? { onBar: { notice: null, onNoticeRect: () => {} } } : {}),
     ...(storyRow > 0 ? { storyRow } : {}),
+    oneRow: hasOneRowBar(layout),
+    seeThrough: hasOneRowBar(layout) && layout.maxScroll === 0,
     notSaving: appSession().store.state.saveError !== null,
     // The bar holds the Board's controls where the Board has them; setup answers none of these.
     ...(roomView.chatOn

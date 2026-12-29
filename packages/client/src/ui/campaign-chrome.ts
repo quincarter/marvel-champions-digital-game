@@ -261,6 +261,8 @@ export interface BubbleOptions {
   /** Where the tail points from: "left" (a portrait beside it), "bottom", or none. */
   readonly tail?: "left" | "bottom" | "none";
   readonly size?: number;
+  /** The room round the words, 16 by 12 unless said. */
+  readonly pad?: { readonly x: number; readonly y: number };
   /** The design's offset "print shadow" under a bubble: ink by default, Hero Red on the aftermath narrator. */
   readonly shadow?: number;
   /**
@@ -281,8 +283,7 @@ export function speechBubble(
   options: BubbleOptions = {},
 ): { readonly objects: readonly Phaser.GameObjects.GameObject[]; readonly rect: Rect } {
   const size = options.size ?? 14;
-  const padX = 16;
-  const padY = 12;
+  const { x: padX, y: padY } = options.pad ?? { x: 16, y: 12 };
   const objects: Phaser.GameObjects.GameObject[] = [];
   const graphics = scene.add.graphics();
   objects.push(graphics);

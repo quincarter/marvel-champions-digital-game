@@ -7,6 +7,7 @@
  * when the Board shows the handle and which way the docked phase slides.
  */
 import type { GameState, PlayerId } from "@mc/engine";
+import { t } from "../i18n/translate.js";
 import type { FormFactor, Rect, TableSide } from "./layout.js";
 import type { Walkthrough } from "./villain-walkthrough.js";
 
@@ -80,8 +81,20 @@ export function reviewHandleRect(viewport: Rect, top: number, bottom: number): R
 /** Below this much of the play area in view, the handle hides until the table scrolls back to it. */
 const MIN_PLAY_BAND = 80;
 
-/** What a side's corner tag takes of its top, at two lines. */
-const SIDE_TAG_ROOM = 48;
+/** What the handle wants of a villain's picture, and the least it takes where his name and statuses leave no more. */
+const SIDE_HANDLE = 44;
+const SIDE_HANDLE_LEAST = 30;
+/** What a villain drawn as a side leaves free under his tag while the handle shows: his notes fold away sooner. */
+export const SIDE_HANDLE_ROOM = SIDE_HANDLE + 16;
+/** Lower than this the handle names the round alone. */
+const SHORT_HANDLE = 150;
+
+/** What the handle says at this height, and whether it reads up the handle or, on the lowest, across it. */
+export function handleWords(round: number, height: number): { readonly words: string; readonly turned: boolean } {
+  if (height < 60) return { words: t("board.round", { round }), turned: false };
+  const words = height < SHORT_HANDLE ? t("board.round", { round }) : t("board.reviewHandle", { round });
+  return { words: `◂ ${words}`, turned: true };
+}
 
 /**
  * The height the handle centers on: level with the play area (the owner, 2026-10-14), but only the part of it inside
@@ -95,13 +108,13 @@ const SIDE_TAG_ROOM = 48;
 export function reviewHandleBand(
   playArea: Rect | null,
   tableWindow: Rect,
-  villain?: { readonly side: TableSide; readonly stackTop: number },
+  villain?: { readonly side: TableSide; readonly stackTop: number; readonly tagFoot: number },
 ): { readonly top: number; readonly bottom: number } | null {
   const windowBottom = tableWindow.y + tableWindow.height;
   if (villain && playArea && villain.side.rect.y + villain.side.rect.height > playArea.y) {
-    const top = Math.max(villain.side.rect.y + SIDE_TAG_ROOM, tableWindow.y);
+    const top = Math.max(villain.tagFoot + 8, tableWindow.y);
     const bottom = Math.min(villain.stackTop - 8, windowBottom);
-    return bottom - top >= MIN_PLAY_BAND ? { top, bottom } : null;
+    return bottom - top >= SIDE_HANDLE_LEAST ? { top, bottom } : null;
   }
   if (!playArea) return { top: tableWindow.y, bottom: windowBottom };
   const top = Math.max(playArea.y, tableWindow.y);

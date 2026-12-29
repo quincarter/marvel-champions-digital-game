@@ -105,6 +105,7 @@ export const SETTINGS_KEYWORDS: Partial<Readonly<Record<SettingsItemId, readonly
   "room-server": ["online", "self-hosted", "self hosted", "custom", "address", "url", "host", "multiplayer", "lan"],
   "server-branding": ["logo", "background", "picture", "image", "room server", "lobby", "online", "hide"],
   "live-watch": ["spectate", "share", "stream", "live", "link", "viewers", "discord"],
+  "minion-layout": ["minions", "enemies", "stack", "fan", "tiles", "arrange", "table view"],
   "table-layout": ["table view", "board", "arrange", "zones", "classic"],
   "dark-mode": ["theme", "night", "colours", "colors", "light mode"],
   sound: ["audio", "mute", "music", "effects", "quiet"],

@@ -8,6 +8,7 @@ import {
   click,
   clickCard,
   clickStop,
+  defenderAsked,
   drawnHp,
   drawnThreat,
   facts,
@@ -16,6 +17,7 @@ import {
   inspecting,
   interruptOpen,
   manualPhase,
+  phaseFocus,
   rect,
   shown,
   stops,
@@ -110,10 +112,9 @@ for (const size of [
       await waitFor(async () => ((await facts(page)).asks === "declareDefender" ? true : null), "Spider-Sense used");
       expect((await facts(page)).hand, "it drew a card").toBe(before.hand + 1);
 
-      await shown(page, "answerRect");
-      await still(page, "ANSWER waits");
-      await click(page, "answerRect");
-      await shown(page, "expandRect");
+      await defenderAsked(page);
+      expect(await rect(page, "answerRect"), "asked at once").toBeNull();
+      await still(page, "the question waits");
       await sameTable("at the defender");
       expect(await rect(page, "confirmRect"), "nothing to confirm before a pick").toBeNull();
       const asked = await facts(page);
@@ -147,11 +148,9 @@ for (const size of [
       await waitFor(async () => ((await facts(page)).asks === "declareDefender" ? true : null), "let it resolve");
       expect((await facts(page)).hand, "nothing was drawn").toBe(before.hand);
 
-      await shown(page, "answerRect");
-      await pressKey(page, "Enter");
-      await shown(page, "expandRect");
+      await defenderAsked(page);
       const asked = await facts(page);
-      await walk("option:decline");
+      expect(await phaseFocus(page), "the ring is on the question").toBe("option:decline");
       await walk(`option:${await gameFacts<string>(page, "(s) => s.game.players[0].identity.instanceId")}`);
       expect(await facts(page), "moving the ring picks nothing").toEqual(asked);
       await page.keyboard.press("Space");
@@ -245,9 +244,7 @@ test.describe("with motion", () => {
     await interruptOpen(page);
     await still(page, "Auto waits on the interrupt");
     await click(page, "resolveRect");
-    await waitFor(async () => ((await rect(page, "answerRect")) || (await rect(page, "expandRect")) ? true : null), "");
-    if (await rect(page, "answerRect")) await click(page, "answerRect");
-    await shown(page, "expandRect");
+    await defenderAsked(page);
     await still(page, "Auto waits on the defender");
     await clickCard(page, hero);
     await click(page, "confirmRect");
@@ -277,13 +274,12 @@ test.describe("with motion", () => {
     await click(page, "startRect");
     await interruptOpen(page);
     await click(page, "resolveRect");
-    await click(page, "answerRect");
-    await shown(page, "expandRect");
+    await defenderAsked(page);
     expect(await drawnHp(page, hero)).toBe(10);
     // Nobody defends, so the hit lands on the hero.
     const decline = await waitFor(
       async () => (await stops(page)).find((each) => each.key === "option:decline") ?? null,
-      "Take the hit",
+      "No one",
     );
     await page.mouse.click(decline.rect.x + decline.rect.width / 2, decline.rect.y + decline.rect.height / 2);
     await click(page, "confirmRect").catch(() => {});

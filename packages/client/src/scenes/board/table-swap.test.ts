@@ -505,6 +505,28 @@ describe("switching the table's layout", () => {
     expect(drawn).toHaveLength(0);
     expect(pictures()).toBe(0);
   });
+
+  it("brings that layout in once there is a connection, unless another was picked since", async () => {
+    let online = false;
+    const back = layout();
+    lists.entries.push(entry("gone", () => (online ? Promise.resolve(back) : Promise.reject(new Error("offline")))));
+    const { swap } = table();
+    await swap.to("gone");
+    const other = swap.to("a");
+    await tick();
+    fades[0]!();
+    await other;
+    online = true;
+    dispatchEvent(new Event("online"));
+    await tick();
+    expect(currentTableLayout()).not.toBe(back);
+    online = false;
+    await swap.to("gone");
+    online = true;
+    dispatchEvent(new Event("online"));
+    await tick();
+    expect(currentTableLayout()).toBe(back);
+  });
 });
 
 describe("cards sliding as a mat turns round", () => {
@@ -604,5 +626,41 @@ describe("cards sliding as a mat turns round", () => {
     await done;
     swap.stop();
     expect(boxes()).toBe(0);
+  });
+});
+
+describe("opening a teammate's table", () => {
+  /** The layout in use, sliding a peek in. */
+  const peeks = async () => {
+    const finish = vi.fn();
+    lists.entries.push(entry("peeks", async () => ({ ...layout(), opensPeek: () => finish })));
+    await chooseTableLayout("peeks");
+    return finish;
+  };
+
+  it.each([
+    ["a press", (swap: TableSwap) => expect(swap.press()).toBe(true)],
+    ["another redraw", (swap: TableSwap) => swap.redrawn()],
+    ["the table closing", (swap: TableSwap) => swap.stop()],
+  ])("opens at once and is ended by %s, once", async (_what, interrupt) => {
+    const finish = await peeks();
+    const { swap } = table();
+    const open = vi.fn();
+    await swap.peek(open);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(finish).not.toHaveBeenCalled();
+    interrupt(swap);
+    expect(finish).toHaveBeenCalledTimes(1);
+    expect(swap.press()).toBe(false);
+  });
+
+  it("opens nothing once the table has closed", async () => {
+    await peeks();
+    const { swap } = table();
+    const open = vi.fn();
+    const done = swap.peek(open);
+    swap.stop();
+    await done;
+    expect(open).not.toHaveBeenCalled();
   });
 });

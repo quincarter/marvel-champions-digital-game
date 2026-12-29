@@ -6,6 +6,7 @@
  * still owns the actual toggle (it needs `appSession()`, which view modules never
  * import), keyed by `SettingsRowInfo.id`.
  */
+import { MINION_LAYOUTS, type MinionLayout } from "./minion-layout.js";
 import { t } from "../i18n/translate.js";
 import { CUSTOM_PLACEMENT_VALUES, type CustomPlacement } from "../packs/custom-content-prefs.js";
 import { couchFactorFits, type CouchSize } from "./couch-mode.js";
@@ -1825,3 +1826,14 @@ export function resolutionRowInfoOf(
 export function nextSettingsAfterResolution(settings: Settings, value: Resolution): Settings {
   return value === "native" || resolutionPixelsOf(value) !== null ? { ...settings, resolution: value } : settings;
 }
+
+/** How the engaged minions lie, on a layout that leaves it to the player (`BoardLayout.minions`). */
+export const minionLayoutRowInfoOf = (settings: Pick<Settings, "minionLayout">) => ({
+  title: t("tableView.minions"),
+  detail: t("tableView.minions.detail"),
+  options: MINION_LAYOUTS.map((value) => ({ value, label: t(`tableView.minions.${value}`) })),
+  selected: settings.minionLayout,
+});
+
+export const nextSettingsAfterMinionLayout = (settings: Settings, value: MinionLayout): Settings =>
+  MINION_LAYOUTS.includes(value) ? { ...settings, minionLayout: value } : settings;

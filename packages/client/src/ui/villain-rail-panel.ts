@@ -126,6 +126,8 @@ export type RailGate =
     }
   | {
       readonly kind: "decision";
+      /** Who decides and what is asked, apart from `text`, for a panel that sets the question large. */
+      readonly ask?: { readonly decider: string | null; readonly question: string };
       /** "SONIC BOOM · CAPTAIN MARVEL DECIDES". */
       readonly title: string;
       /** What there is to decide, in the pause's own words. */
@@ -385,6 +387,8 @@ export function drawStrip(
   stripRect: Rect,
   strip: EncounterStrip,
   game: GameState,
+  /** The color of its words and outlines: ink on a yellow ground. */
+  words: number = surface.paper.hex,
 ): void {
   const counter = strip.position
     ? scene.add
@@ -392,7 +396,7 @@ export function drawStrip(
           labelRect.x + labelRect.width,
           labelRect.y + labelRect.height,
           t("villainPhase.position", { index: strip.position.index, total: strip.position.total }),
-          textStyle({ ...typeRole.barTitle, size: 26 }, surface.paper.hex),
+          textStyle({ ...typeRole.barTitle, size: 26 }, words),
         )
         .setOrigin(1, 1)
     : null;
@@ -404,7 +408,7 @@ export function drawStrip(
     labelRect.y + 6,
     t("villainPhase.encounterCards"),
     { ...typeRole.label, size: 11 },
-    surface.paper.hex,
+    words,
     ink.secondary,
   );
   if (heading.width > headingRoom) heading.setText(t("villainPhase.encounterCardsShort"));
@@ -428,12 +432,12 @@ export function drawStrip(
       : { x: stripRect.x + i * (tileWidth + gap), y: stripRect.y, width: tileWidth, height: stripRect.height };
     const live = tile.status === "now";
     const g = scene.add.graphics();
-    g.lineStyle(border.control, surface.paper.hex, live ? 1 : 0.45);
+    g.lineStyle(border.control, words, live ? 1 : 0.45);
     g.strokeRect(rect.x, rect.y, rect.width, rect.height);
     // Whose card it is, as the hero's face: a hero's name did not fit a tile on a phone (the owner, 2026-10-14).
     const side = Math.max(0, rect.height - 12);
     const swatch: Rect = { x: rect.x + 6, y: rect.y + 6, width: side, height: side };
-    const frame = live ? accent.heroRed.hex : tile.status === "done" ? surface.paper.hex : surface.paper.hex;
+    const frame = live ? accent.heroRed.hex : words;
     drawSeatAvatar(scene, swatch, game, tile.playerId, frame, tile.status === "facedown" ? 0.6 : 1);
     // The mark ("SURGE" / "FROM SURGE") is its own tag on the top row, at full strength and shrunk to fit before it is
     // ever clipped: the name below is what gets the ellipsis, never the mark. "YOU" follows it where there is room.
@@ -441,12 +445,12 @@ export function drawStrip(
     const textRoom = rect.x + rect.width - textX - 8;
     let topX = textX;
     if (tile.marks.length > 0) {
-      const mark = label(scene, textX, rect.y + 10, tile.marks.join(" · "), typeRole.label, surface.paper.hex, 1);
+      const mark = label(scene, textX, rect.y + 10, tile.marks.join(" · "), typeRole.label, words, 1);
       fitText(mark, textRoom, typeRole.label.size);
       topX += mark.width + 10;
     }
     if (tile.isViewer) {
-      const you = label(scene, topX, rect.y + 10, t("villainRecap.you"), typeRole.label, surface.paper.hex, ink.label);
+      const you = label(scene, topX, rect.y + 10, t("villainRecap.you"), typeRole.label, words, ink.label);
       if (topX + you.width > textX + textRoom) you.destroy();
     }
     const status = tile.status === "facedown" ? "" : t(`villainPhase.tile.${tile.status}`);
@@ -455,7 +459,7 @@ export function drawStrip(
         textX,
         rect.y + rect.height - 10,
         status ? `${tile.name} · ${status}` : tile.name,
-        textStyle({ ...typeRole.rowTitle, size: 13 }, surface.paper.hex, live ? ink.body : ink.secondary),
+        textStyle({ ...typeRole.rowTitle, size: 13 }, words, live ? ink.body : ink.secondary),
       )
       .setOrigin(0, 1);
     fitText(line, textRoom, 13);
@@ -467,7 +471,7 @@ export function drawStrip(
       stripRect.y + stripRect.height / 2 - 6,
       `+${more}`,
       { ...typeRole.label, size: 12 },
-      surface.paper.hex,
+      words,
       ink.secondary,
     );
   }
@@ -512,7 +516,7 @@ function drawCard(
 }
 
 /** A stamped tag ("TREACHERY", "HERO ABILITY"); returns its width so tags can sit in a row. */
-function tag(scene: Phaser.Scene, x: number, y: number, text: string, filled: boolean, color: number): number {
+export function tag(scene: Phaser.Scene, x: number, y: number, text: string, filled: boolean, color: number): number {
   // The ground goes down first so the text draws over it; it is sized once the text has been measured.
   const g = scene.add.graphics();
   const t = scene.add
@@ -568,7 +572,7 @@ function drawPreventionStamp(scene: Phaser.Scene, frame: Rect, preview: Preventi
 }
 
 /** How wide `tag` draws `text`. */
-function tagWidth(scene: Phaser.Scene, text: string): number {
+export function tagWidth(scene: Phaser.Scene, text: string): number {
   const t = scene.add.text(0, 0, text.toUpperCase(), textStyle({ ...typeRole.label, size: 10 }, surface.paper.hex));
   const width = t.width + 16;
   t.destroy();
@@ -1042,6 +1046,34 @@ function drawInterrupt(
 /** A row of tags, without the gap under it. */
 const TAG_ROW = 22;
 
+/** What an interrupt is with its cost ("Event · cost 2", "Hero ability"), and where it is offered from ("In play"). */
+export function interruptTagWords(
+  game: GameState,
+  option: InlineInterruptOption,
+  model: ReturnType<typeof inspectModel>,
+): readonly [string, string] {
+  const from = offeredFrom(game, option.instanceId);
+  const inHand = from === "hand";
+  const kindTag = option.abilityId
+    ? from !== null
+      ? t("villainPhase.tag.card")
+      : t("villainPhase.tag.hero")
+    : cardTypeWordOf(cardOf(game, option.instanceId)?.type ?? "event");
+  const costTag =
+    model.cost !== null && inHand
+      ? t("villainPhase.tag.cost", { kind: kindTag, cost: model.currentCost ?? model.cost })
+      : kindTag;
+  // The top of the deck is played "as if it was in your hand" at a reduced cost: no printed cost here, which it is not.
+  const fromTag = inHand
+    ? t("villainPhase.tag.hand")
+    : from === "deckTop"
+      ? t("villainPhase.tag.deck")
+      : option.abilityId
+        ? t("villainPhase.tag.inPlay")
+        : t("villainPhase.tag.free");
+  return [costTag, fromTag];
+}
+
 /**
  * What the interrupt is, where it is offered from and the counters it holds, from `top`; returns where they end. What
  * would pass `bottom` (a pick button, the foot of the text) is left out, the tags before the counters.
@@ -1056,27 +1088,9 @@ function drawInterruptTags(
   bottom: number,
 ): number {
   const { x, width } = layout.text;
-  const from = offeredFrom(game, first.instanceId);
-  const inHand = from === "hand";
+  const [costTag, fromTag] = interruptTagWords(game, first, model);
   let cursor = top;
   let tx = x;
-  const kindTag = first.abilityId
-    ? from !== null
-      ? t("villainPhase.tag.card")
-      : t("villainPhase.tag.hero")
-    : cardTypeWordOf(cardOf(game, first.instanceId)?.type ?? "event");
-  const costTag =
-    model.cost !== null && inHand
-      ? t("villainPhase.tag.cost", { kind: kindTag, cost: model.currentCost ?? model.cost })
-      : kindTag;
-  // The top of the deck is played "as if it was in your hand" at a reduced cost: no printed cost here, which it is not.
-  const fromTag = inHand
-    ? t("villainPhase.tag.hand")
-    : from === "deckTop"
-      ? t("villainPhase.tag.deck")
-      : first.abilityId
-        ? t("villainPhase.tag.inPlay")
-        : t("villainPhase.tag.free");
   // Where the two tags don't fit one row beside the card (a phone), the second stacks under the first rather than
   // running off the panel (#394).
   const costWidth = tagWidth(scene, costTag) + 6;

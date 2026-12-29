@@ -67,41 +67,78 @@ export function tableTargetWords(panel: TargetingPanel, question: string, active
 
 /** Each target's outcome on a table with no pointer to ask it with: `tags` lie on the cards, `lines` go in the box. */
 export interface TargetOutcomes {
+  /** The number drawn as a burst over the card's words; its tag may be empty, where the number says it all. */
+  readonly bursts: ReadonlyMap<InstanceId, number>;
   readonly tags: ReadonlyMap<InstanceId, string>;
   readonly lines: readonly string[];
+  /** Nothing up front tells these from another of their name: the box says each one's own once it is pointed at. */
+  readonly readFirst: ReadonlySet<InstanceId>;
 }
 
 /**
  * Puts each target's outcome on its own card where `fits` says it can be read there, else in the box by its name, once
  * for all it is the same for. A card that does not show all of its own state (`saysAll`) has that said in the box too.
- * Null when the box could not tell two targets apart: they share a name and not an outcome. `held`: the question is on
- * the table already and stays there, so the box gives each of that name's outcomes, beside what the cards show.
+ * Null when the box could not tell two targets apart: they share a name and not an outcome. With `readFirst` those are
+ * read one at a time instead. `held`: the question is on the table already and stays there, so the box gives each of
+ * that name's outcomes, beside what the cards show.
  */
 export function targetOutcomes(
   panel: TargetingPanel,
-  fits: (id: InstanceId, text: string) => boolean,
+  fits: (id: InstanceId, text: string, burst?: number) => boolean,
   saysAll: (id: InstanceId) => boolean = () => true,
-  held = false,
+  /** `numbersFirst`: a number with no room for the words beside it leaves those to the box; else the words win. */
+  {
+    numbersFirst = true,
+    held = false,
+    readFirst = false,
+  }: { readonly numbersFirst?: boolean; readonly held?: boolean; readonly readFirst?: boolean } = {},
 ): TargetOutcomes | null {
   const tags = new Map<InstanceId, string>();
+  const bursts = new Map<InstanceId, number>();
   const boxed = new Map<string, Set<string>>();
+  const box = (name: string, words: readonly string[]) =>
+    boxed.set(name, (boxed.get(name) ?? new Set<string>()).add(words.join(" ")));
   const said = panel.options.map((option) => {
     const all = saysAll(option.instanceId);
     const warning = option.warning ? [`! ${option.warning}`] : [];
     const statuses = all ? [] : (option.statuses ?? []).map(statusWord);
     const words = [...statuses, ...(all ? (option.outcome ?? option.lines) : option.lines), ...warning];
-    return { id: option.instanceId, name: option.name, words };
+    const beside = option.burstSaysAll ? warning : words;
+    return { id: option.instanceId, name: option.name, words, burst: option.burst, beside };
   });
-  for (const { id, name, words } of said) {
-    if (words.length > 0 && saysAll(id) && fits(id, words.join("\n"))) tags.set(id, words.join("\n"));
-    else if (words.length > 0) boxed.set(name, (boxed.get(name) ?? new Set()).add(words.join(" ")));
+  for (const { id, name, words, burst, beside } of said) {
+    if (burst !== undefined && saysAll(id) && fits(id, beside.join("\n"), burst)) {
+      bursts.set(id, burst);
+      tags.set(id, beside.join("\n"));
+    } else if (numbersFirst && burst !== undefined && saysAll(id) && fits(id, "", burst)) {
+      bursts.set(id, burst);
+      tags.set(id, "");
+      box(name, words);
+    } else if (words.length > 0 && saysAll(id) && fits(id, words.join("\n"))) tags.set(id, words.join("\n"));
+    else if (words.length > 0) box(name, words);
   }
   // A line in the box speaks for every target of its name.
-  const alike = said.every(({ name, words }) => [...(boxed.get(name) ?? [])].every((text) => text === words.join(" ")));
-  if (!alike && !held) return null;
+  const mixed = new Set(
+    said.flatMap(({ name, words }) =>
+      [...(boxed.get(name) ?? [])].some((text) => text !== words.join(" ")) ? [name] : [],
+    ),
+  );
+  if (mixed.size > 0 && !held && !readFirst) return null;
+  // Every one of the name, bar those whose own card says it all: the box no longer has a line for it.
+  const unread = readFirst
+    ? said.filter(
+        ({ id, name, beside }) => mixed.has(name) && !tags.get(id) && !(bursts.has(id) && beside.length === 0),
+      )
+    : [];
+  if (readFirst) for (const name of mixed) boxed.delete(name);
   const named = new Map<string, string[]>();
   for (const [name, texts] of boxed) for (const text of texts) named.set(text, [...(named.get(text) ?? []), name]);
-  return { tags, lines: [...named].map(([text, names]) => `${names.join(", ")}: ${text}`) };
+  return {
+    tags,
+    bursts,
+    lines: [...named].map(([text, names]) => `${names.join(", ")}: ${text}`),
+    readFirst: new Set(unread.map(({ id }) => id)),
+  };
 }
 
 /** The most of `whyNot` that `fits` under the box's other words, with "…" for what was cut where that fits too. */

@@ -28,3 +28,26 @@ export async function closeTableView(page: Page): Promise<void> {
   await page.locator("mc-table-view-page").waitFor({ state: "detached" });
   await settle(page);
 }
+
+/** Where the words are drawn on the table, wherever they are nested; null when out of sight. */
+export const drawn = (page: Page, words: string) =>
+  page.evaluate((wanted) => {
+    type Drawn = {
+      type: string;
+      text?: string;
+      visible: boolean;
+      list?: Drawn[];
+      getBounds?: () => { x: number; y: number; width: number; height: number };
+    };
+    const find = (list: Drawn[]): Drawn | undefined => {
+      for (const each of list) {
+        if (!each.visible) continue;
+        if (each.type === "Text" && each.text?.replace(/\s+/g, " ").toLowerCase() === wanted.toLowerCase()) return each;
+        const inside = each.list && find(each.list);
+        if (inside) return inside;
+      }
+      return undefined;
+    };
+    const at = find(window.__mcGame!.scene.getScene("Board").children.list as never)?.getBounds?.();
+    return at ? { x: at.x, y: at.y, width: at.width, height: at.height } : null;
+  }, words);

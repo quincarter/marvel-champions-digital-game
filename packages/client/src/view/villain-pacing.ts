@@ -114,3 +114,37 @@ export function followsHostNow(args: {
   // may close its recap in it, a little ahead of the host, which is better than a screen that never closes.
   return !(args.cursor === null && args.phaseOver && args.complete);
 }
+
+/** Whether a card's spotlight plays: its setting is on, there is motion to show, and the player is watching it play. */
+export function boostSpotlightShows(table: {
+  readonly mode: string;
+  readonly reducedMotion: boolean;
+  readonly review?: boolean;
+  readonly replay?: boolean;
+  readonly following?: boolean;
+  readonly logView?: boolean;
+  readonly hidden?: boolean;
+}): boolean {
+  const { mode, reducedMotion, review, replay, following, logView, hidden } = table;
+  return mode !== "off" && !reducedMotion && !review && !replay && !following && !logView && !hidden;
+}
+
+/**
+ * Which boost cards their spotlight shows leaving. One it stood down for, to a window open on that card, is not shown,
+ * then or after the window is answered.
+ */
+export class BoostStandDowns {
+  readonly #cards = new Set<string>();
+
+  forget(): void {
+    this.#cards.clear();
+  }
+
+  stoodDown(card: string): void {
+    this.#cards.add(card);
+  }
+
+  shows(card: string, spotlightOn: boolean, counted: string | undefined): boolean {
+    return spotlightOn && card !== counted && !this.#cards.has(card);
+  }
+}

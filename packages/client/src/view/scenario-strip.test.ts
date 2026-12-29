@@ -11,6 +11,7 @@ import {
   stripLayout,
   type StripEntry,
   type StripKind,
+  stripAtEnd,
 } from "./scenario-strip.js";
 
 const entries = (...kinds: StripKind[]): StripEntry[] =>
@@ -99,4 +100,15 @@ describe("the scenario strip", () => {
         expect(slot.height).toBeGreaterThanOrEqual(STRIP_PILE_FLOOR);
     }
   });
+});
+
+it("folds the strip into the end of a low row, leaving the schemes at least half of it", () => {
+  const row: Rect = { x: 6, y: 200, width: 363, height: 50 };
+  for (const chips of [1, 3, 12]) {
+    const { schemes, strip } = stripAtEnd(row, chips);
+    expect(schemes.width).toBeGreaterThan(row.width * 0.45);
+    expect(schemes.x + schemes.width).toBeLessThan(strip.x);
+    expect(strip.x + strip.width).toBe(row.x + row.width);
+    for (const chip of foldLayout(strip, chips)) expect(inside(row, chip)).toBe(true);
+  }
 });

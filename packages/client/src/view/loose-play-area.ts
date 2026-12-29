@@ -5,14 +5,12 @@
  * 1. one row of full-size cards (`row`);
  * 2. copies of one card lie as a stack (`stacked`);
  * 3. two rows, allies and supports above, upgrades below (`two`);
- * 4. a row scrolls sideways (`scroll`), never drawing a card under `LOOSE_PLAY_FLOOR`.
+ * 4. the cards no longer all lie whole (`crowded`): they lie as groups that fan out (`view/card-group.ts`).
  *
- * In a tall area, before anything has to scroll, upgrades and supports fold into one tile each (`tiles`,
- * `view/loose-group-tile.ts`). `scenes/board/loose/play-area.ts` draws what this decides.
+ * `scenes/board/loose/play-area.ts` draws what this decides.
  */
 import { EDGE_MIN_STEP, edgeStepFor } from "./attachment-edges.js";
 import { CARD_ASPECT, type Rect } from "./layout.js";
-import { groupTileLayout } from "./loose-group-tile.js";
 import type { PlayGroup } from "./play-sheet.js";
 
 /** The line over the cards: whose area, how many cards, Sort. */
@@ -35,15 +33,8 @@ const OTHER_ALONE_SHARE = 0.9;
 const ROW_SHRINK = 0.85;
 const ALLY_DRAWN = 223;
 const OTHER_DRAWN = 182;
-/** A scrolling single row's cards, as a share of full height. */
-const SCROLL_SHARE = 0.7;
-/** A picture in a tile narrower than this says too little: the cards scroll instead. */
-export const LOOSE_THUMB_LEAST = 28;
-/** On an upright screen, an area at least this tall folds into tiles before it scrolls. */
-const TALL_HEIGHT = 240;
-/** An ally tile is at most this wide for its height. */
-const ALLY_TILE_SHAPE = 1.36;
-const ALLY_TILE_SHARE = 0.54;
+/** A crowded single row's cards as measured for the column beside them, as a share of full height. */
+const CROWDED_SHARE = 0.7;
 /** The most of a row the allies take from a group beside them that overruns too. */
 const ALLY_LEAD = 0.6;
 /** The most attachments an ally makes room for as edges. */
@@ -73,8 +64,6 @@ export interface LoosePlayAreaInput {
   readonly standard?: Rect | undefined;
   /** False while the game asks to choose among these cards: every card then keeps its own place in a row. */
   readonly fold: boolean;
-  /** An upright screen (a tablet held tall): the only place groups fold into tiles. */
-  readonly portrait: boolean;
 }
 
 export interface LooseEntry {
@@ -88,31 +77,32 @@ export interface LooseEntry {
 }
 
 export interface LooseLane {
-  /** Which group's scroll it keeps: its first. */
-  readonly key: PlayGroup;
   readonly area: Rect;
   /** Row by row, left to right. */
   readonly entries: readonly LooseEntry[];
-  readonly scrolls: boolean;
-  /** Whether its cards are landscape tiles (name band over a cut picture). */
-  readonly landscape: boolean;
 }
 
-export interface LooseGroupTile {
-  readonly kind: PlayGroup;
-  readonly rect: Rect;
-  /** The pictures inside, copies together. */
-  readonly stacks: readonly (readonly number[])[];
-}
-
-export type LoosePlayMode = "row" | "stacked" | "two" | "scroll" | "tiles";
+export type LoosePlayMode = "row" | "stacked" | "two" | "crowded";
 
 export interface LoosePlayAreaLayout {
   readonly mode: LoosePlayMode;
+  /** Empty, as `lanes` is, when `crowded`: the groups are laid by `view/card-group.ts`. */
   readonly heads: readonly { readonly kind: PlayGroup; readonly rect: Rect }[];
   readonly lanes: readonly LooseLane[];
-  readonly tiles: readonly LooseGroupTile[];
   /** The column at the right end that takes the Sort button when there is no line over the cards; null with the line. */
+  readonly end: Rect | null;
+  /** How tall a card in play measures here, the column of second decks and form cards beside them sized to it. */
+  readonly cardHeight: number;
+}
+
+/** A lane whose cards run past it: no table draws one, the cards are crowded then. */
+type PlacedLane = LooseLane & { readonly scrolls: boolean };
+
+interface Arranged {
+  readonly mode: LoosePlayMode;
+  readonly heads: LoosePlayAreaLayout["heads"];
+  /** Kept even when `crowded`: the heights the column and the next card size are measured from. */
+  readonly lanes: readonly PlacedLane[];
   readonly end: Rect | null;
 }
 
@@ -224,7 +214,7 @@ const underHeader = (area: Rect): Rect => ({
 
 interface Placed {
   readonly heads: LoosePlayAreaLayout["heads"][number][];
-  readonly lanes: LooseLane[];
+  readonly lanes: PlacedLane[];
 }
 
 /** Lays `groups` side by side in one row of `rect`, each behind its heading, sharing the width by what they need. */
@@ -291,7 +281,7 @@ function shareWidth(room: number, needs: readonly number[], alliesLead: boolean)
 }
 
 /** The groups' cards in one lane, `rows` high. */
-function lane(area: Rect, groups: readonly Group[], sizes: Sizes, rows: number): LooseLane {
+function lane(area: Rect, groups: readonly Group[], sizes: Sizes, rows: number): PlacedLane {
   const cards = groups.flatMap((group) => group.cards.map((card) => ({ kind: group.kind, card })));
   const columns = Math.ceil(cards.length / rows);
   const rowHeight = (area.height - (rows - 1) * ROW_GAP) / rows;
@@ -312,13 +302,7 @@ function lane(area: Rect, groups: readonly Group[], sizes: Sizes, rows: number):
   });
   const withRooms = rows === 1 ? makeEdgeRoom(area, entries, cards) : entries;
   const right = withRooms.reduce((most, entry) => Math.max(most, entry.slot.x + entry.slot.width), area.x);
-  return {
-    key: groups[0]!.kind,
-    area,
-    entries: withRooms,
-    scrolls: right > area.x + area.width + 0.5,
-    landscape: false,
-  };
+  return { area, entries: withRooms, scrolls: right > area.x + area.width + 0.5 };
 }
 
 /** Room for edges comes only out of what is spare: it never shrinks a card or starts the row scrolling. */
@@ -344,8 +328,8 @@ function makeEdgeRoom(
   return placed;
 }
 
-/** Two rows of one height; a lone group takes both rows as one scroll. */
-function placeTwo(body: Body, groups: readonly Group[]): LoosePlayAreaLayout {
+/** Two rows of one height, a lone group taking both; crowded once a card of either runs past its lane. */
+function placeTwo(body: Body, groups: readonly Group[]): Arranged {
   const rows = twoRows(groups);
   const height = Math.floor((body.rect.height - ROW_GAP) / 2);
   const sizes = { ally: height, other: height };
@@ -359,80 +343,24 @@ function placeTwo(body: Body, groups: readonly Group[]): LoosePlayAreaLayout {
       placeRow(into, { ...body.rect, y: body.rect.y + i * (height + ROW_GAP), height }, row, sizes),
     );
   const scrolls = into.lanes.some((each) => each.scrolls);
-  return { mode: scrolls ? "scroll" : "two", ...into, tiles: [], end: body.end };
+  return { mode: scrolls ? "crowded" : "two", ...into, end: body.end };
 }
 
-/** A tall area: allies out as tiles on top, every other group folded into one tile of its own under them. */
-function placeTiles(area: Rect, input: LoosePlayAreaInput): LoosePlayAreaLayout | null {
-  const body = underHeader(area);
-  const stacked = grouped(input.groups, true);
-  const allies = stacked.find((group) => group.kind === "ally");
-  const rest = stacked.filter((group) => group.kind !== "ally");
-  if (rest.length === 0) return null;
-  const into: Placed = { heads: [], lanes: [] };
-  let top = body.y;
-  if (allies) {
-    const x = body.x + LOOSE_HEAD_WIDTH + HEAD_GAP;
-    const width = body.x + body.width - x;
-    const count = allies.cards.length;
-    const share = Math.floor((width - CARD_GAP * (count - 1)) / count);
-    // Shorter before any ally goes out of sight, though never under the floor.
-    const height = Math.min(
-      Math.floor((body.height - ROW_GAP) * ALLY_TILE_SHARE),
-      Math.max(LOOSE_PLAY_FLOOR, Math.floor((share + 1) / CARD_ASPECT)),
-    );
-    const tile = Math.max(widthOf(height), Math.min(Math.floor(height * ALLY_TILE_SHAPE), share));
-    into.heads.push({ kind: "ally", rect: { ...body, width: LOOSE_HEAD_WIDTH, height } });
-    const entries = allies.cards.map((card, i): LooseEntry => ({
-      kind: "ally",
-      members: card.members,
-      slot: { x: x + i * (tile + CARD_GAP), y: top, width: tile, height },
-      edgeRoom: null,
-    }));
-    into.lanes.push({
-      key: "ally",
-      area: { x, y: top, width, height },
-      entries,
-      scrolls: rowWidth(count, tile) > width + 0.5,
-      landscape: tile > height * CARD_ASPECT * 1.15,
-    });
-    top += height + ROW_GAP;
-  }
-  // The tiles share the width by how many pictures each holds, none squeezed under two fifths of an even share.
-  const room = body.width - GROUP_GAP * (rest.length - 1);
-  const even = room / rest.length;
-  const weights = rest.map((group) => Math.max(group.cards.length, 1));
-  const total = weights.reduce((sum, weight) => sum + weight, 0);
-  const wanted = weights.map((weight) => Math.max(even * 0.6, (room * weight) / total));
-  const scale = room / wanted.reduce((sum, width) => sum + width, 0);
-  let x = body.x;
-  const tiles = rest.map((group, i): LooseGroupTile => {
-    const width = Math.floor(wanted[i]! * scale);
-    const rect = { x, y: top, width, height: body.y + body.height - top };
-    x += width + GROUP_GAP;
-    return { kind: group.kind, rect, stacks: group.cards.map((card) => card.members) };
-  });
-  const legible = tiles.every((tile) =>
-    groupTileLayout(tile.rect, tile.stacks.length).thumbs.every((thumb) => thumb.width >= LOOSE_THUMB_LEAST),
-  );
-  return legible ? { mode: "tiles", ...into, tiles, end: null } : null;
-}
-
-/** One row that scrolls, for an area too short for two. */
-function placeScrollingRow(area: Rect, groups: readonly Group[], floor: Sizes, scale: number): LoosePlayAreaLayout {
+/** One row for an area too short for two, its cards past the end: what a crowded area that short measures. */
+function crowdedRow(area: Rect, groups: readonly Group[], floor: Sizes, scale: number): Arranged {
   const body = underHeader(area);
   const full = Math.max(0, body.height - 2);
-  const share = scale > 1 ? 1 : SCROLL_SHARE;
+  const share = scale > 1 ? 1 : CROWDED_SHARE;
   const sized = (min: number): number => Math.min(full, Math.max(min, Math.floor(full * share)));
   const ally = sized(floor.ally);
   const sizes = { ally, other: Math.min(ally, sized(floor.other)) };
   const into: Placed = { heads: [], lanes: [] };
   placeRow(into, body, groups, sizes);
-  return { mode: "scroll", ...into, tiles: [], end: null };
+  return { mode: "crowded", ...into, end: null };
 }
 
 /** The least each kind of card may be drawn: the floor, or what the standard card size draws where that is more. */
-function floors(standard: LoosePlayAreaLayout | null): Sizes {
+function floors(standard: Arranged | null): Sizes {
   const drawn = (allies: boolean): number => {
     const heights = (standard?.lanes ?? []).flatMap((each) =>
       each.entries.filter((entry) => (entry.kind === "ally") === allies).map((entry) => entry.slot.height),
@@ -442,18 +370,17 @@ function floors(standard: LoosePlayAreaLayout | null): Sizes {
   return { ally: drawn(true), other: drawn(false) };
 }
 
-export function loosePlayAreaLayout(input: LoosePlayAreaInput): LoosePlayAreaLayout {
+function arrange(input: LoosePlayAreaInput): Arranged {
   const { area, cardScale } = input;
   const loose = grouped(input.groups, false);
-  if (loose.length === 0) return { mode: "row", heads: [], lanes: [], tiles: [], end: null };
-  const standard =
-    cardScale > 1 && input.standard ? loosePlayAreaLayout({ ...input, area: input.standard, cardScale: 1 }) : null;
+  if (loose.length === 0) return { mode: "row", heads: [], lanes: [], end: null };
+  const standard = cardScale > 1 && input.standard ? arrange({ ...input, area: input.standard, cardScale: 1 }) : null;
   const floor = floors(standard);
   const body = underHeader(area);
-  const single = (groups: readonly Group[], sizes: Sizes, mode: LoosePlayMode): LoosePlayAreaLayout => {
+  const single = (groups: readonly Group[], sizes: Sizes, mode: LoosePlayMode): Arranged => {
     const into: Placed = { heads: [], lanes: [] };
     placeRow(into, body, groups, sizes);
-    return { mode, ...into, tiles: [], end: null };
+    return { mode, ...into, end: null };
   };
 
   const row = oneRow(body, loose, floor, cardScale);
@@ -464,28 +391,27 @@ export function loosePlayAreaLayout(input: LoosePlayAreaInput): LoosePlayAreaLay
     if (stacked) return single(groups, stacked, "stacked");
   }
   const twoBody = twoRowBody(area, Math.max(floor.ally, floor.other));
-  const two = twoBody ? placeTwo(twoBody, groups) : null;
-  if (two && two.mode === "two") return two;
-  // A larger card size never turns cards the standard size draws whole into pictures.
-  const mayFold =
-    input.fold && input.portrait && area.height >= TALL_HEIGHT && (!standard || standard.mode === "tiles");
-  if (mayFold) {
-    const tiles = placeTiles(area, input);
-    if (tiles) return tiles;
-  }
-  return two ?? placeScrollingRow(area, groups, floor, cardScale);
+  return twoBody ? placeTwo(twoBody, groups) : crowdedRow(area, groups, floor, cardScale);
 }
 
-/** A second deck or form card is never cut smaller than this to match small cards in play: its count has to read. */
-const COLUMN_CARD_LEAST = 96;
-
-/** How tall a card lies in this layout: the cards that are not allies, which keep the row's full height. */
-export function looseCardHeight(layout: LoosePlayAreaLayout): number {
-  const entries = layout.lanes.flatMap((each) => each.entries);
+/** How tall the cards that are not allies lie, which keep the row's full height; the allies' own where they are alone. */
+function measuredHeight(lanes: readonly LooseLane[]): number {
+  const entries = lanes.flatMap((each) => each.entries);
   const others = entries.filter((entry) => entry.kind !== "ally");
   const heights = (others.length > 0 ? others : entries).map((entry) => entry.slot.height);
   return heights.length > 0 ? Math.min(...heights) : 0;
 }
+
+export function loosePlayAreaLayout(input: LoosePlayAreaInput): LoosePlayAreaLayout {
+  const arranged = arrange(input);
+  const cardHeight = measuredHeight(arranged.lanes);
+  if (arranged.mode === "crowded") return { mode: "crowded", heads: [], lanes: [], end: null, cardHeight };
+  const lanes = arranged.lanes.map(({ area, entries }) => ({ area, entries }));
+  return { ...arranged, lanes, cardHeight };
+}
+
+/** A second deck or form card is never cut smaller than this to match small cards in play: its count has to read. */
+const COLUMN_CARD_LEAST = 96;
 
 /**
  * How tall the column's piles and form cards are: as tall as a card in play, less where its rows would not all end

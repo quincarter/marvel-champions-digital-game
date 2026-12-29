@@ -1,35 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { clickFocus, isSceneUp, pressKey, settle, trackPageErrors, waitFor } from "../../helpers.js";
 import { openApp } from "../../wave6-helpers-b.js";
-import { laidOut, newGame, openGame } from "./helpers.js";
+import { heroMatIs, laidOut, newGame, openGame } from "./helpers.js";
 
 /**
  * Picking a mat (#659) from Table view and from Settings changes the table behind the panel at once, is still the pick
  * after a reload, and needs no network.
  */
-
-/** The colour that leads the hero's mat as printed: the lower of the two mats on the table. */
-const heroMat = (page: Page) =>
-  page.evaluate(() => {
-    type Image = { y: number; visible: boolean; texture: { key: string; getSourceImage(): CanvasImageSource } };
-    const game = (
-      window as unknown as { __mcGame: { scene: { getScene(k: string): { children: { list: Image[] } } } } }
-    ).__mcGame;
-    const mats = game.scene
-      .getScene("Board")
-      .children.list.filter((made) => made.visible && made.texture?.key.startsWith("table-mat:"))
-      .sort((a, b) => a.y - b.y);
-    if (mats.length < 2) return "none";
-    const dot = document.createElement("canvas");
-    dot.width = dot.height = 1;
-    const draw = dot.getContext("2d")!;
-    draw.drawImage(mats.at(-1)!.texture.getSourceImage(), 0, 0, 1, 1);
-    const [red = 0, , blue = 0] = draw.getImageData(0, 0, 1, 1).data;
-    return red > blue + 20 ? "red" : blue > red + 20 ? "blue" : "neither";
-  });
-
-const heroMatIs = (page: Page, colour: "red" | "blue") =>
-  waitFor(async () => ((await heroMat(page)) === colour ? true : null), `a ${colour} mat under the hero`);
 
 /** A tile of the hero's shelf, in whichever panel is up. */
 const tile = (page: Page, mat: string) => page.locator(`[data-stop$="hero-${mat}"]`).filter({ visible: true });

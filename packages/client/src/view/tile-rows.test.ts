@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { rectsOverlap, type Rect } from "./layout.js";
 import { pictureTilePlan, type TilePlate } from "./picture-tile.js";
-import { enemyTiles, restTiles, schemeTiles } from "./tile-rows.js";
+import { enemyTiles, schemeTiles } from "./tile-rows.js";
 
 const PHONES: readonly (readonly [string, Rect])[] = [
   ["iPhone SE", { x: 12, y: 80, width: 300, height: 104 }],
@@ -36,21 +36,102 @@ describe.each(PHONES)("rows of picture tiles: %s", (_name, area) => {
     expect(apart([...at.mains.slots, ...at.sides.slots])).toBe(true);
     for (const slot of [...at.mains.slots, ...at.sides.slots]) expect(inside(slot, area)).toBe(true);
   });
+});
 
-  it("folds the rest into a tile a group only once the cards no longer fit", () => {
-    const few = restTiles(area, [{ kind: "upgrade", count: 3 }], true);
-    expect(few.mode).toBe("cards");
-    const many = restTiles(
-      area,
-      [
-        { kind: "upgrade", count: 16 },
-        { kind: "support", count: 10 },
-      ],
-      true,
-    );
-    if (many.mode !== "groups") throw new Error("expected groups");
-    expect(apart(many.groups.map((group) => group.rect))).toBe(true);
-    expect(restTiles(area, [{ kind: "upgrade", count: 30 }], false).mode).toBe("cards");
+describe("tiles in a column beside the villain's", () => {
+  const column: Rect = { x: 6, y: 255, width: 176, height: 255 };
+
+  it.each([
+    [1, 0],
+    [3, 0],
+    [6, 2],
+    [2, 9],
+    [0, 3],
+  ])("keeps %i enemies and %i of the villain's other cards apart and in it", (enemies, extras) => {
+    const at = enemyTiles(column, enemies, extras, true);
+    const others = at.extraTiles.length > 0 ? at.extraTiles : at.extras ? [at.extras] : [];
+    const all = [...at.rows.slots, ...others];
+    expect(at.rows.slots).toHaveLength(enemies);
+    expect(at.rows.scrolls).toBe(false);
+    expect(apart(all)).toBe(true);
+    for (const slot of all) expect(inside(slot, column)).toBe(true);
+  });
+
+  it("keeps the main scheme in sight however many side schemes stand in its row", () => {
+    const at = schemeTiles({ x: 6, y: 190, width: 363, height: 54 }, 1, 9, true);
+    expect(at.mains.slots[0]!.width).toBeGreaterThanOrEqual(110);
+    expect(at.sides.scrolls).toBe(true);
+    expect(rectsOverlap(at.mainArea, at.sideArea)).toBe(false);
+  });
+
+  it("keeps three main schemes in the zone, over any side schemes", () => {
+    for (const sides of [0, 3]) {
+      const zone: Rect = { x: 12, y: 50, width: 232, height: 126 };
+      const at = schemeTiles(zone, 3, sides);
+      expect(at.together).toBeUndefined();
+      const all = [...at.mains.slots, ...at.sides.slots];
+      for (const slot of all) expect(inside(slot, zone)).toBe(true);
+      expect(apart(all)).toBe(true);
+    }
+  });
+
+  it("narrows the main scheme before a side scheme goes out of sight, and never scrolls a single one away", () => {
+    const team = schemeTiles({ x: 0, y: 0, width: 204, height: 44 }, 1, 2, true);
+    expect(team.sides.scrolls).toBe(false);
+    for (const slot of team.sides.slots) expect(inside(slot, team.sideArea)).toBe(true);
+    const row: Rect = { x: 0, y: 0, width: 104, height: 44 };
+    const least = schemeTiles(row, 1, 1, true);
+    expect(least.together).toBeUndefined();
+    expect(inside(least.mains.slots[0]!, row)).toBe(true);
+    expect(rectsOverlap(least.mainArea, least.sideArea)).toBe(false);
+  });
+
+  it.each([
+    [2, 0],
+    [2, 3],
+    [4, 0],
+    [4, 3],
+  ])("keeps %i main schemes with %i side schemes in the row, or has them all scroll", (mains, sides) => {
+    for (const width of [204, 363, 400]) {
+      const row: Rect = { x: 6, y: 190, width, height: 50 };
+      const at = schemeTiles(row, mains, sides, true);
+      if (at.together) {
+        expect(at.together.slots).toHaveLength(mains + sides);
+        expect(at.together.scrolls).toBe(true);
+        continue;
+      }
+      for (const slot of at.mains.slots) expect(inside(slot, at.mainArea)).toBe(true);
+      expect(inside(at.mainArea, row)).toBe(true);
+    }
+  });
+
+  it("keeps five enemies in sight with a card attached to the villain on a small phone", () => {
+    const area: Rect = { x: 193, y: 316, width: 176, height: 152 };
+    const at = enemyTiles(area, 5, 1, true);
+    expect(at.rows.scrolls).toBe(false);
+    expect(at.extraTiles).toHaveLength(1);
+    expect(apart([...at.rows.slots, ...at.extraTiles])).toBe(true);
+  });
+
+  it.each([
+    [155, 5],
+    [117, 6],
+    [207, 9],
+    [53, 3],
+  ])("keeps every enemy in sight in a small phone's column %ipx high: %i of them", (height, enemies) => {
+    const area: Rect = { x: 193, y: 316, width: 176, height };
+    const at = enemyTiles(area, enemies, 0, true);
+    expect(at.rows.scrolls).toBe(false);
+    for (const slot of at.rows.slots) expect(inside(slot, area)).toBe(true);
+  });
+
+  it("never draws one of the villain's other cards off his column", () => {
+    for (const height of [120, 194, 260])
+      for (let enemies = 1; enemies <= 7; enemies++)
+        for (let extras = 1; extras <= 14; extras++) {
+          const area: Rect = { x: 200, y: 300, width: 180, height };
+          for (const slot of enemyTiles(area, enemies, extras, true).extraTiles) expect(inside(slot, area)).toBe(true);
+        }
   });
 });
 
@@ -116,6 +197,7 @@ describe("what a picture tile says", () => {
     ["a minion among six", 67, 52, {}],
     ["the narrowest minion", 56, 118, {}],
     ["a wide low minion", 103, 52, {}],
+    ["the lowest minion", 103, 46, {}],
   ])("says every status and never drops a counter unsaid: %s", (_name, width, height, over) => {
     const rect: Rect = { x: 0, y: 0, width, height };
     const token = { x: width - 24, y: -6, width: 30, height: 30 };

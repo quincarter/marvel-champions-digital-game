@@ -33,8 +33,10 @@ export function drawFaceOffField(scene: Phaser.Scene, layout: BoardLayout, area:
     g.fillGradientStyle(left, right, left, right, alpha).fillRect(from, top, to - from, bottom - top);
   };
   g.fillStyle(surface.ink.hex, 1).fillRect(area.x, area.y, area.width, area.height);
-  // An open log on a small screen takes the sides away; the field stays under the hand.
-  const facing = !!sides && Math.max(sides.hero.rect.height, sides.villain.rect.height) > viewport.height / 2;
+  // An open log on a small screen takes the sides away; the field stays under the hand. Sides that share the top of an
+  // upright table end over its cards.
+  const foot = sides ? sides.villain.rect.y + sides.villain.rect.height : 0;
+  const facing = !!zones.enemies && foot > zones.enemies.y;
   // Side by side each half is its owner's color; facing across the field the villain's cards are the upper band.
   const edge = facing ? between(blue, red) : null;
   across(start, middle, viewport.y, viewport.height, blue, edge ?? blue, facing ? 0.4 : 0.3);
@@ -42,10 +44,14 @@ export function drawFaceOffField(scene: Phaser.Scene, layout: BoardLayout, area:
   dots(scene, area);
   // On a table that scrolls the bands move with their cards, and what is asked for is only the pinned strips over them.
   if (!facing || layout.scrollY > 0) return;
+  // A low phone has your cards and the villain's side by side in one row: each band ends where the other's begins.
+  const beside = zones.playArea?.y === zones.enemies?.y ? zones.playArea : null;
+  const meet = beside ? beside.x + beside.width + 3 : null;
   const band = (rect: Rect | null, color: number, leansIn: "top" | "foot"): void => {
-    if (!rect) return;
-    const left = sides.hero.rect.x + sides.hero.rect.width - sides.hero.lean.by * 0.7;
-    const right = sides.villain.rect.x + sides.villain.lean.by * 0.7;
+    if (!rect || !sides) return;
+    const mine = rect === zones.playArea;
+    const left = (!mine && meet) || sides.hero.rect.x + sides.hero.rect.width - sides.hero.lean.by * 0.7;
+    const right = (mine && meet) || sides.villain.rect.x + sides.villain.lean.by * 0.7;
     const cut = (right - left) * 0.03;
     const [y, foot] = [rect.y - 5, rect.y + rect.height + 5];
     const [top, low] = leansIn === "top" ? [cut, 0] : [0, cut];

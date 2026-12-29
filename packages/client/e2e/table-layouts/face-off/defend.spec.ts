@@ -1,8 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { pressAt, pressEndTurn, settle, trackPageErrors, waitFor } from "../../helpers.js";
+import { clickText, pressAt, pressEndTurn, settle, trackPageErrors, waitFor, waitForText } from "../../helpers.js";
 import { villainDebugRect } from "../../overlay-helpers.js";
 import { PAD, installPad, padTap, padWake } from "../../pad-e2e-helpers.js";
+import { installWave6Helpers } from "../../wave6-helpers-a.js";
 import { gameFacts } from "../../wave6-helpers-b.js";
+import { focusStop } from "../villain-helpers.js";
 import { closeTableView, keepLayout, openPicked, rectOf } from "./helpers.js";
 
 /**
@@ -32,7 +34,7 @@ async function reachDefend(page: Page, press: (control: string) => Promise<void>
   );
   await keepLayout(page);
   await page.goto("/?screen=villain-interrupt");
-  for (const control of ["startRect", "resolveRect", "answerRect"]) {
+  for (const control of ["startRect", "resolveRect"]) {
     await waitFor(() => villainDebugRect(page, control), control, 30_000);
     // A question that has only just come up ignores a stray press (#253): press until it is taken.
     await waitFor(
@@ -57,6 +59,8 @@ async function reachDefend(page: Page, press: (control: string) => Promise<void>
     15_000,
   );
   await settle(page, { quietMs: 300, maxMs: 2000 });
+  // This question ignores a stray press at first too.
+  await page.waitForTimeout(600);
 }
 
 for (const [name, width, height] of [
@@ -95,8 +99,8 @@ test("a pad alone picks the defender on the table", async ({ page }) => {
   });
   await padWake(page);
   // Taking the hit comes first, then the one character who can defend.
-  await padTap(page, PAD.right);
-  await padTap(page, PAD.right);
+  const hero = await gameFacts<string>(page, "(s) => s.game.players[0].identity.instanceId");
+  await focusStop(page, `option:${hero}`, (way) => padTap(page, PAD[way]));
   await padTap(page, PAD.a);
   await waitFor(() => villainDebugRect(page, "confirmRect"), "the button that sends them");
   await settle(page, { quietMs: 300, maxMs: 2000 });
@@ -109,6 +113,7 @@ test("the card you were on goes back into the hand once the villain phase has th
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
   await page.setViewportSize({ width: 1180, height: 820 });
+  await installWave6Helpers(page);
   await openPicked(page);
   await closeTableView(page);
   await waitFor(
@@ -121,7 +126,11 @@ test("the card you were on goes back into the hand once the villain phase has th
     15_000,
   );
   await pressEndTurn(page);
-  await waitFor(() => villainDebugRect(page, "startRect"), "the villain phase", 30_000);
+  // The end of the turn offers to discard first.
+  await waitForText(page, "Keep all");
+  await settle(page, { quietMs: 700, maxMs: 2000 });
+  await clickText(page, "Keep all");
+  await waitFor(() => villainDebugRect(page, "panelRect"), "the villain phase", 30_000);
   await settle(page, { quietMs: 300, maxMs: 2000 });
   // Up, it and its frame would cover the cards beside it, in a hand the panel has made narrower.
   expect(await cardLifted(page)).toBe(false);

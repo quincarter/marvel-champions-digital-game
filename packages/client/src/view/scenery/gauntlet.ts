@@ -49,11 +49,15 @@ export const hasGauntletSet = (scenarioId: string, modularSetIds: readonly strin
   GAUNTLET_SCENARIOS.includes(scenarioId) || (modularSetIds?.includes(GAUNTLET_SET) ?? false);
 
 /** The row as the table stands, or null while the Gauntlet is not in play. */
-export function gauntletView(game: GameState): GauntletView | null {
+export function gauntletView(
+  game: GameState,
+  /** Cards still flying to their place: a Stone lights as it lands. */
+  airborne: ReadonlySet<string> = new Set(),
+): GauntletView | null {
   const inPlay = new Set<string>(
     cardsInPlay(game).flatMap((id) => {
       const instance = game.instances[id];
-      return instance && instance.faceup ? [instance.cardId as string] : [];
+      return instance && instance.faceup && !airborne.has(id) ? [instance.cardId as string] : [];
     }),
   );
   if (!inPlay.has(GAUNTLET_CARD)) return null;

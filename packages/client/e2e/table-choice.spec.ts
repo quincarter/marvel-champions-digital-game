@@ -1,0 +1,215 @@
+import { expect, test, type Page } from "@playwright/test";
+import { activeScenes, pressKey, settle, trackPageErrors, waitFor } from "./helpers.js";
+import { installMediaShell } from "./media-shell.js";
+import { installPad, PAD, padTap } from "./pad-e2e-helpers.js";
+import { clickStop, routeStops, waitForScene } from "./wave6-helpers-a.js";
+import { openApp } from "./wave6-helpers-b.js";
+
+/**
+ * "Choose your table" over Title (#659): asked once on a plain open. Test runs are only asked at `?tableChoice=ask`.
+ * `SHOT_DIR` saves a screenshot of each size.
+ */
+
+const POPUP = "TableChoiceOverlay";
+const SHOTS = process.env.SHOT_DIR ?? "";
+let loads = 0;
+
+async function loadTitle(page: Page): Promise<void> {
+  await page.goto(`/?tableChoice=ask&load=${++loads}`);
+  await waitForScene(page, "Title", 30_000);
+}
+
+const asked = (page: Page) => page.evaluate(() => localStorage.getItem("mctable.asked"));
+const layout = (page: Page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem("mc-settings") ?? "{}").tableLayout as string | undefined);
+const pickedRow = (page: Page) =>
+  page.locator("mc-table-choice [role=radio][aria-checked=true]").getAttribute("data-stop");
+
+const shownRow = (page: Page) => page.locator("mc-table-choice [role=radio][data-shown]").getAttribute("data-stop");
+
+async function waitForPopup(page: Page): Promise<void> {
+  await waitFor(async () => ((await activeScenes(page)).includes(POPUP) ? true : null), "the table question", 20_000);
+  await waitFor(async () => (await routeStops(page, POPUP))?.stops.length || null, "its controls", 10_000);
+  // Past the guard that drops a press meant for Title.
+  await page.waitForTimeout(700);
+}
+
+async function expectNotAsked(page: Page): Promise<void> {
+  await settle(page, { quietMs: 1500, maxMs: 6000 });
+  expect(await activeScenes(page)).not.toContain(POPUP);
+}
+
+test("the table question shows a layout as the keys reach it, keeps the one used, and never comes back", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const errors = trackPageErrors(page);
+  await openApp(page);
+  await loadTitle(page);
+  await waitForPopup(page);
+  // Reloaded unanswered, it is still owed.
+  expect(await asked(page)).toBeNull();
+  await loadTitle(page);
+  await waitForPopup(page);
+
+  const rows = (await routeStops(page, POPUP))!.stops.map((stop) => stop.key).filter((key) => key.startsWith("table:"));
+  const before = await pickedRow(page);
+  // The first press lands on the picked row, which shows nothing new, so these are not presses verified one by one.
+  await waitFor(
+    async () => {
+      await page.keyboard.press("ArrowDown");
+      return (await shownRow(page)) !== before ? true : null;
+    },
+    "the arrows show another layout",
+    10_000,
+  );
+  expect(await pickedRow(page), "showing is not picking").toBe(before);
+  expect(await layout(page), "showing is not choosing").toBeUndefined();
+  const wanted = rows.find((key) => key !== before)!;
+  await clickStop(page, wanted, POPUP);
+  await clickStop(page, "next", POPUP);
+  await waitFor(async () => ((await activeScenes(page)).includes(POPUP) ? null : true), "the question closes", 10_000);
+  expect(await layout(page)).toBe(wanted.slice("table:".length));
+  await loadTitle(page);
+  await expectNotAsked(page);
+  expect(errors).toEqual([]);
+});
+
+test("Escape keeps the table the player has and answers the question", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  await loadTitle(page);
+  await waitForPopup(page);
+  await pressKey(page, "Escape");
+  await waitFor(async () => ((await activeScenes(page)).includes(POPUP) ? null : true), "the question closes", 10_000);
+  expect(await layout(page)).toBeUndefined();
+  expect(await asked(page)).toBe("1");
+  await loadTitle(page);
+  await expectNotAsked(page);
+});
+
+test("a swipe over the rows picks nothing, and the button is on screen at every phone size", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone", "a phone's swipe");
+  test.setTimeout(150_000);
+  await openApp(page);
+  await loadTitle(page);
+  await waitForPopup(page);
+  for (const [width, height] of [
+    [375, 667],
+    [412, 924],
+    [667, 375],
+    [860, 360],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await settle(page, { quietMs: 400, maxMs: 3000 });
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/table-choice-${width}x${height}.png` });
+    const use = (await page.locator("mc-table-choice [data-stop=next]").boundingBox())!;
+    expect(use.y + use.height, `the button at ${width}x${height}`).toBeLessThanOrEqual(height);
+
+    const before = await pickedRow(page);
+    const other = page.locator("mc-table-choice [role=radio][aria-checked=false]").first();
+    await other.scrollIntoViewIfNeeded();
+    const row = (await other.boundingBox())!;
+    const x = row.x + row.width / 2;
+    const y = row.y + row.height / 2;
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: y + 60, id: 1 }] });
+    for (let i = 1; i <= 10; i++)
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + 60 - i * 6, id: 1 }] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach();
+    await page.waitForTimeout(200);
+    expect(await pickedRow(page), `a swipe at ${width}x${height}`).toBe(before);
+    expect(await activeScenes(page)).toContain(POPUP);
+  }
+});
+
+/** The `data-stop` of whatever has real focus, through every shadow root. */
+const focusedStop = (page: Page) =>
+  page.evaluate(() => {
+    let node: Element | null = document.activeElement;
+    while (node?.shadowRoot?.activeElement) node = node.shadowRoot.activeElement;
+    for (let at: Node | null = node; at; at = at instanceof ShadowRoot ? at.host : at.parentNode)
+      if (at instanceof HTMLElement && at.dataset.stop) return at.dataset.stop;
+    return null;
+  });
+
+/** One press at a time (Tab, or a d-pad step down) until focus is on `key`; answers every stop passed. */
+async function walkTo(page: Page, key: string, press: () => Promise<unknown>): Promise<string[]> {
+  const passed: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    const before = await focusedStop(page);
+    if (before === key) return passed;
+    await press();
+    await waitFor(async () => ((await focusedStop(page)) !== before ? true : null), `focus leaves ${before}`, 5000);
+    passed.push((await focusedStop(page))!);
+  }
+  throw new Error(`no way to ${key}: passed ${passed.join(", ")}`);
+}
+
+const INPUTS = [
+  { name: "keys", step: (page: Page) => pressKey(page, "Tab"), confirm: (page: Page) => pressKey(page, "Enter") },
+  { name: "a controller", step: (page: Page) => padTap(page, PAD.down), confirm: (page: Page) => padTap(page, PAD.a) },
+] as const;
+
+/**
+ * Commits the middle table by `input` alone: pick it, walk on past the last row to the button (which shows that row's
+ * sample game on the way), and use it.
+ */
+async function pickMiddle(page: Page, input: (typeof INPUTS)[number]): Promise<string> {
+  const rows = await page
+    .locator("mc-table-choice [role=radio]")
+    .evaluateAll((all) => all.map((row) => row.getAttribute("data-stop")!));
+  expect(rows.length).toBeGreaterThanOrEqual(3);
+  const [first, middle] = rows as [string, string];
+  await walkTo(page, middle, () => input.step(page));
+  expect(await pickedRow(page), "landing on a row only shows it").toBe(first);
+  await input.confirm(page);
+  await expect.poll(() => pickedRow(page)).toBe(middle);
+  const passed = await walkTo(page, "next", () => input.step(page));
+  expect(passed).toContain(rows.at(-1));
+  expect(await pickedRow(page)).toBe(middle);
+  await input.confirm(page);
+  return middle;
+}
+
+for (const input of INPUTS) {
+  test(`the middle table can be used with ${input.name} alone, from the popup`, async ({ page }) => {
+    test.setTimeout(150_000);
+    if (input.name !== "keys") await installPad(page);
+    await openApp(page);
+    await loadTitle(page);
+    await waitForPopup(page);
+    const middle = await pickMiddle(page, input);
+    await waitFor(
+      async () => ((await activeScenes(page)).includes(POPUP) ? null : true),
+      "the question closes",
+      10_000,
+    );
+    expect(await layout(page)).toBe(middle.slice("table:".length));
+  });
+
+  test(`the middle table can be used with ${input.name} alone, in the first-launch setup`, async ({ page }) => {
+    test.setTimeout(150_000);
+    if (input.name !== "keys") await installPad(page);
+    await installMediaShell(page, []);
+    // The shell is of a player past the first launch; this one is on it.
+    await page.addInitScript(() => localStorage.removeItem("mc-media-setup"));
+    await page.goto(`/?tableChoice=ask&load=${++loads}`);
+    await expect(page.locator("mc-media-language")).toBeVisible({ timeout: 30_000 });
+    await walkTo(page, "next", () => input.step(page));
+    await input.confirm(page);
+    await expect(page.locator("mc-table-choice")).toBeVisible();
+    const middle = await pickMiddle(page, input);
+    // The step after the table: why it downloads, or what to download.
+    await expect(page.locator("mc-media-why, mc-media-parts")).toBeVisible();
+    expect(await layout(page)).toBe(middle.slice("table:".length));
+
+    // Back keeps the answer, and a controller's ring starts on it rather than on the first table.
+    if (input.name === "keys") await pressKey(page, "Escape");
+    else await padTap(page, PAD.b);
+    await expect(page.locator("mc-table-choice")).toBeVisible();
+    await expect.poll(() => pickedRow(page)).toBe(middle);
+    if (input.name !== "keys") await expect.poll(() => focusedStop(page)).toBe(middle);
+  });
+}

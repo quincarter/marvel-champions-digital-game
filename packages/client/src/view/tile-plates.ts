@@ -51,13 +51,15 @@ export interface PlateFacts {
 
 const keywordWords = (panel: CharacterPanel): readonly string[] => {
   const said = new Set(panel.inactiveKeywords.map((word) => word.toLowerCase()));
-  return [...panel.keywords, ...panel.grantedKeywords].filter((word) => {
-    const key = word.toLowerCase();
-    // Retaliate has its own plate, with the total.
-    if (said.has(key) || (key.startsWith("retaliate") && (panel.retaliate ?? 0) > 0)) return false;
-    said.add(key);
-    return true;
-  });
+  return [...panel.keywords, ...panel.grantedKeywords]
+    .filter((word) => {
+      const key = word.toLowerCase();
+      // Retaliate has its own plate, with the total.
+      if (said.has(key) || (key.startsWith("retaliate") && (panel.retaliate ?? 0) > 0)) return false;
+      said.add(key);
+      return true;
+    })
+    .map((word) => word.charAt(0).toLocaleUpperCase() + word.slice(1));
 };
 
 export function tilePlates(panel: CharacterPanel, facts: PlateFacts): readonly TonedPlate[] {
@@ -67,6 +69,7 @@ export function tilePlates(panel: CharacterPanel, facts: PlateFacts): readonly T
   };
   if (panel.defeat)
     add(t(panel.defeat === "sittingOut" ? "board.seat.sittingOutPanel" : "board.seat.defeatedPanel"), 0, "danger");
+  if (panel.unhurtable) add(t("board.tag.unhurtable"), 1, "danger");
   for (const { words, short, tone } of facts.marks) {
     const whole = plateWidth(words) <= facts.width - (TILE_INSET + 1) * 2;
     add(whole ? words : (short ?? words), 1, tone === "info" ? "note" : tone);
@@ -81,12 +84,12 @@ export function tilePlates(panel: CharacterPanel, facts: PlateFacts): readonly T
   for (const word of keywordWords(panel)) add(word, 5, "keyword");
   add(panel.damageNote, 5, "danger");
   add(threatNote(panel.threat), 5, "danger");
-  if (panel.boostCount > 0) add(`boost ×${panel.boostCount}`, 6, "note");
+  if (panel.boostCount > 0) add(t("board.note.boost", { count: panel.boostCount }), 6, "note");
   if (panel.tuckedCount > 0) plates.push({ words: tuckedLine(panel, false), rank: 7, tone: "note", tucked: true });
   if (panel.handSize && panel.handSize.value !== panel.handSize.printed)
     add(handSizeChipText(panel.handSize), 7, "note");
   for (const line of facts.refused) add(line, 7, "note");
-  if (panel.ownerName) add(`from ${panel.ownerName}`, 8, "note");
+  if (panel.ownerName) add(t("board.note.from", { name: panel.ownerName }), 8, "note");
   const rest = [panel.ownedBy, panel.countNote, ...panel.effects, ...(panel.traitNotes ?? []), ...(facts.notes ?? [])];
   for (const words of rest) add(words, 9, "note");
   return plates;

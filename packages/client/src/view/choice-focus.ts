@@ -19,6 +19,8 @@ export type ChoiceFocusTarget =
   | { readonly kind: "option"; readonly optionId: string }
   | { readonly kind: "confirm" }
   | { readonly kind: "decline" }
+  /** "Show the choices" on a collapsed decision: it opens the full sheet and answers nothing. */
+  | { readonly kind: "reopen" }
   /** The privacy cover over a look-at's cards in a hot-seat game (`view/look-at-choice.ts`, Q74). */
   | { readonly kind: "reveal" }
   /** One control of a whole-number report's stepper (`view/report-fact-entry.ts`): "minus", "plus" or "set:<n>". */

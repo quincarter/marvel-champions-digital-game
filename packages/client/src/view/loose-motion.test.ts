@@ -10,6 +10,7 @@ import {
   type MotionCard,
   type MotionRole,
   sideCardHeight,
+  DEFEATED_BEAT_MS,
 } from "./loose-motion.js";
 import { CARD_ASPECT } from "./layout.js";
 
@@ -139,7 +140,9 @@ describe("loose card motion", () => {
     )!;
     expect(actsOf(made.acts, "lunge")).toEqual([]);
     expect(actsOf(made.acts, "spend").map((act) => act.start)).toEqual([0, 110]);
-    expect(actsOf(made.acts, "throw")).toMatchObject([{ card: "kick", target: "minion", hit: 1960, end: 2900 }]);
+    expect(actsOf(made.acts, "throw")).toMatchObject([
+      { card: "kick", target: "minion", start: 580, hit: 1960, end: 2290 },
+    ]);
     expect(actsOf(made.acts, "defeat")).toMatchObject([{ card: "minion", lift: 2580, end: 3230 }]);
     expect([...made.leftHand].sort()).toEqual(["kick", "res", "res2"]);
     expect([...made.flown].sort()).toEqual(["kick", "minion", "res", "res2"]);
@@ -200,6 +203,11 @@ describe("loose card motion", () => {
       }),
     )!;
     expect(actsOf(made.acts, "throw")).toMatchObject([{ card: "res", pile: p1, target: null, fly: 1110, end: 1500 }]);
+    // Heard as it sets off and as it lands.
+    expect(made.cues.map((cue) => [cue.name, cue.at])).toEqual([
+      ["event-rise", 0],
+      ["card-discarded", 1500],
+    ]);
   });
 
   it("still shows the table from before until the hit when a decision opens after it", () => {
@@ -228,7 +236,7 @@ describe("loose card motion", () => {
         moved("minion"),
       ),
     )!;
-    expect(pileLandsAt(made, null)).toBe(820 + 620 + 590);
+    expect(pileLandsAt(made, null)).toBe(820 + 620 + 650);
     expect(pileLandsAt(made, p1)).toBe(0);
   });
 
@@ -238,7 +246,7 @@ describe("loose card motion", () => {
     expect(actsOf(made.acts, "lunge")).toEqual([]);
   });
 
-  it("makes a thrown event's pile wait for its hit, even when an earlier command played it", () => {
+  it("makes a thrown event's pile wait until it lands, even when an earlier command played it", () => {
     const resolving = {
       type: "cardMoved",
       instanceId: "kick",
@@ -247,7 +255,7 @@ describe("loose card motion", () => {
     };
     const made = plan(events(damage("hero", "minion"), resolving), { held: id("kick") })!;
     const [thrown] = actsOf(made.acts, "throw");
-    expect(pileLandsAt(made, p1)).toBe(thrown!.hit);
+    expect(pileLandsAt(made, p1)).toBe(thrown!.hit + 630);
   });
 
   it("sends a defeated card with Victory to the victory display, leaving the discard piles alone", () => {
@@ -259,7 +267,7 @@ describe("loose card motion", () => {
         { type: "cardMoved", instanceId: "minion", from: { kind: "playArea" }, to: { kind: "victoryDisplay" } },
       ),
     )!;
-    expect(pileLandsAt(made, "victory")).toBe(820 + 620 + 590);
+    expect(pileLandsAt(made, "victory")).toBe(820 + 620 + 650);
     expect(pileLandsAt(made, null)).toBe(0);
   });
 
@@ -342,5 +350,32 @@ describe("a hero's own card leaving its place", () => {
     expect(sideCardHeight({ x: 0, y: 44, width: 430, height: 229 })).toBe(229);
     // A place shaped like the card itself keeps the card's own size, or a turning card would shrink as it sets off.
     expect(sideCardHeight({ x: 0, y: 0, width: 220 * CARD_ASPECT, height: 220 })).toBe(220);
+  });
+});
+
+describe("another villain becoming active as one is defeated", () => {
+  const campaign = [{ kind: "activated" as const, card: id("villain"), old: id("minion") }];
+  const defeated = { type: "characterDefeated", instanceId: "minion" };
+  const said = (list: GameEvent[], beats: { anchor: InstanceId; text: string }[]) => {
+    const planned = plan(list, { campaign, beats })!;
+    const stamp = actsOf(planned.acts, "stamp")[0]!;
+    const cue = planned.cues.find((each) => each.name === "word-stamp")!;
+    return { planned, stamp, cue };
+  };
+
+  it('says "My turn!" once the burst that says "Defeated" is over, its sound with it', () => {
+    const beats = [{ anchor: id("minion"), text: "DEFEATED" }];
+    const { planned, stamp, cue } = said(events(damage("hero", "minion"), defeated, moved("minion")), beats);
+    const burst = actsOf(planned.acts, "burst")[0]!;
+    expect(stamp.start).toBe(burst.end);
+    expect(cue.at).toBeGreaterThan(burst.end - 500);
+    expect(planned.endAt).toBeGreaterThanOrEqual(stamp.end);
+  });
+
+  it("waits for the floating word where no burst says it, and not at all where nothing falls", () => {
+    const fallen = said(events(defeated), []);
+    expect(fallen.stamp.start).toBe(DEFEATED_BEAT_MS);
+    const none = said(events(), []);
+    expect(none.stamp.start).toBe(300);
   });
 });

@@ -5,6 +5,7 @@
  */
 
 import type { Rect } from "./layout.js";
+import { chipWidth, type StatWords } from "./stat-chip.js";
 
 export interface TilePlate {
   readonly words: string;
@@ -17,11 +18,7 @@ export interface TilePlate {
 export interface PictureTileInput {
   readonly rect: Rect;
   /** The stats' words, in reading order: "THW", "ATK". */
-  readonly stats: readonly {
-    readonly label: string;
-    readonly value: string;
-    /** What is written after it. */ extra?: string;
-  }[];
+  readonly stats: readonly StatWords[];
   readonly bar: boolean;
   readonly hero: boolean;
   /** What else lies on the tile (a first player token, a dealt pile), which nothing here covers. */
@@ -55,8 +52,6 @@ export const TILE_INSET = 3;
 export const PLATE_HEIGHT = 14;
 const GAP = 2;
 const CHIP_HEIGHT = 15;
-/** What a character of a stat chip or a plate takes, bold, at the size it is drawn. */
-const CHIP_CHAR = 6.1;
 const PLATE_CHAR = 5.9;
 const THUMB = { width: 22, height: 31 } as const;
 const MORE = { width: 22, height: PLATE_HEIGHT } as const;
@@ -73,9 +68,6 @@ const overlaps = (a: Rect, b: Rect): boolean =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 export const plateWidth = (words: string): number => Math.ceil(words.length * PLATE_CHAR) + 8;
-
-const chipWidth = (stat: PictureTileInput["stats"][number], labelled: boolean): number =>
-  Math.ceil(((labelled ? stat.label.length + 0.6 : 0) + stat.value.length + (stat.extra?.length ?? 0)) * CHIP_CHAR) + 7;
 
 /** The stats side by side, else one under another, else their numbers alone. None is ever left out. */
 function placeStats(
@@ -200,6 +192,12 @@ function planWith(
   const top = rect.y + TILE_INSET + 1;
   const { rects: stats, labelled } = placeStats(input, top, name.y - 1, wordedStats);
   const area: Rect = { x: name.x, y: top, width: name.width, height: Math.max(0, name.y - 1 - top) };
+  // On the lowest tiles the stats reach down into the name's line: the name takes what is left beside them.
+  const reaching = stats.filter((at) => overlaps(at, name));
+  if (reaching.length > 0) {
+    const right = Math.max(...reaching.map((at) => at.x + at.width)) + GAP;
+    name = { ...name, x: right, width: Math.max(0, name.x + name.width - right) };
+  }
   const taken: Rect[] = [...stats, ...(input.keep ?? [])];
   /** Where what has no free place goes: the end of the name's line, or of the bar's once the name has given it all. */
   const offLine = (width: number = MORE.width, least = LEAST_BAR): Rect | null => {
@@ -284,7 +282,11 @@ function planWith(
     at ??= offLine() ?? offLine(NARROW_MORE);
     if (at) morePlates = { rect: at, count: left };
     else if (moreAttached) moreAttached = { ...moreAttached, count: moreAttached.count + left };
-    else morePlates = { rect: offLine(MORE.width, 0)!, count: left };
+    else {
+      // On a sliver of a tile not even the count has a place.
+      const last = offLine(MORE.width, 0);
+      if (last) morePlates = { rect: last, count: left };
+    }
   }
   // A sliver says nothing.
   if (name.width < 12) name = { ...name, width: 0 };

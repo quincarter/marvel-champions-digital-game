@@ -10,6 +10,10 @@ import {
   twoLineTag,
   scanRegionHeight,
   cardGrid,
+  besideName,
+  heroTagPlace,
+  lowRingRoom,
+  morePress,
   besidePile,
   chipRow,
   lowCeiling,
@@ -27,6 +31,7 @@ import {
   visibleSideRect,
   type SideBlock,
   type SideStackInput,
+  sideTagRoom,
 } from "./side-panel-layout.js";
 
 const hero: TableSide = {
@@ -303,6 +308,60 @@ it.each(["left", "right"] as const)(
   },
 );
 
+it("puts Team-Up rings past the end of the name, unless a note stands over it", () => {
+  const info: Rect = { x: 6, y: 40, width: 165, height: 88 };
+  const name: Rect = { x: 6, y: 50, width: 93, height: 24 };
+  const room = besideName(info, name, 26, 50, 37, 32)!;
+  expect(rectsOverlap(room, name)).toBe(false);
+  expect(room.x + room.width).toBeLessThanOrEqual(info.x + info.width);
+  expect(besideName(info, name, 26, 28, 37, 32)).toBeNull();
+  expect(besideName(info, { ...name, width: 150 }, 26, 50, 37, 32)).toBeNull();
+});
+
+describe("a low side's hero tag and rings", () => {
+  // An upright iPhone SE's hero side.
+  const info: Rect = { x: 6, y: 80, width: 165, height: 86 };
+  const sizes = [34, 34, 34];
+  const chips = chipRow({ ...info, height: 18 }, sizes, "left");
+
+  it("puts the tag beside the name, else beside the stats before the +N, else in the corner", () => {
+    expect(heroTagPlace(info, 50, 100, chips)).toEqual({ at: "name" });
+    const short = chipRow({ ...info, height: 18 }, [34], "left");
+    const beside = heroTagPlace(info, 60, 140, short);
+    expect(beside.at).toBe("chips");
+    if (beside.at === "chips") expect(beside.x + 60).toBeLessThan(short.more!.x);
+    expect(heroTagPlace(info, 60, 140, chips)).toEqual({ at: "corner" });
+  });
+
+  it("keeps a ring on the side with a +N folded and a tag beside the name, clear of the words and the token", () => {
+    const blocks: SideBlock[] = [{ key: "hand", height: 24, priority: 0, count: 1 }];
+    const plan = planSideStack({
+      info,
+      ceiling: 110,
+      statHeight: 18,
+      hpHeight: 20,
+      nameHeight: 28,
+      pillsHeight: 0,
+      blocks,
+      statsOverName: true,
+      moreAt: chips.more,
+    });
+    expect(plan.more).not.toBeNull();
+    for (const [folded, reach] of [
+      [plan, 120],
+      [{ ...plan, more: null }, info.width],
+    ] as const) {
+      const room = lowRingRoom(info, folded, reach, 40, 37, 32)!;
+      expect(room.x).toBeGreaterThanOrEqual(37);
+      expect(room.y + room.height).toBeLessThanOrEqual(plan.stat!.y);
+    }
+    // Statuses over the words leave no room at all.
+    expect(lowRingRoom(info, { ...plan, top: 70 }, 120, 40, 37, 32)).toBeNull();
+    // The +N is pressed over the name, never over the notes, which end a gap above it.
+    expect(morePress(plan.more!.rect).y).toBeGreaterThan(plan.stat!.y - 6);
+  });
+});
+
 it("puts Team-Up rings between the corner tag and the dealt pile, or nowhere", () => {
   const info: Rect = { x: 6, y: 40, width: 165, height: 88 };
   const pile: Rect = { x: 154, y: 8, width: 25, height: 40 };
@@ -322,7 +381,7 @@ it("keeps the upper part of a low side for the face, unless its corners already 
 
 it("puts what a low side has no room for behind the +N in its stat row, and draws nothing over the ceiling", () => {
   const info: Rect = { x: 8, y: 80, width: 160, height: 100 };
-  const more: Rect = { x: 134, y: 162, width: 34, height: 18 };
+  const more = { x: 134, width: 34 };
   const notes = ["hand", "ability", "attachments"].map((key, priority) => ({ key, height: 24, priority, count: 1 }));
   const plan = planSideStack({
     info,
@@ -332,12 +391,42 @@ it("puts what a low side has no room for behind the +N in its stat row, and draw
     nameHeight: 24,
     pillsHeight: 0,
     blocks: notes,
+    statsOverName: true,
     moreAt: more,
   });
-  expect(plan.more?.rect).toEqual(more);
+  expect(plan.more?.rect).toEqual({ ...plan.stat, ...more });
+  // The health bar is at the foot, with the name and then the stats over it.
+  expect(plan.hp!.y + plan.hp!.height).toBe(info.y + info.height);
+  expect(plan.name.y + plan.name.height).toBeLessThan(plan.hp!.y);
+  expect(plan.stat!.y + plan.stat!.height).toBeLessThan(plan.name.y);
   expect(plan.more?.count).toBe(plan.folded.length);
   expect(plan.folded.length).toBeGreaterThan(0);
   expect(plan.top).toBeGreaterThanOrEqual(90);
+});
+
+it("leaves a word about a low side's character its picture, clear of the name and the statuses", () => {
+  const shown: Rect = { x: 180, y: 60, width: 195, height: 130 };
+  const info: Rect = { x: 200, y: 95, width: 169, height: 91 };
+  const plan = {
+    name: { x: 200, y: 115, width: 169, height: 22 },
+    pills: { x: 200, y: 98, width: 169, height: 14 },
+    stat: null,
+    top: 98,
+  };
+  const { area, avoid } = sideTagRoom(shown, info, 80, plan, 60, "right", true);
+  // Measured from the side's own corner.
+  expect(area).toEqual({ x: 20, y: 23, width: 169, height: 54 });
+  expect(avoid[0]).toEqual({ x: 129, y: 55, width: 60, height: 22 });
+  expect(avoid).toHaveLength(2);
+  // Nor on its stat chips, which stand over the name.
+  const chips = { x: 200, y: 92, width: 169, height: 18 };
+  expect(sideTagRoom(shown, info, 80, { ...plan, stat: chips }, 60, "right", true).avoid).toHaveLength(3);
+  // The first player token lies in the hero's corner, over anything written there.
+  expect(sideTagRoom(shown, info, 80, plan, 60, "right", true, [shown]).avoid).toContainEqual({ ...shown, x: 0, y: 0 });
+  // A tall side has the picture alone, down to where the writing starts.
+  const tall = sideTagRoom(shown, info, 80, plan, 60, "right", false);
+  expect(tall.avoid).toEqual([]);
+  expect(tall.area.height).toBe(98 - 3 - 83);
 });
 
 it("keeps a line about a button above all that is written, inside the slant", () => {

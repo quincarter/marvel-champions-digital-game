@@ -14,6 +14,7 @@ import {
 } from "../../helpers.js";
 import { gameFacts, hook, openApp, type Rect } from "../../wave6-helpers-b.js";
 import { teamUpGone } from "../layout-helpers.js";
+import { stops } from "../shared.js";
 import { cardRect, centre, expectOnScreen, keepLayout, laidOut } from "./helpers.js";
 
 /**
@@ -131,7 +132,9 @@ async function swipe(cdp: CDPSession, from: { x: number; y: number }, to: { x: n
 test.describe("with a finger", () => {
   test.use({ hasTouch: true, viewport: { width: 820, height: 1180 } });
 
-  test("a swipe over a row, a heading, a tile or the list presses nothing where it lifts", async ({ page }) => {
+  test("a swipe over a row, a heading, an upgrade, a support or the list presses nothing where it lifts", async ({
+    page,
+  }) => {
     test.setTimeout(180_000);
     const errors = trackPageErrors(page);
     await openFull(page, false);
@@ -163,8 +166,24 @@ test.describe("with a finger", () => {
       await stop("playGroup:support"),
       await stop("basic:endTurn"),
     ];
-    // The tiles' own stop is their name's foot; the pictures of their cards lie above it.
-    const inTile = (foot: { x: number; y: number }) => ({ x: foot.x, y: foot.y - 90 });
+    // The middle of the widest card of a kind on the table, which lies inside its group. A heading's stop is as wide
+    // as its words only, so a group runs from where its heading begins to where the next one does, and downward.
+    const headOf = async (group: "upgrade" | "support") => (await focusRect(page, `playGroup:${group}`))!;
+    const supportsFrom = (await headOf("support")).x;
+    const cardIn = async (group: "upgrade" | "support") => {
+      const ids = await gameFacts<string[]>(
+        page,
+        `(s) => s.game.players[0].playArea.filter((i) => s.game.cardPool[s.game.instances[i].cardId].type === '${group}')`,
+      );
+      const lying = (await stops(page)).filter(([key]) => ids.some((id) => key === `card:${id}`));
+      const at = centre(lying.map(([, rect]) => rect).sort((a, b) => b.width - a.width)[0]!);
+      const head = await headOf(group);
+      expect(at.x, `the ${group} within its group`).toBeGreaterThanOrEqual(head.x);
+      if (group === "upgrade") expect(at.x, "the upgrade short of the supports").toBeLessThan(supportsFrom);
+      expect(at.y, `the ${group} under its heading`).toBeGreaterThan(head.y + head.height);
+      return at;
+    };
+    const [upgrade, support] = [await cardIn("upgrade"), await cardIn("support")];
 
     await swipe(cdp, row[0]!, row.at(-1)!);
     await quiet("a swipe along the allies");
@@ -172,12 +191,14 @@ test.describe("with a finger", () => {
     await quiet("a swipe lifting on a heading");
     await swipe(cdp, allyHead, row[1]!);
     await quiet("a swipe from a heading onto a card");
-    await swipe(cdp, inTile(upgrades), supports);
-    await quiet("a swipe from a tile onto another");
-    await swipe(cdp, row[1]!, inTile(upgrades));
-    await quiet("a swipe lifting on a tile");
-    await swipe(cdp, inTile(supports), endTurn);
-    await quiet("a swipe lifting on End turn");
+    await swipe(cdp, upgrade, supports);
+    await quiet("a swipe from an upgrade onto a heading");
+    await swipe(cdp, row[1]!, upgrade);
+    await quiet("a swipe lifting on an upgrade");
+    await swipe(cdp, row[1]!, support);
+    await quiet("a swipe lifting on a support");
+    await swipe(cdp, support, endTurn);
+    await quiet("a swipe from a support lifting on End turn");
 
     // The same finger, not moved, does press: the swipes above reached controls that work.
     await tapAt(page, upgrades.x, upgrades.y);

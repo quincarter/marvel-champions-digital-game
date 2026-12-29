@@ -129,6 +129,11 @@ export interface HoverPreviewDeps {
    */
   readonly covers?: () => readonly (Rect | null)[];
   /**
+   * What the popover is placed clear of though its own cards are hovered: the box a cost is paid in, whose buttons are
+   * the next press.
+   */
+  readonly keepClear?: () => readonly (Rect | null)[];
+  /**
    * Skip a card already drawn large (`hoverWorthShowing`). Off unless set: the popover is the setting's size or 1.5x
    * the card as drawn, whichever is larger (`hoverCardSize`), so a large card on the table (the hero panel) still gets
    * a bigger copy.
@@ -254,7 +259,7 @@ export class HoverPreview {
   #fadedKey: string | null = null;
   #visual: Phaser.GameObjects.Container | null = null;
   #size: Size = { width: 0, height: 0 };
-  /** The covers the shown popover was sized beside (`#room`). */
+  /** What the shown popover was sized beside (`#room`). */
   #besideCovers: readonly Rect[] = [];
   /** The pinned target's `minHeight` while its popover is being built. */
   #minHeight = 0;
@@ -541,7 +546,7 @@ export class HoverPreview {
    * or banner that moved (MOVE pressed by key or pad, which redraws only the sheet's scene) has it built again beside it.
    */
   #onUpdate(): void {
-    if (this.#visual && !sameRects(this.#besideCovers, this.#covers())) {
+    if (this.#visual && !sameRects(this.#besideCovers, this.#beside())) {
       this.#rebuild();
       return;
     }
@@ -565,6 +570,11 @@ export class HoverPreview {
     return (this.deps.covers?.() ?? []).filter((rect) => rect !== null);
   }
 
+  /** Everything the popover is placed clear of. */
+  #beside(): readonly Rect[] {
+    return [...this.#covers(), ...(this.deps.keepClear?.() ?? []).filter((rect) => rect !== null)];
+  }
+
   /** Takes a built popover as the one shown. */
   #adopt(built: {
     readonly container: Phaser.GameObjects.Container;
@@ -576,12 +586,12 @@ export class HoverPreview {
     this.#scanned = built.scanned;
     this.#visual = built.container;
     this.#size = built.size;
-    this.#besideCovers = this.#covers();
+    this.#besideCovers = this.#beside();
   }
 
   /** Where in `area` the popover is sized and placed: clear of everything drawn over it. */
   #room(area: Rect): Rect {
-    return this.#covers().reduce(hoverRoomBeside, area);
+    return this.#beside().reduce(hoverRoomBeside, area);
   }
 
   /** `#room` for the card under the pointer, or null when a popover there would be no larger than the card. */

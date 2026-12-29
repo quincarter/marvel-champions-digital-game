@@ -5,10 +5,26 @@
  * phone held sideways does, with more room.
  */
 
-import { CARD_ASPECT, CHROME_HEIGHT, isShortTable, scaledHand, scaleOf, type Rect } from "../../view/layout.js";
+import {
+  CARD_ASPECT,
+  CHROME_HEIGHT,
+  isShortTable,
+  scaledHand,
+  scaleOf,
+  type LayoutOptions,
+  type Rect,
+} from "../../view/layout.js";
 import { overReplay } from "../over-replay.js";
-import { isReplay, isSideways, PHONE_BAR as BAR, PHONE_TEAM_ROW as TEAM_ROW, phoneHand } from "../phone-shape.js";
-import type { PlacedZones, PlaceInput } from "../table-layout.js";
+import {
+  isReplay,
+  isSideways,
+  PHONE_BAR as BAR,
+  PHONE_TEAM_ROW as TEAM_ROW,
+  phoneHand,
+  uprightBarHeight,
+} from "../phone-shape.js";
+import { withSmallGroups } from "../small-groups.js";
+import type { PlaceInput, UngroupedZones } from "../table-layout.js";
 
 /** Between a mat and the edge of the screen, between the mats, from a mat's edge to its cards, and between those. */
 export const PHONE = { edge: 6, between: 6, pad: 6, gap: 6 } as const;
@@ -27,19 +43,30 @@ const TABLE_FLOOR = { upright: 400, sideways: 216 } as const;
  * the minions' health out of sight.
  */
 const SQUEEZED_FLOOR = { upright: 290, sideways: 158 } as const;
+/** The least of the hand under a villain phase, down to its cards' names, where the table over it needs the room. */
+const HAND_LEAST = 30;
+
+/** `usual`, or as much less as a villain phase along the foot needs for the table to stay whole over the hand. */
+const handOver = (usual: number, bottom: number, tableTop: number, floor: number, options: LayoutOptions): number =>
+  (options.villainFoot ?? 0) > 0
+    ? Math.min(usual, Math.max(HAND_LEAST, bottom - tableTop - floor - PHONE.between))
+    : usual;
+
+/** Upright: under this the player's two piles cannot stand one over the other and still be read. */
+const PILES_STACK = 60;
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
 export const phoneZones = overReplay(
-  (input) => (isSideways(input.viewport) ? sideways(input) : upright(input)),
+  (input) => withSmallGroups(isSideways(input.viewport) ? sideways(input) : upright(input), input),
   ({ viewport }) => isSideways(viewport),
 );
 
-function upright({ formFactor, area, viewport, options }: PlaceInput): PlacedZones {
+function upright({ area, viewport, options }: PlaceInput): UngroupedZones {
   const { edge, between, pad, gap } = PHONE;
   const scale = scaleOf(options);
   const squeezed = scale > 1 || (options.villainFoot ?? 0) > 0 || isReplay(options);
-  const chrome: Rect = { ...viewport, height: CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0) };
+  const chrome: Rect = { ...viewport, height: uprightBarHeight(options) };
   const bottom = area.y + area.height;
   // A replay watched has no use for the buttons: its transport stands at the top, or takes this strip. Nor has the
   // villain phase, whose dock brings its own: it rises over their row before it lifts the hand.
@@ -53,16 +80,17 @@ function upright({ formFactor, area, viewport, options }: PlaceInput): PlacedZon
     width: area.width - basicsWidth,
     height: barHeight,
   };
-  const handHeight = scaledHand(phoneHand(viewport), scale, area.height, 0.3);
-  const hand: Rect = { x: area.x, y: actionBar.y - handHeight, width: area.width, height: handHeight };
-
   const windowTop = chrome.y + chrome.height + (options.replayBar ?? 0);
-  const tableWindow: Rect = { x: area.x, y: windowTop, width: area.width, height: hand.y - windowTop };
-  const top = windowTop + between / 2;
   const teamHeight = options.playerCount > 1 ? TEAM_ROW : 0;
   const teamRoom = teamHeight > 0 ? teamHeight + gap : 0;
-  const floor = squeezed ? SQUEEZED_FLOOR.upright : TABLE_FLOOR.upright;
-  const tableHeight = Math.max(tableWindow.height - between, floor + teamRoom);
+  const floor = (squeezed ? SQUEEZED_FLOOR.upright : TABLE_FLOOR.upright) + teamRoom;
+  const usualHand = scaledHand(phoneHand(viewport), scale, area.height, 0.3);
+  const handHeight = handOver(usualHand, actionBar.y, windowTop, floor, options);
+  const hand: Rect = { x: area.x, y: actionBar.y - handHeight, width: area.width, height: handHeight };
+
+  const tableWindow: Rect = { x: area.x, y: windowTop, width: area.width, height: hand.y - windowTop };
+  const top = windowTop + between / 2;
+  const tableHeight = Math.max(tableWindow.height - between, floor);
 
   const villainMat = Math.round((tableHeight - teamRoom - between) * 0.56);
   const heroMat = tableHeight - between - villainMat;
@@ -93,12 +121,10 @@ function upright({ formFactor, area, viewport, options }: PlaceInput): PlacedZon
   };
   const handle = options.reviewHandle ?? 0;
   const restY = me.y + me.height + gap;
-  const myPiles: Rect = {
-    x: right - handle - pilesWidth,
-    y: restY,
-    width: pilesWidth,
-    height: heroTop + heroInner - restY,
-  };
+  const restHeight = heroTop + heroInner - restY;
+  // Squeezed by a villain phase the two stand side by side, each wide enough for its name and count.
+  const myWidth = (options.villainFoot ?? 0) > 0 && restHeight < PILES_STACK ? pilesWidth * 2 + gap : pilesWidth;
+  const myPiles: Rect = { x: right - handle - myWidth, y: restY, width: myWidth, height: restHeight };
   const playArea: Rect = { x: left, y: heroTop, width: right - handle - left, height: heroInner };
   const team: Rect | null =
     teamHeight > 0 ? { x: left, y: heroTop + heroInner + gap, width: right - handle - left, height: teamHeight } : null;
@@ -107,13 +133,11 @@ function upright({ formFactor, area, viewport, options }: PlaceInput): PlacedZon
     zones: { chrome, tabs: null, threat, villain, enemies, encounter, me, playArea, myPiles, team, hand, actionBar },
     tableWindow,
     contentHeight: tableHeight + between,
-    looseCards: true,
-    pictureTiles: true,
     ...(barHeight === BAR.upright ? { basics } : {}),
   };
 }
 
-function sideways({ formFactor, area, viewport, options }: PlaceInput): PlacedZones {
+function sideways({ formFactor, area, viewport, options }: PlaceInput): UngroupedZones {
   const { edge, between, pad, gap } = PHONE;
   const scale = scaleOf(options);
   const squeezed = scale > 1 || (options.villainFoot ?? 0) > 0 || isReplay(options);
@@ -124,8 +148,12 @@ function sideways({ formFactor, area, viewport, options }: PlaceInput): PlacedZo
   // The buttons stand either side of the hand, over the foot of the screen.
   // On a short table the villain phase's dock takes their row, as it does upright: its own buttons are the ones to press.
   const docked = short && (options.villainFoot ?? 0) > 0;
-  const strip = isReplay(options) || docked ? 0 : short ? BAR.short : BAR.sideways;
-  const handHeight = Math.max(strip, scaledHand(docked ? DOCKED_HAND : phoneHand(viewport), scale, area.height, 0.34));
+  const usualStrip = isReplay(options) || docked ? 0 : short ? BAR.short : BAR.sideways;
+  const usualHand = scaledHand(docked ? DOCKED_HAND : phoneHand(viewport), scale, area.height, 0.34);
+  const windowTop = chrome.y + chrome.height + (options.replayBar ?? 0);
+  const floor = squeezed ? SQUEEZED_FLOOR.sideways : TABLE_FLOOR.sideways;
+  const handHeight = handOver(Math.max(usualStrip, usualHand), bottom, windowTop, floor, options);
+  const strip = Math.min(usualStrip, handHeight);
   // Narrower than a thumb wants only where a lesson's guide and the log leave a short table that little.
   const commitWidth = Math.round(Math.min(area.width * 0.3, clamp(area.width * 0.25, 160, 230)));
   const basicsWidth = Math.round(Math.min(area.width * 0.32, clamp(area.width * 0.27, 170, 250)));
@@ -143,10 +171,9 @@ function sideways({ formFactor, area, viewport, options }: PlaceInput): PlacedZo
     height: handHeight,
   };
 
-  const windowTop = chrome.y + chrome.height + (options.replayBar ?? 0);
   const tableWindow: Rect = { x: area.x, y: windowTop, width: area.width, height: hand.y - windowTop };
   const top = windowTop + between / 2;
-  const tableHeight = Math.max(tableWindow.height - between, squeezed ? SQUEEZED_FLOOR.sideways : TABLE_FLOOR.sideways);
+  const tableHeight = Math.max(tableWindow.height - between, floor);
   const inner = tableHeight - pad * 2;
   const y = top + pad;
 
@@ -180,8 +207,6 @@ function sideways({ formFactor, area, viewport, options }: PlaceInput): PlacedZo
     zones: { chrome, tabs: null, threat, villain, enemies, encounter, me, playArea, myPiles, team, hand, actionBar },
     tableWindow,
     contentHeight: tableHeight + between,
-    looseCards: true,
-    pictureTiles: true,
     ...(strip > 0 ? { basics } : {}),
   };
 }

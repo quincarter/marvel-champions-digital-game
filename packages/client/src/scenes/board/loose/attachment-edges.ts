@@ -20,7 +20,7 @@ import {
 import type { Rect } from "../../../view/layout.js";
 import { drawMoreBox, makeAttachedTap, openTucked, urgentFirst } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
-import { dimAlpha, targetState } from "../selection.js";
+import { dimAlpha, edgeState } from "../selection.js";
 
 type Attachment = CharacterPanel["attachments"][number];
 
@@ -35,6 +35,8 @@ export function drawAttachmentEdges(
   attachments: CharacterPanel["attachments"],
   room: Rect,
   host?: InstanceId,
+  /** The share of each card's foot its own words stay above, so what is printed there shows (a bonus burst). */
+  printedFoot = 0,
 ): boolean {
   const fits = attachmentEdgesLayout(cardRect, room, attachments.length);
   if (!fits) return attachments.length === 0;
@@ -42,12 +44,18 @@ export function drawAttachmentEdges(
   const ordered = fits.more ? urgentFirst(ctx, attachments) : attachments;
   // The farthest first, so each nearer card lies over it.
   for (let index = fits.edges.length - 1; index >= 0; index -= 1)
-    drawEdge(ctx, fits.edges[index]!, ordered[index]!, host);
+    drawEdge(ctx, fits.edges[index]!, ordered[index]!, host, printedFoot);
   if (fits.more) drawRest(ctx, fits.more, ordered.slice(fits.edges.length), host);
   return true;
 }
 
-function drawEdge(ctx: BoardDrawContext, edge: AttachmentEdge, attachment: Attachment, host?: InstanceId): void {
+function drawEdge(
+  ctx: BoardDrawContext,
+  edge: AttachmentEdge,
+  attachment: Attachment,
+  host: InstanceId | undefined,
+  printedFoot: number,
+): void {
   const { scene, controller } = ctx;
   const id = attachment.instanceId;
   const { card, strip } = edge;
@@ -55,19 +63,21 @@ function drawEdge(ctx: BoardDrawContext, edge: AttachmentEdge, attachment: Attac
   const usable = controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(id) ?? false);
   const owed = ctx.marks?.owed?.has(id) ?? false;
 
-  paintCardPanel(scene.add.graphics(), card, targetState(controller.selection, id));
+  paintCardPanel(scene.add.graphics(), card, edgeState(controller.selection, id));
   const face: Rect = { x: card.x + 2, y: card.y + 2, width: card.width - 4, height: card.height - 4 };
   if (!drawArt(scene, ctx.art.request(scene, attachment.art), face, { fit: "cover", alpha: dim }))
     fillCardShape(scene.add.graphics().fillStyle(surface.parchment.hex, dim), face);
   strokeCardShape(scene.add.graphics().lineStyle(2, surface.ink.hex, 1), card);
 
   // Foot of the strip, bottom up: the damage on it, then what is tucked under it.
-  let footTop = strip.y + strip.height - 4;
+  let footTop = strip.y + strip.height - 4 - Math.round(strip.height * printedFoot);
   const inner = strip.width - 4;
   const damage = attachmentChipDamage(attachment);
   if (damage !== null) {
-    const words = inner >= 38 ? `${damage} dmg` : `${damage}\ndmg`;
-    const caption = label(scene, 0, 0, words, typeRole.label, surface.paper.hex, dim).setAlign("center");
+    const said = t("board.note.dmg", { count: damage });
+    const caption = label(scene, 0, 0, said, typeRole.label, surface.paper.hex, dim).setAlign("center");
+    // Two lines where one would be cut short.
+    if (caption.width > inner - 2) caption.setText(said.replace(" ", "\n"));
     fitTight(caption, inner - 2, typeRole.label.size);
     const height = Math.ceil(caption.height) + 4;
     footTop -= height;

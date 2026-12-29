@@ -2,9 +2,11 @@
  * The pure side of the table's story bubble (#1681, `scenes/board/story-mount.ts`): which line is up, how long it
  * stays, the pop it makes and the sizes it draws at. Never an input to the game.
  */
+import { stopsAt } from "./loose-motion-curve.js";
+import { clampedProgress, cubicBezier } from "./motion-math.js";
 import type { BattleLine } from "./battle-story-model.js";
 import { hit } from "../tokens.js";
-import { CHROME_HEIGHT, CHROME_TICKER_ROW, formFactorFor, type Rect } from "./layout.js";
+import { CHROME_HEIGHT, CHROME_TICKER_ROW, PHONE_ONE_ROW, formFactorFor, type Rect } from "./layout.js";
 
 export type StoryShape = "strip" | "bubble";
 
@@ -51,13 +53,13 @@ export function storyShapeOf(viewport: Rect): StoryShape {
 
 /**
  * Height the title bar gains, for a whole battle that has a story, so the strip is a full-size target over nothing
- * else: an upright phone's log row grows to it, a phone held sideways its one bar. Reserved throughout, so the table
- * never shifts under a finger when a line comes or goes.
+ * else: an upright phone's log row grows to it, a phone held sideways, or an upright one with `oneRow`, its one bar.
+ * Reserved throughout, so the table never shifts under a finger when a line comes or goes.
  */
-export function storyRowOf(viewport: Rect): number {
+export function storyRowOf(viewport: Rect, oneRow = false): number {
   if (storyShapeOf(viewport) !== "strip") return 0;
   const sideways = formFactorFor(viewport.width, viewport.height) === "phoneLandscape";
-  return hit.target - (sideways ? CHROME_HEIGHT.phoneLandscape : CHROME_TICKER_ROW);
+  return hit.target - (sideways ? CHROME_HEIGHT.phoneLandscape : oneRow ? PHONE_ONE_ROW : CHROME_TICKER_ROW);
 }
 
 /** The Briefing bubble's own pop (`mc-briefing-speech-bubble.styles.ts`). */
@@ -90,6 +92,39 @@ export function popAt(elapsed: number): { readonly scale: number; readonly alpha
   const [to, b] = frames[next]!;
   const k = (t - from) / (to - from);
   return { scale: a + (b - a) * (k * k * (3 - 2 * k)), alpha: Math.min(1, t / 0.55) };
+}
+
+/** On a table of loose cards the portrait pops first and the bubble opens after it, from the speaker's side. */
+export const TWO_POPS_MS = 550;
+const PORTRAIT_MS = 320;
+const BUBBLE_FROM_MS = 130;
+const EASE_OUT = cubicBezier(0, 0, 0.58, 1);
+
+export function twoPopsAt(elapsed: number): {
+  readonly portrait: number;
+  readonly bubble: { readonly scale: number; readonly alpha: number };
+} {
+  const face = EASE_OUT(clampedProgress(elapsed, PORTRAIT_MS));
+  const words = EASE_OUT(clampedProgress(elapsed - BUBBLE_FROM_MS, TWO_POPS_MS - BUBBLE_FROM_MS));
+  return {
+    portrait: stopsAt(face, [
+      [0, 0],
+      [0.6, 1.18],
+      [1, 1],
+    ]),
+    bubble: {
+      scale: stopsAt(words, [
+        [0, 0.1],
+        [0.5, 1.07],
+        [0.75, 0.97],
+        [1, 1],
+      ]),
+      alpha: stopsAt(words, [
+        [0, 0],
+        [0.5, 1],
+      ]),
+    },
+  };
 }
 
 /** A line waiting its turn. */

@@ -174,6 +174,35 @@ describe("targetOutcomes", () => {
     expect(targetOutcomes(drones("1 HP → Defeated", "?"), () => true)?.tags.get(id("d0"))).toBe("1 HP → Defeated");
   });
 
+  it("puts the number on the card, with words beside it only where they say more", () => {
+    const [first, second] = panel.options;
+    const hit: TargetingPanel = {
+      ...panel,
+      options: [
+        { ...first!, burst: 2, burstSaysAll: true },
+        { ...second!, lines: ["2 HP → Defeated"], burst: 2 },
+      ],
+    };
+    const outcomes = targetOutcomes(hit, () => true)!;
+    expect([...outcomes.bursts]).toEqual([
+      [id("a"), 2],
+      [id("b"), 2],
+    ]);
+    expect([...outcomes.tags.values()]).toEqual(["", "2 HP → Defeated\n! Retaliate 1"]);
+    // Room for the number only: the box says the rest, unless the box has none either.
+    const bare = (_id: InstanceId, words: string, burst?: number) => burst === undefined || words === "";
+    const numbers = targetOutcomes(hit, bare)!;
+    expect([...numbers.tags.values()]).toEqual(["", ""]);
+    expect(numbers.lines).toEqual([`${second!.name}: 2 HP → Defeated ! Retaliate 1`]);
+    const worded = targetOutcomes(hit, bare, () => true, { numbersFirst: false })!;
+    expect(worded.lines).toEqual([]);
+    expect(worded.tags.get(id("b"))).toBe("2 HP → Defeated\n! Retaliate 1");
+    // No room for the burst: the words alone, and all of them.
+    const small = targetOutcomes(hit, (_id, _words, burst) => burst === undefined)!;
+    expect(small.bursts.size).toBe(0);
+    expect(small.tags.get(id("a"))).toBe("3 HP → 1 HP");
+  });
+
   it("puts in the box, by name, what does not fit on its card", () => {
     const outcomes = targetOutcomes(panel, (target) => target === id("a"));
     expect([...outcomes!.tags.keys()]).toEqual([id("a")]);
@@ -189,6 +218,48 @@ describe("targetOutcomes", () => {
     expect(targetOutcomes(drones("Gone", "Gone"), () => false)?.lines).toEqual(["Drone: Gone"]);
   });
 
+  it("has look-alikes read one at a time, and nothing else", () => {
+    const [ultron] = panel.options;
+    const mixed: TargetingPanel = { ...panel, options: [ultron!, ...drones("Gone", "Stays").options] };
+    const outcomes = targetOutcomes(
+      mixed,
+      (target) => target === ultron!.instanceId,
+      () => true,
+      { readFirst: true },
+    )!;
+    expect([...outcomes.readFirst]).toEqual([id("d0"), id("d1")]);
+    expect([...outcomes.tags.keys()]).toEqual([ultron!.instanceId]);
+    expect(outcomes.lines).toEqual([]);
+    // One's burst says it all: only the other has to be read.
+    const hits = drones("Gone", "Stays");
+    const [first, second] = hits.options;
+    const burst: TargetingPanel = {
+      ...hits,
+      options: [
+        { ...first!, burst: 3, burstSaysAll: true },
+        { ...second!, burst: 1, burstSaysAll: true },
+      ],
+    };
+    const told = targetOutcomes(
+      burst,
+      (target) => target === id("d0"),
+      () => true,
+      { readFirst: true },
+    )!;
+    expect([...told.readFirst]).toEqual([id("d1")]);
+    // One has room for its words: only the other has to be read.
+    const one = (target: InstanceId) => target === id("d0");
+    const half = targetOutcomes(drones("Gone", "Stays"), one, () => true, { readFirst: true })!;
+    expect([[...half.readFirst], [...half.tags.keys()], half.lines]).toEqual([[id("d1")], [id("d0")], []]);
+    const alike = targetOutcomes(
+      drones("Gone", "Gone"),
+      () => false,
+      () => true,
+      { readFirst: true },
+    )!;
+    expect([alike.readFirst.size, alike.lines]).toEqual([0, ["Drone: Gone"]]);
+  });
+
   it("leaves it to the panel when the box could not tell two of a name apart", () => {
     expect(targetOutcomes(drones("Gone", "Stays"), () => false)).toBeNull();
     expect(targetOutcomes(drones("Gone", "Stays"), (target) => target === id("d0"))).toBeNull();
@@ -197,7 +268,7 @@ describe("targetOutcomes", () => {
       drones("Gone", "Stays"),
       () => false,
       () => true,
-      true,
+      { held: true },
     );
     expect(held?.lines).toEqual(["Drone: Gone", "Drone: Stays"]);
   });

@@ -20,8 +20,8 @@ import type {
   Zones,
 } from "../view/layout.js";
 
-/** The zones at rest, the window they scroll in, and how tall they are together (`BoardLayout` says more of each). */
-export interface PlacedZones {
+/** What every table places, its cards loose or in panels. */
+interface PlacedTable {
   /**
    * Every zone but the open log's, which the shared table places (`board-layout.ts`). `myPiles` left out keeps the
    * player's deck and discard beside the hand, and `villain` left out keeps the active villain among the enemies.
@@ -30,11 +30,12 @@ export interface PlacedZones {
   readonly tableWindow: Rect;
   readonly contentHeight: number;
   readonly compactPlayerRow?: boolean;
-  readonly looseCards?: boolean;
   /** `BoardLayout.pictureTiles`. */
   readonly pictureTiles?: boolean;
   /** `BoardLayout.sides`, `.schemesAcross`, `.basics` and `.prompt`: left out, each is drawn as ever. */
   readonly sides?: TableSides;
+  /** `BoardLayout.talk`. */
+  readonly talk?: Rect;
   /** `BoardLayout.warnings`. */
   readonly warnings?: Rect;
   readonly schemesAcross?: boolean;
@@ -44,7 +45,24 @@ export interface PlacedZones {
   readonly prompt?: PromptRect;
   /** `BoardLayout.playSheet`: left out, the sheet covers your identity, play area and piles. */
   readonly playSheet?: Rect;
+  /** `BoardLayout.opened`. */
+  readonly opened?: BoardLayout["opened"];
+  /** `BoardLayout.minions`. */
+  readonly minions?: BoardLayout["minions"];
 }
+
+/** A small table's loose cards before `withSmallGroups` (`./small-groups.ts`) gives them their groups. */
+export type UngroupedZones = PlacedTable;
+
+/**
+ * The zones at rest, the window they scroll in, and how tall they are together (`BoardLayout` says more of each). Cards
+ * that lie loose always come with their groups: it is the only way a crowded table of them is drawn.
+ */
+export type PlacedZones = PlacedTable &
+  (
+    | { readonly looseCards: true; readonly cardGroups: NonNullable<BoardLayout["cardGroups"]> }
+    | { readonly looseCards?: false; readonly cardGroups?: never }
+  );
 
 /** What a layout is asked for. An open log or mission card is not its business, so `activeTab` never says `"log"`. */
 export type PlaceOptions = Omit<LayoutOptions, "activeTab"> & { readonly activeTab?: Exclude<PhoneTab, "log"> };
@@ -116,6 +134,11 @@ export interface TableLayout {
    */
   enter?(scene: Phaser.Scene, layout: BoardLayout, parts: TableParts): TableEntrance;
   /**
+   * How a teammate's table opens, once it is drawn in place of yours; ended and timed as `enter` is. Never called with
+   * reduced motion. Left out: it is simply there.
+   */
+  opensPeek?(table: PeekedTable): TableEntrance;
+  /**
    * With `setTable`, a game is set up on this layout's own table (where it also lays loose cards) and not on the setup
    * screen. `prepare` brings in whatever the ground needs first, so `drawGround` then draws it at once.
    */
@@ -131,6 +154,14 @@ export interface TableLayout {
    * still be on screen until the redraw.
    */
   leave?(): void;
+}
+
+/** A teammate's table just drawn, and `picture`: what was shown before it, to lay over it or leave hidden. */
+export interface PeekedTable {
+  readonly scene: Phaser.Scene;
+  readonly layout: BoardLayout;
+  readonly parts: TableParts;
+  readonly picture: HTMLCanvasElement;
 }
 
 /**
@@ -169,9 +200,8 @@ export const LAYOUT_PICTURE = { width: 120, height: 76 } as const;
 
 /**
  * What draws a layout's own options on Table view and in Settings: a custom element the layout defines, which reads and
- * writes what it shows itself. It raises `LAYOUT_OPTIONS_CHANGE` when its controls are not the ones they were, when it
- * hides or shows itself (`hidden`: it then takes no room) and when it asks for the focus on one of them
- * (`LayoutOptionsChange`), and keeps its own controls' presses to itself.
+ * writes what it shows itself. It raises `LAYOUT_OPTIONS_CHANGE` when its controls are not the ones they were and when
+ * it asks for the focus on one of them (`LayoutOptionsChange`), and keeps its own controls' presses to itself.
  */
 export interface LayoutOptionsElement extends HTMLElement {
   language: CardLanguage;
@@ -187,20 +217,32 @@ export interface LayoutOptionsChange {
   readonly focus?: string;
 }
 
+/** What says what a layout is like, to a player choosing one. Kept in the layout's folder (`intro.ts`). */
+export interface TableLayoutIntro {
+  /** A sentence about the table: the same words wherever the layouts are offered. */
+  readonly about: LayoutWords;
+  /**
+   * One sample game on this table, baked from the real one (`scripts/bake-table-previews.mjs`): their URLs. Left out:
+   * the "Choose your table" step shows the miniature.
+   */
+  readonly pictures?: { readonly wide: string; readonly tall: string };
+}
+
 /**
  * One line of the list of layouts (`table-layouts/index.ts`). Whatever else a layout is known by, such as its name in
  * each language for the setting that picks one, belongs here too and not in `i18n/`, so removing it leaves nothing.
  */
-export interface TableLayoutEntry {
+export interface TableLayoutEntry extends TableLayoutIntro {
   /** What a saved choice holds. Also the name of the layout's folder. */
   readonly id: string;
-  /** What players call it, and one short line about it, as the layout picker shows them. */
+  /** What players call it. */
   readonly name: LayoutWords;
-  readonly about: LayoutWords;
   /** The table in miniature, for its tile in the picker. */
   readonly picture: readonly LayoutShape[];
   /** Brings the layout's code in, so a player who never picks it never downloads it. */
   load(): Promise<TableLayout>;
+  /** It lays the engaged minions as the player picks (`BoardLayout.minions`): the Minions setting is offered. */
+  readonly minionLayouts?: boolean;
   /** Words Settings' search finds this layout's row by (its options' names, every language): searched, never drawn. */
   readonly searchWords?: readonly string[];
   /**

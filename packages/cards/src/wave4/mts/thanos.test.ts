@@ -3,6 +3,7 @@ import {
   activeVillain,
   applyCommand,
   cardsInPlay,
+  characterProfile,
   type Command,
   type GameEvent,
   type GameState,
@@ -23,13 +24,14 @@ import {
   P1,
   P2,
   patchInstance,
+  picking,
   settle,
   settleUntil,
   stackEncounterDeck,
   toHero,
   type Picker,
 } from "../../testing/harness.js";
-import { driveEvents } from "../../testing/staging.js";
+import { driveEvents, encounterCardInVillainArea } from "../../testing/staging.js";
 import { WAVE4_DEPS } from "../index.js";
 import { runWave4, startWave4Game } from "../testing.js";
 import { wave4Scenario } from "../setup.js";
@@ -548,14 +550,55 @@ describe("Deviant Syndrome (21121)", () => {
 const STONE_CODES = ["21130", "21131", "21132", "21133", "21134", "21135"];
 
 describe("The Titan's Throne (21124)", () => {
-  it("21124.when-revealed: discards a chosen infinity stone from play", () => {
-    const state = thanosGame(1); // The Infinity Stones 1B already put one stone into play at setup.
-    const stoneInPlay = STONE_CODES.flatMap((code) => instancesOf(state, code)).find((id) =>
-      cardsInPlay(state).includes(id),
+  const stonesInPlay = (state: GameState): InstanceId[] =>
+    STONE_CODES.flatMap((code) => instancesOf(state, code)).filter((id) => cardsInPlay(state).includes(id));
+
+  const defeatThrone = (state: GameState, answer: Parameters<typeof settle>[1]): GameState => {
+    const { state: staged, id: throne } = encounterCardInVillainArea(state, "21124", 1);
+    const near = settle(runWave4(staged, toHero(P1)), firstLegal, undefined, WAVE4_DEPS);
+    const thwart: Command = {
+      type: "basicThwart",
+      playerId: P1,
+      thwarterInstanceId: identityOf(near, P1),
+      schemeInstanceId: throne,
+    };
+    const after = settle(runWave4(near, thwart), answer, undefined, WAVE4_DEPS);
+    expect(cardsInPlay(after)).not.toContain(throne);
+    return after;
+  };
+
+  it("21124.when-defeated: discards the infinity stone the player chooses once the scheme is defeated (#1752)", () => {
+    const setUp = thanosGame(1); // The Infinity Stones 1B already put one stone into play at setup.
+    const pile = setUp.scenarioDecks["Infinity Stone"]!;
+    const [second, ...deck] = pile.deck;
+    const state: GameState = {
+      ...patchInstance(setUp, second!, { faceup: true }),
+      scenarioDecks: { ...setUp.scenarioDecks, "Infinity Stone": { ...pile, deck } },
+      villainArea: [...setUp.villainArea, second!],
+    };
+    const before = stonesInPlay(state);
+    expect(before).toHaveLength(2);
+    const [kept, chosen] = before;
+    const after = defeatThrone(state, picking(chosen!));
+    expect(stonesInPlay(after)).toEqual([kept]);
+    expect(after.scenarioDecks["Infinity Stone"]!.discard).toContain(chosen);
+  });
+
+  it("21124.when-defeated: is defeated all the same with no infinity stone in play", () => {
+    const setUp = thanosGame(1);
+    const stones = stonesInPlay(setUp);
+    const pile = setUp.scenarioDecks["Infinity Stone"]!;
+    const discard = [...pile.discard, ...stones];
+    const after = defeatThrone(
+      {
+        ...setUp,
+        villainArea: setUp.villainArea.filter((id) => !stones.includes(id)),
+        scenarioDecks: { ...setUp.scenarioDecks, "Infinity Stone": { ...pile, discard } },
+      },
+      firstLegal,
     );
-    expect(stoneInPlay).toBeDefined();
-    const { state: revealed } = revealTopEncounterCard(state, "21124");
-    expect(cardsInPlay(revealed)).not.toContain(stoneInPlay);
+    expect(stonesInPlay(after)).toEqual([]);
+    expect(after.scenarioDecks["Infinity Stone"]!.discard).toEqual(discard);
   });
 });
 
@@ -621,7 +664,7 @@ describe("Thanos II (21112) — When Revealed: search for Thanos's Helmet", () =
 });
 
 describe("Thanos III (21113) — reached by actually defeating Thanos II", () => {
-  it("21113.when-revealed: Thanos III searches for Thanos's Helmet again", () => {
+  it("21113.when-revealed: Thanos III searches for Thanos's Armor and it attaches to him", () => {
     // Thanos II prints 23 hit points for 1 hero: primed to 1 remaining, then a real basic attack lands the kill —
     // through the engine's own advance code, so stage III's own When Revealed frames push for real (`badoon.test.ts`
     // `defeatDrangI`'s own pattern). Sanctuary ("cannot take damage from player cards") is removed first, or the
@@ -650,7 +693,8 @@ describe("Thanos III (21113) — reached by actually defeating Thanos II", () =>
       WAVE4_DEPS,
     );
     expect(activeVillain(defeated)!.stageIndex).toBe(2); // Thanos III now active
-    expect(instancesOf(defeated, "21118").length).toBeGreaterThan(0); // 21113.when-revealed searched again
+    expect(inst(primed, instancesOf(primed, "21117")[0]!).attachedTo).toBeNull();
+    expect(inst(defeated, instancesOf(defeated, "21117")[0]!).attachedTo).toBe(villain);
   });
 
   it("21113.thanos-forced-response: gives Thanos a facedown boost card after the infinity stone deck runs out, at stage III", () => {
@@ -778,6 +822,29 @@ describe('Deviant Syndrome (21121) / "I Am Inevitable" (21122) / The Mad Titan (
     expect(cardsInPlay(settled)).not.toContain(ally); // the ally was defeated
     expect(settled.scenarioDecks["Infinity Stone"]!.deck.length).toBe(stoneDeckBefore - 1);
     void villain;
+  });
+
+  it("21123.boost: an attack that defeats a player's hero, with another player left, puts no stone into play", () => {
+    const start = startWave4Game(
+      spectrumScenario("thanos", { seed: 1, extraPlayers: [{ starterDeckId: "adam-warlock-all-aspects" }] }),
+    );
+    const hero = settle(runWave4(start, toHero()), firstLegal, undefined, WAVE4_DEPS);
+    const identity = identityOf(hero, P1);
+    const nearlyOut = patchInstance(hero, identity, {
+      damage: characterProfile(hero, identity, WAVE4_DEPS)!.maxHp - 1,
+    });
+    const staged = stackEncounterDeck(nearlyOut, "21123");
+    const undefended: Picker = (s) =>
+      s.pendingChoice?.prompt.kind === "declareDefender" && s.pendingChoice.minSelections === 0 ? [] : firstLegal(s);
+    const afterTurn = settle(runWave4(staged, endTurn()), undefended, undefined, WAVE4_DEPS);
+    const { state: ended, events } = driveEventsWith(afterTurn, (s) => undefended(s), endTurn(P2));
+    const out = events.findIndex((e) => e.type === "playerEliminated" && e.playerId === P1);
+    expect(out).toBeGreaterThan(-1);
+    expect(ended.outcome).toBeNull();
+    // The rest of that attack, up to the next activation: the boost ability's end-of-attack effect moves no card.
+    const rest = events.slice(out);
+    const attackEnd = rest.findIndex((e) => e.type === "stepChanged");
+    expect(rest.slice(0, attackEnd).filter((e) => e.type === "cardMoved")).toEqual([]);
   });
 });
 

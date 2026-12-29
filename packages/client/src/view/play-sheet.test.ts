@@ -109,12 +109,11 @@ describe("the sheet of cards in play", () => {
 
 describe("whether a choice needs the sheet", () => {
   const spot = (x: number, width = 100): Rect => ({ x, y: 0, width, height: 140 });
-  const card = (id: string, ownPlace = true, tiled = false) => ({ id, ownPlace, tiled });
+  const card = (id: string, ownPlace = true) => ({ id, ownPlace });
 
-  it("counts a card with no spot, one scrolled mostly away, and one folded into a group tile", () => {
+  it("counts a card with no spot, and one scrolled mostly away", () => {
     expect(outOfSight(card("a"), new Map())).toBe(true);
     expect(outOfSight(card("a"), new Map([["a", spot(0, 40)]]))).toBe(true);
-    expect(outOfSight(card("a", true, true), new Map([["a", spot(0)]]))).toBe(true);
   });
 
   it("does not count a copy under a stack, or an attachment's narrow edge", () => {

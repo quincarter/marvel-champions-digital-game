@@ -17,7 +17,14 @@ import type { Rect } from "../../view/layout.js";
 import type { BoardDrawContext } from "./context.js";
 import { FORCED_ACTION_CODE } from "../../view/forced-actions.js";
 import { focusKey } from "./selection.js";
-import { barHintOptions, drawBasicButton, drawWhyLine, WHY_OVER_HINTS } from "./basic-button.js";
+import {
+  barHintOptions,
+  drawBasicButton,
+  drawWhyLine,
+  phoneWhyRoom,
+  undoWhyTakesOver,
+  WHY_OVER_HINTS,
+} from "./basic-button.js";
 
 const BASICS: readonly BasicAction[] = ["attack", "thwart", "recover", "changeForm"];
 const END_TURN_SIZE = 28;
@@ -215,6 +222,7 @@ export function drawActionBar(
     ctx.frame.buttons.push(
       new McButton(scene, {
         kind: "onInk",
+        ...(ctx.looseCards ? { look: "leaning" as const } : {}),
         label: t("common.back"),
         type: typeRole.label,
         rect: back,
@@ -298,11 +306,19 @@ export function drawActionBar(
         ? { x: rect.x + 10, y: endTurnRect.y, width: undoWidth, height: endTurnRect.height }
         : { x: endTurnRect.x - undoGap - undoWidth, y: rect.y + 4, width: undoWidth, height: hit.target - 8 };
     ctx.frame.focusRects.set(focusKey({ kind: "undo" }), undoRect);
-    why = drawWhyLine(scene, rect, undoRect, undo.kind === "unavailable" ? t(undo.reason) : null, controller.undoWhy());
+    const reason = undo.kind === "unavailable" ? t(undo.reason) : null;
+    why = drawWhyLine(scene, rect, undoRect, reason, controller.undoWhy(), phoneWhyRoom(ctx) ?? undefined);
     // The reason stands where End turn's and Undo's badges do on loose cards: it is read over them.
     if (ctx.looseCards) why.setDepth(WHY_OVER_HINTS);
+    // The panel table's bar keeps both, each over its own button.
+    const line = why;
+    const showsAlone = (): void => {
+      if (ctx.looseCards && controller.undoWhy() !== null) undoWhyTakesOver(scene, line);
+    };
+    showsAlone();
     const undoButton = new McButton(scene, {
       kind: "onInk",
+      ...(ctx.looseCards ? { look: "leaning" as const } : {}),
       // Taking the previous hero's End turn back (`view/end-turn-takeback.ts`) reads as what it is.
       label:
         undo.kind === "ask"
@@ -321,6 +337,7 @@ export function drawActionBar(
       onHover: (over) => {
         controller.setUndoHover(over);
         why?.setVisible(controller.undoWhy() !== null);
+        showsAlone();
       },
       onUnavailablePress: () => void controller.undo(),
       onClick: () => void controller.undo(),
@@ -332,6 +349,7 @@ export function drawActionBar(
   const waiting = ctx.waitingOnTurn === true;
   const endTurnButton = new McButton(scene, {
     kind: waiting ? "onInk" : "primary",
+    ...(ctx.looseCards ? { look: "leaning" as const } : {}),
     // A Forced Action still owed (a Trance, a Temptation): End turn waits for it, and says which card.
     label: waiting
       ? t("board.action.waiting")

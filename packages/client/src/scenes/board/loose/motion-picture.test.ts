@@ -129,3 +129,79 @@ describe("the table's pictures", () => {
     expect(plain, "still a picture").toHaveProperty("renderWebGLStep");
   });
 });
+
+describe("a card that moves", () => {
+  it("is part of the new table's picture, which is taken again as it leaves and as it lands", () => {
+    const drawn: unknown[][] = [];
+    const built = table(() => undefined);
+    const cameras = built.cameras as typeof built.cameras & {
+      getVisibleChildren?: (all: unknown[], camera: unknown) => unknown[];
+    };
+    cameras.render = () => void drawn.push(cameras.getVisibleChildren!([], built.camera));
+    let next = 0;
+    const gone: string[] = [];
+    built.scene.textures.remove = ((key: string) => void gone.push(key)) as never;
+    built.scene.textures.exists = () => true;
+    built.scene.add.image = ((_x: number, _y: number, key: string) => {
+      const self: Record<string, unknown> = {
+        texture: { key },
+        setTexture: (to: string) => (next++, (self.texture = { key: to })),
+      };
+      for (const name of ["setOrigin", "setDisplaySize", "setDepth", "setVisible", "destroy"]) self[name] = () => self;
+      return self;
+    }) as never;
+    const [mover, over] = [object("Image"), object("Image")];
+    const shown = (each: typeof mover, visible: boolean) => {
+      each.visible = visible;
+      each.willRender = () => visible;
+    };
+    const rects = { focusRects: new Map(), hitRects: new Map(), pileRects: new Map() };
+    const { pictures } = built;
+    pictures.captureOld([]);
+    pictures.cover([mover, over] as never[], rects, rects, [mover] as never[]);
+    pictures.picture();
+    expect(drawn.at(-1)).toEqual([mover, over]);
+    pictures.refresh();
+    expect(next, "nothing changed").toBe(0);
+    shown(mover, false);
+    pictures.refresh();
+    expect(drawn.at(-1)).toEqual([over]);
+    shown(mover, true);
+    pictures.refresh();
+    expect([drawn.at(-1), next, gone.length]).toEqual([[mover, over], 2, 2]);
+  });
+});
+
+describe("a capture that keeps failing", () => {
+  it("is not tried again on every refresh, only once what shows has changed", () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    let failing = false;
+    let tries = 0;
+    const { pictures } = table(() => {
+      tries++;
+      if (failing) throw new Error("no");
+    });
+    const card = object("Image");
+    pictures.captureOld([]);
+    pictures.cover(
+      [card as never],
+      { focusRects: new Map(), hitRects: new Map(), pileRects: new Map() },
+      {
+        focusRects: new Map(),
+        hitRects: new Map(),
+        pileRects: new Map(),
+      },
+    );
+    expect(pictures.picture(true)).toBe(true);
+    failing = true;
+    card.visible = false;
+    tries = 0;
+    pictures.refresh();
+    pictures.refresh();
+    expect(tries).toBe(1);
+    card.visible = true;
+    pictures.refresh();
+    expect(tries).toBe(2);
+    warned.mockRestore();
+  });
+});

@@ -7,6 +7,10 @@ export interface StatWords {
   readonly extra?: string;
 }
 
+/** The printed star, and which way the number has moved from what is printed. */
+export const statMarks = (stat: { readonly star?: boolean; readonly bonus: number }): string =>
+  `${stat.star ? "★" : ""}${stat.bonus === 0 ? "" : stat.bonus > 0 ? "▲" : "▼"}`;
+
 const CHAR = 6.1;
 
 export const chipWidth = (stat: StatWords, labelled: boolean): number =>

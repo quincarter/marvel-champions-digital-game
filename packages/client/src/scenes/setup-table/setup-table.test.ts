@@ -2,7 +2,7 @@ import type Phaser from "phaser";
 import type { GameState } from "@mc/engine";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SETUP_TIMING } from "../../view/setup-timeline.js";
-import { SETUP_WAIT_MS, SetupTable, type SetupTableHost } from "./setup-table.js";
+import { piecesOf, placePiece, SETUP_WAIT_MS, SetupTable, type SetupTableHost } from "./setup-table.js";
 
 /** What the fake app holds: one test's game, as the screen would read it. */
 const app = vi.hoisted(() => ({
@@ -14,11 +14,21 @@ const app = vi.hoisted(() => ({
     peekSeat: null,
   },
   width: 1440,
-  view: null as unknown as { seats: unknown[]; decidingPlayerId: string; checklist: unknown[]; stepLabel: string },
+  view: null as unknown as {
+    seats: unknown[];
+    decidingPlayerId: string;
+    checklist: unknown[];
+    stepLabel: string;
+    obligations: unknown[];
+  },
   mulligan: null as null | { choiceId: string; playerId: string },
   /** Every card ghost made, with whether it is on screen. */
   ghosts: [] as { name: string; shown: boolean }[],
+  /** A table with the hero and the villain on two sides, and the hero's as last drawn. */
+  sides: null as unknown,
+  side: null as null | { type: string; active: boolean; alpha: number; x: number; y: number },
   left: 0,
+  hoverResets: 0,
   settled: 0,
   groundMs: 0,
   groundPose: vi.fn(),
@@ -60,16 +70,21 @@ vi.mock("./draw-table.js", () => ({
   drawTable: (input: { model: unknown }) => ({
     model: input.model,
     menu: null,
-    layout: { zones: {} },
+    layout: { zones: {}, sides: app.sides },
     frame: {
       hitRects: new Map(
         ["scheme", "villain", "hero"].map((id, i) => [id, { x: 100 * i, y: 100, width: 90, height: 126 }]),
       ),
       hoverSizeRects: new Map(),
-      pileRects: new Map(),
+      pileRects: new Map([["encounterDeck:undefined", { x: 500, y: 100, width: 60, height: 84 }]]),
       handTurns: new Map(),
     },
-    parts: new Map(),
+    parts: app.sides
+      ? new Map([
+          ["me", [(app.side = { type: "Image", active: true, alpha: 1, x: 50, y: 0 })]],
+          ["villain", [{ type: "Image", active: true, alpha: 1, x: 900, y: 0 }]],
+        ])
+      : new Map(),
     ground: [],
     dispose() {},
   }),
@@ -89,7 +104,10 @@ vi.mock("../setup-panels.js", () => ({
 }));
 vi.mock("../board/first-player-token.js", () => ({ boardTokenSize: () => 1, boardTokenSpot: () => ({ x: 0, y: 0 }) }));
 vi.mock("../board/context.js", () => ({ pileKey: (kind: string, id: string) => `${kind}:${id}` }));
-vi.mock("../../ui/card-hover-preview.js", () => ({ noteHoverCard: () => {} }));
+vi.mock("../../ui/card-hover-preview.js", () => ({
+  noteHoverCard: () => {},
+  resetHoverCards: () => void app.hoverResets++,
+}));
 vi.mock("../../ui/first-player-token.js", () => ({
   ensureFirstPlayerTokenTexture: () => {},
   FirstPlayerTokenView: class {},
@@ -135,6 +153,7 @@ const drawn = (): unknown =>
 const game = (asks: string | null): GameState =>
   ({
     pendingChoice: asks ? { choiceId: `mull-${asks}`, playerId: asks, prompt: { kind: "mulligan" } } : null,
+    villains: [],
     players: app.view.seats.map((s) => ({
       playerId: (s as Seat).playerId,
       hand: (s as Seat).hand.map((c) => c.instanceId),
@@ -142,7 +161,7 @@ const game = (asks: string | null): GameState =>
   }) as unknown as GameState;
 
 function seats(deciding: string, ...list: Seat[]): void {
-  app.view = { seats: list, decidingPlayerId: deciding, checklist: [], stepLabel: "" };
+  app.view = { seats: list, decidingPlayerId: deciding, checklist: [], stepLabel: "", obligations: [] };
 }
 
 const host: SetupTableHost = {
@@ -198,8 +217,10 @@ beforeEach(() => {
   app.choose = () => Promise.resolve();
   app.mulligan = null;
   app.ghosts = [];
+  app.sides = null;
   app.left = 0;
   app.settled = 0;
+  app.hoverResets = 0;
   app.groundMs = 0;
   app.groundPose.mockClear();
   app.state.version = 0;
@@ -215,6 +236,17 @@ describe("the table as it is set", () => {
     made.finish();
     expect(made.busy).toBe(false);
     expect(app.settled).toBe(1);
+  });
+
+  it("lets a mouse open no card that lies under the log", async () => {
+    const made = await table("p1");
+    draw(made);
+    made.finish();
+    draw(made);
+    expect(app.hoverResets).toBe(0);
+    made.toggleDetails();
+    draw(made);
+    expect(app.hoverResets).toBe(1);
   });
 
   it("plays its last motion when setup ends and only then leaves for the Board", async () => {
@@ -262,6 +294,39 @@ describe("the table as it is set", () => {
     runTo(made, 0);
     made.finish();
     expect(motionOf(made)).toBeNull();
+  });
+
+  it("holds up the villain, then the main scheme, and puts each hero's obligation into the encounter deck", async () => {
+    app.view.obligations = [{ name: "obligation", art: null }];
+    const made = await table("p1");
+    draw(made);
+    made.update(1000);
+    const seen: string[] = [];
+    for (let ms = 0; made.busy; ms += 50) {
+      made.update(1000 + ms);
+      for (const { name, shown } of app.ghosts) if (shown && !seen.includes(name)) seen.push(name);
+    }
+    expect(seen.slice(0, 4)).toEqual(["villain", "scheme", "obligation", "p1-0"]);
+    expect(seen).not.toContain("hero");
+  });
+
+  it("slides the two sides in, also across a redraw, and holds up no villain who stands on one", async () => {
+    app.sides = { hero: { rect: { x: 0, width: 200 } }, villain: { rect: { x: 1240, width: 200 } } };
+    const made = await table("p1");
+    draw(made);
+    runTo(made, 150);
+    const before = app.side!.x;
+    draw(made);
+    expect(app.side!.x).toBeLessThan(50);
+    expect(app.side!.x).toBeGreaterThanOrEqual(before);
+    const seen = new Set<string>();
+    for (let ms = 150; made.busy; ms += 50) {
+      made.update(1000 + ms);
+      for (const { name, shown } of app.ghosts) if (shown) seen.add(name);
+    }
+    expect(app.side!.x).toBe(50);
+    expect(seen).toContain("scheme");
+    expect(seen).not.toContain("villain");
   });
 
   it("leaves a ground that arrives during the opening simply there", async () => {
@@ -314,6 +379,32 @@ describe("the table as it is set", () => {
     expect(motionOf(made)).toBeNull();
   });
 
+  it("cuts its sounds short when a press skips them, and lets the last ring out when it is watched", async () => {
+    const heard = async (skipped: boolean | "resized"): Promise<[number, number]> => {
+      const made = await table();
+      const stop = vi.fn();
+      made.onCue = vi.fn(() => stop);
+      draw(made);
+      runTo(made, skipped ? 1500 : SETUP_TIMING.openingCap + 1000);
+      if (skipped === "resized") {
+        // The setup screen takes over at this size, with no press left that could stop them.
+        app.width = 390;
+        expect(made.mode()).toBe("screen");
+      } else if (skipped) made.finish();
+      const stopped = stop.mock.calls.length;
+      made.destroy();
+      expect(stop.mock.calls.length).toBe(stopped);
+      return [vi.mocked(made.onCue).mock.calls.length, stopped];
+    };
+    const [played, stopped] = await heard(true);
+    expect(played).toBeGreaterThan(0);
+    expect(stopped).toBe(played);
+    const resized = await heard("resized");
+    expect(resized[1]).toBe(resized[0]);
+    app.width = 1440;
+    expect((await heard(false))[1]).toBe(0);
+  });
+
   it("goes on as the setup screen when the layout's code is slow to arrive", () => {
     vi.useFakeTimers();
     app.choose = () => new Promise(() => {});
@@ -324,4 +415,13 @@ describe("the table as it is set", () => {
     expect(made.mode()).toBe("screen");
     vi.useRealTimers();
   });
+});
+
+it("turns a card about its middle without laying its sideways writing flat", () => {
+  const label = { type: "Text", x: 40, y: 50, alpha: 1, angle: -90, scaleX: 1, scaleY: 1, depth: 0, active: true };
+  const [piece] = piecesOf([label as unknown as Phaser.GameObjects.Text], { x: 50, y: 50 });
+  placePiece(piece!, { alpha: 1, angle: 10 });
+  expect(label.angle).toBe(-80);
+  placePiece(piece!, { alpha: 1 });
+  expect([label.angle, label.x, label.y]).toEqual([-90, 40, 50]);
 });

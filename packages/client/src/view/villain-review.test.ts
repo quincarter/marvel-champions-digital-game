@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { GameState } from "@mc/engine";
 import type { Rect, TableSide } from "./layout.js";
 import {
+  handleWords,
   reviewHandleBand,
+  SIDE_HANDLE_ROOM,
   reviewHandleRect,
   showReviewHandle,
   slideOffset,
@@ -22,6 +24,12 @@ const review = (round: number): VillainReview => ({
 });
 
 describe("villain review", () => {
+  it("names the round at every height, turned to read up the handle where that leaves it whole", () => {
+    expect(handleWords(12, 44)).toEqual({ words: "RD 12", turned: false });
+    expect(handleWords(12, 100)).toEqual({ words: "◂ RD 12", turned: true });
+    expect(handleWords(12, 200)).toEqual({ words: "◂ ROUND 12 VILLAIN PHASE", turned: true });
+  });
+
   it("offers the handle in the next round's player phase only", () => {
     expect(showReviewHandle(review(1), game(2, "player"))).toBe(true);
     expect(showReviewHandle(review(1), game(2, "villain"))).toBe(false);
@@ -83,14 +91,23 @@ describe("villain review", () => {
     const playArea: Rect = { x: 330, y: 440, width: 680, height: 250 };
     const side = (rect: Rect, info: Rect): TableSide => ({ rect, info, lean: { edge: "left", by: 50 } });
     const beside = side({ x: 1130, y: 60, width: 310, height: 840 }, { x: 1190, y: 540, width: 240, height: 230 });
-    const band = reviewHandleBand(playArea, window, { side: beside, stackTop: 430 })!;
+    const band = reviewHandleBand(playArea, window, { side: beside, stackTop: 430, tagFoot: 100 })!;
     const handle = reviewHandleRect({ x: 0, y: 0, width: 1440, height: 900 }, band.top, band.bottom);
     expect(handle.y).toBeGreaterThan(beside.rect.y);
     expect(handle.y + handle.height).toBeLessThan(430);
-    // Notes up to his tag leave it no room: hidden, as with too little of the play area.
-    expect(reviewHandleBand(playArea, window, { side: beside, stackTop: 170 })).toBeNull();
+    // A press for a thumb is enough, which is what his notes leave it (`SIDE_HANDLE_ROOM`); under that it hides.
+    const folded = reviewHandleBand(playArea, window, {
+      side: beside,
+      stackTop: 100 + SIDE_HANDLE_ROOM,
+      tagFoot: 100,
+    })!;
+    expect(folded.bottom - folded.top).toBe(44);
+    expect(reviewHandleBand(playArea, window, { side: beside, stackTop: 140, tagFoot: 100 })).toBeNull();
     // On an upright table he stands above the play area, which the handle stays level with.
     const above = side({ x: 700, y: 60, width: 740, height: 180 }, { x: 740, y: 140, width: 690, height: 90 });
-    expect(reviewHandleBand(playArea, window, { side: above, stackTop: 130 })).toEqual({ top: 440, bottom: 690 });
+    expect(reviewHandleBand(playArea, window, { side: above, stackTop: 130, tagFoot: 90 })).toEqual({
+      top: 440,
+      bottom: 690,
+    });
   });
 });

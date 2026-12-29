@@ -1,3 +1,4 @@
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { describe, expect, it } from "vitest";
 import type { AttachmentChip, CharacterPanel, SchemePanel } from "./board-model.js";
 import { schemePlates } from "./scheme-plates.js";
@@ -35,6 +36,24 @@ describe("the plates of a card drawn as a picture tile", () => {
     expect(words(tilePlates(panel as never, { ...FACTS, marks, width: 140 }))).toContain("CAMPAIGN · 0 LEFT");
   });
 
+  it("speaks the player's language", () => {
+    const card = {
+      ...panel,
+      statuses: [{ status: "stunned", count: 1 }],
+      threat: 2,
+      boostCount: 1,
+      ownerName: "Thor",
+    } as unknown as CharacterPanel;
+    useSpanish();
+    try {
+      const plates = tilePlates(card, FACTS);
+      expect(words(plates)).toEqual(expect.arrayContaining(["2 de Amenaza", "Aumento ×1", "de Thor"]));
+      expect(plates[0]!.short).toBe("A");
+    } finally {
+      useEnglish();
+    }
+  });
+
   it("puts what may be done now before what merely lasts", () => {
     const card = {
       ...panel,
@@ -56,6 +75,29 @@ describe("the plates of a card drawn as a picture tile", () => {
     expect(words(tilePlates(tile, { ...FACTS, lead }))).toEqual(["must use", "inactive"]);
     const calm = attachmentPanel(chip(), false);
     expect(tilePlates(calm.panel, { ...FACTS, lead: calm.lead })).toEqual([]);
+  });
+
+  it("says in red what losing takes on a card with no room for a goal tile", () => {
+    const environment = (outcome: "loss" | "flip") =>
+      ({
+        instanceId: "e1",
+        art: null,
+        attachments: [],
+        tucked: [],
+        tuckedCount: 0,
+        damage: 3,
+        counters: [{ name: "damage", count: 3, limit: 9 }],
+        goal: { name: "damage", count: 3, max: 9, outcome },
+      }) as never;
+    const losing = environmentPanel(environment("loss"), "Avengers Tower");
+    expect(losing.losing).toBe(true);
+    expect(losing.lead.map((plate) => [plate.words, plate.tone])).toEqual([
+      ["3/9 damage", "danger"],
+      ["Lose at 9", "danger"],
+    ]);
+    const flipping = environmentPanel(environment("flip"), "Avengers Tower");
+    expect(flipping.losing).toBeUndefined();
+    expect(flipping.lead).toEqual([{ words: "3/9 damage" }]);
   });
 
   it("counts an environment's counters toward their line, and shows the others as counters", () => {

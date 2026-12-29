@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   openDockGrow,
   villainBandOptions,
@@ -17,6 +17,7 @@ import {
   type Rect,
 } from "../../view/layout.js";
 import { looseEnemiesLayout } from "../../view/loose-enemies.js";
+import { minionsLie } from "../../view/villain-row.js";
 import { VILLAIN_SHORT_TABLE_DOCK } from "../../view/loose-villain-panel-layout.js";
 import { LOOSE_PLAY_FLOOR } from "../../view/loose-play-area.js";
 import { splitMissionArea } from "../../view/mission-area-layout.js";
@@ -42,9 +43,13 @@ const SCREENS = {
   "small upright tablet": screen(768, 1024),
 };
 
+// The entrance's sound brings in the whole app, seconds of code the first hook would wait for.
+vi.mock("../../audio/landing-sound.js", () => ({ landingSound: () => ({ at() {}, end() {} }) }));
+
+// The first pick of a layout may read much of the app with it: over the 10 s default beside many other files.
 beforeEach(async () => {
   expect(await chooseTableLayout("face-off")).toBe("face-off");
-});
+}, 30_000);
 afterEach(() => chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID));
 
 /** At the standard size a play area this tall takes two rows, which larger cards give up. */
@@ -168,33 +173,30 @@ describe.each(Object.entries(SCREENS))("on a %s", (_screen, viewport) => {
           expect(large.zones[zone]!.height, zone).toBeGreaterThanOrEqual(usual.zones[zone]!.height);
       expect(large.maxScroll).toBe(usual.maxScroll);
       const zone = large.zones.enemies!;
-      for (const minions of [1, 2, 4, 6])
-        for (const slot of looseEnemiesLayout({
+      for (const minions of [1, 2, 4, 6]) {
+        const { minionArea } = looseEnemiesLayout({
           rect: zone,
           villain: null,
           hasVillain: false,
           otherVillains: 0,
           environments: 0,
-          attachments: 0,
           minions,
-          chipRoom: 26,
           standard: { rect: usual.zones.enemies!, villain: null },
-        }).minions)
-          expect(slot.y + slot.height).toBeLessThanOrEqual(zone.y + zone.height + 1);
+        });
+        for (const { rect } of minionsLie(minionArea, minions, false).cards)
+          expect(rect.y + rect.height).toBeLessThanOrEqual(zone.y + zone.height + 1);
+      }
     }
   });
 });
 
-/** What a 1080p television is laid out as at 175%, 200% and 300%, and what meets there in a player's own turn. */
-describe.each([screen(1097, 617), screen(960, 540), screen(889, 500)])(
-  "in couch mode at $width x $height",
-  (viewport) => {
-    it.each(["solo", "four heroes", "large cards", "review handle", "neutral area"])(
-      "gives everything room of its own: %s",
-      (name) => expectRoom(viewport, CASES[name]!),
-    );
-  },
-);
+/** What a 1080p television is laid out as at 175%, and what meets there in a player's own turn. Shorter ones lie as a phone does. */
+describe.each([screen(1097, 617)])("in couch mode at $width x $height", (viewport) => {
+  it.each(["solo", "four heroes", "large cards", "review handle", "neutral area"])(
+    "gives everything room of its own: %s",
+    (name) => expectRoom(viewport, CASES[name]!),
+  );
+});
 
 describe("the villain phase", () => {
   it.each([
@@ -233,8 +235,6 @@ describe("the villain phase", () => {
 
   it("docks beside the table on a wide screen and along the foot of an upright tablet, clear of every card", () => {
     for (const name of ["desktop", "sideways tablet"] as const) expect(shapeOn(SCREENS[name])).toBe("rail");
-    // Too low to give the phase any height.
-    expect(shapeOn(screen(800, 560))).toBe("rail");
     const upright = SCREENS["upright tablet"];
     expect(shapeOn(upright)).toBe("band");
     const low = boardLayout(upright, { playerCount: 1, ...villainBandOptions(upright, 0) });
@@ -246,9 +246,10 @@ describe("the villain phase", () => {
     expect(tall.villainFoot!.height).toBeGreaterThan(panel.height);
   });
 
-  it("leaves a phone the panel it has", () => {
-    expect(shapeOn(screen(375, 667))).toBe("tab");
-    expect(shapeOn(screen(860, 360))).toBe("full");
+  it("docks along the foot of a phone, either way up, and of a short table", () => {
+    expect(shapeOn(screen(375, 667))).toBe("band");
+    expect(shapeOn(screen(860, 360))).toBe("band");
+    for (const size of [screen(800, 560), screen(960, 540), screen(889, 500)]) expect(shapeOn(size)).toBe("band");
   });
 });
 
@@ -278,8 +279,9 @@ it.each(Object.keys(SCREENS) as (keyof typeof SCREENS)[])(
   (name) => {
     const { playSheet, zones, sides, prompt, viewport } = boardLayout(SCREENS[name], { playerCount: 1 });
     const { hero, villain } = sides!;
-    // An upright tablet's sheet lies over the bar at the foot, which spans the screen.
-    for (const clear of [hero.info, villain.info, ...(prompt ? [prompt, zones.actionBar] : [])])
+    // An upright tablet's sheet lies over the bar and the box at the foot, which span the screen.
+    const cornered = prompt && prompt.width < viewport.width;
+    for (const clear of [hero.info, villain.info, ...(cornered ? [prompt, zones.actionBar] : [])])
       expect(rectsOverlap(playSheet!, clear)).toBe(false);
     expect(inside(playSheet!, viewport)).toBe(true);
     expect(playSheet!.height).toBeGreaterThanOrEqual(420);
@@ -338,18 +340,10 @@ it("gives a replay no prompt box, so all of the villain's side takes a press", (
   expect(boardLayout(SCREENS.desktop, { playerCount: 1, replay: true }).prompt).toBeUndefined();
 });
 
-it("keeps the strip over the hand on an upright tablet", () => {
-  expect(boardLayout(SCREENS["upright tablet"], { playerCount: 1 }).prompt).toBeUndefined();
-});
-
-it.each([
-  ["upright", screen(375, 667)],
-  ["sideways", screen(860, 360)],
-])("leaves a phone held %s the table it had", async (_way, viewport) => {
-  const options: LayoutOptions = { playerCount: 2, activeTab: "enemies" };
-  const here = boardLayout(viewport, options);
-  await chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID);
-  expect(here).toEqual(boardLayout(viewport, options));
+it("asks over the whole row of buttons on an upright tablet, except in a replay", () => {
+  const { prompt, zones } = boardLayout(SCREENS["upright tablet"], { playerCount: 1 });
+  expect(prompt).toEqual(zones.actionBar);
+  expect(boardLayout(SCREENS["upright tablet"], { playerCount: 1, replay: true }).prompt).toBeUndefined();
 });
 
 it("points a lesson about the villain at his own side", () => {

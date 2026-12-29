@@ -8,6 +8,7 @@ import { currentTableLayout, DEFAULT_TABLE_LAYOUT_ID, useTableLayout } from "../
 import { holdLayoutOptions } from "../stored-options.js";
 import { playmatLayout } from "./playmat-layout.js";
 import { matRects } from "./playmat-zones.js";
+import { mirrorVillainMat } from "./mat-side.js";
 
 const standing = currentTableLayout();
 const playmat = playmatLayout();
@@ -90,30 +91,26 @@ describe.each(cases)("Right mirrors the villain's mat: %s", (_name, viewport, op
         otherVillains: villains - 1,
         minions: 4,
         environments: 1,
-        attachments: 3,
-        chipRoom: 20,
         mirrored: schemesMirrored(zones),
       });
     const [was, is] = [lay(left.zones), lay(right.zones)];
-    const card = is.villain!;
-    // The attachments' edges stay on the villain's left, clear of the block beside it.
-    expect(card.edgeRoom.x).toBe(right.zones.villain!.x);
-    expect(card.edgeRoom.x + card.edgeRoom.width).toBeLessThanOrEqual(card.card.x);
+    // The villain stays at the right of his own spot.
+    expect(is.villain!.x + is.villain!.width).toBeCloseTo(right.zones.villain!.x + right.zones.villain!.width, 5);
     const dx = right.zones.enemies!.x - left.zones.enemies!.x;
-    for (const list of ["others", "minions", "environments"] as const) {
+    for (const list of ["others", "environments"] as const) {
       const [first, before] = [is[list][0], was[list][0]];
       is[list].forEach((rect, index) => {
         const from = was[list][index]!;
         // Read left to right as before, on the same rows.
         expect(rect.x - first!.x).toBeCloseTo(from.x - before!.x, 0);
         expect(rect.y).toBe(from.y);
-        // A row too long for its room scrolls inside `minionArea`.
-        if (list !== "minions" || !is.scroll) expect(inside(rect, right.zones.enemies!)).toBe(true);
+        expect(inside(rect, right.zones.enemies!)).toBe(true);
       });
     }
+    expect([is.minionArea.width, is.minionArea.y]).toEqual([was.minionArea.width, was.minionArea.y]);
     // The other villains stay between the active one and the minions.
     for (const other of is.others) expect(is.minionArea.x + is.minionArea.width).toBeLessThanOrEqual(other.x);
-    if (villains === 1) expect(is.minions[0]!.x - was.minions[0]!.x).toBeCloseTo(dx, 5);
+    if (villains === 1) expect(is.minionArea.x - was.minionArea.x).toBeCloseTo(dx, 5);
   });
 
   it.each([0, 1, 3])("puts the main scheme in the outer corner, %i side schemes", (sides) => {
@@ -153,4 +150,13 @@ it.each([
     const { zones } = placed(viewport, options, side);
     expect(schemesInnerSide(zones, zones.threat!, width)).toBe(inner);
   }
+});
+
+it("leaves a small table's opened row where it was placed", () => {
+  const rect = { x: 137, y: 200, width: 320, height: 100 };
+  const placed = {
+    zones: { threat: { x: 12, y: 40, width: 260, height: 110 }, enemies: { x: 12, y: 170, width: 260, height: 110 } },
+    opened: { group: "enemies", rect },
+  } as unknown as Parameters<typeof mirrorVillainMat>[0];
+  expect(mirrorVillainMat(placed).opened).toEqual({ group: "enemies", rect });
 });

@@ -14,7 +14,7 @@ import { mediaSetupVisits } from "../../../scenes/media-setup.js";
 import type { SceneVisit } from "../../../scenes/scene-visit.js";
 import type { FocusStop } from "../../../services/focus/focus-service.js";
 import { viewportBox } from "../../../services/focus/focus-hooks.js";
-import { FocusStopsController } from "../../../services/focus/focus-stops.js";
+import { FocusStopsController, type StopsOf } from "../../../services/focus/focus-stops.js";
 import { padHeldByTopRowPopup, pageInputOwnedElsewhere } from "../../../services/input-owner.js";
 import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
@@ -28,8 +28,10 @@ import {
   openingLanguage,
   readMediaSetup,
 } from "../../../view/media-setup-model.js";
+import { settingsAfterTableChoice, tableChoiceDue } from "../../../view/table-choice.js";
+import { layoutChoicesOf } from "../../../view/table-view-model.js";
 import { mediaSetupGlyphsOf, NO_MEDIA_GLYPHS } from "./media-setup-glyphs.js";
-import { mediaSetupFocusHandlers } from "./media-setup-route-focus.js";
+import { firstStopOf, mediaSetupFocusHandlers } from "./media-setup-route-focus.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
 import type { McMediaSetupPage } from "../mc-media-setup-page/McMediaSetupPage.js";
 
@@ -39,6 +41,12 @@ import type { McMediaSetupPage } from "../mc-media-setup-page/McMediaSetupPage.j
  */
 function applyLanguage(lang: CardLanguage): void {
   appSession().chooseCardLanguage(lang);
+}
+
+const tableChoices = (lang: CardLanguage) => layoutChoicesOf(appSession().settings, undefined, lang);
+
+function useTable(id: string): void {
+  appSession().settings = settingsAfterTableChoice(appSession().settings, id);
 }
 
 /**
@@ -54,10 +62,16 @@ export class McMediaSetupRoute extends McRoutePage {
 
   declare ready: boolean;
 
-  readonly #focus = new FocusStopsController(this, () => null);
+  /**
+   * The stops last read off the page. The controller asks for them on every update of the route (a key or pad press
+   * redraws the glyphs), and an empty answer there would take them away until the next step.
+   */
+  #stops: StopsOf | null = null;
+  readonly #focus = new FocusStopsController(this, () => this.#stops);
   #host: ScreenHost | null = null;
   #page: McMediaSetupPage | null = null;
   #showWhy = false;
+  #askTable = false;
   #lang: CardLanguage = "en";
   #step: string | null = null;
   #wiring = 0;
@@ -87,6 +101,7 @@ export class McMediaSetupRoute extends McRoutePage {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.#wiring++;
+    this.#stops = null;
     this.#focus.clear();
     this.#host = null;
     this.#page = null;
@@ -113,6 +128,8 @@ export class McMediaSetupRoute extends McRoutePage {
     }
     noteMediaSetupShown();
     this.#showWhy = record.updating && !record.whySeen;
+    // Decided once: a player who steps back to it still finds it.
+    this.#askTable = tableChoiceDue();
     this.#lang = openingLanguage(
       artLanguageNow(),
       globalThis.navigator?.languages ?? [],
@@ -147,7 +164,7 @@ export class McMediaSetupRoute extends McRoutePage {
     this.#host?.leave(SCENES.title, {});
   }
 
-  /** The page's controls as the focus route's stops, in the order they draw; a new step puts a controller's ring on its first one. */
+  /** The page's controls as the focus route's stops, in the order they draw; a new step puts a controller's ring on the one it names (`firstStopOf`). */
   #readStops(firstOfStep = false): void {
     const page = this.#page;
     const host = this.#host;
@@ -180,8 +197,9 @@ export class McMediaSetupRoute extends McRoutePage {
           }),
         padHeld: () => padHeldByTopRowPopup(host.runningKeys()),
       });
+      this.#stops = { stops, handlers };
       this.#focus.set(stops, handlers);
-      const first = order[0];
+      const first = firstStopOf(stops);
       // Only for a controller: on touch or mouse a ring on a control nobody pressed is noise (Quin, 2026-12-17).
       if (firstOfStep && first !== undefined && padInputTracked()) void this.#focus.focus(first);
     });
@@ -196,6 +214,10 @@ export class McMediaSetupRoute extends McRoutePage {
       .store=${mediaDownload()}
       .lang=${this.#lang}
       .showWhy=${this.#showWhy}
+      .askTable=${this.#askTable}
+      .tableChoices=${tableChoices}
+      .useTable=${useTable}
+      .reducedMotion=${appSession().settings.reducedMotion}
       .setLanguage=${applyLanguage}
       .confirmGlyph=${shown.confirm}
       .confirmQuietGlyph=${shown.confirmQuiet}

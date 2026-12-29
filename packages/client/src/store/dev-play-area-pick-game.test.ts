@@ -23,7 +23,7 @@ describe("the Caught Off Guard pick over a full play area (#659)", () => {
     expect(choice.options).toHaveLength(21);
     expect(isInPlayPick(choice, new Set(items.map((item) => item.id)))).toBe(true);
 
-    const seen = items.map(({ id, ownPlace }) => ({ id, ownPlace, tiled: false }));
+    const seen = items.map(({ id, ownPlace }) => ({ id, ownPlace }));
     const spots = new Map(seen.map((card, index) => [card.id, { x: index * 110, y: 0, width: 100, height: 140 }]));
     expect(choiceNeedsPlaySheet(choice, seen, spots)).toBe(false);
     const offered = choice.options[0]!.ref;

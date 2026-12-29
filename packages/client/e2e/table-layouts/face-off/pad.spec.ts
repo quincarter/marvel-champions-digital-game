@@ -35,7 +35,9 @@ test("a pad plays a turn: across both sides, a change of form, an attack, and a 
   await padTap(page, PAD.left);
   await go(page, PAD.up, scheme);
   await go(page, PAD.left, hero);
-  await go(page, PAD.down, "basic:changeForm", 3);
+  // Change form stands beside the one power Peter Parker has.
+  await go(page, PAD.down, "basic:recover", 3);
+  await go(page, PAD.right, "basic:changeForm");
   await padTap(page, PAD.a);
   await settle(page);
 
@@ -61,6 +63,8 @@ for (const size of [
   { width: 1440, height: 900 },
   { width: 1180, height: 820 },
   { width: 820, height: 1180 },
+  { width: 960, height: 540 },
+  { width: 889, height: 500 },
 ])
   test(`every stop is a run of D-pad presses away at ${size.width}x${size.height}`, async ({ page }) => {
     test.setTimeout(150_000);

@@ -3,15 +3,24 @@ import type { GameEvent, GameState } from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
 import { BoardMotion } from "./motion.js";
 
-const loose = vi.hoisted(() => ({ release: () => undefined as void, unplayed: () => undefined as void }));
+const loose = vi.hoisted(() => ({
+  release: () => undefined as void,
+  unplayed: () => undefined as void,
+  skipped: () => undefined as void,
+  struckDelay: 0,
+}));
 
 vi.mock("phaser", () => ({ default: {} }));
 vi.mock("./loose/motion.js", () => ({
   LooseMotion: class {
     release = () => undefined as void;
     unplayed = () => undefined as void;
+    skipped = () => undefined as void;
+    struckDelay = () => loose.struckDelay;
+    tiltsHome = (id: string) => id === "attacker";
     constructor() {
       Object.assign(loose, {
+        skipped: () => this.skipped(),
         release: () => this.release(),
         unplayed: () => this.unplayed(),
       });
@@ -45,6 +54,7 @@ vi.mock("../../ui/card-frame.js", () => ({ fillCardShape: () => undefined, strok
 
 const hit = [
   { type: "cardExhausted", instanceId: "ally" },
+  { type: "cardExhausted", instanceId: "attacker" },
   { type: "damageDealt", sourceInstanceId: "ally", targetInstanceId: "minion", amount: 2 },
 ] as unknown as GameEvent[];
 const game = { players: [], instances: {} } as unknown as GameState;
@@ -74,11 +84,41 @@ describe("what waits for a card's hit", () => {
     expect(motion.hpTick("minion" as never)).toBeNull();
   });
 
+  it("plays no exhaust turn for an attacker, which the table shows exhausted once its copy is home", () => {
+    const { clock, motion } = landed();
+    clock.now = 1100;
+    loose.release();
+    expect(motion.exhaustMotion("attacker" as never)).toBeNull();
+  });
+
   it("never plays once it is cut short", () => {
     const { clock, motion } = landed();
     loose.unplayed();
     clock.now = 1900;
     expect(motion.hpTick("minion" as never)).toBeNull();
     expect(motion.exhaustMotion("ally" as never)).toBeNull();
+  });
+});
+
+describe("a card's shake and flash on a table of loose cards", () => {
+  it("counts from its own blow, which a second actor's comes to later", () => {
+    const { clock, motion } = landed();
+    loose.struckDelay = 300;
+    expect(motion.struckAt("minion" as never)).toBeNull();
+    clock.now = 1100;
+    loose.release();
+    expect(motion.struckAt("minion" as never)).toBe(-300);
+    clock.now = 1450;
+    expect(motion.struckAt("minion" as never)).toBe(50);
+    loose.struckDelay = 0;
+  });
+
+  it("is not played again once a press has cut the motion short", () => {
+    const { clock, motion } = landed();
+    clock.now = 1100;
+    loose.release();
+    expect(motion.struckAt("minion" as never)).toBe(0);
+    loose.skipped();
+    expect(motion.struckAt("minion" as never)).toBeNull();
   });
 });

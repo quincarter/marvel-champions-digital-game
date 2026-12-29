@@ -13,6 +13,7 @@ import { BLANK, RETRY_MS, drawMatBase } from "./mat-bare.js";
 import { mirrorVillainMat, schemeSideOf } from "./mat-side.js";
 import { phoneZones } from "./phone-zones.js";
 import { matRects, tallZones, wideZones } from "./playmat-zones.js";
+import { peekMat } from "./mat-peek.js";
 
 const isPhone = (formFactor: FormFactor): boolean => formFactor === "phone" || formFactor === "phoneLandscape";
 
@@ -70,13 +71,13 @@ export const playmatLayout = (loadGround: () => Promise<Ground> = () => import("
 
   return {
     place(input) {
-      const placeZones =
-        isPhone(input.formFactor) || isShortTable(input.viewport)
-          ? phoneZones
-          : input.formFactor === "tabletPortrait"
-            ? tallZones
-            : wideZones;
-      const placed = placeZones(input);
+      const small = isPhone(input.formFactor) || isShortTable(input.viewport);
+      const upright = input.formFactor === "tabletPortrait";
+      const zones = (small ? phoneZones : upright ? tallZones : wideZones)(input);
+      // A small table has the choice from its card groups (`withSmallGroups`).
+      const placed = small
+        ? zones
+        : { ...zones, minions: { choice: input.options.minionLayout ?? "auto", compact: upright } };
       return schemeSideOf(input.stored) === "right" ? mirrorVillainMat(placed) : placed;
     },
     // The villain phase stands beside the table, as a side panel; on a phone, a tablet held upright or a short table,
@@ -106,6 +107,7 @@ export const playmatLayout = (loadGround: () => Promise<Ground> = () => import("
       // Not to be had (offline, never fetched): the bare mats stand, and the next draw asks again.
       ground ??= await loadGround().catch(() => null);
     },
+    opensPeek: peekMat,
     setTable: (scene, layout, drawn) => ground?.rollMats?.(scene, layout, drawn) ?? { durationMs: 0, pose: () => {} },
   };
 };

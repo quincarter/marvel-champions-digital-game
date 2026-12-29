@@ -1,9 +1,11 @@
-import { expect, type Page } from "@playwright/test";
-import { focusRect, isSceneUp, settle, waitFor, zoneRect } from "../../helpers.js";
-import { answerChoice, declineMulligans, gameFacts, openApp, startGame, type Rect } from "../../wave6-helpers-b.js";
+import { type Page } from "@playwright/test";
+import { isSceneUp, settle, waitFor, zoneRect } from "../../helpers.js";
+import { answerChoice, declineMulligans, gameFacts, openApp, startGame } from "../../wave6-helpers-b.js";
 import { keepLayoutIn } from "../layout-helpers.js";
 
 export { focusedKey, rectOf, walkTo } from "../layout-helpers.js";
+
+export { cardRect, cast, centre, expectOnScreen } from "../shared.js";
 
 export const LAYOUT = "playmat";
 
@@ -37,6 +39,15 @@ export async function openGame(page: Page, query = "unlock=all", seed = 7): Prom
   await keepLayout(page);
   await openApp(page, query);
   await newGame(page, "rhino", seed);
+  // With motion on, the first press while "Round 1, your turn" plays only ends it.
+  await waitFor(
+    () =>
+      page.evaluate(
+        () =>
+          !(window as unknown as { __mcBoardDebug: { openingTurn(): boolean } }).__mcBoardDebug.openingTurn() || null,
+      ),
+    "the first turn's stamp is over",
+  );
 }
 
 export interface Flight {
@@ -54,31 +65,30 @@ export const flight = (page: Page) =>
 export const landed = (page: Page) =>
   waitFor(async () => ((await flight(page)).running ? null : true), "the cards have landed", 15_000);
 
-export const centre = (r: Rect) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
-
-export function expectOnScreen(page: Page, rect: Rect, what: string): void {
-  const { width, height } = page.viewportSize()!;
-  expect(rect.width, `${what} has a width`).toBeGreaterThan(0);
-  expect(rect.x, `${what} from the left`).toBeGreaterThanOrEqual(-1);
-  expect(rect.y, `${what} from the top`).toBeGreaterThanOrEqual(-1);
-  expect(rect.x + rect.width, `${what} to the right`).toBeLessThanOrEqual(width + 1);
-  expect(rect.y + rect.height, `${what} to the foot`).toBeLessThanOrEqual(height + 1);
-}
-
 export const hoverShown = (page: Page) =>
   page.evaluate(() =>
     (window as unknown as { __mcBoardDebug: { hoverShown(): string | null } }).__mcBoardDebug.hoverShown(),
   );
 
-/** The game's villain, hero and main scheme, by instance id. */
-export const cast = async (page: Page) => {
-  const [villain, hero, scheme] = await gameFacts<string[]>(
-    page,
-    "(s) => [s.game.villains[0].instanceId, s.game.players[0].identity.instanceId, s.game.mainScheme.instanceId]",
-  );
-  return { villain: villain!, hero: hero!, scheme: scheme! };
-};
+/** The colour that leads the hero's mat as printed: the lower of the two mats on the table. */
+const heroMat = (page: Page) =>
+  page.evaluate(() => {
+    type Image = { y: number; visible: boolean; texture: { key: string; getSourceImage(): CanvasImageSource } };
+    const game = (
+      window as unknown as { __mcGame: { scene: { getScene(k: string): { children: { list: Image[] } } } } }
+    ).__mcGame;
+    const mats = game.scene
+      .getScene("Board")
+      .children.list.filter((made) => made.visible && made.texture?.key.startsWith("table-mat:"))
+      .sort((a, b) => a.y - b.y);
+    if (mats.length < 2) return "none";
+    const dot = document.createElement("canvas");
+    dot.width = dot.height = 1;
+    const draw = dot.getContext("2d")!;
+    draw.drawImage(mats.at(-1)!.texture.getSourceImage(), 0, 0, 1, 1);
+    const [red = 0, , blue = 0] = draw.getImageData(0, 0, 1, 1).data;
+    return red > blue + 20 ? "red" : blue > red + 20 ? "blue" : "neither";
+  });
 
-export async function cardRect(page: Page, id: string): Promise<Rect> {
-  return waitFor(() => focusRect(page, `card:${id}`), `the card ${id} on the table`);
-}
+export const heroMatIs = (page: Page, colour: "red" | "blue") =>
+  waitFor(async () => ((await heroMat(page)) === colour ? true : null), `a ${colour} mat under the hero`);

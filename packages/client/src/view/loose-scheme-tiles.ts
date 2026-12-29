@@ -20,6 +20,9 @@ export const SIDE_TILE_MAX_WIDTH = 360;
 export const MAIN_TILE_MAX_WIDTH = 460;
 /** How many side tiles wide a main tile is. */
 const MAIN_TILE_RATIO = 1.25;
+/** The narrowest side tile that still reads as a picture with its name and count, and the gap between such tiles. */
+export const PICTURE_TILE_MIN_WIDTH = 64;
+const PICTURE_TILE_GAP = 8;
 
 export interface SchemeTileRow {
   /** Main schemes first, with the scroll at 0. */
@@ -39,6 +42,15 @@ export function looseSchemeTiles(
   const gaps = TILE_ROW_GAP * Math.max(0, count - 1);
   const share = Math.floor((rect.width - gaps) / (sides + mains * MAIN_TILE_RATIO));
   const side = Math.min(rect.width, Math.max(SIDE_TILE_MIN_WIDTH * k, Math.min(SIDE_TILE_MAX_WIDTH * k, share)));
+  if (sides + mains > 1 && share < side) {
+    // Every threat in view comes before a tile's lines, and before the Card size setting.
+    const free = rect.width - PICTURE_TILE_GAP * (count - 1);
+    const narrow = Math.floor(free / (sides + mains * MAIN_TILE_RATIO));
+    if (narrow >= PICTURE_TILE_MIN_WIDTH) {
+      const mainWidth = Math.floor(narrow * MAIN_TILE_RATIO);
+      return placeAcross(rect, { mains, sides, mainWidth, sideWidth: narrow, gap: PICTURE_TILE_GAP, height });
+    }
+  }
   const main = Math.round(Math.min(rect.width, MAIN_TILE_MAX_WIDTH * k, side * MAIN_TILE_RATIO));
   return placeAcross(rect, {
     mains,
@@ -194,6 +206,7 @@ export function schemeTileLines(
       lines.push({ ...short, full: { ...short, text: long, ...stripSize(long) } });
     }
   }
+  if (scheme.crisisNote) text(scheme.crisisNote, RANK.urgent);
   for (const note of scheme.areaNotes ?? [])
     lines.push({
       kind: "note",

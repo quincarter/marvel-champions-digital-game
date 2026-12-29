@@ -95,9 +95,17 @@ export async function walkTo(
           ) => string | null;
         };
         const debug = (
-          window as unknown as { __mcBoardDebug: { allFocusRects(): [string, unknown][]; focusedKey(): string | null } }
+          window as unknown as {
+            __mcBoardDebug: {
+              allFocusRects(): [string, unknown][];
+              focusedKey(): string | null;
+              selectionKind(): string;
+            };
+          }
         ).__mcBoardDebug;
-        const rects = new Map(debug.allFocusRects());
+        // A sheet of cards keeps the keys: the table under it is drawn, and no press goes there.
+        const sheet = debug.selectionKind() === "choosingSearched";
+        const rects = new Map(debug.allFocusRects().filter(([key]) => !sheet || /^(bar:|cancel$)/.test(key)));
         const start = debug.focusedKey();
         // The first press only shows the ring.
         if (start === null) return "right";

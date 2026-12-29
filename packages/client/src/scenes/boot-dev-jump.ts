@@ -112,6 +112,16 @@ function devRoundDebriefData(isFinal: boolean): RoundDebriefData {
   };
 }
 
+/**
+ * Plays `finish` once the Board has been created: its walkthrough only collects the beats it was mounted for, and on a
+ * slow load a fixed wait ran the villain phase before that, leaving the question with no phase panel.
+ */
+function onceBoardIsUp(finish: () => Promise<void>): void {
+  const up = (window as unknown as { __mcBoardDebug?: unknown }).__mcBoardDebug !== undefined;
+  if (up) window.setTimeout(() => void finish(), 1500);
+  else window.setTimeout(() => onceBoardIsUp(finish), 100);
+}
+
 export async function devScreenJump(): Promise<{ readonly key: string; readonly data?: object } | null> {
   // Dev builds only: `scripts/shoot-app.mjs`, this jump's one caller, only ever points at the Vite dev server
   // (`http://localhost:5173`, its own doc comment) for visual QA against the design canvases — never at a
@@ -1280,6 +1290,30 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=nowhere-is-safe`: Daredevil stopped in the villain phase on Nowhere is Safe's discard, two supports in
+  // play, for the docked decision's choices (`store/dev-nowhere-is-safe-game.ts`).
+  if (screen === "board" && params.get("fixture") === "nowhere-is-safe") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startNowhereIsSafeGame } = await import("../store/dev-nowhere-is-safe-game.js");
+      const finish = await startNowhereIsSafeGame(store);
+      // The walkthrough only collects beats while Board is mounted.
+      onceBoardIsUp(finish);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
+  // `&fixture=order-players&heroes=N`: stopped on Assault on NORAD's "order the players" (`store/dev-order-players-game.ts`).
+  if (screen === "board" && params.get("fixture") === "order-players") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startOrderPlayersGame } = await import("../store/dev-order-players-game.js");
+      const finish = await startOrderPlayersGame(store, Number(params.get("heroes") ?? 2));
+      onceBoardIsUp(finish);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=engaged-target`: Iron Man and Spider-Man against Ultron, each with a facedown Drone, on Repulsor Blast's
   // choose-an-enemy, so each Drone tile says who it is engaged with (`store/dev-engaged-target-game.ts`, issue #1001).
   if (screen === "board" && params.get("fixture") === "engaged-target") {
@@ -1591,6 +1625,24 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   if (screen === "board" && params.get("fixture") === "play-area-full") {
     const { startPlayAreaFullGame } = await import("../store/dev-play-area-full-game.js");
     await startPlayAreaFullGame(params.get("cards"), params.get("enemies") === "1");
+    return { key: SCENES.board, data: {} };
+  }
+  // `&fixture=wideawake`, `&fixture=zola-late` and `&fixture=villain-stack` (#659): crowded tables
+  // (`store/dev-crowded-tables.ts`).
+  const crowded = params.get("fixture");
+  if (screen === "board" && (crowded === "wideawake" || crowded === "zola-late" || crowded === "villain-stack")) {
+    const tables = await import("../store/dev-crowded-tables.js");
+    await (crowded === "wideawake"
+      ? tables.startWideawakeGame()
+      : crowded === "zola-late"
+        ? tables.startZolaLateGame(params.get("extras") === "1")
+        : tables.startVillainStackGame());
+    return { key: SCENES.board, data: {} };
+  }
+  // `&fixture=zola-full[&heroes=N]` (#659): every group of cards crowded (`store/dev-zola-full-game.ts`).
+  if (screen === "board" && params.get("fixture") === "zola-full") {
+    const { startZolaFullGame } = await import("../store/dev-zola-full-game.js");
+    await startZolaFullGame(Number(params.get("heroes") ?? 1));
     return { key: SCENES.board, data: {} };
   }
   // `&fixture=play-area-pick` (#659): the same table on Caught Off Guard's pick, or with

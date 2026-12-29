@@ -12,6 +12,9 @@ export type PlayGroup = "ally" | "upgrade" | "support" | "other";
 /** The groups in the order the sheet lists them. */
 export const PLAY_GROUPS: readonly PlayGroup[] = ["ally", "upgrade", "support", "other"];
 
+export const isPlayGroup = (group: string | null): group is PlayGroup =>
+  (PLAY_GROUPS as readonly (string | null)[]).includes(group);
+
 export interface PlaySheetCard<Id extends string = string> {
   readonly id: Id;
   readonly group: PlayGroup;
@@ -248,8 +251,6 @@ export function isInPlayPick(choice: Pick<PendingChoice, "prompt" | "options">, 
 
 export interface SeenCard {
   readonly id: string;
-  /** Drawn only as a small picture in a group tile. */
-  readonly tiled: boolean;
   /** A card of its own in a row (not one tucked against a host, which shows only its edge). */
   readonly ownPlace: boolean;
 }
@@ -258,12 +259,12 @@ export interface SeenCard {
 const SEEN_SHARE = 0.6;
 
 /**
- * True when the table does not show `card`: it is folded into a group tile, the layout drew no spot for it, or its row
+ * True when the table does not show `card`: the layout drew no spot for it, or its row
  * has scrolled it away. A copy stacked under another is not: it is as good as the one on top.
  */
 export function outOfSight(card: SeenCard, spots: ReadonlyMap<string, Rect>): boolean {
   const spot = spots.get(card.id);
-  if (card.tiled || !spot) return true;
+  if (!spot) return true;
   return card.ownPlace && spot.width < spot.height * CARD_ASPECT * SEEN_SHARE;
 }
 

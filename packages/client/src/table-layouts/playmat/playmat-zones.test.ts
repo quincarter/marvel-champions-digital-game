@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { formFactorFor, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
 import { transportLayout } from "../../view/replay-transport-model.js";
+import { playPlaces } from "../../view/tile-rows.js";
+import type { Zones } from "../../view/layout.js";
 import { boardLayout } from "../board-layout.js";
 import { chooseTableLayout, DEFAULT_TABLE_LAYOUT_ID } from "../index.js";
 import { isPlayed, LAYOUT_CASES } from "../layout-cases.js";
@@ -32,6 +34,15 @@ function inputFor(width: number, height: number, options: LayoutOptions): PlaceI
   };
 }
 
+/** A table of tiles lays the hero and the piles inside the play area: the parts of it are what must not meet. */
+function apartZones<T extends Partial<Zones>>(zones: T) {
+  const { playArea, me, myPiles } = zones;
+  if (!playArea || !me || !rectsOverlap(playArea, me)) return zones;
+  const { allies, rest } = playPlaces(playArea, me, myPiles ?? null);
+  const { playArea: _all, ...others } = zones;
+  return { ...others, allies, rest };
+}
+
 describe.each(SCREENS)("the cards on the two mats: %s", (_name, width, height) => {
   const formFactor = formFactorFor(width, height);
   const cases = Object.entries({ ...LAYOUT_CASES, "mission area": { playerCount: 1, scenarioArea: true } }).filter(
@@ -43,7 +54,7 @@ describe.each(SCREENS)("the cards on the two mats: %s", (_name, width, height) =
     const { area } = input;
     const at = playmat.place(input);
     const { chrome: _chrome, hand, actionBar, ...rest } = at.zones;
-    const table = Object.entries(rest).filter((zone): zone is [string, Rect] => zone[1] !== null);
+    const table = Object.entries(apartZones(rest)).filter((zone): zone is [string, Rect] => zone[1] !== null);
     const pinned: [string, Rect][] = [
       ["hand", hand],
       ["actionBar", actionBar],

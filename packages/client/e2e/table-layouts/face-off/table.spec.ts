@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   clickFocus,
-  clickText,
   focusRect,
   isSceneUp,
   pressAt,
@@ -91,7 +90,8 @@ for (const size of [null, TABLET]) {
     const full = await rectOf(page, "villain");
     await pressEndTurn(page);
     // The discard at the end of the turn comes first.
-    if (await isSceneUp(page, "ChoiceOverlay")) await clickText(page, "Decline", { sceneKey: "ChoiceOverlay" });
+    // (Asked on the table, with the hand held large: G is "Keep all".)
+    if (await isSceneUp(page, "ChoiceOverlay")) await page.keyboard.press("g");
 
     const screen = page.viewportSize()!;
     const docked = await waitFor(async () => {

@@ -45,12 +45,13 @@ const modelOf = (players: number): Pick<BoardModel, "team" | "scenarioPlayAreas"
   competitive: undefined as never,
 });
 
+// The first pick of a layout may read much of the app with it: over the 10 s default beside many other files.
 beforeAll(async () => {
   for (const entry of TABLE_LAYOUTS) {
     const layout = await entry.load();
     if (layout.setTable) return useTableLayout(entry.id, layout);
   }
-});
+}, 30_000);
 
 describe("the table a game is set up on", () => {
   const sizes = [

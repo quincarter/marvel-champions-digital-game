@@ -18,9 +18,9 @@ export const PEEK_FINGER_GAP = 36;
 export const PEEK_BELOW_GAP = 32;
 /** Room left between the touch point and the card's near side, when it goes beside the finger instead. */
 export const PEEK_SIDE_GAP = 28;
-/** The card is never drawn taller than this share of the screen, so a little of the table stays in view around it. */
+/** The card is never drawn taller than this share of the screen, so a little of the table stays in view around it, unless it could not be read then. */
 export const PEEK_MAX_SHARE = 0.8;
-/** Above the finger wins whenever a card at least this share of the screen's height fits there. */
+/** Above the finger wins whenever a card at least this share of the screen's height, and readable, fits there. */
 export const PEEK_ABOVE_SHARE = 0.4;
 export const PEEK_MARGIN = 8;
 /** An upright card's width over its height. */
@@ -87,16 +87,16 @@ function fitCard(room: Size, ratio: number, extra: number, maxHeight: number): S
 }
 
 /**
- * The card's own size (without its strip): above the finger when a card at least `PEEK_ABOVE_SHARE` of the screen fits
- * there, else as large as any side of the finger allows. `ratio` is the scan's width over its height; `extra` is the
+ * The card's own size (without its strip): above the finger when a readable card at least `PEEK_ABOVE_SHARE` of the
+ * screen fits there, else as large as any side of the finger allows. `ratio` is the scan's width over its height; `extra` is the
  * height of the state strip or meter drawn under it, which has to fit too.
  */
 export function peekCardSize(point: Point, ratio: number, extra: number, area: Rect, margin = PEEK_MARGIN): Size {
   const r = ratio > 0 ? ratio : 0.716;
-  const maxHeight = area.height * PEEK_MAX_SHARE;
+  const maxHeight = Math.max(area.height * PEEK_MAX_SHARE, PEEK_LEAST_HEIGHT);
   const fits = SIDES.map((side) => fitCard(region(side, point, area, margin), r, extra, maxHeight));
   const above = fits[0]!;
-  if (above.height >= area.height * PEEK_ABOVE_SHARE) return above;
+  if (above.height >= Math.max(area.height * PEEK_ABOVE_SHARE, PEEK_LEAST_HEIGHT)) return above;
   return fits.reduce((best, size) => (size.height > best.height ? size : best));
 }
 

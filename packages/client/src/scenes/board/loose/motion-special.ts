@@ -2,6 +2,7 @@
  * Draws a change of form and a card flying from or to a second deck (`view/loose-motion-special.ts` plans them). Each
  * piece is put up once a draw and placed from the plan's clock, as `motion.ts` does for the rest.
  */
+import type { Slot } from "../card-lift.js";
 import Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import { t } from "../../../i18n/translate.js";
@@ -11,8 +12,15 @@ import { fitText } from "../../../ui/widgets.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import { sideCardHeight } from "../../../view/loose-motion.js";
 import { stopsAt } from "../../../view/loose-motion-curve.js";
-import { WORD_MS, type Place, type SpecialAct, type SpecialWord } from "../../../view/loose-motion-special.js";
-import { clampedProgress, lerp } from "../../../view/motion-math.js";
+import {
+  jolt,
+  WORD_MS,
+  type FormStyle,
+  type Place,
+  type SpecialAct,
+  type SpecialWord,
+} from "../../../view/loose-motion-special.js";
+import { clampedProgress, cubicBezier, lerp } from "../../../view/motion-math.js";
 import { AT_REST, formPose } from "../../../view/side-picture.js";
 import { poseSidePicture, type SidePicture } from "../side-picture.js";
 
@@ -22,21 +30,37 @@ export interface SpecialDraw {
   /** A card of its own, the size of `rect`'s card: its face before the command, after it, or a back. */
   card(id: InstanceId, rect: Rect, look: CardLook): Phaser.GameObjects.Container;
   add<T extends Phaser.GameObjects.GameObject>(object: T): T;
-  /** The place a card has left, as an empty one on the table. A whole side keeps its picture instead. */
-  slot(id: InstanceId, rect: Rect): Phaser.GameObjects.Graphics;
+  /** The place a card has left: the card comes off the table while it is shown, and the mat shows. */
+  slot(id: InstanceId, rect: Rect): Slot;
   place(run: (at: number) => void): void;
   /** The card's name as the player reads it, where it differs from the engine's. */
   name(id: InstanceId): string | null;
   rect(place: Place): Rect | null;
   /** A character drawn as a whole side of the table: its picture moves, not a card. Null for one that is a card. */
-  side(id: InstanceId): { readonly picture: SidePicture | null } | null;
+  side(id: InstanceId): {
+    readonly picture: SidePicture | null;
+    /** The side's outline on the table. */
+    readonly shape?: readonly Point[];
+    /** Where the character's own card stands on that side, whole and in sight; null for none, or one tucked under it. */
+    readonly card: Rect | null;
+  } | null;
   /** The strip of the screen the table has: what is held up over it stays inside. */
   readonly window: Rect;
+  readonly phone: boolean;
   /** The seat the table is drawn for. */
   readonly seat: PlayerId | null;
-  /** The cards lying on the table near `middle`, which a heavy landing shakes. */
-  near(middle: Point, but: InstanceId): readonly { readonly id: InstanceId; readonly rect: Rect }[];
+  /** The cards lying on the table and in the hand round `middle`, the near ones first, which a heavy landing shakes. */
+  near(middle: Point, but: InstanceId): readonly Jolted[];
   readonly still: boolean;
+  /** The seat's stats and Change form as pieces that can each be swelled about its own middle, in order. */
+  powers(): readonly ((size: number) => void)[];
+}
+
+export interface Jolted {
+  readonly id: InstanceId;
+  readonly rect: Rect;
+  /** A card in the hand is moved itself, keeping its lean, in place of a copy: `lift` px up and `turn` degrees over. */
+  readonly inHand?: (lift: number, turn: number) => void;
 }
 
 export type CardLook = "before" | "after" | "back";
@@ -60,7 +84,26 @@ const cardIn = (place: Rect): Rect => {
   const middle = centerOf(place);
   return { x: middle.x - width / 2, y: middle.y - height / 2, width, height };
 };
-const easeBoth = (p: number): number => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
+/** A card only passing from one pile to another, as drawn. */
+const STRAIGHT = cubicBezier(0.4, 0, 0.3, 1);
+const LANDING_MS = 300;
+const LANDING_BUMP: readonly (readonly [number, number])[] = [
+  [0, 1],
+  [90, 1.12],
+  [LANDING_MS, 1],
+];
+const isCard = (rect: Rect): boolean => Math.abs(rect.width / rect.height - CARD_ASPECT) < 0.08;
+/** A copy of a card is never drawn smaller than it can be read on the way; lying on the table it is its place's size. */
+export const toSize = (rect: Rect): number => (rect.width > rect.height ? 1 : Math.min(1, rect.height / 96));
+/** A card that has just landed, `since` ms on: the copy of it lying in `rect` swells and settles. */
+export function bumpResting(card: Phaser.GameObjects.Container, rect: Rect, since: number): void {
+  card.setVisible(since >= 0 && since < LANDING_MS).setScale(toSize(rect) * stopsAt(since, LANDING_BUMP));
+}
+/** How a card held up comes to the middle and drops away from it. */
+const RISE = cubicBezier(0.2, 0.8, 0.3, 1);
+const DROP = cubicBezier(0.6, 0, 0.8, 0.4);
+/** A card narrowing to its edge, and opening out from it. */
+const CLOSE = cubicBezier(0.6, 0, 1, 0.6);
 const span = (at: number, from: number, to: number): number => clampedProgress(at - from, Math.max(1, to - from));
 
 export function drawSpecial(draw: SpecialDraw, act: SpecialAct): void {
@@ -97,8 +140,39 @@ function form(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>): vo
             : formPose(act.style, now - act.start, picture.region, picture.away),
         ),
       );
+    // Their card stands on the picture, and turns over with it.
+    if (side.card) changeCard(draw, act, side.card, side.card);
   } else changeCard(draw, act, place, rect);
-  if (!draw.still) around(draw, act, rect);
+  if (!draw.still) {
+    around(draw, act, rect);
+    swellPowers(draw, act);
+  }
+}
+
+/** When the stats jump after the new face is up, how long each does and the next one follows. */
+const POWERS = {
+  after: 80,
+  later: { flip: 210, energy: 370 } as Partial<Record<FormStyle, number>>,
+  each: 340,
+  next: 70,
+};
+const POWER_SIZE = 1.3;
+const POWER_EASE = cubicBezier(0.2, 0.8, 0.3, 1);
+
+function swellPowers(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>): void {
+  const from = act.turn + (POWERS.later[act.style] ?? POWERS.after);
+  draw.powers().forEach((swell, index) => {
+    const start = from + index * POWERS.next;
+    draw.place((now) =>
+      swell(
+        stopsAt(POWER_EASE(span(now, start, start + POWERS.each)), [
+          [0, 1],
+          [0.4, POWER_SIZE],
+          [1, 1],
+        ]),
+      ),
+    );
+  });
 }
 
 /** The card's place stands empty under its copy, which alone says which face it is on. */
@@ -256,34 +330,34 @@ function changeCard(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }
           );
       });
     } else {
-      // Turning over: the old face narrows to its edge, the new one opens from it.
+      // Turning over: the old face narrows to its edge, lifted, and the new one opens from it and settles.
       showOld &&= t < up - start;
-      const across = stopsAt(t, [
-        [0, 1],
-        [up - start, 0.03],
-      ]);
-      old.setScale(across, 1).setPosition(
-        rest.x,
-        rest.y -
-          stopsAt(t, [
-            [0, 0],
-            [up - start, 14],
-          ]),
-      );
+      const shut = CLOSE(clampedProgress(t, up - start));
+      old.setScale(lerp(1, 0.02, shut), lerp(1, 1.1, shut)).setPosition(rest.x, rest.y - 14 * shut);
       showNext &&= t >= up - start;
-      const open = stopsAt(t, [
-        [up - start, 0.03],
-        [up - start + 250, 1.06],
-        [end - start, 1],
-      ]);
-      next.setScale(open, open > 1 ? open : 1).setPosition(
-        rest.x,
-        rest.y -
-          stopsAt(t, [
-            [up - start, 14],
-            [end - start, 0],
+      const open = RISE(span(t, up - start, end - start));
+      next
+        .setScale(
+          stopsAt(open, [
+            [0, 0.02],
+            [0.6, 1.06],
+            [1, 1],
           ]),
-      );
+          stopsAt(open, [
+            [0, 1.1],
+            [0.6, 1.06],
+            [1, 1],
+          ]),
+        )
+        .setPosition(
+          rest.x,
+          rest.y -
+            stopsAt(open, [
+              [0, 14],
+              [0.6, 14],
+              [1, 0],
+            ]),
+        );
     }
     old.setVisible(showOld);
     next.setVisible(showNext);
@@ -328,17 +402,25 @@ function turn(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "turn" }>): vo
   draw.place((now) => {
     const on = now >= act.start && now < act.end;
     slot.setVisible(on);
-    const half = span(now, act.start, act.turn);
-    old.setVisible(on && now < act.turn).setScale(lerp(1, 0.03, half), lerp(1, 1.12, half));
-    const s = stopsAt(now - act.turn, [
-      [0, 0],
-      [140, 1],
-      [210, 1.2],
-      [320, 1],
-    ]);
+    const shut = CLOSE(span(now, act.start, act.turn));
+    old.setVisible(on && now < act.turn).setScale(lerp(1, 0.02, shut), lerp(1, 1.12, shut));
+    const open = RISE(span(now, act.turn, act.end));
     next
       .setVisible(on && now >= act.turn)
-      .setScale(Math.max(0.03, s), now < act.turn + 140 ? 1.12 : Math.max(1, s))
+      .setScale(
+        stopsAt(open, [
+          [0, 0.02],
+          [0.5, 1.35],
+          [0.7, 1.35],
+          [1, 1],
+        ]),
+        stopsAt(open, [
+          [0, 1.12],
+          [0.5, 1.35],
+          [0.7, 1.35],
+          [1, 1],
+        ]),
+      )
       .setPosition(rest.x, rest.y);
   });
 }
@@ -373,42 +455,56 @@ function travel(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "travel" }>)
   const slot =
     act.to.kind === "card" && act.to.id === act.card && goal ? draw.slot(act.card, goal).setVisible(false) : null;
   const card = draw.card(act.card, size, look);
+  // A card turning over wears the other side until its edge is to the eye.
+  const under: CardLook = act.face === "front" ? "back" : act.from.kind === "card" ? "before" : "after";
+  const first = act.flip ? draw.card(act.card, size, under) : null;
   const small = (rect: Rect): number => Math.max(96 * 0.8, Math.min(rect.height, size.height)) / size.height;
-  const rise = act.start + (act.land - act.start) * 0.25;
-  const leave = act.land - (act.land - act.start) * 0.3;
+  const rise = act.off + (act.land - act.off) * 0.3;
+  const leave = act.off + (act.land - act.off) * 0.74;
+  // A card let go onto the table before its own turn comes is not in its place yet.
+  const emptyFrom = Math.min(act.tableAt, act.start);
+  // It lands, and the card or deck it lies on gives a little; the copy that flew is gone.
+  const resting = goal && isCard(goal) ? draw.card(act.card, goal, look === "back" ? "back" : "after") : null;
   draw.place((now) => {
-    slot?.setVisible(now >= act.start && now < act.land);
+    if (resting && goal) bumpResting(resting, goal, now - act.land);
+    slot?.setVisible(now >= emptyFrom && now < act.land);
     gone?.setVisible(now >= act.start && now < Math.min(act.tableAt, act.land));
     let p: Point;
     let s: number;
     if (!act.held) {
-      const go = easeBoth(span(now, act.start, act.land));
+      const go = STRAIGHT(span(now, act.off, act.land));
       const a = centerOf(from);
       const b = centerOf(to);
-      p = { x: lerp(a.x, b.x, go), y: lerp(a.y, b.y, go) - Math.sin(Math.PI * go) * from.height * 0.35 };
+      p = { x: lerp(a.x, b.x, go), y: lerp(a.y, b.y, go) };
       s = lerp(1, small(to), go);
     } else if (now < leave) {
-      const up = easeBoth(span(now, act.start, rise));
+      const up = RISE(span(now, act.off, rise));
       const a = centerOf(from);
       const b = centerOf(big);
       p = { x: lerp(a.x, b.x, up), y: lerp(a.y, b.y, up) };
       s = lerp(small(from), 1, up);
     } else {
-      const down = easeBoth(span(now, leave, act.land));
+      const down = DROP(span(now, leave, act.land));
       const a = centerOf(big);
       const b = centerOf(to);
       p = { x: lerp(a.x, b.x, down), y: lerp(a.y, b.y, down) };
       s = lerp(1, small(to), down);
     }
-    // It lands, gives a little, and the table's own card takes over.
-    const bump = stopsAt(now - act.land, [
-      [0, 1],
-      [90, 1.12],
-      [260, 1],
-    ]);
-    card.setPosition(p.x, p.y).setScale(s * bump);
-    card.setVisible(now >= act.start && now < Math.min(act.end, act.land + 260));
-    card.setAlpha(1 - span(now, act.land + 120, act.land + 260));
+    // With no card to give (a tile), the copy gives instead and fades into it.
+    const bump = resting ? 1 : stopsAt(now - act.land, LANDING_BUMP);
+    const on = now >= act.off && now < Math.min(act.end, resting ? act.land : act.land + 260);
+    const alpha = resting ? 1 : 1 - span(now, act.land + 120, act.land + 260);
+    const turned = !act.flip || now >= act.flip.at;
+    const across = act.flip ? lerp(0.03, 1, clampedProgress(Math.abs(now - act.flip.at), act.flip.half)) : 1;
+    for (const [face, up] of [
+      [card, turned],
+      [first, !turned],
+    ] as const)
+      face
+        ?.setPosition(p.x, p.y)
+        .setScale(s * bump * across, s * bump)
+        .setVisible(on && up)
+        .setAlpha(alpha);
   });
   if (act.word) stampWord(draw, t(WORDS[act.word.word]), act.word.tint, centerOf(to), act.word.at);
 }
@@ -494,22 +590,35 @@ function rings(draw: SpecialDraw, rect: Rect, at: number, tint: number, heavy: b
   });
 }
 
-/** The cards near a heavy landing hop. */
+const EASE_OUT = cubicBezier(0, 0, 0.58, 1);
+const JOLT_MS = 300;
+const JOLT_DEGREES = 1.6;
+
+/** Every card on the table hops, the near ones first. */
 function jump(draw: SpecialDraw, but: InstanceId, from: Point, at: number): void {
-  for (const { id, rect } of draw.near(from, but)) {
-    const slot = draw.slot(id, rect).setVisible(false);
-    const card = draw.card(id, rect, "after");
+  for (const { id, rect, inHand } of draw.near(from, but)) {
+    const slot = inHand ? null : draw.slot(id, rect).setVisible(false);
+    const card = inHand ? null : draw.card(id, rect, "after").setScale(toSize(rect));
     const rest = centerOf(rect);
-    const start = at + Math.hypot(rest.x - from.x, rest.y - from.y) * 0.35;
+    const { high, wait } = jolt(Math.hypot(rest.x - from.x, rest.y - from.y), draw.phone);
+    const start = at + wait;
+    let lifted = false;
     draw.place((now) => {
-      const p = (now - start) / 300;
-      const on = p > 0 && p < 1;
-      slot.setVisible(on);
-      const up = Math.sin(Math.PI * clampedProgress(now - start, 300));
+      const on = now > start && now < start + JOLT_MS;
+      slot?.setVisible(on);
+      const up = stopsAt(EASE_OUT(span(now, start, start + JOLT_MS)), [
+        [0, 0],
+        [0.35, 1],
+        [1, 0],
+      ]);
+      const turn = up * (rest.x > from.x ? JOLT_DEGREES : -JOLT_DEGREES);
+      // Only while it hops, and once more to set it down: otherwise the hand is closing's to move.
+      if (on || lifted) inHand?.(up * high, turn);
+      lifted = on;
       card
-        .setVisible(on)
-        .setPosition(rest.x, rest.y - up * 14)
-        .setAngle(up * (rest.x > from.x ? 2 : -2));
+        ?.setVisible(on)
+        .setPosition(rest.x, rest.y - up * high)
+        .setAngle(turn);
     });
   }
 }
@@ -537,26 +646,39 @@ function washTexture(scene: Phaser.Scene, tint: number, solid: "middle" | "rim")
   return key;
 }
 
+const GLOW = { from: 260, to: 1140 };
 /** A form card's color flies to the hero and bursts over them. */
 function glow(draw: SpecialDraw, act: Extract<SpecialAct, { kind: "form" }>, hero: Rect): void {
   const source = draw.rect({ kind: "card", id: act.source! }) ?? hero;
   const from = centerOf(source);
   const to = centerOf(hero);
-  const size = hero.height * 1.6;
+  const size = hero.height * 2.4;
   const light = draw.add(
     draw.scene.add.image(from.x, from.y, washTexture(draw.scene, act.tint, "middle")).setDepth(915),
   );
   draw.place((now) => {
-    const p = span(now, act.start, act.end);
-    const go = easeBoth(clampedProgress(p, 0.6));
+    const p = span(now, act.start + GLOW.from, act.start + GLOW.to);
+    const left = stopsAt(p, [
+      [0, 1],
+      [0.4, 0.4],
+      [0.65, 0],
+    ]);
+    const wide =
+      size *
+      stopsAt(p, [
+        [0, 0.05],
+        [0.4, 0.3],
+        [0.65, 0.9],
+        [1, 1.5],
+      ]);
     light
-      .setVisible(now >= act.start && now < act.end)
-      .setPosition(lerp(from.x, to.x, go), lerp(from.y, to.y, go))
-      .setDisplaySize(size * lerp(0.15, 1.4, p), size * lerp(0.15, 1.4, p))
+      .setVisible(now >= act.start + GLOW.from && now < act.start + GLOW.to)
+      .setPosition(lerp(to.x, from.x, left), lerp(to.y, from.y, left))
+      .setDisplaySize(wide, wide)
       .setAlpha(
         stopsAt(p, [
           [0, 0],
-          [0.2, 0.95],
+          [0.4, 0.95],
           [0.65, 0.9],
           [1, 0],
         ]),

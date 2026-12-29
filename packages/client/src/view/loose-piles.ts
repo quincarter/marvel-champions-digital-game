@@ -39,8 +39,20 @@ export function loosePileSlots(rect: Rect, count: number): readonly Rect[] {
   }));
 }
 
-/** The piles one over another at the width given, whatever their shape: on a phone the count has to be read. */
+const LEAST_STACKED = 24;
+const LEAST_ABREAST = 20;
+
+/**
+ * The piles one over another, or side by side in a wide place, each filling its share whatever its shape: on a phone
+ * the count has to be read.
+ */
 export function stackedPileSlots(rect: Rect, count: number): readonly Rect[] {
+  // Under this a pile on another is too low to read its count.
+  const low = (rect.height - 4 * (count - 1)) / Math.max(1, count) < LEAST_STACKED;
+  if (rect.width > rect.height * 1.5 || (low && rect.width >= count * LEAST_ABREAST)) {
+    const width = (rect.width - 4 * (count - 1)) / Math.max(1, count);
+    return Array.from({ length: count }, (_unused, i) => ({ ...rect, x: rect.x + i * (width + 4), width }));
+  }
   const height = (rect.height - 4 * (count - 1)) / Math.max(1, count);
   return Array.from({ length: count }, (_unused, i) => ({ ...rect, y: rect.y + i * (height + 4), height }));
 }
@@ -65,6 +77,8 @@ export interface EncounterPile {
   /** The title of the fan a tap opens; absent, the tap opens the top card. */
   readonly pileTitle?: string;
   readonly areaName?: string;
+  /** A scenario deck's own name, for a card to come out of its box. */
+  readonly deck?: string;
 }
 
 /** Every pile on the villain's side, in the order the table shows them. */
@@ -78,6 +92,7 @@ export function encounterPilesOf(
     const short = deck.name.trim().split(/\s+/).at(-1) ?? deck.name;
     const drawPile: EncounterPile = {
       kind: "scenarioDeck",
+      deck: deck.name,
       name: t("board.pile.scenarioDeck", { name: short.toUpperCase() }),
       count: deck.deckCount,
       art: CARD_BACKS.encounter,
@@ -141,4 +156,18 @@ export function encounterPilesOf(
         ]
       : []),
   ];
+}
+
+/** How tall a key's glyph is over a pile, and what it keeps clear at a count in the middle, with "low" under it. */
+export const PILE_HINT = 14;
+const HINT_CLEAR = { count: 22, low: 33 } as const;
+
+/**
+ * Where a key's glyph lies on a pile, from its top: the middle, unless the count stands there (`foot` 0, as a painter
+ * says it); then under the count, or over it where "low" takes that room.
+ */
+export function hintTop(box: Pick<Rect, "height">, foot: number | null, runsOut = false): number {
+  if (foot !== 0) return box.height * 0.5;
+  const under = box.height - PILE_HINT - 4;
+  return under >= box.height / 2 + (runsOut ? HINT_CLEAR.low : HINT_CLEAR.count) ? under : 2;
 }

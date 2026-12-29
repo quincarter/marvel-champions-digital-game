@@ -131,6 +131,7 @@ import {
 import { readyEntries } from "../../view/pending-targets.js";
 import { seatIdentityName } from "../../view/names.js";
 import { cardName } from "../../view/names-shown.js";
+import type { IllegalReason } from "../../view/highlights.js";
 import { thwartStatOptions, type ThwartStatOption } from "../../view/thwart-stat-choice.js";
 import {
   allianceHelpersOf,
@@ -203,6 +204,8 @@ export interface BoardControllerHost {
   smallScreen(): boolean;
   redraw(): void;
   inspect(id: InstanceId): void;
+  /** A press on a hand card the engine says cannot be played, with its reason. */
+  refused?(instanceId: InstanceId, reason: IllegalReason): void;
   /**
    * Asks "End your turn? You can still: …" (Settings ▸ "Confirm before ending turn",
    * `view/end-turn-confirm.ts`), and calls `onConfirm` only if the player says End turn.
@@ -1150,8 +1153,38 @@ export class BoardController {
     if (this.#readOnly || this.#selection.kind !== "choosingSource") return;
     const source = this.#selection.sources.find((candidate) => candidate.instanceId === id);
     if (!source) return;
+    const { power, target } = this.#selection;
     this.#selection = { kind: "idle" };
+    if (target !== undefined) {
+      void this.commitDrag(id, power, target);
+      return;
+    }
     this.#aim(source.entry, basicKindOf(source.entry));
+  }
+
+  /** The characters who can go at `target` with this power now, by the engine's own list. */
+  #strikersAt(target: InstanceId, power: PowerKind): readonly PowerSource[] {
+    if (this.#readOnly || this.#selection.kind !== "idle" || !this.#turnActions()) return [];
+    if (!this.#guideGate.allowsAction(power)) return [];
+    return this.powerSourcesFor(power).filter(({ entry }) => entry.targets.includes(target));
+  }
+
+  /** The basic power that can go at this card now, for the button on its Inspect sheet; null when none can. */
+  strikeAt(target: InstanceId): PowerKind | null {
+    return (["attack", "thwart"] as const).find((power) => this.#strikersAt(target, power).length > 0) ?? null;
+  }
+
+  /** "Attack it" / "Thwart it": straight at the card, after asking who goes when more than one character could. */
+  strike(target: InstanceId): void {
+    const power = this.strikeAt(target);
+    if (!power) return;
+    const sources = this.#strikersAt(target, power);
+    if (sources.length > 1) {
+      this.#selection = { kind: "choosingSource", power, sources, target };
+      this.#host.redraw();
+      return;
+    }
+    void this.commitDrag(sources[0]!.instanceId, power, target);
   }
 
   /** The "Which form?" bar's answer: that destination form's `changeForm`, dispatched straight away (it needs no target). */
@@ -1518,7 +1551,11 @@ export class BoardController {
           (candidate) => candidate.action.kind === "playCard" && candidate.action.instanceId === instanceId,
         )
       : undefined;
-    if (!entry) return;
+    if (!entry) {
+      const reason = this.#host.marks()?.unplayable.get(instanceId);
+      if (reason) this.#host.refused?.(instanceId, reason);
+      return;
+    }
     // An event with several usable Action abilities: which one is asked first, before any payment (RRG "Event", p. 18).
     const choice = this.#abilityOptionsFor(entry);
     if (choice.length > 1) {

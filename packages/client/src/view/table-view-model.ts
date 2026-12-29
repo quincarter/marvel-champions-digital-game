@@ -9,8 +9,20 @@ import { languageNow, t } from "../i18n/translate.js";
 import type { Settings } from "../settings.js";
 import type { RoomState } from "../live/room-state.js";
 import { inRoomGame } from "./whose-turn.js";
-import { DEFAULT_TABLE_LAYOUT_ID, TABLE_LAYOUTS, tableLayoutAbsent, tableLayoutShown } from "../table-layouts/index.js";
+import {
+  DEFAULT_TABLE_LAYOUT_ID,
+  TABLE_LAYOUTS,
+  tableLayoutAbsent,
+  tableLayoutShown,
+  tableLayoutEntry,
+} from "../table-layouts/index.js";
 import type { LayoutShape, TableLayoutEntry } from "../table-layouts/table-layout.js";
+
+/** Whether the chosen layout lays the minions as the player picks: elsewhere the Minions setting does nothing. */
+export const minionLayoutOffered = (
+  saved: string | null,
+  layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
+): boolean => tableLayoutEntry(saved, layouts).minionLayouts === true;
 
 /**
  * Whether there is a choice of layouts: the button, the Pause row, the Settings section and the shortcut ask only this.
@@ -37,6 +49,7 @@ export interface LayoutChoice {
   readonly name: string;
   readonly about: string;
   readonly picture: readonly LayoutShape[];
+  readonly pictures?: TableLayoutEntry["pictures"];
   readonly selected: boolean;
 }
 
@@ -46,11 +59,12 @@ export function layoutChoicesOf(
   language: CardLanguage = languageNow(),
 ): readonly LayoutChoice[] {
   const inUse = tableLayoutShown(settings.tableLayout, layouts);
-  return layouts.map(({ id, name, about, picture }) => ({
+  return layouts.map(({ id, name, about, picture, pictures }) => ({
     id,
     name: name[language],
     about: about[language],
     picture,
+    ...(pictures ? { pictures } : {}),
     selected: id === inUse,
   }));
 }

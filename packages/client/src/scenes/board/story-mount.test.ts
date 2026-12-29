@@ -8,23 +8,63 @@ const mocks = vi.hoisted(() => ({
   logMarks: vi.fn(() => [0]),
   strip: vi.fn(() => ({ rects: [], parts: [], strip: true, pop: () => {} })),
   bubble: vi.fn((): unknown => null),
+  face: vi.fn(() => ({ rects: [], parts: [], pop: () => {} })),
+  side: null as null | "hero" | "villain",
+  remark: null as null | { id: string },
+  dismiss: vi.fn(),
+  sound: vi.fn(),
+  loose: true,
 }));
 
 vi.mock("../../session.js", () => ({
-  appSession: () => ({ store: { state: mocks.state }, settings: mocks.settings, guidedRun: null }),
+  appSession: () => ({
+    store: { state: mocks.state },
+    settings: mocks.settings,
+    guidedRun: null,
+    music: { playAnimationSound: mocks.sound },
+  }),
 }));
 vi.mock("../../campaign/battle/index.js", () => ({ battleStoryFor: () => Array.from({ length: mocks.stories }) }));
 vi.mock("../../platform/banter-memory.js", () => ({ banterMemory: () => undefined }));
 vi.mock("../../content/game-deps.js", () => ({ gameDeps: () => ({}) }));
-vi.mock("../../ui/story-bubble.js", () => ({ drawStoryStrip: mocks.strip, drawStoryBubble: mocks.bubble }));
+vi.mock("../../view/battle-reactions-model.js", () => ({
+  Reactions: class {
+    busy = false;
+    elapsed = 0;
+    place = { shapeOn: () => null, spotOn: () => null, decide() {}, keep() {}, forget() {} };
+    lineFor = () => mocks.remark;
+    dismiss = mocks.dismiss;
+    observe() {}
+    tick() {}
+  },
+}));
+vi.mock("../../ui/story-bubble.js", () => ({
+  drawStoryStrip: mocks.strip,
+  drawStoryBubble: mocks.bubble,
+  drawFaceBubble: mocks.face,
+}));
 vi.mock("../../view/battle-story-model.js", () => ({
   storyLogOf: () => ({}),
   storyUnread: () => true,
+  talkSideOf: () => mocks.side,
   logMarks: mocks.logMarks,
   beatsTold: () => [{ id: "opening", at: 0, beat: { on: { kind: mocks.on } } }],
   wordBeat: () => ({ id: "opening", speaker: null, text: "A line.", note: null, meaning: null }),
   wordingLanguage: () => "en",
 }));
+
+vi.mock("../../table-layouts/board-layout.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../table-layouts/board-layout.js")>();
+  return {
+    ...real,
+    boardLayout: (...args: Parameters<typeof real.boardLayout>) => ({
+      ...real.boardLayout(...args),
+      looseCards: mocks.loose,
+    }),
+  };
+});
+
+import type { Rect } from "../../view/layout.js";
 
 const { BoardStoryMount } = await import("./story-mount.js");
 
@@ -36,6 +76,8 @@ const table = (barWidth: number | null) => ({
   handRect: phone,
   playAreaRect: null,
   logRect: barWidth === null ? null : { x: 0, y: 40, width: barWidth, height: 24 },
+  talk: null as Rect | null,
+  barRect: null as Rect | null,
   keepClear: [],
   cards: () => [],
   covered: () => false,
@@ -60,6 +102,51 @@ beforeEach(() => {
   mocks.stories = 1;
   mocks.logMarks.mockClear();
   mocks.strip.mockClear();
+  mocks.face.mockClear();
+  mocks.dismiss.mockClear();
+  mocks.remark = null;
+  mocks.side = null;
+  mocks.sound.mockClear();
+  mocks.loose = true;
+  mocks.settings.reducedMotion = false;
+});
+
+describe("a remark over the faces opening", () => {
+  const talk = { x: 0, y: 40, width: 375, height: 60 };
+  const drawn = (times = 1) => {
+    const { mount } = mounted();
+    mocks.remark = { id: "reaction:1" };
+    mocks.side = "hero";
+    for (let i = 0; i < times; i++) mount.draw({ ...table(null), talk });
+    return mount;
+  };
+
+  test("is heard once, not on a redraw", () => {
+    drawn(3);
+    expect(mocks.sound.mock.calls).toEqual([["bubble-pop"]]);
+  });
+
+  test("is heard again when it is taken back and told again", () => {
+    const mount = drawn();
+    const remark = mocks.remark;
+    mocks.remark = null;
+    mount.draw(table(null));
+    mocks.remark = remark;
+    mount.draw({ ...table(null), talk });
+    expect(mocks.sound).toHaveBeenCalledTimes(2);
+  });
+
+  test("is silent under reduced motion", () => {
+    mocks.settings.reducedMotion = true;
+    drawn();
+    expect(mocks.sound).not.toHaveBeenCalled();
+  });
+
+  test("is silent on Classic", () => {
+    mocks.loose = false;
+    drawn();
+    expect(mocks.sound).not.toHaveBeenCalled();
+  });
 });
 
 describe("the board's story mount", () => {
@@ -94,6 +181,31 @@ describe("the board's story mount", () => {
     expect(later.takeOpening()).toBeNull();
     expect(later.wantsSpot).toBe(true);
     mocks.on = "opening";
+  });
+
+  test("a remark with no log line to stand in is said over the face, else across the title bar, else not at all", () => {
+    const { mount } = mounted();
+    mocks.stories = 0;
+    mocks.remark = { id: "reaction:1", speaker: null, face: null, note: null } as never;
+    const spot = { x: 130, y: 60, width: 230, height: 90 };
+    const bar = { x: 40, y: 0, width: 250, height: 30 };
+    const narrow = { ...table(90), talk: spot, barRect: bar };
+
+    mocks.side = "villain";
+    mount.draw(narrow);
+    expect(mount.remarkOnBar(spot), "over the face the bar stays free").toBe(false);
+    expect(mount.remarkOnBar(null)).toBe(true);
+    expect(mocks.face).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ spot, side: "villain" }));
+    // A teammate has no face here.
+    mocks.side = null;
+    mount.draw(narrow);
+    expect(mount.remarkOnBar(spot)).toBe(true);
+    expect(mocks.face).toHaveBeenCalledTimes(1);
+    expect(mocks.strip).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ rect: bar }));
+    expect(mocks.strip.mock.lastCall, "it takes no press").not.toHaveProperty("1.onOpen");
+    expect(mocks.dismiss).not.toHaveBeenCalled();
+    mount.draw({ ...narrow, barRect: null });
+    expect(mocks.dismiss).toHaveBeenCalledTimes(1);
   });
 
   test("a battle with no story never has its log read", () => {

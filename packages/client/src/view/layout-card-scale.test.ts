@@ -180,6 +180,12 @@ describe("card scale layout", () => {
     }
   });
 
+  test("a remark's place over the faces scrolls with them", () => {
+    const layout = all.find((each) => each.layout.maxScroll > 0)!.layout;
+    const talk = { x: 10, y: 60, width: 200, height: 40 };
+    expect(scrollLayout({ ...layout, talk }, 40).talk).toEqual({ ...talk, y: 20 });
+  });
+
   test("the pinned chrome, hand and action bar stay in the viewport and clear of the table window", () => {
     for (const { label, layout } of all) {
       for (const name of ["chrome", "tabs", "hand", "actionBar"] as const) {

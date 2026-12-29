@@ -17,10 +17,10 @@ import { clipToViewport } from "../../ui/scroll-clip.js";
 import { onTap } from "../../ui/tap.js";
 import { cssOf, skin, textStyle } from "../../ui/theme.js";
 import { fitText } from "../../ui/widgets.js";
-import { edgeTag, stripPlacement, type EdgeTally, type StripDrawn, type StripItem } from "../../view/card-strip.js";
+import { idsPastEdge, stripPlacement, type StripDrawn, type StripItem } from "../../view/card-strip.js";
 import type { HandScroll } from "../../view/hand-scroll.js";
 import type { Rect } from "../../view/layout.js";
-import { cardsOutOfView, type PlayAreaScroll, type ReadyOutOfView } from "../../view/play-area-row.js";
+import type { PlayAreaScroll, ReadyOutOfView } from "../../view/play-area-row.js";
 import type { BoardDrawContext } from "./context.js";
 import { focusKey } from "./selection.js";
 
@@ -53,16 +53,6 @@ export interface ChevronOptions {
     readonly at: (scrollX: number) => ReadyOutOfView;
     /** What the edge's tab now reads ("4 ready", or "4" with no room for the word), or null when it shows none. */
     readonly drawn: (side: "left" | "right", text: string | null) => void;
-  };
-  /**
-   * As `ready`, but each edge's tab also says how many cards are out of sight that way: the total over the chevron and
-   * "3 ready" under it. Which cards are ready, in row order. With the `fade` look only; used instead of `ready`.
-   * For a row of stacks, `ready` is how many of each are, and `cards` how many each holds.
-   */
-  readonly outOfSight?: {
-    readonly ready: readonly (boolean | number)[];
-    readonly cards?: readonly number[];
-    readonly drawn?: (side: "left" | "right", text: string | null) => void;
   };
 }
 
@@ -100,14 +90,13 @@ export function openCardStrip(ctx: BoardDrawContext, scroll: PlayAreaScroll, sur
       const selection = ctx.controller.selection;
       // Only a row past its window moves to bring the focused card into view.
       const past = items.some(({ slot }) => slot.x + slot.width > window.x + window.width);
-      const moved = past ? items.flatMap((item) => [item.id, ...(item.under ?? [])]) : [];
+      const moved = past ? items.map((item) => item.id) : [];
       scroll.settle(
         window,
         items.map((item) => item.id),
         items.map((item) => item.slot),
         ctx.focusedAmong(moved),
         selection.kind === "targeting" ? selection.action.targets : null,
-        items.flatMap((item) => item.under ?? []),
       );
     },
     draw(items, paint, options) {
@@ -160,7 +149,7 @@ export function openCardStrip(ctx: BoardDrawContext, scroll: PlayAreaScroll, sur
       setMask(container, mask, "world");
 
       // The hover spots and picture rects the cards added beside their own move with the row too.
-      const own = new Set(items.flatMap((item) => [item.id, ...(item.under ?? [])]));
+      const own = new Set(items.map((item) => item.id));
       const spots = [...ctx.frame.hitRects].filter(([id]) => !hitBefore.has(id) && !own.has(id));
       const sizes = [...own, ...spots.map(([id]) => id)].flatMap((id) => {
         const size = ctx.frame.hoverSizeRects.get(id);
@@ -190,8 +179,7 @@ export function openCardStrip(ctx: BoardDrawContext, scroll: PlayAreaScroll, sur
         clipToViewport([container], clip);
       };
       place(drawnAt);
-      const slots = items.map((item) => item.slot);
-      const hint = drawChevrons(ctx, row, area, slots, drawnAt, options.chevrons);
+      const hint = drawChevrons(ctx, row, area, items, drawnAt, options.chevrons);
       row.attach((scrollX) => {
         container.setX(drawnAt - scrollX);
         place(scrollX);
@@ -220,19 +208,10 @@ function drawChevrons(
   ctx: BoardDrawContext,
   row: HandScroll,
   area: Rect,
-  slots: readonly Rect[],
+  items: readonly StripItem[],
   scrollX: number,
-  { key, look, height = area.height, ready, outOfSight }: ChevronOptions,
+  { key, look, height = area.height, ready }: ChevronOptions,
 ): (scrollX: number) => void {
-  const talliesAt: ((at: number) => { readonly left: EdgeTally; readonly right: EdgeTally }) | null = outOfSight
-    ? (at) => cardsOutOfView(area, slots, outOfSight.ready, at, outOfSight.cards)
-    : ready
-      ? (at) => {
-          const counts = ready.at(at);
-          return { left: { ready: counts.left }, right: { ready: counts.right } };
-        }
-      : null;
-  const drawnTag = outOfSight ? outOfSight.drawn : ready?.drawn;
   const { scene } = ctx;
   const band = 28;
   const solid = look === "solid";
@@ -258,7 +237,7 @@ function drawChevrons(
     const x = direction < 0 ? area.x : area.x + area.width - band;
     const chevron = scene.add.text(x + band / 2, middle, direction < 0 ? "‹" : "›", style).setOrigin(0.5);
     const count =
-      talliesAt === null
+      ready === undefined
         ? null
         : scene.add.text(x + band / 2, countY, "", onTab(stacked ? countSize : 14)).setOrigin(0.5);
     const word =
@@ -281,42 +260,45 @@ function drawChevrons(
     // (`drawHandScrollHint`).
     const steps = 6;
     const step = band / steps;
-    const tallies = talliesAt?.(at) ?? null;
+    const counts = ready?.at(at) ?? null;
     for (const { direction, x, chevron, zone, count, word } of edges) {
       const shown = direction < 0 ? at > 0.5 : at < row.maxScroll - 0.5;
       const side = direction < 0 ? "left" : "right";
-      const tally = shown && count && tallies ? tallies[side] : null;
-      const tagged = tally !== null && (tally.cards ?? tally.ready) > 0;
+      const out = shown && count && counts ? counts[side] : 0;
+      const tagged = out > 0;
       // Beside the arrow, the number's text carries the arrow itself.
       chevron.setVisible(shown && (stacked || !tagged));
       if (zone.input) zone.input.enabled = shown;
       count?.setVisible(tagged);
-      const counted = tagged ? `${tally.ready}/${tally.cards ?? ""}` : "";
+      const counted = tagged ? String(out) : "";
       if (counted !== shownCounts[side]) {
         chevron.setColor(cssOf(tagged ? surface.paper.hex : arrowColor));
         if (tagged) {
           // Rotated, the word's width runs down the band. Whole or not at all: where it is longer than the room under
           // the chevron ("preparadas" on a phone), the number says it alone rather than "3 prepar…".
           let fits = false;
-          if (word && tally.ready > 0) {
-            const key_ = tally.cards === undefined ? "board.playArea.ready" : "board.strip.ready";
-            word.setText(tPlural(key_, tally.ready, { count: tally.ready })).setFontSize(typeRole.label.size);
+          if (word) {
+            word.setText(tPlural("board.playArea.ready", out, { count: out })).setFontSize(typeRole.label.size);
             fits = word.width <= wordRoom;
           }
-          const tag = edgeTag(tally, fits)!;
-          wordShows[side] = tag.word;
-          count?.setText(stacked ? tag.number : direction < 0 ? `‹${tag.number}` : `${tag.number}›`);
-          // A total beside a ready count ("3/12") is wider than the tab: it steps down to fit.
-          if (count && (!stacked || tally.cards !== undefined))
-            fitText(count.setFontSize(stacked ? countSize : 14), band - 4, stacked ? countSize : 14);
+          wordShows[side] = fits;
+          count?.setText(stacked ? counted : direction < 0 ? `‹${counted}` : `${counted}›`);
+          if (count && !stacked) fitText(count.setFontSize(14), band - 4, 14);
         }
       }
       shownCounts[side] = counted;
       const wordShown = word !== null && tagged && wordShows[side];
       word?.setVisible(wordShown);
       const said = tagged && count ? (stacked ? count.text : count.text.replace(/[‹›]/, "")) : null;
-      drawnTag?.(side, said === null ? null : wordShown ? `${said} ${word.text}` : said);
-      if (!shown) continue;
+      ready?.drawn(side, said === null ? null : wordShown ? `${said} ${word.text}` : said);
+      if (!shown) {
+        ctx.frame.rowEdges.delete(`${key}:${direction}`);
+        continue;
+      }
+      ctx.frame.rowEdges.set(`${key}:${direction}`, {
+        rect: { x, y: area.y, width: band, height },
+        ids: idsPastEdge(items, area, at, direction),
+      });
       // Solid, so the arrow reads over any card picture.
       if (solid) g.fillStyle(surface.ink.hex, 0.85).fillRect(x, area.y, band, height);
       else

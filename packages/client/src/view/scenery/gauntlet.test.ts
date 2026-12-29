@@ -89,4 +89,12 @@ describe("the Stones' names", () => {
       "Time Stone",
     ]);
   }, 60_000);
+
+  it("leaves a Stone dark while it is still in the air", async () => {
+    const codes = STONES.map((stone) => stone.cardId);
+    const all = putStones(await battle("afterIssue2"), codes);
+    const flying = find(all, codes[0]!).instanceId;
+    expect(litStones(gauntletView(all, new Set([flying])))).toEqual(codes.slice(1));
+    expect(litStones(gauntletView(all))).toEqual(codes);
+  }, 120_000);
 });

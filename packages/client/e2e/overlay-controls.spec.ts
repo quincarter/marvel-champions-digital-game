@@ -119,7 +119,8 @@ async function flipRows(page: Page, phone: boolean, scene: string, keyOf: (id: s
   for (const id of ["reduced-motion", "large-card-text", "confirm-end-turn", "same-name-conflict"]) {
     // A row's rect keeps its scrolled position under the phone's footer buttons; only a row clear of them is a target.
     // Card size sits above the toggles on the phone's sheet, so a row just under the fold is scrolled up into view.
-    const clear = (r: Rect | null): boolean => r !== null && r.y + r.height / 2 <= size.height - 150;
+    const foot = (await stopOf(page, scene, "resume"))?.y ?? size.height - 150;
+    const clear = (r: Rect | null): boolean => r !== null && r.y + r.height / 2 <= foot - 12;
     let rect = await stopOf(page, scene, keyOf(id));
     for (let i = 0; i < 3 && rect && !clear(rect); i++) {
       if (phone) await touchSwipe(page, 60, size.height - 200, size.height - 330);

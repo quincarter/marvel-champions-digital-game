@@ -25,6 +25,7 @@ import {
   VILLAIN_OPEN_DOCK,
   VILLAIN_SHORT_DOCK,
   VILLAIN_SHORT_TABLE_DOCK,
+  askingDockHeight,
 } from "./loose-villain-panel-layout.js";
 import { playSheetAnswering } from "./play-sheet.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
@@ -106,17 +107,54 @@ export const isLowDock = (size: Size): boolean =>
 const shortDockHeight = (viewport: Rect): number =>
   !isLowDock(viewport) ? VILLAIN_SHORT_DOCK : isPhoneSize(viewport) ? VILLAIN_LOW_DOCK : VILLAIN_SHORT_TABLE_DOCK;
 
-const tallDockHeight = (viewport: Rect): number => Math.min(540, Math.max(400, viewport.height * 0.45));
+/** An upright phone keeps both faces, the schemes and a row of enemies in sight over it. */
+export const tallDockHeight = (viewport: Rect): number =>
+  Math.min(540, Math.max(viewport.width < 600 ? 300 : 400, viewport.height * 0.45));
 
 /** The `grow` that opens the short dock to read what it cut, with the table still whole above it. */
-export const openDockGrow = (viewport: Rect): number =>
-  (openDockHeight(viewport) - shortDockHeight(viewport)) / (tallDockHeight(viewport) - shortDockHeight(viewport));
+export const openDockGrow = (viewport: Rect): number => dockGrowFor(viewport, openDockHeight(viewport));
 
-/** Less on a shorter tablet: any more and its villain mat has no room to show the scheme as a card. */
+/** The `grow` that gives the short dock `height`, as far as its tallest. */
+export const dockGrowFor = (viewport: Rect, height: number): number => {
+  const low = shortDockHeight(viewport);
+  return Math.min(1, Math.max(0, (height - low) / (tallDockHeight(viewport) - low)));
+};
+
+/** The height the dock along the foot holds on loose cards, for the screen and the step of the phase it was found on. */
+export interface HeldDock {
+  readonly width: number;
+  readonly height: number;
+  readonly step: number;
+  readonly dock: number;
+}
+
+/** An upright phone: its dock is laid out for the usual two answers, and "All details" opens it to its tallest. */
+const isNarrowUpright = (viewport: Rect): boolean => viewport.width < viewport.height && viewport.width < 600;
+
+/**
+ * The dock the table keeps room for, so it keeps still through a step: the usual size of this screen, or what the step
+ * has needed (`needs`, a height), kept until the next step or another screen size.
+ */
+export const heldDockHeight = (viewport: Rect, held: HeldDock | null, step: number, needs: number): HeldDock => {
+  const { width, height } = viewport;
+  const kept = held && held.width === width && held.height === height && held.step === step ? held.dock : 0;
+  const usual = isNarrowUpright(viewport) ? askingDockHeight(2) : 0;
+  return { width, height, step, dock: Math.max(usual, kept, needs) };
+};
+
+/** How far "All details" opens the dock on loose cards. */
+export const detailsDockHeight = (viewport: Rect): number =>
+  isNarrowUpright(viewport) ? tallDockHeight(viewport) : openDockHeight(viewport);
+
+/**
+ * Less on a shorter tablet: any more and its villain mat has no room to show the scheme as a card. A phone held sideways
+ * keeps what the table's two rows and the edge of the hand take over it, until the dock would open for nothing:
+ * on a screen lower than 346 it opens all the same, and the table scrolls by what is missing.
+ */
 export const openDockHeight = (viewport: Rect): number =>
   isLowDock(viewport)
     ? isPhoneSize(viewport)
-      ? 140
+      ? Math.min(140, Math.max(120, viewport.height - 226))
       : VILLAIN_SHORT_DOCK
     : viewport.height >= 1100
       ? VILLAIN_OPEN_DOCK

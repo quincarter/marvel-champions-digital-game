@@ -5,11 +5,13 @@ import { gameFacts } from "../../wave6-helpers-b.js";
 import { openGame, PAD_SIZES, sizeName } from "./helpers.js";
 import {
   SCENE,
+  defenderAsked,
   facts,
   focusStop,
   inspecting,
   interruptOpen,
   manualPhase,
+  phaseFocus,
   rect,
   shown,
   toStart,
@@ -44,9 +46,8 @@ for (const size of [...PAD_SIZES, { width: 800, height: 620 }])
     await waitFor(async () => ((await facts(page)).asks === "declareDefender" ? true : null), "let it resolve");
     expect((await facts(page)).hand, "nothing was drawn").toBe(asked.hand);
 
-    await shown(page, "answerRect");
-    await press(PAD.a);
-    await shown(page, "expandRect");
+    await defenderAsked(page);
+    expect(await phaseFocus(page), "the ring is on the question").toBe("option:decline");
     const hero = await gameFacts<string>(page, "(s) => s.game.players[0].identity.instanceId");
     const ways = { up: PAD.up, down: PAD.down, left: PAD.left, right: PAD.right } as const;
     const picking = await facts(page);

@@ -59,6 +59,7 @@ import {
   stubEnvironment,
   stubIdentity,
   stubMainScheme,
+  stubMinion,
   stubObligation,
   stubTreachery,
   stubVillain,
@@ -328,7 +329,30 @@ abilities.push(
 );
 const JOIN_ACTION = abilityId("blaster.join");
 abilities.push(stubAbility(JOIN_ACTION, { trigger: { kind: "action" }, effects: [{ kind: "joinGameArea" }] }));
+/** "Dreadpool engages the first player." (`deadpool` 44038): the constant alone. */
+const FOLLOWER = stubMinion({
+  id: "follower",
+  atk: 0,
+  sch: 0,
+  hp: 5,
+  abilities: [constantAbility("follower.constant", { rules: [{ kind: "engagesFirstPlayer" }] })],
+});
+const REVEAL_FOLLOWER_ACTION = abilityId("blaster.revealFollower");
+abilities.push(
+  stubAbility(REVEAL_FOLLOWER_ACTION, {
+    trigger: { kind: "action" },
+    effects: [
+      setAside("follower", FOLLOWER.name),
+      {
+        kind: "revealCard",
+        cards: { kind: "slot", slot: "follower" },
+        player: { kind: "controller" },
+      },
+    ],
+  }),
+);
 const TOOLS = [
+  { id: REVEAL_FOLLOWER_ACTION },
   { id: TOKEN_HERE_ACTION },
   { id: TOKEN_CENTRAL_ACTION },
   { id: TUCK_DOMINION_ACTION },
@@ -348,10 +372,12 @@ const BLASTER = stubIdentity({
   alterEgoAbilities: [{ id: BLAST_ACTION }, ...TOOLS],
 });
 const UNIQUE_ALLY: AnyCard = { ...stubAlly({ id: "unique-ally", cost: 0, atk: 1, thw: 1, hp: 3 }), unique: true };
-const CARDS: readonly AnyCard[] = [K1, K2A, K2B, K2C, K3, SCHEME, DOMINION, UNIQUE_ALLY];
+const CARDS: readonly AnyCard[] = [K1, K2A, K2B, K2C, K3, SCHEME, DOMINION, UNIQUE_ALLY, FOLLOWER];
 const deps: EngineDeps = depsOf(...abilities);
 
-function kangGame(options: { readonly players?: 1 | 2; readonly seed?: number } = {}): GameState {
+function kangGame(
+  options: { readonly players?: 1 | 2; readonly seed?: number; readonly follower?: true } = {},
+): GameState {
   const identities = seatIdentities(BLASTER, options.players ?? 2);
   const deck = [...DEFAULT_DECK, UNIQUE_ALLY.id];
   const result = createGame(
@@ -363,17 +389,24 @@ function kangGame(options: { readonly players?: 1 | 2; readonly seed?: number } 
       victory: "cardAbility",
       separateGameAreas: true,
       mainSchemeCardId: SCHEME.id,
-      encounterDeck: [...Array.from({ length: 20 }, () => TREACHERY.id), DOMINION.id, DOMINION.id, DOMINION.id],
+      encounterDeck: [
+        ...Array.from({ length: 20 }, () => TREACHERY.id),
+        DOMINION.id,
+        DOMINION.id,
+        DOMINION.id,
+        ...(options.follower ? [FOLLOWER.id] : []),
+      ],
       includeIdentitySets: false,
       players: identities.map((identity) => ({ identityCardId: identity.id, deck })),
     },
     deps,
   );
   if (!result.ok) throw new Error(result.error.message);
-  // The Dominion cards start set aside (1A: "Set each … Kang's Dominion side scheme aside"): test surgery.
+  // The Dominion cards start set aside (1A: "Set each … Kang's Dominion side scheme aside"), and so does the follower,
+  // for `REVEAL_FOLLOWER_ACTION` to find: test surgery.
   const state = settle(result.state, defaultPick, deps);
   const dominions = Object.values(state.instances)
-    .filter((i) => i.cardId === DOMINION.id)
+    .filter((i) => i.cardId === DOMINION.id || i.cardId === FOLLOWER.id)
     .map((i) => i.instanceId);
   const deckId = activeEncounterDeckId(state);
   const piles = state.encounterDecks[deckId];
@@ -473,8 +506,8 @@ const context = (state: GameState, player: PlayerId): EffectContext => ({
 });
 
 /** Runs a two-player game from Kang (I)'s defeat to the split. */
-function splitGame(): GameSession {
-  let session = startSession(kangGame());
+function splitGame(options: Parameters<typeof kangGame>[0] = {}): GameSession {
+  let session = startSession(kangGame(options));
   session = blast(session, p1).session;
   return toTurnOf(session, p1).session;
 }
@@ -664,6 +697,27 @@ describe("separate game areas (docs/phase7-wave2.md §3.1)", () => {
       { type: "gameAreaJoined", fromAreaId: a2!.areaId, intoAreaId: null, playerIds: [p2, p1] },
     ]);
     expect(last.session.state.gameAreas).toHaveLength(0);
+  });
+
+  // The Once and Future Kang insert, "Playing With Separate Game Areas": "Cards and components in one game area cannot
+  // affect another game area". FFG (March 6, 2025), on an instruction to deal Azazel to a player in another area:
+  // "ignore that instruction". "Joining Another Game Area": "Any minions that were engaged with you remain engaged".
+  it("a minion that engages the first player stays in its area while they are in another, and moves once they join", () => {
+    const split = splitGame({ follower: true });
+    expect(split.state.firstPlayerId).toBe(p2);
+    const revealed = useTool(split, p1, REVEAL_FOLLOWER_ACTION).session;
+    const follower = Object.values(revealed.state.instances).find((i) => i.cardId === FOLLOWER.id)!.instanceId;
+    const engagedWith = (session: GameSession) => mustInstance(session.state, follower).engagedWith;
+    // Revealed where the first player is out of reach: it engages the player revealing it (RRG 1.8 "Engage", p. 18).
+    expect(engagedWith(revealed)).toBe(p1);
+    // It does not cross for the rest of the round either, with player 2 still the first player.
+    const nextTurn = run(revealed, { type: "endTurn", playerId: p1 }).session;
+    expect(nextTurn.state.gameAreas).toHaveLength(2);
+    expect(engagedWith(nextTurn)).toBe(p1);
+    // In one area with the first player, it engages them.
+    const joined = useTool(revealed, p1, JOIN_ACTION).session;
+    expect(joined.state.firstPlayerId).toBe(p2);
+    expect(engagedWith(joined)).toBe(p2);
   });
 
   /**

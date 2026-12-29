@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { InstanceId } from "@mc/engine";
 import type { BoardModel } from "./board-model.js";
-import { encounterPilesOf, loosePileSlots } from "./loose-piles.js";
+import { encounterPilesOf, loosePileSlots, stackedPileSlots, hintTop, PILE_HINT } from "./loose-piles.js";
 import type { Rect } from "./layout.js";
 
 const RECTS: readonly Rect[] = [
@@ -83,5 +83,29 @@ describe("encounterPilesOf", () => {
   it("shows the victory display only once it holds a card", () => {
     expect(piles({}).some((pile) => pile.kind === "victoryDisplay")).toBe(false);
     expect(piles({ victoryDisplay: [id] }).at(-1)!.kind).toBe("victoryDisplay");
+  });
+});
+
+it("stands two piles one over the other in a tall place and side by side in a wide one", () => {
+  const tall: Rect = { x: 10, y: 20, width: 50, height: 104 };
+  const wide: Rect = { x: 10, y: 20, width: 104, height: 50 };
+  expect(stackedPileSlots(tall, 2)).toEqual([
+    { x: 10, y: 20, width: 50, height: 50 },
+    { x: 10, y: 74, width: 50, height: 50 },
+  ]);
+  // Too low to stack: a count is still read.
+  for (const slot of stackedPileSlots({ x: 0, y: 0, width: 60, height: 44 }, 2)) expect(slot.height).toBe(44);
+  expect(stackedPileSlots(wide, 2)).toEqual([
+    { x: 10, y: 20, width: 50, height: 50 },
+    { x: 64, y: 20, width: 50, height: 50 },
+  ]);
+});
+
+describe("a key's glyph on a pile", () => {
+  it("keeps clear of a count in the middle, of the low word under it, and of a plate at the foot", () => {
+    expect(hintTop({ height: 112 }, 0)).toBe(112 - PILE_HINT - 4);
+    expect(hintTop({ height: 80 }, 0, true)).toBe(2);
+    expect(hintTop({ height: 112 }, 27)).toBe(56);
+    expect(hintTop({ height: 112 }, null)).toBe(56);
   });
 });

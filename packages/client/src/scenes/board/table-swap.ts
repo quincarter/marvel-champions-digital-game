@@ -19,7 +19,7 @@ import {
   tableLayoutInUse,
   useTableLayout,
 } from "../../table-layouts/index.js";
-import type { TableParts } from "../../table-layouts/table-layout.js";
+import type { TableEntrance, TableParts } from "../../table-layouts/table-layout.js";
 import { markRenderDirty } from "../../ui/idle-render.js";
 import type { BoardLayout, Rect } from "../../view/layout.js";
 import { TableSlide } from "./table-slide.js";
@@ -47,6 +47,8 @@ export interface TableSwapHost {
 export class TableSwap {
   readonly #host: TableSwapHost;
   #latest = 0;
+  /** How often the table has closed, so that nothing started on one opens onto the next. */
+  #stops = 0;
   #old: { readonly box: HTMLElement } | null = null;
   /** The old table's picture is still going. After that its box stays, empty, while the new table comes in. */
   #fading = false;
@@ -54,10 +56,12 @@ export class TableSwap {
   #box: HTMLElement | null = null;
   /** Gives the table's camera back after the fade. */
   #leave: (() => void) | null = null;
-  #finish: (() => void) | null = null;
+  #finish: TableEntrance | null = null;
   #enteredAt = 0;
   #lasts = ENTRANCE_MS;
   #waiting: (() => void) | null = null;
+  /** Asks again for a layout that could not be fetched, once there is a connection. */
+  #online: (() => void) | null = null;
   readonly #slide = new TableSlide();
   /** Cuts the sound of the switch or the slide short. */
   #hush: (() => void) | null = null;
@@ -134,10 +138,44 @@ export class TableSwap {
     this.#hush = this.onCue?.("mat-ends-swap") ?? null;
   }
 
+  /**
+   * `open` puts a teammate's table where yours is: the layout in use may wipe or slide it in (`opensPeek`). A press ends
+   * that as it ends a switch.
+   */
+  async peek(open: () => void): Promise<void> {
+    const layout = currentTableLayout();
+    if (!layout.opensPeek || this.#playing || this.#host.reducedMotion()) return open();
+    const pick = this.#latest;
+    const stops = this.#stops;
+    const { scene } = this.#host;
+    markRenderDirty();
+    await new Promise<void>((resolve) => scene.game.events.once(Phaser.Core.Events.POST_RENDER, () => resolve()));
+    if (stops !== this.#stops) return;
+    // A layout picked meanwhile: nothing to play.
+    if (pick !== this.#latest) return open();
+    this.settle();
+    const old = pictureOf(scene.game.canvas);
+    open();
+    const drawn = this.#host.drawn();
+    if (!drawn) return old.box.remove();
+    this.#old = old;
+    this.#shield(old.box);
+    this.#enteredAt = performance.now();
+    this.#finish = layout.opensPeek({ scene, ...drawn, picture: old.canvas });
+    this.#lasts = this.#finish.durationMs ?? ENTRANCE_MS;
+    markRenderDirty();
+  }
+
+  #forgetOnline(): void {
+    if (this.#online) globalThis.removeEventListener?.("online", this.#online);
+    this.#online = null;
+  }
+
   /** Puts the saved layout on the table; resolves once its way in has begun, or once a later pick took over. */
   async to(saved: string | null): Promise<void> {
     const pick = ++this.#latest;
     const stale = (): boolean => pick !== this.#latest;
+    this.#forgetOnline();
     this.settle();
     // A saved layout still on its way from when the game opened must not land after this one.
     keepTableLayout();
@@ -149,6 +187,11 @@ export class TableSwap {
     // Code that cannot be fetched leaves the table as it is: Classic stands in only when a game opens.
     // What its ground needs comes with it, so that the mats are drawn with the table and not after it.
     const loaded = await loadTableLayout(entry, async (layout) => layout.prepare?.());
+    if (!loaded && !stale()) {
+      // Asked for by another device while this one was offline, nobody would pick it here again.
+      this.#online = () => void this.to(saved);
+      globalThis.addEventListener?.("online", this.#online, { once: true });
+    }
     if (stale() || !loaded || currentTableLayout() === loaded) return;
     // A table where nothing moves is drawn only now and then (`ui/idle-render.ts`): the switch starts on the next
     // frame.
@@ -295,6 +338,8 @@ export class TableSwap {
   /** The table closes: nothing under way may touch it again. */
   stop(): void {
     this.#latest++;
+    this.#stops++;
+    this.#forgetOnline();
     this.#waiting = null;
     this.#box?.remove();
     this.#silence();

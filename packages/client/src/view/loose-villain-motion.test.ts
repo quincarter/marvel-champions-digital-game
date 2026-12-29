@@ -1,14 +1,26 @@
 import type { GameState, InstanceId, PlayerId } from "@mc/engine";
+import type { GameEvent } from "@mc/engine";
 import { describe, expect, it } from "vitest";
+import { animationSoundCueMs } from "./animation-sounds.js";
 import type { Beat } from "./beats.js";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
 import {
   afterStrike,
+  BANNER_HELD_AT,
   burstY,
   DEAL_GAP_MS,
   LUNGE_HIT_MS,
+  LUNGE_STRIKE_MS,
+  DEFEAT_AFTER_HIT_MS,
+  DEFEAT_LEAST_MS,
+  boostsBetween,
+  readRemaining,
+  placesFor,
+  defeatPose,
+  leftBetween,
+  liftAfterHits,
   motionStep,
   planVillainMotion,
   resolvedBetween,
@@ -16,6 +28,7 @@ import {
   type VillainBeatLike,
   type VillainMotionInput,
 } from "./loose-villain-motion.js";
+import { NUMBER_POP_MS } from "./number-pop.js";
 import { DEFEND_AIM_AT, defenseBetween, hushedPlan, tintedStatus } from "./loose-villain-motion.js";
 import { tableAt } from "./villain-replay.js";
 import { appendWalkthrough, emptyWalkthrough, type Walkthrough } from "./villain-walkthrough.js";
@@ -55,8 +68,15 @@ describe("what a villain phase step moves on loose cards", () => {
     const told = planVillainMotion(input({ activation: null }))!;
     const waiting = afterStrike(told, 80);
     expect(waiting.acts[0]).toMatchObject({ start: 80, hit: 80 });
-    expect(waiting.cues).toEqual([{ name: "burst-damage", at: 80 }]);
+    expect(waiting.cues).toEqual([{ name: "villain-strike", at: 80 }]);
     expect(afterStrike(told, 0)).toBe(told);
+  });
+
+  it("sounds so that each sound's own moment meets what it is for, and one blow once", () => {
+    const heard = planVillainMotion(input({ floats: [hurt, { ...hurt, id: "1" }], opening: true }))!.cues;
+    expect(heard.map((cue) => cue.name)).toEqual(["phase-banner", "lunge", "villain-strike"]);
+    const met = heard.map((cue) => cue.at + animationSoundCueMs(cue.name));
+    expect(met).toEqual([BANNER_HELD_AT, LUNGE_HIT_MS, LUNGE_HIT_MS]);
   });
 
   it("only fades under reduced motion: nothing travels, holds the table or sounds", () => {
@@ -298,5 +318,289 @@ describe("a defender stepping up", () => {
     expect(said).toEqual(["−2 HP"]);
     expect(tintedStatus(plan, 7).acts).toContainEqual(expect.objectContaining({ text: "STUNNED", tint: 7 }));
     expect(tintedStatus(plan, 7).acts).toContainEqual(expect.not.objectContaining({ tint: 7 }));
+  });
+});
+
+describe("the lunge's aim line and the hit", () => {
+  const lungeOf = (over: Partial<VillainMotionInput>) =>
+    planVillainMotion(input(over))!.acts.find((act) => act.kind === "lunge")!;
+
+  it("draws the aim first and strikes after it", () => {
+    expect(lungeOf({})).toMatchObject({ aim: true, struck: true, hit: LUNGE_HIT_MS });
+  });
+
+  it("goes at once after a defender, whose step drew the line", () => {
+    const defended = { enemy: id("rhino"), target: id("hero"), tone: "damage", defended: true } as const;
+    expect(lungeOf({ activation: defended })).toMatchObject({ aim: false, hit: LUNGE_STRIKE_MS });
+  });
+
+  it("shakes nothing when no damage landed", () => {
+    expect(lungeOf({ floats: [] })).toMatchObject({ struck: false });
+  });
+});
+
+describe("what leaves the table in a step", () => {
+  const game = (over: { playArea?: string[]; discard?: string[]; encounterDiscard?: string[] }): GameState =>
+    ({
+      instances: { cat: { cardId: "cat" }, goon: { cardId: "goon" }, charge: { cardId: "charge" } },
+      cardPool: { cat: { type: "ally" }, goon: { type: "minion" }, charge: { type: "treachery" } },
+      villainArea: [],
+      victoryDisplay: [],
+      players: [{ playerId: seat, playArea: over.playArea ?? [], discard: over.discard ?? [] }],
+      encounterDecks: { main: { discard: over.encounterDiscard ?? [] } },
+    }) as unknown as GameState;
+
+  it("finds an ally and a minion gone to their piles, and a resolved treachery", () => {
+    const before = game({ playArea: ["cat", "goon"] });
+    const after = game({ discard: ["cat"], encounterDiscard: ["goon", "charge"] });
+    expect(leftBetween(before, after, [id("charge")])).toEqual({
+      defeated: [
+        { card: "cat", playerId: seat },
+        { card: "goon", playerId: null },
+      ],
+      discarded: ["charge"],
+    });
+    expect(leftBetween(after, after, [id("charge")])).toEqual({ defeated: [], discarded: [] });
+  });
+
+  const gone = { card: id("cat"), playerId: seat };
+  const defeatOf = (plan: ReturnType<typeof planVillainMotion>) => plan!.acts.find((act) => act.kind === "defeat")!;
+
+  it("lifts a defeated card after the blow of the same step, and nothing when still", () => {
+    expect(defeatOf(planVillainMotion(input({ defeated: [gone] })))).toMatchObject({
+      hit: LUNGE_HIT_MS + DEFEAT_AFTER_HIT_MS,
+    });
+    expect(planVillainMotion(input({ defeated: [gone], still: true }))!.acts.map((act) => act.kind)).toEqual(["burst"]);
+  });
+
+  it("counts from an earlier step's blow, its sound with it", () => {
+    const plan = planVillainMotion(input({ activation: null, floats: [], defeated: [gone] }))!;
+    const moved = liftAfterHits(plan, () => 500);
+    expect(defeatOf(moved).hit).toBe(DEFEAT_AFTER_HIT_MS - 500);
+    expect(moved.cues).toEqual([{ name: "card-discarded", at: DEFEAT_AFTER_HIT_MS - 500, lift: true }]);
+    expect(defeatOf(liftAfterHits(plan, () => 9000)).hit).toBe(DEFEAT_LEAST_MS);
+  });
+});
+
+describe("a boost card dealt facedown", () => {
+  const game = (boostCards: string[]): GameState =>
+    ({ instances: { rhino: { instanceId: "rhino", boostCards } } }) as unknown as GameState;
+
+  it("flies to its enemy once, and nowhere when still", () => {
+    const boosts = boostsBetween(game([]), game(["b1"]));
+    expect(boosts).toEqual([{ card: "b1", enemy: "rhino" }]);
+    expect(boostsBetween(game(["b1"]), game(["b1"]))).toEqual([]);
+    const only = { activation: null, floats: [], boosts };
+    expect(planVillainMotion(input(only))!.acts.map((act) => act.kind)).toEqual(["boost"]);
+    expect(planVillainMotion(input({ ...only, still: true }))).toBeNull();
+  });
+});
+
+describe("an attack prevented whole", () => {
+  const resolved = { targetInstanceId: id("hero"), damageDealt: 4 };
+  const beat = (over: { landing?: true; took?: number }, ...floats: Beat[]): VillainBeatLike => ({
+    ...(over.took === undefined ? {} : { took: over.took }),
+    floats,
+    activation: {
+      kind: "attack",
+      enemyInstanceId: id("rhino"),
+      attackedPlayerId: seat,
+      ...(over.landing ? { landing: true as const } : {}),
+      resolved,
+    },
+  });
+  const prevented: Beat = { id: "0", anchor: id("hero"), text: "-", tone: "status", prevented: "other" };
+  const tough: Beat = { ...prevented, prevented: "tough" };
+  const strikes = (beats: readonly VillainBeatLike[]) =>
+    beats.map((_, index) => resolvedBetween(beats, index, index + 1, table()));
+  const words = (beats: readonly VillainBeatLike[]) =>
+    strikes(beats).flatMap((activation, index) =>
+      activation
+        ? planVillainMotion(input({ activation, floats: beats[index]!.floats ?? [] }))!.acts.flatMap((act) =>
+            act.kind === "burst" ? [act.text] : [],
+          )
+        : [],
+    );
+
+  it("says Dodged once, on the last prevention, when the hit closed with nothing dealt", () => {
+    const beats = [
+      beat({ landing: true, took: 0 }),
+      beat({ landing: true }, prevented),
+      beat({}, prevented, prevented),
+    ];
+    expect(strikes(beats).map(Boolean)).toEqual([false, false, true]);
+    expect(words(beats)).toEqual(["Dodged!"]);
+  });
+
+  it("waits for the number on a partial prevention, a constant reduction included", () => {
+    const open = [beat({ landing: true }), beat({ landing: true }, prevented)];
+    expect(strikes(open).map(Boolean)).toEqual([false, false]);
+    const landed = [beat({ landing: true, took: 3 }), beat({ landing: true }, prevented), beat({}, hurt)];
+    expect(strikes(landed).map(Boolean)).toEqual([false, false, true]);
+    expect(words(landed)).toEqual(["\u22123"]);
+  });
+
+  it("is not said when a tough status card stopped what was left", () => {
+    const beats = [
+      beat({ landing: true, took: 0 }),
+      beat({ landing: true }, prevented),
+      beat({ landing: true }, tough),
+    ];
+    expect(words(beats)).toEqual(["-"]);
+    expect(strikes(beats)[2]?.dodged).toBeUndefined();
+  });
+
+  it("is not said of indirect or divided damage, which closes with no word on what was taken", () => {
+    const beats = [beat({ landing: true }), beat({}, prevented)];
+    expect(words(beats)).toEqual(["-"]);
+  });
+});
+
+describe("a defense played as a card", () => {
+  const attack = (labeled: boolean): VillainBeatLike[] => [
+    {
+      floats: [hurt],
+      activation: {
+        kind: "attack",
+        enemyInstanceId: id("rhino"),
+        attackedPlayerId: seat,
+        defender: { instanceId: id("hero"), ...(labeled ? { labeled: true as const } : {}) },
+        resolved: { targetInstanceId: id("hero"), damageDealt: 3 },
+      },
+    },
+  ];
+  const defended = (labeled: boolean) => resolvedBetween(attack(labeled), 0, 1, table())?.defended;
+
+  it("still has the aim line, where a declared defender has drawn it already", () => {
+    expect(defended(true)).toBeUndefined();
+    expect(defended(false)).toBe(true);
+  });
+});
+
+describe("how long the phase stays open for a blow", () => {
+  it("waits for the hit and its number, past Fast's beat", () => {
+    const plan = planVillainMotion(input({}))!;
+    expect(readRemaining(plan, 320)).toBe(LUNGE_HIT_MS + NUMBER_POP_MS - 320);
+    expect(readRemaining(plan, plan.endAt)).toBe(0);
+  });
+
+  it("waits for nothing under reduced motion", () => {
+    expect(readRemaining(planVillainMotion(input({ still: true }))!, 0)).toBe(0);
+  });
+});
+
+describe("where a step's cards go from", () => {
+  const places = (drawn: readonly string[]) =>
+    placesFor(
+      planVillainMotion(input({ activation: null, floats: [], defeated: [{ card: id("ally"), playerId: seat }] }))!,
+      (card) => (drawn.includes(card) ? "drawn" : undefined),
+      () => "old",
+      () => (drawn.includes("hero") ? "portrait" : undefined),
+    );
+
+  it("takes a defeated card from the last draw, else its owner's portrait, never from an older place", () => {
+    expect(places(["ally", "hero"]).get(id("ally"))).toBe("drawn");
+    expect(places(["hero"]).get(id("ally"))).toBe("portrait");
+    expect(places([]).has(id("ally"))).toBe(false);
+  });
+});
+
+describe("several cards going in one step", () => {
+  const names = (over: Partial<VillainMotionInput>) =>
+    planVillainMotion(input({ activation: null, floats: [], ...over }))!.cues.map((cue) => cue.name);
+  const defeated = [
+    { card: id("ally"), playerId: seat },
+    { card: id("minion"), playerId: null },
+  ];
+
+  it("start each sound once", () => {
+    expect(names({ defeated })).toEqual(["card-discarded"]);
+    const boosts = [
+      { card: id("b1"), enemy: id("rhino") },
+      { card: id("b2"), enemy: id("rhino") },
+    ];
+    expect(names({ boosts })).toEqual(["encounter-dealt"]);
+  });
+
+  it("keeps each lift's sound with its own card when one is timed again", () => {
+    const plan = planVillainMotion(input({ activation: null, floats: [], defeated }))!;
+    const moved = liftAfterHits(plan, (card) => (card === "ally" ? 400 : null));
+    const lifts = moved.acts.map((act) => act.hit).sort((a, b) => a - b);
+    expect(moved.cues.map((cue) => cue.at + animationSoundCueMs(cue.name))).toEqual(lifts);
+  });
+});
+
+describe("how a defeated card sets off", () => {
+  const lay = { angle: 6, scale: 0.95, shade: 0.42 };
+
+  it("starts as it lay, brightens as it lifts and lands upright", () => {
+    expect(defeatPose(lay, 0, 0, 0.3)).toEqual(lay);
+    expect(defeatPose(lay, 1, 0, 0.3)).toEqual({ angle: -5, scale: 1.06, shade: 0 });
+    expect(defeatPose(lay, 1, 1, 0.3)).toMatchObject({ angle: 0, shade: 0 });
+  });
+});
+
+describe("an attack prevented whole, with a choice opened before the hit closed", () => {
+  /** Ms. Marvel plays Wiggle Room, and Morphogenetics is offered before the hit is over. */
+  const events = (list: readonly object[]) => list as unknown as readonly GameEvent[];
+
+  it("strikes and says Dodged on the first beat told after it closed", async () => {
+    const store = new SessionStore(new LocalEngineHost());
+    await store.start({
+      scenarioId: "rhino",
+      difficulty: "standard",
+      players: [{ starterDeckId: "core-spider-man-justice" }],
+      seed: 1,
+    });
+    const game = store.state.game!;
+    const viewer = game.players[0]!.playerId;
+    const hero = game.players[0]!.identity.instanceId;
+    const enemy = game.villainArea[0]!;
+    const open = appendWalkthrough(
+      emptyWalkthrough(1),
+      events([
+        { type: "stepChanged", to: { phase: "villain", kind: "enemyActivations" } },
+        {
+          type: "attackResolved",
+          enemyInstanceId: enemy,
+          targetInstanceId: hero,
+          baseAtk: 2,
+          boostIcons: 0,
+          defenseReduction: 0,
+          damageDealt: 2,
+        },
+        { type: "framePushed", frameId: "f1", frame: "event" },
+        {
+          type: "triggerEvent",
+          event: { kind: "dealDamage", fromAttack: true, sourceInstanceId: enemy, targetInstanceId: hero },
+          phase: "initiated",
+        },
+        { type: "damagePrevented", targetInstanceId: hero, amount: 2, reason: "effect" },
+      ]),
+      game,
+      viewer,
+      POOL_DEPS,
+    );
+    const before = open.steps.flatMap((step) => step.beats);
+    expect(resolvedBetween(before, 0, before.length, game)).toBeNull();
+
+    const closed = appendWalkthrough(
+      open,
+      events([
+        { type: "framePopped", frameId: "f1", frame: "event" },
+        { type: "firstPlayerChanged", playerId: viewer },
+      ]),
+      game,
+      viewer,
+      POOL_DEPS,
+    );
+    const after = closed.steps.flatMap((step) => step.beats);
+    expect(after.length).toBeGreaterThan(before.length);
+    const activation = resolvedBetween(after, before.length, after.length, game)!;
+    expect(activation).toMatchObject({ target: hero, dodged: true });
+    const said = planVillainMotion(input({ activation, floats: [] }))!.acts.flatMap((act) =>
+      act.kind === "burst" ? [act.text] : [],
+    );
+    expect(said).toEqual(["Dodged!"]);
   });
 });

@@ -8,6 +8,7 @@
  * client-side sum is exactly how a UI starts disagreeing with the rules.
  */
 
+import { multiplyingOf, type Multiplying } from "./hand-resources.js";
 import type { AbilityId, Aspect, AnyCard, ResourceIconType, StatStar } from "@mc/content";
 import { seatContext } from "./seat-context.js";
 import { seatResultLabel, seatResultOf } from "./team-outcome.js";
@@ -17,6 +18,7 @@ import {
   handSize,
   printedHandSize,
   cardOf,
+  cannotBeHurtAtAll,
   cardsInPlay,
   characterProfile,
   controllerOf,
@@ -85,7 +87,9 @@ import { breakPointOf } from "./break-point.js";
 import { statStarsOf } from "./stat-stars.js";
 import { encounterRunsOut, playerDeckRunsOut } from "./pile-run-out.js";
 import { removalCostOf, removalCostText, type RemovalCost } from "./attachment-removal-cost.js";
+import { withCrisisNote } from "./crisis-note.js";
 import { comingNoteOf } from "./coming-activations.js";
+import { environmentGoalOf, type EnvironmentGoal } from "./environment-goal.js";
 import { perRoundLabel, perRoundThreatOf, type PerRoundThreat } from "./per-round-threat.js";
 import { giftReaderNote, giftSeatNote } from "./gift-count.js";
 import { counterGoalsOf } from "./counter-goal.js";
@@ -128,6 +132,11 @@ export interface StatTile {
    * and for a printed dash, which no modifier makes usable.
    */
   readonly bonus: number;
+  /**
+   * What the face that is up prints for it: a number, "X", or "—". Absent when no face is up (a facedown Drone), for HP,
+   * and where nobody asks (`printedStatText`).
+   */
+  readonly printed?: string;
   /** The card prints a star beside this stat on the face that is up: an ability tied to it (issue #766). */
   readonly star?: boolean;
 }
@@ -163,13 +172,17 @@ export function profileStatTiles(
   max: number | undefined,
   /** The stats the face that is up prints a star beside (`statStarsOf`). */
   stars: readonly StatStar[] = [],
+  /** What the face that is up prints for a stat (`StatTile.printed`). */
+  printedText: (stat: "thw" | "atk" | "def" | "rec" | "sch") => string | undefined = () => undefined,
 ): readonly StatTile[] {
   const tiles: StatTile[] = rows.map((stat) => {
+    const text = printedText(stat);
     const dashed = (stat === "atk" || stat === "thw" || stat === "sch") && profile.missing.includes(stat);
     return {
       label: stat.toUpperCase() as StatTile["label"],
       value: dashed ? "—" : String(profile[stat]),
       bonus: dashed || !printed ? 0 : profile[stat] - printed[stat],
+      ...(text === undefined ? {} : { printed: text }),
       ...(stars.includes(stat) ? { star: true } : {}),
     };
   });
@@ -219,6 +232,8 @@ export interface CharacterPanel {
   readonly subtitle: string;
   readonly traits: readonly string[];
   readonly keywords: readonly string[];
+  /** No damage can reach it at all right now; a rule with an exception or a source limit is not this. */
+  readonly unhurtable?: boolean;
   /**
    * Keywords the card has right now that it does not print (Hurricane's "each character gains retaliate 1"), as the
    * table words them ("Retaliate 1"), so a granted keyword is on the board and not only in Inspect.
@@ -334,6 +349,8 @@ export interface CharacterPanel {
    * card that never takes consequential damage (every character but an ally, and a minion treated as one).
    */
   readonly consequential?: { readonly attack?: number; readonly thwart?: number };
+  /** The same as the ally's own card prints them, to tell a changed one. Absent for every card but an ally. */
+  readonly printedConsequential?: { readonly attack: number; readonly thwart: number };
 }
 
 /** What holds a character that sits on another card instead of in a play area. */
@@ -405,7 +422,9 @@ export interface AttachmentChip {
 /** "Web-Shooter · 2 web · exhausted", "Crossbones' Armor · 2/5 damage" — everything a chip has room to say. */
 export function attachmentChipLabel(chip: AttachmentChip): string {
   const damage = attachmentChipDamage(chip);
-  return [attachmentChipText(chip), damage ? `${damage} damage` : null].filter(Boolean).join(" · ");
+  return [attachmentChipText(chip), damage ? t("board.note.damage", { count: damage }) : null]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /**
@@ -413,8 +432,8 @@ export function attachmentChipLabel(chip: AttachmentChip): string {
  * neither damage nor a threshold to show.
  */
 export function damageNote(damage: number, threshold: number | null): string | null {
-  if (threshold !== null) return `${damage}/${threshold} damage`;
-  return damage > 0 ? `${damage} damage` : null;
+  if (threshold !== null) return t("board.note.damageOf", { count: damage, limit: threshold });
+  return damage > 0 ? t("board.note.damage", { count: damage }) : null;
 }
 
 /**
@@ -478,7 +497,7 @@ export function attachmentChipDamage(chip: AttachmentChip): string | null {
 /** `attachmentChipDamage` with the word: "0/3 dmg", so a count on a chip never rests on its red alone. */
 export function attachmentChipDamageTag(chip: AttachmentChip): string | null {
   const damage = attachmentChipDamage(chip);
-  return damage === null ? null : `${damage} dmg`;
+  return damage === null ? null : t("board.note.dmg", { count: damage });
 }
 
 export interface SchemeIconCount {
@@ -528,6 +547,8 @@ export interface SchemePanel {
    */
   readonly areaLabel?: string | null;
   readonly crisis: boolean;
+  /** On a main scheme: which side scheme's crisis guards it (`crisis-note.ts`). */
+  readonly crisisNote?: string;
   /** The icons the scheme card shows now, printed and gained (the engine's count); absent with none. */
   readonly icons?: readonly SchemeIconCount[];
   readonly accelerationTokens: number;
@@ -679,6 +700,8 @@ export interface EnvironmentPanel {
     readonly danger?: true;
   }[];
   readonly art: ArtSource | null;
+  /** What its own text counts toward (`environment-goal.ts`); absent for one that waits for nothing. */
+  readonly goal?: EnvironmentGoal;
   /**
    * Damage placed on this environment (Avengers Tower, Tower Defense's own "Forced Response: After damage is
    * placed here...", `mts` 21100a, docs/phase7-wave4.md §5) — 0 for every environment nothing damages, which is
@@ -794,6 +817,8 @@ export interface HandCardView {
   readonly rulesText: string;
   /** The icons this card produces when spent as a resource. */
   readonly resourceIcons: readonly ResourceIconType[];
+  /** What its own text multiplies them by: "while paying for a Justice card" (The Power of Justice). */
+  readonly multiplying: Multiplying | null;
   /** The whole card scan; the hand draws it behind the frame. */
   readonly art: ArtSource | null;
   /** The printed face is sideways (a player side scheme): the hand draws it as a horizontal card. */
@@ -1111,7 +1136,7 @@ function encounterDeckTopView(state: GameState, deps: EngineDeps, deckId?: Encou
   };
 }
 
-function topOfDiscard(state: GameState, pile: readonly InstanceId[]): ArtSource | null {
+export function topOfDiscard(state: GameState, pile: readonly InstanceId[]): ArtSource | null {
   const top = pile[0];
   return top ? artFor(cardOf(state, top), { kind: "front" }) : null;
 }
@@ -1334,8 +1359,14 @@ export function boardModel(
       ? null
       : characterPanel(state, activeVillain(state).instanceId, deps),
     villains: villainPanels(state, deps),
-    mainScheme: withAreaNotes(schemePanel(state, state.mainScheme.instanceId, deps, true), scenarioAreas),
-    extraMainSchemes: otherMainSchemes.map((scheme) => schemePanel(state, scheme.instanceId, deps, true)),
+    mainScheme: withCrisisNote(
+      withAreaNotes(schemePanel(state, state.mainScheme.instanceId, deps, true), scenarioAreas),
+      state,
+      deps,
+    ),
+    extraMainSchemes: otherMainSchemes.map((scheme) =>
+      withCrisisNote(schemePanel(state, scheme.instanceId, deps, true), state, deps),
+    ),
     sideSchemes,
     minions: minionsOf(state).map((id) => characterPanel(state, id, deps)),
     environments: state.villainArea
@@ -1558,6 +1589,7 @@ export function characterPanel(state: GameState, id: InstanceId, deps: EngineDep
     traits: card ? traitsOf(state, id, deps) : [],
     keywords: keywordsOf(state, id, deps).map((keyword) => keyword.name),
     grantedKeywords: grantedKeywordLabels(state, id, deps),
+    ...(cannotBeHurtAtAll(state, deps, id) ? { unhurtable: true } : {}),
     statuses,
     stats: defeat ? [] : statTiles(state, id, profile, identityForm(state, instance), current, max),
     art: artFor(card, faceOf(state, id)),
@@ -1604,12 +1636,15 @@ function combatFactsOf(
   state: GameState,
   id: InstanceId,
   deps: EngineDeps,
-): Pick<CharacterPanel, "retaliate" | "consequential"> {
+): Pick<CharacterPanel, "retaliate" | "consequential" | "printedConsequential"> {
   const retaliate = keywordTotal(state, id, "retaliate", deps);
   const missing = characterProfile(state, id, deps)?.missing ?? [];
   const attack = missing.includes("atk") ? null : standingConsequentialDamage(state, deps, id, "attack");
   const thwart = missing.includes("thw") ? null : standingConsequentialDamage(state, deps, id, "thwart");
+  const card = cardOf(state, id);
+  const printed = card?.type === "ally" ? card.consequentialDamage : null;
   return {
+    ...(printed ? { printedConsequential: { attack: printed.attack ?? 0, thwart: printed.thwart ?? 0 } } : {}),
     ...(retaliate > 0 ? { retaliate } : {}),
     ...(attack !== null || thwart !== null
       ? { consequential: { ...(attack !== null ? { attack } : {}), ...(thwart !== null ? { thwart } : {}) } }
@@ -1948,12 +1983,12 @@ export function deckAspects(state: GameState, playerId: PlayerId): readonly Aspe
 const aspectLabel = (aspect: Aspect): string => aspectName(aspect, languageNow());
 
 /**
- * The lettering on a status's corner pip: its initial, and the stacked count after it ("T2", "E4"). Exposed always
- * shows its count, since the pile is the number the table reads off the card ("E1"); the other statuses show one only
- * when they stack (#1135 item 5).
+ * The lettering on a status's corner pip: its initial in the player's language, and the stacked count after it ("T2",
+ * "E4"). Exposed always shows its count, since the pile is the number the table reads off the card ("E1"); the other
+ * statuses show one only when they stack (#1135 item 5).
  */
 export function pipLabel(pip: { readonly status: PipStatus; readonly count: number }): string {
-  const initial = pip.status.charAt(0).toUpperCase();
+  const initial = t(`choice.status.${pip.status}`).charAt(0).toUpperCase();
   return pip.status === "exposed" || pip.count > 1 ? `${initial}${pip.count}` : initial;
 }
 
@@ -1994,7 +2029,25 @@ function statTiles(
       : profile.kind === "ally"
         ? ["thw", "atk"]
         : ["atk", "sch"];
-  return profileStatTiles(profile, printed, rows, current, max, statStarsOf(state, id));
+  return profileStatTiles(profile, printed, rows, current, max, statStarsOf(state, id), (stat) =>
+    printed ? printedStatText(state, id, printed, stat) : undefined,
+  );
+}
+
+/** A stat as its card prints it. `printedProfile` reads an "X" as the 0 it starts from, so the card itself is asked. */
+function printedStatText(
+  state: GameState,
+  id: InstanceId,
+  printed: Profile,
+  stat: "thw" | "atk" | "def" | "rec" | "sch",
+): string {
+  if (printed.missing.some((missing) => missing === stat)) return "—";
+  const card = cardOf(state, id);
+  const flipped = getInstance(state, id)?.flipped && card && "flipSide" in card ? card.flipSide : undefined;
+  const raw: unknown =
+    (flipped as Partial<Record<string, unknown>> | undefined)?.[stat] ??
+    (card as Partial<Record<string, unknown>> | undefined)?.[stat];
+  return raw === "X" ? "X" : String(printed[stat]);
 }
 
 /**
@@ -2396,6 +2449,7 @@ export function environmentPanel(state: GameState, id: InstanceId, deps: EngineD
       ? [{ name: "damage", count: damage, ...(damageAt !== null ? { limit: damageAt } : {}) }]
       : [];
   const tucked = tuckedCardsUnder(state, id);
+  const reached = environmentGoalOf(state, id, deps);
   const limits = counterLimitsOf(state, id, deps);
   const held = countersOf(state, id);
   const threat = threatOnCard(state, id);
@@ -2433,6 +2487,7 @@ export function environmentPanel(state: GameState, id: InstanceId, deps: EngineD
     subtitle: goalNote ?? t("board.subtitle.environment"),
     counters,
     art: artFor(card, faceOf(state, id)),
+    ...(reached ? { goal: reached } : {}),
     damage,
     tucked,
     tuckedCount: tucked.length,
@@ -2463,7 +2518,7 @@ export function threatOnCard(state: GameState, id: InstanceId): number {
 
 /** "2 threat" for a card holding threat, null at 0: the line the panel strip and Inspect both say. */
 export function threatNote(threat: number): string | null {
-  return threat > 0 ? `${threat} threat` : null;
+  return threat > 0 ? t("board.note.threat", { count: threat }) : null;
 }
 
 /**
@@ -2542,6 +2597,7 @@ export function handCardView(state: GameState, id: InstanceId, playerId: PlayerI
       countNote: null,
       rulesText: "",
       resourceIcons: [],
+      multiplying: null,
       art: null,
       landscape: false,
       from: null,
@@ -2553,6 +2609,7 @@ export function handCardView(state: GameState, id: InstanceId, playerId: PlayerI
   // Priced with no attachment host: an upgrade's host is only chosen once the play is under way, and a
   // host-conditional modifier that hasn't been earned yet must not quote a price the player can't get.
   const price = playCostOf(state, playerId, id, deps);
+  const resourceIcons = resourceIconList(handCardResources(state, deps, id, playerId, null));
   return {
     instanceId: id,
     name: card.name,
@@ -2565,7 +2622,8 @@ export function handCardView(state: GameState, id: InstanceId, playerId: PlayerI
     rulesText: "text" in card ? card.text.current : "",
     // What it generates right now, not only printed icons: Band Together (`mts` 21018) prints none and generates a
     // [wild] per ally you control (docs/phase7-wave4.md §3.38).
-    resourceIcons: resourceIconList(handCardResources(state, deps, id, playerId, null)),
+    resourceIcons,
+    multiplying: multiplyingOf(card, resourceIcons, deps),
     art: artFor(card, { kind: "front" }),
     landscape: isLandscapeType(card.type),
     from: null,
@@ -2824,7 +2882,9 @@ function scopeToViewerArea(model: BoardModel, state: GameState, perspectiveId: P
     competitive,
     villain: leaderId && !villainIsOut(state, leaderId) ? characterPanel(state, leaderId, deps) : null,
     villains,
-    mainScheme: mainScheme ? schemePanel(state, mainScheme.instanceId, deps, true) : model.mainScheme,
+    mainScheme: mainScheme
+      ? withCrisisNote(schemePanel(state, mainScheme.instanceId, deps, true), state, deps)
+      : model.mainScheme,
     extraMainSchemes: [],
     sideSchemes: area.sideSchemeIds.map((id) => schemePanel(state, id, deps, false)),
     minions: minionsInArea(state, area.areaId).map((id) => characterPanel(state, id, deps)),

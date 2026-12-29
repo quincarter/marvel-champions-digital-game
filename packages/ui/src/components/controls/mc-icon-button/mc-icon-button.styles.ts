@@ -10,7 +10,7 @@ export const McIconButtonStyles = [
       display: block;
       width: var(--icon-button-width, var(--icon-button-size, 44px));
       height: var(--icon-button-size, 44px);
-      --ib-fill: var(--mc-fill-ink);
+      --ib-fill: var(--icon-button-fill, var(--mc-fill-ink));
       --ib-ink: var(--mc-text-paper);
     }
     .box {
@@ -23,6 +23,7 @@ export const McIconButtonStyles = [
       padding: 0 4px;
       background: var(--ib-fill);
       color: var(--ib-ink);
+      border-radius: var(--icon-button-radius, 0);
       outline: var(--icon-button-rim, 2px) solid var(--mc-line-paper);
       outline-offset: calc(-1 * var(--icon-button-rim, 2px));
     }

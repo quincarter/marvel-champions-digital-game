@@ -14,8 +14,8 @@ const makers = new WeakMap<TableLayoutEntry, () => LayoutOptionsElement>();
 /**
  * # Layout options
  * Where the layout in use shows its own options, whichever layout it is (`TableLayoutEntry.loadOptions`). One without
- * options, one whose element is `hidden`, and one whose options cannot be fetched, show nothing; the fetch is tried
- * again when the screen is opened again.
+ * options, and one whose options cannot be fetched, show nothing; the fetch is tried again when the screen is opened
+ * again.
  *
  * @element mc-layout-options
  * @prop layoutId - The layout in use.
@@ -49,12 +49,6 @@ export class McLayoutOptions extends LitElement {
     this.stopPrefix = "";
     this.layouts = TABLE_LAYOUTS;
     this.content = null;
-    this.addEventListener(LAYOUT_OPTIONS_CHANGE, () => this.#takeRoom());
-  }
-
-  /** No room, and so no gap, while there is nothing to show: its element may hide itself. */
-  #takeRoom(): void {
-    this.toggleAttribute("hidden", this.content === null || Boolean(this.content.hidden));
   }
 
   protected override willUpdate(changed: PropertyValues): void {
@@ -90,7 +84,8 @@ export class McLayoutOptions extends LitElement {
   }
 
   protected override updated(changed: PropertyValues): void {
-    this.#takeRoom();
+    // No room, and so no gap, while there is nothing to show.
+    this.toggleAttribute("hidden", this.content === null);
     if (changed.has("content"))
       this.dispatchEvent(new CustomEvent(LAYOUT_OPTIONS_CHANGE, { bubbles: true, composed: true }));
   }

@@ -53,6 +53,18 @@ async function mounted(rows: readonly GameLogLine[] = lines(10)): Promise<Log> {
 const chip = (log: Log): HTMLElement | null => log.shadowRoot!.querySelector(".newer");
 
 describe("mc-game-log", () => {
+  it("has a button under the title only when it is given one, and says which was pressed", async () => {
+    const log = await mounted();
+    const action = () => log.shadowRoot!.querySelector("mc-button.action");
+    expect(action()).toBeNull();
+    log.actionLabel = "Round 2 villain phase";
+    await log.updateComplete;
+    const pressed: string[] = [];
+    log.addEventListener("mc-activate", (event) => pressed.push((event as CustomEvent<{ key: string }>).detail.key));
+    action()!.dispatchEvent(new CustomEvent("mc-press"));
+    expect(pressed).toEqual(["action"]);
+  });
+
   it("draws the title, every line with its ref and voice, and the status chips named and struck once spent", async () => {
     const log = await mounted([
       line(1, { voice: "villain" }),

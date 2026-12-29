@@ -15,10 +15,11 @@ import { roomState } from "../../platform/room.js";
 import { appSession } from "../../session.js";
 import { cardSizeFactor } from "../../settings.js";
 import { boardLayout } from "../../table-layouts/board-layout.js";
+import { cardGroups, drawnOf } from "../../table-layouts/card-groups.js";
 import { chooseTableLayout, currentTableLayout, tableLayoutEntry } from "../../table-layouts/index.js";
 import type { TableSetting } from "../../table-layouts/table-layout.js";
-import { accent, signal, surface, typeRole } from "../../tokens.js";
-import { noteHoverCard } from "../../ui/card-hover-preview.js";
+import { signal, surface, typeRole } from "../../tokens.js";
+import { noteHoverCard, resetHoverCards } from "../../ui/card-hover-preview.js";
 import { ensureFirstPlayerTokenTexture, FirstPlayerTokenView } from "../../ui/first-player-token.js";
 import { addPressShield } from "../../ui/press-shield.js";
 import { onTap } from "../../ui/tap.js";
@@ -37,10 +38,19 @@ import {
   flightPose,
   heldPose,
   heldSize,
+  heroSlamPose,
   landAt,
   openingPlan,
+  outPose,
   progress,
   SETUP_TIMING,
+  shakeAt,
+  shownPose,
+  shownRects,
+  sideLeft,
+  writingShown,
+  barPose,
+  swapInPose,
   swapPlan,
   tokenPose,
   type ClosingPlan,
@@ -49,6 +59,14 @@ import {
   type SetupCueName,
   type SwapPlan,
 } from "../../view/setup-timeline.js";
+import {
+  captionAt,
+  captionedVillain,
+  openingCaptions,
+  SETUP_STEPS,
+  swapCaption,
+  type SetupCaption,
+} from "../../view/setup-captions.js";
 import { isPhoneSetup, mulliganPlaces, setupPanelParts, setupPanelRect } from "../../view/setup-table-places.js";
 import { CHECKLIST_HEIGHT } from "../../view/setup-walkthrough-layout.js";
 import type { SetupSeatStatus, SetupWalkthroughView } from "../../view/setup-walkthrough.js";
@@ -56,9 +74,11 @@ import { tableLayoutFor } from "../../view/table-view-model.js";
 import type { HandCardView } from "../../view/board-model.js";
 import { pileKey } from "../board/context.js";
 import { boardTokenSize, boardTokenSpot } from "../board/first-player-token.js";
+import { SIDE_ART, SIDE_HEALTH, SIDE_STATS, slideKeyOf } from "../board/slide-tag.js";
 import { drawBacks, drawChecklist, drawRevealedCard, drawSetupLog } from "../setup-panels.js";
 import { drawTable, tableModel, tableTools, type DrawnTable, type SetupPart, type TableTools } from "./draw-table.js";
 import { makeGhost } from "./ghosts.js";
+import { drawHeldPanel } from "./held-card.js";
 
 /** What the setup screen keeps to itself and lends the table: its decisions, its buttons and its focus. */
 export interface SetupTableHost {
@@ -95,12 +115,15 @@ const TOKEN_DEPTH = 900;
 const PHONE_TITLE = 16;
 /** The step being done, or who is waited for, in up to two lines under it. */
 const PHONE_WORDS = 12;
+/** When both of a table's sides are in. */
+const SIDES_IN_MS = SETUP_TIMING.sideAfter + SETUP_TIMING.sideGap + SETUP_TIMING.side;
 /** How long setup waits for a layout's code and ground before going on without. */
 export const SETUP_WAIT_MS = 2500;
 
 interface Based {
-  readonly object: Phaser.GameObjects.Components.Alpha & { y: number; active: boolean; type: string };
+  readonly object: Phaser.GameObjects.Components.Alpha & { x: number; y: number; active: boolean; type: string };
   readonly alpha: number;
+  readonly x: number;
   readonly y: number;
 }
 
@@ -108,14 +131,88 @@ interface Based {
 function basedOn(objects: readonly Phaser.GameObjects.GameObject[]): Based[] {
   return (objects as unknown as Based["object"][])
     .filter((object) => object.type !== "Zone" && typeof object.alpha === "number")
-    .map((object) => ({ object, alpha: object.alpha, y: object.y }));
+    .map((object) => ({ object, alpha: object.alpha, x: object.x, y: object.y }));
 }
 
-function show(based: readonly Based[], alpha: number, dy = 0): void {
-  for (const { object, alpha: full, y } of based) {
+function show(based: readonly Based[], alpha: number, dy = 0, dx = 0): void {
+  for (const { object, alpha: full, x, y } of based) {
     if (!object.active) continue;
     object.alpha = full * alpha;
     object.y = y + dy;
+    if (dx !== 0 || object.x !== x) object.x = x + dx;
+  }
+}
+
+/** One card of a part, with how it was drawn, to be moved, turned and sized about its own middle. */
+interface Piece {
+  readonly centre: { readonly x: number; readonly y: number } | null;
+  readonly objects: readonly {
+    readonly object: ReturnType<typeof drawnOf> & { active: boolean; angle?: number; depth?: number };
+    readonly x: number;
+    readonly y: number;
+    readonly alpha: number;
+    readonly scaleX: number;
+    readonly scaleY: number;
+    readonly angle: number;
+    readonly depth: number;
+  }[];
+}
+
+/** The box round all of `rects`. */
+function boundsOf(rects: readonly Rect[]): Rect {
+  const x = Math.min(...rects.map((rect) => rect.x));
+  const y = Math.min(...rects.map((rect) => rect.y));
+  return {
+    x,
+    y,
+    width: Math.max(...rects.map((rect) => rect.x + rect.width)) - x,
+    height: Math.max(...rects.map((rect) => rect.y + rect.height)) - y,
+  };
+}
+
+export function piecesOf(objects: readonly Phaser.GameObjects.GameObject[], whole?: Piece["centre"]): Piece[] {
+  const groups = whole ? [{ objects, centre: whole }] : cardGroups(objects);
+  return groups.map(({ objects: drawn, centre }) => ({
+    centre,
+    objects: (drawn.map(drawnOf) as Piece["objects"][number]["object"][])
+      .filter((object) => object.type !== "Zone" && typeof object.alpha === "number")
+      .map((object) => ({
+        object,
+        x: object.x,
+        y: object.y,
+        alpha: object.alpha!,
+        scaleX: object.scaleX ?? 1,
+        scaleY: object.scaleY ?? 1,
+        angle: object.angle ?? 0,
+        depth: object.depth ?? 0,
+      })),
+  }));
+}
+
+/** Shows a card `scale` times its size about its middle, turned, and `dx`, `dy` off its place; `above` lifts it. */
+export function placePiece(
+  { centre, objects }: Piece,
+  pose: { alpha: number; dx?: number; dy?: number; scale?: number; angle?: number; above?: number },
+): void {
+  const { alpha, dx = 0, dy = 0, scale = 1, angle = 0, above } = pose;
+  const turn = (angle * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+  for (const each of objects) {
+    const { object } = each;
+    if (!object.active) continue;
+    object.alpha = each.alpha * alpha;
+    if (!centre) {
+      object.x = each.x + dx;
+      object.y = each.y + dy;
+      continue;
+    }
+    const [ox, oy] = [(each.x - centre.x) * scale, (each.y - centre.y) * scale];
+    object.x = centre.x + ox * cos - oy * sin + dx;
+    object.y = centre.y + ox * sin + oy * cos + dy;
+    object.scaleX = each.scaleX * scale;
+    object.scaleY = each.scaleY * scale;
+    object.angle = each.angle + angle;
+    object.depth = above ?? each.depth;
   }
 }
 
@@ -185,13 +282,17 @@ export class SetupTable {
   /** The table was set with no hand yet to deal. */
   #handDue = false;
   #details = false;
+  /** Puts a part of the opening on the panel drawn last: its words and how many steps are lit. */
+  #say: ((caption: SetupCaption) => void) | null = null;
   #last: LastHand | null = null;
   /** The last hand drawn large, which the first turn's hand comes down from. */
   #held: LastHand | null = null;
   #gone = false;
   #cueLog: SetupCueName[] = [];
-  /** Hears each named moment as it passes (sounds, later); a skipped motion says nothing. */
-  onCue: (cue: SetupCueName) => void = () => {};
+  /** Makes a cue's sound as it passes; what it returns cuts the sound short. A skipped motion makes none. */
+  onCue: (cue: SetupCueName) => () => void = () => () => {};
+  /** The running motion's sounds, to stop with it when it is skipped. */
+  #hush: (() => void)[] = [];
 
   constructor(host: SetupTableHost) {
     this.#host = host;
@@ -244,6 +345,7 @@ export class SetupTable {
     this.#handDue = false;
     this.#dealNext = null;
     if (!dropped) return;
+    this.#silence();
     const over = dropped.kind === "closing" || this.#closeNext;
     this.#motion = null;
     this.#pose = null;
@@ -324,7 +426,12 @@ export class SetupTable {
   /** Jumps to the end of the running motion. */
   finish(): void {
     if (!this.#motion || !this.#pose || this.#justQueued) return;
+    this.#silence();
     this.#complete();
+  }
+
+  #silence(): void {
+    for (const stop of this.#hush.splice(0)) stop();
   }
 
   #complete(): void {
@@ -333,6 +440,8 @@ export class SetupTable {
     this.#motion = null;
     this.#pose = null;
     this.#cues = [];
+    // Shown to its end, its last sound rings out.
+    this.#hush = [];
     if (done.kind === "closing") {
       this.#host.leaveForBoard();
       return;
@@ -360,7 +469,7 @@ export class SetupTable {
     const elapsed = now - this.#startedAt;
     for (const cue of cuesBetween(this.#cues, this.#passed, elapsed)) {
       this.#cueLog.push(cue);
-      this.onCue(cue);
+      this.#hush.push(this.onCue(cue));
     }
     this.#passed = elapsed;
     if (elapsed >= this.#total) this.#complete();
@@ -465,8 +574,10 @@ export class SetupTable {
     if (asking) route.push(...baseRoute.filter((key) => key !== "menu" && key !== "guide"));
     route.push(...links, "menu");
 
-    if (motion?.kind === "opening") this.#drawOpening(model, drawn, motion, slots, cardObjects);
-    else if (motion?.kind === "swap") this.#drawSwap(drawn, motion, slots, cardObjects);
+    if (motion?.kind === "opening") {
+      const hand = { count, name: hidden ? null : (view.seats.find((s) => s.playerId === seat)?.name ?? "") };
+      this.#drawOpening(game, view, model, drawn, motion, slots, cardObjects, count > 0 ? hand : null);
+    } else if (motion?.kind === "swap") this.#drawSwap(drawn, motion, slots, cardObjects);
 
     if (this.#details && !motion) return this.#drawDetails(view, seat);
     for (const id of drawn.frame.hitRects.keys()) {
@@ -507,26 +618,26 @@ export class SetupTable {
       links.push({ key: "log", label: t("setupScreen.logButton"), press: () => this.toggleDetails() });
     }
     if (this.#motion) links.push({ key: "skip", label: t("setupScreen.skip"), press: () => this.finish() });
-    // Under the panel's own buttons: a press on its words reaches no card below.
-    addPressShield(scene, rect);
+    // Under the panel's own buttons.
+    drawHeldPanel(scene, rect);
     const parts = setupPanelParts(rect, viewport, others.length, links.length, decider !== null);
-    const g = scene.add.graphics();
-    g.fillStyle(surface.ink.hex, 0.96).fillRect(rect.x, rect.y, rect.width, rect.height);
-    g.lineStyle(3, signal.caution.hex, 1).strokeRect(rect.x + 1.5, rect.y + 1.5, rect.width - 3, rect.height - 3);
 
-    // One pip a step of the checklist; the whole list is in the setup log.
+    // One pip a part of the opening, the mulligan the last; the engine's own checklist is in the setup log.
     const steps = view.checklist;
-    const pipWidth = (parts.pips.width - (steps.length - 1) * 6) / Math.max(1, steps.length);
-    steps.forEach((step, i) => {
-      const colour =
-        step.state === "done" ? signal.caution.hex : step.state === "current" ? accent.heroRed.hex : surface.paper.hex;
-      g.fillStyle(colour, step.state === "pending" ? 0.2 : 1).fillRect(
-        parts.pips.x + i * (pipWidth + 6),
-        parts.pips.y,
-        pipWidth,
-        parts.pips.height,
-      );
-    });
+    const pips = scene.add.graphics();
+    const pipWidth = (parts.pips.width - (SETUP_STEPS - 1) * 6) / SETUP_STEPS;
+    const light = (upTo: number): void => {
+      pips.clear();
+      for (let i = 0; i < SETUP_STEPS; i++) {
+        const x = parts.pips.x + i * (pipWidth + 6);
+        const lit = i < upTo;
+        pips
+          .fillStyle(lit ? signal.caution.hex : surface.paper.hex, lit ? 1 : 0.2)
+          .fillRect(x, parts.pips.y, pipWidth, parts.pips.height);
+      }
+    };
+    // Before the hands are dealt the table is as far as its decks.
+    light(view.handsDealt ? SETUP_STEPS : 3);
 
     // The other seats' line, over the title; their hands are in the team's own places and in the setup log.
     const line = parts.seats ?? rect;
@@ -560,21 +671,38 @@ export class SetupTable {
     const refused = decider !== null && this.#host.refused();
     // A turned-down answer's reason stands where these words do; beside the buttons, it stands where the title does.
     const beside = decider !== null && parts.words.y >= parts.commit.y;
+    let title: Phaser.GameObjects.Text | null = null;
+    const fitTitle = (text: Phaser.GameObjects.Text): void => {
+      if (phone && decider) fitWrapped(text, parts.title.width, 2, PHONE_TITLE);
+      else fitText(text, parts.title.width, phone ? PHONE_TITLE : typeRole.barTitle.size);
+    };
     if (!refused || !beside) {
-      const title = scene.add.text(
+      title = scene.add.text(
         parts.title.x,
         parts.title.y,
         decider ? t("setupScreen.handHeader", { name: decider.name }) : t("setupScreen.title"),
         textStyle(typeRole.barTitle, surface.paper.hex),
       );
-      if (phone && decider) fitWrapped(title, parts.title.width, 2, PHONE_TITLE);
-      else fitText(title, parts.title.width, phone ? PHONE_TITLE : typeRole.barTitle.size);
+      fitTitle(title);
     }
     const note = refused && !beside ? "" : decider ? t("setup.mulliganNote") : null;
-    const under = this.#host.waitingLine() ?? note ?? current?.label ?? view.stepLabel;
+    const waiting = this.#host.waitingLine();
+    const under = waiting ?? note ?? current?.label ?? view.stepLabel;
     const words = scene.add.text(parts.words.x, parts.words.y, under, textStyle(typeRole.body, surface.paper.hex));
-    if (phone) fitWrapped(words, parts.words.width, parts.wordLines, decider ? typeRole.body.size : PHONE_WORDS);
-    else words.setWordWrapWidth(parts.words.width).setMaxLines(parts.wordLines);
+    const fitWords = (): void => {
+      if (phone) fitWrapped(words, parts.words.width, parts.wordLines, decider ? typeRole.body.size : PHONE_WORDS);
+      else words.setWordWrapWidth(parts.words.width).setMaxLines(parts.wordLines);
+    };
+    fitWords();
+    this.#say = (caption) => {
+      if (!words.active) return;
+      light(caption.step);
+      if (title) fitTitle(title.setText(caption.title));
+      // Who the table waits for matters more than what is happening on it.
+      if (waiting !== null) return;
+      words.setText(caption.words);
+      fitWords();
+    };
     if (decider) this.#host.drawCommit(parts.commit, decider);
     return [...seats, ...links.map((link) => link.key).filter((key) => key !== "skip")];
   }
@@ -592,6 +720,8 @@ export class SetupTable {
     const { width, height } = scene.scale.gameSize;
     const full: Rect = { x: 0, y: 0, width, height };
     addPressShield(scene, full);
+    // What lies under the list no longer answers the mouse.
+    resetHoverCards(scene);
     scene.add.graphics().fillStyle(surface.void.hex, 0.94).fillRect(0, 0, width, height);
     const pad = 20;
     const inner = width - pad * 2;
@@ -643,13 +773,19 @@ export class SetupTable {
 
   // ---------------------------------------------------------------- motions
 
-  /** The cards come onto the table: the ground, the three that matter held up, the rest dropping in, the hand dealt. */
+  /**
+   * The cards come onto the table: the ground, the villain and then the main scheme held up, the rest dropping in, the
+   * obligations going into the encounter deck, the hand dealt.
+   */
   #drawOpening(
+    game: GameState,
+    view: SetupWalkthroughView,
     model: BoardModel,
     drawn: DrawnTable,
     motion: Extract<Motion, { kind: "opening" }>,
     slots: readonly Slot[],
     cardObjects: ReadonlyMap<string, readonly Based[]>,
+    hand: { readonly count: number; readonly name: string | null } | null,
   ): void {
     const { scene, art } = this.#host;
     const { width, height } = scene.scale.gameSize;
@@ -668,17 +804,49 @@ export class SetupTable {
 
     const at = (id: InstanceId): Rect | null =>
       drawn.frame.hoverSizeRects.get(id) ?? drawn.frame.hitRects.get(id) ?? null;
-    // Held up one at a time: the main scheme, each villain, the hero; each brings the pieces it lies in.
+    // A table with two sides has the villain and the hero on them: those come in with the ground, not as cards.
+    const { sides } = drawn.layout;
+    const sideParts = (sides && !drawn.layout.compactPlayerRow ? (["me", "villain"] as const) : []).filter(
+      (name) => (based.get(name)?.length ?? 0) > 0,
+    );
+    // A side's painted ground and picture slide, its health bar and numbers slam in after, and the rest of what is
+    // written on it fades in. One with no ground slides whole.
+    const sidePieces = sideParts.map((name) => {
+      const objects = drawn.parts.get(name)!;
+      const art = objects.filter((object) => slideKeyOf(object) === SIDE_ART);
+      if (art.length === 0) return { slides: based.get(name)!, writing: [], bars: [] };
+      const id = (name === "me" ? model.me : model.villain)?.instanceId;
+      const middle = id ? drawn.frame.sideHealth?.get(id) : undefined;
+      // Each pops about its own middle: the bar's, or the numbers' own.
+      const bars = [SIDE_HEALTH, SIDE_STATS].flatMap((key) => {
+        const these = objects.filter((object) => slideKeyOf(object) === key);
+        const rects = [...(drawn.frame.statRects ?? [])].flatMap(([stat, rect]) =>
+          stat.startsWith(`${id}:`) ? [rect] : [],
+        );
+        const about = key === SIDE_STATS && rects.length > 0 ? boundsOf(rects) : middle;
+        return these.length === 0 ? [] : piecesOf(these, about ? centreOf(about) : { x: 0, y: 0 });
+      });
+      const barred = new Set<string | undefined>([SIDE_ART, SIDE_HEALTH, SIDE_STATS]);
+      return {
+        slides: basedOn(art),
+        writing: basedOn(objects.filter((object) => !barred.has(slideKeyOf(object)))),
+        bars,
+      };
+    });
+    const villains = villainsOf(model);
+    const carded = sideParts.includes("villain")
+      ? villains.filter((villain) => villain.instanceId !== model.villain?.instanceId)
+      : villains;
+    // Held up one at a time: each villain, then the main scheme; each brings the pieces it lies in.
     const candidates = [
-      { id: model.mainScheme.instanceId, art: model.mainScheme.art, name: model.mainScheme.name, parts: ["threat"] },
-      ...villainsOf(model).map((villain) => ({
+      ...carded.map((villain) => ({
         id: villain.instanceId,
         art: villain.art,
         name: villain.name,
-        parts: ["enemies", "villain"],
+        parts: ["enemies", ...(sideParts.includes("villain") ? [] : ["villain"])],
       })),
-      { id: model.me.instanceId, art: model.me.art, name: model.me.name, parts: ["me"] },
-    ] as const;
+      { id: model.mainScheme.instanceId, art: model.mainScheme.art, name: model.mainScheme.name, parts: ["threat"] },
+    ];
     // A campaign game holds no card up: its mat rolls out slowly and the cards drop straight in.
     const campaign = appSession().store.state.config?.campaign !== undefined;
     const held = (campaign ? [] : candidates).flatMap((card) => {
@@ -689,9 +857,9 @@ export class SetupTable {
       const width = scheme ? Math.min(rect.width, rect.height / CARD_ASPECT) : rect.height * CARD_ASPECT;
       return [{ ...card, rect: { ...rect, x: rect.x + (rect.width - width) / 2, width } }];
     });
-    const claimed = new Set<string>(held.flatMap((card) => card.parts));
+    const claimed = new Set<string>([...sideParts, ...held.flatMap((card) => card.parts)]);
     const landing = (
-      ["threat", "enemies", "villain", "me", "encounter", "playArea", "myPiles", "team"] as const
+      ["me", "threat", "enemies", "villain", "encounter", "myPiles", "playArea", "team"] as const
     ).filter((name) => !claimed.has(name) && (based.get(name)?.length ?? 0) > 0);
 
     // Whether the ground has an entrance is settled by the first frame: one whose code arrives late is simply there,
@@ -700,9 +868,20 @@ export class SetupTable {
     const setting =
       motion.groundMs === 0 ? still : (currentTableLayout().setTable?.(scene, drawn.layout, drawn.ground) ?? still);
     const groundMs = (motion.groundMs ??= setting.durationMs);
-    const shape = `${model.perspectiveId} ${held.length} ${landing.length} ${slots.length}`;
+    const encounterDeck = drawn.frame.pileRects.get(pileKey("encounterDeck")) ?? null;
+    const shown = campaign || !encounterDeck ? [] : view.obligations;
+    const shape = `${model.perspectiveId} ${held.length} ${landing.length} ${shown.length} ${slots.length}`;
     const plan = planned(motion, shape, () =>
-      openingPlan({ groundMs, held: held.length, lands: landing.length, cards: slots.length, campaign }),
+      openingPlan({
+        // The sides are in before a card is held up.
+        groundMs: sideParts.length > 0 ? Math.max(groundMs, SIDES_IN_MS) : groundMs,
+        sides: sideParts.length > 0,
+        held: held.length,
+        lands: landing.length,
+        shown: shown.length,
+        cards: slots.length,
+        campaign,
+      }),
     );
 
     const ghosts = held.map((card) => {
@@ -710,6 +889,24 @@ export class SetupTable {
       const ghost = makeGhost(scene, art, size, card);
       ghost.box.setDepth(DEPTH.ghost);
       return { ...card, size, ghost };
+    });
+    const heldVillains = villains.filter((villain) => held.some((card) => card.id === villain.instanceId));
+    const captions = openingCaptions({
+      plan,
+      campaign,
+      hero: model.me.name,
+      against: model.villain?.name ?? null,
+      villains: (heldVillains.length > 0 ? heldVillains : villains.slice(0, 1)).map((v) => captionedVillain(game, v)),
+      scheme: model.mainScheme.name,
+      obligations: view.obligations.map((one) => one.name),
+      hand,
+    });
+    const say = this.#say;
+    let said: SetupCaption | null = null;
+    const obligations = shownRects(shown.length, viewport).map((rect, i) => {
+      const ghost = makeGhost(scene, art, rect, shown[i]!);
+      ghost.box.setDepth(DEPTH.ghost);
+      return { rect, ghost };
     });
     const deck = drawn.frame.pileRects.get(pileKey("deck", model.perspectiveId));
     const source = deck ? centreOf(deck) : { x: width - 60, y: height - 60 };
@@ -720,19 +917,42 @@ export class SetupTable {
     });
     // A part two cards lie in (two villains) shows once both are down; the first waits in its place till then.
     const shownAt = new Map<string, number>(
-      [...claimed].map((name) => [
-        name,
-        Math.max(
-          ...ghosts.flatMap((one, i) =>
-            (one.parts as readonly string[]).includes(name) ? [endOf(plan.held[i]!)] : [],
-          ),
-        ),
-      ]),
+      [...claimed]
+        .filter((name) => !(sideParts as readonly string[]).includes(name))
+        .map((name) => [
+          name,
+          Math.max(...ghosts.flatMap((one, i) => (one.parts.includes(name) ? [endOf(plan.held[i]!)] : []))),
+        ]),
     );
 
+    const sideWidth = (name: "me" | "villain"): number => {
+      const rect = name === "me" ? sides!.hero.rect : sides!.villain.rect;
+      return name === "me" ? rect.x + rect.width : width - rect.x;
+    };
     this.#handDue = slots.length === 0 && this.#dealNext === null;
+    // The encounter deck is a piece of its own, since it alone shakes.
+    const deckKey = pileKey("encounterDeck");
+    let shaken: Piece | undefined;
+    const dropping = landing.map((name) => {
+      const objects = drawn.parts.get(name) ?? [];
+      const deck = encounterDeck ? objects.filter((object) => slideKeyOf(object) === deckKey) : [];
+      if (deck.length === 0) return piecesOf(objects);
+      const [pile] = piecesOf(deck, centreOf(encounterDeck!));
+      shaken = pile;
+      return [pile!, ...piecesOf(objects.filter((object) => !deck.includes(object)))];
+    });
     this.#run(plan.cues, plan.total, (t) => {
       setting.pose(t);
+      const caption = captionAt(captions, t);
+      if (caption && caption !== said) say?.((said = caption));
+      for (const name of sideParts) {
+        const order = name === "me" ? 0 : 1;
+        const left = sideLeft(t, order);
+        const { slides, writing, bars } = sidePieces[order]!;
+        show(slides, left < 1 ? 1 : 0, 0, (order === 0 ? -1 : 1) * left * sideWidth(name) * 1.05);
+        show(writing, writingShown(t));
+        for (const piece of bars) placePiece(piece, barPose(t, order));
+      }
       ghosts.forEach((one, i) => {
         const span = plan.held[i]!;
         const resting = t >= endOf(span) && t < Math.max(...one.parts.map((name) => shownAt.get(name)!));
@@ -744,12 +964,14 @@ export class SetupTable {
         );
       });
       for (const [name, at] of shownAt) show(based.get(name as SetupPart) ?? [], t >= at ? 1 : 0);
-      landing.forEach((name, i) => {
+      dropping.forEach((pieces, i) => {
         const span = plan.lands[i];
         if (!span) return;
-        const { alpha, dy } = landAt(t, span);
-        show(based.get(name)!, alpha, dy);
+        const drop = landAt(t, span);
+        const shake = plan.shake && t > plan.shake.start ? shakeAt(t, plan.shake) : null;
+        for (const piece of pieces) placePiece(piece, piece === shaken && shake ? { ...drop, ...shake } : drop);
       });
+      obligations.forEach(({ rect, ghost }, i) => ghost.place(shownPose(t, plan.shown[i]!, rect, encounterDeck!)));
       dealt.forEach((one, i) => {
         const span = plan.deals[i]!;
         const from = { ...source, scale: one.scale };
@@ -808,22 +1030,28 @@ export class SetupTable {
       return was ? [{ objects: cardObjects.get(slot.key) ?? [], was, now: slot.rect }] : [];
     });
 
+    // What a mulligan drew, said once the old cards have left.
+    const caption = leaving.length > 0 && arriving.length > 0 && !arriving.some((one) => one.down);
+    const drew = caption ? swapCaption(arriving.length, isPhoneSetup({ x: 0, y: 0, width, height })) : null;
+    const say = this.#say;
+    let said = false;
+
     this.#run(plan.cues, plan.total, (t) => {
+      if (drew && !said && t >= drew.at) {
+        said = true;
+        say?.(drew);
+      }
       leaving.forEach((one, i) => {
-        const span = plan.outs[i]!;
-        const from = { ...centreOf(one.rect), scale: 1, angle: 0 };
-        const pose =
-          t < span.start
-            ? { x: from.x, y: from.y, scaleX: 1, scaleY: 1, angle: 0, alpha: 1 }
-            : t < endOf(span)
-              ? flightPose(t, span, from, { ...discard, angle: -14 }, "inOut")
-              : null;
-        one.ghost.place(pose && { ...pose, alpha: 1 });
+        one.ghost.place(outPose(t, plan.outs[i]!, centreOf(one.rect), discard));
       });
       arriving.forEach((one, i) => {
         const span = plan.ins[i]!;
-        const pose = t < endOf(span) ? dealPose(t, span, deck, centreOf(one.rect)) : null;
-        one.ghost.place(pose, one.down || (pose?.faceUp ?? true));
+        if (t >= endOf(span)) one.ghost.place(null);
+        else if (leaving.length > 0) one.ghost.place(swapInPose(t, span, deck, centreOf(one.rect)), !one.down);
+        else {
+          const pose = dealPose(t, span, deck, centreOf(one.rect));
+          one.ghost.place(pose, one.down || (pose?.faceUp ?? true));
+        }
         show(cardObjects.get(one.key) ?? [], t >= endOf(span) ? 1 : 0);
       });
       // A kept card closes up to its new place as the others leave.
@@ -857,7 +1085,15 @@ export class SetupTable {
     const held = this.#held?.playerId === model.perspectiveId ? this.#held : null;
     const deck = drawn.frame.pileRects.get(pileKey("deck", model.perspectiveId));
     const cards = model.handHidden ? [] : model.hand;
-    const plan = planned(motion, `${cards.length}`, () => closingPlan(cards.length));
+    const { width, height } = scene.scale.gameSize;
+    // On a phone the hand lay over the hero and the piles; where the hero is a side of the table it never did.
+    const uncover =
+      isPhoneSetup({ x: 0, y: 0, width, height }) && !drawn.layout.sides && (drawn.parts.get("me")?.length ?? 0) > 0;
+    const plan = planned(motion, `${cards.length} ${uncover}`, () => closingPlan(cards.length, uncover));
+    // The hero's card moves as one, about the middle of its place.
+    const place = drawn.frame.hitRects.get(model.me.instanceId);
+    const hero = plan.hero && place ? piecesOf(drawn.parts.get("me") ?? [], centreOf(place)) : [];
+    const piles = plan.hero ? piecesOf(drawn.parts.get("myPiles") ?? []) : [];
     const moving = cards.flatMap((card) => {
       const landing = drawn.frame.handTurns.get(card.instanceId);
       if (!landing) return [];
@@ -884,6 +1120,21 @@ export class SetupTable {
               : { ...flightPose(t, span, one.from, one.to, "inOut")!, alpha: 1 },
         );
       });
+      piles.forEach((piece, i) => placePiece(piece, landAt(t, plan.piles[Math.min(i, plan.piles.length - 1)]!)));
+      if (plan.hero) {
+        const slam = heroSlamPose(t, plan.hero);
+        const down = t >= endOf(plan.hero);
+        for (const piece of hero) {
+          placePiece(piece, {
+            alpha: slam.alpha,
+            dx: (width / 2 - piece.centre!.x) * (1 - slam.mix),
+            dy: (height * 0.46 - piece.centre!.y) * (1 - slam.mix),
+            scale: slam.scale,
+            angle: slam.angle,
+            ...(down ? {} : { above: DEPTH.ghost + 100 }),
+          });
+        }
+      }
       if (!token) return;
       const pose = tokenPose(t, plan.token, token.spot);
       token.view.body.setAlpha(t < plan.token.start ? 0 : pose.alpha);
@@ -943,6 +1194,7 @@ export class SetupTable {
 
   destroy(): void {
     this.#gone = true;
+    this.#silence();
     this.#tools?.hints.dispose();
     this.#tools?.scenery?.destroy();
     this.#motion = null;

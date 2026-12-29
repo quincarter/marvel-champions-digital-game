@@ -57,6 +57,18 @@ export interface BasicFace {
 /** A line about a button stands on `foot`, between these sides (`sideNoteRoom`). */
 type WhyRoom = ReturnType<typeof sideNoteRoom>;
 
+/** The hand's own column on a phone: its size and Sort. */
+const HAND_COLUMN = 56;
+
+/**
+ * On a phone's loose cards such a line stands over the hand's cards, whichever way up: above the button are health,
+ * stats, a Team-Up's button or Sort. Null where the buttons have room of their own.
+ */
+export function phoneWhyRoom({ formFactor, looseCards, zones: { hand } }: BoardDrawContext): WhyRoom | null {
+  if (!looseCards || (formFactor !== "phone" && formFactor !== "phoneLandscape")) return null;
+  return { x: hand.x + HAND_COLUMN, width: hand.width - HAND_COLUMN - 4, foot: hand.y + hand.height - 4 };
+}
+
 export interface BasicButtonOptions {
   readonly cell: Rect;
   /** The rect the why line is held inside. */
@@ -75,8 +87,9 @@ export function drawBasicButton(
   ctx: BoardDrawContext,
   model: BoardModel,
   action: BasicAction,
-  { cell, home, whyRoom, stacked, brief = false, paint }: BasicButtonOptions,
+  { cell, home, whyRoom: ownRoom, stacked, brief = false, paint }: BasicButtonOptions,
 ): void {
+  const whyRoom = phoneWhyRoom(ctx) ?? ownRoom;
   const { scene, controller, marks } = ctx;
   const selection = controller.selection;
   // Spectrum's energy/density/mass forms, Ant-Man/Wasp's Giant form: more than one destination is legal, so the
@@ -176,7 +189,7 @@ export function drawBasicButton(
     ...(action === "changeForm" && !brief && formSources.length > 1 ? { value: `×${formSources.length}` } : {}),
     type: typeRole.label,
     rect: cell,
-    ...(paint ? { bare: true } : {}),
+    ...(paint ? { bare: true } : ctx.looseCards ? { look: "leaning" as const, wrap: true, wrapFit: true } : {}),
     enabled: button?.enabled ?? false,
     selected: chosen,
     ...(cancelledBy ? { hatch: cancelledBy.hex } : {}),
@@ -265,6 +278,13 @@ const basicWhyShown = new WeakMap<Phaser.Scene, string>();
 const basicWhyPress = new WeakMap<Phaser.Scene, { readonly action: string; readonly frame: number }>();
 /** The one reason plate drawn on the bar right now and how to take it down (`showWhy`). */
 const basicWhyPlate = new WeakMap<Phaser.Scene, { readonly action: string; readonly hide: () => void }>();
+
+/** Undo's own line is up: a button's gives way to it, and goes back over it when that button is pressed again. */
+export function undoWhyTakesOver(scene: Phaser.Scene, line: Phaser.GameObjects.Container): void {
+  basicWhyPlate.get(scene)?.hide();
+  basicWhyShown.delete(scene);
+  basicWhyPlate.set(scene, { action: "undo", hide: () => line.setVisible(false) });
+}
 
 /**
  * The line that says why a button is greyed (Undo, Attack, Thwart; or what Undo just did), as a small caution-ruled plate

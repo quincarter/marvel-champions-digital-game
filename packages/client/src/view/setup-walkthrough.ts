@@ -49,7 +49,7 @@ import {
   type InstanceId,
   type PlayerId,
 } from "@mc/engine";
-import type { ArtSource } from "../art/art-source.js";
+import { artFor, type ArtSource } from "../art/art-source.js";
 import { aspectName } from "./aspect-stamp.js";
 import { blindRevealOf, eventsForBlindLog, type BlindConfig } from "./civil-war-blind.js";
 import { characterPanel, deckAspect, handCardView, schemePanel, type HandCardView } from "./board-model.js";
@@ -105,6 +105,8 @@ export interface SetupWalkthroughView {
   readonly checklist: readonly SetupChecklistItem[];
   /** Whether the opening hands are dealt (RRG 1.8 Appendix II step 14). Before that no seat has kept anything. */
   readonly handsDealt: boolean;
+  /** The heroes' obligation cards that went into the encounter deck. */
+  readonly obligations: readonly { readonly name: string; readonly art: ArtSource | null }[];
   readonly villainName: string;
   readonly mainSchemeName: string;
   readonly startingThreat: number;
@@ -422,18 +424,35 @@ function captionOf(state: GameState, key: SetupChecklistItem["key"] | null): str
   }
 }
 
-/** RRG 1.8 Appendix II step 4: each hero's own obligation card, shuffled into the encounter deck. Read straight off the printed identity, the same field S3's `view/encounter-preview.ts` reads (no engine re-derivation). */
+/** RRG 1.8 Appendix II step 4: a hero's own obligation card, shuffled into the encounter deck. Read straight off the printed identity, the same field S3's `view/encounter-preview.ts` reads (no engine re-derivation). */
+function obligationOf(state: GameState, playerId: PlayerId, cardsById: ReadonlyMap<string, AnyCard>): AnyCard | null {
+  const player = getPlayer(state, playerId);
+  if (!player) return null;
+  const identity = cardOf(state, player.identity.instanceId);
+  if (!identity || identity.type !== "hero_identity") return null;
+  return cardsById.get(identity.obligationCardId as string) ?? null;
+}
+
 function obligationNoteOf(
   state: GameState,
   playerId: PlayerId,
   cardsById: ReadonlyMap<string, AnyCard>,
 ): string | null {
-  const player = getPlayer(state, playerId);
-  if (!player) return null;
-  const identity = cardOf(state, player.identity.instanceId);
-  if (!identity || identity.type !== "hero_identity") return null;
-  const obligation = cardsById.get(identity.obligationCardId as string);
+  const obligation = obligationOf(state, playerId, cardsById);
   return obligation ? t("setupScreen.seat.obligation", { name: cardDisplayName(obligation) }) : null;
+}
+
+/** The obligations this game shuffled in, one a seat: a scenario may leave them out (`includeIdentitySets`). */
+function obligationsShown(
+  state: GameState,
+  cardsById: ReadonlyMap<string, AnyCard>,
+): SetupWalkthroughView["obligations"] {
+  if (setupProgressOf(state.step) === "beforeScenario") return [];
+  const inGame = new Set(Object.values(state.instances).map((instance) => instance?.cardId));
+  return playerOrder(state).flatMap(({ playerId }) => {
+    const card = obligationOf(state, playerId, cardsById);
+    return card && inGame.has(card.id) ? [{ name: cardDisplayName(card), art: artFor(card, { kind: "front" }) }] : [];
+  });
 }
 
 function seatStatusOf(
@@ -595,6 +614,7 @@ export function setupWalkthroughViewOf(
     stepLabel,
     checklist,
     handsDealt: handsDealtAt(setupProgressOf(state.step)),
+    obligations: obligationsShown(state, cardsById),
     villainName,
     mainSchemeName,
     startingThreat,

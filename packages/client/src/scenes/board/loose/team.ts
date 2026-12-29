@@ -14,7 +14,7 @@ import { appSession } from "../../../session.js";
 import { accent, signal, status, surface, typeRole } from "../../../tokens.js";
 import { skin, textStyle } from "../../../ui/theme.js";
 import { fitText, hatchRect } from "../../../ui/widgets.js";
-import type { BoardModel, SeatRow } from "../../../view/board-model.js";
+import { pipLabel, type BoardModel, type SeatRow } from "../../../view/board-model.js";
 import { dealtPileParts, dealtWords } from "../../../view/dealt-pile.js";
 import { heroTagColour } from "../../../view/hero-hues.js";
 import type { Rect } from "../../../view/layout.js";
@@ -37,7 +37,7 @@ import { CARD_BACKS } from "../../../art/art-source.js";
 import { drawAttachmentThumb, drawStatusClearFlash, hasPicture, makeAttachedTap } from "../character-panel.js";
 import { pileKey, type BoardDrawContext } from "../context.js";
 import { drawDealtPile } from "../dealt-pile.js";
-import { looseDim, targetState } from "../selection.js";
+import { looseDim, edgeState } from "../selection.js";
 import { drawTeamUpRing } from "../team-up-badge.js";
 import { drawSeatAct, drawSeatChips, drawSeatView, seatGlyphMeasure } from "../zones.js";
 import { addTapTarget } from "../tap-target.js";
@@ -46,7 +46,8 @@ import { barHoldsRoom, turnRingOn } from "../../../view/loose-online.js";
 import { inRoomGame } from "../../../view/whose-turn.js";
 import { seatOfPlayerIn } from "../../../live/room-state.js";
 import { drawTurnOutline, drawTurnRing } from "./turn-ring.js";
-import { skewPath } from "./schemes.js";
+import { skewPath } from "./comic-bar.js";
+import { shownName } from "../../../view/shown-name.js";
 
 const LIGHT = surface.paperOnInk.hex;
 const NEUTRAL = 0x39332b;
@@ -114,7 +115,7 @@ function drawTag(
   const turn = out ? null : seat.done ? t("board.seatTag.turnDone") : theirTurn ? t("board.seatTag.theirTurn") : null;
   const thumb = out ? undefined : seat.attachments.find((one) => hasPicture(ctx, one));
   const dealt = seat.dealtFacedown.length;
-  const statuses = out ? [] : seat.statuses.map((pip): string => pip.status);
+  const statuses = out ? [] : seat.statuses.map((pip) => t(`choice.status.${pip.status}`));
   const handWords = tPlural("board.seatTag.cards", seat.handCount, { n: seat.handCount });
   const facts = {
     turn,
@@ -126,10 +127,12 @@ function drawTag(
     rest: out
       ? []
       : [
-          ...seat.attachments.map((one) => one.name),
+          ...seat.attachments.map((one) => shownName(game, one.instanceId, one.name)),
           ...seat.effects,
           ...seat.borrowed,
-          ...(seat.shownTop ? [t("board.seatTag.top", { name: seat.shownTop.name })] : []),
+          ...(seat.shownTop
+            ? [t("board.seatTag.top", { name: shownName(game, seat.shownTop.instanceId, seat.shownTop.name) })]
+            : []),
           ...(waiting ? [t("board.seatTag.teamUp")] : []),
         ],
   };
@@ -221,7 +224,7 @@ function drawTag(
   ctx.frame.hitRects.set(id, tag);
   const look = (): void => {
     if (store.state.peekSeat !== null && store.state.perspectiveId === seat.playerId) store.endSeatPeek();
-    else store.peekAtSeat(seat.playerId);
+    else ctx.opensTeammate(() => store.peekAtSeat(seat.playerId));
   };
   ctx.makeTapTarget(tag, id, () => (views ? look() : ctx.inspect(id)));
   for (const { rect: at, id: card } of pictures) {
@@ -432,7 +435,7 @@ function paintTag(ctx: BoardDrawContext, tag: Rect, seat: SeatRow, dim: number):
   const g = ctx.scene.add.graphics();
   g.fillStyle(colour, dim).fillRoundedRect(tag.x, tag.y, tag.width, tag.height, 6);
   if (seat.eliminated) hatchRect(g, tag, accent.heroRed.hex, 0.3, 12, 3);
-  const state = targetState(ctx.controller.selection, seat.identityInstanceId);
+  const state = edgeState(ctx.controller.selection, seat.identityInstanceId);
   const ring = skin("card", state);
   if (state === "rest" || state === "unavailable") g.lineStyle(3, surface.ink.hex, 1);
   else g.lineStyle(Math.max(4, ring.strokeWidth), ring.stroke, 1);
@@ -526,7 +529,7 @@ function drawHp(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number): vo
   }
   // "HP" goes under the number where both have room, as on a standing tag; else beside it.
   const two = at.height >= 32;
-  const words = hp ? `${hp.current}/${hp.max}${two ? "" : " HP"}` : "—";
+  const words = hp ? `${hp.current}/${hp.max}${two ? "" : ` ${t("board.note.hpUnit")}`}` : "—";
   const number = scene.add
     .text(at.x + at.width / 2, two ? at.y + 13 : middle, words, textStyle(typeRole.statSmall, LIGHT, dim))
     .setOrigin(0.5);
@@ -538,7 +541,7 @@ function drawHp(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number): vo
   if (hp && number.text.endsWith("…")) fitText(number.setText(String(hp.current)), at.width - 6, size);
   if (two)
     scene.add
-      .text(at.x + at.width / 2, at.y + at.height - 5, "HP", textStyle(typeRole.label, LIGHT, dim))
+      .text(at.x + at.width / 2, at.y + at.height - 5, t("board.note.hpUnit"), textStyle(typeRole.label, LIGHT, dim))
       .setOrigin(0.5)
       .setFontSize(9);
 }
@@ -589,7 +592,7 @@ function drawPips(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number): 
     g.fillStyle(status[name].hex, dim).fillRect(x, at.y, size, size);
     g.lineStyle(2, surface.inkOnHue.hex, dim).strokeRect(x, at.y, size, size);
     ctx.scene.add
-      .text(x + size / 2, at.y + size / 2, `${name.charAt(0).toUpperCase()}${count > 1 ? count : ""}`, {
+      .text(x + size / 2, at.y + size / 2, pipLabel({ status: name, count }), {
         ...textStyle(typeRole.statSmall, name === "confused" ? surface.paper.hex : surface.inkOnHue.hex, dim),
         fontSize: "11px",
       })

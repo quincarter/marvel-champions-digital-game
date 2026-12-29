@@ -1,0 +1,90 @@
+import { describe, expect, test } from "vitest";
+import { heldButtons, heldHand, LEAST_WIDTH } from "./held-hand.js";
+import { rectsOverlap, type Rect } from "./layout.js";
+
+const PHONES = [
+  [375, 667],
+  [412, 924],
+  [667, 375],
+  [860, 360],
+] as const;
+const SIZES = [...PHONES, [768, 1024], [1024, 768], [1440, 900], [2560, 957]] as const;
+
+const inside = (rect: Rect, box: Rect): boolean =>
+  rect.x >= box.x &&
+  rect.y >= box.y &&
+  rect.x + rect.width <= box.x + box.width + 0.5 &&
+  rect.y + rect.height <= box.y + box.height + 0.5;
+
+describe.each(SIZES)("the hand held large at %ix%i", (width, height) => {
+  const viewport = { x: 0, y: 0, width, height };
+  const base = { viewport, hero: null, piles: null };
+
+  test("every hand of 1 to 15 is one row, readable, clear of the panel and of itself", () => {
+    for (let count = 1; count <= 15; count++) {
+      const held = heldHand({ ...base, count });
+      expect(held.cards).toHaveLength(count);
+      expect(inside(held.panel, viewport)).toBe(true);
+      expect(new Set(held.cards.map((card) => card.y)).size, `${count} cards in one row`).toBe(1);
+      for (const [i, card] of held.cards.entries()) {
+        expect(card.width, `${count} cards`).toBeGreaterThanOrEqual(LEAST_WIDTH.wider);
+        expect(card.y, `${count} cards: under the top of the screen`).toBeGreaterThanOrEqual(0);
+        expect(rectsOverlap(card, held.panel), `${count} cards: off the panel`).toBe(false);
+        for (const other of held.cards.slice(i + 1)) expect(rectsOverlap(card, other)).toBe(false);
+      }
+      // What is off the screen is only ever in a row that scrolls to it.
+      if (!held.row) for (const card of held.cards) expect(inside(card, viewport), `${count} cards`).toBe(true);
+      else {
+        expect(held.cards[0]!.x).toBe(held.row.x);
+        expect(held.cards.at(-1)!.x + held.cards.at(-1)!.width).toBeGreaterThan(held.row.x + held.row.width);
+      }
+    }
+  });
+
+  test("the buttons stand on the panel, apart", () => {
+    // A phone held sideways gives the panel less height over a full table.
+    const inSight = [{ x: 0, y: 0, width: width / 2, height: height * 0.76 }];
+    for (const { panel } of [heldHand({ ...base, count: 5 }), heldHand({ ...base, count: 5, inSight })]) {
+      const at = heldButtons(panel, viewport, { decline: true, back: true });
+      const parts = [at.confirm, at.decline!, at.back!, at.title, at.words];
+      for (const [i, part] of parts.entries()) {
+        expect(inside(part, panel)).toBe(true);
+        for (const other of parts.slice(i + 1)) expect(rectsOverlap(part, other)).toBe(false);
+      }
+      for (const button of parts.slice(0, 3)) expect(button.height).toBeGreaterThanOrEqual(32);
+      const required = heldButtons(panel, viewport, { decline: false, back: false });
+      expect(required.decline).toBeNull();
+      expect(required.back).toBeNull();
+      expect(required.confirm.width).toBeGreaterThan(at.confirm.width);
+    }
+  });
+});
+
+test("the hero's and the villain's sides stay clear while every card fits between them", () => {
+  const viewport = { x: 0, y: 0, width: 1440, height: 900 };
+  const sides = {
+    hero: { x: 0, y: 44, width: 300, height: 700 },
+    villain: { x: 1140, y: 44, width: 300, height: 700 },
+  };
+  for (let count = 1; count <= 10; count++) {
+    const held = heldHand({ viewport, hero: null, piles: null, sides, count });
+    expect(held.row, `${count} cards`).toBeNull();
+    expect(held.cards[0]!.x).toBeGreaterThanOrEqual(300);
+    expect(held.cards.at(-1)!.x + held.cards.at(-1)!.width).toBeLessThanOrEqual(1140);
+  }
+});
+
+/** Where the last row of minions ends on a full table (`fixture=play-area-full&enemies=1`), by phone. */
+test.each([
+  ["upright, down the right, small", 375, 667, { x: 194, y: 353, width: 172, height: 106 }],
+  ["upright, down the right", 412, 924, { x: 212, y: 470, width: 192, height: 134 }],
+  ["sideways, down the left, small", 667, 375, { x: 12, y: 178, width: 240, height: 110 }],
+  ["sideways, down the left", 860, 360, { x: 12, y: 170, width: 360, height: 104 }],
+  ["sideways, across the middle", 667, 375, { x: 188, y: 100, width: 342, height: 92 }],
+])("no engaged minion is covered: %s", (_name, width, height, minions) => {
+  const viewport = { x: 0, y: 0, width, height };
+  for (const count of [1, 3, 6, 12]) {
+    const held = heldHand({ viewport, hero: null, piles: null, count, inSight: [minions] });
+    for (const rect of [...held.cards, held.panel]) expect(rectsOverlap(rect, minions), `${count} cards`).toBe(false);
+  }
+});

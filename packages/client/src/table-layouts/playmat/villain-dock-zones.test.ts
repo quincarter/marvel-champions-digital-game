@@ -8,6 +8,7 @@ import {
   villainDockWidthFor,
   villainPresentationFor,
 } from "../../view/villain-dock.js";
+import { playPlaces } from "../../view/tile-rows.js";
 import { boardLayout } from "../board-layout.js";
 import { currentTableLayout, DEFAULT_TABLE_LAYOUT_ID, useTableLayout } from "../index.js";
 import { playmatLayout } from "./playmat-layout.js";
@@ -46,8 +47,12 @@ describe.each(SCREENS)("the table while the villain phase is docked: %s", (_name
         for (const pinned of [at.tableWindow, at.zones.hand, at.zones.actionBar])
           expect(pinned.y + pinned.height).toBeLessThanOrEqual(at.villainFoot!.y);
       }
-      const { villain, enemies, me, playArea, threat, encounter } = at.zones;
-      const mats = [villain!, enemies!, me!, playArea!, threat!, encounter!];
+      const { villain, enemies, me, playArea, myPiles, threat, encounter } = at.zones;
+      // A table of tiles lays the hero inside the play area: its parts are what must not meet.
+      const own = rectsOverlap(playArea!, me!)
+        ? Object.values(playPlaces(playArea!, me!, myPiles ?? null))
+        : [playArea!];
+      const mats = [villain!, enemies!, me!, ...own, threat!, encounter!];
       mats.forEach((rect, index) => {
         expect(rect.height).toBeGreaterThanOrEqual(floor);
         for (const other of mats.slice(index + 1)) expect(rectsOverlap(rect, other)).toBe(false);
@@ -63,6 +68,7 @@ describe.each([
   ["Pixel", 412, 924],
   ["iPhone SE sideways", 667, 375],
   ["Pixel sideways", 924, 412],
+  ["the smallest phone sideways", 640, 360],
   ["a low phone sideways", 860, 360],
   ["a TV in couch mode at 200%", 960, 540],
   ["a TV in couch mode at a saved 300%", 889, 500],
@@ -84,10 +90,32 @@ describe.each([
         for (const other of zones.slice(index + 1)) expect(rectsOverlap(rect, other)).toBe(false);
       });
       expect(me!.height).toBeGreaterThanOrEqual(56);
+      // Opened for more, the dock takes the rest from the hand: the minions' health is never under it.
+      const opened = boardLayout(viewport, { playerCount, ...villainBandOptions(viewport, openDockGrow(viewport)) });
+      expect(opened.villainFoot?.height).toBe(openDockHeight(viewport));
+      expect(opened.maxScroll).toBe(0);
+      expect(opened.zones.enemies!.height).toBeGreaterThanOrEqual(56);
+      expect(opened.zones.hand.height).toBeGreaterThanOrEqual(30);
     } finally {
       useTableLayout(DEFAULT_TABLE_LAYOUT_ID, onPhone);
     }
   });
+});
+
+it.each([
+  [667, 331],
+  [740, 310],
+])("still opens for more on a phone as low as %i by %i", (width, height) => {
+  const viewport: Rect = { x: 0, y: 0, width, height };
+  useTableLayout("playmat", playmat);
+  try {
+    const opened = boardLayout(viewport, { playerCount: 1, ...villainBandOptions(viewport, openDockGrow(viewport)) });
+    expect(opened.villainFoot!.height).toBeGreaterThanOrEqual(120);
+    // The price is a table that scrolls by less than a row.
+    expect(opened.maxScroll).toBeLessThanOrEqual(36);
+  } finally {
+    useTableLayout(DEFAULT_TABLE_LAYOUT_ID, onPhone);
+  }
 });
 
 const SHORT = [

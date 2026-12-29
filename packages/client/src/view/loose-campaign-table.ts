@@ -11,7 +11,17 @@ export const MARKER_COUNTERS: ReadonlySet<string> = new Set(["glider"]);
 /** A counter that keeps something shut: each one off is told, and the last one opens it. */
 export const LOCK_COUNTERS: ReadonlySet<string> = new Set(["lock"]);
 
-export type CampaignWord = "free" | "dong" | "click" | "up" | "down" | "enthralled" | "teamUp" | keyof StatusCounts;
+export type CampaignWord =
+  | "free"
+  | "dong"
+  | "click"
+  | "up"
+  | "down"
+  | "enthralled"
+  | "teamUp"
+  | "myTurn"
+  | "captured"
+  | keyof StatusCounts;
 
 /** A card that flips once these counters are on it: what is stamped, and the color washed over the table. */
 export const FILLED_COUNTERS: Readonly<Record<string, { readonly word: CampaignWord; readonly wash: number }>> = {

@@ -33,6 +33,9 @@ const ROW_MAX_WIDTH = 84;
 
 export const isPowerRow = (area: Rect): boolean => area.height < ROW_UNDER;
 
+/** Whether the powers on the ground say the hero's stats, so his side need not: a phone's row of buttons does not. */
+export const powersSayStats = (basics: Rect | undefined): boolean => basics !== undefined && !isPowerRow(basics);
+
 /** DEF, which is never pressed, is left to the hero's card. */
 function powerRow(area: Rect, powers: readonly PowerBurst[]): BasicPowersLayout {
   const shown = powers.filter((key) => key !== "defend");
@@ -66,18 +69,34 @@ const GAP = 8;
 const CELL_GAP = 6;
 const WORD_HEIGHT = 14;
 const CELL_MAX_WIDTH = 74;
-const BURST_MAX = 56;
+const BURST_MAX = 60;
+const MIN_CELL_HEIGHT = 44;
 const FLIP_MAX_WIDTH = 220;
+/** Change form beside the powers, where the area is wide enough. */
+const FLIP_BESIDE = { width: 112, height: 44, gap: 14 } as const;
+/** How far the controls stand off the screen's edge and foot, as far as there is room. */
+const INSET = 12;
 
 export function basicPowersLayout(area: Rect, powers: readonly PowerBurst[]): BasicPowersLayout {
   if (isPowerRow(area)) return powerRow(area, powers);
-  const flipHeight = Math.max(32, Math.min(40, Math.round(area.height * 0.38)));
-  const cellHeight = area.height - flipHeight - GAP;
   const count = Math.max(1, powers.length);
-  const cellWidth = Math.min(CELL_MAX_WIDTH, Math.floor((area.width - CELL_GAP * (count - 1)) / count));
+  const across = count * CELL_MAX_WIDTH + (count - 1) * CELL_GAP;
+  const beside = area.width >= across + FLIP_BESIDE.gap + FLIP_BESIDE.width + INSET * 2;
+  const flipHeight = beside ? FLIP_BESIDE.height : Math.max(32, Math.min(40, Math.round(area.height * 0.38)));
+  const under = beside ? 0 : flipHeight + GAP;
+  const foot = Math.max(0, Math.min(INSET, area.height - under - MIN_CELL_HEIGHT));
+  const cellHeight = Math.min(area.height - under - foot, BURST_MAX + WORD_HEIGHT + 2);
+  const left = Math.max(6, Math.min(INSET, (area.width - across) / 2));
+  const cellWidth = Math.min(CELL_MAX_WIDTH, Math.floor((area.width - left - CELL_GAP * (count - 1)) / count));
   const size = Math.max(0, Math.min(cellHeight - WORD_HEIGHT, cellWidth - 4, BURST_MAX));
+  const top = area.y + area.height - foot - under - cellHeight;
   const cells = powers.map((key, index): PowerCell => {
-    const rect: Rect = { x: area.x + index * (cellWidth + CELL_GAP), y: area.y, width: cellWidth, height: cellHeight };
+    const rect: Rect = {
+      x: area.x + left + index * (cellWidth + CELL_GAP),
+      y: top,
+      width: cellWidth,
+      height: cellHeight,
+    };
     const cx = rect.x + rect.width / 2;
     return {
       key,
@@ -86,16 +105,20 @@ export function basicPowersLayout(area: Rect, powers: readonly PowerBurst[]): Ba
       word: { x: cx, y: rect.y + cellHeight - WORD_HEIGHT / 2, width: rect.width },
     };
   });
-  return {
-    cells,
-    row: false,
-    flip: {
-      x: area.x,
-      y: area.y + area.height - flipHeight,
-      width: Math.min(area.width, FLIP_MAX_WIDTH),
-      height: flipHeight,
-    },
-  };
+  const flip: Rect = beside
+    ? {
+        x: area.x + left + across + FLIP_BESIDE.gap,
+        y: top + (cellHeight - flipHeight) / 2,
+        width: FLIP_BESIDE.width,
+        height: flipHeight,
+      }
+    : {
+        x: area.x + left,
+        y: area.y + area.height - foot - flipHeight,
+        width: Math.min(area.width - left * 2, FLIP_MAX_WIDTH),
+        height: flipHeight,
+      };
+  return { cells, row: false, flip };
 }
 
 export interface CommitBarLayout {
@@ -104,15 +127,17 @@ export interface CommitBarLayout {
 }
 
 const BAR_PAD = 8;
-const BUTTON_MAX_HEIGHT = 64;
+/** The most a button takes of a wide bar, and how far it then stands off the bar's right end and foot. */
+const BUTTON_MAX = { width: 250, height: 54 } as const;
+const OFF_THE_EDGE = 16;
 
 /**
  * Undo and End turn alone in the bar, along its foot (what is above them is the advisory line's). `asking` is a
  * seated guest's "Ask host to undo", which needs more room than "Undo".
  */
 export function commitBarLayout(bar: Rect, undo: "none" | "undo" | "asking"): CommitBarLayout {
-  const height = Math.min(BUTTON_MAX_HEIGHT, bar.height - BAR_PAD);
-  const y = bar.y + bar.height - height - BAR_PAD / 2;
+  const height = Math.min(BUTTON_MAX.height, bar.height - BAR_PAD);
+  const y = bar.y + bar.height - height - Math.min(OFF_THE_EDGE, (bar.height - height) / 2);
   const undoWidth =
     undo === "none"
       ? 0
@@ -120,9 +145,12 @@ export function commitBarLayout(bar: Rect, undo: "none" | "undo" | "asking"): Co
         ? Math.min(150, Math.round(bar.width * 0.4))
         : Math.max(64, Math.min(100, Math.round(bar.width * 0.24)));
   const taken = undoWidth === 0 ? 0 : undoWidth + BAR_PAD;
+  const room = bar.width - BAR_PAD * 2 - taken;
+  const width = Math.min(BUTTON_MAX.width, room);
+  const x = bar.x + bar.width - width - (width < room ? Math.min(OFF_THE_EDGE, BAR_PAD + room - width) : BAR_PAD);
   return {
-    undo: undoWidth === 0 ? null : { x: bar.x + BAR_PAD, y, width: undoWidth, height },
-    endTurn: { x: bar.x + BAR_PAD + taken, y, width: bar.width - BAR_PAD * 2 - taken, height },
+    undo: undoWidth === 0 ? null : { x: x - taken, y, width: undoWidth, height },
+    endTurn: { x, y, width, height },
   };
 }
 

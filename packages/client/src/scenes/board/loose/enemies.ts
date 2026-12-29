@@ -1,39 +1,45 @@
 /** The villain's side of the table: the active villain in its own spot, the rest of its cards beside it. */
 
-import { t } from "../../../i18n/translate.js";
-import { signal, surface, typeRole } from "../../../tokens.js";
+import { ownArt } from "../card-lift.js";
+import { t, tPlural } from "../../../i18n/translate.js";
+import { accent, signal, surface, typeRole } from "../../../tokens.js";
 import { textStyle } from "../../../ui/theme.js";
-import { fitTight, label } from "../../../ui/widgets.js";
 import { overlaps } from "../../../view/attachment-thumbs.js";
 import type { BoardModel, CharacterPanel, VillainPanel } from "../../../view/board-model.js";
-import type { StripItem } from "../../../view/card-strip.js";
-import { settleChipRoom } from "../../../view/engaged-chips.js";
 import { inactiveKeywordNote } from "../../../view/keyword-tags.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import { schemesMirrored } from "../../../view/loose-schemes.js";
-import {
-  attachedBlock,
-  looseEnemiesLayout,
-  OTHER_CARD,
-  type AttachedBlock,
-  type LooseEnemiesLayout,
-} from "../../../view/loose-enemies.js";
+import { OTHER_CARD } from "../../../view/loose-enemies.js";
 import { splitMissionArea } from "../../../view/mission-area-layout.js";
-import { drawCharacter, type DrawCharacterOptions } from "../character-panel.js";
-import { openCardStrip, type CardStrip } from "../card-strip.js";
-import type { BoardDrawContext } from "../context.js";
-import { dimAlpha, focusKey } from "../selection.js";
-import type { VillainSpot } from "../zone-drawers.js";
-import { drawAttachedCard, drawCompactVillain, drawEngagedChip, drawEnvironment, drawTileChip } from "../zones.js";
+import { drawCharacter } from "../character-panel.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
+import type { BoardDrawContext } from "../context.js";
+import type { VillainSpot } from "../zone-drawers.js";
+import { drawCompactVillain, drawEnvironment, drawTileChip } from "../zones.js";
 import { slidesAs } from "../slide-tag.js";
+import { besideOwner, lieOfRects } from "../../../view/card-group.js";
+import { minionRects } from "../../../view/minion-layout.js";
+import { villainPeek } from "../../../view/villain-peek.js";
+import { hostOfGroup, villainPlaceOf, type StackGroup } from "../../../view/stack-state.js";
+import {
+  ATTACHED_READ,
+  attachedBlock,
+  MINION_READ,
+  villainRow,
+  type AttachedBlock,
+} from "../../../view/villain-row.js";
+import { drawBesideGroups, drawCardGroup, drawHeld, drawLoneCard, underHeading } from "./card-group.js";
+import { withoutGoalTiles } from "./goal-tile.js";
+import { attachmentItem, heldBy, minionItem } from "./group-items.js";
 import { drawCardMarks } from "./marks.js";
 import { withoutCaptivesShown } from "../../../view/loose-captives.js";
+import { shownName } from "../../../view/shown-name.js";
+import { appSession } from "../../../session.js";
 
 /** The strip over the minions that says no villain is in play, on a table with no spot of his own. */
 const CAPTION_ROOM = 18;
-/** What a minion's chip asks for over its card, before the chips themselves are measured. */
-const CHIP_ROOM = 26;
+/** Where an attachment prints its bonus burst, as a share of the card's foot. */
+const PRINTED_BONUS = 0.2;
 
 export function drawLooseEnemies(
   ctx: BoardDrawContext,
@@ -42,7 +48,7 @@ export function drawLooseEnemies(
   { villain, villainAside }: VillainSpot,
 ): void {
   // A captive ally lies under the scheme that holds it where that scheme is drawn with its lines, else here.
-  const model = withoutCaptivesShown(all, ctx.frame.captivesShown);
+  const model = withoutGoalTiles(withoutCaptivesShown(all, ctx.frame.captivesShown), ctx.frame.goalTiled);
   const active = villainAside ? null : model.villain;
   const own = villainAside ? null : villain;
   // Several villains: the active one is the card, the rest are tiles in the order they act.
@@ -58,7 +64,7 @@ export function drawLooseEnemies(
     otherCards,
     minions: model.minions.length,
     environments: model.environments.length,
-    chipRoom: model.minions.length > 0 ? CHIP_ROOM : 0,
+    ...(ctx.minions ? { minionChoice: ctx.minions.choice } : {}),
   };
   const usualRest = usual && attachedBlock(attached.length, { ...row, rect: usual.rect })?.rest;
   const standard = usual && { ...usual, rect: usualRest ?? usual.rect };
@@ -68,71 +74,194 @@ export function drawLooseEnemies(
   const block = settled
     ? attachedBlock(attached.length, { ...row, rect: settled }, zone)
     : attachedBlock(attached.length, { ...row, rect: zone, ...(standard ? { standard } : {}) });
-  const rect = block?.rest ?? zone;
+  // What is attached to him is a group too: opened, it takes the larger part of the row.
+  const theirs = attached.length > 0 ? model.villain : null;
+  // Where his row can spare it, his attachments peek out beside him as card edges instead.
+  const peek =
+    own && active
+      ? villainPeek({
+          spot: own,
+          zone,
+          attached: active.attachments.length,
+          minions: model.minions.length,
+          otherVillains: others.length,
+          environments: model.environments.length,
+        })
+      : null;
   // Nobody to say anything about: neither a villain of his own side nor another one here.
   const noVillain = villainAside ? !model.villain && others.length === 0 : active === null;
-  const at = (chipRoom: number): LooseEnemiesLayout =>
-    looseEnemiesLayout({
-      rect,
-      villain: own,
+  // His attachments fan out beside him, in the part of his spot his card leaves.
+  const attachedOut = ctx.stacks.opened === "attached" && own !== null && !peek;
+  const spot = attachedOut
+    ? { ...own, width: Math.min(own.height * CARD_ASPECT, own.width * 0.42) }
+    : (peek?.spot ?? own);
+  const {
+    layout,
+    theirs: theirArea,
+    folded,
+    rect,
+  } = villainRow(
+    {
+      zone: peek?.zone ?? zone,
+      block,
+      attached: attached.length,
+      out: villainPlaceOf(ctx.stacks.opened),
+      foldsForSchemes: ctx.cardGroups?.foldsForSchemes === true,
+    },
+    {
+      villain: spot,
       hasVillain: active !== null,
       otherVillains: others.length,
       otherCards,
       minions: model.minions.length,
       environments: model.environments.length,
-      attachments: active?.attachments.length ?? 0,
       captionRoom: noVillain && own === null ? CAPTION_ROOM : 0,
       ...(standard ? { standard } : {}),
-      chipRoom,
       mirrored: schemesMirrored(ctx.standardZones),
-    });
-  // The chips' headroom depends on the tiles' width, which depends on the headroom (`settleChipRoom`).
-  const bare = at(0);
-  const { room: chipRoom, maxRows } = settleChipRoom(model.minions, bare.minionArea.height, (rowHeight) => {
-    const lost = Math.max(0, bare.minionArea.height - rowHeight);
-    return at(lost).minions[0]?.width ?? 80;
-  });
-  const layout = at(chipRoom);
-  // The environment strip's scroll, which a table of loose cards has no other use for. Opened first, so what is drawn
-  // after it keeps its own press.
-  const minions = openCardStrip(ctx, ctx.environmentScroll, layout.minionArea);
-  const items = model.minions.map((minion, index) => ({ id: minion.instanceId, slot: layout.minions[index]! }));
-
+    },
+  );
   if (active && layout.villain) {
-    const from = ctx.scene.children?.list.length ?? 0;
-    drawActiveVillain(ctx, layout.villain, active, model);
-    slidesAs(ctx.scene, from, "villain");
+    drawGroupedVillain(ctx, layout.villain, active, model, peek?.room ?? null);
+    if (attachedOut) {
+      const x = layout.villain.x + layout.villain.width + 12;
+      drawAttachedFan(ctx, { ...own, x, width: own.x + own.width - x }, active);
+    }
   } else if (noVillain) {
     const spot = own ?? rect;
     ctx.scene.add.text(spot.x + 8, spot.y + 2, t("board.noVillain"), textStyle(typeRole.label, surface.paper.hex, 0.8));
   }
-  if (block && model.villain) drawAttached(ctx, block, model.villain);
+  if (theirArea && theirs) drawAttachedFan(ctx, theirArea, theirs);
+  else if (folded?.attached && theirs) drawAttachedFan(ctx, folded.attached, theirs, folded.attached, "attached", true);
+  else if (block && theirs) {
+    const area = blockArea(block);
+    drawAttachedFan(ctx, area, theirs, area, "attached");
+  }
   others.forEach((other, index) => drawOtherVillain(ctx, layout.others[index]!, other));
   model.environments.forEach((environment, index) => {
-    const slot = layout.environments[index]!;
+    const slot = folded?.environments[index] ?? layout.environments[index]!;
     drawEnvironment(ctx, slot, environment);
     drawCardMarks(ctx, slot, environment.instanceId);
   });
-  minions.settle(layout.minionArea, items);
-  drawMinions(ctx, minions, items, layout, model, maxRows);
+  drawGroupedMinions(ctx, layout.minionArea, model);
 }
 
-function drawAttached(ctx: BoardDrawContext, { caption, cards }: AttachedBlock, host: CharacterPanel): void {
-  const words = label(
-    ctx.scene,
-    caption.x + 2,
-    caption.y,
-    t("board.side.attachedTo", { name: host.name }),
-    typeRole.label,
-    surface.paper.hex,
-    0.8,
-  );
-  fitTight(words, caption.width - 4, typeRole.label.size);
-  host.attachments.forEach((attachment, index) => {
-    drawAttachedCard(ctx, cards[index]!, attachment, host.instanceId);
-    drawCardMarks(ctx, cards[index]!, attachment.instanceId);
+/** The villain as his card with his numbers, and what is attached to him as edges beside it, else on its badge. */
+function drawGroupedVillain(
+  ctx: BoardDrawContext,
+  card: Rect,
+  active: CharacterPanel,
+  model: BoardModel,
+  edgeRoom: Rect | null,
+): void {
+  const from = ctx.scene.children?.list.length ?? 0;
+  const id = active.instanceId;
+  drawBesideGroups(ctx, id, {
+    look: "whole",
+    rect: card,
+    draw: (at) => {
+      // Behind him, so they are drawn first.
+      if (edgeRoom) drawAttachmentEdges(at, card, active.attachments, edgeRoom, id, PRINTED_BONUS);
+      drawActiveVillain(at, card, { ...active, attachments: [] }, model);
+    },
+  });
+  const held = edgeRoom || ctx.stacks.opened === "attached" ? undefined : heldBy(ctx, active);
+  if (held) drawHeld(ctx, { id, held }, card, card, "whole");
+  slidesAs(ctx.scene, from, id);
+  ownArt(ctx.frame, ctx.scene, id, from);
+}
+
+/** The place `attachedBlock` gave the attached cards, its caption included. */
+function blockArea({ caption, cards }: AttachedBlock): Rect {
+  const last = cards.at(-1)!;
+  return {
+    x: caption.x,
+    y: caption.y,
+    width: caption.width,
+    height: last.y + last.height - caption.y,
+  };
+}
+
+/** What is attached to `host`, fanned out in `area`. */
+export function drawAttachedFan(
+  ctx: BoardDrawContext,
+  area: Rect,
+  host: CharacterPanel,
+  over: Rect = area,
+  group: StackGroup = ctx.stacks.opened!,
+  beside = false,
+): void {
+  const words = t("board.side.attachedTo", {
+    name: shownName(appSession().store.state.game, host.instanceId, host.name),
+  });
+  const items = host.attachments.map((each) => attachmentItem(each, host.instanceId));
+  drawCardGroup(ctx, items, {
+    group,
+    area,
+    aspect: CARD_ASPECT,
+    numbered: false,
+    readable: ATTACHED_READ,
+    rowShare: 0.5,
+    heading: { words, over, beside },
+    sheet: () =>
+      ctx.openPile(
+        words,
+        host.attachments.map((each) => each.instanceId),
+      ),
   });
 }
+
+/**
+ * The minions as one group. The one whose attachments are out stands beside them with those fanned out, and the others
+ * keep together.
+ */
+function drawGroupedMinions(ctx: BoardDrawContext, area: Rect, model: BoardModel): void {
+  const { minions } = model;
+  const host = minions.find((minion) => minion.instanceId === hostOfGroup(ctx.stacks.opened));
+  const others = minions.filter((minion) => minion !== host);
+  const place = host ? besideOwner(area, host.attachments.length, others.length) : { own: area, rest: area };
+  if (host) {
+    const { own } = place;
+    const cards = underHeading(own);
+    const height = cards.height - 12;
+    const width = Math.min(height * CARD_ASPECT, own.width * 0.48);
+    const card = { x: own.x, y: cards.y + 6, width, height: width / CARD_ASPECT };
+    const x = card.x + card.width + 10;
+    drawAttachedFan(ctx, { ...own, x, width: own.x + own.width - x }, host, own);
+    drawLoneCard(ctx, minionItem(ctx, host, { bare: true }), card);
+  }
+  if (!place.rest || others.length === 0) return;
+  const count = others.length;
+  // Minions on different heroes never strike the same one, so a sum of theirs says nothing.
+  const together = new Set(others.map((minion) => minion.engagedWith)).size === 1;
+  const attack = others.reduce((total, minion) => total + attackOf(minion), 0);
+  const choice = ctx.minions?.choice ?? "auto";
+  const words = tPlural("board.group.minions", count);
+  drawCardGroup(
+    ctx,
+    others.map((minion) => minionItem(ctx, minion)),
+    {
+      group: "enemies",
+      area: place.rest,
+      aspect: CARD_ASPECT,
+      numbered: true,
+      readable: MINION_READ,
+      heading: { words, ...(together && attack > 0 ? { note: t("board.group.attack", { count: attack }) } : {}) },
+      sheet: () =>
+        ctx.openPile(
+          words,
+          others.map((minion) => minion.instanceId),
+        ),
+      stacked: choice === "stack",
+      ...((choice === "row" || choice === "grid") && !host
+        ? { lie: (at: Rect) => lieOfRects(minionRects(choice, at, count, { compact: false })) }
+        : {}),
+    },
+  );
+}
+
+/** What `minion` hits for; a dash or an X counts for nothing. */
+export const attackOf = (minion: CharacterPanel): number =>
+  Number(minion.stats.find((stat) => stat.label === "ATK")?.value) || 0;
 
 /** This drawer's rects in other zones than those being drawn (the Standard card size's, or a panel's arrival), the scenario's areas taken off the foot as the board takes them. */
 function roomIn(
@@ -153,18 +282,13 @@ function roomIn(
 const pressesMore = (ctx: BoardDrawContext, panel: CharacterPanel): boolean =>
   panel.attachments.length > 0 || ctx.controller.abilityLine(panel.instanceId) !== null;
 
-/** The active villain: a bare card at the right of its spot, its attachments as card edges to the left of it. */
-function drawActiveVillain(
-  ctx: BoardDrawContext,
-  { card, edgeRoom }: { readonly card: Rect; readonly edgeRoom: Rect },
-  active: CharacterPanel,
-  model: BoardModel,
-): void {
-  const tucked = drawAttachmentEdges(ctx, card, active.attachments, edgeRoom, active.instanceId);
+/** The active villain: a bare card at the right of its spot. */
+function drawActiveVillain(ctx: BoardDrawContext, card: Rect, active: CharacterPanel, model: BoardModel): void {
   const dropped: string[] = [];
   drawCharacter(ctx, card, active, {
     shape: "card",
-    attachmentsElsewhere: tucked,
+    // What is attached to him is drawn by `drawGroupedVillain`, never as chips on the card.
+    attachmentsElsewhere: true,
     onTagDropped: (tag) => dropped.push(tag),
   });
   const seat =
@@ -206,10 +330,11 @@ function drawVillainTags(
   const plain = (words: string | null): void => {
     if (words) tags.push({ words, fill: surface.ink.hex });
   };
+  if (panel.unhurtable) tags.push({ words: t("board.tag.unhurtable"), fill: accent.heroRed.hex });
   if (seat?.active) tags.push({ words: t("board.chip.active"), fill: signal.heal.hex });
   if (seat && seat.activationOrder !== null) plain(t("board.chip.order", { order: seat.activationOrder }));
   plain(seat?.areaLabel?.toUpperCase() ?? null);
-  if (panel.boostCount > 0) plain(`boost ?? ×${panel.boostCount}`);
+  if (panel.boostCount > 0) plain(t("board.note.boostHidden", { count: panel.boostCount }));
   dropped.forEach(plain);
   panel.effects.forEach(plain);
   plain(inactiveKeywordNote(panel.inactiveKeywords));
@@ -229,77 +354,4 @@ function drawVillainTags(
     drawTileChip(ctx.scene, spot, tag.words, spot.width, tag.fill, surface.paper.hex, 1);
     taken.push(spot);
   }
-}
-
-/**
- * Every minion card or tile, each with its chip over it, as one sideways scroll when they do not fit. The arrows count
- * the cards past each edge.
- */
-function drawMinions(
-  ctx: BoardDrawContext,
-  strip: CardStrip,
-  items: readonly StripItem[],
-  layout: LooseEnemiesLayout,
-  model: BoardModel,
-  maxRows: number,
-): void {
-  const chips: (() => void)[] = [];
-  strip.draw(
-    items,
-    (rowCtx, at, index) => {
-      const minion = model.minions[index]!;
-      // A keyword tag a minion had no room for under its art rides on the chip above it.
-      let dropped: string | undefined;
-      const options: DrawCharacterOptions = { shape: "card", onTagDropped: (tag) => (dropped = tag) };
-      if (layout.tiles) drawMinionTile(rowCtx, at, layout.band, minion, options);
-      else drawCharacter(rowCtx, at, minion, options);
-      chips.push(() => drawEngagedChip(rowCtx, at, minion, dropped, maxRows));
-      // After every card, so a chip wider than its own card is never covered by the next one.
-      if (index === items.length - 1) for (const chip of chips) chip();
-    },
-    { chevrons: { key: "minionChevron", look: "fade", outOfSight: { ready: [] } } },
-  );
-}
-
-/**
- * A tile: the card panel filling it, under the name on a band where there is height for both. One tap zone and one hit
- * rect for the whole tile, name included, so it hovers, presses and takes focus as one card.
- */
-function drawMinionTile(
-  ctx: BoardDrawContext,
-  tile: Rect,
-  bandHeight: number,
-  minion: CharacterPanel,
-  options: DrawCharacterOptions,
-): void {
-  const { scene, controller } = ctx;
-  const id = minion.instanceId;
-  const panel: Rect = { ...tile, y: tile.y + bandHeight, height: tile.height - bandHeight };
-  if (bandHeight > 0) {
-    const dim = dimAlpha(controller.selection, id);
-    const ground = scene.add.graphics();
-    ground.fillStyle(surface.ink.hex, dim).fillRect(tile.x, tile.y, tile.width, bandHeight);
-    const name = label(scene, 0, 0, minion.name, typeRole.label, surface.paper.hex, dim);
-    fitTight(name, tile.width - 8, typeRole.label.size);
-    name.setPosition(tile.x + 4, tile.y + (bandHeight - name.height) / 2);
-    // The name shakes with its card on damage (the panel nudges only what it draws itself).
-    const tick = ctx.motion.hpTick(id);
-    if (tick && tick.tick.kind === "damage") {
-      const shaken = scene.add.container(0, 0, [ground, name]);
-      scene.tweens.add({ targets: shaken, x: { from: -4, to: 0 }, duration: tick.remainingMs, ease: "Sine.easeOut" });
-    }
-  }
-  const whole: BoardDrawContext = {
-    ...ctx,
-    // The panel's own zone is the tile's; its attachments' zones come after it and stay their own.
-    makeTapTarget: (target, targetId, ...rest) => {
-      const own = targetId === id && target.x === panel.x && target.y === panel.y && target.height === panel.height;
-      ctx.makeTapTarget(own ? tile : target, targetId, ...rest);
-    },
-  };
-  drawCharacter(whole, panel, minion, options);
-  ctx.frame.hitRects.set(id, tile);
-  // So what asks which rects are cards (the story bubble) counts a wide tile as one.
-  ctx.frame.hoverSizeRects.set(id, tile);
-  ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), tile);
 }

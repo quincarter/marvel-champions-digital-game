@@ -10,6 +10,7 @@ import { watchLinkLabelOf } from "../../view/live-watch-ui.js";
 import type { MissionGuideData } from "../mission-guide/page-model.js";
 import type { RulesSceneData } from "../rules.js";
 import { SCENES } from "../keys.js";
+import type { SettingsSearchEntry } from "../../view/settings-search.js";
 import type { QuickReferenceRow } from "./pause-context.types.js";
 
 /** A Quick reference row and what a press on it does (absent: it opens nothing yet). */
@@ -46,10 +47,20 @@ export interface QuickHost {
   /** "Move to another device" (#886), null unless this device holds a seat in a room that can move it. */
   seatMoveLabel(): string | null;
   openSeatMove(): void;
+  /** The round whose villain phase the table can open again and has no handle for; null for none. */
+  villainReview(): number | null;
+  openVillainReview(): void;
+  /** The table's title bar has no dark mode or language button of its own (`view/loose-online.ts#hasOneRowBar`). */
+  oneRowBar(): boolean;
+  /** Each says what it is set to, and changes with a press. */
+  darkModeLabel(): string;
+  flipDarkMode(): void;
+  languageLabel(): string;
+  openLanguage(): void;
 }
 
 /** Other words a player might search Pause's Reference rows by. Searched, never drawn. */
-export const REFERENCE_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
+const REFERENCE_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
   missionGuide: ["story", "setup", "special rules", "rulebook", "insert", "victory", "defeat", "scenario"],
   villainPhase: ["villain turn", "steps", "order", "phase"],
   glossary: ["keywords", "terms", "definitions", "status"],
@@ -60,8 +71,26 @@ export const REFERENCE_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
   manualAdjust: ["fix", "edit", "change", "override", "health", "threat", "counters", "bug", "misclick"],
   music: ["songs", "soundtrack", "jukebox", "player"],
   report: ["bug", "feedback", "issue", "wrong ruling", "problem"],
+  villainReview: ["villain turn", "recap", "last round", "what happened"],
   controls: ["controller", "gamepad", "keyboard", "shortcuts", "buttons"],
 };
+
+/** The search already finds these as Settings rows, which change in place where the result is. */
+const SETTINGS_TOO: ReadonlySet<string> = new Set(["darkMode", "language"]);
+
+/** Pause's own Reference rows, as search entries. */
+export function referenceEntriesOf(entries: readonly QuickEntry[]): readonly SettingsSearchEntry[] {
+  return entries
+    .filter((row) => !SETTINGS_TOO.has(row.id))
+    .map((row) => ({
+      id: `pause:${row.id}`,
+      title: row.title,
+      detail: row.detail,
+      place: t("pause.place"),
+      target: { kind: "pause", id: row.id },
+      ...(REFERENCE_KEYWORDS[row.id] ? { keywords: REFERENCE_KEYWORDS[row.id] } : {}),
+    }));
+}
 
 /** The phone's Reference rows: wide mode's menu links straight to Rules reference and Settings instead. */
 export function quickEntriesOf(host: QuickHost, game: SessionState["game"]): readonly QuickEntry[] {
@@ -71,6 +100,7 @@ export function quickEntriesOf(host: QuickHost, game: SessionState["game"]): rea
   const showHand = host.showHandLabel();
   const seatMove = host.seatMoveLabel();
   const guide = host.missionGuide();
+  const review = host.villainReview();
   return [
     {
       id: "villainPhase",
@@ -130,6 +160,17 @@ export function quickEntriesOf(host: QuickHost, game: SessionState["game"]): rea
           },
         ]
       : []),
+    ...(review === null
+      ? []
+      : [
+          {
+            id: "villainReview",
+            title: t("pause.q.villainReview.title"),
+            detail: t("board.round", { round: review }),
+            compact: true as const,
+            open: () => host.openVillainReview(),
+          },
+        ]),
     {
       id: "music",
       title: t("pause.music"),
@@ -144,6 +185,25 @@ export function quickEntriesOf(host: QuickHost, game: SessionState["game"]): rea
       compact: true as const,
       open: () => host.openLauncher(SCENES.reportIssue),
     },
+    // A phone's looser tables have no room for these beside the menu button (#659).
+    ...(host.oneRowBar()
+      ? [
+          {
+            id: "darkMode",
+            title: host.darkModeLabel(),
+            detail: t("settings.darkMode.detail"),
+            compact: true as const,
+            open: () => host.flipDarkMode(),
+          },
+          {
+            id: "language",
+            title: host.languageLabel(),
+            detail: t("settings.cardLanguage.detail"),
+            compact: true as const,
+            open: () => host.openLanguage(),
+          },
+        ]
+      : []),
     // The live room's link (#876), only while one is open: a compact cell beside Music and Report.
     ...(host.watchLinkShown()
       ? [
@@ -162,7 +222,7 @@ export function quickEntriesOf(host: QuickHost, game: SessionState["game"]): rea
             id: "show-hand",
             title: showHand,
             detail: showHand,
-            // Its own full-width row in the expanded Quick reference: a fifth compact cell cannot hold "Mostrar mano".
+            // Its own full-width row in the expanded Quick reference: a compact cell cannot hold "Mostrar mano".
             open: () => host.flipShowHand(),
           },
         ]

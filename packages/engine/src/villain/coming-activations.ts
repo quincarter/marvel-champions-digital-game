@@ -22,6 +22,7 @@ import { activeAbilityRefs, cardsInPlay } from "../select.js";
 import type { EffectSpec } from "../spec.js";
 import type { GameState, PlayerState } from "../state.js";
 import { phasePlayerOrder, replacementsWaiting, skipsWaiting } from "../team-phases.js";
+import type { TriggerEvent } from "../trigger-events.js";
 
 export interface ComingActivations {
   /** An attack on a player in hero form, a scheme against one in alter-ego form. */
@@ -76,10 +77,14 @@ const doesAnyOf = (kinds: ReadonlySet<string>, part: unknown): boolean =>
   part !== null &&
   (("kind" in part && kinds.has(String(part.kind))) || Object.values(part).some((inner) => doesAnyOf(kinds, inner)));
 
+/** Whether a trigger, written out, names one of these events anywhere in its pattern. */
+const names = (answers: string, events: readonly TriggerEvent["kind"][]): boolean =>
+  events.some((kind) => answers.includes(`"${kind}"`));
+
 /** The villain phase beginning, and its step one: a minion that comes into play there activates in step two. */
 const beforeStepTwo = (answers: string): boolean =>
-  /"(placeThreat|villainStepResolved)"/.test(answers) ||
-  (answers.includes('"phaseBeginning"') && answers.includes('"phase":"villain"'));
+  names(answers, ["placeThreat", "villainStepResolved"]) ||
+  (names(answers, ["phaseBeginning"]) && answers.includes('"phase":"villain"'));
 
 /**
  * Whether a forced ability in play answers one of these activations with more or fewer of them (Webbed Up cancels the
@@ -94,8 +99,11 @@ function answeredInPlay(
   activations: ReadonlySet<"attack" | "scheme">,
   enemies: readonly InstanceId[],
 ): boolean {
-  const events = ["enemyActivat\\w+", ...(activations.has("attack") ? ["enemyAttack"] : [])];
-  const asked = new RegExp(`"(${[...events, ...(activations.has("scheme") ? ["enemyScheme"] : [])].join("|")})"`);
+  const events: readonly TriggerEvent["kind"][] = [
+    "enemyActivating",
+    ...(activations.has("attack") ? (["enemyAttack"] as const) : []),
+    ...(activations.has("scheme") ? (["enemyScheme"] as const) : []),
+  ];
   return cardsInPlay(state).some((id) =>
     activeAbilityRefs(state, id, deps).some((ref) => {
       const definition = deps.abilities[ref.id];
@@ -106,7 +114,7 @@ function answeredInPlay(
       const host = state.instances[id]?.attachedTo;
       if (host && answers.includes('"hostOfSelf":true') && !enemies.includes(host)) return false;
       return (
-        (asked.test(answers) && doesAnyOf(DURING_THEM, effects)) ||
+        (names(answers, events) && doesAnyOf(DURING_THEM, effects)) ||
         (beforeStepTwo(answers) && doesAnyOf(BEFORE_THEM, effects))
       );
     }),

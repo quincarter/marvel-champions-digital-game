@@ -5,19 +5,21 @@ import type { InstanceId } from "@mc/engine";
 import { CARD_BACKS, type ArtSource } from "../../../../art/art-source.js";
 import { artKeyFor, drawArt } from "../../../../art/card-art.js";
 import { isPackArtKey } from "../../../../art/pack-art.js";
-import { accent, font, signal, status as statusHue, statusInk, surface, typeRole } from "../../../../tokens.js";
-import { paintCardPanel, strokeCardShape } from "../../../../ui/card-frame.js";
+import { accent, signal, status as statusHue, statusInk, surface, typeRole } from "../../../../tokens.js";
+import { paintLooseCard, strokeCardShape } from "../../../../ui/card-frame.js";
 import { textStyle } from "../../../../ui/theme.js";
-import { fitText, fitTight, fitWrapped } from "../../../../ui/widgets.js";
+import { fitTight, fitWrapped } from "../../../../ui/widgets.js";
 import type { Rect } from "../../../../view/layout.js";
 import { TILE_INSET } from "../../../../view/picture-tile.js";
 import { scanCrop } from "../../../../view/side-panel-layout.js";
 import type { PlateTone } from "../../../../view/tile-plates.js";
 import type { BoardDrawContext } from "../../context.js";
-import { targetState } from "../../selection.js";
-import { skewPath } from "../schemes.js";
+import { edgeState } from "../../selection.js";
+import { drawSmallWords } from "../../stat-chip.js";
+import { skewPath } from "../comic-bar.js";
 
-const isCardBack = (art: ArtSource | null): boolean => Object.values(CARD_BACKS).some((back) => back?.key === art?.key);
+export const isCardBack = (art: ArtSource | null): boolean =>
+  Object.values(CARD_BACKS).some((back) => back?.key === art?.key);
 
 /** How far down a tile its card's face sits. */
 const FACE_AT = 0.4;
@@ -55,6 +57,20 @@ export interface TileLook {
   readonly shadeFrom: number;
 }
 
+/** Dark by the time the name starts, from nothing a little above it: thin bars, as a gradient fill blanks some GPUs. */
+export function shadeUnderName(g: Phaser.GameObjects.Graphics, inner: Rect, nameTop: number, foot: number): void {
+  const from = Math.max(inner.y, nameTop - 18);
+  const steps = Math.max(1, Math.ceil((nameTop - from) / 2));
+  for (let step = 0; step < steps; step += 1) {
+    const y = from + ((nameTop - from) * step) / steps;
+    g.fillStyle(surface.inkOnHue.hex, (NAME_SHADE * (step + 1)) / (steps + 1));
+    g.fillRect(inner.x, y, inner.width, (nameTop - from) / steps);
+  }
+  g.fillStyle(surface.inkOnHue.hex, NAME_SHADE).fillRect(inner.x, nameTop, inner.width, Math.max(0, foot - nameTop));
+}
+
+const NAME_SHADE = 0.62;
+
 /** The frame a tile's picture lies in, the picture, and the shade its name stands on. */
 export function drawTileGround(
   ctx: BoardDrawContext,
@@ -65,7 +81,7 @@ export function drawTileGround(
   look: TileLook,
 ): void {
   const { scene } = ctx;
-  const state = targetState(ctx.controller.selection, id);
+  const state = edgeState(ctx.controller.selection, id);
   const inner: Rect = {
     x: rect.x + TILE_INSET,
     y: rect.y + TILE_INSET,
@@ -73,42 +89,15 @@ export function drawTileGround(
     height: rect.height - TILE_INSET * 2,
   };
   const g = scene.add.graphics();
-  paintCardPanel(g, rect, state);
+  paintLooseCard(g, rect, state);
   g.fillStyle(surface.ink.hex, 1).fillRect(inner.x, inner.y, inner.width, inner.height);
   drawTileArt(ctx, inner, art, dim);
   const over = scene.add.graphics();
   const foot = inner.y + inner.height;
-  // Two steps of shade, so the name reads over any picture.
-  const soft = Math.max(inner.y, look.shadeFrom - 8);
-  over.fillStyle(surface.ink.hex, 0.3).fillRect(inner.x, soft, inner.width, foot - soft);
-  over.fillStyle(surface.ink.hex, 0.5).fillRect(inner.x, look.shadeFrom, inner.width, foot - look.shadeFrom);
+  shadeUnderName(over, inner, look.shadeFrom, foot);
   if (state !== "rest") return;
   if (look.usable) strokeCardShape(over.lineStyle(2.5, signal.caution.hex, 1), rect, -1);
   else if (look.hero) strokeCardShape(over.lineStyle(3, surface.paper.hex, 1), rect, -1);
-}
-
-/** Bold words centred in `at`, never under the caption size. */
-export function drawTileWords(
-  scene: Phaser.Scene,
-  at: Rect,
-  words: string,
-  color: number,
-  size: number,
-  alpha = 1,
-  icons = false,
-): void {
-  const role = { ...typeRole.label, size, letterSpacing: 0 };
-  const text = icons
-    ? scene.add.text(
-        0,
-        0,
-        words,
-        textStyle({ ...role, family: font.icons, weight: 400, uppercase: false }, color, alpha),
-      )
-    : scene.add.text(0, 0, words, { ...textStyle(role, color, alpha), fontStyle: "bold" });
-  fitText(text, at.width - 2, size);
-  const x = at.x + (at.width - text.width) / 2;
-  text.setPosition(Math.round(x), Math.round(at.y + (at.height - text.height) / 2));
 }
 
 const plateColors = (tone: PlateTone): { readonly fill: number; readonly ink: number } => {
@@ -120,22 +109,17 @@ const plateColors = (tone: PlateTone): { readonly fill: number; readonly ink: nu
   return { fill: statusHue[tone].hex, ink: statusInk[tone] };
 };
 
-/** A plate of words on a tile. */
+/** A plate of words on a tile, leaning as the bars do; a row of icons stands straight. */
 export function drawTilePlate(scene: Phaser.Scene, at: Rect, words: string, tone: PlateTone, alpha = 1): void {
   const { fill, ink } = plateColors(tone);
   const g = scene.add.graphics();
-  g.fillStyle(fill, 0.94 * alpha).fillRect(at.x, at.y, at.width, at.height);
-  g.lineStyle(1, tone === "note" ? surface.paper.hex : surface.ink.hex, 0.8 * alpha);
-  g.strokeRect(at.x, at.y, at.width, at.height);
-  drawTileWords(scene, at, words, ink, tone === "icons" ? 11 : 10, alpha, tone === "icons");
-}
-
-/** A stat on its own colour, the number after its label. */
-export function drawTileStat(scene: Phaser.Scene, at: Rect, words: string, hue: number, alpha = 1): void {
-  const g = scene.add.graphics();
-  g.fillStyle(hue, alpha).fillRect(at.x, at.y, at.width, at.height);
-  g.lineStyle(1, surface.paper.hex, 0.9 * alpha).strokeRect(at.x, at.y, at.width, at.height);
-  drawTileWords(scene, at, words, surface.paper.hex, 11, alpha);
+  const middle = at.y + at.height / 2;
+  g.fillStyle(fill, 0.96 * alpha);
+  g.lineStyle(1.5, tone === "note" ? surface.paper.hex : surface.inkOnHue.hex, 0.9 * alpha);
+  if (tone === "icons") {
+    g.fillRoundedRect(at.x, at.y, at.width, at.height, 4).strokeRoundedRect(at.x, at.y, at.width, at.height, 4);
+  } else skewPath(g, at, middle).fillPath().strokePath();
+  drawSmallWords(scene, at, words, ink, tone === "icons" ? 11 : 10, alpha, tone === "icons");
 }
 
 /** A count in a gold disc: the counters on a card. */
@@ -145,7 +129,7 @@ export function drawTileCounter(scene: Phaser.Scene, at: Rect, count: number, al
   const cy = at.y + at.height / 2;
   g.fillStyle(signal.caution.hex, alpha).fillCircle(cx, cy, at.width / 2);
   g.lineStyle(1.5, surface.ink.hex, alpha).strokeCircle(cx, cy, at.width / 2);
-  drawTileWords(scene, at, String(count), surface.inkOnHue.hex, 12, alpha);
+  drawSmallWords(scene, at, String(count), surface.inkOnHue.hex, 12, alpha);
 }
 
 /** A tile's name along the foot of its picture; a hero's stands on a leaning plate, as the names on big pictures do. */

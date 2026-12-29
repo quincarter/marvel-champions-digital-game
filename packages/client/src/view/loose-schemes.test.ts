@@ -86,12 +86,32 @@ describe("looseSchemeLayout", () => {
     for (const side of sides) expect(side.rect.y).toBeGreaterThan(main!.rect.y + main!.rect.height);
   });
 
+  it("makes picture tiles of the side schemes before one goes out of view", () => {
+    // Project Wideawake's opening has three on a tablet held sideways; the owner's Zola game had five.
+    const tablet: Rect = { x: 28, y: 62, width: 480, height: 252 };
+    for (const [rect, sides] of [
+      [tablet, 3],
+      [tablet, 5],
+      [RECTS[0]!, 8],
+      [RECTS[2]!, 5],
+    ] as const) {
+      const layout = looseSchemeLayout(rect, { mains: 1, sides, linesHeight: (index) => (index ? 63 : 21) });
+      check(rect, layout, 1 + sides);
+      expect(layout.scrolls).toBe(false);
+      expect(layout.rows.at(-1)!.look).toBe("picture");
+      for (const { rect: tile } of layout.rows) {
+        expect(tile.width).toBeGreaterThanOrEqual(56);
+        expect(tile.height).toBeGreaterThanOrEqual(40);
+      }
+    }
+  });
+
   it("scrolls the tiles past what fits, the main scheme pinned", () => {
-    const layout = looseSchemeLayout(RECTS[0]!, { mains: 1, sides: 8, linesHeight: () => 21 });
+    const layout = looseSchemeLayout(RECTS[0]!, { mains: 1, sides: 40, linesHeight: () => 21 });
     expect(layout.scrolls).toBe(true);
     expect(layout.rows[0]!.pinned).toBe(true);
     const scrolling = layout.rows.filter((row) => !row.pinned);
-    expect(scrolling).toHaveLength(8);
+    expect(scrolling).toHaveLength(40);
     expect(Math.max(...scrolling.map((row) => row.scrollIndex))).toBe(layout.heights.length - 1);
   });
 

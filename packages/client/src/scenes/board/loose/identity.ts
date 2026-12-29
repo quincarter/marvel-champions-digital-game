@@ -4,8 +4,8 @@
  * (`view/loose-identity.ts` places them).
  */
 
+import { ownArt } from "../card-lift.js";
 import { t } from "../../../i18n/translate.js";
-import { turnedRect } from "../../../view/attachment-thumbs.js";
 import { surface } from "../../../tokens.js";
 import { handSizeChipText, type BoardModel, type CharacterPanel } from "../../../view/board-model.js";
 import { dealtPileParts } from "../../../view/dealt-pile.js";
@@ -33,8 +33,10 @@ export function drawLooseIdentity(ctx: BoardDrawContext, rect: Rect, model: Boar
   let hpTop: number | null = null;
   let badges: readonly Rect[] = [];
   let droppedTag: string | null = null;
+  const under = ctx.scene.children.list.length;
   drawCharacter(ctx, card, bare, {
     shape: "card",
+    exhaustTilt: true,
     onStatBlock: (top, covered) => ((hpTop = top), (badges = covered)),
     onTagDropped: (tag) => (droppedTag = tag),
   });
@@ -44,6 +46,8 @@ export function drawLooseIdentity(ctx: BoardDrawContext, rect: Rect, model: Boar
   // After the card, so the pile takes the pointer.
   drawDealtPile(ctx, card, "card", model.perspectiveId, model.myDealt);
   drawRings(ctx, model, layout);
+  // The card and everything lying on it.
+  ownArt(ctx.frame, ctx.scene, me.instanceId, under);
 }
 
 function layoutOf(
@@ -63,15 +67,13 @@ function layoutOf(
     : null;
   const taken: Rect[] = [
     ...panel.attachments.flatMap((one) => ctx.frame.hitRects.get(one.instanceId) ?? []),
-    // Attachment rects come turned with an exhausted card; the badges' are told upright.
-    ...(panel.exhausted ? badges.map((badge) => turnedRect(badge, card)) : badges),
+    ...badges,
   ];
   // The status marks run along the top right, a second row under them for a Retaliate chip that needs it.
   const mark = Math.max(16, Math.min(26, Math.round(card.width * 0.2)));
   const markRows = panel.statuses.length > 0 && (panel.retaliate ?? 0) > 0 ? 2 : 1;
   return looseIdentityLayout({
     card,
-    exhausted: panel.exhausted,
     plates: identityPlates({
       defeat,
       effects: panel.effects,
@@ -79,7 +81,7 @@ function layoutOf(
       droppedTag,
       inactive: inactiveKeywordNote(panel.inactiveKeywords),
       form: panel.subtitle,
-      // The turned card says it too; the word keeps it from resting on shape alone.
+      // The leaning card says it too; the word keeps it from resting on shape alone.
       exhausted: panel.exhausted ? t("board.chip.exhausted") : null,
       handSize: model.me.handSize ? handSizeChipText(model.me.handSize) : null,
     }),
@@ -95,12 +97,11 @@ function layoutOf(
   });
 }
 
-/** The plates and the "+N" that opens the rest; held back while the card is still turning under them. */
+/** The plates and the "+N" that opens the rest. */
 function drawPlates(ctx: BoardDrawContext, panel: CharacterPanel, layout: IdentityLayout): void {
   const { scene } = ctx;
   const id = panel.instanceId;
   const dim = looseDimAlpha(ctx.controller.selection, id);
-  const before = scene.children.list.length;
   for (const { plate, rect } of layout.plates)
     // Out of the game is said at full strength on the greyed card.
     drawFootStrip(scene, rect, plate.words, plate.tone, plate.tone === "threat" ? 1 : dim);
@@ -114,13 +115,6 @@ function drawPlates(ctx: BoardDrawContext, panel: CharacterPanel, layout: Identi
     addTapTarget(scene, rect, { onTap: open, onInspect: open });
     ctx.frame.focusRects.set(focusKey({ kind: "identityNotes", instanceId: id }), rect);
   }
-  const turning = ctx.motion.exhaustMotion(id);
-  if (!turning) return;
-  const drawn = scene.children.list.slice(before) as unknown as (Phaser.GameObjects.Graphics & { active: boolean })[];
-  for (const one of drawn) one.setVisible(false);
-  scene.time.delayedCall(turning.remainingMs, () => {
-    for (const one of drawn) if (one.active) one.setVisible(true);
-  });
 }
 
 /** The seat's Team-Up rings, drawn after the card, so a click on one is the ring's. */

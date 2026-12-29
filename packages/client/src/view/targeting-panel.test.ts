@@ -26,6 +26,7 @@ import { SessionStore } from "../store/session-store.js";
 import { EXCLUSION_TEST_ONLY } from "./highlights.js";
 import { cardName, playerName } from "./names.js";
 import {
+  burstOf,
   excludedGroupsOf,
   groupBlockedByMessage,
   groupExclusionsByCode,
@@ -56,6 +57,30 @@ const complete = (events: readonly GameEvent[], counters: OutcomePreview["counte
   events,
   counters,
   outcome: null,
+});
+
+describe("burstOf", () => {
+  const target = id("minion");
+  const hit = { type: "damageDealt", targetInstanceId: target, amount: 3, sourceInstanceId: null } as const;
+  const counters = (after: Partial<CounterSnapshot>) => [
+    { instanceId: target, before: snapshot({ remainingHitPoints: 5 }), after: snapshot(after) },
+  ];
+
+  test("a hit survived says it all with its number, unless there is more to tell", () => {
+    const result = complete([hit], counters({ remainingHitPoints: 2 }));
+    expect(burstOf(result, target, ["5 HP → 2 HP"])).toEqual({ burst: 3, burstSaysAll: true });
+    expect(burstOf(result, target, ["5 HP → 2 HP", "Retaliate 1"])).toEqual({ burst: 3 });
+  });
+
+  test("a defeat is never left to the number alone", () => {
+    const events = [hit, { type: "characterDefeated", instanceId: target, cardId: "c" as CardId } as const];
+    const result = complete(events, counters({ inPlay: false }));
+    expect(burstOf(result, target, ["3 HP → Defeated"])).toEqual({ burst: 3 });
+  });
+
+  test("a hit that is absorbed wears no burst", () => {
+    expect(burstOf(complete([], counters({ remainingHitPoints: 5 })), target, ["Toughness absorbed it."])).toEqual({});
+  });
 });
 
 describe("outcomeLines", () => {

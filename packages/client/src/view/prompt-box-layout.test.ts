@@ -190,3 +190,51 @@ describe("a box that closes up", () => {
     expect(box.progress!.x + 113).toBeLessThanOrEqual(box.buttons[0]!.x);
   });
 });
+
+describe("a row of the mode's own", () => {
+  it.each([
+    ["a corner", 340, undefined],
+    ["a row across an upright tablet, short of the count and the buttons", 768, undefined],
+    ["a phone's foot, under the buttons", 375, true],
+  ] as const)("is as tall as it needs across the width it is drawn in: %s", (_name, width, beside) => {
+    const asked: number[] = [];
+    const strip = (across: number): number => {
+      asked.push(across);
+      return across < 500 ? 63 : 20;
+    };
+    const box = { x: 0, y: 700, width, height: 100 };
+    const layout = promptBoxLayout(box, {
+      title: 22,
+      lines: [15],
+      progress: beside ? 0 : 130,
+      buttons: [96, 96],
+      strip,
+      ...(beside ? { beside } : {}),
+    });
+    expect(asked).toEqual([layout.strip!.width]);
+    expect(layout.strip!.height).toBe(strip(layout.strip!.width));
+    for (const button of layout.buttons) expect(rectsOverlap(layout.strip!, button)).toBe(false);
+  });
+
+  it.each([
+    ["its stepper", { stepper: true }, "stepper"],
+    ["its one choice", { options: { count: 1, minWidth: 130, note: 0 } }, "choice"],
+  ] as const)("stands beside %s on a phone, adding only what it is taller by", (_name, rows, what) => {
+    const box = { x: 0, y: 500, width: 375, height: 100 };
+    const parts = { title: 22, lines: [15, 30], buttons: [72, 84], beside: true, ...rows };
+    const without = promptBoxLayout(box, parts);
+    const layout = promptBoxLayout(box, { ...parts, strip: () => 62, stripWanted: 144 });
+    const strip = layout.strip!;
+    const joined = what === "stepper" ? [layout.stepper!.less, layout.stepper!.more] : layout.options;
+    for (const rect of [...joined, ...layout.buttons]) expect(rectsOverlap(strip, rect)).toBe(false);
+    expect(strip.width).toBe(144);
+    expect(strip.x + strip.width).toBeLessThanOrEqual(box.width);
+    expect(strip.y + strip.height).toBeLessThanOrEqual(layout.rect.y + layout.rect.height);
+    for (const rect of joined) {
+      expect(rect.width).toBeGreaterThanOrEqual(hit.target);
+      expect(rect.y).toBeGreaterThanOrEqual(strip.y);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(strip.y + strip.height);
+    }
+    expect(layout.rect.height - without.rect.height).toBeLessThanOrEqual(62 - hit.target);
+  });
+});

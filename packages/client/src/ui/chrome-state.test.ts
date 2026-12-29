@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { chromeButton, onChromeChange, setChromeButton } from "./chrome-state.js";
+import {
+  chromeButton,
+  chromeQuiet,
+  clearChromeBar,
+  onChromeChange,
+  setChromeButton,
+  setChromeHost,
+  setQuietBar,
+} from "./chrome-state.js";
+import { reportSlots, setReportSlot } from "./report-slot.js";
 
 describe("the chrome state", () => {
   it("starts hidden and says when a button moves, not when it is published again unchanged", () => {
@@ -15,5 +24,14 @@ describe("the chrome state", () => {
     setChromeButton("report", { rect: null, lit: false });
     expect(changes).toBe(3);
     stop();
+  });
+
+  it("forgets a bar whole, so a screen without one never gets the last bar's buttons or their look", () => {
+    setReportSlot("SetupDeal", { x: 1, y: 2, width: 3, height: 4 });
+    setQuietBar("SetupDeal", true);
+    clearChromeBar("SetupDeal");
+    expect(reportSlots().has("SetupDeal")).toBe(false);
+    setChromeHost("SetupDeal");
+    expect(chromeQuiet()).toBe(false);
   });
 });

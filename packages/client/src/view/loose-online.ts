@@ -4,7 +4,7 @@
  */
 
 import type { MessageKey } from "../i18n/translate.js";
-import type { FormFactor, Rect } from "./layout.js";
+import type { BoardLayout, FormFactor, Rect } from "./layout.js";
 import type { LogState } from "./log-lines.js";
 import type { RoomPrompt } from "./room-prompts.js";
 
@@ -78,6 +78,13 @@ const PHONE_STRIP = 42;
 /** A phone, upright or held sideways, whose bar tells the room its own way: a small tablet's upright bar is one too. */
 export const isPhoneBar = (formFactor: FormFactor): boolean =>
   formFactor === "phone" || formFactor === "phoneLandscape";
+
+/**
+ * A phone's table of loose cards has a title bar of one row (`ChromeOptions.oneRow`): Report, the music, the language
+ * and dark mode are in its menu.
+ */
+export const hasOneRowBar = ({ looseCards, formFactor }: Pick<BoardLayout, "looseCards" | "formFactor">): boolean =>
+  looseCards === true && isPhoneBar(formFactor);
 
 /** A phone's strip: the log's row (or the bar, from the round chip) as far as Chat, which stays beside it. */
 export const phoneStripRect = (row: Rect, right: number): Rect => ({
@@ -298,6 +305,27 @@ export function barRowFit(input: {
     if (turn < TURN_MIN) turn = 0;
   }
   return { firstPlayer: firstPlayer > 0, watch: watch > 0, turn, log: room - used() };
+}
+
+/** What the log keeps before the phase is said beside whose turn it is. */
+const LOG_BESIDE_PHASE = 180;
+
+/**
+ * The bar in a villain phase, whose turn line takes the place of the step that says so: with the phase after it
+ * (`both` wide) where that costs nothing else on the bar and leaves the log a line worth reading, else the turn alone.
+ */
+export function turnAndPhaseFit(
+  input: Parameters<typeof barRowFit>[0],
+  both: number,
+): { readonly phase: boolean; readonly fit: ReturnType<typeof barRowFit> } {
+  const alone = barRowFit(input);
+  const fit = barRowFit({ ...input, turn: both });
+  const phase =
+    fit.turn >= both &&
+    fit.log >= LOG_BESIDE_PHASE &&
+    fit.firstPlayer === alone.firstPlayer &&
+    fit.watch === alone.watch;
+  return { phase, fit: phase ? fit : alone };
 }
 
 /** A room line that left the strip stays readable as a line of the log. */

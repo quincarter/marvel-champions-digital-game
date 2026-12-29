@@ -3,6 +3,7 @@
  * area and the other heroes' seats. The game log is `log.ts`.
  */
 
+import { ownArt } from "./card-lift.js";
 import { shownName } from "../../view/shown-name.js";
 import { shownCounterName } from "../../view/grid-space-name.js";
 import { t, tPlural } from "../../i18n/translate.js";
@@ -131,7 +132,7 @@ import { encounterPilesOf } from "../../view/loose-piles.js";
 import { drawDealtPile } from "./dealt-pile.js";
 import { dealtPileParts, dealtWords } from "../../view/dealt-pile.js";
 import { addTapTarget } from "./tap-target.js";
-import { dimAlpha, focusKey, targetState } from "./selection.js";
+import { dimAlpha, focusKey, sharedEdge, targetState } from "./selection.js";
 import {
   formStackLayout,
   formColumnWidth,
@@ -361,8 +362,9 @@ export function drawAttachedCard(
     const tone = usable || isOwed(ctx, attachment) ? "ability" : "note";
     drawFootStrip(scene, { x: rect.x, y: foot - height, width: rect.width, height }, words, tone, dim, damage);
   }
-  if (targetState(controller.selection, id) === "selected") {
-    const ring = skin("card", "selected");
+  const edge = sharedEdge(ctx, id);
+  if (edge === "selected" || edge === "aimed") {
+    const ring = skin("card", edge);
     scene.add
       .graphics()
       .lineStyle(ring.strokeWidth, ring.stroke, 1)
@@ -731,7 +733,7 @@ export function drawCompactVillain(ctx: BoardDrawContext, rect: Rect, villain: V
 
   const dim = dimAlpha(controller.selection, panel.instanceId);
   const g = scene.add.graphics();
-  paintPanel(g, rect, "card", targetState(controller.selection, panel.instanceId));
+  paintPanel(g, rect, "card", sharedEdge(ctx, panel.instanceId));
 
   const tile = villainTileLayout(rect);
   if (tile.art) {
@@ -909,7 +911,7 @@ const chipStripe = (counter: EnvironmentCounter): number => (counter.danger ? ac
 const chipStripeWidth = (counter: EnvironmentCounter): number => (counter.danger ? 5 : 3);
 
 /** Loose cards draw the card in its language, so its title is too. */
-const environmentTitle = (ctx: BoardDrawContext, environment: EnvironmentPanel): string =>
+export const environmentTitle = (ctx: BoardDrawContext, environment: EnvironmentPanel): string =>
   ctx.looseCards
     ? shownName(appSession().store.state.game, environment.instanceId, environment.name)
     : environment.name;
@@ -924,7 +926,7 @@ const environmentTitle = (ctx: BoardDrawContext, environment: EnvironmentPanel):
 export function drawEnvironment(ctx: BoardDrawContext, rect: Rect, environment: EnvironmentPanel): void {
   const { scene } = ctx;
   const g = scene.add.graphics();
-  paintCardPanel(g, rect, targetState(ctx.controller.selection, environment.instanceId));
+  paintCardPanel(g, rect, sharedEdge(ctx, environment.instanceId));
   const dim = dimAlpha(ctx.controller.selection, environment.instanceId);
   ctx.frame.hitRects.set(environment.instanceId, rect);
 
@@ -1828,6 +1830,7 @@ export function drawFormCards(
     const front = index === 0;
     // Folded, the cards behind are dimmed edges; they brighten as they fan out.
     const dim = front ? 1 : ink.secondary + (1 - ink.secondary) * fan.t;
+    const from = scene.children.list.length;
     const frame = scene.add.graphics();
     fillCardShape(frame.fillStyle(surface.ink.hex, 1), rect, 1);
     fillCardShape(frame.fillStyle(surface.paper.hex, 1), rect);
@@ -1843,19 +1846,23 @@ export function drawFormCards(
         .setOrigin(0.5);
       fitText(name, rect.width - 4, typeRole.label.size);
     }
-    if (!front && !fan.open) continue;
+    if (!front && !fan.open) {
+      ownArt(ctx.frame, scene, card.instanceId, from);
+      continue;
+    }
     const foot = { x: rect.x, y: rect.y + rect.height - 16, width: rect.width, height: 16 };
     if (isSet && card.active) {
       const ring = scene.add.graphics();
       ring.lineStyle(3, signal.heal.hex, 1).strokeRect(rect.x - 2, rect.y - 2, rect.width + 4, rect.height + 4);
-      if (rect.height >= 60) drawFootStrip(scene, foot, "ACTIVE", "ability", 1);
+      if (rect.height >= 60) drawFootStrip(scene, foot, t("board.note.formActive"), "ability", 1);
     } else if (!isSet && card.otherFace && rect.height >= 60) {
-      drawFootStrip(scene, foot, `FLIPS TO ${card.otherFace.toUpperCase()}`, "ability", 1);
+      drawFootStrip(scene, foot, t("board.note.flipsTo", { name: card.otherFace.toUpperCase() }), "ability", 1);
     }
     // Threat and counters the card holds (Nick Fury's suit form), over the top of the card.
     if (card.tokens && rect.height >= 60) {
       drawFootStrip(scene, { x: rect.x, y: rect.y, width: rect.width, height: 16 }, card.tokens, "threat", 1);
     }
+    ownArt(ctx.frame, scene, card.instanceId, from);
   }
   const ids = cards.map((card) => card.instanceId);
   if (fan.open) {
@@ -1875,7 +1882,7 @@ export function drawFormCards(
       ctx.frame.buttons.push(
         new McButton(scene, {
           kind: "secondary",
-          label: "Collapse",
+          label: t("toast.collapse"),
           type: typeRole.label,
           rect: { ...layout.footer, x: layout.footer.x + (layout.footer.width - width) / 2, width },
           onClick: () => fan.setOpen(false),
@@ -1889,7 +1896,7 @@ export function drawFormCards(
       scene,
       layout.footer.x + layout.footer.width / 2,
       layout.footer.y + layout.footer.height / 2,
-      `Tap to see all ${cards.length}`,
+      t("board.note.seeAll", { count: cards.length }),
       typeRole.label,
       words,
       ink.label,
@@ -1953,7 +1960,7 @@ export function drawSeparateDecks(
       deck.hasDiscard,
     );
 
-    look.pile(ctx, deckBox, "deck", deck.deckCount, deck.topArt, "foot");
+    look.pile(ctx, deckBox, t("board.pile.deck"), deck.deckCount, deck.topArt, "foot");
     ctx.frame.pileRects.set(pileKey("separateDeck", perspectiveId, deck.name), deckBox);
     // A deck whose cards never reach a discard pile (Weather, Labor, Gift) has no discard box and no count to draw.
     if (deck.hasDiscard) {
@@ -2123,7 +2130,7 @@ export function drawSeatView(ctx: BoardDrawContext, chip: Rect, playerId: Player
   const home = store.state.peekSeat !== null && store.state.perspectiveId === playerId;
   const look = (): void => {
     if (home) store.endSeatPeek();
-    else store.peekAtSeat(playerId);
+    else ctx.opensTeammate(() => store.peekAtSeat(playerId));
   };
   const button = new McButton(ctx.scene, {
     kind: home ? "primary" : "secondary",

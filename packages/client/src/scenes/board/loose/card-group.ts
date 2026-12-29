@@ -1,0 +1,406 @@
+/**
+ * A group of cards on a table where groups fan out in place (`BoardLayout.cardGroups`): its heading, and under it the
+ * cards as `view/card-group.ts` lays them. A sideways swipe thumbs through a stack or a fan, a press on a covered card
+ * brings it forward, a press on a stack's front card fans the group out, and a press on a card in front reads it. The
+ * keyboard and pad do the same by coming to a card. While the game asks for a card, a press on one picks it.
+ */
+
+import { ownArt } from "../card-lift.js";
+import type Phaser from "phaser";
+import type { InstanceId } from "@mc/engine";
+import { prefersLessMotion } from "../../../components/campaign/shared/entrance.controller.js";
+import { t } from "../../../i18n/translate.js";
+import { readyOfWords, readyWords } from "../../../view/ready-count.js";
+import { appSession } from "../../../session.js";
+import { signal, surface, typeRole } from "../../../tokens.js";
+import { bindDragSurface } from "../../../ui/hold-target.js";
+import { onTap } from "../../../ui/tap.js";
+import { textStyle } from "../../../ui/theme.js";
+import { fitText } from "../../../ui/widgets.js";
+import { drawOrder, layGroup, type GroupCard, type GroupLie } from "../../../view/card-group.js";
+import type { Rect } from "../../../view/layout.js";
+import { isPlayGroup } from "../../../view/play-sheet.js";
+import { hostOfGroup, villainPlaceOf, type StackGroup } from "../../../view/stack-state.js";
+import type { BoardDrawContext } from "../context.js";
+import { focusKey } from "../selection.js";
+import { nameForSlide, slidesAs } from "../slide-tag.js";
+import { drawSmallWords } from "../stat-chip.js";
+import { groupMotionOf, type Drawn } from "./group-motion.js";
+import { clipFan } from "./hand-fan.js";
+import { HEADING, HEADING_PRESS, ownNotes, thumbDrag, unpressable } from "./stacks.js";
+
+type Paint = (ctx: BoardDrawContext, rect: Rect, shown: Rect) => void;
+
+export interface GroupItem {
+  readonly id: InstanceId;
+  /** The whole card; `shown` is what the cards over it leave, where its number must stay in sight. */
+  readonly whole: Paint;
+  readonly tile: Paint;
+  /** Lying under its neighbor: `shown` is just wide enough for its number. */
+  readonly strip: Paint;
+  /** What is attached to it, folded into a badge that fans it out. */
+  readonly held?: { readonly group: StackGroup; readonly ids: readonly InstanceId[]; readonly usable: boolean };
+  /** What lies on the card itself and is pressed there: found with it, by a question too. */
+  readonly holds?: readonly InstanceId[];
+}
+
+export interface GroupPlace {
+  readonly group: StackGroup;
+  /** The heading included. */
+  readonly area: Rect;
+  readonly aspect: number;
+  readonly numbered: boolean;
+  readonly readable: number;
+  /** Over the cards (or `over` more than them), or read upward `beside` them where height is short. */
+  readonly heading: {
+    readonly words: string;
+    readonly note?: string;
+    /** How many of its cards are ready, said after the name as an uncrowded group says it. */
+    readonly ready?: number;
+    readonly beside?: boolean;
+    readonly over?: Rect;
+  };
+  /** Every card of it, large: what the heading opens. */
+  readonly sheet: () => void;
+  /** The player asked for a stack even where whole cards fit. */
+  readonly stacked?: boolean;
+  /** At rest, a card drawn narrower than this is not read by a press: the press fans the group out. */
+  readonly readsFrom?: number;
+  /** `GroupShape.rowShare`. */
+  readonly rowShare?: number | undefined;
+  /** Laid some other way while it is not open. */
+  readonly lie?: (area: Rect, front: number) => GroupLie;
+  /** `GroupShape.broad`. */
+  readonly broad?: boolean;
+  /** Where its cards lie whole or side by side, a press reads one and a question leaves them there. */
+  readonly inSight?: boolean;
+}
+
+/** A whole card narrower than this on a tablet is pressed to fan its group out, not to read it. */
+const READ_WIDTH = 120;
+
+export const lessMotion = (): boolean => prefersLessMotion(appSession().settings.reducedMotion);
+
+/** The room under a group's heading. */
+export const underHeading = (area: Rect): Rect => ({ ...area, y: area.y + HEADING, height: area.height - HEADING });
+
+const HEADING_BESIDE = 26;
+const pastHeading = (area: Rect): Rect => ({
+  ...area,
+  x: area.x + HEADING_BESIDE + 4,
+  width: area.width - HEADING_BESIDE - 4,
+});
+
+export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[], place: GroupPlace): void {
+  if (items.length === 0) return;
+  const { group, aspect, numbered, readable } = place;
+  const { stacks } = ctx;
+  const opened = stacks.opened === group;
+  const beside = place.heading.beside === true;
+  if (beside) drawHeadingBeside(ctx, { ...place.area, width: HEADING_BESIDE }, place);
+  else drawHeading(ctx, { ...(place.heading.over ?? place.area), height: HEADING }, place, opened);
+  const area = beside ? pastHeading(place.area) : underHeading(place.area);
+  const ids = items.map((item) => item.id);
+  const shape = {
+    count: items.length,
+    aspect,
+    numbered,
+    readable,
+    opened,
+    stacked: place.stacked === true,
+    rowShare: place.rowShare,
+    broad: place.broad === true,
+  };
+  const laid = (front: number): GroupLie =>
+    !opened && place.lie ? place.lie(area, front) : layGroup(area, { ...shape, front });
+  stacks.holderAnswers(
+    group,
+    items.map((item) => ({ id: item.id, holds: item.holds ?? [] })),
+  );
+  let front = 0;
+  let lie = laid(front);
+  if (lie.mode === "stack" || lie.mode === "fan") {
+    front = stacks.frontOf(group, ids, ctx.focusedAmong(ids));
+    lie = laid(front);
+  }
+  const covers = lie.mode === "stack" || lie.mode === "fan";
+  // Every card in sight: a press reads the one it is on, and nothing is folded away.
+  const inSight = place.inSight === true && !opened && !covers && lie.mode !== "small";
+  const canOpen = !opened && !inSight && items.length > 1 && mayFan(ctx, group);
+  stacks.lies(group, ids, !inSight && lie.cards.some((card) => card.look !== "whole"));
+  stacks.mayOpen(group, items.length > 1 && mayFan(ctx, group));
+  // What is on a covered card folds with it.
+  for (const card of lie.cards) stacks.lies(group, items[card.index]!.holds ?? [], card.look !== "whole");
+  const drag = covers ? thumbDrag(ctx, group, ids, front) : undefined;
+  const { scene } = ctx;
+  if (drag) {
+    const ground = scene.add.zone(area.x, area.y, area.width, area.height).setOrigin(0, 0).setInteractive();
+    bindDragSurface(scene, ground, drag);
+  }
+  const open = (): void => stacks.toggle(group);
+  const boxes = drawOrder(lie.cards, front).map((card) => {
+    const item = items[card.index]!;
+    if (!card.front) ctx.frame.cardActivate.set(item.id, () => stacks.bring(group, item.id, card.index));
+    else if (canOpen && opensOnPress(ctx, lie, card, place.readsFrom ?? 0)) ctx.frame.cardActivate.set(item.id, open);
+    return drawCard(ctx, item, card, lie, area, drag);
+  });
+  // Upgrades and supports may run past their place: only what lies in it shows.
+  const clipped = lie.mode === "fan" && !numbered ? scene.add.container(0, 0, boxes) : null;
+  if (clipped) clipFan(ctx, clipped, { ...area, x: area.x - 4, width: area.width + 8 });
+  if (opened) groupMotionOf(stacks).over(clipped ? [clipped] : boxes);
+}
+
+/** A group with no height for its cards: its heading alone, which opens the sheet of them. */
+export function drawGroupHeading(
+  ctx: BoardDrawContext,
+  ids: readonly InstanceId[],
+  { group, area, words, sheet }: { group: StackGroup; area: Rect; words: string; sheet: () => void },
+): void {
+  const place = { group, area, aspect: 1, numbered: false, readable: 0, heading: { words }, sheet };
+  drawHeading(ctx, { ...area, height: Math.min(HEADING, area.height) }, place, false);
+  ctx.stacks.lies(group, ids, true, true);
+}
+
+/** One card standing whole beside its group, which moves with it. */
+export function drawLoneCard(ctx: BoardDrawContext, item: GroupItem, rect: Rect): void {
+  const card: GroupCard = { index: 0, rect, shown: rect, look: "whole", front: true, angle: 0, card: rect };
+  drawCard(ctx, item, card, { mode: "whole", cards: [card] }, rect, undefined);
+}
+
+/** A card too small to read is pressed to fan its group out; a mouse reads it by resting on it, so there a press opens it. */
+const opensOnPress = (ctx: BoardDrawContext, lie: GroupLie, { rect }: GroupCard, readsFrom: number): boolean =>
+  lie.mode !== "whole" || rect.width < Math.max(readsFrom, ctx.formFactor === "desktop" ? 0 : READ_WIDTH);
+
+const middleOf = (rect: Rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+
+/** What `draw` draws, in a container whose own place is `middle`: moving each object would fight a hit card's shake, which drives its x to 0 (`turnSideways`). */
+function pivoted(ctx: BoardDrawContext, middle: { x: number; y: number }, draw: () => void) {
+  const from = ctx.scene.children.list.length;
+  draw();
+  return ctx.scene.add.container(-middle.x, -middle.y, ctx.scene.children.list.slice(from));
+}
+
+/**
+ * How a card looked before, over how it looks now, while the cards move and the two differ: without it a strip would turn into a whole card in one frame, before anything has moved. It answers no press.
+ */
+function ghostOf(ctx: BoardDrawContext, id: InstanceId, now: Drawn): Phaser.GameObjects.Container | null {
+  const motion = groupMotionOf(ctx.stacks);
+  const was = motion.looks(id, now, ctx.stacks.version, lessMotion());
+  if (!was) return null;
+  const unpressed: BoardDrawContext = { ...ctx, makeTapTarget: () => {}, frame: ownNotes(ctx.frame) };
+  const middle = middleOf(now.rect);
+  const ghost = ctx.scene.add.container(middle.x, middle.y, [
+    pivoted(ctx, middleOf(was.rect), () => was.draw(unpressed)),
+  ]);
+  unpressable(ghost);
+  motion.ghost(id, ghost);
+  return ghost;
+}
+
+/** A card that moves with the groups beside it without lying in one: a main scheme, the villain. */
+export function drawBesideGroups(ctx: BoardDrawContext, id: InstanceId, now: Drawn): void {
+  const from = ctx.scene.children?.list.length ?? 0;
+  now.draw(ctx);
+  if (ctx.cardGroups) ghostOf(ctx, id, now);
+  slidesAs(ctx.scene, from, id);
+  ownArt(ctx.frame, ctx.scene, id, from);
+}
+
+function drawCard(
+  ctx: BoardDrawContext,
+  item: GroupItem,
+  card: GroupCard,
+  lie: GroupLie,
+  area: Rect,
+  drag: ReturnType<typeof thumbDrag> | undefined,
+): Phaser.GameObjects.Container {
+  const { scene, stacks } = ctx;
+  const { rect, shown, front, look, angle } = card;
+  const { id } = item;
+  const inPlace = lie.mode === "fan" ? { ...area, y: area.y - 30, height: area.height + 60 } : undefined;
+  const cardCtx: BoardDrawContext = {
+    ...ctx,
+    ...(drag ? { rowDrag: drag } : {}),
+    ...(front ? {} : { covered: true }),
+    makeTapTarget: (target, target_, onTap_, own, onHover, clip, modeTap, host) => {
+      // A covered card is one press: what lies on it is pressed once the card is in front.
+      if (front || target_ === id)
+        ctx.makeTapTarget(target, target_, onTap_, drag ?? own, onHover, clip ?? inPlace, modeTap, host);
+    },
+  };
+  const middle = middleOf(rect);
+  const boxed = (draw: () => void): Phaser.GameObjects.Container =>
+    scene.add.container(middle.x, middle.y, [pivoted(ctx, middle, draw)]);
+  const box = boxed(() => {
+    if (shown.width <= 0) return;
+    item[look](cardCtx, rect, shown);
+    if (item.held) drawHeld(cardCtx, item, rect, shown, look);
+  });
+  const ghost = ghostOf(ctx, id, { look, rect: card.card, draw: (at) => item[look](at, rect, shown) });
+  if (ghost) box.add(ghost.setPosition(0, 0));
+  box.setAngle(angle);
+  nameForSlide(box, id);
+  ownArt(ctx.frame, scene, id, scene.children.list.length - 1);
+  groupMotionOf(stacks).put(id, { rect: card.card, angle }, box);
+  ctx.frame.hitRects.set(id, shown.width > 0 ? shown : { ...shown, width: 1 });
+  ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), shown);
+  return box;
+}
+
+/** Whether this table fans `group` out: it has the room, and opening it shows more than it does where it lies. */
+function mayFan(ctx: BoardDrawContext, group: StackGroup): boolean {
+  // A minion's own attachments open beside it either way: a question about one is answered there.
+  const place = hostOfGroup(group) === null ? villainPlaceOf(group) : null;
+  return ctx.cardGroups?.opens === true && !(place && ctx.cardGroups.stays?.includes(place));
+}
+
+/** "+2" in amber at a card's edge: how many cards are attached to it. A press fans them out beside it. */
+export function drawHeld(
+  ctx: BoardDrawContext,
+  item: Pick<GroupItem, "id" | "held">,
+  rect: Rect,
+  shown: Rect,
+  look: string,
+): void {
+  const { group, ids, usable } = item.held!;
+  const { scene } = ctx;
+  const big = look === "whole" && rect.width >= 110;
+  const size = big ? { width: 40, height: 30 } : { width: 30, height: 22 };
+  const right = shown.x + shown.width;
+  const y = look === "whole" ? rect.y + rect.height * 0.46 : rect.y + rect.height * 0.5 - size.height / 2;
+  const at: Rect = { x: Math.max(shown.x + 2, right - size.width - 3), y, ...size };
+  const g = scene.add.graphics();
+  g.fillStyle(signal.caution.hex, 1).fillRoundedRect(at.x, at.y, at.width, at.height, at.height / 2);
+  g.lineStyle(2, surface.ink.hex, 1).strokeRoundedRect(at.x, at.y, at.width, at.height, at.height / 2);
+  drawSmallWords(scene, at, `${usable ? "▶" : ""}+${ids.length}`, surface.inkOnHue.hex, big ? 15 : 12);
+  const open = (): void => ctx.stacks.toggle(group);
+  ctx.stacks.lies(group, ids, true);
+  ctx.stacks.mayOpen(group, mayFan(ctx, group));
+  for (const id of ids) {
+    ctx.frame.hitRects.set(id, at);
+    if (mayFan(ctx, group)) ctx.frame.cardActivate.set(id, open);
+    groupMotionOf(ctx.stacks).put(id, { rect: at, angle: 0 }, null);
+  }
+  if (ctx.controller.selection.kind !== "idle" || !mayFan(ctx, group)) return;
+  // A finger is wider than the badge.
+  const press = { x: at.x - 6, y: at.y - 8, width: at.width + 9, height: at.height + 16 };
+  ctx.makeTapTarget(press, ids[0]!, open, undefined, undefined, undefined, "own", item.id);
+  for (const id of ids) ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), at);
+}
+
+function stripStop(ctx: BoardDrawContext, key: string, at: Rect, press: Rect, activate: () => void): void {
+  const zone = ctx.scene.add.zone(press.x, press.y, press.width, press.height).setOrigin(0, 0);
+  onTap(zone.setInteractive({ useHandCursor: true }), activate, key);
+  if (key.startsWith("playGroup:")) return void ctx.frame.focusRects.set(key, at);
+  ctx.frame.stripStops.set(key, { activate });
+  ctx.frame.focusRects.set(focusKey({ kind: "strip", key }), at);
+}
+
+/** Your own groups' headings are the keyboard's stops on every table (`playGroup`). */
+const headingStop = (ctx: BoardDrawContext, group: StackGroup, at: Rect, press: Rect, sheet: () => void): void =>
+  stripStop(ctx, `${isPlayGroup(group) ? "playGroup" : "group"}:${group}`, at, press, sheet);
+
+/**
+ * The ready count on a heading read upward: "N ready" past its name where both fit along it, else "4/5 ready" in the
+ * name's place where that does, else nothing. A heading cut down to its count has no room for the word.
+ */
+function readyBeside(
+  scene: Phaser.Scene,
+  rect: Rect,
+  name: Phaser.GameObjects.Text,
+  ready: number,
+  total: string | undefined,
+): void {
+  if (name.angle === 0) return;
+  const style = { ...textStyle(typeRole.label, signal.caution.hex), fontStyle: "bold" };
+  const cx = rect.x + rect.width / 2;
+  const cy = rect.y + rect.height / 2;
+  const room = rect.height - 8;
+  const said = scene.add.text(cx, cy, readyWords(ready), style).setOrigin(0.5).setAngle(-90);
+  if (name.width + said.width + 6 <= room) {
+    name.setY(cy + (said.width + 6) / 2);
+    said.setY(cy - (name.width + 6) / 2);
+    return;
+  }
+  if (total !== undefined) said.setText(readyOfWords(ready, Number(total)));
+  if (total !== undefined && said.width <= room) name.setVisible(false);
+  else said.destroy();
+}
+
+/** The same read from the foot up, beside the cards. */
+function drawHeadingBeside(ctx: BoardDrawContext, rect: Rect, { group, heading, sheet }: GroupPlace): void {
+  const { scene } = ctx;
+  const from = scene.children.list.length;
+  scene.add.graphics().fillStyle(surface.ink.hex, 0.8).fillRoundedRect(rect.x, rect.y, rect.width, rect.height, 6);
+  const words = scene.add
+    .text(rect.x + rect.width / 2, rect.y + rect.height / 2, heading.words, {
+      ...textStyle(typeRole.label, surface.paper.hex),
+      fontStyle: "bold",
+    })
+    .setOrigin(0.5)
+    .setAngle(-90);
+  fitText(words, rect.height - 8, typeRole.label.size);
+  // Too low for the words: the count says it, rather than a word cut off.
+  const count = /^\d+/.exec(heading.words)?.[0];
+  if (count && words.text !== heading.words) words.setText(count).setAngle(0);
+  if (heading.ready !== undefined) readyBeside(scene, rect, words, heading.ready, /(\d+)$/.exec(heading.words)?.[1]);
+  headingStop(ctx, group, rect, { ...rect, x: rect.x - 8, width: rect.width + 12 }, sheet);
+  const box = scene.add.container(0, 0, scene.children.list.slice(from));
+  groupMotionOf(ctx.stacks).put(`heading:${group}`, { rect: { ...rect, height: HEADING, width: 1 }, angle: 0 }, box);
+}
+
+/** The group's name and count, which opens every card large, and Close while it is out. */
+function drawHeading(ctx: BoardDrawContext, rect: Rect, { group, heading, sheet }: GroupPlace, opened: boolean): void {
+  const { scene, stacks } = ctx;
+  const from = scene.children.list.length;
+  const middle = rect.y + rect.height / 2;
+  const bold = (color: number) => ({ ...textStyle(typeRole.label, color), fontStyle: "bold" });
+  let room = rect.width - 4;
+  let close: Rect | null = null;
+  if (opened) {
+    const plate = scene.add.graphics().fillStyle(surface.paper.hex, 1);
+    const words = scene.add
+      .text(rect.x + rect.width - 10, middle, t("board.playGroup.close"), bold(surface.ink.hex))
+      .setOrigin(1, 0.5);
+    close = { x: words.x - words.width - 10, y: rect.y - 3, width: words.width + 20, height: rect.height + 2 };
+    plate.fillRoundedRect(close.x, close.y, close.width, close.height, 3);
+    room -= close.width + 6;
+  }
+  const words = scene.add
+    .text(rect.x + 2, middle, heading.words, bold(surface.paper.hex))
+    .setOrigin(0, 0.5)
+    .setShadow(0, 1, "#000000", 3);
+  fitText(words, room, typeRole.label.size);
+  let wide = words.width;
+  const after = (text: string, color: number): Phaser.GameObjects.Text => {
+    const note = scene.add
+      .text(rect.x + 8 + wide, middle, text, bold(color))
+      .setOrigin(0, 0.5)
+      .setShadow(0, 1, "#000000", 3);
+    wide += note.width + 6;
+    return note;
+  };
+  if (heading.ready !== undefined) {
+    // Whole or not at all: a cut-off ready count says nothing.
+    const said = after(readyWords(heading.ready), signal.caution.hex);
+    if (wide > room) {
+      wide -= said.width + 6;
+      said.destroy();
+    }
+  }
+  // Measured before the note counts itself into `wide`.
+  const left = room - 8 - wide;
+  if (heading.note && left > 40) fitText(after(heading.note, ATTACK_INK), left, typeRole.label.size);
+  const tall = { y: rect.y - (HEADING_PRESS - rect.height), height: HEADING_PRESS };
+  const named: Rect = { ...rect, width: Math.min(room, wide + 6) };
+  headingStop(ctx, group, named, { ...named, ...tall, width: Math.max(44, named.width) }, sheet);
+  if (close)
+    stripStop(ctx, `close:${group}`, close, { ...close, ...tall, x: close.x - 8, width: close.width + 12 }, () =>
+      stacks.close(),
+    );
+  const box = scene.add.container(0, 0, scene.children.list.slice(from));
+  groupMotionOf(stacks).put(`heading:${group}`, { rect: { ...rect, width: 1 }, angle: 0 }, box);
+}
+
+/** How hard the minions hit, in the heading: light red on the mat. */
+const ATTACK_INK = 0xffb3a8;

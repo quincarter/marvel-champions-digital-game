@@ -8,10 +8,21 @@ import type { FocusHandlers } from "../../../services/focus/focus-service.js";
 /** The step's main button, the one Start presses. */
 export const MEDIA_PRIMARY_STOP: Readonly<Record<string, string>> = {
   language: "next",
+  table: "next",
   why: "next",
   parts: "download",
   splash: "play",
 };
+
+/**
+ * Where a new step's focus starts: the control the step marks `data-first-stop` (the table picked, so coming Back does
+ * not land on another), else its first.
+ */
+export function firstStopOf(
+  stops: readonly { readonly id: string; readonly element?: Element | undefined }[],
+): string | undefined {
+  return (stops.find((stop) => stop.element?.hasAttribute("data-first-stop")) ?? stops[0])?.id;
+}
 
 export interface MediaSetupFocusHooks {
   /** The step now drawn, or null before the first one. */

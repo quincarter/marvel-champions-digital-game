@@ -4,6 +4,7 @@
  */
 
 import { CARD_ASPECT, badgeExtent, rectsOverlap, type Rect, type TableSide } from "./layout.js";
+import type { TagRoom } from "./picture-tile.js";
 
 export interface Point {
   readonly x: number;
@@ -41,6 +42,15 @@ export function sidePolygon(side: TableSide): readonly Point[] {
         { x: right, y: foot },
         { x: innerEdgeAt(side, foot), y: foot },
       ];
+}
+
+/** The side as its picture is painted: on up behind a see-through title bar, along the same slant. */
+export function paintedSide(side: TableSide): TableSide {
+  const { rect, lean, behindBar: up = 0 } = side;
+  if (up <= 0) return side;
+  const by = lean.by * (1 + up / Math.max(1, rect.height));
+  const width = lean.edge === "right" ? rect.width + by - lean.by : rect.width;
+  return { ...side, rect: { x: rect.x, y: rect.y - up, width, height: rect.height + up }, lean: { ...lean, by } };
 }
 
 /** Whether a point is inside `shape`, whose corners go round it clockwise and which has no dents. */
@@ -352,6 +362,79 @@ export function besidePile(info: Rect, pile: Rect, tag: Rect | null, inner: numb
   return width < least || pile.height < least ? null : { x, y: pile.y, width, height: pile.height };
 }
 
+/**
+ * The room for Team-Up rings between the corner tag's foot (`top`) and the health bar, past the end of what is written
+ * there (`name`: the hero's name with the stat chips over it). Null where no ring of `least` fits, or where the stack's
+ * top shows that something stands over the name.
+ */
+export function besideName(
+  info: Rect,
+  name: Rect,
+  top: number,
+  stackTop: number,
+  inner: number,
+  least: number,
+): Rect | null {
+  const x = Math.max(inner, name.x + name.width + 6);
+  const width = info.x + info.width - x;
+  const height = name.y + name.height - top;
+  return stackTop < name.y - 1 || width < least || height < least ? null : { x, y: top, width, height };
+}
+
+/** The gap between a hero's tag and what it stands beside. */
+export const NAME_TAG_GAP = 7;
+
+/**
+ * Where a low side's hero tag goes, off the face: at the end of the name, or of a short row of stats before its "+N",
+ * else in the outer corner. `leastName` is the name's width at the smallest it is drawn.
+ */
+export function heroTagPlace(
+  info: Rect,
+  tagWidth: number,
+  leastName: number,
+  chips: ReturnType<typeof chipRow>,
+): { readonly at: "name" } | { readonly at: "chips"; readonly x: number } | { readonly at: "corner" } {
+  if (leastName + NAME_TAG_GAP + tagWidth <= info.width) return { at: "name" };
+  const x = Math.max(info.x, ...chips.chips.map((chip) => chip.x + chip.width)) + NAME_TAG_GAP;
+  return chips.more && x + tagWidth + NAME_TAG_GAP <= chips.more.x ? { at: "chips", x } : { at: "corner" };
+}
+
+/**
+ * The room for Team-Up rings on a low side with no pile dealt to it: past the end of its words, or over them beside the
+ * first player token where the words (`reach` wide) or the "+N" leave none. Always some while nothing but the name and
+ * the stats is written there: a ring is the only way a finger has to the Team-Up.
+ */
+export function lowRingRoom(
+  info: Rect,
+  plan: Pick<SideStackPlan, "name" | "stat" | "more" | "top">,
+  reach: number,
+  /** The corner tag's foot, or the side's top. */
+  top: number,
+  inner: number,
+  least: number,
+): Rect | null {
+  const over = plan.stat ?? plan.name;
+  const words = {
+    ...plan.name,
+    y: over.y,
+    width: plan.more ? info.width : reach,
+    height: plan.name.y + plan.name.height - over.y,
+  };
+  const beside = besideName(info, words, top, plan.top, inner, least);
+  if (beside) return beside;
+  const x = Math.max(info.x, inner + 4);
+  const above = { x, y: top + 2, width: info.x + info.width - x, height: plan.top - 4 - top - 2 };
+  return above.width < least || above.height < least ? null : above;
+}
+
+/** Where a press opens the "+N" of a low side: taller than it is drawn, but downward, clear of what stands over it. */
+export const morePress = (chip: Rect): Rect => ({
+  x: chip.x - 6,
+  y: chip.y - 4,
+  width: chip.width + 12,
+  height: chip.height + 22,
+});
+
 export interface PillPlace {
   readonly x: number;
   readonly row: number;
@@ -390,6 +473,35 @@ export function flowPills(
   return { places, height: rows.length === 0 ? 0 : rows.length * (height + gap) - gap };
 }
 
+/**
+ * Where a word about the character may lie on its side: under the corner tag, over the picture. A low side has the room
+ * beside the name too. Measured from the corner of `shown`, the part of the side in sight, as a tile's is.
+ */
+export function sideTagRoom(
+  shown: Rect,
+  info: Rect,
+  tagFoot: number,
+  plan: Pick<SideStackPlan, "name" | "pills" | "stat" | "top">,
+  nameWidth: number,
+  align: "left" | "right",
+  low: boolean,
+  /** What else is drawn over a low side's picture: the first player token, the corner tag, the dealt pile. */
+  corners: readonly Rect[] = [],
+): TagRoom {
+  const own = (at: Rect): Rect => ({ ...at, x: at.x - shown.x, y: at.y - shown.y });
+  const { name, pills, stat } = plan;
+  const top = tagFoot + 3;
+  const foot = low ? name.y + name.height : plan.top - 3;
+  const words = { ...name, width: nameWidth, x: align === "left" ? name.x : name.x + name.width - nameWidth };
+  return {
+    area: own({ x: info.x, y: top, width: info.width, height: Math.max(0, foot - top) }),
+    avoid: low ? [words, ...(stat ? [stat] : []), ...(pills ? [pills] : []), ...corners].map(own) : [],
+    stats: [],
+    // Its statuses are always written out.
+    saysAll: true,
+  };
+}
+
 export interface SideBlock {
   readonly key: string;
   readonly height: number;
@@ -409,8 +521,10 @@ export interface SideStackInput {
   readonly pillsHeight: number;
   /** In reading order, top first. */
   readonly blocks: readonly SideBlock[];
-  /** Where the "+N" goes instead of a line of its own above the rest. */
-  readonly moreAt?: Rect | null;
+  /** The stats stand over the name, which leaves the health bar at the very foot (a low side's chips). */
+  readonly statsOverName?: boolean;
+  /** Where in the stats' row the "+N" goes, instead of a line of its own above the rest. */
+  readonly moreAt?: { readonly x: number; readonly width: number } | null;
 }
 
 export interface SideStackPlan {
@@ -428,8 +542,9 @@ export interface SideStackPlan {
 }
 
 /**
- * The stack over a side's foot, from the bottom up: stat starbursts, health bar, name, status pills, then the notes and
- * attachments, which may rise out of `info` over the picture as far as `ceiling`. What does not fit folds into "+N".
+ * The stack over a side's foot, from the bottom up: stat starbursts, health bar, name (on a low side: health bar, name,
+ * stat chips), status pills, then the notes and attachments, which may rise out of `info` over the picture as far as
+ * `ceiling`. What does not fit folds into "+N".
  */
 export function planSideStack(input: SideStackInput): SideStackPlan {
   const { info, ceiling } = input;
@@ -440,10 +555,12 @@ export function planSideStack(input: SideStackInput): SideStackPlan {
     cursor = rect.y - STACK_GAP;
     return rect;
   };
-  const stat = place(input.statHeight);
+  const statFirst = input.statsOverName ? null : place(input.statHeight);
   const hp = place(input.hpHeight);
   const name = place(input.nameHeight) ?? { x: info.x, y: cursor, width: info.width, height: 0 };
+  const stat = input.statsOverName ? place(input.statHeight) : statFirst;
   const pills = place(input.pillsHeight);
+  const moreAt = input.moreAt && stat ? { ...stat, x: input.moreAt.x, width: input.moreAt.width } : null;
 
   const room = cursor - ceiling;
   const keep = (reserved: number): Set<string> => {
@@ -457,7 +574,7 @@ export function planSideStack(input: SideStackInput): SideStackPlan {
     return kept;
   };
   let kept = keep(0);
-  if (kept.size < input.blocks.length && !input.moreAt) kept = keep(MORE_HEIGHT + STACK_GAP);
+  if (kept.size < input.blocks.length && !moreAt) kept = keep(MORE_HEIGHT + STACK_GAP);
 
   const blocks = new Map<string, Rect>();
   for (const block of [...input.blocks].reverse()) {
@@ -465,7 +582,7 @@ export function planSideStack(input: SideStackInput): SideStackPlan {
   }
   const hidden = input.blocks.filter((block) => !kept.has(block.key));
   const count = hidden.reduce((sum, block) => sum + block.count, 0);
-  const more = count > 0 ? { rect: input.moreAt ?? place(MORE_HEIGHT)!, count } : null;
+  const more = count > 0 ? { rect: moreAt ?? place(MORE_HEIGHT)!, count } : null;
   return {
     stat,
     hp,

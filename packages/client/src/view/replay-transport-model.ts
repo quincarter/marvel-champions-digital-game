@@ -194,7 +194,7 @@ const ONE_ROW_MIN = 960;
 
 /**
  * For a table whose own action bar is too narrow for a replay's controls: `area` split into a bar along its foot and
- * the room left above it and its banner. A phone held sideways has no height for two rows: it asks for `oneRow`.
+ * the room left above it and its banner. A phone on its side asks for `oneRow`: it has no height for two.
  */
 export function replayStrip(
   area: Rect,

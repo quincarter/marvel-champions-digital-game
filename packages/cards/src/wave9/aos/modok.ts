@@ -58,7 +58,6 @@ import {
   oneCopyOf,
   perHero,
   placeDamage,
-  preventAllDamageTo,
   printedCostOf,
   putIntoPlay,
   query,
@@ -68,6 +67,7 @@ import {
   resetHitPoints,
   response,
   revealCard,
+  rule,
   selectCards,
   self,
   setup,
@@ -359,7 +359,9 @@ export const MODOK: AbilityRegistry = defineAbilities({
   // Hostage Situation. The text names no chooser, so the first player picks the ally (RRG 1.8 "First Player", p. 19);
   // with no Rescued ally in play nothing is attached and the scheme stays, still stopping the damage (the card prints
   // no alternative). `as: "captive"` leaves the ally in play on the scheme under no player's control.
-  "50121.hostage-situation-constant": constant(preventAllDamageTo(query("villain", { name: "M.O.D.O.K." }))),
+  "50121.hostage-situation-constant": constant(
+    rule({ kind: "cannotTakeDamage", target: query("villain", { name: "M.O.D.O.K." }) }),
+  ),
   "50121.when-revealed": whenRevealed(
     chooseTarget("hostage", RESCUED_CONTROLLED, { chooser: firstPlayer }),
     attachCard(chosen("hostage"), self, { as: "captive" }),

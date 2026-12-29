@@ -10,7 +10,7 @@
  */
 
 import type Phaser from "phaser";
-import { accent, border, font, ink, surface, type TypeSpec } from "../tokens.js";
+import { accent, border, font, ink, signal, surface, type TypeSpec } from "../tokens.js";
 import type { FaceFont } from "../art/card-face.js";
 
 /**
@@ -25,8 +25,11 @@ import type { FaceFont } from "../art/card-face.js";
  */
 const BANGERS_RIGHT_PADDING = 6;
 
-/** The four states every control can be in. */
-export type WidgetState = "rest" | "hover" | "selected" | "unavailable";
+/**
+ * The states a control can be in.
+ * `aimed` is a card of a looser table that can answer the open question: gold, as its designs draw it.
+ */
+export type WidgetState = "rest" | "hover" | "selected" | "aimed" | "unavailable";
 
 /** What a control looks like in one state: two colors and a border. */
 export interface Skin {
@@ -137,6 +140,8 @@ export function skin(kind: WidgetKind, state: WidgetState): Skin {
       }
     case "card":
       switch (state) {
+        case "aimed":
+          return solid(surface.card.hex, surface.ink.hex, signal.caution.hex, border.object);
         case "hover":
           return solid(surface.card.hex, surface.ink.hex, accent.heroRed.hex, border.object);
         case "selected":
@@ -165,6 +170,29 @@ export function skin(kind: WidgetKind, state: WidgetState): Skin {
         };
       return { ...solid(surface.parchment.hex, surface.ink.hex, surface.ink.hex, border.detail), textAlpha: ink.label };
   }
+}
+
+/**
+ * How a button is drawn: square in the design's border model; on a table of loose cards leaning and free-standing, or
+ * flat, a rounded block with no rim, in its top bar.
+ */
+export type ButtonLook = "square" | "leaning" | "flat";
+
+/** What a flat button and the log's pill lie on: a light wash, seen on the opaque bar and over a picture alike. */
+export const FLAT_WASH = { rest: 0.11, off: 0.05, lit: 0.26 } as const;
+
+/** A leaning button's colors. Its ground shows behind it, so nothing here swaps with the color scheme. */
+export function leaningSkin(kind: "primary" | "onInk", state: WidgetState): Skin & { readonly strokeAlpha: number } {
+  const lit = state === "hover" || state === "selected";
+  if (state === "unavailable" || (kind === "onInk" && !lit))
+    return {
+      ...solid(surface.inkOnHue.hex, surface.paperOnInk.hex, surface.paperOnInk.hex, border.control),
+      fillAlpha: 0.94,
+      textAlpha: state === "unavailable" ? ink.disabled : ink.body,
+      strokeAlpha: 0.28,
+    };
+  const fill = kind === "primary" && lit ? accent.redDeep.hex : accent.heroRed.hex;
+  return { ...solid(fill, surface.paperOnInk.hex, surface.inkOnHue.hex, border.control), strokeAlpha: 1 };
 }
 
 /**

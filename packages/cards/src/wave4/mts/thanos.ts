@@ -6,6 +6,10 @@ import {
   applyAsBoostCard,
   type Amount,
   atEndOfActivation,
+  allOf,
+  eventDealt,
+  eventTarget,
+  refMatches,
   atEndOfAttack,
   boost,
   cards,
@@ -174,8 +178,8 @@ export const THANOS = defineAbilities({
   // Thanos's Helmet and reveal it. (Shuffle.)
   "21112.when-revealed": whenRevealed(searchAndReveal(cardName("21118"))),
   "21112.thanos-forced-response": forcedResponse(after.scenarioDeckRunsOut(STONE_DECK), giveBoostCard(theVillain)),
-  // Thanos (III) — same as (II).
-  "21113.when-revealed": whenRevealed(searchAndReveal(cardName("21118"))),
+  // Thanos (III) — as (II), but he searches for Thanos's Armor.
+  "21113.when-revealed": whenRevealed(searchAndReveal(cardName("21117"))),
   "21113.thanos-forced-response": forcedResponse(after.scenarioDeckRunsOut(STONE_DECK), giveBoostCard(theVillain)),
 
   // The Infinity Stones 1B (21114b) — When Revealed: Put the top card of the infinity stone deck into play. Search
@@ -265,20 +269,19 @@ export const THANOS = defineAbilities({
   // end of the attack (`atEndOfAttack`) because a Boost ability's own effects resolve before the attack's damage
   // step, so whether an ally was defeated isn't known yet when the Boost text would otherwise run.
   "21123.when-revealed": whenRevealed(...putTopStoneIntoPlay(firstPlayer)),
-  // "If damage from this attack defeats an ally": an `enemyAttack` event carries no `results` field at all (unlike
-  // a player's own `attack` event), so `eventDealt`/`eventTarget` — which read the *event's own* `results` and
-  // target — can never match it. `{ kind: "currentAttack" }` instead reads the currently-resolving activation
-  // *frame*'s own `defeated` var, which `resolve/event.ts` sets to 1 whenever the attack's target is defeated
-  // (`addFrameVars(ctx, event.parentFrameId, { defeated: 1 })`) regardless of which side attacked. An enemy's own
-  // attack always targets either the attacked player's identity or their declared defending ally, so "the attack
-  // defeated its target" and "the attack defeated an ally" agree here (defeating the identity itself would end the
-  // game before this Boost effect could run).
+  // "Defeats an ally" also reads who fell, as Rain Fire's boost does: an attack that defeats a player's identity in a
+  // game with players left puts no stone into play.
   "21123.boost": boost(
-    atEndOfAttack(ifThen({ kind: "currentAttack", key: "defeated", atLeast: 1 }, putTopStoneIntoPlay(firstPlayer))),
+    atEndOfAttack(
+      ifThen(
+        allOf(eventDealt("defeated"), refMatches(eventTarget, query("ally"), { anywhere: true })),
+        putTopStoneIntoPlay(firstPlayer),
+      ),
+    ),
   ),
 
-  // The Titan's Throne (21124, amplify 1) — When Revealed: Choose and discard an infinity stone from play.
-  "21124.when-revealed": whenRevealed(
+  // The Titan's Throne (21124, amplify 1) — When Defeated: Choose and discard an infinity stone from play.
+  "21124.when-defeated": whenDefeated(
     chooseTarget("stone", query("environment", { trait: INFINITY_STONE })),
     discard(chosen("stone")),
   ),

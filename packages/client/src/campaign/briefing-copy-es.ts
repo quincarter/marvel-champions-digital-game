@@ -81,7 +81,7 @@ export const BRIEFING_LINE_ES: Readonly<Record<string, BriefingLineEs>> = {
     fallback: "Odín ha desaparecido. Hela lo tiene, y no vamos a dejarlo allí.",
   },
   "mts/loki": {
-    text: "Todo lo que hemos cargado, de golpe. Odín está aquí. Y también todo lo que dejamos escapar.",
+    text: "Todo lo que hemos cargado, de golpe. Los que liberamos. Y también todo lo que dejamos escapar.",
     fallback: "Todo lo que ha cargado la campaña pasa factura aquí, de golpe.",
   },
 

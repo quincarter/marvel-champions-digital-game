@@ -96,7 +96,13 @@ export type Selection =
    * which one goes first is the player's call, not whichever `legalActions` listed first. Each attack is its own
    * action, so the order the player picks them in is the order their effects happen in.
    */
-  | { readonly kind: "choosingSource"; readonly power: PowerKind; readonly sources: readonly PowerSource[] }
+  | {
+      readonly kind: "choosingSource";
+      readonly power: PowerKind;
+      readonly sources: readonly PowerSource[];
+      /** What they go at, when that was picked first ("Attack it" in Inspect): who goes is then the last question. */
+      readonly target?: InstanceId;
+    }
   /**
    * Change Form was pressed while more than one destination form is legal — Spectrum's energy/density/mass forms,
    * Ant-Man/Wasp's Giant form (`view/change-form-choice.ts`) — so which form to become is the player's call, not
@@ -262,6 +268,20 @@ export function targetState(selection: Selection, id: InstanceId): TargetState {
   }
   return "rest";
 }
+
+/** `targetState` for a card's edge on the looser tables: gold while it is there to be picked, red once it is. */
+export function edgeState(selection: Selection, id: InstanceId): TargetState | "aimed" {
+  const state = targetState(selection, id);
+  return (selection.kind === "targeting" || selection.kind === "choosingSource") && state === "selected"
+    ? "aimed"
+    : state;
+}
+
+/** The edge of a card drawn by a part every table shares: the looser tables' gold, or the classic table's red. */
+export const sharedEdge = (
+  ctx: { readonly looseCards?: unknown; readonly controller: { readonly selection: Selection } },
+  id: InstanceId,
+): TargetState | "aimed" => (ctx.looseCards ? edgeState : targetState)(ctx.controller.selection, id);
 
 /** The questions a press on a card in play answers. The rest are answered on the bar, or by a hero or a hand card. */
 const ANSWERED_ON_THE_TABLE: ReadonlySet<Selection["kind"]> = new Set([

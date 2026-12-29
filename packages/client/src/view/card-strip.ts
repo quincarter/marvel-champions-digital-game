@@ -14,8 +14,20 @@ export interface StripItem {
   readonly slot: Rect;
   /** Where it is drawn instead of `slot.x`, scroll at 0, while it slides to its slot (#1584). */
   readonly x?: number;
-  /** Cards lying under it with no place of their own (copies in a stack): each is found where it is. */
-  readonly under?: readonly InstanceId[];
+}
+
+/** The cards that an edge's arrow leads to: any not wholly inside the row on that side. */
+export function idsPastEdge(
+  items: readonly StripItem[],
+  area: Rect,
+  scrollX: number,
+  direction: -1 | 1,
+): readonly InstanceId[] {
+  return items
+    .filter(({ slot }) =>
+      direction < 0 ? slot.x - scrollX < area.x - 0.5 : slot.x + slot.width - scrollX > area.x + area.width + 0.5,
+    )
+    .map((item) => item.id);
 }
 
 /** A rect by card, or null where the card now has none. */
@@ -53,40 +65,14 @@ export interface StripDrawn {
   readonly offscreenFocus?: (slot: Rect, scrollX: number, area: Rect) => Rect;
 }
 
-/**
- * What an edge's tab says. `cards` is how many are past the edge in all; left out, the tab counts ready cards only (the
- * play area's, #1519).
- */
-export interface EdgeTally {
-  readonly ready: number;
-  readonly cards?: number;
-}
-
-/**
- * The tab's number and whether the word ("ready", or "3 ready" beside a total) runs under it; null for no tab.
- * `wordFits` is whether that word has room. A total with ready cards and no room for the word reads "ready/total", so
- * neither count is lost.
- */
-export function edgeTag(
-  { ready, cards }: EdgeTally,
-  wordFits: boolean,
-): { readonly number: string; readonly word: boolean } | null {
-  const total = cards ?? ready;
-  if (total <= 0) return null;
-  if (cards === undefined) return { number: String(ready), word: wordFits };
-  if (ready <= 0) return { number: String(cards), word: false };
-  return wordFits ? { number: String(cards), word: true } : { number: `${ready}/${cards}`, word: false };
-}
-
 export function stripPlacement(drawn: StripDrawn, scrollX: number): StripPlacement {
   const { items, area, offscreenFocus } = drawn;
   const shift = drawn.drawnAt - scrollX;
   const cut = (rect: Rect): Rect | null => sliceWithin({ ...rect, x: rect.x + shift }, area);
   const hits = new Map<InstanceId, Rect | null>();
   const focus = new Map<InstanceId, Rect | null>();
-  for (const { id, slot, x, under = [] } of items) {
-    const hit = sliceWithin({ ...slot, x: (x ?? slot.x) - scrollX }, area);
-    for (const card of [id, ...under]) hits.set(card, hit);
+  for (const { id, slot, x } of items) {
+    hits.set(id, sliceWithin({ ...slot, x: (x ?? slot.x) - scrollX }, area));
     if (offscreenFocus) focus.set(id, offscreenFocus(slot, scrollX, area));
   }
   for (const [id, spot] of drawn.spots) hits.set(id, cut(spot));

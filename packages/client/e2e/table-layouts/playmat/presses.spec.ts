@@ -9,7 +9,7 @@ import {
   trackPageErrors,
   waitFor,
 } from "../../helpers.js";
-import { openApp, type Rect } from "../../wave6-helpers-b.js";
+import { gameFacts, openApp, type Rect } from "../../wave6-helpers-b.js";
 import { teamUpGone } from "../layout-helpers.js";
 import { cardRect, cast, centre, keepLayout, laidOut } from "./helpers.js";
 
@@ -125,6 +125,16 @@ test("a swipe that starts on the Team-Up ring opens nothing; a tap opens it", as
   expect(errors).toEqual([]);
 });
 
+/** The support in front of its stack: the widest of them on the table. */
+async function topSupport(page: Page): Promise<string> {
+  const ids = await gameFacts<string[]>(
+    page,
+    "(s) => s.game.players[0].playArea.filter((i) => s.game.cardPool[s.game.instances[i].cardId].type === 'support')",
+  );
+  const rects = await Promise.all(ids.map(async (id) => [id, (await cardRect(page, id)).width] as const));
+  return rects.sort(([, a], [, b]) => b - a)[0]![0];
+}
+
 test("a swipe along the minions or the open log presses nothing where it lifts", async ({ page }) => {
   test.setTimeout(180_000);
   const errors = trackPageErrors(page);
@@ -147,7 +157,7 @@ test("a swipe along the minions or the open log presses nothing where it lifts",
   await finger(cdp, [inLog, endTurn]);
   await quiet(page, "swipes from the log");
 
-  // The log narrows the table, so the four minions scroll sideways.
+  // The log narrows the table: the four minions still lie side by side or over each other, and the supports are a stack.
   const minions = async () =>
     page.evaluate(() =>
       (window as unknown as { __mcBoardDebug: { allFocusRects(): [string, Rect][] } }).__mcBoardDebug.allFocusRects(),
@@ -161,7 +171,10 @@ test("a swipe along the minions or the open log presses nothing where it lifts",
   const before = JSON.stringify(await minions());
   await finger(cdp, [centre(first), { x: centre(first).x - 90, y: centre(first).y }]);
   await quiet(page, "a swipe along the minions");
-  expect(JSON.stringify(await minions()), "the swipe scrolled them").not.toBe(before);
+  const support = centre(await cardRect(page, await topSupport(page)));
+  await finger(cdp, [support, { x: support.x - 80, y: support.y }]);
+  await quiet(page, "a swipe along the supports");
+  expect(JSON.stringify(await minions()), "the swipe brought another support forward").not.toBe(before);
   await finger(cdp, [centre(rightOfVillain[1]![1]), endTurn]);
   await quiet(page, "a swipe from a minion onto End turn");
   expect(errors).toEqual([]);
