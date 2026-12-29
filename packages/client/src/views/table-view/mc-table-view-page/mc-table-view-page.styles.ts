@@ -77,7 +77,7 @@ export const McTableViewPageStyles = css`
     font-weight: 700;
     line-height: 1.35;
   }
-  .minions {
+  .choice {
     display: block;
     margin: 12px 4px 0;
   }

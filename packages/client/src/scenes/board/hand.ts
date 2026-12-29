@@ -165,9 +165,6 @@ interface Later {
   zonesHint?: (box: Rect | null) => void;
 }
 
-const covers = (box: Rect, at: Rect): boolean =>
-  box.x <= at.x && box.y <= at.y && box.x + box.width >= at.x + at.width && box.y + box.height >= at.y + at.height;
-
 function drawHandZone(
   ctx: BoardDrawContext,
   zone: Rect,
@@ -746,7 +743,7 @@ function drawHandColumn(
       ctx.hints.inline(at.x, at.y, ["zonePrevious", "zoneNext"], 14, { word, ...(when ? { when } : {}) });
     if (later)
       later.zonesHint = (box) => {
-        if (box && covers(box, { ...at, width: 1, height: 1 })) word.destroy();
+        if (box && rectsOverlap(box, { x, y: at.y - 8, width, height: 16 })) word.destroy();
         else hint();
       };
     // A phone's box for a target may be drawn over the column afterwards.

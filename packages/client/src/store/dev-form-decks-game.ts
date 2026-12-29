@@ -1,9 +1,11 @@
 /**
  * The `?screen=board&fixture=forms&hero=<name>[&side=hero]` dev jump (`scenes/boot-dev-jump.ts`): one hero who changes
- * form or brings a second deck, alone against Rhino at the first player turn, in alter-ego unless `side=hero`. Played
- * forward on the engine's own commands, for looking at those cards and their motion. `&cards=N` crowds the play area
+ * form or brings a second deck, alone against Rhino at the first player turn, in alter-ego unless `side=hero`, who may
+ * change form again at once (a state edit). Played forward on the engine's own commands, for looking at those cards and
+ * their motion. `&cards=N` crowds the play area
  * with the first N cards of the very full table (a state edit made once, as `dev-play-area-full-game.ts` does).
  */
+import type { GameState } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { DevStateHost } from "../engine/dev-state-host.js";
 import { appSession, useDevHost } from "../session.js";
@@ -16,6 +18,7 @@ export const FORM_DECK_HEROES = {
   spectrum: "spectrum-leadership",
   antman: "ant-leadership",
   wasp: "wsp-aggression",
+  angel: "angel-protection",
   vision: "vision-protection",
   elektra: "elektra-aggression",
   strange: "drs-protection",
@@ -47,8 +50,16 @@ export async function startDevFormDeckGame(
     if (change) await store.dispatch(change.example);
     await nextTurn(store);
   }
-  if (cards <= 0 || !store.state.game) return;
-  useDevHost(new DevStateHost(putInPlay(store.state.game, TWENTY_FIVE.slice(0, cards)), POOL_DEPS));
+  const { game } = store.state;
+  if (!game || (cards <= 0 && side !== "hero")) return;
+  const changeable: GameState = {
+    ...game,
+    players: game.players.map((player) => ({
+      ...player,
+      identity: { ...player.identity, changedFormThisRound: false },
+    })),
+  };
+  useDevHost(new DevStateHost(cards > 0 ? putInPlay(changeable, TWENTY_FIVE.slice(0, cards)) : changeable, POOL_DEPS));
   const crowded = appSession().store;
   await crowded.start(config);
   await nextTurn(crowded);

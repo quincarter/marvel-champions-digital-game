@@ -11,6 +11,7 @@ import { McButton, fitText } from "../../ui/widgets.js";
 import { sourceFocusKey } from "../../view/guide-source-override.js";
 import type { Rect } from "../../view/layout.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
+import { drawFormBox } from "./form-box.js";
 import { drawPromptBox, type BarTone } from "./prompt-box.js";
 import { pickSpecsOf, registerPickMore } from "./pick-hints.js";
 import type { BoardDrawContext } from "./context.js";
@@ -282,6 +283,7 @@ export function drawSourceBar(
 export function drawFormBar(ctx: BoardDrawContext, rect: Rect, choice: FormChoiceView, tone: BarTone = "strip"): void {
   const { scene, controller } = ctx;
   if (tone === "box") {
+    if (drawFormBox(ctx, rect, choice)) return;
     drawPromptBox(ctx, rect, {
       coversHand: true,
       title: t("board.bar.whichForm"),
