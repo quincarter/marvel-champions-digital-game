@@ -8,6 +8,9 @@ import { INSPECT_FEATURE } from "../shared/inspect-events.feature.js";
 import type { InspectIconInput, InspectSectionsInput } from "../shared/inspect.types.js";
 import { McInspectSectionsStyles } from "./mc-inspect-sections.styles.js";
 
+const toneOf = (tone: "yes" | "no" | "plain" | undefined): "yes" | "red" | "plain" =>
+  tone === "yes" ? "yes" : tone === "plain" ? "plain" : "red";
+
 /** An icon's stop: its glossary entry, numbered from the second one on where a card shows two of the same kind. */
 function iconStopOf(entries: readonly InspectIconInput[], at: number): string {
   const { glossaryId } = entries[at]!;
@@ -18,7 +21,8 @@ function iconStopOf(entries: readonly InspectIconInput[], at: number): string {
 /**
  * # Inspect sections
  * What Rules & state and the phone sheet's body both list under the card's own words, in the order they read: the Team-Up
- * and campaign callouts, "Right now" (the engine's own sentence), the per player cost, "How this works", timing, the notes
+ * and campaign callouts, "Right now" (green when it can be done, red when it cannot), the lines under it ("Can hit",
+ * "Not Rhino"), "Words to know", "Cards that matter here", the per player cost, "How this works", timing, the notes
  * (damage, threat, counters, hit points ...), the rows of chips, the keyword definitions, "Your play", the card's history,
  * or a line saying there is nothing. `ground` says whether it sits on ink or paper, so the words take the right colour.
  * Every press inside (a keyword, a card chip, the campaign link) is relayed as the one `mc-inspect-page` event.
@@ -90,11 +94,20 @@ export class McInspectSections extends LitElement {
         ? html`<section>
             <h4 class="label">${s.rightNow.heading}</h4>
             <mc-inspect-notice
-              .notice=${{ tone: "red", heading: null, text: s.rightNow.text, lines: [], link: null }}
+              .notice=${{ tone: toneOf(s.rightNow.tone), heading: null, text: s.rightNow.text, lines: [], link: null }}
             ></mc-inspect-notice>
           </section>`
         : nothing
     }
+    ${
+      s.lines && s.lines.length > 0
+        ? html`<div class="facts">
+            ${s.lines.map((line) => html`<p class="fact"><strong>${line.lead}</strong> ${line.text}</p>`)}
+          </div>`
+        : nothing
+    }
+    ${s.words ? html`<mc-inspect-chips class="words" .row=${s.words}></mc-inspect-chips>` : nothing}
+    ${s.cardsHere ? html`<mc-inspect-chips class="cards-here" .row=${s.cardsHere}></mc-inspect-chips>` : nothing}
     ${
       s.perPlayer
         ? html`<section class="cost">

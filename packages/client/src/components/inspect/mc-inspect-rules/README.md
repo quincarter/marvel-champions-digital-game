@@ -1,6 +1,6 @@
 # mc-inspect-rules
 
-The ink "Rules & state" panel beside the card in Inspect: title and Esc / Close, the side toggle, the sections
+The ink "Rules & state" panel beside the card in Inspect: title and Close, the side toggle, the sections
 (`mc-inspect-sections`, scrolling) and the action buttons at the foot (`mc-inspect-actions`). `compact` is only the action strip.
 
 ## Properties

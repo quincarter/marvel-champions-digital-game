@@ -27,6 +27,19 @@ export const McInspectNoticeStyles = css`
     font-size: 13px;
     font-weight: 700;
   }
+  :host([tone="yes"]) .box {
+    border-color: var(--mc-line-heal);
+    background: color-mix(in srgb, var(--mc-fill-heal) 28%, transparent);
+  }
+  :host([tone="plain"]) .box {
+    border-color: color-mix(in srgb, currentColor 35%, transparent);
+    background: transparent;
+  }
+  :host([tone="yes"]) .text,
+  :host([tone="red"]) .text {
+    font-size: 15px;
+    font-weight: 700;
+  }
   :host([tone="blue"]) .box {
     border-color: var(--mc-line-cost);
     background: color-mix(in srgb, var(--mc-fill-cost) 20%, transparent);
