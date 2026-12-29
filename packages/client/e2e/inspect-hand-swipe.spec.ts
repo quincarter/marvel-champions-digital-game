@@ -81,8 +81,11 @@ test("a phone swipes through the hand in the card view, and the swipe presses no
 }, info) => {
   test.skip(info.project.name !== "phone", "a finger on a phone");
   test.setTimeout(240_000);
-  // An iPhone SE, where the card's words run past the sheet and its body scrolls.
+  // An iPhone SE with "Large card" on: the picture spans the sheet, so the words run past it and its body scrolls.
   await page.setViewportSize({ width: 375, height: 667 });
+  await page.addInitScript(() =>
+    localStorage.setItem("mc-settings", JSON.stringify({ version: 1, inspectCard: "large" })),
+  );
   await startSlingshot(page);
 
   const trail = (): Promise<number> =>
@@ -129,7 +132,7 @@ test("a phone swipes through the hand in the card view, and the swipe presses no
   await swipe(page, close, { x: 30, y: close.y });
   expect(await inspectOpen(page), "nor did one that started on it").toBe(true);
   expect(await position(page)).toBe(`Card 1 of ${hand.length}`);
-  await expect(page.locator(`${PAGE} mc-inspect-sheet[stacked]`), "and nothing enlarged the picture").toHaveCount(0);
+  await expect(page.locator(`${PAGE} mc-inspect-sheet[stacked]`), "and nothing resized the picture").toHaveCount(1);
 
   // A swipe over the card's picture itself, inside the sheet's scrolling body, steps too (and back).
   expect(

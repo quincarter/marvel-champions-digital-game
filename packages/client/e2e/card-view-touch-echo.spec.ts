@@ -129,7 +129,7 @@ test("card view buttons on a phone press only themselves, even with Safari's mou
   const expand = await stopAt(page, "expand");
   await tapWithSafariEcho(page, expand.x, expand.y);
   expect(await inspectOpen(page), "a press on the picture leaves the card view open").toBe(true);
-  await expect(page.locator(`${PAGE} mc-inspect-sheet[expanded]`), "and shows it large").toHaveCount(1);
+  await expect(page.locator(`${PAGE} mc-inspect-sheet[stacked]`), "and shows it large").toHaveCount(1);
   if (SHOT) await page.screenshot({ path: `${SHOT}/card-view-touch-echo-expanded.png` });
 
   const close = await stopAt(page, "close");
