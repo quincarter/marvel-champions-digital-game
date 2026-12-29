@@ -59,9 +59,7 @@ export function schemePlates(
         words: t("board.underOf", { count: tuckedCount, limit: tuckedLimit }),
         short: `${tuckedCount}/${tuckedLimit}`,
         rank: 2,
-        ...(tuckedLimit > MOST_SLOTS
-          ? {}
-          : { slots: { filled: Math.min(tuckedCount, tuckedLimit), of: tuckedLimit } }),
+        ...(tuckedLimit > MOST_SLOTS ? {} : { slots: { filled: Math.min(tuckedCount, tuckedLimit), of: tuckedLimit } }),
       });
   }
   if (scheme.tuckedCount > 0 && scheme.targetNote) plates.push({ words: scheme.targetNote, rank: 5, tone: "note" });
