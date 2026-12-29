@@ -270,6 +270,9 @@ describe("a small table's rows shared between groups", () => {
     { x: 6, y: 360, width: 194, height: 317 },
     { x: 6, y: 360, width: 197, height: 290 },
     { x: 6, y: 260, width: 178, height: 180 },
+    // Where shared rows would leave the allies a pixel or two smaller.
+    { x: 6, y: 260, width: 404, height: 315 },
+    { x: 6, y: 260, width: 200, height: 270 },
   ];
 
   it("puts upgrades beside supports where both then lie larger, the allies no smaller", () => {

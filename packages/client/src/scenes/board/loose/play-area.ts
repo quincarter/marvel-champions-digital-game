@@ -44,7 +44,7 @@ import { focusKey, looseDimAlpha } from "../selection.js";
 import { drawFormCards, drawPlayAreaSort, drawSeparateDecks, measureLabel } from "../zones.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
 import { drawBarePile } from "./piles.js";
-import { layOverCampaignRow } from "../../../view/campaign-row.js";
+import { firstCard, layOverCampaignRow } from "../../../view/campaign-row.js";
 import { gearPlaces, PLAY_READ } from "../../../view/card-group.js";
 import { drawCampaignTiles } from "./campaign-cards.js";
 import { CARET, drawCaret, drawCardGroup, drawPressPlate, mayFan, pressGroup } from "./card-group.js";
@@ -101,8 +101,7 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
                 .get(kind)!
                 .map((panel) => ({ stack: copyStackKey(panel), attachments: panel.attachments.length })),
             }))
-          : // With nothing there, the column is measured against the card that would be.
-            [{ kind: "upgrade", cards: [{ stack: null, attachments: 0 }] }],
+          : firstCard(campaign.length),
       cardScale: ctx.cardScale,
       standard: standard ? { ...area, height: standard.height - rect.height + area.height } : undefined,
       fold:
@@ -117,13 +116,14 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
   const out = ctx.stacks.opened;
   const opened = isPlayGroup(out) && groups.get(out)!.length > 0;
   if (isPlayGroup(out) && !opened) ctx.stacks.fold();
-  const lay = (area: Rect) =>
+  const lay = (area: Rect, mayFold: boolean) =>
     layOverCampaignRow(area, { count: campaign.length, opened }, (at, which) =>
-      which === "all" ? layoutIn(at, filled, true) : layoutIn(at, played, false),
+      which === "all" ? layoutIn(at, filled, mayFold) : layoutIn(at, played, false),
     );
-  const room = drawSideColumn(ctx, rect, model, (x, width) => lay(under(x, width)).layout.cardHeight);
+  // The column is measured with copies apart, or a choice, which parts them, would move it and the cards beside it.
+  const room = drawSideColumn(ctx, rect, model, (x, width) => lay(under(x, width), false).layout.cardHeight);
   const inner = under(room.inner.x, room.inner.width);
-  const { layout, row } = lay(inner);
+  const { layout, row } = lay(inner, true);
   // The cards lie as groups that fan out once one of them is out, or once they cannot all lie whole.
   const grouped = opened || layout.mode === "crowded";
   drawHeaderLine(ctx, room.head, inner, model, grouped ? null : layout.end);

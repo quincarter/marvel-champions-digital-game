@@ -4,7 +4,7 @@
  * over the name. Pure geometry.
  */
 import { CARD_ASPECT, type Rect, type TableSide } from "./layout.js";
-import { LOOSE_PLAY_FLOOR, type LoosePlayAreaLayout } from "./loose-play-area.js";
+import { LOOSE_PLAY_FLOOR, type LooseGroupInput, type LoosePlayAreaLayout } from "./loose-play-area.js";
 
 export interface CampaignRow {
   /** The play area less the row. */
@@ -35,6 +35,14 @@ export function campaignRow(area: Rect, count: number): CampaignRow | null {
     tiles: Array.from({ length: count }, (_unused, index) => ({ x: area.x + index * (width + GAP), y, width, height })),
   };
 }
+
+/**
+ * What an area with nothing in it is measured against: the card that would be there. Over the campaign's row that is an
+ * ally, the tallest a first card can lie, so the row never waits for one to be played.
+ */
+export const firstCard = (campaign: number): readonly LooseGroupInput[] => [
+  { kind: campaign > 0 ? "ally" : "upgrade", cards: [{ stack: null, attachments: 0 }] },
+];
 
 /**
  * How a play area lies with `count` cards of the campaign's: in their own row while the played cards still lie whole

@@ -447,6 +447,20 @@ describe("the largest cards for the room", () => {
     expect(lay([461, 187], held([2, 4, 2]))).toMatchObject({ mode: "crowded", cardHeight: 120 });
   });
 
+  it("measures it lower still in an area under the floor, and against two short rows at a larger Card size", () => {
+    expect(lay([461, 157], held([2, 5, 1]))).toMatchObject({ mode: "crowded", cardHeight: 110 });
+    expect(lay([461, 283], held([3, 3, 2]), 1.5, 266)).toMatchObject({ mode: "crowded", cardHeight: 130 });
+  });
+
+  it("stacks copies at a larger Card size only in an area too short for two rows, where they may fall short too", () => {
+    const alike = held([1, 2, 2]).map((group) => ({
+      ...group,
+      cards: group.cards.map((card) => ({ ...card, stack: group.kind })),
+    }));
+    expect(lay([461, 213], alike, 1.25, 200).mode).toBe("stacked");
+    expect(lay([461, 227], alike, 1.25, 250).mode).toBe("crowded");
+  });
+
   it("turns no card to tiles and back as a window at a larger Card size grows a pixel at a time", () => {
     // A window 1000 px wide and 716 to 740 px high at Card size 1.25: the area's height, and the standard size's.
     for (const [height, standard] of [
