@@ -10,6 +10,7 @@ import { t } from "../../i18n/translate.js";
 import { hit, signal, surface, typeRole } from "../../tokens.js";
 import { cssOf, textStyle } from "../../ui/theme.js";
 import { fitWrapped, McButton } from "../../ui/widgets.js";
+import { undoIcon } from "../../ui/action-icons.js";
 import type { BoardModel } from "../../view/board-model.js";
 import { commitBarLayout } from "../../view/basic-powers-layout.js";
 import type { BasicAction } from "../../view/highlights.js";
@@ -21,6 +22,7 @@ import {
   barHintOptions,
   drawBasicButton,
   drawWhyLine,
+  marksButtons,
   phoneWhyRoom,
   undoWhyTakesOver,
   WHY_OVER_HINTS,
@@ -340,6 +342,7 @@ export function drawActionBar(
             : t("board.action.undo"),
       type: typeRole.label,
       rect: undoRect,
+      ...(marksButtons(ctx) ? { icon: undoIcon } : {}),
       enabled: undo.kind === "available" || undo.kind === "ask",
       ...(undo.kind === "unavailable" ? { reason: t(undo.reason) } : {}),
       // A greyed Undo says why on hover (pointer), on focus (keyboard) and on press (touch, Enter, Z): the label

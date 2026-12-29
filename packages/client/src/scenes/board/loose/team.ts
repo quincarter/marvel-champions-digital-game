@@ -19,6 +19,7 @@ import { dealtPileParts, dealtWords } from "../../../view/dealt-pile.js";
 import { heroTagColour } from "../../../view/hero-hues.js";
 import type { Rect } from "../../../view/layout.js";
 import {
+  seatTagRoom,
   looseTeamTags,
   pictureTagParts,
   stackedTeamTags,
@@ -169,6 +170,7 @@ function drawTag(
   // A hero who is out has no side up to name.
   if (!out) drawForm(ctx, parts.form, seat, dim);
   const pictures: { rect: Rect; id: InstanceId }[] = [];
+  let nameWidth = 0;
   if (parts.name) {
     // Across the portrait the name wants a ground of its own.
     const onArt = orientation !== "tall" && parts.name.y < parts.portrait.y + parts.portrait.height;
@@ -177,7 +179,7 @@ function drawTag(
         .graphics()
         .fillStyle(surface.ink.hex, 0.8 * dim)
         .fillRect(parts.name.x, parts.name.y, parts.name.width, parts.name.height);
-    drawName(ctx, parts.name, seat, orientation, orientation === "tall" ? words : [], dim);
+    nameWidth = drawName(ctx, parts.name, seat, orientation, orientation === "tall" ? words : [], dim);
   }
   drawHp(ctx, parts.hp, seat, dim);
 
@@ -222,6 +224,7 @@ function drawTag(
   }
 
   ctx.frame.hitRects.set(id, tag);
+  if (orientation !== "tall") ctx.frame.tagRooms.set(id, seatTagRoom(tag, parts, nameWidth, seat.isFirstPlayer));
   const look = (): void => {
     if (store.state.peekSeat !== null && store.state.perspectiveId === seat.playerId) store.endSeatPeek();
     else ctx.opensTeammate(() => store.peekAtSeat(seat.playerId));
@@ -479,13 +482,13 @@ function drawName(
   orientation: TagShape,
   notes: readonly string[],
   dim: number,
-): void {
+): number {
   const { scene } = ctx;
   const style = textStyle(typeRole.rowTitle, LIGHT, dim);
   if (orientation !== "tall") {
     const text = scene.add.text(at.x, at.y, seat.name, style);
     fitText(text, at.width, typeRole.rowTitle.size);
-    return;
+    return text.displayWidth;
   }
   const noted = notes.length > 0;
   const name = scene.add
@@ -501,7 +504,7 @@ function drawName(
     if (noted) name.setX(at.x + at.width * 0.36);
   }
   fitText(name, at.height - 4, typeRole.rowTitle.size);
-  if (!noted) return;
+  if (!noted) return at.width;
   const beside = scene.add
     .text(
       at.x + at.width * (two ? 0.86 : 0.78),
@@ -513,6 +516,7 @@ function drawName(
     .setAngle(-90)
     .setLetterSpacing(0);
   fitText(beside, at.height - 4, typeRole.label.size);
+  return at.width;
 }
 
 function drawHp(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number): void {

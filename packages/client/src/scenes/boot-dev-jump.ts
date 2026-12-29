@@ -1657,7 +1657,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       ? tables.startWideawakeGame()
       : crowded === "zola-late"
         ? tables.startZolaLateGame(params.get("extras") === "1")
-        : tables.startVillainStackGame());
+        : tables.startVillainStackGame(params.get("beside") === "1"));
     return { key: SCENES.board, data: {} };
   }
   // `&fixture=zola-full[&heroes=N]` (#659): every group of cards crowded (`store/dev-zola-full-game.ts`).

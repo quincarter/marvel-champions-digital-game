@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, focusRect, settle, trackPageErrors, waitFor, zoneRect } from "../../helpers.js";
 import { gameFacts, openApp, type Rect } from "../../wave6-helpers-b.js";
-import { facts, finger, splashGone, stops } from "../shared.js";
+import { facts, fannedOut, finger, seesEvery, splashGone, stops } from "../shared.js";
 import { centre, keepLayout, laidOut } from "./helpers.js";
 
 /**
@@ -126,5 +126,47 @@ test("a swipe thumbs through the villain's attachments and presses nothing", asy
   await page.waitForTimeout(700);
 
   expect(await state(), "swiping opens, plays and scrolls nothing").toEqual(before);
+  expect(errors).toEqual([]);
+});
+
+test("each of the villain's two groups fans out from its heading and from a small card in it", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "phone", "a real finger");
+  test.setTimeout(150_000);
+  const errors = trackPageErrors(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await keepLayout(page);
+  await openApp(page, "screen=board&unlock=all&fixture=villain-stack&beside=1", { landing: "Board" });
+  await laidOut(page);
+  await settle(page);
+  const { swipe, tap } = await finger(page);
+  const at = async (key: string) => centre((await focusRect(page, key))!);
+  const before = await facts(page);
+  const cards = {
+    attached: await gameFacts<string[]>(page, "(s) => s.game.instances[s.game.villains[0].instanceId].attachments"),
+    environments: await gameFacts<string[]>(
+      page,
+      "(s) => s.game.villainArea.filter((i) => s.game.cardPool[s.game.instances[i].cardId].type === 'environment')",
+    ),
+  };
+  for (const [group, ids] of Object.entries(cards)) {
+    const heading = `strip:group:${group}`;
+    for (const from of [heading, `card:${ids[0]}`]) {
+      await tap(await at(from));
+      await fannedOut(page, group);
+      await settle(page);
+      await seesEvery(page, ids);
+      await tap(await at(heading));
+      await fannedOut(page, null);
+      await settle(page);
+    }
+    // A finger that slides off the small card presses neither it nor what it lifts over.
+    const card = await at(`card:${ids[0]}`);
+    await swipe(card, await at("basic:endTurn"), 30);
+    await page.waitForTimeout(700);
+    await fannedOut(page, null);
+  }
+  expect(await facts(page), "no list comes up over the table, and nothing is played").toEqual(before);
   expect(errors).toEqual([]);
 });

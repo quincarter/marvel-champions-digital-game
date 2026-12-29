@@ -242,8 +242,9 @@ import {
   writeVillainPhaseMarker,
 } from "../view/villain-phase-resume.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
-import { musicSlots, shownMusicButton } from "../ui/music-slot.js";
+import { musicSlots, setAskingStrip, shownMusicButton } from "../ui/music-slot.js";
 import { onReadyBarShowing, readyBarRect, readyBarShowing, setReadyBarSlot } from "../view/ready-bar-slot.js";
+import { coveringRect } from "../view/music-player.js";
 import {
   barHoldsRoom,
   hasOneRowBar,
@@ -326,7 +327,9 @@ import {
   type SeatShortcut,
 } from "../view/seat-peek.js";
 import { escapeMeaning } from "../view/escape-meaning.js";
+import { withoutCaptivesShown } from "../view/loose-captives.js";
 import { openGroupOf } from "../view/open-group.js";
+import { withoutGoalTiles } from "./board/loose/goal-tile.js";
 import { guideHintText } from "../view/guide-hint.js";
 import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
 import { looseExtras, villainSideSplit, withCampaignCards } from "./board/table-extras.js";
@@ -369,7 +372,7 @@ import type { LessonObservation } from "../view/lesson-model.js";
 import { drawHand, HandScroll, shortReason } from "./board/hand.js";
 import { drawHeldHand, type HeldHandDrawn } from "./setup-table/held-hand.js";
 import type { RowDrag } from "../view/hand-scroll.js";
-import { StackState, hostOfGroup, villainPlaceOf } from "../view/stack-state.js";
+import { StackState, pressHeading, hostOfGroup, villainPlaceOf } from "../view/stack-state.js";
 import { PlayAreaScroll, readyOutOfViewText } from "../view/play-area-row.js";
 import { LiveStatus } from "../dom/live-status.js";
 import {
@@ -829,7 +832,8 @@ export class BoardScene extends Phaser.Scene {
     stepPlayAreaOrder: () => this.#stepPlayAreaOrder(),
     playGroupStops: () =>
       PLAY_GROUPS.filter((group) => this.#frame.focusRects.has(focusKey({ kind: "playGroup", group }))),
-    openPlaySheet: (group) => this.#openPlaySheet(group, true),
+    pressPlayGroup: (group) =>
+      pressHeading(this.#layout?.cardGroups, this.#stacks, group, () => this.#openPlaySheet(group, true)),
     promptStops: () => [...this.#frame.focusRects.keys()].filter((key) => key.startsWith("prompt:")).length,
     pressPrompt: (index) => this.#pressPrompt(index),
     shareWatchLink: () => this.#shareWatchLink(),
@@ -1401,6 +1405,7 @@ export class BoardScene extends Phaser.Scene {
         ]),
       covers: () => [...replayCovers(), peekBanner(), this.#boxAsk?.rect ?? null, ...this.#villainPhaseCovers()],
       keepClear: () => (this.#frame.payersShown ? this.#frame.promptBoxes : []),
+      avoid: () => this.#targetsToKeepInSight(),
       area: (pointer) => (this.#aim?.live ? null : this.#hoverArea(isMousePointer(pointer) ? "mouse" : "finger")),
     });
     // When the villain phase closes, the table draws again without it: its review handle (`#drawVillainReviewHandle`)
@@ -3261,6 +3266,12 @@ export class BoardScene extends Phaser.Scene {
     this.#noteRowFocus(focused);
   }
 
+  /** `model` as its groups are drawn: without what the last draw showed by the schemes, the campaign's cards yours. */
+  #groupedModel(model: BoardModel, last: BoardFrame): BoardModel {
+    const shown = withoutGoalTiles(withoutCaptivesShown(model, last.captivesShown), last.goalTiled);
+    return this.#drawnGame ? withCampaignCards(this.#drawnGame, shown) : shown;
+  }
+
   #drawTable(): void {
     const hold = this.#villainReplay?.hold ?? null;
     const live = this.#heldModel(hold);
@@ -3365,7 +3376,7 @@ export class BoardScene extends Phaser.Scene {
     const room = dock ?? (this.#sidePanelOpen() ? null : (this.#dockSlide?.leaving ?? null));
     if (!this.#controller.paymentView()) forgetPayerPage(this);
     this.#stacks.asks(this.#askedCards(), model.perspectiveId);
-    const openGroup = openGroupOf(model, this.#stacks.opened);
+    const openGroup = openGroupOf(this.#groupedModel(model, previous), this.#stacks.opened);
     const layoutOptions: LayoutOptions = {
       ...restingLayoutOptions({ model, chromeExtra, storyRow, guideRail, cardScale }),
       ...(openGroup ? { openGroup } : {}),
@@ -3389,7 +3400,7 @@ export class BoardScene extends Phaser.Scene {
       this.#tableScroll = this.#scrollUnderPanel;
       this.#scrollUnderPanel = null;
     }
-    // Too few cards left to fan out, a villain phase in its place, a group of the villain's with nothing more to show,
+    // No card left to fan out, a villain phase in its place, a group of the villain's with nothing more to show,
     // or a table that fans nothing (the window turned or resized): it is folded, and stays so after.
     const groups = atRest.cardGroups;
     const stays = villainPlaceOf(this.#stacks.opened);
@@ -3537,6 +3548,7 @@ export class BoardScene extends Phaser.Scene {
           })
         : null;
       let strip: Rect | null = null;
+      const answers: Rect[] = [];
       if (onBar) this.#followNews();
       drawChrome(this, zones.chrome, model, {
         ...(layout.looseCards ? { quiet: true } : {}),
@@ -3545,7 +3557,10 @@ export class BoardScene extends Phaser.Scene {
               onBar: {
                 notice,
                 readyCheck: readyBarShowing(),
-                onNoticeRect: (index: number, rect: Rect) => this.#frame.focusRects.set(`prompt:${index}`, rect),
+                onNoticeRect: (index: number, rect: Rect) => {
+                  answers.push(rect);
+                  this.#frame.focusRects.set(`prompt:${index}`, rect);
+                },
                 onStrip: (rect: Rect) => (strip = rect),
               },
             }
@@ -3668,6 +3683,9 @@ export class BoardScene extends Phaser.Scene {
       // On a table of loose cards the ready check takes the log's place too, unless a host is waiting to be claimed
       // there: its toast then stands in its column, so neither is hidden.
       const logPlace = strip as Rect | null;
+      // "Now playing" stays off a question's buttons and the ready check, which take the log's place.
+      const asks = logPlace !== null && (answers.length > 0 || readyBarShowing());
+      setAskingStrip(this.scene.key, asks ? coveringRect(logPlace, answers) : null);
       setReadyBarSlot(
         this.scene.key,
         onBar
@@ -4741,6 +4759,17 @@ export class BoardScene extends Phaser.Scene {
       power && { power, room: this.#labelRoom() },
     );
     return true;
+  }
+
+  /**
+   * While the table asks for a target, or for who acts, what the hover popover stays off: every card that can be
+   * chosen, the words on the arrow and the question's box. Loose cards only.
+   */
+  #targetsToKeepInSight(): readonly Rect[] {
+    const whoActs = this.#controller.selection.kind === "choosingSource" && !this.#targetingPanelUp;
+    if (!this.#layout?.looseCards || !(this.#tableTargets || whoActs)) return [];
+    const cards = this.#askedTargets().map((id) => this.#shownRect(id));
+    return [...cards, this.#tableTargets?.label(), this.#frame.promptBox].filter((rect) => !!rect);
   }
 
   /** Pointing at or pressing a card while the table asks for a target: the box says what it would do, or why not. */
@@ -7019,6 +7048,7 @@ export class BoardScene extends Phaser.Scene {
         ...this.#frame.hitRects.values(),
         ...this.#frame.focusRects.values(),
         ...this.#frame.pileRects.values(),
+        ...this.#frame.sideWords,
         ...tags,
       ]),
     };

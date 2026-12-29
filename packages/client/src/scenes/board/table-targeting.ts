@@ -486,8 +486,10 @@ export function drawTableTargeting(
     const tag = scene.add.container(0, 0);
     if (words === "") text.destroy();
     else {
-      const width = text.width + TAG_PAD * 2;
-      const height = text.height + TAG_PAD * 2;
+      // Standing in for words of the card, it covers the whole of them.
+      const alone = amountOn === undefined;
+      const width = Math.max(text.width + TAG_PAD * 2, alone ? spot.width : 0);
+      const height = Math.max(text.height + TAG_PAD * 2, alone ? spot.height : 0);
       const y = spot.height / 2 - height / 2;
       const ground = scene.add.graphics();
       ground.fillStyle(words === PICKED ? signal.heal.hex : surface.paper.hex, 1);

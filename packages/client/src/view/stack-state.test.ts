@@ -1,6 +1,6 @@
 import type { InstanceId } from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
-import { StackState } from "./stack-state.js";
+import { pressHeading, StackState, type StackGroup } from "./stack-state.js";
 
 const ids = (...names: string[]): InstanceId[] => names as InstanceId[];
 const [a, b, c] = ids("a", "b", "c") as [InstanceId, InstanceId, InstanceId];
@@ -164,4 +164,38 @@ it("brings a card forward in each group holding one asked about", () => {
     ]);
     expect(state.frontOf(group, [a, b], null)).toBe(1);
   }
+});
+
+describe("a press on a group's heading", () => {
+  const press = (cardGroups: Parameters<typeof pressHeading>[0], group: StackGroup) => {
+    const toggle = vi.fn();
+    const sheet = vi.fn();
+    pressHeading(cardGroups, { toggle }, group, sheet);
+    return toggle.mock.calls.length === 1 && sheet.mock.calls.length === 0 ? "fans" : "lists";
+  };
+  it("fans it out where the table has the room, and lists its cards where it has none", () => {
+    expect(press({ opens: true }, "upgrade")).toBe("fans");
+    expect(press({ opens: false }, "upgrade")).toBe("lists");
+    expect(press(undefined, "upgrade")).toBe("lists");
+  });
+  it("lists a villain's group that would show no more, and still fans out what one of its minions holds", () => {
+    const stays = { opens: true, stays: ["enemies"] } as const;
+    expect(press(stays, "enemies")).toBe("lists");
+    expect(press(stays, "on:minion" as StackGroup)).toBe("fans");
+    expect(press(stays, "schemes")).toBe("fans");
+  });
+});
+
+it("opens a group with the card in front that led the stack it shares, and leaves the rest as they were", () => {
+  const state = new StackState(() => {});
+  // As the shared stack [a, b | c] is drawn after each swipe.
+  state.bring("villain", b, 1);
+  state.keepsFront("attached", b, 1);
+  state.bring("villain", c, 2);
+  state.keepsFront("environments", c, 0);
+  state.toggle("environments");
+  expect(state.frontOf("environments", [c], null)).toBe(0);
+  expect(state.frontOf("attached", [a, b], null)).toBe(1);
+  state.close();
+  expect(state.frontOf("villain", [a, b, c], null)).toBe(2);
 });

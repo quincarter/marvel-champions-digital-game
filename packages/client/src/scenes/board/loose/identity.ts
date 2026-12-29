@@ -7,11 +7,16 @@
 import { ownArt } from "../card-lift.js";
 import { t } from "../../../i18n/translate.js";
 import { surface } from "../../../tokens.js";
-import { handSizeChipText, type BoardModel, type CharacterPanel } from "../../../view/board-model.js";
+import { changedHandSizeText, type BoardModel, type CharacterPanel } from "../../../view/board-model.js";
 import { dealtPileParts } from "../../../view/dealt-pile.js";
 import { inactiveKeywordNote } from "../../../view/keyword-tags.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
-import { identityPlates, looseIdentityLayout, type IdentityLayout } from "../../../view/loose-identity.js";
+import {
+  firstPlateOn,
+  identityPlates,
+  looseIdentityLayout,
+  type IdentityLayout,
+} from "../../../view/loose-identity.js";
 import { ringDiameterFor } from "../../../view/team-up-layout.js";
 import { drawCharacter, drawFootStrip } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
@@ -28,7 +33,7 @@ export function drawLooseIdentity(ctx: BoardDrawContext, rect: Rect, model: Boar
   // What the player put on the identity lies in the play row; what is on it besides stays on the card.
   const inRow = new Set(model.myPlayArea.map((panel) => panel.instanceId));
   const panel: CharacterPanel = { ...me, attachments: me.attachments.filter((one) => !inRow.has(one.instanceId)) };
-  // The hand size has a plate of its own, so the card draws no strip for it.
+  // A changed hand size has a plate of its own, so the card draws no strip for it.
   const { handSize: _handSize, ...bare } = panel;
   let hpTop: number | null = null;
   let badges: readonly Rect[] = [];
@@ -37,6 +42,7 @@ export function drawLooseIdentity(ctx: BoardDrawContext, rect: Rect, model: Boar
   drawCharacter(ctx, card, bare, {
     shape: "card",
     exhaustTilt: true,
+    spare: firstPlateOn(card, me.subtitle),
     onStatBlock: (top, covered) => ((hpTop = top), (badges = covered)),
     onTagDropped: (tag) => (droppedTag = tag),
   });
@@ -83,7 +89,7 @@ function layoutOf(
       form: panel.subtitle,
       // The leaning card says it too; the word keeps it from resting on shape alone.
       exhausted: panel.exhausted ? t("board.chip.exhausted") : null,
-      handSize: model.me.handSize ? handSizeChipText(model.me.handSize) : null,
+      handSize: changedHandSizeText(model.me.handSize),
     }),
     token: { x: tokenAt.x - tokenSize / 2, y: tokenAt.y - tokenSize / 2, width: tokenSize, height: tokenSize },
     pile: model.myDealt.length > 0 ? (dealtPileParts(card, "card")?.rect ?? null) : null,
