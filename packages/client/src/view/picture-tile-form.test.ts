@@ -208,6 +208,28 @@ describe("what an answer does, written on a hero's tile", () => {
     for (const stat of plan.stats) expect(meet({ ...spot, x: spot.x + rect.x, y: spot.y + rect.y }, stat)).toBe(false);
   });
 
+  it.each([
+    [117, 105],
+    [128, 120],
+  ])("keeps to the strip under the face at %sx%s with a card dealt to the hero", (width, height) => {
+    const { rect } = heroTile(width, height);
+    const pile = dealtPileParts(rect, "card")!.rect;
+    for (const crowd of [{}, { plates: [{ words: "STUNNED", short: "S", rank: 2 }], counters: 1 }]) {
+      const plan = pictureTilePlan(heroTile(width, height, { keep: [pile], ...crowd }));
+      for (const share of [0.6, 0.8]) {
+        const plate = { ...plan.name.rect, width: plan.name.rect.width * share, height: plan.name.rect.height - 2 };
+        const { spot } = tagPlace(tagRoomOf(rect, plan, [pile], plate), [
+          { width: 100, height: 28 },
+          { width: 66, height: 15 },
+          { width: 14, height: 15 },
+        ])!;
+        expect(spot.y).toBeGreaterThanOrEqual(height * 0.41);
+        const at = { ...spot, x: spot.x + rect.x, y: spot.y + rect.y };
+        for (const other of [...plan.stats, pile]) expect(meet(at, other)).toBe(false);
+      }
+    }
+  });
+
   it("takes the place of a long name on a tile with no form line, never of a stat", () => {
     const { plan, plate, at } = spotOn(128, 66, 0.8);
     expect(plan.form).toBeNull();

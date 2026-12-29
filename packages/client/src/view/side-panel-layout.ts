@@ -494,15 +494,16 @@ export function sideTagRoom(
   const own = (at: Rect): Rect => ({ ...at, x: at.x - shown.x, y: at.y - shown.y });
   const { name, pills, stat } = plan;
   const foot = low ? name.y + name.height : plan.top - 3;
-  // The face is aimed at the middle of a tall side's picture: a word stays in the strip under it.
-  const picture = Math.max(0, foot - tagFoot - 3);
-  const top = low ? tagFoot + 3 : foot - Math.min(picture, Math.max(UNDER_FACE.least, picture * UNDER_FACE.share));
+  const top = tagFoot + 3;
+  const height = Math.max(0, foot - top);
+  // The face is aimed at the middle of a tall side's picture: a word goes in the strip under it, a burst has it all.
+  const strip = Math.min(height, Math.max(UNDER_FACE.least, height * UNDER_FACE.share));
   const words = { ...name, width: nameWidth, x: align === "left" ? name.x : name.x + name.width - nameWidth };
   return {
-    area: own({ x: info.x, y: top, width: info.width, height: Math.max(0, foot - top) }),
+    area: own({ x: info.x, y: top, width: info.width, height }),
     avoid: low ? [words, ...(stat ? [stat] : []), ...(pills ? [pills] : []), ...corners].map(own) : [],
     stats: [],
-    ...(low ? {} : { atFoot: true }),
+    ...(low ? {} : { underFace: own({ x: info.x, y: foot - strip, width: info.width, height: strip }) }),
     // Its statuses are always written out.
     saysAll: true,
   };

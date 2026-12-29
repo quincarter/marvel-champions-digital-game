@@ -1,4 +1,4 @@
-import { tagSpot } from "./picture-tile.js";
+import { tagPlace, tagSpot } from "./picture-tile.js";
 import { describe, expect, it } from "vitest";
 import { rectsOverlap, type Rect, type TableSide } from "./layout.js";
 import {
@@ -428,12 +428,17 @@ it("leaves a word about a low side's character its picture, clear of the name an
   const tall = sideTagRoom(shown, info, 80, plan, 60, "right", false);
   expect(tall.avoid).toEqual([]);
   expect(tall.area.height).toBe(98 - 3 - 83);
-  // Held sideways: one line, right over the writing and under the face, never two lines across it.
+  // Held sideways: the wording that fits under the face, right over the writing, before two lines across it.
   const high = sideTagRoom(shown, info, 80, { ...plan, top: 203 }, 60, "right", false);
-  expect(high.area.y + high.area.height).toBe(203 - 3 - shown.y);
-  expect(tagSpot(high, 84, 28)).toBeNull();
-  const label = tagSpot(high, 84, 15)!;
-  expect(Math.abs(label.y + label.height - high.area.y - high.area.height)).toBeLessThan(1);
+  const foot = high.area.y + high.area.height;
+  const { spot, index } = tagPlace(high, [
+    { width: 84, height: 40 },
+    { width: 84, height: 15 },
+  ])!;
+  expect(index).toBe(1);
+  expect(Math.abs(spot.y + spot.height - foot)).toBeLessThan(1);
+  // A burst of damage on an attack's target still has the whole picture.
+  expect(tagSpot(high, 112, 80)).not.toBeNull();
 });
 
 it("keeps a line about a button above all that is written, inside the slant", () => {
