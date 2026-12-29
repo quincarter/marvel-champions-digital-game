@@ -41,7 +41,13 @@ import { IdbDeckStorage } from "./engine/idb-deck-storage.js";
 import { SessionStore } from "./store/session-store.js";
 import { defaultSettings, type Settings } from "./settings.js";
 import { colorSchemeOf, setColorScheme } from "./view/color-scheme.js";
-import { setArtLanguage, setCardArtStyle, setShownBalancedScans, setShownHouseRules } from "./art/art-source.js";
+import {
+  artLanguageNow,
+  setArtLanguage,
+  setCardArtStyle,
+  setShownBalancedScans,
+  setShownHouseRules,
+} from "./art/art-source.js";
 import type { CardLanguage } from "./art/card-language.js";
 import { bringInCardText } from "./view/card-text.js";
 import { bringInV2Text } from "./art/v2-text.js";
@@ -192,11 +198,12 @@ export function appSession(): AppSession {
     holdLayoutOptions(settingsStore.current.layoutOptions);
     setCardArtStyle(settingsStore.current.coreArt);
     setCardCorners(settingsStore.current.cardCorners);
-    /** The words the settings read beside a card load in the background; until they are in, sheets show the English card data. */
+    // The words read beside a card load in the background; until they are in, sheets show the English card data.
     const bringInText = ({ cardLanguage, coreArt }: Settings): void => {
       // The card language's text (issue #391), and the wording printed on the V2-style scans (issue #1539).
       bringInCardText(cardLanguage);
-      bringInV2Text(coreArt, cardLanguage);
+      // The language the cards are drawn in: a build without the chosen one draws, and words, the English scans.
+      bringInV2Text(coreArt, artLanguageNow());
     };
     bringInText(settingsStore.current);
     setColorScheme(colorSchemeOf(settingsStore.current.darkMode));

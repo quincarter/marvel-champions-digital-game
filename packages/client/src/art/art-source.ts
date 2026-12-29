@@ -692,7 +692,8 @@ export function facesArtFor(card: AnyCard): readonly ArtSource[] {
 
 /**
  * Every picture a setting or a game can put on `card`: its faces' scans with their Balanced and V2-style versions. What
- * the build has to carry (`art/bundled-art.ts`, which decides the scans in `dist/`); a screen loads what is shown now (`facesArtFor`).
+ * the build has to carry (`art/bundled-art.ts`, which decides the scans in `dist/`); a screen loads what is shown now
+ * (`facesArtFor`).
  */
 export function allArtFor(card: AnyCard): readonly ArtSource[] {
   const byKey = new Map(facesArtFor(card).map((art) => [art.key, art]));

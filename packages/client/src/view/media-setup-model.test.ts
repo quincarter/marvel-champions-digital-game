@@ -372,8 +372,14 @@ describe("the version 2 style pictures", () => {
     file("card-art-es", "assets/card-art-locales/es/bundles/cards"),
     file("card-art-es-v2", "assets/card-art-locales/es/bundles/cards-v2"),
   ];
-  const plan = (lang: "en" | "es", installed: string[], chosen: ("cards" | "v2Art")[], removed: "v2Art"[] = []) =>
-    catchUpPlan(packs, lang, new Set(installed), new Set(installed), chosen, removed).packs.map((p) => p.name);
+  const plan = (
+    lang: "en" | "es",
+    installed: string[],
+    chosen: ("cards" | "v2Art")[],
+    removed: "v2Art"[] = [],
+    style = true,
+  ) =>
+    catchUpPlan(packs, lang, new Set(installed), new Set(installed), chosen, removed, style).packs.map((p) => p.name);
 
   it("are never on by themselves: not offered on the first launch, not in the catch-up", () => {
     expect(offeredParts("en")).not.toContain("v2Art");
@@ -402,5 +408,7 @@ describe("the version 2 style pictures", () => {
     const had = ["card-art-core", "card-art-v2"];
     expect(plan("es", had, ["cards", "v2Art"])).toEqual(["card-art-es", "card-art-es-v2"]);
     expect(plan("es", had, ["cards"], ["v2Art"])).toEqual(["card-art-es"]);
+    // Back on the official style: nothing would show them.
+    expect(plan("es", had, ["cards", "v2Art"], [], false)).toEqual(["card-art-es"]);
   });
 });

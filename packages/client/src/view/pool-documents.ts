@@ -28,7 +28,7 @@ export function poolSearchDocuments(
   cache?: PoolDocumentCache,
 ): readonly SearchDocument[] {
   const spanish = lang === "es" && spanishSearchReady(lang);
-  const state = `${lang}:${cardNamesReady(lang) ? "names" : "bare"}:${spanish ? "text" : "no-text"}:${v2TextReady("en") ? "v2" : "no-v2"}`;
+  const state = `${lang}:${cardNamesReady(lang) ? "names" : "bare"}:${spanish ? "text" : "no-text"}:${v2TextReady("en")}:${v2TextReady(lang)}`;
   return cards.map((card) => {
     let byState = cache?.get(card);
     const cached = byState?.get(state);

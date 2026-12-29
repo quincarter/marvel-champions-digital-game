@@ -13,7 +13,13 @@ import { guideRowInfoOf, liveWatchRowInfoOf } from "./settings-rows.js";
 import { SettingsSearchHost, type SettingsSearchEntry } from "./settings-search.js";
 import { settingsTabsOf } from "./settings-sections.js";
 
-const ENV: PauseSettingsEnv = { powerSaving: false, mixer: false, promoShown: false, earned: new Set() };
+const ENV: PauseSettingsEnv = {
+  powerSaving: false,
+  mixer: false,
+  promoShown: false,
+  earned: new Set(),
+  v2ArtOffer: null,
+};
 
 const rowsNow = () => pauseSettingRowsOf(defaultSettings(), defaultGuidePrefs, ENV);
 
@@ -182,6 +188,17 @@ class SlowWorker implements PauseSearchClient {
     for (const { query, done } of waiting) done(this.host.search(query));
   }
 }
+
+describe("the Card art style row", () => {
+  const row = (v2ArtOffer: string | null) =>
+    pauseSettingRowsOf(defaultSettings(), defaultGuidePrefs, { ...ENV, v2ArtOffer }).find((r) => r.id === "core-art")!;
+
+  it("changes in place, but opens Settings while the version 2 pictures wait to be downloaded", () => {
+    expect(row(null).control.kind).toBe("choice");
+    expect(row("Not downloaded yet.")).toMatchObject({ detail: "Not downloaded yet.", control: { kind: "open" } });
+    expect(row("Not downloaded yet.").apply).toBeUndefined();
+  });
+});
 
 describe("PauseSearchSession", () => {
   const rowsWith = (env: PauseSettingsEnv) =>

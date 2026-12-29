@@ -2,8 +2,8 @@
  * A player card as a search document for the search worker (`view/deck-search.ts`): its name and subtitle first, then
  * its traits, type, aspect and pack, then its rules text as the weakest field. The deck builder's and Decks' card searches use it,
  * so a card is found the same way on both screens. With the card language Spanish, its Spanish traits, type, aspect,
- * pack and rules text join the English ones at the same strength (issue #1655). A Core Set card's V2 wording counts as
- * its rules text too.
+ * pack and rules text join the English ones at the same strength (issue #1655). The wording of a card's V2-style scan
+ * counts as its rules text too.
  */
 import type { AnyCard } from "@mc/content";
 import { v2WordingsOf } from "./v2-wording.js";
@@ -43,6 +43,10 @@ export function cardSearchDocumentOf(
       ...(spanishPack ? [spanishPack] : []),
       ...(spanish ? [...spanish.traits, ...spanish.type, ...spanish.aspect] : []),
     ],
-    notes: [...(rules ? [rules] : []), ...v2WordingsOf(card, "en").map(plainText), ...(spanish?.text ?? [])],
+    notes: [
+      ...(rules ? [rules] : []),
+      ...v2WordingsOf(card, "en").map(plainText),
+      ...(spanish ? [...spanish.text, ...v2WordingsOf(card, "es")] : []),
+    ],
   };
 }

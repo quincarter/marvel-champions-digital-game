@@ -84,7 +84,7 @@ describe("the Music player's download offer", () => {
       "music",
       false,
     )!;
-    expect(queued.download).toBeNull();
+    expect(queued.download?.disabled).toMatch(/once the cards/);
     expect(queued.progress?.fraction).toBe(0);
     expect(queued.progress?.line).toMatch(/once the cards/);
     const active = partDownloadOffer(

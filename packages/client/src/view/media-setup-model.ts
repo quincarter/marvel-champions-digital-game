@@ -3,6 +3,7 @@
  * note, and the numbers the screens word (sizes, speed, time left, the pack downloading now). The Lit screens
  * (`components/media-setup/`, `views/media-setup/`) draw it; nothing here touches the page.
  */
+import { cardArtStyleNow } from "../art/art-source.js";
 import { CARD_LANGUAGES, type CardLanguage } from "../art/card-language.js";
 import { mediaBundled, partBundled } from "../platform/media-bundled.js";
 import type { MediaPackRequest } from "../platform/native-media.js";
@@ -475,7 +476,8 @@ export function markPlayNow(
  * version (a new box, a repacked bundle, a language switched to), and those of any other part they still have some
  * of (a part they removed in Settings stays removed, one they added in Settings is kept current). `chosen` adds parts
  * asked for but not installed yet (what the player chose in the flow or downloaded in Settings), and `removed` takes
- * parts away again (the cards never go).
+ * parts away again (the cards never go). The version 2 pictures are kept current wherever they are, but fetched for a new
+ * card language only while their style is on (`v2Style`).
  */
 export function catchUpPlan(
   packs: readonly MediaPackRequest[],
@@ -484,8 +486,10 @@ export function catchUpPlan(
   installedAny: ReadonlySet<string>,
   chosen: readonly MediaPart[] = [],
   removed: readonly MediaPart[] = [],
+  v2Style: boolean = cardArtStyleNow() === "v2",
 ): { readonly parts: ReadonlySet<MediaPart>; readonly packs: readonly MediaPackRequest[] } {
   const wanted = new Set<MediaPart>(["cards", ...chosen]);
+  if (!v2Style) wanted.delete("v2Art");
   for (const part of PARTS) {
     if (packs.some((pack) => partOf(pack, lang) === part && installedAny.has(pack.name))) wanted.add(part);
   }

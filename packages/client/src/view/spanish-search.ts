@@ -1,7 +1,6 @@
 /**
  * The words the card search reads in Spanish (issue #1655), when the card language is Spanish: each card's rules and
- * flavor text exactly as Inspect shows them on every printed face, in the original wording and in the V2 one
- * (whichever the settings show), its traits, keywords, type and aspect translated from the same ones the English search
+ * flavor text exactly as Inspect shows them on every printed face (the V2 scans' wording is `v2-wording.ts`'s), its traits, keywords, type and aspect translated from the same ones the English search
  * reads (so an identity, which English finds by no trait, has none here either), and the packs' Spanish names.
  *
  * The tables are loaded on demand (`loadSpanishSearch`), so an English player never downloads them. Every thread that
@@ -15,8 +14,6 @@ import type { GlossaryTextEs } from "../content/glossary-es.js";
 import { t, type MessageKey } from "../i18n/translate.js";
 import { cardTextDisplayEs } from "./card-text-display.js";
 import { cardTextReady, loadCardText } from "./card-text.js";
-import { loadV2Text, v2TextReady } from "../art/v2-text.js";
-import { v2WordingsOf } from "./v2-wording.js";
 import { keywordNameOf } from "./keyword-label.js";
 import { localizedFaceTextOf, type EnglishFace } from "./localized-face.js";
 import { localizedTraitOf } from "./trait-names.js";
@@ -43,7 +40,7 @@ let cache = new WeakMap<AnyCard, SpanishWords>();
 
 /** Whether the words of `lang` can be read now. Only Spanish needs tables. */
 export const spanishSearchReady = (lang: CardLanguage): boolean =>
-  lang !== "es" || (tables !== null && cardTextReady(lang) && v2TextReady(lang));
+  lang !== "es" || (tables !== null && cardTextReady(lang));
 
 /** Brings in the Spanish tables; tests inject their own. */
 type TablesImporter = () => Promise<SpanishTables>;
@@ -62,9 +59,8 @@ const importTables: TablesImporter = async () => {
  */
 export async function loadSpanishSearch(lang: CardLanguage, importer: TablesImporter = importTables): Promise<boolean> {
   if (spanishSearchReady(lang)) return true;
-  const [text, v2, loaded] = await Promise.all([
+  const [text, loaded] = await Promise.all([
     loadCardText(lang),
-    loadV2Text(lang),
     tables ??
       importer().then(
         (all) => all,
@@ -72,7 +68,7 @@ export async function loadSpanishSearch(lang: CardLanguage, importer: TablesImpo
       ),
   ]);
   if (loaded) tables = loaded;
-  return text && v2 && loaded !== null;
+  return text && loaded !== null;
 }
 
 /** A pack's Spanish name by its English one; null when it has none, or before the tables are in. */
@@ -116,7 +112,7 @@ export function spanishFaceOf(
   return { text: shown?.text ? plainSpanish(shown.text) : null, flavor: shown?.flavor ?? null };
 }
 
-const plainSpanish = (text: string): string => cardTextDisplayEs(text).replace(/\s+/g, " ");
+export const plainSpanish = (text: string): string => cardTextDisplayEs(text).replace(/\s+/g, " ");
 
 const TYPE_WORDS: Readonly<Record<string, readonly (MessageKey | { readonly word: string })[]>> = {
   ally: ["cardType.ally"],
@@ -194,7 +190,7 @@ export function spanishWordsOf(card: AnyCard): SpanishWords {
     ...new Set(list.filter((word): word is string => !!word)),
   ];
   words = {
-    text: unique([...shown.map((face) => face.text), ...v2WordingsOf(card, "es").map(plainSpanish)]),
+    text: unique(shown.map((face) => face.text)),
     flavor: unique(shown.map((face) => face.flavor)),
     traits: unique("traits" in card ? (card.traits as readonly string[]).flatMap(traitWordsOf) : []),
     keywords: unique("keywords" in card ? card.keywords.flatMap(keywordWordsOf) : []),

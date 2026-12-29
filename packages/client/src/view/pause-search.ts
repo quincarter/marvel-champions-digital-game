@@ -123,6 +123,8 @@ export interface PauseSettingsEnv {
   /** The hero art choice offers promo art once some is earned (`view/hero-art-choice.ts`). */
   readonly promoShown: boolean;
   readonly earned: ReadonlySet<EarnedItemId>;
+  /** What the version 2 style pictures' download offer says while they are not on the device, else null. */
+  readonly v2ArtOffer: string | null;
 }
 
 const withSettings =
@@ -199,7 +201,15 @@ export function pauseSettingRowsOf(settings: Settings, guide: GuidePrefs, env: P
   choice("card-language", cardLanguageRowInfoOf(settings), nextSettingsAfterCardLanguage);
   choice("fade-color", fadeColorRowInfoOf(settings), nextSettingsAfterFadeColor);
   choice("hero-art", heroArtRowInfoOf(settings, env.promoShown), nextSettingsAfterHeroArt);
-  choice("core-art", coreArtRowInfoOf(settings), nextSettingsAfterCoreArt);
+  // While its pictures wait to be downloaded the row opens Settings, where the download is.
+  if (env.v2ArtOffer === null) choice("core-art", coreArtRowInfoOf(settings), nextSettingsAfterCoreArt);
+  else
+    rows.push({
+      id: "core-art",
+      title: coreArtRowInfoOf(settings).title,
+      detail: env.v2ArtOffer,
+      control: { kind: "open" },
+    });
   choice("card-corners", cardCornersRowInfoOf(settings), nextSettingsAfterCardCorners);
   choice("custom-placement", customPlacementRowInfoOf(settings), nextSettingsAfterCustomPlacement);
   choice("music-volume", musicVolumeRowInfoOf(settings, env.mixer), nextSettingsAfterMusicVolume);

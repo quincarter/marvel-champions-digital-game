@@ -6,7 +6,8 @@ import { McSettingsOfferStyles } from "./mc-settings-offer.styles.js";
 /**
  * # Settings offer
  * The download a choice needs, under its row: a line saying what it is, a notice, then either Download (and Wait for
- * Wi-Fi on mobile data) or the progress of the download under way. A Download that cannot be pressed now says why.
+ * Wi-Fi on mobile data), and the progress of the download under way above a disabled Download: it stays, so the focus of
+ * the player who pressed it does too. A Download that cannot be pressed now says why.
  * Stops `row:<rowId>:download` and `row:<rowId>:download-wifi`.
  *
  * @element mc-settings-offer
@@ -42,6 +43,9 @@ export class McSettingsOffer extends LitElement {
   #press(key: string) {
     return (event: Event): void => {
       event.stopPropagation();
+      // Wait for Wi-Fi goes once the download starts: the focus moves to the button that stays.
+      if (key.endsWith(":download-wifi"))
+        this.renderRoot.querySelector<HTMLElement>(`[data-stop="row:${this.rowId}:download"]`)?.focus();
       const detail: SettingsEventDetail = { type: "press", key };
       this.dispatchEvent(
         new CustomEvent<SettingsEventDetail>(SETTINGS_EVENT, { detail, bubbles: true, composed: true }),
@@ -80,15 +84,12 @@ export class McSettingsOffer extends LitElement {
                 <div class="fill"></div>
               </div>
               <span class="line">${progress.line}</span>`
-          : html`<div class="buttons">
-                ${
-                  download
-                    ? this.#button("download", "primary", download.label, download.disabled !== undefined)
-                    : nothing
-                }
-                ${wifi ? this.#button("download-wifi", "secondary", wifi.label, false) : nothing}
-              </div>
-              ${download?.disabled ? html`<span class="reason">${download.disabled}</span>` : nothing}`
-      }`;
+          : nothing
+      }
+      <div class="buttons">
+        ${download ? this.#button("download", "primary", download.label, download.disabled !== undefined) : nothing}
+        ${wifi ? this.#button("download-wifi", "secondary", wifi.label, false) : nothing}
+      </div>
+      ${download?.disabled && !progress ? html`<span class="reason">${download.disabled}</span>` : nothing}`;
   }
 }

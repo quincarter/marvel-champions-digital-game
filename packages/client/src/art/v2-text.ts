@@ -3,8 +3,9 @@
  * scans print the new Core Set's wording (Hinder, Toughen, "find", upgrades that attach to an identity, ...), so while
  * a V2 scan is the picture on screen, Inspect shows that wording, in English and Spanish, and the official printing
  * beside it, which is the text the game plays. A face is listed when its text changed in either language, so some read
- * the same as the official printing in one of them; a face that is not listed keeps the card data's own text. Icons are the data's own tokens (`view/card-text-display.ts`). Flavor and traits are left out:
- * Inspect shows those from the card's own data. The V2 frame prints an upgrade's stat bonus in a box beside the text
+ * the same as the official printing in one of them; a face that is not listed keeps the card data's own text.
+ * Icons are the data's own tokens (`view/card-text-display.ts`). Flavor and traits are left out: Inspect shows those
+ * from the card's own data. The V2 frame prints an upgrade's stat bonus in a box beside the text
  * (Armored Vest's +1 DEF); those faces start with the bonus as a line of its own.
  *
  * Each language's words are a data module of their own, loaded when the V2 style is on (`session.ts`) or the card search
@@ -42,7 +43,9 @@ export function v2ScanOf(art: ArtSource | null): string | null {
   return art ? (/\/bundles\/cards-v2\/(\d{5}[a-z]?)\.png(?:\?|$)/.exec(art.url)?.[1] ?? null) : null;
 }
 
-/** The V2 wording of the picture on screen in `lang`; null for any other scan, one not listed, and before the words are in. */
+/**
+ * The V2 wording of the picture on screen in `lang`; null for any other scan, one not listed, and before the words are in.
+ */
 export function v2TextOf(art: ArtSource | null, lang: CardLanguage = BASE_CARD_LANGUAGE): string | null {
   const scan = v2ScanOf(art);
   return scan === null ? null : v2WordingOfScan(scan, lang);

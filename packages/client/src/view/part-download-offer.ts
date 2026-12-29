@@ -67,7 +67,14 @@ export function partDownloadOffer(
       !own || own.state === "queued"
         ? t(words.queued)
         : t(words.downloading, { percent: percentLabel(fraction, lang) });
-    return { text: t(words.text), notice: "", download: null, wifi: null, progress: { fraction, line } };
+    const label = t("media.parts.download", { size: bytesLabel(part.missingBytes, lang) });
+    return {
+      text: t(words.text),
+      notice: "",
+      download: { label, disabled: line },
+      wifi: null,
+      progress: { fraction, line },
+    };
   }
   // Installed, or an older version on disk that still plays (its update comes with the next catch-up): nothing to offer.
   if (part.state === "installed" || part.installedPacks.length === part.packs.length) return null;

@@ -6,8 +6,12 @@ import type { AnyCard } from "@mc/content";
 import { printedFaceCodeOf, type CardFace } from "../art/art-source.js";
 import type { CardLanguage } from "../art/card-language.js";
 import { v2WordingOfScan } from "../art/v2-text.js";
+import { plainSpanish } from "./spanish-search.js";
 
-/** The V2 rules text of the card's front and back in `lang`; none for a card the English search reads no rules of. */
+/**
+ * The V2 rules text of the card's front and back in `lang`: none for a card the English search reads no rules of, and none
+ * until that language's words are in (`view/search-tables.ts` loads them).
+ */
 export function v2WordingsOf(card: AnyCard, lang: CardLanguage): readonly string[] {
   if (!("text" in card)) return [];
   const faces: readonly CardFace[] = [
@@ -15,5 +19,6 @@ export function v2WordingsOf(card: AnyCard, lang: CardLanguage): readonly string
     ...("flipSide" in card && card.flipSide ? [{ kind: "flipSide" } as const] : []),
   ];
   const stems = new Set(faces.map((face) => printedFaceCodeOf(card, face)).filter((stem) => stem !== null));
-  return [...stems].map((stem) => v2WordingOfScan(stem, lang)).filter((text) => text !== null);
+  const words = [...stems].map((stem) => v2WordingOfScan(stem, lang)).filter((text) => text !== null);
+  return lang === "es" ? words.map(plainSpanish) : words;
 }

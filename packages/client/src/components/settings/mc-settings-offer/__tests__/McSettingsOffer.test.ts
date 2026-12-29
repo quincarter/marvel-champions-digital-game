@@ -54,12 +54,18 @@ describe("mc-settings-offer", () => {
     expect(stop(el, "download-wifi")).toBeNull();
   });
 
-  it("shows the progress in place of the buttons", async () => {
-    const el = await mount({ ...OFFER, download: null, wifi: null, progress: { fraction: 0.42, line: "42%" } });
+  it("shows the progress over a disabled Download, so the focus on it is not lost", async () => {
+    const el = await mount({
+      ...OFFER,
+      download: { label: "Download 90 MB", disabled: "42%" },
+      wifi: null,
+      progress: { fraction: 0.42, line: "42%" },
+    });
     const bar = el.shadowRoot!.querySelector("[role=progressbar]")!;
     expect(bar.getAttribute("aria-valuenow")).toBe("42");
     expect(el.style.getPropertyValue("--mc-offer-done")).toBe("42.0%");
     expect(el.shadowRoot!.querySelector(".line")!.textContent).toBe("42%");
-    expect(el.shadowRoot!.querySelector("mc-hint-button")).toBeNull();
+    expect(stop(el, "download")!.hasAttribute("disabled")).toBe(true);
+    expect(el.shadowRoot!.querySelector(".reason")).toBeNull();
   });
 });

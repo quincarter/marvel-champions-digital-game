@@ -16,7 +16,10 @@ import {
 } from "../../view/media-setup-model.js";
 
 let artLanguage = "en";
-vi.mock("../../art/art-source.js", () => ({ artLanguageNow: () => artLanguage }));
+vi.mock("../../art/art-source.js", () => ({
+  artLanguageNow: () => artLanguage,
+  cardArtStyleNow: () => "original",
+}));
 // The flow's screen request: accepted unless a test refuses it (Title left while the flow's code loaded).
 const goToScreen = vi.fn(async (..._args: unknown[]) => true);
 vi.mock("../../ui/transitions.js", () => ({ requestScreenAsync: (...args: unknown[]) => goToScreen(...args) }));

@@ -15,6 +15,7 @@
  * thing fetched again. Nothing here starts a download by itself: the first-launch screens ask the player first. The
  * web build never calls any of this.
  */
+import { V2_SCAN_DIR } from "../art/v2-scans.js";
 import manifest from "../../../../assets/manifest.json";
 import { mediaBundled, musicBundled, partBundled } from "./media-bundled.js";
 import { detectPlatform } from "./platform.js";
@@ -371,10 +372,14 @@ export function applyMediaState(state: MediaState, base: string): void {
   setInstalledArt(art);
   // With nothing downloaded yet the game still hears so (no files), and not that every picture is served as on the web.
   setNativeCardArt(cardFiles.size > 0 || !mediaBundled() ? { base, files: cardFiles, revisions } : null);
-  setInstalledCardLanguages([...cardArt.keys()]);
+  // A language's version 2 pictures alone are not its cards.
+  const cardLanguages = [...cardArt]
+    .filter(([, files]) => [...files].some((file) => !file.startsWith(`${V2_SCAN_DIR}/`)))
+    .map(([lang]) => lang);
+  setInstalledCardLanguages(cardLanguages);
   refreshArtLanguage();
   // The default card language is worked out from the languages on offer: one that arrives (or goes) can change it.
-  const languages = [...cardArt.keys()].sort().join(",");
+  const languages = cardLanguages.sort().join(",");
   if (languages !== appliedLanguages) appSession().cardLanguagesChanged();
   appliedLanguages = languages;
   setInstalledMusic(music);

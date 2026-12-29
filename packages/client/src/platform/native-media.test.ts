@@ -377,6 +377,30 @@ describe("applying what is installed", () => {
   });
 });
 
+describe("a language's version 2 pictures without its cards", () => {
+  it("do not count as that language's cards", () => {
+    const state = {
+      root: "/m",
+      running: false,
+      freeBytes: 1e9,
+      metered: false,
+      installed: [
+        {
+          name: "card-art-es-v2",
+          sha256: "aa",
+          dir: "assets/card-art-locales/es/bundles/cards-v2",
+          bytes: 1,
+          files: ["01001a.png"],
+        },
+      ],
+    };
+    session.cardLanguagesChanged.mockClear();
+    applyMediaState(state, "http://mcmedia.localhost/");
+    expect(session.cardLanguagesChanged).not.toHaveBeenCalled();
+    applyMediaState({ ...state, installed: [] }, "http://mcmedia.localhost/");
+  });
+});
+
 describe("a build that carries its media, over an install that downloaded some", () => {
   const MEDIA = "http://mcmedia.localhost/";
   const pack = (name: string, dir: string, file: string) => ({ name, sha256: "aa", dir, bytes: 1, files: [file] });

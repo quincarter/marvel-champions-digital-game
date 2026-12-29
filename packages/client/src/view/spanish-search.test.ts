@@ -10,6 +10,7 @@ import { prepareDocuments, rankDocuments } from "./deck-search.js";
 import { setCardArtStyle } from "../art/art-source.js";
 import { cardInspectModel, writtenRulesOf } from "./inspect-model.js";
 import { flavorOf, textOf } from "./localized-face.js";
+import { v2WordingsOf } from "./v2-wording.js";
 import { loadSearchTables } from "./search-tables.js";
 import { poolSearchDocuments } from "./pool-documents.js";
 import { matchesClauses, parsePoolQuery } from "./pool-query.js";
@@ -125,10 +126,11 @@ describe("searching with the card language in Spanish (issue #1655)", () => {
     expect(spanishFaceOf(card, face!, { text: { printed, current }, flavor }).text).toBeNull();
     expect(spanishFaceOf(card, face!, { text: { printed: current, current }, flavor }).text).toBeNull();
     // Marked for Death has errata: MarvelCDB's Spanish translates the printing, so Inspect and search keep English.
-    // Its version 2 style scan has Spanish of its own, which is all the search reads.
+    // Its version 2 style scan has Spanish of its own, which the search reads from its own table.
     const marked = cardOf("04028");
     expect(searchFacesOf(marked).map((side) => spanishFaceOf(marked, side).text)).toEqual([null]);
-    expect(spanishWordsOf(marked).text).toHaveLength(1);
+    expect(spanishWordsOf(marked).text).toEqual([]);
+    expect(v2WordingsOf(marked, "es")).toHaveLength(1);
   });
 
   test("every face's Spanish is the text Inspect shows for it", () => {
