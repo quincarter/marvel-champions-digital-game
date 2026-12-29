@@ -195,8 +195,7 @@ function placeRings(
       const rings = at(size);
       // A second picture in the row starts under the face.
       const clear = (ring: Rect, index: number): boolean =>
-        ring.y >= (at === row && index > 0 ? faceFoot : area.y) &&
-        !taken.some((other) => overlaps(ring, other));
+        ring.y >= (at === row && index > 0 ? faceFoot : area.y) && !taken.some((other) => overlaps(ring, other));
       if (rings.every(clear)) return rings;
     }
   return [];
