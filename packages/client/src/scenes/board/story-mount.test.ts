@@ -79,6 +79,7 @@ const table = (barWidth: number | null) => ({
   logRect: barWidth === null ? null : { x: 0, y: 40, width: barWidth, height: 24 },
   talk: null as Rect | null,
   barRect: null as Rect | null,
+  menuRect: null as Rect | null,
   keepClear: [],
   cards: () => [],
   covered: () => false,
@@ -165,15 +166,15 @@ describe("a story line on a phone's loose-card table", () => {
     );
   });
 
-  test("runs across the title bar, to the screen's edge, where the table has no faces", () => {
+  test("runs across the title bar, short of the menu button, where the table has no faces", () => {
     const { mount } = mounted();
     mocks.side = "villain";
     mount.observe(mocks.state as never, null);
-    mount.draw(table(300));
+    mount.draw({ ...table(300), menuRect: { x: 327, y: 5, width: 40, height: 44 } });
     expect(mocks.face).not.toHaveBeenCalled();
     expect(mocks.strip).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ rect: expect.objectContaining({ x: 6, width: 363 }) }),
+      expect.objectContaining({ rect: expect.objectContaining({ x: 6, width: 315 }) }),
     );
   });
 

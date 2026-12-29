@@ -19,7 +19,7 @@ export const McBriefingHandledRowStyles = css`
     justify-content: center;
     font-weight: 800;
     font-size: 14px;
-    color: var(--mc-text-on-hue, var(--mc-text-paper));
+    color: var(--mc-text-paper);
   }
   .mark.done {
     background: var(--mc-fill-heal);

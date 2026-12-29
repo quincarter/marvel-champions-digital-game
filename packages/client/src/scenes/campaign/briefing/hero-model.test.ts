@@ -11,7 +11,7 @@ vi.mock("../../../ui/campaign-chrome.js", () => ({
 }));
 
 const { storyPagesOf } = await import("../../../campaign/story-pages/index.js");
-const { issueStoryFor } = await import("../../../campaign/story.js");
+const { issueStoryFor, storyFor } = await import("../../../campaign/story.js");
 const { heroModelOf } = await import("./hero-model.js");
 
 const leases = { image: (source: { name: string } | null) => ({ src: source?.name ?? null }) } as never;
@@ -34,5 +34,19 @@ describe("the picture that heads the Briefing", () => {
       }
     }
     expect(seen).toBeGreaterThan(0);
+  });
+
+  test("an issue headed by a comic page gets the page its own telling opens on", () => {
+    let seen = 0;
+    for (const campaignId of ["trors", "gmw", "mts", "sm", "mut_gen", "next_evol", "aoa", "aos", "mojo"]) {
+      for (const issue of storyFor(campaignId)?.issues ?? []) {
+        const { picture } = heroModelOf(campaignId, issue, 1, leases);
+        const beat = issue.comicBeats?.[0];
+        if (!beat || !picture?.src?.startsWith("page:")) continue;
+        seen++;
+        expect(picture.src, `${campaignId} ${issue.nodeId}`).toBe(`page:${campaignId}/${beat.page}`);
+      }
+    }
+    expect(seen).toBeGreaterThan(20);
   });
 });

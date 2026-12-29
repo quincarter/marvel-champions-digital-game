@@ -16,6 +16,7 @@ import type { MissionCardModel } from "../../components/mission-card/mc-mission-
 import { artFor, artLanguageNow, type CardFace } from "../../art/art-source.js";
 import { faceOf, isLandscapeType } from "../../view/board-model.js";
 import { isSetupCardType } from "../../view/setup-cards.js";
+import { campaignDefinitionIn, packRefOf } from "../../campaign/pack-campaigns.js";
 import { issueNumberOf } from "../../campaign/story.js";
 import { campaignCardsById } from "../../content/campaign-pool.js";
 import { PictureLeases } from "../../dom/picture-leases.js";
@@ -25,7 +26,7 @@ import { domFocusRing } from "../../dom/dom-ring.js";
 import { mountElement } from "../../dom/element-region.js";
 import { collectStops } from "../../dom/element-stops.js";
 import { onLanguageChange } from "../../language-change.js";
-import { appSession, campaignService } from "../../session.js";
+import { appSession } from "../../session.js";
 import { addPressShield } from "../../ui/press-shield.js";
 import { paintPanel } from "../../ui/widgets.js";
 import { clipHoverRect, hoverSlotOf, type HoverCardIdRect } from "../../view/card-hover.js";
@@ -75,15 +76,15 @@ export interface MissionCardHost {
 
 /** The number of the issue being played; null for a box that numbers its issues only as they are picked. */
 function issueNumberNow(): number | null {
-  const campaign = appSession().store.state.config?.campaign;
+  const config = appSession().store.state.config;
+  const campaign = config?.campaign;
   if (!campaign) return null;
-  try {
-    const { graph } = campaignService().definitionFor({ campaignId: campaign.campaignId });
-    const nodes = graph.nodes.map((node) => node.id);
-    return graph.kind === "choice" ? null : issueNumberOf(nodes, campaign.nodeId) || null;
-  } catch {
-    return null;
-  }
+  // The game carries its run's own pack content, so a pack updated or removed since changes nothing here.
+  const pack = packRefOf(config.packs ?? [], campaign.campaignId);
+  const graph = campaignDefinitionIn(campaign.campaignId, pack ? { pack } : undefined)?.graph;
+  if (!graph || graph.kind === "choice") return null;
+  const nodes = graph.nodes.map((node) => node.id);
+  return issueNumberOf(nodes, campaign.nodeId) || null;
 }
 
 export class BoardMissionCard {

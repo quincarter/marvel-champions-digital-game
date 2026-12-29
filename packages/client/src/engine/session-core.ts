@@ -554,21 +554,18 @@ export function freshBaseline(config: SessionConfig): StateWithoutPool {
 }
 
 /** The game a setup builds now, stopped at its first choice, with what answering its setup choices takes. */
-export function freshGame(config: SessionConfig): { readonly state: GameState; readonly deps: EngineDeps } {
+export function freshGame(
+  config: SessionConfig,
+  refusal = "this game can't be set up",
+): { readonly state: GameState; readonly deps: EngineDeps; readonly events: readonly GameEvent[] } {
   const deps = depsOf(config);
   const fresh = createGame(scenarioFor(config), deps);
-  if (!fresh.ok) throw new SetupError({ ...fresh.error, message: `this game can't be set up: ${fresh.error.message}` });
-  return { state: fresh.state, deps };
+  if (!fresh.ok) throw new SetupError({ ...fresh.error, message: `${refusal}: ${fresh.error.message}` });
+  return { state: fresh.state, deps, events: fresh.events };
 }
 
 export function rebuildBaseline(config: SessionConfig, storedInitialState: StateWithoutPool): ReplayBaseline {
-  const fresh = createGame(scenarioFor(config), depsOf(config));
-  if (!fresh.ok) {
-    throw new SetupError({
-      ...fresh.error,
-      message: `this saved game can no longer be set up: ${fresh.error.message}`,
-    });
-  }
+  const fresh = freshGame(config, "this saved game can no longer be set up");
   return { initialState: { ...storedInitialState, cardPool: fresh.state.cardPool }, setupEvents: fresh.events };
 }
 

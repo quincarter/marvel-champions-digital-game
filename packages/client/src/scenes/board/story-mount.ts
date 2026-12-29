@@ -117,6 +117,8 @@ export interface StoryDraw {
   readonly barRect: Rect | null;
   /** The free band at the head of each side of a table that shows the two side by side, as drawn (`sideHeadroom`). */
   readonly sides?: ReadonlyMap<"hero" | "villain", Rect> | null;
+  /** The title bar's menu button, which a line standing across that bar stops before. */
+  readonly menuRect?: Rect | null;
   readonly keepClear: readonly Rect[];
   readonly cards: () => readonly Weighted[];
   readonly covered: () => boolean;
@@ -335,8 +337,9 @@ export class BoardStoryMount {
           ? STRIP_HEIGHT
           : Math.min(STRIP_HEIGHT, stands.height);
       const top = designed ? 1 : Math.max(2, stands.y + stands.height / 2 - height / 2);
-      // A designed line that opens may take the whole bar while it is up; a remark takes no press and keeps clear.
-      const width = designed && !chat ? viewport.x + viewport.width - TALK_INSET - stands.x : stands.width;
+      // A designed line that opens takes the bar up to its menu button; a remark takes no press and keeps clear.
+      const barEnd = table.menuRect ? table.menuRect.x - TALK_INSET : viewport.x + viewport.width - TALK_INSET;
+      const width = designed && !chat ? barEnd - stands.x : stands.width;
       const rect = { x: stands.x, y: top, width, height };
       const target = phone ? hit.target : height;
       const hitRect = { ...rect, y: top - (target - height) / 2, height: target };

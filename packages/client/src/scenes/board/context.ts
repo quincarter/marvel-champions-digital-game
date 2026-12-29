@@ -123,6 +123,8 @@ export interface BoardFrame {
   readonly sideTagFeet: Map<InstanceId, number>;
   /** The free band at the head of each side picture (`sideHeadroom`). */
   readonly sideHeads: Map<"hero" | "villain", Rect>;
+  /** The title bar's menu button, as drawn. */
+  menuRect: Rect | null;
   /** Where a word about a card may lie on its picture tile (`view/picture-tile.ts`). */
   readonly tagRooms: Map<InstanceId, TagRoom>;
   /**
@@ -263,6 +265,7 @@ export const emptyFrame = (): BoardFrame => ({
   sideHealth: new Map(),
   sideTagFeet: new Map(),
   sideHeads: new Map(),
+  menuRect: null,
   tagRooms: new Map(),
   pileRects: new Map(),
   handTurns: new Map(),

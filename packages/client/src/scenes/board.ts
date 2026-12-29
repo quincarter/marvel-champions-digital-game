@@ -3621,6 +3621,7 @@ export class BoardScene extends Phaser.Scene {
         oneRow,
         seeThrough,
         onMenu: () => this.#openPause(),
+        onMenuRect: (rect: Rect) => (this.#frame.menuRect = rect),
         ...(this.#hasEvidence() ? { onEvidence: () => this.#openEvidence() } : {}),
         ...(tableViewOffered()
           ? {
@@ -4052,6 +4053,7 @@ export class BoardScene extends Phaser.Scene {
       talk: layout.talk ?? null,
       barRect: rowAsked ? null : tipStrip,
       sides: this.#frame.sideHeads,
+      menuRect: this.#frame.menuRect,
       // The bars, the tabs, and a warning or a returning card just drawn: each may come with a line.
       keepClear: [
         zones.chrome,

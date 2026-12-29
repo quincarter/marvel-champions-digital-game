@@ -33,7 +33,7 @@ export const McBriefingHeroStyles = css`
       color-mix(in srgb, var(--mc-fill-ink-on-hue) 92%, transparent) 72%,
       var(--mc-fill-ink-on-hue)
     );
-    color: var(--mc-text-on-hue, var(--mc-text-paper));
+    color: var(--mc-text-paper);
   }
   .kicker {
     display: block;
