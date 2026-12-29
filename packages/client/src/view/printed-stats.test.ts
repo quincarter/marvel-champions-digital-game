@@ -58,11 +58,27 @@ describe("where a changed stat goes on its card", () => {
     expect(spots(ALLY, { ...OPEN, bottom: 180 })).toBeNull();
   });
 
-  it("keeps a small card's stats in their printed bursts, covering no more of it than on a large one", () => {
+  it("keeps a small card's stats in their printed places while the card's numbers hold", () => {
     const small = { x: 0, y: 0, width: 60, height: 84 };
+    const held = {
+      cardType: "ally",
+      stats: [{ label: "THW", value: "1", printed: "1", bonus: 0 }],
+    } as unknown as CharacterPanel;
     const spots = printedStatSpots(small, "ally", ["THW", "ATK"], ALLY, { top: 0, bottom: 84 })!;
     expect(spots).toHaveLength(2);
-    for (const { burst } of spots) expect(burst.width).toBeLessThan(small.width / 4);
+    // Nothing is drawn, so what pictures and tags keep clear of is the burst's own width.
+    printedObstacles(spots, held).forEach((taken, i) => expect(taken.width).toBe(spots[i]!.burst.width));
+  });
+
+  it("gives a changed number a badge where its burst is too small to read it in", () => {
+    const at = (width: number) =>
+      printedStatSpots({ x: 0, y: 0, width, height: width * 1.4 }, "ally", ["THW", "ATK"], ALLY, {
+        top: 0,
+        bottom: width * 1.4,
+        redrawn: true,
+      });
+    expect(at(60)).toBeNull();
+    expect(at(90)).toHaveLength(2);
   });
 
   it("says an ally's damage beside the burst when its icons are covered", () => {
