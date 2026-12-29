@@ -6,7 +6,7 @@
 import { EDGE_MIN_STEP, edgeStepFor } from "./attachment-edges.js";
 import { ENVIRONMENT_MIN_WIDTH } from "./environment-layout.js";
 import { CARD_ASPECT, type Rect } from "./layout.js";
-import { MINION_READ } from "./villain-row.js";
+import { MINION_READ } from "./minions-lie.js";
 
 const GAP = 8;
 /** A minion's card beside the villain's, as a share of it (`view/loose-enemies.ts`). */

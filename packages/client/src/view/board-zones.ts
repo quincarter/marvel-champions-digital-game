@@ -58,7 +58,8 @@ function areaCard(card: BoardModel["scenarioPlayAreas"][number]["cards"][number]
   return withAttachments({ instanceId: card.instanceId, attachments: card.panel.attachments });
 }
 
-export function tableCardsOf(model: BoardModel): TableCards {
+/** `own`: the form cards and second decks that are stops too, on a table of loose cards (`own-cards.ts`). */
+export function tableCardsOf(model: BoardModel, own: readonly InstanceId[] = []): TableCards {
   const neutral = model.scenarioPlayAreas.filter((area) => area.neutral);
   const threat = [
     ...withAttachments(model.mainScheme),
@@ -69,7 +70,7 @@ export function tableCardsOf(model: BoardModel): TableCards {
     ...neutral.flatMap((area) => area.cards.flatMap(areaCard)),
   ];
   return {
-    playArea: [...withAttachments(model.me), ...model.myPlayArea.flatMap(withAttachments)],
+    playArea: [...withAttachments(model.me), ...own, ...model.myPlayArea.flatMap(withAttachments)],
     villain: [
       ...model.villains.flatMap((villain) => withAttachments(villain.panel)),
       ...model.minions.flatMap(withAttachments),

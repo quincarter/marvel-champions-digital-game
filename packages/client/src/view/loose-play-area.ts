@@ -38,7 +38,7 @@ const OTHER_SHARE = 0.82;
 const OTHER_ALONE_SHARE = 0.9;
 /** In an area too short for two rows, copies are stacked only for cards of at least this share of a full-height row's. */
 const STACKED_SHARE = 0.85;
-/** A crowded area too short for two rows measures its cards, for the column beside them, at this share of its height. */
+/** A crowded area too short for two rows measures its cards at this share of its height. */
 const CROWDED_SHARE = 0.7;
 /** A way that draws cards larger than another by no more than this draws them as large. */
 const CLEAR = 1.1;
@@ -104,7 +104,7 @@ export interface LoosePlayAreaLayout {
   readonly lanes: readonly LooseLane[];
   /** The column at the right end that takes the Sort button when there is no line over the cards; null with the line. */
   readonly end: Rect | null;
-  /** How tall a card in play measures here, the column of second decks and form cards beside them sized to it. */
+  /** How tall a card in play measures here, which a larger card size does not go under. */
   readonly cardHeight: number;
 }
 
@@ -150,10 +150,6 @@ function grouped(groups: readonly LooseGroupInput[], stacking: boolean): readonl
 /** The width headings and the gaps between groups take from a row of `count` groups. */
 const headsWidth = (count: number): number =>
   count * (LOOSE_HEAD_WIDTH + HEAD_GAP) + Math.max(0, count - 1) * GROUP_GAP;
-
-/** The column beside the cards, no wider than leaves them `LOOSE_PLAY_KEEP` (`gap` and the 8 px margins too). */
-export const looseSideColumnWidth = (rectWidth: number, wanted: number, gap: number): number =>
-  Math.min(wanted, Math.max(0, rectWidth - 8 - gap - LOOSE_PLAY_KEEP));
 
 interface Body {
   /** The cards' room, headings included. */
@@ -488,7 +484,7 @@ export function loosePlayAreaLayout(input: LoosePlayAreaInput): LoosePlayAreaLay
     const mode = !apart && best.mode === "row" ? "stacked" : best.mode;
     return { mode, heads, lanes, end: best.body.end, cardHeight: measuredHeight(lanes) };
   }
-  // Crowded, the column beside the cards is measured against two rows of them, or one short of its area.
+  // Crowded, a card measures as in two rows, or in one short of its area.
   const share = cardScale > 1 ? 1 : CROWDED_SHARE;
   const two = twoRowBody(area, floor);
   const cardHeight = two ? rowHeightOf(two.rect) : Math.min(full, Math.max(floor, Math.floor(full * share)));
@@ -504,25 +500,4 @@ function measuredHeight(lanes: readonly LooseLane[]): number {
   const others = entries.filter((entry) => entry.kind !== "ally");
   const heights = (others.length > 0 ? others : entries).map((entry) => entry.slot.height);
   return heights.length > 0 ? Math.min(...heights) : 0;
-}
-
-/** A second deck or form card is never cut smaller than this to match small cards in play: its count has to read. */
-const COLUMN_CARD_LEAST = 96;
-
-/**
- * How tall the column's piles and form cards are: as tall as a card in play, less where its rows would not all end
- * above `bottom`. `rows` gives each row's own lines (heading, footer), and the rows are `gap` apart from `top` down.
- */
-export function looseColumnCardHeight(input: {
-  readonly inPlay: number;
-  readonly top: number;
-  readonly bottom: number;
-  readonly rows: readonly number[];
-  readonly gap: number;
-}): number {
-  const { inPlay, top, bottom, rows, gap } = input;
-  if (rows.length === 0) return 0;
-  const lines = rows.reduce((sum, row) => sum + row, 0) + gap * (rows.length - 1);
-  const fit = Math.floor((bottom - top - lines) / rows.length);
-  return Math.max(0, Math.min(Math.max(inPlay, COLUMN_CARD_LEAST), fit));
 }

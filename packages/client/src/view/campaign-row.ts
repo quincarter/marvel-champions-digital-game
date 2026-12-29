@@ -1,9 +1,9 @@
 /**
  * Where the campaign's cards lie on a table of loose cards with the room for it: a low row of picture tiles along the
- * foot of the play area, under the cards the player put there, or a row of small cards on the hero's side of the table,
- * over the name. Pure geometry.
+ * foot of the play area, under the cards the player put there. On the hero's side of the table `own-cards.ts` places
+ * them. Pure geometry.
  */
-import { CARD_ASPECT, type Rect, type TableSide } from "./layout.js";
+import type { Rect } from "./layout.js";
 import { LOOSE_PLAY_FLOOR, type LooseGroupInput, type LoosePlayAreaLayout } from "./loose-play-area.js";
 
 export interface CampaignRow {
@@ -61,36 +61,4 @@ export function layOverCampaignRow<L extends Pick<LoosePlayAreaLayout, "mode" | 
     if (over.mode !== "crowded" && over.cardHeight >= LOOSE_PLAY_FLOOR) return { layout: over, row };
   }
   return { layout: lay(area, "all"), row: null };
-}
-
-const ASIDE_GAP = 6;
-/** A small card's width on a side at most, and the least its picture is told at. */
-const ASIDE_WIDEST = 66;
-const ASIDE_LEAST = 42;
-/** The top of a side its face keeps to itself. */
-const FACE_SHARE = 0.3;
-
-/** `count` whole cards in a row on `side`, over what is written from `stackTop` down; null without the room. */
-export function campaignAside(
-  { rect, info, lean }: TableSide,
-  count: number,
-  stackTop: number,
-): { readonly cards: readonly Rect[]; readonly top: number } | null {
-  if (count === 0) return null;
-  const width = Math.floor(Math.min(ASIDE_WIDEST, (info.width - ASIDE_GAP * (count - 1)) / count));
-  if (width < ASIDE_LEAST) return null;
-  const height = Math.round(width / CARD_ASPECT);
-  const y = stackTop - ASIDE_GAP - height;
-  if (y < rect.y + rect.height * FACE_SHARE) return null;
-  const whole = width * count + ASIDE_GAP * (count - 1);
-  const x = lean.edge === "right" ? info.x : info.x + info.width - whole;
-  return {
-    top: y,
-    cards: Array.from({ length: count }, (_unused, index) => ({
-      x: x + index * (width + ASIDE_GAP),
-      y,
-      width,
-      height,
-    })),
-  };
 }

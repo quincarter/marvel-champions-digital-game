@@ -125,6 +125,14 @@ describe("tiles in a column beside the villain's", () => {
     for (const slot of at.rows.slots) expect(inside(slot, area)).toBe(true);
   });
 
+  it("gives three enemies the height a lone card under them would leave empty", () => {
+    const area: Rect = { x: 215, y: 325, width: 193, height: 343 };
+    const at = enemyTiles(area, 3, 1, true);
+    const [card] = at.extraTiles;
+    expect(at.enemies.y + at.enemies.height).toBeLessThanOrEqual(card!.y + 5);
+    expect(area.y + area.height - (at.enemies.y + at.enemies.height + 5 + card!.height)).toBeLessThanOrEqual(1);
+  });
+
   it("never draws one of the villain's other cards off his column", () => {
     for (const height of [120, 194, 260])
       for (let enemies = 1; enemies <= 7; enemies++)

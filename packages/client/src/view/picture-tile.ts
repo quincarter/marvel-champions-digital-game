@@ -7,12 +7,24 @@
 import type { Rect } from "./layout.js";
 import { chipWidth, type StatWords } from "./stat-chip.js";
 
+/** A count toward a limit as places for cards, the `filled` ones taken. */
+export interface PlateSlots {
+  readonly filled: number;
+  readonly of: number;
+}
+
 export interface TilePlate {
   readonly words: string;
+  /** Drawn in place of the words. */
+  readonly slots?: PlateSlots;
   /** Said instead where the words have no room: a status's initial. */
   readonly short?: string;
+  /** Its words are cut short already, for a tile this narrow ("R1"). */
+  readonly abridged?: true;
   /** What it says a player has to see before the rest: a lower number gets its room first. */
   readonly rank: number;
+  /** Worth saying only in room nothing else wants: without it, it is left off and not counted. */
+  readonly spare?: true;
 }
 
 export interface PictureTileInput {
@@ -99,6 +111,25 @@ const CAPITAL = 0.9;
 
 export const plateWidth = (words: string): number =>
   Math.ceil(words.length * PLATE_CHAR + (words.match(/\p{Lu}(?=\p{Lu})/gu)?.length ?? 0) * CAPITAL) + 8;
+
+/** One place on a plate of `PlateSlots`: a card lying sideways. */
+const SLOT = { width: 12, height: 8, gap: 2 } as const;
+const SLOTS_EDGE = 4;
+
+const slotsWidth = ({ of }: PlateSlots): number => of * (SLOT.width + SLOT.gap) - SLOT.gap + SLOTS_EDGE * 2;
+
+/** The places on their plate at `at`, narrower where the plate is. */
+export function slotRects(at: Rect, { of }: PlateSlots): readonly Rect[] {
+  const width = Math.min(SLOT.width, (at.width - SLOTS_EDGE * 2 - SLOT.gap * (of - 1)) / of);
+  const left = at.x + (at.width - of * (width + SLOT.gap) + SLOT.gap) / 2;
+  const y = at.y + (at.height - SLOT.height) / 2;
+  return Array.from({ length: of }, (_unused, index) => ({
+    x: left + index * (width + SLOT.gap),
+    y,
+    width,
+    height: SLOT.height,
+  }));
+}
 
 /** The stats side by side, else one under another, else their numbers alone. */
 function placeStats(
@@ -285,6 +316,37 @@ export const miniPlates = <Plate extends TilePlate>(plates: readonly Plate[], re
 };
 
 export function pictureTilePlan(input: PictureTileInput): PictureTilePlan {
+  const plan = planWithout(input);
+  if (!input.plates.some((plate) => plate.spare)) return plan;
+  const { name, form, bar, morePlates, moreAttached } = plan;
+  // Beside a "+1" or anything cut short it would only look like the reason for them.
+  const full =
+    !plan.saysAll ||
+    plan.shortened ||
+    !plan.labelled ||
+    moreAttached !== null ||
+    input.plates.some((plate) => plate.abridged);
+  const area: Rect = {
+    x: input.rect.x + TILE_INSET + 1,
+    y: input.rect.y + TILE_INSET + 1,
+    width: input.rect.width - (TILE_INSET + 1) * 2,
+    height: Math.max(0, (form?.rect ?? name.rect).y - 1 - (input.rect.y + TILE_INSET + 1)),
+  };
+  const drawn = [...plan.stats, ...plan.rings, ...plan.counters, ...plan.thumbs, ...plan.plates, ...(input.keep ?? [])];
+  const taken = [...drawn, form?.rect, bar, morePlates?.rect, moreAttached?.rect].filter((at) => at != null);
+  const said = plan.plates[Symbol.iterator]();
+  const plates = input.plates.map((plate) => {
+    if (!plate.spare) return said.next().value ?? null;
+    const at = full ? null : free(area, plateWidth(plate.words), PLATE_HEIGHT, taken);
+    if (at) taken.push(at);
+    return at;
+  });
+  return { ...plan, plates };
+}
+
+/** The plan of everything but the spare plates, whose places `pictureTilePlan` finds in what this leaves. */
+function planWithout(all: PictureTileInput): PictureTilePlan {
+  const input = { ...all, plates: all.plates.filter((plate) => !plate.spare) };
   let plan: PictureTilePlan | null = null;
   /** The first that says all but the form: what stands where nothing the tile gives up makes room for that. */
   let formless: PictureTilePlan | null = null;
@@ -363,7 +425,8 @@ function planWith(
     else bar = left;
     return { x: left.x + left.width + GAP, y: line.y, width, height: Math.min(MORE.height, line.height) };
   };
-  const wordsOf = ({ words, short: brief }: TilePlate): string => (short ? (brief ?? words) : words);
+  const widthOf = ({ words, short: brief, slots }: TilePlate): number =>
+    slots ? slotsWidth(slots) : plateWidth(short ? (brief ?? words) : words);
 
   const plates: (Rect | null)[] = input.plates.map(() => null);
   const placed: number[] = [];
@@ -372,7 +435,7 @@ function planWith(
     for (const index of order.sort((a, b) => input.plates[a]!.rank - input.plates[b]!.rank)) {
       // A hero's lesser words go as low as they can and never over the face: the rest are counted.
       const fromFoot = hero && input.plates[index]!.rank > MUST_SAY;
-      const width = Math.min(area.width, plateWidth(wordsOf(input.plates[index]!)));
+      const width = Math.min(area.width, widthOf(input.plates[index]!));
       const at =
         free(fromFoot ? underFace : area, width, PLATE_HEIGHT, taken, fromFoot) ??
         // A sign ("▶") is small enough to stand beside the face.
@@ -386,7 +449,7 @@ function planWith(
   placePlates((rank) => rank <= MUST_SAY);
   if (short)
     input.plates.forEach((plate, index) => {
-      if (plate.rank <= MUST_SAY) plates[index] ??= offLine(Math.min(area.width / 2, plateWidth(wordsOf(plate))));
+      if (plate.rank <= MUST_SAY) plates[index] ??= offLine(Math.min(area.width / 2, widthOf(plate)));
     });
 
   const counters: Rect[] = [];
