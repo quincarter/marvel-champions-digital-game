@@ -12,6 +12,7 @@ import type { Rect } from "./layout.js";
 /** Overlays that leave the Board's top bar showing, so the button stays on it while they are up. */
 export const KEEPS_REPORT_SLOT: ReadonlySet<string> = new Set([
   "ChoiceOverlay",
+  "PlayersPickReturnOverlay",
   "InspectOverlay",
   "VillainPhaseOverlay",
   "EndTurnConfirmOverlay",

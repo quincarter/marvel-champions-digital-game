@@ -68,6 +68,8 @@ export const SCENE_ORDER: readonly string[] = [
   SCENES.aspectLesson,
   SCENES.replayTransport,
   SCENES.choice,
+  // The hero cards flying home once players are picked (#659), over the sheet that sent them.
+  SCENES.playersPickReturn,
   SCENES.setCards,
   SCENES.inspect,
   SCENES.villainPhase,
@@ -187,6 +189,7 @@ export const DEV_ONLY_SCENES: ReadonlySet<string> = new Set([
 
 const BOARD_SHEETS = [
   SCENES.choice,
+  SCENES.playersPickReturn,
   SCENES.setCards,
   SCENES.inspect,
   SCENES.villainPhase,
