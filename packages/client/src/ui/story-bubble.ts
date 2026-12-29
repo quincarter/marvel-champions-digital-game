@@ -18,6 +18,7 @@ import type { Rect } from "../view/layout.js";
 import {
   coversCard,
   HARD,
+  NARRATION_SHADOW,
   placeStory,
   popAt,
   twoPopsAt,
@@ -36,7 +37,7 @@ import { clipLine } from "./widgets.js";
 
 /** Above the table's cards, under the hover popover and the phase band. */
 const DEPTH = 1000;
-export const SHADOW = 5;
+export const SHADOW = NARRATION_SHADOW;
 const NOTE_PAD = 8;
 /** How far a stat badge, a bar or a chip reaches past the words drawn on it. */
 const PLATE = 10;

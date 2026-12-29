@@ -327,7 +327,7 @@ import { DECISION_COVERS, SCENES } from "./keys.js";
 import { statusCancelAllowed } from "./status-cancel-confirm.js";
 import { artOf } from "../view/targeting-panel.js";
 import { AwayCards } from "./players-pick/away.js";
-import { drawPlayerStage, type PlayerStage } from "./players-pick/stage.js";
+import { drawPlayerStage, PLAYER_CAPTION, type PlayerStage } from "./players-pick/stage.js";
 import type { ReturningCard } from "./players-pick/return-flight.js";
 import {
   playerPickArea,
@@ -642,6 +642,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     // still picked or revealed.
     this.#choiceId = null;
     this.#selected = [];
+    // Choice ids come round again on Undo, so a new launch remembers no log of the last one.
+    this.#pickLog = null;
     this.#revealedChoiceId = null;
     this.#idleSince = null;
     this.#guideStamp = new GuideStampGlide();
@@ -840,8 +842,13 @@ export class ChoiceOverlay extends Phaser.Scene {
         hoverRects: () => [...this.#hoverCards()],
         hoverShown: () => this.#hover?.shownKey ?? null,
         playersLanded: () => !this.#covered() && this.#players !== null && this.#playersLanded,
-        /** The pick's narration caption where it shows, and the panel under the cards. */
-        playersCaption: () => (this.#covered() ? null : (this.#players?.stage.caption ?? null)),
+        /** Where the pick's narration caption stands while it is on screen, else null. */
+        playersCaption: () => {
+          if (!this.scene.isActive() || this.#covered()) return null;
+          const box = this.children.getByName(PLAYER_CAPTION) as Phaser.GameObjects.Container | null;
+          return box?.visible && box.alpha > 0 ? (box.getData("rect") as Rect) : null;
+        },
+        ringShown: () => this.#focusRing !== null,
       };
     }
   }
@@ -1221,6 +1228,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     // A new choice clears the previous selection.
     if (key !== this.#choiceId) {
       this.#choiceId = key;
+      this.#pickLog = null;
       this.#peekingAt = null;
       this.#peekForLog = false;
       const report = reportNumberEntryOf(choice);
@@ -2979,7 +2987,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       area,
       top,
       count: pick.options.length,
-      narration: playerPickNarrationRoom(area),
+      narration: playerPickNarrationRoom(viewport),
     });
     const seats = pick.options.map((option) => {
       const player = game.players.find((each) => each.playerId === option.playerId)!;
@@ -3618,6 +3626,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#peekForLog = false;
       const board = this.#boardScene();
       if (board?.tableLogOpen() && !this.#logOpenBeforePeek) board.toggleLog();
+      // Whatever is open now was looked past: the pick does not step aside for it again.
+      if (this.#pickLog) this.#pickLog.kept = board?.tableLogOpen() === true;
       this.#setPeek(null);
     };
     this.#padPeek = back;

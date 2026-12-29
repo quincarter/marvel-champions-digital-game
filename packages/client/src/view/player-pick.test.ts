@@ -202,7 +202,9 @@ describe("where the cards stand", () => {
         const area = { x: 0, y: 0, width, height };
         const narration = playerPickNarrationRoom(area);
         const layout = playerPickLayout({ area, top: 50, count, narration });
-        const size = { width: Math.min(330, width - 16), height: narration };
+        // Sideways a caption too wide for the corner over the panel is stacked (`scenes/players-pick/stage.ts`).
+        const widest = width > height && height < 500 ? layout.panel.width - 8 : width - 16;
+        const size = { width: Math.min(330, widest), height: narration };
         expect(playerPickCaptionSpot({ area, top: 50, layout, size }), `${width}x${height} x${count}`).not.toBeNull();
         for (const { card } of layout.places) expect(card.width).toBeGreaterThanOrEqual(56);
       }
@@ -216,6 +218,22 @@ describe("where the cards stand", () => {
       const layout = playerPickLayout({ area, top: 50, count: 2 });
       const spot = playerPickCaptionSpot({ area, top: 50, layout, size: { width: 260, height: 58 } })!;
       expect(spot.y + spot.height).toBeLessThan(layout.places[0]!.card.y);
+    }
+  });
+
+  it("keeps a whole one-line caption's height: a phone's smaller, a larger screen's from 600 wide up", () => {
+    const room = (width: number, height: number) => playerPickNarrationRoom({ x: 0, y: 0, width, height });
+    expect(room(375, 667)).toBe(32);
+    expect(room(667, 375)).toBe(32);
+    expect(room(768, 1024)).toBe(45);
+    expect(room(1440, 900)).toBe(45);
+  });
+
+  it("keeps the cards their size where the caption has the free corner over a sideways phone's panel", () => {
+    for (const count of [2, 3, 4]) {
+      const area = { x: 0, y: 0, width: 667, height: 375 };
+      const kept = playerPickLayout({ area, top: 50, count, narration: playerPickNarrationRoom(area) });
+      expect(kept).toEqual(playerPickLayout({ area, top: 50, count }));
     }
   });
 

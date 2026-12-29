@@ -10,6 +10,7 @@ import { t, tPlural } from "../i18n/translate.js";
 import { orderPlayersLine, orderWordsOf } from "./choice-confirm-words.js";
 import { hit } from "../tokens.js";
 import { CARD_ASPECT, type Rect } from "./layout.js";
+import { NARRATION_SHADOW } from "./story-bubble-model.js";
 import { isPhoneSetup, setupPanelRect } from "./setup-table-places.js";
 
 /** The prompts that pick players: one (`choosePlayer`, every slot) or the order of all (`orderPlayers`). */
@@ -173,8 +174,18 @@ export function playerPickBlock(place: PlayerPickPlace): Rect {
   return { x, y, width: right - x, height: view.y + view.height - y };
 }
 
-/** The height a one-line caption needs, its shadow included: a narrow screen's is set smaller. */
-export const playerPickNarrationRoom = (area: Rect): number => (area.width < 600 ? 31 : 42);
+/** The narration caption's sizes: a phone's, a larger screen's, and the small one where neither fits. */
+export const PICK_CAPTION_SIZES = {
+  phone: { textSize: 13, lead: 19, padX: 8, padY: 4 },
+  wide: { textSize: 16, lead: 26, padX: 12, padY: 7 },
+  small: { textSize: 12, lead: 16, padX: 6, padY: 3 },
+} as const;
+
+/** The height a one-line caption needs, its shadow included: the lead's line, the padding and the shadow. */
+export function playerPickNarrationRoom(viewport: Rect): number {
+  const set = PICK_CAPTION_SIZES[isPhoneSetup(viewport) ? "phone" : "wide"];
+  return set.lead + set.padY * 2 + NARRATION_SHADOW;
+}
 
 /**
  * Where the narration caption of `size` stands: over the middle of the row of cards, else at the top left over the
@@ -262,7 +273,9 @@ export function playerPickLayout({ area, top, count, narration = 0 }: PlayerPick
     : { x: area.x + EDGE, y: top, width: area.width - EDGE * 2, height: panel.y - top - EDGE };
 
   // Cards that would fill the room to the title bar give up a little of it, so the caption has somewhere to stand.
-  const kept = narration === 0 ? 0 : narration + PICK_BADGE_REACH + 2 - PICK_LIFT;
+  // Sideways it stands in the free corner over the panel where that is tall enough, and the cards keep their size.
+  const cornerHolds = sideways && panel.y - top >= narration;
+  const kept = narration === 0 || cornerHolds ? 0 : narration + PICK_BADGE_REACH + 2 - PICK_LIFT;
   room.y += kept;
   room.height -= kept;
   // One row, or two by two: whichever draws the cards larger.
