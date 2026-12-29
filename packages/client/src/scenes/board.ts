@@ -416,6 +416,7 @@ import { aimedAt, basicPowerOf, dragAxisOf, exhaustedWords, type LabelRoom } fro
 import { drawTableMark, type VillainCardMark } from "../ui/loose-villain-mark.js";
 import { sideMarkPlace, type Point } from "../view/side-panel-layout.js";
 import { LogPanel, logCardInspect } from "./board/log.js";
+import { playerPickOnTable, type PlayerPick } from "../view/player-pick.js";
 import { logDockRect, logDockWidthFor, logTickerOf, logTypeFor } from "../view/log-dock.js";
 import { undoLinesOf } from "../view/table-log.js";
 import { commandPoints } from "../view/resumed-log.js";
@@ -6148,6 +6149,22 @@ export class BoardScene extends Phaser.Scene {
     return boardQuestion(this.#inputHold(state), {
       pending: state.game?.pendingChoice ?? null,
       local: localChoice()?.choice ?? null,
+    });
+  }
+
+  /**
+   * The pick of players this device asks on the hero cards over the table (#659), or null: on a table of loose cards,
+   * of the engine's own question, and only one this device may answer (not another seat's, a replay's or a lesson's).
+   * The decision's sheet and the villain phase beside it both ask this.
+   */
+  pickOnHeroCards(): PlayerPick | null {
+    const state = appSession().store.state;
+    const question = this.#question(state);
+    if (!question) return null;
+    return playerPickOnTable(question, {
+      looseCards: this.looseCardsShown(),
+      local: question !== state.game?.pendingChoice,
+      guided: this.guidedRunActive() || (this.guideRailWidth() ?? 0) > 0 || this.guideStripContent() !== null,
     });
   }
 

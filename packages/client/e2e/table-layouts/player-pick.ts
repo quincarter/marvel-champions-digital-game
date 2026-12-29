@@ -580,6 +580,47 @@ function logReopenedInPeekAt(layout: Layout, size: Size) {
   });
 }
 
+/**
+ * In an online room a pick another seat holds is not asked here: the villain phase keeps its panel beside the table,
+ * or on the screen with "Show the table beside it" off.
+ */
+function heldSeatAt(layout: Layout, size: Size, dockTable: boolean) {
+  test(`another seat's pick keeps the phase panel, table ${dockTable ? "beside it" : "off"}`, async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize(size);
+    await layout.keep(page);
+    await page.addInitScript((beside) => {
+      const settings = JSON.parse(localStorage.getItem("mc-settings") ?? '{"version":1}') as object;
+      localStorage.setItem("mc-settings", JSON.stringify({ ...settings, villainDockTable: beside }));
+    }, dockTable);
+    await open(page, "order", 2);
+    // A room in which both heroes are other people's, as the room worker would say it.
+    await page.evaluate(async () => {
+      const { roomLobbyFixture } = (await import("/src/view/room-lobby-fixture.ts" as string)) as {
+        roomLobbyFixture: (as: string, variant: string) => { seats: object[] };
+      };
+      const { previewRoomState } = (await import("/src/platform/room.ts" as string)) as {
+        previewRoomState: (state: object) => void;
+      };
+      const room = roomLobbyFixture("guest", "decks");
+      const seats = ["p1", "p2"].map((player, i) => ({ ...room.seats[0], id: `s${i + 1}`, player, mine: false }));
+      previewRoomState({ ...room, seats });
+    });
+    // The phase draws again, as it does on any change of the screen.
+    await page.setViewportSize({ width: size.width - 2, height: size.height });
+    await waitFor(
+      () => page.evaluate(() => !window.__mcGame!.scene.isActive("ChoiceOverlay")),
+      "no question of this device's",
+    );
+    await ready(page);
+    await shot(page, layout.name, `held-seat-${dockTable ? "beside" : "full"}`);
+    // Beside the table the panel has its way to hide; with the whole screen, its way past.
+    expect(await hasText(page, dockTable ? "HIDE" : "SKIP"), "the phase's panel is up").toBe(true);
+    expect(errors).toEqual([]);
+  });
+}
+
 /** With no table beside the phase ("Show the table beside it" off), the phase steps off it for the pick. */
 function fullPhaseAt(layout: Layout, size: Size) {
   test.describe("with motion and the phase full screen", () => {
@@ -990,6 +1031,8 @@ export function playerPickTests(layout: Layout): void {
   logOverPeekAt(layout, { width: 1440, height: 900 });
   logLeftOpenAt(layout, { width: 1440, height: 900 });
   logAfterUndoAt(layout, { width: 1440, height: 900 });
+  heldSeatAt(layout, { width: 1440, height: 900 }, true);
+  heldSeatAt(layout, { width: 1440, height: 900 }, false);
   flightInputTests(layout);
   backOutTests(layout);
   fullPhaseAt(layout, { width: 1440, height: 900 });

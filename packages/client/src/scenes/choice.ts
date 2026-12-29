@@ -342,7 +342,6 @@ import {
   playerPickLead,
   playerPickMoment,
   playerPickNarrationRoom,
-  playerPickOnTable,
   playerPickSentences,
   shortHeroNames,
   type PlayerPick,
@@ -1307,7 +1306,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     setPeekBanner(null);
 
     // A pick of players on a table of loose cards is made on their hero cards, flown out over the table (#659).
-    const players = this.#playersAsked(choice);
+    const players = this.#boardScene()?.pickOnHeroCards() ?? null;
     if (players) {
       // A question the table was asking is over: its cards, keys and words go with it.
       this.#onTable = null;
@@ -2913,16 +2912,6 @@ export class ChoiceOverlay extends Phaser.Scene {
   #playersShown: InlineShown | null = null;
 
   /** The players' question as their cards ask it, or null where the sheet does: not a new table, or a guided run. */
-  #playersAsked(choice: PendingChoice): PlayerPick | null {
-    const board = this.#boardScene();
-    if (!board) return null;
-    return playerPickOnTable(choice, {
-      looseCards: board.looseCardsShown(),
-      local: this.#localNow() !== null,
-      guided: this.#guideRailUp || this.#guideStrip !== null || board.guidedRunActive(),
-    });
-  }
-
   /** The hero cards are out of sight or still waiting to set off: nothing of them is picked, sent or read yet. */
   #playersWaiting(): boolean {
     return this.#players !== null && this.#playersFlight?.startedAt === null;

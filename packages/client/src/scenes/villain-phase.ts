@@ -336,7 +336,6 @@ import {
 } from "../ui/card-hover-preview.js";
 import { villainHoverArea } from "../view/card-hover.js";
 import { slideOffset, villainSlideEdge, type SlideEdge, type VillainReview } from "../view/villain-review.js";
-import { playerPickOnTable } from "../view/player-pick.js";
 import { setChoiceDock, setChoiceSheetHost, type ChoiceSheetHost } from "../view/choice-dock.js";
 import {
   decisionOptionIsCard,
@@ -3305,11 +3304,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
   /** True where the choice sheet asks the pending pick of players on the hero cards (`view/player-pick.ts`). */
   #picksPlayersOnTheTable(): boolean {
-    const choice = this.#latest?.game?.pendingChoice;
-    const board = this.#boardScene();
-    if (!choice || !board) return false;
-    const table = { looseCards: board.looseCardsShown(), local: false, guided: board.guidedRunActive() };
-    return playerPickOnTable(choice, table) !== null;
+    return (this.#boardScene()?.pickOnHeroCards() ?? null) !== null;
   }
 
   /** Hands the choice sheet this draw's dock, or takes it back; an open sheet redraws when it moves. */
