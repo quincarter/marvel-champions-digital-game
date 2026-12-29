@@ -33,9 +33,9 @@ const OTHER_SHARE = 0.82;
 const OTHER_ALONE_SHARE = 0.9;
 /** A crowded area too short for two rows measures its cards, for the column beside them, at this share of its height. */
 const CROWDED_SHARE = 0.7;
-/** The gap between two headings stacked beside one lane, and the height a finger needs of each. */
+/** The gap between two headings stacked beside one lane, and the lowest each still says its count and ready count. */
 const HEAD_STACK_GAP = 2;
-const HEAD_LEAST = 44;
+const HEAD_LEAST = 80;
 /** The most attachments an ally makes room for as edges. */
 const ROOMY_EDGES = 3;
 /** The least the column of form cards and second decks leaves the cards: a heading and two cards at the floor. */

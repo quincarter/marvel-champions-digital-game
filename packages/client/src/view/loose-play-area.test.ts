@@ -280,7 +280,7 @@ describe("what gives way", () => {
 
   it("puts two groups in one lane, their headings one over the other, where lanes of their own would not fit", () => {
     const layout = loosePlayAreaLayout({
-      area: rectOf([360, 297]),
+      area: rectOf([360, 400]),
       groups: table(7),
       cardScale: 1,
       fold: true,
