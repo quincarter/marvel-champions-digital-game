@@ -16,6 +16,7 @@ import {
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
+import { activating, framed, parked, revealing } from "./engine-frames.test-support.js";
 import { recapListOf, recapListWordsOf } from "./villain-recap-list.js";
 import { villainRecapOf, type RecapEntry } from "./villain-recap.js";
 import { appendWalkthrough, emptyWalkthrough } from "./villain-walkthrough.js";
@@ -113,16 +114,31 @@ const revealed = (t: Table, n: number) => ({
   playerId: t.me,
 });
 
+/** A card's reveal, with what it does. */
+const card = (t: Table, n: number, ...inner: readonly object[]) => revealing(`r${n}`, [revealed(t, n), ...inner]);
+/** What an attack or a scheme is, the villain's against this player unless `more` says otherwise. */
+const act = (t: Table, kind: "attack" | "scheme", more: { enemy?: InstanceId; player?: PlayerId } = {}) => {
+  const of = { kind, enemy: t.villain, player: t.me, ...more };
+  return { ...of, frameId: `${kind}-${of.enemy}-${of.player}` };
+};
+const advanced = { type: "mainSchemeAdvanced", stageIndex: 1, stageId: "x" };
+
 describe("an activation the recap keeps open until it is over", () => {
   test("a choice between a scheme resolving and its threat landing tells the threat once", async () => {
     const t = await table();
-    const entries = entriesOf(t, "revealEncounterCards", [
-      revealed(t, 0),
-      boost(t, 1),
-      schemed(t),
-      { type: "optionChosen", playerId: t.me, optionId: "x", label: "0", reason: "onlyOne", unavailable: [] },
-      placed(t, 3),
-    ]);
+    const chosen = {
+      type: "optionChosen",
+      playerId: t.me,
+      optionId: "x",
+      label: "0",
+      reason: "onlyOne",
+      unavailable: [],
+    };
+    const entries = entriesOf(
+      t,
+      "revealEncounterCards",
+      card(t, 0, ...activating(act(t, "scheme"), [boost(t, 1), schemed(t), chosen, placed(t, 3)])),
+    );
     const [scheme] = activations(entries);
     expect(scheme!.outcome).toMatchObject({ kind: "scheme", threat: 3 });
     expect(entries.flatMap((entry) => entry.effects).filter((line) => line.includes("threat placed"))).toEqual([]);
@@ -142,32 +158,28 @@ describe("an activation the recap keeps open until it is over", () => {
 
   test("a card revealed and the villain changing in the middle of an attack leave it one row", async () => {
     const t = await table();
-    const entries = entriesOf(t, "revealEncounterCards", [
-      revealed(t, 0),
-      boost(t, 1),
-      { type: "activeVillainChanged", from: t.villain, to: t.villain, reason: "effect" },
-      revealed(t, 2),
-      attacked(t, 1),
-    ]);
+    const changed = { type: "activeVillainChanged", from: t.villain, to: t.villain, reason: "effect" };
+    const entries = entriesOf(
+      t,
+      "revealEncounterCards",
+      card(t, 0, ...activating(act(t, "attack"), [boost(t, 1), changed, ...card(t, 2), attacked(t, 1)])),
+    );
     expect(activations(entries)).toHaveLength(1);
     expect(activations(entries)[0]!.outcome).toMatchObject({ kind: "attack" });
   });
 
   test("a second revealed card keeps its own beats once the attack before it is cancelled", async () => {
     const t = await table();
+    const cancelled = {
+      type: "activationCancelled",
+      enemyInstanceId: t.villain,
+      activation: "attack",
+      byInstanceId: t.card(1),
+      discardedBoostCards: [],
+    };
     const entries = entriesOf(t, "revealEncounterCards", [
-      revealed(t, 0),
-      attacks(t),
-      boost(t, 1),
-      {
-        type: "activationCancelled",
-        enemyInstanceId: t.villain,
-        activation: "attack",
-        byInstanceId: t.card(1),
-        discardedBoostCards: [],
-      },
-      revealed(t, 2),
-      { type: "statusGiven", instanceId: t.hero, status: "stunned" },
+      ...card(t, 0, ...activating({ ...act(t, "attack"), ends: "cancelled" }, [boost(t, 1), cancelled])),
+      ...card(t, 2, stunned(t)),
     ]);
     const last = entries.at(-1)!;
     expect(last.kind).toBe("card");
@@ -233,8 +245,8 @@ describe("an activation the recap keeps open until it is over", () => {
 
   test("a card revealed twice in one phase keeps each reveal's beats with that reveal", async () => {
     const t = await table();
-    const stun = { type: "statusGiven", instanceId: t.hero, status: "stunned" };
-    const entries = entriesOf(t, "revealEncounterCards", [revealed(t, 0), stun, revealed(t, 0), stun]);
+    const again = revealing("again", [revealed(t, 0), stunned(t)]);
+    const entries = entriesOf(t, "revealEncounterCards", [...card(t, 0, stunned(t)), ...again]);
     expect(entries.map((entry) => entry.effects.length)).toEqual([1, 1]);
   });
 
@@ -253,24 +265,27 @@ describe("an activation the recap keeps open until it is over", () => {
   test("two schemes a card starts, one after the other, are two rows", async () => {
     const t = await table();
     const minion = t.card(4);
-    const entries = entriesOf(t, "revealEncounterCards", [
-      revealed(t, 0),
-      boost(t, 1),
-      schemed(t),
-      placed(t, 3),
-      schemed(t, { enemyInstanceId: minion, threatPlaced: 2 }),
-      placed(t, 2),
-    ]);
+    const theirs = schemed(t, { enemyInstanceId: minion, threatPlaced: 2 });
+    const entries = entriesOf(
+      t,
+      "revealEncounterCards",
+      card(
+        t,
+        0,
+        ...activating(act(t, "scheme"), [boost(t, 1), schemed(t), placed(t, 3)]),
+        ...activating(act(t, "scheme", { enemy: minion }), [theirs, placed(t, 2)]),
+      ),
+    );
     expect(activations(entries).map((entry) => entry.outcome)).toMatchObject([{ threat: 3 }, { threat: 2 }]);
   });
 
   test("an attack that becomes a scheme stays the attacked player's, told as the scheme", async () => {
     const t = await table();
-    const other = t.game.players[1]!.playerId;
+    const player = t.game.players[1]!.playerId;
+    const instead = activating(act(t, "scheme", { player }), [schemed(t), placed(t, 3)]);
     const entries = entriesOf(t, "enemyActivations", [
-      { type: "enemyActivated", enemyInstanceId: t.villain, playerId: other, activation: "attack" },
-      schemed(t),
-      placed(t, 3),
+      activated(t, "attack", player),
+      ...framed("a", [attacks(t, player), ...instead, trigger("cancelled", "enemyAttack", t.villain, player)]),
     ]);
     expect(activations(entries)).toHaveLength(1);
     expect(activations(entries)[0]).toMatchObject({ outcome: { kind: "scheme", threat: 3 }, seatIsViewer: false });
@@ -289,16 +304,15 @@ describe("an activation the recap keeps open until it is over", () => {
 
   test("a revealed card is named as printed, though it is facedown again after the phase", async () => {
     const t = await table();
-    const card = t.card(0);
-    const [entry] = entriesOf(t, "revealEncounterCards", [revealed(t, 0)]);
-    const printed = getCard(t.game, t.game.instances[card]!.cardId)!.name;
+    const [entry] = entriesOf(t, "revealEncounterCards", card(t, 0));
+    const printed = getCard(t.game, t.game.instances[t.card(0)]!.cardId)!.name;
     expect(entry!.headline).toBe(printed);
   });
 
   test("a card revealed where it was in play has the name the log gives it, not its other side's", async () => {
     const t = await table();
     const flipped = { ...revealed(t, 0), instanceId: t.villain, inPlay: true };
-    const [entry] = entriesOf(t, "revealEncounterCards", [flipped]);
+    const [entry] = entriesOf(t, "revealEncounterCards", revealing("r", [flipped]));
     expect(entry!.headline).toBe("Rhino");
   });
 
@@ -358,20 +372,14 @@ describe("whom an activation is against, and which one a beat belongs to", () =>
     const t = await table();
     const other = t.game.players[1]!.playerId;
     const minion = t.card(4);
-    const { entries } = recapOf(t, [
-      [
-        "revealEncounterCards",
-        [
-          revealed(t, 0),
-          trigger("initiated", "enemyScheme", t.villain, other),
-          trigger("initiated", "enemyScheme", minion, t.me),
-          schemed(t),
-          placed(t, 3),
-          trigger("resolved", "enemyScheme", t.villain, other),
-        ],
-        [schemed(t, { enemyInstanceId: minion, threatPlaced: 2 }), placed(t, 2)],
-      ],
-    ]);
+    const push = (frameId: string) => ({ type: "framePushed", frameId, frame: "event", description: "" });
+    const first = activating(act(t, "scheme", { player: other }), [schemed(t), placed(t, 3)]);
+    const theirs = schemed(t, { enemyInstanceId: minion, threatPlaced: 2 });
+    const second = activating(act(t, "scheme", { enemy: minion }), [theirs, placed(t, 2)]);
+    // The engine puts both on its stack at once, the first to act on top.
+    const both = [first[0]!, push(act(t, "scheme", { enemy: minion }).frameId), ...first.slice(1), ...second.slice(1)];
+    const whole = card(t, 0, ...both);
+    const { entries } = recapOf(t, [["revealEncounterCards", whole.slice(0, -4), whole.slice(-4)]]);
     expect(activations(entries(4))).toMatchObject([
       { cardInstanceId: t.villain, seatIsViewer: false, outcome: { threat: 3 } },
       { cardInstanceId: minion, seatIsViewer: true, outcome: { threat: 2 } },
@@ -382,22 +390,25 @@ describe("whom an activation is against, and which one a beat belongs to", () =>
     const t = await table();
     const other = t.game.players[1]!.playerId;
     const [first, second] = [t.card(4), t.card(5)];
+    const theirs = schemed(t, { enemyInstanceId: first, threatPlaced: 1 });
+    const scheme = parked(act(t, "scheme", { enemy: first, player: other }), "x", [theirs, placed(t, 1)]);
+    const hit = { ...attacked(t, 0), enemyInstanceId: second };
+    const attack = parked(act(t, "attack", { enemy: second }), "x", [hit]);
+    const ability = [
+      activated(t, "scheme", other, first),
+      ...scheme.initiated,
+      activated(t, "attack", t.me, second),
+      ...attack.initiated,
+    ];
     const { entries } = recapOf(t, [
       [
         "enemyActivations",
         [
           activated(t, "scheme"),
-          trigger("initiated", "enemyScheme", t.villain, t.me),
-          activated(t, "scheme", other, first),
-          trigger("initiated", "enemyScheme", first, other),
-          activated(t, "attack", t.me, second),
-          trigger("initiated", "enemyAttack", second, t.me),
-          schemed(t),
-          placed(t, 3),
-          trigger("resolved", "enemyScheme", t.villain, t.me),
+          ...activating(act(t, "scheme"), [schemed(t), placed(t, 3), ...framed("x", ability, "ability")]),
         ],
-        [schemed(t, { enemyInstanceId: first, threatPlaced: 1 }), placed(t, 1)],
-        [{ ...attacked(t, 0), enemyInstanceId: second }],
+        scheme.steps,
+        attack.steps,
       ],
     ]);
     expect(activations(entries(2))).toMatchObject([
@@ -407,51 +418,37 @@ describe("whom an activation is against, and which one a beat belongs to", () =>
     ]);
   });
 
-  test("a scheme whose new stage starts an attack goes on as the same row after it", async () => {
+  test("a scheme whose new stage starts an attack is told in order: the stage, the responses to the scheme, the attack", async () => {
     const t = await table();
     const minion = t.card(4);
-    const waits = { type: "activationAwaitsAbility", enemyInstanceId: minion, activation: "attack" };
+    const attack = parked(act(t, "attack", { enemy: minion }), "x", [{ ...attacked(t, 0), enemyInstanceId: minion }]);
+    const ability = framed("x", attack.initiated, "ability");
+    const stage = framed("p", [placed(t, 3), advanced, ...ability, attack.suspended]);
+    const hurt = { type: "damageDealt", targetInstanceId: t.hero, sourceInstanceId: t.card(5), amount: 1 };
     const { entries } = recapOf(t, [
       [
         "enemyActivations",
-        [
-          activated(t, "scheme"),
-          trigger("initiated", "enemyScheme", t.villain, t.me),
-          schemed(t),
-          placed(t, 3),
-          { type: "mainSchemeAdvanced", stageIndex: 1, stageId: "x" },
-          trigger("initiated", "enemyAttack", minion, t.me),
-          waits,
-          { type: "damageDealt", targetInstanceId: t.hero, sourceInstanceId: t.card(5), amount: 1 },
-          trigger("resolved", "enemyScheme", t.villain, t.me),
-        ],
-        [{ ...attacked(t, 0), enemyInstanceId: minion }],
+        [activated(t, "scheme"), ...activating({ ...act(t, "scheme"), last: [hurt] }, [schemed(t), ...stage])],
+        [attack.resumed, ...attack.steps],
       ],
     ]);
-    const rows = activations(entries(2));
-    expect(rows.map((entry) => entry.cardInstanceId)).toEqual([t.villain, minion]);
-    expect(rows[0]!.told).toMatchObject([{ change: { kind: "damage", amount: 1 } }]);
+    const rows = entries(2);
+    expect(rows.map((entry) => entry.kind)).toEqual(["activation", "mainScheme", "card", "activation"]);
+    expect(rows[0]).toMatchObject({ outcome: { kind: "scheme", threat: 3 }, told: [] });
+    expect(rows[2]!.change).toMatchObject({ kind: "damage", amount: 1 });
+    expect(rows[3]!.cardInstanceId).toBe(minion);
   });
 
   test("what the new stage does while a minion's attack waits for it is not under that attack", async () => {
     const t = await table();
     const minion = t.card(4);
-    const { entries } = recapOf(t, [
-      [
-        "placeThreat",
-        [
-          placed(t, 1),
-          { type: "mainSchemeAdvanced", stageIndex: 1, stageId: "x" },
-          trigger("initiated", "enemyAttack", minion, t.me),
-          { type: "activationAwaitsAbility", enemyInstanceId: minion, activation: "attack" },
-          placed(t, 6),
-          { ...attacked(t, 0), enemyInstanceId: minion },
-        ],
-      ],
-    ]);
-    expect(entries(1).map((entry) => entry.kind)).toEqual(["card", "mainScheme", "activation", "card"]);
+    const attack = parked(act(t, "attack", { enemy: minion }), "x", [{ ...attacked(t, 0), enemyInstanceId: minion }]);
+    const ability = framed("x", attack.initiated, "ability");
+    const stage = [placed(t, 1), advanced, ...ability, attack.suspended, placed(t, 6)];
+    const { entries } = recapOf(t, [["placeThreat", [...framed("p", stage), attack.resumed, ...attack.steps]]]);
+    expect(entries(1).map((entry) => entry.kind)).toEqual(["card", "mainScheme", "activation"]);
+    expect(entries(1)[1]!.told).toMatchObject([{ change: { kind: "threat", amount: 6 } }]);
     expect(entries(1)[2]).toMatchObject({ outcome: { kind: "attack" }, told: [] });
-    expect(entries(1)[3]!.change).toMatchObject({ kind: "threat", amount: 6 });
   });
 
   test("a scheme that takes an attack's place is one row, and the next card revealed is not under it", async () => {
@@ -474,49 +471,36 @@ describe("whom an activation is against, and which one a beat belongs to", () =>
   test("the end of an enemy's first attack does not end the one it has waiting", async () => {
     const t = await table();
     const other = t.game.players[1]!.playerId;
-    const { entries } = recapOf(t, [
-      [
-        "revealEncounterCards",
-        [
-          revealed(t, 0),
-          attacks(t),
-          attacks(t, other),
-          attacked(t, 0),
-          trigger("resolved", "enemyAttack", t.villain, t.me),
-          { type: "defenderDeclared", attackInstanceId: t.villain, defenderInstanceId: t.hero },
-          attacked(t, 1),
-        ],
-      ],
-    ]);
+    const defends = { type: "defenderDeclared", attackInstanceId: t.villain, defenderInstanceId: t.hero };
+    const next = parked(act(t, "attack", { player: other }), "x", [defends, attacked(t, 1)]);
+    const ability = framed("x", [...next.initiated, ...activating(act(t, "attack"), [attacked(t, 0)])], "ability");
+    const { entries } = recapOf(t, [["revealEncounterCards", card(t, 0, ...ability, ...next.steps)]]);
     expect(activations(entries(4))).toMatchObject([
       { outcome: { attackedPlayerId: t.me, defender: null } },
       { outcome: { attackedPlayerId: other, defender: { instanceId: t.hero } } },
     ]);
   });
 
-  test("a waiting attack that is cancelled takes no later beat, and its line stays where it was", async () => {
+  test("an attack cancelled inside another takes no later beat, and its line stays where it was", async () => {
     const t = await table();
     const other = t.game.players[1]!.playerId;
     const minion = t.card(4);
+    const cancelled = framed("m", [
+      trigger("initiated", "enemyAttack", minion, other),
+      trigger("cancelled", "enemyAttack", minion, other),
+    ]);
     const { entries } = recapOf(t, [
       [
         "enemyActivations",
-        [
-          activated(t, "attack"),
-          attacks(t),
-          trigger("initiated", "enemyAttack", minion, other),
-          trigger("cancelled", "enemyAttack", minion, other),
-          stunned(t),
-          attacked(t, 0),
-        ],
+        [activated(t, "attack"), ...activating(act(t, "attack"), [...cancelled, stunned(t), attacked(t, 0)])],
         [activated(t, "scheme", other), schemed(t), placed(t, 3)],
       ],
     ]);
     const rows = entries(2);
-    expect(activations(rows)).toHaveLength(2);
-    expect(activations(rows)[0]!.effects.join(" ")).toContain("stunned");
-    expect(rows.findIndex((entry) => entry.kind === "card")).toBe(1);
+    expect(rows.map((entry) => entry.cardInstanceId)).toEqual([t.villain, minion, t.villain]);
+    expect(rows[0]!.effects.join(" ")).toContain("stunned");
     expect(rows[1]!.headline).toContain("attacks");
+    expect(rows[1]!.told).toEqual([]);
   });
 });
 
@@ -574,8 +558,7 @@ describe("what a row says, once and in order", () => {
       [
         "placeThreat",
         [
-          placed(t, 1),
-          { type: "mainSchemeAdvanced", stageIndex: 1, stageId: "x" },
+          ...framed("p", [placed(t, 1), advanced]),
           { type: "damageDealt", targetInstanceId: t.hero, sourceInstanceId: t.card(5), amount: 1 },
           activated(t, "attack", t.me, minion),
           { ...attacked(t, 0), enemyInstanceId: minion },
@@ -594,7 +577,7 @@ describe("a card revealed before the reveal step", () => {
 
   test("is told where it was revealed, with its type, and not again in step 4", async () => {
     const t = await table();
-    const { entries, list } = recapOf(t, [inStepTwo(t), ["revealEncounterCards", [stunned(t), revealed(t, 1)]]]);
+    const { entries, list } = recapOf(t, [inStepTwo(t), ["revealEncounterCards", [stunned(t), ...card(t, 1)]]]);
     const name = getCard(t.game, t.game.instances[t.card(0)]!.cardId)!.name;
     // Once in the grid, name, player and type; the list has the type as small words, with the card's picture.
     const told = entries(2).flatMap((entry) => entry.effects.filter((line) => line.includes(name)));
@@ -609,7 +592,7 @@ describe("a card revealed before the reveal step", () => {
 
   test("and revealed again in step 4 is there once", async () => {
     const t = await table();
-    const { entries } = recapOf(t, [inStepTwo(t), ["revealEncounterCards", [revealed(t, 0), stunned(t)]]]);
+    const { entries } = recapOf(t, [inStepTwo(t), ["revealEncounterCards", card(t, 0, stunned(t))]]);
     expect(entries(4)).toHaveLength(1);
     expect(entries(4)[0]!.effects.join(" ")).toContain("stunned");
   });
@@ -636,6 +619,12 @@ describe("a card facedown and still in play", () => {
     const drone = drones()[0]!;
     const events = [
       { type: "stepChanged", to: { phase: "villain", kind: "enemyActivations" } },
+      {
+        type: "enemyActivated",
+        enemyInstanceId: game.activeVillainId,
+        playerId: game.players[0]!.playerId,
+        activation: "attack",
+      },
       {
         type: "attackResolved",
         enemyInstanceId: game.activeVillainId,

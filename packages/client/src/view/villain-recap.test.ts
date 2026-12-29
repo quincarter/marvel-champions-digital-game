@@ -469,6 +469,7 @@ describe("appendWalkthrough: what a boost card did (#1712)", () => {
         ...emptyWalkthrough(1),
         activeStep: 2,
         activation: {
+          id: 1,
           kind: "attack",
           enemyInstanceId: game.activeVillainId!,
           attackedPlayerId: player.playerId,
@@ -505,6 +506,7 @@ describe("appendWalkthrough: what a boost card did (#1712)", () => {
         ...emptyWalkthrough(1),
         activeStep: 2,
         activation: {
+          id: 1,
           kind: "attack",
           enemyInstanceId: game.activeVillainId!,
           attackedPlayerId: player.playerId,

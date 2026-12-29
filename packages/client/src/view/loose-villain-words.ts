@@ -129,6 +129,7 @@ export function whoDefendsOf(
   walked: ActivationBeat | null,
 ): string {
   const asked: ActivationBeat = {
+    id: walked?.id ?? 0,
     kind: "attack",
     enemyInstanceId: attack.enemyInstanceId,
     attackedPlayerId: attack.targetPlayerId,

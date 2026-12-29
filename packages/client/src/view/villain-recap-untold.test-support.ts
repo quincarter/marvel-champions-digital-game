@@ -45,9 +45,7 @@ export function untoldBeats(walkthrough: Walkthrough, recap: VillainRecap, list:
         // The attack's row names its enemy and whom it was against.
         case "triggerEvent":
           carried = entries.some(
-            (e) =>
-              e.kind === "activation" &&
-              e.cardInstanceId === (beat.announces ?? (beat.restates && beat.activation?.enemyInstanceId)),
+            (e) => e.kind === "activation" && e.cardInstanceId === beat.activation?.enemyInstanceId,
           );
           break;
         // Who defended is in that attack's own row.
@@ -68,7 +66,7 @@ export function untoldBeats(walkthrough: Walkthrough, recap: VillainRecap, list:
           carried = !!beat.ownHit;
           break;
         case "threatPlaced":
-          if (step.number === 1 && !placedInStepOne) carried = placedInStepOne = true;
+          if (step.number === 1 && !beat.within && !placedInStepOne) carried = placedInStepOne = true;
           else if (
             placementOf !== null &&
             beat.activation?.enemyInstanceId === placementOf &&

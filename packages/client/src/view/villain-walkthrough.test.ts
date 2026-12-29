@@ -8,6 +8,7 @@ import { activeAbilityRefs, activeVillain, ENEMY_TEAM_CHOICE_RULE } from "@mc/en
 import { beforeAll, describe, expect, test } from "vitest";
 import type { GameEvent, ChoiceOption, ChoicePrompt, GameState, InstanceId, PendingChoice, PlayerId } from "@mc/engine";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
+import { framed } from "./engine-frames.test-support.js";
 import { cardName } from "./names.js";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
@@ -519,6 +520,7 @@ describe("pauseFor", () => {
       } as unknown as ChoicePrompt,
     };
     const activation: ActivationBeat = {
+      id: 1,
       kind: "scheme",
       enemyInstanceId: villain.instanceId,
       playerId: played.viewer,
@@ -573,6 +575,7 @@ describe("pauseFor", () => {
     expect(pause.label).toBe(`Your interrupt: ${name} turned up (2 icons)`);
     expect(pause.countedBoost).toEqual({ instanceId: boostId, name, icons: 2, reason: "turnedUp" });
     const activation: ActivationBeat = {
+      id: 1,
       kind: "attack",
       enemyInstanceId: villain.instanceId,
       attackedPlayerId: played.viewer,
@@ -1184,6 +1187,7 @@ describe("a (defense) card whose play is abandoned for an unpaid cost (#1235)", 
     const card = player.hand[0]!;
     const other = player.hand[1]!;
     const attack = (defender: InstanceId): ActivationBeat => ({
+      id: 1,
       kind: "attack",
       enemyInstanceId: activeVillain(game).instanceId,
       attackedPlayerId: player.playerId,
@@ -1266,10 +1270,13 @@ describe("an attack an effect starts", () => {
       (walkthrough, command) => appendWalkthrough(walkthrough, events(command), game, me, POOL_DEPS),
       emptyWalkthrough(1),
     );
-  const rowsOf = (walkthrough: Walkthrough) =>
-    walkthrough.steps
-      .flatMap((step) => step.beats)
-      .flatMap((beat) => (beat.startsActivation ? [beat.activation!] : []));
+  const rowsOf = (walkthrough: Walkthrough) => [
+    ...new Map(
+      walkthrough.steps
+        .flatMap((step) => step.beats)
+        .flatMap(({ activation }) => (activation ? [[activation.id, activation] as const] : [])),
+    ).values(),
+  ];
 
   test("is on the player it was initiated against, whoever defends, with no boost card", async () => {
     const t = await table();
@@ -1333,8 +1340,10 @@ describe("an attack an effect starts", () => {
     const villain = t.game.activeVillainId!;
     const walkthrough = walked(t.game, t.me, [
       opened,
-      initiated(villain, t.me),
-      { type: "activationSkipped", enemyInstanceId: villain, activation: "attack", reason: "playerEliminated" },
+      ...framed("a", [
+        initiated(villain, t.me),
+        { type: "activationSkipped", enemyInstanceId: villain, activation: "attack", reason: "playerEliminated" },
+      ]),
     ]);
     expect(walkthrough.activation?.over).toBe(true);
   });
