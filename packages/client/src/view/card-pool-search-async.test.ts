@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnyCard } from "@mc/content";
 import type { CardLanguage } from "../art/card-language.js";
+import { loadV2Text } from "../art/v2-text.js";
 
 // The card-name table is the asynchronous part: a test decides when (and whether) a language's names arrive.
 const names = vi.hoisted(() => ({
@@ -28,6 +29,7 @@ vi.mock("./card-names.js", () => ({
 vi.mock("./spanish-search.js", () => ({
   spanishSearchReady: () => true,
   loadSpanishSearch: () => Promise.resolve(true),
+  plainSpanish: (text: string) => text,
   spanishWordsOf: () => ({ text: [], flavor: [], traits: [], keywords: [], type: [], aspect: [] }),
 }));
 
@@ -40,6 +42,8 @@ import { es } from "../i18n/es.js";
 const card = (id: string, name: string, text = ""): AnyCard =>
   ({ id, name, type: "event", setCode: "core", ...(text ? { text } : {}) }) as unknown as AnyCard;
 
+// So is the V2 scans' wording (`card-pool-search.test.ts`).
+beforeAll(() => Promise.all([loadV2Text("en"), loadV2Text("es")]));
 beforeEach(() => {
   names.ready = new Set(["en"]);
   names.table = new Map([["es:web", "Telaraña"]]);

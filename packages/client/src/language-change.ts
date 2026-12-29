@@ -8,8 +8,8 @@
  *    art in the new language;
  *  - the language button relabels itself.
  *
- * Translated app text (#390) will subscribe here too. `art/art-source.ts`'s `setArtLanguage` is the only caller of
- * `announceLanguageChange`.
+ * Translated app text (#390) will subscribe here too. `announceLanguageChange` is called by `art/art-source.ts`'s
+ * `setArtLanguage`, and by `art/lazy-tables.ts` once a language's words have loaded.
  */
 
 const listeners = new Set<() => void>();

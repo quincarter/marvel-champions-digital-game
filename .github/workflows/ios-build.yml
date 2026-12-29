@@ -70,7 +70,7 @@ jobs:
       - name: Fetch media assets
         uses: ./.github/actions/assets
         with:
-          bundles: ${{ (inputs.media_preview || inputs.tag != '') && 'art' || 'card-art music art' }}
+          bundles: ${{ (inputs.media_preview || inputs.tag != '') && 'art' || 'card-art card-art-v2 music art' }}
 
       # Its accounts are the staging Worker's, so it signs in on this pull request's own site (#1482).
       - name: Sign in on the pull request's preview site

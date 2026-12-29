@@ -363,3 +363,52 @@ describe("endStaleMediaRestart", () => {
     expect(readMediaSetup(s)).toMatchObject({ finished: true });
   });
 });
+
+describe("the version 2 style pictures", () => {
+  const file = (name: string, dir: string) => ({ name, dir, size: 1, url: "", sha256: name });
+  const packs = [
+    file("card-art-core", "assets/card-art/bundles/cards"),
+    file("card-art-v2", "assets/card-art/bundles/cards-v2"),
+    file("card-art-es", "assets/card-art-locales/es/bundles/cards"),
+    file("card-art-es-v2", "assets/card-art-locales/es/bundles/cards-v2"),
+  ];
+  const plan = (
+    lang: "en" | "es",
+    installed: string[],
+    chosen: ("cards" | "v2Art")[],
+    removed: "v2Art"[] = [],
+    style = true,
+  ) =>
+    catchUpPlan(packs, lang, new Set(installed), new Set(installed), chosen, removed, style).packs.map((p) => p.name);
+
+  it("are never on by themselves: not offered on the first launch, not in the catch-up", () => {
+    expect(offeredParts("en")).not.toContain("v2Art");
+    expect(defaultParts("es").has("v2Art")).toBe(false);
+    expect(plan("en", ["card-art-core"], ["cards"])).toEqual([]);
+  });
+
+  it("stay chosen through a rerun of the flow, which does not ask about them, unless they were removed", () => {
+    for (const end of [
+      markSetupFinished,
+      (parts: ReadonlySet<"cards">, to: ReturnType<typeof storage>) => markPlayNow(parts, false, to),
+    ]) {
+      const s = storage({ [MEDIA_SETUP_KEY]: JSON.stringify({ finished: true, parts: ["cards", "music", "v2Art"] }) });
+      restartMediaSetup(s);
+      end(new Set(["cards"]), s);
+      expect(new Set(readMediaSetup(s).parts)).toEqual(new Set(["cards", "v2Art"]));
+    }
+    const s = storage({ [MEDIA_SETUP_KEY]: JSON.stringify({ finished: true, parts: ["cards", "v2Art"] }) });
+    markPartChoice("v2Art", false, s);
+    restartMediaSetup(s);
+    markSetupFinished(new Set(["cards"]), s);
+    expect(readMediaSetup(s).parts).toEqual(["cards"]);
+  });
+
+  it("follow a player who chose them to another card language, until they remove them", () => {
+    const had = ["card-art-core", "card-art-v2"];
+    expect(plan("es", had, ["cards", "v2Art"])).toEqual(["card-art-es", "card-art-es-v2"]);
+    expect(plan("es", had, ["cards"], ["v2Art"])).toEqual(["card-art-es"]);
+    // Back on the official style: nothing would show them.
+    expect(plan("es", had, ["cards", "v2Art"], [], false)).toEqual(["card-art-es"]);
+  });
+});
