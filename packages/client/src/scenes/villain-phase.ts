@@ -783,6 +783,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         if (this.#spotlight === null && this.#secondaryStop !== null) this.#route?.pressStop(this.#secondaryStop);
       },
       onFocusChange: () => this.#hints.refresh(),
+      // The recap's list goes line by line, scrolled out of sight or not, and Up from its top reaches the switch.
+      page: {
+        active: () => this.#recapListRegion !== null,
+        has: (key) => key.startsWith("recap-line:"),
+        above: () => "recap-view",
+      },
       // The log's close button is in the DOM, over the canvas: its ring is too.
       ring: (ringScene, color) => splitFocusRing(ringScene, color, () => this.#logView),
       // The docked defend's options each wear a combo (RT + A ...): hold a trigger or a bumper and press a face button.
