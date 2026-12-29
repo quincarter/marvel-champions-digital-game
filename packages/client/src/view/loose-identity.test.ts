@@ -3,6 +3,7 @@ import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { t } from "../i18n/translate.js";
 import { badgeObstacles, cardThumbLayout } from "./attachment-thumbs.js";
 import { dealtPileParts } from "./dealt-pile.js";
+import { changedHandSizeText } from "./board-model.js";
 import { cardStatColumn, type Rect } from "./layout.js";
 import { firstPlateOn, identityCardIn, identityPlates, looseIdentityLayout } from "./loose-identity.js";
 
@@ -106,12 +107,24 @@ it.each([
   const room: Rect = { x: 20, y: 400, width, height };
   const plain = identityCardIn(room, null);
   expect(plain.handSize).toBeNull();
-  const { card, handSize } = identityCardIn(room, "HAND SIZE 6");
+  const { card, handSize } = identityCardIn(room, changedHandSizeText({ value: 3, printed: 5 }));
   expect(handSize!.y).toBeGreaterThanOrEqual(card.y + card.height);
   expect(handSize!.y + handSize!.height).toBeLessThanOrEqual(room.y + room.height);
   // Where the place is taller than the card, the card gives nothing up.
   if (plain.card.height + handSize!.height + 2 <= height) expect(card).toEqual(plain.card);
 });
+
+it.each([
+  [160, 124],
+  [150, 106],
+])(
+  "a %sx%s place too low for a strip leaves the card whole, which says the changed hand size itself",
+  (width, height) => {
+    const room: Rect = { x: 20, y: 400, width, height };
+    const words = changedHandSizeText({ value: 3, printed: 5 })!;
+    expect(identityCardIn(room, words)).toEqual(identityCardIn(room, null));
+  },
+);
 
 it("gives lasting effects their room before the words the card itself prints", () => {
   const order = identityPlates({

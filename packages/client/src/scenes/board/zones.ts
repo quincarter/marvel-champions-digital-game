@@ -336,13 +336,13 @@ export function drawAttachedCard(
   ctx.frame.hitRects.set(id, rect);
   // A strip over the card's foot covers the picture's damage tag, so the strip says it and the picture goes untagged.
   // With the Labels on cards setting off, the card's own printing says its name and how to remove it, if there is a picture.
-  const said =
-    ctx.cardLabels || !hasPicture(ctx, attachment)
-      ? chipText(ctx, attachment)
-      : [isOwed(ctx, attachment) ? t("attached.owed") : null, attachmentLiveText(attachment)]
-          .filter(Boolean)
-          .join(" · ");
-  const words = [isUsable(ctx, attachment) ? "▶" : null, said].filter(Boolean).join(" ");
+  const named = ctx.cardLabels || !hasPicture(ctx, attachment);
+  const said = named
+    ? chipText(ctx, attachment)
+    : [isOwed(ctx, attachment) ? t("attached.owed") : null, attachmentLiveText(attachment)].filter(Boolean).join(" · ");
+  // With no label it is all the strip may say: it stays through a selection, as `needsWords` has it.
+  const marked = named ? isUsable(ctx, attachment) : ctx.marks?.usableAbilities.has(id);
+  const words = [marked ? "▶" : null, said].filter(Boolean).join(" ");
   const wordy = needsWords(ctx, attachment) && words !== "";
   const covered = wordy || attachment.tuckedCount > 0;
   const damage = attachmentChipDamageTag(attachment);

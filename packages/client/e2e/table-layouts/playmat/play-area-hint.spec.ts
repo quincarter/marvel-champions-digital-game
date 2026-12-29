@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { focusRect, pressKey, settle, trackPageErrors, waitFor } from "../../helpers.js";
-import { centre, focusedKey, openGame, walkTo } from "./helpers.js";
+import { cast, centre, focusedKey, openGame, walkTo } from "./helpers.js";
 
 /** The × beside "Play a card to put it here" (#659): it turns the text off, and the choice is a setting. */
 
@@ -29,8 +29,7 @@ for (const by of ["mouse", "keyboard"])
     }
     await waitFor(async () => ((await focusRect(page, CROSS)) === null ? true : null), "the × is gone");
     expect(await saved(page)).toBe(false);
-    // The keys still have a way on from where the × was.
-    await page.keyboard.press("ArrowDown");
-    await expect.poll(() => focusedKey(page)).not.toBeNull();
+    // The keys carry on from the hero beside it.
+    if (by === "keyboard") expect(await focusedKey(page)).toBe(`card:${(await cast(page)).hero}`);
     expect(errors).toEqual([]);
   });

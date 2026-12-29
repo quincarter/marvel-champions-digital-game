@@ -4190,7 +4190,7 @@ export const en = {
   "settings.tableDensity.tablet": "Tablet",
   "settings.cardLabels.title": "Labels on cards",
   "settings.cardLabels.detail":
-    "On every table but Classic, writes the name of an attached card along its edge, and your form and aspects (“Alter-ego · Aggression”) on your hero's card. When off, counters, damage and abilities you can use still show, a line about an attached card that stands apart from it still names it, and Inspect still says everything.",
+    "On every table but Classic, writes an attached card's name and how to remove it along its edge, and your form and aspects (“Alter-ego · Aggression”) on your hero's card. When off, counters, damage and abilities you can use still show, a line about an attached card that stands apart from it still names it, and Inspect still says everything.",
   "settings.playAreaOrder.title": "Play area order",
   "settings.playAreaOrder.detail":
     "How the cards in your play area are laid out. As played keeps the order they entered play. By type groups allies, supports, upgrades, then the rest; by aspect groups your hero's own cards, then each aspect, then Basic; by cost and by name sort them. Every order but As played puts copies of the same card side by side. The Sort button on your play area switches it too. Only the table changes, never the game.",
