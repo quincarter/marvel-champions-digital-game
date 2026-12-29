@@ -257,11 +257,12 @@ function drawEnemyGroup(ctx: BoardDrawContext, area: Rect, model: BoardModel, en
 function drawHostOut(ctx: BoardDrawContext, row: Rect, host: CharacterPanel): void {
   const places = hostOutPlaces(row, host.attachments.length);
   // The heading and its Close keep the row's whole width.
-  drawAttachedFan(ctx, places.attached, host, row, undefined, false, (chip) => {
+  const tileOf = (chip: CharacterPanel["attachments"][number]): GroupItem["tile"] => {
     const { panel, lead, losing } = attachmentPanel(chip, isOwed(ctx, chip));
     return (rowCtx, at) =>
       drawPictureTile(rowCtx, at, panel, { lead, ...(losing ? { losing } : {}), host: host.instanceId });
-  });
+  };
+  drawAttachedFan(ctx, places.attached, host, { over: row, tileOf });
   const item = minionItem(ctx, host, { bare: true });
   if (places.look === "whole") return drawLoneCard(ctx, item, places.host);
   const alone = { ...host, attachments: [] };

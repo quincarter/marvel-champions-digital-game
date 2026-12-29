@@ -3,6 +3,7 @@
  * tiles, the environments, and the room left for the minions, who lie there as a group (`view/villain-row.ts`).
  * `scenes/board/loose/enemies.ts` draws what this decides.
  */
+import { endingAt } from "./ends-at.js";
 import { ENVIRONMENT_MAX_WIDTH, ENVIRONMENT_MIN_WIDTH, environmentSlots } from "./environment-layout.js";
 import { CARD_ASPECT, type Rect } from "./layout.js";
 
@@ -43,7 +44,18 @@ export interface LooseEnemiesInput {
   readonly captionRoom?: number;
   /** The mat is turned round (`schemesMirrored`): the other villains stay on the active villain's side of the minions. */
   readonly mirrored?: boolean;
+  /** Turned round as well, and each block of cards against the right end of its room (`villainAtEnd`). */
+  readonly atEnd?: boolean;
 }
+
+/**
+ * Whether the villain's cards lie against the right end of their row: where he is a side of the table and his piles stand
+ * at that end, so that what is his lies by him.
+ */
+export const villainAtEnd = (
+  { enemies, encounter }: { readonly enemies: Rect | null; readonly encounter: Rect | null },
+  villainAside: boolean,
+): boolean => villainAside && !!enemies && !!encounter && encounter.x >= enemies.x + enemies.width;
 
 export interface LooseEnemiesLayout {
   /** The active villain's card, or null with no villain in play. */
@@ -280,7 +292,10 @@ function arrange(input: LooseEnemiesInput): { readonly layout: LooseEnemiesLayou
     const width = alone ? room.width : Math.min(asked, Math.round(room.width * (columns === 1 ? 0.34 : 0.5)));
     others = tileGrid({ ...room, width }, otherVillains, shape, alone ? 1.4 : TILE_LIMIT);
     const left = Math.max(0, room.width - width - GAP);
-    if (input.mirrored && !alone) {
+    if (input.atEnd) {
+      others = endingAt(others, room.x + room.width);
+      room = { ...room, width: left };
+    } else if (input.mirrored && !alone) {
       const dx = room.width - width;
       others = others.map((slot) => ({ ...slot, x: slot.x + dx }));
       room = { ...room, width: left };
@@ -303,8 +318,9 @@ function arrange(input: LooseEnemiesInput): { readonly layout: LooseEnemiesLayou
     const stacked = laidOut(true);
     if (!stacked.scroll) chosen = stacked;
   }
+  const slots = input.atEnd ? endingAt(chosen.envSlots, room.x + room.width) : chosen.envSlots;
   return {
-    layout: { villain, others, environments: chosen.envSlots, minionArea: chosen.room },
+    layout: { villain, others, environments: slots, minionArea: chosen.room },
     packed: { slots: chosen.slots, tiles: chosen.tiles },
   };
 }

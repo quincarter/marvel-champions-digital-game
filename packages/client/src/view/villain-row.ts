@@ -14,6 +14,7 @@ import {
   schemesPlaces,
   type GroupLie,
 } from "./card-group.js";
+import { endingAt } from "./ends-at.js";
 import { CARD_ASPECT, type Rect } from "./layout.js";
 import { looseEnemiesLayout, type LooseEnemiesInput } from "./loose-enemies.js";
 import { minionRects, type MinionLayout } from "./minion-layout.js";
@@ -59,10 +60,17 @@ export interface FoldedAside {
   readonly rest: Rect;
 }
 
-/** What is attached to him folded at the row's head, his environments folded at its end, one over another. */
+/**
+ * What is attached to him folded at the row's head, his environments folded at its end, one over another. `atEnd`: both
+ * at the right end, what is attached outermost.
+ */
 export function foldedAside(
   area: Rect,
-  { attached, environments }: { readonly attached: boolean; readonly environments: number },
+  {
+    attached,
+    environments,
+    atEnd = false,
+  }: { readonly attached: boolean; readonly environments: number; readonly atEnd?: boolean },
 ): FoldedAside {
   const head = widthOf(FOLD_ATTACHED, area.width);
   const card = widthOf(FOLD_CARD, area.width);
@@ -72,16 +80,20 @@ export function foldedAside(
   const columns = Math.ceil(environments / rows);
   const taken = columns * (card + GROUP_GAP);
   const height = Math.floor((area.height - GROUP_GAP * (rows - 1)) / rows);
-  const left = area.x + area.width - taken + GROUP_GAP;
+  const right = area.x + area.width;
+  const left = right - taken + GROUP_GAP;
+  const tiles = Array.from({ length: environments }, (_unused, index) => ({
+    x: left + Math.floor(index / rows) * (card + GROUP_GAP),
+    y: area.y + (index % rows) * (height + GROUP_GAP),
+    width: card,
+    height,
+  }));
+  const rest = { ...area, x, width: Math.max(0, right - taken - x) };
+  if (!atEnd) return { attached: stack, environments: tiles, rest };
   return {
-    attached: stack,
-    environments: Array.from({ length: environments }, (_unused, index) => ({
-      x: left + Math.floor(index / rows) * (card + GROUP_GAP),
-      y: area.y + (index % rows) * (height + GROUP_GAP),
-      width: card,
-      height,
-    })),
-    rest: { ...area, x, width: Math.max(0, area.x + area.width - taken - x) },
+    attached: stack && { ...stack, x: right - head },
+    environments: endingAt(tiles, right - (x - area.x)),
+    rest: { ...rest, x: area.x },
   };
 }
 
@@ -105,6 +117,12 @@ export interface AttachedBlock {
   readonly cards: readonly Rect[];
   /** What is left for everyone else. */
   readonly rest: Rect;
+}
+
+/** The same block at the right end of `rect`, with the rest on its other side or still under it. */
+function blockAtEnd({ caption, cards, rest }: AttachedBlock, rect: Rect): AttachedBlock {
+  const right = rect.x + rect.width;
+  return { caption: endingAt([caption], right)[0]!, cards: endingAt(cards, right), rest: { ...rest, x: rect.x } };
 }
 
 /** The attached cards in `room` at the head of `rect`: beside the rest, or over it. */
@@ -157,17 +175,18 @@ export type AttachedBeside = Omit<LooseEnemiesInput, "villain" | "hasVillain"> &
  * What is attached to a villain drawn as a side of the table, as cards at the head of `others.rect`. They lap
  * each other and shrink before they cost the minions their cards, but not past what can be read, and are otherwise about
  * the minions' own size. With nothing else there they may take all of it. `drawnIn`: the row as it is this moment, on its
- * way to `others.rect`, which alone decides how the cards lie.
+ * way to `others.rect`, which alone decides how the cards lie. With `others.atEnd` they lie at the row's right end.
  */
 export function attachedBlock(count: number, others: AttachedBeside, drawnIn?: Rect): AttachedBlock | null {
   if (count <= 0) return null;
   const { minionChoice = "auto", ...beside } = others;
   const { rect, minions } = beside;
+  const placed = (block: AttachedBlock): AttachedBlock => (beside.atEnd ? blockAtEnd(block, drawnIn ?? rect) : block);
   if (minions + beside.environments + beside.otherVillains === 0) {
     const at = drawnIn ?? rect;
     const height = (at.height - ATTACHED_CAPTION) * HEIGHT_SHARES[0]!;
     const row = blockIn(at, count, true, { width: at.width, height });
-    return { ...row, caption: { ...row.caption, width: at.width } };
+    return placed({ ...row, caption: { ...row.caption, width: at.width } });
   }
   const choices = arrangements(rect, count);
   const widthOf = (block: AttachedBlock): number => block.cards[0]!.width;
@@ -182,7 +201,7 @@ export function attachedBlock(count: number, others: AttachedBeside, drawnIn?: R
     return standing * 10_000 + Math.min(widthOf(block), minion) + widthOf(block) / 1000;
   });
   const best = worth.indexOf(Math.max(...worth));
-  return (drawnIn ? arrangements(drawnIn, count) : choices)[best]!;
+  return placed((drawnIn ? arrangements(drawnIn, count) : choices)[best]!);
 }
 
 export interface VillainRowShape {
@@ -202,6 +221,7 @@ export function villainRow(
   { zone, attached, out, foldsForSchemes, block, minionChoice }: VillainRowShape,
   input: Omit<LooseEnemiesInput, "rect">,
 ) {
+  const { atEnd = false } = input;
   const sized =
     block !== undefined
       ? block
@@ -211,15 +231,24 @@ export function villainRow(
           minions: input.minions,
           environments: input.environments,
           ...(minionChoice ? { minionChoice } : {}),
+          atEnd,
         });
-  const theirs = attached > 0 && out === "attached" ? { ...zone, width: Math.round(zone.width * ATTACHED_OUT) } : null;
+  const outWidth = Math.round(zone.width * ATTACHED_OUT);
+  const theirs =
+    attached > 0 && out === "attached"
+      ? { ...zone, x: atEnd ? zone.x + zone.width - outWidth : zone.x, width: outWidth }
+      : null;
   const folds =
     input.minions > 0 &&
     (attached > 0 || input.environments > 0) &&
     (out === "enemies" || (out === "schemes" && foldsForSchemes === true));
-  const folded = folds ? foldedAside(zone, { attached: attached > 0, environments: input.environments }) : null;
+  const folded = folds ? foldedAside(zone, { attached: attached > 0, environments: input.environments, atEnd }) : null;
   const rect = theirs
-    ? { ...zone, x: theirs.x + theirs.width + ATTACHED_GAP, width: zone.width - theirs.width - ATTACHED_GAP }
+    ? {
+        ...zone,
+        x: atEnd ? zone.x : theirs.x + theirs.width + ATTACHED_GAP,
+        width: zone.width - theirs.width - ATTACHED_GAP,
+      }
     : (folded?.rest ?? sized?.rest ?? zone);
   const { standard, ...own } = input;
   const layout = looseEnemiesLayout({

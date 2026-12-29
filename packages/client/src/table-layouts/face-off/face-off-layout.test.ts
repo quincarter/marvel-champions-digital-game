@@ -16,7 +16,7 @@ import {
   type LayoutOptions,
   type Rect,
 } from "../../view/layout.js";
-import { looseEnemiesLayout } from "../../view/loose-enemies.js";
+import { looseEnemiesLayout, villainAtEnd } from "../../view/loose-enemies.js";
 import { minionsLie } from "../../view/villain-row.js";
 import { VILLAIN_SHORT_TABLE_DOCK } from "../../view/loose-villain-panel-layout.js";
 import { LOOSE_PLAY_FLOOR } from "../../view/loose-play-area.js";
@@ -210,6 +210,38 @@ describe.each(Object.entries(SCREENS))("on a %s", (_screen, viewport) => {
           expect(rect.y + rect.height).toBeLessThanOrEqual(zone.y + zone.height + 1);
       }
     }
+  });
+});
+
+describe("the villain's cards", () => {
+  const atEnd = (viewport: Rect, options: LayoutOptions) => villainAtEnd(boardLayout(viewport, options).zones, true);
+
+  it.each([
+    ["desktop", SCREENS.desktop],
+    ["small laptop", SCREENS["small laptop"]],
+    ["sideways tablet", SCREENS["sideways tablet"]],
+    ["small sideways tablet", SCREENS["small sideways tablet"]],
+    ["ultrawide", screen(3440, 1440)],
+    ["television in couch mode", screen(1097, 617)],
+  ])("lie against his side with his piles outermost, over your row the other way round: %s", (_name, viewport) => {
+    for (const options of [
+      { playerCount: 1 },
+      { playerCount: 4, cardScale: 1.5 },
+      { playerCount: 1, villainDock: villainDockWidthFor(viewport.width) },
+    ]) {
+      const { zones, sides } = boardLayout(viewport, options);
+      const { encounter, enemies, playArea, myPiles } = zones;
+      expect(atEnd(viewport, options)).toBe(true);
+      expect(encounter!.x).toBeGreaterThan(enemies!.x + enemies!.width);
+      expect(encounter!.x + encounter!.width).toBeLessThanOrEqual(sides!.villain.rect.x);
+      expect([encounter!.x, encounter!.width]).toEqual([myPiles!.x, myPiles!.width]);
+      expect([enemies!.x, enemies!.width]).toEqual([playArea!.x, playArea!.width]);
+    }
+  });
+
+  it("keep their place on an upright tablet and on a phone", () => {
+    for (const viewport of [SCREENS["upright tablet"], screen(412, 924), screen(924, 412), screen(960, 540)])
+      expect(atEnd(viewport, { playerCount: 1 })).toBe(false);
   });
 });
 
