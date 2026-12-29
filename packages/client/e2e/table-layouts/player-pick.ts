@@ -665,7 +665,9 @@ function heldSeatAt(layout: Layout, size: Size, dockTable: boolean) {
     await waitFor(() => stop(page, "option:p2"), "the hero cards");
     await ready(page);
     if (!dockTable) expect(await hasText(page, "SKIP"), "the phase stepped off").toBe(false);
-    // And given back.
+    if (dockTable) expect(await hasText(page, "HIDE"), "the panel offers no hide over the pick").toBe(false);
+    // And given back during a look past the question.
+    await clickText(page, "PEEK", { until: async () => (await stop(page, "peek-back")) !== null });
     await seatsOf(false);
     await waitFor(() => page.evaluate(() => !window.__mcGame!.scene.isActive("ChoiceOverlay")), "the question gone");
     await ready(page);

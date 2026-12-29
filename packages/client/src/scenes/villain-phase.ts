@@ -2799,6 +2799,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // A phase with the whole screen ("Show the table beside it" off) steps off for the pick itself too: the cards come
     // from the table and go home to it. Not before the sheet may be on top: the phase has its steps to show first.
     this.#drawnForPick = this.#picksPlayersOnTheTable();
+    // A look past the pick ends when the seat is given back: the banner it came back by went with the question.
+    if (!this.#drawnForPick) this.#pickAside = null;
     const coversPick =
       kind === "full" &&
       (this.#pickFlying || (this.#drawnForPick && !this.#placement().recapOnTop && this.#spotlight === null));
