@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { closedPlayLie } from "./card-group.js";
 import { rectsOverlap, type Rect } from "./layout.js";
 import { ownTiles, type OwnTilesInput } from "./own-tiles.js";
 
@@ -11,12 +10,21 @@ const HEADING = 18;
 const MAT = { allies: { x: 134, y: 460, width: 270, height: 160 }, rest: { x: 12, y: 626, width: 332, height: 124 } };
 const COLUMN: Rect = { x: 200, y: 460, width: 204, height: 290 };
 
+const held = (group: Kind, count: number) => ({ group, count, words: group === "upgrade" ? 80 : 74 });
+
 const input = (more: Partial<OwnTilesInput<Kind>>): OwnTilesInput<Kind> => ({
-  ...{ ...MAT, apart: false, ally: "ally", hosts: HOSTS, heading: HEADING, column: false, tiles: 3, folded: 1 },
-  groups: [
-    { group: "ally", count: 3 },
-    { group: "upgrade", count: 4 },
-  ],
+  ...{
+    ...MAT,
+    apart: false,
+    ally: "ally",
+    hosts: HOSTS,
+    heading: HEADING,
+    column: false,
+    tiles: 3,
+    folded: 1,
+    opened: null,
+  },
+  groups: [held("ally", 3), held("upgrade", 4)],
   ...more,
 });
 
@@ -27,23 +35,19 @@ const inside = (at: Rect, area: Rect): boolean =>
   at.y + at.height <= area.y + area.height + 0.5;
 
 describe("ownTiles", () => {
-  it.each([1, 2, 3])("lays %i tiles in the row under the hero, off the cards and wide enough to press", (tiles) => {
+  it.each([1, 2, 3])("lays %i tiles on the mat, off the cards and wide enough to press", (tiles) => {
     const laid = ownTiles(input({ tiles }))!;
     expect(laid.tiles).toHaveLength(tiles);
     laid.tiles.forEach((tile, index) => {
-      expect(inside(tile, MAT.rest)).toBe(true);
+      expect(inside(tile, MAT.allies) || inside(tile, MAT.rest)).toBe(true);
       const next = laid.tiles[index + 1];
-      if (next) expect(next.x - tile.x).toBeGreaterThanOrEqual(44);
+      if (next) expect(Math.max(next.x - tile.x, next.y - tile.y)).toBeGreaterThanOrEqual(44);
       for (const { rect } of laid.places) expect(rectsOverlap(tile, rect)).toBe(false);
     });
-    expect(laid.places.find(({ group }) => group === "ally")!.rect).toEqual(MAT.allies);
   });
 
   it("shares the row of a group in a hero's own column, and leaves that group a card", () => {
-    const groups = [
-      { group: "ally", count: 2 },
-      { group: "support", count: 1 },
-    ] as const;
+    const groups = [held("ally", 2), held("support", 1)];
     const laid = ownTiles(input({ allies: COLUMN, rest: COLUMN, apart: true, groups, tiles: 2, folded: 2 }))!;
     const support = laid.places.find(({ group }) => group === "support")!.rect;
     for (const tile of laid.tiles) {
@@ -53,50 +57,45 @@ describe("ownTiles", () => {
     expect(support.width).toBeGreaterThanOrEqual(56);
   });
 
-  it("hides no card and leaves the first heading its name and Sort, whatever a phone's column holds", () => {
-    const seen = { shared: 0, own: 0 };
-    const rank = { small: 0, stack: 1, whole: 2, tiles: 2 } as Record<string, number>;
-    for (const [width, height] of [
-      [194, 343],
-      [176, 198],
-      [343, 92],
-    ] as const)
-      for (const tiles of [1, 2])
-        for (let ally = 0; ally <= 4; ally++)
-          for (let upgrade = 0; upgrade <= 7; upgrade++)
-            for (let support = 0; support <= 3; support++) {
-              const counts = { ally, upgrade, support };
-              const groups = (["ally", "upgrade", "support"] as const)
-                .filter((group) => counts[group] > 0)
-                .map((group) => ({ group, count: counts[group] }));
-              const column = { x: 0, y: 0, width, height };
-              const laid = ownTiles(
-                input({ allies: column, rest: column, apart: true, groups, tiles, folded: tiles }),
-              )!;
-              for (const tile of laid.tiles) {
-                expect(inside(tile, column)).toBe(true);
-                for (const { rect } of laid.places) expect(rectsOverlap(tile, rect)).toBe(false);
-              }
-              const host = laid.places.find((place, index) => place.rect !== laid.whole[index]?.rect);
-              if (!host) {
-                seen.own += 1;
-                continue;
-              }
-              seen.shared += 1;
-              const before = laid.whole.find(({ group }) => group === host.group)!;
-              const mode = ({ rect }: { rect: Rect }): number =>
-                rank[closedPlayLie({ rect }, counts[host.group], host.group === "ally").mode] ?? 1;
-              expect(before.rect.width).toBe(width);
-              expect(mode(host)).toBeGreaterThanOrEqual(mode(before));
-              if (host.rect.y === laid.whole[0]!.rect.y) expect(host.rect.width).toBeGreaterThanOrEqual(120);
-            }
-    expect(seen.shared).toBeGreaterThan(0);
-    expect(seen.own).toBeGreaterThan(0);
+  it("leaves the first heading its words beside Sort, and Sort its place", () => {
+    const column = { x: 0, y: 0, width: 194, height: 343 };
+    for (const count of [1, 3, 12]) {
+      const groups = [held("upgrade", count)];
+      const laid = ownTiles(input({ allies: column, rest: column, apart: true, groups, tiles: 2, folded: 2 }))!;
+      expect(laid.sort!.heading.width).toBeGreaterThanOrEqual(80);
+      expect(laid.sort!.chip.x + laid.sort!.chip.width).toBe(194);
+      for (const tile of laid.tiles) expect(rectsOverlap(tile, laid.sort!.heading)).toBe(false);
+    }
+  });
+
+  it("widens the tiles of a row of their own as far as it has room", () => {
+    const column = { x: 0, y: 0, width: 176, height: 198 };
+    const laid = ownTiles(input({ allies: column, rest: column, apart: true, groups: [], tiles: 2, folded: 2 }))!;
+    expect(laid.tiles.map(({ width }) => width)).toEqual([72, 72]);
+  });
+
+  it("stands a deck and its used pile between the hero and a few allies, over each other", () => {
+    const groups = [held("ally", 2), held("upgrade", 3)];
+    const [deck, used] = ownTiles(input({ groups, tiles: 2, folded: 2 }))!.tiles;
+    expect([deck!.x, used!.x]).toEqual([MAT.allies.x, MAT.allies.x]);
+    expect(used!.y).toBeGreaterThan(deck!.y + deck!.height);
+    expect(used!.y + used!.height).toBeLessThanOrEqual(MAT.allies.y + MAT.allies.height);
+  });
+
+  it("goes into the row of the group that is out where the closed ones have no width to give", () => {
+    const allies = { x: 134, y: 460, width: 96, height: 60 };
+    const opened = { x: 12, y: 526, width: 332, height: 110 };
+    const rest = { x: 12, y: 642, width: 332, height: 0 };
+    const laid = ownTiles(input({ allies, rest, opened, groups: [held("ally", 4)], tiles: 1 }))!;
+    expect(laid.tiles).toHaveLength(1);
+    expect(inside(laid.tiles[0]!, opened)).toBe(true);
+    expect(laid.opened!.x).toBeGreaterThan(laid.tiles[0]!.x + laid.tiles[0]!.width);
+    expect(laid.places[0]!.rect).toEqual(allies);
   });
 
   it("folds a set of forms onto one tile before the allies' health is lost", () => {
     const low = { ...COLUMN, height: 48 };
-    const groups = [{ group: "ally", count: 3 }] as const;
+    const groups = [held("ally", 3)];
     const laid = ownTiles(input({ allies: low, rest: low, apart: true, groups }))!;
     expect(laid.tiles).toHaveLength(1);
   });

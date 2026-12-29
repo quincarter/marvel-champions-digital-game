@@ -105,7 +105,11 @@ describe.each([...SCREENS, ["iPhone", 390, 844]] as const)(
             for (const own of [NO_DECKS, SECOND_DECK, FORM_CARDS]) {
               // The narrower phones have the width for three beside their own decks, as many as the rules let a player control.
               for (const count of rects.apart && own !== NO_DECKS && width < 412 ? [2, 3] : [2, 3, 4]) {
-                const closed = KINDS.filter((kind) => kind !== group).map((kind) => ({ group: kind, count }));
+                const closed = KINDS.filter((kind) => kind !== group).map((kind) => ({
+                  group: kind,
+                  count,
+                  words: 90,
+                }));
                 const column = layout.formFactor === "tabletPortrait";
                 const heading = GROUP_HEADING;
                 const input = {
@@ -116,9 +120,12 @@ describe.each([...SCREENS, ["iPhone", 390, 844]] as const)(
                   hosts: KINDS,
                   heading,
                   column,
+                  opened: group === "support" || group === "upgrade" ? layout.opened.rect : null,
                 };
                 const { places } =
-                  ownTiles(input) ?? smallPlayLie(rects.allies, rects.rest, closed, "ally", GROUP_HEADING);
+                  own === NO_DECKS
+                    ? smallPlayLie(rects.allies, rects.rest, closed, "ally", GROUP_HEADING)
+                    : ownTiles(input)!;
                 const { rect } = places.find((each) => each.group === "ally")!;
                 expect
                   .soft(

@@ -16,6 +16,7 @@ import {
   type GearPlace,
 } from "../../../../view/card-group.js";
 import { dealtPileParts } from "../../../../view/dealt-pile.js";
+import { withoutForms } from "../../../../view/hero-side-cards.js";
 import { foldedOwnCards, ownCards } from "../../../../view/own-cards.js";
 import { ownTiles } from "../../../../view/own-tiles.js";
 import { CARD_ASPECT, type Rect } from "../../../../view/layout.js";
@@ -43,7 +44,8 @@ export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: Board
   const seat = model.perspectiveId;
   // What the player put on the identity lies with the cards in play.
   const inRow = new Set(model.myPlayArea.map((panel) => panel.instanceId));
-  const panel: CharacterPanel = { ...me, attachments: me.attachments.filter((one) => !inRow.has(one.instanceId)) };
+  const own = withoutForms(model);
+  const panel: CharacterPanel = { ...own, attachments: own.attachments.filter((one) => !inRow.has(one.instanceId)) };
   const token: Rect = { x: rect.x + rect.width - TOKEN + 6, y: rect.y - 6, width: TOKEN, height: TOKEN };
   const dealt = model.myDealt.length > 0 ? (dealtPileParts(rect, "card")?.rect ?? null) : null;
   const rings = ctx.teamUpRings;
@@ -83,6 +85,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   const closed = PLAY_GROUPS.filter((kind) => kind !== opened && groups.get(kind)!.length > 0).map((group) => ({
     group,
     count: groups.get(group)!.length,
+    words: HEADING_WORDS[group],
   }));
   const { allies, rest, apart } = smallPlayRects(rect, me, myPiles, ctx.opened?.rect ?? null);
   const own = ownCards(model);
@@ -90,7 +93,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   const column = ctx.formFactor === "tabletPortrait";
   const beside = ownTiles({
     ...{ allies, rest, apart, groups: closed, ally: "ally", hosts: OWN_HOSTS, heading: HEADING, column },
-    ...{ tiles: own.length, folded: folded.length },
+    ...{ tiles: own.length, folded: folded.length, opened: opened ? ctx.opened!.rect : null },
   });
   if (beside) {
     const cards = beside.tiles.length === own.length ? own : folded;
@@ -124,16 +127,11 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
       },
     );
   };
-  if (opened) draw({ group: opened, rect: ctx.opened!.rect });
+  if (opened) draw({ group: opened, rect: beside?.opened ?? ctx.opened!.rect });
   if (model.myPlayArea.length === 0) return drawEmpty(ctx, beside?.room ?? rest);
   const { places, headings } = beside ?? smallPlayLie(allies, rest, closed, "ally", HEADING);
-  // Sort goes by the row as it lies without those tiles, which take of its left end alone.
-  const row = beside?.whole ?? places;
-  const sort = model.myPlayArea.length > 1 && row.length > 0 ? sortPlace(row) : null;
-  for (const place of places) {
-    const end = sort?.group === place.group ? sort.heading.x + sort.heading.width : null;
-    draw(place, end === null ? undefined : { ...sort!.heading, x: place.rect.x, width: end - place.rect.x });
-  }
+  const sort = model.myPlayArea.length > 1 ? (beside ? beside.sort : sortPlace(places)) : null;
+  for (const place of places) draw(place, sort?.group === place.group ? sort.heading : undefined);
   // Held sideways, the row under your hero leaves no height for the groups under it: their headings stay.
   for (const { group, rect: area } of headings) {
     const panels = groups.get(group)!;
@@ -163,6 +161,8 @@ function drawSort(ctx: BoardDrawContext, at: Rect): void {
 
 /** Narrower than this, a heading with no cards under it says its count alone. */
 const HEADING_NARROW = 70;
+/** How wide a group's heading is with these words and its mark, in the longer of the two languages. */
+const HEADING_WORDS = { ally: 74, support: 74, upgrade: 80, campaign: 102, other: 90 } as const;
 const GROUP_COUNTS = {
   ally: "board.group.allies",
   support: "board.group.supports",
