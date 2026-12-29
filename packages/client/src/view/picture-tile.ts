@@ -7,8 +7,16 @@
 import type { Rect } from "./layout.js";
 import { chipWidth, type StatWords } from "./stat-chip.js";
 
+/** A count toward a limit as places for cards, the `filled` ones taken. */
+export interface PlateSlots {
+  readonly filled: number;
+  readonly of: number;
+}
+
 export interface TilePlate {
   readonly words: string;
+  /** Drawn in place of the words. */
+  readonly slots?: PlateSlots;
   /** Said instead where the words have no room: a status's initial. */
   readonly short?: string;
   /** What it says a player has to see before the rest: a lower number gets its room first. */
@@ -99,6 +107,25 @@ const CAPITAL = 0.9;
 
 export const plateWidth = (words: string): number =>
   Math.ceil(words.length * PLATE_CHAR + (words.match(/\p{Lu}(?=\p{Lu})/gu)?.length ?? 0) * CAPITAL) + 8;
+
+/** One place on a plate of `PlateSlots`: a card lying sideways. */
+const SLOT = { width: 12, height: 8, gap: 2 } as const;
+const SLOTS_EDGE = 4;
+
+const slotsWidth = ({ of }: PlateSlots): number => of * (SLOT.width + SLOT.gap) - SLOT.gap + SLOTS_EDGE * 2;
+
+/** The places on their plate at `at`, narrower where the plate is. */
+export function slotRects(at: Rect, { of }: PlateSlots): readonly Rect[] {
+  const width = Math.min(SLOT.width, (at.width - SLOTS_EDGE * 2 - SLOT.gap * (of - 1)) / of);
+  const left = at.x + (at.width - of * (width + SLOT.gap) + SLOT.gap) / 2;
+  const y = at.y + (at.height - SLOT.height) / 2;
+  return Array.from({ length: of }, (_unused, index) => ({
+    x: left + index * (width + SLOT.gap),
+    y,
+    width,
+    height: SLOT.height,
+  }));
+}
 
 /** The stats side by side, else one under another, else their numbers alone. */
 function placeStats(
@@ -363,7 +390,8 @@ function planWith(
     else bar = left;
     return { x: left.x + left.width + GAP, y: line.y, width, height: Math.min(MORE.height, line.height) };
   };
-  const wordsOf = ({ words, short: brief }: TilePlate): string => (short ? (brief ?? words) : words);
+  const widthOf = ({ words, short: brief, slots }: TilePlate): number =>
+    slots ? slotsWidth(slots) : plateWidth(short ? (brief ?? words) : words);
 
   const plates: (Rect | null)[] = input.plates.map(() => null);
   const placed: number[] = [];
@@ -372,7 +400,7 @@ function planWith(
     for (const index of order.sort((a, b) => input.plates[a]!.rank - input.plates[b]!.rank)) {
       // A hero's lesser words go as low as they can and never over the face: the rest are counted.
       const fromFoot = hero && input.plates[index]!.rank > MUST_SAY;
-      const width = Math.min(area.width, plateWidth(wordsOf(input.plates[index]!)));
+      const width = Math.min(area.width, widthOf(input.plates[index]!));
       const at =
         free(fromFoot ? underFace : area, width, PLATE_HEIGHT, taken, fromFoot) ??
         // A sign ("▶") is small enough to stand beside the face.
@@ -386,7 +414,7 @@ function planWith(
   placePlates((rank) => rank <= MUST_SAY);
   if (short)
     input.plates.forEach((plate, index) => {
-      if (plate.rank <= MUST_SAY) plates[index] ??= offLine(Math.min(area.width / 2, plateWidth(wordsOf(plate))));
+      if (plate.rank <= MUST_SAY) plates[index] ??= offLine(Math.min(area.width / 2, widthOf(plate)));
     });
 
   const counters: Rect[] = [];

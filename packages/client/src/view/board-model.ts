@@ -580,6 +580,8 @@ export interface SchemePanel {
   readonly tucked: readonly TuckedCardView[];
   /** "Defeated allies, facedown: 2" over the row of backs; null with nothing under the scheme. */
   readonly tuckedLabel: string | null;
+  /** How many cards under it lose the game, by its own text; absent without such a count, or with no card there yet. */
+  readonly tuckedLimit?: number;
   /**
    * A main scheme with cards under it: "Target 7, 2 facedown under it". The 7 is the engine's computed target (the
    * printed target and what lowers it are not both exposed, so the arithmetic is never shown); null otherwise.
@@ -2175,7 +2177,7 @@ function schemeTuckFields(
   id: InstanceId,
   deps: EngineDeps,
   target: number | null,
-): Pick<SchemePanel, "tucked" | "tuckedLabel" | "targetNote"> {
+): Pick<SchemePanel, "tucked" | "tuckedLabel" | "tuckedLimit" | "targetNote"> {
   const tucked = tuckedCardsUnder(state, id);
   if (tucked.length === 0) return { tucked, tuckedLabel: null, targetNote: null };
   const facedown = tucked.filter((card) => !card.faceup).length;
@@ -2189,7 +2191,12 @@ function schemeTuckFields(
     (facedown === tucked.length && allAllies
       ? `Defeated allies, facedown: ${facedown}`
       : `Under this scheme: ${tucked.length}${facedown > 0 ? `, ${facedown} facedown` : ""}`) + loseAt;
-  return { tucked, tuckedLabel, targetNote: target === null ? null : `Target ${target}, ${tucked.length} under it` };
+  return {
+    tucked,
+    tuckedLabel,
+    ...(loss ? { tuckedLimit: loss.threshold } : {}),
+    targetNote: target === null ? null : `Target ${target}, ${tucked.length} under it`,
+  };
 }
 
 /**

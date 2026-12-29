@@ -1,6 +1,7 @@
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { describe, expect, it } from "vitest";
 import type { AttachmentChip, CharacterPanel, SchemePanel } from "./board-model.js";
+import { slotRects } from "./picture-tile.js";
 import { schemePlates } from "./scheme-plates.js";
 import { attachmentPanel, environmentPanel } from "./tile-panels.js";
 import { tilePlates, type PlateFacts, type TonedPlate } from "./tile-plates.js";
@@ -136,6 +137,28 @@ describe("the plates of a scheme too small for lines of words", () => {
     };
     const [plate] = schemePlates(scheme({ areaNotes: [note] } as never), { usable: false, marks: [] });
     expect(plate).toMatchObject({ words: "4/5 The Collection", short: "4/5", area: "collection", tone: "danger" });
+  });
+
+  it("shows the cards under it as places where so many lose the game, else counts them", () => {
+    const under = (over: Partial<SchemePanel>) => schemePlates(scheme(over), { usable: false, marks: [] });
+    const [places] = under({ tuckedCount: 2, tuckedLimit: 4 });
+    expect(places).toMatchObject({ slots: { filled: 2, of: 4 }, tucked: true });
+    const [counted] = under({ tuckedCount: 2 });
+    expect(counted!.slots).toBeUndefined();
+    expect(counted!.words).toMatch(/2/);
+    expect(places!.rank).toBeLessThan(counted!.rank);
+    expect(under({ tuckedCount: 2, tuckedLimit: 12 })[0]!.slots).toBeUndefined();
+  });
+
+  it("keeps every place on its plate, however narrow", () => {
+    for (const width of [62, 40]) {
+      const at = { x: 10, y: 5, width, height: 14 };
+      const places = slotRects(at, { filled: 1, of: 4 });
+      expect(places).toHaveLength(4);
+      expect(places[0]!.x).toBeGreaterThan(at.x);
+      expect(places[3]!.x + places[3]!.width).toBeLessThan(at.x + width);
+      expect(places[1]!.x).toBeGreaterThan(places[0]!.x + places[0]!.width);
+    }
   });
 
   it("says its acceleration tokens and the ability the other form could use", () => {

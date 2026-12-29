@@ -47,7 +47,7 @@ import { drawDangerPlate } from "./danger-plate.js";
 import { comingThreat } from "../../../view/scheme-danger.js";
 import { schemePlates } from "../../../view/scheme-plates.js";
 import { attachedPlates, drawAttached, tapAttached } from "./tiles/attached.js";
-import { drawTileCounter, drawTileName, drawTilePlate, shadeUnderName } from "./tiles/tile-parts.js";
+import { drawPlateSlots, drawTileCounter, drawTileName, drawTilePlate, shadeUnderName } from "./tiles/tile-parts.js";
 
 /** A tile at least this wide and high has room for the lines a row's tile says in words. */
 const WORDS = { width: 150, height: 90 } as const;
@@ -468,7 +468,9 @@ function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel)
   if (plan.bar) drawThreatBarIn(ctx, plan.bar, scheme, dim, "outline", TILE_BAR_EDGE);
   plates.forEach((plate, index) => {
     const at = plan.plates[index];
-    if (at) drawTilePlate(scene, at, plan.shortened ? (plate.short ?? plate.words) : plate.words, plate.tone, dim);
+    if (!at) return;
+    if (plate.slots) drawPlateSlots(scene, at, plate.slots, dim);
+    else drawTilePlate(scene, at, plan.shortened ? (plate.short ?? plate.words) : plate.words, plate.tone, dim);
   });
   if (plan.morePlates) drawTilePlate(scene, plan.morePlates.rect, `+${plan.morePlates.count}`, "note", dim);
   plan.counters.forEach((at, index) => drawTileCounter(scene, at, scheme.counters[index]!.count, dim));

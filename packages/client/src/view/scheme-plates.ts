@@ -6,6 +6,9 @@ import { schemeTokenStrips } from "./scheme-token-strips.js";
 import type { TonedPlate } from "./tile-plates.js";
 import { t } from "../i18n/translate.js";
 
+/** The most places a plate draws for the cards under a scheme; a larger limit is said in words. */
+const MOST_SLOTS = 6;
+
 const perRoundWords = (total: number): string =>
   t("board.subtitle.perRound", { amount: total < 0 ? `−${-total}` : `+${total}` });
 
@@ -44,8 +47,16 @@ export function schemePlates(
   for (const token of schemeTokenStrips(scheme))
     if (token.kind === "acceleration") plates.push({ words: token.text, rank: 4, tone: "danger" });
   if (scheme.areaLabel) plates.push({ words: scheme.areaLabel, rank: 4, tone: "note" });
-  if (scheme.tuckedCount > 0)
-    plates.push({ words: t("board.under", { count: scheme.tuckedCount }), rank: 5, tone: "note", tucked: true });
+  const { tuckedCount, tuckedLimit } = scheme;
+  if (tuckedCount > 0) {
+    const under = { words: t("board.under", { count: tuckedCount }), tone: "note", tucked: true } as const;
+    // A count that loses the game is seen before the rest.
+    plates.push(
+      tuckedLimit === undefined || tuckedLimit > MOST_SLOTS
+        ? { ...under, rank: 5 }
+        : { ...under, rank: 2, slots: { filled: Math.min(tuckedCount, tuckedLimit), of: tuckedLimit } },
+    );
+  }
   if (scheme.tuckedCount > 0 && scheme.targetNote) plates.push({ words: scheme.targetNote, rank: 5, tone: "note" });
   if (facts.locked) plates.push({ words: facts.locked, rank: 6, tone: "note" });
   return plates;
