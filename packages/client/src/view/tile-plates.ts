@@ -13,11 +13,13 @@ import {
   tuckedLine,
   type CharacterPanel,
   type PipStatus,
+  type VillainPanel,
 } from "./board-model.js";
 import { retaliateBadge } from "./combat-badges.js";
 import { engagedChipRows } from "./engaged-chips.js";
 import type { CardMark } from "./loose-marks.js";
 import { plateWidth, TILE_INSET, USABLE_RANK, type TilePlate } from "./picture-tile.js";
+import { sideTagOf } from "./side-panel-layout.js";
 
 export type PlateTone = "ability" | "danger" | "good" | "note" | "keyword" | "icons" | PipStatus;
 
@@ -61,6 +63,22 @@ const keywordWords = (panel: CharacterPanel): readonly string[] => {
     })
     .map((word) => word.charAt(0).toLocaleUpperCase() + word.slice(1));
 };
+
+/** What a villain among several leads with: whose turn it is to act, his place in the order, his area and his stage. */
+export function villainLead({
+  active,
+  activationOrder,
+  areaLabel,
+  panel,
+}: VillainPanel): NonNullable<PlateFacts["lead"]> {
+  const stage = sideTagOf(panel.subtitle, "villain");
+  return [
+    ...(active ? [{ words: t("board.chip.active"), tone: "good" as const }] : []),
+    ...(activationOrder !== null ? [{ words: t("board.chip.order", { order: activationOrder }) }] : []),
+    ...(areaLabel ? [{ words: areaLabel.toUpperCase() }] : []),
+    ...(stage ? [{ words: stage, rank: 4 }] : []),
+  ];
+}
 
 export function tilePlates(panel: CharacterPanel, facts: PlateFacts): readonly TonedPlate[] {
   const plates: TonedPlate[] = [];
