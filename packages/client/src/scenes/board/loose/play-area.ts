@@ -1,7 +1,8 @@
 /**
  * The player's cards in play, lying bare (`view/loose-play-area.ts` places them): each group behind its own heading,
- * with the hero's form cards and second decks in a column at the left end, beside the hero. Sorts, targets and takes focus as the panel
- * table's play area does (`../zones.ts#drawPlayArea`). Too many to lie whole, they are groups that fan out (`card-group.ts`).
+ * with the hero's form cards and second decks small in a column at the left end, where they do not lie on the hero's side
+ * (`hero-aside.ts`). Sorts, targets and takes focus as the panel table's play area does (`../zones.ts#drawPlayArea`). Too
+ * many to lie whole, they are groups that fan out (`card-group.ts`).
  */
 
 import { ownArt } from "../card-lift.js";
@@ -16,23 +17,14 @@ import type { BoardModel, CharacterPanel } from "../../../view/board-model.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import {
   LOOSE_PLAY_HEADER,
-  looseColumnCardHeight,
   loosePlayAreaLayout,
-  looseSideColumnWidth,
   type LooseEntry,
   type LooseLane,
   type LoosePlayAreaLayout,
 } from "../../../view/loose-play-area.js";
 import { copyStackKey, frontCopy } from "../../../view/loose-play-stacks.js";
 import { playAreaHeaderLayout } from "../../../view/play-area-header.js";
-import { handSink, raisedHandTop } from "../../../view/loose-hand.js";
-import {
-  FORM_PEEK,
-  FORM_ROW_FOOTER,
-  FORM_ROW_HEADER,
-  formColumnWidth,
-  separateColumnWidth,
-} from "../../../view/play-area-row.js";
+import { clearOfHand, ownCards, ownColumn } from "../../../view/own-cards.js";
 import { payingCards } from "../../../view/pay-on-table.js";
 import type { PaymentSourceView } from "../../../view/payment-model.js";
 import { playGroupFor } from "../../../view/play-sheet-cards.js";
@@ -42,21 +34,18 @@ import type { BoardDrawContext } from "../context.js";
 import { drawPlayAreaHint } from "../play-area-hint.js";
 import { drawPayMark } from "../hand.js";
 import { focusKey, looseDimAlpha } from "../selection.js";
-import { drawFormCards, drawPlayAreaSort, drawSeparateDecks, measureLabel } from "../zones.js";
+import { drawPlayAreaSort, measureLabel } from "../zones.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
-import { drawBarePile } from "./piles.js";
 import { firstCard, layOverCampaignRow } from "../../../view/campaign-row.js";
 import { gearPlaces, PLAY_READ } from "../../../view/card-group.js";
 import { drawCampaignTiles } from "./campaign-cards.js";
 import { CARET, drawCaret, drawCardGroup, drawPressPlate, mayFan, pressGroup } from "./card-group.js";
 import { readyCount, readyOfWords, readyWords } from "../../../view/ready-count.js";
 import { playItem } from "./group-items.js";
+import { drawOwnCards } from "./own-cards.js";
 import { slidesAs } from "../slide-tag.js";
 import { strikeStack } from "./struck-card.js";
 
-/** The name over a second deck's piles (`drawSeparateDecks`), and the room between two piles or fanned cards. */
-const DECK_HEADING = 14;
-const PILE_GAP = 6;
 /** The most a character's health strip takes of the foot of its card (`drawCharacter`). */
 const HP_STRIP = 20;
 
@@ -79,10 +68,12 @@ interface Stack {
 }
 
 export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: BoardModel): void {
-  // The campaign's cards may lie on the hero's side already (`campaign-cards.ts`).
+  // Some may lie on the hero's side already (`hero-aside.ts`).
+  const { laidAside } = ctx.frame;
+  const own = ownCards(table).filter((card) => !laidAside.own.has(card.key));
   const model = {
     ...table,
-    myPlayArea: table.myPlayArea.filter((panel) => !ctx.frame.laidAside.has(panel.instanceId)),
+    myPlayArea: table.myPlayArea.filter((panel) => !laidAside.campaign.has(panel.instanceId)),
   };
   const groups: Groups = new Map(
     PLAY_GROUPS.map((kind) => [kind, model.myPlayArea.filter((panel) => playGroupFor(panel) === kind)]),
@@ -112,22 +103,28 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
           kinds.flatMap((kind) => groups.get(kind)!),
         ),
     });
-  const under = (x: number, width: number): Rect => ({ x, y: rect.y + 2, width, height: rect.height - 4 });
   // A group whose cards have all left for the hero's side folds.
   const out = ctx.stacks.opened;
   const opened = isPlayGroup(out) && groups.get(out)!.length > 0;
   if (isPlayGroup(out) && !opened) ctx.stacks.fold();
-  const lay = (area: Rect, mayFold: boolean) =>
+  const lay = (area: Rect) =>
     layOverCampaignRow(area, { count: campaign.length, opened }, (at, which) =>
-      which === "all" ? layoutIn(at, filled, mayFold) : layoutIn(at, played, false),
+      which === "all" ? layoutIn(at, filled, true) : layoutIn(at, played, false),
     );
-  // The column is measured with copies apart, or a choice, which parts them, would move it and the cards beside it.
-  const room = drawSideColumn(ctx, rect, model, (x, width) => lay(under(x, width), false).layout.cardHeight);
-  const inner = under(room.inner.x, room.inner.width);
-  const { layout, row } = lay(inner, true);
+  const place: Rect = { x: rect.x + 4, y: rect.y + 2, width: rect.width - 8, height: rect.height - 4 };
+  const clear = clearOfHand(place, {
+    hand: ctx.standardZones.hand,
+    settledHeight: ctx.settledZones.hand.height,
+    screenHeight: ctx.scene.scale.gameSize.height,
+    cardScale: ctx.cardScale,
+    scrollsOn: ctx.scrollsOn,
+  });
+  const { cards: small, rest: inner } = ownColumn(place, own.length, clear);
+  drawOwnCards(ctx, own, small, "card", model.perspectiveId);
+  const { layout, row } = lay(inner);
   // The cards lie as groups that fan out once one of them is out, or once they cannot all lie whole.
   const grouped = opened || layout.mode === "crowded";
-  drawHeaderLine(ctx, room.head, inner, model, grouped ? null : layout.end);
+  drawHeaderLine(ctx, { ...rect, x: inner.x - 4, width: inner.width + 8 }, inner, model, grouped ? null : layout.end);
   const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
   if (row) drawCampaignTiles(ctx, row.tiles, campaign);
   if (row ? played.length === 0 : model.myPlayArea.length === 0) {
@@ -355,96 +352,6 @@ function drawStackBacks(ctx: BoardDrawContext, card: Rect, stack: Stack): void {
     g.fillStyle(surface.parchment.hex, 1).fillRoundedRect(at.x, at.y, at.width, at.height, 8);
     g.lineStyle(2, surface.ink.hex, 1).strokeRoundedRect(at.x, at.y, at.width, at.height, 8);
   }
-}
-
-/**
- * The form cards and second decks in their column at the left end, beside the hero; returns the room left for the
- * cards, and the rect the line over them is placed in.
- */
-function drawSideColumn(
-  ctx: BoardDrawContext,
-  rect: Rect,
-  model: BoardModel,
-  /** How tall a card in play lies with the cards' room starting at `x`. */
-  inPlay: (x: number, width: number) => number,
-): { inner: Rect; head: Rect } {
-  const groups = model.formCards;
-  const hasDecks = model.separateDecks.length > 0;
-  const rows = model.separateDecks.length + groups.length;
-  if (rows === 0)
-    return { inner: { x: rect.x + 4, y: rect.y, width: rect.width - 8, height: rect.height }, head: rect };
-  const height = rect.height - LOOSE_PLAY_HEADER - 2;
-  const widest = Math.max(0, ...groups.map((group) => group.cards.length));
-  const wanted =
-    groups.length > 0
-      ? formColumnWidth(rect.width, height, widest, rows, ctx.tableScale, ctx.formFan.t)
-      : separateColumnWidth(rect.width, height, ctx.tableScale);
-  const gap = 10;
-  const widthFor = (most: number): number => looseSideColumnWidth(rect.width, Math.min(wanted, most), gap);
-  // The column's own headings read on one line with the play area's.
-  const top = rect.y + 4;
-  const hand = ctx.standardZones.hand;
-  const sink = hand ? handSink(ctx.settledZones.hand.height, hand.height, ctx.cardScale) : 1;
-  const clear = hand ? raisedHandTop(hand, ctx.scene.scale.gameSize.height, sink) - 4 : rect.y + rect.height;
-  const left = rect.x + 4 + widthFor(wanted) + gap;
-  // Two decks with no discard of their own (Labor and Gift) stand side by side, or each would be half the size.
-  const decks = model.separateDecks;
-  const across = groups.length === 0 && decks.every((deck) => !deck.hasDiscard) ? Math.max(1, decks.length) : 1;
-  const cardHeight = looseColumnCardHeight({
-    inPlay: inPlay(left, rect.x + rect.width - 4 - left),
-    top,
-    bottom: Math.min(rect.y + rect.height - 2, clear),
-    rows: [
-      ...groups.map((group) => FORM_ROW_HEADER + (group.cards.length > 1 ? FORM_ROW_FOOTER : 0)),
-      ...decks.slice(across - 1).map(() => DECK_HEADING),
-    ],
-    gap: 8,
-  });
-  const cardWidth = cardHeight * CARD_ASPECT;
-  // A form stack shows an edge of each card behind the front one; a deck with a discard stands beside it.
-  const widestHeld = Math.max(
-    decks.some((deck) => deck.hasDiscard)
-      ? cardWidth * 2 + PILE_GAP
-      : hasDecks
-        ? across * (cardWidth + PILE_GAP) - PILE_GAP
-        : 0,
-    groups.length > 0 ? cardWidth * (1 + FORM_PEEK * (widest - 1)) : 0,
-  );
-  const fanned = widest * cardWidth + (widest - 1) * PILE_GAP;
-  const width = widthFor(ctx.formFan.t > 0 && widest > 1 ? Math.max(widestHeld, fanned) : Math.ceil(widestHeld));
-  const column: Rect = { x: rect.x + 4, y: top, width, height: rect.height - 6 };
-  const inner: Rect = {
-    x: column.x + width + gap,
-    y: rect.y,
-    width: rect.width - 8 - width - gap,
-    height: rect.height,
-  };
-  // Each row is only as tall as its cards are in this width, so they stay at the top of the column.
-  const within = (most: number): number => Math.min(cardHeight, Math.floor(most / CARD_ASPECT));
-  const formHeight = ctx.formFan.t > 0 ? cardHeight : within(width / (1 + FORM_PEEK * Math.max(0, widest - 1)));
-  const deckWidth = (width - (across - 1) * PILE_GAP) / across;
-  const deckHeight = within(decks.some((deck) => deck.hasDiscard) ? (width - PILE_GAP) / 2 : deckWidth);
-  let y = column.y;
-  for (const group of groups) {
-    const rowHeight = FORM_ROW_HEADER + formHeight + (group.cards.length > 1 ? FORM_ROW_FOOTER : 0);
-    drawFormCards(ctx, { ...column, y, height: rowHeight }, group, surface.paper.hex);
-    y += rowHeight + 8;
-  }
-  // One call a column of decks, so each column's piles are its own.
-  for (let at = 0; at < across && hasDecks; at += 1) {
-    const held = across > 1 ? decks.slice(at, at + 1) : decks;
-    const place: Rect = {
-      x: column.x + at * (deckWidth + PILE_GAP),
-      y,
-      width: deckWidth,
-      height: held.length * (DECK_HEADING + deckHeight) + (held.length - 1) * 8,
-    };
-    drawSeparateDecks(ctx, place, held, model.perspectiveId, surface.paper.hex, {
-      pile: drawBarePile,
-      discardName: t("board.pile.loose.used"),
-    });
-  }
-  return { inner, head: { ...rect, x: inner.x - 4, width: inner.width + 8 } };
 }
 
 /** One card in play: its attachments as edges where the layout made room, and its counters on a badge at its corner. */

@@ -4,7 +4,7 @@
  * (actions, targets, payments) is not here: a card can only be looked at.
  */
 
-import { campaignForSide } from "../../view/play-sheet-cards.js";
+import { heroSideCards, withoutForms } from "../../view/hero-side-cards.js";
 import type Phaser from "phaser";
 import { StackState } from "../../view/stack-state.js";
 import type { GameState, InstanceId, PlayerId } from "@mc/engine";
@@ -242,6 +242,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
     myPiles: layout.zones.myPiles,
     standardZones: standardZonesOf(viewport, tableOptions(model, viewport), layout),
     settledZones: layout.zones,
+    scrollsOn: layout.maxScroll - layout.scrollY,
     cardScale: cardSizeFactor(settings.cardSize),
     tableScale: tableScaleOf(layout, cardSizeFactor(settings.cardSize)),
     formFactor: layout.formFactor,
@@ -339,13 +340,13 @@ export function drawTable(input: DrawTableInput): DrawnTable {
         drawCompactIdentity(ctx, me, model.me, null);
         drawDealtPile(ctx, me, "compact", model.perspectiveId, model.myDealt);
       } else if (sides) {
-        drawSide(ctx, sides.hero, model.me, {
+        drawSide(ctx, sides.hero, withoutForms(model), {
           kind: "hero",
           playerId: model.perspectiveId,
           statsElsewhere: powersSayStats(layout.basics),
           covers,
           dealt: model.myDealt,
-          campaign: campaignForSide(model, layout),
+          aside: heroSideCards(model, layout),
         });
       } else drawers.identity(ctx, me, model);
     });

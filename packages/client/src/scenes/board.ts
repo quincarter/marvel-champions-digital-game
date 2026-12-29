@@ -177,6 +177,7 @@ import {
   scrollTargetOf,
   tabOfStop,
   tableCardsOf,
+  type TableCards,
   zoneJump,
   type ZoneMembers,
 } from "../view/board-zones.js";
@@ -266,7 +267,9 @@ import { hoverArea } from "../view/card-hover.js";
 import { zoomCardOf } from "../view/inspect-hold.js";
 import { choiceSheetKey, sheetIsCovered } from "../view/choice-sheet-sync.js";
 import type { PlaySheetData } from "./board/loose/play-sheet.js";
-import { campaignForSide, playSheetItems } from "../view/play-sheet-cards.js";
+import { heroSideCards, withoutForms } from "../view/hero-side-cards.js";
+import { ownCardStops } from "../view/own-cards.js";
+import { playSheetItems } from "../view/play-sheet-cards.js";
 import { syncSceneClock } from "../ui/scene-clock.js";
 import { replayReturnTarget } from "./replay-entry.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
@@ -809,7 +812,7 @@ export class BoardScene extends Phaser.Scene {
     hasTile: (id) => this.#frame.focusRects.has(focusKey({ kind: "card", instanceId: id })),
     tableCards: () => {
       if (!this.#model) return [];
-      const table = tableCardsOf(this.#model);
+      const table = this.#tableCardsOf(this.#model);
       return [...table.playArea, ...table.villain, ...table.team];
     },
     // A ring on the tab being shown is a stop at the end of the focus route; Enter opens its panel.
@@ -3515,6 +3518,7 @@ export class BoardScene extends Phaser.Scene {
       myPiles: layout.looseCards ? layout.zones.myPiles : null,
       standardZones: standardZonesOf(viewport, layoutOptions, layout),
       settledZones: settled.zones,
+      scrollsOn: layout.maxScroll - layout.scrollY,
       cardScale,
       tableScale: tableScaleOf(layout, cardScale),
       formFactor: layout.formFactor,
@@ -3829,14 +3833,14 @@ export class BoardScene extends Phaser.Scene {
           drawDealtPile(ctx, me, "compact", model.perspectiveId, model.myDealt);
         } else if (sides) {
           const side = plan ? sideAbove(sides.hero, plan.rect) : sides.hero;
-          drawSide(ctx, side, model.me, {
+          drawSide(ctx, side, withoutForms(model), {
             inPlay: new Set(model.myPlayArea.map((panel) => panel.instanceId)),
             kind: "hero",
             playerId: model.perspectiveId,
             statsElsewhere: powersSayStats(layout.basics),
             covers,
             dealt: model.myDealt,
-            campaign: campaignForSide(model, layout),
+            aside: heroSideCards(model, layout),
           });
         } else draw.identity(ctx, me, model);
       });
@@ -5259,12 +5263,16 @@ export class BoardScene extends Phaser.Scene {
     );
   }
 
+  #tableCardsOf(model: BoardModel): TableCards {
+    return tableCardsOf(model, this.looseCards ? ownCardStops(model) : []);
+  }
+
   /** The cards each zone holds right now, for the zone jumps and the right stick (`view/board-zones.ts`). */
   #zoneMembers(): ZoneMembers | null {
     // The table as drawn: a card moved to another side of it (a campaign card) is jumped to where it lies.
     const model = this.#drawnModel ?? this.#model;
     if (!model) return null;
-    const table = tableCardsOf(model);
+    const table = this.#tableCardsOf(model);
     return {
       hand: new Set(model.hand.map((card) => card.instanceId)),
       playArea: new Set(table.playArea),

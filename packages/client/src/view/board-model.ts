@@ -1113,8 +1113,10 @@ export interface SeparateDeckPile {
    */
   readonly discardTopInstanceId: InstanceId | null;
   readonly discardTopArt: ArtSource | null;
-  /** The deck by its owner, as the table says it: "Hercules's Labor deck" (the per-pile wording; the label stays short). */
-  readonly ownerLabel: string;
+  /** Every card in that pile, most recent first, for the pile overlay. */
+  readonly discard: readonly InstanceId[];
+  /** Whose it is, by name (`own-cards.ts#ownDeckTitle` words it). */
+  readonly ownerName: string;
   /** `"encounter"`: a deck of encounter cards a player owns (Hercules's Labor deck); `"player"` for every other deck. */
   readonly family: "player" | "encounter";
   /** The deck's printed `topCardFaceup`. False: no one may look at the top card, and Inspect on the pile shows a back. */
@@ -1138,7 +1140,9 @@ export interface SeparateDeckOutsideCard {
   readonly instanceId: InstanceId;
   readonly name: string;
   readonly where: "revealed" | "in play" | "attached" | "victory display";
-  /** "Defeat the Hydra - attached to Rhino", the line the zone draws. */
+  /** The card it is attached to, by name. */
+  readonly host: string | null;
+  /** "In play: Defeat the Hydra on Rhino", the line the panel table draws (`own-cards.ts#outsideWords` on the others). */
   readonly line: string;
 }
 
@@ -1197,7 +1201,6 @@ function separateDeckPiles(state: GameState, me: PlayerState): readonly Separate
     const definition = separateDeckDefinition(state, me.playerId, name);
     const family = definition?.cardFamily === "encounter" ? "encounter" : "player";
     const topFaceup = definition?.topCardFaceup ?? true;
-    const noun = /\bdeck$/i.test(name) ? name : `${name} deck`;
     return {
       name,
       deckCount: pile.deck.length,
@@ -1206,7 +1209,8 @@ function separateDeckPiles(state: GameState, me: PlayerState): readonly Separate
       topArt: top ? artFor(cardOf(state, top), faceOf(state, top)) : null,
       discardTopInstanceId: discardTop,
       discardTopArt: discardTop ? artFor(cardOf(state, discardTop), { kind: "front" }) : null,
-      ownerLabel: `${possessiveName(playerName(state, me.playerId))} ${noun}`,
+      discard: pile.discard,
+      ownerName: playerName(state, me.playerId),
       family,
       topFaceup,
       hasDiscard: (definition?.discardPile ?? "own") !== "none",
@@ -1245,13 +1249,14 @@ function outsideCardsOf(
     if (inDeck.includes(instance.instanceId)) continue;
     const zone = locateCard(state, instance.instanceId);
     const name = currentName(state, instance.instanceId) ?? cardOf(state, instance.instanceId)?.name ?? "Card";
-    const entry = (where: SeparateDeckOutsideCard["where"], line: string): void => {
-      out.push({ instanceId: instance.instanceId, name, where, line });
+    const entry = (where: SeparateDeckOutsideCard["where"], line: string, host: string | null = null): void => {
+      out.push({ instanceId: instance.instanceId, name, where, host, line });
     };
     if (zone?.kind === "dealtEncounter") entry("revealed", `Revealing: ${name}`);
     else if (zone?.kind === "victoryDisplay") entry("victory display", `Victory display: ${name}`);
     else if (zone?.kind === "attachment") {
-      entry("attached", `In play: ${name} on ${faceUpName(state, zone.hostInstanceId)}`);
+      const host = faceUpName(state, zone.hostInstanceId);
+      entry("attached", `In play: ${name} on ${host}`, host);
     } else if (zone?.kind === "playArea") entry("in play", `In play: ${name}`);
   }
   return out;

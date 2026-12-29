@@ -769,21 +769,16 @@ const SHARED_ALLY_ROW = 1.5;
 /** The Sort button at the end of a heading's line: its width, the gap before it, and the narrowest group that has it. */
 const SORT = { width: 44, gap: 4, from: 130 } as const;
 
-/**
- * Sort at the right end of the first row, and the group whose heading ends before it; null with no width for it. A
- * group with a deck's tile at its head (`shown`, its cards' narrowed place) has the tile's width for Sort too.
- */
+/** Sort at the right end of the first row, and the group whose heading ends before it; null with no width for it. */
 export function sortPlace<Group>(
   places: readonly GearPlace<Group>[],
-  shown: readonly GearPlace<Group>[] = places,
 ): { readonly group: Group; readonly chip: Rect; readonly heading: Rect } | null {
   const row = places.filter(({ rect }) => rect.y === places[0]!.rect.y && !headingBeside(rect));
   const last = row.filter(({ rect }) => rect.width >= SORT.from).sort((a, b) => b.rect.x - a.rect.x)[0];
   if (!last) return null;
   const { x, y, width } = last.rect;
   const chip = { x: x + width - SORT.width, y, width: SORT.width, height: GROUP_HEADING };
-  const left = shown.find(({ group }) => group === last.group)?.rect.x ?? x;
-  return { group: last.group, chip, heading: { ...chip, x: left, width: chip.x - SORT.gap - left } };
+  return { group: last.group, chip, heading: { ...chip, x, width: width - SORT.width - SORT.gap } };
 }
 
 type Held<Group> = { readonly group: Group; readonly count: number };

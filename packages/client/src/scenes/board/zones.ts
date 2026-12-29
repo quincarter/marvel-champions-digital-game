@@ -1793,13 +1793,9 @@ function drawCompactPlayNote(scene: Phaser.Scene, inner: Rect, slots: readonly R
  * ACTIVE (in alter-ego form none is), every face shown since their owner knows them. One double-sided form card (Vision,
  * Shadowcat, Nick Fury) is a stack of one, marked with the form a flip changes to, and a tap reads it.
  */
-export function drawFormCards(
-  ctx: BoardDrawContext,
-  row: Rect,
-  group: FormCardGroup,
-  words: number = surface.ink.hex,
-): void {
+export function drawFormCards(ctx: BoardDrawContext, row: Rect, group: FormCardGroup): void {
   const { scene } = ctx;
+  const words = surface.ink.hex;
   // The form in use in front, the rest behind it in printed order.
   const cards = [...group.cards].sort((a, b) => Number(b.active) - Number(a.active));
   const isSet = cards.length > 1;
@@ -1914,11 +1910,9 @@ export function drawSeparateDecks(
   rect: Rect,
   decks: readonly SeparateDeckPile[],
   perspectiveId: PlayerId,
-  words: number = surface.ink.hex,
-  /** How a table draws its piles; absent, the panel table's. */
-  look: { readonly pile: typeof drawPile; readonly discardName: string } = { pile: drawPile, discardName: "disc." },
 ): void {
   const { scene } = ctx;
+  const words = surface.ink.hex;
   // A sideways swipe from a pile scrolls the play row beside it, like a drag anywhere else in the zone.
   const { onDrag, onDragEnd, onPress } = ctx.playAreaScroll.row.drag;
   const rowDrag = { onDrag, onDragEnd, onPress };
@@ -1949,11 +1943,11 @@ export function drawSeparateDecks(
       deck.hasDiscard,
     );
 
-    look.pile(ctx, deckBox, t("board.pile.deck"), deck.deckCount, deck.topArt, "foot");
+    drawPile(ctx, deckBox, t("board.pile.deck"), deck.deckCount, deck.topArt, "foot");
     ctx.frame.pileRects.set(pileKey("separateDeck", perspectiveId, deck.name), deckBox);
     // A deck whose cards never reach a discard pile (Weather, Labor, Gift) has no discard box and no count to draw.
     if (deck.hasDiscard) {
-      look.pile(ctx, discardBox, look.discardName, deck.discardCount, deck.discardTopArt, "foot");
+      drawPile(ctx, discardBox, "disc.", deck.discardCount, deck.discardTopArt, "foot");
       ctx.frame.pileRects.set(pileKey("separateDiscard", perspectiveId, deck.name), discardBox);
     }
     deck.outside.slice(0, lineCount).forEach((card, at) => {

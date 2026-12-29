@@ -31,18 +31,25 @@ const MOST_TUCKED = 300;
 /** Far past any screen. */
 const FAR = 1e4;
 
-/** `stackTop`: where the side's words start. `tagFoot`: the foot of the tag in its top corner. */
-export function characterCardSpot(
-  side: TableSide,
-  card: TableSideCard,
-  room: { readonly stackTop: number; readonly tagFoot: number },
-): CardSpot {
+export interface CardRoom {
+  /** Where the side's words, and the small cards over them, start. */
+  readonly stackTop: number;
+  /** The foot of the tag in its top corner. */
+  readonly tagFoot: number;
+  /** A shown card's height without those small cards: it moves up for them rather than shrink, as far as the face lets it. */
+  readonly keeps?: number;
+}
+
+export function characterCardSpot(side: TableSide, card: TableSideCard, room: CardRoom): CardSpot {
   const { rect, info, lean } = side;
   if (card.under === "foot") return underFoot(side, card);
   if (card.mode === "shown") {
     const bottom = room.stackTop - GAP;
     const highest = Math.max(room.tagFoot + GAP, rect.y + rect.height * FACE_LEAST);
-    const top = Math.max(highest, Math.min(bottom - LEAST_SHOWN, rect.y + rect.height * FACE_SHARE));
+    const top = Math.max(
+      highest,
+      Math.min(bottom - Math.max(LEAST_SHOWN, room.keeps ?? 0), rect.y + rect.height * FACE_SHARE),
+    );
     const height = Math.floor(Math.min(bottom - top, info.width / CARD_ASPECT, MOST_SHOWN));
     if (height >= LEAST_SHOWN) {
       const width = Math.round(height * CARD_ASPECT);

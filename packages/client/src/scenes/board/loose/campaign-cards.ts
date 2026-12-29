@@ -1,15 +1,13 @@
 /**
  * The cards a campaign gave the player, apart from the ones they played (#659): tiles in a row under those on a mat
  * (`play-area.ts`), and small whole cards over the hero's name where the hero is a side of the table
- * (`../side-panel.ts`). Without the room for either they are one more group of the play area.
+ * (`hero-aside.ts`). Without the room for either they are one more group of the play area.
  */
 import { drawArt } from "../../../art/card-art.js";
 import type { InstanceId } from "@mc/engine";
 import type { CharacterPanel } from "../../../view/board-model.js";
 import type { CountedCard } from "../../../view/counted-cards.js";
-import { campaignAside } from "../../../view/campaign-row.js";
-import { characterCardSpot } from "../../../view/character-card.js";
-import type { Rect, TableSide } from "../../../view/layout.js";
+import type { Rect } from "../../../view/layout.js";
 import { payingCards } from "../../../view/pay-on-table.js";
 import type { PaymentSourceView } from "../../../view/payment-model.js";
 import { turnSideways } from "../character-panel.js";
@@ -74,10 +72,16 @@ function drawSmallCard(ctx: BoardDrawContext, panel: CharacterPanel, at: Rect, p
     turnSideways(scene, at, scene.children.list.slice(from), panel.exhausted, turning, true);
 }
 
+export const drawSmallCampaignCards = (
+  ctx: BoardDrawContext,
+  places: readonly Rect[],
+  panels: readonly CharacterPanel[],
+): void => drawEach(ctx, places, panels, (panel, at, pays) => drawSmallCard(ctx, panel, at, pays));
+
 const COUNT_HEIGHT = 15;
 
 /** A card attached to `host` that counts toward something, its count along its foot. */
-function drawCountedCard(ctx: BoardDrawContext, { chip, mark }: CountedCard, at: Rect, host: InstanceId): void {
+export function drawCountedCard(ctx: BoardDrawContext, { chip, mark }: CountedCard, at: Rect, host: InstanceId): void {
   const { scene } = ctx;
   const { instanceId: id, art } = chip;
   paintStrip(ctx, at, at, { id, art, dark: false, usable: false, host }, (dim) => {
@@ -85,39 +89,4 @@ function drawCountedCard(ctx: BoardDrawContext, { chip, mark }: CountedCard, at:
     const plate = { x: at.x + 3, y: at.y + at.height - COUNT_HEIGHT - 4, width: at.width - 6, height: COUNT_HEIGHT };
     drawTilePlate(scene, plate, mark.words, mark.tone === "danger" ? "danger" : "ability", dim);
   });
-}
-
-export interface CampaignAside {
-  /** Where what lies over the side's words ends now. */
-  readonly top: number;
-  readonly draw: () => void;
-}
-
-/**
- * The campaign's cards on `side` over its words, or null where its own card or its face would lose its place to them,
- * or where one of them holds a card, which has no place so small. Those attached to the hero that count lie after them.
- */
-export function campaignAsideOf(
-  ctx: BoardDrawContext,
-  side: TableSide,
-  panels: readonly CharacterPanel[],
-  room: { readonly stackTop: number; readonly tagFoot: number },
-  counted: { readonly host: InstanceId; readonly cards: readonly CountedCard[] },
-): CampaignAside | null {
-  if (panels.some((panel) => panel.attachments.length > 0)) return null;
-  const aside = campaignAside(side, panels.length + counted.cards.length, room.stackTop);
-  if (!aside) return null;
-  const { card } = side;
-  const lies = (stackTop: number) => card && characterCardSpot(side, card, { ...room, stackTop }).mode;
-  if (lies(aside.top) !== lies(room.stackTop)) return null;
-  return {
-    top: aside.top,
-    draw: () => {
-      for (const panel of panels) ctx.frame.laidAside.add(panel.instanceId);
-      drawEach(ctx, aside.cards, panels, (panel, at, pays) => drawSmallCard(ctx, panel, at, pays));
-      counted.cards.forEach((card, index) =>
-        drawCountedCard(ctx, card, aside.cards[panels.length + index]!, counted.host),
-      );
-    },
-  };
 }
