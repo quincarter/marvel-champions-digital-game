@@ -2074,6 +2074,8 @@ export class BoardScene extends Phaser.Scene {
       this.#motion.tableChanges.reset();
       const missed = trail.slice(Math.max(0, this.#version)).flatMap((entry) => entry.events);
       this.#motion.tableChanges.catchUp(missed, state.game);
+      // Its events are not told below, and it may close one phase and begin the next.
+      if (beginsVillainPhase(missed)) this.#motion.forgetWaitingMoves();
     }
     // A replay seek (its update carries the history up to there and no events; position 0 has an empty one) starts the
     // log, the refill and the table's motion over from that history, not on top of wherever the replay was before.
@@ -2198,6 +2200,8 @@ export class BoardScene extends Phaser.Scene {
         state.resumedHistory.length === 0 &&
         this.#villainReplay === null &&
         !this.scene.isActive(SCENES.villainPhase);
+      // A phase may begin with the last one's recap still up.
+      if (beginsVillainPhase(state.lastEvents)) this.#motion.forgetWaitingMoves();
       this.#motion.land(
         state.lastEvents,
         state.game,
@@ -7528,6 +7532,7 @@ export class BoardScene extends Phaser.Scene {
     const live = appSession().store.state.game;
     if (!replay || !this.#layout?.looseCards || !live) {
       this.#steps.forget();
+      this.#villainRewinds = false;
       // A phase that closes on its own leaves its last step to play out (the press that skips one ends it itself).
       if (!this.#layout?.looseCards || !live) this.#motion.loose.endStep();
       return;
@@ -7536,6 +7541,8 @@ export class BoardScene extends Phaser.Scene {
     const after = replay.hold
       ? this.#replayTable(withFacedownHeld(replay.hold.game ?? live, replay.hold.facedown ?? []))
       : live;
+    if (this.#villainRewinds) this.#steps.rewind(after);
+    this.#villainRewinds = false;
     const read = this.#steps.advance(after, this.#drawnGame);
     if (!read) return;
     const { before, began } = read;
@@ -7555,7 +7562,7 @@ export class BoardScene extends Phaser.Scene {
    * "Your turn". Told by the phase, the table keeps the villain phase's round and step in its chrome while the rail is
    * behind, and has no End turn or Undo until the phase closes. Null when no replay is open.
    */
-  setVillainReplay(replay: { readonly hold: TableHold | null } | null): void {
+  setVillainReplay(replay: { readonly hold: TableHold | null; readonly beats: number } | null): void {
     const was = this.#villainReplay;
     const same =
       (was === null) === (replay === null) &&
@@ -7568,7 +7575,7 @@ export class BoardScene extends Phaser.Scene {
       this.#villainMotion?.awaitSpell(null);
     }
     if (replay === null) this.#motion.forgetWaitingMoves();
-    this.#motion.heardRail();
+    this.#motion.heardRail(replay?.beats ?? 0);
     if (same && !this.#villainMotionOwed && !this.#movesDueOn(replay)) return;
     this.#moveStep(replay);
     this.#villainMotionOwed = false;
@@ -7579,6 +7586,19 @@ export class BoardScene extends Phaser.Scene {
     appSession().gameLog = this.#tableLog();
     this.#draw();
   }
+
+  /** Watch again, or a Skip out of it: the next `setVillainReplay` puts its table down at once, with nothing moving. */
+  rewindVillainReplay(again: boolean): void {
+    this.#villainMotion?.finish();
+    this.#villainMotion?.awaitSpell(null);
+    this.#motion.rewindMoves(again);
+    this.#motion.loose.endStep();
+    this.#motion.tableChanges.rewind();
+    this.#steps.forget();
+    this.#villainRewinds = true;
+  }
+
+  #villainRewinds = false;
 
   /** Whether a move waiting for its beat has happened on the table `replay` shows. */
   #movesDueOn(replay: { readonly hold: TableHold | null } | null): boolean {
