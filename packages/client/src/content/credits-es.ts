@@ -63,9 +63,9 @@ export const CREDITS_ES: Readonly<Record<string, CreditTextEs>> = {
   },
   "card-scans-core-v2": {
     shownIn:
-      "Todas las cartas de la Caja básica con Opciones ▸ Cartas ▸ Arte de la Caja básica en Estilo versión 2, en inglés y en español",
+      "Todas las cartas de la Caja básica y los ciclos 1 a 5 con Opciones ▸ Cartas ▸ Estilo del arte de las cartas en Estilo versión 2, en inglés y en español",
     credit:
-      "Los escaneos en inglés y en español de la Caja básica rehechos al estilo de la nueva Caja básica (versión 2), hechos por bluefireF5ran (github.com/bluefireF5ran).",
+      "Los escaneos en inglés y en español de la Caja básica y los ciclos 1 a 5 rehechos al estilo de la nueva Caja básica (versión 2), hechos por bluefireF5ran (github.com/bluefireF5ran).",
     notice: "Marvel Champions pertenece a Fantasy Flight Games. Ilustraciones y personajes (c) Marvel.",
   },
   "card-scans-elektra-iron-fist": {

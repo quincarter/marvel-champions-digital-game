@@ -107,15 +107,15 @@ function artRoots(lang: CardLanguage): readonly string[] {
 async function readArt(
   roots: readonly string[],
   relative: string,
-): Promise<{ readonly bytes: Buffer; readonly root: number } | null> {
+): Promise<{ readonly bytes: Buffer; readonly root: number; readonly standIn: boolean } | null> {
   for (const [root, dir] of roots.entries()) {
     const file = safeArtPath(dir, relative);
     const bytes = file === null ? null : await readFile(file).catch(() => null);
-    if (bytes !== null) return { bytes, root };
+    if (bytes !== null) return { bytes, root, standIn: false };
   }
   for (const normal of normalScansFor(relative)) {
     const art = await readArt(roots, normal);
-    if (art !== null) return art;
+    if (art !== null) return { ...art, standIn: true };
   }
   return null;
 }
@@ -280,9 +280,24 @@ async function copyArt(outDir: string, log: (message: string) => void, warn: (me
   }
 
   const { cardCount, paths } = await poolArtPaths();
-  const { missing, lossless } = await copyPool(lang, roots, paths, target, cardCount, log);
+  const { missing, lossless, v2StandIns } = await copyPool(lang, roots, paths, target, cardCount, log);
+  const standIns = new Map([[lang, v2StandIns]]);
   for (const other of carried.slice(1)) {
-    await copyPool(other, artRoots(other), paths, path.join(outDir, routeOf(other, lang)), cardCount, log);
+    const copied = await copyPool(
+      other,
+      artRoots(other),
+      paths,
+      path.join(outDir, routeOf(other, lang)),
+      cardCount,
+      log,
+    );
+    standIns.set(other, copied.v2StandIns);
+  }
+  for (const [language, scans] of standIns) {
+    if (scans.length === 0) continue;
+    warn(
+      `card art: ${language}: ${scans.length} version 2 style scan(s) are not here, so Card art style shows another picture of the card (pnpm assets:fetch card-art-v2 card-art-es-v2)`,
+    );
   }
   if (missing.length > 0) {
     warn(
@@ -308,8 +323,14 @@ async function copyPool(
   target: string,
   cardCount: number,
   log: (message: string) => void,
-): Promise<{ readonly missing: readonly string[]; readonly lossless: readonly string[] }> {
+): Promise<{
+  readonly missing: readonly string[];
+  readonly lossless: readonly string[];
+  /** Version 2 style scans this language lacks, so another picture of the card went out in their place. */
+  readonly v2StandIns: readonly string[];
+}> {
   const missing: string[] = [];
+  const v2StandIns: string[] = [];
   const lossless: string[] = [];
   let bytes = 0;
   let translated = 0;
@@ -319,6 +340,8 @@ async function copyPool(
       missing.push(relative);
       continue;
     }
+    // The official scan went out, or another language's version 2 one.
+    if (relative.startsWith("bundles/cards-v2/") && (found.standIn || found.root > 0)) v2StandIns.push(relative);
     const scan = found.bytes;
     if (roots.length > 1 && found.root === 0) translated++;
     if (imageTypeOf(scan) === "image/png") lossless.push(relative);
@@ -334,7 +357,7 @@ async function copyPool(
     const english = paths.length - missing.length - translated;
     log(`card art: ${lang}: ${translated} ${lang} scans, ${english} English where the ${lang} set has none`);
   }
-  return { missing, lossless };
+  return { missing, lossless, v2StandIns };
 }
 
 /** Serves `/card-art/*` (and each other language's route) on `vite dev` and `vite preview`, and bundles the scans on `vite build`. */

@@ -41,7 +41,7 @@ export interface CardMark {
 
 export interface LooseMarks {
   readonly byCard: ReadonlyMap<InstanceId, readonly CardMark[]>;
-  /** Captive allies by the scheme that holds them, to lie under it instead of among the enemies. */
+  /** Captive allies by the scheme that holds them, for the large view of everyone the same card holds. */
   readonly captives: ReadonlyMap<InstanceId, readonly InstanceId[]>;
   /** Baron Zemo's evidence still in the envelope; null in a game without evidence. */
   readonly evidence: number | null;

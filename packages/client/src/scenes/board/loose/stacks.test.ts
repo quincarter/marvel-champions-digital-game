@@ -9,14 +9,14 @@ vi.mock("../character-panel.js", () => ({ makeAttachedTap: () => {} }));
 vi.mock("./tiles/tile-parts.js", () => ({ drawTileArt: () => {} }));
 
 it("keeps what an old look notes off the table, and leaves the table what it has to destroy", () => {
-  const table = { captivesShown: new Set(), hitRects: new Map(), wheelRows: [], masks: [], buttons: [] };
+  const table = { drawnBySchemes: new Set(), hitRects: new Map(), wheelRows: [], masks: [], buttons: [] };
   const own = ownNotes(table as unknown as BoardFrame) as unknown as typeof table;
-  own.captivesShown.add("ally");
+  own.drawnBySchemes.add("ally");
   own.hitRects.set("ally", {});
   own.wheelRows.push({} as never);
   own.masks.push({} as never);
   own.buttons.push({} as never);
-  expect(table.captivesShown.size).toBe(0);
+  expect(table.drawnBySchemes.size).toBe(0);
   expect(table.hitRects.size).toBe(0);
   expect(table.wheelRows).toEqual([]);
   expect(table.masks).toHaveLength(1);

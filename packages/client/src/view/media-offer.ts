@@ -2,13 +2,15 @@
  * The media the Title's banner tells the installed app's player about (#1721), for one past the first-launch flow:
  *
  * - `new`: a part they were never asked about (the art, for one whose first launch was before it was a download). It is
- *   offered until they download it or close the banner. A part they turned down or removed is not offered again.
+ *   offered until they download it or close the banner. A part they turned down or removed is not offered again. So are
+ *   the version 2 style pictures, only while the Card art style setting asks for them.
  * - `waiting`: a download that waits for Wi-Fi (an update's changed pictures, on mobile data), with the way to start it
  *   now. Closing it is remembered for those packs, so the next change is told again.
  * - `failed`: a download they asked for did not finish, with Try again, until they close it or start it again.
  *
  * Words and choices only; the store does the work (`shared/stores/media-download.store.ts`).
  */
+import { cardArtStyleNow } from "../art/art-source.js";
 import type { CardLanguage } from "../art/card-language.js";
 import { t } from "../i18n/translate.js";
 import { mediaBundled } from "../platform/media-bundled.js";
@@ -51,18 +53,20 @@ const bytesOf = (packs: readonly MediaPackRequest[]): number => packs.reduce((su
 
 /**
  * The parts the player was never asked about: of those the flow turns on by itself, the ones their record says nothing of
- * and no pack of which is on disk. Never the cards, which the flow and the catch-up see to.
+ * and no pack of which is on disk. Never the cards, which the flow and the catch-up see to. `v2Style` (the Card art style
+ * setting is on Version 2) adds its pictures.
  */
 export function unaskedParts(
   packs: readonly MediaPackRequest[],
   lang: CardLanguage,
   present: ReadonlySet<string>,
   record: Pick<MediaSetupRecord, "finished" | "playNow" | "parts" | "removed" | "asked">,
+  v2Style = false,
 ): ReadonlySet<MediaPart> {
   if (!record.finished && !record.playNow) return new Set();
   const answered = new Set<MediaPart>(["cards", ...record.parts, ...record.removed, ...record.asked]);
   return new Set(
-    [...defaultParts(lang)].filter((part) => {
+    [...defaultParts(lang), ...(v2Style ? (["v2Art"] as const) : [])].filter((part) => {
       const own = packs.filter((pack) => partOf(pack, lang) === part);
       return !answered.has(part) && own.length > 0 && !own.some((pack) => present.has(pack.name));
     }),
@@ -106,7 +110,9 @@ function mediaNews(store: MediaDownloadStore | null, lang: CardLanguage): MediaN
   // Only the parts there is room for: no button could start the others, which are offered once there is.
   const parts = new Set<MediaPart>();
   let packs: readonly MediaPackRequest[] = [];
-  for (const part of unaskedParts(store.packs, lang, store.presentNames.get(), record)) {
+  for (const part of unaskedParts(store.packs, lang, store.presentNames.get(), record, cardArtStyleNow() === "v2")) {
+    // A banner of its own, after the others: it names what the player's setting is waiting for.
+    if (part === "v2Art" && parts.size > 0) continue;
     const more = duePacks(store.packs, lang, new Set([...parts, part]), store.installedNames.get());
     if (noRoom(more)) continue;
     parts.add(part);
@@ -142,7 +148,13 @@ export function mediaOffer(store: MediaDownloadStore | null, lang: CardLanguage)
       buttons: [{ key: MEDIA_OFFER_KEYS.now, label: t("title.mediaNow"), kind: "primary" }],
     };
   const { parts } = news;
-  const detail = parts.size > 1 ? "title.mediaNewBoth" : parts.has("art") ? "title.mediaNewArt" : "title.mediaNewMusic";
+  const detail = parts.has("v2Art")
+    ? "title.mediaNewV2"
+    : parts.size > 1
+      ? "title.mediaNewBoth"
+      : parts.has("art")
+        ? "title.mediaNewArt"
+        : "title.mediaNewMusic";
   return {
     kind,
     heading: t("title.mediaNew"),

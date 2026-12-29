@@ -90,7 +90,7 @@ import { FIRST_PLAYER_TOKEN_MOTION_KEYS } from "./first-player-token-motion.js";
 import { powerSavingRowNote } from "./power-saving-notice.js";
 import { EARNED_ITEMS, type EarnedItemId } from "../progression/earned-items.js";
 import { HERO_ART_KEYS, heroArtChoicesOf, heroArtInForce } from "./hero-art-choice.js";
-import { CORE_ART_STYLES, type CoreArtStyle } from "../art/core-v2-scans.js";
+import { CARD_ART_STYLES, type CardArtStyle } from "../art/v2-scans.js";
 import { CARD_CORNERS, type CardCorners } from "../art/card-corners.js";
 
 export type SettingsRowId =
@@ -1576,24 +1576,24 @@ export function nextSettingsAfterHeroArt(settings: Settings, value: HeroArt): Se
   return HERO_ART_VALUES.includes(value) ? { ...settings, heroArt: value } : settings;
 }
 
-const coreArtLabels = (): Readonly<Record<CoreArtStyle, string>> => ({
+const coreArtLabels = (): Readonly<Record<CardArtStyle, string>> => ({
   original: t("settings.coreArt.original"),
   v2: t("settings.coreArt.v2"),
 });
 
-/** "Core Set art" under Cards (issue #1539): the original Core Set scans or bluefireF5ran's V2-style ones. */
-export function coreArtRowInfoOf(settings: Settings): AchievementPopupRowInfo<CoreArtStyle> {
+/** "Card art style" under Cards (issue #1539): the official scans or bluefireF5ran's V2-style ones. */
+export function coreArtRowInfoOf(settings: Settings): AchievementPopupRowInfo<CardArtStyle> {
   return {
     title: t("settings.coreArt.title"),
     detail: t("settings.coreArt.detail"),
-    options: CORE_ART_STYLES.map((value) => ({ value, label: coreArtLabels()[value] })),
+    options: CARD_ART_STYLES.map((value) => ({ value, label: coreArtLabels()[value] })),
     selected: settings.coreArt,
   };
 }
 
-/** `settings` with the Core Set art style set; a value that is not one of the two changes nothing. */
-export function nextSettingsAfterCoreArt(settings: Settings, value: CoreArtStyle): Settings {
-  return CORE_ART_STYLES.includes(value) ? { ...settings, coreArt: value } : settings;
+/** `settings` with the card art style set; a value that is not one of the two changes nothing. */
+export function nextSettingsAfterCoreArt(settings: Settings, value: CardArtStyle): Settings {
+  return CARD_ART_STYLES.includes(value) ? { ...settings, coreArt: value } : settings;
 }
 
 const cardCornerLabels = (): Readonly<Record<CardCorners, string>> => ({

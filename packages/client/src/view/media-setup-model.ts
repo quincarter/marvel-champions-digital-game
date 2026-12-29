@@ -7,7 +7,15 @@ import { CARD_LANGUAGES, type CardLanguage } from "../art/card-language.js";
 import { mediaBundled, partBundled } from "../platform/media-bundled.js";
 import type { MediaPackRequest } from "../platform/native-media.js";
 import { olderDataAtBoot, PLAYER_KEYS } from "../platform/older-data-at-boot.js";
-import { coveredFills, packLabel, partOf, partSizes, planFor, type MediaPart } from "./media-download-model.js";
+import {
+  coveredFills,
+  MEDIA_PARTS as PARTS,
+  packLabel,
+  partOf,
+  partSizes,
+  planFor,
+  type MediaPart,
+} from "./media-download-model.js";
 
 /** The one record this flow keeps (`localStorage`; a device-only key, so a save-data export or sync leaves it behind). */
 export const MEDIA_SETUP_KEY = "mc-media-setup";
@@ -54,8 +62,6 @@ export interface MediaSetupBefore {
   readonly wifiOnly: boolean;
   readonly asked: readonly MediaPart[];
 }
-
-const PARTS: readonly MediaPart[] = ["cards", "keepEnglish", "art", "music"];
 
 /**
  * What every build with the first-launch flow has asked about. The first ones had no art part (#1612 added it), so a record
@@ -200,19 +206,30 @@ export function markWhySeen(storage: Storage | null = browserStorage()): void {
   }
 }
 
+/**
+ * What the flow's end records: the parts chosen in it, and the version 2 style pictures when the player had chosen
+ * them before a rerun, since the flow does not ask about them.
+ */
+function partsAfterFlow(parts: ReadonlySet<MediaPart>, record: MediaSetupRecord): Set<MediaPart> {
+  const earlier = [...record.parts, ...(record.before?.parts ?? [])];
+  return new Set([...parts, ...earlier.filter((p) => p === "v2Art" && !record.removed.includes(p))]);
+}
+
 /** Records that the flow was finished with these parts chosen: the cards came in. */
 export function markSetupFinished(parts: ReadonlySet<MediaPart>, storage: Storage | null = browserStorage()): void {
   if (!storage) return;
   try {
-    const { before, ...now } = readMediaSetup(storage);
+    const record = readMediaSetup(storage);
+    const { before, ...now } = record;
+    const kept = partsAfterFlow(parts, record);
     storage.setItem(
       MEDIA_SETUP_KEY,
       JSON.stringify({
         ...now,
         finished: true,
         playNow: false,
-        parts: [...parts],
-        removed: now.removed.filter((p) => !parts.has(p)),
+        parts: [...kept],
+        removed: now.removed.filter((p) => !kept.has(p)),
       }),
     );
     if (before) announceRestartEnd("finished");
@@ -434,15 +451,17 @@ export function markPlayNow(
 ): void {
   if (!storage) return;
   try {
-    const { before, ...now } = readMediaSetup(storage);
+    const record = readMediaSetup(storage);
+    const { before, ...now } = record;
+    const kept = partsAfterFlow(parts, record);
     storage.setItem(
       MEDIA_SETUP_KEY,
       JSON.stringify({
         ...now,
         playNow: true,
         wifiOnly,
-        parts: [...parts],
-        removed: now.removed.filter((p) => !parts.has(p)),
+        parts: [...kept],
+        removed: now.removed.filter((p) => !kept.has(p)),
       }),
     );
     if (before) announceRestartEnd("finished");
@@ -456,7 +475,8 @@ export function markPlayNow(
  * version (a new box, a repacked bundle, a language switched to), and those of any other part they still have some
  * of (a part they removed in Settings stays removed, one they added in Settings is kept current). `chosen` adds parts
  * asked for but not installed yet (what the player chose in the flow or downloaded in Settings), and `removed` takes
- * parts away again (the cards never go).
+ * parts away again (the cards never go). The version 2 pictures of the card language are kept current, but fetched
+ * for a new one only while their style is on (`v2Style`).
  */
 export function catchUpPlan(
   packs: readonly MediaPackRequest[],
@@ -465,8 +485,10 @@ export function catchUpPlan(
   installedAny: ReadonlySet<string>,
   chosen: readonly MediaPart[] = [],
   removed: readonly MediaPart[] = [],
+  v2Style = false,
 ): { readonly parts: ReadonlySet<MediaPart>; readonly packs: readonly MediaPackRequest[] } {
   const wanted = new Set<MediaPart>(["cards", ...chosen]);
+  if (!v2Style) wanted.delete("v2Art");
   for (const part of PARTS) {
     if (packs.some((pack) => partOf(pack, lang) === part && installedAny.has(pack.name))) wanted.add(part);
   }
