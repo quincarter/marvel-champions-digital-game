@@ -548,6 +548,14 @@ if (wanted("long log")) {
     // A game long enough is slow to play out, so the panel is handed its own lines again and again. A rebuild writes
     // the real ones back, so only work that leaves the table standing measures 150.
     const padded = await page.evaluate(() => {
+      // The new tables' log has rows under headings, each with an id of its own.
+      const table = document.querySelector("mc-table-log");
+      if (table) {
+        const own = table.groups.flatMap((group) => group.rows);
+        const rows = Array.from({ length: 150 }, (_, i) => ({ ...own[i % own.length], id: `bench-${i}` }));
+        table.groups = [{ id: "bench", heading: "Bench", rows }];
+        return `${own.length} rows repeated to ${rows.length}`;
+      }
       const log = document.querySelector("mc-game-log");
       const own = [...log.lines];
       log.lines = Array.from({ length: 150 }, (_, i) => ({ ...own[i % own.length] }));

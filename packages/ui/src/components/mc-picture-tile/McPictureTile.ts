@@ -125,9 +125,19 @@ export class McPictureTile extends LitElement {
           ? `;border-radius:calc(${c}) / calc(${c} * ${aspect})`
           : `;border-radius:calc(${c} / ${aspect}) / calc(${c})`
         : "";
+    const box = { width: this.clientWidth || 1, height: this.clientHeight || 1 };
+    const at = objectPositionFor(subject, natural, box);
+    // Closer: the whole picture, larger than the box, hung so the same crop shows. Not `object-fit: cover`, which a
+    // browser draws from the cropped part alone, without smoothing it: a card scan at 44px then comes out as grain.
+    const zoom = subject.zoom ?? 1;
+    const [left, top] = at.split(" ");
+    const wide = aspect > box.width / box.height;
+    const closer = `position:absolute;${wide ? "height" : "width"}:${zoom * 100}%;${wide ? "width" : "height"}:auto;max-width:none;left:${left};top:${top};transform:translate(-${left}, -${top})`;
     const imgStyle =
       fit === "cover"
-        ? `object-fit:cover;object-position:${objectPositionFor(subject, natural, { width: this.clientWidth || 1, height: this.clientHeight || 1 })}`
+        ? zoom === 1
+          ? `object-fit:cover;object-position:${at}`
+          : closer
         : cut
           ? `object-fit:contain;--mc-picture-aspect:${aspect}`
           : "object-fit:contain";
@@ -149,7 +159,7 @@ export class McPictureTile extends LitElement {
                 if (retry !== undefined) this.#retried.delete(retry);
                 const img = event.target as HTMLImageElement;
                 if (
-                  (subject.centered || this.corners || this.cardId !== "") &&
+                  (subject.centered || zoom !== 1 || this.corners || this.cardId !== "") &&
                   !this.#sizes.has(src) &&
                   img.naturalWidth > 0
                 ) {

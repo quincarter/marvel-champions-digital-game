@@ -21,6 +21,7 @@ import {
   startCoreGame,
   toHero,
 } from "../../testing/harness.js";
+import { driveEvents } from "../../testing/staging.js";
 
 const spiderManVsRhino = (difficulty: "standard" | "expert" = "standard") =>
   startCoreGame(
@@ -75,6 +76,26 @@ describe("Rhino encounter set", () => {
     expect(playerOf(after, P1).discard).toContain(cat);
     expect(inst(after, identityOf(after)).damage).toBe(3); // 5 into 2 hit points
     expect(activeEncounterDeck(after).discard).toContain(charge);
+  });
+
+  it("Charge: the attack's report names it beside Rhino's own ATK, though it is discarded by the time the attack is told", () => {
+    const round2 = settle(run(stackEncounterDeck(spiderManVsRhino(), ADVANCE, "01099"), endTurn()));
+    const charge = instancesOf(round2, "01099").find(
+      (id) => inst(round2, id).attachedTo === activeVillain(round2).instanceId,
+    );
+    const before = stackEncounterDeck(settle(run(round2, toHero())), HARD_TO_KEEP_DOWN, HYDRA_MERCENARY);
+    const attack = driveEvents(CORE_DEPS, before, endTurn()).events.find((event) => event.type === "attackResolved");
+    expect(attack).toMatchObject({
+      baseAtk: 5,
+      atkParts: { base: 2, modifiers: [{ sourceInstanceId: charge, amount: 3 }] },
+    });
+  });
+
+  it("an attack nothing raised reports no parts", () => {
+    const before = stackEncounterDeck(settle(run(spiderManVsRhino(), toHero())), HARD_TO_KEEP_DOWN, HYDRA_MERCENARY);
+    const attack = driveEvents(CORE_DEPS, before, endTurn()).events.find((event) => event.type === "attackResolved");
+    expect(attack).toMatchObject({ baseAtk: 2 });
+    expect(attack).not.toHaveProperty("atkParts");
   });
 
   it("Breakin' & Takin': enters with 2 + 1 [per_hero] threat; its hazard icon deals an extra encounter card", () => {

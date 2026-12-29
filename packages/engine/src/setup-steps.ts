@@ -15,6 +15,7 @@
 import type { CardId } from "@mc/content";
 import type { CampaignWindow } from "./campaign.js";
 import { emit, moveCard, pushFrames, setStep, updateInstance, type Ctx } from "./ctx.js";
+import { putThreat } from "./put-threat.js";
 import { isPermanentCard } from "./deck.js";
 import { applyToughness, shuffleZone } from "./effects.js";
 import type { InstanceId, PlayerId } from "./ids.js";
@@ -84,13 +85,7 @@ export function resolveScenarioSetup(ctx: Ctx): void {
   for (const scheme of sharedMainSchemes(ctx.state)) {
     const startingThreat = mainSchemeValue(ctx.state, "startingThreat", ctx.deps, scheme);
     if (startingThreat <= 0) continue;
-    updateInstance(ctx, scheme.instanceId, (i) => ({ ...i, threat: i.threat + startingThreat }));
-    emit(ctx, {
-      type: "threatPlaced",
-      schemeInstanceId: scheme.instanceId,
-      amount: startingThreat,
-      sourceInstanceId: null,
-    });
+    putThreat(ctx, scheme.instanceId, startingThreat, null);
   }
 
   // RRG "Toughness": each villain's starting stage enters play with its tough status. A villain that starts set aside
