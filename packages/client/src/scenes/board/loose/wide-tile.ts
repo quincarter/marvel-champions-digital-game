@@ -12,7 +12,7 @@ import { pictureTilePlan, tagRoomOf } from "../../../view/picture-tile.js";
 import { wideTilePlates } from "../../../view/wide-tile.js";
 import { ownArt } from "../card-lift.js";
 import type { BoardDrawContext } from "../context.js";
-import { tileDim } from "../selection.js";
+import { looseDim } from "../selection.js";
 import { environmentTitle } from "../zones.js";
 import { ComicBar } from "./comic-bar.js";
 import { drawTileGround, drawTileName, drawTilePlate } from "./tiles/tile-parts.js";
@@ -24,7 +24,7 @@ export function drawWideTile(ctx: BoardDrawContext, rect: Rect, environment: Env
   const { scene, controller } = ctx;
   const id = environment.instanceId;
   const goal = environment.goal;
-  const dim = tileDim(controller.selection, id);
+  const dim = looseDim(ctx, id);
   const from = scene.children.list.length;
   const name = environmentTitle(ctx, environment);
   const plates = wideTilePlates(environment, name, {
