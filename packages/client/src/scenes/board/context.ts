@@ -346,6 +346,8 @@ export interface BoardDrawContext {
   readonly settledZones: BoardLayout["zones"];
   /** The Card size setting's factor this draw was laid out at (1 at Fit to screen); the scheme rows grow with it. */
   readonly cardScale: number;
+  /** What the cards on the table go by (`BoardLayout.tableScale`); `cardScale` stays the hand's. */
+  readonly tableScale: number;
   /** The window's kind (`view/layout.ts#formFactorFor`), scrolled table or not. */
   readonly formFactor: FormFactor;
   /** The Large schemes setting: every scheme drawn as a large card, scrolling inside its own panel (`schemes.ts`). */

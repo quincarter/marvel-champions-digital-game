@@ -18,6 +18,10 @@ export const standardZonesOf = (viewport: Rect, options: LayoutOptions, layout: 
     ? boardLayout(viewport, { ...options, cardScale: 1 }).zones
     : layout.zones;
 
+/** The Card size the table's drawers go by (`BoardLayout.tableScale`), with `cardScale` the one set. */
+export const tableScaleOf = (layout: Pick<BoardLayout, "tableScale">, cardScale: number): number =>
+  layout.tableScale ?? cardScale;
+
 /** `viewport` with a rail's width carved off its `side` edge, for every zone below it to lay out in. */
 function insetForRail(viewport: Rect, rail: { readonly side: "left" | "right"; readonly width: number }): Rect {
   const width = Math.max(0, viewport.width - rail.width);
@@ -100,6 +104,7 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     ...(placed.pictureTiles ? { pictureTiles: true } : {}),
     ...(placed.schemesAcross ? { schemesAcross: true } : {}),
     ...(placed.teamStacked ? { teamStacked: true } : {}),
+    ...(placed.tableScale !== undefined ? { tableScale: placed.tableScale } : {}),
     // Drawn with `me` and `enemies`, which an open log on a small screen takes the place of.
     ...(placed.sides && !panelOpen ? { sides: placed.sides } : {}),
     ...(placed.talk && !panelOpen ? { talk: placed.talk } : {}),

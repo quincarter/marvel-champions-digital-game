@@ -247,6 +247,7 @@ function facingZones(input: PlaceInput): PlacedZones {
     tableWindow,
     contentHeight: tableWindow.height,
     looseCards: true,
+    tableScale: 1,
     sides,
     cardGroups: {
       opens: roomToOpen(options),
@@ -381,6 +382,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
     contentHeight: tableHeight,
     playSheet: { x: area.x, y: sheetTop, width: area.width, height: bottom - sheetTop },
     looseCards: true,
+    tableScale: 1,
     schemesAcross: true,
     // A wide table squeezed by what is docked beside it keeps its crowded cards in groups. A tablet held upright takes
     // the small table's groups over these (`withSmallGroups`).

@@ -3,7 +3,8 @@ import { formFactorFor, rectsOverlap, type LayoutOptions, type Rect } from "../.
 import { transportLayout } from "../../view/replay-transport-model.js";
 import { playPlaces } from "../../view/tile-rows.js";
 import type { Zones } from "../../view/layout.js";
-import { boardLayout } from "../board-layout.js";
+import { boardLayout, standardZonesOf, tableScaleOf } from "../board-layout.js";
+import { loosePlayAreaLayout } from "../../view/loose-play-area.js";
 import { chooseTableLayout, DEFAULT_TABLE_LAYOUT_ID } from "../index.js";
 import { isPlayed, LAYOUT_CASES } from "../layout-cases.js";
 import type { PlaceInput } from "../table-layout.js";
@@ -217,4 +218,27 @@ describe("the mats", () => {
     const layout = boardLayout(screen(820, 1180), { playerCount: 1, activeTab: "log" });
     expect(matRects(layout)).toEqual({ villain: null, hero: null });
   });
+});
+
+it("lays a desktop's cards in play the same way at every card size", async () => {
+  await chooseTableLayout("playmat");
+  const viewport = { x: 0, y: 0, width: 1440, height: 900 };
+  const modeAt = (cardScale: number) => {
+    const layout = boardLayout(viewport, { playerCount: 1, cardScale });
+    const standard = standardZonesOf(viewport, { playerCount: 1, cardScale }, layout);
+    const card = { stack: null, attachments: 0 };
+    return loosePlayAreaLayout({
+      area: layout.zones.playArea!,
+      standard: standard.playArea!,
+      groups: [
+        { kind: "ally", cards: [card, card] },
+        { kind: "upgrade", cards: [card, card, card, card] },
+      ],
+      cardScale: tableScaleOf(layout, cardScale),
+      fold: true,
+    }).mode;
+  };
+  expect(modeAt(1)).not.toBe("crowded");
+  expect(modeAt(1.5)).toBe(modeAt(1));
+  await chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID);
 });

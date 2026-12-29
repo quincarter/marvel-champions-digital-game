@@ -56,7 +56,7 @@ export function drawLooseEnemies(
   const otherCards = others.some((other) => !other.defeated && pressesMore(ctx, other.panel));
   // A villain with a side of his own shows no cards on it: what is attached to him lies at the head of his row.
   const attached = villainAside ? (model.villain?.attachments ?? []) : [];
-  const usual = ctx.cardScale > 1 ? roomIn(ctx.standardZones, ctx, model, villain !== null && !villainAside) : null;
+  const usual = ctx.tableScale > 1 ? roomIn(ctx.standardZones, ctx, model, villain !== null && !villainAside) : null;
   const row = {
     otherVillains: others.length,
     otherCards,

@@ -335,7 +335,7 @@ import { BoardGuideMount } from "./board/guide-mount.js";
 import { BoardTipMount } from "./board/tip-mount.js";
 import { tipStripRect } from "../view/tip-toast-model.js";
 import { peekTopClear, setPeekBarGrowth } from "../view/peek-banner.js";
-import { boardLayout, standardZonesOf } from "../table-layouts/board-layout.js";
+import { boardLayout, standardZonesOf, tableScaleOf } from "../table-layouts/board-layout.js";
 import { chooseTableLayout, currentTableLayout, looseTableInUse } from "../table-layouts/index.js";
 import type { TableCast, TableCharacter, TablePart } from "../table-layouts/table-layout.js";
 import { tableLayoutFor, tableViewOffered } from "../view/table-view-model.js";
@@ -3427,6 +3427,7 @@ export class BoardScene extends Phaser.Scene {
       standardZones: standardZonesOf(viewport, layoutOptions, layout),
       settledZones: settled.zones,
       cardScale,
+      tableScale: tableScaleOf(layout, cardScale),
       formFactor: layout.formFactor,
       largeSchemes: this.#drawnSettings.largeSchemes,
       schemeStack: this.#drawnSettings.schemeStack,

@@ -226,6 +226,7 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
     tableWindow,
     contentHeight: top + tableHeight + between / 2 - windowTop,
     looseCards: true,
+    tableScale: growth,
     basics,
     // An open mode asks in the corner over Undo and End turn, as tall as the hand's band; a question with more choices
     // than that holds spreads over the hand, never up over the cards in play. A replay never asks.

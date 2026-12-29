@@ -267,7 +267,7 @@ function drawLooseStack(ctx: BoardDrawContext, rect: Rect, all: readonly SchemeP
 
 /** The schemes in one row of tiles, scrolling sideways past what fits, as the usual table's row does. */
 function drawLooseSchemeRow(ctx: BoardDrawContext, rect: Rect, all: readonly SchemePanel[], mains: number): void {
-  const { slots } = looseSchemeTiles(rect, { mains, sides: all.length - mains, scale: ctx.cardScale });
+  const { slots } = looseSchemeTiles(rect, { mains, sides: all.length - mains, scale: ctx.tableScale });
   drawStripAcross(ctx, rect, all, slots, (rowCtx, at, index) => paintSchemeTile(rowCtx, at, all[index]!, INK_EDGE), {
     x: rect.x - 4,
     y: rect.y - 4,
@@ -307,7 +307,7 @@ const TILE_READ = 96;
 
 function tilesRead(ctx: BoardDrawContext, rect: Rect, model: BoardModel): boolean {
   const mains = 1 + model.extraMainSchemes.length;
-  const row = looseSchemeTiles(rect, { mains, sides: model.sideSchemes.length, scale: ctx.cardScale });
+  const row = looseSchemeTiles(rect, { mains, sides: model.sideSchemes.length, scale: ctx.tableScale });
   return !row.scrolls && row.slots.at(-1)!.width >= TILE_READ;
 }
 
@@ -367,7 +367,8 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
 function schemesExtent(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): SchemesExtent {
   const all = [model.mainScheme, ...model.extraMainSchemes, ...model.sideSchemes];
   const mains = 1 + model.extraMainSchemes.length;
-  if (across) return extentOf(looseSchemeTiles(rect, { mains, sides: all.length - mains, scale: ctx.cardScale }).slots);
+  if (across)
+    return extentOf(looseSchemeTiles(rect, { mains, sides: all.length - mains, scale: ctx.tableScale }).slots);
   if (ctx.schemeStack && all.length > 1) return extentOf([rect]);
   return looseSchemesExtent(rect, listInput(ctx, rect, model));
 }

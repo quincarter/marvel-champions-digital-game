@@ -23,7 +23,7 @@ import { barHoldsRoom, hasOneRowBar, shortTurnKey } from "../../view/loose-onlin
 import { inRoomGame } from "../../view/whose-turn.js";
 import { hostPromptEntry } from "../../view/room-host-prompt.js";
 import { cardSizeFactor } from "../../settings.js";
-import { boardLayout, standardZonesOf } from "../../table-layouts/board-layout.js";
+import { boardLayout, standardZonesOf, tableScaleOf } from "../../table-layouts/board-layout.js";
 import { currentTableLayout } from "../../table-layouts/index.js";
 import type { TableCast, TableCharacter, TablePart } from "../../table-layouts/table-layout.js";
 import { dotGrid } from "../../tokens.js";
@@ -239,6 +239,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
     standardZones: standardZonesOf(viewport, tableOptions(model, viewport), layout),
     settledZones: layout.zones,
     cardScale: cardSizeFactor(settings.cardSize),
+    tableScale: tableScaleOf(layout, cardSizeFactor(settings.cardSize)),
     formFactor: layout.formFactor,
     largeSchemes: settings.largeSchemes,
     schemeStack: settings.schemeStack,
