@@ -419,9 +419,9 @@ export const TRORS_CAMPAIGN_DEFINITION: CampaignDefinition = {
   // seat is simply that field holding the seat's printed HP instead of a lower recorded value — no separate heal
   // path is needed. The obligation is drawn from `OWN_OBLIGATIONS_LEFT` and appended to `obligations`, as
   // `obligationSetup`'s own volunteered draw is. A seat that already holds all four draws nothing and still rejoins
-  // at full hit points. That is our interpretation, as no official source covers an empty set: the price is charged
-  // whenever it can be paid, and FFG's reason for MC16's free rejoin is that a defeated player "should still be able to
-  // continue playing the campaign" (ruling June 2, 2026 (3) #1).
+  // at full hit points (maintainer decision 2026-12-29, #1794, as no official source covers an empty set): the price is
+  // charged whenever it can be paid, and FFG's reason for MC16's free rejoin is that a defeated player "should still be
+  // able to continue playing the campaign" (ruling June 2, 2026 (3) #1).
   elimination: {
     id: "mc10.elimination.rejoin",
     text: "Expert Campaign Only: If a player is defeated during a scenario that their teammates go on to win, the defeated player does not participate in any of the victory steps for that scenario. However, they can rejoin their teammates for the next scenario by adding an obligation to their deck during setup to restore their identity to full hit points.",

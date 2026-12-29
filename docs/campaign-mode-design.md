@@ -1498,7 +1498,7 @@ alongside the existing `record` one, drawing one obligation via a mandatory (non
 with `permanence: "campaign"` — the same convention `trors.ts`'s own volunteered obligation draw (`obligationSetup`)
 already uses, from the same source (`OWN_OBLIGATIONS_LEFT`: the set less what that seat already holds, #1794),
 appended to the same `obligations` field. A seat that already holds all four draws nothing and still rejoins at full
-hit points: our interpretation, since no official source covers an empty set (#1794). `trors.ts` declares
+hit points: maintainer decision 2026-12-29, since no official source covers an empty set (#1794). `trors.ts` declares
 `elimination` with both `rejoinAtPrintedHitPoints: { field: "remainingHp" }` and `rejoinGrant`, gated
 `expertCampaign: true` like every other box's rule. Tests: `packages/cards/src/campaigns/trors.qa.test.ts`'s
 `'MC10 p. 17 "Elimination and Victory"'` describe block (a sitting-out seat's Victory steps are skipped; it rejoins
