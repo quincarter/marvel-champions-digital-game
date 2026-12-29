@@ -131,7 +131,11 @@ export async function phonePlace(page: Page, layout: string): Promise<void> {
   await settle(page);
   await expectStrip(page, place!, scheme);
   const strip = await rectOfCard(page, place!);
-  const apart = sideRect.x >= strip.x + strip.width - 1 || strip.y >= sideRect.y + sideRect.height - 1;
+  // In a row it stands between the schemes and the place; in a column, beside the place or over it.
+  const apart =
+    sideRect.x >= strip.x + strip.width - 1 ||
+    strip.x >= sideRect.x + sideRect.width - 1 ||
+    strip.y >= sideRect.y + sideRect.height - 1;
   expect(apart, "the side scheme lies clear of the place").toBe(true);
   await tap();
   expect(errors).toEqual([]);
