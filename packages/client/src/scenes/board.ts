@@ -1385,6 +1385,7 @@ export class BoardScene extends Phaser.Scene {
         ]),
       covers: () => [...replayCovers(), peekBanner(), ...this.#villainPhaseCovers()],
       keepClear: () => (this.#frame.payersShown ? this.#frame.promptBoxes : []),
+      avoid: () => this.#targetsToKeepInSight(),
       area: (pointer) => (this.#aim?.live ? null : this.#hoverArea(isMousePointer(pointer) ? "mouse" : "finger")),
     });
     // When the villain phase closes, the table draws again without it: its review handle (`#drawVillainReviewHandle`)
@@ -4605,6 +4606,16 @@ export class BoardScene extends Phaser.Scene {
       power && { power, room: this.#labelRoom() },
     );
     return true;
+  }
+
+  /**
+   * While the table asks for a target, what the hover popover stays off: every card that can be chosen, the words on the
+   * arrow and the question's box. Loose cards only.
+   */
+  #targetsToKeepInSight(): readonly Rect[] {
+    if (!this.#layout?.looseCards || !this.#tableTargets) return [];
+    const cards = this.#askedTargets().map((id) => this.#cardRect(id));
+    return [...cards, this.#tableTargets.label(), this.#frame.promptBox].filter((rect) => !!rect);
   }
 
   /** Pointing at or pressing a card while the table asks for a target: the box says what it would do, or why not. */

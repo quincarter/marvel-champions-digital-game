@@ -465,6 +465,58 @@ export function hoverRoomBeside(area: Rect, sheet: Rect): Rect {
   return best ?? area;
 }
 
+/** The least of its wanted size a popover is shrunk to for staying off `avoid`; under it the card says too little. */
+const HOVER_CLEAR_LEAST = 0.55;
+
+/** The largest empty rectangles of `area` around every rect of `avoid`. */
+function emptyRects(area: Rect, avoid: readonly Rect[]): readonly Rect[] {
+  let free: Rect[] = [area];
+  for (const one of avoid) {
+    free = free.flatMap((room) =>
+      clipHoverRect(one, room) ? sidesAround(room, one).filter((side) => side.width > 0 && side.height > 0) : [room],
+    );
+    // A room inside another offers nothing the other does not.
+    free = free.filter(
+      (room, i) => !free.some((other, j) => i !== j && holds(other, room) && (!holds(room, other) || j < i)),
+    );
+  }
+  return free;
+}
+
+const holds = (outer: Rect, inner: Rect): boolean =>
+  inner.x >= outer.x &&
+  inner.y >= outer.y &&
+  inner.x + inner.width <= outer.x + outer.width &&
+  inner.y + inner.height <= outer.y + outer.height;
+
+/**
+ * The part of `area` where a popover of the `wanted` size covers none of `avoid` (what a question asks the player to
+ * press or read): the empty rectangle that shows it largest, the one nearest `near` (the card under the pointer) among
+ * equals. Null when none shows it at a readable size: the popover then goes where it would have.
+ */
+export function hoverRoomClear(
+  area: Rect,
+  avoid: readonly Rect[],
+  wanted: Size,
+  near: Rect,
+  margin: number = HOVER_MARGIN,
+): Rect | null {
+  const fit = (room: Rect): number =>
+    Math.min(1, (room.width - margin * 2) / wanted.width, (room.height - margin * 2) / wanted.height);
+  const apart = (room: Rect): number =>
+    Math.hypot(
+      Math.max(0, room.x - (near.x + near.width), near.x - (room.x + room.width)),
+      Math.max(0, room.y - (near.y + near.height), near.y - (room.y + room.height)),
+    );
+  let best: { room: Rect; fit: number; apart: number } | null = null;
+  for (const room of emptyRects(area, avoid)) {
+    const found = { room, fit: fit(room), apart: apart(room) };
+    if (found.fit < HOVER_CLEAR_LEAST) continue;
+    if (!best || found.fit > best.fit || (found.fit === best.fit && found.apart < best.apart)) best = found;
+  }
+  return best?.room ?? null;
+}
+
 /**
  * The CSS `clip-path` that cuts a hover popover's rect out of a DOM text field, so the field stays in place and the
  * card shows over it (a DOM element draws above the canvas). Empty when the popover misses the field. The hole is in

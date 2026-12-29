@@ -1,12 +1,20 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, pressEndTurn, settle, trackPageErrors, waitFor } from "../../helpers.js";
+import { activeScenes, clickFocus, pressEndTurn, settle, trackPageErrors, waitFor } from "../../helpers.js";
 import { gameFacts, openApp } from "../../wave6-helpers-b.js";
 import { answerChoiceSheet } from "../../wave6-helpers-a.js";
 import { teamUpGone } from "../layout-helpers.js";
-import { click, manualPhase, rect } from "../villain-helpers.js";
+import { cardRect, cast, centre } from "../shared.js";
+import { click, clickCard, manualPhase, rect } from "../villain-helpers.js";
 import { keepLayout } from "./helpers.js";
+import type { Rect } from "../../../src/view/layout.js";
 
 /** Nothing comes up over what has to be read or pressed (issue #659). */
+
+const engagedMinions = (page: Page): Promise<string[]> =>
+  gameFacts<string[]>(
+    page,
+    `(s) => s.game.players[0].playArea.filter((id) => s.game.cardPool[s.game.instances[id].cardId]?.type === "minion")`,
+  );
 
 const FULL = "screen=board&unlock=all&fixture=play-area-full&enemies=1";
 
@@ -51,3 +59,40 @@ test("ANSWER in the villain phase never shows the choice sheet over it for a fra
   expect(await page.evaluate(() => (window as unknown as { __sheetOver: number }).__sheetOver)).toBe(0);
   expect(errors).toEqual([]);
 });
+
+test("the large card stays off every card being aimed at", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await keepLayout(page);
+  await open(page);
+  const { hero } = await cast(page);
+  await clickFocus(page, "basic:changeForm");
+  await settle(page);
+  await clickFocus(page, "basic:attack");
+  const kind = () =>
+    page.evaluate(() =>
+      (window as unknown as { __mcBoardDebug: { selectionKind(): string } }).__mcBoardDebug.selectionKind(),
+    );
+  await waitFor(async () => ["choosingSource", "targeting"].includes(await kind()), "the attack");
+  if ((await kind()) === "choosingSource") await clickCard(page, hero);
+  await waitFor(async () => (await kind()) === "targeting", "the target pick");
+  const villain = await gameFacts<string>(page, "(s) => s.game.activeVillainId");
+  // Every target the box offers is rung on the table: the villain and the engaged minions.
+  const targets = await Promise.all([villain, ...(await engagedMinions(page))].map((id) => cardRect(page, id)));
+  for (const target of targets) {
+    const at = centre(target);
+    await page.mouse.move(at.x, at.y);
+    const large = await waitFor(
+      () =>
+        page.evaluate(() =>
+          (window as unknown as { __mcBoardDebug: { hoverRect(): Rect | null } }).__mcBoardDebug.hoverRect(),
+        ),
+      "the large card",
+    );
+    for (const other of targets) expect(overlap(large, other)).toBe(false);
+    await page.mouse.move(2, 500);
+  }
+  expect(targets.length).toBeGreaterThan(1);
+});
+
+const overlap = (a: Rect, b: Rect): boolean =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
