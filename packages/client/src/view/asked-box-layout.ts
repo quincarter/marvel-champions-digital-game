@@ -33,7 +33,7 @@ export interface AskedAnchor {
   readonly top: number;
   /** What the layout wants read while the box is up (`BoardLayout.questionKeepClear`): the box stands left of it. */
   readonly keepClear?: Rect | null;
-  /** How high a hero's forms may stand over the table's sides (`highestOverSides`). */
+  /** How high a hero's forms may stand over the table's sides (`highestOverDrawn`). */
   readonly formsTop?: number;
 }
 

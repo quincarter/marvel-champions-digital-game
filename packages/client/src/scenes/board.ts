@@ -4529,12 +4529,14 @@ export class BoardScene extends Phaser.Scene {
    */
   askBoxAnchor(): AskedAnchor | null {
     const layout = this.#layout;
-    if (!layout?.askedCorner || !this.#model || this.#replay) return null;
+    // The table as drawn: a second villain still on it has his part of the side.
+    const model = this.#drawnModel ?? this.#model;
+    if (!layout?.askedCorner || !model || this.#replay) return null;
     return {
       ...layout.askedCorner,
       top: this.titleBarBottom(),
       keepClear: layout.questionKeepClear ?? null,
-      formsTop: highestOverDrawn(layout.sides, this.#model),
+      formsTop: highestOverDrawn(layout.sides, model),
     };
   }
 

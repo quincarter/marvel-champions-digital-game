@@ -15,7 +15,8 @@ import {
   TAG_ROOM,
 } from "./side-panel-layout.js";
 import { holdTableDensity, type TableDensity } from "./table-density.js";
-import { sharedSide } from "./shared-side.js";
+import type { VillainPanel } from "./board-model.js";
+import { highestOverDrawn, villainSides } from "./shared-side.js";
 import { sideAbove } from "./table-targeting.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { currentTableLayout, DEFAULT_TABLE_LAYOUT_ID, TABLE_LAYOUTS, useTableLayout } from "../table-layouts/index.js";
@@ -27,6 +28,10 @@ const ALTER_EGO: FormShape = { size: "plain", wide: false, stats: 1, hand: true 
 const ENERGY: FormShape = { size: "plain", wide: false, stats: 1, hand: false };
 const PLAIN: FormShape = { size: "plain", wide: false, stats: 3, hand: true };
 const FOLD_OUT: FormShape = { size: "plain", wide: true, stats: 3, hand: true };
+
+const villain = (id: string) => ({ panel: { instanceId: id }, defeated: false }) as unknown as VillainPanel;
+const VILLAINS = [villain("a"), villain("b")];
+const TWO_VILLAINS = { villain: VILLAINS[0]!.panel, villains: VILLAINS };
 
 /** Every kind of screen, and whether the player has the Tablet density on it. */
 const SCREENS: Readonly<Record<string, readonly [number, number, TableDensity?]>> = {
@@ -194,10 +199,10 @@ describe.each(TABLES.flatMap(({ id: table }) => Object.keys(SCREENS).map((name) 
       }
     });
 
-    const shared = sides && sharedSide(sides.villain)?.main;
-    if (shared)
+    const two = sides && villainSides(sides, TWO_VILLAINS);
+    if (two?.other)
       test("the active of two villains keeps his words clear of the box and of the other's band", () => {
-        const top = Math.max(highestOver(sides.hero), highestOver(shared));
+        const top = highestOverDrawn(sides, TWO_VILLAINS);
         for (const picker of FORM_PICKERS)
           for (const forms of [
             [TINY, GIANT],
@@ -205,11 +210,19 @@ describe.each(TABLES.flatMap(({ id: table }) => Object.keys(SCREENS).map((name) 
           ]) {
             const layout = formBoxLayout(picker, prompt, screen, forms, top)!;
             expectReadable(layout, forms, screen);
-            expectWordsClear(shared, formBoxCover(layout));
+            expectWordsClear(two.main, formBoxCover(layout));
           }
       });
   },
 );
+
+test("on Face-off two villains share a side at a desktop, and a box may stand less high there", () => {
+  const sides = questionOn("face-off", "a desktop").sides!;
+  expect(villainSides(sides, TWO_VILLAINS).other).not.toBeNull();
+  const alone = highestOverDrawn(sides, { ...TWO_VILLAINS, villains: VILLAINS.slice(0, 1) });
+  expect(alone).toBe(Math.max(highestOver(sides.hero), highestOver(sides.villain)));
+  expect(highestOverDrawn(sides, TWO_VILLAINS)).toBeGreaterThan(alone);
+});
 
 test("a giant form has more room than a tiny one, whichever way forms are shown as pictures", () => {
   const { screen, prompt } = questionOn(TABLES[0]!.id, "a desktop");

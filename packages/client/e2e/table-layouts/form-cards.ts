@@ -81,12 +81,11 @@ export async function changesForm(page: Page, layout: string, how: How): Promise
 
   await pressStop(page, how, "basic:changeForm");
   await waitFor(() => gameFacts<boolean>(page, "(s) => s.game.pendingChoice !== null || null"), "which form is asked");
-  await settle(page);
+  await armed(page);
   if (how === "pad") {
     // Photon is the second.
     await pickWithPad(page, PAD.b);
   } else {
-    await armed(page);
     const at = centre((await energyForms(page))[PHOTON]!);
     if (how === "mouse") await page.mouse.click(at.x, at.y);
     else await (await finger(page)).tap(at);
