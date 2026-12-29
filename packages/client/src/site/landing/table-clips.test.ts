@@ -2,7 +2,7 @@ import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { TABLE_LAYOUTS } from "../../table-layouts/index.js";
 import { LANDING_TEXT } from "./landing-text.js";
-import { SHOWN_TABLES } from "./table-stage.js";
+import { SHOWN_TABLES } from "./table-clips.js";
 
 describe("the landing page's tables", () => {
   it("are the game's own, in its order and by its names", () => {

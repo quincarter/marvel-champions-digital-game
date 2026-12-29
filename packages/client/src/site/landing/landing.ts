@@ -54,7 +54,7 @@ import { GAME_ROSTER } from "./game-roster.js";
 import { LANDING_TEXT } from "./landing-text.js";
 import { isPublished, publishedOnly } from "./published.js";
 import { onScrollFrame, reducedMotion, revealOnScroll, scrollSteps, scrollTopForStep } from "./scroll-motion.js";
-import { TABLES_SINCE, tableStage } from "./table-stage.js";
+import { TABLES_SINCE, tableClips } from "./table-clips.js";
 import boardShot from "../../../site/landing/showcase/board-play.jpg";
 import scenarioShot from "../../../site/landing/showcase/scenario-select.jpg";
 import seatsShot from "../../../site/landing/showcase/seats.jpg";
@@ -436,12 +436,12 @@ function drawShots(): void {
   );
 }
 
-const tables = tableStage($("table-picks"), $("table-stage"), $<HTMLButtonElement>("table-play"));
+const drawTableClips = tableClips($("table-rows"));
 
 function drawTables(): void {
   const out = isPublished(TABLES_SINCE, latestTag);
   $("tables").hidden = !out;
-  if (out) tables.draw(t, language);
+  if (out) drawTableClips(t, language);
 }
 
 /** The campaigns' comic pages, in story order, each with the beat it tells. */
