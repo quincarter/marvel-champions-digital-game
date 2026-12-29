@@ -156,6 +156,42 @@ export async function playsTheTop(page: Page, layout: string, how: How): Promise
   expect(errors).toEqual([]);
 }
 
+/**
+ * Hercules with one Labor on Rhino and one in the victory display: the pad reaches the second at his decks, where a
+ * press lays out both, and the first where it lies, on Rhino.
+ */
+export async function reachesLaborsOut(page: Page, layout: string): Promise<void> {
+  const errors = trackPageErrors(page);
+  await openHero(page, layout, "pad", "hero=hercules&side=hero&labors=out");
+  const { won, held, decks } = await gameFacts<{ won: string; held: string; decks: string[] }>(
+    page,
+    `(s) => {
+      const decks = s.game.players[0].separateDecks;
+      const [villain] = s.game.villains;
+      return {
+        won: s.game.victoryDisplay[0],
+        held: s.game.instances[villain.instanceId].attachments[0],
+        decks: [decks.Labor.deck[0], decks.Gift.deck[0]],
+      };
+    }`,
+  );
+  const [out, onRhino, labor, gift] = await Promise.all(
+    [won, held, ...decks].map((id) => waitFor(() => focusRect(page, `card:${id}`), `${id} on the table`)),
+  );
+  // Its tile lies in the row of his decks, and the attached one far from it.
+  const [from, to] = [centre(labor!), centre(gift!)];
+  const at = centre(out!);
+  expect(Math.min(Math.abs(at.y - from.y), Math.abs(at.x - from.x))).toBeLessThan(2);
+  expect(Math.hypot(at.x - from.x, at.y - from.y)).toBeLessThanOrEqual(Math.hypot(to.x - from.x, to.y - from.y));
+  expect(apart(onRhino!, out!)).toBe(true);
+  expect(Math.abs(centre(onRhino!).y - at.y)).toBeGreaterThan(100);
+
+  await padTo(page, `card:${held}`);
+  await pressStop(page, "pad", `card:${won}`);
+  await sceneUp(page, "PileViewOverlay", true);
+  expect(errors).toEqual([]);
+}
+
 /** A finger that comes up the table and lifts over a form card presses nothing. */
 export async function swipeOverForms(page: Page, layout: string): Promise<void> {
   expect(isPhonePage(page)).toBe(true);

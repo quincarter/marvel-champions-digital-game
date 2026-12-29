@@ -1,5 +1,8 @@
 import { test } from "@playwright/test";
-import { changesForm, playsTheTop } from "../form-cards.js";
+import { changesForm, playsTheTop, reachesLaborsOut } from "../form-cards.js";
+
+test("the pad reaches a Labor in the victory display at the hero, and one on the villain there", ({ page }) =>
+  reachesLaborsOut(page, "face-off"));
 
 for (const how of ["mouse", "pad"] as const) {
   test(`form cards stand at the hero, and one is changed to by ${how}`, ({ page }) =>
