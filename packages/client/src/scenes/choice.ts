@@ -5961,8 +5961,6 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (this.#canCommit(choice)) void this.#confirm();
   }
 
-  /** Back / Nevermind of the pick on the hero cards, for its stop on the route. */
-
   /** Opens the card a stop that only reads one stands for; false for any other option. */
   #readStop(optionId: string): boolean {
     // Back reads nothing.

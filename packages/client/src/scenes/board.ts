@@ -1435,6 +1435,7 @@ export class BoardScene extends Phaser.Scene {
       this.#applyGate(state);
       this.#syncChoiceOverlay(state);
       this.#draw();
+      this.#villainOverlay()?.seatsChanged();
     };
     this.#news.reset();
     const readyOff = onReadyBarShowing(() => {

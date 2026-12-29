@@ -286,7 +286,6 @@ export async function seedGmwRun(
   return record;
 }
 
-/** Stores a run at `stop` and returns it. Each call makes a new run. */
 /** The Rise of Red Skull's first issue composed for Captain Marvel and Spider-Man (`store/dev-player-pick-game.ts`). */
 export async function seedPickRun(service: CampaignService): Promise<CampaignRecord> {
   const decks = preconDecks(POOL_VERSION);

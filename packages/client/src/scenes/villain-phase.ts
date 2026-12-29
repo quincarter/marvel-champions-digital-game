@@ -2798,10 +2798,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // The log, opened from there, is still the phase's to show.
     // A phase with the whole screen ("Show the table beside it" off) steps off for the pick itself too: the cards come
     // from the table and go home to it. Not before the sheet may be on top: the phase has its steps to show first.
+    this.#drawnForPick = this.#picksPlayersOnTheTable();
     const coversPick =
       kind === "full" &&
       (this.#pickFlying ||
-        (this.#picksPlayersOnTheTable() && !this.#placement().recapOnTop && this.#spotlight === null));
+        (this.#drawnForPick && !this.#placement().recapOnTop && this.#spotlight === null));
     const lookedPast = this.#pickAside !== null && this.#pickAside === game.pendingChoice?.choiceId;
     if (!this.#logView && (lookedPast || coversPick)) {
       boardScene?.setVillainDock(null);
@@ -3300,6 +3301,15 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       tuckRect: () => tuck,
       decisionDockRect: () => sheet,
     };
+  }
+
+  /** Whether this device was asked a pick on the hero cards when the phase last drew. */
+  #drawnForPick = false;
+
+  /** A seat changed hands (the Board calls it): the phase steps off a pick that is now this device's, or comes back. */
+  seatsChanged(): void {
+    if (this.#motion.leaving || this.#picksPlayersOnTheTable() === this.#drawnForPick) return;
+    this.#draw();
   }
 
   /** True where the choice sheet asks the pending pick of players on the hero cards (`view/player-pick.ts`). */

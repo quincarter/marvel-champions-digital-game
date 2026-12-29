@@ -639,19 +639,19 @@ function heldSeatAt(layout: Layout, size: Size, dockTable: boolean) {
     }, dockTable);
     await open(page, "order", 2);
     // A room in which both heroes are other people's, as the room worker would say it.
-    await page.evaluate(async () => {
-      const { roomLobbyFixture } = (await import("/src/view/room-lobby-fixture.ts" as string)) as {
-        roomLobbyFixture: (as: string, variant: string) => { seats: object[] };
-      };
-      const { previewRoomState } = (await import("/src/platform/room.ts" as string)) as {
-        previewRoomState: (state: object) => void;
-      };
-      const room = roomLobbyFixture("guest", "decks");
-      const seats = ["p1", "p2"].map((player, i) => ({ ...room.seats[0], id: `s${i + 1}`, player, mine: false }));
-      previewRoomState({ ...room, seats });
-    });
-    // The phase draws again, as it does on any change of the screen.
-    await page.setViewportSize({ width: size.width - 2, height: size.height });
+    const seatsOf = (mine: boolean) =>
+      page.evaluate(async (mine) => {
+        const { roomLobbyFixture } = (await import("/src/view/room-lobby-fixture.ts" as string)) as {
+          roomLobbyFixture: (as: string, variant: string) => { seats: object[] };
+        };
+        const { previewRoomState } = (await import("/src/platform/room.ts" as string)) as {
+          previewRoomState: (state: object) => void;
+        };
+        const room = roomLobbyFixture("guest", "decks");
+        const seats = ["p1", "p2"].map((player, i) => ({ ...room.seats[0], id: `s${i + 1}`, player, mine }));
+        previewRoomState({ ...room, seats });
+      }, mine);
+    await seatsOf(false);
     await waitFor(
       () => page.evaluate(() => !window.__mcGame!.scene.isActive("ChoiceOverlay")),
       "no question of this device's",
@@ -660,6 +660,16 @@ function heldSeatAt(layout: Layout, size: Size, dockTable: boolean) {
     await shot(page, layout.name, `held-seat-${dockTable ? "beside" : "full"}`);
     // Beside the table the panel has its way to hide; with the whole screen, its way past.
     expect(await hasText(page, dockTable ? "HIDE" : "SKIP"), "the phase's panel is up").toBe(true);
+    // The seat is taken over here: the question comes, and a phase with the whole screen steps off it.
+    await seatsOf(true);
+    await waitFor(() => stop(page, "option:p2"), "the hero cards");
+    await ready(page);
+    if (!dockTable) expect(await hasText(page, "SKIP"), "the phase stepped off").toBe(false);
+    // And given back.
+    await seatsOf(false);
+    await waitFor(() => page.evaluate(() => !window.__mcGame!.scene.isActive("ChoiceOverlay")), "the question gone");
+    await ready(page);
+    expect(await hasText(page, dockTable ? "HIDE" : "SKIP"), "the phase's panel is back").toBe(true);
     expect(errors).toEqual([]);
   });
 }
