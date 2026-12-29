@@ -48,7 +48,7 @@ export interface StoryBubbleInput {
   /** The face of it to show: a hero's hero side, the villain's stage as it stands. */
   readonly speakerFace: CardFace;
   readonly viewport: Rect;
-  readonly tabbed: boolean;
+  readonly smallScreen: boolean;
   readonly handRect: Rect;
   readonly playAreaRect: Rect | null;
   /** The hand, the bars and the controls: the bubble stands anywhere else first. */
@@ -91,7 +91,7 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
 export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): DrawnStoryBubble | null {
   const { line } = input;
   const narrator = line.speaker === null;
-  const sizes = storySizesOf(input.viewport, input.tabbed, narrator);
+  const sizes = storySizesOf(input.viewport, input.smallScreen, narrator);
   // Read before anything of the bubble's own is added to the table, and only to place a line that has no spot yet.
   const obstacles: Weighted[] = input.spot
     ? []
@@ -105,7 +105,7 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
   const preferred = (size: { readonly width: number; readonly height: number }): Rect =>
     tipToastRectOf({
       viewport: input.viewport,
-      tabbed: input.tabbed,
+      smallScreen: input.smallScreen,
       handRect: input.handRect,
       playAreaRect: input.playAreaRect,
       ...size,

@@ -28,7 +28,7 @@ describe("hand row", () => {
     }
   });
 
-  test("the tabbed board stacks both piles in one narrow column at the left", () => {
+  test("a small screen stacks both piles in one narrow column at the left", () => {
     const layout = handRow(phone, { handCount: 4, tableTiles: 0, fan: true, piles: "stacked" });
     expect(layout.deck.x).toBe(phone.x);
     expect(layout.discard.x).toBe(phone.x);

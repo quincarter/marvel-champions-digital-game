@@ -99,12 +99,12 @@ function applyOrThrow(state: GameState, command: Command): GameState {
 }
 
 function host(
-  tabbed: boolean,
+  smallScreen: boolean,
 ): BoardControllerHost & { readonly inspect: ReturnType<typeof vi.fn<(id: InstanceId) => void>> } {
   return {
     model: (): BoardModel | null => null,
     marks: (): Highlights | null => ({ playable: new Set([transfer]) }) as unknown as Highlights,
-    tabbed: (): boolean => tabbed,
+    smallScreen: (): boolean => smallScreen,
     redraw: (): void => {},
     inspect: vi.fn<(id: InstanceId) => void>(),
     confirmEndTurn: vi.fn(),
@@ -173,7 +173,7 @@ describe("a hand play with several legal hosts asks which, however it was starte
     expect(sent.costChoices?.host).not.toEqual([first]);
   });
 
-  test("on the tabbed (phone) board a tap opens Inspect first, and its Play it asks the same question", async () => {
+  test("on a small screen a tap opens Inspect first, and its Play it asks the same question", async () => {
     const phone = host(true);
     const controller = new BoardController(phone);
     controller.tapHandCard(transfer);

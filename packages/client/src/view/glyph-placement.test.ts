@@ -119,7 +119,7 @@ describe("sizes and gating", () => {
     expect(glyphHeightFor(100)).toBe(20);
   });
 
-  it("is for desktop and tablet landscape, never the tabbed phone layout", () => {
+  it("is for desktop and tablet landscape, never a small screen", () => {
     expect(glyphsFitLayout(false)).toBe(true);
     expect(glyphsFitLayout(true)).toBe(false);
   });

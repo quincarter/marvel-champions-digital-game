@@ -85,7 +85,7 @@ function host(confirmExhaust: ConfirmExhaust): BoardControllerHost {
   return {
     model: (): BoardModel | null => null,
     marks: (): Highlights | null => null,
-    tabbed: (): boolean => false,
+    smallScreen: (): boolean => false,
     redraw: () => {},
     inspect: (): void => {},
     confirmEndTurn: vi.fn(),

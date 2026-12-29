@@ -196,8 +196,8 @@ export interface BoardControllerHost {
   /** What A on this idle card does instead of opening Inspect on this draw, if anything (`BoardFrame.cardActivate`). */
   cardActivate?(instanceId: InstanceId): (() => void) | undefined;
   marks(): Highlights | null;
-  /** Whether the last draw laid the board out as phone tabs. */
-  tabbed(): boolean;
+  /** Whether the last draw was for a phone or a portrait tablet (`BoardLayout.smallScreen`). */
+  smallScreen(): boolean;
   redraw(): void;
   inspect(id: InstanceId): void;
   /**
@@ -1323,12 +1323,12 @@ export class BoardController {
    */
   tapHandCard(instanceId: InstanceId): void {
     // Read-only: a tap can still open the card to read it, same as the
-    // tabbed layout's own idle behavior below, but never offers to play it.
+    // small-screen layout's own idle behavior below, but never offers to play it.
     // A teammate's hand being looked at (`peekSeat`) is read-only the same way.
     if (
       this.#readOnly ||
       appSession().store.state.peekSeat !== null ||
-      (this.#host.tabbed() && this.#selection.kind === "idle")
+      (this.#host.smallScreen() && this.#selection.kind === "idle")
     ) {
       this.#host.inspect(instanceId);
       return;

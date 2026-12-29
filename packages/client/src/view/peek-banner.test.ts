@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { hit } from "../tokens.js";
-import { boardLayout, formFactorFor, type FormFactor, type Rect } from "./layout.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
+import { formFactorFor, type FormFactor, type Rect } from "./layout.js";
 import { choicePeekBannerLayout } from "./choice-peek.js";
 import {
   PEEK_BANNER_HEIGHT,
@@ -83,7 +84,7 @@ describe("the choice sheet's banner at either edge, on every form factor", () =>
         const layout = choicePeekBannerLayout(viewport, formFactor, edge);
         expect(inside(layout.banner, viewport)).toBe(true);
         expect(layout.banner.height).toBeLessThanOrEqual(PEEK_BANNER_HEIGHT);
-        if (edge === "top") expect(layout.banner.y).toBeGreaterThanOrEqual(peekTopClear(formFactor));
+        if (edge === "top") expect(layout.banner.y).toBeGreaterThanOrEqual(peekTopClear(viewport));
         else expect(layout.banner.y + layout.banner.height).toBeGreaterThan(height - 20);
       });
     }
@@ -150,11 +151,13 @@ describe("the seat row (multi-seat solo play): one button per seat under the que
 describe("a taller title bar", () => {
   afterEach(() => setPeekBarGrowth(0));
 
+  const PHONE: Rect = { x: 0, y: 0, width: 375, height: 667 };
+
   it("moves the free band down by as much, so nothing pinned there covers the tabs (#1681)", () => {
-    const usual = peekTopClear("phone");
+    const usual = peekTopClear(PHONE);
     setPeekBarGrowth(16);
-    expect(peekTopClear("phone")).toBe(usual + 16);
-    const tabs = boardLayout({ x: 0, y: 0, width: 375, height: 667 }, { playerCount: 2, chromeExtra: 16 }).zones.tabs!;
-    expect(peekTopClear("phone")).toBeGreaterThanOrEqual(tabs.y + tabs.height);
+    expect(peekTopClear(PHONE)).toBe(usual + 16);
+    const tabs = boardLayout(PHONE, { playerCount: 2, chromeExtra: 16 }).zones.tabs!;
+    expect(peekTopClear(PHONE)).toBeGreaterThanOrEqual(tabs.y + tabs.height);
   });
 });

@@ -47,7 +47,7 @@ export interface TeamUpRings extends RingOptions {
   readonly byPlayer: ReadonlyMap<string, readonly TeamUpBadge[]>;
   /** Seats whose identity holds a present pair up by showing its alter-ego side: they carry the yellow blurb. */
   readonly waiting: ReadonlySet<string>;
-  readonly tabbed: boolean;
+  readonly smallScreen: boolean;
 }
 
 const RING_WIDTH = 3;

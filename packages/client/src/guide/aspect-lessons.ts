@@ -74,7 +74,7 @@ const JUSTICE_TRYIT: Lesson = {
           "both pays for him exactly. He's an [[ally|ally]] who can thwart and attack on his own.",
         tip: "Strength and Genius together pay his cost exactly.",
         doThis: "Play Daredevil",
-        doThisTabbed: "Tap Daredevil, then Play",
+        doThisSmallScreen: "Tap Daredevil, then Play",
         payWith: [
           { kind: "handCard", code: STRENGTH, doThis: "Tap Strength to spend its resources" },
           { kind: "handCard", code: GENIUS_FOR_JUSTICE, doThis: "Tap Genius, then Pay" },
@@ -319,7 +319,7 @@ const POOL_TRYIT: Lesson = {
           "acceleration icon, and 'Pool cards care about icons. It also adds [[threat|threat]] in Rhino's phase.",
         tip: "Maximum Effort, Exhausting Personality and Yoo-Hoo! pay for him.",
         doThis: "Play Dogpool",
-        doThisTabbed: "Tap Dogpool, then Play",
+        doThisSmallScreen: "Tap Dogpool, then Play",
         payWith: [
           { kind: "handCard", code: cardId("44004"), doThis: "Tap Maximum Effort to spend its resource" },
           { kind: "handCard", code: cardId("44003"), doThis: "Tap Exhausting Personality" },
@@ -352,7 +352,7 @@ const POOL_TRYIT: Lesson = {
           "[[threat|threat]] from a scheme. It costs 1, so Metaknowledge pays for it.",
         tip: "Metaknowledge pays for it on its own.",
         doThis: 'Play "I Got This"',
-        doThisTabbed: 'Tap "I Got This", then Play',
+        doThisSmallScreen: 'Tap "I Got This", then Play',
         payWith: [{ kind: "handCard", code: cardId("44005"), doThis: "Tap Metaknowledge, then Pay" }],
       },
       mode: "await",

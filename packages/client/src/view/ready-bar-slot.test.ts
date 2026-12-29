@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { boardLayout, formFactorFor, TURN_ROW_HEIGHT, type Rect } from "./layout.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
+import { formFactorFor, TURN_ROW_HEIGHT, type Rect } from "./layout.js";
 import {
   READY_BAR_LEFT,
   readyBarRect,

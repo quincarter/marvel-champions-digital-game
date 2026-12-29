@@ -130,9 +130,8 @@ import {
   PHONE_RAIL_TABS,
   REPLAY_BAR_HEIGHT,
   REPLAY_BAR_TOP_RESERVE,
-  boardLayout,
   formFactorFor,
-  isTabbed,
+  isSmallScreen,
   scrollLayout,
   type BoardLayout,
   type LayoutOptions,
@@ -243,6 +242,8 @@ import type { GuideGate } from "./board/guide-gate.js";
 import { BoardGuideMount } from "./board/guide-mount.js";
 import { BoardTipMount } from "./board/tip-mount.js";
 import { setPeekBarGrowth } from "../view/peek-banner.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
+import { currentTableLayout } from "../table-layouts/index.js";
 import { museumGallery } from "./board/scenery/museum-mount.js";
 import { sceneriesFor } from "./board/scenery/scenery-for.js";
 import type { Sceneries } from "./board/scenery/sceneries.js";
@@ -508,7 +509,7 @@ export class BoardScene extends Phaser.Scene {
   #logFocused = false;
   /** A decision sheet peeking beside the open log has its controller: its card names stay marked (issue #1516). */
   #decisionLogCue = false;
-  /** The game log is open: docked beside the table, or in the tab area on a tabbed layout (`view/log-dock.ts`). */
+  /** The game log is open: docked beside the table, or in the table's place on a small screen (`view/log-dock.ts`). */
   #logOpen = false;
   /** Where the table was scrolled when the log or the mission card took the tab area, which clamps it away; else null. */
   #scrollUnderPanel: number | null = null;
@@ -579,7 +580,7 @@ export class BoardScene extends Phaser.Scene {
   readonly #controller = new BoardController({
     model: () => this.#model,
     marks: () => (this.#controller.readOnly ? null : this.#marks),
-    tabbed: () => this.#layout?.tabbed ?? false,
+    smallScreen: () => this.#layout?.smallScreen ?? false,
     redraw: () => this.#draw(),
     inspect: (id) => this.#inspect(id),
     inputBlocked: () => this.#inputBlocked(),
@@ -1223,7 +1224,7 @@ export class BoardScene extends Phaser.Scene {
     this.#bindBoardShortcuts(binding);
     bindGamepad(this, binding);
     // A wheel/trackpad gesture over the hand scrolls it, on any layout that
-    // needs scrolling at all — the tabbed board is the only one that ever
+    // needs scrolling at all — a small screen's is the only one that ever
     // does (`drawHand`), so this is a no-op everywhere else.
     this.input.on("wheel", this.#hand.onWheel, this.#hand);
     // And over a crowded play area, which checks the pointer is over its own row.
@@ -1818,7 +1819,7 @@ export class BoardScene extends Phaser.Scene {
     this.#story?.observe(state, previousGame);
     if (fresh) this.#scenery?.observe(state, previousGame);
     // Not for an undo, nor for coming back to the Board.
-    if (forward && previousGame) this.#missionCard?.played(previousVersion, this.#layout?.tabbed ?? false);
+    if (forward && previousGame) this.#missionCard?.played(previousVersion, this.#layout?.smallScreen ?? false);
     if (fresh && !replay) {
       const observation: LessonObservation = {
         game: state.game,
@@ -1852,8 +1853,8 @@ export class BoardScene extends Phaser.Scene {
       (this.#guide?.hasCurrentStep() ?? false) ||
       (this.#story?.wantsSpot ?? false) ||
       (this.#missionCard?.holdsStory ?? false) ||
-      // On a tabbed layout an open panel takes the tab area, the tip's place with it.
-      (this.#sidePanelOpen() && (this.#layout?.tabbed ?? false))
+      // On a small screen an open panel takes the table's place, the tip's with it.
+      (this.#sidePanelOpen() && (this.#layout?.smallScreen ?? false))
     );
   }
 
@@ -1889,8 +1890,8 @@ export class BoardScene extends Phaser.Scene {
 
   /** While anything covers the table or the player is picking targets or paying, nothing new is said (#1681). */
   #tableBusy(): boolean {
-    // A docked log stands beside the table; only a tabbed layout's takes its place.
-    return this.#tableCovered() || (this.#sidePanelOpen() && (this.#layout?.tabbed ?? false));
+    // A docked log stands beside the table; only a small screen's takes its place.
+    return this.#tableCovered() || (this.#sidePanelOpen() && (this.#layout?.smallScreen ?? false));
   }
 
   /** The same without the log and the mission card, which stand in one place. */
@@ -2250,7 +2251,7 @@ export class BoardScene extends Phaser.Scene {
    * The rings for this draw: each active Team-Up that has a closeup, on every seat providing one of its characters.
    * Null with none, so a game without a Team-Up draws exactly as before.
    */
-  #teamUpRings(tabbed: boolean): TeamUpRings | undefined {
+  #teamUpRings(smallScreen: boolean): TeamUpRings | undefined {
     const game = tableGame(appSession().store.state.game);
     if (!game || this.#teamUps.length === 0) return undefined;
     const byPlayer = new Map<string, TeamUpBadge[]>();
@@ -2273,7 +2274,7 @@ export class BoardScene extends Phaser.Scene {
     return {
       byPlayer,
       waiting: this.#teamUpWaiting,
-      tabbed,
+      smallScreen,
       hoverId: this.#teamUpHover,
       onHover: (id) => {
         this.#teamUpHover = id;
@@ -2476,7 +2477,7 @@ export class BoardScene extends Phaser.Scene {
     if (open && !this.#choiceOpen) {
       this.#choiceOpen = true;
       // A decision another player's command raised looks at the table, whose tab the mission card may still have.
-      if (this.#layout?.tabbed) this.#missionCard?.close();
+      if (this.#layout?.smallScreen) this.#missionCard?.close();
       this.scene.launch(SCENES.choice);
     } else if (!open && this.#choiceOpen) {
       this.#choiceOpen = false;
@@ -2647,7 +2648,7 @@ export class BoardScene extends Phaser.Scene {
     const storyRow = this.#story?.rowFor(viewport) ?? 0;
     setPeekBarGrowth(storyRow);
     // A card being paid for or a target being picked needs the tab the mission card stands in.
-    if (isTabbed(formFactorFor(width, height)) && this.#controller.selection.kind !== "idle")
+    if (isSmallScreen(formFactorFor(width, height)) && this.#controller.selection.kind !== "idle")
       this.#missionCard?.close(false);
     const layoutOptions: LayoutOptions = {
       ...(chromeExtra + storyRow > 0 ? { chromeExtra: chromeExtra + storyRow } : {}),
@@ -2658,7 +2659,7 @@ export class BoardScene extends Phaser.Scene {
       ...(guideRail ? { guideRail } : {}),
       ...(dock?.request === "rail"
         ? { villainDock: this.#dockShown.width }
-        : this.#sidePanelOpen() && !isTabbed(formFactorFor(width, height))
+        : this.#sidePanelOpen() && !isSmallScreen(formFactorFor(width, height))
           ? { villainDock: logDockWidthFor(width) }
           : {}),
       ...(dock?.request === "band" && this.#dockShown.grow > 0
@@ -2670,7 +2671,7 @@ export class BoardScene extends Phaser.Scene {
     };
     this.#layoutOptions = layoutOptions;
     const atRest = boardLayout(viewport, layoutOptions);
-    if (atRest.tabbed && this.#sidePanelOpen()) this.#scrollUnderPanel ??= this.#tableScroll;
+    if (atRest.smallScreen && this.#sidePanelOpen()) this.#scrollUnderPanel ??= this.#tableScroll;
     else if (this.#scrollUnderPanel !== null) {
       this.#tableScroll = this.#scrollUnderPanel;
       this.#scrollUnderPanel = null;
@@ -2687,6 +2688,7 @@ export class BoardScene extends Phaser.Scene {
       // Nothing reads as playable while the villain phase holds the table (`setVillainPhaseOpen`).
       marks: this.#controller.readOnly ? null : this.#marks,
       tabbed: layout.tabbed,
+      smallScreen: layout.smallScreen,
       cardScale,
       largeSchemes: this.#drawnSettings.largeSchemes,
       schemeStack: this.#drawnSettings.schemeStack,
@@ -2714,7 +2716,7 @@ export class BoardScene extends Phaser.Scene {
       frame: this.#frame,
       hints: this.#hints,
       motion: this.#motion,
-      teamUpRings: this.#teamUpRings(layout.tabbed),
+      teamUpRings: this.#teamUpRings(layout.smallScreen),
       teamUpRoles: this.#teamUpRoles(model),
       attackBarTags: this.#attackBarTags(model),
       villainHandTags: this.#villainHandTags,
@@ -2734,8 +2736,8 @@ export class BoardScene extends Phaser.Scene {
       inspectReference: (reference) => this.scene.launch(SCENES.inspect, { reference }),
     };
 
-    // The table felt, and nothing else.
-    paintDotGrid(this, { x: 0, y: 0, width, height }, "ink", dotGrid.onInk);
+    // The table felt, then whatever the layout and the scenario lay on it.
+    this.#drawTableGround(layout, { x: 0, y: 0, width, height });
     this.#scenery?.drawUnder(viewport, this.#drawnGame);
 
     const { zones } = layout;
@@ -2743,7 +2745,7 @@ export class BoardScene extends Phaser.Scene {
       this.#turnBandRect = null;
       // A line too narrow to draw reports no rect: none is left from an earlier draw for a sheet over the table to take.
       this.#logTickerRect = null;
-      drawChrome(this, zones.chrome!, model, {
+      drawChrome(this, zones.chrome, model, {
         notSaving: appSession().store.state.saveError !== null,
         ...(competitiveTurn
           ? { turn: competitiveTurn }
@@ -2826,7 +2828,7 @@ export class BoardScene extends Phaser.Scene {
         ...(this.#hasEvidence() ? { onEvidence: () => this.#openEvidence() } : {}),
         buttons: this.#frame.buttons,
         motion: this.#motion,
-        ...(glyphsFitLayout(layout.tabbed)
+        ...(glyphsFitLayout(layout.smallScreen)
           ? {
               hints: this.#hints,
               menuHintWhen: (set: "keyboard" | "pad") => set === "pad" || this.#escapeMeaning() === "pause",
@@ -2904,8 +2906,8 @@ export class BoardScene extends Phaser.Scene {
     } else {
       setTapOccluders(this, []);
     }
-    drawHand(ctx, zones.hand!, model);
-    drawActionBar(ctx, zones.actionBar!, model);
+    drawHand(ctx, zones.hand, model);
+    drawActionBar(ctx, zones.actionBar, model);
     // After the pinned bands: on a scrolling table they run the full width of the screen, under the docked log.
     const sideRect = this.#sidePanelOpen() ? (zones.log ?? logDockRect(layout, logDockWidthFor(width))) : null;
     const logRect = this.#logOpen ? sideRect : null;
@@ -2914,12 +2916,12 @@ export class BoardScene extends Phaser.Scene {
         type: logTypeFor(layout.formFactor),
         closeLabel: t("log.close"),
         onClose: () => this.toggleLog(),
-        glyphIds: glyphsFitLayout(layout.tabbed) ? ["log"] : null,
+        glyphIds: glyphsFitLayout(layout.smallScreen) ? ["log"] : null,
       });
       this.#frame.innerScroll.push(logRect);
     } else this.#logPanel.hide();
     if (sideRect && !logRect && this.#missionCard) {
-      this.#missionCard.draw(sideRect, glyphsFitLayout(layout.tabbed));
+      this.#missionCard.draw(sideRect, glyphsFitLayout(layout.smallScreen));
       this.#frame.innerScroll.push(sideRect);
       for (const [button, rect] of this.#missionCard.stops())
         this.#frame.focusRects.set(focusKey({ kind: "missionCard", button }), rect);
@@ -3039,12 +3041,12 @@ export class BoardScene extends Phaser.Scene {
     // The opportunistic-tip toast (guided mode G10e part 2) — after the guide's own lesson surface, so a step's
     // callout (when one happens to be up, though `#tipBlocked()` normally keeps a tip from arming at all then)
     // never sits under it.
-    this.#tip?.draw(viewport, layout.tabbed, zones, this.#tipBlocked());
+    this.#tip?.draw(viewport, layout.smallScreen, zones, this.#tipBlocked());
     this.#story?.draw({
       viewport,
-      tabbed: layout.tabbed,
+      smallScreen: layout.smallScreen,
       tab: layout.activeTab,
-      handRect: zones.hand!,
+      handRect: zones.hand,
       playAreaRect: zones.playArea,
       logRect: this.#logTickerRect,
       // The bars, the tabs, and a warning or a returning card just drawn: each may come with a line.
@@ -3531,7 +3533,13 @@ export class BoardScene extends Phaser.Scene {
     const stop = zoneJump(this.#controller.focusOrder(onTable), members, from, step);
     if (!stop) return;
     const tab = tabOfStop(stop, members);
-    if (this.#layout?.tabbed && tab) this.switchToTab(tab);
+    if (tab && this.#layout?.tabbed) this.switchToTab(tab);
+    else if (tab && this.#layout?.smallScreen && this.#sidePanelOpen()) {
+      // No tab to switch to, but the open log or mission card stands where the stop is.
+      this.#shutLog();
+      this.#missionCard?.close(false);
+      this.#draw();
+    }
     this.#setFocus(stop.target);
   }
 
@@ -3640,8 +3648,9 @@ export class BoardScene extends Phaser.Scene {
     const members = this.#zoneMembers();
     if (!members) return;
     const cardHasStick =
-      (this.#missionCard?.shown ?? false) && (!!this.#layout?.tabbed || this.#focus?.kind === "missionCard");
-    const rowShown = !this.#layout?.tabbed || (this.#activeTab === "me" && !this.#sidePanelOpen());
+      (this.#missionCard?.shown ?? false) && (!!this.#layout?.smallScreen || this.#focus?.kind === "missionCard");
+    // Off screen on another tab, and under a panel that takes the table's place.
+    const rowShown = this.#layout?.zones.playArea !== null;
     switch (
       scrollTargetOf(
         this.#logOpen || cardHasStick,
@@ -4515,7 +4524,7 @@ export class BoardScene extends Phaser.Scene {
       scale: by === "peek" ? "2.5x" : appSession().settings.cardHoverScale,
       overlays,
       villainPhaseKey: SCENES.villainPhase,
-      dockPanel: this.#villainDockRects?.panel ?? (this.#layout?.tabbed ? null : this.#sidePanelRect),
+      dockPanel: this.#villainDockRects?.panel ?? (this.#layout?.smallScreen ? null : this.#sidePanelRect),
       viewport: { x: 0, y: 0, width, height },
     });
   }
@@ -4698,6 +4707,12 @@ export class BoardScene extends Phaser.Scene {
     if (this.#peek?.pointer === pointer) this.#endPeek();
   };
 
+  /** The felt in `area`, and what the table layout lays on it there. */
+  #drawTableGround(layout: BoardLayout, area: Rect): void {
+    paintDotGrid(this, area, "ink", dotGrid.onInk);
+    currentTableLayout().drawGround?.(this, layout, area);
+  }
+
   /**
    * The ground and the input shield of the pinned bands on a scrolling table: scrolled content passes under the chrome
    * (and the phone's tab row) above the window and the hand and action bar below it. Opaque, so nothing shows through,
@@ -4715,7 +4730,7 @@ export class BoardScene extends Phaser.Scene {
     for (const band of bands) {
       if (band.height <= 0) continue;
       this.add.graphics().fillStyle(surface.ink.hex, 1).fillRect(band.x, band.y, band.width, band.height);
-      paintDotGrid(this, band, "ink", dotGrid.onInk);
+      this.#drawTableGround(layout, band);
       this.add.zone(band.x, band.y, band.width, band.height).setOrigin(0, 0).setInteractive();
     }
     setTapOccluders(this, bands);
@@ -4857,7 +4872,7 @@ export class BoardScene extends Phaser.Scene {
       this.children.moveBelow(this.#focusRing.graphics, tagLayer);
     // A payment tile that is a stop of its own reads as its card. A sheet's faces have their buttons beside them.
     const onCard = focus.kind === "card" || (this.#barStopCard !== null && !sheetUp);
-    return onCard && glyphsFitLayout(this.#layout?.tabbed ?? true) ? rect : null;
+    return onCard && glyphsFitLayout(this.#layout?.smallScreen ?? true) ? rect : null;
   }
 
   /**
@@ -5293,7 +5308,8 @@ export class BoardScene extends Phaser.Scene {
     if (!band) return null;
     const { top, bottom } = band;
     // Beside the docked log, not under it: the handle keeps to the table's own right edge.
-    const docked = this.#sidePanelRect && !layout.tabbed ? { ...viewport, width: this.#sidePanelRect.x } : viewport;
+    const docked =
+      this.#sidePanelRect && !layout.smallScreen ? { ...viewport, width: this.#sidePanelRect.x } : viewport;
     return reviewHandleRect(docked, top, bottom);
   }
 
@@ -5345,7 +5361,7 @@ export class BoardScene extends Phaser.Scene {
     // A list of cards over the table (Make the Call) has the screen, and the handle would lie on it.
     if (this.#controller.searchedPick()) return false;
     // The log over the tab area has the screen; the handle comes back with the table.
-    if (this.#sidePanelOpen() && this.#layout?.tabbed) return false;
+    if (this.#sidePanelOpen() && this.#layout?.smallScreen) return false;
     return !this.scene.isActive(SCENES.villainPhase) && !this.scene.isActive(SCENES.inspect);
   }
 
@@ -5376,7 +5392,7 @@ export class BoardScene extends Phaser.Scene {
     this.#villainPeekBanner = rect;
   }
 
-  /** Which phone tab is showing right now — off phone this is meaningless, but always some value (`view/layout.ts`'s own `boardLayout` treats `activeTab` the same way). */
+  /** Which phone tab is showing right now. Without tabs it means nothing, but it is always some value. */
   activeTabName(): PhoneTab {
     return this.#activeTab;
   }
@@ -5454,7 +5470,7 @@ export class BoardScene extends Phaser.Scene {
   }
 
   /** The compact bottom guide strip's own content (guided mode G7c), for a scene launched above this one on a
-   * tabbed layout to draw inside its own overlay rather than covering the callout entirely — see
+   * small screen to draw inside its own overlay rather than covering the callout entirely — see
    * `BoardGuideMount.stripContent`'s own doc comment. `null` off a guided run, same as `guideRailWidth`. */
   guideStripContent(): GuideStripContent | null {
     return this.#guide?.stripContent() ?? null;

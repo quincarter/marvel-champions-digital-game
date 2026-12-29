@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { boardLayout, cardRow, scrollLayout, type Rect } from "./layout.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
+import { cardRow, scrollLayout, type Rect } from "./layout.js";
 import {
   villainDockRects,
   villainDockWidthFor,

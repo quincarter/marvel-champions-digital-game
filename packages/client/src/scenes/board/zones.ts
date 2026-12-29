@@ -366,7 +366,7 @@ function drawSingleVillain(
     // tiles keep to their minimum width and leave the rest to the minions (issue #635).
     const rowUnder = rect.y + rect.height - (villainRect.y + villainRect.height + 8) - 10;
     const tileRoom =
-      ctx.tabbed && model.minions.length > 0 && rowUnder < MINION_ROW_MIN_HEIGHT
+      ctx.smallScreen && model.minions.length > 0 && rowUnder < MINION_ROW_MIN_HEIGHT
         ? Math.min(envRoom, environmentRowWidth(model.environments.length))
         : envRoom;
     const room: Rect = { x: envLeft, y: villainRect.y, width: tileRoom, height: villainRect.height };
@@ -528,14 +528,14 @@ function villainLeadChips(villain: VillainPanel): LeadChip[] {
 /**
  * Two or three villains as full panels side by side (`view/villain-panel-layout.ts`), each drawn exactly as a lone
  * villain is, with any environment as a card-sized tile beside them. Null when they would not fit at a readable size
- * (or on the phone's tabbed board): the caller draws the compact tile row instead.
+ * (or on a small screen): the caller draws the compact tile row instead.
  */
 function drawVillainPanels(
   ctx: BoardDrawContext,
   rect: Rect,
   model: BoardModel,
 ): { readonly bottom: number; readonly minionsBeside: Rect | null } | null {
-  if (ctx.tabbed) return null;
+  if (ctx.smallScreen) return null;
   const height = villainBandHeight(ctx, rect, model, 128, VILLAIN_PANEL_MAX_HEIGHT, 128);
   const envCount = model.environments.length;
   const band: Rect = { x: rect.x + 10, y: rect.y + 10, width: rect.width - 20, height };
@@ -2244,7 +2244,7 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
 
   // The seat chips' glyphs differ in width by input, pad family and hint size: the rail is laid out for what the hints
   // last drew, measured from the glyphs themselves, and drawn again when that changes.
-  const measure = glyphsFitLayout(ctx.tabbed) ? seatGlyphMeasure(ctx) : null;
+  const measure = glyphsFitLayout(ctx.smallScreen) ? seatGlyphMeasure(ctx) : null;
   model.team.forEach((seat, index) => {
     const row = layout.rows[index]!;
     // Registered like any card on the table: a beat on this hero ("−4")
@@ -2255,7 +2255,7 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     const beside = rowRings(
       row,
       badges.map((badge) => `${badge.key}@${seat.identityInstanceId}`),
-      ringDiameterFor(rings?.tabbed ?? false),
+      ringDiameterFor(rings?.smallScreen ?? false),
     );
     const drawn = beside.row;
     ctx.frame.hitRects.set(seat.identityInstanceId, drawn);

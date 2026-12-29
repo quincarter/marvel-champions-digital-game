@@ -1,7 +1,7 @@
 /**
  * The compact bottom guide strip (guided mode G7c, `docs/guided-mode.md` §4 "Left for G7"): a single yellow band
  * pinned to the bottom of the villain-phase walkthrough (`scenes/villain-phase.ts`) or the defend choice sheet
- * (`scenes/choice.ts`) on a tabbed form factor — both overlays cover the whole canvas there, which used to hide
+ * (`scenes/choice.ts`) on a small screen — both overlays cover the whole canvas there, which used to hide
  * `McGuideCallout` (and lesson 4's own copy) entirely (guided-phone.dc's own P05: a yellow strip with the `GUIDE`
  * stamp, the step's short line, and the two §3.10 exits, never the full callout — there's no room for its
  * title/body/step-label inside either overlay's own layout at 390px).

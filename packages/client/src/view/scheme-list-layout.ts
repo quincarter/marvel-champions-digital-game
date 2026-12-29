@@ -65,7 +65,7 @@ export interface SchemeListInput {
   /** Main schemes in play: one, or two with Tower Defense. */
   readonly mains: number;
   readonly sides: number;
-  /** The phone's tabbed board keeps its rows at their normal size instead of growing into a tall zone. */
+  /** A zone with a whole tab to itself keeps its rows at their normal size instead of growing into the height. */
   readonly tabbed: boolean;
   /**
    * The Card size setting's factor (1 when omitted): every row height is multiplied by it, so a larger Card size shows a

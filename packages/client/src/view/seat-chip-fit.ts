@@ -49,7 +49,7 @@ export interface SeatChipFitInput {
   readonly chipHeight: number;
   /**
    * The drawn size of a chip's glyph at a base height (null: that chip has no glyph), or null when no glyphs are in
-   * use at all (touch, hints off, a tabbed layout).
+   * use at all (touch, hints off, a small screen).
    */
   readonly measure: ((button: SeatChipButton, baseHeight: number) => GlyphSize | null) | null;
 }

@@ -8,7 +8,7 @@
  * (`view/travel.ts`). The hand is the one zone every layout shows, on every
  * phone tab, so a pile beside it is always on screen to be an anchor. On the
  * long table they flank the hand the way the physical piles sit either side of
- * a player's cards; on the tabbed board, where width is scarce, they stack in
+ * a player's cards; on a small screen, where width is scarce, they stack in
  * one narrow column at the left.
  *
  * **Why one function.** The payment strip used to be drawn at the row's left
@@ -44,7 +44,7 @@ export interface HandRowLayout {
   readonly rule: Rect | null;
   /** Hand card slots, before any scroll offset. */
   readonly slots: readonly CardSlot[];
-  /** Where hand cards may be drawn: the row minus piles and strip. What the tabbed hand scrolls within. */
+  /** Where hand cards may be drawn: the row minus piles and strip. What a small screen's hand scrolls within. */
   readonly cardArea: Rect;
 }
 
@@ -147,7 +147,7 @@ function stackedPiles(inner: Rect): { deck: Rect; discard: Rect; area: Rect } {
  * A hand row holding sideways cards among portrait ones, left-aligned like `cardRow`'s `align: "start"`. A portrait
  * card is as tall as the row; a sideways card is as wide as that, so both share a long side. Too wide for the area
  * and not fanned: every card shrinks together (down to the same floor `cardRow` uses), then the row overlaps. Fanned
- * (the tabbed board's scrolling hand): full size, running past the area.
+ * (a small screen's scrolling hand): full size, running past the area.
  */
 export function mixedCardRow(
   bounds: Rect,

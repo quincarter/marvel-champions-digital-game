@@ -96,7 +96,7 @@ const openedNow = (line: BattleLine): boolean => !isBanter(line) && queue.opened
 /** What the board tells the mount on a draw. The two getters are only asked when there is a line to place. */
 export interface StoryDraw {
   readonly viewport: Rect;
-  readonly tabbed: boolean;
+  readonly smallScreen: boolean;
   /** The tab shown on a phone: a line is placed again on another. */
   readonly tab: string | null;
   readonly handRect: Rect;
@@ -245,7 +245,7 @@ export class BoardStoryMount {
       bubble = drawStoryBubble(this.#scene, {
         ...speaker,
         viewport,
-        tabbed: table.tabbed,
+        smallScreen: table.smallScreen,
         handRect: table.handRect,
         playAreaRect: table.playAreaRect,
         keepClear: table.keepClear,

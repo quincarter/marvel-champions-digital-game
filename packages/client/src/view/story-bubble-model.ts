@@ -309,10 +309,10 @@ export interface StoryBubbleSizes {
   readonly noteSize: number;
 }
 
-export function storySizesOf(viewport: Rect, tabbed: boolean, narrator: boolean): StoryBubbleSizes {
+export function storySizesOf(viewport: Rect, smallScreen: boolean, narrator: boolean): StoryBubbleSizes {
   const short = viewport.height < 500;
   const narrow = viewport.width < 500;
-  const compact = tabbed || short;
+  const compact = smallScreen || short;
   // A tablet held sideways has no empty patch as wide as a desktop's.
   const slim = !compact && viewport.width < 1100;
   const portrait = narrator ? 0 : narrow || short ? 44 : compact || slim ? 52 : 68;

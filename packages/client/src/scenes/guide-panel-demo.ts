@@ -10,7 +10,8 @@ import { surface, typeRole } from "../tokens.js";
 import { textStyle } from "../ui/theme.js";
 import { McGuidePanel, type McGuidePanelContent } from "../ui/guide-panel.js";
 import { guideRailWidthFor } from "../view/guide-panel-model.js";
-import { boardLayout, formFactorFor, type Rect } from "../view/layout.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
+import { formFactorFor, type Rect } from "../view/layout.js";
 import { resourceFill } from "../view/resource-glyphs.js";
 import { SCENES } from "./keys.js";
 import type { RulesSceneData } from "./rules.js";
@@ -166,25 +167,20 @@ export class GuidePanelDemoScene extends Phaser.Scene {
     this.#boardGraphics
       .fillStyle(0x3a362f, 1)
       .fillRect(
-        layout.zones.chrome!.x,
-        layout.zones.chrome!.y + layout.zones.chrome!.height,
+        layout.zones.chrome.x,
+        layout.zones.chrome.y + layout.zones.chrome.height,
         viewport.width,
-        viewport.height - layout.zones.chrome!.height,
+        viewport.height - layout.zones.chrome.height,
       );
     this.#boardGraphics
       .fillStyle(0x1a1712, 1)
-      .fillRect(
-        layout.zones.chrome!.x,
-        layout.zones.chrome!.y,
-        layout.zones.chrome!.width,
-        layout.zones.chrome!.height,
-      );
+      .fillRect(layout.zones.chrome.x, layout.zones.chrome.y, layout.zones.chrome.width, layout.zones.chrome.height);
 
     const railRect: Rect = {
       x: viewport.x,
-      y: layout.zones.chrome!.y + layout.zones.chrome!.height,
+      y: layout.zones.chrome.y + layout.zones.chrome.height,
       width: railWidth,
-      height: viewport.height - layout.zones.chrome!.height,
+      height: viewport.height - layout.zones.chrome.height,
     };
     this.#panel.update(CONTENTS[this.#contentKey], railRect);
   }

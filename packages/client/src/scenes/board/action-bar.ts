@@ -149,7 +149,7 @@ export function drawActionBar(ctx: BoardDrawContext, rect: Rect, model: BoardMod
   // pad-only and do, so a phone still gets them while a trigger is held.
   // While a direct pick is open the pad's hold layers mean picks (LT + A picks a target, `view/pick-assign.ts`), so the
   // bar's pad glyphs step aside rather than promise Attack or Undo.
-  const fits = glyphsFitLayout(ctx.tabbed);
+  const fits = glyphsFitLayout(ctx.smallScreen);
   const hintOptions = {
     when: (set: string) => (fits || set === "pad") && (set !== "pad" || ctx.controller.pickIds() === null),
   };

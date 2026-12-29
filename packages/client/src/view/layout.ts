@@ -6,12 +6,8 @@
  * view models"). Nothing here imports Phaser, so the geometry is tested without
  * a canvas.
  *
- * The three layouts come from the design canvases:
- *  - `Board - Long Table` (desktop/tablet): a villain band across the top, the
- *    player band under it, hand and action bar at the bottom.
- *  - `Board - Phone`: one Board scene with a container per zone, chosen by a
- *    tab rail, with the hand and action bar fixed at the thumb on every tab
- *    (Components.dc.html section 06, "thumb parks the action").
+ * Which rectangle each zone gets is a table layout's to say (`table-layouts/`); this module holds what every layout is
+ * built from: the zones, the options a table is asked for, the breakpoints, and the card rows inside a zone.
  */
 
 import { desktopTypeSize } from "./desktop-type.js";
@@ -131,8 +127,6 @@ export type FormFactor = "phone" | "phoneLandscape" | "tabletPortrait" | "tablet
  * never under 600 tall.
  */
 export const PHONE_LANDSCAPE_MAX_HEIGHT = 500;
-/** The landscape phone board's tab rail, a column down the left edge. Wide enough for "ENEMIES" and a badge. */
-export const PHONE_LANDSCAPE_RAIL_WIDTH = 84;
 
 /** The phone board's zone tabs, in the order the design canvas lists them. */
 export const PHONE_TABS = ["threat", "enemies", "me", "team", "log"] as const;
@@ -157,19 +151,24 @@ export type ZoneName =
   | "team"
   /** Encounter deck and discard. */
   | "encounter"
-  /** The game log, on the tabbed layouts while it is open. The long table docks it beside the table (`view/log-dock.ts`). */
+  /** The game log, on a small screen while it is open. Elsewhere it docks beside the table (`view/log-dock.ts`). */
   | "log"
   | "hand"
   | "actionBar";
+
+/** Where each zone is, or null where it is not shown. The title bar, the hand and the action bar always are. */
+export type Zones = Record<ZoneName, Rect | null> & Record<"chrome" | "hand" | "actionBar", Rect>;
 
 export interface BoardLayout {
   readonly formFactor: FormFactor;
   readonly viewport: Rect;
   /** Null means "this layout doesn't show that zone" (no team in solo, no tabs off phone). */
-  readonly zones: Readonly<Record<ZoneName, Rect | null>>;
-  /** True when only one of the tabbed zones is on screen at a time. */
+  readonly zones: Readonly<Zones>;
+  /** True when only one of the tabbed zones is on screen at a time. Not the same question as `smallScreen`. */
   readonly tabbed: boolean;
-  /** Which tabbed zone is showing. Null off phone, where they all are. */
+  /** `isSmallScreen` of the viewport, whatever the layout does with it. */
+  readonly smallScreen: boolean;
+  /** Which tabbed zone is showing. Null on a table without tabs, where they all are. */
   readonly activeTab: PhoneTab | null;
   /**
    * The window the scrolling table content is seen through: the band between the pinned chrome (and the phone's tab
@@ -221,10 +220,13 @@ export interface LayoutOptions {
   readonly playerCount: number;
   /**
    * The scenario has a neutral play area (God of Lies): the villain band is given room for it under the villain and its
-   * environments on a short table, out of the player band's spare room (`longTableZones`).
+   * environments on a short table, out of the player band's spare room.
    */
   readonly neutralArea?: boolean;
-  /** Which phone tab is showing. Ignored off phone. */
+  /**
+   * Which phone tab is showing. Ignored by a table without tabs, but for `"log"`: on a small screen the open log or
+   * mission card takes the table's place whatever the layout (`table-layouts/board-layout.ts`).
+   */
   readonly activeTab?: PhoneTab;
   /**
    * The guide side rail (guided mode G4b, `docs/guided-mode.md` §4), when open on desktop or tablet
@@ -270,10 +272,10 @@ export interface LayoutOptions {
 }
 
 /** The scale a layout is built at: 1 when omitted, never below 1 and never past 2 (a layout only ever grows). */
-const scaleOf = (options: LayoutOptions): number => Math.min(2, Math.max(1, options.cardScale ?? 1));
+export const scaleOf = (options: LayoutOptions): number => Math.min(2, Math.max(1, options.cardScale ?? 1));
 
 /** The hand's height at `scale`: grown with it, but never past `capShare` of the viewport (or the unscaled height, if taller). */
-const scaledHand = (base: number, scale: number, viewportHeight: number, capShare: number): number =>
+export const scaledHand = (base: number, scale: number, viewportHeight: number, capShare: number): number =>
   scale <= 1 ? base : Math.min(Math.max(base, Math.round(viewportHeight * capShare)), Math.round(base * scale));
 
 /** The zones that scroll with the table; the rest are pinned. */
@@ -288,7 +290,7 @@ export function scrollLayout(layout: BoardLayout, scrollY: number): BoardLayout 
   const offset = Math.min(layout.maxScroll, Math.max(0, Math.round(scrollY)));
   if (offset === layout.scrollY) return layout;
   const delta = layout.scrollY - offset;
-  const zones = { ...layout.zones } as Record<ZoneName, Rect | null>;
+  const zones: Zones = { ...layout.zones };
   for (const name of SCROLLING_ZONES) {
     const rect = zones[name];
     if (rect) zones[name] = { ...rect, y: rect.y + delta };
@@ -372,7 +374,8 @@ export function formFactorFor(width: number, height: number): FormFactor {
   return width >= height ? "tabletLandscape" : "tabletPortrait";
 }
 
-const GUTTER = { phone: 8, phoneLandscape: 6, tabletPortrait: 12, tabletLandscape: 12, desktop: 16 } as const;
+/** The space round the table's zones, and between them. */
+export const GUTTER = { phone: 8, phoneLandscape: 6, tabletPortrait: 12, tabletLandscape: 12, desktop: 16 } as const;
 /**
  * The second row of the phone's title bar, for the game log's latest line (issue #550): beside the bar's buttons a phone
  * has no room for it. Wider layouts carry the line in the bar's one row.
@@ -391,394 +394,17 @@ export const CHROME_HEIGHT = {
  * the 44px touch target above a 52px commit row. Wider layouts put both in one
  * row, so the bar is the primary-CTA height.
  */
-const actionBarHeight = (formFactor: FormFactor): number =>
+export const actionBarHeight = (formFactor: FormFactor): number =>
   formFactor === "phone" || formFactor === "tabletPortrait" ? hit.target + hit.primary : hit.primary + 4;
 
 /**
- * Which layout a viewport gets.
- *
- * The design set has two boards, and they are shaped by *orientation* rather
- * than by device: `Board - Long Table` spreads a villain band over a player
- * band and needs width, `Board - Phone` stacks one zone at a time and needs
- * height. A tablet held in portrait is 768×1024 — far closer to the phone's
- * tall, narrow shape than to a long table — and forcing it through the landscape
- * layout gave it a 84px-wide game log and a main scheme too narrow to show its
- * own card. So the tabbed layout covers both tall form factors.
+ * Whether a viewport is a small screen: a phone either way up, or a tablet in portrait, held in the hand and touched
+ * rather than hovered. Cards are thumbnails there, a side panel has no room beside the table, and no key or button
+ * hints are drawn. This is about the screen alone. Whether the table keeps its zones behind tabs is the table layout's
+ * to say (`BoardLayout.tabbed`), and a layout may well show a small screen without any.
  */
-/** Exported for the guide's phone/tablet-portrait callout path (guided mode G5c part 2, `docs/guided-mode.md` §4):
- * which form factors show one zone at a time, and therefore get `McGuideCallout` instead of the desktop/tablet-
- * landscape `McGuidePanel` rail (`scenes/board/guide-mount.ts`). */
-export const isTabbed = (formFactor: FormFactor): boolean =>
+export const isSmallScreen = (formFactor: FormFactor): boolean =>
   formFactor === "phone" || formFactor === "phoneLandscape" || formFactor === "tabletPortrait";
-
-/** `viewport` with the guide rail's own width carved off its `side` edge, for every zone below it to lay out in. */
-function insetForGuideRail(viewport: Rect, rail: { readonly side: "left" | "right"; readonly width: number }): Rect {
-  const width = Math.max(0, viewport.width - rail.width);
-  const x = rail.side === "left" ? viewport.x + rail.width : viewport.x;
-  return { x, y: viewport.y, width, height: viewport.height };
-}
-
-export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout {
-  const formFactor = formFactorFor(viewport.width, viewport.height);
-  const tabbed = isTabbed(formFactor);
-  // The rail sits *under* the chrome band, matching the design canvases (D01/D02, T02): the top bar
-  // ("RD1 · PLAYER/VILLAIN · MENU") always spans the full screen, and only the content below it — schemes,
-  // enemies, the identity panel and so on — narrows to make room. So `chrome` is always laid out against the
-  // real, full-width `viewport`; every other zone gets the inset one.
-  const railed = options.guideRail ? insetForGuideRail(viewport, options.guideRail) : viewport;
-  const boardViewport = options.villainDock
-    ? insetForGuideRail(railed, { side: "right", width: options.villainDock })
-    : railed;
-  const placed =
-    formFactor === "phoneLandscape"
-      ? phoneLandscapeZones(boardViewport, options, viewport)
-      : tabbed
-        ? phoneZones(boardViewport, options, viewport)
-        : longTableZones(boardViewport, formFactor, options, viewport);
-  return {
-    formFactor,
-    viewport,
-    zones: placed.zones,
-    tabbed,
-    activeTab: tabbed ? (options.activeTab ?? "me") : null,
-    tableWindow: placed.tableWindow,
-    contentHeight: placed.contentHeight,
-    maxScroll: Math.max(0, placed.contentHeight - placed.tableWindow.height),
-    scrollY: 0,
-    ...(placed.compactPlayerRow ? { compactPlayerRow: true } : {}),
-  };
-}
-
-type Zones = Record<ZoneName, Rect | null>;
-
-/** What each form factor's zone function returns: the zones at rest, the window they scroll in, and their height. */
-interface ZonesAndScroll {
-  readonly zones: Zones;
-  readonly tableWindow: Rect;
-  readonly contentHeight: number;
-  readonly compactPlayerRow?: boolean;
-}
-
-/**
- * `Board - Phone`: chrome, tab rail, one full-width zone, then the hand and the
- * action bar parked at the thumb. Content scrolls under the bar; the bar never
- * scrolls away and its contents never reorder between screens.
- *
- * Only the active tab's zones get a rectangle — every other tabbed zone is
- * null, which is the same "this layout doesn't show that zone" the long table
- * uses for `team` in a solo game. Handing them all the *same* rectangle, as an
- * earlier version did, meant the Board drew five zones on top of one another.
- *
- * Two tabs hold more than one zone, because on the table those things are one
- * thing: "Me" is the identity panel with the play area under it, and "Enemies"
- * carries the encounter deck and discard in a strip above the enemies.
- */
-function phoneZones(viewport: Rect, options: LayoutOptions, fullViewport: Rect = viewport): ZonesAndScroll {
-  // A tablet in portrait uses this layout too, with its own gutters and chrome.
-  const formFactor = formFactorFor(viewport.width, viewport.height);
-  const gutter = GUTTER[formFactor];
-  const chromeHeight = CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0);
-  const tabsHeight = hit.target;
-  const replayTop = options.replayBar ?? 0;
-  const barHeight = replayTop > 0 ? 0 : actionBarHeight(formFactor);
-  // Enough for one row of fanned cards plus its "HAND 5 · Deck 28" caption.
-  const baseHandHeight = Math.min(230, Math.max(120, Math.round(viewport.height * 0.2)));
-  const scale = scaleOf(options);
-  const handHeight = scaledHand(baseHandHeight, scale, viewport.height, 0.26);
-  const activeTab: PhoneTab = options.activeTab ?? "me";
-
-  const chrome: Rect = { x: fullViewport.x, y: fullViewport.y, width: fullViewport.width, height: chromeHeight };
-  const tabs: Rect = {
-    x: viewport.x,
-    y: chrome.y + chrome.height + replayTop,
-    width: viewport.width,
-    height: tabsHeight,
-  };
-  const actionBar: Rect = {
-    x: viewport.x,
-    y: viewport.y + viewport.height - barHeight,
-    width: viewport.width,
-    height: barHeight,
-  };
-  const hand: Rect = { x: viewport.x, y: actionBar.y - handHeight, width: viewport.width, height: handHeight };
-  // As tall as the room between the tab row and the *unscaled* hand, times the card scale; the part past the window
-  // scrolls. Not the log, which scrolls itself and holds no cards.
-  const content: Rect = {
-    x: viewport.x + gutter,
-    y: tabs.y + tabs.height + gutter,
-    width: viewport.width - gutter * 2,
-    height:
-      activeTab === "log"
-        ? hand.y - (tabs.y + tabs.height) - gutter * 2
-        : Math.round((actionBar.y - baseHandHeight - (tabs.y + tabs.height) - gutter * 2) * scale),
-  };
-  const tableWindow: Rect = {
-    x: fullViewport.x,
-    y: tabs.y + tabs.height,
-    width: fullViewport.width,
-    height: hand.y - (tabs.y + tabs.height),
-  };
-
-  // What the review handle sits beside, stopped short of it (#227, #1375).
-  const beside: Rect = { ...content, width: content.width - (options.reviewHandle ?? 0) };
-
-  /** The active tab's content rect, or null when that tab isn't showing. */
-  const on = (tab: PhoneTab, rect: Rect = beside): Rect | null => (activeTab === tab ? rect : null);
-
-  // "Me": identity above, play area below, split so the identity panel keeps
-  // the proportions it has on the long table rather than filling the screen.
-  const identityHeight = Math.round(content.height * 0.44);
-  const me = on("me", { ...content, height: identityHeight });
-  const playArea = on("me", {
-    ...beside,
-    y: content.y + identityHeight + gutter,
-    height: content.height - identityHeight - gutter,
-  });
-
-  // "Enemies": a pile strip across the top, the enemies under it.
-  const pileHeight = Math.min(Math.round(76 * scale), Math.round(content.height * 0.2));
-  const encounter = on("enemies", { ...beside, height: pileHeight });
-  const enemies = on("enemies", {
-    ...beside,
-    y: content.y + pileHeight + gutter,
-    height: content.height - pileHeight - gutter,
-  });
-
-  return {
-    zones: {
-      chrome,
-      tabs,
-      threat: on("threat"),
-      enemies,
-      me,
-      playArea,
-      team: options.playerCount > 1 ? on("team") : null,
-      encounter,
-      log: on("log", content),
-      hand,
-      actionBar,
-    },
-    tableWindow,
-    contentHeight: content.y + content.height + gutter - tableWindow.y,
-  };
-}
-
-/**
- * A phone on its side. Still the tabbed board — the long table needs twice this height — but laid out for a
- * viewport that is wide and about 400 tall, where the portrait stack (chrome, tabs, content, hand, a two-row action
- * bar) leaves the content nothing:
- *
- * - the tab rail is a column down the left edge instead of a row, so it costs width, which there is plenty of;
- * - the action bar is the long table's single row;
- * - within a tab, what portrait stacks is set side by side: identity beside play area, piles beside enemies.
- *
- * Reported from play (2026-09-21): the long-table layout at this height drew the play area over the villain and
- * was "virtually unusable".
- */
-function phoneLandscapeZones(viewport: Rect, options: LayoutOptions, fullViewport: Rect = viewport): ZonesAndScroll {
-  const gutter = GUTTER.phoneLandscape;
-  const chromeHeight = CHROME_HEIGHT.phoneLandscape + (options.chromeExtra ?? 0);
-  // The long table's single row: End turn beside the basic powers, tall enough for its 42px button.
-  const barHeight = hit.primary;
-  const railWidth = PHONE_LANDSCAPE_RAIL_WIDTH;
-  const baseHandHeight = Math.min(150, Math.max(96, Math.round(viewport.height * 0.3)));
-  const scale = scaleOf(options);
-  const handHeight = scaledHand(baseHandHeight, scale, viewport.height, 0.34);
-  const activeTab: PhoneTab = options.activeTab ?? "me";
-
-  const chrome: Rect = { x: fullViewport.x, y: fullViewport.y, width: fullViewport.width, height: chromeHeight };
-  const actionBar: Rect = {
-    x: viewport.x,
-    y: viewport.y + viewport.height - barHeight,
-    width: viewport.width,
-    height: barHeight,
-  };
-  const hand: Rect = {
-    x: viewport.x + railWidth,
-    y: actionBar.y - handHeight,
-    width: viewport.width - railWidth,
-    height: handHeight,
-  };
-  const tabs: Rect = {
-    x: viewport.x,
-    y: chrome.y + chrome.height,
-    width: railWidth,
-    height: actionBar.y - (chrome.y + chrome.height),
-  };
-  const content: Rect = {
-    x: tabs.x + tabs.width + gutter,
-    y: chrome.y + chrome.height + gutter,
-    width: viewport.width - railWidth - gutter * 2,
-    height:
-      activeTab === "log"
-        ? hand.y - (chrome.y + chrome.height) - gutter * 2
-        : Math.round((actionBar.y - baseHandHeight - (chrome.y + chrome.height) - gutter * 2) * scale),
-  };
-  // Beside the pinned rail, which never sits under the scrolling content.
-  const tableWindow: Rect = {
-    x: tabs.x + tabs.width,
-    y: chrome.y + chrome.height,
-    width: viewport.width - railWidth,
-    height: hand.y - (chrome.y + chrome.height),
-  };
-
-  // What the review handle sits beside, stopped short of it (#227, #1375).
-  const beside: Rect = { ...content, width: content.width - (options.reviewHandle ?? 0) };
-  const on = (tab: PhoneTab, rect: Rect = beside): Rect | null => (activeTab === tab ? rect : null);
-
-  const identityWidth = Math.round(content.width * 0.42);
-  const me = on("me", { ...content, width: identityWidth });
-  const playArea = on("me", {
-    ...content,
-    x: content.x + identityWidth + gutter,
-    width: content.width - identityWidth - gutter - (options.reviewHandle ?? 0),
-  });
-
-  const pileWidth = Math.min(150, Math.round(content.width * 0.2));
-  const encounter = on("enemies", { ...content, width: pileWidth });
-  const enemies = on("enemies", {
-    ...content,
-    x: content.x + pileWidth + gutter,
-    width: beside.width - pileWidth - gutter,
-  });
-
-  return {
-    zones: {
-      chrome,
-      tabs,
-      threat: on("threat"),
-      enemies,
-      me,
-      playArea,
-      team: options.playerCount > 1 ? on("team") : null,
-      encounter,
-      log: on("log", content),
-      hand,
-      actionBar,
-    },
-    tableWindow,
-    contentHeight: content.y + content.height + gutter - tableWindow.y,
-  };
-}
-
-/**
- * `Board - Long Table`: a villain band (schemes left, villain and minions
- * center, encounter piles right), a player band (identity, play area, other
- * heroes), then hand and action bar.
- */
-function longTableZones(
-  viewport: Rect,
-  formFactor: FormFactor,
-  options: LayoutOptions,
-  fullViewport: Rect = viewport,
-): ZonesAndScroll {
-  const gutter = GUTTER[formFactor];
-  const chromeHeight = CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0);
-  const barHeight = actionBarHeight(formFactor);
-  // `grow` (0..1) is how far the band has grown while it animates (`BoardScene.setVillainDock`); past half the row draws compact.
-  const grow =
-    formFactor === "tabletLandscape" && options.villainBand?.tall === true
-      ? Math.min(1, Math.max(0, options.villainBand.grow ?? 1))
-      : 0;
-  // 220 is the 1440x900 hand. A viewport well past that (an ultrawide's 1440 rows) lets it grow with the screen, so a
-  // hand card is not a thumbnail beside a play area card two and a half times its size.
-  const usualHandHeight = Math.min(
-    viewport.height > 1100 ? Math.min(380, Math.round(viewport.height * 0.24)) : 220,
-    Math.max(150, Math.round(viewport.height * 0.24)),
-  );
-  // While the band is tall the hand gives up a third of its height: the panel is what the player is reading.
-  const tallHandHeight = Math.max(120, Math.round(usualHandHeight * 0.65));
-  const baseHandHeight = Math.round(usualHandHeight + (tallHandHeight - usualHandHeight) * grow);
-  const scale = scaleOf(options);
-  const handHeight = scaledHand(baseHandHeight, scale, viewport.height, 0.3);
-
-  const chrome: Rect = { x: fullViewport.x, y: fullViewport.y, width: fullViewport.width, height: chromeHeight };
-  const actionBar: Rect = {
-    x: viewport.x,
-    y: viewport.y + viewport.height - barHeight,
-    width: viewport.width,
-    height: barHeight,
-  };
-  const hand: Rect = { x: viewport.x, y: actionBar.y - handHeight, width: viewport.width, height: handHeight };
-
-  const tableTop = chrome.y + chrome.height + gutter;
-  // As tall as the room between the chrome and the *unscaled* hand, times the card scale; the part past the window scrolls.
-  const tableHeight = Math.round((actionBar.y - baseHandHeight - tableTop - gutter) * scale);
-  const tableWindow: Rect = {
-    x: viewport.x,
-    y: chrome.y + chrome.height,
-    width: viewport.width,
-    height: hand.y - (chrome.y + chrome.height),
-  };
-  // The villain band carries the taller content (villain panel plus a minion row).
-  // A neutral strip (label, a wide card, the line under it: 104) joins the villain and a two-row environment grid
-  // (136) in the band on a table too short for both at 52%; the player band gives up the difference.
-  const neutralFloor = options.neutralArea ? Math.min(Math.round(tableHeight * 0.6), 104 + 8 + 136 + 22) : 0;
-  // A tall docked villain band (TB1/TB2) leaves the player band one compact row: a mini identity, a thumbnail strip.
-  const compactRow = grow >= 0.5;
-  const compactHeight = Math.min(96, Math.max(72, Math.round(tableHeight * 0.17)));
-  const normalVillainHeight = Math.max(Math.round(tableHeight * 0.52), neutralFloor);
-  const villainHeight = Math.round(
-    normalVillainHeight + (tableHeight - compactHeight - gutter - normalVillainHeight) * grow,
-  );
-  const playerTop = tableTop + villainHeight + gutter;
-  const playerHeight = tableHeight - villainHeight - gutter;
-
-  const left = viewport.x + gutter;
-  const usable = viewport.width - gutter * 2;
-
-  // Villain band: schemes · enemies · encounter piles.
-  const encounterWidth = Math.round(Math.min(140, usable * 0.11));
-  const schemesWidth = Math.round(usable * 0.3);
-  const enemiesWidth = usable - schemesWidth - encounterWidth - gutter * 2;
-
-  // Player band: identity · play area · other heroes (the strip only exists in multiplayer).
-  const teamWidth = options.playerCount > 1 ? Math.round(Math.min(260, usable * 0.2)) : 0;
-  // The identity column grows with the band, so its card is shown whole at the
-  // band's height with a readable text column beside it. A fixed 24% column
-  // was fine on the 1440×900 canvas, but a taller window (a maximized 16″
-  // MacBook, a 1920×1080 display) made the band taller without making the
-  // column wider, so the card either shrank to fit the width with dead panel
-  // under it or, past a point, the slot read as card-shaped and cropped it.
-  // Capped at 30% so the play area keeps most of the band; past that the
-  // card simply doesn't fill the height, which is the lesser loss.
-  const normalIdentityWidth = Math.min(
-    Math.max(Math.min(300, usable * 0.24), widePanelWidthFor(tableHeight - normalVillainHeight - gutter)),
-    usable * 0.3,
-  );
-  const identityWidth = Math.round(normalIdentityWidth + (Math.min(300, usable * 0.34) - normalIdentityWidth) * grow);
-  // The review handle sits level with the player band at the table's right edge: the band stops short of it (#1375).
-  const playAreaWidth =
-    usable - identityWidth - teamWidth - gutter * (teamWidth > 0 ? 2 : 1) - (options.reviewHandle ?? 0);
-
-  const zones: Zones = {
-    chrome,
-    tabs: null,
-    threat: { x: left, y: tableTop, width: schemesWidth, height: villainHeight },
-    enemies: { x: left + schemesWidth + gutter, y: tableTop, width: enemiesWidth, height: villainHeight },
-    encounter: {
-      x: left + schemesWidth + enemiesWidth + gutter * 2,
-      y: tableTop,
-      width: encounterWidth,
-      height: villainHeight,
-    },
-    log: null,
-    me: { x: left, y: playerTop, width: identityWidth, height: playerHeight },
-    playArea: { x: left + identityWidth + gutter, y: playerTop, width: playAreaWidth, height: playerHeight },
-    team:
-      teamWidth > 0
-        ? { x: left + identityWidth + playAreaWidth + gutter * 2, y: playerTop, width: teamWidth, height: playerHeight }
-        : null,
-    hand,
-    actionBar,
-  };
-  return {
-    zones,
-    tableWindow,
-    contentHeight: tableTop + tableHeight + gutter - tableWindow.y,
-    ...(compactRow ? { compactPlayerRow: true } : {}),
-  };
-}
 
 /**
  * Where each villain's compact tile sits in the enemies band — The Wrecking Crew's four villains, or any later

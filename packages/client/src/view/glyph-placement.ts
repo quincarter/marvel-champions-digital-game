@@ -9,7 +9,7 @@
  *    would leave the screen, like the MENU glyph.
  *  - A hanging glyph is never drawn over another object (a card, a pile, a panel): if its spot overlaps one, nothing
  *    is drawn at all.
- *  - Glyphs are for desktop and tablet landscape only, never the tabbed phone layouts.
+ *  - Glyphs are for desktop and tablet landscape only, never a small screen.
  *
  * `ui/glyph-hints.ts` draws what these functions place.
  */
@@ -24,8 +24,8 @@ export const GLYPH_LABEL_GAP = 6;
 export const GLYPH_MAX_HEIGHT = 20;
 export const GLYPH_MIN_HEIGHT = 14;
 
-/** Glyphs are for a keyboard or a pad, which a phone layout (tabbed) is not: desktop and tablet landscape only. */
-export const glyphsFitLayout = (tabbed: boolean): boolean => !tabbed;
+/** Glyphs are for a keyboard or a pad, which a small screen is not: desktop and tablet landscape only. */
+export const glyphsFitLayout = (smallScreen: boolean): boolean => !smallScreen;
 
 /** A base glyph height scaled by the hint size setting (`Settings.glyphSize`, percent), to a whole pixel. */
 export const scaledGlyphHeight = (base: number, percent: number): number =>
@@ -219,6 +219,6 @@ export const zonesHintFits = (x: number, noteLeft: number | null, percent = 100)
 export const cancelLabel = (hinted: boolean, glyphSet: "keyboard" | "pad" | null): string =>
   hinted && glyphSet === null ? "Cancel · Esc" : "Cancel";
 
-/** The same rule by form factor, for scenes that do not carry the board's `tabbed` flag (the decision popup, the villain phase). */
+/** The same rule by form factor, for scenes without the board's `smallScreen` (decision popup, villain phase). */
 export const glyphsFitFormFactor = (formFactor: string): boolean =>
   formFactor === "desktop" || formFactor === "tabletLandscape";

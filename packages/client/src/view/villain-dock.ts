@@ -18,14 +18,8 @@
  * Pure: `scenes/board.ts` turns the request into rectangles off its own layout, and `scenes/villain-phase.ts` draws
  * into them.
  */
-import {
-  boardLayout,
-  scrollLayout,
-  type BoardLayout,
-  type FormFactor,
-  type LayoutOptions,
-  type Rect,
-} from "./layout.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
+import { scrollLayout, type BoardLayout, type FormFactor, type LayoutOptions, type Rect } from "./layout.js";
 
 export type VillainDockKind = "rail" | "band" | "tab" | "peek" | "full";
 
@@ -38,7 +32,7 @@ export interface VillainPresentationInput {
   readonly dockTable: boolean;
   /** The recap is showing (the phase is over and has been read out). */
   readonly recap: boolean;
-  /** The player is peeking at the table (P3), on a tabbed layout. */
+  /** The player is peeking at the table (P3), on a small screen. */
   readonly peeking: boolean;
 }
 
@@ -80,7 +74,7 @@ const WIDE_DOCK_TABLE_MIN = 600;
 export interface VillainDockRects {
   /** Where the phase panel draws; null while peeking. */
   readonly panel: Rect | null;
-  /** The thumb strip for the phase's own buttons on tabbed layouts (the action bar's place); null elsewhere. */
+  /** The thumb strip for the phase's own buttons on a small screen (the action bar's place); null elsewhere. */
   readonly footer: Rect | null;
   /**
    * The band the peek banner may use (P3): from under the chrome and the board's tab rail down to just above the
@@ -113,10 +107,9 @@ export function villainDockRects(
   dockWidth: number,
 ): VillainDockRects {
   const { viewport, zones } = layout;
-  const chrome = zones.chrome;
-  const top = chrome ? chrome.y + chrome.height : viewport.y;
+  const { chrome, hand, actionBar } = zones;
+  const top = chrome.y + chrome.height;
   const bottom = viewport.y + viewport.height;
-  const hand = zones.hand;
   switch (request) {
     case "rail":
       return {
@@ -126,8 +119,8 @@ export function villainDockRects(
       };
     case "band": {
       // Down to the player band: the hero and the play area are what the player answers with.
-      const playerTop = Math.min(zones.me?.y ?? bottom, zones.playArea?.y ?? bottom, hand?.y ?? bottom);
-      const left = Math.min(zones.me?.x ?? viewport.x, hand?.x ?? viewport.x);
+      const playerTop = Math.min(zones.me?.y ?? bottom, zones.playArea?.y ?? bottom, hand.y);
+      const left = Math.min(zones.me?.x ?? viewport.x, hand.x);
       return {
         panel: { x: left, y: top, width: viewport.x + viewport.width - left, height: Math.max(0, playerTop - 8 - top) },
         footer: null,
@@ -136,14 +129,11 @@ export function villainDockRects(
     }
     case "tab":
     case "peek": {
-      const x = hand?.x ?? viewport.x;
-      const width = hand?.width ?? viewport.width;
-      const handTop = hand?.y ?? bottom;
-      const tabs = zones.tabs;
-      const bannerTop = tabs ? tabs.y + tabs.height + 8 : top + 8;
+      const { x, width, y: handTop } = hand;
+      const bannerTop = layout.tableWindow.y + 8;
       return {
         panel: request === "tab" ? { x, y: top, width, height: Math.max(0, handTop - top) } : null,
-        footer: zones.actionBar ?? null,
+        footer: actionBar,
         peekArea:
           request === "peek"
             ? {

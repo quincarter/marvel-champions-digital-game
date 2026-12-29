@@ -22,7 +22,7 @@ const STEP_WITH_PAY_WITH: LessonStep = {
     title: "Play it",
     body: "…",
     doThis: "Tap it to play it",
-    doThisTabbed: "Tap it, then Play",
+    doThisSmallScreen: "Tap it, then Play",
     payWith: [ONE_PAYER],
   },
   mode: "await",
@@ -63,17 +63,17 @@ describe("payingOverrideFor", () => {
     ).toBeNull();
   });
 
-  test("before the signature card is the payment subject: doThisTabbed on a tabbed layout", () => {
+  test("before the signature card is the payment subject: doThisSmallScreen on a small screen", () => {
     expect(
       payingOverrideFor(STEP_WITH_PAY_WITH, SUBJECT_INSTANCE, resolved(ONE_PAYER, PAYER_INSTANCE), null, true),
     ).toEqual({ doThis: "Tap it, then Play" });
   });
 
-  test("no doThisTabbed set: still null on a tabbed layout before the card is the subject", () => {
-    const { doThisTabbed: _unused, ...copyWithoutTabbed } = STEP_WITH_PAY_WITH.copy;
-    const noTabbedCopy: LessonStep = { ...STEP_WITH_PAY_WITH, copy: copyWithoutTabbed };
+  test("no doThisSmallScreen set: still null on a small screen before the card is the subject", () => {
+    const { doThisSmallScreen: _unused, ...copyWithoutIt } = STEP_WITH_PAY_WITH.copy;
+    const withoutSmallScreenCopy: LessonStep = { ...STEP_WITH_PAY_WITH, copy: copyWithoutIt };
     expect(
-      payingOverrideFor(noTabbedCopy, SUBJECT_INSTANCE, resolved(ONE_PAYER, PAYER_INSTANCE), null, true),
+      payingOverrideFor(withoutSmallScreenCopy, SUBJECT_INSTANCE, resolved(ONE_PAYER, PAYER_INSTANCE), null, true),
     ).toBeNull();
   });
 
