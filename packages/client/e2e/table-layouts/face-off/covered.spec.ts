@@ -103,18 +103,17 @@ test("nor does it cover the characters who could attack", async ({ page }) => {
 
 /** Pointing at each of `targets` in turn, its large card opens and covers none of them. */
 async function staysClear(page: Page, targets: readonly Rect[]): Promise<void> {
+  const large = () =>
+    page.evaluate(() =>
+      (window as unknown as { __mcBoardDebug: { hoverRect(): Rect | null } }).__mcBoardDebug.hoverRect(),
+    );
   for (const target of targets) {
     const at = centre(target);
     await page.mouse.move(at.x, at.y);
-    const large = await waitFor(
-      () =>
-        page.evaluate(() =>
-          (window as unknown as { __mcBoardDebug: { hoverRect(): Rect | null } }).__mcBoardDebug.hoverRect(),
-        ),
-      "the large card",
-    );
-    for (const other of targets) expect(overlap(large, other)).toBe(false);
-    await page.mouse.move(2, 500);
+    const shown = await waitFor(large, "the large card");
+    for (const other of targets) expect(overlap(shown, other)).toBe(false);
+    await page.mouse.move(330, 20);
+    await waitFor(async () => (await large()) === null, "the large card to close");
   }
   expect(targets.length).toBeGreaterThan(1);
 }
