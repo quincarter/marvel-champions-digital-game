@@ -7,7 +7,15 @@ import { t, tPlural } from "../../../../i18n/translate.js";
 import { surface, typeRole } from "../../../../tokens.js";
 import { ownDecksPlace } from "../../../../view/own-decks.js";
 import type { BoardModel, CharacterPanel } from "../../../../view/board-model.js";
-import { headingBeside, PLAY_READ, smallPlayLie, smallPlayRects, smallTableLie } from "../../../../view/card-group.js";
+import {
+  closedPlayLie,
+  headingBeside,
+  PLAY_READ,
+  smallPlayLie,
+  smallPlayRects,
+  sortPlace,
+  type GearPlace,
+} from "../../../../view/card-group.js";
 import { dealtPileParts } from "../../../../view/dealt-pile.js";
 import { deckTilePlaces } from "../../../../view/own-deck-tile.js";
 import { CARD_ASPECT, type Rect } from "../../../../view/layout.js";
@@ -78,14 +86,17 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   const lie = smallPlayRects(rect, me, myPiles, ctx.opened?.rect ?? null);
   const { apart } = lie;
   let { allies, rest } = lie;
-  const lay = (first: Rect, under: Rect) => smallPlayLie(first, under, closed, "ally", HEADING);
   // In the hero's own column a second deck is a tile among the cards; elsewhere it stands beside them (below).
-  const column = apart && model.formCards.length === 0 && model.separateDecks.length > 0 ? lay(rest, rest) : null;
+  const column =
+    apart && model.formCards.length === 0 && model.separateDecks.length > 0
+      ? smallPlayLie(rest, rest, closed, "ally", HEADING, false)
+      : null;
   const inRow = column && deckTilePlaces(column.places, DECK_HOSTS, model.separateDecks, HEADING);
   if (!inRow) rest = drawOwnDecks(ctx, rest, model, apart);
   if (apart) allies = rest;
   const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
-  const draw = (group: PlayGroup, area: Rect): void => {
+  const draw = (place: GearPlace<PlayGroup>, heading?: Rect): void => {
+    const { group, rect: area } = place;
     const panels = groups.get(group)!;
     const numbered = group === "ally";
     drawCardGroup(
@@ -104,27 +115,21 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
           words: tPlural(GROUP_COUNTS[group], panels.length),
           ready: readyCount(panels),
           beside: group !== opened && headingBeside(area),
+          ...(heading ? { over: heading } : {}),
         },
         sheet: () => ctx.openPlaySheet?.(group),
-        lie: (at, front) =>
-          smallTableLie(at, {
-            count: panels.length,
-            front,
-            aspect: CARD_ASPECT,
-            numbered,
-            readable: PLAY_READ,
-            opened: false,
-          }),
+        lie: (_at, front) => closedPlayLie(place, panels.length, numbered, front),
       },
     );
   };
-  if (opened) draw(opened, ctx.opened!.rect);
+  if (opened) draw({ group: opened, rect: ctx.opened!.rect });
   if (model.myPlayArea.length === 0) return drawEmpty(ctx, rest);
-  const laid = inRow ? column! : lay(allies, rest);
+  const laid = inRow ? column! : smallPlayLie(allies, rest, closed, "ally", HEADING);
   const { headings } = laid;
   const places = inRow?.places ?? laid.places;
   if (inRow) drawDecksInRow(ctx, inRow.tiles, model);
-  for (const { group, rect: area } of places) draw(group, area);
+  const sort = model.myPlayArea.length > 1 && places.length > 0 ? sortPlace(laid.places, places) : null;
+  for (const place of places) draw(place, sort?.group === place.group ? sort.heading : undefined);
   // Held sideways, the row under your hero leaves no height for the groups under it: their headings stay.
   for (const { group, rect: area } of headings) {
     const panels = groups.get(group)!;
@@ -141,14 +146,12 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
       },
     );
   }
-  const first = inRow?.first ?? places[0]?.rect;
-  if (model.myPlayArea.length > 1 && first) drawSort(ctx, first);
+  if (sort) drawSort(ctx, sort.chip);
 }
 
-/** Sort, at the end of the first group's heading line, where there is the width for it after the words. */
-function drawSort(ctx: BoardDrawContext, first: Rect): void {
-  if (first.width < SORT_FROM || headingBeside(first)) return;
-  const chip: Rect = { x: first.x + first.width - SORT_WIDTH, y: first.y, width: SORT_WIDTH, height: HEADING - 2 };
+/** Sort, at the end of the first row's line of headings. */
+function drawSort(ctx: BoardDrawContext, at: Rect): void {
+  const chip = { ...at, height: HEADING - 2 };
   // Its press area reaches over the gap above, for a thumb.
   const top = { ...chip, y: chip.y - 10, height: chip.height };
   drawPlayAreaSort(ctx, top, { ...chip, y: chip.y + chip.height }, chip, t("board.hand.sortShort"), null);
@@ -156,8 +159,6 @@ function drawSort(ctx: BoardDrawContext, first: Rect): void {
 
 /** Narrower than this, a heading with no cards under it says its count alone. */
 const HEADING_NARROW = 70;
-const SORT_WIDTH = 44;
-const SORT_FROM = 130;
 const GROUP_COUNTS = {
   ally: "board.group.allies",
   support: "board.group.supports",
