@@ -67,6 +67,7 @@ import {
 } from "../../view/discard-choice-model.js";
 import { beginDividePower, divideCommand, dividePanelOf, tapDivideTarget } from "../../view/divide-power.js";
 import { dragStartOf, hasBasicPower, type DragStart } from "../../view/drag-aim.js";
+import { playablePull, refusedPull, usablePull, type HandPull } from "../../view/hand-drag.js";
 import { endTurnConfirmOf } from "../../view/end-turn-confirm.js";
 import { exhaustBeforeDefenseOf } from "../../view/exhaust-before-defense.js";
 import { guardAttackWarningOf } from "../../view/guard-attack-warning.js";
@@ -206,6 +207,8 @@ export interface BoardControllerHost {
   inspect(id: InstanceId): void;
   /** A press on a hand card the engine says cannot be played, with its reason. */
   refused?(instanceId: InstanceId, reason: IllegalReason): void;
+  /** The board's own words for why a hand card cannot be played; the engine's message without it. */
+  refusalWords?(id: InstanceId, reason: IllegalReason): string;
   /**
    * Asks "End your turn? You can still: …" (Settings ▸ "Confirm before ending turn",
    * `view/end-turn-confirm.ts`), and calls `onConfirm` only if the player says End turn.
@@ -1156,6 +1159,69 @@ export class BoardController {
     await this.#commitTarget(target);
   }
 
+  /** Whether a card is one the player may pull out of their hand: one of theirs, on their turn, able to be played or not. */
+  pullsFromHand(id: InstanceId): boolean {
+    return (
+      !this.#readOnly &&
+      this.#turnActions()?.kind === "turn" &&
+      (this.#host.model()?.hand.some((card) => card.instanceId === id) ?? false)
+    );
+  }
+
+  /** What pulling this hand card out says and may be dropped on now (`view/hand-drag.ts`); null for nothing at all. */
+  handPull(id: InstanceId): HandPull | null {
+    const { game } = appSession().store.state;
+    if (!game || this.#selection.kind !== "idle" || !this.pullsFromHand(id)) return null;
+    const name = cardName(game, id);
+    const entry = this.#playEntryOf(id);
+    const usable = this.usableAbilitiesFor(id).length > 0;
+    if (entry) return playablePull(id, name, usable ? null : this.#pullPanel(game, entry));
+    if (usable) return usablePull(id, name);
+    const reason = this.#host.marks()?.unplayable.get(id);
+    return reason ? refusedPull(id, name, this.#host.refusalWords?.(id, reason) ?? reason.message) : null;
+  }
+
+  /**
+   * Where a card being pulled out can be put, when that is the first thing its play asks and every answer is a card on
+   * the table; null for any other, whose questions follow the drop as they follow a tap.
+   */
+  #pullPanel(game: GameState, entry: LegalAction): TargetingPanel | null {
+    const { perspectiveId } = appSession().store.state;
+    const controllers = entry.controllers ?? [];
+    if (controllers.length > 1 || entry.costHelp || this.#abilityOptionsFor(entry).length > 1) return null;
+    if (perspectiveId === null || beginDiscardChoice(game, perspectiveId, entry, gameDeps())) return null;
+    const aimed = narrowedByCombos(entry, { controllerId: controllers[0] ?? null });
+    if (!needsPlayAim(aimed) || searchedPickFor(game, gameDeps(), aimed)) return null;
+    if (aimed.targets.some((target) => this.#host.model()?.hand.some((card) => card.instanceId === target)))
+      return null;
+    return targetingPanelOf(
+      game,
+      aimed,
+      sourceOf(game, aimed),
+      (target) => retarget(game, aimed.example, target),
+      gameDeps(),
+    );
+  }
+
+  /** A guided step holds this card back: the pull counts as a press on anything else it holds back. */
+  pullHeldBack(id: InstanceId): boolean {
+    if (this.#guideGate.allowsCard(id)) return false;
+    this.#guideGate.noteInertClick();
+    return true;
+  }
+
+  /**
+   * A card pulled out of the hand and let go over the table: played as a tap plays it, but for the "Play it?" of a free
+   * card, which the drop has answered. `target` is the card it was dropped on, when that is one its play asks for.
+   */
+  async commitPull(id: InstanceId, target: InstanceId | null): Promise<void> {
+    const pull = this.handPull(id);
+    if (!pull?.words.allowed) return;
+    this.#queuedBasic = null;
+    if (this.#offerHandUses(id)) return;
+    await this.playCard(id, { target: target !== null && pull.targets.get(target)?.allowed ? target : null });
+  }
+
   /** The "Who attacks?" bar's answer (or a tap on that character): that character's attack, aimed next. */
   chooseSource(id: InstanceId): void {
     if (this.#readOnly || this.#selection.kind !== "choosingSource") return;
@@ -1548,17 +1614,16 @@ export class BoardController {
    * else to decide asks "Play it / Decline" first rather than resolving under the player's thumb. Inspect's own
    * "Play it" button is already an explicit yes and passes nothing.
    */
-  async playCard(instanceId: InstanceId, options: { readonly confirmFree?: boolean } = {}): Promise<void> {
+  async playCard(
+    instanceId: InstanceId,
+    options: { readonly confirmFree?: boolean; readonly target?: InstanceId | null } = {},
+  ): Promise<void> {
     if (this.#readOnly) return;
     if (!this.#guideGate.allowsCard(instanceId)) {
       this.#guideGate.noteInertClick();
       return;
     }
-    const entry = this.#host.marks()?.playable.has(instanceId)
-      ? this.#legalEntries().find(
-          (candidate) => candidate.action.kind === "playCard" && candidate.action.instanceId === instanceId,
-        )
-      : undefined;
+    const entry = this.#playEntryOf(instanceId);
     if (!entry) {
       const reason = this.#host.marks()?.unplayable.get(instanceId);
       if (reason) this.#host.refused?.(instanceId, reason);
@@ -1571,7 +1636,14 @@ export class BoardController {
       this.#host.redraw();
       return;
     }
-    await this.#playEntry(entry, options.confirmFree ?? false);
+    await this.#playEntry(entry, options.confirmFree ?? false, options.target ?? null);
+  }
+
+  #playEntryOf(instanceId: InstanceId): LegalAction | undefined {
+    if (!this.#host.marks()?.playable.has(instanceId)) return undefined;
+    return this.#legalEntries().find(
+      (candidate) => candidate.action.kind === "playCard" && candidate.action.instanceId === instanceId,
+    );
   }
 
   #abilityOptionsFor(entry: LegalAction): readonly EventAbilityOption[] {
@@ -1668,7 +1740,8 @@ export class BoardController {
     );
   }
 
-  async #playEntry(entry: LegalAction, confirmFree: boolean): Promise<void> {
+  /** `target`: where the card was dropped (`#pullPanel`), which answers the one question it would ask first. */
+  async #playEntry(entry: LegalAction, confirmFree: boolean, target: InstanceId | null = null): Promise<void> {
     if (this.#tryOpenCostHelp(entry, { play: { confirmFree } })) return;
     // "Discard X cards from your hand" (Shield Toss, `03006`) is a real
     // decision the engine's `example` only guessed the minimum answer to —
@@ -1683,7 +1756,7 @@ export class BoardController {
       this.#host.redraw();
       return;
     }
-    await this.#playAs(entry, entry.controllers?.[0] ?? null, confirmFree);
+    await this.#playAs(entry, entry.controllers?.[0] ?? null, confirmFree, target);
   }
 
   /** "Play it": the free card the board was asking about. */

@@ -9,6 +9,7 @@
 import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
 import { accent, signal, surface, typeRole } from "../../tokens.js";
+import { HeldPointer } from "../../ui/held-pointer.js";
 import { textStyle } from "../../ui/theme.js";
 import { aimCurve, aimLabelPlace, type AimWords, type DragAim, type LabelRoom } from "../../view/drag-aim.js";
 import type { PowerKind } from "../../view/attacker-choice.js";
@@ -17,10 +18,10 @@ import { inShape, type Point } from "../../view/side-panel-layout.js";
 import { dimRects } from "../../view/table-targeting.js";
 
 /** Over the table and its chrome, under the card popover. */
-const DEPTH = 1140;
+export const DEPTH = 1140;
 const DIM_ALPHA = 0.62;
-const DIM_MS = 140;
-const CANCEL_MS = 180;
+export const DIM_MS = 140;
+export const CANCEL_MS = 180;
 const NOTE_MS = 1900;
 const HOLE_MARGIN = 3;
 
@@ -74,14 +75,14 @@ export function buildAimLabel(
   scene: Phaser.Scene,
   title: string,
   lines: readonly string[],
-  tone: PowerKind | null,
+  tone: PowerKind | "play" | null,
   most: number,
 ): { readonly box: Phaser.GameObjects.Container; readonly width: number; readonly height: number } {
   const ground = tone ? surface.paper.hex : surface.ink.hex;
   const ink = tone ? surface.ink.hex : surface.paper.hex;
   const wrap = { width: most - 28 };
   const head = scene.add.text(0, 8, title, {
-    ...textStyle(typeRole.barTitle, tone ? TONE[tone] : surface.paper.hex),
+    ...textStyle(typeRole.barTitle, tone === null ? surface.paper.hex : tone === "play" ? surface.ink.hex : TONE[tone]),
     wordWrap: wrap,
     align: "center",
   });
@@ -117,14 +118,63 @@ export interface AimTable {
   /** Its outline, for one that is no rectangle (a whole side of the table). */
   shapeOf(id: InstanceId): readonly Point[] | undefined;
   /** Every card drawn that stands for a target of `aim`, with the target it stands for. */
-  standIns(aim: DragAim): readonly (readonly [card: InstanceId, target: InstanceId])[];
+  standIns(targets: ReadonlyMap<InstanceId, unknown>): readonly (readonly [card: InstanceId, target: InstanceId])[];
   reduced(): boolean;
+}
+
+/** The target under `at`: the smallest card there that stands for one. */
+export function targetUnder(
+  table: Pick<AimTable, "rectOf" | "shapeOf">,
+  { x, y }: Point,
+  standIns: ReturnType<AimTable["standIns"]>,
+  source: InstanceId,
+): InstanceId | null {
+  let found: InstanceId | null = null;
+  let least = Infinity;
+  for (const [card, target] of standIns) {
+    if (card === source) continue;
+    const rect = table.rectOf(card);
+    if (!rect || x < rect.x || y < rect.y || x >= rect.x + rect.width || y >= rect.y + rect.height) continue;
+    const shape = table.shapeOf(card);
+    if (shape && !inShape(shape, x, y)) continue;
+    const size = rect.width * rect.height;
+    if (size >= least) continue;
+    least = size;
+    found = target;
+  }
+  return found;
+}
+
+/** A card left lit on a dimmed table, and its ring. */
+export interface LitCard {
+  readonly rect: Rect;
+  readonly color: number;
+  readonly wide: number;
+  readonly shape?: readonly Point[];
+}
+
+/** Dims `view` but for what is in `lit`, each ringed unless its ring has no width. */
+export function paintLitTable(g: Phaser.GameObjects.Graphics, view: Rect, lit: readonly LitCard[]): void {
+  g.fillStyle(surface.ink.hex, DIM_ALPHA);
+  const holes = lit.map(({ rect }) => grown(rect, HOLE_MARGIN));
+  for (const part of dimRects(view, holes)) g.fillRect(part.x, part.y, part.width, part.height);
+  for (const { rect, color, wide, shape } of lit) {
+    if (wide === 0) continue;
+    const at = grown(rect, 1);
+    if (shape) {
+      const points = [...shape] as Phaser.Math.Vector2[];
+      g.lineStyle(wide + 3, surface.paper.hex, 1).strokePoints(points, true, true);
+      g.lineStyle(wide, color, 1).strokePoints(points, true, true);
+      continue;
+    }
+    g.lineStyle(wide + 3, surface.paper.hex, 1).strokeRoundedRect(at.x, at.y, at.width, at.height, 8);
+    g.lineStyle(wide, color, 1).strokeRoundedRect(at.x, at.y, at.width, at.height, 8);
+  }
 }
 
 interface Live {
   aim: DragAim;
-  readonly pointer: Phaser.Input.Pointer;
-  readonly downTime: number;
+  readonly held: HeldPointer;
   readonly startedAt: number;
 }
 
@@ -163,17 +213,14 @@ export class DragAimLayer {
   }
 
   isFollowing(pointer: Phaser.Input.Pointer): boolean {
-    return this.#live?.pointer === pointer;
+    return this.#live?.held.pointer === pointer;
   }
 
   begin(aim: DragAim, pointer: Phaser.Input.Pointer): void {
     this.#gone = null;
     this.#note = null;
     this.#over = null;
-    this.#live = { aim, pointer, downTime: pointer.downTime, startedAt: this.#scene.time.now };
-    // A second finger may never reach the game (it follows one touch), and a lost window lifts nothing.
-    globalThis.window?.addEventListener("touchstart", this.#secondTouch, true);
-    globalThis.window?.addEventListener("blur", this.#onLost);
+    this.#live = { aim, held: new HeldPointer(pointer, this.#onLost), startedAt: this.#scene.time.now };
     this.render();
   }
 
@@ -212,7 +259,7 @@ export class DragAimLayer {
 
   /** Nothing of it is left: the scene is going. */
   destroy(): void {
-    this.#stopListening();
+    this.#live?.held.release();
     this.#live = null;
     this.#gone = null;
     this.#note = null;
@@ -248,7 +295,7 @@ export class DragAimLayer {
   /** Once a frame. */
   tick(): void {
     const live = this.#live;
-    if (live && (!live.pointer.isDown || live.pointer.downTime !== live.downTime)) return this.#onLost();
+    if (live?.held.lost) return this.#onLost();
     const { now } = this.#scene.time;
     if (this.#note && now >= this.#note.until) {
       this.#note = null;
@@ -262,19 +309,10 @@ export class DragAimLayer {
     if (live || this.#gone) this.#fade();
   }
 
-  readonly #secondTouch = (event: TouchEvent): void => {
-    if (event.touches.length > 1) this.#onLost();
-  };
-
-  #stopListening(): void {
-    globalThis.window?.removeEventListener("touchstart", this.#secondTouch, true);
-    globalThis.window?.removeEventListener("blur", this.#onLost);
-  }
-
   #end(cancelled: boolean): void {
     const live = this.#live;
     if (!live) return;
-    this.#stopListening();
+    live.held.release();
     this.#live = null;
     const over = this.#over === null ? null : (live.aim.targets.get(this.#over) ?? null);
     const tip = cancelled ? this.#tip(live) : null;
@@ -323,40 +361,19 @@ export class DragAimLayer {
     this.#fade();
   }
 
-  /** The target under the pointer: the smallest card there that stands for one. */
   #under(live: Live): InstanceId | null {
-    const { x, y } = live.pointer;
-    let found: InstanceId | null = null;
-    let least = Infinity;
-    for (const [card, target] of this.#table.standIns(live.aim)) {
-      if (card === live.aim.source) continue;
-      const rect = this.#table.rectOf(card);
-      if (!rect || x < rect.x || y < rect.y || x >= rect.x + rect.width || y >= rect.y + rect.height) continue;
-      const shape = this.#table.shapeOf(card);
-      if (shape && !inShape(shape, x, y)) continue;
-      const size = rect.width * rect.height;
-      if (size >= least) continue;
-      least = size;
-      found = target;
-    }
-    return found;
+    return targetUnder(this.#table, live.held.pointer, this.#table.standIns(live.aim.targets), live.aim.source);
   }
 
   #tip(live: Live): Point {
     const rect = this.#over === null ? null : this.#table.rectOf(this.#over);
-    return rect ? centerOf(rect) : { x: live.pointer.x, y: live.pointer.y };
+    return rect ? centerOf(rect) : { x: live.held.pointer.x, y: live.held.pointer.y };
   }
 
   /** The dimmed table, its targets left lit and ringed. */
   #drawBack(aim: DragAim): void {
     this.#back?.destroy();
-    const g = this.#scene.add.graphics();
-    const lit: {
-      readonly rect: Rect;
-      readonly color: number;
-      readonly wide: number;
-      readonly shape?: readonly Point[];
-    }[] = [];
+    const lit: LitCard[] = [];
     const source = this.#table.rectOf(aim.source);
     if (source) lit.push({ rect: source, color: surface.paper.hex, wide: 4 });
     for (const [id, words] of aim.targets) {
@@ -371,20 +388,8 @@ export class DragAimLayer {
         ...(shape ? { shape } : {}),
       });
     }
-    g.fillStyle(surface.ink.hex, DIM_ALPHA);
-    const holes = lit.map(({ rect }) => grown(rect, HOLE_MARGIN));
-    for (const part of dimRects(this.#table.view(), holes)) g.fillRect(part.x, part.y, part.width, part.height);
-    for (const { rect, color, wide, shape } of lit) {
-      const at = grown(rect, 1);
-      if (shape) {
-        const points = [...shape] as Phaser.Math.Vector2[];
-        g.lineStyle(wide + 3, surface.paper.hex, 1).strokePoints(points, true, true);
-        g.lineStyle(wide, color, 1).strokePoints(points, true, true);
-        continue;
-      }
-      g.lineStyle(wide + 3, surface.paper.hex, 1).strokeRoundedRect(at.x, at.y, at.width, at.height, 8);
-      g.lineStyle(wide, color, 1).strokeRoundedRect(at.x, at.y, at.width, at.height, 8);
-    }
+    const g = this.#scene.add.graphics();
+    paintLitTable(g, this.#table.view(), lit);
     this.#back = this.#scene.add.container(0, 0, [g]).setDepth(DEPTH);
   }
 

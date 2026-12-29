@@ -1,0 +1,173 @@
+/**
+ * A card dragged out of the hand (issue #1800) goes on where a tapped one does: its questions, its price, then the
+ * engine. Real content and a real session, like the tests of the drags on the table (`controller-drag.test.ts`).
+ */
+import { beforeEach, expect, test, vi } from "vitest";
+import type { InstanceId } from "@mc/engine";
+import { LocalEngineHost } from "../../engine/local-host.js";
+import { defaultGuidePrefs, withLevel } from "../../guide/guide-prefs.js";
+import { resetGuidePrefsCacheForTests, setGuidePrefs } from "../../guide/guide-store.js";
+import { appSession } from "../../session.js";
+import { defaultSettings } from "../../settings.js";
+import { codeOf } from "../../store/dev-game-steps.js";
+import {
+  CRISIS_INTERDICTION,
+  GET_READY,
+  HAWKEYE,
+  INSPIRED,
+  MARIA_HILL,
+  MOCKINGBIRD,
+  startHandDragGame,
+} from "../../store/dev-hand-drag-game.js";
+import { ENERGY_CARD, SLINGSHOT_CARD, startSlingshotDevGame } from "../../store/dev-slingshot-game.js";
+import { SessionStore } from "../../store/session-store.js";
+import type { BoardModel } from "../../view/board-model.js";
+import type { Highlights } from "../../view/highlights.js";
+import { BoardController } from "./controller.js";
+
+class NoopWorker {
+  addEventListener(): void {}
+  removeEventListener(): void {}
+  postMessage(): void {}
+  terminate(): void {}
+}
+(globalThis as unknown as { Worker: unknown }).Worker = NoopWorker;
+
+let store: SessionStore;
+
+beforeEach(() => {
+  appSession().settings = defaultSettings();
+  resetGuidePrefsCacheForTests();
+  setGuidePrefs(withLevel(defaultGuidePrefs, "off"));
+});
+
+async function open(start: (store: SessionStore) => Promise<void> = startHandDragGame) {
+  store = new SessionStore(new LocalEngineHost());
+  await start(store);
+  expect(store.state.error).toBeNull();
+  (appSession() as unknown as { store: SessionStore }).store = store;
+  const plays = () => {
+    const actions = store.state.legal?.actions;
+    if (actions?.kind !== "turn") throw new Error("not a turn");
+    const { legal, illegal } = actions;
+    return {
+      playable: new Set(legal.flatMap(({ action }) => (action.kind === "playCard" ? [action.instanceId] : []))),
+      unplayable: new Map(
+        illegal.flatMap(({ action, reason, message }) =>
+          action.kind === "playCard" ? [[action.instanceId, { code: reason, message }] as const] : [],
+        ),
+      ),
+    };
+  };
+  const controller = new BoardController({
+    model: () =>
+      ({ hand: store.state.game!.players[0]!.hand.map((instanceId) => ({ instanceId })) }) as unknown as BoardModel,
+    marks: () => plays() as unknown as Highlights,
+    smallScreen: () => false,
+    redraw: () => {},
+    inspect: vi.fn(),
+    confirmEndTurn: vi.fn(),
+    holdOn: vi.fn(),
+  });
+  return { controller, dispatch: vi.spyOn(store, "dispatch") };
+}
+
+const inHand = (code: string): InstanceId => {
+  const game = store.state.game!;
+  return game.players[0]!.hand.find((id) => codeOf(game, id) === code)!;
+};
+const inPlay = (code: string): InstanceId => {
+  const game = store.state.game!;
+  return game.players[0]!.playArea.find((id) => codeOf(game, id) === code)!;
+};
+
+test("an upgrade is dropped on the ally it goes on, and its price is all that is left to ask", async () => {
+  const { controller, dispatch } = await open();
+  const pull = controller.handPull(inHand(INSPIRED))!;
+  expect([...pull.targets].filter(([, words]) => words.allowed).map(([id]) => id)).toEqual(
+    expect.arrayContaining([inPlay(MARIA_HILL), inPlay(HAWKEYE)]),
+  );
+  await controller.commitPull(inHand(INSPIRED), inPlay(HAWKEYE));
+  const { selection } = controller;
+  expect(selection.kind === "paying" && selection.payment.target).toBe(inPlay(HAWKEYE));
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
+test("dropped anywhere else, it asks which ally as a tap does", async () => {
+  const { controller, dispatch } = await open();
+  await controller.commitPull(inHand(INSPIRED), null);
+  expect(controller.selection.kind).toBe("targeting");
+  controller.cancel();
+  // And on a card it cannot go on.
+  await controller.commitPull(inHand(INSPIRED), store.state.game!.activeVillainId);
+  expect(controller.selection.kind).toBe("targeting");
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
+test("a free card needs no second yes, where a tap asks for one", async () => {
+  const { controller, dispatch } = await open();
+  const card = inHand(GET_READY);
+  controller.tapHandCard(card);
+  expect(controller.selection.kind).toBe("confirmingPlay");
+  controller.cancel();
+  await controller.commitPull(card, null);
+  expect(dispatch).toHaveBeenCalledTimes(1);
+  expect(store.state.game!.players[0]!.hand).not.toContain(card);
+});
+
+test("a card with a price opens its payment, and nothing else can be pulled out meanwhile", async () => {
+  const { controller, dispatch } = await open();
+  await controller.commitPull(inHand(MOCKINGBIRD), null);
+  expect(controller.selection.kind).toBe("paying");
+  expect(controller.handPull(inHand(GET_READY))).toBeNull();
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
+test("a card that cannot be played says the engine's reason, and dropping it does nothing", async () => {
+  const { controller, dispatch } = await open();
+  const card = inHand(CRISIS_INTERDICTION);
+  const { words } = controller.handPull(card)!;
+  expect(words.allowed).toBe(false);
+  expect(words.lines.join()).toMatch(/hero form/);
+  await controller.commitPull(card, null);
+  expect(controller.selection.kind).toBe("idle");
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
+test("a guided step holds back the cards it does not teach", async () => {
+  const { controller } = await open();
+  controller.setGuideGate({ actions: new Set(), cards: new Set([inHand(GET_READY)]) });
+  expect(controller.pullHeldBack(inHand(GET_READY))).toBe(false);
+  expect(controller.pullHeldBack(inHand(MOCKINGBIRD))).toBe(true);
+});
+
+test("a card on the table, or a hand that is only being looked at, is not pulled", async () => {
+  const { controller } = await open();
+  expect(controller.pullsFromHand(inHand(GET_READY))).toBe(true);
+  expect(controller.pullsFromHand(inPlay(HAWKEYE))).toBe(false);
+  controller.setReadOnly(true);
+  expect(controller.pullsFromHand(inHand(GET_READY))).toBe(false);
+});
+
+test("Slingshot, playable or used from the hand, asks which", async () => {
+  const { controller, dispatch } = await open(startSlingshotDevGame);
+  expect(inHand(ENERGY_CARD)).toBeDefined();
+  await controller.commitPull(inHand(SLINGSHOT_CARD), null);
+  expect(controller.selection.kind).toBe("choosingHandUse");
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
+test("a card with only its Action to use from the hand says so, and the drop starts that", async () => {
+  const { controller } = await open(startSlingshotDevGame);
+  const { state } = store;
+  const actions = state.legal!.actions;
+  if (actions.kind !== "turn") throw new Error("not a turn");
+  const legal = actions.legal.filter(({ action }) => action.kind !== "playCard");
+  vi.spyOn(store, "state", "get").mockReturnValue({
+    ...state,
+    legal: { ...state.legal!, actions: { ...actions, legal } },
+  });
+  expect(controller.handPull(inHand(SLINGSHOT_CARD))?.words).toMatchObject({ allowed: true, title: "Use Slingshot" });
+  await controller.commitPull(inHand(SLINGSHOT_CARD), null);
+  expect(controller.selection.kind).toBe("paying");
+});
