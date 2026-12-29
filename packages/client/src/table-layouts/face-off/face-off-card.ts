@@ -30,7 +30,7 @@ const MIDDLE = 0.45;
 
 /** What the rows beside two leaning sides give up at each end, so no pile goes under a tucked card's edge. */
 export const edgeRoom = (stored: LayoutOptionValues | undefined, lean: number): number =>
-  characterCardsOf(stored) === "hidden" ? 0 : Math.max(0, Math.ceil(EDGE_PEEK - lean * MIDDLE));
+  characterCardsOf(stored) === "tucked" ? Math.max(0, Math.ceil(EDGE_PEEK - lean * MIDDLE)) : 0;
 
 /** An upright table this tall under its title bar has the room for that under its faces. */
 const PEEK_FROM = 560;

@@ -418,7 +418,8 @@ export function drawSide(
   }
   shakeStruck(ctx, id, firstCard);
   // The flash is a card: the one shown on the side, else a card's shape in its middle.
-  flashStruck(ctx, id, ctx.frame.characterCards.get(id)?.rest ?? ctx.frame.hoverSizeRects.get(id) ?? hit);
+  const held = ctx.frame.characterCards.get(id);
+  flashStruck(ctx, id, (held?.mode === "unseen" ? undefined : held?.rest) ?? ctx.frame.hoverSizeRects.get(id) ?? hit);
   drawStatusClearFlash(scene, hit, ctx.motion.statusClearFlash(id));
   drawDefeatFlash(scene, hit, ctx.motion.defeatFlash(id));
 

@@ -1284,7 +1284,7 @@ export class LooseMotion {
       ? characterCardFlight(scene, spot, make, <T extends Phaser.GameObjects.GameObject>(o: T) => this.#add(o))
       : null;
     const card = flight ? null : make();
-    const tucked = spot?.mode === "tucked";
+    const tucked = spot !== undefined && spot.mode !== "shown";
     const phone = isPhoneBar(this.#formFactor);
     const kind: LungeKind = act.dropped ? "dropped" : act.tone === "threat" ? "thwart" : "attack";
     const times = LUNGE_TIMES[kind];

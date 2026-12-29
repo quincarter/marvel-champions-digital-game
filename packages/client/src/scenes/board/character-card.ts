@@ -40,7 +40,7 @@ export function drawCharacterCard(
   if (!game || panel.defeat) return;
   const id = panel.instanceId;
   const spot = characterCardSpot(side, card, room);
-  if (spot.mode === "tucked" && !spot.edge) {
+  if (spot.mode === "unseen") {
     ctx.frame.characterCards.set(id, spot);
     return;
   }

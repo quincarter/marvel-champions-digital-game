@@ -23,9 +23,11 @@ describe("the character card choice", () => {
     expect(faceCard(undefined, 700).card).toMatchObject({ mode: "shown", peek: 0 });
   });
 
-  it("keeps the rows clear of a card's edge, and takes nothing from them when hidden or when the lean is enough", () => {
+  it("keeps the rows clear of a tucked card's edge, and takes nothing from them for one that shows none", () => {
     expect(edgeRoom({ characterCard: "tucked" }, 20)).toBeGreaterThan(0);
     expect(edgeRoom({ characterCard: "hidden" }, 20)).toBe(0);
+    // The default, "shown", draws no edge wherever it has no room.
+    expect(edgeRoom(undefined, 20)).toBe(0);
     expect(edgeRoom({ characterCard: "tucked" }, 200)).toBe(0);
   });
 });

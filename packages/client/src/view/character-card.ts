@@ -8,15 +8,13 @@ import { CARD_ASPECT, type Rect, type TableSide, type TableSideCard } from "./la
 import { innerEdgeAt, type Point } from "./side-panel-layout.js";
 
 export interface CardSpot {
-  readonly mode: TableSideCard["mode"];
+  /** `unseen`: it was to be shown and has no room, so it is not drawn; it lies under its side and slides out as a tucked one. */
+  readonly mode: TableSideCard["mode"] | "unseen";
   /** The whole card where it lies, the part under the side included. */
   readonly rest: Rect;
   /** Where it is wholly in sight, once slid out. The same as `rest` for a card that is shown. */
   readonly out: Rect;
-  /**
-   * The part of a tucked card that shows. Null for a shown one, and for one that was to be shown and has no room: a
-   * sliver of it says nothing, so none of it is drawn, and its attack still slides it out from there.
-   */
+  /** The part of a tucked card that shows. Null for a shown one and an unseen one. */
   readonly edge: Rect | null;
   /** What a tucked card is seen in while it slides: everything past the edge it lies under. Null for a shown one. */
   readonly beyond: readonly Point[] | null;
@@ -70,7 +68,10 @@ export function characterCardSpot(
     { x: far, y: bottom },
     { x: innerEdgeAt(side, bottom), y: bottom },
   ];
-  return { mode: "tucked", rest, out, edge: card.mode === "tucked" ? edge : null, beyond };
+  // A sliver of a card that was to be read says nothing.
+  return card.mode === "tucked"
+    ? { mode: "tucked", rest, out, edge, beyond }
+    : { mode: "unseen", rest, out, edge: null, beyond };
 }
 
 function underFoot({ rect }: TableSide, card: TableSideCard): CardSpot {
@@ -85,11 +86,12 @@ function underFoot({ rect }: TableSide, card: TableSideCard): CardSpot {
     { x: FAR, y: FAR },
     { x: -FAR, y: FAR },
   ];
+  const tucked = card.mode === "tucked";
   return {
-    mode: "tucked",
+    mode: tucked ? "tucked" : "unseen",
     rest,
     out: { ...rest, y: foot + GAP },
-    edge: card.mode === "tucked" ? { x, y: foot, width, height: card.peek } : null,
+    edge: tucked ? { x, y: foot, width, height: card.peek } : null,
     beyond,
   };
 }
