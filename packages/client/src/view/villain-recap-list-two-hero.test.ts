@@ -4,13 +4,13 @@
  * scheme was on). An engine rule change can move a seed's game; then pick another seed that shows the same thing.
  */
 import { describe, expect, test } from "vitest";
-import type { ChoiceOption, GameState, PlayerId } from "@mc/engine";
+import type { ChoiceOption, GameEvent, GameState, PlayerId } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
 import { recapListOf, recapListWordsOf, type RecapLine, type RecapList } from "./villain-recap-list.js";
 import { villainRecapOf, type VillainRecap } from "./villain-recap.js";
-import { untoldBeats } from "./villain-recap-untold.js";
+import { engineFaults, toldTwice, untoldBeats } from "./villain-recap-untold.test-support.js";
 import { appendWalkthrough, emptyWalkthrough, type Walkthrough } from "./villain-walkthrough.js";
 
 const VIEWER = "p1" as PlayerId;
@@ -22,6 +22,8 @@ interface Phase {
   readonly walkthrough: Walkthrough;
   readonly recap: VillainRecap;
   readonly list: RecapList;
+  /** The engine's events of the commands the phase was in. */
+  readonly events: readonly GameEvent[];
 }
 
 /** Plays `seed` until the villain phase of `round` is over: end the turn or do one thing, answer choices by the seed. */
@@ -40,7 +42,7 @@ async function phaseOf(table: typeof SHE_HULK, scenarioId: string, seed: number,
     ...(table.stack ? { stack: { players: { 0: ["05017"] } } } : {}),
   } as unknown as Parameters<SessionStore["start"]>[0]);
 
-  let open: { before: GameState; walkthrough: Walkthrough } | null = null;
+  let open: { before: GameState; walkthrough: Walkthrough; events: GameEvent[] } | null = null;
   for (let i = 0; i < 700; i++) {
     const before = store.state.game;
     const actions = store.state.legal?.actions;
@@ -68,14 +70,16 @@ async function phaseOf(table: typeof SHE_HULK, scenarioId: string, seed: number,
     const now = store.state.game!;
     const events = store.state.lastEvents;
     if (!open && events.some((e) => e.type === "stepChanged" && e.to.phase === "villain")) {
-      open = { before, walkthrough: emptyWalkthrough(before.round) };
+      open = { before, walkthrough: emptyWalkthrough(before.round), events: [] };
     }
     if (!open) continue;
+    open.events.push(...events);
     open.walkthrough = appendWalkthrough(open.walkthrough, events, now, VIEWER, POOL_DEPS);
     if (!open.walkthrough.complete) continue;
     if (open.walkthrough.round === round) {
       const recap = villainRecapOf(open.walkthrough, open.before, now, VIEWER, POOL_DEPS);
-      return { walkthrough: open.walkthrough, recap, list: recapListOf(recap, recapListWordsOf(now, VIEWER)) };
+      const list = recapListOf(recap, recapListWordsOf(now, VIEWER));
+      return { walkthrough: open.walkthrough, recap, list, events: open.events };
     }
     open = null;
   }
@@ -86,8 +90,10 @@ async function phaseOf(table: typeof SHE_HULK, scenarioId: string, seed: number,
  * Every beat of the phase is in the list, but for those another line is known to carry (`untoldBeats`), and the list
  * has a line of its own for each entry.
  */
-function expectNothingLost({ walkthrough, recap, list }: Phase): void {
-  expect(untoldBeats(walkthrough, list)).toEqual([]);
+function expectNothingLost({ walkthrough, recap, list, events }: Phase): void {
+  expect(untoldBeats(walkthrough, recap, list)).toEqual([]);
+  expect(toldTwice(walkthrough, list)).toEqual([]);
+  expect(engineFaults(events, recap)).toEqual([]);
   const entries = recap.columns.flatMap((column) => column.entries);
   expect(list.lines.filter((line) => !line.under)).toHaveLength(entries.filter((e) => !e.tokenStayed).length);
 }

@@ -165,14 +165,19 @@ function attackHead(outcome: Attack, detail: readonly string[], words: RecapList
   const target =
     targetPlayerId === null ? (outcome.targetName ?? words.cardName(outcome.targetId)) : words.seatName(targetPlayerId);
   const mine = targetPlayerId !== null && targetPlayerId === words.viewer;
-  const chip: RecapChip = taken ? { text: signed(taken, "-"), tone: "damage" } : { text: "0", tone: "quiet" };
+  // Damage dealt as shares is on the lines under this one: this line claims neither a number nor that none landed.
+  const chip: RecapChip | null = outcome.shared
+    ? null
+    : taken
+      ? { text: signed(taken, "-"), tone: "damage" }
+      : { text: "0", tone: "quiet" };
   // Damage on anyone but the viewer's own hero names who took it, so the chip is not read as the player's.
   const took =
     taken && targetPlayerId === null
       ? [...detail, t("villainRecap.list.took", { who: target, amount: taken })]
       : detail;
 
-  if (defender?.ally) {
+  if (defender?.ally && !outcome.shared) {
     const ally = outcome.defenderName ?? words.cardName(defender.instanceId);
     const says: readonly Said[] = ["defender"];
     if (outcome.defeatedId === defender.instanceId) {
@@ -208,7 +213,7 @@ function attackHead(outcome: Attack, detail: readonly string[], words: RecapList
     }
   }
   const says: readonly Said[] = defender ? ["defender"] : [];
-  if (!taken && defender?.playerId != null) {
+  if (!taken && !outcome.shared && defender?.playerId != null) {
     const text = mine
       ? t("villainRecap.list.youDefended", { enemy })
       : t("villainRecap.list.blocked", { ally: target, enemy });

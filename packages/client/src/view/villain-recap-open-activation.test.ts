@@ -4,7 +4,15 @@
  * attack that becomes a scheme, and a scheme that places less than its printed numbers.
  */
 import { describe, expect, test } from "vitest";
-import { getCard, type GameEvent, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import {
+  cardsInPlay,
+  faceVisible,
+  getCard,
+  type GameEvent,
+  type GameState,
+  type InstanceId,
+  type PlayerId,
+} from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
@@ -64,6 +72,11 @@ const boost = (t: Table, n: number) => ({
   instanceId: t.card(n),
   boostIcons: 1,
 });
+const attacks = (t: Table, playerId: PlayerId = t.me) => ({
+  type: "triggerEvent",
+  phase: "initiated",
+  event: { kind: "enemyAttack", enemyInstanceId: t.villain, attackedPlayerId: playerId },
+});
 const schemed = (t: Table, more: object = {}) => ({
   type: "schemeResolved",
   enemyInstanceId: t.villain,
@@ -101,6 +114,7 @@ describe("an activation the recap keeps open until it is over", () => {
     const t = await table();
     const entries = entriesOf(t, "revealEncounterCards", [
       revealed(t, 0),
+      attacks(t),
       { type: "defenderDeclared", attackInstanceId: t.villain, defenderInstanceId: t.hero },
       boost(t, 1),
       attacked(t, 1),
@@ -119,6 +133,117 @@ describe("an activation the recap keeps open until it is over", () => {
     ]);
     expect(activations(entries)).toHaveLength(1);
     expect(activations(entries)[0]!.outcome).toMatchObject({ kind: "attack" });
+  });
+
+  test("a second revealed card keeps its own beats once the attack before it is cancelled", async () => {
+    const t = await table();
+    const entries = entriesOf(t, "revealEncounterCards", [
+      revealed(t, 0),
+      attacks(t),
+      boost(t, 1),
+      {
+        type: "activationCancelled",
+        enemyInstanceId: t.villain,
+        activation: "attack",
+        byInstanceId: t.card(1),
+        discardedBoostCards: [],
+      },
+      revealed(t, 2),
+      { type: "statusGiven", instanceId: t.hero, status: "stunned" },
+    ]);
+    const last = entries.at(-1)!;
+    expect(last.kind).toBe("card");
+    expect(last.effects).toHaveLength(1);
+    expect(activations(entries)[0]!.effects.join(" ")).not.toContain("stunned");
+  });
+
+  test("a scheme whose threat is all prevented says none was placed", async () => {
+    const t = await table();
+    const entries = entriesOf(t, "enemyActivations", [
+      { type: "enemyActivated", enemyInstanceId: t.villain, playerId: t.me, activation: "scheme" },
+      schemed(t),
+      { type: "threatPrevented", schemeInstanceId: t.scheme, amount: 3 },
+      {
+        type: "triggerEvent",
+        phase: "resolved",
+        event: { kind: "placeThreat", schemeInstanceId: t.scheme, amount: 0, sourceInstanceId: t.villain },
+      },
+    ]);
+    expect(activations(entries)[0]!.outcome).toMatchObject({ kind: "scheme", threat: 0 });
+  });
+
+  test("indirect damage is not an attack that was blocked for nothing", async () => {
+    const t = await table();
+    const entries = entriesOf(t, "enemyActivations", [
+      { type: "enemyActivated", enemyInstanceId: t.villain, playerId: t.me, activation: "attack" },
+      attacked(t, 1),
+      { type: "damageDealt", targetInstanceId: t.hero, sourceInstanceId: t.villain, amount: 3, frameId: "f9" },
+      {
+        type: "triggerEvent",
+        phase: "resolved",
+        event: {
+          kind: "dealDamage",
+          targetInstanceId: t.hero,
+          sourceInstanceId: t.villain,
+          amount: 3,
+          fromAttack: true,
+          indirect: true,
+        },
+      },
+    ]);
+    expect(activations(entries)[0]!.outcome).toMatchObject({ kind: "attack", shared: true, taken: null });
+  });
+
+  test("threat sent to another scheme settles nothing: the number is what reached its own", async () => {
+    const t = await table();
+    const other = t.card(3);
+    const settled = (schemeInstanceId: InstanceId, amount: number) => ({
+      type: "triggerEvent",
+      phase: "resolved",
+      event: { kind: "placeThreat", schemeInstanceId, amount, sourceInstanceId: t.villain },
+    });
+    const entries = entriesOf(t, "enemyActivations", [
+      { type: "enemyActivated", enemyInstanceId: t.villain, playerId: t.me, activation: "scheme" },
+      schemed(t),
+      { type: "threatPlaced", schemeInstanceId: other, amount: 1 },
+      settled(other, 1),
+      placed(t, 2),
+      settled(t.scheme, 2),
+    ]);
+    expect(activations(entries)[0]!.outcome).toMatchObject({ kind: "scheme", threat: 2 });
+  });
+
+  test("a card revealed twice in one phase keeps each reveal's beats with that reveal", async () => {
+    const t = await table();
+    const stun = { type: "statusGiven", instanceId: t.hero, status: "stunned" };
+    const entries = entriesOf(t, "revealEncounterCards", [revealed(t, 0), stun, revealed(t, 0), stun]);
+    expect(entries.map((entry) => entry.effects.length)).toEqual([1, 1]);
+  });
+
+  test("a scheme that becomes an attack before it begins is one row, against whom the attack says", async () => {
+    const t = await table();
+    const other = t.game.players[1]!.playerId;
+    const entries = entriesOf(t, "enemyActivations", [
+      { type: "enemyActivated", enemyInstanceId: t.villain, playerId: other, activation: "scheme" },
+      attacks(t),
+      attacked(t, 1),
+    ]);
+    expect(activations(entries)).toHaveLength(1);
+    expect(activations(entries)[0]!.outcome).toMatchObject({ kind: "attack", attackedPlayerId: t.me });
+  });
+
+  test("two schemes a card starts, one after the other, are two rows", async () => {
+    const t = await table();
+    const minion = t.card(4);
+    const entries = entriesOf(t, "revealEncounterCards", [
+      revealed(t, 0),
+      boost(t, 1),
+      schemed(t),
+      placed(t, 3),
+      schemed(t, { enemyInstanceId: minion, threatPlaced: 2 }),
+      placed(t, 2),
+    ]);
+    expect(activations(entries).map((entry) => entry.outcome)).toMatchObject([{ threat: 3 }, { threat: 2 }]);
   });
 
   test("an attack that becomes a scheme stays the attacked player's, told as the scheme", async () => {
@@ -162,4 +287,43 @@ describe("an activation the recap keeps open until it is over", () => {
     ]);
     expect(entries[0]).toMatchObject({ kind: "card", change: { kind: "threat", amount: 1 } });
   });
+});
+
+describe("a card facedown and still in play", () => {
+  test("is not named for what it hides when an attack hits it", async () => {
+    const store = new SessionStore(new LocalEngineHost());
+    await store.start({
+      scenarioId: "ultron",
+      difficulty: "standard",
+      players: [{ starterDeckId: "core-spider-man-justice" }, { starterDeckId: "core-she-hulk-aggression" }],
+      seed: 5,
+    });
+    let game = store.state.game!;
+    const drones = () => cardsInPlay(game).filter((id) => !faceVisible(game, id));
+    for (let i = 0; i < 200 && drones().length === 0; i++) {
+      const actions = store.state.legal!.actions;
+      if (actions.kind === "choice") {
+        await store.resolveChoice(actions.choice.options.slice(0, actions.choice.minSelections).map((o) => o.optionId));
+      } else await store.dispatch({ type: "endTurn", playerId: store.state.perspectiveId } as never);
+      game = store.state.game!;
+    }
+    const drone = drones()[0]!;
+    const events = [
+      { type: "stepChanged", to: { phase: "villain", kind: "enemyActivations" } },
+      {
+        type: "attackResolved",
+        enemyInstanceId: game.activeVillainId,
+        targetInstanceId: drone,
+        baseAtk: 2,
+        boostIcons: 0,
+        defenseReduction: 0,
+        damageDealt: 2,
+      },
+    ] as unknown as GameEvent[];
+    const walkthrough = appendWalkthrough(emptyWalkthrough(1), events, game, game.players[0]!.playerId, POOL_DEPS);
+    const hidden = getCard(game, game.instances[drone]!.cardId)!.name;
+    const activation = walkthrough.activation;
+    expect(activation?.kind === "attack" && activation.resolved?.targetName).toBeTruthy();
+    expect(activation?.kind === "attack" && activation.resolved?.targetName).not.toBe(hidden);
+  }, 60_000);
 });
