@@ -10,6 +10,7 @@ import { cardArt } from "../../art/card-art.js";
 import { appSession } from "../../session.js";
 import type { Rect } from "../../view/layout.js";
 import { cardWithin, homePose, PICK_FLIGHT_MS, PICK_STAGGER_MS, popScale, popsMs } from "../../view/player-pick.js";
+import type { BoardScene } from "../board.js";
 import { SCENES } from "../keys.js";
 import type { VillainPhaseOverlay } from "../villain-phase.js";
 import { AwayCards, type DrawnOnTable } from "./away.js";
@@ -98,7 +99,8 @@ export class PlayerReturnScene extends Phaser.Scene {
       this.input.gamepad?.off("down", pad);
       this.#away.release();
       this.#flying = [];
-      // The table may move again: the cards are home.
+      // The table may move again: the cards are home, and a log the player keeps open comes back.
+      (this.#table() as unknown as BoardScene | null)?.setLogUnderPick("flying", false);
       if (this.scene.isActive(SCENES.villainPhase))
         (this.scene.get(SCENES.villainPhase) as VillainPhaseOverlay).setPickFlying(false);
     });

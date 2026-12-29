@@ -696,6 +696,8 @@ export class BoardScene extends Phaser.Scene {
   #decisionLogCue = false;
   /** The game log is open: docked beside the table, or in the table's place on a small screen (`view/log-dock.ts`). */
   #logOpen = false;
+  /** What holds the open log's panel off the table just now (`setLogUnderPick`). */
+  readonly #logUnderPick = new Set<"asked" | "flying">();
   /** Where the table was scrolled when the log or the mission card took the tab area, which clamps it away; else null. */
   #scrollUnderPanel: number | null = null;
   /** Where the open log or the mission card was drawn last, or null while neither is up. */
@@ -1280,6 +1282,7 @@ export class BoardScene extends Phaser.Scene {
     this.#log = emptyLog();
     this.#cardHistory = emptyCardHistoryLog();
     this.#logOpen = false;
+    this.#logUnderPick.clear();
     appSession().gameLog = this.#log;
     // A fresh game has no villain phase to look back on yet.
     appSession().villainReview = null;
@@ -2377,7 +2380,11 @@ export class BoardScene extends Phaser.Scene {
 
   /** The open log or the mission card: both stand in the log's place, one at a time. */
   #sidePanelOpen(): boolean {
-    return this.#logOpen || (this.#missionCard?.open ?? false);
+    // Under a pick on a small screen the log gives the table back its own tab; beside the table it keeps its room, so
+    // the table does not move under the cards.
+    const small = isSmallScreen(formFactorFor(this.scale.width, this.scale.height));
+    const log = this.#logOpen && !(small && this.#logUnderPick.size > 0);
+    return log || (this.#missionCard?.open ?? false);
   }
 
   /** No opportunistic tip (guided mode G10e part 2) may show while any of these own the screen: the usual overlay
@@ -3792,8 +3799,9 @@ export class BoardScene extends Phaser.Scene {
     this.#drawnPeeking = choicePeeking();
     const wholeScreen = layout.looseCards === true && layout.smallScreen && !this.#replay && !this.#drawnPeeking;
     const barFoot = layout.zones.chrome.y + layout.zones.chrome.height;
+    const underPick = this.#logUnderPick.size > 0;
     const logRect =
-      !this.#logOpen || !sideRect
+      !this.#logOpen || !sideRect || underPick
         ? null
         : wholeScreen
           ? { x: 0, y: barFoot, width, height: height - barFoot }
@@ -3824,7 +3832,7 @@ export class BoardScene extends Phaser.Scene {
       });
       this.#frame.innerScroll.push(logRect);
     } else this.#logPanel.hide();
-    if (sideRect && !logRect && this.#missionCard) {
+    if (sideRect && !logRect && !underPick && this.#missionCard) {
       this.#missionCard.draw(sideRect, glyphsFitTable(layout));
       this.#frame.innerScroll.push(sideRect);
       for (const [button, rect] of this.#missionCard.stops())
@@ -5085,6 +5093,22 @@ export class BoardScene extends Phaser.Scene {
   /** The right stick over the open log, from a decision sheet peeking beside it (its input holds the table's). */
   scrollLog(dy: number): void {
     if (this.#logOpen) this.#logPanel.onPadScroll(dy);
+  }
+
+  /**
+   * Hero cards are out over the table for a pick of a player (`scenes/players-pick/`), while asked and while they fly
+   * home: an open log keeps its place as the player's but draws no panel, which on a small screen is the whole table.
+   */
+  setLogUnderPick(holder: "asked" | "flying", on: boolean): void {
+    const before = this.#logUnderPick.size > 0;
+    if (on) this.#logUnderPick.add(holder);
+    else this.#logUnderPick.delete(holder);
+    if (before !== this.#logUnderPick.size > 0 && this.#logOpen && this.sys.isActive()) this.#draw();
+  }
+
+  /** Whether the open log's panel is on the table now (e2e hook). */
+  tableLogDrawn(): boolean {
+    return this.#logPanel.drawn();
   }
 
   /** Whether the table's own log is open (the villain phase's log view is the phase's). */

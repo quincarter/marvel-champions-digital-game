@@ -458,6 +458,12 @@ function logOverPeekAt(layout: Layout, size: Size) {
   });
 }
 
+/** Whether the open log's panel is on the table, not only kept open. */
+const logDrawn = (page: Page) =>
+  page.evaluate(() =>
+    (window.__mcGame!.scene.getScene("Board") as unknown as { tableLogDrawn(): boolean }).tableLogDrawn(),
+  );
+
 /** Manifold's pick, asked with the table's log already open and kept by the player: the cards come out over it. */
 async function pickOverKeptLog(page: Page): Promise<void> {
   await openApp(page, "screen=board&unlock=all&fixture=player-pick&pick=manifold", { landing: "Board" });
@@ -479,22 +485,50 @@ async function pickOverKeptLog(page: Page): Promise<void> {
   await cardOf(page, "p2");
   await ready(page);
   expect(await stop(page, "peek-back"), "no banner").toBeNull();
+  expect(await logDrawn(page), "its panel is off the table under the cards").toBe(false);
+  const scheme = await page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts" as string)) as {
+      appSession: () => { store: { state: { game: { mainScheme: { instanceId: string } } } } };
+    };
+    const board = window.__mcGame!.scene.getScene("Board") as unknown as { drawnCard(id: string): { rect: unknown } };
+    return board.drawnCard(appSession().store.state.game.mainScheme.instanceId).rect;
+  });
+  expect(scheme, "the table is drawn under them").not.toBeNull();
 }
 
 /** A log the player keeps open stays theirs through a pick: the cards come out over it, and it is there after. */
 function logLeftOpenAt(layout: Layout, size: Size) {
-  test(`a log kept open hides under the pick and is there after, at ${size.width}x${size.height}`, async ({ page }) => {
-    test.setTimeout(180_000);
-    const errors = trackPageErrors(page);
-    await page.setViewportSize(size);
-    await layout.keep(page);
-    await pickOverKeptLog(page);
-    await press(page, "option:p2");
-    await press(page, "confirm");
-    await waitFor(async () => (await pending(page)) !== "choosePlayer", "the pick answered");
-    await ready(page);
-    expect(await logOpen(page), "the player's log is still there").toBe(true);
-    expect(errors).toEqual([]);
+  test.describe("with motion and a log kept open", () => {
+    test.use({ reducedMotion: "no-preference" });
+    test(`a log kept open hides under the pick and is there after, at ${size.width}x${size.height}`, async ({
+      page,
+    }) => {
+      test.setTimeout(180_000);
+      const errors = trackPageErrors(page);
+      await page.setViewportSize(size);
+      await layout.keep(page);
+      await pickOverKeptLog(page);
+      await press(page, "option:p2");
+      // Every frame of the flight home, whether the panel is back already.
+      await page.evaluate((flight) => {
+        const board = window.__mcGame!.scene.getScene("Board") as unknown as { tableLogDrawn(): boolean };
+        const home: boolean[] = [];
+        (window as unknown as { __logHome: boolean[] }).__logHome = home;
+        const note = (): void => {
+          if (window.__mcGame!.scene.isActive(flight)) home.push(board.tableLogDrawn());
+          requestAnimationFrame(note);
+        };
+        note();
+      }, RETURN);
+      await press(page, "confirm");
+      await waitFor(async () => (await pending(page)) !== "choosePlayer", "the pick answered");
+      await waitFor(async () => (await logDrawn(page)) && !(await returning(page)), "the log's panel back");
+      const home = await page.evaluate(() => (window as unknown as { __logHome: boolean[] }).__logHome);
+      expect(home.length, "cards seen flying home").toBeGreaterThan(0);
+      expect(home.slice(0, -1), "no panel over the flight").not.toContain(true);
+      expect(await logOpen(page), "the player's log is still there").toBe(true);
+      expect(errors).toEqual([]);
+    });
   });
 }
 
@@ -1122,6 +1156,7 @@ export function playerPickPhoneTests(layout: Layout): void {
 
   logOverPeekAt(layout, { width: 412, height: 924 });
   logReopenedInPeekAt(layout, { width: 412, height: 924 });
+  logLeftOpenAt(layout, { width: 412, height: 924 });
   fullPhaseAt(layout, { width: 412, height: 924 });
   lookedBeforeDueAt(layout, { width: 667, height: 375 });
   afterAnotherAt(layout, { width: 375, height: 667 });

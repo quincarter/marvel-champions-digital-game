@@ -2942,6 +2942,7 @@ export class ChoiceOverlay extends Phaser.Scene {
   #endPlayers(): void {
     this.#away.release();
     this.#players = null;
+    this.#boardScene()?.setLogUnderPick("asked", false);
   }
 
   #drawPlayersQuestion(
@@ -2981,6 +2982,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       return;
     }
 
+    // Before the places are read: the table is drawn again without the log's panel.
+    board.setLogUnderPick("asked", true);
     const viewport: Rect = { x: 0, y: 0, width, height };
     const dock = choiceDock();
     const area = playerPickArea(viewport, dock);
@@ -3291,6 +3294,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     // Told before the answer goes: the phase draws it at once, before the copies' scene has started.
     if (this.scene.isActive(SCENES.villainPhase))
       (this.scene.get(SCENES.villainPhase) as VillainPhaseOverlay).setPickFlying(true);
+    this.#boardScene()?.setLogUnderPick("flying", true);
+    this.#boardScene()?.setLogUnderPick("asked", false);
     this.scene.launch(SCENES.playersPickReturn, { cards, accepted, takeOver });
     return answer;
   }
