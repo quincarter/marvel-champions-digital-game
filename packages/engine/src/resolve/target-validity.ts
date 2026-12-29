@@ -994,11 +994,7 @@ export function readsPayment(value: unknown): boolean {
   if (Array.isArray(value)) return value.some(readsPayment);
   if (value === null || typeof value !== "object") return false;
   const record = value as Readonly<Record<string, unknown>>;
-  if (
-    typeof record.kind === "string" &&
-    (record.kind.startsWith("paid") || record.kind === "varAtLeast")
-  )
-    return true;
+  if (typeof record.kind === "string" && (record.kind.startsWith("paid") || record.kind === "varAtLeast")) return true;
   return Object.values(record).some(readsPayment);
 }
 
