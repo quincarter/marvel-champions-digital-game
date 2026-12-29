@@ -54,6 +54,8 @@ export interface LooseSchemeInput {
    * piece. Otherwise they are centred, so a card moves over whenever the strip starts or stops lying beside it.
    */
   readonly besideStrip?: boolean;
+  /** An ultrawide table (`isWideTable`): whole cards in more than one row where one would leave the height empty. */
+  readonly wide?: boolean;
 }
 
 /** The least rect around `rects`, less its top: what schemes lying there take of their zone. */
@@ -453,11 +455,57 @@ function arrange(rect: Rect, input: LooseSchemeInput): Arrangement {
   return (wideLow ? null : besideArrangement(rect, input)) ?? overArrangement(rect, input);
 }
 
+/**
+ * Every scheme a full card: the main one(s) as large as the height lets them, the side schemes beside them in as many rows
+ * as draws those largest. Null where one row of all of them draws the side schemes as large.
+ */
+function cardRows(rect: Rect, input: LooseSchemeInput): LooseSchemeLayout | null {
+  const { mains, sides } = input;
+  const range = (count: number, from = 0): number[] => Array.from({ length: count }, (_unused, at) => from + at);
+  const sideLines = (width: number): number =>
+    Math.max(...range(sides, mains).map((index) => input.linesHeight(index, width, "card")));
+  let best = { columns: 0, side: Math.floor(rowWidth(rect, input) * SIDE_SHARE) };
+  for (let lines = 2; lines <= sides; lines++) {
+    const columns = Math.ceil(sides / lines);
+    const most = (rect.width - LOOSE_GAP * (mains + columns - 1)) / (mains / SIDE_SHARE + columns);
+    const high = (rect.height - LOOSE_GAP * (lines - 1)) / lines;
+    const side = widest(Math.min(LARGE_CARD_MAX_WIDTH, most), LOOSE_FULL_MIN_WIDTH, (width) =>
+      fitsUnder(width, high, sideLines),
+    );
+    if (side > best.side) best = { columns, side };
+  }
+  const { columns, side } = best;
+  if (columns === 0) return null;
+  const room = (rect.width - columns * (side + LOOSE_GAP) - LOOSE_GAP * (mains - 1)) / mains;
+  const main = widest(Math.min(LARGE_CARD_MAX_WIDTH, room), side, (width) =>
+    range(mains).every((index) => fitsUnder(width, rect.height, (at) => input.linesHeight(index, at, "card"))),
+  );
+  if (main === 0) return null;
+  const left = rect.x + mains * (main + LOOSE_GAP);
+  const under = sideLines(side);
+  const step = cardHeight(side) + LOOSE_OVERHANG + (under > 0 ? under + LINES_GAP : 0) + LOOSE_GAP;
+  const cards = [
+    ...range(mains).map((index) => fullCard(index, input, rect.x + index * (main + LOOSE_GAP), rect.y, main)),
+    ...range(sides).map((at) =>
+      fullCard(
+        mains + at,
+        input,
+        left + (at % columns) * (side + LOOSE_GAP),
+        rect.y + Math.floor(at / columns) * step,
+        side,
+      ),
+    ),
+  ];
+  return fixed(cards.map(({ height: _height, ...card }) => ({ ...card, pinned: true, scrollIndex: -1 })));
+}
+
 /** `rect` as tall as it is at Standard Card size. */
 const atStandard = (rect: Rect, height = rect.height): Rect => ({ ...rect, height: Math.min(rect.height, height) });
 
 export function looseSchemeLayout(rect: Rect, input: LooseSchemeInput): LooseSchemeLayout {
   if (input.large) return column(rect, input);
+  const packed = input.wide && input.sides > 1 ? cardRows(rect, input) : null;
+  if (packed) return input.mirrored ? mainsAtRight(rect, packed, input.mains) : packed;
   const standard = atStandard(rect, input.standardHeight);
   const arrangement = arrange(standard, input);
   if (arrangement.kind === "over") return over(rect, standard, input, arrangement);

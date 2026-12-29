@@ -32,6 +32,7 @@ import { drawBesideGroups, drawCardGroup, drawHeld, drawLoneCard, type GroupItem
 import { withoutSchemesOwn } from "./beside-schemes.js";
 import { attachmentItem, heldBy, minionItem } from "./group-items.js";
 import { drawCardMarks } from "./marks.js";
+import { isWideTable } from "../../../view/wide-table.js";
 import { shownName } from "../../../view/shown-name.js";
 import { villainLead } from "../../../view/tile-plates.js";
 import { drawPictureTile } from "./tiles/picture-tile.js";
@@ -59,12 +60,14 @@ export function drawLooseEnemies(
   const attached = villainAside ? (model.villain?.attachments ?? []) : [];
   // He stands at the right of his row, so that is where his cards begin.
   const atEnd = villainAtEnd(ctx.standardZones, villainAside);
+  const wide = isWideTable(ctx.scene.scale.gameSize);
   const usual = ctx.tableScale > 1 ? roomIn(ctx.standardZones, ctx, model, villain !== null && !villainAside) : null;
   const row = {
     otherVillains: others.length,
     minions: model.minions.length,
     environments: model.environments.length,
     atEnd,
+    wide,
     ...(ctx.minions ? { minionChoice: ctx.minions.choice } : {}),
   };
   const usualRest = usual && attachedBlock(attached.length, { ...row, rect: usual.rect })?.rest;
@@ -119,6 +122,7 @@ export function drawLooseEnemies(
       ...(standard ? { standard } : {}),
       mirrored: schemesMirrored(ctx.standardZones),
       atEnd,
+      wide,
     },
   );
   if (active && layout.villain) {

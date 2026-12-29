@@ -3,9 +3,12 @@
  * tiles, the environments, and the room left for the minions, who lie there as a group (`view/villain-row.ts`).
  * `scenes/board/loose/enemies.ts` draws what this decides.
  */
+import { GROUP_GAP, GROUP_HEADING } from "./card-group.js";
+import { MOST_SHOWN } from "./character-card.js";
 import { endingAt } from "./ends-at.js";
 import { ENVIRONMENT_MAX_WIDTH, ENVIRONMENT_MIN_WIDTH, environmentSlots } from "./environment-layout.js";
 import { CARD_ASPECT, type Rect } from "./layout.js";
+import { rowHeight } from "./wide-table.js";
 
 const GAP = 8;
 /** A minion card shorter than this gives way to a tile, when a tile can be bigger. */
@@ -46,6 +49,8 @@ export interface LooseEnemiesInput {
   readonly mirrored?: boolean;
   /** Turned round as well, and each block of cards against the right end of its room (`villainAtEnd`). */
   readonly atEnd?: boolean;
+  /** An ultrawide table (`isWideTable`): other villains and environments grow to the row's height while all have room. */
+  readonly wide?: boolean;
 }
 
 /**
@@ -257,6 +262,46 @@ function placeEnvironments(
   };
 }
 
+/** The least width of the minions' part, for their heading. */
+const MINIONS_LEAST = 220;
+
+/**
+ * The other villains, the environments and the minions side by side in one row of `room`, as tall as all of them fit,
+ * the minions as whole cards. Null where that would draw one of them smaller than `usual` does.
+ */
+function inOneRow(
+  input: LooseEnemiesInput,
+  room: Rect,
+  tallest: number,
+  usual: LooseEnemiesLayout,
+): LooseEnemiesLayout | null {
+  const { otherVillains, environments, minions, atEnd = false } = input;
+  if (otherVillains + environments === 0) return null;
+  const minion = { count: minions, tallest: Math.max(0, room.height - GROUP_HEADING) };
+  const spare = { ...room, width: room.width - (minions > 0 ? GROUP_GAP * 2 : 0) };
+  const shared = rowHeight(spare, [{ count: otherVillains + environments, tallest }, minion], CARD_ASPECT, GAP);
+  const height = Math.min(shared, tallest);
+  const width = cardWidth(height);
+  if ([...usual.others, ...usual.environments].some((was) => was.width * was.height > width * height)) return null;
+  const right = room.x + room.width;
+  const toRight = atEnd || (input.mirrored === true && minions + environments > 0);
+  const lead = row(room, otherVillains, width, height);
+  const taken = otherVillains * (width + GAP);
+  const rest = { ...room, x: toRight ? room.x : room.x + taken, width: Math.max(0, room.width - taken) };
+  const beside = environments * (width + GAP);
+  const asked = minions * (cardWidth(Math.min(shared, minion.tallest)) + GAP) + GROUP_GAP * 2;
+  const left = Math.max(0, rest.width - beside);
+  // The environments follow the minions, not at the far end of a row they do not fill.
+  const minionWidth = toRight ? left : Math.min(left, Math.max(MINIONS_LEAST, asked));
+  const tiles = row(minions > 0 ? { ...rest, x: rest.x + minionWidth } : rest, environments, width, height);
+  return {
+    ...usual,
+    others: toRight ? endingAt(lead, right) : lead,
+    environments: atEnd || (toRight && minions > 0) ? endingAt(tiles, rest.x + rest.width) : tiles,
+    minionArea: minions > 0 ? { ...rest, width: environments > 0 ? minionWidth : left } : rest,
+  };
+}
+
 function arrange(input: LooseEnemiesInput): { readonly layout: LooseEnemiesLayout; readonly packed: Minions } {
   const { rect, otherVillains, minions, environments } = input;
   const { standard: atStandard, ...now } = input;
@@ -282,6 +327,7 @@ function arrange(input: LooseEnemiesInput): { readonly layout: LooseEnemiesLayou
     height: Math.max(0, rect.height - caption),
   };
 
+  const whole = room;
   let others: Rect[] = [];
   if (otherVillains > 0) {
     const alone = minions === 0 && environments === 0;
@@ -319,8 +365,11 @@ function arrange(input: LooseEnemiesInput): { readonly layout: LooseEnemiesLayou
     if (!stacked.scroll) chosen = stacked;
   }
   const slots = input.atEnd ? endingAt(chosen.envSlots, room.x + room.width) : chosen.envSlots;
+  const layout = { villain, others, environments: slots, minionArea: chosen.room };
+  // None is larger than the active villain's own card, nor than that gets on a side of its own.
+  const most = Math.min(tallest, villain ? tallest : MOST_SHOWN);
   return {
-    layout: { villain, others, environments: slots, minionArea: chosen.room },
+    layout: (input.wide && inOneRow(input, whole, most, layout)) || layout,
     packed: { slots: chosen.slots, tiles: chosen.tiles },
   };
 }

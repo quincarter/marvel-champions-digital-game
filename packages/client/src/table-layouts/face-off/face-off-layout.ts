@@ -11,6 +11,7 @@
 
 import {
   actionBarHeight,
+  CARD_ASPECT,
   CHROME_HEIGHT,
   GUTTER,
   isShortTable,
@@ -31,6 +32,7 @@ import { drawFaceOffField } from "./face-off-field.js";
 import { villainRowOf, villainRows } from "./face-off-groups.js";
 import { roomToOpen, villainPlaceOf } from "../../view/stack-state.js";
 import { groupsThatStay, type VillainPlace } from "../../view/villain-row.js";
+import { isWideTable } from "../../view/wide-table.js";
 import { setFaceOffField } from "./face-off-setting.js";
 import { mirrorBlocks } from "../mirror-blocks.js";
 import { smallZones } from "./phone-zones.js";
@@ -157,7 +159,10 @@ function facingZones(input: PlaceInput): PlacedZones {
   const chips = options.neutralArea ? CHIP_ROW : 0;
   const restSchemes = clamp(clamp(64, rows - ROWS_UNDER_SCHEMES, SCHEMES_MIN_HEIGHT), rows * 0.17, 190) + chips;
   const evenRow = Math.round((rows - restSchemes) * 0.5);
-  const pileWidth = clamp(56, fieldWidth * 0.075, 84);
+  const wide = isWideTable(input.viewport);
+  // Two piles, one over the other: with width to spare they are as wide as the row's height makes them.
+  const widestPile = wide ? Math.max(84, Math.floor(((evenRow - gap) / 2) * CARD_ASPECT)) : 84;
+  const pileWidth = clamp(56, fieldWidth * 0.075, widestPile);
   const playWidth = rowWidth - pileWidth - gap;
   // Only where two rows come of it: larger cards need more height than this.
   const underRows = rows - restSchemes - TWO_ROWS;
@@ -185,7 +190,7 @@ function facingZones(input: PlaceInput): PlacedZones {
     };
   };
   const content = options.villainRow;
-  const stays = content && roomToOpen(options) ? groupsThatStay(content, placesWith, options.minionLayout) : [];
+  const stays = content && roomToOpen(options) ? groupsThatStay(content, placesWith, options.minionLayout, wide) : [];
   const wanted = roomToOpen(options) ? villainPlaceOf(options.openGroup?.group) : null;
   const places = placesWith(wanted && stays.includes(wanted) ? null : wanted);
   const schemes = places.threat.height;

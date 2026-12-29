@@ -18,6 +18,7 @@ import { endingAt } from "./ends-at.js";
 import { CARD_ASPECT, type Rect } from "./layout.js";
 import { looseEnemiesLayout, type LooseEnemiesInput } from "./loose-enemies.js";
 import { minionRects, type MinionLayout } from "./minion-layout.js";
+import { MOST_WIDE } from "./stack-fan.js";
 
 /** The group of the villain's that is out. */
 export type VillainPlace = "schemes" | "enemies" | "attached";
@@ -216,12 +217,27 @@ export interface VillainRowShape {
   readonly minionChoice?: MinionLayout;
 }
 
+/** The least width of his attached cards' part once opened, for their heading and its Close. */
+const ATTACHED_OUT_LEAST = 300;
+
+/** His opened attachments' part of a row with width to spare: what they fill at its full height. */
+function attachedOutWidth(zone: Rect, attached: number): number {
+  const card = Math.ceil(cardsPlace(zone).height * CARD_ASPECT) + GROUP_GAP;
+  return Math.max(ATTACHED_OUT_LEAST, card / MOST_WIDE, attached * card + GROUP_GAP);
+}
+
+/** Every minion as large as one alone would lie, so nothing beside them has to fold. */
+function allLieWhole(zone: Rect, area: Rect, minions: number): boolean {
+  const alone = front(minionsLie(zone, 1, true)).height;
+  return minionsLie(area, minions, true).cards.every(({ rect }) => rect.height >= alone - 1);
+}
+
 /** Where the villain's row lies: what folds, where his attachments fan out, and the rest laid as loose enemies. */
 export function villainRow(
   { zone, attached, out, foldsForSchemes, block, minionChoice }: VillainRowShape,
   input: Omit<LooseEnemiesInput, "rect">,
 ) {
-  const { atEnd = false } = input;
+  const { atEnd = false, wide = false } = input;
   const sized =
     block !== undefined
       ? block
@@ -232,13 +248,18 @@ export function villainRow(
           environments: input.environments,
           ...(minionChoice ? { minionChoice } : {}),
           atEnd,
+          wide,
         });
-  const outWidth = Math.round(zone.width * ATTACHED_OUT);
+  const share = Math.round(zone.width * ATTACHED_OUT);
+  const outWidth = wide ? Math.min(share, attachedOutWidth(zone, attached)) : share;
   const theirs =
     attached > 0 && out === "attached"
       ? { ...zone, x: atEnd ? zone.x + zone.width - outWidth : zone.x, width: outWidth }
       : null;
+  const { standard, ...own } = input;
+  const besideAll = sized?.rest ?? zone;
   const folds =
+    !(wide && allLieWhole(zone, looseEnemiesLayout({ ...own, rect: besideAll }).minionArea, input.minions)) &&
     input.minions > 0 &&
     (attached > 0 || input.environments > 0) &&
     (out === "enemies" || (out === "schemes" && foldsForSchemes === true));
@@ -249,8 +270,7 @@ export function villainRow(
         x: atEnd ? zone.x : theirs.x + theirs.width + ATTACHED_GAP,
         width: zone.width - theirs.width - ATTACHED_GAP,
       }
-    : (folded?.rest ?? sized?.rest ?? zone);
-  const { standard, ...own } = input;
+    : (folded?.rest ?? besideAll);
   const layout = looseEnemiesLayout({
     ...own,
     rect,
@@ -341,6 +361,7 @@ export function groupsThatStay(
   /** The zones with each group out; null at rest. */
   zones: (out: VillainPlace | null) => Places,
   choice: MinionLayout = "auto",
+  wide = false,
 ): readonly VillainPlace[] {
   const { minions, attached, mains, sides } = content;
   // What the schemes take beside them is not in the villain's row.
@@ -348,7 +369,7 @@ export function groupsThatStay(
   const placeIn = (zone: Rect, out: VillainPlace | null): Rect =>
     villainRow(
       { zone, attached, out, foldsForSchemes: true, minionChoice: choice },
-      { villain: null, hasVillain: false, otherVillains: 0, minions, environments: inRow(out) },
+      { villain: null, hasVillain: false, otherVillains: 0, minions, environments: inRow(out), wide },
     ).layout.minionArea;
   const minionsIn = (out: VillainPlace | null, opened: boolean): GroupLie =>
     minionsLie(placeIn(zones(out).enemies, out), minions, opened, choice);

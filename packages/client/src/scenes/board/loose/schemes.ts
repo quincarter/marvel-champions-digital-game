@@ -56,6 +56,7 @@ import { drawScenarioStrip, stripExtra } from "./scenario-strip.js";
 import { foldedChips, type StripItems } from "../../../view/loose-strip-items.js";
 import { INK_EDGE, drawThreatBar, paintSchemeTile } from "./scheme-tile.js";
 import { shownName } from "../../../view/shown-name.js";
+import { isWideTable } from "../../../view/wide-table.js";
 import { appSession } from "../../../session.js";
 
 const LINE_GAP = 3;
@@ -290,6 +291,7 @@ function listInput(ctx: BoardDrawContext, rect: Rect, model: BoardModel): LooseS
     large: ctx.largeSchemes || ctx.schemeStack,
     standardHeight: ctx.standardZones.threat?.height ?? rect.height,
     mirrored: schemesMirrored(ctx.standardZones),
+    wide: isWideTable(ctx.scene.scale.gameSize),
   };
 }
 
