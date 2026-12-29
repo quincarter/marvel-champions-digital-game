@@ -128,6 +128,23 @@ export function nowPlayingBanner(icon: Rect, screenWidth: number): Rect {
   return { x: gutter, y: icon.y + icon.height + 10, width: screenWidth - gutter * 2, height: 56 };
 }
 
+/** `strip` reaching down over every one of `buttons`, which stand taller than it when its words take more lines. */
+export function coveringRect(strip: Rect, buttons: readonly Rect[]): Rect {
+  const bottom = Math.max(strip.y + strip.height, ...buttons.map((button) => button.y + button.height));
+  return { ...strip, height: bottom - strip.y };
+}
+
+/** `notice` moved below a bar question it would cover, so the question's buttons stay in view; as it is otherwise. */
+export function clearOfAsking(notice: Rect, asking: Rect | null, gap = 6): Rect {
+  const covers =
+    asking !== null &&
+    notice.x < asking.x + asking.width &&
+    asking.x < notice.x + notice.width &&
+    notice.y < asking.y + asking.height &&
+    asking.y < notice.y + notice.height;
+  return covers ? { ...notice, y: asking.y + asking.height + gap } : notice;
+}
+
 /**
  * The marks the volume slider's − and + (or an arrow key) land on, in percent: every 5 up to 50, where most of the
  * useful range is (#1424), then every 10.
