@@ -28,6 +28,7 @@ export const PLACE_TRAITS: ReadonlySet<string> = new Set([
   "SHOW",
   "VEHICLE",
   "SPINNING",
+  "STOPPED",
   "VILLAIN POSITION",
   "HERO POSITION",
 ]);
