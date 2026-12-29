@@ -219,7 +219,7 @@ export function askedBoxOf(asked: BoxAsked): AskedBox {
     // One ability has no Confirm to speak of, and its effect already reads as "Use … to …".
     // Nor does it quote the printed words a second time, as an effect with no words of its own does.
     ...(context?.effects ?? [])
-      .filter((effect) => !(lone && single?.notes.some((note) => note && effect.includes(note))))
+      .filter((effect) => !(lone && single?.notes.some((note) => effect.includes(note.replace(/\.$/, "")))))
       .map((effect) => (lone ? effect : t("whyNow.ifYouConfirm", { effect }))),
     context?.warning ?? null,
     context?.later ?? null,
