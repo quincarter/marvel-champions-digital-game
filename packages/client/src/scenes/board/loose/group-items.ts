@@ -209,6 +209,10 @@ export function attachmentItem(attachment: CharacterPanel["attachments"][number]
   };
 }
 
+/** A campaign card's own tag says it stays with the player: its Setup and Permanent would only cover its picture. */
+const permanentUnsaid = (panel: CharacterPanel): CharacterPanel =>
+  panel.campaign ? { ...panel, keywords: panel.keywords.filter((word) => !/^(setup|permanent)$/i.test(word)) } : panel;
+
 export function playItem(panel: CharacterPanel, pays: PaymentSourceView | undefined): GroupItem {
   const id = panel.instanceId;
   const pay = (ctx: BoardDrawContext, at: Rect): void => {
@@ -236,7 +240,7 @@ export function playItem(panel: CharacterPanel, pays: PaymentSourceView | undefi
       pay(ctx, shown);
     },
     tile: (ctx, rect) => {
-      drawPictureTile(ctx, rect, panel);
+      drawPictureTile(ctx, rect, permanentUnsaid(panel));
       pay(ctx, rect);
     },
     strip: (ctx, rect, shown) => {

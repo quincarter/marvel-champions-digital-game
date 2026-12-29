@@ -67,7 +67,11 @@ const NAME_ROOM = 30;
 const overlaps = (a: Rect, b: Rect): boolean =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-export const plateWidth = (words: string): number => Math.ceil(words.length * PLATE_CHAR) + 8;
+/** All in capitals a word runs wider than the letters `PLATE_CHAR` is measured on. */
+const CAPITAL = 0.9;
+
+export const plateWidth = (words: string): number =>
+  Math.ceil(words.length * PLATE_CHAR + (words.match(/\p{Lu}(?=\p{Lu})/gu)?.length ?? 0) * CAPITAL) + 8;
 
 /** The stats side by side, else one under another, else their numbers alone. None is ever left out. */
 function placeStats(
