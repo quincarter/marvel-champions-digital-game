@@ -152,15 +152,9 @@ function drawSaid(ctx: BoardDrawContext, rect: Rect, shown: Rect, id: InstanceId
   });
 }
 
-/** What lies on each scheme and is pressed there: its attachments and the captives it holds. */
-export const schemeHolders = (ctx: BoardDrawContext, schemes: readonly SchemePanel[]) =>
-  schemes.map((scheme) => ({
-    id: scheme.instanceId,
-    holds: [
-      ...scheme.attachments.map((chip) => chip.instanceId),
-      ...(ctx.tableMarks?.captives.get(scheme.instanceId) ?? []),
-    ],
-  }));
+/** What lies on each scheme and is pressed there: its attachments. */
+export const schemeHolders = (schemes: readonly SchemePanel[]) =>
+  schemes.map((scheme) => ({ id: scheme.instanceId, holds: scheme.attachments.map((chip) => chip.instanceId) }));
 
 export function schemeItem(scheme: SchemePanel): GroupItem {
   const id = scheme.instanceId;

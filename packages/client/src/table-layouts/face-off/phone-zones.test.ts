@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formFactorFor, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
 import { transportLayout } from "../../view/replay-transport-model.js";
-import { GROUP_HEADING, smallGearPlaces, smallPlayRects } from "../../view/card-group.js";
+import { GROUP_HEADING, LOWEST_GROUP, smallGearPlaces, smallPlayRects } from "../../view/card-group.js";
 import { enemyTiles } from "../../view/tile-rows.js";
 import { isPlayed, LAYOUT_CASES } from "../layout-cases.js";
 import { payFlanks } from "../../view/pay-on-table.js";
@@ -97,7 +97,9 @@ describe.each(PHONES)("both faces on a phone: %s", (_name, width, height) => {
     const zones = Object.entries(table).filter((zone): zone is [string, Rect] => zone[1] !== null);
     zones.forEach(([name, rect], index) => {
       expect(rect.width, name).toBeGreaterThan(40);
-      expect(rect.height, name).toBeGreaterThanOrEqual(38);
+      // A group of your cards lies as a stack as low as this, its heading beside it.
+      const least = name === "allies" || name === "rest" ? LOWEST_GROUP : 38;
+      expect(rect.height, name).toBeGreaterThanOrEqual(least);
       expect(rect.x, name).toBeGreaterThanOrEqual(0);
       expect(rect.x + rect.width, name).toBeLessThanOrEqual(width);
       expect(rect.y, name).toBeGreaterThanOrEqual(chrome.y + chrome.height);

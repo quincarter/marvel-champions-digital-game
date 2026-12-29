@@ -14,16 +14,15 @@ import {
   type BesideSchemesInput,
 } from "./beside-schemes.js";
 import type { EnvironmentPanel } from "./board-model.js";
-import { headingBeside, pastHeading } from "./group-heading.js";
+import { cardsPlace, headingBeside } from "./card-group.js";
 import { formFactorFor, rectsOverlap, type Rect } from "./layout.js";
-
-const underHeading = (area: Rect): Rect => ({ ...area, y: area.y + 18, height: area.height - 18 });
 
 const env = (over: Partial<EnvironmentPanel> = {}): EnvironmentPanel =>
   ({ place: "place", counters: [], attachments: [], tuckedCount: 0, ...over }) as unknown as EnvironmentPanel;
 
 const place: BesideItem = { goal: false, rank: BESIDE_RANK.other };
 const goal: BesideItem = { goal: true, rank: BESIDE_RANK.goal };
+const captive: BesideItem = { goal: false, rank: BESIDE_RANK.captive };
 const places = (count: number): readonly BesideItem[] => Array.from({ length: count }, () => place);
 
 const SCREENS = [
@@ -115,7 +114,7 @@ describe("wide tiles beside the schemes", () => {
             const area = room.sideRow ?? rows.sideArea;
             expect(area.width, at).toBeGreaterThanOrEqual(sideGroupLeast(sides, area.height));
             // The cards lie in what the heading leaves them.
-            const cards = headingBeside(area.height) ? pastHeading(area) : underHeading(area);
+            const cards = cardsPlace(area, headingBeside(area));
             const lie = sideSchemeLie(cards, {
               count: sides,
               front: 0,
@@ -187,6 +186,52 @@ describe("wide tiles beside the schemes", () => {
     expect(strip!.height).toBe(46);
   });
 
+  it("has a place for a captive even where a goal is given none, inside the schemes' room", () => {
+    for (const [area, across, sides] of [
+      [{ x: 40, y: 70, width: 390, height: 70 }, true, 3],
+      [{ x: 40, y: 70, width: 200, height: 90 }, false, 0],
+    ] as const) {
+      const input: BesideSchemesInput = { across, mains: 1, sides };
+      expect(besideSchemesRoom(area, [goal], input).slots).toEqual([null]);
+      const { rest, slots } = besideSchemesRoom(area, [captive, goal], input);
+      expect(slots[1]).toBeNull();
+      expect(slots[0]!.width).toBeGreaterThanOrEqual(50);
+      expect(slots[0]!.x).toBeGreaterThanOrEqual(rest.x + rest.width);
+      expect(slots[0]!.x + slots[0]!.width).toBeLessThanOrEqual(area.x + area.width);
+    }
+  });
+
+  it("gives a captive his place ahead of any place or goal, clear of the schemes, at every size", async () => {
+    let together = 0;
+    for (const { name, rect, across, shares } of await schemeZones())
+      for (const sides of [0, 1, 3])
+        for (const chips of [0, 1])
+          for (const count of [1, 2]) {
+            const at = `${name}, ${sides} sides, ${chips} chips, ${count} captives`;
+            const input = { across, shares, mains: 1, sides, chips };
+            const now: BesideItem = { goal: false, rank: BESIDE_RANK.now };
+            const items = [...Array.from({ length: count }, () => captive), now, goal];
+            const room = besideSchemesRoom(rect, items, input);
+            const slots = filled(room.slots);
+            expect(filled(room.slots.slice(0, count)), at).toHaveLength(count);
+            together += slots.length > count ? 1 : 0;
+            const parts = [room.rest, ...slots, ...[room.strip, room.sideRow].filter((each) => each !== null)];
+            parts.forEach((part, index) => {
+              expect(inside(part, rect), at).toBe(true);
+              for (const other of parts.slice(index + 1)) expect(rectsOverlap(part, other), at).toBe(false);
+            });
+            for (const slot of slots) expect(slot.height, at).toBeGreaterThanOrEqual(Math.min(rect.height, 54));
+            if (!shares) continue;
+            // Whatever is left, the schemes are laid in it.
+            const squeezed = across && room.rest.width < rect.width;
+            const rows = tileSchemeRows(room.rest, 1, room.sideRow ? 0 : sides, across, squeezed);
+            const main = (rows.together ?? rows.mains).slots[0]!;
+            expect(main.width, at).toBeGreaterThan(0);
+            expect(inside(main, room.rest), at).toBe(true);
+          }
+    expect(together).toBeGreaterThan(0);
+  });
+
   it("moves a row's tiles up to where its schemes end", () => {
     const slots = [{ x: 500, y: 0, width: 100, height: 60 }, null];
     expect(followRow(slots, 400)[0]!.x).toBe(406);
@@ -198,5 +243,9 @@ describe("wide tiles beside the schemes", () => {
     const look = { across: true };
     expect(environmentsInRow(content, { x: 0, y: 0, width: 900, height: 100 }, look)).toBe(1);
     expect(environmentsInRow(content, { x: 0, y: 0, width: 150, height: 100 }, look)).toBe(3);
+    // A captive takes his room from the places, and is none of the environments himself.
+    const held = { ...content, beside: [captive, ...places(2)] };
+    expect(environmentsInRow(held, { x: 0, y: 0, width: 900, height: 100 }, look)).toBe(1);
+    expect(environmentsInRow(held, { x: 0, y: 0, width: 200, height: 100 }, look)).toBe(3);
   });
 });

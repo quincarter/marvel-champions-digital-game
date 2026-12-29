@@ -5,6 +5,11 @@ import type { BoardDrawContext } from "../context.js";
 import { takeBesideSchemes } from "./beside-schemes.js";
 
 const drawn: { id: string; x: number; framed: boolean }[] = [];
+const held: { id: string; x: number }[] = [];
+vi.mock("./captive-tile.js", () => ({
+  drawCaptive: (_ctx: unknown, rect: { x: number }, captive: { instanceId: string }): void =>
+    void held.push({ id: captive.instanceId, x: rect.x }),
+}));
 vi.mock("./wide-tile.js", () => ({
   drawWideTile: (_ctx: unknown, rect: { x: number }, environment: { instanceId: string }, framed: boolean): void =>
     void drawn.push({ id: environment.instanceId, x: rect.x, framed }),
@@ -28,13 +33,14 @@ const model = {
 /** A phone's row with room for two of the three. */
 const rect = { x: 0, y: 0, width: 260, height: 70 };
 
-const draw = (usable: string | null, selection: "idle" | "paying") => {
+const draw = (usable: string | null, selection: "idle" | "paying", table = model) => {
   drawn.length = 0;
+  held.length = 0;
   const ctx = {
     controller: { abilityLine: (id: string) => (id === usable ? "Use it" : null), selection: { kind: selection } },
     frame: { drawnBySchemes: new Set<string>() },
   } as unknown as BoardDrawContext;
-  takeBesideSchemes(ctx, rect, model, { across: true, shares: true });
+  takeBesideSchemes(ctx, rect, table, { across: true, shares: true });
   return drawn.map(({ id, x, framed }) => ({ id, x, framed }));
 };
 
@@ -45,6 +51,14 @@ describe("places beside the schemes, as a turn goes on", () => {
     expect(resting.map((tile) => tile.id)).toEqual(["medical", "surveillance"]);
     expect(at(draw("tactical", "idle"))).toEqual(at(resting));
     expect(at(draw("tactical", "paying"))).toEqual(at(resting));
+  });
+
+  test("a captive has the first slot, and the most important place the next", () => {
+    const captives = [{ instanceId: "odin" }] as unknown as BoardModel["captives"];
+    const tiles = draw(null, "idle", { ...model, ...(captives ? { captives } : {}) });
+    expect(held.map(({ id }) => id)).toEqual(["odin"]);
+    expect(tiles.map(({ id }) => id)).toEqual(["medical"]);
+    expect(tiles[0]!.x).toBeGreaterThan(held[0]!.x);
   });
 
   test("usable only draws the gold frame", () => {

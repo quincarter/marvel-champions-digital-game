@@ -45,9 +45,9 @@ import { drawFormCards, drawPlayAreaSort, drawSeparateDecks, measureLabel } from
 import { drawAttachmentEdges } from "./attachment-edges.js";
 import { drawBarePile } from "./piles.js";
 import { layOverCampaignRow } from "../../../view/campaign-row.js";
-import { gearPlaces } from "../../../view/card-group.js";
+import { gearPlaces, PLAY_READ } from "../../../view/card-group.js";
 import { drawCampaignTiles } from "./campaign-cards.js";
-import { drawCardGroup } from "./card-group.js";
+import { CARET, drawCaret, drawCardGroup, drawPressPlate, mayFan, pressGroup } from "./card-group.js";
 import { readyCount, readyOfWords, readyWords } from "../../../view/ready-count.js";
 import { playItem } from "./group-items.js";
 import { slidesAs } from "../slide-tag.js";
@@ -103,7 +103,7 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
             }))
           : // With nothing there, the column is measured against the card that would be.
             [{ kind: "upgrade", cards: [{ stack: null, attachments: 0 }] }],
-      cardScale: ctx.cardScale,
+      cardScale: ctx.tableScale,
       standard: standard ? { ...area, height: standard.height - rect.height + area.height } : undefined,
       fold: !choosingAmong(
         ctx,
@@ -156,9 +156,6 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
   for (const lane of layout.lanes) drawLane(ctx, lane, groups, places, paying);
   ctx.playAreaShuffle.drawn(places, ctx.scene.time.now);
 }
-
-/** The narrowest a card of yours is read at a glance. */
-const PLAY_READ = 76;
 
 function drawGroupedPlayArea(ctx: BoardDrawContext, area: Rect, groups: Groups): void {
   ctx.playAreaShuffle.reset();
@@ -261,13 +258,19 @@ function drawHeaderLine(ctx: BoardDrawContext, rect: Rect, inner: Rect, model: B
   if (header.sort) drawPlayAreaSort(ctx, rect, top, header.sort, words, null);
 }
 
+/** The lowest heading whose words are read upward along it. */
+const READ_UPWARD = 80;
+
 /** A group's heading, read bottom to top beside its cards: its name and count, and how many are ready. */
 function drawHeading(ctx: BoardDrawContext, rect: Rect, kind: PlayGroup, panels: readonly CharacterPanel[]): void {
   const { scene } = ctx;
   const ready = readyCount(panels);
   const g = scene.add.graphics();
-  g.fillStyle(surface.ink.hex, 0.85).fillRoundedRect(rect.x, rect.y, rect.width, rect.height, 8);
-  g.lineStyle(2, surface.paper.hex, 0.25).strokeRoundedRect(rect.x, rect.y, rect.width, rect.height, 8);
+  const fans = mayFan(ctx, kind);
+  drawPressPlate(g, rect, fans);
+  // The mark at the top, past the end of the words that are read upward.
+  const caret = fans && rect.height >= READ_UPWARD ? CARET.room : 0;
+  if (caret > 0) drawCaret(g, rect.x + rect.width / 2, rect.y + CARET.room / 2 + 2, "right");
   const style = (color: number): Phaser.Types.GameObjects.Text.TextStyle => ({
     ...textStyle(typeRole.label, color),
     fontStyle: "bold",
@@ -275,7 +278,7 @@ function drawHeading(ctx: BoardDrawContext, rect: Rect, kind: PlayGroup, panels:
   const cx = rect.x + rect.width / 2;
   const cy = rect.y + rect.height / 2;
   const name = `${t(GROUP_NAMES[kind])} ${panels.length}`;
-  if (rect.height < 80) {
+  if (rect.height < READ_UPWARD) {
     // Too short to read along: the group's name, its count and the ready count, one under another.
     const named = rect.height >= 56;
     if (named) {
@@ -292,17 +295,17 @@ function drawHeading(ctx: BoardDrawContext, rect: Rect, kind: PlayGroup, panels:
     }
   } else {
     const lines = [
-      scene.add.text(cx - 9, cy, name.toUpperCase(), style(surface.paper.hex)),
-      scene.add.text(cx + 9, cy, readyWords(ready), style(signal.caution.hex)),
+      scene.add.text(cx - 9, cy + caret / 2, name.toUpperCase(), style(surface.paper.hex)),
+      scene.add.text(cx + 9, cy + caret / 2, readyWords(ready), style(signal.caution.hex)),
     ];
     for (const line of lines) {
       line.setOrigin(0.5).setAngle(-90);
-      fitText(line, rect.height - 10, typeRole.label.size);
+      fitText(line, rect.height - 10 - caret, typeRole.label.size);
     }
   }
   const zone = scene.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0);
   zone.setInteractive({ useHandCursor: true });
-  onTap(zone, () => ctx.openPlaySheet?.(kind), `playGroup:${kind}`);
+  onTap(zone, () => pressGroup(ctx, kind, () => ctx.openPlaySheet?.(kind)), `playGroup:${kind}`);
   ctx.frame.focusRects.set(focusKey({ kind: "playGroup", group: kind }), rect);
 }
 
@@ -375,8 +378,8 @@ function drawSideColumn(
   const widest = Math.max(0, ...groups.map((group) => group.cards.length));
   const wanted =
     groups.length > 0
-      ? formColumnWidth(rect.width, height, widest, rows, ctx.cardScale, ctx.formFan.t)
-      : separateColumnWidth(rect.width, height, ctx.cardScale);
+      ? formColumnWidth(rect.width, height, widest, rows, ctx.tableScale, ctx.formFan.t)
+      : separateColumnWidth(rect.width, height, ctx.tableScale);
   const gap = 10;
   const widthFor = (most: number): number => looseSideColumnWidth(rect.width, Math.min(wanted, most), gap);
   // The column's own headings read on one line with the play area's.
@@ -464,8 +467,11 @@ function drawPlayCard(
   drawCounterBadges(ctx, slot, panel);
   const copies = 1 + stack.under.length;
   if (copies === 1) return;
-  // With nothing to use on it a press opens the sheet, where every copy is listed, rather than the top card alone.
-  if (!ctx.marks?.usableAbilities.has(id)) ctx.frame.cardActivate.set(id, () => ctx.openPlaySheet?.(entry.kind));
+  // With nothing to use on it a press fans the group out, where every copy lies on its own, rather than the top card alone.
+  if (!ctx.marks?.usableAbilities.has(id)) {
+    const sheet = (): void => ctx.openPlaySheet?.(entry.kind);
+    ctx.frame.cardActivate.set(id, () => pressGroup(ctx, entry.kind, sheet));
+  }
   const dim = looseDimAlpha(ctx.controller.selection, id);
   drawPlate(ctx, slot.x + 2, slot.y + 2, `×${copies}`, surface.ink.hex, surface.paper.hex, dim);
   if (stack.ready > 0 && stack.ready < copies) {

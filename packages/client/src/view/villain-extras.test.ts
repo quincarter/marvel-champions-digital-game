@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rectsOverlap, type Rect } from "./layout.js";
-import { LEAST_EXTRA_TILE, villainExtras } from "./villain-extras.js";
+import { closedExtras, LEAST_EXTRA_TILE, villainExtras } from "./villain-extras.js";
 
 // The villain's row on an iPhone SE and a Pixel held upright.
 const SE: Rect = { x: 12, y: 175, width: 301, height: 90 };
@@ -48,5 +48,25 @@ describe("the villain's cards beside the minions", () => {
               for (const slot of tiles.rows.slots) expect(rectsOverlap(place.rect, slot)).toBe(false);
             }
           }
+  });
+});
+
+describe("the villain's groups left closed while one is out", () => {
+  const rect = { x: 0, y: 0, width: 56, height: 60 };
+  it("are every other one", () => {
+    const places = [
+      { group: "attached" as const, first: 0, count: 3, rect },
+      { group: "environments" as const, first: 3, count: 2, rect },
+    ];
+    expect(closedExtras(places, 3, null)).toEqual(places);
+    expect(closedExtras(places, 3, "attached")).toEqual([places[1]]);
+    expect(closedExtras(places, 3, "environments")).toEqual([places[0]]);
+  });
+
+  it("keep the rest of a stack both share, under its own name", () => {
+    const shared = [{ group: "attached" as const, first: 0, count: 5, rect }];
+    expect(closedExtras(shared, 3, null)).toEqual(shared);
+    expect(closedExtras(shared, 3, "attached")).toEqual([{ group: "environments", first: 3, count: 2, rect }]);
+    expect(closedExtras(shared, 3, "environments")).toEqual([{ group: "attached", first: 0, count: 3, rect }]);
   });
 });

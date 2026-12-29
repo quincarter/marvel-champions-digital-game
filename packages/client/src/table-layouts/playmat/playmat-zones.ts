@@ -8,11 +8,13 @@ import {
   CARD_ASPECT,
   CHROME_HEIGHT,
   isShortTable,
+  rectsOverlap,
   scaledHand,
   scaleOf,
   type BoardLayout,
   type Rect,
 } from "../../view/layout.js";
+import { isPlayGroup } from "../../view/play-sheet.js";
 import { roomToOpen, villainPlaceOf } from "../../view/stack-state.js";
 import { rectHull } from "../../view/rect-hull.js";
 import { overReplay } from "../over-replay.js";
@@ -110,8 +112,10 @@ function widerHero(placed: PlacedZones, input: PlaceInput): PlacedZones {
 }
 
 /**
- * `place`, with every zone but the hero's (`widerHero`) as wide as it is at the Standard card size: a larger one makes the rows taller and the table
- * scroll. The villain, the hero and the piles would otherwise widen with their cards, and leave the rows beside them less.
+ * `place`, with every zone but the hero's (`widerHero`) as wide as it is at the Standard card size: a larger one makes
+ * the rows of a tablet held sideways taller, so its table scrolls (a desktop's keeps its height, and only the hand's
+ * cards grow).
+ * The villain, the hero and the piles would otherwise widen with their cards, and leave the rows beside them less.
  */
 const standardWidths =
   (place: (input: PlaceInput) => PlacedZones) =>
@@ -141,7 +145,10 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const baseHand = Math.min(area.height > 1100 ? 320 : 180, Math.max(136, Math.round(area.height * 0.18)));
   const tablet = formFactor === "tabletLandscape";
   const open = roomToOpen(options) ? villainPlaceOf(options.openGroup?.group) : null;
-  const handHeight = scaledHand(baseHand, scale, area.height, 0.3);
+  // A desktop keeps the whole table on screen at every Card size: the mats fill the screen already, so only the hand's
+  // cards grow, their feet going further off the bottom (`handSink`). A tablet held sideways scrolls instead.
+  const growth = formFactor === "desktop" ? 1 : scale;
+  const handHeight = scaledHand(baseHand, growth, area.height, 0.3);
 
   // The buttons stand either side of the hand, so a wide table gives them more.
   const sideWidth = Math.round(Math.min(400, area.width * 0.28));
@@ -160,7 +167,7 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const windowTop = chrome.y + chrome.height;
   const tableWindow: Rect = { x: area.x, y: windowTop, width: area.width, height: hand.y - windowTop };
   const top = windowTop + between / 2;
-  const tableHeight = Math.round((bottom - baseHand - top - between / 2) * scale);
+  const tableHeight = Math.round((bottom - baseHand - top - between / 2) * growth);
 
   // A tall docked villain phase leaves the player's mat one row of thumbnails, as it does any table.
   const grow = options.villainBand?.tall ? Math.min(1, Math.max(0, options.villainBand.grow ?? 1)) : 0;
@@ -223,6 +230,7 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
     tableWindow,
     contentHeight: top + tableHeight + between / 2 - windowTop,
     looseCards: true,
+    tableScale: growth,
     basics,
     // An open mode asks in the corner over Undo and End turn, as tall as the hand's band; a question with more choices
     // than that holds spreads over the hand, never up over the cards in play. A replay never asks.
@@ -289,19 +297,28 @@ function matUnder(zones: readonly (Rect | null)[], pad: number): Rect | null {
   return { x: x - pad, y: y - pad, width: width + pad * 2, height: height + pad * 2 };
 }
 
-/** The two mats under the cards as they lie now, scrolled with them. Null while an open log covers the table. */
-export function matRects({ formFactor, viewport, zones, compactPlayerRow }: BoardLayout): {
+/**
+ * The two mats under the cards as they lie now, scrolled with them. Null while an open log covers the table. `lent` is
+ * the part of the player's mat a fanned out group of the villain's lies on, which shows the villain's mat under it.
+ */
+export function matRects({ formFactor, viewport, zones, compactPlayerRow, opened }: BoardLayout): {
   readonly villain: Rect | null;
   readonly hero: Rect | null;
+  readonly lent: Rect | null;
 } {
   const phone = formFactor === "phone" || formFactor === "phoneLandscape" || isShortTable(viewport);
   const { pad } = phone ? PHONE : formFactor === "desktop" ? WIDE : TABLET;
   // The other heroes' tags lie on the player's mat where it is as wide as their row.
   const upright = phone || formFactor === "tabletPortrait";
-  return {
-    villain: matUnder([zones.threat, zones.villain, zones.enemies, zones.encounter], pad),
-    hero: matUnder([zones.me, zones.playArea, zones.myPiles, upright ? zones.team : null], compactPlayerRow ? 4 : pad),
-  };
+  const villain = matUnder([zones.threat, zones.villain, zones.enemies, zones.encounter], pad);
+  const own = (row: Rect | null): Rect | null =>
+    matUnder([zones.me, zones.playArea, zones.myPiles, upright ? zones.team : null, row], compactPlayerRow ? 4 : pad);
+  // Your own opened group lies on your mat, which never grows over the villain's.
+  const mine = opened && isPlayGroup(opened.group) ? opened.rect : null;
+  const grown = own(mine);
+  const hero = grown && villain && rectsOverlap(grown, villain) ? own(null) : grown;
+  const lent = opened && !mine && hero && rectsOverlap(opened.rect, hero) ? matUnder([opened.rect], pad / 2) : null;
+  return { villain, hero, lent };
 }
 
 /** An upright tablet's four rows: a phone's have less room, and give way otherwise (`phone-zones.ts`). */

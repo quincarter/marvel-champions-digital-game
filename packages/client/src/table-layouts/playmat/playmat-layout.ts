@@ -37,7 +37,7 @@ export const playmatLayout = (loadGround: () => Promise<Ground> = () => import("
   function drawBare(scene: Phaser.Scene, layout: BoardLayout, area: Rect, cast?: TableCast): void {
     const mats = matRects(layout);
     const stands: Phaser.GameObjects.Graphics[] = [];
-    for (const rect of [mats.villain, mats.hero]) {
+    for (const rect of [mats.villain, mats.hero, mats.lent]) {
       const base = rect && drawMatBase(scene, rect, area);
       if (!base) continue;
       base.fill(BLANK);

@@ -5,20 +5,30 @@
 
 import { tPlural } from "../../../../i18n/translate.js";
 import type { BoardModel } from "../../../../view/board-model.js";
-import { GROUP_GAP, SCHEME_ASPECT } from "../../../../view/card-group.js";
+import { GROUP_GAP, headingBeside, SCHEME_ASPECT } from "../../../../view/card-group.js";
 import { sideSchemeLie, tileSchemeRows } from "../../../../view/beside-schemes.js";
-import { headingBeside } from "../../../../view/group-heading.js";
 import type { Rect } from "../../../../view/layout.js";
 import { foldedChips, stripItems } from "../../../../view/loose-strip-items.js";
 import { placeStrip, stripAtEnd } from "../../../../view/scenario-strip.js";
 import type { BoardDrawContext } from "../../context.js";
 import { drawBesideGroups, drawCardGroup } from "../card-group.js";
 import { takeBesideSchemes } from "../beside-schemes.js";
+import { lightFocusedCaptive } from "../captive-tile.js";
 import { schemeHolders, schemeItem } from "../group-items.js";
 import { drawScenarioStrip } from "../scenario-strip.js";
 import { paintSchemeTile, paintWholeScheme } from "../scheme-tile.js";
 
 export function drawTileSchemes(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  model: BoardModel,
+  options: { readonly across: boolean },
+): void {
+  drawSchemeArea(ctx, rect, model, options);
+  lightFocusedCaptive(ctx, model);
+}
+
+function drawSchemeArea(
   ctx: BoardDrawContext,
   rect: Rect,
   model: BoardModel,
@@ -41,7 +51,7 @@ export function drawTileSchemes(
   if (squeezed && chips === 0) return drawTiles(ctx, rect, model, across, null, true);
   if (across && chips > 0) {
     const place = stripAtEnd(rect, chips);
-    drawTiles(ctx, place.schemes, model, across);
+    drawTiles(ctx, place.schemes, model, across, null, squeezed);
     return drawScenarioStrip(ctx, place.strip, strip, true);
   }
   if (strip.items.length === 0) return drawTiles(ctx, rect, model, across);
@@ -80,7 +90,7 @@ function drawTiles(
     });
   });
   if (sides.length === 0) return;
-  const holders = schemeHolders(ctx, sides);
+  const holders = schemeHolders(sides);
   ctx.stacks.holderAnswers("schemes", holders);
   let area = sideRow ?? layout.sideArea;
   if (together && !sideRow) {
@@ -109,7 +119,7 @@ function drawTiles(
     broad: true,
     inSight: true,
     // Too low for a heading over the cards: it is read upward beside them.
-    heading: { words, beside: !out && headingBeside(place.height) },
+    heading: { words, beside: !out && headingBeside(place) },
     sheet: () =>
       ctx.openPile(
         words,

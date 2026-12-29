@@ -224,6 +224,13 @@ export function handSizeChipText(chip: HandSizeChip): string {
     : t("board.handSizePrinted", { value: chip.value, printed: chip.printed });
 }
 
+/**
+ * The hand size's words for a card or picture that already prints it, or null while it is the printed one: the hand's
+ * own caption says the number, so it gives up no room for it.
+ */
+export const changedHandSizeText = (chip: HandSizeChip | undefined): string | null =>
+  chip && chip.value !== chip.printed ? handSizeChipText(chip) : null;
+
 /** Villain, minion, hero identity or ally — the design's one "character panel". */
 export interface CharacterPanel {
   readonly instanceId: InstanceId;
@@ -943,6 +950,8 @@ export interface BoardModel {
   readonly extraMainSchemes: readonly SchemePanel[];
   readonly sideSchemes: readonly SchemePanel[];
   readonly minions: readonly CharacterPanel[];
+  /** Captive allies taken out of `minions`, on a loose-cards table (`loose-captives.ts`). */
+  readonly captives?: readonly CharacterPanel[];
   /** Environment cards in the villain area, in play order. Empty for every scenario that uses none. */
   readonly environments: readonly EnvironmentPanel[];
   /** The scenario's own out-of-play areas (The Collection, docs/phase7-wave3.md §3.14). Empty for every scenario that has none. */

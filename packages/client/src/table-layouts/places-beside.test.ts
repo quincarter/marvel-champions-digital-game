@@ -42,7 +42,7 @@ describe("environments the schemes take beside them", () => {
     }
   });
 
-  it("leave no opened row behind once the schemes take all but one of them", async () => {
+  it("leave no opened row behind once the schemes take every one of them, and keep it for the last one left", async () => {
     let checked = 0;
     for (const entry of TABLE_LAYOUTS) {
       useTableLayout(entry.id, await entry.load());
@@ -51,15 +51,17 @@ describe("environments the schemes take beside them", () => {
         [375, 667],
         [768, 1024],
       ] as const) {
-        const opened = (beside: number) =>
+        const opened = (environments: number, beside: number) =>
           boardLayout(viewportOf(width, height), {
             playerCount: 1,
             openGroup: { group: "environments", sideways: false },
-            villainRow: row(3, beside, 2),
+            villainRow: row(environments, beside, 2),
           });
-        if (!opened(0).opened) continue;
+        if (!opened(3, 0).opened) continue;
         checked += 1;
-        expect(opened(3).opened, `${entry.id} ${width}x${height}`).toBeUndefined();
+        expect(opened(1, 1).opened, `${entry.id} ${width}x${height}`).toBeUndefined();
+        // Its heading fans one card out as it does more.
+        expect(opened(2, 1).opened, `${entry.id} ${width}x${height}`).toBeDefined();
       }
     }
     expect(checked).toBeGreaterThan(0);

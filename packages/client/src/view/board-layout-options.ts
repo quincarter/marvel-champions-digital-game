@@ -148,13 +148,13 @@ export function restingLayoutOptions(input: {
 
 type VillainModel = Pick<
   BoardModel,
-  "minions" | "villain" | "environments" | "mainScheme" | "extraMainSchemes" | "sideSchemes"
+  "minions" | "captives" | "villain" | "environments" | "mainScheme" | "extraMainSchemes" | "sideSchemes"
 >;
 
 type TableMarks = Pick<LooseMarks, "byCard" | "evidence"> | null;
 
 function villainRowContent(model: Partial<VillainModel>, marks: TableMarks): Pick<LayoutOptions, "villainRow"> {
-  const { minions, environments, extraMainSchemes, sideSchemes } = model;
+  const { minions, captives = [], environments, extraMainSchemes, sideSchemes } = model;
   if (!minions || !environments || !extraMainSchemes || !sideSchemes) return {};
   return {
     villainRow: {
@@ -163,7 +163,7 @@ function villainRowContent(model: Partial<VillainModel>, marks: TableMarks): Pic
       environments: environments.length,
       mains: 1 + extraMainSchemes.length,
       sides: sideSchemes.length,
-      beside: besideItems(environments, marks?.byCard),
+      beside: besideItems({ captives, environments }, marks?.byCard),
       // A test or setup table may give only what the row counts.
       ...("setAside" in model ? { chips: chipsOf(model as BoardModel, marks?.evidence ?? null) } : {}),
     },

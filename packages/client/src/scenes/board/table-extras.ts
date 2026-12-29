@@ -26,7 +26,7 @@ export function looseExtras(
   return {
     tableMarks: marks ?? looseMarks(game, gameDeps()),
     referenceCards,
-    captivePanel: (id: InstanceId) => model.minions.find((panel) => panel.instanceId === id),
+    captivePanel: (id: InstanceId) => model.captives?.find((panel) => panel.instanceId === id),
     ...doors,
   };
 }
