@@ -216,7 +216,7 @@ function aHiddenBoxAsksNothing(layout: Layout) {
         };
         const { scene } = game.scene.getScene("ChoiceOverlay");
         const plain = Object.getPrototypeOf(scene).isActive as (key?: string) => boolean;
-        scene.isActive = (key) => (key === "TurnBoostSpotlight" ? up : plain.call(scene, key));
+        scene.isActive = (key) => (key === "TurnBoostSpotlightOverlay" ? up : plain.call(scene, key));
       }, hidden);
     await waitFor(asks, "the table knows of the box");
     await hide(true);
