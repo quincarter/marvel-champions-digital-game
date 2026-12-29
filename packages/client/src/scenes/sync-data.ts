@@ -9,6 +9,7 @@
  * region (the screen has none: each step fits the panel), and the typed field is kept through a redraw (a phone's
  * keyboard shrinks the viewport, which redraws the scene, and a new `<input>` would close the keyboard at once).
  */
+import { takesTouch } from "../platform/takes-touch.js";
 import { t } from "../i18n/translate.js";
 import Phaser from "phaser";
 import { hit, signal, statHue, surface, typeRole } from "../tokens.js";
@@ -854,7 +855,7 @@ export class SyncDataOverlay extends Phaser.Scene {
     (field.gameObject as unknown as { node: HTMLElement }).node.addEventListener("keydown", (event) => {
       if (event.key === "Enter") void this.#join();
     });
-    if (!this.sys.game.device.input.touch && input === "") field.focus();
+    if (!takesTouch() && input === "") field.focus();
     return field;
   }
 
