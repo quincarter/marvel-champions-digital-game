@@ -1,5 +1,15 @@
 import { describe, expect, test, vi } from "vitest";
-import { applyCommands, preview, type Command, type GameState, type OutcomePreview, type PlayerId } from "@mc/engine";
+import {
+  applyCommands,
+  preview,
+  type Command,
+  type GameState,
+  type OutcomePreview,
+  type InstanceId,
+  type PlayPayment,
+  type PlayPaymentQuestion,
+  type PlayerId,
+} from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { headerOf } from "../live/live-publisher.js";
 import { SeatCore } from "../live/seat-core.js";
@@ -74,6 +84,26 @@ describe("the preview service", () => {
     expect(told()).toBe(0);
     expect(ask(1)).toBeNull();
     expect(asked[1]).toMatchObject({ version: 2 });
+  });
+
+  test("what a play may be paid with is asked once for the state and card, in the same queue", async () => {
+    const asked: { version: number; answer: (read: PlayPayment) => void }[] = [];
+    const host = {
+      playPayment: (_question: PlayPaymentQuestion, version: number) =>
+        new Promise<PlayPayment>((answer) => asked.push({ version, answer })),
+    } as unknown as EngineHost;
+    const state = {} as GameState;
+    const service = new PreviewService(() => ({ host, state, version: 4 }));
+    const question = { playerId: "p1" as PlayerId, cardInstanceId: "c1" as InstanceId };
+    const read: PlayPayment = { sources: [], amountDependsOnPayment: false };
+    expect(service.askPayment(state, question, POOL_DEPS)).toBeNull();
+    expect(service.askPayment(state, question, POOL_DEPS)).toBeNull();
+    expect(asked.map((each) => each.version)).toEqual([4]);
+    asked[0]!.answer(read);
+    await settled();
+    expect(service.askPayment(state, question, POOL_DEPS)).toEqual(read);
+    expect(service.askPayment({} as GameState, question, POOL_DEPS)).toBeNull();
+    expect(asked).toHaveLength(1);
   });
 
   test("a question the host cannot answer, or fails on, is unavailable: said at once and not asked again", async () => {

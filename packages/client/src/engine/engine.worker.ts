@@ -267,6 +267,10 @@ async function handle(request: HostRequest): Promise<void> {
         });
         return;
       }
+      case "playPayment": {
+        reply({ kind: "playPaymentRead", id: request.id, read: core.playPayment(request.question, request.version) });
+        return;
+      }
       case "save": {
         const { initialState, commands } = core.save();
         const { cardPool: _pool, ...baseline } = initialState;

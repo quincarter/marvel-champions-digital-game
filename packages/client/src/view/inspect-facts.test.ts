@@ -223,6 +223,45 @@ describe("Inspect's Right now facts", () => {
     expect(facts.now?.text).toBe("You can play this now. Pay 4 from your hand and Tony Stark's hand.");
   });
 
+  test.each([
+    ["Cybernetic Arm", "54002", "It has a Tough status card, so this damage would be prevented."],
+    ["Grim Resolve", "43010", "It has a Tough status card, so this damage would be prevented."],
+    ["Web-Shooter", "01008", "It has a Tough status card, so all 8 damage would be prevented."],
+  ])("paying with %s decides whether a number is promised against Tough", async (_name, payer, said) => {
+    const [base] = withMinion(asHero(inHand(await firstTurn(), [KICK])), code("Sandman"), {
+      statuses: { tough: 1, stunned: 0, confused: 0 },
+    });
+    const state = putInPlay(base, [payer]);
+    const id = cardsInPlay(state).find((each) => state.instances[each]!.cardId === payer)!;
+    const ready = {
+      ...state,
+      instances: { ...state.instances, [id]: { ...state.instances[id]!, exhausted: false, counters: { web: 3 } } },
+    } as GameState;
+    const { facts } = factsFor(ready, player(ready).hand[0]!);
+    expect(facts.cards).toContain(id);
+    expect(lineOf(facts, "Against Sandman")?.text).toBe(said);
+  });
+
+  test("facedown enemies are counted by their role's name, with no chip", async () => {
+    const drone = { faceup: false, facedownAs: { kind: "minion", traits: ["Drone"] } };
+    const [one, first] = withMinion(asHero(inHand(await firstTurn(), [KICK])), code("Sandman"), drone);
+    const [state, second] = withMinion(one, code("Sandman"), drone);
+    const { facts } = factsFor(state, player(state).hand[0]!);
+    expect(lineOf(facts, "Can hit")?.text).toBe("Rhino, Drone (2)");
+    expect(facts.cards).not.toContain(first);
+    expect(facts.cards).not.toContain(second);
+  });
+
+  test("what the play is paid with arrives later, and 'Pay 3' stands until then", async () => {
+    const state = asHero(inHand(await firstTurn(), [KICK]));
+    const viewerId = player(state).playerId;
+    const instanceId = player(state).hand[0]!;
+    const legal = legalActions(state, viewerId, POOL_DEPS);
+    const model = inspectModel(state, instanceId, legal, viewerId, POOL_DEPS)!;
+    const input = { state, deps: POOL_DEPS, model, instanceId, viewerId, legal };
+    expect(inspectFactsOf({ ...input, askPayment: () => null }).now?.text).toBe("You can play this now. Pay 3.");
+  });
+
   test("speaks Spanish, for a card that can be played", async () => {
     const [state] = withMinion(asHero(inHand(await firstTurn(), [KICK])), code("Hydra Mercenary"));
     useSpanish();

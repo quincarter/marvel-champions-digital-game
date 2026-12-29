@@ -25,6 +25,7 @@ import type { CardPool, FilledTargets, RewindOptions, SessionConfig, StateWithou
 import type { Snapshot } from "./session-core.js";
 import type { PaymentState } from "../view/payment-model.js";
 import type { JudgedPayment } from "../view/payment-verdict.js";
+import type { PlayPayment, PlayPaymentQuestion } from "@mc/engine";
 
 export type HostRequest =
   | { readonly kind: "start"; readonly id: number; readonly config: SessionConfig }
@@ -51,6 +52,12 @@ export type HostRequest =
       readonly command: Command;
       readonly version: number;
       readonly answers?: PreviewAnswers;
+    }
+  | {
+      readonly kind: "playPayment";
+      readonly id: number;
+      readonly question: PlayPaymentQuestion;
+      readonly version: number;
     }
   | { readonly kind: "save"; readonly id: number }
   | { readonly kind: "latestSave"; readonly id: number }
@@ -87,6 +94,7 @@ export type HostResponse =
   | { readonly kind: "legalTargets"; readonly id: number; readonly filled: FilledTargets }
   | { readonly kind: "paymentJudged"; readonly id: number; readonly judged: JudgedPayment }
   | { readonly kind: "previewed"; readonly id: number; readonly preview: OutcomePreview | null }
+  | { readonly kind: "playPaymentRead"; readonly id: number; readonly read: PlayPayment | null }
   | { readonly kind: "save"; readonly id: number; readonly save: SerializedSave }
   | { readonly kind: "latestSave"; readonly id: number; readonly meta: SaveMeta | null }
   | { readonly kind: "flushed"; readonly id: number }

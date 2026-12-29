@@ -21,6 +21,7 @@ import { logPrint, writeGuestFinished, type SeatFinishDeps } from "./seat-finish
 import { SeatCore, type SeatPlayer, type SeatSnapshot } from "./seat-core.js";
 import type { SeatBackend, SeatEvent, SeatFeedPropose } from "./seat-protocol.js";
 import { WatchFeed, type WatchAction } from "./watch-feed.js";
+import type { PlayPayment, PlayPaymentQuestion } from "@mc/engine";
 
 /** The room's own refusals of a `propose` (it never reached the host). */
 const PROPOSAL_ROOM_REFUSALS: ReadonlySet<string> = new Set([
@@ -190,6 +191,11 @@ export class SeatFollower implements SeatBackend {
   async preview(command: Command, version: number, answers?: PreviewAnswers): Promise<OutcomePreview | null> {
     await this.#chain;
     return this.#core.preview(command, version, answers);
+  }
+
+  async playPayment(question: PlayPaymentQuestion, version: number): Promise<PlayPayment | null> {
+    await this.#chain;
+    return this.#core.playPayment(question, version);
   }
 
   async judgePayment(playerId: PlayerId, payment: PaymentState): Promise<JudgedPayment> {

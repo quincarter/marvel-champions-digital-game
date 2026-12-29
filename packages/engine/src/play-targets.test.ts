@@ -6,7 +6,7 @@ import { flat } from "@mc/content";
 import { describe, expect, it } from "vitest";
 import type { Command } from "./commands.js";
 import { playerId, type InstanceId } from "./ids.js";
-import { amountDependsOnPayment, playTargets } from "./play-targets.js";
+import { playPayment, playTargets } from "./play-targets.js";
 import { preview } from "./preview.js";
 import { activeVillain, mustInstance, mustPlayer } from "./query.js";
 import type { EffectSpec, TargetRef } from "./spec.js";
@@ -47,8 +47,18 @@ const MINION = event("minion-hit", [choose(["minion"]), hit]);
 const THROW = event("throw", [choose(["enemy"]), { ...hit, ignores: ["guard"] } as EffectSpec]);
 /** "Deal 4 damage to an enemy. Deal 4 damage to an enemy." */
 const TWICE = event("twice", [choose(["enemy"]), hit, choose(["enemy"]), hit]);
-const EVENTS = [ENEMY, MINION, THROW, TWICE];
-const deps = depsOf(...EVENTS.map((each) => each.ability));
+/** An attack and, beside it, an ability a stun does not cancel. */
+const PLAIN = stubAbility("either.plain", {
+  trigger: { kind: "action" },
+  effects: [choose(["enemy"]), { kind: "dealDamage", target: enemy, amount: { kind: "const", value: 1 } }],
+});
+const EITHER = event("either", [choose(["enemy"]), hit]);
+const either = {
+  card: stubEvent({ id: "either", cost: 0, abilities: [EITHER.ability.ref, PLAIN.ref] }),
+  ability: EITHER.ability,
+};
+const EVENTS = [ENEMY, MINION, THROW, TWICE, either];
+const deps = depsOf(...EVENTS.map((each) => each.ability), PLAIN);
 
 function game(): { state: GameState; guard: InstanceId; villain: InstanceId } {
   let state = newGame({
@@ -113,13 +123,25 @@ describe("playTargets", () => {
     expect(playTargets(stunned, deps, p1, id)!.replacedBy).toEqual(["stunned"]);
   });
 
+  it("does not call the play cancelled while one of its abilities would still resolve", () => {
+    const { state: base } = game();
+    const { state, id } = inHand(base, either);
+    const hero = mustPlayer(state, p1).identity.instanceId;
+    const instance = state.instances[hero]!;
+    const stunned = {
+      ...state,
+      instances: { ...state.instances, [hero]: { ...instance, statuses: { ...instance.statuses, stunned: 1 } } },
+    };
+    expect(playTargets(stunned, deps, p1, id)!.replacedBy).toEqual([]);
+  });
+
   it("is null for a card that is not an event", () => {
     const { state, guard } = game();
     expect(playTargets(state, deps, p1, guard)).toBeNull();
   });
 });
 
-describe("amountDependsOnPayment", () => {
+describe("playPayment", () => {
   it("is true for an ability that reads how it was paid for, and false for one that does not", () => {
     const paid = event("paid", [
       choose(["enemy"]),
@@ -132,13 +154,13 @@ describe("amountDependsOnPayment", () => {
     const withPaid = depsOf(...EVENTS.map((each) => each.ability), paid.ability);
     const { state: base } = game();
     const { state, id } = inHand(base, ENEMY);
-    expect(amountDependsOnPayment(state, deps, p1, id)).toBe(false);
+    expect(playPayment(state, deps, { playerId: p1, cardInstanceId: id }).amountDependsOnPayment).toBe(false);
     const swapped = {
       ...state,
       cardPool: { ...state.cardPool, [paid.card.id]: paid.card },
       instances: { ...state.instances, [id]: { ...state.instances[id]!, cardId: paid.card.id } },
     };
-    expect(amountDependsOnPayment(swapped, withPaid, p1, id)).toBe(true);
+    expect(playPayment(swapped, withPaid, { playerId: p1, cardInstanceId: id }).amountDependsOnPayment).toBe(true);
   });
 });
 

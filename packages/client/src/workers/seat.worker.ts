@@ -73,6 +73,13 @@ async function handle(request: SeatRequest): Promise<void> {
           preview: await need().preview(request.command, request.version, request.answers),
         });
         return;
+      case "playPayment":
+        worker.postMessage({
+          kind: "playPaymentRead",
+          id: request.id,
+          read: await need().playPayment(request.question, request.version),
+        });
+        return;
       case "judgePayment":
         worker.postMessage({
           kind: "paymentJudged",

@@ -29,6 +29,7 @@ import type { RoomPlayRecord } from "./room-play.js";
 import { EngineSessionCore, type Snapshot } from "./session-core.js";
 import type { PaymentState } from "../view/payment-model.js";
 import type { JudgedPayment } from "../view/payment-verdict.js";
+import type { PlayPayment, PlayPaymentQuestion } from "@mc/engine";
 
 export class LocalEngineHost implements EngineHost {
   readonly #core: EngineSessionCore;
@@ -82,6 +83,11 @@ export class LocalEngineHost implements EngineHost {
     // In a task of its own: this host runs the engine on the calling thread, and frames draw between questions.
     await nextTask();
     return this.#core.preview(command, version, answers);
+  }
+
+  async playPayment(question: PlayPaymentQuestion, version: number): Promise<PlayPayment | null> {
+    await nextTask();
+    return this.#core.playPayment(question, version);
   }
 
   subscribe(listener: UpdateListener): () => void {

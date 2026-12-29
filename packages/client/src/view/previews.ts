@@ -6,11 +6,14 @@
  * engine is asked there and then.
  */
 import {
+  playPayment,
   preview,
   type Command,
   type EngineDeps,
   type GameState,
   type OutcomePreview,
+  type PlayPayment,
+  type PlayPaymentQuestion,
   type PreviewAnswers,
 } from "@mc/engine";
 
@@ -34,6 +37,22 @@ export const askPreview: PreviewAsk = (state, command, deps, answers) => source(
 /** The app's service takes over the answers; no argument puts the engine's own back (tests). */
 export function setPreviewSource(next: PreviewAsk = preview): void {
   source = next;
+}
+
+/** How a view model asks what a play may be paid with (the engine's `playPayment`), the same way. */
+export type PaymentReadAsk = (
+  state: GameState,
+  question: PlayPaymentQuestion,
+  deps: EngineDeps,
+) => PlayPayment | null | typeof PREVIEW_UNAVAILABLE;
+
+const readHere: PaymentReadAsk = (state, question, deps) => playPayment(state, deps, question);
+let paymentSource = readHere;
+
+export const askPlayPayment: PaymentReadAsk = (state, question, deps) => paymentSource(state, question, deps);
+
+export function setPaymentSource(next: PaymentReadAsk = readHere): void {
+  paymentSource = next;
 }
 
 /** What stands where an outcome will be, until it is known. */

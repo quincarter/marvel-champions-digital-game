@@ -31,6 +31,7 @@ import type { PaymentState } from "../view/payment-model.js";
 import type { JudgedPayment } from "../view/payment-verdict.js";
 import type { SeatPlayer, SeatSnapshot } from "./seat-core.js";
 import type { SeatBackend, SeatEvent, SeatRefusal, SeatRequest, SeatResponse } from "./seat-protocol.js";
+import type { PlayPayment, PlayPaymentQuestion } from "@mc/engine";
 
 const REFUSED = "a seat plays through the room: this device does not keep the game";
 
@@ -232,6 +233,10 @@ export class SeatEngineHost implements EngineHost {
 
   preview(command: Command, version: number, answers?: PreviewAnswers): Promise<OutcomePreview | null> {
     return this.#backend.preview(command, version, answers);
+  }
+
+  playPayment(question: PlayPaymentQuestion, version: number): Promise<PlayPayment | null> {
+    return this.#backend.playPayment(question, version);
   }
 
   subscribe(listener: UpdateListener): () => void {
@@ -633,13 +638,24 @@ export class WorkerSeatBackend implements SeatBackend {
     return response.judged;
   }
 
+  preview(command: Command, version: number, answers?: PreviewAnswers): Promise<OutcomePreview | null> {
+    const id = this.#nextId++;
+    const request = { kind: "preview", id, command, version, ...(answers ? { answers } : {}) } satisfies SeatRequest;
+    return this.#courtesy(request, (response) => (response.kind === "previewed" ? response.preview : undefined));
+  }
+
+  playPayment(question: PlayPaymentQuestion, version: number): Promise<PlayPayment | null> {
+    const request = { kind: "playPayment", id: this.#nextId++, question, version } satisfies SeatRequest;
+    return this.#courtesy(request, (response) => (response.kind === "playPaymentRead" ? response.read : undefined));
+  }
+
   /**
    * Not through `#request`: a preview is a courtesy, and its wait also covers whatever the worker is doing first (the
    * log replay after a reconnect) and a phone asleep mid-question. Past its deadline it is null, the seat stays up, and
    * a late reply finds no one waiting.
    */
-  preview(command: Command, version: number, answers?: PreviewAnswers): Promise<OutcomePreview | null> {
-    const id = this.#nextId++;
+  #courtesy<T>(request: SeatRequest, read: (response: SeatResponse) => T | undefined): Promise<T | null> {
+    const { id } = request as { readonly id: number };
     return new Promise((resolve, reject) => {
       const deadline = setTimeout(() => {
         this.#pending.delete(id);
@@ -648,7 +664,8 @@ export class WorkerSeatBackend implements SeatBackend {
       this.#pending.set(id, {
         resolve: (response) => {
           clearTimeout(deadline);
-          if (response.kind === "previewed") resolve(response.preview);
+          const answer = read(response);
+          if (answer !== undefined) resolve(answer);
           else reject(new Error(`unexpected reply ${response.kind}`));
         },
         reject: (error) => {
@@ -656,13 +673,7 @@ export class WorkerSeatBackend implements SeatBackend {
           reject(error);
         },
       });
-      this.#worker.postMessage({
-        kind: "preview",
-        id,
-        command,
-        version,
-        ...(answers ? { answers } : {}),
-      } satisfies SeatRequest);
+      this.#worker.postMessage(request);
     });
   }
 

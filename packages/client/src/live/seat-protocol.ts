@@ -12,6 +12,7 @@ import type { PaymentState } from "../view/payment-model.js";
 import type { JudgedPayment } from "../view/payment-verdict.js";
 import type { RoomDevice } from "./room-state.js";
 import type { SeatPlayer, SeatSnapshot } from "./seat-core.js";
+import type { PlayPayment, PlayPaymentQuestion } from "@mc/engine";
 
 /**
  * A seat's feed port to the room worker, besides `{ kind: "resync" }`: send `command`, built on a log `base` commands
@@ -83,6 +84,8 @@ export interface SeatBackend {
   legalActions(playerId: PlayerId): Promise<LegalActions>;
   /** `EngineHost.preview`: null once the seat's table is past `version`. */
   preview(command: Command, version: number, answers?: PreviewAnswers): Promise<OutcomePreview | null>;
+  /** `EngineHost.playPayment`, the same way. */
+  playPayment(question: PlayPaymentQuestion, version: number): Promise<PlayPayment | null>;
   judgePayment(playerId: PlayerId, payment: PaymentState): Promise<JudgedPayment>;
   /**
    * The room's game ended and this device played it as a guest (#909): writes the guest's own finished save row, once per
@@ -123,6 +126,12 @@ export type SeatRequest =
       readonly version: number;
       readonly answers?: PreviewAnswers;
     }
+  | {
+      readonly kind: "playPayment";
+      readonly id: number;
+      readonly question: PlayPaymentQuestion;
+      readonly version: number;
+    }
   | { readonly kind: "finish"; readonly id: number; readonly record: RoomPlayRecord }
   | { readonly kind: "judgePayment"; readonly id: number; readonly playerId: PlayerId; readonly payment: PaymentState };
 
@@ -137,6 +146,7 @@ export type SeatResponse =
   | { readonly kind: "players"; readonly id: number; readonly snapshot: SeatSnapshot }
   | { readonly kind: "legalActions"; readonly id: number; readonly actions: LegalActions }
   | { readonly kind: "previewed"; readonly id: number; readonly preview: OutcomePreview | null }
+  | { readonly kind: "playPaymentRead"; readonly id: number; readonly read: PlayPayment | null }
   | { readonly kind: "finished"; readonly id: number; readonly written: boolean }
   | { readonly kind: "paymentJudged"; readonly id: number; readonly judged: JudgedPayment }
   | { readonly kind: "failed"; readonly id: number; readonly message: string; readonly code?: string };

@@ -28,6 +28,7 @@ import type { JudgedPayment } from "../view/payment-verdict.js";
 import { notifySaveDataChanged } from "../sync/save-data-changed.js";
 import { SetupError, type Snapshot } from "./session-core.js";
 import { ResumeRefusalError } from "./resume-refusal.js";
+import type { PlayPayment, PlayPaymentQuestion } from "@mc/engine";
 
 type Pending = {
   readonly resolve: (response: HostResponse) => void;
@@ -118,6 +119,12 @@ export class WorkerEngineHost implements EngineHost {
     });
     if (response.kind !== "previewed") throw new Error(`unexpected reply ${response.kind}`);
     return response.preview;
+  }
+
+  async playPayment(question: PlayPaymentQuestion, version: number): Promise<PlayPayment | null> {
+    const response = await this.#request({ kind: "playPayment", id: this.#id(), question, version });
+    if (response.kind !== "playPaymentRead") throw new Error(`unexpected reply ${response.kind}`);
+    return response.read;
   }
 
   subscribe(listener: UpdateListener): () => void {

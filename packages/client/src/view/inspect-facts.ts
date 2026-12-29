@@ -4,22 +4,20 @@
  * someone, what a Tough status would swallow, its traits, the rules words worth opening and the cards that matter.
  *
  * Every fact is the engine's: legality from `legalActions`, targets and what bars an enemy from `playTargets`, the
- * payment sources from `paymentFor`, and what a Tough status would swallow from `preview` of the play at that target.
+ * payment sources from `playPayment`, and what a Tough status would swallow from `preview` of the play at that target.
+ * The last two are asked where the engine runs (`previews.ts`), so their words arrive after the rest.
  * A fact that is not certain yet, or at all, is left out. Nothing here reads a card the viewer cannot see: the lines
  * are only worked out for a card whose face is shown, from cards in play.
  */
 import type { GlossaryId } from "@mc/content";
 import { glossaryEntry } from "@mc/content";
 import {
-  amountDependsOnPayment,
   cardOf,
   cardsInPlay,
   categoriesOf,
-  controllerOf,
   getInstance,
   getPlayer,
   guardMinionsEngagedWith,
-  paymentFor,
   playTargets,
   type EngineDeps,
   type GameState,
@@ -27,6 +25,7 @@ import {
   type LegalAction,
   type LegalActions,
   type PlayerId,
+  type PlayPayment,
   type PlayTargets,
 } from "@mc/engine";
 import { languageNow, listAnd, t } from "../i18n/translate.js";
@@ -37,7 +36,7 @@ import { handTagWord, noTargetTag, unpayableTag, type HandTag } from "./hand-rea
 import { legalEntriesOf } from "./highlights.js";
 import type { InspectModel } from "./inspect-model.js";
 import { cardName } from "./names-shown.js";
-import { askPreview, type PreviewAsk } from "./previews.js";
+import { askPlayPayment, askPreview, type PaymentReadAsk, type PreviewAsk } from "./previews.js";
 import { glossaryWordsOf } from "./rules-reference.js";
 import { localizedTraitOf } from "./trait-names.js";
 
@@ -73,6 +72,8 @@ export interface FactsInput {
   readonly legal: LegalActions | null;
   /** How a play's outcome is asked for (`previews.ts`): null until it is known. */
   readonly ask?: PreviewAsk;
+  /** The same for what the play may be paid with. */
+  readonly askPayment?: PaymentReadAsk;
 }
 
 /** The most "Cards that matter here" shows. */
@@ -108,11 +109,6 @@ export const traitWords = (traits: readonly string[]): string =>
     )
     .join(", ");
 
-/** The seat a payment source belongs to: whose hand it is in, else who controls it. */
-function ownerOf(state: GameState, id: InstanceId): PlayerId | null {
-  return state.players.find((player) => player.hand.includes(id))?.playerId ?? controllerOf(state, id);
-}
-
 /** What may pay for the play, by seat: the viewer's own first. */
 interface Payer {
   readonly playerId: PlayerId;
@@ -120,24 +116,12 @@ interface Payer {
   readonly inPlay: InstanceId[];
 }
 
-function payersOf(input: FactsInput, entry: LegalAction): readonly Payer[] {
-  const { state, deps, viewerId, instanceId } = input;
-  const example = entry.example;
-  if (!entry.needsPayment || example.type !== "playCard") return [];
-  const query = paymentFor(
-    state,
-    viewerId,
-    { kind: "playCard", instanceId },
-    example.attachToInstanceId ? { target: example.attachToInstanceId } : {},
-    deps,
-  );
+function payersOf(viewerId: PlayerId, payment: PlayPayment): readonly Payer[] {
   const payers = new Map<PlayerId, Payer>();
-  for (const source of query?.sources ?? []) {
-    if (source.overpayOnly || !Object.values(source.pool).some((count) => count > 0)) continue;
-    const playerId = ownerOf(state, source.instanceId) ?? viewerId;
-    const payer = payers.get(playerId) ?? { playerId, hand: false, inPlay: [] };
-    payers.set(playerId, payer);
-    if (source.kind === "handCard" || source.spendsHandCard) payer.hand = true;
+  for (const source of payment.sources) {
+    const payer = payers.get(source.playerId) ?? { playerId: source.playerId, hand: false, inPlay: [] };
+    payers.set(source.playerId, payer);
+    if (source.fromHand) payer.hand = true;
     else if (!payer.inPlay.includes(source.instanceId)) payer.inPlay.push(source.instanceId);
   }
   return [...payers.values()].sort((a, b) => Number(b.playerId === viewerId) - Number(a.playerId === viewerId));
@@ -254,11 +238,12 @@ function wordsOf(model: InspectModel, labels: ReadonlySet<string>, mentioned: Re
 
 const isEnemy = (state: GameState, id: InstanceId): boolean => categoriesOf(state, id).includes("enemy");
 
-/** A card everyone can see on the table. */
-const shownInPlay = (state: GameState): ((id: InstanceId) => boolean) => {
-  const inPlay = new Set(cardsInPlay(state));
-  return (id) => inPlay.has(id) && getInstance(state, id)?.faceup === true;
-};
+/** "Sandman, Drone (3)": cards that go by one name are counted, never listed as if there were one. */
+function counted(names: readonly string[]): string {
+  const counts = new Map<string, number>();
+  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return [...counts].map(([name, count]) => (count > 1 ? `${name} (${count})` : name)).join(", ");
+}
 
 /**
  * What a Tough status on `target` would swallow of this play, or null when nothing certain says it would: the play at
@@ -291,7 +276,6 @@ export function inspectFactsOf(input: FactsInput): InspectFacts {
   const played: PlayTargets | null = inHand ? playTargets(state, deps, viewerId, instanceId) : null;
   const replacedBy = played?.replacedBy ?? [];
   const labels = played ? new Set(played.labels) : labelsOf(state, deps, instanceId);
-  const payers = inHand && entry && model.currentCost !== 0 ? payersOf(input, entry) : [];
 
   const lines: FactLine[] = [];
   const cards: InstanceId[] = [];
@@ -300,7 +284,10 @@ export function inspectFactsOf(input: FactsInput): InspectFacts {
 
   // Who it can go at: an event's own target choices, else what the play itself may be put on.
   const offered = played ? played.targets : (entry?.targets ?? []);
-  const targets = inHand && entry && replacedBy.length === 0 ? offered.filter(shownInPlay(state)) : [];
+  // A facedown enemy in play (a Drone) is a target like any other, named by its public role and never pictured.
+  const inPlay = new Set(cardsInPlay(state));
+  const targets = inHand && entry && replacedBy.length === 0 ? offered.filter((id) => inPlay.has(id)) : [];
+  const faceup = (id: InstanceId): boolean => getInstance(state, id)?.faceup === true;
   if (targets.length > 0) {
     const lead =
       card?.type === "upgrade" || card?.type === "attachment"
@@ -310,10 +297,10 @@ export function inspectFactsOf(input: FactsInput): InspectFacts {
           : labels.has("thwart") && targets.every((id) => categoriesOf(state, id).includes("scheme"))
             ? "inspect.facts.canThwart"
             : "inspect.facts.canTarget";
-    lines.push({ lead: t(lead), text: targets.map((id) => cardName(state, id)).join(", ") });
-    cards.push(...targets);
+    lines.push({ lead: t(lead), text: counted(targets.map((id) => cardName(state, id))) });
+    cards.push(...targets.filter(faceup));
   } else if (!inHand && model.status.targets.length > 0) {
-    lines.push({ lead: t("inspect.facts.canTarget"), text: model.status.targets.join(", ") });
+    lines.push({ lead: t("inspect.facts.canTarget"), text: counted(model.status.targets) });
   }
 
   // Why an attack in hand cannot reach an enemy it would otherwise offer. Said once the engine has ruled on the card:
@@ -325,8 +312,12 @@ export function inspectFactsOf(input: FactsInput): InspectFacts {
         each.action.kind === "playCard" && each.action.instanceId === instanceId && each.reason === "no_valid_target",
     );
   if (played && replacedBy.length === 0 && (entry || refusedForTarget)) {
+    // One line for each name: two enemies that go by it are kept out for the same words.
+    const said = new Set<string>();
     for (const { instanceId: id, bar } of played.excluded) {
       const name = cardName(state, id);
+      if (said.has(name)) continue;
+      said.add(name);
       if (bar.kind === "guard") {
         const guards = guardMinionsEngagedWith(state, viewerId, deps).filter((minion) => minion !== id);
         const names = [...new Set(guards.map((minion) => cardName(state, minion)))];
@@ -345,9 +336,27 @@ export function inspectFactsOf(input: FactsInput): InspectFacts {
     }
   }
 
-  if (inHand && entry && targets.length > 0) {
-    const tough = targets.filter((id) => (getInstance(state, id)?.statuses.tough ?? 0) > 0).slice(0, MOST_TOUGH);
-    const amountKnown = tough.length > 0 && !amountDependsOnPayment(state, deps, viewerId, instanceId);
+  const tough = targets.filter((id) => (getInstance(state, id)?.statuses.tough ?? 0) > 0).slice(0, MOST_TOUGH);
+  // Asked where the engine runs, and only when something here needs it: "Pay 3" stands until the sources are in.
+  const example = entry?.example;
+  const needed = entry !== null && ((entry.needsPayment && model.currentCost !== 0) || tough.length > 0);
+  const asked =
+    inHand && needed && example?.type === "playCard"
+      ? (input.askPayment ?? askPlayPayment)(
+          state,
+          {
+            playerId: viewerId,
+            cardInstanceId: instanceId,
+            ...(example.attachToInstanceId ? { attachTo: example.attachToInstanceId } : {}),
+          },
+          deps,
+        )
+      : null;
+  const payment = asked && typeof asked !== "string" ? asked : null;
+  const payers = payment && entry?.needsPayment && model.currentCost !== 0 ? payersOf(viewerId, payment) : [];
+
+  if (inHand && entry && tough.length > 0) {
+    const amountKnown = payment !== null && !payment.amountDependsOnPayment;
     for (const id of tough) {
       const text = toughLine(input, entry, id, amountKnown);
       if (!text) continue;
