@@ -16,6 +16,7 @@ import {
   type GroupShape,
 } from "./card-group.js";
 import { fitsGoalTile } from "./goal-tiles.js";
+import { headingWidth } from "./group-heading.js";
 import type { CardMark } from "./loose-marks.js";
 import type { Rect } from "./layout.js";
 import { foldRows, stripAtEnd } from "./scenario-strip.js";
@@ -40,11 +41,14 @@ const SIDE_TILE = { tile: 72, front: 62, strip: 24, marked: 44 } as const;
 /** Beside a row of schemes, the main one keeps its name and threat from `least`, and its plates from `usual`. */
 const MAIN = { least: 96, usual: 120 } as const;
 
-/** The least width that reads for `count` side schemes: a lone one's tile, else the numbered stack's. */
+/** The least width that reads for the cards of `count` side schemes: a lone one's tile, else the numbered stack's. */
 export const sideSchemesLeast = (count: number): number =>
   count === 0 ? 0 : count === 1 ? SIDE_TILE.tile : SIDE_TILE.front + SIDE_TILE.strip * (count - 1);
-/** The width at which they all stand side by side. */
-const sideSchemesWide = (count: number): number => count * SIDE_TILE.tile + Math.max(0, count - 1) * GAP;
+/** What their group needs in a row this high, an upright heading included: at the least, and all side by side. */
+export const sideGroupLeast = (count: number, height: number): number =>
+  count === 0 ? 0 : sideSchemesLeast(count) + headingWidth(height);
+const sideGroupWide = (count: number, height: number): number =>
+  count === 0 ? 0 : count * SIDE_TILE.tile + (count - 1) * GAP + headingWidth(height);
 
 /** How far a strip of the stack runs under its neighbor, and steps in from the front card (`broadStack`'s own). */
 const STRIP_LAP = 12;
@@ -52,7 +56,10 @@ const STRIP_STEP = 3;
 /** A lone row of side schemes grows no wider than this for its height. */
 const SIDE_WIDEST = 2.6;
 
-/** The numbered stack in little room: the front card keeps its least and the strips share the rest, to a limit. */
+/**
+ * The numbered stack in little room: the front card keeps its least and the strips share the rest, to a limit.
+ * `broadStack` can take this over by capping its strips so the front keeps its least width.
+ */
 function closeStack(area: Rect, count: number, front: number): GroupLie {
   const share = Math.floor((area.width - SIDE_TILE.front) / (count - 1));
   const each = Math.max(SIDE_TILE.strip, Math.min(SIDE_TILE.marked, share));
@@ -116,10 +123,11 @@ export function tileSchemeRows(
 ): SchemeTiles {
   const wide = schemeTiles(rect, mains, sides, across);
   if (!squeezed || sides === 0) return wide;
-  const least = sideSchemesLeast(sides);
+  const least = sideGroupLeast(sides, rect.height);
+  const all = sideGroupWide(sides, rect.height);
   const reads = wide.mains.slots[0]!.width >= MAIN.least && wide.sideArea.width >= least;
-  if (reads && (sides === 1 || wide.sideArea.width >= sideSchemesWide(sides))) return wide;
-  const side = Math.max(least, Math.min(sideSchemesWide(sides), rect.width - GAP - mains * MAIN.usual));
+  if (reads && (sides === 1 || wide.sideArea.width >= all)) return wide;
+  const side = Math.max(least, Math.min(all, rect.width - GAP - mains * MAIN.usual));
   const main = schemeTiles({ ...rect, width: rect.width - side - GAP }, mains, 0, across);
   return { ...main, sideArea: { ...rect, x: rect.x + rect.width - side, width: side } };
 }
@@ -205,7 +213,7 @@ function inRow(area: Rect, count: number, goal: boolean, input: BesideSchemesInp
   // A table of tiles stacks its side schemes, so it keeps what the stack of them all reads at.
   const keeps =
     mains * (small ? ROW_KEEPS.smallMain : ROW_KEEPS.main) +
-    sides * ((input.shares ? Math.max(side, sideSchemesLeast(input.sides)) : side) + GAP);
+    sides * ((input.shares ? Math.max(side, sideGroupLeast(input.sides, area.height)) : side) + GAP);
   // On a table of tiles the chips give up width before a tile loses its place.
   const spare = area.width - keeps - count * (WIDE_TILE.least + GAP);
   const at = chips === 0 ? null : input.shares ? chipsAtRowEnd(area, chips, spare) : stripAtEnd(area, chips);
@@ -215,7 +223,7 @@ function inRow(area: Rect, count: number, goal: boolean, input: BesideSchemesInp
   // Never wider than leaves the schemes what they keep.
   // Past its least, a tile takes only what the side schemes of a table of tiles do not need to stand side by side.
   const spread = input.shares
-    ? Math.max(0, sideSchemesWide(input.sides) + mains * MAIN.least + (mains + 1) * GAP - keeps)
+    ? Math.max(0, sideGroupWide(input.sides, area.height) + mains * MAIN.least + (mains + 1) * GAP - keeps)
     : 0;
   const open = Math.min(
     (room.width - keeps) / count - GAP,
@@ -261,7 +269,7 @@ function underColumn(area: Rect, count: number, goal: boolean, input: BesideSche
   const y = area.y + area.height - height;
   const rest = { ...area, height: area.height - height - GAP };
   const row = { ...area, y, height };
-  const need = count * (WIDE_TILE.least + GAP) + sideSchemesLeast(sides);
+  const need = count * (WIDE_TILE.least + GAP) + sideGroupLeast(sides, height);
   const at = chips > 0 && shares ? chipsAtEnd(row, chips, need) : null;
   const along = at?.schemes ?? row;
   const fitting = Math.floor(Math.min(widest, (along.width - GAP * (count - 1)) / count));
@@ -272,9 +280,9 @@ function underColumn(area: Rect, count: number, goal: boolean, input: BesideSche
   if (!stacked && !(shares && sides > 0 && rest.height >= mainsKeep)) return null;
   // Sharing the row, the side schemes have what stands them side by side before a tile is wider than its least.
   const open = along.width - GAP * count;
-  const part = Math.floor(Math.min(open * UNDER.sharedPart, open - sideSchemesWide(sides)) / count);
+  const part = Math.floor(Math.min(open * UNDER.sharedPart, open - sideGroupWide(sides, height)) / count);
   const width = stacked ? fitting : Math.min(fitting, Math.max(WIDE_TILE.least, part));
-  if (width < WIDE_TILE.least || (!stacked && open - count * width < sideSchemesLeast(sides))) return null;
+  if (width < WIDE_TILE.least || (!stacked && open - count * width < sideGroupLeast(sides, height))) return null;
   const spare = along.width - count * width - GAP * (count - 1);
   const side = shares ? "start" : cardsAt;
   const x = along.x + (side === "start" ? 0 : side === "end" ? spare : Math.floor(spare / 2));

@@ -18,6 +18,7 @@ import { onTap } from "../../../ui/tap.js";
 import { textStyle } from "../../../ui/theme.js";
 import { fitText } from "../../../ui/widgets.js";
 import { drawOrder, layGroup, type GroupCard, type GroupLie } from "../../../view/card-group.js";
+import { HEADING_BESIDE, pastHeading } from "../../../view/group-heading.js";
 import type { Rect } from "../../../view/layout.js";
 import { isPlayGroup } from "../../../view/play-sheet.js";
 import { hostOfGroup, villainPlaceOf, type StackGroup } from "../../../view/stack-state.js";
@@ -83,13 +84,6 @@ export const lessMotion = (): boolean => prefersLessMotion(appSession().settings
 
 /** The room under a group's heading. */
 export const underHeading = (area: Rect): Rect => ({ ...area, y: area.y + HEADING, height: area.height - HEADING });
-
-const HEADING_BESIDE = 26;
-const pastHeading = (area: Rect): Rect => ({
-  ...area,
-  x: area.x + HEADING_BESIDE + 4,
-  width: area.width - HEADING_BESIDE - 4,
-});
 
 export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[], place: GroupPlace): void {
   if (items.length === 0) return;

@@ -7,6 +7,7 @@ import { tPlural } from "../../../../i18n/translate.js";
 import type { BoardModel } from "../../../../view/board-model.js";
 import { GROUP_GAP, SCHEME_ASPECT } from "../../../../view/card-group.js";
 import { sideSchemeLie, tileSchemeRows } from "../../../../view/beside-schemes.js";
+import { headingBeside } from "../../../../view/group-heading.js";
 import type { Rect } from "../../../../view/layout.js";
 import { foldedChips, stripItems } from "../../../../view/loose-strip-items.js";
 import { placeStrip, stripAtEnd } from "../../../../view/scenario-strip.js";
@@ -16,7 +17,6 @@ import { takeBesideSchemes } from "../beside-schemes.js";
 import { schemeHolders, schemeItem } from "../group-items.js";
 import { drawScenarioStrip } from "../scenario-strip.js";
 import { paintSchemeTile, paintWholeScheme } from "../scheme-tile.js";
-import { HEADING } from "../stacks.js";
 
 export function drawTileSchemes(
   ctx: BoardDrawContext,
@@ -109,7 +109,7 @@ function drawTiles(
     broad: true,
     inSight: true,
     // Too low for a heading over the cards: it is read upward beside them.
-    heading: { words, beside: !out && place.height < HEADING + LOWEST_TILE },
+    heading: { words, beside: !out && headingBeside(place.height) },
     sheet: () =>
       ctx.openPile(
         words,
@@ -135,5 +135,4 @@ function drawTiles(
 
 /** Opened, they overlap rather than lie narrower than this. */
 const OPEN_READ = 120;
-const LOWEST_TILE = 40;
 const WHOLE_FROM = 110;

@@ -7,14 +7,17 @@ import {
   fitsPlaceTile,
   followRow,
   sideSchemeLie,
-  sideSchemesLeast,
+  sideGroupLeast,
   tileSchemeRows,
   WIDE_TILE,
   type BesideItem,
   type BesideSchemesInput,
 } from "./beside-schemes.js";
 import type { EnvironmentPanel } from "./board-model.js";
+import { headingBeside, pastHeading } from "./group-heading.js";
 import { formFactorFor, rectsOverlap, type Rect } from "./layout.js";
+
+const underHeading = (area: Rect): Rect => ({ ...area, y: area.y + 18, height: area.height - 18 });
 
 const env = (over: Partial<EnvironmentPanel> = {}): EnvironmentPanel =>
   ({ place: "place", counters: [], attachments: [], tuckedCount: 0, ...over }) as unknown as EnvironmentPanel;
@@ -110,8 +113,10 @@ describe("wide tiles beside the schemes", () => {
             if (!rows || sides === 0) continue;
             // Every side scheme is read: a tile of its own, or a numbered strip of the stack.
             const area = room.sideRow ?? rows.sideArea;
-            expect(area.width, at).toBeGreaterThanOrEqual(sideSchemesLeast(sides));
-            const lie = sideSchemeLie(area, {
+            expect(area.width, at).toBeGreaterThanOrEqual(sideGroupLeast(sides, area.height));
+            // The cards lie in what the heading leaves them.
+            const cards = headingBeside(area.height) ? pastHeading(area) : underHeading(area);
+            const lie = sideSchemeLie(cards, {
               count: sides,
               front: 0,
               aspect: 1,
@@ -146,9 +151,15 @@ describe("wide tiles beside the schemes", () => {
         const lone = slot(0);
         for (const sides of [1, 3]) {
           const at = `${name}, ${sides} sides, ${chips} chips`;
-          // Too narrow for a tile, the side schemes' stack and the chips: the place goes back among the cards.
-          const taken = WIDE_TILE.least + 2 * 6 + sideSchemesLeast(sides) + chips * (54 + 6);
-          if (!across && rect.width < taken) continue;
+          // Too narrow for a tile, the main scheme where it shares the row, the side schemes' group and the chips:
+          // the place goes back among the cards.
+          const taken =
+            (across ? 96 + 6 : 0) +
+            WIDE_TILE.least +
+            2 * 6 +
+            sideGroupLeast(sides, across ? rect.height : 46) +
+            chips * (54 + 8);
+          if (rect.width < taken) continue;
           expect(slot(sides), at).not.toBeNull();
           if (across) expect(slot(sides)!.height, at).toBe(lone!.height);
           else expect(slot(sides)!.y + slot(sides)!.height, at).toBe(lone!.y + lone!.height);
