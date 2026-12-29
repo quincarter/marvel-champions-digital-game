@@ -990,11 +990,15 @@ interface Judging {
  * Whether `value` reads what only the ability's own resolution decides, beyond the slots and vars `readsBindings`
  * finds: how the card was paid for ("if you paid for this card using a [mental] resource"), a var an effect binds.
  */
-function readsPayment(value: unknown): boolean {
+export function readsPayment(value: unknown): boolean {
   if (Array.isArray(value)) return value.some(readsPayment);
   if (value === null || typeof value !== "object") return false;
   const record = value as Readonly<Record<string, unknown>>;
-  if (typeof record.kind === "string" && (record.kind.startsWith("paid") || record.kind === "varAtLeast")) return true;
+  if (
+    typeof record.kind === "string" &&
+    (record.kind.startsWith("paid") || record.kind === "varAtLeast")
+  )
+    return true;
   return Object.values(record).some(readsPayment);
 }
 
@@ -1468,7 +1472,9 @@ export function attackTargetBars(
   const choices = effects.filter((effect) => effect.kind === "chooseTarget" && isRequiredChoice(effect));
   if (choices.length === 0) return null;
   const perChoice = choices.map((choice) =>
-    choice.kind === "chooseTarget" ? choiceAttackBars(state, deps, context, effects, choice) : null,
+    choice.kind === "chooseTarget"
+      ? (choiceAttackBars(state, deps, context, effects, choice)?.map((each) => each.bar) ?? null)
+      : null,
   );
   if (perChoice.some((bars) => bars === null)) return null;
   if (choices.length === 1) return perChoice[0]!;
@@ -1486,7 +1492,7 @@ function choiceAttackBars(
   context: EffectContext,
   effects: readonly EffectSpec[],
   choice: Extract<EffectSpec, { kind: "chooseTarget" }>,
-): readonly (AttackBar | null)[] | null {
+): readonly { readonly instanceId: InstanceId; readonly bar: AttackBar | null }[] | null {
   if (readsBindings(choice.query)) return null;
   const { attackableBy, ...open } = choice.query;
   const rest = effects.slice(effects.indexOf(choice) + 1);
@@ -1499,14 +1505,45 @@ function choiceAttackBars(
   const candidates = selectTargets(state, open, { ...context, choosingAttackTarget: true }).filter((id) =>
     isAttackTarget(state, id, deps),
   );
-  return candidates.map(
-    (id) =>
+  return candidates.map((id) => ({
+    instanceId: id,
+    bar:
       attackers
         .map((attacker) =>
           attackBarOf(state, attacker!, id, deps, context.attackIgnoresGuard === true, context.attackGuardFrom),
         )
         .find((bar) => bar !== null) ?? null,
-  );
+  }));
+}
+
+/**
+ * What an ability's target choices would offer now, and the enemies an attack's choice leaves out for a bar: each
+ * `chooseTarget` the ability lists that does not wait on its own bindings (`playTargets`).
+ */
+export function openingTargetsOf(
+  state: GameState,
+  deps: EngineDeps,
+  definition: AbilityDefinition,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+): {
+  readonly targets: readonly InstanceId[];
+  readonly barred: readonly { readonly instanceId: InstanceId; readonly bar: AttackBar }[];
+} {
+  const context = abilityContext(state, deps, definition, sourceId, playerId, null);
+  const costs = definition.costEffects ?? 0;
+  const leading = costs > 0 ? inlineSentences(definition.effects.slice(0, costs)).length : 0;
+  const effects = inlineSentences(definition.effects).slice(leading);
+  const targets: InstanceId[] = [];
+  const barred: { readonly instanceId: InstanceId; readonly bar: AttackBar }[] = [];
+  for (const [at, effect] of effects.entries()) {
+    if (effect.kind !== "chooseTarget" || readsBindings(effect.query)) continue;
+    targets.push(...choiceCandidates(state, deps, effect, effects.slice(at + 1), context, true));
+    if (!context.attackLabeled) continue;
+    for (const { instanceId, bar } of choiceAttackBars(state, deps, context, effects, effect) ?? [])
+      if (bar) barred.push({ instanceId, bar });
+  }
+  return { targets: [...new Set(targets)], barred };
 }
 
 /**
