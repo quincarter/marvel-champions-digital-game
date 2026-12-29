@@ -912,6 +912,8 @@ export class BoardScene extends Phaser.Scene {
   #askShown: "table" | "box" | null = null;
   /** The yellow box up beside the asking card (`scenes/choice.ts`): its decision, that card and where the box lies. */
   #boxAsk: BoxAsk | null = null;
+  /** The decision whose asking card the table has scrolled to, until it is answered. */
+  #boxRevealed: string | null = null;
   /** A hand held large for a decision: its row's scroll, the lift that brings it up, and the pose still to play. */
   readonly #liftScroll = new HandScroll(() => this.#draw());
   #lift: { readonly key: string; readonly at: number; readonly from: ReadonlyMap<InstanceId, Rect> } | null = null;
@@ -1189,6 +1191,7 @@ export class BoardScene extends Phaser.Scene {
     this.#villainMotionOwed = false;
     // A slide cut off by the scene stopping leaves no half-taken room behind.
     this.#dockSlide = null;
+    this.#boxRevealed = null;
     this.#boxAsk = null;
     this.#askShown = null;
     holdGameArt(this);
@@ -3301,6 +3304,7 @@ export class BoardScene extends Phaser.Scene {
     this.#tableTargets = null;
     const askWasShown = this.#askShown === "table";
     if (this.#boxAsk && !this.#asksStill(this.#boxAsk.key)) this.#boxAsk = null;
+    if (this.#boxRevealed !== null && !this.#asksStill(this.#boxRevealed)) this.#boxRevealed = null;
     this.#askShown = this.#boxAsk ? "box" : null;
     if (this.#tableAsk && !this.#asksStill(this.#tableAsk.key)) this.#tableAsk = null;
     this.#pressAnswers.clear();
@@ -4492,9 +4496,12 @@ export class BoardScene extends Phaser.Scene {
     if (JSON.stringify(before) === JSON.stringify(ask)) return;
     if (!this.sys.isActive()) return;
     this.#draw();
-    // On a table that scrolls (large cards) the asking card comes into view as its question does.
+    // On a table that scrolls (large cards) the asking card comes into view as its question does: once, so a box that
+    // was hidden for a moment does not take back a scroll of the player's.
+    if (!ask || ask.key === this.#boxRevealed) return;
+    this.#boxRevealed = ask.key;
     const layout = this.#layout;
-    const source = before ? null : ask?.source;
+    const { source } = ask;
     const rect = source ? this.#cardRect(source) : undefined;
     if (layout && source && rect && this.#outOfWindow(source))
       this.#scrollTableTo(revealScroll(layout.scrollY, rect, layout.tableWindow, layout.maxScroll));

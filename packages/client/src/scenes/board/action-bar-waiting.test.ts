@@ -17,9 +17,8 @@ vi.mock("./basic-button.js", () => ({
   drawBasicButton: () => {},
   drawWhyLine: () => null,
 }));
-vi.mock("../../session.js", () => ({
-  appSession: () => ({ store: { state: { offTurnSeat: null, peekSeat: null } } }),
-}));
+const seats: { offTurnSeat: string | null; peekSeat: string | null } = { offTurnSeat: null, peekSeat: null };
+vi.mock("../../session.js", () => ({ appSession: () => ({ store: { state: seats } }) }));
 
 const { drawActionBar } = await import("./action-bar.js");
 
@@ -55,6 +54,13 @@ describe("End turn while a played card's target is picked", () => {
     const { buttons, stops } = drawn({ kind: "targeting", promptBox: { x: -300, y: 0, width: 300, height: 60 } });
     expect(buttons).toMatchObject([{ label: "End turn", enabled: false }]);
     expect(stops).toEqual([]);
+  });
+
+  it("is not there for a card played off turn, nor is that seat's Back, which would strand the pick", () => {
+    seats.offTurnSeat = "p2";
+    const { buttons } = drawn({ kind: "targeting", promptBox: { x: -300, y: 0, width: 300, height: 60 } });
+    seats.offTurnSeat = null;
+    expect(buttons).toEqual([]);
   });
 
   it("is not drawn under a box that covers it", () => {

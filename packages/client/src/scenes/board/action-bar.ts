@@ -161,7 +161,9 @@ export function drawActionBar(
     return;
   }
 
-  if (boxed) return;
+  // Beside the box the bar holds End turn alone, so a seat with none to end gets nothing there: the box has its way out.
+  const { offTurnSeat, peekSeat } = appSession().store.state;
+  if (boxed || (aside && (ctx.actionsHeld || offTurnSeat !== null || peekSeat !== null || model.meOut))) return;
 
   // The villain phase is still replaying: the engine is already past it, so End turn and Undo would act on a game the
   // table is not yet showing. They come back when the phase closes. A teammate's side being looked at says so instead
