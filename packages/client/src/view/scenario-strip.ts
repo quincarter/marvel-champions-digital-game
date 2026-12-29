@@ -5,6 +5,7 @@
  */
 
 import { CARD_ASPECT, type Rect } from "./layout.js";
+import { SCHEME_CARD_ASPECT } from "./scheme-list-layout.js";
 
 export type StripKind = "pile" | "card" | "character" | "scheme" | "setAside" | "evidence" | "reference" | "empty";
 
@@ -29,8 +30,12 @@ const ASPECT: Readonly<Record<StripKind, number>> = {
 /** A character is its whole card from this height; lower, that says nothing, and it is a wide tile of its picture. */
 const WHOLE_CHARACTER = 120;
 const CHARACTER_TILE = 1.35;
-const aspectOf = (kind: StripKind, height: number): number =>
-  kind === "character" && height < WHOLE_CHARACTER ? CHARACTER_TILE : ASPECT[kind];
+/** A scheme is its whole card from this height, its words large enough to miss where the picture is cut. */
+const WHOLE_SCHEME = 160;
+const aspectOf = (kind: StripKind, height: number): number => {
+  if (kind === "character" && height < WHOLE_CHARACTER) return CHARACTER_TILE;
+  return kind === "scheme" && height >= WHOLE_SCHEME ? 1 / SCHEME_CARD_ASPECT : ASPECT[kind];
+};
 
 const GAP = 8;
 const GROUP_GAP = 18;
@@ -41,6 +46,10 @@ export const STRIP_ENTRY_FLOOR = 40;
 export const STRIP_ENTRY_MIN_WIDTH = 56;
 /** The height with piles only, and with area cards, which have numbers to read. */
 const HEIGHT = { piles: { min: 80, max: 112 }, cards: { min: 104, max: 144 } } as const;
+/** The tallest an area's cards get on an ultrawide table (`isWideTable`): still smaller than the main scheme beside them. */
+const WIDE_CARDS = 320;
+const tallestOf = (kind: keyof typeof HEIGHT, wide: boolean): number =>
+  wide && kind === "cards" ? WIDE_CARDS : HEIGHT[kind].max;
 export const STRIP_SPACE = 8;
 /** The width the schemes keep when the strip takes a column beside them: a main scheme still near its drawn size. */
 const SCHEMES_KEEP_WIDTH = 360;
@@ -119,20 +128,18 @@ export function placeStrip(
   headed: ReadonlySet<number> = new Set(),
   chips: number = entries.length,
   inner: "left" | "right" = "right",
+  wide = false,
 ): StripPlace {
   const kind = hasCards(entries) ? "cards" : "piles";
   const bottom = zone.y + zone.height;
   const slotIn = (rect: Rect): number =>
-    Math.min(...stripLayout(rect, entries, headed).slots.map((slot) => slot.height));
+    Math.min(...stripLayout(rect, entries, headed, wide).slots.map((slot) => slot.height));
   const piled = entries.some((entry) => entry.kind === "pile" || entry.kind === "evidence");
   const tallEnough = (slot: number): boolean =>
     slot >= WORTH[kind] - (headed.size > 0 ? STRIP_HEADING : 0) && (!piled || slot >= STRIP_PILE_FLOOR);
   const spare = Math.floor(bottom - used.bottom - STRIP_SPACE);
-  const under: Rect = {
-    ...zone,
-    y: bottom - Math.min(spare, HEIGHT[kind].max),
-    height: Math.min(spare, HEIGHT[kind].max),
-  };
+  const height = Math.min(spare, tallestOf(kind, wide));
+  const under: Rect = { ...zone, y: bottom - height, height };
   const after = Math.ceil(used.right + GROUP_GAP);
   const sides: readonly Rect[] = [
     { x: after, y: zone.y, width: zone.x + zone.width - after, height: zone.height },
@@ -165,9 +172,9 @@ export function placeStrip(
       beside: false,
     };
   }
-  const { height } = foldRows(zone.width, chips);
-  const strip: Rect = { ...zone, y: bottom - height, height };
-  const taken = spare >= height ? 0 : height + FOLD_GAP;
+  const row = foldRows(zone.width, chips).height;
+  const strip: Rect = { ...zone, y: bottom - row, height: row };
+  const taken = spare >= row ? 0 : row + FOLD_GAP;
   return { schemes: { ...zone, height: zone.height - taken }, strip, folded: true, beside: false };
 }
 
@@ -213,10 +220,11 @@ export function stripLayout(
   rect: Rect,
   entries: readonly StripEntry[],
   headed: ReadonlySet<number> = new Set(),
+  wide = false,
 ): StripLayout {
   const head = headed.size > 0 ? STRIP_HEADING : 0;
   const room = Math.max(1, rect.height - head);
-  const cap = HEIGHT[hasCards(entries) ? "cards" : "piles"].max;
+  const cap = tallestOf(hasCards(entries) ? "cards" : "piles", wide);
   let height = Math.floor(Math.min(room, cap));
   let placed = rowsFor(rect, entries, height);
   const fits = (): boolean => {

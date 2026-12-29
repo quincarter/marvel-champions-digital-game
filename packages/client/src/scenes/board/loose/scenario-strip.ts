@@ -119,10 +119,15 @@ const hoverPicture = (ctx: BoardDrawContext, key: string, rect: Rect, caption: s
   ctx.frame.facedownHovers.push({ key: `strip:${key}`, rect, caption, art });
 };
 
-export function drawScenarioStrip(ctx: BoardDrawContext, rect: Rect, strip: StripItems, folded = false): void {
+export function drawScenarioStrip(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  strip: StripItems,
+  { folded = false, wide = false }: { readonly folded?: boolean; readonly wide?: boolean } = {},
+): void {
   const { scene } = ctx;
   if (folded) return drawFolded(ctx, rect, strip);
-  const layout = stripLayout(rect, strip.entries, new Set(strip.headings.keys()));
+  const layout = stripLayout(rect, strip.entries, new Set(strip.headings.keys()), wide);
   ctx.frame.taken.push(...layout.slots);
   for (const [group, at] of layout.headings) {
     const plate = scene.add.graphics().fillStyle(surface.ink.hex, 0.8);

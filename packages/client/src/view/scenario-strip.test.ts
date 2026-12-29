@@ -104,6 +104,23 @@ describe("the scenario strip", () => {
     expect(whole!.width).toBeLessThan(whole!.height);
   });
 
+  it("lets a mission's cards grow into the room beside the schemes of an ultrawide table, but not piles alone", () => {
+    const zone: Rect = { x: 40, y: 68, width: 1480, height: 510 };
+    const used = { left: 40, right: 600, bottom: 480 };
+    const slotsOf = (there: ReturnType<typeof entries>, wide: boolean) => {
+      const { strip } = placeStrip(zone, used, there, new Set([0]), 1, "right", wide);
+      const { slots } = stripLayout(strip, there, new Set([0]), wide);
+      for (const slot of slots) expect(inside(strip, slot)).toBe(true);
+      return slots;
+    };
+    const mission = entries("scheme", "character");
+    const [usual, wide] = [slotsOf(mission, false), slotsOf(mission, true)];
+    expect(wide[0]!.width).toBeGreaterThan(usual[0]!.width * 2);
+    expect(wide[0]!.width).toBeLessThan(used.right - used.left);
+    const piles = entries("pile", "pile");
+    expect(slotsOf(piles, true)).toEqual(slotsOf(piles, false));
+  });
+
   it("draws no pile too narrow for its words", () => {
     const { slots } = stripLayout({ x: 40, y: 312, width: 576, height: 62 }, entries("pile", "pile"));
     for (const slot of slots) expect(slot.width).toBeGreaterThanOrEqual(STRIP_ENTRY_MIN_WIDTH);

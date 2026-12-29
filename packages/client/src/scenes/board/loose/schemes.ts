@@ -395,6 +395,7 @@ function drawSchemeArea(
   options: { readonly across?: boolean },
 ): void {
   const across = options.across === true;
+  const wide = isWideTable(ctx.scene.scale.gameSize);
   const input = (model: BoardModel, strip: StripItems | undefined) => {
     const mains = 1 + model.extraMainSchemes.length;
     const sides = model.sideSchemes.length;
@@ -414,12 +415,12 @@ function drawSchemeArea(
     if (chips) return { schemes: rest, strip: chips, folded: true, beside: false };
     const used = groupsSchemes(ctx, rest, at, across) ? extentOf([rest]) : schemesExtent(ctx, rest, at, across);
     const inner = schemesInnerSide(ctx.standardZones, rest, ctx.scene.scale.gameSize.width);
-    return placeStrip(rest, used, strip.entries, new Set(strip.headings.keys()), foldedChips(strip), inner);
+    return placeStrip(rest, used, strip.entries, new Set(strip.headings.keys()), foldedChips(strip), inner, wide);
   });
   const { rest } = takeBesideSchemes(ctx, rect, model, input(model, laid?.strip));
   if (!laid) return drawSchemesIn(ctx, rest, model, options);
   drawSchemesIn(ctx, laid.place.schemes, model, { ...options, besideStrip: laid.place.beside });
-  drawScenarioStrip(ctx, laid.place.strip, laid.strip, laid.place.folded);
+  drawScenarioStrip(ctx, laid.place.strip, laid.strip, { folded: laid.place.folded, wide });
 }
 function drawSchemesIn(
   ctx: BoardDrawContext,

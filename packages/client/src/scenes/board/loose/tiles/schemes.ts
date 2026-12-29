@@ -49,7 +49,7 @@ function drawSchemeArea(
   // Where tiles beside a row leave the main scheme too narrow, the side schemes make room by stacking.
   const squeezed = across && rest.width < rect.width;
   drawTiles(ctx, laid?.place.schemes ?? rest, model, across, sideRow, squeezed);
-  if (laid) drawScenarioStrip(ctx, laid.place.strip, laid.strip, laid.place.folded);
+  if (laid) drawScenarioStrip(ctx, laid.place.strip, laid.strip, { folded: laid.place.folded });
 }
 /**
  * The side schemes as a group (`../card-group.ts`) beside or under the main scheme: a stack once they do not all stand
