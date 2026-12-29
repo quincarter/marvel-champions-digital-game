@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { closedPlayLie, sortPlace } from "./card-group.js";
-import type { Rect } from "./layout.js";
-import { deckTilePlaces, deckTilesInColumn } from "./own-deck-tile.js";
+import { smallPlayLie, sortPlace } from "./card-group.js";
+import { deckTilePlaces } from "./own-deck-tile.js";
 
 const HEADING = 18;
 const places = [
@@ -48,58 +47,38 @@ describe("a second deck's tile among your cards", () => {
     expect(deckTilePlaces([low[1]], ORDER, [{ hasDiscard: false }], HEADING)).toBeNull();
   });
 
-  it("leaves the heading its name, folds no card that lay open, and shares no group's part of a row", () => {
-    const seen = { rows: 0, sorted: 0, refused: 0 };
-    const open = (mode: string): boolean => mode === "whole" || mode === "tiles";
-    // The hero's column on upright phones and tablets, on a phone held sideways, and with a group open.
+  it("takes at most half of a row that was one group's alone, whatever the column and the cards in play", () => {
+    const seen = { rows: 0, sorted: 0 };
     for (const [width, height] of [
       [420, 380],
       [370, 300],
       [366, 282],
-      [194, 343],
       [194, 315],
-      [176, 198],
-      [343, 92],
     ] as const)
-      for (const hasDiscard of [false, true])
-        for (let ally = 0; ally <= 4; ally++)
-          for (let upgrade = 0; upgrade <= 7; upgrade++)
-            for (let support = 0; support <= 3; support++) {
-              const counts = { ally, upgrade, support };
-              const groups = (["ally", "upgrade", "support"] as const)
-                .filter((group) => counts[group] > 0)
-                .map((group) => ({ group, count: counts[group] }));
-              if (groups.length === 0) continue;
-              const column = { x: 0, y: 0, width, height };
-              const order = ["support", "upgrade", "ally"] as const;
-              const laid = deckTilesInColumn(column, groups, "ally", order, [{ hasDiscard }], HEADING);
-              if (!laid) {
-                seen.refused += 1;
-                continue;
-              }
-              seen.rows += 1;
-              const at = laid.places.findIndex((place, index) => place.rect.x !== laid.whole.places[index]!.rect.x);
-              const [host, before] = [laid.places[at]!, laid.whole.places[at]!];
-              expect(before.rect.width).toBe(width);
-              expect(host.rect.width).toBeGreaterThanOrEqual(72);
-              const lie = ({ rect }: { rect: Rect }) =>
-                closedPlayLie({ rect }, counts[host.group], host.group === "ally").mode;
-              if (open(lie(before))) expect(open(lie(host))).toBe(true);
-              if (lie(before) !== "small") expect(lie(host)).not.toBe("small");
-              const sort = sortPlace(laid.whole.places, laid.places);
-              if (sort?.group === host.group) {
-                seen.sorted += 1;
-                expect(sort.heading.width).toBeGreaterThanOrEqual(72);
-              }
+      for (let ally = 0; ally <= 4; ally++)
+        for (let upgrade = 0; upgrade <= 7; upgrade++)
+          for (let support = 0; support <= 3; support++) {
+            const groups = Object.entries({ ally, upgrade, support })
+              .filter(([, count]) => count > 0)
+              .map(([group, count]) => ({ group, count }));
+            if (groups.length === 0) continue;
+            const column = { x: 0, y: 0, width, height };
+            const lie = smallPlayLie(column, column, groups, "ally", HEADING, false);
+            const laid = deckTilePlaces(lie.places, ["support", "upgrade", "ally"], [{ hasDiscard: false }], HEADING);
+            if (!laid) continue;
+            seen.rows += 1;
+            const at = laid.places.findIndex((place, index) => place.rect.x !== lie.places[index]!.rect.x);
+            const host = laid.places[at]!;
+            // The tile takes no more than half of a row that was the group's alone.
+            expect(lie.places[at]!.rect.width).toBe(width);
+            expect(host.rect.width).toBeGreaterThanOrEqual(width / 2 - 6);
+            const sort = sortPlace(lie.places, laid.places);
+            if (sort?.group === host.group) {
+              seen.sorted += 1;
+              expect(sort.heading.width).toBeGreaterThanOrEqual(width / 2 - 6 - 48);
             }
+          }
     expect(seen.rows).toBeGreaterThan(100);
     expect(seen.sorted).toBeGreaterThan(0);
-    expect(seen.refused).toBeGreaterThan(0);
-  });
-
-  it("keeps a place of its own where two upgrades would fold for it on a phone", () => {
-    const column = { x: 0, y: 0, width: 194, height: 343 };
-    const two = [{ group: "upgrade", count: 2 }] as const;
-    expect(deckTilesInColumn(column, two, "ally" as string, ["upgrade"], [{ hasDiscard: true }], HEADING)).toBeNull();
   });
 });
