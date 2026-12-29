@@ -1621,7 +1621,9 @@ export class BoardMotion {
 
   /** On a table of loose cards, a card on its way into play is seen once: in the air, then in its place. */
   #keepPlaceEmpty(live: BoardFrame, instanceId: InstanceId, remainingMs: number): void {
-    const drawn = (live.inPlay.get(instanceId) ?? []) as readonly (Phaser.GameObjects.GameObject & {
+    // In a fanned hand it is what the card's box holds that waits: the box itself is the fan's to move and to stop.
+    const inHand = live.handBoxes?.get(instanceId)?.list ?? [];
+    const drawn = [...(live.inPlay.get(instanceId) ?? []), ...inHand] as readonly (Phaser.GameObjects.GameObject & {
       visible?: boolean;
       setVisible?: (visible: boolean) => unknown;
     })[];
@@ -1673,7 +1675,9 @@ export class BoardMotion {
         key = art.request(scene, gone ? (travel.spare ?? travel.picture) : travel.picture);
         if (!key) continue;
         const size = (rect: Rect): Rect => cardSized(rect, this.#cardHeight || rect.height);
-        travel = { ...travel, from: size(travel.from), to: size(travel.to) };
+        // Into the hand held large it lands at the size the card will lie there.
+        const large = live.heldArriving?.has(travel.instanceId) === true;
+        travel = { ...travel, from: size(travel.from), to: large ? travel.to : size(travel.to) };
       }
       // Into a fanned hand, the ghost turns as it flies, to land as the card will lie.
       const tilt = travel.draw ? (live.handTurns.get(travel.instanceId)?.angle ?? 0) : 0;

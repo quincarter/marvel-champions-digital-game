@@ -60,6 +60,85 @@ describe.each(SIZES)("the hand held large at %ix%i", (width, height) => {
   });
 });
 
+test.each(SIZES)("a card's own question keeps its picture, words and answers apart at %ix%i", (width, height) => {
+  const viewport = { x: 0, y: 0, width, height };
+  // A full table gives a phone held sideways less height than the taller panel asks for.
+  for (const inSight of [[], [{ x: 0, y: 0, width: width / 2, height: height * 0.76 }]]) {
+    const { panel, cards } = heldHand({ viewport, hero: null, piles: null, count: 6, inSight, roomy: true });
+    for (const card of cards) expect(rectsOverlap(card, panel)).toBe(false);
+    const at = heldButtons(panel, viewport, { decline: true, back: true, source: true });
+    const parts = [at.source!, at.title, at.words, at.confirm, at.decline!, at.back!];
+    for (const [i, part] of parts.entries()) {
+      expect(inside(part, panel)).toBe(true);
+      for (const other of parts.slice(i + 1)) expect(rectsOverlap(part, other)).toBe(false);
+    }
+  }
+});
+
+test.each([
+  [667, 375],
+  [860, 360],
+])("the asking card's picture stays large enough to see on every panel height at %ix%i", (width, height) => {
+  const viewport = { x: 0, y: 0, width, height };
+  const heights = new Set<number>();
+  // What stands over the panel sets its height, from the least a phone gives it to the most.
+  for (let foot = 0; foot <= height; foot++) {
+    const inSight = [{ x: 0, y: 0, width: width / 2, height: foot }];
+    const { panel } = heldHand({ viewport, hero: null, piles: null, count: 6, inSight, roomy: true });
+    heights.add(panel.height);
+    const at = heldButtons(panel, viewport, { decline: true, back: true, source: true });
+    expect(at.source!.width, `panel ${panel.height}`).toBeGreaterThanOrEqual(25);
+    expect(at.source!.height, `panel ${panel.height}`).toBeGreaterThanOrEqual(panel.height >= 111 ? 53 : 35);
+    for (const part of [at.title, at.words]) expect(rectsOverlap(part, at.source!)).toBe(false);
+    for (const part of [at.title, at.words, at.source!]) expect(rectsOverlap(part, at.back!)).toBe(false);
+    for (const part of [at.words, at.source!]) expect(rectsOverlap(part, at.confirm)).toBe(false);
+  }
+  expect(Math.max(...heights) - Math.min(...heights), "the sweep reaches both ends").toBeGreaterThan(60);
+});
+
+test("a card's question keeps two lines of title on the shortest panel of a phone held sideways", () => {
+  const viewport = { x: 0, y: 0, width: 667, height: 375 };
+  const inSight = [{ x: 0, y: 0, width: 333, height: 288 }];
+  const { panel } = heldHand({ viewport, hero: null, piles: null, count: 6, inSight, roomy: true });
+  expect(panel.height, "no taller than a full press area for the way back and for the answers").toBe(88);
+  for (const back of [false, true]) {
+    const at = heldButtons(panel, viewport, { decline: true, back, source: true });
+    expect([at.titleLines, at.title.height]).toEqual([2, 30]);
+    expect(rectsOverlap(at.title, at.words)).toBe(false);
+    expect(rectsOverlap(at.words, at.confirm)).toBe(false);
+    expect(at.confirm.height).toBeGreaterThanOrEqual(32);
+    expect(at.press.confirm.height).toBe(44);
+  }
+  // A discard's panel, with no asking card, is as it was.
+  expect(heldButtons(panel, viewport, { decline: true, back: true }).titleLines).toBe(1);
+});
+
+test.each(SIZES)("every button has a full press area of its own at %ix%i", (width, height) => {
+  const viewport = { x: 0, y: 0, width, height };
+  // A full table, and an end-of-turn discard: no asking card and no way back.
+  for (const roomy of [true, false]) {
+    for (const inSight of [[], [{ x: 0, y: 0, width: width / 2, height: height * 0.76 }]]) {
+      // The way back and the asking card's picture each come with and without the other.
+      for (const [back, peek] of [false, true].flatMap((b) => [false, true].map((p) => [b, p] as const))) {
+        const { panel } = heldHand({ viewport, hero: null, piles: null, count: 6, inSight, roomy, back });
+        const at = heldButtons(panel, viewport, { decline: true, back, source: roomy, peek });
+        const areas = [at.press.confirm, at.press.decline, at.press.back, at.press.peek].filter((a) => a !== null);
+        const drawn = [at.confirm, at.decline, at.back, at.peek].filter((a) => a !== null);
+        expect(areas).toHaveLength(drawn.length);
+        for (const [i, area] of areas.entries()) {
+          expect(Math.min(area.width, area.height), `panel ${panel.height}`).toBeGreaterThanOrEqual(44);
+          expect(inside(area, panel)).toBe(true);
+          expect(inside(drawn[i]!, area)).toBe(true);
+          for (const other of areas.slice(i + 1)) expect(rectsOverlap(area, other)).toBe(false);
+          if (at.source) expect(rectsOverlap(area, at.source)).toBe(false);
+        }
+        for (const [i, button] of drawn.entries())
+          for (const other of drawn.slice(i + 1)) expect(rectsOverlap(button, other)).toBe(false);
+      }
+    }
+  }
+});
+
 test("the hero's and the villain's sides stay clear while every card fits between them", () => {
   const viewport = { x: 0, y: 0, width: 1440, height: 900 };
   const sides = {
@@ -87,4 +166,21 @@ test.each([
     const held = heldHand({ viewport, hero: null, piles: null, count, inSight: [minions] });
     for (const rect of [...held.cards, held.panel]) expect(rectsOverlap(rect, minions), `${count} cards`).toBe(false);
   }
+});
+
+test.each([
+  [1024, 768],
+  [768, 1024],
+  [1440, 900],
+])("a card's question on the large panel leaves two lines for the card's text at %ix%i", (width, height) => {
+  const viewport = { x: 0, y: 0, width, height };
+  const { panel } = heldHand({ viewport, hero: null, piles: null, count: 6, inSight: [], roomy: true });
+  const at = heldButtons(panel, viewport, { decline: true, back: true, source: true, peek: true });
+  const bare = heldButtons(panel, viewport, { decline: true, back: true, peek: true });
+  // Under one line of the count (17px of 12px type), two more of 16px, over the drawn buttons.
+  expect(at.confirm.y - 2 - (at.words.y + 17 + 1)).toBeGreaterThanOrEqual(31);
+  // The buttons and the card's picture are where and as large as they were.
+  expect(at.confirm.y).toBe(bare.confirm.y);
+  expect(at.confirm.height).toBe(bare.confirm.height);
+  expect(at.source!.y).toBe(bare.title.y);
 });
