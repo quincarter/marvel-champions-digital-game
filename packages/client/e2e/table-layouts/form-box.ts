@@ -164,7 +164,7 @@ interface ChoiceHook {
   };
 }
 /** Where each energy form is in the box, by its card. */
-const energyForms = (page: Page): Promise<Record<string, Rect>> =>
+export const energyForms = (page: Page): Promise<Record<string, Rect>> =>
   waitFor(async () => {
     const cards = await gameFacts<[string, string][]>(
       page,
@@ -187,7 +187,7 @@ const energyForm = (page: Page) =>
     "(s) => Object.values(s.game.instances).find((i) => ['21002', '21003', '21004'].includes(i.cardId) && !i.facedownAs)?.cardId ?? null",
   );
 /** A question answers no press for its first moment (`INLINE_ARM_MS`). */
-const armed = async (page: Page) => {
+export const armed = async (page: Page) => {
   await settle(page);
   await page.waitForTimeout(600);
 };
