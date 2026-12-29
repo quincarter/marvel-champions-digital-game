@@ -1,5 +1,16 @@
 import { describe, expect, test, vi } from "vitest";
-import { applyCommands, preview, type Command, type GameState, type OutcomePreview, type PlayerId } from "@mc/engine";
+import {
+  applyCommands,
+  playPayment,
+  preview,
+  type Command,
+  type GameState,
+  type OutcomePreview,
+  type InstanceId,
+  type PlayPayment,
+  type PlayPaymentQuestion,
+  type PlayerId,
+} from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { headerOf } from "../live/live-publisher.js";
 import { SeatCore } from "../live/seat-core.js";
@@ -15,7 +26,7 @@ import { EngineSessionCore } from "./session-core.js";
 // Watched, not replaced: the secrecy tests read the state each probe was run on.
 vi.mock("@mc/engine", async (importOriginal) => {
   const engine = await importOriginal<typeof import("@mc/engine")>();
-  return { ...engine, preview: vi.fn(engine.preview) };
+  return { ...engine, preview: vi.fn(engine.preview), playPayment: vi.fn(engine.playPayment) };
 });
 
 const ANSWER: OutcomePreview = { stop: { kind: "complete" }, events: [], counters: [], outcome: null };
@@ -76,6 +87,26 @@ describe("the preview service", () => {
     expect(asked[1]).toMatchObject({ version: 2 });
   });
 
+  test("what a play may be paid with is asked once for the state and card, in the same queue", async () => {
+    const asked: { version: number; answer: (read: PlayPayment) => void }[] = [];
+    const host = {
+      playPayment: (_question: PlayPaymentQuestion, version: number) =>
+        new Promise<PlayPayment>((answer) => asked.push({ version, answer })),
+    } as unknown as EngineHost;
+    const state = {} as GameState;
+    const service = new PreviewService(() => ({ host, state, version: 4 }));
+    const question = { playerId: "p1" as PlayerId, cardInstanceId: "c1" as InstanceId };
+    const read: PlayPayment = { sources: [], amountDependsOnPayment: false };
+    expect(service.askPayment(state, question, POOL_DEPS)).toBeNull();
+    expect(service.askPayment(state, question, POOL_DEPS)).toBeNull();
+    expect(asked.map((each) => each.version)).toEqual([4]);
+    asked[0]!.answer(read);
+    await settled();
+    expect(service.askPayment(state, question, POOL_DEPS)).toEqual(read);
+    expect(service.askPayment({} as GameState, question, POOL_DEPS)).toBeNull();
+    expect(asked).toHaveLength(1);
+  });
+
   test("a question the host cannot answer, or fails on, is unavailable: said at once and not asked again", async () => {
     const { asked, ask, told } = fake();
     ask(1);
@@ -89,6 +120,28 @@ describe("the preview service", () => {
     expect(told()).toBe(2);
     expect([ask(1), ask(2)]).toEqual([PREVIEW_UNAVAILABLE, PREVIEW_UNAVAILABLE]);
     expect(asked).toHaveLength(2);
+  });
+
+  test("the targets answered ahead go to the host with the command, and each is its own question", async () => {
+    const answered: unknown[] = [];
+    const host = {
+      preview: (_command: Command, version: number, answers: unknown) => {
+        answered.push([version, answers]);
+        return Promise.resolve(ANSWER);
+      },
+    } as unknown as EngineHost;
+    const table = { host, state: {} as GameState | null, version: 4 };
+    const service = new PreviewService(() => table);
+    const at = (target: string) => service.ask(table.state!, command(1), POOL_DEPS, [[target as never]]);
+    expect([at("a"), at("b"), service.ask(table.state!, command(1), POOL_DEPS)]).toEqual([null, null, null]);
+    await settled();
+    await settled();
+    expect(answered).toEqual([
+      [4, [["a"]]],
+      [4, [["b"]]],
+      [4, undefined],
+    ]);
+    expect(at("a")).toEqual(ANSWER);
   });
 
   test("released, it forgets the state and its answers", async () => {
@@ -142,6 +195,12 @@ describe("a preview worked out by a host", () => {
     expect(answer).toEqual(preview(update.state, asked, POOL_DEPS));
     expect(answer!.stop.kind).toBe("hiddenInformation");
     expect(await host.preview(asked, update.version + 1)).toBeNull();
+    expect(await host.preview(asked, update.version + 1, [[]])).toBeNull();
+
+    const player = update.state.players[0]!;
+    const question = { playerId: player.playerId, cardInstanceId: player.hand[0]! };
+    expect(await host.playPayment(question, update.version)).toEqual(playPayment(update.state, POOL_DEPS, question));
+    expect(await host.playPayment(question, update.version + 1)).toBeNull();
   });
 });
 
@@ -208,8 +267,9 @@ describe.each(SECRETS)("what a host previews on, with $name", ({ config, held, s
   test("the worker's session probes the sealed state", async () => {
     const { core, version, full } = await authority();
     vi.mocked(preview).mockClear();
-    expect(core.preview(keep(full), version)).not.toBeNull();
+    expect(core.preview(keep(full), version, [])).not.toBeNull();
     expect(preview).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(preview).mock.lastCall![3]).toEqual([]);
     expectSealed(full);
   }, 120_000);
 
@@ -222,11 +282,20 @@ describe.each(SECRETS)("what a host previews on, with $name", ({ config, held, s
       "open",
     );
     vi.mocked(preview).mockClear();
-    const answer = seat.preview(keep(full), snapshot.version);
+    const answer = seat.preview(keep(full), snapshot.version, []);
     expect(preview).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(preview).mock.lastCall![3]).toEqual([]);
     expectSealed(full);
     // And it is what the guest's own table would have said.
     expect(answer).toEqual(preview({ ...snapshot.state, cardPool } as GameState, keep(full), POOL_DEPS));
     expect(seat.preview(keep(full), snapshot.version + 1)).toBeNull();
+
+    // What a play is paid with is read on the same state.
+    const player = snapshot.state.players[0]!;
+    const question = { playerId: player.playerId, cardInstanceId: player.hand[0]! };
+    vi.mocked(playPayment).mockClear();
+    expect(seat.playPayment(question, snapshot.version)).not.toBeNull();
+    expect(vi.mocked(playPayment).mock.lastCall![0]).not.toHaveProperty("hiddenPiles");
+    expect(seat.playPayment(question, snapshot.version + 1)).toBeNull();
   }, 120_000);
 });

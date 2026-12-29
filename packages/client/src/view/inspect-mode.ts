@@ -17,14 +17,6 @@ export function inspectModeOf(viewport: { readonly width: number; readonly heigh
   return formFactorFor(viewport.width, viewport.height) === "phone" ? "sheet" : "panels";
 }
 
-/**
- * The desktop picture box's height as a fraction of the panel width: a near-square band instead of D08's 250/400, so a
- * portrait scan drawn `contain` inside it comes out about 60% wider. Tablets keep D08's band: they have the width for the
- * pair but not the height for a taller card, and the text under the art would be what gave way.
- */
-export const DESKTOP_ART_ASPECT = 1.0;
-/** D08's own 250px art band at its own 400px panel width. */
-export const PANEL_ART_ASPECT = 250 / 400;
 /** P14's own 116x164 thumbnail. */
 export const SHEET_THUMB = { width: 116, height: 164 } as const;
 
@@ -38,12 +30,11 @@ const isLandscape = (scan: ScanSize | null): scan is ScanSize =>
   scan !== null && scan.width > 0 && scan.height > 0 && scan.width > scan.height;
 
 /**
- * The card panel's picture box. A landscape scan (a main scheme, a villain stage) gets a band as tall as the card, not
- * the portrait-friendly desktop band; otherwise a desktop gets the taller band and a tablet D08's.
+ * The card panel's picture box: a landscape scan (a main scheme, a villain stage) gets a band as tall as the card. An
+ * upright one takes whatever height the words leave on every screen, so its box is only said to be no wider than tall.
  */
-export function panelArtAspect(scan: ScanSize | null, desktop: boolean): number {
-  if (isLandscape(scan)) return scan.height / scan.width;
-  return desktop ? DESKTOP_ART_ASPECT : PANEL_ART_ASPECT;
+export function panelArtAspect(scan: ScanSize | null): number {
+  return isLandscape(scan) ? scan.height / scan.width : 1;
 }
 
 /**
