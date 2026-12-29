@@ -312,16 +312,19 @@ export function villainPhaseFocusOrder(
   recap: boolean = false,
   /** The docked recap's EXPAND (full-screen recap), after the toggle and FULL LOG. */
   expand: boolean = false,
+  /** The recap list's lines, last: the arrows go down into them from the footer. */
+  recapLines: readonly string[] = [],
 ): readonly string[] {
   return [
     ...(finished ? ["continue"] : []),
     // Watch again, beside it on a table of loose cards.
     ...(finished && recap ? ["watch-again"] : []),
     // The held-open recap's own controls (`view/villain-recap-layout.ts`): the auto-advance toggle and FULL LOG.
-    ...(finished && recap ? ["toggle", "full-log", ...(expand ? ["expand"] : [])] : []),
+    ...(finished && recap ? ["toggle", "full-log", ...(expand ? ["expand"] : []), "recap-view"] : []),
     ...interruptOptionIds.map((id) => `interrupt:${id}`),
     ...(interruptOptionIds.length > 0 ? ["resolve"] : []),
     "skip",
+    ...recapLines,
     ...(guideStrip ? [...(guideStrip.hasPrimary ? ["guide-primary"] : []), "guide-skip", "guide-stop"] : []),
   ];
 }
