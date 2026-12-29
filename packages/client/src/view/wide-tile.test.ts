@@ -58,6 +58,16 @@ describe("what a wide tile says", () => {
     expect(said[0]).not.toContain("2/3");
   });
 
+  it("leaves the damage to the bar that counts it, and says it where there is no bar", () => {
+    const damaged = { damage: 4, counters: [{ name: "damage", count: 4, limit: 36 }] };
+    const goal = { name: "damage", count: 4, max: 36, outcome: "loss" } as never;
+    expect(words(env({ ...damaged, goal })).join(" ")).not.toMatch(/4/);
+    expect(words(env({ damage: 4 }))).toEqual(["4 damage"]);
+    // A bar that counts something else says nothing of it.
+    const other = { name: "chime", count: 2, max: 3, outcome: "loss" } as never;
+    expect(words(env({ damage: 4, goal: other }))).toContain("4 damage");
+  });
+
   it("frames the one you can use, stand in, have in play, or the only Location", () => {
     expect(wideTileFramed(env(), true, [], 0)).toBe(true);
     expect(wideTileFramed(env(), false, [mark("yourSpot", "YOU ARE HERE")], 0)).toBe(true);
