@@ -65,6 +65,7 @@ import {
   villainHoverArea,
   hoverPlacement,
   hoverRoomBeside,
+  hoverRoomClear,
   hoverRoomFor,
   hoverSizeOverBand,
   hoverStateLines,
@@ -134,6 +135,11 @@ export interface HoverPreviewDeps {
    * the next press.
    */
   readonly keepClear?: () => readonly (Rect | null)[];
+  /**
+   * What the popover is not laid over while there is a spot for it elsewhere: the cards a question is picking among and
+   * the words that say what a pick does (`hoverRoomClear`). Many small rects, unlike `keepClear`'s docked boxes.
+   */
+  readonly avoid?: () => readonly Rect[];
   /**
    * Skip a card already drawn large (`hoverWorthShowing`). Off unless set: the popover is the setting's size or 1.5x
    * the card as drawn, whichever is larger (`hoverCardSize`), so a large card on the table (the hero panel) still gets
@@ -621,7 +627,7 @@ export class HoverPreview {
         }
       }
     }
-    if (this.#visual && !sameRects(this.#besideCovers, this.#beside())) {
+    if (this.#visual && !sameRects(this.#besideCovers, this.#standingClear())) {
       this.#rebuild();
       return;
     }
@@ -665,7 +671,12 @@ export class HoverPreview {
     this.#scanned = built.scanned;
     this.#visual = built.container;
     this.#size = built.size;
-    this.#besideCovers = this.#beside();
+    this.#besideCovers = this.#standingClear();
+  }
+
+  /** `#beside` and `avoid`: a popover is built again when any of them moves. */
+  #standingClear(): readonly Rect[] {
+    return [...this.#beside(), ...(this.deps.avoid?.() ?? [])];
   }
 
   /** Where in `area` the popover is sized and placed: clear of everything drawn over it. */
@@ -676,7 +687,16 @@ export class HoverPreview {
   /** `#room` for the card under the pointer, or null when a popover there would be no larger than the card. */
   #roomToEnlarge(area: Rect): Rect | null {
     const room = this.#room(area);
-    return this.#under ? hoverRoomFor(this.scene.scale.gameSize, room, this.#under, this.#shape ?? this.#under) : room;
+    const under = this.#under;
+    if (!under) return room;
+    const shape = this.#shape ?? under;
+    const roomFor = (within: Rect): Rect | null => hoverRoomFor(this.scene.scale.gameSize, within, under, shape);
+    const avoid = this.deps.avoid?.() ?? [];
+    if (avoid.length === 0) return roomFor(room);
+    const wanted = hoverCardSize(shape, null, appSession().settings.cardHoverScale, room);
+    const clear = hoverRoomClear(room, avoid, wanted, under);
+    // No clear spot that enlarges the card: it still opens, where it would have.
+    return (clear && roomFor(clear)) ?? roomFor(room);
   }
 
   /** Where the popover of the card under the pointer is sized and placed (`#cardAt` found it has room). */
