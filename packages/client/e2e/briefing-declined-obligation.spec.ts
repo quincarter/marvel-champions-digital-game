@@ -75,9 +75,7 @@ test("a declined obligation stays declined through a mode change and a deck visi
   expect(declined, "one offer for each hero").toBe(2);
   expect(await obligations(page, runId)).toEqual([null, null]);
 
-  const mode = (await keys(page)).find((key) => key.startsWith("mode:"));
-  expect(mode, "a mode to change").toBeTruthy();
-  await clickStop(page, mode!, SCENE);
+  await clickStop(page, "mode:expert:on", SCENE);
   await settle(page);
   await readyUnasked(page);
   expect(await obligations(page, runId), "after a mode change").toEqual([null, null]);
