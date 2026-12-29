@@ -112,7 +112,8 @@ test("the keys walk the cards on offer and answer with one", async ({ page }) =>
     page,
     "(state) => state.game.pendingChoice.options.map((option) => `option:${option.optionId}`)",
   );
-  expect([...seen].sort()).toEqual(offered.sort());
+  // The asking card is a stop of its own, to read it by (#659).
+  expect([...seen].sort()).toEqual([...offered, "option:held-source"].sort());
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await pending(page)).asks).toBeNull();
 });

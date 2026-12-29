@@ -8,7 +8,7 @@ import type { ActionBarModel } from "./mc-briefing-action-bar.types.js";
 
 /**
  * # Briefing action bar
- * The ink bar at the foot: EDIT DECKS (a phone DECKS) and the one red OPEN ISSUE button. Beside the buttons on a wide screen (a
+ * The ink bar at the foot: Back to the map (a phone MAP), EDIT DECKS (a phone DECKS) and the one red OPEN ISSUE button. Beside the buttons on a wide screen (a
  * phone has the watch strip above its bar instead) it says why Open waits in red words (a deck setup would refuse, a call still to
  * answer) or, with nothing to say, holds the "Let people watch this game" toggle. Open stays in place, dimmed, while it cannot be
  * pressed, and is a focus stop (`open`) only when it can: the pad primary goes forward only when it can. Edit decks is always a
@@ -17,7 +17,7 @@ import type { ActionBarModel } from "./mc-briefing-action-bar.types.js";
  * @element mc-briefing-action-bar
  * @prop model - `ActionBarModel`.
  * @attr phone - Two equal buttons across the bar, the reason and the toggle on the strip above it.
- * @fires mc-briefing - `{ type: "edit-decks" }`, `{ type: "open" }` and `{ type: "watch" }`.
+ * @fires mc-briefing - `{ type: "back" }`, `{ type: "edit-decks" }`, `{ type: "open" }` and `{ type: "watch" }`.
  */
 export class McBriefingActionBar extends BriefingElement {
   static override styles = [ThemeStyles, EntranceStyles, McBriefingActionBarStyles];
@@ -57,7 +57,17 @@ export class McBriefingActionBar extends BriefingElement {
               ?checked=${m.watch.on}
             ></mc-briefing-watch-toggle>`
           : nothing;
-    return html`<div class="beside">${beside}</div>
+    return html`<div class="bar">
+      <div class="beside">${beside}</div>
+      <mc-button
+        class="map"
+        kind="onInk"
+        .label=${m.mapLabel}
+        @mc-press=${(event: Event) => {
+          event.stopPropagation();
+          this.emit({ type: "back" });
+        }}
+      ></mc-button>
       <mc-button
         class="edit"
         kind="onInk"
@@ -81,6 +91,7 @@ export class McBriefingActionBar extends BriefingElement {
           event.stopPropagation();
           if (m.canOpen) this.emit({ type: "open" });
         }}
-      ></mc-hint-button>`;
+      ></mc-hint-button>
+    </div>`;
   }
 }

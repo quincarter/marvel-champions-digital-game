@@ -158,7 +158,7 @@ describe("issue #1's genre-set call", () => {
     )!;
     expect(view.handled.map((row) => row.title)).toEqual(story.briefingNotes!.map((note) => note.title));
     expect(view.decks.map((row) => row.heroName)).toEqual(["Gambit", "Rogue"]);
-    expect(view.decks.map((row) => row.aspectLabel)).toEqual(["JUSTICE", "PROTECTION"]);
+    expect(view.decks.map((row) => row.aspectLabel)).toEqual(["Justice", "Protection"]);
     const picks = modularPicksRowOf(record.attempt!.steps, KNOWN, (id) => ({
       name: SET_NAMES.get(id) ?? id,
       detail: "x",

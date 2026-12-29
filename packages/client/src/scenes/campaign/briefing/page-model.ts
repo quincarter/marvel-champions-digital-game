@@ -6,11 +6,12 @@
 import type { CardId } from "@mc/content";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
 import type { DifferencesModel } from "../../../components/briefing/mc-briefing-differences/mc-briefing-differences.types.js";
+import type { InPlayCard } from "../../../components/briefing/mc-briefing-in-play/mc-briefing-in-play.types.js";
 import type { DecksModel } from "../../../components/briefing/mc-briefing-decks/mc-briefing-decks.types.js";
 import type { HandledModel } from "../../../components/briefing/mc-briefing-handled/mc-briefing-handled.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
-import { t } from "../../../i18n/translate.js";
+import { t, tPlural } from "../../../i18n/translate.js";
 import { campaignAccentOf } from "../../../view/campaign-accent.js";
 import { briefingMomentOf } from "../../../view/campaign-moment/briefing-moment.js";
 import type { BriefingMomentModel } from "../../../view/campaign-moment/briefing-moment.types.js";
@@ -28,7 +29,10 @@ import { currentNodeIdOf } from "../../../view/campaign-issue-pick.js";
 import { issueScenarioIdOf, missionDifferencesIn } from "../../mission-guide/page-model.js";
 import { issueGuideDataOf } from "./guide-data.js";
 import { cardNameOf, heroNameOf } from "./names.js";
+import { heroModelOf } from "./hero-model.js";
 import { cardPicture, heroFace } from "./pictures.js";
+import type { SetupCard } from "../../../engine/certain-setup.js";
+import { isLandscapeType } from "../../../view/board-model.js";
 import { speakerModelOf } from "./speaker-model.js";
 import { briefingViewFor } from "./view-of.js";
 
@@ -77,8 +81,19 @@ function momentOf(
   return moment && { ...moment, held };
 }
 
-const countOf = (row: BriefingView["decks"][number]): string =>
-  row.pinnedCount > 0 ? t("briefing.decks.pinned", { size: row.deckSize, pinned: row.pinnedCount }) : `${row.deckSize}`;
+/** "Justice, 40 cards", or "Justice, 40 + 3 pinned". */
+function deckDetailOf(row: BriefingView["decks"][number]): string {
+  const count =
+    row.pinnedCount > 0
+      ? t("briefing.decks.pinned", { size: row.deckSize, pinned: row.pinnedCount })
+      : tPlural("briefing.setCards", row.deckSize);
+  return [row.aspectLabel, count].filter(Boolean).join(", ");
+}
+
+function faceOfSeat(record: CampaignRecord, number: number, leases: PictureLeases) {
+  const seat = record.seats.find((each) => each.seatNumber === number);
+  return seat ? heroFace(leases, seat.identityCardId as string, seat.identityPrinting) : null;
+}
 
 /** A run that would not load: the top bar (Back works) and the message with Try again, independent of any record. */
 function faultModelOf(frame: CampaignFrame, state: BriefingState, hints: BriefingHints): BriefingPageModel {
@@ -99,7 +114,15 @@ function faultModelOf(frame: CampaignFrame, state: BriefingState, hints: Briefin
     sections: NO_SECTIONS,
     call: null,
     composing: null,
-    actionBar: { editLabel: "", openLabel: "", canOpen: false, openGlyph: null, reason: null, watch: null },
+    actionBar: {
+      mapLabel: "",
+      editLabel: "",
+      openLabel: "",
+      canOpen: false,
+      openGlyph: null,
+      reason: null,
+      watch: null,
+    },
     strip: null,
     error: null,
     seatPicker: null,
@@ -117,6 +140,23 @@ export interface PageModelInput {
   readonly reducedMotion?: boolean;
   /** The seats whose deck setup would refuse, by the engine own check. */
   readonly deckProblems: (record: CampaignRecord) => ReadonlyMap<number, string>;
+  /** The cards on the table once the issue is set up, empty while unknown. */
+  readonly inPlay?: (record: CampaignRecord) => readonly SetupCard[];
+}
+
+/** The cards certain to be on the table once set up (`in-play.ts`), each on the face that lies there. */
+function inPlayModelOf(cards: readonly SetupCard[], leases: PictureLeases): readonly InPlayCard[] {
+  return cards.map(({ cardId, face }) => {
+    const name = cardNameOf(cardId);
+    const type = campaignCardsById().get(cardId)?.type;
+    return {
+      cardId,
+      name,
+      picture: cardPicture(leases, cardId, name, face),
+      wide: type !== undefined && isLandscapeType(type),
+      face,
+    };
+  });
 }
 
 /** The page for the state now; null before the run is loaded. */
@@ -151,8 +191,10 @@ export function pageModelOf(input: PageModelInput): BriefingPageModel | null {
     rows: view
       ? view.decks.map((row) => ({
           seat: row.seatNumber,
-          title: `${row.heroName.toLocaleUpperCase()} · ${row.aspectLabel}`,
-          count: countOf(row),
+          name: row.heroName,
+          detail: deckDetailOf(row),
+          picture: faceOfSeat(record, row.seatNumber, leases),
+          edit: t("briefing.deckEdit"),
           problem: row.problem ? text.deckProblem(row.problem) : null,
         }))
       : [],
@@ -172,6 +214,8 @@ export function pageModelOf(input: PageModelInput): BriefingPageModel | null {
         : {}),
     },
     art: artOf(record, leases),
+    hero: heroModelOf(record.campaignId as string, state.story, state.issueNumber, leases),
+    ...(view ? { inPlay: inPlayModelOf(input.inPlay?.(record) ?? [], leases) } : {}),
     plan,
     moment: plan.seatCall ? null : momentOf(state, record, leases, input.reducedMotion ?? false),
     speaker: plan.seatCall ? null : speakerModelOf(state, leases),
