@@ -211,6 +211,46 @@ export interface ActiveVillainChange {
   readonly via: InstanceId | null;
 }
 
+export interface BeatChange {
+  readonly kind: "damage" | "heal" | "threat" | "threatRemoved";
+  readonly targetInstanceId: InstanceId;
+  readonly amount: number;
+}
+
+/** `WalkthroughBeat.change`: only an amount that moved. */
+function changeOf(event: GameEvent): BeatChange | undefined {
+  const made = (kind: BeatChange["kind"], targetInstanceId: InstanceId, amount: number): BeatChange | undefined =>
+    amount > 0 ? { kind, targetInstanceId, amount } : undefined;
+  switch (event.type) {
+    case "damageDealt":
+    case "damagePlaced":
+      return made("damage", event.targetInstanceId, event.amount);
+    case "damageHealed":
+      return made("heal", event.targetInstanceId, event.amount);
+    case "threatPlaced":
+      return made("threat", event.schemeInstanceId, event.amount);
+    case "threatRemoved":
+      return made("threatRemoved", event.schemeInstanceId, event.amount);
+    default:
+      return undefined;
+  }
+}
+
+/** `WalkthroughBeat.subject`: never a drawn or dealt card, whose face may be another player's to see. */
+function subjectOf(event: GameEvent, change: BeatChange | undefined): InstanceId | undefined {
+  if (change) return change.targetInstanceId;
+  switch (event.type) {
+    case "cardPlayed":
+    case "abilityResolved":
+    case "cardDiscardedFromHand":
+    case "cardDiscardedFromPlay":
+    case "characterDefeated":
+      return event.instanceId;
+    default:
+      return undefined;
+  }
+}
+
 export interface WalkthroughBeat {
   /** What floats over the cards from the events up to this beat since the one before; absent when nothing does. */
   readonly floats?: readonly Beat[];
@@ -256,6 +296,10 @@ export interface WalkthroughBeat {
   readonly friendlyHurt?: true;
   /** The character this beat's damage was put on (`damageDealt`, `damagePlaced`), so a recap knows who was hurt. */
   readonly hurt?: InstanceId;
+  /** What this beat changed on a character or scheme, for a line that says it with a number (the recap's list). */
+  readonly change?: BeatChange;
+  /** The card this beat is about, where it is a public one: the card played, hurt, healed or discarded. */
+  readonly subject?: InstanceId;
   /** The damage this beat says was taken (`damageDealt`). */
   readonly dealt?: number;
   /** On an `attackResolved` beat, what its hit's own damage came to once dealt with; absent where nothing says. */
@@ -630,6 +674,8 @@ export function appendWalkthrough(
     if (!inPhase()) return;
     const revealing = activeIndex === VILLAIN_STEPS.indexOf("revealEncounterCards") ? revealed.at(-1) : undefined;
     const leftPlay = event && leftPlayOf(event);
+    const change = event && changeOf(event);
+    const subject = event && subjectOf(event, change);
     const told = floats;
     floats = [];
     beats[activeIndex]!.push({
@@ -648,6 +694,8 @@ export function appendWalkthrough(
       ...((event?.type === "damageDealt" || event?.type === "damagePlaced") && event.amount > 0
         ? { hurt: event.targetInstanceId }
         : {}),
+      ...(change ? { change } : {}),
+      ...(subject ? { subject } : {}),
       ...(event?.type === "damageDealt" ? { dealt: event.amount } : {}),
       ...(event?.type === "boostCardFlipped" ? { boostInstanceId: event.instanceId } : {}),
       ...(event?.type === "encounterCardRevealed" && event.inPlay ? { inPlay: true as const } : {}),

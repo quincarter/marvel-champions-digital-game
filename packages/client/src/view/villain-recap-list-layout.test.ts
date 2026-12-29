@@ -1,0 +1,81 @@
+import { describe, expect, test } from "vitest";
+import type { FormFactor, Rect } from "./layout.js";
+import { recapListLayout, type RecapListLayoutInput } from "./villain-recap-list-layout.js";
+
+const SCREENS: readonly (readonly [FormFactor, number, number])[] = [
+  ["phone", 375, 667],
+  ["phone", 412, 924],
+  ["phoneLandscape", 667, 375],
+  ["tabletPortrait", 768, 1024],
+  ["tabletLandscape", 1024, 768],
+  ["desktop", 1440, 900],
+];
+
+const input = (
+  formFactor: FormFactor,
+  width: number,
+  height: number,
+  more: Partial<RecapListLayoutInput> = {},
+): RecapListLayoutInput => ({
+  bounds: { x: 0, y: 0, width, height },
+  formFactor,
+  docked: false,
+  figureCount: 3,
+  factsHeight: 30,
+  withAgain: true,
+  followed: false,
+  noteHeight: 0,
+  closeWidth: 44,
+  ...more,
+});
+
+const overlap = (a: Rect, b: Rect): boolean =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+function check(given: RecapListLayoutInput): void {
+  const layout = recapListLayout(given);
+  const parts = [
+    layout.title,
+    layout.close,
+    layout.viewSwitch,
+    layout.fullLog,
+    ...layout.figures,
+    layout.facts,
+    layout.note,
+    layout.list,
+    layout.toggle,
+    layout.cta,
+    ...(layout.again ? [layout.again] : []),
+  ].filter((rect) => rect.width > 0 && rect.height > 0);
+  for (const rect of parts) {
+    expect(rect.x).toBeGreaterThanOrEqual(layout.sheet.x);
+    expect(rect.x + rect.width).toBeLessThanOrEqual(layout.sheet.x + layout.sheet.width + 0.5);
+    expect(rect.y + rect.height).toBeLessThanOrEqual(layout.sheet.y + layout.sheet.height + 0.5);
+  }
+  parts.forEach((a, i) => parts.slice(i + 1).forEach((b) => expect(overlap(a, b)).toBe(false)));
+  // Two rows of lines at the least.
+  expect(layout.list.height).toBeGreaterThanOrEqual(112);
+  for (const rect of [layout.close, layout.viewSwitch, layout.fullLog, layout.cta])
+    expect(rect.height).toBeGreaterThanOrEqual(44);
+}
+
+describe("recapListLayout", () => {
+  for (const [formFactor, width, height] of SCREENS) {
+    test(`keeps every part apart and inside the sheet at ${width}x${height}`, () => {
+      check(input(formFactor, width, height));
+      check(input(formFactor, width, height, { figureCount: 6 }));
+    });
+  }
+
+  test("fits a narrow rail and a tablet's foot, docked", () => {
+    check(input("desktop", 340, 844, { docked: true, closeWidth: 108 }));
+    check(input("tabletLandscape", 1024, 370, { docked: true, closeWidth: 108 }));
+  });
+
+  test("a desktop's sheet is a centred column; a phone's is the screen", () => {
+    const desktop = recapListLayout(input("desktop", 1440, 900)).sheet;
+    expect(desktop.width).toBe(640);
+    expect(desktop.x).toBe(400);
+    expect(recapListLayout(input("phone", 375, 667)).sheet).toEqual({ x: 0, y: 0, width: 375, height: 667 });
+  });
+});

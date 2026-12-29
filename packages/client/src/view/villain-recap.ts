@@ -24,7 +24,7 @@ import type { EngineDeps, GameState, InstanceId, PlayerId } from "@mc/engine";
 import { schemePanel, seatRow } from "./board-model.js";
 import type { CardFace } from "../art/art-source.js";
 import { t, tPlural } from "../i18n/translate.js";
-import { activationHeadline, activationHiddenFace } from "./villain-breakdown.js";
+import { activationEnemyName, activationHeadline, activationHiddenFace } from "./villain-breakdown.js";
 import { cardName, shortSeatName } from "./names.js";
 import { dealtReasonWords } from "./dealt-pile.js";
 import { activeVillainWording } from "./villain-active-change.js";
@@ -33,6 +33,7 @@ import {
   stepTitleOf,
   type ActiveVillainChange,
   type ActivationBeat,
+  type BeatChange,
   type DealtBefore,
   type Walkthrough,
   type WalkthroughBeat,
@@ -69,6 +70,32 @@ export interface RecapResponse {
   readonly text: string;
 }
 
+/** One thing under an entry, in the order it happened: an effect of it, or a player's answer. */
+export interface RecapTold {
+  readonly text: string;
+  /** Set for a player's answer (also listed in `RecapEntry.responses`). */
+  readonly response: RecapResponse | null;
+  readonly change: BeatChange | null;
+  readonly subject: InstanceId | null;
+}
+
+/** How an entry came out, for a view that says it in one line. */
+export type RecapOutcome =
+  | {
+      readonly kind: "attack";
+      readonly enemyName: string;
+      readonly attackedPlayerId: PlayerId;
+      /** The ally that defended, or null (the hero did, a card did, or nobody). */
+      readonly allyId: InstanceId | null;
+      readonly heroDefended: boolean;
+      /** The attack's own damage, and who took it. Null when its hit put none on anyone. */
+      readonly taken: number | null;
+      /** The ally this attack defeated. */
+      readonly defeatedId: InstanceId | null;
+    }
+  | { readonly kind: "scheme"; readonly enemyName: string; readonly threat: number }
+  | { readonly kind: "threat"; readonly schemeName: string; readonly threat: number };
+
 export interface RecapEntry {
   /**
    * What the entry is: a `card` (a revealed card, the threat placed, the deal, the token), an `activation` (a villain or
@@ -92,6 +119,10 @@ export interface RecapEntry {
   readonly boostInstanceIds: readonly InstanceId[];
   /** What the card/activation did, in the log's words (a revealed card's effects). */
   readonly effects: readonly string[];
+  /** `effects` and `responses` again, in the order they happened and with what each changed. */
+  readonly told: readonly RecapTold[];
+  /** Absent for a card, a deal, and an activation that never resolved. */
+  readonly outcome?: RecapOutcome;
   /** Player cards and abilities that answered. Empty means "No responses" (the scene words that). */
   readonly responses: readonly RecapResponse[];
   /** Step 3 only: every card dealt, with its recipient. */
@@ -113,6 +144,8 @@ export interface VillainRecap {
   readonly round: number;
   readonly changes: readonly RecapChange[];
   readonly columns: readonly RecapColumn[];
+  /** The active villain as the phase left it; null once there is none. */
+  readonly villain: { readonly name: string; readonly hp: number; readonly max: number } | null;
 }
 
 /** Events whose beats are a player answering (rather than the phase narrating itself). */
@@ -176,8 +209,16 @@ export function villainRecapOf(
     text: beat.text,
   });
 
+  const villainId = after.activeVillainId;
+  const villainHp = villainId ? remainingHitPoints(after, villainId, deps) : undefined;
+  const villainMax = villainId ? maxHitPoints(after, villainId, deps) : undefined;
+
   return {
     round: walkthrough.round,
+    villain:
+      villainId && villainHp !== undefined && villainMax !== undefined
+        ? { name: cardName(after, villainId), hp: villainHp, max: villainMax }
+        : null,
     changes: changesOf(full, before, after, viewer, deps),
     columns: walkthrough.steps.map((step) => {
       switch (step.kind) {
@@ -227,6 +268,7 @@ const blank = (): RecapEntry => ({
   boostInstanceIds: [],
   effects: [],
   responses: [],
+  told: [],
   dealt: [],
 });
 
@@ -447,6 +489,8 @@ function threatEntries(
   if (rest.length === 0) return moved;
   const responses = rest.filter(isResponse).map(respond);
   const [first, ...others] = placed;
+  const main = after.mainScheme.instanceId;
+  const grew = first?.change?.targetInstanceId === main ? first.change.amount : null;
   return [
     {
       ...blank(),
@@ -455,19 +499,35 @@ function threatEntries(
       cardInstanceId: after.mainScheme.instanceId,
       cardType: "main_scheme",
       responses,
+      told: toldOf(
+        rest.filter((beat) => isResponse(beat) || (beat.eventType === "threatPlaced" && beat !== first)),
+        respond,
+      ),
+      ...(grew === null ? {} : { outcome: { kind: "threat", schemeName: cardName(after, main), threat: grew } }),
     },
     ...moved,
   ];
 }
 
 /** The beats' words, with cards discarded from the encounter deck counted: a boost card can discard seven (Sandman). */
-function effectLines(beats: readonly RecapBeat[]): string[] {
+function foldDiscards(beats: readonly RecapBeat[]): readonly RecapBeat[] {
   const discards = beats.filter((beat) => beat.eventType === "cardDiscardedFromEncounterDeck");
-  if (discards.length < 2) return beats.map((beat) => beat.text);
+  if (discards.length < 2) return beats;
   return beats.flatMap((beat) => {
-    if (beat.eventType !== "cardDiscardedFromEncounterDeck") return [beat.text];
-    return beat === discards[0] ? [tPlural("villainRecap.encounterDiscards", discards.length)] : [];
+    if (beat.eventType !== "cardDiscardedFromEncounterDeck") return [beat];
+    return beat === discards[0] ? [{ ...beat, text: tPlural("villainRecap.encounterDiscards", discards.length) }] : [];
   });
+}
+
+const effectLines = (beats: readonly RecapBeat[]): string[] => foldDiscards(beats).map((beat) => beat.text);
+
+function toldOf(beats: readonly RecapBeat[], respond: (beat: WalkthroughBeat) => RecapResponse): RecapTold[] {
+  return foldDiscards(beats).map((beat) => ({
+    text: beat.text,
+    response: isResponse(beat) ? respond(beat) : null,
+    change: beat.change ?? null,
+    subject: beat.subject ?? null,
+  }));
 }
 
 /**
@@ -512,8 +572,18 @@ function activationEntryOf(
     // Which scheme took the threat: a villain's own side scheme, one of two main schemes.
     detail += ` → ${cardName(after, r.schemeInstanceId)}`;
   }
+  const outcome = outcomeOf(activation, members, after);
+  // Said by the attack's own line ("… defeated …"), so not again under it.
+  const merged = (beat: RecapBeat): boolean =>
+    outcome?.kind === "attack" && !!beat.allyGone && beat.leftPlay?.instanceId === outcome.defeatedId;
+
   return {
     ...blank(),
+    ...(outcome ? { outcome } : {}),
+    told: toldOf(
+      members.filter((beat) => (isEffectBeat(beat) || isResponse(beat)) && !merged(beat)),
+      respond,
+    ),
     kind: "activation",
     headline: activationHeadline(activation, after, viewer, true),
     detail,
@@ -525,6 +595,35 @@ function activationEntryOf(
     boostInstanceIds: activation.boosts.map((boost) => boost.instanceId),
     effects: effectLines(members.filter(isEffectBeat)),
     responses: members.filter(isResponse).map(respond),
+  };
+}
+
+/** The activation's result, from its resolution and the damage its own hit did. */
+function outcomeOf(activation: ActivationBeat, members: readonly RecapBeat[], after: GameState): RecapOutcome | null {
+  if (!activation.resolved) return null;
+  const enemyName = activationEnemyName(activation, after);
+  if (activation.kind === "scheme") {
+    return { kind: "scheme", enemyName, threat: activation.resolved.threatPlaced };
+  }
+  const hits = members.flatMap((beat) =>
+    beat.change?.kind === "damage" && beat.change.targetInstanceId !== activation.enemyInstanceId && !isEffectBeat(beat)
+      ? [beat.change]
+      : [],
+  );
+  const defender = activation.defender;
+  const defenderId = defender && !defender.labeled ? defender.instanceId : null;
+  const identities = new Set(after.players.map((player) => player.identity.instanceId));
+  const allyId = defenderId && !identities.has(defenderId) ? defenderId : null;
+  const hurtAlly = allyId ?? hits.find((hit) => !identities.has(hit.targetInstanceId))?.targetInstanceId ?? null;
+  const gone = members.find((beat) => beat.allyGone && beat.leftPlay?.instanceId === hurtAlly);
+  return {
+    kind: "attack",
+    enemyName,
+    attackedPlayerId: activation.attackedPlayerId,
+    allyId: hurtAlly,
+    heroDefended: defender?.instanceId != null && allyId === null,
+    taken: hits.length > 0 ? hits.reduce((sum, hit) => sum + hit.amount, 0) : null,
+    defeatedId: gone?.leftPlay?.instanceId ?? null,
   };
 }
 
@@ -726,6 +825,10 @@ function revealEntries(
         .filter((beat) => beat.eventType !== "encounterCardRevealed" && !isResponse(beat))
         .map((beat) => beat.text),
       responses: own.filter(isResponse).map(respond),
+      told: toldOf(
+        own.filter((beat) => beat.eventType !== "encounterCardRevealed"),
+        respond,
+      ),
     };
     return [entry, ...follow.map((item) => rowOf(item, after, viewer, respond))];
   });
