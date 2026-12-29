@@ -100,8 +100,9 @@ function drawEdge(
   // The words run up the strip, on an ink band so they read over any art.
   const words = [
     usable ? "▶" : null,
-    owed ? `${t("attached.owed")} ·` : null,
-    ctx.cardLabels ? attachmentChipText(attachment) : attachmentLiveText(attachment),
+    [owed ? t("attached.owed") : null, ctx.cardLabels ? attachmentChipText(attachment) : attachmentLiveText(attachment)]
+      .filter(Boolean)
+      .join(" · "),
     attachment.tuckedCount > 0 ? tuckedLine(attachment, false) : null,
   ]
     .filter(Boolean)

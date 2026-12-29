@@ -39,7 +39,9 @@ export function drawPlayAreaHint(ctx: BoardDrawContext, room: Rect, colour: numb
   lines.lineBetween(at.x + inset, at.y + inset, at.x + CROSS - inset, at.y + CROSS - inset);
   lines.lineBetween(at.x + CROSS - inset, at.y + inset, at.x + inset, at.y + CROSS - inset);
   const height = Math.min(PRESS, room.height);
-  const zone = scene.add.zone(at.x + CROSS / 2, middle, PRESS, height).setInteractive({ useHandCursor: true });
+  // As far to the right of the × as the play area goes, and as far to its left.
+  const width = Math.min(PRESS, 2 * (room.x + room.width - at.x - CROSS / 2));
+  const zone = scene.add.zone(at.x + CROSS / 2, middle, width, height).setInteractive({ useHandCursor: true });
   onTap(zone, hide, "playAreaHint");
   ctx.frame.focusRects.set(focusKey({ kind: "playAreaHint" }), at);
 }

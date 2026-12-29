@@ -6,7 +6,7 @@ import type { GameState, InstanceId } from "@mc/engine";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
 import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
-import { attachmentChipText, boardModel } from "./board-model.js";
+import { attachmentChipText, attachmentLiveText, boardModel } from "./board-model.js";
 import { inspectModel } from "./inspect-model.js";
 import { removalCostOf, removalCostText } from "./attachment-removal-cost.js";
 
@@ -98,6 +98,24 @@ describe("removalCostOf (#767)", () => {
     // With the icons drawn beside it, the chip's words say only "remove".
     const withIcons = attachmentChipText(chip, " · must use", true);
     expect(withIcons.endsWith("must use · remove")).toBe(true);
+  });
+
+  test("with the labels off a chip drops its name and its removal cost, and keeps what changes in play", async () => {
+    const { state, id, viewer } = await withAttachment("01152");
+    const chip = boardModel(state, viewer, POOL_DEPS).villain!.attachments.find((a) => a.instanceId === id)!;
+    expect(attachmentLiveText(chip)).toBe("");
+    const busy = {
+      ...chip,
+      exhausted: true,
+      dormant: true,
+      tuckedNote: "1 card under it",
+      counters: [
+        { name: "charm", count: 2 },
+        { name: "ammo", count: 3 },
+      ],
+      counterGoals: { charm: 5 },
+    };
+    expect(attachmentLiveText(busy)).toBe("2/5 charm · 3 ammo · 1 card under it · exhausted · inactive");
   });
 
   test("Psychic Inertia: a removal with a prerequisite (attacked and thwarted this phase) reads see card, never free", async () => {
