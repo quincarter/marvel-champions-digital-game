@@ -19,3 +19,23 @@ it("plans a sliver of a tile, with nowhere to say anything, without a place it d
       if (plan.morePlates) expect(plan.morePlates.rect).toBeTruthy();
     }
 });
+
+it("starts a low ally's health past its numbers, so neither lies over the other", () => {
+  const plan = pictureTilePlan({
+    rect: { x: 40, y: 500, width: 62, height: 30 },
+    stats: [
+      { label: "THW", value: "1" },
+      { label: "ATK", value: "1" },
+    ],
+    bar: true,
+    hero: false,
+    counters: 0,
+    attachments: 0,
+    plates: [],
+    name: "Black Cat",
+  });
+  const right = Math.max(...plan.stats.map((at) => at.x + at.width));
+  expect(plan.stats.some((at) => at.y + at.height > plan.bar!.y)).toBe(true);
+  expect(plan.bar!.x).toBeGreaterThanOrEqual(right);
+  expect(plan.bar!.width).toBeGreaterThanOrEqual(18);
+});

@@ -462,6 +462,13 @@ export function smallTableLie(area: Rect, shape: GroupShape): GroupLie {
   return broadStack(area, shape) ?? small(area, shape);
 }
 
+/** The least width that still says every ally's health: side by side, or as strips behind the one in front. */
+const alliesLeast = (count: number): number =>
+  Math.min(
+    count * (SIDE_BY_SIDE_LEAST.ally + GROUP_GAP) - GROUP_GAP,
+    BROAD.numbered.front + BROAD.numbered.least * (count - 1),
+  );
+
 /** What a small table's ally row weighs beside each other group in one column. */
 const ALLY_ROWS = 2.1;
 const ALLY_MOST = 0.5;
@@ -520,6 +527,17 @@ export function smallGearPlaces<Group extends string>(
   const lead = allyGroup
     ? Math.min(Math.floor(room * ALLY_MOST), allyGroup.count * (SIDE_BY_SIDE_LEAST.ally + GROUP_GAP) - GROUP_GAP)
     : 0;
+  // Too narrow there for the allies' numbers: rows across the column, low as they are, keep every one of them in sight.
+  const rows = others.length * LOWEST_GROUP + GEAR_GAP * (others.length - 1);
+  if (column && allyGroup && others.length > 1 && lead < alliesLeast(allyGroup.count) && rest.height >= rows) {
+    // Theirs takes the height to spare: its front card says its attack over its health.
+    let y = rest.y;
+    return others.map(({ group }) => {
+      const rect = { ...rest, y, height: LOWEST_GROUP + (group === ally ? rest.height - rows : 0) };
+      y += rect.height + GEAR_GAP;
+      return { group, rect };
+    });
+  }
   const sum = others.reduce((total, each) => total + (each === allyGroup ? 0 : asks(each.count)), 0);
   let x = rest.x;
   return [

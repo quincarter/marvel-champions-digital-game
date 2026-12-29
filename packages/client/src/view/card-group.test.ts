@@ -4,6 +4,7 @@ import {
   broadStack,
   gearPlaces,
   layGroup,
+  LOWEST_GROUP,
   SCHEME_ASPECT,
   schemesPlaces,
   smallGearPlaces,
@@ -193,5 +194,18 @@ describe("a small table's groups", () => {
       expect(rect.y + rect.height).toBeLessThanOrEqual(area.y + area.height);
       for (const other of places.slice(at + 1)) expect(rectsOverlap(rect, other.rect)).toBe(false);
     }
+  });
+
+  it("lays rows across a column too narrow for the allies beside another group, so each says its health", () => {
+    const area: Rect = { x: 6, y: 420, width: 178, height: 74 };
+    const two = groups.filter(({ group }) => group !== "support");
+    const places = smallGearPlaces(area, area, [{ group: "ally", count: 4 }, two[1]!], "ally", 18);
+    expect(places.map(({ rect }) => rect.width)).toEqual([178, 178]);
+    expect(places[0]!.rect.height).toBeGreaterThanOrEqual(places[1]!.rect.height);
+    expect(places[1]!.rect.height).toBe(LOWEST_GROUP);
+    expect(rectsOverlap(places[0]!.rect, places[1]!.rect)).toBe(false);
+    // One ally stands in its own half: nothing changes.
+    const few = smallGearPlaces(area, area, [{ group: "ally", count: 1 }, two[1]!], "ally", 18);
+    expect(few[0]!.rect.y).toBe(few[1]!.rect.y);
   });
 });

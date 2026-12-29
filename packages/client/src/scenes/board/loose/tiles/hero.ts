@@ -198,7 +198,7 @@ function drawOwnDecks(ctx: BoardDrawContext, whole: Rect, model: BoardModel, apa
 
 function drawEmpty(ctx: BoardDrawContext, room: Rect): void {
   const theirs = appSession().store.state.peekSeat !== null;
-  if (theirs || room.width < 80) return;
+  if (theirs || room.width < 80 || room.height < typeRole.body.size) return;
   const hint = ctx.scene.add
     .text(room.x + room.width / 2, room.y + room.height / 2, t("board.playArea.empty"), {
       ...textStyle(typeRole.body, surface.paper.hex, ink.meta),

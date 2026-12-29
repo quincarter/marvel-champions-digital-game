@@ -197,7 +197,7 @@ test("A fans a crowded group out with every copy to read, and on its heading ope
   await settle(page);
   await walkTo(page, "playGroup:upgrade", (way) => padTap(page, PAD[way]));
   await padTap(page, PAD.a);
-  await waitFor(async () => ((await running(page)).includes("PlaySheetOverlay") ? true : null), "the sheet");
+  await waitFor(async () => ((await focusRect(page, "strip:close:upgrade")) ? null : true), "its heading folds it");
   expect(errors).toEqual([]);
 });
 

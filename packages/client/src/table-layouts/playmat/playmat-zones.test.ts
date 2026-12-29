@@ -201,6 +201,6 @@ describe("the mats", () => {
   it("are gone while the open log covers an upright tablet", async () => {
     await chooseTableLayout("playmat");
     const layout = boardLayout(screen(820, 1180), { playerCount: 1, activeTab: "log" });
-    expect(matRects(layout)).toEqual({ villain: null, hero: null });
+    expect(matRects(layout)).toEqual({ villain: null, hero: null, lent: null });
   });
 });

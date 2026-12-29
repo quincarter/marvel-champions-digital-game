@@ -57,6 +57,8 @@ export function drawTileArt(
 export interface TileLook {
   /** The player's own identity: a cream frame. */
   readonly hero?: boolean;
+  /** Too small for words (`isMiniCard`): a card's pale edge. */
+  readonly mini?: boolean;
   /** Something on it can be used now: a gold edge. */
   readonly usable?: boolean;
   /** Where the words along the foot start, which stand on shade. */
@@ -106,6 +108,7 @@ export function drawTileGround(
   shadeUnderName(over, inner, look.shadeFrom, foot);
   if (state !== "rest") return;
   if (look.usable) strokeCardShape(over.lineStyle(2.5, signal.caution.hex, 1), rect, -1);
+  else if (look.mini) strokeCardShape(over.lineStyle(2, surface.paper.hex, dim), rect, -1);
   else if (look.hero) strokeCardShape(over.lineStyle(3, surface.paper.hex, 1), rect, -1);
 }
 

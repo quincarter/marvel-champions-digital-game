@@ -331,23 +331,52 @@ function readyBeside(
   else said.destroy();
 }
 
+/** The mark on a heading that fans its group out: the room it takes, and the lowest heading read upward that has it. */
+const CARET = { room: 17, beside: 56 } as const;
+
+/** The plate of a heading, edged as the buttons are where a press on it does something here. */
+function drawPressPlate(g: Phaser.GameObjects.Graphics, at: Rect, edged = true): void {
+  g.fillStyle(surface.ink.hex, 0.8).fillRoundedRect(at.x, at.y, at.width, at.height, 5);
+  if (edged) g.lineStyle(1.5, surface.paper.hex, 0.55).strokeRoundedRect(at.x, at.y, at.width, at.height, 5);
+}
+
+/** Toward its cards: under a heading, or beside one read upward. */
+function drawCaret(g: Phaser.GameObjects.Graphics, x: number, y: number, to: "down" | "right"): void {
+  g.fillStyle(signal.caution.hex, 1);
+  if (to === "down") g.fillTriangle(x - 4, y - 3, x + 4, y - 3, x, y + 3);
+  else g.fillTriangle(x - 3, y - 4, x + 3, y, x - 3, y + 4);
+}
+
+/** The count alone in `text` where `words` were cut off to fit: "3", never "3 ca…". Whether it was. */
+function countInstead(text: Phaser.GameObjects.Text, words: string): boolean {
+  const count = /^\d+/.exec(words)?.[0];
+  if (!count || text.text === words) return false;
+  text.setText(count);
+  return true;
+}
+
 /** The same read from the foot up, beside the cards. */
 function drawHeadingBeside(ctx: BoardDrawContext, rect: Rect, { group, heading, sheet }: GroupPlace): void {
   const { scene } = ctx;
   const from = scene.children.list.length;
-  scene.add.graphics().fillStyle(surface.ink.hex, 0.8).fillRoundedRect(rect.x, rect.y, rect.width, rect.height, 6);
+  const plate = scene.add.graphics();
+  const fans = mayFan(ctx, group);
+  drawPressPlate(plate, rect, fans);
+  // Read from the foot up, the mark comes after the words: at the top.
+  const caret = fans && rect.height >= CARET.beside ? CARET.room : 0;
+  if (caret > 0) drawCaret(plate, rect.x + rect.width / 2, rect.y + CARET.room / 2 + 2, "right");
+  const said: Rect = { ...rect, y: rect.y + caret, height: rect.height - caret };
   const words = scene.add
-    .text(rect.x + rect.width / 2, rect.y + rect.height / 2, heading.words, {
+    .text(said.x + said.width / 2, said.y + said.height / 2, heading.words, {
       ...textStyle(typeRole.label, surface.paper.hex),
       fontStyle: "bold",
     })
     .setOrigin(0.5)
     .setAngle(-90);
-  fitText(words, rect.height - 8, typeRole.label.size);
-  // Too low for the words: the count says it, rather than a word cut off.
-  const count = /^\d+/.exec(heading.words)?.[0];
-  if (count && words.text !== heading.words) words.setText(count).setAngle(0);
-  if (heading.ready !== undefined) readyBeside(scene, rect, words, heading.ready, /(\d+)$/.exec(heading.words)?.[1]);
+  fitText(words, said.height - 8, typeRole.label.size);
+  // Too low for the words.
+  if (countInstead(words, heading.words)) words.setAngle(0);
+  if (heading.ready !== undefined) readyBeside(scene, said, words, heading.ready, /(\d+)$/.exec(heading.words)?.[1]);
   headingStop(ctx, group, rect, { ...rect, x: rect.x - 8, width: rect.width + 12 }, sheet);
   const box = scene.add.container(0, 0, scene.children.list.slice(from));
   groupMotionOf(ctx.stacks).put(`heading:${group}`, { rect: { ...rect, height: HEADING, width: 1 }, angle: 0 }, box);
@@ -359,7 +388,9 @@ function drawHeading(ctx: BoardDrawContext, rect: Rect, { group, heading, sheet 
   const from = scene.children.list.length;
   const middle = rect.y + rect.height / 2;
   const bold = (color: number) => ({ ...textStyle(typeRole.label, color), fontStyle: "bold" });
-  let room = rect.width - 4;
+  // The mark that a press fans the group out, after the words.
+  const fans = !opened && mayFan(ctx, group);
+  let room = rect.width - 4 - (fans ? CARET.room : 0);
   let close: Rect | null = null;
   if (opened) {
     const plate = scene.add.graphics().fillStyle(surface.paper.hex, 1);
@@ -375,6 +406,7 @@ function drawHeading(ctx: BoardDrawContext, rect: Rect, { group, heading, sheet 
     .setOrigin(0, 0.5)
     .setShadow(0, 1, "#000000", 3);
   fitText(words, room, typeRole.label.size);
+  countInstead(words, heading.words);
   let wide = words.width;
   const after = (text: string, color: number): Phaser.GameObjects.Text => {
     const note = scene.add
@@ -395,8 +427,15 @@ function drawHeading(ctx: BoardDrawContext, rect: Rect, { group, heading, sheet 
   // Measured before the note counts itself into `wide`.
   const left = room - 8 - wide;
   if (heading.note && left > 40) fitText(after(heading.note, ATTACK_INK), left, typeRole.label.size);
+  if (fans) {
+    const end = rect.x + 2 + Math.min(wide, room);
+    const plate = scene.add.graphics();
+    drawPressPlate(plate, { x: rect.x - 3, y: rect.y - 2, width: end + CARET.room - rect.x + 1, height: rect.height });
+    drawCaret(plate, end + CARET.room / 2, middle - 1, "down");
+    scene.children.moveBelow(plate, words);
+  }
   const tall = { y: rect.y - (HEADING_PRESS - rect.height), height: HEADING_PRESS };
-  const named: Rect = { ...rect, width: Math.min(room, wide + 6) };
+  const named: Rect = { ...rect, width: Math.min(room, wide + 6) + (fans ? CARET.room : 0) };
   headingStop(ctx, group, named, { ...named, ...tall, width: Math.max(44, named.width) }, sheet);
   if (close)
     stripStop(ctx, `close:${group}`, close, { ...close, ...tall, x: close.x - 8, width: close.width + 12 }, () =>

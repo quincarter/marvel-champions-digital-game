@@ -82,6 +82,8 @@ const RING_SIDE = 0.3;
 const SIGN_SIDE = 0.2;
 /** What a health bar keeps for its numbers. */
 const LEAST_BAR = 28;
+/** The narrowest bar that still says a small character's health ("2/2"). */
+const LEAST_HEALTH = 18;
 /** A name with less room than this says nothing. */
 const NAME_ROOM = 30;
 
@@ -244,7 +246,13 @@ const CONCESSIONS: readonly Concessions[] = [
 ];
 
 /** A plate of this rank or lower changes what the player may do now (a status, a mark), so it is never only counted. */
-const MUST_SAY = 2;
+export const MUST_SAY = 2;
+
+/**
+ * Too small for a name to say more than its first letters: such a card is its picture in a card's pale edge, so it still
+ * looks like a card to press, and the group it fans out into says the rest.
+ */
+export const isMiniCard = ({ width, height }: Rect): boolean => width < 58 || height < 34;
 
 export function pictureTilePlan(input: PictureTileInput): PictureTilePlan {
   let plan: PictureTilePlan | null = null;
@@ -294,6 +302,12 @@ function planWith(
 
   const top = rect.y + TILE_INSET + 1;
   const { rects: stats, labelled } = placeStats(input, top, name.y - 1, wordedStats);
+  // Lower still, they reach the health bar, which starts past them.
+  if (bar && !hero) {
+    const { x, y, width, height } = bar;
+    const past = Math.max(x, ...stats.filter((at) => overlaps(at, bar!)).map((at) => at.x + at.width + GAP));
+    if (x + width - past >= LEAST_HEALTH) bar = { x: past, y, width: x + width - past, height };
+  }
   const form = placeForm(input, name, stats);
   const areaFoot = (form?.rect ?? name).y;
   const area: Rect = { x: name.x, y: top, width: name.width, height: Math.max(0, areaFoot - 1 - top) };

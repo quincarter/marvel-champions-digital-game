@@ -103,10 +103,15 @@ export function drawTileEnemies(
   const { minions: field, others: beside } = apartFromMinions(rect, layout.enemies, places);
   // One that is out lies in the table's opened row, not where it came from.
   const fanned = ctx.opened?.group;
-  for (const { group, first, count, rect: at } of beside)
-    if (fanned !== group) drawExtras(ctx, at, group, extras.slice(first, first + count), chips);
+  /** Both groups lie in the one stack, where there is no height for two: the whole of it fans out. */
+  const shared = beside.some(({ group, count }) => group === "attached" && count > attached.length);
+  for (const { group, first, count, rect: at } of beside) {
+    const left = shared && fanned === "environments" ? attached.length : count;
+    if (fanned !== group && left > 0) drawExtras(ctx, at, group, extras.slice(first, first + left), chips);
+  }
   if (ctx.opened && (fanned === "attached" || fanned === "environments")) {
-    const own = fanned === "attached" ? extras.slice(0, attached.length) : extras.slice(attached.length);
+    const theirs = fanned === "attached" ? extras.slice(0, attached.length) : extras.slice(attached.length);
+    const own = shared && fanned === "attached" ? extras : theirs;
     drawExtras(ctx, ctx.opened.rect, fanned, own, chips);
   }
   drawEnemyGroup(ctx, field, model, enemies);
