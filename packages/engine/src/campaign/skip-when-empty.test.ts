@@ -43,13 +43,16 @@ const definitionOf = (more: Partial<Extract<CampaignOp, { kind: "choose" }>>): C
     ...more,
   }));
 
-const stallDefinition = (pick: (slot: string) => CampaignOp): CampaignDefinition => {
+const stallDefinition = (
+  pick: (slot: string) => CampaignOp,
+  slotOf: (name: string) => string = (name) => name,
+): CampaignDefinition => {
   const slot = (name: string): CampaignOp[] => [
-    pick(name),
+    pick(slotOf(name)),
     {
       kind: "if",
-      when: { kind: "choiceMade", slot: name },
-      then: [{ kind: "grantCard", seat: "self", card: { kind: "choice", slot: name }, permanence: "campaign" }],
+      when: { kind: "choiceMade", slot: slotOf(name) },
+      then: [{ kind: "grantCard", seat: "self", card: { kind: "choice", slot: slotOf(name) }, permanence: "campaign" }],
     },
   ];
   return {
@@ -159,6 +162,23 @@ describe("random.skipWhenEmpty (#1794)", () => {
     expect(outcome.value.attempt?.steps.flatMap((step) => step.choices.map((choice) => choice.slot))).toEqual([
       "first",
     ]);
+  });
+
+  it("a skipped draw leaves its slot empty, so an earlier draw into the same slot is not granted twice", () => {
+    const oneSlot = stallDefinition(
+      () => ({
+        kind: "random",
+        slot: "same",
+        optional: true,
+        skipWhenEmpty: true,
+        from: { kind: "campaignSet", encounterSetId: STALL, excludeGranted: true },
+      }),
+      () => "same",
+    );
+    const outcome = stepOf(oneSlot, [take("same", 1, [CAMPAIGN_ACCEPT])]);
+    expect(outcome.kind).toBe("done");
+    if (outcome.kind !== "done") return;
+    expect(outcome.value.seats[0]?.grants.map((grant) => grant.cardId)).toEqual(["stall-1"]);
   });
 
   it("still offers it while a card is left", () => {

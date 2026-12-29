@@ -1139,7 +1139,13 @@ function runRandom(
 ): void {
   const options = resolveChoiceSource(run, op.from, run.seatScope);
   const count = op.count ?? 1;
-  if (op.optional && op.skipWhenEmpty && options.length === 0) return;
+  if (op.optional && op.skipWhenEmpty && options.length === 0) {
+    // Nothing drawn, so `choiceMade` must not read an earlier pick of the same slot; and nothing traced (nobody declined).
+    const key = slotKey(op.slot, run.seatScope);
+    run.slots.set(key, []);
+    run.sealedSlots.delete(key);
+    return;
+  }
   if (op.optional) {
     const key: CampaignChoiceKey = { instructionId: instruction.id, slot: op.slot, seatNumber: run.seatScope };
     const answer = run.answers.get(campaignChoiceKey(key));
