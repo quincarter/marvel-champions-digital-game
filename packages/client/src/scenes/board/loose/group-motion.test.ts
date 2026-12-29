@@ -182,3 +182,25 @@ it("draws the group that comes out over the cards that make way for it, and unde
   expect(draw(0, 0)).toEqual([first, second, inTheWay, panel]);
   expect(draw(1, 100)).toEqual([inTheWay, first, second, panel]);
 });
+
+it("knows a card's box as its own, and what holds one, and nothing else", () => {
+  const { draw } = table();
+  const motion = new GroupMotion();
+  const { box, ghost } = draw(motion, 0, strip, false);
+  expect(motion.has(box)).toBe(true);
+  expect(motion.has({ list: [{}, box] })).toBe(true);
+  expect(motion.has({ list: [ghost] })).toBe(false);
+  expect(motion.has({})).toBe(false);
+});
+
+it("puts the cards where they are going when told to finish, also in the next draw", () => {
+  const { draw, frame } = table();
+  const motion = new GroupMotion();
+  draw(motion, 0, strip, false);
+  const { box } = draw(motion, 1, whole, false);
+  frame(FAN_MS / 4);
+  expect(box.x).not.toBe(260);
+  motion.finish();
+  expect(box).toMatchObject({ x: 260, y: 100, scaleX: 1 });
+  expect(draw(motion, 1, whole, false).box).toMatchObject({ x: 260, y: 100, scaleX: 1 });
+});
