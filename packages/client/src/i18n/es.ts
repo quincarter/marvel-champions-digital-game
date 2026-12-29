@@ -5916,6 +5916,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "inspect.now.payHand": "Paga {cost} con cartas de tu mano.",
   "inspect.now.payHandAnd": "Paga {cost} con cartas de tu mano y con {cards}.",
   "inspect.now.payWith": "Paga {cost} con {cards}.",
+  "inspect.now.yourIdentity": "la habilidad de tu identidad",
   "inspect.now.yourCard": "tu {name}",
   "inspect.facts.canHit": "Puede golpear a.",
   "inspect.facts.canThwart": "Puede intervenir en.",

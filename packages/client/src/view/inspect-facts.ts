@@ -103,9 +103,17 @@ function payWords(input: FactsInput, entry: LegalAction): string {
   if (cost === null) return "";
   if (cost === 0) return t("inspect.now.free");
   const pay = entry.needsPayment ? (outcomes?.pay ?? null) : null;
-  const names = [...new Set((pay?.inPlay ?? []).map((id) => cardName(state, id)))];
-  if (names.length === 0) return t(pay?.hand ? "inspect.now.payHand" : "inspect.now.pay", { cost });
-  const cards = listAnd(names.map((name) => t("inspect.now.yourCard", { name })));
+  const identity = getPlayer(state, input.viewerId)?.identity.instanceId;
+  // "your Web-Shooter"; an identity is not "your Peter Parker", so it is named as the ability it is.
+  const named = [
+    ...new Set(
+      (pay?.inPlay ?? []).map((id) =>
+        id === identity ? t("inspect.now.yourIdentity") : t("inspect.now.yourCard", { name: cardName(state, id) }),
+      ),
+    ),
+  ];
+  if (named.length === 0) return t(pay?.hand ? "inspect.now.payHand" : "inspect.now.pay", { cost });
+  const cards = listAnd(named);
   return pay?.hand ? t("inspect.now.payHandAnd", { cost, cards }) : t("inspect.now.payWith", { cost, cards });
 }
 

@@ -144,6 +144,13 @@ describe("Inspect's Right now facts", () => {
     expect(lineOf(facts, "Not ")).toBeUndefined();
   });
 
+  test("an identity's own resource is named as its ability, not as a card of yours", async () => {
+    const state = inHand(await firstTurn(), [code("Helicarrier")]);
+    const { facts, outcomes } = factsFor(state, player(state).hand[0]!);
+    expect(outcomes?.pay?.inPlay).toEqual([player(state).identity.instanceId]);
+    expect(facts.now?.text).toBe("You can play this now. Pay 3 from your hand and your identity's ability.");
+  });
+
   test("nothing is worked out about a facedown card", async () => {
     const state = asHero(await firstTurn());
     const hidden = Object.values(state.encounterDecks)[0]!.deck[0]!;

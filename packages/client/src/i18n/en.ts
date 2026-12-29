@@ -5818,6 +5818,7 @@ export const en = {
   "inspect.now.payHand": "Pay {cost} from your hand.",
   "inspect.now.payHandAnd": "Pay {cost} from your hand and {cards}.",
   "inspect.now.payWith": "Pay {cost} with {cards}.",
+  "inspect.now.yourIdentity": "your identity's ability",
   "inspect.now.yourCard": "your {name}",
   "inspect.facts.canHit": "Can hit.",
   "inspect.facts.canThwart": "Can thwart.",
