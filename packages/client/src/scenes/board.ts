@@ -25,7 +25,7 @@
 
 import { ownArt } from "./board/card-lift.js";
 import { askerPicture } from "./asked-box/asker.js";
-import { ASKER_SIZE } from "../view/asked-box-layout.js";
+import { ASKER_SIZE, pickCorner } from "../view/asked-box-layout.js";
 import type { AskedAnchor } from "../view/asked-box-layout.js";
 import { cardsChangedBetween, cardsTouchedBy } from "../view/cards-touched.js";
 import { focusOnTop } from "../view/loose-play-stacks.js";
@@ -1189,6 +1189,8 @@ export class BoardScene extends Phaser.Scene {
     this.#villainMotionOwed = false;
     // A slide cut off by the scene stopping leaves no half-taken room behind.
     this.#dockSlide = null;
+    this.#boxAsk = null;
+    this.#askShown = null;
     holdGameArt(this);
     this.#replay = activeReplay();
     this.#visit = new AbortController();
@@ -1767,6 +1769,8 @@ export class BoardScene extends Phaser.Scene {
         // Whether the table takes game input now (`view/board-read-only.ts`).
         readOnly: () => this.#controller.readOnly,
         logOpen: () => this.#logOpen,
+        // The box the table takes the decision sheet to ask in now; null where it asks in none, or is hidden.
+        boxAsk: () => this.#boxAsk?.rect ?? null,
         logRect: () => (this.#logOpen ? this.#sidePanelRect : null),
         missionCard: () =>
           this.#missionCard?.open ? { rect: this.#sidePanelRect, stops: [...this.#missionCard.stops()] } : null,
@@ -4415,9 +4419,8 @@ export class BoardScene extends Phaser.Scene {
    */
   askBoxAnchor(): AskedAnchor | null {
     const layout = this.#layout;
-    const corner = layout?.prompt ?? layout?.targetFoot?.box;
-    if (!layout?.looseCards || this.#replay || !corner) return null;
-    return { corner, foot: !layout.prompt, top: this.titleBarBottom(), keepClear: layout.questionKeepClear ?? null };
+    if (!layout?.askedCorner || this.#replay) return null;
+    return { ...layout.askedCorner, top: this.titleBarBottom(), keepClear: layout.questionKeepClear ?? null };
   }
 
   /**
@@ -4477,13 +4480,24 @@ export class BoardScene extends Phaser.Scene {
 
   /**
    * The decision sheet asks in its yellow box beside the asking card, or no longer does (null): the table under it
-   * stays the player's to read, with that card ringed and the hand set back.
+   * stays the player's to read, with that card ringed and the hand set back. Told every frame, so the table lets go of
+   * a box that is hidden and takes up one that is back.
    */
-  boxAsks(ask: BoxAsk | null): void {
+  boxAsks(asked: BoxAsk | null): void {
     const before = this.#boxAsk;
-    if (JSON.stringify(before) === JSON.stringify(ask)) return;
+    if (asked === before) return;
+    // One already answered is only on its way out.
+    const ask = asked && this.#asksStill(asked.key) ? asked : null;
     this.#boxAsk = ask;
-    if (this.sys.isActive()) this.#draw();
+    if (JSON.stringify(before) === JSON.stringify(ask)) return;
+    if (!this.sys.isActive()) return;
+    this.#draw();
+    // On a table that scrolls (large cards) the asking card comes into view as its question does.
+    const layout = this.#layout;
+    const source = before ? null : ask?.source;
+    const rect = source ? this.#cardRect(source) : undefined;
+    if (layout && source && rect && this.#outOfWindow(source))
+      this.#scrollTableTo(revealScroll(layout.scrollY, rect, layout.tableWindow, layout.maxScroll));
   }
 
   /** Whether the table's own question is up, read after a draw. */
@@ -4627,24 +4641,25 @@ export class BoardScene extends Phaser.Scene {
   #planTableTargets(ctx: BoardDrawContext, box: Rect, height: number): TableTargetPlan | null {
     const selection = this.#controller.selection;
     const ask = this.#tableAsk;
+    const anchor = this.askBoxAnchor();
+    // With the asking card pictured, the box keeps clear of what the one beside a card does.
+    const pictured = anchor && !anchor.foot ? pickCorner(anchor, this.scale.gameSize) : null;
     if (ask) {
-      const prompt = this.#layout?.prompt;
-      if (!ask.panel || !prompt || !ctx.looseCards) return null;
-      const cap = Math.max(prompt.height, Math.round(height * 0.44));
-      return planTableTargeting(ctx, prompt, cap, ask.panel, ask.question, {
+      if (!ask.panel || !pictured) return null;
+      return planTableTargeting(ctx, pictured.corner, pictured.cap, ask.panel, ask.question, {
         buttons: ask.buttons,
         asker: askerPicture(ctx, ask.panel.source, ASKER_SIZE.wide.width),
       });
     }
     if (selection.kind !== "targeting") return null;
     const panel = this.#controller.targetingPanel();
-    const cap = Math.max(box.height, Math.round(height * 0.36));
     if (!panel) return null;
-    const asker =
-      ctx.looseCards && !basicPowerOf(selection.action)
-        ? askerPicture(ctx, panel.source, ASKER_SIZE.wide.width)
-        : undefined;
-    return planTableTargeting(ctx, box, cap, panel, selection.prompt, asker ? { asker } : {});
+    if (pictured && !basicPowerOf(selection.action))
+      return planTableTargeting(ctx, pictured.corner, pictured.cap, panel, selection.prompt, {
+        asker: askerPicture(ctx, panel.source, ASKER_SIZE.wide.width),
+      });
+    const cap = Math.max(box.height, Math.round(height * 0.36));
+    return planTableTargeting(ctx, box, cap, panel, selection.prompt);
   }
 
   /** The targets picked on the table, under a layout's prompt box; false when this question needs the panel. */

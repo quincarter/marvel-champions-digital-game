@@ -22,6 +22,7 @@ const PROMPTS = { effects: "chooseOption", response: "chooseTriggers", scheme: "
 interface BoardHook {
   __mcBoardDebug: {
     allFocusRects(): [string, Rect][];
+    boxAsk(): Rect | null;
     focusRingShown(): boolean;
     legendRect(): Rect | null;
     logOpen(): boolean;
@@ -199,6 +200,31 @@ const playForJustice = (page: Page) =>
     }
     return false;
   });
+
+/** Hidden under another screen (the villain phase, the boost spotlight), the box leaves the table as it always is. */
+function aHiddenBoxAsksNothing(layout: Layout) {
+  test("a box hidden under another screen lets go of the table until it is back", async ({ page }) => {
+    test.setTimeout(150_000);
+    await installWave6Helpers(page);
+    await open(page, layout, "effects");
+    const asks = () => page.evaluate(() => (window as unknown as BoardHook).__mcBoardDebug.boxAsk() !== null);
+    /** As if the boost spotlight were over the table: the sheet only asks whether it is up. */
+    const hide = (hidden: boolean) =>
+      page.evaluate((up) => {
+        const { __mcGame: game } = window as unknown as {
+          __mcGame: { scene: { getScene(key: string): { scene: { isActive(key?: string): boolean } } } };
+        };
+        const { scene } = game.scene.getScene("ChoiceOverlay");
+        const plain = Object.getPrototypeOf(scene).isActive as (key?: string) => boolean;
+        scene.isActive = (key) => (key === "TurnBoostSpotlight" ? up : plain.call(scene, key));
+      }, hidden);
+    await waitFor(asks, "the table knows of the box");
+    await hide(true);
+    await waitFor(async () => !(await asks()) || null, "the table lets go of it");
+    await hide(false);
+    await waitFor(asks, "the table takes it up again");
+  });
+}
 
 /** The log stays as the player left it through one question and the next, which are both asked on the table. */
 function theLogStaysOpen(layout: Layout) {
@@ -386,6 +412,7 @@ export function askedBoxTests(layout: Layout): void {
   test.describe("a question beside its card", () => {
     mouseOrFinger(layout, "mouse");
     byController(layout);
+    aHiddenBoxAsksNothing(layout);
     theLogStaysOpen(layout);
   });
 }

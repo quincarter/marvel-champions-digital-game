@@ -63,9 +63,9 @@ import {
   withinTotal,
 } from "../view/held-pick.js";
 import { handQuestionOf, tableQuestionOf } from "../view/table-question.js";
-import { askSurfaceOf } from "../view/ask-surface.js";
+import { askSurfaceOf, type BoxAsk } from "../view/ask-surface.js";
 import { askedBoxOf } from "../view/asked-box.js";
-import { sameAnchor } from "../view/asked-box-layout.js";
+import { endShownWith, sameAnchor } from "../view/asked-box-layout.js";
 import type { AskedAnchor } from "../view/asked-box-layout.js";
 import { drawAskedBox } from "./asked-box/draw.js";
 import type { HandLift } from "./setup-table/held-hand.js";
@@ -563,6 +563,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       const board = this.#boardScene();
       const anchor = board?.askBoxAnchor() ?? null;
       if (board?.logCoversTable() || (anchor && !sameAnchor(anchor, this.#askedAt.anchor))) this.#rebuild();
+      // Hidden, the box asks nothing: the table is lit and read as ever until it is back.
+      if (this.#askedAt) board?.boxAsks(covered ? null : this.#askedAt.ask);
     }
     // Hidden under another screen the cards are not away from the table.
     this.#question.frame(covered, time);
@@ -634,6 +636,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     // Choice ids come round again on Undo, so a new launch remembers no log of the last one.
     this.#question.reset();
     this.#logAtAsk = null;
+    this.#askedAt = null;
     this.#revealedChoiceId = null;
     this.#idleSince = null;
     this.#guideStamp = new GuideStampGlide();
@@ -2869,8 +2872,8 @@ export class ChoiceOverlay extends Phaser.Scene {
   /** Whether the log was open beside the table when the question `key` was first asked there. */
   #logAtAsk: { readonly key: string | null; readonly open: boolean } | null = null;
 
-  /** The anchor the box was drawn on, to draw it again when the table moves under it. */
-  #askedAt: { readonly anchor: AskedAnchor; readonly rect: Rect } | null = null;
+  /** The anchor the box was drawn on, to draw it again when the table moves under it, and what the table knows of it. */
+  #askedAt: { readonly anchor: AskedAnchor; readonly rect: Rect; readonly ask: BoxAsk } | null = null;
 
   /**
    * One of several effects, or an ability to use or pass, in a yellow box beside the card that asks (#659,
@@ -2935,8 +2938,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#optionRegion = drawn.region;
     this.#spareCards = drawn.spareCards;
     if (this.#glyphsFit()) this.#hints.button(drawn.peek, ["peek"], "paper");
-    this.#askedAt = { anchor, rect: drawn.rect };
-    board.boxAsks({ key: asked, source: box.asker?.instanceId ?? null, rect: drawn.rect });
+    const ask: BoxAsk = { key: asked, source: box.asker?.instanceId ?? null, rect: drawn.rect };
+    this.#askedAt = { anchor, rect: drawn.rect, ask };
     this.#onTable = { optionIds: new Map(), many: !box.direct, held: false };
     this.#drawnBackOut = backOutTarget;
     this.#heldSource = box.asker;
@@ -2952,13 +2955,24 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (drawn.primary) {
       // The lone ability starts picked, so Start and A with nothing focused use it, as Confirm did; one that would undo
       // a payment does not (`initialChoiceSelection`), and is its own stop.
-      const single = lone?.optionId ?? null;
-      const stop: ChoiceFocusTarget =
-        single && !this.#selected.includes(single) ? { kind: "option", optionId: single } : { kind: "confirm" };
-      this.#route = [...this.#route, stop];
-      this.#focusRects.set(choiceFocusKey(stop), drawn.primary.rect);
-      if (single) this.#registerTilePick(drawn.primary.rect, single, () => press(single), "row");
-      if (this.#glyphsFit()) this.#hintCommit(drawn.primary, lone ? true : ready);
+      // With its words in a row of their own, that row is the ability's stop and wears its pick.
+      const single = lone && !drawn.options.some((option) => option.optionId === lone.optionId) ? lone.optionId : null;
+      const picked = !lone || this.#selected.includes(lone.optionId);
+      const stop: ChoiceFocusTarget = single && !picked ? { kind: "option", optionId: single } : { kind: "confirm" };
+      if (single || picked) {
+        this.#route = [...this.#route, stop];
+        this.#focusRects.set(choiceFocusKey(stop), drawn.primary.rect);
+      }
+      // The button says A or Start beside its words, which leaves no room for the pick's combo: that still presses it.
+      const slot = single ? this.#pickSlotOf(single) : null;
+      if (single && slot !== null) this.#pickTaps.set(slot, () => press(single));
+      if (single && !picked) {
+        // Start commits what is picked, which is nothing yet: only A on the button uses it.
+        const key = choiceFocusKey(stop);
+        const focused = () => this.#focus !== null && choiceFocusKey(this.#focus) === key;
+        if (this.#glyphsFit())
+          this.#hints.button(drawn.primary, ["activate"], "ink", { idsNow: () => (focused() ? ["activate"] : null) });
+      } else this.#hintCommit(drawn.primary, lone ? picked : ready);
     }
     if (drawn.decline) {
       const stop: ChoiceFocusTarget = { kind: "decline" };
@@ -2986,6 +3000,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#drawFocusRing();
     this.#motion.enter(this, { scrim: [], panels: this.children.list.slice(from) });
     this.cameras.main.setBackgroundColor(cssOf(accent.heroRed.hex, 0));
+    board.boxAsks(this.#hidden() ? null : ask);
     return true;
   }
 
@@ -3101,6 +3116,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     const header = choiceHeaderOf(game, choice, deps, title);
     // The Board's own question says itself what it is for.
     const label = local?.title ?? header.title;
+    // The yellow box calls the asking card what the player's language does.
+    const boxed = local || !board.looseCardsShown() ? label : choiceHeaderOf(game, choice, deps, title, true).title;
     const spending =
       (roomed || wideRoom) && !local && isSpendChoice(choice) && game.pendingChoice
         ? spendQuestionOf(game, game.pendingChoice, choice, this.#selected, label, deps)
@@ -3113,7 +3130,7 @@ export class ChoiceOverlay extends Phaser.Scene {
             game,
             choice,
             this.#selected,
-            { label, name: cardName(game, source.instanceId), instanceId: source.instanceId },
+            { label: boxed, name: cardName(game, source.instanceId), instanceId: source.instanceId },
             deps,
             local && ((id) => local.outcome(id)),
           );
@@ -6023,6 +6040,11 @@ export class ChoiceOverlay extends Phaser.Scene {
 
   /** Draws the ring, first bringing a card scrolled out of the options area into view. */
   #ringFocus(): void {
+    if (this.#askedAt && this.#focus) {
+      const asker = choiceFocusKey({ kind: "option", optionId: HELD_SOURCE_STOP });
+      const end = endShownWith(this.#route.map(choiceFocusKey), choiceFocusKey(this.#focus), asker);
+      if (end) this.#optionRegion?.scrollByPx(end === "top" ? -Infinity : Infinity);
+    }
     if (this.#focus?.kind === "option") {
       const row = this.#scrolledRows.get(choiceFocusKey(this.#focus));
       if (row !== undefined) this.#optionRegion?.scrollIntoView(row);

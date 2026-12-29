@@ -13,7 +13,7 @@ import { fitWrapped, McButton } from "../../ui/widgets.js";
 import type { BoardModel } from "../../view/board-model.js";
 import { commitBarLayout } from "../../view/basic-powers-layout.js";
 import type { BasicAction } from "../../view/highlights.js";
-import type { Rect } from "../../view/layout.js";
+import { rectsOverlap, type Rect } from "../../view/layout.js";
 import type { BoardDrawContext } from "./context.js";
 import { FORCED_ACTION_CODE } from "../../view/forced-actions.js";
 import { focusKey } from "./selection.js";
@@ -113,8 +113,15 @@ export function drawActionBar(
 ): void {
   const { scene, controller, marks } = ctx;
   const selection = controller.selection;
-  // An open mode's prompt box, drawn before the bar, stands over the whole of it: nothing is painted under it.
-  const boxed = ctx.frame.promptBox !== null;
+  // An open mode's prompt box, drawn before the bar, stands over the whole of it: nothing is painted under it. One that
+  // keeps clear of the bar's end leaves End turn in view, greyed until its question is answered.
+  const { promptBox } = ctx.frame;
+  const aside =
+    ctx.looseCards === true &&
+    selection.kind === "targeting" &&
+    promptBox !== null &&
+    promptBox.x + promptBox.width < rect.x + rect.width;
+  const boxed = promptBox !== null && !aside;
   // Loose cards lie on the layout's own ground, which the bar leaves showing: only its words get ink behind them.
   if (!boxed && !ctx.looseCards)
     scene.add.graphics().fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
@@ -262,7 +269,7 @@ export function drawActionBar(
 
   // Undo (`view/undo.ts`) sits just before End turn: on the commit row's left when stacked, else between the basic
   // powers and End turn. Drawn, greyed with its reason, for as long as it is the hero's own turn.
-  const undo = controller.undoOffer();
+  const undo = aside ? null : controller.undoOffer();
   // "Ask host to undo" (a seated guest's Undo, #881) needs more room than "Undo".
   const asking = undo?.kind === "ask" && undo.own === undefined;
   const split = powersElsewhere ? commitBarLayout(rect, undo ? (asking ? "asking" : "undo") : "none") : null;
@@ -297,6 +304,7 @@ export function drawActionBar(
     : stacked
       ? { x: rect.x + 10 + undoWidth + undoGap, y: rect.y + hit.target, width: endTurnWidth, height: hit.primary - 6 }
       : { x: rect.x + rect.width - endTurnWidth - 10, y: rect.y + 4, width: endTurnWidth, height: hit.primary - 10 };
+  if (aside && rectsOverlap(promptBox, endTurnRect)) return;
   controller.setUndoHover(false);
   let why: Phaser.GameObjects.Container | null = null;
   if (undo) {
@@ -345,7 +353,7 @@ export function drawActionBar(
     ctx.frame.buttons.push(undoButton);
     ctx.hints.button(undoButton, ["undo"], "ink", hintOptions);
   }
-  ctx.frame.focusRects.set(focusKey({ kind: "basic", action: "endTurn" }), endTurnRect);
+  if (!aside) ctx.frame.focusRects.set(focusKey({ kind: "basic", action: "endTurn" }), endTurnRect);
   const waiting = ctx.waitingOnTurn === true;
   const endTurnButton = new McButton(scene, {
     kind: waiting ? "onInk" : "primary",
@@ -360,11 +368,12 @@ export function drawActionBar(
     rect: endTurnRect,
     ...(split && !waiting && !owedReason && endTurn?.enabled && model.coming ? { note: model.coming } : {}),
     ...(split && endTurnRect.width < 100 ? { wrap: true, wrapFit: true } : {}),
-    enabled: !waiting && (endTurn?.enabled ?? false),
-    ...(endTurn?.reason && !waiting ? { reason: endTurn.reason } : {}),
+    enabled: !waiting && !aside && (endTurn?.enabled ?? false),
+    ...(endTurn?.reason && !waiting && !aside ? { reason: endTurn.reason } : {}),
     onClick: () => void controller.dispatchExample("endTurn"),
   });
   ctx.frame.buttons.push(endTurnButton);
+  if (aside) return;
   ctx.hints.button(endTurnButton, ["endTurn"], "ink", hintOptions);
 
   // The advisory line: a prompt while targeting, otherwise the engine's last
