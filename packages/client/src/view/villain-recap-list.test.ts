@@ -62,6 +62,7 @@ const selfDefense = { defender: { instanceId: id("spidey"), ally: false, playerI
 const words = (playerCount = 1): RecapListWords => ({
   viewer: ME,
   playerCount,
+  villainCount: 1,
   seatName: (playerId) => (playerId === ME ? "Spider-Man" : "Black Widow"),
   cardName: (instanceId) => (instanceId === "cat" ? "Black Cat" : String(instanceId)),
   typeWord: (type) => type,
@@ -191,13 +192,16 @@ describe("recapListOf", () => {
 
   test("names whose line it is only with more than one hero", () => {
     expect(firstOf(attack({ taken: 1 })).seat).toBeNull();
-    expect(firstOf(attack({ taken: 1 }), 2, 2).seat).toEqual({ name: "YOU", isViewer: true });
+    expect(firstOf(attack({ taken: 1 }), 2, 2).seat).toEqual({ name: "Against you", isViewer: true });
     const p2 = "p2" as PlayerId;
     const theirs = attack(
       { taken: 2, attackedPlayerId: p2, targetId: id("widow"), targetPlayerId: p2 },
-      { seat: "Black Widow" },
+      { seat: "Black Widow", seatIsViewer: false },
     );
-    expect(firstOf(theirs, 2, 2)).toMatchObject({ text: "Rhino hit Black Widow", seat: { name: "Black Widow" } });
+    expect(firstOf(theirs, 2, 2)).toMatchObject({
+      text: "Rhino hit Black Widow",
+      seat: { name: "Against Black Widow" },
+    });
   });
 
   test("the figures are each hero, the threat and the villain; the grid's other tiles are the facts", () => {

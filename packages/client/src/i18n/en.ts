@@ -6471,6 +6471,8 @@ export const en = {
   "villainRecap.list.title": "{villain}'s turn",
   "villainRecap.list.titleNoVillain": "Round {round} recap",
   "villainRecap.list.you": "You",
+  "villainRecap.list.againstYou": "Against you",
+  "villainRecap.list.against": "Against {who}",
   "villainRecap.list.threat": "Threat",
   "villainRecap.list.was": "was {from}",
   "villainRecap.list.grew": "{scheme} grew",

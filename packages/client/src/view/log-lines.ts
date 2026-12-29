@@ -647,7 +647,15 @@ function faceNameAsOf(state: GameState, id: InstanceId, burst: Burst | undefined
 /** The name `id` went by when event `at` happened: a main scheme's stage may have changed since. */
 export function nameAsOf(state: GameState, id: InstanceId, events: readonly GameEvent[], at: number): string {
   const then = faceNameThen(state, id, events, at);
-  return then ? renderWords(localName(state, then.cardId, then.name), wordingNow(), false).text : cardName(state, id);
+  return then
+    ? renderWords(localName(state, then.cardId, then.name), wordingNow(), false).text
+    : shownCardName(state, id);
+}
+
+/** A card's printed name from its id, in the app language, for a line that says what a card was when it was public. */
+export function shownPrintedName(state: GameState, cardId: Parameters<typeof getCard>[1]): string | undefined {
+  const words = printedName(state, cardId);
+  return words === undefined ? undefined : renderWords(words, wordingNow(), false).text;
 }
 
 function describe(

@@ -6566,6 +6566,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "villainRecap.list.title": "Turno de {villain}",
   "villainRecap.list.titleNoVillain": "Resumen de la ronda {round}",
   "villainRecap.list.you": "Tú",
+  "villainRecap.list.againstYou": "Contra ti",
+  "villainRecap.list.against": "Contra {who}",
   "villainRecap.list.threat": "Amenaza",
   "villainRecap.list.was": "antes {from}",
   "villainRecap.list.grew": "{scheme} creció",

@@ -10,6 +10,7 @@ import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
 import { recapListOf, recapListWordsOf, type RecapLine, type RecapList } from "./villain-recap-list.js";
 import { villainRecapOf, type VillainRecap } from "./villain-recap.js";
+import { untoldBeats } from "./villain-recap-untold.js";
 import { appendWalkthrough, emptyWalkthrough, type Walkthrough } from "./villain-walkthrough.js";
 
 const VIEWER = "p1" as PlayerId;
@@ -81,16 +82,13 @@ async function phaseOf(table: typeof SHE_HULK, scenarioId: string, seed: number,
   throw new Error(`${scenarioId} seed ${seed} never finished the villain phase of round ${round}`);
 }
 
-/** Every line of the grid is a line of the list, unless the entry's own line says it. */
-function expectNothingLost({ recap, list }: Phase): void {
-  const texts = list.lines.map((line) => line.text.toLowerCase());
+/**
+ * Every beat of the phase is in the list, but for those another line is known to carry (`untoldBeats`), and the list
+ * has a line of its own for each entry.
+ */
+function expectNothingLost({ walkthrough, recap, list }: Phase): void {
+  expect(untoldBeats(walkthrough, list)).toEqual([]);
   const entries = recap.columns.flatMap((column) => column.entries);
-  for (const entry of entries) {
-    const merged = entry.told.filter((told) => told.says).map((told) => told.text);
-    for (const text of [...entry.effects, ...entry.responses.map((response) => response.text)]) {
-      if (!merged.includes(text)) expect(texts).toContain(text.toLowerCase());
-    }
-  }
   expect(list.lines.filter((line) => !line.under)).toHaveLength(entries.filter((e) => !e.tokenStayed).length);
 }
 
@@ -112,6 +110,7 @@ describe("the recap's list in real two-hero games", () => {
   test("Energy Barrier's damage to the villain is not the attack's hit, and nobody is said to have blocked", async () => {
     const phase = await phaseOf(BARRIER, "rhino", 2, 1);
     expect(beatsOf(phase)).toContain("Rhino took 1 damage from Energy Barrier.");
+    expect(phase.list.lines.map((line) => line.text)).toContain("Rhino took 1 damage from Energy Barrier.");
     expect(headOf(phase, "Rhino hit you").chip?.text).toBe("-1");
     expect(heads(phase).some((line) => /blocked/.test(line.text))).toBe(false);
     expectNothingLost(phase);

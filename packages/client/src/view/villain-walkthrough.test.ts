@@ -351,6 +351,7 @@ describe("a defended attack", () => {
     expect(match).not.toBeNull();
     expect(activation.resolved).toEqual({
       targetInstanceId: activation.resolved!.targetInstanceId,
+      targetName: "Spider-Man (Peter Parker)",
       baseAtk: Number(match![2]),
       boostIcons: Number(match![3]),
       defenseReduction: Number(match![4]),
@@ -358,7 +359,11 @@ describe("a defended attack", () => {
     });
     // A defender was declared for this attack (not declined) — Spider-Man's
     // own identity, since this test's whole point is a basic defense.
-    expect(activation.defender).toEqual({ instanceId: activation.defender?.instanceId, declined: false });
+    expect(activation.defender).toEqual({
+      instanceId: activation.defender?.instanceId,
+      declined: false,
+      name: "Spider-Man (Peter Parker)",
+    });
     expect(activation.defender?.instanceId).not.toBeNull();
   }, 60_000);
 

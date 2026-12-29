@@ -9,7 +9,8 @@
 import type { GameState, InstanceId, PlayerId } from "@mc/engine";
 import type { CardFace } from "../art/art-source.js";
 import { t, tPlural } from "../i18n/translate.js";
-import { cardName, shortSeatName } from "./names.js";
+import { shownCardName } from "./log-lines.js";
+import { shortSeatName } from "./names.js";
 import type { RecapChange, RecapEntry, RecapTold, VillainRecap } from "./villain-recap.js";
 import { recapTypeWordOf, tileFigures } from "./villain-recap-tile.js";
 
@@ -62,6 +63,8 @@ export interface RecapList {
 /** What a list needs beyond the recap: who the heroes are called, and what the types of card are. */
 export interface RecapListWords {
   readonly playerCount: number;
+  /** With more than one villain the list is no single villain's turn. */
+  readonly villainCount: number;
   /** A hero's short name, or an ally's name, for a line's words. */
   readonly seatName: (playerId: PlayerId) => string;
   readonly cardName: (instanceId: InstanceId) => string;
@@ -74,15 +77,16 @@ export function recapListWordsOf(game: GameState, viewer: PlayerId | null): Reca
   return {
     viewer,
     playerCount: game.players.length,
+    villainCount: game.villains.length,
     seatName: (playerId) => shortSeatName(game, playerId, null),
-    cardName: (instanceId) => cardName(game, instanceId),
+    cardName: (instanceId) => shownCardName(game, instanceId),
     typeWord: recapTypeWordOf,
   };
 }
 
 const signed = (n: number, sign: "+" | "-"): string => (n === 0 ? "0" : `${sign}${n}`);
 
-function chipOfChange(told: RecapTold): RecapChip | null {
+function chipOfChange(told: Pick<RecapEntry, "change"> | RecapTold): RecapChip | null {
   const change = told.change;
   if (!change) return null;
   switch (change.kind) {
@@ -158,9 +162,8 @@ type Attack = Extract<NonNullable<RecapEntry["outcome"]>, { kind: "attack" }>;
 function attackHead(outcome: Attack, detail: readonly string[], words: RecapListWords): Head {
   const enemy = outcome.enemyName;
   const { defender, targetPlayerId, attackedPlayerId, taken } = outcome;
-  const nameOf = (id: InstanceId, playerId: PlayerId | null): string =>
-    playerId === null ? words.cardName(id) : words.seatName(playerId);
-  const target = nameOf(outcome.targetId, targetPlayerId);
+  const target =
+    targetPlayerId === null ? (outcome.targetName ?? words.cardName(outcome.targetId)) : words.seatName(targetPlayerId);
   const mine = targetPlayerId !== null && targetPlayerId === words.viewer;
   const chip: RecapChip = taken ? { text: signed(taken, "-"), tone: "damage" } : { text: "0", tone: "quiet" };
   // Damage on anyone but the viewer's own hero names who took it, so the chip is not read as the player's.
@@ -170,7 +173,7 @@ function attackHead(outcome: Attack, detail: readonly string[], words: RecapList
       : detail;
 
   if (defender?.ally) {
-    const ally = words.cardName(defender.instanceId);
+    const ally = outcome.defenderName ?? words.cardName(defender.instanceId);
     const says: readonly Said[] = ["defender"];
     if (outcome.defeatedId === defender.instanceId) {
       return { text: t("villainRecap.list.defeated", { enemy, ally }), chip, detail: took, says: [...says, "defeat"] };
@@ -268,7 +271,7 @@ function headOf(entry: RecapEntry, step: number, words: RecapListWords): Head {
       : tPlural("villainRecap.list.wasDealt", count, { who: words.seatName(entry.dealt[0]!.playerId) });
     return { text, chip: null, detail };
   }
-  return { text: entry.headline, chip: null, detail };
+  return { text: entry.headline, chip: chipOfChange(entry), detail };
 }
 
 function pictureOf(entry: RecapEntry, step: number): RecapPicture {
@@ -302,7 +305,16 @@ export function recapListOf(recap: VillainRecap, words: RecapListWords): RecapLi
         ...head,
         text: sentence(head.text),
         boostInstanceIds: entry.boostInstanceIds,
-        seat: seatOf(entry.seat, entry.seatIsViewer),
+        // An activation's label says whom it was against, so it is not read as who acted.
+        seat:
+          entry.kind === "activation" && entry.seat
+            ? seatOf(
+                entry.seatIsViewer
+                  ? t("villainRecap.list.againstYou")
+                  : t("villainRecap.list.against", { who: entry.seat }),
+                entry.seatIsViewer,
+              )
+            : seatOf(entry.seat, entry.seatIsViewer),
         under: false,
       });
       entry.told.forEach((told, i) => {
@@ -322,9 +334,10 @@ export function recapListOf(recap: VillainRecap, words: RecapListWords): RecapLi
   }
   const { figures, rest } = figuresOf(recap, words);
   return {
-    title: recap.villain
-      ? t("villainRecap.list.title", { villain: recap.villain.name })
-      : t("villainRecap.list.titleNoVillain", { round: recap.round }),
+    title:
+      recap.villain && words.villainCount === 1
+        ? t("villainRecap.list.title", { villain: recap.villain.name })
+        : t("villainRecap.list.titleNoVillain", { round: recap.round }),
     figures,
     facts: rest.map(factOf),
     lines,

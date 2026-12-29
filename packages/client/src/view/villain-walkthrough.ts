@@ -17,7 +17,7 @@
 
 import { languageNow, t, tPlural } from "../i18n/translate.js";
 import type { AbilityId, CardId } from "@mc/content";
-import { activeAbilityRefs, boostIconsFor, cardOf, categoriesOf, faceVisible } from "@mc/engine";
+import { activeAbilityRefs, boostIconsFor, cardOf, categoriesOf, faceVisible, getInstance } from "@mc/engine";
 import type {
   FacedownRole,
   ChoiceBehalf,
@@ -36,7 +36,18 @@ import type {
 import { beatsByEvent, type Beat } from "./beats.js";
 import { facedownUntilLater } from "./facedown-history.js";
 import { cardMentionsOf, type LogCardMention } from "./log-card-mentions.js";
-import { beatTextWithStatus, keepsDealtBefore, logLine, nameAsOf, type DealtBefore } from "./log-lines.js";
+import {
+  beatTextWithStatus,
+  keepsDealtBefore,
+  logLine,
+  nameAsOf,
+  shownPrintedName,
+  type DealtBefore,
+} from "./log-lines.js";
+import { faceAtLine, faceChangesAfter } from "./log-face-then.js";
+import { faceOf } from "./board-model.js";
+import type { CardFace } from "../art/art-source.js";
+import { facedownRoleName } from "./facedown-history.js";
 import { cardName, numberWord, playerName, shortSeatName } from "./names.js";
 import { answeredCardNamesOf, answeredOptionLabelsOf } from "./trigger-answered-card.js";
 import { activationCountFromOf, triggerChoiceHeadlineOf } from "./trigger-window-context.js";
@@ -144,6 +155,8 @@ export interface AttackBreakdown {
   readonly damageDealt: number;
   /** Who took the damage, when an interrupt sent it to another character than the one attacked. */
   readonly damageTo?: InstanceId;
+  /** What that character (`damageTo`, else the one attacked) was called as the attack resolved. */
+  readonly targetName?: string;
 }
 
 /** `schemeResolved`'s own terms. */
@@ -172,6 +185,8 @@ export type ActivationBeat =
        * are then the Drone's, not the card the state after the command shows faceup in a discard pile.
        */
       readonly enemyFacedownAs?: FacedownRole;
+      /** What the enemy was called as it acted: the card may be out of play, or facedown, by the end of the phase. */
+      readonly enemyName?: string;
       readonly attackedPlayerId: PlayerId;
       readonly boosts: readonly BoostCardBeat[];
       /**
@@ -182,6 +197,8 @@ export type ActivationBeat =
         readonly instanceId: InstanceId | null;
         readonly declined: boolean;
         readonly labeled?: true;
+        /** What the defender was called as it defended. */
+        readonly name?: string;
       } | null;
       readonly resolved: AttackBreakdown | null;
       /** The attack has resolved and its damage is still on its way: every beat until it lands answers the attack. */
@@ -192,6 +209,8 @@ export type ActivationBeat =
       readonly enemyInstanceId: InstanceId;
       /** As the attack's. */
       readonly enemyFacedownAs?: FacedownRole;
+      /** As the attack's. */
+      readonly enemyName?: string;
       readonly playerId: PlayerId;
       readonly boosts: readonly BoostCardBeat[];
       readonly resolved: SchemeBreakdown | null;
@@ -200,6 +219,8 @@ export type ActivationBeat =
        * for it, so its first boost card starts it as a scheme until its resolution says which it was.
        */
       readonly provisional?: true;
+      /** The threat is still on its way to the scheme: every beat until it lands (a choice, say) is the scheme's. */
+      readonly placing?: true;
     };
 
 /** The active counter moving to another villain (`activeVillainChanged`), as a beat of its own. */
@@ -300,6 +321,10 @@ export interface WalkthroughBeat {
   readonly ownHit?: true;
   /** The scheme a `threatPlaced` or `schemeResolved` beat is about, under the name it went by then. */
   readonly schemeName?: string;
+  /** The face a main scheme showed as it took this threat: it may have advanced since. */
+  readonly schemeFace?: CardFace;
+  /** A card dealt facedown in the deal step. */
+  readonly deal?: true;
   /** The status card that was discarded in place of this activation: it did nothing. */
   readonly cancelled?: "stunned" | "confused";
   /** What this beat changed on a character or scheme, for a line that says it with a number (the recap's list). */
@@ -412,6 +437,33 @@ function isFriendlyHurt(
   const categories = was?.categories ?? (facedownUntilLater(events, at, target) ? [] : categoriesOf(state, target));
   if (!categories.some((category) => category === "identity" || category === "ally")) return false;
   return !isOwnHit(events, at, activation);
+}
+
+/** The engine is done with the threat of `enemyId`'s scheme: it landed, or was stopped. */
+const settlesScheme = (event: GameEvent, enemyId: InstanceId): boolean =>
+  event.type === "triggerEvent" &&
+  event.phase !== "initiated" &&
+  event.event.kind === "placeThreat" &&
+  event.event.sourceInstanceId === enemyId;
+
+/**
+ * What `id` was called at `events[at]`, when it was public: a card that left play and went facedown later in the same
+ * command is still named for what it was.
+ */
+function nameThen(state: GameState, id: InstanceId, events: readonly GameEvent[], at: number): string {
+  const role = facedownUntilLater(events, at, id);
+  if (role) return facedownRoleName(role);
+  const cardId = getInstance(state, id)?.cardId;
+  const printed = !faceVisible(state, id) && cardId ? shownPrintedName(state, cardId) : undefined;
+  return printed ?? nameAsOf(state, id, events, at);
+}
+
+/** The face a main scheme showed at `events[at]`; null for any other card. */
+function schemeFaceAt(state: GameState, id: InstanceId, events: readonly GameEvent[], at: number): CardFace | null {
+  const card = cardOf(state, id);
+  if (card?.type !== "main_scheme") return null;
+  const now = faceOf(state, id);
+  return faceAtLine(state, id, card, now, faceChangesAfter(events, at))?.face ?? now;
 }
 
 /** The engine is done with the damage of `enemyId`'s attack: it landed, came to nothing, or the attack is over. */
@@ -698,7 +750,7 @@ export function appendWalkthrough(
     event?: GameEvent,
     cards: readonly LogCardMention[] = [],
     friendlyHurt = false,
-    read: Pick<WalkthroughBeat, "ownHit" | "schemeName" | "cancelled"> = {},
+    read: Pick<WalkthroughBeat, "ownHit" | "schemeName" | "schemeFace" | "deal" | "cancelled"> = {},
   ): void => {
     if (!inPhase()) return;
     const revealing = activeIndex === VILLAIN_STEPS.indexOf("revealEncounterCards") ? revealed.at(-1) : undefined;
@@ -734,6 +786,15 @@ export function appendWalkthrough(
       ...(cards.length > 0 ? { cards } : {}),
       ...read,
     });
+  };
+
+  // A defender declared before its attack is on record (an effect's attack begins with its first boost card).
+  let pendingDefender: { readonly enemyId: InstanceId; readonly id: InstanceId; readonly name: string } | null = null;
+  const defenderFor = (enemyId: InstanceId) => {
+    if (!pendingDefender || pendingDefender.enemyId !== enemyId) return null;
+    const { id, name } = pendingDefender;
+    pendingDefender = null;
+    return { instanceId: id, declined: false, name };
   };
 
   for (const [at, event] of events.entries()) {
@@ -895,8 +956,16 @@ export function appendWalkthrough(
           const started = effectAttackOf(events, at, stateAt.get(at) ?? state, event.enemyInstanceId, seat);
           // An enemy attacking another enemy is no activation against anyone: nothing is begun for it.
           if (started === "enemyOnEnemy") break;
+          const declared = started ? defenderFor(event.enemyInstanceId) : null;
           activation = started
-            ? { kind: "attack", ...started, enemyInstanceId: event.enemyInstanceId, boosts, resolved: null }
+            ? {
+                kind: "attack",
+                ...started,
+                ...(declared ? { defender: declared } : {}),
+                enemyInstanceId: event.enemyInstanceId,
+                boosts,
+                resolved: null,
+              }
             : {
                 kind: "scheme",
                 enemyInstanceId: event.enemyInstanceId,
@@ -934,8 +1003,15 @@ export function appendWalkthrough(
         }
         break;
       case "defenderDeclared":
-        if (activation?.kind === "attack" && activation.enemyInstanceId === event.attackInstanceId) {
-          activation = { ...activation, defender: { instanceId: event.defenderInstanceId, declined: false } };
+        if (ongoing(event.attackInstanceId) && activation?.kind === "attack") {
+          const name = nameThen(state, event.defenderInstanceId, events, at);
+          activation = { ...activation, defender: { instanceId: event.defenderInstanceId, declined: false, name } };
+        } else {
+          pendingDefender = {
+            enemyId: event.attackInstanceId,
+            id: event.defenderInstanceId,
+            name: nameThen(state, event.defenderInstanceId, events, at),
+          };
         }
         break;
       // A "(defense)"-labeled card played during the attack: the attack's defense even though nobody was declared the
@@ -975,6 +1051,7 @@ export function appendWalkthrough(
           defenseReduction: event.defenseReduction,
           damageDealt: event.damageDealt,
           ...(event.damageTo ? { damageTo: event.damageTo } : {}),
+          targetName: nameThen(state, event.damageTo ?? event.targetInstanceId, events, at),
         };
         const landing = event.damageDealt > 0 ? { landing: true as const } : {};
         if (activation?.kind === "attack" && ongoing(event.enemyInstanceId)) {
@@ -988,7 +1065,7 @@ export function appendWalkthrough(
             enemyInstanceId: event.enemyInstanceId,
             attackedPlayerId: hit?.playerId ?? revealed.at(-1)?.playerId ?? state.firstPlayerId,
             boosts: carried,
-            defender: null,
+            defender: defenderFor(event.enemyInstanceId),
             resolved,
             ...landing,
           };
@@ -1004,9 +1081,23 @@ export function appendWalkthrough(
           threatBonus: event.threatBonus,
           threatPlaced: event.threatPlaced,
         };
+        const placing = event.threatPlaced > 0 ? { placing: true as const } : {};
         if (activation?.kind === "scheme" && ongoing(event.enemyInstanceId)) {
           const { provisional: _provisional, ...settled } = activation;
-          activation = { ...settled, resolved };
+          activation = { ...settled, resolved, ...placing };
+        } else if (activation?.kind === "attack" && ongoing(event.enemyInstanceId)) {
+          // An attack that became a scheme: the same activation, against the same player, told as what it did.
+          const { enemyInstanceId, enemyName, enemyFacedownAs, attackedPlayerId, boosts } = activation;
+          activation = {
+            kind: "scheme",
+            enemyInstanceId,
+            ...(enemyName ? { enemyName } : {}),
+            ...(enemyFacedownAs ? { enemyFacedownAs } : {}),
+            playerId: attackedPlayerId,
+            boosts,
+            resolved,
+            ...placing,
+          };
         } else {
           activation = {
             kind: "scheme",
@@ -1014,6 +1105,7 @@ export function appendWalkthrough(
             playerId: revealed.at(-1)?.playerId ?? state.firstPlayerId,
             boosts: [],
             resolved,
+            ...placing,
           };
           startsActivation = true;
         }
@@ -1025,6 +1117,13 @@ export function appendWalkthrough(
     if (activation && activation.enemyFacedownAs === undefined) {
       const role = facedownUntilLater(events, at, activation.enemyInstanceId);
       if (role) activation = { ...activation, enemyFacedownAs: role };
+    }
+    if (activation && activation.enemyName === undefined && faceVisible(state, activation.enemyInstanceId)) {
+      activation = { ...activation, enemyName: nameAsOf(state, activation.enemyInstanceId, events, at) };
+    }
+    if (activation?.kind === "scheme" && activation.placing && settlesScheme(event, activation.enemyInstanceId)) {
+      const { placing: _placing, ...placed } = activation;
+      activation = placed;
     }
 
     if (activation?.kind === "attack" && activation.landing && settlesAttack(event, activation.enemyInstanceId)) {
@@ -1053,6 +1152,14 @@ export function appendWalkthrough(
       push(text, null, event, cards, isFriendlyHurt(events, at, state, activation), {
         ...(isOwnHit(events, at, activation) ? { ownHit: true as const } : {}),
         ...(schemeId ? { schemeName: nameAsOf(state, schemeId, events, at) } : {}),
+        ...(schemeId && schemeFaceAt(state, schemeId, events, at)
+          ? { schemeFace: schemeFaceAt(state, schemeId, events, at)! }
+          : {}),
+        ...(event.type === "cardMoved" &&
+        event.to.kind === "dealtEncounter" &&
+        activeIndex === VILLAIN_STEPS.indexOf("dealEncounterCards")
+          ? { deal: true as const }
+          : {}),
         ...(cancelled ? { cancelled } : {}),
       });
       startsActivation = false;
