@@ -47,7 +47,7 @@ import { drawBarePile } from "./piles.js";
 import { layOverCampaignRow } from "../../../view/campaign-row.js";
 import { gearPlaces } from "../../../view/card-group.js";
 import { drawCampaignTiles } from "./campaign-cards.js";
-import { drawCardGroup } from "./card-group.js";
+import { drawCardGroup, pressGroup } from "./card-group.js";
 import { readyCount, readyOfWords, readyWords } from "../../../view/ready-count.js";
 import { playItem } from "./group-items.js";
 import { slidesAs } from "../slide-tag.js";
@@ -302,7 +302,7 @@ function drawHeading(ctx: BoardDrawContext, rect: Rect, kind: PlayGroup, panels:
   }
   const zone = scene.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0);
   zone.setInteractive({ useHandCursor: true });
-  onTap(zone, () => ctx.openPlaySheet?.(kind), `playGroup:${kind}`);
+  onTap(zone, () => pressGroup(ctx, kind, () => ctx.openPlaySheet?.(kind)), `playGroup:${kind}`);
   ctx.frame.focusRects.set(focusKey({ kind: "playGroup", group: kind }), rect);
 }
 
@@ -464,8 +464,11 @@ function drawPlayCard(
   drawCounterBadges(ctx, slot, panel);
   const copies = 1 + stack.under.length;
   if (copies === 1) return;
-  // With nothing to use on it a press opens the sheet, where every copy is listed, rather than the top card alone.
-  if (!ctx.marks?.usableAbilities.has(id)) ctx.frame.cardActivate.set(id, () => ctx.openPlaySheet?.(entry.kind));
+  // With nothing to use on it a press fans the group out, where every copy lies on its own, rather than the top card alone.
+  if (!ctx.marks?.usableAbilities.has(id)) {
+    const sheet = (): void => ctx.openPlaySheet?.(entry.kind);
+    ctx.frame.cardActivate.set(id, () => pressGroup(ctx, entry.kind, sheet));
+  }
   const dim = looseDimAlpha(ctx.controller.selection, id);
   drawPlate(ctx, slot.x + 2, slot.y + 2, `×${copies}`, surface.ink.hex, surface.paper.hex, dim);
   if (stack.ready > 0 && stack.ready < copies) {

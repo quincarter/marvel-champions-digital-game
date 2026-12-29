@@ -3,7 +3,7 @@
  * table closes; nothing of it is in the game.
  */
 
-import type { LayoutOptions } from "./layout.js";
+import type { BoardLayout, LayoutOptions } from "./layout.js";
 import type { InstanceId } from "@mc/engine";
 import type { PlayGroup } from "./play-sheet.js";
 import type { ExtraGroup } from "./villain-extras.js";
@@ -200,4 +200,11 @@ export const roomToOpen = ({ villainFoot, villainBand }: LayoutOptions): boolean
 export function villainPlaceOf(group: StackGroup | null | undefined): "schemes" | "enemies" | "attached" | null {
   if (group === "schemes" || group === "attached") return group;
   return group === "enemies" || hostOfGroup(group ?? null) !== null ? "enemies" : null;
+}
+
+/** Whether this table fans `group` out: it has the room, and opening it shows more than it does where it lies. */
+export function fansOut(cardGroups: BoardLayout["cardGroups"], group: StackGroup): boolean {
+  // A minion's own attachments open beside it either way: a question about one is answered there.
+  const place = hostOfGroup(group) === null ? villainPlaceOf(group) : null;
+  return cardGroups?.opens === true && !(place && cardGroups.stays?.includes(place));
 }

@@ -8,11 +8,13 @@ import {
   CARD_ASPECT,
   CHROME_HEIGHT,
   isShortTable,
+  rectsOverlap,
   scaledHand,
   scaleOf,
   type BoardLayout,
   type Rect,
 } from "../../view/layout.js";
+import { isPlayGroup } from "../../view/play-sheet.js";
 import { roomToOpen, villainPlaceOf } from "../../view/stack-state.js";
 import { rectHull } from "../../view/rect-hull.js";
 import { overReplay } from "../over-replay.js";
@@ -289,19 +291,26 @@ function matUnder(zones: readonly (Rect | null)[], pad: number): Rect | null {
   return { x: x - pad, y: y - pad, width: width + pad * 2, height: height + pad * 2 };
 }
 
-/** The two mats under the cards as they lie now, scrolled with them. Null while an open log covers the table. */
-export function matRects({ formFactor, viewport, zones, compactPlayerRow }: BoardLayout): {
+/**
+ * The two mats under the cards as they lie now, scrolled with them. Null while an open log covers the table. `lent` is
+ * the part of the player's mat a fanned out group of the villain's lies on, which shows the villain's mat under it.
+ */
+export function matRects({ formFactor, viewport, zones, compactPlayerRow, opened }: BoardLayout): {
   readonly villain: Rect | null;
   readonly hero: Rect | null;
+  readonly lent: Rect | null;
 } {
   const phone = formFactor === "phone" || formFactor === "phoneLandscape" || isShortTable(viewport);
   const { pad } = phone ? PHONE : formFactor === "desktop" ? WIDE : TABLET;
   // The other heroes' tags lie on the player's mat where it is as wide as their row.
   const upright = phone || formFactor === "tabletPortrait";
-  return {
-    villain: matUnder([zones.threat, zones.villain, zones.enemies, zones.encounter], pad),
-    hero: matUnder([zones.me, zones.playArea, zones.myPiles, upright ? zones.team : null], compactPlayerRow ? 4 : pad),
-  };
+  const mine = opened && isPlayGroup(opened.group) ? opened.rect : null;
+  const hero = matUnder(
+    [zones.me, zones.playArea, zones.myPiles, upright ? zones.team : null, mine],
+    compactPlayerRow ? 4 : pad,
+  );
+  const lent = opened && !mine && hero && rectsOverlap(opened.rect, hero) ? matUnder([opened.rect], pad / 2) : null;
+  return { villain: matUnder([zones.threat, zones.villain, zones.enemies, zones.encounter], pad), hero, lent };
 }
 
 /** An upright tablet's four rows: a phone's have less room, and give way otherwise (`phone-zones.ts`). */

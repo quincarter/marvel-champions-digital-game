@@ -20,7 +20,7 @@ import { fitText } from "../../../ui/widgets.js";
 import { drawOrder, layGroup, type GroupCard, type GroupLie } from "../../../view/card-group.js";
 import type { Rect } from "../../../view/layout.js";
 import { isPlayGroup } from "../../../view/play-sheet.js";
-import { hostOfGroup, villainPlaceOf, type StackGroup } from "../../../view/stack-state.js";
+import { fansOut, type StackGroup } from "../../../view/stack-state.js";
 import type { BoardDrawContext } from "../context.js";
 import { focusKey } from "../selection.js";
 import { nameForSlide, slidesAs } from "../slide-tag.js";
@@ -60,7 +60,7 @@ export interface GroupPlace {
     readonly beside?: boolean;
     readonly over?: Rect;
   };
-  /** Every card of it, large: what the heading opens. */
+  /** Every card of it, large: what the heading opens where the table has no room to fan the group out. */
   readonly sheet: () => void;
   /** The player asked for a stack even where whole cards fit. */
   readonly stacked?: boolean;
@@ -150,7 +150,7 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
   if (opened) groupMotionOf(stacks).over(clipped ? [clipped] : boxes);
 }
 
-/** A group with no height for its cards: its heading alone, which opens the sheet of them. */
+/** A group with no height for its cards: its heading alone, which fans them out. */
 export function drawGroupHeading(
   ctx: BoardDrawContext,
   ids: readonly InstanceId[],
@@ -247,11 +247,13 @@ function drawCard(
   return box;
 }
 
-/** Whether this table fans `group` out: it has the room, and opening it shows more than it does where it lies. */
-function mayFan(ctx: BoardDrawContext, group: StackGroup): boolean {
-  // A minion's own attachments open beside it either way: a question about one is answered there.
-  const place = hostOfGroup(group) === null ? villainPlaceOf(group) : null;
-  return ctx.cardGroups?.opens === true && !(place && ctx.cardGroups.stays?.includes(place));
+/** Whether this table fans `group` out where it lies. */
+const mayFan = (ctx: BoardDrawContext, group: StackGroup): boolean => fansOut(ctx.cardGroups, group);
+
+/** A press on a group's heading fans it out, or folds it again; the sheet of its cards is for a table with no room. */
+export function pressGroup(ctx: BoardDrawContext, group: StackGroup, sheet: () => void): void {
+  if (mayFan(ctx, group)) ctx.stacks.toggle(group);
+  else sheet();
 }
 
 /** "+2" in amber at a card's edge: how many cards are attached to it. A press fans them out beside it. */
@@ -298,7 +300,9 @@ function stripStop(ctx: BoardDrawContext, key: string, at: Rect, press: Rect, ac
 
 /** Your own groups' headings are the keyboard's stops on every table (`playGroup`). */
 const headingStop = (ctx: BoardDrawContext, group: StackGroup, at: Rect, press: Rect, sheet: () => void): void =>
-  stripStop(ctx, `${isPlayGroup(group) ? "playGroup" : "group"}:${group}`, at, press, sheet);
+  stripStop(ctx, `${isPlayGroup(group) ? "playGroup" : "group"}:${group}`, at, press, () =>
+    pressGroup(ctx, group, sheet),
+  );
 
 /**
  * The ready count on a heading read upward: "N ready" past its name where both fit along it, else "4/5 ready" in the
@@ -349,7 +353,7 @@ function drawHeadingBeside(ctx: BoardDrawContext, rect: Rect, { group, heading, 
   groupMotionOf(ctx.stacks).put(`heading:${group}`, { rect: { ...rect, height: HEADING, width: 1 }, angle: 0 }, box);
 }
 
-/** The group's name and count, which opens every card large, and Close while it is out. */
+/** The group's name and count, which fans it out and folds it again, and Close while it is out. */
 function drawHeading(ctx: BoardDrawContext, rect: Rect, { group, heading, sheet }: GroupPlace, opened: boolean): void {
   const { scene, stacks } = ctx;
   const from = scene.children.list.length;

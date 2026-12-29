@@ -14,7 +14,7 @@ export interface OpenGroup {
   readonly sideways: boolean;
 }
 
-/** `group` as the layout is asked for it, or null once it is too small to open. */
+/** `group` as the layout is asked for it, or null once none of its cards is left. */
 export function openGroupOf(model: BoardModel, group: StackGroup | null): OpenGroup | null {
   if (group === null) return null;
   const host = hostOfGroup(group);
@@ -22,12 +22,11 @@ export function openGroupOf(model: BoardModel, group: StackGroup | null): OpenGr
     const holder = host === null ? model.villain : model.minions.find((minion) => minion.instanceId === host);
     return holder && holder.attachments.length > 0 ? { group, sideways: false } : null;
   }
-  if (group === "schemes") return model.sideSchemes.length < 2 ? null : { group, sideways: true };
+  if (group === "schemes") return model.sideSchemes.length === 0 ? null : { group, sideways: true };
   if (group === "enemies") {
     const others = model.villains.filter((one) => one.panel.instanceId !== model.villain?.instanceId);
-    return model.minions.length + others.length < 2 ? null : { group, sideways: false };
+    return model.minions.length + others.length === 0 ? null : { group, sideways: false };
   }
-  if (group === "environments") return model.environments.length < 2 ? null : { group, sideways: false };
-  const kinds = model.myPlayArea.map((panel) => playGroupFor(panel));
-  return kinds.filter((kind) => kind === group).length < 2 ? null : { group, sideways: false };
+  if (group === "environments") return model.environments.length === 0 ? null : { group, sideways: false };
+  return model.myPlayArea.some((panel) => playGroupFor(panel) === group) ? { group, sideways: false } : null;
 }
