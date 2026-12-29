@@ -12,7 +12,7 @@ import { isPhoneSetup, setupStepPanelRect } from "./setup-table-places.js";
 const WIDEST = 240;
 /** One row along the player's row, beside their hero and piles, is taken while its cards are at least this wide. */
 const BESIDE_HERO = 128;
-/** Narrower than this a phone's cards take the room over them too. */
+/** Narrower than this the cards take the room over them too: a phone's, or a low page's. */
 const PHONE_READABLE = 110;
 /** Clear of the piles while that costs a card no more than this share of its width. */
 const CLEAR_OF_PILES = 0.85;
@@ -214,8 +214,11 @@ function tableCards(input: OpeningHandInput, under: number): Rect[] {
     right: piles && piles.x > middle ? Math.min(full.right, piles.x - 16) : full.right,
   };
   const along = fitted(count, beside, bottom - rowTop, gap, cap, 1);
-  const free = fitted(count, full, bottom - (scale > 1 ? underBar : rowTop), gap, cap, 2);
-  const keeps = scale > 1 ? along.width >= free.width : along.width >= Math.min(BESIDE_HERO, free.width);
+  // Over the rest of the table where the row alone leaves nothing to read: a low page, or a team's taller box.
+  const over =
+    scale > 1 || Math.max(along.width, fitted(count, full, bottom - rowTop, gap, cap, 2).width) < PHONE_READABLE;
+  const free = fitted(count, full, bottom - (over ? underBar : rowTop), gap, cap, 2);
+  const keeps = over ? along.width >= free.width : along.width >= Math.min(BESIDE_HERO, free.width);
   const fit = keeps ? along : free;
   const span = keeps ? beside : full;
   // Beside the hero it lies in the middle of its row; over the hero's card there is no row left to keep to, and it

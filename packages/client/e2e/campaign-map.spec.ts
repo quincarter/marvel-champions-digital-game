@@ -114,6 +114,27 @@ test("on a phone, Back to the crew brings the crew back into view", async ({ pag
   await expect(page.locator('mc-run-map [aria-pressed="true"]')).toBeInViewport({ ratio: 0.6 });
 });
 
+test("the first place is whole when the map opens, its ring and the crew over it included", async ({ page }) => {
+  await installWave6Helpers(page);
+  await openApp(page, "screen=campaign-map&campaign=trors&stop=fresh", { landing: SCENE });
+  await expect(page.locator("mc-run-map[entering]")).toHaveCount(0);
+  // Measured by now, not still at the size it starts from.
+  const scroll = page.locator("mc-run-map .scroll");
+  await expect
+    .poll(() => scroll.evaluate((box) => box.querySelector<HTMLElement>(".stage")!.offsetWidth - box.clientWidth))
+    .toBe(0);
+  // The stage cuts off what is outside it, and nothing above it can be scrolled to.
+  const inside = await scroll.evaluate((box) => {
+    const stage = box.querySelector(".stage")!.getBoundingClientRect();
+    const parts = [...box.querySelectorAll(".orbit, .crew .face")].map((part) => part.getBoundingClientRect().top);
+    const tags = [...box.querySelectorAll(".tag")].map((tag) => tag.getBoundingClientRect().bottom);
+    return { parts: parts.length, above: Math.min(...parts) - stage.top, below: stage.bottom - Math.max(...tags) };
+  });
+  expect(inside.parts).toBeGreaterThan(1);
+  expect(inside.above).toBeGreaterThanOrEqual(0);
+  expect(inside.below).toBeGreaterThanOrEqual(0);
+});
+
 test("the arrow keys walk from place to place and Enter selects one", async ({ page }) => {
   test.skip(isPhonePage(page), "a keyboard");
   await openMap(page, "afterIssue3");

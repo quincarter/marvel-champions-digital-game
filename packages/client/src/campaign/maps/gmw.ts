@@ -59,7 +59,7 @@ export const GMW_MAP: CampaignMap = {
       kind: "issue",
       nodeId: "ronan-the-accuser",
       name: "map.gmw.warship",
-      spot: { wide: { x: 0.905, y: 0.35 }, tall: { x: 0.3, y: 0.875 } },
+      spot: { wide: { x: 0.9, y: 0.35 }, tall: { x: 0.3, y: 0.875 } },
       window: { file: "05-ronan", x: 1530, y: 640, size: 350 },
       glow: "#2fd08a",
     },

@@ -12,6 +12,7 @@ export type SettingsItemId =
   | SettingsRowId
   | "table-layout"
   | "minion-layout"
+  | "table-density"
   | "card-size"
   | "play-area-order"
   | "hand-order"
@@ -215,7 +216,12 @@ export function settingsSectionsOf(input: {
           {
             id: "table-view",
             title: t("tableView.title"),
-            items: ["table-layout", ...(input.minionLayouts ? (["minion-layout"] as const) : []), "card-labels"],
+            items: [
+              "table-layout",
+              "table-density",
+              ...(input.minionLayouts ? (["minion-layout"] as const) : []),
+              "card-labels",
+            ],
           } satisfies SettingsSection,
         ]
       : []),

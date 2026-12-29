@@ -20,13 +20,17 @@ import {
 /** The same villain phase as `villain-phase.spec.ts`, with a pad alone once it has started (#659). */
 
 // The last is a window too narrow for the panel beside the table: the phase docks along its foot.
-for (const size of [...PAD_SIZES, { width: 800, height: 620 }])
-  test(`a villain phase by pad alone${sizeName(size)}`, async ({ page }) => {
+// So does a tablet's at the Tablet density.
+for (const [size, density] of [
+  ...[...PAD_SIZES, { width: 800, height: 620 }].map((one) => [one, null] as const),
+  [{ width: 1180, height: 820 }, "tablet"] as const,
+])
+  test(`a villain phase by pad alone${sizeName(size)}${density ? " at the Tablet density" : ""}`, async ({ page }) => {
     if (size) await page.setViewportSize(size);
     test.setTimeout(180_000);
     const errors = trackPageErrors(page);
     await installPad(page);
-    await manualPhase(page);
+    await manualPhase(page, density ? { tableDensity: density } : {});
     await openGame(page);
     await toStart(page);
     await padWake(page);

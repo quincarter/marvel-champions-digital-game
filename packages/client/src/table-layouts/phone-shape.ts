@@ -1,10 +1,21 @@
 /** What every layout's phone arrangement starts from: which way up the phone is, and the sizes a thumb needs. */
 
 import { CHROME_HEIGHT, isShortTable, PHONE_ONE_ROW, type Rect } from "../view/layout.js";
-import type { PlaceOptions } from "./table-layout.js";
+import type { PlaceInput, PlaceOptions } from "./table-layout.js";
 
 /** Held sideways by its shape, not its form factor: an iPhone SE's 667 by 375 is no wider than a phone. */
 export const isSideways = (viewport: Rect): boolean => viewport.width > viewport.height;
+
+/** What docks beside a short table can leave less than this, too little for two sides to face each other. */
+const FACING_LEAST = 440;
+
+/** The two sides lie side by side: on a phone held sideways, and on a short table with the room for it. */
+export const liesSideways = ({ viewport, area }: Pick<PlaceInput, "viewport" | "area">): boolean =>
+  isSideways(viewport) && !(isShortTable(viewport) && area.width < FACING_LEAST);
+
+/** The title bar a short table shares with the larger ones, which lets no picture show behind it. */
+export const shortBar = ({ formFactor, viewport, options }: PlaceInput): Rect | null =>
+  isShortTable(viewport) ? { ...viewport, height: CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0) } : null;
 
 /** One row of buttons at the thumb. */
 export const PHONE_BAR = { upright: 56, sideways: 52, short: 64 } as const;

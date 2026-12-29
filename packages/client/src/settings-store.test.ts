@@ -460,6 +460,12 @@ describe("custom content settings (issue #734)", () => {
   });
 });
 
+test("the table density is read back as saved, and an unknown one is left at the default", () => {
+  const read = (tableDensity: unknown) => parseSettingsOverrides(JSON.stringify({ version: 1, tableDensity }));
+  expect(read("tablet")).toMatchObject({ tableDensity: "tablet" });
+  expect(read("roomy")).not.toHaveProperty("tableDensity");
+});
+
 test("the minions' layout is read back as saved, and an unknown one is left at the default", () => {
   const read = (minionLayout: unknown) => parseSettingsOverrides(JSON.stringify({ version: 1, minionLayout }));
   for (const choice of ["auto", "stack", "row", "grid"]) expect(read(choice)).toMatchObject({ minionLayout: choice });

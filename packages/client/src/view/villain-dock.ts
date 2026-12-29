@@ -49,6 +49,9 @@ type Size = Pick<Rect, "width" | "height">;
 /** The least a panel beside the table may leave it: with less, the minions are slivers and half the row is hidden. */
 const BESIDE_TABLE_MIN = 520;
 
+/** A page lower than this gives a lesson's villain phase the whole screen. */
+const GUIDED_DOCK_MIN_HEIGHT = 600;
+
 /**
  * Where the table in use has the phase dock; along the foot where the side it asks for would crowd it out. A short
  * table has no height to give for that, so there the layout's own answer stands.
@@ -81,8 +84,10 @@ export function villainPresentationFor(input: VillainPresentationInput): Villain
   // The sheet of cards in play, asking a question, takes the player's half: a phase beside the table would leave the
   // villain and the schemes no room.
   if (input.recap || !input.dockTable || playSheetAnswering()) return "full";
-  if (input.guided && isLowDock(input.size)) return "full";
   const asked = askedOf(input.size);
+  // Nor is there room on a low page for a phase on one side of the table and the guide on the other.
+  const crowdedByGuide = isLowDock(input.size) || (asked === "beside" && input.size.height < GUIDED_DOCK_MIN_HEIGHT);
+  if (input.guided && crowdedByGuide) return "full";
   if (asked) return asked === "beside" ? "rail" : "band";
   switch (formFactorFor(input.size.width, input.size.height)) {
     case "desktop":
@@ -99,7 +104,8 @@ export function villainPresentationFor(input: VillainPresentationInput): Villain
 
 /**
  * A phone held sideways, or a landscape table whose phase docks along the foot: the dock is one low row, and has no
- * room to grow for a longer answer.
+ * room to grow for a longer answer. Every landscape table is one at the Tablet density, however tall: its rows of
+ * pictures are laid out over that one row, and what does not fit it takes the full screen, as on a phone.
  */
 export const isLowDock = (size: Size): boolean =>
   size.width >= size.height && (size.height < 500 || !isPhoneSize(size)) && askedOf(size) === "foot";
