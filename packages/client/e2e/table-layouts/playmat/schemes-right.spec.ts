@@ -22,7 +22,7 @@ test("with the schemes on the right, the main scheme is in the corner and the si
   const beside = await cardRect(page, villain);
   const sides = await gameFacts<string[]>(
     page,
-    "(s) => Object.values(s.game.instances).filter((i) => i.faceup && i.threat > 0 && s.game.cardPool[i.cardId].type === 'sideScheme').map((i) => i.instanceId)",
+    "(s) => Object.values(s.game.instances).filter((i) => i.faceup && i.threat > 0 && s.game.cardPool[i.cardId].type === 'side_scheme').map((i) => i.instanceId)",
   );
   expect(sides.length).toBeGreaterThan(1);
   for (const id of sides) {
