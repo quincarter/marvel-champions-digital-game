@@ -14,11 +14,20 @@ export interface MapLayoutPlace {
   readonly spot: MapSpot;
 }
 
+/** The box a map is laid out in. `shape` is for a box whose scrollbars take some of its size: they must not turn it. */
+export interface MapSize {
+  readonly width: number;
+  readonly height: number;
+  readonly shape?: MapShape;
+}
+
 export interface MapNode {
   readonly x: number;
   readonly y: number;
   /** The porthole's radius. */
   readonly r: number;
+  /** The size its name is set in. */
+  readonly name: number;
 }
 
 export interface MapLayout {
@@ -46,7 +55,7 @@ const TALL_STEP = 104;
 const TALL_ISSUE_STEP = 118;
 
 /** Kept clear under a tall map's last place, whose name can take two lines. */
-const TALL_FOOT = 42;
+const TALL_FOOT = 46;
 
 /** How far off a porthole's rim the crew stands. */
 const PERCH = 12;
@@ -54,9 +63,16 @@ const PERCH = 12;
 /** How near the edge of the stage they come, and the ring round the place they are at. */
 const EDGE = 4;
 
-/** A caption's height under its porthole: a name of up to two lines and the state, or on a short map the name alone. */
-export const CAPTION = 64;
-export const SHORT_CAPTION = 37;
+/** The size a place's name is set in: an issue's grows with its porthole. */
+const nameSizeOf = (kind: MapLayoutPlace["kind"], r: number): number =>
+  kind === "issue" ? Math.min(20, Math.max(15, r * 0.24)) : 15;
+
+/**
+ * How far a caption reaches under its porthole (`.tag` in `mc-run-map.styles.ts`): an issue's name can take two lines, a
+ * Market's takes one, and the state is under it but on a short map.
+ */
+export const captionOf = (kind: MapLayoutPlace["kind"], r: number, short: boolean): number =>
+  Math.ceil(nameSizeOf(kind, r) * 1.02 * (kind === "issue" ? 2 : 1) + (short ? 6 : 31));
 
 /** How far out from a place's middle the ring round it is, in radii of its porthole. */
 export const RING = { issue: 1.2, market: 1.42 } as const;
@@ -71,8 +87,8 @@ export const crewWidthOf = (heroes: number, face: number): number => (0.86 + 0.7
 export const mapShapeOf = (width: number, height: number): MapShape => (width > height * 1.1 ? "wide" : "tall");
 
 /** A wide map with little height (a phone on its side): its places say only their names. */
-export const isShortMap = (width: number, height: number): boolean =>
-  height < 330 && mapShapeOf(width, height) === "wide";
+export const isShortMap = ({ width, height, shape = mapShapeOf(width, height) }: MapSize): boolean =>
+  height < 330 && shape === "wide";
 
 const n = (value: number): string => String(Math.round(value * 10) / 10);
 const at = (point: MapPoint): string => `${n(point.x)} ${n(point.y)}`;
@@ -90,21 +106,21 @@ function curveOf(points: readonly MapPoint[]): readonly string[] {
 }
 
 export function mapLayoutOf(
-  size: { readonly width: number; readonly height: number },
+  size: MapSize,
   start: MapSpot,
   places: readonly MapLayoutPlace[],
   here: number,
   /** How many heroes the crew is. */
   heroes: number,
 ): MapLayout {
-  const shape = mapShapeOf(size.width, size.height);
+  const shape = size.shape ?? mapShapeOf(size.width, size.height);
   const wide = shape === "wide";
   const width = wide ? Math.max(size.width, MIN_WIDE) : size.width;
   const step = places.some((place) => place.kind === "market") ? TALL_STEP : TALL_ISSUE_STEP;
   // Issues are every other place, so one has two steps of the route to itself, its caption included.
   const radiusIn = (span: number): number =>
     wide ? Math.min(width / 14, span * 0.19) : Math.min(width * 0.17, (span / places.length) * 0.58);
-  const short = isShortMap(size.width, size.height);
+  const short = isShortMap(size);
   const faceOn = (r: number): number => Math.min(44, Math.max(28, r * 0.52));
   /** How far above a place's middle the crew's own middle is while they are there. */
   const rise = (kind: MapLayoutPlace["kind"], r: number): number => {
@@ -118,7 +134,7 @@ export function mapLayoutOf(
     Math.round(radius * (kind === "market" ? MARKET_SHARE : HERE_SHARE));
   const above = (kind: MapLayoutPlace["kind"], r: number): number =>
     EDGE + Math.max(r * RING[kind], rise(kind, r) + faceOn(r) / 2);
-  const below = (r: number): number => r + (short ? SHORT_CAPTION : CAPTION);
+  const below = (kind: MapLayoutPlace["kind"], r: number): number => r + captionOf(kind, r, short);
   /** What to keep clear above a tall map with `span` for its places, for the first of them to be whole. */
   const headIn = (span: number, radius: number): number =>
     Math.ceil(
@@ -145,11 +161,12 @@ export function mapLayoutOf(
     const { x, y } = point(spot);
     if (!wide) return { x, y };
     const r = largest(kind, radius);
-    return { x, y: Math.max(above(kind, r), Math.min(y, height - below(r))) };
+    return { x, y: Math.max(above(kind, r), Math.min(y, height - below(kind, r))) };
   };
   const nodes = places.map((place, index): MapNode => {
     const share = place.kind === "market" ? MARKET_SHARE : index === here ? HERE_SHARE : 1;
-    return { ...middle(place), r: Math.round(radius * share) };
+    const r = Math.round(radius * share);
+    return { ...middle(place), r, name: nameSizeOf(place.kind, r) };
   });
   const from = point(start);
   const curve = curveOf([from, ...nodes]);
@@ -173,7 +190,10 @@ export function mapLayoutOf(
   const target = nodes[here];
   let flight = "";
   // Not on their way anywhere yet: they stand where they start from.
-  if (!target && places.length > 0) flight = `M${at(from)} L${at({ x: from.x + 0.1, y: from.y })}`;
+  if (!target && places.length > 0) {
+    const x = clamp(from.x);
+    flight = `M${at({ x, y: from.y })} L${at({ x: x + 0.1, y: from.y })}`;
+  }
   if (target) {
     const a = here === 0 ? from : perch(here - 1);
     const b = perch(here);

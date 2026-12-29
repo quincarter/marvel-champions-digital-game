@@ -5,7 +5,15 @@ import { styleMap } from "lit/directives/style-map.js";
 import { ThemeStyles } from "@mc/ui";
 import type { MapSetting } from "../../../campaign/maps/campaign-map.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import { isShortMap, mapLayoutOf, RING, type MapLayout, type MapNode } from "../../../view/campaign-map-layout.js";
+import {
+  isShortMap,
+  mapLayoutOf,
+  mapShapeOf,
+  RING,
+  type MapLayout,
+  type MapNode,
+  type MapSize,
+} from "../../../view/campaign-map-layout.js";
 import "../../campaign/mc-page-crop/mc-page-crop.js";
 import { EntranceController } from "../../campaign/shared/entrance.controller.js";
 import { RUN_FEATURE } from "../run.feature.js";
@@ -67,7 +75,7 @@ export class McRunMap extends LitElement {
   };
 
   declare model: RunMapModel | null;
-  declare box: { readonly width: number; readonly height: number } | null;
+  declare box: MapSize | null;
   declare short: boolean;
   declare still: boolean;
   declare setting: MapSetting | null;
@@ -110,11 +118,14 @@ export class McRunMap extends LitElement {
     // The scroller's own size: a scrollbar down its side takes some of it.
     const { clientWidth: width, clientHeight: height } = this.scroller ?? this;
     if (width <= 0 || height <= 0) return;
-    if (this.box?.width !== width || this.box.height !== height) this.box = { width, height };
+    // The shape goes by the element, which no scrollbar changes: one that turned the map would undo its own need.
+    const shape = mapShapeOf(this.clientWidth, this.clientHeight);
+    const { box } = this;
+    if (box?.width !== width || box.height !== height || box.shape !== shape) this.box = { width, height, shape };
   }
 
   protected override willUpdate(): void {
-    this.short = this.box !== null && isShortMap(this.box.width, this.box.height);
+    this.short = this.box !== null && isShortMap(this.box);
     this.still = this.model?.reducedMotion ?? false;
     this.setting = this.model?.setting ?? null;
   }
@@ -182,7 +193,6 @@ export class McRunMap extends LitElement {
     const here = index === m.here;
     // A place's words may take the room beside it, which on a tall map is the half of the screen it is on.
     const tag = layout.shape === "wide" ? Math.max(node.r * 2.2, layout.width * 0.175) : layout.width * 0.46;
-    const name = place.kind === "issue" ? Math.min(20, Math.max(15, node.r * 0.24)) : 15;
     return html`<button
       type="button"
       class=${`place ${place.kind} ${place.look}`}
@@ -191,7 +201,7 @@ export class McRunMap extends LitElement {
         "--ring": String(RING[place.kind]),
         "--glow": place.glow,
         "--tag": `${tag}px`,
-        "--name": `${name}px`,
+        "--name": `${node.name}px`,
         "--at": `${this.#delay(m, index)}ms`,
       })}
       data-stop=${`place:${place.id}`}

@@ -1,15 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GMW_MAP } from "../campaign/maps/gmw.js";
 import { CAMPAIGN_MAPS } from "../campaign/maps/index.js";
-import {
-  CAPTION,
-  crewWidthOf,
-  isShortMap,
-  mapLayoutOf,
-  RING,
-  SHORT_CAPTION,
-  type MapNode,
-} from "./campaign-map-layout.js";
+import { captionOf, crewWidthOf, isShortMap, mapLayoutOf, RING, type MapNode } from "./campaign-map-layout.js";
 
 const SIZES = [
   [360, 398],
@@ -22,7 +14,9 @@ const SIZES = [
   [1180, 612],
   [924, 268],
   [860, 212],
+  [667, 170],
   [900, 350],
+  [1000, 400],
   [1440, 772],
   [1920, 872],
 ] as const;
@@ -47,7 +41,7 @@ describe("mapLayoutOf", () => {
         expect(node.x - node.r).toBeGreaterThanOrEqual(0);
         expect(node.x + node.r).toBeLessThanOrEqual(layout.width);
         expect(node.y - node.r).toBeGreaterThanOrEqual(0);
-        const caption = isShortMap(width, height) ? SHORT_CAPTION : CAPTION;
+        const caption = captionOf(map.places[index]!.kind, node.r, isShortMap({ width, height }));
         expect(node.y + node.r + caption).toBeLessThanOrEqual(layout.height);
         for (const other of layout.nodes.slice(index + 1)) expect(gap(node, other)).toBeGreaterThan(0);
       });
@@ -56,8 +50,27 @@ describe("mapLayoutOf", () => {
 
   it.each(SIZES)("keeps the crew on the stage before they have chosen where to go at %ix%i", (width, height) => {
     const { start, places } = CAMPAIGN_MAPS.fne!;
-    const layout = mapLayoutOf({ width, height }, start, places, -1, 4);
-    expect(layout.home.y - layout.face / 2).toBeGreaterThanOrEqual(0);
+    const { flight, face, ...stage } = mapLayoutOf({ width, height }, start, places, -1, 4);
+    const [x, y] = flight.split("L")[1]!.split(" ").map(Number) as [number, number];
+    const half = crewWidthOf(4, face) / 2;
+    expect(Math.min(y - face / 2, x - half)).toBeGreaterThanOrEqual(0);
+    expect(y + face / 2).toBeLessThanOrEqual(stage.height);
+    expect(x + half).toBeLessThanOrEqual(stage.width);
+  });
+
+  it.each([
+    [900, 331],
+    [860, 212],
+  ])("leaves a Market in its place on a low wide map, clear of the names beside it, at %ix%i", (width, height) => {
+    const { nodes } = mapLayoutOf({ width, height }, GMW_MAP.start, GMW_MAP.places, 1, 4);
+    GMW_MAP.places.forEach(({ kind, spot }, index) => {
+      if (kind === "market") expect(Math.abs(nodes[index]!.y - spot.wide.y * height)).toBeLessThan(5);
+    });
+  });
+
+  it("keeps its shape when a scrollbar takes some of its box", () => {
+    const { start, places } = CAMPAIGN_MAPS.fne!;
+    expect(mapLayoutOf({ width: 820, height: 745, shape: "tall" }, start, places, 0, 4).shape).toBe("tall");
   });
 
   it("needs a scrollbar or not whatever the scrollbar takes of its width", () => {
