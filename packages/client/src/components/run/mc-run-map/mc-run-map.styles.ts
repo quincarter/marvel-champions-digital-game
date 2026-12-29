@@ -210,6 +210,7 @@ export const McRunMapStyles = css`
     left: 90%;
     top: 90%;
   }
+  /* captionOf (view/campaign-map-layout.ts) keeps room for it: its margins, padding and lines are counted there. */
   .tag {
     position: relative;
     box-sizing: border-box;

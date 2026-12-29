@@ -119,15 +119,20 @@ test("the first place is whole when the map opens, its ring and the crew over it
   await openApp(page, "screen=campaign-map&campaign=trors&stop=fresh", { landing: SCENE });
   await expect(page.locator("mc-run-map[entering]")).toHaveCount(0);
   // Measured by now, not still at the size it starts from.
-  await expect(page.locator(`mc-run-map .stage.${isPhonePage(page) ? "tall" : "wide"}`)).toBeVisible();
+  const scroll = page.locator("mc-run-map .scroll");
+  await expect
+    .poll(() => scroll.evaluate((box) => box.querySelector<HTMLElement>(".stage")!.offsetWidth - box.clientWidth))
+    .toBe(0);
   // The stage cuts off what is outside it, and nothing above it can be scrolled to.
-  const above = await page.locator("mc-run-map .scroll").evaluate((scroll) => {
-    const top = scroll.getBoundingClientRect().top;
-    const parts = [...scroll.querySelectorAll(".orbit, .crew .face")];
-    return { parts: parts.length, by: Math.min(...parts.map((part) => part.getBoundingClientRect().top - top)) };
+  const inside = await scroll.evaluate((box) => {
+    const stage = box.querySelector(".stage")!.getBoundingClientRect();
+    const parts = [...box.querySelectorAll(".orbit, .crew .face")].map((part) => part.getBoundingClientRect().top);
+    const tags = [...box.querySelectorAll(".tag")].map((tag) => tag.getBoundingClientRect().bottom);
+    return { parts: parts.length, above: Math.min(...parts) - stage.top, below: stage.bottom - Math.max(...tags) };
   });
-  expect(above.parts).toBeGreaterThan(1);
-  expect(above.by).toBeGreaterThanOrEqual(0);
+  expect(inside.parts).toBeGreaterThan(1);
+  expect(inside.above).toBeGreaterThanOrEqual(0);
+  expect(inside.below).toBeGreaterThanOrEqual(0);
 });
 
 test("the arrow keys walk from place to place and Enter selects one", async ({ page }) => {

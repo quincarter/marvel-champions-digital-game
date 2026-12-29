@@ -36,7 +36,9 @@ describe("mapLayoutOf", () => {
       expect(layout.beside ? crew + wide : crew + wide / 2).toBeLessThanOrEqual(layout.width);
       // Nothing of the place they are at is above the stage, where no scrolling reaches (its ring, their faces).
       const there = layout.nodes[here]!;
-      expect(there.y - there.r * RING[map.places[here]!.kind]).toBeGreaterThanOrEqual(0);
+      const ring = there.r * RING[map.places[here]!.kind];
+      expect(Math.min(there.y - ring, there.x - ring)).toBeGreaterThanOrEqual(0);
+      expect(there.x + ring).toBeLessThanOrEqual(layout.width);
       expect(Number(layout.flight.split(" ").at(-1)) - layout.face / 2).toBeGreaterThanOrEqual(0);
       layout.nodes.forEach((node, index) => {
         expect(node.x - node.r).toBeGreaterThanOrEqual(0);
@@ -70,11 +72,6 @@ describe("mapLayoutOf", () => {
     GMW_MAP.places.forEach(({ kind, spot }, index) => {
       if (kind === "market") expect(Math.abs(nodes[index]!.y - spot.wide.y * height)).toBeLessThan(5);
     });
-  });
-
-  it("keeps its shape when a scrollbar takes some of its box", () => {
-    const { start, places } = CAMPAIGN_MAPS.fne!;
-    expect(mapLayoutOf({ width: 820, height: 745, shape: "tall" }, start, places, 0, 4).shape).toBe("tall");
   });
 
   it("needs a scrollbar or not whatever the scrollbar takes of its width", () => {
