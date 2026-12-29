@@ -17,7 +17,15 @@
 
 import { languageNow, t, tPlural } from "../i18n/translate.js";
 import type { AbilityId, CardId } from "@mc/content";
-import { activeAbilityRefs, boostIconsFor, cardOf, categoriesOf, faceVisible } from "@mc/engine";
+import {
+  activeAbilityRefs,
+  boostIconsFor,
+  cardOf,
+  categoriesOf,
+  faceVisible,
+  getInstance,
+  cardsInPlay,
+} from "@mc/engine";
 import type {
   FacedownRole,
   ChoiceBehalf,
@@ -36,7 +44,18 @@ import type {
 import { beatsByEvent, type Beat } from "./beats.js";
 import { facedownUntilLater } from "./facedown-history.js";
 import { cardMentionsOf, type LogCardMention } from "./log-card-mentions.js";
-import { beatTextWithStatus, keepsDealtBefore, logLine, type DealtBefore } from "./log-lines.js";
+import {
+  beatTextWithStatus,
+  keepsDealtBefore,
+  logLine,
+  nameAsOf,
+  shownPrintedName,
+  type DealtBefore,
+} from "./log-lines.js";
+import { faceAtLine, faceChangesAfter } from "./log-face-then.js";
+import { faceOf } from "./board-model.js";
+import type { CardFace } from "../art/art-source.js";
+import { facedownRoleName } from "./facedown-history.js";
 import { cardName, numberWord, playerName, shortSeatName } from "./names.js";
 import { answeredCardNamesOf, answeredOptionLabelsOf } from "./trigger-answered-card.js";
 import { activationCountFromOf, triggerChoiceHeadlineOf } from "./trigger-window-context.js";
@@ -144,6 +163,8 @@ export interface AttackBreakdown {
   readonly damageDealt: number;
   /** Who took the damage, when an interrupt sent it to another character than the one attacked. */
   readonly damageTo?: InstanceId;
+  /** What that character (`damageTo`, else the one attacked) was called as the attack resolved. */
+  readonly targetName?: string;
 }
 
 /** `schemeResolved`'s own terms. */
@@ -164,16 +185,9 @@ export interface SchemeBreakdown {
  * number is copied off the event that reported it — nothing here is computed.
  */
 export type ActivationBeat =
-  | {
+  | (ActivationAbout & {
       readonly kind: "attack";
-      readonly enemyInstanceId: InstanceId;
-      /**
-       * What the enemy was while facedown, when it left play later in the same command (#291): its name and picture
-       * are then the Drone's, not the card the state after the command shows faceup in a discard pile.
-       */
-      readonly enemyFacedownAs?: FacedownRole;
       readonly attackedPlayerId: PlayerId;
-      readonly boosts: readonly BoostCardBeat[];
       /**
        * `defenderDeclared`/`defenseDeclined`; null before either has happened. `labeled` is a "(defense)" card played
        * for this attack (Barely a Scratch), which defends without being declared the defender.
@@ -182,25 +196,65 @@ export type ActivationBeat =
         readonly instanceId: InstanceId | null;
         readonly declined: boolean;
         readonly labeled?: true;
+        /** What the defender was called as it defended. */
+        readonly name?: string;
       } | null;
       readonly resolved: AttackBreakdown | null;
       /** The attack has resolved and its damage is still on its way: every beat until it lands answers the attack. */
       readonly landing?: true;
-    }
-  | {
+    })
+  | (ActivationAbout & {
       readonly kind: "scheme";
-      readonly enemyInstanceId: InstanceId;
-      /** As the attack's. */
-      readonly enemyFacedownAs?: FacedownRole;
       readonly playerId: PlayerId;
-      readonly boosts: readonly BoostCardBeat[];
       readonly resolved: SchemeBreakdown | null;
-      /**
-       * An activation an effect started (an encounter card's "Wrecker schemes"): the engine announces no `enemyActivated`
-       * for it, so its first boost card starts it as a scheme until its resolution says which it was.
-       */
-      readonly provisional?: true;
-    };
+      /** The threat is still on its way to the scheme. */
+      readonly placing?: true;
+      /** What really went onto the scheme, after anything prevented: absent when none did. */
+      readonly placed?: number;
+    });
+
+interface ActivationAbout {
+  /** One for each activation of the phase, the same on every beat of it. */
+  readonly id: number;
+  readonly enemyInstanceId: InstanceId;
+  /**
+   * What the enemy was while facedown, when it left play later in the same command (#291): its name and picture
+   * are then the Drone's, not the card the state after the command shows faceup in a discard pile.
+   */
+  readonly enemyFacedownAs?: FacedownRole;
+  /** What the enemy was called as it acted: the card may be out of play, or facedown, by the end of the phase. */
+  readonly enemyName?: string;
+  readonly boosts: readonly BoostCardBeat[];
+  /** The card whose reveal started it, by its place in `EncounterTracking.revealed`. */
+  readonly from?: number;
+  /** The engine has said whom it is against (`triggerEvent` `enemyAttack` or `enemyScheme`, initiated). */
+  readonly announced?: true;
+  /** It had to wait for the ability that started it to finish. */
+  readonly waited?: true;
+  /** Its frame has left the engine's stack: nothing later is part of it. */
+  readonly over?: true;
+  /** A card stopped it, or did something in its place, before it could resolve. */
+  readonly stopped?: true;
+}
+
+/** The player an activation is against. */
+export const againstOf = (activation: ActivationBeat): PlayerId =>
+  activation.kind === "attack" ? activation.attackedPlayerId : activation.playerId;
+
+/** An activation as it begins, or one that takes on the other kind before it resolves: the same one, against `player`. */
+function asBegun(kind: ActivationBeat["kind"], player: PlayerId, of: ActivationAbout): ActivationBeat {
+  const about: ActivationAbout = {
+    id: of.id,
+    enemyInstanceId: of.enemyInstanceId,
+    boosts: of.boosts,
+    ...(of.enemyFacedownAs ? { enemyFacedownAs: of.enemyFacedownAs } : {}),
+    ...(of.enemyName ? { enemyName: of.enemyName } : {}),
+    ...(of.from === undefined ? {} : { from: of.from }),
+  };
+  return kind === "attack"
+    ? { ...about, kind, attackedPlayerId: player, defender: null, resolved: null }
+    : { ...about, kind, playerId: player, resolved: null };
+}
 
 /** The active counter moving to another villain (`activeVillainChanged`), as a beat of its own. */
 export interface ActiveVillainChange {
@@ -209,6 +263,49 @@ export interface ActiveVillainChange {
   readonly reason: Extract<GameEvent, { type: "activeVillainChanged" }>["reason"];
   /** The encounter card being revealed when it moved, when one was; null when a stage or the engine moved it. */
   readonly via: InstanceId | null;
+}
+
+export interface BeatChange {
+  readonly kind: "damage" | "heal" | "threat" | "threatRemoved";
+  readonly targetInstanceId: InstanceId;
+  readonly amount: number;
+}
+
+/** `WalkthroughBeat.change`: only an amount that moved. */
+function changeOf(event: GameEvent): BeatChange | undefined {
+  const made = (kind: BeatChange["kind"], targetInstanceId: InstanceId, amount: number): BeatChange | undefined =>
+    amount > 0 ? { kind, targetInstanceId, amount } : undefined;
+  switch (event.type) {
+    case "damageDealt":
+    case "damagePlaced":
+      return made("damage", event.targetInstanceId, event.amount);
+    case "damageHealed":
+      return made("heal", event.targetInstanceId, event.amount);
+    case "threatPlaced":
+      return made("threat", event.schemeInstanceId, event.amount);
+    case "threatRemoved":
+      return made("threatRemoved", event.schemeInstanceId, event.amount);
+    default:
+      return undefined;
+  }
+}
+
+/** `WalkthroughBeat.subject`: never a drawn or dealt card, whose face may be another player's to see. A reveal is. */
+function subjectOf(event: GameEvent, change: BeatChange | undefined): InstanceId | undefined {
+  if (change) return change.targetInstanceId;
+  switch (event.type) {
+    case "cardPlayed":
+    case "abilityResolved":
+    case "cardDiscardedFromHand":
+    case "cardDiscardedFromPlay":
+    case "characterDefeated":
+    case "encounterCardRevealed":
+      return event.instanceId;
+    case "activationBlocked":
+      return event.enemyInstanceId;
+    default:
+      return undefined;
+  }
 }
 
 export interface WalkthroughBeat {
@@ -225,8 +322,6 @@ export interface WalkthroughBeat {
    * reveal), so beats group per card; null/absent outside the reveal step and before the first reveal.
    */
   readonly encounterInstanceId?: InstanceId | null;
-  /** The beat where an activation began: the engine's `enemyActivated`, or, for one an effect started, its first event. */
-  readonly startsActivation?: true;
   /** The engine event this beat narrates (absent on a pause beat), so a view can tell a response from narration. */
   readonly eventType?: GameEvent["type"];
   /** On an `encounterCardRevealed` beat: a card revealed where it was in play (a villain's next stage), not a draw. */
@@ -256,6 +351,24 @@ export interface WalkthroughBeat {
   readonly friendlyHurt?: true;
   /** The character this beat's damage was put on (`damageDealt`, `damagePlaced`), so a recap knows who was hurt. */
   readonly hurt?: InstanceId;
+  /** The beat's damage is the activation's own attack's hit, on whoever it landed. */
+  readonly ownHit?: true;
+  /** The scheme a `threatPlaced` or `schemeResolved` beat is about, under the name it went by then. */
+  readonly schemeName?: string;
+  /** The face a main scheme showed as it took this threat: it may have advanced since. */
+  readonly schemeFace?: CardFace;
+  /** The card's reveal or the new main scheme stage this beat is the doing of, when that is no activation. */
+  readonly within?: Within;
+  /** A share of an attack's indirect or divided damage. */
+  readonly share?: true;
+  /** A card dealt facedown in the deal step. */
+  readonly deal?: true;
+  /** The status card that was discarded in place of this activation: it did nothing. */
+  readonly cancelled?: "stunned" | "confused";
+  /** What this beat changed on a character or scheme, for a line that says it with a number (the recap's list). */
+  readonly change?: BeatChange;
+  /** The card this beat is about, where it is a public one: the card played, hurt, healed or discarded. */
+  readonly subject?: InstanceId;
   /** The damage this beat says was taken (`damageDealt`). */
   readonly dealt?: number;
   /** On an `attackResolved` beat, what its hit's own damage came to once dealt with; absent where nothing says. */
@@ -305,6 +418,54 @@ type DamageTrigger = Extract<TriggerEvent, { kind: "dealDamage" }>;
 const isAttackDamage = (event: DamageTrigger, enemyId: InstanceId): boolean =>
   event.fromAttack && event.sourceInstanceId === enemyId && !!event.parentFrameId && event.notAttacked !== true;
 
+/** The `triggerEvent` that says how the damage logged at `at` resolved, and whether it was one share of several. */
+function damageResolution(
+  events: readonly GameEvent[],
+  at: number,
+): { readonly damage: DamageTrigger | undefined; readonly divided: boolean } {
+  const event = events[at];
+  let divided = false;
+  let damage: DamageTrigger | undefined;
+  if (event?.type !== "damageDealt") return { damage, divided };
+  for (let i = at + 1; i < events.length && !damage; i++) {
+    const later = events[i]!;
+    if (later.type === "damageGroupResolved" && later.frameId === event.frameId) divided = later.members.length > 1;
+    if (later.type === "triggerEvent" && later.phase === "resolved" && later.event.kind === "dealDamage") {
+      if (later.event.targetInstanceId === event.targetInstanceId) damage = later.event;
+    }
+  }
+  return { damage, divided };
+}
+
+/**
+ * Whether the damage logged at `at` is `activation`'s own attack landing: from the attacker, on the character the attack
+ * resolved against (or the one its damage was sent to). Damage a player's card deals during the attack, an overkill
+ * spill and each share of a divided attack are not (`WalkthroughBeat.ownHit`).
+ */
+function isOwnHit(events: readonly GameEvent[], at: number, activation: ActivationBeat | null): boolean {
+  const event = events[at];
+  if (event?.type !== "damageDealt" && event?.type !== "damagePlaced") return false;
+  if (activation?.kind !== "attack" || !activation.resolved) return false;
+  const { damageTo, targetInstanceId } = activation.resolved;
+  if (event.targetInstanceId !== (damageTo ?? targetInstanceId)) return false;
+  if (event.sourceInstanceId !== activation.enemyInstanceId) return false;
+  const { damage, divided } = damageResolution(events, at);
+  if (divided) return false;
+  // Not logged yet when a choice interrupts the damage as it lands: the attack is then still waiting for this hit.
+  if (!damage) return activation.landing === true;
+  // Damage sent elsewhere is logged as not being on the attacked character; it is still the attack's.
+  return (damageTo ? damage.fromAttack : isAttackDamage(damage, activation.enemyInstanceId)) && !damage.indirect;
+}
+
+/** Whether the damage logged at `at` is a share of `activation`'s own attack, dealt as indirect or divided damage. */
+function isShare(events: readonly GameEvent[], at: number, activation: ActivationBeat | null): boolean {
+  const event = events[at];
+  if (event?.type !== "damageDealt" && event?.type !== "damagePlaced") return false;
+  if (activation?.kind !== "attack" || event.sourceInstanceId !== activation.enemyInstanceId) return false;
+  const { damage, divided } = damageResolution(events, at);
+  return divided || damage?.indirect === true;
+}
+
 /**
  * Whether the damage logged at `at` hurt one of the players' characters beyond `activation`'s own hit
  * (`WalkthroughBeat.friendlyHurt`). The engine says which it is on the `triggerEvent` it logs as that damage resolves,
@@ -319,27 +480,41 @@ function isFriendlyHurt(
   const event = events[at];
   if (event?.type !== "damageDealt" && event?.type !== "damagePlaced") return false;
   const target = event.targetInstanceId;
-  let divided = false;
-  let damage: DamageTrigger | undefined;
-  for (let i = at + 1; event.type === "damageDealt" && i < events.length && !damage; i++) {
-    const later = events[i]!;
-    if (later.type === "damageGroupResolved" && later.frameId === event.frameId) divided = later.members.length > 1;
-    if (later.type === "triggerEvent" && later.phase === "resolved" && later.event.kind === "dealDamage") {
-      if (later.event.targetInstanceId === target) damage = later.event;
-    }
-  }
-  const was = damage?.targetAsDamaged?.was;
+  const was = damageResolution(events, at).damage?.targetAsDamaged?.was;
   const categories = was?.categories ?? (facedownUntilLater(events, at, target) ? [] : categoriesOf(state, target));
   if (!categories.some((category) => category === "identity" || category === "ally")) return false;
-  const own =
-    activation?.kind === "attack" &&
-    activation.resolved?.targetInstanceId === target &&
-    !divided &&
-    // Not logged yet when a choice interrupts the damage as it lands: the attack is then still waiting for this hit.
-    (damage
-      ? isAttackDamage(damage, activation.enemyInstanceId) && !damage.indirect
-      : activation.landing === true && event.sourceInstanceId === activation.enemyInstanceId);
-  return !own;
+  return !isOwnHit(events, at, activation);
+}
+
+/** The engine is done with the threat of `enemyId`'s scheme: it landed, or was stopped. */
+const settlesScheme = (event: GameEvent, enemyId: InstanceId, schemeId: InstanceId | undefined): boolean =>
+  event.type === "triggerEvent" &&
+  event.phase !== "initiated" &&
+  event.event.kind === "placeThreat" &&
+  event.event.sourceInstanceId === enemyId &&
+  // A share sent to another scheme lands first and settles nothing.
+  event.event.schemeInstanceId === schemeId;
+
+/**
+ * What `id` was called at `events[at]`, when it was public: a card that left play and went facedown later in the same
+ * command is still named for what it was.
+ */
+function nameThen(state: GameState, id: InstanceId, events: readonly GameEvent[], at: number): string {
+  const role = facedownUntilLater(events, at, id);
+  if (role) return facedownRoleName(role);
+  const cardId = getInstance(state, id)?.cardId;
+  // Printed only once it is gone: a card still in play facedown (an Ultron Drone) is not named for what it hides.
+  const gone = !faceVisible(state, id) && !cardsInPlay(state).includes(id);
+  const printed = gone && cardId ? shownPrintedName(state, cardId) : undefined;
+  return printed ?? nameAsOf(state, id, events, at);
+}
+
+/** The face a main scheme showed at `events[at]`; null for any other card. */
+function schemeFaceAt(state: GameState, id: InstanceId, events: readonly GameEvent[], at: number): CardFace | null {
+  const card = cardOf(state, id);
+  if (card?.type !== "main_scheme") return null;
+  const now = faceOf(state, id);
+  return faceAtLine(state, id, card, now, faceChangesAfter(events, at))?.face ?? now;
 }
 
 /** The engine is done with the damage of `enemyId`'s attack: it landed, came to nothing, or the attack is over. */
@@ -450,11 +625,48 @@ export interface Walkthrough {
    * mid-attack; the boosts and the resolution arrive in a later command).
    */
   readonly activation: ActivationBeat | null;
+  readonly nesting?: Nesting;
   /** The attack's hit whose damage is still on its way, across commands (`followHit`). */
   readonly hit?: PendingHit | null;
   /** The table at moments of the phase, oldest first (`WalkthroughTable`); empty when the host sent none. */
   readonly tables: readonly WalkthroughTable[];
 }
+
+/** `reveal`: a card, by its place in `EncounterTracking.revealed`. `stage`: a main scheme's, by a number of its own. */
+export interface Within {
+  readonly kind: "reveal" | "stage";
+  readonly at: number;
+}
+
+/** What a frame of the engine's stack is the whole of. */
+type Held =
+  | Within
+  | {
+      readonly kind: "activation";
+      readonly activation: ActivationBeat;
+      /**
+       * Not the one going on until its own steps begin: it waits for an ability, and any reveal around that, to finish
+       * (`activationAwaitsAbility`), or it is an effect's scheme, whose initiation no line tells.
+       */
+      readonly waits?: true;
+    };
+
+/**
+ * What the engine's stack says belongs to what, so nothing is guessed from an enemy's name: an event is part of the
+ * innermost activation, reveal or new stage whose frame is on the stack.
+ */
+interface Nesting {
+  /** The frames on the stack, innermost last. */
+  readonly frames: readonly FrameId[];
+  /** Kept once its frame has gone, for one the engine takes off the stack and puts back. */
+  readonly held: ReadonlyMap<FrameId, Held>;
+  /** The frame of `Walkthrough.activation`; null before it is initiated, and once it is over. */
+  readonly inHand: FrameId | null;
+  /** How many activations have begun: the next one's id. */
+  readonly begun: number;
+}
+
+const NOTHING_NESTED: Nesting = { frames: [], held: new Map(), inHand: null, begun: 0 };
 
 /** An attack's own damage between its `attackResolved` and the end of the frame that deals it. */
 interface PendingHit {
@@ -562,8 +774,10 @@ export function appendWalkthrough(
   let complete = working.complete;
   let activation = working.activation;
   let hit = working.hit ?? null;
-  /** Set when an event starts an activation, and stamped on the next beat pushed (an event with no wording pushes none). */
-  let startsActivation = false;
+  const nesting = working.nesting ?? NOTHING_NESTED;
+  let frames = [...nesting.frames];
+  const held = new Map(nesting.held);
+  let { inHand, begun } = nesting;
   let dealt = [...working.encounter.dealt];
   let revealed = [...working.encounter.revealed];
   let surged = [...(working.encounter.surged ?? [])];
@@ -593,9 +807,43 @@ export function appendWalkthrough(
   let round = working.round;
   let liveRound = state.round - events.reduce((n, event) => n + (event.type === "roundStarted" ? 1 : 0), 0);
 
-  /** The activation in hand is `enemyId`'s and has not resolved yet: the next event about that enemy belongs to it. */
-  const ongoing = (enemyId: InstanceId): boolean =>
-    activation !== null && activation.enemyInstanceId === enemyId && activation.resolved === null;
+  /** What is on the stack now, innermost first, without an activation that waits its turn. */
+  const nested = (): readonly { readonly frameId: FrameId; readonly of: Held }[] =>
+    [...frames].reverse().flatMap((frameId) => {
+      const of = held.get(frameId);
+      return of && !(of.kind === "activation" && of.waits) ? [{ frameId, of }] : [];
+    });
+
+  /** The activation in hand has been announced but not initiated, so it is in no frame yet. */
+  const opening = (): boolean => inHand === null && activation !== null && !activation.over;
+
+  /** Takes up the innermost activation. The last one stays, over, until there is another. */
+  const takeUp = (): void => {
+    if (opening()) return;
+    const next = nested().find(({ of }) => of.kind === "activation");
+    if (next?.of.kind === "activation") {
+      ({ activation } = next.of);
+      inHand = next.frameId;
+    } else {
+      if (activation && !activation.over) activation = null;
+      inHand = null;
+    }
+  };
+
+  const begin = (kind: ActivationBeat["kind"], enemyInstanceId: InstanceId, player: PlayerId): void => {
+    const from = nested().find(({ of }) => of.kind === "reveal")?.of as Within | undefined;
+    activation = asBegun(kind, player, {
+      id: begun++,
+      enemyInstanceId,
+      boosts: [],
+      ...(from ? { from: from.at } : {}),
+    });
+    inHand = null;
+  };
+
+  /** The activation in hand is `enemyId`'s and has not resolved yet. */
+  const ongoing = (enemyId: InstanceId | null): boolean =>
+    activation !== null && activation.enemyInstanceId === enemyId && activation.resolved === null && !activation.over;
 
   /** Inside the five steps: recording beats. Outside them, events are ignored. */
   const inPhase = (): boolean => activeIndex >= 0 && !complete;
@@ -603,6 +851,9 @@ export function appendWalkthrough(
   // What floats over the cards for each event, carried by the next beat told: the table's motion shows it at that step.
   const floating = beatsByEvent(events);
   let floats: Beat[] = [];
+
+  /** Attacks that ended because their player was eliminated, which a line of their own says (`activationSkipped`). */
+  const eliminated = new Set<number>();
 
   const beatCount = (): number => beats.reduce((sum, step) => sum + step.length, 0);
   const beatsAtStart = beatCount();
@@ -626,21 +877,25 @@ export function appendWalkthrough(
     event?: GameEvent,
     cards: readonly LogCardMention[] = [],
     friendlyHurt = false,
+    read: Pick<WalkthroughBeat, "ownHit" | "schemeName" | "schemeFace" | "deal" | "cancelled" | "share"> = {},
   ): void => {
     if (!inPhase()) return;
     const revealing = activeIndex === VILLAIN_STEPS.indexOf("revealEncounterCards") ? revealed.at(-1) : undefined;
     const leftPlay = event && leftPlayOf(event);
-    const told = floats;
+    const change = event && changeOf(event);
+    const subject = event && subjectOf(event, change);
+    const floated = floats;
     floats = [];
+    const innermost = opening() ? undefined : nested()[0]?.of;
     beats[activeIndex]!.push({
-      ...(told.length > 0 ? { floats: told } : {}),
+      ...(floated.length > 0 ? { floats: floated } : {}),
       id: `beat-${nextBeatId++}`,
       text,
       pause,
       activation,
       encounterInstanceId: revealing?.instanceId ?? null,
       ...(event ? { eventType: event.type, seatId: seatOfEvent(event) } : {}),
-      ...(startsActivation ? { startsActivation: true as const } : {}),
+      ...(innermost && innermost.kind !== "activation" ? { within: innermost } : {}),
       ...(event?.type === "damageDealt" && event.retaliate ? { retaliate: true as const } : {}),
       ...(event && activation && isBoostEffect(event, activation) ? { boostEffect: true as const } : {}),
       ...(leftPlay ? { leftPlay } : {}),
@@ -648,6 +903,8 @@ export function appendWalkthrough(
       ...((event?.type === "damageDealt" || event?.type === "damagePlaced") && event.amount > 0
         ? { hurt: event.targetInstanceId }
         : {}),
+      ...(change ? { change } : {}),
+      ...(subject ? { subject } : {}),
       ...(event?.type === "damageDealt" ? { dealt: event.amount } : {}),
       ...(event?.type === "boostCardFlipped" ? { boostInstanceId: event.instanceId } : {}),
       ...(event?.type === "encounterCardRevealed" && event.inPlay ? { inPlay: true as const } : {}),
@@ -655,6 +912,7 @@ export function appendWalkthrough(
         ? { activeChange: { from: event.from, to: event.to, reason: event.reason, via: revealing?.instanceId ?? null } }
         : {}),
       ...(cards.length > 0 ? { cards } : {}),
+      ...read,
     });
   };
 
@@ -693,8 +951,8 @@ export function appendWalkthrough(
         if (inPhase()) complete = true;
         continue;
       }
-      const opening = !inPhase();
-      if (opening) {
+      const opens = !inPhase();
+      if (opens) {
         // A fresh villain phase: the screen shows one phase at a time, so the
         // previous round's beats are cleared rather than accumulated. Beat ids
         // keep counting up, so nothing reuses a key across the session.
@@ -704,6 +962,8 @@ export function appendWalkthrough(
         complete = false;
         pausedAt = null;
         activation = null;
+        frames = [];
+        held.clear();
         hit = null;
         dealt = [];
         revealed = [];
@@ -714,10 +974,13 @@ export function appendWalkthrough(
         tables = [];
       }
       activeIndex = stepIndex;
-      noteTable(at, opening);
+      noteTable(at, opens);
       // The enemies' activations are over once their step is: a later step's beats carry only an activation one of
       // its own cards starts (a treachery's "Rhino schemes", #370), never the last attack of step 2.
-      if (stepIndex !== VILLAIN_STEPS.indexOf("enemyActivations")) activation = null;
+      if (stepIndex !== VILLAIN_STEPS.indexOf("enemyActivations")) {
+        activation = null;
+        inHand = null;
+      }
       continue;
     }
 
@@ -750,6 +1013,100 @@ export function appendWalkthrough(
     // changes (`push` reads the closed-over `activation`), so a beat always
     // carries the activation exactly as it stood when that beat was recorded.
     switch (event.type) {
+      case "framePushed": {
+        // Of several events or reveals put on together the first told is on top. Any other frame goes on the one before.
+        const above = events[at - 1];
+        const together = (event.frame === "event" || event.frame === "reveal") && above?.type === "framePushed";
+        const under = together && above.frame === event.frame ? frames.indexOf(above.frameId) : frames.length;
+        frames.splice(under, 0, event.frameId);
+        const back = held.get(event.frameId);
+        if (back?.kind === "activation") {
+          const { over: _over, ...going } = back.activation;
+          held.set(event.frameId, { ...back, activation: going });
+        }
+        const begins = stepsOfWaiting(event, held, frames.at(-2));
+        if (begins) {
+          held.set(begins.frameId, { kind: "activation", activation: begins.activation });
+          frames = [
+            ...frames.filter((id) => id !== begins.frameId && id !== event.frameId),
+            begins.frameId,
+            event.frameId,
+          ];
+        }
+        takeUp();
+        break;
+      }
+      case "framePopped": {
+        frames = frames.filter((id) => id !== event.frameId);
+        const gone = held.get(event.frameId);
+        if (gone?.kind === "activation") {
+          const activationOver = { ...gone.activation, over: true as const };
+          held.set(event.frameId, { ...gone, activation: activationOver });
+          if (inHand === event.frameId) activation = activationOver;
+        }
+        takeUp();
+        break;
+      }
+      // An activation is initiated in a frame of its own, before anyone defends, and this says whom it is against. An
+      // effect's has no `enemyActivated`, so it begins here.
+      case "triggerEvent": {
+        const started = event.event;
+        const frame = frames.at(-1) ?? null;
+        if (event.phase === "cancelled" && frame !== null) {
+          // Where a card can answer the enemy activating, its attack or scheme is a frame right on that one.
+          const outer = started.kind === "enemyAttack" || started.kind === "enemyScheme" ? frames.at(-2) : undefined;
+          const ended = held.get(frame) ?? (outer === undefined ? undefined : held.get(outer));
+          if (ended?.kind === "activation" && !ended.activation.resolved && !eliminated.has(ended.activation.id)) {
+            const { id } = ended.activation;
+            beats = beats.map((step) =>
+              step.map((b) => (b.activation?.id === id ? { ...b, activation: { ...b.activation, stopped: true } } : b)),
+            );
+          }
+        }
+        if (event.phase !== "initiated") break;
+        if (started.kind === "enemyActivating" && opening() && ongoing(started.enemyInstanceId)) inHand = frame;
+        if (started.kind !== "enemyScheme" && (started.kind !== "enemyAttack" || started.againstEnemy)) break;
+        const kind = started.kind === "enemyAttack" ? "attack" : "scheme";
+        const player = started.kind === "enemyAttack" ? started.attackedPlayerId : started.playerId;
+        if (activation && ongoing(started.enemyInstanceId) && (!activation.announced || activation.kind !== kind)) {
+          // The one `enemyActivated` opened, or a scheme that takes an attack's place, or the other way round.
+          activation = { ...asBegun(kind, player, activation), announced: true };
+          inHand ??= frame;
+          break;
+        }
+        const before = { activation, inHand };
+        begin(kind, started.enemyInstanceId, player);
+        activation = { ...activation!, announced: true };
+        inHand = frame;
+        if (kind === "scheme" && frame !== null) {
+          held.set(frame, { kind: "activation", activation, waits: true });
+          ({ activation, inHand } = before);
+        }
+        break;
+      }
+      case "activationSkipped":
+        if (event.reason === "playerEliminated" && activation?.enemyInstanceId === event.enemyInstanceId)
+          eliminated.add(activation.id);
+        break;
+      case "activationAwaitsAbility": {
+        const { activationFrameId } = event;
+        const waiting = held.get(activationFrameId);
+        if (waiting?.kind === "activation")
+          held.set(activationFrameId, { ...waiting, activation: { ...waiting.activation, waited: true }, waits: true });
+        // Somewhere beneath what goes on now: the engine does not say where, or when it moves, so it is put back on top
+        // as its steps begin.
+        frames = frames.filter((id) => id !== activationFrameId);
+        takeUp();
+        break;
+      }
+      // Everything the new stage does is inside the frame of what completed the old one.
+      case "mainSchemeCompleted":
+      case "mainSchemeAdvanced": {
+        const frame = frames.at(-1);
+        const going = nested()[0]?.of.kind === "stage" && event.type === "mainSchemeAdvanced";
+        if (frame && !going) held.set(frame, { kind: "stage", at: nextBeatId });
+        break;
+      }
       case "cardMoved":
         if (event.to.kind === "dealtEncounter") {
           dealt.push({
@@ -774,60 +1131,27 @@ export function appendWalkthrough(
       case "encounterCardRevealed":
         revealed.push({ instanceId: event.instanceId, cardId: event.cardId, playerId: event.playerId });
         if (surgeRevealed) surgeRevealedIds.push(event.instanceId);
-        // Each card starts clean: a finished activation from before it is not this card's. One still resolving keeps
-        // going (an attack whose effect reveals a card mid-activation). Only in the reveal step: a card a step-2 effect
-        // reveals (a stage's "reveal a card") stays with the activation it follows, as the recap groups it.
-        if (activeIndex === VILLAIN_STEPS.indexOf("revealEncounterCards") && activation?.resolved !== null) {
-          activation = null;
+        // Only in the reveal step: a card a step-2 effect reveals (a stage's "reveal a card") stays with the activation
+        // it follows, as the recap groups it.
+        if (activeIndex === VILLAIN_STEPS.indexOf("revealEncounterCards")) {
+          const frame = frames.at(-1);
+          if (frame) held.set(frame, { kind: "reveal", at: revealed.length - 1 });
+          // Each card starts clean: a finished activation from before it is not this card's. One still resolving keeps
+          // going (an attack whose effect reveals a card mid-activation).
+          if (activation?.resolved || activation?.over) {
+            if (inHand !== null) held.delete(inHand);
+            activation = null;
+            inHand = null;
+          }
         }
         break;
       case "enemyActivated":
-        activation =
-          event.activation === "attack"
-            ? {
-                kind: "attack",
-                enemyInstanceId: event.enemyInstanceId,
-                attackedPlayerId: event.playerId,
-                boosts: [],
-                defender: null,
-                resolved: null,
-              }
-            : {
-                kind: "scheme",
-                enemyInstanceId: event.enemyInstanceId,
-                playerId: event.playerId,
-                boosts: [],
-                resolved: null,
-              };
-        startsActivation = true;
+        begin(event.activation, event.enemyInstanceId, event.playerId);
         break;
       case "boostCardFlipped":
         if (ongoing(event.enemyInstanceId)) {
-          activation = {
-            ...activation!,
-            boosts: [
-              ...activation!.boosts,
-              { instanceId: event.instanceId, boostIcons: event.boostIcons, cancelled: null },
-            ],
-          };
-        } else {
-          // An activation an effect started has no `enemyActivated`: its first boost card begins it.
-          const boosts = [{ instanceId: event.instanceId, boostIcons: event.boostIcons, cancelled: null }];
-          const seat = revealed.at(-1)?.playerId ?? state.firstPlayerId;
-          const started = effectAttackOf(events, at, stateAt.get(at) ?? state, event.enemyInstanceId, seat);
-          // An enemy attacking another enemy is no activation against anyone: nothing is begun for it.
-          if (started === "enemyOnEnemy") break;
-          activation = started
-            ? { kind: "attack", ...started, enemyInstanceId: event.enemyInstanceId, boosts, resolved: null }
-            : {
-                kind: "scheme",
-                enemyInstanceId: event.enemyInstanceId,
-                playerId: seat,
-                boosts,
-                resolved: null,
-                provisional: true,
-              };
-          startsActivation = true;
+          const boost = { instanceId: event.instanceId, boostIcons: event.boostIcons, cancelled: null };
+          activation = { ...activation!, boosts: [...activation!.boosts, boost] };
         }
         break;
       case "boostCancelled":
@@ -856,8 +1180,9 @@ export function appendWalkthrough(
         }
         break;
       case "defenderDeclared":
-        if (activation?.kind === "attack" && activation.enemyInstanceId === event.attackInstanceId) {
-          activation = { ...activation, defender: { instanceId: event.defenderInstanceId, declined: false } };
+        if (ongoing(event.attackInstanceId) && activation?.kind === "attack") {
+          const name = nameThen(state, event.defenderInstanceId, events, at);
+          activation = { ...activation, defender: { instanceId: event.defenderInstanceId, declined: false, name } };
         }
         break;
       // A "(defense)"-labeled card played during the attack: the attack's defense even though nobody was declared the
@@ -897,25 +1222,11 @@ export function appendWalkthrough(
           defenseReduction: event.defenseReduction,
           damageDealt: event.damageDealt,
           ...(event.damageTo ? { damageTo: event.damageTo } : {}),
+          targetName: nameThen(state, event.damageTo ?? event.targetInstanceId, events, at),
         };
         const landing = event.damageDealt > 0 ? { landing: true as const } : {};
-        if (activation?.kind === "attack" && ongoing(event.enemyInstanceId)) {
+        if (activation?.kind === "attack" && ongoing(event.enemyInstanceId))
           activation = { ...activation, resolved, ...landing };
-        } else {
-          // An effect's attack (no `enemyActivated`): the seat is whoever's identity it hit, else the revealing seat.
-          const hit = state.players.find((seat) => seat.identity.instanceId === event.targetInstanceId);
-          const carried = ongoing(event.enemyInstanceId) ? activation!.boosts : [];
-          activation = {
-            kind: "attack",
-            enemyInstanceId: event.enemyInstanceId,
-            attackedPlayerId: hit?.playerId ?? revealed.at(-1)?.playerId ?? state.firstPlayerId,
-            boosts: carried,
-            defender: null,
-            resolved,
-            ...landing,
-          };
-          if (carried.length === 0) startsActivation = true;
-        }
         break;
       }
       case "schemeResolved": {
@@ -926,19 +1237,9 @@ export function appendWalkthrough(
           threatBonus: event.threatBonus,
           threatPlaced: event.threatPlaced,
         };
-        if (activation?.kind === "scheme" && ongoing(event.enemyInstanceId)) {
-          const { provisional: _provisional, ...settled } = activation;
-          activation = { ...settled, resolved };
-        } else {
-          activation = {
-            kind: "scheme",
-            enemyInstanceId: event.enemyInstanceId,
-            playerId: revealed.at(-1)?.playerId ?? state.firstPlayerId,
-            boosts: [],
-            resolved,
-          };
-          startsActivation = true;
-        }
+        const placing = event.threatPlaced > 0 ? { placing: true as const } : {};
+        if (activation?.kind === "scheme" && ongoing(event.enemyInstanceId))
+          activation = { ...activation, resolved, ...placing };
         break;
       }
       default:
@@ -948,11 +1249,35 @@ export function appendWalkthrough(
       const role = facedownUntilLater(events, at, activation.enemyInstanceId);
       if (role) activation = { ...activation, enemyFacedownAs: role };
     }
+    if (activation && activation.enemyName === undefined && faceVisible(state, activation.enemyInstanceId)) {
+      activation = { ...activation, enemyName: nameAsOf(state, activation.enemyInstanceId, events, at) };
+    }
+    if (
+      activation?.kind === "scheme" &&
+      activation.placing &&
+      // The first is the scheme's own: a stage it completes may set threat on the next before the placement settles.
+      activation.placed === undefined &&
+      event.type === "threatPlaced" &&
+      event.schemeInstanceId === activation.resolved?.schemeInstanceId &&
+      !isBoostEffect(event, activation)
+    ) {
+      activation = { ...activation, placed: event.amount };
+    }
+    if (
+      activation?.kind === "scheme" &&
+      activation.placing &&
+      settlesScheme(event, activation.enemyInstanceId, activation.resolved?.schemeInstanceId)
+    ) {
+      const { placing: _placing, ...placed } = activation;
+      activation = placed;
+    }
 
     if (activation?.kind === "attack" && activation.landing && settlesAttack(event, activation.enemyInstanceId)) {
       const { landing: _landing, ...landed } = activation;
       activation = landed;
     }
+
+    if (activation && inHand !== null) held.set(inHand, { kind: "activation", activation });
 
     // Everything else reuses the log's wording, so the walkthrough and the log
     // never describe the same beat two different ways.
@@ -964,8 +1289,35 @@ export function appendWalkthrough(
     if (described) {
       const text = beatTextWithStatus(described);
       const cards = inPhase() ? cardMentionsOf(text, state, events, at) : [];
-      push(text, null, event, cards, isFriendlyHurt(events, at, state, activation));
-      startsActivation = false;
+      const schemeId = event.type === "threatPlaced" || event.type === "schemeResolved" ? event.schemeInstanceId : null;
+      // The status is checked as the activation is announced, and again before it is initiated if the player's form
+      // changed since: it then stops the other kind.
+      const before = activation && !activation.announced && (opening() || frames.at(-1) === inHand);
+      const cancelled = activation && before ? cancelledByStatus(event, activation) : null;
+      if (activation && cancelled) {
+        const kind = event.type === "statusRemoved" && event.reason === "cancelledAttack" ? "attack" : "scheme";
+        if (activation.kind !== kind) activation = asBegun(kind, againstOf(activation), activation);
+      }
+      push(text, null, event, cards, isFriendlyHurt(events, at, state, activation), {
+        ...(isOwnHit(events, at, activation) ? { ownHit: true as const } : {}),
+        ...(isShare(events, at, activation) ? { share: true as const } : {}),
+        ...(schemeId ? { schemeName: nameAsOf(state, schemeId, events, at) } : {}),
+        ...(schemeId && schemeFaceAt(state, schemeId, events, at)
+          ? { schemeFace: schemeFaceAt(state, schemeId, events, at)! }
+          : {}),
+        ...(event.type === "cardMoved" &&
+        event.to.kind === "dealtEncounter" &&
+        activeIndex === VILLAIN_STEPS.indexOf("dealEncounterCards")
+          ? { deal: true as const }
+          : {}),
+        ...(cancelled ? { cancelled } : {}),
+      });
+      // The status card took its place before it was initiated.
+      if (activation && cancelled) {
+        activation = { ...activation, over: true };
+        if (inHand !== null) held.set(inHand, { kind: "activation", activation });
+        takeUp();
+      }
       if (event.type === "attackResolved" && event.damageDealt > 0) {
         hit = {
           beatId: `beat-${nextBeatId - 1}`,
@@ -1006,47 +1358,39 @@ export function appendWalkthrough(
     surgeDealt: surgeDealt.slice(-40),
     dealtBefore: dealtBefore.slice(-40),
     activation,
+    nesting: { frames, held, inHand, begun },
   };
 }
 
 /**
- * Whether the effect-started activation a boost card just began is an attack, and on whom: by how it resolves later in
- * these events, else by its procedure still on the stack. Null: a scheme, or nothing says yet.
+ * The waiting activation whose steps this frame is, if it is that: the one initiated just before on the frame beneath,
+ * else the first of that enemy's to have waited. Only the frame's description says whose steps they are.
  */
-export function effectAttackOf(
-  events: readonly GameEvent[],
-  at: number,
-  state: GameState,
-  enemy: InstanceId,
-  revealingSeat: PlayerId,
-): Pick<Extract<ActivationBeat, { kind: "attack" }>, "attackedPlayerId" | "defender"> | "enemyOnEnemy" | null {
-  const frame = state.stack
-    .filter((f) => (f.kind === "enemyAttack" || f.kind === "enemyScheme") && f.enemyInstanceId === enemy)
-    .at(-1);
-  const resolves = (e: GameEvent) =>
-    (e.type === "attackResolved" || e.type === "schemeResolved") && e.enemyInstanceId === enemy;
-  const last = events.findIndex((e, index) => index > at && resolves(e));
-  // This activation's own events: the same enemy may have attacked before in them, someone else.
-  const own = events.slice(events.slice(0, at).map(resolves).lastIndexOf(true) + 1, last < 0 ? undefined : last + 1);
-  const onEnemy = own.some(
-    (e) => e.type === "triggerEvent" && e.event.kind === "enemyAttacksEnemy" && e.event.attackerInstanceId === enemy,
-  );
-  if (onEnemy || (frame?.kind === "enemyAttack" && frame.versusEnemy)) return "enemyOnEnemy";
-  const attack = frame?.kind === "enemyAttack" ? frame : null;
-  const end = events[last];
-  if (end?.type === "schemeResolved" || (!end && !attack)) return null;
-  const hit =
-    end?.type === "attackResolved"
-      ? state.players.find((seat) => seat.identity.instanceId === end.targetInstanceId)?.playerId
-      : undefined;
-  const declared = attack?.basicDefense ? attack.defenderInstanceId : null;
-  // A defender's player is not the one attacked: with one declared, the revealing seat says who was.
-  const defended = own.some((e) => e.type === "defenderDeclared" && e.attackInstanceId === enemy);
-  return {
-    attackedPlayerId: attack?.attackedPlayerId ?? (defended ? revealingSeat : (hit ?? revealingSeat)),
-    defender: declared ? { instanceId: declared, declined: false } : null,
-  };
+function stepsOfWaiting(
+  event: Extract<GameEvent, { type: "framePushed" }>,
+  held: ReadonlyMap<FrameId, Held>,
+  beneath: FrameId | undefined,
+): { readonly frameId: FrameId; readonly activation: ActivationBeat } | null {
+  if (event.frame !== "enemyAttack" && event.frame !== "enemyScheme") return null;
+  const on = beneath === undefined ? undefined : held.get(beneath);
+  if (on?.kind === "activation") return on.waits ? { frameId: beneath!, activation: on.activation } : null;
+  const kind = event.frame === "enemyAttack" ? "attack" : "scheme";
+  for (const [frameId, of] of held) {
+    if (of.kind !== "activation" || !of.waits || of.activation.over || of.activation.kind !== kind) continue;
+    if (event.description.startsWith(`enemy ${kind} by ${of.activation.enemyInstanceId} `))
+      return { frameId, activation: of.activation };
+  }
+  return null;
 }
+
+/** The status card the enemy discarded in place of an activation, if this event is that. */
+const cancelledByStatus = (event: GameEvent, activation: ActivationBeat): "stunned" | "confused" | null =>
+  event.type === "statusRemoved" &&
+  (event.reason === "cancelledAttack" || event.reason === "cancelledSchemeOrThwart") &&
+  event.instanceId === activation.enemyInstanceId &&
+  event.status !== "tough"
+    ? event.status
+    : null;
 
 function statusOf(index: number, activeIndex: number, complete: boolean): StepStatus {
   // Before the phase starts, nothing has run; once it ends, everything has.

@@ -17,6 +17,7 @@ import type { VillainPhaseSeed } from "../engine/host.js";
 import type { GameEvent, InstanceId, PlayerId } from "@mc/engine";
 import { NO_REFILL, trackRefill, type EndOfTurnDraws } from "./villain-end-of-turn.js";
 import { appendWalkthrough, walkthroughSeededFrom, type Walkthrough } from "./villain-walkthrough.js";
+import type { DealtBefore } from "./log-lines.js";
 
 /**
  * Which game's walkthrough is open, and the command count before the command that began its villain phase. Each game
@@ -115,8 +116,9 @@ export function walkthroughFromSeed(
   round: number,
   surgeDealt: readonly InstanceId[] | undefined,
   viewer: PlayerId | null,
+  dealtBefore?: readonly DealtBefore[],
 ): Walkthrough {
-  let walkthrough = walkthroughSeededFrom(round, surgeDealt);
+  let walkthrough = walkthroughSeededFrom(round, surgeDealt, dealtBefore);
   for (const command of seed.commands) {
     walkthrough = appendWalkthrough(walkthrough, command.events, command.after, viewer, gameDeps(), command.states);
   }

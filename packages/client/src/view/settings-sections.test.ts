@@ -52,6 +52,7 @@ describe("settingsSectionsOf", () => {
       "villain-flip-speed",
       "villain-speed",
       "villain-dock",
+      "villain-recap-view",
       "villain-peril",
       "unlocks",
       "save-data",
