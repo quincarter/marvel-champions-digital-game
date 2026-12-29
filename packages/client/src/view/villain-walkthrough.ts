@@ -36,7 +36,7 @@ import type {
 import { beatsByEvent, type Beat } from "./beats.js";
 import { facedownUntilLater } from "./facedown-history.js";
 import { cardMentionsOf, type LogCardMention } from "./log-card-mentions.js";
-import { beatTextWithStatus, keepsDealtBefore, logLine, type DealtBefore } from "./log-lines.js";
+import { beatTextWithStatus, keepsDealtBefore, logLine, nameAsOf, type DealtBefore } from "./log-lines.js";
 import { cardName, numberWord, playerName, shortSeatName } from "./names.js";
 import { answeredCardNamesOf, answeredOptionLabelsOf } from "./trigger-answered-card.js";
 import { activationCountFromOf, triggerChoiceHeadlineOf } from "./trigger-window-context.js";
@@ -296,6 +296,12 @@ export interface WalkthroughBeat {
   readonly friendlyHurt?: true;
   /** The character this beat's damage was put on (`damageDealt`, `damagePlaced`), so a recap knows who was hurt. */
   readonly hurt?: InstanceId;
+  /** The beat's damage is the activation's own attack's hit, on whoever it landed. */
+  readonly ownHit?: true;
+  /** The scheme a `threatPlaced` or `schemeResolved` beat is about, under the name it went by then. */
+  readonly schemeName?: string;
+  /** The status card that was discarded in place of this activation: it did nothing. */
+  readonly cancelled?: "stunned" | "confused";
   /** What this beat changed on a character or scheme, for a line that says it with a number (the recap's list). */
   readonly change?: BeatChange;
   /** The card this beat is about, where it is a public one: the card played, hurt, healed or discarded. */
@@ -349,6 +355,45 @@ type DamageTrigger = Extract<TriggerEvent, { kind: "dealDamage" }>;
 const isAttackDamage = (event: DamageTrigger, enemyId: InstanceId): boolean =>
   event.fromAttack && event.sourceInstanceId === enemyId && !!event.parentFrameId && event.notAttacked !== true;
 
+/** The `triggerEvent` that says how the damage logged at `at` resolved, and whether it was one share of several. */
+function damageResolution(
+  events: readonly GameEvent[],
+  at: number,
+): { readonly damage: DamageTrigger | undefined; readonly divided: boolean } {
+  const event = events[at];
+  let divided = false;
+  let damage: DamageTrigger | undefined;
+  if (event?.type !== "damageDealt") return { damage, divided };
+  for (let i = at + 1; i < events.length && !damage; i++) {
+    const later = events[i]!;
+    if (later.type === "damageGroupResolved" && later.frameId === event.frameId) divided = later.members.length > 1;
+    if (later.type === "triggerEvent" && later.phase === "resolved" && later.event.kind === "dealDamage") {
+      if (later.event.targetInstanceId === event.targetInstanceId) damage = later.event;
+    }
+  }
+  return { damage, divided };
+}
+
+/**
+ * Whether the damage logged at `at` is `activation`'s own attack landing: from the attacker, on the character the attack
+ * resolved against (or the one its damage was sent to). Damage a player's card deals during the attack, an overkill
+ * spill and each share of a divided attack are not (`WalkthroughBeat.ownHit`).
+ */
+function isOwnHit(events: readonly GameEvent[], at: number, activation: ActivationBeat | null): boolean {
+  const event = events[at];
+  if (event?.type !== "damageDealt" && event?.type !== "damagePlaced") return false;
+  if (activation?.kind !== "attack" || !activation.resolved) return false;
+  const { damageTo, targetInstanceId } = activation.resolved;
+  if (event.targetInstanceId !== (damageTo ?? targetInstanceId)) return false;
+  if (event.sourceInstanceId !== activation.enemyInstanceId) return false;
+  const { damage, divided } = damageResolution(events, at);
+  if (divided) return false;
+  // Not logged yet when a choice interrupts the damage as it lands: the attack is then still waiting for this hit.
+  if (!damage) return activation.landing === true;
+  // Damage sent elsewhere is logged as not being on the attacked character; it is still the attack's.
+  return (damageTo ? damage.fromAttack : isAttackDamage(damage, activation.enemyInstanceId)) && !damage.indirect;
+}
+
 /**
  * Whether the damage logged at `at` hurt one of the players' characters beyond `activation`'s own hit
  * (`WalkthroughBeat.friendlyHurt`). The engine says which it is on the `triggerEvent` it logs as that damage resolves,
@@ -363,27 +408,10 @@ function isFriendlyHurt(
   const event = events[at];
   if (event?.type !== "damageDealt" && event?.type !== "damagePlaced") return false;
   const target = event.targetInstanceId;
-  let divided = false;
-  let damage: DamageTrigger | undefined;
-  for (let i = at + 1; event.type === "damageDealt" && i < events.length && !damage; i++) {
-    const later = events[i]!;
-    if (later.type === "damageGroupResolved" && later.frameId === event.frameId) divided = later.members.length > 1;
-    if (later.type === "triggerEvent" && later.phase === "resolved" && later.event.kind === "dealDamage") {
-      if (later.event.targetInstanceId === target) damage = later.event;
-    }
-  }
-  const was = damage?.targetAsDamaged?.was;
+  const was = damageResolution(events, at).damage?.targetAsDamaged?.was;
   const categories = was?.categories ?? (facedownUntilLater(events, at, target) ? [] : categoriesOf(state, target));
   if (!categories.some((category) => category === "identity" || category === "ally")) return false;
-  const own =
-    activation?.kind === "attack" &&
-    activation.resolved?.targetInstanceId === target &&
-    !divided &&
-    // Not logged yet when a choice interrupts the damage as it lands: the attack is then still waiting for this hit.
-    (damage
-      ? isAttackDamage(damage, activation.enemyInstanceId) && !damage.indirect
-      : activation.landing === true && event.sourceInstanceId === activation.enemyInstanceId);
-  return !own;
+  return !isOwnHit(events, at, activation);
 }
 
 /** The engine is done with the damage of `enemyId`'s attack: it landed, came to nothing, or the attack is over. */
@@ -670,6 +698,7 @@ export function appendWalkthrough(
     event?: GameEvent,
     cards: readonly LogCardMention[] = [],
     friendlyHurt = false,
+    read: Pick<WalkthroughBeat, "ownHit" | "schemeName" | "cancelled"> = {},
   ): void => {
     if (!inPhase()) return;
     const revealing = activeIndex === VILLAIN_STEPS.indexOf("revealEncounterCards") ? revealed.at(-1) : undefined;
@@ -703,6 +732,7 @@ export function appendWalkthrough(
         ? { activeChange: { from: event.from, to: event.to, reason: event.reason, via: revealing?.instanceId ?? null } }
         : {}),
       ...(cards.length > 0 ? { cards } : {}),
+      ...read,
     });
   };
 
@@ -1012,7 +1042,19 @@ export function appendWalkthrough(
     if (described) {
       const text = beatTextWithStatus(described);
       const cards = inPhase() ? cardMentionsOf(text, state, events, at) : [];
-      push(text, null, event, cards, isFriendlyHurt(events, at, state, activation));
+      const schemeId = event.type === "threatPlaced" || event.type === "schemeResolved" ? event.schemeInstanceId : null;
+      const cancelled =
+        event.type === "statusRemoved" &&
+        (event.reason === "cancelledAttack" || event.reason === "cancelledSchemeOrThwart") &&
+        event.instanceId === activation?.enemyInstanceId &&
+        event.status !== "tough"
+          ? event.status
+          : null;
+      push(text, null, event, cards, isFriendlyHurt(events, at, state, activation), {
+        ...(isOwnHit(events, at, activation) ? { ownHit: true as const } : {}),
+        ...(schemeId ? { schemeName: nameAsOf(state, schemeId, events, at) } : {}),
+        ...(cancelled ? { cancelled } : {}),
+      });
       startsActivation = false;
       if (event.type === "attackResolved" && event.damageDealt > 0) {
         hit = {

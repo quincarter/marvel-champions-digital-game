@@ -42,15 +42,22 @@ const attack = (
       kind: "attack",
       enemyName: "Rhino",
       attackedPlayerId: ME,
-      allyId: null,
-      heroDefended: false,
+      targetId: id("spidey"),
+      targetPlayerId: ME,
+      defender: null,
       taken: null,
-      allyTaken: 0,
       defeatedId: null,
       ...outcome,
     },
     ...partial,
   });
+
+const ally = {
+  defender: { instanceId: id("cat"), ally: true, playerId: null },
+  targetId: id("cat"),
+  targetPlayerId: null,
+};
+const selfDefense = { defender: { instanceId: id("spidey"), ally: false, playerId: ME } };
 
 const words = (playerCount = 1): RecapListWords => ({
   viewer: ME,
@@ -76,11 +83,9 @@ describe("recapListOf", () => {
       chip: { text: "-4", tone: "damage" },
       detail: ["ATK 2 + boost 1 = 3"],
     });
-    expect(firstOf(attack({ taken: 1, allyId: id("cat") })).text).toBe("Black Cat blocked Rhino");
-    expect(firstOf(attack({ taken: 3, allyId: id("cat"), defeatedId: id("cat") })).text).toBe(
-      "Rhino defeated Black Cat",
-    );
-    expect(firstOf(attack({ heroDefended: true }))).toMatchObject({
+    expect(firstOf(attack({ ...ally, taken: 1 })).text).toBe("Black Cat blocked Rhino");
+    expect(firstOf(attack({ ...ally, taken: 3, defeatedId: id("cat") })).text).toBe("Rhino defeated Black Cat");
+    expect(firstOf(attack(selfDefense))).toMatchObject({
       text: "You blocked Rhino",
       chip: { text: "0", tone: "quiet" },
     });
@@ -114,14 +119,12 @@ describe("recapListOf", () => {
           {
             text: "Rhino recovered 4 damage.",
             response: null,
-            defends: false,
             change: { kind: "heal", targetInstanceId: id("rhino"), amount: 4 },
             subject: id("rhino"),
           },
           {
             text: "you discarded Web-Shooter.",
             response: { seat: "YOU", isViewer: true, playerId: ME, text: "you discarded Web-Shooter." },
-            defends: false,
             change: null,
             subject: id("web"),
           },
@@ -138,19 +141,42 @@ describe("recapListOf", () => {
   });
 
   test("who defended is one line where the attack's own line says it, and kept where it does not", () => {
-    const told = [{ text: "Black Cat defends.", response: null, defends: true, change: null, subject: id("cat") }];
+    const told = [
+      { text: "Black Cat defends.", response: null, says: "defender" as const, change: null, subject: id("cat") },
+    ];
     const count = (entry: RecapEntry) => recapListOf(recapOf([entry]), words()).lines.length;
-    expect(count(attack({ taken: 1, allyId: id("cat") }, { told }))).toBe(1);
-    expect(count(attack({ heroDefended: true }, { told }))).toBe(1);
-    expect(count(attack({ taken: 3, allyId: id("cat"), defeatedId: id("cat") }, { told }))).toBe(2);
+    expect(count(attack({ ...ally, taken: 1 }, { told }))).toBe(1);
+    expect(count(attack(selfDefense, { told }))).toBe(1);
+    // A defender the line does not name is still told.
+    expect(count(attack({ taken: 1 }, { told }))).toBe(2);
   });
 
-  test("says who took the damage beside an ally's block, and what reached the hero", () => {
-    const blocked = firstOf(attack({ taken: 2, allyId: id("cat"), allyTaken: 2 }));
-    expect(blocked.detail).toContain("Black Cat took 2");
-    const over = firstOf(attack({ taken: 5, allyId: id("cat"), allyTaken: 3, defeatedId: id("cat") }));
-    expect(over.detail).toEqual(expect.arrayContaining(["Black Cat took 3", "You took 2"]));
-    expect(firstOf(attack({ taken: 0, allyId: id("cat") })).detail.join()).not.toContain("took");
+  test("an ally merely attacked or hit was not a blocker", () => {
+    const hit = firstOf(attack({ targetId: id("cat"), targetPlayerId: null, taken: 2 }));
+    expect(hit.text).toBe("Rhino hit Black Cat");
+    expect(hit.detail).toContain("Black Cat took 2");
+  });
+
+  test("a hero who defends for another is named, and the hit is theirs", () => {
+    const sheHulk = "p2" as PlayerId;
+    const defender = { instanceId: id("hulk"), ally: false, playerId: sheHulk };
+    const line = firstOf(attack({ targetId: id("hulk"), targetPlayerId: sheHulk, defender, taken: 4 }), 2, 2);
+    expect(line.text).toBe("Rhino hit Black Widow");
+    expect(line.detail).toContain("Black Widow defended for you");
+    const blocked = firstOf(attack({ targetId: id("hulk"), targetPlayerId: sheHulk, defender }), 2, 2);
+    expect(blocked.text).toBe("Black Widow blocked Rhino");
+  });
+
+  test("a stunned or confused enemy did nothing", () => {
+    const outcome = { kind: "cancelled", enemyName: "Rhino", playerId: ME, activation: "attack" } as const;
+    const stunned = entry({ kind: "activation", outcome: { ...outcome, status: "stunned" } });
+    expect(firstOf(stunned)).toMatchObject({ text: "Rhino was stunned and did not attack you", chip: { text: "0" } });
+    const confused = entry({ kind: "activation", outcome: { ...outcome, activation: "scheme", status: "confused" } });
+    expect(firstOf(confused).text).toBe("Rhino was confused and did not scheme");
+  });
+
+  test("an attack a revealed card started says which card", () => {
+    expect(firstOf(attack({ taken: 1 }, { fromCard: "Assault" }), 4).detail[0]).toBe("From Assault");
   });
 
   test("a one-hero game is dealt to you, and a token that stays says nothing", () => {
@@ -166,7 +192,11 @@ describe("recapListOf", () => {
   test("names whose line it is only with more than one hero", () => {
     expect(firstOf(attack({ taken: 1 })).seat).toBeNull();
     expect(firstOf(attack({ taken: 1 }), 2, 2).seat).toEqual({ name: "YOU", isViewer: true });
-    const theirs = attack({ taken: 2, attackedPlayerId: "p2" as PlayerId }, { seat: "Black Widow" });
+    const p2 = "p2" as PlayerId;
+    const theirs = attack(
+      { taken: 2, attackedPlayerId: p2, targetId: id("widow"), targetPlayerId: p2 },
+      { seat: "Black Widow" },
+    );
     expect(firstOf(theirs, 2, 2)).toMatchObject({ text: "Rhino hit Black Widow", seat: { name: "Black Widow" } });
   });
 
@@ -196,6 +226,20 @@ describe("recapListOf", () => {
   });
 });
 
+/** Every line of the grid is a line of the list, unless the entry's own line says it (who defended, who was defeated). */
+function expectNothingLost(recap: VillainRecap, list: RecapList): void {
+  const texts = list.lines.map((line) => line.text.toLowerCase());
+  const entries = recap.columns.flatMap((column) => column.entries);
+  for (const each of entries) {
+    const merged = each.told.filter((told) => told.says).map((told) => told.text);
+    for (const text of [...each.effects, ...each.responses.map((response) => response.text)]) {
+      if (!merged.includes(text)) expect(texts).toContain(text.toLowerCase());
+    }
+  }
+  const lineable = entries.filter((each) => !each.tokenStayed);
+  expect(list.lines.filter((line) => !line.under)).toHaveLength(lineable.length);
+}
+
 describe("the list and the grid tell the same villain phase (#1712's game)", () => {
   let recap: VillainRecap;
   let list: RecapList;
@@ -221,18 +265,7 @@ describe("the list and the grid tell the same villain phase (#1712's game)", () 
   }, 60_000);
 
   test("every effect and answer of the grid is a line of the list", () => {
-    const texts = list.lines.map((line) => line.text.toLowerCase());
-    const entries = recap.columns.flatMap((column) => column.entries);
-    for (const each of entries) {
-      const said = each.told.filter((told) => !told.defends).map((told) => told.text);
-      for (const text of [...each.effects, ...each.responses.map((response) => response.text)]) {
-        // Who defends may be said by the attack's own line.
-        if (!said.includes(text)) continue;
-        expect(texts).toContain(text.toLowerCase());
-      }
-    }
-    const lineable = entries.filter((each) => !each.tokenStayed);
-    expect(list.lines.filter((line) => !line.under)).toHaveLength(lineable.length);
+    expectNothingLost(recap, list);
   });
 
   test("Rhino's attack is said by its result, with the sum under it", () => {

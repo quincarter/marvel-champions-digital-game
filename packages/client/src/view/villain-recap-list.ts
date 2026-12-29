@@ -139,19 +139,90 @@ function factOf(change: RecapChange): string {
   return change.note ? `${said}, ${change.note}` : said;
 }
 
-/** The entry's own line: what happened, in as few words as say it, and the number that moved. */
-function headOf(
-  entry: RecapEntry,
-  step: number,
-  words: RecapListWords,
-): {
+/** What an entry's own line says, so the log's line for it is not said again under it. */
+type Said = NonNullable<RecapTold["says"]>;
+
+interface Head {
   readonly text: string;
   readonly chip: RecapChip | null;
   readonly detail: readonly string[];
-  /** The line says who defended, so the log's own sentence for it is not a second line. */
-  readonly saysDefender?: true;
-} {
-  const detail = entry.detail ? [entry.detail] : [];
+  readonly says?: readonly Said[];
+}
+
+type Attack = Extract<NonNullable<RecapEntry["outcome"]>, { kind: "attack" }>;
+
+/**
+ * An attack by who it landed on and who defended. "Blocked" is only for a defender: a character merely hit, an ally the
+ * attack was against included, was attacked.
+ */
+function attackHead(outcome: Attack, detail: readonly string[], words: RecapListWords): Head {
+  const enemy = outcome.enemyName;
+  const { defender, targetPlayerId, attackedPlayerId, taken } = outcome;
+  const nameOf = (id: InstanceId, playerId: PlayerId | null): string =>
+    playerId === null ? words.cardName(id) : words.seatName(playerId);
+  const target = nameOf(outcome.targetId, targetPlayerId);
+  const mine = targetPlayerId !== null && targetPlayerId === words.viewer;
+  const chip: RecapChip = taken ? { text: signed(taken, "-"), tone: "damage" } : { text: "0", tone: "quiet" };
+  // Damage on anyone but the viewer's own hero names who took it, so the chip is not read as the player's.
+  const took =
+    taken && targetPlayerId === null
+      ? [...detail, t("villainRecap.list.took", { who: target, amount: taken })]
+      : detail;
+
+  if (defender?.ally) {
+    const ally = words.cardName(defender.instanceId);
+    const says: readonly Said[] = ["defender"];
+    if (outcome.defeatedId === defender.instanceId) {
+      return { text: t("villainRecap.list.defeated", { enemy, ally }), chip, detail: took, says: [...says, "defeat"] };
+    }
+    return { text: t("villainRecap.list.blocked", { ally, enemy }), chip, detail: took, says };
+  }
+  if (outcome.defeatedId) {
+    const text = t("villainRecap.list.defeated", { enemy, ally: target });
+    return { text, chip, detail: took, says: ["defeat"] };
+  }
+
+  // A hero who defended: their own attack, or one against another player, which lands on them instead.
+  const other = defender?.playerId != null && defender.playerId !== attackedPlayerId;
+  const defended: string[] = [];
+  if (defender?.playerId != null) {
+    const who = words.seatName(defender.playerId);
+    const whom = words.seatName(attackedPlayerId);
+    if (other) {
+      defended.push(
+        defender.playerId === words.viewer
+          ? t("villainRecap.list.youDefendedFor", { who: whom })
+          : attackedPlayerId === words.viewer
+            ? t("villainRecap.list.defendedForYou", { who })
+            : t("villainRecap.list.defendedFor", { who, other: whom }),
+      );
+    } else if (taken) {
+      defended.push(
+        defender.playerId === words.viewer
+          ? t("villainRecap.list.defendedBy")
+          : t("villainRecap.list.heroDefended", { who }),
+      );
+    }
+  }
+  const says: readonly Said[] = defender ? ["defender"] : [];
+  if (!taken && defender?.playerId != null) {
+    const text = mine
+      ? t("villainRecap.list.youDefended", { enemy })
+      : t("villainRecap.list.blocked", { ally: target, enemy });
+    return { text, chip, detail: [...took, ...defended], says };
+  }
+  const text = mine
+    ? t(taken ? "villainRecap.list.hitYou" : "villainRecap.list.attackedYou", { enemy })
+    : t(taken ? "villainRecap.list.hit" : "villainRecap.list.attacked", { enemy, who: target });
+  return { text, chip, detail: [...took, ...defended], says };
+}
+
+/** The entry's own line: what happened, in as few words as say it, and the number that moved. */
+function headOf(entry: RecapEntry, step: number, words: RecapListWords): Head {
+  const detail = [
+    ...(entry.fromCard ? [t("villainRecap.list.fromCard", { card: entry.fromCard })] : []),
+    ...(entry.detail ? [entry.detail] : []),
+  ];
   const outcome = entry.outcome;
   if (outcome?.kind === "threat") {
     return {
@@ -167,44 +238,19 @@ function headOf(
       detail,
     };
   }
-  if (outcome?.kind === "attack") {
+  if (outcome?.kind === "cancelled") {
     const enemy = outcome.enemyName;
-    const mine = outcome.attackedPlayerId === words.viewer;
-    const who = words.seatName(outcome.attackedPlayerId);
-    const chip: RecapChip = outcome.taken
-      ? { text: signed(outcome.taken, "-"), tone: "damage" }
-      : { text: "0", tone: "quiet" };
-    if (outcome.allyId || outcome.defeatedId) {
-      const ally = words.cardName((outcome.defeatedId ?? outcome.allyId)!);
-      // The chip is the attack's whole damage; who it went on is said, so it is not read as the player's.
-      const rest = (outcome.taken ?? 0) - outcome.allyTaken;
-      const took = [
-        ...detail,
-        ...(outcome.allyTaken > 0 ? [t("villainRecap.list.took", { who: ally, amount: outcome.allyTaken })] : []),
-        ...(rest > 0
-          ? [
-              mine
-                ? t("villainRecap.list.youTook", { amount: rest })
-                : t("villainRecap.list.took", { who, amount: rest }),
-            ]
-          : []),
-      ];
-      return outcome.defeatedId
-        ? { text: t("villainRecap.list.defeated", { enemy, ally }), chip, detail: took }
-        : { text: t("villainRecap.list.blocked", { ally, enemy }), chip, detail: took, saysDefender: true };
-    }
-    if (outcome.taken) {
-      const text = mine ? t("villainRecap.list.hitYou", { enemy }) : t("villainRecap.list.hit", { enemy, who });
-      return outcome.heroDefended && mine
-        ? { text, chip, detail: [...detail, t("villainRecap.list.defendedBy")], saysDefender: true }
-        : { text, chip, detail };
-    }
-    if (outcome.heroDefended && mine) {
-      return { text: t("villainRecap.list.youDefended", { enemy }), chip, detail, saysDefender: true };
-    }
-    const text = mine ? t("villainRecap.list.attackedYou", { enemy }) : t("villainRecap.list.attacked", { enemy, who });
-    return { text, chip, detail };
+    const mine = outcome.playerId === words.viewer;
+    const who = words.seatName(outcome.playerId);
+    const key = `villainRecap.list.${outcome.status}.${outcome.activation}` as const;
+    return {
+      text: mine ? t(`${key}You`, { enemy }) : t(key, { enemy, who }),
+      chip: { text: "0", tone: "quiet" },
+      detail,
+      says: ["cancel"],
+    };
   }
+  if (outcome?.kind === "attack") return attackHead(outcome, detail, words);
   // A card revealed in step 4: "You revealed …", with its type under it.
   if (step === 4 && entry.kind === "card" && entry.seat) {
     const card = entry.headline;
@@ -248,7 +294,7 @@ export function recapListOf(recap: VillainRecap, words: RecapListWords): RecapLi
     column.entries.forEach((entry, at) => {
       if (entry.tokenStayed) return;
       const key = `${column.number}:${at}`;
-      const { saysDefender, ...head } = headOf(entry, column.number, words);
+      const { says, ...head } = headOf(entry, column.number, words);
       const picture = pictureOf(entry, column.number);
       lines.push({
         key,
@@ -260,7 +306,7 @@ export function recapListOf(recap: VillainRecap, words: RecapListWords): RecapLi
         under: false,
       });
       entry.told.forEach((told, i) => {
-        if (saysDefender && told.defends) return;
+        if (told.says && says?.includes(told.says)) return;
         lines.push({
           key: `${key}:${i}`,
           picture: told.subject ? { kind: "card", instanceId: told.subject } : picture,

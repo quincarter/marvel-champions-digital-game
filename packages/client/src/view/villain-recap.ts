@@ -75,10 +75,21 @@ export interface RecapTold {
   readonly text: string;
   /** Set for a player's answer (also listed in `RecapEntry.responses`). */
   readonly response: RecapResponse | null;
-  /** It only says who defends, which an attack's own line may say already. */
-  readonly defends: boolean;
+  /**
+   * The line only says what an entry's own line may say already: who defends, the ally the attack defeated leaving play,
+   * or the status card that took the activation's place. A view that says it in the entry's line leaves this one out.
+   */
+  readonly says?: "defender" | "defeat" | "cancel";
   readonly change: BeatChange | null;
   readonly subject: InstanceId | null;
+}
+
+/** Who defended an attack: an ally, or a hero (by its identity, or by a "(defense)" card it played). */
+export interface RecapDefender {
+  readonly instanceId: InstanceId;
+  readonly ally: boolean;
+  /** The player whose hero defended; null for an ally. */
+  readonly playerId: PlayerId | null;
 }
 
 /** How an entry came out, for a view that says it in one line. */
@@ -86,26 +97,38 @@ export type RecapOutcome =
   | {
       readonly kind: "attack";
       readonly enemyName: string;
+      /** The player the enemy activated against. */
       readonly attackedPlayerId: PlayerId;
-      /** The ally that defended, or null (the hero did, a card did, or nobody). */
-      readonly allyId: InstanceId | null;
-      readonly heroDefended: boolean;
-      /** The attack's own damage, and who took it. Null when its hit put none on anyone. */
+      /** The character the attack resolved against, after any defense or redirect. */
+      readonly targetId: InstanceId;
+      /** Whose identity that is; null when it is not a hero. */
+      readonly targetPlayerId: PlayerId | null;
+      readonly defender: RecapDefender | null;
+      /** The damage of the attack's own hit; null when it put none on anyone. An overkill spill is a line of its own. */
       readonly taken: number | null;
-      /** How much of `taken` went on the defending ally; the rest reached the attacked hero (overkill). */
-      readonly allyTaken: number;
-      /** The ally this attack defeated. */
+      /** The target, when this attack defeated it. */
       readonly defeatedId: InstanceId | null;
     }
   | { readonly kind: "scheme"; readonly enemyName: string; readonly threat: number }
-  | { readonly kind: "threat"; readonly schemeName: string; readonly threat: number };
+  | { readonly kind: "threat"; readonly schemeName: string; readonly threat: number }
+  /** A stunned or confused enemy discarded the card instead of acting. */
+  | {
+      readonly kind: "cancelled";
+      readonly enemyName: string;
+      readonly playerId: PlayerId;
+      readonly activation: "attack" | "scheme";
+      readonly status: "stunned" | "confused";
+    };
 
 export interface RecapEntry {
   /**
    * What the entry is: a `card` (a revealed card, the threat placed, the deal, the token), an `activation` (a villain or
-   * minion acting, whether in step 2 or started by an encounter card), or `activeVillain` (the active counter moving).
+   * minion acting, whether in step 2 or started by an encounter card), `activeVillain` (the active counter moving), or
+   * `mainScheme` (a main scheme completed, and advanced, with what the new stage put into play).
    */
-  readonly kind: "card" | "activation" | "activeVillain";
+  readonly kind: "card" | "activation" | "activeVillain" | "mainScheme";
+  /** An activation a revealed card started: that card's name. */
+  readonly fromCard?: string;
   readonly headline: string;
   /** "ATK 2 + boost 1 = 3", "No hazard icons"-style secondary line; null when there is none. */
   readonly detail: string | null;
@@ -123,7 +146,7 @@ export interface RecapEntry {
   readonly boostInstanceIds: readonly InstanceId[];
   /** What the card/activation did, in the log's words (a revealed card's effects). */
   readonly effects: readonly string[];
-  /** `effects` and `responses` again, in the order they happened and with what each changed. */
+  /** The one record of both `effects` and `responses`, in the order they happened and with what each changed. */
   readonly told: readonly RecapTold[];
   /** Absent for a card, a deal, and an activation that never resolved. */
   readonly outcome?: RecapOutcome;
@@ -221,6 +244,7 @@ export function villainRecapOf(
   const villainHp = villainId ? remainingHitPoints(after, villainId, deps) : undefined;
   const villainMax = villainId ? maxHitPoints(after, villainId, deps) : undefined;
 
+  const schemes: SchemeContext = { before, after };
   return {
     round: walkthrough.round,
     villain:
@@ -229,43 +253,62 @@ export function villainRecapOf(
         : null,
     changes: changesOf(full, before, after, viewer, deps),
     columns: walkthrough.steps.map((step) => {
-      switch (step.kind) {
-        case "placeThreat":
-          return {
-            number: step.number,
-            title: stepTitleOf(step.kind),
-            entries: threatEntries(step.beats, after, respond),
-          };
-        case "enemyActivations":
-          return {
-            number: step.number,
-            title: stepTitleOf(step.kind),
-            entries: activationEntries(step.beats, after, viewer, respond),
-          };
-        case "dealEncounterCards":
-          return {
-            number: step.number,
-            title: stepTitleOf(step.kind),
-            entries: dealEntries(walkthrough, after, viewer, seatLabel),
-          };
-        case "revealEncounterCards":
-          return {
-            number: step.number,
-            title: stepTitleOf(step.kind),
-            entries: revealEntries(walkthrough, step.beats, after, viewer, seatLabel, respond),
-          };
-        default:
-          return {
-            number: step.number,
-            title: stepTitleOf(step.kind),
-            entries: [passEntry(before, after, viewer)],
-          };
-      }
+      const column = columnOf(step);
+      return { ...column, entries: column.entries.map(finished) };
     }),
   };
+
+  function columnOf(step: Walkthrough["steps"][number]): {
+    number: number;
+    title: string;
+    entries: readonly RecapDraft[];
+  } {
+    switch (step.kind) {
+      case "placeThreat":
+        return {
+          number: step.number,
+          title: stepTitleOf(step.kind),
+          entries: threatEntries(step.beats, after, respond, schemes),
+        };
+      case "enemyActivations":
+        return {
+          number: step.number,
+          title: stepTitleOf(step.kind),
+          entries: activationEntries(step.beats, after, viewer, respond, schemes),
+        };
+      case "dealEncounterCards":
+        return {
+          number: step.number,
+          title: stepTitleOf(step.kind),
+          entries: dealEntries(walkthrough, after, viewer, seatLabel),
+        };
+      case "revealEncounterCards":
+        return {
+          number: step.number,
+          title: stepTitleOf(step.kind),
+          entries: revealEntries(walkthrough, step.beats, after, viewer, seatLabel, respond, schemes),
+        };
+      default:
+        return {
+          number: step.number,
+          title: stepTitleOf(step.kind),
+          entries: [passEntry(before, after, viewer)],
+        };
+    }
+  }
 }
 
-const blank = (): RecapEntry => ({
+/** An entry as its builder writes it: what happened under it is told once, in `told`. */
+type RecapDraft = Omit<RecapEntry, "effects" | "responses">;
+
+/** The grid's two lists, from the one record of what happened under the entry. */
+const finished = (draft: RecapDraft): RecapEntry => ({
+  ...draft,
+  effects: draft.told.filter((told) => !told.response).map((told) => told.text),
+  responses: draft.told.flatMap((told) => (told.response ? [told.response] : [])),
+});
+
+const blank = (): RecapDraft => ({
   kind: "card",
   headline: "",
   detail: null,
@@ -274,8 +317,6 @@ const blank = (): RecapEntry => ({
   seat: null,
   seatIsViewer: false,
   boostInstanceIds: [],
-  effects: [],
-  responses: [],
   told: [],
   dealt: [],
 });
@@ -476,7 +517,7 @@ function changesOf(
 // ---- columns ----
 
 /** The row for the active counter moving: the new active villain's card, "Active villain → Piledriver (Buddy System)". */
-function activeVillainEntry(change: ActiveVillainChange, after: GameState): RecapEntry {
+function activeVillainEntry(change: ActiveVillainChange, after: GameState): RecapDraft {
   return {
     ...blank(),
     kind: "activeVillain",
@@ -489,54 +530,69 @@ function threatEntries(
   beats: readonly RecapBeat[],
   after: GameState,
   respond: (beat: WalkthroughBeat) => RecapResponse,
-): RecapEntry[] {
-  const moves = beats.filter((beat) => beat.activeChange !== undefined);
-  const rest = beats.filter((beat) => beat.activeChange === undefined);
-  const placed = rest.filter((beat) => beat.eventType === "threatPlaced");
-  const moved = moves.map((beat) => activeVillainEntry(beat.activeChange!, after));
-  if (rest.length === 0) return moved;
-  const responses = rest.filter(isResponse).map(respond);
-  const [first, ...others] = placed;
+  schemes: SchemeContext,
+): RecapDraft[] {
+  const { rows, own } = splitRows(beats, true);
+  const moves = rows.flatMap((item) => ("activation" in item ? [] : [rowEntry(item, after, schemes)]));
+  // Step 1 has no activations: anything that would open one is still a thing that happened in it.
+  const rest = [...own, ...rows.flatMap((item) => ("activation" in item ? item.beats : []))];
+  if (rest.length === 0) return moves;
+  const first = rest.find((beat) => beat.eventType === "threatPlaced");
+  const head = first ?? rest[0]!;
   const main = after.mainScheme.instanceId;
   const grew = first?.change?.targetInstanceId === main ? first.change.amount : null;
   return [
     {
       ...blank(),
-      headline: first?.text ?? rest[0]!.text,
-      effects: others.map((beat) => beat.text),
-      cardInstanceId: after.mainScheme.instanceId,
+      headline: head.text,
+      cardInstanceId: main,
       cardType: "main_scheme",
-      responses,
       told: toldOf(
-        rest.filter((beat) => isResponse(beat) || (beat.eventType === "threatPlaced" && beat !== first)),
+        rest.filter((beat) => beat !== head),
         respond,
       ),
-      ...(grew === null ? {} : { outcome: { kind: "threat", schemeName: cardName(after, main), threat: grew } }),
+      ...(grew === null
+        ? {}
+        : { outcome: { kind: "threat", schemeName: first!.schemeName ?? cardName(after, main), threat: grew } }),
     },
-    ...moved,
+    ...moves,
   ];
 }
 
-/** The beats' words, with cards discarded from the encounter deck counted: a boost card can discard seven (Sandman). */
+/**
+ * The beats' words, with cards discarded from the encounter deck gathered into one line that still names them all: a
+ * boost card can discard seven (Sandman).
+ */
 function foldDiscards(beats: readonly RecapBeat[]): readonly RecapBeat[] {
-  const discards = beats.filter((beat) => beat.eventType === "cardDiscardedFromEncounterDeck");
+  const nameOf = (beat: RecapBeat): string | null => {
+    const mention = beat.cards?.[0];
+    return mention ? beat.text.slice(mention.start, mention.end) : null;
+  };
+  const discards = beats.filter((beat) => beat.eventType === "cardDiscardedFromEncounterDeck" && nameOf(beat) !== null);
   if (discards.length < 2) return beats;
   return beats.flatMap((beat) => {
-    if (beat.eventType !== "cardDiscardedFromEncounterDeck") return [beat];
-    return beat === discards[0] ? [{ ...beat, text: tPlural("villainRecap.encounterDiscards", discards.length) }] : [];
+    if (!discards.includes(beat)) return [beat];
+    if (beat !== discards[0]) return [];
+    const names = discards.map((each) => nameOf(each)!).join(", ");
+    return [{ ...beat, text: tPlural("villainRecap.encounterDiscarded", discards.length, { names }) }];
   });
 }
 
-const effectLines = (beats: readonly RecapBeat[]): string[] => foldDiscards(beats).map((beat) => beat.text);
-
-function toldOf(beats: readonly RecapBeat[], respond: (beat: WalkthroughBeat) => RecapResponse): RecapTold[] {
-  return foldDiscards(beats).map((beat) => ({
-    text: beat.text,
-    response: isResponse(beat) ? respond(beat) : null,
-    defends: beat.eventType === "defenderDeclared",
-    change: beat.change ?? null,
-    subject: beat.subject ?? null,
-  }));
+function toldOf(
+  beats: readonly RecapBeat[],
+  respond: (beat: WalkthroughBeat) => RecapResponse,
+  says: (beat: RecapBeat) => RecapTold["says"] = () => undefined,
+): RecapTold[] {
+  return foldDiscards(beats).map((beat) => {
+    const said = beat.eventType === "defenderDeclared" ? "defender" : says(beat);
+    return {
+      text: beat.text,
+      response: isResponse(beat) ? respond(beat) : null,
+      ...(said ? { says: said } : {}),
+      change: beat.change ?? null,
+      subject: beat.subject ?? null,
+    };
+  });
 }
 
 /**
@@ -554,7 +610,7 @@ function activationEntryOf(
   after: GameState,
   viewer: PlayerId | null,
   respond: (beat: WalkthroughBeat) => RecapResponse,
-): RecapEntry {
+): RecapDraft {
   const target = activation.kind === "attack" ? activation.attackedPlayerId : activation.playerId;
   // A Drone that has left play since is a player card now, but it was a minion when it acted (#291).
   const hiddenFace = activationHiddenFace(activation);
@@ -578,20 +634,25 @@ function activationEntryOf(
             boost: `${r.boostIcons}${bonus}`,
             total: r.baseSch + r.boostIcons + r.threatBonus,
           });
-    // Which scheme took the threat: a villain's own side scheme, one of two main schemes.
-    detail += ` → ${cardName(after, r.schemeInstanceId)}`;
+    // Which scheme took the threat: a villain's own side scheme, one of two main schemes. By its name as it took it,
+    // not the stage it may have advanced to since.
+    const placed = members.find((beat) => beat.eventType === "schemeResolved");
+    detail += ` → ${placed?.schemeName ?? cardName(after, r.schemeInstanceId)}`;
   }
   const outcome = outcomeOf(activation, members, after);
-  // Said by the attack's own line ("… defeated …"), so not again under it.
-  const merged = (beat: RecapBeat): boolean =>
-    outcome?.kind === "attack" && !!beat.allyGone && beat.leftPlay?.instanceId === outcome.defeatedId;
+  const says = (beat: RecapBeat): RecapTold["says"] => {
+    if (beat.cancelled) return "cancel";
+    const defeated = outcome?.kind === "attack" ? outcome.defeatedId : null;
+    return beat.allyGone && beat.leftPlay?.instanceId === defeated ? "defeat" : undefined;
+  };
 
   return {
     ...blank(),
     ...(outcome ? { outcome } : {}),
     told: toldOf(
-      members.filter((beat) => (isEffectBeat(beat) || isResponse(beat)) && !merged(beat)),
+      members.filter((beat) => isEffectBeat(beat) || isResponse(beat) || beat.cancelled),
       respond,
+      says,
     ),
     kind: "activation",
     headline: activationHeadline(activation, after, viewer, true),
@@ -602,38 +663,56 @@ function activationEntryOf(
     seat: target === viewer ? t("villainRecap.you") : shortSeatName(after, target, viewer),
     seatIsViewer: target === viewer,
     boostInstanceIds: activation.boosts.map((boost) => boost.instanceId),
-    effects: effectLines(members.filter(isEffectBeat)),
-    responses: members.filter(isResponse).map(respond),
   };
 }
 
-/** The activation's result, from its resolution and the damage its own hit did. */
+/** The activation's result: what took its place, or its resolution and the damage or threat its own beats report. */
 function outcomeOf(activation: ActivationBeat, members: readonly RecapBeat[], after: GameState): RecapOutcome | null {
-  if (!activation.resolved) return null;
   const enemyName = activationEnemyName(activation, after);
-  if (activation.kind === "scheme") {
-    return { kind: "scheme", enemyName, threat: activation.resolved.threatPlaced };
+  const cancelled = members.find((beat) => beat.cancelled)?.cancelled;
+  if (cancelled && !activation.resolved) {
+    return {
+      kind: "cancelled",
+      enemyName,
+      playerId: activation.kind === "attack" ? activation.attackedPlayerId : activation.playerId,
+      activation: activation.kind,
+      status: cancelled,
+    };
   }
-  const hits = members.flatMap((beat) =>
-    beat.change?.kind === "damage" && beat.change.targetInstanceId !== activation.enemyInstanceId && !isEffectBeat(beat)
-      ? [beat.change]
-      : [],
-  );
-  const defender = activation.defender;
-  const defenderId = defender && !defender.labeled ? defender.instanceId : null;
-  const identities = new Set(after.players.map((player) => player.identity.instanceId));
-  const allyId = defenderId && !identities.has(defenderId) ? defenderId : null;
-  const hurtAlly = allyId ?? hits.find((hit) => !identities.has(hit.targetInstanceId))?.targetInstanceId ?? null;
-  const gone = members.find((beat) => beat.allyGone && beat.leftPlay?.instanceId === hurtAlly);
+  if (!activation.resolved) return null;
+  if (activation.kind === "scheme") {
+    // What was placed, after anything prevented it: the placement right after the resolution, not the sum before it.
+    const at = members.findIndex((beat) => beat.eventType === "schemeResolved");
+    const later = at < 0 ? [] : members.slice(at + 1);
+    const placed = later.find((beat) => beat.change?.kind === "threat" && !beat.boostEffect);
+    const stopped = later.some((beat) => beat.eventType === "threatPrevented" || beat.eventType === "threatRemoved");
+    const threat = placed?.change?.amount ?? (stopped ? 0 : activation.resolved.threatPlaced);
+    return { kind: "scheme", enemyName, threat };
+  }
+  const { damageTo, targetInstanceId } = activation.resolved;
+  const targetId = damageTo ?? targetInstanceId;
+  const ownerOf = (id: InstanceId): PlayerId | null =>
+    after.players.find((player) => player.identity.instanceId === id)?.playerId ?? null;
+  const targetPlayerId = ownerOf(targetId);
+  const hits = members.flatMap((beat) => (beat.ownHit && beat.change ? [beat.change.amount] : []));
+  const declared = activation.defender;
+  let defender: RecapDefender | null = null;
+  if (declared?.instanceId != null) {
+    // A "(defense)" card is the defense of the hero the attack is against.
+    const instanceId = declared.labeled ? targetId : declared.instanceId;
+    const playerId = ownerOf(instanceId);
+    defender = { instanceId, ally: playerId === null, playerId };
+  }
+  const gone = members.find((beat) => beat.allyGone && beat.leftPlay?.instanceId === targetId);
   return {
     kind: "attack",
     enemyName,
     attackedPlayerId: activation.attackedPlayerId,
-    allyId: hurtAlly,
-    heroDefended: defender?.instanceId != null && allyId === null,
-    taken: hits.length > 0 ? hits.reduce((sum, hit) => sum + hit.amount, 0) : null,
-    allyTaken: hits.reduce((sum, hit) => sum + (hit.targetInstanceId === hurtAlly ? hit.amount : 0), 0),
-    defeatedId: gone?.leftPlay?.instanceId ?? null,
+    targetId,
+    targetPlayerId,
+    defender,
+    taken: hits.length > 0 ? hits.reduce((sum, amount) => sum + amount, 0) : null,
+    defeatedId: gone ? targetId : null,
   };
 }
 
@@ -641,17 +720,64 @@ interface ActivationGroup {
   activation: ActivationBeat;
   beats: RecapBeat[];
 }
-type RowItem = ActivationGroup | { readonly move: ActiveVillainChange };
+interface SchemeGroup {
+  readonly schemeChange: RecapBeat[];
+}
+type RowItem = ActivationGroup | SchemeGroup | { readonly move: ActiveVillainChange };
+
+/** What naming a main scheme's change needs: the card in the slot it happened to. */
+interface SchemeContext {
+  readonly before: GameState | null;
+  readonly after: GameState;
+}
+
+const STARTS_SCHEME_CHANGE: ReadonlySet<string> = new Set(["mainSchemeCompleted", "mainSchemeAdvanced"]);
+
+/** What a new stage does as it comes into play: it discards from the encounter deck and puts cards into play. */
+const OF_SCHEME_CHANGE: ReadonlySet<string> = new Set([
+  "mainSchemeCompleted",
+  "mainSchemeAdvanced",
+  "mainSchemeStageRevealed",
+  "cardDiscardedFromEncounterDeck",
+  "cardDiscardedFromPlay",
+  "cardMoved",
+  "cardPutIntoPlayFacedown",
+  "statusGiven",
+  "threatPlaced",
+  "countersPlaced",
+]);
+
+/** A main scheme completed and advanced: the advance in the log's words, the rest of it under that. */
+function schemeChangeEntry(beats: readonly RecapBeat[], scheme: SchemeContext): RecapDraft {
+  const head = beats.find((beat) => beat.eventType === "mainSchemeAdvanced") ?? beats[0]!;
+  const rest = beats.filter((beat) => beat !== head && beat.eventType !== "mainSchemeCompleted");
+  return {
+    ...blank(),
+    kind: "mainScheme",
+    headline: head.text,
+    cardInstanceId: scheme.after.mainScheme.instanceId,
+    cardType: "main_scheme",
+    told: toldOf(rest, (beat) => ({ seat: null, isViewer: false, playerId: null, text: beat.text })).map((told) => ({
+      ...told,
+      response: null,
+    })),
+  };
+}
+
+function rowEntry(item: Exclude<RowItem, ActivationGroup>, after: GameState, scheme: SchemeContext): RecapDraft {
+  return "move" in item ? activeVillainEntry(item.move, after) : schemeChangeEntry(item.schemeChange, scheme);
+}
 
 function rowOf(
   item: RowItem,
   after: GameState,
   viewer: PlayerId | null,
   respond: (beat: WalkthroughBeat) => RecapResponse,
-): RecapEntry {
-  return "move" in item
-    ? activeVillainEntry(item.move, after)
-    : activationEntryOf(item.activation, item.beats, after, viewer, respond);
+  scheme: SchemeContext,
+): RecapDraft {
+  return "activation" in item
+    ? activationEntryOf(item.activation, item.beats, after, viewer, respond)
+    : rowEntry(item, after, scheme);
 }
 
 /** What an activation's resolution leaves behind: its damage and threat, already in the activation's own sum. */
@@ -686,8 +812,22 @@ function splitRows(
   const own: RecapBeat[] = [];
   const rows: RowItem[] = [];
   let open: ActivationGroup | null = null;
+  let changing: SchemeGroup | null = null;
   let aftermath = false;
   for (const beat of beats) {
+    const type = beat.eventType;
+    if (type && changing && OF_SCHEME_CHANGE.has(type) && !beat.retaliate && !beat.boostEffect) {
+      changing.schemeChange.push(beat);
+      continue;
+    }
+    changing = null;
+    if (type && STARTS_SCHEME_CHANGE.has(type)) {
+      changing = { schemeChange: [beat] };
+      rows.push(changing);
+      if (inReveal) open = null;
+      aftermath = false;
+      continue;
+    }
     if (beat.activeChange) {
       rows.push({ move: beat.activeChange });
       // Under a card the counter moving ends the card's own activation; in step 2 the activation goes on around it.
@@ -736,8 +876,9 @@ function activationEntries(
   after: GameState,
   viewer: PlayerId | null,
   respond: (beat: WalkthroughBeat) => RecapResponse,
-): RecapEntry[] {
-  return splitRows(beats, false).rows.map((item) => rowOf(item, after, viewer, respond));
+  schemes: SchemeContext,
+): RecapDraft[] {
+  return splitRows(beats, false).rows.map((item) => rowOf(item, after, viewer, respond, schemes));
 }
 
 function dealEntries(
@@ -745,7 +886,7 @@ function dealEntries(
   after: GameState,
   viewer: PlayerId | null,
   seatLabel: (id: PlayerId) => string | null,
-): RecapEntry[] {
+): RecapDraft[] {
   const before = walkthrough.encounter.dealtBefore ?? [];
   const earlier = before.length > 0 ? [dealtBeforeEntry(before, after, viewer, seatLabel)] : [];
   const dealt = walkthrough.encounter.dealt.filter((card) => !card.duringReveal);
@@ -784,7 +925,7 @@ function dealtBeforeEntry(
   after: GameState,
   viewer: PlayerId | null,
   seatLabel: (id: PlayerId) => string | null,
-): RecapEntry {
+): RecapDraft {
   const reasons = [
     ...new Set(
       before.map((card) => {
@@ -818,12 +959,13 @@ function revealEntries(
   viewer: PlayerId | null,
   seatLabel: (id: PlayerId) => string | null,
   respond: (beat: WalkthroughBeat) => RecapResponse,
-): RecapEntry[] {
+  schemes: SchemeContext,
+): RecapDraft[] {
   return walkthrough.encounter.revealed.flatMap((card) => {
     const under = beats.filter((beat) => beat.encounterInstanceId === card.instanceId);
     const printed = getCard(after, card.cardId);
     const { own, rows: follow } = splitRows(under, true);
-    const entry: RecapEntry = {
+    const entry: RecapDraft = {
       ...blank(),
       headline: getInstance(after, card.instanceId)
         ? cardName(after, card.instanceId)
@@ -832,20 +974,20 @@ function revealEntries(
       cardType: printed?.type ?? null,
       seat: seatLabel(card.playerId),
       seatIsViewer: card.playerId === viewer,
-      effects: own
-        .filter((beat) => beat.eventType !== "encounterCardRevealed" && !isResponse(beat))
-        .map((beat) => beat.text),
-      responses: own.filter(isResponse).map(respond),
       told: toldOf(
         own.filter((beat) => beat.eventType !== "encounterCardRevealed"),
         respond,
       ),
     };
-    return [entry, ...follow.map((item) => rowOf(item, after, viewer, respond))];
+    const started = follow.map((item) => {
+      const row = rowOf(item, after, viewer, respond, schemes);
+      return row.kind === "activation" ? { ...row, fromCard: entry.headline } : row;
+    });
+    return [entry, ...started];
   });
 }
 
-function passEntry(before: GameState | null, after: GameState, viewer: PlayerId | null): RecapEntry {
+function passEntry(before: GameState | null, after: GameState, viewer: PlayerId | null): RecapDraft {
   const word = (id: PlayerId): string => (id === viewer ? t("villainRecap.youWord") : shortSeatName(after, id, viewer));
   const to = after.firstPlayerId;
   if (!before) return { ...blank(), headline: t("villainRecap.firstPlayerNow", { who: word(to) }) };
