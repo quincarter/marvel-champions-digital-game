@@ -36,10 +36,12 @@ afterEach(() => {
 });
 
 describe("v2PathOf", () => {
-  it("names the V2 scan of a Core Set, wave 1 or wave 2 scan, lettered faces included", () => {
+  it("names the V2 scan of a Core Set or wave 1 to 5 scan, lettered faces included", () => {
     expect(v2PathOf("/bundles/cards/01001a.png")).toBe("bundles/cards-v2/01001a.png");
     expect(v2PathOf("bundles/cards/01097b.png")).toBe("bundles/cards-v2/01097b.png");
     expect(v2PathOf("/bundles/cards/15001a.png")).toBe("bundles/cards-v2/15001a.png");
+    expect(v2PathOf("/bundles/cards/16070.png")).toBe("bundles/cards-v2/16070.png");
+    expect(v2PathOf("/bundles/cards/31001a.png")).toBe("bundles/cards-v2/31001a.png");
     expect(v2PathOf("/bundles/cards/90001.jpg")).toBe("bundles/cards-v2/90001.png");
   });
 
@@ -51,7 +53,8 @@ describe("v2PathOf", () => {
   });
 
   it("has nothing for a later pack's scan, a card back or an edited scan", () => {
-    expect(v2PathOf("/bundles/cards/16070.png")).toBeNull();
+    expect(v2PathOf("/bundles/cards/32001a.png")).toBeNull();
+    expect(v2PathOf("/bundles/cards/40001a.png")).toBeNull();
     expect(v2PathOf("bundles/cards/marvel-player-back.webp")).toBeNull();
     expect(v2PathOf("bundles/cards-v2/01001a.png")).toBeNull();
     expect(v2PathOf("bundles/cards/01001a-v2.png")).toBeNull();
@@ -82,12 +85,12 @@ describe("Card art style", () => {
   });
 
   it("draws Ant-Man, a wave 1 hero, in it too, and leaves a later pack's scans alone", () => {
-    const hulkling = POOL_CARDS.find((c) => c.type === "hero_identity" && /^2\d{4}a$/.test(c.id))!;
-    const before = artFor(hulkling, { kind: "hero" })?.url;
+    const laterHero = POOL_CARDS.find((c) => c.type === "hero_identity" && /^3[2-9]\d{3}a$/.test(c.id))!;
+    const before = artFor(laterHero, { kind: "hero" })?.url;
     setCardArtStyle("v2");
     expect(artFor(card("12001a"), { kind: "hero" })?.url).toBe("/card-art/bundles/cards-v2/12001a.png");
     expect(before).toBeDefined();
-    expect(artFor(hulkling, { kind: "hero" })?.url).toBe(before);
+    expect(artFor(laterHero, { kind: "hero" })?.url).toBe(before);
   });
 
   it("draws the installed app's official scan until the V2 one is downloaded in the card language", () => {
@@ -186,8 +189,8 @@ describe("Card art style", () => {
       ]),
     );
     expect(
-      POOL_CARDS.filter((c) => /^(?:1[6-9]|[2-8]\d)\d{3}/.test(c.id))
-        .filter((c) => allArtFor(c).every((art) => !/\/(?:0[1-9]|1[0-5]|90)\d{3}/.test(artPathOf(art))))
+      POOL_CARDS.filter((c) => /^(?:3[2-9]|[4-8]\d)\d{3}/.test(c.id))
+        .filter((c) => allArtFor(c).every((art) => !/\/(?:0[1-9]|[12]\d|3[01]|90)\d{3}/.test(artPathOf(art))))
         .flatMap((c) => allArtFor(c).map(artPathOf))
         .some((path) => path.includes("cards-v2")),
     ).toBe(false);

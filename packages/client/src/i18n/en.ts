@@ -4268,7 +4268,7 @@ export const en = {
     "The picture on each hero when you take your seats. Promo art shows on heroes whose promo you've earned.",
   "settings.coreArt.title": "Card art style",
   "settings.coreArt.detail":
-    "How cards look everywhere in the game: as officially released, or bluefireF5ran's version 2 style, the same cards in the new Core Set's frame. Version 2 covers the Core Set and waves 1 and 2, up to Scarlet Witch. Other cards stay official.",
+    "How cards look everywhere in the game: as officially released, or bluefireF5ran's version 2 style, the same cards in the new Core Set's frame. Version 2 covers the Core Set and waves 1 to 5, up to SP//dr. Other cards stay official.",
   "settings.coreArt.original": "Official",
   "settings.coreArt.v2": "Version 2 style",
   "settings.cardCorners.title": "Card corners",

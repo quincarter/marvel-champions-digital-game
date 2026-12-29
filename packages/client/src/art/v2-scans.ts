@@ -1,5 +1,5 @@
 /**
- * The V2-style scans (issue #1539), made by bluefireF5ran: the Core Set and every set of waves 1 and 2, the same cards
+ * The V2-style scans (issue #1539), made by bluefireF5ran: the Core Set and every set of waves 1 to 5, the same cards
  * redrawn in the frame of the new Core Set (version 2). `Settings.coreArt` picks them or the official scans, which are
  * the default; a card of any other set always draws its official scan. Plain data, no imports: `art-source.ts` swaps a
  * scan for its V2 one, and `vite-card-art.ts` (through `allArtFor` and `normalScansFor`) carries them in the web build.
@@ -17,10 +17,10 @@ export const CARD_ART_STYLES: readonly CardArtStyle[] = ["original", "v2"];
 export const V2_SCAN_DIR = "bundles/cards-v2";
 
 /**
- * A scan's path in a pack with V2 scans: the Core Set (01), waves 1 and 2 (02 to 15) and the Kree Fanatic (90). A card
- * another pack reprints names the first printing's own scan, so the reprint shows the same style.
+ * A scan's path in a pack with V2 scans: the Core Set (01), waves 1 to 5 (02 Green Goblin to 31 SP//dr) and the Kree
+ * Fanatic (90). A card another pack reprints names the first printing's own scan, so the reprint shows the same style.
  */
-const V2_SET_SCAN = /^\/?bundles\/cards\/((?:0[1-9]|1[0-5]|90)\d{3}[a-z]?)\.(png|webp|jpg|jpeg|avif)$/;
+const V2_SET_SCAN = /^\/?bundles\/cards\/((?:0[1-9]|[12]\d|3[01]|90)\d{3}[a-z]?)\.(png|webp|jpg|jpeg|avif)$/;
 
 /**
  * Three Kang stages name their two sides by one stem and two file types: `11007a.jpg` is stage 1B and `11007a.png` is

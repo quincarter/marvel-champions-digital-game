@@ -4331,7 +4331,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "La imagen de cada héroe al tomar asiento. El arte promocional aparece en los héroes cuya promo has ganado.",
   "settings.coreArt.title": "Estilo del arte de las cartas",
   "settings.coreArt.detail":
-    "Cómo se ven las cartas en todo el juego: como se publicaron oficialmente o en el estilo versión 2 de bluefireF5ran, las mismas cartas con el marco de la nueva Caja básica. La versión 2 cubre la Caja básica y los ciclos 1 y 2, hasta Bruja Escarlata. Las demás cartas siguen siendo las oficiales.",
+    "Cómo se ven las cartas en todo el juego: como se publicaron oficialmente o en el estilo versión 2 de bluefireF5ran, las mismas cartas con el marco de la nueva Caja básica. La versión 2 cubre la Caja básica y los ciclos 1 a 5, hasta SP//dr. Las demás cartas siguen siendo las oficiales.",
   "settings.coreArt.original": "Oficial",
   "settings.coreArt.v2": "Estilo versión 2",
   "settings.cardCorners.title": "Esquinas de las cartas",
