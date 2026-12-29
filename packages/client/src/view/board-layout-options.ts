@@ -3,6 +3,8 @@
  * table being set up (#659): what setup lays out is where the Board then draws.
  */
 
+import { restingItems } from "./beside-schemes.js";
+import { foldedChips, stripItems } from "./loose-strip-items.js";
 import type { GameState } from "@mc/engine";
 import { battleStoryFor } from "../campaign/battle/index.js";
 import type { RoomState } from "../live/room-state.js";
@@ -156,9 +158,14 @@ function villainRowContent(model: Partial<VillainModel>): Pick<LayoutOptions, "v
       environments: environments.length,
       mains: 1 + extraMainSchemes.length,
       sides: sideSchemes.length,
+      beside: restingItems(environments),
+      // A test or setup table may give only what the row counts.
+      ...("setAside" in model ? { chips: chipsOf(model as BoardModel) } : {}),
     },
   };
 }
+
+const chipsOf = (model: BoardModel): number => foldedChips(stripItems(model, { evidence: null, referenceCards: [] }));
 
 /**
  * The options of the table a game is set up on: the Board's own resting ones, with the rows its title bar will have and

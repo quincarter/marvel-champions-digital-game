@@ -3380,7 +3380,9 @@ export class BoardScene extends Phaser.Scene {
     const stay = hostOfGroup(this.#stacks.opened) === null && stays !== null && groups?.stays?.includes(stays) === true;
     // An open log or mission card takes a small screen's table: the group waits under it.
     const underPanel = atRest.smallScreen && this.#sidePanelOpen();
-    if (!underPanel && (!openGroup || !groups?.opens || stay)) this.#stacks.fold();
+    // Environments the schemes took beside them leave nothing to open.
+    const taken = openGroup?.group === "environments" && !atRest.opened;
+    if (!underPanel && (!openGroup || !groups?.opens || stay || taken)) this.#stacks.fold();
     const layout = scrollLayout(atRest, this.#tableScroll);
     this.#tableScroll = layout.scrollY;
     const scrolling = layout.maxScroll > 0;

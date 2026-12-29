@@ -1,3 +1,4 @@
+import { environmentsInRow } from "../view/beside-schemes.js";
 import {
   formFactorFor,
   GUTTER,
@@ -62,13 +63,25 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
   const { activeTab, ...rest } = options;
   const panelOpen = smallScreen && activeTab === "log";
   const stored = heldLayoutOptions(tableLayoutInUse());
-  const placed = table.place({
-    formFactor,
-    viewport,
-    area: foot > 0 ? { ...area, height: area.height - foot } : area,
-    options: activeTab && activeTab !== "log" ? { ...rest, activeTab } : rest,
-    ...(stored ? { stored } : {}),
-  });
+  const placeWith = (asked: typeof rest) =>
+    table.place({
+      formFactor,
+      viewport,
+      area: foot > 0 ? { ...area, height: area.height - foot } : area,
+      options: activeTab && activeTab !== "log" ? { ...asked, activeTab } : asked,
+      ...(stored ? { stored } : {}),
+    });
+  let placed = placeWith(rest);
+  // Environments opened out of the villain's row, of which the schemes now take all but one, have no row to lie in.
+  const { openGroup, villainRow } = rest;
+  const threat = placed.zones.threat;
+  if (openGroup?.group === "environments" && villainRow && threat && placed.looseCards) {
+    const look = { across: placed.schemesAcross === true, shares: placed.pictureTiles === true };
+    if (environmentsInRow(villainRow, threat, look) < 2) {
+      const { openGroup: _shut, ...shut } = rest;
+      placed = placeWith(shut);
+    }
+  }
   const { tableWindow } = placed;
   const tabbed = placed.zones.tabs !== null;
   const zones: Zones = panelOpen
