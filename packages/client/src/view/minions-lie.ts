@@ -52,6 +52,9 @@ export interface MinionsShown {
   readonly host?: number;
 }
 
+/** How the minions lie: whole cards, tiles side by side, a pile that shows less of each, or slivers. */
+export const STANDING: Record<GroupMode, number> = { whole: 3, fan: 3, tiles: 2, stack: 1, small: 0 };
+
 interface ShownCard {
   readonly mode: GroupMode;
   readonly rect: Rect;
@@ -78,13 +81,18 @@ export function minionCards(
 /** What rounding may take off a card that is as large as it was. */
 const ROUNDING = 0.01;
 
-/** Whether every card in `area` lies the way it does in `usual`, as large and with as much of it in sight. */
+/**
+ * Whether every card in `area` lies the way it does in `usual` or a better one, as large and with as much of it in sight.
+ * A player who chose the pile keeps it.
+ */
 export function minionsKeep(area: Rect, usual: Rect, count: number, shown: MinionsShown): boolean {
   const was = minionCards(usual, count, shown);
+  const better = (now: GroupMode, before: GroupMode): boolean =>
+    shown.choice !== "stack" && STANDING[now] > STANDING[before];
   return minionCards(area, count, shown).every(({ mode, rect, shown: seen }, at) => {
     const before = was[at]!;
     return (
-      mode === before.mode &&
+      (mode === before.mode || better(mode, before.mode)) &&
       rect.width >= before.rect.width - ROUNDING &&
       rect.height >= before.rect.height - ROUNDING &&
       seen.width >= before.shown.width - ROUNDING

@@ -18,7 +18,7 @@ import { endingAt } from "./ends-at.js";
 import { CARD_ASPECT, type Rect } from "./layout.js";
 import { looseEnemiesLayout, noneSmaller, type LooseEnemiesInput, type LooseEnemiesLayout } from "./loose-enemies.js";
 import { minionRects, type MinionLayout } from "./minion-layout.js";
-import { ATTACHED_READ, minionsKeep, minionsLie, type MinionsShown } from "./minions-lie.js";
+import { ATTACHED_READ, minionsKeep, minionsLie, STANDING, type MinionsShown } from "./minions-lie.js";
 import { mirrored } from "./mirror.js";
 import { MOST_WIDE } from "./stack-fan.js";
 
@@ -139,8 +139,6 @@ function arrangements(rect: Rect, count: number): readonly AttachedBlock[] {
   return [...beside, ...over];
 }
 
-/** How the minions lie: whole cards, tiles side by side, a pile that shows less of each, or slivers. */
-const STANDING: Record<GroupLie["mode"], number> = { whole: 3, fan: 3, tiles: 2, stack: 1, small: 0 };
 /** A player who chose the pile gets it wherever it can be had. */
 const CHOSEN_STACK = Math.max(...Object.values(STANDING)) + 1;
 

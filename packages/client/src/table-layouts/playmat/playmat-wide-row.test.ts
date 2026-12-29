@@ -16,6 +16,9 @@ describe("Playmat's villain row on an ultrawide table", () => {
     expect(lines(two)).toBe(2);
     expect(two.wide.layout.others[0]!.width).toBeGreaterThan(two.usual.layout.others[0]!.width * 1.2);
     expect(lines(wideRow([3440, 1440], row(1, 3), false))).toBe(1);
+    // Minions the player lays in rows keep to the width of theirs, beside a larger villain.
+    const rows = wideRow([2560, 1080], { ...row(6, 1), choice: "row" }, false);
+    expect(rows.wide.layout.others[0]!.height).toBeGreaterThan(rows.usual.layout.others[0]!.height);
     // Nothing is left there to grow into.
     const full = wideRow([1280, 600], row(2, 3), false);
     expect(full.wide.layout).toEqual(full.usual.layout);
