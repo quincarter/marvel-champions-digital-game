@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { pressAt, settle, trackPageErrors } from "../helpers.js";
-import { gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
+import { gameFacts, openApp } from "../wave6-helpers-b.js";
 import { keepLayoutIn, rectOf } from "./layout-helpers.js";
 import { opened } from "./second-villain.js";
 import { cardRect, centre, expectOnScreen } from "./shared.js";
@@ -15,7 +15,7 @@ const SIZES = [
  * An ultrawide table (#659): the other villains stand in one row as large cards beside the minions, none larger than the
  * active villain's own. `also` checks what only one layout has.
  */
-export function ultrawideTable(layout: string, also: (page: Page, others: readonly Rect[]) => Promise<void>): void {
+export function ultrawideTable(layout: string, also: (page: Page) => Promise<void>): void {
   for (const size of SIZES)
     test(`the other villains use the room of an ultrawide table at ${size.width}x${size.height}`, async ({ page }) => {
       test.setTimeout(180_000);
@@ -53,7 +53,7 @@ export function ultrawideTable(layout: string, also: (page: Page, others: readon
         expect(rect.x + rect.width).toBeLessThanOrEqual(row.x + row.width + 1);
       }
       expect(rects.every((rect) => rect.x + rect.width <= minion.x || rect.x >= minion.x + minion.width)).toBe(true);
-      await also(page, rects);
+      await also(page);
       const at = centre(rects.at(-1)!);
       await pressAt(page, at.x, at.y);
       await opened(page, others.at(-1)!, "the pressed villain");
