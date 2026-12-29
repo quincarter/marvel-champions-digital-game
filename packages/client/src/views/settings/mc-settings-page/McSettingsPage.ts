@@ -1,5 +1,6 @@
 import { ThemeStyles, type McSearchField } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { LAYOUT_OPTIONS_CHANGE } from "../../../table-layouts/table-layout.js";
 import { ownedTabId } from "../../../dom/tab-activation.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../../../components/search-results/mc-search-results/mc-search-results.js";
@@ -14,6 +15,9 @@ import {
 } from "../../../components/settings/settings.types.js";
 import { SETTINGS_FEATURE } from "../../../components/settings/settings.feature.js";
 import { McSettingsPageStyles } from "./mc-settings-page.styles.js";
+
+/** How long a layout's options may take to come in over a row a search landed on. */
+const LANDING_MS = 3000;
 
 /**
  * # Settings (page)
@@ -71,13 +75,40 @@ export class McSettingsPage extends LitElement {
     return this.renderRoot.querySelector<McSearchField>("mc-search-field");
   }
 
-  /** Brings a row into view (a search result landing on it). */
+  /** Brings a row into view (a search result landing on it), and again if a layout's options come in over it. */
   showRow(id: string): void {
-    this.renderRoot
-      .querySelector<McSettingsSections>("mc-settings-sections")
-      ?.rowElement(id)
-      ?.scrollIntoView({ block: "nearest" });
+    const row = (): HTMLElement | null =>
+      this.renderRoot.querySelector<McSettingsSections>("mc-settings-sections")?.rowElement(id) ?? null;
+    const show = (): void => row()?.scrollIntoView({ block: "nearest" });
+    show();
+    this.#landing?.abort();
+    const landing = (this.#landing = new AbortController());
+    const { signal } = landing;
+    this.addEventListener(LAYOUT_OPTIONS_CHANGE, () => requestAnimationFrame(() => signal.aborted || show()), {
+      signal,
+      once: true,
+    });
+    // The player's own next move ends it, and so does a while: options picked later leave the page where it is.
+    setTimeout(() => landing.abort(), LANDING_MS);
+    for (const move of ["wheel", "pointerdown", "keydown"] as const)
+      this.addEventListener(move, () => landing.abort(), { signal, passive: true });
+    // A pad raises none of those: its move is the focus leaving the row.
+    this.addEventListener(
+      "focusin",
+      (event) => {
+        const found = row();
+        if (found && !event.composedPath().includes(found)) landing.abort();
+      },
+      { signal },
+    );
   }
+
+  /** The player has scrolled on by pad or key, which this element cannot hear: a landing leaves the page there. */
+  endLanding(): void {
+    this.#landing?.abort();
+  }
+
+  #landing: AbortController | null = null;
 
   /** Brings the picked size into view in the open Resolution list. */
   showPickedResolution(): void {

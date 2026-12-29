@@ -160,7 +160,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
       () => this.#covered(),
     );
     this.#route = new FocusRoute(this, {
-      onScroll: (_dx, dy) => this.#scroller()?.scrollBy({ top: dy }),
+      onScroll: (_dx, dy) => this.#scrollerMoved()?.scrollBy({ top: dy }),
       ring: domFocusRing,
       page: {
         has: (key) => /^(row|result|list):/.test(key),
@@ -183,8 +183,8 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
         this.#route?.focusKey(`tab:${next}`);
       },
       onPage: (direction) =>
-        this.#scroller()?.scrollBy({ top: direction * (this.#scroller()?.clientHeight ?? 0) * 0.85 }),
-      onHomeEnd: (edge) => this.#scroller()?.scrollTo({ top: edge === "home" ? 0 : Number.MAX_SAFE_INTEGER }),
+        this.#scrollerMoved()?.scrollBy({ top: direction * (this.#scroller()?.clientHeight ?? 0) * 0.85 }),
+      onHomeEnd: (edge) => this.#scrollerMoved()?.scrollTo({ top: edge === "home" ? 0 : Number.MAX_SAFE_INTEGER }),
       // While the caret is in the search field. Asked of the field on the page (none once the search is shut): WebKit
       // sends no blur for a focused field taken off it, so nothing may remember the caret here.
       blocked: () => this.#covered() || (this.#mounted?.element.searchField?.isFocused ?? false),
@@ -229,6 +229,12 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     if (receive || syncLink) this.#doors.openSaveData(receive, syncLink);
     if (data.openControls === true) this.#doors.openControls();
     readSettingsEnvironment(this, () => this.#redrawIfOpen());
+  }
+
+  /** The scroller, for the player's own scroll: a search's landing gives way to it. */
+  #scrollerMoved(): HTMLElement | null {
+    this.#mounted?.element.endLanding();
+    return this.#scroller();
   }
 
   #scroller(): HTMLElement | null {
