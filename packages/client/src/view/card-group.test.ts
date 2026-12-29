@@ -1,15 +1,25 @@
 import { describe, expect, it } from "vitest";
 import {
+  alliesRead,
+  cardsPlace,
+  headingBeside,
+  headingOverPress,
+  hostOutPlaces,
+  PLAY_READ,
+  GROUP_HEADING,
+  groupPress,
   besideOwner,
   broadStack,
   gearPlaces,
   layGroup,
+  LOWEST_GROUP,
   SCHEME_ASPECT,
   schemesPlaces,
   smallGearPlaces,
   smallTableLie,
   type GroupShape,
 } from "./card-group.js";
+import { pictureTilePlan } from "./picture-tile.js";
 import { CARD_ASPECT, rectsOverlap, type Rect } from "./layout.js";
 
 const shape = (count: number, over: Partial<GroupShape> = {}): GroupShape => ({
@@ -192,6 +202,119 @@ describe("a small table's groups", () => {
       expect(rect.x + rect.width).toBeLessThanOrEqual(area.x + area.width);
       expect(rect.y + rect.height).toBeLessThanOrEqual(area.y + area.height);
       for (const other of places.slice(at + 1)) expect(rectsOverlap(rect, other.rect)).toBe(false);
+    }
+  });
+
+  it("lays rows across a column too narrow for the allies beside another group, so each says its health", () => {
+    const area: Rect = { x: 6, y: 420, width: 178, height: 74 };
+    const two = groups.filter(({ group }) => group !== "support");
+    const places = smallGearPlaces(area, area, [{ group: "ally", count: 4 }, two[1]!], "ally", 18);
+    expect(places.map(({ rect }) => rect.width)).toEqual([178, 178]);
+    expect(places[0]!.rect.height).toBeGreaterThanOrEqual(places[1]!.rect.height);
+    expect(places[1]!.rect.height).toBe(LOWEST_GROUP);
+    expect(rectsOverlap(places[0]!.rect, places[1]!.rect)).toBe(false);
+    // One ally stands in its own half: nothing changes.
+    const few = smallGearPlaces(area, area, [{ group: "ally", count: 1 }, two[1]!], "ally", 18);
+    expect(few[0]!.rect.y).toBe(few[1]!.rect.y);
+  });
+});
+
+describe("a press on a small card of a group", () => {
+  const closed = { opened: false, inSight: true, tilesFan: false };
+  it("reads one whose numbers are in sight, and fans the rest out", () => {
+    expect(groupPress("tiles", closed)).toEqual({ inSight: true, reads: true });
+    expect(groupPress("stack", closed)).toEqual({ inSight: false, reads: false });
+    expect(groupPress("small", closed)).toEqual({ inSight: false, reads: false });
+    expect(groupPress("tiles", { ...closed, inSight: false })).toEqual({ inSight: false, reads: false });
+  });
+  it("fans supports and upgrades out from their tiles, and reads them whole", () => {
+    expect(groupPress("tiles", { ...closed, tilesFan: true })).toEqual({ inSight: true, reads: false });
+    expect(groupPress("whole", { ...closed, tilesFan: true })).toEqual({ inSight: true, reads: true });
+  });
+});
+
+it("presses a heading a finger high, and never on the group over it", () => {
+  const heading = { x: 10, y: 100, width: 80, height: GROUP_HEADING };
+  expect(headingOverPress(heading)).toEqual({ ...heading, y: 91, height: GROUP_HEADING + 9 });
+});
+
+describe("a fan in a row too low for whole cards", () => {
+  const low = { x: 200, y: 100, width: 590, height: 46 };
+  const lie = (count: number, front: number, numbered = false) =>
+    layGroup(low, { count, front, aspect: CARD_ASPECT, numbered, readable: 76, opened: true });
+
+  it("has them as picture tiles as tall as the row, and brings the front one into view", () => {
+    for (const front of [0, 8, 15]) {
+      const { mode, cards } = lie(16, front);
+      expect(mode).toBe("fan");
+      for (const { rect, look } of cards) expect([rect.width >= 74, rect.height, look]).toEqual([true, 46, "tile"]);
+      expect(cards[front]!.shown).toEqual(cards[front]!.rect);
+    }
+  });
+
+  it("keeps every card with a number in sight", () => {
+    for (const { rect, shown } of lie(8, 0, true).cards) expect(shown).toEqual(rect);
+  });
+});
+
+it("leaves the strips of allies that are read wide enough for their health", () => {
+  for (let width = 80; width < 200; width += 1)
+    for (const count of [2, 3, 4]) {
+      const area = { x: 0, y: 0, width, height: 40 };
+      if (!alliesRead(area, count)) continue;
+      const shape = { count, front: 0, aspect: CARD_ASPECT, numbered: true, readable: PLAY_READ, opened: false };
+      const { cards } = smallTableLie(cardsPlace(area, headingBeside(area)), shape);
+      for (const { shown } of cards) expect(shown.width, `${count} in ${width}`).toBeGreaterThanOrEqual(20);
+    }
+});
+
+describe("a minion out with its attachments", () => {
+  const rows = [
+    { x: 137, y: 100, width: 393, height: 69 },
+    { x: 176, y: 100, width: 508, height: 64 },
+    { x: 12, y: 200, width: 351, height: 117 },
+    { x: 6, y: 200, width: 348, height: 92 },
+    { x: 440, y: 200, width: 246, height: 105 },
+  ];
+  it.each(rows)("shows both large enough to read in a row of $width x $height", (row) => {
+    for (const count of [1, 2, 3, 4, 5, 6]) {
+      const { host, attached, look } = hostOutPlaces(row, count);
+      const { cards } = layGroup(cardsPlace(attached), {
+        count,
+        front: 0,
+        aspect: CARD_ASPECT,
+        numbered: false,
+        readable: 76,
+        rowShare: 0.5,
+        opened: true,
+      });
+      // A row high enough for a whole card shows the minion as one, however much it holds.
+      expect(look, `${count} attached`).toBe(row.height > 80 ? "whole" : "tile");
+      if (look === "tile") {
+        const { name } = pictureTilePlan({
+          rect: host,
+          stats: [
+            { label: "ATK", value: "2" },
+            { label: "SCH", value: "1" },
+          ],
+          bar: true,
+          hero: false,
+          counters: 0,
+          attachments: 0,
+          plates: [{ words: "Guard", rank: 3 }],
+          name: "Zola's Mutate",
+        });
+        expect(name.rect.width, `${count} attached`).toBeGreaterThanOrEqual(30);
+      }
+      if (count <= 2) for (const { rect, shown } of cards) expect(shown.width).toBeCloseTo(rect.width);
+      const all = [host, ...cards.map((card) => card.rect)];
+      for (const rect of all) expect(rect.width).toBeGreaterThanOrEqual(40);
+      // More than fit run on past what the minion leaves them, where they are clipped and scroll.
+      for (const rect of [host, attached, ...(count <= 2 ? cards.map((card) => card.rect) : [])]) {
+        expect(rect.x).toBeGreaterThanOrEqual(row.x - 0.5);
+        expect(rect.x + rect.width).toBeLessThanOrEqual(row.x + row.width + 0.5);
+      }
+      for (const { shown } of cards) expect(rectsOverlap(shown, host)).toBe(false);
     }
   });
 });

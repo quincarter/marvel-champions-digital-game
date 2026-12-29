@@ -279,7 +279,7 @@ export interface BoardControllerHost {
   hasWatchStop?(): boolean;
   /** The play area's group headings as drawn (a table of loose cards). */
   playGroupStops?(): readonly PlayGroup[];
-  openPlaySheet?(group: PlayGroup): void;
+  pressPlayGroup?(group: PlayGroup): void;
   /** True while the play area draws its Sort button (#1584), and what Enter on it does. */
   hasPlayAreaSortStop?(): boolean;
   /** The identity whose "+N" is drawn, or null. */
@@ -793,7 +793,7 @@ export class BoardController {
     }
     // The play area's order is only how this device lays out the table: it works on a read-only table too.
     if (focus.kind === "playGroup") {
-      this.#host.openPlaySheet?.(focus.group);
+      this.#host.pressPlayGroup?.(focus.group);
       return;
     }
     if (focus.kind === "playAreaSort") {

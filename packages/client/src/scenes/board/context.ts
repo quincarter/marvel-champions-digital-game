@@ -462,7 +462,7 @@ export interface BoardDrawContext {
   hopOf?(id: InstanceId): number | null;
   /** `open` shows a teammate's table: in with the layout's own wipe or slide. */
   opensTeammate(open: () => void): void;
-  /** A group heading or tile of the loose cards' play area was pressed: every card in play, large. */
+  /** Every card in play, large: a pressed heading's answer where the table has no room to fan its group out. */
   openPlaySheet?(group: PlayGroup): void;
   /** The group opened out, and where. */
   readonly opened?: BoardLayout["opened"];

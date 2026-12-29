@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { GROUP_HEADING, LOWEST_GROUP, smallPlayLie, smallPlayRects } from "../view/card-group.js";
-import type { LayoutOptions, Rect } from "../view/layout.js";
+import {
+  alliesRead,
+  cardsPlace,
+  GROUP_HEADING,
+  headingPress,
+  layGroup,
+  LOWEST_GROUP,
+  PLAY_READ,
+  smallPlayLie,
+  smallPlayRects,
+} from "../view/card-group.js";
+import { CARD_ASPECT, rectsOverlap, type LayoutOptions, type Rect } from "../view/layout.js";
 import type { StackGroup } from "../view/stack-state.js";
+import { ownDecksPlace } from "../view/own-decks.js";
 import { boardLayout } from "./board-layout.js";
 import { chooseTableLayout, TABLE_LAYOUTS } from "./index.js";
 
@@ -15,6 +26,9 @@ const SCREENS = [
   ["large tablet upright", 820, 1180],
 ] as const;
 const GROUPS: readonly StackGroup[] = ["ally", "upgrade", "support", "schemes", "enemies"];
+const NO_DECKS = { forms: 0, decks: 0, discards: false, allies: 4 };
+const SECOND_DECK = { forms: 0, decks: 1, discards: true, allies: 4 };
+const FORM_CARDS = { forms: 1, decks: 0, discards: false, allies: 4 };
 const KINDS = ["ally", "support", "upgrade", "other"] as const;
 
 describe.each(TABLE_LAYOUTS.map((entry) => entry.id))("a small table's groups: %s", (table) => {
@@ -30,6 +44,14 @@ describe.each(TABLE_LAYOUTS.map((entry) => entry.id))("a small table's groups: %
           continue;
         }
         const { enemies, playArea, me, myPiles } = layout.zones;
+        // The fan itself is large enough to read and to press, however low its row.
+        if (group !== "schemes")
+          for (const count of [1, 4, 16]) {
+            const shape = { count, front: 0, aspect: CARD_ASPECT, numbered: false, readable: PLAY_READ, opened: true };
+            const { rect } = layGroup(cardsPlace(layout.opened!.rect), shape).cards[0]!;
+            expect(rect.width, `${group}: ${count} fanned out`).toBeGreaterThanOrEqual(40);
+            expect(rect.height, `${group}: ${count} fanned out`).toBeGreaterThanOrEqual(40);
+          }
         expect(enemies!.height, `${group}: enemies`).toBeGreaterThanOrEqual(LOWEST_GROUP);
         const rects = smallPlayRects(playArea!, me!, myPiles ?? null, layout.opened!.rect);
         const closed = KINDS.filter((kind) => kind !== group).map((kind) => ({ group: kind, count: 3 }));
@@ -65,6 +87,54 @@ describe.each(TABLE_LAYOUTS.map((entry) => entry.id))("a small table's groups: %
     });
   });
 });
+
+describe.each([...SCREENS, ["iPhone", 390, 844]] as const)(
+  "your allies under an open group: %s",
+  (_name, width, height) => {
+    it.each(TABLE_LAYOUTS.map((entry) => entry.id))(
+      "say their health and take their own presses on %s",
+      async (table) => {
+        await chooseTableLayout(table);
+        for (const playerCount of [1, 2, 4])
+          for (const group of GROUPS.filter((each) => each !== "ally")) {
+            const options: LayoutOptions = { playerCount, openGroup: { group, sideways: group === "schemes" } };
+            const layout = boardLayout({ x: 0, y: 0, width, height }, options);
+            if (!layout.opened) continue;
+            const { playArea, me, myPiles } = layout.zones;
+            const rects = smallPlayRects(playArea!, me!, myPiles ?? null, layout.opened.rect);
+            for (const own of [NO_DECKS, SECOND_DECK, FORM_CARDS]) {
+              const column = ownDecksPlace(rects.rest, rects.apart, own).rest;
+              const allies = rects.apart ? column : rects.allies;
+              // The narrower phones have the width for three beside their own decks, as many as the rules let a player control.
+              for (const count of rects.apart && own !== NO_DECKS && width < 412 ? [2, 3] : [2, 3, 4]) {
+                const closed = KINDS.filter((kind) => kind !== group).map((kind) => ({ group: kind, count }));
+                const { places } = smallPlayLie(allies, column, closed, "ally", GROUP_HEADING);
+                const { rect } = places.find((each) => each.group === "ally")!;
+                expect
+                  .soft(
+                    alliesRead(rect, count),
+                    `${JSON.stringify(own)} ${playerCount} ${group} ${count} ${JSON.stringify(rect)}`,
+                  )
+                  .toBe(true);
+              }
+            }
+            for (const allies of [2, 3, 4, 5, 6])
+              for (const kinds of [["ally", "support"], ["ally", "support", "upgrade"], KINDS] as const) {
+                const closed = kinds
+                  .filter((kind) => kind !== group)
+                  .map((kind) => ({ group: kind, count: kind === "ally" ? allies : 4 }));
+                const { places, headings } = smallPlayLie(rects.allies, rects.rest, closed, "ally", GROUP_HEADING);
+                const { rect } = places.find((each) => each.group === "ally")!;
+                const at = `${playerCount} heroes, ${group} open, ${allies} allies, ${kinds.length} kinds: ${JSON.stringify(rect)}`;
+                if (allies <= 4) expect(alliesRead(rect, allies), at).toBe(true);
+                for (const heading of headings)
+                  expect(rectsOverlap(headingPress(heading.rect), rect), `${at}, ${heading.group}`).toBe(false);
+              }
+          }
+      },
+    );
+  },
+);
 
 describe.each(TABLE_LAYOUTS.filter((entry) => entry.minionLayouts))("the Minions setting: $id", ({ id }) => {
   it.each([...SCREENS, ["desktop", 1440, 900], ["tablet", 1024, 768], ["short table", 960, 540]] as const)(

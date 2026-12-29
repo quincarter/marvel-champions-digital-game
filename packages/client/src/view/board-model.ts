@@ -223,6 +223,13 @@ export function handSizeChipText(chip: HandSizeChip): string {
     : t("board.handSizePrinted", { value: chip.value, printed: chip.printed });
 }
 
+/**
+ * The hand size's words for a card or picture that already prints it, or null while it is the printed one: the hand's
+ * own caption says the number, so it gives up no room for it.
+ */
+export const changedHandSizeText = (chip: HandSizeChip | undefined): string | null =>
+  chip && chip.value !== chip.printed ? handSizeChipText(chip) : null;
+
 /** Villain, minion, hero identity or ally — the design's one "character panel". */
 export interface CharacterPanel {
   readonly instanceId: InstanceId;

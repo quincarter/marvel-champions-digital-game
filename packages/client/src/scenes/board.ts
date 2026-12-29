@@ -324,7 +324,9 @@ import {
   type SeatShortcut,
 } from "../view/seat-peek.js";
 import { escapeMeaning } from "../view/escape-meaning.js";
+import { withoutCaptivesShown } from "../view/loose-captives.js";
 import { openGroupOf } from "../view/open-group.js";
+import { withoutGoalTiles } from "./board/loose/goal-tile.js";
 import { guideHintText } from "../view/guide-hint.js";
 import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
 import { looseExtras, villainSideSplit, withCampaignCards } from "./board/table-extras.js";
@@ -365,7 +367,7 @@ import type { LessonObservation } from "../view/lesson-model.js";
 import { drawHand, HandScroll, shortReason } from "./board/hand.js";
 import { drawHeldHand, type HeldHandDrawn } from "./setup-table/held-hand.js";
 import type { RowDrag } from "../view/hand-scroll.js";
-import { StackState, hostOfGroup, villainPlaceOf } from "../view/stack-state.js";
+import { StackState, pressHeading, hostOfGroup, villainPlaceOf } from "../view/stack-state.js";
 import { PlayAreaScroll, readyOutOfViewText } from "../view/play-area-row.js";
 import { LiveStatus } from "../dom/live-status.js";
 import {
@@ -825,7 +827,8 @@ export class BoardScene extends Phaser.Scene {
     stepPlayAreaOrder: () => this.#stepPlayAreaOrder(),
     playGroupStops: () =>
       PLAY_GROUPS.filter((group) => this.#frame.focusRects.has(focusKey({ kind: "playGroup", group }))),
-    openPlaySheet: (group) => this.#openPlaySheet(group, true),
+    pressPlayGroup: (group) =>
+      pressHeading(this.#layout?.cardGroups, this.#stacks, group, () => this.#openPlaySheet(group, true)),
     promptStops: () => [...this.#frame.focusRects.keys()].filter((key) => key.startsWith("prompt:")).length,
     pressPrompt: (index) => this.#pressPrompt(index),
     shareWatchLink: () => this.#shareWatchLink(),
@@ -3249,6 +3252,12 @@ export class BoardScene extends Phaser.Scene {
     this.#noteRowFocus(focused);
   }
 
+  /** `model` as its groups are drawn: without what the last draw showed by the schemes, the campaign's cards yours. */
+  #groupedModel(model: BoardModel, last: BoardFrame): BoardModel {
+    const shown = withoutGoalTiles(withoutCaptivesShown(model, last.captivesShown), last.goalTiled);
+    return this.#drawnGame ? withCampaignCards(this.#drawnGame, shown) : shown;
+  }
+
   #drawTable(): void {
     const hold = this.#villainReplay?.hold ?? null;
     const live = this.#heldModel(hold);
@@ -3351,7 +3360,7 @@ export class BoardScene extends Phaser.Scene {
     const room = dock ?? (this.#sidePanelOpen() ? null : (this.#dockSlide?.leaving ?? null));
     if (!this.#controller.paymentView()) forgetPayerPage(this);
     this.#stacks.asks(this.#askedCards(), model.perspectiveId);
-    const openGroup = openGroupOf(model, this.#stacks.opened);
+    const openGroup = openGroupOf(this.#groupedModel(model, previous), this.#stacks.opened);
     const layoutOptions: LayoutOptions = {
       ...restingLayoutOptions({ model, chromeExtra, storyRow, guideRail, cardScale }),
       ...(openGroup ? { openGroup } : {}),
@@ -3375,7 +3384,7 @@ export class BoardScene extends Phaser.Scene {
       this.#tableScroll = this.#scrollUnderPanel;
       this.#scrollUnderPanel = null;
     }
-    // Too few cards left to fan out, a villain phase in its place, a group of the villain's with nothing more to show,
+    // No card left to fan out, a villain phase in its place, a group of the villain's with nothing more to show,
     // or a table that fans nothing (the window turned or resized): it is folded, and stays so after.
     const groups = atRest.cardGroups;
     const stays = villainPlaceOf(this.#stacks.opened);

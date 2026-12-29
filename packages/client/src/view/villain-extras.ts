@@ -30,6 +30,24 @@ const PHONE_STACK = { low: 50, wide: 56, from: 320 } as const;
 /** The least height of each of two stacks one over the other. */
 const LEAST_HALF = 34;
 
+/**
+ * What stays closed of `places` while `opened` is out in a row of its own. In a stack both groups share, the one that is
+ * out leaves the other behind under its own name, so each can always be opened.
+ */
+export function closedExtras(
+  places: readonly ExtraPlace[],
+  attached: number,
+  opened: ExtraGroup | null,
+): readonly ExtraPlace[] {
+  return places.flatMap((place): ExtraPlace[] => {
+    const environments = place.group === "attached" ? place.first + place.count - attached : 0;
+    if (opened === null || environments <= 0) return place.group === opened ? [] : [place];
+    return opened === "attached"
+      ? [{ ...place, group: "environments", first: attached, count: environments }]
+      : [{ ...place, count: place.count - environments }];
+  });
+}
+
 export function villainExtras(
   rect: Rect,
   enemies: number,

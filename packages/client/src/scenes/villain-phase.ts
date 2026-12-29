@@ -214,11 +214,10 @@ import {
   boostNoteOf,
   whoDefendsOf,
   damageFigure,
-  damageWords,
+  defendMarkWords,
   defendFacts,
   defenderLabel,
   defendPickLines,
-  defendShort,
 } from "../view/loose-villain-words.js";
 import { phaseLogOf } from "../view/loose-villain-log.js";
 import {
@@ -5276,7 +5275,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           : [
               {
                 instanceId: entry.defenderInstanceId,
-                label: [damageWords(entry), defendShort(entry)].filter(Boolean).join("\n"),
+                label: defendMarkWords(entry),
                 selected: this.#defendPick?.optionId === entry.optionId && this.#defendPick.choiceId === choiceId,
                 onPress: () => this.#pickDefender(choiceId, entry.optionId),
               },
