@@ -19,8 +19,8 @@ const experimentalWeapons = (id: string, page: string): MissionDifference => ({
 });
 
 const HP_KEPT = {
-  en: "You start with the hit points you had left. You may add a random obligation to your deck to start at full instead.",
-  es: "Empiezas con los puntos de vida que te quedaban. Puedes añadir una obligación al azar a tu mazo para empezar con todos.",
+  en: "You start with the hit points you had left. You may add a random obligation you don't have yet to your deck to start at full instead.",
+  es: "Empiezas con los puntos de vida que te quedaban. Puedes añadir a tu mazo una obligación al azar que aún no tengas para empezar con todos.",
 };
 
 /** Expert Campaign, issues #2 to #5 (MC10 p. 17 "Persistent Damage"; each issue's setup list). */
@@ -36,8 +36,8 @@ const persistentHp = (id: string, page: string, add: readonly DifferenceSentence
     {
       seatsAtLeast: 2,
       campaign: true,
-      en: "A player defeated in the last issue starts at their printed hit points, with a random obligation added to their deck.",
-      es: "Quien fuera derrotado en el número anterior empieza con sus puntos de vida impresos y con una obligación al azar añadida a su mazo.",
+      en: "A player defeated in the last issue starts at their printed hit points, and adds a random obligation they don't have yet to their deck, if there is one left.",
+      es: "Quien fuera derrotado en el número anterior empieza con sus puntos de vida impresos y añade a su mazo una obligación al azar que aún no tenga, si queda alguna.",
     },
     ...add,
   ],

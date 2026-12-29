@@ -865,6 +865,13 @@ export type CampaignOp =
        */
       readonly optional?: true;
       /**
+       * `choose.skipWhenEmpty` for a draw: an optional draw with nothing left to draw is not asked, and the ops after
+       * it run with `choiceMade` false. MC10 p. 17's set holds four obligations, and a player may already have all
+       * four (#1794): asked, they could accept a draw of nothing. Nothing is recorded, unlike the empty pick of
+       * `choose`, because a random draw's empty pick is traced as "declined" and nobody was asked. Only with `optional`.
+       */
+      readonly skipWhenEmpty?: true;
+      /**
        * A fresh draw on every attempt at the node (MC45 p. 5, owner decision docs/phase7-wave8.md §4.1 Q22 = B: a
        * lost scenario that is retried "runs setup again", so the mission and the Overseer are drawn again from what
        * is still available). Without it a retry repeats its draw, because a loss restores the campaign's RNG with the
@@ -1131,7 +1138,8 @@ export interface EliminationPolicy {
    * obligation to their deck** during setup to restore their identity to full hit points." Maintainer decision
    * 2026-09-23 (no FFG ruling addresses it): unlike MC16's free rejoin, MC10's "by adding" reads as the *price* of
    * rejoining, not an option, so this runs unconditionally for every seat `rejoinAtPrintedHitPoints` heals — there
-   * is no `optional` here the way `trors.ts`'s own volunteered obligation draw has one.
+   * is no `optional` here the way `trors.ts`'s own volunteered obligation draw has one. A source with nothing left for
+   * the seat grants nothing, and the seat still rejoins.
    *
    * Drawn once per rejoining seat via a synthetic `forEachSeat` (`scope: "sittingOut"`) `random` + `grantCard`,
    * following the same convention `trors.ts`'s `obligationSetup` already uses for every other obligation grant in
