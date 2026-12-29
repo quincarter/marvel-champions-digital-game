@@ -1,7 +1,5 @@
 import { describe, expect, test } from "vitest";
 import {
-  DESKTOP_ART_ASPECT,
-  PANEL_ART_ASPECT,
   inspectModeOf,
   panelArtAspect,
   rulesPanelMode,
@@ -21,11 +19,10 @@ describe("inspectModeOf", () => {
 });
 
 describe("the picture box", () => {
-  test("a desktop gets the taller band, a tablet D08's, and a landscape scan its own proportions", () => {
-    expect(panelArtAspect(null, true)).toBe(DESKTOP_ART_ASPECT);
-    expect(panelArtAspect(null, false)).toBe(PANEL_ART_ASPECT);
-    expect(panelArtAspect({ width: 800, height: 500 }, true)).toBeCloseTo(0.625);
-    expect(panelArtAspect({ width: 500, height: 700 }, false)).toBe(PANEL_ART_ASPECT);
+  test("only a landscape scan is said to be wider than tall, so an upright card fills the room the words leave", () => {
+    expect(panelArtAspect(null)).toBe(1);
+    expect(panelArtAspect({ width: 500, height: 700 })).toBe(1);
+    expect(panelArtAspect({ width: 800, height: 500 })).toBeCloseTo(0.625);
   });
 
   test("the thumbnail keeps the portrait box, and a landscape scan gets one only as tall as the card", () => {

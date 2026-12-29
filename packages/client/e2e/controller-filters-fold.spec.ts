@@ -275,7 +275,7 @@ for (const screen of SCREENS) {
         10_000,
       );
       await page.waitForTimeout(600);
-      expect(await visibleTexts(page, "InspectOverlay", "click anywhere")).toEqual([]);
+      expect(await visibleTexts(page, "InspectOverlay", "Click outside")).toEqual([]);
       expect((await visibleTexts(page, "InspectOverlay", "to close")).length).toBeGreaterThan(0);
       expect(await visibleTexts(page, "InspectOverlay", "Esc")).toEqual([]);
       await press(page, B, async () => !(await activeScenes(page)).includes("InspectOverlay"));
@@ -351,7 +351,7 @@ test("Take your seats: LT and RT page the focused hero row, and the keyboard's I
     "E inspects the tile",
     10_000,
   );
-  expect(await visibleTexts(page, "InspectOverlay", "click anywhere")).not.toEqual([]);
+  expect(await visibleTexts(page, "InspectOverlay", "Click outside")).not.toEqual([]);
   expect(errors).toEqual([]);
 });
 

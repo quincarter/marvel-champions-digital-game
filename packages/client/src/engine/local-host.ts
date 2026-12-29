@@ -11,7 +11,7 @@
  */
 
 import { withLoadedPacks } from "../packs/game-packs.js";
-import type { BasicPowerRef, Command, LegalActions, OutcomePreview, PlayerId } from "@mc/engine";
+import type { BasicPowerRef, Command, LegalActions, OutcomePreview, PreviewAnswers, PlayerId } from "@mc/engine";
 import { nextTask } from "./preview-service.js";
 import { MemoryGameStorage, type GameStorage, type SaveMeta } from "./game-storage.js";
 import type {
@@ -29,6 +29,7 @@ import type { RoomPlayRecord } from "./room-play.js";
 import { EngineSessionCore, type Snapshot } from "./session-core.js";
 import type { PaymentState } from "../view/payment-model.js";
 import type { JudgedPayment } from "../view/payment-verdict.js";
+import type { PlayPayment, PlayPaymentQuestion } from "@mc/engine";
 
 export class LocalEngineHost implements EngineHost {
   readonly #core: EngineSessionCore;
@@ -78,10 +79,15 @@ export class LocalEngineHost implements EngineHost {
     return this.#core.judgePayment(playerId, payment);
   }
 
-  async preview(command: Command, version: number): Promise<OutcomePreview | null> {
+  async preview(command: Command, version: number, answers?: PreviewAnswers): Promise<OutcomePreview | null> {
     // In a task of its own: this host runs the engine on the calling thread, and frames draw between questions.
     await nextTask();
-    return this.#core.preview(command, version);
+    return this.#core.preview(command, version, answers);
+  }
+
+  async playPayment(question: PlayPaymentQuestion, version: number): Promise<PlayPayment | null> {
+    await nextTask();
+    return this.#core.playPayment(question, version);
   }
 
   subscribe(listener: UpdateListener): () => void {
