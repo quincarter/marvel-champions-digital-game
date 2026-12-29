@@ -124,12 +124,16 @@ describe("the version 2 style pictures", () => {
     expect(parts[1]).toMatchObject({ state: "installed", inUse: false, installedPacks: ["card-art-v2"] });
   });
 
-  it("go with the other language's cards once the language changes", () => {
+  it("have a row of their own beside the other language's cards once the language changes", () => {
     const parts = mediaSettingsParts(V2, "en", new Set(["card-art-core", "card-art-es", "card-art-es-v2"]));
-    expect(parts.at(-1)).toMatchObject({
-      part: "otherCards",
-      language: "es",
-      installedPacks: ["card-art-es", "card-art-es-v2"],
-    });
+    expect(parts.slice(-2)).toMatchObject([
+      { part: "otherCards", language: "es", installedPacks: ["card-art-es"] },
+      { part: "otherV2Art", language: "es", installedPacks: ["card-art-es-v2"] },
+    ]);
+    // Beside Spanish the English cards are "Also keep English cards", which must not take the V2 pictures' name.
+    const spanish = mediaSettingsParts(V2, "es", new Set(["card-art-core", "card-art-v2", "card-art-es"]));
+    expect(spanish.filter((p) => p.part.startsWith("other"))).toMatchObject([
+      { part: "otherV2Art", language: "en", installedPacks: ["card-art-v2"] },
+    ]);
   });
 });

@@ -54,8 +54,11 @@ export function cardFaceOf(model: InspectModel, options: CardFaceOptions): Inspe
     // A V2-style scan's wording (issue #1539), with the text the game plays under it where the two read differently.
     rulesText: model.scanText ?? model.rulesText,
     printed:
-      model.scanText !== undefined && !sameWords(model.scanText, model.rulesText)
-        ? { label: t("inspect.originalText"), text: model.rulesText }
+      model.scanText !== undefined
+        ? // The superseded printing is on neither the scan nor the table, so a V2 scan never shows it.
+          sameWords(model.scanText, model.rulesText)
+          ? null
+          : { label: t("inspect.originalText"), text: model.rulesText }
         : model.printedText
           ? { label: t("inspect.printedText"), text: model.printedText }
           : null,

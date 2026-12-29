@@ -601,6 +601,22 @@ describe("incoming/", () => {
     const spanish = preview("assets/card-art-locales/es/bundles/cards/01001a.png");
     assert.equal(spanish.full, false);
     assert.match(spanish.note, /^, without the new Spanish card scans/);
+    const v2 = {
+      ...real,
+      bundles: [
+        ...real.bundles.filter((b) => !b.group.endsWith("-v2")),
+        {
+          name: "card-art-v2",
+          kind: "media",
+          group: "card-art-v2",
+          dir: "assets/card-art/bundles/cards-v2",
+          sha256: SHA,
+        },
+      ],
+    };
+    const scan = previewMedia(v2, ["assets/card-art/bundles/cards-v2/01001a.png"]);
+    assert.equal(scan.full, false);
+    assert.match(scan.note, /^, without the new version 2 card scans/);
   });
 
   it("puts everything the app downloads for a language in its all-media file, and nothing else", async () => {

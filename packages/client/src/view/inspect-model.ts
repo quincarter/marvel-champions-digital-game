@@ -1069,7 +1069,7 @@ function printedInspectModel(card: AnyCard | undefined, face: CardFace): Inspect
 function localizedSheet(base: InspectModel, card: AnyCard, face: CardFace): InspectModel {
   const lang = artLanguageNow();
   // A V2-style scan's wording comes from its own table (issue #1539), in Spanish wherever the scan was read.
-  const scan = base.scanText === undefined || lang !== "es" ? null : v2TextOf(artFor(card, face), lang);
+  const scan = lang === "es" ? v2TextOf(artFor(card, face), lang) : null;
   const sheet = scan === null ? base : { ...base, scanText: cardTextDisplayEs(scan) };
   const shown = localizedFaceTextOf(card, face, lang);
   if (!shown) return sheet;

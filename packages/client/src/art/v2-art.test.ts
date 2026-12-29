@@ -7,6 +7,7 @@ import { CARDS_BY_ID } from "../content/pool.js";
 import { onArtChange } from "../language-change.js";
 import {
   allArtFor,
+  facesArtFor,
   artFor,
   artPathOf,
   promoArtOf,
@@ -126,11 +127,11 @@ describe("Card art style", () => {
     expect(hero()).toBe(`http://media/assets/card-art-locales/es/${official}`);
   });
 
-  it("draws and lists official scans only in an installed app with no pictures downloaded yet", () => {
+  it("draws official scans only in an installed app with no pictures downloaded yet", () => {
     setNativeCardArt({ base: "http://media/", files: new Map() });
     setCardArtStyle("v2");
     expect(artFor(card("01001a"), { kind: "hero" })?.url).toContain("bundles/cards/01001a.png");
-    expect(allArtFor(card("01001a")).filter((art) => art.url.includes("cards-v2"))).toEqual([]);
+    expect(facesArtFor(card("01001a")).filter((art) => art.url.includes("cards-v2"))).toEqual([]);
   });
 
   it("draws each side of Kang's three alternate stages from its own V2 scan", () => {
@@ -165,6 +166,13 @@ describe("Card art style", () => {
     setCardArtStyle("original");
     stop();
     expect(redraws).toBe(2);
+  });
+
+  it("has the table load the pictures of the style in use only", () => {
+    const styles = () => new Set(facesArtFor(card("01001a")).map((art) => art.url.includes("/cards-v2/")));
+    expect(styles()).toEqual(new Set([false]));
+    setCardArtStyle("v2");
+    expect(styles()).toEqual(new Set([true]));
   });
 
   it("has the build carry both styles of every face that has a V2 scan, and no V2 scan for a later pack", () => {

@@ -44,6 +44,7 @@ import { colorSchemeOf, setColorScheme } from "./view/color-scheme.js";
 import { setArtLanguage, setCardArtStyle, setShownBalancedScans, setShownHouseRules } from "./art/art-source.js";
 import type { CardLanguage } from "./art/card-language.js";
 import { bringInCardText } from "./view/card-text.js";
+import { bringInV2Text } from "./art/v2-text.js";
 import { setCardCorners } from "./art/card-corners.js";
 import { BalancedArtGate } from "./art/balanced-art.js";
 import { HouseRuleArtGate } from "./art/house-rule-art.js";
@@ -191,8 +192,13 @@ export function appSession(): AppSession {
     holdLayoutOptions(settingsStore.current.layoutOptions);
     setCardArtStyle(settingsStore.current.coreArt);
     setCardCorners(settingsStore.current.cardCorners);
-    // The card language's text (issue #391) loads in the background; until it is in, sheets read in English, then redraw.
-    bringInCardText(settingsStore.current.cardLanguage);
+    /** The words the settings read beside a card load in the background; until they are in, sheets show the English card data. */
+    const bringInText = ({ cardLanguage, coreArt }: Settings): void => {
+      // The card language's text (issue #391), and the wording printed on the V2-style scans (issue #1539).
+      bringInCardText(cardLanguage);
+      bringInV2Text(coreArt, cardLanguage);
+    };
+    bringInText(settingsStore.current);
     setColorScheme(colorSchemeOf(settingsStore.current.darkMode));
     setCustomContentPrefs(customContentPrefsOf(settingsStore.current));
     onPowerSavingChange(() => settingsStore.refreshDefaults());
@@ -204,7 +210,7 @@ export function appSession(): AppSession {
       holdLayoutOptions(now.layoutOptions);
       setCardArtStyle(now.coreArt);
       setCardCorners(now.cardCorners);
-      bringInCardText(now.cardLanguage);
+      bringInText(now);
       setColorScheme(colorSchemeOf(now.darkMode));
       // Custom content moved or unlocked: the shelves and locks follow on the next draw.
       setCustomContentPrefs(customContentPrefsOf(now));
@@ -241,14 +247,14 @@ export function appSession(): AppSession {
         notifySaveDataChanged("progress");
         if (lang === before) return;
         setArtLanguage(lang);
-        bringInCardText(lang);
+        bringInText(settingsStore.current);
       },
       cardLanguagesChanged(): void {
         const before = settingsStore.current.cardLanguage;
         const now = settingsStore.refreshDefaults().cardLanguage;
         if (now === before) return;
         setArtLanguage(now);
-        bringInCardText(now);
+        bringInText(settingsStore.current);
       },
       gameLog: emptyLog(),
       villainReview: null,

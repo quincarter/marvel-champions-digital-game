@@ -7625,6 +7625,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.parts.keepEnglish.name": "Guardar también las cartas en inglés",
   "media.parts.keepEnglish.sub": "Para cambiar de idioma sin volver a descargar",
   "media.parts.v2Art.name": "Arte de cartas versión 2",
+  "media.parts.v2Art.en.name": "Arte de cartas versión 2 en inglés",
+  "media.parts.v2Art.es.name": "Arte de cartas versión 2 en español",
   "media.parts.v2Art.sub": "Para Estilo del arte de las cartas, en Opciones, Cartas",
   "media.parts.art.name": "Arte",
   "media.parts.art.sub": "Arte de héroes, escenarios y cómics",

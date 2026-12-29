@@ -10,6 +10,7 @@ import { prepareDocuments, rankDocuments } from "./deck-search.js";
 import { setCardArtStyle } from "../art/art-source.js";
 import { cardInspectModel, writtenRulesOf } from "./inspect-model.js";
 import { flavorOf, textOf } from "./localized-face.js";
+import { loadSearchTables } from "./search-tables.js";
 import { poolSearchDocuments } from "./pool-documents.js";
 import { matchesClauses, parsePoolQuery } from "./pool-query.js";
 import { searchHelpRows } from "./search-help.js";
@@ -50,7 +51,7 @@ describe("before the Spanish tables are in", () => {
 
 describe("searching with the card language in Spanish (issue #1655)", () => {
   beforeAll(async () => {
-    expect(await loadSpanishSearch("es")).toBe(true);
+    expect(await loadSearchTables("es")).toBe(true);
     await loadCardNames("es");
     expect(cardTextReady("es") && cardNamesReady("es")).toBe(true);
   });

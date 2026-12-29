@@ -7500,6 +7500,8 @@ export const en = {
   "media.parts.keepEnglish.name": "Also keep English cards",
   "media.parts.keepEnglish.sub": "To change language without downloading again",
   "media.parts.v2Art.name": "Version 2 card art",
+  "media.parts.v2Art.en.name": "Version 2 card art in English",
+  "media.parts.v2Art.es.name": "Version 2 card art in Spanish",
   "media.parts.v2Art.sub": "For Card art style in Settings, under Cards",
   "media.parts.art.name": "Art",
   "media.parts.art.sub": "Hero, scenario and comic art",

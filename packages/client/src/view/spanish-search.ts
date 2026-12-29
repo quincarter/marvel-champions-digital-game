@@ -15,6 +15,7 @@ import type { GlossaryTextEs } from "../content/glossary-es.js";
 import { t, type MessageKey } from "../i18n/translate.js";
 import { cardTextDisplayEs } from "./card-text-display.js";
 import { cardTextReady, loadCardText } from "./card-text.js";
+import { loadV2Text, v2TextReady } from "../art/v2-text.js";
 import { v2WordingsOf } from "./v2-wording.js";
 import { keywordNameOf } from "./keyword-label.js";
 import { localizedFaceTextOf, type EnglishFace } from "./localized-face.js";
@@ -42,7 +43,7 @@ let cache = new WeakMap<AnyCard, SpanishWords>();
 
 /** Whether the words of `lang` can be read now. Only Spanish needs tables. */
 export const spanishSearchReady = (lang: CardLanguage): boolean =>
-  lang !== "es" || (tables !== null && cardTextReady(lang));
+  lang !== "es" || (tables !== null && cardTextReady(lang) && v2TextReady(lang));
 
 /** Brings in the Spanish tables; tests inject their own. */
 type TablesImporter = () => Promise<SpanishTables>;
@@ -61,8 +62,9 @@ const importTables: TablesImporter = async () => {
  */
 export async function loadSpanishSearch(lang: CardLanguage, importer: TablesImporter = importTables): Promise<boolean> {
   if (spanishSearchReady(lang)) return true;
-  const [text, loaded] = await Promise.all([
+  const [text, v2, loaded] = await Promise.all([
     loadCardText(lang),
+    loadV2Text(lang),
     tables ??
       importer().then(
         (all) => all,
@@ -70,7 +72,7 @@ export async function loadSpanishSearch(lang: CardLanguage, importer: TablesImpo
       ),
   ]);
   if (loaded) tables = loaded;
-  return text && loaded !== null;
+  return text && v2 && loaded !== null;
 }
 
 /** A pack's Spanish name by its English one; null when it has none, or before the tables are in. */

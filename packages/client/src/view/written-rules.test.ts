@@ -1,11 +1,13 @@
 /** The words beside a card's picture follow the scan being shown (issues #1539, #1655). */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { cardId, deckId, type Deck } from "@mc/content";
 import { currentCardsById } from "../content/pool.js";
 import { setCardArtStyle } from "../art/art-source.js";
+import { loadV2Text } from "../art/v2-text.js";
 import { deckCheckPageModel } from "./deck-check-page-model.js";
 import { cardInspectModel, writtenRulesOf } from "./inspect-model.js";
 
+beforeAll(() => loadV2Text("en"));
 afterEach(() => setCardArtStyle("original"));
 
 const spiderTracer = currentCardsById().get("01007")!;

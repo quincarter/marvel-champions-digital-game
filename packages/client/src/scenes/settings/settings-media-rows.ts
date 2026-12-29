@@ -50,16 +50,18 @@ import { PART_DOWNLOAD_KEYS, partDownloadOffer, pressPartDownload } from "../../
 import type { SettingsItemId } from "../../view/settings-sections.js";
 import type { SettingsHost, SettingsItem } from "./settings-items.js";
 
-const NAME: Record<MediaPart | "otherCards", (lang: string) => MessageKey> = {
+const NAME: Record<MediaSettingsPart["part"], (lang: string) => MessageKey> = {
   otherCards: (lang) => `media.parts.cards.${lang}.name` as MessageKey,
+  otherV2Art: (lang) => `media.parts.v2Art.${lang}.name` as MessageKey,
   cards: (lang) => `media.parts.cards.${lang}.name` as MessageKey,
   keepEnglish: () => "media.parts.cards.en.name",
   v2Art: () => "media.parts.v2Art.name",
   art: () => "media.parts.art.name",
   music: () => "media.parts.music.name",
 };
-const SUB: Record<MediaPart | "otherCards", (lang: string) => MessageKey> = {
+const SUB: Record<MediaSettingsPart["part"], (lang: string) => MessageKey> = {
   otherCards: () => "media.settings.otherSub",
+  otherV2Art: () => "media.settings.otherSub",
   cards: (lang) => `media.parts.cards.${lang}.sub` as MessageKey,
   keepEnglish: () => "media.parts.keepEnglish.sub",
   v2Art: () => "media.parts.v2Art.sub",
@@ -134,9 +136,10 @@ export function mediaRow(
           busy,
         );
     const remove = removeAction(part, busy);
-    const id = part.part === "otherCards" ? `other-${part.language}` : part.part;
-    if (download && part.part !== "otherCards") {
-      const wanted = part.part;
+    const id = part.language ? `${part.part === "otherV2Art" ? "other-v2" : "other"}-${part.language}` : part.part;
+    // Another language's pictures can only be removed.
+    const wanted = part.part === "otherCards" || part.part === "otherV2Art" ? null : part.part;
+    if (download && wanted) {
       // Download on mobile data is the player's choice to use it; on Wi-Fi it stays Wi-Fi only, so a resume on mobile data waits.
       press[`media:${id}:download`] = () => {
         startPartsDownload(store, lang, new Set([wanted]), false);
@@ -156,7 +159,7 @@ export function mediaRow(
           .remove(part.installedPacks)
           .then((removed) => {
             // Only a removal that went through is the player's record: a failed one leaves the part kept current.
-            if (removed && part.part !== "otherCards") markPartChoice(part.part, false);
+            if (removed && wanted) markPartChoice(wanted, false);
             return refetchCardsAfterRemoval(store, lang, missingBefore);
           })
           .catch(() => {})
@@ -171,8 +174,7 @@ export function mediaRow(
       state: part.state,
       downloading: part.downloading,
       download,
-      waitWifi:
-        download && metered && part.part !== "otherCards" ? { ...download, label: t("media.parts.waitWifi") } : null,
+      waitWifi: download && metered && wanted ? { ...download, label: t("media.parts.waitWifi") } : null,
       remove,
     };
   });

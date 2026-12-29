@@ -2,7 +2,7 @@
  * The V2-style scans' own wording (issue #1539): Inspect shows it while a V2 scan is on screen, in English and
  * Spanish, with the official printing under it as the text the game plays; the Official style changes nothing.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CARD_TEXT_ES } from "../content/card-text-es.js";
 import { CARDS_BY_ID } from "../content/pool.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
@@ -12,8 +12,9 @@ import { cardFaceOf } from "../scenes/inspect/card-model.js";
 import { t } from "../i18n/translate.js";
 import { allArtFor, artPathOf, setCardArtStyle } from "./art-source.js";
 import { v2PathOf } from "./v2-scans.js";
-import { v2ScanOf, v2TextOf } from "./v2-text.js";
-import { V2_TEXT } from "./v2-text-data.js";
+import { bringInV2Text, loadV2Text, resetV2TextForTest, v2ScanOf, v2TextOf } from "./v2-text.js";
+import { V2_TEXT_EN } from "./v2-text-en.js";
+import { V2_TEXT_ES } from "./v2-text-es.js";
 
 const POOL_CARDS = [...CARDS_BY_ID.values()];
 const card = (id: string) => {
@@ -23,7 +24,12 @@ const card = (id: string) => {
 };
 const armoredVest = () => cardInspectModel(card("01081"), { kind: "front" });
 
+beforeEach(async () => {
+  await Promise.all([loadV2Text("en"), loadV2Text("es")]);
+});
+
 afterEach(() => {
+  resetV2TextForTest();
   setCardArtStyle("original");
   useEnglish();
   resetCardTextForTest();
@@ -36,9 +42,10 @@ describe("the V2 text table", () => {
         .filter((path) => path !== null)
         .map((path) => /([^/]+)\.png$/.exec(path)![1]),
     );
-    expect(Object.keys(V2_TEXT).filter((stem) => !drawn.has(stem))).toEqual([]);
-    for (const text of Object.values(V2_TEXT)) {
-      for (const words of [text.en, text.es]) {
+    expect(Object.keys(V2_TEXT_EN).filter((stem) => !drawn.has(stem))).toEqual([]);
+    expect(Object.keys(V2_TEXT_ES)).toEqual(Object.keys(V2_TEXT_EN));
+    for (const table of [V2_TEXT_EN, V2_TEXT_ES]) {
+      for (const words of Object.values(table)) {
         expect(words.trim()).not.toBe("");
         expect([...words].filter((char) => char < " " && char !== "\n")).toEqual([]);
       }
@@ -60,6 +67,22 @@ describe("the V2 text table", () => {
     // Aunt May's V2 text reads the same as the original's.
     expect(v2TextOf({ key: "k", url: "/card-art/bundles/cards-v2/01006.png" })).toBeNull();
     expect(v2TextOf({ key: "k", url: "/card-art-es/bundles/cards-v2/01081.png" }, "es")).toContain("Chaleco");
+  });
+});
+
+describe("bringing the wording in", () => {
+  const vest = { key: "k", url: "/card-art/bundles/cards-v2/01081.png" };
+
+  it("loads nothing for the Official style, and the card language's words with a redraw for Version 2", async () => {
+    resetV2TextForTest();
+    const redrawn = await new Promise<string>((done) => {
+      bringInV2Text("original", "en", { announce: () => done("original") });
+      expect(v2TextOf(vest)).toBeNull();
+      bringInV2Text("v2", "es", { announce: () => done("v2") });
+    });
+    expect(redrawn).toBe("v2");
+    expect(v2TextOf(vest, "es")).toContain("Chaleco");
+    expect(v2TextOf(vest)).toBeNull();
   });
 });
 
@@ -92,6 +115,10 @@ describe("Inspect with the Card art style setting", () => {
     expect(sheet.scanText).toBeDefined();
     expect(face(sheet).rulesText).toBe(sheet.scanText);
     expect(face(sheet).printed).toBeNull();
+    // Superhuman Law Division: its errata is what the V2 scan prints, so the superseded words are nowhere to be seen.
+    const law = cardInspectModel(card("01026"), { kind: "front" });
+    expect(law.printedText).not.toBeNull();
+    expect(face(law).printed).toBeNull();
   });
 
   it("keeps the errata label for a face whose V2 wording did not change", () => {
@@ -109,6 +136,9 @@ describe("Inspect with the Card art style setting", () => {
   });
 
   it("shows the Spanish V2 wording and the Spanish original in Spanish", async () => {
+    // A Spanish player has only the Spanish words.
+    resetV2TextForTest();
+    await loadV2Text("es");
     await loadCardText("es", () => Promise.resolve(CARD_TEXT_ES));
     useSpanish();
     setCardArtStyle("v2");

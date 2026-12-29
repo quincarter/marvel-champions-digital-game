@@ -18,8 +18,8 @@ import {
 export const ALL_MEDIA_PAGE = "https://github.com/quincarter/marvel-champions-content/releases/tag/all-media";
 
 export interface MediaSettingsPart {
-  readonly part: MediaPart | "otherCards";
-  /** For `otherCards`: the card language whose pictures these are (installed, but not the language in use). */
+  readonly part: MediaPart | "otherCards" | "otherV2Art";
+  /** For `otherCards` and `otherV2Art`: the card language whose pictures these are (installed, but not the language in use). */
   readonly language?: CardLanguage;
   /** Every pack of the part. */
   readonly packs: readonly string[];
@@ -71,27 +71,33 @@ export function mediaSettingsParts(
       inUse: part === "cards",
     });
   }
-  // The cards of another language that are installed and not already listed (English beside Spanish is the "keep English"
-  // part), its version 2 style pictures with them: a row to remove them, since the language in use no longer needs them.
+  // The pictures of another language that are installed and not already listed (English beside Spanish is the "keep
+  // English" part): a row each for its cards and its version 2 style ones, to remove them, since the language in use no
+  // longer needs them.
   const listed = new Set(out.flatMap((p) => p.packs));
   for (const other of CARD_LANGUAGES) {
     if (other === lang) continue;
     const { cards, v2Art } = partSizes(packs, other);
-    const packsOf = [...cards.packs, ...v2Art.packs].filter((p) => !listed.has(p.name));
-    const installedPacks = packsOf.filter((p) => present.has(p.name)).map((p) => p.name);
-    if (installedPacks.length === 0) continue;
-    for (const name of installedPacks) listed.add(name);
-    out.push({
-      part: "otherCards",
-      language: other,
-      packs: installedPacks,
-      installedPacks,
-      bytes: packsOf.filter((p) => present.has(p.name)).reduce((sum, p) => sum + p.size, 0),
-      missingBytes: 0,
-      state: "installed",
-      downloading: packsOf.some((p) => downloading.has(p.name)),
-      inUse: false,
-    });
+    for (const [part, group] of [
+      ["otherCards", cards],
+      ["otherV2Art", v2Art],
+    ] as const) {
+      const here = group.packs.filter((p) => !listed.has(p.name) && present.has(p.name));
+      if (here.length === 0) continue;
+      const names = here.map((p) => p.name);
+      for (const name of names) listed.add(name);
+      out.push({
+        part,
+        language: other,
+        packs: names,
+        installedPacks: names,
+        bytes: here.reduce((sum, p) => sum + p.size, 0),
+        missingBytes: 0,
+        state: "installed",
+        downloading: names.some((name) => downloading.has(name)),
+        inUse: false,
+      });
+    }
   }
   return out;
 }

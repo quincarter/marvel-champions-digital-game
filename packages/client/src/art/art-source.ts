@@ -643,16 +643,15 @@ export function artPathOf(art: ArtSource): string {
 }
 
 /**
- * Every picture this card can ever ask for, across all of its printed faces —
+ * Every picture this card asks for with the settings as they are, across all of its printed faces —
  * both faces of an identity, every stage of every side of a villain, the A and
  * B side of every main scheme stage, a flip side, and the plain front (which a
  * list or Inspect may ask of any card).
  *
  * It asks `artFor` rather than reading the refs itself, so it is by
- * construction the same answer the table gets. The build uses it to decide
- * which scans go into `dist/` (`vite-card-art.ts`); deduplicated by texture key.
+ * construction the same answer the table gets; deduplicated by texture key.
  */
-export function allArtFor(card: AnyCard): readonly ArtSource[] {
+export function facesArtFor(card: AnyCard): readonly ArtSource[] {
   const faces: CardFace[] = [{ kind: "front" }];
   if (card.type === "hero_identity") {
     faces.push({ kind: "hero" }, { kind: "alterEgo" });
@@ -678,6 +677,25 @@ export function allArtFor(card: AnyCard): readonly ArtSource[] {
     const art = artFor(card, face);
     if (art) byKey.set(art.key, art);
   }
+  // A separated identity's other sides (SP//dr Suit's support side, the SP//dr pilot upgrade) are cards in play the pool
+  // never lists: the engine makes them from these fields, so without this no build carries their scans (issue #599).
+  if (card.type === "hero_identity" && card.separatedIdentity) {
+    const { heroCardOtherSide, alterEgoCardOtherSide } = card.separatedIdentity;
+    for (const side of [heroCardOtherSide, alterEgoCardOtherSide]) {
+      if (!side.image) continue;
+      const art = promoOrFace(side.image as string);
+      byKey.set(art.key, art);
+    }
+  }
+  return [...byKey.values()];
+}
+
+/**
+ * Every picture a setting or a game can put on `card`: its faces' scans with their Balanced and V2-style versions. What
+ * the build has to carry (`art/bundled-art.ts`, which decides the scans in `dist/`); a screen loads what is shown now (`facesArtFor`).
+ */
+export function allArtFor(card: AnyCard): readonly ArtSource[] {
+  const byKey = new Map(facesArtFor(card).map((art) => [art.key, art]));
   // The Balanced versions of this card's scans, which the build carries so a Balanced game can show them.
   for (const art of [...byKey.values()]) {
     const stem = /([^/]+?)(\.\w+)?$/.exec(artPathOf(art))?.[1] ?? "";
@@ -688,23 +706,12 @@ export function allArtFor(card: AnyCard): readonly ArtSource[] {
       byKey.set(balanced.key, balanced);
     }
   }
-  // The V2-style versions of this card's scans, which the build carries so the Card art style setting can show them;
-  // the installed app lists only the downloaded ones.
+  // The V2-style versions of this card's scans, which the build carries so the Card art style setting can show them.
   for (const art of [...byKey.values()]) {
     const v2 = v2PathOf(artPathOf(art));
-    if (v2 === null || !v2ScanHere(v2)) continue;
+    if (v2 === null) continue;
     const versioned = faceSource(v2);
     byKey.set(versioned.key, versioned);
-  }
-  // A separated identity's other sides (SP//dr Suit's support side, the SP//dr pilot upgrade) are cards in play the pool
-  // never lists: the engine makes them from these fields, so without this no build carries their scans (issue #599).
-  if (card.type === "hero_identity" && card.separatedIdentity) {
-    const { heroCardOtherSide, alterEgoCardOtherSide } = card.separatedIdentity;
-    for (const side of [heroCardOtherSide, alterEgoCardOtherSide]) {
-      if (!side.image) continue;
-      const art = promoOrFace(side.image as string);
-      byKey.set(art.key, art);
-    }
   }
   return [...byKey.values()];
 }
