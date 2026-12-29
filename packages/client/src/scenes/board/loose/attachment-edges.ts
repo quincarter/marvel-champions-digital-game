@@ -19,7 +19,7 @@ import {
   type CharacterPanel,
 } from "../../../view/board-model.js";
 import type { Rect } from "../../../view/layout.js";
-import { drawMoreBox, makeAttachedTap, openTucked, urgentFirst } from "../character-panel.js";
+import { drawMoreBox, hasPicture, makeAttachedTap, openTucked, urgentFirst } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { dimAlpha, edgeState } from "../selection.js";
 
@@ -97,10 +97,11 @@ function drawEdge(
     footTop = tucked.y - 2;
   }
 
-  // The words run up the strip, on an ink band so they read over any art.
+  // The words run up the strip, on an ink band so they read over any art. With no picture nothing else names the card.
+  const named = ctx.cardLabels || !hasPicture(ctx, attachment);
   const words = [
     usable ? "▶" : null,
-    [owed ? t("attached.owed") : null, ctx.cardLabels ? attachmentChipText(attachment) : attachmentLiveText(attachment)]
+    [owed ? t("attached.owed") : null, named ? attachmentChipText(attachment) : attachmentLiveText(attachment)]
       .filter(Boolean)
       .join(" · "),
     attachment.tuckedCount > 0 ? tuckedLine(attachment, false) : null,

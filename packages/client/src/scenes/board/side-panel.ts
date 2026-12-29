@@ -255,7 +255,8 @@ export function drawSide(
   const pileFoot = options.dealt?.length ? pile.rect.y + pile.rect.height : 0;
   // Over a low side the notes reach the corner where the first player token lies; its few statuses stand beside it.
   const tokenFoot = low && !crowded ? rect.y + tokenRoom : 0;
-  const tagFoot = tag ? tag.y + tag.height : rect.y + (formInStack ? tokenRoom : 0);
+  // With no tag in the corner the notes may rise to it, but not under the token.
+  const tagFoot = tag ? tag.y + tag.height : rect.y + (formInStack || (!low && tagWords === "") ? tokenRoom : 0);
   ctx.frame.sideTagFeet.set(id, tagFoot);
   const ceiling = Math.max(tagFoot + (options.keepPicture ?? 0), pileFoot, tokenFoot) + 4;
 

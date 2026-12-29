@@ -108,6 +108,7 @@ describe("removalCostOf (#767)", () => {
       ...chip,
       exhausted: true,
       dormant: true,
+      ownedBy: "Hercules",
       tuckedNote: "1 card under it",
       counters: [
         { name: "charm", count: 2 },
@@ -115,7 +116,7 @@ describe("removalCostOf (#767)", () => {
       ],
       counterGoals: { charm: 5 },
     };
-    expect(attachmentLiveText(busy)).toBe("2/5 charm · 3 ammo · 1 card under it · exhausted · inactive");
+    expect(attachmentLiveText(busy)).toBe("2/5 charm · 3 ammo · Hercules · 1 card under it · exhausted · inactive");
   });
 
   test("Psychic Inertia: a removal with a prerequisite (attacked and thwarted this phase) reads see card, never free", async () => {

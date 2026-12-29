@@ -4,7 +4,6 @@
  */
 
 import { t, tPlural } from "../../../../i18n/translate.js";
-import { appSession } from "../../../../session.js";
 import { surface, typeRole } from "../../../../tokens.js";
 import { ownDecksPlace } from "../../../../view/own-decks.js";
 import type { BoardModel, CharacterPanel } from "../../../../view/board-model.js";
@@ -182,7 +181,6 @@ function drawOwnDecks(ctx: BoardDrawContext, whole: Rect, model: BoardModel, apa
 }
 
 function drawEmpty(ctx: BoardDrawContext, room: Rect): void {
-  const theirs = appSession().store.state.peekSeat !== null;
-  if (theirs || room.width < 80 || room.height < typeRole.body.size) return;
+  if (room.width < 80 || room.height < typeRole.body.size) return;
   drawPlayAreaHint(ctx, room, surface.paper.hex);
 }

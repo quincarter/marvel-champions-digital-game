@@ -4,6 +4,7 @@
  */
 import { t } from "../../i18n/translate.js";
 import { ink, typeRole } from "../../tokens.js";
+import { appSession } from "../../session.js";
 import { onTap } from "../../ui/tap.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitWrapped } from "../../ui/widgets.js";
@@ -20,7 +21,8 @@ const CROSS_FROM = 120;
 
 /** `colour`: the ink that reads on this table's ground. */
 export function drawPlayAreaHint(ctx: BoardDrawContext, room: Rect, colour: number): void {
-  if (!ctx.playAreaHint) return;
+  // Not on the side of a teammate you are looking at: you play nothing there.
+  if (!ctx.playAreaHint || appSession().store.state.peekSeat !== null) return;
   const { scene, hidePlayAreaHint: hide } = ctx;
   const middle = room.y + room.height / 2;
   const cross = hide && room.width >= CROSS_FROM ? CROSS + GAP : 0;

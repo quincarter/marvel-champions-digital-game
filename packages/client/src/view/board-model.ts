@@ -497,10 +497,10 @@ export function attachmentChipText(chip: AttachmentChip, owed = "", iconCost = f
 
 /**
  * What a chip still says with the Labels on cards setting off: what changes in play. The card's own name and how to
- * remove it are printed on it.
+ * remove it are printed on it; whose card it is is not.
  */
 export function attachmentLiveText(chip: AttachmentChip): string {
-  return attachmentChipText({ ...chip, name: "", ownedBy: null, removalCost: null });
+  return attachmentChipText({ ...chip, name: "", removalCost: null });
 }
 
 /**
