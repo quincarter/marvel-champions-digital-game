@@ -4050,6 +4050,7 @@ export class BoardScene extends Phaser.Scene {
       logRect: this.#logTickerRect,
       talk: layout.talk ?? null,
       barRect: rowAsked ? null : tipStrip,
+      sides: layout.sides ?? null,
       // The bars, the tabs, and a warning or a returning card just drawn: each may come with a line.
       keepClear: [
         zones.chrome,

@@ -43,6 +43,7 @@ vi.mock("../../ui/story-bubble.js", () => ({
   drawStoryBubble: mocks.bubble,
   drawFaceBubble: mocks.face,
 }));
+vi.mock("../../ui/story-talk.js", () => ({ drawPhoneTalk: mocks.strip, TALK_HEIGHT: 48 }));
 vi.mock("../../view/battle-story-model.js", () => ({
   storyLogOf: () => ({}),
   storyUnread: () => true,
