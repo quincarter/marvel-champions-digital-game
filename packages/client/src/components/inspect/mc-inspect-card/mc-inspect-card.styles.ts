@@ -96,6 +96,16 @@ export const McInspectCardStyles = [
       background: var(--mc-fill-parchment);
       border-bottom: 4px solid var(--mc-line-ink);
     }
+    /* A scheme's landscape scan keeps its own shape (#1148); its words take the height it leaves. */
+    :host([landscape]) .art {
+      flex: none;
+      min-height: 0;
+      aspect-ratio: 1 / var(--art-aspect);
+    }
+    :host([landscape]) .text {
+      flex: 1 1 auto;
+      max-height: none;
+    }
     .art mc-picture-tile {
       position: absolute;
       inset: 10px;

@@ -81,8 +81,8 @@ test("a phone swipes through the hand in the card view, and the swipe presses no
 }, info) => {
   test.skip(info.project.name !== "phone", "a finger on a phone");
   test.setTimeout(240_000);
-  // The smallest phone, where the card's words run past the sheet and its body scrolls.
-  await page.setViewportSize({ width: 375, height: 667 });
+  // A short phone, where the card's words run past the sheet and its body scrolls.
+  await page.setViewportSize({ width: 375, height: 520 });
   await startSlingshot(page);
 
   const trail = (): Promise<number> =>

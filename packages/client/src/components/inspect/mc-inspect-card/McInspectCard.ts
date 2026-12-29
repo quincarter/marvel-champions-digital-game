@@ -44,6 +44,7 @@ export class McInspectCard extends LitElement {
   override willUpdate(): void {
     if (this.card) {
       this.style.setProperty("--art-aspect", String(this.card.artAspect));
+      this.toggleAttribute("landscape", this.card.artAspect < 1);
       this.style.setProperty("--card-body", this.card.largeText ? "17px" : "14px");
     }
   }
