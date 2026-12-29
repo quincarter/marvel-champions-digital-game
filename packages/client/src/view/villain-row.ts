@@ -33,7 +33,7 @@ export interface VillainRowContent {
 /** The narrowest a minion's whole card is read at a glance. */
 export const MINION_READ = 96;
 /** A card attached to a minion or the villain, fanned beside it. */
-export const ATTACHED_READ = 76;
+export const ATTACHED_READ = 72;
 /** The least width of a side scheme shown as a card, at rest and fanned out. */
 export const SCHEME_CARD_READ = 130;
 export const SCHEME_OPEN_READ = 200;

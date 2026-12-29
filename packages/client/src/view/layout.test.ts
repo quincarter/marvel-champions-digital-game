@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { hit } from "../tokens.js";
 import { REVIEW_HANDLE_WIDTH, reviewHandleRect } from "./villain-review.js";
+import { holdTableDensity } from "./table-density.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import {
   BADGE_MAX,
@@ -935,6 +936,21 @@ describe("printedStatSlots (issue #935)", () => {
 });
 
 describe("isShortTable", () => {
+  it.each([
+    ["a tablet's page in a browser", 1130, 585, true],
+    ["a tablet on its side", 1180, 820, true],
+    ["a desktop", 1440, 900, true],
+    ["a tablet held upright", 820, 1180, false],
+    ["a phone held sideways", 860, 360, false],
+    ["a phone", 412, 924, false],
+  ])("only the Tablet density asks for a tablet's look on %s", (_name, width, height, changes) => {
+    expect(isShortTable({ width, height })).toBe(false);
+    holdTableDensity("tablet");
+    const tablet = isShortTable({ width, height });
+    holdTableDensity("desktop");
+    expect(tablet).toBe(changes);
+  });
+
   it.each([
     ["a 1080p TV in couch mode at 200%", 960, 540, true],
     ["one at a saved 300%", 889, 500, true],

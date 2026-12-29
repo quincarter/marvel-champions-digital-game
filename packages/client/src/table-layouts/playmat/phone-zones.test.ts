@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { formFactorFor, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
 import { isPlayed, LAYOUT_CASES } from "../layout-cases.js";
+import { holdTableDensity } from "../../view/table-density.js";
 import { transportLayout } from "../../view/replay-transport-model.js";
 import type { PlaceInput } from "../table-layout.js";
 import { playPlaces } from "../../view/tile-rows.js";
@@ -20,7 +21,14 @@ const PHONES: readonly (readonly [string, number, number])[] = [
   ["iPhone Pro Max sideways", 956, 440],
   ["a TV in couch mode at 200%", 960, 540],
   ["a TV in couch mode at a saved 300%", 889, 500],
+  ["a tablet at the Tablet density", 1180, 820],
+  ["an older tablet at it", 1024, 768],
+  ["a desktop at it", 1440, 900],
 ];
+
+/** Only the larger screens above are moved by it: the rest have the pictures anyway. */
+beforeEach(() => holdTableDensity("tablet"));
+afterEach(() => holdTableDensity("desktop"));
 
 function inputFor(width: number, height: number, { activeTab: _tab, ...options }: LayoutOptions): PlaceInput {
   const viewport: Rect = { x: 0, y: 0, width, height };

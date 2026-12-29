@@ -16,6 +16,7 @@ describe("settingsSectionsOf", () => {
       ...guideRowIds,
       "card-size",
       "table-layout",
+      "table-density",
       "play-area-order",
       "hand-order",
       "scheme-fan-background",
