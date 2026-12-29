@@ -317,9 +317,18 @@ describe("settingsRowInfoOf", () => {
       settingsRowInfoOf(settings).flatMap((row) =>
         row.id === "play-area-hint" || row.id === "card-labels" ? [[row.id, row.on]] : [],
       );
-    expect(on(BASE)).toEqual([["play-area-hint", true], ["card-labels", true]]);
-    expect(on(nextSettingsAfterToggle(BASE, "play-area-hint", 1))).toEqual([["play-area-hint", false], ["card-labels", true]]);
-    expect(on(nextSettingsAfterToggle(BASE, "card-labels", 1))).toEqual([["play-area-hint", true], ["card-labels", false]]);
+    expect(on(BASE)).toEqual([
+      ["play-area-hint", true],
+      ["card-labels", true],
+    ]);
+    expect(on(nextSettingsAfterToggle(BASE, "play-area-hint", 1))).toEqual([
+      ["play-area-hint", false],
+      ["card-labels", true],
+    ]);
+    expect(on(nextSettingsAfterToggle(BASE, "card-labels", 1))).toEqual([
+      ["play-area-hint", true],
+      ["card-labels", false],
+    ]);
   });
 
   test("Stack schemes is off by default and toggles on its own", () => {
