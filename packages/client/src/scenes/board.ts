@@ -912,6 +912,8 @@ export class BoardScene extends Phaser.Scene {
   #pull: HandDragLayer | null = null;
   /** Over a pulled card's own picture in a flat hand, which has no container of its own to dim. */
   #pullShade: Phaser.GameObjects.Graphics | null = null;
+  /** Gives a dropped card its place in the hand back, in the frame that has it where it was dropped. */
+  #undoFlyFrom: (() => void) | null = null;
   /** The cards a press answers an open question on, as drawn (`#makeTapTarget`). */
   readonly #pressAnswers = new Set<InstanceId>();
   /** The cards pointed at that say something in the box: the legal targets and the barred cards. */
@@ -7039,6 +7041,7 @@ export class BoardScene extends Phaser.Scene {
     if (!start) return;
     this.#tableDrag.up(pointer.id);
     this.#controller.dropQueuedPress();
+    this.#undoFlyFrom?.();
     pull.begin(start, pointer);
     if (this.#tip?.displayed) this.#draw();
   }
@@ -7063,31 +7066,33 @@ export class BoardScene extends Phaser.Scene {
     if (cancelled) return pull.cancel();
     const drop = pull.drop();
     if (!drop) return;
-    const putBack = this.#flyFromDrop();
+    this.#flyFromDrop();
     const played = this.#controller.commitPull(drop.source, drop.target);
     // It asks something first (its price, most often): the card glides back to the hand meanwhile.
     if (this.#controller.selection.kind !== "idle") {
-      putBack();
+      this.#undoFlyFrom?.();
       pull.goBack();
     }
     await played;
     // Refused after all.
     if (this.#handSlot(drop.source) && pull.dropped?.source === drop.source) {
-      putBack();
+      this.#undoFlyFrom?.();
       pull.goBack();
     }
   }
 
-  /** What plays at once goes on from where it was let go, not from the hand. Returns what undoes that. */
-  #flyFromDrop(): () => void {
+  /** What plays at once goes on from where it was let go, not from the hand, in the frame drawn now. */
+  #flyFromDrop(): void {
+    this.#undoFlyFrom = null;
     const dropped = this.#pull?.dropped;
-    if (!dropped) return () => {};
+    if (!dropped) return;
     const { source, at } = dropped;
     const { hitRects, handTurns } = this.#frame;
     const [hit, turn] = [hitRects.get(source), handTurns.get(source)];
     hitRects.set(source, at);
     if (turn) handTurns.set(source, { ...turn, rect: at, angle: 0 });
-    return () => {
+    this.#undoFlyFrom = () => {
+      this.#undoFlyFrom = null;
       if (hit) hitRects.set(source, hit);
       if (turn) handTurns.set(source, turn);
     };

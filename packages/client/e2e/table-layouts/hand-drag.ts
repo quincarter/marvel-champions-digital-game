@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { activeScenes, focusRect, settle, trackPageErrors, waitFor } from "../helpers.js";
-import { gameFacts, openApp } from "../wave6-helpers-b.js";
+import { gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
 import { keepLayoutIn, pickBehind } from "./layout-helpers.js";
 import { countBuilds, pointer, type At } from "./scroll-press.js";
 
@@ -29,6 +29,7 @@ interface Hook {
   handDrag(): Pull | null;
   paymentView(): Payment | null;
   selectionKind(): string;
+  hitRect(id: string): Rect | null;
 }
 
 type Size = { readonly width: number; readonly height: number };
@@ -162,6 +163,12 @@ export async function pullsATurn(page: Page, layout: string, size: Size, touch: 
   await press.up();
   await waitFor(() => paymentOf(page), "the payment");
   await settle(page);
+  // The card is back in the hand, not where it was let go.
+  const back = await page.evaluate(
+    (id) => (window as unknown as { __mcBoardDebug: Hook }).__mcBoardDebug.hitRect(id),
+    ids[MOCKINGBIRD]!,
+  );
+  expect(back!.y + back!.height / 2).toBeGreaterThan(size.height * 0.5);
   await page.keyboard.press("Escape");
   await waitFor(async () => ((await selectionOf(page)) === "idle" ? true : null), "the payment to close");
   await settle(page);
