@@ -20,8 +20,8 @@ const WIDTH = { least: 38, most: 72 } as const;
 /** The least of one under an open group, where the cards beside it are short of width too. */
 const CRAMPED = { width: 22, height: 28 } as const;
 const TALLEST = 112;
-/** What the cards of a group keep of a row they share with the tiles: one card's tile, or a few. */
-const KEPT = { one: 56, more: 90 } as const;
+/** What a group keeps of a row it shares with the tiles: one card's tile, a few, or its name and Sort in the first row. */
+const KEPT = { one: 56, more: 90, first: 120 } as const;
 /** What the groups keep of a row whose left end the tiles take. */
 const GROUPS_LEAST = 113;
 /** A row of tiles of their own, in a column whose groups have no row to share: more of it where nothing is in play. */
@@ -101,12 +101,18 @@ export function ownTiles<Group extends string>(input: OwnTilesInput<Group>): Own
       const host = lie.places.find((place) => place.group === group);
       if (!host) continue;
       const held = groups.find((each) => each.group === group)!.count;
-      const keep = held === 1 ? KEPT.one : KEPT.more;
+      // In a low place the groups lie side by side, each too narrow to share its own part.
+      if (host.rect.width < rest.width) continue;
+      const first = host.rect.y === lie.places[0]!.rect.y;
+      const keep = first ? KEPT.first : held === 1 ? KEPT.one : KEPT.more;
       const laid = fromLeft(host.rect, count, keep, heading);
       if (!laid) continue;
-      // Many cards need the width: the row is not shared where that leaves them specks.
-      const small = (rect: Rect): boolean => closedPlayLie({ rect }, held, group === ally).mode === "small";
-      if (small(laid.rest) && !small(host.rect)) continue;
+      // Many cards need the width: the row is not shared where that hides a card or leaves them specks.
+      const seen = (rect: Rect): number => {
+        const { mode } = closedPlayLie({ rect }, held, group === ally);
+        return mode === "small" ? 0 : mode === "whole" || mode === "tiles" ? 2 : 1;
+      };
+      if (seen(laid.rest) < seen(host.rect)) continue;
       const places = lie.places.map((place) => (place === host ? { ...place, rect: laid.rest } : place));
       return { ...lie, places, tiles: laid.tiles, whole: lie.places, room: laid.rest };
     }

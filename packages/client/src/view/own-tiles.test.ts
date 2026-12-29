@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { closedPlayLie } from "./card-group.js";
 import { rectsOverlap, type Rect } from "./layout.js";
 import { ownTiles, type OwnTilesInput } from "./own-tiles.js";
 
@@ -50,6 +51,47 @@ describe("ownTiles", () => {
       expect(tile.x + tile.width).toBeLessThan(support.x);
     }
     expect(support.width).toBeGreaterThanOrEqual(56);
+  });
+
+  it("hides no card and leaves the first heading its name and Sort, whatever a phone's column holds", () => {
+    const seen = { shared: 0, own: 0 };
+    const rank = { small: 0, stack: 1, whole: 2, tiles: 2 } as Record<string, number>;
+    for (const [width, height] of [
+      [194, 343],
+      [176, 198],
+      [343, 92],
+    ] as const)
+      for (const tiles of [1, 2])
+        for (let ally = 0; ally <= 4; ally++)
+          for (let upgrade = 0; upgrade <= 7; upgrade++)
+            for (let support = 0; support <= 3; support++) {
+              const counts = { ally, upgrade, support };
+              const groups = (["ally", "upgrade", "support"] as const)
+                .filter((group) => counts[group] > 0)
+                .map((group) => ({ group, count: counts[group] }));
+              const column = { x: 0, y: 0, width, height };
+              const laid = ownTiles(
+                input({ allies: column, rest: column, apart: true, groups, tiles, folded: tiles }),
+              )!;
+              for (const tile of laid.tiles) {
+                expect(inside(tile, column)).toBe(true);
+                for (const { rect } of laid.places) expect(rectsOverlap(tile, rect)).toBe(false);
+              }
+              const host = laid.places.find((place, index) => place.rect !== laid.whole[index]?.rect);
+              if (!host) {
+                seen.own += 1;
+                continue;
+              }
+              seen.shared += 1;
+              const before = laid.whole.find(({ group }) => group === host.group)!;
+              const mode = ({ rect }: { rect: Rect }): number =>
+                rank[closedPlayLie({ rect }, counts[host.group], host.group === "ally").mode] ?? 1;
+              expect(before.rect.width).toBe(width);
+              expect(mode(host)).toBeGreaterThanOrEqual(mode(before));
+              if (host.rect.y === laid.whole[0]!.rect.y) expect(host.rect.width).toBeGreaterThanOrEqual(120);
+            }
+    expect(seen.shared).toBeGreaterThan(0);
+    expect(seen.own).toBeGreaterThan(0);
   });
 
   it("folds a set of forms onto one tile before the allies' health is lost", () => {
