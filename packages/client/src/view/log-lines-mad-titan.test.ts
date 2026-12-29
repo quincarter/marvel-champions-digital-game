@@ -10,6 +10,7 @@ import { inLanguage } from "../i18n/translate.js";
 import { SessionStore } from "../store/session-store.js";
 import { appendEvents, emptyLog } from "./log-lines.js";
 import { shownLine } from "./log-words.js";
+import { tableLogOf, type LogRow } from "./table-log.js";
 
 const gameAt = async (scenarioId: string): Promise<GameState> => {
   const store = new SessionStore(new LocalEngineHost());
@@ -26,6 +27,9 @@ const lines = (events: readonly GameEvent[], state: GameState, me: PlayerId): st
   appendEvents(emptyLog(), events, state, me, POOL_DEPS)
     .lines.map(shownLine)
     .map((line) => line.text);
+/** The same on the new tables' log, the newest first. */
+const rows = (events: readonly GameEvent[], state: GameState, me: PlayerId): readonly LogRow[] =>
+  tableLogOf(appendEvents(emptyLog(), events, state, me, POOL_DEPS)).flatMap((group) => group.rows);
 const idOf = (state: GameState, cardId: string): InstanceId =>
   (Object.keys(state.instances) as InstanceId[]).find((id) => state.instances[id]!.cardId === cardId)!;
 
@@ -51,6 +55,7 @@ describe("Thanos", () => {
       "Mind Stone enters play. Infinity Gauntlet uses it after its villain activates.",
     ]);
     const spanish = inLanguage("es", () => lines([stoneEnters()], state, me));
+    expect(rows([stoneEnters()], state, me)).toMatchObject([{ picture: { cardId: "21130" }, kinds: ["cards"] }]);
     expect(spanish).toHaveLength(1);
     expect(spanish[0]).toMatch(/entra en juego\. .+ la usará después de que se active su villano\.$/);
   });
@@ -63,6 +68,9 @@ describe("Thanos", () => {
       askedBy: { playerId: me, sourceInstanceId: idOf(state, "21116") },
     });
     expect(lines([chose("Spend none", 0)], state, me)).toEqual(["Sanctuary: you chose “Spend none”."]);
+    expect(rows([chose("Spend none", 0)], state, me)).toMatchObject([
+      { text: "Sanctuary: you chose “Spend none”", picture: { cardId: "21116" }, kinds: ["cards"] },
+    ]);
     expect(lines([chose("Spend 2 [physical]", 2)], state, me)[0]).toMatch(/^Sanctuary: you chose “Spend 2 .+”\.$/);
   });
 
@@ -99,6 +107,12 @@ describe("Tower Defense", () => {
     const two = lines([hit(first), hit(first)], downed(first), me);
     expect(two.filter((line) => held.test(line))).toHaveLength(1);
     expect(two.at(-1)).toMatch(held);
+    const shown = rows([hit(first), hit(first)], downed(first), me);
+    expect(shown.map((row) => row.amount?.text)).toEqual(["-2", "-2"]);
+    expect(shown.map((row) => /[^.]\. .+ has no hit points left, but can't be defeated yet$/.test(row.text))).toEqual([
+      true,
+      false,
+    ]);
     // The last hit points lost to a hero's Retaliate, while the villain attacks.
     const retaliate: GameEvent = {
       type: "damageDealt",

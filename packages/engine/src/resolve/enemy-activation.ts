@@ -32,7 +32,7 @@ import {
   updateFrame,
   updateInstance,
 } from "../ctx.js";
-import { activationVarsOf, plannedAttackDamage } from "../defend-preview.js";
+import { activationVarsOf, activationStatParts, plannedAttackDamage } from "../defend-preview.js";
 import { currentEnemyAttackFrame, defenderBarFor, defendingCharacterOf, defenseClaimOf } from "../defense-claim.js";
 import { drawEncounterCard } from "../effects.js";
 import { type FrameId, type InstanceId, instanceId as asInstanceId, type PlayerId } from "../ids.js";
@@ -2093,6 +2093,7 @@ export function executeEnemyAttackFrame(ctx: Ctx, frame: Frame<"enemyAttack">): 
       // for this attack" and the boost icons counted included, before any defense (RRG 1.8 "Attack (Enemy Activation)"
       // step 4, p. 9). The attack event's result `totalAtk`; `damage` is what the attack then dealt.
       const totalAtk = planned.totalAtk;
+      const atkParts = activationStatParts(ctx.state, ctx.deps, frame, "atk", planned.baseAtk);
       addFrameVars(ctx, frame.eventFrameId, { [TOTAL_ATK_RESULT]: totalAtk });
       // "Your DEF for that attack" and "after you exactly defend an attack" (`DEFENDER_DEF_RESULT`,
       // `EXACTLY_DEFENDED_RESULT`): a hero's basic defense only, the defense whose DEF this step subtracts.
@@ -2127,6 +2128,7 @@ export function executeEnemyAttackFrame(ctx: Ctx, frame: Frame<"enemyAttack">): 
           damageDealt: 0,
           removesThreatFrom: schemeInstanceId,
           threatInstead: planned.damage,
+          ...(atkParts ? { atkParts } : {}),
         });
         const thwartingPlayer = thwarterInstanceId ? controllerOf(ctx.state, thwarterInstanceId) : null;
         // No damage is dealt, in whatever form step 5 would have dealt it (to the target, redirected, indirect or
@@ -2186,6 +2188,7 @@ export function executeEnemyAttackFrame(ctx: Ctx, frame: Frame<"enemyAttack">): 
         defenseReduction: planned.defenseReduction,
         damageDealt: planned.damage,
         ...(damageTo ? { damageTo } : {}),
+        ...(atkParts ? { atkParts } : {}),
       });
       // "The attack gains piercing/ranged" (Crossfire's boost, Crossfire's Rifle): a `modifyAttack` grant made during
       // this activation, folded in with the enemy's own keywords once and stamped on the events below.
@@ -2401,6 +2404,7 @@ export function executeEnemySchemeFrame(ctx: Ctx, frame: Frame<"enemyScheme">): 
       const removes = (vars.removesThreat ?? 0) > 0;
       const divert = removes ? null : schemeDivertOf(ctx, frame.eventFrameId, schemeInstanceId);
       const diverted = divert ? Math.min(divert.amount, amount) : 0;
+      const schParts = activationStatParts(ctx.state, ctx.deps, frame, "sch", sch);
       // The mirror of `attackResolved`: every term of the total separately, so nothing downstream has to re-derive it.
       emit(ctx, {
         type: "schemeResolved",
@@ -2410,6 +2414,7 @@ export function executeEnemySchemeFrame(ctx: Ctx, frame: Frame<"enemyScheme">): 
         boostIcons: frame.boostIcons,
         threatBonus,
         threatPlaced: removes ? 0 : amount - diverted,
+        ...(schParts ? { schParts } : {}),
         ...(removes ? { removesThreat: true as const } : {}),
         ...(divert && diverted > 0 ? { diverted: { toInstanceId: divert.toInstanceId, amount: diverted } } : {}),
       });

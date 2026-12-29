@@ -258,19 +258,22 @@ export function decisionAfterLogShut(at: {
  * are still reached. "sheet" also stands for the fallback when the log has nothing to mark, step to or open: the press
  * goes on to the banner.
  */
-export type PeekLogPress = "markCue" | "stepCue" | "openCue" | "inspectCue" | "sheet";
+export type PeekLogPress = "markCue" | "stepCue" | "stepRow" | "openCue" | "inspectCue" | "sheet";
 
 export function peekLogPress(at: {
   readonly peeking: boolean;
   readonly logOpen: boolean;
   readonly bannerFocused: boolean;
   readonly marked: boolean;
+  /** The log is the new tables', whose rows up and down step between. */
+  readonly rows: boolean;
   readonly intent: string;
 }): PeekLogPress {
   if (!at.peeking || !at.logOpen) return "sheet";
   if (at.intent === "inspect") return "inspectCue";
   if (at.bannerFocused) return "sheet";
   if (at.intent === "left" || at.intent === "right") return at.marked ? "stepCue" : "markCue";
+  if (at.rows && (at.intent === "up" || at.intent === "down")) return at.marked ? "stepRow" : "markCue";
   if (at.intent === "activate") return "openCue";
   return "sheet";
 }

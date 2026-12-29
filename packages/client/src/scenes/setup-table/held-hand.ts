@@ -64,7 +64,7 @@ export interface HandLift {
   readonly decline: { readonly label: string; readonly onClick: () => void } | null;
   /** Taking the question back (Nevermind); null where there is no way back. */
   readonly back: { readonly label: string; readonly onClick: () => void } | null;
-  /** PEEK AT TABLE, where the row covers the table and there is no key for it; null elsewhere. */
+  /** PEEK AT TABLE, where the row covers the table; null for a hand held with the table in sight. */
   readonly peek: { readonly label: string; readonly onClick: () => void } | null;
   /** Where the answers were drawn, for the keys and the pad. A button that cannot be pressed is left out. */
   readonly placed: (rects: { confirm: Rect | null; decline: Rect | null }) => void;
