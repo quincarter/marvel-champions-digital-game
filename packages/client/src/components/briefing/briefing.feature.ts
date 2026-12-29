@@ -28,6 +28,7 @@ export const BRIEFING_FEATURE = defineFeature<BriefingDetail>(BRIEFING_EVENT, {
   inspect: {
     cardId: ["string"],
     name: ["string"],
+    face: ["object", "undefined"],
     choice: ["object", "undefined"],
   },
 });

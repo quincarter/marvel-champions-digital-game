@@ -3,7 +3,7 @@
  * Every one goes through the screen leases (`dom/picture-leases.ts`), so a custom pack picture stays held while it is mounted.
  */
 import type { PictureFocus, PictureSource } from "@mc/ui";
-import { artFor, type ArtSource } from "../../../art/art-source.js";
+import { artFor, type ArtSource, type CardFace } from "../../../art/art-source.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
 import { heroPictureOf } from "../../../dom/hero-picture.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
@@ -15,9 +15,14 @@ export function coverOf(focus: { readonly x?: number; readonly y?: number } | un
   return focus?.y !== undefined ? { x: focus.x ?? 0.5, y: focus.y, centered: true } : { x: focus?.x ?? 0.5, y: FACE.y };
 }
 
-/** A card scan (the front), `missing` in its place while it loads or when there is none. */
-export function cardPicture(leases: PictureLeases, cardId: string, missing: string): PictureSource {
-  const held = leases.image(artFor(campaignCardsById().get(cardId), { kind: "front" }));
+/** A card scan (the front unless said), `missing` in its place while it loads or when there is none. */
+export function cardPicture(
+  leases: PictureLeases,
+  cardId: string,
+  missing: string,
+  face: CardFace = { kind: "front" },
+): PictureSource {
+  const held = leases.image(artFor(campaignCardsById().get(cardId), face));
   return { src: held.src, missing, ...(held.retry !== undefined ? { retry: held.retry } : {}) };
 }
 

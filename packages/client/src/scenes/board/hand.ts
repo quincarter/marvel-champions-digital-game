@@ -537,20 +537,22 @@ function drawHandZone(
             : (rectAt: Rect) => {
                 // Opaque under a dimmed card, or the card it laps shows through it.
                 fillCardShape(scene.add.graphics().fillStyle(surface.ink.hex, 1), rectAt);
-                drawHandCard(
-                  ctx,
-                  rectAt,
-                  card,
-                  payment,
-                  discard,
-                  clip,
-                  {
-                    seen: seenOf(index),
-                    foot: docked ? handFoot : bottom,
-                    // The row's last card shows whole only once it is scrolled in: until then its tag has its left side.
-                    tagStrip: hand.canScroll ? PACKED_STRIP : seenOf(index),
-                  },
-                  boxUp,
+                setBack(ctx, card.instanceId, () =>
+                  drawHandCard(
+                    ctx,
+                    rectAt,
+                    card,
+                    payment,
+                    discard,
+                    clip,
+                    {
+                      seen: seenOf(index),
+                      foot: docked ? handFoot : bottom,
+                      // The row's last card shows whole only once it is scrolled in: until then its tag has its left side.
+                      tagStrip: hand.canScroll ? PACKED_STRIP : seenOf(index),
+                    },
+                    boxUp,
+                  ),
                 );
               },
         };
@@ -592,15 +594,17 @@ function drawHandZone(
     const slot = slots[index];
     // A card still flying in from the deck leaves its slot empty; its ghost fills it (`BoardMotion#isArriving`).
     if (slot && !ctx.motion.isArriving(card.instanceId))
-      drawHandCard(
-        ctx,
-        { ...slot, x: (places.get(card.instanceId) ?? slot.x) - drawnAt, y: slot.y - lifts[index]! },
-        card,
-        payment,
-        discard,
-        strip,
-        null,
-        boxUp,
+      setBack(ctx, card.instanceId, () =>
+        drawHandCard(
+          ctx,
+          { ...slot, x: (places.get(card.instanceId) ?? slot.x) - drawnAt, y: slot.y - lifts[index]! },
+          card,
+          payment,
+          discard,
+          strip,
+          null,
+          boxUp,
+        ),
       );
   });
   if (smallScreen) {
@@ -1186,6 +1190,20 @@ function drawSidewaysTag(
   const lines = Math.max(1, Math.floor((strip - 4) / (text.height - 4)));
   fitWrapped(text, length - 8, lines, minType.desktopBody);
   ctx.frame.handTags.push(text);
+}
+
+/** How much of itself a hand card keeps while the yellow box asks about another. */
+const HAND_ASIDE_ALPHA = 0.45;
+
+/** What `drawn` lays down for a hand card, faded while the yellow box asks about another card (`ctx.handAside`). */
+function setBack(ctx: BoardDrawContext, id: InstanceId, drawn: () => void): void {
+  const from = ctx.scene.children.list.length;
+  drawn();
+  if (!ctx.handAside || ctx.handAside.but === id) return;
+  for (const child of ctx.scene.children.list.slice(from)) {
+    const faded = child as Phaser.GameObjects.GameObject & Partial<Phaser.GameObjects.Components.Alpha>;
+    faded.setAlpha?.((faded.alpha ?? 1) * HAND_ASIDE_ALPHA);
+  }
 }
 
 /**

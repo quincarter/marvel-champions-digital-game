@@ -19,6 +19,7 @@ import {
   type Weighted,
   twoPopsAt,
   TWO_POPS_MS,
+  sideHeadroom,
 } from "./story-bubble-model.js";
 
 const readingMs = 5000;
@@ -315,5 +316,22 @@ describe("the two pops of a bubble", () => {
     expect(twoPopsAt(130).portrait).toBeGreaterThan(1);
     expect(twoPopsAt(130).bubble.alpha).toBe(0);
     expect(twoPopsAt(TWO_POPS_MS)).toEqual({ portrait: 1, bubble: { scale: 1, alpha: 1 } });
+  });
+});
+
+describe("the room at the head of a side picture", () => {
+  const side = { x: 900, y: 60, width: 320, height: 700 };
+
+  test("ends above the character's card on the picture, so a long line leaves it clear", () => {
+    const room = sideHeadroom(side, { tagFoot: 90, cardTop: 270, stackTop: 560 });
+    expect(room).toEqual({ x: 900, y: 98, width: 320, height: 164 });
+  });
+
+  test("ends above the name and numbers where no card lies on the picture", () => {
+    expect(sideHeadroom(side, { tagFoot: 90, cardTop: null, stackTop: 560 }).height).toBe(454);
+  });
+
+  test("is none where the card starts at the tag", () => {
+    expect(sideHeadroom(side, { tagFoot: 90, cardTop: 96, stackTop: 560 }).height).toBe(0);
   });
 });

@@ -96,6 +96,11 @@ vi.mock("./ghosts.js", () => ({
     return { box: { setDepth() {} }, place: (pose: unknown) => void (ghost.shown = pose !== null) };
   },
 }));
+// The fake scene draws anything, but measures nothing.
+vi.mock("./mulligan-box.js", async (original) => ({
+  ...(await original<typeof import("./mulligan-box.js")>()),
+  measureBoxText: () => ({ heading: 120, words: () => 34 }),
+}));
 vi.mock("../setup-panels.js", () => ({
   drawBacks: () => {},
   drawChecklist: () => {},
@@ -180,7 +185,7 @@ const host: SetupTableHost = {
   view: () => app.view as unknown as ReturnType<SetupTableHost["view"]>,
   log: () => drawn() as ReturnType<SetupTableHost["log"]>,
   waitingLine: () => null,
-  refused: () => false,
+  refusal: () => null,
   mulligan: () => app.mulligan as ReturnType<SetupTableHost["mulligan"]>,
   drawMulliganCard: () => {},
   drawCommit: () => {},

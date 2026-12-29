@@ -43,6 +43,7 @@ const mounted = () =>
     redraw,
     hoverRect: () => null,
     openGuide,
+    inspect: () => {},
     onOpen,
     seats: () => mocks.seats as PlayerId[],
   });
