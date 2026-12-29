@@ -5,7 +5,8 @@
  */
 
 import type Phaser from "phaser";
-import { accent, signal, surface, typeRole } from "../../tokens.js";
+import { surface, typeRole } from "../../tokens.js";
+import { paintYellowBox, YELLOW_TINT } from "../yellow-box.js";
 import { textStyle } from "../../ui/theme.js";
 import { onTap } from "../../ui/tap.js";
 import { addPressShield } from "../../ui/press-shield.js";
@@ -16,10 +17,12 @@ import {
   lineSteps,
   promptBoxLayout,
   promptWordsWidth,
+  ROW_WIDTH,
   spreadBox,
   type PromptBoxLayout,
 } from "../../view/prompt-box-layout.js";
 import { inputDevice } from "../../platform/input-device.js";
+import { askedFoot } from "../../view/asked-box-layout.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
 import { focusKey } from "./selection.js";
 import type { BoardDrawContext } from "./context.js";
@@ -95,6 +98,8 @@ export interface BoxPrompt {
   readonly beside?: true;
   /** Draws a small picture of the card asked about, at the left of the words. */
   readonly picture?: (rect: Rect) => void;
+  /** The picture's width where it is larger than a payment's: large enough to know the card by. */
+  readonly pictureWidth?: number;
   /** Told where the buttons at the foot landed. */
   readonly placed?: (rects: { readonly primary: Rect | null; readonly cancel: Rect | null }) => void;
 }
@@ -125,13 +130,13 @@ const TITLE_SHRINK = 0.8;
 const outlined = (): Pick<McButtonOptions, "kind" | "type" | "tint"> => ({
   kind: "secondary",
   type: typeRole.label,
-  tint: { fill: signal.caution.hex, ink: surface.ink.hex },
+  tint: YELLOW_TINT.outlined,
 });
 
 const filled = (): Pick<McButtonOptions, "kind" | "type" | "tint"> => ({
   kind: "primary",
   type: typeRole.label,
-  tint: { fill: accent.heroRed.hex, ink: surface.paper.hex },
+  tint: YELLOW_TINT.filled,
 });
 
 const buttonWidth = (button: BoxButton & { readonly width?: number }): number =>
@@ -165,7 +170,8 @@ interface Compact {
   readonly title: boolean;
 }
 
-const leadOf = (prompt: BoxPrompt): number => (prompt.picture ? PICTURE_WIDTH + PICTURE_GAP : 0);
+const pictureWidthOf = (prompt: BoxPrompt): number => prompt.pictureWidth ?? PICTURE_WIDTH;
+const leadOf = (prompt: BoxPrompt): number => (prompt.picture ? pictureWidthOf(prompt) + PICTURE_GAP : 0);
 
 /** The box's title and lines of words, wrapped to its width and not yet placed. */
 function promptWords(
@@ -276,6 +282,7 @@ export function drawPromptBox(ctx: BoardDrawContext, whole: PromptRect, prompt: 
         progress: progressWidth,
         buttons: footWidths(prompt),
         lead: leadOf(prompt),
+        ...(prompt.pictureWidth ? { leadHeight: prompt.pictureWidth / CARD_ASPECT } : {}),
         ...(prompt.beside ? { beside: true } : {}),
       }),
     };
@@ -312,8 +319,13 @@ export function drawPromptBox(ctx: BoardDrawContext, whole: PromptRect, prompt: 
   const { title, asked, lines, layout } = placed;
 
   const rect: Rect = { ...layout.rect, width: layout.rect.width + besideWords };
-  ground.fillStyle(signal.caution.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
-  ground.lineStyle(2, inkHex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
+  // A question under its asker's picture stands its buttons as the yellow box beside a card does (`askedFoot`), but for
+  // a box as wide as a row, whose buttons stand beside its words.
+  const across =
+    prompt.pictureWidth && !prompt.beside && layout.rect.width < ROW_WIDTH && layout.buttons.length > 0
+      ? askedFoot(rect.x, rect.width, layout.buttons.length).rects.map((at) => ({ ...at, y: layout.buttons[0]!.y }))
+      : layout.buttons;
+  paintYellowBox(ground, rect);
   shield.setPosition(rect.x, rect.y).setSize(rect.width, rect.height);
   shield.input?.hitArea.setSize(rect.width, rect.height);
   ctx.frame.promptBox = rect;
@@ -335,8 +347,8 @@ export function drawPromptBox(ctx: BoardDrawContext, whole: PromptRect, prompt: 
   prompt.picture?.({
     x: layout.title.x - leadOf(prompt),
     y: layout.title.y,
-    width: PICTURE_WIDTH,
-    height: PICTURE_WIDTH / CARD_ASPECT,
+    width: pictureWidthOf(prompt),
+    height: pictureWidthOf(prompt) / CARD_ASPECT,
   });
   if (prompt.onTitle) {
     const zone = scene.add
@@ -388,7 +400,7 @@ export function drawPromptBox(ctx: BoardDrawContext, whole: PromptRect, prompt: 
   let primaryRect: Rect | null = null;
   let cancelRect: Rect | null = null;
   if (prompt.primary) {
-    primaryRect = layout.buttons[0]!;
+    primaryRect = across[0]!;
     // A forward button that cannot be pressed yet is an outlined one, greyed: faded red on yellow reads as neither.
     const look = prompt.primary.enabled === false ? outlined() : filled();
     const long = prompt.primary.label.length > 14 ? { wrap: true, wrapFit: true } : {};
@@ -396,7 +408,7 @@ export function drawPromptBox(ctx: BoardDrawContext, whole: PromptRect, prompt: 
     addBarButton(ctx, { ...look, ...long, ...button, rect: primaryRect }, { primary: start !== false });
   }
   if (prompt.cancel) {
-    cancelRect = layout.buttons[prompt.primary ? 1 : 0]!;
+    cancelRect = across[prompt.primary ? 1 : 0]!;
     const { escape, glyph, width: _wanted, ...button } = prompt.cancel;
     const options = { ...outlined(), ...button, rect: cancelRect };
     if (escape === false) addBarButton(ctx, options);

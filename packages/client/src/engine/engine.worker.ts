@@ -260,7 +260,15 @@ async function handle(request: HostRequest): Promise<void> {
         return;
       }
       case "preview": {
-        reply({ kind: "previewed", id: request.id, preview: core.preview(request.command, request.version) });
+        reply({
+          kind: "previewed",
+          id: request.id,
+          preview: core.preview(request.command, request.version, request.answers),
+        });
+        return;
+      }
+      case "playPayment": {
+        reply({ kind: "playPaymentRead", id: request.id, read: core.playPayment(request.question, request.version) });
         return;
       }
       case "save": {

@@ -10,8 +10,8 @@ import { McInspectCardStyles } from "./mc-inspect-card.styles.js";
  *
  * The paper card panel of Inspect: a Hero Red cost block (with "2 per player" under a scaled price), the name in
  * Bangers and the type line, a "Balanced" tag where a house rule's text applies, the picture, the live stats, the
- * rules text, the printed text an erratum superseded, the flavor, the resource pips ("generates 2 energy when spent")
- * and the set and collector line. The picture is the scene's scan, drawn whole in its box (`artArea`) as an image
+ * rules text, the printed text an erratum superseded, the flavor, the resource pips ("Pays 2 energy when you spend it.")
+ * and the set line. The picture is the scene's scan, drawn whole in its box (`artArea`) as an image
  * (`mc-picture-tile`), and the box says "no scan" or "facedown" when there is none. The text scrolls natively when it
  * outgrows the panel. The panel carries no controls, so a tap on it dismisses like the scrim does.
  *
@@ -44,6 +44,7 @@ export class McInspectCard extends LitElement {
   override willUpdate(): void {
     if (this.card) {
       this.style.setProperty("--art-aspect", String(this.card.artAspect));
+      this.toggleAttribute("landscape", this.card.artAspect < 1);
       this.style.setProperty("--card-body", this.card.largeText ? "17px" : "14px");
     }
   }
@@ -107,7 +108,7 @@ export class McInspectCard extends LitElement {
             : nothing
         }
       </div>
-      <footer class="foot"><span>${card.footerLeft}</span><span>${card.footerRight}</span></footer>
+      <footer class="foot">${card.footer}</footer>
     </article>`;
   }
 }

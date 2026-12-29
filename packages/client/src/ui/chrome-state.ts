@@ -4,7 +4,7 @@
  * the screens' slots every frame and publish here; the layer listens and draws. Nothing here paints.
  */
 import type { Rect } from "../view/layout.js";
-import { setMusicSlot } from "./music-slot.js";
+import { setAskingStrip, setMusicSlot } from "./music-slot.js";
 import { setReportSlot } from "./report-slot.js";
 import { setThemeSlot } from "./theme-slot.js";
 
@@ -56,6 +56,7 @@ export function clearChromeBar(sceneKey: string): void {
   setThemeSlot(sceneKey, null);
   setReportSlot(sceneKey, null);
   setMusicSlot(sceneKey, null);
+  setAskingStrip(sceneKey, null);
   setQuietBar(sceneKey, false);
 }
 

@@ -29,6 +29,7 @@ import {
   type CharacterPanel,
 } from "../../view/board-model.js";
 import { retaliateBadge } from "../../view/combat-badges.js";
+import { sideHeadroom } from "../../view/story-bubble-model.js";
 import { FOOT_STRIP_HEIGHT } from "../../view/foot-strip-layout.js";
 import { hpFromValue } from "../../view/hp-motion.js";
 import { hpNumber, hpRatio } from "../../view/hp-format.js";
@@ -341,6 +342,7 @@ export function drawSide(
   const aside = low ? null : campaignAsideOf(ctx, side, options.campaign ?? [], { stackTop: plan.top, tagFoot });
   const stackTop = aside?.top ?? plan.top;
   ctx.frame.sideStackTops.set(id, stackTop);
+  ctx.frame.sideWords.push({ x: info.x, y: stackTop, width: info.width, height: info.y + info.height - stackTop });
   ctx.frame.tagRooms.set(
     id,
     sideTagRoom(hit, info, low ? rect.y : tagFoot, { ...plan, top: stackTop }, nameReach, align, low, corners),
@@ -429,6 +431,9 @@ export function drawSide(
     slidesAs(scene, firstCard, SIDE_ART);
   }
   shakeStruck(ctx, id, firstCard);
+  // Where a story line may stand over this side; a card tucked under its foot is behind the picture.
+  const onPicture = side.card && side.card.under !== "foot" ? ctx.frame.characterCards.get(id) : undefined;
+  ctx.frame.sideHeads.set(kind, sideHeadroom(rect, { tagFoot, cardTop: onPicture?.rest.y ?? null, stackTop }));
   // The flash is a card: the one shown on the side, else a card's shape in its middle.
   const held = ctx.frame.characterCards.get(id);
   flashStruck(ctx, id, (held?.mode === "unseen" ? undefined : held?.rest) ?? ctx.frame.hoverSizeRects.get(id) ?? hit);

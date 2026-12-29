@@ -14,7 +14,7 @@
  * and no catch-up, and no other language to download.
  */
 import type Phaser from "phaser";
-import { artLanguageNow } from "../../art/art-source.js";
+import { artLanguageNow, cardArtStyleNow } from "../../art/art-source.js";
 import { onLanguageChange } from "../../language-change.js";
 import { mediaBundled } from "../../platform/media-bundled.js";
 import { appRouter, type AppRouter } from "../../router/app-router.js";
@@ -93,6 +93,7 @@ export async function catchUpMedia(
     store.presentNames.get(),
     record.parts,
     record.removed,
+    cardArtStyleNow() === "v2",
   );
   if (plan.packs.length === 0) return false;
   // A Play now keeps the player's own Wi-Fi choice; a finished player's quiet catch-up never spends mobile data.
@@ -268,8 +269,12 @@ function watchLanguage(store: MediaDownloadStore): void {
   };
   const stopLanguage = onLanguageChange(onChange);
   const stopRestart = onMediaRestartEnd((end) => {
-    if (end === "abandoned") onChange();
-    else last = artLanguageNow();
+    if (end === "abandoned") return onChange();
+    const before = last;
+    last = artLanguageNow();
+    // The flow does not ask about the version 2 pictures: a language it changed gets its own, behind what still runs.
+    if (last !== before && cardArtStyleNow() === "v2" && readMediaSetup().parts.includes("v2Art"))
+      void store.start(last, new Set(["v2Art"]), { wifiOnly: true }).catch(() => undefined);
   });
   stopWatchingLanguage = () => {
     stopLanguage();

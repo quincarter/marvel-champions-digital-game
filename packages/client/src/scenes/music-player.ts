@@ -26,10 +26,9 @@ import { extras } from "../progression/progression.js";
 import { appSession } from "../session.js";
 import { hasDesktopWindow } from "../platform/desktop-window.js";
 import { artLanguageNow } from "../art/art-source.js";
-import { musicBundled } from "../platform/media-bundled.js";
 import { loadMediaStore, mediaStoreNow } from "../shared/stores/media-store-loader.js";
 import { watch } from "../shared/stores/signals.js";
-import { musicDownloadOffer, pressMusicDownload } from "../view/music-download-offer.js";
+import { partDownloadOffer, pressPartDownload } from "../view/part-download-offer.js";
 import type { FocusStop } from "./focus-route.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
@@ -81,7 +80,7 @@ export class MusicPlayerOverlay extends OverlayScene<"mc-music-player"> {
     // not a signal, so a player opened before it has loaded watches again once it has.
     const watchOffer = (): (() => void) =>
       watch(
-        () => JSON.stringify(musicDownloadOffer(mediaStoreNow(), artLanguageNow(), musicBundled())),
+        () => JSON.stringify(partDownloadOffer(mediaStoreNow(), artLanguageNow(), "music")),
         () => this.#draw(),
       );
     let offDownload = watchOffer();
@@ -114,7 +113,7 @@ export class MusicPlayerOverlay extends OverlayScene<"mc-music-player"> {
     const music = appSession().music;
     const session = appSession();
     if (key === "close" || key === "outside") this.scene.stop();
-    else if (pressMusicDownload(mediaStoreNow(), artLanguageNow(), key)) return;
+    else if (pressPartDownload(mediaStoreNow(), artLanguageNow(), "music", key)) return;
     else if (key === "shuffle" || key === "next") {
       if (this.#songs.length === 0) return;
       if (key === "next") music?.next();
@@ -202,7 +201,7 @@ export class MusicPlayerOverlay extends OverlayScene<"mc-music-player"> {
             }),
           ),
         });
-        element.model = { ...model, download: musicDownloadOffer(mediaStoreNow(), artLanguageNow(), musicBundled()) };
+        element.model = { ...model, download: partDownloadOffer(mediaStoreNow(), artLanguageNow(), "music") };
         glyphs.settled();
       },
       {

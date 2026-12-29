@@ -39,7 +39,7 @@ The scene's region holds `mc-music` back while it is not taking input (`GUARDED_
 - `mc-now-playing`, `mc-player-controls`, `mc-track-list` (`components/music/`)
 - `mc-volume-slider`, `mc-track-row`, `mc-button`, `mc-popup-button`, `mc-glyph-hint` (`@mc/ui`)
 
-In the installed app without its music, the model's `download` (`view/music-download-offer.ts`) adds a row under the
+In the installed app without its music, the model's `download` (`view/part-download-offer.ts`) adds a row under the
 controls: a line, a notice when the last try stopped, and Download / Wait for Wi-Fi, or the music's progress.
 
 ## Files

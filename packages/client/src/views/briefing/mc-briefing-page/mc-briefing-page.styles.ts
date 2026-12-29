@@ -1,10 +1,9 @@
 import { css } from "lit";
 
 /**
- * The page: the box art faded across it, the ink bar, then the body (a phone: one scrolling page of the story and, across its foot,
- * the coloured pane with a paper panel; wide: the left column and the coloured right pane flush to the right edge with a paper panel
- * hugging the decks and sections), the phone strip, the error line and the ink action bar, with the "which deck?" chooser over all
- * of it. Layout is flow, grid and native scrolling; while a call scrolls itself (role-building) the page and the left column do not.
+ * The page: the box art faded across it, the ink bar, then the issue's picture (a column, or a banner where there is no width for
+ * one) and the paper sheet with its action bar, the "which deck?" chooser over all of it. Layout is flow, grid and native scrolling;
+ * while a call scrolls itself (role-building) the sheet does not.
  */
 export const McBriefingPageStyles = css`
   :host {
@@ -35,8 +34,8 @@ export const McBriefingPageStyles = css`
   :host([entering]) :is(mc-briefing-pool, mc-briefing-handled) {
     animation: mc-enter 220ms 340ms ease-out both;
   }
-  /* The decks' paper panel comes as one, so it never stands empty. With a pool it holds the handled rows instead. */
-  :host([entering]) .panel:not(:has(> mc-briefing-handled)) {
+  /* The decks' column comes as one, so it never stands empty. With a pool it holds the handled rows instead. */
+  :host([entering]) .aside:not(:has(> mc-briefing-handled)) {
     animation: mc-enter 240ms 860ms ease-out both;
   }
   :host([entering])
@@ -88,40 +87,26 @@ export const McBriefingPageStyles = css`
     text-transform: uppercase;
     opacity: 0.6;
   }
-  /* The coloured pane: the chosen ground, the box art over it, the dark veil and its frame. */
-  .pane {
-    position: relative;
-    isolation: isolate;
-    background: var(--pane-ground);
+  /* The picture at the left, the paper sheet and its action bar at the right. */
+  .columns {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
   }
-  .pane-art {
-    position: absolute;
-    inset: 0;
-    opacity: 0.34;
-    z-index: -2;
-    pointer-events: none;
+  mc-briefing-hero {
+    flex: 0 0 39%;
+    border-right: 5px solid var(--mc-line-ink);
   }
-  .pane::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: color-mix(in srgb, var(--mc-fill-ink-on-hue) 34%, transparent);
-    box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--mc-fill-ink-on-hue) 34%, transparent);
-    pointer-events: none;
-  }
-  .panel {
-    position: relative;
+  .paper {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 24px;
-    min-width: 0;
-    box-sizing: border-box;
-    padding: 12px;
     background: var(--mc-fill-paper);
-    border: 2px solid var(--mc-line-ink);
+    container-type: inline-size;
   }
-  /* Phone: one scrolling page from under the bar to the strip. */
+  .sheet,
   .page {
     flex: 1 1 0;
     min-height: 0;
@@ -130,66 +115,106 @@ export const McBriefingPageStyles = css`
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
   }
-  .page .story {
-    padding: 20px var(--gutter) 0;
-  }
-  .page .pane {
-    margin-top: 20px;
-    padding: 20px 4px 16px;
-  }
-  .page[data-own] {
+  .sheet {
     display: flex;
     flex-direction: column;
+    gap: 28px;
+    padding: 32px clamp(16px, 4cqw, 44px) 24px;
+  }
+  .sheet > * {
+    flex: none;
+  }
+  .cols {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+  .aside {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    min-width: 0;
+  }
+  @container (min-width: 720px) {
+    .cols {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
+      align-items: start;
+      gap: 40px;
+    }
+  }
+  /* A call that scrolls itself takes the sheet's height; the decks beside it scroll on their own. */
+  .sheet[data-own] {
+    overflow: hidden;
+  }
+  .sheet[data-own] .cols {
+    flex: 1 1 0;
+    min-height: 0;
+    align-items: stretch;
+  }
+  .sheet[data-own] .left {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .sheet[data-own] .story {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  .sheet[data-own] .aside {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  /* A phone: one scrolling page between the banner and the bar. */
+  .page {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 12px var(--gutter) 16px;
+  }
+  .page > * {
+    flex: none;
+  }
+  .page[data-own] {
     overflow: hidden;
   }
   .page[data-own] .story {
     flex: 1 1 0;
     min-height: 0;
-    padding-bottom: 12px;
   }
-  /* Wide: the left column scrolls on its own, and the right pane sits flush to the right edge. */
-  .columns {
-    flex: 1 1 0;
-    min-height: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
-  }
-  .left {
-    min-height: 0;
-    min-width: 0;
-    padding: 20px 16px 16px var(--gutter);
-    overflow-y: auto;
-    overflow-x: clip;
-    overscroll-behavior: contain;
-  }
-  .left[data-own] {
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-  .left[data-own] .story {
-    flex: 1 1 0;
-    min-height: 0;
-  }
-  .right {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    min-width: 0;
-    padding: 28px;
-  }
-  @container (min-width: 1000px) {
-    .right {
-      padding: 40px;
+  /* Too narrow for two columns (a phone, a tablet upright): the picture is a banner over the sheet. */
+  @container (max-width: 899px) {
+    .columns {
+      flex-direction: column;
+    }
+    mc-briefing-hero {
+      flex: 0 0 min(250px, 30%);
+      border-right: 0;
+      border-bottom: 3px solid var(--mc-line-ink);
     }
   }
-  .right .panel {
-    flex: 0 1 auto;
-    min-height: 0;
-    padding: 16px;
-    overflow-y: auto;
-    overflow-x: clip;
-    overscroll-behavior: contain;
+  /* A phone held sideways has the width for the picture beside the page, and no height to spare over it. */
+  @container (min-width: 600px) and (max-width: 999px) {
+    :host([phone]) .columns {
+      flex-direction: row;
+    }
+    :host([phone]) mc-briefing-hero {
+      flex: 0 0 32%;
+      border-bottom: 0;
+      border-right: 3px solid var(--mc-line-ink);
+    }
+  }
+  .columns[data-plain],
+  :host([phone]) .columns[data-plain] {
+    flex-direction: column;
+  }
+  .columns[data-plain] mc-briefing-hero,
+  :host([phone]) .columns[data-plain] mc-briefing-hero {
+    flex: none;
+    border-right: 0;
+    border-bottom: 3px solid var(--mc-line-ink);
   }
   mc-briefing-watch-strip {
     flex: none;
@@ -203,7 +228,6 @@ export const McBriefingPageStyles = css`
   mc-briefing-action-bar {
     position: relative;
     flex: none;
-    height: var(--action-height);
   }
   mc-briefing-call[owns-scroll] {
     flex: 1 1 0;

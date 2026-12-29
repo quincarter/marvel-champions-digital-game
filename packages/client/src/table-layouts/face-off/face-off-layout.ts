@@ -18,6 +18,7 @@ import {
   type Rect,
   type TableSides,
 } from "../../view/layout.js";
+import { commitBarLayout } from "../../view/basic-powers-layout.js";
 import { LOOSE_PLAY_END, LOOSE_PLAY_FLOOR, LOOSE_PLAY_KEEP } from "../../view/loose-play-area.js";
 import { VILLAIN_SHORT_TABLE_DOCK } from "../../view/loose-villain-panel-layout.js";
 import { FOLD_HEIGHT, STRIP_SPACE } from "../../view/scenario-strip.js";
@@ -223,6 +224,8 @@ function facingZones(input: PlaceInput): PlacedZones {
       ...sideCard(input.stored),
     },
   };
+  const { info } = sides.villain;
+  const clearX = Math.min(info.x, commitBarLayout(actionBar, "none").endTurn.x);
 
   return {
     zones: {
@@ -262,6 +265,8 @@ function facingZones(input: PlaceInput): PlacedZones {
     warnings: { x: fieldLeft, y: rowsTop, width: fieldWidth, height: rows },
     basics,
     ...(replay ? {} : { prompt }),
+    // A question beside its card stands left of the villain's health and numbers, and of End turn under them.
+    ...(replay ? {} : { questionKeepClear: { ...info, x: clearX, width: info.x + info.width - clearX } }),
     // Between the two sides, so neither face or health bar goes under it, and short of the bar's buttons.
     playSheet: { x: fieldLeft, y: sheetTop, width: hand.width, height: bottom - sheetTop },
   };

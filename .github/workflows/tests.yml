@@ -83,7 +83,7 @@ jobs:
         if: contains(matrix.args, '@mc/client') || contains(matrix.args, '@mc/content')
         uses: ./.github/actions/assets
         with:
-          bundles: ${{ contains(matrix.args, '@mc/client') && 'card-art music art' || 'card-art' }}
+          bundles: ${{ contains(matrix.args, '@mc/client') && 'card-art card-art-v2 music art' || 'card-art' }}
       # The community content packs (content-packs/community.json pins the registry commit): the mod SDK's per-pack
       # tests and the client's pack tests read them. One shallow fetch of one commit.
       - name: Fetch the community packs

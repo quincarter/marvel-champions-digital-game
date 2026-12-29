@@ -13,8 +13,12 @@ export const CANCELLED = "cancelled";
 /** The reason given a planned pack that the shell's run ended without ever reporting. */
 export const INTERRUPTED = "interrupted";
 
-/** The parts a player picks on the What to download screen, in the order they download. */
-export type MediaPart = "cards" | "keepEnglish" | "art" | "music";
+/**
+ * The parts a player downloads, in the order they download. The What to download screen offers all but `v2Art`, the card
+ * language's version 2 style pictures, which the Card art style setting offers a player who turns that style on.
+ */
+export type MediaPart = "cards" | "keepEnglish" | "v2Art" | "art" | "music";
+export const MEDIA_PARTS: readonly MediaPart[] = ["cards", "keepEnglish", "v2Art", "art", "music"];
 
 /** The parts the game needs before it feels whole (Quin, 2026-12-17): the splash waits for these, art and music not. */
 export const BLOCKING_PARTS: readonly MediaPart[] = ["cards", "keepEnglish"];
@@ -30,6 +34,9 @@ export function partOf(pack: Pick<MediaPackRequest, "name" | "dir">, lang: CardL
   if (fill) return fill === lang ? "cards" : null;
   // Promo scans exist in English only: every language's cards take them.
   if (pack.dir.startsWith("assets/card-art/promos")) return "cards";
+  // The V2-style pictures in the card language; another language's are no part of what this player is asked about.
+  const v2 = /^assets\/card-art(?:-locales\/([a-z]{2}))?\/bundles\/cards-v2(?:\/|$)/.exec(pack.dir);
+  if (v2) return (v2[1] ?? "en") === lang ? "v2Art" : null;
   const locale = /^assets\/card-art-locales\/([a-z]{2})(\/|$)/.exec(pack.dir)?.[1];
   if (locale) return locale === lang ? "cards" : null;
   if (pack.dir.startsWith("assets/card-art")) return lang === "en" ? "cards" : "keepEnglish";
@@ -38,13 +45,17 @@ export function partOf(pack: Pick<MediaPackRequest, "name" | "dir">, lang: CardL
 
 /**
  * What an installer used to carry for a player in `lang`, for the "why it downloads" screen's before bar: that language's
- * cards (with the English set under Spanish), the art and the music, never another language's cards nor a fill-in it never had.
+ * cards (with the English set under Spanish), the art and the music, never another language's cards, a fill-in or the
+ * version 2 style pictures, which are extra.
  */
 export function installerBytes(
   packs: readonly Pick<MediaPackRequest, "name" | "dir" | "size">[],
   lang: CardLanguage,
 ): number {
-  return packs.reduce((sum, p) => (partOf(p, lang) && !isEnglishFill(p.name) ? sum + p.size : sum), 0);
+  return packs.reduce((sum, p) => {
+    const part = partOf(p, lang);
+    return part && part !== "v2Art" && !isEnglishFill(p.name) ? sum + p.size : sum;
+  }, 0);
 }
 
 /** A language's English fill-in pack: the English scans that language lacks (`card-art-<lang>-fill`). */
@@ -76,6 +87,7 @@ export function partSizes(
   const out: Record<MediaPart, { packs: MediaPackRequest[]; bytes: number }> = {
     cards: { packs: [], bytes: 0 },
     keepEnglish: { packs: [], bytes: 0 },
+    v2Art: { packs: [], bytes: 0 },
     art: { packs: [], bytes: 0 },
     music: { packs: [], bytes: 0 },
   };
@@ -94,12 +106,10 @@ export function planFor(
   lang: CardLanguage,
   picked: ReadonlySet<MediaPart>,
 ): MediaPackRequest[] {
-  const order: readonly MediaPart[] = ["cards", "keepEnglish", "art", "music"];
   const sizes = partSizes(packs, lang);
   // The whole English set carries every file of the fill-in, so with it the fill-in would only come down twice.
   const wholeEnglish = picked.has("keepEnglish") && sizes.keepEnglish.packs.length > 0;
-  return order
-    .filter((part) => picked.has(part))
+  return MEDIA_PARTS.filter((part) => picked.has(part))
     .flatMap((part) => sizes[part].packs)
     .filter((pack) => !(wholeEnglish && isEnglishFill(pack.name)));
 }
@@ -130,7 +140,13 @@ export function remainingBytes(
     duePacks(packs, lang, new Set([...picked, part]), installed)
       .filter((p) => partOf(p, lang) === part)
       .reduce((sum, p) => sum + p.size, 0);
-  return { cards: bytes("cards"), keepEnglish: bytes("keepEnglish"), art: bytes("art"), music: bytes("music") };
+  return {
+    cards: bytes("cards"),
+    keepEnglish: bytes("keepEnglish"),
+    v2Art: bytes("v2Art"),
+    art: bytes("art"),
+    music: bytes("music"),
+  };
 }
 
 export interface PackProgress {
@@ -147,6 +163,8 @@ export interface DownloadSummary {
   readonly fraction: number;
   /** The pack downloading now, or null between packs. */
   readonly current: string | null;
+  /** The first pack of the plan still to come in (the current one, or the one that is queued or tried again). */
+  readonly next: string | null;
   /** Packs that failed for good, with why. */
   readonly failed: readonly { readonly name: string; readonly error: string }[];
   /** Every pack of a blocking part is done (or nothing blocking was asked for). */
@@ -164,6 +182,7 @@ export function summarize(
   let totalBytes = 0;
   let doneBytes = 0;
   let current: string | null = null;
+  let next: string | null = null;
   let blockingDone = true;
   let finished = true;
   const failed: { name: string; error: string }[] = [];
@@ -173,7 +192,10 @@ export function summarize(
     const done = p?.phase === "done";
     doneBytes += done ? pack.size : Math.min(p?.received ?? 0, pack.size);
     if (p?.phase === "failed") failed.push({ name: pack.name, error: p.error ?? "" });
-    if (!done && p?.phase !== "failed") finished = false;
+    if (!done && p?.phase !== "failed") {
+      finished = false;
+      next ??= pack.name;
+    }
     if (!done && BLOCKING_PARTS.includes(partOf(pack, lang) ?? "music")) blockingDone = false;
     if (current === null && (p?.phase === "download" || p?.phase === "verify" || p?.phase === "unpack")) {
       current = pack.name;
@@ -184,6 +206,7 @@ export function summarize(
     doneBytes,
     fraction: totalBytes > 0 ? doneBytes / totalBytes : 1,
     current,
+    next,
     failed,
     blockingDone,
     finished,
@@ -205,9 +228,8 @@ export function partProgress(
   progress: ReadonlyMap<string, PackProgress>,
   lang: CardLanguage,
 ): PartProgress[] {
-  const order: readonly MediaPart[] = ["cards", "keepEnglish", "art", "music"];
   const out: PartProgress[] = [];
-  for (const part of order) {
+  for (const part of MEDIA_PARTS) {
     const packs = plan.filter((pack) => partOf(pack, lang) === part);
     if (packs.length === 0) continue;
     let packsDone = 0;
@@ -259,16 +281,18 @@ const BOX_ALIASES: Readonly<Record<string, string>> = { "civil-war": "cw", promo
 
 /**
  * What a pack is, for "Downloading now": its part and, for card pictures, the box (`unlock.name.<box>`). A language's
- * pack (`card-art-es`) and its English fill-in (`card-art-es-fill`) are the language's cards, with no box.
+ * pack (`card-art-es`) and its English fill-in (`card-art-es-fill`) are the language's cards, with no box; its version 2
+ * style pictures (`card-art-v2`, `card-art-es-v2`) are a kind of their own.
  */
 export function packLabel(name: string): {
-  readonly kind: "cards" | "art" | "music" | "other";
+  readonly kind: "cards" | "v2Art" | "art" | "music" | "other";
   readonly box: string | null;
 } {
   if (name.startsWith("music-")) return { kind: "music", box: null };
   if (name.startsWith("art-")) return { kind: "art", box: null };
   const box = /^card-art-(.+)$/.exec(name)?.[1] ?? null;
   if (box !== null) {
+    if (/^(?:[a-z]{2}-)?v2$/.test(box)) return { kind: "v2Art", box: null };
     if ((CARD_LANGUAGES as readonly string[]).includes(box.replace(/-fill$/, ""))) return { kind: "cards", box: null };
     return { kind: "cards", box: BOX_ALIASES[box] ?? box };
   }

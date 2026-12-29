@@ -30,8 +30,11 @@ export function musicFolderHasTracks(root: string): boolean {
   );
 }
 
-/** The groups the installed app downloads (the media download store's `PART_GROUPS`): card art by language, and music. */
-const DOWNLOADED_GROUP = /^(card-art(-[a-z]{2})?|music)$/;
+/**
+ * The groups the installed app downloads (the media download store's `PART_GROUPS`): card art by language and style, and
+ * music.
+ */
+const DOWNLOADED_GROUP = /^(card-art(-[a-z]{2})?(-v2)?|music)$/;
 
 /**
  * The names of manifest bundles the installed app would offer (card art and music, not the soundtrack copy or any other

@@ -24,6 +24,7 @@ import type {
   SealedGameState,
   LegalActions,
   OutcomePreview,
+  PreviewAnswers,
   OutsideFacts,
   PlayerId,
   SetupStack,
@@ -43,6 +44,7 @@ import type { JudgedPayment } from "../view/payment-verdict.js";
 import type { GameRecord } from "./game-record.js";
 import type { SaveMeta, SavedGuidedRun } from "./game-storage.js";
 import type { RoomPlayRecord } from "./room-play.js";
+import type { PlayPayment, PlayPaymentQuestion } from "@mc/engine";
 
 /**
  * What the session flow collects across the Scenario → Seats → Deck screens.
@@ -522,7 +524,9 @@ export interface EngineHost {
    * The engine's `preview` of `command` against the table as the host has it at `version`; null once it has moved on. Asked
    * one at a time (`engine/preview-service.ts`). A host without it is previewed on the calling thread.
    */
-  preview?(command: Command, version: number): Promise<OutcomePreview | null>;
+  preview?(command: Command, version: number, answers?: PreviewAnswers): Promise<OutcomePreview | null>;
+  /** The engine's `playPayment` against that same table, asked in the same queue; null once it has moved on. */
+  playPayment?(question: PlayPaymentQuestion, version: number): Promise<PlayPayment | null>;
   /** Every update, including the one `start` returns. Returns an unsubscribe. */
   subscribe(listener: UpdateListener): () => void;
   /** The replayable log, for export. */

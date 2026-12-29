@@ -8,7 +8,18 @@ import type { Rect } from "../view/layout.js";
 const slots = new Map<string, Rect>();
 /** Where a screen's own button left of the dark mode toggle begins, for the "Now playing" pill to open from. */
 const pillEdges = new Map<string, number>();
+/** Where a screen's bar asks something with buttons now, which the "Now playing" notice opens below. */
+const asking = new Map<string, Rect>();
 let shown: Rect | null = null;
+
+export function setAskingStrip(sceneKey: string, rect: Rect | null): void {
+  if (rect) asking.set(sceneKey, rect);
+  else asking.delete(sceneKey);
+}
+
+/** The bar question of the screen whose slot the button is drawn in (`slotKey`), or null. */
+export const askingStripOf = (slotKey: string | undefined): Rect | null =>
+  slotKey === undefined ? null : (asking.get(slotKey) ?? null);
 
 export function setMusicSlot(sceneKey: string, rect: Rect | null, pillEdge?: number): void {
   if (rect && pillEdge !== undefined) pillEdges.set(sceneKey, pillEdge);

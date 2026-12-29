@@ -1,16 +1,17 @@
 /**
  * The field as a game is set up: your blue comes in from the left and the villain's red from the right, and they meet
  * where the two sides do. The ground is already painted; the dark between the two leading edges lies over it and closes.
+ * A game of a campaign rolls its ground out instead, from the middle to both sides, the villain's half first.
  */
 import type Phaser from "phaser";
+import { appSession } from "../../session.js";
 import { surface } from "../../tokens.js";
 import type { BoardLayout } from "../../view/layout.js";
+import { CAMPAIGN_ROLL, drawRoll, ROLL, rollEase, rollThrough, rollWidth } from "../mat-roll.js";
 import type { TableSetting } from "../table-layout.js";
 
 const START_MS = 150;
 export const SETTING_MS = 1100;
-
-const ease = (p: number): number => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2);
 
 export function setFaceOffField(
   scene: Phaser.Scene,
@@ -30,12 +31,14 @@ export function setFaceOffField(
   // Right over the ground: Phaser moves an object above another only from below it.
   scene.children.moveBelow(dark, last);
   scene.children.moveAbove(dark, last);
+  if (appSession().store.state.config?.campaign)
+    return rollOut(scene, dark, { start: start - lean, middle, end: end + lean, y: top, height });
   return {
     durationMs: SETTING_MS,
     pose(ms) {
       if (!dark.active) return;
       dark.clear();
-      const p = ease(Math.max(0, Math.min(1, (ms - START_MS) / (SETTING_MS - START_MS))));
+      const p = rollEase(rollThrough(ms, { from: START_MS, to: SETTING_MS }));
       if (p >= 1) return;
       const left = start - lean + (middle - start + lean) * p;
       const right = end + lean - (end + lean - middle) * p;
@@ -51,6 +54,42 @@ export function setFaceOffField(
         .lineTo(left, top + height)
         .closePath()
         .fillPath();
+    },
+  };
+}
+
+/** The dark opens from the middle outward, a rolled end leading each way. */
+function rollOut(
+  scene: Phaser.Scene,
+  dark: Phaser.GameObjects.Graphics,
+  field: { readonly start: number; readonly middle: number; readonly end: number; y: number; height: number },
+): TableSetting {
+  const { start, middle, end, y, height } = field;
+  const rolls = scene.add.graphics();
+  scene.children.moveBelow(rolls, dark);
+  scene.children.moveAbove(rolls, dark);
+  const halves = [
+    { span: CAMPAIGN_ROLL.villain, to: end, side: 1 },
+    { span: CAMPAIGN_ROLL.hero, to: start, side: -1 },
+  ];
+  return {
+    durationMs: CAMPAIGN_ROLL.hero.to,
+    pose(ms) {
+      if (!dark.active) return;
+      dark.clear();
+      rolls.clear();
+      for (const { span, to, side } of halves) {
+        const p = rollThrough(ms, span);
+        if (p >= 1) continue;
+        // Before it starts, the two rolls lie side by side in the middle.
+        const from = middle + (side * ROLL) / 2;
+        const edge = from + (to - from) * rollEase(p);
+        dark.fillStyle(surface.ink.hex, 1).fillRect(Math.min(edge, to), y, Math.abs(to - edge), height);
+        drawRoll(rolls, { x: edge, y, width: 0, height }, edge, rollWidth(p));
+      }
+      // The strip between the two rolls stays dark until they part.
+      if (rollThrough(ms, CAMPAIGN_ROLL.villain) <= 0)
+        dark.fillStyle(surface.ink.hex, 1).fillRect(middle - ROLL / 2, y, ROLL, height);
     },
   };
 }

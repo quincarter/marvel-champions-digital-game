@@ -32,7 +32,9 @@ import { routeUnfoldedGame } from "../unfolded-game-route.js";
 import { storyTargetOf } from "../story-route.js";
 import type { CampaignOpenerData } from "../routes.js";
 import type { LoadOutcome } from "../shared/campaign-screen-host.js";
+import type { SetupCard } from "../../../engine/certain-setup.js";
 import type { BriefingState } from "./context.js";
+import { inPlayKeyOf, InPlayReader } from "./in-play.js";
 
 /** What the flow needs from the screen's host (`shared/campaign-screen-host.ts`). */
 export interface BriefingFlowHost {
@@ -53,10 +55,13 @@ export class BriefingFlow {
   /** What a rejected compose puts back: the offer the answer cleared, and the answers before it. */
   #undo: { pending: BriefingState["pending"]; answers: BriefingState["answers"] } | null = null;
 
+  readonly #inPlay = new InPlayReader();
+
   constructor(scene: Phaser.Scene, state: BriefingState, host: BriefingFlowHost) {
     this.#scene = scene;
     this.#state = state;
     this.#host = host;
+    host.signal.addEventListener("abort", () => this.#inPlay.destroy(), { once: true });
   }
 
   #redraw(): void {
@@ -299,8 +304,7 @@ export class BriefingFlow {
     const attempt = record.attempt;
     if (!attempt) return new Map();
     const epoch = packSettingsEpoch();
-    const heldHere = campaignSeatsHeldHere(record.id as string);
-    const held = record.seats.map((seat) => (heldHere(seat.seatNumber) ? seat.seatNumber : "-")).join(",");
+    const held = heldSeatsOf(record);
     if (
       state.deckProblemsFor?.key === attempt &&
       state.deckProblemsFor.epoch === epoch &&
@@ -322,6 +326,23 @@ export class BriefingFlow {
     }
     state.deckProblemsFor = { key: attempt, epoch, held, problems };
     return problems;
+  }
+
+  /**
+   * The cards certain to be on the table once the composed issue is set up (`in-play.ts`), empty while they are being
+   * worked out: the page draws again when they arrive.
+   */
+  inPlay(record: CampaignRecord): readonly SetupCard[] {
+    const attempt = record.attempt;
+    if (!attempt) return [];
+    return this.#inPlay.cards(
+      attempt,
+      inPlayKeyOf(record, packSettingsEpoch(), heldSeatsOf(record)),
+      () => campaignService().launchConfig(record, campaignSeatsHeldHere(record.id as string)),
+      () => {
+        if (this.#alive) this.#redraw();
+      },
+    );
   }
 
   /**
@@ -533,4 +554,10 @@ export class BriefingFlow {
     else state.startError = outcome.error instanceof Error ? outcome.error.message : t("briefing.error.easier");
     if (this.#alive) this.#redraw();
   }
+}
+
+/** Which of a run's seats this device holds, as one comparable word. */
+function heldSeatsOf(record: CampaignRecord): string {
+  const heldHere = campaignSeatsHeldHere(record.id as string);
+  return record.seats.map((seat) => (heldHere(seat.seatNumber) ? seat.seatNumber : "-")).join(",");
 }
