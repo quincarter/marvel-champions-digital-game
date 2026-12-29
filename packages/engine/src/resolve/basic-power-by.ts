@@ -373,6 +373,7 @@ export function executeBasicPowerBy(
           abilityId: own.abilityId,
           slot: "discard",
           mode: "discardFromHand",
+          ...(part && part.min > 1 && !part.combined ? { atLeast: part.min } : {}),
         },
         options: from.map((id) => ({
           optionId: id,

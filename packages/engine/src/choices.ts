@@ -153,6 +153,10 @@ export type ChoicePrompt =
       readonly abilityId: AbilityId | null;
       /** The card's own question for this pick (`EffectSpec chooseTarget.prompt`, issue #911); absent: "Choose a target". */
       readonly title?: string;
+      /** The picks are discarded (a discard from hand an effect or an additional cost asks). For the client's words. */
+      readonly purpose?: "discard";
+      /** Every option is a card in the choosing player's own hand, as `chooseCards.ownHand` says. */
+      readonly ownHand?: true;
     }
   | { readonly kind: "chooseAttachmentTarget"; readonly instanceId: InstanceId }
   /**
@@ -181,6 +185,11 @@ export type ChoicePrompt =
        * (`view/undo.ts`).
        */
       readonly ownHand?: true;
+      /**
+       * The picks are discarded: a discard cost, or an effect's pick from one's own hand whose next step discards the
+       * chosen cards. For the client's words only; it changes nothing about what may be picked.
+       */
+      readonly purpose?: "discard";
       /**
        * A search that must find a card, whose every option is a copy of one card in one deck (or the last copy, wherever
        * it is, where the search names the card): whichever is picked, the game goes on the same (the deck is shuffled
@@ -272,6 +281,11 @@ export type ChoicePrompt =
    */
   | {
       readonly kind: "chooseCostCards";
+      /**
+       * The fewest cards that pay the cost, where `minSelections` is 0 so that fewer can back out of the ability ("discard
+       * 2 cards from your hand →"). Present only when it is more than one. For the client's confirm button and words.
+       */
+      readonly atLeast?: number;
       readonly instanceId: InstanceId;
       readonly abilityId: AbilityId;
       readonly slot: string;

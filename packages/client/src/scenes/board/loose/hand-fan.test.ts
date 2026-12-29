@@ -19,6 +19,8 @@ function table() {
       x,
       y,
       angle: 0,
+      scaleX: 1,
+      setScale: (scale: number) => ((box.scaleX = scale), box),
       setPosition: (nx: number, ny: number) => (Object.assign(box, { x: nx, y: ny }), box),
       setAngle: (angle: number) => ((box.angle = angle), box),
       setX: () => box,
@@ -104,4 +106,18 @@ it("keeps a lifted card up over a row that moves, without lifting it again on ea
     expect(ctx.frame.handBoxes.get("a" as InstanceId)).toMatchObject({ y: row + 30 });
   }
   expect(slid).toEqual([]);
+});
+
+it("glides a hand put down from the hand held large, from where each card stood to its place", () => {
+  const { ctx, draw, slid } = table();
+  // Held large over the table: twice the fan's width, and lower.
+  Object.assign(ctx.frame, {
+    handReturns: new Map([["a" as InstanceId, { x: 0, y: 600, width: 200, height: 280 }]]),
+  });
+  draw();
+  const box = ctx.frame.handBoxes.get("a" as InstanceId)!;
+  // It starts large where it was held, and a slide takes it home.
+  expect(box).toMatchObject({ x: 100, y: 740, scaleX: 2 });
+  expect(slid).toContain(box);
+  expect(slid).not.toContain(ctx.frame.handBoxes.get("b" as InstanceId));
 });

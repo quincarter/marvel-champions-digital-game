@@ -376,6 +376,7 @@ function endTurnUsing(
   } = {},
 ) {
   const offered: string[][] = [];
+  const picks: unknown[] = [];
   const pick = (s: GameState): readonly string[] => {
     const choice = s.pendingChoice!;
     const ids = choice.options.map((o) => o.optionId);
@@ -384,6 +385,7 @@ function endTurnUsing(
       const wanted = ids.find((id) => id.endsWith(`|${ability}`));
       return wanted ? [wanted] : [];
     }
+    if (choice.prompt.kind === "chooseCards") picks.push(choice.prompt);
     if (choice.prompt.kind === "chooseCards" && answers.cards) return answers.cards(ids);
     if (choice.prompt.kind === "chooseNumber" && answers.number) return answers.number(ids);
     if (choice.prompt.kind === "spendResources") return answers.pay ? answers.pay(ids) : [ids[0]!];
@@ -392,7 +394,7 @@ function endTurnUsing(
   const driven = driveSession(startSession(state), deps, [{ type: "endTurn", playerId: P1 }], pick);
   const replayed = replay(driven.session.log, deps);
   if (!replayed.ok) throw new Error(replayed.error.message);
-  return { state: driven.session.state, offered };
+  return { state: driven.session.state, offered, picks };
 }
 
 describe("useActionAbility: the PR #903 review's cases (#890 item 6)", () => {
@@ -488,6 +490,8 @@ describe("useActionAbility: the PR #903 review's cases (#890 item 6)", () => {
     expect(after.offered[0]?.some((id) => id.endsWith(`|${SHIELD_ACTION.ref.id}`))).toBe(true);
     expect(mustInstance(after.state, ids.shield![0]!).counters.ready).toBe(1);
     expect(mustPlayer(after.state, P1).discard).toContain(chosen);
+    // What the client words the pick by (#659).
+    expect(after.picks).toContainEqual({ kind: "chooseCards", slot: "discard", purpose: "discard", ownHand: true });
   });
 
   it("'this and up to 2 others' (The Elephant's Trunk): the card is kept in the pick, the player chooses the others", () => {

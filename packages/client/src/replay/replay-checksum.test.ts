@@ -17,3 +17,35 @@ test("the mark that a search's options are copies of one card leaves the digest 
   expect(withPrompt({ ...old, sameCopies: true })).toBe(withPrompt(old));
   expect(withPrompt({ ...old, ownHand: true })).not.toBe(withPrompt(old));
 });
+
+const prompted = (prompt: object, more: object = {}) =>
+  replayChecksum({ ...more, pendingChoice: { prompt } } as unknown as GameState);
+
+test.each([
+  ["a pick from hand's purpose", { kind: "chooseCards", slot: "discard" }, { purpose: "discard" }],
+  ["a discard's purpose", { kind: "chooseTarget", slot: "discard", abilityId: null }, { purpose: "discard" }],
+  [
+    "a discard from the player's own hand",
+    { kind: "chooseTarget", slot: "discard", abilityId: null },
+    { ownHand: true },
+  ],
+  [
+    "the fewest cards a cost takes",
+    { kind: "chooseCostCards", slot: "discard", mode: "discardFromHand" },
+    { atLeast: 2 },
+  ],
+])("%s leaves the digest as files written before it have it (#659)", (_name, old, added) => {
+  expect(prompted({ ...old, ...added })).toBe(prompted(old));
+});
+
+test("the same key names anywhere else still change the digest (#659)", () => {
+  const prompt = { kind: "chooseTarget", slot: "x", abilityId: null };
+  const rules = (effect: object) => prompted(prompt, { stack: [{ kind: "effects", effects: [effect] }] });
+  expect(rules({ kind: "if", atLeast: 2 })).not.toBe(rules({ kind: "if", atLeast: 1 }));
+  expect(rules({ kind: "chooseCards", purpose: "discard" })).not.toBe(rules({ kind: "chooseCards" }));
+  // A field of another kind of prompt is not this one's to drop.
+  expect(prompted({ ...prompt, atLeast: 2 })).not.toBe(prompted(prompt));
+  expect(prompted({ kind: "chooseCards", slot: "x", ownHand: true })).not.toBe(
+    prompted({ kind: "chooseCards", slot: "x" }),
+  );
+});

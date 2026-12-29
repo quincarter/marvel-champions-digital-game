@@ -1615,7 +1615,7 @@ export class BoardScene extends Phaser.Scene {
         this.#scrollFocused(dx, dy);
       },
       // A replay has no actions or abilities to use: its triggers raise no layer.
-      onLayer: (layer) => this.#setPadLayer(this.#replay || this.#logCoversTable() ? null : layer),
+      onLayer: (layer) => this.#setPadLayer(this.#replay || this.logCoversTable() ? null : layer),
       onViewTap: () => this.#actOnIntent("recap"),
       onInspectZoom: (zooming) => {
         if (!zooming || !(this.#pressSpent() || this.#aim?.live)) this.#setZoom(zooming);
@@ -1625,13 +1625,13 @@ export class BoardScene extends Phaser.Scene {
       // Under a held trigger a replay's face buttons do nothing (no layer to press, and not their own meaning either).
       onLayerPress: (layer, index) => {
         if (this.#pressTaken()) return;
-        if (this.#logCoversTable()) return;
+        if (this.logCoversTable()) return;
         appSession().store.cancelSeatTake();
         if (!this.#replay) this.#pressLayer(layer, index);
       },
       // With one layout there is nothing to open, and View under a trigger is the recap and the log, as it is alone.
       onLayerView: (layer) => {
-        if (this.#pressTaken() || this.#logCoversTable()) return true;
+        if (this.#pressTaken() || this.logCoversTable()) return true;
         if (layerActionOf(layer, GAMEPAD_BUTTON.view) !== "tableView" || !tableViewOffered()) return false;
         appSession().store.cancelSeatTake();
         this.#openTableView();
@@ -1651,7 +1651,7 @@ export class BoardScene extends Phaser.Scene {
       pickOpen: () => this.#controller.pickIds() !== null,
       onBumper: (bumper) => this.#hints.setBumper(bumper),
       onBumperPick: (bumper, index) => {
-        if (this.#pressTaken() || this.#logCoversTable()) return;
+        if (this.#pressTaken() || this.logCoversTable()) return;
         if (this.#controller.pickIds() !== null) {
           appSession().store.cancelSeatTake();
           const slot = padPickSlotOf(bumper, index);
@@ -1764,6 +1764,8 @@ export class BoardScene extends Phaser.Scene {
         hitRect: (id: string) => this.#frame.hitRects.get(id as InstanceId) ?? null,
         villainFooter: () => this.#villainDockRects?.footer ?? null,
         hoverShown: () => this.#hover?.shownKey ?? null,
+        // The side a plain card's hover is told to show (`HoverCardIdRect.face`); null where none was noted.
+        cardHoverFace: (slot: string) => this.#frame.cardHovers.get(slot)?.face ?? null,
         // Where the popover is drawn (the long-press Peek's sits above the finger, #1117), null while none shows or it
         // is still fading in (#1138).
         hoverRect: () => this.#hover?.shownRect ?? null,
@@ -3755,6 +3757,13 @@ export class BoardScene extends Phaser.Scene {
     // A hand held large has left its own place.
     const lifts = this.#tableAsk?.hand?.lift !== undefined && this.#handAsks(this.#tableAsk, model);
     const handModel = lifts ? { ...model, hand: [] } : model;
+    // Put down again (answered, peeked past, backed out), the hand glides home from where it was held.
+    if (!lifts && this.#lift) {
+      for (const { instanceId } of model.hand) {
+        const rect = previous.hitRects.get(instanceId);
+        if (rect) this.#frame.handReturns.set(instanceId, rect);
+      }
+    }
     // Its caption and row would only peek out from under the cards. The piles it draws where the table has none stay.
     if (lifts && ctx.myPiles) this.#hand.release();
     else
@@ -4276,7 +4285,8 @@ export class BoardScene extends Phaser.Scene {
       this.#liftScroll.release();
       return;
     }
-    const cards = model.hand.filter((card) => ask.cards.includes(card.instanceId));
+    // The whole hand is held: the cards the question does not offer are greyed among the others.
+    const cards = model.hand.filter((card) => ask.cards.includes(card.instanceId) || lift.blocked.has(card.instanceId));
     let lifted = this.#lift;
     if (lifted?.key !== ask.key) {
       const from = cards.flatMap(({ instanceId }) => {
@@ -4823,7 +4833,7 @@ export class BoardScene extends Phaser.Scene {
         return;
       }
     }
-    const inWholeLog = this.#logCoversTable();
+    const inWholeLog = this.logCoversTable();
     if (inWholeLog && !WHOLE_LOG_INTENTS.has(intent)) return;
     if (inWholeLog && !this.#logFocused) {
       this.#logFocused = true;
@@ -5110,7 +5120,7 @@ export class BoardScene extends Phaser.Scene {
   }
 
   /** Over the whole table the log has every press until it is shut: nothing under it is played unseen. */
-  #logCoversTable(): boolean {
+  logCoversTable(): boolean {
     return this.#logWhole && this.#focusRegion === "board";
   }
 
@@ -5225,7 +5235,7 @@ export class BoardScene extends Phaser.Scene {
         const reading = boardKeyActionOf(event, hand);
         if (!reading || !REPLAY_READING_KEYS.has(reading.kind)) return;
       }
-      if (this.#logCoversTable()) {
+      if (this.logCoversTable()) {
         const reading = boardKeyActionOf(event, hand)?.kind;
         if (reading !== "log" && reading !== "recap") return;
       }
@@ -6803,10 +6813,11 @@ export class BoardScene extends Phaser.Scene {
     const sliding = [...handBoxes].flatMap(([id, box]) => {
       const to = handTurns.get(id);
       if (!box.active || !to) return [];
-      const { x, y, angle } = box;
+      const { x, y, angle, scaleX } = box;
       box.setPosition(to.rect.x + to.rect.width / 2 - (box.parentContainer?.x ?? 0), to.rect.y + to.rect.height / 2);
-      box.setAngle(to.angle);
-      return [() => box.setPosition(x, y).setAngle(angle)];
+      // One still gliding home from the hand held large is larger than it rests.
+      box.setAngle(to.angle).setScale(1);
+      return [() => box.setPosition(x, y).setAngle(angle).setScale(scaleX)];
     });
     const bounds = handTags.filter((tag) => tag.active).map((tag) => tag.getBounds());
     for (const back of sliding) back();

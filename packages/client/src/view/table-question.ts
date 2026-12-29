@@ -7,6 +7,7 @@
 
 import { cardsInPlay, type EngineDeps, type GameState, type InstanceId, type PendingChoice } from "@mc/engine";
 import { pickCapOf } from "./capped-pick.js";
+import { heldKindOf } from "./held-pick.js";
 import { optionPreventionsOf } from "./choice-prevention.js";
 import { isInPlayPick } from "./play-sheet.js";
 import { askPreview, PREVIEW_UNAVAILABLE } from "./previews.js";
@@ -38,30 +39,37 @@ const HAND_PROMPTS: ReadonlySet<PendingChoice["prompt"]["kind"]> = new Set([
   "chooseCostCards",
 ]);
 
-/** One option a card, with nothing about the order or the total to explain. */
-const onePerCard = (choice: PendingChoice): boolean => {
+/** One option a card, with nothing about the order or the total to explain; `capped` lets a cap on the picks be. */
+const onePerCard = (choice: PendingChoice, capped = false): boolean => {
   const offered = choice.options.flatMap(({ ref }) => (ref.kind === "card" ? [ref.instanceId] : []));
   return (
     choice.maxSelections > 0 &&
     !choice.ordered &&
     choice.onBehalfOf === undefined &&
     new Set(offered).size === choice.options.length &&
-    pickCapOf(choice) === null &&
+    (capped || pickCapOf(choice) === null) &&
     choice.authority !== "enemyTeam"
   );
 };
 
-/** The question as the hand asks it, or null for one it cannot: a card elsewhere, a total, or a card that says more. */
+/**
+ * The question as the hand asks it, or null for one it cannot: a card elsewhere, or a card that says more. A total or
+ * a cap on the picks is explained only by a hand held large (`large`, `held-pick.ts`).
+ */
 export function handQuestionOf(
   state: GameState,
   choice: PendingChoice,
   selected: readonly string[],
   deps: EngineDeps,
+  large = false,
 ): HandQuestion | null {
   const { prompt } = choice;
   const hand = state.players.find((player) => player.playerId === choice.playerId)?.hand ?? [];
-  if (!HAND_PROMPTS.has(prompt.kind) || (prompt.kind === "chooseCards" && prompt.maxTotal)) return null;
-  if (choice.options.length === 0 || !onePerCard(choice)) return null;
+  const limits = large && heldKindOf(prompt) !== null;
+  // A discard an effect asks as a choice of targets is asked by the hand only when it is held large.
+  const known = HAND_PROMPTS.has(prompt.kind) || (prompt.kind === "chooseTarget" && limits);
+  if (!known || (prompt.kind === "chooseCards" && prompt.maxTotal && !limits)) return null;
+  if (choice.options.length === 0 || !onePerCard(choice, limits)) return null;
   const optionIds = new Map<InstanceId, string>();
   for (const { optionId, ref, picksMany } of choice.options) {
     if (ref.kind !== "card" || picksMany || !hand.includes(ref.instanceId)) return null;

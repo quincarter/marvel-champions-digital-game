@@ -1621,6 +1621,12 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     await startDevPlayAreaOrderGame(params.get("order"), params.get("copies") === "1");
     return { key: SCENES.board, data: {} };
   }
+  // `&fixture=hand-pick&pick=cards|cost|cost-two|research|meditate|bunker` (#659): a question about the hand alone (`store/dev-hand-pick-game.ts`).
+  if (screen === "board" && params.get("fixture") === "hand-pick") {
+    const { HAND_PICKS, startHandPickDevGame } = await import("../store/dev-hand-pick-game.js");
+    await startHandPickDevGame(HAND_PICKS.find((pick) => pick === params.get("pick")) ?? "cards");
+    return { key: SCENES.board, data: {} };
+  }
   // `&fixture=play-area-full` (#659): Iron Man with 30 cards in play (`store/dev-play-area-full-game.ts`).
   if (screen === "board" && params.get("fixture") === "play-area-full") {
     const { startPlayAreaFullGame } = await import("../store/dev-play-area-full-game.js");

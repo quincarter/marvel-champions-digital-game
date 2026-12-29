@@ -441,8 +441,8 @@ export interface TagRoom {
     /** They are given up only once no shorter tag fits beside them. */
     readonly kept?: boolean;
   };
-  /** The tag goes low in the area: the face is at its middle. */
-  readonly atFoot?: boolean;
+  /** The part of the picture under the face, where a tag goes if any wording of it fits, over words before a face. */
+  readonly underFace?: Rect;
   /** Every plate has its place, so the tile itself says all there is to say about the card. */
   readonly saysAll: boolean;
 }
@@ -469,6 +469,8 @@ export function tagRoomOf(
   const own = (at: Rect): Rect => ({ ...at, x: at.x - rect.x, y: at.y - rect.y });
   const { counters, thumbs, plates, moreAttached, morePlates, name, form, rings, stats } = plan;
   const held = [moreAttached?.rect, morePlates?.rect, ...plates].filter((at) => at !== null && at !== undefined);
+  const faceFoot = Math.ceil(rect.height * FACE_FOOT);
+  const line = own(name.rect);
   return {
     area: {
       x: TILE_INSET,
@@ -480,8 +482,9 @@ export function tagRoomOf(
     stats: stats.map(own),
     ...(namePlate
       ? {
+          underFace: { ...line, y: faceFoot, height: Math.max(0, line.y + line.height - faceFoot) },
           words: {
-            line: own(name.rect),
+            line,
             plates: [...(form ? [form.rect] : []), namePlate].map(own),
           },
         }
@@ -531,8 +534,8 @@ const within = (inner: Rect, outer: Rect): boolean =>
   inner.x + inner.width <= outer.x + outer.width &&
   inner.y + inner.height <= outer.y + outer.height;
 
-/** In the room's free part, as near its middle (or its foot) as it can, over none of `taken`. */
-function spotInArea({ area, atFoot }: TagRoom, taken: readonly Rect[], width: number, height: number): Rect | null {
+/** In `area`, as near its middle (or its foot) as it can, over none of `taken`. */
+function spotInArea(area: Rect, taken: readonly Rect[], width: number, height: number, atFoot = false): Rect | null {
   const spareX = area.width - width;
   const spareY = area.height - height;
   if (spareX < 0 || spareY < 0) return null;
@@ -565,13 +568,21 @@ export function tagPlace(
   type Way = (width: number, height: number) => Rect | null;
   const beside: Way = (width, height) => spotBesideWords(room, width, height);
   const over: Way = (width, height) => spotOverWords(room, width, height);
+  const { area, underFace, avoid, stats } = room;
+  const plates = room.words?.plates ?? [];
+  const low =
+    (taken: readonly Rect[]): Way =>
+    (width, height) =>
+      underFace ? spotInArea(underFace, taken, width, height, true) : null;
   const ways: readonly Way[] = [
     ...(room.words?.kept
       ? [beside, over]
       : [(width: number, height: number) => beside(width, height) ?? over(width, height)]),
-    (width, height) => spotInArea(room, [...room.avoid, ...room.stats, ...(room.words?.plates ?? [])], width, height),
-    (width, height) => spotInArea(room, [...room.avoid, ...room.stats], width, height),
-    (width, height) => spotInArea(room, room.avoid, width, height),
+    low([...avoid, ...stats, ...plates]),
+    low([...avoid, ...stats]),
+    (width, height) => spotInArea(area, [...avoid, ...stats, ...plates], width, height),
+    (width, height) => spotInArea(area, [...avoid, ...stats], width, height),
+    (width, height) => spotInArea(area, avoid, width, height),
   ];
   for (const way of ways)
     for (const [index, { width, height }] of sizes.entries()) {

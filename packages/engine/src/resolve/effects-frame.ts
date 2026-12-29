@@ -1227,6 +1227,7 @@ function executeUseActionAbility(
           prompt: {
             kind: "chooseCards",
             slot: "discard",
+            purpose: "discard",
             ...(hand.every((id) => ownHand.includes(id)) ? { ownHand: true } : {}),
           },
           options: cardOptions(ctx, hand),
@@ -2597,7 +2598,7 @@ function executeDiscardFromHand(
     setFrame(ctx, { ...frame, answer: null, vars: { ...vars, [`${DISCARD_HAND}index`]: index } });
     requestChoice(ctx, {
       playerId,
-      prompt: { kind: "chooseTarget", slot: "discard", abilityId: null },
+      prompt: { kind: "chooseTarget", slot: "discard", abilityId: null, purpose: "discard", ownHand: true },
       options: cardOptions(ctx, candidates),
       minSelections: amount,
       maxSelections: amount,
@@ -3267,6 +3268,29 @@ function findsOnlyCopies(
 
 const DECK_ZONES: ReadonlySet<ZoneId["kind"]> = new Set(["deck", "encounterDeck", "separateDeck", "scenarioDeck"]);
 
+/**
+ * The next step discards the cards chosen into `slot` ("Choose and discard 1 card from your hand"): the frame's own, or,
+ * for a pick that ends an `if`'s branch, the one after the `if` in the frame the branch returns to.
+ */
+function discardsNext(state: GameState, frame: Frame<"effects">, slot: string): boolean {
+  let next = frame.effects[frame.cursor + 1];
+  let branch: Frame<"effects"> = frame;
+  while (next === undefined && branch.returnBindingsTo !== undefined && branch.returnBindingsTo !== null) {
+    const parent = findFrame(state, branch.returnBindingsTo);
+    if (parent?.kind !== "effects") break;
+    // The parent's cursor is on the `if` still, or already past it.
+    next = parent.effects[parent.effects[parent.cursor]?.kind === "if" ? parent.cursor + 1 : parent.cursor];
+    branch = parent;
+  }
+  return (
+    next?.kind === "moveCards" &&
+    next.to === "discard" &&
+    next.cards.kind === "ref" &&
+    next.cards.ref.kind === "slot" &&
+    next.cards.ref.slot === slot
+  );
+}
+
 function executeChooseCards(
   ctx: Ctx,
   frame: Frame<"effects">,
@@ -3338,6 +3362,7 @@ function executeChooseCards(
   const options = effect.hiddenHands
     ? hiddenHandOptions(ctx.state, chooser, offered, cardOption(ctx))
     : cardOptions(ctx, candidates);
+  const ownHand = !effect.hiddenHands && looksOnlyThroughOwnHand(ctx.state, effect.from, chooser, context);
   const facedown = anyFacedown(options);
   if (facedown) {
     setFrame(ctx, { ...frame, bindings: { ...frame.bindings, [offeredSlotOf(effect.slot)]: offered } });
@@ -3350,11 +3375,11 @@ function executeChooseCards(
       slot: effect.slot,
       ...(limit ? { maxTotal: { of: limit.of, atMost: limit.atMost, values } } : {}),
       ...(facedown ? { facedown: true as const } : {}),
-      ...(!effect.hiddenHands && looksOnlyThroughOwnHand(ctx.state, effect.from, chooser, context)
-        ? { ownHand: true as const }
-        : {}),
+      ...(ownHand ? { ownHand: true as const } : {}),
       ...(findsOnlyCopies(ctx.state, effect, candidates) ? { sameCopies: true as const } : {}),
       ...(effect.note !== undefined ? { note: effect.note } : {}),
+      // Said of a pick from one's own hand only, which is where the client words it so (#659).
+      ...(ownHand && discardsNext(ctx.state, frame, effect.slot) ? { purpose: "discard" as const } : {}),
     },
     // "Different cards" by name: the offered ids are one per name, so any selection is legal.
     options,

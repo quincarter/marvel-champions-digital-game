@@ -53,7 +53,17 @@ import type { ShortcutId } from "../view/input-shortcuts.js";
 import { costDamageWarningOf } from "../view/cost-damage-warning.js";
 import { choiceSheetNoteOf } from "../view/choice-sheet-notes.js";
 import { spendQuestionOf } from "../view/spend-question.js";
+import {
+  heldBlockedOf,
+  heldConfirmLabelOf,
+  heldEnough,
+  heldHereOf,
+  heldPickLinesOf,
+  heldTitleOf,
+  withinTotal,
+} from "../view/held-pick.js";
 import { handQuestionOf, tableQuestionOf } from "../view/table-question.js";
+import type { HandLift } from "./setup-table/held-hand.js";
 import { answeredCardNamesOf } from "../view/trigger-answered-card.js";
 import { triggerCaption, triggerOrdinal } from "../view/trigger-caption.js";
 import { choiceDock, choiceDockOptions, choiceSheetHost, rectsAround, sheetBase } from "../view/choice-dock.js";
@@ -484,6 +494,11 @@ export class ChoiceOverlay extends Phaser.Scene {
   /** The decision whose sheet stepped aside for PEEK AT TABLE's banner (`view/choice-peek.ts`); a new one shows its sheet. */
   #peekingAt: string | null = null;
   /**
+   * The title the hand held large gave this decision, for its peek banner; null where the popup asked it, and for the
+   * end-of-turn discard, whose panel counts and whose banner names the hand size.
+   */
+  #heldTitle: { readonly key: string; readonly title: string | null } | null = null;
+  /**
    * The decision whose full sheet can step aside for the table (PEEK AT TABLE's own banner, not the villain phase's),
    * set by the draw: the log's key and the title bar's log line open the log beside the table through it (issue #1514).
    */
@@ -675,7 +690,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     // (`BoardScene`'s `blocked`), so this is where they have to land — and
     // Inspect, opened from here, owns them in turn while it is open.
     // Asked on the table, a card held up large there is put away by the next press, which does nothing else.
-    const spent = (): boolean => this.#onTable !== null && this.#boardScene()?.spendAskedPress() === true;
+    const spent = (): boolean => {
+      this.#yieldToWholeLog();
+      return this.#onTable !== null && this.#boardScene()?.spendAskedPress() === true;
+    };
     const binding = {
       // Pause (Menu on a pad) owns input over the sheet too: its A must not also commit the decision underneath.
       blocked: () => DECISION_COVERS.some((key) => this.scene.isActive(key)) || this.#covered(),
@@ -692,13 +710,17 @@ export class ChoiceOverlay extends Phaser.Scene {
       onLayer: (layer: PadLayer | null) => this.#hints.setLayer(layer),
       // With no target tiles drawn (a yes / no popup, a paged list) the press is not ours: it keeps its own meaning.
       onLayerPress: (layer: PadLayer, index: number) => {
+        this.#yieldToWholeLog();
         if (this.#pickTaps.size === 0) return false;
         this.#pickTile(padPickSlotOf(layer, index));
         return true;
       },
       pickModifiers: () => this.#pickTaps.size > 0,
       onBumper: (bumper: PickBumper | null) => this.#hints.setBumper(bumper),
-      onBumperPick: (bumper: PickBumper, index: number) => this.#pickTile(padPickSlotOf(bumper, index)),
+      onBumperPick: (bumper: PickBumper, index: number) => {
+        this.#yieldToWholeLog();
+        this.#pickTile(padPickSlotOf(bumper, index));
+      },
     };
     bindKeyboard(this, binding);
     bindGamepad(this, binding);
@@ -1291,11 +1313,13 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#onTable = null;
     if (peekingNow) {
       boardScene?.dropTableAsk();
+      // The banner keeps the words of the question it stepped aside from, the hand's own where the hand asks it.
+      const lifted = this.#heldTitle?.key === key ? this.#heldTitle.title : null;
       const question = choiceHeaderOf(
         state.game,
         choice,
         gameDeps(),
-        promptTitleOf(choice.prompt, gameDeps(), choice, state.game),
+        lifted ?? promptTitleOf(choice.prompt, gameDeps(), choice, state.game),
       ).title;
       this.#drawPeekBanner(state.game, question, width, height, formFactor);
       return;
@@ -1312,7 +1336,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       canPeek && !host && !guided && instruction === null && lookAtGateOf(state.game, choice) === null;
     if (this.#askOnTable(state.game, choice, key!, mayAskTable, sourcePanel)) {
       this.#bannerOnly = true;
-      this.#padPeek = () => this.#setPeek(key);
+      // The hand held large has set its own, which waits with its buttons.
+      this.#padPeek ??= () => this.#setPeek(key);
       return;
     }
     // A small phone on its side (under 768 px wide, so "phone") has neither the rail's width nor the strip's height: a
@@ -2798,13 +2823,21 @@ export class ChoiceOverlay extends Phaser.Scene {
   }
 
   /** The decision as the table asks it now (`BoardScene.askOnTable`), or null while this scene draws it. */
-  #onTable: { readonly optionIds: ReadonlyMap<InstanceId, string>; readonly many: boolean } | null = null;
+  #onTable: {
+    readonly optionIds: ReadonlyMap<InstanceId, string>;
+    readonly many: boolean;
+    /** Asked by the hand held large, which refuses a press past the question's limits (`held-pick.ts`). */
+    readonly held: boolean;
+  } | null = null;
+  /** The asking card as the hand held large shows it, for the keys and the pad. */
+  #heldSource: ChoiceSourcePanel | null = null;
   #tableShown: InlineShown | null = null;
 
   /**
    * On a phone the table itself asks for a card in play: this scene keeps the picks, the keys and the pad, and draws only
-   * its focus ring. A decision about the player's own hand is asked by the hand, and the end-of-turn discard on any table
-   * of loose cards, where the hand is lifted and held large (`TableAsk.hand.lift`). False when neither can, and the sheet
+   * its focus ring. A decision about the player's own hand is asked by the hand; on a table of loose cards the
+   * end-of-turn discard, a discard that pays a cost and an effect's pick from one's own hand alone have the hand lifted
+   * and held large (`TableAsk.hand.lift`, `held-pick.ts`). False when neither can, and the sheet
    * is drawn: a card in play is only asked for by another, so there it needs a `source`.
    */
   #askOnTable(
@@ -2814,15 +2847,19 @@ export class ChoiceOverlay extends Phaser.Scene {
     may: boolean,
     source: ChoiceSourcePanel | null,
   ): boolean {
+    this.#heldTitle = null;
     const board = this.#boardScene();
     if (!board) return false;
     const local = this.#localNow();
     // The Board knows the decision as the game asks it, which a payment's own tiles are not.
     const asked = local || !game.pendingChoice ? key : choiceSheetKey(game.pendingChoice);
-    const lifts = !local && choice.prompt.kind === "discardDownToHandSize";
+    const kind = local ? null : heldHereOf(game, choice, source?.instanceId ?? null);
+    // Only a table of loose cards holds the hand large for a card's question: elsewhere it is asked as it was.
+    const lifts = kind === "discard" || (kind !== null && board.looseCardsShown() && board.takesTableAsk(asked, true));
     if (!may || !board.takesTableAsk(asked, lifts)) return board.askOnTable(asked, null);
     const deps = gameDeps();
-    const title = local?.title ?? promptTitleOf(choice.prompt, deps, choice, game);
+    const title =
+      local?.title ?? (lifts ? heldTitleOf(choice) : null) ?? promptTitleOf(choice.prompt, deps, choice, game);
     const header = choiceHeaderOf(game, choice, deps, title);
     // The Board's own question says itself what it is for.
     const label = local?.title ?? header.title;
@@ -2831,7 +2868,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         ? spendQuestionOf(game, game.pendingChoice, choice, this.#selected, label, deps)
         : null;
     const sheet = spending?.sheet ?? null;
-    const inHand = spending ? null : handQuestionOf(game, choice, this.#selected, deps);
+    const inHand = spending ? null : handQuestionOf(game, choice, this.#selected, deps, lifts);
     const question =
       spending || inHand || !source
         ? null
@@ -2847,6 +2884,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       !local && choice.prompt.kind === "discardDownToHandSize"
         ? heldDiscardWordsOf(choice.prompt.handSize, choice, this.#selected.length)
         : null;
+    const counted = lifts && inHand && kind !== "discard" ? heldPickLinesOf(choice, this.#selected) : null;
     const optionIds = (spending ?? inHand ?? question)?.optionIds;
     // A card of the hand is picked and then sent, as one that pays a cost is.
     const many = spending !== null || inHand !== null || question?.many === true;
@@ -2855,7 +2893,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     const session = this.#sessionState();
     const whose = decisionLabel(choice, game, session.perspectiveId);
     const { minSelections: least, maxSelections: most } = choice;
+    // The hand's own question says its count first, where the eye starts.
+    const count = lifts && inHand && board.looseCardsShown() ? held?.line || counted?.join("  ·  ") : null;
     const words = [
+      count,
       local && source ? cardName(game, source.instanceId) : header.subtitle,
       whose === t("decision.yours") ? null : whose,
       choice.soleDecider ? t("choice.peril") : null,
@@ -2864,9 +2905,12 @@ export class ChoiceOverlay extends Phaser.Scene {
       // One press answers a single pick: its cards say what each comes to, and nothing is picked to count.
       many ? local?.note(this.#selected) : null,
       spending ? (sheet?.note ?? label) : null,
-      (inHand && held?.line) ||
-        discardCountNoteOf(choice.prompt, choice) ||
-        (many && !spending ? t("choice.selectCount", { range: least === most ? least : `${least}–${most}` }) : null),
+      count
+        ? null
+        : (inHand && held?.line) ||
+          counted?.join("  ·  ") ||
+          discardCountNoteOf(choice.prompt, choice) ||
+          (many && !spending ? t("choice.selectCount", { range: least === most ? least : `${least}–${most}` }) : null),
     ].filter((line) => Boolean(line));
     this.#tableShown = inlineShownFor(this.#tableShown, key, Date.now());
     // A press that began with the one that raised the question is no answer to it (#253).
@@ -2916,21 +2960,36 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#selected = [optionOf(id)];
       void this.#confirm();
     };
+    const { width, height } = this.scale.gameSize;
+    const formFactor = formFactorFor(width, height);
+    const small = formFactor === "phone" || formFactor === "phoneLandscape";
     // The hand held large has room for all three answers at once, as the sheet does.
     const lift =
       lifts && inHand
         ? {
-            tag: t("handPick.discardTag"),
+            tag: t(kind === "cards" ? "handPick.pickedTag" : "handPick.discardTag"),
+            blocked: heldBlockedOf(
+              choice,
+              inHand.optionIds,
+              this.#selected,
+              game.players.find((player) => player.playerId === choice.playerId)!.hand,
+            ),
+            source: source
+              ? this.#heldSourceOf(
+                  game,
+                  source,
+                  t(kind === "cards" ? "handPick.fromHandStem" : "choice.words.discardStem"),
+                )
+              : null,
             confirm: {
-              label:
-                this.#selected.length > 0
-                  ? t("handPick.discardCount", { count: this.#selected.length })
-                  : t("handPick.discard"),
-              enabled: this.#selected.length > 0 && this.#canCommit(choice),
+              label: heldConfirmLabelOf(kind!, this.#selected.length),
+              enabled: heldEnough(choice, this.#selected.length) && this.#canCommit(choice),
               onClick: () => void (answers() && this.#confirm()),
             },
             decline: decline && { label: decline.label, onClick: decline.onClick },
             back: backOut,
+            // Looking past the row has a button at every size, as the popup had: the popup's own control and words.
+            peek: { label: choicePeekLabel(small), onClick: () => void (answers() && this.#setPeek(key)) },
             placed: (rects: { confirm: Rect | null; decline: Rect | null }) => {
               if (rects.confirm) this.#focusRects.set(choiceFocusKey({ kind: "confirm" }), rects.confirm);
               if (rects.decline) this.#focusRects.set(choiceFocusKey({ kind: "decline" }), rects.decline);
@@ -2973,13 +3032,21 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#focusRects.clear();
       return false;
     }
-    this.#onTable = { optionIds, many };
+    this.#onTable = { optionIds, many, held: lift !== null };
+    if (lift) {
+      this.#heldTitle = { key, title: heldTitleOf(choice) };
+      // The Peek key and the pad's View press the panel's own button.
+      this.#padPeek = () => void (answers() && this.#setPeek(key));
+    }
+    this.#heldSource = lift?.source ? source : null;
     this.#drawnBackOut = wayOut?.target ?? null;
     this.#route = [
       ...ids.map((id): ChoiceFocusTarget => ({ kind: "option", optionId: optionOf(id) })),
       // The lifted hand's Discard is dead until a card is picked, and its "Keep all" stays beside it.
       ...((lift ? lift.confirm.enabled : send) ? [{ kind: "confirm" } as const] : []),
       ...(decline && (lift || !send) ? [{ kind: "decline" } as const] : []),
+      // Last: the first press of a key or a pad lands on a card to pick, not on the one asking.
+      ...(this.#heldSource ? [{ kind: "option", optionId: HELD_SOURCE_STOP } as const] : []),
     ];
     for (const id of ids) {
       const optionId = optionOf(id);
@@ -2988,6 +3055,24 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
     this.#drawFocusRing();
     return true;
+  }
+
+  /** The asking card for the panel of the hand held large: its picture, what a press reads and the keys' stop. */
+  #heldSourceOf(game: GameState, source: ChoiceSourcePanel, stem: string | null): HandLift["source"] {
+    const cardId = cardOf(game, source.instanceId)?.id;
+    if (!cardId) return null;
+    const inspect = (): void => this.#inspectSource(source);
+    const stop = choiceFocusKey({ kind: "option", optionId: HELD_SOURCE_STOP });
+    return {
+      cardId,
+      name: source.name,
+      art: source.art,
+      face: source.otherSide?.face ?? faceOf(game, source.instanceId),
+      text: source.rulesText,
+      stem,
+      inspect,
+      placed: (rect) => this.#focusRects.set(stop, rect),
+    };
   }
 
   /** What declining is called: on a table of loose cards the end-of-turn discard keeps the hand, and says so. */
@@ -4528,6 +4613,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     const payment = this.#paymentSheet();
     if (payment) return payment.canConfirm;
     const local = this.#localNow();
+    // The hand's button backs out by Nevermind alone, never by a confirm that is short of the cost.
+    if (this.#onTable?.held && !heldEnough(choice, this.#selected.length)) return false;
     return canConfirmChoice(choice, this.#selected.length) && (!local || local.canConfirm(this.#selected));
   }
 
@@ -5576,6 +5663,18 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#logOpenBeforePeek = keptOpen;
   }
 
+  /**
+   * A question asked on the table stays there when the log's own line opens it beside. A log over the whole table hides
+   * it, and no key or button may answer it unseen: the question steps aside first, and comes back once the log is shut.
+   */
+  #yieldToWholeLog(): void {
+    const key = this.#logPeekKey;
+    if (!this.#onTable || key === null || this.#boardScene()?.logCoversTable() !== true) return;
+    this.#setPeek(key);
+    this.#peekForLog = true;
+    this.#logOpenBeforePeek = false;
+  }
+
   /** The title bar's log line, over the full sheet's modal zone: a press of it is the log's key (issue #1514). */
   #drawLogLineTap(): void {
     const board = this.#boardScene();
@@ -5710,10 +5809,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       space();
       return;
     }
-    if (focus.kind === "option" && focus.optionId.startsWith(INSPECT_STOP)) {
-      this.#inspectCardId(focus.optionId.slice(INSPECT_STOP.length));
-      return;
-    }
+    if (focus.kind === "option" && this.#readStop(focus.optionId)) return;
     // On the table one pick is the whole answer, as a finger's press there is.
     if (focus.kind === "option" && this.#onTable && !this.#onTable.many) {
       this.#selected = [focus.optionId];
@@ -5748,6 +5844,17 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (this.#canCommit(choice)) void this.#confirm();
   }
 
+  /** Opens the card a stop that only reads one stands for; false for any other option. */
+  #readStop(optionId: string): boolean {
+    if (optionId === HELD_SOURCE_STOP) {
+      if (this.#heldSource) this.#inspectSource(this.#heldSource);
+      return true;
+    }
+    if (!optionId.startsWith(INSPECT_STOP)) return false;
+    this.#inspectCardId(optionId.slice(INSPECT_STOP.length));
+    return true;
+  }
+
   /** A card definition in Inspect, over this sheet (the accuse grid's evidence and Board Member cards). */
   #inspectCardId(cardId: string): void {
     this.scene.launch(SCENES.inspect, { card: { cardId, face: { kind: "front" } } });
@@ -5755,7 +5862,7 @@ export class ChoiceOverlay extends Phaser.Scene {
   }
 
   #inspectOption(choice: PendingChoice, optionId: string): void {
-    if (optionId.startsWith(INSPECT_STOP)) return this.#inspectCardId(optionId.slice(INSPECT_STOP.length));
+    if (this.#readStop(optionId)) return;
     // An accusation row: the card worth reading is the Board Member it names.
     const row = choice.options.find((candidate) => candidate.optionId === optionId);
     if (choice.prompt.kind === "accuse" && row?.ref.kind === "cardDefinition")
@@ -5846,6 +5953,9 @@ export class ChoiceOverlay extends Phaser.Scene {
   #toggle(optionId: string, max: number): void {
     if (this.#motion.leaving) return;
     const pending = this.#sessionState().game?.pendingChoice;
+    // The hand held large says each limit, and takes no press past a combined total the engine would refuse.
+    if (pending && this.#onTable?.held && !withinTotal(pending, cappedToggle(pending, this.#selected, optionId, max)))
+      return;
     this.#selected =
       pending && isSpendChoice(pending)
         ? [...toggleSpendPick(pending, this.#selected, optionId)]
@@ -5956,6 +6066,8 @@ function typedSpendNoteOf(
 
 /** The accuse sheet's read-only stops (a Board Member key or a chip of the picked row): Enter or I opens that card. */
 const INSPECT_STOP = "inspect:";
+/** The asking card beside a hand held large: a stop of its own, which only reads it. */
+const HELD_SOURCE_STOP = "held-source";
 /** A text row's picture (`#drawRowArt`): at most a square of the row's height. */
 const ROW_ART_WIDTH = 48;
 

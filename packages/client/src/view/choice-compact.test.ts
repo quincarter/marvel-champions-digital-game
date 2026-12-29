@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { askingText, dockRoute, firstThatFits, tileGrid, usualDockHeight } from "./choice-compact.js";
+import { askingText, cardWords, dockRoute, firstThatFits, tileGrid, usualDockHeight } from "./choice-compact.js";
 
 describe("the compact docked sheet", () => {
   const usual = usualDockHeight({ stackedSeat: false, sourceHeight: 94, options: 2 });
@@ -72,5 +72,20 @@ describe("a trigger window's words with five effects", () => {
     expect(firstThatFits(variants, heightOf, 97)).toBe(1);
     expect(firstThatFits(variants, heightOf, 27)).toBe(2);
     expect(firstThatFits(variants, heightOf, 13)).toBeNull();
+  });
+});
+
+describe("a card's text that does not fit its lines", () => {
+  // One line per ten characters.
+  const linesOf = (text: string): number => Math.ceil(text.length / 10);
+
+  test("ends in an ellipsis at a whole word, within its lines", () => {
+    const drawn = cardWords("Discard 1 card, then heal 1 damage from the ally.", 2, linesOf, null);
+    expect(drawn).toBe("Discard 1 card, …");
+    expect(linesOf(drawn)).toBeLessThanOrEqual(2);
+  });
+
+  test("is left whole, with no ellipsis, where it fits", () => {
+    expect(cardWords("Draw 1 card.", 2, linesOf, null)).toBe("Draw 1 card.");
   });
 });
