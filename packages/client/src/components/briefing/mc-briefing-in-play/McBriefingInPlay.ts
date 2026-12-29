@@ -6,9 +6,13 @@ import "../mc-briefing-card-thumb/mc-briefing-card-thumb.js";
 import { McBriefingInPlayStyles } from "./mc-briefing-in-play.styles.js";
 import type { InPlayCard } from "./mc-briefing-in-play.types.js";
 
+/** One card may lie there twice, at two stages (Venom Goblin's Manhattan schemes). */
+const keyOf = ({ cardId, face }: InPlayCard): string =>
+  face.kind === "mainSchemeStage" && face.stageIndex > 0 ? `${cardId}:${face.stageIndex}` : cardId;
+
 /**
  * # Briefing in play when you start
- * The cards setup puts on the table, as pictures. A tap or hold opens one in Inspect; on desktop the mouse over it
+ * The cards certain to be on the table once setup ends, as pictures. A tap or hold opens one in Inspect; on desktop the mouse over it
  * raises the card hover popover (`mc-briefing-card-thumb`). Nothing is drawn with no cards.
  *
  * @element mc-briefing-in-play
@@ -35,11 +39,11 @@ export class McBriefingInPlay extends LitElement {
       <div class="cards">
         ${repeat(
           this.cards,
-          (card) => card.cardId,
+          (card) => keyOf(card),
           (card) =>
             html`<mc-briefing-card-thumb
-              .stop=${`in-play:${card.cardId}`}
-              .card=${{ cardId: card.cardId, name: card.name }}
+              .stop=${`in-play:${keyOf(card)}`}
+              .card=${{ cardId: card.cardId, name: card.name, face: card.face }}
               .picture=${card.picture}
               shape=${card.wide ? "landscape" : "portrait"}
             ></mc-briefing-card-thumb>`,

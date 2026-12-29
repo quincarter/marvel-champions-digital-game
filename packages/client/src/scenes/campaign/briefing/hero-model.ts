@@ -3,14 +3,17 @@
  * from the closest to it to the box's own cover, so every campaign gets one.
  */
 import type { PictureSource } from "@mc/ui";
-import { CAMPAIGN_ART, campaignCoverFor, campaignPageFor, campaignStoryArtFor } from "../../../art/campaign-art.js";
+import { CAMPAIGN_ART, campaignStoryArtFor } from "../../../art/campaign-art.js";
+import { packFileArt } from "../../../art/pack-art.js";
+import { packCampaignEntryOf } from "../../../campaign/pack-campaigns.js";
 import { issueTitleIn } from "../../../campaign/campaign-text.js";
 import { storyPagesOf } from "../../../campaign/story-pages/index.js";
 import { issueStoryFor, storyFor, type IssueStory } from "../../../campaign/story.js";
 import type { HeroModel } from "../../../components/briefing/mc-briefing-hero/mc-briefing-hero.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
-import { villainPicture } from "../../../ui/campaign-chrome.js";
+import { loadedPacks } from "../../../packs/pack-registry.js";
+import { campaignCoverPicture, campaignPagePicture, villainPicture } from "../../../ui/campaign-chrome.js";
 import { coverOf, sourcePicture } from "./pictures.js";
 
 const PANEL_TOP = 0.3;
@@ -44,16 +47,27 @@ function pictureOf(campaignId: string, nodeId: string, leases: PictureLeases): P
           centered: true,
         }
       : undefined;
-    const held = sourcePicture(leases, campaignPageFor(CAMPAIGN_ART, campaignId, page.file), focus);
+    const held = sourcePicture(leases, campaignPagePicture(campaignId, page.file), focus);
     if (held) return held;
   }
   const panelArt = issue?.opener.find((panel) => panel.art.kind === "artboard")?.art;
   if (panelArt?.kind === "artboard") {
-    const held = sourcePicture(leases, campaignPageFor(CAMPAIGN_ART, campaignId, panelArt.name));
+    const held = sourcePicture(leases, campaignPagePicture(campaignId, panelArt.name));
     if (held) return held;
   }
-  const cover = campaignCoverFor(CAMPAIGN_ART, campaignId);
-  return sourcePicture(leases, cover, coverOf(cover?.focus)) ?? sourcePicture(leases, villainPicture(nodeId)) ?? null;
+  const cover = campaignCoverPicture(campaignId) ?? packCover(campaignId);
+  return (
+    sourcePicture(leases, cover, coverOf((cover as { focus?: { x?: number; y?: number } } | null)?.focus)) ??
+    sourcePicture(leases, villainPicture(nodeId)) ??
+    null
+  );
+}
+
+/** A community campaign's cover is the file its pack lists. */
+function packCover(campaignId: string) {
+  const entry = packCampaignEntryOf(loadedPacks(), campaignId);
+  const file = entry?.campaign.art?.cover;
+  return entry && file !== undefined ? packFileArt(entry.pack.id, file) : null;
 }
 
 export function heroModelOf(

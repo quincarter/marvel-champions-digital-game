@@ -1,0 +1,38 @@
+import { describe, expect, test, vi } from "vitest";
+
+vi.mock("../../../art/campaign-art.js", () => ({
+  CAMPAIGN_ART: {},
+  campaignStoryArtFor: (_: unknown, campaignId: string, name: string) => ({ name: `story:${campaignId}/${name}` }),
+}));
+vi.mock("../../../ui/campaign-chrome.js", () => ({
+  campaignPagePicture: (campaignId: string, name: string) => ({ name: `page:${campaignId}/${name}` }),
+  campaignCoverPicture: () => null,
+  villainPicture: () => null,
+}));
+
+const { storyPagesOf } = await import("../../../campaign/story-pages/index.js");
+const { issueStoryFor } = await import("../../../campaign/story.js");
+const { heroModelOf } = await import("./hero-model.js");
+
+const leases = { image: (source: { name: string } | null) => ({ src: source?.name ?? null }) } as never;
+
+describe("the picture that heads the Briefing", () => {
+  test("never comes from a story page told at another moment than before its issue", () => {
+    let seen = 0;
+    for (const campaignId of ["trors", "gmw", "mts", "sm", "mut_gen", "next_evol", "aoa", "aos", "mojo"]) {
+      const pages = storyPagesOf(campaignId);
+      for (const page of pages) {
+        if (page.moment.kind !== "before") continue;
+        const nodeId = page.moment.scenarioId;
+        const { picture } = heroModelOf(campaignId, issueStoryFor(campaignId, nodeId), 1, leases);
+        if (!picture?.src?.startsWith("story:")) continue;
+        seen++;
+        const told = pages
+          .filter((other) => other.moment.kind === "before" && other.moment.scenarioId === nodeId)
+          .flatMap((other) => other.pictures.map((each) => `story:${campaignId}/${each.name}`));
+        expect(told, `${campaignId} ${nodeId}`).toContain(picture.src);
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+});

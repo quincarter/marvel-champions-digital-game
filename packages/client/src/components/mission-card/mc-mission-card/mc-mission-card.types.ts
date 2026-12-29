@@ -1,10 +1,14 @@
 import type { ControlGlyph, PictureSource } from "@mc/ui";
+import type { CardFace } from "../../../art/art-source.js";
 
 /** A card the mission has in play, as a picture under the points. */
 export interface MissionCardThumb {
   readonly cardId: string;
   readonly name: string;
   readonly picture: PictureSource;
+  /** A scheme is printed sideways; anything else keeps a card's upright shape. */
+  readonly wide: boolean;
+  readonly face: CardFace;
 }
 
 /** One thing this mission does differently: its headline, and what it says in full. */
@@ -45,9 +49,7 @@ export interface MissionCardModel {
   readonly closeGlyph: ControlGlyph | null;
 }
 
-export interface MissionCardDetail {
-  readonly type: "guide" | "close";
-}
+export type MissionCardDetail = { readonly type: "guide" | "close" };
 
 declare global {
   interface HTMLElementEventMap {

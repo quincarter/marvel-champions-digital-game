@@ -1,7 +1,8 @@
 /**
- * A phone's story line on a table of loose cards, as designed: the speaker's face, and beside it a bubble across the
- * title bar with the whole line in it, its name on a small plate and, for a line with a rule note, the "What it means"
- * chip that opens it. Over no card and no control: it stands left of the bar's own buttons.
+ * A phone's story line across the title bar, as designed: the speaker's face, and beside it a bubble with the name at
+ * the head of the line and, for a line with a rule note, the "What it means" plate on its lower corner. A line that
+ * opens keeps to the bar, two rows at most, cut where the whole of it is a press away. A remark takes no press, so it
+ * is never cut: it grows downward instead.
  */
 import type Phaser from "phaser";
 import { t } from "../i18n/translate.js";
@@ -10,103 +11,90 @@ import type { Rect } from "../view/layout.js";
 import { popAt } from "../view/story-bubble-model.js";
 import { speechBubble } from "./campaign-chrome.js";
 import { DEPTH, drawPortrait, type DrawnStoryBubble, type StoryStripInput } from "./story-bubble.js";
+import { CHIP_HEIGHT, CHIP_LAP, cutToFit, plate } from "./story-fit.js";
 import { onTap } from "./tap.js";
 import { textStyle } from "./theme.js";
 
 const FACE = 38;
 const GAP = 12;
-const PAD = { x: 9, y: 3 };
-/** The bubble may stand this tall, a little past the bar onto the table's margin. */
+const PAD = { x: 9, y: CHIP_LAP };
+/** The bubble of a line that opens stands no taller than this. */
 export const TALK_HEIGHT = 48;
 /** Type sizes, tried in turn until the whole line stands in the bubble. */
 const SIZES = [14, 13, 12, 11] as const;
-
-/** A small plate with a word on it, hanging on the bubble's foot; `right` sets which end `x` is. */
-function chip(
-  scene: Phaser.Scene,
-  x: number,
-  y: number,
-  word: string,
-  colors: { readonly fill: number; readonly ink: number },
-  right: boolean,
-): Phaser.GameObjects.GameObject[] {
-  const text = scene.add.text(0, y, word, textStyle(typeRole.label, colors.ink)).setOrigin(0, 0.5);
-  const width = text.width + 12;
-  const left = right ? x - width : x;
-  const box = scene.add.graphics();
-  box.fillStyle(colors.fill, 1).fillRoundedRect(left, y - 8, width, 16, 8);
-  box.lineStyle(1.5, surface.ink.hex, 1).strokeRoundedRect(left, y - 8, width, 16, 8);
-  text.setX(left + 6);
-  scene.children.bringToTop(text);
-  return [box, text];
-}
+const NBSP = "\u00a0";
 
 export function drawPhoneTalk(scene: Phaser.Scene, input: StoryStripInput): DrawnStoryBubble {
   const { line, rect } = input;
   const narrator = line.speaker === null;
   const said = !input.onOpen && line.meaning ? `${line.text} (${line.meaning})` : line.text;
-  const middle = rect.y + rect.height / 2;
   const x = rect.x + (narrator ? 0 : FACE + GAP);
   const width = rect.x + rect.width - x;
-  const options = (size: number) => ({
-    size,
-    pad: PAD,
-    ...(narrator ? {} : { pointAt: { x: x - GAP + 2, y: middle } }),
-  });
+  const middle = rect.y + rect.height / 2;
+
+  // The name heads the first row in its own color: room is left for it in the words.
+  const name = line.speaker
+    ? scene.add.text(0, 0, line.speaker.name.toUpperCase(), textStyle(typeRole.label, accent.heroRed.hex))
+    : null;
+  const lead = (size: number): string => {
+    if (!name) return "";
+    const probe = scene.add.text(0, 0, NBSP.repeat(20), textStyle({ ...typeRole.emphasis, size }, surface.ink.hex));
+    const space = probe.width / 20;
+    probe.destroy();
+    return `${NBSP.repeat(Math.ceil((name.width + 4) / space))} `;
+  };
+  const make = (text: string, size: number, top: number) =>
+    speechBubble(scene, x, top, width, lead(size) + text, {
+      size,
+      pad: PAD,
+      ...(narrator ? {} : { pointAt: { x: x - GAP + 2, y: middle } }),
+    });
+  const heightOf = (text: string, size: number): number => {
+    const made = make(text, size, 0);
+    for (const object of made.objects) object.destroy();
+    return made.rect.height;
+  };
 
   let size: number = SIZES[0];
-  let made = speechBubble(scene, 0, 0, width, said, options(size));
   for (const next of SIZES.slice(1)) {
-    if (made.rect.height <= rect.height) break;
-    for (const object of made.objects) object.destroy();
+    if (heightOf(said, size) <= rect.height) break;
     size = next;
-    made = speechBubble(scene, 0, 0, width, said, options(size));
   }
-  const height = made.rect.height;
-  for (const object of made.objects) object.destroy();
-  // A line too long for the bar even at the smallest size grows down from its top, never off the screen.
+  const words = input.onOpen ? cutToFit(said, (text) => heightOf(text, size) <= rect.height) : said;
+  const height = heightOf(words, size);
+  // Centred on the bar while it fits there, and never off the screen's top.
   const top = Math.max(rect.y, Math.round(middle - height / 2));
-  const bubble = speechBubble(scene, x, top, width, said, options(size));
+  const bubble = make(words, size, top);
   const objects = [...bubble.objects];
+  if (name) {
+    const body = bubble.objects[1] as Phaser.GameObjects.Text;
+    name.setPosition(body.x, body.y + Math.max(0, (size + 2 - name.height) / 2));
+    scene.children.bringToTop(name);
+    objects.push(name);
+  }
 
   let portrait: Rect | null = null;
   if (!narrator) {
     portrait = { x: rect.x, y: middle - FACE / 2, width: FACE, height: FACE };
     objects.push(...drawPortrait(scene, input, portrait));
   }
-  // The plates hang under the words, never on them.
-  const foot = top + height + 4;
-  if (line.speaker)
-    objects.push(
-      ...chip(
-        scene,
-        x + 6,
-        foot,
-        line.speaker.name.toUpperCase(),
-        { fill: surface.card.hex, ink: accent.heroRed.hex },
-        false,
-      ),
-    );
-  if (input.onOpen && line.note)
-    objects.push(
-      ...chip(
-        scene,
-        x + width - 4,
-        foot,
-        t("story.meaning"),
-        { fill: signal.caution.hex, ink: surface.inkOnHue.hex },
-        true,
-      ),
-    );
+  let foot = top + height;
+  if (input.onOpen && line.note) {
+    const chip = plate(scene, x + width - 4, foot - CHIP_LAP, t("story.meaning"), {
+      fill: signal.caution.hex,
+      ink: surface.inkOnHue.hex,
+    });
+    objects.push(...chip.objects);
+    foot += CHIP_HEIGHT - CHIP_LAP;
+  }
 
   // Pops from the face.
   const pivot = { x: rect.x + FACE / 2, y: middle };
   for (const object of objects) scene.children.remove(object);
   const inner = scene.add.container(-pivot.x, -pivot.y, objects);
   const popping = scene.add.container(pivot.x, pivot.y, [inner]).setDepth(DEPTH);
-  // The press takes in all that is drawn: the plates hang below the bar, and a press on one opens the line.
-  const drawnFoot = line.speaker || (input.onOpen && line.note) ? foot + 8 : top + height;
-  const hit: Rect = { ...input.hitRect, height: Math.max(input.hitRect.height, drawnFoot - input.hitRect.y) };
+  // The press takes in all that is drawn: a plate or a tall line hangs below the bar.
+  const hit: Rect = { ...input.hitRect, height: Math.max(input.hitRect.height, foot - input.hitRect.y) };
   if (input.onOpen) {
     const zone = scene.add
       .zone(hit.x, hit.y, hit.width, hit.height)
@@ -124,7 +112,7 @@ export function drawPhoneTalk(scene: Phaser.Scene, input: StoryStripInput): Draw
     bounds: hit,
     width: rect.width,
     rects: input.onOpen ? [hit] : [],
-    parts: [input.rect],
+    parts: [{ x: rect.x, y: top, width: rect.width, height: foot - top }],
     strip: true,
     ...(portrait ? { portrait } : {}),
   };

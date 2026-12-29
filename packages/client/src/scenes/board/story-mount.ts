@@ -34,7 +34,7 @@ import {
 } from "../../view/battle-story-model.js";
 import type { ToldBattle } from "../../view/mission-told-model.js";
 import { Reactions } from "../../view/battle-reactions-model.js";
-import type { Rect, TableSides } from "../../view/layout.js";
+import type { Rect } from "../../view/layout.js";
 import {
   coversCard,
   readingMs,
@@ -115,8 +115,8 @@ export interface StoryDraw {
   /** Where a remark goes when that log line is too narrow for it: over the faces, else across this much of the bar. */
   readonly talk: Rect | null;
   readonly barRect: Rect | null;
-  /** The two sides of a table that shows them side by side: a line is said over its speaker's. */
-  readonly sides?: TableSides | null;
+  /** The free band at the head of each side of a table that shows the two side by side, as drawn (`sideHeadroom`). */
+  readonly sides?: ReadonlyMap<"hero" | "villain", Rect> | null;
   readonly keepClear: readonly Rect[];
   readonly cards: () => readonly Weighted[];
   readonly covered: () => boolean;
@@ -255,6 +255,19 @@ export class BoardStoryMount {
       return;
     }
 
+    // A phone that shows the two faces says a story line over them, as designed; a press opens it.
+    if (!chat && phone && loose && !opened && table.talk) {
+      const side = talkSideOf(line, game, state.perspectiveId);
+      if (side) {
+        const onOpen = () => this.press();
+        const bubble = drawFaceBubble(this.#scene, { line, spot: table.talk, side, twoPops: true, onOpen });
+        this.#drawn = { line, opened, bubble };
+        bubble.pop(this.#popElapsed());
+        this.#hear(line.id);
+        return;
+      }
+    }
+
     const place = chat ? banter.place : queue.place;
     const size = `${viewport.width}x${viewport.height}`;
     const screen = `${size}:${table.tab ?? ""}`;
@@ -269,7 +282,10 @@ export class BoardStoryMount {
       } else place.keep(screen, state.version, spot);
     }
     // With no log line to stand in (a bar with no room for one), a phone's story line says it in the bubble.
-    const decided = opened ? "bubble" : storyShapeNow(place.shapeOn(size), phone, bar?.width ?? null);
+    const planned = opened ? "bubble" : storyShapeNow(place.shapeOn(size), phone, bar?.width ?? null);
+    // A line nobody opened never lies across a loose-card phone's table: with no log line to stand in, it takes the bar.
+    const spare = loose && phone && !opened && planned !== "strip" ? table.barRect : null;
+    const decided = spare ? "strip" : planned;
     if (decided === "wait") {
       // A remark leaves by itself anyway; a story line waits.
       if (chat) return banter.dismiss();
@@ -282,9 +298,9 @@ export class BoardStoryMount {
       // On a table of loose cards a larger screen's line is said over its speaker's side, where the table shows one.
       // An opened phone line stands across the top.
       const side = loose && !phone && !table.smallScreen ? talkSideOf(line, game, state.perspectiveId) : null;
-      const over = side ? table.sides?.[side].rect : undefined;
+      const over = side ? table.sides?.get(side) : undefined;
       bubble = drawStoryBubble(this.#scene, {
-        ...(over && over.width >= OVER_ROOM ? { over } : { headline: loose && phone }),
+        ...(over && over.width >= OVER_ROOM ? { over } : { headline: loose && phone && opened }),
         ...speaker,
         viewport,
         smallScreen: table.smallScreen,
@@ -308,17 +324,20 @@ export class BoardStoryMount {
     // An opened line is a bubble by the player's own press, not a choice made for it.
     if (!opened) place.decide(size, shape);
     if (!bubble) {
-      // A strip is only ever chosen with a log line to stand in.
-      if (!bar) return;
+      // A strip is only ever chosen with a log line, or the bar, to stand in.
+      const stands = spare ?? bar;
+      if (!stands) return;
       // A battle with a story has a taller row kept for a phone's strip; anything else stays inside the log's own.
       const designed = loose && phone;
       const height = designed
         ? TALK_HEIGHT
         : this.rowFor(viewport) > 0
           ? STRIP_HEIGHT
-          : Math.min(STRIP_HEIGHT, bar.height);
-      const top = designed ? 1 : Math.max(2, bar.y + bar.height / 2 - height / 2);
-      const rect = { x: bar.x, y: top, width: bar.width, height };
+          : Math.min(STRIP_HEIGHT, stands.height);
+      const top = designed ? 1 : Math.max(2, stands.y + stands.height / 2 - height / 2);
+      // A designed line that opens may take the whole bar while it is up; a remark takes no press and keeps clear.
+      const width = designed && !chat ? viewport.x + viewport.width - TALK_INSET - stands.x : stands.width;
+      const rect = { x: stands.x, y: top, width, height };
       const target = phone ? hit.target : height;
       const hitRect = { ...rect, y: top - (target - height) / 2, height: target };
       // Banter leaves by itself, so its strip takes no press and the log under it still does.

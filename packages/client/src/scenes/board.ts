@@ -1342,6 +1342,7 @@ export class BoardScene extends Phaser.Scene {
           redraw: () => this.#draw(),
           hoverRect: () => this.#hover?.shownRect ?? null,
           openGuide: (guide) => this.#openMissionGuide({ ...guide, section: "differences" }),
+          inspect: (cardId, face) => this.scene.launch(SCENES.inspect, logCardInspect(cardId, face)),
           // A log opened while the battle was still opening stood in its place.
           onOpen: () => this.#shutLog(),
           seats: (game) => this.#seatsHere(game),
@@ -4050,7 +4051,7 @@ export class BoardScene extends Phaser.Scene {
       logRect: this.#logTickerRect,
       talk: layout.talk ?? null,
       barRect: rowAsked ? null : tipStrip,
-      sides: layout.sides ?? null,
+      sides: this.#frame.sideHeads,
       // The bars, the tabs, and a warning or a returning card just drawn: each may come with a line.
       keepClear: [
         zones.chrome,

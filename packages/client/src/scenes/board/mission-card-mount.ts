@@ -13,7 +13,9 @@ import type { GameState, PlayerId } from "@mc/engine";
 import type Phaser from "phaser";
 import "../../components/mission-card/mc-mission-card/mc-mission-card.js";
 import type { MissionCardModel } from "../../components/mission-card/mc-mission-card/mc-mission-card.types.js";
-import { artFor, artLanguageNow } from "../../art/art-source.js";
+import { artFor, artLanguageNow, type CardFace } from "../../art/art-source.js";
+import { faceOf, isLandscapeType } from "../../view/board-model.js";
+import { isSetupCardType } from "../../view/setup-cards.js";
 import { issueNumberOf } from "../../campaign/story.js";
 import { campaignCardsById } from "../../content/campaign-pool.js";
 import { PictureLeases } from "../../dom/picture-leases.js";
@@ -37,7 +39,7 @@ import { gameKeyOf, BoardStoryMount, type OpeningLine } from "./story-mount.js";
 
 const BUTTON_HEIGHT = 44;
 const CARDS_SHOWN = 3;
-const PICTURED = new Set(["side_scheme", "player_side_scheme", "environment"]);
+const CARD_STOP = "card:";
 const BUTTONS: readonly MissionCardButton[] = ["guide", "close"];
 
 interface OpenCard {
@@ -63,6 +65,8 @@ export interface MissionCardHost {
   /** The card hover popover's box while one is up. */
   readonly hoverRect: () => Rect | null;
   readonly openGuide: (guide: MissionGuideData) => void;
+  /** Opens one of the pictured cards in Inspect. */
+  readonly inspect: (cardId: string, face: unknown) => void;
   /** Just before it is drawn for the first time. */
   readonly onOpen: () => void;
   /** The players this device holds. */
@@ -93,7 +97,8 @@ export class BoardMissionCard {
   #drawing = false;
   #modelKey = "";
   readonly #leases = new PictureLeases();
-  #sheet = false;
+  /** The face each pictured card shows, for Inspect and the hover popover. */
+  readonly #faces = new Map<string, CardFace>();
 
   constructor(scene: Phaser.Scene, host: MissionCardHost) {
     this.#scene = scene;
@@ -178,7 +183,9 @@ export class BoardMissionCard {
       const rect = region.rectOf(element);
       const seen = rect && view && rect.width > 0 ? clipHoverRect(rect, view) : null;
       const cardId = element.dataset.cardId!;
-      if (seen) found.set(hoverSlotOf(cardId, "mission"), { ...seen, cardId, through: true });
+      const face = this.#faces.get(cardId);
+      if (seen)
+        found.set(hoverSlotOf(cardId, "mission"), { ...seen, cardId, ...(face ? { face } : {}), through: true });
     }
     return found;
   }
@@ -188,7 +195,6 @@ export class BoardMissionCard {
     this.#drawing = true;
     // The sheet paints itself and slides in over the table, so nothing is painted under it.
     if (!sheet) paintPanel(this.#scene.add.graphics(), rect, "rail", "rest");
-    this.#sheet = sheet;
     addPressShield(this.#scene, rect);
     const region = (this.#region ??= this.#mount(rect));
     region.setRect(rect);
@@ -202,8 +208,7 @@ export class BoardMissionCard {
     // A sheet as wide as the screen comes up from its foot; a column beside the table comes in from the side.
     region.element.edge = sheet && rect.width > this.#scene.scale.gameSize.width * 0.8 ? "bottom" : "";
     this.#leases.begin();
-    const model = this.#model(closeGlyph);
-    this.#leases.end();
+    const model = this.#model(closeGlyph, sheet);
     const key = JSON.stringify(model);
     if (key !== this.#modelKey) {
       this.#modelKey = key;
@@ -211,6 +216,8 @@ export class BoardMissionCard {
       region.element.model = model;
     }
     renderNow(region.element);
+    // Only now that the new pictures are up are the old ones let go.
+    this.#leases.end();
     this.#drawing = false;
   }
 
@@ -232,7 +239,8 @@ export class BoardMissionCard {
     const found = new Map<MissionCardButton, Rect>();
     if (!region || !this.#shown) return found;
     for (const { key, element } of collectStops(region.element.shadowRoot ?? region.element)) {
-      const button = BUTTONS.find((each) => each === key);
+      const button =
+        BUTTONS.find((each) => each === key) ?? (key.startsWith(CARD_STOP) ? (key as `card:${string}`) : null);
       const rect = button && region.rectOf(element);
       if (rect && rect.width > 0) found.set(button, rect);
     }
@@ -242,17 +250,37 @@ export class BoardMissionCard {
   press(button: MissionCardButton): void {
     if (!this.open) return;
     if (button === "close") this.close();
+    else if (button.startsWith(CARD_STOP)) this.#inspect(button.slice(CARD_STOP.length));
     else {
       const guide = missionGuideNow();
       if (guide) this.#host.openGuide(guide);
     }
   }
 
+  #inspect(cardId: string): void {
+    this.#host.inspect(cardId, this.#faces.get(cardId));
+  }
+
   /** The focus ring round one of its buttons, drawn in the DOM as the buttons are; null takes it away. */
   showRing(rect: Rect | null): void {
     if (!rect) return this.#ring?.hide();
+    rect = this.#scrolledTo(rect);
     this.#ring ??= domFocusRing(this.#scene, undefined);
     this.#ring.show(rect, "static", true);
+  }
+
+  /** A picture stop under the foot of what is in view is scrolled into it; answers where it then stands. */
+  #scrolledTo(rect: Rect): Rect {
+    const region = this.#region;
+    if (!region) return rect;
+    for (const [button, at] of this.stops()) {
+      if (!button.startsWith(CARD_STOP) || at.x !== rect.x || at.y !== rect.y) continue;
+      const cardId = button.slice(CARD_STOP.length);
+      const element = region.element.shadowRoot?.querySelector<HTMLElement>(`[data-card-id="${cardId}"]`);
+      element?.scrollIntoView({ block: "nearest" });
+      return (element && region.rectOf(element)) || rect;
+    }
+    return rect;
   }
 
   /** The right stick while it is open. */
@@ -266,7 +294,7 @@ export class BoardMissionCard {
     scroller?.scrollBy({ top: step * scroller.clientHeight * 0.85 });
   }
 
-  #model(closeGlyph: MissionCardModel["closeGlyph"]): MissionCardModel | null {
+  #model(closeGlyph: MissionCardModel["closeGlyph"], sheet: boolean): MissionCardModel | null {
     const guide = missionGuideNow();
     if (!guide || !card) return null;
     return missionCardModelOf({
@@ -275,7 +303,7 @@ export class BoardMissionCard {
       points: missionDifferencesIn(guide),
       line: card.line?.() ?? null,
       closeGlyph,
-      ...(this.#sheet ? { issueNumber: issueNumberNow(), cards: this.#cards() } : {}),
+      ...(sheet ? { issueNumber: issueNumberNow(), cards: this.#cards() } : {}),
     });
   }
 
@@ -287,12 +315,18 @@ export class BoardMissionCard {
     for (const id of game.villainArea) {
       const cardId = game.instances[id]?.cardId;
       const def = cardId ? campaignCardsById().get(cardId) : undefined;
-      if (!cardId || !def || !PICTURED.has(def.type) || found.size >= CARDS_SHOWN) continue;
-      const held = this.#leases.image(artFor(def, { kind: "front" }));
+      // The main scheme is in sight on the table.
+      if (!cardId || !def || def.type === "main_scheme" || !isSetupCardType(def.type) || found.size >= CARDS_SHOWN)
+        continue;
+      const face = faceOf(game, id);
+      this.#faces.set(cardId, face);
+      const held = this.#leases.image(artFor(def, face));
       if (held.src)
         found.set(cardId, {
           cardId,
           name: def.name,
+          wide: isLandscapeType(def.type),
+          face,
           picture: { src: held.src, ...(held.retry !== undefined ? { retry: held.retry } : {}) },
         });
     }
@@ -302,6 +336,10 @@ export class BoardMissionCard {
   #mount(rect: Rect): DomRegion<HTMLElementTagNameMap["mc-mission-card"]> {
     const { region, element } = mountElement(this.#scene, "mc-mission-card", rect);
     element.addEventListener("mc-mission-card", (event) => this.press(event.detail.type));
+    element.addEventListener("mc-pressed", (event) => {
+      const { action } = (event as CustomEvent<{ action?: { cardId?: string } }>).detail;
+      if (action?.cardId) this.#inspect(action.cardId);
+    });
     // The table under the mouse still hears it (the hover popover closes as the mouse leaves a card).
     region.forwardMouseMoves();
     // A Phaser popover cannot be drawn over the panel: its box is cut out of it, as the log's is.

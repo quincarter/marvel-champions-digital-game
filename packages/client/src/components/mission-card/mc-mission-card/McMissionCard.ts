@@ -1,6 +1,7 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { keyed } from "lit/directives/keyed.js";
 import { glyphLabelShift, ThemeStyles } from "@mc/ui";
+import "../../briefing/mc-briefing-card-thumb/mc-briefing-card-thumb.js";
 import "../../briefing/mc-briefing-speech-bubble/mc-briefing-speech-bubble.js";
 import { EntranceController } from "../../campaign/shared/entrance.controller.js";
 import { EntranceStyles } from "../../campaign/shared/entrance.styles.js";
@@ -24,7 +25,8 @@ const ENTRANCE_MS = 1180;
  *
  * `look="sheet"` is the designed panel: the heading first with the issue under it, white rule cards under amber edges, the
  * cards in play as pictures where there is room, sliding in from the side (from below with `edge="bottom"`). Each picture
- * carries `data-card-id` for the host's hover popover.
+ * is a focus stop that opens Inspect and carries
+ * `data-card-id` for the host's hover popover.
  *
  * The entrance plays once a session for each mission; no other change replays it.
  *
@@ -34,6 +36,7 @@ const ENTRANCE_MS = 1180;
  * @prop edge - `""`, or `"bottom"` where the sheet fills the width of the screen (reflected).
  * @prop reducedMotion - The app's own reduced-motion setting (the system's is read too): no entrance.
  * @fires mc-mission-card - `{ type: "guide" | "close" }`.
+ * @fires mc-pressed - From a pictured card, with the inspect detail.
  */
 export class McMissionCard extends LitElement {
   static override styles = [ThemeStyles, EntranceStyles, McMissionCardStyles];
@@ -133,9 +136,14 @@ export class McMissionCard extends LitElement {
     return html`<div class="cards">
       ${cards.map(
         (card) =>
-          html`<div class="card" data-card-id=${card.cardId} role="img" aria-label=${card.name}>
-            <mc-picture-tile .picture=${card.picture} ground="parchment" .frame=${0}></mc-picture-tile>
-          </div>`,
+          html`<mc-briefing-card-thumb
+            data-card-id=${card.cardId}
+            aria-label=${card.name}
+            shape=${card.wide ? "landscape" : "portrait"}
+            .stop=${`card:${card.cardId}`}
+            .card=${{ cardId: card.cardId, name: card.name, face: card.face }}
+            .picture=${card.picture}
+          ></mc-briefing-card-thumb>`,
       )}
     </div>`;
   }

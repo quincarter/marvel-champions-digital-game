@@ -369,19 +369,14 @@ export const McMissionCardStyles = css`
       min-width: 0;
     }
   }
-  .card {
-    position: relative;
+  mc-briefing-card-thumb {
     flex: 1 1 0;
-    max-width: 150px;
     min-width: 0;
-    aspect-ratio: 1.42 / 1;
-    border-radius: 7px;
-    overflow: hidden;
-    box-shadow: 0 6px 16px color-mix(in srgb, var(--mc-fill-ink-on-hue) 40%, transparent);
+    max-width: 150px;
+    --thumb-width: 100%;
   }
-  .card mc-picture-tile {
-    position: absolute;
-    inset: 0;
+  mc-briefing-card-thumb[shape="portrait"] {
+    max-width: 105px;
   }
 
   /* The sheet slides in: from the side as a column, from below where it fills the width of a phone. */

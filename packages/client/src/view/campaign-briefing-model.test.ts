@@ -46,7 +46,7 @@ describe("campaign briefing model", () => {
     expect(rows.every((row) => row.deckSize > 0)).toBe(true);
   });
 
-  test("deckRowsOf: a single aspect reads as its full name, uppercase", async () => {
+  test("deckRowsOf: a single aspect reads as its full name", async () => {
     const record = await seedDesignRun(service(), "afterIssue2");
     const rows = deckRowsOf(record, cardName as never);
     for (const row of rows) expect(row.aspectLabel).toBe(row.aspectLabel.toUpperCase());

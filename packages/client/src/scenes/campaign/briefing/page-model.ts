@@ -30,8 +30,9 @@ import { issueScenarioIdOf, missionDifferencesIn } from "../../mission-guide/pag
 import { issueGuideDataOf } from "./guide-data.js";
 import { cardNameOf, heroNameOf } from "./names.js";
 import { heroModelOf } from "./hero-model.js";
-import { inPlayKnown } from "./in-play.js";
-import { cardPicture, heroFace, mainSchemePicture } from "./pictures.js";
+import { cardPicture, heroFace } from "./pictures.js";
+import type { SetupCard } from "../../../engine/certain-setup.js";
+import { isLandscapeType } from "../../../view/board-model.js";
 import { speakerModelOf } from "./speaker-model.js";
 import { briefingViewFor } from "./view-of.js";
 
@@ -82,14 +83,11 @@ function momentOf(
 
 /** "Justice, 40 cards", or "Justice, 40 + 3 pinned". */
 function deckDetailOf(row: BriefingView["decks"][number]): string {
-  const [first = "", ...rest] = row.aspectLabel;
-  // A single aspect reads as a word; the short forms of two or more stay in capitals.
-  const aspect = row.aspectLabel.includes("/") ? row.aspectLabel : first + rest.join("").toLocaleLowerCase();
   const count =
     row.pinnedCount > 0
       ? t("briefing.decks.pinned", { size: row.deckSize, pinned: row.pinnedCount })
       : tPlural("briefing.setCards", row.deckSize);
-  return [aspect, count].filter(Boolean).join(", ");
+  return [row.aspectLabel, count].filter(Boolean).join(", ");
 }
 
 function faceOfSeat(record: CampaignRecord, number: number, leases: PictureLeases) {
@@ -142,23 +140,21 @@ export interface PageModelInput {
   readonly reducedMotion?: boolean;
   /** The seats whose deck setup would refuse, by the engine own check. */
   readonly deckProblems: (record: CampaignRecord) => ReadonlyMap<number, string>;
+  /** The cards on the table once the issue is set up, empty while unknown. */
+  readonly inPlay?: (record: CampaignRecord) => readonly SetupCard[];
 }
 
-const WIDE_CARDS = new Set(["main_scheme", "side_scheme", "player_side_scheme"]);
-
-/** The cards setup puts on the table, once they have been read (`in-play.ts`). */
-function inPlayModelOf(record: CampaignRecord, leases: PictureLeases): readonly InPlayCard[] {
-  return (inPlayKnown(record) ?? []).map((cardId) => {
+/** The cards certain to be on the table once set up (`in-play.ts`), each on the face that lies there. */
+function inPlayModelOf(cards: readonly SetupCard[], leases: PictureLeases): readonly InPlayCard[] {
+  return cards.map(({ cardId, face }) => {
     const name = cardNameOf(cardId);
+    const type = campaignCardsById().get(cardId)?.type;
     return {
       cardId,
       name,
-      picture: (campaignCardsById().get(cardId)?.type === "main_scheme" ? mainSchemePicture : cardPicture)(
-        leases,
-        cardId,
-        name,
-      ),
-      wide: WIDE_CARDS.has(campaignCardsById().get(cardId)?.type ?? ""),
+      picture: cardPicture(leases, cardId, name, face),
+      wide: type !== undefined && isLandscapeType(type),
+      face,
     };
   });
 }
@@ -219,7 +215,7 @@ export function pageModelOf(input: PageModelInput): BriefingPageModel | null {
     },
     art: artOf(record, leases),
     hero: heroModelOf(record.campaignId as string, state.story, state.issueNumber, leases),
-    ...(view ? { inPlay: inPlayModelOf(record, leases) } : {}),
+    ...(view ? { inPlay: inPlayModelOf(input.inPlay?.(record) ?? [], leases) } : {}),
     plan,
     moment: plan.seatCall ? null : momentOf(state, record, leases, input.reducedMotion ?? false),
     speaker: plan.seatCall ? null : speakerModelOf(state, leases),

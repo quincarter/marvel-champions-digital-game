@@ -10,6 +10,14 @@ export const McBriefingHeroStyles = css`
     container-type: size;
     background: var(--hero-ground, var(--mc-fill-ink));
   }
+  :host([plain]) {
+    container-type: inline-size;
+  }
+  :host([plain]) .words {
+    position: static;
+    padding-top: 10px;
+    background: var(--mc-fill-ink-on-hue);
+  }
   mc-picture-tile {
     position: absolute;
     inset: 0;

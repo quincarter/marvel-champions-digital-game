@@ -218,6 +218,11 @@ export class McBriefingPage extends BriefingElement {
       : nothing;
   }
 
+  /** No picture for this box: the title heads the sheet instead of standing in a column of its own. */
+  #plain(m: BriefingPageModel): boolean {
+    return !!m.hero && !m.hero.picture;
+  }
+
   #hero(m: BriefingPageModel) {
     return m.hero ? html`<mc-briefing-hero .model=${m.hero}></mc-briefing-hero>` : nothing;
   }
@@ -240,7 +245,7 @@ export class McBriefingPage extends BriefingElement {
 
   #phone(m: BriefingPageModel) {
     const own = m.plan.callOwnsScroll;
-    return html`<div class="columns" data-own=${own ? "true" : nothing}>
+    return html`<div class="columns" ?data-plain=${!own && this.#plain(m)}>
       ${own ? nothing : this.#hero(m)}
       <div class="paper">
         <div class="page" ?data-own=${own}>
@@ -257,7 +262,7 @@ export class McBriefingPage extends BriefingElement {
     const { plan } = m;
     // Without a pool the issue's own choices stand with the decks, where they are in sight as the page opens.
     const aside = plan.seatCall ? nothing : html`${plan.hasPool ? nothing : this.#issueSections(m)}${this.#modes(m)}`;
-    return html`<div class="columns">
+    return html`<div class="columns" ?data-plain=${this.#plain(m)}>
       ${this.#hero(m)}
       <div class="paper">
         <div class="sheet" ?data-own=${plan.callOwnsScroll}>

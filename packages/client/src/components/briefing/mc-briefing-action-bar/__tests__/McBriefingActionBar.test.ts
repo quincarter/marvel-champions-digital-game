@@ -19,8 +19,8 @@ describe("mc-briefing-action-bar", () => {
   it("Edit decks and Open issue are stops that raise their events, with the watch toggle beside them", async () => {
     const el = await mount("mc-briefing-action-bar", { model });
     const seen = briefingEvents(el);
-    expect(stopsOf(el)).toEqual(["watch", "map", "edit-decks", "open"]);
-    press(find(el, '[data-stop="map"]')!);
+    expect(stopsOf(el)).toEqual(["watch", "edit-decks", "open"]);
+    press(find(el, ".map")!);
     press(find(el, '[data-stop="edit-decks"]')!);
     press(find(el, '[data-stop="open"]')!);
     press(find(el, "mc-briefing-watch-toggle")!);
@@ -31,7 +31,7 @@ describe("mc-briefing-action-bar", () => {
     const el = await mount("mc-briefing-action-bar", {
       model: { ...model, canOpen: false, reason: "Answer this to open issue #2.", watch: null },
     });
-    expect(stopsOf(el)).toEqual(["map", "edit-decks"]);
+    expect(stopsOf(el)).toEqual(["edit-decks"]);
     expect(find(el, ".reason")?.textContent).toBe("Answer this to open issue #2.");
     const seen = briefingEvents(el);
     const open = find(el, "mc-hint-button")!;
@@ -42,6 +42,6 @@ describe("mc-briefing-action-bar", () => {
   it("on a phone the reason and the toggle are the strip, not the bar", async () => {
     const el = await mount("mc-briefing-action-bar", { model, phone: true });
     expect(find(el, "mc-briefing-watch-toggle")).toBeNull();
-    expect(stopsOf(el)).toEqual(["map", "edit-decks", "open"]);
+    expect(stopsOf(el)).toEqual(["edit-decks", "open"]);
   });
 });

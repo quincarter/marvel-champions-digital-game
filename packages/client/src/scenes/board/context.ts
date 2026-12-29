@@ -121,6 +121,8 @@ export interface BoardFrame {
   readonly sideHealth: Map<InstanceId, Rect>;
   /** Where a side's corner tag ends: from here down to the stack's top is picture alone. */
   readonly sideTagFeet: Map<InstanceId, number>;
+  /** The free band at the head of each side picture (`sideHeadroom`). */
+  readonly sideHeads: Map<"hero" | "villain", Rect>;
   /** Where a word about a card may lie on its picture tile (`view/picture-tile.ts`). */
   readonly tagRooms: Map<InstanceId, TagRoom>;
   /**
@@ -260,6 +262,7 @@ export const emptyFrame = (): BoardFrame => ({
   sideStackTops: new Map(),
   sideHealth: new Map(),
   sideTagFeet: new Map(),
+  sideHeads: new Map(),
   tagRooms: new Map(),
   pileRects: new Map(),
   handTurns: new Map(),

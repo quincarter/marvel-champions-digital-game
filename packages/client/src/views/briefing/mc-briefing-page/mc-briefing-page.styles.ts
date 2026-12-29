@@ -206,6 +206,16 @@ export const McBriefingPageStyles = css`
       border-right: 3px solid var(--mc-line-ink);
     }
   }
+  .columns[data-plain],
+  :host([phone]) .columns[data-plain] {
+    flex-direction: column;
+  }
+  .columns[data-plain] mc-briefing-hero,
+  :host([phone]) .columns[data-plain] mc-briefing-hero {
+    flex: none;
+    border-right: 0;
+    border-bottom: 3px solid var(--mc-line-ink);
+  }
   mc-briefing-watch-strip {
     flex: none;
   }

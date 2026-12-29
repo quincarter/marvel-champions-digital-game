@@ -6,7 +6,8 @@ import type { HeroModel } from "./mc-briefing-hero.types.js";
 /**
  * # Briefing hero
  * The issue's own picture filling its box (the art column of a wide Briefing, the banner of a phone's), with "Issue #2"
- * and the title over an ink fade at its foot. Its owner sizes it. With no picture yet it stands as the ink ground.
+ * and the title over an ink fade at its foot. Its owner sizes it. A box with no picture at all gets the `plain`
+ * attribute, and is only as tall as its words.
  *
  * @element mc-briefing-hero
  * @prop model - `HeroModel`.
@@ -23,6 +24,10 @@ export class McBriefingHero extends LitElement {
   constructor() {
     super();
     this.model = null;
+  }
+
+  override willUpdate(): void {
+    this.toggleAttribute("plain", !!this.model && !this.model.picture);
   }
 
   override render() {

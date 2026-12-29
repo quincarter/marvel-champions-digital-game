@@ -81,7 +81,7 @@ export function bottomModelOf(
       ? { label: t("live.setup.title"), on: state.watchable }
       : null;
   const actionBar: ActionBarModel = {
-    mapLabel: t(phone ? "briefing.map.phone" : "briefing.map"),
+    mapLabel: t("briefing.map"),
     editLabel: t(phone ? "briefing.edit.phone" : "briefing.edit").toLocaleUpperCase(),
     openLabel: label.toLocaleUpperCase(),
     canOpen,

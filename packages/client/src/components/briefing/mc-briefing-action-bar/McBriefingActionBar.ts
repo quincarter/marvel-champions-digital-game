@@ -62,7 +62,6 @@ export class McBriefingActionBar extends BriefingElement {
       <mc-button
         class="map"
         kind="onInk"
-        data-stop="map"
         .label=${m.mapLabel}
         @mc-press=${(event: Event) => {
           event.stopPropagation();

@@ -549,10 +549,16 @@ export interface ReplayBaseline {
  * file is not trusted (`replay/replay-core.ts`). Setup is deterministic from the config, so it is the game's own.
  */
 export function freshBaseline(config: SessionConfig): StateWithoutPool {
-  const fresh = createGame(scenarioFor(config), depsOf(config));
-  if (!fresh.ok) throw new SetupError({ ...fresh.error, message: `this game can't be set up: ${fresh.error.message}` });
-  const { cardPool: _pool, ...state } = fresh.state;
+  const { cardPool: _pool, ...state } = freshGame(config).state;
   return state;
+}
+
+/** The game a setup builds now, stopped at its first choice, with what answering its setup choices takes. */
+export function freshGame(config: SessionConfig): { readonly state: GameState; readonly deps: EngineDeps } {
+  const deps = depsOf(config);
+  const fresh = createGame(scenarioFor(config), deps);
+  if (!fresh.ok) throw new SetupError({ ...fresh.error, message: `this game can't be set up: ${fresh.error.message}` });
+  return { state: fresh.state, deps };
 }
 
 export function rebuildBaseline(config: SessionConfig, storedInitialState: StateWithoutPool): ReplayBaseline {
