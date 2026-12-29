@@ -493,6 +493,8 @@ export class ChoiceOverlay extends Phaser.Scene {
   #idleSince: number | null = null;
   /** The decision whose sheet stepped aside for PEEK AT TABLE's banner (`view/choice-peek.ts`); a new one shows its sheet. */
   #peekingAt: string | null = null;
+  /** The title the hand held large showed for this decision, for its peek banner; null where the popup asked it. */
+  #heldTitle: { readonly key: string; readonly title: string | null } | null = null;
   /**
    * The decision whose full sheet can step aside for the table (PEEK AT TABLE's own banner, not the villain phase's),
    * set by the draw: the log's key and the title bar's log line open the log beside the table through it (issue #1514).
@@ -1302,10 +1304,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (peekingNow) {
       boardScene?.dropTableAsk();
       // The banner keeps the words of the question it stepped aside from, the hand's own where the hand asks it.
-      const lifted =
-        boardScene?.looseCardsShown() && heldHereOf(state.game, choice, sourcePanel?.instanceId ?? null)
-          ? heldTitleOf(choice)
-          : null;
+      const lifted = this.#heldTitle?.key === key ? this.#heldTitle.title : null;
       const question = choiceHeaderOf(
         state.game,
         choice,
@@ -2837,6 +2836,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     may: boolean,
     source: ChoiceSourcePanel | null,
   ): boolean {
+    this.#heldTitle = null;
     const board = this.#boardScene();
     if (!board) return false;
     const local = this.#localNow();
@@ -3022,6 +3022,11 @@ export class ChoiceOverlay extends Phaser.Scene {
       return false;
     }
     this.#onTable = { optionIds, many, held: lift !== null };
+    if (lift) {
+      this.#heldTitle = { key, title: heldTitleOf(choice) };
+      // The Peek key and the pad's View press the panel's own button.
+      this.#padPeek = () => void (answers() && this.#setPeek(key));
+    }
     this.#heldSource = lift?.source ? source : null;
     this.#drawnBackOut = wayOut?.target ?? null;
     this.#route = [

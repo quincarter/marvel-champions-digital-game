@@ -2,7 +2,7 @@ import type { InstanceId } from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
 import type { BoardDrawContext } from "../context.js";
 import { closingBoxes } from "./closing-boxes.js";
-import { drawFan, returnFan, type FanEntry } from "./hand-fan.js";
+import { drawFan, type FanEntry } from "./hand-fan.js";
 
 vi.mock("phaser", () => ({ default: { Input: { Events: { POINTER_MOVE: "move", GAME_OUT: "out" } } } }));
 vi.mock("../../../components/campaign/shared/entrance.controller.js", () => ({ prefersLessMotion: () => false }));
@@ -111,11 +111,22 @@ it("keeps a lifted card up over a row that moves, without lifting it again on ea
 it("glides a hand put down from the hand held large, from where each card stood to its place", () => {
   const { ctx, draw, slid } = table();
   // Held large over the table: twice the fan's width, and lower.
-  returnFan(ctx.hand, new Map([["a" as InstanceId, { x: 0, y: 600, width: 200, height: 280 }]]));
+  Object.assign(ctx.frame, {
+    handReturns: new Map([["a" as InstanceId, { x: 0, y: 600, width: 200, height: 280 }]]),
+  });
   draw();
   const box = ctx.frame.handBoxes.get("a" as InstanceId)!;
   // It starts large where it was held, and a slide takes it home.
   expect(box).toMatchObject({ x: 100, y: 740, scaleX: 2 });
   expect(slid).toContain(box);
   expect(slid).not.toContain(ctx.frame.handBoxes.get("b" as InstanceId));
+});
+
+it("takes where the hand was held from this draw alone: a later draw does not glide again", () => {
+  const { ctx, draw, slid } = table();
+  // The draw that puts the hand down is not of this fan (another layout), and its frame goes with it.
+  Object.assign(ctx.frame, { handReturns: new Map() });
+  draw();
+  expect(ctx.frame.handBoxes.get("a" as InstanceId)).toMatchObject({ scaleX: 1, y: 470 });
+  expect(slid).toEqual([]);
 });
