@@ -7671,6 +7671,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.strip.v2Art": "Descargando arte de cartas versión 2",
   "media.strip.art": "Descargando arte",
   "media.strip.music": "Descargando música",
+  "media.parts.waitsTurn": "Esperando a que terminen las demás descargas.",
   "v2Art.download.text":
     "Las imágenes de la versión 2 aún no están descargadas. Hasta entonces, las cartas se ven como las oficiales.",
   "v2Art.download.downloading": "Descargando arte de cartas versión 2 · {percent}",

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@mc/ui";
 import "../mc-settings-offer.js";
+import { composedContains, deepActiveElement, focusStopElement } from "../../../../dom/element-stops.js";
 import type { PartDownloadOffer } from "../../../../view/part-download-offer.js";
 import type { McSettingsOffer } from "../McSettingsOffer.js";
 
@@ -33,7 +34,13 @@ describe("mc-settings-offer", () => {
     const heard = vi.fn();
     document.body.addEventListener("mc-settings", (event) => heard((event as CustomEvent).detail));
     stop(el, "download")!.click();
+    await vi.waitFor(() => {
+      focusStopElement(stop(el, "download-wifi")!);
+      expect(composedContains(stop(el, "download-wifi")!, deepActiveElement()!)).toBe(true);
+    });
     stop(el, "download-wifi")!.click();
+    // That button goes once the download starts, so the focus is on the one that stays.
+    expect(composedContains(stop(el, "download")!, deepActiveElement()!)).toBe(true);
     expect(heard.mock.calls).toEqual([
       [{ type: "press", key: "core-art:download" }],
       [{ type: "press", key: "core-art:download-wifi" }],
@@ -61,9 +68,7 @@ describe("mc-settings-offer", () => {
       wifi: null,
       progress: { fraction: 0.42, line: "42%" },
     });
-    const bar = el.shadowRoot!.querySelector("[role=progressbar]")!;
-    expect(bar.getAttribute("aria-valuenow")).toBe("42");
-    expect(el.style.getPropertyValue("--mc-offer-done")).toBe("42.0%");
+    expect(el.shadowRoot!.querySelector("mc-progress-bar")).toMatchObject({ fraction: 0.42, label: "42%" });
     expect(el.shadowRoot!.querySelector(".line")!.textContent).toBe("42%");
     expect(stop(el, "download")!.hasAttribute("disabled")).toBe(true);
     expect(el.shadowRoot!.querySelector(".reason")).toBeNull();

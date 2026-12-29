@@ -190,11 +190,15 @@ class SlowWorker implements PauseSearchClient {
 }
 
 describe("the Card art style row", () => {
-  const row = (v2ArtOffer: string | null) =>
-    pauseSettingRowsOf(defaultSettings(), defaultGuidePrefs, { ...ENV, v2ArtOffer }).find((r) => r.id === "core-art")!;
+  const row = (v2ArtOffer: string | null, coreArt: "original" | "v2" = "v2") =>
+    pauseSettingRowsOf({ ...defaultSettings(), coreArt }, defaultGuidePrefs, { ...ENV, v2ArtOffer }).find(
+      (r) => r.id === "core-art",
+    )!;
 
   it("changes in place, but opens Settings while the version 2 pictures wait to be downloaded", () => {
     expect(row(null).control.kind).toBe("choice");
+    // Settings has no download to show with the official style.
+    expect(row("Not downloaded yet.", "original").control.kind).toBe("choice");
     expect(row("Not downloaded yet.")).toMatchObject({ detail: "Not downloaded yet.", control: { kind: "open" } });
     expect(row("Not downloaded yet.").apply).toBeUndefined();
   });

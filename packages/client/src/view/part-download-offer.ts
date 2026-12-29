@@ -63,11 +63,15 @@ export function partDownloadOffer(
     // The part's own progress, not the whole run's: the cards go first.
     const own = store.parts.get().find((p) => p.part === offered);
     const fraction = own && own.bytes > 0 ? own.doneBytes / own.bytes : 0;
-    // Queued with the cards in is only waiting for the first bytes.
+    const { blockingDone, current } = store.summary.get();
+    const queued = !own || own.state === "queued";
+    // Queued with nothing ahead of it, it is only waiting for its first bytes.
     const line =
-      (!own || own.state === "queued") && !store.summary.get().blockingDone
+      queued && !blockingDone
         ? t(words.queued)
-        : t(words.downloading, { percent: percentLabel(fraction, lang) });
+        : queued && current !== null && !part.packs.includes(current)
+          ? t("media.parts.waitsTurn")
+          : t(words.downloading, { percent: percentLabel(fraction, lang) });
     const label = t("media.parts.download", { size: bytesLabel(part.missingBytes, lang) });
     return {
       text: t(words.text),

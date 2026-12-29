@@ -872,11 +872,13 @@ function editedText(
   const balanced = balancedTextOf(art);
   if (balanced !== null)
     return { rulesText: cardTextDisplay(balanced), printedText: null, balancedNote: t("campaign.balancedTag") };
-  const v2 = v2TextOf(art);
+  // The wording of the scan in the card language; until that is in, the sheet has the official text alone.
+  const lang = artLanguageNow();
+  const v2 = v2TextOf(art, lang);
   return {
     rulesText: cardTextDisplay(textOf(card, face).current),
     printedText: errata,
-    ...(v2 === null ? {} : { scanText: cardTextDisplay(v2) }),
+    ...(v2 === null ? {} : { scanText: lang === "es" ? cardTextDisplayEs(v2) : cardTextDisplay(v2) }),
   };
 }
 
@@ -1068,21 +1070,16 @@ function printedInspectModel(card: AnyCard | undefined, face: CardFace): Inspect
  */
 function localizedSheet(base: InspectModel, card: AnyCard, face: CardFace): InspectModel {
   const lang = artLanguageNow();
-  // A V2-style scan's wording comes from its own table (issue #1539), in Spanish wherever the scan was read.
-  // Until it is in, the sheet has the official text alone, never the English wording.
-  const { scanText: _english, ...plain } = base;
-  const scan = lang === "es" ? v2TextOf(artFor(card, face), lang) : null;
-  const sheet = scan !== null ? { ...plain, scanText: cardTextDisplayEs(scan) } : lang === "es" ? plain : base;
   const shown = localizedFaceTextOf(card, face, lang);
-  if (!shown) return sheet;
+  if (!shown) return base;
   const { named, flavor } = shown;
   const english = printedFaceNameOf(card, face);
   // A Balanced scan keeps its own written text.
   const text = balancedTextOf(artFor(card, face)) === null ? shown.text : null;
   return {
-    ...sheet,
+    ...base,
     name:
-      named.n !== undefined && sheet.name.startsWith(english) ? named.n + sheet.name.slice(english.length) : sheet.name,
+      named.n !== undefined && base.name.startsWith(english) ? named.n + base.name.slice(english.length) : base.name,
     ...(text === null ? {} : { rulesText: lang === "es" ? cardTextDisplayEs(text) : text, printedText: null }),
     ...(flavor === null ? {} : { flavor }),
   };

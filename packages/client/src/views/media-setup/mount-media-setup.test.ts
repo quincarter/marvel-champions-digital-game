@@ -16,9 +16,10 @@ import {
 } from "../../view/media-setup-model.js";
 
 let artLanguage = "en";
+let cardArtStyle: "original" | "v2" = "original";
 vi.mock("../../art/art-source.js", () => ({
   artLanguageNow: () => artLanguage,
-  cardArtStyleNow: () => "original",
+  cardArtStyleNow: () => cardArtStyle,
 }));
 // The flow's screen request: accepted unless a test refuses it (Title left while the flow's code loaded).
 const goToScreen = vi.fn(async (..._args: unknown[]) => true);
@@ -326,6 +327,22 @@ describe("when the media flow is due", () => {
     // English is installed: nothing to fetch, but the change was seen (no stale "en" that hid it).
     expect(fake.started).toHaveLength(0);
     fake.packs.pop();
+  });
+
+  it("fetches the version 2 pictures of a language a finished rerun picked, while their style is on", async () => {
+    localStorage.setItem(MEDIA_SETUP_KEY, JSON.stringify({ finished: true, parts: ["cards", "v2Art"] }));
+    fake.installed = [{ name: "card-art-core", sha256: "aa" }];
+    await mountMediaSetup(() => scene, router(SCENES.title) as never);
+    for (const style of ["original", "v2"] as const) {
+      fake.started.length = 0;
+      cardArtStyle = style;
+      restartMediaSetup();
+      artLanguage = artLanguage === "en" ? "es" : "en";
+      announceLanguageChange();
+      markSetupFinished(new Set(["cards"]));
+      expect(fake.started).toEqual(style === "v2" ? [[artLanguage, new Set(["v2Art"]), { wifiOnly: true }]] : []);
+    }
+    cardArtStyle = "original";
   });
 
   it("leaves a rerun's record alone when the cards are in but its page never opened", async () => {

@@ -35,12 +35,13 @@ test("a new player sees the official scans", async ({ page }) => {
   expect(asked.filter((url) => V2_SCAN.test(url))).toEqual([]);
 });
 
-test("a saved Version 2 style draws the wave 1 and wave 2 cards from the V2 scans", async ({ page }) => {
+test("a saved Version 2 style draws the Core Set, wave 1 and wave 2 cards from the V2 scans", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mc-settings", JSON.stringify({ version: 1, coreArt: "v2" })));
-  const drawn = [/04\d{3}[a-z]?/, /10\d{3}[a-z]?/].map((code) =>
+  // Core Set and Thor cards in Thor's deck, and Crossbones.
+  const drawn = [/01\d{3}[a-z]?/, /06\d{3}[a-z]?/, /04\d{3}[a-z]?/].map((code) =>
     page.waitForRequest(new RegExp(`/bundles/cards-v2/${code.source}\\.png`), { timeout: 60000 }),
   );
-  await openApp(page, "screen=board&scenario=crossbones&deck=hawkeye-leadership&seed=5", { landing: "Board" });
+  await openApp(page, "screen=board&scenario=crossbones&deck=thor-aggression&seed=5", { landing: "Board" });
   await Promise.all(drawn);
 });
 

@@ -16,6 +16,8 @@ export class LazyTables<Lang extends string, Table> {
   readonly #importer: (lang: Lang) => Promise<Table>;
   readonly #loaded = new Map<Lang, Table>();
   readonly #loading = new Map<Lang, Promise<boolean>>();
+  /** The languages `bringIn` is at work on, between its retries too. */
+  readonly #bringing = new Set<Lang>();
 
   constructor(importer: (lang: Lang) => Promise<Table>) {
     this.#importer = importer;
@@ -56,15 +58,21 @@ export class LazyTables<Lang extends string, Table> {
   /**
    * Loads the table in the background and, once it is in, announces a language change so every screen built meanwhile
    * without it (an open Inspect sheet, a deck list) redraws. A failed load retries after each of `RETRY_DELAYS_MS`.
+   * Asked for again meanwhile, it carries on as it was: one redraw, one line of retries.
    */
   bringIn(lang: Lang, options: BringInOptions = {}, importer: (lang: Lang) => Promise<Table> = this.#importer): void {
-    if (this.ready(lang)) return;
+    if (this.ready(lang) || this.#bringing.has(lang)) return;
+    this.#bringing.add(lang);
     const announce = options.announce ?? announceLanguageChange;
     const schedule = options.schedule ?? ((retry, ms) => void setTimeout(retry, ms));
     const attempt = (tries: number): void => {
       void this.load(lang, importer).then((ok) => {
+        if (!ok && tries < RETRY_DELAYS_MS.length) {
+          schedule(() => attempt(tries + 1), RETRY_DELAYS_MS[tries]!);
+          return;
+        }
+        this.#bringing.delete(lang);
         if (ok) announce();
-        else if (tries < RETRY_DELAYS_MS.length) schedule(() => attempt(tries + 1), RETRY_DELAYS_MS[tries]!);
       });
     };
     attempt(0);
@@ -74,5 +82,6 @@ export class LazyTables<Lang extends string, Table> {
   reset(): void {
     this.#loaded.clear();
     this.#loading.clear();
+    this.#bringing.clear();
   }
 }

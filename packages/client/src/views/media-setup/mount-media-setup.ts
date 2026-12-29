@@ -269,8 +269,12 @@ function watchLanguage(store: MediaDownloadStore): void {
   };
   const stopLanguage = onLanguageChange(onChange);
   const stopRestart = onMediaRestartEnd((end) => {
-    if (end === "abandoned") onChange();
-    else last = artLanguageNow();
+    if (end === "abandoned") return onChange();
+    const before = last;
+    last = artLanguageNow();
+    // The flow does not ask about the version 2 pictures: a language it changed gets its own, behind what still runs.
+    if (last !== before && cardArtStyleNow() === "v2" && readMediaSetup().parts.includes("v2Art"))
+      void store.start(last, new Set(["v2Art"]), { wifiOnly: true }).catch(() => undefined);
   });
   stopWatchingLanguage = () => {
     stopLanguage();

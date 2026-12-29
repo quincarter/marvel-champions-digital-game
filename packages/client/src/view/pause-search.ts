@@ -201,8 +201,9 @@ export function pauseSettingRowsOf(settings: Settings, guide: GuidePrefs, env: P
   choice("card-language", cardLanguageRowInfoOf(settings), nextSettingsAfterCardLanguage);
   choice("fade-color", fadeColorRowInfoOf(settings), nextSettingsAfterFadeColor);
   choice("hero-art", heroArtRowInfoOf(settings, env.promoShown), nextSettingsAfterHeroArt);
-  // While its pictures wait to be downloaded the row opens Settings, where the download is.
-  if (env.v2ArtOffer === null) choice("core-art", coreArtRowInfoOf(settings), nextSettingsAfterCoreArt);
+  // With its pictures still to download, the version 2 style's row opens Settings, where their download is.
+  if (env.v2ArtOffer === null || settings.coreArt !== "v2")
+    choice("core-art", coreArtRowInfoOf(settings), nextSettingsAfterCoreArt);
   else
     rows.push({
       id: "core-art",

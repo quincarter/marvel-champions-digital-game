@@ -135,12 +135,14 @@ describe("Inspect with the Card art style setting", () => {
   });
 
   it("shows the Spanish V2 wording and the Spanish original in Spanish", async () => {
-    // A Spanish player has only the Spanish words.
     resetV2TextForTest();
-    await loadV2Text("es");
     await loadCardText("es", () => Promise.resolve(CARD_TEXT_ES));
     useSpanish();
     setCardArtStyle("v2");
+    // The card search brought the English in first: it never shows under a Spanish card.
+    await loadV2Text("en");
+    expect(armoredVest().scanText).toBeUndefined();
+    await loadV2Text("es");
     const sheet = armoredVest();
     expect(sheet.scanText).toContain("Cuando se juegue esta carta: vincula esta carta a un Superhéroe");
     expect(sheet.rulesText).toContain("Juega esta carta poniéndola bajo el control de cualquier jugador");

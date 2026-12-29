@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { focusStopElement } from "../../../dom/element-stops.js";
 import type { PartDownloadOffer } from "../../../view/part-download-offer.js";
 import { SETTINGS_EVENT, type SettingsEventDetail } from "../settings.types.js";
 import { McSettingsOfferStyles } from "./mc-settings-offer.styles.js";
@@ -32,20 +33,12 @@ export class McSettingsOffer extends LitElement {
     this.offer = null;
   }
 
-  protected override updated(): void {
-    this.style.setProperty("--mc-offer-done", `${(this.#share() * 100).toFixed(1)}%`);
-  }
-
-  #share(): number {
-    return Math.min(1, Math.max(0, this.offer?.progress?.fraction ?? 0));
-  }
-
   #press(key: string) {
     return (event: Event): void => {
       event.stopPropagation();
       // Wait for Wi-Fi goes once the download starts: the focus moves to the button that stays.
-      if (key.endsWith(":download-wifi"))
-        this.renderRoot.querySelector<HTMLElement>(`[data-stop="row:${this.rowId}:download"]`)?.focus();
+      const stays = this.renderRoot.querySelector<HTMLElement>(`[data-stop="row:${this.rowId}:download"]`);
+      if (stays && key.endsWith(":download-wifi")) focusStopElement(stays);
       const detail: SettingsEventDetail = { type: "press", key };
       this.dispatchEvent(
         new CustomEvent<SettingsEventDetail>(SETTINGS_EVENT, { detail, bubbles: true, composed: true }),
@@ -72,17 +65,7 @@ export class McSettingsOffer extends LitElement {
       ${offer.notice ? html`<div class="notice" role="status">${offer.notice}</div>` : nothing}
       ${
         progress
-          ? html`<div
-                class="bar"
-                role="progressbar"
-                aria-label=${offer.text}
-                aria-valuemin="0"
-                aria-valuemax="100"
-                aria-valuenow=${Math.round(this.#share() * 100)}
-                aria-valuetext=${progress.line}
-              >
-                <div class="fill"></div>
-              </div>
+          ? html`<mc-progress-bar .fraction=${progress.fraction} .label=${progress.line}></mc-progress-bar>
               <span class="line">${progress.line}</span>`
           : nothing
       }

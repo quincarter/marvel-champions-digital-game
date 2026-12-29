@@ -36,15 +36,9 @@ export const McSettingsOfferStyles = [
       min-width: 108px;
       height: 44px;
     }
-    .bar {
-      display: flex;
-      height: 14px;
-      outline: 2px solid var(--mc-line-ink);
-      outline-offset: -2px;
-    }
-    .bar .fill {
-      width: var(--mc-offer-done, 0%);
-      background: var(--mc-fill-red);
+    mc-progress-bar {
+      --mc-progress-height: 14px;
+      --mc-progress-border: 2px;
     }
     .line {
       font-size: 14px;

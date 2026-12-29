@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@mc/ui";
+import { bindStopFocus, composedContains, deepActiveElement, focusStopElement } from "../../../../dom/element-stops.js";
 import "../mc-settings-sections.js";
 import type { McSettingsSections } from "../McSettingsSections.js";
 
@@ -135,5 +136,36 @@ describe("mc-settings-sections", () => {
     expect(el.rowElement("table-layout")).not.toBeNull();
     tile.click();
     expect(heard).toHaveBeenCalledExactlyOnceWith({ type: "press", key: "table-layout:one" });
+  });
+
+  it("moves the focus from a download offer to the picked option when the offer goes", async () => {
+    const row = {
+      kind: "choice",
+      id: "core-art",
+      title: "Card art style",
+      detail: "d",
+      selected: "v2",
+      tiles: false,
+      options: [
+        { value: "original", label: "Official" },
+        { value: "v2", label: "Version 2" },
+      ],
+    } as const;
+    const offer = { text: "t", notice: "", download: { label: "Download" }, wifi: null, progress: null };
+    const el = document.createElement("mc-settings-sections");
+    el.sections = [{ id: "cards", title: "", rows: [{ ...row, offer }] }];
+    document.body.append(el);
+    await el.updateComplete;
+    const button = el.shadowRoot!.querySelector("mc-settings-offer")!;
+    await button.updateComplete;
+    await vi.waitFor(() => {
+      focusStopElement(button.shadowRoot!.querySelector<HTMLElement>("[data-stop='row:core-art:download']")!);
+      expect(composedContains(button, deepActiveElement()!)).toBe(true);
+    });
+    // What Settings' focus route follows.
+    const focused: string[] = [];
+    bindStopFocus(document.body, (key) => focused.push(key));
+    el.sections = [{ id: "cards", title: "", rows: [row] }];
+    await vi.waitFor(() => expect(focused.at(-1)).toBe("row:core-art:v2"));
   });
 });

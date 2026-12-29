@@ -7546,6 +7546,7 @@ export const en = {
   "media.strip.v2Art": "Downloading version 2 card art",
   "media.strip.art": "Downloading art",
   "media.strip.music": "Downloading music",
+  "media.parts.waitsTurn": "Waiting for the other downloads to finish.",
   "v2Art.download.text": "The version 2 pictures aren't downloaded yet. Cards look official until they are.",
   "v2Art.download.downloading": "Downloading version 2 card art · {percent}",
   "v2Art.download.queued": "Version 2 card art downloads once the cards are in.",
