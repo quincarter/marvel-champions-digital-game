@@ -4064,6 +4064,12 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.handCardNotes.title": "Notas en las cartas de la mano",
   "settings.handCardNotes.detail":
     "Dice en una carta de tu mano por qué no puedes jugarla ahora. Sin las notas, sigue más oscura e Inspeccionar lo explica.",
+  "settings.dragFromHand.title": "Arrastrar cartas de la mano",
+  "settings.dragFromHand.detail":
+    "Saca una carta de tu mano hacia arriba y suéltala sobre la mesa para jugarla. Si desactivas esta opción, toca una carta para jugarla.",
+  "settings.dragToTarget.title": "Arrastrar para atacar e intervenir",
+  "settings.dragToTarget.detail":
+    "Arrastra a tu héroe o a un aliado sobre un enemigo o un plan, en las mesas Tapete y Cara a cara. Si la mesa se desplaza con el dedo, empieza a arrastrar hacia un lado. Si desactivas esta opción, usa los botones Atacar e Intervenir.",
   "settings.battleBanter.title": "Pullas en combate",
   "settings.battleBanter.detail":
     "El villano y tus héroes se lanzan frases según cambia el combate. La historia de la campaña se ve igual.",

@@ -4004,6 +4004,12 @@ export const en = {
   "settings.handCardNotes.title": "Notes on hand cards",
   "settings.handCardNotes.detail":
     "Say on a card in your hand why you can't play it now. Off, it is still darker, and Inspect still says why.",
+  "settings.dragFromHand.title": "Drag cards from your hand",
+  "settings.dragFromHand.detail":
+    "Pull a card up out of your hand and let go over the table to play it. Off, tap a card to play it.",
+  "settings.dragToTarget.title": "Drag to attack and thwart",
+  "settings.dragToTarget.detail":
+    "Drag your hero or an ally onto an enemy or a scheme, on the Playmat and Face-off tables. Where a finger scrolls the table, start the drag sideways. Off, use the Attack and Thwart buttons.",
   "settings.battleBanter.title": "Battle banter",
   "settings.battleBanter.detail":
     "The villain and your heroes swap remarks as a fight turns. Campaign story lines stay either way.",

@@ -1,5 +1,11 @@
 import { test } from "@playwright/test";
-import { dragEndsWithTheLayout, dragsATurn, dragsAcrossATallTable, phoneDragsNothing } from "../drag-aim.js";
+import {
+  dragEndsWithTheLayout,
+  dragsATurn,
+  dragsAcrossATallTable,
+  mouseDragsNothingWhenOff,
+  phoneDragsWhenAsked,
+} from "../drag-aim.js";
 
 /** Dragging a hero or an ally to attack and thwart on this layout (issue #1341). */
 
@@ -19,5 +25,8 @@ test("a change of layout lets go of the arrow", async ({ page }) => dragEndsWith
 
 test.describe("a phone", () => {
   test.use({ hasTouch: true });
-  test("drags nothing", async ({ page }) => phoneDragsNothing(page, "playmat"));
+  test("drags nothing by itself", async ({ page }) => phoneDragsWhenAsked(page, "playmat", false));
+  test("drags once it is turned on", async ({ page }) => phoneDragsWhenAsked(page, "playmat", true));
 });
+
+test("turned off in Settings, nothing is dragged", async ({ page }) => mouseDragsNothingWhenOff(page, "playmat"));

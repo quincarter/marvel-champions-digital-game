@@ -7022,12 +7022,6 @@ export class BoardScene extends Phaser.Scene {
     return { view, under: this.#layout?.tableWindow.y ?? view.y, buttons: log ? log.x + log.width : view.x };
   }
 
-  /** Whether a hero or an ally can be dragged on a table this size: never on a phone, held either way. */
-  #dragsHere(): boolean {
-    const form = this.#layout?.formFactor;
-    return form !== "phone" && form !== "phoneLandscape";
-  }
-
   /** A press has left a hero or an ally: an arrow follows the pointer, or the card says it is exhausted. */
   #startAim(id: InstanceId, pointer: Phaser.Input.Pointer): void {
     const aim = this.#aim;
@@ -7055,8 +7049,8 @@ export class BoardScene extends Phaser.Scene {
     const aim = this.#aim;
     const source = aim?.source ?? null;
     if (aim && source !== null) {
-      // Nor on a table that has turned into one with nothing to drag: a phone's size, or another layout.
-      const here = this.#dragsHere() && this.#layout?.looseCards === true && this.#shownRect(source) !== null;
+      // Nor on a table that has turned into one with nothing to drag: another layout.
+      const here = this.#layout?.looseCards === true && this.#shownRect(source) !== null;
       const now = here ? this.#controller.dragStart(source) : null;
       if (now?.kind !== "aim") aim.cancel();
       else aim.refresh(now.aim);
@@ -7533,7 +7527,10 @@ export class BoardScene extends Phaser.Scene {
             aim: {
               // A finger's sideways swipe never lifts a card, whether or not this many cards scroll; nor does a mouse's
               // where they do.
-              axis: (pointer) => dragAxisOf({ inRow: pointer.wasTouch || this.#hand.canScroll, tableScrolls: false }),
+              axis: (pointer) =>
+                appSession().settings.dragFromHand
+                  ? dragAxisOf({ inRow: pointer.wasTouch || this.#hand.canScroll, tableScrolls: false })
+                  : null,
               begin: (pointer) => this.#startPull(id, pointer),
             },
           }
@@ -7542,7 +7539,7 @@ export class BoardScene extends Phaser.Scene {
         ? {
             aim: {
               axis: (pointer) =>
-                !this.#dragsHere()
+                !appSession().settings.dragToTarget
                   ? null
                   : dragAxisOf({
                       inRow: drag !== undefined && (this.#scrollRowOf(id)?.row.canScroll ?? true),

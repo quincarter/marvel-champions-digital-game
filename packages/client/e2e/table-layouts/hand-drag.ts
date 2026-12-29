@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { activeScenes, focusRect, settle, trackPageErrors, waitFor } from "../helpers.js";
 import { gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
-import { keepLayoutIn, pickBehind } from "./layout-helpers.js";
+import { keepDrag, keepLayoutIn, pickBehind } from "./layout-helpers.js";
 import { countBuilds, pointer, type At } from "./scroll-press.js";
 
 /** Pulling a card up out of the hand to play it (issue #1800). Each layout's own specs call these with its name. */
@@ -72,7 +72,8 @@ const middle = async (page: Page, id: string): Promise<At> => {
   return { x: rect.x + rect.width / 2, y: rect.y + rect.height * 0.45 };
 };
 
-async function open(page: Page, layout: string, size: Size) {
+async function open(page: Page, layout: string, size: Size, on: boolean | null = true) {
+  if (on !== null) await keepDrag(page, "dragFromHand", on);
   await page.setViewportSize(size);
   await keepLayoutIn(page, layout);
   await openApp(page, "screen=board&unlock=all&fixture=hand-drag", { landing: "Board" });
@@ -243,6 +244,24 @@ export async function pullEndsWithTheLayout(page: Page, layout: string, other: s
   await waitFor(async () => ((await pullOf(page)) === null ? true : null), "the card to go back");
   await press.up();
   await settle(page);
+  expect(await cast(page)).toEqual(start);
+  expect(await selectionOf(page)).toBe("idle");
+}
+
+/** Switched off, or (`on` null) as a phone starts: a card pulled up out of the hand stays in it. */
+export async function pullsNothing(
+  page: Page,
+  layout: string,
+  size: Size,
+  touch: boolean,
+  on: false | null,
+): Promise<void> {
+  const start = await open(page, layout, size, on);
+  const { press, pull } = await puller(page, touch, size);
+  await pull(start.ids[GET_READY]!);
+  expect(await pullOf(page)).toBeNull();
+  await press.up();
+  await page.waitForTimeout(300);
   expect(await cast(page)).toEqual(start);
   expect(await selectionOf(page)).toBe("idle");
 }

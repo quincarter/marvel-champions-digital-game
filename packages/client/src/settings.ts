@@ -202,6 +202,13 @@ export interface Settings {
    */
   readonly handCardNotes: boolean;
   /**
+   * Dragging a hero or an ally onto an enemy or a scheme to attack or thwart, on a table of loose cards (#1341). On a
+   * phone it is off until the player turns it on, everywhere else on until they turn it off (the owner, 2026-12-29).
+   */
+  readonly dragToTarget: boolean;
+  /** Dragging a card out of the hand to play it, on every table (#1800). Starts as `dragToTarget` does. */
+  readonly dragFromHand: boolean;
+  /**
    * Issue #1343: a callout when cards go toward a loss a card's own text sets (the allies under Operation Zero
    * Tolerance, the cards in The Collection): the cards that went, the card that loses the game, and how many are left,
    * in red one or two cards from the loss. Defaults on; for players who know their scenario.
@@ -678,6 +685,8 @@ export interface DeviceConditions {
    * resolution for defaults to match (`defaultSettings`): sharp, not 1x stretched.
    */
   readonly couchMode?: CouchMode;
+  /** The device is a phone (`platform/phone-screen.ts`): dragging cards starts off there. */
+  readonly phone?: boolean;
   /** The device is in power saving mode (`platform/power-saving.ts`). */
   readonly powerSaving?: boolean;
   /**
@@ -731,6 +740,8 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     showPreconDecks: true,
     notOfferedNotices: true,
     handCardNotes: true,
+    dragToTarget: device.phone !== true,
+    dragFromHand: device.phone !== true,
     lossCallouts: true,
     battleBanter: true,
     missionCard: true,

@@ -6,6 +6,7 @@
  * dispatch" rule from PLAN.md Phase 4.
  */
 
+import { onPhone } from "./platform/phone-screen.js";
 import { holdTableDensity } from "./view/table-density.js";
 import { holdLayoutOptions } from "./table-layouts/stored-options.js";
 import { currentStarterDecks } from "./content/pool.js";
@@ -188,9 +189,12 @@ export function appSession(): AppSession {
     // Render resolution and Frame rate start from what this device's hardware is recommended.
     const env = screenEnvironment();
     const density = drawsAtScreenDensity(env.search);
+    // Read once: a mouse paired with a phone mid-game must not turn the drags on by itself.
+    const phone = onPhone();
     const settingsStore = new SettingsStore(undefined, (overrides) =>
       defaultSettings({
         powerSaving: powerSavingOn(),
+        phone,
         ...(overrides.couchMode === undefined ? {} : { couchMode: overrides.couchMode }),
         ...(density ? { screen: recommendedScreenOf(knownHardware()) } : {}),
       }),

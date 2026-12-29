@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { focusRect, settle, trackPageErrors, waitFor } from "../helpers.js";
 import { gameFacts, openApp } from "../wave6-helpers-b.js";
-import { keepLayoutIn, pickBehind } from "./layout-helpers.js";
+import { keepDrag, keepLayoutIn, pickBehind } from "./layout-helpers.js";
 import { countBuilds, pointer, type At } from "./scroll-press.js";
 
 /** Dragging a hero or an ally onto an enemy or a scheme (issue #1341), on a table of loose cards. */
@@ -234,21 +234,46 @@ export async function dragsAcrossATallTable(page: Page, layout: string): Promise
   await waitFor(async () => (await cast(page)).tired.includes(start.hero), "the hero to attack");
 }
 
-/** A finger on a phone drags nothing: its table scrolls, and its cards are pressed. */
-export async function phoneDragsNothing(page: Page, layout: string): Promise<void> {
+/** On a phone nothing is dragged until the player turns it on in Settings: a finger there presses cards and scrolls. */
+export async function phoneDragsWhenAsked(page: Page, layout: string, on: boolean): Promise<void> {
+  if (on) await keepDrag(page, "dragToTarget", true);
   for (const size of [
     { width: 412, height: 924 },
     { width: 860, height: 412 },
   ]) {
     await open(page, layout, size);
-    const { hero } = await cast(page);
+    const start = await cast(page);
+    const ally = start.allies[0]!;
     const press = await pointer(page, true);
-    const rect = await focusRect(page, `card:${hero}`);
-    expect(rect, `the hero at ${size.width}x${size.height}`).not.toBeNull();
-    const at = { x: rect!.x + rect!.width / 2, y: rect!.y + rect!.height / 2 };
+    const at = await middle(page, ally);
     await press.down(at);
-    await press.move({ x: at.x + 30, y: at.y - 30 });
-    expect(await aimOf(page)).toBeNull();
+    await press.move({ x: at.x + 14, y: at.y - 8 });
+    await press.move({ x: at.x + 26, y: at.y - 20 });
+    await press.move(await middle(page, start.villain));
+    await page.waitForTimeout(60);
+    if (!on) expect(await aimOf(page), `${size.width}x${size.height}`).toBeNull();
+    else
+      expect(await aimOf(page), `${size.width}x${size.height}`).toMatchObject({
+        source: ally,
+        over: start.villain,
+        words: { power: "attack", allowed: true },
+      });
     await press.up();
+    if (on) await waitFor(async () => (await cast(page)).tired.includes(ally), "the ally to attack");
+    else expect(await cast(page)).toEqual(start);
   }
+}
+
+/** Switched off in Settings, a mouse drags no hero or ally either. */
+export async function mouseDragsNothingWhenOff(page: Page, layout: string): Promise<void> {
+  await keepDrag(page, "dragToTarget", false);
+  await open(page, layout, { width: 1440, height: 900 });
+  const start = await cast(page);
+  const press = await pointer(page, false);
+  await press.down(await middle(page, start.allies[0]!));
+  await press.move(await middle(page, start.villain));
+  await page.waitForTimeout(60);
+  expect(await aimOf(page)).toBeNull();
+  await press.up();
+  expect(await cast(page)).toEqual(start);
 }

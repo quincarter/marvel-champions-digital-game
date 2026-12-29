@@ -199,6 +199,8 @@ export function settingsSectionsOf(input: {
         "play-area-hint",
         "hand-order",
         "hand-card-notes",
+        "drag-from-hand",
+        "drag-to-target",
         "hero-art",
         "core-art",
         "card-corners",

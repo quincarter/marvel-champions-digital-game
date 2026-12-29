@@ -81,6 +81,8 @@ export interface SettingsSearchEntry {
 export const SETTINGS_KEYWORDS: Partial<Readonly<Record<SettingsItemId, readonly string[]>>> = {
   "undo-past-turn": ["undo", "rewind", "take back", "go back", "mistake", "misclick", "house rule", "cheat"],
   "hand-card-notes": ["wrong form", "not an action", "can't afford", "tag", "label", "reason", "playable"],
+  "drag-from-hand": ["drag", "drop", "pull", "swipe", "touch", "play a card"],
+  "drag-to-target": ["drag", "drop", "arrow", "aim", "touch", "ally", "hero"],
   "manual-adjust": [
     "fix",
     "edit",
