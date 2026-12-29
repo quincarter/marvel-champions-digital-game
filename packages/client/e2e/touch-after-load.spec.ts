@@ -1,16 +1,14 @@
 import { expect, test } from "@playwright/test";
-import { activeScenes, focusRect, isPhonePage, settle, waitFor, waitForText } from "./helpers.js";
+import { activeScenes, focusRect, settle, waitFor, waitForText } from "./helpers.js";
 import { openWithoutTouch, phoneViewOn, takesTouchLate, touchFocus } from "./table-layouts/touch-after-load.js";
 import { gameFacts, openApp } from "./wave6-helpers-b.js";
 
 /** On the table a new player gets; the other layouts have a spec of their own in their folders. */
 test("a page switched to a phone view takes taps and holds without a refresh", async ({ page }) => {
-  test.skip(isPhonePage(page), "the phone project's page has touch from the start");
   await takesTouchLate(page, () => expect.poll(() => activeScenes(page)).toContain("InspectOverlay"));
 });
 
 test("a page switched to a phone view says Tap, not Click", async ({ page }) => {
-  test.skip(isPhonePage(page), "the phone project's page has touch from the start");
   await page.addInitScript(openWithoutTouch);
   // Three ready allies beside the hero and two enemies, so an attack asks who attacks and then for its target.
   await openApp(page, "screen=board&fixture=retaliate-ally", { landing: "Board" });
