@@ -11,7 +11,7 @@ import type { TableDensity } from "./view/table-density.js";
 import type { CustomPlacement } from "./packs/custom-content-prefs.js";
 import { type TableRules, tableRulesOn } from "@mc/engine";
 import { preferredCardLanguage, type CardLanguage } from "./art/card-language.js";
-import type { CoreArtStyle } from "./art/core-v2-scans.js";
+import type { CardArtStyle } from "./art/v2-scans.js";
 import type { CardCorners } from "./art/card-corners.js";
 import type { KeyboardHand } from "./view/input-shortcuts.js";
 import type { GlyphSource } from "./view/input-mode.js";
@@ -372,10 +372,10 @@ export interface Settings {
   /** Which picture the hero tiles on Take Your Seats show (`view/hero-art-choice.ts`). Defaults to the game art. */
   readonly heroArt: HeroArt;
   /**
-   * Which scans the Core Set's cards show (issue #1539, `art/core-v2-scans.ts`): the original printing, or
-   * bluefireF5ran's V2-style scans in the new Core Set's frame. Defaults to the original.
+   * Which scans cards show (issue #1539, `art/v2-scans.ts`): the official ones, or, for the sets that have them,
+   * bluefireF5ran's V2-style scans in the new Core Set's frame. Defaults to the official scans.
    */
-  readonly coreArt: CoreArtStyle;
+  readonly coreArt: CardArtStyle;
   /**
    * Every card drawn with square corners, as the scans come, or rounded like a printed card (`art/card-corners.ts`; a
    * Discord request, 2026-12-17). Defaults to rounded (the owner, 2026-12-17); square is how the scans come.

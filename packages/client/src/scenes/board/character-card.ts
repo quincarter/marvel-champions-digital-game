@@ -40,6 +40,10 @@ export function drawCharacterCard(
   if (!game || panel.defeat) return;
   const id = panel.instanceId;
   const spot = characterCardSpot(side, card, room);
+  if (spot.mode === "unseen") {
+    ctx.frame.characterCards.set(id, spot);
+    return;
+  }
   const at = spot.rest;
   const shadow = scene.add.graphics();
   fillCardShape(shadow.fillStyle(surface.ink.hex, 0.4), { ...at, x: at.x + 5, y: at.y + 6 });

@@ -10,7 +10,7 @@
  */
 import { artLanguageNow } from "../../art/art-source.js";
 import type { SaveMeta } from "../../engine/game-storage.js";
-import { onLanguageChange } from "../../language-change.js";
+import { onArtChange, onLanguageChange } from "../../language-change.js";
 import { fetchListedRooms } from "../../platform/live-servers.js";
 import { oldSaveNoticeWanted } from "../../platform/old-save-notice.js";
 import { detectPlatform } from "../../platform/platform.js";
@@ -346,6 +346,8 @@ export class TitleStore {
       const check = (): void => this.checkMedia();
       onEnd(watch(() => mediaOffer(store, artLanguageNow()), check));
       onEnd(onLanguageChange(check));
+      // Settings opened over the Title can turn the version 2 style on or off, which the offer follows.
+      onEnd(onArtChange(check));
       check();
     });
     // The news bar names the latest release once GitHub has answered.

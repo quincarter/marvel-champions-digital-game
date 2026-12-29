@@ -5,15 +5,17 @@
  * (`isShortTable`) lies as a phone held sideways does, with more room; so does any wide one at the Tablet density.
  */
 
-import { CHROME_HEIGHT, isShortTable, scaledHand, scaleOf, type Rect, type TableSides } from "../../view/layout.js";
+import { CHROME_HEIGHT, scaledHand, scaleOf, type Rect, type TableSides } from "../../view/layout.js";
 import { faceCard, footPeek } from "./face-off-card.js";
 import { overReplay } from "../over-replay.js";
 import {
   isReplay,
   isSideways,
+  liesSideways,
   PHONE_BAR as BAR,
   PHONE_TEAM_ROW as TEAM_ROW,
   phoneHand,
+  shortBar,
   uprightBarHeight,
 } from "../phone-shape.js";
 import { withSmallGroups } from "../small-groups.js";
@@ -50,8 +52,6 @@ const ROWS_BESIDE = 146;
 
 /** A short table's hand narrower than this, beside an open log, has the row over the buttons instead of theirs. */
 const HAND_BESIDE = 220;
-/** What docks beside a short table can leave less than this, too little for a field between two sides. */
-const FACING_LEAST = 440;
 
 /** Faces lower than this say their stats as the small tiles do. */
 const CHIPS_UNDER = 200;
@@ -68,20 +68,9 @@ const FACES = ["me", "villain"] as const;
 
 /** A replay's controls want the width of the screen, in one row where it is held sideways and has no height for two. */
 export const smallZones = overReplay(
-  (input) =>
-    withSmallGroups(
-      isSideways(input.viewport) && !(isShortTable(input.viewport) && input.area.width < FACING_LEAST)
-        ? sideways(input)
-        : upright(input),
-      input,
-      FACES,
-    ),
+  (input) => withSmallGroups(liesSideways(input) ? sideways(input) : upright(input), input, FACES),
   ({ viewport }) => isSideways(viewport),
 );
-
-/** The title bar a short table shares with the larger ones, which lets no picture show behind it. */
-const shortBar = ({ formFactor, viewport, options }: PlaceInput): Rect | null =>
-  isShortTable(viewport) ? { ...viewport, height: CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0) } : null;
 
 function upright(input: PlaceInput): UngroupedZones {
   const { area, viewport, options } = input;
@@ -129,7 +118,7 @@ function upright(input: PlaceInput): UngroupedZones {
   // Under the other heroes' row, or a replay's controls, there is nothing for a picture to show through.
   const behindBar = wideBar || teamRoom > 0 || isReplay(options) ? 0 : chrome.height;
   const peek = footPeek(input.stored, own);
-  const card = faceCard(peek);
+  const card = faceCard(input.stored, own);
   const sides: TableSides = {
     hero: {
       rect: heroRect,

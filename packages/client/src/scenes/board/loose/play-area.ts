@@ -104,7 +104,7 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
             }))
           : // With nothing there, the column is measured against the card that would be.
             [{ kind: "upgrade", cards: [{ stack: null, attachments: 0 }] }],
-      cardScale: ctx.cardScale,
+      cardScale: ctx.tableScale,
       standard: standard ? { ...area, height: standard.height - rect.height + area.height } : undefined,
       fold: !choosingAmong(
         ctx,
@@ -372,8 +372,8 @@ function drawSideColumn(
   const widest = Math.max(0, ...groups.map((group) => group.cards.length));
   const wanted =
     groups.length > 0
-      ? formColumnWidth(rect.width, height, widest, rows, ctx.cardScale, ctx.formFan.t)
-      : separateColumnWidth(rect.width, height, ctx.cardScale);
+      ? formColumnWidth(rect.width, height, widest, rows, ctx.tableScale, ctx.formFan.t)
+      : separateColumnWidth(rect.width, height, ctx.tableScale);
   const gap = 10;
   const widthFor = (most: number): number => looseSideColumnWidth(rect.width, Math.min(wanted, most), gap);
   // The column's own headings read on one line with the play area's.

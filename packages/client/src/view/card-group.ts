@@ -64,7 +64,10 @@ const PAST_HEADING = HEADING_BESIDE + 4;
 const LEAST_UNDER_HEADING = 40;
 
 /** Whether a small table's closed group in `area` has its heading beside its cards, for want of height. */
-export const headingBeside = (area: Rect): boolean => area.height < GROUP_HEADING + LEAST_UNDER_HEADING;
+export const headingBeside = (area: Pick<Rect, "height">): boolean => area.height < GROUP_HEADING + LEAST_UNDER_HEADING;
+
+/** The width that heading takes from a group in `area`: none where it stands over the cards. */
+export const headingWidth = (area: Pick<Rect, "height">): number => (headingBeside(area) ? PAST_HEADING : 0);
 
 /** The room `area` leaves a group's cards: under its heading, or past one `beside` them. */
 export const cardsPlace = (area: Rect, beside = false): Rect =>
@@ -480,6 +483,9 @@ const BROAD = {
   /** More allies than that holds: as narrow as a health is still read. */
   tight: { least: 20, most: 24, share: 1, front: 42 },
 } as const;
+
+/** The least width whose stack of `count` numbered cards has a front card and strips that all read (`broadStack`). */
+export const numberedStackLeast = (count: number): number => BROAD.numbered.front + BROAD.numbered.least * (count - 1);
 
 /**
  * A stack whose front card takes all the strips leave, as a tile of its picture: how a phone's groups lie closed, its

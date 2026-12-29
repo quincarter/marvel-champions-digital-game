@@ -417,7 +417,7 @@ jobs:
       - name: Fetch media assets
         uses: ./.github/actions/assets
         with:
-          bundles: ${{ needs.plan.outputs.media_preview == 'true' && 'art' || 'card-art music art' }}
+          bundles: ${{ needs.plan.outputs.media_preview == 'true' && 'art' || 'card-art card-art-v2 music art' }}
 
       # The release key only (release-on-merge.yml's Setup Keystore): an APK signed with any other key won't install
       # over the player's app.
@@ -586,7 +586,7 @@ jobs:
       - name: Fetch media assets
         uses: ./.github/actions/assets
         with:
-          bundles: ${{ needs.plan.outputs.media_preview == 'true' && 'art' || 'card-art music art' }}
+          bundles: ${{ needs.plan.outputs.media_preview == 'true' && 'art' || 'card-art card-art-v2 music art' }}
       # Its accounts are the staging Worker's, so it signs in on this pull request's own site (#1482).
       - name: Sign in on the pull request's preview site
         env:

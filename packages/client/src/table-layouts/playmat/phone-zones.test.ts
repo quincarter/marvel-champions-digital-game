@@ -165,3 +165,14 @@ it("stands the two piles side by side where the villain phase leaves them too li
   expect(squeezed.height).toBeLessThan(60);
   expect(squeezed.width, "each still wide enough for its name and count").toBeGreaterThanOrEqual(roomy.width * 2);
 });
+
+it("stacks its mats where a lesson's guide and the log leave a tablet at the Tablet density no room beside", () => {
+  const { zones, contentHeight, tableWindow } = playmat.place({
+    ...inputFor(1024, 768, { playerCount: 1 }),
+    area: { x: 300, y: 0, width: 355, height: 768 },
+  });
+  expect(zones.me!.y).toBeGreaterThan(zones.enemies!.y);
+  expect(zones.me!.width).toBeGreaterThan(90);
+  expect(zones.chrome.height).toBe(44);
+  expect(contentHeight).toBeLessThanOrEqual(tableWindow.height);
+});

@@ -21,3 +21,14 @@ export const COUNTDOWN_COUNTERS: Readonly<Record<string, CounterRule>> = {
 
 /** Absorbing Man's places (04080–04083): each takes the last one's place, with no trait that says so. */
 export const REPLACING_PLACES: ReadonlySet<string> = new Set(["04080", "04081", "04082", "04083"]);
+
+/** An environment with one of these traits is a place, a show or a ship: it lies beside the schemes. */
+export const PLACE_TRAITS: ReadonlySet<string> = new Set([
+  "SETTING",
+  "SHOW",
+  "VEHICLE",
+  "SPINNING",
+  "STOPPED",
+  "VILLAIN POSITION",
+  "HERO POSITION",
+]);

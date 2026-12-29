@@ -130,6 +130,8 @@ export interface PauseSettingsEnv {
   readonly earned: ReadonlySet<EarnedItemId>;
   /** The layout the table is drawn with, as it is saved (`tableLayoutFor`): some games are Classic whatever is picked. */
   readonly tableLayout: string | null;
+  /** What the version 2 style pictures' download offer says while they are not on the device, else null. */
+  readonly v2ArtOffer: string | null;
 }
 
 const withSettings =
@@ -211,7 +213,16 @@ export function pauseSettingRowsOf(settings: Settings, guide: GuidePrefs, env: P
   choice("card-language", cardLanguageRowInfoOf(settings), nextSettingsAfterCardLanguage);
   choice("fade-color", fadeColorRowInfoOf(settings), nextSettingsAfterFadeColor);
   choice("hero-art", heroArtRowInfoOf(settings, env.promoShown), nextSettingsAfterHeroArt);
-  choice("core-art", coreArtRowInfoOf(settings), nextSettingsAfterCoreArt);
+  // With its pictures still to download, the version 2 style's row opens Settings, where their download is.
+  if (env.v2ArtOffer === null || settings.coreArt !== "v2")
+    choice("core-art", coreArtRowInfoOf(settings), nextSettingsAfterCoreArt);
+  else
+    rows.push({
+      id: "core-art",
+      title: coreArtRowInfoOf(settings).title,
+      detail: env.v2ArtOffer,
+      control: { kind: "open" },
+    });
   choice("card-corners", cardCornersRowInfoOf(settings), nextSettingsAfterCardCorners);
   choice("custom-placement", customPlacementRowInfoOf(settings), nextSettingsAfterCustomPlacement);
   choice("music-volume", musicVolumeRowInfoOf(settings, env.mixer), nextSettingsAfterMusicVolume);

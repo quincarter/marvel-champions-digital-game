@@ -12,7 +12,7 @@ import { MINION_LAYOUTS } from "./view/minion-layout.js";
 import { TABLE_DENSITIES } from "./view/table-density.js";
 import { CUSTOM_PLACEMENT_VALUES } from "./packs/custom-content-prefs.js";
 import { isCardLanguage } from "./art/card-language.js";
-import { CORE_ART_STYLES } from "./art/core-v2-scans.js";
+import { CARD_ART_STYLES } from "./art/v2-scans.js";
 import { CARD_CORNERS } from "./art/card-corners.js";
 import { normalizeRoomServer } from "@mc/sync-worker/room-server-address";
 import {
@@ -153,7 +153,7 @@ function overridesOf(source: Readonly<Record<string, unknown>>): SettingsOverrid
   if (placement !== undefined) out.customPlacement = placement;
   const heroArtValue = HERO_ART_VALUES.find((value) => value === source["heroArt"]);
   if (heroArtValue !== undefined) out.heroArt = heroArtValue;
-  const coreArtValue = CORE_ART_STYLES.find((value) => value === source["coreArt"]);
+  const coreArtValue = CARD_ART_STYLES.find((value) => value === source["coreArt"]);
   if (coreArtValue !== undefined) out.coreArt = coreArtValue;
   const cardCornersValue = CARD_CORNERS.find((value) => value === source["cardCorners"]);
   if (cardCornersValue !== undefined) out.cardCorners = cardCornersValue;

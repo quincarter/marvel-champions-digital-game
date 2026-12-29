@@ -63,6 +63,9 @@ describe("bringing the table in", () => {
       },
     });
     await new Promise((done) => setTimeout(done, 0));
+    // Asked for again before the retry (a settings change): no second line of retries, and no second redraw.
+    bringInCardText("es", { importer, announce: () => announced.push("again") });
+    await new Promise((done) => setTimeout(done, 0));
     expect(announced).toEqual([]);
     expect(retries).toEqual([2_000]);
     (retry as unknown as () => void)();

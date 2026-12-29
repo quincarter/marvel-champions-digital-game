@@ -13,7 +13,7 @@ import { applyEarnedItems } from "../../progression/progression.js";
 import { nextSettingsAfterToggle } from "../../view/settings-rows.js";
 import type { SettingsDoors } from "./settings-doors.js";
 import { windowRows } from "./settings-window-rows.js";
-import { mediaRow } from "./settings-media-rows.js";
+import { mediaRow, offerV2Art } from "./settings-media-rows.js";
 import { guidePrefs, setGuidePrefs } from "../../guide/guide-store.js";
 import { t } from "../../i18n/translate.js";
 import { applyScreenSettings, knownRefreshInfo } from "../../platform/screen-settings.js";
@@ -137,6 +137,7 @@ import {
   steamDeckDetail,
   UNLOCKS_ROW,
 } from "../settings-env.js";
+import { appRouter } from "../../router/app-router.js";
 import { SCENES } from "../keys.js";
 import type { AchievementToastScene } from "../achievement-toast.js";
 
@@ -285,7 +286,9 @@ export class SettingsItems {
         layouts.choices.map(({ id }) => [`table-layout:${id}`, () => void this.#layoutPick.pick(id)]),
       ),
     });
-    const drawnWith = tableLayoutFor(settings, appSession().store.state.game, roomState());
+    // The store keeps the last game once its table is left.
+    const played = appRouter().current.scene === SCENES.board ? appSession().store.state.game : null;
+    const drawnWith = tableLayoutFor(settings, played, roomState());
     choice("table-density", tableDensityRowInfoOf(settings, tableDensityOffered(drawnWith)), (v) =>
       this.#set(nextSettingsAfterTableDensity(appSession().settings, v)),
     );
@@ -417,6 +420,7 @@ export class SettingsItems {
     }
     if (hasDesktopWindow()) windowRows(this.#host, settings, items, choice, (next) => this.#setWindow(next));
     mediaRow(host, items);
+    if (settings.coreArt === "v2") offerV2Art(items);
 
     const villain = villainRowInfoOf(settings);
     choice("villain-auto", villain.autoAdvance, (v) => this.#setVillain("villain-auto", v), true);
