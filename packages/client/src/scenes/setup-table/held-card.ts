@@ -12,6 +12,7 @@ import { addPressShield } from "../../ui/press-shield.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitText } from "../../ui/widgets.js";
 import type { Rect } from "../../view/layout.js";
+import { drawSwapStamp } from "./mulligan-box.js";
 
 /** An inner width where the longest tag no longer fits beside a margin. */
 const NARROW = 72;
@@ -62,6 +63,22 @@ export function drawHeldCard(
     .setOrigin(0.5);
   if (words.width > band.width - 6) words.setLetterSpacing(0);
   fitText(words, band.width - 6, typeRole.label.size);
+}
+
+/**
+ * A card of the opening hand on a table of loose cards: framed in yellow as the hand is, and once picked dimmed, framed
+ * in red and stamped with `stamp`.
+ */
+export function drawHandCard(
+  scene: Phaser.Scene,
+  art: CardArt,
+  slot: Rect,
+  card: { readonly art: ArtSource | null; readonly name: string },
+  stamp: string | null,
+): void {
+  drawHeldCard(scene, art, slot, card, null);
+  if (stamp !== null) return drawSwapStamp(scene, slot, stamp);
+  scene.add.graphics().lineStyle(3, signal.caution.hex, 1).strokeRect(slot.x, slot.y, slot.width, slot.height);
 }
 
 /** The ink panel under a hand held large; a press on its words reaches no card below. */

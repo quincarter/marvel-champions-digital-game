@@ -49,6 +49,7 @@ export class McBriefingCardThumb extends BriefingInspectPress {
     return html`<mc-card-art
         hover-only
         card-id=${this.card?.cardId ?? this.hoverCardId}
+        .face=${this.card?.face}
         .picture=${this.picture}
         ground="parchment"
         .frame=${2}

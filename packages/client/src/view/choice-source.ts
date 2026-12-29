@@ -51,6 +51,7 @@
  * `chooseTarget` call sites read it off the frame instead of `null`.
  */
 
+import { cardNameResolverOf } from "./option-label-text.js";
 import type { AbilityId } from "@mc/content";
 import { en } from "../i18n/en.js";
 import { languageNow, t, tPlural, type MessageKey } from "../i18n/translate.js";
@@ -638,12 +639,15 @@ export function promptTitleOf(
  * ("Choose a target", "Pay for this ability?", …): this module adds *who's
  * asking* in front of it rather than re-wording what it already says, so a
  * prompt kind this module doesn't specially recognize still reads sensibly.
+ *
+ * `localName` calls the asking card by its name in the player's language, as the log does: for a table of loose cards.
  */
 export function choiceHeaderText(
   state: GameState,
   choice: PendingChoice,
   deps: EngineDeps,
   genericTitleIn: string,
+  localName = false,
 ): string {
   // The options are the cards that owe the action: the title says so, with no one card named as the asker.
   if (choice.prompt.kind === "chooseOption" && choice.prompt.forcedAction) return genericTitleIn;
@@ -652,12 +656,13 @@ export function choiceHeaderText(
   const instruction = source ? null : choiceInstructionOf(state, choice);
   let named: string;
   if (source) {
+    const english = cardName(state, source.instanceId);
+    const label = source.abilityId ? abilityLabelOf(state, source.instanceId, source.abilityId, deps) : english;
+    const local = localName ? cardNameResolverOf(state)(english) : undefined;
     named = sourceNameOf(
       state,
       source,
-      source.abilityId
-        ? abilityLabelOf(state, source.instanceId, source.abilityId, deps)
-        : cardName(state, source.instanceId),
+      local && label.startsWith(english) ? `${local}${label.slice(english.length)}` : label,
     );
   } else if (instruction) {
     const question = setupPlayerQuestionFor(instruction, choice.prompt);
@@ -723,14 +728,15 @@ export function choiceHeaderOf(
   choice: PendingChoice,
   deps: EngineDeps,
   genericTitle: string,
+  localName = false,
 ): ChoiceHeader {
   // Minions an "each time" loop put into play (ruling 38): their keywords wait for the loop, and the player is asked
   // for an order they may not expect, so the subtitle says why.
   if (choice.prompt.kind === "orderLoopKeywords") {
-    return { title: choiceHeaderText(state, choice, deps, genericTitle), subtitle: loopKeywordsSubtitle() };
+    return { title: choiceHeaderText(state, choice, deps, genericTitle, localName), subtitle: loopKeywordsSubtitle() };
   }
   const deck = pickedFromDeck(state, choice);
-  if (deck === null) return { title: choiceHeaderText(state, choice, deps, genericTitle), subtitle: null };
+  if (deck === null) return { title: choiceHeaderText(state, choice, deps, genericTitle, localName), subtitle: null };
   const source = choiceSourceOf(state, choice);
   const instruction = source ? null : choiceInstructionOf(state, choice);
   const subtitle = source

@@ -12,6 +12,7 @@
  * - `toggle-easier`, `toggle-variant`, `set-mode`: the easier-start card, a pack scenario's setup variant card and a mode chip.
  * - `inspect`: a card picture or name pressed or held; `choice` adds a "Take this card" button to Inspect.
  */
+import type { CardFace } from "../../art/art-source.js";
 export const BRIEFING_EVENT = "mc-briefing";
 
 export type BriefingDetail =
@@ -30,6 +31,7 @@ export type BriefingDetail =
       readonly type: "inspect";
       readonly cardId: string;
       readonly name: string;
+      readonly face?: CardFace;
       readonly choice?: { readonly optionId: string; readonly label: string };
     };
 
@@ -74,6 +76,8 @@ export function raiseStep(source: EventTarget, detail: BriefingStepDetail): void
 export interface BriefingCard {
   readonly cardId: string;
   readonly name: string;
+  /** The face Inspect and the hover card show; absent for the front. */
+  readonly face?: CardFace;
   readonly choice?: { readonly optionId: string; readonly label: string };
 }
 

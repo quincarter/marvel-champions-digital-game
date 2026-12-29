@@ -34,6 +34,8 @@ interface PlacedTable {
   readonly pictureTiles?: boolean;
   /** `BoardLayout.sides`, `.schemesAcross`, `.basics` and `.prompt`: left out, each is drawn as ever. */
   readonly sides?: TableSides;
+  /** `BoardLayout.questionKeepClear`. */
+  readonly questionKeepClear?: Rect;
   /** `BoardLayout.talk`. */
   readonly talk?: Rect;
   /** `BoardLayout.warnings`. */

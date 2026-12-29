@@ -265,7 +265,7 @@ export function playerPickLayout({ area, top, count, narration = 0 }: PlayerPick
     ? { x: area.x, y: top, width: Math.round(area.width * SIDEWAYS_PANEL), height: foot - top }
     : phone
       ? { x: area.x, y: foot - PHONE_PANEL, width: area.width, height: PHONE_PANEL }
-      : setupPanelRect(area, 0);
+      : setupPanelRect(area);
   // A short sideways panel holds its words and answers at the foot, as the held hand's does.
   if (sideways) {
     const height = Math.min(panel.height, PHONE_PANEL);

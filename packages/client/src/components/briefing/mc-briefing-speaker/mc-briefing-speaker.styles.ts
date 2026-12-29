@@ -3,15 +3,17 @@ import { css } from "lit";
 export const McBriefingSpeakerStyles = css`
   :host {
     display: flex;
-    align-items: flex-start;
-    gap: 16px;
+    align-items: center;
+    gap: 20px;
     min-width: 0;
-    --portrait: 84px;
-    --bubble-size: 15px;
+    --portrait: 92px;
+    --bubble-size: 18px;
+    --bubble-pad: 14px 18px;
   }
   :host([phone]) {
-    --portrait: 64px;
-    --bubble-size: 14px;
+    --portrait: 56px;
+    --bubble-size: 15px;
+    --bubble-pad: 10px 12px;
   }
   .portrait {
     position: relative;
@@ -22,6 +24,7 @@ export const McBriefingSpeakerStyles = css`
     overflow: hidden;
     background: var(--mc-fill-ink);
     border: 3px solid var(--mc-line-ink);
+    box-shadow: 0 0 0 3px var(--mc-fill-card);
     box-sizing: border-box;
     display: grid;
     place-items: center;
