@@ -92,6 +92,20 @@ describe("an activation that did not happen", () => {
     expect(texts.join(" ")).not.toContain("schemes");
   });
 
+  test("Norman Osborn did not attack where a card could have answered him activating (Web Binding, 27006)", async () => {
+    for (const code of ["27006", "01088"]) {
+      let game = await gameOf("risky-business", "core-spider-man-justice");
+      const player = game.players[0]!;
+      const hand = player.hand.slice(0, 3);
+      for (const [n, card] of [code, "01089", "01089"].entries()) game = cardAs(game, hand[n]!, card);
+      const identity = { ...player.identity, form: "hero" as const };
+      game = { ...game, players: [{ ...player, identity, hand }] };
+      const { pauses, texts } = villainPhase(game, "decline");
+      expect(pauses.some((pause) => pause.offers.includes("27006"))).toBe(code === "27006");
+      expect(texts).toContain("Norman Osborn did not attack you");
+    }
+  });
+
   test("Shifting Corridors (65037), whose own text takes the activation's place, did not scheme", async () => {
     const { recap, texts } = villainPhase(await gameOf("shadow-labyrinth", "core-spider-man-justice"), "none");
     const row = recap.columns[1]!.entries.find((entry) => entry.outcome?.kind === "cancelled");

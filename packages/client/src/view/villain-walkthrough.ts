@@ -852,8 +852,8 @@ export function appendWalkthrough(
   const floating = beatsByEvent(events);
   let floats: Beat[] = [];
 
-  /** Activations whose enemy or player was gone before they could resolve (`activationSkipped`). */
-  const skipped = new Set<number>();
+  /** Attacks that ended because their player was eliminated, which a line of their own says (`activationSkipped`). */
+  const eliminated = new Set<number>();
 
   const beatCount = (): number => beats.reduce((sum, step) => sum + step.length, 0);
   const beatsAtStart = beatCount();
@@ -1053,9 +1053,11 @@ export function appendWalkthrough(
         const started = event.event;
         const frame = frames.at(-1) ?? null;
         if (event.phase === "cancelled" && frame !== null) {
-          const ended = held.get(frame);
-          // One that ended because its enemy or its player was gone says so itself (`activationSkipped`).
-          if (ended?.kind === "activation" && !ended.activation.resolved && !skipped.has(ended.activation.id)) {
+          // Where a card can answer the enemy activating, its attack or scheme is a frame right on that one.
+          const outer = started.kind === "enemyAttack" || started.kind === "enemyScheme" ? frames.at(-2) : undefined;
+          const ended = held.get(frame) ?? (outer === undefined ? undefined : held.get(outer));
+          const its = ended?.kind === "activation" && !ended.activation.resolved && isAbout(started, ended.activation);
+          if (its && !eliminated.has(ended.activation.id)) {
             const { id } = ended.activation;
             beats = beats.map((step) =>
               step.map((b) => (b.activation?.id === id ? { ...b, activation: { ...b.activation, stopped: true } } : b)),
@@ -1084,7 +1086,8 @@ export function appendWalkthrough(
         break;
       }
       case "activationSkipped":
-        if (activation?.enemyInstanceId === event.enemyInstanceId) skipped.add(activation.id);
+        if (event.reason === "playerEliminated" && activation?.enemyInstanceId === event.enemyInstanceId)
+          eliminated.add(activation.id);
         break;
       case "activationAwaitsAbility": {
         const { activationFrameId } = event;
@@ -1380,6 +1383,10 @@ function stepsOfWaiting(
   }
   return null;
 }
+
+/** Whether an event is about this activation's enemy, or names none. */
+const isAbout = (event: object, activation: ActivationBeat): boolean =>
+  !("enemyInstanceId" in event) || event.enemyInstanceId === activation.enemyInstanceId;
 
 /** The status card the enemy discarded in place of an activation, if this event is that. */
 const cancelledByStatus = (event: GameEvent, activation: ActivationBeat): "stunned" | "confused" | null =>

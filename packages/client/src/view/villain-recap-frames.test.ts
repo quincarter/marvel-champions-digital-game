@@ -345,6 +345,53 @@ describe("an activation that did not happen", () => {
     expect(stopped).toMatchObject({ kind: "cancelled", status: "stopped", activation: "attack" });
     expect(ended).toBeUndefined();
   });
+
+  // Where a card can answer the enemy activating, the engine puts the attack on a frame of that.
+  test.each(["cancelled", "dashedStat", "leftPlay"])("says so inside the enemy activating too: %s", async (why) => {
+    const t = await table();
+    const event = { kind: "enemyActivating", enemyInstanceId: t.villain, activation: "attack", playerId: t.me };
+    const skip = { type: "activationSkipped", enemyInstanceId: t.villain, activation: "attack", reason: why };
+    const attack = { frameId: "a", kind: "attack", enemy: t.villain, player: t.me, ends: "cancelled" } as const;
+    const { entries } = t.recap("enemyActivations", [
+      t.activated("attack"),
+      ...framed("outer", [
+        { type: "triggerEvent", phase: "initiated", event },
+        ...activating(attack, why === "cancelled" ? [] : [skip]),
+        { type: "triggerEvent", phase: "resolved", event },
+      ]),
+    ]);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.outcome).toMatchObject({ kind: "cancelled", status: "stopped", activation: "attack" });
+  });
+
+  test("another enemy's attack stopped inside this one leaves this one as it was", async () => {
+    const t = await table();
+    const other = { frameId: "b", kind: "attack", enemy: t.minion, player: t.me, ends: "cancelled" } as const;
+    const { entries } = t.recap("enemyActivations", [
+      t.activated("attack"),
+      ...activating({ frameId: "a", kind: "attack", enemy: t.villain, player: t.me }, [
+        ...framed("p", activating(other, []), "ability"),
+        t.hits(t.villain),
+      ]),
+    ]);
+    const outcomes = entries.map((entry) => [entry.cardInstanceId, entry.outcome?.kind]);
+    expect(outcomes).toContainEqual([t.villain, "attack"]);
+    expect(outcomes).toContainEqual([t.minion, "cancelled"]);
+  });
+
+  test("of two enemies waiting, each has its own steps, whichever goes first", async () => {
+    const t = await table();
+    const waiting = (frameId: string, enemy: InstanceId) =>
+      parked({ frameId, kind: "attack", enemy, player: t.me }, "p", [t.hits(enemy)]);
+    const [first, second] = [waiting("a", t.minion), waiting("b", t.boost)];
+    const { entries } = t.recap("revealEncounterCards", [
+      ...revealing("r", [t.revealed(0), ...framed("p", [...first.initiated, ...second.initiated], "ability")]),
+      ...second.steps,
+      ...first.steps,
+    ]);
+    const attacks = entries.filter((entry) => entry.outcome?.kind === "attack");
+    expect(attacks.map((entry) => entry.cardInstanceId)).toEqual([t.boost, t.minion]);
+  });
 });
 
 describe("a line of no activation", () => {
