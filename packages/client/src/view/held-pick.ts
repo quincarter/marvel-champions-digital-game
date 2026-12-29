@@ -76,7 +76,9 @@ export function heldLeastOf(choice: Pick<PendingChoice, "prompt" | "minSelection
  * Whether the hand's commit may send `picked` cards: never none (going on with none is Decline's, or Nevermind's), and
  * never short of a cost that asks a number of cards. A cost that asks a combined value instead ("a combined resource
  * cost of 3 or more") carries no number here: one card enables the commit, and a pick short of the value backs out of
- * the ability, as from the popup. The button, the keys and the pad all ask this.
+ * the ability, as from the popup. No card in the pool asks that way from the held hand: the one combined cost is a
+ * Hero Action's (Advanced Glider, `sm` 27136), picked before the command is sent, where the engine judges every pick
+ * (`discard-choice-model.ts`). The button, the keys and the pad all ask this.
  */
 export function heldEnough(choice: Pick<PendingChoice, "prompt" | "minSelections">, picked: number): boolean {
   return picked >= Math.max(1, heldLeastOf(choice));

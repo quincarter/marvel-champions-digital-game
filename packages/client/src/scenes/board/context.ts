@@ -148,6 +148,10 @@ export interface BoardFrame {
   readonly handTurns: Map<InstanceId, { readonly rect: Rect; readonly angle: number; readonly row?: number }>;
   /** Each fanned hand card's own container, its middle at the card's: the focus ring goes in it, so it lies as the card. */
   readonly handBoxes: Map<InstanceId, Phaser.GameObjects.Container>;
+  /** Where each card stood in a hand held large that this draw puts down: the fan glides it home from there. */
+  readonly handReturns: Map<InstanceId, Rect>;
+  /** Cards of the hand held large whose ghost has not landed: no face yet, and the ghost lands at their large size. */
+  readonly heldArriving: Set<InstanceId>;
   /** What each basic power and Change form drew in a rect of their own, in the order they stand. */
   readonly powerArt: { readonly rect: Rect; readonly objects: readonly Phaser.GameObjects.GameObject[] }[];
   /** The small-screen hand's clipped strip this draw (empty elsewhere): where a hand card shows and takes presses. */
@@ -257,6 +261,8 @@ export const emptyFrame = (): BoardFrame => ({
   pileRects: new Map(),
   handTurns: new Map(),
   handBoxes: new Map(),
+  handReturns: new Map(),
+  heldArriving: new Set(),
   powerArt: [],
   handStrip: [],
   rowEdges: new Map(),

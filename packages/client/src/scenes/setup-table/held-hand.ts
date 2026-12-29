@@ -153,15 +153,19 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
     const start = scene.children.list.length;
     const picked = input.picked.has(card.instanceId);
     const why = lift.blocked.get(card.instanceId);
-    drawHeldCard(scene, ctx.art, rect, card, picked ? lift.tag : (why ?? null), picked ? "picked" : "blocked");
-    ctx.makeTapTarget(
-      rect,
-      card.instanceId,
-      undefined,
-      row ? scroll.drag : undefined,
-      undefined,
-      row ? { x: row.x, y: row.y, width: row.width, height: row.height } : undefined,
-    );
+    // As in the fan (`board/hand.ts`): a card still flying in from the deck leaves its slot empty until it lands.
+    if (ctx.motion.isArriving(card.instanceId)) ctx.frame.heldArriving.add(card.instanceId);
+    else {
+      drawHeldCard(scene, ctx.art, rect, card, picked ? lift.tag : (why ?? null), picked ? "picked" : "blocked");
+      ctx.makeTapTarget(
+        rect,
+        card.instanceId,
+        undefined,
+        row ? scroll.drag : undefined,
+        undefined,
+        row ? { x: row.x, y: row.y, width: row.width, height: row.height } : undefined,
+      );
+    }
     const box = scene.add.container(0, 0, scene.children.list.slice(start));
     strip.add(box);
     return { box, to: rect, from: input.from.get(card.instanceId) ?? null };
@@ -384,6 +388,9 @@ export function drawHeldAnswers(
     host.hint(back, BACK_OUT_GLYPH_IDS);
     host.backRect(at.back);
   }
-  if (lift.peek && at.peek) button(at.peek, "onInk", lift.peek.label, lift.peek.onClick, at.press.peek);
+  if (lift.peek && at.peek) {
+    const peek = button(at.peek, "onInk", lift.peek.label, lift.peek.onClick, at.press.peek);
+    if (ctx.glyphsFit) ctx.hints.button(peek, ["peek"], "ink");
+  }
   lift.placed({ confirm: lift.confirm.enabled ? at.confirm : null, decline: at.decline });
 }

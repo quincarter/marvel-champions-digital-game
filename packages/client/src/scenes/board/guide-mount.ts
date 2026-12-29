@@ -42,6 +42,7 @@
  * own redraw discipline. The one exception is where the highlight is on screen (`#glide`), since the ring and tag
  * glide to each new target across those rebuilds (#552).
  */
+import { takesTouch } from "../../platform/takes-touch.js";
 import { guideHintText } from "../../view/guide-hint.js";
 import { inputDevice } from "../../platform/input-device.js";
 import { cardsInPlay, type GameEvent } from "@mc/engine";
@@ -964,10 +965,10 @@ export class BoardGuideMount {
     return { ...content, nudge: guideHintText(inputDevice(), appSession().settings) };
   }
 
-  /** `game.device.input.touch` — the same synchronous Phaser device sniff every scene shares, so "Hover"/"Tap"
-   * copy matches the device actually driving this session rather than its current form factor. */
+  /** Asked of the screen as it is now, so "Hover"/"Tap" copy matches the device actually driving this session rather
+   * than its current form factor. */
   #isTouchDevice(): boolean {
-    return this.#scene.sys.game.device.input.touch;
+    return takesTouch();
   }
 
   #drawSpotlight(

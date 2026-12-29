@@ -53,14 +53,6 @@ const PART_MS = 140;
 /** How long a hand that was held large takes to lie back down in its row. */
 const RETURN_MS = 200;
 
-/** Where each card of a hand stood large, waiting for the row's next draw to glide it home from there. */
-const returning = new WeakMap<object, ReadonlyMap<InstanceId, Rect>>();
-
-/** The hand held large is done with: the next `drawFan` of `hand` starts its cards where they stood, `from`. */
-export function returnFan(hand: object, from: ReadonlyMap<InstanceId, Rect>): void {
-  returning.set(hand, from);
-}
-
 /** Where a card was last drawn, and the place in the row it had: one still in that place slides from there. */
 interface Stood {
   readonly slot: number;
@@ -172,8 +164,6 @@ export function drawFan(
   before.set(ctx.hand, now);
   const still = prefersLessMotion(appSession().settings.reducedMotion);
 
-  const home = returning.get(ctx.hand);
-  if (entries.some(({ id }) => id !== null)) returning.delete(ctx.hand);
   /** The cards this draw brings home from the hand held large. */
   const landing = new Set<InstanceId>();
 
@@ -181,7 +171,7 @@ export function drawFan(
     const { id } = entries[index]!;
     if (id === null) continue;
     ctx.frame.handBoxes.set(id, box);
-    const large = still ? undefined : home?.get(id);
+    const large = still ? undefined : ctx.frame.handReturns?.get(id);
     if (large) {
       const at = rest[index]!;
       box.setPosition(large.x + large.width / 2, large.y + large.height / 2).setAngle(0);

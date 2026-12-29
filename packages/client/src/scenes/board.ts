@@ -360,7 +360,6 @@ import type { GuideStripContent } from "../ui/guide-strip.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonObservation } from "../view/lesson-model.js";
 import { drawHand, HandScroll, shortReason } from "./board/hand.js";
-import { returnFan } from "./board/loose/hand-fan.js";
 import { drawHeldHand, type HeldHandDrawn } from "./setup-table/held-hand.js";
 import type { RowDrag } from "../view/hand-scroll.js";
 import { StackState, hostOfGroup, villainPlaceOf } from "../view/stack-state.js";
@@ -3700,11 +3699,10 @@ export class BoardScene extends Phaser.Scene {
     const handModel = lifts ? { ...model, hand: [] } : model;
     // Put down again (answered, peeked past, backed out), the hand glides home from where it was held.
     if (!lifts && this.#lift) {
-      const held = model.hand.flatMap(({ instanceId }) => {
+      for (const { instanceId } of model.hand) {
         const rect = previous.hitRects.get(instanceId);
-        return rect ? [[instanceId, rect] as const] : [];
-      });
-      returnFan(this.#hand, new Map(held));
+        if (rect) this.#frame.handReturns.set(instanceId, rect);
+      }
     }
     // Its caption and row would only peek out from under the cards. The piles it draws where the table has none stay.
     if (lifts && ctx.myPiles) this.#hand.release();
@@ -6721,10 +6719,11 @@ export class BoardScene extends Phaser.Scene {
     const sliding = [...handBoxes].flatMap(([id, box]) => {
       const to = handTurns.get(id);
       if (!box.active || !to) return [];
-      const { x, y, angle } = box;
+      const { x, y, angle, scaleX } = box;
       box.setPosition(to.rect.x + to.rect.width / 2 - (box.parentContainer?.x ?? 0), to.rect.y + to.rect.height / 2);
-      box.setAngle(to.angle);
-      return [() => box.setPosition(x, y).setAngle(angle)];
+      // One still gliding home from the hand held large is larger than it rests.
+      box.setAngle(to.angle).setScale(1);
+      return [() => box.setPosition(x, y).setAngle(angle).setScale(scaleX)];
     });
     const bounds = handTags.filter((tag) => tag.active).map((tag) => tag.getBounds());
     for (const back of sliding) back();

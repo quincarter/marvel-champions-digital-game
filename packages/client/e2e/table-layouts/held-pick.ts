@@ -400,6 +400,13 @@ export function heldPickTests(layout: Layout): void {
     await page.keyboard.press("Enter");
     await ready(page);
     expect(await picked(page)).toEqual([card]);
+    // The Peek key (R, the default left-handed layout) looks past the held row, and brings the question back with its pick.
+    await page.keyboard.press("r");
+    await waitFor(async () => (await stop(page, "peek-back")) !== null, "the table looked at");
+    await page.keyboard.press("r");
+    await waitFor(async () => (await stop(page, "option:held-source")) !== null, "the question back");
+    await ready(page);
+    expect(await picked(page)).toEqual([card]);
     // The first press drops the focus, the next takes the play back, as on the decision's sheet.
     await page.keyboard.press("Escape");
     await ready(page);
@@ -423,6 +430,14 @@ export function heldPickTests(layout: Layout): void {
     const card = (await focusedOf(page))!.slice("option:".length);
     expect(hand, "the ring on a card of the hand").toContain(card);
     await padTap(page, PAD.a);
+    await ready(page);
+    expect(await picked(page)).toEqual([card]);
+    // View is the panel's Peek, there and back.
+    await padTap(page, PAD.view);
+    await waitFor(async () => (await stop(page, "peek-back")) !== null, "the table looked at");
+    await ready(page);
+    await padTap(page, PAD.view);
+    await waitFor(async () => (await stop(page, "option:held-source")) !== null, "the question back");
     await ready(page);
     expect(await picked(page)).toEqual([card]);
     /** Down to the answers, then along them to the one that sends. */
