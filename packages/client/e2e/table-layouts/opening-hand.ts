@@ -25,6 +25,8 @@ const focused = (page: Page) =>
 const rects = async (page: Page) =>
   new Map(await page.evaluate(() => (window as unknown as Debug).__mcSetupDealDebug.rects()));
 const hand = (page: Page) => gameFacts<string[]>(page, "(s) => s.game.players[0].hand");
+const pending = (page: Page) =>
+  gameFacts<string>(page, "(s) => s.game.pendingChoice.prompt.kind + ' ' + s.game.pendingChoice.choiceId");
 
 async function open(page: Page, layout: string): Promise<void> {
   await keepLayoutIn(page, layout);
@@ -71,12 +73,17 @@ export async function mulliganByPress(page: Page, layout: string, touch: boolean
   for (const id of cards) {
     const card = placed.get(`option:${id}`)!;
     expect(card.y + card.height, "clear of the answers").toBeLessThanOrEqual(swap.y);
+    // A phone's card is still large enough to read.
+    if (touch) expect(card.width).toBeGreaterThanOrEqual(95);
   }
 
   // Not to be pressed with nothing picked.
+  const asked = await pending(page);
+  expect(asked).toContain("mulligan");
   await press(page, "confirm", touch);
+  await page.waitForTimeout(400);
   expect(await isSceneUp(page, "Board")).toBe(false);
-  expect(await waitForText(page, "Mulligan 2", { sceneKey: "SetupDeal", timeoutMs: 100 }).catch(() => [])).toEqual([]);
+  expect(await pending(page), "still the same question").toEqual(asked);
 
   await press(page, "guide", touch);
   await waitFor(
@@ -115,15 +122,28 @@ export async function mulliganByPad(page: Page, layout: string): Promise<void> {
     for (let i = 0; i < 12 && (await focused(page)) !== key; i++) await padTap(page, button);
     expect(await focused(page)).toBe(key);
   };
+  const placed = await rects(page);
+  const top = (key: string): number => placed.get(key)!.y;
+  const rows = [...new Set(cards.map((id) => top(`option:${id}`)))].sort((a, b) => a - b);
+  expect(rows, "a hand in two rows").toHaveLength(2);
   await padTap(page, PAD.right);
-  const first = await focused(page);
-  expect(first).toContain("option:");
+  expect(top(await focused(page))).toBe(rows[0]);
+  // Down is the row below, not past it to the answers.
+  await padTap(page, PAD.down);
+  const second = await focused(page);
+  expect(second).toContain("option:");
+  expect(top(second)).toBe(rows[1]);
   await padTap(page, PAD.a);
   const picked = await selected(page);
-  expect(picked).toEqual([first.slice("option:".length)]);
-  // Down from a card is the nearer answer.
+  expect(picked).toEqual([second.slice("option:".length)]);
+  // From the last row it is the nearer answer, and Up comes back to the card.
   await padTap(page, PAD.down);
   expect(["decline", "confirm"]).toContain(await focused(page));
+  if ((await focused(page)) === "decline") {
+    await padTap(page, PAD.up);
+    expect(await focused(page)).toBe(second);
+    await padTap(page, PAD.down);
+  }
   await walk(PAD.right, "confirm");
   await padTap(page, PAD.up);
   expect(await focused(page)).toBe("log");

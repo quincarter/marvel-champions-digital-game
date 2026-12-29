@@ -10,5 +10,7 @@ test("the yellow box is answered by mouse, with the guide and the setup log at h
 
 test("the yellow box is answered by controller", async ({ page }) => {
   test.setTimeout(150_000);
+  // Upright, the mats hold the hand in two rows.
+  await page.setViewportSize({ width: 820, height: 1180 });
   await mulliganByPad(page, "playmat");
 });

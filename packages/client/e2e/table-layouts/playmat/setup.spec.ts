@@ -12,7 +12,7 @@ import {
 import { gameFacts, openApp, type Rect } from "../../wave6-helpers-b.js";
 import { centre, keepLayout, laidOut } from "./helpers.js";
 
-/** A game set up on the two mats (#659): the scene plays, a press only skips it, and the mulligan answers. */
+/** A game set up on the two mats (#659): the scene plays, a press only skips it, and the mulligan answers by keyboard (`opening-hand.spec.ts` has the rest). */
 
 interface Setup {
   readonly motion: "opening" | "swap" | "closing" | null;
@@ -99,26 +99,6 @@ test.describe("with motion", () => {
     await waitFor(async () => ((await isSceneUp(page, "PauseOverlay")) ? true : null), "Pause opens");
     expect(errors).toEqual([]);
   });
-});
-
-test("the mulligan is answered by mouse", async ({ page }) => {
-  test.setTimeout(150_000);
-  const errors = trackPageErrors(page);
-  await open(page);
-  await dealt(page);
-  const cards = await hand(page);
-  const thrown = cards[1]!;
-  const spot = centre((await rects(page)).get(`option:${thrown}`)!);
-  await page.mouse.click(spot.x, spot.y);
-  await waitFor(async () => ((await selected(page)).includes(thrown) ? true : null), "the card is picked");
-  await settle(page);
-  const confirm = centre((await rects(page)).get("confirm")!);
-  await page.mouse.click(confirm.x, confirm.y);
-  await firstTurn(page);
-  const after = await hand(page);
-  expect(after).toHaveLength(cards.length);
-  expect(after).not.toContain(thrown);
-  expect(errors).toEqual([]);
 });
 
 for (const size of [
