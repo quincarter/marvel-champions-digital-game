@@ -68,8 +68,9 @@ describe("recapListLayout", () => {
   }
 
   test("fits a narrow rail and a tablet's foot, docked", () => {
-    check(input("desktop", 340, 844, { docked: true, closeWidth: 108 }));
-    check(input("tabletLandscape", 1024, 370, { docked: true, closeWidth: 108 }));
+    check(input("desktop", 340, 844, { docked: true, closeWidth: 132 }));
+    check(input("tabletLandscape", 1024, 370, { docked: true, closeWidth: 132 }));
+    check(input("phoneLandscape", 860, 360, { figureCount: 6 }));
   });
 
   test("a desktop's sheet is a centred column; a phone's is the screen", () => {

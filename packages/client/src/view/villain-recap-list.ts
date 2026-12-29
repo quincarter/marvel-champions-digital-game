@@ -135,7 +135,8 @@ function figuresOf(recap: VillainRecap, words: RecapListWords): { figures: Recap
 
 function factOf(change: RecapChange): string {
   const figures = change.text ?? [tileFigures(change), change.max === null ? "" : `/ ${change.max}`].join(" ").trim();
-  return [change.label, figures, change.note].filter(Boolean).join(" ");
+  const said = `${change.label} ${figures}`;
+  return change.note ? `${said}, ${change.note}` : said;
 }
 
 /** The entry's own line: what happened, in as few words as say it, and the number that moved. */
@@ -143,7 +144,13 @@ function headOf(
   entry: RecapEntry,
   step: number,
   words: RecapListWords,
-): { readonly text: string; readonly chip: RecapChip | null; readonly detail: readonly string[] } {
+): {
+  readonly text: string;
+  readonly chip: RecapChip | null;
+  readonly detail: readonly string[];
+  /** The line says who defended, so the log's own sentence for it is not a second line. */
+  readonly saysDefender?: true;
+} {
   const detail = entry.detail ? [entry.detail] : [];
   const outcome = entry.outcome;
   if (outcome?.kind === "threat") {
@@ -173,17 +180,17 @@ function headOf(
     }
     if (outcome.allyId) {
       const ally = words.cardName(outcome.allyId);
-      return { text: t("villainRecap.list.blocked", { ally, enemy }), chip, detail };
+      return { text: t("villainRecap.list.blocked", { ally, enemy }), chip, detail, saysDefender: true };
     }
     if (outcome.taken) {
       const text = mine ? t("villainRecap.list.hitYou", { enemy }) : t("villainRecap.list.hit", { enemy, who });
-      return {
-        text,
-        chip,
-        detail: outcome.heroDefended && mine ? [...detail, t("villainRecap.list.defendedBy")] : detail,
-      };
+      return outcome.heroDefended && mine
+        ? { text, chip, detail: [...detail, t("villainRecap.list.defendedBy")], saysDefender: true }
+        : { text, chip, detail };
     }
-    if (outcome.heroDefended && mine) return { text: t("villainRecap.list.youDefended", { enemy }), chip, detail };
+    if (outcome.heroDefended && mine) {
+      return { text: t("villainRecap.list.youDefended", { enemy }), chip, detail, saysDefender: true };
+    }
     const text = mine ? t("villainRecap.list.attackedYou", { enemy }) : t("villainRecap.list.attacked", { enemy, who });
     return { text, chip, detail };
   }
@@ -221,7 +228,7 @@ export function recapListOf(recap: VillainRecap, words: RecapListWords): RecapLi
   for (const column of recap.columns) {
     column.entries.forEach((entry, at) => {
       const key = `${column.number}:${at}`;
-      const head = headOf(entry, column.number, words);
+      const { saysDefender, ...head } = headOf(entry, column.number, words);
       const picture = pictureOf(entry, column.number);
       lines.push({
         key,
@@ -233,6 +240,7 @@ export function recapListOf(recap: VillainRecap, words: RecapListWords): RecapLi
         under: false,
       });
       entry.told.forEach((told, i) => {
+        if (saysDefender && told.defends) return;
         lines.push({
           key: `${key}:${i}`,
           picture: told.subject ? { kind: "card", instanceId: told.subject } : picture,

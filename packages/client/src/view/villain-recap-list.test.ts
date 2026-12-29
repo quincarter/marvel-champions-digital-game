@@ -113,12 +113,14 @@ describe("recapListOf", () => {
           {
             text: "Rhino recovered 4 damage.",
             response: null,
+            defends: false,
             change: { kind: "heal", targetInstanceId: id("rhino"), amount: 4 },
             subject: id("rhino"),
           },
           {
             text: "you discarded Web-Shooter.",
             response: { seat: "YOU", isViewer: true, playerId: ME, text: "you discarded Web-Shooter." },
+            defends: false,
             change: null,
             subject: id("web"),
           },
@@ -132,6 +134,14 @@ describe("recapListOf", () => {
       ["You discarded Web-Shooter.", null, true],
     ]);
     expect(lines[2]!.picture).toEqual({ kind: "card", instanceId: "web" });
+  });
+
+  test("who defended is one line where the attack's own line says it, and kept where it does not", () => {
+    const told = [{ text: "Black Cat defends.", response: null, defends: true, change: null, subject: id("cat") }];
+    const count = (entry: RecapEntry) => recapListOf(recapOf([entry]), words()).lines.length;
+    expect(count(attack({ taken: 1, allyId: id("cat") }, { told }))).toBe(1);
+    expect(count(attack({ heroDefended: true }, { told }))).toBe(1);
+    expect(count(attack({ taken: 3, allyId: id("cat"), defeatedId: id("cat") }, { told }))).toBe(2);
   });
 
   test("names whose line it is only with more than one hero", () => {
@@ -195,7 +205,10 @@ describe("the list and the grid tell the same villain phase (#1712's game)", () 
     const texts = list.lines.map((line) => line.text.toLowerCase());
     const entries = recap.columns.flatMap((column) => column.entries);
     for (const each of entries) {
+      const said = each.told.filter((told) => !told.defends).map((told) => told.text);
       for (const text of [...each.effects, ...each.responses.map((response) => response.text)]) {
+        // Who defends may be said by the attack's own line.
+        if (!said.includes(text)) continue;
         expect(texts).toContain(text.toLowerCase());
       }
     }

@@ -46,7 +46,7 @@ export interface RecapListLayout {
 export const RECAP_SWITCH_WIDTH = 168;
 const MAX_SHEET = 640;
 const MARGIN = 28;
-const FIGURE_HEIGHT = 56;
+const FIGURE_HEIGHT = 62;
 /** The narrowest a figure gets before they take a second row. */
 const FIGURE_MIN = 62;
 const WIDE_FROM = 620;
@@ -86,7 +86,7 @@ export function recapListLayout(input: RecapListLayoutInput): RecapListLayout {
   const cols = rows <= 1 ? Math.max(1, count) : Math.ceil(count / rows);
   const figureWidth = (columnWidth - gap * (cols - 1)) / cols;
   // Held sideways a phone is short: the figures give up a few pixels before the footer does.
-  const figureHeight = wide ? 50 : FIGURE_HEIGHT;
+  const figureHeight = wide ? 58 : FIGURE_HEIGHT;
   const figures = Array.from({ length: count }, (_, i): Rect => {
     return {
       x: x + (i % cols) * (figureWidth + gap),

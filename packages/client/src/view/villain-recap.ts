@@ -75,6 +75,8 @@ export interface RecapTold {
   readonly text: string;
   /** Set for a player's answer (also listed in `RecapEntry.responses`). */
   readonly response: RecapResponse | null;
+  /** It only says who defends, which an attack's own line may say already. */
+  readonly defends: boolean;
   readonly change: BeatChange | null;
   readonly subject: InstanceId | null;
 }
@@ -525,6 +527,7 @@ function toldOf(beats: readonly RecapBeat[], respond: (beat: WalkthroughBeat) =>
   return foldDiscards(beats).map((beat) => ({
     text: beat.text,
     response: isResponse(beat) ? respond(beat) : null,
+    defends: beat.eventType === "defenderDeclared",
     change: beat.change ?? null,
     subject: beat.subject ?? null,
   }));

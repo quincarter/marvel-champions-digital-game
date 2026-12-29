@@ -73,7 +73,8 @@ export function drawVillainRecapListPanel(scene: Phaser.Scene, args: RecapListAr
     probe.destroy();
     return height;
   };
-  const closeWidth = args.docked ? 108 : 44;
+  // Room for the key or pad glyph inside the button, off a phone.
+  const closeWidth = args.docked ? 132 : phone ? 44 : 96;
   const hintText =
     args.autoAdvance === "off"
       ? t("villainRecap.staysOpen")
@@ -218,7 +219,7 @@ function drawFigure(scene: Phaser.Scene, rect: Rect, figure: RecapFigure): void 
   if (!figure.note) return;
   const note = scene.add.text(
     rect.x + 7,
-    rect.y + rect.height - 17,
+    rect.y + rect.height - 19,
     figure.note,
     textStyle({ ...typeRole.body, size: 9 }, surface.paper.hex, ink.secondary),
   );
@@ -273,10 +274,11 @@ function drawArtSquare(
     const image = scene.add.image(0, 0, key).setOrigin(0, 0);
     const { width, height } = image;
     const tall = height >= width;
-    // The picture's own window on a printed card: under the title, over the text box.
+    // The picture's own window on a printed card: under the title, over the text box. A scheme that lies wide keeps
+    // its picture to the right of its words.
     const side = tall ? width * 0.72 : height * 0.68;
-    const left = (width - side) / 2;
-    const top = tall ? height * 0.11 : height * 0.16;
+    const left = (width - side) * (tall ? 0.5 : 0.82);
+    const top = tall ? height * 0.11 : height * 0.14;
     const scale = rect.width / side;
     image
       .setScale(scale)
