@@ -420,7 +420,7 @@ export function drawLooseSchemes(
   rect = takeBesideSchemes(ctx, rect, model, {
     across,
     reserve: across && strip.items.length > 0 ? STRIP_RESERVE : 0,
-    ...(across ? { rowWidth } : {}),
+    ...(across ? { rowWidth } : { cardsAt: schemesMirrored(ctx.standardZones) ? "end" : "start" }),
   });
   if (strip.items.length === 0) return drawSchemesIn(ctx, rect, model, options);
   const grouped = groupsSchemes(ctx, rect, model, options.across === true);

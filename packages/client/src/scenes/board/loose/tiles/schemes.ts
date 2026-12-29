@@ -36,14 +36,14 @@ export function drawTileSchemes(
     evidence: ctx.tableMarks?.evidence ?? null,
     referenceCards: ctx.referenceCards ?? [],
   });
-  const reserve = across && strip.items.length > 0 ? STRIP_RESERVE : 0;
-  rect = takeBesideSchemes(ctx, rect, model, { across, reserve });
-  if (strip.items.length === 0) return drawTiles(ctx, rect, model, across);
-  if (across) {
+  // In a row the scenario's own strip has the very end, and places stand between it and the schemes.
+  if (across && strip.items.length > 0) {
     const place = stripAtEnd(rect, foldedChips(strip));
-    drawTiles(ctx, place.schemes, model, across);
+    drawTiles(ctx, takeBesideSchemes(ctx, place.schemes, model, { across }), model, across);
     return drawScenarioStrip(ctx, place.strip, strip, true);
   }
+  rect = takeBesideSchemes(ctx, rect, model, { across });
+  if (strip.items.length === 0) return drawTiles(ctx, rect, model, across);
   const all = { left: rect.x, right: rect.x + rect.width, bottom: rect.y + rect.height };
   const inner = rect.x + rect.width / 2 <= ctx.scene.scale.gameSize.width / 2 ? "right" : "left";
   const place = placeStrip(rect, all, strip.entries, new Set(strip.headings.keys()), foldedChips(strip), inner);
@@ -131,8 +131,6 @@ function sideLie(area: Rect, count: number, front: number): GroupLie {
   return broadStack(area, shape) ?? layGroup(area, shape);
 }
 
-/** The width a row leaves for the scenario's own strip before places take any. */
-const STRIP_RESERVE = 100;
 /** A scheme's tile side by side from this width, and how wide one grows for its height. */
 const SIDE_LEAST = 72;
 const SIDE_WIDEST = 2.6;

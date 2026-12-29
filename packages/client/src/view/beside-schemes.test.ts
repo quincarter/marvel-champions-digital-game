@@ -105,6 +105,16 @@ describe("place strips beside the schemes", () => {
     expect(room.rest.x - area.x).toBeCloseTo(area.x + area.width - (slot!.x + slot!.width), -1);
   });
 
+  it("lies under a column of whole cards at the side they stand, about a card wide", () => {
+    const area = { x: 100, y: 50, width: 600, height: 300 };
+    for (const cardsAt of ["start", "end"] as const) {
+      const input = { across: false, mains: 1, sides: 0, cardsAt };
+      const [slot] = besideSchemesRoom(area, { tiles: 0, places: 1 }, input).places;
+      expect(slot!.width).toBe(260);
+      expect(cardsAt === "start" ? slot!.x : slot!.x + slot!.width).toBe(cardsAt === "start" ? 100 : 700);
+    }
+  });
+
   it("gives the goal tiles their own room where the places have none", () => {
     const low = { x: 0, y: 0, width: 600, height: 300 };
     const room = besideSchemesRoom(
