@@ -38,12 +38,15 @@ export function drawTileSchemes(
   });
   const chips = strip.items.length > 0 ? foldedChips(strip) : 0;
   const room = takeBesideSchemes(ctx, rect, model, { across, chips, shares: true });
+  // Where tiles beside a row leave the main scheme too narrow, the side schemes make room by stacking.
+  const squeezed = across && room.rest.width < rect.width;
   if (room.strip) {
-    drawTiles(ctx, room.rest, model, across, room.sideRow);
+    drawTiles(ctx, room.rest, model, across, room.sideRow, squeezed);
     return drawScenarioStrip(ctx, room.strip, strip, true);
   }
   if (room.sideRow) return drawTiles(ctx, room.rest, model, across, room.sideRow);
   rect = room.rest;
+  if (squeezed && chips === 0) return drawTiles(ctx, rect, model, across, null, true);
   if (across && chips > 0) {
     const place = stripAtEnd(rect, chips);
     drawTiles(ctx, place.schemes, model, across);
@@ -68,11 +71,15 @@ function drawTiles(
   across: boolean,
   /** Where the side schemes go instead, beside the wide tiles under the main scheme. */
   sideRow: Rect | null = null,
+  squeezed = false,
 ): void {
   const mains = [model.mainScheme, ...model.extraMainSchemes];
   const sides = model.sideSchemes;
   const out = ctx.opened?.group === "schemes" ? ctx.opened.rect : null;
-  const layout = schemeTiles(rect, mains.length, out || sideRow ? 0 : sides.length, across);
+  const asked = out || sideRow ? 0 : sides.length;
+  const wide = schemeTiles(rect, mains.length, asked, across);
+  const narrow = squeezed && asked > 1 && wide.mains.slots[0]!.width < MAIN_LEAST;
+  const layout = narrow ? schemeTiles(rect, mains.length, 1, across) : wide;
   const together = out ? undefined : layout.together;
   mains.forEach((scheme, index) => {
     const slot = (together ?? layout.mains).slots[index]!;
@@ -144,6 +151,8 @@ function sideLie(area: Rect, count: number, front: number): GroupLie {
   return broadStack(area, shape) ?? layGroup(area, shape);
 }
 
+/** A main scheme's name and threat read from this width. */
+const MAIN_LEAST = 96;
 /** A scheme's tile side by side from this width, and how wide one grows for its height. */
 const SIDE_LEAST = 72;
 const SIDE_WIDEST = 2.6;
