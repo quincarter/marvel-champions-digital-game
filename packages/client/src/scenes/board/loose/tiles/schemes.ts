@@ -17,6 +17,7 @@ import {
 } from "../../../../view/card-group.js";
 import type { Rect } from "../../../../view/layout.js";
 import { stripItems } from "../../../../view/loose-strip-items.js";
+import { withMissionsAmongSchemes } from "../../../../view/mission-schemes.js";
 import { placeStrip, stripAtEnd } from "../../../../view/scenario-strip.js";
 import { schemeTiles } from "../../../../view/tile-rows.js";
 import type { BoardDrawContext } from "../../context.js";
@@ -32,13 +33,18 @@ export function drawTileSchemes(
   model: BoardModel,
   { across }: { readonly across: boolean },
 ): void {
-  rect = takeGoalTiles(ctx, rect, model, across);
+  drawSchemesAndStrip(ctx, takeGoalTiles(ctx, rect, model, across), model, across);
+}
+
+function drawSchemesAndStrip(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): void {
   const strip = stripItems(model, {
     evidence: ctx.tableMarks?.evidence ?? null,
     referenceCards: ctx.referenceCards ?? [],
   });
   if (strip.items.length === 0) return drawTiles(ctx, rect, model, across);
+  const among = withMissionsAmongSchemes(model);
   if (across) {
+    if (among !== model) return drawSchemesAndStrip(ctx, rect, among, across);
     const place = stripAtEnd(rect, foldedChips(strip));
     drawTiles(ctx, place.schemes, model, across);
     return drawScenarioStrip(ctx, place.strip, strip, true);
@@ -46,6 +52,7 @@ export function drawTileSchemes(
   const all = { left: rect.x, right: rect.x + rect.width, bottom: rect.y + rect.height };
   const inner = rect.x + rect.width / 2 <= ctx.scene.scale.gameSize.width / 2 ? "right" : "left";
   const place = placeStrip(rect, all, strip.entries, new Set(strip.headings.keys()), foldedChips(strip), inner);
+  if (place.folded && among !== model) return drawSchemesAndStrip(ctx, rect, among, across);
   drawTiles(ctx, place.schemes, model, across);
   drawScenarioStrip(ctx, place.strip, strip, place.folded);
 }

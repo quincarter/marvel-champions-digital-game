@@ -31,7 +31,9 @@ import {
   looseStackLayout,
   schemesInnerSide,
   schemesMirrored,
+  schemesTurned,
 } from "../../../view/loose-schemes.js";
+import { withMissionsAmongSchemes } from "../../../view/mission-schemes.js";
 import { SCHEME_ATTACHMENT_ROWS, schemeAttachmentStripsHeight } from "../../../view/scheme-attachment-layout.js";
 import { schemeTokenStrips } from "../../../view/scheme-token-strips.js";
 import { type SchemesExtent, placeStrip } from "../../../view/scenario-strip.js";
@@ -349,7 +351,7 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
   const sides = model.sideSchemes;
   const sidesOpen = ctx.stacks.opened === "schemes";
   ctx.stacks.holderAnswers("schemes", schemeHolders(ctx, sides));
-  const places = schemesPlaces(rect, {
+  const usual = schemesPlaces(rect, {
     mains: mains.length,
     sides: sides.length,
     sidesOpen,
@@ -357,6 +359,7 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
     // A low row has no height for the side schemes under the main one.
     low: across && !sidesOpen,
   });
+  const places = schemesMirrored(ctx.standardZones) ? schemesTurned(rect, usual) : usual;
   mains.forEach((scheme, index) => {
     const rect = places.mains[index]!;
     drawBesideGroups(ctx, scheme.instanceId, {
@@ -404,7 +407,15 @@ export function drawLooseSchemes(
   model: BoardModel,
   options: { readonly across?: boolean } = {},
 ): void {
-  rect = takeGoalTiles(ctx, rect, model, options.across === true);
+  drawSchemesAndStrip(ctx, takeGoalTiles(ctx, rect, model, options.across === true), model, options);
+}
+
+function drawSchemesAndStrip(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  model: BoardModel,
+  options: { readonly across?: boolean },
+): void {
   const strip = stripItems(model, {
     evidence: ctx.tableMarks?.evidence ?? null,
     referenceCards: ctx.referenceCards ?? [],
@@ -415,6 +426,10 @@ export function drawLooseSchemes(
   const headed = new Set(strip.headings.keys());
   const inner = schemesInnerSide(ctx.standardZones, rect, ctx.scene.scale.gameSize.width);
   const place = placeStrip(rect, used, strip.entries, headed, foldedChips(strip), inner);
+  if (place.folded) {
+    const among = withMissionsAmongSchemes(model);
+    if (among !== model) return drawSchemesAndStrip(ctx, rect, among, options);
+  }
   drawSchemesIn(ctx, place.schemes, model, { ...options, besideStrip: place.beside });
   drawScenarioStrip(ctx, place.strip, strip, place.folded);
 }
