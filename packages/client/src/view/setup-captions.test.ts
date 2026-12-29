@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "vitest";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { captionAt, openingCaptions, SETUP_STEPS, villainsAsTold } from "./setup-captions.js";
-import { openingPlan } from "./setup-timeline.js";
+import { endOf, openingPlan } from "./setup-timeline.js";
 
 afterEach(useEnglish);
 
@@ -46,14 +46,20 @@ test("several villains are each named as they are held up", () => {
   expect(captionAt(captions, plan.lands[0]!.start)!.words).toBe("4 obligations go into the encounter deck");
 });
 
-test("two villains who share a side are both named with the first card held up", () => {
+test("two villains who share a side are named one after the other while the first card is held up", () => {
   const plan = openingPlan({ groundMs: 0, held: 1, lands: 5, cards: 6 });
   const corvus = { title: "Corvus Glaive, stage I", hp: 12 };
   const captions = openingCaptions({ ...input, plan, villains: villainsAsTold([rhino, corvus], []) });
-  expect(captionAt(captions, plan.held[0]!.start)).toMatchObject({
-    title: "Rhino, stage I · Corvus Glaive, stage I",
-    words: "14 · 12 health. Main scheme: The Break-In!",
+  const first = captionAt(captions, plan.held[0]!.start)!;
+  const second = captionAt(captions, endOf(plan.held[0]!) - 1)!;
+  expect(first).toMatchObject({ title: "Rhino, stage I", words: "14 health. Main scheme: The Break-In!" });
+  expect(second).toMatchObject({
+    title: "Corvus Glaive, stage I",
+    words: "12 health. Main scheme: The Break-In!",
   });
+  const next = captions.find((caption) => caption.at > second.at)!;
+  expect(second.at - first.at, "each up for long enough to read a name").toBeGreaterThan(500);
+  expect(next.at - second.at).toBeGreaterThan(500);
   // With one on the side and others held up, the side's comes with the first of those.
   expect(villainsAsTold([1], [2, 3])).toEqual([[1, 2], [3]]);
 });

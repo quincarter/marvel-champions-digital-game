@@ -7,7 +7,7 @@ import { villainOf, villainStageOf, type GameState, type InstanceId } from "@mc/
 import { t, tPlural } from "../i18n/translate.js";
 import { hpNumber } from "./hp-format.js";
 import { romanStage } from "./roman-stage.js";
-import { SETUP_TIMING, type OpeningPlan } from "./setup-timeline.js";
+import { endOf, SETUP_TIMING, type OpeningPlan } from "./setup-timeline.js";
 
 export interface SetupCaption {
   readonly at: number;
@@ -74,15 +74,19 @@ export function openingCaptions(input: {
   });
   if (plan.held.length > 0)
     villains.forEach((some, i) => {
-      const health = some.flatMap(({ hp }) => (hp === null ? [] : [hpNumber(hp)])).join(" · ");
-      captions.push({
-        at: plan.held[i]?.start ?? plan.held.at(-1)!.start,
-        step: 2,
-        title: some.map(({ title }) => title).join(" · "),
-        words:
-          health === ""
-            ? t("setupScreen.opening.scheme", { scheme })
-            : t("setupScreen.opening.villainWords", { hp: health, scheme }),
+      const span = plan.held[i] ?? plan.held.at(-1)!;
+      const time = (plan.held[i + 1]?.start ?? endOf(span)) - span.start;
+      // Two told with one card share its time: a panel beside three buttons has no room for both names.
+      some.forEach(({ title, hp }, order) => {
+        captions.push({
+          at: span.start + (time * order) / some.length,
+          step: 2,
+          title,
+          words:
+            hp === null
+              ? t("setupScreen.opening.scheme", { scheme })
+              : t("setupScreen.opening.villainWords", { hp: hpNumber(hp), scheme }),
+        });
       });
     });
   // A campaign's cards drop in too quickly to read about.
