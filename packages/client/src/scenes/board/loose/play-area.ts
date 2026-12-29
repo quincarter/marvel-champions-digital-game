@@ -45,7 +45,7 @@ import { focusKey, looseDimAlpha } from "../selection.js";
 import { drawFormCards, drawPlayAreaSort, drawSeparateDecks, measureLabel } from "../zones.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
 import { drawBarePile } from "./piles.js";
-import { layOverCampaignRow } from "../../../view/campaign-row.js";
+import { firstCard, layOverCampaignRow } from "../../../view/campaign-row.js";
 import { gearPlaces, PLAY_READ } from "../../../view/card-group.js";
 import { drawCampaignTiles } from "./campaign-cards.js";
 import { CARET, drawCaret, drawCardGroup, drawPressPlate, mayFan, pressGroup } from "./card-group.js";
@@ -91,7 +91,7 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
   const campaign = groups.get("campaign")!;
   const filled = PLAY_GROUPS.filter((kind) => groups.get(kind)!.length > 0);
   const played = filled.filter((kind) => kind !== "campaign");
-  const layoutIn = (area: Rect, kinds: readonly PlayGroup[]): LoosePlayAreaLayout =>
+  const layoutIn = (area: Rect, kinds: readonly PlayGroup[], mayFold: boolean): LoosePlayAreaLayout =>
     loosePlayAreaLayout({
       area,
       groups:
@@ -102,27 +102,29 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
                 .get(kind)!
                 .map((panel) => ({ stack: copyStackKey(panel), attachments: panel.attachments.length })),
             }))
-          : // With nothing there, the column is measured against the card that would be.
-            [{ kind: "upgrade", cards: [{ stack: null, attachments: 0 }] }],
+          : firstCard(campaign.length),
       cardScale: ctx.tableScale,
       standard: standard ? { ...area, height: standard.height - rect.height + area.height } : undefined,
-      fold: !choosingAmong(
-        ctx,
-        kinds.flatMap((kind) => groups.get(kind)!),
-      ),
+      fold:
+        mayFold &&
+        !choosingAmong(
+          ctx,
+          kinds.flatMap((kind) => groups.get(kind)!),
+        ),
     });
   const under = (x: number, width: number): Rect => ({ x, y: rect.y + 2, width, height: rect.height - 4 });
   // A group whose cards have all left for the hero's side folds.
   const out = ctx.stacks.opened;
   const opened = isPlayGroup(out) && groups.get(out)!.length > 0;
   if (isPlayGroup(out) && !opened) ctx.stacks.fold();
-  const lay = (area: Rect) =>
+  const lay = (area: Rect, mayFold: boolean) =>
     layOverCampaignRow(area, { count: campaign.length, opened }, (at, which) =>
-      layoutIn(at, which === "all" ? filled : played),
+      which === "all" ? layoutIn(at, filled, mayFold) : layoutIn(at, played, false),
     );
-  const room = drawSideColumn(ctx, rect, model, (x, width) => lay(under(x, width)).layout.cardHeight);
+  // The column is measured with copies apart, or a choice, which parts them, would move it and the cards beside it.
+  const room = drawSideColumn(ctx, rect, model, (x, width) => lay(under(x, width), false).layout.cardHeight);
   const inner = under(room.inner.x, room.inner.width);
-  const { layout, row } = lay(inner);
+  const { layout, row } = lay(inner, true);
   // The cards lie as groups that fan out once one of them is out, or once they cannot all lie whole.
   const grouped = opened || layout.mode === "crowded";
   drawHeaderLine(ctx, room.head, inner, model, grouped ? null : layout.end);
@@ -277,7 +279,10 @@ function drawHeading(ctx: BoardDrawContext, rect: Rect, kind: PlayGroup, panels:
     const named = rect.height >= 56;
     if (named) {
       const title = scene.add.text(cx, cy - 16, t(GROUP_NAMES[kind]), style(surface.paper.hex)).setOrigin(0.5);
+      const whole = title.text;
       fitTight(title, rect.width - 4, typeRole.label.size);
+      // "Supports" is a few pixels too wide at the smallest size: drawn narrower, since "Suppo..." names no group.
+      if (title.text !== whole) title.setText(whole).setScale(Math.min(1, (rect.width - 4) / title.width), 1);
     }
     // The ready count only with its word: a bare second number under the group's size reads as nothing.
     const said = scene.add.text(cx, cy, readyOfWords(ready, panels.length), style(signal.caution.hex)).setOrigin(0.5);
