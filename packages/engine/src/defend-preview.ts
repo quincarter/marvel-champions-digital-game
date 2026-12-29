@@ -33,11 +33,12 @@
 import { DEFAULT_DEPS, type EngineDeps } from "./abilities.js";
 import type { InstanceId, FrameId, PlayerId } from "./ids.js";
 import { attackKeywordsOf, keywordTotal } from "./keywords.js";
-import { activationStatCeiling, amplifyIconsInPlay, boostIconsFor } from "./modifiers.js";
+import { activationStatCeiling, amplifyIconsInPlay, boostIconsFor, modifiersFor } from "./modifiers.js";
 import {
   activationStat,
   activationStatTotal,
   activeVillain,
+  baseStat,
   cardOf,
   characterProfile,
   encounterDeckOf,
@@ -66,6 +67,7 @@ import {
   DEFENDER_SLOT,
   gainedBoostAbilities,
 } from "./select.js";
+import type { ActivationStatParts } from "./events.js";
 import type { AttackKeyword } from "./spec.js";
 import type { StackFrame, Vars } from "./stack.js";
 import type { GameState } from "./state.js";
@@ -134,6 +136,36 @@ export function plannedAttackDamage(
   const defenseReduction =
     override.basicDefense && defenderProfile?.kind === "identity" ? defenderProfile[defenseStat] : 0;
   return { baseAtk, totalAtk, defenseReduction, damage: Math.max(0, totalAtk - defenseReduction) };
+}
+
+/**
+ * What an activation's ATK or SCH (`used`: its modifiers in, no boost icons yet) was made of, or null when there is
+ * nothing to tell: no modifier, or a stat that is not its base plus its modifiers (doubled, capped, stopped at 0, or
+ * another stat in its place), where a sum would be wrong.
+ */
+export function activationStatParts(
+  state: GameState,
+  deps: EngineDeps,
+  frame: Extract<StackFrame, { kind: "enemyAttack" | "enemyScheme" }>,
+  stat: "atk" | "sch",
+  used: number,
+): ActivationStatParts | null {
+  const enemy = frame.enemyInstanceId;
+  // Another stat in its place, or one printed "—": its own modifiers are not what was read.
+  if (statUsedInPlaceOf(state, deps, enemy, stat) !== undefined) return null;
+  if (characterProfile(state, enemy, deps)?.missing.includes(stat)) return null;
+  const base = baseStat(state, enemy, stat, deps);
+  const vars = activationVarsOf(state, frame.eventFrameId);
+  const bonus = (stat === "atk" ? vars.atkBonus : vars.schBonus) ?? 0;
+  const modifiers = [
+    ...modifiersFor(state, deps, enemy, stat)
+      .filter((modifier) => !modifier.setBase && modifier.amount !== 0)
+      .map(({ sourceInstanceId, amount }) => ({ sourceInstanceId, amount })),
+    ...(bonus !== 0 ? [{ sourceInstanceId: null, amount: bonus }] : []),
+  ];
+  if (modifiers.length === 0) return null;
+  const total = modifiers.reduce((sum, modifier) => sum + modifier.amount, base);
+  return total === used ? { base, modifiers } : null;
 }
 
 /**

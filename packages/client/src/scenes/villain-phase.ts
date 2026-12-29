@@ -522,7 +522,17 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   #walkthrough: Walkthrough = emptyWalkthrough(1);
   #revealed = 0;
   #version = -2;
-  #latest: SessionState | null = null;
+  #state: SessionState | null = null;
+
+  /** The game this screen tells. While the phase is watched again a decision open by now waits, as it does on the recap. */
+  get #latest(): SessionState | null {
+    return this.#state && this.#watchingAgain() ? withoutDecision(this.#state) : this.#state;
+  }
+
+  set #latest(state: SessionState | null) {
+    this.#state = state;
+  }
+
   #unsubscribe: (() => void) | null = null;
   #revealTimer: Phaser.Time.TimerEvent | null = null;
   #closeTimer: Phaser.Time.TimerEvent | null = null;
@@ -639,6 +649,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
    * they toggle back, so nothing plays past them unread. Any decision they left stays open, tucked away.
    */
   #logView = false;
+  /** The controller has stepped the log's mark, so its activate press is for what is marked and no longer for BACK. */
+  #logStepped = false;
   readonly #logPanel = new LogPanel(() => this.#draw(), {
     hoverRect: () => this.#hover?.shownRect ?? null,
     onInspectCard: (cardId, face) => this.scene.launch(SCENES.inspect, logCardInspect(cardId, face)),
@@ -659,6 +671,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#recapScrolls.forEach((scroll) => scroll.reset());
     this.#walkthrough = walkthroughSeededFrom(1, data?.surgeDealt, data?.dealtBefore);
     this.#revealed = 0;
+    this.#again = false;
     // A fresh phase moves from its first beat (under reduced motion the first draw is already well into it); one brought
     // back, resumed or read again, lands with nothing moving.
     this.#movedTo = data?.seed || data?.review ? null : 0;
@@ -790,7 +803,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             ? this.#logPanel.inspectCued()
             : this.#inspectAnswer(),
       // Left and right step the marked name.
-      onSideways: (step) => this.#spotlight === null && this.#logView && this.#logPanel.moveCue(step),
+      onSideways: (step) => this.#spotlight === null && this.#logView && this.#stepLog(this.#logPanel.moveCue(step)),
       onExpand: () => this.padExpand(),
       onScroll: (_dx, dy) => {
         if (this.#spotlight === null) this.#logPanel.onPadScroll(dy);
@@ -971,6 +984,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
    * replay are the player's own and never follow.
    */
   #following(): boolean {
+    // Watching again is this player's own, wherever the host is.
+    if (this.#watchingAgain()) return false;
     if (!this.#followsRoom()) return false;
     // Nothing of the host's left to follow once the phase is over here: play on alone rather than wait for Skip (#1017).
     return followsHostNow({
@@ -1024,7 +1039,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (!room || room.seatGame || room.room.role !== "host" || pacingOf(room.room.settings) !== "host") return;
     const cursor = hostCursorOf({
       key: phaseKeyOf(this.#walkthrough.round),
-      revealed: this.#revealed,
+      // Watching again is this screen's own: a guest's stays on the recap.
+      revealed: this.#again ? totalBeatsOf(this.#walkthrough) : this.#revealed,
       waitingToStart: this.#waitingToStart(),
       closed,
     });
@@ -1072,7 +1088,84 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   }
 
   #skip(): void {
+    if (this.#watchingAgain()) return this.#endWatchAgain();
+    this.#leaveRecap();
+  }
+
+  /** The recap's own way out. Just back from Watch again it does not answer yet: a quick two on Skip must not end it. */
+  #leaveRecap(): void {
+    if (this.#again && !footSkipAnswers(this.#backAt, this.time.now)) return;
     this.#close();
+  }
+
+  /** Watch again was pressed for the phase on screen. */
+  #again = false;
+  /** When the recap came back after it; null while the phase plays again. */
+  #backAt: number | null = null;
+  #againAt = 0;
+
+  /** The step panel's Log, where Watch again was a moment ago: the second tap of a quick two does not open it. */
+  #pressLog(): void {
+    if (!this.#again || footSkipAnswers(this.#againAt, this.time.now)) this.toggleLog();
+  }
+
+  #watchingAgain(): boolean {
+    return this.#again && this.#revealed < totalBeatsOf(this.#walkthrough);
+  }
+
+  /**
+   * The recap's Watch again: on a table of loose cards the finished phase plays over from its first beat, by itself,
+   * and comes back to the recap. A guest following the host may too, at their own pace. Not where it could not play
+   * (reduced motion shows a phase all at once), nor in a review or a replay.
+   */
+  #watchAgainOffer(): { readonly onAgain?: () => void } {
+    const offered =
+      this.#boardScene()?.looseCards === true &&
+      !this.#review &&
+      !activeReplay() &&
+      !appSession().settings.reducedMotion;
+    return offered ? { onAgain: () => this.#watchAgain() } : {};
+  }
+
+  #watchAgain(): void {
+    if (this.#motion.leaving) return;
+    this.#closeTimer?.remove();
+    this.#closeTimer = null;
+    this.#again = true;
+    this.#againAt = this.time.now;
+    this.#backAt = null;
+    // A phase told to its end was started, whatever Auto says from here on: no START for it, and nothing to take back.
+    this.#started = true;
+    // The steps come up in full view, with a Skip that is not yet under the second tap of a quick two.
+    this.#hidden = false;
+    this.#hiddenChoice = null;
+    this.#leavePeek();
+    this.#dockMenu = false;
+    this.#footSkipSince = null;
+    this.#revealed = 0;
+    this.#movedTo = 0;
+    this.#lastMotion = null;
+    // The spotlights play again (on their own time, `#startSpotlight`); holds and flips do not stop it.
+    this.#spotlit = new Set();
+    this.#recapShownAt = null;
+    this.#standDowns.forget();
+    this.#boardScene()?.rewindVillainReplay(true);
+    this.#syncTiming();
+    this.#draw();
+  }
+
+  /** Skip while the phase plays again: back to the recap, over the table as the phase left it. */
+  #endWatchAgain(): void {
+    this.#spotlightTimer?.remove();
+    this.#spotlightTimer = null;
+    this.#spotlight = null;
+    this.#revealTimer?.remove();
+    this.#revealTimer = null;
+    this.#revealed = totalBeatsOf(this.#walkthrough);
+    this.#movedTo = this.#revealed;
+    this.#boardScene()?.rewindVillainReplay(false);
+    this.#syncTiming();
+    this.#draw();
   }
 
   /** Whether P / G presses the forward button here (`confirmKeyPressesPhase`). */
@@ -1147,6 +1240,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   toggleLog(): void {
     if (this.#motion.leaving || this.#spotlight !== null || (!this.#logView && this.#logLocked())) return;
     this.#logView = !this.#logView;
+    this.#logStepped = false;
     if (this.#logView) {
       this.#hidden = false;
       this.#leavePeek();
@@ -1158,6 +1252,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#syncTiming();
     this.#draw();
     this.#boardScene()?.refreshChrome();
+  }
+
+  /** Only the new tables' log has more to press than card names, which Inspect opens. */
+  #stepLog(moved: boolean): boolean {
+    if (moved && this.#boardScene()?.looseCardsShown()) this.#logStepped = true;
+    return moved;
   }
 
   /** A finished phase, closing: kept for review on the Board's drawer handle through the next player phase. */
@@ -1354,6 +1454,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         // recap then compares against the table just before it.
         if (totalBeatsOf(this.#walkthrough) < before || this.#walkthrough.round !== round) {
           this.#revealed = 0;
+          this.#again = false;
           this.#movedTo = 0;
           this.#lastMotion = null;
           this.#released = new Set();
@@ -1399,9 +1500,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
    * over the sheet stays over it.
    */
   #orderAgainstChoice(): void {
-    const state = this.#latest;
-    const choice = state?.game?.pendingChoice;
-    if (!state || !choice || !this.scene.isActive(SCENES.choice)) return;
+    if (!this.#state?.game?.pendingChoice || !this.scene.isActive(SCENES.choice)) return;
     const manager = this.scene.manager;
     const mine = manager.getIndex(SCENES.villainPhase);
     const theirs = manager.getIndex(SCENES.choice);
@@ -1926,6 +2025,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
    */
   #heldCard(revealed = this.#revealed): string | null {
     const settings = appSession().settings;
+    if (this.#watchingAgain()) return null;
     if (!settings.holdEncounterCards || this.#shownPause() || activeReplay() || this.#following()) return null;
     if (this.#flipGate(revealed) !== null || this.#flipTurning() !== null) return null;
     // The first catch-up of a phase runs before its first draw, while `#presentation` is still create's "full".
@@ -1976,7 +2076,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   #flipGate(revealed = this.#revealed): string | null {
     const settings = appSession().settings;
     if (!settings.flipEncounterCards || this.#review || activeReplay() || this.#following()) return null;
-    if (this.#shownPause() || this.#waitingToStart()) return null;
+    if (this.#watchingAgain() || this.#shownPause() || this.#waitingToStart()) return null;
     const total = totalBeatsOf(this.#walkthrough);
     if (this.#walkthrough.complete && revealed >= total) return null;
     const beats = this.#walkthrough.steps.flatMap((step) => step.beats);
@@ -2076,7 +2176,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (!game) return;
     const spot = this.#dueSpotlight(game);
     if (spot === null) return;
-    const timing = cardSpotlightTimingOf(spot, appSession().settings);
+    const settings = appSession().settings;
+    // Watch again plays by itself: a card already read and pressed on once does not wait for a press again.
+    const timing = cardSpotlightTimingOf(
+      spot,
+      this.#watchingAgain() ? { ...settings, boostSpotlight: "auto", encounterSpotlight: "auto" } : settings,
+    );
     this.#spotlight = { spot, at: this.#revealed, startedAt: this.time.now, timing, sounded: new Set() };
     // Whatever path drew this beat, the phase does not close under the spotlight: `#endSpotlight` syncs it again.
     this.#closeTimer?.remove();
@@ -2397,6 +2502,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       // the spotlight first, then settles in the row (#1388).
       this.#startSpotlight();
       const under = this.#spotlight;
+      const focused = this.#route?.focused ?? null;
       this.#drawPanel();
       this.#drawSpotlight();
       // One that could only start once the panel was drawn (it brought a hidden rail back for a decision): the panel
@@ -2404,6 +2510,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       if (under === null && this.#spotlight !== null) {
         this.#drawPanel();
         this.#drawSpotlight();
+      }
+      // Back from Watch again: the keys and the pad are on it, not on the button the phase's Skip has become.
+      if (this.#again && this.#backAt === null && this.#spotlight === null && !this.#watchingAgain()) {
+        this.#backAt = this.time.now;
+        if (focused !== null) this.#route?.focusKey("watch-again");
       }
       if (this.#latest?.game) this.#shaped = true;
       // The dock the decision sheet has stays put under a spotlight: the panel a beat behind has no decision to dock
@@ -2504,6 +2615,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (!this.#review) {
       this.#moveTable(game);
       this.#boardScene()?.setVillainReplay({
+        beats: this.#revealed,
         hold: tableHoldOf(
           this.#walkthrough,
           this.#revealed,
@@ -3414,7 +3526,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       onHide: () => this.#skip(),
       onFullLog: () => this.#openFullLog(),
       onToggle: () => this.#toggleAutoAdvance(),
-      onStart: () => this.#close(),
+      onStart: () => this.#leaveRecap(),
+      ...this.#watchAgainOffer(),
       hint: (button, ids, ground, primary, enabled) =>
         this.#hintButton(button, ids, ground ?? "ink", primary ?? null, enabled ?? true),
       hintSecondary: (button, stop) => this.#hintSecondary(button, stop),
@@ -3455,7 +3568,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       onHide: () => this.#skip(),
       onFullLog: () => this.#openFullLog(),
       onToggle: () => this.#toggleAutoAdvance(),
-      onStart: () => this.#close(),
+      onStart: () => this.#leaveRecap(),
+      ...this.#watchAgainOffer(),
       hint: (button, ids, ground, primary, enabled) =>
         this.#hintButton(button, ids, ground ?? "ink", primary ?? null, enabled ?? true),
       hintSecondary: (button, stop) => this.#hintSecondary(button, stop),
@@ -4488,7 +4602,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       hintSecondary: (button, stop) => this.#hintSecondary(button, stop),
       onSkip: () => this.#skip(),
       onHide: hide,
-      onLog: this.#logLocked() ? null : () => this.toggleLog(),
+      onLog: this.#logLocked() ? null : () => this.#pressLog(),
       onToggle: () => this.#toggleAutoAdvance(),
       onInspect: (instanceId) => this.scene.launch(SCENES.inspect, { instanceId }),
     });
@@ -4988,7 +5102,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       },
       onHide: hide,
       hideLabel: t("villain.steps.hide"),
-      onLog: this.#logLocked() ? null : () => this.toggleLog(),
+      onLog: this.#logLocked() ? null : () => this.#pressLog(),
       onAgain: motion ? () => this.#boardScene()?.landVillainMotion(motion) : null,
       ...(details ? { details } : {}),
       menu: { open: this.#dockMenu, onToggle: () => this.#toggleDockMenu() },
@@ -5464,7 +5578,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         )
       : [];
     const back = (): void => this.toggleLog();
-    this.#logPanel.draw(this, panel, logWithShownBeats(board.tableLog(), this.#walkthrough.round, beats), {
+    // The tables of loose cards tell the phase in the rows of their own log.
+    const table = board.looseCardsShown() ? { live: board.liveLog() } : null;
+    this.#logPanel.draw(this, panel, logWithShownBeats(board.tableLog(), this.#walkthrough.round, beats, table?.live), {
+      ...(table ? { table: { undo: new Map(), onUndo: () => undefined, phone: isSmallScreen(formFactor) } } : {}),
       type: logTypeFor(formFactor),
       closeLabel: t(board.looseCardsShown() ? "villain.steps.backToPhase" : "log.villainPhase"),
       onClose: back,
@@ -5474,7 +5591,21 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (backRect)
       this.#route?.set(
         ["back"],
-        new Map([["back", { rect: backRect, activate: () => (this.#logPanel.jumpToLatest() ? undefined : back()) }]]),
+        new Map([
+          [
+            "back",
+            {
+              rect: backRect,
+              activate: () => {
+                const pressed = this.#logStepped ? this.#logPanel.pressCued() : this.#logPanel.jumpToLatest();
+                if (!pressed) back();
+              },
+              // Up and down step the marked row (the new tables' log).
+              steer: (way) =>
+                (way === "up" || way === "down") && this.#stepLog(this.#logPanel.moveCueRow(way === "up" ? -1 : 1)),
+            },
+          ],
+        ]),
       );
     // The controller drives this view's log, so the card name Inspect opens is marked while it is up.
     this.#logPanel.cueCards(true);

@@ -39,6 +39,7 @@ describe("regionTakesEvents", () => {
       "mc-field-focus",
       "mc-search-focus",
       "mc-tile-focus",
+      "mc-table-log",
       "mc-seats",
       "mc-room-lobby",
       "mc-setup",
