@@ -106,7 +106,13 @@ import {
   type VillainRowId,
 } from "../../view/settings-rows.js";
 import type { SettingsItemId } from "../../view/settings-sections.js";
-import { minionLayoutRowInfoOf, nextSettingsAfterMinionLayout } from "../../view/settings-rows.js";
+import { tableDensityOffered } from "../../view/table-view-model.js";
+import {
+  minionLayoutRowInfoOf,
+  nextSettingsAfterMinionLayout,
+  nextSettingsAfterTableDensity,
+  tableDensityRowInfoOf,
+} from "../../view/settings-rows.js";
 import { tableLayoutRowInfoOf } from "../../view/table-view-model.js";
 import { LayoutPick } from "../table-view/layout-pick.js";
 import { unlocksSummaryOf } from "../../view/unlocks-model.js";
@@ -278,6 +284,9 @@ export class SettingsItems {
         layouts.choices.map(({ id }) => [`table-layout:${id}`, () => void this.#layoutPick.pick(id)]),
       ),
     });
+    choice("table-density", tableDensityRowInfoOf(settings, tableDensityOffered(settings.tableLayout)), (v) =>
+      this.#set(nextSettingsAfterTableDensity(appSession().settings, v)),
+    );
     choice("minion-layout", minionLayoutRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterMinionLayout(appSession().settings, v)),
     );

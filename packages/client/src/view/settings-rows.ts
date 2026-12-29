@@ -7,6 +7,7 @@
  * import), keyed by `SettingsRowInfo.id`.
  */
 import { MINION_LAYOUTS, type MinionLayout } from "./minion-layout.js";
+import { TABLE_DENSITIES, type TableDensity } from "./table-density.js";
 import { t } from "../i18n/translate.js";
 import { CUSTOM_PLACEMENT_VALUES, type CustomPlacement } from "../packs/custom-content-prefs.js";
 import { couchFactorFits, type CouchSize } from "./couch-mode.js";
@@ -1844,6 +1845,17 @@ export function resolutionRowInfoOf(
 export function nextSettingsAfterResolution(settings: Settings, value: Resolution): Settings {
   return value === "native" || resolutionPixelsOf(value) !== null ? { ...settings, resolution: value } : settings;
 }
+
+/** `offered`: the chosen layout has the two looks (`TableLayoutEntry.densities`). */
+export const tableDensityRowInfoOf = (settings: Pick<Settings, "tableDensity">, offered: boolean) => ({
+  title: t("settings.tableDensity.title"),
+  detail: t(offered ? "settings.tableDensity.detail" : "settings.tableDensity.detailClassic"),
+  options: TABLE_DENSITIES.map((value) => ({ value, label: t(`settings.tableDensity.${value}`) })),
+  selected: settings.tableDensity,
+});
+
+export const nextSettingsAfterTableDensity = (settings: Settings, value: TableDensity): Settings =>
+  TABLE_DENSITIES.includes(value) ? { ...settings, tableDensity: value } : settings;
 
 /** How the engaged minions lie, on a layout that leaves it to the player (`BoardLayout.minions`). */
 export const minionLayoutRowInfoOf = (settings: Pick<Settings, "minionLayout">) => ({

@@ -243,6 +243,8 @@ export interface TableLayoutEntry extends TableLayoutIntro {
   load(): Promise<TableLayout>;
   /** It lays the engaged minions as the player picks (`BoardLayout.minions`): the Minions setting is offered. */
   readonly minionLayouts?: boolean;
+  /** On a wide screen it has whole cards or a tablet's larger pictures (`isShortTable`): Table density changes it. */
+  readonly densities?: boolean;
   /** Words Settings' search finds this layout's row by (its options' names, every language): searched, never drawn. */
   readonly searchWords?: readonly string[];
   /**

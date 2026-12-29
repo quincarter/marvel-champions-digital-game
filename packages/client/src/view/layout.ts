@@ -12,6 +12,7 @@
 
 import type { VillainPlace, VillainRowContent } from "./villain-row.js";
 import type { MinionLayout, MinionTable } from "./minion-layout.js";
+import { heldTableDensity } from "./table-density.js";
 import type { OpenGroup } from "./open-group.js";
 import { desktopTypeSize } from "./desktop-type.js";
 import { hit } from "../tokens.js";
@@ -540,16 +541,21 @@ export function formFactorFor(width: number, height: number): FormFactor {
   return width >= height ? "tabletLandscape" : "tabletPortrait";
 }
 
-/** A landscape table under this height that is not a phone's: couch mode at its largest, or a low window. */
-export const SHORT_TABLE_MAX_HEIGHT = 600;
+/**
+ * A landscape table under this height that is not a phone's: couch mode at its largest, or a low window. An 11 inch
+ * tablet's page in Chrome is about 585 high, and has room for whole cards.
+ */
+export const SHORT_TABLE_MAX_HEIGHT = 570;
 
 /**
  * Whether a table laid out at `size` is short (`TableLayout.villainPhase`, `BoardLayout.pictureTiles`): it takes the
- * arrangement of a phone held sideways, and stays a mouse's or a controller's table in everything else.
+ * arrangement of a phone held sideways, and stays a mouse's or a controller's table in everything else. The player can
+ * have that arrangement on any landscape table (`Settings.tableDensity`).
  */
 export function isShortTable({ width, height }: Pick<Rect, "width" | "height">): boolean {
   const formFactor = formFactorFor(width, height);
-  return height < SHORT_TABLE_MAX_HEIGHT && (formFactor === "tabletLandscape" || formFactor === "desktop");
+  const wide = formFactor === "tabletLandscape" || formFactor === "desktop";
+  return wide && (height < SHORT_TABLE_MAX_HEIGHT || heldTableDensity() === "tablet");
 }
 
 /** The space round the table's zones, and between them. */

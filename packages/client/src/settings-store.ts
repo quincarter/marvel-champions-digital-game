@@ -9,6 +9,7 @@
  * corrupt record is no record, and a newer `version` is read best-effort.
  */
 import { MINION_LAYOUTS } from "./view/minion-layout.js";
+import { TABLE_DENSITIES } from "./view/table-density.js";
 import { CUSTOM_PLACEMENT_VALUES } from "./packs/custom-content-prefs.js";
 import { isCardLanguage } from "./art/card-language.js";
 import { CORE_ART_STYLES } from "./art/core-v2-scans.js";
@@ -140,6 +141,8 @@ function overridesOf(source: Readonly<Record<string, unknown>>): SettingsOverrid
   if (typeof source["tableLayout"] === "string") out.tableLayout = source["tableLayout"];
   const minions = MINION_LAYOUTS.find((value) => value === source["minionLayout"]);
   if (minions !== undefined) out.minionLayout = minions;
+  const density = TABLE_DENSITIES.find((value) => value === source["tableDensity"]);
+  if (density !== undefined) out.tableDensity = density;
   const layoutOptions = source["layoutOptions"];
   if (isRecord(layoutOptions)) {
     out.layoutOptions = Object.fromEntries(

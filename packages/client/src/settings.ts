@@ -7,6 +7,7 @@
  */
 
 import type { MinionLayout } from "./view/minion-layout.js";
+import type { TableDensity } from "./view/table-density.js";
 import type { CustomPlacement } from "./packs/custom-content-prefs.js";
 import { type TableRules, tableRulesOn } from "@mc/engine";
 import { preferredCardLanguage, type CardLanguage } from "./art/card-language.js";
@@ -110,6 +111,8 @@ export interface Settings {
   readonly tableLayout: string | null;
   /** How the engaged minions lie on a table that offers the choice (`view/minion-layout.ts`). Defaults to "auto". */
   readonly minionLayout: MinionLayout;
+  /** Whole cards, or a tablet's larger pictures, on a wide table (`view/table-density.ts`). Defaults to "desktop". */
+  readonly tableDensity: TableDensity;
   /** What the player set on a table layout, by layout id. Each layout reads its own (`layoutOptionsOf`). */
   readonly layoutOptions: Readonly<Record<string, LayoutOptionValues>>;
   /**
@@ -701,6 +704,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     darkMode: false,
     tableLayout: null,
     minionLayout: "auto",
+    tableDensity: "desktop",
     layoutOptions: {},
     customPlacement: "bottom",
     customUnlocked: true,

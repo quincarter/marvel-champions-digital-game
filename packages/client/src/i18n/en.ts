@@ -4177,6 +4177,13 @@ export const en = {
   "settings.playAreaHint.title": "Empty play area text",
   "settings.playAreaHint.detail":
     "Shows “Play a card to put it here” while your play area is empty. The × beside the text turns it off too.",
+  "settings.tableDensity.title": "Table density",
+  "settings.tableDensity.detail":
+    "On desktops and tablets held sideways. Desktop shows whole cards in rows and a larger hand. Tablet shows larger pictures of the cards in play, side by side. Phones, upright tablets and very low screens always have the pictures.",
+  "settings.tableDensity.detailClassic":
+    "Desktop shows whole cards in rows, Tablet larger pictures of the cards in play. The Classic table has one look, so this changes nothing until you pick another layout.",
+  "settings.tableDensity.desktop": "Desktop",
+  "settings.tableDensity.tablet": "Tablet",
   "settings.cardLabels.title": "Labels on cards",
   "settings.cardLabels.detail":
     "On every table but Classic, writes the name of an attached card along its edge, and your form and aspects (“Alter-ego · Aggression”) on your hero's card. When off, counters, damage and abilities you can use still show, a line about an attached card that stands apart from it still names it, and Inspect still says everything.",

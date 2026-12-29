@@ -24,6 +24,12 @@ export const minionLayoutOffered = (
   layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
 ): boolean => tableLayoutEntry(saved, layouts).minionLayouts === true;
 
+/** Whether the chosen layout has a desktop and a tablet look: elsewhere the Table density setting does nothing. */
+export const tableDensityOffered = (
+  saved: string | null,
+  layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
+): boolean => tableLayoutEntry(saved, layouts).densities === true;
+
 /**
  * Whether there is a choice of layouts: the button, the Pause row, the Settings section and the shortcut ask only this.
  */
