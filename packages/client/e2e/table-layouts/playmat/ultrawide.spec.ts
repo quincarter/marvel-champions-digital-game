@@ -5,7 +5,6 @@ import { cardRect } from "../shared.js";
 import { ultrawideTable } from "../ultrawide.js";
 
 ultrawideTable("playmat", async (page) => {
-  // Four side schemes in one row of whole cards would leave half of the mat's height empty.
   const { main, sides } = await gameFacts<{ main: string; sides: string[] }>(
     page,
     `({ game }) => ({
@@ -18,7 +17,9 @@ ultrawideTable("playmat", async (page) => {
   expect(sides).toHaveLength(4);
   const zone = await rectOf(page, "threat");
   const [big, ...rest] = await Promise.all([main, ...sides].map((id) => cardRect(page, id)));
-  expect(new Set(rest.map(({ y }) => y)).size).toBe(2);
+  // In one row only where that draws them larger than two rows would: else half of the mat's height stays empty.
+  if (new Set(rest.map(({ y }) => y)).size === 1) expect(rest[0]!.height).toBeGreaterThan(zone.height / 2);
+  else expect(new Set(rest.map(({ y }) => y)).size).toBe(2);
   for (const side of rest) {
     expect(side.width).toBeLessThan(big!.width);
     expect(side.x).toBeGreaterThanOrEqual(big!.x + big!.width);

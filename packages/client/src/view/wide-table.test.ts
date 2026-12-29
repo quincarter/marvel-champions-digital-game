@@ -47,7 +47,7 @@ describe("a table with width to spare", () => {
   });
 });
 
-/** Face-off's row and Playmat's at 3440x1440, and Playmat's at 2560x1080. */
+/** The row beside a villain who is a side of the table and that of one with a spot of his own at 3440x1440, and the last at 2560x1080. */
 const ROWS: readonly { readonly rect: Rect; readonly villain: Rect | null }[] = [
   { rect: { x: 540, y: 250, width: 2300, height: 440 }, villain: null },
   { rect: { x: 2010, y: 68, width: 1180, height: 510 }, villain: { x: 1540, y: 68, width: 364, height: 510 } },
