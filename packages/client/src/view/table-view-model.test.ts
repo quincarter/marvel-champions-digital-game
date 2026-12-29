@@ -11,14 +11,24 @@ import {
 } from "../table-layouts/index.js";
 import { devTableLayout } from "../table-layouts/dev-table-layout.js";
 import { keyboardGroupsOf, padLayerSectionsOf } from "./controls-rows.js";
+import { tableDensityRowInfoOf } from "./settings-rows.js";
 import { settingsTabsOf } from "./settings-sections.js";
 import {
   layoutChoicesOf,
   layoutNoteOf,
   nextSettingsAfterTableLayout,
+  tableDensityOffered,
   tableLayoutFor,
   tableViewOffered,
 } from "./table-view-model.js";
+
+it("offers Table density on every layout with two looks, and says so where the table has one", () => {
+  expect(tableDensityOffered(null)).toBe(false);
+  for (const { id } of TABLE_LAYOUTS.slice(1, 3)) expect(tableDensityOffered(id), id).toBe(true);
+  const said = [true, false].map((offered) => tableDensityRowInfoOf(defaultSettings(), offered).detail);
+  expect(said[0]).not.toContain("Classic");
+  expect(said[1]).toContain("Classic");
+});
 
 const one = TABLE_LAYOUTS.slice(0, 1);
 const two = [...one, devTableLayout(currentTableLayout())];

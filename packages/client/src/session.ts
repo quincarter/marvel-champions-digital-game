@@ -6,6 +6,7 @@
  * dispatch" rule from PLAN.md Phase 4.
  */
 
+import { holdTableDensity } from "./view/table-density.js";
 import { holdLayoutOptions } from "./table-layouts/stored-options.js";
 import { currentStarterDecks } from "./content/pool.js";
 import { ObservedCampaignStorage } from "./campaign/campaign-writes.js";
@@ -196,6 +197,7 @@ export function appSession(): AppSession {
     );
     setArtLanguage(settingsStore.current.cardLanguage);
     holdLayoutOptions(settingsStore.current.layoutOptions);
+    holdTableDensity(settingsStore.current.tableDensity);
     setCardArtStyle(settingsStore.current.coreArt);
     setCardCorners(settingsStore.current.cardCorners);
     // The words read beside a card load in the background; until they are in, sheets show the English card data.
@@ -214,6 +216,7 @@ export function appSession(): AppSession {
       setPowerSavingIgnored(!now.powerSavingAdjust);
       setArtLanguage(now.cardLanguage);
       holdLayoutOptions(now.layoutOptions);
+      holdTableDensity(now.tableDensity);
       setCardArtStyle(now.coreArt);
       setCardCorners(now.cardCorners);
       bringInText(now);

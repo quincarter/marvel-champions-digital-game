@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { formFactorFor, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
+import { formFactorFor, isShortTable, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
 import { transportLayout } from "../../view/replay-transport-model.js";
 import { playPlaces } from "../../view/tile-rows.js";
 import type { Zones } from "../../view/layout.js";
@@ -19,6 +19,7 @@ const SCREENS: readonly (readonly [string, number, number])[] = [
   ["short desktop", 1280, 720],
   ["tablet sideways", 1180, 820],
   ["small tablet sideways", 1024, 768],
+  ["an 11 inch tablet in a browser", 1130, 585],
   ["tablet upright", 820, 1180],
   ["small tablet upright", 768, 1024],
 ];
@@ -233,7 +234,9 @@ describe("the mats", () => {
       for (const group of ["ally", "upgrade", "support", "enemies", "attached"] as const) {
         const layout = boardLayout(screen(width, height), { playerCount, openGroup: { group, sideways: false } });
         // Large tables fan a group out in its own place; the rest give it a row.
-        expect(layout.opened === undefined, `${group}, ${playerCount} heroes`).toBe(width >= 1024 && height >= 720);
+        expect(layout.opened === undefined, `${group}, ${playerCount} heroes`).toBe(
+          width >= 1024 && !isShortTable(screen(width, height)),
+        );
         if (!layout.opened) continue;
         const { villain, hero, lent } = matRects(layout);
         expect(rectsOverlap(villain!, hero!), group).toBe(false);

@@ -118,6 +118,7 @@ export const SETTINGS_KEYWORDS: Partial<Readonly<Record<SettingsItemId, readonly
   "room-server": ["online", "self-hosted", "self hosted", "custom", "address", "url", "host", "multiplayer", "lan"],
   "server-branding": ["logo", "background", "picture", "image", "room server", "lobby", "online", "hide"],
   "live-watch": ["spectate", "share", "stream", "live", "link", "viewers", "discord"],
+  "table-density": ["density", "compact", "tablet", "desktop", "picture", "whole cards", "table view", "display"],
   "minion-layout": ["minions", "enemies", "stack", "fan", "tiles", "arrange", "table view"],
   "play-area-hint": ["play a card to put it here", "empty", "message", "hide", "remove", "text", "table"],
   "card-labels": [

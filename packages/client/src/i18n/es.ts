@@ -4246,6 +4246,13 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.playAreaHint.title": "Texto de la zona de juego vacía",
   "settings.playAreaHint.detail":
     "Muestra «Juega una carta para ponerla aquí» mientras tu zona de juego está vacía. La × junto al texto también lo quita.",
+  "settings.tableDensity.title": "Densidad de la mesa",
+  "settings.tableDensity.detail":
+    "En tabletas en horizontal y ordenadores. Escritorio muestra las cartas enteras en filas. Tableta muestra imágenes más grandes de las cartas en juego, una al lado de otra. Los teléfonos, las tabletas en vertical y las pantallas muy bajas usan siempre las imágenes.",
+  "settings.tableDensity.detailClassic":
+    "Escritorio muestra las cartas enteras en filas; Tableta, imágenes más grandes de las cartas en juego. La mesa Clásica tiene un solo aspecto, así que ahí esto no cambia nada.",
+  "settings.tableDensity.desktop": "Escritorio",
+  "settings.tableDensity.tablet": "Tableta",
   "settings.cardLabels.title": "Etiquetas en las cartas",
   "settings.cardLabels.detail":
     "En todas las mesas menos la clásica, escribe en el borde de una carta vinculada su nombre y cómo quitarla, y tu forma y tus aspectos («Alter ego · Agresividad») en la carta de tu héroe. Si lo desactivas, los contadores, el daño y las capacidades que puedes usar se siguen viendo, una línea sobre una carta vinculada que está aparte de ella la sigue nombrando, y Examinar lo sigue diciendo todo.",

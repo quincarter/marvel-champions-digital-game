@@ -30,7 +30,7 @@
  * matching every other layout module's own rule.
  */
 import { hit } from "../tokens.js";
-import { SHORT_TABLE_MAX_HEIGHT, type FormFactor, type Rect } from "./layout.js";
+import { type FormFactor, type Rect } from "./layout.js";
 
 const MARGIN_PHONE = 8;
 const MARGIN_WIDE = 28;
@@ -38,6 +38,8 @@ const PAD_PHONE = 12;
 const PAD_WIDE = 24;
 const RAIL_WIDTH = 300;
 const CORNER_BUTTONS = 44;
+/** A screen lower than this gives the panel narrow margins. */
+const LOW_SCREEN = 600;
 /** Under this width the rail gives way too, so what happens now keeps the larger half. */
 const NARROW_PANEL = 700;
 const RAIL_GAP = 16;
@@ -104,7 +106,7 @@ export function villainPhaseLayout(bounds: Rect, formFactor: FormFactor, boostCo
   const boostsHeightPhone = boostCount > 0 ? BOOSTS_HEIGHT_PHONE : 0;
   // Beside a lesson's guide on a small landscape table, or on a low screen.
   const narrow = !phone && bounds.width < NARROW_PANEL;
-  const tight = phone || narrow || bounds.height < SHORT_TABLE_MAX_HEIGHT;
+  const tight = phone || narrow || bounds.height < LOW_SCREEN;
   const margin = tight ? MARGIN_PHONE : MARGIN_WIDE;
   const pad = tight ? PAD_PHONE : PAD_WIDE;
   const panel: Rect = {
