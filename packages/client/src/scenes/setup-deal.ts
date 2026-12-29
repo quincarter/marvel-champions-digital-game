@@ -781,7 +781,7 @@ export class SetupDealScene extends Phaser.Scene {
           ? { choiceId: choice.choiceId, playerId: choice.playerId }
           : null;
       },
-      drawMulliganCard: (slot, card) => this.#drawMulliganCard(slot, card, undefined, undefined, true),
+      drawMulliganCard: (slot, card) => this.#drawMulliganCard(slot, card, { onTable: true }),
       drawCommit: (keep, swap, decider) => this.#drawBoxAnswers(keep, swap, decider),
       drawSeatColumn: (rect, seat) => this.#drawSeatColumn(rect, seat, false),
       inspect: (id) => this.#inspectInstance(id),
@@ -1220,7 +1220,7 @@ export class SetupDealScene extends Phaser.Scene {
     const before = this.children.list.length;
     decider.hand.forEach((card, index) => {
       const slot = layout.slots[index];
-      if (slot) this.#drawMulliganCard({ ...slot, x: slot.x - scrollX }, card, onDrag, clip);
+      if (slot) this.#drawMulliganCard({ ...slot, x: slot.x - scrollX }, card, { drag: onDrag, clip });
     });
     const drawn = this.children.list.slice(before);
     if (drawn.length > 0) strip.add(drawn);
@@ -1237,10 +1237,15 @@ export class SetupDealScene extends Phaser.Scene {
 
   /**
    * A card marked for mulligan gets a dim wash under its art, a red outline (`paintPanel`'s own "selected" skin
-   * already draws that), and a red "MULLIGAN" tag near the bottom — D06's "DOWNTIME" card. `onDrag` is given only
+   * already draws that), and a red "MULLIGAN" tag near the bottom — D06's "DOWNTIME" card. `drag` and `clip` are given only
    * inside the scrolling strip, where a sideways drag on a card scrolls the hand instead of toggling the card.
+   * `onTable` draws it as the hand on a table of loose cards.
    */
-  #drawMulliganCard(slot: Rect, card: HandCardView, drag?: RowDrag, clip?: Rect, onTable = false): void {
+  #drawMulliganCard(
+    slot: Rect,
+    card: HandCardView,
+    { drag, clip, onTable = false }: { drag?: RowDrag; clip?: Rect; onTable?: boolean } = {},
+  ): void {
     const picked = this.#selected.includes(card.instanceId);
     this.#focusRects.set(`option:${card.instanceId}`, slot);
     noteHoverCard(this, card.instanceId, slot);
@@ -1462,7 +1467,7 @@ export class SetupDealScene extends Phaser.Scene {
         // The yellow box of a table of loose cards has small buttons over its answers.
         const boxed =
           direction && this.#table?.mode() === "table"
-            ? mulliganBoxStep(this.#focus, direction, this.#cameFrom, rectOf)
+            ? mulliganBoxStep(this.#focus, direction, this.#cameFrom, rectOf, this.#seatStop())
             : null;
         const down = direction === "down" && !boxed ? commitStepDown(this.#focus, rectOf, this.#route) : null;
         const up = direction === "up" && !boxed ? commitStepUp(this.#focus, this.#cameFrom, rectOf, this.#route) : null;
@@ -1520,6 +1525,12 @@ export class SetupDealScene extends Phaser.Scene {
     }
   }
 
+  /** The other seats' button the ring is on, else the first of them; null alone at the table. */
+  #seatStop(): string | null {
+    if (this.#focus?.startsWith("seat:")) return this.#focus;
+    return this.#route.find((key) => key.startsWith("seat:")) ?? null;
+  }
+
   #activate(choice: PendingChoice): void {
     const focus = this.#focus;
     if (!focus) return;
@@ -1563,16 +1574,14 @@ export class SetupDealScene extends Phaser.Scene {
   #drawFocusRing(): void {
     this.#focusRing?.destroy();
     this.#focusRing = null;
+    // A focus this draw has no place for (the setup log opened over the answers) goes first, or its glyph would stay.
+    if (this.#focus && !this.#route.includes(this.#focus)) this.#focus = null;
     const focus = this.#focus;
     this.#hints.refresh();
     const { width, height } = this.scale.gameSize;
     const cardRect = focus?.startsWith("option:") ? (this.#focusRects.get(focus) ?? null) : null;
     this.#hints.legend(cardRect, { x: 0, y: 0, width, height }, "back");
     if (!focus) return;
-    if (!this.#route.includes(focus)) {
-      this.#focus = null;
-      return;
-    }
     const rect = this.#focusRects.get(focus);
     if (!rect) return;
     this.#focusRing = new McSelectionRing(this, undefined, true);

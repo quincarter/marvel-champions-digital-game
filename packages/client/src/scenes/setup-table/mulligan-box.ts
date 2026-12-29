@@ -134,9 +134,15 @@ export function drawMulliganBox(input: MulliganBoxInput): void {
 
 /**
  * A phone's heading over the cards, on a band dark enough to read it over whatever lies there. A refused answer's reason
- * takes its whole place.
+ * takes its whole place. `discards` adds where the cards let go of are, when the box has no room to say it.
  */
-export function drawHandHeading(scene: Phaser.Scene, rect: Rect, name: string | null, refused: string | null): void {
+export function drawHandHeading(
+  scene: Phaser.Scene,
+  rect: Rect,
+  name: string | null,
+  refused: string | null,
+  discards: boolean,
+): void {
   addPressShield(scene, rect);
   scene.add
     .graphics()
@@ -155,7 +161,7 @@ export function drawHandHeading(scene: Phaser.Scene, rect: Rect, name: string | 
     .text(rect.x, first, t("setupScreen.mulligan"), textStyle(heading(21), paper))
     .setOrigin(0, 0.5);
   fitText(title, rect.width * 0.5, 21);
-  const tap = t("setupScreen.box.tap");
+  const tap = discards ? `${t("setupScreen.box.tap")}. ${t("setupScreen.box.discards")}` : t("setupScreen.box.tap");
   const style = textStyle({ ...typeRole.body, size: 12, weight: 700 }, paper);
   let beside = title.x + title.displayWidth + 8;
   if (name !== null) {

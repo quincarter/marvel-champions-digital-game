@@ -642,7 +642,7 @@ export class SetupTable {
         links.push(key);
       },
     });
-    if (places.heading) drawHandHeading(scene, places.heading, name, this.#host.refusal());
+    if (places.heading) drawHandHeading(scene, places.heading, name, this.#host.refusal(), parts.note === null);
     this.#host.drawCommit(parts.keep, parts.swap, decider);
     return links;
   }
