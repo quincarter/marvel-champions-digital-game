@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mulliganPlaces } from "../../view/setup-table-places.js";
+import { openingHandPlaces } from "../../view/opening-hand-places.js";
 import { boardLayout } from "../board-layout.js";
 import { currentTableLayout, DEFAULT_TABLE_LAYOUT_ID, useTableLayout } from "../index.js";
 import { playmatLayout } from "./playmat-layout.js";
@@ -11,15 +11,8 @@ afterAll(() => useTableLayout(DEFAULT_TABLE_LAYOUT_ID, before));
 /** How wide a card of the opening hand is over this table at a Card size. */
 function cardWidthAt(width: number, height: number, playerCount: number, count: number, cardScale: number): number {
   const viewport = { x: 0, y: 0, width, height };
-  const { zones } = boardLayout(viewport, { playerCount, cardScale });
-  const { cards } = mulliganPlaces({
-    viewport,
-    hero: zones.me,
-    piles: zones.myPiles,
-    count,
-    others: playerCount - 1,
-    cardScale,
-  });
+  const layout = boardLayout(viewport, { playerCount, cardScale });
+  const { cards } = openingHandPlaces({ viewport, layout, count, others: playerCount - 1, cardScale });
   return cards[0]!.width;
 }
 

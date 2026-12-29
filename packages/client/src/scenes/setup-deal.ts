@@ -77,7 +77,15 @@ import { GlyphHints } from "../ui/glyph-hints.js";
 import { setMask } from "../ui/rex.js";
 import { clearChromeBar } from "../ui/chrome-state.js";
 import { cssOf, textStyle } from "../ui/theme.js";
-import { McButton, McSelectionRing, fitText, label, paintDotGrid, paintPanel } from "../ui/widgets.js";
+import {
+  McButton,
+  McSelectionRing,
+  fitText,
+  label,
+  paintDotGrid,
+  paintPanel,
+  type McButtonOptions,
+} from "../ui/widgets.js";
 import { cardArt, drawArt, type CardArt } from "../art/card-art.js";
 import { canConfirmChoice, cardChoiceDisplayOrder, initialChoiceSelection } from "../view/choice-focus.js";
 import { wrapChipsToRows } from "../view/chip-layout.js";
@@ -127,7 +135,8 @@ import { appSession, holdGameArt } from "../session.js";
 import { onArtChange, onLanguageChange } from "../language-change.js";
 import { bindGamepad, bindKeyboard } from "./board/input.js";
 import { addTapTarget } from "./board/tap-target.js";
-import { drawHeldCard } from "./setup-table/held-card.js";
+import { drawHandCard, drawHeldCard } from "./setup-table/held-card.js";
+import { mulliganBoxStep } from "../view/opening-hand-places.js";
 import { pressOverMotion } from "./setup-table/press.js";
 import { SetupTable, type SetupTableHost } from "./setup-table/setup-table.js";
 import { drawBacks, drawChecklist, drawOtherSeatCard, drawRevealedCard, drawSetupLog } from "./setup-panels.js";
@@ -764,19 +773,15 @@ export class SetupDealScene extends Phaser.Scene {
       view: () => this.#view,
       log: () => this.#tracker.log.log,
       waitingLine: () => this.#waitingLine,
-      refused: () => this.#refusal !== null,
+      refusal: () => (this.#refusal ? t("setupScreen.notAccepted", { reason: this.#refusal }) : null),
       mulligan: () => {
         const choice = appSession().store.state.game?.pendingChoice;
         return choice?.prompt.kind === "mulligan" && this.#waitingLine === null
           ? { choiceId: choice.choiceId, playerId: choice.playerId }
           : null;
       },
-      drawMulliganCard: (slot, card) => this.#drawMulliganCard(slot, card),
-      drawCommit: (rect, decider) => {
-        const choice = appSession().store.state.game?.pendingChoice;
-        // "Keep all" first, as on a phone: the words above them are the panel's own.
-        if (choice) this.#drawCommit(rect, decider, choice, true);
-      },
+      drawMulliganCard: (slot, card) => this.#drawMulliganCard(slot, card, undefined, undefined, true),
+      drawCommit: (keep, swap, decider) => this.#drawBoxAnswers(keep, swap, decider),
       drawSeatColumn: (rect, seat) => this.#drawSeatColumn(rect, seat, false),
       inspect: (id) => this.#inspectInstance(id),
       openPause: () => this.#openPause(),
@@ -1234,12 +1239,14 @@ export class SetupDealScene extends Phaser.Scene {
    * already draws that), and a red "MULLIGAN" tag near the bottom — D06's "DOWNTIME" card. `onDrag` is given only
    * inside the scrolling strip, where a sideways drag on a card scrolls the hand instead of toggling the card.
    */
-  #drawMulliganCard(slot: Rect, card: HandCardView, drag?: RowDrag, clip?: Rect): void {
+  #drawMulliganCard(slot: Rect, card: HandCardView, drag?: RowDrag, clip?: Rect, onTable = false): void {
     const picked = this.#selected.includes(card.instanceId);
     this.#focusRects.set(`option:${card.instanceId}`, slot);
     noteHoverCard(this, card.instanceId, slot);
 
-    drawHeldCard(this, this.#art, slot, card, picked ? t("setupScreen.mulliganTag") : null);
+    if (onTable) {
+      drawHandCard(this, this.#art, slot, card, picked ? t("setupScreen.swap") : null);
+    } else drawHeldCard(this, this.#art, slot, card, picked ? t("setupScreen.mulliganTag") : null);
 
     addTapTarget(this, slot, {
       onTap: () => this.#toggle(card.instanceId),
@@ -1334,6 +1341,42 @@ export class SetupDealScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * The mulligan's answers in the yellow box of a table of loose cards: one of them red, "Keep all" until a card is
+   * picked and Mulligan from then on, which until then cannot be pressed.
+   */
+  #drawBoxAnswers(keep: Rect, swap: Rect, decider: SetupSeatStatus): void {
+    const choice = appSession().store.state.game?.pendingChoice;
+    if (!choice) return;
+    const picked = this.#selected.length;
+    const red = { fill: accent.heroRed.hex, ink: surface.paperOnInk.hex };
+    const paper = { fill: surface.paperOnInk.hex, ink: surface.inkOnHue.hex };
+    const answer = (key: "confirm" | "decline", options: Omit<McButtonOptions, "kind" | "type">): void => {
+      const button = new McButton(this, { kind: "secondary", type: typeRole.barTitle, ...options });
+      this.#buttons.push(button);
+      this.#focusRects.set(key, options.rect);
+      // A presses it while it has the ring (a glyph only then: A on a card selects, so it must not promise this).
+      this.#hints.button(button, ["activate"], "ink", { when: () => this.#focus === key });
+    };
+    answer("decline", {
+      label: t("setupScreen.keepAll", { count: decider.handSize }),
+      rect: keep,
+      tint: picked > 0 ? paper : red,
+      onClick: () => {
+        this.#selected = [];
+        void this.#confirm();
+      },
+    });
+    answer("confirm", {
+      label: picked > 0 ? t("setupScreen.mulliganCount", { count: picked }) : t("setupScreen.mulligan"),
+      rect: swap,
+      tint: picked > 0 ? red : paper,
+      enabled: canConfirmChoice(choice, picked) && picked > 0,
+      reason: t("setupScreen.chooseOne"),
+      onClick: () => void this.#confirm(),
+    });
+  }
+
   #toggle(instanceId: InstanceId): void {
     const choice = appSession().store.state.game?.pendingChoice;
     if (!choice || choice.prompt.kind !== "mulligan") return;
@@ -1406,9 +1449,17 @@ export class SetupDealScene extends Phaser.Scene {
       case "left":
       case "right": {
         const direction = directionOf(intent);
-        const down = direction === "down" ? commitStepDown(this.#focus, (key) => this.#focusRects.get(key)) : null;
+        const rectOf = (key: string): Rect | undefined => this.#focusRects.get(key);
+        // The yellow box of a table of loose cards has small buttons over its answers.
+        const boxed =
+          direction && this.#table?.mode() === "table"
+            ? mulliganBoxStep(this.#focus, direction, this.#cameFrom, rectOf)
+            : null;
+        const down = direction === "down" && !boxed ? commitStepDown(this.#focus, rectOf) : null;
         const up = direction === "up" ? commitStepUp(this.#focus, this.#cameFrom, this.#route) : null;
-        if (down) {
+        if (boxed) {
+          this.#focus = boxed;
+        } else if (down) {
           // The commit row sits under only the leftmost cards: Down from any card reaches the nearer button.
           this.#cameFrom = this.#focus;
           this.#focus = down;
