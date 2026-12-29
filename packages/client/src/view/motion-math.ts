@@ -24,6 +24,9 @@ export function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
+/** Eased at both ends: slow off, slow to land. `t` runs from 0 to 1. */
+export const easeBoth = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+
 /** The curve CSS calls `cubic-bezier(x1, y1, x2, y2)`: how far along the motion is when `t` of its time has passed. */
 export function cubicBezier(x1: number, y1: number, x2: number, y2: number): (t: number) => number {
   const axis = (a: number, b: number, s: number): number =>

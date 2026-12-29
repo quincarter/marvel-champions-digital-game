@@ -18,7 +18,7 @@ import type { BoardLayout, Rect } from "../../view/layout.js";
 import { schemesMirrored } from "../../view/loose-schemes.js";
 import { FAN_MS } from "../../view/stack-fan.js";
 import { swipeEase } from "../../view/stack-slide.js";
-import { CharacterCardSlide, type CardPart, type SideCards } from "./character-card-slide.js";
+import { CharacterCardSlide, leaves, type CardPart, type SideCards } from "./character-card-slide.js";
 import { slideKeyOf } from "./slide-tag.js";
 
 export const SLIDE_MS = 460;
@@ -99,11 +99,16 @@ export const turnedRound = (before: Laid, after: Laid): boolean =>
  * Whether the player has just picked another place for the sides' own cards. Only their pick counts: a table with less
  * height for a while (a villain phase along its foot) leaves the cards out by itself.
  */
-export function cardsPicked(before: Laid, after: Laid): boolean {
+export function cardsPicked(before: Laid & Pick<SlidTable, "sideCards">, after: Laid): boolean {
   const [was, is] = [before.options ?? {}, after.options ?? {}];
   const picked = [...new Set([...Object.keys(was), ...Object.keys(is)])].some((key) => was[key] !== is[key]);
-  const mode = ({ layout }: Laid) => layout.sides?.hero.card?.mode;
-  return picked && sameTable(before, after) && mode(before) !== mode(after);
+  const [had, has] = [before, after].map(({ layout }) => layout.sides?.hero.card);
+  // Under a face none can be stood up to read, so there "shown" looks as "hidden" does: nothing moves between them.
+  const seen =
+    [...(before.sideCards?.values() ?? [])].some(({ drawn }) => drawn !== null) ||
+    has?.mode === "tucked" ||
+    (has !== undefined && has.under !== "foot");
+  return picked && sameTable(before, after) && had?.mode !== has?.mode && seen;
 }
 
 /** `table` as it shows with `left` of the way still to go from `from`: where a slide starting now starts. */
@@ -196,7 +201,9 @@ export class TableSlide {
     const before = this.#last;
     const begins = this.#begins(table, still);
     // On a screen turned or resized meanwhile, nothing lies where it set out from.
-    const running = this.running && this.#sameAsLast(table);
+    // One whose time ran out during the draw is ended by the next frame, which draws the table without what was leaving.
+    const drawnGoing = !still && this.#from !== null && [...(table.sideCards?.values() ?? [])].some(leaves);
+    const running = (this.running || drawnGoing) && this.#sameAsLast(table);
     this.#last = { ...table, cards: new Map(table.cards) };
     // What was moving is gone with the draw.
     this.#moving = [];

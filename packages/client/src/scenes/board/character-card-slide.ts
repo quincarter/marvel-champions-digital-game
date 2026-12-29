@@ -23,6 +23,9 @@ export interface SideCard {
   readonly drawn: { readonly spot: CardSpot; readonly at: CardPlace; readonly parts: readonly CardPart[] } | null;
 }
 
+/** Whether a card was only drawn to be seen going. */
+export const leaves = ({ spot, drawn }: SideCard): boolean => drawn !== null && drawn.spot !== spot;
+
 export type SideCards = ReadonlyMap<string, SideCard>;
 
 export type CardPart = Phaser.GameObjects.GameObject & {
@@ -51,6 +54,8 @@ interface Way {
 interface Moving extends Way {
   readonly id: string;
   readonly at: CardPlace;
+  /** Nothing of it stays on the table once it is there: only this draw still has it. */
+  readonly leaves: boolean;
   /** The rest of its side. */
   readonly side: readonly CardPart[];
   readonly parts: readonly (Pick<CardPart, "x" | "y" | "scaleX" | "scaleY" | "rotation" | "alpha"> & {
@@ -102,7 +107,8 @@ export class CharacterCardSlide {
     this.#moving = [];
     this.#raised.clear();
     for (const [id, way] of this.#ways) {
-      const drawn = cards.get(id)?.drawn;
+      const card = cards.get(id);
+      const drawn = card?.drawn;
       if (!drawn) continue;
       const parts = drawn.parts.map((part) => {
         const { x, y, scaleX, scaleY, rotation, alpha } = part;
@@ -110,7 +116,7 @@ export class CharacterCardSlide {
       });
       const own = sides.find((side) => drawn.parts.some((part) => side.includes(part))) ?? [];
       const side = own.filter((part) => !drawn.parts.includes(part));
-      this.#moving.push({ id, ...way, at: drawn.at, side, parts, under: null });
+      this.#moving.push({ id, ...way, at: drawn.at, leaves: leaves(card), side, parts, under: null });
     }
     if (this.#moving.some(crosses)) this.#raise(over, CROSSING + 2);
   }
@@ -153,11 +159,11 @@ export class CharacterCardSlide {
     }
   }
 
-  /** Everything as drawn. */
+  /** Everything as drawn, and a card on its way off gone: the draw that leaves it out may have to wait. */
   end(): void {
-    for (const { parts } of this.#moving)
+    for (const { parts, leaves } of this.#moving)
       for (const { part, ...drawn } of parts) {
-        Object.assign(part, drawn);
+        Object.assign(part, drawn, leaves ? { alpha: 0 } : {});
       }
     for (const [part, depth] of this.#raised) part.setDepth(depth);
     this.#raised.clear();

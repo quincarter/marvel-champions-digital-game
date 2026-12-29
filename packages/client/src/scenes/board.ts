@@ -1013,7 +1013,7 @@ export class BoardScene extends Phaser.Scene {
     const drawn = (...names: TablePart[]) => names.flatMap((name) => this.#parts.get(name) ?? []);
     const sides = new Set(drawn("me", "villain"));
     const last = all.reduce((at, object, index) => (sides.has(object) ? index : at), -1);
-    const between = new Set(drawn("myPiles", "playArea"));
+    const between = new Set(drawn("threat", "enemies", "encounter", "myPiles", "playArea"));
     return all.slice(last + 1).filter((object) => !between.has(object));
   };
 

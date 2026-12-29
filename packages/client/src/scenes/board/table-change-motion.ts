@@ -25,7 +25,7 @@ import { textStyle } from "../../ui/theme.js";
 import { fitText } from "../../ui/widgets.js";
 import type { HoverCardIdRect } from "../../view/card-hover.js";
 import { CARD_ASPECT, type BoardLayout, type Rect } from "../../view/layout.js";
-import { clampedProgress, lerp } from "../../view/motion-math.js";
+import { clampedProgress, easeBoth, lerp } from "../../view/motion-math.js";
 import { warningsRoom } from "../../view/warnings-room.js";
 import { attachmentArt } from "../../view/board-model.js";
 import { sliceWithin } from "../../view/play-area-row.js";
@@ -309,7 +309,7 @@ export class TableChangeMotion {
       if (!container.active) return;
       const t01 = clampedProgress(at, HAND_OVER_FLIGHT_MS);
       // Ease in and out, so it lifts off and lands gently.
-      const eased = t01 < 0.5 ? 2 * t01 * t01 : 1 - (-2 * t01 + 2) ** 2 / 2;
+      const eased = easeBoth(t01);
       const scale = t01 < 0.2 ? lerp(0.45, 1, t01 / 0.2) : t01 > 0.75 ? lerp(1, 0.45, (t01 - 0.75) / 0.25) : 1;
       const x = lerp(from.x, to.x, eased);
       const y = lerp(from.y, to.y, eased);

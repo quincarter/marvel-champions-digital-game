@@ -6,7 +6,7 @@
 
 import type { CardSpot } from "./character-card.js";
 import type { Point } from "./side-panel-layout.js";
-import { clampedProgress, lerp } from "./motion-math.js";
+import { clampedProgress, easeBoth, lerp } from "./motion-math.js";
 
 /** One moment of a card on its way. */
 export interface CardPlace {
@@ -67,8 +67,6 @@ export function cardPath(
 }
 
 export const pathMs = (path: CardPath): number => (path.out ? ROUND_MS : STRAIGHT_MS);
-
-const easeBoth = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
 /** Where the card is `ms` after it set out. */
 export function placeAt(path: CardPath, ms: number): CardPlace {

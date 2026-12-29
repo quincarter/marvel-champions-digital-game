@@ -301,6 +301,38 @@ describe("the slide as the sides' own cards are shown, tucked or hidden", () => 
     expect(slide.drawn(after, false)).toBeNull();
   });
 
+  it("leaves no hidden card behind when its time runs out while the table is drawn", () => {
+    const slide = new TableSlide();
+    slide.drawn(faceOff("tucked").table, false);
+    const draw = (from: number, to: number) => {
+      now = from;
+      const next = faceOff("hidden");
+      const going = slide.ahead(next.table, false).leaving.size > 0;
+      now = to;
+      slide.drawn({ ...next.table, sideCards: next.sideCards(going ? "tucked" : null) }, false);
+      return next.card;
+    };
+    draw(1000, 1000);
+    const card = draw(1455, 1475);
+    expect(card.alpha).toBe(0);
+    expect(slide.active, "still to be ended, which draws the table once more").toBe(true);
+    slide.end();
+    expect(card.alpha, "that draw may have to wait").toBe(0);
+  });
+
+  it("moves nothing on an upright table between shown, which has no room there, and hidden", () => {
+    const upright = (choice: "shown" | "hidden") => {
+      const { table: made, sideCards } = faceOff(choice);
+      const card = choice === "shown" ? { mode: choice, under: "foot", peek: 0 } : undefined;
+      const layout = { ...made.layout, sides: { hero: { card } } } as unknown as BoardLayout;
+      return { ...made, layout, sideCards: sideCards(null) };
+    };
+    const slide = new TableSlide();
+    slide.drawn(upright("shown"), false);
+    expect(slide.drawn(upright("hidden"), false)).toBeNull();
+    expect(slide.drawn(upright("shown"), false)).toBeNull();
+  });
+
   it("neither slides nor fades with reduced motion", () => {
     const slide = new TableSlide();
     slide.drawn(faceOff("shown").table, true);
