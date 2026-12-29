@@ -22,7 +22,8 @@ import {
 import type { TableEntrance, TableParts } from "../../table-layouts/table-layout.js";
 import { markRenderDirty } from "../../ui/idle-render.js";
 import type { BoardLayout, Rect } from "../../view/layout.js";
-import { TableSlide } from "./table-slide.js";
+import type { LayoutOptionValues } from "../../settings.js";
+import { TableSlide, type SlideAhead, type SlidTable } from "./table-slide.js";
 
 const FADE_MS = 260;
 /** Every layout's way in is over by then, and most say when theirs is (`TableLayout.enter`). */
@@ -41,7 +42,16 @@ export interface TableSwapHost {
   /** Draws the table again, with nothing over it told: once a way in is over. */
   redraw(): void;
   /** The table as last drawn: how it was laid out, and what it put down (`TableLayout.enter`). */
-  drawn(): { readonly layout: BoardLayout; readonly parts: TableParts } | null;
+  drawn():
+    | ({ readonly layout: BoardLayout; readonly parts: TableParts } & Pick<
+        SlidTable,
+        "sideCards" | "grouped" | "above"
+      >)
+    | null;
+  /** What the player set on the layout in use. */
+  options?(): LayoutOptionValues;
+  /** The cards in play that glide along with a slide are put where they are going. */
+  endGlide?(): void;
 }
 
 export class TableSwap {
@@ -118,15 +128,30 @@ export class TableSwap {
     this.#endEntrance();
   }
 
+  /** Nothing slides: another motion has the table, or the player asked for less. */
+  get #still(): boolean {
+    return this.#fading || this.#finish !== null || this.#host.reducedMotion();
+  }
+
+  #optionsNow(): Pick<SlidTable, "options"> {
+    const options = this.#host.options?.();
+    return options ? { options } : {};
+  }
+
+  /** What the table about to be drawn as `layout` sets sliding. */
+  ahead(layout: BoardLayout): SlideAhead {
+    return this.#slide.ahead({ id: tableLayoutInUse(), layout, ...this.#optionsNow() }, this.#still);
+  }
+
   /**
-   * The table has just been drawn, its cards at `cards`. Where the two ends of a mat have changed over since the last
-   * draw (a layout's own option), the cards slide to their places; a press ends that as it ends a switch.
+   * The table has just been drawn, its cards at `cards`. Where the player has changed one of the layout's own options
+   * that moves them (`table-slide.ts`), they slide to their places; a press ends that as it ends a switch.
    */
   drawn(cards: ReadonlyMap<string, Rect>): void {
     const drawn = this.#host.drawn();
     if (!drawn) return;
-    const still = this.#fading || this.#finish !== null || this.#host.reducedMotion();
-    if (!this.#slide.drawn({ id: tableLayoutInUse(), ...drawn, cards }, still)) return;
+    const slides = this.#slide.drawn({ id: tableLayoutInUse(), ...this.#optionsNow(), ...drawn, cards }, this.#still);
+    if (!slides) return;
     // Only the box is wanted: the table itself is what moves.
     const box = boxOver(this.#host.scene.game.canvas);
     this.#old?.box.remove();
@@ -135,7 +160,7 @@ export class TableSwap {
     markRenderDirty();
     // Changed back before it was down: the sound starts over with it.
     this.#silence();
-    this.#hush = this.onCue?.("mat-ends-swap") ?? null;
+    if (slides === "mat") this.#hush = this.onCue?.("mat-ends-swap") ?? null;
   }
 
   /**
@@ -265,6 +290,7 @@ export class TableSwap {
    */
   #land(): void {
     const moved = this.#finish !== null || this.#slide.active;
+    if (this.#slide.glides) this.#host.endGlide?.();
     this.#end();
     if (!moved) return;
     // Anything that waited for the switch to be over is that same draw.

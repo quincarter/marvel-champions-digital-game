@@ -58,7 +58,7 @@ function table(reduced = false) {
   } as unknown as Phaser.Scene;
   const drawn: TableLayout[] = [];
   /** The layout last drawn, as `drawn()` reads it. */
-  const shown = { layout: {} as BoardLayout };
+  const shown = { layout: {} as BoardLayout, options: {} as Record<string, string> };
   const swap = new TableSwap({
     scene,
     reducedMotion: () => reduced,
@@ -67,6 +67,8 @@ function table(reduced = false) {
     },
     redraw,
     drawn: () => ({ layout: shown.layout, parts }),
+    options: () => shown.options,
+    endGlide,
   });
   opened.push(swap);
   const box = () => frame.querySelector<HTMLElement>("[data-table-picture]");
@@ -81,13 +83,35 @@ function table(reduced = false) {
     } as unknown as BoardLayout;
     swap.drawn(new Map());
   };
+  /** Face-off drawn with the sides' own cards as the player picked. */
+  const drawCards = (mode: string): void => {
+    shown.options = { characterCard: mode };
+    shown.layout = {
+      formFactor: "desktop",
+      viewport: { x: 0, y: 0, width: 1440, height: 900 },
+      looseCards: true,
+      zones: {},
+      sides: { hero: { card: { mode } } },
+    } as unknown as BoardLayout;
+    swap.drawn(new Map());
+  };
   const boxes = () => frame.querySelectorAll("[data-table-picture]").length;
-  return { swap, drawn, box, boxes, draw, camera, pictures: () => frame.querySelectorAll("canvas").length - 1 };
+  return {
+    swap,
+    drawn,
+    box,
+    boxes,
+    draw,
+    drawCards,
+    camera,
+    pictures: () => frame.querySelectorAll("canvas").length - 1,
+  };
 }
 
 const parts: TableParts = new Map([["hand", []]]);
 const ended = vi.fn();
 const redraw = vi.fn();
+const endGlide = vi.fn();
 const entered = vi.fn(() => ended);
 const layout = (): TableLayout => ({ ...currentTableLayout(), enter: entered });
 const entry = (id: string, load: TableLayoutEntry["load"]): TableLayoutEntry =>
@@ -626,6 +650,23 @@ describe("cards sliding as a mat turns round", () => {
     await done;
     swap.stop();
     expect(boxes()).toBe(0);
+  });
+});
+
+describe("the sides' own cards put elsewhere", () => {
+  it("slides without a sound, and a press puts them and the cards that glide along in place", () => {
+    const { swap, drawCards, boxes } = table();
+    const cue = vi.fn(() => () => {});
+    swap.onCue = cue;
+    drawCards("shown");
+    expect(boxes()).toBe(0);
+    drawCards("tucked");
+    expect(boxes()).toBe(1);
+    expect(cue).not.toHaveBeenCalled();
+    expect(swap.press()).toBe(true);
+    expect(endGlide).toHaveBeenCalledTimes(1);
+    expect(endGlide.mock.invocationCallOrder[0]).toBeLessThan(redraw.mock.invocationCallOrder[0]!);
+    expect(swap.press()).toBe(false);
   });
 });
 
