@@ -6848,6 +6848,7 @@ export class BoardScene extends Phaser.Scene {
         ...this.#frame.hitRects.values(),
         ...this.#frame.focusRects.values(),
         ...this.#frame.pileRects.values(),
+        ...this.#frame.sideWords,
         ...tags,
       ]),
     };

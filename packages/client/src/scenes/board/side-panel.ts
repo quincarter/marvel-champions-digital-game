@@ -329,6 +329,7 @@ export function drawSide(
   const aside = low ? null : campaignAsideOf(ctx, side, options.campaign ?? [], { stackTop: plan.top, tagFoot });
   const stackTop = aside?.top ?? plan.top;
   ctx.frame.sideStackTops.set(id, stackTop);
+  ctx.frame.sideWords.push({ x: info.x, y: stackTop, width: info.width, height: info.y + info.height - stackTop });
   ctx.frame.tagRooms.set(
     id,
     sideTagRoom(hit, info, low ? rect.y : tagFoot, { ...plan, top: stackTop }, nameReach, align, low, corners),
