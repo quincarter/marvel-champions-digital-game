@@ -62,7 +62,8 @@ describe("what a wide tile says", () => {
     const damaged = { damage: 4, counters: [{ name: "damage", count: 4, limit: 36 }] };
     const goal = { name: "damage", count: 4, max: 36, outcome: "loss" } as never;
     expect(words(env({ ...damaged, goal })).join(" ")).not.toMatch(/4/);
-    expect(words(env({ damage: 4 }))).toEqual(["4 damage"]);
+    // As the table gives it: a count with no limit is a bare number, so the word is said.
+    expect(words(env({ damage: 4, counters: [{ name: "damage", count: 4 }] }))).toContain("4 damage");
     // A bar that counts something else says nothing of it.
     const other = { name: "chime", count: 2, max: 3, outcome: "loss" } as never;
     expect(words(env({ damage: 4, goal: other }))).toContain("4 damage");

@@ -568,6 +568,8 @@ export interface SchemePanel {
   readonly crisis: boolean;
   /** On a main scheme: which side scheme's crisis guards it (`crisis-note.ts`). */
   readonly crisisNote?: string;
+  /** What its state means for the game, on a shared scheme no player's area has ("Complete · defeat Loki or lose"). */
+  readonly stateNote?: string;
   /** The icons the scheme card shows now, printed and gained (the engine's count); absent with none. */
   readonly icons?: readonly SchemeIconCount[];
   readonly accelerationTokens: number;

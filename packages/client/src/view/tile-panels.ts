@@ -61,8 +61,10 @@ export function environmentPanel(environment: EnvironmentPanel, name: string): T
       tucked,
       tuckedCount,
       counters: counters.filter((counter) => counter.limit === undefined),
-      // Said with its limit among the counts.
-      damageNote: counters.some((counter) => counter.name === "damage") ? null : damageNote(damage, null),
+      // With a limit it is said among the counts.
+      damageNote: counters.some(({ name, limit }) => name === "damage" && limit !== undefined)
+        ? null
+        : damageNote(damage, null),
     },
     lead: lose ? [...counts, { words: lose, tone: "danger" as const, rank: 1 }] : counts,
     ...(lose ? { losing: true as const } : {}),

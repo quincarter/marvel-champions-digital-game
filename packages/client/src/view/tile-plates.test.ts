@@ -141,6 +141,13 @@ describe("the plates of a scheme too small for lines of words", () => {
     expect(plate).toMatchObject({ words: "4/5 The Collection", short: "4/5", area: "collection", tone: "danger" });
   });
 
+  it("says what a finished scheme means for the game before all else", () => {
+    const stateNote = "Complete · defeat Loki or lose";
+    const plates = schemePlates(scheme({ stateNote, perRound: { total: 3 } } as never), { usable: true, marks: [] });
+    expect(plates[0]).toMatchObject({ words: stateNote, tone: "danger" });
+    expect(Math.min(...plates.slice(1).map(({ rank }) => rank))).toBeGreaterThan(plates[0]!.rank);
+  });
+
   it("shows the cards under it as places where so many lose the game, else counts them", () => {
     const under = (over: Partial<SchemePanel>) => schemePlates(scheme(over), { usable: false, marks: [] });
     const [places] = under({ tuckedCount: 2, tuckedLimit: 4 });

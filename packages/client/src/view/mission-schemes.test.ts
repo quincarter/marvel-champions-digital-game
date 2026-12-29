@@ -3,6 +3,7 @@ import { POOL_DEPS } from "../content/pool.js";
 import { restingLayoutOptions } from "./board-layout-options.js";
 import { boardModel, type BoardModel } from "./board-model.js";
 import { schemesWithStrip, withMissionsAmongSchemes } from "./mission-schemes.js";
+import { openGroupOf } from "./open-group.js";
 import type { StripPlace } from "./scenario-strip.js";
 import { startedRhinoGame, withMission } from "./wave8-fixture.js";
 
@@ -29,6 +30,11 @@ describe("withMissionsAmongSchemes", () => {
     const others = model.scenarioPlayAreas[0]!.cards.filter((card) => card.instanceId !== mission);
     expect(area!.cards).toEqual(others);
     expect(area!.count).toBe(others.length);
+  });
+
+  it("makes the side schemes a group to open out, though it is the only one", () => {
+    expect(model.sideSchemes).toEqual([]);
+    expect(openGroupOf(model, "schemes")).toEqual({ group: "schemes", sideways: true });
   });
 
   it("drops an area with nothing but its mission, and has nothing more to move after that", () => {

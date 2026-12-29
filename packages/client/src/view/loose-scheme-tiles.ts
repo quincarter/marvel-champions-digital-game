@@ -199,6 +199,7 @@ export function schemeTileLines(
       lines.push({ ...short, full: { ...short, text: long, ...stripSize(long) } });
     }
   }
+  if (scheme.stateNote) text(scheme.stateNote, RANK.urgent);
   if (scheme.crisisNote) text(scheme.crisisNote, RANK.urgent);
   for (const note of scheme.areaNotes ?? [])
     lines.push({

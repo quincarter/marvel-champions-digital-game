@@ -154,18 +154,21 @@ type VillainModel = Pick<
 
 type TableMarks = Pick<LooseMarks, "byCard" | "evidence"> | null;
 
-function villainRowContent(shown: Partial<VillainModel>, marks: TableMarks): Pick<LayoutOptions, "villainRow"> {
+function villainRowContent(
+  shown: Pick<BoardModel, "scenarioPlayAreas"> & Partial<VillainModel>,
+  marks: TableMarks,
+): Pick<LayoutOptions, "villainRow"> {
   // Beside a place's tile the strip is folded, so there a mission is one of the schemes (`mission-schemes.ts`).
-  const model = "setAside" in shown ? withMissionsAmongSchemes(shown as BoardModel) : shown;
-  const { minions, captives = [], environments, extraMainSchemes, sideSchemes } = model;
+  const { minions, captives = [], environments, extraMainSchemes, sideSchemes } = shown;
   if (!minions || !environments || !extraMainSchemes || !sideSchemes) return {};
+  const model = withMissionsAmongSchemes({ ...shown, sideSchemes });
   return {
     villainRow: {
       minions: minions.length,
       attached: model.villain?.attachments.length ?? 0,
       environments: environments.length,
       mains: 1 + extraMainSchemes.length,
-      sides: sideSchemes.length,
+      sides: model.sideSchemes.length,
       beside: besideItems({ captives, environments }, marks?.byCard),
       // A test or setup table may give only what the row counts.
       ...("setAside" in model ? { chips: chipsOf(model as BoardModel, marks?.evidence ?? null) } : {}),

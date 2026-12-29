@@ -9,6 +9,7 @@ const table = (minions: number, environments: number, attachments: number): Boar
     minions: Array.from({ length: minions }, () => ({ instanceId: "m", attachments: [] })),
     environments: Array.from({ length: environments }, () => ({})),
     sideSchemes: [],
+    scenarioPlayAreas: [],
     myPlayArea: [],
   }) as unknown as BoardModel;
 

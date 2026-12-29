@@ -32,7 +32,9 @@ export function schemesWithStrip(
   return among === model ? asIs : lay(among);
 }
 
-export function withMissionsAmongSchemes(model: BoardModel): BoardModel {
+export function withMissionsAmongSchemes<Model extends Pick<BoardModel, "sideSchemes" | "scenarioPlayAreas">>(
+  model: Model,
+): Model {
   const missions: SchemePanel[] = [];
   const scenarioPlayAreas = model.scenarioPlayAreas.flatMap((area) => {
     if (area.neutral) return [area];

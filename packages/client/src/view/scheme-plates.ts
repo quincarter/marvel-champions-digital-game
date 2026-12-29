@@ -28,6 +28,7 @@ export function schemePlates(
   const plates: TonedPlate[] = [];
   if (schemeInDanger(scheme)) plates.push({ words: t("scheme.tile.danger"), rank: 0, tone: "danger" });
   for (const { words } of facts.marks) plates.push({ words, rank: 0, tone: "danger" });
+  if (scheme.stateNote) plates.push({ words: scheme.stateNote, rank: 0, tone: "danger" });
   if (facts.usable) plates.push({ words: "▶", rank: 1, tone: "ability" });
   if (scheme.perRound) plates.push({ words: perRoundWords(scheme.perRound.total), rank: 1, tone: "danger" });
   if (scheme.crisis) plates.push({ words: t("scheme.tile.crisis"), rank: 1, tone: "danger" });

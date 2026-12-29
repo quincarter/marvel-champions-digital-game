@@ -330,7 +330,7 @@ function drawAreaScheme(ctx: BoardDrawContext, box: Rect, card: ScenarioPlayArea
   if (note.text.endsWith("…")) {
     // Too small to say it all over the card: as its tile, whose plates each keep a place for a count.
     note.destroy();
-    return paintSchemeTile(ctx, box, scheme);
+    return paintSchemeTile(ctx, box, card.note ? { ...scheme, stateNote: card.note } : scheme);
   }
   const g = scene.add.graphics();
   paintLooseCard(
