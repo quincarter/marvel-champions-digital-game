@@ -8,15 +8,14 @@ import { appSession } from "../../../../session.js";
 import { ink, surface, typeRole } from "../../../../tokens.js";
 import { textStyle } from "../../../../ui/theme.js";
 import { fitWrapped } from "../../../../ui/widgets.js";
+import { ownDecksPlace } from "../../../../view/own-decks.js";
 import type { BoardModel, CharacterPanel } from "../../../../view/board-model.js";
 import { headingBeside, PLAY_READ, smallPlayLie, smallPlayRects, smallTableLie } from "../../../../view/card-group.js";
 import { dealtPileParts } from "../../../../view/dealt-pile.js";
 import { CARD_ASPECT, type Rect } from "../../../../view/layout.js";
-import { lerp } from "../../../../view/motion-math.js";
 import { payingCards } from "../../../../view/pay-on-table.js";
 import { playGroupFor } from "../../../../view/play-sheet-cards.js";
 import { PLAY_GROUPS, type PlayGroup } from "../../../../view/play-sheet.js";
-import { TILE_GAP } from "../../../../view/tile-rows.js";
 import type { BoardDrawContext } from "../../context.js";
 import { ownArt } from "../../card-lift.js";
 import { drawDealtPile } from "../../dealt-pile.js";
@@ -80,7 +79,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   const lie = smallPlayRects(rect, me, myPiles, ctx.opened?.rect ?? null);
   const { apart } = lie;
   let { allies, rest } = lie;
-  rest = drawOwnDecks(ctx, rest, model, apart, GROUPS_LEAST_WIDTH);
+  rest = drawOwnDecks(ctx, rest, model, apart);
   if (apart) allies = rest;
   const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
   const draw = (group: PlayGroup, area: Rect): void => {
@@ -150,7 +149,6 @@ function drawSort(ctx: BoardDrawContext, first: Rect): void {
 
 /** Narrower than this, a heading with no cards under it says its count alone. */
 const HEADING_NARROW = 70;
-const GROUPS_LEAST_WIDTH = 113;
 const SORT_WIDTH = 44;
 const SORT_FROM = 130;
 const GROUP_COUNTS = {
@@ -165,34 +163,23 @@ const GROUP_COUNTS = {
  * The hero's form cards and second decks at the left of the rest, or over it in a tall place; returns the room they
  * leave.
  */
-function drawOwnDecks(ctx: BoardDrawContext, whole: Rect, model: BoardModel, apart: boolean, groups: number): Rect {
+function drawOwnDecks(ctx: BoardDrawContext, whole: Rect, model: BoardModel, apart: boolean): Rect {
   const forms = model.formCards;
   const decks = model.separateDecks;
-  const parts = forms.length + (decks.length > 0 ? 1 : 0);
-  if (parts === 0) return whole;
-  const over = apart && whole.height > 130 && whole.height > whole.width * 0.7;
-  const rest = over ? { ...whole, height: Math.min(130, Math.round(whole.height * 0.48)) } : whole;
-  const card = (rest.height - 28) / 1.4;
-  const each = Math.min(
-    // All of a place too narrow for the cards beside them too.
-    (rest.width * (apart && rest.width * 0.45 < groups ? 1 : 0.55)) / parts,
-    Math.max(56, decks.some((deck) => deck.hasDiscard) ? card * 2 + 6 : card * 1.4),
-  );
-  const width = Math.round(lerp(each * parts + TILE_GAP * (parts - 1), rest.width, ctx.formFan.t));
-  const column = (width - TILE_GAP * (parts - 1)) / parts;
-  const at = (index: number): Rect => ({ ...rest, x: rest.x + index * (column + TILE_GAP), width: column });
-  forms.forEach((group, index) => drawFormCards(ctx, at(index), group, surface.paper.hex));
+  const own = {
+    forms: forms.length,
+    decks: decks.length,
+    discards: decks.some((deck) => deck.hasDiscard),
+    allies: model.myPlayArea.filter((panel) => playGroupFor(panel) === "ally").length,
+  };
+  const { parts, rest } = ownDecksPlace(whole, apart, own, ctx.formFan.t);
+  forms.forEach((group, index) => drawFormCards(ctx, parts[index]!, group, surface.paper.hex));
   if (decks.length > 0)
-    drawSeparateDecks(ctx, at(forms.length), decks, model.perspectiveId, surface.paper.hex, {
+    drawSeparateDecks(ctx, parts.at(-1)!, decks, model.perspectiveId, surface.paper.hex, {
       pile: drawBarePile,
       discardName: t("board.pile.loose.used"),
     });
-  if (over) {
-    const y = rest.y + rest.height + TILE_GAP;
-    return { ...whole, y, height: whole.y + whole.height - y };
-  }
-  const x = rest.x + width + TILE_GAP;
-  return { ...rest, x, width: Math.max(0, rest.x + rest.width - x) };
+  return rest;
 }
 
 function drawEmpty(ctx: BoardDrawContext, room: Rect): void {

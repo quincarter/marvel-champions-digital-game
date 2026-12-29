@@ -20,8 +20,6 @@ import { drawTileArt } from "./tiles/tile-parts.js";
 
 /** Over a group's cards. */
 export const HEADING = GROUP_HEADING;
-/** A thumb presses more than the heading's own height. */
-export const HEADING_PRESS = 30;
 
 /** What the next draw has to destroy, also of something drawn for looks only. */
 const DESTROYED: ReadonlySet<string> = new Set<keyof BoardFrame>(["buttons", "rings", "masks", "regions"]);

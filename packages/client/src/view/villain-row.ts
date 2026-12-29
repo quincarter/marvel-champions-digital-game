@@ -4,6 +4,7 @@
  * and a table layout that trades height for a group (`table-layouts/`) both work from this, so they cannot disagree.
  */
 import {
+  broadStack,
   GROUP_GAP,
   cardsPlace,
   layGroup,
@@ -229,12 +230,28 @@ export function villainRow(
   return { block: sized, theirs, folded, rect, layout };
 }
 
-/** The room under a group's heading. */
-export const underGroupHeading = (area: Rect): Rect => cardsPlace(area);
+/** A tile lower than this has no room for a minion's health under its numbers. */
+const NUMBERS_OVER_HEALTH = 33;
+
+/**
+ * A small table's closed minions as the player chose them; on Automatic, a stack with every health on its strips where
+ * the grid's tiles would be too low to say it.
+ */
+export function smallMinionsLie(
+  choice: Exclude<MinionLayout, "stack">,
+  box: Rect,
+  count: number,
+  front: number,
+): GroupLie {
+  const grid = lieOfRects(minionRects(choice, box, count, { compact: true }));
+  if (choice !== "auto" || grid.cards.every(({ rect }) => rect.height >= NUMBERS_OVER_HEALTH)) return grid;
+  const shape = { count, front, aspect: CARD_ASPECT, numbered: true, readable: 0, opened: false };
+  return broadStack(box, shape) ?? grid;
+}
 
 /** How `count` minions lie in their place, the heading over them. */
 export function minionsLie(area: Rect, count: number, opened: boolean, choice: MinionLayout = "auto"): GroupLie {
-  const under = underGroupHeading(area);
+  const under = cardsPlace(area);
   if (!opened && (choice === "row" || choice === "grid"))
     return lieOfRects(minionRects(choice, under, count, { compact: false }));
   return layGroup(under, {
@@ -296,9 +313,9 @@ export function groupsThatStay(
     minionsLie(placeIn(zones(out).enemies, out), minions, opened, choice);
   const seen = (out: VillainPlace): boolean => minions === 0 || readable(minionsIn(out, false));
   const stays: VillainPlace[] = [];
-  if (minions > 1 && !opensWell(minionsIn(null, false), minionsIn("enemies", true))) stays.push("enemies");
+  if (minions > 0 && !opensWell(minionsIn(null, false), minionsIn("enemies", true))) stays.push("enemies");
   if (attached > 0 && !seen("attached")) stays.push("attached");
-  if (sides > 1) {
+  if (sides > 0) {
     const sidesIn = (opened: boolean): GroupLie => {
       const places = schemesPlaces(zones(opened ? "schemes" : null).threat, {
         mains,
@@ -307,7 +324,7 @@ export function groupsThatStay(
         small: false,
         low: !opened,
       });
-      return layGroup(underGroupHeading(places.sides!), {
+      return layGroup(cardsPlace(places.sides!), {
         count: sides,
         front: 0,
         aspect: SCHEME_ASPECT,

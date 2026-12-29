@@ -388,9 +388,8 @@ export function gearPlaces<Group extends string>(
   });
 }
 
-/** A heading read beside its cards, and what a stack needs at the least. */
-const HEADING_ACROSS = 30;
-const stackLeast = (count: number): number => HEADING_ACROSS + STRIP.plain.front + STRIP.plain.least * (count - 1);
+/** What a stack needs at the least, its heading beside it. */
+const stackLeast = (count: number): number => PAST_HEADING + STRIP.plain.front + STRIP.plain.least * (count - 1);
 
 /**
  * The row's widths with its first group wide enough to lie whole, the rest sharing what is left; null where it already
@@ -404,7 +403,7 @@ function grantWhole(
 ): readonly number[] | null {
   const [lead, ...rest] = row;
   if (!lead || rest.length === 0 || height * CARD_ASPECT < card) return null;
-  const wanted = HEADING_ACROSS + lead.count * card + GROUP_GAP * (lead.count - 1);
+  const wanted = PAST_HEADING + lead.count * card + GROUP_GAP * (lead.count - 1);
   const more = wanted - widths[0]!;
   if (more <= 0) return null;
   const others = widths.slice(1).reduce((total, width) => total + width, 0);
@@ -622,7 +621,16 @@ const LEAST_HEADING_GAP = 4;
 /** The least height of a column that holds your allies' cards and a line of headings under them. */
 export const LEAST_COLUMN = LOWEST_GROUP + LEAST_HEADING_GAP + LEAST_HEADING;
 
-/** Where a heading alone in its line is pressed: a finger's reach up to the cards over it and down to what lies under. */
+/** The height a finger needs of a heading. */
+const HEADING_REACH = 30;
+
+/** Where a heading over its cards is pressed: a finger's reach upward, as far as the group over it. */
+export const headingOverPress = (heading: Rect): Rect => {
+  const up = Math.min(HEADING_REACH - heading.height, GEAR_GAP);
+  return { ...heading, y: heading.y - up, height: heading.height + up };
+};
+
+/** Where a heading alone in its line is pressed: up to the cards over it and down to what lies under. */
 export const headingPress = (area: Rect): Rect => ({
   ...area,
   y: area.y - LEAST_HEADING_GAP,

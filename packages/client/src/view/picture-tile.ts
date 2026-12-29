@@ -325,12 +325,14 @@ function planWith(
   };
 
   const top = rect.y + TILE_INSET + 1;
-  const { rects: stats, labelled } = placeStats(input, top, name.y - 1, wordedStats, bar && !hero ? bar.y : Infinity);
-  // Lower still, they reach the health bar, which starts past them.
+  const { rects, labelled } = placeStats(input, top, name.y - 1, wordedStats, bar && !hero ? bar.y : Infinity);
+  // Lower still, they reach the health bar, which starts past them; where that leaves it no room they are not said.
+  let stats = rects;
   if (bar && !hero) {
     const { x, y, width, height } = bar;
     const past = Math.max(x, ...stats.filter((at) => overlaps(at, bar!)).map((at) => at.x + at.width + GAP));
     if (x + width - past >= LEAST_HEALTH) bar = { x: past, y, width: x + width - past, height };
+    else stats = [];
   }
   const form = placeForm(input, name, stats);
   const areaFoot = (form?.rect ?? name).y;

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  headingOverPress,
+  GROUP_HEADING,
   groupPress,
   besideOwner,
   broadStack,
@@ -223,4 +225,9 @@ describe("a press on a small card of a group", () => {
     expect(groupPress("tiles", { ...closed, tilesFan: true })).toEqual({ inSight: true, reads: false });
     expect(groupPress("whole", { ...closed, tilesFan: true })).toEqual({ inSight: true, reads: true });
   });
+});
+
+it("presses a heading a finger high, and never on the group over it", () => {
+  const heading = { x: 10, y: 100, width: 80, height: GROUP_HEADING };
+  expect(headingOverPress(heading)).toEqual({ ...heading, y: 91, height: GROUP_HEADING + 9 });
 });

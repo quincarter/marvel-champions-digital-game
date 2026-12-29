@@ -22,6 +22,7 @@ import {
   drawOrder,
   groupPress,
   HEADING_BESIDE,
+  headingOverPress,
   headingPress,
   layGroup,
   type GroupCard,
@@ -36,7 +37,7 @@ import { nameForSlide, slidesAs } from "../slide-tag.js";
 import { drawSmallWords } from "../stat-chip.js";
 import { groupMotionOf, type Drawn } from "./group-motion.js";
 import { clipFan } from "./hand-fan.js";
-import { HEADING, HEADING_PRESS, ownNotes, thumbDrag, unpressable } from "./stacks.js";
+import { HEADING, ownNotes, thumbDrag, unpressable } from "./stacks.js";
 
 type Paint = (ctx: BoardDrawContext, rect: Rect, shown: Rect) => void;
 
@@ -130,6 +131,7 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
     inSight: place.inSight === true,
     tilesFan: place.tilesFan === true,
   });
+  // One card alone is read by a press on it, as large as the fan would show it; its heading still fans it out.
   const canOpen = !opened && !reads && items.length > 1 && mayFan(ctx, group);
   stacks.lies(group, ids, !inSight && lie.cards.some((card) => card.look !== "whole"));
   stacks.mayOpen(group, items.length > 1 && mayFan(ctx, group));
@@ -391,8 +393,7 @@ function drawHeading(
   rect: Rect,
   { group, heading, sheet }: GroupPlace,
   opened: boolean,
-  /** The height it is pressed at. Left out: a finger's, upward from its foot. */
-  press: Pick<Rect, "y" | "height"> = { y: rect.y - (HEADING_PRESS - rect.height), height: HEADING_PRESS },
+  press: Rect = headingOverPress(rect),
 ): void {
   const { scene, stacks } = ctx;
   const from = scene.children.list.length;

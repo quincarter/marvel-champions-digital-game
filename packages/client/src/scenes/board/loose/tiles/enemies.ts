@@ -14,15 +14,14 @@ import { textStyle } from "../../../../ui/theme.js";
 import { shownName } from "../../../../view/shown-name.js";
 import { appSession } from "../../../../session.js";
 import type { BoardModel, CharacterPanel, VillainPanel } from "../../../../view/board-model.js";
-import { GROUP_GAP, lieOfRects, smallTableLie } from "../../../../view/card-group.js";
+import { GROUP_GAP, headingBeside, smallTableLie } from "../../../../view/card-group.js";
 import { CARD_ASPECT, rectsOverlap, type Rect } from "../../../../view/layout.js";
 import { withoutCaptivesShown } from "../../../../view/loose-captives.js";
-import { minionRects } from "../../../../view/minion-layout.js";
 import { hostOfGroup } from "../../../../view/stack-state.js";
 import { attachmentPanel, environmentPanel, type TilePanel } from "../../../../view/tile-panels.js";
 import { closedExtras, villainExtras, type ExtraGroup, type ExtraPlace } from "../../../../view/villain-extras.js";
 import { isOwed } from "../../character-panel.js";
-import { ATTACHED_READ, MINION_READ } from "../../../../view/villain-row.js";
+import { ATTACHED_READ, MINION_READ, smallMinionsLie } from "../../../../view/villain-row.js";
 import type { BoardDrawContext } from "../../context.js";
 import { tileDim } from "../../selection.js";
 import { openTuckedCards } from "../../tucked-row.js";
@@ -190,7 +189,7 @@ function drawExtras(
     readable: ATTACHED_READ,
     broad: true,
     // The words read upward only where the place is too low for them over the cards.
-    heading: { words, ...(!out && rect.height < HEADING + LOWEST_TILE ? { beside: true } : {}) },
+    heading: { words, ...(!out && headingBeside(rect) ? { beside: true } : {}) },
     sheet: () => openTuckedCards(ctx, ids, t("board.tile.villainCardsTitle")),
     ...(out
       ? {}
@@ -249,14 +248,14 @@ function drawEnemyGroup(ctx: BoardDrawContext, area: Rect, model: BoardModel, en
     heading: {
       words,
       ...(together && attack > 0 ? { note: t("board.group.attack", { count: attack }) } : {}),
-      beside: !out && place.height < HEADING + LOWEST_TILE,
+      beside: !out && headingBeside(place),
     },
     sheet: () =>
       ctx.openPile(
         words,
         items.map((item) => item.id),
       ),
-    ...(choice === "stack" ? {} : { lie: (at: Rect) => lieOfRects(minionRects(choice, at, count, { compact: true })) }),
+    ...(choice === "stack" ? {} : { lie: (at: Rect, front: number) => smallMinionsLie(choice, at, count, front) }),
   });
 }
 
@@ -274,6 +273,3 @@ function drawHostOut(ctx: BoardDrawContext, row: Rect, host: CharacterPanel): vo
   drawAttachedFan(ctx, { ...row, x, width: left + set - x }, host, row);
   drawLoneCard(ctx, minionItem(ctx, host, { bare: true }), card);
 }
-
-/** Lower than this, the heading is read upward beside the tiles. */
-const LOWEST_TILE = 40;

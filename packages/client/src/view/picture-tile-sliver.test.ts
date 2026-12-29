@@ -43,9 +43,15 @@ it("starts a low ally's health past its numbers, so neither lies over the other"
 it("keeps the smallest minion's health clear of its numbers and of the count of the rest", () => {
   const overlap = (a: { x: number; y: number; width: number; height: number }, b: typeof a): boolean =>
     a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-  for (const width of [34, 37, 42, 50]) {
+  for (const [width, height] of [
+    [34, 42],
+    [37, 42],
+    [50, 42],
+    [48, 28],
+    [34, 26],
+  ] as const) {
     const plan = pictureTilePlan({
-      rect: { x: 0, y: 0, width, height: 42 },
+      rect: { x: 0, y: 0, width, height },
       stats: [
         { label: "ATK", value: "3" },
         { label: "SCH", value: "2" },
