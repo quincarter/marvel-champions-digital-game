@@ -82,7 +82,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   rest = drawOwnDecks(ctx, rest, model, apart);
   if (apart) allies = rest;
   const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
-  const draw = (group: PlayGroup, area: Rect): void => {
+  const draw = (group: PlayGroup, area: Rect, least?: number): void => {
     const panels = groups.get(group)!;
     const numbered = group === "ally";
     drawCardGroup(
@@ -104,21 +104,18 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
         },
         sheet: () => ctx.openPlaySheet?.(group),
         lie: (at, front) =>
-          smallTableLie(at, {
-            count: panels.length,
-            front,
-            aspect: CARD_ASPECT,
-            numbered,
-            readable: PLAY_READ,
-            opened: false,
-          }),
+          smallTableLie(
+            at,
+            { count: panels.length, front, aspect: CARD_ASPECT, numbered, readable: PLAY_READ, opened: false },
+            least,
+          ),
       },
     );
   };
   if (opened) draw(opened, ctx.opened!.rect);
   if (model.myPlayArea.length === 0) return drawEmpty(ctx, rest);
   const { places, headings } = smallPlayLie(allies, rest, closed, "ally", HEADING);
-  for (const { group, rect: area } of places) draw(group, area);
+  for (const { group, rect: area, least } of places) draw(group, area, least);
   // Held sideways, the row under your hero leaves no height for the groups under it: their headings stay.
   for (const { group, rect: area } of headings) {
     const panels = groups.get(group)!;

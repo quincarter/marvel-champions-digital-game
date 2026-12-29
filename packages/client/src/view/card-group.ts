@@ -397,6 +397,8 @@ export const MAIN_BAR = 58;
 export interface GearPlace<Group> {
   readonly group: Group;
   readonly rect: Rect;
+  /** The narrowest tile of this group that lies side by side here, where rows were shared to keep all in sight. */
+  readonly least?: number;
 }
 
 const GEAR_GAP = 9;
@@ -533,13 +535,13 @@ const BROAD_TILE = 1.7;
  * One of the player's groups closed on a small table: whole cards where they can be read, else tiles side by side, else
  * a broad stack, and small tiles where not even that has room.
  */
-export function smallTableLie(area: Rect, shape: GroupShape): GroupLie {
+export function smallTableLie(area: Rect, shape: GroupShape, least?: number): GroupLie {
   const { count, aspect, numbered } = shape;
   const each = Math.floor((area.width - GROUP_GAP * (count - 1)) / count);
   const card = Math.floor(Math.min(each, area.height * aspect));
   if (card >= WHOLE_LEAST)
     return { mode: "whole", cards: slots(area, count, count, card, Math.floor(card / aspect), "whole") };
-  if (each >= (numbered ? SIDE_BY_SIDE_LEAST.ally : SIDE_BY_SIDE_LEAST.plain) || count === 1) {
+  if (each >= (least ?? (numbered ? SIDE_BY_SIDE_LEAST.ally : SIDE_BY_SIDE_LEAST.plain)) || count === 1) {
     const width = Math.floor(Math.min(each, Math.max(area.height * BROAD_TILE, 60)));
     return { mode: "tiles", cards: slots(area, count, count, width, area.height, "tile") };
   }
@@ -746,6 +748,115 @@ function crampedColumn<Group extends string>(
   };
 }
 
+/** The least a tile is wide and tall where rows are shared, and the width a heading over one is read in. */
+const SEEN = { tile: 56, heading: 84 } as const;
+/** What a shared row with your allies weighs in height beside a row without them. */
+const SHARED_ALLY_ROW = 1.5;
+
+type Held<Group> = { readonly group: Group; readonly count: number };
+
+/** The smaller side of each group's smallest card as it lies closed; 0 once one is folded under another. */
+function seenSizes<Group>(places: readonly GearPlace<Group>[], groups: readonly Held<Group>[], ally: Group) {
+  return places.map(({ group, rect, least }) => {
+    const shape = {
+      count: groups.find((each) => each.group === group)!.count,
+      front: 0,
+      aspect: CARD_ASPECT,
+      numbered: group === ally,
+      readable: PLAY_READ,
+      opened: false,
+    };
+    const lie = smallTableLie(cardsPlace(rect, headingBeside(rect)), shape, least);
+    if (lie.mode !== "whole" && lie.mode !== "tiles") return { group, size: 0, height: 0 };
+    const height = Math.min(...lie.cards.map((card) => card.rect.height));
+    return { group, size: Math.min(...lie.cards.map((card) => Math.min(card.rect.width, card.rect.height))), height };
+  });
+}
+
+/** `groups` cut into rows of neighbors, in every way. */
+const cuts = <T>(groups: readonly T[]): T[][][] =>
+  groups.length < 2
+    ? [[[...groups]]]
+    : cuts(groups.slice(1)).flatMap((rows) => [
+        [[groups[0]!], ...rows],
+        [[groups[0]!, ...rows[0]!], ...rows.slice(1)],
+      ]);
+
+/** Each row of `rows` down `area`, its groups as wide as their cards at one width; null where that is too narrow. */
+function sharedRows<Group>(
+  area: Rect,
+  rows: readonly (readonly Held<Group>[])[],
+  ally: Group,
+  heading: number,
+): readonly GearPlace<Group>[] | null {
+  const weights = rows.map((row) => (row.some(({ group }) => group === ally) ? SHARED_ALLY_ROW : 1));
+  const room = area.height - GEAR_GAP * (rows.length - 1) - heading * rows.length;
+  const sum = weights.reduce((total, weight) => total + weight, 0);
+  let y = area.y;
+  const places: GearPlace<Group>[] = [];
+  for (const [at, row] of rows.entries()) {
+    const height = Math.floor((room * weights[at]!) / sum) + heading;
+    const cards = row.reduce((total, { count }) => total + count, 0);
+    const across = area.width - GEAR_GAP * (row.length - 1);
+    const inside = row.reduce((total, { count }) => total + GROUP_GAP * (count - 1), 0);
+    const each = Math.floor((across - inside) / cards);
+    if (each < SEEN.tile || height - heading < SEEN.tile) return null;
+    const widths = row.map(({ count }) => Math.max(SEEN.heading, count * each + GROUP_GAP * (count - 1)));
+    const spare = across - widths.reduce((total, width) => total + width, 0);
+    if (spare < 0) return null;
+    let x = area.x;
+    for (const [index, { group, count }] of row.entries()) {
+      const width = widths[index]! + Math.floor((spare * count) / cards);
+      places.push({ group, rect: { x, y, width, height }, least: SEEN.tile });
+      x += width + GEAR_GAP;
+    }
+    y += height + GEAR_GAP;
+  }
+  return places;
+}
+
+/**
+ * The groups' rows shared among them, where that keeps every card in sight and draws the smallest of them larger than
+ * `usual` does, and your allies no smaller; else `usual`. Allies with a place of their own keep it.
+ */
+function largerTogether<Group>(
+  usual: readonly GearPlace<Group>[],
+  allies: Rect,
+  rest: Rect,
+  groups: readonly Held<Group>[],
+  ally: Group,
+  heading: number,
+): readonly GearPlace<Group>[] {
+  const shared = allies === rest ? groups : groups.filter(({ group }) => group !== ally);
+  if (shared.length < 2) return usual;
+  const theirs = (group: Group): boolean => shared.some((each) => each.group === group);
+  const sizesOf = (laid: readonly GearPlace<Group>[]) => {
+    const sizes = seenSizes(
+      laid.filter(({ group }) => theirs(group)),
+      groups,
+      ally,
+    );
+    return {
+      least: Math.min(...sizes.map(({ size }) => size)),
+      allyHeight: sizes.find(({ group }) => group === ally)?.height ?? 0,
+      ally: sizes.find(({ group }) => group === ally)?.size ?? 0,
+    };
+  };
+  const before = sizesOf(usual);
+  const kept = usual.filter(({ group }) => !theirs(group));
+  let best = { ...before, places: usual };
+  for (const rows of cuts(shared)) {
+    const laid = sharedRows(rest, rows, ally, heading);
+    if (!laid) continue;
+    const sizes = sizesOf(laid);
+    if (sizes.allyHeight < before.allyHeight) continue;
+    // Shared has to draw the smallest card larger; among shared rows of one such size, the larger allies win.
+    const fuller = best.places !== usual && sizes.least === best.least && sizes.ally > best.ally;
+    if (sizes.least > best.least || fuller) best = { ...sizes, places: [...kept, ...laid] };
+  }
+  return best.places;
+}
+
 /** `smallGearPlaces`, keeping a heading for every group the place has no height for. */
 export function smallPlayLie<Group extends string>(
   allies: Rect,
@@ -756,7 +867,8 @@ export function smallPlayLie<Group extends string>(
 ): SmallPlayLie<Group> {
   const cramped = allies === rest ? crampedColumn(rest, groups, ally, heading) : null;
   if (cramped) return cramped;
-  const all = smallGearPlaces(allies, rest, groups, ally, heading);
+  const usual = smallGearPlaces(allies, rest, groups, ally, heading);
+  const all = largerTogether(usual, allies, rest, groups, ally, heading);
   const low = all.filter(({ rect }) => rect.height < LOWEST_GROUP);
   if (low.length === 0) return { places: all, headings: [] };
   let places = all.filter(({ rect }) => rect.height >= LOWEST_GROUP);

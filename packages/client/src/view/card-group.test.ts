@@ -18,6 +18,7 @@ import {
   smallGearPlaces,
   smallTableLie,
   type GroupShape,
+  smallPlayLie,
 } from "./card-group.js";
 import { pictureTilePlan } from "./picture-tile.js";
 import { CARD_ASPECT, rectsOverlap, type Rect } from "./layout.js";
@@ -216,6 +217,81 @@ describe("a small table's groups", () => {
     // One ally stands in its own half: nothing changes.
     const few = smallGearPlaces(area, area, [{ group: "ally", count: 1 }, two[1]!], "ally", 18);
     expect(few[0]!.rect.y).toBe(few[1]!.rect.y);
+  });
+});
+
+describe("a small table's rows shared between groups", () => {
+  const HEADING = 18;
+  type Kind = "ally" | "upgrade" | "support";
+  const held = (ally: number, upgrade: number, support: number): { group: Kind; count: number }[] =>
+    [
+      { group: "ally" as const, count: ally },
+      { group: "upgrade" as const, count: upgrade },
+      { group: "support" as const, count: support },
+    ].filter(({ count }) => count > 0);
+  const lay = (column: Rect, groups: ReturnType<typeof held>) =>
+    smallPlayLie(column, column, groups, "ally", HEADING);
+  /** The smaller side of each group's smallest card, closed where the lie put it; 0 once one is folded. */
+  const sizes = (column: Rect, groups: ReturnType<typeof held>): Partial<Record<Kind, number>> =>
+    Object.fromEntries(
+      lay(column, groups).places.map(({ group, rect, least }) => {
+        const shape = {
+          count: groups.find((each) => each.group === group)!.count,
+          front: 0,
+          aspect: CARD_ASPECT,
+          numbered: group === "ally",
+          readable: PLAY_READ,
+          opened: false,
+        };
+        const { mode, cards } = smallTableLie(cardsPlace(rect, headingBeside(rect)), shape, least);
+        const seen = mode === "whole" || mode === "tiles";
+        return [group, seen ? Math.min(...cards.map((card) => Math.min(card.rect.width, card.rect.height))) : 0];
+      }),
+    );
+  // Your column on an upright tablet and on two phones, over the piles (#659).
+  const TABLET: Rect = { x: 16, y: 400, width: 370, height: 300 };
+  const COLUMNS: readonly Rect[] = [
+    TABLET,
+    { x: 6, y: 360, width: 197, height: 290 },
+    { x: 6, y: 260, width: 178, height: 180 },
+  ];
+
+  it("puts upgrades beside supports where both then lie larger, the allies no smaller", () => {
+    const groups = held(2, 3, 2);
+    const laid = sizes(TABLET, groups);
+    // A group to a row drew the upgrades 48 px high here.
+    expect(laid.upgrade).toBeGreaterThanOrEqual(64);
+    expect(laid.support).toBeGreaterThanOrEqual(64);
+    expect(laid.ally).toBeGreaterThanOrEqual(96);
+    const { places } = lay(TABLET, groups);
+    expect(places[1]!.rect.y).toBe(places[2]!.rect.y);
+  });
+
+  it("keeps a group to its row, and its stack, where sharing would not keep every card in sight", () => {
+    const { places } = lay(TABLET, held(3, 6, 3));
+    expect(new Set(places.map(({ rect }) => rect.y)).size).toBe(3);
+    expect(places.every(({ least }) => least === undefined)).toBe(true);
+  });
+
+  it("keeps every group in its column and off the others, from one card to fourteen", () => {
+    for (const column of COLUMNS)
+      for (let ally = 0; ally <= 4; ally += 1)
+        for (let upgrade = 0; upgrade <= 7; upgrade += 1)
+          for (let support = 0; support <= 3; support += 1) {
+            const groups = held(ally, upgrade, support);
+            if (groups.length === 0) continue;
+            const { places, headings } = lay(column, groups);
+            const where = `${column.width}x${column.height}: ${ally} ${upgrade} ${support}`;
+            const rects = [...places, ...headings].map(({ rect }) => rect);
+            expect(rects, where).toHaveLength(groups.length);
+            rects.forEach((rect, i) => {
+              expect(rect.x, where).toBeGreaterThanOrEqual(column.x);
+              expect(rect.y, where).toBeGreaterThanOrEqual(column.y);
+              expect(rect.x + rect.width, where).toBeLessThanOrEqual(column.x + column.width);
+              expect(rect.y + rect.height, where).toBeLessThanOrEqual(column.y + column.height);
+              for (const other of rects.slice(i + 1)) expect(rectsOverlap(rect, other), where).toBe(false);
+            });
+          }
   });
 });
 
