@@ -104,6 +104,7 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     ...(placed.sides && !panelOpen ? { sides: placed.sides } : {}),
     ...(placed.talk && !panelOpen ? { talk: placed.talk } : {}),
     ...(placed.warnings && !panelOpen ? { warnings: placed.warnings } : {}),
+    ...(placed.questionKeepClear && !panelOpen ? { questionKeepClear: placed.questionKeepClear } : {}),
     // On a phone they stand beside the bar, clear of the log.
     ...(placed.basics && !(panelOpen && rectsOverlap(placed.basics, tableWindow)) ? { basics: placed.basics } : {}),
     ...(placed.prompt && !panelOpen ? { prompt: placed.prompt } : {}),
