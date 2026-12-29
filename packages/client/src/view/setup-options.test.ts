@@ -10,6 +10,7 @@ import {
   applySetupOption,
   effectiveHorsemanSides,
   isSetChoiceRow,
+  noDifficultySetsReason,
   offerOf,
   optionActionsOf,
   reconcileWithOffer,
@@ -111,8 +112,33 @@ describe("Standard and Expert set choice (Q10 = A)", () => {
     expect(draft.difficultySets).toEqual({ standard: "standard_ii" });
   });
 
-  test("a scenario with no plain Standard set (Breakout) offers no Standard row", () => {
-    expect(rowIds(draftFor("breakout"))).toEqual(["heroic"]);
+  test("Breakout uses no Standard or Expert set: the chips are shown off, with the reason, and press to nothing", () => {
+    const expert = setDifficulty(draftFor("breakout"), "expert");
+    expect(rowIds(draftFor("breakout"))).toEqual(["standardSet", "heroic"]);
+    expect(rowIds(expert)).toEqual(["standardSet", "expertSet", "heroic"]);
+    for (const row of rowsOf(expert).filter(isSetChoiceRow)) {
+      expect(row.unavailable).toBe("Breakout uses no Standard or Expert set.");
+      const chips = row.control.kind === "groups" ? row.control.groups[0]!.chips : [];
+      expect(chips.map((c) => c.label)).toEqual(row.id === "standardSet" ? ["I", "II", "III"] : ["I", "II"]);
+      expect(chips.some((c) => c.enabled || c.selected)).toBe(false);
+    }
+    expect(applySetupOption(expert, "standardSet:standard_ii")).toBe(expert);
+    expect(applySetupOption(expert, "expertSet:expert_ii")).toBe(expert);
+  });
+
+  test("Kingpin uses no Standard set but keeps its Expert set choice (MC60 p. 23)", () => {
+    const [standard, expert] = rowsOf(setDifficulty(draftFor("kingpin"), "expert"));
+    expect(standard).toMatchObject({ id: "standardSet", unavailable: "Kingpin uses no Standard set." });
+    expect(expert!.id).toBe("expertSet");
+    expect(expert!.unavailable).toBeUndefined();
+  });
+
+  test("only the set a scenario lacks is off: a pack scenario with a Standard set and no Expert set", () => {
+    const rhino = POOL_SCENARIOS.find((s) => (s.id as string) === "rhino")!;
+    expect(noDifficultySetsReason(rhino)).toBeNull();
+    expect(noDifficultySetsReason({ ...rhino, name: "Clockwork", expertEncounterSetIds: [] })).toBe(
+      "Clockwork uses no Expert set.",
+    );
   });
 
   test("an unlisted or stale action changes nothing", () => {

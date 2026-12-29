@@ -382,9 +382,9 @@ export function difficultyCardsFor(scenario: Scenario, standardStartStageIndex?:
     const name = difficulty === "standard" ? "Standard" : difficulty === "expert" ? "Expert" : "Extreme";
     const description =
       difficulty === "standard"
-        ? `Standard encounter set only. Starts at stage ${roman(lo)}.`
+        ? `${scenario.standardEncounterSetIds.length > 0 ? "Standard encounter set only" : "No Standard set"}. Starts at stage ${roman(lo)}.`
         : difficulty === "expert"
-          ? `Expert set added. Starts at stage ${roman(lo)}.`
+          ? `${scenario.expertEncounterSetIds.length > 0 ? "Expert set added" : "No Expert set"}. Starts at stage ${roman(lo)}.`
           : `Every villain's A and B version in play. Starts at stage ${roman(lo)}.`;
     return { id: difficulty, name, description };
   });

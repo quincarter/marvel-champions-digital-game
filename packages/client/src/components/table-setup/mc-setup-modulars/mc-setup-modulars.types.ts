@@ -17,6 +17,8 @@ export interface ModularsInput {
   /** The villain the required sets are "required by". */
   readonly villainName: string;
   readonly required: readonly RequiredEncounterSet[];
+  /** Several villains each bring a required set, so the villains' CARDS chip belongs to no one of them. */
+  readonly eachVillainHasASet?: boolean;
   readonly options: readonly ModularSetOption[];
   /** The Hood's own set-aside candidates (empty for every other scenario). */
   readonly hood: readonly HoodModularSetOption[];

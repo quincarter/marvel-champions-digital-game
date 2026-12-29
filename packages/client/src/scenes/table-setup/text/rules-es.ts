@@ -16,7 +16,14 @@ export const EXACT_ES: Readonly<Record<string, string>> = {
   Extreme: "Extremo",
   "Standard set": "Conj. estándar",
   "Expert set": "Conj. experto",
+  "Not used in this scenario": "No se usa en este escenario",
   "Encounter cards shuffled into every game.": "Se baraja en todas las partidas.",
+  "Every game shuffles one Standard set into the encounter deck. Pick which with the I / II / III buttons.":
+    "En cada partida se baraja un conjunto estándar en el mazo de Encuentros. Elige cuál con los botones I / II / III.",
+  "Every game shuffles one Standard set into the encounter deck, and Expert mode adds one Expert set on top. Pick each with its I / II / III buttons.":
+    "En cada partida se baraja un conjunto estándar en el mazo de Encuentros, y el modo Experto añade un conjunto experto. Elige cada uno con sus botones I / II / III.",
+  "Expert mode adds one Expert set to the encounter deck. Pick which with the I / II buttons.":
+    "El modo Experto añade un conjunto experto al mazo de Encuentros. Elige cuál con los botones I / II.",
   "Added on top in Expert mode.": "Se añade encima en modo Experto.",
   "Heroic level": "Nivel heroico",
   Skirmish: "Escaramuza",
@@ -65,6 +72,7 @@ export const EXACT_ES: Readonly<Record<string, string>> = {
   Promo: "Promo",
   Other: "Otros",
   "none used": "ninguno usado",
+  "no modular sets": "sin conjuntos modulares",
   "one joins at random at setup": "uno se une al azar al preparar",
   "none shuffled in": "ninguno barajado",
   "house rule: add more": "regla de la casa: añadir más",
@@ -88,6 +96,11 @@ export const RULES_ES: readonly Rule[] = [
     /^Standard encounter set only\. Starts at stage (\S+)\.$/,
     (s) => `Solo el conjunto de Encuentros estándar. Empieza en la etapa ${s}.`,
   ],
+  [/^No Standard set\. Starts at stage (\S+)\.$/, (s) => `Sin conjunto estándar. Empieza en la etapa ${s}.`],
+  [/^No Expert set\. Starts at stage (\S+)\.$/, (s) => `Sin conjunto experto. Empieza en la etapa ${s}.`],
+  [/^(.+) uses no Standard set\.$/, (name) => `${name} no usa ningún conjunto estándar.`],
+  [/^(.+) uses no Expert set\.$/, (name) => `${name} no usa ningún conjunto experto.`],
+  [/^(.+) uses no Standard or Expert set\.$/, (name) => `${name} no usa ningún conjunto estándar ni experto.`],
   [/^Expert set added\. Starts at stage (\S+)\.$/, (s) => `Se añade el conjunto experto. Empieza en la etapa ${s}.`],
   [
     /^Every villain's A and B version in play\. Starts at stage (\S+)\.$/,

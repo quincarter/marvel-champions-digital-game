@@ -22,7 +22,7 @@ import {
   type ModularPickRange,
   type ModularPickerContext,
 } from "./modular-sets.js";
-import { modularPicksAreSetAside } from "./modular-summary.js";
+import { modularPicksAreSetAside, picksNoModularSets } from "./modular-summary.js";
 import type { NemesisModularProblemKind } from "@mc/cards";
 import { isNemesisSetId, nemesisModularProblemAt } from "./nemesis-modular-sets.js";
 import { setModularSetIds, setSetAsideModularSetIds, type SetupDraft } from "./setup-draft.js";
@@ -251,6 +251,7 @@ export function loadModularCombo(
   nemesis: NemesisComboContext = { kind: "off" },
 ): ModularComboLoad {
   const allowMore = context.allowMore === true;
+  const noneByCount = picksNoModularSets(scenario) && !(allowMore && houseModularAllowed(scenario));
   const nemesisReason = (id: string): NemesisComboReason | null =>
     nemesis.kind === "on"
       ? nemesisModularProblemAt(
@@ -302,7 +303,9 @@ export function loadModularCombo(
       continue;
     }
     const option = offered.get(id);
-    if (!option || option.kind === "random" || option.disabledReason !== null) {
+    // A scenario that takes no modular set leaves it out by its count, below, where the house rule's hint belongs.
+    const barred = option?.disabledReason != null && !(noneByCount && option.kind === "set");
+    if (!option || option.kind === "random" || barred) {
       unavailable.push(id);
       continue;
     }

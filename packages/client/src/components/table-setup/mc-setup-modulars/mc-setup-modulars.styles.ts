@@ -65,6 +65,10 @@ export const McSetupModularsStyles = [
       padding: 8px 10px;
       min-height: 58px;
     }
+    /* Room under the label for the chip, which a narrow tile would otherwise draw over it. */
+    .required.tabbed {
+      padding-bottom: 24px;
+    }
     /* "CARDS ▸" at the foot of the villain's set, where a set tile has its own. */
     .required .tab {
       position: absolute;
@@ -80,8 +84,10 @@ export const McSetupModularsStyles = [
       display: flex;
       justify-content: flex-end;
     }
+    /* Wide: at the left, under the tiles it is about, not across an ultrawide's empty row. */
     .grid > .required-cards {
       grid-column: 1 / -1;
+      justify-content: flex-start;
     }
     .required-cards .tab {
       padding: 6px 8px;
