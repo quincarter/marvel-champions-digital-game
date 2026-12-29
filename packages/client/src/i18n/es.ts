@@ -4245,7 +4245,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Muestra «Juega una carta para ponerla aquí» mientras tu zona de juego está vacía. La × junto al texto también lo quita.",
   "settings.cardLabels.title": "Etiquetas en las cartas",
   "settings.cardLabels.detail":
-    "En todas las mesas menos la clásica, escribe el nombre de una carta vinculada en su borde, y tu forma y tus aspectos («Alter ego · Agresividad») en la carta de tu héroe. Si lo desactivas, los contadores, el daño y las capacidades que puedes usar se siguen viendo, una línea sobre una carta vinculada que está aparte de ella la sigue nombrando, y Examinar lo sigue diciendo todo.",
+    "En todas las mesas menos la clásica, escribe en el borde de una carta vinculada su nombre y cómo quitarla, y tu forma y tus aspectos («Alter ego · Agresividad») en la carta de tu héroe. Si lo desactivas, los contadores, el daño y las capacidades que puedes usar se siguen viendo, una línea sobre una carta vinculada que está aparte de ella la sigue nombrando, y Examinar lo sigue diciendo todo.",
   "settings.playAreaOrder.title": "Orden de la zona de juego",
   "settings.playAreaOrder.detail":
     "Cómo se colocan las cartas de tu zona de juego. Como se jugaron mantiene el orden en que entraron en juego. Por tipo agrupa aliados, apoyos, mejoras y luego el resto; por aspecto agrupa las cartas de tu héroe, luego cada aspecto y luego las básicas; por coste y por nombre las ordenan. Todos los órdenes menos Como se jugaron ponen juntas las copias de la misma carta. El botón Ordenar de tu zona de juego también lo cambia. Solo cambia la mesa, nunca la partida.",

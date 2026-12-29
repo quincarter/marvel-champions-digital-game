@@ -2523,6 +2523,9 @@ export class BoardScene extends Phaser.Scene {
 
   /** The × beside the empty play area's text: off until Settings turns it on again. The next frame draws without it. */
   #hidePlayAreaHint(): void {
+    // The × goes: the keys carry on from the hero beside it, not from the first card in hand.
+    const hero = this.#model?.me.instanceId;
+    if (this.#focus?.kind === "playAreaHint" && hero) this.#setFocus({ kind: "card", instanceId: hero });
     const session = appSession();
     session.settings = { ...session.settings, playAreaHint: false };
   }
