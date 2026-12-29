@@ -7,6 +7,8 @@ import { powerSavingOn } from "../../platform/power-saving.js";
 import { guidePrefs } from "../../guide/guide-store.js";
 import { earnedItems, earnedPromoSets, unlocks } from "../../progression/progression.js";
 import { appSession } from "../../session.js";
+import { mediaStoreNow } from "../../shared/stores/media-store-loader.js";
+import { partDownloadOffer } from "../../view/part-download-offer.js";
 import { heroPromoShown } from "../../view/hero-art-choice.js";
 import { pauseSettingRowsOf, type PauseSettingRow } from "../../view/pause-search.js";
 import { guideRowInfoOf } from "../../view/settings-rows.js";
@@ -22,6 +24,7 @@ export function settingRowsOf(): readonly PauseSettingRow[] {
     mixer: followsWindowsMixer(),
     promoShown: heroPromoShown(earnedPromoSets(), settings.promoArtOn),
     earned: earnedItems(),
+    v2ArtOffer: partDownloadOffer(mediaStoreNow(), artLanguageNow(), "v2Art")?.text ?? null,
   });
 }
 

@@ -2,6 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, focusRect, settle, trackPageErrors, waitFor } from "../../helpers.js";
 import { gameFacts, openApp, type Rect } from "../../wave6-helpers-b.js";
+import { tapText } from "../../wave7-deck-builder-helpers.js";
 import { boardUp, startDevGame } from "../../x-men-helpers.js";
 import { teamUpGone } from "../layout-helpers.js";
 import { cardRect, centre, expectOnScreen, hoverShown, keepLayout, laidOut } from "./helpers.js";
@@ -83,7 +84,7 @@ async function play(page: Page, id: string): Promise<void> {
   await tap(page, { x: lies.x + 10, y: lies.y + lies.height / 2 });
   await waitFor(async () => (await activeScenes(page)).includes("InspectOverlay"), "the card's sheet");
   await settle(page);
-  await tap(page, { x: 120, y: 575 });
+  await tapText(page, "InspectOverlay", "Play it");
 }
 
 test("a cost of two cards to exhaust asks for each on the table, and Back out leaves the play unmade", async ({

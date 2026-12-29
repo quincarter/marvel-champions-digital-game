@@ -20,6 +20,7 @@ import {
   type GearPlace,
 } from "../../../../view/card-group.js";
 import { dealtPileParts } from "../../../../view/dealt-pile.js";
+import { deckTilePlaces } from "../../../../view/own-deck-tile.js";
 import { CARD_ASPECT, type Rect } from "../../../../view/layout.js";
 import { payingCards } from "../../../../view/pay-on-table.js";
 import { playGroupFor } from "../../../../view/play-sheet-cards.js";
@@ -87,7 +88,11 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   const lie = smallPlayRects(rect, me, myPiles, ctx.opened?.rect ?? null);
   const { apart } = lie;
   let { allies, rest } = lie;
-  rest = drawOwnDecks(ctx, rest, model, apart);
+  const lay = (first: Rect, under: Rect) => smallPlayLie(first, under, closed, "ally", HEADING);
+  // In the hero's own column a second deck is a tile among the cards; elsewhere it stands beside them (below).
+  const column = apart && model.formCards.length === 0 && model.separateDecks.length > 0 ? lay(rest, rest) : null;
+  const inRow = column && deckTilePlaces(column.places, DECK_HOSTS, model.separateDecks, HEADING);
+  if (!inRow) rest = drawOwnDecks(ctx, rest, model, apart);
   if (apart) allies = rest;
   const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
   const draw = (place: GearPlace<PlayGroup>, heading?: Rect): void => {
@@ -119,9 +124,16 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   };
   if (opened) draw({ group: opened, rect: ctx.opened!.rect });
   if (model.myPlayArea.length === 0) return drawEmpty(ctx, rest);
-  const { places, headings } = smallPlayLie(allies, rest, closed, "ally", HEADING);
-  const sort = model.myPlayArea.length > 1 && places.length > 0 ? sortPlace(places) : null;
-  for (const place of places) draw(place, sort?.group === place.group ? sort.heading : undefined);
+  const laid = inRow ? column! : lay(allies, rest);
+  const { headings } = laid;
+  const places = inRow?.places ?? laid.places;
+  if (inRow) drawDecksInRow(ctx, inRow.tiles, model);
+  // Sort goes by the row as it lies without the decks' tiles, which take of its left end alone.
+  const sort = model.myPlayArea.length > 1 && laid.places.length > 0 ? sortPlace(laid.places) : null;
+  for (const place of places) {
+    const end = sort?.group === place.group ? sort.heading.x + sort.heading.width : null;
+    draw(place, end === null ? undefined : { ...sort!.heading, x: place.rect.x, width: end - place.rect.x });
+  }
   // Held sideways, the row under your hero leaves no height for the groups under it: their headings stay.
   for (const { group, rect: area } of headings) {
     const panels = groups.get(group)!;
@@ -158,6 +170,19 @@ const GROUP_COUNTS = {
   campaign: "board.group.campaign",
   other: "board.group.others",
 } as const;
+
+/** The groups a second deck's tile lies with, the first that has room. */
+const DECK_HOSTS: readonly PlayGroup[] = ["support", "upgrade", "other", "campaign", "ally"];
+
+/** Each second deck in its own tile. */
+function drawDecksInRow(ctx: BoardDrawContext, tiles: readonly Rect[], model: BoardModel): void {
+  model.separateDecks.forEach((deck, index) =>
+    drawSeparateDecks(ctx, tiles[index]!, [deck], model.perspectiveId, surface.paper.hex, {
+      pile: drawBarePile,
+      discardName: t("board.pile.loose.used"),
+    }),
+  );
+}
 
 /**
  * The hero's form cards and second decks at the left of the rest, or over it in a tall place; returns the room they

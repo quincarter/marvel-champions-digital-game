@@ -7,9 +7,11 @@ import { cardNamesReady, loadCardNames } from "./card-names.js";
 import { cardTextReady, resetCardTextForTest } from "./card-text.js";
 import type { PackInfo } from "./deck-builder-model.js";
 import { prepareDocuments, rankDocuments } from "./deck-search.js";
-import { setCoreArtStyle } from "../art/art-source.js";
+import { setCardArtStyle } from "../art/art-source.js";
 import { cardInspectModel, writtenRulesOf } from "./inspect-model.js";
 import { flavorOf, textOf } from "./localized-face.js";
+import { v2WordingsOf } from "./v2-wording.js";
+import { loadSearchTables } from "./search-tables.js";
 import { poolSearchDocuments } from "./pool-documents.js";
 import { matchesClauses, parsePoolQuery } from "./pool-query.js";
 import { searchHelpRows } from "./search-help.js";
@@ -50,7 +52,7 @@ describe("before the Spanish tables are in", () => {
 
 describe("searching with the card language in Spanish (issue #1655)", () => {
   beforeAll(async () => {
-    expect(await loadSpanishSearch("es")).toBe(true);
+    expect(await loadSearchTables("es")).toBe(true);
     await loadCardNames("es");
     expect(cardTextReady("es") && cardNamesReady("es")).toBe(true);
   });
@@ -124,7 +126,11 @@ describe("searching with the card language in Spanish (issue #1655)", () => {
     expect(spanishFaceOf(card, face!, { text: { printed, current }, flavor }).text).toBeNull();
     expect(spanishFaceOf(card, face!, { text: { printed: current, current }, flavor }).text).toBeNull();
     // Marked for Death has errata: MarvelCDB's Spanish translates the printing, so Inspect and search keep English.
-    expect(spanishWordsOf(cardOf("04028")).text).toEqual([]);
+    // Its version 2 style scan has Spanish of its own, which the search reads from its own table.
+    const marked = cardOf("04028");
+    expect(searchFacesOf(marked).map((side) => spanishFaceOf(marked, side).text)).toEqual([null]);
+    expect(spanishWordsOf(marked).text).toEqual([]);
+    expect(v2WordingsOf(marked, "es")).toHaveLength(1);
   });
 
   test("every face's Spanish is the text Inspect shows for it", () => {
@@ -159,7 +165,7 @@ describe("searching with the card language in Spanish (issue #1655)", () => {
 
   test.each(["en", "es"] as const)("the wording a V2-style scan shows in %s is searched too", (lang) => {
     if (lang === "es") useSpanish();
-    setCoreArtStyle("v2");
+    setCardArtStyle("v2");
     try {
       // The English search reads the data's own icon tokens ("[energy]"), so the longest run of words between icons is
       // typed, never the icon's shown word. A quote cannot be typed inside a term either.
@@ -187,7 +193,7 @@ describe("searching with the card language in Spanish (issue #1655)", () => {
       expect(missed).toEqual([]);
       expect(found(lang === "es" ? 'x:"cuando se juegue esta carta"' : 'x:"when played"', lang)).toContain("01007");
     } finally {
-      setCoreArtStyle("original");
+      setCardArtStyle("original");
       useEnglish();
     }
   });

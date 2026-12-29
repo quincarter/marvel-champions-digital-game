@@ -4,7 +4,7 @@
  * only here; the store does the work (`shared/stores/media-download.store.ts`), and the page redraws as its signals change
  * (`settings-watch.ts`).
  */
-import { artLanguageNow } from "../../art/art-source.js";
+import { artLanguageNow, cardArtStyleNow } from "../../art/art-source.js";
 import type { CardLanguage } from "../../art/card-language.js";
 import type {
   SettingsMediaAction,
@@ -46,20 +46,25 @@ import {
   type MediaSettingsPart,
 } from "../../view/media-settings-model.js";
 import { CANCELLED, METERED, type MediaPart } from "../../view/media-download-model.js";
+import { PART_DOWNLOAD_KEYS, partDownloadOffer, pressPartDownload } from "../../view/part-download-offer.js";
 import type { SettingsItemId } from "../../view/settings-sections.js";
 import type { SettingsHost, SettingsItem } from "./settings-items.js";
 
-const NAME: Record<MediaPart | "otherCards", (lang: string) => MessageKey> = {
+const NAME: Record<MediaSettingsPart["part"], (lang: string) => MessageKey> = {
   otherCards: (lang) => `media.parts.cards.${lang}.name` as MessageKey,
+  otherV2Art: (lang) => `media.parts.v2Art.${lang}.name` as MessageKey,
   cards: (lang) => `media.parts.cards.${lang}.name` as MessageKey,
   keepEnglish: () => "media.parts.cards.en.name",
+  v2Art: () => "media.parts.v2Art.name",
   art: () => "media.parts.art.name",
   music: () => "media.parts.music.name",
 };
-const SUB: Record<MediaPart | "otherCards", (lang: string) => MessageKey> = {
+const SUB: Record<MediaSettingsPart["part"], (lang: string) => MessageKey> = {
   otherCards: () => "media.settings.otherSub",
+  otherV2Art: () => "media.settings.otherSub",
   cards: (lang) => `media.parts.cards.${lang}.sub` as MessageKey,
   keepEnglish: () => "media.parts.keepEnglish.sub",
+  v2Art: () => "media.parts.v2Art.sub",
   art: () => "media.parts.art.sub",
   music: () => "media.parts.music.sub",
 };
@@ -106,13 +111,12 @@ export function mediaRow(
   const summary = store.summary.get();
   const planned = running ? new Set(store.plan.get().map((p) => p.name)) : new Set<string>();
   // What the build carries is not listed: its cards (and every other language's, which it does not offer), art and music.
-  const parts = mediaSettingsParts(
-    store.packs,
-    lang,
-    store.installedNames.get(),
-    planned,
-    store.presentNames.get(),
-  ).filter((part) => (part.part === "music" ? !musicBundled() : part.part === "art" ? !artBundled() : !mediaBundled()));
+  const parts = mediaSettingsParts(store.packs, lang, store.installedNames.get(), planned, store.presentNames.get())
+    .filter((part) => (part.part === "music" ? !musicBundled() : part.part === "art" ? !artBundled() : !mediaBundled()))
+    // The version 2 style pictures are offered with their style; with the official style only what is here is listed.
+    .filter(
+      (part) => part.part !== "v2Art" || part.state !== "missing" || part.downloading || cardArtStyleNow() === "v2",
+    );
 
   // On mobile data (Android) a download asks first, as the parts screen does: Download now, or wait for Wi-Fi.
   const metered = state?.metered === true;
@@ -132,9 +136,10 @@ export function mediaRow(
           busy,
         );
     const remove = removeAction(part, busy);
-    const id = part.part === "otherCards" ? `other-${part.language}` : part.part;
-    if (download && part.part !== "otherCards") {
-      const wanted = part.part;
+    const id = part.language ? `${part.part === "otherV2Art" ? "other-v2" : "other"}-${part.language}` : part.part;
+    // Another language's pictures can only be removed.
+    const wanted = part.part === "otherCards" || part.part === "otherV2Art" ? null : part.part;
+    if (download && wanted) {
       // Download on mobile data is the player's choice to use it; on Wi-Fi it stays Wi-Fi only, so a resume on mobile data waits.
       press[`media:${id}:download`] = () => {
         startPartsDownload(store, lang, new Set([wanted]), false);
@@ -154,7 +159,7 @@ export function mediaRow(
           .remove(part.installedPacks)
           .then((removed) => {
             // Only a removal that went through is the player's record: a failed one leaves the part kept current.
-            if (removed && part.part !== "otherCards") markPartChoice(part.part, false);
+            if (removed && wanted) markPartChoice(wanted, false);
             return refetchCardsAfterRemoval(store, lang, missingBefore);
           })
           .catch(() => {})
@@ -169,8 +174,7 @@ export function mediaRow(
       state: part.state,
       downloading: part.downloading,
       download,
-      waitWifi:
-        download && metered && part.part !== "otherCards" ? { ...download, label: t("media.parts.waitWifi") } : null,
+      waitWifi: download && metered && wanted ? { ...download, label: t("media.parts.waitWifi") } : null,
       remove,
     };
   });
@@ -346,6 +350,29 @@ export function mediaRow(
     detail: media.detail,
     row: { kind: "media", media },
     press,
+  });
+}
+
+/**
+ * Adds the version 2 style pictures' download under the Card art style row, for a player in the installed app who turned
+ * that style on and does not have them yet (the user, 2026-12-29). Call it only while the style is on.
+ */
+export function offerV2Art(
+  items: Map<SettingsItemId, SettingsItem>,
+  store: MediaDownloadStore | null = mediaStoreNow(),
+): void {
+  const item = items.get("core-art");
+  const lang = artLanguageNow();
+  const offer = partDownloadOffer(store, lang, "v2Art");
+  if (item?.row.kind !== "choice" || offer === null) return;
+  const press = (key: string): [string, () => void] => [
+    `core-art:${key}`,
+    () => void pressPartDownload(store, lang, "v2Art", key),
+  ];
+  items.set("core-art", {
+    ...item,
+    row: { ...item.row, offer },
+    press: { ...item.press, ...Object.fromEntries([press(PART_DOWNLOAD_KEYS.now), press(PART_DOWNLOAD_KEYS.wifi)]) },
   });
 }
 

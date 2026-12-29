@@ -1214,7 +1214,8 @@ function drawCardShapedPanel(
   const printedFor = (reserved: number, foot: number | undefined) =>
     scan && hasStats
       ? printedStatsOn(ctx, scan, scannedCard(scan), panel, {
-          top: marksBottom,
+          // The status marks lie to the right of the printed column, never over it.
+          top: inner.y,
           bottom: foot ?? inner.y + inner.height - reserved,
         })
       : null;

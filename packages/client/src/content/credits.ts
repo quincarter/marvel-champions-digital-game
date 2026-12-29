@@ -151,10 +151,11 @@ export const CREDITS: readonly CreditEntry[] = [
   {
     id: "card-scans-core-v2",
     group: "card-art",
-    title: "Core Set version 2 style card scans",
-    shownIn: "Every Core Set card with Settings ▸ Cards ▸ Core Set art on Version 2 style, in English and Spanish",
+    title: "Version 2 style card scans",
+    shownIn:
+      "Every card of the Core Set and waves 1 to 5 with Settings ▸ Cards ▸ Card art style on Version 2 style, in English and Spanish",
     credit:
-      "The English and Spanish Core Set scans redrawn in the style of the new Core Set (version 2), made by bluefireF5ran (github.com/bluefireF5ran).",
+      "The English and Spanish scans of the Core Set and waves 1 to 5 redrawn in the style of the new Core Set (version 2), made by bluefireF5ran (github.com/bluefireF5ran).",
     notice: FFG_MARVEL,
     url: "https://github.com/bluefireF5ran",
   },

@@ -18,6 +18,18 @@ export function resourcePipLabel(model: InspectModel): string {
   return t("inspect.pays", { list: list.join(", ") });
 }
 
+/** Whether two wordings read the same: letter case, line breaks and the shape of the quote marks aside. */
+function sameWords(a: string, b: string): boolean {
+  const plain = (text: string): string =>
+    text
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[\u201c\u201d]/g, '"')
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+  return plain(a) === plain(b);
+}
+
 export interface CardFaceOptions {
   /** The scan to draw, once the scene has it; null says "no scan" (or "facedown") in its place. */
   readonly picture: PictureSource | null;
@@ -57,11 +69,14 @@ export function cardFaceOf(model: InspectModel, options: CardFaceOptions): Inspe
           },
     stats: model.stats.length > 0 ? statLineOf(model.stats) : null,
     houseRule: model.balancedNote ?? null,
-    // A Core Set V2-style scan's wording (issue #1539), with the text the game plays under it.
+    // A V2-style scan's wording (issue #1539), with the text the game plays under it where the two read differently.
     rulesText: model.scanText ?? model.rulesText,
     printed:
       model.scanText !== undefined
-        ? { label: t("inspect.originalText"), text: model.rulesText }
+        ? // The superseded printing is on neither the scan nor the table, so a V2 scan never shows it.
+          sameWords(model.scanText, model.rulesText)
+          ? null
+          : { label: t("inspect.originalText"), text: model.rulesText }
         : model.printedText
           ? { label: t("inspect.printedText"), text: model.printedText }
           : null,

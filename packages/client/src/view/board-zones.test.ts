@@ -12,6 +12,7 @@ import {
   type ZoneMembers,
   type ZoneStop,
 } from "./board-zones.js";
+import { splitCaptives } from "./loose-captives.js";
 
 const id = (value: string): InstanceId => value as InstanceId;
 const card = (value: string): FocusTarget => ({ kind: "card", instanceId: id(value) });
@@ -182,6 +183,13 @@ describe("tableCardsOf", () => {
     );
     expect(table.threat).toEqual(["main", "focused", "side", "pod"].map(id));
     expect(table.team).toEqual([id("mate")]);
+  });
+
+  it("lists a captive ally with the schemes he lies by, once the loose-cards table has split him off", () => {
+    const captive = { ...host("odin", ["blade"]), heldBy: { kind: "captive", hostId: id("main") } };
+    const table = tableCardsOf(splitCaptives({ ...model, minions: [captive, ...model.minions] } as BoardModel));
+    expect(table.threat).toEqual(["main", "focused", "side", "odin", "blade", "pod"].map(id));
+    expect(table.villain).toEqual(expect.arrayContaining([id("goon"), id("odin"), id("blade")]));
   });
 });
 

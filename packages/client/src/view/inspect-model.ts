@@ -59,7 +59,7 @@ import {
 } from "@mc/engine";
 import { artFor, artLanguageNow, type ArtSource, type CardFace } from "../art/art-source.js";
 import { balancedTextOf } from "../art/balanced-art.js";
-import { coreV2TextOf } from "../art/core-v2-text.js";
+import { v2TextOf } from "../art/v2-text.js";
 import { abilityActionsFor } from "./highlights.js";
 import { qualifiedHeroName } from "./hero-names.js";
 import { abilityLabelOf } from "./ability-label.js";
@@ -270,7 +270,7 @@ export interface InspectModel {
    */
   readonly printedText: string | null;
   /**
-   * The wording printed on a Core Set V2-style scan on screen, where it differs from the text the game plays (issue
+   * The wording printed on a V2-style scan on screen, where it differs from the text the game plays (issue
    * #1539), ready to show. Only the Inspect card face shows it, with `rulesText` under it as the text the game plays;
    * every other panel keeps showing `rulesText`, which is what the engine follows.
    */
@@ -484,8 +484,8 @@ export function inspectModel(
       liveResourceNote(state, instanceId, card, deps) ??
       resourceAbilityNote(state, instanceId, deps, payment) ??
       notForNote(state, instanceId, deps),
-    // A Balanced scan on screen (issue #609): its own written text, and no errata diff against the printed card. A Core
-    // Set V2-style scan with new wording (issue #1539): its wording, and the original text the game plays beside it.
+    // A Balanced scan on screen (issue #609): its own written text, and no errata diff against the printed card. A
+    // V2-style scan with new wording (issue #1539): its wording, and the original text the game plays beside it.
     ...editedText(card, face, errataDiff(card, face)),
     flavor: flavorOf(card, face),
     resourceIcons: resourceIconList(printedResources(card, face.kind === "flipSide")),
@@ -876,7 +876,7 @@ function deckTopPlaysOf(
 
 /**
  * A face's rules text and the text shown under it: a Balanced scan's own text (issue #609), else the card's current
- * text with `errata` (its superseded printed wording) under it, plus a Core Set V2-style scan's own wording (issue
+ * text with `errata` (its superseded printed wording) under it, plus a V2-style scan's own wording (issue
  * #1539) for the Inspect card face.
  */
 function editedText(
@@ -888,17 +888,19 @@ function editedText(
   const balanced = balancedTextOf(art);
   if (balanced !== null)
     return { rulesText: cardTextDisplay(balanced), printedText: null, balancedNote: t("campaign.balancedTag") };
-  const v2 = coreV2TextOf(art);
+  // The wording of the scan in the card language; until that is in, the sheet has the official text alone.
+  const lang = artLanguageNow();
+  const v2 = v2TextOf(art, lang);
   return {
     rulesText: cardTextDisplay(textOf(card, face).current),
     printedText: errata,
-    ...(v2 === null ? {} : { scanText: cardTextDisplay(v2) }),
+    ...(v2 === null ? {} : { scanText: lang === "es" ? cardTextDisplayEs(v2) : cardTextDisplay(v2) }),
   };
 }
 
 /**
  * The rules text a list prints beside a card's picture (the deck builder's List view, Deck check's captions): the words
- * on the scan being shown, so a Core Set V2-style scan (issues #1539, #1655) never sits beside the original wording.
+ * on the scan being shown, so a V2-style scan (issues #1539, #1655) never sits beside the original wording.
  */
 export const writtenRulesOf = (sheet: Pick<InspectModel, "rulesText" | "scanText">): string =>
   sheet.scanText ?? sheet.rulesText ?? "";
@@ -1087,19 +1089,16 @@ function printedInspectModel(card: AnyCard | undefined, face: CardFace): Inspect
  */
 function localizedSheet(base: InspectModel, card: AnyCard, face: CardFace): InspectModel {
   const lang = artLanguageNow();
-  // A Core Set V2-style scan's wording comes from its own table (issue #1539), in Spanish wherever the scan was read.
-  const scan = base.scanText === undefined || lang !== "es" ? null : coreV2TextOf(artFor(card, face), lang);
-  const sheet = scan === null ? base : { ...base, scanText: cardTextDisplayEs(scan) };
   const shown = localizedFaceTextOf(card, face, lang);
-  if (!shown) return sheet;
+  if (!shown) return base;
   const { named, flavor } = shown;
   const english = printedFaceNameOf(card, face);
   // A Balanced scan keeps its own written text.
   const text = balancedTextOf(artFor(card, face)) === null ? shown.text : null;
   return {
-    ...sheet,
+    ...base,
     name:
-      named.n !== undefined && sheet.name.startsWith(english) ? named.n + sheet.name.slice(english.length) : sheet.name,
+      named.n !== undefined && base.name.startsWith(english) ? named.n + base.name.slice(english.length) : base.name,
     ...(text === null ? {} : { rulesText: lang === "es" ? cardTextDisplayEs(text) : text, printedText: null }),
     ...(flavor === null ? {} : { flavor }),
   };
