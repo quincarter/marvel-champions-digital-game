@@ -233,8 +233,6 @@ export type ActivationBeat =
       readonly provisional?: true;
       /** The threat is still on its way to the scheme: every beat until it lands (a choice, say) is the scheme's. */
       readonly placing?: true;
-      /** The engine has initiated the scheme (`triggerEvent` `enemyScheme`): an attack after this is another one. */
-      readonly announced?: true;
       /** What really went onto the scheme, after anything prevented: absent when none did. */
       readonly placed?: number;
       /** As the attack's. */
@@ -951,14 +949,7 @@ export function appendWalkthrough(
       // where it begins and says whom it is against.
       case "triggerEvent": {
         const initiated = event.event;
-        if (event.phase !== "initiated") break;
-        if (initiated.kind === "enemyScheme") {
-          if (activation?.kind === "scheme" && ongoing(initiated.enemyInstanceId)) {
-            activation = { ...activation, announced: true };
-          }
-          break;
-        }
-        if (initiated.kind !== "enemyAttack" || initiated.againstEnemy) break;
+        if (event.phase !== "initiated" || initiated.kind !== "enemyAttack" || initiated.againstEnemy) break;
         const { enemyInstanceId, attackedPlayerId } = initiated;
         // The attack `enemyActivated` opened just now.
         if (
@@ -970,8 +961,9 @@ export function appendWalkthrough(
           activation = { ...activation, announced: true };
           break;
         }
-        // A scheme that became an attack before it began: the same activation, against whom the attack says.
-        if (activation?.kind === "scheme" && ongoing(enemyInstanceId) && !activation.announced) {
+        // A scheme that became an attack before it resolved (an interrupt may cancel it only after the attack): the same
+        // activation, against whom the attack says.
+        if (activation?.kind === "scheme" && ongoing(enemyInstanceId)) {
           const { enemyName, enemyFacedownAs, boosts } = activation;
           activation = {
             kind: "attack",
