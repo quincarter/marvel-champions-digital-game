@@ -12,6 +12,7 @@ import {
 import { rectsOverlap, type Rect } from "../view/layout.js";
 import { pressPlaces } from "../view/own-cards.js";
 import { ownTiles } from "../view/own-tiles.js";
+import { holdTableDensity } from "../view/table-density.js";
 import { boardLayout } from "./board-layout.js";
 import { chooseTableLayout } from "./index.js";
 
@@ -24,6 +25,12 @@ const SCREENS = [
   // Low windows, which take the arrangement of a phone held sideways with more room.
   [1024, 560],
   [1280, 540],
+  // Wide tables, which take it too at the Tablet density.
+  [1024, 768],
+  [1180, 820],
+  [1280, 720],
+  [1440, 900],
+  [1920, 1080],
 ] as const;
 const KINDS = ["ally", "support", "upgrade", "campaign"] as const;
 type Kind = (typeof KINDS)[number];
@@ -74,6 +81,7 @@ const seen = ({ places }: SmallPlayLie<Kind>, group: Kind, count: number): numbe
  */
 export function sweepOwnTiles(table: string, lessThanBefore: Readonly<Record<string, number>>): void {
   it.each(SCREENS)("%ix%i", async (width, height) => {
+    holdTableDensity("tablet");
     await chooseTableLayout(table);
     const wrong = new Set<string>();
     const less = new Map<string, number>();
