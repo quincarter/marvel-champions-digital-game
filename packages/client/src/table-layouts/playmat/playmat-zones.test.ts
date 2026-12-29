@@ -198,9 +198,39 @@ describe("the mats", () => {
     }
   });
 
+  const OPENED = [
+    ...SCREENS,
+    ["phone", 412, 924],
+    ["small phone", 375, 667],
+    ["phone sideways", 667, 375],
+    ["short window", 960, 540],
+    ["narrow short window", 720, 540],
+    ["low window", 1180, 560],
+  ] as const;
+  it.each(OPENED)("hold their own side's opened group and never cover each other: %s", async (_name, width, height) => {
+    await chooseTableLayout("playmat");
+    const inside = (row: Rect, mat: Rect): boolean =>
+      row.x >= mat.x - 1 &&
+      row.y >= mat.y - 1 &&
+      row.x + row.width <= mat.x + mat.width + 1 &&
+      row.y + row.height <= mat.y + mat.height + 1;
+    for (const playerCount of [1, 4])
+      for (const group of ["ally", "upgrade", "support", "enemies", "attached"] as const) {
+        const layout = boardLayout(screen(width, height), { playerCount, openGroup: { group, sideways: false } });
+        // Large tables fan a group out in its own place; the rest give it a row.
+        expect(layout.opened === undefined, `${group}, ${playerCount} heroes`).toBe(width >= 1024 && height >= 720);
+        if (!layout.opened) continue;
+        const { villain, hero, lent } = matRects(layout);
+        expect(rectsOverlap(villain!, hero!), group).toBe(false);
+        const own = group === "ally" || group === "upgrade" || group === "support";
+        // The villain's cards on your side of the table bring a piece of his mat with them.
+        expect(inside(layout.opened.rect, own ? hero! : (lent ?? villain!)), `${group} on its mat`).toBe(true);
+      }
+  });
+
   it("are gone while the open log covers an upright tablet", async () => {
     await chooseTableLayout("playmat");
     const layout = boardLayout(screen(820, 1180), { playerCount: 1, activeTab: "log" });
-    expect(matRects(layout)).toEqual({ villain: null, hero: null });
+    expect(matRects(layout)).toEqual({ villain: null, hero: null, lent: null });
   });
 });

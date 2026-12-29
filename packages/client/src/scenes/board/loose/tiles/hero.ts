@@ -8,16 +8,14 @@ import { appSession } from "../../../../session.js";
 import { ink, surface, typeRole } from "../../../../tokens.js";
 import { textStyle } from "../../../../ui/theme.js";
 import { fitWrapped } from "../../../../ui/widgets.js";
+import { ownDecksPlace } from "../../../../view/own-decks.js";
 import type { BoardModel, CharacterPanel } from "../../../../view/board-model.js";
-import { smallPlayLie, smallPlayRects, smallTableLie } from "../../../../view/card-group.js";
+import { headingBeside, PLAY_READ, smallPlayLie, smallPlayRects, smallTableLie } from "../../../../view/card-group.js";
 import { dealtPileParts } from "../../../../view/dealt-pile.js";
 import { CARD_ASPECT, type Rect } from "../../../../view/layout.js";
-import { lerp } from "../../../../view/motion-math.js";
 import { payingCards } from "../../../../view/pay-on-table.js";
 import { playGroupFor } from "../../../../view/play-sheet-cards.js";
 import { PLAY_GROUPS, type PlayGroup } from "../../../../view/play-sheet.js";
-import { ringDiameterFor } from "../../../../view/team-up-layout.js";
-import { TILE_GAP } from "../../../../view/tile-rows.js";
 import type { BoardDrawContext } from "../../context.js";
 import { ownArt } from "../../card-lift.js";
 import { drawDealtPile } from "../../dealt-pile.js";
@@ -32,8 +30,6 @@ import { drawPictureTile } from "./picture-tile.js";
 
 /** The first player token lies over the hero's top right corner, clear of the numbers at the left. */
 const TOKEN = 30;
-const LEAST_RING = 26;
-const RING_CLEAR = { top: 24, foot: 42 } as const;
 
 export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
   const { me } = model;
@@ -45,36 +41,20 @@ export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: Board
   const dealt = model.myDealt.length > 0 ? (dealtPileParts(rect, "card")?.rect ?? null) : null;
   const rings = ctx.teamUpRings;
   const worn = rings?.byPlayer.get(seat) ?? [];
-  // Between the numbers along the top and the name plate.
-  const diameter = Math.min(
-    ringDiameterFor(true),
-    rect.height - RING_CLEAR.top - RING_CLEAR.foot,
-    (rect.width - 10) / Math.max(1, worn.length) - 3,
-  );
-  // On a tile too low for a ring, words stand for it.
-  const badges = diameter >= LEAST_RING ? worn : [];
-  const spots = badges.map((_badge, index): Rect => ({
-    x: rect.x + 5 + index * (diameter + 3),
-    y: rect.y + rect.height - RING_CLEAR.foot - diameter,
-    width: diameter,
-    height: diameter,
-  }));
-  drawPictureTile(ctx, rect, panel, {
+  const spots = drawPictureTile(ctx, rect, panel, {
     hero: true,
-    keep: [...(model.firstPlayerId === seat ? [token] : []), ...(dealt ? [dealt] : []), ...spots],
-    notes: [
-      ...(rings?.waiting.has(seat) ? [t("teamUp.needsHeroShort")] : []),
-      ...(badges.length < worn.length ? [t("controls.shortcut.teamUp")] : []),
-      me.subtitle,
-    ],
+    keep: [...(model.firstPlayerId === seat ? [token] : []), ...(dealt ? [dealt] : [])],
+    notes: rings?.waiting.has(seat) ? [t("teamUp.needsHeroShort")] : [],
+    form: me.subtitle,
+    ...(worn.length > 0 ? { rings: { count: worn.length, words: t("controls.shortcut.teamUp") } } : {}),
   });
   ctx.frame.tokenSpots.set(me.instanceId, token);
   // After the tile, so the pile and the ring take their own press. They lie on the hero, and go where it goes.
   const over = ctx.scene.children.list.length;
   drawDealtPile(ctx, rect, "card", seat, model.myDealt);
-  const radius = diameter / 2;
   for (const [index, at] of (rings ? spots : []).entries()) {
-    const badge = badges[index]!;
+    const badge = worn[index]!;
+    const radius = at.width / 2;
     const slot = { key: `${badge.key}@${me.instanceId}`, cx: at.x + radius, cy: at.y + radius, radius };
     drawTeamUpRing(ctx.scene, slot, badge, rings!);
   }
@@ -82,7 +62,7 @@ export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: Board
 }
 
 /**
- * The player's cards as groups under their headings, which open the sheet of every card: the allies first, then
+ * The player's cards as groups under their headings, which fan them out: the allies first, then
  * upgrades and supports, each closed where it lies; the one that is out fans in the table's opened row.
  */
 export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
@@ -99,7 +79,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   const lie = smallPlayRects(rect, me, myPiles, ctx.opened?.rect ?? null);
   const { apart } = lie;
   let { allies, rest } = lie;
-  rest = drawOwnDecks(ctx, rest, model, apart, GROUPS_LEAST_WIDTH);
+  rest = drawOwnDecks(ctx, rest, model, apart);
   if (apart) allies = rest;
   const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
   const draw = (group: PlayGroup, area: Rect): void => {
@@ -116,10 +96,11 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
         readable: PLAY_READ,
         broad: true,
         inSight: true,
+        tilesFan: !numbered,
         heading: {
           words: tPlural(GROUP_COUNTS[group], panels.length),
           ready: readyCount(panels),
-          beside: group !== opened && area.height < HEADING + LEAST_CARD,
+          beside: group !== opened && headingBeside(area),
         },
         sheet: () => ctx.openPlaySheet?.(group),
         lie: (at, front) =>
@@ -159,20 +140,17 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
 
 /** Sort, at the end of the first group's heading line, where there is the width for it after the words. */
 function drawSort(ctx: BoardDrawContext, first: Rect): void {
-  if (first.width < SORT_FROM || first.height < HEADING + LEAST_CARD) return;
+  if (first.width < SORT_FROM || headingBeside(first)) return;
   const chip: Rect = { x: first.x + first.width - SORT_WIDTH, y: first.y, width: SORT_WIDTH, height: HEADING - 2 };
   // Its press area reaches over the gap above, for a thumb.
   const top = { ...chip, y: chip.y - 10, height: chip.height };
   drawPlayAreaSort(ctx, top, { ...chip, y: chip.y + chip.height }, chip, t("board.hand.sortShort"), null);
 }
 
-const PLAY_READ = 76;
 /** Narrower than this, a heading with no cards under it says its count alone. */
 const HEADING_NARROW = 70;
-const GROUPS_LEAST_WIDTH = 113;
 const SORT_WIDTH = 44;
 const SORT_FROM = 130;
-const LEAST_CARD = 40;
 const GROUP_COUNTS = {
   ally: "board.group.allies",
   support: "board.group.supports",
@@ -185,39 +163,28 @@ const GROUP_COUNTS = {
  * The hero's form cards and second decks at the left of the rest, or over it in a tall place; returns the room they
  * leave.
  */
-function drawOwnDecks(ctx: BoardDrawContext, whole: Rect, model: BoardModel, apart: boolean, groups: number): Rect {
+function drawOwnDecks(ctx: BoardDrawContext, whole: Rect, model: BoardModel, apart: boolean): Rect {
   const forms = model.formCards;
   const decks = model.separateDecks;
-  const parts = forms.length + (decks.length > 0 ? 1 : 0);
-  if (parts === 0) return whole;
-  const over = apart && whole.height > 130 && whole.height > whole.width * 0.7;
-  const rest = over ? { ...whole, height: Math.min(130, Math.round(whole.height * 0.48)) } : whole;
-  const card = (rest.height - 28) / 1.4;
-  const each = Math.min(
-    // All of a place too narrow for the cards beside them too.
-    (rest.width * (apart && rest.width * 0.45 < groups ? 1 : 0.55)) / parts,
-    Math.max(56, decks.some((deck) => deck.hasDiscard) ? card * 2 + 6 : card * 1.4),
-  );
-  const width = Math.round(lerp(each * parts + TILE_GAP * (parts - 1), rest.width, ctx.formFan.t));
-  const column = (width - TILE_GAP * (parts - 1)) / parts;
-  const at = (index: number): Rect => ({ ...rest, x: rest.x + index * (column + TILE_GAP), width: column });
-  forms.forEach((group, index) => drawFormCards(ctx, at(index), group, surface.paper.hex));
+  const own = {
+    forms: forms.length,
+    decks: decks.length,
+    discards: decks.some((deck) => deck.hasDiscard),
+    allies: model.myPlayArea.filter((panel) => playGroupFor(panel) === "ally").length,
+  };
+  const { parts, rest } = ownDecksPlace(whole, apart, own, ctx.formFan.t);
+  forms.forEach((group, index) => drawFormCards(ctx, parts[index]!, group, surface.paper.hex));
   if (decks.length > 0)
-    drawSeparateDecks(ctx, at(forms.length), decks, model.perspectiveId, surface.paper.hex, {
+    drawSeparateDecks(ctx, parts.at(-1)!, decks, model.perspectiveId, surface.paper.hex, {
       pile: drawBarePile,
       discardName: t("board.pile.loose.used"),
     });
-  if (over) {
-    const y = rest.y + rest.height + TILE_GAP;
-    return { ...whole, y, height: whole.y + whole.height - y };
-  }
-  const x = rest.x + width + TILE_GAP;
-  return { ...rest, x, width: Math.max(0, rest.x + rest.width - x) };
+  return rest;
 }
 
 function drawEmpty(ctx: BoardDrawContext, room: Rect): void {
   const theirs = appSession().store.state.peekSeat !== null;
-  if (theirs || room.width < 80) return;
+  if (theirs || room.width < 80 || room.height < typeRole.body.size) return;
   const hint = ctx.scene.add
     .text(room.x + room.width / 2, room.y + room.height / 2, t("board.playArea.empty"), {
       ...textStyle(typeRole.body, surface.paper.hex, ink.meta),

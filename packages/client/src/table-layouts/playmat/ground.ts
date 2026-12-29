@@ -25,7 +25,8 @@ export function drawMats(scene: Phaser.Scene, layout: BoardLayout, area: Rect, c
   // Read only when asked for: it starts the picture's load.
   const own = !options.match && options.heroMat === "own" ? currentOwnPicture() : null;
   const choice = { options, who: extras(), own };
-  if (mats.villain)
-    drawMat(scene, mats.villain, area, "villain", chosenMat("villain", cast?.villain ?? null, choice), still);
+  const theirs = chosenMat("villain", cast?.villain ?? null, choice);
+  if (mats.villain) drawMat(scene, mats.villain, area, "villain", theirs, still);
   if (mats.hero) drawMat(scene, mats.hero, area, "hero", chosenMat("hero", cast?.hero ?? null, choice), still);
+  if (mats.lent) drawMat(scene, mats.lent, area, "lent", theirs, still);
 }

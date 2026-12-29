@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, focusRect, isSceneUp, pressKey, settle, trackPageErrors, waitFor } from "../helpers.js";
+import { activeScenes, focusRect, pressKey, settle, trackPageErrors, waitFor } from "../helpers.js";
 import { gameFacts, openApp } from "../wave6-helpers-b.js";
-import { centre, expectOnScreen, facts, finger, stops } from "./shared.js";
+import { centre, expectOnScreen, facts, fannedOut, finger, stops } from "./shared.js";
 
 /**
  * A crowded game on a phone (#659): the groups lie closed, a finger thumbs through one, the one that is out fans in a
@@ -108,12 +108,13 @@ export function phoneCardGroups(keepLayout: (page: Page) => Promise<void>): void
       await out(page, false);
       await settle(page);
 
-      // A heading is the list of everything you have out.
+      // A heading does the same as its cards: the group fans out, and folds again.
       await tap(await at("playGroup:upgrade"));
-      await waitFor(async () => ((await isSceneUp(page, SHEET)) ? true : null), "the sheet");
+      await fannedOut(page, "upgrade");
       await settle(page);
-      await pressKey(page, "Escape");
-      await waitFor(async () => ((await isSceneUp(page, SHEET)) ? null : true), "the sheet closed");
+      await tap(await at("playGroup:upgrade"));
+      await fannedOut(page, null);
+      for (const scene of ["InspectOverlay", SHEET]) expect(await activeScenes(page)).not.toContain(scene);
 
       expect((await facts(page)).game, "looking about makes no move").toEqual(game);
       expect(errors).toEqual([]);
