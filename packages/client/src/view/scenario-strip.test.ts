@@ -9,7 +9,7 @@ import {
   STRIP_ENTRY_MIN_WIDTH,
   STRIP_PILE_FLOOR,
   placeStrip,
-  stripKeeps,
+  placeWideStrip,
   stripLayout,
   type StripEntry,
   type StripKind,
@@ -107,6 +107,7 @@ describe("the scenario strip", () => {
   });
 
   it("lets a mission's cards grow into the room beside the schemes of an ultrawide table, but not piles alone", () => {
+    const alone = entries("scheme");
     const mission = entries("scheme", "character");
     const crowd = entries("scheme", "character", "character", "character");
     const piles = entries("pile", "pile");
@@ -119,50 +120,62 @@ describe("the scenario strip", () => {
     ];
     for (const zone of zones) {
       // With many lines under it, the main scheme is smaller than the room beside it.
-      for (const [sides, lines] of [0, 1, 2, 4, 5].flatMap((count) => [[count, 21] as const, [count, 60] as const])) {
-        const input = { mains: 1, sides, linesHeight: () => lines, standardHeight: zone.height, wide: true };
-        const used = looseSchemesExtent(zone, input);
+      for (const [sides, lines] of [0, 1, 2, 4, 5, 6].flatMap((count) => [
+        [count, 21] as const,
+        [count, 60] as const,
+      ])) {
+        const input = { mains: 1, sides, linesHeight: () => lines, standardHeight: zone.height };
         const placed = (there: StripEntry[], wide: boolean) => {
-          const place = placeStrip(zone, used, there, new Set([1]), 1, "right", wide);
+          const used = (packs: boolean) => looseSchemesExtent(zone, { ...input, wide: packs });
+          const place = wide
+            ? placeWideStrip(zone, used, there, new Set([1]), 1, "right")
+            : { ...placeStrip(zone, used(false), there, new Set([1]), 1), packs: false };
           return { place, slots: stripLayout(place.strip, there, new Set([1]), place.tallest).slots };
         };
-        for (const there of [mission, crowd]) {
+        for (const there of [alone, mission, crowd]) {
           const [usual, wide] = [placed(there, false), placed(there, true)];
-          expect(stripKeeps(wide.place, usual.place, there, new Set([1]))).toBe(true);
+          if (!usual.place.folded) expect(wide.place.folded).toBe(false);
           if (wide.place.folded) continue;
-          const { rows } = looseSchemeLayout(wide.place.schemes, { ...input, besideStrip: wide.place.beside });
+          const { packs, beside, schemes } = wide.place;
+          const { rows } = looseSchemeLayout(schemes, { ...input, wide: packs, besideStrip: beside });
           const main = rows[0]!.card;
           wide.slots.forEach((slot, at) => {
             expect(inside(wide.place.strip, slot)).toBe(true);
             for (const { rect } of rows) expect(overlaps(slot, rect)).toBe(false);
+            if (usual.place.folded) return;
             const was = usual.slots[at]!;
-            if (slot.height <= was.height) return;
+            expect(slot.height).toBeGreaterThanOrEqual(was.height);
+            expect(slot.width).toBeGreaterThanOrEqual(was.width);
+            if (slot.height === was.height && slot.width === was.width) return;
             expect(slot.height).toBeLessThanOrEqual(main.height);
             expect(slot.width).toBeLessThanOrEqual(main.width);
             // A scheme lies on its side, however narrow the strip.
             if (there[at]!.kind === "scheme") expect(slot.width).toBeGreaterThan(slot.height * 1.15);
           });
         }
-        expect(placed(piles, true).slots).toEqual(placed(piles, false).slots);
+        for (const slot of placed(piles, true).slots) expect(slot.height).toBeLessThanOrEqual(112);
       }
     }
-    const alone = looseSchemesExtent(zones[3]!, { mains: 1, sides: 0, linesHeight: () => 0, wide: true });
+    const main = looseSchemesExtent(zones[3]!, { mains: 1, sides: 0, linesHeight: () => 0, wide: true });
     const [usual, wide] = [false, true].map((grows) => {
-      const place = placeStrip(zones[3]!, alone, mission, new Set([1]), 1, "right", grows);
+      const place = placeStrip(zones[3]!, main, mission, new Set([1]), 1, "right", grows);
       return stripLayout(place.strip, mission, new Set([1]), place.tallest).slots[0]!.width;
     });
     expect(wide!).toBeGreaterThan(usual! * 2);
   });
 
-  it("says when larger side schemes would cost the strip its size", () => {
-    const zone: Rect = { x: 40, y: 67, width: 1091, height: 382 };
+  it("packs the side schemes in larger cards only where that costs the strip nothing", () => {
+    const ultrawide: Rect = { x: 40, y: 67, width: 1091, height: 382 };
     const crowd = entries("scheme", "character", "character", "character");
-    const placed = (wide: boolean) => {
-      const input = { mains: 1, sides: 4, linesHeight: () => 21, standardHeight: zone.height, wide };
-      return placeStrip(zone, looseSchemesExtent(zone, input), crowd, new Set([1]), 1, "right", wide);
+    const packs = (there: StripEntry[], zone = ultrawide, sides = 4): boolean => {
+      const input = { mains: 1, sides, linesHeight: () => 21, standardHeight: zone.height };
+      const used = (wide: boolean) => looseSchemesExtent(zone, { ...input, wide });
+      return placeWideStrip(zone, used, there, new Set([1]), 1, "right").packs;
     };
-    expect(stripKeeps(placed(true), placed(false), crowd, new Set([1]))).toBe(false);
-    expect(stripKeeps(placed(false), placed(false), crowd, new Set([1]))).toBe(true);
+    expect(packs(crowd)).toBe(false);
+    expect(packs(entries("pile", "pile"))).toBe(true);
+    // The same narrow column for the mission either way.
+    expect(packs(entries("scheme"), { ...ultrawide, width: 933, height: 301 }, 5)).toBe(true);
   });
 
   it("draws no pile too narrow for its words", () => {
