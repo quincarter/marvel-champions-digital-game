@@ -46,8 +46,8 @@ const SIDES: readonly Side[] = ["above", "below", "right", "left"];
  * can be touched (a touch laptop, a large tablet), where a finger can hold a card. A mouse-only desktop has no long
  * press to set.
  */
-export function longPressRowShown(formFactor: FormFactor, maxTouchPoints: number): boolean {
-  return formFactor !== "desktop" || maxTouchPoints > 0;
+export function longPressRowShown(formFactor: FormFactor, touch: boolean): boolean {
+  return formFactor !== "desktop" || touch;
 }
 
 /** The part of the screen the finger covers, which the card must never overlap. */
