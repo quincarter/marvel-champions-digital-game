@@ -293,6 +293,80 @@ describe("what gives way", () => {
   });
 });
 
+/** A table as it grows: each card joins the ones before it. */
+const GROWING: readonly PlayGroup[] = [
+  ...(["ally", "upgrade", "support", "upgrade", "ally", "upgrade", "support"] as const),
+  ...(["upgrade", "upgrade", "ally", "support", "upgrade", "upgrade", "other"] as const),
+];
+
+const grown = (count: number, attachments = 0): readonly LooseGroupInput[] =>
+  PLAY_GROUPS.map((kind) => ({
+    kind,
+    cards: GROWING.slice(0, count)
+      .filter((held) => held === kind)
+      .map((_held, i) => ({ stack: `${kind}${i % 3}`, attachments: kind === "ally" && i === 0 ? attachments : 0 })),
+  }));
+
+describe("the largest cards for the room", () => {
+  const at = (size: readonly [number, number], count: number, attachments = 0) =>
+    loosePlayAreaLayout({ area: rectOf(size), groups: grown(count, attachments), cardScale: 1, fold: true });
+
+  it("keeps a desktop's usual table in one row of cards most of its height, not two of half", () => {
+    // 1440x900 with seven cards in play drew two rows of 135 px before (#659).
+    for (const count of [3, 5, 7]) {
+      const layout = at([998, 297], count);
+      expect(layout.mode, `${count} cards`).toBe("row");
+      expect(smallest(layout), `${count} cards`).toBeGreaterThanOrEqual(165);
+    }
+  });
+
+  it("takes a second row only where that draws larger cards than one row would", () => {
+    // Room for either: two rows of 178 px beat one row of the same seven cards.
+    const tall = at([998, 382], 7);
+    expect(tall.mode).toBe("two");
+    expect(smallest(tall)).toBeGreaterThan(169);
+    // Two rows that the width, not the height, holds back are drawn smaller rather than given up.
+    expect(at([560, 274], 10).mode).toBe("two");
+  });
+
+  it("never makes a card larger as another is added", () => {
+    for (const [name, sizes] of SCREENS)
+      for (const size of sizes) {
+        let least = Infinity;
+        for (let count = 1; count <= 14; count += 1) {
+          const layout = at(size, count);
+          if (layout.mode === "crowded") break;
+          expect(smallest(layout), `${name} ${size.join("x")} at ${count}`).toBeLessThanOrEqual(least);
+          least = smallest(layout);
+        }
+      }
+  });
+
+  it("keeps everything in its place, attachments' edges included, from one card to fourteen", () => {
+    for (const [name, sizes] of SCREENS)
+      for (const size of sizes)
+        for (let count = 1; count <= 14; count += 1) {
+          const layout = at(size, count, 3);
+          const where = `${name} ${size.join("x")} at ${count}`;
+          const area = rectOf(size);
+          const slots = layout.lanes.flatMap((lane) =>
+            lane.entries.flatMap((entry) => (entry.edgeRoom ? [entry.slot, entry.edgeRoom] : [entry.slot])),
+          );
+          slots.forEach((slot, i) => {
+            expect(inside(slot, area), where).toBe(true);
+            for (const other of slots.slice(i + 1)) expect(overlaps(slot, other), where).toBe(false);
+            for (const head of layout.heads) expect(overlaps(slot, head.rect), where).toBe(false);
+          });
+        }
+  });
+
+  it("leaves an ally's attachments their edges when it shrinks the cards to fit", () => {
+    const layout = at([760, 297], 7, 3);
+    const allies = layout.lanes.flatMap((lane) => lane.entries).filter((entry) => entry.edgeRoom);
+    expect(allies).toHaveLength(1);
+  });
+});
+
 describe("the column of second decks and form cards", () => {
   const fit = (inPlay: number, bottom: number, rows: readonly number[]) =>
     looseColumnCardHeight({ inPlay, top: 100, bottom, rows, gap: 8 });
