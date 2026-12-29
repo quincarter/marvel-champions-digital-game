@@ -40,4 +40,19 @@ describe("where the box beside the asking card stands", () => {
       expect(rect.x + rect.width).toBeLessThanOrEqual(240);
     }
   });
+
+  test("it stands left of what the layout keeps to be read", () => {
+    const keepClear = { x: 960, y: 420, width: 240, height: 190 };
+    const frame = askedFrame({ corner, foot: false, top: 40, keepClear }, desktop);
+    expect(frame.x + frame.width).toBeLessThanOrEqual(keepClear.x);
+    expect(frame.width).toBeGreaterThanOrEqual(400);
+  });
+
+  test("a screen with little height gives the box all but the title bar", () => {
+    const sideways = { width: 860, height: 360 };
+    const frame = askedFrame({ corner: { x: 0, y: 300, width: 860, height: 60 }, foot: true, top: 45 }, sideways);
+    expect(frame.short).toBe(true);
+    expect(frame.maxHeight).toBeGreaterThanOrEqual(300);
+    expect(frame.bottom - frame.maxHeight).toBeGreaterThanOrEqual(45);
+  });
 });

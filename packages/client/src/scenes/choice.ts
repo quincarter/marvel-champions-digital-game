@@ -48,7 +48,7 @@ import { glyphsFitOverTable } from "../view/glyph-placement.js";
 import { pickGlyphSpecs, seatPeekGlyphSpecs } from "../view/input-glyph-model.js";
 import type { PadLayer, PickBumper } from "../view/pad-layer-bindings.js";
 import { padPickBinding, padPickSlotOf } from "../view/pick-assign.js";
-import { clipHoverRect } from "../view/card-hover.js";
+import { clipHoverRect, hoverSlotOf } from "../view/card-hover.js";
 import type { ShortcutId } from "../view/input-shortcuts.js";
 import { costDamageWarningOf } from "../view/cost-damage-warning.js";
 import { choiceSheetNoteOf } from "../view/choice-sheet-notes.js";
@@ -63,7 +63,9 @@ import {
   withinTotal,
 } from "../view/held-pick.js";
 import { handQuestionOf, tableQuestionOf } from "../view/table-question.js";
-import { answersInBox, askedBoxOf } from "../view/asked-box.js";
+import { askSurfaceOf } from "../view/ask-surface.js";
+import { askedBoxOf } from "../view/asked-box.js";
+import { sameAnchor } from "../view/asked-box-layout.js";
 import type { AskedAnchor } from "../view/asked-box-layout.js";
 import { drawAskedBox } from "./asked-box/draw.js";
 import type { HandLift } from "./setup-table/held-hand.js";
@@ -365,6 +367,9 @@ function fitBarTitle(title: Phaser.GameObjects.Text, maxWidth: number): void {
   fitWrapped(title, maxWidth, 2, 17);
 }
 
+/** `#tablePlanOf`. */
+type TablePlan = ReturnType<ChoiceOverlay["tablePlanOf"]>;
+
 export class ChoiceOverlay extends Phaser.Scene {
   #selected: string[] = [];
   /** What each card tile's copy holds, and a payment tile's caption (`view/choice-tile-notes.ts`), by shown option id. */
@@ -557,7 +562,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (this.#askedAt && !this.#motion.leaving) {
       const board = this.#boardScene();
       const anchor = board?.askBoxAnchor() ?? null;
-      if (board?.logCoversTable() || (anchor && JSON.stringify(anchor) !== this.#askedAt.anchor)) this.#rebuild();
+      if (board?.logCoversTable() || (anchor && !sameAnchor(anchor, this.#askedAt.anchor))) this.#rebuild();
     }
     // Hidden under another screen the cards are not away from the table.
     this.#question.frame(covered, time);
@@ -594,6 +599,7 @@ export class ChoiceOverlay extends Phaser.Scene {
   #hover: HoverPreview | null = null;
   /** Option cards drawn inside the scrolling grid: their noted rects move with its scroll. */
   #hoverScrolled = new Set<InstanceId>();
+  #spareCards: readonly { readonly cardId: string; readonly rect: Rect }[] = [];
 
   /** Under the villain phase, or under the boost spotlight over the table (#1404). */
   #hidden(): boolean {
@@ -766,7 +772,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#hover?.destroy();
     this.#hover = new HoverPreview(this, {
       cards: () => this.#hoverCards(),
-      cardIds: () => hoverCardIdsOf(this),
+      cardIds: () => new Map([...hoverCardIdsOf(this), ...this.#spareHovers()]),
       area: (pointer) =>
         screenHoverArea(this, pointer, {
           beneath: [SCENES.villainPhase],
@@ -788,6 +794,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       setSceneBannerOnly(SCENES.choice, false);
       this.#boardScene()?.setDecisionLogCue(false);
       this.#onTable = null;
+      this.#boardScene()?.boxAsks(null);
       this.#boardScene()?.dropTableAsk();
       this.#question.over();
       offTableDock();
@@ -881,6 +888,17 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#rebuild();
   }
 
+  /** The box's further pictures of a card already noted, where they are now, each by its own place. */
+  #spareHovers(): [string, { x: number; y: number; width: number; height: number; cardId: string }][] {
+    const viewport = this.#optionRegion?.rect ?? null;
+    const offset = viewport ? this.#optionScroll.offsetPx : 0;
+    return this.#spareCards.flatMap(({ cardId, rect }) => {
+      const moved = { ...rect, y: rect.y - offset };
+      const shown = viewport ? clipHoverRect(moved, viewport) : moved;
+      return shown ? [[hoverSlotOf(cardId, `asked:${rect.y}`), { ...shown, cardId }] as const] : [];
+    }) as [string, { x: number; y: number; width: number; height: number; cardId: string }][];
+  }
+
   /** The option cards' rects as they are on screen now: the ones in the scrolling grid move with it. */
   #hoverCards(): ReadonlyMap<InstanceId, Rect> {
     const noted = hoverCardsOf(this);
@@ -942,6 +960,7 @@ export class ChoiceOverlay extends Phaser.Scene {
   #rebuildSheet(): void {
     resetHoverCards(this);
     this.#hoverScrolled.clear();
+    this.#spareCards = [];
     this.#fallbackStops = null;
     this.#fallbackRing = null;
     try {
@@ -1364,6 +1383,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const wasOnTable = this.#onTable;
     this.#onTable = null;
     if (peekingNow) {
+      boardScene?.boxAsks(null);
       boardScene?.dropTableAsk();
       // The banner keeps the words of the question it stepped aside from, the hand's own where the hand asks it.
       const lifted = this.#heldTitle?.key === key ? this.#heldTitle.title : null;
@@ -1378,27 +1398,19 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
     // Asked on the table, the sheet has no log or other seat to step aside for: opened there, they are peeked at.
     // The box beside its card is not one: a log opened past it is the player's, and the sheet hides it where it covers.
-    if (wasOnTable && ((!wasBox && boardScene?.tableLogOpen()) || state.peekSeat !== null)) {
+    const logOpen = boardScene?.tableLogOpen() === true;
+    // A log that stood open beside the table when the question came is left to stand: only one opened since steps in.
+    if (this.#logAtAsk?.key !== key || !logOpen) this.#logAtAsk = { key, open: logOpen };
+    const logInTheWay = !wasBox && logOpen && (boardScene!.logCoversTable() || !this.#logAtAsk.open);
+    if (wasOnTable && (logInTheWay || state.peekSeat !== null)) {
       this.#setPeek(key);
-      this.#peekForLog = boardScene?.tableLogOpen() === true;
+      this.#peekForLog = logOpen;
       this.#logOpenBeforePeek = false;
       return;
     }
     const guided = guideRailWidth > 0 || guideStrip !== null || boardScene?.guidedRunActive() === true;
-    const mayAskTable =
-      canPeek && !host && !guided && instruction === null && lookAtGateOf(state.game, choice) === null;
-    // One of several effects, or an ability to use or pass: the yellow box beside the card that asks (#659).
-    const mayAskBox = canPeek && !host && !guided && lookAtGateOf(state.game, choice) === null;
-    if (mayAskBox && this.#askInBox(state.game, choice, key!)) {
-      this.#bannerOnly = true;
+    if (this.#askOverTable(state, choice, key!, { canPeek, host: host !== null, guided, instruction }, sourcePanel))
       return;
-    }
-    if (this.#askOnTable(state.game, choice, key!, mayAskTable, sourcePanel)) {
-      this.#bannerOnly = true;
-      // The hand held large has set its own, which waits with its buttons.
-      this.#padPeek ??= () => this.#setPeek(key);
-      return;
-    }
     // A small phone on its side (under 768 px wide, so "phone") has neither the rail's width nor the strip's height: a
     // strip would push the cards on offer, and what the prompt says of them (#1655), under the buttons.
     const smallSideways = formFactor === "phone" && width > height;
@@ -2860,18 +2872,20 @@ export class ChoiceOverlay extends Phaser.Scene {
    * and held large (`TableAsk.hand.lift`, `held-pick.ts`). False when neither can, and the sheet
    * is drawn: a card in play is only asked for by another, so there it needs a `source`.
    */
+  /** Whether the log was open beside the table when the question `key` was first asked there. */
+  #logAtAsk: { readonly key: string | null; readonly open: boolean } | null = null;
+
   /** The anchor the box was drawn on, to draw it again when the table moves under it. */
-  #askedAt: { readonly anchor: string; readonly rect: Rect } | null = null;
+  #askedAt: { readonly anchor: AskedAnchor; readonly rect: Rect } | null = null;
 
   /**
    * One of several effects, or an ability to use or pass, in a yellow box beside the card that asks (#659,
    * `view/asked-box.ts`). The sheet keeps the picks, the focus route and the sending; false leaves it to the sheet.
    */
-  #askInBox(game: GameState, choice: PendingChoice, key: string): boolean {
+  #askInBox(game: GameState, choice: PendingChoice, key: string, asked: string): boolean {
     const board = this.#boardScene();
     const anchor: AskedAnchor | null = board?.askBoxAnchor() ?? null;
-    // A log over the whole table leaves no table to ask over: the sheet asks, over the log.
-    if (!board || !anchor || board.logCoversTable() || this.#localNow() || !answersInBox(game, choice)) return false;
+    if (!board || !anchor) return false;
     board.dropTableAsk();
     const session = this.#sessionState();
     const grouped = groupIdenticalOptions(game, choice, gameDeps());
@@ -2927,9 +2941,13 @@ export class ChoiceOverlay extends Phaser.Scene {
     const small = anchor.foot;
     const peek = { label: choicePeekLabel(small), onClick: () => void (answers() && this.#setPeek(key)) };
     const from = this.children.list.length;
+    // A long answer wraps short of the pad's pick glyph, as a sheet row's does.
+    const glyphRoom = shown.options.some((option) => this.#pickGlyphFits(option.optionId)) ? DEFEND_PICK_RESERVE : 0;
     const drawn = drawAskedBox({
       scene: this,
       box,
+      glyphRoom,
+      cardIdOf: (id) => cardOf(game, id)?.id,
       anchor,
       selected: this.#selected,
       scroll: this.#optionScroll,
@@ -2948,7 +2966,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     });
     this.#buttons.push(...drawn.buttons);
     this.#optionRegion = drawn.region;
-    this.#askedAt = { anchor: JSON.stringify(anchor), rect: drawn.rect };
+    this.#spareCards = drawn.spareCards;
+    if (this.#glyphsFit()) this.#hints.button(drawn.peek, ["peek"], "paper");
+    this.#askedAt = { anchor, rect: drawn.rect };
+    board.boxAsks({ key: asked, source: box.asker?.instanceId ?? null, rect: drawn.rect });
     this.#onTable = { optionIds: new Map(), many: !box.direct, held: false };
     this.#drawnBackOut = wayOut?.target ?? null;
     this.#heldSource = box.asker;
@@ -2990,7 +3011,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       const stop: ChoiceFocusTarget = { kind: "option", optionId: HELD_SOURCE_STOP };
       this.#route = [...this.#route, stop];
       this.#focusRects.set(choiceFocusKey(stop), drawn.asker);
-      if (drawn.region) this.#scrolledRows.set(choiceFocusKey(stop), 0);
+      if (drawn.region && drawn.askerScrolls) this.#scrolledRows.set(choiceFocusKey(stop), 0);
     }
     if (drawn.region) for (const id of drawn.scrolledCards) this.#hoverScrolled.add(id);
     // The title bar's log line is the log's key here too, as it is over the sheet (issue #1514).
@@ -3001,25 +3022,69 @@ export class ChoiceOverlay extends Phaser.Scene {
     return true;
   }
 
-  #askOnTable(
-    game: GameState,
+  /**
+   * Asks the decision over the table where it can be asked there (`view/ask-surface.ts`): in the yellow box beside the
+   * asking card, among the cards in play, or by the hand. False leaves it to the sheet.
+   */
+  #askOverTable(
+    state: SessionState,
     choice: PendingChoice,
     key: string,
-    may: boolean,
+    sheet: { canPeek: boolean; host: boolean; guided: boolean; instruction: ReturnType<typeof choiceInstructionOf> },
     source: ChoiceSourcePanel | null,
   ): boolean {
     this.#heldTitle = null;
+    const game = state.game!;
     const board = this.#boardScene();
     if (!board) return false;
+    const plan = this.tablePlanOf(board, game, choice, key, source);
+    const surface = askSurfaceOf({
+      state: game,
+      choice,
+      looseTable: board.askBoxAnchor() !== null,
+      replay: false,
+      canPeek: sheet.canPeek,
+      host: sheet.host,
+      guided: sheet.guided,
+      instruction: sheet.instruction !== null,
+      lookAtGate: lookAtGateOf(game, choice) !== null,
+      logCovers: board.logCoversTable(),
+      local: plan.local !== null,
+      hand: plan.spending !== null || plan.inHand !== null,
+      inPlay: plan.question !== null,
+      smallRoom: plan.smallRoom,
+      wideRoom: plan.wideRoom,
+    });
+    if (surface === "box" && this.#askInBox(game, choice, key, plan.asked)) {
+      this.#bannerOnly = true;
+      return true;
+    }
+    board.boxAsks(null);
+    if (surface !== "table" && surface !== "hand") return board.askOnTable(plan.asked, null);
+    if (!this.#askOnTable(board, game, choice, key, plan, source)) return false;
+    this.#bannerOnly = true;
+    // The hand held large has set its own, which waits with its buttons.
+    this.#padPeek ??= () => this.#setPeek(key);
+    return true;
+  }
+
+  /** What a table would ask of this decision and the room it has, worked out without asking anything. */
+  private tablePlanOf(
+    board: BoardScene,
+    game: GameState,
+    choice: PendingChoice,
+    key: string,
+    source: ChoiceSourcePanel | null,
+  ) {
     const local = this.#localNow();
     // The Board knows the decision as the game asks it, which a payment's own tiles are not.
     const asked = local || !game.pendingChoice ? key : choiceSheetKey(game.pendingChoice);
     const kind = local ? null : heldHereOf(game, choice, source?.instanceId ?? null);
     // Only a table of loose cards holds the hand large for a card's question: elsewhere it is asked as it was.
     const lifts = kind === "discard" || (kind !== null && board.looseCardsShown() && board.takesTableAsk(asked, true));
-    // A wide table of loose cards takes a pick among cards in play too.
     const roomed = board.takesTableAsk(asked, lifts);
-    if (!may || !(roomed || board.takesPickAsk(asked))) return board.askOnTable(asked, null);
+    // A wide table of loose cards takes a pick among cards in play too.
+    const wideRoom = board.takesPickAsk(asked);
     const deps = gameDeps();
     const title =
       local?.title ?? (lifts ? heldTitleOf(choice) : null) ?? promptTitleOf(choice.prompt, deps, choice, game);
@@ -3027,13 +3092,12 @@ export class ChoiceOverlay extends Phaser.Scene {
     // The Board's own question says itself what it is for.
     const label = local?.title ?? header.title;
     const spending =
-      !local && isSpendChoice(choice) && game.pendingChoice
+      (roomed || wideRoom) && !local && isSpendChoice(choice) && game.pendingChoice
         ? spendQuestionOf(game, game.pendingChoice, choice, this.#selected, label, deps)
         : null;
-    const sheet = spending?.sheet ?? null;
-    const inHand = spending ? null : handQuestionOf(game, choice, this.#selected, deps, lifts);
+    const inHand = !(roomed || wideRoom) || spending ? null : handQuestionOf(game, choice, this.#selected, deps, lifts);
     const question =
-      spending || inHand || !source
+      !(roomed || wideRoom) || spending || inHand || !source
         ? null
         : tableQuestionOf(
             game,
@@ -3043,18 +3107,31 @@ export class ChoiceOverlay extends Phaser.Scene {
             deps,
             local && ((id) => local.outcome(id)),
           );
+    // A hand held large whose question the hand cannot ask needs a small table's box like any other.
+    const smallRoom = roomed && (!lifts || inHand !== null || board.takesTableAsk(asked));
+    return { local, asked, kind, lifts, label, header, spending, inHand, question, smallRoom, wideRoom };
+  }
+
+  #askOnTable(
+    board: BoardScene,
+    game: GameState,
+    choice: PendingChoice,
+    key: string,
+    plan: TablePlan,
+    source: ChoiceSourcePanel | null,
+  ): boolean {
+    const { local, asked, kind, lifts, label, header, spending, inHand, question } = plan;
+    const deps = gameDeps();
+    const sheet = spending?.sheet ?? null;
     const held =
       !local && choice.prompt.kind === "discardDownToHandSize"
         ? heldDiscardWordsOf(choice.prompt.handSize, choice, this.#selected.length)
         : null;
     const counted = lifts && inHand && kind !== "discard" ? heldPickLinesOf(choice, this.#selected) : null;
     const optionIds = (spending ?? inHand ?? question)?.optionIds;
+    if (!optionIds) return board.askOnTable(asked, null);
     // A card of the hand is picked and then sent, as one that pays a cost is.
     const many = spending !== null || inHand !== null || question?.many === true;
-    // A table that is not a phone's takes only the hand held large.
-    if (!optionIds || (lifts && !inHand && !board.takesTableAsk(asked))) return board.askOnTable(asked, null);
-    // A wide table asks only the pick among cards in play; a card of the hand is asked as before.
-    if (!roomed && !question) return board.askOnTable(asked, null);
     const session = this.#sessionState();
     const whose = decisionLabel(choice, game, session.perspectiveId);
     const { minSelections: least, maxSelections: most } = choice;

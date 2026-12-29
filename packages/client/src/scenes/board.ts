@@ -344,6 +344,8 @@ import { villainPictureScenario } from "../view/villain-picture.js";
 import { prefersLessMotion } from "../components/campaign/shared/entrance.controller.js";
 import { TableSwap } from "./board/table-swap.js";
 import { layoutPicksLanded } from "./table-view/layout-pick.js";
+import type { BoxAsk } from "../view/ask-surface.js";
+import { rectContains } from "../view/card-hover.js";
 import type { ChoiceOverlay } from "./choice.js";
 import { museumGallery } from "./board/scenery/museum-mount.js";
 import { sceneriesFor } from "./board/scenery/scenery-for.js";
@@ -906,7 +908,9 @@ export class BoardScene extends Phaser.Scene {
   #tableQuestion: string | null = null;
   /** The engine's decision put on the table (`askOnTable`), and whether the last draw had room for it. */
   #tableAsk: TableAsk | null = null;
-  #tableAskShown = false;
+  #askShown: "table" | "box" | null = null;
+  /** The yellow box up beside the asking card (`scenes/choice.ts`): its decision, that card and where the box lies. */
+  #boxAsk: BoxAsk | null = null;
   /** A hand held large for a decision: its row's scroll, the lift that brings it up, and the pose still to play. */
   readonly #liftScroll = new HandScroll(() => this.#draw());
   #lift: { readonly key: string; readonly at: number; readonly from: ReadonlyMap<InstanceId, Rect> } | null = null;
@@ -1389,7 +1393,7 @@ export class BoardScene extends Phaser.Scene {
           // The small cards in a payment's box and a tucked card's edge.
           ...this.#frame.cardHovers,
         ]),
-      covers: () => [...replayCovers(), peekBanner(), ...this.#villainPhaseCovers()],
+      covers: () => [...replayCovers(), peekBanner(), this.#boxAsk?.rect ?? null, ...this.#villainPhaseCovers()],
       keepClear: () => (this.#frame.payersShown ? this.#frame.promptBoxes : []),
       area: (pointer) => (this.#aim?.live ? null : this.#hoverArea(isMousePointer(pointer) ? "mouse" : "finger")),
     });
@@ -3290,8 +3294,9 @@ export class BoardScene extends Phaser.Scene {
     for (const region of previous.regions) region.destroy();
     this.#targetRings = [];
     this.#tableTargets = null;
-    const askWasShown = this.#tableAskShown;
-    this.#tableAskShown = false;
+    const askWasShown = this.#askShown === "table";
+    if (this.#boxAsk && !this.#asksStill(this.#boxAsk.key)) this.#boxAsk = null;
+    this.#askShown = this.#boxAsk ? "box" : null;
     if (this.#tableAsk && !this.#asksStill(this.#tableAsk.key)) this.#tableAsk = null;
     this.#pressAnswers.clear();
     this.#tabs?.destroy();
@@ -3458,6 +3463,7 @@ export class BoardScene extends Phaser.Scene {
       playAreaShuffle: this.#playAreaShuffle,
       stepHandOrder: () => this.#stepHandOrder(),
       handShuffle: this.#handShuffle,
+      handAside: this.#askShown === "box" ? { but: this.#boxAsk?.source ?? null } : null,
       handAsk:
         this.#tableAsk && !this.#tableAsk.hand?.lift && this.#handAsks(this.#tableAsk, model) ? this.#tableAsk : null,
       scrollsAway: (id) => layout.maxScroll > 0 || this.#scrollRowOf(id)?.scrolls(id) === true,
@@ -4083,7 +4089,7 @@ export class BoardScene extends Phaser.Scene {
     if (reviewHandle) this.#drawVillainReviewHandle(reviewHandle);
     this.#hover?.onDraw();
     this.#drawHeldPeek(viewport);
-    const unasked = this.#tableAsk && !this.#tableAskShown ? this.#tableAsk : null;
+    const unasked = this.#tableAsk && !this.#tableAskUp() ? this.#tableAsk : null;
     if (unasked) {
       this.#tableAsk = null;
       // One that was up goes back to its own scene, which may only have to wait for the log to shut.
@@ -4091,6 +4097,8 @@ export class BoardScene extends Phaser.Scene {
     }
     this.#drawRefusal(layout);
     this.#offerPlaySheet();
+    // The box has the keys and the glyphs: the table's own step aside, the title bar's stay.
+    if (this.#askShown === "box") this.#hints.dropFrom(barBottom);
     this.#swap.drawn(this.#frame.hitRects);
     if (askWasShown) unasked?.lost();
   }
@@ -4136,7 +4144,9 @@ export class BoardScene extends Phaser.Scene {
     // With no tabs, the log lies over the whole table, the token with it.
     const log = layout.smallScreen && layout.looseCards ? layout.zones.log : null;
     const asked =
-      layout.smallScreen && layout.looseCards && (this.#controller.selection.kind !== "idle" || this.#tableAskShown);
+      layout.smallScreen &&
+      layout.looseCards &&
+      (this.#controller.selection.kind !== "idle" || this.#askShown === "table");
     const tabIds = PHONE_RAIL_TABS.filter((tab) => tab !== "team" || model.team.length > 0);
     const holderTab = tabIds.indexOf(
       (this.#debugFirstPlayer ?? model.firstPlayerId) === model.perspectiveId ? "me" : "team",
@@ -4246,7 +4256,7 @@ export class BoardScene extends Phaser.Scene {
       drawTargetPrompt(ctx, box, asked.prompt);
     } else if (box && plan && this.#tableAsk?.panel && this.#drawTableTargetingIfShown(ctx, viewport, top, plan)) {
       // The engine's pick at a wide table's own prompt box.
-      this.#tableAskShown = true;
+      this.#askShown = "table";
       this.#targetingPanelUp = false;
       this.#targetingScroll.forget();
       return false;
@@ -4338,7 +4348,7 @@ export class BoardScene extends Phaser.Scene {
       moved: () => ask.moved(),
     });
     this.#liftPose = drawn.pose(this.time.now - lifted.at) ? null : drawn;
-    this.#tableAskShown = true;
+    this.#askShown = "table";
   }
 
   /** The targets picked on a phone's own table, each with its outcome on it; false when the panel is to ask. */
@@ -4346,8 +4356,9 @@ export class BoardScene extends Phaser.Scene {
     const foot = this.#layout?.targetFoot;
     const ask = this.#tableAsk;
     if (foot && ask?.hand) {
-      this.#tableAskShown = this.#model !== null && this.#handAsks(ask, this.#model);
-      return this.#tableAskShown;
+      const can = this.#model !== null && this.#handAsks(ask, this.#model);
+      if (can) this.#askShown = "table";
+      return can;
     }
     const selection = this.#controller.selection;
     const choice = ask ? null : this.#controller.sourceChoice();
@@ -4371,7 +4382,7 @@ export class BoardScene extends Phaser.Scene {
         : undefined;
     const plan = planPhoneTargeting(ctx, foot.box, foot.cap, panel, question, placeOf, byTable, buttons, asker);
     if (plan !== null && this.#drawTableTargetingIfShown(ctx, viewport, top, { ...plan, edgePart })) {
-      this.#tableAskShown = ask !== null;
+      if (ask !== null) this.#askShown = "table";
       // The guide points at the character it suggests by this name, wherever it is asked.
       for (const { instanceId } of choice?.sources ?? []) {
         const at = this.#cardRect(instanceId);
@@ -4405,7 +4416,7 @@ export class BoardScene extends Phaser.Scene {
     const layout = this.#layout;
     const corner = layout?.prompt ?? layout?.targetFoot?.box;
     if (!layout?.looseCards || this.#replay || !corner) return null;
-    return { corner, foot: !layout.prompt, top: this.titleBarBottom() };
+    return { corner, foot: !layout.prompt, top: this.titleBarBottom(), keepClear: layout.questionKeepClear ?? null };
   }
 
   /**
@@ -4413,7 +4424,7 @@ export class BoardScene extends Phaser.Scene {
    * fit there, and the decision sheet asks. With no `ask`, the decision `key` names is the sheet's.
    */
   askOnTable(key: string, ask: TableAsk | null): boolean {
-    const shown = this.#tableAskShown;
+    const shown = this.#askShown === "table";
     this.#tableAsk = null;
     const lifts = ask?.hand?.lift !== undefined;
     // A pick among cards in play is asked on any table of loose cards, the wide ones included (#659).
@@ -4426,11 +4437,11 @@ export class BoardScene extends Phaser.Scene {
       return false;
     }
     this.#askRefused = null;
-    this.#tableAskShown = false;
     this.#tableAsk = ask;
     this.#draw();
-    if (!this.#tableAskShown) this.#noRoomFor = this.#askRoom(key, lifts);
-    return this.#tableAskShown;
+    const up = this.#tableAskUp();
+    if (!up) this.#noRoomFor = this.#askRoom(key, lifts);
+    return up;
   }
 
   /**
@@ -4452,7 +4463,7 @@ export class BoardScene extends Phaser.Scene {
 
   /** Where the table's question pictures the card that asks; null with none. */
   askerRect(): Rect | null {
-    return this.#tableAskShown ? this.#frame.askerRect : null;
+    return this.#askShown === "table" ? this.#frame.askerRect : null;
   }
 
   /** A decision and the room the table has for it. */
@@ -4463,11 +4474,27 @@ export class BoardScene extends Phaser.Scene {
     return `${key} ${JSON.stringify(room)}`;
   }
 
+  /**
+   * The decision sheet asks in its yellow box beside the asking card, or no longer does (null): the table under it
+   * stays the player's to read, with that card ringed and the hand set back.
+   */
+  boxAsks(ask: BoxAsk | null): void {
+    const before = this.#boxAsk;
+    if (JSON.stringify(before) === JSON.stringify(ask)) return;
+    this.#boxAsk = ask;
+    if (this.sys.isActive()) this.#draw();
+  }
+
+  /** Whether the table's own question is up, read after a draw. */
+  #tableAskUp(): boolean {
+    return this.#askShown === "table";
+  }
+
   /** The table is shown for itself while the decision waits (Peek, the log): its question comes off. */
   dropTableAsk(): void {
     if (!this.#tableAsk) return;
     this.#tableAsk = null;
-    if (this.#tableAskShown && this.sys.isActive()) this.#draw();
+    if (this.#tableAskUp() && this.sys.isActive()) this.#draw();
   }
 
   /** A phase band is crossing the table, the round's or the villain phase's own: cards set flying wait for it. */
@@ -4489,7 +4516,7 @@ export class BoardScene extends Phaser.Scene {
 
   /** Where an offered card is now, the hidden part of a half-hidden one included. */
   askedCardRect(id: InstanceId): Rect | null {
-    if (!this.#tableAskShown) return null;
+    if (this.#askShown !== "table") return null;
     // One that pays from a tile beside the hand is pressed there, not where it lies on the table.
     const paying = this.#tableAsk?.hand?.payment?.sources.find((source) => source.instanceId === id);
     const tile = paying && this.#frame.focusRects.get(`payment:${paying.optionId}`);
@@ -4564,12 +4591,12 @@ export class BoardScene extends Phaser.Scene {
   /** Scrolls an offered card that is only partly in view all the way in; false when there was nothing to do. */
   revealAsked(id: InstanceId): boolean {
     const layout = this.#layout;
-    if (this.#tableAskShown && this.#tableAsk?.hand?.lift) {
+    if (this.#askShown === "table" && this.#tableAsk?.hand?.lift) {
       const slot = this.#cardRect(id);
       if (slot && this.#liftScroll.canScroll) this.#liftScroll.scrollIntoView(slot);
       return false;
     }
-    if (this.#tableAskShown && this.#tableAsk?.hand) {
+    if (this.#askShown === "table" && this.#tableAsk?.hand) {
       const inHand = !this.#tableAsk.hand.payment?.tableSources.some((source) => source.instanceId === id);
       const slot = inHand ? this.#cardRect(id) : undefined;
       if (slot) this.#hand.scrollIntoView(slot);
@@ -4825,7 +4852,8 @@ export class BoardScene extends Phaser.Scene {
     }
     this.#targetRings = [];
     this.#tableTargets?.place();
-    if (this.#tableAskShown) this.#tableAsk?.moved();
+    if (this.#askShown === "table") this.#tableAsk?.moved();
+    this.#drawAskerRing();
     const reduced = appSession().settings.reducedMotion;
     // A hand question lights its own cards.
     for (const target of this.#tableAsk?.hand ? [] : this.#askedTargets()) {
@@ -4845,6 +4873,17 @@ export class BoardScene extends Phaser.Scene {
       this.#frame.rings.push(ring);
       this.#targetRings.push(ring);
     }
+  }
+
+  /** The card the yellow box asks for, ringed gold where the table shows it. */
+  #drawAskerRing(): void {
+    const source = this.#askShown === "box" ? this.#boxAsk?.source : null;
+    const rect = source ? this.#cardRect(source) : null;
+    if (!source || !rect || this.#hiddenByScroll(source, rect)) return;
+    const ring = new McSelectionRing(this, signal.caution.hex);
+    ring.show(rect, "static", appSession().settings.reducedMotion);
+    this.#frame.rings.push(ring);
+    this.#targetRings.push(ring);
   }
 
   /** The schemes column or the play area row scrolled without a redraw: the rings that follow its cards follow them. */
@@ -6333,7 +6372,7 @@ export class BoardScene extends Phaser.Scene {
         // Docked in the villain phase's panel, the sheet leaves the table beside it to read (#231).
         !(
           key === SCENES.choice &&
-          (sheetCovered || playSheetAnswering() || choiceDock() !== null || choicePeeking() || this.#tableAskShown)
+          (sheetCovered || playSheetAnswering() || choiceDock() !== null || choicePeeking() || this.#askShown !== null)
         ) &&
         // Set aside to show the table, the sheet of cards in play leaves it to be read.
         !(key === SCENES.playSheet && playSheetPeeking()) &&
@@ -6408,7 +6447,7 @@ export class BoardScene extends Phaser.Scene {
 
   /** A key or button the decision asked on this table took: true when it only puts a held card's peek away. */
   spendAskedPress(): boolean {
-    return this.#tableAskShown && this.#shutHeldPeek();
+    return this.#askShown === "table" && this.#shutHeldPeek();
   }
 
   /** A press that only ends what is up: a held peek, or the table changing layout. */
@@ -6658,7 +6697,9 @@ export class BoardScene extends Phaser.Scene {
     const win = layout.tableWindow;
     if (pointer.x < win.x || pointer.x > win.x + win.width || pointer.y < win.y || pointer.y > win.y + win.height)
       return false;
-    if ((this.#choiceOpen && !this.#tableAskShown) || this.#overlayCoversTable()) return false;
+    if ((this.#choiceOpen && this.#askShown === null) || this.#overlayCoversTable()) return false;
+    // The box beside the asking card scrolls its own answers.
+    if (this.#boxAsk && rectContains(this.#boxAsk.rect, pointer.x, pointer.y)) return false;
     // A sideways row keeps the wheel only: a finger's swipe up or down over it still scrolls the table.
     const own = wheel ? [...this.#frame.innerScroll, ...this.#frame.wheelRows] : this.#frame.innerScroll;
     return !own.some(
@@ -7083,7 +7124,7 @@ export class BoardScene extends Phaser.Scene {
     // The decision's controller is on the log's names: the table's ring and its legend ("E Inspect") would promise a press
     // the log takes. The table's focus is kept for when the decision is answered.
     // A decision asked on this table has the keys and its own ring on what it offers.
-    if (this.#focusRegion !== "board" || logRing || this.#decisionLogCue || this.#tableAskShown) return null;
+    if (this.#focusRegion !== "board" || logRing || this.#decisionLogCue || this.#askShown !== null) return null;
     if (this.#dockHasFocus()) return null;
     // A new cost prompt (the next answer a compound cost owes) starts on the bar's first stop, not the last one's.
     const promptSerial = this.#controller.costPromptSerial();
@@ -7187,7 +7228,7 @@ export class BoardScene extends Phaser.Scene {
         if (mark) return mark.onPress();
         const answers = this.#tapAnswers(id, host);
         if (modeTap !== "own" && this.#readsBeforePick(answers)) return;
-        const ask = this.#tableAskShown ? this.#tableAsk : null;
+        const ask = this.#askShown === "table" ? this.#tableAsk : null;
         if (ask && modeTap !== "own" && this.#askedTargets().includes(answers)) return ask.press(answers);
         // With no pointer to rest on it, a card that cannot be chosen says why when it is pressed.
         if (this.#tableTargets && this.#tablePointable.includes(answers)) this.#targetingHoverId = answers;

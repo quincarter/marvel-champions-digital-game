@@ -12,6 +12,9 @@ const LEAST_WIDE = 400;
 /** The most of the screen's height the box takes, so the table it asks about stays in view. */
 const SHARE_WIDE = 0.64;
 const SHARE_FOOT = 0.62;
+/** Under this height (a phone held sideways) the box takes all but the title bar, with its buttons beside its title. */
+export const SHORT_HEIGHT = 480;
+const SHARE_SHORT = 0.9;
 const EDGE = 8;
 const PICTURE_WIDE = { width: 84, height: 118 } as const;
 const PICTURE_FOOT = { width: 56, height: 78 } as const;
@@ -26,7 +29,16 @@ export interface AskedAnchor {
   readonly foot: boolean;
   /** The foot of the title bar: the box never reaches over it. */
   readonly top: number;
+  /** What the layout wants read while the box is up (`BoardLayout.questionKeepClear`): the box stands left of it. */
+  readonly keepClear?: Rect | null;
 }
+
+const sameRect = (a: Rect | null | undefined, b: Rect | null | undefined): boolean =>
+  a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
+
+/** Whether the table still stands as it did when the box was drawn. */
+export const sameAnchor = (a: AskedAnchor, b: AskedAnchor): boolean =>
+  a.foot === b.foot && a.top === b.top && sameRect(a.corner, b.corner) && sameRect(a.keepClear, b.keepClear);
 
 export interface AskedFrame {
   readonly x: number;
@@ -36,22 +48,25 @@ export interface AskedFrame {
   readonly picture: { readonly width: number; readonly height: number };
   /** The picture stands in a column of its own, with the words and the answers beside it. */
   readonly column: boolean;
+  /** A screen with little height (`SHORT_HEIGHT`). */
+  readonly short: boolean;
 }
 
 export function askedFrame(anchor: AskedAnchor, viewport: { width: number; height: number }): AskedFrame {
-  const { corner, foot, top } = anchor;
+  const { corner, foot, top, keepClear } = anchor;
+  const short = viewport.height < SHORT_HEIGHT;
   const bottom = Math.min(viewport.height, corner.y + corner.height);
   const width = foot ? corner.width : Math.min(viewport.width - EDGE * 2, Math.max(corner.width, LEAST_WIDE));
-  const x = foot ? corner.x : Math.max(EDGE, Math.min(corner.x + corner.width, viewport.width) - width);
-  const share = Math.round(viewport.height * (foot ? SHARE_FOOT : SHARE_WIDE));
-  return {
-    x,
-    width,
-    bottom,
-    maxHeight: Math.min(bottom - top - EDGE, share),
-    picture: foot ? PICTURE_FOOT : PICTURE_WIDE,
-    column: !foot,
-  };
+  let x = foot ? corner.x : Math.max(EDGE, Math.min(corner.x + corner.width, viewport.width) - width);
+  const share = Math.round(viewport.height * (short ? SHARE_SHORT : foot ? SHARE_FOOT : SHARE_WIDE));
+  const maxHeight = Math.min(bottom - top - EDGE, share);
+  const covered =
+    !!keepClear &&
+    x < keepClear.x + keepClear.width &&
+    x + width > keepClear.x &&
+    keepClear.y + keepClear.height > bottom - maxHeight;
+  if (covered) x = Math.max(EDGE, keepClear.x - EDGE - width);
+  return { x, width, bottom, maxHeight, picture: foot ? PICTURE_FOOT : PICTURE_WIDE, column: !foot, short };
 }
 
 /** The buttons at the foot of the box, `count` of them, in one row or two; `height` is what they take. */

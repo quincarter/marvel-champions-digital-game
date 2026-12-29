@@ -2,6 +2,8 @@
  * The yellow box that asks beside the asking card (#659): the card's picture and name at its head, what is asked, and
  * the answers as buttons. It draws what `view/asked-box.ts` says, where `view/asked-box-layout.ts` puts it; the
  * decision sheet (`scenes/choice.ts`) keeps the picks, the focus route and the sending.
+ *
+ * The title and its buttons stay put; what is said and the answers scroll under them where the box cannot hold all.
  */
 
 import type Phaser from "phaser";
@@ -13,7 +15,7 @@ import { addPressShield } from "../../ui/press-shield.js";
 import { McScrollRegion } from "../../ui/scroll-region.js";
 import { bindHoldTarget } from "../../ui/hold-target.js";
 import { textStyle } from "../../ui/theme.js";
-import { fitWrapped, McButton } from "../../ui/widgets.js";
+import { fitWrapped, label, McButton } from "../../ui/widgets.js";
 import { onTap } from "../../ui/tap.js";
 import type { Rect } from "../../view/layout.js";
 import type { VariableListScroll } from "../../view/variable-list-scroll.js";
@@ -52,6 +54,10 @@ export interface AskedDrawInput {
   readonly back: AskedButton | null;
   readonly peek: AskedButton;
   readonly onScroll: () => void;
+  /** Room each answer's words leave at their right end for the pad's pick glyph; 0 with none. */
+  readonly glyphRoom: number;
+  /** The printed card behind `id`, for a second picture of the same card. */
+  readonly cardIdOf: (id: InstanceId) => string | undefined;
 }
 
 export interface AskedDrawn {
@@ -63,15 +69,23 @@ export interface AskedDrawn {
   readonly peek: McButton;
   /** Where the asking card's picture lies; null with no card. */
   readonly asker: Rect | null;
+  /** The asking card's picture moves with the answers. */
+  readonly askerScrolls: boolean;
   /** Each answer's button, with its row in the scrolling part. */
   readonly options: readonly { readonly optionId: string; readonly rect: Rect; readonly row: number }[];
   readonly region: McScrollRegion | null;
   /** Cards whose pictures move with the scrolling part. */
   readonly scrolledCards: readonly InstanceId[];
+  /** Further pictures of a card already noted: the popover knows each by its place (`noteHoverCard` keeps one). */
+  readonly spareCards: readonly { readonly cardId: string; readonly rect: Rect }[];
 }
 
 const ink = surface.inkOnHue.hex;
 const THUMB = { width: 40, height: 56 } as const;
+/** The least a title keeps beside its buttons before they take a row of their own. */
+const LEAST_TITLE = 150;
+const PEEK_WIDTH = 96;
+const BUTTON = { least: 88, most: 200, pad: 28 } as const;
 const lineStyle = () => textStyle({ ...typeRole.body, size: 13, weight: 700 }, ink);
 const noteStyle = () => textStyle({ ...typeRole.body, size: 12 }, ink);
 const labelStyle = () => textStyle({ ...typeRole.rowTitle, size: 14 }, ink);
@@ -79,7 +93,6 @@ const labelStyle = () => textStyle({ ...typeRole.rowTitle, size: 14 }, ink);
 export function drawAskedBox(input: AskedDrawInput): AskedDrawn {
   const { scene, box, anchor, selected, scroll } = input;
   const frame = askedFrame(anchor, scene.scale.gameSize);
-  const inner = frame.width - ASKED_PAD * 2;
   const art = cardArt(scene);
   const shield = addPressShield(scene, { x: frame.x, y: frame.bottom - 1, width: frame.width, height: 1 });
   const ground = scene.add.graphics();
@@ -90,33 +103,68 @@ export function drawAskedBox(input: AskedDrawInput): AskedDrawn {
     return button;
   };
 
-  // The scrolling part is drawn from 0 down and moved to its place once the box's height is known.
+  const picture = box.asker ? frame.picture : null;
+  /** The picture stands in a column of its own beside everything else, and stays with the title. */
+  const column = frame.column && picture !== null;
+  const left = frame.x + ASKED_PAD;
+  const right = frame.x + frame.width - ASKED_PAD;
+  const textX = left + (column ? picture.width + ASKED_PAD : 0);
+  const textWidth = right - textX;
+
+  // A short screen has no height for a row of buttons at the foot: they stand beside the title.
+  const asked = [input.primary, input.decline, input.back].filter((button) => button !== null);
+  const foot = frame.short ? [] : asked;
+  const headed = frame.short ? asked : [];
+  const widthOf = (button: AskedButton): number => {
+    const words = label(scene, 0, 0, button.label, typeRole.label, ink);
+    const wanted = Math.ceil(words.width) + BUTTON.pad;
+    words.destroy();
+    return Math.min(BUTTON.most, Math.max(BUTTON.least, wanted));
+  };
+  const headWidths = [...headed.map(widthOf), PEEK_WIDTH];
+  const headRow = headWidths.reduce((sum, width) => sum + width, 0) + ASKED_GAP * (headWidths.length - 1);
+  const ownRow = textWidth - headRow - ASKED_GAP < LEAST_TITLE;
+
+  // The title and the scrolling part are drawn from 0 down and moved into place once the box's height is known.
+  const title = scene.add.text(textX, 0, box.title, textStyle(typeRole.barTitle, ink)).setLetterSpacing(0.6);
+  fitWrapped(title, ownRow ? textWidth : textWidth - headRow - ASKED_GAP, frame.short ? 2 : 3, typeRole.barTitle.size);
+  const buttonHeight = frame.short ? hit.target : hit.target - ASKED_PAD;
+  const headTop = ownRow ? title.height + 4 : 0;
+  const header = Math.max(ownRow ? headTop + buttonHeight : Math.max(title.height, hit.target - ASKED_PAD)) + 4;
+
   const parts: Phaser.GameObjects.GameObject[] = [];
   const movers: ((top: number) => void)[] = [];
-  const picture = box.asker ? frame.picture : null;
-  const beside = picture ? picture.width + ASKED_PAD : 0;
-  const textX = frame.x + ASKED_PAD + (picture ? beside : 0);
-  const textWidth = inner - beside;
-  const column = frame.column && picture !== null;
+  const scrolledCards: InstanceId[] = [];
+  const spare: { cardId: string; rect: Rect }[] = [];
+  const noted = new Set<InstanceId>();
+  /** Notes `card`'s picture at `slot`, in the scrolling part, for the popover. */
+  const hover = (card: InstanceId, slot: Rect): void => {
+    const again = noted.has(card);
+    noted.add(card);
+    if (!again) scrolledCards.push(card);
+    movers.push((offset) => {
+      const rect = { ...slot, y: slot.y + offset };
+      const cardId = again ? input.cardIdOf(card) : undefined;
+      if (!again) noteHoverCard(scene, card, rect);
+      else if (cardId) spare.push({ cardId, rect });
+    });
+  };
 
-  const peekWidth = 96;
-  const title = scene.add.text(textX, 0, box.title, textStyle(typeRole.barTitle, ink)).setLetterSpacing(0.6);
-  fitWrapped(title, textWidth - peekWidth - ASKED_GAP, 3, typeRole.barTitle.size);
-  parts.push(title);
-  let y = Math.max(title.height, hit.target - ASKED_PAD) + 4;
-  for (const words of box.lines) {
-    const line = scene.add.text(textX, y, words, lineStyle()).setWordWrapWidth(textWidth, true);
+  // Under a phone's title the picture stands beside the words; the answers run the box's whole width.
+  const lineX = textX + (!column && picture ? picture.width + ASKED_PAD : 0);
+  let y = 0;
+  const said = frame.short && box.lines.length > 0 ? [box.lines.join("  ·  ")] : box.lines;
+  for (const words of said) {
+    const line = scene.add.text(lineX, y, words, lineStyle()).setWordWrapWidth(right - lineX, true);
     parts.push(line);
     y += line.height + 3;
   }
-  // Beside the picture the answers may start where the words end; under it they run the box's whole width.
-  let top = column ? y + ASKED_GAP : Math.max(y, picture ? picture.height : 0) + ASKED_GAP;
-  const rowX = column ? textX : frame.x + ASKED_PAD;
-  const rowWidth = column ? textWidth : inner;
+  let top = Math.max(y, !column && picture ? picture.height : 0) + ASKED_GAP;
+  const rowX = textX;
+  const rowWidth = textWidth;
 
   const rows: { row: BoxRow; rect: Rect; index: number }[] = [];
   const heights: number[] = [top];
-  const scrolledCards: InstanceId[] = [];
   let index = 0;
   for (const row of box.rows) {
     index += 1;
@@ -130,11 +178,10 @@ export function drawAskedBox(input: AskedDrawInput): AskedDrawn {
       { text: `${mark}${row.label}${times}`, style: labelStyle() },
       ...(row.kind === "barred" ? [row.why] : row.notes).map((text) => ({ text, style: noteStyle() })),
     ];
-    const texts = words.map(({ text, style }) =>
-      scene.add.text(0, 0, text, style).setWordWrapWidth(rowWidth - lead - 16, true),
-    );
-    const said = texts.reduce((sum, text) => sum + text.height + 2, -2);
-    const height = Math.max(hit.target, said + 14, card ? THUMB.height + 10 : 0);
+    const wrap = rowWidth - lead - 16 - (row.kind === "option" ? input.glyphRoom : 0);
+    const texts = words.map(({ text, style }) => scene.add.text(0, 0, text, style).setWordWrapWidth(wrap, true));
+    const tall = texts.reduce((sum, text) => sum + text.height + 2, -2);
+    const height = Math.max(hit.target, tall + 14, card ? THUMB.height + 10 : 0);
     const rect: Rect = { x: rowX, y: top, width: rowWidth, height };
     const g = scene.add.graphics();
     const paint = (over: boolean): void => {
@@ -164,7 +211,7 @@ export function drawAskedBox(input: AskedDrawInput): AskedDrawn {
       }),
     );
     parts.push(button.container);
-    let at = rect.y + (height - said) / 2;
+    let at = rect.y + (height - tall) / 2;
     for (const text of texts) {
       text.setPosition(rect.x + 8 + lead, at);
       if (row.kind === "barred") text.setAlpha(0.7);
@@ -178,15 +225,14 @@ export function drawAskedBox(input: AskedDrawInput): AskedDrawn {
       drawHeldCard(scene, art, slot, card, null);
       parts.push(...scene.children.list.slice(from));
       const zone = scene.add.zone(slot.x, slot.y, slot.width, slot.height).setOrigin(0, 0).setInteractive();
+      // As on the sheet: a press on the picture answers, a hold reads the card, and a swipe does neither.
       bindHoldTarget(scene, zone, {
         key: `asked-card:${row.kind === "option" ? row.optionId : index}`,
-        // As on the sheet: a press on the picture answers, a hold reads the card, and a swipe does neither.
         onTap: () => (row.kind === "option" ? input.press(row.optionId) : input.inspect(card)),
         onInspect: () => input.inspect(card),
       });
       parts.push(zone);
-      scrolledCards.push(card.instanceId);
-      movers.push((offset) => noteHoverCard(scene, card.instanceId, { ...slot, y: slot.y + offset }));
+      hover(card.instanceId, slot);
     }
     rows.push({ row, rect, index });
     heights.push(height + ASKED_GAP);
@@ -195,68 +241,73 @@ export function drawAskedBox(input: AskedDrawInput): AskedDrawn {
 
   let askerRect: Rect | null = null;
   const asker = box.asker;
+  const askerParts: Phaser.GameObjects.GameObject[] = [];
   if (asker && picture) {
-    const slot: Rect = { x: frame.x + ASKED_PAD, y: 0, ...picture };
+    const slot: Rect = { x: left, y: 0, ...picture };
     const from = scene.children.list.length;
     drawHeldCard(scene, art, slot, asker, null);
-    parts.push(...scene.children.list.slice(from));
+    askerParts.push(...scene.children.list.slice(from));
     const zone = scene.add.zone(slot.x, slot.y, slot.width, slot.height).setOrigin(0, 0).setInteractive();
     onTap(zone, () => input.inspect(asker), "asked-box:asker");
-    parts.push(zone);
+    askerParts.push(zone);
     askerRect = slot;
-    scrolledCards.push(asker.instanceId);
-    movers.push((offset) => noteHoverCard(scene, asker.instanceId, { ...slot, y: slot.y + offset }));
+    if (!column) {
+      parts.push(...askerParts);
+      hover(asker.instanceId, slot);
+    }
   }
-  const content = Math.max(top - ASKED_GAP, picture ? picture.height : 0);
+  const rowsEnd = box.rows.length > 0 ? top - ASKED_GAP : top - ASKED_GAP * 2;
+  const content = Math.max(rowsEnd, column && picture ? picture.height - header : 0, 0);
 
-  const foot = [input.primary, input.decline, input.back].filter((button) => button !== null);
   const placed = askedFoot(frame.x, frame.width, foot.length);
-  const { rect, scroll: viewport } = askedBoxRect(frame, content, placed.height);
+  const { rect, scroll: inside } = askedBoxRect(frame, header + content, placed.height);
   paintYellowBox(ground, rect, anchor.foot ? 0 : 3);
   if (anchor.foot) ground.fillStyle(ink, 1).fillRect(rect.x, rect.y - 3, rect.width, 3);
   shield.setPosition(rect.x, rect.y).setSize(rect.width, rect.height);
   shield.input?.hitArea.setSize(rect.width, rect.height);
 
-  // Everything of the scrolling part moves down to its place.
-  for (const part of parts) {
-    const object = part as unknown as { y: number; setY?: (y: number) => void };
-    if (object.setY) object.setY(object.y + viewport.y);
-    else object.y += viewport.y;
-  }
-  const shift = (from: Rect): Rect => ({ ...from, y: from.y + viewport.y });
-  for (const note of movers) note(viewport.y);
-
-  const peekRect: Rect = {
-    x: rect.x + rect.width - ASKED_PAD - peekWidth,
-    y: viewport.y,
-    width: peekWidth,
-    height: hit.target - ASKED_PAD,
+  const move = (objects: readonly Phaser.GameObjects.GameObject[], by: number): void => {
+    for (const part of objects) {
+      const object = part as unknown as { y: number; setY?: (y: number) => void };
+      if (object.setY) object.setY(object.y + by);
+      else object.y += by;
+    }
   };
-  const peek = made(
-    new McButton(scene, {
-      kind: "secondary",
-      label: input.peek.label,
-      type: { ...typeRole.label, size: 10, letterSpacing: 0.6 },
-      rect: peekRect,
-      hit: { ...peekRect, y: peekRect.y - ASKED_PAD, height: hit.target },
-      tint: YELLOW_TINT.outlined,
-      wrap: true,
-      wrapFit: true,
-      onClick: input.peek.onClick,
-    }),
-  );
-  parts.push(peek.container);
+  const viewport: Rect = {
+    x: column ? textX - 2 : inside.x,
+    y: inside.y + header,
+    width: column ? rect.x + rect.width - textX + 2 : inside.width,
+    height: Math.max(0, inside.height - header),
+  };
+  title.y += inside.y;
+  move(parts, viewport.y);
+  for (const note of movers) note(viewport.y);
+  if (column && asker) {
+    move(askerParts, inside.y);
+    askerRect = { ...askerRect!, y: inside.y };
+    noteHoverCard(scene, asker.instanceId, askerRect);
+  } else if (askerRect) askerRect = { ...askerRect, y: askerRect.y + viewport.y };
 
-  const footTop = rect.y + rect.height - ASKED_PAD - placed.height;
-  const drawnFoot = foot.map((button, i) => {
-    const at = placed.rects[i]!;
-    const tint = button === input.primary && button.enabled !== false ? YELLOW_TINT.filled : YELLOW_TINT.outlined;
-    return made(
+  // Peek, and on a short screen the buttons of the foot, at the title's right: they never scroll away.
+  let x = right;
+  const headButtons: { button: AskedButton; rect: Rect }[] = [];
+  for (const [i, button] of [...headed, input.peek].map((entry, at) => [at, entry] as const).reverse()) {
+    const width = headWidths[i]!;
+    x -= width;
+    headButtons.push({ button, rect: { x, y: inside.y + headTop, width, height: buttonHeight } });
+    x -= ASKED_GAP;
+  }
+  const drawn = new Map<AskedButton, McButton>();
+  const draw = (button: AskedButton, at: Rect, small: boolean): McButton => {
+    const forward = button === input.primary && button.enabled !== false;
+    const tint = forward ? YELLOW_TINT.filled : YELLOW_TINT.outlined;
+    const built = made(
       new McButton(scene, {
         kind: button === input.primary ? "primary" : "secondary",
         label: button.label,
-        type: typeRole.label,
-        rect: { ...at, y: footTop + at.y },
+        type: small ? { ...typeRole.label, size: 10, letterSpacing: 0.6 } : typeRole.label,
+        rect: at,
+        ...(at.height < hit.target ? { hit: { ...at, y: at.y - ASKED_PAD, height: hit.target } } : {}),
         tint,
         wrap: true,
         wrapFit: true,
@@ -265,8 +316,13 @@ export function drawAskedBox(input: AskedDrawInput): AskedDrawn {
         onClick: button.onClick,
       }),
     );
-  });
-  const of = (button: AskedButton | null): McButton | null => (button ? drawnFoot[foot.indexOf(button)]! : null);
+    drawn.set(button, built);
+    return built;
+  };
+  for (const { button, rect: at } of headButtons.reverse()) draw(button, at, button === input.peek);
+  const footTop = rect.y + rect.height - ASKED_PAD - placed.height;
+  foot.forEach((button, i) => draw(button, { ...placed.rects[i]!, y: footTop + placed.rects[i]!.y }, false));
+  const of = (button: AskedButton | null): McButton | null => (button ? (drawn.get(button) ?? null) : null);
 
   let region: McScrollRegion | null = null;
   if (content > viewport.height + 1) {
@@ -287,12 +343,14 @@ export function drawAskedBox(input: AskedDrawInput): AskedDrawn {
     primary: of(input.primary),
     decline: of(input.decline),
     back: of(input.back),
-    peek,
-    asker: askerRect ? shift(askerRect) : null,
+    peek: of(input.peek)!,
+    asker: askerRect,
+    askerScrolls: !column,
     options: rows.flatMap(({ row, rect: at, index: rowIndex }) =>
-      row.kind === "option" ? [{ optionId: row.optionId, rect: shift(at), row: rowIndex }] : [],
+      row.kind === "option" ? [{ optionId: row.optionId, rect: { ...at, y: at.y + viewport.y }, row: rowIndex }] : [],
     ),
     region,
     scrolledCards,
+    spareCards: spare,
   };
 }

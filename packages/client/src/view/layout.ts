@@ -254,6 +254,8 @@ export interface BoardLayout {
    * `me` and `enemies`.
    */
   readonly sides?: TableSides;
+  /** What a question beside the asking card must not lie over: the villain's health and numbers on its side. */
+  readonly questionKeepClear?: Rect;
   /**
    * Where a remark is said over the two faces, clear of their numbers, where the title bar has no room for one. Absent:
    * across the title bar.

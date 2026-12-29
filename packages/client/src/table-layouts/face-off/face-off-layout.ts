@@ -261,6 +261,8 @@ function facingZones(input: PlaceInput): PlacedZones {
     warnings: { x: fieldLeft, y: rowsTop, width: fieldWidth, height: rows },
     basics,
     ...(replay ? {} : { prompt }),
+    // A question beside its card stands left of the villain's health and numbers.
+    ...(replay ? {} : { questionKeepClear: sides.villain.info }),
     // Between the two sides, so neither face or health bar goes under it, and short of the bar's buttons.
     playSheet: { x: fieldLeft, y: sheetTop, width: hand.width, height: bottom - sheetTop },
   };
