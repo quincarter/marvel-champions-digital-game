@@ -1,12 +1,16 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { minionsLie } from "../../view/minions-lie.js";
 import { chooseTableLayout } from "../index.js";
 import { wideRow, wideRowKeepsSizes } from "../wide-rows-cases.js";
 
+// The entrance's sound brings in the whole app, seconds of code the first hook would wait for.
+vi.mock("../../audio/landing-sound.js", () => ({ landingSound: () => ({ at() {}, end() {} }) }));
+
 describe("Face-off's villain row on an ultrawide table", () => {
+  // Over half a minute where every file of the folder reads the layout for the first time at once.
   beforeAll(async () => {
     expect(await chooseTableLayout("face-off")).toBe("face-off");
-  }, 30_000);
+  }, 120_000);
 
   wideRowKeepsSizes(true);
 
