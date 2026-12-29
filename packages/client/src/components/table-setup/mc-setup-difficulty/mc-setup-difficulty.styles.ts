@@ -51,18 +51,21 @@ export const McSetupDifficultyStyles = [
     }
     .setrow {
       display: flex;
+      /* A slot too narrow for the name and its chips (a tablet with three difficulties) puts the chips under the name. */
+      flex-wrap: wrap;
       align-items: center;
-      gap: 10px;
+      gap: 4px 10px;
     }
     .setrow .who {
-      flex: 0 1 112px;
+      flex: 1 0 100px;
       min-width: 0;
     }
     .setrow .name {
       --name-size: 16px;
+      white-space: normal;
     }
     .chips {
-      flex: 1;
+      flex: 100 1 124px;
       display: flex;
       gap: 6px;
       justify-content: flex-end;

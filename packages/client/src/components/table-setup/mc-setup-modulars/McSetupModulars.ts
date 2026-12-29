@@ -98,8 +98,8 @@ export class McSetupModulars extends LitElement {
   }
 
   /**
-   * The same chip on a line of its own, for a setup with no required row to carry it: a scenario whose sets all come with
-   * its villains (The Wrecking Crew) and a Civil War build's summary.
+   * The same chip on a line of its own, for a setup with no required row to carry it: a scenario with no set of its own
+   * and a Civil War build's summary.
    */
   #looseVillainCards() {
     return html`<div class="required-cards">${this.#villainCards(0)}</div>`;
@@ -109,7 +109,7 @@ export class McSetupModulars extends LitElement {
     if (input.required.length === 0) return this.#looseVillainCards();
     return input.required.map(
       (set, index) =>
-        html`<div class="required">
+        html`<div class=${index === 0 ? "required tabbed" : "required"}>
           <div class="name">${set.name}</div>
           <div class="label">${lt(requiredCardLabel(input.villainName, set.cardCount))}</div>
           ${this.#villainCards(index)}

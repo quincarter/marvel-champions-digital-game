@@ -5786,6 +5786,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "tableSetup.removeSet": "Quitar este conjunto",
   "tableSetup.setsBoth": "Conjuntos Estándar y Experto",
   "tableSetup.setsStandard": "Conjuntos Estándar",
+  "tableSetup.setsExpert": "Conjuntos Experto",
   "tableSetup.td.name": "Ataque inicial de la Orden Negra",
   "tableSetup.td.on": "Elegido · coloca {n} de daño por héroe en la Torre de los Vengadores",
   "tableSetup.td.off": "Desactivado · la Torre de los Vengadores empieza sin daño ({n} por héroe sugerido)",

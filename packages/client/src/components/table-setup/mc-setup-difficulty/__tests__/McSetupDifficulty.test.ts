@@ -123,6 +123,26 @@ describe("mc-setup-difficulty", () => {
     expect(seen).toEqual([{ type: "sets-sheet" }, { type: "option", action: "standardSet:ii" }]);
   });
 
+  it("draws an unavailable set choice off, with its reason and no Cards link", async () => {
+    const off = { ...setRow, unavailable: "Breakout uses no Standard or Expert set." };
+    if (off.control.kind !== "groups") throw new Error("not a chip row");
+    const groups = off.control.groups.map((g) => ({ ...g, chips: g.chips.map((c) => ({ ...c, enabled: false })) }));
+    const el = await section(input({ setChoices: [{ ...off, control: { kind: "groups", groups } }] }));
+    const seen = heard(el);
+    const chips = [...el.shadowRoot!.querySelectorAll(".sets mc-chip")];
+    expect(chips.some((c) => c.hasAttribute("link"))).toBe(false);
+    for (const chip of chips) press(chip);
+    expect(seen).toEqual([]);
+    expect(el.shadowRoot!.querySelector(".sets")!.textContent).toContain("Breakout uses no Standard or Expert set.");
+  });
+
+  it("puts the Cards link on the first set choice in use (Kingpin: no Standard set, an Expert set to pick)", async () => {
+    const off = { ...setRow, unavailable: "Kingpin uses no Standard set." };
+    const el = await section(input({ setChoices: [off, { ...setRow, id: "expertSet", name: "Expert set" }] }));
+    const rows = [...el.shadowRoot!.querySelectorAll(".setrow")];
+    expect(rows.map((row) => row.querySelector("mc-chip[link]") !== null)).toEqual([false, true]);
+  });
+
   it("offers Tower Defense's toggle as a card on wide and a check row on a phone, only when offered", async () => {
     const td = { offered: true, on: true, perHero: 2 };
     const wide = await section(input({ towerDefense: td }));

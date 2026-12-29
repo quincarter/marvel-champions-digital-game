@@ -75,6 +75,9 @@ export function modularHeaderRightLabel(
     if (pickedCount === count) return `${required} · ${count} chosen`;
     return `${required} · ${pickedCount} of ${count} chosen, or pick Random`;
   }
+  // A scenario that shuffles no modular set in and sets none aside (Breakout, Sinister Six), with the house rule off.
+  if (count === 0 && houseCount === null && scenario.setAsideModularSetCount === undefined)
+    return `${required} · no modular sets`;
   // A deselected pick leaves the table short until another is picked (#161): the label says so.
   if (pickedCount < count) return `${required} · ${pickedCount} of ${count} chosen`;
   const chosen = `${required} · ${count} chosen`;

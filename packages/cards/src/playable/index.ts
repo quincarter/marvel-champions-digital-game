@@ -371,7 +371,8 @@ function withExtraModularSets(
   if (new Set(extra).size !== extra.length) throw new Error(`${scenarioId}: an extra modular set is added twice`);
   for (const id of extra)
     if (!EXTRA_MODULAR_SET_IDS.has(id)) throw new Error(`${scenarioId}: ${id} is not an extra modular set`);
-  return { ...built, encounterDeck: [...(built.encounterDeck ?? []), ...extraModularCardIds(extra, PLAYABLE_CARDS)] };
+  // Where each villain has a deck of its own (Breakout) the first villain's takes them, as it does any added set.
+  return withModularSetContents(built, { encounterDeck: extraModularCardIds(extra, PLAYABLE_CARDS) });
 }
 
 /**

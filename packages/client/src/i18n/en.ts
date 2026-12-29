@@ -5689,6 +5689,7 @@ export const en = {
   "tableSetup.removeSet": "Remove this set",
   "tableSetup.setsBoth": "Standard & Expert sets",
   "tableSetup.setsStandard": "Standard sets",
+  "tableSetup.setsExpert": "Expert sets",
   "tableSetup.td.name": "Black Order's initial attack",
   "tableSetup.td.on": "Chosen · place {n} damage per hero on Avengers Tower",
   "tableSetup.td.off": "Off · Avengers Tower starts undamaged ({n} per hero suggested)",

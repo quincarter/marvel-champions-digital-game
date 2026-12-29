@@ -33,6 +33,9 @@ describe("lt", () => {
       );
       expect(es("Expert set added. Starts at stage II.")).toBe("Se añade el conjunto experto. Empieza en la etapa II.");
       expect(es("Standard set")).toBe("Conj. estándar");
+      expect(es("No Standard set. Starts at stage I.")).toBe("Sin conjunto estándar. Empieza en la etapa I.");
+      expect(es("Kingpin uses no Standard set.")).toBe("Kingpin no usa ningún conjunto estándar.");
+      expect(es("Not used in this scenario")).toBe("No se usa en este escenario");
       expect(es("Encounter cards shuffled into every game.")).toBe("Se baraja en todas las partidas.");
       expect(es("Heroic level")).toBe("Nivel heroico");
       expect(es("Skirmish")).toBe("Escaramuza");

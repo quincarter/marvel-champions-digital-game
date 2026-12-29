@@ -15,6 +15,7 @@ import {
 import { houseModularAllowed, houseModularSetIdsOf, withHouseModularSetIds } from "./house-modular-sets.js";
 import { ALL_OPEN } from "./modular-candidates.js";
 import {
+  NO_MODULAR_SETS_REASON,
   effectiveModularSetIds,
   modularPickRangeFor,
   modularSetOptionsFor,
@@ -302,7 +303,9 @@ export function loadModularCombo(
       continue;
     }
     const option = offered.get(id);
-    if (!option || option.kind === "random" || option.disabledReason !== null) {
+    // A scenario that takes no modular set leaves it out by its count, below, where the house rule's hint belongs.
+    const barred = option?.disabledReason != null && option.disabledReason !== NO_MODULAR_SETS_REASON;
+    if (!option || option.kind === "random" || barred) {
       unavailable.push(id);
       continue;
     }
