@@ -49,7 +49,7 @@ describe("villain phase settings", () => {
     expect(settings.allowExtraModularSets).toBe(false);
     expect(settings.deckListOnOpen).toBe("all");
     expect(settings.showPreconDecks).toBe(true);
-    expect(settings.inspectCard).toBe("large");
+    expect(settings.inspectCard).toBe("sideBySide");
     expect(settings.achievementPopupTime).toBe("5s");
     expect(settings.achievementPopupPlace).toBe("titleBar");
     expect(settings.achievementPopupSize).toBe("small");

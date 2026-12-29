@@ -12,11 +12,29 @@ export const McInspectSectionsStyles = css`
   }
   .label {
     margin: 0 0 6px;
-    font-size: var(--mc-small-9, 9px);
+    font-size: var(--mc-small-11, 11px);
     font-weight: 800;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
     opacity: 0.6;
+  }
+  .label::first-letter {
+    text-transform: uppercase;
+  }
+  .facts {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .fact {
+    margin: 0;
+    font-size: var(--inspect-fact, 13px);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+  .fact strong {
+    color: var(--mc-text-caution);
+  }
+  :host([ground="paper"]) .fact strong {
+    color: var(--mc-text-red);
   }
   :host([ground="paper"]) .label {
     color: var(--mc-text-red);

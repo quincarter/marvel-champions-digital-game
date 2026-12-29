@@ -43,7 +43,7 @@ export function inspectRouteOptions(host: InspectRouteHost): FocusRouteOptions {
 const BACK = "back";
 
 /** Last in the walk: what every sheet has, so a first Down or Tab lands on the sheet and never on the top bar. */
-const CHROME_OF_THE_SHEET: ReadonlySet<string> = new Set(["side", "expand", "close"]);
+const CHROME_OF_THE_SHEET: ReadonlySet<string> = new Set(["side", "expand", "step:previous", "step:next", "close"]);
 
 export function inspectStopOrder(stops: Iterable<string>): readonly string[] {
   const keys = [...stops];

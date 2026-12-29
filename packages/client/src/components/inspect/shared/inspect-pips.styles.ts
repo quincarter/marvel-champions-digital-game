@@ -1,6 +1,6 @@
 import { css } from "lit";
 
-/** The printed resource pips row ("generates 2 energy when spent"), shared by the Inspect card and the phone sheet. */
+/** The printed resource pips row ("Pays 2 energy when you spend it."), shared by the Inspect card and the phone sheet. */
 export const InspectPipsStyles = css`
   .pips {
     display: flex;
@@ -36,10 +36,8 @@ export const InspectPipsStyles = css`
     background: var(--mc-fill-resource-wild);
   }
   .pips-label {
-    font-size: var(--mc-small-10, 10px);
+    font-size: 13px;
     font-weight: 800;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    opacity: 0.7;
+    line-height: 1.3;
   }
 `;

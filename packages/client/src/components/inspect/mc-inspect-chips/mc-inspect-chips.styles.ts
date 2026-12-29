@@ -7,11 +7,12 @@ export const McInspectChipsStyles = css`
   }
   .heading {
     margin: 0 0 6px;
-    font-size: var(--mc-small-9, 9px);
+    font-size: var(--mc-small-11, 11px);
     font-weight: 800;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
     opacity: 0.6;
+  }
+  .heading::first-letter {
+    text-transform: uppercase;
   }
   .chips {
     display: flex;
@@ -26,21 +27,25 @@ export const McInspectChipsStyles = css`
     --chip-line: currentColor;
     --chip-font: var(--mc-font-body);
     --chip-weight: 700;
-    --chip-tracking: 0.1em;
-    --chip-size: var(--mc-small-10, 10px);
-    --chip-height: 28px;
-    --chip-pad: 8px;
+    --chip-tracking: 0;
+    --chip-case: none;
+    --chip-size: var(--mc-small-12, 12px);
+    --chip-height: 32px;
+    --chip-pad: 10px;
     flex: none;
+  }
+  .chip[data-pictured] {
+    --chip-height: 40px;
+    min-width: 0;
+    max-width: 100%;
   }
   .plain {
     display: inline-grid;
     place-items: center;
-    min-height: 28px;
-    padding: 0 8px;
+    min-height: 32px;
+    padding: 0 10px;
     border: 2px solid currentColor;
-    font-size: var(--mc-small-10, 10px);
+    font-size: var(--mc-small-12, 12px);
     font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
   }
 `;

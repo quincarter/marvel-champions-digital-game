@@ -5,16 +5,19 @@
  */
 import { t } from "../../i18n/translate.js";
 import type {
+  InspectChipInput,
   InspectChipRowInput,
   InspectIconInput,
   InspectNoteInput,
   InspectNoticeInput,
   InspectSectionsInput,
 } from "../../components/inspect/shared/inspect.types.js";
+import type { InstanceId } from "@mc/engine";
+import { traitWords } from "../../view/inspect-facts.js";
 import type { InspectModel } from "../../view/inspect-model.js";
 import type { InspectContext, LinkedChips } from "./context.js";
 
-/** "Playable. Cost 3 — you have 2 resources committed, 1 short. Legal targets: …": the engine's own sentence, never this scene's invention. */
+/** "Right now" for a sheet with no game facts: the engine's own sentence, never this scene's invention. */
 export function rightNowSentence(model: InspectModel): string {
   const sentence = [
     model.status.message,
@@ -47,14 +50,18 @@ function extraNotesOf(model: InspectModel): readonly InspectNoteInput[] {
   ];
 }
 
+/** A chip for a card in play, with its art and hover when the table can give them. */
+function cardChipOf(ctx: InspectContext, instanceId: string, name: string): InspectChipInput {
+  const shown = ctx.cardChips?.(instanceId as InstanceId);
+  return { ...shown, text: name, action: { type: "card", id: instanceId } };
+}
+
 /** "Attached to" / "Attached": the cards hanging on this one, each a chip that opens it, and the host a chip back. */
-function linkRowsOf(model: InspectModel): readonly InspectChipRowInput[] {
-  const links = model.attached;
+function linkRowsOf(ctx: InspectContext): readonly InspectChipRowInput[] {
+  const links = ctx.model.attached;
   if (!links) return [];
-  const chip = (link: { readonly name: string; readonly instanceId: string }) => ({
-    text: link.name,
-    action: { type: "card" as const, id: link.instanceId },
-  });
+  const chip = (link: { readonly name: string; readonly instanceId: string }) =>
+    cardChipOf(ctx, link.instanceId, link.name);
   return [
     ...(links.host ? [{ heading: t("inspect.attachedTo"), chips: [chip(links.host)] }] : []),
     ...(links.attachments.length > 0 ? [{ heading: t("inspect.attached"), chips: links.attachments.map(chip) }] : []),
@@ -105,15 +112,49 @@ export function namedRowsOf(ctx: InspectContext): readonly InspectChipRowInput[]
   return chips.length === 0 ? [] : [{ heading: t("inspect.namedCards"), chips }];
 }
 
-function keywordChips(model: InspectModel, heading: string): InspectChipRowInput | null {
-  if (model.keywordChips.length === 0) return null;
+/** "Words to know": the engine-side words for a card in play, else the card's own keywords. */
+function wordsRowOf(ctx: InspectContext): InspectChipRowInput | null {
+  const words = ctx.facts?.words ?? ctx.model.keywordChips.map((chip) => ({ id: chip.glossaryId, label: chip.text }));
+  if (words.length === 0) return null;
   return {
-    heading,
-    chips: model.keywordChips.map((chip) => ({
-      text: chip.text,
-      action: chip.glossaryId ? { type: "keyword" as const, id: chip.glossaryId } : null,
+    heading: t("inspect.words"),
+    chips: words.map((word) => ({
+      // The game's data spells some keywords in small letters; a chip stands on its own, so it starts with a capital.
+      text: word.label.charAt(0).toUpperCase() + word.label.slice(1),
+      action: word.id ? { type: "keyword" as const, id: word.id } : null,
     })),
   };
+}
+
+/** "Cards that matter here": the cards in play the facts name, those a row below does not already open. */
+function cardsRowOf(ctx: InspectContext): InspectChipRowInput | null {
+  const links = ctx.model.attached;
+  const listed = new Set<string>(
+    [...(links?.attachments ?? []), ...(links?.host ? [links.host] : [])].map((link) => link.instanceId),
+  );
+  const chips = (ctx.facts?.cards ?? [])
+    .filter((id) => !listed.has(id))
+    .flatMap((id) => {
+      const shown = ctx.cardChips?.(id);
+      return shown ? [{ ...shown, action: { type: "card" as const, id } }] : [];
+    });
+  return chips.length > 0 ? { heading: t("inspect.cardsHere"), chips } : null;
+}
+
+/** The lines under "Right now": the facts', else the card's traits alone. */
+function linesOf(ctx: InspectContext): NonNullable<InspectSectionsInput["lines"]> {
+  if (ctx.facts) return ctx.facts.lines;
+  return ctx.model.traits.length > 0 ? [{ lead: t("inspect.facts.traits"), text: traitWords(ctx.model.traits) }] : [];
+}
+
+/** "Right now", skipped while this card is the answer to an open decision. */
+function rightNowOf(ctx: InspectContext): InspectSectionsInput["rightNow"] {
+  if (ctx.choice) return null;
+  const heading = t("inspect.rightNow");
+  if (ctx.facts) return ctx.facts.now ? { heading, ...ctx.facts.now } : null;
+  const { model } = ctx;
+  if (!model.status.message && !model.priceNote && !model.resourceNote) return null;
+  return { heading, text: rightNowSentence(model), tone: "plain" };
 }
 
 /** The Team-Up callout leads everything, then "Spent for good": the one thing on a card a player cannot take back. */
@@ -209,22 +250,16 @@ const historyOf = (model: InspectModel, heading: string): InspectSectionsInput["
     ? { heading, rows: model.history.map((line) => ({ tag: line.roundTag, text: line.text })) }
     : null;
 
-/** Whether the panel shows "Right now": skipped while this card is the answer to an open decision. */
-const panelRightNow = (ctx: InspectContext): boolean =>
-  Boolean(ctx.model.status.message || ctx.model.priceNote || ctx.model.resourceNote) && !ctx.choice;
-
-/** The panel's sections, in D08's own order. */
+/** The panel's sections, in the order the design reads them, then everything else the sheet knows. */
 export function panelSections(ctx: InspectContext): InspectSectionsInput {
   const { model } = ctx;
-  const traits: InspectChipRowInput | null =
-    model.traits.length > 0
-      ? { heading: t("inspect.traits"), chips: model.traits.map((text) => ({ text, action: null })) }
-      : null;
-  const keywords = keywordChips(model, t("inspect.keywordsOnCard"));
-  const filled: InspectSectionsInput = {
+  return {
     ...baseSections("ink"),
     notices: noticesOf(model),
-    rightNow: panelRightNow(ctx) ? { heading: t("inspect.rightNow"), text: rightNowSentence(model) } : null,
+    rightNow: rightNowOf(ctx),
+    lines: linesOf(ctx),
+    words: wordsRowOf(ctx),
+    cardsHere: cardsRowOf(ctx),
     perPlayer: perPlayerOf(model),
     howItWorks:
       ctx.howItWorksOn && model.howItWorks ? { heading: t("inspect.howItWorks"), text: model.howItWorks } : null,
@@ -240,18 +275,11 @@ export function panelSections(ctx: InspectContext): InspectSectionsInput {
         : null,
     notes: [...countNotes(model, true), ...extraNotesOf(model)],
     icons: iconsOf(model, t("cardIcons.heading")),
-    chipRows: [
-      ...linkRowsOf(model),
-      ...linkedRowsOf(ctx),
-      ...namedRowsOf(ctx),
-      ...(keywords ? [keywords] : []),
-      ...(traits ? [traits] : []),
-    ],
+    chipRows: [...linkRowsOf(ctx), ...linkedRowsOf(ctx), ...namedRowsOf(ctx)],
     yourPlay: yourPlayOf(ctx),
     about: aboutOf(ctx),
     history: historyOf(model, t("inspect.history")),
   };
-  return filled;
 }
 
 /** How many sections the panel has: nothing, with no history either, and no side toggle, makes it say so (or go compact). */
@@ -260,6 +288,9 @@ export function panelSectionCount(sections: InspectSectionsInput, ctx: InspectCo
     (ctx.sideToggle ? 1 : 0) +
     sections.notices.length +
     (sections.rightNow ? 1 : 0) +
+    (sections.lines?.length ?? 0) +
+    (sections.words ? 1 : 0) +
+    (sections.cardsHere ? 1 : 0) +
     (sections.perPlayer ? 1 : 0) +
     (sections.howItWorks ? 1 : 0) +
     (sections.timing ? 1 : 0) +
@@ -271,32 +302,12 @@ export function panelSectionCount(sections: InspectSectionsInput, ctx: InspectCo
   );
 }
 
-/** The sheet's header column, under the type line: the live notes and the chips that open Rules or another card. */
-export function sheetHeader(ctx: InspectContext): InspectSectionsInput {
-  const { model } = ctx;
-  const keywords = keywordChips(model, "");
-  return {
-    ...baseSections("paper"),
-    perPlayer: perPlayerOf(model),
-    notes: [...countNotes(model, false), ...extraNotesOf(model).map((note) => ({ title: "", text: note.text }))],
-    chipRows: [...linkRowsOf(model), ...linkedRowsOf(ctx), ...namedRowsOf(ctx), ...(keywords ? [keywords] : [])],
-  };
-}
-
-/**
- * The sheet's body after the card's words: the callouts, "Right now" for a card that cannot be played (a playable card's
- * footer already says so), each keyword defined, "Your play" and the history.
- */
+/** The phone sheet's body after the card's words: the panel's sections, and each keyword defined. */
 export function sheetSections(ctx: InspectContext): InspectSectionsInput {
   const { model } = ctx;
-  const sentence = rightNowSentence(model);
+  const panel = panelSections(ctx);
   return {
-    ...baseSections("paper"),
-    notices: noticesOf(model),
-    rightNow:
-      (model.status.playable === false || model.resourceNote) && sentence
-        ? { heading: t("inspect.rightNow"), text: sentence }
-        : null,
+    ...panel,
     keywords:
       model.keywordDefinitions.length > 0
         ? {
@@ -309,8 +320,6 @@ export function sheetSections(ctx: InspectContext): InspectSectionsInput {
           }
         : null,
     icons: iconsOf(model, t("cardIcons.headingShort")),
-    yourPlay: yourPlayOf(ctx),
-    about: aboutOf(ctx),
     history: historyOf(model, t("inspect.historyShort")),
   };
 }
