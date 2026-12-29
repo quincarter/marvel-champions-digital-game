@@ -6341,7 +6341,6 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "playerPick.confirm.choose": "Elegir",
   "playerPick.confirm.one": "Elegir a {name}",
   "playerPick.confirm.then": "{first}, luego {second}",
-  "playerPick.confirm.and": "Elegir a {first} y {second}",
   "playerPick.confirm.first": "Confirmar: {name} primero",
   "playerPick.minions_one": "{count} esbirro",
   "playerPick.minions_other": "{count} esbirros",

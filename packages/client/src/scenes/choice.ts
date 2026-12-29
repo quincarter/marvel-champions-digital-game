@@ -342,6 +342,7 @@ import {
   playerPickHealthLine,
   playerPickLead,
   playerPickMoment,
+  playerPickOnTable,
   playerPickSentences,
   shortHeroNames,
   type PlayerPick,
@@ -718,7 +719,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     const spent = (): boolean => this.#onTable !== null && this.#boardScene()?.spendAskedPress() === true;
     const binding = {
       // Pause (Menu on a pad) owns input over the sheet too: its A must not also commit the decision underneath.
-      blocked: () => DECISION_COVERS.some((key) => this.scene.isActive(key)) || this.#covered(),
+      // Covered a frame ago counts too: the key that uncovered this sheet (the phase's log shutting) is not also its
+      // own, or it would open the log again.
+      blocked: () => DECISION_COVERS.some((key) => this.scene.isActive(key)) || this.#covered() || this.#wasCovered,
       onIntent: (intent: GamepadIntent, source?: "key") => {
         if (!spent()) this.#onIntent(intent, source);
       },
@@ -832,6 +835,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         sourceStrip: () => (this.#covered() ? null : this.#sourceStrip),
         hoverRects: () => [...this.#hoverCards()],
         hoverShown: () => this.#hover?.shownKey ?? null,
+        playersLanded: () => !this.#covered() && this.#players !== null && this.#playersLanded,
       };
     }
   }
@@ -2870,14 +2874,24 @@ export class ChoiceOverlay extends Phaser.Scene {
     seen: boolean;
   } | null = null;
   readonly #away = new AwayCards();
+  /** Every hero card lay in its place on the last frame posed. */
+  #playersLanded = false;
   #playersShown: InlineShown | null = null;
 
   /** The players' question as their cards ask it, or null where the sheet does: not a new table, or a guided run. */
   #playersAsked(choice: PendingChoice): PlayerPick | null {
     const board = this.#boardScene();
-    if (!board?.looseCardsShown() || this.#localNow() !== null) return null;
-    if (this.#guideRailUp || this.#guideStrip !== null || board.guidedRunActive()) return null;
-    return playerPickOf(choice);
+    if (!board) return null;
+    return playerPickOnTable(choice, {
+      looseCards: board.looseCardsShown(),
+      local: this.#localNow() !== null,
+      guided: this.#guideRailUp || this.#guideStrip !== null || board.guidedRunActive(),
+    });
+  }
+
+  /** The hero cards are out of sight or still waiting to set off: nothing of them is picked, sent or read yet. */
+  #playersWaiting(): boolean {
+    return this.#players !== null && this.#playersFlight?.startedAt === null;
   }
 
   /** The first frame the cards are on screen: a teammate's side looked at while they were not is left. */
@@ -2920,6 +2934,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (this.#peekingAt !== key && !this.#hidden() && (board.tableLogOpen() || lookedPast)) {
       this.#peekingAt = key;
       this.#peekForLog = board.tableLogOpen();
+      // Nothing was peeked first: BACK shuts the log, or the question would step aside for it again.
+      this.#logOpenBeforePeek = false;
       // Not from inside this draw: the phase redraws this sheet as its dock goes.
       this.time.delayedCall(0, () => void (this.#peekingAt === key && this.#setPickAside(choice.choiceId)));
     }
@@ -2988,7 +3004,7 @@ export class ChoiceOverlay extends Phaser.Scene {
 
     // Cards still waiting to set off take no press.
     const inspect = (optionId: string, instanceId: InstanceId): void => {
-      if (flight.startedAt === null) return;
+      if (this.#playersWaiting()) return;
       this.scene.launch(SCENES.inspect, {
         instanceId,
         choice: { optionId, label: this.#selected.includes(optionId) ? t("choice.deselect") : t("choice.select") },
@@ -2996,7 +3012,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.scene.bringToTop(SCENES.inspect);
     };
     const tap = (optionId: string): void => {
-      if (!answers() || flight.startedAt === null) return;
+      if (!answers() || this.#playersWaiting()) return;
       // A press during the flight ends it and picks.
       flight.startedAt = -Infinity;
       this.#toggle(optionId, choice.maxSelections);
@@ -3007,7 +3023,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#setPickAside(choice.choiceId);
     };
     const look = (index: number): void => {
-      if (!answers() || flight.startedAt === null) return;
+      if (!answers() || this.#playersWaiting()) return;
       // Aside first: a phase that has not stepped aside takes a look at another seat straight back.
       aside();
       appSession().store.peekAtSeat(seats[index]!.option.playerId);
@@ -3160,13 +3176,14 @@ export class ChoiceOverlay extends Phaser.Scene {
       artReady: players.stage.artReady(),
       reducedMotion: appSession().settings.reducedMotion,
     });
+    this.#playersLanded = false;
     if (moment === "covered") return void players.stage.pose(0, placeNow);
     if (flight.startedAt === null) {
       if (frame === undefined || moment === "wait") return players.stage.wait();
       flight.startedAt = frame;
     }
     this.#keepPlayersAway();
-    players.stage.pose((frame ?? this.time.now) - flight.startedAt, placeNow);
+    this.#playersLanded = players.stage.pose((frame ?? this.time.now) - flight.startedAt, placeNow);
   }
 
   /** A press while the cards are on their way lands them at once, and still does what it was pressed for. */
@@ -5926,7 +5943,8 @@ export class ChoiceOverlay extends Phaser.Scene {
         this.#activate(choice, source === "key");
         break;
       case "inspect":
-        if (this.#focus?.kind === "option") this.#inspectOption(choice, this.#focus.optionId);
+        if (this.#focus?.kind === "option" && !this.#playersWaiting())
+          this.#inspectOption(choice, this.#focus.optionId);
         break;
       case "cancel":
         // B on the end-of-phase discard sheet is Nevermind (`view/choice-back-out.ts`); anywhere else it only drops focus.
@@ -6139,6 +6157,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#padExpand?.();
       return;
     }
+    // A key or the pad is held to what the pointer is: waiting cards are not picked, and nothing is sent.
+    if (this.#playersWaiting() && (focus.kind === "option" || focus.kind === "confirm")) return;
     if (focus.kind === "reveal") {
       this.#reveal(choice, byKey);
       return;

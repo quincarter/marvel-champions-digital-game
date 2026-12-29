@@ -24,6 +24,16 @@ const control = async (page: Page, name: string): Promise<Rect> =>
 const says = (page: Page, words: string) =>
   waitFor(async () => (await findVisibleText(page, words))[0] ?? null, `the words "${words}"`, 15_000);
 
+const landed = (page: Page) =>
+  waitFor(
+    () =>
+      page.evaluate(() =>
+        (window as unknown as { __mcChoiceDebug?: { playersLanded(): boolean } }).__mcChoiceDebug?.playersLanded(),
+      ),
+    "every hero card in its place",
+    30_000,
+  );
+
 export function collapsedOrderSpec(layout: string): void {
   for (const size of SIZES) {
     for (const heroes of [2, 4]) {
@@ -39,7 +49,7 @@ export function collapsedOrderSpec(layout: string): void {
           await says(page, "Each player resolves Assault on NORAD");
           await says(page, `Pick ${heroes} players in order`);
           // The cards wait for the villain phase's band, then fly: none takes a press before it lands.
-          await page.waitForTimeout(3500);
+          await landed(page);
           for (const rect of await seats(page)) {
             expect(rect.height).toBeGreaterThanOrEqual(44);
           }
@@ -67,7 +77,7 @@ export function collapsedOrderSpec(layout: string): void {
           await settle(page);
           await waitFor(async () => ((await seats(page)).length === heroes ? true : null), "the cards again", 15_000);
           expect(await picked(page)).toHaveLength(heroes);
-          await page.waitForTimeout(1000);
+          await landed(page);
 
           const confirm = await control(page, "confirm");
           for (const rect of await seats(page)) expect(rect.y + rect.height).toBeLessThanOrEqual(confirm.y);

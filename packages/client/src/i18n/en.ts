@@ -6243,7 +6243,6 @@ export const en = {
   "playerPick.confirm.choose": "Choose",
   "playerPick.confirm.one": "Choose {name}",
   "playerPick.confirm.then": "{first}, then {second}",
-  "playerPick.confirm.and": "Choose {first} and {second}",
   "playerPick.confirm.first": "Confirm: {name} first",
   "playerPick.minions_one": "{count} minion",
   "playerPick.minions_other": "{count} minions",

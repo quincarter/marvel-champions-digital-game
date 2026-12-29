@@ -44,6 +44,17 @@ export function playerPickOf(
   return { options, ordered: choice.ordered, least: choice.minSelections, most: choice.maxSelections };
 }
 
+/**
+ * The pick as this table asks it on the hero cards: only a table of loose cards does, and never the Board's own
+ * question or a guided run. The decision's sheet and the villain phase beside it both ask this.
+ */
+export function playerPickOnTable(
+  choice: Parameters<typeof playerPickOf>[0],
+  table: { readonly looseCards: boolean; readonly local: boolean; readonly guided: boolean },
+): PlayerPick | null {
+  return table.looseCards && !table.local && !table.guided ? playerPickOf(choice) : null;
+}
+
 /** Why the game asks, as the collapsed sheet words it for an order; `rules` is the asking card's own text. */
 export function playerPickWhy(prompt: ChoicePrompt, card: string | null, rules: string | null): string | null {
   if (prompt.kind !== "orderPlayers") return rules;
@@ -107,7 +118,8 @@ export function playerPickConfirmLabel(pick: PlayerPick, names: readonly string[
   const [first, second] = names;
   if (names.length === 1) return t("playerPick.confirm.one", { name: first! });
   if (names.length > 2) return t("playerPick.confirm.first", { name: first! });
-  return t(pick.ordered ? "playerPick.confirm.then" : "playerPick.confirm.and", { first: first!, second: second! });
+  // Two names are only ever an order: a choice of players takes one.
+  return t("playerPick.confirm.then", { first: first!, second: second! });
 }
 
 /** The order the cards go home in: as picked, but the chosen one of a single pick last. Options not picked lead. */

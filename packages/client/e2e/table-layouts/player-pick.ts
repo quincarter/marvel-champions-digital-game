@@ -363,6 +363,82 @@ function lookedBeforeDueAt(layout: Layout, size: Size) {
   });
 }
 
+const logOpen = (page: Page) =>
+  page.evaluate(() =>
+    (window.__mcGame!.scene.getScene("Board") as unknown as { tableLogOpen(): boolean }).tableLogOpen(),
+  );
+/** The same log in the villain phase's own panel, while the phase has the screen. */
+const phaseLogShown = (page: Page) =>
+  page.evaluate(() =>
+    (window.__mcGame!.scene.getScene("VillainPhaseOverlay") as unknown as { logShown(): boolean }).logShown(),
+  );
+const toggleLog = async (page: Page, open: boolean, shown: (page: Page) => Promise<boolean>) => {
+  await page.keyboard.press("Shift+B");
+  await waitFor(async () => (await shown(page)) === open, open ? "the log open" : "the log shut");
+  await ready(page);
+};
+
+/** The log opened while the villain phase is peeked past: it is shown, and shutting it brings the question back. */
+function logOverPeekAt(layout: Layout, size: Size) {
+  test(`the log over a peeked pick shows and shuts again, at ${size.width}x${size.height}`, async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize(size);
+    await layout.keep(page);
+    await openApp(page, "screen=board&unlock=all&fixture=player-pick&pick=order&seats=2", { landing: "Board" });
+    await waitFor(async () => (await pending(page)) === "orderPlayers", "the question", 60_000);
+    await waitFor(() => stop(page, "option:p1"), "the hero cards over the table", 60_000);
+    await ready(page);
+    await clickText(page, "PEEK", { until: async () => (await stop(page, "peek-back")) !== null });
+    await waitFor(async () => (await dockUp(page)) === false, "the whole table");
+    await toggleLog(page, true, phaseLogShown);
+    await waitFor(() => dockUp(page), "the log in the phase's panel");
+    await shot(page, layout.name, "peek-log");
+    await toggleLog(page, false, phaseLogShown);
+    await waitFor(
+      async () => (await stop(page, "peek-back")) !== null || (await stop(page, "option:p1")) !== null,
+      "the question again, as its banner or its cards",
+    );
+    if (await stop(page, "peek-back")) await press(page, "peek-back");
+    await ready(page);
+    await cardOf(page, "p1");
+    expect(errors).toEqual([]);
+  });
+}
+
+/** A log left open from an earlier peek: the pick steps aside for it once, and BACK brings the cards. */
+function logLeftOpenAt(layout: Layout, size: Size) {
+  test(`a log left open from an earlier peek is shut by back, at ${size.width}x${size.height}`, async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize(size);
+    await layout.keep(page);
+    await openApp(page, "screen=board&unlock=all&fixture=player-pick&pick=manifold", { landing: "Board" });
+    await waitFor(async () => {
+      const kind = await pending(page);
+      return kind !== null && kind !== "choosePlayer";
+    }, "the decision before the pick");
+    await ready(page);
+    // Opened from the table itself, then the sheet steps aside for it by the log's key: the log is one the player keeps.
+    await page.evaluate(() =>
+      (window.__mcGame!.scene.getScene("Board") as unknown as { toggleLog(): void }).toggleLog(),
+    );
+    await ready(page);
+    await toggleLog(page, true, logOpen);
+    await waitFor(() => stop(page, "peek-back"), "the sheet stepped aside");
+    await press(page, "peek-back");
+    await ready(page);
+    expect(await logOpen(page), "kept open from the table").toBe(true);
+    await answerOffer(page);
+    await waitFor(() => stop(page, "peek-back"), "the pick stepped aside for the log", 60_000);
+    await ready(page);
+    await press(page, "peek-back");
+    await waitFor(() => stop(page, "option:p1"), "the hero cards");
+    expect(await logOpen(page)).toBe(false);
+    expect(errors).toEqual([]);
+  });
+}
+
 /** Neither the phase's EXPAND nor its HIDE stands beside the pick; the peek is the panel's. */
 function phaseControlsAt(layout: Layout, size: Size, auto: "on" | "off") {
   test(`the phase offers no expand or hide over the pick, auto-advance ${auto}, at ${size.width}x${size.height}`, async ({
@@ -474,6 +550,8 @@ export function playerPickTests(layout: Layout): void {
     expect(errors).toEqual([]);
   });
 
+  logOverPeekAt(layout, { width: 1440, height: 900 });
+  logLeftOpenAt(layout, { width: 1440, height: 900 });
   lookedBeforeDueAt(layout, { width: 1440, height: 900 });
   afterAnotherAt(layout, { width: 1440, height: 900 });
   phaseControlsAt(layout, { width: 1440, height: 900 }, "on");
@@ -631,6 +709,7 @@ export function playerPickPhoneTests(layout: Layout): void {
     expect(errors).toEqual([]);
   });
 
+  logOverPeekAt(layout, { width: 412, height: 924 });
   lookedBeforeDueAt(layout, { width: 667, height: 375 });
   afterAnotherAt(layout, { width: 375, height: 667 });
   phaseControlsAt(layout, { width: 412, height: 924 }, "on");
