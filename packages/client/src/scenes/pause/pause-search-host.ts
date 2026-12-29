@@ -3,12 +3,14 @@ import { artLanguageNow } from "../../art/art-source.js";
 import { readConsent } from "../../global-stats/global-consent.js";
 import { inputDevice } from "../../platform/input-device.js";
 import { followsWindowsMixer } from "../../platform/app-volume.js";
+import { roomState } from "../../platform/room.js";
 import { powerSavingOn } from "../../platform/power-saving.js";
 import { guidePrefs } from "../../guide/guide-store.js";
 import { earnedItems, earnedPromoSets, unlocks } from "../../progression/progression.js";
 import { appSession } from "../../session.js";
 import { heroPromoShown } from "../../view/hero-art-choice.js";
 import { pauseSettingRowsOf, type PauseSettingRow } from "../../view/pause-search.js";
+import { tableLayoutFor } from "../../view/table-view-model.js";
 import { guideRowInfoOf } from "../../view/settings-rows.js";
 import type { SettingsSearchIndexInput } from "../../view/settings-search.js";
 import { controlsShown, settingsDeviceRowsFor, settingsTabsFor } from "../settings-env.js";
@@ -22,6 +24,7 @@ export function settingRowsOf(): readonly PauseSettingRow[] {
     mixer: followsWindowsMixer(),
     promoShown: heroPromoShown(earnedPromoSets(), settings.promoArtOn),
     earned: earnedItems(),
+    tableLayout: tableLayoutFor(settings, appSession().store.state.game, roomState()),
   });
 }
 

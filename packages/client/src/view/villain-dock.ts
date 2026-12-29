@@ -99,7 +99,8 @@ export function villainPresentationFor(input: VillainPresentationInput): Villain
 
 /**
  * A phone held sideways, or a landscape table whose phase docks along the foot: the dock is one low row, and has no
- * room to grow for a longer answer.
+ * room to grow for a longer answer. Every landscape table is one at the Tablet density, however tall: its rows of
+ * pictures are laid out over that one row, and what does not fit it takes the full screen, as on a phone.
  */
 export const isLowDock = (size: Size): boolean =>
   size.width >= size.height && (size.height < 500 || !isPhoneSize(size)) && askedOf(size) === "foot";

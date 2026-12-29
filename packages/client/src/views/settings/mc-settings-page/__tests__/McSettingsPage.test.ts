@@ -75,10 +75,14 @@ describe("mc-settings-page", () => {
     expect(row.scrollIntoView).toHaveBeenCalledTimes(2);
     row.scrollIntoView = vi.fn();
     el.showRow("table-density");
-    // By pad, which moves the focus and raises no key.
+    // By pad, which raises no key: the focus moves, or the scene scrolls.
     el.dispatchEvent(new Event("focusin"));
     await optionsCome();
     expect(row.scrollIntoView).toHaveBeenCalledTimes(1);
+    el.showRow("table-density");
+    el.endLanding();
+    await optionsCome();
+    expect(row.scrollIntoView).toHaveBeenCalledTimes(2);
   });
 
   it("says back, search and tab", async () => {

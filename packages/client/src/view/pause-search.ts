@@ -128,6 +128,8 @@ export interface PauseSettingsEnv {
   /** The hero art choice offers promo art once some is earned (`view/hero-art-choice.ts`). */
   readonly promoShown: boolean;
   readonly earned: ReadonlySet<EarnedItemId>;
+  /** The layout the table is drawn with, as it is saved (`tableLayoutFor`): some games are Classic whatever is picked. */
+  readonly tableLayout: string | null;
 }
 
 const withSettings =
@@ -198,7 +200,7 @@ export function pauseSettingRowsOf(settings: Settings, guide: GuidePrefs, env: P
   choice("card-hover", cardHoverRowInfoOf(settings), nextSettingsAfterCardHover);
   choice(
     "table-density",
-    tableDensityRowInfoOf(settings, tableDensityOffered(settings.tableLayout)),
+    tableDensityRowInfoOf(settings, tableDensityOffered(env.tableLayout)),
     nextSettingsAfterTableDensity,
   );
   if (minionLayoutOffered(settings.tableLayout))

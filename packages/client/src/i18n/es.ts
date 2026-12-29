@@ -4247,7 +4247,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.tableDensity.detail":
     "En tabletas en horizontal y ordenadores. Escritorio muestra las cartas enteras en filas. Tableta muestra imágenes más grandes de las cartas en juego, una al lado de otra. Los teléfonos, las tabletas en vertical y las pantallas muy bajas usan siempre las imágenes.",
   "settings.tableDensity.detailClassic":
-    "Escritorio muestra las cartas enteras en filas; Tableta, imágenes más grandes de las cartas en juego. La mesa Clásica tiene un solo aspecto, así que esto no cambia nada hasta que elijas otra disposición.",
+    "Escritorio muestra las cartas enteras en filas; Tableta, imágenes más grandes de las cartas en juego. La mesa Clásica tiene un solo aspecto, así que ahí esto no cambia nada.",
   "settings.tableDensity.desktop": "Escritorio",
   "settings.tableDensity.tablet": "Tableta",
   "settings.cardLabels.title": "Etiquetas en las cartas",

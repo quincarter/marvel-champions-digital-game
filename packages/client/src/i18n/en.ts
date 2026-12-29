@@ -4185,7 +4185,7 @@ export const en = {
   "settings.tableDensity.detail":
     "On desktops and tablets held sideways. Desktop shows whole cards in rows. Tablet shows larger pictures of the cards in play, side by side. Phones, upright tablets and very low screens always have the pictures.",
   "settings.tableDensity.detailClassic":
-    "Desktop shows whole cards in rows, Tablet larger pictures of the cards in play. The Classic table has one look, so this changes nothing until you pick another layout.",
+    "Desktop shows whole cards in rows, Tablet larger pictures of the cards in play. The Classic table has one look, so this changes nothing there.",
   "settings.tableDensity.desktop": "Desktop",
   "settings.tableDensity.tablet": "Tablet",
   "settings.cardLabels.title": "Labels on cards",

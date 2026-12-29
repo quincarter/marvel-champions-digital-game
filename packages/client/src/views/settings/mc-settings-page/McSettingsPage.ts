@@ -103,6 +103,11 @@ export class McSettingsPage extends LitElement {
     );
   }
 
+  /** The player has scrolled on by pad or key, which this element cannot hear: a landing leaves the page there. */
+  endLanding(): void {
+    this.#landing?.abort();
+  }
+
   #landing: AbortController | null = null;
 
   /** Brings the picked size into view in the open Resolution list. */

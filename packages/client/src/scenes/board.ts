@@ -983,6 +983,8 @@ export class BoardScene extends Phaser.Scene {
   #drawnSettings: Settings | null = null;
   /** The saved table layout this table shows or is switching to (`tableLayoutFor`). */
   #tableLayout: string | null = null;
+  /** The Table density the places on the table were last told of: any draw in between already uses the new one. */
+  #tableDensity = appSession().settings.tableDensity;
   #layoutPicks = 0;
   readonly #swap = new TableSwap({
     scene: this,
@@ -1131,7 +1133,9 @@ export class BoardScene extends Phaser.Scene {
       this.#layoutPicks = layoutPicksLanded();
       void this.#swap.to(tableLayout);
     }
-    const denser = this.#model !== null && this.#drawnSettings?.tableDensity !== appSession().settings.tableDensity;
+    const density = appSession().settings.tableDensity;
+    const denser = this.#model !== null && this.#tableDensity !== density;
+    this.#tableDensity = density;
     // Asked first: ending a motion draws, with the settings as they are now.
     const stale = this.#model !== null && modelIsStale(this.#drawnSettings, appSession().settings);
     if (denser) this.#placesMove();
@@ -1238,6 +1242,7 @@ export class BoardScene extends Phaser.Scene {
       this.#peek === null;
     // In use already when its code was fetched at boot (`main.ts`); one arriving later is drawn as it comes.
     this.#tableLayout = this.#layoutAsked();
+    this.#tableDensity = appSession().settings.tableDensity;
     this.#layoutPicks = layoutPicksLanded();
     const [opened, saved, picks] = [currentTableLayout(), this.#tableLayout, this.#layoutPicks];
     void chooseTableLayout(saved).then(() => {

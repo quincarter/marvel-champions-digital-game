@@ -13,7 +13,13 @@ import { guideRowInfoOf, liveWatchRowInfoOf } from "./settings-rows.js";
 import { SettingsSearchHost, type SettingsSearchEntry } from "./settings-search.js";
 import { settingsTabsOf } from "./settings-sections.js";
 
-const ENV: PauseSettingsEnv = { powerSaving: false, mixer: false, promoShown: false, earned: new Set() };
+const ENV: PauseSettingsEnv = {
+  powerSaving: false,
+  mixer: false,
+  promoShown: false,
+  earned: new Set(),
+  tableLayout: null,
+};
 
 const rowsNow = () => pauseSettingRowsOf(defaultSettings(), defaultGuidePrefs, ENV);
 
