@@ -6,6 +6,7 @@
  * still owns the actual toggle (it needs `appSession()`, which view modules never
  * import), keyed by `SettingsRowInfo.id`.
  */
+import { recapViewsOffered } from "./table-view-model.js";
 import { MINION_LAYOUTS, type MinionLayout } from "./minion-layout.js";
 import { t } from "../i18n/translate.js";
 import { CUSTOM_PLACEMENT_VALUES, type CustomPlacement } from "../packs/custom-content-prefs.js";
@@ -68,6 +69,7 @@ import {
   type DeckSignatureCards,
   type VillainAutoAdvance,
   type VillainBeatSpeed,
+  type VillainRecapView,
   type FlipEncounterSpeed,
   BOOST_SPOTLIGHT_TIME_VALUES,
   type BoostSpotlightMode,
@@ -119,6 +121,8 @@ export type SettingsRowId =
   | "hover-villain"
   | "large-schemes"
   | "scheme-stack"
+  | "play-area-hint"
+  | "card-labels"
   | "faded-campaign-art"
   | "discord-presence"
   | "live-watch"
@@ -265,6 +269,18 @@ export function settingsRowInfoOf(settings: Settings, powerSaving = false): read
       title: t("settings.schemeStack.title"),
       detail: t("settings.schemeStack.detail"),
       on: settings.schemeStack,
+    },
+    {
+      id: "play-area-hint",
+      title: t("settings.playAreaHint.title"),
+      detail: t("settings.playAreaHint.detail"),
+      on: settings.playAreaHint,
+    },
+    {
+      id: "card-labels",
+      title: t("settings.cardLabels.title"),
+      detail: t("settings.cardLabels.detail"),
+      on: settings.cardLabels,
     },
   ];
 }
@@ -574,6 +590,10 @@ export function nextSettingsAfterToggle(settings: Settings, id: SettingsRowId, d
       return { ...settings, largeSchemes: !settings.largeSchemes };
     case "scheme-stack":
       return { ...settings, schemeStack: !settings.schemeStack };
+    case "play-area-hint":
+      return { ...settings, playAreaHint: !settings.playAreaHint };
+    case "card-labels":
+      return { ...settings, cardLabels: !settings.cardLabels };
     case "faded-campaign-art":
       return { ...settings, fadedCampaignArt: !settings.fadedCampaignArt };
     case "discord-presence":
@@ -749,6 +769,11 @@ export const villainBeatSpeedOptions = (): readonly VillainOption<VillainBeatSpe
   { value: "fast", label: t("settings.fast"), detail: t("settings.beatSpeed.fastDetail") },
 ];
 
+export const villainRecapViewOptions = (): readonly VillainOption<VillainRecapView>[] => [
+  { value: "grid", label: t("villainRecap.view.grid"), detail: t("settings.recapView.gridDetail") },
+  { value: "list", label: t("villainRecap.view.list"), detail: t("settings.recapView.listDetail") },
+];
+
 export const flipEncounterSpeedOptions = (): readonly VillainOption<FlipEncounterSpeed>[] => [
   { value: "slow", label: t("settings.slow"), detail: t("settings.flipSpeed.slowDetail") },
   { value: "normal", label: t("settings.normal"), detail: "" },
@@ -789,6 +814,7 @@ export type VillainRowId =
   | "villain-flip-speed"
   | "villain-speed"
   | "villain-dock"
+  | "villain-recap-view"
   | "villain-peril";
 
 export interface VillainRowsInfo {
@@ -839,6 +865,13 @@ export interface VillainRowsInfo {
     readonly selected: VillainBeatSpeed;
   };
   readonly dock: { readonly title: string; readonly detail: string; readonly on: boolean };
+  /** Null on a table that shows the recap one way only. */
+  readonly recapView: {
+    readonly title: string;
+    readonly detail: string;
+    readonly options: readonly VillainOption<VillainRecapView>[];
+    readonly selected: VillainRecapView;
+  } | null;
   readonly peril: { readonly title: string; readonly detail: string; readonly on: boolean };
 }
 
@@ -902,6 +935,14 @@ export function villainRowInfoOf(settings: Settings): VillainRowsInfo {
       options: villainBeatSpeedOptions(),
       selected: settings.villainBeatSpeed,
     },
+    recapView: recapViewsOffered(settings.tableLayout)
+      ? {
+          title: t("settings.recapView.title"),
+          detail: t("settings.recapView.detail"),
+          options: villainRecapViewOptions(),
+          selected: settings.villainRecapView,
+        }
+      : null,
     dock: {
       title: t("settings.villainDock.title"),
       detail: t("settings.villainDock.detail"),
@@ -919,12 +960,22 @@ export function villainRowInfoOf(settings: Settings): VillainRowsInfo {
 export function nextSettingsAfterVillainRow(
   settings: Settings,
   id: VillainRowId,
-  value?: VillainAutoAdvance | VillainBeatSpeed | FlipEncounterSpeed | BoostSpotlightMode | BoostSpotlightTime,
+  value?:
+    | VillainAutoAdvance
+    | VillainBeatSpeed
+    | FlipEncounterSpeed
+    | BoostSpotlightMode
+    | BoostSpotlightTime
+    | VillainRecapView,
 ): Settings {
   switch (id) {
     case "villain-auto":
       return villainAutoAdvanceOptions().some((o) => o.value === value)
         ? { ...settings, villainAutoAdvance: value as VillainAutoAdvance }
+        : settings;
+    case "villain-recap-view":
+      return villainRecapViewOptions().some((o) => o.value === value)
+        ? { ...settings, villainRecapView: value as VillainRecapView }
         : settings;
     case "villain-speed":
       return villainBeatSpeedOptions().some((o) => o.value === value)

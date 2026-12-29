@@ -100,6 +100,8 @@ export function tileSchemeRows(
 const CHIPS = { least: 54, share: 0.28 } as const;
 /** A column too low for a tile under it may still be wide enough for one at its side. */
 const AT_SIDE = { share: 0.24, least: 96, most: 230, scheme: 260 } as const;
+/** Captives under a full column: their height, and what they leave the schemes. */
+const CAPTIVES_UNDER = { share: 0.22, most: 66, keep: 120 } as const;
 /** A captive's tile where the schemes have no room for a wide one. */
 const NARROW_CAPTIVE = 56;
 
@@ -280,6 +282,24 @@ function atSide(area: Rect, count: number, goal: boolean, input: BesideSchemesIn
   };
 }
 
+/**
+ * `count` captives at the foot of a column of schemes that a place or a goal would crowd too much: the schemes keep
+ * `CAPTIVES_UNDER.keep` between them.
+ */
+function closeUnder(area: Rect, count: number): Fit | null {
+  const { share, most, keep } = CAPTIVES_UNDER;
+  const height = Math.round(Math.max(WIDE_TILE.goalLowest, Math.min(most, area.height * share)));
+  const width = Math.floor(Math.min(UNDER.card, (area.width - GAP * (count - 1)) / count));
+  const rest = { ...area, height: area.height - height - GAP };
+  if (width < WIDE_TILE.least || rest.height < keep) return null;
+  return {
+    rest,
+    slots: run({ ...area, y: area.y + area.height - height, height }, count, width),
+    strip: null,
+    sideRow: null,
+  };
+}
+
 /** `count` captives in the least they take, at the end of the schemes. */
 function narrowAtEnd(area: Rect, count: number): Fit {
   const width = Math.floor(Math.min(NARROW_CAPTIVE, (area.width - GAP * count) / (count + 1)));
@@ -289,7 +309,7 @@ function narrowAtEnd(area: Rect, count: number): Fit {
 
 /**
  * The room beside the schemes in `area` for `items`, the most important first where not all have any. The captives have
- * theirs together, narrow and alone where they fit no other way.
+ * theirs together, and alone where they fit only closer under the schemes or narrow at their end.
  */
 export function besideSchemesRoom(
   area: Rect,
@@ -306,9 +326,9 @@ export function besideSchemesRoom(
   const captives = all.filter((index) => isCaptive(items[index]!));
   let chosen: readonly number[] = captives;
   let found = captives.length > 0 ? fitOf(captives) : null;
-  const narrow = captives.length > 0 && !found;
-  if (narrow) found = narrowAtEnd(area, captives.length);
-  const others = narrow ? [] : all.filter((index) => !captives.includes(index));
+  const alone = captives.length > 0 && !found;
+  if (alone) found = (input.across ? null : closeUnder(area, captives.length)) ?? narrowAtEnd(area, captives.length);
+  const others = alone ? [] : all.filter((index) => !captives.includes(index));
   for (const index of others.sort((a, b) => items[a]!.rank - items[b]!.rank)) {
     const asked = [...chosen, index].sort((a, b) => a - b);
     const fit = fitOf(asked);

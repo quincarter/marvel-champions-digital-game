@@ -433,7 +433,13 @@ describe("screen focus routes", () => {
       "watch-again",
       "toggle",
       "full-log",
+      "recap-view",
       "skip",
+    ]);
+    // The list view's lines come last, so the arrows go down into them from the footer.
+    expect(villainPhaseFocusOrder(true, [], undefined, true, false, ["recap-line:1:0"]).slice(-2)).toEqual([
+      "skip",
+      "recap-line:1:0",
     ]);
     expect(villainPhaseFocusOrder(false, [], undefined, true)).toEqual(["skip"]);
   });

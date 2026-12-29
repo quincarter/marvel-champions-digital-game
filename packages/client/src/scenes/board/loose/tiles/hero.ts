@@ -4,10 +4,7 @@
  */
 
 import { t, tPlural } from "../../../../i18n/translate.js";
-import { appSession } from "../../../../session.js";
-import { ink, surface, typeRole } from "../../../../tokens.js";
-import { textStyle } from "../../../../ui/theme.js";
-import { fitWrapped } from "../../../../ui/widgets.js";
+import { surface, typeRole } from "../../../../tokens.js";
 import type { BoardModel, CharacterPanel } from "../../../../view/board-model.js";
 import {
   closedPlayLie,
@@ -28,6 +25,7 @@ import { PLAY_GROUPS, type PlayGroup } from "../../../../view/play-sheet.js";
 import type { BoardDrawContext } from "../../context.js";
 import { ownArt } from "../../card-lift.js";
 import { drawDealtPile } from "../../dealt-pile.js";
+import { drawPlayAreaHint } from "../../play-area-hint.js";
 import { drawTeamUpRing } from "../../team-up-badge.js";
 import { drawPlayAreaSort } from "../../zones.js";
 import { readyCount } from "../../../../view/ready-count.js";
@@ -54,7 +52,7 @@ export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: Board
     hero: true,
     keep: [...(model.firstPlayerId === seat ? [token] : []), ...(dealt ? [dealt] : [])],
     notes: rings?.waiting.has(seat) ? [t("teamUp.needsHeroShort")] : [],
-    form: me.subtitle,
+    ...(ctx.cardLabels ? { form: me.subtitle } : {}),
     ...(worn.length > 0 ? { rings: { count: worn.length, words: t("controls.shortcut.teamUp") } } : {}),
   });
   ctx.frame.tokenSpots.set(me.instanceId, token);
@@ -177,13 +175,6 @@ const GROUP_COUNTS = {
 const OWN_HOSTS: readonly PlayGroup[] = ["support", "upgrade", "other", "campaign", "ally"];
 
 function drawEmpty(ctx: BoardDrawContext, room: Rect): void {
-  const theirs = appSession().store.state.peekSeat !== null;
-  if (theirs || room.width < 80 || room.height < typeRole.body.size) return;
-  const hint = ctx.scene.add
-    .text(room.x + room.width / 2, room.y + room.height / 2, t("board.playArea.empty"), {
-      ...textStyle(typeRole.body, surface.paper.hex, ink.meta),
-      align: "center",
-    })
-    .setOrigin(0.5);
-  fitWrapped(hint, room.width - 12, 3, typeRole.body.size);
+  if (room.width < 80 || room.height < typeRole.body.size) return;
+  drawPlayAreaHint(ctx, room, surface.paper.hex);
 }

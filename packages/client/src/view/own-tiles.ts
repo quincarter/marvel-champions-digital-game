@@ -95,7 +95,8 @@ export function ownTiles<Group extends string>(input: OwnTilesInput<Group>): Own
 
   /** At the head of a group's row, its cards under their heading. */
   const inRow = (count: number): OwnTiles<Group> | null => {
-    const lie = lay(allies, rest);
+    // Each group keeps a row of its own: one that shares a row is too narrow to give the tiles its left end.
+    const lie = smallPlayLie(allies, rest, groups, ally, heading, false);
     for (const group of hosts) {
       const host = lie.places.find((place) => place.group === group);
       if (!host) continue;

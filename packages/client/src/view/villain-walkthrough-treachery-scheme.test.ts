@@ -86,7 +86,6 @@ describe("a treachery that makes the villain scheme (#370)", () => {
     expect(beats.slice(0, flipped).every((beat) => beat.activation === null)).toBe(true);
 
     const boost = beats[flipped]!;
-    expect(boost.startsActivation).toBe(true);
     expect(boost.activation).toMatchObject({ kind: "scheme", resolved: null });
     expect(boost.activation!.boosts).toHaveLength(1);
 

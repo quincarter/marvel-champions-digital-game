@@ -31,6 +31,7 @@ import { playGroupFor } from "../../../view/play-sheet-cards.js";
 import { isPlayGroup, PLAY_GROUPS, type PlayGroup } from "../../../view/play-sheet.js";
 import { drawCharacter } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
+import { drawPlayAreaHint } from "../play-area-hint.js";
 import { drawPayMark } from "../hand.js";
 import { focusKey, looseDimAlpha } from "../selection.js";
 import { drawPlayAreaSort, measureLabel } from "../zones.js";
@@ -121,14 +122,7 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
   if (row) drawCampaignTiles(ctx, row.tiles, campaign);
   if (row ? played.length === 0 : model.myPlayArea.length === 0) {
     ctx.playAreaShuffle.reset();
-    const empty = row?.rest ?? inner;
-    const hint = ctx.scene.add
-      .text(empty.x + empty.width / 2, empty.y + empty.height / 2, t("board.playArea.empty"), {
-        ...textStyle(typeRole.body, surface.paper.hex, ink.meta),
-        align: "center",
-      })
-      .setOrigin(0.5);
-    fitWrapped(hint, empty.width - 12, 3, typeRole.body.size);
+    drawPlayAreaHint(ctx, row?.rest ?? inner, surface.paper.hex);
     return;
   }
   if (grouped) {

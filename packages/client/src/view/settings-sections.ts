@@ -48,6 +48,7 @@ export type SettingsItemId =
   | "villain-flip-speed"
   | "villain-speed"
   | "villain-dock"
+  | "villain-recap-view"
   | "villain-peril"
   | GuideSettingsRowId
   | "unlocks"
@@ -179,6 +180,7 @@ export function settingsSectionsOf(input: {
         "villain-flip",
         "villain-flip-speed",
         "villain-speed",
+        "villain-recap-view",
         "villain-dock",
         "villain-peril",
       ],
@@ -193,6 +195,7 @@ export function settingsSectionsOf(input: {
         "scheme-fan-background",
         "threat-meter-style",
         "play-area-order",
+        "play-area-hint",
         "hand-order",
         "hand-card-notes",
         "hero-art",
@@ -212,7 +215,7 @@ export function settingsSectionsOf(input: {
           {
             id: "table-view",
             title: t("tableView.title"),
-            items: ["table-layout", ...(input.minionLayouts ? (["minion-layout"] as const) : [])],
+            items: ["table-layout", ...(input.minionLayouts ? (["minion-layout"] as const) : []), "card-labels"],
           } satisfies SettingsSection,
         ]
       : []),

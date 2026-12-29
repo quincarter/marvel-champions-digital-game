@@ -286,6 +286,9 @@ export interface BoardControllerHost {
   identityNotesStop?(): InstanceId | null;
   openIdentityNotes?(id: InstanceId): void;
   stepPlayAreaOrder?(): void;
+  /** True while an empty play area draws the × beside its text, and what Enter on it does. */
+  hasPlayAreaHintStop?(): boolean;
+  hidePlayAreaHint?(): void;
   /** True while the hand draws its Sort button (#1584), and what Enter on it does. */
   hasHandSortStop?(): boolean;
   stepHandOrder?(): void;
@@ -700,6 +703,7 @@ export class BoardController {
         strip: this.#host.stripStops?.() ?? [],
         playGroups: this.#host.playGroupStops?.() ?? [],
         ...(this.#host.hasPlayAreaSortStop?.() ? { playAreaSort: true as const } : {}),
+        ...(this.#host.hasPlayAreaHintStop?.() ? { playAreaHint: true as const } : {}),
         ...(this.#host.identityNotesStop?.() ? { identityNotes: this.#host.identityNotesStop()! } : {}),
         ...(this.#host.hasHandSortStop?.() ? { handSort: true as const } : {}),
         undo: this.undoOffer() !== null,
@@ -798,6 +802,10 @@ export class BoardController {
     }
     if (focus.kind === "playAreaSort") {
       this.#host.stepPlayAreaOrder?.();
+      return;
+    }
+    if (focus.kind === "playAreaHint") {
+      this.#host.hidePlayAreaHint?.();
       return;
     }
     // Reading sends nothing to the game.

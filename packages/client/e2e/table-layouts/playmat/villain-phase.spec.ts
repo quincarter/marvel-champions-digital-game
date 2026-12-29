@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, findText, pressEndTurn, pressKey, settle, trackPageErrors, waitFor } from "../../helpers.js";
 import { answerChoiceSheet } from "../../wave6-helpers-a.js";
 import { gameFacts } from "../../wave6-helpers-b.js";
-import { cast, laidOut, openGame } from "./helpers.js";
+import { cast, laidOut, lifted, openGame } from "./helpers.js";
 import {
   SCENE,
   click,
@@ -63,6 +63,10 @@ async function finish(page: Page, press: (name: string) => Promise<void>): Promi
   await press("continueRect");
   await waitFor(async () => ((await activeScenes(page)).includes(SCENE) ? null : true), "the phase is closed");
   expect(await facts(page)).toMatchObject({ round: 2, phase: "player", asks: null });
+  // With the mouse off the hand, the new turn's first card is outlined where it lies, as in round 1.
+  await page.mouse.move(5, 5);
+  await settle(page);
+  expect(await lifted(page)).toEqual([]);
 }
 
 for (const size of [

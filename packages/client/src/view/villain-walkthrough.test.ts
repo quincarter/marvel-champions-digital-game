@@ -8,13 +8,13 @@ import { activeAbilityRefs, activeVillain, ENEMY_TEAM_CHOICE_RULE } from "@mc/en
 import { beforeAll, describe, expect, test } from "vitest";
 import type { GameEvent, ChoiceOption, ChoicePrompt, GameState, InstanceId, PendingChoice, PlayerId } from "@mc/engine";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
+import { framed } from "./engine-frames.test-support.js";
 import { cardName } from "./names.js";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
 import { flipGateAt, revealOf } from "./villain-phase-reveal.js";
 import {
-  effectAttackOf,
   activationBoostLineOf,
   advanceReveal,
   appendWalkthrough,
@@ -351,6 +351,7 @@ describe("a defended attack", () => {
     expect(match).not.toBeNull();
     expect(activation.resolved).toEqual({
       targetInstanceId: activation.resolved!.targetInstanceId,
+      targetName: "Spider-Man (Peter Parker)",
       baseAtk: Number(match![2]),
       boostIcons: Number(match![3]),
       defenseReduction: Number(match![4]),
@@ -358,7 +359,11 @@ describe("a defended attack", () => {
     });
     // A defender was declared for this attack (not declined) — Spider-Man's
     // own identity, since this test's whole point is a basic defense.
-    expect(activation.defender).toEqual({ instanceId: activation.defender?.instanceId, declined: false });
+    expect(activation.defender).toEqual({
+      instanceId: activation.defender?.instanceId,
+      declined: false,
+      name: "Spider-Man (Peter Parker)",
+    });
     expect(activation.defender?.instanceId).not.toBeNull();
   }, 60_000);
 
@@ -515,6 +520,7 @@ describe("pauseFor", () => {
       } as unknown as ChoicePrompt,
     };
     const activation: ActivationBeat = {
+      id: 1,
       kind: "scheme",
       enemyInstanceId: villain.instanceId,
       playerId: played.viewer,
@@ -569,6 +575,7 @@ describe("pauseFor", () => {
     expect(pause.label).toBe(`Your interrupt: ${name} turned up (2 icons)`);
     expect(pause.countedBoost).toEqual({ instanceId: boostId, name, icons: 2, reason: "turnedUp" });
     const activation: ActivationBeat = {
+      id: 1,
       kind: "attack",
       enemyInstanceId: villain.instanceId,
       attackedPlayerId: played.viewer,
@@ -1180,6 +1187,7 @@ describe("a (defense) card whose play is abandoned for an unpaid cost (#1235)", 
     const card = player.hand[0]!;
     const other = player.hand[1]!;
     const attack = (defender: InstanceId): ActivationBeat => ({
+      id: 1,
       kind: "attack",
       enemyInstanceId: activeVillain(game).instanceId,
       attackedPlayerId: player.playerId,
@@ -1222,50 +1230,121 @@ describe("Skip where the named button stood", () => {
   });
 });
 
-describe("an attack a card started", () => {
-  const stateWith = (frame: object) => ({ stack: [{ kind: "enemyAttack", ...frame }] }) as unknown as GameState;
-  const flip = { type: "boostCardFlipped", enemyInstanceId: "rhino" } as unknown as GameEvent;
-  const rhino = "rhino" as InstanceId;
-
-  test("is on the player attacked, not on the player whose hero defends it", () => {
-    const state = stateWith({
-      enemyInstanceId: "rhino",
-      attackedPlayerId: "p1",
-      targetPlayerId: "p2",
-      basicDefense: true,
-      defenderInstanceId: "hero2",
+describe("an attack an effect starts", () => {
+  const id = (value: string) => value as InstanceId;
+  const events = (list: readonly object[]) => list as unknown as readonly GameEvent[];
+  const table = async () => {
+    const store = new SessionStore(new LocalEngineHost());
+    await store.start({
+      scenarioId: "rhino",
+      difficulty: "standard",
+      players: [{ starterDeckId: "core-spider-man-justice" }, { starterDeckId: "core-she-hulk-aggression" }],
+      seed: 1,
     });
-    const started = effectAttackOf([flip], 0, state, rhino, "p1" as PlayerId);
-    expect(started).toMatchObject({ attackedPlayerId: "p1", defender: { instanceId: "hero2" } });
+    const game = store.state.game!;
+    const [me, other] = game.players;
+    return { game, me: me!.playerId, mine: me!.identity.instanceId, theirs: other!.identity.instanceId };
+  };
+  const opened = { type: "stepChanged", to: { phase: "villain", kind: "revealEncounterCards" } };
+  const initiated = (enemyInstanceId: InstanceId, attackedPlayerId: PlayerId) => ({
+    type: "triggerEvent",
+    phase: "initiated",
+    event: { kind: "enemyAttack", enemyInstanceId, attackedPlayerId, keyword: "quickstrike" },
+  });
+  const defends = (enemy: InstanceId, defender: InstanceId) => ({
+    type: "defenderDeclared",
+    attackInstanceId: enemy,
+    defenderInstanceId: defender,
+  });
+  const resolved = (enemy: InstanceId, target: InstanceId) => ({
+    type: "attackResolved",
+    enemyInstanceId: enemy,
+    targetInstanceId: target,
+    baseAtk: 2,
+    boostIcons: 0,
+    defenseReduction: 0,
+    damageDealt: 2,
+  });
+  const walked = (game: GameState, me: PlayerId, ...commands: readonly (readonly object[])[]) =>
+    commands.reduce(
+      (walkthrough, command) => appendWalkthrough(walkthrough, events(command), game, me, POOL_DEPS),
+      emptyWalkthrough(1),
+    );
+  const rowsOf = (walkthrough: Walkthrough) => [
+    ...new Map(
+      walkthrough.steps
+        .flatMap((step) => step.beats)
+        .flatMap(({ activation }) => (activation ? [[activation.id, activation] as const] : [])),
+    ).values(),
+  ];
+
+  test("is on the player it was initiated against, whoever defends, with no boost card", async () => {
+    const t = await table();
+    const enemy = t.game.activeVillainId!;
+    const whole = [opened, initiated(enemy, t.me), defends(enemy, t.theirs), resolved(enemy, t.theirs)];
+    const split = walked(t.game, t.me, whole.slice(0, 2), whole.slice(2));
+    for (const walkthrough of [walked(t.game, t.me, whole), split]) {
+      expect(rowsOf(walkthrough)).toHaveLength(1);
+      expect(walkthrough.activation).toMatchObject({
+        kind: "attack",
+        attackedPlayerId: t.me,
+        defender: { instanceId: t.theirs },
+        resolved: { targetInstanceId: t.theirs },
+      });
+    }
   });
 
-  test("is nobody's where an enemy attacks another enemy", () => {
-    const state = stateWith({
-      enemyInstanceId: "rhino",
-      attackedPlayerId: "p1",
-      targetPlayerId: "p1",
-      versusEnemy: true,
-    });
-    expect(effectAttackOf([flip], 0, state, rhino, "p1" as PlayerId)).toBe("enemyOnEnemy");
+  test("keeps an unfinished defended attack apart from one initiated after it", async () => {
+    const t = await table();
+    const [villain, minion] = [t.game.activeVillainId!, id("minion")];
+    const walkthrough = walked(t.game, t.me, [
+      opened,
+      initiated(villain, t.me),
+      initiated(minion, t.me),
+      defends(villain, t.theirs),
+      resolved(villain, t.theirs),
+      resolved(minion, t.mine),
+    ]);
+    expect(rowsOf(walkthrough).map((row) => row.enemyInstanceId)).toEqual([villain, minion]);
+    expect(walkthrough.activation).toMatchObject({ enemyInstanceId: minion, defender: null });
   });
 
-  test("is read from its own events, not from an earlier attack of the same enemy", () => {
-    const event = (fields: object) => fields as unknown as GameEvent;
-    const state = {
-      stack: [],
-      players: [
-        { playerId: "p1", identity: { instanceId: "hero1" } },
-        { playerId: "p2", identity: { instanceId: "hero2" } },
+  test("begins a row of its own though its command ends before it is told of", async () => {
+    const t = await table();
+    const enemy = t.game.activeVillainId!;
+    const walkthrough = walked(
+      t.game,
+      t.me,
+      [
+        opened,
+        { type: "enemyActivated", enemyInstanceId: enemy, playerId: t.me, activation: "scheme" },
+        {
+          type: "schemeResolved",
+          enemyInstanceId: enemy,
+          schemeInstanceId: t.game.mainScheme.instanceId,
+          baseSch: 1,
+          boostIcons: 0,
+          threatBonus: 0,
+          threatPlaced: 0,
+        },
+        // Attacks again after scheming: the log words no line for it, having seen the enemy activate.
+        initiated(enemy, t.me),
       ],
-    } as unknown as GameState;
-    const onAnother = event({
-      type: "triggerEvent",
-      event: { kind: "enemyAttacksEnemy", attackerInstanceId: "rhino" },
-    });
-    const resolved = (targetInstanceId: string) =>
-      event({ type: "attackResolved", enemyInstanceId: "rhino", targetInstanceId });
-    const defended = event({ type: "defenderDeclared", attackInstanceId: "rhino" });
-    const batch = [onAnother, defended, resolved("minion"), flip, resolved("hero2")];
-    expect(effectAttackOf(batch, 3, state, rhino, "p1" as PlayerId)).toMatchObject({ attackedPlayerId: "p2" });
+      [{ type: "defenseDeclined", attackInstanceId: enemy }],
+    );
+    expect(rowsOf(walkthrough).map((row) => row.kind)).toEqual(["scheme", "attack"]);
+  });
+
+  test("is over once it is cancelled, so a later card's beats are not part of it", async () => {
+    const t = await table();
+    const villain = t.game.activeVillainId!;
+    const walkthrough = walked(t.game, t.me, [
+      opened,
+      ...framed("a", [
+        initiated(villain, t.me),
+        { type: "activationSkipped", enemyInstanceId: villain, activation: "attack", reason: "playerEliminated" },
+      ]),
+    ]);
+    expect(walkthrough.activation?.over).toBe(true);
   });
 });

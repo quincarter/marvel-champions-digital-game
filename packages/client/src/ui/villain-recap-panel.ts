@@ -11,7 +11,7 @@ import { faceOf } from "../view/board-model.js";
 import { cardArt, drawArt } from "../art/card-art.js";
 import type { FocusStop } from "../scenes/focus-route.js";
 import { SCENES } from "../scenes/keys.js";
-import { VILLAIN_RECAP_PAUSE_MS, cardSizeFactor, type VillainAutoAdvance } from "../settings.js";
+import { VILLAIN_RECAP_PAUSE_MS, cardSizeFactor, type VillainAutoAdvance, type VillainRecapView } from "../settings.js";
 import { appSession } from "../session.js";
 import { accent, border, ink, signal, surface, typeRole, type TypeSpec } from "../tokens.js";
 import type { FormFactor, Rect } from "../view/layout.js";
@@ -27,6 +27,7 @@ import {
 import { fitTileLabel, recapTypeWordOf, tileFigures, tileTailVariants } from "../view/villain-recap-tile.js";
 import { t } from "../i18n/translate.js";
 import { hoverCardMark, noteHoverCard, scrollHoverCards } from "./card-hover-preview.js";
+import { drawRecapViewSwitch } from "./recap-view-switch.js";
 import { drawSeatAvatar } from "./seat-avatar.js";
 import { bindHoldTarget } from "./hold-target.js";
 import { McScrollRegion } from "./scroll-region.js";
@@ -44,6 +45,8 @@ export interface RecapPanelArgs {
   /** One per steps region, owned by the scene so a redraw keeps the scroll position. */
   readonly scrolls: readonly VariableListScroll[];
   readonly buttons: McButton[];
+  /** The Grid | List switch, on the tables that offer both views; left out, there is none. */
+  readonly onView?: (view: VillainRecapView) => void;
   readonly onHide: () => void;
   readonly onFullLog: () => void;
   readonly onToggle: () => void;
@@ -78,6 +81,8 @@ export interface RecapPanelArgs {
 }
 
 export interface RecapPanelResult {
+  /** The scrolling regions drawn, for a controller's right stick. */
+  readonly regions: readonly McScrollRegion[];
   readonly layout: VillainRecapLayout;
   readonly stops: ReadonlyMap<string, FocusStop>;
 }
@@ -95,9 +100,10 @@ export function drawVillainRecapPanel(scene: Phaser.Scene, args: RecapPanelArgs)
   const dockedKind = args.docked?.kind;
   const layout =
     dockedKind === "rail" || dockedKind === "band"
-      ? villainDockedRecapLayout(args.bounds, dockedKind, recap.changes.length, !!args.onAgain)
-      : villainRecapLayout(args.bounds, formFactor, recap.changes.length, !!args.onAgain);
+      ? villainDockedRecapLayout(args.bounds, dockedKind, recap.changes.length, !!args.onAgain, !!args.onView)
+      : villainRecapLayout(args.bounds, formFactor, recap.changes.length, !!args.onAgain, !!args.onView);
   const stops = new Map<string, FocusStop>();
+  const regions: McScrollRegion[] = [];
 
   const g = scene.add.graphics();
   g.fillStyle(surface.ink.hex, 1).fillRect(layout.panel.x, layout.panel.y, layout.panel.width, layout.panel.height);
@@ -159,6 +165,12 @@ export function drawVillainRecapPanel(scene: Phaser.Scene, args: RecapPanelArgs)
     "full-log",
   );
 
+  if (layout.viewSwitch && args.onView) {
+    const onView = args.onView;
+    drawRecapViewSwitch(scene, layout.viewSwitch, "grid", "ink", onView);
+    stops.set("recap-view", { rect: layout.viewSwitch, activate: () => onView("list") });
+  }
+
   // What changed.
   if (layout.tilesLabel.height > 0) {
     label(
@@ -198,13 +210,14 @@ export function drawVillainRecapPanel(scene: Phaser.Scene, args: RecapPanelArgs)
     });
     scrollRegion.content.add(objects);
     scrollRegion.syncInteractivity();
+    regions.push(scrollRegion);
     // The region scrolls without a redraw: the thumbnails' hover rects follow it (a card scrolled up from under the
     // footer bar hovers where it now is).
     scrollHoverCards(scene, hoverMark, scrollRegion.content, region);
   });
 
   if (!args.followed) {
-    drawToggle(scene, layout.toggle, args.autoAdvance, args.onToggle, phone);
+    drawRecapToggle(scene, layout.toggle, args.autoAdvance, args.onToggle, phone);
     stops.set("toggle", { rect: layout.toggle, activate: args.onToggle });
   }
   if (layout.hint.width > 40) {
@@ -238,7 +251,7 @@ export function drawVillainRecapPanel(scene: Phaser.Scene, args: RecapPanelArgs)
   );
   args.hint?.(start, ["activate"], "ink", "continue");
 
-  return { layout, stops };
+  return { layout, stops, regions };
 }
 
 function drawTile(scene: Phaser.Scene, rect: Rect, change: RecapChange, phone: boolean): void {
@@ -581,12 +594,14 @@ function drawThumb(scene: Phaser.Scene, rect: Rect, instanceId: InstanceId, game
 }
 
 /** "AUTO-ADVANCE OFF | ON": the active state on paper, the other word on ink; one press flips it. */
-function drawToggle(
+export function drawRecapToggle(
   scene: Phaser.Scene,
   rect: Rect,
   mode: VillainAutoAdvance,
   onToggle: () => void,
   phone: boolean,
+  /** What it stands on: its outline is the other color. */
+  ground: "ink" | "paper" = "ink",
 ): void {
   const on = mode !== "off";
   const sideWidth = phone ? 56 : 64;
@@ -603,7 +618,7 @@ function drawToggle(
     sideWidth,
     rect.height,
   );
-  g.lineStyle(border.control, surface.paper.hex, 1);
+  g.lineStyle(border.control, ground === "ink" ? surface.paper.hex : surface.ink.hex, 1);
   g.strokeRect(rect.x, rect.y, rect.width, rect.height);
   const spec = { ...typeRole.label, size: phone ? 10 : 11 };
   const said = scene.add

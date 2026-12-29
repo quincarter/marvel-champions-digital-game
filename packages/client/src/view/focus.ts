@@ -46,6 +46,8 @@ export type FocusTarget =
   | { readonly kind: "strip"; readonly key: string }
   /** The play area's Sort button (#1584): Enter steps the play area to its next order. A stop after the table's cards. */
   | { readonly kind: "playAreaSort" }
+  /** The × beside an empty play area's text: Enter turns the text off, as a press does. */
+  | { readonly kind: "playAreaHint" }
   /** A group's heading in the play area of loose cards: Enter fans it out or folds it, as a press does. A stop after the table's cards. */
   | { readonly kind: "playGroup"; readonly group: PlayGroup }
   /** The "+N" on a bare identity card: Enter opens Inspect, which lists what the card had no room to say. */
@@ -114,6 +116,8 @@ export type FocusMode =
       readonly strip?: readonly string[];
       /** True while the play area draws its Sort button (#1584): a stop after the table's cards. */
       readonly playAreaSort?: true;
+      /** True while an empty play area draws its text with the × that turns it off. */
+      readonly playAreaHint?: true;
       /** The identity drawing a "+N" over its card: a stop before the table's cards. */
       readonly identityNotes?: InstanceId;
       /** The play area's group headings as drawn, in order. */
@@ -208,6 +212,7 @@ export function focusOrder(mode: FocusMode, marks: Highlights | null): readonly 
     ...tableCards,
     ...(mode.playGroups ?? []).map((group) => ({ kind: "playGroup" as const, group })),
     ...(mode.playAreaSort ? [{ kind: "playAreaSort" as const }] : []),
+    ...(mode.playAreaHint ? [{ kind: "playAreaHint" as const }] : []),
     ...(mode.scenarioAreas ?? []).map((name) => ({ kind: "scenarioArea" as const, name })),
     ...(mode.strip ?? []).map((key) => ({ kind: "strip" as const, key })),
     ...(mode.victoryDisplay ? [{ kind: "victoryDisplay" as const }] : []),

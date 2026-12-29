@@ -769,16 +769,21 @@ const SHARED_ALLY_ROW = 1.5;
 /** The Sort button at the end of a heading's line: its width, the gap before it, and the narrowest group that has it. */
 const SORT = { width: 44, gap: 4, from: 130 } as const;
 
-/** Sort at the right end of the first row, and the group whose heading ends before it; null with no width for it. */
+/**
+ * Sort at the right end of the first row, and the group whose heading ends before it; null with no width for it. A
+ * group with a deck's tile at its head (`shown`, its cards' narrowed place) has the tile's width for Sort too.
+ */
 export function sortPlace<Group>(
   places: readonly GearPlace<Group>[],
+  shown: readonly GearPlace<Group>[] = places,
 ): { readonly group: Group; readonly chip: Rect; readonly heading: Rect } | null {
   const row = places.filter(({ rect }) => rect.y === places[0]!.rect.y && !headingBeside(rect));
   const last = row.filter(({ rect }) => rect.width >= SORT.from).sort((a, b) => b.rect.x - a.rect.x)[0];
   if (!last) return null;
   const { x, y, width } = last.rect;
-  const heading = { x, y, width: width - SORT.width - SORT.gap, height: GROUP_HEADING };
-  return { group: last.group, heading, chip: { ...heading, x: x + width - SORT.width, width: SORT.width } };
+  const chip = { x: x + width - SORT.width, y, width: SORT.width, height: GROUP_HEADING };
+  const left = shown.find(({ group }) => group === last.group)?.rect.x ?? x;
+  return { group: last.group, chip, heading: { ...chip, x: left, width: chip.x - SORT.gap - left } };
 }
 
 type Held<Group> = { readonly group: Group; readonly count: number };
@@ -900,11 +905,13 @@ export function smallPlayLie<Group extends string>(
   groups: readonly { readonly group: Group; readonly count: number }[],
   ally: Group,
   heading: number,
+  /** False where a deck's tile goes at the head of a row: a group that shares one is too narrow to give it the width. */
+  shares = true,
 ): SmallPlayLie<Group> {
   const cramped = allies === rest ? crampedColumn(rest, groups, ally, heading) : null;
   if (cramped) return cramped;
   const usual = smallGearPlaces(allies, rest, groups, ally, heading);
-  const all = largerTogether(usual, allies, rest, groups, ally, heading);
+  const all = shares ? largerTogether(usual, allies, rest, groups, ally, heading) : usual;
   const low = all.filter(({ rect }) => rect.height < LOWEST_GROUP);
   if (low.length === 0) return { places: all, headings: [] };
   let places = all.filter(({ rect }) => rect.height >= LOWEST_GROUP);

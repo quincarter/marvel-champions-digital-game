@@ -24,6 +24,12 @@ export const minionLayoutOffered = (
   layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
 ): boolean => tableLayoutEntry(saved, layouts).minionLayouts === true;
 
+/** Whether the chosen layout offers the villain phase recap as a list too: elsewhere there is no grid/list choice. */
+export const recapViewsOffered = (
+  saved: string | null,
+  layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
+): boolean => tableLayoutEntry(saved, layouts).recapViews === true;
+
 /**
  * Whether there is a choice of layouts: the button, the Pause row, the Settings section and the shortcut ask only this.
  */
