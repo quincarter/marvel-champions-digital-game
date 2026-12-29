@@ -216,9 +216,8 @@ export function askedBoxOf(asked: BoxAsked): AskedBox {
     ...(single ? single.notes : []),
     context?.headline ?? null,
     context?.whyNow ?? null,
-    ...(context?.effects ?? []).map((effect) =>
-      t(lone ? "choiceBox.ifUsed" : "whyNow.ifYouConfirm", { effect: effect }),
-    ),
+    // One ability has no Confirm to speak of, and its effect already reads as "Use … to …".
+    ...(context?.effects ?? []).map((effect) => (lone ? effect : t("whyNow.ifYouConfirm", { effect }))),
     context?.warning ?? null,
     context?.later ?? null,
     whose === t("decision.yours") ? null : whose,

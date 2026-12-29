@@ -6186,7 +6186,6 @@ export const en = {
   "whyNow.useTo": "Use {name} to {what}",
   "choice.chooseNone": "Choose none",
   "choiceBox.use": "Use {name}",
-  "choiceBox.ifUsed": "If you use it: {effect}",
   "choice.backOut": "Back out",
   "choice.collapse": "Collapse",
   "choice.backUp": "Back ▴",
