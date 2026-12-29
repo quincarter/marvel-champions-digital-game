@@ -153,6 +153,7 @@ import {
 import type { PaymentVerdict } from "../../view/payment-verdict.js";
 import {
   targetingPanelOf,
+  playRefusalWords,
   targetOrderOf,
   type TargetingPanel,
   type TargetingSource,
@@ -1228,7 +1229,7 @@ export class BoardController {
     const refusals = seatOptionsOf(game, others, null).flatMap(({ playerId, identityId, name }) => {
       // A player's own limit is checked before the price, so nothing need be paid to hear it.
       const tried = tryPayment(game, entry.example.playerId, entry.action, [], { controllerId: playerId }, gameDeps());
-      return tried.ok ? [] : [{ instanceId: identityId, name, label: tried.message }];
+      return tried.ok ? [] : [{ instanceId: identityId, name, label: playRefusalWords(tried.message) }];
     });
     const seats = seatOptionsOf(game, controllers, appSession().store.state.perspectiveId);
     return { ...seatPanelOf(game, entry, seats), refusals };

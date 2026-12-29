@@ -327,7 +327,7 @@ describe("a motion drawn over pictures", () => {
 
   it("starts a card dropped out of the hand from there for the command that plays it, and only for that one", () => {
     const at = { x: 1, y: 2, width: 3, height: 4 };
-    motion.droppedAt = { source: "ally" as never, at };
+    motion.droppedCard = () => ({ source: "ally" as never, at });
     // From under another card, as an Arrow on Hawkeye's Quiver is, or from the hand: both lie in the hand's row.
     const play = [
       { type: "cardMoved", instanceId: "ally", from: { kind: "attachment" }, to: { kind: "playArea" } },
@@ -336,7 +336,6 @@ describe("a motion drawn over pictures", () => {
     expect(motion.droppedFrom("ally" as never)).toBeUndefined();
     motion.land(play, game, null);
     expect(motion.droppedFrom("ally" as never)).toEqual(at);
-    expect(motion.droppedAt).toBeNull();
     land();
     expect(motion.droppedFrom("ally" as never)).toBeUndefined();
   });

@@ -5,6 +5,7 @@
  * control" card goes to. Both only word what the engine already listed; neither decides what is legal.
  */
 
+import { t } from "../i18n/translate.js";
 import { cardOf, type EngineDeps, type GameState, type InstanceId, type LegalAction, type PlayerId } from "@mc/engine";
 import { characterPanel } from "./board-model.js";
 import type { InPlayCostChoiceView } from "./in-play-cost-choice.js";
@@ -105,7 +106,7 @@ export function seatPanelOf(state: GameState, entry: LegalAction, seats: readonl
   const options = seats.map((seat): TargetOption => ({
     instanceId: seat.identityId,
     name: seat.name,
-    lines: [seat.you ? "You" : (seat.alterEgo ?? "")].filter((line) => line !== ""),
+    lines: [seat.you ? t("names.you") : (seat.alterEgo ?? "")].filter((line) => line !== ""),
     confirmLine: `Play it in ${seat.name}'s area`,
     art: artOf(state, seat.identityId),
   }));

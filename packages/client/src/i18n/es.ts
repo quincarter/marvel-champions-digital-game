@@ -1926,6 +1926,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "refusal.deck.Weather": "Clima",
   "refusal.deck.Sense": "Sentido",
   "refusal.deck.Ninja": "Ninja",
+  "refusal.maxPerPlayer": "máximo {count} por jugador",
+  "refusal.maxPerHost": "máximo {count} por carta",
   "refusal.thisAbility": "Esta habilidad",
   "refusal.cantUse": "No se puede usar: {why}",
   "refusal.needsHeroForm": "Solo se puede usar en forma de héroe. Estás en forma de alter ego.",

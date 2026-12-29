@@ -155,8 +155,8 @@ export class LooseMotion {
   #using: InstanceId | null = null;
   /** The character dropped on a target, until its command lands: it strikes at once. */
   dropped: InstanceId | null = null;
-  /** The card dropped out of the hand to be played, and where, until the command that plays it lands. */
-  droppedAt: DroppedAt | null = null;
+  /** The card dropped out of the hand to be played, and where, while the game's answer is awaited. */
+  droppedCard: () => DroppedAt | null = () => null;
   /** The same, for the command that has just played it: its flight starts there. */
   #droppedFrom: DroppedAt | null = null;
   /** What the piles showed when this plan landed: kept until the card flying to one lands. */
@@ -394,9 +394,9 @@ export class LooseMotion {
     this.#heldUp = null;
     this.#using = null;
     // Kept, like `dropped`, for the command that plays the card.
-    const played = events.some((event) => event.type === "cardMoved" && event.instanceId === this.droppedAt?.source);
-    this.#droppedFrom = played ? this.droppedAt : null;
-    if (played) this.droppedAt = null;
+    const dropped = this.droppedCard();
+    const played = events.some((event) => event.type === "cardMoved" && event.instanceId === dropped?.source);
+    this.#droppedFrom = played ? dropped : null;
     // A command landing on a table still held back: what was last drawn is two commands old, so it is not held again.
     // Nor is one whose own draw still waits for a press to end.
     const stale = !this.#released || this.#owed;
@@ -654,7 +654,6 @@ export class LooseMotion {
     this.#owed = false;
     this.#then = null;
     this.dropped = null;
-    this.droppedAt = null;
     this.#droppedFrom = null;
     this.#heldUp = null;
     this.#using = null;

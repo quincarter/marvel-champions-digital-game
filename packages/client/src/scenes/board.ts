@@ -1264,6 +1264,7 @@ export class BoardScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, offLanguage);
     this.#leaving = false;
     this.#toGameOver = false;
+    this.#motion.loose.droppedCard = () => this.#pull?.dropped ?? null;
     this.#motion.loose.redraw = () => {
       if (this.#model && !this.#leaving) this.#draw();
     };
@@ -7065,13 +7066,13 @@ export class BoardScene extends Phaser.Scene {
   /** A press has pulled a card up out of the hand: it follows the pointer. */
   #startPull(id: InstanceId, pointer: Phaser.Input.Pointer): void {
     const pull = this.#pull;
-    // Nor while the last card dropped still waits for the game's answer.
-    if (!pull || this.#dragging || pull.dropped || this.#controller.pullHeldBack(id)) return;
+    // Nor while the game's answer to the last play is awaited: it would take no other.
+    if (!pull || this.#dragging || pull.dropped || appSession().store.state.inFlight) return;
+    if (this.#controller.pullHeldBack(id)) return;
     const start = this.#controller.handPull(id);
     if (!start) return;
     this.#tableDrag.up(pointer.id);
     this.#controller.dropQueuedPress();
-    this.#motion.loose.droppedAt = null;
     pull.begin(start, pointer);
     if (this.#tip?.displayed) this.#draw();
   }
@@ -7086,9 +7087,6 @@ export class BoardScene extends Phaser.Scene {
       else pull.cancel();
     }
     pull?.render();
-    // In the hand, and not lying where it was dropped: whatever plays it next goes from there.
-    const { loose } = this.#motion;
-    if (loose.droppedAt && !pull?.dropped && this.#handSlot(loose.droppedAt.source)) loose.droppedAt = null;
   }
 
   async #dropPull(cancelled: boolean): Promise<void> {
@@ -7097,19 +7095,12 @@ export class BoardScene extends Phaser.Scene {
     if (cancelled) return pull.cancel();
     const drop = pull.drop();
     if (!drop) return;
-    // What plays at once goes on from where it was let go, not from the hand.
-    this.#motion.loose.droppedAt = pull.dropped;
     const played = this.#controller.commitPull(drop.source, drop.target);
     // It asks something first (its price, most often): the card glides back to the hand meanwhile.
-    if (this.#controller.selection.kind !== "idle") this.#putDropBack();
+    if (this.#controller.selection.kind !== "idle") pull.goBack();
     await played;
     // Refused after all.
-    if (this.#handSlot(drop.source) && pull.dropped?.source === drop.source) this.#putDropBack();
-  }
-
-  #putDropBack(): void {
-    this.#motion.loose.droppedAt = null;
-    this.#pull?.goBack();
+    if (this.#handSlot(drop.source) && pull.dropped?.source === drop.source) pull.goBack();
   }
 
   /** Where a hand card lies, upright; null for one that is not in the hand drawn now. */
@@ -7150,7 +7141,7 @@ export class BoardScene extends Phaser.Scene {
    */
   #askAboutDrop(ask: () => void): void {
     this.#motion.loose.dropped = null;
-    this.#putDropBack();
+    this.#pull?.goBack();
     ask();
   }
 
@@ -7519,9 +7510,9 @@ export class BoardScene extends Phaser.Scene {
         ? {
             aim: {
               // A finger's sideways swipe never lifts a card, whether or not this many cards scroll; nor does a mouse's
-              // where they do.
+              // where they do. While the board asks something (a price, a target) every pull is the hand's own scroll.
               axis: (pointer) =>
-                appSession().settings.dragFromHand
+                appSession().settings.dragFromHand && this.#controller.selection.kind === "idle"
                   ? dragAxisOf({ inRow: pointer.wasTouch || this.#hand.canScroll, tableScrolls: false })
                   : null,
               begin: (pointer) => this.#startPull(id, pointer),

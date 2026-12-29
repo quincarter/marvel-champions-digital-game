@@ -1894,6 +1894,8 @@ export const en = {
   "refusal.deck.Weather": "Weather",
   "refusal.deck.Sense": "Sense",
   "refusal.deck.Ninja": "Ninja",
+  "refusal.maxPerPlayer": "max {count} per player",
+  "refusal.maxPerHost": "max {count} per host",
   "refusal.thisAbility": "This ability",
   "refusal.cantUse": "Can't use: {why}",
   "refusal.needsHeroForm": "Only usable in hero form. You are in alter-ego form.",
