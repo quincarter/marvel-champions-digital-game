@@ -12,9 +12,12 @@ export const statMarks = (stat: { readonly star?: boolean; readonly bonus: numbe
   `${stat.star ? "★" : ""}${stat.bonus === 0 ? "" : stat.bonus > 0 ? "▲" : "▼"}`;
 
 const CHAR = 6.1;
-/** A star or an arrow, which runs wider than a letter. */
+/** A star, an arrow or a missing value's dash, which run wider than a letter. */
 const MARK = 9;
 
-export const chipWidth = (stat: StatWords, labelled: boolean): number =>
-  Math.ceil(((labelled ? stat.label.length + 0.6 : 0) + stat.value.length) * CHAR + (stat.extra?.length ?? 0) * MARK) +
-  7;
+export function chipWidth({ label, value, extra = "" }: StatWords, labelled: boolean): number {
+  const dash = value === "—";
+  const marks = extra.length + (dash ? 1 : 0);
+  const letters = (labelled ? label.length + 0.6 : 0) + (dash ? 0 : value.length);
+  return Math.ceil(letters * CHAR + marks * MARK) + 7;
+}
