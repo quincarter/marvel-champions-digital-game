@@ -129,6 +129,7 @@ import {
   type BasicAction,
   type Highlights,
   type UsableAbilityAction,
+  hasOffTurnAction,
 } from "../../view/highlights.js";
 import { readyEntries } from "../../view/pending-targets.js";
 import { seatIdentityName } from "../../view/names.js";
@@ -1170,11 +1171,16 @@ export class BoardController {
     await this.#commitTarget(target);
   }
 
-  /** Whether a card is one the player may pull out of their hand: one of theirs, on their turn, able to be played or not. */
+  /**
+   * Whether a card is one the player may pull out of their hand: one of theirs, able to be played or not, on their turn
+   * or while they have an Action to take on another's.
+   */
   pullsFromHand(id: InstanceId): boolean {
+    const actions = this.#turnActions();
     return (
       !this.#readOnly &&
-      this.#turnActions()?.kind === "turn" &&
+      actions !== null &&
+      (actions.kind === "turn" || hasOffTurnAction(actions)) &&
       (this.#host.model()?.hand.some((card) => card.instanceId === id) ?? false)
     );
   }
@@ -1237,7 +1243,8 @@ export class BoardController {
     const pull = this.handPull(id);
     if (!pull?.words.allowed) return;
     this.#queuedBasic = null;
-    if (this.#offerHandUses(id)) return;
+    const use = this.#offerHandUses(id);
+    if (use) return use;
     await this.playCard(id, { target: target !== null && pull.targets.get(target)?.allowed ? target : null });
   }
 
@@ -1580,20 +1587,20 @@ export class BoardController {
    * A hand card with an Action that works from the hand (Slingshot, issue #634: "Spend a [energy] resource → put
    * Slingshot into play from your hand"). A tap used to play it and nothing else, so the action was only reachable
    * through Inspect, and a Slingshot the player could not afford to play did nothing. With only the action usable it
-   * starts straight away; with the play as well, "Which one?" asks first. False when the card has no such action.
+   * starts straight away; with the play as well, "Which one?" asks first. Null when the card has no such
+   * action, else done once the game has answered.
    */
-  #offerHandUses(instanceId: InstanceId): boolean {
+  #offerHandUses(instanceId: InstanceId): Promise<void> | null {
     const abilities = this.usableAbilitiesFor(instanceId);
     const { game } = appSession().store.state;
-    if (abilities.length === 0 || !game) return false;
+    if (abilities.length === 0 || !game) return null;
     if (!this.#guideGate.allowsCard(instanceId)) {
       this.#guideGate.noteInertClick();
-      return true;
+      return Promise.resolve();
     }
     const playable = this.#host.marks()?.playable.has(instanceId) ?? false;
     if (!playable && abilities.length === 1) {
-      this.#useAbility(abilities[0]!);
-      return true;
+      return this.#useAbility(abilities[0]!);
     }
     this.#selection = {
       kind: "choosingHandUse",
@@ -1601,7 +1608,7 @@ export class BoardController {
       options: handUseOptions(game, instanceId, playable, abilities, gameDeps()),
     };
     this.#host.redraw();
-    return true;
+    return Promise.resolve();
   }
 
   /** The hand card's "Which one?" answer, by its place on the bar: the play goes on as a tap's would, an Action as Inspect's. */
@@ -1995,7 +2002,7 @@ export class BoardController {
       return;
     }
     const entry = this.usableAbilitiesFor(instanceId).find((candidate) => candidate.action.abilityId === abilityId);
-    if (entry) this.#useAbility(entry);
+    if (entry) void this.#useAbility(entry);
   }
 
   /**
@@ -2006,7 +2013,7 @@ export class BoardController {
    * straight away. Nothing here decides a target, a price, or legality —
    * `legalActions` and `paymentFor` already did.
    */
-  #useAbility(entry: UsableAbilityAction): void {
+  async #useAbility(entry: UsableAbilityAction): Promise<void> {
     if (this.#tryOpenCostHelp(entry, "ability")) return;
     if (this.#tryOpenDiscardChoice(entry)) return;
     if (entry.targets.length > 1) {
@@ -2036,10 +2043,10 @@ export class BoardController {
     // ruled out (#1242), so the command is built for the target and the branch left (`#sendFree`); so is an unverified
     // cost's (`costUnverified`), whose `example` may pay nothing.
     if (entry.combos || entry.costUnverified) {
-      void this.#sendFree(entry, target);
+      await this.#sendFree(entry, target);
       return;
     }
-    void this.#send(entry.example);
+    await this.#send(entry.example);
   }
 
   /**
@@ -2785,7 +2792,7 @@ export class BoardController {
     const answered = narrowedByCombos(withCostHelpAnswers(entry, next), { payers: Object.fromEntries(next) });
     this.#helpAnswered.add(answered);
     this.#selection = { kind: "idle" };
-    if (resume === "ability") this.#useAbility(answered as UsableAbilityAction);
+    if (resume === "ability") void this.#useAbility(answered as UsableAbilityAction);
     else await this.#playEntry(answered, resume.play.confirmFree);
   }
 

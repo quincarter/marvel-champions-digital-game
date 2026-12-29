@@ -2,6 +2,7 @@ import { test } from "@playwright/test";
 import {
   dragEndsWithTheLayout,
   dragsATurn,
+  dragsOntoEveryEnemy,
   dragsAcrossATallTable,
   mouseDragsNothingWhenOff,
   phoneDragsWhenAsked,
@@ -30,3 +31,10 @@ test.describe("a phone", () => {
 });
 
 test("turned off in Settings, nothing is dragged", async ({ page }) => mouseDragsNothingWhenOff(page, "playmat"));
+
+for (const [width, height] of [
+  [1440, 900],
+  [2560, 1080],
+] as const)
+  test(`every enemy is one to drop on at ${width}x${height}`, async ({ page }) =>
+    dragsOntoEveryEnemy(page, "playmat", { width, height }));

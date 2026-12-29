@@ -1,5 +1,5 @@
 import { test } from "@playwright/test";
-import { dragsATurn, mouseDragsNothingWhenOff, phoneDragsWhenAsked } from "../drag-aim.js";
+import { dragsATurn, dragsOntoEveryEnemy, mouseDragsNothingWhenOff, phoneDragsWhenAsked } from "../drag-aim.js";
 
 /** Dragging a hero or an ally to attack and thwart on this layout (issue #1341). */
 
@@ -20,3 +20,10 @@ test.describe("a phone", () => {
 });
 
 test("turned off in Settings, nothing is dragged", async ({ page }) => mouseDragsNothingWhenOff(page, "face-off"));
+
+for (const [width, height] of [
+  [1440, 900],
+  [2560, 1080],
+] as const)
+  test(`every enemy is one to drop on at ${width}x${height}`, async ({ page }) =>
+    dragsOntoEveryEnemy(page, "face-off", { width, height }));

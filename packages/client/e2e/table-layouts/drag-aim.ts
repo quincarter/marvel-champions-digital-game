@@ -277,3 +277,57 @@ export async function mouseDragsNothingWhenOff(page: Page, layout: string): Prom
   await press.up();
   expect(await cast(page)).toEqual(start);
 }
+
+/** Every enemy on a table with other villains and a minion (#659) is one to drop on, wherever the layout stands it. */
+export async function dragsOntoEveryEnemy(
+  page: Page,
+  layout: string,
+  size: { width: number; height: number },
+): Promise<void> {
+  await page.setViewportSize(size);
+  await keepLayoutIn(page, layout);
+  await openApp(page, "screen=board&unlock=all&fixture=villains&scenario=breakout&heroes=1&minions=1", {
+    landing: "Board",
+  });
+  await settle(page);
+  const table = () =>
+    gameFacts<{ hero: string; form: string; enemies: string[]; damage: Record<string, number> }>(
+      page,
+      `({ game }) => {
+        const me = game.players[0];
+        const minions = me.playArea.filter((id) => game.cardPool[game.instances[id].cardId].type === "minion");
+        const enemies = [...game.villains.map((v) => v.instanceId), ...minions];
+        return {
+          hero: me.identity.instanceId,
+          form: me.identity.form,
+          enemies,
+          damage: Object.fromEntries(enemies.map((id) => [id, game.instances[id].damage])),
+        };
+      }`,
+    );
+  const press = await pointer(page, false);
+  if ((await table()).form !== "hero") {
+    const button = await focusRect(page, "basic:changeForm");
+    await press.down({ x: button!.x + button!.width / 2, y: button!.y + button!.height / 2 });
+    await press.up();
+    await waitFor(async () => (await table()).form === "hero" || null, "the change of form");
+    await settle(page);
+  }
+  const { hero, enemies, damage } = await table();
+  expect(enemies.length).toBeGreaterThan(3);
+  const at = await middle(page, hero);
+  await press.down(at);
+  await press.move({ x: at.x + 14, y: at.y - 8 });
+  await press.move({ x: at.x + 26, y: at.y - 20 });
+  for (const enemy of enemies) {
+    await press.move(await middle(page, enemy));
+    await page.waitForTimeout(60);
+    expect(await aimOf(page)).toMatchObject({ source: hero, over: enemy, words: { power: "attack" } });
+  }
+  // The minion, last: the hit lands on it and on no other.
+  await press.up();
+  const hit = enemies.at(-1)!;
+  await waitFor(async () => (await table()).damage[hit] !== damage[hit] || null, "the attack on the minion");
+  const after = (await table()).damage;
+  for (const enemy of enemies.slice(0, -1)) expect(after[enemy]).toBe(damage[enemy]);
+}

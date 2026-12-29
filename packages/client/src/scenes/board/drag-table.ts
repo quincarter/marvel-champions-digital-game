@@ -76,7 +76,7 @@ export interface AimTable {
   rectOf(id: InstanceId): Rect | null;
   /** Its outline, for one that is no rectangle (a whole side of the table). */
   shapeOf(id: InstanceId): readonly Point[] | undefined;
-  /** Every card drawn that stands for a target of `aim`, with the target it stands for. */
+  /** Every card drawn that stands for one of `targets`, with the target it stands for. */
   standIns(targets: ReadonlyMap<InstanceId, unknown>): readonly (readonly [card: InstanceId, target: InstanceId])[];
   reduced(): boolean;
 }

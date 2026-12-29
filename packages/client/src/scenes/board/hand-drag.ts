@@ -255,7 +255,7 @@ export class HandDragLayer {
     this.#label = null;
     const live = this.#live;
     if (!live) return;
-    if ([...live.pull.targets.values()].some((words) => words.allowed)) this.#drawDim(live.pull);
+    this.#drawDim(live.pull);
     // One that cannot be played says so from the start.
     const words = this.#words(live) ?? (live.pull.words.allowed ? null : live.pull.words);
     if (!words) return;
@@ -264,10 +264,9 @@ export class HandDragLayer {
     this.#label.box.setDepth(DEPTH + 2);
   }
 
+  /** Lights the cards it can go on, when any is in sight. */
   #drawDim(pull: HandPull): void {
     const lit: LitCard[] = [];
-    const hand = this.#table.hand();
-    if (hand) lit.push({ rect: hand, color: surface.ink.hex, wide: 0 });
     for (const [id, words] of pull.targets) {
       const rect = words.allowed ? this.#table.rectOf(id) : null;
       if (!rect) continue;
@@ -276,6 +275,9 @@ export class HandDragLayer {
       const color = over ? signal.caution.hex : signal.cost.hex;
       lit.push({ rect, color, wide: over ? 7 : 5, ...(shape ? { shape } : {}) });
     }
+    if (lit.length === 0) return;
+    const hand = this.#table.hand();
+    if (hand) lit.unshift({ rect: hand, color: surface.ink.hex, wide: 0 });
     const g = this.#scene.add.graphics();
     paintLitTable(g, this.#table.view(), lit);
     this.#dim = this.#scene.add.container(0, 0, [g]).setDepth(DEPTH);

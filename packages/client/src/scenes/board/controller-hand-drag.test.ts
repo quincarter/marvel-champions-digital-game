@@ -23,6 +23,7 @@ import {
 import { ENERGY_CARD, SLINGSHOT_CARD, startSlingshotDevGame } from "../../store/dev-slingshot-game.js";
 import { SessionStore } from "../../store/session-store.js";
 import type { BoardModel } from "../../view/board-model.js";
+import { legalEntriesOf } from "../../view/highlights.js";
 import type { Highlights } from "../../view/highlights.js";
 import { BoardController } from "./controller.js";
 
@@ -49,8 +50,9 @@ async function open(start: (store: SessionStore) => Promise<void> = startHandDra
   (appSession() as unknown as { store: SessionStore }).store = store;
   const plays = () => {
     const actions = store.state.legal?.actions;
-    if (actions?.kind !== "turn") throw new Error("not a turn");
-    const { legal, illegal } = actions;
+    if (!actions) throw new Error("no actions");
+    const legal = legalEntriesOf(actions);
+    const illegal = actions.kind === "turn" ? actions.illegal : [];
     return {
       playable: new Set(legal.flatMap(({ action }) => (action.kind === "playCard" ? [action.instanceId] : []))),
       unplayable: new Map(
@@ -210,4 +212,44 @@ test("a card with only its Action to use from the hand says so, and the drop sta
   expect(controller.handPull(inHand(SLINGSHOT_CARD))?.words).toMatchObject({ allowed: true, title: "Use Slingshot" });
   await controller.commitPull(inHand(SLINGSHOT_CARD), null);
   expect(controller.selection.kind).toBe("paying");
+});
+
+test("a drop that uses a card's Action is over once the game has answered", async () => {
+  const { controller, dispatch } = await open(startSlingshotDevGame);
+  const { state } = store;
+  const actions = state.legal!.actions;
+  if (actions.kind !== "turn") throw new Error("not a turn");
+  const legal = actions.legal
+    .filter(({ action }) => action.kind !== "playCard")
+    .map((entry) => ({ ...entry, needsPayment: false, combos: undefined, costUnverified: undefined }));
+  vi.spyOn(store, "state", "get").mockReturnValue({
+    ...state,
+    legal: { ...state.legal!, actions: { ...actions, legal } },
+  } as unknown as typeof state);
+  let answer = (_done: boolean): void => {};
+  dispatch.mockReturnValue(new Promise<boolean>((resolve) => (answer = resolve)));
+  let over = false;
+  const drop = controller.commitPull(inHand(SLINGSHOT_CARD), null).then(() => (over = true));
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(dispatch).toHaveBeenCalledTimes(1);
+  expect(over).toBe(false);
+  answer(true);
+  await drop;
+});
+
+test("an Action the player may take on another's turn is pulled out then too, and nothing without one", async () => {
+  const { controller } = await open();
+  const { state } = store;
+  const actions = state.legal!.actions;
+  if (actions.kind !== "turn") throw new Error("not a turn");
+  const card = inHand(GET_READY);
+  const during = (legal: typeof actions.legal) =>
+    vi.spyOn(store, "state", "get").mockReturnValue({
+      ...state,
+      legal: { ...state.legal!, actions: { ...actions, kind: "notYourTurn", legal } },
+    } as unknown as typeof state);
+  during(actions.legal.filter(({ action }) => action.kind === "playCard" && action.instanceId === card));
+  expect(controller.handPull(card)?.words.allowed).toBe(true);
+  during([]);
+  expect(controller.handPull(card)).toBeNull();
 });

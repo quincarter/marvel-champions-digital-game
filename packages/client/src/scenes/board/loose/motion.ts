@@ -157,7 +157,7 @@ export class LooseMotion {
   dropped: InstanceId | null = null;
   /** The card dropped out of the hand to be played, and where, until the command that plays it lands. */
   droppedAt: DroppedAt | null = null;
-  /** The same, for the command that has just taken it out of the hand: its flight starts there. */
+  /** The same, for the command that has just played it: its flight starts there. */
   #droppedFrom: DroppedAt | null = null;
   /** What the piles showed when this plan landed: kept until the card flying to one lands. */
   #piles: BoardModel | null = null;
@@ -381,7 +381,7 @@ export class LooseMotion {
     this.#tail.push({ tween, end });
   }
 
-  /** Where a card the last command took out of the hand was let go; undefined for one that was not dropped. */
+  /** Where a card the last command played was let go; undefined for one that was not dropped. */
   droppedFrom(id: InstanceId): Rect | undefined {
     return this.#droppedFrom?.source === id ? this.#droppedFrom.at : undefined;
   }
@@ -394,10 +394,7 @@ export class LooseMotion {
     this.#heldUp = null;
     this.#using = null;
     // Kept, like `dropped`, for the command that plays the card.
-    const played = events.some(
-      (event) =>
-        event.type === "cardMoved" && event.instanceId === this.droppedAt?.source && event.from.kind === "hand",
-    );
+    const played = events.some((event) => event.type === "cardMoved" && event.instanceId === this.droppedAt?.source);
     this.#droppedFrom = played ? this.droppedAt : null;
     if (played) this.droppedAt = null;
     // A command landing on a table still held back: what was last drawn is two commands old, so it is not held again.

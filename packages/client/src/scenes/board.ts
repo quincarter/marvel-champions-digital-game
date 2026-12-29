@@ -5053,6 +5053,7 @@ export class BoardScene extends Phaser.Scene {
     this.#drawTargetRings();
     this.#drawFocusRing();
     this.#aim?.render();
+    this.#pull?.render();
   }
 
   /**
