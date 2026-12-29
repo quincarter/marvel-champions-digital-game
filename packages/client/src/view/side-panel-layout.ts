@@ -473,6 +473,9 @@ export function flowPills(
   return { places, height: rows.length === 0 ? 0 : rows.length * (height + gap) - gap };
 }
 
+/** The strip under a tall side's face, as a share of its free picture, and one line of a label at the least. */
+const UNDER_FACE = { share: 0.22, least: 18 } as const;
+
 /**
  * Where a word about the character may lie on its side: under the corner tag, over the picture. A low side has the room
  * beside the name too. Measured from the corner of `shown`, the part of the side in sight, as a tile's is.
@@ -490,14 +493,15 @@ export function sideTagRoom(
 ): TagRoom {
   const own = (at: Rect): Rect => ({ ...at, x: at.x - shown.x, y: at.y - shown.y });
   const { name, pills, stat } = plan;
-  const top = tagFoot + 3;
   const foot = low ? name.y + name.height : plan.top - 3;
+  // The face is aimed at the middle of a tall side's picture: a word stays in the strip under it.
+  const picture = Math.max(0, foot - tagFoot - 3);
+  const top = low ? tagFoot + 3 : foot - Math.min(picture, Math.max(UNDER_FACE.least, picture * UNDER_FACE.share));
   const words = { ...name, width: nameWidth, x: align === "left" ? name.x : name.x + name.width - nameWidth };
   return {
     area: own({ x: info.x, y: top, width: info.width, height: Math.max(0, foot - top) }),
     avoid: low ? [words, ...(stat ? [stat] : []), ...(pills ? [pills] : []), ...corners].map(own) : [],
     stats: [],
-    // The face is aimed at the middle of the picture, over what is written.
     ...(low ? {} : { atFoot: true }),
     // Its statuses are always written out.
     saysAll: true,
