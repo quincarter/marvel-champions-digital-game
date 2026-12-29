@@ -280,7 +280,7 @@ describe("what gives way", () => {
 
   it("puts two groups in one lane, their headings one over the other, where lanes of their own would not fit", () => {
     const layout = loosePlayAreaLayout({
-      area: rectOf([400, 297]),
+      area: rectOf([360, 297]),
       groups: table(7),
       cardScale: 1,
       fold: true,
@@ -358,6 +358,13 @@ describe("the largest cards for the room", () => {
             for (const head of layout.heads) expect(overlaps(slot, head.rect), where).toBe(false);
           });
         }
+  });
+
+  it("gives up the edges of attachments before it stacks the headings over one another", () => {
+    // 1024x768's area with twelve: an ally's attachments must not cost every group its own heading and ready count.
+    const layout = at([661, 253], 12, 3);
+    if (layout.mode !== "crowded")
+      for (const lane of layout.lanes) expect(new Set(lane.entries.map((entry) => entry.kind)).size).toBe(1);
   });
 
   it("leaves an ally's attachments their edges when it shrinks the cards to fit", () => {
