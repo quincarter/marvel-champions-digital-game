@@ -164,7 +164,9 @@ export function sideAbove<Side extends { readonly info: Rect }>(side: Side, box:
   const limit = box.y - 8;
   const beside = info.x >= box.x + box.width || box.x >= info.x + info.width;
   if (beside || info.y + info.height <= limit) return side;
-  return { ...side, info: { ...info, height: Math.max(0, limit - info.y) } };
+  // A box taller than the words' own place leaves it nothing: they stack upward from its foot, over the picture.
+  const y = Math.min(info.y, limit);
+  return { ...side, info: { ...info, y, height: limit - y } };
 }
 
 /** `area` less every hole, as rects that do not overlap: the parts of the table that dim. */

@@ -126,6 +126,8 @@ describe("fitting the box", () => {
   it("stands a side's words above a box that lies under them", () => {
     const side = { info: { x: 0, y: 100, width: 100, height: 500 } };
     expect(sideAbove(side, { x: 50, y: 400, width: 100, height: 200 }).info.height).toBe(292);
+    // Taller than the words' own place, it lifts them out of it.
+    expect(sideAbove(side, { x: 50, y: 80, width: 100, height: 520 }).info).toMatchObject({ y: 72, height: 0 });
     expect(sideAbove(side, { x: 300, y: 400, width: 100, height: 200 })).toBe(side);
     expect(sideAbove(side, { x: 0, y: 700, width: 100, height: 200 })).toBe(side);
   });

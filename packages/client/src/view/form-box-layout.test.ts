@@ -1,10 +1,11 @@
 import { describe, expect, test } from "vitest";
 import type { TableLayout } from "../table-layouts/table-layout.js";
 import { hit } from "../tokens.js";
-import { formBoxLayout, formStatsWidth, type FormBoxLayout, type FormShape } from "./form-box-layout.js";
+import { formBoxCover, formBoxLayout, formStatsWidth, type FormBoxLayout, type FormShape } from "./form-box-layout.js";
 import { FORM_PICKERS } from "./form-picker.js";
-import type { PromptRect, Rect } from "./layout.js";
+import type { Rect } from "./layout.js";
 import { holdTableDensity, type TableDensity } from "./table-density.js";
+import { sideAbove } from "./table-targeting.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { currentTableLayout, DEFAULT_TABLE_LAYOUT_ID, TABLE_LAYOUTS, useTableLayout } from "../table-layouts/index.js";
 
@@ -37,15 +38,15 @@ const TABLES = TABLE_LAYOUTS.filter((choice) => choice.formPickers);
 const loaded = new Map(await Promise.all(TABLES.map(async (choice) => [choice.id, await choice.load()] as const)));
 
 /** Where a table asks its questions on that screen; no place of their own where it asks them over the hand. */
-function askedOn(table: TableLayout, name: string): { readonly screen: Rect; readonly prompt: PromptRect | undefined } {
+function askedOn(table: TableLayout, name: string) {
   const [width, height, density = "desktop"] = SCREENS[name]!;
   const screen = { x: 0, y: 0, width, height };
   const atRest = currentTableLayout();
   holdTableDensity(density);
   useTableLayout("asked", table);
   try {
-    const { prompt, targetFoot } = boardLayout(screen, { playerCount: 1 });
-    return { screen, prompt: prompt ?? targetFoot?.box };
+    const { prompt, targetFoot, sides } = boardLayout(screen, { playerCount: 1 });
+    return { screen, sides, prompt: prompt ?? targetFoot?.box };
   } finally {
     useTableLayout(DEFAULT_TABLE_LAYOUT_ID, atRest);
     holdTableDensity("desktop");
@@ -53,8 +54,8 @@ function askedOn(table: TableLayout, name: string): { readonly screen: Rect; rea
 }
 
 const questionOn = (table: string, name: string) => {
-  const { screen, prompt } = askedOn(loaded.get(table)!, name);
-  return { screen, prompt: prompt! };
+  const { prompt, ...asked } = askedOn(loaded.get(table)!, name);
+  return { ...asked, prompt: prompt! };
 };
 
 test("Forms is offered on exactly the tables that ask in the yellow box", async () => {
@@ -97,7 +98,7 @@ function expectReadable(layout: FormBoxLayout, forms: readonly FormShape[], scre
 describe.each(TABLES.flatMap(({ id: table }) => Object.keys(SCREENS).map((name) => [table, name] as const)))(
   "%s on %s",
   (table, name) => {
-    const { screen, prompt } = questionOn(table, name);
+    const { screen, prompt, sides } = questionOn(table, name);
 
     test.each(FORM_PICKERS)("%s: every pair of forms fits, in the look picked", (picker) => {
       for (const forms of [
@@ -112,6 +113,10 @@ describe.each(TABLES.flatMap(({ id: table }) => Object.keys(SCREENS).map((name) 
         expect(layout.picker).toBe(picker);
         expect(layout.box.y + layout.box.height).toBe(prompt.y + prompt.height);
         expectReadable(layout, forms, screen);
+        // Health and stats stand at the foot of a side's words, clear of all the box covers.
+        const cover = formBoxCover(layout);
+        for (const side of sides ? [sides.hero, sides.villain] : [])
+          expect(apart(sideAbove(side, cover).info, cover)).toBe(true);
         // Closed up to its forms, however much of the screen's foot the question has.
         const across = layout.slots.reduce((sum, { rect }) => sum + rect.width, 0);
         expect(layout.box.width).toBeLessThanOrEqual(across * 1.75 + 170);
