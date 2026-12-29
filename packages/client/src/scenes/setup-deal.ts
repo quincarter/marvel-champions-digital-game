@@ -1455,13 +1455,13 @@ export class SetupDealScene extends Phaser.Scene {
           direction && this.#table?.mode() === "table"
             ? mulliganBoxStep(this.#focus, direction, this.#cameFrom, rectOf)
             : null;
-        const down = direction === "down" && !boxed ? commitStepDown(this.#focus, rectOf) : null;
-        const up = direction === "up" ? commitStepUp(this.#focus, this.#cameFrom, this.#route) : null;
+        const down = direction === "down" && !boxed ? commitStepDown(this.#focus, rectOf, this.#route) : null;
+        const up = direction === "up" && !boxed ? commitStepUp(this.#focus, this.#cameFrom, rectOf, this.#route) : null;
         if (boxed) {
           this.#focus = boxed;
         } else if (down) {
-          // The commit row sits under only the leftmost cards: Down from any card reaches the nearer button.
-          this.#cameFrom = this.#focus;
+          // The hand's rows in turn, then the commit row, which sits under only the leftmost cards.
+          if (!down.startsWith("option:")) this.#cameFrom = this.#focus;
           this.#focus = down;
         } else if (up) {
           this.#focus = up;
