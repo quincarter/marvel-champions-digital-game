@@ -9,6 +9,7 @@ import Phaser from "phaser";
 import { artFor, artLanguageNow, type ArtSource } from "../../art/art-source.js";
 import { drawArt } from "../../art/card-art.js";
 import { isPackArtKey } from "../../art/pack-art.js";
+import { PROMO_ART } from "../../art/promo-art.js";
 import { addStatIcon, burstIcon, numberIcon } from "../../art/stat-icons/stat-icons.js";
 import { t } from "../../i18n/translate.js";
 import { appSession } from "../../session.js";
@@ -47,6 +48,10 @@ const WIDE_FIGURE: ArtWindow = { x: 0.1, y: 0.2, width: 0.6, height: 0.55 };
 /** His face, for a portrait too small for the figure. */
 const WIDE_FACE: ArtWindow = { x: 0.2, y: 0.42, width: 0.38, height: 0.26 };
 const WIDE_FOCUS = 0.75;
+/** A promo's art fills its card, with the face near the middle, under the hero's logo (Angel's and Archangel's). */
+const PROMO_ART_ROOM: ArtWindow = { x: 0.22, y: 0.12, width: 0.76, height: 0.66 };
+const PROMO_WIDE_ART: ArtWindow = { x: 0.13, y: 0.12, width: 0.42, height: 0.62 };
+const PROMO_FOCUS = 0.45;
 
 /** The name's outline on a picture, and the edge round each form. */
 const NAME_STROKE = 5;
@@ -182,9 +187,11 @@ function insetIn(picture: Rect, rect: Rect): Rect {
   };
 }
 
-function drawFormArt(scene: Phaser.Scene, { wide }: Drawn, key: string, at: Rect, large: boolean): void {
+function drawFormArt(scene: Phaser.Scene, { art, wide }: Drawn, key: string, at: Rect, large: boolean): void {
   // A pack's own card has no printed template to go by.
   if (isPackArtKey(key)) drawArt(scene, key, at, { fit: "cover", focusY: 0.2 });
+  else if (PROMO_ART.some((promo) => promo.key === art?.key))
+    drawArtWindow(scene, key, wide ? PROMO_WIDE_ART : PROMO_ART_ROOM, at, PROMO_FOCUS);
   else if (!wide) drawArtWindow(scene, key, UPRIGHT_ART, at, UPRIGHT_FOCUS);
   else {
     const window = !large ? WIDE_FACE : at.width < at.height * 1.5 ? WIDE_FIGURE : WIDE_ART;

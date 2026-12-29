@@ -145,7 +145,7 @@ export function drawHand(
   foot = false,
 ): void {
   const later: Later = {};
-  drawHandZone(ctx, zone, model, later, prompt, foot);
+  drawHandZone(ctx, zone, model, later, prompt, foot && !formsBesideHand(ctx, zone));
   if (!later.ask) return;
   // A box of the layout's own is drawn over the hand's cards: a long question may spread over them.
   later.ask();
@@ -158,6 +158,10 @@ export function drawHand(
   // Key glyphs are drawn over everything, so one the box lies over is not drawn at all.
   later.zonesHint?.(box);
 }
+
+/** On a wide screen "Which form?" takes only the end of the foot: the hand stays, as under a larger screen's box. */
+const formsBesideHand = ({ frame }: BoardDrawContext, zone: Rect): boolean =>
+  frame.formBox !== null && frame.formBox.layout.box.x > zone.x + zone.width / 2;
 
 /** What the hand's zone leaves to be drawn once its cards are, where the layout has a prompt box. */
 interface Later {

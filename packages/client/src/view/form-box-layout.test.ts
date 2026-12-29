@@ -155,9 +155,11 @@ describe.each(TABLES.flatMap(({ id: table }) => Object.keys(SCREENS).map((name) 
     test("a pack's hero with three other forms is asked in pictures wherever they can be read", () => {
       const forms = [ALTER_EGO, PLAIN, PLAIN];
       for (const picker of FORM_PICKERS) {
-        const layout = formBoxLayout(picker, prompt, screen, forms);
-        if (layout) expectReadable(layout, forms, screen);
-        else expect(name).toBe("iPhone SE sideways");
+        const layout = formBoxLayout(picker, prompt, screen, forms, highest);
+        if (layout) {
+          expectReadable(layout, forms, screen);
+          for (const side of tall) expectWordsClear(side, formBoxCover(layout));
+        } else expect(name).toBe("iPhone SE sideways");
       }
     });
   },

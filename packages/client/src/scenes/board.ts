@@ -3790,7 +3790,7 @@ export class BoardScene extends Phaser.Scene {
     const askedAt = layout.prompt ?? layout.targetFoot?.box;
     this.#frame.formBox = askedAt ? planFormBox(ctx, askedAt, sides) : null;
     const forms = this.#frame.formBox && formBoxCover(this.#frame.formBox.layout);
-    // What stands over the sides' feet, which take no press there.
+    // What stands over the sides' feet (their lower halves: `clearOfFoot`), which take no press there.
     const covers = [zones.actionBar, layout.basics, forms ?? promptRect].filter((rect) => rect !== undefined);
     if (encounter)
       part("encounter", () => draw.encounter(ctx, setAside?.encounter ?? encounter, model, setAside?.footer ?? null));
