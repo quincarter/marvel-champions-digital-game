@@ -370,7 +370,7 @@ describe("an activation that did not happen", () => {
     const { entries } = t.recap("enemyActivations", [
       t.activated("attack"),
       ...activating({ frameId: "a", kind: "attack", enemy: t.villain, player: t.me }, [
-        ...framed("p", activating(other, []), "ability"),
+        ...activating(other, []),
         t.hits(t.villain),
       ]),
     ]);

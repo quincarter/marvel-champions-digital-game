@@ -1056,8 +1056,7 @@ export function appendWalkthrough(
           // Where a card can answer the enemy activating, its attack or scheme is a frame right on that one.
           const outer = started.kind === "enemyAttack" || started.kind === "enemyScheme" ? frames.at(-2) : undefined;
           const ended = held.get(frame) ?? (outer === undefined ? undefined : held.get(outer));
-          const its = ended?.kind === "activation" && !ended.activation.resolved && isAbout(started, ended.activation);
-          if (its && !eliminated.has(ended.activation.id)) {
+          if (ended?.kind === "activation" && !ended.activation.resolved && !eliminated.has(ended.activation.id)) {
             const { id } = ended.activation;
             beats = beats.map((step) =>
               step.map((b) => (b.activation?.id === id ? { ...b, activation: { ...b.activation, stopped: true } } : b)),
@@ -1383,10 +1382,6 @@ function stepsOfWaiting(
   }
   return null;
 }
-
-/** Whether an event is about this activation's enemy, or names none. */
-const isAbout = (event: object, activation: ActivationBeat): boolean =>
-  !("enemyInstanceId" in event) || event.enemyInstanceId === activation.enemyInstanceId;
 
 /** The status card the enemy discarded in place of an activation, if this event is that. */
 const cancelledByStatus = (event: GameEvent, activation: ActivationBeat): "stunned" | "confused" | null =>
