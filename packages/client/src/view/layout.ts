@@ -202,7 +202,7 @@ export type Zones = Record<ZoneName, Rect | null> & Record<"chrome" | "hand" | "
 export interface PromptRect extends Rect {
   /**
    * How far left (an x) the box may spread when its choices do not fit its own height, so that they never push it up
-   * over the cards in play. Left out, it only ever grows upward.
+   * over the cards in play. Left out, it only ever grows upward, as a box of pictures does (`form-box-layout.ts`).
    */
   readonly reach?: number;
 }
