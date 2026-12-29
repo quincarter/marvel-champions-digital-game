@@ -1,0 +1,84 @@
+/**
+ * Where the yellow box that asks beside the asking card stands (#659, `asked-box.ts`): on the layout's prompt box
+ * above the hand, or across the foot of a phone. It keeps that box's bottom and right edges, is wide enough to read,
+ * grows upward with what it says and past its cap scrolls inside. Pure.
+ */
+
+import { hit } from "../tokens.js";
+import type { PromptRect, Rect } from "./layout.js";
+
+/** The least a box beside the hand is wide: an answer in words beside a picture of the card. */
+const LEAST_WIDE = 400;
+/** The most of the screen's height the box takes, so the table it asks about stays in view. */
+const SHARE_WIDE = 0.64;
+const SHARE_FOOT = 0.62;
+const EDGE = 8;
+const PICTURE_WIDE = { width: 84, height: 118 } as const;
+const PICTURE_FOOT = { width: 56, height: 78 } as const;
+export const ASKED_PAD = 10;
+export const ASKED_GAP = 6;
+/** The least a button at the foot is wide before the row becomes two. */
+const LEAST_BUTTON = 104;
+
+export interface AskedAnchor {
+  /** The layout's own prompt box, or a phone's foot. */
+  readonly corner: PromptRect;
+  readonly foot: boolean;
+  /** The foot of the title bar: the box never reaches over it. */
+  readonly top: number;
+}
+
+export interface AskedFrame {
+  readonly x: number;
+  readonly width: number;
+  readonly bottom: number;
+  readonly maxHeight: number;
+  readonly picture: { readonly width: number; readonly height: number };
+  /** The picture stands in a column of its own, with the words and the answers beside it. */
+  readonly column: boolean;
+}
+
+export function askedFrame(anchor: AskedAnchor, viewport: { width: number; height: number }): AskedFrame {
+  const { corner, foot, top } = anchor;
+  const bottom = Math.min(viewport.height, corner.y + corner.height);
+  const width = foot ? corner.width : Math.min(viewport.width - EDGE * 2, Math.max(corner.width, LEAST_WIDE));
+  const x = foot ? corner.x : Math.max(EDGE, Math.min(corner.x + corner.width, viewport.width) - width);
+  const share = Math.round(viewport.height * (foot ? SHARE_FOOT : SHARE_WIDE));
+  return {
+    x,
+    width,
+    bottom,
+    maxHeight: Math.min(bottom - top - EDGE, share),
+    picture: foot ? PICTURE_FOOT : PICTURE_WIDE,
+    column: !foot,
+  };
+}
+
+/** The buttons at the foot of the box, `count` of them, in one row or two; `height` is what they take. */
+export function askedFoot(x: number, width: number, count: number): { rects: Rect[]; height: number } {
+  if (count === 0) return { rects: [], height: 0 };
+  const inner = width - ASKED_PAD * 2;
+  const columns = Math.max(1, Math.min(count, Math.floor((inner + ASKED_GAP) / (LEAST_BUTTON + ASKED_GAP))));
+  const rows = Math.ceil(count / columns);
+  const rects = Array.from({ length: count }, (_, index) => {
+    const row = Math.floor(index / columns);
+    // A last row with fewer buttons shares the whole width among them.
+    const inRow = Math.min(columns, count - row * columns);
+    const each = (inner - ASKED_GAP * (inRow - 1)) / inRow;
+    return {
+      x: x + ASKED_PAD + (index % columns) * (each + ASKED_GAP),
+      y: row * (hit.target + ASKED_GAP),
+      width: each,
+      height: hit.target,
+    };
+  });
+  return { rects, height: rows * hit.target + (rows - 1) * ASKED_GAP };
+}
+
+/** The box as tall as `content` and `foot` need, within its cap, and the part of it that scrolls. */
+export function askedBoxRect(frame: AskedFrame, content: number, foot: number): { rect: Rect; scroll: Rect } {
+  const around = ASKED_PAD * 2 + (foot > 0 ? foot + ASKED_GAP : 0);
+  const height = Math.min(frame.maxHeight, Math.ceil(content) + around);
+  const rect = { x: frame.x, y: frame.bottom - height, width: frame.width, height };
+  return { rect, scroll: { x: rect.x, y: rect.y + ASKED_PAD, width: rect.width, height: height - around } };
+}

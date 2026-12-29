@@ -1,0 +1,43 @@
+import { describe, expect, test } from "vitest";
+import { hit } from "../tokens.js";
+import { askedBoxRect, askedFoot, askedFrame } from "./asked-box-layout.js";
+
+const desktop = { width: 1210, height: 756 };
+const corner = { x: 920, y: 620, width: 290, height: 136 };
+
+describe("where the box beside the asking card stands", () => {
+  test("it keeps the prompt box's bottom and right edges and is wide enough to read", () => {
+    const frame = askedFrame({ corner, foot: false, top: 40 }, desktop);
+    expect(frame.x + frame.width).toBe(1210);
+    expect(frame.width).toBeGreaterThanOrEqual(400);
+    expect(frame.bottom).toBe(756);
+    expect(frame.column).toBe(true);
+  });
+
+  test("long content is capped under the title bar and scrolls inside", () => {
+    const frame = askedFrame({ corner, foot: false, top: 40 }, desktop);
+    const { rect, scroll } = askedBoxRect(frame, 2000, hit.target);
+    expect(rect.y).toBeGreaterThanOrEqual(40);
+    expect(rect.y + rect.height).toBe(756);
+    expect(scroll.height).toBeLessThan(2000);
+    expect(scroll.y + scroll.height).toBeLessThanOrEqual(rect.y + rect.height - hit.target);
+  });
+
+  test("a phone's box runs the foot's width and leaves the top of the table in view", () => {
+    const phone = { width: 375, height: 667 };
+    const frame = askedFrame({ corner: { x: 0, y: 600, width: 375, height: 67 }, foot: true, top: 40 }, phone);
+    expect(frame.width).toBe(375);
+    expect(frame.maxHeight).toBeLessThan(phone.height * 0.65);
+  });
+
+  test("the buttons at the foot keep a press area's height and take two rows when they must", () => {
+    const one = askedFoot(0, 400, 3);
+    expect(one.height).toBe(hit.target);
+    const two = askedFoot(0, 240, 3);
+    expect(two.height).toBeGreaterThan(hit.target);
+    for (const rect of two.rects) {
+      expect(rect.height).toBeGreaterThanOrEqual(hit.target);
+      expect(rect.x + rect.width).toBeLessThanOrEqual(240);
+    }
+  });
+});
