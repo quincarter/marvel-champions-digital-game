@@ -72,7 +72,11 @@ export const extentOf = (rects: readonly Rect[]): SchemesExtent => ({
 export function looseSchemesExtent(rect: Rect, input: Omit<LooseSchemeInput, "besideStrip">): SchemesExtent {
   const list = looseSchemeLayout(rect, { ...input, besideStrip: true });
   if (list.viewport) return extentOf([rect]);
-  return extentOf(list.rows.flatMap((row) => (row.lines.height > 0 ? [row.rect, row.lines] : [row.rect])));
+  const mains = list.rows.filter((row) => row.kind === "main").map((row) => row.card);
+  return {
+    ...extentOf(list.rows.flatMap((row) => (row.lines.height > 0 ? [row.rect, row.lines] : [row.rect]))),
+    main: mains.reduce((least, card) => (card.width < least.width ? card : least)),
+  };
 }
 
 export const LOOSE_GAP = 14;

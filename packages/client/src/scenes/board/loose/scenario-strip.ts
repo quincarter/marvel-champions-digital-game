@@ -18,7 +18,7 @@ import { environmentAttachmentStrips } from "../../../view/environment-layout.js
 import { SCHEME_ATTACHMENT_ROWS, schemeAttachmentStripsHeight } from "../../../view/scheme-attachment-layout.js";
 import { setAsideLines } from "../../../view/encounter-pile-layout.js";
 import type { Rect } from "../../../view/layout.js";
-import { foldLayout, stripLayout } from "../../../view/scenario-strip.js";
+import { foldLayout, stripLayout, type StripPlace } from "../../../view/scenario-strip.js";
 import { schemeCounterWords } from "../../../view/scheme-token-strips.js";
 import { foldedChips, type StripItem, type StripItems, type stripItems } from "../../../view/loose-strip-items.js";
 import { bindPile } from "../bind-pile.js";
@@ -123,11 +123,11 @@ export function drawScenarioStrip(
   ctx: BoardDrawContext,
   rect: Rect,
   strip: StripItems,
-  { folded = false, wide = false }: { readonly folded?: boolean; readonly wide?: boolean } = {},
+  { folded = false, tallest }: Partial<Pick<StripPlace, "folded" | "tallest">> = {},
 ): void {
   const { scene } = ctx;
   if (folded) return drawFolded(ctx, rect, strip);
-  const layout = stripLayout(rect, strip.entries, new Set(strip.headings.keys()), wide);
+  const layout = stripLayout(rect, strip.entries, new Set(strip.headings.keys()), tallest);
   ctx.frame.taken.push(...layout.slots);
   for (const [group, at] of layout.headings) {
     const plate = scene.add.graphics().fillStyle(surface.ink.hex, 0.8);

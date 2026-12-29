@@ -46,10 +46,10 @@ export const STRIP_ENTRY_FLOOR = 40;
 export const STRIP_ENTRY_MIN_WIDTH = 56;
 /** The height with piles only, and with area cards, which have numbers to read. */
 const HEIGHT = { piles: { min: 80, max: 112 }, cards: { min: 104, max: 144 } } as const;
-/** The tallest an area's cards get on an ultrawide table (`isWideTable`): still smaller than the main scheme beside them. */
-const WIDE_CARDS = 320;
-const tallestOf = (kind: keyof typeof HEIGHT, wide: boolean): number =>
-  wide && kind === "cards" ? WIDE_CARDS : HEIGHT[kind].max;
+const usualTallest = (entries: readonly StripEntry[]): number => HEIGHT[hasCards(entries) ? "cards" : "piles"].max;
+/** The tallest an area's cards get on an ultrawide table (`isWideTable`): no larger than the main scheme beside them. */
+const besideMain = ({ width, height }: { readonly width: number; readonly height: number }): number =>
+  Math.max(HEIGHT.cards.max, Math.floor(Math.min(height, width * SCHEME_CARD_ASPECT)));
 export const STRIP_SPACE = 8;
 /** The width the schemes keep when the strip takes a column beside them: a main scheme still near its drawn size. */
 const SCHEMES_KEEP_WIDTH = 360;
@@ -71,6 +71,8 @@ export interface SchemesExtent {
   readonly left: number;
   readonly right: number;
   readonly bottom: number;
+  /** The smallest main scheme as drawn. */
+  readonly main?: { readonly width: number; readonly height: number };
 }
 
 export interface StripPlace {
@@ -81,6 +83,8 @@ export interface StripPlace {
   readonly folded: boolean;
   /** The strip lies beside the schemes in their own zone, so they have to keep to the side they were measured at. */
   readonly beside: boolean;
+  /** How tall its entries may be there, for `stripLayout`; absent for their usual height. */
+  readonly tallest?: number;
 }
 
 /** `count` chips in `width`, as many to a row as keep their words. */
@@ -132,13 +136,14 @@ export function placeStrip(
 ): StripPlace {
   const kind = hasCards(entries) ? "cards" : "piles";
   const bottom = zone.y + zone.height;
-  const slotIn = (rect: Rect): number =>
-    Math.min(...stripLayout(rect, entries, headed, wide).slots.map((slot) => slot.height));
+  const tallest = wide && used.main && kind === "cards" ? besideMain(used.main) : HEIGHT[kind].max;
+  const slotIn = (rect: Rect, most?: number): number =>
+    Math.min(...stripLayout(rect, entries, headed, most).slots.map((slot) => slot.height));
   const piled = entries.some((entry) => entry.kind === "pile" || entry.kind === "evidence");
   const tallEnough = (slot: number): boolean =>
     slot >= WORTH[kind] - (headed.size > 0 ? STRIP_HEADING : 0) && (!piled || slot >= STRIP_PILE_FLOOR);
   const spare = Math.floor(bottom - used.bottom - STRIP_SPACE);
-  const height = Math.min(spare, tallestOf(kind, wide));
+  const height = Math.min(spare, tallest);
   const under: Rect = { ...zone, y: bottom - height, height };
   const after = Math.ceil(used.right + GROUP_GAP);
   const sides: readonly Rect[] = [
@@ -147,10 +152,10 @@ export function placeStrip(
   ];
   const room = [under, ...sides]
     .filter((rect) => rect.width >= WORTH[kind] && rect.height >= WORTH[kind])
-    .map((rect) => ({ rect, slot: slotIn(rect) }))
+    .map((rect) => ({ rect, slot: slotIn(rect, tallest) }))
     .filter((each) => tallEnough(each.slot))
     .sort((a, b) => b.slot - a.slot)[0];
-  if (room) return { schemes: zone, strip: room.rect, folded: false, beside: room.rect !== under };
+  if (room) return { schemes: zone, strip: room.rect, folded: false, beside: room.rect !== under, tallest };
   // A column off the side costs a scheme card nothing while its height decides its size; a band off the foot does.
   const least = Math.ceil(HEIGHT[kind].min * ASPECT[kind === "cards" ? "scheme" : "pile"]) + 2 * STRIP_SPACE;
   // Several characters stand side by side in it, as far as the schemes can spare the width.
@@ -176,6 +181,20 @@ export function placeStrip(
   const strip: Rect = { ...zone, y: bottom - row, height: row };
   const taken = spare >= row ? 0 : row + FOLD_GAP;
   return { schemes: { ...zone, height: zone.height - taken }, strip, folded: true, beside: false };
+}
+
+/** Whether every entry is drawn as large in `place` as in `usual`. */
+export function stripKeeps(
+  place: StripPlace,
+  usual: StripPlace,
+  entries: readonly StripEntry[],
+  headed: ReadonlySet<number>,
+): boolean {
+  if (usual.folded || place.folded) return usual.folded;
+  const slotsIn = ({ strip, tallest }: StripPlace): readonly Rect[] =>
+    stripLayout(strip, entries, headed, tallest).slots;
+  const was = slotsIn(usual);
+  return slotsIn(place).every(({ width, height }, at) => width >= was[at]!.width && height >= was[at]!.height);
 }
 
 /** How wide the entries stand in one row at `zone`'s full height. */
@@ -220,16 +239,18 @@ export function stripLayout(
   rect: Rect,
   entries: readonly StripEntry[],
   headed: ReadonlySet<number> = new Set(),
-  wide = false,
+  tallest = usualTallest(entries),
 ): StripLayout {
   const head = headed.size > 0 ? STRIP_HEADING : 0;
   const room = Math.max(1, rect.height - head);
-  const cap = tallestOf(hasCards(entries) ? "cards" : "piles", wide);
-  let height = Math.floor(Math.min(room, cap));
+  let height = Math.floor(Math.min(room, tallest));
   let placed = rowsFor(rect, entries, height);
   const fits = (): boolean => {
     const rows = 1 + (placed.at(-1)?.row ?? 0);
-    return rows * height + (rows - 1) * GAP <= room + 0.5;
+    // One taller than usual is never cut to the strip's width.
+    const cut =
+      height > usualTallest(entries) && entries.some(({ kind }) => height * aspectOf(kind, height) > rect.width);
+    return !cut && rows * height + (rows - 1) * GAP <= room + 0.5;
   };
   while (height > 1 && !fits()) {
     height -= 1;
