@@ -31,29 +31,34 @@ export type FormDeckHero = keyof typeof FORM_DECK_HEROES;
 
 export const isFormDeckHero = (name: string | null): name is FormDeckHero => !!name && name in FORM_DECK_HEROES;
 
-export async function startDevFormDeckGame(
+const configOf = (hero: FormDeckHero): SessionConfig => ({
+  scenarioId: "rhino",
+  difficulty: "standard",
+  players: [{ starterDeckId: FORM_DECK_HEROES[hero] }],
+  seed: 3,
+});
+
+/** Plays `store` to the hero's first turn on that side, by the engine's own commands. */
+export async function playToFormTurn(
+  store: SessionStore,
   hero: FormDeckHero,
   side: "hero" | "alter-ego",
-  given?: SessionStore,
-  cards = 0,
 ): Promise<void> {
-  const store = given ?? appSession().store;
-  const config: SessionConfig = {
-    scenarioId: "rhino",
-    difficulty: "standard",
-    players: [{ starterDeckId: FORM_DECK_HEROES[hero] }],
-    seed: 3,
-  };
-  await store.start(config);
+  await store.start(configOf(hero));
   const turn = await nextTurn(store);
   if (side === "hero" && store.state.game?.players[0]?.identity.form !== "hero") {
     const change = turn?.legal.find((entry) => entry.action.kind === "changeForm");
     if (change) await store.dispatch(change.example);
     await nextTurn(store);
   }
+}
+
+/** Puts that game on the app's own table, with the state edits the jump asks for. */
+export async function startDevFormDeckGame(hero: FormDeckHero, side: "hero" | "alter-ego", cards = 0): Promise<void> {
+  const { store } = appSession();
+  await playToFormTurn(store, hero, side);
   const { game } = store.state;
-  // The edit is the app's own table's: a caller with a store of its own keeps the game as played.
-  if (!game || given || (cards <= 0 && side !== "hero")) return;
+  if (!game || (cards <= 0 && side !== "hero")) return;
   const changeable: GameState = {
     ...game,
     players: game.players.map((player) => ({
@@ -63,6 +68,6 @@ export async function startDevFormDeckGame(
   };
   useDevHost(new DevStateHost(cards > 0 ? putInPlay(changeable, TWENTY_FIVE.slice(0, cards)) : changeable, POOL_DEPS));
   const crowded = appSession().store;
-  await crowded.start(config);
+  await crowded.start(configOf(hero));
   await nextTurn(crowded);
 }

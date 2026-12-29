@@ -462,7 +462,7 @@ import {
 import { LOOSE_DRAWERS } from "./board/loose/index.js";
 import { TILE_DRAWERS } from "./board/loose/tiles/index.js";
 import { PANEL_DRAWERS } from "./board/zone-drawers.js";
-import { readyFormBox } from "./board/form-box.js";
+import { formBoxOver, readyFormBox } from "./board/form-box.js";
 import { drawPlayArea, drawScenarioPlayAreas, railAwaitsDraw, villainLeadChips } from "./board/zones.js";
 import { avatarSwapAnnouncements } from "../view/avatar-swap-banner.js";
 import { levelUpCaptions } from "../view/level-up-banner.js";
@@ -3785,6 +3785,9 @@ export class BoardScene extends Phaser.Scene {
     // A target question's box is sized before the table is drawn, so the sides stand clear of it.
     const plan = layout.prompt ? this.#planTableTargets(ctx, layout.prompt, height) : null;
     const promptRect = plan?.rect ?? layout.prompt;
+    // Forms shown as pictures stand taller than the place they are asked at.
+    const askedAt = layout.prompt ?? layout.targetFoot?.box;
+    const forms = sides && askedAt ? formBoxOver(ctx, askedAt) : null;
     // What stands over the sides' feet, which take no press there.
     const covers = [zones.actionBar, layout.basics, promptRect].filter((rect) => rect !== undefined);
     if (encounter)
@@ -3796,7 +3799,8 @@ export class BoardScene extends Phaser.Scene {
           drawCompactIdentity(ctx, me, model.me, this.#villainSeatNote);
           drawDealtPile(ctx, me, "compact", model.perspectiveId, model.myDealt);
         } else if (sides) {
-          const side = plan ? sideAbove(sides.hero, plan.rect) : sides.hero;
+          const over = plan?.rect ?? forms;
+          const side = over ? sideAbove(sides.hero, over) : sides.hero;
           drawSide(ctx, side, model.me, {
             inPlay: new Set(model.myPlayArea.map((panel) => panel.instanceId)),
             kind: "hero",
@@ -3823,7 +3827,7 @@ export class BoardScene extends Phaser.Scene {
       };
       // A payment's box stands over this side's foot and grows with its row of cards: his words move up by it.
       const paying = !plan && layout.prompt ? this.#controller.paymentView() : null;
-      const under = plan?.rect ?? (paying && payingRoom(layout.prompt!, paying));
+      const under = plan?.rect ?? forms ?? (paying && payingRoom(layout.prompt!, paying));
       const side = under ? sideAbove(sides.villain, under) : sides.villain;
       part("villain", () => drawSide(ctx, side, villain, options));
     }
@@ -3871,7 +3875,7 @@ export class BoardScene extends Phaser.Scene {
       const first = this.#frame.barStops.findIndex((stop) => stop.enabled);
       if (first >= 0 && this.#underPromptBox(this.#focus.instanceId)) this.#focus = { kind: "bar", index: first };
     }
-    if (promptRect ?? layout.targetFoot) readyFormBox(ctx);
+    if (askedAt) readyFormBox(ctx);
     const { basics } = layout;
     // A question's box at the foot lies over them.
     if (basics && !lifts && !(layout.targetFoot && this.#frame.promptBox))

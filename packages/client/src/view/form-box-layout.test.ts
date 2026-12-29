@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import type { TableLayout } from "../table-layouts/table-layout.js";
 import { hit } from "../tokens.js";
 import { formBoxLayout, formStatsWidth, type FormBoxLayout, type FormShape } from "./form-box-layout.js";
 import { FORM_PICKERS } from "./form-picker.js";
@@ -20,6 +21,7 @@ const SCREENS: Readonly<Record<string, readonly [number, number, TableDensity?]>
   Pixel: [412, 924],
   "Pixel sideways": [924, 412],
   "a tablet upright": [768, 1024],
+  "a large tablet upright": [1024, 1366],
   "a tablet": [1024, 768],
   "a TV in couch mode at 200%": [960, 540],
   "a TV in couch mode at a saved 300%": [889, 500],
@@ -34,21 +36,34 @@ const SCREENS: Readonly<Record<string, readonly [number, number, TableDensity?]>
 const TABLES = TABLE_LAYOUTS.filter((choice) => choice.formPickers);
 const loaded = new Map(await Promise.all(TABLES.map(async (choice) => [choice.id, await choice.load()] as const)));
 
-/** Where that table asks its questions on that screen. */
-function questionOn(table: string, name: string): { readonly screen: Rect; readonly prompt: PromptRect } {
+/** Where a table asks its questions on that screen; no place of their own where it asks them over the hand. */
+function askedOn(table: TableLayout, name: string): { readonly screen: Rect; readonly prompt: PromptRect | undefined } {
   const [width, height, density = "desktop"] = SCREENS[name]!;
   const screen = { x: 0, y: 0, width, height };
   const atRest = currentTableLayout();
   holdTableDensity(density);
-  useTableLayout(table, loaded.get(table)!);
+  useTableLayout("asked", table);
   try {
     const { prompt, targetFoot } = boardLayout(screen, { playerCount: 1 });
-    return { screen, prompt: (prompt ?? targetFoot?.box)! };
+    return { screen, prompt: prompt ?? targetFoot?.box };
   } finally {
     useTableLayout(DEFAULT_TABLE_LAYOUT_ID, atRest);
     holdTableDensity("desktop");
   }
 }
+
+const questionOn = (table: string, name: string) => {
+  const { screen, prompt } = askedOn(loaded.get(table)!, name);
+  return { screen, prompt: prompt! };
+};
+
+test("Forms is offered on exactly the tables that ask in the yellow box", async () => {
+  for (const choice of TABLE_LAYOUTS) {
+    const table = await choice.load();
+    for (const name of Object.keys(SCREENS))
+      expect(askedOn(table, name).prompt !== undefined, `${choice.id} on ${name}`).toBe(choice.formPickers === true);
+  }
+});
 
 const within = (inner: Rect, outer: Rect): boolean =>
   inner.x >= outer.x - 0.5 &&

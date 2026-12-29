@@ -20,9 +20,16 @@ import { cssOf, textStyle } from "../../ui/theme.js";
 import { fitText } from "../../ui/widgets.js";
 import { hoverSlotOf } from "../../view/card-hover.js";
 import { needsFormChoice } from "../../view/change-form-choice.js";
-import { formBoxLayout, formStatWord, type FormBoxLayout, type FormSlot } from "../../view/form-box-layout.js";
+import {
+  formBoxCover,
+  formBoxLayout,
+  formStatPlaces,
+  formStatWord,
+  type FormBoxLayout,
+  type FormSlot,
+} from "../../view/form-box-layout.js";
 import { formPanels, type FormPanel } from "../../view/form-panels.js";
-import type { PromptRect, Rect } from "../../view/layout.js";
+import { rectsOverlap, type PromptRect, type Rect } from "../../view/layout.js";
 import { isSidewaysScan, type ArtWindow } from "../../view/loose-scheme-tiles.js";
 import { SCENES } from "../keys.js";
 import { drawHeldCard } from "../setup-table/held-card.js";
@@ -76,27 +83,41 @@ export function readyFormBox(ctx: BoardDrawContext): void {
   for (const form of formPanels(ctx.game, sources, artLanguageNow()) ?? []) askArt(ctx, form);
 }
 
-/** Draws the question; false where the forms cannot be shown this way, for the plain buttons to ask it instead. */
-export function drawFormBox(ctx: BoardDrawContext, prompt: PromptRect, choice: FormChoiceView): boolean {
+/** The forms with their pictures and places, or null where they cannot be shown this way. */
+function planFormBox(ctx: BoardDrawContext, prompt: PromptRect, choice: FormChoiceView) {
   const { scene, game } = ctx;
   const forms = game && formPanels(game, choice.sources, artLanguageNow());
-  if (!forms) return false;
+  if (!forms) return null;
   const pictures = forms.map((form) => {
     const { art, asked } = askArt(ctx, form);
     const key = asked && scene.textures.exists(asked) ? asked : null;
     const size = key ? scene.textures.get(key).getSourceImage() : null;
     return { form, art, key, wide: size !== null && isSidewaysScan(size.width, size.height) };
   });
-  // A pack may have one picture for all of its hero's forms, which only a name then tells apart.
-  const alike = new Set(pictures.map(({ art }) => art?.key)).size < pictures.length;
-  const look = appSession().settings.formPicker;
+  // A card says no name but the one in its picture, which has to be that form's.
+  const { formPicker } = appSession().settings;
+  const look = formPicker === "cards" && !forms.every((form) => form.ownPicture) ? "buttons" : formPicker;
   const layout = formBoxLayout(
-    look === "cards" && alike ? "buttons" : look,
+    look,
     prompt,
     scene.scale.gameSize,
     pictures.map(({ form, wide }) => ({ size: form.size, wide, stats: form.stats.length })),
   );
-  if (!layout) return false;
+  return layout && { layout, pictures };
+}
+
+/** What the open question covers, for the table's sides to stand clear of; null when it is not asked this way. */
+export function formBoxOver(ctx: BoardDrawContext, prompt: PromptRect): Rect | null {
+  const choice = ctx.controller.formChoice();
+  const plan = choice && planFormBox(ctx, prompt, choice);
+  return plan ? formBoxCover(plan.layout) : null;
+}
+
+/** Draws the question; false where the forms cannot be shown this way, for the plain buttons to ask it instead. */
+export function drawFormBox(ctx: BoardDrawContext, prompt: PromptRect, choice: FormChoiceView): boolean {
+  const plan = planFormBox(ctx, prompt, choice);
+  if (!plan) return false;
+  const { layout, pictures } = plan;
   drawGround(ctx, layout);
   pictures.forEach((picture, index) => drawForm(ctx, layout, { ...picture, slot: layout.slots[index]! }));
   addBarCancel(ctx, {
@@ -142,7 +163,7 @@ function drawForm(ctx: BoardDrawContext, { picker }: FormBoxLayout, drawn: Drawn
     ground.fillRect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4);
     const inside = insetIn(slot.picture, rect);
     if (key) drawFormArt(scene, drawn, key, inside, onInk);
-    if (onInk && slot.name && slot.name.y < inside.y + inside.height) fadeFoot(scene, inside);
+    if (onInk && slot.name && rectsOverlap(slot.name, inside)) fadeFoot(scene, inside);
     drawName(scene, form, slot, onInk);
     drawStats(ctx, form, slot, onInk);
   }
@@ -196,6 +217,7 @@ function drawStats(ctx: BoardDrawContext, form: FormPanel, { stats }: FormSlot, 
   if (!stats) return;
   const { scene } = ctx;
   const { y, icon } = stats;
+  const places = formStatPlaces(stats);
   const color = onInk ? surface.paperOnInk.hex : surface.inkOnHue.hex;
   const put = (words: string, middle: number, top: number, size: number): void => {
     const role = { ...typeRole.barTitle, size, letterSpacing: 0 };
@@ -203,12 +225,12 @@ function drawStats(ctx: BoardDrawContext, form: FormPanel, { stats }: FormSlot, 
   };
   const say = (word: string, middle: number): void => {
     const role = { ...typeRole.label, size: formStatWord(icon), letterSpacing: 0.2 };
-    const text = scene.add.text(middle, y + icon * 0.74, word, textStyle(role, color)).setOrigin(0.5, 0);
+    const text = scene.add.text(middle, places.words, word, textStyle(role, color)).setOrigin(0.5, 0);
     if (onInk) text.setStroke(cssOf(surface.inkOnHue.hex), 3);
   };
   const pictured = statIconsHere(ctx);
-  let x = stats.x;
-  for (const { stat, value, star } of form.stats) {
+  for (const [index, { stat, value, star }] of form.stats.entries()) {
+    const x = places.burst(index);
     const number = pictured ? numberIcon(String(value), star) : null;
     // A pack's starred number past 9 has no picture with its star.
     if (number && number.star === star) {
@@ -218,9 +240,8 @@ function drawStats(ctx: BoardDrawContext, form: FormPanel, { stats }: FormSlot, 
       }
     } else put(`${value}${star ? "★" : ""}`, x + icon / 2, y, Math.round(icon * 0.6));
     say(t(`cardIcons.stat.${stat}`), x + icon / 2);
-    x += icon + 2;
   }
-  const middle = x + icon * 0.68;
+  const middle = places.hand(form.stats.length);
   put(String(form.handSize), middle, y + icon * 0.04, Math.round(icon * 0.6));
   say(t("board.form.hand"), middle);
 }

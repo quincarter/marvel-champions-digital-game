@@ -42,7 +42,7 @@ const HEAD = 34;
 const SIDE = 128;
 /** The most the words take where they stand beside a panel's art, which has the rest. */
 const SIDE_WORDS = { least: 130, most: 176 } as const;
-/** From this height a screen is read from further away, and its box is that much larger. */
+/** From this height a desktop's screen is read from further away, and its box is that much larger. */
 const TALL_SCREEN = 1300;
 const TALL_SCALE = 1.55;
 /**
@@ -55,6 +55,8 @@ const LEAST_WIDTH = 372;
 /** The room between two bursts, and what the hand size takes after them. */
 const STAT_GAP = 2;
 const HAND = 1.25;
+/** Where a word starts under the top of its burst. */
+const WORD_TOP = 0.74;
 /** Below these a panel's numbers, or a card, are too small to read. */
 const LEAST_ICON = 24;
 const LEAST_CARD = 78;
@@ -67,7 +69,13 @@ export const formStatsWidth = (stats: number, icon: number): number => stats * (
 /** The size of the word under a burst, which grows with the larger bursts of a tall screen. */
 export const formStatWord = (icon: number): number => Math.max(10, Math.round(icon * 0.25));
 /** The bursts lie over their words' top edge: how tall the row is. */
-export const formStatsHeight = (icon: number): number => Math.round(icon * 0.74 + formStatWord(icon) + 3);
+export const formStatsHeight = (icon: number): number => Math.round(icon * WORD_TOP + formStatWord(icon) + 3);
+/** Where the parts of the row are: each burst's left edge, the middle of the hand size, and the top of the words. */
+export const formStatPlaces = ({ x, y, icon }: { readonly x: number; readonly y: number; readonly icon: number }) => ({
+  burst: (index: number): number => x + index * (icon + STAT_GAP),
+  hand: (stats: number): number => x + stats * (icon + STAT_GAP) + (icon * HAND) / 2,
+  words: y + icon * WORD_TOP,
+});
 
 /** The largest burst, up to `wanted`, with which `stats` of them and the hand size fit across `width`. */
 const iconIn = (width: number, stats: number, wanted: number): number =>
@@ -83,7 +91,8 @@ interface Room {
 }
 
 function roomOf(prompt: PromptRect, screen: { readonly width: number; readonly height: number }): Room {
-  const scale = screen.height >= TALL_SCREEN ? TALL_SCALE : 1;
+  const formFactor = formFactorFor(screen.width, screen.height);
+  const scale = formFactor === "desktop" && screen.height >= TALL_SCREEN ? TALL_SCALE : 1;
   const right = prompt.x + prompt.width;
   // On a phone the prompt starts at the edge of the screen, and so does its box.
   const left = Math.max(
@@ -93,7 +102,7 @@ function roomOf(prompt: PromptRect, screen: { readonly width: number; readonly h
   return {
     corner: { ...prompt, x: left, width: right - left },
     short: screen.height < 500,
-    phone: formFactorFor(screen.width, screen.height) === "phone",
+    phone: formFactor === "phone",
     scale,
     tallest: Math.min(screen.height * MOST_SCREEN, prompt.y + prompt.height),
   };
@@ -257,6 +266,12 @@ function buttons({ corner, short, phone, scale }: Room, forms: readonly FormShap
   return { picker: "buttons", box, ...(short ? sideColumn(box) : headLine(box)), slots: slots as FormSlot[] };
 }
 
+/** All that the box covers, with the panels that stand out over it. */
+export function formBoxCover({ box, slots }: FormBoxLayout): Rect {
+  const top = Math.min(box.y, ...slots.map(({ rect }) => rect.y));
+  return { ...box, y: top, height: box.y + box.height - top };
+}
+
 const LOOKS = { panels, cards, buttons } as const;
 
 /**
@@ -273,6 +288,6 @@ export function formBoxLayout(
   const room = roomOf(prompt, screen);
   const top = prompt.y + prompt.height - room.tallest;
   const fits = (layout: FormBoxLayout | null): FormBoxLayout | null =>
-    layout && Math.min(layout.box.y, ...layout.slots.map((slot) => slot.rect.y)) >= top ? layout : null;
+    layout && formBoxCover(layout).y >= top ? layout : null;
   return fits(LOOKS[picker](room, forms)) ?? fits(buttons(room, forms));
 }

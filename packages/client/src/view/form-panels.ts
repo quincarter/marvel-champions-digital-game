@@ -4,7 +4,7 @@
  */
 import type { StatStar } from "@mc/content";
 import { cardOf, heroFacesOf, type GameState } from "@mc/engine";
-import { printedFaceCodeOf, type CardFace } from "../art/art-source.js";
+import { artFor, printedFaceCodeOf, type CardFace } from "../art/art-source.js";
 import { BASE_CARD_LANGUAGE, type CardLanguage } from "../art/card-language.js";
 import { traitWord } from "./ability-refusal.js";
 import { localizedFaceOf } from "./card-text.js";
@@ -29,6 +29,8 @@ export interface FormPanel {
   readonly size: FormSize;
   readonly stats: readonly FormStat[];
   readonly handSize: number;
+  /** No other face of the card has its picture. A pack has one for all of a hero's hero forms. */
+  readonly ownPicture: boolean;
 }
 
 const sizeOf = (traits: readonly string[]): FormSize =>
@@ -53,6 +55,16 @@ export function formPanels(
     if (card?.type !== "hero_identity") return null;
     // The identity printing the seat plays, as `faceOf` has it (#1186): its two first faces have their own pictures.
     const printing = player?.identityPrinting ? { printing: player.identityPrinting as string } : {};
+    const faceAt = (index: number): CardFace =>
+      index === 0 ? { kind: "hero", ...printing } : { kind: "heroForm", index };
+    const everyFace: readonly CardFace[] = [
+      { kind: "alterEgo", ...printing },
+      ...heroFacesOf(card).map((_, index) => faceAt(index)),
+    ];
+    const ownPicture = (face: CardFace): boolean => {
+      const picture = artFor(card, face)?.key;
+      return !picture || everyFace.filter((each) => artFor(card, each)?.key === picture).length === 1;
+    };
     const stars = (printed: { readonly statStars?: readonly StatStar[] }, stat: FormStat["stat"]): boolean =>
       printed.statStars?.includes(stat) ?? false;
     const nameOf = (face: CardFace, name: string): string => {
@@ -70,6 +82,7 @@ export function formPanels(
         size: sizeOf(printed.traits),
         stats: [{ stat: "rec", value: printed.rec, star: stars(printed, "rec") }],
         handSize: printed.handSize,
+        ownPicture: ownPicture(face),
       });
       continue;
     }
@@ -77,7 +90,7 @@ export function formPanels(
     const faces = heroFacesOf(card);
     const printed = faces[index];
     if (!printed) return null;
-    const face: CardFace = index === 0 ? { kind: "hero", ...printing } : { kind: "heroForm", index };
+    const face = faceAt(index);
     // Ant-Man's Tiny and Giant faces print one name: the trait only one of them has tells them apart.
     const sharing = faces.filter((other) => other !== printed && other.faceName === printed.faceName);
     const own = sharing.length > 0 ? ownTraitOf(printed, sharing) : undefined;
@@ -93,6 +106,7 @@ export function formPanels(
         star: stars(printed, stat),
       })),
       handSize: printed.handSize,
+      ownPicture: ownPicture(face),
     });
   }
   return panels.sort((a, b) => orderOf(a) - orderOf(b));

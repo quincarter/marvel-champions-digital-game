@@ -4,7 +4,9 @@
  * `view/pick-panels.ts`, since two names and a Cancel do not fit a phone's hand strip.)
  */
 
+import { artLanguageNow } from "../../art/art-source.js";
 import { t } from "../../i18n/translate.js";
+import { formPanels } from "../../view/form-panels.js";
 import { accent, status, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { McButton, fitText } from "../../ui/widgets.js";
@@ -284,11 +286,15 @@ export function drawFormBar(ctx: BoardDrawContext, rect: Rect, choice: FormChoic
   const { scene, controller } = ctx;
   if (tone === "box") {
     if (drawFormBox(ctx, rect, choice)) return;
+    const named = ctx.game && formPanels(ctx.game, choice.sources, artLanguageNow());
     drawPromptBox(ctx, rect, {
       coversHand: true,
       title: t("board.bar.whichForm"),
       choices: choice.sources.map((source) => ({
-        button: { label: source.label, onClick: () => controller.chooseForm(source) },
+        button: {
+          label: named?.find((form) => form.source === source)?.name ?? source.label,
+          onClick: () => controller.chooseForm(source),
+        },
       })),
       cancel: { label: t("common.cancel"), onClick: () => controller.cancel() },
     });

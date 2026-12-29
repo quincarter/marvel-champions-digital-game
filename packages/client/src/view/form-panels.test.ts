@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { LegalAction } from "@mc/engine";
 import { cardId } from "@mc/content";
+import { setPackArtResolver } from "../art/art-source.js";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
@@ -75,6 +76,24 @@ test("a seat playing another printing of the hero sees that printing's faces", a
     { kind: "hero", printing: "x.t.1g" },
     { kind: "heroForm", index: 1 },
   ]);
+});
+
+test("a pack's hero forms share one picture, whichever of them are offered, and its alter-ego has its own", async () => {
+  const { game } = await firstTurn("ant-leadership");
+  const { cardId: id } = game.instances[game.players[0]!.identity.instanceId]!;
+  const pack = { ...game, cardPool: { ...game.cardPool, [id]: { ...game.cardPool[id]!, id: cardId("x.t.1a") } } };
+  const { playerId } = game.players[0]!;
+  const sources = (["alterEgo", { heroForm: 1 }] as const).map(
+    (to) =>
+      ({ label: "", entry: { action: { kind: "changeForm", to }, example: { playerId } } }) as unknown as FormSource,
+  );
+  setPackArtResolver((code) => ({ key: code, url: code }));
+  try {
+    expect(formPanels(pack, sources)!.map((form) => form.ownPicture)).toEqual([true, false]);
+  } finally {
+    setPackArtResolver(() => null);
+  }
+  expect(formPanels(game, sources)!.map((form) => form.ownPicture)).toEqual([true, true]);
 });
 
 test("a change that names no face is left to the plain buttons", async () => {

@@ -1198,7 +1198,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     const { startDevFormDeckGame, isFormDeckHero } = await import("../store/dev-form-decks-game.js");
     const hero = params.get("hero");
     const side = params.get("side") === "hero" ? "hero" : "alter-ego";
-    if (isFormDeckHero(hero)) await startDevFormDeckGame(hero, side, undefined, Number(params.get("cards")) || 0);
+    if (isFormDeckHero(hero)) await startDevFormDeckGame(hero, side, Number(params.get("cards")) || 0);
     return { key: SCENES.board, data: {} };
   }
 
