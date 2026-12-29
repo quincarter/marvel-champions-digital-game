@@ -1496,7 +1496,9 @@ synthetic instruction can run _only_ for the seats it is rejoining, the compleme
 audience. `runner.ts`'s `rejoinInstruction` emits a second, `betweenGames` instruction (`${policy.id}.obligation`)
 alongside the existing `record` one, drawing one obligation via a mandatory (non-optional) `random` and granting it
 with `permanence: "campaign"` — the same convention `trors.ts`'s own volunteered obligation draw (`obligationSetup`)
-already uses, from the same `EXPERT_CAMPAIGN_SET`, appended to the same `obligations` field. `trors.ts` declares
+already uses, from the same source (`OWN_OBLIGATIONS_LEFT`: the set less what that seat already holds, #1794),
+appended to the same `obligations` field. A seat that already holds all four draws nothing and still rejoins at full
+hit points: maintainer decision 2026-12-29, since no official source covers an empty set (#1794). `trors.ts` declares
 `elimination` with both `rejoinAtPrintedHitPoints: { field: "remainingHp" }` and `rejoinGrant`, gated
 `expertCampaign: true` like every other box's rule. Tests: `packages/cards/src/campaigns/trors.qa.test.ts`'s
 `'MC10 p. 17 "Elimination and Victory"'` describe block (a sitting-out seat's Victory steps are skipped; it rejoins

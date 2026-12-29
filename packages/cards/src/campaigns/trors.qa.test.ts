@@ -999,8 +999,17 @@ describe('MC10 p. 17 "Elimination and Victory" — an eliminated seat sits out V
     return card.hp;
   })();
 
-  function eliminatedAtCrossbones(seed = 9001) {
-    const log = freshLog(`qa-elimination-${seed}`, EXPERT, seed);
+  /** `held`: obligations seat 2 already has when Crossbones is won without it. */
+  function eliminatedAtCrossbones(seed = 9001, held: readonly string[] = []) {
+    const fresh = freshLog(`qa-elimination-${seed}`, EXPERT, seed);
+    const log: CampaignLog = {
+      ...fresh,
+      seats: fresh.seats.map((seat) =>
+        seat.seatNumber === 2 && held.length > 0
+          ? { ...seat, fields: { ...seat.fields, obligations: { kind: "cardList", cardIds: held as CardId[] } } }
+          : seat,
+      ),
+    };
     const composed = settle(
       (answers) => resolveBetweenGames(TRORS_CAMPAIGN_DEFINITION, log, DEPS, EXPERT, answers),
       SCRIPT,
@@ -1059,6 +1068,36 @@ describe('MC10 p. 17 "Elimination and Victory" — an eliminated seat sits out V
       .at(-1)!
       .steps.find((step) => step.instructionId === "mc10.elimination.rejoin.obligation");
     expect(trace?.grants).toHaveLength(1);
+  });
+
+  it("the rejoin draws an obligation seat 2 does not have yet (#1794, MC10 p. 17: one copy of each in its set)", () => {
+    for (const missing of ["04163", "04164", "04165", "04166"]) {
+      const held = ["04163", "04164", "04165", "04166"].filter((id) => id !== missing);
+      const { folded } = eliminatedAtCrossbones(9001, held);
+      expect(folded.seats[1]!.fields.obligations).toEqual({ kind: "cardList", cardIds: [...held, missing] });
+    }
+  });
+
+  it("the next setup's offer leaves out the obligation seat 2 rejoined with (#1794)", () => {
+    const takesIt = SCRIPT.map((entry) =>
+      entry.slot === "obligation" ? { ...entry, picked: [CAMPAIGN_ACCEPT] } : entry,
+    );
+    const { folded } = eliminatedAtCrossbones(9001, ["04163", "04164"]);
+    const next = settle(
+      (answers) => resolveBetweenGames(TRORS_CAMPAIGN_DEFINITION, folded, DEPS, EXPERT, answers),
+      takesIt,
+    ).value;
+    const recorded = next.seats[1]!.fields.obligations;
+    expect(recorded?.kind === "cardList" && [...recorded.cardIds].sort()).toEqual(["04163", "04164", "04165", "04166"]);
+  });
+
+  it("with all four already in the deck, seat 2 still rejoins at full hit points and is given no second copy (#1794)", () => {
+    const held = ["04163", "04164", "04165", "04166"];
+    const { folded } = eliminatedAtCrossbones(9001, held);
+    const seat2 = folded.seats[1]!;
+    expect(seat2.fields.remainingHp).toEqual({ kind: "number", value: seat2IdentityHp });
+    expect(seat2.fields.obligations).toEqual({ kind: "cardList", cardIds: held });
+    expect(seat2.grants).toEqual([]);
   });
 
   it("a standard campaign prints no such rule: the obligation and HP write never happen even if a seat sits out", () => {
