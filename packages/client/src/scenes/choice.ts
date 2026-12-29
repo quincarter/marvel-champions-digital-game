@@ -502,6 +502,8 @@ export class ChoiceOverlay extends Phaser.Scene {
    */
   #padPeek: (() => void) | null = null;
   #padExpand: (() => void) | null = null;
+  /** Asks the phase for the full sheet until it can open it. */
+  #expandWish: Phaser.Time.TimerEvent | null = null;
 
   constructor() {
     super({ key: SCENES.choice });
@@ -1187,6 +1189,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#hints.reset();
     this.#padPeek = null;
     this.#padExpand = null;
+    this.#dropExpandWish();
     this.#commitHeight = hit.primary;
     this.#focusRing?.destroy();
     this.#focusRing = null;
@@ -2267,17 +2270,26 @@ export class ChoiceOverlay extends Phaser.Scene {
 
   /**
    * The dock cannot hold this decision: the phase brings up the full sheet. Once, so COLLAPSE stays collapsed, and only
-   * counted once it opened: a spotlight over the phase refuses it for a while.
+   * counted once it opened: a spotlight over the phase refuses it for as long as the player reads it. The next draw
+   * takes the wish back, and asks again if it still holds.
    */
-  #openExpanded(tries = 20): void {
+  #openExpanded(): void {
     const asked = this.#sessionState().game?.pendingChoice;
-    if (!asked || this.#autoExpanded.has(asked)) return;
-    this.time.delayedCall(tries === 20 ? 0 : 250, () => {
-      if (this.#sessionState().game?.pendingChoice !== asked || this.#autoExpanded.has(asked)) return;
-      if (!this.scene.isActive(SCENES.villainPhase)) return;
-      if ((this.scene.get(SCENES.villainPhase) as VillainPhaseOverlay).padExpand()) this.#autoExpanded.add(asked);
-      else if (tries > 0) this.#openExpanded(tries - 1);
-    });
+    if (!asked || this.#autoExpanded.has(asked) || this.#expandWish) return;
+    const open = (): void => {
+      const over = this.#sessionState().game?.pendingChoice !== asked || !this.scene.isActive(SCENES.villainPhase);
+      // Opening draws again at once, which may have wished for it a second time.
+      if (over || this.#autoExpanded.has(asked)) return this.#dropExpandWish();
+      if (!(this.scene.get(SCENES.villainPhase) as VillainPhaseOverlay).padExpand()) return;
+      this.#autoExpanded.add(asked);
+      this.#dropExpandWish();
+    };
+    this.#expandWish = this.time.addEvent({ delay: 250, startAt: 250, loop: true, callback: open });
+  }
+
+  #dropExpandWish(): void {
+    this.#expandWish?.remove(false);
+    this.#expandWish = null;
   }
 
   /**

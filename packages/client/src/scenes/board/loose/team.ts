@@ -130,7 +130,9 @@ function drawTag(
           ...seat.attachments.map((one) => shownName(game, one.instanceId, one.name)),
           ...seat.effects,
           ...seat.borrowed,
-          ...(seat.shownTop ? [t("board.seatTag.top", { name: seat.shownTop.name })] : []),
+          ...(seat.shownTop
+            ? [t("board.seatTag.top", { name: shownName(game, seat.shownTop.instanceId, seat.shownTop.name) })]
+            : []),
           ...(waiting ? [t("board.seatTag.teamUp")] : []),
         ],
   };
