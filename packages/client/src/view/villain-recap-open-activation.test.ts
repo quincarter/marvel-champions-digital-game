@@ -4,7 +4,7 @@
  * attack that becomes a scheme, and a scheme that places less than its printed numbers.
  */
 import { describe, expect, test } from "vitest";
-import type { GameEvent, GameState, InstanceId, PlayerId } from "@mc/engine";
+import { getCard, type GameEvent, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
@@ -142,6 +142,14 @@ describe("an activation the recap keeps open until it is over", () => {
       placed(t, 2),
     ]);
     expect(activations(entries)[0]!.detail).toContain("boost 2 − 1 = 2");
+  });
+
+  test("a revealed card is named as printed, though it is facedown again after the phase", async () => {
+    const t = await table();
+    const card = t.card(0);
+    const [entry] = entriesOf(t, "revealEncounterCards", [revealed(t, 0)]);
+    const printed = getCard(t.game, t.game.instances[card]!.cardId)!.name;
+    expect(entry!.headline).toBe(printed);
   });
 
   test("what happens before the first activation has a row of its own", async () => {

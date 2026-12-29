@@ -190,6 +190,12 @@ describe("recapListOf", () => {
     expect(recapListOf(recapOf([stayed]), words()).lines).toEqual([]);
   });
 
+  test("with several villains the title is the round's, not one villain's turn", () => {
+    const recap = recapOf([attack({ taken: 1 })]);
+    expect(recapListOf(recap, words()).title).toBe("Rhino's turn");
+    expect(recapListOf(recap, { ...words(), villainCount: 2 }).title).toBe("Round 3 recap");
+  });
+
   test("names whose line it is only with more than one hero", () => {
     expect(firstOf(attack({ taken: 1 })).seat).toBeNull();
     expect(firstOf(attack({ taken: 1 }), 2, 2).seat).toEqual({ name: "Against you", isViewer: true });
