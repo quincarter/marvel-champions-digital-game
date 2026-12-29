@@ -3,14 +3,12 @@ import {
   LOOSE_PLAY_FLOOR,
   LOOSE_PLAY_HEADER,
   LOOSE_PLAY_KEEP,
-  looseColumnCardHeight,
   loosePlayAreaLayout,
-  looseSideColumnWidth,
   type LooseGroupInput,
   type LoosePlayAreaLayout,
 } from "./loose-play-area.js";
 import type { Rect } from "./layout.js";
-import { formColumnWidth } from "./play-area-row.js";
+import { ownColumn } from "./own-cards.js";
 import { PLAY_GROUPS, type PlayGroup } from "./play-sheet.js";
 
 /**
@@ -205,12 +203,11 @@ function check(layout: LoosePlayAreaLayout, area: Rect, count: number, where: st
 /** How far down the list of things that give way a layout is. */
 const RANK = { row: 0, stacked: 1, two: 2, crowded: 3 } as const;
 
-/** The column a hero's three form cards ask for, fanned out, on a play area `inner` wide, and what is left beside it. */
-function besideForms([inner, height]: readonly [number, number], scale: number): readonly [number, number] {
-  const zone = inner + 8;
-  const column = looseSideColumnWidth(zone, formColumnWidth(zone, height - LOOSE_PLAY_HEADER, 3, 1, scale, 1), 10);
-  return [zone - 8 - 10 - column, height];
-}
+/** What a hero's three form cards leave of a play area. */
+const besideForms = (size: readonly [number, number]): readonly [number, number] => {
+  const { rest } = ownColumn(rectOf(size), 3);
+  return [rest.width, rest.height];
+};
 
 describe.each(SCREENS)("a full table at %s", (name, sizes) => {
   it("keeps every card reachable, readable and clear of the others", () => {
@@ -223,16 +220,16 @@ describe.each(SCREENS)("a full table at %s", (name, sizes) => {
     });
   });
 
-  it("does the same beside a hero's fanned-out form cards", () => {
+  it("does the same beside a hero's form cards", () => {
     SCALES.forEach((scale, at) => {
-      const size = besideForms(sizes[at]!, scale);
+      const size = besideForms(sizes[at]!);
       expect(size[0]).toBeGreaterThanOrEqual(Math.min(LOOSE_PLAY_KEEP, sizes[at]![0]));
       for (const count of COUNTS) {
         const layout = loosePlayAreaLayout({
           area: rectOf(size),
           groups: table(count),
           cardScale: scale,
-          standard: rectOf(besideForms(sizes[0]!, 1)),
+          standard: rectOf(besideForms(sizes[0]!)),
           fold: true,
         });
         check(layout, rectOf(size), count, `${name} x${scale} ${count} beside forms`);
@@ -594,25 +591,5 @@ describe("the largest cards for the room", () => {
             for (const head of layout.heads) expect(overlaps(slot, head.rect), where).toBe(false);
           });
         }
-  });
-});
-
-describe("the column of second decks and form cards", () => {
-  const fit = (inPlay: number, bottom: number, rows: readonly number[]) =>
-    looseColumnCardHeight({ inPlay, top: 100, bottom, rows, gap: 8 });
-
-  it("is no larger than the cards in play, however tall the row", () => {
-    expect(fit(150, 600, [14])).toBe(150);
-  });
-
-  it("ends every row above the given foot, its own lines counted", () => {
-    const rows = [14, 42];
-    const height = fit(150, 360, rows);
-    expect(height).toBe(98);
-    expect(100 + 2 * height + 14 + 42 + 8).toBeLessThanOrEqual(360);
-  });
-
-  it("stays readable beside very small cards in play", () => {
-    expect(fit(40, 600, [14])).toBe(96);
   });
 });

@@ -584,7 +584,7 @@ function drawEnvironmentStrip(ctx: BoardDrawContext, rect: Rect, villainRect: Re
   return bottom;
 }
 
-/** The markers a villain among several carries as words (`drawCompactVillain` draws the same ones). */
+/** The markers a villain among several carries as words. */
 export function villainLeadChips(villain: VillainPanel): LeadChip[] {
   const chips: LeadChip[] = [];
   if (villain.active) chips.push({ words: t("board.chip.active"), fill: signal.heal.hex, color: surface.paper.hex });
@@ -622,12 +622,7 @@ function drawVillainPanels(
 
   model.villains.forEach((villain, index) => {
     const slot = plan.slots[index]!;
-    if (villain.defeated) {
-      ctx.frame.hitRects.set(villain.panel.instanceId, slot);
-      drawDefeatedVillainSlot(ctx.scene, slot, villain.panel.name);
-      ctx.makeTapTarget(slot, villain.panel.instanceId, () => ctx.inspect(villain.panel.instanceId));
-      return;
-    }
+    if (villain.defeated) return drawDefeatedVillain(ctx, slot, villain.panel);
     drawCharacter(ctx, slot, villain.panel, { shape: "wide", leadChips: villainLeadChips(villain) });
   });
   const bottom = band.y + plan.tileHeight;
@@ -729,16 +724,11 @@ export function drawTileChip(
  * just work the way they already do for the single-villain panel — nothing about *how* a card answers a tap changes
  * here, only how it's drawn.
  */
-export function drawCompactVillain(ctx: BoardDrawContext, rect: Rect, villain: VillainPanel): void {
+function drawCompactVillain(ctx: BoardDrawContext, rect: Rect, villain: VillainPanel): void {
   const { scene, controller } = ctx;
   const panel = villain.panel;
+  if (villain.defeated) return drawDefeatedVillain(ctx, rect, panel);
   ctx.frame.hitRects.set(panel.instanceId, rect);
-
-  if (villain.defeated) {
-    drawDefeatedVillainSlot(scene, rect, panel.name);
-    ctx.makeTapTarget(rect, panel.instanceId, () => ctx.inspect(panel.instanceId));
-    return;
-  }
 
   const dim = dimAlpha(controller.selection, panel.instanceId);
   const g = scene.add.graphics();
@@ -780,19 +770,9 @@ export function drawCompactVillain(ctx: BoardDrawContext, rect: Rect, villain: V
 
   // The markers the design calls out as text, never color alone: a pulsing ring or a tinted border reads fine for
   // sighted players but says nothing to anyone relying on shape or a screen reader. They wrap onto a second row.
-  const chips: { readonly words: string; readonly fill: number; readonly color: number }[] = [];
-  if (villain.active) chips.push({ words: t("board.chip.active"), fill: signal.heal.hex, color: surface.paper.hex });
-  if (villain.activationOrder !== null)
-    chips.push({
-      words: t("board.chip.order", { order: villain.activationOrder }),
-      fill: surface.ink.hex,
-      color: surface.paper.hex,
-    });
-  if (villain.areaLabel)
-    chips.push({ words: villain.areaLabel.toUpperCase(), fill: surface.ink.hex, color: surface.paper.hex });
   let chipX = textLeft;
   let chipsDrawn = 0;
-  for (const chip of chips) {
+  for (const chip of villainLeadChips(villain)) {
     if (top + 14 > bottom) break;
     const wanted = Math.ceil(chip.words.length * 6.4) + 8;
     if (chipX > textLeft && chipX + wanted > textLeft + textWidth) {
@@ -875,7 +855,10 @@ export function drawCompactVillain(ctx: BoardDrawContext, rect: Rect, villain: V
  * the same treatment `drawEliminatedSeat` gives a fallen hero, so the table has one visual language for "still
  * shown, no longer active" rather than two. Still tappable (Inspect), so its stage and text stay readable.
  */
-function drawDefeatedVillainSlot(scene: Phaser.Scene, rect: Rect, name: string): void {
+export function drawDefeatedVillain(ctx: BoardDrawContext, rect: Rect, panel: CharacterPanel): void {
+  const { scene } = ctx;
+  const { instanceId: id, name } = panel;
+  ctx.frame.hitRects.set(id, rect);
   const rg = scene.add.graphics();
   rg.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
   hatchRect(rg, rect, accent.heroRed.hex, 0.3, 10, 3);
@@ -903,6 +886,7 @@ function drawDefeatedVillainSlot(scene: Phaser.Scene, rect: Rect, name: string):
     .setOrigin(0.5)
     .setLetterSpacing(1);
   fitText(stamp, rect.width - 8, 10);
+  ctx.makeTapTarget(rect, id, () => ctx.inspect(id));
 }
 
 /** "0/1" for a counter its card caps, else the bare count. */
@@ -1809,13 +1793,9 @@ function drawCompactPlayNote(scene: Phaser.Scene, inner: Rect, slots: readonly R
  * ACTIVE (in alter-ego form none is), every face shown since their owner knows them. One double-sided form card (Vision,
  * Shadowcat, Nick Fury) is a stack of one, marked with the form a flip changes to, and a tap reads it.
  */
-export function drawFormCards(
-  ctx: BoardDrawContext,
-  row: Rect,
-  group: FormCardGroup,
-  words: number = surface.ink.hex,
-): void {
+export function drawFormCards(ctx: BoardDrawContext, row: Rect, group: FormCardGroup): void {
   const { scene } = ctx;
+  const words = surface.ink.hex;
   // The form in use in front, the rest behind it in printed order.
   const cards = [...group.cards].sort((a, b) => Number(b.active) - Number(a.active));
   const isSet = cards.length > 1;
@@ -1930,11 +1910,9 @@ export function drawSeparateDecks(
   rect: Rect,
   decks: readonly SeparateDeckPile[],
   perspectiveId: PlayerId,
-  words: number = surface.ink.hex,
-  /** How a table draws its piles; absent, the panel table's. */
-  look: { readonly pile: typeof drawPile; readonly discardName: string } = { pile: drawPile, discardName: "disc." },
 ): void {
   const { scene } = ctx;
+  const words = surface.ink.hex;
   // A sideways swipe from a pile scrolls the play row beside it, like a drag anywhere else in the zone.
   const { onDrag, onDragEnd, onPress } = ctx.playAreaScroll.row.drag;
   const rowDrag = { onDrag, onDragEnd, onPress };
@@ -1965,11 +1943,11 @@ export function drawSeparateDecks(
       deck.hasDiscard,
     );
 
-    look.pile(ctx, deckBox, t("board.pile.deck"), deck.deckCount, deck.topArt, "foot");
+    drawPile(ctx, deckBox, t("board.pile.deck"), deck.deckCount, deck.topArt, "foot");
     ctx.frame.pileRects.set(pileKey("separateDeck", perspectiveId, deck.name), deckBox);
     // A deck whose cards never reach a discard pile (Weather, Labor, Gift) has no discard box and no count to draw.
     if (deck.hasDiscard) {
-      look.pile(ctx, discardBox, look.discardName, deck.discardCount, deck.discardTopArt, "foot");
+      drawPile(ctx, discardBox, "disc.", deck.discardCount, deck.discardTopArt, "foot");
       ctx.frame.pileRects.set(pileKey("separateDiscard", perspectiveId, deck.name), discardBox);
     }
     deck.outside.slice(0, lineCount).forEach((card, at) => {

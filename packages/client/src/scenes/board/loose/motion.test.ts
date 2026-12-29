@@ -1013,6 +1013,47 @@ describe("an event waiting for its payment", () => {
   });
 });
 
+describe("a hit on a villain who fills a side of the table", () => {
+  /** Where the burst is drawn once the table after the blow is `after`. */
+  function burstAt(after: Partial<BoardFrame>) {
+    session.reducedMotion = false;
+    const bursts: { x: number; y: number; depth: number }[] = [];
+    const container = (x: number, y: number) => {
+      const made = drawn();
+      Object.assign(made.state, { x, y });
+      bursts.push(made.state);
+      return made;
+    };
+    const scene = {
+      time: { now: 0 },
+      input: { on: () => undefined, off: () => undefined, activePointer: { isDown: false } },
+      scale: { gameSize: { width: 1440, height: 900 } },
+      add: { graphics: drawn, container, image: drawn, text: drawn },
+      tweens: { add: () => ({ remove: () => undefined }), killTweensOf: () => undefined },
+    };
+    const motion = new LooseMotion(scene as never, () => undefined);
+    const hits = new Map([
+      ["ally", { x: 300, y: 500, width: 100, height: 140 }],
+      ["minion", { x: 1100, y: 50, width: 300, height: 200 }],
+    ]);
+    const sided = { ...frame, hitRects: hits, sideShapes: new Map([["minion", []]]) } as unknown as BoardFrame;
+    motion.land(events, game, { frame: sided, model: before, game });
+    motion.render({ ...sided, ...after } as BoardFrame);
+    motion.reset();
+    return bursts.find((each) => each.depth === 998)!;
+  }
+
+  it("lands on the box they are left with when the blow costs them the side, not on who has it now", () => {
+    const box = new Map([["minion", { x: 600, y: 100, width: 100, height: 60 }]]);
+    const at = burstAt({ sideShapes: new Map(), hitRects: box } as unknown as BoardFrame);
+    expect(at).toMatchObject({ x: 650, y: 130 });
+  });
+
+  it("lands where they stood while they keep it", () => {
+    expect(burstAt({})).toMatchObject({ x: 1250, y: 150 });
+  });
+});
+
 describe("a press during a step of the villain phase", () => {
   it("leaves the step's hits to be seen to the end", () => {
     session.reducedMotion = false;

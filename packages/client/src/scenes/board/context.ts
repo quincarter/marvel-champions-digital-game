@@ -101,8 +101,8 @@ export interface BoardFrame {
    * stack, whose place is never empty, nor one attached to another.
    */
   readonly inPlay: Map<InstanceId, readonly Phaser.GameObjects.GameObject[]>;
-  /** The campaign's cards laid on the hero's side, which the play area leaves out: that side is drawn first. */
-  readonly laidAside: Set<InstanceId>;
+  /** What lies on the hero's side, which the play area leaves out: that side is drawn first. `own` by `OwnCard.key`. */
+  readonly laidAside: { readonly own: Set<string>; readonly campaign: Set<InstanceId> };
   /** Cards this draw lays out differently when focused: a focus step to or from one draws the table again. */
   readonly focusBound: Set<InstanceId>;
   /** Greyed basic powers this draw has a reason for: focus on one shows it, so a step to or from one draws again. */
@@ -263,7 +263,7 @@ export const emptyFrame = (): BoardFrame => ({
   stackedUnder: new Map(),
   paysInRow: new Set(),
   inPlay: new Map(),
-  laidAside: new Set(),
+  laidAside: { own: new Set(), campaign: new Set() },
   focusBound: new Set(),
   greyedWhy: new Set(),
   stripStops: new Map(),
@@ -367,6 +367,8 @@ export interface BoardDrawContext {
   readonly standardZones: BoardLayout["zones"];
   /** The zones once a panel sliding in or out has arrived: an arrangement chosen from these keeps still meanwhile. */
   readonly settledZones: BoardLayout["zones"];
+  /** How much farther down the table scrolls from here; 0 at its end, and on one that does not. */
+  readonly scrollsOn: number;
   /** The Card size setting's factor this draw was laid out at (1 at Fit to screen); the scheme rows grow with it. */
   readonly cardScale: number;
   /** What the cards on the table go by (`BoardLayout.tableScale`); `cardScale` stays the hand's. */

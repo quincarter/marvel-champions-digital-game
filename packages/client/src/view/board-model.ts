@@ -568,6 +568,8 @@ export interface SchemePanel {
   readonly crisis: boolean;
   /** On a main scheme: which side scheme's crisis guards it (`crisis-note.ts`). */
   readonly crisisNote?: string;
+  /** What its state means for the game, on a shared scheme no player's area has ("Complete · defeat Loki or lose"). */
+  readonly stateNote?: string;
   /** The icons the scheme card shows now, printed and gained (the engine's count); absent with none. */
   readonly icons?: readonly SchemeIconCount[];
   readonly accelerationTokens: number;
@@ -589,6 +591,8 @@ export interface SchemePanel {
   readonly tucked: readonly TuckedCardView[];
   /** "Defeated allies, facedown: 2" over the row of backs; null with nothing under the scheme. */
   readonly tuckedLabel: string | null;
+  /** How many cards under it lose the game, by its own text; absent without such a count, or with no card there yet. */
+  readonly tuckedLimit?: number;
   /**
    * A main scheme with cards under it: "Target 7, 2 facedown under it". The 7 is the engine's computed target (the
    * printed target and what lowers it are not both exposed, so the arithmetic is never shown); null otherwise.
@@ -601,8 +605,11 @@ export interface SchemePanel {
    * Defense, §3.2). Empty for every scheme nothing is attached to, which is every scheme before wave 4.
    */
   readonly attachments: readonly AttachmentChip[];
-  /** Counters on the scheme card itself (En Sabah Nur's Pyramid collects power counters). Empty draws nothing. */
-  readonly counters: readonly { readonly name: string; readonly count: number }[];
+  /**
+   * Counters on the scheme card itself (En Sabah Nur's Pyramid collects power counters), each with the count the
+   * scheme's own text waits for (a mission's fourth attempt). Empty draws nothing.
+   */
+  readonly counters: readonly { readonly name: string; readonly count: number; readonly limit?: number }[];
   /** Each scenario area, on the central main scheme only (`SchemeAreaNote`); absent on every other scheme. */
   readonly areaNotes?: readonly SchemeAreaNote[];
 }
@@ -1106,8 +1113,10 @@ export interface SeparateDeckPile {
    */
   readonly discardTopInstanceId: InstanceId | null;
   readonly discardTopArt: ArtSource | null;
-  /** The deck by its owner, as the table says it: "Hercules's Labor deck" (the per-pile wording; the label stays short). */
-  readonly ownerLabel: string;
+  /** Every card in that pile, most recent first, for the pile overlay. */
+  readonly discard: readonly InstanceId[];
+  /** Whose it is, by name (`own-cards.ts#ownDeckTitle` words it). */
+  readonly ownerName: string;
   /** `"encounter"`: a deck of encounter cards a player owns (Hercules's Labor deck); `"player"` for every other deck. */
   readonly family: "player" | "encounter";
   /** The deck's printed `topCardFaceup`. False: no one may look at the top card, and Inspect on the pile shows a back. */
@@ -1131,7 +1140,9 @@ export interface SeparateDeckOutsideCard {
   readonly instanceId: InstanceId;
   readonly name: string;
   readonly where: "revealed" | "in play" | "attached" | "victory display";
-  /** "Defeat the Hydra - attached to Rhino", the line the zone draws. */
+  /** The card it is attached to, by name. */
+  readonly host: string | null;
+  /** "In play: Defeat the Hydra on Rhino", the line the panel table draws (`own-cards.ts#outsideWords` on the others). */
   readonly line: string;
 }
 
@@ -1190,7 +1201,6 @@ function separateDeckPiles(state: GameState, me: PlayerState): readonly Separate
     const definition = separateDeckDefinition(state, me.playerId, name);
     const family = definition?.cardFamily === "encounter" ? "encounter" : "player";
     const topFaceup = definition?.topCardFaceup ?? true;
-    const noun = /\bdeck$/i.test(name) ? name : `${name} deck`;
     return {
       name,
       deckCount: pile.deck.length,
@@ -1199,7 +1209,8 @@ function separateDeckPiles(state: GameState, me: PlayerState): readonly Separate
       topArt: top ? artFor(cardOf(state, top), faceOf(state, top)) : null,
       discardTopInstanceId: discardTop,
       discardTopArt: discardTop ? artFor(cardOf(state, discardTop), { kind: "front" }) : null,
-      ownerLabel: `${possessiveName(playerName(state, me.playerId))} ${noun}`,
+      discard: pile.discard,
+      ownerName: playerName(state, me.playerId),
       family,
       topFaceup,
       hasDiscard: (definition?.discardPile ?? "own") !== "none",
@@ -1238,13 +1249,14 @@ function outsideCardsOf(
     if (inDeck.includes(instance.instanceId)) continue;
     const zone = locateCard(state, instance.instanceId);
     const name = currentName(state, instance.instanceId) ?? cardOf(state, instance.instanceId)?.name ?? "Card";
-    const entry = (where: SeparateDeckOutsideCard["where"], line: string): void => {
-      out.push({ instanceId: instance.instanceId, name, where, line });
+    const entry = (where: SeparateDeckOutsideCard["where"], line: string, host: string | null = null): void => {
+      out.push({ instanceId: instance.instanceId, name, where, host, line });
     };
     if (zone?.kind === "dealtEncounter") entry("revealed", `Revealing: ${name}`);
     else if (zone?.kind === "victoryDisplay") entry("victory display", `Victory display: ${name}`);
     else if (zone?.kind === "attachment") {
-      entry("attached", `In play: ${name} on ${faceUpName(state, zone.hostInstanceId)}`);
+      const host = faceUpName(state, zone.hostInstanceId);
+      entry("attached", `In play: ${name} on ${host}`, host);
     } else if (zone?.kind === "playArea") entry("in play", `In play: ${name}`);
   }
   return out;
@@ -2145,7 +2157,7 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
       ),
       art: artFor(card, faceOf(state, id)),
       attachments,
-      counters: countersOf(state, id),
+      counters: schemeCountersOf(state, id, deps),
     };
   }
 
@@ -2183,8 +2195,15 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
     ...schemeTuckFields(state, id, deps, null),
     art: artFor(card, { kind: "front" }),
     attachments: schemeAttachmentChipsOf(state, instance, deps),
-    counters: countersOf(state, id),
+    counters: schemeCountersOf(state, id, deps),
   };
+}
+
+function schemeCountersOf(state: GameState, id: InstanceId, deps: EngineDeps): SchemePanel["counters"] {
+  const counters = countersOf(state, id);
+  const goal = counters.length > 0 ? environmentGoalOf(state, id, deps) : null;
+  if (!goal || goal.down) return counters;
+  return counters.map((counter) => (counter.name === goal.name ? { ...counter, limit: goal.max } : counter));
 }
 
 /** The tucked list and its words for a scheme panel (docs/phase7-wave10.md §3.15); the target is the engine's number. */
@@ -2193,7 +2212,7 @@ function schemeTuckFields(
   id: InstanceId,
   deps: EngineDeps,
   target: number | null,
-): Pick<SchemePanel, "tucked" | "tuckedLabel" | "targetNote"> {
+): Pick<SchemePanel, "tucked" | "tuckedLabel" | "tuckedLimit" | "targetNote"> {
   const tucked = tuckedCardsUnder(state, id);
   if (tucked.length === 0) return { tucked, tuckedLabel: null, targetNote: null };
   const facedown = tucked.filter((card) => !card.faceup).length;
@@ -2207,7 +2226,12 @@ function schemeTuckFields(
     (facedown === tucked.length && allAllies
       ? `Defeated allies, facedown: ${facedown}`
       : `Under this scheme: ${tucked.length}${facedown > 0 ? `, ${facedown} facedown` : ""}`) + loseAt;
-  return { tucked, tuckedLabel, targetNote: target === null ? null : `Target ${target}, ${tucked.length} under it` };
+  return {
+    tucked,
+    tuckedLabel,
+    ...(loss ? { tuckedLimit: loss.threshold } : {}),
+    targetNote: target === null ? null : `Target ${target}, ${tucked.length} under it`,
+  };
 }
 
 /**
