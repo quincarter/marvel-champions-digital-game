@@ -19,6 +19,8 @@ export interface TilePlate {
   readonly slots?: PlateSlots;
   /** Said instead where the words have no room: a status's initial. */
   readonly short?: string;
+  /** Its words are cut short already, for a tile this narrow ("R1"). */
+  readonly abridged?: true;
   /** What it says a player has to see before the rest: a lower number gets its room first. */
   readonly rank: number;
   /** Worth saying only in room nothing else wants: without it, it is left off and not counted. */
@@ -316,9 +318,14 @@ export const miniPlates = <Plate extends TilePlate>(plates: readonly Plate[], re
 export function pictureTilePlan(input: PictureTileInput): PictureTilePlan {
   const plan = planWithout(input);
   if (!input.plates.some((plate) => plate.spare)) return plan;
-  // Beside a "+1" or a status cut to its letter it would only look like the reason for them.
-  const full = !plan.saysAll || plan.shortened;
   const { name, form, bar, morePlates, moreAttached } = plan;
+  // Beside a "+1" or anything cut short it would only look like the reason for them.
+  const full =
+    !plan.saysAll ||
+    plan.shortened ||
+    !plan.labelled ||
+    moreAttached !== null ||
+    input.plates.some((plate) => plate.abridged);
   const area: Rect = {
     x: input.rect.x + TILE_INSET + 1,
     y: input.rect.y + TILE_INSET + 1,
