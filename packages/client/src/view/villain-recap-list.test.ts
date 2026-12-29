@@ -45,6 +45,7 @@ const attack = (
       allyId: null,
       heroDefended: false,
       taken: null,
+      allyTaken: 0,
       defeatedId: null,
       ...outcome,
     },
@@ -144,6 +145,24 @@ describe("recapListOf", () => {
     expect(count(attack({ taken: 3, allyId: id("cat"), defeatedId: id("cat") }, { told }))).toBe(2);
   });
 
+  test("says who took the damage beside an ally's block, and what reached the hero", () => {
+    const blocked = firstOf(attack({ taken: 2, allyId: id("cat"), allyTaken: 2 }));
+    expect(blocked.detail).toContain("Black Cat took 2");
+    const over = firstOf(attack({ taken: 5, allyId: id("cat"), allyTaken: 3, defeatedId: id("cat") }));
+    expect(over.detail).toEqual(expect.arrayContaining(["Black Cat took 3", "You took 2"]));
+    expect(firstOf(attack({ taken: 0, allyId: id("cat") })).detail.join()).not.toContain("took");
+  });
+
+  test("a one-hero game is dealt to you, and a token that stays says nothing", () => {
+    const dealt = [{ instanceId: id("a"), playerId: ME, seat: "YOU", isViewer: true }];
+    const each = entry({ headline: "1 card each, facedown", dealt, dealtNow: true });
+    const textAt = (playerCount: number) => recapListOf(recapOf([each]), words(playerCount)).lines[0]!.text;
+    expect(textAt(1)).toBe("You were dealt 1 card, facedown");
+    expect(textAt(2)).toBe("1 card each, facedown");
+    const stayed = entry({ headline: "Token passes: you → you", tokenStayed: true });
+    expect(recapListOf(recapOf([stayed]), words()).lines).toEqual([]);
+  });
+
   test("names whose line it is only with more than one hero", () => {
     expect(firstOf(attack({ taken: 1 })).seat).toBeNull();
     expect(firstOf(attack({ taken: 1 }), 2, 2).seat).toEqual({ name: "YOU", isViewer: true });
@@ -212,7 +231,8 @@ describe("the list and the grid tell the same villain phase (#1712's game)", () 
         expect(texts).toContain(text.toLowerCase());
       }
     }
-    expect(list.lines.filter((line) => !line.under)).toHaveLength(entries.length);
+    const lineable = entries.filter((each) => !each.tokenStayed);
+    expect(list.lines.filter((line) => !line.under)).toHaveLength(lineable.length);
   });
 
   test("Rhino's attack is said by its result, with the sum under it", () => {

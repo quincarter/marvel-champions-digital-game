@@ -92,6 +92,8 @@ export type RecapOutcome =
       readonly heroDefended: boolean;
       /** The attack's own damage, and who took it. Null when its hit put none on anyone. */
       readonly taken: number | null;
+      /** How much of `taken` went on the defending ally; the rest reached the attacked hero (overkill). */
+      readonly allyTaken: number;
       /** The ally this attack defeated. */
       readonly defeatedId: InstanceId | null;
     }
@@ -127,6 +129,10 @@ export interface RecapEntry {
   readonly outcome?: RecapOutcome;
   /** Player cards and abilities that answered. Empty means "No responses" (the scene words that). */
   readonly responses: readonly RecapResponse[];
+  /** Step 3's own deal, not the cards that waited from before the phase. */
+  readonly dealtNow?: true;
+  /** Step 5 only: the token went from a player to the same player, so nothing happened. */
+  readonly tokenStayed?: true;
   /** Step 3 only: every card dealt, with its recipient. */
   readonly dealt: readonly {
     readonly instanceId: InstanceId;
@@ -626,6 +632,7 @@ function outcomeOf(activation: ActivationBeat, members: readonly RecapBeat[], af
     allyId: hurtAlly,
     heroDefended: defender?.instanceId != null && allyId === null,
     taken: hits.length > 0 ? hits.reduce((sum, hit) => sum + hit.amount, 0) : null,
+    allyTaken: hits.reduce((sum, hit) => sum + (hit.targetInstanceId === hurtAlly ? hit.amount : 0), 0),
     defeatedId: gone?.leftPlay?.instanceId ?? null,
   };
 }
@@ -755,6 +762,7 @@ function dealEntries(
     {
       ...blank(),
       headline,
+      ...(dealt.length > 0 ? { dealtNow: true as const } : {}),
       dealt: dealt.map((card) => ({
         instanceId: card.instanceId,
         playerId: card.playerId,
@@ -842,5 +850,9 @@ function passEntry(before: GameState | null, after: GameState, viewer: PlayerId 
   const to = after.firstPlayerId;
   if (!before) return { ...blank(), headline: t("villainRecap.firstPlayerNow", { who: word(to) }) };
   // One line: the token's whole move, so the last row of the left column is not a header with its text below the fold.
-  return { ...blank(), headline: t("villainRecap.tokenPasses", { from: word(before.firstPlayerId), to: word(to) }) };
+  return {
+    ...blank(),
+    headline: t("villainRecap.tokenPasses", { from: word(before.firstPlayerId), to: word(to) }),
+    ...(before.firstPlayerId === to ? { tokenStayed: true as const } : {}),
+  };
 }

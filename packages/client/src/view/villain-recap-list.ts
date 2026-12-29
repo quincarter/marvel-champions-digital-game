@@ -8,7 +8,7 @@
  */
 import type { GameState, InstanceId, PlayerId } from "@mc/engine";
 import type { CardFace } from "../art/art-source.js";
-import { t } from "../i18n/translate.js";
+import { t, tPlural } from "../i18n/translate.js";
 import { cardName, shortSeatName } from "./names.js";
 import type { RecapChange, RecapEntry, RecapTold, VillainRecap } from "./villain-recap.js";
 import { recapTypeWordOf, tileFigures } from "./villain-recap-tile.js";
@@ -174,13 +174,24 @@ function headOf(
     const chip: RecapChip = outcome.taken
       ? { text: signed(outcome.taken, "-"), tone: "damage" }
       : { text: "0", tone: "quiet" };
-    if (outcome.defeatedId) {
-      const ally = words.cardName(outcome.defeatedId);
-      return { text: t("villainRecap.list.defeated", { enemy, ally }), chip, detail };
-    }
-    if (outcome.allyId) {
-      const ally = words.cardName(outcome.allyId);
-      return { text: t("villainRecap.list.blocked", { ally, enemy }), chip, detail, saysDefender: true };
+    if (outcome.allyId || outcome.defeatedId) {
+      const ally = words.cardName((outcome.defeatedId ?? outcome.allyId)!);
+      // The chip is the attack's whole damage; who it went on is said, so it is not read as the player's.
+      const rest = (outcome.taken ?? 0) - outcome.allyTaken;
+      const took = [
+        ...detail,
+        ...(outcome.allyTaken > 0 ? [t("villainRecap.list.took", { who: ally, amount: outcome.allyTaken })] : []),
+        ...(rest > 0
+          ? [
+              mine
+                ? t("villainRecap.list.youTook", { amount: rest })
+                : t("villainRecap.list.took", { who, amount: rest }),
+            ]
+          : []),
+      ];
+      return outcome.defeatedId
+        ? { text: t("villainRecap.list.defeated", { enemy, ally }), chip, detail: took }
+        : { text: t("villainRecap.list.blocked", { ally, enemy }), chip, detail: took, saysDefender: true };
     }
     if (outcome.taken) {
       const text = mine ? t("villainRecap.list.hitYou", { enemy }) : t("villainRecap.list.hit", { enemy, who });
@@ -202,6 +213,14 @@ function headOf(
       : t("villainRecap.list.revealed", { who: entry.seat, card });
     const type = entry.cardType ? words.typeWord(entry.cardType) : null;
     return { text, chip: null, detail: type ? [type, ...detail] : detail };
+  }
+  // A one-hero game: "1 card each" has nobody else to mean.
+  if (entry.dealtNow && words.playerCount === 1) {
+    const count = entry.dealt.length;
+    const text = entry.dealt[0]!.isViewer
+      ? tPlural("villainRecap.list.youWereDealt", count)
+      : tPlural("villainRecap.list.wasDealt", count, { who: words.seatName(entry.dealt[0]!.playerId) });
+    return { text, chip: null, detail };
   }
   return { text: entry.headline, chip: null, detail };
 }
@@ -227,6 +246,7 @@ export function recapListOf(recap: VillainRecap, words: RecapListWords): RecapLi
   const lines: RecapLine[] = [];
   for (const column of recap.columns) {
     column.entries.forEach((entry, at) => {
+      if (entry.tokenStayed) return;
       const key = `${column.number}:${at}`;
       const { saysDefender, ...head } = headOf(entry, column.number, words);
       const picture = pictureOf(entry, column.number);
