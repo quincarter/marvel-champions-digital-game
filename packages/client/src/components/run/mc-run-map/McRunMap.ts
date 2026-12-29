@@ -5,7 +5,7 @@ import { styleMap } from "lit/directives/style-map.js";
 import { ThemeStyles } from "@mc/ui";
 import type { MapSetting } from "../../../campaign/maps/campaign-map.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import { isShortMap, mapLayoutOf, type MapLayout, type MapNode } from "../../../view/campaign-map-layout.js";
+import { isShortMap, mapLayoutOf, RING, type MapLayout, type MapNode } from "../../../view/campaign-map-layout.js";
 import "../../campaign/mc-page-crop/mc-page-crop.js";
 import { EntranceController } from "../../campaign/shared/entrance.controller.js";
 import { RUN_FEATURE } from "../run.feature.js";
@@ -188,6 +188,7 @@ export class McRunMap extends LitElement {
       class=${`place ${place.kind} ${place.look}`}
       style=${styleMap({
         ...this.#where(node),
+        "--ring": String(RING[place.kind]),
         "--glow": place.glow,
         "--tag": `${tag}px`,
         "--name": `${name}px`,

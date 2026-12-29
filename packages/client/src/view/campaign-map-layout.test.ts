@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { GMW_MAP } from "../campaign/maps/gmw.js";
 import { CAMPAIGN_MAPS } from "../campaign/maps/index.js";
-import { crewWidthOf, isShortMap, mapLayoutOf, type MapNode } from "./campaign-map-layout.js";
+import {
+  CAPTION,
+  crewWidthOf,
+  isShortMap,
+  mapLayoutOf,
+  RING,
+  SHORT_CAPTION,
+  type MapNode,
+} from "./campaign-map-layout.js";
 
 const SIZES = [
   [360, 398],
@@ -14,6 +22,7 @@ const SIZES = [
   [1180, 612],
   [924, 268],
   [860, 212],
+  [900, 350],
   [1440, 772],
   [1920, 872],
 ] as const;
@@ -31,18 +40,31 @@ describe("mapLayoutOf", () => {
       expect(layout.beside ? crew : crew - wide / 2).toBeGreaterThanOrEqual(0);
       expect(layout.beside ? crew + wide : crew + wide / 2).toBeLessThanOrEqual(layout.width);
       // Nothing of the place they are at is above the stage, where no scrolling reaches (its ring, their faces).
-      const [there, ring] = [layout.nodes[here]!, map.places[here]!.kind === "market" ? 1.42 : 1.2];
-      expect(there.y - there.r * ring).toBeGreaterThanOrEqual(0);
+      const there = layout.nodes[here]!;
+      expect(there.y - there.r * RING[map.places[here]!.kind]).toBeGreaterThanOrEqual(0);
       expect(Number(layout.flight.split(" ").at(-1)) - layout.face / 2).toBeGreaterThanOrEqual(0);
       layout.nodes.forEach((node, index) => {
         expect(node.x - node.r).toBeGreaterThanOrEqual(0);
         expect(node.x + node.r).toBeLessThanOrEqual(layout.width);
         expect(node.y - node.r).toBeGreaterThanOrEqual(0);
-        // A tall map's captions are under the porthole: a name of up to two lines, and the state. A short one's: a name.
-        const caption = layout.shape === "tall" ? 64 : isShortMap(width, height) ? 21 : 0;
+        const caption = isShortMap(width, height) ? SHORT_CAPTION : CAPTION;
         expect(node.y + node.r + caption).toBeLessThanOrEqual(layout.height);
         for (const other of layout.nodes.slice(index + 1)) expect(gap(node, other)).toBeGreaterThan(0);
       });
+    }
+  });
+
+  it.each(SIZES)("keeps the crew on the stage before they have chosen where to go at %ix%i", (width, height) => {
+    const { start, places } = CAMPAIGN_MAPS.fne!;
+    const layout = mapLayoutOf({ width, height }, start, places, -1, 4);
+    expect(layout.home.y - layout.face / 2).toBeGreaterThanOrEqual(0);
+  });
+
+  it("needs a scrollbar or not whatever the scrollbar takes of its width", () => {
+    // Were the least height to go by the width, the bar would come and go without end as the map was laid out again.
+    for (const map of Object.values(CAMPAIGN_MAPS)) {
+      const least = (width: number) => mapLayoutOf({ width, height: 330 }, map.start, map.places, 0, 4).height;
+      expect(least(290)).toBe(least(300));
     }
   });
 

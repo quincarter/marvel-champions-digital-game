@@ -118,6 +118,8 @@ test("the first place is whole when the map opens, its ring and the crew over it
   await installWave6Helpers(page);
   await openApp(page, "screen=campaign-map&campaign=trors&stop=fresh", { landing: SCENE });
   await expect(page.locator("mc-run-map[entering]")).toHaveCount(0);
+  // Measured by now, not still at the size it starts from.
+  await expect(page.locator(`mc-run-map .stage.${isPhonePage(page) ? "tall" : "wide"}`)).toBeVisible();
   // The stage cuts off what is outside it, and nothing above it can be scrolled to.
   const above = await page.locator("mc-run-map .scroll").evaluate((scroll) => {
     const top = scroll.getBoundingClientRect().top;

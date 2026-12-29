@@ -54,8 +54,12 @@ const PERCH = 12;
 /** How near the edge of the stage they come, and the ring round the place they are at. */
 const EDGE = 4;
 
-/** How much further out than its porthole a place's ring is, in radii (`.orbit` in `mc-run-map.styles.ts`). */
-const RING = { issue: 1.2, market: 1.42 } as const;
+/** A caption's height under its porthole: a name of up to two lines and the state, or on a short map the name alone. */
+export const CAPTION = 64;
+export const SHORT_CAPTION = 37;
+
+/** How far out from a place's middle the ring round it is, in radii of its porthole. */
+export const RING = { issue: 1.2, market: 1.42 } as const;
 
 /** How much of an issue's radius a Market has, and an issue the crew is at. */
 const MARKET_SHARE = 0.64;
@@ -97,8 +101,6 @@ export function mapLayoutOf(
   const wide = shape === "wide";
   const width = wide ? Math.max(size.width, MIN_WIDE) : size.width;
   const step = places.some((place) => place.kind === "market") ? TALL_STEP : TALL_ISSUE_STEP;
-  const foot = wide ? 0 : TALL_FOOT;
-  const room = wide ? size.height : Math.max(size.height - foot, places.length * step);
   // Issues are every other place, so one has two steps of the route to itself, its caption included.
   const radiusIn = (span: number): number =>
     wide ? Math.min(width / 14, span * 0.19) : Math.min(width * 0.17, (span / places.length) * 0.58);
@@ -110,25 +112,44 @@ export function mapLayoutOf(
     if (short && kind === "market") return r * -0.4;
     return wide || kind === "market" ? reach : reach * Math.SQRT1_2;
   };
-  // Kept clear above the map: what a place near the top needs for its ring and the crew, over the room its spot leaves.
-  // It is the same wherever the crew is, so the map does not move as they fly on.
-  const head = Math.ceil(
-    Math.max(
-      0,
-      ...places.map(({ kind, spot }) => {
-        const r = radiusIn(room) * (kind === "market" ? MARKET_SHARE : HERE_SHARE);
-        const needs = EDGE + Math.max(r * RING[kind], rise(kind, r) + faceOn(r) / 2);
-        return (needs - spot[shape].y * room) / (1 - spot[shape].y);
-      }),
-    ),
-  );
-  const height = wide ? size.height : Math.max(size.height, places.length * step + foot + head);
-  const span = height - foot - head;
+  // What a place needs above its middle, for its ring and the crew, and below it, for its caption. Always sized as if
+  // the crew were there, so the map does not move as they fly on.
+  const largest = (kind: MapLayoutPlace["kind"], radius: number): number =>
+    Math.round(radius * (kind === "market" ? MARKET_SHARE : HERE_SHARE));
+  const above = (kind: MapLayoutPlace["kind"], r: number): number =>
+    EDGE + Math.max(r * RING[kind], rise(kind, r) + faceOn(r) / 2);
+  const below = (r: number): number => r + (short ? SHORT_CAPTION : CAPTION);
+  /** What to keep clear above a tall map with `span` for its places, for the first of them to be whole. */
+  const headIn = (span: number, radius: number): number =>
+    Math.ceil(
+      Math.max(
+        0,
+        ...places.map(({ kind, spot }) => {
+          const { y } = spot.tall;
+          return (above(kind, largest(kind, radius)) - y * span) / (1 - y);
+        }),
+      ),
+    );
+  // The least a tall map takes does not go by its width: a scrollbar narrows the box, and must not undo its own need.
+  const least = places.length * step;
+  const height = wide
+    ? size.height
+    : Math.max(size.height, least + TALL_FOOT + headIn(least, (least / places.length) * 0.58));
+  const room = wide ? height : height - TALL_FOOT;
+  const head = wide ? 0 : headIn(room, radiusIn(room));
+  const span = room - head;
   const radius = radiusIn(span);
   const point = (spot: MapSpot): MapPoint => ({ x: spot[shape].x * width, y: head + spot[shape].y * span });
+  /** Where a place's middle is. A wide map cannot grow taller, so a place too near its top or foot moves in instead. */
+  const middle = ({ kind, spot }: MapLayoutPlace): MapPoint => {
+    const { x, y } = point(spot);
+    if (!wide) return { x, y };
+    const r = largest(kind, radius);
+    return { x, y: Math.max(above(kind, r), Math.min(y, height - below(r))) };
+  };
   const nodes = places.map((place, index): MapNode => {
     const share = place.kind === "market" ? MARKET_SHARE : index === here ? HERE_SHARE : 1;
-    return { ...point(place.spot), r: Math.round(radius * share) };
+    return { ...middle(place), r: Math.round(radius * share) };
   });
   const from = point(start);
   const curve = curveOf([from, ...nodes]);

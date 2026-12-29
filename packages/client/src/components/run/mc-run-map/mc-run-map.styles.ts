@@ -165,7 +165,7 @@ export const McRunMapStyles = css`
   /* The circle a chart draws round where you are. */
   .orbit {
     position: absolute;
-    inset: calc(var(--r) * -0.2);
+    inset: calc(var(--r) * (1 - var(--ring)));
     border: 2px dashed var(--glow);
     border-radius: 50%;
   }
@@ -205,9 +205,6 @@ export const McRunMapStyles = css`
   }
   .open .mark {
     background: #b6e13d;
-  }
-  .market .orbit {
-    inset: calc(var(--r) * -0.42);
   }
   .market .mark {
     left: 90%;
