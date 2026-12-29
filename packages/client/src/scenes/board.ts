@@ -416,7 +416,8 @@ import { landingSound, type LandingSound } from "../audio/landing-sound.js";
 import { yieldWhy } from "./board/basic-button.js";
 import { focusNeedsDraw, focusReader, greyedReader, inputSignature } from "../view/focus-redraw.js";
 import { addTapTarget } from "./board/tap-target.js";
-import { DragAimLayer, type AimTable } from "./board/drag-aim.js";
+import { DragAimLayer } from "./board/drag-aim.js";
+import type { AimTable } from "./board/drag-table.js";
 import { HandDragLayer } from "./board/hand-drag.js";
 import type { PowerKind } from "../view/attacker-choice.js";
 import { sourcePanelOf } from "../view/attacker-choice.js";
@@ -912,8 +913,6 @@ export class BoardScene extends Phaser.Scene {
   #pull: HandDragLayer | null = null;
   /** Over a pulled card's own picture in a flat hand, which has no container of its own to dim. */
   #pullShade: Phaser.GameObjects.Graphics | null = null;
-  /** Gives a dropped card its place in the hand back, in the frame that has it where it was dropped. */
-  #undoFlyFrom: (() => void) | null = null;
   /** The cards a press answers an open question on, as drawn (`#makeTapTarget`). */
   readonly #pressAnswers = new Set<InstanceId>();
   /** The cards pointed at that say something in the box: the legal targets and the barred cards. */
@@ -1434,6 +1433,8 @@ export class BoardScene extends Phaser.Scene {
       {
         ...dragTable,
         hand: () => this.#layout?.zones.hand ?? null,
+        // Not on a log that has the table's place.
+        drops: () => (this.#layout?.zones.log ? null : (this.#layout?.tableWindow ?? null)),
         slotOf: (id) => this.#handSlot(id),
         dimSlot: (id, alpha) => this.#dimHandSlot(id, alpha),
         face: (id, size) => this.#pulledFace(id, size),
@@ -7066,7 +7067,7 @@ export class BoardScene extends Phaser.Scene {
     if (!start) return;
     this.#tableDrag.up(pointer.id);
     this.#controller.dropQueuedPress();
-    this.#undoFlyFrom?.();
+    this.#motion.loose.droppedAt = null;
     pull.begin(start, pointer);
     if (this.#tip?.displayed) this.#draw();
   }
@@ -7081,8 +7082,9 @@ export class BoardScene extends Phaser.Scene {
       else pull.cancel();
     }
     pull?.render();
-    // Drawn again before the play is answered.
-    if (pull?.dropped && this.#handSlot(pull.dropped.source)) this.#flyFromDrop();
+    // In the hand, and not lying where it was dropped: whatever plays it next goes from there.
+    const { loose } = this.#motion;
+    if (loose.droppedAt && !pull?.dropped && this.#handSlot(loose.droppedAt.source)) loose.droppedAt = null;
   }
 
   async #dropPull(cancelled: boolean): Promise<void> {
@@ -7091,36 +7093,19 @@ export class BoardScene extends Phaser.Scene {
     if (cancelled) return pull.cancel();
     const drop = pull.drop();
     if (!drop) return;
-    this.#flyFromDrop();
+    // What plays at once goes on from where it was let go, not from the hand.
+    this.#motion.loose.droppedAt = pull.dropped;
     const played = this.#controller.commitPull(drop.source, drop.target);
     // It asks something first (its price, most often): the card glides back to the hand meanwhile.
-    if (this.#controller.selection.kind !== "idle") {
-      this.#undoFlyFrom?.();
-      pull.goBack();
-    }
+    if (this.#controller.selection.kind !== "idle") this.#putDropBack();
     await played;
     // Refused after all.
-    if (this.#handSlot(drop.source) && pull.dropped?.source === drop.source) {
-      this.#undoFlyFrom?.();
-      pull.goBack();
-    }
+    if (this.#handSlot(drop.source) && pull.dropped?.source === drop.source) this.#putDropBack();
   }
 
-  /** What plays at once goes on from where it was let go, not from the hand, in the frame drawn now. */
-  #flyFromDrop(): void {
-    this.#undoFlyFrom = null;
-    const dropped = this.#pull?.dropped;
-    if (!dropped) return;
-    const { source, at } = dropped;
-    const { hitRects, handTurns } = this.#frame;
-    const [hit, turn] = [hitRects.get(source), handTurns.get(source)];
-    hitRects.set(source, at);
-    if (turn) handTurns.set(source, { ...turn, rect: at, angle: 0 });
-    this.#undoFlyFrom = () => {
-      this.#undoFlyFrom = null;
-      if (hit) hitRects.set(source, hit);
-      if (turn) handTurns.set(source, turn);
-    };
+  #putDropBack(): void {
+    this.#motion.loose.droppedAt = null;
+    this.#pull?.goBack();
   }
 
   /** Where a hand card lies, upright; null for one that is not in the hand drawn now. */
@@ -7155,9 +7140,13 @@ export class BoardScene extends Phaser.Scene {
     return this.children.list.slice(count);
   }
 
-  /** A question over a drop: by the time it is answered the arrow is long gone, so the blow shows its line of aim. */
+  /**
+   * A question over a drop: by the time it is answered the arrow is long gone, so the blow shows its line of aim, and a
+   * card out of the hand is back in it.
+   */
   #askAboutDrop(ask: () => void): void {
     this.#motion.loose.dropped = null;
+    this.#putDropBack();
     ask();
   }
 

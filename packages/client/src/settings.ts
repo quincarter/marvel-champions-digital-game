@@ -685,7 +685,7 @@ export interface DeviceConditions {
    * resolution for defaults to match (`defaultSettings`): sharp, not 1x stretched.
    */
   readonly couchMode?: CouchMode;
-  /** The device is a phone (`platform/phone-screen.ts`): dragging cards starts off there. */
+  /** The device is a phone (`platform/room-device.ts`): dragging cards starts off there. */
   readonly phone?: boolean;
   /** The device is in power saving mode (`platform/power-saving.ts`). */
   readonly powerSaving?: boolean;

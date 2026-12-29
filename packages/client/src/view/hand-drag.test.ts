@@ -5,17 +5,29 @@ import type { TargetingPanel } from "./targeting-panel.js";
 
 const hand = { x: 0, y: 700, width: 1000, height: 200 };
 const view = { x: 0, y: 0, width: 1000, height: 900 };
+const table = { x: 0, y: 40, width: 1000, height: 660 };
 
 describe("outOfHand", () => {
   test("over the table, once it has come far enough up", () => {
-    expect(outOfHand({ x: 500, y: 800 }, { x: 500, y: 400 }, hand)).toBe(true);
-    expect(outOfHand({ x: 500, y: 800 }, { x: 500, y: 720 }, hand)).toBe(false);
+    expect(outOfHand({ x: 500, y: 800 }, { x: 500, y: 400 }, hand, table)).toBe(true);
+    expect(outOfHand({ x: 500, y: 800 }, { x: 500, y: 720 }, hand, table)).toBe(false);
+  });
+
+  test("not over the bar above the table, nor outside the window", () => {
+    const from = { x: 500, y: 800 };
+    for (const at of [
+      { x: 500, y: 20 },
+      { x: 500, y: -30 },
+      { x: -5, y: 400 },
+      { x: 1004, y: 400 },
+    ])
+      expect(outOfHand(from, at, hand, table), JSON.stringify(at)).toBe(false);
   });
 
   test("a lifted card is pressed above the hand's own top: a twitch there plays nothing", () => {
     const from = { x: 500, y: 690 };
-    expect(outOfHand(from, { x: 560, y: 690 - LEAST_PULL_PX + 1 }, hand)).toBe(false);
-    expect(outOfHand(from, { x: 560, y: 690 - LEAST_PULL_PX }, hand)).toBe(true);
+    expect(outOfHand(from, { x: 560, y: 690 - LEAST_PULL_PX + 1 }, hand, table)).toBe(false);
+    expect(outOfHand(from, { x: 560, y: 690 - LEAST_PULL_PX }, hand, table)).toBe(true);
   });
 });
 

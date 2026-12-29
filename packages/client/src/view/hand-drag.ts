@@ -6,6 +6,7 @@
 
 import type { InstanceId } from "@mc/engine";
 import { t } from "../i18n/translate.js";
+import { rectContains } from "./card-hover.js";
 import type { Rect } from "./layout.js";
 import type { Point } from "./side-panel-layout.js";
 import type { TargetingPanel } from "./targeting-panel.js";
@@ -61,8 +62,8 @@ export const refusedPull = (source: InstanceId, name: string, why: string): Hand
 export const LEAST_PULL_PX = 48;
 
 /** Whether a card pulled from `from` to `at` is out over the table, clear of the hand it came from. */
-export const outOfHand = (from: Point, at: Point, hand: Rect): boolean =>
-  at.y < hand.y && from.y - at.y >= LEAST_PULL_PX;
+export const outOfHand = (from: Point, at: Point, hand: Rect, table: Rect | null): boolean =>
+  at.y < hand.y && from.y - at.y >= LEAST_PULL_PX && table !== null && rectContains(table, at.x, at.y);
 
 /** A held card's size over `target`, against its size in the hand: small enough to see the card under it. */
 const OVER_TARGET = 0.6;

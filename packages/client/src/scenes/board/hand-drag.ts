@@ -25,7 +25,7 @@ import {
   targetUnder,
   type AimTable,
   type LitCard,
-} from "./drag-aim.js";
+} from "./drag-table.js";
 
 /** How long the card takes from its place in the hand to the pointer. */
 const LIFT_MS = 110;
@@ -35,6 +35,8 @@ const LEFT_BEHIND = 0.25;
 export interface PullTable extends AimTable {
   /** The hand's own zone, where letting go puts the card back; null when no hand is drawn. */
   hand(): Rect | null;
+  /** Where letting go plays the card: the table itself, not the bar over it nor outside the window; null while it is covered. */
+  drops(): Rect | null;
   /** The card's place in the hand, upright; null when it is not there. */
   slotOf(id: InstanceId): Rect | null;
   /** Dims the card's own picture in the hand. */
@@ -76,6 +78,8 @@ export class HandDragLayer {
   #dim: Phaser.GameObjects.Container | null = null;
   #card: { readonly box: Phaser.GameObjects.Container; readonly size: Rect } | null = null;
   #label: ReturnType<typeof buildAimLabel> | null = null;
+  /** Its place in the hand as last dimmed: a hand scrolled meanwhile takes the place along. */
+  #dimmed: Rect | null = null;
   /** Where the card is drawn now. */
   #at: Rect | null = null;
 
@@ -158,7 +162,7 @@ export class HandDragLayer {
 
   /** Nothing of it is left. */
   destroy(): void {
-    const source = this.#live?.pull.source ?? this.#back?.source;
+    const source = this.#source();
     this.#live?.held.release();
     this.#live = null;
     this.#back = null;
@@ -185,7 +189,7 @@ export class HandDragLayer {
   /** Puts the layer's objects up over a table just drawn (which cleared them). */
   render(): void {
     this.#clear();
-    const source = this.#live?.pull.source ?? this.#back?.source;
+    const source = this.#source();
     const slot = source === undefined ? null : this.#table.slotOf(source);
     if (source === undefined || !slot) {
       this.#back = null;
@@ -195,7 +199,7 @@ export class HandDragLayer {
     const size: Rect = { x: 0, y: 0, width: slot.width, height: slot.height };
     const box = this.#scene.add.container(0, 0, [...this.#table.face(source, size)]).setDepth(DEPTH + 1);
     this.#card = { box, size };
-    this.#table.dimSlot(source, LEFT_BEHIND);
+    this.#dimSlot(source, slot);
     this.#say();
     this.#place();
   }
@@ -234,7 +238,7 @@ export class HandDragLayer {
       targets.size === 0 || !hand || rectContains(hand, at.x, at.y)
         ? null
         : targetUnder(this.#table, at, this.#table.standIns(targets), source);
-    this.#out = this.#over !== null || (hand !== null && outOfHand(live.from, at, hand));
+    this.#out = this.#over !== null || (hand !== null && outOfHand(live.from, at, hand, this.#table.drops()));
   }
 
   /** What letting go now would do; null over the hand, where it does nothing. */
@@ -282,6 +286,7 @@ export class HandDragLayer {
     const card = this.#card;
     const slot = this.#slot();
     if (!card || !slot) return;
+    if (slot.x !== this.#dimmed?.x || slot.y !== this.#dimmed.y) this.#dimSlot(this.#source()!, slot);
     const { now } = this.#scene.time;
     const live = this.#live;
     const still = this.#table.reduced();
@@ -308,8 +313,17 @@ export class HandDragLayer {
     this.#label.box.setPosition(place.x, place.y);
   }
 
+  #dimSlot(source: InstanceId, slot: Rect): void {
+    this.#dimmed = slot;
+    this.#table.dimSlot(source, LEFT_BEHIND);
+  }
+
+  #source(): InstanceId | undefined {
+    return this.#live?.pull.source ?? this.#back?.source;
+  }
+
   #slot(): Rect | null {
-    const source = this.#live?.pull.source ?? this.#back?.source;
+    const source = this.#source();
     return source === undefined ? null : this.#table.slotOf(source);
   }
 }

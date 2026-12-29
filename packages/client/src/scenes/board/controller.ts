@@ -20,8 +20,9 @@ import type {
   LegalActions,
   PendingChoice,
   PlayerId,
+  ZoneId,
 } from "@mc/engine";
-import { paymentFor, tryPayment } from "@mc/engine";
+import { locateCard, paymentFor, tryPayment } from "@mc/engine";
 import { appSession } from "../../session.js";
 import { abilityLabelOf, abilityShortLabelOf } from "../../view/ability-label.js";
 import { pagedOffset } from "../../view/pick-assign.js";
@@ -461,6 +462,16 @@ const JUDGE_RETRIES = 3;
 /** How long a notice beside Undo stays, and the pause after an undo in which another is ignored. */
 const UNDO_NOTICE_MS = 3500;
 const UNDO_COOLDOWN_MS = 350;
+
+/** Where a card has to be for another to be dropped on it. */
+const ON_TABLE: ReadonlySet<string | undefined> = new Set<ZoneId["kind"]>([
+  "playArea",
+  "identity",
+  "villainArea",
+  "scenarioArea",
+  "scenarioPlayArea",
+  "attachment",
+]);
 
 export class BoardController {
   readonly #host: BoardControllerHost;
@@ -1191,9 +1202,17 @@ export class BoardController {
     if (controllers.length > 1 || entry.costHelp || this.#abilityOptionsFor(entry).length > 1) return null;
     if (perspectiveId === null || beginDiscardChoice(game, perspectiveId, entry, gameDeps())) return null;
     const aimed = narrowedByCombos(entry, { controllerId: controllers[0] ?? null });
-    if (!needsPlayAim(aimed) || searchedPickFor(game, gameDeps(), aimed)) return null;
-    if (aimed.targets.some((target) => this.#host.model()?.hand.some((card) => card.instanceId === target)))
-      return null;
+    // Only a card it attaches to is one it is dropped on. One its cost picks (who is healed, which scheme loses threat)
+    // is asked in words after the drop.
+    const { example } = aimed;
+    const attaches =
+      (example.type === "playCard" && example.attachToInstanceId != null) ||
+      actionAbilityCost(game, gameDeps(), example.playerId, entry.action)?.attach !== undefined;
+    if (!attaches || searchedPickFor(game, gameDeps(), aimed)) return null;
+    // One card it can go on and others it can't is still a choice of where to let go.
+    const places = [...aimed.targets, ...aimed.blockedTargets.map(({ instanceId }) => instanceId)];
+    if (aimed.targets.length === 0 || places.length < 2) return null;
+    if (!places.every((place) => ON_TABLE.has(locateCard(game, place)?.kind))) return null;
     return targetingPanelOf(
       game,
       aimed,

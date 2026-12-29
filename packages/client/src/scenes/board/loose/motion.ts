@@ -141,6 +141,11 @@ const isCard = (rect: Rect): boolean => Math.abs(rect.width / rect.height - CARD
 const isScheme = (type: string | undefined): boolean => type?.endsWith("_scheme") === true;
 const span = (at: number, from: number, to: number): number => clampedProgress(at - from, Math.max(1, to - from));
 
+interface DroppedAt {
+  readonly source: InstanceId;
+  readonly at: Rect;
+}
+
 export class LooseMotion {
   readonly #scene: Phaser.Scene;
   readonly #settle: () => void;
@@ -150,6 +155,10 @@ export class LooseMotion {
   #using: InstanceId | null = null;
   /** The character dropped on a target, until its command lands: it strikes at once. */
   dropped: InstanceId | null = null;
+  /** The card dropped out of the hand to be played, and where, until the command that plays it lands. */
+  droppedAt: DroppedAt | null = null;
+  /** The same, for the command that has just taken it out of the hand: its flight starts there. */
+  #droppedFrom: DroppedAt | null = null;
   /** What the piles showed when this plan landed: kept until the card flying to one lands. */
   #piles: BoardModel | null = null;
   /** The plan's moments that need a draw: the hit, and each pile's card landing. */
@@ -370,6 +379,11 @@ export class LooseMotion {
     this.#tail.push({ tween, end });
   }
 
+  /** Where a card the last command took out of the hand was let go; undefined for one that was not dropped. */
+  droppedFrom(id: InstanceId): Rect | undefined {
+    return this.#droppedFrom?.source === id ? this.#droppedFrom.at : undefined;
+  }
+
   /** Plans a fresh command's motion, ending whatever still played. `landing` null: nothing is to move. */
   land(events: readonly GameEvent[], game: GameState, landing: LooseLanding | null): LooseMotionPlan | null {
     // An event held up for its target carries on from there.
@@ -377,6 +391,13 @@ export class LooseMotion {
     const using = this.#using;
     this.#heldUp = null;
     this.#using = null;
+    // Kept, like `dropped`, for the command that plays the card.
+    const played = events.some(
+      (event) =>
+        event.type === "cardMoved" && event.instanceId === this.droppedAt?.source && event.from.kind === "hand",
+    );
+    this.#droppedFrom = played ? this.droppedAt : null;
+    if (played) this.droppedAt = null;
     // A command landing on a table still held back: what was last drawn is two commands old, so it is not held again.
     // Nor is one whose own draw still waits for a press to end.
     const stale = !this.#released || this.#owed;
@@ -633,6 +654,8 @@ export class LooseMotion {
     this.#owed = false;
     this.#then = null;
     this.dropped = null;
+    this.droppedAt = null;
+    this.#droppedFrom = null;
     this.#heldUp = null;
     this.#using = null;
     this.#calling = false;
@@ -796,13 +819,15 @@ export class LooseMotion {
         // A card on its way out of a hand or out of play may already show on a pile: it starts where it was.
         const leaving = this.#plan!.flown.has(id) || this.#plan!.leftHand.has(id);
         if ((leaving || onlyNew) && this.#rects.has(id)) continue;
+        const dropped = this.droppedFrom(id);
         const rect =
+          dropped ??
           frame.handTurns.get(id)?.rect ??
           frame.hitRects.get(id) ??
           frame.focusRects.get(focusKey({ kind: "card", instanceId: id })) ??
           this.#tagOf(frame, id);
         if (rect) this.#rects.set(id, rect);
-        const lean = frame.handTurns.get(id)?.angle;
+        const lean = dropped ? 0 : frame.handTurns.get(id)?.angle;
         if (lean !== undefined) this.#leans.set(id, lean);
       }
     }

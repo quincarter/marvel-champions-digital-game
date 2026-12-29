@@ -131,6 +131,20 @@ export async function pullsATurn(page: Page, layout: string, size: Size, touch: 
   await page.waitForTimeout(300);
   await unchanged("let go over the hand");
 
+  // Let go over the bar above the table, or outside the window: a card that costs nothing is not spent.
+  await pull(ids[GET_READY]!, { x: size.width / 2, y: 3 });
+  expect((await pullOf(page))!.words).toBeNull();
+  await press.up();
+  await page.waitForTimeout(300);
+  await unchanged("let go over the top bar");
+  if (!touch) {
+    await pull(ids[GET_READY]!);
+    await press.move({ x: size.width / 2, y: -40 });
+    await press.up();
+    await page.waitForTimeout(300);
+    await unchanged("let go outside the window");
+  }
+
   // Escape lets go too, and is not Pause then.
   await pull(ids[MOCKINGBIRD]!);
   await page.keyboard.press("Escape");

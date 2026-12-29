@@ -9,10 +9,11 @@ import { defaultGuidePrefs, withLevel } from "../../guide/guide-prefs.js";
 import { resetGuidePrefsCacheForTests, setGuidePrefs } from "../../guide/guide-store.js";
 import { appSession } from "../../session.js";
 import { defaultSettings } from "../../settings.js";
-import { codeOf } from "../../store/dev-game-steps.js";
+import { codeOf, ids, nextTurn } from "../../store/dev-game-steps.js";
 import {
   CRISIS_INTERDICTION,
   GET_READY,
+  HAND_DRAG_CONFIG,
   HAWKEYE,
   INSPIRED,
   MARIA_HILL,
@@ -91,6 +92,45 @@ test("an upgrade is dropped on the ally it goes on, and its price is all that is
   const { selection } = controller;
   expect(selection.kind === "paying" && selection.payment.target).toBe(inPlay(HAWKEYE));
   expect(dispatch).not.toHaveBeenCalled();
+});
+
+/** Maria Hill has an Inspired already, a second is in hand, and only Hawkeye can take it. */
+async function startSecondInspired(store: SessionStore): Promise<void> {
+  const stacked = [MARIA_HILL, "01089", HAWKEYE, "01014", INSPIRED, GET_READY, INSPIRED, "01088", "01090", MOCKINGBIRD];
+  await store.start({ ...HAND_DRAG_CONFIG, stack: { ...HAND_DRAG_CONFIG.stack, players: { 0: ids(...stacked) } } });
+  for (const [code, paid] of [
+    [MARIA_HILL, "01089"],
+    [HAWKEYE, "01014"],
+    [INSPIRED, GET_READY],
+  ]) {
+    const turn = await nextTurn(store);
+    const game = store.state.game!;
+    const { hand, playArea } = game.players[0]!;
+    const example = turn!.legal
+      .map((entry) => entry.example)
+      .find((each) => each.type === "playCard" && codeOf(game, each.cardInstanceId) === code);
+    if (example?.type !== "playCard") throw new Error(`${code} cannot be played`);
+    const onto = code === INSPIRED ? playArea.find((id) => codeOf(game, id) === MARIA_HILL)! : null;
+    const payment = [{ fromHand: hand.find((id) => codeOf(game, id) === paid)! }];
+    await store.dispatch({ ...example, payment, attachToInstanceId: onto });
+  }
+  const end = (await nextTurn(store))!.legal.find(({ action }) => action.kind === "endTurn")!;
+  await store.dispatch(end.example);
+  await nextTurn(store);
+}
+
+test("with one ally left to go on, the ones it can't go on still say so", async () => {
+  const { controller } = await open(startSecondInspired);
+  const { targets } = controller.handPull(inHand(INSPIRED))!;
+  expect(targets.get(inPlay(HAWKEYE))).toMatchObject({ allowed: true });
+  expect(targets.get(inPlay(MARIA_HILL))).toMatchObject({ allowed: false, title: "Can't play on Maria Hill" });
+  await controller.commitPull(inHand(INSPIRED), inPlay(HAWKEYE));
+  const { selection } = controller;
+  expect(selection.kind === "paying" && selection.payment.target).toBe(inPlay(HAWKEYE));
+  // Let go over open table, there is one place for it: it asks only its price, as after a tap.
+  controller.cancel();
+  await controller.commitPull(inHand(INSPIRED), null);
+  expect(controller.selection.kind).toBe("paying");
 });
 
 test("dropped anywhere else, it asks which ally as a tap does", async () => {
