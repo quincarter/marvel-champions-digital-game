@@ -3248,6 +3248,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     };
     let answer: (accepted: boolean) => void = () => {};
     const accepted = new Promise<boolean>((resolve) => (answer = resolve));
+    // Told before the answer goes: the phase draws it at once, before the copies' scene has started.
+    if (this.scene.isActive(SCENES.villainPhase))
+      (this.scene.get(SCENES.villainPhase) as VillainPhaseOverlay).setPickFlying(true);
     this.scene.launch(SCENES.playersPickReturn, { cards, accepted, takeOver });
     return answer;
   }

@@ -696,6 +696,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#recapExpanded = false;
     this.#peeking = false;
     this.#pickAside = null;
+    this.#pickFlying = false;
     this.#costWarnedFor = null;
     this.#logView = false;
     this.#logPanel.reset();
@@ -1247,6 +1248,15 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (this.#pickAside === choiceId) return;
     this.#pickAside = choiceId;
     this.#draw();
+  }
+
+  /** The hero cards of a pick of players are flying home: the table holds still under them until they land. */
+  #pickFlying = false;
+
+  setPickFlying(flying: boolean): void {
+    if (this.#pickFlying === flying) return;
+    this.#pickFlying = flying;
+    if (!flying) this.#draw();
   }
 
   /** HIDE ▸: undock and keep only a handle; the handle brings the rail back. */
@@ -2730,12 +2740,15 @@ export class VillainPhaseOverlay extends Phaser.Scene {
               ? VILLAIN_STAMPED_DOCK
               : 0;
       // The table keeps still through a step: what the step has needed of the dock is not given back until the next.
-      if (loose && kind === "band")
+      // A pick of players is asked on the hero cards over the table (#659), so nothing under them moves: the dock stays
+      // as the phase had it while it is asked and while the cards fly home.
+      const still = loose && (this.#pickFlying || this.#picksPlayersOnTheTable());
+      if (loose && kind === "band" && !(still && this.#heldDock))
         this.#heldDock = heldDockHeight(
           viewport,
           this.#heldDock,
           this.#stepAt(this.#revealed),
-          Math.max(openForInterrupt ? openHeight : 0, footNeeds),
+          still ? 0 : Math.max(openForInterrupt ? openHeight : 0, footNeeds),
         );
       const held = this.#heldDock?.dock ?? 0;
       const dock = Math.max(held, this.#dockOpen ? detailsDockHeight(viewport) : 0);
@@ -2746,9 +2759,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         {
           tall: bandGrowsTall({
             // The short dock answers where it stands; it grows only for what has no room in it.
-            dockedDecision: loose
-              ? dockedRecap || unfitDefend || (dockedDecisionId !== null && !this.#asksInSteps(game))
-              : wide || dockedDecisionId !== null,
+            dockedDecision: still
+              ? false
+              : loose
+                ? dockedRecap || unfitDefend || (dockedDecisionId !== null && !this.#asksInSteps(game))
+                : wide || dockedDecisionId !== null,
             interruptOptions: loose ? 0 : (pausedInline?.length ?? 0),
             interruptWarning: !loose && costWarning !== null,
           }),

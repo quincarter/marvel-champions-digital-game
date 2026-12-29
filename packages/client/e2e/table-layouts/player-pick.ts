@@ -439,6 +439,109 @@ function logLeftOpenAt(layout: Layout, size: Size) {
   });
 }
 
+interface Still {
+  /** The cards lie in their places over the table, or fly home. */
+  readonly cards: "landed" | "home" | null;
+  readonly scheme: string;
+  readonly panel: string;
+  /** The cards flying home are drawn over the sheet and the phase's panel. */
+  readonly onTop: boolean;
+}
+
+/** Notes, every frame from now on, where the main scheme and the phase's panel are and what the hero cards do. */
+const watchTable = (page: Page) =>
+  page.evaluate(async (flight) => {
+    const { appSession } = (await import("/src/session.ts" as string)) as {
+      appSession: () => { store: { state: { game: { mainScheme: { instanceId: string } } } } };
+    };
+    const game = window.__mcGame!;
+    const board = game.scene.getScene("Board") as unknown as {
+      drawnCard(id: string): { rect: Rect | null };
+      villainDockRects(): { panel: Rect | null } | null;
+    };
+    const words = (rect: Rect | null | undefined) =>
+      rect ? [rect.x, rect.y, rect.width, rect.height].map(Math.round).join(",") : "";
+    const samples: Still[] = [];
+    (window as unknown as { __still: Still[] }).__still = samples;
+    const note = () => {
+      const home = game.scene.isActive(flight);
+      const hook = (window as unknown as { __mcChoiceDebug?: { playersLanded(): boolean } }).__mcChoiceDebug;
+      const landed = game.scene.isActive("ChoiceOverlay") && hook?.playersLanded() === true;
+      samples.push({
+        cards: home ? "home" : landed ? "landed" : null,
+        scheme: words(board.drawnCard(appSession().store.state.game.mainScheme.instanceId).rect),
+        panel: words(board.villainDockRects()?.panel),
+        onTop:
+          !home ||
+          ["ChoiceOverlay", "VillainPhaseOverlay"].every(
+            (key) => !game.scene.isActive(key) || game.scene.getIndex(key) < game.scene.getIndex(flight),
+          ),
+      });
+      requestAnimationFrame(note);
+    };
+    note();
+  }, RETURN);
+const watched = (page: Page) => page.evaluate(() => (window as unknown as { __still: Still[] }).__still);
+
+/** Nothing under the hero cards moves while they are picked from and fly home, and they stay whole as they fly. */
+function stillTableAt(layout: Layout, size: Size) {
+  test(`the table keeps still under the pick and the flight home, at ${size.width}x${size.height}`, async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize(size);
+    await layout.keep(page);
+    await openApp(page, "screen=board&unlock=all&fixture=player-pick&pick=order&seats=2", { landing: "Board" });
+    await waitFor(async () => (await pending(page)) === "orderPlayers", "the question", 60_000);
+    await watchTable(page);
+    await waitFor(() => stop(page, "option:p1"), "the hero cards over the table", 60_000);
+    await ready(page);
+    // The phase's panel as it stood when the question was asked, before the cards came out.
+    const before = (await watched(page)).find((each) => each.panel !== "")!;
+    await press(page, "option:p2");
+    await press(page, "option:p1");
+    await press(page, "confirm");
+    await waitFor(async () => (await watched(page)).some((each) => each.cards === "home"), "the flight home");
+    await waitFor(async () => !(await returning(page)), "the cards home");
+    const samples = (await watched(page)).filter((each) => each.cards !== null);
+    expect(samples.some((each) => each.cards === "landed")).toBe(true);
+    expect([...new Set(samples.map((each) => each.scheme))], "one place for the scheme").toHaveLength(1);
+    expect([...new Set(samples.map((each) => each.panel))], "one height for the panel").toEqual([before.panel]);
+    expect(samples.every((each) => each.onTop)).toBe(true);
+    expect(errors).toEqual([]);
+  });
+}
+
+/** Outside a villain phase the turn's own arrangement stays. */
+function stillTurnAt(layout: Layout, size: Size) {
+  test(`a turn's table keeps still under the pick, at ${size.width}x${size.height}`, async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize(size);
+    await layout.keep(page);
+    await openApp(page, "screen=board&unlock=all&fixture=player-pick&pick=manifold", { landing: "Board" });
+    await waitFor(async () => {
+      const kind = await pending(page);
+      return kind !== null && kind !== "choosePlayer";
+    }, "the decision before the pick");
+    await ready(page);
+    await watchTable(page);
+    const before = (await watched(page))[0]!;
+    await answerOffer(page);
+    await cardOf(page, "p2");
+    await ready(page);
+    await press(page, "option:p2");
+    await press(page, "confirm");
+    await waitFor(async () => (await watched(page)).some((each) => each.cards === "home"), "the flight home");
+    await waitFor(async () => !(await returning(page)), "the cards home");
+    const samples = (await watched(page)).filter((each) => each.cards !== null);
+    expect([...new Set(samples.map((each) => each.scheme))]).toEqual([before.scheme]);
+    expect(samples.every((each) => each.onTop)).toBe(true);
+    expect(errors).toEqual([]);
+  });
+}
+
 /** Neither the phase's EXPAND nor its HIDE stands beside the pick; the peek is the panel's. */
 function phaseControlsAt(layout: Layout, size: Size, auto: "on" | "off") {
   test(`the phase offers no expand or hide over the pick, auto-advance ${auto}, at ${size.width}x${size.height}`, async ({
@@ -504,6 +607,11 @@ function phaseControlsAt(layout: Layout, size: Size, auto: "on" | "off") {
 
 export function playerPickTests(layout: Layout): void {
   orderAt(layout, 2, { width: 1440, height: 900 });
+  test.describe("with motion", () => {
+    test.use({ reducedMotion: "no-preference" });
+    stillTableAt(layout, { width: 1440, height: 900 });
+    stillTurnAt(layout, { width: 1440, height: 900 });
+  });
   orderAt(layout, 4, { width: 1024, height: 768 });
   orderAt(layout, 4, { width: 768, height: 1024 });
   oneAt(layout, 2, { width: 1440, height: 900 });
@@ -649,6 +757,11 @@ export function playerPickPhoneTests(layout: Layout): void {
   orderAt(layout, 4, { width: 412, height: 720 });
   orderAt(layout, 4, { width: 667, height: 375 });
   orderAt(layout, 2, { width: 412, height: 924 });
+  test.describe("with motion", () => {
+    test.use({ reducedMotion: "no-preference" });
+    stillTableAt(layout, { width: 412, height: 924 });
+    stillTurnAt(layout, { width: 412, height: 924 });
+  });
   oneAt(layout, 4, { width: 375, height: 667 });
   viewAt(layout, { width: 375, height: 667 });
 

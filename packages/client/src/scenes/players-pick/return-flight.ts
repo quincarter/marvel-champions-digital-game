@@ -11,6 +11,7 @@ import { appSession } from "../../session.js";
 import type { Rect } from "../../view/layout.js";
 import { cardWithin, homePose, PICK_FLIGHT_MS, PICK_STAGGER_MS, popScale, popsMs } from "../../view/player-pick.js";
 import { SCENES } from "../keys.js";
+import type { VillainPhaseOverlay } from "../villain-phase.js";
 import { AwayCards, type DrawnOnTable } from "./away.js";
 import { drawPlayerCard, type DrawnPlayerCard, type PlayerCardFace } from "./card.js";
 
@@ -80,7 +81,11 @@ export class PlayerReturnScene extends Phaser.Scene {
       window.removeEventListener("keydown", finish);
       this.#away.release();
       this.#flying = [];
+      // The table may move again: the cards are home.
+      if (this.scene.isActive(SCENES.villainPhase))
+        (this.scene.get(SCENES.villainPhase) as VillainPhaseOverlay).setPickFlying(false);
     });
+    this.#stayOnTop();
     this.#pose(0);
     data.takeOver();
     this.#keepAway();
@@ -89,6 +94,7 @@ export class PlayerReturnScene extends Phaser.Scene {
   override update(time: number): void {
     // Counted from the first frame: a scene added a moment ago has no clock of its own yet when it is created.
     this.#started ??= time;
+    this.#stayOnTop();
     // The table is gone, or what was answered has been taken back: there is nowhere to fly.
     const trail = this.#trail;
     if (!this.#table() || (trail !== null && appSession().store.state.commandTrail.length < trail)) return this.#end();
@@ -96,6 +102,14 @@ export class PlayerReturnScene extends Phaser.Scene {
     // Held popped until the answer is taken.
     if (trail === null && time - this.#started > pops) this.#started = time - pops;
     this.#pose(time - this.#started);
+  }
+
+  /** The cards stay whole until they are home: over the phase's panel and whatever sheet the answer brings up. */
+  #stayOnTop(): void {
+    const manager = this.scene.manager;
+    for (const key of [SCENES.choice, SCENES.villainPhase])
+      if (this.scene.isActive(key) && manager.getIndex(key) > manager.getIndex(SCENES.playersPickReturn))
+        this.scene.moveAbove(key, SCENES.playersPickReturn);
   }
 
   #pose(elapsed: number): void {
