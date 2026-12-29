@@ -1,9 +1,10 @@
 import { expect, type Page } from "@playwright/test";
-import { activeScenes, isSceneUp, settle, waitFor } from "../helpers.js";
+import { activeScenes, focusRect, isSceneUp, settle, trackPageErrors, waitFor, zoneRect } from "../helpers.js";
 import { continueRect } from "../overlay-helpers.js";
-import { hook, openApp, startGame, type Rect } from "../wave6-helpers-b.js";
+import { gameFacts, hook, openApp, startGame, type Rect } from "../wave6-helpers-b.js";
 import { keepLayoutIn } from "./layout-helpers.js";
 import { centre } from "./shared.js";
+import { SCENE, manualPhase, shown } from "./villain-helpers.js";
 
 /** The new tables' game log (#659), for the tests of every layout that shows it. */
 
@@ -87,12 +88,63 @@ export async function playToThirdTurn(page: Page, layout: string, query = "unloc
   await settle(page);
 }
 
-/** Opens the log from the title bar's line. */
-export async function openLog(page: Page, touch: boolean): Promise<void> {
+/** Opens the log from the title bar's line, in the `scene` that shows it then. */
+export async function openLog(page: Page, touch: boolean, scene = "Board"): Promise<void> {
   const line = await waitFor(() => hook<Rect | null>(page, "__mcBoardDebug", "logTickerRect"), "the log's line");
   const { x, y } = centre(line);
   if (touch) await page.touchscreen.tap(x, y);
   else await page.mouse.click(x, y);
-  await tableLog(page).waitFor({ state: "visible" });
+  await tableLog(page, scene).waitFor({ state: "visible" });
   await settle(page);
+}
+
+/** The middle of a card in the hand that lies under `box`, in place while the log covers it. */
+const cardUnder = async (page: Page, box: Rect) => {
+  const [id] = await gameFacts<string[]>(page, "(s) => s.game.players[0].hand");
+  const card = id ? await focusRect(page, `card:${id}`) : null;
+  if (!card) return null;
+  const at = centre(card);
+  return at.y > box.y && at.y < box.y + box.height ? at : null;
+};
+
+/**
+ * The log opened over a villain phase docked along the foot has all of a phone's screen under the title bar, as it does
+ * on the player's turn, and closing it gives the phase its dock back.
+ */
+export async function logFillsPhoneInPhase(page: Page, layout: string): Promise<void> {
+  const errors = trackPageErrors(page);
+  await manualPhase(page, layout);
+  await openApp(page, "screen=villain-interrupt&unlock=all", { landing: SCENE });
+  const log = tableLog(page, SCENE);
+  const tap = async ({ x, y }: { x: number; y: number }) => {
+    await page.touchscreen.tap(x, y);
+    await settle(page);
+  };
+  for (const size of [
+    { width: 412, height: 924 },
+    { width: 860, height: 360 },
+  ]) {
+    await page.setViewportSize(size);
+    await settle(page);
+    const docked = await shown(page, "panelRect");
+    expect(docked.y, "a dock along the foot").toBeGreaterThan(size.height / 2);
+    await openLog(page, true, SCENE);
+
+    const bar = (await zoneRect(page, "chrome"))!;
+    const box = (await log.boundingBox())!;
+    expect(box.y).toBeCloseTo(bar.y + bar.height, 0);
+    expect(box.y + box.height).toBeCloseTo(size.height, 0);
+    expect(box.width).toBeCloseTo(size.width, 0);
+
+    // The hand card under the log takes no press. The log is one short line there.
+    const card = await waitFor(() => cardUnder(page, box), "a hand card under the log");
+    await tap(card);
+    expect(await isSceneUp(page, "InspectOverlay")).toBe(false);
+    await expect(log).toBeVisible();
+
+    await tap(centre((await log.locator(".close").boundingBox())!));
+    await expect(log).toBeHidden();
+    expect(await shown(page, "panelRect"), "the phase again").toEqual(docked);
+  }
+  expect(errors).toEqual([]);
 }

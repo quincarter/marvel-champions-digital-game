@@ -2912,10 +2912,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           ...(loose ? { grow: dock > 0 ? dockGrowFor(viewport, dock) : 0 } : {}),
         },
       );
-      const panel = boardScene.villainDockRects()?.panel;
+      const rects = boardScene.villainDockRects();
+      const panel = rects?.panel;
       if (panel) {
         if (this.#logView) {
-          this.#drawLogView(kind, panel, formFactor);
+          this.#drawLogView(kind, rects.log ?? panel, formFactor);
           return;
         }
         if (
@@ -2931,7 +2932,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       const rects = boardScene.villainDockRects();
       if (rects?.footer && kind === "tab" && rects.panel) {
         if (this.#logView) {
-          this.#drawLogView(kind, rects.panel, formFactor);
+          this.#drawLogView(kind, rects.log ?? rects.panel, formFactor);
           return;
         }
         if (
@@ -5731,7 +5732,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   }
 
   /**
-   * The game log in the phase's panel (issue #550). It reads what the table's log reads, and while that waits where the
+   * The game log in the phase (issue #550), at `VillainDockRects.log` where the phase is docked. It reads what the table's log reads, and while that waits where the
    * phase began, the beats the phase has shown follow it (`logWithShownBeats`).
    */
   #drawLogView(kind: VillainDockKind, panel: Rect, formFactor: FormFactor): void {

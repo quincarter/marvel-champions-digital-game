@@ -3496,7 +3496,9 @@ export class BoardScene extends Phaser.Scene {
     // Where the table comes to rest: `full` as a panel comes in, the whole table as one goes.
     const { villainDock: _rail, villainBand: _band, ...freed } = layoutOptions;
     const settled = this.#dockSlide?.leaving && !dock ? boardLayout(viewport, freed) : full;
-    this.#villainDockRects = dock ? villainDockRects(dock.request, full, this.#dockShown.width) : null;
+    this.#villainDockRects = dock
+      ? villainDockRects(dock.request, full, this.#dockShown.width, this.#replay !== null)
+      : null;
 
     if (layout.looseCards && this.#drawnGame) this.#drawnModel = model = withCampaignCards(this.#drawnGame, model);
 

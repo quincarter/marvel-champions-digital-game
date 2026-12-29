@@ -27,6 +27,7 @@ import {
   VILLAIN_SHORT_TABLE_DOCK,
   askingDockHeight,
 } from "./loose-villain-panel-layout.js";
+import { logDockWidthFor } from "./log-dock.js";
 import { playSheetAnswering } from "./play-sheet.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { currentTableLayout } from "../table-layouts/index.js";
@@ -201,6 +202,12 @@ const WIDE_DOCK_TABLE_MIN = 600;
 export interface VillainDockRects {
   /** Where the phase panel draws; null while peeking. */
   readonly panel: Rect | null;
+  /**
+   * Where the game log opens inside the phase: its panel, but as on the player's turn (up to the title bar, over a whole
+   * small screen or as a column at the side of a larger one) where the phase docks along the foot, a few rows high
+   * (#1803). A replay keeps to the panel, clear of its controls. Null while peeking.
+   */
+  readonly log: Rect | null;
   /** The thumb strip for the phase's own buttons on a small screen (the action bar's place); null elsewhere. */
   readonly footer: Rect | null;
   /**
@@ -232,35 +239,39 @@ export function villainDockRects(
   request: VillainDockRequest,
   layout: BoardLayout,
   dockWidth: number,
+  replay = false,
 ): VillainDockRects {
   const { viewport, zones } = layout;
   const { chrome, hand, actionBar } = zones;
   const top = chrome.y + chrome.height;
   const bottom = viewport.y + viewport.height;
   switch (request) {
-    case "rail":
-      return {
-        panel: { x: viewport.x + viewport.width - dockWidth, y: top, width: dockWidth, height: bottom - top },
-        footer: null,
-        peekArea: null,
-      };
+    case "rail": {
+      const panel = { x: viewport.x + viewport.width - dockWidth, y: top, width: dockWidth, height: bottom - top };
+      return { panel, log: panel, footer: null, peekArea: null };
+    }
     case "band": {
-      if (layout.villainFoot) return { panel: layout.villainFoot, footer: null, peekArea: null };
+      const foot = layout.villainFoot;
+      if (foot) {
+        const width = layout.smallScreen ? foot.width : logDockWidthFor(viewport.width, layout.looseCards);
+        const log = { x: foot.x + foot.width - width, y: top, width, height: foot.y + foot.height - top };
+        return { panel: foot, log: replay ? foot : log, footer: null, peekArea: null };
+      }
       // Down to the player band: the hero and the play area are what the player answers with.
       const playerTop = Math.min(zones.me?.y ?? bottom, zones.playArea?.y ?? bottom, hand.y);
       const left = Math.min(zones.me?.x ?? viewport.x, layout.tableWindow.x);
-      return {
-        panel: { x: left, y: top, width: viewport.x + viewport.width - left, height: Math.max(0, playerTop - 8 - top) },
-        footer: null,
-        peekArea: null,
-      };
+      const width = viewport.x + viewport.width - left;
+      const panel = { x: left, y: top, width, height: Math.max(0, playerTop - 8 - top) };
+      return { panel, log: panel, footer: null, peekArea: null };
     }
     case "tab":
     case "peek": {
       const { x, width, y: handTop } = hand;
       const bannerTop = layout.tableWindow.y + 8;
+      const panel = request === "tab" ? { x, y: top, width, height: Math.max(0, handTop - top) } : null;
       return {
-        panel: request === "tab" ? { x, y: top, width, height: Math.max(0, handTop - top) } : null,
+        panel,
+        log: panel,
         footer: actionBar,
         peekArea:
           request === "peek"
