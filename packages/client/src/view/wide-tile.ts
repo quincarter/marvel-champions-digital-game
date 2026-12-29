@@ -59,8 +59,8 @@ export function wideTilePlates(
   const panel = {
     ...tile.panel,
     counters: [],
-    // Said with its limit among the counts above.
-    ...(counted.some((counter) => counter.name === "damage") ? { damageNote: null } : {}),
+    // Said by the bar.
+    ...(goal?.name === "damage" ? { damageNote: null } : {}),
   };
   return tilePlates(panel, {
     usable: false,

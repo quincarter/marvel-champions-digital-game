@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Rect } from "./layout.js";
 import { looseEnemiesLayout } from "./loose-enemies.js";
-import { attachedBlock, minionsLie, smallMinionsLie } from "./villain-row.js";
+import { minionsLie } from "./minions-lie.js";
+import { attachedBlock, smallMinionsLie } from "./villain-row.js";
 
 const inside = (inner: Rect, outer: Rect): boolean =>
   inner.x >= outer.x - 0.5 &&

@@ -281,6 +281,42 @@ export const lieOfRects = ({ whole, slots: at }: { whole: boolean; slots: readon
   cards: at.map((rect, index) => flat(index, rect, whole ? "whole" : "tile")),
 });
 
+/** From the first card of a group to the last, as they are seen. */
+export function groupSpan({ cards }: GroupLie): { readonly left: number; readonly right: number } {
+  return {
+    left: Math.min(...cards.map(({ shown }) => shown.x)),
+    right: Math.max(...cards.map(({ shown }) => shown.x + shown.width)),
+  };
+}
+
+/** The group against the right end of `area`, in its own order. One that fills the area or scrolls in it stays. */
+export function groupAtEnd(lie: GroupLie, area: Rect): GroupLie {
+  if (lie.cards.length === 0) return lie;
+  const right = area.x + area.width;
+  const dx = right - groupSpan(lie).right;
+  if (dx <= 0 || lie.cards.some(({ rect }) => rect.x < area.x - 1 || rect.x + rect.width > right + 1)) return lie;
+  const moved = (rect: Rect): Rect => ({ ...rect, x: rect.x + dx });
+  return {
+    ...lie,
+    cards: lie.cards.map((each) => ({
+      ...each,
+      rect: moved(each.rect),
+      shown: moved(each.shown),
+      card: moved(each.card),
+    })),
+  };
+}
+
+/**
+ * The heading of a group at the right end of `area`: over its cards, which start at `left`, and further to the left where
+ * their width does not hold the `wanted` words.
+ */
+export function headingAtEnd(area: Rect, left: number, wanted: number): Rect {
+  const right = area.x + area.width;
+  const x = Math.max(area.x, Math.min(left, right - wanted));
+  return { ...area, x, width: right - x };
+}
+
 /** The order to draw a group in: the cards farthest from the front one first. */
 export function drawOrder(cards: readonly GroupCard[], front: number): readonly GroupCard[] {
   return [...cards].sort((a, b) => Math.abs(b.index - front) - Math.abs(a.index - front) || a.index - b.index);
@@ -341,6 +377,20 @@ export function besideOwner(
   return {
     own: { ...area, width: width - BESIDE_GAP },
     rest: { ...area, x: area.x + width, width: area.width - width },
+  };
+}
+
+/** The most of its own part that minion's card takes, how much lower it stands than a row, and the gap after it. */
+const HOST_CARD = { share: 0.48, lower: 12, gap: 10 } as const;
+
+/** A minion that is out in its `own` part: its card, and the room its attachments fan out in. */
+export function hostBeside(own: Rect): { readonly card: Rect; readonly fan: Rect } {
+  const cards = cardsPlace(own);
+  const width = Math.min((cards.height - HOST_CARD.lower) * CARD_ASPECT, own.width * HOST_CARD.share);
+  const x = own.x + width + HOST_CARD.gap;
+  return {
+    card: { x: own.x, y: cards.y + HOST_CARD.lower / 2, width, height: width / CARD_ASPECT },
+    fan: { ...own, x, width: own.x + own.width - x },
   };
 }
 
@@ -769,21 +819,16 @@ const SHARED_ALLY_ROW = 1.5;
 /** The Sort button at the end of a heading's line: its width, the gap before it, and the narrowest group that has it. */
 const SORT = { width: 44, gap: 4, from: 130 } as const;
 
-/**
- * Sort at the right end of the first row, and the group whose heading ends before it; null with no width for it. A
- * group with a deck's tile at its head (`shown`, its cards' narrowed place) has the tile's width for Sort too.
- */
+/** Sort at the right end of the first row, and the group whose heading ends before it; null with no width for it. */
 export function sortPlace<Group>(
   places: readonly GearPlace<Group>[],
-  shown: readonly GearPlace<Group>[] = places,
 ): { readonly group: Group; readonly chip: Rect; readonly heading: Rect } | null {
   const row = places.filter(({ rect }) => rect.y === places[0]!.rect.y && !headingBeside(rect));
   const last = row.filter(({ rect }) => rect.width >= SORT.from).sort((a, b) => b.rect.x - a.rect.x)[0];
   if (!last) return null;
   const { x, y, width } = last.rect;
   const chip = { x: x + width - SORT.width, y, width: SORT.width, height: GROUP_HEADING };
-  const left = shown.find(({ group }) => group === last.group)?.rect.x ?? x;
-  return { group: last.group, chip, heading: { ...chip, x: left, width: chip.x - SORT.gap - left } };
+  return { group: last.group, chip, heading: { ...chip, x, width: width - SORT.width - SORT.gap } };
 }
 
 type Held<Group> = { readonly group: Group; readonly count: number };

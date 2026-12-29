@@ -29,6 +29,19 @@ describe("a shown card", () => {
     expect(spot.rest.width / spot.rest.height).toBeCloseTo(CARD_ASPECT, 2);
   });
 
+  it("moves up for the small cards over the words, and shrinks only where the face has no more to give", () => {
+    const card = { mode: "shown", under: "edge", peek: 28 } as const;
+    const { rest } = characterCardSpot(hero, card, { stackTop: 650, tagFoot: 70 });
+    const keeps = rest.height;
+    expect(characterCardSpot(hero, card, { stackTop: 580, tagFoot: 70, keeps }).rest).toEqual({
+      ...rest,
+      y: rest.y - 70,
+    });
+    const low = characterCardSpot(hero, card, { stackTop: 420, tagFoot: 70, keeps }).rest;
+    expect(low.height).toBeLessThan(keeps);
+    expect(low.y).toBeGreaterThanOrEqual(hero.rect.y + hero.rect.height * 0.15);
+  });
+
   it("is tucked where the words leave no card's height", () => {
     const spot = characterCardSpot(hero, { mode: "shown", under: "edge", peek: 28 }, { stackTop: 350, tagFoot: 70 });
     expect(spot.mode).toBe("unseen");

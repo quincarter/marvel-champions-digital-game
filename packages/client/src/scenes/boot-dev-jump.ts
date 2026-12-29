@@ -1193,12 +1193,14 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     }
     return { key: SCENES.board, data: {} };
   }
-  // `&fixture=forms&hero=<name>[&side=hero]`: one hero with forms or a second deck (`store/dev-form-decks-game.ts`).
+  // `&fixture=forms&hero=<name>[&side=hero][&cards=N][&labors=out]`: one hero with forms or a second deck
+  // (`store/dev-form-decks-game.ts`).
   if (screen === "board" && params.get("fixture") === "forms") {
     const { startDevFormDeckGame, isFormDeckHero } = await import("../store/dev-form-decks-game.js");
     const hero = params.get("hero");
     const side = params.get("side") === "hero" ? "hero" : "alter-ego";
-    if (isFormDeckHero(hero)) await startDevFormDeckGame(hero, side, undefined, Number(params.get("cards")) || 0);
+    const more = { cards: Number(params.get("cards")) || 0, laborsOut: params.get("labors") === "out" };
+    if (isFormDeckHero(hero)) await startDevFormDeckGame(hero, side, undefined, more);
     return { key: SCENES.board, data: {} };
   }
 
@@ -1648,6 +1650,17 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     await startPlayAreaFullGame(params.get("cards"), params.get("enemies") === "1");
     return { key: SCENES.board, data: {} };
   }
+  // `&fixture=villains&scenario=tower-defense&heroes=4&minions=2` (#659): several villains, all of them busy; and
+  // `&fixture=wideawake&under=2`: cards in Project Wideawake's prison (`store/dev-villains-game.ts`).
+  const under = intParam(params.get("under"), 0);
+  if (screen === "board" && (params.get("fixture") === "villains" || under > 0)) {
+    const { startPrisonGame, startVillainsGame } = await import("../store/dev-villains-game.js");
+    const count = (name: string, fallback: number): number => intParam(params.get(name), fallback);
+    await (under > 0
+      ? startPrisonGame(under)
+      : startVillainsGame(params.get("scenario") ?? "tower-defense", count("heroes", 1), count("minions", 0)));
+    return { key: SCENES.board, data: {} };
+  }
   // `&fixture=wideawake`, `&fixture=zola-late` and `&fixture=villain-stack` (#659): crowded tables
   // (`store/dev-crowded-tables.ts`).
   const crowded = params.get("fixture");
@@ -1791,6 +1804,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       hand: codes("hand"),
       atMission: codes("atmission"),
       top: codes("top"),
+      attempts: Number(params.get("attempts") ?? 0),
     });
     return { key: SCENES.board, data: {} };
   }

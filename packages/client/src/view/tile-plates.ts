@@ -13,11 +13,13 @@ import {
   tuckedLine,
   type CharacterPanel,
   type PipStatus,
+  type VillainPanel,
 } from "./board-model.js";
 import { retaliateBadge } from "./combat-badges.js";
 import { engagedChipRows } from "./engaged-chips.js";
 import type { CardMark } from "./loose-marks.js";
 import { plateWidth, TILE_INSET, USABLE_RANK, type TilePlate } from "./picture-tile.js";
+import { sideTagOf } from "./side-panel-layout.js";
 
 export type PlateTone = "ability" | "danger" | "good" | "note" | "keyword" | "icons" | PipStatus;
 
@@ -43,7 +45,12 @@ export interface PlateFacts {
    * Said right after the statuses: a villain of several's place in the order, a count toward a line, or the icons that
    * discard an attachment (in the icon font).
    */
-  readonly lead?: readonly { readonly words: string; readonly tone?: PlateTone; readonly rank?: number }[];
+  readonly lead?: readonly {
+    readonly words: string;
+    readonly tone?: PlateTone;
+    readonly rank?: number;
+    readonly spare?: true;
+  }[];
   /** An identity's own: Team-Up. */
   readonly notes?: readonly string[];
   readonly width: number;
@@ -62,25 +69,43 @@ const keywordWords = (panel: CharacterPanel): readonly string[] => {
     .map((word) => word.charAt(0).toLocaleUpperCase() + word.slice(1));
 };
 
+/** What a villain among several leads with: whose turn it is to act, his place in the order, his area and his stage. */
+export function villainLead({
+  active,
+  activationOrder,
+  areaLabel,
+  panel,
+}: VillainPanel): NonNullable<PlateFacts["lead"]> {
+  const stage = sideTagOf(panel.subtitle, "villain");
+  return [
+    ...(active ? [{ words: t("board.chip.active"), tone: "good" as const }] : []),
+    ...(activationOrder !== null ? [{ words: t("board.chip.order", { order: activationOrder }) }] : []),
+    ...(areaLabel ? [{ words: areaLabel.toUpperCase() }] : []),
+    ...(stage ? [{ words: stage, spare: true as const }] : []),
+  ];
+}
+
 export function tilePlates(panel: CharacterPanel, facts: PlateFacts): readonly TonedPlate[] {
   const plates: TonedPlate[] = [];
-  const add = (words: string | null | undefined, rank: number, tone: PlateTone): void => {
-    if (words) plates.push({ words, rank, tone });
+  const add = (words: string | null | undefined, rank: number, tone: PlateTone, abridged = false): void => {
+    if (words) plates.push({ words, rank, tone, ...(abridged ? { abridged } : {}) });
   };
   if (panel.defeat)
     add(t(panel.defeat === "sittingOut" ? "board.seat.sittingOutPanel" : "board.seat.defeatedPanel"), 0, "danger");
   if (panel.unhurtable) add(t("board.tag.unhurtable"), 1, "danger");
   for (const { words, short, tone } of facts.marks) {
     const whole = plateWidth(words) <= facts.width - (TILE_INSET + 1) * 2;
-    add(whole ? words : (short ?? words), 1, tone === "info" ? "note" : tone);
+    add(whole ? words : (short ?? words), 1, tone === "info" ? "note" : tone, !whole);
   }
   for (const { status, count } of panel.statuses)
     plates.push({ words: facts.status(status, count), short: pipLabel({ status, count }), rank: 2, tone: status });
-  for (const lead of facts.lead ?? []) add(lead.words, lead.rank ?? 3, lead.tone ?? "note");
+  for (const { words, rank = 3, tone = "note", spare } of facts.lead ?? [])
+    plates.push({ words, rank, tone, ...(spare ? { spare } : {}) });
   for (const row of engagedChipRows(panel, Infinity, facts.width)) add(row.words, 3, "note");
   // The gold edge says so too; the sign keeps it from resting on colour alone.
   if (facts.usable) add("▶", USABLE_RANK, "ability");
-  add(retaliateBadge(panel, facts.width < 100), 5, "keyword");
+  const narrow = facts.width < 100;
+  add(retaliateBadge(panel, narrow), 5, "keyword", narrow);
   for (const word of keywordWords(panel)) add(word, 5, "keyword");
   add(panel.damageNote, 5, "danger");
   add(threatNote(panel.threat), 5, "danger");
