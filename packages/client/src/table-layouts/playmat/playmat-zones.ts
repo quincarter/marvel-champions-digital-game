@@ -141,7 +141,10 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const baseHand = Math.min(area.height > 1100 ? 320 : 180, Math.max(136, Math.round(area.height * 0.18)));
   const tablet = formFactor === "tabletLandscape";
   const open = roomToOpen(options) ? villainPlaceOf(options.openGroup?.group) : null;
-  const handHeight = scaledHand(baseHand, scale, area.height, 0.3);
+  // A desktop keeps the whole table on screen at every Card size: the mats fill the screen already, so only the hand's
+  // cards grow, their feet going further off the bottom (`handSink`). A tablet held sideways scrolls instead.
+  const growth = formFactor === "desktop" ? 1 : scale;
+  const handHeight = scaledHand(baseHand, growth, area.height, 0.3);
 
   // The buttons stand either side of the hand, so a wide table gives them more.
   const sideWidth = Math.round(Math.min(400, area.width * 0.28));
@@ -160,7 +163,7 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const windowTop = chrome.y + chrome.height;
   const tableWindow: Rect = { x: area.x, y: windowTop, width: area.width, height: hand.y - windowTop };
   const top = windowTop + between / 2;
-  const tableHeight = Math.round((bottom - baseHand - top - between / 2) * scale);
+  const tableHeight = Math.round((bottom - baseHand - top - between / 2) * growth);
 
   // A tall docked villain phase leaves the player's mat one row of thumbnails, as it does any table.
   const grow = options.villainBand?.tall ? Math.min(1, Math.max(0, options.villainBand.grow ?? 1)) : 0;

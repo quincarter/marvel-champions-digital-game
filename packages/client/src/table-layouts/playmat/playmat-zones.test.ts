@@ -77,7 +77,21 @@ describe.each(SCREENS)("the cards on the two mats: %s", (_name, width, height) =
   });
 });
 
-it.each(SCREENS)("gives no row of cards less room at a larger card size: %s", (_name, width, height) => {
+const desktops = SCREENS.filter(([, width, height]) => formFactorFor(width, height) === "desktop");
+const scrolling = SCREENS.filter((screen) => !desktops.includes(screen));
+
+it.each(desktops)("keeps the whole table on screen at every card size: %s", (_name, width, height) => {
+  const at = (cardScale: number) => playmat.place(inputFor(width, height, { playerCount: 2, cardScale }));
+  const standard = at(1);
+  for (const scale of [1.25, 1.5, 2]) {
+    const placed = at(scale);
+    expect(placed.contentHeight).toBeLessThanOrEqual(placed.tableWindow.height);
+    // Nothing moves or shrinks: the larger hand hangs further off the screen.
+    expect(placed.zones).toEqual(standard.zones);
+  }
+});
+
+it.each(scrolling)("gives no row of cards less room at a larger card size: %s", (_name, width, height) => {
   const at = (cardScale: number) => playmat.place(inputFor(width, height, { playerCount: 2, cardScale })).zones;
   const standard = at(1);
   for (const scale of [1.25, 1.5])
@@ -103,8 +117,8 @@ it.each(SCREENS)("grows the hero's card with the card size, beside three full ca
   }
 });
 
-it("widens the hero's card on a desktop", () => {
-  const at = (cardScale: number) => playmat.place(inputFor(1440, 900, { playerCount: 1, cardScale })).zones.me!.width;
+it("widens the hero's card on a tablet held sideways", () => {
+  const at = (cardScale: number) => playmat.place(inputFor(1180, 820, { playerCount: 1, cardScale })).zones.me!.width;
   expect(at(1.5)).toBeGreaterThan(at(1) * 1.1);
 });
 
