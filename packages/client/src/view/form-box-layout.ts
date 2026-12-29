@@ -90,7 +90,11 @@ interface Room {
   readonly tallest: number;
 }
 
-function roomOf(prompt: PromptRect, screen: { readonly width: number; readonly height: number }): Room {
+function roomOf(
+  prompt: PromptRect,
+  screen: { readonly width: number; readonly height: number },
+  highest: number,
+): Room {
   const formFactor = formFactorFor(screen.width, screen.height);
   const scale = formFactor === "desktop" && screen.height >= TALL_SCREEN ? TALL_SCALE : 1;
   const right = prompt.x + prompt.width;
@@ -104,7 +108,7 @@ function roomOf(prompt: PromptRect, screen: { readonly width: number; readonly h
     short: screen.height < 500,
     phone: formFactor === "phone",
     scale,
-    tallest: Math.min(screen.height * MOST_SCREEN, prompt.y + prompt.height),
+    tallest: Math.min(screen.height * MOST_SCREEN, prompt.y + prompt.height - highest),
   };
 }
 
@@ -283,9 +287,11 @@ export function formBoxLayout(
   prompt: PromptRect,
   screen: { readonly width: number; readonly height: number },
   forms: readonly FormShape[],
+  /** Nothing of it stands above this: what the table keeps in sight there (`highestOver`). */
+  highest = 0,
 ): FormBoxLayout | null {
   if (forms.length === 0) return null;
-  const room = roomOf(prompt, screen);
+  const room = roomOf(prompt, screen, highest);
   const top = prompt.y + prompt.height - room.tallest;
   const fits = (layout: FormBoxLayout | null): FormBoxLayout | null =>
     layout && formBoxCover(layout).y >= top ? layout : null;

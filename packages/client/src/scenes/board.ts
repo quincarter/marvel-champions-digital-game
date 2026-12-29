@@ -408,6 +408,7 @@ import {
 } from "./board/table-targeting.js";
 import { drawTargetPrompt } from "./board/prompt-box.js";
 import { aboveBox, cardUnder, mostlyUnder, picksOnTable, sideAbove } from "../view/table-targeting.js";
+import { formBoxCover } from "../view/form-box-layout.js";
 import { askedCard } from "../view/table-question.js";
 import { localChoice, setLocalChoice } from "../view/local-choice.js";
 import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
@@ -462,7 +463,7 @@ import {
 import { LOOSE_DRAWERS } from "./board/loose/index.js";
 import { TILE_DRAWERS } from "./board/loose/tiles/index.js";
 import { PANEL_DRAWERS } from "./board/zone-drawers.js";
-import { formBoxOver, readyFormBox } from "./board/form-box.js";
+import { planFormBox, readyFormBox } from "./board/form-box.js";
 import { drawPlayArea, drawScenarioPlayAreas, railAwaitsDraw, villainLeadChips } from "./board/zones.js";
 import { avatarSwapAnnouncements } from "../view/avatar-swap-banner.js";
 import { levelUpCaptions } from "../view/level-up-banner.js";
@@ -3787,9 +3788,10 @@ export class BoardScene extends Phaser.Scene {
     const promptRect = plan?.rect ?? layout.prompt;
     // Forms shown as pictures stand taller than the place they are asked at.
     const askedAt = layout.prompt ?? layout.targetFoot?.box;
-    const forms = sides && askedAt ? formBoxOver(ctx, askedAt) : null;
+    this.#frame.formBox = askedAt ? planFormBox(ctx, askedAt, sides) : null;
+    const forms = this.#frame.formBox && formBoxCover(this.#frame.formBox.layout);
     // What stands over the sides' feet, which take no press there.
-    const covers = [zones.actionBar, layout.basics, promptRect].filter((rect) => rect !== undefined);
+    const covers = [zones.actionBar, layout.basics, forms ?? promptRect].filter((rect) => rect !== undefined);
     if (encounter)
       part("encounter", () => draw.encounter(ctx, setAside?.encounter ?? encounter, model, setAside?.footer ?? null));
     const compactRow = layout.compactPlayerRow === true;
@@ -3816,9 +3818,10 @@ export class BoardScene extends Phaser.Scene {
     if (sides && villain) {
       // One of several says which it is, as his panel does.
       const among = model.villains.length > 1 && model.villains.find((v) => v.panel.instanceId === villain.instanceId);
-      // Beside the play area he holds the handle that reopens the last villain phase (`reviewHandleBand`).
+      // Beside the play area he holds the handle that reopens the last villain phase (`reviewHandleBand`), which
+      // gives way to his words over the tall box of forms.
       const beside = playArea !== null && sides.villain.rect.y + sides.villain.rect.height > playArea.y;
-      const keepPicture = beside && this.#reviewHandleShown() ? SIDE_HANDLE_ROOM : 0;
+      const keepPicture = beside && !forms && this.#reviewHandleShown() ? SIDE_HANDLE_ROOM : 0;
       const options = {
         kind: "villain" as const,
         covers,

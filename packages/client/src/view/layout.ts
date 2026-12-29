@@ -170,6 +170,8 @@ export interface TableSide {
   readonly rect: Rect;
   /** The part that holds the name, the health and the stats, clear of every other zone. */
   readonly info: Rect;
+  /** Where they are lifted to, at the same size, while a box lies over that place (`sideAbove`). */
+  readonly lifted?: Rect;
   /** The slanted edge: which one it is, and how far it leans in from the top of `rect` to its foot. */
   readonly lean: { readonly edge: "left" | "right"; readonly by: number };
   /** Lower than this, the side has no room for starbursts and says its stats as small chips. Absent: never. */

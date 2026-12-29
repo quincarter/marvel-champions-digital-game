@@ -21,7 +21,6 @@ import { fitText } from "../../ui/widgets.js";
 import { hoverSlotOf } from "../../view/card-hover.js";
 import { needsFormChoice } from "../../view/change-form-choice.js";
 import {
-  formBoxCover,
   formBoxLayout,
   formStatPlaces,
   formStatWord,
@@ -29,14 +28,14 @@ import {
   type FormSlot,
 } from "../../view/form-box-layout.js";
 import { formPanels, type FormPanel } from "../../view/form-panels.js";
-import { rectsOverlap, type PromptRect, type Rect } from "../../view/layout.js";
+import { rectsOverlap, type PromptRect, type Rect, type TableSides } from "../../view/layout.js";
 import { isSidewaysScan, type ArtWindow } from "../../view/loose-scheme-tiles.js";
+import { highestOver } from "../../view/side-panel-layout.js";
 import { SCENES } from "../keys.js";
 import { drawHeldCard } from "../setup-table/held-card.js";
 import { paintYellowBox, YELLOW_TINT } from "../yellow-box.js";
 import { addBarCancel, addBarStop } from "./bar-stops.js";
 import type { BoardDrawContext } from "./context.js";
-import type { FormChoiceView } from "./controller.js";
 import { statIconsHere } from "./printed-stats.js";
 
 /** Where the art is on an identity card, right of its column of stats, and how far down it the face is. */
@@ -83,10 +82,21 @@ export function readyFormBox(ctx: BoardDrawContext): void {
   for (const form of formPanels(ctx.game, sources, artLanguageNow()) ?? []) askArt(ctx, form);
 }
 
-/** The forms with their pictures and places, or null where they cannot be shown this way. */
-function planFormBox(ctx: BoardDrawContext, prompt: PromptRect, choice: FormChoiceView) {
+/** The open question's forms with their pictures and places. */
+export interface FormBoxPlan {
+  readonly layout: FormBoxLayout;
+  readonly pictures: readonly Omit<Drawn, "slot">[];
+}
+
+/** `FormBoxPlan`, or null while the question is not open and where the forms cannot be shown this way. */
+export function planFormBox(
+  ctx: BoardDrawContext,
+  prompt: PromptRect,
+  sides: TableSides | undefined,
+): FormBoxPlan | null {
   const { scene, game } = ctx;
-  const forms = game && formPanels(game, choice.sources, artLanguageNow());
+  const choice = ctx.controller.formChoice();
+  const forms = game && choice && formPanels(game, choice.sources, artLanguageNow());
   if (!forms) return null;
   const pictures = forms.map((form) => {
     const { art, asked } = askArt(ctx, form);
@@ -102,22 +112,13 @@ function planFormBox(ctx: BoardDrawContext, prompt: PromptRect, choice: FormChoi
     prompt,
     scene.scale.gameSize,
     pictures.map(({ form, wide }) => ({ size: form.size, wide, stats: form.stats.length })),
+    sides ? Math.max(highestOver(sides.hero), highestOver(sides.villain)) : 0,
   );
   return layout && { layout, pictures };
 }
 
-/** What the open question covers, for the table's sides to stand clear of; null when it is not asked this way. */
-export function formBoxOver(ctx: BoardDrawContext, prompt: PromptRect): Rect | null {
-  const choice = ctx.controller.formChoice();
-  const plan = choice && planFormBox(ctx, prompt, choice);
-  return plan ? formBoxCover(plan.layout) : null;
-}
-
-/** Draws the question; false where the forms cannot be shown this way, for the plain buttons to ask it instead. */
-export function drawFormBox(ctx: BoardDrawContext, prompt: PromptRect, choice: FormChoiceView): boolean {
-  const plan = planFormBox(ctx, prompt, choice);
-  if (!plan) return false;
-  const { layout, pictures } = plan;
+/** Draws the question as it was planned. */
+export function drawFormBox(ctx: BoardDrawContext, { layout, pictures }: FormBoxPlan): void {
   drawGround(ctx, layout);
   pictures.forEach((picture, index) => drawForm(ctx, layout, { ...picture, slot: layout.slots[index]! }));
   addBarCancel(ctx, {
@@ -128,7 +129,6 @@ export function drawFormBox(ctx: BoardDrawContext, prompt: PromptRect, choice: F
     rect: layout.cancel,
     onClick: () => ctx.controller.cancel(),
   });
-  return true;
 }
 
 function drawGround(ctx: BoardDrawContext, { box, title, slots }: FormBoxLayout): void {

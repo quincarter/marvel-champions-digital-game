@@ -285,7 +285,7 @@ export function drawSourceBar(
 export function drawFormBar(ctx: BoardDrawContext, rect: Rect, choice: FormChoiceView, tone: BarTone = "strip"): void {
   const { scene, controller } = ctx;
   if (tone === "box") {
-    if (drawFormBox(ctx, rect, choice)) return;
+    if (ctx.frame.formBox) return drawFormBox(ctx, ctx.frame.formBox);
     const named = ctx.game && formPanels(ctx.game, choice.sources, artLanguageNow());
     drawPromptBox(ctx, rect, {
       coversHand: true,

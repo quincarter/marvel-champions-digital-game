@@ -3,7 +3,17 @@ import type { TableLayout } from "../table-layouts/table-layout.js";
 import { hit } from "../tokens.js";
 import { formBoxCover, formBoxLayout, formStatsWidth, type FormBoxLayout, type FormShape } from "./form-box-layout.js";
 import { FORM_PICKERS } from "./form-picker.js";
-import type { Rect } from "./layout.js";
+import type { Rect, TableSide } from "./layout.js";
+import {
+  highestOver,
+  isLowSide,
+  NAME_LINE,
+  PILL_HEIGHT,
+  planSideStack,
+  sideSizes,
+  TAG_DROP,
+  TAG_ROOM,
+} from "./side-panel-layout.js";
 import { holdTableDensity, type TableDensity } from "./table-density.js";
 import { sideAbove } from "./table-targeting.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
@@ -77,6 +87,25 @@ const apart = (a: Rect, b: Rect): boolean =>
   a.y + a.height <= b.y + 0.5 ||
   b.y + b.height <= a.y + 0.5;
 
+/** A side's name, health, stats and a row of statuses stand between its corner tag and the box. */
+function expectWordsClear(side: TableSide, cover: Rect): void {
+  const { info, lifted } = sideAbove(side, cover);
+  const ceiling = side.rect.y + TAG_DROP + PILL_HEIGHT + TAG_ROOM;
+  const stackIn = (at: Rect) => {
+    const { nameSize, ...sizes } = sideSizes(at, ceiling, 3);
+    const nameHeight = Math.ceil(nameSize * NAME_LINE);
+    return {
+      ...planSideStack({ info: at, ceiling, ...sizes, nameHeight, pillsHeight: PILL_HEIGHT, blocks: [] }),
+      sizes,
+    };
+  };
+  const stack = stackIn(lifted ?? info);
+  expect(stack.top).toBeGreaterThanOrEqual(ceiling);
+  if (lifted) expect(stack.stat!.y + stack.stat!.height).toBeLessThanOrEqual(cover.y);
+  // Nothing gets smaller while there is height to spare.
+  if (stack.top > ceiling + 60) expect(stack.sizes).toEqual(stackIn(info).sizes);
+}
+
 function expectReadable(layout: FormBoxLayout, forms: readonly FormShape[], screen: Rect): void {
   expect(within(layout.box, screen)).toBe(true);
   expect(within(layout.cancel, layout.box)).toBe(true);
@@ -99,6 +128,9 @@ describe.each(TABLES.flatMap(({ id: table }) => Object.keys(SCREENS).map((name) 
   "%s on %s",
   (table, name) => {
     const { screen, prompt, sides } = questionOn(table, name);
+    const both = sides ? [sides.hero, sides.villain] : [];
+    const highest = Math.max(0, ...both.map(highestOver));
+    const tall = both.filter((side) => !isLowSide(side));
 
     test.each(FORM_PICKERS)("%s: every pair of forms fits, in the look picked", (picker) => {
       for (const forms of [
@@ -109,14 +141,11 @@ describe.each(TABLES.flatMap(({ id: table }) => Object.keys(SCREENS).map((name) 
         [ALTER_EGO, FOLD_OUT],
         [ALTER_EGO, PLAIN],
       ]) {
-        const layout = formBoxLayout(picker, prompt, screen, forms)!;
+        const layout = formBoxLayout(picker, prompt, screen, forms, highest)!;
         expect(layout.picker).toBe(picker);
         expect(layout.box.y + layout.box.height).toBe(prompt.y + prompt.height);
         expectReadable(layout, forms, screen);
-        // Health and stats stand at the foot of a side's words, clear of all the box covers.
-        const cover = formBoxCover(layout);
-        for (const side of sides ? [sides.hero, sides.villain] : [])
-          expect(apart(sideAbove(side, cover).info, cover)).toBe(true);
+        for (const side of tall) expectWordsClear(side, formBoxCover(layout));
         // Closed up to its forms, however much of the screen's foot the question has.
         const across = layout.slots.reduce((sum, { rect }) => sum + rect.width, 0);
         expect(layout.box.width).toBeLessThanOrEqual(across * 1.75 + 170);

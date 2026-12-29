@@ -8,6 +8,7 @@ import type { InstanceId } from "@mc/engine";
 import { statusWord } from "./choice-tile-notes.js";
 import type { InputMode } from "./input-mode.js";
 import type { Rect } from "./layout.js";
+import { SIDE_CLEAR } from "./side-panel-layout.js";
 import type { TargetingPanel } from "./targeting-panel.js";
 
 export interface TableTargetingQuestion {
@@ -158,15 +159,16 @@ export function mostlyUnder(rect: Rect, box: Rect): boolean {
   return across > 0 && down > 0 && across * down * 2 >= rect.width * rect.height;
 }
 
-/** A side of the table with its words stood clear above `box`, where the box lies under them. */
-export function sideAbove<Side extends { readonly info: Rect }>(side: Side, box: Rect): Side {
+/**
+ * A side of the table with its words stood clear above `box`, where the box lies under them. They are lifted whole and
+ * keep their size (`sideSizes` shrinks them where the side is too short), and the picture behind them stays as it is.
+ */
+export function sideAbove<Side extends { readonly info: Rect; readonly lifted?: Rect }>(side: Side, box: Rect): Side {
   const { info } = side;
-  const limit = box.y - 8;
+  const foot = box.y - SIDE_CLEAR;
   const beside = info.x >= box.x + box.width || box.x >= info.x + info.width;
-  if (beside || info.y + info.height <= limit) return side;
-  // A box taller than the words' own place leaves it nothing: they stack upward from its foot, over the picture.
-  const y = Math.min(info.y, limit);
-  return { ...side, info: { ...info, y, height: limit - y } };
+  if (beside || info.y + info.height <= foot) return side;
+  return { ...side, lifted: { ...info, y: foot - info.height } };
 }
 
 /** `area` less every hole, as rects that do not overlap: the parts of the table that dim. */
