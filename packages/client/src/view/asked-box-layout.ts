@@ -15,6 +15,8 @@ const SHARE_FOOT = 0.62;
 /** Under this height (a phone held sideways) the box takes all but the title bar, with its buttons beside its title. */
 export const SHORT_HEIGHT = 480;
 const SHARE_SHORT = 0.9;
+/** The same for a pick among the cards of the table, which are its answers. */
+const SHARE_PICK = 0.44;
 const EDGE = 8;
 /** The asking card's picture, in the box beside it and in a question asked on the table: large enough to know it by. */
 export const ASKER_SIZE = { wide: { width: 84, height: 118 }, foot: { width: 56, height: 78 } } as const;
@@ -69,6 +71,32 @@ export function askedFrame(anchor: AskedAnchor, viewport: { width: number; heigh
     keepClear.y + keepClear.height > bottom - maxHeight;
   if (covered) x = Math.max(EDGE, keepClear.x - EDGE - width);
   return { x, width, bottom, maxHeight, picture: foot ? ASKER_SIZE.foot : ASKER_SIZE.wide, column: !foot, short };
+}
+
+/**
+ * Where a wide table's pick among its own cards is asked with the asking card pictured: the prompt box, standing clear
+ * of what the layout keeps to be read as the box beside a card does, and the height it may grow to.
+ */
+export function pickCorner(
+  anchor: AskedAnchor,
+  viewport: { width: number; height: number },
+): { corner: PromptRect; cap: number } {
+  const { x, width, bottom, maxHeight } = askedFrame(anchor, viewport);
+  const cap = Math.min(maxHeight, Math.round(viewport.height * SHARE_PICK));
+  const height = Math.min(anchor.corner.height, cap);
+  return { corner: { ...anchor.corner, x, y: bottom - height, width, height }, cap };
+}
+
+/**
+ * Which end of a scrolled box the keys and a pad bring in with the stop `key`, before that stop's own row: what stands
+ * over the first answer and under the last is no stop, and is read this way. The asking card's picture (`asker`)
+ * stands at the head.
+ */
+export function endShownWith(route: readonly string[], key: string, asker: string): "top" | "end" | null {
+  if (key === asker) return "top";
+  const answers = route.filter((stop) => stop !== asker);
+  if (key === answers.at(-1)) return "end";
+  return key === answers[0] ? "top" : null;
 }
 
 /** The buttons at the foot of the box, `count` of them, in one row or two; `height` is what they take. */

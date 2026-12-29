@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { hit } from "../tokens.js";
-import { askedBoxRect, askedFoot, askedFrame } from "./asked-box-layout.js";
+import { askedBoxRect, askedFoot, askedFrame, endShownWith, pickCorner } from "./asked-box-layout.js";
 
 const desktop = { width: 1210, height: 756 };
 const corner = { x: 920, y: 620, width: 290, height: 136 };
@@ -52,6 +52,21 @@ describe("where the box beside the asking card stands", () => {
     const frame = askedFrame({ corner, foot: false, top: 40, keepClear }, desktop);
     expect(frame.x + frame.width).toBeLessThanOrEqual(keepClear.x);
     expect(frame.width).toBeGreaterThanOrEqual(400);
+  });
+
+  test("a pick on the table keeps the prompt box's reach and leaves more of the table in view", () => {
+    const reaching = { ...corner, reach: 300 };
+    const { corner: at, cap } = pickCorner({ corner: reaching, foot: false, top: 40 }, desktop);
+    expect(at.reach).toBe(300);
+    expect(at.y + at.height).toBe(756);
+    expect(at.width).toBeGreaterThanOrEqual(400);
+    expect(cap).toBeLessThan(askedFrame({ corner, foot: false, top: 40 }, desktop).maxHeight);
+  });
+
+  test("the first stop shows a scrolled box's top and the last its end, wherever the asking card comes", () => {
+    const route = ["option:a", "option:b", "decline", "asker"];
+    expect(route.map((key) => endShownWith(route, key, "asker"))).toEqual(["top", null, "end", "top"]);
+    expect(endShownWith(["asker", "confirm"], "confirm", "asker")).toBe("end");
   });
 
   test("a screen with little height gives the box all but the title bar", () => {
