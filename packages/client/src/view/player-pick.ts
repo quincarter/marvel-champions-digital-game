@@ -181,10 +181,13 @@ export const PICK_CAPTION_SIZES = {
   small: { textSize: 12, lead: 16, padX: 6, padY: 3 },
 } as const;
 
+/** How much taller than its type size the lead's drawn line is. */
+const LEAD_LEADING = 2;
+
 /** The height a one-line caption needs, its shadow included: the lead's line, the padding and the shadow. */
 export function playerPickNarrationRoom(viewport: Rect): number {
   const set = PICK_CAPTION_SIZES[isPhoneSetup(viewport) ? "phone" : "wide"];
-  return set.lead + set.padY * 2 + NARRATION_SHADOW;
+  return set.lead + LEAD_LEADING + set.padY * 2 + NARRATION_SHADOW;
 }
 
 /**

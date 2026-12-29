@@ -223,10 +223,10 @@ describe("where the cards stand", () => {
 
   it("keeps a whole one-line caption's height: a phone's smaller, a larger screen's from 600 wide up", () => {
     const room = (width: number, height: number) => playerPickNarrationRoom({ x: 0, y: 0, width, height });
-    expect(room(375, 667)).toBe(32);
-    expect(room(667, 375)).toBe(32);
-    expect(room(768, 1024)).toBe(45);
-    expect(room(1440, 900)).toBe(45);
+    expect(room(375, 667)).toBe(34);
+    expect(room(667, 375)).toBe(34);
+    expect(room(768, 1024)).toBe(47);
+    expect(room(1440, 900)).toBe(47);
   });
 
   it("keeps the cards their size where the caption has the free corner over a sideways phone's panel", () => {
