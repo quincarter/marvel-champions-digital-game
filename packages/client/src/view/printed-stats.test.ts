@@ -53,10 +53,16 @@ describe("where a changed stat goes on its card", () => {
     const spots = (found: typeof ALLY, room = OPEN, card = CARD) =>
       printedStatSpots(card, "ally", ["THW", "ATK"], found, room);
     expect(spots({ THW: at(0.18) })).toBeNull();
-    // Too small, under the marks at the top, and under the strips at the foot.
-    expect(spots(ALLY, OPEN, { ...CARD, width: 60, height: 84 })).toBeNull();
+    // Under something at the top, and under the strips at the foot.
     expect(spots(ALLY, { ...OPEN, top: 110 })).toBeNull();
     expect(spots(ALLY, { ...OPEN, bottom: 180 })).toBeNull();
+  });
+
+  it("keeps a small card's stats in their printed bursts, covering no more of it than on a large one", () => {
+    const small = { x: 0, y: 0, width: 60, height: 84 };
+    const spots = printedStatSpots(small, "ally", ["THW", "ATK"], ALLY, { top: 0, bottom: 84 })!;
+    expect(spots).toHaveLength(2);
+    for (const { burst } of spots) expect(burst.width).toBeLessThan(small.width / 4);
   });
 
   it("says an ally's damage beside the burst when its icons are covered", () => {

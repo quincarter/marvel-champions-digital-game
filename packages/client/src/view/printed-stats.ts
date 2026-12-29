@@ -27,9 +27,6 @@ export interface PrintedStatSpot {
   readonly bright: boolean;
 }
 
-/** A burst narrower than this prints a number too small to read, so the card wears its badges instead. */
-const LEAST_BURST = 18;
-
 /** Which printed column a panel's stats belong to; null when its card does not print them (an ally or hero that is a minion). */
 export function statCardKindOf(
   labels: readonly StatLabel[],
@@ -142,8 +139,9 @@ export const printedObstacles = (spots: readonly PrintedStatSpot[], panel: Chara
   });
 
 /**
- * Each stat's place on the printed card at `card`, or null when any of them cannot be read there: the whole card then
- * wears badges, never half of each. `top` and `bottom` are where the marks over the card end and its foot begins.
+ * Each stat's place on the printed card at `card`, however small it lies (a badge there would cover its picture and
+ * text), or null when any of them cannot be seen there: the whole card then wears badges, never half of each. `top`
+ * and `bottom` are what lies over its column of stats and where its foot begins.
  */
 export function printedStatSpots(
   card: Rect,
@@ -188,7 +186,7 @@ export function printedStatSpots(
       : under + side <= room.bottom
         ? { ...icons, x: chip.x, y: under }
         : { ...icons, x: chip.x + chip.width + 1, y: room.bottom - side };
-    if (burst.width < LEAST_BURST || burst.y < room.top || burst.y + burst.height > room.bottom) return null;
+    if (burst.y < room.top || burst.y + burst.height > room.bottom) return null;
     spots.push({ stat, burst, number, chip, damage, damageCovered, bright: at.bright });
   }
   return spots;
