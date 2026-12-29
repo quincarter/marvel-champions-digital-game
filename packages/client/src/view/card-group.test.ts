@@ -229,8 +229,7 @@ describe("a small table's rows shared between groups", () => {
       { group: "upgrade" as const, count: upgrade },
       { group: "support" as const, count: support },
     ].filter(({ count }) => count > 0);
-  const lay = (column: Rect, groups: ReturnType<typeof held>) =>
-    smallPlayLie(column, column, groups, "ally", HEADING);
+  const lay = (column: Rect, groups: ReturnType<typeof held>) => smallPlayLie(column, column, groups, "ally", HEADING);
   /** The smaller side of each group's smallest card, closed where the lie put it; 0 once one is folded. */
   const sizes = (column: Rect, groups: ReturnType<typeof held>): Partial<Record<Kind, number>> =>
     Object.fromEntries(
@@ -271,6 +270,35 @@ describe("a small table's rows shared between groups", () => {
     const { places } = lay(TABLET, held(3, 6, 3));
     expect(new Set(places.map(({ rect }) => rect.y)).size).toBe(3);
     expect(places.every(({ least }) => least === undefined)).toBe(true);
+  });
+
+  it("never turns a group that lay in whole cards into picture tiles to share a row", () => {
+    const wholeIn = (places: ReturnType<typeof lay>["places"], groups: ReturnType<typeof held>): Kind[] =>
+      places
+        .filter(({ group, rect, least }) => {
+          const shape = {
+            count: groups.find((each) => each.group === group)!.count,
+            front: 0,
+            aspect: CARD_ASPECT,
+            numbered: group === "ally",
+            readable: PLAY_READ,
+            opened: false,
+          };
+          return smallTableLie(cardsPlace(rect, headingBeside(rect)), shape, least).mode === "whole";
+        })
+        .map(({ group }) => group);
+    for (const column of [...COLUMNS, { x: 16, y: 400, width: 420, height: 380 }])
+      for (let ally = 0; ally <= 4; ally += 1)
+        for (let upgrade = 0; upgrade <= 7; upgrade += 1)
+          for (let support = 0; support <= 3; support += 1) {
+            const groups = held(ally, upgrade, support);
+            const { places } = lay(column, groups);
+            if (!places.some(({ least }) => least !== undefined)) continue;
+            const after = wholeIn(places, groups);
+            const where = `${column.width}x${column.height}: ${ally} ${upgrade} ${support}`;
+            for (const group of wholeIn(smallGearPlaces(column, column, groups, "ally", HEADING), groups))
+              expect(after, where).toContain(group);
+          }
   });
 
   it("keeps every group in its column and off the others, from one card to fourteen", () => {

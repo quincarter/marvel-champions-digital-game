@@ -758,7 +758,10 @@ const SHARED_ALLY_ROW = 1.5;
 
 type Held<Group> = { readonly group: Group; readonly count: number };
 
-/** The smaller side of each group's smallest card as it lies closed; 0 once one is folded under another. */
+/**
+ * The smaller side of each group's smallest card as it lies closed (0 once one is folded under another), and whether
+ * the group lies in whole cards.
+ */
 function seenSizes<Group>(places: readonly GearPlace<Group>[], groups: readonly Held<Group>[], ally: Group) {
   return places.map(({ group, rect, least }) => {
     const shape = {
@@ -770,9 +773,10 @@ function seenSizes<Group>(places: readonly GearPlace<Group>[], groups: readonly 
       opened: false,
     };
     const lie = smallTableLie(cardsPlace(rect, headingBeside(rect)), shape, least);
-    if (lie.mode !== "whole" && lie.mode !== "tiles") return { group, size: 0, height: 0 };
+    if (lie.mode !== "whole" && lie.mode !== "tiles") return { group, size: 0, height: 0, whole: false };
     const height = Math.min(...lie.cards.map((card) => card.rect.height));
-    return { group, size: Math.min(...lie.cards.map((card) => Math.min(card.rect.width, card.rect.height))), height };
+    const size = Math.min(...lie.cards.map((card) => Math.min(card.rect.width, card.rect.height)));
+    return { group, size, height, whole: lie.mode === "whole" };
   });
 }
 
@@ -822,7 +826,8 @@ function sharedRows<Group>(
 
 /**
  * The groups' rows shared among them, where that keeps every card in sight and draws the smallest of them larger than
- * `usual` does, and your allies no smaller; else `usual`. Allies with a place of their own keep it.
+ * `usual` does, your allies no smaller, and leaves whole every group it had whole; else `usual`. Allies with a place
+ * of their own keep it.
  */
 function largerTogether<Group>(
   usual: readonly GearPlace<Group>[],
@@ -843,6 +848,7 @@ function largerTogether<Group>(
     );
     return {
       least: Math.min(...sizes.map(({ size }) => size)),
+      whole: sizes.filter(({ whole }) => whole).map(({ group }) => group),
       allyHeight: sizes.find(({ group }) => group === ally)?.height ?? 0,
       ally: sizes.find(({ group }) => group === ally)?.size ?? 0,
     };
@@ -855,6 +861,7 @@ function largerTogether<Group>(
     if (!laid) continue;
     const sizes = sizesOf(laid);
     if (sizes.allyHeight < before.allyHeight) continue;
+    if (before.whole.some((group) => !sizes.whole.includes(group))) continue;
     // Shared has to draw the smallest card larger; among shared rows of one such size, the larger allies win.
     const fuller = best.places !== usual && sizes.least === best.least && sizes.ally > best.ally;
     if (sizes.least > best.least || fuller) best = { ...sizes, places: [...kept, ...laid] };
