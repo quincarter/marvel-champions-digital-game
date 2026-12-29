@@ -316,6 +316,8 @@ export const miniPlates = <Plate extends TilePlate>(plates: readonly Plate[], re
 export function pictureTilePlan(input: PictureTileInput): PictureTilePlan {
   const plan = planWithout(input);
   if (!input.plates.some((plate) => plate.spare)) return plan;
+  // Beside a "+1" or a status cut to its letter it would only look like the reason for them.
+  const full = !plan.saysAll || plan.shortened;
   const { name, form, bar, morePlates, moreAttached } = plan;
   const area: Rect = {
     x: input.rect.x + TILE_INSET + 1,
@@ -328,7 +330,7 @@ export function pictureTilePlan(input: PictureTileInput): PictureTilePlan {
   const said = plan.plates[Symbol.iterator]();
   const plates = input.plates.map((plate) => {
     if (!plate.spare) return said.next().value ?? null;
-    const at = free(area, plateWidth(plate.words), PLATE_HEIGHT, taken);
+    const at = full ? null : free(area, plateWidth(plate.words), PLATE_HEIGHT, taken);
     if (at) taken.push(at);
     return at;
   });

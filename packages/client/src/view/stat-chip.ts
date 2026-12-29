@@ -12,12 +12,12 @@ export const statMarks = (stat: { readonly star?: boolean; readonly bonus: numbe
   `${stat.star ? "★" : ""}${stat.bonus === 0 ? "" : stat.bonus > 0 ? "▲" : "▼"}`;
 
 const CHAR = 6.1;
-/** A star, an arrow or a missing value's dash, which run wider than a letter. */
-const MARK = 9;
+/** What a star, an arrow or a missing value's dash takes past a letter. */
+const WIDE = 2.9;
 
+/** The chip's edge takes up the width of one mark: a second one needs the room, or the words are shrunk to fit. */
 export function chipWidth({ label, value, extra = "" }: StatWords, labelled: boolean): number {
-  const dash = value === "—";
-  const marks = extra.length + (dash ? 1 : 0);
-  const letters = (labelled ? label.length + 0.6 : 0) + (dash ? 0 : value.length);
-  return Math.ceil(letters * CHAR + marks * MARK) + 7;
+  const marks = extra.length + (value === "—" ? 1 : 0);
+  const letters = (labelled ? label.length + 0.6 : 0) + value.length + extra.length;
+  return Math.ceil(letters * CHAR + (marks > 1 ? marks * WIDE : 0)) + 7;
 }

@@ -36,6 +36,7 @@ test("a spare plate takes only room nothing else wants, and changes nothing else
         continue;
       }
       shown += 1;
+      expect(without.saysAll && !without.shortened, `${width}x${height}: all else is said in full`).toBe(true);
       const others = [...without.stats, ...without.thumbs, ...without.plates, without.name.rect, without.bar];
       for (const other of [...others, without.morePlates?.rect, without.moreAttached?.rect])
         if (other)

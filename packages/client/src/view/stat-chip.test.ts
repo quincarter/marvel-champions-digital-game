@@ -14,7 +14,10 @@ test("a chip has room for its star and its arrow, which run wider than its lette
   }
 });
 
-test("a chip has room for the dash of a stat the card does not have", () => {
-  const digit = chipWidth({ label: "SCH", value: "1" }, true);
-  expect(chipWidth({ label: "SCH", value: "—" }, true)).toBeGreaterThan(digit);
+test("a missing stat's dash counts as a mark beside its star, and one mark alone makes no chip wider than a digit", () => {
+  const width = (value: string, extra?: string) =>
+    chipWidth({ label: "SCH", value, ...(extra ? { extra } : {}) }, true);
+  expect(width("—", "★")).toBeGreaterThan(width("10"));
+  // Two chips of one star each lie side by side on a phone's tile, which keeps its row for the statuses under them.
+  expect(width("1", "★")).toBe(width("10"));
 });
