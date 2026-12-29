@@ -358,14 +358,18 @@ function mulliganBox(input: OpeningHandInput): { readonly box: Rect; readonly pa
 
 /**
  * Where the arrows and the D-pad go from the box's own buttons, where the nearest thing that way is not the answer: up
- * from Mulligan to the small buttons over it, and from those back to the card that was left. Null for every other step.
+ * from Mulligan to the small buttons over it, from those to the other seats' line (`seat`, where there is one), and
+ * from the topmost back to the card that was left. Null for every other step.
  */
 export function mulliganBoxStep(
   focus: string | null,
   direction: "up" | "down" | "left" | "right",
   cameFrom: string | null,
   rectOf: (key: string) => Rect | undefined,
+  seat: string | null = null,
 ): string | null {
+  const back = cameFrom !== null && rectOf(cameFrom) ? cameFrom : null;
+  if (focus !== null && focus === seat) return direction === "up" ? back : direction === "down" ? "log" : null;
   const swap = rectOf("confirm");
   const over = (key: string): boolean => {
     const rect = rectOf(key);
@@ -374,6 +378,6 @@ export function mulliganBoxStep(
   if (focus === "confirm" && direction === "up") return over("log") ? "log" : null;
   if ((focus !== "guide" && focus !== "log") || !over(focus)) return null;
   if (direction === "down") return "confirm";
-  if (direction === "up") return cameFrom !== null && rectOf(cameFrom) ? cameFrom : null;
+  if (direction === "up") return seat ?? back;
   return null;
 }

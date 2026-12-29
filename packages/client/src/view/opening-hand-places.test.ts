@@ -214,5 +214,12 @@ describe("the yellow box", () => {
     expect(step("guide", "down")).toBe("confirm");
     expect(step("log", "left")).toBeNull();
     expect(step("option:a", "down")).toBeNull();
+
+    // At a table of several the other seats' line lies between the two.
+    const seated = (focus: string, direction: "up" | "down") =>
+      mulliganBoxStep(focus, direction, "option:a", (key) => rects.get(key), "seat:p2");
+    expect(seated("log", "up")).toBe("seat:p2");
+    expect(seated("seat:p2", "up")).toBe("option:a");
+    expect(seated("seat:p2", "down")).toBe("log");
   });
 });

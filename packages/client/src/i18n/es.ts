@@ -2627,7 +2627,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "setupScreen.mulliganCount": "Renovar {count}",
   "setupScreen.keepAll": "Conservar las {count}",
   "setupScreen.mulliganTag": "RENOVAR",
-  "setupScreen.box.pick": "Elige las cartas que quieras descartar y roba otras tantas.",
+  "setupScreen.box.pick": "Elige las cartas que quieras descartar y roba hasta completar la mano.",
   "setupScreen.box.tap": "Toca las cartas que quieras cambiar",
   "setupScreen.box.discards": "Las descartadas se quedan en tu pila de descartes.",
   "setupScreen.swap": "cambiar",

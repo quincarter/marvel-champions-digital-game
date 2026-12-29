@@ -2592,7 +2592,7 @@ export const en = {
   "setupScreen.mulliganCount": "Mulligan {count}",
   "setupScreen.keepAll": "Keep all {count}",
   "setupScreen.mulliganTag": "MULLIGAN",
-  "setupScreen.box.pick": "Pick any cards to discard, then draw that many.",
+  "setupScreen.box.pick": "Pick any cards to discard, then draw back up to your hand size.",
   "setupScreen.box.tap": "Tap any cards to swap for new ones",
   "setupScreen.box.discards": "The discards stay in your discard pile.",
   "setupScreen.swap": "swap",

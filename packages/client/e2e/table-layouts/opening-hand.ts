@@ -63,6 +63,8 @@ const firstTurn = async (page: Page): Promise<void> => {
 export async function mulliganByPress(page: Page, layout: string, touch: boolean): Promise<void> {
   const errors = trackPageErrors(page);
   await open(page, layout);
+  // RRG v1.8 Appendix II step 15: they are not shuffled back in, which every size says before the answer.
+  await waitForText(page, "The discards stay in your discard pile", { sceneKey: "SetupDeal" });
   const cards = await hand(page);
   const placed = await rects(page);
   const keep = placed.get("decline")!;
