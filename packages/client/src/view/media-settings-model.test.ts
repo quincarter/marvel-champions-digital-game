@@ -110,3 +110,26 @@ describe("a Spanish player who kept the whole English set", () => {
     expect(cards.missingBytes).toBeGreaterThan(0);
   });
 });
+
+describe("the version 2 style pictures", () => {
+  const V2 = [
+    ...PACKS,
+    pack("card-art-v2", "assets/card-art/bundles/cards-v2"),
+    pack("card-art-es-v2", "assets/card-art-locales/es/bundles/cards-v2"),
+  ];
+
+  it("have a row of their own that can be removed, in the card language", () => {
+    const parts = mediaSettingsParts(V2, "en", new Set(["card-art-core", "card-art-v2"]));
+    expect(parts.map((p) => p.part)).toEqual(["cards", "v2Art", "music"]);
+    expect(parts[1]).toMatchObject({ state: "installed", inUse: false, installedPacks: ["card-art-v2"] });
+  });
+
+  it("go with the other language's cards once the language changes", () => {
+    const parts = mediaSettingsParts(V2, "en", new Set(["card-art-core", "card-art-es", "card-art-es-v2"]));
+    expect(parts.at(-1)).toMatchObject({
+      part: "otherCards",
+      language: "es",
+      installedPacks: ["card-art-es", "card-art-es-v2"],
+    });
+  });
+});

@@ -3,11 +3,12 @@ import { settle, trackPageErrors } from "./helpers.js";
 import { openApp } from "./wave6-helpers-b.js";
 
 /**
- * Core Set art (issue #1539): Settings ▸ Cards ▸ Core Set art switches every Core Set card between the original scans
- * and bluefireF5ran's version 2 style ones (`bundles/cards/<code>-v2.png`). Original is the default.
+ * Card art style (issue #1539): Settings ▸ Cards ▸ Card art style switches the cards of the Core Set and waves 1 and 2
+ * between the official scans and bluefireF5ran's version 2 style ones (`bundles/cards-v2/<code>.png`). Official is the
+ * default.
  */
 
-const V2_SCAN = /\/card-art(?:-[a-z]{2})?\/bundles\/cards\/01\d{3}[a-z]?-v2\.png/;
+const V2_SCAN = /\/card-art(?:-[a-z]{2})?\/bundles\/cards-v2\/01\d{3}[a-z]?\.png/;
 
 const storedCoreArt = (page: Page): Promise<string | undefined> =>
   page.evaluate(() => {
@@ -24,7 +25,7 @@ function trackArt(page: Page): string[] {
   return asked;
 }
 
-test("a new player sees the original Core Set scans", async ({ page }) => {
+test("a new player sees the official scans", async ({ page }) => {
   const asked = trackArt(page);
   await openApp(page, "screen=board&seed=79874", { landing: "Board" });
   await expect

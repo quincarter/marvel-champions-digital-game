@@ -46,6 +46,7 @@ import {
   type MediaSettingsPart,
 } from "../../view/media-settings-model.js";
 import { CANCELLED, METERED, type MediaPart } from "../../view/media-download-model.js";
+import { PART_DOWNLOAD_KEYS, partDownloadOffer, pressPartDownload } from "../../view/part-download-offer.js";
 import type { SettingsItemId } from "../../view/settings-sections.js";
 import type { SettingsHost, SettingsItem } from "./settings-items.js";
 
@@ -53,6 +54,7 @@ const NAME: Record<MediaPart | "otherCards", (lang: string) => MessageKey> = {
   otherCards: (lang) => `media.parts.cards.${lang}.name` as MessageKey,
   cards: (lang) => `media.parts.cards.${lang}.name` as MessageKey,
   keepEnglish: () => "media.parts.cards.en.name",
+  v2Art: () => "media.parts.v2Art.name",
   art: () => "media.parts.art.name",
   music: () => "media.parts.music.name",
 };
@@ -60,6 +62,7 @@ const SUB: Record<MediaPart | "otherCards", (lang: string) => MessageKey> = {
   otherCards: () => "media.settings.otherSub",
   cards: (lang) => `media.parts.cards.${lang}.sub` as MessageKey,
   keepEnglish: () => "media.parts.keepEnglish.sub",
+  v2Art: () => "media.parts.v2Art.sub",
   art: () => "media.parts.art.sub",
   music: () => "media.parts.music.sub",
 };
@@ -346,6 +349,29 @@ export function mediaRow(
     detail: media.detail,
     row: { kind: "media", media },
     press,
+  });
+}
+
+/**
+ * Adds the version 2 style pictures' download under the Card art style row, for a player in the installed app who turned
+ * that style on and does not have them yet (the user, 2026-12-29). Call it only while the style is on.
+ */
+export function offerV2Art(
+  items: Map<SettingsItemId, SettingsItem>,
+  store: MediaDownloadStore | null = mediaStoreNow(),
+): void {
+  const item = items.get("core-art");
+  const lang = artLanguageNow();
+  const offer = partDownloadOffer(store, lang, "v2Art");
+  if (item?.row.kind !== "choice" || offer === null) return;
+  const press = (key: string): [string, () => void] => [
+    `core-art:${key}`,
+    () => void pressPartDownload(store, lang, "v2Art", key),
+  ];
+  items.set("core-art", {
+    ...item,
+    row: { ...item.row, offer },
+    press: { ...item.press, ...Object.fromEntries([press(PART_DOWNLOAD_KEYS.now), press(PART_DOWNLOAD_KEYS.wifi)]) },
   });
 }
 

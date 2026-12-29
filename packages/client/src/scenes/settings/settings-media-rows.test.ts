@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DownloadSummary } from "../../view/media-download-model.js";
 import type { SettingsItem } from "./settings-items.js";
 import { MEDIA_SETUP_KEY, readMediaSetup } from "../../view/media-setup-model.js";
-import { mediaRow, refetchCardsAfterRemoval } from "./settings-media-rows.js";
+import { mediaRow, offerV2Art, refetchCardsAfterRemoval } from "./settings-media-rows.js";
 import { t } from "../../i18n/translate.js";
 
 const pack = (name: string, dir: string, size = 100e6) => ({ name, dir, size, url: "", sha256: "aa" });
@@ -433,5 +433,33 @@ describe("the Settings media row", () => {
     const store = { packs, installedNames: { get: () => new Set<string>() }, plan: { get: () => [] }, start } as never;
     await refetchCardsAfterRemoval(store, "en", new Set(["card-art-core"]));
     expect(start).not.toHaveBeenCalled();
+  });
+});
+
+describe("the version 2 pictures' download under Card art style", () => {
+  const choice = {
+    title: "",
+    detail: "",
+    row: { kind: "choice", id: "core-art", title: "", detail: "", options: [], selected: "v2", tiles: false },
+    press: { "core-art:v2": vi.fn() },
+  } as unknown as SettingsItem;
+  const offered = (installed: string[]) => {
+    const { store, calls } = fakeStore({ installed });
+    (store as { packs: unknown }).packs = [...PACKS, pack("card-art-v2", "assets/card-art/bundles/cards-v2", 63e6)];
+    const items = new Map([["core-art", choice]]);
+    offerV2Art(items as never, store);
+    return { item: items.get("core-art")!, calls };
+  };
+
+  it("is offered with its size and starts from its button, and the style's own cells still work", () => {
+    const { item, calls } = offered(["card-art-core"]);
+    expect(item.row.kind === "choice" && item.row.offer?.download?.label).toBe("Download 63 MB");
+    expect(Object.keys(item.press)).toEqual(["core-art:v2", "core-art:download", "core-art:download-wifi"]);
+    item.press["core-art:download"]!();
+    expect(calls.start).toEqual([["en", new Set(["v2Art"]), { wifiOnly: true, asked: true }]]);
+  });
+
+  it("is not there once they are in", () => {
+    expect(offered(["card-art-core", "card-art-v2"]).item).toBe(choice);
   });
 });

@@ -41,7 +41,7 @@ import { IdbDeckStorage } from "./engine/idb-deck-storage.js";
 import { SessionStore } from "./store/session-store.js";
 import { defaultSettings, type Settings } from "./settings.js";
 import { colorSchemeOf, setColorScheme } from "./view/color-scheme.js";
-import { setArtLanguage, setCoreArtStyle, setShownBalancedScans, setShownHouseRules } from "./art/art-source.js";
+import { setArtLanguage, setCardArtStyle, setShownBalancedScans, setShownHouseRules } from "./art/art-source.js";
 import type { CardLanguage } from "./art/card-language.js";
 import { bringInCardText } from "./view/card-text.js";
 import { setCardCorners } from "./art/card-corners.js";
@@ -189,7 +189,7 @@ export function appSession(): AppSession {
     );
     setArtLanguage(settingsStore.current.cardLanguage);
     holdLayoutOptions(settingsStore.current.layoutOptions);
-    setCoreArtStyle(settingsStore.current.coreArt);
+    setCardArtStyle(settingsStore.current.coreArt);
     setCardCorners(settingsStore.current.cardCorners);
     // The card language's text (issue #391) loads in the background; until it is in, sheets read in English, then redraw.
     bringInCardText(settingsStore.current.cardLanguage);
@@ -202,7 +202,7 @@ export function appSession(): AppSession {
       setPowerSavingIgnored(!now.powerSavingAdjust);
       setArtLanguage(now.cardLanguage);
       holdLayoutOptions(now.layoutOptions);
-      setCoreArtStyle(now.coreArt);
+      setCardArtStyle(now.coreArt);
       setCardCorners(now.cardCorners);
       bringInCardText(now.cardLanguage);
       setColorScheme(colorSchemeOf(now.darkMode));

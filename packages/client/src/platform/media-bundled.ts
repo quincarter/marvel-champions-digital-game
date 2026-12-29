@@ -23,9 +23,9 @@ export function artBundled(): boolean {
   return typeof __ART_BUNDLED__ === "boolean" && __ART_BUNDLED__;
 }
 
-/** True when the installer already carries this part: its music, its art, and the cards of a language it carries. */
+/** True when the installer already carries this part: its music, its art, and the cards of a language it carries (in both styles). */
 export function partBundled(
-  part: "cards" | "keepEnglish" | "art" | "music" | "otherCards",
+  part: "cards" | "keepEnglish" | "v2Art" | "art" | "music" | "otherCards",
   language: CardLanguage,
 ): boolean {
   if (part === "music") return musicBundled();

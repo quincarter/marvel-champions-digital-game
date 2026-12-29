@@ -5,7 +5,14 @@
  */
 import { CARD_LANGUAGES, type CardLanguage } from "../art/card-language.js";
 import type { MediaPackRequest, MediaState } from "../platform/native-media.js";
-import { coveredFills, packLabel, partSizes, type DownloadSummary, type MediaPart } from "./media-download-model.js";
+import {
+  coveredFills,
+  MEDIA_PARTS,
+  packLabel,
+  partSizes,
+  type DownloadSummary,
+  type MediaPart,
+} from "./media-download-model.js";
 
 /** Where the all-media files are published (`.github/workflows/all-media.yml`), for the player to download by hand. */
 export const ALL_MEDIA_PAGE = "https://github.com/quincarter/marvel-champions-content/releases/tag/all-media";
@@ -29,8 +36,8 @@ export interface MediaSettingsPart {
 }
 
 /**
- * The parts for a player in `lang`, in order: the cards of `lang`, the English cards beside another language, the art,
- * the music.
+ * The parts for a player in `lang`, in order: the cards of `lang`, the English cards beside another language, the
+ * version 2 style pictures, the art, the music.
  * `downloading` holds the pack names of the download under way (empty when none). `installed` is the packs at the current
  * version (what needs no download); `present` is the packs on disk at any version (what can be removed), `installed` when
  * not given.
@@ -46,7 +53,7 @@ export function mediaSettingsParts(
   // An English fill-in the installed English set already carries is not part of anything to show or download.
   const covered = coveredFills(packs, lang, installed);
   const out: MediaSettingsPart[] = [];
-  for (const part of ["cards", "keepEnglish", "art", "music"] as const) {
+  for (const part of MEDIA_PARTS) {
     const group = sizes[part].packs.filter((p) => !covered.has(p.name));
     if (group.length === 0) continue;
     const installedPacks = group.filter((p) => present.has(p.name)).map((p) => p.name);
@@ -65,11 +72,12 @@ export function mediaSettingsParts(
     });
   }
   // The cards of another language that are installed and not already listed (English beside Spanish is the "keep English"
-  // part): a row to remove them, since the language in use no longer needs them.
+  // part), its version 2 style pictures with them: a row to remove them, since the language in use no longer needs them.
   const listed = new Set(out.flatMap((p) => p.packs));
   for (const other of CARD_LANGUAGES) {
     if (other === lang) continue;
-    const packsOf = partSizes(packs, other).cards.packs.filter((p) => !listed.has(p.name));
+    const { cards, v2Art } = partSizes(packs, other);
+    const packsOf = [...cards.packs, ...v2Art.packs].filter((p) => !listed.has(p.name));
     const installedPacks = packsOf.filter((p) => present.has(p.name)).map((p) => p.name);
     if (installedPacks.length === 0) continue;
     for (const name of installedPacks) listed.add(name);

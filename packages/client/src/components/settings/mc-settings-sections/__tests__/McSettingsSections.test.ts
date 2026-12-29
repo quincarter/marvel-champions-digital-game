@@ -75,6 +75,38 @@ describe("mc-settings-sections", () => {
     expect(heard).toHaveBeenCalledWith({ type: "press", key: "sound" });
   });
 
+  it("hangs a choice's download offer under its row, only when there is one", async () => {
+    const el = await mount();
+    const root = el.shadowRoot!;
+    expect(root.querySelector("mc-settings-offer")).toBeNull();
+    el.sections = [
+      {
+        id: "a",
+        title: "",
+        rows: [
+          {
+            kind: "choice",
+            id: "core-art",
+            title: "Card art style",
+            detail: "d",
+            selected: "v2",
+            tiles: false,
+            options: [{ value: "v2", label: "Version 2" }],
+            offer: { text: "t", notice: "", download: { label: "Download" }, wifi: null, progress: null },
+          },
+        ],
+      },
+    ];
+    await el.updateComplete;
+    const offer = root.querySelector("mc-settings-offer")!;
+    expect(offer.previousElementSibling).toBe(el.rowElement("core-art"));
+    await offer.updateComplete;
+    const heard = vi.fn();
+    el.addEventListener("mc-settings", (event) => heard((event as CustomEvent).detail));
+    offer.shadowRoot!.querySelector<HTMLElement>("[data-stop='row:core-art:download']")!.click();
+    expect(heard).toHaveBeenCalledExactlyOnceWith({ type: "press", key: "core-art:download" });
+  });
+
   it("draws a layouts row with the picker and says which layout was pressed", async () => {
     const el = await mount();
     el.sections = [

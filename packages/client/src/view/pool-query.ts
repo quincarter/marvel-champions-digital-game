@@ -24,7 +24,7 @@
 import type { AnyCard } from "@mc/content";
 import type { CardLanguage } from "../art/card-language.js";
 import type { PackInfo } from "./deck-builder-model.js";
-import { coreV2WordingsOf } from "./core-v2-wording.js";
+import { v2WordingsOf } from "./v2-wording.js";
 import { spanishPackNameOf, spanishWordsOf, type SpanishWords } from "./spanish-search.js";
 
 export type QueryOp = ":" | "!" | ">" | "<" | ">=" | "<=";
@@ -226,7 +226,7 @@ function wordsOf(card: AnyCard, field: QueryField, packs: readonly PackInfo[]): 
       return "keywords" in card ? card.keywords.map((k) => (k.name === "teamUp" ? "team up" : k.name)) : [];
     case "text": {
       const text = "text" in card ? (card.text as { readonly current?: string } | string | undefined) : undefined;
-      return [typeof text === "string" ? text : (text?.current ?? ""), ...coreV2WordingsOf(card, "en")];
+      return [typeof text === "string" ? text : (text?.current ?? ""), ...v2WordingsOf(card, "en")];
     }
     case "flavor":
       return "flavor" in card && typeof card.flavor === "string" ? [card.flavor] : [];

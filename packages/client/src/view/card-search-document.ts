@@ -6,7 +6,7 @@
  * its rules text too.
  */
 import type { AnyCard } from "@mc/content";
-import { coreV2WordingsOf } from "./core-v2-wording.js";
+import { v2WordingsOf } from "./v2-wording.js";
 import type { SearchDocument } from "./deck-search.js";
 import { spanishPackNameOf, type SpanishWords } from "./spanish-search.js";
 
@@ -43,6 +43,6 @@ export function cardSearchDocumentOf(
       ...(spanishPack ? [spanishPack] : []),
       ...(spanish ? [...spanish.traits, ...spanish.type, ...spanish.aspect] : []),
     ],
-    notes: [...(rules ? [rules] : []), ...coreV2WordingsOf(card, "en").map(plainText), ...(spanish?.text ?? [])],
+    notes: [...(rules ? [rules] : []), ...v2WordingsOf(card, "en").map(plainText), ...(spanish?.text ?? [])],
   };
 }

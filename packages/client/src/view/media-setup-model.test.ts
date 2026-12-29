@@ -363,3 +363,27 @@ describe("endStaleMediaRestart", () => {
     expect(readMediaSetup(s)).toMatchObject({ finished: true });
   });
 });
+
+describe("the version 2 style pictures", () => {
+  const file = (name: string, dir: string) => ({ name, dir, size: 1, url: "", sha256: name });
+  const packs = [
+    file("card-art-core", "assets/card-art/bundles/cards"),
+    file("card-art-v2", "assets/card-art/bundles/cards-v2"),
+    file("card-art-es", "assets/card-art-locales/es/bundles/cards"),
+    file("card-art-es-v2", "assets/card-art-locales/es/bundles/cards-v2"),
+  ];
+  const plan = (lang: "en" | "es", installed: string[], chosen: ("cards" | "v2Art")[], removed: "v2Art"[] = []) =>
+    catchUpPlan(packs, lang, new Set(installed), new Set(installed), chosen, removed).packs.map((p) => p.name);
+
+  it("are never on by themselves: not offered on the first launch, not in the catch-up", () => {
+    expect(offeredParts("en")).not.toContain("v2Art");
+    expect(defaultParts("es").has("v2Art")).toBe(false);
+    expect(plan("en", ["card-art-core"], ["cards"])).toEqual([]);
+  });
+
+  it("follow a player who chose them to another card language, until they remove them", () => {
+    const had = ["card-art-core", "card-art-v2"];
+    expect(plan("es", had, ["cards", "v2Art"])).toEqual(["card-art-es", "card-art-es-v2"]);
+    expect(plan("es", had, ["cards"], ["v2Art"])).toEqual(["card-art-es"]);
+  });
+});

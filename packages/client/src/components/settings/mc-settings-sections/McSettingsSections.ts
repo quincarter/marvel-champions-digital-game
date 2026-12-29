@@ -4,6 +4,7 @@ import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../mc-settings-layouts/mc-settings-layouts.js";
 import "../mc-settings-media/mc-settings-media.js";
+import "../mc-settings-offer/mc-settings-offer.js";
 import "../mc-settings-resolution/mc-settings-resolution.js";
 import { switchRow } from "../../../dom/switch-row.js";
 import type { McSettingsResolution } from "../mc-settings-resolution/McSettingsResolution.js";
@@ -18,8 +19,8 @@ const press = (key: string): SettingsEventDetail => ({ type: "press", key });
  * A tab's rows, section by section, from the generic row elements: a heading (`mc-section-heading`) when the tab has more
  * than one section, then each row: a switch or door is `mc-switch-row` (stop `row:<id>`), a choice is `mc-segments` with a
  * heading and a detail (cells `row:<id>:<value>`; tiles carry a second line each), the Resolution row is
- * `mc-settings-resolution`, the table layout is `mc-settings-layouts` (tiles `row:<id>:<layoutId>`). The page scrolls
- * them natively. An unavailable switch is dimmed in place and its detail says why.
+ * `mc-settings-resolution`, a choice with a download to offer has `mc-settings-offer` under it, the table layout is
+ * `mc-settings-layouts` (tiles `row:<id>:<layoutId>`). The page scrolls them natively. An unavailable switch is dimmed in place and its detail says why.
  *
  * @element mc-settings-sections
  * @prop sections - `SettingsSectionInput[]`.
@@ -72,14 +73,19 @@ export class McSettingsSections extends LitElement {
         selected: option.value === row.selected,
         action: press(`${row.id}:${option.value}`),
       }));
-      return html`<mc-segments
+      const segments = html`<mc-segments
         page
         data-row=${row.id}
+        ?data-offer=${row.offer !== undefined}
         look=${row.tiles ? "tile" : "cell"}
         .heading=${row.title}
         .detail=${row.detail}
         .options=${options}
       ></mc-segments>`;
+      const offer = row.offer
+        ? html`<mc-settings-offer .rowId=${row.id} .offer=${row.offer}></mc-settings-offer>`
+        : nothing;
+      return html`${segments}${offer}`;
     }
     if (row.kind === "layouts") {
       return html`<mc-settings-layouts data-row=${row.id} .input=${row}></mc-settings-layouts>`;

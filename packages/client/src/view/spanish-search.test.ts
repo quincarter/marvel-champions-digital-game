@@ -7,7 +7,7 @@ import { cardNamesReady, loadCardNames } from "./card-names.js";
 import { cardTextReady, resetCardTextForTest } from "./card-text.js";
 import type { PackInfo } from "./deck-builder-model.js";
 import { prepareDocuments, rankDocuments } from "./deck-search.js";
-import { setCoreArtStyle } from "../art/art-source.js";
+import { setCardArtStyle } from "../art/art-source.js";
 import { cardInspectModel, writtenRulesOf } from "./inspect-model.js";
 import { flavorOf, textOf } from "./localized-face.js";
 import { poolSearchDocuments } from "./pool-documents.js";
@@ -124,7 +124,10 @@ describe("searching with the card language in Spanish (issue #1655)", () => {
     expect(spanishFaceOf(card, face!, { text: { printed, current }, flavor }).text).toBeNull();
     expect(spanishFaceOf(card, face!, { text: { printed: current, current }, flavor }).text).toBeNull();
     // Marked for Death has errata: MarvelCDB's Spanish translates the printing, so Inspect and search keep English.
-    expect(spanishWordsOf(cardOf("04028")).text).toEqual([]);
+    // Its version 2 style scan has Spanish of its own, which is all the search reads.
+    const marked = cardOf("04028");
+    expect(searchFacesOf(marked).map((side) => spanishFaceOf(marked, side).text)).toEqual([null]);
+    expect(spanishWordsOf(marked).text).toHaveLength(1);
   });
 
   test("every face's Spanish is the text Inspect shows for it", () => {
@@ -159,7 +162,7 @@ describe("searching with the card language in Spanish (issue #1655)", () => {
 
   test.each(["en", "es"] as const)("the wording a V2-style scan shows in %s is searched too", (lang) => {
     if (lang === "es") useSpanish();
-    setCoreArtStyle("v2");
+    setCardArtStyle("v2");
     try {
       // The English search reads the data's own icon tokens ("[energy]"), so the longest run of words between icons is
       // typed, never the icon's shown word. A quote cannot be typed inside a term either.
@@ -187,7 +190,7 @@ describe("searching with the card language in Spanish (issue #1655)", () => {
       expect(missed).toEqual([]);
       expect(found(lang === "es" ? 'x:"cuando se juegue esta carta"' : 'x:"when played"', lang)).toContain("01007");
     } finally {
-      setCoreArtStyle("original");
+      setCardArtStyle("original");
       useEnglish();
     }
   });

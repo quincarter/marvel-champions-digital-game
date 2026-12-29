@@ -35,7 +35,8 @@ import {
 import { announceArtChange, announceLanguageChange } from "../language-change.js";
 import type { HouseRuleFace } from "./house-rule-art.js";
 import { BALANCED_SCANS, BALANCED_SCAN_STEMS } from "./balanced-scans.js";
-import { coreV2PathOf, type CoreArtStyle } from "./core-v2-scans.js";
+import { v2PathOf, type CardArtStyle } from "./v2-scans.js";
+import { partBundled } from "../platform/media-bundled.js";
 
 /** The URL prefix every scan is served under. `vite-card-art.ts` imports this, so the two cannot drift. */
 export const CARD_ART_ROUTE = "/card-art/";
@@ -226,15 +227,18 @@ export function setShownBalancedScans(scans: ReadonlySet<string>): void {
 }
 
 /**
- * Which Core Set scans card faces show (`Settings.coreArt`, `art/core-v2-scans.ts`, issue #1539): the original scans
- * until the session applies the setting.
+ * Which scans card faces show (`Settings.coreArt`, `art/v2-scans.ts`, issue #1539): the official ones until the
+ * session applies the setting.
  */
-let coreArtStyle: CoreArtStyle = "original";
+let cardArtStyle: CardArtStyle = "original";
 
-/** Switches the Core Set's faces to `style` and has every screen showing art draw them again. */
-export function setCoreArtStyle(style: CoreArtStyle): void {
-  if (style === coreArtStyle) return;
-  coreArtStyle = style;
+/** The style card faces are drawn in now. */
+export const cardArtStyleNow = (): CardArtStyle => cardArtStyle;
+
+/** Switches card faces to `style` and has every screen showing art draw them again. */
+export function setCardArtStyle(style: CardArtStyle): void {
+  if (style === cardArtStyle) return;
+  cardArtStyle = style;
   announceArtChange();
 }
 
@@ -348,7 +352,7 @@ function stagePictureCodes(card: AnyCard, face: CardFace): readonly string[] {
 
 /**
  * The picture chosen for this scan: a Balanced scan or a house rule's rebuilt face while a game shows one, else a promo
- * the player picked, else the scan in the Core Set style they picked (`coreOrFace`). A promo is the same picture in
+ * the player picked, else the scan in the art style they picked (`styledFace`). A promo is the same picture in
  * every card language.
  */
 function promoOrFace(refPath: string): ArtSource {
@@ -372,13 +376,25 @@ function promoOrFace(refPath: string): ArtSource {
     if (rebuilt) return rebuilt;
   }
   const promo = shownPromos.get(scan);
-  return promo !== undefined ? source(promo) : coreOrFace(refPath);
+  return promo !== undefined ? source(promo) : styledFace(refPath);
 }
 
-/** The scan, or its V2-style version when it is a Core Set scan and the player picked that style. */
-function coreOrFace(refPath: string): ArtSource {
-  const v2 = coreArtStyle === "v2" ? coreV2PathOf(refPath) : null;
-  return faceSource(v2 ?? refPath);
+/** The scan, or its V2-style version when it has one here and the player picked that style. */
+function styledFace(refPath: string): ArtSource {
+  const v2 = cardArtStyle === "v2" ? v2PathOf(refPath) : null;
+  return faceSource(v2 !== null && v2ScanHere(v2) ? v2 : refPath);
+}
+
+/**
+ * Whether the V2 scan can be drawn in the language faces are drawn in. The web and a build that carries its cards have
+ * them all; the installed app has them once the player downloaded them, and shows the official scan until then.
+ */
+function v2ScanHere(v2: string): boolean {
+  return (
+    nativeCardArt === null ||
+    nativeCardArt.files.get(artLanguage)?.has(v2) === true ||
+    partBundled("v2Art", artLanguage)
+  );
 }
 
 /**
@@ -672,9 +688,9 @@ export function allArtFor(card: AnyCard): readonly ArtSource[] {
       byKey.set(balanced.key, balanced);
     }
   }
-  // The V2-style versions of this card's Core Set scans, which the build carries so the Core Set art setting can show them.
+  // The V2-style versions of this card's scans, which the build carries so the Card art style setting can show them.
   for (const art of [...byKey.values()]) {
-    const v2 = coreV2PathOf(artPathOf(art));
+    const v2 = v2PathOf(artPathOf(art));
     if (v2 === null) continue;
     const versioned = faceSource(v2);
     byKey.set(versioned.key, versioned);

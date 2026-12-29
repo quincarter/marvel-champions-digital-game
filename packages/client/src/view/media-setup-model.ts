@@ -7,7 +7,15 @@ import { CARD_LANGUAGES, type CardLanguage } from "../art/card-language.js";
 import { mediaBundled, partBundled } from "../platform/media-bundled.js";
 import type { MediaPackRequest } from "../platform/native-media.js";
 import { olderDataAtBoot, PLAYER_KEYS } from "../platform/older-data-at-boot.js";
-import { coveredFills, packLabel, partOf, partSizes, planFor, type MediaPart } from "./media-download-model.js";
+import {
+  coveredFills,
+  MEDIA_PARTS as PARTS,
+  packLabel,
+  partOf,
+  partSizes,
+  planFor,
+  type MediaPart,
+} from "./media-download-model.js";
 
 /** The one record this flow keeps (`localStorage`; a device-only key, so a save-data export or sync leaves it behind). */
 export const MEDIA_SETUP_KEY = "mc-media-setup";
@@ -54,8 +62,6 @@ export interface MediaSetupBefore {
   readonly wifiOnly: boolean;
   readonly asked: readonly MediaPart[];
 }
-
-const PARTS: readonly MediaPart[] = ["cards", "keepEnglish", "art", "music"];
 
 /**
  * What every build with the first-launch flow has asked about. The first ones had no art part (#1612 added it), so a record

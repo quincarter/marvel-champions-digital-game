@@ -77,6 +77,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "title.mediaNew": "MÁS PARA DESCARGAR",
   "title.mediaNewArt": "Arte de héroes, escenarios y cómics",
   "title.mediaNewMusic": "La música del juego",
+  "title.mediaNewV2": "Arte de cartas versión 2",
   "title.mediaNewBoth": "Arte de héroes, escenarios y cómics, y la música",
   "title.mediaDownload": "Descargar",
   "title.mediaWaiting": "ESPERANDO AL WIFI",
@@ -4328,10 +4329,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.heroArt.title": "Arte de héroe",
   "settings.heroArt.detail":
     "La imagen de cada héroe al tomar asiento. El arte promocional aparece en los héroes cuya promo has ganado.",
-  "settings.coreArt.title": "Arte de la Caja básica",
+  "settings.coreArt.title": "Estilo del arte de las cartas",
   "settings.coreArt.detail":
-    "Cómo se ven las cartas de la Caja básica en todo el juego: la impresión original o el estilo versión 2 de bluefireF5ran, las mismas cartas con el marco de la nueva Caja básica.",
-  "settings.coreArt.original": "Original",
+    "Cómo se ven las cartas en todo el juego: como se publicaron oficialmente o en el estilo versión 2 de bluefireF5ran, las mismas cartas con el marco de la nueva Caja básica. La versión 2 cubre la Caja básica y los ciclos 1 y 2, hasta Bruja Escarlata. Las demás cartas siguen siendo las oficiales.",
+  "settings.coreArt.original": "Oficial",
   "settings.coreArt.v2": "Estilo versión 2",
   "settings.cardCorners.title": "Esquinas de las cartas",
   "settings.cardCorners.detail":
@@ -5924,7 +5925,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "inspect.facedown": "boca abajo",
   "inspect.noScan": "sin imagen",
   "inspect.printedText": "texto impreso (sustituido por errata)",
-  "inspect.originalText": "texto de la Caja básica que usa el juego",
+  "inspect.originalText": "texto oficial que usa el juego",
   // A scenario's out-of-play area, The Collection (issue #1655).
   "area.theCollection": "La Colección",
   "pile.facedown": "Carta boca abajo",
@@ -7623,6 +7624,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.parts.cards.es.sub": "Con las cartas en inglés que aún no tienen versión en español",
   "media.parts.keepEnglish.name": "Guardar también las cartas en inglés",
   "media.parts.keepEnglish.sub": "Para cambiar de idioma sin volver a descargar",
+  "media.parts.v2Art.name": "Arte de cartas versión 2",
+  "media.parts.v2Art.sub": "Para Estilo del arte de las cartas, en Opciones, Cartas",
   "media.parts.art.name": "Arte",
   "media.parts.art.sub": "Arte de héroes, escenarios y cómics",
   "media.parts.music.name": "Música",
@@ -7663,8 +7666,13 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.settings.otherSub": "No es el idioma de tus cartas: quítalas para liberar el espacio.",
   "media.strip.label": "Progreso de la descarga",
   "media.strip.cards": "Descargando cartas",
+  "media.strip.v2Art": "Descargando arte de cartas versión 2",
   "media.strip.art": "Descargando arte",
   "media.strip.music": "Descargando música",
+  "v2Art.download.text":
+    "Las imágenes de la versión 2 aún no están descargadas. Hasta entonces, las cartas se ven como las oficiales.",
+  "v2Art.download.downloading": "Descargando arte de cartas versión 2 · {percent}",
+  "v2Art.download.queued": "El arte de cartas versión 2 se descarga cuando estén las cartas.",
   "music.download.text": "La música aún no está descargada.",
   "music.download.downloading": "Descargando la música · {percent}",
   "music.download.queued": "La música se descarga cuando terminen las cartas.",
