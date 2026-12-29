@@ -66,6 +66,7 @@ export const SCENE_LOADERS: Readonly<Record<string, () => Promise<SceneClass>>> 
   [SCENES.inspect]: () => import("./inspect.js").then((m) => m.InspectOverlay),
   [SCENES.villainPhase]: () => import("./villain-phase.js").then((m) => m.VillainPhaseOverlay),
   [SCENES.gameOver]: () => import("./game-over.js").then((m) => m.GameOverScene),
+  [SCENES.campaignLost]: () => import("./campaign-lost.js").then((m) => m.CampaignLostOverlay),
   [SCENES.pause]: () => import("./pause.js").then((m) => m.PauseOverlay),
   [SCENES.rules]: () => import("./rules.js").then((m) => m.RulesOverlay),
   [SCENES.missionGuide]: () => import("./mission-guide.js").then((m) => m.MissionGuideOverlay),

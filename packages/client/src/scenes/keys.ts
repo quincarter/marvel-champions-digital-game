@@ -125,6 +125,8 @@ export const SCENES = {
   settings: "SettingsOverlay",
   tableView: "TableViewOverlay",
   tableChoice: "TableChoiceOverlay",
+  /** A campaign issue lost on a new table: the table tears open in place of Game over (`scenes/campaign-lost.ts`). */
+  campaignLost: "CampaignLostOverlay",
   /** Settings ▸ Unlocks (`scenes/unlocks.ts`): unlock everything, or one hero at a time. Launched over Settings. */
   unlocks: "UnlocksOverlay",
   /** Settings ▸ Controls (`scenes/controls.ts`): the controller drawn for the active family, and the keyboard's keys. */

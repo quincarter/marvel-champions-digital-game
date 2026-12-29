@@ -2236,7 +2236,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   // Wanted's: `stop=<fresh|afterIssue1|...|afterIssue4>`; `&campaign=sm`, `trors`, `aoa` and `aos` take the same stops.
   // `&campaign=mojo` and `&campaign=shadowland` stop at `<fresh|afterIssue1|afterIssue2>`, `&campaign=fne` takes
   // `&node=<scenario>&villain=<encounter set>`, and `&campaign=mut_gen` and `&campaign=next_evol` take `&wins=<0-4>`.
-  // `&view=briefing` stops on that issue's Briefing. Dev builds only.
+  // `&view=briefing` stops on that issue's Briefing, `&view=setup` on the table being set. Dev builds only.
   if (screen === "campaign-battle" && __MC_TEST_HOOKS__) {
     const fixtures = await import("../campaign/dev-fixtures.js");
     const pick = <const T extends string>(stops: readonly [T, ...T[]]): T =>
@@ -2267,7 +2267,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     const record = await (seeds[params.get("campaign") ?? "mts"] ?? seeds["mts"]!)();
     if (params.get("view") === "briefing") return { key: SCENES.campaignBriefing, data: { runId: record.id } };
     await appSession().store.start(service.launchConfig(record));
-    return { key: SCENES.board, data: {} };
+    return { key: params.get("view") === "setup" ? SCENES.setupDeal : SCENES.board, data: {} };
   }
 
   // `?screen=campaign-gmw-balanced-ronan`: a Balanced Galaxy's Most Wanted run at Ronan's Briefing, on its free Milano
