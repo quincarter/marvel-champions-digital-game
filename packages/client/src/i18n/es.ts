@@ -4221,7 +4221,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Con ratón, deja el puntero sobre una carta de la mesa para verla más grande junto al puntero, con su estado. Con No, desaparece la vista ampliada.",
   "settings.cardSize.title": "Tamaño de carta",
   "settings.cardSize.detail":
-    "Ajustar adapta cada carta a la pantalla en la que está. Mismo tamaño dibuja las cartas del tamaño de un escritorio en todos los dispositivos. Grande y Extra grande las dibujan aún más grandes. Las cartas más grandes se desplazan (la mesa, la fase de villano, los mazos y las listas de cartas).",
+    "Ajustar adapta cada carta a la pantalla en la que está. Mismo tamaño dibuja las cartas del tamaño de un escritorio en todos los dispositivos. Grande y Extra grande las dibujan aún más grandes. Con las cartas más grandes se desplazan la fase de villano, los mazos y las listas de cartas. En la mesa, algunos diseños y pantallas agrandan todas las cartas y se desplazan; otros mantienen toda la mesa a la vista y solo agrandan tu mano.",
   "settings.cardSize.standard": "Ajustar",
   "settings.cardSize.same": "Mismo tamaño",
   "settings.cardSize.xlarge": "Extra grande",

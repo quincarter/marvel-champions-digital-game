@@ -110,8 +110,10 @@ function widerHero(placed: PlacedZones, input: PlaceInput): PlacedZones {
 }
 
 /**
- * `place`, with every zone but the hero's (`widerHero`) as wide as it is at the Standard card size: a larger one makes the rows taller and the table
- * scroll. The villain, the hero and the piles would otherwise widen with their cards, and leave the rows beside them less.
+ * `place`, with every zone but the hero's (`widerHero`) as wide as it is at the Standard card size: a larger one makes
+ * the rows of a tablet held sideways taller, so its table scrolls (a desktop's keeps its height, and only the hand's
+ * cards grow).
+ * The villain, the hero and the piles would otherwise widen with their cards, and leave the rows beside them less.
  */
 const standardWidths =
   (place: (input: PlaceInput) => PlacedZones) =>
