@@ -5,6 +5,7 @@ import type { SettingsItem } from "./settings-items.js";
 import { MEDIA_SETUP_KEY, readMediaSetup } from "../../view/media-setup-model.js";
 import { mediaRow, offerV2Art, refetchCardsAfterRemoval } from "./settings-media-rows.js";
 import { t } from "../../i18n/translate.js";
+import { setCardArtStyle } from "../../art/art-source.js";
 
 const pack = (name: string, dir: string, size = 100e6) => ({ name, dir, size, url: "", sha256: "aa" });
 const PACKS = [pack("card-art-core", "assets/card-art/bundles/cards"), pack("music-title", "music/title")];
@@ -457,6 +458,21 @@ describe("the version 2 pictures' download under Card art style", () => {
     expect(Object.keys(item.press)).toEqual(["core-art:v2", "core-art:download", "core-art:download-wifi"]);
     item.press["core-art:download"]!();
     expect(calls.start).toEqual([["en", new Set(["v2Art"]), { wifiOnly: true, asked: true }]]);
+  });
+
+  it("has a row under Downloaded media with its style on, or while the pictures are here, and not otherwise", () => {
+    const listed = (installed: string[]) => {
+      const { store } = fakeStore({ installed: ["card-art-core", "music-title", ...installed] });
+      (store as { packs: unknown }).packs = [...PACKS, pack("card-art-v2", "assets/card-art/bundles/cards-v2", 63e6)];
+      const items = new Map();
+      mediaRow({ redraw: vi.fn(), doors: NO_DOOR } as never, items, store);
+      return JSON.stringify([...items.values()]).includes(t("media.parts.v2Art.name"));
+    };
+    expect(listed([])).toBe(false);
+    expect(listed(["card-art-v2"])).toBe(true);
+    setCardArtStyle("v2");
+    expect(listed([])).toBe(true);
+    setCardArtStyle("original");
   });
 
   it("is not there once they are in", () => {

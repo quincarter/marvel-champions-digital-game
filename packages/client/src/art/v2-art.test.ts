@@ -2,7 +2,7 @@
  * The Card art style setting (issue #1539): which scan a face draws with each style, what still wins over it,
  * and what the build carries. Against real pool content, so a change to how the ingest stores refs shows up here.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CARDS_BY_ID } from "../content/pool.js";
 import { onArtChange } from "../language-change.js";
 import {
@@ -10,10 +10,12 @@ import {
   artFor,
   artPathOf,
   promoArtOf,
+  setArtLanguage,
   setCardArtStyle,
   setNativeCardArt,
   setShownPromos,
 } from "./art-source.js";
+import { setInstalledCardLanguages } from "./card-language.js";
 import { v2PathOf } from "./v2-scans.js";
 
 const POOL_CARDS = [...CARDS_BY_ID.values()];
@@ -26,6 +28,9 @@ const card = (id: string) => {
 afterEach(() => {
   setCardArtStyle("original");
   setNativeCardArt(null);
+  setArtLanguage("en");
+  vi.unstubAllGlobals();
+  setInstalledCardLanguages([]);
   setShownPromos(new Map());
 });
 
@@ -95,6 +100,37 @@ describe("Card art style", () => {
       files: files("bundles/cards/01001a.png", "bundles/cards-v2/01001a.png"),
     });
     expect(hero()).toBe("http://media/assets/card-art/bundles/cards-v2/01001a.png");
+  });
+
+  it("goes by the V2 pictures of the language faces are drawn in, not another one's", () => {
+    const official = "bundles/cards/01001a.png";
+    const v2 = "bundles/cards-v2/01001a.png";
+    const hero = () => artFor(card("01001a"), { kind: "hero" })?.url;
+    setCardArtStyle("v2");
+    setInstalledCardLanguages(["es"]);
+    setArtLanguage("es");
+    setNativeCardArt({
+      base: "http://media/",
+      files: new Map([
+        ["en", new Set([official, v2])],
+        ["es", new Set([official])],
+      ]),
+    });
+    expect(hero()).toBe(`http://media/assets/card-art-locales/es/${official}`);
+    // The build carries its own cards, both styles, and another language is a download.
+    vi.stubGlobal("__MEDIA_BUNDLED__", true);
+    setArtLanguage("en");
+    setNativeCardArt({ base: "http://media/", files: new Map([["es", new Set([official])]]) });
+    expect(hero()).toContain(v2);
+    setArtLanguage("es");
+    expect(hero()).toBe(`http://media/assets/card-art-locales/es/${official}`);
+  });
+
+  it("draws and lists official scans only in an installed app with no pictures downloaded yet", () => {
+    vi.stubGlobal("__MEDIA_BUNDLED__", false);
+    setCardArtStyle("v2");
+    expect(artFor(card("01001a"), { kind: "hero" })?.url).toContain("bundles/cards/01001a.png");
+    expect(allArtFor(card("01001a")).filter((art) => art.url.includes("cards-v2"))).toEqual([]);
   });
 
   it("draws each side of Kang's three alternate stages from its own V2 scan", () => {

@@ -20,7 +20,8 @@ const press = (key: string): SettingsEventDetail => ({ type: "press", key });
  * than one section, then each row: a switch or door is `mc-switch-row` (stop `row:<id>`), a choice is `mc-segments` with a
  * heading and a detail (cells `row:<id>:<value>`; tiles carry a second line each), the Resolution row is
  * `mc-settings-resolution`, a choice with a download to offer has `mc-settings-offer` under it, the table layout is
- * `mc-settings-layouts` (tiles `row:<id>:<layoutId>`). The page scrolls them natively. An unavailable switch is dimmed in place and its detail says why.
+ * `mc-settings-layouts` (tiles `row:<id>:<layoutId>`). The page scrolls them natively. An unavailable switch is dimmed in
+ * place and its detail says why.
  *
  * @element mc-settings-sections
  * @prop sections - `SettingsSectionInput[]`.

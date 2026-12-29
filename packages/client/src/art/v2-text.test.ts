@@ -85,6 +85,15 @@ describe("Inspect with the Card art style setting", () => {
     expect(face(sheet).printed).toEqual({ label: t("inspect.originalText"), text: sheet.rulesText });
   });
 
+  it("does not print the same words twice for a V2 scan that reads as the game plays it", () => {
+    setCardArtStyle("v2");
+    // Generation Why?
+    const sheet = cardInspectModel(card("05026"), { kind: "front" });
+    expect(sheet.scanText).toBeDefined();
+    expect(face(sheet).rulesText).toBe(sheet.scanText);
+    expect(face(sheet).printed).toBeNull();
+  });
+
   it("keeps the errata label for a face whose V2 wording did not change", () => {
     setCardArtStyle("v2");
     const sheet = cardInspectModel(card("01006"), { kind: "front" });

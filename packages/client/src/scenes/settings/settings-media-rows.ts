@@ -4,7 +4,7 @@
  * only here; the store does the work (`shared/stores/media-download.store.ts`), and the page redraws as its signals change
  * (`settings-watch.ts`).
  */
-import { artLanguageNow } from "../../art/art-source.js";
+import { artLanguageNow, cardArtStyleNow } from "../../art/art-source.js";
 import type { CardLanguage } from "../../art/card-language.js";
 import type {
   SettingsMediaAction,
@@ -109,13 +109,12 @@ export function mediaRow(
   const summary = store.summary.get();
   const planned = running ? new Set(store.plan.get().map((p) => p.name)) : new Set<string>();
   // What the build carries is not listed: its cards (and every other language's, which it does not offer), art and music.
-  const parts = mediaSettingsParts(
-    store.packs,
-    lang,
-    store.installedNames.get(),
-    planned,
-    store.presentNames.get(),
-  ).filter((part) => (part.part === "music" ? !musicBundled() : part.part === "art" ? !artBundled() : !mediaBundled()));
+  const parts = mediaSettingsParts(store.packs, lang, store.installedNames.get(), planned, store.presentNames.get())
+    .filter((part) => (part.part === "music" ? !musicBundled() : part.part === "art" ? !artBundled() : !mediaBundled()))
+    // The version 2 style pictures are offered with their style; with the official style only what is here is listed.
+    .filter(
+      (part) => part.part !== "v2Art" || part.state !== "missing" || part.downloading || cardArtStyleNow() === "v2",
+    );
 
   // On mobile data (Android) a download asks first, as the parts screen does: Download now, or wait for Wi-Fi.
   const metered = state?.metered === true;

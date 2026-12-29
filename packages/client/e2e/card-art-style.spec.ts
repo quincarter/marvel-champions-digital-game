@@ -42,6 +42,15 @@ test("a saved Version 2 style draws the Core Set cards from the V2 scans", async
   await drawn;
 });
 
+test("Version 2 style covers the wave 1 and 2 boxes too", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mc-settings", JSON.stringify({ version: 1, coreArt: "v2" })));
+  const drawn = [/04\d{3}[a-z]?/, /10\d{3}[a-z]?/].map((code) =>
+    page.waitForRequest(new RegExp(`/bundles/cards-v2/${code.source}\\.png`), { timeout: 60000 }),
+  );
+  await openApp(page, "screen=board&scenario=crossbones&deck=hawkeye-leadership&seed=5", { landing: "Board" });
+  await Promise.all(drawn);
+});
+
 test("picking Version 2 style in Settings saves it and the table behind redraws in it", async ({ page }, info) => {
   const errors = trackPageErrors(page);
   await openApp(page, "screen=settings", { landing: "SettingsOverlay" });

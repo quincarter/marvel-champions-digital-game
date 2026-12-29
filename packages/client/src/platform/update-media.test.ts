@@ -18,7 +18,7 @@ vi.mock("@tauri-apps/api/event", () => ({
   },
 }));
 vi.mock("../shared/stores/media-download.store.js", () => ({
-  PART_GROUPS: ["card-art", "card-art-es", "art", "music"],
+  PART_GROUPS: ["card-art", "card-art-es", "card-art-v2", "card-art-es-v2", "art", "music"],
   mediaDownload: () => ({
     available: true,
     refresh: async () => {},

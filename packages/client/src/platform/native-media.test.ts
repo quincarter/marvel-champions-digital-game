@@ -28,6 +28,8 @@ import {
   setInstalledCardLanguages,
 } from "../art/card-language.js";
 import { CARDS_BY_ID } from "../content/pool.js";
+import { PART_GROUPS } from "../shared/stores/media-download.store.js";
+import { partOf } from "../view/media-download-model.js";
 import { MUSIC_CATALOG, mergeMusicFiles } from "../audio/music-catalog.js";
 
 const MANIFEST: MediaManifest = {
@@ -102,6 +104,19 @@ describe("media packs to install", () => {
     const names = mediaPacksFor(["art"]).map((p) => p.name);
     expect(names).toContain("art-heroes");
     expect(names).not.toContain("art-title");
+  });
+
+  it("offers the version 2 pictures, from groups of their own, as their own part in the player's language", () => {
+    const v2 = (group: string, dir: string) => ({ ...MANIFEST.bundles[0]!, name: group, group, dir });
+    const bundles = [
+      v2("card-art-v2", "assets/card-art/bundles/cards-v2"),
+      v2("card-art-es-v2", "assets/card-art-locales/es/bundles/cards-v2"),
+    ];
+    const offered = mediaPacksFor(PART_GROUPS, { ...MANIFEST, bundles });
+    expect(offered.map((p) => [p.name, partOf(p, "en")])).toEqual([
+      ["card-art-v2", "v2Art"],
+      ["card-art-es-v2", null],
+    ]);
   });
 
   it("names each language's card picture group", () => {

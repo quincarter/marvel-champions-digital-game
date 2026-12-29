@@ -36,7 +36,7 @@ import { announceArtChange, announceLanguageChange } from "../language-change.js
 import type { HouseRuleFace } from "./house-rule-art.js";
 import { BALANCED_SCANS, BALANCED_SCAN_STEMS } from "./balanced-scans.js";
 import { v2PathOf, type CardArtStyle } from "./v2-scans.js";
-import { partBundled } from "../platform/media-bundled.js";
+import { cardsLeftOut, partBundled } from "../platform/media-bundled.js";
 
 /** The URL prefix every scan is served under. `vite-card-art.ts` imports this, so the two cannot drift. */
 export const CARD_ART_ROUTE = "/card-art/";
@@ -390,11 +390,8 @@ function styledFace(refPath: string): ArtSource {
  * them all; the installed app has them once the player downloaded them, and shows the official scan until then.
  */
 function v2ScanHere(v2: string): boolean {
-  return (
-    nativeCardArt === null ||
-    nativeCardArt.files.get(artLanguage)?.has(v2) === true ||
-    partBundled("v2Art", artLanguage)
-  );
+  if (nativeCardArt === null) return !cardsLeftOut();
+  return nativeCardArt.files.get(artLanguage)?.has(v2) === true || partBundled("v2Art", artLanguage);
 }
 
 /**
@@ -688,10 +685,11 @@ export function allArtFor(card: AnyCard): readonly ArtSource[] {
       byKey.set(balanced.key, balanced);
     }
   }
-  // The V2-style versions of this card's scans, which the build carries so the Card art style setting can show them.
+  // The V2-style versions of this card's scans, which the build carries so the Card art style setting can show them;
+  // the installed app lists only the downloaded ones.
   for (const art of [...byKey.values()]) {
     const v2 = v2PathOf(artPathOf(art));
-    if (v2 === null) continue;
+    if (v2 === null || !v2ScanHere(v2)) continue;
     const versioned = faceSource(v2);
     byKey.set(versioned.key, versioned);
   }

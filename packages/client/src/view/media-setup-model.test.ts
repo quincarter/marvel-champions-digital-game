@@ -381,6 +381,23 @@ describe("the version 2 style pictures", () => {
     expect(plan("en", ["card-art-core"], ["cards"])).toEqual([]);
   });
 
+  it("stay chosen through a rerun of the flow, which does not ask about them, unless they were removed", () => {
+    for (const end of [
+      markSetupFinished,
+      (parts: ReadonlySet<"cards">, to: ReturnType<typeof storage>) => markPlayNow(parts, false, to),
+    ]) {
+      const s = storage({ [MEDIA_SETUP_KEY]: JSON.stringify({ finished: true, parts: ["cards", "music", "v2Art"] }) });
+      restartMediaSetup(s);
+      end(new Set(["cards"]), s);
+      expect(new Set(readMediaSetup(s).parts)).toEqual(new Set(["cards", "v2Art"]));
+    }
+    const s = storage({ [MEDIA_SETUP_KEY]: JSON.stringify({ finished: true, parts: ["cards", "v2Art"] }) });
+    markPartChoice("v2Art", false, s);
+    restartMediaSetup(s);
+    markSetupFinished(new Set(["cards"]), s);
+    expect(readMediaSetup(s).parts).toEqual(["cards"]);
+  });
+
   it("follow a player who chose them to another card language, until they remove them", () => {
     const had = ["card-art-core", "card-art-v2"];
     expect(plan("es", had, ["cards", "v2Art"])).toEqual(["card-art-es", "card-art-es-v2"]);

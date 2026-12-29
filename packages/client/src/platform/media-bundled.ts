@@ -13,6 +13,11 @@ export function mediaBundled(): boolean {
   return typeof __MEDIA_BUNDLED__ === "boolean" && __MEDIA_BUNDLED__;
 }
 
+/** True when the build was made without its card pictures, for the app to download; false on the dev server and in tests. */
+export function cardsLeftOut(): boolean {
+  return typeof __MEDIA_BUNDLED__ === "boolean" && !__MEDIA_BUNDLED__;
+}
+
 /** True when the build carries its music tracks. */
 export function musicBundled(): boolean {
   return typeof __MUSIC_BUNDLED__ === "boolean" && __MUSIC_BUNDLED__;

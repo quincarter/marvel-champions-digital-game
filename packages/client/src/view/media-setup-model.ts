@@ -206,19 +206,30 @@ export function markWhySeen(storage: Storage | null = browserStorage()): void {
   }
 }
 
+/**
+ * What the flow's end records: the parts chosen in it, and the version 2 style pictures when the player had chosen
+ * them before a rerun, since the flow does not ask about them.
+ */
+function partsAfterFlow(parts: ReadonlySet<MediaPart>, record: MediaSetupRecord): Set<MediaPart> {
+  const earlier = [...record.parts, ...(record.before?.parts ?? [])];
+  return new Set([...parts, ...earlier.filter((p) => p === "v2Art" && !record.removed.includes(p))]);
+}
+
 /** Records that the flow was finished with these parts chosen: the cards came in. */
 export function markSetupFinished(parts: ReadonlySet<MediaPart>, storage: Storage | null = browserStorage()): void {
   if (!storage) return;
   try {
-    const { before, ...now } = readMediaSetup(storage);
+    const record = readMediaSetup(storage);
+    const { before, ...now } = record;
+    const kept = partsAfterFlow(parts, record);
     storage.setItem(
       MEDIA_SETUP_KEY,
       JSON.stringify({
         ...now,
         finished: true,
         playNow: false,
-        parts: [...parts],
-        removed: now.removed.filter((p) => !parts.has(p)),
+        parts: [...kept],
+        removed: now.removed.filter((p) => !kept.has(p)),
       }),
     );
     if (before) announceRestartEnd("finished");
@@ -440,15 +451,17 @@ export function markPlayNow(
 ): void {
   if (!storage) return;
   try {
-    const { before, ...now } = readMediaSetup(storage);
+    const record = readMediaSetup(storage);
+    const { before, ...now } = record;
+    const kept = partsAfterFlow(parts, record);
     storage.setItem(
       MEDIA_SETUP_KEY,
       JSON.stringify({
         ...now,
         playNow: true,
         wifiOnly,
-        parts: [...parts],
-        removed: now.removed.filter((p) => !parts.has(p)),
+        parts: [...kept],
+        removed: now.removed.filter((p) => !kept.has(p)),
       }),
     );
     if (before) announceRestartEnd("finished");
