@@ -821,7 +821,8 @@ function usableAbilitiesOf(
  * Only an ability's top-level effects are read: a "play the top card" nested in a branch is not found.
  *
  * `paid`: an ability that pays the top card's printed cost to resolve it counts too (Doctor Strange's Spell Mastery,
- * 09001a), as the tables of loose cards offer it on the card.
+ * 09001a), as the tables of loose cards offer it on the card. The Classic table does not, on purpose: it stays as it was,
+ * and has that ability on the identity alone.
  */
 export function deckTopPlaysOf(
   state: GameState,
