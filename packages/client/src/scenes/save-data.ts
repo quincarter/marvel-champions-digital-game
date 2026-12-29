@@ -21,6 +21,7 @@
  * `components/save-data/` (the seven action rows, the replace confirm, Send, Receive, the status line) under an
  * `mc-top-bar`. The scene keeps the press shield, the entrance and exit motion, the focus route, the steps and the I/O.
  */
+import { takesTouch } from "../platform/takes-touch.js";
 import Phaser from "phaser";
 import "@mc/ui";
 import type { TransferCode } from "@mc/sync-worker/protocol";
@@ -200,7 +201,7 @@ export class SaveDataOverlay extends Phaser.Scene {
       this.#clearTicker();
       this.#mounted = null;
     });
-    this.#focusCode = this.#step.kind === "receive" && !this.sys.game.device.input.touch && this.#step.input === "";
+    this.#focusCode = this.#step.kind === "receive" && !takesTouch() && this.#step.input === "";
     this.#draw(() => {
       if (data.row !== undefined) this.#route?.focusKey(`row:${data.row}`);
       // Said again now that the page is laid out: it scrolls to a new status, which sits under all the rows.
@@ -248,7 +249,7 @@ export class SaveDataOverlay extends Phaser.Scene {
     else if (id === "import") void this.#import();
     else if (id === "send") void this.#send();
     else if (id === "receive") {
-      this.#focusCode = !this.sys.game.device.input.touch;
+      this.#focusCode = !takesTouch();
       this.#set({ kind: "receive", phase: "typing", input: "" }, NO_STATUS);
     } else if (id === "sync") this.#openSync();
     else if (id === "privacy") openExternal(PRIVACY_URL);
