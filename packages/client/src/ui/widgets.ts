@@ -548,11 +548,15 @@ export class McButton {
     readonly cx: number;
     readonly width: number;
     readonly top: number;
+    /** The center of the line a glyph stands on. */
+    readonly cy: number;
     readonly minX: number;
     readonly maxX: number;
   } {
     const { rect } = this.#options;
     return {
+      // Over a note of its own the label is raised, and a glyph at the button's middle would lie on the note.
+      cy: this.#note && !this.#joinedNote ? this.#label.y : rect.y + rect.height / 2,
       top: this.#label.y - this.#label.displayHeight * this.#label.originY,
       cx: this.#label.x - this.#labelShift,
       width: Math.max(this.#label.displayWidth, this.#joinedNote?.displayWidth ?? 0),
