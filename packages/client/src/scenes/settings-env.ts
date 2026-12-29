@@ -15,6 +15,7 @@ import { canReadPowerSaving, powerSavingOn, powerSavingState } from "../platform
 import { drawsAtScreenDensity, screenEnvironment } from "../platform/screen-density.js";
 import { knownSteamInstall } from "../platform/steam-install.js";
 import { knownSteamAdd } from "../platform/steam-add.js";
+import { takesTouch } from "../platform/takes-touch.js";
 import { t } from "../i18n/translate.js";
 import { mediaStoreNow } from "../shared/stores/media-store-loader.js";
 import { couchBaseSize } from "../ui/render-resolution.js";
@@ -181,7 +182,7 @@ export function settingsTabsFor(
     cardLanguage: availableCardLanguages().length > 1,
     media: mediaStoreNow() !== null && anyMediaDownloadable(),
     inspectCard: formFactorFor(width, height) === "phone",
-    longPress: longPressRowShown(formFactorFor(width, height), globalThis.navigator?.maxTouchPoints ?? 0),
+    longPress: longPressRowShown(formFactorFor(width, height), takesTouch()),
     gameVolume: followsWindowsMixer(),
     tableView: tableViewOffered(),
     minionLayouts: minionLayoutOffered(settings.tableLayout),
