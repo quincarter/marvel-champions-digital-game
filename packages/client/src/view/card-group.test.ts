@@ -307,10 +307,10 @@ describe("a small table's rows shared between groups", () => {
         if (!now) continue;
         if (was.whole) expect(now.whole, `${at} ${group}`).toBe(true);
         if (group !== "ally" || !was.flat || (now.whole && !was.whole)) continue;
-        // Neither side: a tile as wide as before but lower is a smaller ally too. Rows cut to pixels may cost two.
+        // Neither side: a tile as wide as before but lower is a smaller ally too.
         expect(now.flat, at).toBe(true);
-        expect(now.width, at).toBeGreaterThanOrEqual(was.width - 2);
-        expect(now.height, at).toBeGreaterThanOrEqual(was.height - 2);
+        expect(now.width, at).toBeGreaterThanOrEqual(was.width);
+        expect(now.height, at).toBeGreaterThanOrEqual(was.height);
       }
     }));
 

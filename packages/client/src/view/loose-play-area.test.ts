@@ -336,6 +336,8 @@ describe("copies of one card", () => {
     // A low play area at 1024x768: five upgrades there, three of them alike.
     expect(lay([461, 209], [0, 3, 0], 3).mode).toBe("row");
     expect(lay([461, 209], [0, 5, 0], 3)).toMatchObject({ mode: "stacked", cardHeight: 168 });
+    // Lower, in the player's turn: 135 px of the 148 a full row gives.
+    expect(lay([461, 187], [0, 5, 0], 2)).toMatchObject({ mode: "stacked", cardHeight: 135 });
     // A wide play area at 1024x768 in the player's turn: 128 px of the 171 a full row gives.
     expect(lay([708, 231], [1, 6, 0], 2).mode).toBe("crowded");
     // A lower one: 157 px allies of 165, but only with both headings over one another.
@@ -422,11 +424,45 @@ describe("the largest cards for the room", () => {
     expect(lay([461, 105], held([1, 1, 0])).mode).toBe("crowded");
   });
 
-  it("stacks copies at a larger Card size in an area tall enough for two rows of the floor", () => {
-    // A wide play area at 1024x768 with two heroes and Card size 1.25: five upgrades, three of them alike, and a support.
-    const cards = [0, 0, 0, 3, 4].map((stack) => ({ stack: `upgrade${stack}`, attachments: 0 }));
-    const groups = [{ kind: "upgrade" as const, cards }, ...held([0, 0, 1])];
-    expect(smallest(lay([592, 253], groups, 1.25, 325))).toBe(165);
+  it("stacks copies at a larger Card size too before its cards turn to tiles, a tenth short of the standard size's", () => {
+    const alike = (upgrades: number) => ({
+      kind: "upgrade" as const,
+      cards: Array.from({ length: upgrades }, (_unused, i) => ({ stack: `upgrade${Math.max(1, i)}`, attachments: 0 })),
+    });
+    // At 1024x768 in the player's turn: the standard size, crowded, measures 146 px.
+    expect(smallest(lay([666, 231], [alike(7), ...held([0, 0, 1])], 1.25, 297))).toBe(135);
+    // At 1440x900 with two heroes there is no need to fall short.
+    expect(smallest(lay([668, 297], [...held([3, 0, 0]), alike(7), ...held([0, 0, 3])], 1.25, 382))).toBe(135);
+  });
+
+  it("lets a row fall short of a low area's full height by a tenth before its cards turn to tiles", () => {
+    // Of the 110 px a full row would give them there.
+    const layout = lay([715, 157], held([2, 4, 2]));
+    expect(layout.mode).toBe("row");
+    expect(heightIn(layout, false)).toBe(101);
+  });
+
+  it("measures the column beside tiles in a low area against a card at the floor", () => {
+    // At 1024x768 in the player's turn, where seven tenths of the full height would be 115 px.
+    expect(lay([461, 187], held([2, 4, 2]))).toMatchObject({ mode: "crowded", cardHeight: 120 });
+  });
+
+  it("turns no card to tiles and back as a window at a larger Card size grows a pixel at a time", () => {
+    // A window 1000 px wide and 716 to 740 px high at Card size 1.25: the area's height, and the standard size's.
+    for (const [height, standard] of [
+      [293, 228],
+      [294, 228],
+      [297, 231],
+      [298, 231],
+      [298, 232],
+      [300, 233],
+      [301, 234],
+      [304, 236],
+      [305, 237],
+      [308, 239],
+      [308, 240],
+    ] as const)
+      expect(lay([645, standard], held([2, 4, 2]), 1.25, height).mode, `${height} ${standard}`).toBe("two");
   });
 
   it("keeps cards whole at a larger Card size that leaves the area shorter than the standard one", () => {

@@ -90,7 +90,7 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
   const campaign = groups.get("campaign")!;
   const filled = PLAY_GROUPS.filter((kind) => groups.get(kind)!.length > 0);
   const played = filled.filter((kind) => kind !== "campaign");
-  const layoutIn = (area: Rect, kinds: readonly PlayGroup[]): LoosePlayAreaLayout =>
+  const layoutIn = (area: Rect, kinds: readonly PlayGroup[], mayFold: boolean): LoosePlayAreaLayout =>
     loosePlayAreaLayout({
       area,
       groups:
@@ -105,10 +105,12 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
             [{ kind: "upgrade", cards: [{ stack: null, attachments: 0 }] }],
       cardScale: ctx.cardScale,
       standard: standard ? { ...area, height: standard.height - rect.height + area.height } : undefined,
-      fold: !choosingAmong(
-        ctx,
-        kinds.flatMap((kind) => groups.get(kind)!),
-      ),
+      fold:
+        mayFold &&
+        !choosingAmong(
+          ctx,
+          kinds.flatMap((kind) => groups.get(kind)!),
+        ),
     });
   const under = (x: number, width: number): Rect => ({ x, y: rect.y + 2, width, height: rect.height - 4 });
   // A group whose cards have all left for the hero's side folds.
@@ -116,8 +118,8 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
   const opened = isPlayGroup(out) && groups.get(out)!.length > 0;
   if (isPlayGroup(out) && !opened) ctx.stacks.fold();
   const lay = (area: Rect) =>
-    layOverCampaignRow(area, { count: campaign.length, opened, enlarged: ctx.cardScale > 1 }, (at, which) =>
-      layoutIn(at, which === "all" ? filled : played),
+    layOverCampaignRow(area, { count: campaign.length, opened }, (at, which) =>
+      which === "all" ? layoutIn(at, filled, true) : layoutIn(at, played, false),
     );
   const room = drawSideColumn(ctx, rect, model, (x, width) => lay(under(x, width)).layout.cardHeight);
   const inner = under(room.inner.x, room.inner.width);

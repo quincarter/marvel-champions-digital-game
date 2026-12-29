@@ -757,8 +757,6 @@ function crampedColumn<Group extends string>(
  * for its "N ready", or for its name alone over a single card, which shows that itself.
  */
 const SEEN = { tile: 56, heading: 120, headingOfOne: 84 } as const;
-/** Rows cut to whole pixels give an ally this much less at the most and still count as even. */
-const ROUNDED = 2;
 /** What a shared row with your allies weighs in height beside a row without them. */
 const SHARED_ALLY_ROW = 1.5;
 
@@ -869,7 +867,7 @@ function largerTogether<Group>(
       const now = sizes.get(group)!;
       if (was.whole && !now.whole) return false;
       if (group !== ally || (now.whole && !was.whole)) return true;
-      return now.width >= was.width - ROUNDED && now.height >= was.height - ROUNDED;
+      return now.width >= was.width && now.height >= was.height;
     });
   let best: { readonly least: number; readonly places: readonly GearPlace<Group>[] } = {
     least: leastOf(before),
