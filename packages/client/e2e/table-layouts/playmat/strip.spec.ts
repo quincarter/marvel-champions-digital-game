@@ -1,12 +1,14 @@
 /** The strip of a scenario's own cards (the Mission area here), its fan, and the warnings strip over the table. */
 import { expect, test, type Page } from "@playwright/test";
-import { settle, trackPageErrors, waitFor, zoneRect } from "../../helpers.js";
-import { gameFacts, type Rect } from "../../wave6-helpers-b.js";
-import { centre, focusedKey, keepLayout, laidOut, walkTo } from "./helpers.js";
+import { rectsOverlap, settle, trackPageErrors, waitFor, zoneRect } from "../../helpers.js";
+import { gameFacts, openApp, type Rect } from "../../wave6-helpers-b.js";
+import { centre, focusedKey, keepLayout, laidOut, newGame, walkTo } from "./helpers.js";
 
 interface Board {
   __mcBoardDebug: {
     focusRect(key: string): Rect | null;
+    hitRect(id: string): Rect | null;
+    allPileRects(): [string, Rect][];
     selectionKind(): string;
     paymentView(): { headline: string } | null;
     lossWarning(): number;
@@ -29,6 +31,14 @@ const ALLY_THERE = "45012";
 
 const boardRect = (page: Page, key: string) =>
   page.evaluate((k) => (window as unknown as Board).__mcBoardDebug.focusRect(k), key);
+const hitRect = (page: Page, id: string) =>
+  page.evaluate((k) => (window as unknown as Board).__mcBoardDebug.hitRect(k), id);
+const scenarioDeckRect = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as unknown as Board).__mcBoardDebug.allPileRects().find(([key]) => key.startsWith("scenarioDeck"))?.[1] ??
+      null,
+  );
 const headline = (page: Page) =>
   page.evaluate(() => (window as unknown as Board).__mcBoardDebug.paymentView()?.headline ?? "");
 const picking = (page: Page) => page.evaluate(() => (window as unknown as Board).__mcBoardDebug.selectionKind());
@@ -243,6 +253,32 @@ test.describe("by touch", () => {
     expect(errors).toEqual([]);
   });
 });
+
+for (const size of [
+  { width: 1440, height: 900 },
+  { width: 1280, height: 720 },
+]) {
+  test(`with Stack schemes on, a scenario deck lies clear of a lone main scheme at ${size.width}x${size.height}`, async ({
+    page,
+  }) => {
+    const errors = trackPageErrors(page);
+    await page.setViewportSize(size);
+    await keepLayout(page);
+    await page.addInitScript(() => {
+      const settings = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as object;
+      localStorage.setItem("mc-settings", JSON.stringify({ ...settings, schemeStack: true }));
+    });
+    await openApp(page, "unlock=all");
+    await newGame(page, "crossbones");
+    const scheme = await gameFacts<string>(page, "(s) => s.game.mainScheme.instanceId");
+    const card = await waitFor(() => hitRect(page, scheme), "the main scheme");
+    const pile = await waitFor(() => scenarioDeckRect(page), "the weapons deck");
+    expect(rectsOverlap(card, pile), JSON.stringify({ card, pile })).toBe(false);
+    const zone = (await zoneRect(page, "threat"))!;
+    expect(pile.x + pile.width, "inside the schemes' part of the mat").toBeLessThanOrEqual(zone.x + zone.width + 1);
+    expect(errors).toEqual([]);
+  });
+}
 
 /**
  * The warnings strip on screen: the zone that takes its presses, found under its own headline (a hero's speech bubble

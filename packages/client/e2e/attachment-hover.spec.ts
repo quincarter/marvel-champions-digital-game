@@ -44,14 +44,21 @@ test("issue #1655: an attachment on an ally or a minion opens the card popover a
   const onMinion = await attachedTo(page, "01101");
   expect(onMinion).toHaveLength(1);
 
-  let last: Rect | null = null;
+  let last = null as Rect | null;
   for (const id of [...onStinger, ...onMinion]) {
-    const rect = await waitFor(() => hitRect(page, id), `a rect for attachment ${id}`);
-    await page.mouse.move(8, 8, { steps: 4 });
-    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2, { steps: 6 });
-    await page.mouse.move(rect.x + rect.width / 2 + 2, rect.y + rect.height / 2 + 2, { steps: 2 });
-    await waitFor(async () => ((await hoverShown(page)) === id ? true : null), `the popover on attachment ${id}`);
-    last = rect;
+    let at = "";
+    await waitFor(async () => {
+      if ((await hoverShown(page)) === id) return true;
+      // Its picture arriving moves it, from a strip under the host to a thumbnail on it: the mouse follows.
+      const rect = await hitRect(page, id);
+      if (!rect || JSON.stringify(rect) === at) return null;
+      at = JSON.stringify(rect);
+      last = rect;
+      await page.mouse.move(8, 8, { steps: 4 });
+      await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2, { steps: 6 });
+      await page.mouse.move(rect.x + rect.width / 2 + 2, rect.y + rect.height / 2 + 2, { steps: 2 });
+      return null;
+    }, `the popover on attachment ${id}`);
   }
   await page.screenshot({ path: info.outputPath("attachment-hover.png") });
 

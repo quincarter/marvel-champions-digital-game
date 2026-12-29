@@ -6547,6 +6547,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "villainRecap.whatChanged": "Qué cambió",
   "villainRecap.staysOpen": "Este resumen sigue abierto hasta que empieces la fase de los jugadores.",
   "villainRecap.closesItself": "Este resumen se cierra solo a los {seconds} segundos.",
+  "villainRecap.watchAgain": "Ver otra vez",
   "villainRecap.start": "Fase de los jugadores ▸",
   "villainRecap.nothing": "Nada en este paso.",
   "villainRecap.noResponses": "Sin respuestas",

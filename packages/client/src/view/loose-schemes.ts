@@ -17,6 +17,7 @@ import {
   type SchemeRowSlot,
   type SchemeStackLayout,
 } from "./scheme-list-layout.js";
+import type { SchemesExtent } from "./scenario-strip.js";
 import { pictureColumns, schemeTiles, tilesAbreast } from "./tile-rows.js";
 
 /** A full card with its lines under it, a tile with its lines on it, or a tile of its picture that counts what it has no room to say. */
@@ -48,6 +49,28 @@ export interface LooseSchemeInput {
   readonly standardHeight?: number;
   /** The schemes lie at the right end of their mat (`schemesMirrored`): the main scheme goes in the outer corner. */
   readonly mirrored?: boolean;
+  /**
+   * The scenario strip lies beside the schemes: large cards keep to the outer edge, so the room they leave is in one
+   * piece. Otherwise they are centred, so a card moves over whenever the strip starts or stops lying beside it.
+   */
+  readonly besideStrip?: boolean;
+}
+
+/** The least rect around `rects`, less its top: what schemes lying there take of their zone. */
+export const extentOf = (rects: readonly Rect[]): SchemesExtent => ({
+  left: Math.min(...rects.map((each) => each.x)),
+  right: Math.max(...rects.map((each) => each.x + each.width)),
+  bottom: Math.max(...rects.map((each) => each.y + each.height)),
+});
+
+/**
+ * How far the schemes reach in `rect`, for `placeStrip`: measured at the outer edge, where they are drawn once the
+ * strip lies beside them (`StripPlace.beside`). A list that scrolls takes the whole of it.
+ */
+export function looseSchemesExtent(rect: Rect, input: Omit<LooseSchemeInput, "besideStrip">): SchemesExtent {
+  const list = looseSchemeLayout(rect, { ...input, besideStrip: true });
+  if (list.viewport) return extentOf([rect]);
+  return extentOf(list.rows.flatMap((row) => (row.lines.height > 0 ? [row.rect, row.lines] : [row.rect])));
 }
 
 export const LOOSE_GAP = 14;
@@ -149,7 +172,8 @@ function column(rect: Rect, input: LooseSchemeInput): LooseSchemeLayout {
   );
   // A zone too low for a card with all its lines still shows a readable one, and scrolls through the rest.
   const width = Math.max(fitted, Math.min(rect.width, BIG_MIN_WIDTH));
-  const x = rect.x + Math.floor((rect.width - width) / 2);
+  const spare = rect.width - width;
+  const x = rect.x + (input.besideStrip ? (input.mirrored ? spare : 0) : Math.floor(spare / 2));
   const cards: ReturnType<typeof fullCard>[] = [];
   let y = rect.y;
   for (let index = 0; index < total; index++) {
