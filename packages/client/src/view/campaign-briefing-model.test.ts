@@ -46,10 +46,10 @@ describe("campaign briefing model", () => {
     expect(rows.every((row) => row.deckSize > 0)).toBe(true);
   });
 
-  test("deckRowsOf: a single aspect reads as its full name", async () => {
+  test("deckRowsOf: a single aspect reads as its full name, two as short capitals", async () => {
     const record = await seedDesignRun(service(), "afterIssue2");
     const rows = deckRowsOf(record, cardName as never);
-    for (const row of rows) expect(row.aspectLabel).toBe(row.aspectLabel.toUpperCase());
+    for (const row of rows) expect(row.aspectLabel).toMatch(/^([A-Z][a-z]+|[A-Z]{3}(\/[A-Z]{3})+)$/);
   });
 
   test("handledRowsOf: after issue #2's rewind, the composed issue #3 lists the design's own TECH/Basic grants", async () => {
