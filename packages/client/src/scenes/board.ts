@@ -417,6 +417,7 @@ import { aimedAt, basicPowerOf, dragAxisOf, exhaustedWords, type LabelRoom } fro
 import { drawTableMark, type VillainCardMark } from "../ui/loose-villain-mark.js";
 import { sideMarkPlace, type Point } from "../view/side-panel-layout.js";
 import { LogPanel, logCardInspect } from "./board/log.js";
+import { playerPickOnTable, type PlayerPick } from "../view/player-pick.js";
 import { logDockRect, logDockWidthFor, logTickerOf, logTypeFor } from "../view/log-dock.js";
 import { undoLinesOf } from "../view/table-log.js";
 import { commandPoints } from "../view/resumed-log.js";
@@ -697,6 +698,8 @@ export class BoardScene extends Phaser.Scene {
   #decisionLogCue = false;
   /** The game log is open: docked beside the table, or in the table's place on a small screen (`view/log-dock.ts`). */
   #logOpen = false;
+  /** What holds the open log's panel off the table just now (`setLogUnderPick`). */
+  readonly #logUnderPick = new Set<"asked" | "flying">();
   /** Where the table was scrolled when the log or the mission card took the tab area, which clamps it away; else null. */
   #scrollUnderPanel: number | null = null;
   /** Where the open log or the mission card was drawn last, or null while neither is up. */
@@ -1281,6 +1284,7 @@ export class BoardScene extends Phaser.Scene {
     this.#log = emptyLog();
     this.#cardHistory = emptyCardHistoryLog();
     this.#logOpen = false;
+    this.#logUnderPick.clear();
     appSession().gameLog = this.#log;
     // A fresh game has no villain phase to look back on yet.
     appSession().villainReview = null;
@@ -1433,6 +1437,7 @@ export class BoardScene extends Phaser.Scene {
       this.#applyGate(state);
       this.#syncChoiceOverlay(state);
       this.#draw();
+      this.#villainOverlay()?.seatsChanged();
     };
     this.#news.reset();
     const readyOff = onReadyBarShowing(() => {
@@ -2383,7 +2388,11 @@ export class BoardScene extends Phaser.Scene {
 
   /** The open log or the mission card: both stand in the log's place, one at a time. */
   #sidePanelOpen(): boolean {
-    return this.#logOpen || (this.#missionCard?.open ?? false);
+    // Under a pick on a small screen the log gives the table back its own tab; beside the table it keeps its room, so
+    // the table does not move under the cards.
+    const small = isSmallScreen(formFactorFor(this.scale.width, this.scale.height));
+    const log = this.#logOpen && !(small && this.#logUnderPick.size > 0);
+    return log || (this.#missionCard?.open ?? false);
   }
 
   /** No opportunistic tip (guided mode G10e part 2) may show while any of these own the screen: the usual overlay
@@ -3805,8 +3814,9 @@ export class BoardScene extends Phaser.Scene {
     this.#drawnPeeking = choicePeeking();
     const wholeScreen = layout.looseCards === true && layout.smallScreen && !this.#replay && !this.#drawnPeeking;
     const barFoot = layout.zones.chrome.y + layout.zones.chrome.height;
+    const underPick = this.#logUnderPick.size > 0;
     const logRect =
-      !this.#logOpen || !sideRect
+      !this.#logOpen || !sideRect || underPick
         ? null
         : wholeScreen
           ? { x: 0, y: barFoot, width, height: height - barFoot }
@@ -3837,7 +3847,7 @@ export class BoardScene extends Phaser.Scene {
       });
       this.#frame.innerScroll.push(logRect);
     } else this.#logPanel.hide();
-    if (sideRect && !logRect && this.#missionCard) {
+    if (sideRect && !logRect && this.#missionCard?.open) {
       this.#missionCard.draw(sideRect, glyphsFitTable(layout));
       this.#frame.innerScroll.push(sideRect);
       for (const [button, rect] of this.#missionCard.stops())
@@ -4426,6 +4436,23 @@ export class BoardScene extends Phaser.Scene {
     if (!this.#tableAsk) return;
     this.#tableAsk = null;
     if (this.#tableAskShown && this.sys.isActive()) this.#draw();
+  }
+
+  /** A phase band is crossing the table, the round's or the villain phase's own: cards set flying wait for it. */
+  phaseBandShowing(): boolean {
+    return this.#motion.bandShowing() || (this.#villainMotion?.bannerUp ?? false);
+  }
+
+  /** The foot of the table's title bar: a screen over the table keeps below it. */
+  titleBarBottom(): number {
+    const chrome = this.#layout?.zones.chrome;
+    return chrome ? chrome.y + chrome.height : 0;
+  }
+
+  /** Where a card was last drawn and everything drawn of it, for a screen that takes it off the table for a moment. */
+  drawnCard(id: InstanceId): { rect: Rect | null; parts: readonly Phaser.GameObjects.GameObject[] } {
+    const { characterCards, hitRects, cardArt: parts } = this.#frame;
+    return { rect: characterCards.get(id)?.out ?? hitRects.get(id) ?? null, parts: parts.get(id) ?? [] };
   }
 
   /** Where an offered card is now, the hidden part of a half-hidden one included. */
@@ -5091,6 +5118,22 @@ export class BoardScene extends Phaser.Scene {
   /** The right stick over the open log, from a decision sheet peeking beside it (its input holds the table's). */
   scrollLog(dy: number): void {
     if (this.#logOpen) this.#logPanel.onPadScroll(dy);
+  }
+
+  /**
+   * Hero cards are out over the table for a pick of a player (`scenes/players-pick/`), while asked and while they fly
+   * home: an open log keeps its place as the player's but draws no panel, which on a small screen is the whole table.
+   */
+  setLogUnderPick(holder: "asked" | "flying", on: boolean): void {
+    const before = this.#logUnderPick.size > 0;
+    if (on) this.#logUnderPick.add(holder);
+    else this.#logUnderPick.delete(holder);
+    if (before !== this.#logUnderPick.size > 0 && this.#logOpen && this.sys.isActive()) this.#draw();
+  }
+
+  /** Whether the open log's panel is on the table now (e2e hook). */
+  tableLogDrawn(): boolean {
+    return this.#logPanel.drawn();
   }
 
   /** Whether the table's own log is open (the villain phase's log view is the phase's). */
@@ -6126,6 +6169,22 @@ export class BoardScene extends Phaser.Scene {
     return boardQuestion(this.#inputHold(state), {
       pending: state.game?.pendingChoice ?? null,
       local: localChoice()?.choice ?? null,
+    });
+  }
+
+  /**
+   * The pick of players this device asks on the hero cards over the table (#659), or null: on a table of loose cards,
+   * of the engine's own question, and only one this device may answer (not another seat's, a replay's or a lesson's).
+   * The decision's sheet and the villain phase beside it both ask this.
+   */
+  pickOnHeroCards(): PlayerPick | null {
+    const state = appSession().store.state;
+    const question = this.#question(state);
+    if (!question) return null;
+    return playerPickOnTable(question, {
+      looseCards: this.looseCardsShown(),
+      local: question !== state.game?.pendingChoice,
+      guided: this.guidedRunActive() || (this.guideRailWidth() ?? 0) > 0 || this.guideStripContent() !== null,
     });
   }
 
