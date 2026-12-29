@@ -203,10 +203,13 @@ describe("a move of the villain phase and the held table", () => {
       input: { on: () => undefined, off: () => undefined },
     };
     const motion = new BoardMotion(scene as never);
-    const events = moves.map(
-      ([from, to]) => ({ type: "cardMoved", instanceId: card, from, to }) as unknown as GameEvent,
-    );
-    motion.land(events, table.game as GameState, null, untold ? events : []);
+    const land = (command: typeof moves) => {
+      const events = command.map(
+        ([from, to]) => ({ type: "cardMoved", instanceId: card, from, to }) as unknown as GameEvent,
+      );
+      motion.land(events, table.game as GameState, null, untold ? events : []);
+    };
+    land(moves);
     let at = 0;
     const draw = (zoneNow: ZoneId | null | "live") => {
       made.length = 0;
@@ -219,7 +222,7 @@ describe("a move of the villain phase and the held table", () => {
       motion.renderTravels(now);
       return made.length;
     };
-    return { motion, draw, made };
+    return { motion, draw, made, land };
   }
 
   beforeEach(() => {
@@ -242,6 +245,60 @@ describe("a move of the villain phase and the held table", () => {
     expect(draw(discard)).toBe(0);
   });
 
+  describe("on a second watch of the phase", () => {
+    const hand = zones[0]!;
+    /** The rail at `beats`, and the table it shows there. */
+    const at = (phase: ReturnType<typeof held>, beats: number, zone: ZoneId) => {
+      phase.motion.heardRail(beats);
+      return phase.draw(zone);
+    };
+
+    it("flies each move at its beat again, and none after a Skip out of it", () => {
+      const phase = held([
+        [attached, discard],
+        [discard, hand],
+      ]);
+      const watch = () => [attached, discard, hand, hand].map((zone, beat) => at(phase, beat, zone));
+      expect(watch()).toEqual([0, 1, 1, 0]);
+      phase.motion.rewindMoves(true);
+      expect(watch()).toEqual([0, 1, 1, 0]);
+      phase.motion.rewindMoves(true);
+      expect(at(phase, 0, attached)).toBe(0);
+      phase.motion.rewindMoves(false);
+      expect(at(phase, 3, hand)).toBe(0);
+      phase.motion.forgetWaitingMoves();
+      phase.motion.rewindMoves(true);
+      expect(watch()).toEqual([0, 0, 0, 0]);
+    });
+
+    it("waits with a later command's move until the phase is there, wherever the card lay before", () => {
+      const phase = held([[discard, hand]]);
+      // The second command's move ends where the card lay as the phase began.
+      const watch = (answer = () => {}) => {
+        const flown = [at(phase, 0, discard), at(phase, 1, hand)];
+        answer();
+        return [...flown, at(phase, 1, hand), at(phase, 2, discard)];
+      };
+      expect(watch(() => phase.land([[hand, discard]]))).toEqual([0, 1, 0, 1]);
+      phase.motion.rewindMoves(true);
+      expect(watch()).toEqual([0, 1, 0, 1]);
+    });
+
+    it("keeps the way back of a card whose defeat the phase flies itself", () => {
+      const phase = held([[attached, discard]]);
+      const watch = (answer = () => {}) => {
+        const start = at(phase, 0, attached);
+        phase.motion.dropTravels(new Set([card]));
+        const beaten = at(phase, 1, discard);
+        answer();
+        return [start, beaten, at(phase, 2, hand)];
+      };
+      expect(watch(() => phase.land([[discard, hand]]))).toEqual([0, 0, 1]);
+      phase.motion.rewindMoves(true);
+      expect(watch()).toEqual([0, 0, 1]);
+    });
+  });
+
   it("flies a card dealt as a boost and discarded in one command, from its enemy to the pile", () => {
     const { draw } = held([
       [encounterDeck, boost],
@@ -260,7 +317,7 @@ describe("a move of the villain phase and the held table", () => {
     motion.awaitRail();
     // The Board's own draw: no hold, so it passes no table behind, and the live game already has the card discarded.
     expect(draw("live")).toBe(0);
-    motion.heardRail();
+    motion.heardRail(1);
     expect(motion.hasDueMoves(() => attached)).toBe(false);
     expect(draw(attached)).toBe(0);
     expect(motion.hasDueMoves(() => discard)).toBe(true);
