@@ -183,7 +183,8 @@ export async function pullsATurn(page: Page, layout: string, size: Size, touch: 
   await press.up();
   await waitFor(() => paymentOf(page), "the upgrade's payment");
   await settle(page);
-  const paid = await grip(page, ids[MOCKINGBIRD]!);
+  // The one card in hand with no play now, so nothing warns about spending it.
+  const paid = await grip(page, ids[CRISIS_INTERDICTION]!);
   await press.down(paid);
   await press.up();
   await waitFor(async () => ((await paymentOf(page))?.command ? true : null), "the cost to be met");
