@@ -1931,7 +1931,10 @@ export function drawSeparateDecks(
   perspectiveId: PlayerId,
   words: number = surface.ink.hex,
   /** How a table draws its piles; absent, the panel table's. */
-  look: { readonly pile: typeof drawPile; readonly discardName: string } = { pile: drawPile, discardName: "disc." },
+  look: { readonly pile: typeof drawPile; readonly discardName: string; readonly fitName?: boolean } = {
+    pile: drawPile,
+    discardName: "disc.",
+  },
 ): void {
   const { scene } = ctx;
   // A sideways swipe from a pile scrolls the play row beside it, like a drag anywhere else in the zone.
@@ -1946,7 +1949,9 @@ export function drawSeparateDecks(
   decks.forEach((deck, index) => {
     const row: Rect = { x: rect.x, y: rect.y + index * (rowHeight + 8), width: rect.width, height: rowHeight };
     if (row.y + row.height > rect.y + rect.height) return;
-    label(scene, row.x, row.y, deck.name, typeRole.label, words, ink.label);
+    const name = label(scene, row.x, row.y, deck.name, typeRole.label, words, ink.label);
+    // A tile no wider than its pile holds the name too.
+    if (look.fitName) fitText(name, row.width, typeRole.label.size);
     const boxTop = row.y + 14;
     // Cards of an encounter-card deck that are out of it (a Labor card being revealed, in play, in the victory display):
     // one line each under the boxes, a tap on it reads the card. Only as many as the row has room for.

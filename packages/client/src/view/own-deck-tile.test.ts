@@ -20,6 +20,12 @@ describe("a second deck's tile among your cards", () => {
     expect(upgrade!.rect.x + upgrade!.rect.width).toBe(190);
   });
 
+  it("leaves the first group's heading line its whole width, for Sort", () => {
+    const laid = deckTilePlaces(places, ["ally"], [{ hasDiscard: false }], HEADING)!;
+    expect(laid.places[0]!.rect.width).toBeLessThan(190);
+    expect(laid.first).toEqual(places[0].rect);
+  });
+
   it("gives a deck with a discard two piles, and every deck its own tile", () => {
     const wide = places.map(({ group, rect }) => ({ group, rect: { ...rect, width: 260 } }));
     const laid = deckTilePlaces(wide, ORDER, [{ hasDiscard: true }, { hasDiscard: false }], HEADING)!;

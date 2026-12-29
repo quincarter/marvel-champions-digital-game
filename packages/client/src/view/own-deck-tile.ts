@@ -15,6 +15,8 @@ export interface DeckTilePlaces<Group extends string> {
   readonly places: readonly { readonly group: Group; readonly rect: Rect }[];
   /** One for each deck, name and piles, as `drawSeparateDecks` takes it. */
   readonly tiles: readonly Rect[];
+  /** The first group's place as it was: what lies on its heading line is over the tiles too, and keeps that width. */
+  readonly first: Rect;
 }
 
 /**
@@ -44,7 +46,8 @@ export function deckTilePlaces<Group extends string>(
       return tile;
     });
     const narrowed = { ...host, x, width: host.x + host.width - x };
-    return { places: places.map((place) => (place.group === group ? { group, rect: narrowed } : place)), tiles };
+    const laid = places.map((place) => (place.group === group ? { group, rect: narrowed } : place));
+    return { places: laid, tiles, first: places[0]!.rect };
   }
   return null;
 }

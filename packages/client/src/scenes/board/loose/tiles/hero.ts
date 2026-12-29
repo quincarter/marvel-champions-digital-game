@@ -100,16 +100,10 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   const lie = smallPlayRects(rect, me, myPiles, ctx.opened?.rect ?? null);
   const { apart } = lie;
   let { allies, rest } = lie;
+  const lay = (first: Rect, under: Rect) => smallPlayLie(first, under, closed, "ally", HEADING);
   // In the hero's own column a second deck is a tile among the cards; elsewhere it stands beside them (below).
-  const inRow =
-    apart && model.formCards.length === 0
-      ? deckTilePlaces(
-          smallPlayLie(rest, rest, closed, "ally", HEADING).places,
-          DECK_HOSTS,
-          model.separateDecks,
-          HEADING,
-        )
-      : null;
+  const column = apart && model.formCards.length === 0 && model.separateDecks.length > 0 ? lay(rest, rest) : null;
+  const inRow = column && deckTilePlaces(column.places, DECK_HOSTS, model.separateDecks, HEADING);
   if (!inRow) rest = drawOwnDecks(ctx, rest, model, apart, GROUPS_LEAST_WIDTH);
   if (apart) allies = rest;
   const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
@@ -147,7 +141,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   };
   if (opened) draw(opened, ctx.opened!.rect);
   if (model.myPlayArea.length === 0) return drawEmpty(ctx, rest);
-  const laid = smallPlayLie(allies, rest, closed, "ally", HEADING);
+  const laid = inRow ? column! : lay(allies, rest);
   const { headings } = laid;
   const places = inRow?.places ?? laid.places;
   if (inRow) drawDecksInRow(ctx, inRow.tiles, model);
@@ -168,7 +162,8 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
       },
     );
   }
-  if (model.myPlayArea.length > 1 && places[0]) drawSort(ctx, places[0].rect);
+  const first = inRow?.first ?? places[0]?.rect;
+  if (model.myPlayArea.length > 1 && first) drawSort(ctx, first);
 }
 
 /** Sort, at the end of the first group's heading line, where there is the width for it after the words. */
@@ -204,6 +199,7 @@ function drawDecksInRow(ctx: BoardDrawContext, tiles: readonly Rect[], model: Bo
     drawSeparateDecks(ctx, tiles[index]!, [deck], model.perspectiveId, surface.paper.hex, {
       pile: drawBarePile,
       discardName: t("board.pile.loose.used"),
+      fitName: true,
     }),
   );
 }
