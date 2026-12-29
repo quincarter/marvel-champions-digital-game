@@ -16,9 +16,9 @@ import { textStyle } from "./theme.js";
 const FACE = 38;
 const GAP = 12;
 const PAD = { x: 9, y: 3 };
-/** Type sizes, tried in turn until the whole line stands in the bubble. */
 /** The bubble may stand this tall, a little past the bar onto the table's margin. */
 export const TALK_HEIGHT = 48;
+/** Type sizes, tried in turn until the whole line stands in the bubble. */
 const SIZES = [14, 13, 12, 11] as const;
 
 /** A small plate with a word on it, hanging on the bubble's foot; `right` sets which end `x` is. */
@@ -104,9 +104,12 @@ export function drawPhoneTalk(scene: Phaser.Scene, input: StoryStripInput): Draw
   for (const object of objects) scene.children.remove(object);
   const inner = scene.add.container(-pivot.x, -pivot.y, objects);
   const popping = scene.add.container(pivot.x, pivot.y, [inner]).setDepth(DEPTH);
+  // The press takes in all that is drawn: the plates hang below the bar, and a press on one opens the line.
+  const drawnFoot = line.speaker || (input.onOpen && line.note) ? foot + 8 : top + height;
+  const hit: Rect = { ...input.hitRect, height: Math.max(input.hitRect.height, drawnFoot - input.hitRect.y) };
   if (input.onOpen) {
     const zone = scene.add
-      .zone(input.hitRect.x, input.hitRect.y, input.hitRect.width, input.hitRect.height)
+      .zone(hit.x, hit.y, hit.width, hit.height)
       .setOrigin(0, 0)
       .setDepth(DEPTH + 1)
       .setInteractive({ useHandCursor: true });
@@ -118,9 +121,9 @@ export function drawPhoneTalk(scene: Phaser.Scene, input: StoryStripInput): Draw
       const { scale, alpha } = popAt(elapsed);
       popping.setScale(scale).setAlpha(alpha);
     },
-    bounds: input.hitRect,
+    bounds: hit,
     width: rect.width,
-    rects: input.onOpen ? [input.hitRect] : [],
+    rects: input.onOpen ? [hit] : [],
     parts: [input.rect],
     strip: true,
     ...(portrait ? { portrait } : {}),
