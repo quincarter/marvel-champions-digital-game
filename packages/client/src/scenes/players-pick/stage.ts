@@ -19,6 +19,7 @@ import {
   cardWithin,
   flightOutMs,
   flightOutProgress,
+  playerPickCaptionSpot,
   flightPose,
   PICK_LIFT,
   type PlayerPickLayout,
@@ -26,6 +27,9 @@ import {
 import { drawHeldPanel } from "../setup-table/held-card.js";
 import { drawHeldAnswers, type HandLift } from "../setup-table/held-hand.js";
 import { drawPlayerCard, type DrawnPlayerCard } from "./card.js";
+import { isPhoneSetup } from "../../view/setup-table-places.js";
+import { popAt } from "../../view/story-bubble-model.js";
+import { narrationBox, SHADOW } from "../../ui/story-bubble.js";
 
 export interface PlayerOnStage {
   readonly optionId: string;
@@ -56,6 +60,10 @@ export interface PlayerStageDraw {
   readonly lead: string;
   readonly words: string;
   readonly refused: string | null;
+  /** The narration caption over the cards: its lead (none outside the villain phase) and what to do. */
+  readonly caption: { readonly lead: string | null; readonly words: string };
+  /** The title bar's foot: the caption stands under it. */
+  readonly top: number;
   /** Where Back is drawn, when it is. */
   readonly backRect: (rect: Rect) => void;
   readonly answers: Pick<HandLift, "source" | "confirm" | "decline" | "back" | "peek" | "placed">;
@@ -69,6 +77,8 @@ export interface PlayerStageDraw {
 type McHint = Parameters<typeof drawHeldAnswers>[0]["hint"];
 
 export interface PlayerStage {
+  /** Where the narration caption stands, null where nothing has room for it. */
+  readonly caption: Rect | null;
   /** Each card's resting rect (lifted where picked), and its View button's. */
   readonly cards: readonly Rect[];
   readonly views: readonly Rect[];
@@ -94,6 +104,8 @@ export function drawPlayerStage(scene: Phaser.Scene, input: PlayerStageDraw): Pl
   const hovers: { readonly id: InstanceId; readonly rect: Rect }[] = [];
   let noted = false;
 
+  // Before the cards, so a stamp coming down is drawn over it.
+  const caption = drawCaption(scene, input);
   players.forEach((player, index) => {
     const place = layout.places[index]!;
     const rect = player.stamp === null ? place.card : { ...place.card, y: place.card.y - PICK_LIFT };
@@ -158,8 +170,10 @@ export function drawPlayerStage(scene: Phaser.Scene, input: PlayerStageDraw): Pl
   return {
     cards,
     views,
+    caption: caption?.rect ?? null,
     artReady: () => keys.every((key) => key === null || scene.textures.exists(key) || art.isMissing(key)),
     wait() {
+      caption?.box.setVisible(false);
       for (const { card } of drawn) if (card.box.active) card.box.setVisible(false);
       for (const caption of captions) caption.setAlpha(0);
       for (const button of buttons) button.container.setAlpha(0);
@@ -168,6 +182,11 @@ export function drawPlayerStage(scene: Phaser.Scene, input: PlayerStageDraw): Pl
     pose(elapsedMs, placeNow) {
       const done = input.still || elapsedMs >= total;
       for (const zone of zones) zone.setVisible(true);
+      // It pops once the last card lands, and then stands still through the picking.
+      if (caption) {
+        const pop = input.still ? { scale: 1, alpha: 1 } : popAt(elapsedMs - total);
+        caption.box.setVisible(done).setScale(pop.scale).setAlpha(pop.alpha);
+      }
       if (done && !noted) {
         noted = true;
         for (const { id, rect } of hovers) noteHoverCard(scene, id, rect);
@@ -192,9 +211,60 @@ export function drawPlayerStage(scene: Phaser.Scene, input: PlayerStageDraw): Pl
       return done;
     },
     hideCards() {
+      caption?.box.setVisible(false);
       for (const { card } of drawn) if (card.box.active) card.box.setVisible(false);
     },
   };
+}
+
+/** The narration caption: the table's comic narration box, on two lines where they fit, else on one. */
+function drawCaption(
+  scene: Phaser.Scene,
+  input: PlayerStageDraw,
+): { readonly box: Phaser.GameObjects.Container; readonly rect: Rect } | null {
+  const { lead, words } = input.caption;
+  const phone = isPhoneSetup(input.viewport);
+  const full = { textSize: phone ? 13 : 16, lead: phone ? 19 : 26, padX: phone ? 8 : 12, padY: phone ? 4 : 7 };
+  const small = { textSize: 12, lead: 16, padX: 6, padY: 3 };
+  // Two lines, else one; on a narrow screen one in smaller type, and last of all only what to do.
+  const sets = [
+    ...(lead === null
+      ? []
+      : [
+          { ...full, lead: { words: lead, size: full.lead, inline: false } },
+          { ...full, lead: { words: lead, size: full.lead, inline: true } },
+          { ...small, lead: { words: lead, size: small.lead, inline: true } },
+        ]),
+    { ...full, lead: undefined },
+    { ...small, lead: undefined },
+  ];
+  for (const { textSize, padX, padY, lead: title } of sets) {
+    const sizes = { textSize, bubbleWidth: input.viewport.width - 16 };
+    const drawn = narrationBox(scene, words, sizes, {
+      ...(title ? { lead: title } : {}),
+      padX,
+      padY,
+      closeRoom: 0,
+    });
+    const spot = playerPickCaptionSpot({
+      area: input.viewport,
+      top: input.top,
+      layout: input.layout,
+      size: { width: drawn.rect.width + SHADOW, height: drawn.rect.height + SHADOW },
+    });
+    if (spot === null) {
+      for (const object of drawn.objects) object.destroy();
+      continue;
+    }
+    // About its own middle, so the pop grows from it.
+    for (const object of drawn.objects as unknown as Phaser.GameObjects.Components.Transform[]) {
+      object.x -= spot.width / 2;
+      object.y -= spot.height / 2;
+    }
+    const box = scene.add.container(spot.x + spot.width / 2, spot.y + spot.height / 2, drawn.objects);
+    return { box, rect: spot };
+  }
+  return null;
 }
 
 function captionLines(scene: Phaser.Scene, player: PlayerOnStage, place: PlayerPickLayout["places"][number]): void {

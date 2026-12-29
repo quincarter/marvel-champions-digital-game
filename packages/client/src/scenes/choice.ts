@@ -341,6 +341,7 @@ import {
   playerPickHealthLine,
   playerPickLead,
   playerPickMoment,
+  playerPickNarrationRoom,
   playerPickOnTable,
   playerPickSentences,
   shortHeroNames,
@@ -839,6 +840,8 @@ export class ChoiceOverlay extends Phaser.Scene {
         hoverRects: () => [...this.#hoverCards()],
         hoverShown: () => this.#hover?.shownKey ?? null,
         playersLanded: () => !this.#covered() && this.#players !== null && this.#playersLanded,
+        /** The pick's narration caption where it shows, and the panel under the cards. */
+        playersCaption: () => (this.#covered() ? null : (this.#players?.stage.caption ?? null)),
       };
     }
   }
@@ -2972,7 +2975,12 @@ export class ChoiceOverlay extends Phaser.Scene {
     const area = playerPickArea(viewport, dock);
     const line = tableLogLine();
     const top = Math.max(this.#chromeBarBottom(), board.titleBarBottom(), line ? line.y + line.height : 0) + 6;
-    const layout = playerPickLayout({ area, top, count: pick.options.length });
+    const layout = playerPickLayout({
+      area,
+      top,
+      count: pick.options.length,
+      narration: playerPickNarrationRoom(area),
+    });
     const seats = pick.options.map((option) => {
       const player = game.players.find((each) => each.playerId === option.playerId)!;
       return { option, player, panel: characterPanel(game, player.identity.instanceId, deps) };
@@ -2992,10 +3000,11 @@ export class ChoiceOverlay extends Phaser.Scene {
       !this.#motion.leaving && inlinePressAnswers(this.#playersShown, key, this.#choiceId, Date.now());
 
     // Under everything here: the table takes no press, and neither does a panel docked at the foot, which it covers.
-    const under = dock && area.width === viewport.width ? dock : null;
+    const panels = board.villainDockRects();
+    const under = area.width === viewport.width ? [panels?.panel, panels?.footer, dock].flatMap((r) => r ?? []) : [];
     const scrim = this.add.graphics().fillStyle(surface.ink.hex, 0.55);
     scrim.fillRect(area.x, top - 6, area.width, height - top + 6);
-    if (under) scrim.fillStyle(surface.ink.hex, 1).fillRect(under.x, under.y, under.width, under.height);
+    for (const rect of under) scrim.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
     this.add
       .zone(area.x, top - 6, area.width, height - top + 6)
       .setOrigin(0, 0)
@@ -3115,6 +3124,12 @@ export class ChoiceOverlay extends Phaser.Scene {
       lead,
       words,
       refused: session.error,
+      caption: {
+        // "Meanwhile..." is the villain's doing; on your own turn only what to do is said.
+        lead: game.step.phase === "villain" ? t("playerPick.caption.lead") : null,
+        words: t(pick.ordered ? "playerPick.caption.order" : "playerPick.caption.one"),
+      },
+      top,
       backRect: (rect) => this.#focusRects.set(choiceFocusKey({ kind: "option", optionId: BACK_STOP }), rect),
       answers: {
         // The picture alone: what the card says is in the panel's own sentence.

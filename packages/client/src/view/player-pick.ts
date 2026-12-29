@@ -158,12 +158,61 @@ export interface PlayerPickLayout {
   readonly places: readonly PlayerPickPlace[];
 }
 
+/** How far a picked card reaches above its resting place: it lifts, and its stamp stands proud of its corner. */
+export const PICK_BADGE_REACH = PICK_LIFT + 14;
+
+const overlaps = (a: Rect, b: Rect): boolean =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** A seat's card, stamp, names and View, as one patch nothing is laid over. */
+export function playerPickBlock(place: PlayerPickPlace): Rect {
+  const { card, view } = place;
+  const x = Math.min(card.x - 6, view.x);
+  const right = Math.max(card.x + card.width + 12, view.x + view.width);
+  const y = card.y - PICK_BADGE_REACH;
+  return { x, y, width: right - x, height: view.y + view.height - y };
+}
+
+/** The height a one-line caption needs, its shadow included: a narrow screen's is set smaller. */
+export const playerPickNarrationRoom = (area: Rect): number => (area.width < 600 ? 31 : 42);
+
+/**
+ * Where the narration caption of `size` stands: over the middle of the row of cards, else at the top left over the
+ * dimmed table where nothing of the question lies. Null where neither holds it.
+ */
+export function playerPickCaptionSpot(at: {
+  readonly area: Rect;
+  readonly top: number;
+  readonly layout: PlayerPickLayout;
+  readonly size: { readonly width: number; readonly height: number };
+}): Rect | null {
+  const { area, top, layout, size } = at;
+  const widest = area.width - EDGE * 2;
+  if (size.width > widest) return null;
+  const blocks = [layout.panel, ...layout.places.map(playerPickBlock)];
+  const clear = (rect: Rect): boolean =>
+    rect.y >= top && rect.y + rect.height <= area.y + area.height && !blocks.some((block) => overlaps(rect, block));
+  const rowTop = Math.min(...layout.places.map((place) => place.card.y));
+  const row = layout.places.filter((place) => place.card.y === rowTop).map(playerPickBlock);
+  const left = Math.min(...row.map((block) => block.x));
+  const right = Math.max(...row.map((block) => block.x + block.width));
+  const x = Math.round(
+    Math.max(area.x + EDGE, Math.min((left + right - size.width) / 2, area.x + area.width - EDGE - size.width)),
+  );
+  const over = { x, y: rowTop - PICK_BADGE_REACH - size.height - 2, ...size };
+  if (clear(over)) return over;
+  const corner = { x: area.x + EDGE, y: top, ...size };
+  return clear(corner) ? corner : null;
+}
+
 export interface PlayerPickRoom {
   /** The screen less a panel docked at its side (`playerPickArea`). */
   readonly area: Rect;
   /** The title bar's foot: nothing stands above it. */
   readonly top: number;
   readonly count: number;
+  /** The height kept over the cards for the narration caption (`playerPickNarrationRoom`); 0 keeps none. */
+  readonly narration?: number;
 }
 
 /** A panel docked down the side keeps its width; one docked at the foot is covered by this question's own. */
@@ -194,7 +243,7 @@ export function playerPickDockCard(viewport: Rect, dock: Rect | null) {
   return { mode: "rail" as const, rail, art, text };
 }
 
-export function playerPickLayout({ area, top, count }: PlayerPickRoom): PlayerPickLayout {
+export function playerPickLayout({ area, top, count, narration = 0 }: PlayerPickRoom): PlayerPickLayout {
   const phone = isPhoneSetup(area);
   const sideways = phone && area.width > area.height;
   const foot = area.y + area.height;
@@ -208,10 +257,14 @@ export function playerPickLayout({ area, top, count }: PlayerPickRoom): PlayerPi
     const height = Math.min(panel.height, PHONE_PANEL);
     Object.assign(panel, { y: foot - height, height });
   }
-  const room: Rect = sideways
+  const room: { -readonly [K in keyof Rect]: Rect[K] } = sideways
     ? { x: panel.x + panel.width + EDGE, y: top, width: area.width - panel.width - EDGE * 2, height: foot - top - EDGE }
     : { x: area.x + EDGE, y: top, width: area.width - EDGE * 2, height: panel.y - top - EDGE };
 
+  // Cards that would fill the room to the title bar give up a little of it, so the caption has somewhere to stand.
+  const kept = narration === 0 ? 0 : narration + PICK_BADGE_REACH + 2 - PICK_LIFT;
+  room.y += kept;
+  room.height -= kept;
   // One row, or two by two: whichever draws the cards larger.
   const grids = count > 2 ? [count, Math.ceil(count / 2)] : [count];
   const sized = grids.map((columns) => {

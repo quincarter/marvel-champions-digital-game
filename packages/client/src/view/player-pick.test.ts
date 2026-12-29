@@ -12,7 +12,10 @@ import {
   playerPickConfirmLabel,
   playerPickDockCard,
   playerPickHealthLine,
+  playerPickBlock,
+  playerPickCaptionSpot,
   playerPickLayout,
+  playerPickNarrationRoom,
   playerPickLead,
   playerPickMoment,
   playerPickSentences,
@@ -163,6 +166,57 @@ describe("where the cards stand", () => {
     expect(rows(375, 667)).toBe(2);
     expect(rows(667, 375)).toBe(1);
     expect(rows(1440, 900)).toBe(1);
+  });
+
+  it("stands the narration caption where it covers no card, stamp, name or the panel", () => {
+    const screens = [
+      [375, 667],
+      [412, 924],
+      [768, 1024],
+      [1024, 768],
+      [1440, 900],
+      [667, 375],
+      [924, 412],
+    ] as const;
+    for (const [width, height] of screens) {
+      for (const count of [2, 3, 4]) {
+        const area = { x: 0, y: 0, width, height };
+        const layout = playerPickLayout({ area, top: 50, count });
+        for (const size of [
+          { width: 260, height: 58 },
+          { width: 340, height: 32 },
+        ]) {
+          const spot = playerPickCaptionSpot({ area, top: 50, layout, size });
+          if (!spot) continue;
+          expect(spot.y).toBeGreaterThanOrEqual(50);
+          expect(spot.x).toBeGreaterThanOrEqual(0);
+          expect(spot.x + spot.width).toBeLessThanOrEqual(width);
+          expect(overlap(spot, layout.panel)).toBe(false);
+          for (const place of layout.places) expect(overlap(spot, playerPickBlock(place))).toBe(false);
+        }
+      }
+    }
+    // With the room kept for it, a one-line caption stands at every size and count.
+    for (const [width, height] of screens) {
+      for (const count of [2, 3, 4]) {
+        const area = { x: 0, y: 0, width, height };
+        const narration = playerPickNarrationRoom(area);
+        const layout = playerPickLayout({ area, top: 50, count, narration });
+        const size = { width: Math.min(330, width - 16), height: narration };
+        expect(playerPickCaptionSpot({ area, top: 50, layout, size }), `${width}x${height} x${count}`).not.toBeNull();
+        for (const { card } of layout.places) expect(card.width).toBeGreaterThanOrEqual(56);
+      }
+    }
+    // The reference upright phone and desktop have room over two cards.
+    for (const [width, height] of [
+      [412, 924],
+      [1440, 900],
+    ] as const) {
+      const area = { x: 0, y: 0, width, height };
+      const layout = playerPickLayout({ area, top: 50, count: 2 });
+      const spot = playerPickCaptionSpot({ area, top: 50, layout, size: { width: 260, height: 58 } })!;
+      expect(spot.y + spot.height).toBeLessThan(layout.places[0]!.card.y);
+    }
   });
 
   it("keeps clear of a panel docked at the side, and takes the whole screen over one docked at the foot", () => {

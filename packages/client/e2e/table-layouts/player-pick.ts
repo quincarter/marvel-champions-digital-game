@@ -77,6 +77,32 @@ async function laidOut(page: Page, seats: number): Promise<void> {
   );
 }
 
+const caption = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as { __mcChoiceDebug: { playersCaption(): Rect | null } }).__mcChoiceDebug.playersCaption(),
+  );
+
+/** The narration caption, where it shows: on screen and over nothing that is picked, read or pressed. */
+async function captionClear(page: Page): Promise<Rect | null> {
+  const rect = await caption(page);
+  expect(rect, "there is room for the narration caption").not.toBeNull();
+  if (!rect) return null;
+  expectOnScreen(page, rect, "the narration caption");
+  const others = await page.evaluate(() =>
+    (window as unknown as { __mcChoiceDebug: { allRects(): [string, Rect | null][] } }).__mcChoiceDebug.allRects(),
+  );
+  for (const [key, other] of others) {
+    if (!other) continue;
+    const apart =
+      rect.x + rect.width <= other.x ||
+      other.x + other.width <= rect.x ||
+      rect.y + rect.height <= other.y ||
+      other.y + other.height <= rect.y;
+    expect(apart, `the caption clears ${key}`).toBe(true);
+  }
+  return rect;
+}
+
 /** Assault on NORAD: numbered as tapped, renumbered on a second tap, sent in that order. */
 function orderAt(layout: Layout, seats: number, size: Size) {
   test(`${seats} players are ordered on their hero cards at ${size.width}x${size.height}`, async ({ page }) => {
@@ -89,6 +115,7 @@ function orderAt(layout: Layout, seats: number, size: Size) {
     expect(await hasText(page, `Pick ${seats} players in order`), "what is missing").toBe(true);
     expect(await hasText(page, "resolves Assault on NORAD"), "why it asks").toBe(true);
     expect(await stop(page, "confirm"), "the button waits for the whole order").toBeNull();
+    const narration = await captionClear(page);
     await shot(page, layout.name, `order${seats}`);
 
     const order = seatIds(seats).reverse();
@@ -101,8 +128,10 @@ function orderAt(layout: Layout, seats: number, size: Size) {
     for (const player of order) await press(page, `option:${player}`);
     expect(await picked(page)).toEqual(order);
     expect(await hasText(page, seats > 2 ? ", +" : ", then "), "the button says what it does").toBe(true);
+    expect(await captionClear(page), "it stands still through the picking").toEqual(narration);
     await shot(page, layout.name, `order${seats}-picked`);
     await press(page, "confirm");
+    await waitFor(async () => (await caption(page)) === null, "the caption gone with the cards");
     // The first in the order is asked first.
     await waitFor(async () => (await pending(page)) === "chooseOption", "the first player's own choice");
     expect(await decider(page)).toBe(order[0]);
@@ -124,6 +153,7 @@ function oneAt(layout: Layout, seats: number, size: Size) {
     await press(page, "option:p2");
     expect(await picked(page), "one pick only: the next takes its place").toEqual(["p2"]);
     expect(await hasText(page, "Choose Spider-Man")).toBe(true);
+    await captionClear(page);
     await shot(page, layout.name, `one${seats}-picked`);
     await press(page, "confirm");
     await waitFor(async () => (await pending(page)) === null, "the player chosen");
@@ -572,6 +602,10 @@ function stillTurnAt(layout: Layout, size: Size) {
     await answerOffer(page);
     await cardOf(page, "p2");
     await ready(page);
+    await captionClear(page);
+    expect(await hasText(page, "Choose a player"), "what to do").toBe(true);
+    expect(await hasText(page, "Meanwhile"), "not on your own turn").toBe(false);
+    await shot(page, layout.name, "turn-caption");
     await press(page, "option:p2");
     await press(page, "confirm");
     await waitFor(async () => (await watched(page)).some((each) => each.cards === "home"), "the flight home");
@@ -923,6 +957,8 @@ export function playerPickPhoneTests(layout: Layout): void {
       await press(page, "option:p2");
       await press(page, "option:p1");
       expect(await hasText(page, "luego")).toBe(true);
+      expect(await hasText(page, "Mientras tanto")).toBe(true);
+      expect(await hasText(page, "Elige el orden en que ocurre esto")).toBe(true);
       await shot(page, layout.name, "es");
     });
   });

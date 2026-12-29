@@ -36,7 +36,7 @@ import { clipLine } from "./widgets.js";
 
 /** Above the table's cards, under the hover popover and the phase band. */
 const DEPTH = 1000;
-const SHADOW = 5;
+export const SHADOW = 5;
 const NOTE_PAD = 8;
 /** How far a stat badge, a bar or a chip reaches past the words drawn on it. */
 const PLATE = 10;
@@ -118,7 +118,7 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
   const lay = (bubbleWidth: number) => {
     // Everything that pops, laid out from (0, 0), the portrait's own top left corner.
     const words = narrator
-      ? captionBox(scene, line.text, { ...sizes, bubbleWidth })
+      ? narrationBox(scene, line.text, { ...sizes, bubbleWidth })
       : speechBubble(scene, left, 0, bubbleWidth, line.meaning ? `${line.text}\n(${line.meaning})` : line.text, {
           speaker: line.speaker!.name,
           size: sizes.textSize,
@@ -426,29 +426,56 @@ function inkOnTable(scene: Phaser.Scene, viewport: Rect): Weighted[] {
   return found;
 }
 
-function captionBox(
+/** How a narration box is set beyond a story line's: a caption with nothing to close and a lead in the display face. */
+export interface NarrationBoxStyle {
+  /** A few words set in the comic display face before the text, over it or (`inline`) beside it. */
+  readonly lead?: { readonly words: string; readonly size: number; readonly inline: boolean };
+  readonly padX?: number;
+  readonly padY?: number;
+  /** Room kept on the right for a close mark. */
+  readonly closeRoom?: number;
+}
+
+/** The table's comic narration box, its top left corner at (0, 0): caution yellow, an ink edge and a hard shadow. */
+export function narrationBox(
   scene: Phaser.Scene,
   text: string,
-  sizes: StoryBubbleSizes,
+  sizes: Pick<StoryBubbleSizes, "textSize" | "bubbleWidth">,
+  style: NarrationBoxStyle = {},
 ): { readonly objects: Phaser.GameObjects.GameObject[]; readonly rect: Rect } {
-  const padX = 16;
-  const padY = 12;
+  const { lead, padX = 16, padY = 12, closeRoom = 8 } = style;
   const box = scene.add.graphics();
+  const title = lead
+    ? scene.add.text(padX, padY, lead.words, textStyle({ ...typeRole.barTitle, size: lead.size }, surface.inkOnHue.hex))
+    : null;
+  const beside = title && lead!.inline ? title.width + 8 : 0;
+  const under = title && !lead!.inline ? title.height + 2 : 0;
   const label = scene.add
-    .text(padX, padY, text, textStyle({ ...typeRole.emphasis, size: sizes.textSize }, surface.inkOnHue.hex))
+    .text(
+      padX + beside,
+      padY + under,
+      text,
+      textStyle({ ...typeRole.emphasis, size: sizes.textSize }, surface.inkOnHue.hex),
+    )
     .setLineSpacing(3)
-    // Room on the right for the close mark.
-    .setWordWrapWidth(sizes.bubbleWidth - padX * 2 - 8, true);
+    .setWordWrapWidth(sizes.bubbleWidth - padX * 2 - closeRoom - beside, true);
+  const inner = Math.max(label.width + beside, under ? title!.width : 0);
+  const height = Math.max(under + label.height, title ? title.height : 0);
   const rect: Rect = {
     x: 0,
     y: 0,
-    width: Math.min(sizes.bubbleWidth, label.width + padX * 2 + 8),
-    height: label.height + padY * 2,
+    width: Math.min(sizes.bubbleWidth, inner + padX * 2 + closeRoom),
+    height: height + padY * 2,
   };
+  // Beside each other, the two sit on one middle.
+  if (title && lead!.inline) {
+    title.setY(padY + (height - title.height) / 2);
+    label.setY(padY + (height - label.height) / 2);
+  }
   box.fillStyle(surface.ink.hex, 1).fillRect(SHADOW, SHADOW, rect.width, rect.height);
   box.fillStyle(signal.caution.hex, 1).fillRect(0, 0, rect.width, rect.height);
   box.lineStyle(border.object, surface.inkOnHue.hex, 1).strokeRect(0, 0, rect.width, rect.height);
-  return { objects: [box, label], rect };
+  return { objects: title ? [box, title, label] : [box, label], rect };
 }
 
 /**
