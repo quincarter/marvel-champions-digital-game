@@ -325,6 +325,9 @@ import type { BoardScene } from "./board.js";
 import { setSceneBannerOnly } from "../dom/dom-region.js";
 import { DECISION_COVERS, SCENES } from "./keys.js";
 import { statusCancelAllowed } from "./status-cancel-confirm.js";
+import { BACK_STOP, HELD_SOURCE_STOP, VIEW_STOP } from "./choice-stops.js";
+import { PlayerQuestion, type PlayerQuestionHost } from "./players-pick/question.js";
+import { PLAYER_CAPTION } from "./players-pick/stage.js";
 import { reportSlots } from "../ui/report-slot.js";
 import { chromeBarBottom, topClearOfBar } from "../view/report-button.js";
 import { bindHoldTarget } from "../ui/hold-target.js";
@@ -546,7 +549,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     // Under the boost spotlight over the table (#1404) too: a decision the attack opened (Drax's response) or one a
     // followed host opened while a card waits for a press takes no pointer until it has played (its keys and pad wait
     // through `binding.blocked`).
-    const covered = this.#covered() || this.scene.isActive(SCENES.turnBoostSpotlight);
+    const covered = this.#hidden();
     if (covered) {
       this.input.enabled = false;
       this.sys.setVisible(false);
@@ -555,6 +558,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.sys.setVisible(true);
     }
     this.#wasCovered = covered;
+    // Hidden under another screen the cards are not away from the table.
+    this.#question.frame(covered, time);
     const state = this.#sessionState();
     const pending = state.game?.pendingChoice;
     const pendingChoiceId = pending ? choiceSheetKey(shownChoiceOf(pending, state.game)) : null;
@@ -589,6 +594,11 @@ export class ChoiceOverlay extends Phaser.Scene {
   /** Option cards drawn inside the scrolling grid: their noted rects move with its scroll. */
   #hoverScrolled = new Set<InstanceId>();
 
+  /** Under the villain phase, or under the boost spotlight over the table (#1404). */
+  #hidden(): boolean {
+    return this.#covered() || this.scene.isActive(SCENES.turnBoostSpotlight);
+  }
+
   /** True while the villain-phase walkthrough is drawn over this sheet to answer the decision itself. */
   #covered(): boolean {
     // The sheet of cards in play puts this decision instead (`scenes/board/loose/play-sheet.ts`).
@@ -614,6 +624,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     // still picked or revealed.
     this.#choiceId = null;
     this.#selected = [];
+    // Choice ids come round again on Undo, so a new launch remembers no log of the last one.
+    this.#question.reset();
     this.#revealedChoiceId = null;
     this.#idleSince = null;
     this.#guideStamp = new GuideStampGlide();
@@ -696,7 +708,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     };
     const binding = {
       // Pause (Menu on a pad) owns input over the sheet too: its A must not also commit the decision underneath.
-      blocked: () => DECISION_COVERS.some((key) => this.scene.isActive(key)) || this.#covered(),
+      // Covered a frame ago counts too: the key that uncovered this sheet (the phase's log shutting) is not also its
+      // own, or it would open the log again.
+      blocked: () => DECISION_COVERS.some((key) => this.scene.isActive(key)) || this.#covered() || this.#wasCovered,
       onIntent: (intent: GamepadIntent, source?: "key") => {
         if (!spent()) this.#onIntent(intent, source);
       },
@@ -758,12 +772,23 @@ export class ChoiceOverlay extends Phaser.Scene {
           blocked: () => this.#motion.leaving || this.#covered(),
         }),
     });
+    const land = (): void => this.#question.land();
+    this.input.on("pointerdown", land);
+    this.input.keyboard?.on("keydown", land);
+    this.input.gamepad?.on("down", land);
+    const keepAway = (): void => this.#question.keepAway();
+    this.game.events.on(Phaser.Core.Events.PRE_RENDER, keepAway);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.game.events.off(Phaser.Core.Events.PRE_RENDER, keepAway);
+      this.input.off("pointerdown", land);
+      this.input.keyboard?.off("keydown", land);
+      this.input.gamepad?.off("down", land);
       setPeekBanner(null);
       setSceneBannerOnly(SCENES.choice, false);
       this.#boardScene()?.setDecisionLogCue(false);
       this.#onTable = null;
       this.#boardScene()?.dropTableAsk();
+      this.#question.over();
       offTableDock();
       offLogShut();
       offLogLine();
@@ -804,6 +829,14 @@ export class ChoiceOverlay extends Phaser.Scene {
         sourceStrip: () => (this.#covered() ? null : this.#sourceStrip),
         hoverRects: () => [...this.#hoverCards()],
         hoverShown: () => this.#hover?.shownKey ?? null,
+        playersLanded: () => !this.#covered() && this.#question.landed(),
+        /** Where the pick's narration caption stands while it is on screen, else null. */
+        playersCaption: () => {
+          if (!this.scene.isActive() || this.#covered()) return null;
+          const box = this.children.getByName(PLAYER_CAPTION) as Phaser.GameObjects.Container | null;
+          return box?.visible && box.alpha > 0 ? (box.getData("rect") as Rect) : null;
+        },
+        ringShown: () => this.#focusRing !== null,
       };
     }
   }
@@ -1183,6 +1216,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     // A new choice clears the previous selection.
     if (key !== this.#choiceId) {
       this.#choiceId = key;
+      this.#question.reset();
       this.#peekingAt = null;
       this.#peekForLog = false;
       const report = reportNumberEntryOf(choice);
@@ -1243,9 +1277,21 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#guideStrip = guideStrip;
     this.#guideRailUp = guideRailWidth > 0;
     this.#drawnBackOut = null;
+    this.#question.drop();
 
     // Gone until this draw shows it again (`#drawPeekBanner`), whichever sheet the new decision gets.
     setPeekBanner(null);
+
+    // A pick of players on a table of loose cards is made on their hero cards, flown out over the table (#659).
+    const players = this.#boardScene()?.pickOnHeroCards() ?? null;
+    if (players) {
+      // A question the table was asking is over: its cards, keys and words go with it.
+      this.#onTable = null;
+      boardScene?.dropTableAsk();
+      this.#question.draw(players, choice, state.game, key!, width, height);
+      return;
+    }
+    this.#question.end();
 
     // W6 (docs/phase4-screen-gaps.md): a dedicated presentation for the defend prompt, over the same PendingChoice
     // and answered with the same `resolveChoice` command the bare list below sends — see `#drawDefendChoice`'s own
@@ -2898,7 +2944,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const words = [
       count,
       local && source ? cardName(game, source.instanceId) : header.subtitle,
-      whose === t("decision.yours") ? null : whose,
+      choice.prompt.kind === "orderPlayers" || whose === t("decision.yours") ? null : whose,
       choice.soleDecider ? t("choice.peril") : null,
       question?.shared,
       choiceSheetNoteOf(game, choice, deps),
@@ -3086,6 +3132,64 @@ export class ChoiceOverlay extends Phaser.Scene {
     return [...(this.#onTable?.optionIds ?? [])].find(([, option]) => option === optionId)?.[0] ?? null;
   }
 
+  /** What the pick of players (`players-pick/question.ts`) asks of this sheet, whose picks and keys it works in. */
+  #questionHost(): PlayerQuestionHost {
+    return {
+      scene: this,
+      board: () => this.#boardScene(),
+      session: () => this.#sessionState(),
+      motion: () => this.#motion,
+      choiceId: () => this.#choiceId,
+      selected: () => this.#selected,
+      hidden: () => this.#hidden(),
+      covered: () => this.#covered(),
+      asking: (key) => {
+        this.#logPeekKey = key;
+      },
+      peekingAt: () => this.#peekingAt,
+      stepAside: (key, forLog, keptOpen) => {
+        this.#peekingAt = key;
+        this.#peekForLog = forLog;
+        this.#logOpenBeforePeek = keptOpen;
+      },
+      banner: (game, title, width, height) => {
+        this.#bannerOnly = true;
+        this.#drawPeekBanner(game, title, width, height, formFactorFor(width, height));
+      },
+      setPeek: (key) => this.#setPeek(key),
+      toggle: (optionId, max) => this.#toggle(optionId, max),
+      canCommit: (choice) => this.#canCommit(choice),
+      confirm: () => this.#confirm(),
+      decline: () => {
+        this.#selected = [];
+        return this.#confirm();
+      },
+      backOut: (target) => this.#backOut(target),
+      chromeBarBottom: () => this.#chromeBarBottom(),
+      drawLogLineTap: () => this.#drawLogLineTap(),
+      inspectSource: (source) => this.#inspectSource(source),
+      heldSourceOf: (game, source) => this.#heldSourceOf(game, source, null),
+      button: (made) => this.#buttons.push(made),
+      hint: (made, ids) => void (this.#glyphsFit() && this.#hints.button(made, ids, "ink")),
+      focusRect: (key, rect) => this.#focusRects.set(key, rect),
+      tilePick: (rect, optionId, tap) => this.#registerTilePick(rect, optionId, tap),
+      seatPick: (rect, seat, slot, tap, focusKey) => this.#registerSeatPick(rect, seat, slot, tap, focusKey),
+      viewTable: (stop, look) => this.#viewTables.set(stop, look),
+      drawn: ({ peek, wayOut, source }) => {
+        this.#padPeek = peek;
+        this.#drawnBackOut = wayOut;
+        this.#heldSource = source;
+      },
+      route: (targets) => {
+        this.#route = targets;
+      },
+      drawFocusRing: () => this.#drawFocusRing(),
+    };
+  }
+
+  /** The players' question while it is up, asked on their hero cards. */
+  readonly #question = new PlayerQuestion(this.#questionHost());
+
   /**
    * The `pairCards` sheet (a mission attempt's "assign each discarded card to a different ally", MC45 p. 6): the
    * discarded cards in one column, the characters in the other. Tap a card to pick it up and a character to place it
@@ -3100,7 +3204,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#peekingAt = choiceKey;
     if (choiceKey === null) this.#peekForLog = false;
     // Back from any seat: the table beneath goes back to the seat deciding, and the sheet comes back over it.
-    if (choiceKey === null) appSession().store.endSeatPeek();
+    if (choiceKey === null) {
+      appSession().store.endSeatPeek();
+      this.#question.setAside(null);
+    }
     this.#rebuild();
   }
 
@@ -3159,6 +3266,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#peekForLog = false;
       const board = this.#boardScene();
       if (board?.tableLogOpen() && !this.#logOpenBeforePeek) board.toggleLog();
+      // Whatever is open now was looked past: the pick does not step aside for it again.
+      this.#question.logLookedPast();
       this.#setPeek(null);
     };
     this.#padPeek = back;
@@ -5499,6 +5608,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       case "down":
       case "left":
       case "right": {
+        if (this.#question.waiting()) break;
         const direction = directionOf(intent);
         if (direction) {
           // The arrows and the D-pad: the nearest option or button that way on the sheet (issue #206).
@@ -5533,7 +5643,8 @@ export class ChoiceOverlay extends Phaser.Scene {
         this.#activate(choice, source === "key");
         break;
       case "inspect":
-        if (this.#focus?.kind === "option") this.#inspectOption(choice, this.#focus.optionId);
+        if (this.#focus?.kind === "option" && !this.#question.waiting())
+          this.#inspectOption(choice, this.#focus.optionId);
         break;
       case "cancel":
         // B on the end-of-phase discard sheet is Nevermind (`view/choice-back-out.ts`); anywhere else it only drops focus.
@@ -5761,6 +5872,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#padExpand?.();
       return;
     }
+    // A key or the pad is held to what the pointer is: waiting cards are not picked, and nothing is sent.
+    if (this.#question.waiting() && (focus.kind === "option" || focus.kind === "confirm")) return;
     if (focus.kind === "reveal") {
       this.#reveal(choice, byKey);
       return;
@@ -5798,6 +5911,10 @@ export class ChoiceOverlay extends Phaser.Scene {
       };
       this.#focus = null;
       this.#rebuild();
+      return;
+    }
+    if (focus.kind === "option" && focus.optionId === BACK_STOP) {
+      this.#question.back();
       return;
     }
     if (focus.kind === "option" && focus.optionId.startsWith(VIEW_STOP)) {
@@ -5846,6 +5963,8 @@ export class ChoiceOverlay extends Phaser.Scene {
 
   /** Opens the card a stop that only reads one stands for; false for any other option. */
   #readStop(optionId: string): boolean {
+    // Back reads nothing.
+    if (optionId === BACK_STOP) return true;
     if (optionId === HELD_SOURCE_STOP) {
       if (this.#heldSource) this.#inspectSource(this.#heldSource);
       return true;
@@ -5863,6 +5982,18 @@ export class ChoiceOverlay extends Phaser.Scene {
 
   #inspectOption(choice: PendingChoice, optionId: string): void {
     if (this.#readStop(optionId)) return;
+    const seated = this.#question.up()
+      ? choice.options.find((candidate) => candidate.optionId === optionId)?.ref
+      : null;
+    if (seated?.kind === "player") {
+      const player = this.#sessionState().game?.players.find((each) => each.playerId === seated.playerId);
+      if (!player) return;
+      this.scene.launch(SCENES.inspect, {
+        instanceId: player.identity.instanceId,
+        choice: { optionId, label: this.#selected.includes(optionId) ? t("choice.deselect") : t("choice.select") },
+      });
+      return;
+    }
     // An accusation row: the card worth reading is the Board Member it names.
     const row = choice.options.find((candidate) => candidate.optionId === optionId);
     if (choice.prompt.kind === "accuse" && row?.ref.kind === "cardDefinition")
@@ -5912,7 +6043,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#focusRing?.destroy();
     this.#focusRing = null;
     const focus = this.#focus;
-    if (!focus) return;
+    if (!focus || this.#question.waiting()) return;
     if (!this.#route.some((target) => sameChoiceTarget(target, focus))) {
       this.#focus = null;
       return;
@@ -5972,6 +6103,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     // A stunned hero's Counter-Punch is paid for and cancelled whole: ask first (#1591). The sheet stays on a back-out.
     if (!this.#localNow() && !(await statusCancelAllowed(this, selected))) return;
     if (this.#motion.leaving) return;
+    const home = this.#question.up() ? this.#question.sendHome(selected) : null;
     // Fade the moment the answer is sent, not once the store update lands —
     // dispatch is a round trip through the worker, so this runs while the
     // engine is still answering. If the Board stops this scene mid-fade
@@ -5991,6 +6123,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     // The store issues this as the player the engine named, not as "the human".
     const answered = this.#sessionState().game?.pendingChoice;
     const accepted = await appSession().store.resolveChoice(selected);
+    home?.(accepted);
     if (accepted && answered && isBreakChoice(answered)) clearBreakStart();
     if (!accepted) {
       // Rejected: the sheet is still the live way to answer this choice, so
@@ -6066,8 +6199,6 @@ function typedSpendNoteOf(
 
 /** The accuse sheet's read-only stops (a Board Member key or a chip of the picked row): Enter or I opens that card. */
 const INSPECT_STOP = "inspect:";
-/** The asking card beside a hand held large: a stop of its own, which only reads it. */
-const HELD_SOURCE_STOP = "held-source";
 /** A text row's picture (`#drawRowArt`): at most a square of the row's height. */
 const ROW_ART_WIDTH = 48;
 
@@ -6089,8 +6220,6 @@ function compactBarNote(bar: TileBar): string {
   return t(bar.kind === "hp" ? "choice.words.hp" : "choice.words.threat", { value: now });
 }
 
-/** A choose-a-player row's VIEW TABLE, as a focus stop (`#activate`). */
-const VIEW_STOP = "view-table:";
 /** A collection search page button's focus stop: `page:-1` and `page:1`. */
 const PAGE_STOP = "page:";
 /** The collection search's page buttons and the page count between them, from the sheet's right edge. */

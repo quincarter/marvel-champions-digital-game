@@ -12,7 +12,7 @@ describe("reportButtonSlot", () => {
   });
 
   test("stays on the Board under a choice, Inspect or the villain phase", () => {
-    for (const overlay of ["ChoiceOverlay", "InspectOverlay", "VillainPhaseOverlay"]) {
+    for (const overlay of ["ChoiceOverlay", "InspectOverlay", "VillainPhaseOverlay", "PlayersPickReturnOverlay"]) {
       expect(reportButtonSlot([scene("Board"), scene(overlay), scene("ReportButton")], slots)?.key).toBe("Board");
     }
   });

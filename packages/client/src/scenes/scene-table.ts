@@ -119,6 +119,7 @@ export const SCENE_LOADERS: Readonly<Record<string, () => Promise<SceneClass>>> 
   [SCENES.roundDebrief]: () => import("./round-debrief.js").then((m) => m.RoundDebriefScene),
   [SCENES.campaignBeat]: () => import("./campaign/beat.js").then((m) => m.CampaignBeatOverlay),
   [SCENES.teamUpSplash]: () => import("./team-up-splash.js").then((m) => m.TeamUpSplashOverlay),
+  [SCENES.playersPickReturn]: () => import("./players-pick/return-flight.js").then((m) => m.PlayerReturnScene),
   [SCENES.turnBoostSpotlight]: () => import("./turn-boost-spotlight.js").then((m) => m.TurnBoostSpotlightOverlay),
   [SCENES.teamUpInfo]: () => import("./team-up-info.js").then((m) => m.TeamUpInfoOverlay),
   [SCENES.tableView]: () => import("./table-view.js").then((m) => m.TableViewOverlay),
