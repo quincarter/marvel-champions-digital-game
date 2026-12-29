@@ -1096,6 +1096,8 @@ export interface SeparateDeckPile {
    */
   readonly discardTopInstanceId: InstanceId | null;
   readonly discardTopArt: ArtSource | null;
+  /** Every card in that pile, most recent first, for the pile overlay. */
+  readonly discard: readonly InstanceId[];
   /** The deck by its owner, as the table says it: "Hercules's Labor deck" (the per-pile wording; the label stays short). */
   readonly ownerLabel: string;
   /** `"encounter"`: a deck of encounter cards a player owns (Hercules's Labor deck); `"player"` for every other deck. */
@@ -1189,6 +1191,7 @@ function separateDeckPiles(state: GameState, me: PlayerState): readonly Separate
       topArt: top ? artFor(cardOf(state, top), faceOf(state, top)) : null,
       discardTopInstanceId: discardTop,
       discardTopArt: discardTop ? artFor(cardOf(state, discardTop), { kind: "front" }) : null,
+      discard: pile.discard,
       ownerLabel: `${possessiveName(playerName(state, me.playerId))} ${noun}`,
       family,
       topFaceup,
