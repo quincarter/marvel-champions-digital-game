@@ -27,7 +27,7 @@ import type { BoardDrawContext } from "../../context.js";
 import { tileDim } from "../../selection.js";
 import { openTuckedCards } from "../../tucked-row.js";
 import type { VillainSpot } from "../../zone-drawers.js";
-import { drawCompactVillain } from "../../zones.js";
+import { drawDefeatedVillain } from "../../zones.js";
 import { drawCardGroup, drawLoneCard, type GroupItem } from "../card-group.js";
 import { attackOf, drawAttachedFan } from "../enemies.js";
 import { attachmentItem, minionItem } from "../group-items.js";
@@ -69,7 +69,7 @@ export function drawTileEnemies(
     .sort((a, b) => (a.activationOrder ?? 0) - (b.activationOrder ?? 0))
     .map((one): Entry => {
       const entry = tile(one.panel, { lead: villainLead(one) });
-      return one.defeated ? { ...entry, paint: (rowCtx, at) => drawCompactVillain(rowCtx, at, one) } : entry;
+      return one.defeated ? { ...entry, paint: (rowCtx, at) => drawDefeatedVillain(rowCtx, at, one.panel) } : entry;
     });
   const enemies = [...others, ...model.minions.map((minion) => tile(minion))];
   const game = appSession().store.state.game;

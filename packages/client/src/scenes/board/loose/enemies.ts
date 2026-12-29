@@ -14,7 +14,7 @@ import { drawCharacter } from "../character-panel.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
 import type { BoardDrawContext } from "../context.js";
 import type { VillainSpot } from "../zone-drawers.js";
-import { drawCompactVillain, drawEnvironment, drawTileChip } from "../zones.js";
+import { drawDefeatedVillain, drawEnvironment, drawTileChip } from "../zones.js";
 import { slidesAs } from "../slide-tag.js";
 import { besideOwner, cardsPlace, lieOfRects } from "../../../view/card-group.js";
 import { minionRects } from "../../../view/minion-layout.js";
@@ -297,7 +297,7 @@ function drawActiveVillain(ctx: BoardDrawContext, card: Rect, active: CharacterP
 
 /** Another villain: a tile of his picture, with each card attached to him to press; a defeated one is a line of words. */
 function drawOtherVillain(ctx: BoardDrawContext, slot: Rect, other: VillainPanel): void {
-  if (other.defeated) drawCompactVillain(ctx, slot, other);
+  if (other.defeated) drawDefeatedVillain(ctx, slot, other.panel);
   else drawPictureTile(ctx, slot, other.panel, { lead: villainLead(other) });
 }
 
