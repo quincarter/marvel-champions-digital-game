@@ -50,6 +50,8 @@ export function drawTableMark(
   // now"), and the dock says what the press does. An armed card still says what the next tap does.
   if (inHand && !selected && Math.min(rect.height, foot - rect.y) < LOW_HAND_CARD) return [ring];
   const wordings = typeof label === "string" ? [label, label.split("\n")[0]!] : label;
+  /** The first line of the fullest: what a mark says where only one line has room. */
+  const oneLine = wordings[0]!.split("\n")[0]!;
   const plate = scene.add.graphics();
   const words = scene.add
     .text(
@@ -69,7 +71,7 @@ export function drawTableMark(
       return { width: words.width + TIGHT.x * 2, height: words.height + TIGHT.y * 2 };
     });
     const at = tagPlace(room, sizes);
-    words.setText(wordings[at?.index ?? Math.min(side ? 1 : Infinity, wordings.length - 1)]!);
+    words.setText(at ? wordings[at.index]! : side ? oneLine : wordings.at(-1)!);
     if (at) {
       ground = { ...at.spot, x: rect.x + at.spot.x, y: rect.y + at.spot.y };
       words.setPosition(ground.x + ground.width / 2, ground.y + (ground.height + words.height) / 2);
@@ -85,7 +87,7 @@ export function drawTableMark(
   if (!room && !side) {
     // Too little of the card in view for both lines: the first is the one that decides, and the card stays readable.
     const inView = Math.min(rect.height, foot - rect.y);
-    if (words.height > inView * 0.4) words.setText(wordings[1] ?? wordings[0]!);
+    if (words.height > inView * 0.4) words.setText(oneLine);
   }
   if (words.y > foot - 4) {
     words.setY(foot - 4);

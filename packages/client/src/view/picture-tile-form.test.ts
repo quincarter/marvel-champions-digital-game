@@ -78,6 +78,22 @@ it("counts the form on a tile so low that its line would cross the face", () => 
 });
 
 /** Every height a phone gives a hero, from a small one held upright with four players to a large one alone. */
+it.each([
+  [128, 140],
+  [117, 105],
+  [116, 119],
+])("gives up nothing at %sx%s for a form line no room can be made for", (width, height) => {
+  // A facedown card dealt to the hero, on the right of their picture.
+  const pile = { x: 10 + width * 0.55, y: 300 + height * 0.4, width: width * 0.45, height: height * 0.5 };
+  const input = heroTile(width, height, { form: "Hero · Aggression + Justice", keep: [pile] });
+  const { form: _form, ...without } = input;
+  const plan = pictureTilePlan(input);
+  const bare = pictureTilePlan(without);
+  expect(plan.form).toBeNull();
+  expect(plan.labelled).toBe(bare.labelled);
+  expect(plan.labelled).toBe(true);
+});
+
 it.each([98, 111, 117, 128])("a %s wide hero always writes its aspect or counts it", (width) => {
   for (let height = 60; height <= 170; height += 1) {
     const { form, morePlates, stats, name, bar } = pictureTilePlan(heroTile(width, height));
@@ -125,11 +141,12 @@ it.each([
 });
 
 describe("a Team-Up picture on a hero's tile", () => {
-  it.each([...SIZES, [128, 140], [116, 91], [116, 80]] as const)(
-    "covers no stat, form, name or token at %sx%s",
-    (width, height) => {
+  it.each([...SIZES.map((size) => [...size, 1] as const), [128, 140, 1], [116, 91, 0], [116, 80, 0]] as const)(
+    "covers no stat, form, name or token at %sx%s (%i drawn)",
+    (width, height, drawn) => {
       const token = { x: 10 + width - 24, y: 294, width: 30, height: 30 };
       const plan = pictureTilePlan(heroTile(width, height, { rings: 1, keep: [token] }));
+      expect(plan.rings).toHaveLength(drawn);
       for (const ring of plan.rings)
         for (const at of [...plan.stats, plan.form?.rect, plan.name.rect, plan.bar, token])
           if (at) expect(meet(ring, at)).toBe(false);
