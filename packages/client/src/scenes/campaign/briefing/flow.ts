@@ -61,6 +61,7 @@ export class BriefingFlow {
     this.#scene = scene;
     this.#state = state;
     this.#host = host;
+    host.signal.addEventListener("abort", () => this.#inPlay.destroy(), { once: true });
   }
 
   #redraw(): void {
