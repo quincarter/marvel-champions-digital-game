@@ -347,13 +347,18 @@ describe("an activation that did not happen", () => {
   });
 
   // Where a card can answer the enemy activating, the engine puts the attack on a frame of that.
-  test.each(["cancelled", "dashedStat", "leftPlay"])("says so inside the enemy activating too: %s", async (why) => {
+  test.each([
+    ["attack", "cancelled"],
+    ["attack", "dashedStat"],
+    ["attack", "leftPlay"],
+    ["scheme", "cancelled"],
+  ] as const)("says so inside the enemy activating too: %s %s", async (kind, why) => {
     const t = await table();
-    const event = { kind: "enemyActivating", enemyInstanceId: t.villain, activation: "attack", playerId: t.me };
-    const skip = { type: "activationSkipped", enemyInstanceId: t.villain, activation: "attack", reason: why };
-    const attack = { frameId: "a", kind: "attack", enemy: t.villain, player: t.me, ends: "cancelled" } as const;
+    const event = { kind: "enemyActivating", enemyInstanceId: t.villain, activation: kind, playerId: t.me };
+    const skip = { type: "activationSkipped", enemyInstanceId: t.villain, activation: kind, reason: why };
+    const attack = { frameId: "a", kind, enemy: t.villain, player: t.me, ends: "cancelled" } as const;
     const { entries } = t.recap("enemyActivations", [
-      t.activated("attack"),
+      t.activated(kind),
       ...framed("outer", [
         { type: "triggerEvent", phase: "initiated", event },
         ...activating(attack, why === "cancelled" ? [] : [skip]),
@@ -361,7 +366,7 @@ describe("an activation that did not happen", () => {
       ]),
     ]);
     expect(entries).toHaveLength(1);
-    expect(entries[0]!.outcome).toMatchObject({ kind: "cancelled", status: "stopped", activation: "attack" });
+    expect(entries[0]!.outcome).toMatchObject({ kind: "cancelled", status: "stopped", activation: kind });
   });
 
   test("another enemy's attack stopped inside this one leaves this one as it was", async () => {
