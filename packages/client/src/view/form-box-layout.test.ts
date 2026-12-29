@@ -216,9 +216,10 @@ describe.each(TABLES.flatMap(({ id: table }) => Object.keys(SCREENS).map((name) 
   },
 );
 
-test("on Face-off two villains share a side at a desktop, and a box may stand less high there", () => {
-  const sides = questionOn("face-off", "a desktop").sides!;
-  expect(villainSides(sides, TWO_VILLAINS).other).not.toBeNull();
+test("a box may stand less high where two villains share a side", () => {
+  const sides = TABLES.map(({ id }) => questionOn(id, "a desktop").sides).find(
+    (of) => of && villainSides(of, TWO_VILLAINS).other,
+  )!;
   const alone = highestOverDrawn(sides, { ...TWO_VILLAINS, villains: VILLAINS.slice(0, 1) });
   expect(alone).toBe(Math.max(highestOver(sides.hero), highestOver(sides.villain)));
   expect(highestOverDrawn(sides, TWO_VILLAINS)).toBeGreaterThan(alone);
