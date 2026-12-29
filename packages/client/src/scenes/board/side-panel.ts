@@ -232,7 +232,7 @@ export function drawSide(
       )
     : null;
 
-  const tagWords = sideTagOf(panel.subtitle, kind);
+  const tagWords = kind === "hero" && !ctx.cardLabels ? "" : sideTagOf(panel.subtitle, kind);
   // The top of a low side is its hero's face: the tag goes beside the name, or beside a
   // short row of stats, where there is room for it.
   const nameTag = low && kind === "hero" ? nameTagOf(scene, tagWords, dim) : null;

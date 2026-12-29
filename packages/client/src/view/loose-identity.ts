@@ -4,8 +4,31 @@
  * into "+N" when they do not all fit. `scenes/board/loose/identity.ts` draws what this decides.
  */
 import { footStripLayout, oneRowWidth } from "./foot-strip-layout.js";
-import type { Rect } from "./layout.js";
+import { CARD_ASPECT, type Rect } from "./layout.js";
 import { panelRings } from "./team-up-layout.js";
+
+/**
+ * The identity's card in `room`, as large as fits, and under it a changed hand size's strip: `handSize` is its words, or
+ * null while the printed size stands.
+ */
+export function identityCardIn(
+  room: Rect,
+  handSize: string | null,
+): { readonly card: Rect; readonly handSize: Rect | null } {
+  const cardIn = (height: number): Rect => {
+    const tall = Math.floor(Math.min(height, room.width / CARD_ASPECT));
+    return { x: room.x, y: room.y, width: Math.floor(tall * CARD_ASPECT), height: tall };
+  };
+  const whole = cardIn(room.height);
+  if (handSize === null) return { card: whole, handSize: null };
+  // The smaller card is narrower, which may wrap the words once more.
+  const stripOn = (card: Rect): number => footStripLayout(handSize, card.width).height;
+  const card = cardIn(room.height - stripOn(cardIn(room.height - stripOn(whole) - GAP)) - GAP);
+  return {
+    card,
+    handSize: { x: card.x, y: card.y + card.height + GAP, width: card.width, height: stripOn(card) },
+  };
+}
 
 export interface IdentityPlate {
   readonly words: string;
@@ -21,9 +44,9 @@ export interface IdentityWords {
   /** A granted keyword the card's foot had no room for. */
   readonly droppedTag: string | null;
   readonly inactive: string | null;
-  readonly form: string;
+  /** Null with the Labels on cards setting off. */
+  readonly form: string | null;
   readonly exhausted: string | null;
-  readonly handSize: string | null;
 }
 
 /** The plates in the order they get room: what is written nowhere else on the table first. */
@@ -38,7 +61,6 @@ export function identityPlates(words: IdentityWords): readonly IdentityPlate[] {
     ...plate(words.inactive),
     ...plate(words.form).map((form) => ({ ...form, ...aspectsOf(form.words) })),
     ...plate(words.exhausted),
-    ...plate(words.handSize),
   ];
 }
 

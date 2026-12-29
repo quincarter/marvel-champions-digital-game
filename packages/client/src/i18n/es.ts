@@ -4236,6 +4236,12 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.cardLanguage.title": "Idioma del arte de las cartas",
   "settings.cardLanguage.detail":
     "En qué idioma están impresas las imágenes de las cartas. Las cartas sin imagen traducida siguen en inglés.",
+  "settings.playAreaHint.title": "Texto de la zona de juego vacía",
+  "settings.playAreaHint.detail":
+    "Muestra «Juega una carta para ponerla aquí» mientras tu zona de juego está vacía. La × junto al texto también lo quita.",
+  "settings.cardLabels.title": "Etiquetas en las cartas",
+  "settings.cardLabels.detail":
+    "En las mesas Tapete y Cara a cara, escribe el nombre de una carta vinculada en su borde, y tu forma y tus aspectos («Alter ego · Agresividad») en la carta de tu héroe. Si lo desactivas, los contadores, el daño y las capacidades que puedes usar se siguen viendo, y Examinar lo sigue diciendo todo.",
   "settings.playAreaOrder.title": "Orden de la zona de juego",
   "settings.playAreaOrder.detail":
     "Cómo se colocan las cartas de tu zona de juego. Como se jugaron mantiene el orden en que entraron en juego. Por tipo agrupa aliados, apoyos, mejoras y luego el resto; por aspecto agrupa las cartas de tu héroe, luego cada aspecto y luego las básicas; por coste y por nombre las ordenan. Todos los órdenes menos Como se jugaron ponen juntas las copias de la misma carta. El botón Ordenar de tu zona de juego también lo cambia. Solo cambia la mesa, nunca la partida.",

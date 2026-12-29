@@ -1,13 +1,8 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { settle, trackPageErrors } from "../../helpers.js";
-import { focusedKey, openGame } from "./helpers.js";
+import { focusedKey, lifted, openGame } from "./helpers.js";
 
 /** The hand on a fanned table (#659): one card at a time stands up, the mouse's or else the one focus has moved to. */
-
-const lifted = (page: Page) =>
-  page.evaluate(() =>
-    (window as unknown as { __mcBoardDebug: { handLifted(): readonly string[] } }).__mcBoardDebug.handLifted(),
-  );
 
 test("the turn's first card is ringed where it lies, and lifts once the player moves", async ({ page }) => {
   test.setTimeout(90_000);

@@ -10,11 +10,12 @@ const guideRowIds = guideRowInfoOf(defaultGuidePrefs).map((row) => row.id);
 
 describe("settingsSectionsOf", () => {
   test("every setting the screen offers sits in exactly one section", () => {
-    const items = settingsSectionsOf({ guideRowIds, cardHover: true }).flatMap((s) => s.items);
+    const items = settingsSectionsOf({ guideRowIds, cardHover: true, tableView: true }).flatMap((s) => s.items);
     const expected = [
       ...settingsRowInfoOf(defaultSettings()).map((row) => row.id),
       ...guideRowIds,
       "card-size",
+      "table-layout",
       "play-area-order",
       "hand-order",
       "scheme-fan-background",

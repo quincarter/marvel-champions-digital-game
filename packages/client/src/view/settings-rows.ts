@@ -119,6 +119,8 @@ export type SettingsRowId =
   | "hover-villain"
   | "large-schemes"
   | "scheme-stack"
+  | "play-area-hint"
+  | "card-labels"
   | "faded-campaign-art"
   | "discord-presence"
   | "live-watch"
@@ -265,6 +267,18 @@ export function settingsRowInfoOf(settings: Settings, powerSaving = false): read
       title: t("settings.schemeStack.title"),
       detail: t("settings.schemeStack.detail"),
       on: settings.schemeStack,
+    },
+    {
+      id: "play-area-hint",
+      title: t("settings.playAreaHint.title"),
+      detail: t("settings.playAreaHint.detail"),
+      on: settings.playAreaHint,
+    },
+    {
+      id: "card-labels",
+      title: t("settings.cardLabels.title"),
+      detail: t("settings.cardLabels.detail"),
+      on: settings.cardLabels,
     },
   ];
 }
@@ -574,6 +588,10 @@ export function nextSettingsAfterToggle(settings: Settings, id: SettingsRowId, d
       return { ...settings, largeSchemes: !settings.largeSchemes };
     case "scheme-stack":
       return { ...settings, schemeStack: !settings.schemeStack };
+    case "play-area-hint":
+      return { ...settings, playAreaHint: !settings.playAreaHint };
+    case "card-labels":
+      return { ...settings, cardLabels: !settings.cardLabels };
     case "faded-campaign-art":
       return { ...settings, fadedCampaignArt: !settings.fadedCampaignArt };
     case "discord-presence":

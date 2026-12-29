@@ -824,6 +824,8 @@ export class BoardScene extends Phaser.Scene {
     identityNotesStop: () => identityNotesIn(this.#frame.focusRects.keys()),
     openIdentityNotes: (id) => this.#inspect(id),
     stepPlayAreaOrder: () => this.#stepPlayAreaOrder(),
+    hasPlayAreaHintStop: () => this.#frame.focusRects.has(focusKey({ kind: "playAreaHint" })),
+    hidePlayAreaHint: () => this.#hidePlayAreaHint(),
     playGroupStops: () =>
       PLAY_GROUPS.filter((group) => this.#frame.focusRects.has(focusKey({ kind: "playGroup", group }))),
     pressPlayGroup: (group) =>
@@ -2501,6 +2503,12 @@ export class BoardScene extends Phaser.Scene {
     );
   }
 
+  /** The × beside the empty play area's text: off until Settings turns it on again. The next frame draws without it. */
+  #hidePlayAreaHint(): void {
+    const session = appSession();
+    session.settings = { ...session.settings, playAreaHint: false };
+  }
+
   /** The hand's Sort button (#1584): the hand's next order, the cards sliding there. Only this device's table changes. */
   #stepHandOrder(): void {
     const session = appSession();
@@ -3436,6 +3444,7 @@ export class BoardScene extends Phaser.Scene {
       formFactor: layout.formFactor,
       largeSchemes: this.#drawnSettings.largeSchemes,
       schemeStack: this.#drawnSettings.schemeStack,
+      cardLabels: this.#drawnSettings.cardLabels,
       threatMeterStyle: this.#drawnSettings.threatMeterStyle,
       requestDraw: () => {
         this.#scrollDirty = true;
@@ -3458,6 +3467,8 @@ export class BoardScene extends Phaser.Scene {
       stacks: this.#stacks,
       formFan: { open: this.#formFanOpen, t: this.#formFanT, setOpen: (open) => this.#setFormFan(open) },
       stepPlayAreaOrder: () => this.#stepPlayAreaOrder(),
+      playAreaHint: this.#drawnSettings.playAreaHint,
+      hidePlayAreaHint: () => this.#hidePlayAreaHint(),
       ...(layout.cardGroups ? { cardGroups: layout.cardGroups } : {}),
       ...(layout.opened ? { opened: layout.opened } : {}),
       ...(layout.minions ? { minions: layout.minions } : {}),
@@ -4818,7 +4829,8 @@ export class BoardScene extends Phaser.Scene {
     this.#turnFocusKey = key;
     if (inputDevice().mode === "touch" || this.#focusRegion !== "board") return;
     this.#focus = turnStartFocus(this.#model?.hand.map((card) => card.instanceId) ?? [], this.#controller.focusOrder());
-    this.#handResting = this.#focusedCard();
+    // Read off the focus itself: the villain phase that has just ended still holds the board's, and the card would lift.
+    this.#handResting = this.#focus?.kind === "card" ? this.#focus.instanceId : null;
     this.#logFocused = false;
     this.#controller.setUndoFocus(false);
   }

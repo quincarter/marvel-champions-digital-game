@@ -130,6 +130,7 @@ import { drawPile, tintRunOut } from "./piles.js";
 import { bindPile } from "./bind-pile.js";
 import { encounterPilesOf } from "../../view/loose-piles.js";
 import { drawDealtPile } from "./dealt-pile.js";
+import { drawPlayAreaHint } from "./play-area-hint.js";
 import { dealtPileParts, dealtWords } from "../../view/dealt-pile.js";
 import { addTapTarget } from "./tap-target.js";
 import { dimAlpha, focusKey, sharedEdge, targetState } from "./selection.js";
@@ -1662,14 +1663,7 @@ export function drawPlayArea(
     // A dashed slot: present, not yet filled.
     const empty = scene.add.graphics();
     paintPanel(empty, inner, "quiet", "unavailable");
-    const hint = scene.add
-      .text(inner.x + inner.width / 2, inner.y + inner.height / 2, t("board.playArea.empty"), {
-        ...textStyle(typeRole.body, surface.ink.hex, ink.meta),
-        align: "center",
-      })
-      .setOrigin(0.5);
-    // Narrow beside fanned-out form cards on a phone: wrap rather than run past the slot.
-    fitWrapped(hint, inner.width - 12, 3, typeRole.body.size);
+    drawPlayAreaHint(ctx, inner, surface.ink.hex);
     // (a compact strip shows the same line, shortened by its caption)
     return;
   }

@@ -14,6 +14,7 @@ import { attachmentEdgesLayout, type AttachmentEdge } from "../../../view/attach
 import {
   attachmentChipDamage,
   attachmentChipText,
+  attachmentLiveText,
   tuckedLine,
   type CharacterPanel,
 } from "../../../view/board-model.js";
@@ -100,13 +101,13 @@ function drawEdge(
   const words = [
     usable ? "▶" : null,
     owed ? `${t("attached.owed")} ·` : null,
-    attachmentChipText(attachment),
+    ctx.cardLabels ? attachmentChipText(attachment) : attachmentLiveText(attachment),
     attachment.tuckedCount > 0 ? tuckedLine(attachment, false) : null,
   ]
     .filter(Boolean)
     .join(" ");
   const length = footTop - strip.y - 12;
-  if (length >= 24) {
+  if (words && length >= 24) {
     const caption = label(scene, 0, 0, words, typeRole.label, surface.paper.hex, dim);
     fitWrapped(caption, length, inner >= 30 ? 2 : 1, typeRole.label.size);
     const band = Math.min(inner, Math.ceil(caption.height) + 4);

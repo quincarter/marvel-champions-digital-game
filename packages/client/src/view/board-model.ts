@@ -496,6 +496,14 @@ export function attachmentChipText(chip: AttachmentChip, owed = "", iconCost = f
 }
 
 /**
+ * What a chip still says with the Labels on cards setting off: what changes in play. The card's own name and how to
+ * remove it are printed on it.
+ */
+export function attachmentLiveText(chip: AttachmentChip): string {
+  return attachmentChipText({ ...chip, name: "", ownedBy: null, removalCost: null });
+}
+
+/**
  * "2/5" against the point the attachment breaks at, "3" when it has none, or null with no damage and no break point.
  * Drawn apart from the name so a narrow chip clips the name, never the number the table is watching.
  */
@@ -807,6 +815,8 @@ export interface HandCardView {
   readonly name: string;
   /** "EVENT · ATTACK", "ALLY", "UPGRADE". */
   readonly typeLine: string;
+  /** It prints an ally's THW and ATK down its left side. */
+  readonly ally: boolean;
   /** The cost printed on the card. Null for a resource card, which has no cost. */
   readonly cost: number | null;
   /**
@@ -2602,6 +2612,7 @@ export function handCardView(state: GameState, id: InstanceId, playerId: PlayerI
       instanceId: id,
       name: "Unknown card",
       typeLine: "",
+      ally: false,
       cost: null,
       currentCost: null,
       costSources: [],
@@ -2625,6 +2636,7 @@ export function handCardView(state: GameState, id: InstanceId, playerId: PlayerI
     instanceId: id,
     name: card.name,
     typeLine,
+    ally: card.type === "ally",
     cost: price?.printed ?? null,
     currentCost: price?.current ?? null,
     costSources: price ? costSourceNames(state, price) : [],
