@@ -232,6 +232,27 @@ describe("wide tiles beside the schemes", () => {
     expect(together).toBeGreaterThan(0);
   });
 
+  it("keeps a captive's wide tile under a column of schemes as more side schemes come out", async () => {
+    let columns = 0;
+    for (const { name, rect, across, shares } of await schemeZones()) {
+      // Under this the main scheme and a tile are all there is height for.
+      if (across || rect.height < 180) continue;
+      columns += 1;
+      for (const sides of [1, 2, 3, 4])
+        for (const chips of [0, 1])
+          for (const count of [1, 2]) {
+            const input = { across, shares, mains: 1, sides, chips };
+            const { slots } = besideSchemesRoom(
+              rect,
+              Array.from({ length: count }, () => captive),
+              input,
+            );
+            const at = `${name}, ${sides} sides, ${chips} chips, ${count} captives`;
+            for (const slot of slots) expect(slot!.width, at).toBeGreaterThanOrEqual(WIDE_TILE.least);
+          }
+    }
+    expect(columns).toBeGreaterThan(5);
+  });
   it("moves a row's tiles up to where its schemes end", () => {
     const slots = [{ x: 500, y: 0, width: 100, height: 60 }, null];
     expect(followRow(slots, 400)[0]!.x).toBe(406);
