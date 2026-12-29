@@ -103,7 +103,7 @@ import {
   watchedFirst,
   type LeadChip,
 } from "./character-panel.js";
-import { campaignAsideOf } from "./loose/campaign-cards.js";
+import { heroAsideOf, type AsideCards } from "./loose/hero-aside.js";
 import { flashStruck, shakeStruck } from "./loose/struck-card.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
 import { drawCharacterCard } from "./character-card.js";
@@ -136,8 +136,8 @@ export interface DrawSideOptions {
   readonly dealt?: readonly InstanceId[];
   /** The cards that lie in the play area beside this side, each with its own place and press there. */
   readonly inPlay?: ReadonlySet<InstanceId>;
-  /** The cards the campaign gave this player, which lie over the name where there is room (`campaign-cards.ts`). */
-  readonly campaign?: readonly CharacterPanel[];
+  /** The small cards that lie over the name where there is room. */
+  readonly aside?: AsideCards;
   /** What the layout paints over the sides' feet (its bars): the side takes no press or ring there. */
   readonly covers?: readonly Rect[];
 }
@@ -339,7 +339,7 @@ export function drawSide(
     ...(tag ? [tag] : []),
     ...(options.dealt?.length ? [pile.rect] : []),
   ];
-  const aside = low ? null : campaignAsideOf(ctx, side, options.campaign ?? [], { stackTop: plan.top, tagFoot });
+  const aside = low || !options.aside ? null : heroAsideOf(ctx, side, options.aside, { stackTop: plan.top, tagFoot });
   const stackTop = aside?.top ?? plan.top;
   ctx.frame.sideStackTops.set(id, stackTop);
   ctx.frame.sideWords.push({ x: info.x, y: stackTop, width: info.width, height: info.y + info.height - stackTop });

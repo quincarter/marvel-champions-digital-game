@@ -380,6 +380,8 @@ export function inspectModel(
     readonly payment?: InspectPayment | null;
     /** Show this printed face instead of the live one (an identity ability's own side, `abilityFaceOf`). */
     readonly face?: CardFace;
+    /** Opened from a table of loose cards (`deckTopPlaysOf`'s `paid`). */
+    readonly looseCards?: boolean;
   } = {},
 ): InspectModel {
   const history = opts.history ?? emptyCardHistoryLog();
@@ -465,7 +467,7 @@ export function inspectModel(
   const asked = opts.face ?? faceOf(state, instanceId, view);
   // A card whose reverse is hidden is read by its showing face only, whatever face was asked for (`view/hidden-reverse.ts`).
   const face: CardFace = asked.kind === "flipSide" && !otherFaceVisible(state, instanceId) ? { kind: "front" } : asked;
-  const deckTop = deckTopPlaysOf(state, instanceId, legal, perspectiveId, deps);
+  const deckTop = deckTopPlaysOf(state, instanceId, legal, perspectiveId, deps, opts.looseCards === true);
 
   const sheet: InspectModel = {
     instanceId,
@@ -817,13 +819,17 @@ function usableAbilitiesOf(
  * refuses (the top card costs more than the hero can pay), or one printed on the hero face while the alter ego is up,
  * gives the sheet its reason instead of a silent card.
  * Only an ability's top-level effects are read: a "play the top card" nested in a branch is not found.
+ *
+ * `paid`: an ability that pays the top card's printed cost to resolve it counts too (Doctor Strange's Spell Mastery,
+ * 09001a), as the tables of loose cards offer it on the card.
  */
-function deckTopPlaysOf(
+export function deckTopPlaysOf(
   state: GameState,
   instanceId: InstanceId,
   legal: LegalActions | null,
   perspectiveId: PlayerId,
   deps: EngineDeps,
+  paid: boolean,
 ): { readonly plays: readonly UsableAbility[]; readonly status: InspectStatus | null } {
   const none = { plays: [], status: null };
   const instance = getInstance(state, instanceId);
@@ -832,16 +838,21 @@ function deckTopPlaysOf(
   const deckName = instance.home.name;
   const player = state.players.find((p) => p.playerId === perspectiveId);
   if (player?.separateDecks[deckName]?.deck[0] !== instanceId) return none;
+  const paysForTop = (abilityId: string): boolean => {
+    const from = deps.abilities[abilityId]?.cost?.payPrintedCostOf?.from;
+    return from?.zone === "separateDeck" && from.separateDeck === deckName && from.top === 1;
+  };
   const playsTop = (action: LegalAction["action"]): action is Extract<LegalAction["action"], { kind: "useAbility" }> =>
     action.kind === "useAbility" &&
-    (deps.abilities[action.abilityId]?.effects ?? []).some(
-      (effect) =>
-        effect.kind === "playFromHand" &&
-        typeof effect.from === "object" &&
-        "separateDeck" in effect.from &&
-        effect.from.separateDeck === deckName &&
-        effect.from.position === "top",
-    );
+    ((paid && paysForTop(action.abilityId)) ||
+      (deps.abilities[action.abilityId]?.effects ?? []).some(
+        (effect) =>
+          effect.kind === "playFromHand" &&
+          typeof effect.from === "object" &&
+          "separateDeck" in effect.from &&
+          effect.from.separateDeck === deckName &&
+          effect.from.position === "top",
+      ));
   const names: string[] = [];
   const plays = legal.legal.flatMap((entry): UsableAbility[] => {
     if (!playsTop(entry.action)) return [];

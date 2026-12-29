@@ -24,8 +24,8 @@ const TALLEST = 112;
 const KEPT = { one: 56, more: 90 } as const;
 /** What the groups keep of a row whose left end the tiles take. */
 const GROUPS_LEAST = 113;
-/** A row of tiles of their own, in a column whose groups have no row to share. */
-const OWN_ROW = { share: 0.3, least: 44 } as const;
+/** A row of tiles of their own, in a column whose groups have no row to share: more of it where nothing is in play. */
+const OWN_ROW = { share: 0.3, alone: 0.5, least: 44 } as const;
 /** The most allies the rest of a place is kept readable for. */
 const ALLIES_KEPT = 4;
 
@@ -113,7 +113,8 @@ export function ownTiles<Group extends string>(input: OwnTilesInput<Group>): Own
   };
   /** A row of their own under the allies, where no group has one to share. */
   const ownRow = (count: number): OwnTiles<Group> | null => {
-    const height = Math.min(TALLEST, Math.max(OWN_ROW.least, Math.round(rest.height * OWN_ROW.share)));
+    const share = groups.length > 0 ? OWN_ROW.share : OWN_ROW.alone;
+    const height = Math.min(TALLEST, Math.max(OWN_ROW.least, Math.round(rest.height * share)));
     const over = { ...rest, height: rest.height - height - GAP };
     if (over.height < LOWEST_GROUP + heading) return null;
     const row = { ...rest, y: rest.y + rest.height - height, height };

@@ -177,6 +177,7 @@ import {
   scrollTargetOf,
   tabOfStop,
   tableCardsOf,
+  type TableCards,
   zoneJump,
   type ZoneMembers,
 } from "../view/board-zones.js";
@@ -266,6 +267,7 @@ import { hoverArea } from "../view/card-hover.js";
 import { zoomCardOf } from "../view/inspect-hold.js";
 import { choiceSheetKey, sheetIsCovered } from "../view/choice-sheet-sync.js";
 import type { PlaySheetData } from "./board/loose/play-sheet.js";
+import { ownCardStops, ownForSide } from "../view/own-cards.js";
 import { campaignForSide, playSheetItems } from "../view/play-sheet-cards.js";
 import { syncSceneClock } from "../ui/scene-clock.js";
 import { replayReturnTarget } from "./replay-entry.js";
@@ -808,7 +810,7 @@ export class BoardScene extends Phaser.Scene {
     hasTile: (id) => this.#frame.focusRects.has(focusKey({ kind: "card", instanceId: id })),
     tableCards: () => {
       if (!this.#model) return [];
-      const table = tableCardsOf(this.#model);
+      const table = this.#tableCardsOf(this.#model);
       return [...table.playArea, ...table.villain, ...table.team];
     },
     // A ring on the tab being shown is a stop at the end of the focus route; Enter opens its panel.
@@ -3780,7 +3782,11 @@ export class BoardScene extends Phaser.Scene {
             statsElsewhere: powersSayStats(layout.basics),
             covers,
             dealt: model.myDealt,
-            campaign: campaignForSide(model, layout),
+            aside: {
+              own: ownForSide(model, layout),
+              campaign: campaignForSide(model, layout),
+              seat: model.perspectiveId,
+            },
           });
         } else draw.identity(ctx, me, model);
       });
@@ -5211,12 +5217,16 @@ export class BoardScene extends Phaser.Scene {
     );
   }
 
+  #tableCardsOf(model: BoardModel): TableCards {
+    return tableCardsOf(model, this.looseCards ? ownCardStops(model) : []);
+  }
+
   /** The cards each zone holds right now, for the zone jumps and the right stick (`view/board-zones.ts`). */
   #zoneMembers(): ZoneMembers | null {
     // The table as drawn: a card moved to another side of it (a campaign card) is jumped to where it lies.
     const model = this.#drawnModel ?? this.#model;
     if (!model) return null;
-    const table = tableCardsOf(model);
+    const table = this.#tableCardsOf(model);
     return {
       hand: new Set(model.hand.map((card) => card.instanceId)),
       playArea: new Set(table.playArea),

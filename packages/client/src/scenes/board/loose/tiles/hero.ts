@@ -8,7 +8,6 @@ import { appSession } from "../../../../session.js";
 import { ink, surface, typeRole } from "../../../../tokens.js";
 import { textStyle } from "../../../../ui/theme.js";
 import { fitWrapped } from "../../../../ui/widgets.js";
-import { ownDecksPlace } from "../../../../view/own-decks.js";
 import type { BoardModel, CharacterPanel } from "../../../../view/board-model.js";
 import {
   closedPlayLie,
@@ -20,7 +19,8 @@ import {
   type GearPlace,
 } from "../../../../view/card-group.js";
 import { dealtPileParts } from "../../../../view/dealt-pile.js";
-import { deckTilePlaces } from "../../../../view/own-deck-tile.js";
+import { foldedOwnCards, ownCards } from "../../../../view/own-cards.js";
+import { ownTiles } from "../../../../view/own-tiles.js";
 import { CARD_ASPECT, type Rect } from "../../../../view/layout.js";
 import { payingCards } from "../../../../view/pay-on-table.js";
 import { playGroupFor } from "../../../../view/play-sheet-cards.js";
@@ -29,11 +29,11 @@ import type { BoardDrawContext } from "../../context.js";
 import { ownArt } from "../../card-lift.js";
 import { drawDealtPile } from "../../dealt-pile.js";
 import { drawTeamUpRing } from "../../team-up-badge.js";
-import { drawFormCards, drawPlayAreaSort, drawSeparateDecks } from "../../zones.js";
+import { drawPlayAreaSort } from "../../zones.js";
 import { readyCount } from "../../../../view/ready-count.js";
 import { drawCardGroup, drawGroupHeading } from "../card-group.js";
 import { playItem } from "../group-items.js";
-import { drawBarePile } from "../piles.js";
+import { drawOwnCards } from "../own-cards.js";
 import { HEADING } from "../stacks.js";
 import { drawPictureTile } from "./picture-tile.js";
 
@@ -72,7 +72,8 @@ export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: Board
 
 /**
  * The player's cards as groups under their headings, which fan them out: the allies first, then
- * upgrades and supports, each closed where it lies; the one that is out fans in the table's opened row.
+ * upgrades and supports, each closed where it lies; the one that is out fans in the table's opened row. The hero's form
+ * cards and second decks are tiles in their row, or small cards beside the hero on an upright tablet.
  */
 export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
   const { me, myPiles } = ctx.zones;
@@ -85,15 +86,18 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
     group,
     count: groups.get(group)!.length,
   }));
-  const lie = smallPlayRects(rect, me, myPiles, ctx.opened?.rect ?? null);
-  const { apart } = lie;
-  let { allies, rest } = lie;
-  const lay = (first: Rect, under: Rect) => smallPlayLie(first, under, closed, "ally", HEADING);
-  // In the hero's own column a second deck is a tile among the cards; elsewhere it stands beside them (below).
-  const column = apart && model.formCards.length === 0 && model.separateDecks.length > 0 ? lay(rest, rest) : null;
-  const inRow = column && deckTilePlaces(column.places, DECK_HOSTS, model.separateDecks, HEADING);
-  if (!inRow) rest = drawOwnDecks(ctx, rest, model, apart);
-  if (apart) allies = rest;
+  const { allies, rest, apart } = smallPlayRects(rect, me, myPiles, ctx.opened?.rect ?? null);
+  const own = ownCards(model);
+  const folded = foldedOwnCards(model);
+  const column = ctx.formFactor === "tabletPortrait";
+  const beside = ownTiles({
+    ...{ allies, rest, apart, groups: closed, ally: "ally", hosts: OWN_HOSTS, heading: HEADING, column },
+    ...{ tiles: own.length, folded: folded.length },
+  });
+  if (beside) {
+    const cards = beside.tiles.length === own.length ? own : folded;
+    drawOwnCards(ctx, cards, beside.tiles, column && !apart ? "card" : "tile", model.perspectiveId);
+  }
   const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
   const draw = (place: GearPlace<PlayGroup>, heading?: Rect): void => {
     const { group, rect: area } = place;
@@ -123,13 +127,11 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
     );
   };
   if (opened) draw({ group: opened, rect: ctx.opened!.rect });
-  if (model.myPlayArea.length === 0) return drawEmpty(ctx, rest);
-  const laid = inRow ? column! : lay(allies, rest);
-  const { headings } = laid;
-  const places = inRow?.places ?? laid.places;
-  if (inRow) drawDecksInRow(ctx, inRow.tiles, model);
-  // Sort goes by the row as it lies without the decks' tiles, which take of its left end alone.
-  const sort = model.myPlayArea.length > 1 && laid.places.length > 0 ? sortPlace(laid.places) : null;
+  if (model.myPlayArea.length === 0) return drawEmpty(ctx, beside?.room ?? rest);
+  const { places, headings } = beside ?? smallPlayLie(allies, rest, closed, "ally", HEADING);
+  // Sort goes by the row as it lies without those tiles, which take of its left end alone.
+  const row = beside?.whole ?? places;
+  const sort = model.myPlayArea.length > 1 && row.length > 0 ? sortPlace(row) : null;
   for (const place of places) {
     const end = sort?.group === place.group ? sort.heading.x + sort.heading.width : null;
     draw(place, end === null ? undefined : { ...sort!.heading, x: place.rect.x, width: end - place.rect.x });
@@ -171,41 +173,8 @@ const GROUP_COUNTS = {
   other: "board.group.others",
 } as const;
 
-/** The groups a second deck's tile lies with, the first that has room. */
-const DECK_HOSTS: readonly PlayGroup[] = ["support", "upgrade", "other", "campaign", "ally"];
-
-/** Each second deck in its own tile. */
-function drawDecksInRow(ctx: BoardDrawContext, tiles: readonly Rect[], model: BoardModel): void {
-  model.separateDecks.forEach((deck, index) =>
-    drawSeparateDecks(ctx, tiles[index]!, [deck], model.perspectiveId, surface.paper.hex, {
-      pile: drawBarePile,
-      discardName: t("board.pile.loose.used"),
-    }),
-  );
-}
-
-/**
- * The hero's form cards and second decks at the left of the rest, or over it in a tall place; returns the room they
- * leave.
- */
-function drawOwnDecks(ctx: BoardDrawContext, whole: Rect, model: BoardModel, apart: boolean): Rect {
-  const forms = model.formCards;
-  const decks = model.separateDecks;
-  const own = {
-    forms: forms.length,
-    decks: decks.length,
-    discards: decks.some((deck) => deck.hasDiscard),
-    allies: model.myPlayArea.filter((panel) => playGroupFor(panel) === "ally").length,
-  };
-  const { parts, rest } = ownDecksPlace(whole, apart, own, ctx.formFan.t);
-  forms.forEach((group, index) => drawFormCards(ctx, parts[index]!, group, surface.paper.hex));
-  if (decks.length > 0)
-    drawSeparateDecks(ctx, parts.at(-1)!, decks, model.perspectiveId, surface.paper.hex, {
-      pile: drawBarePile,
-      discardName: t("board.pile.loose.used"),
-    });
-  return rest;
-}
+/** The groups the hero's own tiles lie with, the first that has room. */
+const OWN_HOSTS: readonly PlayGroup[] = ["support", "upgrade", "other", "campaign", "ally"];
 
 function drawEmpty(ctx: BoardDrawContext, room: Rect): void {
   const theirs = appSession().store.state.peekSeat !== null;

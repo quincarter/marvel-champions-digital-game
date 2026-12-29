@@ -96,8 +96,11 @@ export interface BoardFrame {
    * stack, whose place is never empty, nor one attached to another.
    */
   readonly inPlay: Map<InstanceId, readonly Phaser.GameObjects.GameObject[]>;
-  /** The campaign's cards laid on the hero's side, which the play area leaves out: that side is drawn first. */
-  readonly laidAside: Set<InstanceId>;
+  /**
+   * What lies on the hero's side, which the play area leaves out: that side is drawn first. The campaign's cards by
+   * their ids, the hero's own by `OwnCard.key`.
+   */
+  readonly laidAside: Set<string>;
   /** Cards this draw lays out differently when focused: a focus step to or from one draws the table again. */
   readonly focusBound: Set<InstanceId>;
   /** Greyed basic powers this draw has a reason for: focus on one shows it, so a step to or from one draws again. */

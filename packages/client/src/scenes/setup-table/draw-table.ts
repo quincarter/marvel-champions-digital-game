@@ -4,6 +4,7 @@
  * (actions, targets, payments) is not here: a card can only be looked at.
  */
 
+import { ownForSide } from "../../view/own-cards.js";
 import { campaignForSide } from "../../view/play-sheet-cards.js";
 import type Phaser from "phaser";
 import { StackState } from "../../view/stack-state.js";
@@ -338,7 +339,11 @@ export function drawTable(input: DrawTableInput): DrawnTable {
           statsElsewhere: powersSayStats(layout.basics),
           covers,
           dealt: model.myDealt,
-          campaign: campaignForSide(model, layout),
+          aside: {
+            own: ownForSide(model, layout),
+            campaign: campaignForSide(model, layout),
+            seat: model.perspectiveId,
+          },
         });
       } else drawers.identity(ctx, me, model);
     });
