@@ -202,7 +202,7 @@ describe("which activation the live panel shows", () => {
     const prompt = { kind: "declareDefender", attack: { enemyInstanceId: t.minion, targetPlayerId: t.me } };
     const { walkthrough } = t.recap("revealEncounterCards", [
       ...revealing("r", [t.revealed(0), ...attack.initiated, t.stunned]),
-      { type: "framePushed", frameId: "a-steps", frame: "enemyAttack", description: "" },
+      attack.steps[0]!,
       { type: "choiceRequested", choice: { choiceId: "c", playerId: t.me, prompt, options: [] } },
     ]);
     const beats = walkthrough.steps[3]!.beats;
@@ -306,6 +306,44 @@ describe("which activation the live panel shows", () => {
       [...first.slice(cut), { type: "framePopped", frameId: "x", frame: "ability" }, ...next.steps],
     );
     expect(entries).toMatchObject([{ told: [{ subject: null }] }, { outcome: { attackedPlayerId: t.other } }]);
+  });
+});
+
+describe("an activation that did not happen", () => {
+  // The player's form is read again once the interrupts to the activation are done, and the status that stops it too.
+  test.each([
+    ["scheme", "attack", "stunned", "cancelledAttack"],
+    ["attack", "scheme", "confused", "cancelledSchemeOrThwart"],
+  ] as const)("a %s that would be an %s by then is stopped as that", async (kind, to, status, reason) => {
+    const t = await table();
+    const event = { kind: "enemyActivating", enemyInstanceId: t.villain, activation: kind, playerId: t.me };
+    const { entries } = t.recap("enemyActivations", [
+      t.activated(kind),
+      ...framed("a", [
+        { type: "triggerEvent", phase: "initiated", event },
+        t.stunned,
+        { type: "statusRemoved", instanceId: t.villain, status, reason },
+        { type: "triggerEvent", phase: "resolved", event },
+      ]),
+    ]);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.outcome).toMatchObject({ kind: "cancelled", status, activation: to, playerId: t.me });
+  });
+
+  test("says so where a card stopped it, but not where its player was eliminated", async () => {
+    const t = await table();
+    const gone = {
+      type: "activationSkipped",
+      enemyInstanceId: t.villain,
+      activation: "attack",
+      reason: "playerEliminated",
+    };
+    const attack = { frameId: "a", kind: "attack", enemy: t.villain, player: t.me, ends: "cancelled" } as const;
+    const [stopped, ended] = [[], [gone]].map(
+      (inner) => t.recap("enemyActivations", [t.activated("attack"), ...activating(attack, inner)]).entries[0]!.outcome,
+    );
+    expect(stopped).toMatchObject({ kind: "cancelled", status: "stopped", activation: "attack" });
+    expect(ended).toBeUndefined();
   });
 });
 

@@ -122,13 +122,13 @@ export type RecapOutcome =
     }
   | { readonly kind: "scheme"; readonly enemyName: string; readonly playerId: PlayerId; readonly threat: number }
   | { readonly kind: "threat"; readonly schemeName: string; readonly threat: number }
-  /** A stunned or confused enemy discarded the card instead of acting. */
+  /** A stunned or confused enemy discarded the card instead of acting, or a card's effect stopped it (`stopped`). */
   | {
       readonly kind: "cancelled";
       readonly enemyName: string;
       readonly playerId: PlayerId;
       readonly activation: "attack" | "scheme";
-      readonly status: "stunned" | "confused";
+      readonly status: "stunned" | "confused" | "stopped";
     };
 
 export interface RecapEntry {
@@ -702,7 +702,11 @@ function activationEntryOf(
       says,
     ),
     kind: "activation",
-    headline: activationHeadline(activation, after, viewer, true),
+    // One a card stopped did not happen: the row says that instead of "Shifting Corridors attacks you".
+    headline:
+      outcome?.kind === "cancelled" && outcome.status === "stopped"
+        ? cancelledLine(outcome, viewer, (id) => shortSeatName(after, id, viewer))
+        : activationHeadline(activation, after, viewer, true),
     detail,
     cardInstanceId: activation.enemyInstanceId,
     ...(hiddenFace ? { cardFace: hiddenFace } : {}),
@@ -713,10 +717,21 @@ function activationEntryOf(
   };
 }
 
+/** "Rhino was stunned and did not attack you", "Shifting Corridors did not attack you". */
+export function cancelledLine(
+  { enemyName: enemy, playerId, status, activation }: Extract<RecapOutcome, { kind: "cancelled" }>,
+  viewer: PlayerId | null,
+  seatName: (id: PlayerId) => string,
+): string {
+  const key = `villainRecap.list.${status}.${activation}` as const;
+  return playerId === viewer ? t(`${key}You`, { enemy }) : t(key, { enemy, who: seatName(playerId) });
+}
+
 /** The activation's result: what took its place, or its resolution and the damage or threat its own beats report. */
 function outcomeOf(activation: ActivationBeat, members: readonly RecapBeat[], after: GameState): RecapOutcome | null {
   const enemyName = activationEnemyName(activation, after);
-  const cancelled = members.find((beat) => beat.cancelled)?.cancelled;
+  const cancelled =
+    members.find((beat) => beat.cancelled)?.cancelled ?? (activation.stopped ? ("stopped" as const) : undefined);
   if (cancelled && !activation.resolved) {
     return {
       kind: "cancelled",

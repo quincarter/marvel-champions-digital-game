@@ -499,7 +499,7 @@ describe("whom an activation is against, and which one a beat belongs to", () =>
     const rows = entries(2);
     expect(rows.map((entry) => entry.cardInstanceId)).toEqual([t.villain, minion, t.villain]);
     expect(rows[0]!.effects.join(" ")).toContain("stunned");
-    expect(rows[1]!.headline).toContain("attacks");
+    expect(rows[1]!.headline).toContain("did not attack");
     expect(rows[1]!.told).toEqual([]);
   });
 });

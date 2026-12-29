@@ -11,7 +11,13 @@ import type { CardFace } from "../art/art-source.js";
 import { t, tPlural } from "../i18n/translate.js";
 import { shownCardName } from "./log-lines.js";
 import { shortSeatName } from "./names.js";
-import type { RecapChange, RecapEntry, RecapTold, VillainRecap } from "./villain-recap.js";
+import {
+  cancelledLine,
+  type RecapChange,
+  type RecapEntry,
+  type RecapTold,
+  type VillainRecap,
+} from "./villain-recap.js";
 import { recapTypeWordOf, tileFigures } from "./villain-recap-tile.js";
 
 export type RecapChipTone = "damage" | "heal" | "threat" | "quiet";
@@ -247,12 +253,8 @@ function headOf(entry: RecapEntry, step: number, words: RecapListWords): Head {
     };
   }
   if (outcome?.kind === "cancelled") {
-    const enemy = outcome.enemyName;
-    const mine = outcome.playerId === words.viewer;
-    const who = words.seatName(outcome.playerId);
-    const key = `villainRecap.list.${outcome.status}.${outcome.activation}` as const;
     return {
-      text: mine ? t(`${key}You`, { enemy }) : t(key, { enemy, who }),
+      text: cancelledLine(outcome, words.viewer, words.seatName),
       chip: { text: "0", tone: "quiet" },
       detail,
       says: ["cancel"],

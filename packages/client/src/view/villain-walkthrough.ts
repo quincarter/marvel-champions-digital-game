@@ -233,6 +233,8 @@ interface ActivationAbout {
   readonly waited?: true;
   /** Its frame has left the engine's stack: nothing later is part of it. */
   readonly over?: true;
+  /** A card stopped it, or did something in its place, before it could resolve. */
+  readonly stopped?: true;
 }
 
 /** The player an activation is against. */
@@ -642,10 +644,11 @@ type Held =
   | {
       readonly kind: "activation";
       readonly activation: ActivationBeat;
-      /** An effect's scheme before its own steps: no line tells of it, and what is played then answers the card. */
-      readonly unsaid?: true;
-      /** It waits beneath this ability's frame until the ability is done (`activationAwaitsAbility`). */
-      readonly after?: FrameId;
+      /**
+       * Not the one going on until its own steps begin: it waits for an ability, and any reveal around that, to finish
+       * (`activationAwaitsAbility`), or it is an effect's scheme, whose initiation no line tells.
+       */
+      readonly waits?: true;
     };
 
 /**
@@ -808,8 +811,7 @@ export function appendWalkthrough(
   const nested = (): readonly { readonly frameId: FrameId; readonly of: Held }[] =>
     [...frames].reverse().flatMap((frameId) => {
       const of = held.get(frameId);
-      const waits = of?.kind === "activation" && (of.unsaid || (of.after !== undefined && frames.includes(of.after)));
-      return of && !waits ? [{ frameId, of }] : [];
+      return of && !(of.kind === "activation" && of.waits) ? [{ frameId, of }] : [];
     });
 
   /** The activation in hand has been announced but not initiated, so it is in no frame yet. */
@@ -849,6 +851,9 @@ export function appendWalkthrough(
   // What floats over the cards for each event, carried by the next beat told: the table's motion shows it at that step.
   const floating = beatsByEvent(events);
   let floats: Beat[] = [];
+
+  /** Activations whose enemy or player was gone before they could resolve (`activationSkipped`). */
+  const skipped = new Set<number>();
 
   const beatCount = (): number => beats.reduce((sum, step) => sum + step.length, 0);
   const beatsAtStart = beatCount();
@@ -1019,12 +1024,14 @@ export function appendWalkthrough(
           const { over: _over, ...going } = back.activation;
           held.set(event.frameId, { ...back, activation: going });
         }
-        // The steps of a scheme are a frame right inside its own.
-        const outer = frames[frames.indexOf(event.frameId) - 1];
-        const scheme = outer && event.frame === "enemyScheme" ? held.get(outer) : undefined;
-        if (scheme?.kind === "activation" && scheme.unsaid) {
-          const { unsaid: _unsaid, ...said } = scheme;
-          held.set(outer!, said);
+        const begins = stepsOfWaiting(event, held, frames.at(-2));
+        if (begins) {
+          held.set(begins.frameId, { kind: "activation", activation: begins.activation });
+          frames = [
+            ...frames.filter((id) => id !== begins.frameId && id !== event.frameId),
+            begins.frameId,
+            event.frameId,
+          ];
         }
         takeUp();
         break;
@@ -1045,6 +1052,16 @@ export function appendWalkthrough(
       case "triggerEvent": {
         const started = event.event;
         const frame = frames.at(-1) ?? null;
+        if (event.phase === "cancelled" && frame !== null) {
+          const ended = held.get(frame);
+          // One that ended because its enemy or its player was gone says so itself (`activationSkipped`).
+          if (ended?.kind === "activation" && !ended.activation.resolved && !skipped.has(ended.activation.id)) {
+            const { id } = ended.activation;
+            beats = beats.map((step) =>
+              step.map((b) => (b.activation?.id === id ? { ...b, activation: { ...b.activation, stopped: true } } : b)),
+            );
+          }
+        }
         if (event.phase !== "initiated") break;
         if (started.kind === "enemyActivating" && opening() && ongoing(started.enemyInstanceId)) inHand = frame;
         if (started.kind !== "enemyScheme" && (started.kind !== "enemyAttack" || started.againstEnemy)) break;
@@ -1061,25 +1078,22 @@ export function appendWalkthrough(
         activation = { ...activation!, announced: true };
         inHand = frame;
         if (kind === "scheme" && frame !== null) {
-          held.set(frame, { kind: "activation", activation, unsaid: true });
+          held.set(frame, { kind: "activation", activation, waits: true });
           ({ activation, inHand } = before);
         }
         break;
       }
+      case "activationSkipped":
+        if (activation?.enemyInstanceId === event.enemyInstanceId) skipped.add(activation.id);
+        break;
       case "activationAwaitsAbility": {
-        const { activationFrameId: waits, abilityFrameId: after } = event;
-        const waiting = held.get(waits);
+        const { activationFrameId } = event;
+        const waiting = held.get(activationFrameId);
         if (waiting?.kind === "activation")
-          held.set(waits, { ...waiting, activation: { ...waiting.activation, waited: true }, after });
-        frames = frames.filter((id) => id !== waits);
-        let at = frames.indexOf(after);
-        // After those already waiting for it.
-        const waitsToo = (id: FrameId | undefined): boolean => {
-          const of = id === undefined ? undefined : held.get(id);
-          return of?.kind === "activation" && of.after === after;
-        };
-        while (waitsToo(frames[at - 1])) at--;
-        frames.splice(Math.max(0, at), 0, waits);
+          held.set(activationFrameId, { ...waiting, activation: { ...waiting.activation, waited: true }, waits: true });
+        // Somewhere beneath what goes on now: the engine does not say where, or when it moves, so it is put back on top
+        // as its steps begin.
+        frames = frames.filter((id) => id !== activationFrameId);
         takeUp();
         break;
       }
@@ -1274,7 +1288,14 @@ export function appendWalkthrough(
       const text = beatTextWithStatus(described);
       const cards = inPhase() ? cardMentionsOf(text, state, events, at) : [];
       const schemeId = event.type === "threatPlaced" || event.type === "schemeResolved" ? event.schemeInstanceId : null;
-      const cancelled = activation && opening() ? cancelledByStatus(event, activation) : null;
+      // The status is checked as the activation is announced, and again before it is initiated if the player's form
+      // changed since: it then stops the other kind.
+      const before = activation && !activation.announced && (opening() || frames.at(-1) === inHand);
+      const cancelled = activation && before ? cancelledByStatus(event, activation) : null;
+      if (activation && cancelled) {
+        const kind = event.type === "statusRemoved" && event.reason === "cancelledAttack" ? "attack" : "scheme";
+        if (activation.kind !== kind) activation = asBegun(kind, againstOf(activation), activation);
+      }
       push(text, null, event, cards, isFriendlyHurt(events, at, state, activation), {
         ...(isOwnHit(events, at, activation) ? { ownHit: true as const } : {}),
         ...(isShare(events, at, activation) ? { share: true as const } : {}),
@@ -1292,6 +1313,7 @@ export function appendWalkthrough(
       // The status card took its place before it was initiated.
       if (activation && cancelled) {
         activation = { ...activation, over: true };
+        if (inHand !== null) held.set(inHand, { kind: "activation", activation });
         takeUp();
       }
       if (event.type === "attackResolved" && event.damageDealt > 0) {
@@ -1336,6 +1358,27 @@ export function appendWalkthrough(
     activation,
     nesting: { frames, held, inHand, begun },
   };
+}
+
+/**
+ * The waiting activation whose steps this frame is, if it is that: the one initiated just before on the frame beneath,
+ * else the first of that enemy's to have waited. Only the frame's description says whose steps they are.
+ */
+function stepsOfWaiting(
+  event: Extract<GameEvent, { type: "framePushed" }>,
+  held: ReadonlyMap<FrameId, Held>,
+  beneath: FrameId | undefined,
+): { readonly frameId: FrameId; readonly activation: ActivationBeat } | null {
+  if (event.frame !== "enemyAttack" && event.frame !== "enemyScheme") return null;
+  const on = beneath === undefined ? undefined : held.get(beneath);
+  if (on?.kind === "activation") return on.waits ? { frameId: beneath!, activation: on.activation } : null;
+  const kind = event.frame === "enemyAttack" ? "attack" : "scheme";
+  for (const [frameId, of] of held) {
+    if (of.kind !== "activation" || !of.waits || of.activation.over || of.activation.kind !== kind) continue;
+    if (event.description.startsWith(`enemy ${kind} by ${of.activation.enemyInstanceId} `))
+      return { frameId, activation: of.activation };
+  }
+  return null;
 }
 
 /** The status card the enemy discarded in place of an activation, if this event is that. */

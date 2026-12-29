@@ -6,11 +6,16 @@ import type { InstanceId, PlayerId } from "@mc/engine";
 
 type Events = readonly object[];
 
-const push = (frameId: string, frame: string): object => ({ type: "framePushed", frameId, frame, description: "" });
+const push = (frameId: string, frame: string, description = ""): object => ({
+  type: "framePushed",
+  frameId,
+  frame,
+  description,
+});
 
 /** `inner` inside a frame of its own. */
-export const framed = (frameId: string, inner: Events, frame = "event"): Events => [
-  push(frameId, frame),
+export const framed = (frameId: string, inner: Events, frame = "event", description = ""): Events => [
+  push(frameId, frame, description),
   ...inner,
   { type: "framePopped", frameId, frame },
 ];
@@ -40,7 +45,12 @@ const triggerOf = ({ kind, enemy, player }: Activating, phase: string): object =
 });
 
 const stepsOf = (of: Activating, inner: Events): Events => [
-  ...framed(`${of.frameId}-steps`, inner, of.kind === "attack" ? "enemyAttack" : "enemyScheme"),
+  ...framed(
+    `${of.frameId}-steps`,
+    inner,
+    of.kind === "attack" ? "enemyAttack" : "enemyScheme",
+    `enemy ${of.kind} by ${of.enemy} (giveBoost)`,
+  ),
   triggerOf(of, of.ends ?? "resolved"),
   ...(of.last ?? []),
 ];
