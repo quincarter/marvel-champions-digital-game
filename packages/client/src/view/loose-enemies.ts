@@ -7,7 +7,7 @@ import { MOST_SHOWN } from "./character-card.js";
 import { endingAt } from "./ends-at.js";
 import { ENVIRONMENT_MAX_WIDTH, ENVIRONMENT_MIN_WIDTH, environmentSlots } from "./environment-layout.js";
 import { CARD_ASPECT, type Rect } from "./layout.js";
-import { minionsWidth, type MinionsShown } from "./minions-lie.js";
+import { minionsKeep, minionsWidth, type MinionsShown } from "./minions-lie.js";
 import { blocksOfCards } from "./wide-table.js";
 
 const GAP = 8;
@@ -262,6 +262,13 @@ function placeEnvironments(
   };
 }
 
+/** Whether each of `is` is as wide as in `was`, and as large. */
+export const noneSmaller = (is: readonly Rect[], was: readonly Rect[]): boolean =>
+  is.every(({ width, height }, at) => {
+    const before = was[at]!;
+    return width >= before.width - 0.5 && width * height >= before.width * before.height * 0.995;
+  });
+
 /** The least width of the minions' part, for their heading. */
 const MINIONS_LEAST = 220;
 
@@ -278,7 +285,8 @@ function grownInto(
   const { otherVillains, environments, minions } = input;
   if (otherVillains + environments === 0) return null;
   const { minionArea } = usual;
-  const needed = minionsWidth(minionArea, room.height, minions, input.minionsShown ?? {});
+  const shown = input.minionsShown ?? {};
+  const needed = minionsWidth(minionArea, room.height, minions, shown);
   const kept = minions > 0 ? Math.max(needed, Math.min(MINIONS_LEAST, minionArea.width)) : 0;
   // The last block has nothing after it to keep a gap from.
   const spare = { width: room.width - kept + (minions > 0 ? 0 : GAP), height: room.height };
@@ -295,11 +303,12 @@ function grownInto(
   const x = toRight ? room.x : room.x + across(otherVillains);
   const left = Math.max(0, room.width - across(otherVillains));
   // The environments follow the minions, not at the far end of a row they do not fill.
-  const area = {
-    ...room,
-    x,
-    width: minions === 0 || environments === 0 ? left : toRight ? left - across(environments) : kept,
-  };
+  const most = minions === 0 || environments === 0 ? left : toRight ? left - across(environments) : kept;
+  // More width may turn rows of cards into one row of smaller ones.
+  const wides = minions === 0 ? [most] : [most, kept, needed];
+  const taken = wides.find((at) => at <= most && minionsKeep({ ...room, width: at }, minionArea, minions, shown));
+  if (taken === undefined) return null;
+  const area = { ...room, x: toRight ? x + most - taken : x, width: taken };
   const tiles = block(environments, minions > 0 ? x + area.width + GAP : x);
   return {
     ...usual,

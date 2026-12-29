@@ -16,7 +16,7 @@ import {
 } from "./card-group.js";
 import { endingAt } from "./ends-at.js";
 import { CARD_ASPECT, type Rect } from "./layout.js";
-import { looseEnemiesLayout, type LooseEnemiesInput, type LooseEnemiesLayout } from "./loose-enemies.js";
+import { looseEnemiesLayout, noneSmaller, type LooseEnemiesInput, type LooseEnemiesLayout } from "./loose-enemies.js";
 import { minionRects, type MinionLayout } from "./minion-layout.js";
 import { ATTACHED_READ, minionsKeep, minionsLie, type MinionsShown } from "./minions-lie.js";
 import { mirrored } from "./mirror.js";
@@ -87,8 +87,6 @@ export function foldedAside(
 const ATTACHED_CAPTION = 16;
 /** What is seen of a card under the next one, at the least. */
 const ATTACHED_STEP = 26;
-/** An attached card is no smaller than `ATTACHED_READ` while the zone has the room, whatever else lies there. */
-const ATTACHED_MIN_WIDTH = ATTACHED_READ;
 /** The tallest one gets over the others in a column. */
 const ATTACHED_COLUMN_MAX = 200;
 /** The share of a row, or of a column's height, that the attached cards ask for, most first. */
@@ -172,7 +170,8 @@ export function attachedBlock(count: number, others: AttachedBeside, drawnIn?: R
   // Of those that can be read and leave the minions best off, the one whose smaller card, attached or minion, is
   // largest; with none that can be read, the largest.
   const worth = choices.map((block) => {
-    if (widthOf(block) < ATTACHED_MIN_WIDTH) return widthOf(block) - 1000;
+    // None is too small to read while the zone has the room, whatever else lies there.
+    if (widthOf(block) < ATTACHED_READ) return widthOf(block) - 1000;
     const layout = looseEnemiesLayout({
       ...beside,
       rect: block.rest,
@@ -238,29 +237,46 @@ function rowFromLeft(
           ...(minionChoice ? { minionChoice } : {}),
         });
   const share = Math.round(zone.width * ATTACHED_OUT);
-  const outWidth = wide ? Math.min(share, attachedOutWidth(zone, attached)) : share;
-  const theirs = attached > 0 && out === "attached" ? { ...zone, width: outWidth } : null;
   const minionsShown: MinionsShown = {
     ...(minionChoice ? { choice: minionChoice } : {}),
     ...(host === undefined ? { opened: out === "enemies" } : { host }),
   };
   const { standard, ...own } = { ...input, minionsShown };
-  const rect = theirs
-    ? { ...zone, x: theirs.x + theirs.width + ATTACHED_GAP, width: zone.width - theirs.width - ATTACHED_GAP }
-    : (sized?.rest ?? zone);
-  const layout = looseEnemiesLayout({ ...own, rect, ...(standard ? { standard } : {}) });
+  const laidIn = (rect: Rect, asWide = wide): LooseEnemiesLayout =>
+    looseEnemiesLayout({ ...own, wide: asWide, rect, ...(standard ? { standard } : {}) });
+  if (attached > 0 && out === "attached") {
+    const beside = (width: number): Rect => ({
+      ...zone,
+      x: zone.x + width + ATTACHED_GAP,
+      width: zone.width - width - ATTACHED_GAP,
+    });
+    const narrow = Math.min(share, attachedOutWidth(zone, attached));
+    // More width beside them is no use where it only turns the minions' tiles into a pile.
+    const gains = (): boolean => {
+      const [now, usual] = [laidIn(beside(narrow)), laidIn(beside(share), false)];
+      return (
+        minionsKeep(now.minionArea, usual.minionArea, minions, minionsShown) &&
+        noneSmaller([...now.others, ...now.environments], [...usual.others, ...usual.environments])
+      );
+    };
+    const width = wide && gains() ? narrow : share;
+    const rect = beside(width);
+    return { block: sized, theirs: { ...zone, width }, folded: null, rect, layout: laidIn(rect) };
+  }
+  const rect = sized?.rest ?? zone;
+  const layout = laidIn(rect);
   const folds =
     minions > 0 &&
     (attached > 0 || input.environments > 0) &&
     (out === "enemies" || (out === "schemes" && foldsForSchemes === true));
-  if (!folds) return { block: sized, theirs, folded: null, rect, layout };
+  if (!folds) return { block: sized, theirs: null, folded: null, rect, layout };
   const folded = foldedAside(zone, { attached: attached > 0, environments: input.environments });
   const alone = looseEnemiesLayout({ ...own, rect: folded.rest, environments: 0 });
   // With width to spare nothing has to fold that would not make a card there larger or show more of it.
-  const kept = layout.others.every((one, at) => one.width >= alone.others[at]!.width - 0.5);
+  const kept = noneSmaller(layout.others, alone.others);
   if (wide && kept && minionsKeep(layout.minionArea, alone.minionArea, minions, minionsShown))
-    return { block: sized, theirs, folded: null, rect, layout };
-  return { block: sized, theirs, folded, rect: folded.rest, layout: alone };
+    return { block: sized, theirs: null, folded: null, rect, layout };
+  return { block: sized, theirs: null, folded, rect: folded.rest, layout: alone };
 }
 
 /**
