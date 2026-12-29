@@ -67,6 +67,9 @@ export function difficultySetSections(
 /** The sheet's line under its title: what these sets are and how to choose one. */
 export function difficultySetsSubtitle(rows: readonly SetupOptionRow[]): string {
   const expert = rows.some((row) => kindOfRow(row) === "expert");
+  // Kingpin: an Expert set and no Standard set.
+  if (expert && rows.length === 1)
+    return "Expert mode adds one Expert set to the encounter deck. Pick which with the I / II buttons.";
   return expert
     ? "Every game shuffles one Standard set into the encounter deck, and Expert mode adds one Expert set on top. Pick each with its I / II / III buttons."
     : "Every game shuffles one Standard set into the encounter deck. Pick which with the I / II / III buttons.";

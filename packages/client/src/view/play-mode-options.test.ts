@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { POOL_SCENARIOS, buildScenario } from "../content/pool.js";
 import { progressOf } from "../progression/unlocks.js";
 import { applyIssueMode, issueModeRowsOf } from "./campaign-modes-model.js";
+import { modeRowTextIn } from "../components/briefing/mc-briefing-modes/modes-text.js";
 import { difficultyLabelOf } from "./difficulty-label.js";
 import { applySetupOption, optionActionsOf, reconcileWithOffer, setupOptionRowsOf } from "./setup-options.js";
 import { initialSetupDraft, setDifficulty, setScenario, toSessionConfig } from "./setup-draft.js";
@@ -108,6 +109,17 @@ describe("the difficulty label", () => {
 });
 
 describe("the Briefing's modes", () => {
+  it("does not claim a set the scenario has not: Kingpin has no Standard set but takes the Expert one (MC60 p. 23)", () => {
+    const difficulty = (id: string, expert: boolean) => {
+      const row = issueModeRowsOf(id, expert ? { expert: true } : {})[0]!;
+      return [row.meta, modeRowTextIn(row).meta];
+    };
+    const none = "No Standard set in this scenario";
+    expect(difficulty("kingpin", false)).toEqual([none, none]);
+    expect(difficulty("kingpin", true)).toEqual(["Expert set added", "Expert set added"]);
+    expect(difficulty("rhino", false)).toEqual(["Standard set only", "Standard set only"]);
+  });
+
   it("lists Difficulty, Heroic and Skirmish, and builds what it lists", () => {
     const rows = issueModeRowsOf("rhino", {});
     expect(rows.map((row) => row.id)).toEqual(["expert", "heroic", "skirmish"]);

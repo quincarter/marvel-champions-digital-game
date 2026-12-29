@@ -53,5 +53,7 @@ describe("difficulty sets", () => {
     expect(sections[1]!.note).toBe(`From ${productOf("standard_ii")} · 7 cards`);
     expect(difficultySetsSubtitle(rows)).toMatch(/Expert mode adds one Expert set/);
     expect(difficultySetsSubtitle(rowsFor("standard"))).not.toMatch(/Expert/);
+    // Kingpin on expert has only the Expert row in use.
+    expect(difficultySetsSubtitle(rows.filter((row) => row.id === "expertSet"))).not.toMatch(/Standard/);
   });
 });

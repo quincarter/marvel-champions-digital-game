@@ -66,13 +66,16 @@ describe("the Longshot toggle", () => {
     expect(setScenario(on, scenarioOf("mojo"), "mojo").extraModularSetIds).toEqual(["longshot"]);
   });
 
-  test.each(["rhino", "mojo", "mansion-attack"])(
+  test.each(["rhino", "mojo", "mansion-attack", "breakout"])(
     "%s: the dealt game has Longshot in the encounter deck once",
     async (id) => {
       const scenario = scenarioOf(id);
       const draft = toggleModularSet(draftFor(id), scenario, "longshot");
       const config = toSessionConfig(draft, players, scenario);
-      expect(buildScenario(id, config).encounterDeck?.filter((card) => (card as string) === "39071")).toHaveLength(1);
+      // Breakout has a deck for each villain and no shared one: the first villain's takes it.
+      const built = buildScenario(id, config);
+      const deck = id === "breakout" ? built.villains![0]!.encounterDeck : built.encounterDeck;
+      expect(deck.filter((card) => (card as string) === "39071")).toHaveLength(1);
       const core = new EngineSessionCore({ storage: new MemoryGameStorage() });
       const { snapshot } = await core.start(config);
       const state = snapshot.state as { instances: Record<string, { cardId: string }> };

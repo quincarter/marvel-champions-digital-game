@@ -28,9 +28,9 @@
  * scenario's own cap.
  */
 import type { AnyCard, Campaign, EncounterSet, Scenario } from "@mc/content";
-import { POOL_ENCOUNTER_SETS, currentEncounterSets, isPackEncounterSet } from "../content/pool.js";
+import { POOL_ENCOUNTER_SETS, currentEncounterSets, isPackEncounterSet, isPackScenario } from "../content/pool.js";
 import { modularSetCountRangeOf, setAsideModularSetCountFor } from "@mc/content";
-import { modularPickCountProblem } from "@mc/cards";
+import { modularPickCountProblem, scenarioOwnSetIds } from "@mc/cards";
 import { customBadge } from "./custom-content.js";
 import {
   ALL_OPEN,
@@ -44,7 +44,7 @@ import {
 import { MODULAR_SET_EXCLUSIONS, modularExclusionReason, type ModularSetExclusion } from "./modular-exclusions.js";
 import type { ModularGridSection } from "./modular-grid-plan.js";
 import type { CompactModularEntry } from "./table-setup-layout.js";
-import { modularPicksAreSetAside } from "./modular-summary.js";
+import { bindsModularSets, modularPicksAreSetAside, picksNoModularSets } from "./modular-summary.js";
 import { nemesisSetIdsAmong } from "./nemesis-modular-sets.js";
 import { setModularSetIds, setSetAsideModularSetIds, toggleExtraModularSet, type SetupDraft } from "./setup-draft.js";
 import {
@@ -143,19 +143,23 @@ export interface RequiredEncounterSet {
   readonly descriptor: string | null;
 }
 
-/** `scenario.encounterSetIds` — the villain's own set(s), always shuffled in, never a modular pick — with the same real counts/descriptor the candidate cards carry, so the section can draw them side by side without a second data shape. */
+/** `scenario.encounterSetIds` and each villain's own set where every villain has a deck of its own (The Wrecking Crew) — always shuffled in, never a modular pick — with the same real counts/descriptor the candidate cards carry, so the section can draw them side by side without a second data shape. */
 export function requiredEncounterSetsFor(
   scenario: Scenario,
   cardsById: ReadonlyMap<string, AnyCard>,
 ): readonly RequiredEncounterSet[] {
   const setsById = new Map(currentEncounterSets().map((set) => [set.id as string, set.name]));
-  return scenario.encounterSetIds.map((id) => ({
-    id: id as string,
-    name: setsById.get(id as string) ?? (id as string),
-    cardCount: cardCountForSet(id as string, cardsById),
-    descriptor: descriptorForSet(id as string, cardsById),
+  return [...scenarioOwnSetIds(scenario)].map((id) => ({
+    id,
+    name: setsById.get(id) ?? id,
+    cardCount: cardCountForSet(id, cardsById),
+    descriptor: descriptorForSet(id, cardsById),
   }));
 }
+
+/** Whether each of several villains brings a set of its own (The Wrecking Crew), so no one required set stands for them all. */
+export const eachVillainHasASet = (scenario: Scenario): boolean =>
+  (scenario.multipleVillains?.villains ?? []).filter((villain) => villain.encounterSetIds.length > 0).length > 1;
 
 /**
  * The draft without picks a pack's setting now hides (`hidden` from `hiddenModularSetsAt`), the way a set of an
@@ -232,6 +236,13 @@ export function modularAtMaxReason(range: ModularPickRange, picked: number): str
   return `${COUNT_WORDS[range.max] ?? String(range.max)} is the most (MC56 p. 4)`;
 }
 
+/**
+ * Why no tile here can be picked at a scenario that shuffles no modular set in (Breakout, The Sinister Six; The Hood,
+ * whose own sets have a section of their own). It is about the count, not the set: the house rule lifts it where that
+ * rule applies (`houseModularAllowed`: Breakout and The Sinister Six, never The Hood).
+ */
+export const NO_MODULAR_SETS_REASON = "Not used in this scenario";
+
 export interface ModularPickStatus {
   /** "3 or 4 sets" for a range, "4 sets" for a fixed count. */
   readonly rangeLabel: string;
@@ -307,6 +318,11 @@ export function modularSetOptionsFor(
         modularPickRangeFor(scenario, draft.seats.length),
         candidates.filter((c) => chosen.has(c.id)).length,
       );
+  // A pack scenario's set-aside sets come from these same candidates (`view/pack-set-aside.ts`), and a main scheme may
+  // bring one in, so none of them is "not used" there.
+  const mayUseThese =
+    bindsModularSets(scenario) || (scenario.setAsideModularSetCount !== undefined && isPackScenario(scenarioId));
+  const unusedReason = picksNoModularSets(scenario) && !mayUseThese && !allowMore ? NO_MODULAR_SETS_REASON : null;
   const asOption = (c: (typeof candidates)[number], index: number): ModularSetOption => ({
     kind: "set" as const,
     id: c.id,
@@ -325,7 +341,7 @@ export function modularSetOptionsFor(
     disabledReason:
       c.disabledReason ??
       modularExclusionReason(scenarioId, c.id, exclusions) ??
-      (chosen.has(c.id) ? null : atMaxReason),
+      (chosen.has(c.id) ? null : (unusedReason ?? atMaxReason)),
   });
   // The first group (recommended, or a restricted pool's own sets) takes the Random chip right after its sets.
   const firstGroupId = candidates[0]?.groupId ?? RECOMMENDED_GROUP_ID;
