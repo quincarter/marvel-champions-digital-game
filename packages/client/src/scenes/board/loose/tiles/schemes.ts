@@ -20,6 +20,7 @@ import { placeStrip, stripAtEnd } from "../../../../view/scenario-strip.js";
 import { schemeTiles } from "../../../../view/tile-rows.js";
 import type { BoardDrawContext } from "../../context.js";
 import { drawBesideGroups, drawCardGroup } from "../card-group.js";
+import { lightFocusedCaptive } from "../captive-tile.js";
 import { takeSchemeSideTiles } from "../goal-tile.js";
 import { schemeHolders, schemeItem } from "../group-items.js";
 import { drawScenarioStrip, foldedChips } from "../scenario-strip.js";
@@ -27,6 +28,16 @@ import { paintSchemeTile, paintWholeScheme } from "../scheme-tile.js";
 import { HEADING } from "../stacks.js";
 
 export function drawTileSchemes(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  model: BoardModel,
+  options: { readonly across: boolean },
+): void {
+  drawSchemeArea(ctx, rect, model, options);
+  lightFocusedCaptive(ctx, model);
+}
+
+function drawSchemeArea(
   ctx: BoardDrawContext,
   rect: Rect,
   model: BoardModel,

@@ -1,30 +1,45 @@
 /**
- * A captive ally as a card of his own by the schemes: his picture, his name, his health and "Held captive". He answers
- * as his card does, and a press reads the captives his holder has, large over the table, with any ability to use.
+ * A captive ally as a card of his own by the schemes: his picture, his name, his health and "Held captive" (or which
+ * card holds him), with his statuses and whatever is attached to him, as a minion's tile shows them
+ * (`view/captive-tile.ts` places them). He answers as his card does, and a press reads the captives his holder has,
+ * large over the table, with any ability to use.
  */
 
+import type { InstanceId } from "@mc/engine";
 import { appSession } from "../../../session.js";
 import { t } from "../../../i18n/translate.js";
-import { signal, surface, typeRole } from "../../../tokens.js";
+import { signal, surface } from "../../../tokens.js";
 import { fillCardShape, paintLooseCard, strokeCardShape } from "../../../ui/card-frame.js";
-import { fitWrapped, label } from "../../../ui/widgets.js";
-import type { CharacterPanel } from "../../../view/board-model.js";
+import { pipLabel, type BoardModel, type CharacterPanel } from "../../../view/board-model.js";
+import { captiveTilePlan } from "../../../view/captive-tile.js";
 import type { Rect } from "../../../view/layout.js";
+import { plateWidth, TILE_INSET } from "../../../view/picture-tile.js";
 import { shownName } from "../../../view/shown-name.js";
+import type { TonedPlate } from "../../../view/tile-plates.js";
 import { ownArt } from "../card-lift.js";
+import { chipText, statusTagWords, urgentFirst } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { looseDimAlpha, sharedEdge } from "../selection.js";
 import { fanPick } from "./fan-pick.js";
 import { drawHealthBar } from "./health-bar.js";
-import { drawCardMarks } from "./marks.js";
-import { drawTileArt, drawTilePlate } from "./tiles/tile-parts.js";
-
-const BAR_HEIGHT = 18;
-const PLATE = { width: 92, height: 14 } as const;
-const TWO_LINES = 38;
+import { attachedPlates, drawAttached, tapAttached } from "./tiles/attached.js";
+import { drawTileArt, drawTileName, drawTilePlate } from "./tiles/tile-parts.js";
 
 const nameOf = (captive: CharacterPanel): string =>
   shownName(appSession().store.state.game, captive.instanceId, captive.name);
+
+const holderOf = (captive: CharacterPanel): string => {
+  const { hostId, hostName } = captive.heldBy!;
+  return shownName(appSession().store.state.game, hostId, hostName);
+};
+
+/** Which card holds him where its name has room, else that he is held: hover or focus then lights the card. */
+function heldPlate(captive: CharacterPanel, width: number): TonedPlate {
+  const named = t("board.tile.heldBy", { name: holderOf(captive) });
+  return plateWidth(named) <= width - (TILE_INSET + 1) * 2
+    ? { words: named, rank: 3, tone: "danger" }
+    : { words: t("board.tile.heldCaptive"), short: t("board.tile.captive"), rank: 3, tone: "danger" };
+}
 
 export function drawCaptive(ctx: BoardDrawContext, rect: Rect, captive: CharacterPanel): void {
   const { scene, controller } = ctx;
@@ -38,25 +53,70 @@ export function drawCaptive(ctx: BoardDrawContext, rect: Rect, captive: Characte
   fillCardShape(under.fillStyle(surface.ink.hex, dim), rect, 2);
   drawTileArt(ctx, rect, captive.art, dim);
   const usable = controller.selection.kind === "idle" && controller.abilityLine(id) !== null;
-  const bar = captive.hp
-    ? { x: rect.x + 6, y: rect.y + rect.height - BAR_HEIGHT - 3, width: rect.width - 12, height: BAR_HEIGHT }
-    : null;
+  const attached = urgentFirst(ctx, captive.attachments);
+  const plates: readonly TonedPlate[] = [
+    ...(ctx.tableMarks?.byCard.get(id) ?? []).map(({ words, short, tone }): TonedPlate => ({
+      words,
+      ...(short ? { short } : {}),
+      rank: 1,
+      tone: tone === "info" ? "note" : tone,
+    })),
+    ...captive.statuses.map(({ status, count }): TonedPlate => ({
+      words: statusTagWords(status, count),
+      short: pipLabel({ status, count }),
+      rank: 2,
+      tone: status,
+    })),
+    heldPlate(captive, rect.width),
+    ...attachedPlates(ctx, attached),
+  ];
   // ▶ says he has an ability to use, beside the outline.
-  const foot = bar?.y ?? rect.y + rect.height - 3;
-  const band = scene.add.graphics().fillStyle(surface.ink.hex, 0.75 * dim);
-  const words = `${usable ? "▶ " : ""}${nameOf(captive)}`;
-  const name = label(scene, rect.x + 8, foot - 1, words, typeRole.rowTitle, surface.paper.hex, dim).setOrigin(0, 1);
-  fitWrapped(name, rect.width - 16, foot - rect.y >= TWO_LINES + PLATE.height ? 2 : 1, typeRole.rowTitle.size);
-  band.fillRect(rect.x + 2, foot - name.height - 2, rect.width - 4, name.height + 2);
-  if (bar) drawHealthBar(ctx, bar, captive, dim);
-  const width = Math.min(PLATE.width, rect.width - 4);
-  const plate = { x: rect.x + rect.width - width - 2, y: rect.y + 2, width, height: PLATE.height };
-  drawTilePlate(scene, plate, t("board.tile.heldCaptive"), "danger", dim);
+  const name = `${usable ? "▶ " : ""}${nameOf(captive)}`;
+  const plan = captiveTilePlan({ rect, bar: captive.hp !== null, name, plates, attachments: attached.length });
+  scene.add
+    .graphics()
+    .fillStyle(surface.ink.hex, 0.75 * dim)
+    .fillRect(rect.x + 2, plan.name.rect.y - 1, rect.width - 4, rect.y + rect.height - plan.name.rect.y - 1);
+  drawTileName(scene, plan.name, name, false, dim);
+  if (plan.bar) drawHealthBar(ctx, plan.bar, captive, dim);
+  plates.forEach(({ words, short, tone }, index) => {
+    const at = plan.plates[index];
+    if (at) drawTilePlate(scene, at, plateWidth(words) > at.width ? (short ?? words) : words, tone, dim);
+  });
+  if (plan.morePlates) drawTilePlate(scene, plan.morePlates.rect, `+${plan.morePlates.count}`, "note", dim);
+  drawAttached(ctx, plan, attached, dim);
   if (usable) strokeCardShape(scene.add.graphics().lineStyle(2.5, signal.caution.hex, 1), rect);
-  drawCardMarks(ctx, rect, id);
   ownArt(ctx.frame, scene, id, from);
   // A pick is taken by the tap target itself; otherwise a press reads the captives large.
-  ctx.makeTapTarget(rect, id, () => openCaptives(ctx, captive));
+  let lit: Phaser.GameObjects.Graphics | null = null;
+  ctx.makeTapTarget(
+    rect,
+    id,
+    () => openCaptives(ctx, captive),
+    undefined,
+    (over) => {
+      lit?.destroy();
+      lit = over ? lightWithHolder(ctx, captive, rect) : null;
+    },
+  );
+  tapAttached(ctx, plan, attached, plates, id);
+}
+
+/** An outline on the captive and on the card that holds him, so which one does is read off the table. */
+function lightWithHolder(ctx: BoardDrawContext, captive: CharacterPanel, rect: Rect): Phaser.GameObjects.Graphics {
+  const g = ctx.scene.add.graphics().lineStyle(4, signal.caution.hex, 1);
+  const holder = ctx.frame.hitRects.get(captive.heldBy!.hostId);
+  for (const at of holder ? [holder, rect] : [rect]) strokeCardShape(g, at);
+  return g;
+}
+
+/** The same for the focused captive, once the schemes are drawn and the holder has its place. */
+export function lightFocusedCaptive(ctx: BoardDrawContext, model: BoardModel): void {
+  const captives = model.captives ?? [];
+  const focused: InstanceId | null = ctx.focusedAmong(captives.map((panel) => panel.instanceId));
+  const captive = captives.find((panel) => panel.instanceId === focused);
+  const rect = captive && ctx.frame.hitRects.get(captive.instanceId);
+  if (captive && rect) lightWithHolder(ctx, captive, rect);
 }
 
 /** The captives the same card holds, large over the table. */
@@ -69,6 +129,8 @@ function openCaptives(ctx: BoardDrawContext, captive: CharacterPanel): void {
     const words = [
       panel.hp ? t("board.note.hp", { current: panel.hp.current, max: panel.hp.max }) : "",
       ...(ctx.tableMarks?.byCard.get(id) ?? []).map((mark) => mark.words),
+      ...panel.statuses.map(({ status, count }) => statusTagWords(status, count)),
+      ...panel.attachments.map((attachment) => chipText(ctx, attachment)),
       ctx.controller.abilityLine(id) ?? "",
       ...pick.lines,
     ];
@@ -82,6 +144,5 @@ function openCaptives(ctx: BoardDrawContext, captive: CharacterPanel): void {
       inspect: () => ctx.inspect(id),
     };
   });
-  const holder = shownName(appSession().store.state.game, host.hostId, host.hostName);
-  ctx.openAreaFan?.(t("board.strip.captives", { name: holder }), entries);
+  ctx.openAreaFan?.(t("board.strip.captives", { name: holderOf(captive) }), entries);
 }

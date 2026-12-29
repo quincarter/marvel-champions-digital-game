@@ -47,6 +47,7 @@ import { hostOfGroup } from "../../../view/stack-state.js";
 import { drawBesideGroups, drawCardGroup } from "./card-group.js";
 import { paintScheme, SCHEME_READ, schemeHolders, schemeItem } from "./group-items.js";
 import { drawDangerPlate } from "./danger-plate.js";
+import { lightFocusedCaptive } from "./captive-tile.js";
 import { takeSchemeSideTiles } from "./goal-tile.js";
 import { drawCardMarks } from "./marks.js";
 import { drawScenarioStrip, foldedChips } from "./scenario-strip.js";
@@ -376,6 +377,16 @@ export function drawLooseSchemes(
   rect: Rect,
   model: BoardModel,
   options: { readonly across?: boolean } = {},
+): void {
+  drawSchemeArea(ctx, rect, model, options);
+  lightFocusedCaptive(ctx, model);
+}
+
+function drawSchemeArea(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  model: BoardModel,
+  options: { readonly across?: boolean },
 ): void {
   rect = takeSchemeSideTiles(ctx, rect, model, options.across === true);
   const strip = stripItems(model, {
