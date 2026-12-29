@@ -54,6 +54,9 @@ const TALL_STEP = 104;
 /** The same with no Market between issues: every place is then a full one, over the caption of the one two before it. */
 const TALL_ISSUE_STEP = 118;
 
+/** How far apart two places of a tall map are across it, at most, to be on the same side of the route. */
+const SAME_SIDE = 0.2;
+
 /** Kept clear under a tall map's last place, whose name can take two lines. */
 const TALL_FOOT = 46;
 
@@ -73,6 +76,8 @@ const nameSizeOf = (kind: MapLayoutPlace["kind"], r: number): number =>
  */
 export const captionOf = (kind: MapLayoutPlace["kind"], r: number, short: boolean): number =>
   Math.ceil(nameSizeOf(kind, r) * 1.02 * (kind === "issue" ? 2 : 1) + (short ? 6 : 31));
+/** The longest one, its name at its largest. */
+const LONGEST_CAPTION = captionOf("issue", Infinity, false) + 1;
 
 /** How far out from a place's middle the ring round it is, in radii of its porthole. */
 export const RING = { issue: 1.2, market: 1.42 } as const;
@@ -86,9 +91,12 @@ export const crewWidthOf = (heroes: number, face: number): number => (0.86 + 0.7
 
 export const mapShapeOf = (width: number, height: number): MapShape => (width > height * 1.1 ? "wide" : "tall");
 
-/** A wide map with little height (a phone on its side): its places say only their names. */
+/**
+ * A wide map with little height (a phone on its side, a low window): its places say only their names, since how they
+ * stand would not fit between them and the foot.
+ */
 export const isShortMap = ({ width, height, shape = mapShapeOf(width, height) }: MapSize): boolean =>
-  height < 330 && shape === "wide";
+  height < 460 && shape === "wide";
 
 const n = (value: number): string => String(Math.round(value * 10) / 10);
 const at = (point: MapPoint): string => `${n(point.x)} ${n(point.y)}`;
@@ -117,9 +125,18 @@ export function mapLayoutOf(
   const wide = shape === "wide";
   const width = wide ? Math.max(size.width, MIN_WIDE) : size.width;
   const step = places.some((place) => place.kind === "market") ? TALL_STEP : TALL_ISSUE_STEP;
-  // Issues are every other place, so one has two steps of the route to itself, its caption included.
+  // On a tall map the next place on the same side is under a place's caption: how near, as a share of the map's span.
+  const nearest = Math.min(
+    1,
+    ...places.map(({ spot: { tall } }, index) => {
+      const next = places.slice(index + 1).find(({ spot }) => Math.abs(spot.tall.x - tall.x) < SAME_SIDE);
+      return next ? next.spot.tall.y - tall.y : 1;
+    }),
+  );
+  /** A tall map's largest radius: two portholes, one with the crew at it, and the longest caption fit in that. */
+  const tallRadiusIn = (span: number): number => (nearest * span - LONGEST_CAPTION) / (1 + HERE_SHARE);
   const radiusIn = (span: number): number =>
-    wide ? Math.min(width / 14, span * 0.19) : Math.min(width * 0.17, (span / places.length) * 0.58);
+    wide ? Math.min(width / 14, span * 0.19) : Math.min(width * 0.17, tallRadiusIn(span));
   const short = isShortMap(size);
   const faceOn = (r: number): number => Math.min(44, Math.max(28, r * 0.52));
   /** How far above a place's middle the crew's own middle is while they are there. */
@@ -148,9 +165,7 @@ export function mapLayoutOf(
     );
   // The least a tall map takes does not go by its width: a scrollbar narrows the box, and must not undo its own need.
   const least = places.length * step;
-  const height = wide
-    ? size.height
-    : Math.max(size.height, least + TALL_FOOT + headIn(least, (least / places.length) * 0.58));
+  const height = wide ? size.height : Math.max(size.height, least + TALL_FOOT + headIn(least, tallRadiusIn(least)));
   const room = wide ? height : height - TALL_FOOT;
   const head = wide ? 0 : headIn(room, radiusIn(room));
   const span = room - head;

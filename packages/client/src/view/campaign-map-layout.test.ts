@@ -9,6 +9,7 @@ const SIZES = [
   [412, 398],
   [412, 467],
   [412, 655],
+  [430, 680],
   [768, 700],
   [820, 948],
   [1180, 612],
@@ -43,6 +44,9 @@ describe("mapLayoutOf", () => {
         expect(node.y - node.r).toBeGreaterThanOrEqual(0);
         const caption = captionOf(map.places[index]!.kind, node.r, isShortMap({ width, height }));
         expect(node.y + node.r + caption).toBeLessThanOrEqual(layout.height);
+        // On a tall map a caption also stays clear of the next place on its side of the route.
+        const next = layout.nodes.slice(index + 1).find((other) => Math.abs(other.x - node.x) < layout.width * 0.2);
+        if (layout.shape === "tall" && next) expect(node.y + node.r + caption).toBeLessThanOrEqual(next.y - next.r);
         for (const other of layout.nodes.slice(index + 1)) expect(gap(node, other)).toBeGreaterThan(0);
       });
     }

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { find, mount, press, stopsOf, wordsOf } from "../../test-support.js";
 import type { MapPlaceModel, RunMapModel } from "../../run-map.types.js";
 import type { RunEvent } from "../../run.types.js";
@@ -7,7 +7,10 @@ import type { MapSetting } from "../../../../campaign/maps/campaign-map.js";
 import { MAP_SETTINGS } from "../settings/index.js";
 import "../mc-run-map.js";
 
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
 
 const spot = (x: number) => ({ wide: { x, y: 0.4 }, tall: { x: 0.3, y: x } });
 const place = (over: Partial<MapPlaceModel>): MapPlaceModel => ({
@@ -72,6 +75,31 @@ describe("mc-run-map", () => {
     expect(find(el, "[data-stop='place:market']")!.getAttribute("aria-label")).toBe("Market, Open. You are here");
     expect(find(el, "[data-stop='place:badoon']")!.getAttribute("aria-pressed")).toBe("true");
     expect(wordsOf(el)).toContain("1. Badoon Ambush");
+  });
+
+  it("keeps its shape when its own scrollbar narrows the box", async () => {
+    let resized = (): void => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
+    const sized = (element: Element, width: number, height: number): void => {
+      Object.defineProperty(element, "clientWidth", { configurable: true, value: width });
+      Object.defineProperty(element, "clientHeight", { configurable: true, value: height });
+    };
+    const el = await mount("mc-run-map", { model });
+    // Tall by its own size; what two scrollbars leave of it would be wide.
+    sized(el, 830, 755);
+    sized(find(el, ".scroll")!, 820, 740);
+    resized();
+    await (el as unknown as { updateComplete: Promise<boolean> }).updateComplete;
+    expect(find(el, ".stage")!.classList.contains("tall")).toBe(true);
   });
 
   it("draws every setting with sound shapes", async () => {
