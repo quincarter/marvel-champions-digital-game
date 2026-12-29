@@ -1,9 +1,9 @@
 /**
- * The words on a bare identity card, as pure geometry: which plate goes first, where each lies clear of the first player
- * token, the facedown pile, the HP plate, the stat badges and attachment pictures, and what folds into "+N" when they do
- * not all fit. `scenes/board/loose/identity.ts` draws what this decides.
+ * The words on a bare identity card, as pure geometry: which plate goes first, where each lies clear of the portrait's
+ * face, the first player token, the facedown pile, the HP plate, the stat badges and attachment pictures, and what folds
+ * into "+N" when they do not all fit. `scenes/board/loose/identity.ts` draws what this decides.
  */
-import { footStripLayout } from "./foot-strip-layout.js";
+import { footStripLayout, oneRowWidth } from "./foot-strip-layout.js";
 import type { Rect } from "./layout.js";
 import { panelRings } from "./team-up-layout.js";
 
@@ -68,47 +68,48 @@ export interface IdentityLayout {
   }[];
 }
 
-/** A column plates stack down. */
-interface Run {
-  readonly x: number;
-  readonly width: number;
-  readonly top: number;
-  readonly floor: number;
-}
-
 export const MORE_SIZE = { width: 36, height: 18 } as const;
 const GAP = 2;
-/** The foot of a card's printed name, as a share of its height: no plate starts above it. */
-const NAME_SHARE = 0.15;
-/** A column narrower than this holds no readable word. */
-const MIN_RUN = 48;
+/** The foot of a portrait's face, as a share of the card's height: no plate lies over it. */
+const FACE_FOOT = 0.4;
+/** The foot of the printed "HERO" or "ALTER-EGO", at the right where the picture ends: the first plate's own place. */
+const FORM_FOOT = 0.612;
+/** How much of the card's width a plate takes where its words have no room on one row. */
+const NARROW = 0.62;
 
 const overlaps = (a: Rect, b: Rect): boolean =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-/** The first place along `run` a box `width` by `height` (at the run's right) clears everything in `taken`. */
-function fit(run: Run, width: number, height: number, taken: readonly Rect[]): Rect | null {
-  let y = run.top;
-  while (y + height <= run.floor) {
-    const box: Rect = { x: run.x + run.width - width, y, width, height };
-    const hit = taken.filter((other) => overlaps(box, other));
-    if (hit.length === 0) return box;
-    y = Math.ceil(Math.max(...hit.map((other) => other.y + other.height))) + GAP;
-  }
+/**
+ * The first clear place for a box: up from the foot of the picture to the face, at the right and then at the left, else
+ * down over the printed text. Several `sizes` are tried in turn at each. An exhausted card only leans, so nothing moves.
+ */
+function placeOf(
+  { card, hpTop, marksBottom }: IdentityLayoutInput,
+  sizes: readonly { readonly width: number; readonly height: number }[],
+  taken: readonly Rect[],
+): Rect | null {
+  const floor = hpTop === null ? card.y + card.height - GAP : hpTop - GAP;
+  const pictureFoot = Math.min(floor, Math.round(card.y + card.height * FORM_FOOT));
+  const top = Math.max(marksBottom + GAP, Math.ceil(card.y + card.height * FACE_FOOT));
+  const clear = (box: Rect): boolean => !taken.some((other) => overlaps(box, other));
+  const across = sizes.flatMap((size) => [
+    { ...size, x: card.x + card.width - 4 - size.width },
+    { ...size, x: card.x + 4 },
+  ]);
+  for (const box of across)
+    for (let y = pictureFoot - box.height; y >= top; y -= 1) if (clear({ ...box, y })) return { ...box, y };
+  for (const box of across)
+    for (let y = pictureFoot + GAP; y + box.height <= floor; y += 1) if (clear({ ...box, y })) return { ...box, y };
   return null;
 }
 
-/** Where plates may run: under the status marks and the token. An exhausted card only leans, so they stay put. */
-function runsOf({ card, token, hpTop, marksBottom }: IdentityLayoutInput): readonly Run[] {
-  const right = card.x + card.width;
-  const width = Math.round(card.width * 0.62);
-  const floor = hpTop === null ? card.y + card.height - GAP : hpTop - GAP;
-  const underName = card.y + Math.max(34, Math.ceil(card.height * NAME_SHARE));
-  // Down the right side under the status marks, then down the left under the token. The pile is one of the things taken.
+/** A plate on one row where the card is wide enough for its words, else narrower and wrapped. */
+function sizesOf(words: string, card: Rect): readonly { readonly width: number; readonly height: number }[] {
   return [
-    { x: right - width - 3, width, top: Math.max(marksBottom + GAP, underName), floor },
-    { x: card.x + 4, width, top: Math.max(Math.ceil(token.y + token.height) + GAP, underName), floor },
-  ];
+    Math.min(card.width - 8, oneRowWidth(words)),
+    Math.min(oneRowWidth(words), Math.round(card.width * NARROW)),
+  ].map((width) => ({ width, height: footStripLayout(words, width).height }));
 }
 
 function ringsOf(input: IdentityLayoutInput): IdentityLayout["rings"] {
@@ -123,12 +124,12 @@ function ringsOf(input: IdentityLayoutInput): IdentityLayout["rings"] {
 }
 
 /**
- * Where "+N" goes when no column has room: any clear spot above the HP plate and the strips under it, so it lies over art
- * alone. Were there none, it takes the middle of the art rather than a number or a strip at the foot.
+ * Where "+N" goes when nothing under the face has room: the lowest clear spot over the art, else its middle, rather than
+ * over a number or a strip at the foot.
  */
 function overArt({ card, hpTop }: IdentityLayoutInput, taken: readonly Rect[]): Rect {
   const floor = (hpTop ?? card.y + card.height) - GAP;
-  for (let y = card.y + GAP; y + MORE_SIZE.height <= floor; y += 2)
+  for (let y = floor - MORE_SIZE.height; y >= card.y + GAP; y -= 2)
     for (let x = card.x + card.width - MORE_SIZE.width - GAP; x >= card.x; x -= 2) {
       const box: Rect = { x, y, ...MORE_SIZE };
       if (!taken.some((other) => overlaps(box, other))) return box;
@@ -142,7 +143,6 @@ function overArt({ card, hpTop }: IdentityLayoutInput, taken: readonly Rect[]): 
 
 export function looseIdentityLayout(input: IdentityLayoutInput): IdentityLayout {
   const rings = ringsOf(input);
-  const runs = runsOf(input).filter((run) => run.width >= MIN_RUN);
   const taken: Rect[] = [
     input.token,
     ...(input.pile ? [input.pile] : []),
@@ -157,11 +157,7 @@ export function looseIdentityLayout(input: IdentityLayoutInput): IdentityLayout 
   const placed: { plate: IdentityPlate; rect: Rect }[] = [];
   const folded: IdentityPlate[] = [];
   for (const plate of input.plates) {
-    let rect: Rect | null = null;
-    for (const run of runs) {
-      rect = fit(run, run.width, footStripLayout(plate.words, run.width).height, taken);
-      if (rect) break;
-    }
+    const rect = placeOf(input, sizesOf(plate.words, input.card), taken);
     if (!rect) folded.push(plate);
     else {
       placed.push({ plate, rect });
@@ -170,15 +166,7 @@ export function looseIdentityLayout(input: IdentityLayoutInput): IdentityLayout 
   }
   if (folded.length === 0) return { plates: placed, more: null, rings };
 
-  const spot = (): Rect | null => {
-    // Either end of a column: the count is small enough to stand beside what fills the other.
-    for (const run of runs)
-      for (const x of [run.x + run.width - MORE_SIZE.width, run.x]) {
-        const rect = fit({ ...run, x, width: MORE_SIZE.width }, MORE_SIZE.width, MORE_SIZE.height, taken);
-        if (rect) return rect;
-      }
-    return null;
-  };
+  const spot = (): Rect | null => placeOf(input, [MORE_SIZE], taken);
   let more = spot();
   // The least important plate drawn gives up its room to the count.
   while (!more && placed.length > 0) {

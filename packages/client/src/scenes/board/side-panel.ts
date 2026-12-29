@@ -23,7 +23,7 @@ import { CHIP_THUMB_HEIGHTS, turnedRect } from "../../view/attachment-thumbs.js"
 import {
   attachmentChipDamageTag,
   counterNote,
-  handSizeChipText,
+  changedHandSizeText,
   threatNote,
   tuckedLine,
   type CharacterPanel,
@@ -244,13 +244,18 @@ export function drawSide(
   const besideNameFits = tagPlace?.at === "name";
   const besideChips = tagPlace?.at === "chips";
   if (!besideNameFits && !besideChips) nameTag?.destroy();
-  const tag = crowded || besideNameFits || besideChips ? null : drawCornerTag(ctx, side, tagWords, dim, tokenRoom, low);
+  // A side with little height has its hero's face up in that corner: the words go with the notes over the name.
+  const formInStack = !low && kind === "hero" && rect.height < SHORT_SIDE && tagWords !== "";
+  const tag =
+    crowded || besideNameFits || besideChips || formInStack
+      ? null
+      : drawCornerTag(ctx, side, tagWords, dim, tokenRoom, low);
   const pile = sidePileParts(side, tag);
   // Nothing is written beside the pile: it would run under it, and lose its presses to it.
   const pileFoot = options.dealt?.length ? pile.rect.y + pile.rect.height : 0;
   // Over a low side the notes reach the corner where the first player token lies; its few statuses stand beside it.
   const tokenFoot = low && !crowded ? rect.y + tokenRoom : 0;
-  const tagFoot = tag ? tag.y + tag.height : rect.y;
+  const tagFoot = tag ? tag.y + tag.height : rect.y + (formInStack ? tokenRoom : 0);
   ctx.frame.sideTagFeet.set(id, tagFoot);
   const ceiling = Math.max(tagFoot + (options.keepPicture ?? 0), pileFoot, tokenFoot) + 4;
 
@@ -303,7 +308,14 @@ export function drawSide(
   );
 
   const taps: Tap[] = [];
-  const blocks = blocksOf(ctx, panel, options, info.width, dim, taps);
+  const blocks = blocksOf(
+    ctx,
+    panel,
+    { ...options, ...(formInStack ? { form: tagWords } : {}) },
+    info.width,
+    dim,
+    taps,
+  );
   const notesCeiling = seatBadges.length > 0 ? ceiling + MIN_RING + 4 : ceiling;
   const plan = planSideStack({
     info,
@@ -708,7 +720,8 @@ function pillsOf(ctx: BoardDrawContext, panel: CharacterPanel, leadChips: readon
 function blocksOf(
   ctx: BoardDrawContext,
   panel: CharacterPanel,
-  options: DrawSideOptions,
+  /** `form`: the hero's form and aspect, where no corner of the picture is free for them. */
+  options: DrawSideOptions & { readonly form?: string },
   width: number,
   dim: number,
   taps: Tap[],
@@ -735,7 +748,9 @@ function blocksOf(
 
   if (panel.unhurtable) note("unhurtable", 1, t("board.tag.unhurtable"), "damage");
   (panel.traitNotes ?? []).forEach((words, index) => note(`trait${index}`, 12, words));
-  if (panel.handSize) note("hand", 11, handSizeChipText(panel.handSize));
+  if (options.form) note("form", 9, options.form);
+  const handSize = changedHandSizeText(panel.handSize);
+  if (handSize) note("hand", 11, handSize);
   if (panel.countNote) note("count", 10, panel.countNote);
   panel.effects.forEach((words, index) => note(`effect${index}`, 7, words));
   controller.refusedAbilityLines(id).forEach((words, index) => note(`refused${index}`, 2, words));

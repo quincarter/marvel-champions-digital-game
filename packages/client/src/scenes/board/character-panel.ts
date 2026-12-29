@@ -57,6 +57,7 @@ import {
   attachmentChipDamageTag,
   attachmentChipText,
   counterNote,
+  changedHandSizeText,
   handSizeChipText,
   pipLabel,
   threatNote,
@@ -1078,8 +1079,8 @@ function drawCardShapedPanel(
     if (panel.ownedBy && rect.height >= 40) strips.push({ text: panel.ownedBy, tone: "note" });
     if (panel.countNote && rect.height >= 40) strips.push({ text: panel.countNote, tone: "note" });
     // A card-shaped identity has little room: its hand size shows only when it is not the printed one.
-    if (panel.handSize && panel.handSize.value !== panel.handSize.printed && rect.height >= 80)
-      strips.push({ text: handSizeChipText(panel.handSize), tone: "note" });
+    const handSize = changedHandSizeText(panel.handSize);
+    if (handSize && rect.height >= 80) strips.push({ text: handSize, tone: "note" });
     if (rect.height >= 40) {
       for (const line of controller.refusedAbilityLines(panel.instanceId)) strips.push({ text: line, tone: "note" });
     }

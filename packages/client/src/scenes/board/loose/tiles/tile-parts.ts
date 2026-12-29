@@ -24,8 +24,14 @@ export const isCardBack = (art: ArtSource | null): boolean =>
 /** How far down a tile its card's face sits. */
 const FACE_AT = 0.4;
 
-/** The card's picture filling `rect`: the art alone, never the text box. */
-export function drawTileArt(ctx: BoardDrawContext, rect: Rect, art: ArtSource | null, alpha: number): boolean {
+/** The card's picture filling `rect`, its face `faceY` down it: the art alone, never the text box. */
+export function drawTileArt(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  art: ArtSource | null,
+  alpha: number,
+  faceY = rect.height * FACE_AT,
+): boolean {
   const { scene } = ctx;
   const given = ctx.art.request(scene, art);
   if (!given || !scene.textures.exists(given)) return false;
@@ -35,10 +41,10 @@ export function drawTileArt(ctx: BoardDrawContext, rect: Rect, art: ArtSource | 
   if (isPackArtKey(given) || table.width > table.height || isCardBack(art))
     return drawArt(scene, given, rect, { fit: "cover", alpha }) !== null;
   // The copy to draw is chosen by the size the whole card would be at this cut's scale.
-  const { scale } = scanCrop(table, rect, rect.height * FACE_AT);
+  const { scale } = scanCrop(table, rect, faceY);
   const whole = { ...rect, width: table.width * scale, height: table.height * scale };
   const key = artKeyFor(scene, given, whole, { fit: "cover" }) ?? given;
-  const cut = scanCrop(scene.textures.get(key).getSourceImage(), rect, rect.height * FACE_AT);
+  const cut = scanCrop(scene.textures.get(key).getSourceImage(), rect, faceY);
   scene.add
     .image(rect.x - cut.cropX * cut.scale, rect.y - cut.cropY * cut.scale, key)
     .setOrigin(0, 0)
@@ -55,6 +61,8 @@ export interface TileLook {
   readonly usable?: boolean;
   /** Where the words along the foot start, which stand on shade. */
   readonly shadeFrom: number;
+  /** Where the words over the name start, on a tile with some: its face lies in the middle of what is above them. */
+  readonly pictureFoot?: number;
 }
 
 /** Dark by the time the name starts, from nothing a little above it: thin bars, as a gradient fill blanks some GPUs. */
@@ -91,7 +99,8 @@ export function drawTileGround(
   const g = scene.add.graphics();
   paintLooseCard(g, rect, state);
   g.fillStyle(surface.ink.hex, 1).fillRect(inner.x, inner.y, inner.width, inner.height);
-  drawTileArt(ctx, inner, art, dim);
+  const faceY = look.pictureFoot === undefined ? undefined : (look.pictureFoot - inner.y) / 2;
+  drawTileArt(ctx, inner, art, dim, faceY);
   const over = scene.add.graphics();
   const foot = inner.y + inner.height;
   shadeUnderName(over, inner, look.shadeFrom, foot);

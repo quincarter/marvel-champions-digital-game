@@ -7,7 +7,7 @@
 import type { InstanceId } from "@mc/engine";
 import { t } from "../i18n/translate.js";
 import {
-  handSizeChipText,
+  changedHandSizeText,
   pipLabel,
   threatNote,
   tuckedLine,
@@ -86,8 +86,7 @@ export function tilePlates(panel: CharacterPanel, facts: PlateFacts): readonly T
   add(threatNote(panel.threat), 5, "danger");
   if (panel.boostCount > 0) add(t("board.note.boost", { count: panel.boostCount }), 6, "note");
   if (panel.tuckedCount > 0) plates.push({ words: tuckedLine(panel, false), rank: 7, tone: "note", tucked: true });
-  if (panel.handSize && panel.handSize.value !== panel.handSize.printed)
-    add(handSizeChipText(panel.handSize), 7, "note");
+  add(changedHandSizeText(panel.handSize), 7, "note");
   for (const line of facts.refused) add(line, 7, "note");
   if (panel.ownerName) add(t("board.note.from", { name: panel.ownerName }), 8, "note");
   const rest = [panel.ownedBy, panel.countNote, ...panel.effects, ...(panel.traitNotes ?? []), ...(facts.notes ?? [])];

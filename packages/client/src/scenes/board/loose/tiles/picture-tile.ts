@@ -40,6 +40,8 @@ import { drawTileCounter, drawTileGround, drawTileName, drawTilePlate } from "./
 export interface PictureTileOptions {
   /** The player's own identity: a cream frame, a leaning name plate and a green bar. */
   readonly hero?: boolean;
+  /** Its form and aspect, over the name. */
+  readonly form?: string;
   /** Places on the tile for what is drawn over it (the first player token, a dealt pile). */
   readonly keep?: readonly Rect[];
   /** The card this one hangs on, which answers a target only it can (`makeAttachedTap`). */
@@ -91,6 +93,7 @@ export function drawPictureTile(
     stats,
     bar: panel.hp !== null,
     hero,
+    ...(options.form ? { form: options.form } : {}),
     keep: options.keep ?? [],
     counters: panel.counters.length,
     attachments: attached.length,
@@ -101,9 +104,15 @@ export function drawPictureTile(
   ctx.frame.tagRooms.set(id, tagRoomOf(rect, plan, options.keep));
 
   const idleUse = usable && controller.selection.kind === "idle";
-  drawTileGround(ctx, rect, id, panel.art, dim, { hero, usable: idleUse, shadeFrom: plan.name.rect.y });
+  drawTileGround(ctx, rect, id, panel.art, dim, {
+    hero,
+    usable: idleUse,
+    shadeFrom: plan.name.rect.y,
+    ...(plan.form ? { pictureFoot: plan.form.y } : {}),
+  });
   if (options.losing) scene.add.graphics().fillStyle(accent.heroRed.hex, dim).fillRect(rect.x, rect.y, 5, rect.height);
   drawTileName(scene, plan.name, name, hero, dim);
+  if (plan.form) drawTilePlate(scene, plan.form, options.form!, "note", dim);
   if (plan.bar) drawHealthBar(ctx, plan.bar, panel, dim);
   plan.stats.forEach((at, index) => {
     const { label, value, extra } = stats[index]!;

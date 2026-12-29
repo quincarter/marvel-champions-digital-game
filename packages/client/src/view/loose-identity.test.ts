@@ -66,6 +66,40 @@ describe.each(["en", "es"] as const)("looseIdentityLayout (%s)", (language) => {
   });
 });
 
+/** What the plates are for: the portrait's face stays in sight, however much there is to say. */
+describe.each([
+  [101, 142],
+  [178, 249],
+  [268, 376],
+])("the face on a %sx%s card", (width, height) => {
+  const card: Rect = { x: 20, y: 400, width, height };
+  const layoutFor = (plates: ReturnType<typeof words>) =>
+    looseIdentityLayout({
+      card,
+      plates,
+      token: { x: card.x, y: card.y, width: 30, height: 30 },
+      pile: null,
+      obstacles: [],
+      hpTop: card.y + height * 0.8,
+      marksBottom: card.y + 30,
+      rings: { keys: [], diameter: 48 },
+    });
+
+  it("is under no plate, nor under the count of those with no room", () => {
+    const layout = layoutFor(words());
+    const drawn = [...layout.plates.map((one) => one.rect), ...(layout.more ? [layout.more.rect] : [])];
+    expect(drawn.length).toBeGreaterThan(0);
+    for (const rect of drawn) expect(rect.y).toBeGreaterThanOrEqual(card.y + height * 0.4);
+  });
+
+  it("has the form and aspect at the foot of the picture, where the card prints the form", () => {
+    const [form] = layoutFor([{ words: "HERO · AGGRESSION", tone: "note" }]).plates;
+    const foot = form!.rect.y + form!.rect.height;
+    expect(foot).toBeGreaterThan(card.y + height * 0.58);
+    expect(foot).toBeLessThan(card.y + height * 0.64);
+  });
+});
+
 it("gives lasting effects their room before the words the card itself prints", () => {
   const order = identityPlates({
     defeat: null,

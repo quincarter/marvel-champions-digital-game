@@ -65,8 +65,8 @@ export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: Board
     notes: [
       ...(rings?.waiting.has(seat) ? [t("teamUp.needsHeroShort")] : []),
       ...(badges.length < worn.length ? [t("controls.shortcut.teamUp")] : []),
-      me.subtitle,
     ],
+    form: me.subtitle,
   });
   ctx.frame.tokenSpots.set(me.instanceId, token);
   // After the tile, so the pile and the ring take their own press. They lie on the hero, and go where it goes.
