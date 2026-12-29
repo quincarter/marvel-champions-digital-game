@@ -7,7 +7,14 @@ import {
   type Rect,
   type Zones,
 } from "../view/layout.js";
-import { currentTableLayout } from "./index.js";
+import { currentTableLayout, tableLayoutInUse } from "./index.js";
+import { heldLayoutOptions } from "./stored-options.js";
+
+/** The zones `options` lays out at the Standard card size: what a table of loose cards measures larger cards against. */
+export const standardZonesOf = (viewport: Rect, options: LayoutOptions, layout: BoardLayout): BoardLayout["zones"] =>
+  layout.looseCards && (options.cardScale ?? 1) !== 1
+    ? boardLayout(viewport, { ...options, cardScale: 1 }).zones
+    : layout.zones;
 
 /** `viewport` with a rail's width carved off its `side` edge, for every zone below it to lay out in. */
 function insetForRail(viewport: Rect, rail: { readonly side: "left" | "right"; readonly width: number }): Rect {
@@ -20,7 +27,16 @@ function insetForRail(viewport: Rect, rail: { readonly side: "left" | "right"; r
  * On a small screen the open log or mission card takes the table's place, tabs or no tabs, so nothing under it is drawn
  * or takes a press. What is pinned around the table (title bar, tabs, hand, action bar) stays.
  */
-const NO_TABLE = { threat: null, enemies: null, me: null, playArea: null, team: null, encounter: null } as const;
+const NO_TABLE = {
+  threat: null,
+  enemies: null,
+  me: null,
+  playArea: null,
+  team: null,
+  encounter: null,
+  myPiles: null,
+  villain: null,
+} as const;
 
 const inset = (rect: Rect, by: number): Rect => ({
   x: rect.x + by,
@@ -39,20 +55,23 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
   // real, full-width `viewport`; every other zone gets the inset one.
   const railed = options.guideRail ? insetForRail(viewport, options.guideRail) : viewport;
   const area = options.villainDock ? insetForRail(railed, { side: "right", width: options.villainDock }) : railed;
+  const foot = options.villainFoot ?? 0;
   const smallScreen = isSmallScreen(formFactor);
   const { activeTab, ...rest } = options;
   const panelOpen = smallScreen && activeTab === "log";
+  const stored = heldLayoutOptions(tableLayoutInUse());
   const placed = table.place({
     formFactor,
     viewport,
-    area,
+    area: foot > 0 ? { ...area, height: area.height - foot } : area,
     options: activeTab && activeTab !== "log" ? { ...rest, activeTab } : rest,
+    ...(stored ? { stored } : {}),
   });
   const { tableWindow } = placed;
   const tabbed = placed.zones.tabs !== null;
   const zones: Zones = panelOpen
     ? { ...placed.zones, ...NO_TABLE, log: inset(tableWindow, GUTTER[formFactor]) }
-    : { ...placed.zones, log: null };
+    : { myPiles: null, villain: null, ...placed.zones, log: null };
   const contentHeight = panelOpen ? tableWindow.height : placed.contentHeight;
   return {
     formFactor,
@@ -66,5 +85,15 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     maxScroll: Math.max(0, contentHeight - tableWindow.height),
     scrollY: 0,
     ...(placed.compactPlayerRow ? { compactPlayerRow: true } : {}),
+    ...(foot > 0 ? { villainFoot: { ...area, y: area.y + area.height - foot, height: foot } } : {}),
+    ...(placed.looseCards ? { looseCards: true } : {}),
+    ...(placed.schemesAcross ? { schemesAcross: true } : {}),
+    ...(placed.teamStacked ? { teamStacked: true } : {}),
+    // Drawn with `me` and `enemies`, which an open log on a small screen takes the place of.
+    ...(placed.sides && !panelOpen ? { sides: placed.sides } : {}),
+    ...(placed.warnings && !panelOpen ? { warnings: placed.warnings } : {}),
+    ...(placed.basics && !panelOpen ? { basics: placed.basics } : {}),
+    ...(placed.prompt && !panelOpen ? { prompt: placed.prompt } : {}),
+    ...(placed.playSheet && !panelOpen ? { playSheet: placed.playSheet } : {}),
   };
 }

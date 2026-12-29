@@ -44,6 +44,17 @@ describe("focusOrder", () => {
     ]);
   });
 
+  test("leaves off a basic action whose button is not drawn", () => {
+    const order = focusOrder(
+      { kind: "idle", hand: [], basicDrawn: (action) => action !== "thwart" },
+      marksWith(["attack", "thwart", "endTurn"]),
+    );
+    expect(order).toEqual<FocusTarget[]>([
+      { kind: "basic", action: "attack" },
+      { kind: "basic", action: "endTurn" },
+    ]);
+  });
+
   test("puts Undo just before End turn while the bar draws it", () => {
     const order = focusOrder({ kind: "idle", hand: [], undo: true }, marksWith(["attack", "endTurn"]));
     expect(order).toEqual<FocusTarget[]>([
@@ -139,6 +150,20 @@ describe("firstBarStop", () => {
 });
 
 describe("sameTarget", () => {
+  test("tells two stops of one kind apart, so Tab steps past each", () => {
+    const route = [
+      { kind: "playGroup", group: "ally" },
+      { kind: "playGroup", group: "support" },
+      { kind: "strip", key: "a" },
+      { kind: "strip", key: "b" },
+      { kind: "scenarioArea", name: "a" },
+      { kind: "scenarioArea", name: "b" },
+      { kind: "identityNotes", instanceId: "a" as InstanceId },
+      { kind: "identityNotes", instanceId: "b" as InstanceId },
+    ] as const;
+    route.forEach((stop, index) => expect(route.findIndex((other) => sameTarget(other, stop))).toBe(index));
+  });
+
   test("survives a redraw by identity, not by position", () => {
     expect(sameTarget({ kind: "card", instanceId: id("a") }, { kind: "card", instanceId: id("a") })).toBe(true);
     expect(sameTarget({ kind: "card", instanceId: id("a") }, { kind: "card", instanceId: id("b") })).toBe(false);
@@ -224,6 +249,15 @@ test("the play area's Sort button (#1584) is a stop after the table's cards, onl
     ).map((target) => target.kind);
   expect(route(true)).toEqual(["card", "card", "playAreaSort", "victoryDisplay", "basic"]);
   expect(route(false)).not.toContain("playAreaSort");
+});
+
+test("a table of loose cards gives each group heading a stop, in order, after the cards and before Sort", () => {
+  const order = focusOrder(
+    { kind: "idle", hand: [], table: [id("ally")], playGroups: ["ally", "upgrade"], playAreaSort: true },
+    marksWith([]),
+  );
+  const stops = order.map((target) => (target.kind === "playGroup" ? `group ${target.group}` : target.kind));
+  expect(stops.slice(0, 4)).toEqual(["card", "group ally", "group upgrade", "playAreaSort"]);
 });
 
 describe("the X picker's stops", () => {

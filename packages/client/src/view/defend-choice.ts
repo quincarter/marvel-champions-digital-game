@@ -55,6 +55,10 @@ export interface DefendOptionView {
    * Quickstrike attack after the hero exhausted to defend read "Stays ready" on an exhausted hero).
    */
   readonly costLine: string;
+  /** The same numbers, for wording in another language; null with no bands. */
+  readonly damageRange: { readonly low: number; readonly high: number } | null;
+  /** What declaring this defender exhausts; empty for one that defends without exhausting, and for no defense. */
+  readonly exhausts: readonly InstanceId[];
   /** "0 damage" / "3 damage" / "1–5 damage" — a single number exactly when the boost bound is a single number. */
   readonly damageHeadline: string;
   /**
@@ -77,6 +81,7 @@ export interface DefendOptionView {
   readonly defeatAt: number | null;
   /** Defeat threshold, Tough, Overkill, Retaliate — only the ones that actually apply to this option. */
   readonly consequences: readonly string[];
+  readonly defeatSentence?: string;
   /**
    * The same facts as one short line, "Tough · Overkill 2 · Retaliate 1", for a card that has no room for the sentences.
    * Empty when none applies. The defeat threshold is not in it: a card that shows this line shows `defeatLineOf` too.
@@ -301,7 +306,7 @@ export function consequenceLinesFrom(
   attackerName: string,
 ): readonly string[] {
   const lines: string[] = [];
-  if (facts.defeatAt !== null) lines.push(`At ${facts.defeatAt}+ damage, ${targetName} is defeated.`);
+  if (facts.defeatAt !== null) lines.push(t("combat.defeatedFrom", { n: facts.defeatAt, name: targetName }));
   if (facts.toughAbsorbsUpTo !== null) lines.push(t("defend.tough", { n: facts.toughAbsorbsUpTo }));
   if (facts.overkill && overkillRecipientName)
     lines.push(t("defend.overkill", { n: facts.overkill.amount, name: overkillRecipientName }));
@@ -311,7 +316,7 @@ export function consequenceLinesFrom(
 
 /** "DEFEATED AT 3+", the threshold on a line of its own; null when nothing this attack can deal defeats the target. */
 export const defeatLineOf = (option: Pick<DefendOptionView, "defeatAt">): string | null =>
-  option.defeatAt === null ? null : `DEFEATED AT ${option.defeatAt}+`;
+  option.defeatAt === null ? null : t("combat.defeatedAt", { n: option.defeatAt });
 
 /** `BandFacts` as the short line "Tough · Overkill 2 · Retaliate 1": the keywords alone, in that order. */
 export function consequencesShortFrom(facts: BandFacts, overkillHasRecipient = true): string {
@@ -320,6 +325,15 @@ export function consequencesShortFrom(facts: BandFacts, overkillHasRecipient = t
   if (facts.overkill && overkillHasRecipient) parts.push(t("combat.overkillShort", { n: facts.overkill.amount }));
   if (facts.retaliate !== null) parts.push(t("combat.retaliate", { n: facts.retaliate }));
   return parts.join(" · ");
+}
+
+/** The sentence among `consequences` that gives the defeat threshold, for a card that already says it above. */
+function defeatSentenceOf(state: GameState, preview: DefendOptionPreview): { readonly defeatSentence?: string } {
+  const { defeatAt } = bandFactsOf(preview.bands);
+  if (defeatAt === null) return {};
+  return {
+    defeatSentence: t("combat.defeatedFrom", { n: defeatAt, name: faceUpName(state, preview.damagedInstanceId) }),
+  };
 }
 
 function consequenceLines(
@@ -401,6 +415,10 @@ function optionViewOf(
     defenseReduction: preview.defenseReduction,
     costLine: defendCostLineOf(state, preview),
     damageHeadline: damageHeadline(preview.bands),
+    damageRange: preview.bands.length
+      ? { low: preview.bands[0]!.damageTaken, high: preview.bands.at(-1)!.damageTaken }
+      : null,
+    exhausts: preview.exhausts,
     hpLine: hpLineOf(state, preview, deps),
     hpLineShort: hpLineOf(state, preview, deps, true),
     damageTo:
@@ -411,6 +429,7 @@ function optionViewOf(
     hpAfterRange: hpAfterRange(state, preview, deps),
     defeatAt: bandFactsOf(preview.bands).defeatAt,
     consequences: consequenceLines(state, attackerInstanceId, preview),
+    ...defeatSentenceOf(state, preview),
     consequencesShort: consequencesShortFrom(bandFactsOf(preview.bands)),
     ...combatNotesOf(state, deps, preview, viewerId, attackerInstanceId),
   };

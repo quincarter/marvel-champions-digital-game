@@ -9,6 +9,7 @@
 import { state, watch } from "../shared/stores/signals.js";
 import { classicLayout } from "./classic/classic-layout.js";
 import { devTableLayout } from "./dev-table-layout.js";
+import { MAT_SEARCH_WORDS } from "./playmat/mat-search-words.js";
 import type { TableLayout, TableLayoutEntry } from "./table-layout.js";
 
 export const DEFAULT_TABLE_LAYOUT_ID = "classic";
@@ -27,6 +28,24 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
       { d: "M5 66H115V72H5Z", fill: "red" },
     ],
     load: async () => classicLayout,
+  },
+  {
+    id: "playmat",
+    name: { en: "Playmat", es: "Tapete" },
+    about: { en: "Cards on two mats, nothing boxed in", es: "Cartas sobre dos tapetes, sin recuadros" },
+    picture: [
+      { d: "M0 0H120V76H0Z", fill: "ink" },
+      { d: "M4 4H116V30H4ZM4 34H116V60H4Z", fill: "red" },
+      { d: "M8 9H30V24H8ZM62 7H76V27H62ZM80 9H92V25H80ZM8 37H22V57H8ZM28 39H40V56H28ZM44 39H56V56H44Z", fill: "paper" },
+      { d: "M104 8H112V18H104ZM104 38H112V48H104Z", fill: "caution" },
+      { d: "M40 64H80V76H40Z", fill: "parchment" },
+    ],
+    searchWords: MAT_SEARCH_WORDS,
+    load: async () => (await import("./playmat/playmat-layout.js")).playmatLayout(classicLayout),
+    loadOptions: async () => {
+      await import("./playmat/mc-playmat-options/mc-playmat-options.js");
+      return () => document.createElement("mc-playmat-options");
+    },
   },
   // Never in a shipped build: a second table for the tests and `?tableLayouts=test`.
   ...(__MC_TEST_HOOKS__ && new URLSearchParams(globalThis.location?.search).get("tableLayouts") === "test"
@@ -67,10 +86,18 @@ export const tableLayoutEntry = (
   layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
 ): TableLayoutEntry => layouts.find((entry) => entry.id === saved) ?? layouts[0]!;
 
-/** A layout's code, or null when it cannot be fetched (offline, on a device that never had it). */
-export async function loadTableLayout(entry: TableLayoutEntry): Promise<TableLayout | null> {
+/**
+ * A layout's code, or null when it cannot be fetched (offline, on a device that never had it). `ready` brings in
+ * whatever else it is wanted with, which counts toward its being late.
+ */
+export async function loadTableLayout(
+  entry: TableLayoutEntry,
+  ready?: (layout: TableLayout) => Promise<unknown>,
+): Promise<TableLayout | null> {
   const late = setTimeout(() => setAbsent(entry.id, "late"), LATE_MS);
   const loaded = await entry.load().catch(() => null);
+  // Not to be had: the layout is still put in use, and brings it in when it can.
+  if (loaded) await ready?.(loaded)?.catch(() => {});
   clearTimeout(late);
   setAbsent(entry.id, loaded ? null : "missing");
   return loaded;
@@ -91,11 +118,22 @@ export function tableLayoutShown(saved: string | null, layouts: readonly TableLa
 /** Puts a layout whose code is here in use at once. The caller redraws the table. */
 export function useTableLayout(id: string, layout: TableLayout): void {
   latestPick++;
-  current.set({ id, layout });
+  putInUse({ id, layout });
+}
+
+/** The one in use stays when it is picked again, with what it holds; another one lets go of what it held. */
+function putInUse(next: { readonly id: string; readonly layout: TableLayout }): void {
+  const previous = current.get();
+  if (next.id === previous.id) return;
+  current.set(next);
+  previous.layout.leave?.();
 }
 
 /** Stays with the layout in use: one asked for earlier (`chooseTableLayout`) and still on its way is not put in use. */
 export const keepTableLayout = (): void => void latestPick++;
+
+/** The saved id of the layout the table is drawn with. */
+export const tableLayoutInUse = (): string => current.get().id;
 
 /** The layout the table is drawn with. */
 export const currentTableLayout = (): TableLayout => current.get().layout;
@@ -111,9 +149,11 @@ export async function chooseTableLayout(
 ): Promise<string> {
   const pick = ++latestPick;
   const entry = layouts.find((candidate) => candidate.id === id);
+  // Every board start picks the saved layout again: the one in use stays as it is, with what it holds.
+  if (entry?.id === current.get().id) return entry.id;
   const loaded = entry ? await loadTableLayout(entry) : null;
   if (pick === latestPick)
-    current.set(
+    putInUse(
       entry && loaded ? { id: entry.id, layout: loaded } : { id: DEFAULT_TABLE_LAYOUT_ID, layout: classicLayout },
     );
   return current.get().id;

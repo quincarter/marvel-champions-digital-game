@@ -212,6 +212,8 @@ export function handSizeChipText(chip: HandSizeChip): string {
 export interface CharacterPanel {
   readonly instanceId: InstanceId;
   readonly name: string;
+  /** The printed card type: what the loose cards' play area groups by. */
+  readonly cardType?: AnyCard["type"];
   /** "Villain · Stage I", "Hero · Protection", "ALLY". */
   readonly subtitle: string;
   readonly traits: readonly string[];
@@ -478,11 +480,26 @@ export function attachmentChipDamageTag(chip: AttachmentChip): string | null {
   return damage === null ? null : `${damage} dmg`;
 }
 
+export interface SchemeIconCount {
+  readonly icon: "hazard" | "acceleration" | "crisis";
+  readonly count: number;
+}
+
+function schemeIconsOf(state: GameState, deps: EngineDeps, id: InstanceId): Pick<SchemePanel, "icons"> {
+  const icons = (["hazard", "acceleration", "crisis"] as const).flatMap((icon) => {
+    const count = iconsOn(state, deps, id, icon);
+    return count > 0 ? [{ icon, count }] : [];
+  });
+  return icons.length > 0 ? { icons } : {};
+}
+
 export interface SchemePanel {
   readonly instanceId: InstanceId;
   readonly name: string;
   /** "Main scheme 1B · Accel ×1", "Side scheme · Crisis". */
   readonly subtitle: string;
+  /** A main scheme's printed stage, "1B". */
+  readonly stage?: string;
   readonly threat: number;
   /** The threshold, or null for a scheme with none. */
   readonly target: number | null;
@@ -510,6 +527,8 @@ export interface SchemePanel {
    */
   readonly areaLabel?: string | null;
   readonly crisis: boolean;
+  /** The icons the scheme card shows now, printed and gained (the engine's count); absent with none. */
+  readonly icons?: readonly SchemeIconCount[];
   readonly accelerationTokens: number;
   /** A main scheme's step-one threat and its sources (issue #765); absent on a side scheme. */
   readonly perRound?: PerRoundThreat | null;
@@ -1421,7 +1440,7 @@ const VILLAIN_STEPS = [
 ] as const;
 
 /** How a seat that is out of the game reads, or null for a live one. */
-function outStatusOf(player: {
+export function outStatusOf(player: {
   readonly eliminated: boolean;
   readonly sittingOut?: boolean;
 }): "defeated" | "sittingOut" | null {
@@ -1526,6 +1545,7 @@ export function characterPanel(state: GameState, id: InstanceId, deps: EngineDep
   return {
     instanceId: id,
     name: displayName(state, instance, card),
+    ...(card ? { cardType: card.type } : {}),
     subtitle: `${subtitleOf(state, instance, card)}${crisisNoteOf(state, instance, deps)}`,
     // `traitsOf` (not the printed `card.traits`): a card "treated as" another kind shows its new traits — Fallen
     // Warrior's ally treated as an [Undead] minion, and the mirror, a minion treated as an ally (docs/phase7-
@@ -1598,7 +1618,7 @@ export function boostNoteOf(count: number): string {
 }
 
 /** What a held minion's keywords do while it is held: Guard needs an engagement to protect, and it has none. */
-function inactiveKeywordsOf(state: GameState, id: InstanceId, deps: EngineDeps): readonly string[] {
+export function inactiveKeywordsOf(state: GameState, id: InstanceId, deps: EngineDeps): readonly string[] {
   if (heldByOf(state, id)?.kind !== "held") return [];
   return keywordsOf(state, id, deps)
     .filter((keyword) => keyword.name === "guard")
@@ -1640,7 +1660,7 @@ function heldCharacters(state: GameState): readonly InstanceId[] {
  * table that it happened, or to whom.
  */
 /** The seat's lasting effects and, for a hero with a Gift deck, the Gift count as the engine reads it. */
-function seatNotesOf(state: GameState, playerId: PlayerId | null, deps: EngineDeps): readonly string[] {
+export function seatNotesOf(state: GameState, playerId: PlayerId | null, deps: EngineDeps): readonly string[] {
   const gift = playerId === null ? null : giftSeatNote(state, playerId, deps);
   return [...seatEffectsOf(state, playerId), ...(gift ? [gift] : [])];
 }
@@ -1835,7 +1855,7 @@ function displayName(state: GameState, instance: CardInstance, card: AnyCard | u
 /** " · 2 tucked" after a scheme's subtitle, or nothing when no card is under it. */
 const tuckedNote = (count: number): string => (count > 0 ? ` · ${t("board.subtitle.tucked", { count })}` : "");
 
-function subtitleOf(state: GameState, instance: CardInstance, card: AnyCard | undefined): string {
+export function subtitleOf(state: GameState, instance: CardInstance, card: AnyCard | undefined): string {
   if (!card) return "";
   // The panel's own words follow the app's language, the villain's word too (`foeWord` is English unless asked).
   const foe = foeWord(card, { lang: languageNow() });
@@ -2008,6 +2028,7 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
     return {
       instanceId: id,
       name: stage.name ?? card?.name ?? "Main scheme",
+      stage: printedStageOf(stage),
       subtitle: `${t("board.subtitle.mainScheme", { stage: printedStageOf(stage) })}${perRoundNote}${tuckedNote(instance.tucked.length)}`,
       threat: instance.threat,
       // The engine's own target (`mainSchemeValue`): scaled per player, and for a printed "X" (Apocalypse's scheme)
@@ -2025,6 +2046,7 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
       // Crisis is a printed (or gained) icon in the threat box (RRG "Crisis Icon"), not a keyword; `iconsOn` reads
       // 0 while the scheme's text box is blanked.
       crisis: iconsOn(state, deps, id, "crisis") > 0,
+      ...schemeIconsOf(state, deps, id),
       accelerationTokens: accel,
       perRound,
       tuckedCount: instance.tucked.length,
@@ -2068,6 +2090,7 @@ export function schemePanel(state: GameState, id: InstanceId, deps: EngineDeps, 
     isMain: false,
     areaLabel: areaLabelOf(state, id),
     crisis,
+    ...schemeIconsOf(state, deps, id),
     accelerationTokens: 0,
     tuckedCount: instance.tucked.length,
     ...schemeTuckFields(state, id, deps, null),
@@ -2312,10 +2335,10 @@ function neutralCard(state: GameState, id: InstanceId, deps: EngineDeps): Scenar
       scheme: null,
       threat: 0,
       note: villain.flipped
-        ? "Flipped · defeat him to win"
+        ? t("board.neutral.flipped")
         : villain.flipAtRemaining === null
           ? null
-          : `Flips at ${villain.flipAtRemaining} left`,
+          : t("board.goal.flipsIn", { count: villain.flipAtRemaining }),
     };
   }
   if (scheme && scheme.instanceId === id) {
@@ -2325,7 +2348,7 @@ function neutralCard(state: GameState, id: InstanceId, deps: EngineDeps): Scenar
     const panel: SchemePanel = {
       instanceId: id,
       name,
-      subtitle: "Neutral scheme",
+      subtitle: t("board.neutral.scheme"),
       threat: scheme.threat,
       target: scheme.target,
       meterMax: scheme.target,
@@ -2347,10 +2370,10 @@ function neutralCard(state: GameState, id: InstanceId, deps: EngineDeps): Scenar
       threat: scheme.threat,
       note:
         scheme.status === "schemeCompleted"
-          ? "Complete · defeat Loki or lose"
+          ? t("board.neutral.complete")
           : scheme.status === "lost"
-            ? "Complete · you lose"
-            : `Lose at ${scheme.target} threat`,
+            ? t("board.neutral.lost")
+            : t("board.goal.loseAtThreat", { count: scheme.target }),
     };
   }
   return null;
@@ -2385,7 +2408,11 @@ export function environmentPanel(state: GameState, id: InstanceId, deps: EngineD
       : [];
   // "Lose at 4" / "Flips at 4" (the chip below says threat): the same number means a flip on one face and the game on the other.
   const goalNote =
-    goal?.outcome === "loss" ? `Lose at ${goal.goal}` : goal?.outcome === "flip" ? `Flips at ${goal.goal}` : null;
+    goal?.outcome === "loss"
+      ? t("board.goal.loseAt", { count: goal.goal })
+      : goal?.outcome === "flip"
+        ? t("board.goal.flipsAt", { count: goal.goal })
+        : null;
   const counters = [
     ...damageEntry,
     ...threatEntry,
@@ -2398,7 +2425,7 @@ export function environmentPanel(state: GameState, id: InstanceId, deps: EngineD
     instanceId: id,
     // `currentName`, not `card.name`: a flipped card is a different card as far as the table is concerned.
     name: currentName(state, id) ?? card?.name ?? "Environment",
-    subtitle: goalNote ?? "Environment",
+    subtitle: goalNote ?? t("board.subtitle.environment"),
     counters,
     art: artFor(card, faceOf(state, id)),
     damage,

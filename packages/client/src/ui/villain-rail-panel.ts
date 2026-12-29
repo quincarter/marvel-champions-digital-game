@@ -51,6 +51,7 @@ import type { ShortcutId } from "../view/input-shortcuts.js";
 import type { GlyphGround } from "./input-glyph.js";
 import { McButton, fitText, fitTight, fitWrapped, label } from "./widgets.js";
 import { fillCardShape } from "./card-frame.js";
+import { onTap } from "./tap.js";
 
 /** What the body shows: the encounter card being revealed (D2), or the activation / narration happening now (D1). */
 export type RailBody =
@@ -378,7 +379,7 @@ function drawSteps(
 
 const shortTitle = (kind: RevealedStep["kind"]): string => t(`villainPhase.stepShort.${kind}`);
 
-function drawStrip(
+export function drawStrip(
   scene: Phaser.Scene,
   labelRect: Rect,
   stripRect: Rect,
@@ -1388,5 +1389,5 @@ function drawToggle(scene: Phaser.Scene, toggle: Rect, mode: VillainAutoAdvance,
     .zone(toggle.x, toggle.y, toggle.width, toggle.height)
     .setOrigin(0, 0)
     .setInteractive({ useHandCursor: true });
-  zone.on("pointerup", onToggle);
+  onTap(zone, onToggle);
 }

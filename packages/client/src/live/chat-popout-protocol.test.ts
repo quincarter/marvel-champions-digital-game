@@ -396,3 +396,37 @@ describe("mintPopoutToken", () => {
     expect(isPopoutToken(7)).toBe(false);
   });
 });
+
+describe("the unsent line", () => {
+  it("goes to the window once, and what the window types comes back", () => {
+    const sent: RoomToPopout[] = [];
+    const drafts: string[] = [];
+    const channel: PopoutChannel<PopoutToRoom, RoomToPopout> = {
+      postMessage: (m) => sent.push(m),
+      onmessage: null,
+      close: () => {},
+    };
+    const relay = new ChatPopoutRelay({
+      open: () => channel,
+      say: () => {},
+      onDraft: (text) => drafts.push(text),
+      onOpenChange: () => {},
+      now: () => 0,
+      every: () => () => {},
+    });
+    relay.onState(room());
+    relay.arm(TOKEN, "half a line");
+    channel.onmessage?.({ data: { kind: "hello" } });
+    channel.onmessage?.({ data: { kind: "draft", text: "half a line, more" } });
+    channel.onmessage?.({ data: { kind: "hello" } });
+    expect(sent.filter((m) => m.kind === "draft")).toEqual([{ kind: "draft", text: "half a line" }]);
+    expect(drafts).toEqual(["half a line, more"]);
+    expect(parseRoomToPopout({ kind: "draft", text: 3 })).toBeNull();
+    // Said from the game before the window said hello: it must not turn up in the window's field.
+    sent.length = 0;
+    relay.arm(OTHER, "already said");
+    relay.forgetDraft();
+    channel.onmessage?.({ data: { kind: "hello" } });
+    expect(sent.filter((m) => m.kind === "draft")).toEqual([]);
+  });
+});

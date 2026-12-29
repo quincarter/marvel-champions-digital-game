@@ -146,6 +146,8 @@ export interface LogLine {
   readonly text: string;
   readonly tags: readonly LogTag[];
   readonly voice: LogVoice;
+  /** A line the room told (who left, what the host answered): it names other players. */
+  readonly room?: true;
   /** The card names `text` prints, which the log draws as links to the card (issue #1340); absent when it names none. */
   readonly cards?: readonly LogCardMention[];
 }
@@ -163,6 +165,8 @@ export interface LogEntry {
   readonly links: readonly LineLink[];
   readonly tags: readonly LogTag[];
   readonly voice: LogVoice;
+  /** `LogLine.room`; its `ref` is worded when shown. */
+  readonly room?: true;
 }
 
 export interface LogState {

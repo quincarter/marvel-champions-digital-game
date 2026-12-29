@@ -15,22 +15,22 @@ export const SEATS_FEATURE = defineFeature<SeatsEvent>(SEATS_EVENT, {
   action: {
     action: oneOfAt<SeatsEvent, "action", "action">()([
       "back",
-      "play",
-      "deck-check",
-      "random",
-      "game-art",
-      "preconstructed",
-      "rec-toggle",
-      "drill-back",
-      "hero-clear",
       "conflict-notice",
+      "deck-check",
+      "drill-back",
+      "game-art",
+      "hero-clear",
+      "play",
+      "preconstructed",
+      "random",
+      "rec-toggle",
     ]),
   },
   search: {
     text: ["string"],
   },
   toggle: {
-    what: oneOfAt<SeatsEvent, "toggle", "what">()(["search", "filters", "details", "team"]),
+    what: oneOfAt<SeatsEvent, "toggle", "what">()(["details", "filters", "search", "team"]),
   },
   chip: {
     id: ["string"],
@@ -45,13 +45,13 @@ export const SEATS_FEATURE = defineFeature<SeatsEvent>(SEATS_EVENT, {
   },
   hero: {
     key: ["string"],
-    via: oneOfAt<SeatsEvent, "hero", "via">()(["press", "inspect"]),
+    via: oneOfAt<SeatsEvent, "hero", "via">()(["inspect", "press"]),
   },
   deck: {
     deckId: ["string"],
   },
   "decks-close": {},
   tinkerer: {
-    choice: oneOfAt<SeatsEvent, "tinkerer", "choice">()(["import", "edit", "close", "use", "create", "reroll"]),
+    choice: oneOfAt<SeatsEvent, "tinkerer", "choice">()(["close", "create", "edit", "import", "reroll", "use"]),
   },
 });

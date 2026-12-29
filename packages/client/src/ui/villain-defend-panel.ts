@@ -521,7 +521,7 @@ function drawOption(
   }
   // Tough, Overkill and Retaliate: the sentences where they fit, else the short form. The defeat threshold is said above.
   // They come before the windows (Overkill changes the decision more), which keep one line for their short form.
-  const rest = option.consequences.filter((line) => !line.endsWith(" is defeated."));
+  const rest = option.consequences.filter((line) => line !== option.defeatSentence);
   const windowsLines = option.reminders.length > 0 ? 1 : 0;
   const consequenceRoom = roomAt(y) - windowsLines;
   if (rest.length > 0 && consequenceRoom >= 1) {

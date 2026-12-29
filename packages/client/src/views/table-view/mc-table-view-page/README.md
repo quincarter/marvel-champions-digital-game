@@ -8,6 +8,6 @@ Table view (#659): the panel beside the live table. The page fills the screen bu
 | `reducedMotion`   | `reduced-motion`             | The game's setting; set it before the model. The system's is read too. |
 | `leave()`         | `Promise<void>`              | Slides the panel out (at once under reduced motion), presses off.      |
 
-Attributes reflected: `panel` = `side` | `sheet`. Events: `mc-table-view` (bubbles, composed): `{ type: "layout", id }`, `{ type: "all-settings" }`, `{ type: "done" }`. Slots: none. Focus stops: `layout:<id>`, `done`, `all-settings`.
+Attributes reflected: `panel` = `side` | `sheet`. Events: `mc-table-view` (bubbles, composed): `{ type: "layout", id }`, `{ type: "all-settings" }`, `{ type: "done" }`. Slots: none. Focus stops: `layout:<id>`, `option:<key>` (the layout's own, `mc-layout-options`), `done`, `all-settings`. `scroller` is the body.
 
 Needs `@mc/ui` defined.

@@ -151,13 +151,44 @@ export type ZoneName =
   | "team"
   /** Encounter deck and discard. */
   | "encounter"
+  /** That player's deck and discard, where a layout lays them on the table. Null keeps them beside the hand. */
+  | "myPiles"
+  /** The active villain and what is attached to it, where a layout gives it a place of its own. Null keeps it in `enemies`. */
+  | "villain"
   /** The game log, on a small screen while it is open. Elsewhere it docks beside the table (`view/log-dock.ts`). */
   | "log"
   | "hand"
   | "actionBar";
 
+/** One character's whole side of the table: a tall picture with a slanted inner edge and the live numbers at its foot. */
+export interface TableSide {
+  /** The whole side, picture and all: where a hit lands and an arrow points. */
+  readonly rect: Rect;
+  /** The part that holds the name, the health and the stats, clear of every other zone. */
+  readonly info: Rect;
+  /** The slanted edge: which one it is, and how far it leans in from the top of `rect` to its foot. */
+  readonly lean: { readonly edge: "left" | "right"; readonly by: number };
+  /** Lower than this, the side has no room for starbursts and says its stats as small chips. Absent: never. */
+  readonly chipsUnder?: number;
+}
+
+/** The two characters facing each other. The hero's `rect` is also the `me` zone, so whatever asks for that finds it. */
+export interface TableSides {
+  readonly hero: TableSide;
+  readonly villain: TableSide;
+}
+
 /** Where each zone is, or null where it is not shown. The title bar, the hand and the action bar always are. */
 export type Zones = Record<ZoneName, Rect | null> & Record<"chrome" | "hand" | "actionBar", Rect>;
+
+/** `BoardLayout.prompt`. */
+export interface PromptRect extends Rect {
+  /**
+   * How far left (an x) the box may spread when its choices do not fit its own height, so that they never push it up
+   * over the cards in play. Left out, it only ever grows upward.
+   */
+  readonly reach?: number;
+}
 
 export interface BoardLayout {
   readonly formFactor: FormFactor;
@@ -189,6 +220,45 @@ export interface BoardLayout {
    * `playArea` are short strips drawn as a mini identity and a thumbnail row. Absent otherwise.
    */
   readonly compactPlayerRow?: boolean;
+  /**
+   * True when the cards lie straight on the table's ground: no zone draws a panel of its own, every character is its card,
+   * and the title bar, the hand and the action bar leave the ground showing (`scenes/board/loose/`). Absent: each zone is
+   * a panel.
+   */
+  readonly looseCards?: boolean;
+  /**
+   * Your identity and the villain each drawn as a side of the table. `enemies` then holds the rest of the villain's
+   * cards (minions, environments, what is attached to the villain, any further villains). Absent: both are panels in
+   * `me` and `enemies`.
+   */
+  readonly sides?: TableSides;
+  /** The other heroes are tiles as wide as `team`, one under another, rather than tags standing side by side. */
+  readonly teamStacked?: boolean;
+  /** The schemes stand in a row across `threat` rather than in a column down it. */
+  readonly schemesAcross?: boolean;
+  /**
+   * Where the warning strips are laid out (`view/warnings-room.ts`), for a layout whose middle top is taken. Absent:
+   * centred under the title bar.
+   */
+  readonly warnings?: Rect;
+  /**
+   * Where the basic powers and Change form are, when not in the action bar. The bar keeps Undo, End turn and every
+   * other line it shows (a prompt, an error, a replay's). Paying and discarding are drawn over the hand.
+   */
+  readonly basics?: Rect;
+  /**
+   * A box of its own for a half-made play's question and its buttons (paying, a choice, a target). It lies over the
+   * foot of the action bar, whose Undo and End turn give way while it is up, and the hand keeps its full height. Absent:
+   * the question is a strip over the hand.
+   */
+  readonly prompt?: PromptRect;
+  /** The strip along the foot of the screen that `LayoutOptions.villainFoot` keeps for the villain phase. */
+  readonly villainFoot?: Rect;
+  /**
+   * Where the sheet of every card in play lies on a table of loose cards (`view/play-sheet.ts`): the player's own half.
+   * Absent: from their identity, play area and piles down to the foot of the screen.
+   */
+  readonly playSheet?: Rect;
 }
 
 /** The replay bar's own height (two rows of the phone's controls), and the room its one- or two-line banner takes. */
@@ -216,6 +286,11 @@ export interface LayoutOptions {
    * the action bar zone, which a replay has no use for, gives its height back to the table.
    */
   readonly replayBar?: number;
+  /**
+   * A replay is watched: its controls take the action bar zone. A layout whose bar is narrower than the table gives them
+   * `replayStrip` (`view/replay-transport-model.ts`) in its place.
+   */
+  readonly replay?: boolean;
   /** Seats in the game. A solo game has no team strip. */
   readonly playerCount: number;
   /**
@@ -223,6 +298,8 @@ export interface LayoutOptions {
    * environments on a short table, out of the player band's spare room.
    */
   readonly neutralArea?: boolean;
+  /** The scenario has a play area of its own at the foot of the enemies (`splitMissionArea`), neutral or not. */
+  readonly scenarioArea?: boolean;
   /**
    * Which phone tab is showing. Ignored by a table without tabs, but for `"log"`: on a small screen the open log or
    * mission card takes the table's place whatever the layout (`table-layouts/board-layout.ts`).
@@ -254,6 +331,12 @@ export interface LayoutOptions {
     readonly grow?: number;
   };
   /**
+   * The height the docked villain phase takes along the foot of the screen, under the hand and the action bar, on a
+   * table that asks for it there (`TableLayout.villainPhase`). Carved off like `villainDock`, so every zone lays out
+   * above it. Omitted or 0 lays the board out as usual.
+   */
+  readonly villainFoot?: number;
+  /**
    * The Card size setting's factor (`cardSizeFactor` in `settings.ts`: 1, 1.25 or 1.5), 1 when omitted. Above 1 the
    * table's zones are laid out that much taller than the room between the pinned bands, so the card slots in them
    * grow, and `maxScroll` says how far the content scrolls. The hand grows too, up to a cap that leaves the table a
@@ -279,7 +362,16 @@ export const scaledHand = (base: number, scale: number, viewportHeight: number, 
   scale <= 1 ? base : Math.min(Math.max(base, Math.round(viewportHeight * capShare)), Math.round(base * scale));
 
 /** The zones that scroll with the table; the rest are pinned. */
-export const SCROLLING_ZONES: readonly ZoneName[] = ["threat", "enemies", "me", "playArea", "team", "encounter"];
+export const SCROLLING_ZONES: readonly ZoneName[] = [
+  "threat",
+  "enemies",
+  "me",
+  "playArea",
+  "team",
+  "encounter",
+  "myPiles",
+  "villain",
+];
 
 /**
  * The layout with its scrolling zones moved to `scrollY` (clamped to `0..maxScroll`): every zone then holds the screen
@@ -295,7 +387,14 @@ export function scrollLayout(layout: BoardLayout, scrollY: number): BoardLayout 
     const rect = zones[name];
     if (rect) zones[name] = { ...rect, y: rect.y + delta };
   }
-  return { ...layout, zones, scrollY: offset };
+  // The hero's side is the `me` zone, so both scroll with it.
+  const moved = (side: TableSide): TableSide => ({
+    ...side,
+    rect: { ...side.rect, y: side.rect.y + delta },
+    info: { ...side.info, y: side.info.y + delta },
+  });
+  const sides = layout.sides && { hero: moved(layout.sides.hero), villain: moved(layout.sides.villain) };
+  return { ...layout, zones, ...(sides ? { sides } : {}), scrollY: offset };
 }
 
 /** A physical card is 2.5″ × 3.5″; every card slot keeps that ratio. */

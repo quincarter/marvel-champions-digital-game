@@ -122,6 +122,9 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   const params = new URLSearchParams(location.search);
   const screen = params.get("screen");
   if (!screen) return null;
+  // `&online=host|guest` on a board: a made-up room beside the game (`scenes/dev-room-table.ts`).
+  if (screen === "board" && params.has("online"))
+    void import("./dev-room-table.js").then((m) => m.openDevRoomTable(params));
   // `&boardpad=1` (any screen but controls): a fake Xbox pad was the last input, so the board shows pad glyphs.
   if (params.get("boardpad") === "1")
     notePadInput(detectPad("Xbox 360 Controller (STANDARD GAMEPAD Vendor: 045e Product: 028e)"));
@@ -1180,6 +1183,30 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     }
     return { key: SCENES.board, data: {} };
   }
+  // `&fixture=forms&hero=<name>[&side=hero]`: one hero with forms or a second deck (`store/dev-form-decks-game.ts`).
+  if (screen === "board" && params.get("fixture") === "forms") {
+    const { startDevFormDeckGame, isFormDeckHero } = await import("../store/dev-form-decks-game.js");
+    const hero = params.get("hero");
+    const side = params.get("side") === "hero" ? "hero" : "alter-ego";
+    if (isFormDeckHero(hero)) await startDevFormDeckGame(hero, side, undefined, Number(params.get("cards")) || 0);
+    return { key: SCENES.board, data: {} };
+  }
+
+  // `&fixture=marks&kind=<captive|protect|glider|spells|show|place|freed|team|gauntlet|alarm>`: `store/dev-loose-marks-game.ts`.
+  if (screen === "board" && params.get("fixture") === "marks") {
+    const { startLooseMarksGame, isMarksKind, marksDevConfig } = await import("../store/dev-loose-marks-game.js");
+    const kind = params.get("kind");
+    if (isMarksKind(kind))
+      await startLooseMarksGame(appSession().store, kind, async (state) => {
+        const { DevStateHost } = await import("../engine/dev-state-host.js");
+        const { useDevHost } = await import("../session.js");
+        useDevHost(new DevStateHost(state, POOL_DEPS));
+        await appSession().store.start(marksDevConfig(kind));
+        return appSession().store;
+      });
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=crowded-hero`: Drax stunned, exhausted, with Retaliate, vengeance counters and four upgrades, for the
   // identity panel's stat badges and HP plate under a full column (`store/dev-crowded-hero-game.ts`).
   if (screen === "board" && params.get("fixture") === "crowded-hero") {
@@ -1551,6 +1578,19 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   if (screen === "board" && params.get("fixture") === "play-area-order") {
     const { startDevPlayAreaOrderGame } = await import("../store/dev-order-surge-game.js");
     await startDevPlayAreaOrderGame(params.get("order"), params.get("copies") === "1");
+    return { key: SCENES.board, data: {} };
+  }
+  // `&fixture=play-area-full` (#659): Iron Man with 30 cards in play (`store/dev-play-area-full-game.ts`).
+  if (screen === "board" && params.get("fixture") === "play-area-full") {
+    const { startPlayAreaFullGame } = await import("../store/dev-play-area-full-game.js");
+    await startPlayAreaFullGame(params.get("cards"), params.get("enemies") === "1");
+    return { key: SCENES.board, data: {} };
+  }
+  // `&fixture=play-area-pick` (#659): the same table on Caught Off Guard's pick, or with
+  // `&from=defend` on the villain's attack before it (`store/dev-play-area-pick-game.ts`).
+  if (screen === "board" && params.get("fixture") === "play-area-pick") {
+    const { startPlayAreaPickGame } = await import("../store/dev-play-area-pick-game.js");
+    await startPlayAreaPickGame(params.get("cards"), params.get("from"));
     return { key: SCENES.board, data: {} };
   }
   if (screen === "board" && params.get("fixture") === "surge") {

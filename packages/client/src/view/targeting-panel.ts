@@ -19,9 +19,9 @@ import {
   getInstance,
   isMinion,
   maxHitPoints,
-  preview,
   remainingHitPoints,
   type BlockedTarget,
+  type IllegalAction,
   type BoostedPowerPreview,
   type ChoiceExclusion,
   type Command,
@@ -36,18 +36,33 @@ import {
   type PreviewStop,
 } from "@mc/engine";
 import { artFor, type ArtSource } from "../art/art-source.js";
+import { basicRefusalWords } from "./basic-refusal-words.js";
 import { attackAmountsOf, sharedAdditional } from "./attack-amount.js";
-import { attackRefusalWording } from "./attack-bar.js";
+import { attackRefusalWording, guardedBy } from "./attack-bar.js";
 import { breakPointOf } from "./break-point.js";
-import { retaliateWarningOf } from "./combat-reminders.js";
+import { provisionalRetaliateOf, retaliateWarningOf } from "./combat-reminders.js";
+import { askPreview, PREVIEW_PENDING, PREVIEW_UNAVAILABLE, type PreviewAnswer } from "./previews.js";
 import { engagedNameOf, enemyTableOrder, faceOf, statusPips, type StatusPip } from "./board-model.js";
 import { exclusionWording, exclusionWordingFor } from "./highlights.js";
+import { thwartRefusalWording } from "./thwart-bar.js";
 import { iconHoldersFirst } from "./icon-loss-targets.js";
 import { hpFraction } from "./hp-format.js";
-import { cardName } from "./names.js";
+import { cardName } from "./names-shown.js";
+
+/** Room kept past a pending outcome's placeholder: most outcomes are one or two lines. */
+const PENDING_LINES = 1;
+/** And past a provisional Retaliate warning, whose definite wording is longer. */
+const RETALIATE_LINES = 1;
 
 /** One legal target, aimed at and worded. */
 export interface TargetOption {
+  /**
+   * Set while the outcome is still being worked out (`lines` holds its place): how many lines beyond that a surface
+   * keeps room for, so nothing moves when the words arrive.
+   */
+  readonly pendingLines?: number;
+  /** Its outcome could not be worked out: it is offered with none, and no room is held for one. */
+  readonly unavailable?: true;
   readonly instanceId: InstanceId;
   readonly name: string;
   /** What choosing this target does, worded from the engine's own preview — never a rule restated. */
@@ -67,6 +82,8 @@ export interface TargetOption {
    * there is nothing to warn of.
    */
   readonly warning?: string;
+  /** The damage dealt to it, or else the threat removed from it, when the preview shows any: a number to put on it. */
+  readonly burst?: number;
 }
 
 /** A card instance's own scan, face-aware — shared by a target tile and the inspector rail so neither draws a placeholder the rest of the board wouldn't. */
@@ -121,6 +138,14 @@ export interface TargetingPanel {
   readonly source: TargetingSource & { readonly art: ArtSource | null };
   readonly options: readonly TargetOption[];
   readonly excluded: readonly ExcludedGroup[];
+  /** `excluded` card by card, for a table that says a barred card's reason where it is pointed at. */
+  readonly refusals?: readonly TargetRefusal[];
+}
+
+export interface TargetRefusal {
+  readonly instanceId: InstanceId;
+  readonly name: string;
+  readonly label: string;
 }
 
 /**
@@ -143,28 +168,54 @@ export function targetingPanelOf(
     attacker === null ? null : attackAmountsOf(state, deps, action.example.playerId, attacker, action.targets);
   const differs = amounts !== null && sharedAdditional(amounts) === null;
   const options = targetOrderOf(state, deps, action).map((instanceId) => {
-    const result = preview(state, buildCommand(instanceId), deps);
+    const result = askPreview(state, buildCommand(instanceId), deps);
     const amount = differs ? amounts.get(instanceId) : undefined;
     const extraLine = amount ? t("attackAmount.target", { total: amount.stat + amount.additional }) : null;
     const option = optionOf(state, instanceId, result, deps, extraLine);
-    const retaliate = attacker === null ? null : retaliateWarningOf(state, deps, attacker, instanceId, result);
-    return retaliate ? { ...option, warning: retaliate.text } : option;
+    if (attacker === null) return option;
+    if (result && result !== PREVIEW_UNAVAILABLE) {
+      const retaliate = retaliateWarningOf(state, deps, attacker, instanceId, result);
+      return retaliate ? { ...option, warning: retaliate.text } : option;
+    }
+    // One tap commits on touch, so what is known without the preview is said at once.
+    const warning = provisionalRetaliateOf(state, deps, attacker, instanceId);
+    if (!warning) return option;
+    return { ...option, warning, ...(result ? {} : { pendingLines: PENDING_LINES + RETALIATE_LINES }) };
   });
+  const refusals = refusalsOf(state, deps, action);
   return {
     title: t("choice.title.chooseTarget"),
     source: { ...source, art: artOf(state, source.instanceId) },
     options,
+    // One reason for each card, wherever it is read: under the tiles or by the arrow.
     excluded: groupBlockedByMessage(
-      // The attacker's bar (Encased in Ice) is named, not the engine's one message for every refused attack.
-      attacker === null
-        ? action.blockedTargets
-        : action.blockedTargets.map((blocked) => ({
-            ...blocked,
-            message: attackRefusalWording(state, deps, attacker, blocked.message),
-          })),
+      action.blockedTargets.map((entry, index) => ({ ...entry, message: refusals[index]!.label })),
       (id) => cardName(state, id),
     ),
+    refusals,
   };
+}
+
+const refusalsOf = (
+  state: GameState,
+  deps: EngineDeps,
+  { action, blockedTargets }: Pick<LegalAction, "action" | "blockedTargets">,
+): readonly TargetRefusal[] =>
+  blockedTargets.map(({ instanceId, message }) => {
+    const words =
+      action.kind === "basicAttack"
+        ? // The attacker's bar (Encased in Ice) is named, not the engine's one message for every refused attack.
+          (guardedBy(state, deps, action.instanceId, instanceId) ??
+          attackRefusalWording(state, deps, action.instanceId, message, instanceId))
+        : action.kind === "basicThwart"
+          ? (thwartRefusalWording(state, deps, action.instanceId, instanceId) ?? basicRefusalWords(message))
+          : message;
+    return { instanceId, name: cardName(state, instanceId), label: words };
+  });
+
+/** Why each target of a basic power that has none is barred, in the panel's words. */
+export function basicRefusals(state: GameState, deps: EngineDeps, action: IllegalAction): readonly TargetRefusal[] {
+  return refusalsOf(state, deps, action);
 }
 
 /** The targets in the order the panel's tiles are drawn, which the keyboard and a pad step through too. */
@@ -196,34 +247,45 @@ function minionLine(
   state: GameState,
   instanceId: InstanceId,
   deps: EngineDeps,
-  lines: readonly string[],
+  /** Null while the outcome is not known: whether it will say the HP isn't either, so this doesn't yet. */
+  result: PreviewAnswer | null,
 ): string | null {
   if (!isMinion(state, instanceId)) return null;
   const engaged = engagedNameOf(state, getInstance(state, instanceId)?.engagedWith ?? null);
   const current = remainingHitPoints(state, instanceId, deps);
   const max = maxHitPoints(state, instanceId, deps);
-  // Only the target's own lines start with its HP; another card's are prefixed with that card's name.
-  const said = lines.some((line) => /^(\d+|∞) HP\b/.test(line));
-  const hp = said || current === undefined || max === undefined ? null : `${hpFraction(Math.max(0, current), max)} HP`;
-  const parts = [engaged ? `Engaged with ${engaged}` : null, hp].filter((part) => part !== null);
+  const known = result && result !== PREVIEW_UNAVAILABLE && result.stop.kind !== "rejected" ? result : null;
+  const own = known?.counters.find((each) => each.instanceId === instanceId);
+  const said = result === null || (own && known ? hitPointsLine(own, known.events) !== null : false);
+  const hp =
+    said || current === undefined || max === undefined
+      ? null
+      : t("outcome.hpNow", { hp: hpFraction(Math.max(0, current), max) });
+  const parts = [engaged ? t("outcome.engaged", { name: engaged }) : null, hp].filter((part) => part !== null);
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 function optionOf(
   state: GameState,
   instanceId: InstanceId,
-  result: OutcomePreview,
+  /** Null while it is being worked out, or unavailable (`view/previews.ts`). */
+  result: PreviewAnswer,
   deps: EngineDeps,
   /** A line ahead of the outcome ("3 damage with this attack"), when the amount depends on the target. */
   lead: string | null = null,
 ): TargetOption {
-  const outcome = outcomeLines(
-    result,
-    (id) => cardName(state, id),
-    instanceId,
-    (id) => breakPointOf(state, id, deps),
-  );
-  const minion = minionLine(state, instanceId, deps, outcome);
+  const known = result === PREVIEW_UNAVAILABLE ? null : result;
+  const outcome = known
+    ? outcomeLines(
+        known,
+        (id) => cardName(state, id),
+        instanceId,
+        (id) => breakPointOf(state, id, deps),
+      )
+    : result === PREVIEW_UNAVAILABLE
+      ? []
+      : [PREVIEW_PENDING];
+  const minion = minionLine(state, instanceId, deps, result);
   const lines = [minion, lead, ...outcome].filter((line): line is string => line !== null);
   return {
     instanceId,
@@ -232,7 +294,22 @@ function optionOf(
     confirmLine: confirmLineOf(lines),
     art: artOf(state, instanceId),
     ...statusesOf(state, instanceId),
+    ...(known ? burstOf(known, instanceId) : {}),
+    ...(result === null ? { pendingLines: PENDING_LINES } : {}),
+    ...(result === PREVIEW_UNAVAILABLE ? { unavailable: true } : {}),
   };
+}
+
+function burstOf(result: OutcomePreview, instanceId: InstanceId): { readonly burst?: number } {
+  const damage = result.events.reduce(
+    (sum, event) => (event.type === "damageDealt" && event.targetInstanceId === instanceId ? sum + event.amount : sum),
+    0,
+  );
+  const counter = result.counters.find((entry) => entry.instanceId === instanceId);
+  const before = counter?.before.threat ?? null;
+  const after = counter?.after.threat ?? null;
+  const amount = damage > 0 ? damage : before !== null && after !== null ? before - after : 0;
+  return amount > 0 ? { burst: amount } : {};
 }
 
 /** A target's statuses as a tile's `statuses` field: nothing at all when it has none, so a plain tile stays plain. */
@@ -324,7 +401,7 @@ export function outcomeLines(
     // (Photon Blast's own "if that enemy is a minion, deal 2 damage to another enemy") is named inline.
     const prefix = id === primaryId ? null : nameOf(id);
     const redirect = id === primaryId ? null : redirectSource(result.events, primaryId, id);
-    if (redirect) lines.push(`${nameOf(redirect)}: this damage is dealt to ${nameOf(id)} instead.`);
+    if (redirect) lines.push(t("outcome.redirect", { by: nameOf(redirect), name: nameOf(id) }));
     for (const line of counterOutcome(counter, result.events, breakPoint?.(id) ?? null))
       lines.push(prefix ? `${prefix}: ${line}` : line);
   }
@@ -341,13 +418,12 @@ export function outcomeLines(
 
 /** "ATK 1 + ? for this attack." and what the "?" stands for: the facedown cards still to turn up and all they add. */
 function boostedPowerLines(boosted: BoostedPowerPreview): readonly string[] {
-  const stat = boosted.stat === "atk" ? "ATK" : "THW";
-  const extra = boosted.extraDamage ? `, then ${boosted.extraDamage} additional damage` : "";
-  const power = `${stat} ${boosted.value} + ? for this ${boosted.power}${extra}.`;
-  const cards =
-    boosted.facedownBoostCards === 1
-      ? "? = what a facedown boost card adds: its icons, any Boost ability, amplify."
-      : `? = what ${boosted.facedownBoostCards} facedown boost cards add: their icons, any Boost abilities, amplify.`;
+  const { value, extraDamage: extra, facedownBoostCards: count } = boosted;
+  const said = { value, stat: t(`cardIcons.stat.${boosted.stat}`) };
+  const power = extra
+    ? t(`outcome.boosted.${boosted.power}Extra`, { ...said, extra })
+    : t(`outcome.boosted.${boosted.power}`, said);
+  const cards = count === 1 ? t("outcome.boosted.card") : t("outcome.boosted.cards", { count });
   return [power, cards];
 }
 
@@ -385,6 +461,21 @@ function redirectSource(events: readonly GameEvent[], primaryId: InstanceId, oth
   return null;
 }
 
+const defeatedBy = (events: readonly GameEvent[], id: InstanceId): boolean =>
+  events.some(
+    (event) => (event.type === "characterDefeated" || event.type === "schemeDefeated") && event.instanceId === id,
+  );
+
+/** What becomes of a card's hit points; null when nothing does, or it had none in play. */
+function hitPointsLine({ instanceId, before, after }: PreviewCounter, events: readonly GameEvent[]): string | null {
+  if (before.remainingHitPoints === null || !before.inPlay) return null;
+  if (defeatedBy(events, instanceId) || !after.inPlay)
+    return t("outcome.hpDefeated", { before: before.remainingHitPoints });
+  return after.remainingHitPoints !== null && after.remainingHitPoints !== before.remainingHitPoints
+    ? t("outcome.hp", { before: before.remainingHitPoints, after: after.remainingHitPoints })
+    : null;
+}
+
 /** One instance's before/after, worded the way `view/log-lines.ts` already words the same facts once they've happened. */
 function counterOutcome(
   counter: PreviewCounter,
@@ -393,53 +484,50 @@ function counterOutcome(
 ): readonly string[] {
   const { instanceId: id, before, after } = counter;
   const lines: string[] = [];
-
-  const defeated = events.some(
-    (event) => (event.type === "characterDefeated" || event.type === "schemeDefeated") && event.instanceId === id,
-  );
+  const defeated = defeatedBy(events, id);
 
   // A card that was not in play before (an ally paid from the hand) is not "defeated" by being spent.
   if (before.remainingHitPoints !== null && before.inPlay) {
-    if (defeated || !after.inPlay) {
-      lines.push(`${before.remainingHitPoints} HP → Defeated`);
-    } else if (after.remainingHitPoints !== null && after.remainingHitPoints !== before.remainingHitPoints) {
-      lines.push(`${before.remainingHitPoints} HP → ${after.remainingHitPoints} HP`);
-    }
+    const hitPoints = hitPointsLine(counter, events);
+    if (hitPoints !== null) lines.push(hitPoints);
 
     if (
       events.some(
         (event) => event.type === "damagePrevented" && event.targetInstanceId === id && event.reason === "tough",
       )
     ) {
-      lines.push("Toughness absorbed it.");
+      lines.push(t("outcome.tough"));
     }
 
     const overkill = events.find((event) => event.type === "overkillSpilled" && event.fromInstanceId === id);
     if (overkill?.type === "overkillSpilled") {
-      lines.push(`Overkill: ${overkill.amount} spills over.`);
+      lines.push(t("outcome.overkill", { amount: overkill.amount }));
     } else if (defeated) {
       const dealt = events.reduce(
         (sum, event) => (event.type === "damageDealt" && event.targetInstanceId === id ? sum + event.amount : sum),
         0,
       );
       const wasted = dealt - before.remainingHitPoints;
-      if (wasted > 0) lines.push(`No overkill, so ${wasted} was lost.`);
+      if (wasted > 0) lines.push(t("outcome.noOverkill", { amount: wasted }));
     }
   }
 
   // A card with no hit points that holds damage (Encased in Ice): the count, against the point it breaks at.
   if (before.remainingHitPoints === null && before.inPlay && after.damage !== before.damage) {
+    const range = { before: before.damage, after: after.damage };
     lines.push(
       !after.inPlay
-        ? `${before.damage} damage → Breaks`
-        : `${before.damage} → ${after.damage} damage${breakPoint !== null ? ` (breaks at ${breakPoint})` : ""}`,
+        ? t("outcome.breaks", { before: before.damage })
+        : breakPoint !== null
+          ? t("outcome.damageBreaksAt", { ...range, limit: breakPoint })
+          : t("outcome.damage", range),
     );
   }
 
   if (before.threat !== null) {
-    if (defeated) lines.push("Cleared.");
+    if (defeated) lines.push(t("outcome.cleared"));
     else if (after.threat !== null && after.threat !== before.threat)
-      lines.push(`${before.threat} threat → ${after.threat} threat`);
+      lines.push(t("outcome.threat", { before: before.threat, after: after.threat }));
   }
 
   return lines;
@@ -457,21 +545,22 @@ function stopCaveat(stop: PreviewStop): string | null {
     case "rejected":
       return null;
     case "hiddenInformation":
-      return "Depends on hidden cards.";
+      return t("outcome.hidden");
     case "choice":
       // RRG 1.8 p. 5's simultaneous timing priority: a preview is what happens if nobody responds.
-      if (stop.prompt.kind === "chooseTriggers") return "If nobody responds.";
+      if (stop.prompt.kind === "chooseTriggers") return t("outcome.noResponse");
       if (stop.prompt.kind === "chooseTarget" || stop.prompt.kind === "chooseAttachmentTarget")
-        return "…then you'll choose a target.";
-      return "…then a further choice.";
+        return t("outcome.thenTarget");
+      return t("outcome.thenChoice");
   }
 }
 
 function confirmLineOf(lines: readonly string[]): string {
-  return lines.length > 0 ? `Click to confirm · ${lines.join(" ")}` : "Click to confirm.";
+  return lines.length > 0 ? `${t("outcome.confirm")} · ${lines.join(" ")}` : `${t("outcome.confirm")}.`;
 }
 
 /** "Click to confirm" is "Tap to confirm" on a touch device. */
 export function touchWorded(text: string, touch: boolean): string {
-  return touch ? text.replace(/^Click\b/, "Tap") : text;
+  const click = t("outcome.confirm");
+  return touch && text.startsWith(click) ? t("outcome.confirmTouch") + text.slice(click.length) : text;
 }

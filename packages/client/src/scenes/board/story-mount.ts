@@ -8,6 +8,7 @@
  * Board and coming back neither repeats a line nor drops one.
  */
 import { battleStoryFor } from "../../campaign/battle/index.js";
+import { storyRowFor } from "../../view/board-layout-options.js";
 import { banterMemory } from "../../platform/banter-memory.js";
 import { appSession } from "../../session.js";
 import type { GameState } from "@mc/engine";
@@ -34,7 +35,6 @@ import {
   coversCard,
   readingMs,
   StoryQueue,
-  storyRowOf,
   storyShapeNow,
   storyShapeOf,
   stripHasRoom,
@@ -194,7 +194,7 @@ export class BoardStoryMount {
 
   /** Height the title bar keeps for the strip through a battle that has a story (`storyRowOf`). */
   rowFor(viewport: Rect): number {
-    return hasStory(appSession().store.state.config) ? storyRowOf(viewport) : 0;
+    return storyRowFor(appSession().store.state.config?.campaign, viewport);
   }
 
   draw(table: StoryDraw): void {

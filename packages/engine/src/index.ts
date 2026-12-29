@@ -391,7 +391,9 @@ export {
   schemeThreatDestination,
   threatCannotBeRemoved,
   threatRemovalRuleSources,
+  leavingPlayLoses,
 } from "./rules.js";
+export { focusedMainSchemeId } from "./select.js";
 export type { ConsequentialDamage, DamageSourceInfo, FormChangeCost, GrantedAbility } from "./rules.js";
 export {
   attackKeywordsOf,
@@ -700,6 +702,7 @@ export {
   attackBarOf,
   attackForbiddenBy,
   canAttack,
+  guardMinionsEngagedWith,
   cardsInPlay,
   facedownAttachments,
   isFacedownAttachment,

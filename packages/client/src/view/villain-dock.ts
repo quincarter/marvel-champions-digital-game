@@ -7,6 +7,8 @@
  *  - **rail** (desktop, D1/D2): the phase docks on the right, under the chrome band; the table and hand lay themselves
  *    out in what is left (`LayoutOptions.villainDock`).
  *  - **band** (tablet landscape, T1): the phase takes the villain band; the hero, play area and hand stay below.
+ *    A table may ask for the rail there too, or for this same band along the foot of the screen
+ *    (`TableLayout.villainPhase`): it is the table's to say where your side is.
  *  - **tab** (phone and tablet portrait, P1/P2/T2): the phase takes everything between the chrome and the hand, and its
  *    own buttons sit where the action bar is, at the thumb.
  *  - **peek** (P3): the player looks at the table while the phase waits; the phase keeps only a banner over the action
@@ -18,8 +20,18 @@
  * Pure: `scenes/board.ts` turns the request into rectangles off its own layout, and `scenes/villain-phase.ts` draws
  * into them.
  */
+import { VILLAIN_OPEN_DOCK, VILLAIN_SHORT_DOCK } from "./loose-villain-panel-layout.js";
+import { playSheetAnswering } from "./play-sheet.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
-import { scrollLayout, type BoardLayout, type FormFactor, type LayoutOptions, type Rect } from "./layout.js";
+import { currentTableLayout } from "../table-layouts/index.js";
+import {
+  formFactorFor,
+  scrollLayout,
+  type BoardLayout,
+  type FormFactor,
+  type LayoutOptions,
+  type Rect,
+} from "./layout.js";
 
 export type VillainDockKind = "rail" | "band" | "tab" | "peek" | "full";
 
@@ -37,7 +49,11 @@ export interface VillainPresentationInput {
 }
 
 export function villainPresentationFor(input: VillainPresentationInput): VillainDockKind {
-  if (input.recap || !input.dockTable) return "full";
+  // The sheet of cards in play, asking a question, takes the player's half: a phase beside the table would leave the
+  // villain and the schemes no room.
+  if (input.recap || !input.dockTable || playSheetAnswering()) return "full";
+  const asked = currentTableLayout().villainPhase?.(input.formFactor) ?? null;
+  if (asked) return asked === "beside" ? "rail" : "band";
   switch (input.formFactor) {
     case "desktop":
       return "rail";
@@ -51,6 +67,25 @@ export function villainPresentationFor(input: VillainPresentationInput): Villain
   }
 }
 
+const tallDockHeight = (viewport: Rect): number => Math.min(540, Math.max(400, viewport.height * 0.45));
+
+/** The `grow` that opens the short dock to read what it cut, with the table still whole above it. */
+export const openDockGrow = (viewport: Rect): number =>
+  (openDockHeight(viewport) - VILLAIN_SHORT_DOCK) / (tallDockHeight(viewport) - VILLAIN_SHORT_DOCK);
+
+/** Less on a shorter tablet: any more and its villain mat has no room to show the scheme as a card. */
+export const openDockHeight = (viewport: Rect): number => (viewport.height >= 1100 ? VILLAIN_OPEN_DOCK : 192);
+
+/** What the band, `grow` (0..1) of the way to tall, asks of the table on this screen. */
+export function villainBandOptions(viewport: Rect, grow: number): Pick<LayoutOptions, "villainBand" | "villainFoot"> {
+  if (currentTableLayout().villainPhase?.(formFactorFor(viewport.width, viewport.height)) !== "foot")
+    return grow > 0 ? { villainBand: { tall: true, grow } } : {};
+  // The short dock; it grows for what cannot be answered or read in it.
+  const low = VILLAIN_SHORT_DOCK;
+  const tall = tallDockHeight(viewport);
+  return { villainFoot: Math.round(low + (tall - low) * grow) };
+}
+
 /** The docked rail's width on desktop: about a third of the screen, as D1 draws it, within readable bounds. */
 export function villainDockWidthFor(viewportWidth: number): number {
   return Math.round(Math.min(600, Math.max(440, viewportWidth * 0.33)));
@@ -59,12 +94,15 @@ export function villainDockWidthFor(viewportWidth: number): number {
 /**
  * The rail's width while it is widened for a defend or the recap (B1/B2): about 53% of the window (760px at the 1440
  * reference, where the design draws it), so the table keeps the rest. A small laptop gives the table at least
- * `WIDE_DOCK_TABLE_MIN` px; an ultrawide caps the rail at `WIDE_DOCK_MAX` so the table gets the extra room. Never
+ * `WIDE_DOCK_TABLE_MIN` px, or what its layout needs; an ultrawide caps the rail at `WIDE_DOCK_MAX` so the table gets the extra room. Never
  * narrower than the ordinary rail.
  */
 export function villainWideDockWidthFor(viewportWidth: number): number {
   const proportional = Math.round(viewportWidth * WIDE_DOCK_SHARE);
-  return Math.max(440, Math.min(WIDE_DOCK_MAX, proportional, viewportWidth - WIDE_DOCK_TABLE_MIN));
+  return Math.max(
+    440,
+    Math.min(WIDE_DOCK_MAX, proportional, viewportWidth - (currentTableLayout().narrowest ?? WIDE_DOCK_TABLE_MIN)),
+  );
 }
 
 const WIDE_DOCK_SHARE = 0.528;
@@ -118,9 +156,10 @@ export function villainDockRects(
         peekArea: null,
       };
     case "band": {
+      if (layout.villainFoot) return { panel: layout.villainFoot, footer: null, peekArea: null };
       // Down to the player band: the hero and the play area are what the player answers with.
       const playerTop = Math.min(zones.me?.y ?? bottom, zones.playArea?.y ?? bottom, hand.y);
-      const left = Math.min(zones.me?.x ?? viewport.x, hand.x);
+      const left = Math.min(zones.me?.x ?? viewport.x, layout.tableWindow.x);
       return {
         panel: { x: left, y: top, width: viewport.x + viewport.width - left, height: Math.max(0, playerTop - 8 - top) },
         footer: null,
@@ -155,11 +194,18 @@ export function villainDockRects(
 export function villainPanelOn(
   request: "rail" | "band",
   viewport: Rect,
-  { villainDock: _dock, villainBand: _band, ...options }: LayoutOptions,
+  { villainDock: _dock, villainBand: _band, villainFoot: _foot, ...options }: LayoutOptions,
   scrollY: number,
   dockWidth: number,
 ): Rect | null {
-  const shape = request === "rail" ? { villainDock: dockWidth } : { villainBand: { tall: true } };
+  const shape = request === "rail" ? { villainDock: dockWidth } : villainBandOptions(viewport, 1);
   return villainDockRects(request, scrollLayout(boardLayout(viewport, { ...options, ...shape }), scrollY), dockWidth)
     .panel;
 }
+
+/**
+ * Whether P / G ("confirm the open decision") presses the villain phase's forward button: only where the phase is docked
+ * beside loose cards. Elsewhere it stays off Start and Continue.
+ */
+export const confirmKeyPressesPhase = (looseCards: boolean, presentation: string): boolean =>
+  looseCards && (presentation === "rail" || presentation === "band");

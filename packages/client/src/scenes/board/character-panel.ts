@@ -7,6 +7,7 @@
  * panel, where the scan *is* the panel and the live numbers ride on top.
  */
 
+import { drawCardMarks } from "./loose/marks.js";
 import { planAttachmentChips, type ChipInput } from "../../view/attachment-chip-plan.js";
 import { t } from "../../i18n/translate.js";
 import {
@@ -22,7 +23,7 @@ import { cardRectInRow } from "../../view/card-hover.js";
 import { footStripLayout, FOOT_STRIP_HEIGHT } from "../../view/foot-strip-layout.js";
 import { consequentialMarks, retaliateBadge } from "../../view/combat-badges.js";
 import { activeKeywordTag, inactiveKeywordNote, stripKeepsStats, tagCapacity } from "../../view/keyword-tags.js";
-import { countTween } from "../../ui/bound-tween.js";
+import { countTween, ownTween } from "../../ui/bound-tween.js";
 import type Phaser from "phaser";
 import type { InstanceId, PlayerId } from "@mc/engine";
 import { drawArt, type ArtFit } from "../../art/card-art.js";
@@ -77,14 +78,8 @@ import { lerp } from "../../view/motion-math.js";
 import { abilityLineWithLimit } from "../../view/ability-limit-note.js";
 import { gameDeps } from "../../content/game-deps.js";
 import type { BoardDrawContext } from "./context.js";
-import type {
-  DefeatFlashState,
-  ExhaustMotionState,
-  HpTickState,
-  StatusClearFlashState,
-  StatusStampState,
-} from "./motion.js";
-import { dimAlpha, tapAnswersFor, targetState } from "./selection.js";
+import type { DefeatFlashState, ExhaustMotionState, StatusClearFlashState, StatusStampState } from "./motion.js";
+import { dimAlpha, looseDimAlpha, tapAnswersFor, targetState } from "./selection.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { drawTuckedRow, openTuckedCards, type TuckedRowDrawn } from "./tucked-row.js";
 import { statWords } from "../../view/stat-words.js";
@@ -104,6 +99,13 @@ export interface DrawCharacterOptions {
   /** The seat this panel is the identity of: its Team-Up rings (`BoardDrawContext.teamUpRings`) sit in the free gap of its text column. */
   readonly playerId?: PlayerId;
   /**
+   * Shows an exhausted card leaning and shaded instead of turned a quarter, where a turned card would be too small to
+   * read (a short row of loose cards).
+   */
+  readonly exhaustTilt?: boolean;
+  /** More than the panel leans and shades with it: all drawn since `from` (a tile's name band), over `rect`. */
+  readonly leansWith?: { readonly from: number; readonly rect: Rect };
+  /**
    * Called with the keyword tag a card-shaped panel had no room to draw as a strip under its art (the stat badges come
    * first), so the caller can carry it somewhere else, as the minion row does on its chip above the tile.
    */
@@ -113,6 +115,16 @@ export interface DrawCharacterOptions {
    * villains): a status is never color alone.
    */
   readonly leadChips?: readonly LeadChip[];
+  /**
+   * The attachments are drawn outside the panel (as card edges beside it, `attachment-edges.ts`), so the panel draws
+   * none of them: no chips, pictures or strips.
+   */
+  readonly attachmentsElsewhere?: boolean;
+  /**
+   * Told where a card-shaped panel put its HP plate's top and what its stat badges cover (number, ribbon, chips), both
+   * before any exhausted turn, so what lies over the card clears them.
+   */
+  readonly onStatBlock?: (hpTop: number | null, badges: readonly Rect[]) => void;
 }
 
 export interface LeadChip {
@@ -156,7 +168,7 @@ function counterLine(counters: CharacterPanel["counters"]): string {
 }
 
 /** Which starburst each stat tile draws as. */
-const BADGE_STAT: Record<Exclude<StatTile["label"], "HP">, StatKey> = {
+export const BADGE_STAT: Record<Exclude<StatTile["label"], "HP">, StatKey> = {
   THW: "thw",
   ATK: "atk",
   DEF: "def",
@@ -175,17 +187,19 @@ const WORDS_INSET = 48;
 export function drawCharacter(
   ctx: BoardDrawContext,
   rect: Rect,
-  panel: CharacterPanel,
+  source: CharacterPanel,
   options: DrawCharacterOptions = {},
 ): void {
+  const panel = options.attachmentsElsewhere ? { ...source, attachments: [] } : source;
   const { scene, controller } = ctx;
   ctx.frame.hitRects.set(panel.instanceId, rect);
   // A seat that is out of the game is greyed back, whatever the selection; its DEFEATED strip is drawn at full strength.
-  const dim = dimAlpha(controller.selection, panel.instanceId) * (panel.defeat ? 0.5 : 1);
+  const dim =
+    (ctx.looseCards ? looseDimAlpha : dimAlpha)(controller.selection, panel.instanceId) * (panel.defeat ? 0.5 : 1);
   // Captured before the frame is painted, because on a card-shaped panel the
   // *frame* turns with the card — it is the card's border, not a box the card
   // sits in. See `turnSideways`.
-  const firstDrawn = scene.children.list.length;
+  const firstDrawn = options.leansWith?.from ?? scene.children.list.length;
   const g = scene.add.graphics();
   const frameState = targetState(controller.selection, panel.instanceId);
   // A card-shaped panel is the card, so its frame takes the card's corners; a wide panel stays a square box.
@@ -199,7 +213,9 @@ export function drawCharacter(
   // rather than as art. The identity asks for the wide panel outright, since
   // a tall window can hand it a slot that *looks* card-shaped.
   if (panelShape(rect, options.shape) === "card") {
-    drawCardShapedPanel(ctx, rect, panel, dim, firstDrawn, options.onTagDropped);
+    drawCardShapedPanel(ctx, rect, panel, dim, firstDrawn, options);
+    // A loose-cards table's marks on the card ("PROTECT", a countdown); nothing on any other table.
+    if (ctx.tableMarks) drawCardMarks(ctx, rect, panel.instanceId);
     return;
   }
 
@@ -758,7 +774,7 @@ export function drawCharacter(
   // The whole panel nudges on damage and flashes on defeat, the same as a
   // card-shaped panel (`drawCardShapedPanel`) — wrapped from `firstDrawn`, so
   // it also catches the art column, header and attachment chips above.
-  nudgeOnDamage(scene, firstDrawn, ctx.motion.hpTick(panel.instanceId));
+  nudge(scene, firstDrawn, ctx.motion.nudgeMs(panel.instanceId));
   drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(panel.instanceId));
   drawDefeatFlash(scene, rect, ctx.motion.defeatFlash(panel.instanceId));
 
@@ -847,7 +863,7 @@ function owedWords(ctx: BoardDrawContext, attachment: CharacterPanel["attachment
 }
 
 /** The chip's text with its owed words, for the strips that draw a chip without measuring it. */
-function chipText(ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): string {
+export function chipText(ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): string {
   return attachmentChipText(attachment, owedWords(ctx, attachment));
 }
 
@@ -976,8 +992,9 @@ function drawCardShapedPanel(
   panel: CharacterPanel,
   dim: number,
   firstDrawn: number,
-  onTagDropped?: (tag: string) => void,
+  options: DrawCharacterOptions,
 ): void {
+  const { onTagDropped, onStatBlock, exhaustTilt: tilt = false } = options;
   const { scene, controller } = ctx;
   // `firstDrawn` is the caller's index, taken *before* the panel frame, so an
   // exhausted card turns frame and all. The tap target is added after the
@@ -1171,23 +1188,12 @@ function drawCardShapedPanel(
   let thumbs: ThumbLayout | null = null;
   if (pictured.length > 0) {
     const column = hasStats ? columnFor(plan.reserved) : null;
-    const marked = consequentialMarks(panel);
-    const stats = panel.stats.filter((tile) => tile.label !== "HP");
     thumbs = cardThumbLayout({
       face: inner,
       // Under the status marks, and under the card's printed name.
       top: Math.max(marksBottom + 3, inner.y + inner.height * 0.14),
       bottom: (column?.hp?.y ?? inner.y + inner.height - plan.reserved) - 3,
-      obstacles: badgeObstacles(
-        column?.badges ?? [],
-        stats.map((tile) => ({
-          stat: tile.label,
-          bonus: tile.bonus,
-          star: tile.star ?? false,
-          consequential: marked.some((mark) => mark.stat === tile.label),
-          free: marked.some((mark) => mark.stat === tile.label && mark.value === 0),
-        })),
-      ),
+      obstacles: badgeObstacles(column?.badges ?? [], badgeFacesOf(panel)),
       count: pictured.length,
     });
     if (!thumbs) plan = planStrips(panel.attachments);
@@ -1196,7 +1202,11 @@ function drawCardShapedPanel(
   if (plan.droppedTag !== null) onTagDropped?.(plan.droppedTag);
 
   // Hit points along the foot, the same widgets as the wide panel.
-  if (hasStats) drawStatBlock(ctx, columnFor(reserved), panel, dim);
+  if (hasStats) {
+    const block = columnFor(reserved);
+    drawStatBlock(ctx, block, panel, dim);
+    onStatBlock?.(block.hp?.y ?? null, badgeObstacles(block.badges, badgeFacesOf(panel)));
+  }
   const stripTargets: { readonly rect: Rect; readonly instanceId: InstanceId }[] = [];
   const tuckTargets: {
     readonly rect: Rect;
@@ -1204,7 +1214,7 @@ function drawCardShapedPanel(
     readonly title?: string | undefined;
   }[] = [];
   // An exhausted card is turned below, strips and pictures with it: their hover and tap rects turn too.
-  const placed = (at: Rect): Rect => (panel.exhausted ? turnedRect(at, rect) : at);
+  const placed = (at: Rect): Rect => (panel.exhausted && !tilt ? turnedRect(at, rect) : at);
   let stripY = inner.y + inner.height - reserved;
   strips.forEach((strip) => {
     const y = stripY;
@@ -1246,15 +1256,20 @@ function drawCardShapedPanel(
   // exhaust turn below re-parents this same span again if both land in the
   // same command, so a hit that also exhausts its target nudges, then turns,
   // as one container inside another.
-  nudgeOnDamage(scene, firstDrawn, ctx.motion.hpTick(panel.instanceId));
+  nudge(scene, firstDrawn, ctx.motion.nudgeMs(panel.instanceId));
 
   // Before the turn, so a card that exhausts and loses a status in one command flashes over its turned footprint.
   drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(panel.instanceId));
 
   // The card itself turns, the way it does on the table. No word needed.
   const exhaustMotion = ctx.motion.exhaustMotion(panel.instanceId);
+  const turns = options.leansWith?.rect ?? rect;
+  if (tilt && panel.exhausted) {
+    const shade = scene.add.graphics().fillStyle(surface.ink.hex, TILT_SHADE);
+    shade.fillRoundedRect(turns.x, turns.y, turns.width, turns.height, 8);
+  }
   if (panel.exhausted || exhaustMotion)
-    turnSideways(scene, rect, scene.children.list.slice(firstDrawn), panel.exhausted, exhaustMotion);
+    turnSideways(scene, turns, scene.children.list.slice(firstDrawn), panel.exhausted, exhaustMotion, tilt);
 
   drawDefeatFlash(scene, rect, ctx.motion.defeatFlash(panel.instanceId));
 
@@ -1268,6 +1283,20 @@ function drawCardShapedPanel(
     );
   }
   for (const target of tuckTargets) openTucked(ctx, target.rect, target.ids, panel.instanceId, target.title);
+}
+
+/** What each stat badge of a panel carries, for the room it takes up (`badgeObstacles`). */
+function badgeFacesOf(panel: CharacterPanel) {
+  const marked = consequentialMarks(panel);
+  return panel.stats
+    .filter((tile) => tile.label !== "HP")
+    .map((tile) => ({
+      stat: tile.label,
+      bonus: tile.bonus,
+      star: tile.star ?? false,
+      consequential: marked.some((mark) => mark.stat === tile.label),
+      free: marked.some((mark) => mark.stat === tile.label && mark.value === 0),
+    }));
 }
 
 /**
@@ -1340,6 +1369,11 @@ function drawStatBlock(ctx: BoardDrawContext, block: StatBlock, panel: Character
   }
 }
 
+/** How a leaning exhausted card stands (`exhaustTilt`): its angle, its scale and the shade over it. */
+const TILT_ANGLE = 0.11;
+const TILT_FIT = 0.95;
+const TILT_SHADE = 0.42;
+
 /**
  * Turns a card-shaped panel a quarter turn, the table's own sign for
  * exhausted (RRG "Exhaust": the card is turned sideways).
@@ -1379,26 +1413,29 @@ function turnSideways(
   drawn: readonly Phaser.GameObjects.GameObject[],
   exhausted: boolean,
   active: ExhaustMotionState | null,
+  /** The card only leans (`DrawCharacterOptions.exhaustTilt`). */
+  tilt = false,
 ): void {
   if (drawn.length === 0) return;
   const cx = rect.x + rect.width / 2;
   const cy = rect.y + rect.height / 2;
-  const fit = Math.min(rect.width / rect.height, rect.height / rect.width);
+  const fit = tilt ? TILT_FIT : Math.min(rect.width / rect.height, rect.height / rect.width);
+  const turned = tilt ? TILT_ANGLE : Math.PI / 2;
   // The pivot is an inner container offset by the center, not a shift of each object's own x/y: one of those
-  // objects is `nudgeOnDamage`'s container, whose running tween drives its x back to 0 — so an ally that took
+  // objects is `nudge`'s container, whose running tween drives its x back to 0 — so an ally that took
   // consequential damage and exhausted in one attack lost the shift, and the quarter turn carried that into a drop
   // of half the board's width, off the bottom of the play area (reported from play, Daredevil on a phone).
   const pivot = scene.add.container(-cx, -cy, [...drawn]);
   const container = scene.add.container(cx, cy, [pivot]);
 
   if (!active) {
-    container.setRotation(exhausted ? Math.PI / 2 : 0).setScale(exhausted ? fit : 1);
+    container.setRotation(exhausted ? turned : 0).setScale(exhausted ? fit : 1);
     return;
   }
 
   const turningIn = active.direction === "exhausting";
-  const fromRotation = turningIn ? 0 : Math.PI / 2;
-  const toRotation = turningIn ? Math.PI / 2 : 0;
+  const fromRotation = turningIn ? 0 : turned;
+  const toRotation = turningIn ? turned : 0;
   const fromScale = turningIn ? 1 : fit;
   const toScale = turningIn ? fit : 1;
   container
@@ -1417,14 +1454,15 @@ function turnSideways(
  * A brief ±4px horizontal shake — everything drawn for this panel since
  * `firstDrawn`, re-parented into a container the same way `turnSideways`
  * re-parents the whole face — right after a fresh `damageDealt`/`damagePlaced`
- * landed on this card. A heal or a dial-set (`hitPointsSet`) doesn't nudge.
+ * landed on this card, or the card refused to be dragged. A heal or a dial-set (`hitPointsSet`) doesn't nudge.
+ * `ms` is what is left of it (`BoardMotion.nudgeMs`).
  */
-function nudgeOnDamage(scene: Phaser.Scene, firstDrawn: number, tick: HpTickState | null): void {
-  if (!tick || tick.tick.kind !== "damage") return;
+export function nudge(scene: Phaser.Scene, firstDrawn: number, ms: number | null): void {
+  if (ms === null) return;
   const drawn = scene.children.list.slice(firstDrawn);
   if (drawn.length === 0) return;
   const container = scene.add.container(0, 0, [...drawn]);
-  scene.tweens.add({ targets: container, x: { from: -4, to: 0 }, duration: tick.remainingMs, ease: "Sine.easeOut" });
+  scene.tweens.add({ targets: container, x: { from: -4, to: 0 }, duration: ms, ease: "Sine.easeOut" });
 }
 
 /**
@@ -1433,7 +1471,7 @@ function nudgeOnDamage(scene: Phaser.Scene, firstDrawn: number, tick: HpTickStat
  * containers above, since a defeated card is usually about to leave play —
  * the flash has nothing to travel with.
  */
-function drawDefeatFlash(scene: Phaser.Scene, rect: Rect, flash: DefeatFlashState | null): void {
+export function drawDefeatFlash(scene: Phaser.Scene, rect: Rect, flash: DefeatFlashState | null): void {
   if (!flash) return;
   const g = scene.add.graphics();
   g.lineStyle(4, accent.heroRed.hex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
@@ -1472,12 +1510,13 @@ export function drawStatusClearFlash(scene: Phaser.Scene, rect: Rect, flash: Sta
     onUpdate: () => paint(strengthAt(state.progress)),
     onComplete: () => g.destroy(),
   });
+  ownTween(tween, g);
   // The board redraws often and destroys `g` each time: stop this tween with it, so redraws never pile tweens up.
   g.once("destroy", () => tween.remove());
 }
 
 /** A plain 0 -> 1 alpha fade-in for objects drawn since `firstDrawn` are already `drawn`, resuming from `state.progress`. */
-function animateAlphaFrom(
+export function animateAlphaFrom(
   scene: Phaser.Scene,
   drawn: readonly Phaser.GameObjects.GameObject[],
   state: { readonly progress: number; readonly remainingMs: number },
@@ -1496,7 +1535,7 @@ function animateAlphaFrom(
  * whole card's, so more than one status on the same card each settle on
  * their own clock without disturbing the others.
  */
-function stampFade(
+export function stampFade(
   scene: Phaser.Scene,
   firstDrawn: number,
   pinRect: Rect,
@@ -1571,7 +1610,7 @@ function drawExhaustedBadge(scene: Phaser.Scene, x: number, y: number, maxWidth:
 const STATUS_TEXT: Record<CharacterPanel["statuses"][number]["status"], number> = statusInk;
 
 /** A real status pip/tag, plus the ghosts of any just-removed ones not already among the real ones — the shared list both `drawStatusPips` and `drawStatusTags` lay out. */
-function statusEntries(
+export function statusEntries(
   ctx: BoardDrawContext,
   panel: CharacterPanel,
 ): readonly { readonly status: PipStatus; readonly count: number; readonly ghost: StatusStampState | null }[] {
@@ -1677,13 +1716,13 @@ export function hasPicture(ctx: BoardDrawContext, attachment: CharacterPanel["at
   return ctx.art.request(ctx.scene, attachment.art) !== null;
 }
 
-const isUsable = (ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean =>
+export const isUsable = (ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean =>
   ctx.controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(attachment.instanceId) ?? false);
-const isOwed = (ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean =>
+export const isOwed = (ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean =>
   ctx.marks?.owed?.has(attachment.instanceId) ?? false;
 
 /** Owed, then usable, then watched: the order in which a strip that must fold some keeps the words of the others. */
-const urgentFirst = (
+export const urgentFirst = (
   ctx: BoardDrawContext,
   attachments: CharacterPanel["attachments"],
 ): CharacterPanel["attachments"] => {
@@ -1696,7 +1735,7 @@ const urgentFirst = (
  * Whether an attachment has something to say that a small picture cannot: a ready or owed ability, or any of
  * `pictureHidesWords`. One without a picture (`hasPicture`) can only be named.
  */
-function needsWords(ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean {
+export function needsWords(ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): boolean {
   return (
     // Whatever the player is doing just now, so a strip never turns into a picture while a target is being picked.
     (ctx.marks?.usableAbilities.has(attachment.instanceId) ?? false) ||
@@ -1711,7 +1750,7 @@ const isWatched = (attachment: CharacterPanel["attachments"][number]): boolean =
   attachmentChipDamageTag(attachment) !== null || (attachment.removalCost ?? null) !== null;
 
 /** The watched attachments ahead of the plain ones, so it is a plain one that folds into "+N" (#1135). */
-const watchedFirst = (attachments: CharacterPanel["attachments"]): CharacterPanel["attachments"] =>
+export const watchedFirst = (attachments: CharacterPanel["attachments"]): CharacterPanel["attachments"] =>
   [...attachments].sort((first, second) => Number(isWatched(second)) - Number(isWatched(first)));
 
 /**
@@ -2078,7 +2117,7 @@ function scannedCard(image: Phaser.GameObjects.Image): Rect {
 }
 
 /** The board's "▶" line for a ready ability, with its limit's period when it has one (`view/ability-limit-note.ts`). */
-function readyAbilityLine(
+export function readyAbilityLine(
   controller: BoardDrawContext["controller"],
   instanceId: InstanceId,
   withLimit = true,

@@ -47,7 +47,7 @@ import {
   statBadgeGeometry,
   type ChipReach,
 } from "./stat-badge-geometry.js";
-import { noteTapFired, registerTap, tapId } from "./tap.js";
+import { noteTapFired, registerTap, tapId, releaseIsVoid } from "./tap.js";
 // The only rexUI import in the app. See ui/rex.ts for why the components
 // are constructed directly instead of through `RexUIPlugin`.
 import { bindHoldTarget } from "./hold-target.js";
@@ -233,7 +233,7 @@ export function addRowTapZone(
   });
   zone.on("pointerout", () => press.cancel());
   const fire = (pointer: Phaser.Input.Pointer): void => {
-    if (options.enabled === false || options.suppressClick?.()) return;
+    if (releaseIsVoid(scene, pointer) || options.enabled === false || options.suppressClick?.()) return;
     const clip = options.clip?.() ?? null;
     if (clip && !pointInRect(pointer.x, pointer.y, clip)) return;
     noteTapFired(scene, pointer);
@@ -284,6 +284,8 @@ export interface McButtonOptions {
   readonly value?: string;
   /** A status hue to hatch the button in: the status that cancels what it does. */
   readonly hatch?: number;
+  /** Draws nothing: the caller paints the control, and the button keeps its press, hover and focus. */
+  readonly bare?: boolean;
   /**
    * A color of its own instead of the kind's skin — the aspect filter chips, drawn as the same stamp the hero
    * cards wear (`view/aspect-stamp.ts`): solid `fill`, `ink` for the label, a thin ink border; selected adds a
@@ -335,6 +337,11 @@ export class McButton {
   get pressZone(): Phaser.GameObjects.Zone {
     return this.#zone;
   }
+
+  /** Whether this is its screen's main button (End turn, Confirm). */
+  get main(): boolean {
+    return this.#options.kind === "primary";
+  }
   readonly #scene: Phaser.Scene;
   #options: McButtonOptions;
   #hovered = false;
@@ -361,7 +368,7 @@ export class McButton {
     if (options.underlay) paintPanel(options.underlay, rect, options.kind, this.state);
     this.#graphics = scene.add.graphics();
     this.#label = scene.add
-      .text(0, 0, caseOf(options.type, options.label), textStyle(options.type, 0))
+      .text(0, 0, caseOf(options.type, options.label), { ...textStyle(options.type, 0), align: "center" })
       .setOrigin(0.5, 0.5);
     this.#value = options.value
       ? scene.add.text(0, 0, options.value, textStyle(options.type, 0)).setOrigin(1, 0.5)
@@ -420,6 +427,7 @@ export class McButton {
 
   /** The press is a tap on this button (seen by it, or completed by the tap router): run it if it is available. */
   #fire(pointer: Phaser.Input.Pointer): void {
+    if (releaseIsVoid(this.#scene, pointer)) return;
     if (this.#options.enabled === false) {
       this.#options.onUnavailablePress?.();
       return;
@@ -497,9 +505,16 @@ export class McButton {
    * button leaves on either side (`labelInset` at the left, the value text's 40px at the right). A glyph hint reads
    * this rather than assuming a centered label.
    */
-  get labelBox(): { readonly cx: number; readonly width: number; readonly minX: number; readonly maxX: number } {
+  get labelBox(): {
+    readonly cx: number;
+    readonly width: number;
+    readonly top: number;
+    readonly minX: number;
+    readonly maxX: number;
+  } {
     const { rect } = this.#options;
     return {
+      top: this.#label.y - this.#label.displayHeight * this.#label.originY,
       cx: this.#label.x - this.#labelShift,
       width: this.#label.displayWidth,
       minX: rect.x + (this.#options.labelInset ?? 0),
@@ -522,6 +537,12 @@ export class McButton {
   redraw(): void {
     const { rect, type } = this.#options;
     const state = this.state;
+    if (this.#options.bare) {
+      this.#graphics.clear();
+      this.#label.setVisible(false);
+      this.#value?.setVisible(false);
+      return;
+    }
     const tint = this.#options.tint;
     if (tint) {
       this.#redrawTinted(tint, state);
@@ -556,17 +577,29 @@ export class McButton {
       );
     // No label ever runs past its own control: a button that says
     // "REMOVE THIS SEA" is worse than one that says it a point smaller.
-    const room = rect.width - inset - insetRight - (hasValue ? 40 : rect.width <= 44 ? 4 : 16);
-    if (this.#options.wrap && this.#options.wrapFit) {
-      this.#label.setFontSize(type.size).setWordWrapWidth(room).setAlign("center");
-      // A wrapped label that runs taller than its button (three lines in a half-width button) steps down a point at a
-      // time until it fits, never below the caption floor.
-      for (let size = type.size - 1; this.#label.height > rect.height - 4 && size >= CAPTION_FLOOR; size--) {
-        this.#label.setFontSize(size);
-      }
-    } else if (this.#options.wrap) this.#label.setWordWrapWidth(room).setAlign("center");
-    else fitText(this.#label, room, type.size);
+    const room = rect.width - inset - insetRight - (hasValue ? 40 : rect.width <= 44 ? 4 : rect.width < 90 ? 8 : 16);
+    this.#fitLabel(room);
     this.#value?.setColor(cssOf(s.text, s.textAlpha)).setPosition(rect.x + rect.width - 12, rect.y + rect.height / 2);
+  }
+
+  /** The label in `room` wide: shrunk to one line, or wrapped (and, with `wrapFit`, no taller than the button). */
+  #fitLabel(room: number): void {
+    const { rect, type, wrap, wrapFit } = this.#options;
+    if (!wrap) {
+      // A redraw starts from the type's own letter spacing, which the last fit may have dropped.
+      const spacing = type.letterSpacing ?? 0;
+      if (this.#label.letterSpacing !== spacing) this.#label.setLetterSpacing(spacing);
+      return void fitTight(this.#label, room, type.size);
+    }
+    if (wrapFit) this.#label.setFontSize(type.size);
+    this.#label.setWordWrapWidth(room).setAlign("center");
+    if (!wrapFit) return;
+    // A wrapped label that runs taller than its button (three lines in a half-width button), or has a word wider than
+    // it, steps down a point at a time until it fits, never below the caption floor.
+    const over = (): boolean => this.#label.height > rect.height - 4 || this.#label.width > room;
+    for (let size = type.size - 1; over() && size >= CAPTION_FLOOR; size--) {
+      this.#label.setFontSize(size);
+    }
   }
 
   /**
@@ -596,12 +629,23 @@ export class McButton {
         rect.height - weight,
       );
     }
+    if (this.#options.hatch !== undefined) {
+      hatchRect(
+        g,
+        { x: rect.x + 2, y: rect.y + 2, width: rect.width - 4, height: rect.height - 4 },
+        this.#options.hatch,
+        0.55,
+        10,
+        4,
+      );
+    }
     const hasValue = this.#value !== null;
     this.#label
       .setText(caseOf(type, this.#options.label))
       .setColor(cssOf(tintInk, dim))
       .setPosition(rect.x + rect.width / 2 - (hasValue ? 10 : 0) + this.#labelShift, rect.y + rect.height / 2);
-    fitText(this.#label, rect.width - (hasValue ? 40 : rect.width <= 44 ? 4 : 20), type.size);
+    const room = rect.width - (hasValue ? 40 : rect.width <= 44 ? 4 : 20);
+    this.#fitLabel(room);
     this.#value?.setColor(cssOf(tintInk, dim)).setPosition(rect.x + rect.width - 12, rect.y + rect.height / 2);
   }
 

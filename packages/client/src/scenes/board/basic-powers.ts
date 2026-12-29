@@ -1,0 +1,175 @@
+/**
+ * The basic powers in a rect of their own (`BoardLayout.basics`), as starbursts with Change form under them. The numbers
+ * are information and always drawn; the controls only while this seat could press one.
+ */
+
+import Phaser from "phaser";
+import { appSession } from "../../session.js";
+import { t } from "../../i18n/translate.js";
+import { ink, statHue, status, surface, typeRole } from "../../tokens.js";
+import { cssOf, textStyle } from "../../ui/theme.js";
+import { fitText, fitTight, hatchRect, starPoints } from "../../ui/widgets.js";
+import type { BoardModel, StatTile } from "../../view/board-model.js";
+import { basicPowersLayout, burstPoints, type PowerCell } from "../../view/basic-powers-layout.js";
+import { powersShown, shortPowerWord } from "../../view/basic-powers.js";
+import { rectsOverlap, type Rect, type TableSide } from "../../view/layout.js";
+import { sideNoteRoom } from "../../view/side-panel-layout.js";
+import type { BoardDrawContext } from "./context.js";
+import { drawBasicButton, type BasicFace } from "./basic-button.js";
+
+const BURST_HUE = { thwart: statHue.thw, attack: statHue.atk, recover: statHue.rec, defend: statHue.def } as const;
+
+export function drawBasicPowers(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  model: BoardModel,
+  /** The hero's side, where the powers stand at the foot of one: just over them is the health bar. */
+  side?: TableSide,
+): void {
+  const { scene, marks } = ctx;
+  // An open mode's prompt box lies over them on a table that gives it their row (`BoardLayout.prompt`).
+  if (ctx.frame.promptBox && rectsOverlap(ctx.frame.promptBox, rect)) return;
+  const { offTurnSeat, peekSeat, game } = appSession().store.state;
+  const { live, powers } = powersShown({
+    stats: model.me.stats,
+    ...(marks ? { basics: marks.basics } : {}),
+    replay: Boolean(ctx.replay),
+    held: Boolean(ctx.actionsHeld),
+    choicePending: Boolean(game?.pendingChoice),
+    otherSeat: offTurnSeat !== null || peekSeat !== null,
+    out: Boolean(model.meOut),
+  });
+  const { cells, flip } = basicPowersLayout(
+    rect,
+    powers.map((power) => power.key),
+  );
+
+  const written = ctx.frame.sideStackTops.get(model.me.instanceId);
+  const whyRoom = side && written !== undefined ? sideNoteRoom(side, written) : undefined;
+
+  for (const cell of cells) {
+    const stat = powers.find((power) => power.key === cell.key)?.stat;
+    if (stat) ctx.frame.statRects.set(`${model.me.instanceId}:${stat.label}`, squareOf(cell));
+    if (live && cell.key !== "defend") {
+      drawBasicButton(ctx, model, cell.key, {
+        cell: cell.rect,
+        home: rect,
+        whyRoom,
+        stacked: false,
+        paint: (face) => drawPowerBurst(scene, cell, stat, face),
+      });
+      continue;
+    }
+    // A number only, hatched in the status hue when a status takes it away, as a wide panel's stat is.
+    const cancelled = cell.key === "attack" || cell.key === "thwart" ? cell.key : null;
+    drawPowerBurst(scene, cell, stat, {
+      word: t(`board.action.${cell.key}`),
+      // DEF is never pressed: beside live controls it reads as one that is not; alone, the numbers read at full.
+      faded: live,
+      stamp:
+        cancelled && model.me.disabledActions.includes(cancelled)
+          ? status[cancelled === "attack" ? "stunned" : "confused"].hex
+          : null,
+    });
+  }
+  if (live) drawBasicButton(ctx, model, "changeForm", { cell: flip, home: rect, whyRoom, stacked: false });
+}
+
+const squareOf = ({ burst: { cx, cy, radius } }: PowerCell): Rect => ({
+  x: cx - radius,
+  y: cy - radius,
+  width: radius * 2,
+  height: radius * 2,
+});
+
+type Shown =
+  | BasicFace
+  | {
+      readonly word: string;
+      /** A number only, drawn faded or at full strength. */
+      readonly faded: boolean;
+      /** A status hue hatched over the burst itself. */
+      readonly stamp: number | null;
+    };
+
+/**
+ * The starburst with the stat in it, the word under it, and every mark a panel puts on that stat: its bonus and its
+ * printed star (#766). Returns the redraw for the pointer arriving or leaving.
+ */
+function drawPowerBurst(
+  scene: Phaser.Scene,
+  cell: PowerCell,
+  stat: StatTile | undefined,
+  shown: Shown,
+): (over: boolean) => void {
+  const { cx, cy, radius } = cell.burst;
+  const face = "faded" in shown ? null : shown;
+  const enabled = face?.button?.enabled ?? false;
+  const selected = face?.selected ?? false;
+  const faded = "faded" in shown ? shown.faded : !enabled && !selected;
+  const alpha = faded ? ink.disabled : 1;
+  const points = burstPoints(cx, cy, radius).map((point) => new Phaser.Math.Vector2(point.x, point.y));
+  const g = scene.add.graphics();
+  const paint = (over: boolean): void => {
+    g.clear();
+    g.fillStyle(BURST_HUE[cell.key].hex, alpha).fillPoints(points, true);
+    g.lineStyle(2, surface.ink.hex, alpha).strokePoints(points, true, true);
+    // A paper edge says "chosen" or "under the pointer" without leaning on a color.
+    if (selected || (over && enabled)) {
+      g.lineStyle(selected ? 4 : 2, surface.paperOnInk.hex, 1).strokePoints(points, true, true);
+    }
+  };
+  paint(false);
+  const outline = cssOf(surface.inkOnHue.hex, 1);
+  if (face && face.hatch !== null) {
+    const { rect } = cell;
+    const hatched = scene.add.graphics();
+    hatchRect(hatched, rect, face.hatch, 0.55, 10, 4);
+    hatched.lineStyle(3, face.hatch, 1).strokeRect(rect.x + 1.5, rect.y + 1.5, rect.width - 3, rect.height - 3);
+  }
+  if ("stamp" in shown && shown.stamp !== null) {
+    const half = radius * 0.7;
+    hatchRect(
+      scene.add.graphics(),
+      { x: cx - half, y: cy - half, width: half * 2, height: half * 2 },
+      shown.stamp,
+      0.85,
+    );
+  }
+  scene.add
+    .text(cx, cy, stat?.value ?? "—", textStyle(typeRole.stat, surface.paperOnInk.hex, alpha))
+    .setOrigin(0.5)
+    .setFontSize(Math.round(radius))
+    .setStroke(outline, 3);
+  const bonus = stat?.bonus ?? 0;
+  if (bonus !== 0) {
+    scene.add
+      .text(
+        cx + radius,
+        cy - radius * 0.7,
+        `${bonus > 0 ? "+" : "−"}${Math.abs(bonus)}`,
+        textStyle(typeRole.label, surface.paperOnInk.hex),
+      )
+      .setOrigin(0.5)
+      .setStroke(outline, 3);
+  }
+  if (stat?.star) {
+    // Low on the left, clear of the bonus and of the key glyph in the corner above.
+    const at = { x: cx - radius * 0.8, y: cy + radius * 0.6 };
+    const star = starPoints(Math.max(6, radius * 0.34)).map(
+      (point) => new Phaser.Math.Vector2(point.x + at.x, point.y + at.y),
+    );
+    const mark = scene.add.graphics();
+    mark.fillStyle(surface.paper.hex, alpha).fillPoints(star, true);
+    mark.lineStyle(1.5, surface.ink.hex, alpha).strokePoints(star, true, true);
+  }
+  const word = scene.add
+    .text(cell.word.x, cell.word.y, shown.word, textStyle(typeRole.label, surface.paperOnInk.hex, alpha))
+    .setOrigin(0.5)
+    .setStroke(outline, 3);
+  fitText(word, cell.word.width, typeRole.label.size);
+  // A word that would be cut gives way to the letters printed on the card ("INTERVENIR" on a narrow side: THW).
+  if (stat && word.text !== shown.word)
+    fitTight(word.setText(shortPowerWord(shown.word, stat.label)), cell.word.width, typeRole.label.size);
+  return paint;
+}

@@ -6,7 +6,7 @@ import { EXTRAS_EVENT, type ExtrasEventDetail } from "./extras-events.types.js";
 export const EXTRAS_FEATURE = defineFeature<ExtrasEventDetail>(EXTRAS_EVENT, {
   back: {},
   door: {
-    id: oneOfAt<ExtrasEventDetail, "door", "id">()(["trophies", "credits"]),
+    id: oneOfAt<ExtrasEventDetail, "door", "id">()(["credits", "trophies"]),
   },
   tab: {
     id: ["string"],
@@ -15,14 +15,14 @@ export const EXTRAS_FEATURE = defineFeature<ExtrasEventDetail>(EXTRAS_EVENT, {
     id: ["string"],
   },
   player: {
-    action: oneOfAt<ExtrasEventDetail, "player", "action">()(["next", "shuffle", "pause"]),
+    action: oneOfAt<ExtrasEventDetail, "player", "action">()(["next", "pause", "shuffle"]),
   },
   volume: {
     share: ["number"],
     commit: ["boolean"],
   },
   "volume-step": {
-    direction: oneOfAt<ExtrasEventDetail, "volume-step", "direction">()([1, -1]),
+    direction: oneOfAt<ExtrasEventDetail, "volume-step", "direction">()([-1, 1]),
   },
   "mod-setting": {
     pack: ["string"],

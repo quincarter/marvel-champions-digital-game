@@ -148,6 +148,8 @@ export const SETTINGS_KEYWORDS: Partial<Readonly<Record<SettingsItemId, readonly
 export interface SettingsRowText {
   readonly title: string;
   readonly detail: string;
+  /** Words this row is found by besides `SETTINGS_KEYWORDS`', where only the caller knows them. */
+  readonly keywords?: readonly string[];
 }
 
 /** One entry per row Settings draws now, each under the tab it sits on. */
@@ -171,7 +173,9 @@ export function settingsRowEntriesOf(
             detail: row.detail,
             place: t("settings.searchPlace", { tab: tab.label }),
             target: { kind: "setting", item, tab: tab.id } satisfies SettingsSearchTarget,
-            ...(SETTINGS_KEYWORDS[item] ? { keywords: SETTINGS_KEYWORDS[item] } : {}),
+            ...(SETTINGS_KEYWORDS[item] || row.keywords
+              ? { keywords: [...(SETTINGS_KEYWORDS[item] ?? []), ...(row.keywords ?? [])] }
+              : {}),
           },
         ];
       }),

@@ -1124,7 +1124,7 @@ export class HoverPreview {
     /** A scan was drawn (the table copy, or the full one); false: the plain frame or generated face stands in. */
     readonly scanned: boolean;
   } {
-    const key = cardArt(this.scene).request(this.scene, CARD_BACKS.encounter);
+    const key = cardArt(this.scene).request(this.scene, pile.art ?? CARD_BACKS.encounter);
     const source = key && this.scene.textures.exists(key) ? this.scene.textures.get(key).getSourceImage() : null;
     const aspect = source && source.width > 0 && source.height > 0 ? source.width / source.height : null;
     const scale = appSession().settings.cardHoverScale;

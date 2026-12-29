@@ -43,7 +43,7 @@ export const BUILDER_FEATURE = defineFeature<DeckBuilderEventDetail>(BUILDER_EVE
     text: ["string"],
   },
   tab: {
-    tab: oneOfAt<DeckBuilderEventDetail, "tab", "tab">()(["deck", "pool", "games"]),
+    tab: oneOfAt<DeckBuilderEventDetail, "tab", "tab">()(["deck", "games", "pool"]),
   },
   "rail-tab": {
     tab: oneOfAt<DeckBuilderEventDetail, "rail-tab", "tab">()(["deck", "games"]),
@@ -52,7 +52,7 @@ export const BUILDER_FEATURE = defineFeature<DeckBuilderEventDetail>(BUILDER_EVE
     tab: oneOfAt<DeckBuilderEventDetail, "chart-tab", "tab">()(["curve", "odds"]),
   },
   show: {
-    key: oneOfAt<DeckBuilderEventDetail, "show", "key">()(["hideHero", "hideBasic", "hideLocked"]),
+    key: oneOfAt<DeckBuilderEventDetail, "show", "key">()(["hideBasic", "hideHero", "hideLocked"]),
   },
   "type-filter": {
     id: ["string"],
@@ -61,10 +61,10 @@ export const BUILDER_FEATURE = defineFeature<DeckBuilderEventDetail>(BUILDER_EVE
     id: ["string"],
   },
   trait: {
-    dir: oneOfAt<DeckBuilderEventDetail, "trait", "dir">()([1, -1]),
+    dir: oneOfAt<DeckBuilderEventDetail, "trait", "dir">()([-1, 1]),
   },
   "pack-step": {
-    dir: oneOfAt<DeckBuilderEventDetail, "pack-step", "dir">()([1, -1]),
+    dir: oneOfAt<DeckBuilderEventDetail, "pack-step", "dir">()([-1, 1]),
   },
   "pack-pick": {},
   "cycle-pick": {},
@@ -87,7 +87,7 @@ export const BUILDER_FEATURE = defineFeature<DeckBuilderEventDetail>(BUILDER_EVE
     face: ["string", "null", "undefined"],
   },
   odds: {
-    part: oneOfAt<DeckBuilderEventDetail, "odds", "part">()(["group-prev", "group-next", "fewer", "more", "opening"]),
+    part: oneOfAt<DeckBuilderEventDetail, "odds", "part">()(["fewer", "group-next", "group-prev", "more", "opening"]),
   },
   reward: {
     cardId: ["string"],
@@ -102,7 +102,7 @@ export const BUILDER_FEATURE = defineFeature<DeckBuilderEventDetail>(BUILDER_EVE
   freeze: {},
   save: {},
   "games-step": {
-    dir: oneOfAt<DeckBuilderEventDetail, "games-step", "dir">()([1, -1]),
+    dir: oneOfAt<DeckBuilderEventDetail, "games-step", "dir">()([-1, 1]),
   },
   "games-source": {
     source: oneOfAt<DeckBuilderEventDetail, "games-source", "source">()(["everyone", "yours"]),

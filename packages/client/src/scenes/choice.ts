@@ -43,7 +43,7 @@ import {
   revealGlyphIds,
   type DeclineKeyState,
 } from "../view/choice-glyphs.js";
-import { glyphsFitFormFactor } from "../view/glyph-placement.js";
+import { glyphsFitOverTable } from "../view/glyph-placement.js";
 import { pickGlyphSpecs, seatPeekGlyphSpecs } from "../view/input-glyph-model.js";
 import type { PadLayer, PickBumper } from "../view/pad-layer-bindings.js";
 import { padPickBinding, padPickSlotOf } from "../view/pick-assign.js";
@@ -142,6 +142,7 @@ import { activeReplay } from "../replay/replay-mode.js";
 import { heldElsewhere } from "../view/seat-gate.js";
 import { abilityShortLabelOf } from "../view/ability-label.js";
 import { choiceTileBarsOf, type TileBar } from "../view/choice-tile-bars.js";
+import { onPreviewAnswers } from "../engine/preview-service.js";
 import { divideSheetOf, shownDivideChoice } from "../view/divide-sheet.js";
 import {
   engagedNoteForms,
@@ -166,6 +167,7 @@ import {
 } from "../view/payment-sheet.js";
 import { choiceHeaderOf, choiceInstructionOf, discardCountNoteOf, promptTitleOf } from "../view/choice-source.js";
 import { cappedOptionIds, cappedToggle, pickCapNoteOf, wrappedNoteExtra } from "../view/capped-pick.js";
+import { playSheetAnswering } from "../view/play-sheet.js";
 import {
   choiceSheetAction,
   choiceSheetKey,
@@ -217,6 +219,7 @@ import {
   canDeclineChoice,
   cardChoiceDisplayOrder,
   choiceFocusKey,
+  firstPickTarget,
   choiceFocusOrder,
   commitLabelOf,
   confirmMinimum,
@@ -255,18 +258,17 @@ import {
 import { appSession } from "../session.js";
 import { cameoPlansOf, onCameoPlan } from "./cameo-game-plans.js";
 import { cameoSeatDeckId, suggestedFirst } from "../view/cameo-suggestion.js";
-import { backOutTargetOf } from "../view/back-out.js";
+import { choiceBackOutOf } from "../view/choice-back-out.js";
 import { roomUndoOffOf } from "../view/room-strict.js";
 import type { SessionState } from "../store/session-store.js";
 import { localChoice, onLocalChoiceChange, type LocalChoice } from "../view/local-choice.js";
-import { choiceTakebackOf } from "../view/end-turn-takeback.js";
 import { seatNoRewind } from "../view/seat-context.js";
 import { bindGamepad, bindKeyboard } from "./board/input.js";
 import { bindExtraInput, openPauseOverTable } from "./extra-input.js";
 import type { VillainPhaseOverlay } from "./villain-phase.js";
 import type { BoardScene } from "./board.js";
 import { setSceneBannerOnly } from "../dom/dom-region.js";
-import { SCENES } from "./keys.js";
+import { DECISION_COVERS, SCENES } from "./keys.js";
 import { statusCancelAllowed } from "./status-cancel-confirm.js";
 import { reportSlots } from "../ui/report-slot.js";
 import { chromeBarBottom, topClearOfBar } from "../view/report-button.js";
@@ -512,6 +514,8 @@ export class ChoiceOverlay extends Phaser.Scene {
 
   /** True while the villain-phase walkthrough is drawn over this sheet to answer the decision itself. */
   #covered(): boolean {
+    // The sheet of cards in play puts this decision instead (`scenes/board/loose/play-sheet.ts`).
+    if (playSheetAnswering()) return true;
     const manager = this.scene.manager;
     return sheetIsCovered({
       coverActive: this.scene.isActive(SCENES.villainPhase),
@@ -542,6 +546,16 @@ export class ChoiceOverlay extends Phaser.Scene {
     setSceneBannerOnly(SCENES.choice, false);
     this.sys.setVisible(true);
     const { store } = appSession();
+    // What the picks would do arrives after the sheet is up (`engine/preview-service.ts`): one redraw a batch.
+    const offPreviews = onPreviewAnswers(() => {
+      if (
+        this.scene.isActive() &&
+        !this.#motion.leaving &&
+        this.#sessionState().game?.pendingChoice?.prompt.kind === "chooseTarget"
+      )
+        this.#rebuild();
+    });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, offPreviews);
     const offCameoPlan = onCameoPlan(() => {
       const pending = this.#sessionState().game?.pendingChoice;
       if (this.scene.isActive() && !this.#motion.leaving && pending?.prompt.kind === "searchCollection")
@@ -589,19 +603,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     // Inspect, opened from here, owns them in turn while it is open.
     const binding = {
       // Pause (Menu on a pad) owns input over the sheet too: its A must not also commit the decision underneath.
-      blocked: () =>
-        this.scene.isActive(SCENES.inspect) ||
-        this.scene.isActive(SCENES.pause) ||
-        this.scene.isActive(SCENES.tableView) ||
-        this.scene.isActive(SCENES.missionGuide) ||
-        this.scene.isActive(SCENES.optionNotice) ||
-        // Opened from a peek at the table: the pile owns B and A while it is up.
-        this.scene.isActive(SCENES.pileView) ||
-        this.scene.isActive(SCENES.deckLeft) ||
-        this.scene.isActive(SCENES.schemeFan) ||
-        // The boost spotlight over the table (#1404): its Enter and A send the card on, never answer this.
-        this.scene.isActive(SCENES.turnBoostSpotlight) ||
-        this.#covered(),
+      blocked: () => DECISION_COVERS.some((key) => this.scene.isActive(key)) || this.#covered(),
       onIntent: (intent: GamepadIntent, source?: "key") => this.#onIntent(intent, source),
       // View tapped is PEEK AT TABLE (or BACK); held, the log, as on the table (issue #1514).
       onViewTap: () => this.#padAction("peek"),
@@ -710,6 +712,12 @@ export class ChoiceOverlay extends Phaser.Scene {
     const rect = this.#focusRects.get(key);
     if (!rect) return null;
     return this.#scrolledRows.has(key) ? { ...rect, y: rect.y - this.#optionScroll.offsetPx } : rect;
+  }
+
+  /** Whether what this scene draws carries key and pad glyphs (`glyphsFitOverTable`). */
+  #glyphsFit(): boolean {
+    const { width, height } = this.scale.gameSize;
+    return glyphsFitOverTable(formFactorFor(width, height), this.#boardScene()?.looseCardsShown() === true);
   }
 
   #boardScene(): BoardScene | null {
@@ -1365,15 +1373,14 @@ export class ChoiceOverlay extends Phaser.Scene {
     // "how did I get here", not with the answer to the question the choice is actually asking.
     // The end-of-phase "discard any cards" sheet offers "Nevermind" instead (`view/end-turn-takeback.ts`): End turn has
     // only asked it, so the whole turn end is taken back, and B on a pad does the same.
-    const takeback = this.#localNow() ? null : this.#takebackOf(state, choice);
-    // The Board's own cost question has nothing to rewind: Back out drops the play before it was sent (`#backOut`), so
-    // a room's Undo setting does not apply to it.
-    const backOutTarget = this.#localNow()
-      ? LOCAL_BACK_OUT
-      : (takeback ??
-        (state.perspectiveId && !roomUndoOffOf(state.config) && !seatNoRewind()
-          ? backOutTargetOf(state.commandTrail, choice, state.perspectiveId)
-          : null));
+    const wayOut = choiceBackOutOf({
+      local: this.#localNow() !== null,
+      trail: state.commandTrail,
+      choice,
+      perspectiveId: state.perspectiveId,
+      noRewind: roomUndoOffOf(state.config) || seatNoRewind(),
+    });
+    const backOutTarget = wayOut?.target ?? null;
     let backOutRect: Rect | null = null;
     // Everything else in the bar (the seat thumbnail, the title) stays clear of this reserved strip on its right,
     // whether or not a seat is also shown — the same way the seat's own thumbnail already carves out its own space.
@@ -1511,7 +1518,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (backOutRect) {
       const backOut = new McButton(this, {
         kind: "secondary",
-        label: takeback !== null ? t("board.action.nevermind") : t("choice.backOut"),
+        label: wayOut?.nevermind ? t("board.action.nevermind") : t("choice.backOut"),
         type: typeRole.label,
         rect: backOutRect,
         onClick: () => void this.#backOut(backOutTarget!),
@@ -1520,8 +1527,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#drawnBackOut = backOutTarget;
       // B backs out with nothing focused (a focused control drops its focus first); the glyph is always shown, so a
       // player with a pad in hand sees the way out whatever is focused.
-      const { width, height } = this.scale.gameSize;
-      if (glyphsFitFormFactor(formFactorFor(width, height))) this.#hints.button(backOut, BACK_OUT_GLYPH_IDS, "paper");
+      if (this.#glyphsFit()) this.#hints.button(backOut, BACK_OUT_GLYPH_IDS, "paper");
     }
 
     // The compact strip (phone, phone landscape, tablet portrait): there's no width to spare beside the sheet at
@@ -1639,8 +1645,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#buttons.push(coverButton);
       {
         // A reveals while nothing else is focused (`#activate`), and the glyph says so: no hunting for the box.
-        const { width: gameWidth, height: gameHeight } = this.scale.gameSize;
-        if (glyphsFitFormFactor(formFactorFor(gameWidth, gameHeight)))
+        if (this.#glyphsFit())
           this.#hints.button(coverButton, ["activate"], "ink", {
             idsNow: () =>
               revealGlyphIds(this.#focus ? choiceFocusKey(this.#focus) : null, choiceFocusKey({ kind: "reveal" })),
@@ -3669,9 +3674,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     when?: (set: "keyboard" | "pad") => boolean,
   ): void {
     this.#buttons.push(button);
-    const { width, height } = this.scale.gameSize;
-    if (glyphsFitFormFactor(formFactorFor(width, height)))
-      this.#hints.button(button, ids, ground, when ? { when } : {});
+    if (this.#glyphsFit()) this.#hints.button(button, ids, ground, when ? { when } : {});
   }
 
   /**
@@ -3679,8 +3682,7 @@ export class ChoiceOverlay extends Phaser.Scene {
    * nothing while it is greyed or the reveal cover hides it.
    */
   #hintCommit(button: McButton, ready: boolean): void {
-    const { width, height } = this.scale.gameSize;
-    if (!glyphsFitFormFactor(formFactorFor(width, height))) return;
+    if (!this.#glyphsFit()) return;
     this.#hints.button(button, ["activate"], "ink", {
       idsNow: (set) =>
         confirmGlyphIds(
@@ -3754,8 +3756,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       });
       this.#buttons.push(decline);
       {
-        const { width, height } = this.scale.gameSize;
-        if (glyphsFitFormFactor(formFactorFor(width, height)))
+        if (this.#glyphsFit())
           this.#hints.button(decline, DECLINE_GLYPH_IDS, "ink", {
             idsNow: () => {
               const open = this.#sessionState().game?.pendingChoice;
@@ -4017,8 +4018,7 @@ export class ChoiceOverlay extends Phaser.Scene {
    * the picked row, and an acknowledge-only or off-screen tile just leaves its number unused.
    */
   #pickSlotOf(optionId: string): number | null {
-    const { width, height } = this.scale.gameSize;
-    if (!glyphsFitFormFactor(formFactorFor(width, height))) return null;
+    if (!this.#glyphsFit()) return null;
     const game = this.#sessionState().game;
     const pending = game?.pendingChoice;
     const slot = pending ? shownChoiceOf(pending, game).options.findIndex((o) => o.optionId === optionId) : undefined;
@@ -4033,8 +4033,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (slot === null || seatIndexOfSlot(slot) === null) return;
     this.#pickTaps.set(slot, tap);
     this.#seatKeys.set(seatIndex, tap);
-    const { width, height } = this.scale.gameSize;
-    if (!glyphsFitFormFactor(formFactorFor(width, height))) return;
+    if (!this.#glyphsFit()) return;
     this.#hints.custom(
       (_set, snapshot, _layer, held) =>
         this.#covered() ? null : seatPeekGlyphSpecs(seatIndex, slot, snapshot.state, snapshot.settings, held),
@@ -4528,12 +4527,7 @@ export class ChoiceOverlay extends Phaser.Scene {
           const next = stepFocus(this.#route, at, intent === "next" ? 1 : -1);
           this.#focus = next >= 0 ? (this.#route[next] ?? null) : null;
         }
-        // A card scrolled out of the options area comes into view before the ring is drawn on it.
-        if (this.#focus?.kind === "option") {
-          const row = this.#scrolledRows.get(choiceFocusKey(this.#focus));
-          if (row !== undefined) this.#optionRegion?.scrollIntoView(row);
-        }
-        this.#drawFocusRing();
+        this.#ringFocus();
         break;
       }
       case "activate":
@@ -4544,7 +4538,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         if (this.#focus?.kind === "option") this.#inspectOption(choice, this.#focus.optionId);
         break;
       case "cancel":
-        // B on the end-of-phase discard sheet is Nevermind (`#takebackOf`); anywhere else it only drops focus.
+        // B on the end-of-phase discard sheet is Nevermind (`view/choice-back-out.ts`); anywhere else it only drops focus.
         // Peeking at a teammate's side, B first puts the table back on the seat deciding (the action bar's Back).
         if (this.#peekingAt !== null && this.#sessionState().peekSeat !== null) {
           appSession().store.endSeatPeek();
@@ -4713,6 +4707,15 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#rebuild();
   }
 
+  /** Draws the ring, first bringing a card scrolled out of the options area into view. */
+  #ringFocus(): void {
+    if (this.#focus?.kind === "option") {
+      const row = this.#scrolledRows.get(choiceFocusKey(this.#focus));
+      if (row !== undefined) this.#optionRegion?.scrollIntoView(row);
+    }
+    this.#drawFocusRing();
+  }
+
   /** Enter on the focused control means exactly what a tap on it means — including nothing, for a Confirm that isn't ready. */
   #activate(choice: PendingChoice, byKey = false): void {
     // With nothing focused, Enter / A presses the primary commit when it is ready (`view/primary-activation.ts`),
@@ -4725,7 +4728,14 @@ export class ChoiceOverlay extends Phaser.Scene {
     const focus =
       this.#focus ??
       (target === null ? (this.#hasReveal() ? { kind: "reveal" as const } : null) : { kind: "confirm" as const });
-    if (!focus) return;
+    if (!focus) {
+      // A pad's A with nothing focused and nothing ready to commit picks the sheet up at its first card.
+      if (!byKey) {
+        this.#focus = firstPickTarget(this.#route, this.#selected);
+        this.#ringFocus();
+      }
+      return;
+    }
     if (focus.kind === "reveal") {
       this.#reveal(choice, byKey);
       return;
@@ -4949,19 +4959,6 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
   }
 
-  /** Nevermind on the end-of-phase discard sheet (`view/end-turn-takeback.ts`): the count to rewind to, or null. */
-  #takebackOf(state: SessionState, choice: PendingChoice): number | null {
-    if (
-      !state.perspectiveId ||
-      choice.playerId !== state.perspectiveId ||
-      roomUndoOffOf(state.config) ||
-      seatNoRewind()
-    ) {
-      return null;
-    }
-    return choiceTakebackOf(state.commandTrail, choice, state.perspectiveId);
-  }
-
   /**
    * "Back out" (`view/back-out.ts`): rewinds past the player's own `playCard`/`useAbility` that opened this choice,
    * as if it had never been dispatched. Answers the same way `#confirm` does — fade immediately, let the Board's
@@ -5019,9 +5016,6 @@ function typedSpendNoteOf(
     : t(grid!.step === "type" ? "ticTacToe.pickResource" : picked ? "ticTacToe.confirmSpace" : "ticTacToe.pickSpace");
   return whose === null ? asks : `${whose} · ${asks}`;
 }
-
-/** `#drawnBackOut` for the Board's own question: Back out (and B) cancel it, with no command to rewind. */
-const LOCAL_BACK_OUT = -1;
 
 /** The accuse sheet's read-only stops (a Board Member key or a chip of the picked row): Enter or I opens that card. */
 const INSPECT_STOP = "inspect:";

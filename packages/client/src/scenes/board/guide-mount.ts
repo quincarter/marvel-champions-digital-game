@@ -84,9 +84,11 @@ import { payingOverrideFor, type ResolvedPayer } from "../../view/guide-paying-o
 import { sourceOverrideFor } from "../../view/guide-source-override.js";
 import { shouldFireRoundDebrief, splitAtRoundBoundary } from "../../view/round-debrief-trigger.js";
 import { waitingNoteKeyOf, waitingNoteVisible } from "../../view/guide-waiting-note.js";
+import { looseBarFill, skewPath } from "./loose/schemes.js";
 import { schemeMeterRect } from "./schemes.js";
 import { appSession } from "../../session.js";
 import { cardSizeFactor } from "../../settings.js";
+import { onTap } from "../../ui/tap.js";
 
 const RAIL_FORM_FACTORS: ReadonlySet<string> = new Set(["desktop", "tabletLandscape"]);
 const BLACK_CAT = cardId("01002");
@@ -170,6 +172,8 @@ export class BoardGuideMount {
   readonly #roundDebrief: boolean;
   #observation: LessonObservation;
   #collapsed = false;
+  /** True when the last draw read the input in use for its hint line, so a change of input changes the table. */
+  hintRead = false;
   #lastGateStepId: string | null = null;
   /** True while the phone/tablet-portrait callout's own × is armed for a second tap — the inline "Stop the
    * tutorial?" confirm row (G11 fix wave 2, `ui/guide-callout.ts`'s own header). Plain mount-owned state, since
@@ -594,6 +598,7 @@ export class BoardGuideMount {
    * just returns rather than drawing a second, stale copy on top of what the nested redraw already put down.
    */
   draw(layout: BoardLayout, viewport: Rect): void {
+    this.hintRead = false;
     this.#stopGlide?.();
     this.#stopGlide = null;
     // Pauses the guide's own surfaces while the round debrief (guided mode G8 part 2) covers the table: no rail/
@@ -622,7 +627,7 @@ export class BoardGuideMount {
 
     const onRail = RAIL_FORM_FACTORS.has(formFactor);
 
-    const resolved = this.#resolveAnchorRect(view.anchor, viewport);
+    const resolved = this.#resolveAnchorRect(view.anchor);
     this.#lastResolved = resolved;
     if (layout.tabbed && this.#maybeSwitchTab(view.step?.id ?? null, resolved?.tab ?? null)) return;
     if (smallScreen && this.#maybeRevealHandCard(view.step?.id ?? null, view.anchor, resolved, viewport)) return;
@@ -697,31 +702,20 @@ export class BoardGuideMount {
    * and `null` covers every other "nothing to show yet" case (no anchor, no game, or the anchor genuinely isn't
    * on screen right now).
    */
-  #resolveAnchorRect(anchor: LessonAnchor | null, viewport: Rect): ResolvedAnchor | null {
+  #resolveAnchorRect(anchor: LessonAnchor | null): ResolvedAnchor | null {
     if (!anchor || anchor.kind === "choice" || !this.#observation.game) return null;
     const frame = this.#scene.guideAnchorFrame();
+    if (!frame.table) return null;
     const game = this.#observation.game;
     const perspectiveId = this.#observation.perspectiveId;
     const anchorFrame: AnchorFrame = {
       cardRects: frame.hitRects,
       focusRects: frame.focusRects,
       instanceOfCode: (code) => (perspectiveId ? instanceOfCode(game, perspectiveId, code) : null),
+      offTable: (id) => game.players.some((player) => player.hand.includes(id) || player.deck[0] === id),
       mainSchemeInstanceId: frame.mainSchemeInstanceId,
     };
-    // The zone rects must come from the same layout the board drew: with the guide rail open the zones start to
-    // its right, and a zone anchor resolved without it spotlights a rect under the rail (owner-visible on the
-    // mechanic Try-it steps that point at the identity panel).
-    const guideRail = this.railOptionFor(viewport);
-    return resolveAnchor(
-      anchor,
-      viewport,
-      {
-        playerCount: game.players.length,
-        activeTab: this.#scene.activeTabName(),
-        ...(guideRail ? { guideRail } : {}),
-      },
-      anchorFrame,
-    );
+    return resolveAnchor(anchor, frame.table, anchorFrame);
   }
 
   /**
@@ -869,7 +863,7 @@ export class BoardGuideMount {
       .zone(closeRect.x, closeRect.y, closeRect.width, closeRect.height)
       .setOrigin(0, 0)
       .setInteractive({ useHandCursor: true });
-    closeZone.on("pointerup", () => this.#act(() => (this.#dismissedWaitingNoteKey = key)));
+    onTap(closeZone, () => this.#act(() => (this.#dismissedWaitingNoteKey = key)));
     container.add([closeLabel, closeZone]);
 
     // The complete state's own "Close" (`GuideController#dismiss`, routed through `primary()` same as every other
@@ -879,7 +873,7 @@ export class BoardGuideMount {
     let primaryRect: Rect | null = null;
     let textRight = closeRect.x - 8;
     /** One right-to-left pill in the strip: ink-filled for the primary, outlined for the secondary. */
-    const drawPill = (label: string, right: number, filled: boolean, onTap: () => void): Rect => {
+    const drawPill = (label: string, right: number, filled: boolean, press: () => void): Rect => {
       const measure = scene.add
         .text(0, 0, label, textStyle({ ...typeRole.label, size: 12 }, surface.paper.hex))
         .setVisible(false);
@@ -906,7 +900,7 @@ export class BoardGuideMount {
         .zone(x, rect.y, width, rect.height)
         .setOrigin(0, 0)
         .setInteractive({ useHandCursor: true });
-      zone.on("pointerup", onTap);
+      onTap(zone, press);
       container.add([pillG, pillText, zone]);
       return { x, y: rect.y, width, height: rect.height };
     };
@@ -960,6 +954,7 @@ export class BoardGuideMount {
       if (dottedWordHint) return { ...content, nudge: dottedWordHint };
     }
     if (this.#regionActive) return content;
+    this.hintRead = true;
     // Owner bug report, phone QA: a touch device with no keyboard/pad input seen yet almost certainly has neither,
     // so the hint would just be wrong advice ("Press G") with nothing to press. Once a real key or pad press has
     // been seen (`#nonTouchInputSeen`), the player clearly has one attached, touch device or not, so it shows.
@@ -1044,36 +1039,41 @@ export class BoardGuideMount {
     const rect = frame.hitRects.get(scheme.instanceId);
     if (!rect) return;
 
-    const meter = schemeMeterRect(
-      rect,
-      cardSizeFactor(appSession().settings.cardSize),
-      frame.largeSchemeShapes.get(scheme.instanceId) ?? null,
-    );
+    const shape = frame.largeSchemeShapes.get(scheme.instanceId) ?? null;
+    const meter = schemeMeterRect(rect, cardSizeFactor(appSession().settings.cardSize), shape);
+    // A loose card's bar leans and has its own fill; the preview takes both from the bar it covers.
+    const loose = shape?.mode === "foot";
+    const fill = loose ? looseBarFill(scheme) : threatMeter.fill.hex;
+    const middle = meter.y + meter.height / 2;
     const scene = this.#scene;
     const g = scene.add.graphics();
-    g.fillStyle(surface.parchment.hex, 1).fillRect(meter.x, meter.y, meter.width, meter.height);
+    const bar = (area: Rect, color: number): void => {
+      g.fillStyle(color, 1);
+      if (loose) skewPath(g, area, middle).fillPath();
+      else g.fillRect(area.x, area.y, area.width, area.height);
+    };
+    bar(meter, loose ? surface.ink.hex : surface.parchment.hex);
     const ratio = (value: number) => Math.min(1, Math.max(0, value) / scheme.meterMax!);
     const solidWidth = meter.width * ratio(projected);
     const removedWidth = meter.width * (ratio(current) - ratio(projected));
-    g.fillStyle(threatMeter.fill.hex, 1).fillRect(meter.x, meter.y, solidWidth, meter.height);
-    hatchRect(
-      g,
-      { x: meter.x + solidWidth, y: meter.y, width: removedWidth, height: meter.height },
-      threatMeter.fill.hex,
-      1,
-      6,
-      3,
-    );
-    g.lineStyle(2, surface.ink.hex, 1).strokeRect(meter.x, meter.y, meter.width, meter.height);
+    bar({ ...meter, width: solidWidth }, fill);
+    hatchRect(g, { x: meter.x + solidWidth, y: meter.y, width: removedWidth, height: meter.height }, fill, 1, 6, 3);
+    g.lineStyle(loose ? 3 : 2, surface.ink.hex, 1);
+    if (loose) skewPath(g, meter, middle).strokePath();
+    else g.strokeRect(meter.x, meter.y, meter.width, meter.height);
     const label = scheme.target !== null ? `${current} → ${projected} /${scheme.target}` : `${current} → ${projected}`;
-    scene.add
-      .text(
-        meter.x + meter.width / 2,
-        meter.y + meter.height / 2,
-        label,
-        textStyle(typeRole.statSmall, surface.ink.hex),
-      )
+    const count = scene.add
+      .text(meter.x + meter.width / 2, middle, label, textStyle(typeRole.statSmall, surface.ink.hex))
       .setOrigin(0.5, 0.5);
+    if (!loose) return;
+    // The loose bar's ground is ink, so the count gets the paper chip the bar's own count has.
+    const chip = {
+      x: count.x - count.width / 2 - 5,
+      y: meter.y + 2,
+      width: count.width + 10,
+      height: meter.height - 4,
+    };
+    skewPath(g.fillStyle(surface.parchment.hex, 1), chip, middle).fillPath();
   }
 
   /**

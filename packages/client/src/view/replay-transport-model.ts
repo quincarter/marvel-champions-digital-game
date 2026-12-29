@@ -189,6 +189,21 @@ export interface TransportLayout {
   readonly titleCover: Rect | null;
 }
 
+/** Under this one row leaves the seek bar a stub between the buttons, so they take two. */
+const ONE_ROW_MIN = 960;
+
+/**
+ * For a table whose own action bar is too narrow for a replay's controls: `area` split into a bar along its foot and
+ * the room left above it and its banner.
+ */
+export function replayStrip(area: Rect): { readonly bar: Rect; readonly above: Rect } {
+  const height = area.width < ONE_ROW_MIN ? 96 : 56;
+  return {
+    bar: { ...area, y: area.y + area.height - height, height },
+    above: { ...area, height: area.height - height - TRANSPORT_BANNER_HEIGHT },
+  };
+}
+
 export interface TransportLayoutOptions {
   readonly bannerHeight?: number;
   /**
@@ -202,6 +217,8 @@ export interface TransportLayoutOptions {
   readonly live?: boolean;
 }
 
+/** The line over the bar that says what is being watched. */
+export const TRANSPORT_BANNER_HEIGHT = 22;
 const BUTTON = 40;
 const GAP = 4;
 const PAD = 8;
@@ -224,7 +241,7 @@ export function transportLayout(bar: Rect, options: TransportLayoutOptions = {})
 }
 
 function baseLayout(bar: Rect, options: TransportLayoutOptions): TransportLayout {
-  const bannerHeight = options.bannerHeight ?? 22;
+  const bannerHeight = options.bannerHeight ?? TRANSPORT_BANNER_HEIGHT;
   const controls = new Map<TransportControl, Rect>();
   const banner: Rect = {
     x: bar.x,

@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { cardRow, scrollLayout, type Rect } from "./layout.js";
 import {
+  confirmKeyPressesPhase,
   villainDockRects,
   villainDockWidthFor,
   villainPanelOn,
@@ -211,6 +212,14 @@ describe("the tab panel (TB3)", () => {
   });
 });
 
+describe("the dock along the foot", () => {
+  test("gets the foot of the screen, and no zone of the table reaches into it", () => {
+    const layout = boardLayout(rect(820, 1180), { playerCount: 1, villainFoot: 300 });
+    expect(villainDockRects("band", layout, 0).panel).toEqual({ x: 0, y: 880, width: 820, height: 300 });
+    expectCleanLayout(layout, { x: 0, y: 0, width: 820, height: 880 });
+  });
+});
+
 describe("the tall band's animated growth", () => {
   test("the panel grows monotonically with `grow`, and the row turns compact at the half", () => {
     const heights = [0, 0.25, 0.5, 0.75, 1].map((grow) => {
@@ -240,5 +249,15 @@ describe("villainPanelOn", () => {
     const rail = villainPanelOn("rail", viewport, { playerCount: 1 }, 0, 440);
     expect(rail!.width).toBe(440);
     expect(villainPanelOn("rail", viewport, { playerCount: 1, villainDock: 760 }, 0, 440)).toEqual(rail);
+  });
+});
+
+describe("confirmKeyPressesPhase", () => {
+  it("is only for the phase docked beside loose cards", () => {
+    expect(confirmKeyPressesPhase(true, "rail")).toBe(true);
+    expect(confirmKeyPressesPhase(true, "band")).toBe(true);
+    // A phone's loose table keeps the phase as a tab, and the full screen is no dock.
+    for (const shape of ["tab", "full", "peek", "hidden"]) expect(confirmKeyPressesPhase(true, shape)).toBe(false);
+    expect(confirmKeyPressesPhase(false, "rail")).toBe(false);
   });
 });

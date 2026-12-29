@@ -25,7 +25,6 @@ import type { BoardModel, DeckTopView } from "../../view/board-model.js";
 import type { HandRowLayout } from "../../view/hand-row.js";
 import type { Rect } from "../../view/layout.js";
 import { specsForShortcuts } from "../../ui/glyph-hints.js";
-import { glyphsFitLayout } from "../../view/glyph-placement.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
 import { focusKey } from "./selection.js";
 import {
@@ -38,17 +37,35 @@ import {
 import { addTapTarget } from "./tap-target.js";
 import { paintCardPanel } from "../../ui/card-frame.js";
 
-/** Draws both piles. */
-export function drawMyPiles(ctx: BoardDrawContext, row: HandRowLayout, model: BoardModel): void {
+/** How one pile is painted (`drawPile`'s arguments); returns how much of the box's foot its count takes. */
+export type PilePainter = (
+  ctx: BoardDrawContext,
+  box: Rect,
+  name: string,
+  count: number,
+  art: ArtSource | null,
+  caption?: "top" | "foot",
+  runsOut?: boolean,
+) => number;
+
+/** Draws both piles, at the hand's row or wherever the table puts them. */
+export function drawMyPiles(
+  ctx: BoardDrawContext,
+  row: Pick<HandRowLayout, "deck" | "discard">,
+  model: BoardModel,
+  paint: PilePainter = drawPile,
+  /** The discard's word, where the table calls it something else. */
+  discardName?: string,
+): void {
   const { scene } = ctx;
   const narrow = row.deck.width < 64;
   const shown = model.myDeckTop;
-  if (shown) drawDeckTop(ctx, row.deck, model.myPiles.deck, shown, narrow, model.myDeckRunsOut);
-  else drawPile(ctx, row.deck, t("board.pile.deck"), model.myPiles.deck, CARD_BACKS.player, "top", model.myDeckRunsOut);
-  drawPile(
+  if (shown) drawDeckTop(ctx, row.deck, model.myPiles.deck, shown, narrow, model.myDeckRunsOut, paint);
+  else paint(ctx, row.deck, t("board.pile.deck"), model.myPiles.deck, CARD_BACKS.player, "top", model.myDeckRunsOut);
+  paint(
     ctx,
     row.discard,
-    t(narrow ? "board.pile.discardShort" : "board.pile.discard"),
+    discardName ?? t(narrow ? "board.pile.discardShort" : "board.pile.discard"),
     model.myPiles.discard,
     model.myDiscardTop,
   );
@@ -74,7 +91,7 @@ export function drawMyPiles(ctx: BoardDrawContext, row: HandRowLayout, model: Bo
     // A focus stop for the pad and keyboard (A / Enter opens the pile as a tap does), with the shortcut's own glyph
     // (L3, or 5 / 6) over the pile's art: desktop and tablet landscape only, like every glyph.
     ctx.frame.focusRects.set(focusKey({ kind: "discard" }), row.discard);
-    if (glyphsFitLayout(ctx.smallScreen)) {
+    if (ctx.glyphsFit) {
       const box = row.discard;
       ctx.hints.custom(
         // Not under a hold layer, and not as the 5 / 6 key while a direct pick is open: digits pick candidates then.
@@ -92,7 +109,7 @@ export function drawMyPiles(ctx: BoardDrawContext, row: HandRowLayout, model: Bo
 
 /** The R3 / deck key glyph over the deck the shortcut opens: desktop and tablet landscape only, like every glyph. */
 export function drawDeckLeftGlyph(ctx: BoardDrawContext, box: Rect): void {
-  if (!glyphsFitLayout(ctx.smallScreen)) return;
+  if (!ctx.glyphsFit) return;
   ctx.hints.custom(
     // As the discard's: not under a hold layer, and not as the digit key while a direct pick is open.
     (set, snapshot, layer) =>
@@ -117,17 +134,17 @@ function drawDeckTop(
   shown: DeckTopView,
   narrow: boolean,
   runsOut = false,
+  paint: PilePainter = drawPile,
 ): void {
   const { scene } = ctx;
   const { card } = shown;
-  drawPile(ctx, box, t(narrow ? "board.pile.top" : "board.pile.topCard"), count, card.art, "top", runsOut);
+  const foot = paint(ctx, box, t(narrow ? "board.pile.top" : "board.pile.topCard"), count, card.art, "top", runsOut);
 
   // Narrow: the icon font's pictures alone. Wide: the type's word (a plain-letter fallback keeps the word too).
   const iconsUsable = narrow && iconFontReady();
   const icons = card.resourceIcons.map((icon) => (narrow ? resourceGlyph(icon, iconsUsable) : icon));
   const band = 16;
-  const chipHeight = Math.min(22, Math.max(16, Math.round(box.height * 0.22)));
-  let bottom = box.y + box.height - 3 - chipHeight;
+  let bottom = box.y + box.height - foot;
   const strip = (text: string, ground: number, fg: number, y: number, spec: TypeSpec = typeRole.label): void => {
     const g = scene.add.graphics();
     g.fillStyle(ground, 0.92).fillRect(box.x + 3, y, box.width - 6, band);
@@ -203,7 +220,7 @@ export function drawPile(
   caption: "top" | "foot" = "top",
   /** The next round will empty this deck (issue #769): a light red wash and a "LOW" tag, so it is not color alone. */
   runsOut = false,
-): void {
+): number {
   const { scene } = ctx;
   const g = scene.add.graphics();
   if (count === 0) {
@@ -257,6 +274,7 @@ export function drawPile(
     const tag = label(scene, chip.x + 5, chip.y + chip.height / 2, name, typeRole.label, color, 1).setOrigin(0, 0.5);
     fitText(tag, Math.max(10, chip.width / 2 - number.width / 2 - 8), typeRole.label.size);
   }
+  return chipHeight + 3;
 }
 
 /** The light red wash (and an edge in the same red) over a pile the next round will empty. */

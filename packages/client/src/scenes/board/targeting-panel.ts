@@ -26,6 +26,7 @@ import type { Rect } from "../../view/layout.js";
 import { focusSliceOf, fullyVisible, visibleSlice } from "../../view/scheme-list-layout.js";
 import { targetingLayout, type TargetingLayout, type TileText } from "../../view/targeting-layout.js";
 import { VariableListScroll } from "../../view/variable-list-scroll.js";
+import { HeldRoom, panelKey } from "../../view/pending-room.js";
 import {
   touchWorded,
   type ExcludedGroup,
@@ -64,6 +65,22 @@ export class TargetingScrollState {
   /** The focused tile the last draw saw, so a wheel scroll is not undone by the next redraw. */
   lastFocus: InstanceId | null = null;
 
+  /** The tiles' text room while their outcomes were pending, so a shorter answer does not shrink them. */
+  readonly #held = new HeldRoom();
+
+  room(panel: TargetingPanel, text: TileText): TileText {
+    const pending = panel.options.some((option) => option.pendingLines !== undefined);
+    const failed = panel.options.some((option) => option.unavailable);
+    const key = panelKey(panel, appSession().store.state.version);
+    return { ...text, textHeight: this.#held.of(key, text.textHeight, pending, failed) };
+  }
+
+  /** The panel is not up: the tiles' held room does not pass to the next question. */
+  end(): void {
+    this.#held.clear();
+    this.forget();
+  }
+
   /** The panel closed or its tiles fit: the next question that scrolls starts at the top. */
   forget(): void {
     this.lastOptions = null;
@@ -91,7 +108,7 @@ export function drawTargetingPanel(
     targetingLayout(
       bounds,
       panel.options.length,
-      measureTileText(scene, panel, width, !panel.multi),
+      scrollState.room(panel, measureTileText(scene, panel, width, !panel.multi)),
       top,
       hideExcluded,
     );
@@ -214,8 +231,8 @@ function drawTitleBar(
     }
   }
 
-  // Desktop and tablet landscape only: a phone button has no room for the Esc hint or its glyph.
-  const hinted = formFactor === "desktop" || formFactor === "tabletLandscape";
+  // Where the table carries glyphs (`glyphsFitTable`): a phone button has no room for the Esc hint or its glyph.
+  const hinted = ctx.glyphsFit;
   // Until a key or pad has been used (`glyphSetOf` null) the old "Cancel · Esc" text stays; after, a B / Esc glyph
   // sits beside the word instead and the label is just "Cancel" (`view/glyph-placement.ts#cancelLabel`).
   const settings = appSession().settings;
@@ -442,8 +459,8 @@ function drawScrollingTiles(
     hint?.(offset);
     if (armed) {
       ctx.onRegionScroll();
-      // The tiles' pick glyphs follow them; a small screen draws none.
-      if (!ctx.smallScreen) ctx.hints.refresh();
+      // The tiles' pick glyphs follow them, where the table has glyphs.
+      if (ctx.glyphsFit) ctx.hints.refresh();
     }
   };
 
@@ -665,8 +682,10 @@ function measureTileText(
       warning.destroy();
     }
     if (option.lines.length > 0) {
+      // Blank lines under a pending outcome: room for the words still to come.
+      const lines = [...option.lines, ...Array<string>(option.pendingLines ?? 0).fill(" ")];
       const body = scene.add
-        .text(0, 0, option.lines.join("\n"), textStyle(typeRole.body, surface.ink.hex, ink.secondary))
+        .text(0, 0, lines.join("\n"), textStyle(typeRole.body, surface.ink.hex, ink.secondary))
         .setWordWrapWidth(tileWidth - pad * 2)
         .setLineSpacing(2);
       height += body.height;

@@ -32,6 +32,8 @@ import {
   controllerOf,
   generatedResources,
   getInstance,
+  handSize,
+  printedHandSize,
   getPlayer,
   handCardResources,
   keywordsOf,
@@ -73,7 +75,16 @@ import { citeLabelOf, everyGlossaryEntry, glossaryWordsOf } from "./rules-refere
 import { faceVisible } from "./visibility.js";
 import { t } from "../i18n/translate.js";
 import { attackBarTagOf } from "./attack-bar-tag.js";
-import { poolTeamUpPairs, teamUpNoticeFor, teamUpWhyNot, type TeamUpNotice } from "./team-up-model.js";
+import { basicRefusalWords } from "./basic-refusal-words.js";
+import {
+  poolTeamUpPairs,
+  presentTeamUps,
+  teamUpNoticeFor,
+  teamUpWaitingSeats,
+  teamUpWhyNot,
+  type TeamUpNotice,
+} from "./team-up-model.js";
+import { inactiveKeywordNote } from "./keyword-tags.js";
 import {
   attachedLinks,
   hitPointFloorNote,
@@ -93,6 +104,11 @@ import {
   profileStatTiles,
   resourceIconList,
   type StatTile,
+  handSizeChipText,
+  inactiveKeywordsOf,
+  outStatusOf,
+  seatNotesOf,
+  subtitleOf,
 } from "./board-model.js";
 import { aspectName } from "./aspect-stamp.js";
 import { foeWord } from "./foe-words.js";
@@ -309,6 +325,11 @@ export interface InspectModel {
   readonly resourceIconNote: string | null;
   /** For a card in a scenario play area (the mission area, §3.33): no controller, closed area, blank ally text. */
   readonly areaNotes: readonly string[];
+  /**
+   * For an identity in play: what its seat's panel says about it now (form and aspect, hand size, lasting effects shown
+   * nowhere else, a keyword that is off). The full list behind the "+N" on a bare identity card.
+   */
+  readonly seatNotes?: readonly string[];
   /** "Limited by Encased in Ice": what limits this character from attacking, when something does (`view/attack-bar.ts`). */
   readonly attackBarNote: string | null;
   /** "Its other side is hidden until it flips." on a double-sided card whose reverse no player may read (`view/hidden-reverse.ts`). */
@@ -510,6 +531,7 @@ export function inspectModel(
       ...removalNotes(state, deps, instanceId),
     ],
     attackBarNote: attackBarNote(state, deps, instanceId),
+    seatNotes: seatLines(state, instanceId, deps),
     attached: attachedLinks(state, instanceId),
     canPayAsResource: payment !== null && payment.spendableInstanceIds.has(instanceId),
     howItWorks: howThisWorksFor(card),
@@ -517,6 +539,27 @@ export function inspectModel(
     teamUpNotice: teamUpNoticeFor(state, card, instanceId, poolTeamUpPairs(state)),
   };
   return localizedSheet(sheet, card, face);
+}
+
+function seatLines(state: GameState, id: InstanceId, deps: EngineDeps): readonly string[] {
+  const seat = state.players.find((one) => one.identity.instanceId === id);
+  if (!seat) return [];
+  const instance = getInstance(state, id);
+  const form = instance ? subtitleOf(state, instance, cardOf(state, id)) : "";
+  const out = outStatusOf(seat);
+  if (out) return [t(out === "sittingOut" ? "board.seat.sittingOutPanel" : "board.seat.defeatedPanel"), form];
+  const value = handSize(state, seat.playerId, deps);
+  const printed = printedHandSize(state, seat.playerId);
+  const inactive = inactiveKeywordNote(inactiveKeywordsOf(state, id, deps));
+  const waiting = teamUpWaitingSeats(state, presentTeamUps(state, poolTeamUpPairs(state))).has(seat.playerId);
+  return [
+    form,
+    ...seatNotesOf(state, seat.playerId, deps),
+    ...(waiting ? [t("teamUp.needsHero")] : []),
+    ...(inactive ? [inactive] : []),
+    ...(instance?.exhausted ? [t("board.chip.exhausted")] : []),
+    handSizeChipText({ value, printed }),
+  ];
 }
 
 /**
@@ -1262,7 +1305,7 @@ function statusOf(
     const message =
       entry.action.kind === "basicAttack"
         ? attackRefusalWording(state, deps, entry.action.instanceId, target.message, target.instanceId)
-        : target.message;
+        : basicRefusalWords(target.message);
     return { playable: false, message, targets: [] };
   }
 

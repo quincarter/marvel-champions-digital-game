@@ -103,6 +103,11 @@ describe("hoverArea", () => {
     expect(area).toEqual({ x: 0, y: 0, width: 960, height: 900 });
   });
 
+  test("docked along the foot keeps what is above it", () => {
+    const panel: Rect = { x: 0, y: 600, width: 1440, height: 300 };
+    expect(hoverArea({ ...GATE, overlays: ["VillainPhase"], dockPanel: panel })).toEqual({ ...VIEWPORT, height: 600 });
+  });
+
   test("a panel across the top (a tablet's band) leaves the room below it, and one that leaves too little hides it", () => {
     const viewport = { x: 0, y: 0, width: 820, height: 1180 };
     const band = (height: number) => ({ x: 12, y: 44, width: 808, height });

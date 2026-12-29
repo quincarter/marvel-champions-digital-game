@@ -259,6 +259,10 @@ async function handle(request: HostRequest): Promise<void> {
         reply({ kind: "paymentJudged", id: request.id, judged: core.judgePayment(request.playerId, request.payment) });
         return;
       }
+      case "preview": {
+        reply({ kind: "previewed", id: request.id, preview: core.preview(request.command, request.version) });
+        return;
+      }
       case "save": {
         const { initialState, commands } = core.save();
         const { cardPool: _pool, ...baseline } = initialState;

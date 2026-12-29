@@ -78,6 +78,7 @@ const DATABASES: Readonly<Record<string, "synced" | "device">> = {
   "mc-live-rooms": "device",
   "mc-room-access": "device",
   "mc-epic-pod": "device",
+  "mc-own-picture": "device",
 };
 
 /** `mc-*` names given to constants like stored ones, that no other device could ever see. */

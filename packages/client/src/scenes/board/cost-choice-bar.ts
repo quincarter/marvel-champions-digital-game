@@ -8,7 +8,7 @@
 import { t } from "../../i18n/translate.js";
 import { accent, surface, typeRole } from "../../tokens.js";
 import { caseOf, textStyle } from "../../ui/theme.js";
-import { fitText, fitWrapped } from "../../ui/widgets.js";
+import { fitText, fitWrapped, type McButton } from "../../ui/widgets.js";
 import {
   costChoiceTitle,
   costCountsMode,
@@ -22,10 +22,17 @@ import { BAR_ROW } from "../../view/payment-bar-layout.js";
 import { onTap } from "../../ui/tap.js";
 import { appSession } from "../../session.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
+import { drawPromptBox, type BarTone } from "./prompt-box.js";
 import type { BoardDrawContext } from "./context.js";
 
 /** Framed exactly like the controller/payment bars — Hero Red, over the hand — for the same reason: the play is half-made and waiting on one more pick. */
-export function drawCostChoiceBar(ctx: BoardDrawContext, rect: Rect, prompt: CostChoicePrompt): void {
+export function drawCostChoiceBar(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  prompt: CostChoicePrompt,
+  tone: BarTone = "strip",
+): void {
+  if (tone === "box") return drawCostChoiceBox(ctx, rect, prompt);
   const g = ctx.scene.add.graphics();
   g.fillStyle(accent.heroRed.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
   g.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, 3);
@@ -83,17 +90,7 @@ function drawBranches(
     .setLetterSpacing(1);
   fitText(title, q.width, typeRole.barTitle.size);
 
-  // A branch of an either/or cost, or which counters an "any type" counter cost takes (Energy Surge, review of #1172).
-  const options =
-    prompt.kind === "branch"
-      ? prompt.options.map((option) => ({
-          label: option.label,
-          pick: () => controller.chooseCostBranch(option.branch),
-        }))
-      : prompt.options.map((option) => ({
-          label: option.label,
-          pick: () => controller.chooseCostCounterTypes(option.counterTypes),
-        }));
+  const options = branchOptions(ctx, prompt);
   const buttons = options.map((option, index) =>
     addBarButton(ctx, {
       kind: "secondary",
@@ -114,24 +111,92 @@ function drawBranches(
     layout.question.stacked ? q.height + 4 : rect.height,
   );
   titleZone.setOrigin(0, 0).setInteractive();
-  onTap(
-    titleZone,
-    () => {
-      if (appSession().settings.reducedMotion) return;
-      for (const button of buttons) {
-        scene.tweens.killTweensOf(button.container);
-        button.container.setAlpha(1);
-        scene.tweens.add({ targets: button.container, alpha: 0.35, duration: 140, yoyo: true, repeat: 2 });
-      }
-    },
-    "cost-choice:title",
-  );
+  onTap(titleZone, () => blink(scene, buttons), "cost-choice:title");
   addBarCancel(ctx, {
     kind: "quiet",
     label: t("common.cancel"),
     type: typeRole.label,
     rect: at(layout.cancel),
     onClick: () => controller.cancel(),
+  });
+}
+
+/** A branch of an either/or cost, or which counters an "any type" counter cost takes (Energy Surge, review of #1172). */
+function branchOptions(
+  { controller }: BoardDrawContext,
+  prompt: Extract<CostChoicePrompt, { kind: "branch" | "counterTypes" }>,
+): readonly { readonly label: string; readonly pick: () => unknown }[] {
+  return prompt.kind === "branch"
+    ? prompt.options.map((option) => ({ label: option.label, pick: () => controller.chooseCostBranch(option.branch) }))
+    : prompt.options.map((option) => ({
+        label: option.label,
+        pick: () => controller.chooseCostCounterTypes(option.counterTypes),
+      }));
+}
+
+function blink(scene: Phaser.Scene, buttons: readonly McButton[]): void {
+  if (appSession().settings.reducedMotion) return;
+  for (const button of buttons) {
+    scene.tweens.killTweensOf(button.container);
+    button.container.setAlpha(1);
+    scene.tweens.add({ targets: button.container, alpha: 0.35, duration: 140, yoyo: true, repeat: 2 });
+  }
+}
+
+/** Every cost choice in the prompt box: the branches, the counts, or the − / + stepper with its Confirm. */
+function drawCostChoiceBox(ctx: BoardDrawContext, box: Rect, prompt: CostChoicePrompt): void {
+  const { scene, controller } = ctx;
+  const title = costChoiceTitle(prompt);
+  const cancel = { label: t("common.cancel"), onClick: () => controller.cancel() };
+  if (prompt.kind !== "counters") {
+    const buttons: McButton[] = [];
+    drawPromptBox(ctx, box, {
+      coversHand: true,
+      title,
+      // A press on the question points at the choices, as on the strip (#1339).
+      onTitle: () => blink(scene, buttons),
+      choices: branchOptions(ctx, prompt).map((option) => ({
+        button: { label: option.label, onClick: () => void option.pick() },
+        place: (options) => {
+          const button = addBarButton(ctx, options);
+          buttons.push(button);
+          return button;
+        },
+      })),
+      choiceWidth: Math.max(...branchLabelWidths(scene, prompt)) + 24,
+      cancel,
+    });
+    return;
+  }
+  if (costCountsMode(prompt) === "stepper") {
+    drawPromptBox(ctx, box, {
+      title,
+      stepper: {
+        value: String(controller.costStepValue() ?? ""),
+        less: { label: "−", type: typeRole.barTitle, onClick: () => controller.stepCostX(-1) },
+        more: { label: "+", type: typeRole.barTitle, onClick: () => controller.stepCostX(1) },
+        place: (less, more) => {
+          addBarButton(ctx, less);
+          addBarButton(ctx, more);
+        },
+      },
+      primary: { label: t("choice.confirm"), onClick: () => void controller.confirmCostStep() },
+      cancel,
+    });
+    return;
+  }
+  drawPromptBox(ctx, box, {
+    coversHand: true,
+    title,
+    choices: costCountValues(prompt).map((value) => ({
+      button: {
+        label: String(value),
+        type: typeRole.barTitle,
+        onClick: () => void controller.chooseCostCounters(value),
+      },
+    })),
+    choiceWidth: 48,
+    cancel,
   });
 }
 
@@ -260,14 +325,31 @@ export const COST_HELP_NOTE_ROW = 22;
  * before its cost is priced (`LegalAction.costHelp`; `view/cost-help-model.ts`). A player who cannot take the part is
  * not a button; the engine's reason for them is written under the title, where the player looks to see why.
  */
-export function drawCostHelpBar(ctx: BoardDrawContext, rect: Rect, prompt: CostHelpPrompt): void {
+export function drawCostHelpBar(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  prompt: CostHelpPrompt,
+  tone: BarTone = "strip",
+): void {
   const { scene, controller } = ctx;
+  const refusal = prompt.unavailable.map((who) => `${who.label}: ${who.reason}`).join(" ");
+  if (tone === "box") {
+    drawPromptBox(ctx, rect, {
+      coversHand: true,
+      title: prompt.title,
+      lines: refusal ? [{ text: t("board.bar.cannotHelp", { refusal }) }] : [],
+      choices: prompt.options.map((option) => ({
+        button: { label: option.label, onClick: () => void controller.chooseCostHelper(option.playerId) },
+      })),
+      cancel: { label: t("common.cancel"), onClick: () => controller.cancel() },
+    });
+    return;
+  }
   const g = scene.add.graphics();
   g.fillStyle(accent.heroRed.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
   g.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, 3);
 
   const titleWidth = Math.min(260, rect.width * 0.34);
-  const refusal = prompt.unavailable.map((who) => `${who.label}: ${who.reason}`).join(" ");
   // The reason is its own line above the buttons, so the row below keeps the usual 44px controls.
   const top = rect.y + (refusal ? COST_HELP_NOTE_ROW : 0);
   const row = rect.height - (refusal ? COST_HELP_NOTE_ROW : 0);

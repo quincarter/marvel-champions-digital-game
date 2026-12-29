@@ -11,8 +11,23 @@
  * actions or the pending choice belong to one of the heroes this device holds, and `legalActions` / `judgePayment`
  * are answered from the full state, as the local engine worker does.
  */
-import { applyCommand, legalActions as queryLegalActions, sessionApply, startSession } from "@mc/engine";
-import type { Command, EngineDeps, EventState, GameEvent, GameState, LegalActions, PlayerId } from "@mc/engine";
+import {
+  applyCommand,
+  legalActions as queryLegalActions,
+  preview as previewCommand,
+  sessionApply,
+  startSession,
+} from "@mc/engine";
+import type {
+  Command,
+  EngineDeps,
+  EventState,
+  GameEvent,
+  GameState,
+  LegalActions,
+  OutcomePreview,
+  PlayerId,
+} from "@mc/engine";
 import { poolViewOfPacks } from "../content/pool.js";
 import { actingPlayer } from "../engine/acting-player.js";
 import { emptyRecord, recordEvents, type GameRecord } from "../engine/game-record.js";
@@ -186,6 +201,15 @@ export class SeatCore {
   legalActions(playerId: PlayerId): LegalActions {
     if (!this.#holds(playerId)) return { kind: "notYourTurn", activePlayerId: null, legal: [], illegal: [] };
     return queryLegalActions(this.#stateOf(), playerId, this.#need());
+  }
+
+  /**
+   * `EngineHost.preview`, on the sealed state this seat's table holds (what the guest previewed against before, so nothing
+   * hidden there is shown); null once the log is past `version`.
+   */
+  preview(command: Command, version: number): OutcomePreview | null {
+    if (version !== this.#commands.length) return null;
+    return previewCommand(sealForTable(this.#stateOf()), command, this.#need());
   }
 
   judgePayment(playerId: PlayerId, payment: PaymentState): JudgedPayment {

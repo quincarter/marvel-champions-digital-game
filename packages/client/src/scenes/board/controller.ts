@@ -7,6 +7,7 @@
  * whenever the selection changes it asks the scene to redraw.
  */
 
+import type { PlayGroup } from "../../view/play-sheet.js";
 import { gameDeps } from "../../content/game-deps.js";
 import type { AbilityId } from "@mc/content";
 import type {
@@ -16,6 +17,7 @@ import type {
   GameState,
   InstanceId,
   LegalAction,
+  LegalActions,
   PendingChoice,
   PlayerId,
 } from "@mc/engine";
@@ -64,6 +66,7 @@ import {
   type DiscardChoiceView,
 } from "../../view/discard-choice-model.js";
 import { beginDividePower, divideCommand, dividePanelOf, tapDivideTarget } from "../../view/divide-power.js";
+import { dragStartOf, hasBasicPower, type DragStart } from "../../view/drag-aim.js";
 import { endTurnConfirmOf } from "../../view/end-turn-confirm.js";
 import { exhaustBeforeDefenseOf } from "../../view/exhaust-before-defense.js";
 import { guardAttackWarningOf } from "../../view/guard-attack-warning.js";
@@ -126,8 +129,8 @@ import {
   type UsableAbilityAction,
 } from "../../view/highlights.js";
 import { readyEntries } from "../../view/pending-targets.js";
-import { cardName, seatIdentityName } from "../../view/names.js";
-import { cardName as shownCardName } from "../../view/names-shown.js";
+import { seatIdentityName } from "../../view/names.js";
+import { cardName } from "../../view/names-shown.js";
 import { thwartStatOptions, type ThwartStatOption } from "../../view/thwart-stat-choice.js";
 import {
   allianceHelpersOf,
@@ -239,12 +242,16 @@ export interface BoardControllerHost {
   teamUpKeys?(): readonly string[];
   /** True when the card has a tile or chip on screen right now (it has a focus rect). */
   hasTile?(id: InstanceId): boolean;
+  /** False when the last draw put no button up for this basic action (a table that draws only this form's powers). */
+  basicDrawn?(action: BasicAction): boolean;
   /** Every card on the table in reading order (`view/board-zones.ts#tableCardsOf`): idle stops a pad can inspect. */
   tableCards?(): readonly InstanceId[];
   openTeamUp?(pairKey: string): void;
   /** How many mode-bar buttons the last draw made focus stops, and whether the bar has a Cancel; pressing one. */
   barStops?(): { readonly count: number; readonly cancel: boolean };
   pressBarStop?(index: number): void;
+  /** True for a card of the hand a question's box has spread over. */
+  underPromptBox?(id: InstanceId): boolean;
   /** True while the top bar's music note is drawn (a stop at the end of the idle route), and what Enter on it does. */
   hasMusicStop?(): boolean;
   openMusic?(): void;
@@ -267,8 +274,14 @@ export interface BoardControllerHost {
    * it), and what Enter on it does (#876).
    */
   hasWatchStop?(): boolean;
+  /** The play area's group headings as drawn (a table of loose cards). */
+  playGroupStops?(): readonly PlayGroup[];
+  openPlaySheet?(group: PlayGroup): void;
   /** True while the play area draws its Sort button (#1584), and what Enter on it does. */
   hasPlayAreaSortStop?(): boolean;
+  /** The identity whose "+N" is drawn, or null. */
+  identityNotesStop?(): InstanceId | null;
+  openIdentityNotes?(id: InstanceId): void;
   stepPlayAreaOrder?(): void;
   /** True while the hand draws its Sort button (#1584), and what Enter on it does. */
   hasHandSortStop?(): boolean;
@@ -285,6 +298,10 @@ export interface BoardControllerHost {
   openVictoryDisplay?(): void;
   /** The scenario areas (The Collection) with a pile drawn, by name. */
   scenarioAreaStops?(): readonly string[];
+  stripStops?(): readonly string[];
+  /** The full target panel covers the table, so nothing on it under the panel is a stop. */
+  targetPanelUp?(): boolean;
+  pressStrip?(key: string): void;
   openScenarioArea?(name: string): void;
 }
 
@@ -592,7 +609,11 @@ export class BoardController {
     // The mode bar's own buttons (Pay, Play it, a form) come after the cards and before the way out, so a pad can reach
     // and press every one of them (`board/bar-stops.ts`).
     const bar = this.#host.barStops?.() ?? { count: 0, cancel: false };
-    return withBarStops(route, bar);
+    const under = (target: FocusTarget) => target.kind === "card" && this.#host.underPromptBox?.(target.instanceId);
+    return withBarStops(
+      route.filter((target) => !under(target)),
+      bar,
+    );
   }
 
   #routeOf(alsoTiled?: (id: InstanceId) => boolean): readonly FocusTarget[] {
@@ -603,7 +624,7 @@ export class BoardController {
       const { action } = this.#selection;
       const game = appSession().store.state.game;
       const targets = game ? targetOrderOf(game, gameDeps(), action) : action.targets;
-      return focusOrder({ kind: "targeting", targets }, marks);
+      return [...focusOrder({ kind: "targeting", targets }, marks), ...this.#areaStops()];
     }
     if (this.#selection.kind === "paying") {
       const { sources } = this.#selection.payment.query;
@@ -637,7 +658,8 @@ export class BoardController {
       return focusOrder({ kind: "targeting", targets: offeredNow(this.#selection.choice), confirm: true }, marks);
     }
     if (this.#selection.kind === "dividingPower") {
-      return focusOrder({ kind: "targeting", targets: this.#selection.choice.action.targets, confirm: true }, marks);
+      const divided = this.#selection.choice.action.targets;
+      return [...focusOrder({ kind: "targeting", targets: divided, confirm: true }, marks), ...this.#areaStops()];
     }
     if (this.#selection.kind === "choosingController") {
       return focusOrder({ kind: "targeting", targets: this.#seatTiles(this.#selection.controllers) }, marks);
@@ -672,10 +694,14 @@ export class BoardController {
         ...(this.#host.hasDiscardStop?.() ? { discard: true as const } : {}),
         ...(this.#host.hasVictoryDisplayStop?.() ? { victoryDisplay: true as const } : {}),
         scenarioAreas: this.#host.scenarioAreaStops?.() ?? [],
+        strip: this.#host.stripStops?.() ?? [],
+        playGroups: this.#host.playGroupStops?.() ?? [],
         ...(this.#host.hasPlayAreaSortStop?.() ? { playAreaSort: true as const } : {}),
+        ...(this.#host.identityNotesStop?.() ? { identityNotes: this.#host.identityNotesStop()! } : {}),
         ...(this.#host.hasHandSortStop?.() ? { handSort: true as const } : {}),
         undo: this.undoOffer() !== null,
         table: this.#host.tableCards?.() ?? [],
+        ...(this.#host.basicDrawn ? { basicDrawn: (action: BasicAction) => this.#host.basicDrawn!(action) } : {}),
         ...(this.#host.hasTile
           ? { tiled: (id: InstanceId) => this.#host.hasTile!(id) || (alsoTiled?.(id) ?? false) }
           : {}),
@@ -687,8 +713,9 @@ export class BoardController {
   /**
    * The targeting panel (docs/phase4-screen-gaps.md §3 "W5"): each legal target's outcome and why every other card
    * in play isn't one, or null outside target-select mode. Built fresh on every call rather than cached on the
-   * selection, since a preview must always reflect the state as it is right now (`preview()`'s own doc comment) —
-   * cheap enough to do so, at well under a millisecond per candidate target.
+   * selection, since a preview must always reflect the state as it is right now (`preview()`'s own doc comment). The
+   * previews themselves are asked through `view/previews.ts`, which keeps each answer until the state changes: one is
+   * a whole `applyCommand`.
    */
   targetingPanel(): TargetingPanel | null {
     const { game, perspectiveId } = appSession().store.state;
@@ -762,8 +789,17 @@ export class BoardController {
       return;
     }
     // The play area's order is only how this device lays out the table: it works on a read-only table too.
+    if (focus.kind === "playGroup") {
+      this.#host.openPlaySheet?.(focus.group);
+      return;
+    }
     if (focus.kind === "playAreaSort") {
       this.#host.stepPlayAreaOrder?.();
+      return;
+    }
+    // Reading sends nothing to the game.
+    if (focus.kind === "identityNotes") {
+      this.#host.openIdentityNotes?.(focus.instanceId);
       return;
     }
     if (focus.kind === "handSort") {
@@ -773,6 +809,10 @@ export class BoardController {
     // The pile sends nothing, so it opens on a replayed board too, as a tap does.
     if (focus.kind === "victoryDisplay") {
       this.#host.openVictoryDisplay?.();
+      return;
+    }
+    if (focus.kind === "strip") {
+      this.#host.pressStrip?.(focus.key);
       return;
     }
     if (focus.kind === "scenarioArea") {
@@ -853,6 +893,14 @@ export class BoardController {
   /** A target or source pick was opened by the taught action, so its own options answer whatever the gate names. */
   get #pickOpen(): boolean {
     return this.#selection.kind === "targeting" || this.#selection.kind === "choosingSource";
+  }
+
+  /** The strip's headings and chips that open an area's fan: a pick's target may be in there, the strip folded. */
+  #areaStops(): readonly FocusTarget[] {
+    if (this.#host.targetPanelUp?.()) return [];
+    return (this.#host.stripStops?.() ?? [])
+      .filter((key) => key.startsWith("area:"))
+      .map((key) => ({ kind: "strip" as const, key }));
   }
 
   /**
@@ -1041,6 +1089,60 @@ export class BoardController {
     const entry = this.#legalFor("changeForm");
     if (!entry) return;
     this.#flipEntry(entry, true);
+  }
+
+  /** What the player may do on their own turn right now; null while a teammate's side is only being looked at. */
+  #turnActions(): LegalActions | null {
+    const { state } = appSession().store;
+    return state.peekSeat === null ? (state.legal?.actions ?? null) : null;
+  }
+
+  /** Whether a card is one that can be dragged onto a target: the hero, or an ally the player controls, on their turn. */
+  dragsFrom(id: InstanceId): boolean {
+    return !this.#readOnly && hasBasicPower(this.#turnActions(), id);
+  }
+
+  /** What dragging this card starts now (`view/drag-aim.ts`); null while anything else is being decided. */
+  dragStart(id: InstanceId): DragStart | null {
+    const { game } = appSession().store.state;
+    if (this.#readOnly || !game || this.#selection.kind !== "idle") return null;
+    const powers = (["attack", "thwart"] as const).filter((power) => this.#guideGate.allowsAction(power));
+    const actions = this.#turnActions();
+    return dragStartOf(game, gameDeps(), actions, id, powers, (entry) =>
+      targetingPanelOf(
+        game,
+        entry,
+        sourceOf(game, entry),
+        (target) => retarget(game, entry.example, target),
+        gameDeps(),
+      ),
+    );
+  }
+
+  /** A guided step holds back every move a drag could make: the press counts as one on anything else it holds back. */
+  dragHeldBack(): boolean {
+    if (this.#guideGate.allowsAction("attack") || this.#guideGate.allowsAction("thwart")) return false;
+    this.#guideGate.noteInertClick();
+    return true;
+  }
+
+  /** A character dropped on a target: on from where a target picked any other way goes. */
+  async commitDrag(source: InstanceId, power: PowerKind, target: InstanceId): Promise<void> {
+    const { game, perspectiveId } = appSession().store.state;
+    const entry = this.#legalEntries().find(
+      ({ action }) => action.kind === BASIC_TO_KIND[power] && "instanceId" in action && action.instanceId === source,
+    );
+    if (this.#readOnly || !game || this.#selection.kind !== "idle" || !entry?.targets.includes(target)) return;
+    this.#queuedBasic = null;
+    const divide = entry.targets.length > 1 ? beginDividePower(game, gameDeps(), entry) : null;
+    if (divide && (perspectiveId === null || !beginDiscardChoice(game, perspectiveId, entry, gameDeps()))) {
+      // Its points are still the player's to place, the first where it was dropped.
+      this.#selection = { kind: "dividingPower", choice: divide };
+      this.tapDivideTarget(target);
+      return;
+    }
+    this.#selection = { kind: "targeting", action: entry, prompt: "" };
+    await this.#commitTarget(target);
   }
 
   /** The "Who attacks?" bar's answer (or a tap on that character): that character's attack, aimed next. */
@@ -2695,7 +2797,7 @@ export class BoardController {
     try {
       const { game } = appSession().store.state;
       const what = (): string =>
-        game ? undoneSummary(offer.command, (id) => shownCardName(game, id)) : t("undo.did.lastMove");
+        game ? undoneSummary(offer.command, (id) => cardName(game, id)) : t("undo.did.lastMove");
       const adjusted = offer.revealed === true;
       if (await appSession().store.rewindTo(offer.target, { adjusted, fromVersion }))
         this.#noteUndo(() => t("undo.notice", { what: what() }));
@@ -2773,7 +2875,7 @@ export class BoardController {
         steps > 1
           ? tPlural("undo.moves", steps)
           : game && offer?.kind === "available"
-            ? undoneSummary(offer.command, (id) => shownCardName(game, id))
+            ? undoneSummary(offer.command, (id) => cardName(game, id))
             : t("undo.did.lastMove");
       if (!(await appSession().store.rewindTo(target, { adjusted }))) return false;
       this.#noteUndo(() => t("undo.notice", { what: what() }));

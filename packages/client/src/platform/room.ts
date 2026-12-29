@@ -8,6 +8,7 @@
  */
 import { forgetRoom, keepHostedRoom, roomIsOver } from "./recent-rooms.js";
 import { clearPopoutToken, PopoutRearm, savePopoutToken } from "./chat-popout-token.js";
+import { keepChatDraft } from "../view/room-chat-draft.js";
 import { syncRoomAddress } from "./room-address.js";
 import { clearRoomBranding, notifyRoomBranding } from "./room-branding.js";
 import { syncGameAddress } from "./game-address.js";
@@ -534,7 +535,9 @@ setChatSentListener((cid) => {
   noteSent(cid);
 });
 
-setChatPopoutListener((open) => {
+setChatPopoutListener((open, draft) => {
+  // What is typed in the window comes back with it (`view/room-chat-draft.ts`).
+  if (draft !== undefined) return keepChatDraft(state.roomId, draft);
   // A window that closed (or was brought back) no longer needs its token kept for a reload.
   if (chatPopout && !open) clearPopoutToken();
   chatPopout = open;
@@ -552,10 +555,10 @@ export function onChatPopout(listener: (open: boolean) => void): () => void {
 }
 
 /** Arms this tab's room worker for a pop-out window that carries `token` (call before opening the window). */
-export function armChatPopout(token: string): void {
+export function armChatPopout(token: string, draft = ""): void {
   // Kept for this tab (sessionStorage) so the window survives a reload of this page.
   if (state.roomId) savePopoutToken(state.roomId, token);
-  postRoomCommand({ kind: "chat-popout-arm", token });
+  postRoomCommand({ kind: "chat-popout-arm", token, ...(draft ? { draft } : {}) });
 }
 
 /** Brings the chat back from its window: the window closes and the lobby shows the chat again. */

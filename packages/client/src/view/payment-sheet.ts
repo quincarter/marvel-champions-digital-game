@@ -22,7 +22,7 @@ import {
   type PendingChoice,
   type ResourceRequirement,
 } from "@mc/engine";
-import { cardName } from "./names.js";
+import { cardName } from "./names-shown.js";
 import { t } from "../i18n/translate.js";
 
 export interface PaymentSheetView {

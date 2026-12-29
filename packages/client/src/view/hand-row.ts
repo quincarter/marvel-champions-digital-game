@@ -19,8 +19,8 @@
 
 import { CARD_ASPECT, cardRow, type CardSlot, type Rect } from "./layout.js";
 
-/** "flank": deck left, discard right, card-sized. "stacked": both in one narrow column at the left. */
-export type PileStyle = "flank" | "stacked";
+/** "flank": deck left, discard right, card-sized. "stacked": both in one narrow column at the left. "none": elsewhere. */
+export type PileStyle = "flank" | "stacked" | "none";
 
 export interface HandRowOptions {
   readonly handCount: number;
@@ -33,6 +33,11 @@ export interface HandRowOptions {
    * card's long side as its width, so it is wider and shorter than its neighbours and its scan shows whole.
    */
   readonly landscape?: readonly boolean[];
+  /**
+   * The strip's tiles are no larger than a hand card: a crowded row shrinks both alike, instead of keeping the tiles at
+   * the row's height and taking it all out of the cards. For a row whose height no mode bar has cut.
+   */
+  readonly evenTiles?: boolean;
 }
 
 export interface HandRowLayout {
@@ -60,18 +65,30 @@ const RULE_WIDTH = 2;
 /** A strip tile never narrower than this, and the strip never more than half the row: most payments still come from the hand. */
 const STRIP_TILE_MIN = 40;
 const STRIP_MAX_SHARE = 0.5;
+/** `evenTiles` stops here: a narrower tile cannot print its tags ("in play") whole. */
+const EVEN_TILE_MIN = 64;
 
 export function handRow(inner: Rect, options: HandRowOptions): HandRowLayout {
-  const { deck, discard, area } = options.piles === "stacked" ? stackedPiles(inner) : flankingPiles(inner);
+  const { deck, discard, area } =
+    options.piles === "none"
+      ? noPiles(inner)
+      : options.piles === "stacked"
+        ? stackedPiles(inner)
+        : flankingPiles(inner);
 
   const count = options.tableTiles;
+  const cards = options.handCount + count;
+  const even = options.evenTiles
+    ? Math.max(EVEN_TILE_MIN, (area.width - RULE_WIDTH - STRIP_GAP - CARD_GAP * cards) / cards)
+    : Infinity;
   const tileWidth =
     count > 0
       ? Math.max(
           STRIP_TILE_MIN,
-          Math.min(area.height * CARD_ASPECT, (area.width * STRIP_MAX_SHARE - STRIP_GAP * count) / count),
+          Math.min(area.height * CARD_ASPECT, (area.width * STRIP_MAX_SHARE - STRIP_GAP * count) / count, even),
         )
       : 0;
+  const tileHeight = options.evenTiles ? Math.min(area.height, tileWidth / CARD_ASPECT) : area.height;
   const stripWidth = count > 0 ? count * (tileWidth + STRIP_GAP) + RULE_WIDTH + STRIP_GAP : 0;
 
   const cardArea: Rect = { ...area, x: area.x + stripWidth, width: Math.max(0, area.width - stripWidth) };
@@ -93,9 +110,9 @@ export function handRow(inner: Rect, options: HandRowOptions): HandRowLayout {
 
   const tiles = Array.from({ length: count }, (_unused, index): Rect => ({
     x: area.x + shift + index * (tileWidth + STRIP_GAP),
-    y: area.y,
+    y: area.y + (area.height - tileHeight) / 2,
     width: tileWidth,
-    height: area.height,
+    height: tileHeight,
   }));
   const rule: Rect | null =
     count > 0
@@ -110,6 +127,12 @@ export function handRow(inner: Rect, options: HandRowOptions): HandRowLayout {
     slots: raw.map((slot) => ({ ...slot, x: slot.x + shift })),
     cardArea,
   };
+}
+
+/** The piles lie elsewhere on the table: the whole row is the cards'. */
+function noPiles(inner: Rect): { deck: Rect; discard: Rect; area: Rect } {
+  const nowhere: Rect = { x: inner.x, y: inner.y, width: 0, height: 0 };
+  return { deck: nowhere, discard: nowhere, area: inner };
 }
 
 function flankingPiles(inner: Rect): { deck: Rect; discard: Rect; area: Rect } {

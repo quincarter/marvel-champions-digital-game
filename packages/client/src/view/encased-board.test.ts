@@ -4,19 +4,20 @@
  * (`legalActions`' targets, `breakPointOf`'s state check, the card's own text for the bar); nothing here decides a rule.
  * The state is a real Thunderbolts game (Whiteout set, solo Spider-Man) with the cards attached by hand.
  */
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import {
   cardsInPlay,
   legalActions,
   type CardInstance,
   type GameState,
+  type IllegalAction,
   type InstanceId,
   type PlayerId,
   type LegalActions,
   type OutcomePreview,
 } from "@mc/engine";
 import { LocalEngineHost } from "../engine/local-host.js";
-import { POOL_DEPS } from "../content/pool.js";
+import { CARDS_BY_ID, POOL_DEPS } from "../content/pool.js";
 import { SessionStore } from "../store/session-store.js";
 import { nextTurn } from "../store/dev-game-steps.js";
 import {
@@ -31,9 +32,14 @@ import { breakPointOf } from "./break-point.js";
 import { highlights } from "./highlights.js";
 import { inspectModel } from "./inspect-model.js";
 import { attachedLinks, placementNotes, tuckedSiblings } from "./inspect-notes.js";
-import { outcomeLines } from "./targeting-panel.js";
+import { basicRefusals, outcomeLines } from "./targeting-panel.js";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
+
+afterEach(useEnglish);
 
 const ICE = "54035";
+const MYSTIQUE = "32080";
+const DRAX = "18019";
 const seat = (state: GameState): PlayerId => state.players[0]!.playerId;
 /** A started solo game on the Thunderbolts board, past setup, on the player's turn. */
 async function opened(): Promise<GameState> {
@@ -143,6 +149,12 @@ describe("Encased in Ice on the hero", () => {
     )!;
     expect(dimmed.enabled).toBe(false);
     expect(dimmed.reason).toBe(reason);
+    useSpanish();
+    const said = withAttackBarWording(highlights(none), none, state, POOL_DEPS).basics.find(
+      (b) => b.action === "attack",
+    );
+    expect(said!.reason).toBe("Encased in Ice impide que Spider-Man lo ataque");
+    useEnglish();
 
     // A refusal that is not the engine's catch-all, or an attacker nothing bars, keeps the engine's own words.
     expect(attackRefusalWording(state, POOL_DEPS, hero, "that enemy is in another game area")).toBe(
@@ -194,4 +206,33 @@ describe("Encased in Ice on the hero", () => {
     expect(outcomeLines(preview(2, 4, false), name, "ice" as InstanceId, () => 3)).toEqual(["2 damage → Breaks"]);
     expect(outcomeLines(preview(0, 2), name, "ice" as InstanceId)).toEqual(["0 → 2 damage"]);
   });
+});
+
+describe("an ally two cards bar, each from other enemies", () => {
+  test("a barred target names the card that bars it, and no other", async () => {
+    const game = await opened();
+    const [player] = game.players;
+    const ally = player!.hand[0]!;
+    const minion = cardsInPlay(game).find((id) => game.instances[id]!.engagedWith === seat(game))!;
+    // Drax cannot attack minions, and with Mystique engaged nobody can attack the villain.
+    const state = {
+      ...game,
+      cardPool: { ...game.cardPool, ...Object.fromEntries([DRAX, MYSTIQUE].map((id) => [id, CARDS_BY_ID.get(id)])) },
+      players: [{ ...player!, hand: player!.hand.slice(1), playArea: [...player!.playArea, ally] }],
+      instances: {
+        ...game.instances,
+        [ally]: { ...game.instances[ally]!, cardId: DRAX, faceup: true },
+        [minion]: { ...game.instances[minion]!, cardId: MYSTIQUE },
+      },
+    } as unknown as GameState;
+    expect(attackBarNote(state, POOL_DEPS, ally)?.split(", ")).toHaveLength(2);
+    const action = { action: { kind: "basicAttack", instanceId: ally } } as IllegalAction;
+    const barred = [game.villains[0]!.instanceId, minion].map((instanceId) => ({
+      instanceId,
+      reason: "no_valid_target" as const,
+      message: ATTACK_REFUSED_MESSAGE,
+    }));
+    const labels = basicRefusals(state, POOL_DEPS, { ...action, blockedTargets: barred }).map(({ label }) => label);
+    expect(labels).toEqual(["Mystique stops Drax attacking it", "Drax stops Drax attacking it"]);
+  }, 120_000);
 });

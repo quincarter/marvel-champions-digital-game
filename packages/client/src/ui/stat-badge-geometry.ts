@@ -117,6 +117,14 @@ export function estimatedBadgeText(
   };
 }
 
+/** How far a badge's bonus chip or star may reach past the right of its burst, for a row that ends at an edge. */
+export function badgeOverhang(size: number, stat: string, bonus: number, star: boolean): number {
+  const at = statBadgeGeometry({ size, ...estimatedBadgeText(size, stat, bonus), star, consequential: false });
+  const chip = at.chip ? at.chip.x + at.chip.width + STAT_BADGE_STROKE.chip / 2 : 0;
+  const mark = at.star ? at.star.x + at.star.radius + STAT_BADGE_STROKE.star / 2 : 0;
+  return Math.max(0, Math.ceil(Math.max(chip, mark) - size / 2));
+}
+
 /** What `chip` takes of the stack it is in (`StatBadgeParts.stackChip`). */
 export const chipReach = (chip: Rect | null): ChipReach | null =>
   chip ? { right: chip.x + chip.width, height: chip.height } : null;

@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { CARD_ASPECT, cardStatColumn, type BadgeSlot, type Rect } from "../view/layout.js";
 import { desktopTypeSize } from "../view/desktop-type.js";
 import {
+  badgeOverhang,
   chipReach,
   estimatedTextSize,
   STAT_BADGE_STROKE,
@@ -141,5 +142,17 @@ describe("statBadgeGeometry", () => {
   test("a stat with no consequential damage gets no plate", () => {
     const parts = { size: 40, labelWidth: 24, bonusText: null, star: false, consequential: false };
     expect(statBadgeGeometry(parts).consequential).toBeNull();
+  });
+
+  test("a row that ends at an edge can keep room for all that hangs off its last badge", () => {
+    for (const size of [30, 44, 62]) {
+      expect(badgeOverhang(size, "SCH", 0, false)).toBe(0);
+      for (const stat of STATS.filter(({ bonus, star }) => bonus !== "" || star)) {
+        const at = geometryOf(size, stat, true);
+        const reach = size / 2 + badgeOverhang(size, "SCH", Number(stat.bonus), stat.star);
+        for (const part of [chipOf(at), starOf(at)])
+          if (part) expect(reach, stat.bonus).toBeGreaterThanOrEqual(part.x + part.width);
+      }
+    }
   });
 });

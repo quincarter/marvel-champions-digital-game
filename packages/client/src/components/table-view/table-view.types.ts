@@ -1,4 +1,5 @@
 import type { ControlGlyph } from "@mc/ui";
+import type { CardLanguage } from "../../art/card-language.js";
 import type { LayoutChoice } from "../../view/table-view-model.js";
 import type { TableViewFit } from "../../view/table-view-fit.js";
 
@@ -17,7 +18,9 @@ export interface TableViewPageModel {
   /** The Layout group's heading. A layout's own options get groups of their own under it. */
   readonly layoutTitle: string;
   readonly choices: readonly LayoutChoice[];
-  /** Said under the tiles: a pick is still loading, or it, or the saved layout, could not be had. */
+  /** The app's language, for the layout's own options. */
+  readonly language: CardLanguage;
+  /** Said under the tiles: a pick is loading, it or the saved layout could not be had, or this game keeps the table it has. */
   readonly note: string | null;
   readonly doneLabel: string;
   /** The B / Esc glyph hung on Done while a keyboard or pad is in use. */

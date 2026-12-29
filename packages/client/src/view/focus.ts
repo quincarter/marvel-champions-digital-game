@@ -13,6 +13,7 @@
  * then the one control that ends your turn.
  */
 
+import type { PlayGroup } from "./play-sheet.js";
 import type { InstanceId } from "@mc/engine";
 import type { BasicAction, Highlights } from "./highlights.js";
 
@@ -41,8 +42,14 @@ export type FocusTarget =
   | { readonly kind: "victoryDisplay" }
   /** A scenario's own area in the encounter column (The Collection): Enter opens its pile, as a click on it does. */
   | { readonly kind: "scenarioArea"; readonly name: string }
+  /** A press on a scenario strip that is no card (`BoardFrame.stripStops`): an area's heading, a rules card. */
+  | { readonly kind: "strip"; readonly key: string }
   /** The play area's Sort button (#1584): Enter steps the play area to its next order. A stop after the table's cards. */
   | { readonly kind: "playAreaSort" }
+  /** A group's heading in the play area of loose cards: Enter opens every card in play. A stop after the table's cards. */
+  | { readonly kind: "playGroup"; readonly group: PlayGroup }
+  /** The "+N" on a bare identity card: Enter opens Inspect, which lists what the card had no room to say. */
+  | { readonly kind: "identityNotes"; readonly instanceId: InstanceId }
   /** The hand's Sort button (#1584): Enter steps the hand to its next order. A stop just after the hand's cards. */
   | { readonly kind: "handSort" }
   /** The `index`th button of the room prompt under the top bar (#881): Take over, Accept, Decline. The first stops on the idle route. */
@@ -102,8 +109,14 @@ export type FocusMode =
       readonly victoryDisplay?: true;
       /** The scenario areas with a pile on the table, by name: stops after the table's cards. */
       readonly scenarioAreas?: readonly string[];
+      /** The scenario strip's presses that are no card, in the order drawn. */
+      readonly strip?: readonly string[];
       /** True while the play area draws its Sort button (#1584): a stop after the table's cards. */
       readonly playAreaSort?: true;
+      /** The identity drawing a "+N" over its card: a stop before the table's cards. */
+      readonly identityNotes?: InstanceId;
+      /** The play area's group headings as drawn, in order. */
+      readonly playGroups?: readonly PlayGroup[];
       /** True while the hand draws its Sort button (#1584): a stop just after the hand. */
       readonly handSort?: true;
       /** True while the action bar draws Undo, so it is a stop just before End turn. */
@@ -116,6 +129,11 @@ export type FocusMode =
       readonly table?: readonly InstanceId[];
       /** True when the card is drawn as a tile or chip right now; a usable card with none is not a stop. */
       readonly tiled?: (id: InstanceId) => boolean;
+      /**
+       * Whether a basic action's button is drawn. A table that draws only the powers this form has leaves the others
+       * off the route: a stop with nothing on screen took no ring and no arrow. Absent: every button is drawn.
+       */
+      readonly basicDrawn?: (action: BasicAction) => boolean;
     }
   /** Only the legal targets are worth stepping through. */
   | { readonly kind: "targeting"; readonly targets: readonly InstanceId[]; readonly confirm?: true }
@@ -169,7 +187,8 @@ export function focusOrder(mode: FocusMode, marks: Highlights | null): readonly 
   // the player has to be able to reach the answer to, and the reason lives on
   // the button. Only controls the engine never offers at all are skipped.
   const basics: FocusTarget[] = BASICS.filter(
-    (action) => marks?.basics.some((basic) => basic.action === action) ?? false,
+    (action) =>
+      (marks?.basics.some((basic) => basic.action === action) ?? false) && (mode.basicDrawn?.(action) ?? true),
   ).map((action) => ({ kind: "basic", action }));
   // Undo sits just before End turn, where the bar draws it — and like any other control, a stop even while unusable.
   const endTurnAt = basics.findIndex((target) => target.kind === "basic" && target.action === "endTurn");
@@ -184,9 +203,12 @@ export function focusOrder(mode: FocusMode, marks: Highlights | null): readonly 
     ...cards,
     ...(mode.handSort ? [{ kind: "handSort" as const }] : []),
     ...(mode.discard ? [{ kind: "discard" as const }] : []),
+    ...(mode.identityNotes ? [{ kind: "identityNotes" as const, instanceId: mode.identityNotes }] : []),
     ...tableCards,
+    ...(mode.playGroups ?? []).map((group) => ({ kind: "playGroup" as const, group })),
     ...(mode.playAreaSort ? [{ kind: "playAreaSort" as const }] : []),
     ...(mode.scenarioAreas ?? []).map((name) => ({ kind: "scenarioArea" as const, name })),
+    ...(mode.strip ?? []).map((key) => ({ kind: "strip" as const, key })),
     ...(mode.victoryDisplay ? [{ kind: "victoryDisplay" as const }] : []),
     ...basics,
     ...teamUps,
@@ -265,6 +287,11 @@ export function sameTarget(a: FocusTarget | null, b: FocusTarget | null): boolea
   if (a.kind === "bar" && b.kind === "bar") return a.index === b.index;
   if (a.kind === "prompt" && b.kind === "prompt") return a.index === b.index;
   if (a.kind === "missionCard" && b.kind === "missionCard") return a.button === b.button;
+  // A table may have several of each: matched by kind alone, Tab could never step past the second.
+  if (a.kind === "playGroup" && b.kind === "playGroup") return a.group === b.group;
+  if (a.kind === "strip" && b.kind === "strip") return a.key === b.key;
+  if (a.kind === "scenarioArea" && b.kind === "scenarioArea") return a.name === b.name;
+  if (a.kind === "identityNotes" && b.kind === "identityNotes") return a.instanceId === b.instanceId;
   return a.kind === b.kind;
 }
 

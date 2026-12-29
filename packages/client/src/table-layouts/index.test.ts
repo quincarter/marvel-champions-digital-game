@@ -5,7 +5,7 @@ import { peekTopClear } from "../view/peek-banner.js";
 import { villainDockRects } from "../view/villain-dock.js";
 import { boardLayout } from "./board-layout.js";
 import { chooseTableLayout, currentTableLayout, DEFAULT_TABLE_LAYOUT_ID, TABLE_LAYOUTS } from "./index.js";
-import { isPlayed, LAYOUT_CASES } from "./layout-cases.js";
+import { anchorTable, isPlayed, LAYOUT_CASES } from "./layout-cases.js";
 import type { TableLayout, TableLayoutEntry } from "./table-layout.js";
 
 const PHONE: Rect = { x: 0, y: 0, width: 375, height: 667 };
@@ -38,6 +38,20 @@ describe("choosing a table layout", () => {
     expect(currentTableLayout()).toBe(classic);
   });
 
+  it("leaves a layout once when another is picked, and never when it is picked again", async () => {
+    let left = 0;
+    // A new object from every load, as a layout built by a factory is.
+    const open = entry("open", async () => ({ ...untabbed, leave: () => left++ }));
+    await chooseTableLayout("open", [open]);
+    const inUse = currentTableLayout();
+    await chooseTableLayout("open", [open]);
+    expect(currentTableLayout()).toBe(inUse);
+    expect(left).toBe(0);
+    await chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID);
+    await chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID);
+    expect(left).toBe(1);
+  });
+
   it("comes to Classic when the layout's code cannot be fetched, as on a device that is offline", async () => {
     const offline = entry("open", () => Promise.reject(new Error("Failed to fetch dynamically imported module")));
     expect(await chooseTableLayout("open", [offline])).toBe(DEFAULT_TABLE_LAYOUT_ID);
@@ -68,6 +82,28 @@ describe.each(TABLE_LAYOUTS.map((listed) => listed.id))("what the shared table c
       expect(zones.chrome.height).toBeGreaterThanOrEqual(CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0));
       // The villain phase or the log docked on the right starts where the table ends.
       expect(tableWindow.x + tableWindow.width).toBe(screen.width - (options.villainDock ?? 0));
+    }
+  });
+
+  it.each(Object.entries(LAYOUT_CASES))("has a place for every zone a lesson points at: %s", async (_name, options) => {
+    await chooseTableLayout(id);
+    const frame = { cardRects: new Map(), focusRects: new Map(), instanceOfCode: () => null };
+    for (const screen of [...SMALL, DESKTOP]) {
+      if (!isPlayed(boardLayout(screen, options).formFactor, options)) continue;
+      for (const zone of [
+        "mainScheme",
+        "sideSchemes",
+        "villain",
+        "minions",
+        "encounter",
+        "identity",
+        "playArea",
+        "hand",
+      ]) {
+        const found = resolveAnchor({ kind: "zone", id: zone }, anchorTable(screen, options), frame);
+        expect(found, `${zone} at ${screen.width}x${screen.height}`).not.toBeNull();
+        expect(Math.min(found!.rect.width, found!.rect.height), zone).toBeGreaterThan(20);
+      }
     }
   });
 });
@@ -127,9 +163,9 @@ describe("a small screen without tabs", () => {
     const anchor = { kind: "zone", id: "villain" } as const;
     const frame = { cardRects: new Map(), focusRects: new Map(), instanceOfCode: () => null };
     const options = { playerCount: 1, activeTab: "me" } as const;
-    expect(resolveAnchor(anchor, PHONE, options, frame)?.tab).toBe("enemies");
+    expect(resolveAnchor(anchor, anchorTable(PHONE, options), frame)?.tab).toBe("enemies");
     await chooseTableLayout("open", [entry("open", async () => untabbed)]);
-    expect(resolveAnchor(anchor, PHONE, options, frame)).toEqual({
+    expect(resolveAnchor(anchor, anchorTable(PHONE, options), frame)).toEqual({
       rect: boardLayout(PHONE, options).zones.enemies,
       tab: null,
     });

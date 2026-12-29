@@ -12,6 +12,7 @@ import "../views/table-view/mc-table-view-page/mc-table-view-page.js";
 import { prefersLessMotion } from "../components/campaign/shared/entrance.controller.js";
 import { onSyncApplied } from "../sync/sync-events.js";
 import { watchTableLayout } from "../table-layouts/index.js";
+import { LAYOUT_OPTIONS_CHANGE, type LayoutOptionsChange } from "../table-layouts/table-layout.js";
 import { TABLE_VIEW_EVENT, type TableViewEventDetail } from "../components/table-view/table-view.types.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
@@ -20,12 +21,13 @@ import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { sceneInputCovered } from "../dom/dom-region.js";
 import { sceneOpen } from "../dom/scene-open.js";
 import { SceneRender } from "../dom/scene-render.js";
-import { t } from "../i18n/translate.js";
+import { languageNow, t } from "../i18n/translate.js";
 import { overlays } from "../services/overlays.js";
+import { roomState } from "../platform/room.js";
 import { appSession } from "../session.js";
 import { addPressShield } from "../ui/press-shield.js";
 import { tableViewFit } from "../view/table-view-fit.js";
-import { layoutChoicesOf } from "../view/table-view-model.js";
+import { classicTableOnly, layoutChoicesOf } from "../view/table-view-model.js";
 import { FocusRoute } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import { LayoutPick } from "./table-view/layout-pick.js";
@@ -40,6 +42,8 @@ export class TableViewOverlay extends Phaser.Scene {
   readonly #render = new SceneRender(() => sceneOpen(this));
   #page: MountedElement<HTMLElementTagNameMap["mc-table-view-page"]> | null = null;
   #route: FocusRoute | null = null;
+  /** A stop asked for, held until a draw has read it. */
+  #wanted: string | null = null;
   #glyphs!: ControlGlyphs;
   #stage!: TableStage;
   #pick!: LayoutPick;
@@ -54,6 +58,7 @@ export class TableViewOverlay extends Phaser.Scene {
     this.#render.reopen();
     this.#fromPause = data.fromPause ?? false;
     this.#leaving = false;
+    this.#wanted = null;
     // Phaser hands a later launch with no data this same object again.
     this.sys.settings.data = {};
     const { width, height } = this.scale.gameSize;
@@ -65,12 +70,24 @@ export class TableViewOverlay extends Phaser.Scene {
     this.#page = mountElement(this, "mc-table-view-page", { x: 0, y: 0, width, height }, { overlay: true });
     const { element } = this.#page;
     element.addEventListener(TABLE_VIEW_EVENT, (event) => this.#heard(event.detail));
+    // The layout's own options came in or changed: their stops are read again.
+    element.addEventListener(LAYOUT_OPTIONS_CHANGE, (event) => {
+      this.#wanted = (event as CustomEvent<LayoutOptionsChange | null>).detail?.focus ?? this.#wanted;
+      this.#draw();
+    });
     const unbind = bindStopFocus(element, (key) => this.#route?.focusKey(key));
     this.#glyphs = new ControlGlyphs(this, () => this.#draw());
     this.#route = new FocusRoute(this, {
       ring: domFocusRing,
       blocked: () => this.#leaving,
       onCancel: () => void this.#close(),
+      // The panel's body scrolls: Up and Down go line by line through the tiles and options before leaving them.
+      page: { has: (key) => /^(layout|option):/.test(key), above: () => null },
+      onScroll: (_dx, dy) => this.#page?.element.scroller?.scrollBy({ top: dy }),
+      onPage: (direction) => {
+        const body = this.#page?.element.scroller;
+        body?.scrollBy({ top: direction * body.clientHeight * 0.85 });
+      },
     });
     // The layout changed by another way than a press here: on another device, or as its code arrived.
     const unwatch = [onSyncApplied(() => this.#draw()), watchTableLayout(() => this.#draw())];
@@ -136,6 +153,7 @@ export class TableViewOverlay extends Phaser.Scene {
     this.#stage.hold(fit);
     this.#glyphs.reset();
     const { element, region } = this.#page;
+    const classicOnly = classicTableOnly(appSession().store.state.game, roomState());
     region.setRect({ x: 0, y: 0, width, height });
     element.reducedMotion = appSession().settings.reducedMotion;
     element.model = {
@@ -143,22 +161,33 @@ export class TableViewOverlay extends Phaser.Scene {
       title: t("tableView.title"),
       layoutTitle: t("tableView.layout"),
       choices: layoutChoicesOf(appSession().settings),
-      note: this.#pick.note,
+      language: languageNow(),
+      note: this.#pick.note ?? (classicOnly ? t("tableView.classicOnly") : null),
       doneLabel: !this.#fromPause
         ? t("tableView.done")
         : t(fit.panel === "side" ? "tableView.backToMenu" : "tableView.back"),
       doneGlyph: this.#glyphs.glyph("cancel", ["cancel"], "ink", 44) ?? null,
       allSettingsLabel: t("tableView.allSettings"),
-      live: t("tableView.live"),
+      live: t(classicOnly ? "tableView.liveClassicOnly" : "tableView.live"),
     };
     this.#glyphs.settled();
     this.#render.render(element, () => {
       const page = this.#page;
       if (!page) return;
+      const stops = focusStopsOf(page.element, (target) => page.region.rectOf(target));
       this.#route?.set(
-        [...layoutChoicesOf(appSession().settings).map(({ id }) => `layout:${id}`), "all-settings", "done"],
-        focusStopsOf(page.element, (target) => page.region.rectOf(target)),
+        [
+          ...layoutChoicesOf(appSession().settings).map(({ id }) => `layout:${id}`),
+          ...[...stops.keys()].filter((key) => key.startsWith("option:")),
+          "all-settings",
+          "done",
+        ],
+        stops,
       );
+      if (this.#wanted && stops.has(this.#wanted)) {
+        this.#route?.focusKey(this.#wanted);
+        this.#wanted = null;
+      }
     });
   }
 }

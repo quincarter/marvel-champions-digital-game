@@ -26,7 +26,7 @@ import { fitText } from "../../ui/widgets.js";
 import type { HoverCardIdRect } from "../../view/card-hover.js";
 import { CARD_ASPECT, type BoardLayout, type Rect } from "../../view/layout.js";
 import { clampedProgress, lerp } from "../../view/motion-math.js";
-import { peekTopClear } from "../../view/peek-banner.js";
+import { warningsRoom } from "../../view/warnings-room.js";
 import { attachmentArt } from "../../view/board-model.js";
 import { sliceWithin } from "../../view/play-area-row.js";
 import {
@@ -343,14 +343,15 @@ export class TableChangeMotion {
     const exhibits = labels.length > 0;
     const short = view.layout.viewport.height < 500;
     const nameHeight = exhibits ? exhibitRowsHeight(labels.length, short) + 8 : owned ? 34 : 18;
-    const room = area.width - 2 * (pad + 6);
+    const strip = warningsRoom(view.layout.warnings, area, view.layout.viewport);
+    const room = strip.area.width - 2 * (pad + 6);
     const height0 = phone ? Math.min(128, area.height * 0.2) : Math.min(220, area.height * 0.28);
     const row = removedRow(count, room, height0);
     const { cardWidth, cardHeight, width: rowWidth } = row;
-    const panelWidth = Math.round(Math.min(area.width - 12, Math.max(rowWidth, phone ? 230 : 300) + 2 * pad));
+    const panelWidth = Math.round(Math.min(strip.area.width - 12, Math.max(rowWidth, phone ? 230 : 300) + 2 * pad));
     const panel: Rect = {
-      x: Math.round(area.x + (area.width - panelWidth) / 2),
-      y: Math.round(area.y + peekTopClear(view.layout.viewport)),
+      x: Math.round(strip.area.x + (strip.area.width - panelWidth) / 2),
+      y: Math.round(strip.area.y + strip.topClear),
       width: panelWidth,
       height: pad * 2 + titleHeight + cardHeight + nameHeight,
     };

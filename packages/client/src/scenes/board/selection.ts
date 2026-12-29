@@ -263,6 +263,21 @@ export function targetState(selection: Selection, id: InstanceId): TargetState {
   return "rest";
 }
 
+/** The questions a press on a card in play answers. The rest are answered on the bar, or by a hero or a hand card. */
+const ANSWERED_ON_THE_TABLE: ReadonlySet<Selection["kind"]> = new Set([
+  "targeting",
+  "paying",
+  "dividingPower",
+  "choosingDiscard",
+  "choosingInPlayCost",
+  "choosingSource",
+]);
+
+/** Whether pressing card `id` on the table is an answer to the open question. */
+export function answersOnTable(selection: Selection, id: InstanceId): boolean {
+  return ANSWERED_ON_THE_TABLE.has(selection.kind) && targetState(selection, id) !== "unavailable";
+}
+
 /**
  * Which card a tap on `id`, a card drawn over its `host`, answers for: the host, while the open mode can take the host
  * and not the card over it, so a picture never leaves a dead spot on a target. Choosing a player, only a hero answers.
@@ -283,6 +298,13 @@ export function dimAlpha(selection: Selection, id: InstanceId): number {
   return targetState(selection, id) === "unavailable" ? ink.illegal : 1;
 }
 
+/** `dimAlpha` on a table of loose cards, where the arrow of a basic attack or thwart starts at its character. */
+export function looseDimAlpha(selection: Selection, id: InstanceId): number {
+  const action = selection.kind === "targeting" ? selection.action.action : null;
+  const aims = (action?.kind === "basicAttack" || action?.kind === "basicThwart") && action.instanceId === id;
+  return aims ? 1 : dimAlpha(selection, id);
+}
+
 export const BASIC_TO_KIND: Record<BasicAction, string> = {
   attack: "basicAttack",
   thwart: "basicThwart",
@@ -297,6 +319,13 @@ export const basicKindOf = (entry: LegalAction): BasicAction | null => {
   }
   return null;
 };
+
+/** The identity whose "+N" is among the drawn focus keys, or null (`focusKey`). */
+export function identityNotesIn(keys: Iterable<string>): InstanceId | null {
+  const prefix = "identityNotes:";
+  for (const key of keys) if (key.startsWith(prefix)) return key.slice(prefix.length) as InstanceId;
+  return null;
+}
 
 /** One string per focusable thing, so a rect can be looked up by what it is. */
 export const focusKey = (target: FocusTarget): string =>
@@ -334,13 +363,19 @@ export const focusKey = (target: FocusTarget): string =>
                                   ? "discard"
                                   : target.kind === "victoryDisplay"
                                     ? "victoryDisplay"
-                                    : target.kind === "scenarioArea"
-                                      ? `scenarioArea:${target.name}`
-                                      : target.kind === "playAreaSort"
-                                        ? "playAreaSort"
-                                        : target.kind === "handSort"
-                                          ? "handSort"
-                                          : target.kind;
+                                    : target.kind === "strip"
+                                      ? `strip:${target.key}`
+                                      : target.kind === "scenarioArea"
+                                        ? `scenarioArea:${target.name}`
+                                        : target.kind === "playGroup"
+                                          ? `playGroup:${target.group}`
+                                          : target.kind === "identityNotes"
+                                            ? `identityNotes:${target.instanceId}`
+                                            : target.kind === "playAreaSort"
+                                              ? "playAreaSort"
+                                              : target.kind === "handSort"
+                                                ? "handSort"
+                                                : target.kind;
 
 /**
  * Re-aims the engine's example command at the target the player picked. Only

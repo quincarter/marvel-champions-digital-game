@@ -12,6 +12,9 @@ export const McSettingsLayoutsStyles = [
       margin-top: 5px;
       max-width: 600px;
     }
+    mc-layout-options {
+      max-width: 900px;
+    }
   `,
   PageRowHostStyles,
 ];

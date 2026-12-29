@@ -46,7 +46,6 @@ import {
   type LossCalloutCard,
   type LossCalloutWords,
 } from "../../view/loss-callout.js";
-import { peekTopClear } from "../../view/peek-banner.js";
 import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
 import { replayCovers } from "../../view/replay-cover.js";
 import { closeExhibit, drawExhibitCase, drawExhibitRows, exhibitRowsHeight } from "../../ui/exhibit-case.js";
@@ -214,7 +213,7 @@ export class LossCalloutStrip {
   }
 
   /** The oldest callout, or a check back shortly while the table is covered. */
-  draw(area: Rect, visible: boolean, redraw: () => void): void {
+  draw(area: Rect, visible: boolean, redraw: () => void, topClear: number): void {
     const scene = this.#scene;
     const now = scene.time.now;
     this.panel = null;
@@ -271,13 +270,7 @@ export class LossCalloutStrip {
       ...(callout.causeInstanceId ? [callout.causeInstanceId] : []),
       ...(host !== null && callout.pile.kind !== "tucked" && host !== callout.countdownInstanceId ? [host] : []),
     ];
-    const layout = lossCalloutLayout(
-      area,
-      peekTopClear({ x: 0, y: 0, width: scene.scale.gameSize.width, height: scene.scale.gameSize.height }),
-      callout.moved.length,
-      why.length,
-      phone,
-    );
+    const layout = lossCalloutLayout(area, topClear, callout.moved.length, why.length, phone);
     const dismiss = (): void => {
       entry.shownAt = -Infinity;
       redraw();

@@ -1,0 +1,332 @@
+/**
+ * The villain phase's motion on a table of loose cards (#659): what moves as the phase's reveal steps on, planned from
+ * the table drawn before and the table drawn now. Plain data with times from 0; `scenes/board/loose/villain-motion.ts`
+ * draws it. The sequence and the pacing are the walkthrough's; this only reads what changed between two of its tables.
+ */
+import type { GameEvent, GameState, InstanceId, PlayerId } from "@mc/engine";
+import type { Beat, BeatTone } from "./beats.js";
+
+export type VillainTone = BeatTone;
+
+export type VillainAct =
+  /** The villain or a minion goes at its target and comes back. */
+  | { readonly kind: "lunge"; readonly card: InstanceId; readonly target: InstanceId; readonly tone: VillainTone }
+  /** What happened to a card, said over it: a number, or a word ("TOUGH", "DEFEATED"). */
+  | {
+      readonly kind: "burst";
+      readonly target: InstanceId;
+      readonly text: string;
+      readonly tone: VillainTone;
+      tint?: number;
+    }
+  /** An encounter card dealt facedown to a player. */
+  | { readonly kind: "deal"; readonly card: InstanceId; readonly playerId: PlayerId }
+  /** A character steps up: "Defends!" over it, then the aim line from the enemy to it. */
+  | { readonly kind: "defend"; readonly card: InstanceId; readonly enemy: InstanceId }
+  /** "Villain phase" sweeping across the table. */
+  | { readonly kind: "banner" };
+
+/** One act and when it runs, ms from the start of its plan. `hit` is a lunge's moment of contact. */
+export type TimedVillainAct = VillainAct & { readonly start: number; readonly hit: number; readonly end: number };
+
+export interface VillainCue {
+  readonly name: "lunge" | "threat-lands" | "burst-damage" | "card-dealt" | "phase-banner" | "word-stamp";
+  readonly at: number;
+}
+
+export interface VillainMotionPlan {
+  readonly acts: readonly TimedVillainAct[];
+  readonly cues: readonly VillainCue[];
+  /** When the table may show its new numbers; 0 when nothing is held back. */
+  readonly releaseAt: number;
+  readonly endAt: number;
+  /** Reduced motion: what shows only fades. */
+  readonly still: boolean;
+}
+
+export const LUNGE_MS = 1500;
+export const LUNGE_HIT_MS = 400;
+/** A defender's moment: the word at once, the aim line drawn once it has been read. */
+export const DEFEND_WORD_AT = 60;
+export const DEFEND_AIM_AT = 360;
+export const DEFEND_MS = 1160;
+/** How long "Defends!" is up, from when it is stamped. */
+export const DEFEND_WORD_MS = 1000;
+export const THREAT_MS = 900;
+export const DEAL_MS = 420;
+export const DEAL_GAP_MS = 260;
+export const BANNER_SWEEP_MS = 1250;
+/** A fade, which is all reduced motion shows. */
+export const STILL_MS = 700;
+
+/** The longest a still plan's texts stay up. */
+export const STILL_MOST_MS = 2500;
+const STILL_MORE_MS = 400;
+
+/**
+ * The reveal cursor the table has moved to (`moved`, null for a resumed phase, which lands with nothing moving) as the
+ * screen shows `to`: the step to move, if any. It never goes back within a phase, so a beat shown again (a spotlight
+ * draws the table one behind) does not play twice.
+ */
+export function motionStep(
+  moved: number | null,
+  to: number,
+): { readonly moved: number; readonly step: { readonly from: number; readonly to: number } | null } {
+  if (moved === null) return { moved: to, step: null };
+  return to > moved ? { moved: to, step: { from: moved, to } } : { moved, step: null };
+}
+
+/**
+ * Where the text in `slot` over a card stands: each further one `gap` on toward the middle of the table's `window`, and
+ * none outside it.
+ */
+export function burstY(
+  cardY: number,
+  radius: number,
+  gap: number,
+  slot: number,
+  window: { readonly y: number; readonly height: number },
+): number {
+  const top = window.y + radius;
+  const bottom = Math.max(top, window.y + window.height - radius);
+  const down = cardY < window.y + window.height / 2;
+  const from = Math.min(bottom, Math.max(top, cardY));
+  return Math.min(bottom, Math.max(top, from + (down ? gap : -gap) * slot));
+}
+
+/** `floats` as a still plan says them: numbers of one kind on a card added up, each word once. */
+function summed(floats: readonly Beat[]): Beat[] {
+  const seenBy = new Map<string, { beat: Beat; amount: number }>();
+  for (const beat of floats) {
+    const [, sign, amount, what] = /^([+−])(\d+)(.*)$/.exec(beat.text) ?? [];
+    const key = JSON.stringify([beat.anchor, beat.tone, sign ?? "", what ?? beat.text]);
+    const seen = seenBy.get(key);
+    if (!seen) seenBy.set(key, { beat, amount: Number(amount ?? 0) });
+    else if (sign) {
+      seen.amount += Number(amount);
+      seen.beat = { ...beat, text: `${sign}${seen.amount}${what}` };
+    }
+  }
+  return [...seenBy.values()].map((entry) => entry.beat);
+}
+
+/** An attack or a scheme that has just resolved: who went, and at whom. */
+export interface VillainActivation {
+  readonly enemy: InstanceId;
+  readonly target: InstanceId;
+  readonly tone: VillainTone;
+}
+
+export interface VillainMotionInput {
+  /** The attack or scheme that strikes on this step, if one does. */
+  readonly activation: VillainActivation | null;
+  /** What floats over the cards on this step (`WalkthroughBeat.floats`). */
+  readonly floats: readonly Beat[];
+  /** Cards newly in a facedown pile, in the order dealt. */
+  readonly dealt: readonly { readonly instanceId: InstanceId; readonly playerId: PlayerId }[];
+  /** The phase has just begun. */
+  readonly opening: boolean;
+  readonly still: boolean;
+  /** A character declared as a defender on this step, and whom it defends against. */
+  readonly defense?: { readonly defender: InstanceId; readonly enemy: InstanceId } | null;
+}
+
+export function planVillainMotion(input: VillainMotionInput): VillainMotionPlan | null {
+  const { activation, floats, dealt, opening, still } = input;
+  const acts: TimedVillainAct[] = [];
+  const cues: VillainCue[] = [];
+
+  if (opening && !still) {
+    acts.push({ kind: "banner", start: 0, hit: 0, end: BANNER_SWEEP_MS });
+    cues.push({ name: "phase-banner", at: 0 });
+  }
+  const lunges = activation !== null && !still && activation.enemy !== activation.target;
+  if (lunges) {
+    acts.push({
+      kind: "lunge",
+      card: activation.enemy,
+      target: activation.target,
+      tone: activation.tone,
+      start: 0,
+      hit: LUNGE_HIT_MS,
+      end: LUNGE_MS,
+    });
+    cues.push({ name: "lunge", at: 0 });
+  }
+  const at = lunges ? LUNGE_HIT_MS : 0;
+  // "RESOLVED" says nothing a player can act on, and on a card mid-phase reads as if something ended.
+  const said = floats.filter((float) => float.text !== "RESOLVED");
+  for (const { anchor, text, tone } of still ? summed(said) : said) {
+    // A still text that stands for several, or shares its card with others, is given longer to be read.
+    const told = still ? said.filter((float) => float.anchor === anchor).length : 1;
+    const length = still ? Math.min(STILL_MOST_MS, STILL_MS + STILL_MORE_MS * (told - 1)) : THREAT_MS;
+    acts.push({ kind: "burst", target: anchor, text, tone, start: at, hit: at, end: at + length });
+    if (tone === "damage") cues.push({ name: "burst-damage", at });
+    else if (tone === "threat") cues.push({ name: "threat-lands", at });
+  }
+  if (input.defense) {
+    const { defender, enemy } = input.defense;
+    acts.push({ kind: "defend", card: defender, enemy, start: 0, hit: DEFEND_WORD_AT, end: DEFEND_MS });
+    cues.push({ name: "word-stamp", at: DEFEND_WORD_AT });
+  }
+  if (!still)
+    dealt.forEach((card, index) => {
+      const start = index * DEAL_GAP_MS;
+      acts.push({
+        kind: "deal",
+        card: card.instanceId,
+        playerId: card.playerId,
+        start,
+        hit: start + DEAL_MS,
+        end: start + DEAL_MS,
+      });
+      cues.push({ name: "card-dealt", at: start });
+    });
+  if (acts.length === 0) return null;
+  return {
+    acts,
+    cues: still ? [] : cues.sort((a, b) => a.at - b.at),
+    // Only a lunge holds the table as it was: everything else lands as it shows.
+    releaseAt: lunges ? LUNGE_HIT_MS : 0,
+    endAt: Math.max(...acts.map((act) => act.end)),
+    still,
+  };
+}
+
+/**
+ * `plan` while an earlier lunge has `remaining` ms still to strike: what it says over the cards waits for the strike, as
+ * the table does (an overkill or a retaliate told at Fast, before the blow has landed).
+ */
+export function afterStrike(plan: VillainMotionPlan, remaining: number): VillainMotionPlan {
+  if (remaining <= 0 || plan.acts.some((act) => act.kind === "lunge")) return plan;
+  const acts = plan.acts.map((act) => {
+    const wait = act.kind === "burst" ? Math.max(0, remaining - act.start) : 0;
+    return { ...act, start: act.start + wait, hit: act.hit + wait, end: act.end + wait };
+  });
+  return {
+    ...plan,
+    acts,
+    cues: plan.cues
+      .map((cue) =>
+        cue.name === "burst-damage" || cue.name === "threat-lands" ? { ...cue, at: Math.max(cue.at, remaining) } : cue,
+      )
+      .sort((a, b) => a.at - b.at),
+    endAt: Math.max(...acts.map((act) => act.end)),
+  };
+}
+
+/** The defender declared between the reveal cursor at `from` and at `to`; null for none, or an attack left alone. */
+export function defenseBetween(
+  beats: readonly VillainBeatLike[],
+  from: number,
+  to: number,
+): { readonly defender: InstanceId; readonly enemy: InstanceId } | null {
+  for (const beat of beats.slice(from, to)) {
+    const defender = beat.activation?.defender?.instanceId;
+    if (beat.eventType === "defenderDeclared" && defender) return { defender, enemy: beat.activation!.enemyInstanceId };
+  }
+  return null;
+}
+
+/** What is not floated over a card: all of it, or the one word. */
+export interface Hush {
+  readonly target: InstanceId;
+  readonly text?: string;
+}
+
+export function hushedPlan(plan: VillainMotionPlan, hushed: readonly Hush[]): VillainMotionPlan {
+  if (hushed.length === 0) return plan;
+  const acts = plan.acts.filter(
+    (act) =>
+      act.kind !== "burst" ||
+      !hushed.some((each) => each.target === act.target && (each.text === undefined || each.text === act.text)),
+  );
+  return acts.length === plan.acts.length ? plan : { ...plan, acts };
+}
+
+/** `plan` with the words it says of a status in `tint`; the same plan when it says none. */
+export function tintedStatus(plan: VillainMotionPlan, tint: number): VillainMotionPlan {
+  if (!plan.acts.some((act) => act.kind === "burst" && act.tone === "status")) return plan;
+  return {
+    ...plan,
+    acts: plan.acts.map((act) => (act.kind === "burst" && act.tone === "status" ? { ...act, tint } : act)),
+  };
+}
+
+/** The little of a walkthrough beat this reads. */
+export interface VillainBeatLike {
+  readonly eventType?: GameEvent["type"];
+  readonly floats?: readonly Beat[];
+  readonly activation:
+    | {
+        readonly kind: "attack" | "scheme";
+        readonly enemyInstanceId: InstanceId;
+        readonly attackedPlayerId?: PlayerId;
+        readonly defender?: { readonly instanceId: InstanceId | null } | null;
+        readonly resolved: {
+          readonly targetInstanceId?: InstanceId;
+          readonly damageTo?: InstanceId;
+          readonly damageDealt?: number;
+          readonly schemeInstanceId?: InstanceId;
+          readonly threatPlaced?: number;
+        } | null;
+      }
+    | null
+    | undefined;
+}
+
+/** What shows an attack or a scheme stopped, where no number lands on the card. */
+const STOPPED: readonly (GameEvent["type"] | undefined)[] = [
+  "damagePrevented",
+  "damageNotDealt",
+  "threatPrevented",
+  "statusRemoved",
+];
+
+/**
+ * The beat an activation resolved at `resolvedAt` strikes on, so the lunge and what it does to `target` are one step:
+ * the one where the number lands on it, else the one that says it was stopped. Only the activation's own beats are
+ * searched. With nothing to land, the resolving beat itself; -1 while the landing has not been told.
+ */
+function strikeBeat(beats: readonly VillainBeatLike[], resolvedAt: number, target: InstanceId): number {
+  const resolved = beats[resolvedAt]!.activation!.resolved!;
+  if ((resolved.damageDealt ?? resolved.threatPlaced ?? 0) <= 0) return resolvedAt;
+  let stopped = -1;
+  for (let index = resolvedAt; index < beats.length; index++) {
+    const beat = beats[index]!;
+    if (beat.activation?.resolved !== resolved) break;
+    const on = (beat.floats ?? []).filter((float) => float.anchor === target);
+    if (on.some((float) => float.tone === "damage" || float.tone === "threat")) return index;
+    if (stopped < 0 && (on.length > 0 || STOPPED.includes(beat.eventType))) stopped = index;
+  }
+  return stopped;
+}
+
+/** The attack or scheme that strikes between the reveal cursor at `from` and at `to`. */
+export function resolvedBetween(
+  beats: readonly VillainBeatLike[],
+  from: number,
+  to: number,
+  game: GameState,
+): VillainActivation | null {
+  // By the resolution itself: the same enemy may resolve again right after (an attack an effect starts).
+  const seen = new Set<object>();
+  for (let index = 0; index < Math.min(to, beats.length); index++) {
+    const activation = beats[index]!.activation;
+    if (!activation?.resolved || seen.has(activation.resolved)) continue;
+    seen.add(activation.resolved);
+    const hero = game.players.find((player) => player.playerId === activation.attackedPlayerId)?.identity.instanceId;
+    const scheme = activation.kind === "scheme";
+    const target = scheme
+      ? (activation.resolved.schemeInstanceId ?? game.mainScheme.instanceId)
+      : // Damage sent elsewhere (Psychic Misdirection) is where the attack is seen to land.
+        (activation.resolved.damageTo ??
+        activation.resolved.targetInstanceId ??
+        activation.defender?.instanceId ??
+        hero);
+    if (!target) continue;
+    const at = strikeBeat(beats, index, target);
+    if (at >= from && at < to) return { enemy: activation.enemyInstanceId, target, tone: scheme ? "threat" : "damage" };
+  }
+  return null;
+}

@@ -25,6 +25,7 @@ import { McButton } from "./widgets.js";
 import { McTermText } from "./term-text.js";
 import { McTooltip } from "./tooltip.js";
 import { textStyle } from "./theme.js";
+import { onTap } from "./tap.js";
 
 const PAD = 16;
 const MAX_WIDTH = 340;
@@ -315,6 +316,6 @@ function makeLinkZone(
     .zone(label.x + label.width / 2 - w / 2, label.y + label.height / 2 - h / 2, w, h)
     .setOrigin(0, 0)
     .setInteractive({ useHandCursor: true });
-  zone.on("pointerup", onClick);
+  onTap(zone, onClick);
   return zone;
 }

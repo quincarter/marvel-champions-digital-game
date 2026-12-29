@@ -6,7 +6,7 @@ import { VIEWER_EVENT, type ViewerEventDetail } from "./viewer-events.types.js";
 export const VIEWER_FEATURE = defineFeature<ViewerEventDetail>(VIEWER_EVENT, {
   close: {},
   step: {
-    direction: oneOfAt<ViewerEventDetail, "step", "direction">()([1, -1]),
+    direction: oneOfAt<ViewerEventDetail, "step", "direction">()([-1, 1]),
   },
   promo: {},
 });

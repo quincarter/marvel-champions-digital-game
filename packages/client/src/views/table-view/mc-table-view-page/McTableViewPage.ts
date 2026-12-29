@@ -2,6 +2,7 @@ import { glyphLabelShift, ThemeStyles } from "@mc/ui";
 import { html, nothing, type PropertyDeclarations } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
 import { prefersLessMotion } from "../../../components/campaign/shared/entrance.controller.js";
+import "../../../components/table-view/mc-layout-options/mc-layout-options.js";
 import "../../../components/table-view/mc-layout-picker/mc-layout-picker.js";
 import { TABLE_VIEW_FEATURE } from "../../../components/table-view/table-view.feature.js";
 import type { TableViewEventDetail, TableViewPageModel } from "../../../components/table-view/table-view.types.js";
@@ -67,6 +68,11 @@ export class McTableViewPage extends FeatureElement<TableViewEventDetail> {
     const slide = panel.animate?.([{ transform: "none" }, { transform: this.#away() }], { ...SLIDE, fill: "forwards" });
     // A cancelled animation (the page removed mid-slide) has left all the same.
     await slide?.finished.catch(() => undefined);
+  }
+
+  /** The panel's scrolling body (the stick moves it). */
+  get scroller(): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>(".body");
   }
 
   /** Where the panel is when it is off the screen. */
@@ -142,6 +148,11 @@ export class McTableViewPage extends FeatureElement<TableViewEventDetail> {
             <mc-layout-picker .label=${model.layoutTitle} .choices=${model.choices}></mc-layout-picker>
             <p class="note" role="status">${model.note}</p>
           </section>
+          <mc-layout-options
+            stop-prefix="option:"
+            layout-id=${model.choices.find((choice) => choice.selected)?.id ?? ""}
+            language=${model.language}
+          ></mc-layout-options>
         </div>
         <footer>${allSettings}${side ? this.#done(model) : nothing}</footer>
       </div>`;

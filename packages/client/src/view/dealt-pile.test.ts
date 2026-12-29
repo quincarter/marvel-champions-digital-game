@@ -8,8 +8,10 @@ import {
   dealtReasonWords,
   dealtReasonsOf,
   dealtWords,
+  sidePileParts,
 } from "./dealt-pile.js";
-import type { Rect } from "./layout.js";
+import type { Rect, TableSide } from "./layout.js";
+import { innerEdgeAt } from "./side-panel-layout.js";
 
 const id = (value: string): InstanceId => value as InstanceId;
 const p1 = "p1" as PlayerId;
@@ -32,6 +34,18 @@ const inside = (inner: Rect, outer: Rect): boolean =>
   inner.y + inner.height <= outer.y + outer.height;
 
 describe("dealtPileParts", () => {
+  test("on a bare card the pile and its chip sit in the top right corner, inside the card", () => {
+    for (const card of [
+      { x: 8, y: 400, width: 130, height: 182 },
+      { x: 8, y: 400, width: 160, height: 224 },
+    ]) {
+      const { rect } = dealtPileParts(card, "card")!;
+      expect(inside(rect, card)).toBe(true);
+      expect(rect.x).toBeGreaterThan(card.x + card.width / 2);
+      expect(rect.y + rect.height).toBeLessThan(card.y + card.height * 0.6);
+    }
+  });
+
   test("on a wide identity panel the pile sits in the art column's right edge, inside the panel", () => {
     for (const panel of [
       { x: 8, y: 400, width: 300, height: 300 },
@@ -116,5 +130,41 @@ describe("dealtCaption", () => {
     expect(dealtCaption(2, ["Hazard"])).toBe(
       "2 facedown encounter cards \u00b7 Hazard \u00b7 revealed in the villain phase",
     );
+  });
+});
+
+describe("sidePileParts", () => {
+  const side = (width: number, height: number, edge: "left" | "right"): TableSide => {
+    const rect = { x: 100, y: 50, width, height };
+    return { rect, info: rect, lean: { edge, by: 40 } };
+  };
+  test.each([
+    [314, 850],
+    [225, 760],
+    [420, 150],
+  ])("stands in the top inner corner of a %i by %i side, inside its slant and off its middle", (width, height) => {
+    for (const edge of ["left", "right"] as const) {
+      const at = side(width, height, edge);
+      const { rect } = sidePileParts(at);
+      const foot = rect.y + rect.height;
+      expect(rect.y).toBeGreaterThanOrEqual(at.rect.y);
+      expect(foot).toBeLessThan(at.rect.y + height * 0.5);
+      const middle = at.rect.x + width / 2;
+      if (edge === "right") {
+        expect(rect.x + rect.width).toBeLessThan(innerEdgeAt(at, foot));
+        expect(rect.x).toBeGreaterThan(middle);
+      } else {
+        expect(rect.x).toBeGreaterThan(innerEdgeAt(at, at.rect.y));
+        expect(rect.x + rect.width).toBeLessThan(middle);
+      }
+    }
+  });
+
+  test("drops under the side's tag where the two would touch, and never cuts it", () => {
+    const at = side(217, 700, "right");
+    const short = { x: 150, y: 58, width: 40, height: 20 };
+    expect(sidePileParts(at, short)).toEqual(sidePileParts(at));
+    const long = { ...short, width: 110, height: 36 };
+    expect(sidePileParts(at, long).rect.y).toBeGreaterThanOrEqual(long.y + long.height);
   });
 });

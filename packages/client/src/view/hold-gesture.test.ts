@@ -185,4 +185,30 @@ describe("HoldGesture drag distances", () => {
     gesture.down(100, 50, false);
     expect(gesture.dragDelta(300, 10)).toBeNull();
   });
+
+  it("a press that stopped a gliding row is no tap and no hold, and can still drag the row", () => {
+    const gesture = handCard();
+    gesture.down(100, 100, false);
+    gesture.caught();
+    expect(gesture.holdElapsed(100, 100, true)).toBe(false);
+    expect(gesture.up(false, 100, 100)).toBe(false);
+    gesture.down(100, 100, false);
+    gesture.caught();
+    expect(gesture.dragDelta(100 + HOLD_SLOP_PX + 3, 10, 100)).toBe(0);
+    expect(gesture.dragDelta(100 + HOLD_SLOP_PX + 13, 20, 100)).toBe(10);
+  });
+
+  it("a finger that swipes out and back to where it began has not tapped, though it may still be held", () => {
+    const gesture = card();
+    gesture.down(100, 100, false);
+    gesture.move(160, 100);
+    gesture.move(101, 100);
+    expect(gesture.holdElapsed(101, 100, true)).toBe(true);
+
+    const swiped = card();
+    swiped.down(100, 100, false);
+    swiped.move(100, 40);
+    swiped.move(100, 100);
+    expect(swiped.up(false, 100, 100)).toBe(false);
+  });
 });

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../mc-button/mc-button.js";
 import "../mc-volume-slider.js";
 import type { SlideDetail } from "../../../shared/popup.types.js";
@@ -86,5 +86,45 @@ describe("mc-volume-slider", () => {
     expect(el.shadowRoot!.querySelector("slot[name='preview']")).not.toBeNull();
     expect(el.track).not.toBeNull();
     expect(el.hasAttribute("heading")).toBe(true);
+  });
+
+  it("says a drag was broken off, once, however it was, and not after a release", async () => {
+    const { el, track } = await mount();
+    const cancelled = vi.fn();
+    el.addEventListener("mc-slide-cancel", cancelled);
+    const drag = () => {
+      track.dispatchEvent(at("pointerdown", 20, 20));
+      track.dispatchEvent(at("pointermove", 60, 21));
+    };
+
+    drag();
+    track.dispatchEvent(at("pointercancel", 60, 21));
+    track.dispatchEvent(at("lostpointercapture", 60, 21));
+    expect(cancelled).toHaveBeenCalledTimes(1);
+
+    drag();
+    el.cancelPress();
+    expect(cancelled).toHaveBeenCalledTimes(2);
+
+    drag();
+    track.dispatchEvent(at("pointermove", 70, 21, { buttons: 0, pointerType: "mouse" }));
+    expect(cancelled).toHaveBeenCalledTimes(3);
+
+    drag();
+    track.dispatchEvent(at("pointerup", 68, 21));
+    track.dispatchEvent(at("lostpointercapture", 68, 21));
+    expect(cancelled).toHaveBeenCalledTimes(3);
+  });
+
+  it("gives the step buttons their translated names", async () => {
+    const { el } = await mount();
+    el.stepNames = ["Zoom: less", "Zoom: more"];
+    await el.updateComplete;
+    const buttons = [...el.shadowRoot!.querySelectorAll("mc-button")];
+    await Promise.all(buttons.map((button) => button.updateComplete));
+    expect(buttons.map((button) => button.shadowRoot!.querySelector("button")!.getAttribute("aria-label"))).toEqual([
+      "Zoom: less",
+      "Zoom: more",
+    ]);
   });
 });

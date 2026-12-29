@@ -10,7 +10,7 @@ export const LOBBY_FEATURE = defineFeature<LobbyEvent>(LOBBY_EVENT, {
   leave: {},
   "copy-link": {},
   tab: {
-    tab: oneOfAt<LobbyEvent, "tab", "tab">()(["seats", "settings", "chat"]),
+    tab: oneOfAt<LobbyEvent, "tab", "tab">()(["chat", "seats", "settings"]),
   },
   setup: {},
   "seat-count": {
@@ -19,12 +19,12 @@ export const LOBBY_FEATURE = defineFeature<LobbyEvent>(LOBBY_EVENT, {
   "dismiss-result": {},
   seat: {
     seat: ["string"],
-    action: oneOfAt<LobbyEvent, "seat", "action">()(["leave", "ask", "take", "withdraw", "remove"]),
+    action: oneOfAt<LobbyEvent, "seat", "action">()(["ask", "leave", "remove", "take", "withdraw"]),
     participant: ["string", "undefined"],
   },
   "seat-play": {
     seat: ["string"],
-    kind: oneOfAt<LobbyEvent, "seat-play", "kind">()(["takeOver", "giveBack"]),
+    kind: oneOfAt<LobbyEvent, "seat-play", "kind">()(["giveBack", "takeOver"]),
   },
   "seat-give": {
     seat: ["string"],
@@ -53,20 +53,20 @@ export const LOBBY_FEATURE = defineFeature<LobbyEvent>(LOBBY_EVENT, {
     key: ["string"],
   },
   chat: {
-    what: oneOfAt<LobbyEvent, "chat", "what">()(["close", "open", "popout", "bring-back"]),
+    what: oneOfAt<LobbyEvent, "chat", "what">()(["bring-back", "close", "open", "popout"]),
   },
   footer: {
     action: oneOfAt<LobbyEvent, "footer", "action">()([
-      "start",
-      "ready-check",
-      "stay",
-      "close-room",
       "back-title",
+      "close-room",
       "enter-password",
+      "ready-check",
+      "start",
+      "stay",
     ]),
   },
   campaign: {
-    what: oneOfAt<LobbyEvent, "campaign", "what">()(["replace", "stop", "log", "keep"]),
+    what: oneOfAt<LobbyEvent, "campaign", "what">()(["keep", "log", "replace", "stop"]),
     stamp: ["object", "undefined"],
   },
 });

@@ -7,7 +7,7 @@
  * when the Board shows the handle and which way the docked phase slides.
  */
 import type { GameState, PlayerId } from "@mc/engine";
-import type { FormFactor, Rect } from "./layout.js";
+import type { FormFactor, Rect, TableSide } from "./layout.js";
 import type { Walkthrough } from "./villain-walkthrough.js";
 
 export interface VillainReview {
@@ -29,8 +29,17 @@ export function showReviewHandle(review: VillainReview | null, game: GameState |
 
 export type SlideEdge = "right" | "top" | "bottom";
 
-/** Where the docked phase comes from and goes back to: the rail's right edge, the band's top, the tab's bottom. */
-export function villainSlideEdge(formFactor: FormFactor): SlideEdge {
+/**
+ * Where the phase comes from and goes back to. Docked: the edge of the screen its panel stands on. Over the whole
+ * screen: the one a phase of this form factor usually docks on.
+ */
+export function villainSlideEdge(
+  formFactor: FormFactor,
+  docked?: { readonly kind: string; readonly panel: Rect; readonly viewport: Rect },
+): SlideEdge {
+  if (docked?.kind === "rail") return "right";
+  if (docked?.kind === "band")
+    return docked.panel.y + docked.panel.height >= docked.viewport.y + docked.viewport.height ? "bottom" : "top";
   switch (formFactor) {
     case "desktop":
       return "right";
@@ -71,18 +80,29 @@ export function reviewHandleRect(viewport: Rect, top: number, bottom: number): R
 /** Below this much of the play area in view, the handle hides until the table scrolls back to it. */
 const MIN_PLAY_BAND = 80;
 
+/** What a side's corner tag takes of its top, at two lines. */
+const SIDE_TAG_ROOM = 48;
+
 /**
  * The height the handle centers on: level with the play area (the owner, 2026-10-14), but only the part of it inside
  * the table window, since the play area scrolls with an enlarged card size while the chrome and the hand stay pinned
  * (#1375). With too little of the play area in view the handle hides (null) rather than sit over the zones beside it,
  * which are not kept clear of it; B / N and View still reopen the recap. With no play area on this tab (another phone
- * tab, whose content is all kept clear of it), the whole table window.
+ * tab, whose content is all kept clear of it), the whole table window. Where the villain is a whole side of the table
+ * and stands beside the play area, his picture: under his tag and above what is written
+ * over it, from `stackTop` down (his name and numbers, and any notes).
  */
 export function reviewHandleBand(
   playArea: Rect | null,
   tableWindow: Rect,
+  villain?: { readonly side: TableSide; readonly stackTop: number },
 ): { readonly top: number; readonly bottom: number } | null {
   const windowBottom = tableWindow.y + tableWindow.height;
+  if (villain && playArea && villain.side.rect.y + villain.side.rect.height > playArea.y) {
+    const top = Math.max(villain.side.rect.y + SIDE_TAG_ROOM, tableWindow.y);
+    const bottom = Math.min(villain.stackTop - 8, windowBottom);
+    return bottom - top >= MIN_PLAY_BAND ? { top, bottom } : null;
+  }
   if (!playArea) return { top: tableWindow.y, bottom: windowBottom };
   const top = Math.max(playArea.y, tableWindow.y);
   const bottom = Math.min(playArea.y + playArea.height, windowBottom);

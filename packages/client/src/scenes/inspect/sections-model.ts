@@ -43,6 +43,7 @@ function extraNotesOf(model: InspectModel): readonly InspectNoteInput[] {
     ...(model.reverseNote ? [note("inspect.note.otherSide", [model.reverseNote])] : []),
     ...(model.forcedNote ? [note("inspect.note.forced", [model.forcedNote])] : []),
     ...(model.areaNotes.length > 0 ? [note("inspect.note.area", model.areaNotes)] : []),
+    ...(model.seatNotes?.length ? [note("inspect.note.seat", model.seatNotes)] : []),
   ];
 }
 
