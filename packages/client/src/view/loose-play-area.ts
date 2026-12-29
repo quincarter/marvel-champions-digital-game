@@ -185,7 +185,7 @@ function oneRow(area: Rect, groups: readonly Group[], floor: Sizes, scale: numbe
 /** Which groups go on which of two rows: allies and supports above, the rest below. */
 function twoRows(groups: readonly Group[]): readonly (readonly Group[])[] {
   const upper = groups.filter((group) => group.kind === "ally" || group.kind === "support");
-  const lower = groups.filter((group) => group.kind === "upgrade" || group.kind === "other");
+  const lower = groups.filter((group) => group.kind !== "ally" && group.kind !== "support");
   if (upper.length > 0 && lower.length > 0) return [upper, lower];
   const only = upper.length > 0 ? upper : lower;
   return only.length > 1 ? [only.slice(0, 1), only.slice(1)] : [only];

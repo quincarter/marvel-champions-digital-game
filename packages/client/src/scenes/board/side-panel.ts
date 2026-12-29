@@ -102,6 +102,7 @@ import {
   watchedFirst,
   type LeadChip,
 } from "./character-panel.js";
+import { campaignAsideOf } from "./loose/campaign-cards.js";
 import { flashStruck, shakeStruck } from "./loose/struck-card.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
 import { drawCharacterCard } from "./character-card.js";
@@ -134,6 +135,8 @@ export interface DrawSideOptions {
   readonly dealt?: readonly InstanceId[];
   /** The cards that lie in the play area beside this side, each with its own place and press there. */
   readonly inPlay?: ReadonlySet<InstanceId>;
+  /** The cards the campaign gave this player, which lie over the name where there is room (`campaign-cards.ts`). */
+  readonly campaign?: readonly CharacterPanel[];
   /** What the layout paints over the sides' feet (its bars): the side takes no press or ring there. */
   readonly covers?: readonly Rect[];
 }
@@ -323,9 +326,14 @@ export function drawSide(
     ...(tag ? [tag] : []),
     ...(options.dealt?.length ? [pile.rect] : []),
   ];
-  ctx.frame.sideStackTops.set(id, plan.top);
-  ctx.frame.tagRooms.set(id, sideTagRoom(hit, info, low ? rect.y : tagFoot, plan, nameReach, align, low, corners));
-  paintShade(shade, side, plan.top, pictureFoot, groundColor);
+  const aside = low ? null : campaignAsideOf(ctx, side, options.campaign ?? [], { stackTop: plan.top, tagFoot });
+  const stackTop = aside?.top ?? plan.top;
+  ctx.frame.sideStackTops.set(id, stackTop);
+  ctx.frame.tagRooms.set(
+    id,
+    sideTagRoom(hit, info, low ? rect.y : tagFoot, { ...plan, top: stackTop }, nameReach, align, low, corners),
+  );
+  paintShade(shade, side, stackTop, pictureFoot, groundColor);
 
   name.setPosition(align === "left" ? info.x : info.x + info.width - name.width, plan.name.y);
   scene.children.bringToTop(name);
@@ -399,7 +407,7 @@ export function drawSide(
   const firstCard = scene.children?.list.length ?? 0;
   if (side.card) {
     drawCharacterCard(ctx, side, side.card, panel, {
-      stackTop: plan.top,
+      stackTop,
       tagFoot,
       dim,
       under: ground,
@@ -420,7 +428,7 @@ export function drawSide(
   ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), hit);
   // Everything with a press of its own comes after the side's, so it wins the pointer over it.
   if (rings && seatBadges.length > 0) {
-    const gap = Math.max(0, plan.top - 4 - ceiling);
+    const gap = Math.max(0, stackTop - 4 - ceiling);
     // A low side with no gap between the corner and the words has them beside its name or the pile dealt there, or not
     // at all: everything else on it is something to read.
     const lowRoom = (): Rect | null => {
@@ -441,6 +449,7 @@ export function drawSide(
       if (badge) drawTeamUpRing(scene, slot, badge, rings);
     }
   }
+  aside?.draw();
   for (const tap of taps) tap();
   moreTap?.();
   if (options.playerId) {

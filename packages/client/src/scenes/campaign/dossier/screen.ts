@@ -17,7 +17,7 @@ import { campaignDossierLog, campaignDossierOverview } from "../../../view/campa
 import { campaignRecordCanHost } from "../../../view/campaign-list-model.js";
 import { campaignRunModel, lostAtLineOf } from "../../../view/campaign-run-model.js";
 import { SCENES } from "../../keys.js";
-import type { CampaignDossierData, DossierTab } from "../routes.js";
+import type { CampaignDossierData, CampaignReturn, DossierTab } from "../routes.js";
 import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-screen-host.js";
 import { routeUnfoldedGame } from "../unfolded-game-route.js";
 import { heroSwitchOfferOf } from "../../../campaign/hero-switch.js";
@@ -180,6 +180,7 @@ export function startDossierScreen(
     if (data.fromRoom) return go(SCENES.roomLobby);
     // A stored online copy is listed on the Saga, not on a cover.
     if (state.data.copy || state.loaded?.copy) return go(SCENES.campaignSaga);
+    if (data.returnTo) return go(data.returnTo.key, data.returnTo.data);
     // The cover of *this* run: without `runId` it is a fresh volume's cover ("Sign the roster"). A run that never loaded has no box
     // to show a cover for, so it goes back to the shelf.
     const campaignId = state.loaded?.campaignId;
@@ -199,6 +200,16 @@ export function startDossierScreen(
     });
   };
 
+  /** This seat's Heroes tab, with the way back this page was opened with. */
+  const heroesTab = (seatNumber: number): CampaignReturn => {
+    const { runId } = state.data;
+    const { returnTo } = data;
+    return {
+      key: SCENES.campaignDossier,
+      data: { runId, tab: "heroes", seatNumber, ...(returnTo ? { returnTo } : {}) } satisfies CampaignDossierData,
+    };
+  };
+
   /** "EDIT <HERO>'S DECK" → the deck editor, returning to this seat's Heroes tab. */
   const editDeck = (): void => {
     const { runId } = state.data;
@@ -206,7 +217,7 @@ export function startDossierScreen(
     go(SCENES.campaignDeckEdit, {
       runId,
       seatNumber,
-      returnTo: { key: SCENES.campaignDossier, data: { runId, tab: "heroes", seatNumber } },
+      returnTo: heroesTab(seatNumber),
     });
   };
 
@@ -220,7 +231,7 @@ export function startDossierScreen(
       runId,
       seatNumber,
       switchTo: offer.identityCardId,
-      returnTo: { key: SCENES.campaignDossier, data: { runId, tab: "heroes", seatNumber } },
+      returnTo: heroesTab(seatNumber),
     });
   };
 

@@ -28,6 +28,6 @@ export function openGroupOf(model: BoardModel, group: StackGroup | null): OpenGr
     return model.minions.length + others.length < 2 ? null : { group, sideways: false };
   }
   if (group === "environments") return model.environments.length < 2 ? null : { group, sideways: false };
-  const kinds = model.myPlayArea.map((panel) => playGroupFor(panel.cardType, panel.hp));
+  const kinds = model.myPlayArea.map((panel) => playGroupFor(panel));
   return kinds.filter((kind) => kind === group).length < 2 ? null : { group, sideways: false };
 }

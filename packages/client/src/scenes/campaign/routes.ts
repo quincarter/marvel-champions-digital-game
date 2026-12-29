@@ -161,6 +161,8 @@ export interface CampaignDossierData {
    * issue opens; its one action is Continue online, and Back returns to the Saga.
    */
   readonly copy?: true;
+  /** Where Back goes instead of the run's cover: the Rewind page it was opened from to edit the decks. */
+  readonly returnTo?: CampaignReturn;
 }
 
 /** C11. The run is won. */
