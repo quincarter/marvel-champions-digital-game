@@ -10,7 +10,7 @@ import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import type { CampaignAct } from "../../../view/loose-campaign-motion.js";
 import type { CampaignWord } from "../../../view/loose-campaign-table.js";
 import { stopsAt } from "../../../view/loose-motion-curve.js";
-import { clampedProgress, cubicBezier, lerp } from "../../../view/motion-math.js";
+import { clampedProgress, cubicBezier, easeBoth, lerp } from "../../../view/motion-math.js";
 import { bumpResting, stampWord, toSize, type SpecialDraw } from "./motion-special.js";
 
 /** What `motion.ts` lends this file, over what it lends `motion-special.ts`. */
@@ -71,7 +71,6 @@ const TURN = { at: 0.21, half: 0.09 };
 const WHEEL_EASE = cubicBezier(0.2, 0.6, 0.3, 1);
 const SWOOP = cubicBezier(0.5, 0, 0.6, 1);
 const EASE_OUT = cubicBezier(0, 0, 0.58, 1);
-const easeBoth = (p: number): number => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
 const span = (at: number, from: number, to: number): number => clampedProgress(at - from, Math.max(1, to - from));
 const isCard = (rect: Rect): boolean => Math.abs(rect.width / rect.height - CARD_ASPECT) < 0.08;
 

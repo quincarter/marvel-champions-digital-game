@@ -67,7 +67,7 @@ import {
 } from "../../../view/loose-motion.js";
 import type { Place } from "../../../view/loose-motion-special.js";
 import { MotionClock } from "../../../view/motion-clock.js";
-import { clampedProgress, cubicBezier, lerp } from "../../../view/motion-math.js";
+import { clampedProgress, cubicBezier, easeBoth, lerp } from "../../../view/motion-math.js";
 import { fitsPictures } from "../../../view/motion-picture-rules.js";
 import { handArrivalsFrom } from "../../../view/travel.js";
 import { closingBoxes } from "./closing-boxes.js";
@@ -137,7 +137,6 @@ const centerOf = (rect: Rect): Point => ({ x: rect.x + rect.width / 2, y: rect.y
 const between = (a: Point, b: Point, t: number): Point => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) });
 const easeOut = (t: number): number => 1 - (1 - t) ** 2;
 const easeIn = (t: number): number => t * t;
-const easeBoth = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 const isCard = (rect: Rect): boolean => Math.abs(rect.width / rect.height - CARD_ASPECT) < 0.08;
 const isScheme = (type: string | undefined): boolean => type?.endsWith("_scheme") === true;
 const span = (at: number, from: number, to: number): number => clampedProgress(at - from, Math.max(1, to - from));

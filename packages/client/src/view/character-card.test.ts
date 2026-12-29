@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { characterCardSpot, LEAST_SHOWN } from "./character-card.js";
-import { CARD_ASPECT, type Rect, type TableSide } from "./layout.js";
 import { innerEdgeAt } from "./side-panel-layout.js";
+import { CARD_ASPECT, type Rect, type TableSide } from "./layout.js";
 
 const hero: TableSide = {
   rect: { x: 0, y: 40, width: 324, height: 860 },
@@ -46,6 +46,9 @@ describe("a shown card", () => {
     const spot = characterCardSpot(hero, { mode: "shown", under: "edge", peek: 28 }, { stackTop: 350, tagFoot: 70 });
     expect(spot.mode).toBe("unseen");
     expect(spot.edge).toBeNull();
+    // Wholly under the side at its head and its foot, so that a card put here goes out of sight.
+    const reach = Math.min(...[spot.rest.y, spot.rest.y + spot.rest.height].map((y) => innerEdgeAt(hero, y)));
+    expect(spot.rest.x + spot.rest.width).toBeLessThanOrEqual(reach);
     const face = characterCardSpot(hero, { mode: "shown", under: "foot", peek: 0 }, { stackTop: 120, tagFoot: 60 });
     expect(face.edge).toBeNull();
     expect(face.out.y).toBeGreaterThanOrEqual(hero.rect.y + hero.rect.height);
