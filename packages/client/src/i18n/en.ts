@@ -1995,7 +1995,7 @@ export const en = {
   "tableView.minions.grid": "Grid",
   "tableView.forms": "Forms",
   "tableView.forms.detail":
-    "How the forms are shown when a hero with several, such as Ant-Man, Wasp or Angel, chooses which to change to.",
+    "How the forms are shown when a hero with several, such as Ant-Man, Angel or Spectrum, chooses which to change to.",
   "tableView.forms.panels": "Art panels",
   "tableView.forms.cards": "Cards",
   "tableView.forms.buttons": "Buttons",

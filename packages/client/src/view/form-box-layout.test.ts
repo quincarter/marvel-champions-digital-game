@@ -19,11 +19,13 @@ import { sideAbove } from "./table-targeting.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { currentTableLayout, DEFAULT_TABLE_LAYOUT_ID, TABLE_LAYOUTS, useTableLayout } from "../table-layouts/index.js";
 
-const TINY: FormShape = { size: "tiny", wide: false, stats: 3 };
-const GIANT: FormShape = { size: "giant", wide: false, stats: 3 };
-const ALTER_EGO: FormShape = { size: "plain", wide: false, stats: 1 };
-const PLAIN: FormShape = { size: "plain", wide: false, stats: 3 };
-const FOLD_OUT: FormShape = { size: "plain", wide: true, stats: 3 };
+const TINY: FormShape = { size: "tiny", wide: false, stats: 3, hand: true };
+const GIANT: FormShape = { size: "giant", wide: false, stats: 3, hand: true };
+const ALTER_EGO: FormShape = { size: "plain", wide: false, stats: 1, hand: true };
+/** One of Spectrum's energy forms: a card of its own that adds to one stat. */
+const ENERGY: FormShape = { size: "plain", wide: false, stats: 1, hand: false };
+const PLAIN: FormShape = { size: "plain", wide: false, stats: 3, hand: true };
+const FOLD_OUT: FormShape = { size: "plain", wide: true, stats: 3, hand: true };
 
 /** Every kind of screen, and whether the player has the Tablet density on it. */
 const SCREENS: Readonly<Record<string, readonly [number, number, TableDensity?]>> = {
@@ -108,9 +110,20 @@ function expectWordsClear(side: TableSide, cover: Rect): void {
 
 function expectReadable(layout: FormBoxLayout, forms: readonly FormShape[], screen: Rect): void {
   expect(within(layout.box, screen)).toBe(true);
-  expect(within(layout.cancel, layout.box)).toBe(true);
-  expect(layout.cancel.height).toBeGreaterThanOrEqual(hit.target);
-  const parts = [layout.title, layout.cancel, ...layout.slots.map((slot) => slot.rect)];
+  for (const out of layout.outs) {
+    expect(within(out, layout.box)).toBe(true);
+    expect(out.height).toBeGreaterThanOrEqual(hit.target);
+  }
+  if (layout.note) {
+    expect(within(layout.note, screen)).toBe(true);
+    expect(layout.note.width).toBeGreaterThan(90);
+  }
+  const parts = [
+    ...(layout.note ? [layout.note] : []),
+    layout.title,
+    ...layout.outs,
+    ...layout.slots.map((slot) => slot.rect),
+  ];
   parts.forEach((part, i) => parts.slice(i + 1).forEach((other) => expect(apart(part, other)).toBe(true)));
   layout.slots.forEach(({ rect, picture, name, stats }, i) => {
     expect(within(rect, screen)).toBe(true);
@@ -118,7 +131,7 @@ function expectReadable(layout: FormBoxLayout, forms: readonly FormShape[], scre
     expect(Math.min(rect.width, rect.height)).toBeGreaterThanOrEqual(hit.target);
     if (!name || !stats) return;
     expect(within(name, rect)).toBe(true);
-    const row = { x: stats.x, y: stats.y, width: formStatsWidth(forms[i]!.stats, stats.icon), height: stats.icon };
+    const row = { x: stats.x, y: stats.y, width: formStatsWidth(forms[i]!, stats.icon), height: stats.icon };
     expect(within(row, rect)).toBe(true);
     expect(apart(row, name)).toBe(true);
   });
@@ -150,6 +163,22 @@ describe.each(TABLES.flatMap(({ id: table }) => Object.keys(SCREENS).map((name) 
         const across = layout.slots.reduce((sum, { rect }) => sum + rect.width, 0);
         expect(layout.box.width).toBeLessThanOrEqual(across * 1.75 + 170);
       }
+    });
+
+    test.each(FORM_PICKERS)("%s: a card's question fits with all its ways out, in the look picked", (picker) => {
+      for (const forms of [
+        [ENERGY, ENERGY, ENERGY],
+        [ENERGY, ENERGY],
+        [TINY, GIANT],
+        [PLAIN, FOLD_OUT],
+      ])
+        for (const outs of [1, 2]) {
+          const layout = formBoxLayout(picker, prompt, screen, forms, highest, outs, true)!;
+          expect(layout?.picker, `${forms.length} forms, ${outs} ways`).toBe(picker);
+          expect(layout.outs).toHaveLength(outs);
+          expectReadable(layout, forms, screen);
+          for (const side of tall) expectWordsClear(side, formBoxCover(layout));
+        }
     });
 
     test("a pack's hero with three other forms is asked in pictures wherever they can be read", () => {

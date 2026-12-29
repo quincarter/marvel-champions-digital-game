@@ -64,7 +64,12 @@ import {
 } from "../view/held-pick.js";
 import { handQuestionOf, tableQuestionOf } from "../view/table-question.js";
 import { askSurfaceOf, type BoxAsk } from "../view/ask-surface.js";
-import { askedBoxOf } from "../view/asked-box.js";
+import { formBoxCover } from "../view/form-box-layout.js";
+import { askedForms, asksWhichForm, type FormPanel } from "../view/form-panels.js";
+import { drawForms, planForms, readForm } from "./form-box/draw.js";
+import { statIconsReady } from "../art/stat-icons/stat-icons.js";
+import { YELLOW_TINT } from "./yellow-box.js";
+import { answersInBox, askedBoxOf } from "../view/asked-box.js";
 import { endShownWith, sameAnchor } from "../view/asked-box-layout.js";
 import type { AskedAnchor } from "../view/asked-box-layout.js";
 import { drawAskedBox } from "./asked-box/draw.js";
@@ -163,7 +168,7 @@ import {
   paintThreatMeter,
 } from "../ui/widgets.js";
 import { cardArt, drawArt } from "../art/card-art.js";
-import { CARD_BACKS, artFor } from "../art/art-source.js";
+import { CARD_BACKS, artFor, artLanguageNow } from "../art/art-source.js";
 import { abilityFaceOf, characterPanel, faceOf, type StatusPip } from "../view/board-model.js";
 import type { Rect } from "../view/layout.js";
 import { CHOICE_MIN_CARD_HEIGHT, choiceCardLayout, choiceRowLayout } from "../view/choice-options-layout.js";
@@ -1279,6 +1284,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#sourceStrip = null;
     const wasBox = this.#askedAt !== null;
     this.#askedAt = null;
+    this.#formsAsked = new Map();
     this.#heldSource = null;
     this.#pickTaps.clear();
     this.#seatKeys.clear();
@@ -2875,6 +2881,11 @@ export class ChoiceOverlay extends Phaser.Scene {
   /** The anchor the box was drawn on, to draw it again when the table moves under it, and what the table knows of it. */
   #askedAt: { readonly anchor: AskedAnchor; readonly rect: Rect; readonly ask: BoxAsk } | null = null;
 
+  /** The forms the box shows, by their options, for the keys that read a card. */
+  #formsAsked: ReadonlyMap<string, FormPanel> = new Map();
+  /** Where they were last drawn, for the question `key`. */
+  #formsPlaced: { readonly key: string; readonly at: string } | null = null;
+
   /**
    * One of several effects, or an ability to use or pass, in a yellow box beside the card that asks (#659,
    * `view/asked-box.ts`). The sheet keeps the picks, the focus route and the sending; false leaves it to the sheet.
@@ -2884,6 +2895,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     const anchor: AskedAnchor | null = board?.askBoxAnchor() ?? null;
     if (!board || !anchor) return false;
     board.dropTableAsk();
+    if (asksWhichForm(game, choice) && this.#askFormsInBox(board, anchor, choice, key, asked)) return true;
+    // A pick among cards has no box of words.
+    if (!answersInBox(game, choice)) return false;
     const session = this.#sessionState();
     const grouped = groupIdenticalOptions(game, choice, gameDeps());
     const shown = grouped?.choice ?? choice;
@@ -2974,18 +2988,7 @@ export class ChoiceOverlay extends Phaser.Scene {
           this.#hints.button(drawn.primary, ["activate"], "ink", { idsNow: () => (focused() ? ["activate"] : null) });
       } else this.#hintCommit(drawn.primary, lone ? picked : ready);
     }
-    if (drawn.decline) {
-      const stop: ChoiceFocusTarget = { kind: "decline" };
-      this.#route = [...this.#route, stop];
-      this.#focusRects.set(choiceFocusKey(stop), drawn.decline.rect);
-      if (this.#glyphsFit())
-        this.#hints.button(drawn.decline, DECLINE_GLYPH_IDS, "ink", {
-          idsNow: () => {
-            const open = this.#sessionState().game?.pendingChoice;
-            return open ? declineGlyphIdsNow(this.#declineState(open)) : null;
-          },
-        });
-    }
+    if (drawn.decline) this.#stopAtDecline(drawn.decline);
     if (drawn.back && this.#glyphsFit()) this.#hints.button(drawn.back, BACK_OUT_GLYPH_IDS, "paper");
     // Last: the first press of a key or a pad lands on an answer, not on the card that asks.
     if (drawn.asker) {
@@ -2995,12 +2998,103 @@ export class ChoiceOverlay extends Phaser.Scene {
       if (drawn.region && drawn.askerScrolls) this.#scrolledRows.set(choiceFocusKey(stop), 0);
     }
     if (drawn.region) for (const id of drawn.scrolledCards) this.#hoverScrolled.add(id);
+    this.#endBox(board, ask, from);
+    return true;
+  }
+
+  /** The button that passes on a question asked in a box, as a stop with its glyph. */
+  #stopAtDecline(button: McButton): void {
+    const stop: ChoiceFocusTarget = { kind: "decline" };
+    this.#route = [...this.#route, stop];
+    this.#focusRects.set(choiceFocusKey(stop), button.rect);
+    if (!this.#glyphsFit()) return;
+    this.#hints.button(button, DECLINE_GLYPH_IDS, "ink", {
+      idsNow: () => {
+        const open = this.#sessionState().game?.pendingChoice;
+        return open ? declineGlyphIdsNow(this.#declineState(open)) : null;
+      },
+    });
+  }
+
+  /** Ends the drawing of a box begun at `from` in the display list, and tells the table of it. */
+  #endBox(board: BoardScene, ask: BoxAsk, from: number): void {
     // The title bar's log line is the log's key here too, as it is over the sheet (issue #1514).
     this.#drawLogLineTap();
     this.#drawFocusRing();
     this.#motion.enter(this, { scrim: [], panels: this.children.list.slice(from) });
     this.cameras.main.setBackgroundColor(cssOf(accent.heroRed.hex, 0));
     board.boxAsks(this.#hidden() ? null : ask);
+  }
+
+  /**
+   * Which form to change to, as the player's own change of form asks it (`Settings.formPicker`): one press of a form is
+   * the whole answer. False where the forms cannot be shown, which leaves it to the box of words or the sheet.
+   */
+  #askFormsInBox(board: BoardScene, anchor: AskedAnchor, choice: PendingChoice, key: string, asked: string): boolean {
+    const game = this.#sessionState().game!;
+    const forms = askedForms(game, choice, gameDeps(), artLanguageNow());
+    // A note of what the choice does has no room here: the words say it.
+    if (!forms || choiceSheetNoteOf(game, choice, gameDeps())) return false;
+    const { answers, back, backOutTarget, peek } = this.#askedWays(game, choice, key, anchor.foot, false);
+    const ways = [back, peek].filter((way) => way !== null);
+    const table = { scene: this, art: cardArt(this) };
+    const { perspectiveId } = this.#sessionState();
+    const whose =
+      choice.playerId !== perspectiveId
+        ? decisionLabel(choice, game, perspectiveId)
+        : game.players.length > 1
+          ? shortSeatName(game, choice.playerId, null)
+          : null;
+    const note = [whose, choice.soleDecider ? t("choice.peril") : null].filter(Boolean).join("  ·  ") || null;
+    const place = { prompt: anchor.corner, highest: anchor.formsTop ?? 0, outs: ways.length, note };
+    const plan = planForms(table, game, forms, place);
+    if (!plan) return false;
+    // A wide card that came in late (Archangel's) moves the forms: no press meant for one may take the other.
+    const placed = JSON.stringify(plan.layout.slots.map(({ rect }) => rect));
+    if (this.#formsPlaced?.key === key && this.#formsPlaced.at !== placed)
+      this.#tableShown = { choiceId: key, at: Date.now() };
+    this.#formsPlaced = { key, at: placed };
+    const press = ({ id }: FormPanel): void => {
+      if (!answers()) return;
+      this.#selected = [id];
+      void this.#confirm();
+    };
+    const from = this.children.list.length;
+    this.#formsAsked = new Map(forms.map((form) => [form.id, form]));
+    this.#route = [];
+    const icons = statIconsReady(this, () => cardArt(this).noteArrival());
+    drawForms({ ...table, icons }, plan, {
+      choose: press,
+      placed: (form, rect) => {
+        const stop: ChoiceFocusTarget = { kind: "option", optionId: form.id };
+        this.#route = [...this.#route, stop];
+        this.#focusRects.set(choiceFocusKey(stop), rect);
+        noteHoverCardId(this, form.cardId, rect, false, form.face);
+        this.#registerTilePick(rect, form.id, () => press(form));
+      },
+    });
+    ways.forEach((way, index) => {
+      const button = new McButton(this, {
+        kind: "secondary",
+        type: typeRole.label,
+        tint: YELLOW_TINT.outlined,
+        label: way.label,
+        wrap: true,
+        wrapFit: true,
+        rect: plan.layout.outs[index]!,
+        onClick: way.onClick,
+      });
+      this.#buttons.push(button);
+      if (this.#glyphsFit()) this.#hints.button(button, way === peek ? ["peek"] : BACK_OUT_GLYPH_IDS, "paper");
+    });
+    const rect = formBoxCover(plan.layout);
+    const source = choiceSourcePanelOf(game, choice, choice.playerId, gameDeps());
+    const ask: BoxAsk = { key: asked, source: source?.instanceId ?? null, rect, forms: true };
+    this.#askedAt = { anchor, rect, ask };
+    this.#onTable = { optionIds: new Map(), many: false, held: false };
+    this.#drawnBackOut = backOutTarget;
+    this.#padPeek = peek.onClick;
+    this.#endBox(board, ask, from);
     return true;
   }
 
@@ -6194,6 +6288,8 @@ export class ChoiceOverlay extends Phaser.Scene {
 
   #inspectOption(choice: PendingChoice, optionId: string): void {
     if (this.#readStop(optionId)) return;
+    const form = this.#formsAsked.get(optionId);
+    if (form) return readForm(this, form);
     const seated = this.#question.up()
       ? choice.options.find((candidate) => candidate.optionId === optionId)?.ref
       : null;

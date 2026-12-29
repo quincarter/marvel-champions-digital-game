@@ -4,10 +4,12 @@ import { cardId } from "@mc/content";
 import { setPackArtResolver } from "../art/art-source.js";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
+import { playToFormTurn, type FormDeckHero } from "../store/dev-form-decks-game.js";
+import { codeOf, nextTurn } from "../store/dev-game-steps.js";
 import { SessionStore } from "../store/session-store.js";
 import type { FormSource } from "./change-form-choice.js";
 import { formEntries, formSources } from "./change-form-choice.js";
-import { formPanels } from "./form-panels.js";
+import { askedForms, asksWhichForm, formPanels } from "./form-panels.js";
 
 type To = "alterEgo" | { readonly heroForm: number };
 
@@ -78,7 +80,27 @@ test("a seat playing another printing of the hero sees that printing's faces", a
   ]);
 });
 
-test("a pack's hero forms share one picture, whichever of them are offered, and its alter-ego has its own", async () => {
+test("a pack's further hero form has the picture filed under the next letter", async () => {
+  const { game } = await firstTurn("ant-leadership");
+  const { cardId: id } = game.instances[game.players[0]!.identity.instanceId]!;
+  const pack = { ...game, cardPool: { ...game.cardPool, [id]: { ...game.cardPool[id]!, id: cardId("x.t.1a") } } };
+  const { playerId } = game.players[0]!;
+  const sources = [0, 1].map(
+    (heroForm) =>
+      ({
+        label: "",
+        entry: { action: { kind: "changeForm", to: { heroForm } }, example: { playerId } },
+      }) as unknown as FormSource,
+  );
+  setPackArtResolver((code) => (["x.t.1a", "x.t.1b", "x.t.1c"].includes(code) ? { key: code, url: code } : null));
+  try {
+    expect(formPanels(pack, sources)!.map((form) => form.ownPicture)).toEqual([true, true]);
+  } finally {
+    setPackArtResolver(() => null);
+  }
+});
+
+test("a pack's hero forms with one picture between them share it, whichever of them are offered, and its alter-ego has its own", async () => {
   const { game } = await firstTurn("ant-leadership");
   const { cardId: id } = game.instances[game.players[0]!.identity.instanceId]!;
   const pack = { ...game, cardPool: { ...game.cardPool, [id]: { ...game.cardPool[id]!, id: cardId("x.t.1a") } } };
@@ -87,7 +109,7 @@ test("a pack's hero forms share one picture, whichever of them are offered, and 
     (to) =>
       ({ label: "", entry: { action: { kind: "changeForm", to }, example: { playerId } } }) as unknown as FormSource,
   );
-  setPackArtResolver((code) => ({ key: code, url: code }));
+  setPackArtResolver((code) => (code === "x.t.1c" ? null : { key: code, url: code }));
   try {
     expect(formPanels(pack, sources)!.map((form) => form.ownPicture)).toEqual([true, false]);
   } finally {
@@ -100,4 +122,62 @@ test("a change that names no face is left to the plain buttons", async () => {
   const { game } = await firstTurn("ant-leadership");
   const entry = { action: { kind: "changeForm" }, example: {} } as LegalAction;
   expect(formPanels(game, [{ label: "Change form", entry }])).toBeNull();
+});
+
+/** The decision a hero's game stops on once `act` is done: a flip, or a card played from hand. */
+async function askedBy(hero: FormDeckHero, side: "hero" | "alter-ego", hand: string | null) {
+  const store = new SessionStore(new LocalEngineHost());
+  await playToFormTurn(store, hero, side, hand ? [hand] : []);
+  const turn = (await nextTurn(store))!;
+  const entry = turn.legal.find(({ action }) =>
+    hand
+      ? action.kind === "playCard" && codeOf(store.state.game!, action.instanceId) === hand
+      : action.kind === "changeForm",
+  )!;
+  expect(await store.dispatch(entry.example)).toBe(true);
+  // A response to the payment (Avian Anatomy) is passed on.
+  if (store.state.game!.pendingChoice!.prompt.kind === "chooseTriggers") await store.resolveChoice([]);
+  const game = store.state.game!;
+  return { game, choice: game.pendingChoice! };
+}
+
+const said = (forms: ReturnType<typeof askedForms>) =>
+  forms!.map(({ id, name, stats, handSize }) => ({
+    id,
+    name,
+    stats: stats.map(({ stat, value, added }) => `${added ? "+" : ""}${value} ${stat}`).join(),
+    handSize,
+  }));
+
+test("Spectrum's flip asks which energy form, each with what it adds to her", async () => {
+  const { game, choice } = await askedBy("spectrum", "alter-ego", null);
+  const forms = askedForms(game, choice, POOL_DEPS);
+  expect(said(forms).map(({ id: _, ...form }) => form)).toEqual([
+    { name: "Gamma", stats: "+2 atk", handSize: null },
+    { name: "Photon", stats: "+2 thw", handSize: null },
+    { name: "Pulsar", stats: "+2 def", handSize: null },
+  ]);
+  expect(forms!.map(({ id }) => id)).toEqual(choice.options.map(({ optionId }) => optionId));
+});
+
+test("a card that changes her energy form asks for one of the other two", async () => {
+  const { game, choice } = await askedBy("spectrum", "hero", "21010");
+  expect(askedForms(game, choice, POOL_DEPS)).toHaveLength(2);
+});
+
+test("a card that changes Angel's form asks with the faces he may change to, by the engine's own options", async () => {
+  const { game, choice } = await askedBy("angel", "hero", "42005");
+  expect(said(askedForms(game, choice, POOL_DEPS))).toEqual([
+    { id: "alterEgo", name: "Warren Worthington III", stats: "3 rec", handSize: 6 },
+    { id: "1", name: "Archangel", stats: "0 thw,2 atk,3 def", handSize: 5 },
+  ]);
+});
+
+test("a pick of other cards, or of more than one, is no question of forms", async () => {
+  const { game, choice } = await askedBy("spectrum", "alter-ego", null);
+  const [first, second] = choice.options;
+  const villain = { ...second!, ref: { kind: "card" as const, instanceId: game.villains[0]!.instanceId } };
+  expect(asksWhichForm(game, { ...choice, options: [first!, villain] })).toBe(false);
+  expect(asksWhichForm(game, { ...choice, maxSelections: 2 })).toBe(false);
+  expect(asksWhichForm(game, { ...choice, options: [first!] })).toBe(false);
 });

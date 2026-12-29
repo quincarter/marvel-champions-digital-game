@@ -1,7 +1,7 @@
 /**
  * The questions a table of loose cards asks in a yellow box beside the card that asks, rather than on the decision
  * sheet (#659): one of several effects, and an ability to use or pass. Which decisions those are is decided here alone,
- * and so is what the box says. A pick of cards in play is asked on the table itself (`table-question.ts`).
+ * and so is what the box says; only which form to change to is asked in pictures (`form-panels.ts`). A pick of cards in play is asked on the table itself (`table-question.ts`).
  * Pure; every word and number is the sheet's own.
  */
 

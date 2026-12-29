@@ -2028,7 +2028,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "tableView.minions.grid": "Cuadrícula",
   "tableView.forms": "Formas",
   "tableView.forms.detail":
-    "Cómo se muestran las formas cuando un héroe con varias, como Hombre Hormiga, Avispa o Ángel, elige a cuál cambiar.",
+    "Cómo se muestran las formas cuando un héroe con varias, como Hombre Hormiga, Ángel o Spectrum, elige a cuál cambiar.",
   "tableView.forms.panels": "Paneles",
   "tableView.forms.cards": "Cartas",
   "tableView.forms.buttons": "Botones",

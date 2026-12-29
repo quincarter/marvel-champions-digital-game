@@ -146,3 +146,110 @@ export function formBoxPhoneTests(layout: Layout): void {
       expect(errors).toEqual([]);
     });
 }
+
+/** Spectrum as Monica Rambeau: her flip has the game ask for one of three energy forms, each a card of its own. */
+async function openSpectrum(page: Page, layout: Layout, look: Look): Promise<void> {
+  await layout.keep(page);
+  await keepLook(page, look);
+  await openApp(page, "screen=board&unlock=all&fixture=forms&hero=spectrum", { landing: "Board" });
+  await waitFor(() => focusRect(page, "basic:changeForm"), "the change form button", 60_000);
+  await settle(page);
+}
+
+interface ChoiceHook {
+  __mcChoiceDebug?: {
+    askedBox(): Rect | null;
+    allRects(): [string, Rect | null][];
+    hoverShown(): string | null;
+  };
+}
+/** Where each energy form is in the box, by its card. */
+const energyForms = (page: Page): Promise<Record<string, Rect>> =>
+  waitFor(async () => {
+    const cards = await gameFacts<[string, string][]>(
+      page,
+      "(s) => (s.game.pendingChoice?.options ?? []).map((o) => [s.game.instances[o.ref.instanceId]?.cardId, o.optionId])",
+    );
+    const rects = await page.evaluate(() => {
+      const hook = (window as unknown as ChoiceHook).__mcChoiceDebug;
+      return hook?.askedBox() ? hook.allRects() : [];
+    });
+    const placed = cards.flatMap(([card, option]) => {
+      const rect = rects.find(([key]) => key === `option:${option}`)?.[1];
+      return rect ? [[card, rect] as const] : [];
+    });
+    return placed.length === 3 ? Object.fromEntries(placed) : null;
+  }, "the three energy forms in the box");
+/** The energy form she is in: the one of the three that lies faceup. */
+const energyForm = (page: Page) =>
+  gameFacts<string | null>(
+    page,
+    "(s) => Object.values(s.game.instances).find((i) => ['21002', '21003', '21004'].includes(i.cardId) && !i.facedownAs)?.cardId ?? null",
+  );
+/** A question answers no press for its first moment (`INLINE_ARM_MS`). */
+const armed = async (page: Page) => {
+  await settle(page);
+  await page.waitForTimeout(600);
+};
+const [GAMMA, PHOTON, PULSAR] = ["21002", "21003", "21004"] as const;
+
+export function energyFormTests(layout: Layout): void {
+  for (const look of LOOKS)
+    test(`${look}: Spectrum's energy forms are asked the same way, and one press takes one`, async ({ page }) => {
+      const errors = trackPageErrors(page);
+      await openSpectrum(page, layout, look);
+      await clickFocus(page, "basic:changeForm");
+      const forms = await energyForms(page);
+      for (const rect of Object.values(forms)) expectOnScreen(page, rect, "an energy form");
+      await armed(page);
+      await page.mouse.move(centre(forms[PULSAR]!).x, centre(forms[PULSAR]!).y);
+      const shown = () => page.evaluate(() => (window as unknown as ChoiceHook).__mcChoiceDebug!.hoverShown());
+      await waitFor(async () => (await shown())?.includes(PULSAR) || null, "Pulsar's card large");
+      expect(await energyForm(page)).toBeNull();
+      await page.mouse.click(centre(forms[PHOTON]!).x, centre(forms[PHOTON]!).y);
+      await waitFor(async () => (await energyForm(page)) === PHOTON || null, "Spectrum to be Photon");
+      expect(errors).toEqual([]);
+    });
+
+  test("the keyboard walks the energy forms and takes one with Enter", async ({ page }) => {
+    await openSpectrum(page, layout, "panels");
+    await page.keyboard.press("v");
+    await energyForms(page);
+    await armed(page);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    await waitFor(async () => (await energyForm(page)) !== null || null, "an energy form to be taken");
+  });
+}
+
+export function energyFormPhoneTests(layout: Layout): void {
+  for (const look of LOOKS)
+    test(`${look}: a swipe over Spectrum's energy forms takes none, a hold reads one and a tap takes it`, async ({
+      page,
+    }) => {
+      const errors = trackPageErrors(page);
+      await openSpectrum(page, layout, look);
+      const { swipe, tap } = await finger(page);
+      await tap(centre((await focusRect(page, "basic:changeForm"))!));
+      const forms = await energyForms(page);
+      for (const rect of Object.values(forms)) expectOnScreen(page, rect, "an energy form");
+      await armed(page);
+      const [gamma, pulsar] = [centre(forms[GAMMA]!), centre(forms[PULSAR]!)];
+      await swipe(gamma, pulsar, 20);
+      await swipe({ x: pulsar.x, y: pulsar.y - 200 }, pulsar, 20);
+      await settle(page);
+      expect(await energyForm(page)).toBeNull();
+
+      await swipe(pulsar, pulsar, 120);
+      await waitFor(async () => (await isSceneUp(page, "InspectOverlay")) || null, "Pulsar's card to be read");
+      expect(await energyForm(page)).toBeNull();
+      await page.keyboard.press("Escape");
+      await waitFor(async () => !(await isSceneUp(page, "InspectOverlay")) || null, "Inspect to close");
+      await armed(page);
+
+      await tap(centre((await energyForms(page))[PULSAR]!));
+      await waitFor(async () => (await energyForm(page)) === PULSAR || null, "Spectrum to be Pulsar");
+      expect(errors).toEqual([]);
+    });
+}

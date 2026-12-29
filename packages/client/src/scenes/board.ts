@@ -409,6 +409,7 @@ import {
 import { drawTargetPrompt } from "./board/prompt-box.js";
 import { aboveBox, cardUnder, mostlyUnder, picksOnTable, sideAbove } from "../view/table-targeting.js";
 import { formBoxCover } from "../view/form-box-layout.js";
+import { asksWhichForm } from "../view/form-panels.js";
 import { askedCard } from "../view/table-question.js";
 import { localChoice, setLocalChoice } from "../view/local-choice.js";
 import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
@@ -424,7 +425,7 @@ import { sourceFocusKey } from "../view/guide-source-override.js";
 import { drawSourceBar } from "./board/controller-bar.js";
 import { aimedAt, basicPowerOf, dragAxisOf, exhaustedWords, type LabelRoom } from "../view/drag-aim.js";
 import { drawTableMark, type VillainCardMark } from "../ui/loose-villain-mark.js";
-import { sideMarkPlace, type Point } from "../view/side-panel-layout.js";
+import { highestOverSides, sideMarkPlace, type Point } from "../view/side-panel-layout.js";
 import { LogPanel, logCardInspect } from "./board/log.js";
 import { playerPickOnTable, type PlayerPick } from "../view/player-pick.js";
 import { logDockRect, logDockWidthFor, logTickerOf, logTypeFor } from "../view/log-dock.js";
@@ -3820,7 +3821,8 @@ export class BoardScene extends Phaser.Scene {
     // Forms shown as pictures stand taller than the place they are asked at.
     const askedAt = layout.prompt ?? layout.targetFoot?.box;
     this.#frame.formBox = askedAt ? planFormBox(ctx, askedAt, sides) : null;
-    const forms = this.#frame.formBox && formBoxCover(this.#frame.formBox.layout);
+    const asked = this.#boxAsk?.forms ? this.#boxAsk.rect : null;
+    const forms = this.#frame.formBox ? formBoxCover(this.#frame.formBox.layout) : asked;
     // What stands over the sides' feet (their lower halves: `clearOfFoot`), which take no press there.
     const covers = [zones.actionBar, layout.basics, forms ?? promptRect].filter((rect) => rect !== undefined);
     if (encounter)
@@ -4530,7 +4532,12 @@ export class BoardScene extends Phaser.Scene {
   askBoxAnchor(): AskedAnchor | null {
     const layout = this.#layout;
     if (!layout?.askedCorner || this.#replay) return null;
-    return { ...layout.askedCorner, top: this.titleBarBottom(), keepClear: layout.questionKeepClear ?? null };
+    return {
+      ...layout.askedCorner,
+      top: this.titleBarBottom(),
+      keepClear: layout.questionKeepClear ?? null,
+      formsTop: highestOverSides(layout.sides),
+    };
   }
 
   /**
@@ -6421,6 +6428,8 @@ export class BoardScene extends Phaser.Scene {
     const model = this.#drawnModel;
     const game = tableGame(this.#drawnGame);
     if (!this.#layout?.looseCards || !model || !game) return;
+    // The yellow box or the decision sheet shows the forms themselves (`askedForms`).
+    if (asksWhichForm(game, asked)) return;
     // The log or the mission card has the table's place: nothing on it is out of sight for good.
     if (this.#layout.smallScreen && this.#sidePanelOpen()) return;
     // A phone's table is asked first (`askOnTable`); in the villain phase the phase asks.

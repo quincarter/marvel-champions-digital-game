@@ -3,7 +3,7 @@
  * picture is cut, and what stands where over its foot, with what folds away when there are many notes. Pure.
  */
 
-import { CARD_ASPECT, badgeExtent, rectsOverlap, type Rect, type TableSide } from "./layout.js";
+import { CARD_ASPECT, badgeExtent, rectsOverlap, type Rect, type TableSide, type TableSides } from "./layout.js";
 import type { TagRoom } from "./picture-tile.js";
 
 export interface Point {
@@ -341,6 +341,10 @@ export function highestOver({ rect }: Pick<TableSide, "rect">): number {
   const words = PILL_HEIGHT + Math.ceil(LEAST.name * NAME_LINE) + LEAST.hp + statRowHeight(LEAST.burst) + STACK_GAP * 3;
   return rect.y + TAG_DROP + PILL_HEIGHT + TAG_ROOM + words + SIDE_CLEAR;
 }
+
+/** The same of both sides of a table, if it has them: nothing of a box may stand above it. */
+export const highestOverSides = (sides: TableSides | undefined): number =>
+  sides ? Math.max(highestOver(sides.hero), highestOver(sides.villain)) : 0;
 
 export const isLowSide = (side: TableSide): boolean => side.rect.height < (side.chipsUnder ?? 0);
 /** What is written on a low side stays in this much of its foot; the rest is the face's, and its notes fold away. */
