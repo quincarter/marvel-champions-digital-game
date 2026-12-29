@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { formFactorFor, rectsOverlap, type LayoutOptions, type Rect } from "../../view/layout.js";
 import { isPlayed, LAYOUT_CASES } from "../layout-cases.js";
+import { holdTableDensity } from "../../view/table-density.js";
 import { transportLayout } from "../../view/replay-transport-model.js";
 import type { PlaceInput } from "../table-layout.js";
 import { playPlaces } from "../../view/tile-rows.js";
@@ -20,7 +21,15 @@ const PHONES: readonly (readonly [string, number, number])[] = [
   ["iPhone Pro Max sideways", 956, 440],
   ["a TV in couch mode at 200%", 960, 540],
   ["a TV in couch mode at a saved 300%", 889, 500],
+  ["a tablet at the Tablet density", 1180, 820],
+  ["an older tablet at it", 1024, 768],
+  ["a desktop at it", 1440, 900],
+  ["a large desktop at it", 2560, 1440],
 ];
+
+/** Only the larger screens above are moved by it: the rest have the pictures anyway. */
+beforeEach(() => holdTableDensity("tablet"));
+afterEach(() => holdTableDensity("desktop"));
 
 function inputFor(width: number, height: number, { activeTab: _tab, ...options }: LayoutOptions): PlaceInput {
   const viewport: Rect = { x: 0, y: 0, width, height };
@@ -155,4 +164,15 @@ it("stands the two piles side by side where the villain phase leaves them too li
   const [roomy, squeezed] = [at(1), at(264)];
   expect(squeezed.height).toBeLessThan(60);
   expect(squeezed.width, "each still wide enough for its name and count").toBeGreaterThanOrEqual(roomy.width * 2);
+});
+
+it("stacks its mats where a lesson's guide and the log leave a tablet at the Tablet density no room beside", () => {
+  const { zones, contentHeight, tableWindow } = playmat.place({
+    ...inputFor(1024, 768, { playerCount: 1 }),
+    area: { x: 300, y: 0, width: 355, height: 768 },
+  });
+  expect(zones.me!.y).toBeGreaterThan(zones.enemies!.y);
+  expect(zones.me!.width).toBeGreaterThan(90);
+  expect(zones.chrome.height).toBe(44);
+  expect(contentHeight).toBeLessThanOrEqual(tableWindow.height);
 });

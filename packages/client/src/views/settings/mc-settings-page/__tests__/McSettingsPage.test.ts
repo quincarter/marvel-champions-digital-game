@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@mc/ui";
 import "../mc-settings-page.js";
+import { LAYOUT_OPTIONS_CHANGE } from "../../../../table-layouts/table-layout.js";
 import type { McSettingsPage } from "../McSettingsPage.js";
 
 afterEach(() => document.body.replaceChildren());
@@ -53,6 +54,35 @@ describe("mc-settings-page", () => {
     expect(el.shadowRoot!.querySelector("mc-tab-rail")).toBeNull();
     expect(el.shadowRoot!.querySelector("mc-search-results")).not.toBeNull();
     expect(el.shadowRoot!.querySelector("mc-settings-sections")).toBeNull();
+  });
+
+  it("keeps the row a search landed on in view as a layout's options come in over it, until the player moves", async () => {
+    const el = await mount();
+    // The dialog has taken the focus it takes as it opens.
+    await new Promise((done) => requestAnimationFrame(done));
+    const row = document.createElement("div");
+    row.scrollIntoView = vi.fn();
+    el.shadowRoot!.querySelector("mc-settings-sections")!.rowElement = () => row;
+    const optionsCome = async (): Promise<void> => {
+      el.dispatchEvent(new CustomEvent(LAYOUT_OPTIONS_CHANGE));
+      await new Promise((done) => requestAnimationFrame(done));
+    };
+    el.showRow("table-density");
+    await optionsCome();
+    expect(row.scrollIntoView).toHaveBeenCalledTimes(2);
+    // Another layout picked later, by pad: the page stays where the player is.
+    await optionsCome();
+    expect(row.scrollIntoView).toHaveBeenCalledTimes(2);
+    row.scrollIntoView = vi.fn();
+    el.showRow("table-density");
+    // By pad, which raises no key: the focus moves, or the scene scrolls.
+    el.dispatchEvent(new Event("focusin"));
+    await optionsCome();
+    expect(row.scrollIntoView).toHaveBeenCalledTimes(1);
+    el.showRow("table-density");
+    el.endLanding();
+    await optionsCome();
+    expect(row.scrollIntoView).toHaveBeenCalledTimes(2);
   });
 
   it("says back, search and tab", async () => {

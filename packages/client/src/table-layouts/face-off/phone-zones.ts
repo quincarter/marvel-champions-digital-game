@@ -2,18 +2,20 @@
  * Face-off on a small screen, from the drawings (`Faceoff-pixel`, `Faceoff-se`, `Faceoff-se-side`): both faces, every
  * zone at once and no tabs. A tall screen has the two faces over the schemes, then your cards down the left and the
  * villain's down the right; a wide, low one has a face either side of the field, as a desktop does. A short table
- * (`isShortTable`) lies as a phone held sideways does, with more room.
+ * (`isShortTable`) lies as a phone held sideways does, with more room; so does any wide one at the Tablet density.
  */
 
-import { CHROME_HEIGHT, isShortTable, scaledHand, scaleOf, type Rect, type TableSides } from "../../view/layout.js";
+import { CHROME_HEIGHT, scaledHand, scaleOf, type Rect, type TableSides } from "../../view/layout.js";
 import { faceCard, footPeek } from "./face-off-card.js";
 import { overReplay } from "../over-replay.js";
 import {
   isReplay,
   isSideways,
+  liesSideways,
   PHONE_BAR as BAR,
   PHONE_TEAM_ROW as TEAM_ROW,
   phoneHand,
+  shortBar,
   uprightBarHeight,
 } from "../phone-shape.js";
 import { withSmallGroups } from "../small-groups.js";
@@ -36,6 +38,8 @@ const PILES_ROW = 40 + GAP;
 const ROWS_KEEP = GAP * 4 + 40 + 88;
 /** The least height of a row of cards. With less for each of the two, both players' cards share one. */
 const CARD_ROW = 42;
+/** A row of enemies this high reads well; a taller table gives your side the larger share. */
+const ENEMY_ROW = 160;
 /** What the schemes and two such rows take, with the hand at its least: a phase that opens never moves the cards. */
 const TWO_ROWS_KEEP = GAP * 4 + 40 + CARD_ROW * 2;
 /** What the schemes and one shared row take. */
@@ -48,8 +52,6 @@ const ROWS_BESIDE = 146;
 
 /** A short table's hand narrower than this, beside an open log, has the row over the buttons instead of theirs. */
 const HAND_BESIDE = 220;
-/** What docks beside a short table can leave less than this, too little for a field between two sides. */
-const FACING_LEAST = 440;
 
 /** Faces lower than this say their stats as the small tiles do. */
 const CHIPS_UNDER = 200;
@@ -66,20 +68,9 @@ const FACES = ["me", "villain"] as const;
 
 /** A replay's controls want the width of the screen, in one row where it is held sideways and has no height for two. */
 export const smallZones = overReplay(
-  (input) =>
-    withSmallGroups(
-      isSideways(input.viewport) && !(isShortTable(input.viewport) && input.area.width < FACING_LEAST)
-        ? sideways(input)
-        : upright(input),
-      input,
-      FACES,
-    ),
+  (input) => withSmallGroups(liesSideways(input) ? sideways(input) : upright(input), input, FACES),
   ({ viewport }) => isSideways(viewport),
 );
-
-/** The title bar a short table shares with the larger ones, which lets no picture show behind it. */
-const shortBar = ({ formFactor, viewport, options }: PlaceInput): Rect | null =>
-  isShortTable(viewport) ? { ...viewport, height: CHROME_HEIGHT[formFactor] + (options.chromeExtra ?? 0) } : null;
 
 function upright(input: PlaceInput): UngroupedZones {
   const { area, viewport, options } = input;
@@ -209,12 +200,14 @@ function sideways(input: PlaceInput): UngroupedZones {
   const right = area.x + area.width;
   const strip = isReplay(options) ? 0 : Math.max(0, row - (options.villainFoot ?? 0));
 
-  const sideWidth = clamp(124, area.width * 0.2, 200);
+  // On a page with the height for it, the faces and the schemes grow past what a low one gives them.
+  const sideWidth = clamp(124, area.width * 0.2, Math.max(200, viewport.height * 0.3));
   const lean = Math.round(sideWidth / 7);
   const fieldLeft = area.x + sideWidth + 4;
   const field = right - sideWidth - 4 - fieldLeft;
 
-  const barWidth = strip > 0 ? clamp(168, sideWidth + field * 0.1, 236) : sideWidth;
+  // Never narrower than the villain's side, whose numbers the hand would run over.
+  const barWidth = strip > 0 ? Math.max(sideWidth, clamp(168, sideWidth + field * 0.1, 236)) : sideWidth;
   const actionBar: Rect = { x: right - barWidth, y: bottom - strip, width: barWidth, height: strip };
   // Four of them want more than a small phone's side: the hand starts after.
   const basicsEnd = area.x + Math.max(sideWidth, 200);
@@ -248,11 +241,13 @@ function sideways(input: PlaceInput): UngroupedZones {
   const teamRoom = team && !beside ? TEAM_ROW + GAP : 0;
   const rowsTop = top + GAP + teamRoom;
   const rows = room - teamRoom;
-  const schemes = beside ? clamp(40, rows - 88, TEAM_ROW) : clamp(40, rows * 0.23, 80);
+  const schemes = beside ? clamp(40, rows - 88, TEAM_ROW) : clamp(40, rows * 0.23, Math.max(80, rows * 0.19));
   const schemesWidth = beside ? Math.round(field * 0.52) : field;
   // A turn banner over an open villain phase: the villain's cards on his side of one row, yours on yours.
   const shared = rows - schemes < CARD_ROW * 2;
-  const enemyRow = shared ? rows - schemes + GAP : Math.round((rows - schemes) / 2);
+  // Your cards lie in up to three rows and the enemies in one, so past what that one needs, yours have more.
+  const half = (rows - schemes) / 2;
+  const enemyRow = shared ? rows - schemes + GAP : Math.round(Math.min(half, Math.max(ENEMY_ROW, half * 0.8)));
   const playerRow = shared ? enemyRow : rows - schemes - enemyRow;
   const enemyTop = rowsTop + schemes + GAP;
   const playerTop = shared ? enemyTop : enemyTop + enemyRow + GAP;

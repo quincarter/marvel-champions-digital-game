@@ -39,9 +39,15 @@ describe("the opening hand over the mats", () => {
       }
   });
 
+  it("reads on an 11 inch tablet's low page, a team's too", () => {
+    expect(cardWidthAt(1130, 585, 1, 6, 1)).toBeGreaterThan(110);
+    expect(cardWidthAt(1130, 585, 3, 6, 1)).toBeGreaterThan(110);
+  });
+
   it.each([
     [1440, 900],
     [1280, 720],
+    [1130, 585],
     [768, 1024],
     [667, 375],
     [860, 360],

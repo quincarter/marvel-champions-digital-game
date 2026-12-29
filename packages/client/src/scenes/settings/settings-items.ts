@@ -106,7 +106,14 @@ import {
   type VillainRowId,
 } from "../../view/settings-rows.js";
 import type { SettingsItemId } from "../../view/settings-sections.js";
-import { minionLayoutRowInfoOf, nextSettingsAfterMinionLayout } from "../../view/settings-rows.js";
+import { roomState } from "../../platform/room.js";
+import { tableDensityOffered, tableLayoutFor } from "../../view/table-view-model.js";
+import {
+  minionLayoutRowInfoOf,
+  nextSettingsAfterMinionLayout,
+  nextSettingsAfterTableDensity,
+  tableDensityRowInfoOf,
+} from "../../view/settings-rows.js";
 import { tableLayoutRowInfoOf } from "../../view/table-view-model.js";
 import { LayoutPick } from "../table-view/layout-pick.js";
 import { unlocksSummaryOf } from "../../view/unlocks-model.js";
@@ -130,6 +137,7 @@ import {
   steamDeckDetail,
   UNLOCKS_ROW,
 } from "../settings-env.js";
+import { appRouter } from "../../router/app-router.js";
 import { SCENES } from "../keys.js";
 import type { AchievementToastScene } from "../achievement-toast.js";
 
@@ -278,6 +286,12 @@ export class SettingsItems {
         layouts.choices.map(({ id }) => [`table-layout:${id}`, () => void this.#layoutPick.pick(id)]),
       ),
     });
+    // The store keeps the last game once its table is left.
+    const played = appRouter().current.kind === "table" ? appSession().store.state.game : null;
+    const drawnWith = tableLayoutFor(settings, played, roomState());
+    choice("table-density", tableDensityRowInfoOf(settings, tableDensityOffered(drawnWith)), (v) =>
+      this.#set(nextSettingsAfterTableDensity(appSession().settings, v)),
+    );
     choice("minion-layout", minionLayoutRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterMinionLayout(appSession().settings, v)),
     );

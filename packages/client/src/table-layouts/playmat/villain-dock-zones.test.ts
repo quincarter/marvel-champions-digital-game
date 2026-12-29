@@ -170,6 +170,19 @@ describe("a landscape table too narrow for the panel beside it", () => {
     }
   });
 
+  it("gives a lesson the whole screen on an 11 inch tablet's low page, where the phase docks beside the table", () => {
+    useTableLayout("playmat", playmat);
+    try {
+      expect(presentation(1130, 585)).toBe("rail");
+      expect(presentation(1130, 585, true)).toBe("full");
+      expect(presentation(1180, 820, true)).toBe("rail");
+      // An upright phone is as low, and its dock lies along the foot, clear of the guide.
+      expect(presentation(320, 568, true)).toBe("band");
+    } finally {
+      useTableLayout(DEFAULT_TABLE_LAYOUT_ID, onPhone);
+    }
+  });
+
   it("gives a lesson the whole screen in a square window too", () => {
     useTableLayout("playmat", playmat);
     try {

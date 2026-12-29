@@ -24,6 +24,12 @@ export const minionLayoutOffered = (
   layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
 ): boolean => tableLayoutEntry(saved, layouts).minionLayouts === true;
 
+/** Whether the chosen layout has a desktop and a tablet look: elsewhere the Table density setting does nothing. */
+export const tableDensityOffered = (
+  saved: string | null,
+  layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
+): boolean => tableLayoutEntry(saved, layouts).densities === true;
+
 /** Whether the chosen layout offers the villain phase recap as a list too: elsewhere there is no grid/list choice. */
 export const recapViewsOffered = (
   saved: string | null,

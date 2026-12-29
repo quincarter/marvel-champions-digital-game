@@ -18,9 +18,11 @@ import { overReplay } from "../over-replay.js";
 import {
   isReplay,
   isSideways,
+  liesSideways,
   PHONE_BAR as BAR,
   PHONE_TEAM_ROW as TEAM_ROW,
   phoneHand,
+  shortBar,
   uprightBarHeight,
 } from "../phone-shape.js";
 import { withSmallGroups } from "../small-groups.js";
@@ -35,6 +37,8 @@ const TEAM_COLUMN = { one: 62, more: 100 } as const;
 const SIDEWAYS_CHROME = CHROME_HEIGHT.phoneLandscape;
 /** The hand over a short table's docked villain phase. */
 const DOCKED_HAND = 84;
+/** Its share of a page with more height than that. */
+const DOCKED_HAND_SHARE = 0.15;
 /** Under this the two mats no longer fit their rows, and the table scrolls. */
 const TABLE_FLOOR = { upright: 400, sideways: 216 } as const;
 /**
@@ -57,16 +61,22 @@ const PILES_STACK = 60;
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
+/** One mat over the other wants the height: a lower page keeps them side by side, however little docks leave it. */
+const STACKED_FROM = 640;
+const beside = (input: PlaceInput): boolean =>
+  liesSideways(input) || (isSideways(input.viewport) && input.viewport.height < STACKED_FROM);
+
 export const phoneZones = overReplay(
-  (input) => withSmallGroups(isSideways(input.viewport) ? sideways(input) : upright(input), input),
+  (input) => withSmallGroups(beside(input) ? sideways(input) : upright(input), input),
   ({ viewport }) => isSideways(viewport),
 );
 
-function upright({ area, viewport, options }: PlaceInput): UngroupedZones {
+function upright(input: PlaceInput): UngroupedZones {
+  const { area, viewport, options } = input;
   const { edge, between, pad, gap } = PHONE;
   const scale = scaleOf(options);
   const squeezed = scale > 1 || (options.villainFoot ?? 0) > 0 || isReplay(options);
-  const chrome: Rect = { ...viewport, height: uprightBarHeight(options) };
+  const chrome: Rect = shortBar(input) ?? { ...viewport, height: uprightBarHeight(options) };
   const bottom = area.y + area.height;
   // A replay watched has no use for the buttons: its transport stands at the top, or takes this strip. Nor has the
   // villain phase, whose dock brings its own: it rises over their row before it lifts the hand.
@@ -149,7 +159,12 @@ function sideways({ formFactor, area, viewport, options }: PlaceInput): Ungroupe
   // On a short table the villain phase's dock takes their row, as it does upright: its own buttons are the ones to press.
   const docked = short && (options.villainFoot ?? 0) > 0;
   const usualStrip = isReplay(options) || docked ? 0 : short ? BAR.short : BAR.sideways;
-  const usualHand = scaledHand(docked ? DOCKED_HAND : phoneHand(viewport), scale, area.height, 0.34);
+  const usualHand = scaledHand(
+    docked ? Math.max(DOCKED_HAND, viewport.height * DOCKED_HAND_SHARE) : phoneHand(viewport),
+    scale,
+    area.height,
+    0.34,
+  );
   const windowTop = chrome.y + chrome.height + (options.replayBar ?? 0);
   const floor = squeezed ? SQUEEZED_FLOOR.sideways : TABLE_FLOOR.sideways;
   const handHeight = handOver(Math.max(usualStrip, usualHand), bottom, windowTop, floor, options);
