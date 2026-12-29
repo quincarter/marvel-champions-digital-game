@@ -1,12 +1,14 @@
 /**
  * A small table's opened group (`BoardLayout.opened`, a phone or a tablet held upright): a row of its own across the
- * table, under the schemes, while everything below them stays where it was, a little lower. Pure geometry, for any
- * layout: it works on the zones the layout already placed.
+ * table, while everything around it stays where it was, a little lower. The villain's cards open under the schemes, and
+ * yours over your hero where your side lies under the villain's. Pure geometry, for any layout: it works on the zones
+ * the layout already placed.
  */
 
 import { MAIN_BAR } from "./card-group.js";
 import { rectsOverlap, type Rect } from "./layout.js";
 import type { OpenGroup } from "./open-group.js";
+import { isPlayGroup } from "./play-sheet.js";
 
 type Zones = Readonly<Record<string, Rect | null | undefined>>;
 
@@ -21,6 +23,7 @@ const MOST_OF_BELOW_SHORT = 0.47;
 /** A main scheme this wide beside the zones under it lies across the table, and draws down into a bar. */
 const ACROSS = 0.8;
 
+const VILLAIN_SIDE: readonly string[] = ["threat", "villain", "enemies", "encounter"];
 const KEPT: readonly string[] = ["myPiles", "encounter", "team"];
 /** A pile or a row of heroes under this height is one along the foot of its column. */
 const FOOT_ROW = 60;
@@ -63,6 +66,8 @@ export function insertOpenRow<Z extends Zones>(
   open: OpenGroup,
   screenHeight: number,
   fixed: readonly string[] = [],
+  /** How much lower than it could be, for what lies under it. */
+  less = 0,
 ): WithOpenRow<Z> {
   const threat = placed.threat!;
   const movable = ["threat", "villain", "enemies", "encounter", "me", "playArea", "myPiles", "team"].filter(
@@ -86,7 +91,8 @@ export function insertOpenRow<Z extends Zones>(
   // Held sideways with your mat beside the villain's: the row lies under your hero, and every number stays in sight.
   const mat = rects.get("playArea");
   const hero = rects.get("me");
-  if (screenHeight < SHORT && mat && hero && mat.y < cut - 2 && rectsOverlap(mat, hero)) {
+  // Any height with the mats side by side: the row would otherwise lie across both.
+  if (mat && hero && mat.x >= threat.x + threat.width && mat.y < cut - 2 && rectsOverlap(mat, hero)) {
     const y = hero.y + hero.height + ROW_GAP;
     // Your piles stay beside it.
     const piles = rects.get("myPiles");
@@ -98,7 +104,7 @@ export function insertOpenRow<Z extends Zones>(
     Math.min(
       openRowHeight(open, screenHeight),
       (bottom - start) * (screenHeight < SHORT ? MOST_OF_BELOW_SHORT : MOST_OF_BELOW) + (cut - start),
-    ),
+    ) - less,
   );
   const moved = lowered(
     under.map((name) => rects.get(name)!),
@@ -127,6 +133,20 @@ export function insertOpenRow<Z extends Zones>(
     }
   }
   if (bar) out.threat = { ...threat, height: MAIN_BAR };
+  // Your own cards open on your side of the table, over your hero, and the villain's side draws up to make the room.
+  const mine = isPlayGroup(open.group) ? under.filter((name) => !VILLAIN_SIDE.includes(name)) : [];
+  const theirs = movable.filter((name) => VILLAIN_SIDE.includes(name));
+  const edgeOf = (name: string): number => rects.get(name)!.y + rects.get(name)!.height;
+  const top = Math.min(...mine.map((name) => rects.get(name)!.y));
+  if (rects.has("me") && mine.includes("me") && theirs.every((name) => edgeOf(name) <= top)) {
+    for (const name of under)
+      if (!mine.includes(name)) out[name] = { ...out[name]!, y: out[name]!.y - height - ROW_GAP * 2 };
+    const x = Math.min(...mine.map((name) => rects.get(name)!.x));
+    const end = Math.max(...mine.map((name) => rects.get(name)!.x + rects.get(name)!.width));
+    const foot = Math.min(...mine.map((name) => out[name]!.y)) - ROW_GAP;
+    const rect = { x, y: foot - height - ROW_GAP, width: end - x, height: height + ROW_GAP };
+    return { zones: out as Z, opened: { group: open.group, rect } };
+  }
   // A column standing beside the rows from their top keeps its place, and the row stops short of it.
   const team = out.team;
   if (team && !under.includes("team") && team.x > left && team.x < right) right = team.x - ROW_GAP;

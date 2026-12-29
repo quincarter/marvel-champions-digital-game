@@ -1,20 +1,8 @@
 import { expect, test, type CDPSession, type Page } from "@playwright/test";
-import {
-  activeScenes,
-  findText,
-  focusRect,
-  isSceneUp,
-  pressAt,
-  pressKey,
-  settle,
-  tapAt,
-  trackPageErrors,
-  waitFor,
-  waitForText,
-} from "../../helpers.js";
-import { gameFacts, hook, openApp, type Rect } from "../../wave6-helpers-b.js";
+import { activeScenes, focusRect, pressAt, settle, tapAt, trackPageErrors } from "../../helpers.js";
+import { gameFacts, openApp } from "../../wave6-helpers-b.js";
 import { teamUpGone } from "../layout-helpers.js";
-import { stops } from "../shared.js";
+import { fannedOut, inPlayOf, seesEvery, stops } from "../shared.js";
 import { cardRect, centre, expectOnScreen, keepLayout, laidOut } from "./helpers.js";
 
 /**
@@ -48,20 +36,12 @@ const groups = (page: Page) =>
       .filter((key) => key.startsWith("playGroup:")),
   );
 
-const sheetIs = (page: Page, up: boolean) =>
-  waitFor(async () => ((await isSceneUp(page, SHEET)) === up ? true : null), `the sheet ${up ? "open" : "closed"}`);
-
-const shownInSheet = async (page: Page) =>
-  (await hook<{ id: string; rect: Rect }[]>(page, "__mcPlaySheetDebug", "cards")) ?? [];
-
-const scrollY = async (page: Page) => (await hook<number>(page, "__mcPlaySheetDebug", "scrollY"))!;
-
 for (const size of [
   { width: 1440, height: 900 },
   { width: 1180, height: 820 },
   { width: 820, height: 1180 },
 ]) {
-  test(`all 25 cards are reached from any group at ${size.width}x${size.height}`, async ({ page }) => {
+  test(`all 25 cards are reached by fanning the groups out at ${size.width}x${size.height}`, async ({ page }) => {
     test.setTimeout(180_000);
     const errors = trackPageErrors(page);
     await page.setViewportSize(size);
@@ -71,34 +51,17 @@ for (const size of [
     const headings = await groups(page);
     expect(headings.sort()).toEqual(["playGroup:ally", "playGroup:support", "playGroup:upgrade"]);
 
-    for (const heading of headings) {
-      const at = centre((await focusRect(page, heading))!);
-      await pressAt(page, at.x, at.y);
-      await sheetIs(page, true);
+    for (const group of ["ally", "upgrade", "support"]) {
+      const at = async () => centre((await focusRect(page, `playGroup:${group}`))!);
+      await pressAt(page, (await at()).x, (await at()).y);
+      await fannedOut(page, group);
       await settle(page);
-      const all = await hook<string[]>(page, "__mcPlaySheetDebug", "all");
-      expect([...all!].sort(), `the list opened from ${heading}`).toEqual([...cards].sort());
-
-      // Every card of the list comes into view under the wheel: from the top, then a screen at a time to the foot.
-      const list = (await hook<Rect>(page, "__mcPlaySheetDebug", "list"))!;
-      await page.mouse.move(list.x + list.width / 2, list.y + list.height / 2);
-      await page.mouse.wheel(0, -100_000);
-      await waitFor(async () => ((await scrollY(page)) === 0 ? true : null), "the list at its top");
-      const seen = new Set<string>();
-      for (;;) {
-        await settle(page);
-        for (const { id, rect } of await shownInSheet(page)) {
-          expectOnScreen(page, { ...rect, y: Math.max(rect.y, list.y), height: 1 }, `card ${id} in the list`);
-          seen.add(id);
-        }
-        const before = await scrollY(page);
-        await page.mouse.wheel(0, list.height / 2);
-        await settle(page);
-        if ((await scrollY(page)) === before) break;
-      }
-      expect([...seen].sort()).toEqual([...cards].sort());
-      await pressKey(page, "Escape");
-      await sheetIs(page, false);
+      const own = await inPlayOf(page, group);
+      await seesEvery(page, own);
+      expect(cards).toEqual(expect.arrayContaining(own));
+      expect(await activeScenes(page)).not.toContain(SHEET);
+      await pressAt(page, (await at()).x, (await at()).y);
+      await fannedOut(page, null);
       await settle(page);
     }
     expect(errors).toEqual([]);
@@ -151,6 +114,7 @@ test.describe("with a finger", () => {
         expect(scenes, `${what} opened ${opened}`).not.toContain(opened);
       expect(await focusRect(page, "cancel"), `${what} started a payment or a pick`).toBeNull();
       expect(await version(), `${what} made a move`).toBe(before);
+      await fannedOut(page, null);
     };
 
     const allies = await gameFacts<string[]>(
@@ -202,28 +166,21 @@ test.describe("with a finger", () => {
 
     // The same finger, not moved, does press: the swipes above reached controls that work.
     await tapAt(page, upgrades.x, upgrades.y);
-    await sheetIs(page, true);
+    await fannedOut(page, "upgrade");
     await settle(page);
 
-    const list = (await hook<Rect>(page, "__mcPlaySheetDebug", "list"))!;
-    const [close] = await waitForText(page, "Close", { sceneKey: SHEET });
-    const middle = { x: list.x + list.width / 2, y: list.y + list.height * 0.7 };
-    const offset = await scrollY(page);
-    await swipe(cdp, middle, { x: middle.x, y: list.y + 40 });
-    await page.waitForTimeout(700);
-    expect(await scrollY(page), "the swipe scrolls the list").not.toBe(offset);
-    expect(await activeScenes(page), "lifting on a card of the list").not.toContain("InspectOverlay");
-
-    await swipe(cdp, middle, { x: close!.x, y: close!.y });
-    await page.waitForTimeout(700);
-    expect(await activeScenes(page), "lifting on Close").toContain(SHEET);
-    expect(await activeScenes(page)).not.toContain("InspectOverlay");
+    // Nor does a swipe along the fan that lifts on its Close or a card.
+    const close = await stop("strip:close:upgrade");
+    const card = await cardIn("upgrade");
+    for (const to of [close, { x: card.x + 90, y: card.y }]) {
+      await swipe(cdp, card, to);
+      await page.waitForTimeout(700);
+      expect(await activeScenes(page), "lifting on the fan").not.toContain("InspectOverlay");
+      await fannedOut(page, "upgrade");
+    }
     expect(await version()).toBe(before);
-
-    // And Close does close under a tap.
-    const [still] = await findText(page, "Close", SHEET);
-    await tapAt(page, still!.x, still!.y);
-    await sheetIs(page, false);
+    await tapAt(page, close.x, close.y);
+    await fannedOut(page, null);
     expect(errors).toEqual([]);
   });
 });

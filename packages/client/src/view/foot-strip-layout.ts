@@ -51,6 +51,9 @@ function linesFor(text: string, capacity: number): number {
   return lines;
 }
 
+/** How wide a strip has to be to hold `text` on one row. */
+export const oneRowWidth = (text: string): number => Math.ceil(text.trim().length * CHAR_WIDTH) + STRIP_PADDING + 1;
+
 /** The strip's lines and height for `text` in a strip `width` wide (less `tagWidth` if it carries a right-edge tag). */
 export function footStripLayout(text: string, width: number, tagWidth = 0): FootStripLayout {
   const room = Math.max(24, width - STRIP_PADDING - tagWidth);

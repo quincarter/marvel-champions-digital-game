@@ -1,15 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { focusRect, isSceneUp, settle, trackPageErrors, waitFor, zoneRect } from "../../helpers.js";
-import { gameFacts, hook, openApp, type Rect } from "../../wave6-helpers-b.js";
-import { countBuilds, facts, finger, splashGone, stops } from "../shared.js";
+import { focusRect, settle, trackPageErrors, waitFor, zoneRect } from "../../helpers.js";
+import { gameFacts, openApp } from "../../wave6-helpers-b.js";
+import { countBuilds, facts, fannedOut, finger, inPlayOf, seesEvery, splashGone, stops } from "../shared.js";
 import { centre, keepLayout, laidOut } from "./helpers.js";
 
 /**
  * Twenty-five cards in play on a phone (#659): every one can be got at, and a finger that swipes a row or the sheet, or
  * stops one still gliding, presses nothing where it lifts. Scrolling moves what is drawn: the table is not built again.
  */
-
-const SHEET = "PlaySheetOverlay";
 
 async function openFull(page: Page): Promise<void> {
   await keepLayout(page);
@@ -51,23 +49,23 @@ for (const size of [
     await page.waitForTimeout(700);
     expect(await facts(page), "swiping presses nothing").toEqual(before);
 
-    // Every card on one sheet, reached with a finger alone.
-    await tap(centre((await focusRect(page, "playGroup:ally"))!));
-    await waitFor(async () => ((await isSceneUp(page, SHEET)) ? true : null), "the sheet");
-    await settle(page);
-    const all = (await hook<string[]>(page, "__mcPlaySheetDebug", "all"))!;
-    expect(all).toHaveLength(25);
-    const list = (await hook<Rect>(page, "__mcPlaySheetDebug", "list"))!;
-    const middle = list.x + list.width / 2;
-    const opened = await facts(page);
-    const seen = new Set<string>();
-    for (let i = 0; i < 16 && seen.size < all.length; i++) {
-      for (const card of (await hook<{ id: string }[]>(page, "__mcPlaySheetDebug", "cards")) ?? []) seen.add(card.id);
-      await swipe({ x: middle, y: list.y + list.height * 0.8 }, { x: middle, y: list.y + list.height * 0.25 }, 25);
-      await page.waitForTimeout(250);
+    // Every card is reached with a finger alone: each heading fans its own group out, and a swipe goes along it.
+    for (const group of ["ally", "upgrade", "support"]) {
+      const heading = `playGroup:${group}`;
+      await tap(centre((await focusRect(page, heading))!));
+      await fannedOut(page, group);
+      await settle(page);
+      const opened = await facts(page);
+      await seesEvery(page, await inPlayOf(page, group), async (row) => {
+        const y = row.y + row.height / 2;
+        await swipe({ x: size.width * 0.6, y }, { x: size.width * 0.35, y }, 25);
+      });
+      expect(await facts(page), "going along it presses nothing").toEqual(opened);
+      await tap(centre((await focusRect(page, heading))!));
+      await fannedOut(page, null);
+      await settle(page);
     }
-    expect([...seen].sort()).toEqual([...all].sort());
-    expect(await facts(page), "nor does the sheet").toEqual(opened);
+    expect(await facts(page), "nor does fanning them out").toEqual(before);
     expect(errors).toEqual([]);
   });
 

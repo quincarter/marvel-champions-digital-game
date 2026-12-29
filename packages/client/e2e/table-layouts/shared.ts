@@ -52,6 +52,37 @@ export const stops = (page: Page) =>
     (window as unknown as { __mcBoardDebug: { allFocusRects(): [string, Rect][] } }).__mcBoardDebug.allFocusRects(),
   );
 
+/** Waits until `group` is the one fanned out, or none is. */
+export const fannedOut = (page: Page, group: string | null) =>
+  waitFor(
+    async () => {
+      const close = (await stops(page)).find(([key]) => key.startsWith("strip:close:"))?.[0];
+      return (close?.slice("strip:close:".length) ?? null) === group ? true : null;
+    },
+    `${group ?? "nothing"} fanned out`,
+  );
+
+/** The player's cards in play of a type, as they lie. */
+export const inPlayOf = (page: Page, type: string) =>
+  gameFacts<string[]>(
+    page,
+    `(s) => s.game.players[0].playArea.filter((i) => s.game.cardPool[s.game.instances[i].cardId].type === '${type}')`,
+  );
+
+/** Every one of `ids` has been on screen in the group that is out, `along` moving through it for more. */
+export async function seesEvery(page: Page, ids: readonly string[], along?: (row: Rect) => Promise<void>) {
+  const seen = new Set<string>();
+  const { width } = page.viewportSize()!;
+  for (let i = 0; i < 24; i++) {
+    const cards = (await stops(page)).filter(([key]) => ids.some((id) => key === `card:${id}`));
+    for (const [key, r] of cards) if (r.x >= -1 && r.x + Math.min(r.width, 20) <= width + 1) seen.add(key.slice(5));
+    if (seen.size === ids.length || !along) break;
+    await along(cards.map(([, r]) => r).sort((a, b) => b.width - a.width)[0]!);
+    await page.waitForTimeout(250);
+  }
+  expect([...seen].sort(), "every card of the group").toEqual([...ids].sort());
+}
+
 /** What a press would change: the scenes up, the ring, the game and how often the table was built. */
 export const facts = async (page: Page) => ({
   scenes: await page.evaluate(() =>
