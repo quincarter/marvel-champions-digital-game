@@ -48,6 +48,8 @@ export interface LooseSchemeInput {
   readonly standardHeight?: number;
   /** The schemes lie at the right end of their mat (`schemesMirrored`): the main scheme goes in the outer corner. */
   readonly mirrored?: boolean;
+  /** The scenario strip shares the zone: large cards keep to its outer edge, so the room they leave is in one piece. */
+  readonly besideStrip?: boolean;
 }
 
 export const LOOSE_GAP = 14;
@@ -149,7 +151,8 @@ function column(rect: Rect, input: LooseSchemeInput): LooseSchemeLayout {
   );
   // A zone too low for a card with all its lines still shows a readable one, and scrolls through the rest.
   const width = Math.max(fitted, Math.min(rect.width, BIG_MIN_WIDTH));
-  const x = rect.x + Math.floor((rect.width - width) / 2);
+  const spare = rect.width - width;
+  const x = rect.x + (input.besideStrip ? (input.mirrored ? spare : 0) : Math.floor(spare / 2));
   const cards: ReturnType<typeof fullCard>[] = [];
   let y = rect.y;
   for (let index = 0; index < total; index++) {

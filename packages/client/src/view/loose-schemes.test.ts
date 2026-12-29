@@ -68,6 +68,18 @@ describe("looseSchemeLayout", () => {
     });
   }
 
+  it("keeps a large scheme to the outer edge beside the scenario strip, its room in one piece", () => {
+    const rect = RECTS[0]!;
+    const input = { mains: 1, sides: 0, large: true, linesHeight: () => 21 };
+    const card = (extra: object) => looseSchemeLayout(rect, { ...input, ...extra }).rows[0]!.rect;
+    const centred = card({});
+    expect(centred.x).toBeGreaterThan(rect.x);
+    const beside = card({ besideStrip: true });
+    expect(beside).toEqual({ ...centred, x: rect.x });
+    const mirrored = card({ besideStrip: true, mirrored: true });
+    expect(mirrored.x + mirrored.width).toBe(rect.x + rect.width);
+  });
+
   it("lays full cards in a row while they stay readable, then small tiles beside a larger main scheme", () => {
     const rect = RECTS[0]!;
     const two = looseSchemeLayout(rect, { mains: 1, sides: 1, linesHeight: () => 21 });

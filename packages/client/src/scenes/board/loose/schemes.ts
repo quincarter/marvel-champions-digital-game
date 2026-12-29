@@ -20,6 +20,7 @@ import type { Rect } from "../../../view/layout.js";
 import { looseSchemeTiles } from "../../../view/loose-scheme-tiles.js";
 import {
   LOOSE_OVERHANG,
+  type LooseSchemeLayout,
   type LooseSchemeLook,
   type LooseSchemeRow,
   looseIconLines,
@@ -299,6 +300,22 @@ function drawLooseSchemeRow(ctx: BoardDrawContext, rect: Rect, all: readonly Sch
   });
 }
 
+/** The schemes as they are listed in `rect`: what is drawn, and what the scenario strip keeps clear of. */
+function listedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel, besideStrip = false): LooseSchemeLayout {
+  const all = [model.mainScheme, ...model.extraMainSchemes, ...model.sideSchemes];
+  const lines = all.map((scheme) => schemeLines(ctx, scheme, 1));
+  return looseSchemeLayout(rect, {
+    mains: 1 + model.extraMainSchemes.length,
+    sides: model.sideSchemes.length,
+    linesHeight: (index, width, look) => linesHeight(lines[index]!, width, look),
+    // A stack that gave way to a prompt lists every scheme large, as on the usual table; so does one of a lone scheme.
+    large: ctx.largeSchemes || ctx.schemeStack,
+    standardHeight: ctx.standardZones.threat?.height ?? rect.height,
+    mirrored: schemesMirrored(ctx.standardZones),
+    besideStrip,
+  });
+}
+
 /** Whether the side schemes lie as a group that fans out: once they and the main scheme cannot all lie as whole cards. */
 function groupsSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): boolean {
   if (!ctx.cardGroups || model.sideSchemes.length === 0) return false;
@@ -306,16 +323,7 @@ function groupsSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel, acr
   if (across) return ctx.stacks.opened === "schemes" || !tilesRead(ctx, rect, model);
   if (ctx.schemeStack && !villainsOut(ctx)) return false;
   if (villainsOut(ctx)) return true;
-  const all = [model.mainScheme, ...model.extraMainSchemes, ...model.sideSchemes];
-  const lines = all.map((scheme) => schemeLines(ctx, scheme, 1));
-  const list = looseSchemeLayout(rect, {
-    mains: 1 + model.extraMainSchemes.length,
-    sides: model.sideSchemes.length,
-    linesHeight: (index, width, look) => linesHeight(lines[index]!, width, look),
-    large: ctx.largeSchemes,
-    standardHeight: ctx.standardZones.threat?.height ?? rect.height,
-    mirrored: schemesMirrored(ctx.standardZones),
-  });
+  const list = listedSchemes(ctx, rect, model);
   return list.viewport !== null || list.rows.some((row) => row.look !== "card");
 }
 
@@ -392,15 +400,7 @@ function schemesExtent(ctx: BoardDrawContext, rect: Rect, model: BoardModel, acr
   });
   if (across) return extent(looseSchemeTiles(rect, { mains, sides: all.length - mains, scale: ctx.cardScale }).slots);
   if (ctx.schemeStack && all.length > 1) return full;
-  const lines = all.map((scheme) => schemeLines(ctx, scheme, 1));
-  const list = looseSchemeLayout(rect, {
-    mains,
-    sides: model.sideSchemes.length,
-    linesHeight: (index, width, look) => linesHeight(lines[index]!, width, look),
-    large: ctx.largeSchemes,
-    standardHeight: ctx.standardZones.threat?.height ?? rect.height,
-    mirrored: schemesMirrored(ctx.standardZones),
-  });
+  const list = listedSchemes(ctx, rect, model, true);
   if (list.viewport) return full;
   return extent(list.rows.flatMap((row) => (row.lines.height > 0 ? [row.rect, row.lines] : [row.rect])));
 }
@@ -424,7 +424,7 @@ export function drawLooseSchemes(
   const headed = new Set(strip.headings.keys());
   const inner = schemesInnerSide(ctx.standardZones, rect, ctx.scene.scale.gameSize.width);
   const place = placeStrip(rect, used, strip.entries, headed, foldedChips(strip), inner);
-  drawSchemesIn(ctx, place.schemes, model, options);
+  drawSchemesIn(ctx, place.schemes, model, { ...options, besideStrip: true });
   drawScenarioStrip(ctx, place.strip, strip, place.folded);
 }
 
@@ -432,7 +432,7 @@ function drawSchemesIn(
   ctx: BoardDrawContext,
   rect: Rect,
   model: BoardModel,
-  options: { readonly across?: boolean },
+  options: { readonly across?: boolean; readonly besideStrip?: boolean },
 ): void {
   const across = options.across === true;
   if (groupsSchemes(ctx, rect, model, across)) return drawGroupedSchemes(ctx, rect, model, across);
@@ -443,16 +443,7 @@ function drawSchemesIn(
     return;
   }
   if (ctx.schemeStack && all.length > 1 && drawLooseStack(ctx, rect, all)) return;
-  const lines = all.map((scheme) => schemeLines(ctx, scheme, 1));
-  const list = looseSchemeLayout(rect, {
-    mains: 1 + model.extraMainSchemes.length,
-    sides: model.sideSchemes.length,
-    linesHeight: (index, width, look) => linesHeight(lines[index]!, width, look),
-    // A stack that gave way to a prompt lists every scheme large, as on the usual table.
-    large: ctx.largeSchemes || ctx.schemeStack,
-    standardHeight: ctx.standardZones.threat?.height ?? rect.height,
-    mirrored: schemesMirrored(ctx.standardZones),
-  });
+  const list = listedSchemes(ctx, rect, model, options.besideStrip);
   const items = new Map(list.rows.map((item) => [all[item.index]!.instanceId, item]));
   for (const item of list.rows) if (item.pinned) drawLooseScheme(ctx, item, all[item.index]!);
   if (!list.viewport) return;
