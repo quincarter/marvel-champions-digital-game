@@ -270,7 +270,8 @@ export class SchemeFanOverlay extends Phaser.Scene {
       heights: layout.rowHeights,
       scroll: this.#scroll,
       clipInteractive: true,
-      onScroll: () => this.#hover?.onDraw(),
+      // The region calls this as it is built too, in the middle of a draw, which `onDraw` reports once it is done.
+      onScroll: () => this.#region && this.#hover?.onScroll(),
     });
     this.#region = region;
     const before = this.children.list.length;
