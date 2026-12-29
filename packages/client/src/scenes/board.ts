@@ -24,6 +24,7 @@
  */
 
 import { ownArt } from "./board/card-lift.js";
+import { ASKER_WIDTH, askerPicture } from "./asked-box/asker.js";
 import type { AskedAnchor } from "../view/asked-box-layout.js";
 import { cardsChangedBetween, cardsTouchedBy } from "../view/cards-touched.js";
 import { focusOnTop } from "../view/loose-play-stacks.js";
@@ -4243,6 +4244,12 @@ export class BoardScene extends Phaser.Scene {
       }
       // The panel covers the box, which still asks under its scrim (`hand.ts` left it to this draw).
       drawTargetPrompt(ctx, box, asked.prompt);
+    } else if (box && plan && this.#tableAsk?.panel && this.#drawTableTargetingIfShown(ctx, viewport, top, plan)) {
+      // The engine's pick at a wide table's own prompt box.
+      this.#tableAskShown = true;
+      this.#targetingPanelUp = false;
+      this.#targetingScroll.forget();
+      return false;
     } else if ((this.#tableAsk || this.#picksCharacter()) && this.#drawPhoneTargeting(ctx, viewport, top)) {
       this.#targetingPanelUp = false;
       this.#targetingScroll.forget();
@@ -4356,7 +4363,13 @@ export class BoardScene extends Phaser.Scene {
     const placeOf = (id: InstanceId) => this.#phoneTargetPlace(id);
     const byTable = (id: InstanceId): boolean => this.#outOfWindow(id);
     const edgePart = (rect: Rect): Rect | null => (this.#layout ? cutToWindow(rect, this.#layout.tableWindow) : rect);
-    const plan = planPhoneTargeting(ctx, foot.box, foot.cap, panel, question, placeOf, byTable, buttons);
+    // Who attacks or thwarts is no card's own question, and keeps its box as it is.
+    const played = !ask && selection.kind === "targeting" && !basicPowerOf(selection.action);
+    const asker =
+      ctx.looseCards && (ask?.panel || played) && panel
+        ? askerPicture(ctx, panel.source, ASKER_WIDTH.phone)
+        : undefined;
+    const plan = planPhoneTargeting(ctx, foot.box, foot.cap, panel, question, placeOf, byTable, buttons, asker);
     if (plan !== null && this.#drawTableTargetingIfShown(ctx, viewport, top, { ...plan, edgePart })) {
       this.#tableAskShown = ask !== null;
       // The guide points at the character it suggests by this name, wherever it is asked.
@@ -4403,7 +4416,9 @@ export class BoardScene extends Phaser.Scene {
     const shown = this.#tableAskShown;
     this.#tableAsk = null;
     const lifts = ask?.hand?.lift !== undefined;
-    if (!ask || !this.takesTableAsk(key, lifts)) {
+    // A pick among cards in play is asked on any table of loose cards, the wide ones included (#659).
+    const picks = ask !== null && !ask.hand && ask.panel !== null;
+    if (!ask || !(this.takesTableAsk(key, lifts) || (picks && this.takesPickAsk(key)))) {
       this.#askRefused = key;
       if (shown) this.#draw();
       // Any other table offers it by itself, after each draw.
@@ -4428,9 +4443,23 @@ export class BoardScene extends Phaser.Scene {
     return room && !this.#replay && this.#noRoomFor !== this.#askRoom(key, lifts);
   }
 
+  /** Whether a pick among cards in play can be asked at a wide table's own prompt box. */
+  takesPickAsk(key: string): boolean {
+    const layout = this.#layout;
+    const room = layout?.looseCards === true && layout.prompt !== undefined;
+    return room && !this.#replay && this.#noRoomFor !== this.#askRoom(key, false);
+  }
+
+  /** Where the table's question pictures the card that asks; null with none. */
+  askerRect(): Rect | null {
+    return this.#tableAskShown ? this.#frame.askerRect : null;
+  }
+
   /** A decision and the room the table has for it. */
   #askRoom(key: string, lifts: boolean): string {
-    const room = lifts ? [this.#layout?.viewport, this.#layout?.zones.hand] : this.#layout?.targetFoot;
+    const room = lifts
+      ? [this.#layout?.viewport, this.#layout?.zones.hand]
+      : (this.#layout?.targetFoot ?? this.#layout?.prompt);
     return `${key} ${JSON.stringify(room)}`;
   }
 
@@ -4481,7 +4510,9 @@ export class BoardScene extends Phaser.Scene {
    */
   #cardInFocus(model: BoardModel): InstanceId | null {
     const focused = this.#focusedCard();
-    const asksTable = this.#layout?.targetFoot && (this.#tableAsk ? !this.#tableAsk.hand : this.#picksCharacter());
+    const asksTable = this.#tableAsk
+      ? !this.#tableAsk.hand
+      : this.#layout?.targetFoot !== undefined && this.#picksCharacter();
     return asksTable && model.hand.some((card) => card.instanceId === focused) ? null : focused;
   }
 
@@ -4544,7 +4575,8 @@ export class BoardScene extends Phaser.Scene {
       if (slot) this.#hand.scrollIntoView(slot);
       return false;
     }
-    if (!layout?.targetFoot || !this.#tableTargets || !this.#askedTargets().includes(id)) return false;
+    const tableAsks = layout?.targetFoot !== undefined || (layout?.looseCards === true && this.#tableAsk !== null);
+    if (!layout || !tableAsks || !this.#tableTargets || !this.#askedTargets().includes(id)) return false;
     // The decision scene's focus is on it, moved there by keys or a pad.
     if (this.#tableAsk && this.#tableReadFirst.size > 0 && inputDevice().mode !== "touch") this.#readAsked(id);
     if (this.#phoneTargetPlace(id)?.inView !== false) return false;
@@ -4566,10 +4598,23 @@ export class BoardScene extends Phaser.Scene {
   /** A target question's prompt box, sized for everything it may say; null when the panel is to ask it. */
   #planTableTargets(ctx: BoardDrawContext, box: Rect, height: number): TableTargetPlan | null {
     const selection = this.#controller.selection;
+    const ask = this.#tableAsk;
+    if (ask) {
+      const prompt = this.#layout?.prompt;
+      if (!ask.panel || !prompt || !ctx.looseCards) return null;
+      const cap = Math.max(prompt.height, Math.round(height * 0.44));
+      return planTableTargeting(ctx, prompt, cap, ask.panel, ask.question, {
+        buttons: ask.buttons,
+        asker: askerPicture(ctx, ask.panel.source, ASKER_WIDTH.wide),
+      });
+    }
     if (selection.kind !== "targeting") return null;
     const panel = this.#controller.targetingPanel();
     const cap = Math.max(box.height, Math.round(height * 0.36));
-    return panel ? planTableTargeting(ctx, box, cap, panel, selection.prompt) : null;
+    if (!panel) return null;
+    const asker =
+      ctx.looseCards && !basicPowerOf(selection.action) ? askerPicture(ctx, panel.source, ASKER_WIDTH.wide) : undefined;
+    return planTableTargeting(ctx, box, cap, panel, selection.prompt, asker ? { asker } : {});
   }
 
   /** The targets picked on the table, under a layout's prompt box; false when this question needs the panel. */

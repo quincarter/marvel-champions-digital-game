@@ -75,6 +75,10 @@ export interface TableTargetPlan {
   readonly panel: TargetingPanel;
   /** What the box asks, on a wide table. */
   readonly question?: string;
+  /** An engine's decision's own buttons, on a wide table; absent for a play's, which only cancels. */
+  readonly buttons?: TableAsk["buttons"] | undefined;
+  /** The asking card's picture at the head of the box. */
+  readonly asker?: AskerPicture | undefined;
   readonly rect: Rect;
   promptFor(active: InstanceId | null): BoxPrompt;
   /** What happens to each target, written on its card: for a table with no pointer to ask it with. */
@@ -123,6 +127,9 @@ const TAG_PAD = 2;
 const PLAIN_ROOM = { top: 0.17, height: 0.5 } as const;
 /** A box that may not grow past this has no room for a line each: its words run on, across a phone held sideways. */
 const LOW_BOX = 100;
+
+/** The card that asks, pictured in the box: what draws it and how wide it is. */
+export type AskerPicture = Pick<BoxPrompt, "picture" | "pictureWidth">;
 
 /** Where a target's card is on a phone's table now. */
 export interface PhoneTargetPlace {
@@ -211,6 +218,7 @@ export function planPhoneTargeting(
   /** A target scrolled out of the table's window, where nothing on the table points to it. */
   hiddenByTable: (id: InstanceId) => boolean,
   buttons: TableAsk["buttons"] = { cancel: { label: t("common.cancel"), onClick: () => ctx.controller.cancel() } },
+  asker?: AskerPicture,
 ): TableTargetPlan | null {
   const fits = (id: InstanceId, words: string, amount?: number): boolean => {
     const at = placeOf(id);
@@ -233,6 +241,7 @@ export function planPhoneTargeting(
     lines: (cap < LOW_BOX ? [lines.join("  ·  ")] : lines).map((text) => ({ text })),
     onTitle: () => ctx.inspect(panel.source.instanceId),
     ...buttons,
+    ...asker,
     beside: true,
   });
   const heightOf = (title: string, lines: readonly string[]): number =>
@@ -292,12 +301,16 @@ const widePrompt = (
   panel: TargetingPanel,
   title: string,
   lines: readonly string[],
+  { buttons, asker }: Pick<TableTargetPlan, "buttons" | "asker">,
 ): BoxPrompt => ({
   title,
   lines: lines.map((text) => ({ text })),
   // The panel's source card: a press reads it in full.
   onTitle: () => ctx.inspect(panel.source.instanceId),
-  cancel: { label: t("common.cancel"), onClick: () => ctx.controller.cancel(), width: CANCEL_WIDTH },
+  ...(buttons ?? {
+    cancel: { label: t("common.cancel"), onClick: () => ctx.controller.cancel(), width: CANCEL_WIDTH },
+  }),
+  ...asker,
 });
 
 /**
@@ -312,8 +325,9 @@ export function planTableTargeting(
   cap: number,
   panel: TargetingPanel,
   question: string,
+  extras: Pick<TableTargetPlan, "buttons" | "asker"> = {},
 ): TableTargetPlan | null {
-  const prompt = (title: string, lines: readonly string[]) => widePrompt(ctx, panel, title, lines);
+  const prompt = (title: string, lines: readonly string[]) => widePrompt(ctx, panel, title, lines, extras);
   // The box as the layout gives it, or spread over the hand when some answer is taller than that.
   let box: Rect = corner;
   const heightOf = (title: string, lines: readonly string[]): number =>
@@ -359,6 +373,7 @@ export function planTableTargeting(
   return {
     panel,
     question,
+    ...extras,
     rect: { x: box.x, y: box.y + box.height - height, width: box.width, height },
     promptFor(active) {
       const words = tableTargetWords(panel, question, active);
@@ -391,7 +406,7 @@ export function withOutcomesShown(
     readFirst: true,
   })!;
   const heightOf = (title: string, lines: readonly string[]) =>
-    measurePromptBox(ctx, rect, widePrompt(ctx, panel, title, lines));
+    measurePromptBox(ctx, rect, widePrompt(ctx, panel, title, lines, plan));
   const asking = plan.question ?? "";
   const { title } = tableTargetWords(panel, asking, null);
   const alike = outcomes.readFirst.size > 0 ? [t("board.aim.readFirst")] : [];
@@ -417,7 +432,7 @@ export function withOutcomesShown(
       const words = tableTargetWords(panel, asking, reads ? active : null);
       const lines = [...words.lines, ...(reads ? [] : hint), ...(allSaid ? outcomes.lines : [])];
       const kept = cutToFit(words.whyNot, (more) => heightOf(words.title, [...lines, ...more]) <= rect.height);
-      return widePrompt(ctx, panel, words.title, [...lines, ...kept]);
+      return widePrompt(ctx, panel, words.title, [...lines, ...kept], plan);
     },
   };
 }

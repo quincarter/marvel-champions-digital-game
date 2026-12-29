@@ -55,6 +55,8 @@ export interface PromptBoxParts {
   readonly beside?: boolean;
   /** Room at the left of the words for a small picture of the card asked about. */
   readonly lead?: number;
+  /** The picture's height, where the words beside it may not take as much: the box grows to hold it. */
+  readonly leadHeight?: number;
   /** What the count and the buttons can do with, taken before the count gets a row of its own. */
   readonly least?: { readonly progress: number; readonly buttons: readonly number[] };
   /**
@@ -181,7 +183,7 @@ export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayo
   /** What a shared row has over the height of what it joins. */
   const taller = joined ? Math.max(0, stripHeight - hit.target) : 0;
   const rows = stripRow + taller + (parts.stepper ? hit.target + GAP : 0) + (choiceBeside ? 0 : optionRows * optionRow);
-  const head = edge + parts.title + LINE_GAP + words + edge;
+  const head = edge + Math.max(parts.title + LINE_GAP + words, parts.leadHeight ?? 0) + edge;
   const content = beside
     ? Math.max(head, hit.target + edge * 2) + rows
     : head + rows + (footer > 0 ? (parts.compact ? 0 : LINE_GAP) + footer : 0);

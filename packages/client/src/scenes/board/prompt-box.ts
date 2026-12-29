@@ -96,6 +96,8 @@ export interface BoxPrompt {
   readonly beside?: true;
   /** Draws a small picture of the card asked about, at the left of the words. */
   readonly picture?: (rect: Rect) => void;
+  /** The picture's width where it is larger than a payment's: large enough to know the card by. */
+  readonly pictureWidth?: number;
   /** Told where the buttons at the foot landed. */
   readonly placed?: (rects: { readonly primary: Rect | null; readonly cancel: Rect | null }) => void;
 }
@@ -166,7 +168,8 @@ interface Compact {
   readonly title: boolean;
 }
 
-const leadOf = (prompt: BoxPrompt): number => (prompt.picture ? PICTURE_WIDTH + PICTURE_GAP : 0);
+const pictureWidthOf = (prompt: BoxPrompt): number => prompt.pictureWidth ?? PICTURE_WIDTH;
+const leadOf = (prompt: BoxPrompt): number => (prompt.picture ? pictureWidthOf(prompt) + PICTURE_GAP : 0);
 
 /** The box's title and lines of words, wrapped to its width and not yet placed. */
 function promptWords(
@@ -277,6 +280,7 @@ export function drawPromptBox(ctx: BoardDrawContext, whole: PromptRect, prompt: 
         progress: progressWidth,
         buttons: footWidths(prompt),
         lead: leadOf(prompt),
+        ...(prompt.pictureWidth ? { leadHeight: prompt.pictureWidth / CARD_ASPECT } : {}),
         ...(prompt.beside ? { beside: true } : {}),
       }),
     };
@@ -335,8 +339,8 @@ export function drawPromptBox(ctx: BoardDrawContext, whole: PromptRect, prompt: 
   prompt.picture?.({
     x: layout.title.x - leadOf(prompt),
     y: layout.title.y,
-    width: PICTURE_WIDTH,
-    height: PICTURE_WIDTH / CARD_ASPECT,
+    width: pictureWidthOf(prompt),
+    height: pictureWidthOf(prompt) / CARD_ASPECT,
   });
   if (prompt.onTitle) {
     const zone = scene.add

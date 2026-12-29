@@ -3059,7 +3059,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     const kind = local ? null : heldHereOf(game, choice, source?.instanceId ?? null);
     // Only a table of loose cards holds the hand large for a card's question: elsewhere it is asked as it was.
     const lifts = kind === "discard" || (kind !== null && board.looseCardsShown() && board.takesTableAsk(asked, true));
-    if (!may || !board.takesTableAsk(asked, lifts)) return board.askOnTable(asked, null);
+    // A wide table of loose cards takes a pick among cards in play too.
+    const roomed = board.takesTableAsk(asked, lifts);
+    if (!may || !(roomed || board.takesPickAsk(asked))) return board.askOnTable(asked, null);
     const deps = gameDeps();
     const title =
       local?.title ?? (lifts ? heldTitleOf(choice) : null) ?? promptTitleOf(choice.prompt, deps, choice, game);
@@ -3093,6 +3095,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     const many = spending !== null || inHand !== null || question?.many === true;
     // A table that is not a phone's takes only the hand held large.
     if (!optionIds || (lifts && !inHand && !board.takesTableAsk(asked))) return board.askOnTable(asked, null);
+    // A wide table asks only the pick among cards in play; a card of the hand is asked as before.
+    if (!roomed && !question) return board.askOnTable(asked, null);
     const session = this.#sessionState();
     const whose = decisionLabel(choice, game, session.perspectiveId);
     const { minSelections: least, maxSelections: most } = choice;
@@ -3241,7 +3245,9 @@ export class ChoiceOverlay extends Phaser.Scene {
       // The Peek key and the pad's View press the panel's own button.
       this.#padPeek = () => void (answers() && this.#setPeek(key));
     }
-    this.#heldSource = lift?.source ? source : null;
+    const asker = question ? board.askerRect() : null;
+    this.#heldSource = lift?.source || asker ? source : null;
+    if (asker) this.#focusRects.set(choiceFocusKey({ kind: "option", optionId: HELD_SOURCE_STOP }), asker);
     this.#drawnBackOut = wayOut?.target ?? null;
     this.#route = [
       ...ids.map((id): ChoiceFocusTarget => ({ kind: "option", optionId: optionOf(id) })),

@@ -175,6 +175,8 @@ export interface BoardFrame {
   /** The box holds the row of cards that can pay (`payer-row.ts`). */
   payersShown: boolean;
   /** That box asks what the hand takes no part in, so the cards it lies over are no stops while it is up. */
+  /** Where the card that asks is pictured in the table's question (`asked-box/asker.ts`). */
+  askerRect: Rect | null;
   promptOverHand: boolean;
   /** The strip a mode asks in over the hand, on a layout with no prompt box; the key legend stays off it. */
   askStrip: Rect | null;
@@ -280,6 +282,7 @@ export const emptyFrame = (): BoardFrame => ({
   promptBoxes: [],
   payersShown: false,
   promptOverHand: false,
+  askerRect: null,
   askStrip: null,
   raisedHand: null,
   buttons: [],
