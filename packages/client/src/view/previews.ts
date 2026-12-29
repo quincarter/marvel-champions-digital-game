@@ -34,11 +34,6 @@ let source: PreviewAsk = preview;
 
 export const askPreview: PreviewAsk = (state, command, deps, answers) => source(state, command, deps, answers);
 
-/** The app's service takes over the answers; no argument puts the engine's own back (tests). */
-export function setPreviewSource(next: PreviewAsk = preview): void {
-  source = next;
-}
-
 /** How a view model asks what a play may be paid with (the engine's `playPayment`), the same way. */
 export type PaymentReadAsk = (
   state: GameState,
@@ -51,8 +46,10 @@ let paymentSource = readHere;
 
 export const askPlayPayment: PaymentReadAsk = (state, question, deps) => paymentSource(state, question, deps);
 
-export function setPaymentSource(next: PaymentReadAsk = readHere): void {
-  paymentSource = next;
+/** The app's service takes over both answers; what is left out is the engine's own again (tests). */
+export function setPreviewSource(next: PreviewAsk = preview, payment: PaymentReadAsk = readHere): void {
+  source = next;
+  paymentSource = payment;
 }
 
 /** What stands where an outcome will be, until it is known. */

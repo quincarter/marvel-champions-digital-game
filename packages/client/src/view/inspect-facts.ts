@@ -312,25 +312,23 @@ export function inspectFactsOf(input: FactsInput): InspectFacts {
         each.action.kind === "playCard" && each.action.instanceId === instanceId && each.reason === "no_valid_target",
     );
   if (played && replacedBy.length === 0 && (entry || refusedForTarget)) {
-    // One line for each name: two enemies that go by it are kept out for the same words.
-    const said = new Set<string>();
+    // Two enemies that go by one name and are kept out for the same words share a line.
+    const say = (name: string, text: string): void => {
+      const lead = t("inspect.facts.not", { name });
+      if (!lines.some((line) => line.lead === lead && line.text === text)) lines.push({ lead, text });
+    };
     for (const { instanceId: id, bar } of played.excluded) {
       const name = cardName(state, id);
-      if (said.has(name)) continue;
-      said.add(name);
       if (bar.kind === "guard") {
         const guards = guardMinionsEngagedWith(state, viewerId, deps).filter((minion) => minion !== id);
         const names = [...new Set(guards.map((minion) => cardName(state, minion)))];
         if (names.length === 0) continue;
         const guard = t(names.length > 1 ? "refusal.guards" : "refusal.guard", { names: listAnd(names) });
-        lines.push({ lead: t("inspect.facts.not", { name }), text: t("inspect.facts.guarded", { guard, name }) });
+        say(name, t("inspect.facts.guarded", { guard, name }));
         mentioned.add("guard");
         cards.push(...guards);
       } else if (bar.kind === "rule" && bar.byInstanceId) {
-        lines.push({
-          lead: t("inspect.facts.not", { name }),
-          text: t("inspect.facts.barred", { bar: cardName(state, bar.byInstanceId), name }),
-        });
+        say(name, t("inspect.facts.barred", { bar: cardName(state, bar.byInstanceId), name }));
         cards.push(bar.byInstanceId);
       }
     }

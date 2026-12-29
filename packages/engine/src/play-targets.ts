@@ -66,13 +66,14 @@ export function playTargets(
   const targets = new Set<InstanceId>();
   const excluded = new Map<InstanceId, AttackBar>();
   const labels = new Set<string>();
-  const replacedBy = new Set<"stunned" | "confused">();
-  let resolving = false;
-  for (const definition of abilities) {
+  const read = abilities.map((definition) => ({
+    definition,
+    cancelledBy: labelStatusesCancelling(state, deps, playerId, definition.label ?? [], cardInstanceId).statuses,
+  }));
+  // While one ability would still resolve, what a cancelled one could have reached is no part of the play.
+  const resolving = read.filter((each) => each.cancelledBy.length === 0);
+  for (const { definition } of resolving.length > 0 ? resolving : read) {
     for (const label of definition.label ?? []) labels.add(label);
-    const status = labelStatusesCancelling(state, deps, playerId, definition.label ?? [], cardInstanceId);
-    for (const each of status.statuses) replacedBy.add(each);
-    if (status.statuses.length === 0) resolving = true;
     const opening = openingTargetsOf(state, deps, definition, cardInstanceId, playerId);
     for (const id of opening.targets) if (inPlay.has(id)) targets.add(id);
     for (const { instanceId, bar } of opening.barred) if (inPlay.has(instanceId)) excluded.set(instanceId, bar);
@@ -81,7 +82,7 @@ export function playTargets(
     targets: [...targets],
     excluded: [...excluded].flatMap(([instanceId, bar]) => (targets.has(instanceId) ? [] : [{ instanceId, bar }])),
     labels: [...labels],
-    replacedBy: resolving ? [] : [...replacedBy],
+    replacedBy: resolving.length > 0 ? [] : [...new Set(read.flatMap((each) => each.cancelledBy))],
   };
 }
 

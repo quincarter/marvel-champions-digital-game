@@ -47,10 +47,10 @@ const MINION = event("minion-hit", [choose(["minion"]), hit]);
 const THROW = event("throw", [choose(["enemy"]), { ...hit, ignores: ["guard"] } as EffectSpec]);
 /** "Deal 4 damage to an enemy. Deal 4 damage to an enemy." */
 const TWICE = event("twice", [choose(["enemy"]), hit, choose(["enemy"]), hit]);
-/** An attack and, beside it, an ability a stun does not cancel. */
+/** An attack and, beside it, an ability a stun does not cancel, which only reaches minions. */
 const PLAIN = stubAbility("either.plain", {
   trigger: { kind: "action" },
-  effects: [choose(["enemy"]), { kind: "dealDamage", target: enemy, amount: { kind: "const", value: 1 } }],
+  effects: [choose(["minion"]), { kind: "dealDamage", target: enemy, amount: { kind: "const", value: 1 } }],
 });
 const EITHER = event("either", [choose(["enemy"]), hit]);
 const either = {
@@ -124,7 +124,7 @@ describe("playTargets", () => {
   });
 
   it("does not call the play cancelled while one of its abilities would still resolve", () => {
-    const { state: base } = game();
+    const { state: base, villain } = game();
     const { state, id } = inHand(base, either);
     const hero = mustPlayer(state, p1).identity.instanceId;
     const instance = state.instances[hero]!;
@@ -132,7 +132,12 @@ describe("playTargets", () => {
       ...state,
       instances: { ...state.instances, [hero]: { ...instance, statuses: { ...instance.statuses, stunned: 1 } } },
     };
-    expect(playTargets(stunned, deps, p1, id)!.replacedBy).toEqual([]);
+    const found = playTargets(stunned, deps, p1, id)!;
+    expect(found.replacedBy).toEqual([]);
+    // Only what the ability that resolves can reach, and nothing about the attack.
+    expect(found.labels).toEqual([]);
+    expect(found.targets).not.toContain(villain);
+    expect(found.excluded).toEqual([]);
   });
 
   it("is null for a card that is not an event", () => {

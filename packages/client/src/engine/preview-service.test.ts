@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import {
   applyCommands,
+  playPayment,
   preview,
   type Command,
   type GameState,
@@ -25,7 +26,7 @@ import { EngineSessionCore } from "./session-core.js";
 // Watched, not replaced: the secrecy tests read the state each probe was run on.
 vi.mock("@mc/engine", async (importOriginal) => {
   const engine = await importOriginal<typeof import("@mc/engine")>();
-  return { ...engine, preview: vi.fn(engine.preview) };
+  return { ...engine, preview: vi.fn(engine.preview), playPayment: vi.fn(engine.playPayment) };
 });
 
 const ANSWER: OutcomePreview = { stop: { kind: "complete" }, events: [], counters: [], outcome: null };
@@ -195,6 +196,11 @@ describe("a preview worked out by a host", () => {
     expect(answer!.stop.kind).toBe("hiddenInformation");
     expect(await host.preview(asked, update.version + 1)).toBeNull();
     expect(await host.preview(asked, update.version + 1, [[]])).toBeNull();
+
+    const player = update.state.players[0]!;
+    const question = { playerId: player.playerId, cardInstanceId: player.hand[0]! };
+    expect(await host.playPayment(question, update.version)).toEqual(playPayment(update.state, POOL_DEPS, question));
+    expect(await host.playPayment(question, update.version + 1)).toBeNull();
   });
 });
 
@@ -283,5 +289,13 @@ describe.each(SECRETS)("what a host previews on, with $name", ({ config, held, s
     // And it is what the guest's own table would have said.
     expect(answer).toEqual(preview({ ...snapshot.state, cardPool } as GameState, keep(full), POOL_DEPS));
     expect(seat.preview(keep(full), snapshot.version + 1)).toBeNull();
+
+    // What a play is paid with is read on the same state.
+    const player = snapshot.state.players[0]!;
+    const question = { playerId: player.playerId, cardInstanceId: player.hand[0]! };
+    vi.mocked(playPayment).mockClear();
+    expect(seat.playPayment(question, snapshot.version)).not.toBeNull();
+    expect(vi.mocked(playPayment).mock.lastCall![0]).not.toHaveProperty("hiddenPiles");
+    expect(seat.playPayment(question, snapshot.version + 1)).toBeNull();
   }, 120_000);
 });

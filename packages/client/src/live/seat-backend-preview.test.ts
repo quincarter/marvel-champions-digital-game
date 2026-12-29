@@ -65,3 +65,13 @@ test("the targets answered ahead reach the seat worker", () => {
   void backend.preview({ type: "endTurn", playerId: "p1" as PlayerId }, 1, [["enemy" as never]]);
   expect(sent.at(-1)).toMatchObject({ kind: "preview", version: 1, answers: [["enemy"]] });
 });
+
+test("what a play may be paid with comes back from the seat worker", async () => {
+  const { worker, sent, say } = fakeWorker();
+  const backend = new WorkerSeatBackend({} as MessagePort, [], () => worker);
+  const asked = backend.playPayment({ playerId: "p1" as PlayerId, cardInstanceId: "c1" as never }, 3);
+  expect(sent.at(-1)).toMatchObject({ kind: "playPayment", version: 3 });
+  const read = { sources: [], amountDependsOnPayment: true };
+  say({ kind: "playPaymentRead", id: sent.at(-1)!.id, read });
+  await expect(asked).resolves.toEqual(read);
+});

@@ -12,13 +12,7 @@
  * so nothing hidden from the table today is shown by asking off the main thread.
  */
 import { playPayment, preview, type GameState, type OutcomePreview, type PlayPayment } from "@mc/engine";
-import {
-  PREVIEW_UNAVAILABLE,
-  setPaymentSource,
-  setPreviewSource,
-  type PaymentReadAsk,
-  type PreviewAsk,
-} from "../view/previews.js";
+import { PREVIEW_UNAVAILABLE, setPreviewSource, type PaymentReadAsk, type PreviewAsk } from "../view/previews.js";
 import type { EngineHost } from "./host.js";
 
 /** The game on the table: the host that holds it, the state shown, and the host's command count for that state. */
@@ -161,8 +155,7 @@ export function installPreviewService(table: () => PreviewTable): PreviewService
   service.subscribe(() => {
     for (const listener of [...listeners]) listener();
   });
-  setPreviewSource(service.ask);
-  setPaymentSource(service.askPayment);
+  setPreviewSource(service.ask, service.askPayment);
   installed = service;
   return service;
 }
