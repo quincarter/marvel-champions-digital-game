@@ -39,6 +39,8 @@ export interface ThumbRoom {
   /** What no picture may cover (the stat badges). */
   readonly obstacles: readonly Rect[];
   readonly count: number;
+  /** Left clear too where as many pictures still fit, a little smaller: a line of words the card is about to get. */
+  readonly spare?: Rect;
   /** The widest a picture is asked to be, as a share of the face's width. */
   readonly share?: number;
 }
@@ -167,6 +169,12 @@ function place(room: ThumbRoom, width: number, shown: number, direction: "column
  */
 export function cardThumbLayout(room: ThumbRoom): ThumbLayout | null {
   if (room.count <= 0) return null;
+  const { spare, ...whole } = room;
+  if (spare) {
+    const over = cardThumbLayout(whole);
+    const clear = cardThumbLayout({ ...whole, obstacles: [...room.obstacles, spare] });
+    return clear && clear.thumbs.length === over?.thumbs.length ? clear : over;
+  }
   const preferred = Math.max(
     THUMB_MIN_WIDTH,
     Math.min(THUMB_MAX_WIDTH, Math.round(room.face.width * (room.share ?? 0.32))),

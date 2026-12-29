@@ -12,6 +12,7 @@ import {
 import { gameFacts, openApp, type Rect } from "../../wave6-helpers-b.js";
 import { teamUpGone } from "../layout-helpers.js";
 import { cardRect, cast, centre, keepLayout, laidOut } from "./helpers.js";
+import { fannedOut } from "../shared.js";
 
 /**
  * Presses that are no press, on the two mats (#659): a touch the system cancels, a finger that swipes away and comes
@@ -57,6 +58,7 @@ async function quiet(page: Page, after: string): Promise<void> {
   await settle(page);
   await page.waitForTimeout(400);
   expect(await overlays(page), after).toEqual([]);
+  await fannedOut(page, null);
 }
 
 const opens = (page: Page, key: string) =>

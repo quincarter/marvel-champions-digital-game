@@ -2,7 +2,8 @@
  * Two crowded tables from real games (#659), for checking that every zone stays readable and every card can be reached:
  * `?screen=board&fixture=wideawake` is Project Wideawake as its setup leaves it, and `&fixture=zola-late` is round 5 of a
  * two-hero Zola game: his second main scheme, four side schemes, and three minions on the first seat.
- * `&fixture=villain-stack` is a Rhino game with three cards attached to him, a closed stack on a phone.
+ * `&fixture=villain-stack` is a Rhino game with three cards attached to him, a closed stack on a phone
+ * (`&beside=1` adds two environments and three minions).
  */
 import type { AnyCard } from "@mc/content";
 import type { GameState, InstanceId } from "@mc/engine";
@@ -142,6 +143,37 @@ export function villainStack(game: GameState): GameState {
   } as GameState;
 }
 
+/** `villainStack` with two environments and three minions beside it (`&beside=1`): two of the villain's groups at once. */
+export function villainStackBeside(game: GameState): GameState {
+  const stacked = villainStack(game);
+  const cards = new Map(POOL_CARDS.map((card) => [card.id as string, card]));
+  const [deckId, pile] = Object.entries(stacked.encounterDecks)[0]!;
+  const codes = ["02006a", "02006a", "01110", "01110", "01101"];
+  const taken = pile.deck.slice(0, codes.length);
+  const [seat, ...others] = stacked.players;
+  return {
+    ...stacked,
+    cardPool: { ...stacked.cardPool, ...Object.fromEntries(codes.map((code) => [code, cards.get(code)!])) },
+    encounterDecks: { ...stacked.encounterDecks, [deckId]: { ...pile, deck: pile.deck.slice(taken.length) } },
+    villainArea: [...stacked.villainArea, ...taken.slice(0, 2)],
+    players: [{ ...seat!, playArea: [...seat!.playArea, ...taken.slice(2)] }, ...others],
+    instances: {
+      ...stacked.instances,
+      ...Object.fromEntries(
+        taken.map((id, index) => [
+          id,
+          {
+            ...stacked.instances[id]!,
+            cardId: codes[index] as AnyCard["id"],
+            faceup: true,
+            ...(index < 2 ? { counters: { infamy: 3 } } : { engagedWith: seat!.playerId }),
+          },
+        ]),
+      ),
+    },
+  } as GameState;
+}
+
 /** The first turn of a game built from a real one by `edit`. */
 async function startEdited(config: SessionConfig, edit: (game: GameState) => GameState): Promise<void> {
   const probe = new SessionStore(new LocalEngineHost());
@@ -152,7 +184,8 @@ async function startEdited(config: SessionConfig, edit: (game: GameState) => Gam
   await nextTurn(store);
 }
 
-export const startVillainStackGame = (): Promise<void> => startEdited(VILLAIN_STACK_CONFIG, villainStack);
+export const startVillainStackGame = (beside = false): Promise<void> =>
+  startEdited(VILLAIN_STACK_CONFIG, beside ? villainStackBeside : villainStack);
 
 export async function startWideawakeGame(): Promise<void> {
   const store = appSession().store;

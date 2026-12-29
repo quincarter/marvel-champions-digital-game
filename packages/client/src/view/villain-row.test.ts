@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Rect } from "./layout.js";
 import { looseEnemiesLayout } from "./loose-enemies.js";
-import { attachedBlock, minionsLie } from "./villain-row.js";
+import { attachedBlock, minionsLie, smallMinionsLie } from "./villain-row.js";
 
 const inside = (inner: Rect, outer: Rect): boolean =>
   inner.x >= outer.x - 0.5 &&
@@ -142,5 +142,26 @@ describe("attachedBlock", () => {
 
   it("takes no room from a villain with nothing attached", () => {
     expect(attachedBlock(0, around(RECTS[0]!, 3))).toBeNull();
+  });
+});
+
+describe("a small table's closed minions", () => {
+  const box = (width: number, height: number): Rect => ({ x: 0, y: 0, width, height });
+  it("lie in the grid while its tiles have the height for their health", () => {
+    expect(smallMinionsLie("auto", box(170, 80), 4, 0).mode).toBe("tiles");
+  });
+  it("stack, every health on its strip, where the grid would be too low for it", () => {
+    const lie = smallMinionsLie("auto", box(106, 57), 4, 0);
+    expect(lie.mode).toBe("stack");
+    expect(lie.cards).toHaveLength(4);
+    for (const { shown } of lie.cards) expect(shown.width).toBeGreaterThanOrEqual(20);
+  });
+  it("stand in one row, each in sight, where that has the width", () => {
+    const lie = smallMinionsLie("auto", box(230, 57), 4, 0);
+    expect(lie.mode).toBe("tiles");
+    expect(lie.cards.map(({ rect }) => rect.height)).toEqual([57, 57, 57, 57]);
+  });
+  it("lie as the player chose all the same", () => {
+    expect(smallMinionsLie("grid", box(106, 57), 4, 0).mode).toBe("tiles");
   });
 });
