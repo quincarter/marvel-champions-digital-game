@@ -18,6 +18,7 @@ import { GROUP_GAP, headingBeside, hostOutPlaces, smallTableLie } from "../../..
 import { CARD_ASPECT, rectsOverlap, type Rect } from "../../../../view/layout.js";
 import { hostOfGroup } from "../../../../view/stack-state.js";
 import { attachmentPanel, environmentPanel, type TilePanel } from "../../../../view/tile-panels.js";
+import { villainLead } from "../../../../view/tile-plates.js";
 import { closedExtras, villainExtras, type ExtraGroup, type ExtraPlace } from "../../../../view/villain-extras.js";
 import { isOwed } from "../../character-panel.js";
 import { ATTACHED_READ, MINION_READ, smallMinionsLie } from "../../../../view/villain-row.js";
@@ -25,7 +26,7 @@ import type { BoardDrawContext } from "../../context.js";
 import { tileDim } from "../../selection.js";
 import { openTuckedCards } from "../../tucked-row.js";
 import type { VillainSpot } from "../../zone-drawers.js";
-import { drawCompactVillain } from "../../zones.js";
+import { drawDefeatedVillain } from "../../zones.js";
 import { drawCardGroup, drawLoneCard, type GroupItem } from "../card-group.js";
 import { attackOf, drawAttachedFan } from "../enemies.js";
 import { attachmentItem, minionItem } from "../group-items.js";
@@ -66,8 +67,8 @@ export function drawTileEnemies(
     .filter((one) => one.panel.instanceId !== model.villain?.instanceId)
     .sort((a, b) => (a.activationOrder ?? 0) - (b.activationOrder ?? 0))
     .map((one): Entry => {
-      const entry = tile(one.panel, { lead: leadOf(one) });
-      return one.defeated ? { ...entry, paint: (rowCtx, at) => drawCompactVillain(rowCtx, at, one) } : entry;
+      const entry = tile(one.panel, { lead: villainLead(one) });
+      return one.defeated ? { ...entry, paint: (rowCtx, at) => drawDefeatedVillain(rowCtx, at, one.panel) } : entry;
     });
   const enemies = [...others, ...model.minions.map((minion) => tile(minion))];
   const game = appSession().store.state.game;
@@ -83,7 +84,7 @@ export function drawTileEnemies(
   if (active) {
     const seat = seatOf(active.instanceId);
     const at = spot ?? { ...rect, width: Math.round(rect.width * 0.3) };
-    drawPictureTile(ctx, at, { ...active, attachments: [] }, seat ? { lead: leadOf(seat) } : {});
+    drawPictureTile(ctx, at, { ...active, attachments: [] }, seat ? { lead: villainLead(seat) } : {});
   } else if (!villainAside && spot)
     ctx.scene.add.text(spot.x + 4, spot.y + 4, t("board.noVillain"), textStyle(typeRole.label, surface.paper.hex, 0.8));
 
@@ -131,14 +132,6 @@ function apartFromMinions(
     rect: { x: rect.x + index * (lead.rect.width + GROUP_GAP), y, width: lead.rect.width, height: foot },
   }));
   return { minions: { ...minions, height: Math.max(0, y - GROUP_GAP - minions.y) }, others };
-}
-
-function leadOf(villain: VillainPanel): NonNullable<PictureTileOptions["lead"]> {
-  return [
-    ...(villain.active ? [{ words: t("board.chip.active"), tone: "good" as const }] : []),
-    ...(villain.activationOrder !== null ? [{ words: t("board.chip.order", { order: villain.activationOrder }) }] : []),
-    ...(villain.areaLabel ? [{ words: villain.areaLabel.toUpperCase() }] : []),
-  ];
 }
 
 /**

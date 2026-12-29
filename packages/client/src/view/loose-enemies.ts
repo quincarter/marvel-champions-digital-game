@@ -20,8 +20,10 @@ const PANEL_MIN_HEIGHT = 80;
 const NAME_BAND = 18;
 /** The narrowest a packed tile gets; a row that needs narrower ones runs past the end. */
 const MINION_TILE_MIN_WIDTH = 92;
-/** Another villain drawn as a card, not a tile: below this it loses strips and tags. */
-export const OTHER_CARD = { width: 100, height: 140 };
+/** The one other villain of two: about a card's shape, so he stands beside the active one as his equal. */
+const ONLY_OTHER_SHAPE = { width: 150, height: 210 };
+/** The lowest another villain's tile gets while a second column holds the rest of them. */
+const OTHER_LEAST = 100;
 
 export interface LooseEnemiesInput {
   readonly rect: Rect;
@@ -37,8 +39,6 @@ export interface LooseEnemiesInput {
    * sized from the room at this size alone.
    */
   readonly standard?: { readonly rect: Rect; readonly villain: Rect | null };
-  /** An other villain has something a tile cannot press, so they are all asked to be cards. */
-  readonly otherCards?: boolean;
   /** Height kept free at the top of `rect` for the "no villain" caption. */
   readonly captionRoom?: number;
   /** The mat is turned round (`schemesMirrored`): the other villains stay on the active villain's side of the minions. */
@@ -273,24 +273,12 @@ function arrange(input: LooseEnemiesInput): { readonly layout: LooseEnemiesLayou
   let others: Rect[] = [];
   if (otherVillains > 0) {
     const alone = minions === 0 && environments === 0;
-    // As cards: as many rows as hold one, and the columns that takes, while that leaves the rest its room.
-    const rows = Math.max(1, Math.floor((room.height + GAP) / (OTHER_CARD.height + GAP)));
+    const shape = otherVillains === 1 ? ONLY_OTHER_SHAPE : OTHER_SHAPE;
+    const rows = Math.max(1, Math.floor((room.height + GAP) / (OTHER_LEAST + GAP)));
     const columns = Math.ceil(otherVillains / rows);
-    const cardsWidth = columns * OTHER_CARD.width + GAP * (columns - 1);
-    const asCards =
-      input.otherCards === true && room.height >= OTHER_CARD.height && cardsWidth <= room.width * (alone ? 1 : 0.6);
-    const width = alone
-      ? room.width
-      : asCards
-        ? cardsWidth
-        : Math.min(OTHER_SHAPE.width, Math.round(room.width * 0.34));
-    others = asCards
-      ? Array.from({ length: otherVillains }, (_unused, index) => ({
-          x: room.x + (index % columns) * (OTHER_CARD.width + GAP),
-          y: room.y + Math.floor(index / columns) * (OTHER_CARD.height + GAP),
-          ...OTHER_CARD,
-        }))
-      : tileGrid({ ...room, width }, otherVillains, OTHER_SHAPE, alone ? 1.4 : TILE_LIMIT);
+    const asked = columns * shape.width + GAP * (columns - 1);
+    const width = alone ? room.width : Math.min(asked, Math.round(room.width * (columns === 1 ? 0.34 : 0.5)));
+    others = tileGrid({ ...room, width }, otherVillains, shape, alone ? 1.4 : TILE_LIMIT);
     const left = Math.max(0, room.width - width - GAP);
     if (input.mirrored && !alone) {
       const dx = room.width - width;

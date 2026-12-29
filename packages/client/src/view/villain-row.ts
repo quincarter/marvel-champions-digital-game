@@ -208,7 +208,6 @@ export function villainRow(
       : attachedBlock(attached, {
           rect: zone,
           otherVillains: input.otherVillains,
-          otherCards: input.otherCards === true,
           minions: input.minions,
           environments: input.environments,
           ...(minionChoice ? { minionChoice } : {}),

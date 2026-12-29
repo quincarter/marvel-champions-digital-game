@@ -10,7 +10,7 @@ import { footStripLayout } from "./foot-strip-layout.js";
 import type { Rect } from "./layout.js";
 import { looseIconLines, looseMeterRect } from "./loose-schemes.js";
 import { placeAcross } from "./scheme-row-layout.js";
-import { schemeTokenStrips } from "./scheme-token-strips.js";
+import { looseTokenStrips } from "./scheme-token-strips.js";
 import { TALL_METER_GROWTH } from "./threat-meter-layout.js";
 
 export const TILE_ROW_GAP = 14;
@@ -186,7 +186,7 @@ export function schemeTileLines(
     ...rest,
     ...(scheme.areaLabel ? [scheme.areaLabel] : []),
     ...looseIconLines(scheme),
-    ...schemeTokenStrips(scheme).map((strip) => strip.text),
+    ...looseTokenStrips(scheme).map((strip) => strip.text),
   ];
   // "1B", or "Main scheme 1B" where the tile has room for everything that way (`placeTileLines`).
   const lead = scheme.isMain ? [scheme.stage ?? kind!] : kind === t("board.subtitle.sideScheme") ? [] : [kind!];
@@ -199,6 +199,7 @@ export function schemeTileLines(
       lines.push({ ...short, full: { ...short, text: long, ...stripSize(long) } });
     }
   }
+  if (scheme.stateNote) text(scheme.stateNote, RANK.urgent);
   if (scheme.crisisNote) text(scheme.crisisNote, RANK.urgent);
   for (const note of scheme.areaNotes ?? [])
     lines.push({

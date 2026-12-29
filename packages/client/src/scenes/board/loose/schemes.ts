@@ -31,9 +31,11 @@ import {
   looseStackLayout,
   schemesInnerSide,
   schemesMirrored,
+  schemesTurned,
 } from "../../../view/loose-schemes.js";
+import { schemesWithStrip } from "../../../view/mission-schemes.js";
 import { SCHEME_ATTACHMENT_ROWS, schemeAttachmentStripsHeight } from "../../../view/scheme-attachment-layout.js";
-import { schemeTokenStrips } from "../../../view/scheme-token-strips.js";
+import { looseTokenStrips } from "../../../view/scheme-token-strips.js";
 import { type SchemesExtent, placeStrip } from "../../../view/scenario-strip.js";
 import { TALL_METER_GROWTH } from "../../../view/threat-meter-layout.js";
 import { drawFootStrip } from "../character-panel.js";
@@ -47,11 +49,11 @@ import { hostOfGroup } from "../../../view/stack-state.js";
 import { drawBesideGroups, drawCardGroup } from "./card-group.js";
 import { paintScheme, SCHEME_READ, schemeHolders, schemeItem } from "./group-items.js";
 import { drawDangerPlate } from "./danger-plate.js";
-import { takeBesideSchemes } from "./beside-schemes.js";
+import { roomBesideSchemes, takeBesideSchemes } from "./beside-schemes.js";
 import { lightFocusedCaptive } from "./captive-tile.js";
 import { drawCardMarks } from "./marks.js";
-import { drawScenarioStrip } from "./scenario-strip.js";
-import { foldedChips, stripItems } from "../../../view/loose-strip-items.js";
+import { drawScenarioStrip, stripExtra } from "./scenario-strip.js";
+import { foldedChips, type StripItems } from "../../../view/loose-strip-items.js";
 import { INK_EDGE, drawThreatBar, paintSchemeTile } from "./scheme-tile.js";
 import { shownName } from "../../../view/shown-name.js";
 import { appSession } from "../../../session.js";
@@ -112,7 +114,7 @@ function schemeLines(ctx: BoardDrawContext, scheme: SchemePanel, dim: number, ta
     });
   }
   for (const text of looseIconLines(scheme)) lines.push(strip(text, "note"));
-  for (const token of schemeTokenStrips(scheme))
+  for (const token of looseTokenStrips(scheme))
     lines.push(strip(token.text, token.kind === "acceleration" ? "threat" : "note"));
   if (scheme.tuckedCount > 0 && scheme.tuckedLabel) {
     const tuckedLabel = scheme.tuckedLabel;
@@ -323,7 +325,7 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
   const sides = model.sideSchemes;
   const sidesOpen = ctx.stacks.opened === "schemes";
   ctx.stacks.holderAnswers("schemes", schemeHolders(sides));
-  const places = schemesPlaces(rect, {
+  const usual = schemesPlaces(rect, {
     mains: mains.length,
     sides: sides.length,
     sidesOpen,
@@ -331,6 +333,7 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
     // A low row has no height for the side schemes under the main one.
     low: across && !sidesOpen,
   });
+  const places = schemesMirrored(ctx.standardZones) ? schemesTurned(rect, usual) : usual;
   mains.forEach((scheme, index) => {
     const rect = places.mains[index]!;
     drawBesideGroups(ctx, scheme.instanceId, {
@@ -386,39 +389,36 @@ export function drawLooseSchemes(
 function drawSchemeArea(
   ctx: BoardDrawContext,
   rect: Rect,
-  model: BoardModel,
+  table: BoardModel,
   options: { readonly across?: boolean },
 ): void {
-  const strip = stripItems(model, {
-    evidence: ctx.tableMarks?.evidence ?? null,
-    referenceCards: ctx.referenceCards ?? [],
-  });
   const across = options.across === true;
-  const rowRight = (rest: Rect): number => {
+  const input = (model: BoardModel, strip: StripItems | undefined) => {
     const mains = 1 + model.extraMainSchemes.length;
     const sides = model.sideSchemes.length;
-    return extentOf(looseSchemeTiles(rest, { mains, sides, scale: ctx.tableScale }).slots).right;
+    return {
+      across,
+      chips: strip ? foldedChips(strip) : 0,
+      ...(across
+        ? {
+            rowRight: (rest: Rect): number =>
+              extentOf(looseSchemeTiles(rest, { mains, sides, scale: ctx.tableScale }).slots).right,
+          }
+        : { cardsAt: schemesMirrored(ctx.standardZones) ? ("end" as const) : ("start" as const) }),
+    };
   };
-  const room = takeBesideSchemes(ctx, rect, model, {
-    across,
-    chips: strip.items.length > 0 ? foldedChips(strip) : 0,
-    ...(across ? { rowRight } : { cardsAt: schemesMirrored(ctx.standardZones) ? "end" : "start" }),
+  const { model, laid } = schemesWithStrip(table, stripExtra(ctx), (at, strip) => {
+    const { rest, strip: chips } = roomBesideSchemes(ctx, rect, at, input(at, strip));
+    if (chips) return { schemes: rest, strip: chips, folded: true, beside: false };
+    const used = groupsSchemes(ctx, rest, at, across) ? extentOf([rest]) : schemesExtent(ctx, rest, at, across);
+    const inner = schemesInnerSide(ctx.standardZones, rest, ctx.scene.scale.gameSize.width);
+    return placeStrip(rest, used, strip.entries, new Set(strip.headings.keys()), foldedChips(strip), inner);
   });
-  rect = room.rest;
-  if (room.strip) {
-    drawSchemesIn(ctx, rect, model, options);
-    return drawScenarioStrip(ctx, room.strip, strip, true);
-  }
-  if (strip.items.length === 0) return drawSchemesIn(ctx, rect, model, options);
-  const grouped = groupsSchemes(ctx, rect, model, options.across === true);
-  const used = grouped ? extentOf([rect]) : schemesExtent(ctx, rect, model, options.across === true);
-  const headed = new Set(strip.headings.keys());
-  const inner = schemesInnerSide(ctx.standardZones, rect, ctx.scene.scale.gameSize.width);
-  const place = placeStrip(rect, used, strip.entries, headed, foldedChips(strip), inner);
-  drawSchemesIn(ctx, place.schemes, model, { ...options, besideStrip: place.beside });
-  drawScenarioStrip(ctx, place.strip, strip, place.folded);
+  const { rest } = takeBesideSchemes(ctx, rect, model, input(model, laid?.strip));
+  if (!laid) return drawSchemesIn(ctx, rest, model, options);
+  drawSchemesIn(ctx, laid.place.schemes, model, { ...options, besideStrip: laid.place.beside });
+  drawScenarioStrip(ctx, laid.place.strip, laid.strip, laid.place.folded);
 }
-
 function drawSchemesIn(
   ctx: BoardDrawContext,
   rect: Rect,

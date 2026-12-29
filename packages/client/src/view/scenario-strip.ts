@@ -6,7 +6,7 @@
 
 import { CARD_ASPECT, type Rect } from "./layout.js";
 
-export type StripKind = "pile" | "card" | "scheme" | "setAside" | "evidence" | "reference" | "empty";
+export type StripKind = "pile" | "card" | "character" | "scheme" | "setAside" | "evidence" | "reference" | "empty";
 
 export interface StripEntry {
   readonly kind: StripKind;
@@ -18,12 +18,19 @@ export interface StripEntry {
 const ASPECT: Readonly<Record<StripKind, number>> = {
   pile: CARD_ASPECT,
   card: CARD_ASPECT,
+  character: CARD_ASPECT,
   scheme: 1.2,
   setAside: 1.2,
   evidence: CARD_ASPECT,
   reference: 1.6,
   empty: 1.2,
 };
+
+/** A character is its whole card from this height; lower, that says nothing, and it is a wide tile of its picture. */
+const WHOLE_CHARACTER = 120;
+const CHARACTER_TILE = 1.35;
+const aspectOf = (kind: StripKind, height: number): number =>
+  kind === "character" && height < WHOLE_CHARACTER ? CHARACTER_TILE : ASPECT[kind];
 
 const GAP = 8;
 const GROUP_GAP = 18;
@@ -48,7 +55,7 @@ const FOLD_GAP = 4;
 const FOLD_WIDTH = 92;
 
 const hasCards = (entries: readonly StripEntry[]): boolean =>
-  entries.some((entry) => entry.kind === "card" || entry.kind === "scheme");
+  entries.some(({ kind }) => kind === "card" || kind === "character" || kind === "scheme");
 
 /** How much of `zone` the schemes' own drawing reaches. */
 export interface SchemesExtent {
@@ -138,7 +145,13 @@ export function placeStrip(
     .sort((a, b) => b.slot - a.slot)[0];
   if (room) return { schemes: zone, strip: room.rect, folded: false, beside: room.rect !== under };
   // A column off the side costs a scheme card nothing while its height decides its size; a band off the foot does.
-  const column = Math.ceil(HEIGHT[kind].min * ASPECT[kind === "cards" ? "scheme" : "pile"]) + 2 * STRIP_SPACE;
+  const least = Math.ceil(HEIGHT[kind].min * ASPECT[kind === "cards" ? "scheme" : "pile"]) + 2 * STRIP_SPACE;
+  // Several characters stand side by side in it, as far as the schemes can spare the width.
+  const alone = entries.every((entry) => entry.kind === "character");
+  const column = Math.max(
+    least,
+    alone ? Math.min(oneRow(zone, entries, headed), zone.width - GROUP_GAP - SCHEMES_KEEP_WIDTH) : 0,
+  );
   const left = zone.width - column - GROUP_GAP;
   const atRight = inner === "right";
   const side: Rect = { ...zone, x: atRight ? zone.x + zone.width - column : zone.x, width: column };
@@ -158,6 +171,13 @@ export function placeStrip(
   return { schemes: { ...zone, height: zone.height - taken }, strip, folded: true, beside: false };
 }
 
+/** How wide the entries stand in one row at `zone`'s full height. */
+function oneRow(zone: Rect, entries: readonly StripEntry[], headed: ReadonlySet<number>): number {
+  const height = Math.min(zone.height - (headed.size > 0 ? STRIP_HEADING : 0), HEIGHT.cards.max);
+  const last = rowsFor({ ...zone, width: Infinity }, entries, height).at(-1)!;
+  return Math.ceil(last.x + last.width);
+}
+
 export interface StripLayout {
   /** One per entry, in order. */
   readonly slots: readonly Rect[];
@@ -175,7 +195,7 @@ function rowsFor(
   let row = 0;
   entries.forEach((entry, index) => {
     const floor = entry.kind === "pile" || entry.kind === "evidence" ? STRIP_ENTRY_MIN_WIDTH : 0;
-    const wanted = Math.max(floor, Math.floor(height * ASPECT[entry.kind]));
+    const wanted = Math.max(floor, Math.floor(height * aspectOf(entry.kind, height)));
     const width = Math.min(wanted, rect.width);
     const gap = x === 0 ? 0 : entry.group === entries[index - 1]!.group ? GAP : GROUP_GAP;
     if (x + gap + width > rect.width + 0.5) {
