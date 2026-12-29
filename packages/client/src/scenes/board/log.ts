@@ -167,12 +167,12 @@ export class LogPanel {
     this.hide();
   }
 
-  /** The layout isn't showing the log this draw. */
   /** Whether the panel is on the table as of the last draw. */
   drawn(): boolean {
     return this.#rect !== null;
   }
 
+  /** The layout isn't showing the log this draw. */
   hide(): void {
     this.#rect = null;
     this.#glyphs?.reset();
