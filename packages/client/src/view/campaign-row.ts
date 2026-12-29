@@ -1,9 +1,10 @@
 /**
  * Where the campaign's cards lie on a table of loose cards with the room for it: a low row of picture tiles along the
- * foot of the play area, under the cards the player put there, or a row of small cards on the hero's side of the table,
- * over the name. Pure geometry.
+ * foot of the play area, under the cards the player put there. On the hero's side of the table `own-cards.ts` places
+ * them. Pure geometry.
  */
-import { CARD_ASPECT, type Rect, type TableSide } from "./layout.js";
+import type { Rect } from "./layout.js";
+import { LOOSE_PLAY_FLOOR, type LooseGroupInput, type LoosePlayAreaLayout } from "./loose-play-area.js";
 
 export interface CampaignRow {
   /** The play area less the row. */
@@ -36,10 +37,20 @@ export function campaignRow(area: Rect, count: number): CampaignRow | null {
 }
 
 /**
- * How a play area lies with `count` cards of the campaign's: in their own row while the played cards still lie whole
- * over it, else with all of them together. `opened`: a group is out and takes the whole area.
+ * What an area with nothing in it is measured against: the card that would be there. Over the campaign's row that is an
+ * ally, the tallest a first card can lie, so the row never waits for one to be played.
  */
-export function layOverCampaignRow<L extends { readonly mode: string }>(
+export const firstCard = (campaign: number): readonly LooseGroupInput[] => [
+  { kind: campaign > 0 ? "ally" : "upgrade", cards: [{ stack: null, attachments: 0 }] },
+];
+
+/**
+ * How a play area lies with `count` cards of the campaign's: in their own row while the played cards still lie whole
+ * over it at their usual floor, else with all of them together. Nothing else decides it, however much larger the cards
+ * would be without the row, so it goes once as cards are played and does not come back. `opened`: a group is out and
+ * takes the whole area. `lay` lays the played cards with copies apart always, so a choice among them moves nothing.
+ */
+export function layOverCampaignRow<L extends Pick<LoosePlayAreaLayout, "mode" | "cardHeight">>(
   area: Rect,
   { count, opened }: { readonly count: number; readonly opened: boolean },
   lay: (area: Rect, cards: "all" | "played") => L,
@@ -47,39 +58,7 @@ export function layOverCampaignRow<L extends { readonly mode: string }>(
   const row = opened ? null : campaignRow(area, count);
   if (row) {
     const over = lay(row.rest, "played");
-    if (over.mode !== "crowded") return { layout: over, row };
+    if (over.mode !== "crowded" && over.cardHeight >= LOOSE_PLAY_FLOOR) return { layout: over, row };
   }
   return { layout: lay(area, "all"), row: null };
-}
-
-const ASIDE_GAP = 6;
-/** A small card's width on a side at most, and the least its picture is told at. */
-const ASIDE_WIDEST = 66;
-const ASIDE_LEAST = 42;
-/** The top of a side its face keeps to itself. */
-const FACE_SHARE = 0.3;
-
-/** `count` whole cards in a row on `side`, over what is written from `stackTop` down; null without the room. */
-export function campaignAside(
-  { rect, info, lean }: TableSide,
-  count: number,
-  stackTop: number,
-): { readonly cards: readonly Rect[]; readonly top: number } | null {
-  if (count === 0) return null;
-  const width = Math.floor(Math.min(ASIDE_WIDEST, (info.width - ASIDE_GAP * (count - 1)) / count));
-  if (width < ASIDE_LEAST) return null;
-  const height = Math.round(width / CARD_ASPECT);
-  const y = stackTop - ASIDE_GAP - height;
-  if (y < rect.y + rect.height * FACE_SHARE) return null;
-  const whole = width * count + ASIDE_GAP * (count - 1);
-  const x = lean.edge === "right" ? info.x : info.x + info.width - whole;
-  return {
-    top: y,
-    cards: Array.from({ length: count }, (_unused, index) => ({
-      x: x + index * (width + ASIDE_GAP),
-      y,
-      width,
-      height,
-    })),
-  };
 }

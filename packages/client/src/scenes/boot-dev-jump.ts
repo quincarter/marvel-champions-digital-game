@@ -1193,12 +1193,14 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     }
     return { key: SCENES.board, data: {} };
   }
-  // `&fixture=forms&hero=<name>[&side=hero]`: one hero with forms or a second deck (`store/dev-form-decks-game.ts`).
+  // `&fixture=forms&hero=<name>[&side=hero][&cards=N][&labors=out]`: one hero with forms or a second deck
+  // (`store/dev-form-decks-game.ts`).
   if (screen === "board" && params.get("fixture") === "forms") {
     const { startDevFormDeckGame, isFormDeckHero } = await import("../store/dev-form-decks-game.js");
     const hero = params.get("hero");
     const side = params.get("side") === "hero" ? "hero" : "alter-ego";
-    if (isFormDeckHero(hero)) await startDevFormDeckGame(hero, side, undefined, Number(params.get("cards")) || 0);
+    const more = { cards: Number(params.get("cards")) || 0, laborsOut: params.get("labors") === "out" };
+    if (isFormDeckHero(hero)) await startDevFormDeckGame(hero, side, undefined, more);
     return { key: SCENES.board, data: {} };
   }
 

@@ -107,8 +107,9 @@ import {
   hasPicture,
   type LeadChip,
 } from "./character-panel.js";
+import { heroAsideOf } from "./loose/hero-aside.js";
+import type { HeroSideCards } from "../../view/hero-side-cards.js";
 import { countedCards, type CountedCard } from "../../view/counted-cards.js";
-import { campaignAsideOf } from "./loose/campaign-cards.js";
 import { flashStruck, shakeStruck } from "./loose/struck-card.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
 import { drawCharacterCard } from "./character-card.js";
@@ -142,10 +143,10 @@ export interface DrawSideOptions {
   readonly dealt?: readonly InstanceId[];
   /** The cards that lie in the play area beside this side, each with its own place and press there. */
   readonly inPlay?: ReadonlySet<InstanceId>;
+  /** The small cards that lie over the name where there is room. */
+  readonly aside?: HeroSideCards;
   /** What is attached to a villain is told on his side: he has no row of his own for it (`view/shared-side.ts`). */
   readonly holdsAttached?: boolean;
-  /** The cards the campaign gave this player, which lie over the name where there is room (`campaign-cards.ts`). */
-  readonly campaign?: readonly CharacterPanel[];
   /** What the layout paints over the sides' feet (its bars): the side takes no press or ring there. */
   readonly covers?: readonly Rect[];
 }
@@ -348,7 +349,8 @@ export function drawSide(
       moreAt: chips?.more ?? null,
     });
     const room = { stackTop: plan.top, tagFoot };
-    const aside = low ? null : campaignAsideOf(ctx, side, options.campaign ?? [], room, { host: id, cards: counted });
+    const aside =
+      low || !options.aside ? null : heroAsideOf(ctx, side, options.aside, room, { host: id, cards: counted });
     return { blocks, plan, aside };
   };
   const counted =
@@ -459,6 +461,7 @@ export function drawSide(
     drawCharacterCard(ctx, side, side.card, panel, {
       stackTop,
       tagFoot,
+      ...(aside ? { keeps: aside.keeps } : {}),
       dim,
       under: ground,
       covered: options.covers ?? [],

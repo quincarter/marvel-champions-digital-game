@@ -2,8 +2,10 @@
  * The `?screen=board&fixture=forms&hero=<name>[&side=hero]` dev jump (`scenes/boot-dev-jump.ts`): one hero who changes
  * form or brings a second deck, alone against Rhino at the first player turn, in alter-ego unless `side=hero`. Played
  * forward on the engine's own commands, for looking at those cards and their motion. `&cards=N` crowds the play area
- * with the first N cards of the very full table (a state edit made once, as `dev-play-area-full-game.ts` does).
+ * with the first N cards of the very full table (a state edit made once, as `dev-play-area-full-game.ts` does), and
+ * `&labors=out` has two of Hercules's Labors out of their deck: one on Rhino, one in the victory display.
  */
+import type { GameState } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { DevStateHost } from "../engine/dev-state-host.js";
 import { appSession, useDevHost } from "../session.js";
@@ -32,7 +34,7 @@ export async function startDevFormDeckGame(
   hero: FormDeckHero,
   side: "hero" | "alter-ego",
   store: SessionStore = appSession().store,
-  cards = 0,
+  { cards = 0, laborsOut = false }: { readonly cards?: number; readonly laborsOut?: boolean } = {},
 ): Promise<void> {
   const config: SessionConfig = {
     scenarioId: "rhino",
@@ -47,9 +49,34 @@ export async function startDevFormDeckGame(
     if (change) await store.dispatch(change.example);
     await nextTurn(store);
   }
-  if (cards <= 0 || !store.state.game) return;
-  useDevHost(new DevStateHost(putInPlay(store.state.game, TWENTY_FIVE.slice(0, cards)), POOL_DEPS));
+  const { game } = store.state;
+  if ((cards <= 0 && !laborsOut) || !game) return;
+  const crowd = putInPlay(game, TWENTY_FIVE.slice(0, cards));
+  useDevHost(new DevStateHost(laborsOut ? withLaborsOut(crowd) : crowd, POOL_DEPS));
   const crowded = appSession().store;
   await crowded.start(config);
   await nextTurn(crowded);
+}
+
+/** `game` with the first Labor of Hercules's deck attached to the villain and the second in the victory display. */
+function withLaborsOut(game: GameState): GameState {
+  const seat = game.players[0]!;
+  const labors = seat.separateDecks["Labor"]!;
+  const [onVillain, won, ...deck] = labors.deck;
+  const villain = game.villains[0]!.instanceId;
+  const at = (id: typeof villain) => game.instances[id]!;
+  return {
+    ...game,
+    players: [
+      { ...seat, separateDecks: { ...seat.separateDecks, Labor: { ...labors, deck } } },
+      ...game.players.slice(1),
+    ],
+    victoryDisplay: [won!, ...game.victoryDisplay],
+    instances: {
+      ...game.instances,
+      [won!]: { ...at(won!), faceup: true },
+      [onVillain!]: { ...at(onVillain!), faceup: true, attachedTo: villain },
+      [villain]: { ...at(villain), attachments: [...at(villain).attachments, onVillain!] },
+    },
+  };
 }

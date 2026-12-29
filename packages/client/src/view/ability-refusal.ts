@@ -87,8 +87,12 @@ function queryCard(
 const DECK_WORDS: Readonly<Record<string, MessageKey>> = {
   Labor: "refusal.deck.Labor",
   Gift: "refusal.deck.Gift",
+  Invocation: "refusal.deck.Invocation",
+  Weather: "refusal.deck.Weather",
+  Sense: "refusal.deck.Sense",
+  Ninja: "refusal.deck.Ninja",
 };
-const deckWord = (deck: string): string => (DECK_WORDS[deck] ? t(DECK_WORDS[deck]!) : deck);
+export const deckWord = (deck: string): string => (DECK_WORDS[deck] ? t(DECK_WORDS[deck]!) : deck);
 
 /** The clauses of a `while`: an `and` is its parts, anything else is one clause. */
 function clausesOf(predicate: Predicate): readonly Predicate[] {
