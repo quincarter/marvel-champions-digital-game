@@ -51,7 +51,7 @@ export interface LooseSchemeInput {
   readonly mirrored?: boolean;
   /**
    * The scenario strip lies beside the schemes: large cards keep to the outer edge, so the room they leave is in one
-   * piece. Without one they are centred, so a card moves over once when its scenario's first pile appears mid-game.
+   * piece. Otherwise they are centred, so a card moves over whenever the strip starts or stops lying beside it.
    */
   readonly besideStrip?: boolean;
 }
