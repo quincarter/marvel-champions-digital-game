@@ -65,6 +65,8 @@ const FACE_FOOT = 0.41;
 /** The least of its own width the form's line is drawn at, its letters a little smaller. */
 const FORM_LEAST = 0.77;
 const CHIP_HEIGHT = 15;
+/** The narrowest a stat's number is read in. */
+const LEAST_CHIP = 12;
 const PLATE_CHAR = 5.9;
 const THUMB = { width: 22, height: 31 } as const;
 const MORE = { width: 22, height: PLATE_HEIGHT } as const;
@@ -102,6 +104,8 @@ function placeStats(
   top: number,
   floor: number,
   worded: boolean,
+  /** Where the health bar starts, which a second line of numbers may not cover. */
+  barTop: number,
 ): { readonly rects: readonly Rect[]; readonly labelled: boolean } {
   const { rect, stats } = input;
   const left = rect.x + TILE_INSET + 1;
@@ -138,6 +142,17 @@ function placeStats(
     x += width + GAP;
     return at;
   });
+  const each = Math.floor((room - GAP * (stats.length - 1)) / stats.length);
+  if (y > top && y + CHIP_HEIGHT > barTop && each >= LEAST_CHIP)
+    return {
+      rects: stats.map((_stat, index) => ({
+        x: left + index * (each + GAP),
+        y: top,
+        width: each,
+        height: CHIP_HEIGHT,
+      })),
+      labelled: false,
+    };
   return { rects: numbers, labelled: false };
 }
 
@@ -247,6 +262,8 @@ const CONCESSIONS: readonly Concessions[] = [
 
 /** A plate of this rank or lower changes what the player may do now (a status, a mark), so it is never only counted. */
 const MUST_SAY = 2;
+/** The rank of the "▶" that says a card can be used, beside its gold edge. */
+export const USABLE_RANK = 4;
 
 /**
  * Too small for a name to say more than its first letters: such a card is its picture in a card's pale edge, so it still
@@ -260,8 +277,6 @@ export const miniPlates = <Plate extends TilePlate>(plates: readonly Plate[], re
     plateWidth(words) + (TILE_INSET + 1) * 2 <= rect.width && PLATE_HEIGHT + (TILE_INSET + 1) * 2 <= rect.height;
   return plates.filter((plate) => plate.rank <= MUST_SAY || (plate.rank === USABLE_RANK && roomy(plate.words)));
 };
-/** The rank of the "▶" that says a card can be used, beside its gold edge. */
-export const USABLE_RANK = 4;
 
 export function pictureTilePlan(input: PictureTileInput): PictureTilePlan {
   let plan: PictureTilePlan | null = null;
@@ -310,7 +325,7 @@ function planWith(
   };
 
   const top = rect.y + TILE_INSET + 1;
-  const { rects: stats, labelled } = placeStats(input, top, name.y - 1, wordedStats);
+  const { rects: stats, labelled } = placeStats(input, top, name.y - 1, wordedStats, bar && !hero ? bar.y : Infinity);
   // Lower still, they reach the health bar, which starts past them.
   if (bar && !hero) {
     const { x, y, width, height } = bar;
@@ -428,8 +443,8 @@ function planWith(
     if (at) morePlates = { rect: at, count: left };
     else if (moreAttached) moreAttached = { ...moreAttached, count: moreAttached.count + left };
     else {
-      // On a sliver of a tile not even the count has a place.
-      const last = offLine(MORE.width, 0);
+      // On a sliver of a tile not even the count has a place: it never takes a character's health.
+      const last = input.bar ? offLine(NARROW_MORE, LEAST_HEALTH) : offLine(MORE.width, 0);
       if (last) morePlates = { rect: last, count: left };
     }
   }

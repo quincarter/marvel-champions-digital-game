@@ -46,7 +46,7 @@ export type FocusTarget =
   | { readonly kind: "strip"; readonly key: string }
   /** The play area's Sort button (#1584): Enter steps the play area to its next order. A stop after the table's cards. */
   | { readonly kind: "playAreaSort" }
-  /** A group's heading in the play area of loose cards: Enter opens every card in play. A stop after the table's cards. */
+  /** A group's heading in the play area of loose cards: Enter fans it out or folds it, as a press does. A stop after the table's cards. */
   | { readonly kind: "playGroup"; readonly group: PlayGroup }
   /** The "+N" on a bare identity card: Enter opens Inspect, which lists what the card had no room to say. */
   | { readonly kind: "identityNotes"; readonly instanceId: InstanceId }

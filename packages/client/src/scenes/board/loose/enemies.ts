@@ -17,7 +17,7 @@ import type { BoardDrawContext } from "../context.js";
 import type { VillainSpot } from "../zone-drawers.js";
 import { drawCompactVillain, drawEnvironment, drawTileChip } from "../zones.js";
 import { slidesAs } from "../slide-tag.js";
-import { besideOwner, lieOfRects } from "../../../view/card-group.js";
+import { besideOwner, cardsPlace, lieOfRects } from "../../../view/card-group.js";
 import { minionRects } from "../../../view/minion-layout.js";
 import { villainPeek } from "../../../view/villain-peek.js";
 import { hostOfGroup, villainPlaceOf, type StackGroup } from "../../../view/stack-state.js";
@@ -28,7 +28,7 @@ import {
   villainRow,
   type AttachedBlock,
 } from "../../../view/villain-row.js";
-import { drawBesideGroups, drawCardGroup, drawHeld, drawLoneCard, underHeading } from "./card-group.js";
+import { drawBesideGroups, drawCardGroup, drawHeld, drawLoneCard } from "./card-group.js";
 import { withoutGoalTiles } from "./goal-tile.js";
 import { attachmentItem, heldBy, minionItem } from "./group-items.js";
 import { drawCardMarks } from "./marks.js";
@@ -221,7 +221,7 @@ function drawGroupedMinions(ctx: BoardDrawContext, area: Rect, model: BoardModel
   const place = host ? besideOwner(area, host.attachments.length, others.length) : { own: area, rest: area };
   if (host) {
     const { own } = place;
-    const cards = underHeading(own);
+    const cards = cardsPlace(own);
     const height = cards.height - 12;
     const width = Math.min(height * CARD_ASPECT, own.width * 0.48);
     const card = { x: own.x, y: cards.y + 6, width, height: width / CARD_ASPECT };

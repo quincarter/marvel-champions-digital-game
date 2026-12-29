@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { GROUP_HEADING, LOWEST_GROUP, smallPlayLie, smallPlayRects, smallTableLie } from "../view/card-group.js";
-import { CARD_ASPECT, type LayoutOptions, type Rect } from "../view/layout.js";
+import {
+  alliesRead,
+  GROUP_HEADING,
+  headingPress,
+  LOWEST_GROUP,
+  smallPlayLie,
+  smallPlayRects,
+} from "../view/card-group.js";
+import { rectsOverlap, type LayoutOptions, type Rect } from "../view/layout.js";
 import type { StackGroup } from "../view/stack-state.js";
 import { boardLayout } from "./board-layout.js";
 import { chooseTableLayout, TABLE_LAYOUTS } from "./index.js";
@@ -66,39 +73,35 @@ describe.each(TABLE_LAYOUTS.map((entry) => entry.id))("a small table's groups: %
   });
 });
 
-it.each([1, 2, 4])(
-  "says every closed ally's health under an open group on a small phone, %i heroes",
-  async (playerCount) => {
-    await chooseTableLayout("face-off");
-    for (const group of ["upgrade", "support", "enemies", "attached"] as const) {
-      const layout = boardLayout(
-        { x: 0, y: 0, width: 375, height: 667 },
-        { playerCount, openGroup: { group, sideways: false } },
-      );
-      if (!layout.opened) continue;
-      const { playArea, me, myPiles } = layout.zones;
-      const rects = smallPlayRects(playArea!, me!, myPiles ?? null, layout.opened.rect);
-      const closed = KINDS.filter((kind) => kind !== group && kind !== "other").map((kind) => ({
-        group: kind,
-        count: 4,
-      }));
-      const { places } = smallPlayLie(rects.allies, rects.rest, closed, "ally", GROUP_HEADING);
-      const { rect } = places.find((each) => each.group === "ally")!;
-      // As the table draws them: the heading over the cards, or beside them where they are low.
-      const cards =
-        rect.height < GROUP_HEADING + 40
-          ? { ...rect, x: rect.x + 30, width: rect.width - 30 }
-          : { ...rect, y: rect.y + GROUP_HEADING, height: rect.height - GROUP_HEADING };
-      const lie = smallTableLie(cards, {
-        count: 4,
-        front: 0,
-        aspect: CARD_ASPECT,
-        numbered: true,
-        readable: 76,
-        opened: false,
-      });
-      expect(lie.mode, `${group}: ${JSON.stringify(rect)}`).not.toBe("small");
-    }
+describe.each([...SCREENS, ["iPhone", 390, 844]] as const)(
+  "your allies under an open group: %s",
+  (_name, width, height) => {
+    it.each(TABLE_LAYOUTS.map((entry) => entry.id))(
+      "say their health and take their own presses on %s",
+      async (table) => {
+        await chooseTableLayout(table);
+        for (const playerCount of [1, 2, 4])
+          for (const group of GROUPS.filter((each) => each !== "ally")) {
+            const options: LayoutOptions = { playerCount, openGroup: { group, sideways: group === "schemes" } };
+            const layout = boardLayout({ x: 0, y: 0, width, height }, options);
+            if (!layout.opened) continue;
+            const { playArea, me, myPiles } = layout.zones;
+            const rects = smallPlayRects(playArea!, me!, myPiles ?? null, layout.opened.rect);
+            for (const allies of [2, 3, 4, 5, 6])
+              for (const kinds of [["ally", "support"], ["ally", "support", "upgrade"], KINDS] as const) {
+                const closed = kinds
+                  .filter((kind) => kind !== group)
+                  .map((kind) => ({ group: kind, count: kind === "ally" ? allies : 4 }));
+                const { places, headings } = smallPlayLie(rects.allies, rects.rest, closed, "ally", GROUP_HEADING);
+                const { rect } = places.find((each) => each.group === "ally")!;
+                const at = `${playerCount} heroes, ${group} open, ${allies} allies, ${kinds.length} kinds: ${JSON.stringify(rect)}`;
+                if (allies <= 4) expect(alliesRead(rect, allies), at).toBe(true);
+                for (const heading of headings)
+                  expect(rectsOverlap(headingPress(heading.rect), rect), `${at}, ${heading.group}`).toBe(false);
+              }
+          }
+      },
+    );
   },
 );
 

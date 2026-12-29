@@ -364,7 +364,7 @@ import type { LessonObservation } from "../view/lesson-model.js";
 import { drawHand, HandScroll, shortReason } from "./board/hand.js";
 import { drawHeldHand, type HeldHandDrawn } from "./setup-table/held-hand.js";
 import type { RowDrag } from "../view/hand-scroll.js";
-import { StackState, fansOut, hostOfGroup, villainPlaceOf } from "../view/stack-state.js";
+import { StackState, pressHeading, hostOfGroup, villainPlaceOf } from "../view/stack-state.js";
 import { PlayAreaScroll, readyOutOfViewText } from "../view/play-area-row.js";
 import { LiveStatus } from "../dom/live-status.js";
 import {
@@ -824,10 +824,8 @@ export class BoardScene extends Phaser.Scene {
     stepPlayAreaOrder: () => this.#stepPlayAreaOrder(),
     playGroupStops: () =>
       PLAY_GROUPS.filter((group) => this.#frame.focusRects.has(focusKey({ kind: "playGroup", group }))),
-    pressPlayGroup: (group) => {
-      if (fansOut(this.#layout?.cardGroups, group)) this.#stacks.toggle(group);
-      else this.#openPlaySheet(group, true);
-    },
+    pressPlayGroup: (group) =>
+      pressHeading(this.#layout?.cardGroups, this.#stacks, group, () => this.#openPlaySheet(group, true)),
     promptStops: () => [...this.#frame.focusRects.keys()].filter((key) => key.startsWith("prompt:")).length,
     pressPrompt: (index) => this.#pressPrompt(index),
     shareWatchLink: () => this.#shareWatchLink(),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  groupPress,
   besideOwner,
   broadStack,
   gearPlaces,
@@ -207,5 +208,19 @@ describe("a small table's groups", () => {
     // One ally stands in its own half: nothing changes.
     const few = smallGearPlaces(area, area, [{ group: "ally", count: 1 }, two[1]!], "ally", 18);
     expect(few[0]!.rect.y).toBe(few[1]!.rect.y);
+  });
+});
+
+describe("a press on a small card of a group", () => {
+  const closed = { opened: false, inSight: true, tilesFan: false };
+  it("reads one whose numbers are in sight, and fans the rest out", () => {
+    expect(groupPress("tiles", closed)).toEqual({ inSight: true, reads: true });
+    expect(groupPress("stack", closed)).toEqual({ inSight: false, reads: false });
+    expect(groupPress("small", closed)).toEqual({ inSight: false, reads: false });
+    expect(groupPress("tiles", { ...closed, inSight: false })).toEqual({ inSight: false, reads: false });
+  });
+  it("fans supports and upgrades out from their tiles, and reads them whole", () => {
+    expect(groupPress("tiles", { ...closed, tilesFan: true })).toEqual({ inSight: true, reads: false });
+    expect(groupPress("whole", { ...closed, tilesFan: true })).toEqual({ inSight: true, reads: true });
   });
 });

@@ -40,6 +40,29 @@ it("starts a low ally's health past its numbers, so neither lies over the other"
   expect(plan.bar!.width).toBeGreaterThanOrEqual(18);
 });
 
+it("keeps the smallest minion's health clear of its numbers and of the count of the rest", () => {
+  const overlap = (a: { x: number; y: number; width: number; height: number }, b: typeof a): boolean =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  for (const width of [34, 37, 42, 50]) {
+    const plan = pictureTilePlan({
+      rect: { x: 0, y: 0, width, height: 42 },
+      stats: [
+        { label: "ATK", value: "3" },
+        { label: "SCH", value: "2" },
+      ],
+      bar: true,
+      hero: false,
+      counters: 0,
+      attachments: 0,
+      plates: [{ words: "Toughness", rank: 5 }],
+      name: "Sandman",
+    });
+    expect(plan.bar!.width, `${width}`).toBeGreaterThanOrEqual(18);
+    for (const at of [...plan.stats, ...(plan.morePlates ? [plan.morePlates.rect] : [])])
+      expect(overlap(at, plan.bar!), `${width}`).toBe(false);
+  }
+});
+
 it("says on a card too small for its name only what must be known, and that it can be used where that fits", () => {
   const at = (width: number, height: number) => ({ x: 0, y: 0, width, height });
   expect([at(28, 19), at(57, 60), at(90, 33), at(58, 34)].map(isMiniCard)).toEqual([true, true, true, false]);

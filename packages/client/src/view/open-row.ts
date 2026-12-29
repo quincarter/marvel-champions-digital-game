@@ -66,6 +66,8 @@ export function insertOpenRow<Z extends Zones>(
   open: OpenGroup,
   screenHeight: number,
   fixed: readonly string[] = [],
+  /** How much lower than it could be, for what lies under it. */
+  less = 0,
 ): WithOpenRow<Z> {
   const threat = placed.threat!;
   const movable = ["threat", "villain", "enemies", "encounter", "me", "playArea", "myPiles", "team"].filter(
@@ -102,7 +104,7 @@ export function insertOpenRow<Z extends Zones>(
     Math.min(
       openRowHeight(open, screenHeight),
       (bottom - start) * (screenHeight < SHORT ? MOST_OF_BELOW_SHORT : MOST_OF_BELOW) + (cut - start),
-    ),
+    ) - less,
   );
   const moved = lowered(
     under.map((name) => rects.get(name)!),

@@ -17,10 +17,19 @@ import { bindDragSurface } from "../../../ui/hold-target.js";
 import { onTap } from "../../../ui/tap.js";
 import { textStyle } from "../../../ui/theme.js";
 import { fitText } from "../../../ui/widgets.js";
-import { drawOrder, layGroup, type GroupCard, type GroupLie } from "../../../view/card-group.js";
+import {
+  cardsPlace,
+  drawOrder,
+  groupPress,
+  HEADING_BESIDE,
+  headingPress,
+  layGroup,
+  type GroupCard,
+  type GroupLie,
+} from "../../../view/card-group.js";
 import type { Rect } from "../../../view/layout.js";
 import { isPlayGroup } from "../../../view/play-sheet.js";
-import { fansOut, type StackGroup } from "../../../view/stack-state.js";
+import { fansOut, pressHeading, type StackGroup } from "../../../view/stack-state.js";
 import type { BoardDrawContext } from "../context.js";
 import { focusKey } from "../selection.js";
 import { nameForSlide, slidesAs } from "../slide-tag.js";
@@ -83,16 +92,6 @@ const READ_WIDTH = 120;
 
 export const lessMotion = (): boolean => prefersLessMotion(appSession().settings.reducedMotion);
 
-/** The room under a group's heading. */
-export const underHeading = (area: Rect): Rect => ({ ...area, y: area.y + HEADING, height: area.height - HEADING });
-
-const HEADING_BESIDE = 26;
-const pastHeading = (area: Rect): Rect => ({
-  ...area,
-  x: area.x + HEADING_BESIDE + 4,
-  width: area.width - HEADING_BESIDE - 4,
-});
-
 export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[], place: GroupPlace): void {
   if (items.length === 0) return;
   const { group, aspect, numbered, readable } = place;
@@ -101,7 +100,7 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
   const beside = place.heading.beside === true;
   if (beside) drawHeadingBeside(ctx, { ...place.area, width: HEADING_BESIDE }, place);
   else drawHeading(ctx, { ...(place.heading.over ?? place.area), height: HEADING }, place, opened);
-  const area = beside ? pastHeading(place.area) : underHeading(place.area);
+  const area = cardsPlace(place.area, beside);
   const ids = items.map((item) => item.id);
   const shape = {
     count: items.length,
@@ -126,9 +125,11 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
     lie = laid(front);
   }
   const covers = lie.mode === "stack" || lie.mode === "fan";
-  // Every card in sight: a press reads the one it is on, and nothing is folded away.
-  const inSight = place.inSight === true && !opened && !covers && lie.mode !== "small";
-  const reads = inSight && !(place.tilesFan && lie.mode === "tiles");
+  const { inSight, reads } = groupPress(lie.mode, {
+    opened,
+    inSight: place.inSight === true,
+    tilesFan: place.tilesFan === true,
+  });
   const canOpen = !opened && !reads && items.length > 1 && mayFan(ctx, group);
   stacks.lies(group, ids, !inSight && lie.cards.some((card) => card.look !== "whole"));
   stacks.mayOpen(group, items.length > 1 && mayFan(ctx, group));
@@ -160,7 +161,7 @@ export function drawGroupHeading(
   { group, area, words, sheet }: { group: StackGroup; area: Rect; words: string; sheet: () => void },
 ): void {
   const place = { group, area, aspect: 1, numbered: false, readable: 0, heading: { words }, sheet };
-  drawHeading(ctx, { ...area, height: Math.min(HEADING, area.height) }, place, false);
+  drawHeading(ctx, { ...area, height: Math.min(HEADING, area.height) }, place, false, headingPress(area));
   ctx.stacks.lies(group, ids, true, true);
 }
 
@@ -255,8 +256,7 @@ export const mayFan = (ctx: BoardDrawContext, group: StackGroup): boolean => fan
 
 /** A press on a group's heading fans it out, or folds it again; the sheet of its cards is for a table with no room. */
 export function pressGroup(ctx: BoardDrawContext, group: StackGroup, sheet: () => void): void {
-  if (mayFan(ctx, group)) ctx.stacks.toggle(group);
-  else sheet();
+  pressHeading(ctx.cardGroups, ctx.stacks, group, sheet);
 }
 
 /** "+2" in amber at a card's edge: how many cards are attached to it. A press fans them out beside it. */
@@ -386,7 +386,14 @@ function drawHeadingBeside(ctx: BoardDrawContext, rect: Rect, { group, heading, 
 }
 
 /** The group's name and count, which fans it out and folds it again, and Close while it is out. */
-function drawHeading(ctx: BoardDrawContext, rect: Rect, { group, heading, sheet }: GroupPlace, opened: boolean): void {
+function drawHeading(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  { group, heading, sheet }: GroupPlace,
+  opened: boolean,
+  /** The height it is pressed at. Left out: a finger's, upward from its foot. */
+  press: Pick<Rect, "y" | "height"> = { y: rect.y - (HEADING_PRESS - rect.height), height: HEADING_PRESS },
+): void {
   const { scene, stacks } = ctx;
   const from = scene.children.list.length;
   const middle = rect.y + rect.height / 2;
@@ -437,7 +444,7 @@ function drawHeading(ctx: BoardDrawContext, rect: Rect, { group, heading, sheet 
     drawCaret(plate, end + CARET.room / 2, middle - 1, "down");
     scene.children.moveBelow(plate, words);
   }
-  const tall = { y: rect.y - (HEADING_PRESS - rect.height), height: HEADING_PRESS };
+  const tall = { y: press.y, height: press.height };
   const named: Rect = { ...rect, width: Math.min(room, wide + 6) + (fans ? CARET.room : 0) };
   headingStop(ctx, group, named, { ...named, ...tall, width: Math.max(44, named.width) }, sheet);
   if (close)

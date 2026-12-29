@@ -9,7 +9,7 @@ import { ink, surface, typeRole } from "../../../../tokens.js";
 import { textStyle } from "../../../../ui/theme.js";
 import { fitWrapped } from "../../../../ui/widgets.js";
 import type { BoardModel, CharacterPanel } from "../../../../view/board-model.js";
-import { smallPlayLie, smallPlayRects, smallTableLie } from "../../../../view/card-group.js";
+import { headingBeside, PLAY_READ, smallPlayLie, smallPlayRects, smallTableLie } from "../../../../view/card-group.js";
 import { dealtPileParts } from "../../../../view/dealt-pile.js";
 import { CARD_ASPECT, type Rect } from "../../../../view/layout.js";
 import { lerp } from "../../../../view/motion-math.js";
@@ -101,7 +101,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
         heading: {
           words: tPlural(GROUP_COUNTS[group], panels.length),
           ready: readyCount(panels),
-          beside: group !== opened && area.height < HEADING + LEAST_CARD,
+          beside: group !== opened && headingBeside(area),
         },
         sheet: () => ctx.openPlaySheet?.(group),
         lie: (at, front) =>
@@ -141,20 +141,18 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
 
 /** Sort, at the end of the first group's heading line, where there is the width for it after the words. */
 function drawSort(ctx: BoardDrawContext, first: Rect): void {
-  if (first.width < SORT_FROM || first.height < HEADING + LEAST_CARD) return;
+  if (first.width < SORT_FROM || headingBeside(first)) return;
   const chip: Rect = { x: first.x + first.width - SORT_WIDTH, y: first.y, width: SORT_WIDTH, height: HEADING - 2 };
   // Its press area reaches over the gap above, for a thumb.
   const top = { ...chip, y: chip.y - 10, height: chip.height };
   drawPlayAreaSort(ctx, top, { ...chip, y: chip.y + chip.height }, chip, t("board.hand.sortShort"), null);
 }
 
-const PLAY_READ = 76;
 /** Narrower than this, a heading with no cards under it says its count alone. */
 const HEADING_NARROW = 70;
 const GROUPS_LEAST_WIDTH = 113;
 const SORT_WIDTH = 44;
 const SORT_FROM = 130;
-const LEAST_CARD = 40;
 const GROUP_COUNTS = {
   ally: "board.group.allies",
   support: "board.group.supports",

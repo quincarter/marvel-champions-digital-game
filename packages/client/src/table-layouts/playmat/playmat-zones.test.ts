@@ -217,6 +217,8 @@ describe("the mats", () => {
     for (const playerCount of [1, 4])
       for (const group of ["ally", "upgrade", "support", "enemies", "attached"] as const) {
         const layout = boardLayout(screen(width, height), { playerCount, openGroup: { group, sideways: false } });
+        // Large tables fan a group out in its own place; the rest give it a row.
+        expect(layout.opened === undefined, `${group}, ${playerCount} heroes`).toBe(width >= 1024 && height >= 720);
         if (!layout.opened) continue;
         const { villain, hero, lent } = matRects(layout);
         expect(rectsOverlap(villain!, hero!), group).toBe(false);

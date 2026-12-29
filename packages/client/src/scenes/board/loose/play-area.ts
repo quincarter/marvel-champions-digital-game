@@ -45,7 +45,7 @@ import { drawFormCards, drawPlayAreaSort, drawSeparateDecks, measureLabel } from
 import { drawAttachmentEdges } from "./attachment-edges.js";
 import { drawBarePile } from "./piles.js";
 import { layOverCampaignRow } from "../../../view/campaign-row.js";
-import { gearPlaces } from "../../../view/card-group.js";
+import { gearPlaces, PLAY_READ } from "../../../view/card-group.js";
 import { drawCampaignTiles } from "./campaign-cards.js";
 import { CARET, drawCaret, drawCardGroup, drawPressPlate, mayFan, pressGroup } from "./card-group.js";
 import { readyCount, readyOfWords, readyWords } from "../../../view/ready-count.js";
@@ -156,9 +156,6 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
   for (const lane of layout.lanes) drawLane(ctx, lane, groups, places, paying);
   ctx.playAreaShuffle.drawn(places, ctx.scene.time.now);
 }
-
-/** The narrowest a card of yours is read at a glance. */
-const PLAY_READ = 76;
 
 function drawGroupedPlayArea(ctx: BoardDrawContext, area: Rect, groups: Groups): void {
   ctx.playAreaShuffle.reset();

@@ -153,6 +153,8 @@ export function drawTileName(
   dim: number,
 ): Rect | null {
   if (!hero) {
+    // The plan leaves a sliver of a tile no line for a name.
+    if (rect.width <= 0) return null;
     const style = textStyle({ ...typeRole.rowTitle, lineHeight: 1 }, surface.paper.hex, dim);
     const text = scene.add.text(0, 0, words, { ...style, align: "center" });
     if (lines === 1) fitTight(text, rect.width, typeRole.rowTitle.size);

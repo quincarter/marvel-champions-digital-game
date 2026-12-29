@@ -57,6 +57,20 @@ export interface GroupShape {
 export const GROUP_GAP = 6;
 /** The height of a group's heading. */
 export const GROUP_HEADING = 18;
+/** The width of a heading read upward beside its cards, and what lies between them. */
+export const HEADING_BESIDE = 26;
+const PAST_HEADING = HEADING_BESIDE + 4;
+/** With less height than this under it, a heading is read beside its cards. */
+const LEAST_UNDER_HEADING = 40;
+
+/** Whether a small table's closed group in `area` has its heading beside its cards, for want of height. */
+export const headingBeside = (area: Rect): boolean => area.height < GROUP_HEADING + LEAST_UNDER_HEADING;
+
+/** The room `area` leaves a group's cards: under its heading, or past one `beside` them. */
+export const cardsPlace = (area: Rect, beside = false): Rect =>
+  beside
+    ? { ...area, x: area.x + PAST_HEADING, width: area.width - PAST_HEADING }
+    : { ...area, y: area.y + GROUP_HEADING, height: area.height - GROUP_HEADING };
 /** The narrowest an even tile is, with a number on it and without; and how wide it is for its height at the least. */
 const TILE_LEAST = { numbered: 78, plain: 70 } as const;
 const TILE_SHAPE = 0.62;
@@ -403,16 +417,26 @@ function grantWhole(
 const BROAD = {
   numbered: { least: 24, most: 58, share: 0.55, front: 62 },
   plain: { least: 8, most: 26, share: 0.5, front: 26 },
+  /** More allies than that holds: as narrow as a health is still read. */
+  tight: { least: 20, most: 24, share: 1, front: 42 },
 } as const;
 
 /**
  * A stack whose front card takes all the strips leave, as a tile of its picture: how a phone's groups lie closed, its
  * columns being far wider than a card of their height. Null where there is no strip for every card.
  */
-export function broadStack(area: Rect, { count, front, numbered }: GroupShape): GroupLie | null {
+export function broadStack(area: Rect, shape: GroupShape): GroupLie | null {
+  const { numbered } = shape;
+  return (
+    broadStackOf(area, shape, numbered ? "numbered" : "plain") ?? (numbered ? broadStackOf(area, shape, "tight") : null)
+  );
+}
+
+function broadStackOf(area: Rect, { count, front }: GroupShape, kind: keyof typeof BROAD): GroupLie | null {
   if (count < 2) return null;
-  const { least, most, share, front: leastFront } = BROAD[numbered ? "numbered" : "plain"];
-  const each = Math.floor(Math.max(least, Math.min(most, (area.width * share) / (count - 1))));
+  const { least, most, share, front: leastFront } = BROAD[kind];
+  const strips = Math.min(area.width * share, area.width - leastFront);
+  const each = Math.floor(Math.max(least, Math.min(most, strips / (count - 1))));
   const wide = Math.floor(area.width - each * (count - 1));
   if (wide < leastFront) return null;
   const at = within(front, count);
@@ -462,12 +486,19 @@ export function smallTableLie(area: Rect, shape: GroupShape): GroupLie {
   return broadStack(area, shape) ?? small(area, shape);
 }
 
-/** The least width that still says every ally's health: side by side, or as strips behind the one in front. */
-const alliesLeast = (count: number): number =>
-  Math.min(
-    count * (SIDE_BY_SIDE_LEAST.ally + GROUP_GAP) - GROUP_GAP,
-    BROAD.numbered.front + BROAD.numbered.least * (count - 1),
-  );
+/** The narrowest one of the player's cards is read at. */
+export const PLAY_READ = 76;
+
+/** Whether a closed group of `count` allies says each one's health in `area`, its heading included. */
+export const alliesRead = (area: Rect, count: number): boolean =>
+  smallTableLie(cardsPlace(area, headingBeside(area)), {
+    count,
+    front: 0,
+    aspect: CARD_ASPECT,
+    numbered: true,
+    readable: PLAY_READ,
+    opened: false,
+  }).mode !== "small";
 
 /** What a small table's ally row weighs beside each other group in one column. */
 const ALLY_ROWS = 2.1;
@@ -529,7 +560,8 @@ export function smallGearPlaces<Group extends string>(
     : 0;
   // Too narrow there for the allies' numbers: rows across the column, low as they are, keep every one of them in sight.
   const rows = others.length * LOWEST_GROUP + GEAR_GAP * (others.length - 1);
-  if (column && allyGroup && others.length > 1 && lead < alliesLeast(allyGroup.count) && rest.height >= rows) {
+  const squashed = (count: number): boolean => !alliesRead({ ...rest, width: lead }, count);
+  if (column && allyGroup && others.length > 1 && rest.height >= rows && squashed(allyGroup.count)) {
     // Theirs takes the height to spare: its front card says its attack over its health.
     let y = rest.y;
     return others.map(({ group }) => {
@@ -585,6 +617,17 @@ export function smallPlayRects(
 
 /** A heading may be drawn this low where that is all there is under your allies. */
 const LEAST_HEADING = 15;
+const LEAST_HEADING_GAP = 4;
+
+/** The least height of a column that holds your allies' cards and a line of headings under them. */
+export const LEAST_COLUMN = LOWEST_GROUP + LEAST_HEADING_GAP + LEAST_HEADING;
+
+/** Where a heading alone in its line is pressed: a finger's reach up to the cards over it and down to what lies under. */
+export const headingPress = (area: Rect): Rect => ({
+  ...area,
+  y: area.y - LEAST_HEADING_GAP,
+  height: Math.min(GROUP_HEADING, area.height) + LEAST_HEADING_GAP + PLAY_GAP,
+});
 
 /** Whether headings have a line that is not on the allies' cards: under them, or one they are high enough to give up. */
 export const headingsFit = (allies: Rect, rest: Rect): boolean =>
@@ -611,9 +654,9 @@ function crampedColumn<Group extends string>(
   const others = groups.filter((each) => each !== allies);
   if (!allies || others.length === 0 || column.height < LOWEST_GROUP) return null;
   const rows = groups.length * LOWEST_GROUP + GEAR_GAP * (groups.length - 1);
-  const least = alliesLeast(allies.count);
-  const lead = Math.floor((column.width - GEAR_GAP * others.length) * ALLY_MOST);
-  if (column.height >= rows || lead >= least) return null;
+  if (column.height >= rows) return null;
+  const all = smallGearPlaces(column, column, groups, ally, heading);
+  if (alliesRead(all.find(({ group }) => group === ally)!.rect, allies.count)) return null;
   // Lower still, the line and the gap over it are the least that can be read and pressed.
   const roomy = column.height - heading - GEAR_GAP >= LOWEST_GROUP;
   const line = roomy ? heading : LEAST_HEADING;
@@ -633,8 +676,6 @@ function crampedColumn<Group extends string>(
     })),
   };
 }
-
-const LEAST_HEADING_GAP = 4;
 
 /** `smallGearPlaces`, keeping a heading for every group the place has no height for. */
 export function smallPlayLie<Group extends string>(
@@ -677,4 +718,14 @@ export function smallPlayLie<Group extends string>(
     rect: { ...line, x: line.x + index * (width + GEAR_GAP), width },
   }));
   return { places, headings };
+}
+
+/** What a press on a small or covered card of a group does: `reads` it, as one in sight is read, or fans the group out. */
+export function groupPress(
+  mode: GroupMode,
+  { opened, inSight, tilesFan }: { readonly opened: boolean; readonly inSight: boolean; readonly tilesFan: boolean },
+): { readonly inSight: boolean; readonly reads: boolean } {
+  // Every card in sight: a press reads the one it is on, and nothing is folded away.
+  const seen = inSight && !opened && (mode === "whole" || mode === "tiles");
+  return { inSight: seen, reads: seen && !(tilesFan && mode === "tiles") };
 }

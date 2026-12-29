@@ -208,3 +208,14 @@ export function fansOut(cardGroups: BoardLayout["cardGroups"], group: StackGroup
   const place = hostOfGroup(group) === null ? villainPlaceOf(group) : null;
   return cardGroups?.opens === true && !(place && cardGroups.stays?.includes(place));
 }
+
+/** A press on `group`'s heading, by a finger, a key or the pad: it fans out or folds, else its `sheet` opens. */
+export function pressHeading(
+  cardGroups: BoardLayout["cardGroups"],
+  stacks: { toggle(group: StackGroup): void },
+  group: StackGroup,
+  sheet: () => void,
+): void {
+  if (fansOut(cardGroups, group)) stacks.toggle(group);
+  else sheet();
+}

@@ -5,7 +5,7 @@
  */
 import {
   GROUP_GAP,
-  GROUP_HEADING,
+  cardsPlace,
   layGroup,
   lieOfRects,
   SCHEME_ASPECT,
@@ -230,11 +230,7 @@ export function villainRow(
 }
 
 /** The room under a group's heading. */
-export const underGroupHeading = (area: Rect): Rect => ({
-  ...area,
-  y: area.y + GROUP_HEADING,
-  height: area.height - GROUP_HEADING,
-});
+export const underGroupHeading = (area: Rect): Rect => cardsPlace(area);
 
 /** How `count` minions lie in their place, the heading over them. */
 export function minionsLie(area: Rect, count: number, opened: boolean, choice: MinionLayout = "auto"): GroupLie {
