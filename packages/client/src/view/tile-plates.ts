@@ -45,7 +45,12 @@ export interface PlateFacts {
    * Said right after the statuses: a villain of several's place in the order, a count toward a line, or the icons that
    * discard an attachment (in the icon font).
    */
-  readonly lead?: readonly { readonly words: string; readonly tone?: PlateTone; readonly rank?: number }[];
+  readonly lead?: readonly {
+    readonly words: string;
+    readonly tone?: PlateTone;
+    readonly rank?: number;
+    readonly spare?: true;
+  }[];
   /** An identity's own: Team-Up. */
   readonly notes?: readonly string[];
   readonly width: number;
@@ -76,7 +81,7 @@ export function villainLead({
     ...(active ? [{ words: t("board.chip.active"), tone: "good" as const }] : []),
     ...(activationOrder !== null ? [{ words: t("board.chip.order", { order: activationOrder }) }] : []),
     ...(areaLabel ? [{ words: areaLabel.toUpperCase() }] : []),
-    ...(stage ? [{ words: stage, rank: 4 }] : []),
+    ...(stage ? [{ words: stage, spare: true as const }] : []),
   ];
 }
 
@@ -94,7 +99,8 @@ export function tilePlates(panel: CharacterPanel, facts: PlateFacts): readonly T
   }
   for (const { status, count } of panel.statuses)
     plates.push({ words: facts.status(status, count), short: pipLabel({ status, count }), rank: 2, tone: status });
-  for (const lead of facts.lead ?? []) add(lead.words, lead.rank ?? 3, lead.tone ?? "note");
+  for (const { words, rank = 3, tone = "note", spare } of facts.lead ?? [])
+    plates.push({ words, rank, tone, ...(spare ? { spare } : {}) });
   for (const row of engagedChipRows(panel, Infinity, facts.width)) add(row.words, 3, "note");
   // The gold edge says so too; the sign keeps it from resting on colour alone.
   if (facts.usable) add("▶", USABLE_RANK, "ability");

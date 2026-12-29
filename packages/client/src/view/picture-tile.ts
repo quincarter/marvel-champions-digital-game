@@ -21,6 +21,8 @@ export interface TilePlate {
   readonly short?: string;
   /** What it says a player has to see before the rest: a lower number gets its room first. */
   readonly rank: number;
+  /** Worth saying only in room nothing else wants: without it, it is left off and not counted. */
+  readonly spare?: true;
 }
 
 export interface PictureTileInput {
@@ -312,6 +314,30 @@ export const miniPlates = <Plate extends TilePlate>(plates: readonly Plate[], re
 };
 
 export function pictureTilePlan(input: PictureTileInput): PictureTilePlan {
+  const plan = planWithout(input);
+  if (!input.plates.some((plate) => plate.spare)) return plan;
+  const { name, form, bar, morePlates, moreAttached } = plan;
+  const area: Rect = {
+    x: input.rect.x + TILE_INSET + 1,
+    y: input.rect.y + TILE_INSET + 1,
+    width: input.rect.width - (TILE_INSET + 1) * 2,
+    height: Math.max(0, (form?.rect ?? name.rect).y - 1 - (input.rect.y + TILE_INSET + 1)),
+  };
+  const drawn = [...plan.stats, ...plan.rings, ...plan.counters, ...plan.thumbs, ...plan.plates, ...(input.keep ?? [])];
+  const taken = [...drawn, form?.rect, bar, morePlates?.rect, moreAttached?.rect].filter((at) => at != null);
+  const said = plan.plates[Symbol.iterator]();
+  const plates = input.plates.map((plate) => {
+    if (!plate.spare) return said.next().value ?? null;
+    const at = free(area, plateWidth(plate.words), PLATE_HEIGHT, taken);
+    if (at) taken.push(at);
+    return at;
+  });
+  return { ...plan, plates };
+}
+
+/** The plan of everything but the spare plates, whose places `pictureTilePlan` finds in what this leaves. */
+function planWithout(all: PictureTileInput): PictureTilePlan {
+  const input = { ...all, plates: all.plates.filter((plate) => !plate.spare) };
   let plan: PictureTilePlan | null = null;
   /** The first that says all but the form: what stands where nothing the tile gives up makes room for that. */
   let formless: PictureTilePlan | null = null;
