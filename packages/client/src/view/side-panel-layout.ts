@@ -351,6 +351,16 @@ export function chipRow(
   return { chips, more: total + CHIP_ROW.gap + CHIP_ROW.more <= row.width ? more : null };
 }
 
+/** Narrower, a name in the chips' row is all dots. */
+const NAME_IN_ROW = 90;
+
+/** What a row of chips against its right edge leaves for a name, past the "+N" where `folds`; null where too little. */
+export function nameInRow(row: Rect, { chips, more }: ReturnType<typeof chipRow>, folds: boolean): Rect | null {
+  const x = folds && more ? more.x + more.width + CHIP_ROW.gap : row.x;
+  const width = (chips[0]?.x ?? row.x + row.width) - CHIP_ROW.gap - x;
+  return more && width >= NAME_IN_ROW ? { ...row, x, width } : null;
+}
+
 /**
  * The room for Team-Up rings level with the pile dealt to a low side, between it and what stands in the outer corner
  * (the first player token, which reaches in to `inner`, and the tag). Null where no ring of `least` fits.

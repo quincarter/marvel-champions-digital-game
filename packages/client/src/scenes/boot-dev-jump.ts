@@ -1650,6 +1650,17 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     await startPlayAreaFullGame(params.get("cards"), params.get("enemies") === "1");
     return { key: SCENES.board, data: {} };
   }
+  // `&fixture=villains&scenario=tower-defense&heroes=4&minions=2` (#659): several villains, all of them busy; and
+  // `&fixture=wideawake&under=2`: cards in Project Wideawake's prison (`store/dev-villains-game.ts`).
+  const under = intParam(params.get("under"), 0);
+  if (screen === "board" && (params.get("fixture") === "villains" || under > 0)) {
+    const { startPrisonGame, startVillainsGame } = await import("../store/dev-villains-game.js");
+    const count = (name: string, fallback: number): number => intParam(params.get(name), fallback);
+    await (under > 0
+      ? startPrisonGame(under)
+      : startVillainsGame(params.get("scenario") ?? "tower-defense", count("heroes", 1), count("minions", 0)));
+    return { key: SCENES.board, data: {} };
+  }
   // `&fixture=wideawake`, `&fixture=zola-late` and `&fixture=villain-stack` (#659): crowded tables
   // (`store/dev-crowded-tables.ts`).
   const crowded = params.get("fixture");
@@ -1793,6 +1804,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       hand: codes("hand"),
       atMission: codes("atmission"),
       top: codes("top"),
+      attempts: Number(params.get("attempts") ?? 0),
     });
     return { key: SCENES.board, data: {} };
   }

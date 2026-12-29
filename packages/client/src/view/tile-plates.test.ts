@@ -1,6 +1,7 @@
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { describe, expect, it } from "vitest";
 import type { AttachmentChip, CharacterPanel, SchemePanel } from "./board-model.js";
+import { slotRects } from "./picture-tile.js";
 import { schemePlates } from "./scheme-plates.js";
 import { attachmentPanel, environmentPanel } from "./tile-panels.js";
 import { tilePlates, type PlateFacts, type TonedPlate } from "./tile-plates.js";
@@ -98,6 +99,8 @@ describe("the plates of a card drawn as a picture tile", () => {
     const flipping = environmentPanel(environment("flip"), "Avengers Tower");
     expect(flipping.losing).toBeUndefined();
     expect(flipping.lead).toEqual([{ words: "3/9 damage" }]);
+    // Not said a second time.
+    expect(flipping.panel.damageNote).toBeNull();
   });
 
   it("counts an environment's counters toward their line, and shows the others as counters", () => {
@@ -136,6 +139,72 @@ describe("the plates of a scheme too small for lines of words", () => {
     };
     const [plate] = schemePlates(scheme({ areaNotes: [note] } as never), { usable: false, marks: [] });
     expect(plate).toMatchObject({ words: "4/5 The Collection", short: "4/5", area: "collection", tone: "danger" });
+  });
+
+  it("says what a finished scheme means for the game before all else", () => {
+    const stateNote = "Complete · defeat Loki or lose";
+    const plates = schemePlates(scheme({ stateNote, perRound: { total: 3 } } as never), { usable: true, marks: [] });
+    expect(plates[0]).toMatchObject({ words: stateNote, tone: "danger" });
+    expect(Math.min(...plates.slice(1).map(({ rank }) => rank))).toBeGreaterThan(plates[0]!.rank);
+  });
+
+  it("shows the cards under it as places where so many lose the game, else counts them", () => {
+    const under = (over: Partial<SchemePanel>) => schemePlates(scheme(over), { usable: false, marks: [] });
+    const [places] = under({ tuckedCount: 2, tuckedLimit: 4 });
+    expect(places).toMatchObject({ slots: { filled: 2, of: 4 }, tucked: true });
+    const [counted] = under({ tuckedCount: 2 });
+    expect(counted!.slots).toBeUndefined();
+    expect(counted!.words).toMatch(/2/);
+    expect(places!.rank).toBeLessThan(counted!.rank);
+  });
+
+  it("has a place for every card four heroes may lose at, and past that says both numbers as early", () => {
+    const under = (over: Partial<SchemePanel>) => schemePlates(scheme(over), { usable: false, marks: [] });
+    expect(under({ tuckedCount: 5, tuckedLimit: 7 })[0]).toMatchObject({ slots: { filled: 5, of: 7 }, rank: 2 });
+    const [worded] = under({ tuckedCount: 5, tuckedLimit: 12 });
+    expect(worded).toMatchObject({ words: "UNDER 5 OF 12", short: "5/12", rank: 2, tucked: true });
+    expect(worded!.slots).toBeUndefined();
+  });
+
+  it("keeps every place on its plate, however narrow", () => {
+    for (const [width, of] of [
+      [62, 4],
+      [40, 4],
+      [62, 7],
+      [54, 7],
+    ] as const) {
+      const at = { x: 10, y: 5, width, height: 14 };
+      const places = slotRects(at, { filled: 1, of });
+      expect(places).toHaveLength(of);
+      expect(places[0]!.x).toBeGreaterThan(at.x);
+      expect(places.at(-1)!.x + places.at(-1)!.width).toBeLessThan(at.x + width);
+      expect(places[1]!.x).toBeGreaterThan(places[0]!.x + places[0]!.width);
+      expect(places[0]!.width).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it("says what each counter on it counts, and toward what", () => {
+    const counters = [
+      { name: "attempt", count: 1, limit: 4 },
+      { name: "power", count: 3 },
+    ];
+    const plates = schemePlates(scheme({ counters }), { usable: false, marks: [] });
+    expect(plates.map((plate) => plate.words)).toEqual(["Attempt 1 of 4", "Power ×3"]);
+    expect(plates[0]!.short).toBe("Attempt 1/4");
+    useSpanish();
+    try {
+      const [spanish] = schemePlates(scheme({ counters }), { usable: false, marks: [] });
+      expect(spanish!.words).toBe("Intento 1 de 4");
+    } finally {
+      useEnglish();
+    }
+  });
+
+  it("names a count as far as the tile has room, and never loses the numbers", () => {
+    const counters = [{ name: "attempt", count: 1, limit: 4 }];
+    const at = (width: number) => schemePlates(scheme({ counters }), { usable: false, marks: [], width })[0]!;
+    expect(at(110).short).toBe("Attempt 1/4");
+    expect(at(75)).toMatchObject({ words: "Attempt 1 of 4", short: "1/4" });
   });
 
   it("says its acceleration tokens and the ability the other form could use", () => {

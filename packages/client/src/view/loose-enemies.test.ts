@@ -79,6 +79,18 @@ describe("where the environments and the villain lie", () => {
     expect(larger.villain!.width).toBeGreaterThanOrEqual(usual.villain!.width);
   });
 
+  it("stands the one other villain of two up like a card, and keeps each of several large enough to read", () => {
+    const rect = { x: 500, y: 68, width: 620, height: 300 };
+    const others = (otherVillains: number) =>
+      looseEnemiesLayout({ rect, villain: null, hasVillain: false, otherVillains, minions: 2, environments: 0 }).others;
+    expect(others(1)[0]!.height).toBeGreaterThan(others(1)[0]!.width);
+    for (const count of [3, 5])
+      for (const slot of others(count)) {
+        expect(slot.width).toBeGreaterThanOrEqual(90);
+        expect(slot.height).toBeGreaterThanOrEqual(90);
+      }
+  });
+
   it("gives every card a slot in a zone with no height", () => {
     const layout = looseEnemiesLayout({
       rect: { x: 0, y: 0, width: 300, height: 0 },

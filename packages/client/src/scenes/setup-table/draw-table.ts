@@ -42,7 +42,7 @@ import { referenceCardViews } from "../../view/reference-cards.js";
 import { villainPictureScenario } from "../../view/villain-picture.js";
 import { drawChrome } from "../board/chrome.js";
 import { drawCompactIdentity } from "../board/compact-identity.js";
-import { drawPlayArea, villainLeadChips } from "../board/zones.js";
+import { drawPlayArea } from "../board/zones.js";
 import { looseExtras, withCampaignCards } from "../board/table-extras.js";
 import { emptyFrame, type BoardDrawContext, type BoardFrame } from "../board/context.js";
 import { BoardController } from "../board/controller.js";
@@ -54,7 +54,8 @@ import { BoardMotion } from "../board/motion.js";
 import { sceneriesFor } from "../board/scenery/scenery-for.js";
 import type { Sceneries } from "../board/scenery/sceneries.js";
 import { SchemeScrollState } from "../board/schemes.js";
-import { drawSide } from "../board/side-panel.js";
+import { drawSide, drawVillainSides } from "../board/side-panel.js";
+import { villainSides } from "../../view/shared-side.js";
 import { addTapTarget } from "../board/tap-target.js";
 import { handVisibleTo } from "../../view/hand-privacy.js";
 import { seatContext } from "../../view/seat-context.js";
@@ -320,10 +321,14 @@ export function drawTable(input: DrawTableInput): DrawnTable {
       });
     });
   }
+  const onSide = sides ? villainSides(sides, model) : null;
   if (zones.enemies) {
     const enemies = zones.enemies;
     part("enemies", () =>
-      drawers.enemies(ctx, enemies, model, { villain: zones.villain, villainAside: sides !== undefined }),
+      drawers.enemies(ctx, enemies, onSide?.rowModel ?? model, {
+        villain: zones.villain,
+        villainAside: sides !== undefined,
+      }),
     );
   }
   const { encounter, me, playArea, team, myPiles } = zones;
@@ -345,17 +350,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
         });
       } else drawers.identity(ctx, me, model);
     });
-  const villain = model.villain;
-  if (sides && villain) {
-    const among = model.villains.length > 1 && model.villains.find((v) => v.panel.instanceId === villain.instanceId);
-    part("villain", () =>
-      drawSide(ctx, sides.villain, villain, {
-        kind: "villain",
-        covers,
-        ...(among ? { leadChips: villainLeadChips(among) } : {}),
-      }),
-    );
-  }
+  if (onSide && model.villain) part("villain", () => drawVillainSides(ctx, onSide, model, { covers }));
   if (myPiles) part("myPiles", () => drawers.myPiles?.(ctx, myPiles, model));
   if (playArea)
     part("playArea", () => {

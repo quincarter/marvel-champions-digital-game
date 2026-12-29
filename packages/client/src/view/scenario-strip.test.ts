@@ -83,6 +83,27 @@ describe("the scenario strip", () => {
     for (const chip of foldLayout(folded.strip, 5)) expect(chip.x + chip.width).toBeLessThanOrEqual(300);
   });
 
+  it("lays each character at a mission as a wide tile beside the schemes, and as a card where one can be read", () => {
+    const zone: Rect = { x: 320, y: 50, width: 640, height: 104 };
+    for (const count of [1, 2]) {
+      const there = entries(...Array.from({ length: count }, () => "character" as const));
+      const place = placeStrip(zone, { left: 320, right: 960, bottom: 154 }, there, new Set([0]), 1);
+      expect(place.folded).toBe(false);
+      expect(place.schemes.width).toBeGreaterThanOrEqual(360);
+      const { slots } = stripLayout(place.strip, there, new Set([0]));
+      for (const slot of slots) {
+        expect(slot.width).toBeGreaterThanOrEqual(100);
+        expect(slot.width).toBeGreaterThan(slot.height);
+        expect(inside(place.strip, slot)).toBe(true);
+      }
+    }
+    // More than the schemes can spare the room for.
+    const crowd = entries(...Array.from({ length: 6 }, () => "character" as const));
+    expect(placeStrip(zone, { left: 320, right: 960, bottom: 154 }, crowd, new Set([0]), 1).folded).toBe(true);
+    const [whole] = stripLayout({ ...zone, height: 160 }, entries("character"), new Set([0])).slots;
+    expect(whole!.width).toBeLessThan(whole!.height);
+  });
+
   it("draws no pile too narrow for its words", () => {
     const { slots } = stripLayout({ x: 40, y: 312, width: 576, height: 62 }, entries("pile", "pile"));
     for (const slot of slots) expect(slot.width).toBeGreaterThanOrEqual(STRIP_ENTRY_MIN_WIDTH);

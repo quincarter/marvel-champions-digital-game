@@ -65,6 +65,7 @@ import {
   openingCaptions,
   SETUP_STEPS,
   swapCaption,
+  villainsAsTold,
   type SetupCaption,
 } from "../../view/setup-captions.js";
 import { isPhoneSetup, setupStepPanelParts } from "../../view/setup-table-places.js";
@@ -868,7 +869,7 @@ export class SetupTable {
     });
     const villains = villainsOf(model);
     const carded = sideParts.includes("villain")
-      ? villains.filter((villain) => villain.instanceId !== model.villain?.instanceId)
+      ? villains.filter(({ instanceId: id }) => id !== model.villain?.instanceId && !drawn.frame.sideShapes?.has(id))
       : villains;
     // Held up one at a time: each villain, then the main scheme; each brings the pieces it lies in.
     const candidates = [
@@ -923,13 +924,18 @@ export class SetupTable {
       ghost.box.setDepth(DEPTH.ghost);
       return { ...card, size, ghost };
     });
-    const heldVillains = villains.filter((villain) => held.some((card) => card.id === villain.instanceId));
+    const told = villainsAsTold(
+      villains.filter((villain) => !carded.includes(villain)),
+      villains.filter((villain) => held.some((card) => card.id === villain.instanceId)),
+    );
     const captions = openingCaptions({
       plan,
       campaign,
       hero: model.me.name,
       against: model.villain?.name ?? null,
-      villains: (heldVillains.length > 0 ? heldVillains : villains.slice(0, 1)).map((v) => captionedVillain(game, v)),
+      villains: (told.length > 0 ? told : [villains.slice(0, 1)]).map((some) =>
+        some.map((villain) => captionedVillain(game, villain)),
+      ),
       scheme: model.mainScheme.name,
       obligations: view.obligations.map((one) => one.name),
       hand,

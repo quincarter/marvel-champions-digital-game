@@ -183,6 +183,8 @@ export class LooseMotion {
   #leans = new Map<InstanceId, number>();
   /** Where each card and pile was last drawn, kept for the ones the new table no longer has. */
   #rects = new Map<string, Rect>();
+  /** Who filled a side of the table as this plan landed. */
+  #sided: ReadonlySet<InstanceId> = new Set();
   #resolved = false;
   #released = true;
   /** A draw is due, once no press is down. */
@@ -493,6 +495,7 @@ export class LooseMotion {
     this.#stood = new Map(drawn.frame.handTurns);
     this.#remember(drawn.frame);
     this.#rememberWas(drawn.frame);
+    this.#sided = new Set(drawn.frame.sideShapes.keys());
     this.#seat = drawn.model?.perspectiveId ?? null;
     this.#moments = [];
     this.#clock = new MotionClock();
@@ -1355,8 +1358,18 @@ export class LooseMotion {
     aim.lineStyle(3, surface.ink.hex, 1).strokeCircle(tip.x, tip.y, 9);
   }
 
+  /**
+   * Where a hit lands: where its target stood, whatever the blow did to the rows. A villain who has lost their side to
+   * it is hit in the place they now have, or the hit would lie on the villain who has the side instead.
+   */
+  #struck(id: InstanceId): Rect | undefined {
+    const now = this.#frame;
+    const offSide = this.#sided.has(id) && now && !now.sideShapes.has(id) ? now.hitRects.get(id) : undefined;
+    return offSide ?? this.#rects.get(id);
+  }
+
   #burst(act: Extract<MotionAct, { kind: "burst" }>, still: boolean): void {
-    const rect = this.#rects.get(act.target);
+    const rect = this.#struck(act.target);
     if (!rect) return;
     const scene = this.#scene;
     const radius = Math.max(30, Math.min(74, Math.min(rect.width, rect.height) * 0.4));

@@ -8,14 +8,15 @@ import type { BoardModel } from "../../../../view/board-model.js";
 import { GROUP_GAP, headingBeside, SCHEME_ASPECT } from "../../../../view/card-group.js";
 import { sideSchemeLie, tileSchemeRows } from "../../../../view/beside-schemes.js";
 import type { Rect } from "../../../../view/layout.js";
-import { foldedChips, stripItems } from "../../../../view/loose-strip-items.js";
+import { foldedChips, type StripItems } from "../../../../view/loose-strip-items.js";
+import { schemesWithStrip } from "../../../../view/mission-schemes.js";
 import { placeStrip, stripAtEnd } from "../../../../view/scenario-strip.js";
 import type { BoardDrawContext } from "../../context.js";
 import { drawBesideGroups, drawCardGroup } from "../card-group.js";
-import { takeBesideSchemes } from "../beside-schemes.js";
+import { roomBesideSchemes, takeBesideSchemes } from "../beside-schemes.js";
 import { lightFocusedCaptive } from "../captive-tile.js";
 import { schemeHolders, schemeItem } from "../group-items.js";
-import { drawScenarioStrip } from "../scenario-strip.js";
+import { drawScenarioStrip, stripExtra } from "../scenario-strip.js";
 import { paintSchemeTile, paintWholeScheme } from "../scheme-tile.js";
 
 export function drawTileSchemes(
@@ -31,37 +32,25 @@ export function drawTileSchemes(
 function drawSchemeArea(
   ctx: BoardDrawContext,
   rect: Rect,
-  model: BoardModel,
+  table: BoardModel,
   { across }: { readonly across: boolean },
 ): void {
-  const strip = stripItems(model, {
-    evidence: ctx.tableMarks?.evidence ?? null,
-    referenceCards: ctx.referenceCards ?? [],
+  const input = (strip: StripItems | undefined) => ({ across, chips: strip ? foldedChips(strip) : 0, shares: true });
+  const { model, laid } = schemesWithStrip(table, stripExtra(ctx), (at, strip) => {
+    const { rest, strip: end } = roomBesideSchemes(ctx, rect, at, input(strip));
+    if (end) return { schemes: rest, strip: end, folded: true, beside: false };
+    const chips = foldedChips(strip);
+    if (across) return { ...stripAtEnd(rest, chips), folded: true, beside: false };
+    const all = { left: rest.x, right: rest.x + rest.width, bottom: rest.y + rest.height };
+    const inner = rest.x + rest.width / 2 <= ctx.scene.scale.gameSize.width / 2 ? "right" : "left";
+    return placeStrip(rest, all, strip.entries, new Set(strip.headings.keys()), chips, inner);
   });
-  const chips = strip.items.length > 0 ? foldedChips(strip) : 0;
-  const room = takeBesideSchemes(ctx, rect, model, { across, chips, shares: true });
+  const { rest, sideRow } = takeBesideSchemes(ctx, rect, model, input(laid?.strip));
   // Where tiles beside a row leave the main scheme too narrow, the side schemes make room by stacking.
-  const squeezed = across && room.rest.width < rect.width;
-  if (room.strip) {
-    drawTiles(ctx, room.rest, model, across, room.sideRow, squeezed);
-    return drawScenarioStrip(ctx, room.strip, strip, true);
-  }
-  if (room.sideRow) return drawTiles(ctx, room.rest, model, across, room.sideRow);
-  rect = room.rest;
-  if (squeezed && chips === 0) return drawTiles(ctx, rect, model, across, null, true);
-  if (across && chips > 0) {
-    const place = stripAtEnd(rect, chips);
-    drawTiles(ctx, place.schemes, model, across, null, squeezed);
-    return drawScenarioStrip(ctx, place.strip, strip, true);
-  }
-  if (strip.items.length === 0) return drawTiles(ctx, rect, model, across);
-  const all = { left: rect.x, right: rect.x + rect.width, bottom: rect.y + rect.height };
-  const inner = rect.x + rect.width / 2 <= ctx.scene.scale.gameSize.width / 2 ? "right" : "left";
-  const place = placeStrip(rect, all, strip.entries, new Set(strip.headings.keys()), foldedChips(strip), inner);
-  drawTiles(ctx, place.schemes, model, across);
-  drawScenarioStrip(ctx, place.strip, strip, place.folded);
+  const squeezed = across && rest.width < rect.width;
+  drawTiles(ctx, laid?.place.schemes ?? rest, model, across, sideRow, squeezed);
+  if (laid) drawScenarioStrip(ctx, laid.place.strip, laid.strip, laid.place.folded);
 }
-
 /**
  * The side schemes as a group (`../card-group.ts`) beside or under the main scheme: a stack once they do not all stand
  * side by side, fanned in the table's opened row while it is out.

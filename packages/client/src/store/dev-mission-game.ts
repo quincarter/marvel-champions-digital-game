@@ -10,8 +10,9 @@
  * the board's view models read abilities from there; the campaign step will register them properly.
  *
  * Three more jumps live here for the same wave: `horsemen` (Golden Horse on a Horseman) and `grounded` (Jubilee with
- * Grounded in play). The mission jump's query parameters: `mission`, `overseer`, `team=0`, and comma lists of card
- * codes: `deck` (added to the deck), `hand`, `atmission` and `top` (moved there from the deck).
+ * Grounded in play). The mission jump's query parameters: `mission`, `overseer`, `team=0`, `attempts` (how many have
+ * been made on the mission), and comma lists of card codes: `deck` (added to the deck), `hand`, `atmission` and `top`
+ * (moved there from the deck).
  *
  * The builder is loaded with `import.meta.glob`, which Vite serves from outside this package in dev and TypeScript
  * does not follow (a relative import of another package's source breaks this package's `rootDir`).
@@ -34,6 +35,8 @@ export interface MissionFixtureOptions {
   readonly atMission: readonly string[];
   /** Codes stacked on top of the deck, the first on top. */
   readonly top: readonly string[];
+  /** Attempt counters already on the mission. */
+  readonly attempts: number;
 }
 
 /** What this fixture uses of the cards package's `wave8/aoa/campaign/testing.ts`. */
@@ -79,6 +82,12 @@ export async function startDevMissionGame(options: MissionFixtureOptions): Promi
   if (options.atMission.length > 0) state = testing.atMission(state, harness.P1, ...options.atMission).state;
   if (options.hand.length > 0) state = harness.moveToHand(state, harness.P1, ...options.hand).state;
   if (options.top.length > 0) state = harness.putOnTopOfDeck(state, harness.P1, ...options.top).state;
+  if (options.attempts > 0) {
+    const mission = Object.values(state.instances).find((card) => (card.cardId as string) === options.mission);
+    if (!mission) throw new Error(`no mission ${options.mission} in this game`);
+    const counters = { ...mission.counters, attempt: options.attempts };
+    state = { ...state, instances: { ...state.instances, [mission.instanceId]: { ...mission, counters } } };
+  }
   Object.assign(POOL_DEPS.abilities, testing.CAMPAIGN_DEPS.abilities);
   const host = new DevStateHost(state, testing.CAMPAIGN_DEPS);
   useDevHost(host);

@@ -486,6 +486,24 @@ export function schemesInnerSide(
 const movedBy = (rect: Rect, dx: number): Rect => ({ ...rect, x: rect.x + dx });
 
 /**
+ * The main schemes and the side schemes' group (`schemesPlaces`) turned round in `area`: the main ones in its outer
+ * corner, in their own order, and the group on the other side of them.
+ */
+export function schemesTurned<Places extends { readonly mains: readonly Rect[]; readonly sides: Rect | null }>(
+  area: Rect,
+  places: Places,
+): Places {
+  const end = area.x + area.width;
+  const dx = end - Math.max(...places.mains.map((main) => main.x + main.width));
+  const { sides } = places;
+  return {
+    ...places,
+    mains: places.mains.map((main) => movedBy(main, dx)),
+    sides: sides && { ...sides, x: area.x + end - sides.x - sides.width },
+  };
+}
+
+/**
  * `laid`, whose first `mains` rows lead at the left, with those at the right end of `rect` and the rest against them.
  * The order inside each of the two stays.
  */

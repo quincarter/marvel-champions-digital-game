@@ -15,6 +15,22 @@ import type { BoardDrawContext } from "../context.js";
 import { drawCaptive } from "./captive-tile.js";
 import { drawWideTile } from "./wide-tile.js";
 
+/** The room `takeBesideSchemes` will give the schemes and what lies beside them, with nothing drawn. */
+export const roomBesideSchemes = (
+  ctx: BoardDrawContext,
+  rect: Rect,
+  model: BoardModel,
+  { across, shares, cardsAt, chips }: Omit<BesideSchemesInput, "mains" | "sides">,
+): BesideSchemesRoom =>
+  besideSchemesRoom(rect, besideItems(model, ctx.tableMarks?.byCard), {
+    across,
+    ...(shares ? { shares } : {}),
+    ...(cardsAt ? { cardsAt } : {}),
+    ...(chips ? { chips } : {}),
+    mains: 1 + model.extraMainSchemes.length,
+    sides: model.sideSchemes.length,
+  });
+
 export function takeBesideSchemes(
   ctx: BoardDrawContext,
   rect: Rect,
@@ -33,11 +49,7 @@ export function takeBesideSchemes(
     const usable = ctx.controller.abilityLine(environment.instanceId) !== null;
     return wideTileFramed(environment, usable && ctx.controller.selection.kind === "idle", marks, locations);
   });
-  const { slots, ...room } = besideSchemesRoom(rect, besideItems(model, ctx.tableMarks?.byCard), {
-    ...input,
-    mains: 1 + model.extraMainSchemes.length,
-    sides: model.sideSchemes.length,
-  });
+  const { slots, ...room } = roomBesideSchemes(ctx, rect, model, input);
   const placed = input.rowRight ? followRow(slots, input.rowRight(room.rest)) : slots;
   // The captives' slots come first (`besideItems`).
   captives.forEach((captive, index) => drawCaptive(ctx, placed[index]!, captive));

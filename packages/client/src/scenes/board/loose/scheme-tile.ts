@@ -46,7 +46,7 @@ import { drawDangerPlate } from "./danger-plate.js";
 import { comingThreat } from "../../../view/scheme-danger.js";
 import { schemePlates } from "../../../view/scheme-plates.js";
 import { attachedPlates, drawAttached, tapAttached } from "./tiles/attached.js";
-import { drawTileCounter, drawTileName, drawTilePlate, shadeUnderName } from "./tiles/tile-parts.js";
+import { drawPlateSlots, drawTileName, drawTilePlate, shadeUnderName } from "./tiles/tile-parts.js";
 
 /** A tile at least this wide and high has room for the lines a row's tile says in words. */
 const WORDS = { width: 150, height: 90 } as const;
@@ -359,6 +359,7 @@ export function paintWholeScheme(ctx: BoardDrawContext, rect: Rect, scheme: Sche
 export const saysMore = (ctx: BoardDrawContext, scheme: SchemePanel): boolean =>
   scheme.attachments.length > 0 ||
   scheme.crisisNote !== undefined ||
+  scheme.stateNote !== undefined ||
   scheme.tuckedCount > 0 ||
   scheme.counters.length > 0 ||
   (scheme.areaNotes ?? []).length > 0 ||
@@ -379,6 +380,7 @@ function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel)
       usable,
       locked: usable ? null : controller.formLockedAbilityLine(id),
       marks: ctx.tableMarks?.byCard.get(id) ?? [],
+      width: rect.width,
     }),
     ...attachedPlates(ctx, attached),
   ];
@@ -388,7 +390,7 @@ function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel)
     stats: [],
     bar: true,
     hero: false,
-    counters: scheme.counters.length,
+    counters: 0,
     attachments: scheme.attachments.length,
     plates,
     name,
@@ -404,10 +406,11 @@ function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel)
   if (plan.bar) drawThreatBarIn(ctx, plan.bar, scheme, dim, "outline", TILE_BAR_EDGE);
   plates.forEach((plate, index) => {
     const at = plan.plates[index];
-    if (at) drawTilePlate(scene, at, plan.shortened ? (plate.short ?? plate.words) : plate.words, plate.tone, dim);
+    if (!at) return;
+    if (plate.slots) drawPlateSlots(scene, at, plate.slots, dim);
+    else drawTilePlate(scene, at, plan.shortened ? (plate.short ?? plate.words) : plate.words, plate.tone, dim);
   });
   if (plan.morePlates) drawTilePlate(scene, plan.morePlates.rect, `+${plan.morePlates.count}`, "note", dim);
-  plan.counters.forEach((at, index) => drawTileCounter(scene, at, scheme.counters[index]!.count, dim));
   drawAttached(ctx, plan, attached, dim);
 
   ctx.makeTapTarget(rect, id, () => controller.onCharacterTap(id));

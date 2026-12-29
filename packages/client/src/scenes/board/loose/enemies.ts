@@ -9,13 +9,12 @@ import type { BoardModel, CharacterPanel, VillainPanel } from "../../../view/boa
 import { inactiveKeywordNote } from "../../../view/keyword-tags.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import { schemesMirrored } from "../../../view/loose-schemes.js";
-import { OTHER_CARD } from "../../../view/loose-enemies.js";
 import { splitMissionArea } from "../../../view/mission-area-layout.js";
 import { drawCharacter } from "../character-panel.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
 import type { BoardDrawContext } from "../context.js";
 import type { VillainSpot } from "../zone-drawers.js";
-import { drawCompactVillain, drawEnvironment, drawTileChip } from "../zones.js";
+import { drawDefeatedVillain, drawEnvironment, drawTileChip } from "../zones.js";
 import { slidesAs } from "../slide-tag.js";
 import { besideOwner, cardsPlace, lieOfRects } from "../../../view/card-group.js";
 import { minionRects } from "../../../view/minion-layout.js";
@@ -33,6 +32,8 @@ import { withoutSchemesOwn } from "./beside-schemes.js";
 import { attachmentItem, heldBy, minionItem } from "./group-items.js";
 import { drawCardMarks } from "./marks.js";
 import { shownName } from "../../../view/shown-name.js";
+import { villainLead } from "../../../view/tile-plates.js";
+import { drawPictureTile } from "./tiles/picture-tile.js";
 import { appSession } from "../../../session.js";
 
 /** The strip over the minions that says no villain is in play, on a table with no spot of his own. */
@@ -53,13 +54,11 @@ export function drawLooseEnemies(
   const others = model.villains
     .filter((one) => one.panel.instanceId !== model.villain?.instanceId)
     .sort((a, b) => (a.activationOrder ?? 0) - (b.activationOrder ?? 0));
-  const otherCards = others.some((other) => !other.defeated && pressesMore(ctx, other.panel));
   // A villain with a side of his own shows no cards on it: what is attached to him lies at the head of his row.
   const attached = villainAside ? (model.villain?.attachments ?? []) : [];
   const usual = ctx.tableScale > 1 ? roomIn(ctx.standardZones, ctx, model, villain !== null && !villainAside) : null;
   const row = {
     otherVillains: others.length,
-    otherCards,
     minions: model.minions.length,
     environments: model.environments.length,
     ...(ctx.minions ? { minionChoice: ctx.minions.choice } : {}),
@@ -110,7 +109,6 @@ export function drawLooseEnemies(
       villain: spot,
       hasVillain: active !== null,
       otherVillains: others.length,
-      otherCards,
       minions: model.minions.length,
       environments: model.environments.length,
       captionRoom: noVillain && own === null ? CAPTION_ROOM : 0,
@@ -281,10 +279,6 @@ function roomIn(
   return rect && { rect, villain: ownSpot ? villain : null };
 }
 
-/** Whether a villain has targets of its own to press: an attachment, or a usable ability. */
-const pressesMore = (ctx: BoardDrawContext, panel: CharacterPanel): boolean =>
-  panel.attachments.length > 0 || ctx.controller.abilityLine(panel.instanceId) !== null;
-
 /** The active villain: a bare card at the right of its spot. */
 function drawActiveVillain(ctx: BoardDrawContext, card: Rect, active: CharacterPanel, model: BoardModel): void {
   const dropped: string[] = [];
@@ -299,22 +293,10 @@ function drawActiveVillain(ctx: BoardDrawContext, card: Rect, active: CharacterP
   drawVillainTags(ctx, card, active, seat, dropped);
 }
 
-/**
- * Another villain: a small tile with its health and turn order. A tile answers for the villain alone, so one with an
- * attachment or a usable ability is drawn as a card where the slot holds one, which keeps a target for each.
- */
+/** Another villain: a tile of his picture, with each card attached to him to press; a defeated one is a line of words. */
 function drawOtherVillain(ctx: BoardDrawContext, slot: Rect, other: VillainPanel): void {
-  const { panel } = other;
-  const holdsCard = slot.width >= OTHER_CARD.width && slot.height >= OTHER_CARD.height;
-  if (other.defeated || !holdsCard || !pressesMore(ctx, panel)) {
-    drawCompactVillain(ctx, slot, other);
-    return;
-  }
-  const height = Math.min(slot.height, slot.width / CARD_ASPECT);
-  const card: Rect = { x: slot.x, y: slot.y, width: Math.floor(height * CARD_ASPECT), height: Math.floor(height) };
-  const dropped: string[] = [];
-  drawCharacter(ctx, card, panel, { shape: "card", onTagDropped: (tag) => dropped.push(tag) });
-  drawVillainTags(ctx, card, panel, other, dropped);
+  if (other.defeated) drawDefeatedVillain(ctx, slot, other.panel);
+  else drawPictureTile(ctx, slot, other.panel, { lead: villainLead(other) });
 }
 
 /**
