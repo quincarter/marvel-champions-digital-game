@@ -33,11 +33,12 @@ const UNDER = { share: 0.27, least: 46, most: 84, card: 260, narrow: 150, twoRow
 const COLUMN_KEEPS = { main: 64, side: 44, sides: 3 } as const;
 /**
  * A side scheme on a table of tiles: its tile side by side from `tile`, and in a numbered stack (`broadStack`) a front
- * card from `front` with each other one showing at least `strip`, its number on it. Narrower, nothing is read.
+ * card from `front` with each other one showing at least `strip`, its number on it, and its mark from `marked`.
+ * Narrower, nothing is read.
  */
-const SIDE_TILE = { tile: 72, front: 62, strip: 24 } as const;
-/** Beside a row of schemes, the main one keeps its name and threat from this width. */
-const MAIN_LEAST = 96;
+const SIDE_TILE = { tile: 72, front: 62, strip: 24, marked: 44 } as const;
+/** Beside a row of schemes, the main one keeps its name and threat from `least`, and its plates from `usual`. */
+const MAIN = { least: 96, usual: 120 } as const;
 
 /** The least width that reads for `count` side schemes: a lone one's tile, else the numbered stack's. */
 export const sideSchemesLeast = (count: number): number =>
@@ -51,9 +52,10 @@ const STRIP_STEP = 3;
 /** A lone row of side schemes grows no wider than this for its height. */
 const SIDE_WIDEST = 2.6;
 
-/** The numbered stack at its closest: a strip of `SIDE_TILE.strip` for each scheme but the front one. */
+/** The numbered stack in little room: the front card keeps its least and the strips share the rest, to a limit. */
 function closeStack(area: Rect, count: number, front: number): GroupLie {
-  const each = SIDE_TILE.strip;
+  const share = Math.floor((area.width - SIDE_TILE.front) / (count - 1));
+  const each = Math.max(SIDE_TILE.strip, Math.min(SIDE_TILE.marked, share));
   const wide = area.width - each * (count - 1);
   const at = Math.max(0, Math.min(count - 1, front));
   const cards = Array.from({ length: count }, (_unused, index): GroupCard => {
@@ -102,7 +104,8 @@ export function sideSchemeLie(area: Rect, shape: GroupShape): GroupLie {
 
 /**
  * The main schemes and the side schemes of a table of tiles. `squeezed` is a row that tiles beside it have narrowed:
- * where that leaves the main scheme too little, the side schemes stack, and still keep the width their stack reads at.
+ * where that leaves either too little, the side schemes stack, with the width they stand side by side in as far as the
+ * main scheme can spare it, and never under what their stack reads at.
  */
 export function tileSchemeRows(
   rect: Rect,
@@ -114,11 +117,11 @@ export function tileSchemeRows(
   const wide = schemeTiles(rect, mains, sides, across);
   if (!squeezed || sides === 0) return wide;
   const least = sideSchemesLeast(sides);
-  if (wide.mains.slots[0]!.width >= MAIN_LEAST && wide.sideArea.width >= least) return wide;
-  const stacked = schemeTiles(rect, mains, 1, across);
-  if (stacked.sideArea.width >= least && stacked.mains.slots[0]!.width >= MAIN_LEAST) return stacked;
-  const main = schemeTiles({ ...rect, width: rect.width - least - GAP }, mains, 0, across);
-  return { ...main, sideArea: { ...rect, x: rect.x + rect.width - least, width: least } };
+  const reads = wide.mains.slots[0]!.width >= MAIN.least && wide.sideArea.width >= least;
+  if (reads && (sides === 1 || wide.sideArea.width >= sideSchemesWide(sides))) return wide;
+  const side = Math.max(least, Math.min(sideSchemesWide(sides), rect.width - GAP - mains * MAIN.usual));
+  const main = schemeTiles({ ...rect, width: rect.width - side - GAP }, mains, 0, across);
+  return { ...main, sideArea: { ...rect, x: rect.x + rect.width - side, width: side } };
 }
 /** The chips at the end of the tiles' row under a narrow column: a chip's width, or less on a narrow zone. */
 const CHIPS = { least: 54, share: 0.28 } as const;
@@ -210,7 +213,14 @@ function inRow(area: Rect, count: number, goal: boolean, input: BesideSchemesInp
   const units = mains + sides + count * WIDE_TILE.share;
   const scheme = (room.width - GAP * (mains + sides + count - 1)) / units;
   // Never wider than leaves the schemes what they keep.
-  const open = (room.width - keeps) / count - GAP;
+  // Past its least, a tile takes only what the side schemes of a table of tiles do not need to stand side by side.
+  const spread = input.shares
+    ? Math.max(0, sideSchemesWide(input.sides) + mains * MAIN.least + (mains + 1) * GAP - keeps)
+    : 0;
+  const open = Math.min(
+    (room.width - keeps) / count - GAP,
+    Math.max(WIDE_TILE.least, (room.width - keeps - spread) / count - GAP),
+  );
   const width = Math.floor(Math.max(WIDE_TILE.least, Math.min(WIDE_TILE.widest, scheme * WIDE_TILE.share, open)));
   const left = room.width - count * (width + GAP);
   if (left < keeps) return null;
