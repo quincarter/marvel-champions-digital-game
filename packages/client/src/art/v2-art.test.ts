@@ -154,6 +154,21 @@ describe("Card art style", () => {
     }
   });
 
+  it("draws each side of a main scheme of waves 3 to 5 from its own V2 scan", () => {
+    setCardArtStyle("v2");
+    const sides = POOL_CARDS.filter((c) => c.type === "main_scheme").flatMap((scheme) =>
+      scheme.stages.map((_, stageIndex) =>
+        (["A", "B"] as const).map(
+          (side) =>
+            /cards-v2\/(\w+)\.png/.exec(artFor(scheme, { kind: "mainSchemeStage", stageIndex, side })?.url ?? "")?.[1],
+        ),
+      ),
+    );
+    // Mysterio's 1A and 1B, and The Hood's, whose A side's official scan is a JPG.
+    expect(sides).toContainEqual(["27087a", "27087b"]);
+    expect(sides).toContainEqual(["24004a", "24004b"]);
+  });
+
   it("keeps a promo the player picked over either style", () => {
     const promo = promoArtOf("01001a", 1);
     setShownPromos(new Map([["01001a", promo]]));

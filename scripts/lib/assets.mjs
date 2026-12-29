@@ -231,15 +231,15 @@ export function allMediaBundles(manifest, lang) {
  * What a pull request's native previews do about the media in incoming/ (`rels`, as for `mapIncoming`), which the app
  * can't download until it is packed (.github/workflows/pr-platform-builds.yml). `full`: some of it is media an English
  * player downloads, so the previews carry their media. `note`: what their comments say after the commit, "" for nothing.
- * A full preview carries the English official cards only, so new scans in another language or the version 2 style are in
- * neither kind.
+ * A full preview carries the English cards only, in both art styles, so new Spanish scans are in neither kind, and new
+ * version 2 ones only in a full preview.
  */
 export function previewMedia(manifest, rels) {
   const { files } = mapIncoming(manifest, rels);
   const downloaded = allMediaBundles(manifest, "en");
   const full = files.some(({ bundle }) => downloaded.includes(bundle));
   const translated = files.some(({ bundle }) => /^card-art-[a-z]{2}$/.test(bundle.group));
-  const v2 = files.some(({ bundle }) => /^card-art(-[a-z]{2})?-v2$/.test(bundle.group));
+  const v2 = files.some(({ bundle }) => bundle.group === "card-art-es-v2" || (!full && bundle.group === "card-art-v2"));
   const notes = [
     ...(full ? ["with its media inside (English cards only), as some of it isn't published for download yet"] : []),
     ...(translated

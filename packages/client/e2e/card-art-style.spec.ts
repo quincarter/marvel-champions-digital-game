@@ -3,7 +3,7 @@ import { settle, trackPageErrors } from "./helpers.js";
 import { openApp } from "./wave6-helpers-b.js";
 
 /**
- * Card art style (issue #1539): Settings ▸ Cards ▸ Card art style switches the cards of the Core Set and waves 1 and 2
+ * Card art style (issue #1539): Settings ▸ Cards ▸ Card art style switches the cards of the Core Set and waves 1 to 5
  * between the official scans and bluefireF5ran's version 2 style ones (`bundles/cards-v2/<code>.png`). Official is the
  * default.
  */

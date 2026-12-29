@@ -617,6 +617,10 @@ describe("incoming/", () => {
     const scan = previewMedia(v2, ["assets/card-art/bundles/cards-v2/01001a.png"]);
     assert.equal(scan.full, false);
     assert.match(scan.note, /^, without the new version 2 card scans/);
+    // A full preview carries the English ones.
+    const both = previewMedia(v2, ["assets/card-art/bundles/cards-v2/01001a.png", "music/title/new.mp3"]);
+    assert.equal(both.full, true);
+    assert.doesNotMatch(both.note, /version 2/);
   });
 
   it("puts everything the app downloads for a language in its all-media file, and nothing else", async () => {
