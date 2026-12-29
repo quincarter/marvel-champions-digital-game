@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rectsOverlap, type Rect } from "./layout.js";
-import { ownTiles, type OwnTilesInput } from "./own-tiles.js";
+import { countedFit, ownTiles, type OwnTilesInput } from "./own-tiles.js";
 
 type Kind = "ally" | "support" | "upgrade";
 const HOSTS: readonly Kind[] = ["support", "upgrade", "ally"];
@@ -134,5 +134,30 @@ describe("ownTiles", () => {
 
   it("has nothing to lay for a hero who brings none", () => {
     expect(ownTiles(input({ tiles: 0, folded: 0 }))).toBeNull();
+  });
+});
+
+describe("countedFit", () => {
+  const fits = (groups: OwnTilesInput<Kind>["groups"], area: Rect): boolean => {
+    const place = { allies: area, rest: area, apart: true, groups, tiles: 1, folded: 1 };
+    return countedFit(ownTiles(input(place)), { headings: [] }, 1);
+  };
+
+  it("gives a counted card its tile on a phone's table, and not where its name could not be read", () => {
+    expect(fits([held("ally", 2), held("support", 1)], COLUMN)).toBe(true);
+    expect(fits([], COLUMN)).toBe(true);
+    const crowd = [held("ally", 4), held("support", 5), held("upgrade", 6)];
+    expect(fits(crowd, { ...COLUMN, width: 90, height: 120 })).toBe(false);
+  });
+
+  it("folds no group into a heading for it, and asks nothing of the hero's own tiles before it", () => {
+    const tile = { x: 0, y: 0, width: 60, height: 60 };
+    const heading = { group: "support", rect: tile };
+    expect(countedFit({ tiles: [tile], headings: [heading] }, { headings: [] }, 1)).toBe(false);
+    expect(countedFit({ tiles: [tile], headings: [heading] }, { headings: [heading] }, 1)).toBe(true);
+    const narrow = { ...tile, width: 22 };
+    expect(countedFit({ tiles: [narrow, tile], headings: [] }, { headings: [] }, 1)).toBe(true);
+    expect(countedFit({ tiles: [tile, narrow], headings: [] }, { headings: [] }, 1)).toBe(false);
+    expect(countedFit(null, { headings: [] }, 1)).toBe(false);
   });
 });

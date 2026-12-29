@@ -5,6 +5,7 @@
  */
 
 import type Phaser from "phaser";
+import { countedOf } from "./loose/counted.js";
 import { urgentMarks } from "./loose/marks.js";
 import { identityFace, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { ensurePictureLoaded, type Picture } from "../../art/pictures.js";
@@ -104,12 +105,11 @@ import {
   statusEntries,
   urgentFirst,
   watchedFirst,
-  hasPicture,
   type LeadChip,
 } from "./character-panel.js";
 import { heroAsideOf } from "./loose/hero-aside.js";
 import type { HeroSideCards } from "../../view/hero-side-cards.js";
-import { countedCards, type CountedCard } from "../../view/counted-cards.js";
+import type { CountedCard } from "../../view/counted-cards.js";
 import { flashStruck, shakeStruck } from "./loose/struck-card.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
 import { drawCharacterCard } from "./character-card.js";
@@ -353,15 +353,7 @@ export function drawSide(
       low || !options.aside ? null : heroAsideOf(ctx, side, options.aside, room, { host: id, cards: counted });
     return { blocks, plan, aside };
   };
-  const counted =
-    low || kind !== "hero"
-      ? []
-      : countedCards(
-          panel.attachments,
-          ctx.tableMarks?.byCard,
-          (chip) =>
-            isOwed(ctx, chip) || (ctx.marks?.usableAbilities.has(chip.instanceId) ?? false) || !hasPicture(ctx, chip),
-        );
+  const counted = low || kind !== "hero" ? [] : countedOf(ctx, panel.attachments);
   const cardsToo = counted.length > 0 ? stackWith(counted) : null;
   const { blocks, plan, aside } = cardsToo?.aside ? cardsToo : stackWith([]);
 

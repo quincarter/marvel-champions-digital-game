@@ -3826,6 +3826,10 @@ export class BoardScene extends Phaser.Scene {
     if (encounter)
       part("encounter", () => draw.encounter(ctx, setAside?.encounter ?? encounter, model, setAside?.footer ?? null));
     const compactRow = layout.compactPlayerRow === true;
+    // A hero who is a tall side of the table keeps them over the name (`loose/hero-aside.ts`).
+    if (playArea && !compactRow && (!sides || layout.pictureTiles))
+      for (const { chip } of draw.countedInPlay?.(ctx, playArea, model) ?? [])
+        ctx.frame.laidAside.counted.add(chip.instanceId);
     if (me)
       part("me", () => {
         if (compactRow) {
@@ -3833,7 +3837,7 @@ export class BoardScene extends Phaser.Scene {
           drawDealtPile(ctx, me, "compact", model.perspectiveId, model.myDealt);
         } else if (sides) {
           const side = plan ? sideAbove(sides.hero, plan.rect) : sides.hero;
-          drawSide(ctx, side, withoutForms(model), {
+          drawSide(ctx, side, withoutForms(model, ctx.frame.laidAside.counted), {
             inPlay: new Set(model.myPlayArea.map((panel) => panel.instanceId)),
             kind: "hero",
             playerId: model.perspectiveId,

@@ -23,6 +23,7 @@ import {
 } from "@mc/engine";
 import { t } from "../i18n/translate.js";
 import { heldByOf } from "./board-model.js";
+import { counterGoalsOf } from "./counter-goal.js";
 import { evidenceInputOf } from "./evidence-model.js";
 import { COUNTDOWN_COUNTERS, REPLACING_PLACES, type CounterRule } from "./loose-kind-table.js";
 
@@ -112,7 +113,11 @@ export function looseMarks(state: GameState, deps: EngineDeps): LooseMarks {
       const short = counts ? { short: t("board.mark.left", { count: left }), left } : {};
       add(id, { kind: "campaign", words, ...short, tone: "info" });
     }
-    const counter = Object.entries(instance.counters).find(([name]) => name in COUNTDOWN_COUNTERS);
+    const counter = Object.entries(instance.counters).find(([name, count]) => {
+      const rule = COUNTDOWN_COUNTERS[name];
+      // Turned over, a card that filled up holds none and waits for none.
+      return rule && (count || rule.fillsAt === undefined || name in counterGoalsOf(state, id, deps));
+    });
     const countdown = counter
       ? countdownOf(COUNTDOWN_COUNTERS[counter[0]]!, counter[1] ?? 0)
       : // Uses on a card of the encounter's: it leaves when they run out, in red only where that loses the game.

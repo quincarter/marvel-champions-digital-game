@@ -155,6 +155,17 @@ describe("marks from real cards", () => {
     expect(marksOf(close.state, hero, "countdown")[0]!.tone).toBe("danger");
   });
 
+  test("a Gaze with no charm yet counts toward its five, and the Trance it turned into counts nothing", () => {
+    const hero = rhino.players[0]!.identity.instanceId;
+    const gaze = standIn(rhino, "55007a", { charm: 0 }, hero);
+    expect(marksOf(gaze.state, gaze.id, "countdown")).toHaveLength(1);
+    const { instances } = gaze.state;
+    const turned = { ...instances, [gaze.id]: { ...instances[gaze.id]!, flipped: true } };
+    const trance = { ...gaze.state, instances: turned } as GameState;
+    expect(marksOf(trance, gaze.id, "countdown")).toEqual([]);
+    expect(marksOf(trance, hero, "countdown")).toEqual([]);
+  });
+
   test.each([
     ["60080", "drain"],
     ["04064", "ammo"],

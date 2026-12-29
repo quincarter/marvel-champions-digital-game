@@ -5,7 +5,7 @@
 
 import { t, tPlural } from "../../../../i18n/translate.js";
 import { surface, typeRole } from "../../../../tokens.js";
-import type { BoardModel, CharacterPanel } from "../../../../view/board-model.js";
+import type { BoardModel } from "../../../../view/board-model.js";
 import {
   closedPlayLie,
   headingBeside,
@@ -15,10 +15,11 @@ import {
   sortPlace,
   type GearPlace,
 } from "../../../../view/card-group.js";
+import type { CountedCard } from "../../../../view/counted-cards.js";
 import { dealtPileParts } from "../../../../view/dealt-pile.js";
-import { withoutForms } from "../../../../view/hero-side-cards.js";
+import { onIdentity } from "../../../../view/hero-side-cards.js";
 import { foldedOwnCards, ownCards } from "../../../../view/own-cards.js";
-import { HEADING_WORDS, ownTiles } from "../../../../view/own-tiles.js";
+import { countedFit, HEADING_WORDS, ownTiles } from "../../../../view/own-tiles.js";
 import { CARD_ASPECT, type Rect } from "../../../../view/layout.js";
 import { payingCards } from "../../../../view/pay-on-table.js";
 import { playGroupFor } from "../../../../view/play-sheet-cards.js";
@@ -30,7 +31,9 @@ import { drawPlayAreaHint } from "../../play-area-hint.js";
 import { drawTeamUpRing } from "../../team-up-badge.js";
 import { drawPlayAreaSort } from "../../zones.js";
 import { readyCount } from "../../../../view/ready-count.js";
+import { drawCountedTiles } from "../campaign-cards.js";
 import { drawCardGroup, drawGroupHeading } from "../card-group.js";
+import { countedLaid, countedOnHero } from "../counted.js";
 import { playItem } from "../group-items.js";
 import { drawOwnCards } from "../own-cards.js";
 import { HEADING } from "../stacks.js";
@@ -43,9 +46,7 @@ export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: Board
   const { me } = model;
   const seat = model.perspectiveId;
   // What the player put on the identity lies with the cards in play.
-  const inRow = new Set(model.myPlayArea.map((panel) => panel.instanceId));
-  const own = withoutForms(model);
-  const panel: CharacterPanel = { ...own, attachments: own.attachments.filter((one) => !inRow.has(one.instanceId)) };
+  const panel = onIdentity(model, ctx.frame.laidAside.counted);
   const token: Rect = { x: rect.x + rect.width - TOKEN + 6, y: rect.y - 6, width: TOKEN, height: TOKEN };
   const dealt = model.myDealt.length > 0 ? (dealtPileParts(rect, "card")?.rect ?? null) : null;
   const rings = ctx.teamUpRings;
@@ -70,14 +71,9 @@ export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: Board
   ownArt(ctx.frame, ctx.scene, me.instanceId, over);
 }
 
-/**
- * The player's cards as groups under their headings, which fan them out: the allies first, then
- * upgrades and supports, each closed where it lies; the one that is out fans in the table's opened row. The hero's form
- * cards and second decks are tiles in their row, or small cards beside the hero on an upright tablet.
- */
-export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
+/** What lies where, with `counted` tiles for the hero's counted cards after the hero's own. */
+function planTilePlay(ctx: BoardDrawContext, rect: Rect, model: BoardModel, counted: number) {
   const { me, myPiles } = ctx.zones;
-  ctx.frame.playAreaHeader.right = rect.x + rect.width;
   const groups = new Map(
     PLAY_GROUPS.map((kind) => [kind, model.myPlayArea.filter((panel) => playGroupFor(panel) === kind)]),
   );
@@ -93,11 +89,34 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   const column = ctx.formFactor === "tabletPortrait";
   const beside = ownTiles({
     ...{ allies, rest, apart, groups: closed, ally: "ally", hosts: OWN_HOSTS, heading: HEADING, column },
-    ...{ tiles: own.length, folded: folded.length, opened: opened ? ctx.opened!.rect : null },
+    ...{ tiles: own.length + counted, folded: folded.length + counted, opened: opened ? ctx.opened!.rect : null },
   });
+  const cards = beside?.tiles.length === own.length + counted ? own : folded;
+  const lie = beside ?? smallPlayLie(allies, rest, closed, "ally", HEADING);
+  return { groups, opened, rest, beside, lie, cards, look: column && !apart ? ("card" as const) : ("tile" as const) };
+}
+
+/** All of them or none, where each finds a tile that can be read and no group folds for it. */
+export function countedInTilePlay(ctx: BoardDrawContext, rect: Rect, model: BoardModel): readonly CountedCard[] {
+  const counted = countedOnHero(ctx, model);
+  if (counted.length === 0) return counted;
+  const { beside } = planTilePlay(ctx, rect, model, counted.length);
+  return countedFit(beside, planTilePlay(ctx, rect, model, 0).lie, counted.length) ? counted : [];
+}
+
+/**
+ * The player's cards as groups under their headings, which fan them out: the allies first, then
+ * upgrades and supports, each closed where it lies; the one that is out fans in the table's opened row. The hero's form
+ * cards and second decks are tiles in their row, or small cards beside the hero on an upright tablet; the cards on the
+ * hero that only count toward something are tiles after them.
+ */
+export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
+  ctx.frame.playAreaHeader.right = rect.x + rect.width;
+  const counted = countedLaid(ctx, model);
+  const { groups, opened, rest, beside, lie, cards, look } = planTilePlay(ctx, rect, model, counted.length);
   if (beside) {
-    const cards = beside.tiles.length === own.length ? own : folded;
-    drawOwnCards(ctx, cards, beside.tiles, column && !apart ? "card" : "tile", model.perspectiveId);
+    drawOwnCards(ctx, cards, beside.tiles.slice(0, cards.length), look, model.perspectiveId);
+    drawCountedTiles(ctx, beside.tiles.slice(cards.length), counted, model.me.instanceId);
   }
   const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
   const draw = (place: GearPlace<PlayGroup>, heading?: Rect): void => {
@@ -129,7 +148,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   };
   if (opened) draw({ group: opened, rect: beside?.opened ?? ctx.opened!.rect });
   if (model.myPlayArea.length === 0) return drawEmpty(ctx, beside?.room ?? rest);
-  const { places, headings } = beside ?? smallPlayLie(allies, rest, closed, "ally", HEADING);
+  const { places, headings } = lie;
   const sort = model.myPlayArea.length > 1 ? (beside ? beside.sort : sortPlace(places)) : null;
   for (const place of places) draw(place, sort?.group === place.group ? sort.heading : undefined);
   // Held sideways, the row under your hero leaves no height for the groups under it: their headings stay.

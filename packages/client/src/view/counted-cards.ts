@@ -1,6 +1,7 @@
 /**
- * The cards attached to a hero that only count toward something (Enchantress's Hypnotic Gaze, "4 of 5"): where the hero
- * is a side of the table they lie there as small cards with their count, instead of lines of words.
+ * The cards attached to a hero that only count toward something (Enchantress's Hypnotic Gaze, "4 of 5"): they lie with
+ * their count as small cards on a hero who is a side of the table, else as tiles in the play area, instead of lines of
+ * words.
  */
 
 import type { InstanceId } from "@mc/engine";

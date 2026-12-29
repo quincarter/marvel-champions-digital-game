@@ -1,6 +1,7 @@
+import type { InstanceId } from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import type { BoardModel, CharacterPanel } from "./board-model.js";
-import { heroSideCards, withoutForms } from "./hero-side-cards.js";
+import { heroSideCards, onIdentity, withoutForms } from "./hero-side-cards.js";
 
 const panel = (instanceId: string, more: object = {}) =>
   ({ instanceId, cardType: "upgrade", hp: null, attachments: [], ...more }) as unknown as CharacterPanel;
@@ -34,4 +35,10 @@ it("a form card is not drawn again among what is attached to the hero", () => {
   const me = panel("vision", { attachments: [{ instanceId: "dense" }, { instanceId: "obligation" }] });
   const { attachments } = withoutForms({ ...table(), me });
   expect(attachments.map((one) => one.instanceId)).toEqual(["obligation"]);
+});
+
+it("what lies in the play area is not drawn again on the identity", () => {
+  const me = panel("vision", { attachments: ["dense", "worn", "gaze", "kiss"].map((instanceId) => ({ instanceId })) });
+  const { attachments } = onIdentity({ ...table(panel("worn")), me }, new Set(["gaze" as InstanceId]));
+  expect(attachments.map((one) => one.instanceId)).toEqual(["kiss"]);
 });

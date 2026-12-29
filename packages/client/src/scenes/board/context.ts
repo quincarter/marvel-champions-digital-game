@@ -99,8 +99,15 @@ export interface BoardFrame {
    * stack, whose place is never empty, nor one attached to another.
    */
   readonly inPlay: Map<InstanceId, readonly Phaser.GameObjects.GameObject[]>;
-  /** What lies on the hero's side, which the play area leaves out: that side is drawn first. `own` by `OwnCard.key`. */
-  readonly laidAside: { readonly own: Set<string>; readonly campaign: Set<InstanceId> };
+  /**
+   * What lies on the hero's side, which the play area leaves out: that side is drawn first. `own` by `OwnCard.key`.
+   * `counted` is the other way round: the cards on the hero that the play area shows (`ZoneDrawers.countedInPlay`).
+   */
+  readonly laidAside: {
+    readonly own: Set<string>;
+    readonly campaign: Set<InstanceId>;
+    readonly counted: Set<InstanceId>;
+  };
   /** Cards this draw lays out differently when focused: a focus step to or from one draws the table again. */
   readonly focusBound: Set<InstanceId>;
   /** Greyed basic powers this draw has a reason for: focus on one shows it, so a step to or from one draws again. */
@@ -259,7 +266,7 @@ export const emptyFrame = (): BoardFrame => ({
   stackedUnder: new Map(),
   paysInRow: new Set(),
   inPlay: new Map(),
-  laidAside: { own: new Set(), campaign: new Set() },
+  laidAside: { own: new Set(), campaign: new Set(), counted: new Set() },
   focusBound: new Set(),
   greyedWhy: new Set(),
   stripStops: new Map(),

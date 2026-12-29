@@ -14,6 +14,7 @@ import { onTap } from "../../../ui/tap.js";
 import { textStyle } from "../../../ui/theme.js";
 import { fitText, fitTight, fitWrapped, label } from "../../../ui/widgets.js";
 import type { BoardModel, CharacterPanel } from "../../../view/board-model.js";
+import type { CountedCard } from "../../../view/counted-cards.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import {
   LOOSE_PLAY_HEADER,
@@ -38,9 +39,10 @@ import { drawPlayAreaSort, measureLabel } from "../zones.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
 import { firstCard, layOverCampaignRow } from "../../../view/campaign-row.js";
 import { gearPlaces, PLAY_READ } from "../../../view/card-group.js";
-import { drawCampaignTiles } from "./campaign-cards.js";
+import { drawCampaignTiles, drawCountedTiles } from "./campaign-cards.js";
 import { CARET, drawCaret, drawCardGroup, drawPressPlate, mayFan, pressGroup } from "./card-group.js";
 import { readyCount, readyOfWords, readyWords } from "../../../view/ready-count.js";
+import { countedLaid, countedOnHero } from "./counted.js";
 import { playItem } from "./group-items.js";
 import { drawOwnCards } from "./own-cards.js";
 import { slidesAs } from "../slide-tag.js";
@@ -67,7 +69,8 @@ interface Stack {
   readonly ready: number;
 }
 
-export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: BoardModel): void {
+/** What lies where in the play area, with `counted` of the hero's counted cards in the campaign's row. */
+function planPlayArea(ctx: BoardDrawContext, rect: Rect, table: BoardModel, counted: number) {
   // Some may lie on the hero's side already (`hero-aside.ts`).
   const { laidAside } = ctx.frame;
   const own = ownCards(table).filter((card) => !laidAside.own.has(card.key));
@@ -93,7 +96,7 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
                 .get(kind)!
                 .map((panel) => ({ stack: copyStackKey(panel), attachments: panel.attachments.length })),
             }))
-          : firstCard(campaign.length),
+          : firstCard(campaign.length + counted),
       cardScale: ctx.tableScale,
       standard: standard ? { ...area, height: standard.height - rect.height + area.height } : undefined,
       fold:
@@ -103,12 +106,10 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
           kinds.flatMap((kind) => groups.get(kind)!),
         ),
     });
-  // A group whose cards have all left for the hero's side folds.
   const out = ctx.stacks.opened;
   const opened = isPlayGroup(out) && groups.get(out)!.length > 0;
-  if (isPlayGroup(out) && !opened) ctx.stacks.fold();
   const lay = (area: Rect) =>
-    layOverCampaignRow(area, { count: campaign.length, opened }, (at, which) =>
+    layOverCampaignRow(area, { count: campaign.length + counted, opened }, (at, which) =>
       which === "all" ? layoutIn(at, filled, true) : layoutIn(at, played, false),
     );
   const place: Rect = { x: rect.x + 4, y: rect.y + 2, width: rect.width - 8, height: rect.height - 4 };
@@ -120,13 +121,30 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
     scrollsOn: ctx.scrollsOn,
   });
   const { cards: small, rest: inner } = ownColumn(place, own.length, clear);
+  return { own, small, inner, model, groups, campaign, played, opened, ...lay(inner) };
+}
+
+/** All of them or none: the row takes them while the played cards still lie whole over it. */
+export function countedInLoosePlay(ctx: BoardDrawContext, rect: Rect, table: BoardModel): readonly CountedCard[] {
+  const counted = countedOnHero(ctx, table);
+  return counted.length > 0 && planPlayArea(ctx, rect, table, counted.length).row ? counted : [];
+}
+
+export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: BoardModel): void {
+  const counted = countedLaid(ctx, table);
+  const plan = planPlayArea(ctx, rect, table, counted.length);
+  const { own, small, inner, model, groups, campaign, played, opened, layout, row } = plan;
+  // A group whose cards have all left for the hero's side folds.
+  if (isPlayGroup(ctx.stacks.opened) && !opened) ctx.stacks.fold();
   drawOwnCards(ctx, own, small, "card", model.perspectiveId);
-  const { layout, row } = lay(inner);
   // The cards lie as groups that fan out once one of them is out, or once they cannot all lie whole.
   const grouped = opened || layout.mode === "crowded";
   drawHeaderLine(ctx, { ...rect, x: inner.x - 4, width: inner.width + 8 }, inner, model, grouped ? null : layout.end);
   const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
-  if (row) drawCampaignTiles(ctx, row.tiles, campaign);
+  if (row) {
+    drawCampaignTiles(ctx, row.tiles, campaign);
+    drawCountedTiles(ctx, row.tiles.slice(campaign.length), counted, model.me.instanceId);
+  }
   if (row ? played.length === 0 : model.myPlayArea.length === 0) {
     ctx.playAreaShuffle.reset();
     drawPlayAreaHint(ctx, row?.rest ?? inner, surface.paper.hex);
