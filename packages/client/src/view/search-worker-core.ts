@@ -7,8 +7,8 @@
  * must not queue behind it. So that a slow build can never win over a newer one, each \`docs-spec\` is given a generation
  * and the pool as it is at that moment; a build installs its documents only if it is still the newest, and a query waits
  * for the newest build to settle (a build that was overtaken makes it wait for the one that overtook it). A pool request
- * whose filter reads the Spanish tables leaves the line while they load and joins it again after, so nothing waits for a
- * download it does not need.
+ * whose filter reads the search tables (`view/search-tables.ts`) leaves the line while they load and
+ * joins it again after, so nothing waits for a download it does not need.
  */
 import type { AnyCard } from "@mc/content";
 import { DeckSearchHost, type DeckSearchRequest, type DeckWorkerResponse, type SearchDocument } from "./deck-search.js";
@@ -19,7 +19,7 @@ import type { DocumentSpec, PoolArgs, PoolMessage, PoolOpName, PoolSpec } from "
 export interface PoolSide {
   readonly pool: PoolHost;
   setSpec(spec: PoolSpec): void;
-  /** The load of the tables a request with these args still needs (the Spanish ones), or null when it needs none. */
+  /** The load of the tables a request with these args still needs (`view/search-tables.ts`), or null when it needs none. */
   tablesFor?(args: PoolArgs<PoolOpName>): Promise<unknown> | null;
   /** The documents for `cards` in the spec's language (its tables are loaded first). */
   buildDocuments(spec: DocumentSpec, cards: readonly AnyCard[]): Promise<BuiltDocuments>;

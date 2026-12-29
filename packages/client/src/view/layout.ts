@@ -254,11 +254,23 @@ export interface BoardLayout {
    * `me` and `enemies`.
    */
   readonly sides?: TableSides;
+  /** What a question beside the asking card must not lie over: the villain's health and numbers on its side. */
+  readonly questionKeepClear?: Rect;
+  /**
+   * Where a table of loose cards asks a question beside the asking card: its prompt box, or a phone's foot. An open log
+   * or mission card, which takes the rest of a small table, leaves it.
+   */
+  readonly askedCorner?: { readonly corner: PromptRect; readonly foot: boolean };
   /**
    * Where a remark is said over the two faces, clear of their numbers, where the title bar has no room for one. Absent:
    * across the title bar.
    */
   readonly talk?: Rect;
+  /**
+   * The Card size the table's own cards are laid for, where the layout did not make room for the one set: only the hand's
+   * grow there.
+   */
+  readonly tableScale?: number;
   /** The other heroes are tiles as wide as `team`, one under another, rather than tags standing side by side. */
   readonly teamStacked?: boolean;
   /** The schemes stand in a row across `threat` rather than in a column down it. */

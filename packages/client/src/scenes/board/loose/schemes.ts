@@ -49,10 +49,12 @@ import { hostOfGroup } from "../../../view/stack-state.js";
 import { drawBesideGroups, drawCardGroup } from "./card-group.js";
 import { paintScheme, SCHEME_READ, schemeHolders, schemeItem } from "./group-items.js";
 import { drawDangerPlate } from "./danger-plate.js";
-import { takeGoalTiles } from "./goal-tile.js";
+import { roomBesideSchemes, takeBesideSchemes } from "./beside-schemes.js";
+import { lightFocusedCaptive } from "./captive-tile.js";
 import { drawCardMarks } from "./marks.js";
-import { drawScenarioStrip, foldedChips, stripExtra } from "./scenario-strip.js";
-import { INK_EDGE, captiveWords, drawCaptive, drawThreatBar, paintSchemeTile } from "./scheme-tile.js";
+import { drawScenarioStrip, stripExtra } from "./scenario-strip.js";
+import { foldedChips, type StripItems } from "../../../view/loose-strip-items.js";
+import { INK_EDGE, drawThreatBar, paintSchemeTile } from "./scheme-tile.js";
 import { shownName } from "../../../view/shown-name.js";
 import { appSession } from "../../../session.js";
 
@@ -68,15 +70,6 @@ interface SchemeLine {
 
 /** A tap on the scheme: the usual one, or the stack's front card's fan and swipe. */
 type SchemeTap = { readonly onTap: () => void; readonly drag?: RowDrag };
-
-/** A captive ally under the scheme that holds it. */
-function captiveLine(ctx: BoardDrawContext, scheme: SchemePanel, id: InstanceId): SchemeLine {
-  const { text, tag } = captiveWords(ctx, id);
-  return {
-    height: (width) => Math.max(24, footStripLayout(text, width, tag.length * 7.2 + 8).height),
-    draw: (rect) => drawCaptive(ctx, rect, scheme, id),
-  };
-}
 
 /** What `scheme` says beside its card, in the order a scheme row says it. */
 function schemeLines(ctx: BoardDrawContext, scheme: SchemePanel, dim: number, tap?: SchemeTap): SchemeLine[] {
@@ -153,7 +146,6 @@ function schemeLines(ctx: BoardDrawContext, scheme: SchemePanel, dim: number, ta
   if (ability) {
     lines.push(strip(ability, usable ? "ability" : "note"));
   }
-  for (const captive of ctx.tableMarks?.captives.get(id) ?? []) lines.push(captiveLine(ctx, scheme, captive));
   return lines;
 }
 
@@ -241,22 +233,6 @@ function paintLooseScheme(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: S
   for (const register of targets) register();
 }
 
-/**
- * As a new pick opens that no scheme can take but a captive can, the stack brings his scheme to the front, so he is
- * answered where he lies. Left alone after, so the player can still turn the stack.
- */
-function bringCaptorForward(ctx: BoardDrawContext, all: readonly SchemePanel[]): void {
-  const { selection } = ctx.controller;
-  if (selection.kind !== "targeting") return;
-  const { targets } = selection.action;
-  if (ctx.schemeScroll.stackTargets === targets.map(String).join(",")) return;
-  if (all.some((scheme) => targets.includes(scheme.instanceId))) return;
-  const captor = all.find((scheme) =>
-    (ctx.tableMarks?.captives.get(scheme.instanceId) ?? []).some((id) => targets.includes(id)),
-  );
-  if (captor) ctx.schemeScroll.stackFront = captor.instanceId;
-}
-
 /** Stack schemes: the fanned stack of the usual table, its front card a loose one. */
 function drawLooseStack(ctx: BoardDrawContext, rect: Rect, all: readonly SchemePanel[]): boolean {
   // Built once: each build asks the controller what is legal, and the layout measures at many widths.
@@ -264,7 +240,6 @@ function drawLooseStack(ctx: BoardDrawContext, rect: Rect, all: readonly SchemeP
   const lines = (width: number): number => Math.max(...built.map((each) => linesHeight(each, width, "card")));
   const stack = looseStackLayout(rect, all.length, lines, ctx.standardZones.threat?.height);
   if (!stack) return false;
-  bringCaptorForward(ctx, all);
   // The header's words are ink, so they get paper of their own on the table's ground.
   const { header } = stack;
   const plate = ctx.scene.add.graphics();
@@ -294,7 +269,7 @@ function drawLooseStack(ctx: BoardDrawContext, rect: Rect, all: readonly SchemeP
 
 /** The schemes in one row of tiles, scrolling sideways past what fits, as the usual table's row does. */
 function drawLooseSchemeRow(ctx: BoardDrawContext, rect: Rect, all: readonly SchemePanel[], mains: number): void {
-  const { slots } = looseSchemeTiles(rect, { mains, sides: all.length - mains, scale: ctx.cardScale });
+  const { slots } = looseSchemeTiles(rect, { mains, sides: all.length - mains, scale: ctx.tableScale });
   drawStripAcross(ctx, rect, all, slots, (rowCtx, at, index) => paintSchemeTile(rowCtx, at, all[index]!, INK_EDGE), {
     x: rect.x - 4,
     y: rect.y - 4,
@@ -334,7 +309,7 @@ const TILE_READ = 96;
 
 function tilesRead(ctx: BoardDrawContext, rect: Rect, model: BoardModel): boolean {
   const mains = 1 + model.extraMainSchemes.length;
-  const row = looseSchemeTiles(rect, { mains, sides: model.sideSchemes.length, scale: ctx.cardScale });
+  const row = looseSchemeTiles(rect, { mains, sides: model.sideSchemes.length, scale: ctx.tableScale });
   return !row.scrolls && row.slots.at(-1)!.width >= TILE_READ;
 }
 
@@ -349,7 +324,7 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
   const mains = [model.mainScheme, ...model.extraMainSchemes];
   const sides = model.sideSchemes;
   const sidesOpen = ctx.stacks.opened === "schemes";
-  ctx.stacks.holderAnswers("schemes", schemeHolders(ctx, sides));
+  ctx.stacks.holderAnswers("schemes", schemeHolders(sides));
   const usual = schemesPlaces(rect, {
     mains: mains.length,
     sides: sides.length,
@@ -386,7 +361,7 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
   // A question about one of these fans the schemes out, as one about a scheme does.
   ctx.stacks.lies(
     "schemes",
-    schemeHolders(ctx, sides).flatMap((each) => each.holds),
+    schemeHolders(sides).flatMap((each) => each.holds),
     true,
   );
 }
@@ -395,29 +370,55 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
 function schemesExtent(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): SchemesExtent {
   const all = [model.mainScheme, ...model.extraMainSchemes, ...model.sideSchemes];
   const mains = 1 + model.extraMainSchemes.length;
-  if (across) return extentOf(looseSchemeTiles(rect, { mains, sides: all.length - mains, scale: ctx.cardScale }).slots);
+  if (across)
+    return extentOf(looseSchemeTiles(rect, { mains, sides: all.length - mains, scale: ctx.tableScale }).slots);
   if (ctx.schemeStack && all.length > 1) return extentOf([rect]);
   return looseSchemesExtent(rect, listInput(ctx, rect, model));
 }
 
 export function drawLooseSchemes(
   ctx: BoardDrawContext,
-  whole: Rect,
-  table: BoardModel,
+  rect: Rect,
+  model: BoardModel,
   options: { readonly across?: boolean } = {},
 ): void {
+  drawSchemeArea(ctx, rect, model, options);
+  lightFocusedCaptive(ctx, model);
+}
+
+function drawSchemeArea(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  table: BoardModel,
+  options: { readonly across?: boolean },
+): void {
   const across = options.across === true;
-  const rect = takeGoalTiles(ctx, whole, table, across);
-  const inner = schemesInnerSide(ctx.standardZones, rect, ctx.scene.scale.gameSize.width);
+  const input = (model: BoardModel, strip: StripItems | undefined) => {
+    const mains = 1 + model.extraMainSchemes.length;
+    const sides = model.sideSchemes.length;
+    return {
+      across,
+      chips: strip ? foldedChips(strip) : 0,
+      ...(across
+        ? {
+            rowRight: (rest: Rect): number =>
+              extentOf(looseSchemeTiles(rest, { mains, sides, scale: ctx.tableScale }).slots).right,
+          }
+        : { cardsAt: schemesMirrored(ctx.standardZones) ? ("end" as const) : ("start" as const) }),
+    };
+  };
   const { model, laid } = schemesWithStrip(table, stripExtra(ctx), (at, strip) => {
-    const used = groupsSchemes(ctx, rect, at, across) ? extentOf([rect]) : schemesExtent(ctx, rect, at, across);
-    return placeStrip(rect, used, strip.entries, new Set(strip.headings.keys()), foldedChips(strip), inner);
+    const { rest, strip: chips } = roomBesideSchemes(ctx, rect, at, input(at, strip));
+    if (chips) return { schemes: rest, strip: chips, folded: true, beside: false };
+    const used = groupsSchemes(ctx, rest, at, across) ? extentOf([rest]) : schemesExtent(ctx, rest, at, across);
+    const inner = schemesInnerSide(ctx.standardZones, rest, ctx.scene.scale.gameSize.width);
+    return placeStrip(rest, used, strip.entries, new Set(strip.headings.keys()), foldedChips(strip), inner);
   });
-  if (!laid) return drawSchemesIn(ctx, rect, model, options);
+  const { rest } = takeBesideSchemes(ctx, rect, model, input(model, laid?.strip));
+  if (!laid) return drawSchemesIn(ctx, rest, model, options);
   drawSchemesIn(ctx, laid.place.schemes, model, { ...options, besideStrip: laid.place.beside });
   drawScenarioStrip(ctx, laid.place.strip, laid.strip, laid.place.folded);
 }
-
 function drawSchemesIn(
   ctx: BoardDrawContext,
   rect: Rect,

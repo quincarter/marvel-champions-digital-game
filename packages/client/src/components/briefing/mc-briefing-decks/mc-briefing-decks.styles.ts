@@ -10,6 +10,7 @@ export const McBriefingDecksStyles = css`
   }
   .list {
     border: 2px solid var(--mc-line-ink);
+    background: var(--mc-fill-card);
   }
   .list mc-briefing-deck-row + mc-briefing-deck-row {
     border-top: 1px solid color-mix(in srgb, var(--mc-line-ink) 20%, transparent);

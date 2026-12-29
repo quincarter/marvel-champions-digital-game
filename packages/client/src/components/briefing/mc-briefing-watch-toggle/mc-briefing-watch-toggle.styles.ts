@@ -28,7 +28,7 @@ export const McBriefingWatchToggleStyles = css`
     text-transform: uppercase;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: var(--toggle-wrap, nowrap);
   }
   :host([onink]) {
     color: var(--mc-text-paper);

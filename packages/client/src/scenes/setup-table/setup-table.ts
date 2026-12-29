@@ -68,7 +68,8 @@ import {
   villainsAsTold,
   type SetupCaption,
 } from "../../view/setup-captions.js";
-import { isPhoneSetup, mulliganPlaces, setupPanelParts, setupPanelRect } from "../../view/setup-table-places.js";
+import { isPhoneSetup, setupStepPanelParts } from "../../view/setup-table-places.js";
+import { openingHandPlaces, type OpeningHandPlaces } from "../../view/opening-hand-places.js";
 import { CHECKLIST_HEIGHT } from "../../view/setup-walkthrough-layout.js";
 import type { SetupSeatStatus, SetupWalkthroughView } from "../../view/setup-walkthrough.js";
 import { tableLayoutFor } from "../../view/table-view-model.js";
@@ -80,6 +81,7 @@ import { drawBacks, drawChecklist, drawRevealedCard, drawSetupLog } from "../set
 import { drawTable, tableModel, tableTools, type DrawnTable, type SetupPart, type TableTools } from "./draw-table.js";
 import { makeGhost } from "./ghosts.js";
 import { drawHeldPanel } from "./held-card.js";
+import { drawHandHeading, drawMulliganBox, measureBoxText, type BoxLink } from "./mulligan-box.js";
 
 /** What the setup screen keeps to itself and lends the table: its decisions, its buttons and its focus. */
 export interface SetupTableHost {
@@ -91,12 +93,13 @@ export interface SetupTableHost {
   log(): LogState;
   /** Another seat's decision: the line saying who is waited for. */
   waitingLine(): string | null;
-  /** The last answer was turned down, and the buttons say why. */
-  refused(): boolean;
+  /** Why the last answer was turned down, said where the box asks; null when none was. */
+  refusal(): string | null;
   /** The mulligan this device may answer, if one is open. */
   mulligan(): { readonly choiceId: string; readonly playerId: PlayerId } | null;
   drawMulliganCard(slot: Rect, card: HandCardView): void;
-  drawCommit(rect: Rect, decider: SetupSeatStatus): void;
+  /** The mulligan's two answers, in their places. */
+  drawCommit(keep: Rect, swap: Rect, decider: SetupSeatStatus): void;
   drawSeatColumn(rect: Rect, seat: SetupSeatStatus): void;
   inspect(id: InstanceId): void;
   openPause(): void;
@@ -536,13 +539,15 @@ export class SetupTable {
     const row = motion?.kind === "swap" ? model.hand : later ? [] : (decider?.hand ?? []);
     const hidden = motion?.kind === "swap" ? model.handHidden : !later && (decider?.handHidden ?? false);
     const count = hidden ? (view.seats.find((s) => s.playerId === seat)?.handSize ?? 0) : row.length;
-    const places = mulliganPlaces({
+    const places = openingHandPlaces({
       viewport: { x: 0, y: 0, width: scene.scale.gameSize.width, height: scene.scale.gameSize.height },
-      hero: drawn.frame.hitRects.get(model.me.instanceId) ?? null,
-      piles: drawn.layout.zones.myPiles,
+      layout: drawn.layout,
       count,
       others: others.length,
       cardScale: cardSizeFactor(appSession().settings.cardSize),
+      guide: this.#host.guide() !== null,
+      text: measureBoxText(scene, this.#host.refusal()),
+      refused: this.#host.refusal() !== null,
     });
 
     const cardObjects = new Map<string, Based[]>();
@@ -571,7 +576,7 @@ export class SetupTable {
     if (!hidden && row.length > 0) {
       this.#held = { choiceId: "", playerId: seat, cards: row, rects };
     }
-    const links = this.#drawPanel(view, asking ? decider : null, others);
+    const links = asking ? this.#drawBox(view, decider, others, places) : this.#drawPanel(view, others, places.panel);
     if (asking) route.push(...baseRoute.filter((key) => key !== "menu" && key !== "guide"));
     route.push(...links, "menu");
 
@@ -600,17 +605,55 @@ export class SetupTable {
     return [];
   }
 
-  /** The panel under the hand: the step being done, or the mulligan's own words and buttons. */
-  #drawPanel(
+  /** The mulligan's yellow box under the hand, and on a phone the heading over it. */
+  #drawBox(
     view: SetupWalkthroughView,
-    decider: SetupSeatStatus | null,
+    decider: SetupSeatStatus,
     others: readonly SetupSeatStatus[],
+    places: OpeningHandPlaces,
   ): string[] {
     const { scene } = this.#host;
     const { width, height } = scene.scale.gameSize;
     const viewport: Rect = { x: 0, y: 0, width, height };
+    const guide = this.#host.guide();
+    const { parts } = places;
+    const name = view.seats.length > 1 ? decider.name : null;
+    const narrow = isPhoneSetup(viewport) && width < height;
+    const seats: BoxLink[] = others.map((seat) => ({
+      key: `seat:${seat.playerId}`,
+      // A phone held upright has no room for both on one line.
+      label: narrow ? `${seat.name}\n${seat.statusLabel}` : `${seat.name} · ${seat.statusLabel}`,
+      press: () => this.toggleDetails(),
+    }));
+    const links: string[] = [];
+    this.#say = null;
+    drawMulliganBox({
+      scene,
+      box: places.box,
+      parts,
+      phone: isPhoneSetup(viewport),
+      name,
+      refused: this.#host.refusal(),
+      seats,
+      guide: guide ? { key: "guide", label: t("setupScreen.guide"), press: guide } : null,
+      log: { key: "log", label: t("setupScreen.logButton"), press: () => this.toggleDetails() },
+      button: (made) => this.#host.buttons.push(made),
+      placed: (key, rect) => {
+        this.#host.focusRects.set(key, rect);
+        links.push(key);
+      },
+    });
+    if (places.heading) drawHandHeading(scene, places.heading, name, this.#host.refusal(), parts.note === null);
+    this.#host.drawCommit(parts.keep, parts.swap, decider);
+    return links;
+  }
+
+  /** The panel along the foot while the table is on the move or waits for someone else: the step being done. */
+  #drawPanel(view: SetupWalkthroughView, others: readonly SetupSeatStatus[], rect: Rect): string[] {
+    const { scene } = this.#host;
+    const { width, height } = scene.scale.gameSize;
+    const viewport: Rect = { x: 0, y: 0, width, height };
     const phone = isPhoneSetup(viewport);
-    const rect = setupPanelRect(viewport, others.length, decider !== null);
     const links: { key: string; label: string; press: () => void }[] = [];
     // On a phone's strip Skip stands alone while something moves: any press ends the motion then.
     if (!phone || !this.#motion) {
@@ -621,7 +664,7 @@ export class SetupTable {
     if (this.#motion) links.push({ key: "skip", label: t("setupScreen.skip"), press: () => this.finish() });
     // Under the panel's own buttons.
     drawHeldPanel(scene, rect);
-    const parts = setupPanelParts(rect, viewport, others.length, links.length, decider !== null);
+    const parts = setupStepPanelParts(rect, viewport, others.length, links.length);
 
     // One pip a part of the opening, the mulligan the last; the engine's own checklist is in the setup log.
     const steps = view.checklist;
@@ -669,42 +712,32 @@ export class SetupTable {
     });
 
     const current = steps.find((step) => step.state === "current") ?? steps.at(-1);
-    const refused = decider !== null && this.#host.refused();
-    // A turned-down answer's reason stands where these words do; beside the buttons, it stands where the title does.
-    const beside = decider !== null && parts.words.y >= parts.commit.y;
-    let title: Phaser.GameObjects.Text | null = null;
-    const fitTitle = (text: Phaser.GameObjects.Text): void => {
-      if (phone && decider) fitWrapped(text, parts.title.width, 2, PHONE_TITLE);
-      else fitText(text, parts.title.width, phone ? PHONE_TITLE : typeRole.barTitle.size);
-    };
-    if (!refused || !beside) {
-      title = scene.add.text(
-        parts.title.x,
-        parts.title.y,
-        decider ? t("setupScreen.handHeader", { name: decider.name }) : t("setupScreen.title"),
-        textStyle(typeRole.barTitle, surface.paper.hex),
-      );
-      fitTitle(title);
-    }
-    const note = refused && !beside ? "" : decider ? t("setup.mulliganNote") : null;
+    const fitTitle = (text: Phaser.GameObjects.Text): void =>
+      fitText(text, parts.title.width, phone ? PHONE_TITLE : typeRole.barTitle.size);
+    const title = scene.add.text(
+      parts.title.x,
+      parts.title.y,
+      t("setupScreen.title"),
+      textStyle(typeRole.barTitle, surface.paper.hex),
+    );
+    fitTitle(title);
     const waiting = this.#host.waitingLine();
-    const under = waiting ?? note ?? current?.label ?? view.stepLabel;
+    const under = waiting ?? current?.label ?? view.stepLabel;
     const words = scene.add.text(parts.words.x, parts.words.y, under, textStyle(typeRole.body, surface.paper.hex));
     const fitWords = (): void => {
-      if (phone) fitWrapped(words, parts.words.width, parts.wordLines, decider ? typeRole.body.size : PHONE_WORDS);
+      if (phone) fitWrapped(words, parts.words.width, parts.wordLines, PHONE_WORDS);
       else words.setWordWrapWidth(parts.words.width).setMaxLines(parts.wordLines);
     };
     fitWords();
     this.#say = (caption) => {
       if (!words.active) return;
       light(caption.step);
-      if (title) fitTitle(title.setText(caption.title));
+      fitTitle(title.setText(caption.title));
       // Who the table waits for matters more than what is happening on it.
       if (waiting !== null) return;
       words.setText(caption.words);
       fitWords();
     };
-    if (decider) this.#host.drawCommit(parts.commit, decider);
     return [...seats, ...links.map((link) => link.key).filter((key) => key !== "skip")];
   }
 

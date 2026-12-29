@@ -492,7 +492,15 @@ export class VillainMotion {
     const spot = frame.characterCards.get(act.target);
     // A defeated card goes on as a card: the flash takes that shape, not the box of the tile it lay in.
     const fallen = running.plan.acts.some((each) => each.kind === "defeat" && each.card === act.target);
-    const over = spot ? (spot.edge ?? spot.rest) : fallen ? cardSized(rect, rect.height) : rect;
+    // A card that is not drawn takes no flash: its side's card-shaped middle does.
+    const over =
+      spot?.mode === "unseen"
+        ? (frame.hoverSizeRects.get(act.target) ?? rect)
+        : spot
+          ? (spot.edge ?? spot.rest)
+          : fallen
+            ? cardSized(rect, rect.height)
+            : rect;
     const flash = this.#add(struckFlash(this.#scene, over).setDepth(DEPTH + 1));
     // A character with a whole side of the table stays where it is. Any other shakes as it is drawn, leaning and
     // dim if it is exhausted: each object once, by the outermost box that holds it.
@@ -678,7 +686,7 @@ export class VillainMotion {
         )
       : null;
     const card = flight ? null : this.#card(source, from);
-    const tucked = spot?.mode === "tucked";
+    const tucked = spot !== undefined && spot.mode !== "shown";
     const go = startedAt + act.hit - LUNGE_STRIKE_MS;
     const dx = goal.x - rest.x;
     const dy = goal.y - rest.y;

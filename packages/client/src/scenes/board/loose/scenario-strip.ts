@@ -19,7 +19,7 @@ import { setAsideLines } from "../../../view/encounter-pile-layout.js";
 import type { Rect } from "../../../view/layout.js";
 import { foldLayout, stripLayout } from "../../../view/scenario-strip.js";
 import { schemeCounterWords } from "../../../view/scheme-token-strips.js";
-import type { StripItem, StripItems, stripItems } from "../../../view/loose-strip-items.js";
+import { foldedChips, type StripItem, type StripItems, type stripItems } from "../../../view/loose-strip-items.js";
 import { bindPile } from "../bind-pile.js";
 import { drawCharacter, drawFootStrip } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
@@ -224,11 +224,6 @@ export const stripExtra = (ctx: BoardDrawContext): Parameters<typeof stripItems>
   evidence: ctx.tableMarks?.evidence ?? null,
   referenceCards: ctx.referenceCards ?? [],
 });
-
-/** What a folded strip has one chip for: each pile, set-aside and evidence, and each separate area whole. */
-export function foldedChips(strip: StripItems): number {
-  return strip.items.filter((_item, index) => strip.entries[index]!.group === 0).length + strip.areas.size;
-}
 
 /** No room for pictures: a row of small labelled chips, each opening what its pile or group would. */
 function drawFolded(ctx: BoardDrawContext, rect: Rect, strip: StripItems): void {

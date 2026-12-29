@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import type { InspectContext } from "./context.js";
 import { PLAYABLE_CARDS, type AnyCard } from "@mc/content";
 import { cardInspectModel } from "../../view/inspect-model.js";
-import { linkedRowsOf, namedRowsOf, panelSections, sheetHeader, sheetSections } from "./sections-model.js";
+import { linkedRowsOf, namedRowsOf, panelSections, sheetSections } from "./sections-model.js";
 
 const ctxWith = (linked: InspectContext["linked"]): InspectContext => ({ linked }) as InspectContext;
 
@@ -43,7 +43,7 @@ describe("Cards named here (#1679)", () => {
       chips: [{ text: "Safehouse", action: { type: "cardId", id: "40197" } }],
     };
     expect(panelSections(ctx({})).chipRows).toContainEqual(row);
-    expect(sheetHeader(ctx({})).chipRows).toContainEqual(row);
+    expect(sheetSections(ctx({})).chipRows).toContainEqual(row);
   });
 
   test("leaves out a card the linked rows already open", () => {

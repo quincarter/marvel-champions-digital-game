@@ -497,3 +497,18 @@ export function placeStory(input: PlaceInput): { readonly rect: Rect; readonly c
 
 /** How far a comic box's shadow reaches past its own rect. */
 export const NARRATION_SHADOW = 5;
+
+/**
+ * The free band at the head of a side picture: under its corner tag, above the character's own card where one lies on
+ * the picture, and above the name and numbers. A story line said over the side keeps inside it.
+ */
+export function sideHeadroom(
+  side: Rect,
+  { tagFoot, cardTop, stackTop }: { tagFoot: number; cardTop: number | null; stackTop: number },
+): Rect {
+  const top = tagFoot + HEADROOM_GAP;
+  const bottom = Math.min(stackTop, cardTop ?? stackTop) - HEADROOM_GAP;
+  return { x: side.x, y: top, width: side.width, height: Math.max(0, bottom - top) };
+}
+
+const HEADROOM_GAP = 8;

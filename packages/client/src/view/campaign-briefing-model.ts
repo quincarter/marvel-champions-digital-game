@@ -133,7 +133,7 @@ const ASPECT_ABBREVIATION: Readonly<Record<string, MessageKey>> = {
 };
 
 function aspectLabelOf(aspects: readonly string[]): string {
-  if (aspects.length <= 1) return aspectName(aspects[0] ?? "", artLanguageNow()).toLocaleUpperCase();
+  if (aspects.length <= 1) return aspectName(aspects[0] ?? "", artLanguageNow());
   const lang = artLanguageNow();
   return aspects
     .map((aspect) => {

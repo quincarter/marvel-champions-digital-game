@@ -2,7 +2,7 @@
 
 `<mc-briefing-deck-row>`
 
-One seat deck on the Decks panel: "HERO · ASPECT" in Bangers, the deck count and a "▸". The whole row is a button into that seat own deck (a swipe that lifts over it does not press it). A row naming a problem wraps it under the hero in red behind a "!".
+One seat deck on the Decks panel: the hero's face, the name, the aspect and deck count under it, and "Edit". The whole row is a button into that seat own deck (a swipe that lifts over it does not press it). A row naming a problem wraps it under the hero in red behind a "!".
 
 ## Usage
 

@@ -42,7 +42,7 @@ export class McBriefingModes extends BriefingElement {
           const text = modeRowTextIn(row);
           return html`<div class="mode">
             <div class="head">
-              <span class="name display">${text.name}</span>
+              <span class="name">${text.name}</span>
               <span class="meta">${text.meta}</span>
             </div>
             <div class="chips">

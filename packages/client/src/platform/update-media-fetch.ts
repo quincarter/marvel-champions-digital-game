@@ -2,7 +2,7 @@
  * What `update-media.ts` runs, in a chunk of its own: it reads the next release's `assets/manifest.json` and has the shell
  * download the packs that version wants and this one does not have.
  */
-import { artLanguageNow } from "../art/art-source.js";
+import { artLanguageNow, cardArtStyleNow } from "../art/art-source.js";
 import type { CardLanguage } from "../art/card-language.js";
 import { mediaDownload, PART_GROUPS } from "../shared/stores/media-download.store.js";
 import { roomShort } from "../view/media-settings-model.js";
@@ -28,11 +28,12 @@ export function updateMediaPlan(
   installed: MediaState["installed"],
   record: Pick<MediaSetupRecord, "parts" | "removed">,
   lang: CardLanguage,
+  v2Style = false,
 ): readonly MediaPackRequest[] {
   const shaOf = new Map(installed.map((p) => [p.name, p.sha256.toLowerCase()]));
   const same = new Set(next.filter((p) => shaOf.get(p.name) === p.sha256.toLowerCase()).map((p) => p.name));
   const ours = new Set(current.map((p) => p.sha256.toLowerCase()));
-  const { packs } = catchUpPlan(next, lang, same, new Set(shaOf.keys()), record.parts, record.removed);
+  const { packs } = catchUpPlan(next, lang, same, new Set(shaOf.keys()), record.parts, record.removed, v2Style);
   return packs.filter((p) => !ours.has(p.sha256.toLowerCase()));
 }
 
@@ -68,7 +69,14 @@ export async function fetchMediaOf(version: string, report: (status: UpdateMedia
   const state = store.mediaState.get();
   const record = readMediaSetup();
   if (state === null || !wanted(record)) return;
-  const plan = updateMediaPlan(next, store.packs, state.installed, record, artLanguageNow());
+  const plan = updateMediaPlan(
+    next,
+    store.packs,
+    state.installed,
+    record,
+    artLanguageNow(),
+    cardArtStyleNow() === "v2",
+  );
   const total = plan.reduce((sum, pack) => sum + pack.size, 0);
   if (total === 0 || (state.freeBytes !== null && roomShort(total, state.freeBytes))) return;
   report({ received: 0, total });

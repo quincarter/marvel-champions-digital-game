@@ -43,7 +43,7 @@ export function printedStatsOn(
   const labels = panel.stats.flatMap(({ label }): StatLabel[] => (label === "HP" ? [] : [label]));
   // Still being read: a card with nothing changed shows its own numbers meanwhile, so no badge flashes up on it.
   if (!found) return saysItAll(panel) ? [] : null;
-  return printedStatSpots(card, kind, labels, found, room);
+  return printedStatSpots(card, kind, labels, found, { ...room, redrawn: !saysItAll(panel) });
 }
 
 /** Draws them, and says where each stat is, changed or not, for a flight to its number. */

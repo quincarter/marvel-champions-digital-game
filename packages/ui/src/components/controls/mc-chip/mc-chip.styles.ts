@@ -21,10 +21,26 @@ export const McChipStyles = [
       font-family: var(--chip-font, var(--mc-font-display));
       font-weight: var(--chip-weight, 400);
       letter-spacing: var(--chip-tracking, 2px);
-      text-transform: uppercase;
+      text-transform: var(--chip-case, uppercase);
       font-size: var(--chip-size, 20px);
       line-height: 1;
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .box.pictured {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-left: 0;
+      padding-right: 12px;
+    }
+    .pictured mc-picture-tile {
+      flex: none;
+      width: var(--chip-height, 44px);
+      align-self: stretch;
+    }
+    .pictured span {
       overflow: hidden;
       text-overflow: ellipsis;
     }

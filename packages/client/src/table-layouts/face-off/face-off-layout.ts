@@ -18,6 +18,7 @@ import {
   type Rect,
   type TableSides,
 } from "../../view/layout.js";
+import { commitBarLayout } from "../../view/basic-powers-layout.js";
 import { LOOSE_PLAY_END, LOOSE_PLAY_FLOOR, LOOSE_PLAY_KEEP } from "../../view/loose-play-area.js";
 import { VILLAIN_SHORT_TABLE_DOCK } from "../../view/loose-villain-panel-layout.js";
 import { FOLD_HEIGHT, STRIP_SPACE } from "../../view/scenario-strip.js";
@@ -223,6 +224,8 @@ function facingZones(input: PlaceInput): PlacedZones {
       ...sideCard(input.stored),
     },
   };
+  const { info } = sides.villain;
+  const clearX = Math.min(info.x, commitBarLayout(actionBar, "none").endTurn.x);
 
   return {
     zones: {
@@ -247,6 +250,7 @@ function facingZones(input: PlaceInput): PlacedZones {
     tableWindow,
     contentHeight: tableWindow.height,
     looseCards: true,
+    tableScale: 1,
     sides,
     cardGroups: {
       opens: roomToOpen(options),
@@ -261,6 +265,8 @@ function facingZones(input: PlaceInput): PlacedZones {
     warnings: { x: fieldLeft, y: rowsTop, width: fieldWidth, height: rows },
     basics,
     ...(replay ? {} : { prompt }),
+    // A question beside its card stands left of the villain's health and numbers, and of End turn under them.
+    ...(replay ? {} : { questionKeepClear: { ...info, x: clearX, width: info.x + info.width - clearX } }),
     // Between the two sides, so neither face or health bar goes under it, and short of the bar's buttons.
     playSheet: { x: fieldLeft, y: sheetTop, width: hand.width, height: bottom - sheetTop },
   };
@@ -324,6 +330,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
   const usable = area.width - gutter * 2;
   // With other heroes at the table the rows under the faces have none to spare.
   const peek = team ? 0 : footPeek(input.stored, tableHeight);
+  const card = team ? {} : faceCard(input.stored, tableHeight);
   const schemesTop = top + facesHeight + gap + peek;
   // Under the faces: the schemes, then a play area over its piles and, with a team, the other heroes.
   const underFaces = tableHeight - facesHeight - peek - gap * 3;
@@ -380,6 +387,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
     contentHeight: tableHeight,
     playSheet: { x: area.x, y: sheetTop, width: area.width, height: bottom - sheetTop },
     looseCards: true,
+    tableScale: 1,
     schemesAcross: true,
     // A wide table squeezed by what is docked beside it keeps its crowded cards in groups. A tablet held upright takes
     // the small table's groups over these (`withSmallGroups`).
@@ -393,7 +401,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
         info: { x: left, y: infoTop, width: middle - lean / 2 - gap - left, height: infoHeight },
         lean: { edge: "right", by: lean },
         chipsUnder: FACES_MAX + 1,
-        ...faceCard(peek),
+        ...card,
       },
       villain: {
         rect: villainRect,
@@ -405,7 +413,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
         },
         lean: { edge: "left", by: lean },
         chipsUnder: FACES_MAX + 1,
-        ...faceCard(peek),
+        ...card,
       },
     },
   };

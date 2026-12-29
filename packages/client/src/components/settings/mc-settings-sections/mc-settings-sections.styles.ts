@@ -25,6 +25,11 @@ export const McSettingsSectionsStyles = css`
       --mc-heading-size: 23px;
     }
   }
+  /* A choice with a download under it: the offer carries the hairline for both. */
+  mc-segments[data-offer] {
+    border-bottom: 0;
+    padding-bottom: 8px;
+  }
   /* The last row of a section has no row under it to be parted from. */
   section > :last-child {
     border-bottom: 0;

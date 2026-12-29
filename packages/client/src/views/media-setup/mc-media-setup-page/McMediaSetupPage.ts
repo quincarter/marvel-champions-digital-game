@@ -472,6 +472,7 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     if (!label || name === null) return this.#t("media.splash.starting");
     if (label.kind === "music") return this.#t("media.current.music");
     if (label.kind === "art") return this.#t("media.current.art");
+    if (label.kind === "v2Art") return this.#t("media.parts.v2Art.name");
     if (label.kind === "other") return this.#t("media.current.other", { name });
     if (label.box === null) return this.#t("media.current.cardsPlain");
     const key = `unlock.name.${label.box}`;
@@ -483,7 +484,7 @@ export class McMediaSetupPage extends SignalWatcher(LitElement) {
     const lang = this.lang;
     return parts.map((p) => {
       const name =
-        p.part === "music" || p.part === "art"
+        p.part === "music" || p.part === "art" || p.part === "v2Art"
           ? this.#t(`media.parts.${p.part}.name`)
           : this.#t(
               p.part === "cards" ? (`media.parts.cards.${lang}.name` as MessageKey) : "media.parts.cards.en.name",

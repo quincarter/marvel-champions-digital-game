@@ -34,11 +34,18 @@ interface PlacedTable {
   readonly pictureTiles?: boolean;
   /** `BoardLayout.sides`, `.schemesAcross`, `.basics` and `.prompt`: left out, each is drawn as ever. */
   readonly sides?: TableSides;
+  /** `BoardLayout.questionKeepClear`. */
+  readonly questionKeepClear?: Rect;
   /** `BoardLayout.talk`. */
   readonly talk?: Rect;
   /** `BoardLayout.warnings`. */
   readonly warnings?: Rect;
   readonly schemesAcross?: boolean;
+  /**
+   * The Card size the table's own cards are laid for, where the layout did not make room for the one set: only the hand's
+   * grow there.
+   */
+  readonly tableScale?: number;
   /** `BoardLayout.teamStacked`. */
   readonly teamStacked?: boolean;
   readonly basics?: Rect;

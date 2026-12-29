@@ -31,12 +31,13 @@ describe("checkMediaChecksums", () => {
   const bundles = [
     { name: "card-art-core", group: "card-art", dir: "assets/card-art/bundles/cards", sha256: "a" },
     { name: "card-art-es-fill", group: "card-art-es", dir: "assets/card-art-locales/es/bundles", sha256: undefined },
+    { name: "card-art-v2", group: "card-art-v2", dir: "assets/card-art/bundles/cards-v2", sha256: undefined },
     { name: "soundtrack", group: "music", dir: "music/soundtrack" },
     { name: "archive", group: "archive", dir: "assets/archive" },
   ];
 
   it("names the bundles without a checksum, ignoring the soundtrack copy and groups the app does not download", () => {
-    expect(bundlesWithoutChecksum(bundles)).toEqual(["card-art-es-fill"]);
+    expect(bundlesWithoutChecksum(bundles)).toEqual(["card-art-es-fill", "card-art-v2"]);
   });
 
   it("throws on a strict (unbundled) build and only warns otherwise", () => {

@@ -60,3 +60,7 @@ export function stripItems(
   });
   return { items, entries, headings, areas };
 }
+
+/** How many chips the strip folds to. */
+export const foldedChips = (strip: StripItems): number =>
+  strip.items.filter((_item, index) => strip.entries[index]!.group === 0).length + strip.areas.size;

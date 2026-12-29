@@ -1,6 +1,6 @@
 /**
  * A loose scheme as a tile of its picture, at any size, with what both kinds of it share with a whole card: its threat
- * bar and the captives it holds. `./schemes.ts` and `./tiles/schemes.ts` place them.
+ * bar. `./schemes.ts` and `./tiles/schemes.ts` place them.
  */
 
 import { ownArt } from "../card-lift.js";
@@ -40,7 +40,6 @@ import { drawSchemeAttachments } from "../schemes.js";
 import { answersOnTable, edgeState, looseDim, tileDim } from "../selection.js";
 import { addTapTarget } from "../tap-target.js";
 import { ComicBar, skewPath } from "./comic-bar.js";
-import { fanPick } from "./fan-pick.js";
 import { drawCardMarks } from "./marks.js";
 import { pictureTilePlan, tagRoomOf } from "../../../view/picture-tile.js";
 import { drawDangerPlate } from "./danger-plate.js";
@@ -54,62 +53,6 @@ const WORDS = { width: 150, height: 90 } as const;
 const shownSchemeName = (scheme: SchemePanel): string =>
   shownName(appSession().store.state.game, scheme.instanceId, scheme.name);
 const saysWords = (rect: Rect): boolean => rect.width >= WORDS.width && rect.height >= WORDS.height;
-
-/** A captive's line: its name, hit points and usable ability, tagged with its marks. */
-export function captiveWords(ctx: BoardDrawContext, id: InstanceId): { readonly text: string; readonly tag: string } {
-  const panel = ctx.captivePanel?.(id);
-  const hp = panel?.hp ? ` · ${panel.hp.current}/${panel.hp.max}` : "";
-  const ability = ctx.controller.abilityLine(id);
-  const marks = ctx.tableMarks?.byCard.get(id) ?? [];
-  return {
-    text: `${panel ? shownName(appSession().store.state.game, id, panel.name) : ""}${hp}${ability ? ` · ${ability}` : ""}`,
-    tag: [...marks.map((mark) => mark.words), t("board.mark.captive")].join(" · "),
-  };
-}
-
-/** Draws a captive's line at `rect`, ringed as a card is while it can be picked; returns what registers its press. */
-export function drawCaptive(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, id: InstanceId): () => void {
-  const selection = ctx.controller.selection;
-  const { text, tag } = captiveWords(ctx, id);
-  const from = ctx.scene.children.list.length;
-  if (answersOnTable(selection, id)) paintCardPanel(ctx.scene.add.graphics(), rect, edgeState(selection, id));
-  drawFootStrip(ctx.scene, rect, text, "threat", looseDim(ctx, id), tag);
-  ctx.frame.hitRects.set(id, rect);
-  ctx.frame.captivesShown.add(id);
-  ownArt(ctx.frame, ctx.scene, id, from);
-  // A pick is taken by the tap target itself; otherwise a press reads the captives large.
-  return () => ctx.makeTapTarget(rect, id, () => openCaptives(ctx, scheme));
-}
-
-/** The cards `scheme` holds, large over the table. */
-function openCaptives(ctx: BoardDrawContext, scheme: SchemePanel): void {
-  const entries = (ctx.tableMarks?.captives.get(scheme.instanceId) ?? []).flatMap((id) => {
-    const panel = ctx.captivePanel?.(id);
-    if (!panel) return [];
-    const pick = fanPick(ctx, id);
-    const words = [
-      panel.hp ? t("board.note.hp", { current: panel.hp.current, max: panel.hp.max }) : "",
-      ...(ctx.tableMarks?.byCard.get(id) ?? []).map((mark) => mark.words),
-      ctx.controller.abilityLine(id) ?? "",
-      ...pick.lines,
-    ];
-    return {
-      ...pick,
-      key: id,
-      id,
-      art: panel.art,
-      name: shownName(appSession().store.state.game, id, panel.name),
-      lines: words.filter(Boolean),
-      inspect: () => ctx.inspect(id),
-    };
-  });
-  ctx.openAreaFan?.(
-    t("board.strip.captives", {
-      name: shownSchemeName(scheme),
-    }),
-    entries,
-  );
-}
 
 /** What a loose scheme's threat bar is filled with. */
 export const looseBarFill = (scheme: Pick<SchemePanel, "playerScheme">): number =>
@@ -249,8 +192,6 @@ function drawTileLine(
     case "text":
       drawFootStrip(scene, rect, line.text, line.tone, dim);
       return onScheme;
-    case "captive":
-      return drawCaptive(ctx, rect, scheme, line.id);
   }
 }
 
@@ -329,10 +270,6 @@ function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, 
   const lines = schemeTileLines(scheme, {
     ability: ability ? { text: ability, usable: usable !== null } : null,
     live,
-    captives: (ctx.tableMarks?.captives.get(id) ?? []).map((captive) => ({
-      id: captive,
-      ...captiveWords(ctx, captive),
-    })),
   });
   const placed = placeTileLines(place.area, place.cover, lines);
   const targets: (() => void)[] = [];
@@ -425,7 +362,6 @@ export const saysMore = (ctx: BoardDrawContext, scheme: SchemePanel): boolean =>
   scheme.tuckedCount > 0 ||
   scheme.counters.length > 0 ||
   (scheme.areaNotes ?? []).length > 0 ||
-  (ctx.tableMarks?.captives.get(scheme.instanceId) ?? []).length > 0 ||
   (ctx.tableMarks?.byCard.get(scheme.instanceId) ?? []).length > 0;
 
 /** A scheme too small for lines of words: its art, icons on plates, its name and its threat. */

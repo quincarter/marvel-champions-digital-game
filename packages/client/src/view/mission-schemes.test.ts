@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
+import { restingLayoutOptions } from "./board-layout-options.js";
 import { boardModel, type BoardModel } from "./board-model.js";
 import { schemesWithStrip, withMissionsAmongSchemes } from "./mission-schemes.js";
 import type { StripPlace } from "./scenario-strip.js";
@@ -59,6 +60,11 @@ describe("withMissionsAmongSchemes", () => {
     const { model: laid, laid: strip } = schemesWithStrip(alone, nothing, () => place(true));
     expect(laid.sideSchemes.at(-1)!.instanceId).toBe(mission);
     expect(strip).toBeNull();
+  });
+
+  it("counts as a side scheme for a layout that asks which places fit beside them, and its chip as who is there", () => {
+    const { villainRow } = restingLayoutOptions({ model, chromeExtra: 0, storyRow: 0, cardScale: 1 });
+    expect(villainRow).toMatchObject({ sides: model.sideSchemes.length + 1, chips: 1 });
   });
 
   it("leaves a neutral area as it is", () => {

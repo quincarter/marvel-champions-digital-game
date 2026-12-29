@@ -1,3 +1,4 @@
+import { environmentsInRow } from "../view/beside-schemes.js";
 import {
   formFactorFor,
   GUTTER,
@@ -17,6 +18,10 @@ export const standardZonesOf = (viewport: Rect, options: LayoutOptions, layout: 
   layout.looseCards && (options.cardScale ?? 1) !== 1
     ? boardLayout(viewport, { ...options, cardScale: 1 }).zones
     : layout.zones;
+
+/** The Card size the table's drawers go by (`BoardLayout.tableScale`), with `cardScale` the one set. */
+export const tableScaleOf = (layout: Pick<BoardLayout, "tableScale">, cardScale: number): number =>
+  layout.tableScale ?? cardScale;
 
 /** `viewport` with a rail's width carved off its `side` edge, for every zone below it to lay out in. */
 function insetForRail(viewport: Rect, rail: { readonly side: "left" | "right"; readonly width: number }): Rect {
@@ -62,13 +67,25 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
   const { activeTab, ...rest } = options;
   const panelOpen = smallScreen && activeTab === "log";
   const stored = heldLayoutOptions(tableLayoutInUse());
-  const placed = table.place({
-    formFactor,
-    viewport,
-    area: foot > 0 ? { ...area, height: area.height - foot } : area,
-    options: activeTab && activeTab !== "log" ? { ...rest, activeTab } : rest,
-    ...(stored ? { stored } : {}),
-  });
+  const placeWith = (asked: typeof rest) =>
+    table.place({
+      formFactor,
+      viewport,
+      area: foot > 0 ? { ...area, height: area.height - foot } : area,
+      options: activeTab && activeTab !== "log" ? { ...asked, activeTab } : asked,
+      ...(stored ? { stored } : {}),
+    });
+  let placed = placeWith(rest);
+  // Environments opened out of the villain's row, of which the schemes now take every one, have no row to lie in.
+  const { openGroup, villainRow } = rest;
+  const threat = placed.zones.threat;
+  if (openGroup?.group === "environments" && villainRow && threat && placed.looseCards) {
+    const look = { across: placed.schemesAcross === true, shares: placed.pictureTiles === true };
+    if (environmentsInRow(villainRow, threat, look) === 0) {
+      const { openGroup: _shut, ...shut } = rest;
+      placed = placeWith(shut);
+    }
+  }
   const { tableWindow } = placed;
   const tabbed = placed.zones.tabs !== null;
   const zones: Zones = panelOpen
@@ -76,12 +93,13 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     : { myPiles: null, villain: null, ...placed.zones, log: null };
   const { hand, actionBar } = zones;
   // A tablet's tiles leave its prompts and buttons where a tablet has them.
-  const targetFoot =
+  const foots =
     (formFactor === "phone" || formFactor === "phoneLandscape" || isShortTable(viewport)) &&
     placed.pictureTiles &&
     !placed.prompt &&
-    !panelOpen &&
     hand;
+  const footBox: Rect = { ...area, y: actionBar.y, height: actionBar.height };
+  const corner = placed.prompt ?? (foots ? footBox : null);
   const contentHeight = panelOpen ? tableWindow.height : placed.contentHeight;
   return {
     formFactor,
@@ -100,21 +118,17 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     ...(placed.pictureTiles ? { pictureTiles: true } : {}),
     ...(placed.schemesAcross ? { schemesAcross: true } : {}),
     ...(placed.teamStacked ? { teamStacked: true } : {}),
+    ...(placed.tableScale !== undefined ? { tableScale: placed.tableScale } : {}),
     // Drawn with `me` and `enemies`, which an open log on a small screen takes the place of.
     ...(placed.sides && !panelOpen ? { sides: placed.sides } : {}),
     ...(placed.talk && !panelOpen ? { talk: placed.talk } : {}),
     ...(placed.warnings && !panelOpen ? { warnings: placed.warnings } : {}),
+    ...(placed.questionKeepClear ? { questionKeepClear: placed.questionKeepClear } : {}),
     // On a phone they stand beside the bar, clear of the log.
     ...(placed.basics && !(panelOpen && rectsOverlap(placed.basics, tableWindow)) ? { basics: placed.basics } : {}),
     ...(placed.prompt && !panelOpen ? { prompt: placed.prompt } : {}),
-    ...(targetFoot
-      ? {
-          targetFoot: {
-            box: { ...area, y: actionBar.y, height: actionBar.height },
-            cap: actionBar.y + actionBar.height - hand.y,
-          },
-        }
-      : {}),
+    ...(foots && !panelOpen ? { targetFoot: { box: footBox, cap: actionBar.y + actionBar.height - hand.y } } : {}),
+    ...(placed.looseCards && corner ? { askedCorner: { corner, foot: !placed.prompt } } : {}),
     ...(placed.playSheet && !panelOpen ? { playSheet: placed.playSheet } : {}),
     ...(placed.cardGroups && !panelOpen ? { cardGroups: placed.cardGroups } : {}),
     ...(placed.opened && !panelOpen ? { opened: placed.opened } : {}),

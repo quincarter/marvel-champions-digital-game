@@ -63,6 +63,7 @@ function backend(): SeatBackend & { readonly players: string[][] } {
       } as never,
     }),
     propose: () => undefined,
+    playPayment: async () => null,
     setPlayers: async (held) => {
       players.push([...held]);
       return {

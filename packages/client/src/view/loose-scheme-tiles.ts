@@ -152,7 +152,6 @@ export type SchemeTileLine = LineSpec &
         readonly full?: SchemeTileLine;
       }
     | { readonly kind: "tucked"; readonly text: string }
-    | { readonly kind: "captive"; readonly id: SchemePanel["instanceId"] }
     | { readonly kind: "note"; readonly note: NonNullable<SchemePanel["areaNotes"]>[number] }
     | { readonly kind: "attachments"; readonly attachments: SchemePanel["attachments"] }
   );
@@ -176,12 +175,6 @@ export function schemeTileLines(
   input: {
     readonly ability: { readonly text: string; readonly usable: boolean } | null;
     readonly live: ReadonlySet<SchemePanel["instanceId"]>;
-    /** Captive allies the scheme holds (loose cards), each with its words and tag. */
-    readonly captives?: readonly {
-      readonly id: SchemePanel["instanceId"];
-      readonly text: string;
-      readonly tag: string;
-    }[];
   },
 ): readonly SchemeTileLine[] {
   const lines: SchemeTileLine[] = [];
@@ -215,8 +208,6 @@ export function schemeTileLines(
       count: 1,
       ...stripSize(note.caption, scenarioAreaTag(note)),
     });
-  for (const { id, text: words, tag } of input.captives ?? [])
-    lines.push({ kind: "captive", id, rank: RANK.urgent, count: 1, ...stripSize(words, tag) });
   if (scheme.targetNote) text(scheme.targetNote, RANK.tucked);
   if (scheme.tuckedCount > 0 && scheme.tuckedLabel)
     lines.push({

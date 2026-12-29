@@ -44,7 +44,7 @@ jobs:
       - name: Fetch media assets
         uses: ./.github/actions/assets
         with:
-          bundles: card-art music art
+          bundles: card-art card-art-v2 music art
       - name: Read the Playwright version
         id: playwright
         run: echo "version=$(pnpm --filter @mc/client exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"

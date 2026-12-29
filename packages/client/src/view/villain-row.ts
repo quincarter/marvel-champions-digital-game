@@ -3,6 +3,7 @@
  * minions lie with each group out, and which groups are not worth opening. The drawer (`scenes/board/loose/enemies.ts`)
  * and a table layout that trades height for a group (`table-layouts/`) both work from this, so they cannot disagree.
  */
+import { environmentsInRow, type BesideContent } from "./beside-schemes.js";
 import {
   broadStack,
   GROUP_GAP,
@@ -21,7 +22,7 @@ import { minionRects, type MinionLayout } from "./minion-layout.js";
 export type VillainPlace = "schemes" | "enemies" | "attached";
 
 /** What a table's villain row and schemes hold, for a layout that must know whether opening a group is worth it. */
-export interface VillainRowContent {
+export interface VillainRowContent extends Pick<BesideContent, "beside" | "chips"> {
   readonly minions: number;
   /** Cards attached to the villain that lie in his row. */
   readonly attached: number;
@@ -312,11 +313,13 @@ export function groupsThatStay(
   zones: (out: VillainPlace | null) => Places,
   choice: MinionLayout = "auto",
 ): readonly VillainPlace[] {
-  const { minions, attached, environments, mains, sides } = content;
+  const { minions, attached, mains, sides } = content;
+  // What the schemes take beside them is not in the villain's row.
+  const inRow = (out: VillainPlace | null): number => environmentsInRow(content, zones(out).threat, { across: true });
   const placeIn = (zone: Rect, out: VillainPlace | null): Rect =>
     villainRow(
       { zone, attached, out, foldsForSchemes: true, minionChoice: choice },
-      { villain: null, hasVillain: false, otherVillains: 0, minions, environments },
+      { villain: null, hasVillain: false, otherVillains: 0, minions, environments: inRow(out) },
     ).layout.minionArea;
   const minionsIn = (out: VillainPlace | null, opened: boolean): GroupLie =>
     minionsLie(placeIn(zones(out).enemies, out), minions, opened, choice);

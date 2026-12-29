@@ -4,9 +4,9 @@ A callout in Inspect: Right now, How this works, Spent for good (with its link t
 
 ## Properties
 
-| Name     | Type                 | Meaning                                                                      |
-| -------- | -------------------- | ---------------------------------------------------------------------------- |
-| `notice` | `InspectNoticeInput` | Tone (`red`, `blue`, `caution`, `team`, `team-quiet`), heading, words, link. |
+| Name     | Type                 | Meaning                                                                                      |
+| -------- | -------------------- | -------------------------------------------------------------------------------------------- |
+| `notice` | `InspectNoticeInput` | Tone (`yes`, `red`, `plain`, `blue`, `caution`, `team`, `team-quiet`), heading, words, link. |
 
 ## Events
 

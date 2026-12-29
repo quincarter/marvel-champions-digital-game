@@ -104,10 +104,8 @@ export interface BoardFrame {
   readonly greyedWhy: Set<BasicAction>;
   /** Things to press that are no card: a strip's headings, rules cards, evidence. Focus stops, by key. */
   readonly stripStops: Map<string, { activate(): void; inspect?(): void }>;
-  /** Captive allies the schemes drew under themselves, which the enemies leave out. */
-  readonly captivesShown: Set<InstanceId>;
-  /** Environments the schemes drew as goal tiles, which the enemies leave out. */
-  readonly goalTiled: Set<InstanceId>;
+  /** Environments the schemes drew beside them (goal tiles, place strips), which the enemies leave out. */
+  readonly drawnBySchemes: Set<InstanceId>;
   /** Ground scenery keeps off besides cards and piles: headings and plates (`SceneryOverView.taken`). */
   readonly taken: Rect[];
   /**
@@ -117,10 +115,16 @@ export interface BoardFrame {
   readonly statRects: Map<string, Rect>;
   /** The top of what is written over each character drawn as a whole side of the table: its name, numbers and notes. */
   readonly sideStackTops: Map<InstanceId, number>;
+  /** The block of words over each side's foot (notes, name, health, stats), which nothing floating is laid on. */
+  readonly sideWords: Rect[];
   /** The health bar of each character drawn as a whole side of the table. */
   readonly sideHealth: Map<InstanceId, Rect>;
   /** Where a side's corner tag ends: from here down to the stack's top is picture alone. */
   readonly sideTagFeet: Map<InstanceId, number>;
+  /** The free band at the head of each side picture (`sideHeadroom`). */
+  readonly sideHeads: Map<"hero" | "villain", Rect>;
+  /** The title bar's menu button, as drawn. */
+  menuRect: Rect | null;
   /** Where a word about a card may lie on its picture tile (`view/picture-tile.ts`). */
   readonly tagRooms: Map<InstanceId, TagRoom>;
   /**
@@ -176,6 +180,8 @@ export interface BoardFrame {
   payersShown: boolean;
   /** That box asks what the hand takes no part in, so the cards it lies over are no stops while it is up. */
   promptOverHand: boolean;
+  /** Where the card that asks is pictured in the table's question (`asked-box/asker.ts`). */
+  askerRect: Rect | null;
   /** The strip a mode asks in over the hand, on a layout with no prompt box; the key legend stays off it. */
   askStrip: Rect | null;
   /** The hand of a phone while it stands on a question's box, up over the foot of the table. */
@@ -254,12 +260,14 @@ export const emptyFrame = (): BoardFrame => ({
   greyedWhy: new Set(),
   stripStops: new Map(),
   taken: [],
-  captivesShown: new Set(),
-  goalTiled: new Set(),
+  drawnBySchemes: new Set(),
   statRects: new Map(),
   sideStackTops: new Map(),
+  sideWords: [],
   sideHealth: new Map(),
   sideTagFeet: new Map(),
+  sideHeads: new Map(),
+  menuRect: null,
   tagRooms: new Map(),
   pileRects: new Map(),
   handTurns: new Map(),
@@ -280,6 +288,7 @@ export const emptyFrame = (): BoardFrame => ({
   promptBoxes: [],
   payersShown: false,
   promptOverHand: false,
+  askerRect: null,
   askStrip: null,
   raisedHand: null,
   buttons: [],
@@ -321,7 +330,7 @@ export interface BoardDrawContext {
   readonly openEvidence?: () => void;
   /** Opens a separate area's cards large over the table (`scenes/scheme-fan.ts`). */
   readonly openAreaFan?: (title: string, entries: readonly AreaFanEntry[]) => void;
-  /** A captive ally's panel, for its line under the scheme that holds it. */
+  /** A captive ally's panel, for the captives read large. */
   readonly captivePanel?: (id: InstanceId) => CharacterPanel | undefined;
   readonly scene: Phaser.Scene;
   /** The game this draw shows, which a card still on its way holds back from the live one. */
@@ -349,6 +358,8 @@ export interface BoardDrawContext {
   readonly settledZones: BoardLayout["zones"];
   /** The Card size setting's factor this draw was laid out at (1 at Fit to screen); the scheme rows grow with it. */
   readonly cardScale: number;
+  /** What the cards on the table go by (`BoardLayout.tableScale`); `cardScale` stays the hand's. */
+  readonly tableScale: number;
   /** The window's kind (`view/layout.ts#formFactorFor`), scrolled table or not. */
   readonly formFactor: FormFactor;
   /** The Large schemes setting: every scheme drawn as a large card, scrolling inside its own panel (`schemes.ts`). */
@@ -405,6 +416,8 @@ export interface BoardDrawContext {
   readonly stepHandOrder: () => void;
   /** The hand's cards sliding to their new places when its order steps. */
   readonly handShuffle: PlayAreaShuffle;
+  /** The yellow box is asking: the hand is set back, all but the card `but` that asks. Null with no box up. */
+  readonly handAside: { readonly but: InstanceId | null } | null;
   readonly frame: BoardFrame;
   /** The key and button glyph hints for this draw (`ui/glyph-hints.ts`); a small screen draws none. */
   readonly hints: GlyphHints;

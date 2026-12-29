@@ -28,10 +28,9 @@ import {
   type AttachedBlock,
 } from "../../../view/villain-row.js";
 import { drawBesideGroups, drawCardGroup, drawHeld, drawLoneCard, type GroupItem } from "./card-group.js";
-import { withoutGoalTiles } from "./goal-tile.js";
+import { withoutSchemesOwn } from "./beside-schemes.js";
 import { attachmentItem, heldBy, minionItem } from "./group-items.js";
 import { drawCardMarks } from "./marks.js";
-import { withoutCaptivesShown } from "../../../view/loose-captives.js";
 import { shownName } from "../../../view/shown-name.js";
 import { villainLead } from "../../../view/tile-plates.js";
 import { drawPictureTile } from "./tiles/picture-tile.js";
@@ -48,8 +47,7 @@ export function drawLooseEnemies(
   all: BoardModel,
   { villain, villainAside }: VillainSpot,
 ): void {
-  // A captive ally lies under the scheme that holds it where that scheme is drawn with its lines, else here.
-  const model = withoutGoalTiles(withoutCaptivesShown(all, ctx.frame.captivesShown), ctx.frame.goalTiled);
+  const model = withoutSchemesOwn(all, ctx.frame.drawnBySchemes);
   const active = villainAside ? null : model.villain;
   const own = villainAside ? null : villain;
   // Several villains: the active one is the card, the rest are tiles in the order they act.
@@ -58,7 +56,7 @@ export function drawLooseEnemies(
     .sort((a, b) => (a.activationOrder ?? 0) - (b.activationOrder ?? 0));
   // A villain with a side of his own shows no cards on it: what is attached to him lies at the head of his row.
   const attached = villainAside ? (model.villain?.attachments ?? []) : [];
-  const usual = ctx.cardScale > 1 ? roomIn(ctx.standardZones, ctx, model, villain !== null && !villainAside) : null;
+  const usual = ctx.tableScale > 1 ? roomIn(ctx.standardZones, ctx, model, villain !== null && !villainAside) : null;
   const row = {
     otherVillains: others.length,
     minions: model.minions.length,

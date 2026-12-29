@@ -55,6 +55,20 @@ describe.each(PHONES)("the two mats on a phone: %s", (_name, width, height) => {
     });
   });
 
+  it("keeps the place a question is asked at with the mission card or the log open", () => {
+    useTableLayout("playmat", playmat);
+    try {
+      const viewport = { x: 0, y: 0, width, height };
+      const { askedCorner } = boardLayout(viewport, { playerCount: 1 });
+      const open = boardLayout(viewport, { playerCount: 1, activeTab: "log" });
+      expect(askedCorner).toBeDefined();
+      expect(open.askedCorner).toEqual(askedCorner);
+    } finally {
+      useTableLayout(DEFAULT_TABLE_LAYOUT_ID, atRest);
+    }
+    expect(boardLayout({ x: 0, y: 0, width, height }, { playerCount: 1 }).askedCorner).toBeUndefined();
+  });
+
   it.each([1, 4])("lays its two mats apart, on the screen and clear of the title bar, %i seats", (playerCount) => {
     useTableLayout("playmat", playmat);
     try {

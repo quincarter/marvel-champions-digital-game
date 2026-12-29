@@ -21,7 +21,7 @@ import {
   type InstanceId,
   type PlayerId,
 } from "@mc/engine";
-import { allArtFor, artFor, artLanguageNow, CARD_BACKS, printedFaceCodeOf } from "../../../art/art-source.js";
+import { artFor, artLanguageNow, CARD_BACKS, facesArtFor, printedFaceCodeOf } from "../../../art/art-source.js";
 import { bakedBadge } from "../../../art/baked-badge.js";
 import { cardArt, drawArt } from "../../../art/card-art.js";
 import { gameDeps } from "../../../content/game-deps.js";
@@ -1023,7 +1023,7 @@ export class LooseMotion {
         printing && id === player.identity.instanceId
           ? [artFor(card, { kind: "hero", printing }), artFor(card, { kind: "alterEgo", printing })]
           : [];
-      for (const source of [...allArtFor(card), ...printed]) art.request(this.#scene, source);
+      for (const source of [...facesArtFor(card), ...printed]) art.request(this.#scene, source);
     }
   }
 
@@ -1287,7 +1287,7 @@ export class LooseMotion {
       ? characterCardFlight(scene, spot, make, <T extends Phaser.GameObjects.GameObject>(o: T) => this.#add(o))
       : null;
     const card = flight ? null : make();
-    const tucked = spot?.mode === "tucked";
+    const tucked = spot !== undefined && spot.mode !== "shown";
     const phone = isPhoneBar(this.#formFactor);
     const kind: LungeKind = act.dropped ? "dropped" : act.tone === "threat" ? "thwart" : "attack";
     const times = LUNGE_TIMES[kind];

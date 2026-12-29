@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { loadV2Text, resetV2TextForTest } from "../art/v2-text.js";
 import { CardPoolSearch, freeTextOf, withSearchClauses } from "./card-pool-search.js";
 import type { SearchDocument } from "./deck-search.js";
 
@@ -6,6 +7,8 @@ const docs: readonly SearchDocument[] = [
   { id: "web", primary: ["Web-Swing"], secondary: ["Spider", "event"] },
   { id: "shield", primary: ["Energy Shield"], secondary: ["Hero", "upgrade"] },
 ];
+
+beforeEach(() => loadV2Text("en"));
 
 function search(over: { alive?: boolean } = {}) {
   const changes: number[] = [];
@@ -40,6 +43,16 @@ describe("CardPoolSearch", () => {
     expect(s.ranking?.has("shield")).toBe(true);
     expect(s.ranking?.has("web")).toBe(false);
     expect(changes.length).toBeGreaterThan(0);
+  });
+
+  it("holds the first search back until the V2 wording it reads is in", async () => {
+    resetV2TextForTest();
+    const { s, versions } = search();
+    s.request("energy");
+    expect(s.pending).toBe(true);
+    expect(versions).toEqual([]);
+    await vi.waitFor(() => expect(s.ranking?.has("shield")).toBe(true));
+    expect(s.pending).toBe(false);
   });
 
   it("hands the documents over once per version", () => {

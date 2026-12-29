@@ -19,17 +19,19 @@ import { unreadChatCount } from "../../view/room-chat-unread.js";
 import { tableViewOffered } from "../../view/table-view-model.js";
 import { t } from "../../i18n/translate.js";
 import { setupLayoutOptions } from "../../view/board-layout-options.js";
+import { looseMarks } from "../../view/loose-marks.js";
 import { barHoldsRoom, hasOneRowBar, shortTurnKey } from "../../view/loose-online.js";
 import { inRoomGame } from "../../view/whose-turn.js";
 import { hostPromptEntry } from "../../view/room-host-prompt.js";
 import { cardSizeFactor } from "../../settings.js";
-import { boardLayout, standardZonesOf } from "../../table-layouts/board-layout.js";
+import { boardLayout, standardZonesOf, tableScaleOf } from "../../table-layouts/board-layout.js";
 import { currentTableLayout } from "../../table-layouts/index.js";
 import type { TableCast, TableCharacter, TablePart } from "../../table-layouts/table-layout.js";
 import { dotGrid } from "../../tokens.js";
 import { GlyphHints } from "../../ui/glyph-hints.js";
 import { paintDotGrid, type McButton } from "../../ui/widgets.js";
 import { powersSayStats } from "../../view/basic-powers-layout.js";
+import { splitCaptives } from "../../view/loose-captives.js";
 import { boardModel, type BoardModel, type CharacterPanel } from "../../view/board-model.js";
 import { scrollLayout, type BoardLayout, type LayoutOptions, type Rect } from "../../view/layout.js";
 import { withSeedLine, type LogState } from "../../view/log-lines.js";
@@ -133,6 +135,7 @@ function tableRows(model: BoardModel, viewport: Rect) {
     onBar: onBarAt(model),
     room: roomState(),
     game: game ?? null,
+    marks: game ? looseMarks(game, gameDeps()) : null,
     hostPrompt: hostPromptEntry(),
     campaign: config?.campaign,
     guidedRun: session.guidedRun,
@@ -214,7 +217,7 @@ function seeded(log: LogState): LogState {
 
 export function drawTable(input: DrawTableInput): DrawnTable {
   const { scene, art, tools, game, inspect, redraw } = input;
-  const model = withCampaignCards(game, input.model);
+  const model = splitCaptives(withCampaignCards(game, input.model));
   const { width, height } = scene.scale.gameSize;
   const viewport: Rect = { x: 0, y: 0, width, height };
   const layout = tableBoardLayout(model, viewport);
@@ -227,6 +230,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
   const ctx: BoardDrawContext = {
     scene,
     zones: layout.zones,
+    handAside: null,
     game,
     art,
     marks: null,
@@ -239,6 +243,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
     standardZones: standardZonesOf(viewport, tableOptions(model, viewport), layout),
     settledZones: layout.zones,
     cardScale: cardSizeFactor(settings.cardSize),
+    tableScale: tableScaleOf(layout, cardSizeFactor(settings.cardSize)),
     formFactor: layout.formFactor,
     largeSchemes: settings.largeSchemes,
     schemeStack: settings.schemeStack,

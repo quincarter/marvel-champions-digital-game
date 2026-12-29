@@ -674,7 +674,14 @@ export { evidenceRowId, evidenceRowsLeft, openEvidenceRows, wrongGuessesOf } fro
 export type { TableContext, ViewerContext } from "./visibility.js";
 
 /** "What would this command do?" — a probe of the real engine, truncated wherever the answer needs hidden information. */
-export type { BoostedPowerPreview, CounterSnapshot, OutcomePreview, PreviewCounter, PreviewStop } from "./preview.js";
+export type {
+  BoostedPowerPreview,
+  CounterSnapshot,
+  OutcomePreview,
+  PreviewAnswers,
+  PreviewCounter,
+  PreviewStop,
+} from "./preview.js";
 export { preview } from "./preview.js";
 
 /** The defend prompt's options as damage ranges over the facedown boost cards, plus the attack arithmetic they share. */
@@ -869,6 +876,13 @@ export { consequentialAmountOf } from "./consequential-amount.js";
 export { basicPowerStatOf, standingConsequentialDamage, type BasicPowerStat } from "./basic-power-uses.js";
 export { basicPowerTargetStats } from "./resolve/basic-power-by.js";
 export { attackTargetBars, UNRESOLVED_VAR } from "./resolve/target-validity.js";
+export {
+  playPayment,
+  playTargets,
+  type PlayPayment,
+  type PlayPaymentQuestion,
+  type PlayTargets,
+} from "./play-targets.js";
 export { mainSchemeCompletionLoses } from "./resolve/defeat.js";
 export { removalBlockOf, thwartBlockedOn, thwartBlockOf, type RemovalBlock } from "./resolve/event.js";
 export { collectionCandidates, identityAlliesToPlan } from "./resolve/collection.js";

@@ -2,7 +2,9 @@ import { describe, expect, test } from "vitest";
 import type { Track } from "../audio/music-catalog.js";
 import type { ExtrasEntry, ExtrasUnlock } from "../progression/extras.js";
 import {
+  clearOfAsking,
   clockOf,
+  coveringRect,
   earnedSongsOf,
   lockedSongCount,
   musicGainOf,
@@ -174,5 +176,23 @@ describe("nowPlayingPhonePill", () => {
     // Clear of the row the eyebrow sits on.
     expect(pill.y).toBeGreaterThanOrEqual(icon.y + icon.height);
     expect(nowPlayingPhonePill(icon, 375, 900).width).toBe(359);
+  });
+});
+
+describe("the notice against a bar question", () => {
+  const notice = { x: 700, y: 4, width: 130, height: 36 };
+  const asking = { x: 300, y: 2, width: 600, height: 40 };
+
+  test("opens below a question it would cover", () => {
+    expect(clearOfAsking(notice, asking)).toEqual({ ...notice, y: 48 });
+  });
+
+  test("stays put with no question, or one elsewhere on the bar", () => {
+    expect(clearOfAsking(notice, null)).toBe(notice);
+    expect(clearOfAsking(notice, { ...asking, width: 100 })).toBe(notice);
+  });
+
+  test("goes below buttons that hang lower than the question's strip", () => {
+    expect(coveringRect(asking, [{ x: 400, y: 30, width: 90, height: 36 }])).toEqual({ ...asking, height: 64 });
   });
 });

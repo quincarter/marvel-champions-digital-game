@@ -212,10 +212,10 @@ export function sheetActions(ctx: InspectContext, ops: InspectOps): BuiltActions
     if (canPlay) primary = "play";
     buttons.push({
       id: "play",
-      label: t("inspect.playShort"),
+      label: t("inspect.play"),
       kind: "primary",
-      big: false,
-      ...(model.currentCost !== null ? { value: String(model.currentCost) } : {}),
+      big: true,
+      ...(model.perPlayerCost && model.currentCost !== null ? { value: String(model.currentCost) } : {}),
       ...(canPlay ? {} : { disabled: model.status.message ?? "" }),
     });
   }
@@ -225,7 +225,7 @@ export function sheetActions(ctx: InspectContext, ops: InspectOps): BuiltActions
     if (enabled && !canPlay) primary = "pay";
     buttons.push({
       id: "pay",
-      label: t("inspect.payWith"),
+      label: t("inspect.useAsResource"),
       kind: "onInk",
       big: false,
       ...(enabled ? {} : { disabled: t("inspect.openPayFirst") }),

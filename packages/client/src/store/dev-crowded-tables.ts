@@ -143,12 +143,15 @@ export function villainStack(game: GameState): GameState {
   } as GameState;
 }
 
-/** `villainStack` with two environments and three minions beside it (`&beside=1`): two of the villain's groups at once. */
+/**
+ * `villainStack` with two environments and three minions beside it (`&beside=1`): two of the villain's groups at once.
+ * The environments are Infinity Stones, neither a place nor a goal, so the schemes leave them in his row.
+ */
 export function villainStackBeside(game: GameState): GameState {
   const stacked = villainStack(game);
   const cards = new Map(POOL_CARDS.map((card) => [card.id as string, card]));
   const [deckId, pile] = Object.entries(stacked.encounterDecks)[0]!;
-  const codes = ["02006a", "02006a", "01110", "01110", "01101"];
+  const codes = ["21130", "21135", "01110", "01110", "01101"];
   const taken = pile.deck.slice(0, codes.length);
   const [seat, ...others] = stacked.players;
   return {
@@ -166,7 +169,7 @@ export function villainStackBeside(game: GameState): GameState {
             ...stacked.instances[id]!,
             cardId: codes[index] as AnyCard["id"],
             faceup: true,
-            ...(index < 2 ? { counters: { infamy: 3 } } : { engagedWith: seat!.playerId }),
+            ...(index < 2 ? {} : { engagedWith: seat!.playerId }),
           },
         ]),
       ),

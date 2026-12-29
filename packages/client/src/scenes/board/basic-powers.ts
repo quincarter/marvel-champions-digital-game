@@ -19,7 +19,7 @@ import { sideNoteRoom } from "../../view/side-panel-layout.js";
 import type { BoardDrawContext } from "./context.js";
 import { skewPath } from "./loose/comic-bar.js";
 import { statIconsHere } from "./printed-stats.js";
-import { drawBasicButton, type BasicFace } from "./basic-button.js";
+import { drawBasicButton, uprightHandheld, type BasicFace } from "./basic-button.js";
 
 const BURST_HUE = { thwart: statHue.thw, attack: statHue.atk, recover: statHue.rec, defend: statHue.def } as const;
 const BURST_STAT = { thwart: "thw", attack: "atk", recover: "rec", defend: "def" } as const;
@@ -49,13 +49,12 @@ export function drawBasicPowers(
     out: Boolean(model.meOut),
   });
   // Along the foot of an upright phone they are blocks of colour, as easy to hit as the buttons beside them.
-  const { width, height } = scene.scale.gameSize;
   const { cells, flip, row } = basicPowersLayout(
     rect,
     powers.map((power) => power.key),
   );
 
-  const blocks = row && height > width;
+  const blocks = row && uprightHandheld(ctx);
   // The Canvas renderer cannot tint the paper edge of a chosen picture.
   const pictured = !blocks && scene.sys.renderer.type === Phaser.WEBGL && statIconsHere(ctx);
   const written = ctx.frame.sideStackTops.get(model.me.instanceId);

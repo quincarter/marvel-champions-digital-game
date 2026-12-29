@@ -6,7 +6,7 @@
  *
  * A `SeatFollower` is also the in-thread `SeatBackend` the tests run (the worker is only message plumbing around it).
  */
-import type { Command, LegalActions, OutcomePreview, PlayerId } from "@mc/engine";
+import type { Command, LegalActions, OutcomePreview, PreviewAnswers, PlayerId } from "@mc/engine";
 import type { ServerMessage } from "@mc/sync-worker/room-protocol";
 import { FIRST_TABLE } from "@mc/sync-worker/room-protocol";
 import type { CardPool } from "../engine/host.js";
@@ -21,6 +21,7 @@ import { logPrint, writeGuestFinished, type SeatFinishDeps } from "./seat-finish
 import { SeatCore, type SeatPlayer, type SeatSnapshot } from "./seat-core.js";
 import type { SeatBackend, SeatEvent, SeatFeedPropose } from "./seat-protocol.js";
 import { WatchFeed, type WatchAction } from "./watch-feed.js";
+import type { PlayPayment, PlayPaymentQuestion } from "@mc/engine";
 
 /** The room's own refusals of a `propose` (it never reached the host). */
 const PROPOSAL_ROOM_REFUSALS: ReadonlySet<string> = new Set([
@@ -187,9 +188,14 @@ export class SeatFollower implements SeatBackend {
     return this.#core.legalActions(playerId);
   }
 
-  async preview(command: Command, version: number): Promise<OutcomePreview | null> {
+  async preview(command: Command, version: number, answers?: PreviewAnswers): Promise<OutcomePreview | null> {
     await this.#chain;
-    return this.#core.preview(command, version);
+    return this.#core.preview(command, version, answers);
+  }
+
+  async playPayment(question: PlayPaymentQuestion, version: number): Promise<PlayPayment | null> {
+    await this.#chain;
+    return this.#core.playPayment(question, version);
   }
 
   async judgePayment(playerId: PlayerId, payment: PaymentState): Promise<JudgedPayment> {

@@ -3,7 +3,8 @@ import { formFactorFor, rectsOverlap, type LayoutOptions, type Rect } from "../.
 import { transportLayout } from "../../view/replay-transport-model.js";
 import { playPlaces } from "../../view/tile-rows.js";
 import type { Zones } from "../../view/layout.js";
-import { boardLayout } from "../board-layout.js";
+import { boardLayout, standardZonesOf, tableScaleOf } from "../board-layout.js";
+import { loosePlayAreaLayout } from "../../view/loose-play-area.js";
 import { chooseTableLayout, DEFAULT_TABLE_LAYOUT_ID } from "../index.js";
 import { isPlayed, LAYOUT_CASES } from "../layout-cases.js";
 import type { PlaceInput } from "../table-layout.js";
@@ -77,7 +78,21 @@ describe.each(SCREENS)("the cards on the two mats: %s", (_name, width, height) =
   });
 });
 
-it.each(SCREENS)("gives no row of cards less room at a larger card size: %s", (_name, width, height) => {
+const desktops = SCREENS.filter(([, width, height]) => formFactorFor(width, height) === "desktop");
+const scrolling = SCREENS.filter((screen) => !desktops.includes(screen));
+
+it.each(desktops)("keeps the whole table on screen at every card size: %s", (_name, width, height) => {
+  const at = (cardScale: number) => playmat.place(inputFor(width, height, { playerCount: 2, cardScale }));
+  const standard = at(1);
+  for (const scale of [1.25, 1.5, 2]) {
+    const placed = at(scale);
+    expect(placed.contentHeight).toBeLessThanOrEqual(placed.tableWindow.height);
+    // Nothing moves or shrinks: the larger hand hangs further off the screen.
+    expect(placed.zones).toEqual(standard.zones);
+  }
+});
+
+it.each(scrolling)("gives no row of cards less room at a larger card size: %s", (_name, width, height) => {
   const at = (cardScale: number) => playmat.place(inputFor(width, height, { playerCount: 2, cardScale })).zones;
   const standard = at(1);
   for (const scale of [1.25, 1.5])
@@ -103,8 +118,8 @@ it.each(SCREENS)("grows the hero's card with the card size, beside three full ca
   }
 });
 
-it("widens the hero's card on a desktop", () => {
-  const at = (cardScale: number) => playmat.place(inputFor(1440, 900, { playerCount: 1, cardScale })).zones.me!.width;
+it("widens the hero's card on a tablet held sideways", () => {
+  const at = (cardScale: number) => playmat.place(inputFor(1180, 820, { playerCount: 1, cardScale })).zones.me!.width;
   expect(at(1.5)).toBeGreaterThan(at(1) * 1.1);
 });
 
@@ -233,4 +248,27 @@ describe("the mats", () => {
     const layout = boardLayout(screen(820, 1180), { playerCount: 1, activeTab: "log" });
     expect(matRects(layout)).toEqual({ villain: null, hero: null, lent: null });
   });
+});
+
+it("lays a desktop's cards in play the same way at every card size", async () => {
+  await chooseTableLayout("playmat");
+  const viewport = { x: 0, y: 0, width: 1440, height: 900 };
+  const modeAt = (cardScale: number) => {
+    const layout = boardLayout(viewport, { playerCount: 1, cardScale });
+    const standard = standardZonesOf(viewport, { playerCount: 1, cardScale }, layout);
+    const card = { stack: null, attachments: 0 };
+    return loosePlayAreaLayout({
+      area: layout.zones.playArea!,
+      standard: standard.playArea!,
+      groups: [
+        { kind: "ally", cards: [card, card] },
+        { kind: "upgrade", cards: [card, card, card, card] },
+      ],
+      cardScale: tableScaleOf(layout, cardScale),
+      fold: true,
+    }).mode;
+  };
+  expect(modeAt(1)).not.toBe("crowded");
+  expect(modeAt(1.5)).toBe(modeAt(1));
+  await chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID);
 });

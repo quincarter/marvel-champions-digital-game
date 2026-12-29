@@ -41,9 +41,16 @@ import { IdbDeckStorage } from "./engine/idb-deck-storage.js";
 import { SessionStore } from "./store/session-store.js";
 import { defaultSettings, type Settings } from "./settings.js";
 import { colorSchemeOf, setColorScheme } from "./view/color-scheme.js";
-import { setArtLanguage, setCoreArtStyle, setShownBalancedScans, setShownHouseRules } from "./art/art-source.js";
+import {
+  artLanguageNow,
+  setArtLanguage,
+  setCardArtStyle,
+  setShownBalancedScans,
+  setShownHouseRules,
+} from "./art/art-source.js";
 import type { CardLanguage } from "./art/card-language.js";
 import { bringInCardText } from "./view/card-text.js";
+import { bringInV2Text } from "./art/v2-text.js";
 import { setCardCorners } from "./art/card-corners.js";
 import { BalancedArtGate } from "./art/balanced-art.js";
 import { HouseRuleArtGate } from "./art/house-rule-art.js";
@@ -189,10 +196,15 @@ export function appSession(): AppSession {
     );
     setArtLanguage(settingsStore.current.cardLanguage);
     holdLayoutOptions(settingsStore.current.layoutOptions);
-    setCoreArtStyle(settingsStore.current.coreArt);
+    setCardArtStyle(settingsStore.current.coreArt);
     setCardCorners(settingsStore.current.cardCorners);
-    // The card language's text (issue #391) loads in the background; until it is in, sheets read in English, then redraw.
-    bringInCardText(settingsStore.current.cardLanguage);
+    // The words read beside a card load in the background; until they are in, sheets show the English card data.
+    const bringInText = ({ cardLanguage, coreArt }: Settings): void => {
+      // The card language's text (issue #391), and the wording printed on the V2-style scans (issue #1539).
+      bringInCardText(cardLanguage);
+      bringInV2Text(coreArt, artLanguageNow());
+    };
+    bringInText(settingsStore.current);
     setColorScheme(colorSchemeOf(settingsStore.current.darkMode));
     setCustomContentPrefs(customContentPrefsOf(settingsStore.current));
     onPowerSavingChange(() => settingsStore.refreshDefaults());
@@ -202,9 +214,9 @@ export function appSession(): AppSession {
       setPowerSavingIgnored(!now.powerSavingAdjust);
       setArtLanguage(now.cardLanguage);
       holdLayoutOptions(now.layoutOptions);
-      setCoreArtStyle(now.coreArt);
+      setCardArtStyle(now.coreArt);
       setCardCorners(now.cardCorners);
-      bringInCardText(now.cardLanguage);
+      bringInText(now);
       setColorScheme(colorSchemeOf(now.darkMode));
       // Custom content moved or unlocked: the shelves and locks follow on the next draw.
       setCustomContentPrefs(customContentPrefsOf(now));
@@ -241,14 +253,14 @@ export function appSession(): AppSession {
         notifySaveDataChanged("progress");
         if (lang === before) return;
         setArtLanguage(lang);
-        bringInCardText(lang);
+        bringInText(settingsStore.current);
       },
       cardLanguagesChanged(): void {
         const before = settingsStore.current.cardLanguage;
         const now = settingsStore.refreshDefaults().cardLanguage;
         if (now === before) return;
         setArtLanguage(now);
-        bringInCardText(now);
+        bringInText(settingsStore.current);
       },
       gameLog: emptyLog(),
       villainReview: null,
@@ -258,7 +270,12 @@ export function appSession(): AppSession {
     };
     // A language switch: every screen built from the game state builds again, now in the new language.
     const current = session;
-    onLanguageChange(() => current.store.republish());
+    onLanguageChange(() => {
+      // The version 2 wording is the drawn cards' own: in the installed app the language settles only once its downloads
+      // are read, after the settings are applied.
+      bringInV2Text(settingsStore.current.coreArt, artLanguageNow());
+      current.store.republish();
+    });
     // A Balanced Galaxy's Most Wanted game's edited scans (issue #609) follow the game screens' lifetime, below.
     followArtOf(current.store);
   }
