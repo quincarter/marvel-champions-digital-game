@@ -148,14 +148,14 @@ export function drawTileName(
   words: string,
   hero: boolean,
   dim: number,
-): void {
+): Rect | null {
   if (!hero) {
     const style = textStyle({ ...typeRole.rowTitle, lineHeight: 1 }, surface.paper.hex, dim);
     const text = scene.add.text(0, 0, words, { ...style, align: "center" });
     if (lines === 1) fitTight(text, rect.width, typeRole.rowTitle.size);
     else fitWrapped(text, rect.width, 2, typeRole.rowTitle.size);
     text.setPosition(rect.x + (rect.width - text.width) / 2, rect.y + rect.height - text.height + 1);
-    return;
+    return null;
   }
   const plate = scene.add.graphics();
   const text = scene.add.text(0, 0, words.toUpperCase(), {
@@ -166,4 +166,5 @@ export function drawTileName(
   const at: Rect = { x: rect.x, y: rect.y, width: text.width + 14, height: rect.height - 2 };
   skewPath(plate.fillStyle(surface.paper.hex, dim), at, at.y + at.height / 2).fillPath();
   text.setPosition(at.x + 7, at.y + (at.height - text.height) / 2);
+  return at;
 }

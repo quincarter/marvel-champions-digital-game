@@ -16,7 +16,6 @@ import { lerp } from "../../../../view/motion-math.js";
 import { payingCards } from "../../../../view/pay-on-table.js";
 import { playGroupFor } from "../../../../view/play-sheet-cards.js";
 import { PLAY_GROUPS, type PlayGroup } from "../../../../view/play-sheet.js";
-import { ringDiameterFor } from "../../../../view/team-up-layout.js";
 import { TILE_GAP } from "../../../../view/tile-rows.js";
 import type { BoardDrawContext } from "../../context.js";
 import { ownArt } from "../../card-lift.js";
@@ -32,8 +31,6 @@ import { drawPictureTile } from "./picture-tile.js";
 
 /** The first player token lies over the hero's top right corner, clear of the numbers at the left. */
 const TOKEN = 30;
-const LEAST_RING = 26;
-const RING_CLEAR = { top: 24, foot: 42 } as const;
 
 export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
   const { me } = model;
@@ -45,36 +42,20 @@ export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: Board
   const dealt = model.myDealt.length > 0 ? (dealtPileParts(rect, "card")?.rect ?? null) : null;
   const rings = ctx.teamUpRings;
   const worn = rings?.byPlayer.get(seat) ?? [];
-  // Between the numbers along the top and the name plate.
-  const diameter = Math.min(
-    ringDiameterFor(true),
-    rect.height - RING_CLEAR.top - RING_CLEAR.foot,
-    (rect.width - 10) / Math.max(1, worn.length) - 3,
-  );
-  // On a tile too low for a ring, words stand for it.
-  const badges = diameter >= LEAST_RING ? worn : [];
-  const spots = badges.map((_badge, index): Rect => ({
-    x: rect.x + 5 + index * (diameter + 3),
-    y: rect.y + rect.height - RING_CLEAR.foot - diameter,
-    width: diameter,
-    height: diameter,
-  }));
-  drawPictureTile(ctx, rect, panel, {
+  const spots = drawPictureTile(ctx, rect, panel, {
     hero: true,
-    keep: [...(model.firstPlayerId === seat ? [token] : []), ...(dealt ? [dealt] : []), ...spots],
-    notes: [
-      ...(rings?.waiting.has(seat) ? [t("teamUp.needsHeroShort")] : []),
-      ...(badges.length < worn.length ? [t("controls.shortcut.teamUp")] : []),
-    ],
+    keep: [...(model.firstPlayerId === seat ? [token] : []), ...(dealt ? [dealt] : [])],
+    notes: rings?.waiting.has(seat) ? [t("teamUp.needsHeroShort")] : [],
     form: me.subtitle,
+    ...(worn.length > 0 ? { rings: { count: worn.length, words: t("controls.shortcut.teamUp") } } : {}),
   });
   ctx.frame.tokenSpots.set(me.instanceId, token);
   // After the tile, so the pile and the ring take their own press. They lie on the hero, and go where it goes.
   const over = ctx.scene.children.list.length;
   drawDealtPile(ctx, rect, "card", seat, model.myDealt);
-  const radius = diameter / 2;
   for (const [index, at] of (rings ? spots : []).entries()) {
-    const badge = badges[index]!;
+    const badge = worn[index]!;
+    const radius = at.width / 2;
     const slot = { key: `${badge.key}@${me.instanceId}`, cx: at.x + radius, cy: at.y + radius, radius };
     drawTeamUpRing(ctx.scene, slot, badge, rings!);
   }

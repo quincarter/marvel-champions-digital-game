@@ -18,6 +18,7 @@ import { pipLabel, type BoardModel, type SeatRow } from "../../../view/board-mod
 import { dealtPileParts, dealtWords } from "../../../view/dealt-pile.js";
 import { heroTagColour } from "../../../view/hero-hues.js";
 import type { Rect } from "../../../view/layout.js";
+import type { TagRoom } from "../../../view/picture-tile.js";
 import {
   looseTeamTags,
   pictureTagParts,
@@ -26,6 +27,7 @@ import {
   tallTagParts,
   wideTagParts,
   type TagNeeds,
+  type TagParts,
 } from "../../../view/loose-team.js";
 import { otherSeatAbilityCards, type OtherSeatAbilityCard } from "../../../view/other-seat-abilities.js";
 import { seatContext } from "../../../view/seat-context.js";
@@ -85,6 +87,36 @@ export function drawLooseTeam(ctx: BoardDrawContext, rect: Rect, model: BoardMod
   const side = card && ctx.frame.sideShapes.get(model.me.instanceId);
   if (side) drawTurnOutline(ctx.scene, side, turnOf);
   else drawTurnRing(ctx.scene, card ?? null, card ? turnOf : null, ctx.scene.children.list.length);
+}
+
+/** Where what a press does to this hero may be written: clear of all the tag says, but for its last line. */
+function seatTagRoom(tag: Rect, parts: TagParts, nameWidth: number): TagRoom {
+  const { name, hp, form, minions, statuses, view, act, usable, ringMark, thumb, dealt, hand, turn, more, info } =
+    parts;
+  const held = [
+    hp,
+    form,
+    minions,
+    statuses,
+    view,
+    act,
+    usable,
+    ringMark,
+    thumb,
+    dealt,
+    hand,
+    turn,
+    more,
+    ...parts.rings,
+  ];
+  const own = (at: Rect): Rect => ({ ...at, x: at.x - tag.x, y: at.y - tag.y });
+  const shown = [...held, name && { ...name, width: nameWidth }].filter((at) => at !== null);
+  return {
+    area: { x: 2, y: 2, width: tag.width - 4, height: tag.height - 4 },
+    avoid: shown.map(own),
+    stats: info ? [own(info)] : [],
+    saysAll: true,
+  };
 }
 
 function drawTag(
@@ -169,6 +201,7 @@ function drawTag(
   // A hero who is out has no side up to name.
   if (!out) drawForm(ctx, parts.form, seat, dim);
   const pictures: { rect: Rect; id: InstanceId }[] = [];
+  let nameWidth = 0;
   if (parts.name) {
     // Across the portrait the name wants a ground of its own.
     const onArt = orientation !== "tall" && parts.name.y < parts.portrait.y + parts.portrait.height;
@@ -177,7 +210,7 @@ function drawTag(
         .graphics()
         .fillStyle(surface.ink.hex, 0.8 * dim)
         .fillRect(parts.name.x, parts.name.y, parts.name.width, parts.name.height);
-    drawName(ctx, parts.name, seat, orientation, orientation === "tall" ? words : [], dim);
+    nameWidth = drawName(ctx, parts.name, seat, orientation, orientation === "tall" ? words : [], dim);
   }
   drawHp(ctx, parts.hp, seat, dim);
 
@@ -222,6 +255,7 @@ function drawTag(
   }
 
   ctx.frame.hitRects.set(id, tag);
+  if (orientation !== "tall") ctx.frame.tagRooms.set(id, seatTagRoom(tag, parts, nameWidth));
   const look = (): void => {
     if (store.state.peekSeat !== null && store.state.perspectiveId === seat.playerId) store.endSeatPeek();
     else ctx.opensTeammate(() => store.peekAtSeat(seat.playerId));
@@ -479,13 +513,13 @@ function drawName(
   orientation: TagShape,
   notes: readonly string[],
   dim: number,
-): void {
+): number {
   const { scene } = ctx;
   const style = textStyle(typeRole.rowTitle, LIGHT, dim);
   if (orientation !== "tall") {
     const text = scene.add.text(at.x, at.y, seat.name, style);
     fitText(text, at.width, typeRole.rowTitle.size);
-    return;
+    return text.displayWidth;
   }
   const noted = notes.length > 0;
   const name = scene.add
@@ -501,7 +535,7 @@ function drawName(
     if (noted) name.setX(at.x + at.width * 0.36);
   }
   fitText(name, at.height - 4, typeRole.rowTitle.size);
-  if (!noted) return;
+  if (!noted) return at.width;
   const beside = scene.add
     .text(
       at.x + at.width * (two ? 0.86 : 0.78),
@@ -513,6 +547,7 @@ function drawName(
     .setAngle(-90)
     .setLetterSpacing(0);
   fitText(beside, at.height - 4, typeRole.label.size);
+  return at.width;
 }
 
 function drawHp(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number): void {

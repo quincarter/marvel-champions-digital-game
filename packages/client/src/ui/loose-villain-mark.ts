@@ -47,7 +47,7 @@ export function drawTableMark(
   // A low card in the hand over a docked phase keeps its ring alone: words would cover what it says of itself ("Play
   // now"), and the dock says what the press does. An armed card still says what the next tap does.
   if (inHand && !selected && Math.min(rect.height, foot - rect.y) < LOW_HAND_CARD) return [ring];
-  const ground = scene.add.graphics();
+  const plate = scene.add.graphics();
   const words = scene.add
     .text(
       side?.labelX ?? rect.x + rect.width / 2,
@@ -59,11 +59,15 @@ export function drawTableMark(
     .setAlign("center")
     // Wrapped to the card: shrunk or run over its neighbors, it could not be read.
     .setWordWrapWidth(room ? rect.width - 8 : rect.width + 8);
+  let ground: Rect | null = null;
   if (room) {
     const spot = (): Rect | null => tagSpot(room, words.width + 8, words.height + 4);
     // The first line is what the answer does; the step panel says the rest too.
     const at = spot() ?? (words.setText(label.split("\n")[0]!), spot());
-    if (at) words.setPosition(rect.x + at.x + at.width / 2, rect.y + at.y + at.height - 2);
+    if (at) {
+      ground = { ...at, x: rect.x + at.x, y: rect.y + at.y };
+      words.setPosition(ground.x + ground.width / 2, ground.y + ground.height - 2);
+    }
     // A whole side keeps it over everything written there, inside the side's own edges.
     else if (side) words.setX(Math.min(side.labelX, rect.x + rect.width - words.width / 2 - 12)).setY(side.labelFoot);
     // A tile with no room left gives up its name, never its health.
@@ -74,14 +78,16 @@ export function drawTableMark(
     const inView = Math.min(rect.height, foot - rect.y);
     if (words.height > inView * 0.4) words.setText(label.split("\n")[0]!);
   }
-  if (words.y > foot - 4) words.setY(foot - 4);
-  ground
-    .fillStyle(signal.caution.hex, 1)
-    .fillRect(
-      words.x - words.displayWidth / 2 - (room ? 4 : 6),
-      words.y - words.displayHeight - (room ? 2 : 3),
-      words.displayWidth + (room ? 8 : 12),
-      words.displayHeight + (room ? 4 : 6),
-    );
-  return [ring, ground, words];
+  if (words.y > foot - 4) {
+    words.setY(foot - 4);
+    ground = null;
+  }
+  ground ??= {
+    x: words.x - words.displayWidth / 2 - (room ? 4 : 6),
+    y: words.y - words.displayHeight - (room ? 2 : 3),
+    width: words.displayWidth + (room ? 8 : 12),
+    height: words.displayHeight + (room ? 4 : 6),
+  };
+  plate.fillStyle(signal.caution.hex, 1).fillRect(ground.x, ground.y, ground.width, ground.height);
+  return [ring, plate, words];
 }

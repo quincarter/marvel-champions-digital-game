@@ -748,7 +748,7 @@ function blocksOf(
 
   if (panel.unhurtable) note("unhurtable", 1, t("board.tag.unhurtable"), "damage");
   (panel.traitNotes ?? []).forEach((words, index) => note(`trait${index}`, 12, words));
-  if (options.form) note("form", 9, options.form);
+  if (options.form) note("form", 4, options.form);
   const handSize = changedHandSizeText(panel.handSize);
   if (handSize) note("hand", 11, handSize);
   if (panel.countNote) note("count", 10, panel.countNote);

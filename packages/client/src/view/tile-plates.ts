@@ -44,7 +44,7 @@ export interface PlateFacts {
    * discard an attachment (in the icon font).
    */
   readonly lead?: readonly { readonly words: string; readonly tone?: PlateTone; readonly rank?: number }[];
-  /** An identity's own: its form, Team-Up. */
+  /** An identity's own: Team-Up. */
   readonly notes?: readonly string[];
   readonly width: number;
 }
