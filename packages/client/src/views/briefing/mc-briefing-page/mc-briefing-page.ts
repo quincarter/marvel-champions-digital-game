@@ -255,15 +255,16 @@ export class McBriefingPage extends BriefingElement {
 
   #wide(m: BriefingPageModel) {
     const { plan } = m;
-    const aside = plan.seatCall ? nothing : html`${plan.hasPool ? nothing : this.#modes(m)}`;
+    // Without a pool the issue's own choices stand with the decks, where they are in sight as the page opens.
+    const aside = plan.seatCall ? nothing : html`${plan.hasPool ? nothing : this.#issueSections(m)}${this.#modes(m)}`;
     return html`<div class="columns">
       ${this.#hero(m)}
       <div class="paper">
         <div class="sheet" ?data-own=${plan.callOwnsScroll}>
           ${this.#lead(m)}
           <div class="cols">
-            <div class="left">${this.#story(m, true)}</div>
-            <div class="aside">${this.#panelBody(m)}${plan.hasPool && !plan.seatCall ? this.#modes(m) : aside}</div>
+            <div class="left">${this.#story(m, plan.hasPool)}</div>
+            <div class="aside">${this.#panelBody(m)}${aside}</div>
           </div>
           ${this.#inPlay(m)}
         </div>
