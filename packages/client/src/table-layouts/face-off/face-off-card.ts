@@ -35,13 +35,19 @@ export const edgeRoom = (stored: LayoutOptionValues | undefined, lean: number): 
 /** An upright table this tall under its title bar has the room for that under its faces. */
 const PEEK_FROM = 560;
 
-/** The strip under both faces of an upright table: no such table has the height to stand a card up to read. */
+/**
+ * The strip under both faces of an upright table, for a player who has the cards tucked. No such table has the height
+ * to stand a card up to read, so cards that are to be shown take no strip there.
+ */
 export const footPeek = (stored: LayoutOptionValues | undefined, height: number): number =>
-  characterCardsOf(stored) !== "hidden" && height >= PEEK_FROM ? FOOT_PEEK : 0;
+  characterCardsOf(stored) === "tucked" && height >= PEEK_FROM ? FOOT_PEEK : 0;
 
-/** A face's `card` for that strip, or none without one. */
-export const faceCard = (peek: number): { readonly card?: TableSideCard } =>
-  peek > 0 ? { card: { mode: "tucked", under: "foot", peek } } : {};
+/** A face's `card`, under its foot: none where the player hides it, or where the table is too short for the strip. */
+export function faceCard(stored: LayoutOptionValues | undefined, height: number): { readonly card?: TableSideCard } {
+  const mode = characterCardsOf(stored);
+  if (mode === "hidden" || height < PEEK_FROM) return {};
+  return { card: { mode, under: "foot", peek: footPeek(stored, height) } };
+}
 
 /** For a side's `card`: left out when the player hides it. */
 export function sideCard(stored: LayoutOptionValues | undefined): { readonly card?: TableSideCard } {

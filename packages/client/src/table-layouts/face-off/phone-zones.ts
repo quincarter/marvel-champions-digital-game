@@ -127,7 +127,7 @@ function upright(input: PlaceInput): UngroupedZones {
   // Under the other heroes' row, or a replay's controls, there is nothing for a picture to show through.
   const behindBar = wideBar || teamRoom > 0 || isReplay(options) ? 0 : chrome.height;
   const peek = footPeek(input.stored, own);
-  const card = faceCard(peek);
+  const card = faceCard(input.stored, own);
   const sides: TableSides = {
     hero: {
       rect: heroRect,

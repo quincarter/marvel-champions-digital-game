@@ -32,6 +32,10 @@ describe("a shown card", () => {
   it("is tucked where the words leave no card's height", () => {
     const spot = characterCardSpot(hero, { mode: "shown", under: "edge", peek: 28 }, { stackTop: 350, tagFoot: 70 });
     expect(spot.mode).toBe("tucked");
+    expect(spot.edge).toBeNull();
+    const face = characterCardSpot(hero, { mode: "shown", under: "foot", peek: 0 }, { stackTop: 120, tagFoot: 60 });
+    expect(face.edge).toBeNull();
+    expect(face.out.y).toBeGreaterThanOrEqual(hero.rect.y + hero.rect.height);
   });
 });
 

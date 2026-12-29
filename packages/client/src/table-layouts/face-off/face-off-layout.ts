@@ -324,6 +324,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
   const usable = area.width - gutter * 2;
   // With other heroes at the table the rows under the faces have none to spare.
   const peek = team ? 0 : footPeek(input.stored, tableHeight);
+  const card = team ? {} : faceCard(input.stored, tableHeight);
   const schemesTop = top + facesHeight + gap + peek;
   // Under the faces: the schemes, then a play area over its piles and, with a team, the other heroes.
   const underFaces = tableHeight - facesHeight - peek - gap * 3;
@@ -393,7 +394,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
         info: { x: left, y: infoTop, width: middle - lean / 2 - gap - left, height: infoHeight },
         lean: { edge: "right", by: lean },
         chipsUnder: FACES_MAX + 1,
-        ...faceCard(peek),
+        ...card,
       },
       villain: {
         rect: villainRect,
@@ -405,7 +406,7 @@ function uprightZones(input: PlaceInput): PlacedZones {
         },
         lean: { edge: "left", by: lean },
         chipsUnder: FACES_MAX + 1,
-        ...faceCard(peek),
+        ...card,
       },
     },
   };
