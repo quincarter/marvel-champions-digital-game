@@ -14,6 +14,7 @@ import { appSession } from "../../../session.js";
 import { liveWatchDefault } from "../../../platform/live-watch.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
 import type { CardId } from "@mc/content";
+import type { CardFace } from "../../../art/art-source.js";
 import { SCENES } from "../../keys.js";
 import type { CampaignBriefingData } from "../routes.js";
 import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-screen-host.js";
@@ -34,9 +35,13 @@ export function startBriefingScreen(
     void host.navigate(() => requestScreenAsync(scene, SCENES.campaignRun, { runId: state.data.runId }));
   };
 
-  const inspectCard = (cardId: string, choice?: { readonly optionId: string; readonly label: string }): void => {
+  const inspectCard = (
+    cardId: string,
+    choice?: { readonly optionId: string; readonly label: string },
+    face: CardFace = { kind: "front" },
+  ): void => {
     screen.launch(SCENES.inspect, {
-      card: { cardId: cardId as CardId, face: { kind: "front" } },
+      card: { cardId: cardId as CardId, face },
       ...(choice ? { choice } : {}),
     });
   };
@@ -79,7 +84,7 @@ export function startBriefingScreen(
       case "set-mode":
         return void flow.setIssueMode(detail.action);
       case "inspect":
-        return inspectCard(detail.cardId, detail.choice);
+        return inspectCard(detail.cardId, detail.choice, detail.face);
     }
   };
 
@@ -113,6 +118,7 @@ export function startBriefingScreen(
         hints,
         reducedMotion: appSession().settings.reducedMotion,
         deckProblems: (record) => flow.deckProblems(record),
+        inPlay: (record) => flow.inPlay(record),
       });
     },
     // The page order, the watch toggle after Open; nothing behind the "which deck?" chooser can be reached.

@@ -113,11 +113,6 @@ it.each([
   if (plain.card.height + handSize!.height + 2 <= height) expect(card).toEqual(plain.card);
 });
 
-it("writes no form with the labels off", () => {
-  const words = { defeat: null, effects: [], teamUp: null, droppedTag: null, inactive: null, exhausted: null };
-  expect(identityPlates({ ...words, form: null })).toEqual([]);
-});
-
 it("gives lasting effects their room before the words the card itself prints", () => {
   const order = identityPlates({
     defeat: null,

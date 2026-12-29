@@ -31,14 +31,25 @@ import {
 } from "../view/story-bubble-model.js";
 import { tipToastRectOf } from "../view/tip-toast-model.js";
 import { speechBubble } from "./campaign-chrome.js";
+import { CHIP_HEIGHT, CHIP_LAP, cutToFit, plate } from "./story-fit.js";
 import { onTap } from "./tap.js";
 import { textStyle } from "./theme.js";
 import { clipLine } from "./widgets.js";
 
 /** Above the table's cards, under the hover popover and the phase band. */
-const DEPTH = 1000;
+export const DEPTH = 1000;
 export const SHADOW = NARRATION_SHADOW;
 const NOTE_PAD = 8;
+/** A bubble over its speaker's side: in from the edge, and its tail this far below it. */
+const OVER_INSET = 16;
+const OVER_TAIL = 24;
+/** Over the faces: how far past them a story line's plate may reach, and the width kept for the corner tag. */
+const FACE_REACH = 14;
+const FACE_TAG = 48;
+/** A headline bubble stands under the title bar. */
+const HEADLINE_TOP = 48;
+/** A headline bubble keeps this far off the left edge. */
+const HEADLINE_INSET = 4;
 /** How far a stat badge, a bar or a chip reaches past the words drawn on it. */
 const PLATE = 10;
 /** Where the face sits in a card scan's art window. */
@@ -67,6 +78,14 @@ export interface StoryBubbleInput {
   readonly onGuide?: () => void;
   /** The portrait pops by itself and the bubble opens after it (`twoPopsAt`). */
   readonly twoPops?: boolean;
+  /**
+   * The free band at the head of the speaker's own side of a table that shows the two side by side, over their picture
+   * and clear of their card and labels: the bubble stands there, its tail down to them, with no portrait. A line too
+   * tall for it is placed as on any other table.
+   */
+  readonly over?: Rect;
+  /** The head of the screen, under the title bar and across it: a phone's line, opened by the player's own press. */
+  readonly headline?: boolean;
 }
 
 export interface DrawnStoryBubble {
@@ -97,14 +116,18 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
   const narrator = line.speaker === null;
   const sizes = storySizesOf(input.viewport, input.smallScreen, narrator);
   // Read before anything of the bubble's own is added to the table, and only to place a line that has no spot yet.
-  const obstacles: Weighted[] = input.spot
-    ? []
-    : [
-        ...[input.handRect, ...input.keepClear].map((rect) => ({ rect, weight: HARD })),
-        ...inkOnTable(scene, input.viewport),
-        ...input.cards,
-      ];
-  const left = narrator ? 0 : sizes.portrait + sizes.gap;
+  const { over } = input;
+  const obstacles: Weighted[] =
+    input.spot || over || input.headline
+      ? []
+      : [
+          ...[input.handRect, ...input.keepClear].map((rect) => ({ rect, weight: HARD })),
+          ...inkOnTable(scene, input.viewport),
+          ...input.cards,
+        ];
+  // Over its speaker's picture the bubble needs no face of its own.
+  const faceless = narrator || !!over;
+  const left = faceless ? 0 : sizes.portrait + sizes.gap;
 
   const preferred = (size: { readonly width: number; readonly height: number }): Rect =>
     tipToastRectOf({
@@ -118,13 +141,24 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
   /** The words at one width, built and, for a line with no spot yet, given the clearest one there is for them. */
   const lay = (bubbleWidth: number) => {
     // Everything that pops, laid out from (0, 0), the portrait's own top left corner.
-    const words = narrator
+    let words = narrator
       ? narrationBox(scene, line.text, { ...sizes, bubbleWidth })
       : speechBubble(scene, left, 0, bubbleWidth, line.meaning ? `${line.text}\n(${line.meaning})` : line.text, {
           speaker: line.speaker!.name,
           size: sizes.textSize,
-          pointAt: { x: sizes.portrait, y: sizes.portrait / 2 },
+          ...(over ? {} : { pointAt: { x: sizes.portrait, y: sizes.portrait / 2 } }),
         });
+    // The tail down to the speaker: the bubble is built again once its height is known. A note under it stands there
+    // instead, and the bubble goes without.
+    if (over && !narrator && !line.note) {
+      const { rect } = words;
+      for (const object of words.objects) object.destroy();
+      words = speechBubble(scene, 0, 0, bubbleWidth, line.meaning ? `${line.text}\n(${line.meaning})` : line.text, {
+        speaker: line.speaker!.name,
+        size: sizes.textSize,
+        pointAt: { x: rect.width / 2, y: rect.height + OVER_TAIL },
+      });
+    }
     const objects = [...words.objects];
     if (input.onDismiss) {
       const x = words.rect.x + words.rect.width - 10;
@@ -151,30 +185,46 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
     // Held off the table until one is chosen.
     for (const object of objects) scene.children.remove(object);
     const size = { width: left + body.width + SHADOW, height: Math.max(sizes.portrait, body.height) + SHADOW };
+    if (over) {
+      const rect = { x: over.x + OVER_INSET, y: over.y, ...size };
+      return { words, objects, body, noteRect, bubbleWidth, rect, cost: 0 };
+    }
+    if (input.headline) {
+      const rect = { x: input.viewport.x + HEADLINE_INSET, y: input.viewport.y + HEADLINE_TOP, ...size };
+      return { words, objects, body, noteRect, bubbleWidth, rect, cost: 0 };
+    }
     if (input.spot) {
       const rect = { x: input.spot.bounds.x, y: input.spot.bounds.y, ...size };
       return { words, objects, body, noteRect, bubbleWidth, rect, cost: 0 };
     }
     // What is painted, from the box's top left corner, shadow included: the portrait, then the words.
     const parts: Rect[] = [{ x: left, y: 0, width: body.width + SHADOW, height: body.height + SHADOW }];
-    if (!narrator) parts.push({ x: 0, y: 0, width: left, height: sizes.portrait + SHADOW });
+    if (!faceless) parts.push({ x: 0, y: 0, width: left, height: sizes.portrait + SHADOW });
     const placed = placeStory({ viewport: input.viewport, ...size, parts, preferred: preferred(size), obstacles });
     return { words, objects, body, noteRect, bubbleWidth, ...placed };
   };
 
-  let laid = lay(input.spot?.width ?? sizes.bubbleWidth);
-  if (laid.cost > SAME && sizes.wideWidth > sizes.bubbleWidth) {
+  const across = over ? Math.min(sizes.bubbleWidth, over.width - OVER_INSET * 2) : sizes.bubbleWidth;
+  const full = input.viewport.width - left - HEADLINE_INSET * 2 - SHADOW;
+  let laid = lay(input.headline ? full : over ? across : (input.spot?.width ?? across));
+  if (!over && !input.headline && laid.cost > SAME && sizes.wideWidth > sizes.bubbleWidth) {
     const wide = lay(sizes.wideWidth);
     const [kept, dropped] = wide.cost < laid.cost - SAME ? [wide, laid] : [laid, wide];
     for (const object of dropped.objects) object.destroy();
     laid = kept;
   }
   const { words, objects, body, rect: at } = laid;
+  // Too tall for the room at the head of its side: it goes where a line goes on any table.
+  if (over && at.height > over.height) {
+    for (const object of objects) object.destroy();
+    const { over: _, ...elsewhere } = input;
+    return drawStoryBubble(scene, elsewhere);
+  }
 
-  const portrait = narrator ? null : { x: at.x, y: at.y, width: sizes.portrait, height: sizes.portrait };
+  const portrait = faceless ? null : { x: at.x, y: at.y, width: sizes.portrait, height: sizes.portrait };
   const parts: Rect[] = [{ x: at.x + left, y: at.y, width: body.width, height: body.height }];
   if (portrait) parts.push({ x: at.x, y: at.y, width: left, height: sizes.portrait });
-  if (input.offCards && coversCard(parts, input.cards)) {
+  if (input.offCards && !over && coversCard(parts, input.cards)) {
     for (const object of objects) object.destroy();
     return null;
   }
@@ -189,8 +239,8 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
   }
 
   // The tail's tip, or the caption's middle: what the pop grows from.
-  const pivot = narrator
-    ? { x: body.width / 2, y: body.height / 2 }
+  const pivot = faceless
+    ? { x: body.width / 2, y: over ? body.height : body.height / 2 }
     : { x: sizes.portrait, y: Math.min(sizes.portrait, words.rect.height) / 2 };
   const inner = scene.add.container(-pivot.x, -pivot.y, objects);
   const popping = scene.add.container(at.x + pivot.x, at.y + pivot.y, [inner]).setDepth(DEPTH);
@@ -239,8 +289,10 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
 }
 
 /**
- * A remark over the faces of a table that shows them side by side: it stands against the other one's edge and its tail
- * points at the one speaking, so it needs no portrait. It leaves by itself and takes no press.
+ * A line over the faces of a table that shows them side by side: it stands against the other one's edge and its tail
+ * points at the one speaking, so it needs no portrait. A remark leaves by itself and takes no press. A story line
+ * (`onOpen`) opens on a press, carries "What it means" on its lower corner where it has a rule note, and is cut where
+ * it would not fit, the whole of it a press away.
  */
 export function drawFaceBubble(
   scene: Phaser.Scene,
@@ -249,47 +301,71 @@ export function drawFaceBubble(
     spot,
     side,
     twoPops,
+    onOpen,
   }: {
     readonly line: BattleLine;
     readonly spot: Rect;
     readonly side: "hero" | "villain";
     /** It opens as a bubble does beside its portrait (`twoPopsAt`), on a table of loose cards. */
     readonly twoPops?: boolean;
+    readonly onOpen?: () => void;
   },
 ): DrawnStoryBubble {
-  const said = line.meaning ? `${line.text} (${line.meaning})` : line.text;
+  const said = !onOpen && line.meaning ? `${line.text} (${line.meaning})` : line.text;
+  const chip = !!onOpen && !!line.note;
+  // A story line's plate may reach down onto the top of the stats, and its words keep clear of the villain's tag.
+  const room = spot.height + (chip ? FACE_REACH - (CHIP_HEIGHT - CHIP_LAP) : 0);
+  const corner = onOpen ? FACE_TAG : 0;
   const hero = side === "hero";
   // Any shorter and `speechBubble` draws no tail.
   const tail = 22;
-  const pad = { x: 10, y: 6 };
-  const widest = spot.width - tail;
+  const pad = onOpen ? { x: 10, y: CHIP_LAP } : { x: 10, y: 6 };
+  const widest = spot.width - tail - corner;
   // Long words take the width first, then smaller print: a taller bubble would lie over the numbers under the faces.
   const tries = [
     { size: 13, maxWidth: Math.round(widest * 0.7) },
     ...[13, 12, 11].map((size) => ({ size, maxWidth: widest })),
   ];
   let fit = tries[0]!;
-  let made = speechBubble(scene, 0, 0, fit.maxWidth, said, { size: fit.size, pad });
-  for (const next of tries.slice(1)) {
-    if (made.rect.height <= spot.height) break;
+  const measure = (text: string): Rect => {
+    const made = speechBubble(scene, 0, 0, fit.maxWidth, text, { size: fit.size, pad });
     for (const object of made.objects) object.destroy();
+    return made.rect;
+  };
+  for (const next of tries.slice(1)) {
+    if (measure(said).height <= room) break;
     fit = next;
-    made = speechBubble(scene, 0, 0, fit.maxWidth, said, { size: fit.size, pad });
   }
-  const { width, height } = made.rect;
-  for (const object of made.objects) object.destroy();
+  const shown = onOpen ? cutToFit(said, (text) => measure(text).height <= room) : said;
+  const { width, height } = measure(shown);
   // Against the far edge, away from the one speaking.
   const at: Rect = {
-    x: Math.round(hero ? spot.x + spot.width - width : spot.x),
-    y: Math.round(spot.y + Math.max(0, (spot.height - height) / 2)),
+    x: Math.round(hero ? spot.x + spot.width - corner - width : spot.x),
+    y: Math.round(spot.y + Math.max(0, (room - height) / 2)),
     width,
     height,
   };
   const pointAt = { x: hero ? at.x - tail : at.x + width + tail, y: at.y + height / 2 };
-  const { objects } = speechBubble(scene, at.x, at.y, fit.maxWidth, said, { size: fit.size, pad, pointAt });
+  const objects = [...speechBubble(scene, at.x, at.y, fit.maxWidth, shown, { size: fit.size, pad, pointAt }).objects];
+  let foot = at.y + at.height;
+  if (chip) {
+    const colors = { fill: signal.caution.hex, ink: surface.inkOnHue.hex };
+    objects.push(...plate(scene, at.x + at.width - 4, foot - CHIP_LAP, t("story.meaning"), colors).objects);
+    foot += CHIP_HEIGHT - CHIP_LAP;
+  }
   for (const object of objects) scene.children.remove(object);
-  const inner = scene.add.container(-pointAt.x, -pointAt.y, [...objects]);
+  const inner = scene.add.container(-pointAt.x, -pointAt.y, objects);
   const popping = scene.add.container(pointAt.x, pointAt.y, [inner]).setDepth(DEPTH);
+  // A whole target, however short the line.
+  const press: Rect = { ...at, height: Math.max(hit.target, foot - at.y) };
+  if (onOpen) {
+    const zone = scene.add
+      .zone(press.x, press.y, press.width, press.height)
+      .setOrigin(0, 0)
+      .setDepth(DEPTH + 1)
+      .setInteractive({ useHandCursor: true });
+    onTap(zone, onOpen, `story-strip:${line.id}`);
+  }
   return {
     pop: (elapsed) => {
       const { scale, alpha } = twoPops ? twoPopsAt(elapsed).bubble : popAt(elapsed);
@@ -297,8 +373,9 @@ export function drawFaceBubble(
     },
     bounds: at,
     width,
-    rects: [],
-    parts: [at],
+    rects: onOpen ? [press] : [],
+    parts: [{ ...at, height: foot - at.y }],
+    ...(onOpen ? { strip: true as const } : {}),
   };
 }
 
@@ -522,7 +599,7 @@ function noteStrip(
  * hero side for a hero), which frames a face far closer than a full-length picture would. With no scan yet, or none at
  * all, their initial stands in.
  */
-function drawPortrait(
+export function drawPortrait(
   scene: Phaser.Scene,
   input: Pick<StoryBubbleInput, "line" | "speakerCard" | "speakerFace">,
   rect: Rect,

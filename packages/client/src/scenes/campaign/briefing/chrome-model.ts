@@ -81,6 +81,7 @@ export function bottomModelOf(
       ? { label: t("live.setup.title"), on: state.watchable }
       : null;
   const actionBar: ActionBarModel = {
+    mapLabel: t("briefing.map"),
     editLabel: t(phone ? "briefing.edit.phone" : "briefing.edit").toLocaleUpperCase(),
     openLabel: label.toLocaleUpperCase(),
     canOpen,
@@ -108,7 +109,7 @@ export function seatPickerOf(state: BriefingState, record: CampaignRecord): Seat
   };
 }
 
-/** The box art faded across the page (unless the setting is off) and the colour the side pane fades into. */
+/** The box art faded across the page (unless the setting is off) and the colour behind the issue's picture. */
 export function artOf(record: CampaignRecord, leases: PictureLeases): BriefingArtModel {
   const settings = appSession().settings;
   const campaignId = record.campaignId as string;

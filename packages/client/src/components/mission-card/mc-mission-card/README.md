@@ -11,6 +11,11 @@ type in a tall column; under 260px of height the header is one line, and from 56
 | --------------- | -------------------------- | ---------------------------------------------------------- |
 | `model`         | `MissionCardModel \| null` | null draws nothing; every word already translated          |
 | `reducedMotion` | boolean (`reduced-motion`) | the app's setting; set it with or before the first `model` |
+| `look`          | `""` \| `"sheet"`          | the designed panel, with the issue's number and the cards  |
+| `edge`          | `""` \| `"bottom"`         | a sheet as wide as the screen: rounded, up from the foot   |
+
+With `look="sheet"`, `model.issue` is said before the mission's name under the heading and `model.cards` are pictures
+below the points where the box is at least 380 by 520; each has `data-card-id`, for the host's card hover popover.
 
 `scroller` is the scrolling part (the pad's right stick).
 

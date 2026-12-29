@@ -29,6 +29,7 @@ import {
   type CharacterPanel,
 } from "../../view/board-model.js";
 import { retaliateBadge } from "../../view/combat-badges.js";
+import { sideHeadroom } from "../../view/story-bubble-model.js";
 import { FOOT_STRIP_HEIGHT } from "../../view/foot-strip-layout.js";
 import { hpFromValue } from "../../view/hp-motion.js";
 import { hpNumber, hpRatio } from "../../view/hp-format.js";
@@ -431,6 +432,9 @@ export function drawSide(
     slidesAs(scene, firstCard, SIDE_ART);
   }
   shakeStruck(ctx, id, firstCard);
+  // Where a story line may stand over this side; a card tucked under its foot is behind the picture.
+  const onPicture = side.card && side.card.under !== "foot" ? ctx.frame.characterCards.get(id) : undefined;
+  ctx.frame.sideHeads.set(kind, sideHeadroom(rect, { tagFoot, cardTop: onPicture?.rest.y ?? null, stackTop }));
   // The flash is a card: the one shown on the side, else a card's shape in its middle.
   flashStruck(ctx, id, ctx.frame.characterCards.get(id)?.rest ?? ctx.frame.hoverSizeRects.get(id) ?? hit);
   drawStatusClearFlash(scene, hit, ctx.motion.statusClearFlash(id));

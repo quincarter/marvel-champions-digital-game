@@ -8,10 +8,6 @@ export const McBriefingHandledStyles = css`
   mc-section-heading {
     margin-bottom: 12px;
   }
-  .list {
-    border: 2px solid var(--mc-line-ink);
-    padding: 2px 0;
-  }
   .list mc-briefing-handled-row + mc-briefing-handled-row {
     border-top: 1px solid color-mix(in srgb, var(--mc-line-ink) 20%, transparent);
   }
