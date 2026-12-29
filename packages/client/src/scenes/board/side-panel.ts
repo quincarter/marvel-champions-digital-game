@@ -26,9 +26,10 @@ import {
   changedHandSizeText,
   threatNote,
   tuckedLine,
+  type BoardModel,
   type CharacterPanel,
-  type VillainPanel,
 } from "../../view/board-model.js";
+import type { VillainSides } from "../../view/shared-side.js";
 import { retaliateBadge } from "../../view/combat-badges.js";
 import { FOOT_STRIP_HEIGHT } from "../../view/foot-strip-layout.js";
 import { hpFromValue } from "../../view/hp-motion.js";
@@ -67,6 +68,7 @@ import {
   heroTagPlace,
   lowRingRoom,
   morePress,
+  nameInRow,
   sideTagOf,
   sideTagRoom,
   twoLineTag,
@@ -238,6 +240,10 @@ export function drawSide(
       )
     : null;
 
+  // A low villain's only card, or the one to use now, is named in what his chips leave of their row.
+  const chipsRow: Rect = { ...info, height: CHIP_ROW.height };
+  const named = options.holdsAttached && chips && nameInRow(chipsRow, chips, true) ? toName(ctx, panel) : null;
+
   const tagWords = sideTagOf(panel.subtitle, kind);
   // The top of a low side is its hero's face: the tag goes beside the name, or beside a
   // short row of stats, where there is room for it.
@@ -321,7 +327,7 @@ export function drawSide(
     const blocks = blocksOf(
       ctx,
       panel,
-      { ...options, asCards, ...(formInStack ? { form: tagWords } : {}) },
+      { ...options, asCards, named, ...(formInStack ? { form: tagWords } : {}) },
       info.width,
       dim,
       taps,
@@ -428,6 +434,11 @@ export function drawSide(
     drawChips(ctx, panel, chipStats, slots, dim);
   } else if (!chips && plan.stat) drawBursts(ctx, plan.stat, panel, tiles, sizes.burst, align, dim);
   slidesAs(scene, statsFrom, SIDE_STATS);
+  if (named && chips && plan.stat) {
+    const at = nameInRow({ ...chipsRow, y: plan.stat.y }, chips, plan.more !== null)!;
+    drawAttachmentStrip(ctx, at, named, dim);
+    taps.push(attachedTarget(ctx, at, named.instanceId, id));
+  }
 
   const edge = edgeState(controller.selection, id);
   if (edge === "selected" || edge === "aimed") {
@@ -494,17 +505,29 @@ export function drawSide(
   }
 }
 
-/** The villain who has the top of the active one's side (`view/shared-side.ts`). A slide brings him in whole. */
-export function drawOtherSide(
+/** The active villain on his side, and the one who has the top of it (`view/shared-side.ts`). */
+export function drawVillainSides(
   ctx: BoardDrawContext,
-  { side, villain }: { readonly side: TableSide; readonly villain: VillainPanel },
+  { main, other }: Pick<VillainSides<BoardModel>, "main" | "other">,
+  { villain, villains }: BoardModel,
+  options: Pick<DrawSideOptions, "covers" | "keepPicture">,
 ): void {
+  if (!villain) return;
+  // One of several says which it is, as his panel does.
+  const among = villains.length > 1 && villains.find((one) => one.panel.instanceId === villain.instanceId);
+  drawSide(ctx, main, villain, {
+    kind: "villain",
+    ...options,
+    ...(among ? { leadChips: villainLeadChips(among) } : {}),
+  });
+  if (!other) return;
   const from = ctx.scene.children?.list.length ?? 0;
-  drawSide(ctx, side, villain.panel, {
+  drawSide(ctx, other.side, other.villain.panel, {
     kind: "villain",
     holdsAttached: true,
-    leadChips: villainLeadChips(villain),
+    leadChips: villainLeadChips(other.villain),
   });
+  // A slide brings him in whole.
   slidesAs(ctx.scene, from, SIDE_ART);
 }
 
@@ -761,7 +784,12 @@ function blocksOf(
    * `form`: the hero's form and aspect, where no corner of the picture is free for them. `asCards`: the attached cards
    * that lie on the side as cards.
    */
-  options: DrawSideOptions & { readonly form?: string; readonly asCards: ReadonlySet<InstanceId> },
+  options: DrawSideOptions & {
+    readonly form?: string;
+    readonly asCards: ReadonlySet<InstanceId>;
+    /** The attached card that has its name in the row of chips. */
+    readonly named: Attachment | null;
+  },
   width: number,
   dim: number,
   taps: Tap[],
@@ -839,7 +867,9 @@ function blocksOf(
 
   // The active villain's attachments lie on the table as cards of their own (`drawEnemies` with `villainAside`).
   if (options.kind === "hero" || options.holdsAttached) {
-    const attachments = panel.attachments.filter((chip) => !options.asCards.has(chip.instanceId));
+    const attachments = panel.attachments.filter(
+      ({ instanceId }) => !options.asCards.has(instanceId) && instanceId !== options.named?.instanceId,
+    );
     attachmentBlocks(ctx, { ...panel, attachments }, width, dim, taps, blocks);
   }
 
@@ -854,6 +884,28 @@ function attachedTarget(ctx: BoardDrawContext, at: Rect, attachment: InstanceId,
     if (!ctx.frame.hitRects.has(attachment)) ctx.frame.hitRects.set(attachment, at);
     makeAttachedTap(ctx, at, attachment, host, () => ctx.controller.onCharacterTap(attachment));
   };
+}
+
+/** The attachment a low side names in its chips' row: its only one, or the one that can or must be used. */
+function toName(ctx: BoardDrawContext, { attachments }: CharacterPanel): Attachment | null {
+  const [first] = urgentFirst(ctx, attachments);
+  // Cards tucked under one have a row of their own with it.
+  if (!first || first.tuckedCount > 0) return null;
+  return attachments.length === 1 || isUsable(ctx, first) || isOwed(ctx, first) ? first : null;
+}
+
+const stripWords = (ctx: BoardDrawContext, attachment: Attachment): string =>
+  `${isUsable(ctx, attachment) ? "▶ " : ""}${chipText(ctx, attachment)}`;
+
+function drawAttachmentStrip(ctx: BoardDrawContext, at: Rect, attachment: Attachment, dim: number): void {
+  drawFootStrip(
+    ctx.scene,
+    at,
+    stripWords(ctx, attachment),
+    isUsable(ctx, attachment) || isOwed(ctx, attachment) ? "ability" : "note",
+    dim * (attachment.dormant ? ink.secondary : 1),
+    attachmentChipDamageTag(attachment),
+  );
 }
 
 /** The attachments that have something to say as strips, the rest as one row of small cards. */
@@ -914,10 +966,9 @@ function wordedBlock(
   taps: Tap[],
 ): Block {
   const { scene } = ctx;
-  const usable = isUsable(ctx, attachment);
-  const urgent = usable || isOwed(ctx, attachment);
+  const urgent = isUsable(ctx, attachment) || isOwed(ctx, attachment);
   const damage = attachmentChipDamageTag(attachment);
-  const words = `${usable ? "▶ " : ""}${chipText(ctx, attachment)}`;
+  const words = stripWords(ctx, attachment);
   const strip = Math.max(FOOT_STRIP_HEIGHT, measuredFootStripHeight(scene, words, width, damage ? 50 : 0));
   const tucked = attachment.tuckedCount > 0 ? ATTACHED_TUCKED_ROOM + 3 : 0;
   const watched = damage !== null || (attachment.removalCost ?? null) !== null;
@@ -930,14 +981,7 @@ function wordedBlock(
     ready: urgent,
     draw: (at) => {
       const own: Rect = { ...at, height: strip };
-      drawFootStrip(
-        scene,
-        own,
-        words,
-        urgent ? "ability" : "note",
-        dim * (attachment.dormant ? ink.secondary : 1),
-        damage,
-      );
+      drawAttachmentStrip(ctx, own, attachment, dim);
       taps.push(attachedTarget(ctx, own, attachment.instanceId, host));
       if (tucked === 0) return;
       const room: Rect = { x: at.x, y: own.y + strip + 3, width: at.width, height: ATTACHED_TUCKED_ROOM };

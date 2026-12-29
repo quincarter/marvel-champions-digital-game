@@ -383,7 +383,7 @@ import { VillainMotion } from "./board/loose/villain-motion.js";
 import type { VillainMotionPlan } from "../view/loose-villain-motion.js";
 import { HAND_SORT, PlayAreaShuffle } from "../view/play-area-shuffle.js";
 import { SchemeScrollState } from "./board/schemes.js";
-import { drawOtherSide, drawSide } from "./board/side-panel.js";
+import { drawSide, drawVillainSides } from "./board/side-panel.js";
 import { forgetPayerPage, payingRoom } from "./board/payer-row.js";
 import type { LargeSchemeShape } from "../view/scheme-list-layout.js";
 import { scenarioAreaPile } from "../view/scenario-area-pile.js";
@@ -456,7 +456,7 @@ import {
 import { LOOSE_DRAWERS } from "./board/loose/index.js";
 import { TILE_DRAWERS } from "./board/loose/tiles/index.js";
 import { PANEL_DRAWERS } from "./board/zone-drawers.js";
-import { drawPlayArea, drawScenarioPlayAreas, railAwaitsDraw, villainLeadChips } from "./board/zones.js";
+import { drawPlayArea, drawScenarioPlayAreas, railAwaitsDraw } from "./board/zones.js";
 import { avatarSwapAnnouncements } from "../view/avatar-swap-banner.js";
 import { levelUpCaptions } from "../view/level-up-banner.js";
 import { referenceCardViews, type ReferenceCardView } from "../view/reference-cards.js";
@@ -3738,27 +3738,15 @@ export class BoardScene extends Phaser.Scene {
           });
         } else draw.identity(ctx, me, model);
       });
-    const villain = model.villain;
-    if (sides && onSide && villain) {
-      // One of several says which it is, as his panel does.
-      const among = model.villains.length > 1 && model.villains.find((v) => v.panel.instanceId === villain.instanceId);
+    if (sides && onSide && model.villain) {
       // Beside the play area he holds the handle that reopens the last villain phase (`reviewHandleBand`).
       const beside = playArea !== null && sides.villain.rect.y + sides.villain.rect.height > playArea.y;
       const keepPicture = beside && this.#reviewHandleShown() ? SIDE_HANDLE_ROOM : 0;
-      const options = {
-        kind: "villain" as const,
-        covers,
-        keepPicture,
-        ...(among ? { leadChips: villainLeadChips(among) } : {}),
-      };
       // A payment's box stands over this side's foot and grows with its row of cards: his words move up by it.
       const paying = !plan && layout.prompt ? this.#controller.paymentView() : null;
       const under = plan?.rect ?? (paying && payingRoom(layout.prompt!, paying));
-      const side = under ? sideAbove(onSide.main, under) : onSide.main;
-      part("villain", () => {
-        drawSide(ctx, side, villain, options);
-        if (onSide.other) drawOtherSide(ctx, onSide.other);
-      });
+      const main = under ? sideAbove(onSide.main, under) : onSide.main;
+      part("villain", () => drawVillainSides(ctx, { ...onSide, main }, model, { covers, keepPicture }));
     }
     if (myPiles) part("myPiles", () => draw.myPiles?.(ctx, myPiles, model));
     if (playArea)
