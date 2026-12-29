@@ -63,6 +63,8 @@ describe("the scenario strip", () => {
     expect(beside.strip.x + beside.strip.width).toBeLessThanOrEqual(576);
     // No room left over: a column off the side, and only a narrow zone gives up height.
     const column = placeStrip(zone, { left: 0, right: 576, bottom: 300 }, piles);
+    // Only a strip in the room beside the schemes needs a lone large card to keep to the outer edge.
+    expect([under.beside, beside.beside, column.beside]).toEqual([false, true, false]);
     expect(column.schemes.height).toBe(300);
     expect(overlaps(column.schemes, column.strip)).toBe(false);
     // Schemes on the other side of the table: the room is found on their left, and a column goes there.
@@ -75,6 +77,7 @@ describe("the scenario strip", () => {
     const narrow = { x: 0, y: 0, width: 300, height: 300 };
     const folded = placeStrip(narrow, { left: 0, right: 300, bottom: 300 }, piles);
     expect(folded.folded).toBe(true);
+    expect(folded.beside).toBe(false);
     expect(folded.schemes.height).toBeGreaterThanOrEqual(300 - 2 * FOLD_HEIGHT);
     expect(overlaps(folded.schemes, folded.strip)).toBe(false);
     for (const chip of foldLayout(folded.strip, 5)) expect(chip.x + chip.width).toBeLessThanOrEqual(300);
