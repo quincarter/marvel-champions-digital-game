@@ -171,7 +171,6 @@ function placeRings(
   const foot = area.y + area.height;
   const under = Math.max(area.y, ...stats.map((at) => at.y + at.height + GAP));
   const right = area.x + area.width;
-  const beyond = Math.max(area.x, ...stats.map((at) => at.x + at.width));
   const row = (size: number): Rect[] =>
     Array.from({ length: count }, (_, index) => ({
       x: area.x + index * (size + GAP),
@@ -194,9 +193,9 @@ function placeRings(
   ] as const)
     for (let size = most; size >= RING.least; size -= 1) {
       const rings = at(size);
-      // Past the stats a second picture starts under the face.
+      // A second picture in the row starts under the face.
       const clear = (ring: Rect, index: number): boolean =>
-        ring.y >= (at === row && index > 0 && ring.x + size > beyond ? faceFoot : area.y) &&
+        ring.y >= (at === row && index > 0 ? faceFoot : area.y) &&
         !taken.some((other) => overlaps(ring, other));
       if (rings.every(clear)) return rings;
     }
