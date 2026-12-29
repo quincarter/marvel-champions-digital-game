@@ -1,6 +1,6 @@
 # mc-inspect-chips
 
-A labelled, wrapping row of outlined chips in Inspect: keywords (open Rules reference), traits (plain), attachments (open that card).
+A labelled, wrapping row of outlined chips in Inspect: words to know (open Rules reference), cards (open that card; with a `picture` and, under a mouse, the card hover).
 The chips are `mc-chip`s with the body font, set through its `--chip-*` custom properties.
 
 ## Properties

@@ -34,6 +34,7 @@ test("issue #1679: Inspect on Establish Safehouse opens the Safehouse card its t
   });
 
   const chip = page.locator(`${PAGE} [data-stop="chip:cardId:40197"]`).first();
+  await namedChipsIn(page, "40197");
   await expect(chip).toHaveText("Safehouse");
   await expect(page.locator(`${PAGE} [data-stop="chip:cardId:40191b"]`).first()).toBeAttached();
   // The sheet re-lays out when the card's scan arrives: find the chip after that.
@@ -83,6 +84,7 @@ test("issue #1679: the keyboard reaches a named card's chip, and the decision's 
     for (let i = 0; i < 20 && (await focused()) !== key; i += 1) await page.keyboard.press("Tab");
     expect(await focused()).toBe(key);
   };
+  await namedChipsIn(page, "60021");
   await walkTo("chip:cardId:60021");
   await page.keyboard.press("Enter");
   await expect(page.locator(`${PAGE} [data-stop="chip:cardId:60020"]`).first()).toBeAttached();
@@ -97,6 +99,13 @@ test("issue #1679: the keyboard reaches a named card's chip, and the decision's 
   await expect(page.locator(PAGE)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+/**
+ * The named cards' chips are on the sheet. They arrive after it: the name index is built in a worker, which no frame or
+ * layout settling waits for, so a walk begun before them goes round a sheet that does not have them yet.
+ */
+const namedChipsIn = (page: Page, cardId: string): Promise<void> =>
+  expect(page.locator(`${PAGE} [data-stop="chip:cardId:${cardId}"]`).first()).toBeAttached({ timeout: 30_000 });
 
 /** The focus route's stop, as the canvas test hooks report it. */
 const focusedStop = (page: Page): Promise<string | null> =>
@@ -205,6 +214,7 @@ test("issue #1679: a controller opens a chip with A and comes back with B before
   await installPad(page);
   await openOneWay(page);
   await padWake(page);
+  await namedChipsIn(page, "40197");
 
   // Down past the keyword chip to the named cards' row, then along it: its chips sit side by side.
   for (let i = 0; i < 6 && !(await focusedStop(page))?.startsWith("chip:cardId:"); i += 1) await padTap(page, PAD.down);

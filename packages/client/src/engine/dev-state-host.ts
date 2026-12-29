@@ -12,6 +12,7 @@ import {
   legalActions as queryLegalActions,
   preview as previewCommand,
   type OutcomePreview,
+  type PreviewAnswers,
   sessionApply,
   startSession,
   type Command,
@@ -32,6 +33,8 @@ import { emptyRecord, recordEvents, type GameRecord } from "./game-record.js";
 import type { SaveMeta } from "./game-storage.js";
 import { inVillainPhase, sealedEventStates } from "./session-core.js";
 import type { DispatchResult, EngineHost, EngineUpdate, SavedGame, SessionConfig, UpdateListener } from "./host.js";
+import type { PlayPayment, PlayPaymentQuestion } from "@mc/engine";
+import { playPayment as readPlayPayment } from "@mc/engine";
 
 export class DevStateHost implements EngineHost {
   readonly #initial: GameState;
@@ -86,11 +89,17 @@ export class DevStateHost implements EngineHost {
     return { version: this.#version, verdict: judgePayment(this.#require().state, playerId, payment, this.#deps) };
   }
 
-  async preview(command: Command, version: number): Promise<OutcomePreview | null> {
+  async preview(command: Command, version: number, answers?: PreviewAnswers): Promise<OutcomePreview | null> {
     await nextTask();
     if (version !== this.#version) return null;
     const { state } = this.#require();
-    return previewCommand(sealForTable(state), command, this.#deps);
+    return previewCommand(sealForTable(state), command, this.#deps, answers);
+  }
+
+  async playPayment(question: PlayPaymentQuestion, version: number): Promise<PlayPayment | null> {
+    await nextTask();
+    if (version !== this.#version) return null;
+    return readPlayPayment(sealForTable(this.#require().state), this.#deps, question);
   }
 
   subscribe(listener: UpdateListener): () => void {

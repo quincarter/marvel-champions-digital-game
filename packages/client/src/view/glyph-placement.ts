@@ -59,6 +59,8 @@ export interface GlyphPoint {
 export interface LabelBox {
   /** The label's center x, before any slide. */
   readonly cx: number;
+  /** The center of the label's own line, where that is not the button's middle (a note under it). */
+  readonly cy?: number;
   readonly width: number;
   /** The room the button leaves for the label and a glyph: left and right limits. */
   readonly minX: number;
@@ -91,7 +93,7 @@ export function glyphBesideLabel(
   if (start < label.minX + GLYPH_EDGE_PAD || start + total > label.maxX - GLYPH_EDGE_PAD) return null;
   const labelShift = (openness * (glyphWidth + GLYPH_LABEL_GAP)) / 2;
   const x = label.cx + labelShift - label.width / 2 - GLYPH_LABEL_GAP - glyphWidth;
-  return { x, y: button.y + button.height / 2, labelShift };
+  return { x, y: label.cy ?? button.y + button.height / 2, labelShift };
 }
 
 /**

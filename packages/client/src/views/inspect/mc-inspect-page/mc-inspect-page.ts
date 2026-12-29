@@ -10,7 +10,7 @@ import { McInspectPageStyles } from "./mc-inspect-page.styles.js";
 
 /**
  * # Inspect (page) The whole Inspect overlay as one element that only composes: the scrim, then either the card panel
- * beside the ink Rules & state panel with the hint row under them (every form factor but a phone), or the bottom sheet
+ * beside the ink Rules & state panel with Previous card and Next card under them (every form factor but a phone), or the bottom sheet
  * (a phone). The card's picture is an image in the card or sheet (`artArea`), so it shows over a routed page whose
  * canvas is hidden; the guide's strip, when one is up, is the canvas's, at `stripArea`. A tap on the scrim dismisses.
  * When the sheet was opened on a list (the hand, a pile), a sideways swipe of a finger anywhere on the page steps it
@@ -94,15 +94,30 @@ export class McInspectPage extends LitElement {
     );
   }
 
-  #hint(input: InspectPageInput) {
+  /** Under the pair: Previous card and Next card (with a list to step), around how to close. */
+  #nav(input: InspectPageInput) {
     const { lead, close, glyph } = input.hint;
-    return html`<p class="hint">
-      <span>${lead}</span>${
-        glyph
-          ? html`<span class="glyph"><mc-glyph-hint .glyph=${glyph}></mc-glyph-hint></span><span>${close}</span>`
-          : nothing
-      }
-    </p>`;
+    const stepper = input.stepper;
+    const step = (direction: -1 | 1, label: string) =>
+      html`<mc-button
+        class=${direction < 0 ? "previous" : "next"}
+        kind="onInk"
+        data-stop=${direction < 0 ? "step:previous" : "step:next"}
+        .label=${label}
+        @mc-press=${() => sayInspect(this, { type: "step", direction })}
+      ></mc-button>`;
+    return html`<div class="nav">
+      ${stepper ? step(-1, stepper.previousLabel) : nothing}
+      <p class="hint">
+        ${stepper ? html`<span class="count">${stepper.position}</span>` : nothing}
+        <span>${lead}</span>${
+          glyph
+            ? html`<span class="glyph"><mc-glyph-hint .glyph=${glyph}></mc-glyph-hint></span><span>${close}</span>`
+            : nothing
+        }
+      </p>
+      ${stepper ? step(1, stepper.nextLabel) : nothing}
+    </div>`;
   }
 
   override render() {
@@ -119,7 +134,7 @@ export class McInspectPage extends LitElement {
                 <mc-inspect-card .card=${input.card}></mc-inspect-card>
                 ${input.rules ? html`<mc-inspect-rules .input=${input.rules}></mc-inspect-rules>` : nothing}
               </div>
-              ${this.#hint(input)}
+              ${this.#nav(input)}
             </div>`
       }
       ${input.stripHeight > 0 ? html`<div class="strip"></div>` : nothing}`;

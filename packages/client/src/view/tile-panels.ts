@@ -63,7 +63,7 @@ export function environmentPanel(environment: EnvironmentPanel, name: string): T
       counters: counters.filter((counter) => counter.limit === undefined),
       damageNote: damageNote(damage, null),
     },
-    lead: lose ? [...counts, { words: lose, tone: "danger" as const }] : counts,
+    lead: lose ? [...counts, { words: lose, tone: "danger" as const, rank: 1 }] : counts,
     ...(lose ? { losing: true as const } : {}),
   };
 }

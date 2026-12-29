@@ -12,7 +12,7 @@ import { fillCardShape, strokeCardShape } from "../../../ui/card-frame.js";
 import type { RowDrag } from "../../../view/hand-scroll.js";
 import type { Rect } from "../../../view/layout.js";
 import { Thumb } from "../../../view/stack-fan.js";
-import type { StackGroup } from "../../../view/stack-state.js";
+import type { FrontKey } from "../../../view/stack-state.js";
 import { makeAttachedTap } from "../character-panel.js";
 import type { BoardDrawContext, BoardFrame } from "../context.js";
 import { tileDim } from "../selection.js";
@@ -20,8 +20,6 @@ import { drawTileArt } from "./tiles/tile-parts.js";
 
 /** Over a group's cards. */
 export const HEADING = GROUP_HEADING;
-/** A thumb presses more than the heading's own height. */
-export const HEADING_PRESS = 30;
 
 /** What the next draw has to destroy, also of something drawn for looks only. */
 const DESTROYED: ReadonlySet<string> = new Set<keyof BoardFrame>(["buttons", "rings", "masks", "regions"]);
@@ -47,12 +45,7 @@ export function unpressable(drawn: Phaser.GameObjects.Container): void {
 }
 
 /** Begun afresh by each press, and kept through the redraw each card brings: the press outlives the zone it began on. */
-export function thumbDrag(
-  ctx: BoardDrawContext,
-  group: StackGroup,
-  ids: readonly InstanceId[],
-  front: number,
-): RowDrag {
+export function thumbDrag(ctx: BoardDrawContext, group: FrontKey, ids: readonly InstanceId[], front: number): RowDrag {
   let thumb = new Thumb(front, ids.length);
   return {
     onPress: () => {
