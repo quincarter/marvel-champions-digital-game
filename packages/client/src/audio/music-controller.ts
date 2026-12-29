@@ -274,7 +274,14 @@ export class MusicScene extends Phaser.Scene implements MusicController {
     }
   }
 
+  /** The result `playOutcome` last played for. */
+  #outcomeHeard = "";
+
   playOutcome(scenarioId: string, result: "win" | "loss" | "conceded", packCode?: string): void {
+    // A lost campaign issue shows its result on the table, then again on Game over: the song goes on.
+    const heard = `${scenarioId} ${result}`;
+    if (this.#mode === "outcome" && this.#outcomeHeard === heard && this.#targetKey !== null) return;
+    this.#outcomeHeard = heard;
     this.#mode = "outcome";
     const track = outcomeTrackFor(MUSIC_CATALOG, scenarioId, result, Math.random, packCode);
     if (track) {

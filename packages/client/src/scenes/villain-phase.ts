@@ -649,6 +649,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
    * they toggle back, so nothing plays past them unread. Any decision they left stays open, tucked away.
    */
   #logView = false;
+  /** The controller has stepped the log's mark, so its activate press is for what is marked and no longer for BACK. */
+  #logStepped = false;
   readonly #logPanel = new LogPanel(() => this.#draw(), {
     hoverRect: () => this.#hover?.shownRect ?? null,
     onInspectCard: (cardId, face) => this.scene.launch(SCENES.inspect, logCardInspect(cardId, face)),
@@ -801,7 +803,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             ? this.#logPanel.inspectCued()
             : this.#inspectAnswer(),
       // Left and right step the marked name.
-      onSideways: (step) => this.#spotlight === null && this.#logView && this.#logPanel.moveCue(step),
+      onSideways: (step) => this.#spotlight === null && this.#logView && this.#stepLog(this.#logPanel.moveCue(step)),
       onExpand: () => this.padExpand(),
       onScroll: (_dx, dy) => {
         if (this.#spotlight === null) this.#logPanel.onPadScroll(dy);
@@ -1238,6 +1240,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   toggleLog(): void {
     if (this.#motion.leaving || this.#spotlight !== null || (!this.#logView && this.#logLocked())) return;
     this.#logView = !this.#logView;
+    this.#logStepped = false;
     if (this.#logView) {
       this.#hidden = false;
       this.#leavePeek();
@@ -1249,6 +1252,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#syncTiming();
     this.#draw();
     this.#boardScene()?.refreshChrome();
+  }
+
+  /** Only the new tables' log has more to press than card names, which Inspect opens. */
+  #stepLog(moved: boolean): boolean {
+    if (moved && this.#boardScene()?.looseCardsShown()) this.#logStepped = true;
+    return moved;
   }
 
   /** A finished phase, closing: kept for review on the Board's drawer handle through the next player phase. */
@@ -5569,7 +5578,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         )
       : [];
     const back = (): void => this.toggleLog();
-    this.#logPanel.draw(this, panel, logWithShownBeats(board.tableLog(), this.#walkthrough.round, beats), {
+    // The tables of loose cards tell the phase in the rows of their own log.
+    const table = board.looseCardsShown() ? { live: board.liveLog() } : null;
+    this.#logPanel.draw(this, panel, logWithShownBeats(board.tableLog(), this.#walkthrough.round, beats, table?.live), {
+      ...(table ? { table: { undo: new Map(), onUndo: () => undefined, phone: isSmallScreen(formFactor) } } : {}),
       type: logTypeFor(formFactor),
       closeLabel: t(board.looseCardsShown() ? "villain.steps.backToPhase" : "log.villainPhase"),
       onClose: back,
@@ -5579,7 +5591,21 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (backRect)
       this.#route?.set(
         ["back"],
-        new Map([["back", { rect: backRect, activate: () => (this.#logPanel.jumpToLatest() ? undefined : back()) }]]),
+        new Map([
+          [
+            "back",
+            {
+              rect: backRect,
+              activate: () => {
+                const pressed = this.#logStepped ? this.#logPanel.pressCued() : this.#logPanel.jumpToLatest();
+                if (!pressed) back();
+              },
+              // Up and down step the marked row (the new tables' log).
+              steer: (way) =>
+                (way === "up" || way === "down") && this.#stepLog(this.#logPanel.moveCueRow(way === "up" ? -1 : 1)),
+            },
+          ],
+        ]),
       );
     // The controller drives this view's log, so the card name Inspect opens is marked while it is up.
     this.#logPanel.cueCards(true);

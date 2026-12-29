@@ -337,6 +337,7 @@ export const GUARDED_EVENTS = [
   "mc-field-focus",
   "mc-search-focus",
   "mc-tile-focus",
+  "mc-table-log",
   "mc-seats",
   // The online room lobby's one event (components/room-lobby/room-lobby.types.ts).
   "mc-room-lobby",
@@ -364,6 +365,7 @@ export const GUARDED_EVENTS = [
   "mc-room-dialog",
   "mc-room-chat",
   "mc-mission-card",
+  "mc-lost-issue",
   "mc-credits",
   "mc-account",
   "mc-unlocks",

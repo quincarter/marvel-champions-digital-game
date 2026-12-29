@@ -22,6 +22,7 @@
 import type { CardId } from "@mc/content";
 import type { CampaignChoiceAnswer, CampaignPendingChoice } from "@mc/engine";
 import type { BetweenSession, BetweenSessionStep, BetweenSessionView } from "../../../campaign/between-session.js";
+import { foldLoss, saveResult } from "../../../campaign/fold-result.js";
 import { isAttemptGame, unfoldedGameOf } from "../../../campaign/unfolded-game.js";
 import { issueStoryFor, storyFor } from "../../../campaign/story.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
@@ -237,22 +238,13 @@ export class AftermathFlow {
           }
         }
         const won = store.state.game?.outcome?.result === "win";
-        const saved = await store.save();
-        check();
-        // The finished game itself: `latestSave` names only an active game, never this one, which has its result.
-        const gameId = unfoldedGameOf(record, await store.listSaves())?.id ?? null;
-        check();
+        const result = await saveResult(store, record, check);
         if (!won) {
-          // A loss folds with no question: the completed record is the result, committed once.
-          const result = await service.fold(record, saved, [], gameId, this.#adjusted());
+          const folded = await foldLoss(service, record, result, this.#adjusted());
           check();
-          if (result.kind !== "done") {
-            // MC10 never asks a defeat question; another box that did would need its own screen, not a silent guess.
-            throw new Error("This box's loss asks a question this screen doesn't know how to show yet.");
-          }
-          return { kind: "lost" as const, record: result.record, saved, gameId };
+          return { kind: "lost" as const, record: folded, ...result };
         }
-        return { kind: "won" as const, record, saved, gameId };
+        return { kind: "won" as const, record, ...result };
       },
       async (loaded) => {
         if (loaded.kind === "gone") return void (await this.#exit(SCENES.campaignSaga));

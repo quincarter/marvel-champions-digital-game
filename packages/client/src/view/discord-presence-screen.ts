@@ -46,7 +46,7 @@ export function namesCampaign(key: string): boolean {
 
 /** The screen family for the scenes up now, the most specific first (Game over, the table, then the rest). */
 export function screenOf(active: readonly string[]): PresenceScreen {
-  if (active.includes(SCENES.gameOver)) return "gameOver";
+  if (active.includes(SCENES.gameOver) || active.includes(SCENES.campaignLost)) return "gameOver";
   if (active.some((key) => GAME_SCREENS.has(key))) return "game";
   if (active.some((key) => CAMPAIGN_SCREENS.has(key))) return "campaign";
   if (active.some((key) => DECK_SCREENS.has(key))) return "deck";

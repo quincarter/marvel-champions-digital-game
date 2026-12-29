@@ -177,6 +177,7 @@ const COVERING_SCENES: readonly string[] = [
   SCENES.holdOn,
   SCENES.extrasViewer,
   SCENES.campaignBeat,
+  SCENES.campaignLost,
   SCENES.teamUpSplash,
   SCENES.turnBoostSpotlight,
   SCENES.teamUpInfo,
