@@ -46,13 +46,20 @@ const TALL_STEP = 104;
 const TALL_ISSUE_STEP = 118;
 
 /** Kept clear under a tall map's last place, whose name can take two lines. */
-const TALL_FOOT = 32;
+const TALL_FOOT = 42;
 
 /** How far off a porthole's rim the crew stands. */
 const PERCH = 12;
 
-/** How near the side of the stage they come. */
+/** How near the edge of the stage they come, and the ring round the place they are at. */
 const EDGE = 4;
+
+/** How much further out than its porthole a place's ring is, in radii (`.orbit` in `mc-run-map.styles.ts`). */
+const RING = { issue: 1.2, market: 1.42 } as const;
+
+/** How much of an issue's radius a Market has, and an issue the crew is at. */
+const MARKET_SHARE = 0.64;
+const HERE_SHARE = 1.12;
 
 /** The crew's width in faces: the flame, the first face, and what each one after it adds (`mc-run-map.styles.ts`). */
 export const crewWidthOf = (heroes: number, face: number): number => (0.86 + 0.72 * heroes) * face;
@@ -90,21 +97,44 @@ export function mapLayoutOf(
   const wide = shape === "wide";
   const width = wide ? Math.max(size.width, MIN_WIDE) : size.width;
   const step = places.some((place) => place.kind === "market") ? TALL_STEP : TALL_ISSUE_STEP;
-  const height = wide ? size.height : Math.max(size.height, places.length * step + TALL_FOOT);
-  const span = wide ? height : height - TALL_FOOT;
+  const foot = wide ? 0 : TALL_FOOT;
+  const room = wide ? size.height : Math.max(size.height - foot, places.length * step);
   // Issues are every other place, so one has two steps of the route to itself, its caption included.
-  const radius = wide ? Math.min(width / 14, height * 0.19) : Math.min(width * 0.17, (span / places.length) * 0.58);
-  const point = (spot: MapSpot): MapPoint => ({ x: spot[shape].x * width, y: spot[shape].y * span });
+  const radiusIn = (span: number): number =>
+    wide ? Math.min(width / 14, span * 0.19) : Math.min(width * 0.17, (span / places.length) * 0.58);
+  const short = isShortMap(size.width, size.height);
+  const faceOn = (r: number): number => Math.min(44, Math.max(28, r * 0.52));
+  /** How far above a place's middle the crew's own middle is while they are there. */
+  const rise = (kind: MapLayoutPlace["kind"], r: number): number => {
+    const reach = r + (short ? PERCH / 2 : PERCH);
+    if (short && kind === "market") return r * -0.4;
+    return wide || kind === "market" ? reach : reach * Math.SQRT1_2;
+  };
+  // Kept clear above the map: what a place near the top needs for its ring and the crew, over the room its spot leaves.
+  // It is the same wherever the crew is, so the map does not move as they fly on.
+  const head = Math.ceil(
+    Math.max(
+      0,
+      ...places.map(({ kind, spot }) => {
+        const r = radiusIn(room) * (kind === "market" ? MARKET_SHARE : HERE_SHARE);
+        const needs = EDGE + Math.max(r * RING[kind], rise(kind, r) + faceOn(r) / 2);
+        return (needs - spot[shape].y * room) / (1 - spot[shape].y);
+      }),
+    ),
+  );
+  const height = wide ? size.height : Math.max(size.height, places.length * step + foot + head);
+  const span = height - foot - head;
+  const radius = radiusIn(span);
+  const point = (spot: MapSpot): MapPoint => ({ x: spot[shape].x * width, y: head + spot[shape].y * span });
   const nodes = places.map((place, index): MapNode => {
-    const share = place.kind === "market" ? 0.64 : index === here ? 1.12 : 1;
+    const share = place.kind === "market" ? MARKET_SHARE : index === here ? HERE_SHARE : 1;
     return { ...point(place.spot), r: Math.round(radius * share) };
   });
   const from = point(start);
   const curve = curveOf([from, ...nodes]);
   // The crew stands on top of a place, or clear of the caption that is there: beside a Market on a short map, and on an
   // issue's far shoulder from the place before it on a tall one.
-  const face = Math.min(44, Math.max(28, (nodes[here]?.r ?? 0) * 0.52));
-  const short = isShortMap(size.width, size.height);
+  const face = faceOn(nodes[here]?.r ?? 0);
   const edge = crewWidthOf(heroes, face) / 2 + EDGE;
   const clamp = (x: number): number => Math.min(width - edge, Math.max(edge, x));
   /** Which way is away from the place before, whose caption is just above. */
@@ -113,10 +143,11 @@ export function mapLayoutOf(
     const node = nodes[index]!;
     const place = places[index]!;
     const reach = node.r + (short ? PERCH / 2 : PERCH);
-    if (short && place.kind === "market") return { x: node.x + reach, y: node.y + node.r * 0.4 };
+    const y = node.y - rise(place.kind, node.r);
+    if (short && place.kind === "market") return { x: node.x + reach, y };
     return wide || place.kind === "market"
-      ? { x: node.x, y: node.y - reach }
-      : { x: clamp(node.x + side(index) * reach * Math.SQRT1_2), y: node.y - reach * Math.SQRT1_2 };
+      ? { x: node.x, y }
+      : { x: clamp(node.x + side(index) * reach * Math.SQRT1_2), y };
   };
   const target = nodes[here];
   let flight = "";

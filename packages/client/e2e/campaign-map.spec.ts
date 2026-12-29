@@ -114,6 +114,20 @@ test("on a phone, Back to the crew brings the crew back into view", async ({ pag
   await expect(page.locator('mc-run-map [aria-pressed="true"]')).toBeInViewport({ ratio: 0.6 });
 });
 
+test("the first place is whole when the map opens, its ring and the crew over it included", async ({ page }) => {
+  await installWave6Helpers(page);
+  await openApp(page, "screen=campaign-map&campaign=trors&stop=fresh", { landing: SCENE });
+  await expect(page.locator("mc-run-map[entering]")).toHaveCount(0);
+  // The stage cuts off what is outside it, and nothing above it can be scrolled to.
+  const above = await page.locator("mc-run-map .scroll").evaluate((scroll) => {
+    const top = scroll.getBoundingClientRect().top;
+    const parts = [...scroll.querySelectorAll(".orbit, .crew .face")];
+    return { parts: parts.length, by: Math.min(...parts.map((part) => part.getBoundingClientRect().top - top)) };
+  });
+  expect(above.parts).toBeGreaterThan(1);
+  expect(above.by).toBeGreaterThanOrEqual(0);
+});
+
 test("the arrow keys walk from place to place and Enter selects one", async ({ page }) => {
   test.skip(isPhonePage(page), "a keyboard");
   await openMap(page, "afterIssue3");
