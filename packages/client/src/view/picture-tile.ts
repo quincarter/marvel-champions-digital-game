@@ -54,6 +54,8 @@ export interface PictureTilePlan {
   readonly shortened: boolean;
   /** "+N" for the plates and counters with no place. */
   readonly morePlates: { readonly rect: Rect; readonly count: number } | null;
+  /** Nothing had to be left out, whether or not the count of it had a place. */
+  readonly saysAll: boolean;
 }
 
 export const TILE_INSET = 3;
@@ -65,6 +67,8 @@ const FACE_FOOT = 0.41;
 /** The least of its own width the form's line is drawn at, its letters a little smaller. */
 const FORM_LEAST = 0.77;
 const CHIP_HEIGHT = 15;
+/** The narrowest a stat's number is read in. */
+const LEAST_CHIP = 12;
 const PLATE_CHAR = 5.9;
 const THUMB = { width: 22, height: 31 } as const;
 const MORE = { width: 22, height: PLATE_HEIGHT } as const;
@@ -82,6 +86,8 @@ const RING_SIDE = 0.3;
 const SIGN_SIDE = 0.2;
 /** What a health bar keeps for its numbers. */
 const LEAST_BAR = 28;
+/** The narrowest bar that still says a small character's health ("2/2"). */
+const LEAST_HEALTH = 18;
 /** A name with less room than this says nothing. */
 const NAME_ROOM = 30;
 
@@ -94,12 +100,14 @@ const CAPITAL = 0.9;
 export const plateWidth = (words: string): number =>
   Math.ceil(words.length * PLATE_CHAR + (words.match(/\p{Lu}(?=\p{Lu})/gu)?.length ?? 0) * CAPITAL) + 8;
 
-/** The stats side by side, else one under another, else their numbers alone. None is ever left out. */
+/** The stats side by side, else one under another, else their numbers alone. */
 function placeStats(
   input: PictureTileInput,
   top: number,
   floor: number,
   worded: boolean,
+  /** Where the health bar starts, which a second line of numbers may not cover. */
+  barTop: number,
 ): { readonly rects: readonly Rect[]; readonly labelled: boolean } {
   const { rect, stats } = input;
   const left = rect.x + TILE_INSET + 1;
@@ -136,6 +144,17 @@ function placeStats(
     x += width + GAP;
     return at;
   });
+  const each = Math.floor((room - GAP * (stats.length - 1)) / stats.length);
+  if (y > top && y + CHIP_HEIGHT > barTop && each >= LEAST_CHIP)
+    return {
+      rects: stats.map((_stat, index) => ({
+        x: left + index * (each + GAP),
+        y: top,
+        width: each,
+        height: CHIP_HEIGHT,
+      })),
+      labelled: false,
+    };
   return { rects: numbers, labelled: false };
 }
 
@@ -245,6 +264,25 @@ const CONCESSIONS: readonly Concessions[] = [
 
 /** A plate of this rank or lower changes what the player may do now (a status, a mark), so it is never only counted. */
 const MUST_SAY = 2;
+/** The rank of the "▶" that says a card can be used, beside its gold edge. */
+export const USABLE_RANK = 4;
+
+const MINI = { sliver: 40, narrow: 58, tall: 84 } as const;
+
+/**
+ * Too small for a name to say more than its first letters: such a card is its picture in a card's pale edge, so it still
+ * looks like a card to press, and the group it fans out into says the rest. A narrow one with the height for a name on
+ * two lines still says it.
+ */
+export const isMiniCard = ({ width, height }: Rect): boolean =>
+  height < 34 || width < MINI.sliver || (width < MINI.narrow && height < MINI.tall);
+
+/** What a mini card still says: what the player must know, and the sign that it can be used where that has room. */
+export const miniPlates = <Plate extends TilePlate>(plates: readonly Plate[], rect: Rect): readonly Plate[] => {
+  const roomy = (words: string): boolean =>
+    plateWidth(words) + (TILE_INSET + 1) * 2 <= rect.width && PLATE_HEIGHT + (TILE_INSET + 1) * 2 <= rect.height;
+  return plates.filter((plate) => plate.rank <= MUST_SAY || (plate.rank === USABLE_RANK && roomy(plate.words)));
+};
 
 export function pictureTilePlan(input: PictureTileInput): PictureTilePlan {
   let plan: PictureTilePlan | null = null;
@@ -293,7 +331,15 @@ function planWith(
   };
 
   const top = rect.y + TILE_INSET + 1;
-  const { rects: stats, labelled } = placeStats(input, top, name.y - 1, wordedStats);
+  const { rects, labelled } = placeStats(input, top, name.y - 1, wordedStats, bar && !hero ? bar.y : Infinity);
+  // Lower still, they reach the health bar, which starts past them; where that leaves it no room they are not said.
+  let stats = rects;
+  if (bar && !hero) {
+    const { x, y, width, height } = bar;
+    const past = Math.max(x, ...stats.filter((at) => overlaps(at, bar!)).map((at) => at.x + at.width + GAP));
+    if (x + width - past >= LEAST_HEALTH) bar = { x: past, y, width: x + width - past, height };
+    else stats = [];
+  }
   const form = placeForm(input, name, stats);
   const areaFoot = (form?.rect ?? name).y;
   const area: Rect = { x: name.x, y: top, width: name.width, height: Math.max(0, areaFoot - 1 - top) };
@@ -354,8 +400,8 @@ function planWith(
   // The attached cards stand in a row over the name, from the right; what does not fit is counted.
   const thumbs: Rect[] = [];
   let moreAttached: PictureTilePlan["moreAttached"] = null;
-  /** Attached cards with no room for a count of their own, which join the other one. */
-  let uncounted = 0;
+  /** Numbers left out, and attached cards with no room for a count of their own, which join the other one. */
+  let uncounted = rects.length - stats.length;
   if (input.attachments > 0) {
     const y = areaFoot - 1 - THUMB.height;
     const slots: Rect[] = [];
@@ -376,7 +422,7 @@ function planWith(
       if (at) {
         moreAttached = { rect: at, count };
         taken.push(at);
-      } else uncounted = count;
+      } else uncounted += count;
     }
     taken.push(...thumbs);
   }
@@ -405,8 +451,8 @@ function planWith(
     if (at) morePlates = { rect: at, count: left };
     else if (moreAttached) moreAttached = { ...moreAttached, count: moreAttached.count + left };
     else {
-      // On a sliver of a tile not even the count has a place.
-      const last = offLine(MORE.width, 0);
+      // On a sliver of a tile not even the count has a place: it never takes a character's health.
+      const last = input.bar ? offLine(NARROW_MORE, LEAST_HEALTH) : offLine(MORE.width, 0);
       if (last) morePlates = { rect: last, count: left };
     }
   }
@@ -425,6 +471,7 @@ function planWith(
     plates,
     shortened: short,
     morePlates,
+    saysAll: left === 0,
   };
 }
 
@@ -489,7 +536,7 @@ export function tagRoomOf(
           },
         }
       : {}),
-    saysAll: morePlates === null,
+    saysAll: plan.saysAll,
   };
 }
 

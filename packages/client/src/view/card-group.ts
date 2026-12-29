@@ -7,7 +7,7 @@
  */
 
 import { CARD_ASPECT, rectsOverlap, type Rect } from "./layout.js";
-import { everyTile, openFan } from "./stack-fan.js";
+import { everyTile, FAN_ROOM, MOST_WIDE, openFan } from "./stack-fan.js";
 import { playPlaces } from "./tile-rows.js";
 
 /** How a card is drawn: the whole printed card, a cut of its picture, or a strip just wide enough for its numbers. */
@@ -57,6 +57,20 @@ export interface GroupShape {
 export const GROUP_GAP = 6;
 /** The height of a group's heading. */
 export const GROUP_HEADING = 18;
+/** The width of a heading read upward beside its cards, and what lies between them. */
+export const HEADING_BESIDE = 26;
+const PAST_HEADING = HEADING_BESIDE + 4;
+/** With less height than this under it, a heading is read beside its cards. */
+const LEAST_UNDER_HEADING = 40;
+
+/** Whether a small table's closed group in `area` has its heading beside its cards, for want of height. */
+export const headingBeside = (area: Rect): boolean => area.height < GROUP_HEADING + LEAST_UNDER_HEADING;
+
+/** The room `area` leaves a group's cards: under its heading, or past one `beside` them. */
+export const cardsPlace = (area: Rect, beside = false): Rect =>
+  beside
+    ? { ...area, x: area.x + PAST_HEADING, width: area.width - PAST_HEADING }
+    : { ...area, y: area.y + GROUP_HEADING, height: area.height - GROUP_HEADING };
 /** The narrowest an even tile is, with a number on it and without; and how wide it is for its height at the least. */
 const TILE_LEAST = { numbered: 78, plain: 70 } as const;
 const TILE_SHAPE = 0.62;
@@ -217,10 +231,40 @@ function fan(area: Rect, { count, front, aspect, numbered }: GroupShape): GroupL
   };
 }
 
+/** A fan's whole cards narrower than this say nothing: a row that low has its cards as picture tiles instead. */
+const FAN_READ = 40;
+/** How wide such a tile is for its height, one with numbers beside its name wider, and the narrowest one that runs past the row is. */
+const FAN_TILE = { shape: 1.8, numbered: 2.8, least: 74 } as const;
+
+const fanTileWidth = (height: number, numbered: boolean): number =>
+  Math.max(FAN_TILE.least, Math.floor(height * (numbered ? FAN_TILE.numbered : FAN_TILE.shape)));
+
+/** The opened group of a row too low for whole cards: tiles as tall as the row, moved so that the front one is in view. */
+function tileFan(area: Rect, { count, front, numbered }: GroupShape): GroupLie {
+  const share = Math.floor((area.width - GROUP_GAP * (count - 1)) / count);
+  const most = fanTileWidth(area.height, numbered);
+  // Cards with a number all stay in sight; the others run past the row and are swiped along.
+  const width = Math.min(most, numbered ? share : Math.max(share, FAN_TILE.least));
+  const total = width * count + GROUP_GAP * (count - 1);
+  const over = Math.max(0, total - area.width);
+  const ahead = within(front, count) * (width + GROUP_GAP) + width / 2;
+  const scroll = Math.max(0, Math.min(over, ahead - area.width / 2));
+  const x = over > 0 ? area.x - scroll : area.x + (area.width - total) / 2;
+  const cards = slots({ ...area, x }, count, count, width, area.height, "tile").map((card): GroupCard => {
+    const left = Math.max(area.x, card.rect.x);
+    const right = Math.min(area.x + area.width, card.rect.x + width);
+    return { ...card, shown: { ...card.rect, x: left, width: Math.max(0, right - left) } };
+  });
+  return { mode: "fan", cards };
+}
+
 /** Where `shape.count` cards lie in `area`, under the group's heading. */
 export function layGroup(area: Rect, shape: GroupShape): GroupLie {
   if (shape.count < 1) return { mode: "whole", cards: [] };
-  if (shape.opened) return openRow(area, shape) ?? fan(area, shape);
+  if (shape.opened) {
+    const lie = openRow(area, shape) ?? fan(area, shape);
+    return lie.cards[0]!.rect.width < FAN_READ && shape.aspect < 1 ? tileFan(area, shape) : lie;
+  }
   if (shape.stacked) {
     const lie = shape.broad ? broadStack(area, shape) : stack(area, shape);
     if (lie) return lie;
@@ -237,6 +281,37 @@ export const lieOfRects = ({ whole, slots: at }: { whole: boolean; slots: readon
 /** The order to draw a group in: the cards farthest from the front one first. */
 export function drawOrder(cards: readonly GroupCard[], front: number): readonly GroupCard[] {
   return [...cards].sort((a, b) => Math.abs(b.index - front) - Math.abs(a.index - front) || a.index - b.index);
+}
+
+/** The most of the row a minion keeps for itself: more attachments than the rest has room for overlap or scroll. */
+const HOST_SHARE = 0.4;
+
+/**
+ * One minion in a small table's opened `row` with its attachments fanned out beside it, the two together in the middle:
+ * a whole card, or in a row too low for one a tile. `attached` has the heading's height over its cards.
+ */
+export function hostOutPlaces(
+  row: Rect,
+  attachments: number,
+): { readonly host: Rect; readonly attached: Rect; readonly look: "whole" | "tile" } {
+  const y = row.y + GROUP_HEADING;
+  const height = row.height - GROUP_HEADING;
+  const beside = GROUP_GAP * attachments;
+  const share = Math.max(row.width * HOST_SHARE, (row.width - beside) / (attachments + 1));
+  const whole = Math.floor(Math.min(height * CARD_ASPECT, share));
+  const look = Math.min(whole, (height - FAN_ROOM) * CARD_ASPECT) < FAN_READ ? "tile" : "whole";
+  const width = look === "whole" ? whole : Math.floor(Math.min(fanTileWidth(height, true), share));
+  const tall = look === "whole" ? Math.floor(whole / CARD_ASPECT) : height;
+  const each = look === "whole" ? whole : fanTileWidth(height, false);
+  // A fan of one card keeps it from filling its place, so that place is wider than the card.
+  const wanted = Math.max(each * attachments + beside - GROUP_GAP, look === "whole" ? Math.ceil(each / MOST_WIDE) : 0);
+  const room = Math.min(wanted, row.width - width - GROUP_GAP);
+  const x = row.x + Math.floor((row.width - width - GROUP_GAP - room) / 2);
+  return {
+    host: { x, y: y + Math.floor((height - tall) / 2), width, height: tall },
+    attached: { ...row, x: x + width + GROUP_GAP, width: room },
+    look,
+  };
 }
 
 /** The share of the minions' place that one of them takes with its `attachments` fanned out beside it. */
@@ -374,9 +449,8 @@ export function gearPlaces<Group extends string>(
   });
 }
 
-/** A heading read beside its cards, and what a stack needs at the least. */
-const HEADING_ACROSS = 30;
-const stackLeast = (count: number): number => HEADING_ACROSS + STRIP.plain.front + STRIP.plain.least * (count - 1);
+/** What a stack needs at the least, its heading beside it. */
+const stackLeast = (count: number): number => PAST_HEADING + STRIP.plain.front + STRIP.plain.least * (count - 1);
 
 /**
  * The row's widths with its first group wide enough to lie whole, the rest sharing what is left; null where it already
@@ -390,7 +464,7 @@ function grantWhole(
 ): readonly number[] | null {
   const [lead, ...rest] = row;
   if (!lead || rest.length === 0 || height * CARD_ASPECT < card) return null;
-  const wanted = HEADING_ACROSS + lead.count * card + GROUP_GAP * (lead.count - 1);
+  const wanted = PAST_HEADING + lead.count * card + GROUP_GAP * (lead.count - 1);
   const more = wanted - widths[0]!;
   if (more <= 0) return null;
   const others = widths.slice(1).reduce((total, width) => total + width, 0);
@@ -403,16 +477,26 @@ function grantWhole(
 const BROAD = {
   numbered: { least: 24, most: 58, share: 0.55, front: 62 },
   plain: { least: 8, most: 26, share: 0.5, front: 26 },
+  /** More allies than that holds: as narrow as a health is still read. */
+  tight: { least: 20, most: 24, share: 1, front: 42 },
 } as const;
 
 /**
  * A stack whose front card takes all the strips leave, as a tile of its picture: how a phone's groups lie closed, its
  * columns being far wider than a card of their height. Null where there is no strip for every card.
  */
-export function broadStack(area: Rect, { count, front, numbered }: GroupShape): GroupLie | null {
+export function broadStack(area: Rect, shape: GroupShape): GroupLie | null {
+  const { numbered } = shape;
+  return (
+    broadStackOf(area, shape, numbered ? "numbered" : "plain") ?? (numbered ? broadStackOf(area, shape, "tight") : null)
+  );
+}
+
+function broadStackOf(area: Rect, { count, front }: GroupShape, kind: keyof typeof BROAD): GroupLie | null {
   if (count < 2) return null;
-  const { least, most, share, front: leastFront } = BROAD[numbered ? "numbered" : "plain"];
-  const each = Math.floor(Math.max(least, Math.min(most, (area.width * share) / (count - 1))));
+  const { least, most, share, front: leastFront } = BROAD[kind];
+  const strips = Math.min(area.width * share, area.width - leastFront);
+  const each = Math.floor(Math.max(least, Math.min(most, strips / (count - 1))));
   const wide = Math.floor(area.width - each * (count - 1));
   if (wide < leastFront) return null;
   const at = within(front, count);
@@ -461,6 +545,20 @@ export function smallTableLie(area: Rect, shape: GroupShape): GroupLie {
   }
   return broadStack(area, shape) ?? small(area, shape);
 }
+
+/** The narrowest one of the player's cards is read at. */
+export const PLAY_READ = 76;
+
+/** Whether a closed group of `count` allies says each one's health in `area`, its heading included. */
+export const alliesRead = (area: Rect, count: number): boolean =>
+  smallTableLie(cardsPlace(area, headingBeside(area)), {
+    count,
+    front: 0,
+    aspect: CARD_ASPECT,
+    numbered: true,
+    readable: PLAY_READ,
+    opened: false,
+  }).mode !== "small";
 
 /** What a small table's ally row weighs beside each other group in one column. */
 const ALLY_ROWS = 2.1;
@@ -520,6 +618,18 @@ export function smallGearPlaces<Group extends string>(
   const lead = allyGroup
     ? Math.min(Math.floor(room * ALLY_MOST), allyGroup.count * (SIDE_BY_SIDE_LEAST.ally + GROUP_GAP) - GROUP_GAP)
     : 0;
+  // Too narrow there for the allies' numbers: rows across the column, low as they are, keep every one of them in sight.
+  const rows = others.length * LOWEST_GROUP + GEAR_GAP * (others.length - 1);
+  const squashed = (count: number): boolean => !alliesRead({ ...rest, width: lead }, count);
+  if (column && allyGroup && others.length > 1 && rest.height >= rows && squashed(allyGroup.count)) {
+    // Theirs takes the height to spare: its front card says its attack over its health.
+    let y = rest.y;
+    return others.map(({ group }) => {
+      const rect = { ...rest, y, height: LOWEST_GROUP + (group === ally ? rest.height - rows : 0) };
+      y += rect.height + GEAR_GAP;
+      return { group, rect };
+    });
+  }
   const sum = others.reduce((total, each) => total + (each === allyGroup ? 0 : asks(each.count)), 0);
   let x = rest.x;
   return [
@@ -567,6 +677,26 @@ export function smallPlayRects(
 
 /** A heading may be drawn this low where that is all there is under your allies. */
 const LEAST_HEADING = 15;
+const LEAST_HEADING_GAP = 4;
+
+/** The least height of a column that holds your allies' cards and a line of headings under them. */
+export const LEAST_COLUMN = LOWEST_GROUP + LEAST_HEADING_GAP + LEAST_HEADING;
+
+/** The height a finger needs of a heading. */
+const HEADING_REACH = 30;
+
+/** Where a heading over its cards is pressed: a finger's reach upward, as far as the group over it. */
+export const headingOverPress = (heading: Rect): Rect => {
+  const up = Math.min(HEADING_REACH - heading.height, GEAR_GAP);
+  return { ...heading, y: heading.y - up, height: heading.height + up };
+};
+
+/** Where a heading alone in its line is pressed: up to the cards over it and down to what lies under. */
+export const headingPress = (area: Rect): Rect => ({
+  ...area,
+  y: area.y - LEAST_HEADING_GAP,
+  height: Math.min(GROUP_HEADING, area.height) + LEAST_HEADING_GAP + PLAY_GAP,
+});
 
 /** Whether headings have a line that is not on the allies' cards: under them, or one they are high enough to give up. */
 export const headingsFit = (allies: Rect, rest: Rect): boolean =>
@@ -579,6 +709,43 @@ export interface SmallPlayLie<Group extends string> {
   readonly headings: readonly GearPlace<Group>[];
 }
 
+/**
+ * A column with neither the width for the allies' numbers beside another group nor the height for a row each: the
+ * allies keep their cards, and the others are headings in a line under them. Null where the groups need not give up their cards.
+ */
+function crampedColumn<Group extends string>(
+  column: Rect,
+  groups: readonly { readonly group: Group; readonly count: number }[],
+  ally: Group,
+  heading: number,
+): SmallPlayLie<Group> | null {
+  const allies = groups.find(({ group }) => group === ally);
+  const others = groups.filter((each) => each !== allies);
+  if (!allies || others.length === 0 || column.height < LOWEST_GROUP) return null;
+  const rows = groups.length * LOWEST_GROUP + GEAR_GAP * (groups.length - 1);
+  if (column.height >= rows) return null;
+  const all = smallGearPlaces(column, column, groups, ally, heading);
+  if (alliesRead(all.find(({ group }) => group === ally)!.rect, allies.count)) return null;
+  // Lower still, the line and the gap over it are the least that can be read and pressed.
+  const roomy = column.height - heading - GEAR_GAP >= LOWEST_GROUP;
+  const line = roomy ? heading : LEAST_HEADING;
+  const over = column.height - line - (roomy ? GEAR_GAP : LEAST_HEADING_GAP);
+  if (over < LOWEST_GROUP) return null;
+  const each = Math.floor((column.width - GEAR_GAP * (others.length - 1)) / others.length);
+  return {
+    places: [{ group: ally, rect: { ...column, height: over } }],
+    headings: others.map(({ group }, index) => ({
+      group,
+      rect: {
+        x: column.x + index * (each + GEAR_GAP),
+        y: column.y + column.height - line,
+        width: each,
+        height: line,
+      },
+    })),
+  };
+}
+
 /** `smallGearPlaces`, keeping a heading for every group the place has no height for. */
 export function smallPlayLie<Group extends string>(
   allies: Rect,
@@ -587,6 +754,8 @@ export function smallPlayLie<Group extends string>(
   ally: Group,
   heading: number,
 ): SmallPlayLie<Group> {
+  const cramped = allies === rest ? crampedColumn(rest, groups, ally, heading) : null;
+  if (cramped) return cramped;
   const all = smallGearPlaces(allies, rest, groups, ally, heading);
   const low = all.filter(({ rect }) => rect.height < LOWEST_GROUP);
   if (low.length === 0) return { places: all, headings: [] };
@@ -618,4 +787,14 @@ export function smallPlayLie<Group extends string>(
     rect: { ...line, x: line.x + index * (width + GEAR_GAP), width },
   }));
   return { places, headings };
+}
+
+/** What a press on a small or covered card of a group does: `reads` it, as one in sight is read, or fans the group out. */
+export function groupPress(
+  mode: GroupMode,
+  { opened, inSight, tilesFan }: { readonly opened: boolean; readonly inSight: boolean; readonly tilesFan: boolean },
+): { readonly inSight: boolean; readonly reads: boolean } {
+  // Every card in sight: a press reads the one it is on, and nothing is folded away.
+  const seen = inSight && !opened && (mode === "whole" || mode === "tiles");
+  return { inSight: seen, reads: seen && !(tilesFan && mode === "tiles") };
 }

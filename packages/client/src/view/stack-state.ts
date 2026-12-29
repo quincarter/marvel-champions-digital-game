@@ -3,7 +3,7 @@
  * table closes; nothing of it is in the game.
  */
 
-import type { LayoutOptions } from "./layout.js";
+import type { BoardLayout, LayoutOptions } from "./layout.js";
 import type { InstanceId } from "@mc/engine";
 import type { PlayGroup } from "./play-sheet.js";
 import type { ExtraGroup } from "./villain-extras.js";
@@ -13,13 +13,16 @@ export type NamedGroup = "schemes" | "enemies" | PlayGroup | ExtraGroup;
 /** Or what is attached to one minion, by the minion's instance id. */
 export type StackGroup = NamedGroup | `on:${string}`;
 
+/** Whose card in front is kept: a group's, or the one stack both of the villain's groups share. */
+export type FrontKey = StackGroup | "villain";
+
 /** The minion a group is attached to, or null for any other group. */
 export const hostOfGroup = (group: StackGroup | null): string | null =>
   group?.startsWith("on:") ? group.slice(3) : null;
 
 export class StackState {
-  readonly #fronts = new Map<StackGroup, { readonly id: InstanceId; readonly index: number }>();
-  readonly #focused = new Map<StackGroup, InstanceId | null>();
+  readonly #fronts = new Map<FrontKey, { readonly id: InstanceId; readonly index: number }>();
+  readonly #focused = new Map<FrontKey, InstanceId | null>();
   /** The one group out, and whether a question fanned it out rather than the player. */
   #open: { readonly group: StackGroup; readonly asked: boolean } | null = null;
   /** The cards a question was last asked about: it fans a group out once, and the player may fold it again. */
@@ -29,7 +32,7 @@ export class StackState {
   #drawn = new Map<string, { readonly group: StackGroup; readonly folded: boolean; readonly hidden: boolean }>();
   #version = 0;
   /** The question each group last brought a card forward for. */
-  readonly #answered = new Map<StackGroup, string>();
+  readonly #answered = new Map<FrontKey, string>();
   /** As last drawn: the groups the table may fan out. */
   #openable = new Set<StackGroup>();
   #asked: readonly string[] = [];
@@ -133,7 +136,7 @@ export class StackState {
    * The place in `ids` of the card in front. A card the keyboard or pad has just come to (`focused`) comes forward;
    * where the one in front has left the table, whichever took its place does.
    */
-  frontOf(group: StackGroup, ids: readonly InstanceId[], focused: InstanceId | null): number {
+  frontOf(group: FrontKey, ids: readonly InstanceId[], focused: InstanceId | null): number {
     const cameTo = focused !== (this.#focused.get(group) ?? null) ? focused : null;
     this.#focused.set(group, focused);
     const known = this.#fronts.get(group);
@@ -150,7 +153,7 @@ export class StackState {
   }
 
   /** Before a group is laid out: `id` comes to its front, once for each `question`, so the player can turn it after. */
-  answersAt(group: StackGroup, id: InstanceId, question: string): void {
+  answersAt(group: FrontKey, id: InstanceId, question: string): void {
     if (this.#answered.get(group) === question) return;
     this.#answered.set(group, question);
     if (this.#fronts.get(group)?.id === id) return;
@@ -158,12 +161,17 @@ export class StackState {
     this.#version++;
   }
 
+  /** `id` is in front of `group` the next time that lies as a stack or a fan. */
+  keepsFront(group: FrontKey, id: InstanceId, index: number): void {
+    this.#fronts.set(group, { id, index });
+  }
+
   /**
    * Before a group is laid out: where the cards asked about lie on one of its cards and none of them is one of its own,
    * the card holding them comes to the front.
    */
   holderAnswers(
-    group: StackGroup,
+    group: FrontKey,
     holders: readonly { readonly id: InstanceId; readonly holds: readonly string[] }[],
   ): void {
     const asked = this.#asked;
@@ -172,7 +180,7 @@ export class StackState {
     if (holder) this.answersAt(group, holder.id, asked.join());
   }
 
-  bring(group: StackGroup, id: InstanceId, index: number): void {
+  bring(group: FrontKey, id: InstanceId, index: number): void {
     if (this.#fronts.get(group)?.id === id) return;
     this.#fronts.set(group, { id, index });
     this.#version++;
@@ -200,4 +208,22 @@ export const roomToOpen = ({ villainFoot, villainBand }: LayoutOptions): boolean
 export function villainPlaceOf(group: StackGroup | null | undefined): "schemes" | "enemies" | "attached" | null {
   if (group === "schemes" || group === "attached") return group;
   return group === "enemies" || hostOfGroup(group ?? null) !== null ? "enemies" : null;
+}
+
+/** Whether this table fans `group` out: it has the room, and opening it shows more than it does where it lies. */
+export function fansOut(cardGroups: BoardLayout["cardGroups"], group: StackGroup): boolean {
+  // A minion's own attachments open beside it either way: a question about one is answered there.
+  const place = hostOfGroup(group) === null ? villainPlaceOf(group) : null;
+  return cardGroups?.opens === true && !(place && cardGroups.stays?.includes(place));
+}
+
+/** A press on `group`'s heading, by a finger, a key or the pad: it fans out or folds, else its `sheet` opens. */
+export function pressHeading(
+  cardGroups: BoardLayout["cardGroups"],
+  stacks: { toggle(group: StackGroup): void },
+  group: StackGroup,
+  sheet: () => void,
+): void {
+  if (fansOut(cardGroups, group)) stacks.toggle(group);
+  else sheet();
 }

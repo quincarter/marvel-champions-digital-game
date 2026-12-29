@@ -37,7 +37,7 @@ const FAN_NUMBER = 32;
 /** The most two cards of a fan with room to spare stand apart. */
 const FAN_GAP = 6;
 /** The row's height less this is a whole card's, and the card starts this far down. */
-const FAN_ROOM = 14;
+export const FAN_ROOM = 14;
 const FAN_TOP = 10;
 /** Each card leans this much for each place it lies from the middle of the group. */
 const LEAN = 1.6;
@@ -48,7 +48,7 @@ const MOST_PLACES = 3;
 /** The front card stands this much higher than the rest. */
 export const FAN_LIFT = 8;
 /** The most of the row one card takes. */
-const MOST_WIDE = 0.62;
+export const MOST_WIDE = 0.62;
 
 /**
  * `count` whole cards fanned out in `area`, each `aspect` times as wide as it is high (`Mix-pile-pixel.html`). Cards

@@ -8,6 +8,7 @@ import type { BoardModel } from "../../../../view/board-model.js";
 import {
   broadStack,
   GROUP_GAP,
+  headingBeside,
   layGroup,
   lieOfRects,
   SCHEME_ASPECT,
@@ -24,7 +25,6 @@ import { takeGoalTiles } from "../goal-tile.js";
 import { schemeHolders, schemeItem } from "../group-items.js";
 import { drawScenarioStrip, foldedChips } from "../scenario-strip.js";
 import { paintSchemeTile, paintWholeScheme } from "../scheme-tile.js";
-import { HEADING } from "../stacks.js";
 
 export function drawTileSchemes(
   ctx: BoardDrawContext,
@@ -98,7 +98,7 @@ function drawTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across:
     broad: true,
     inSight: true,
     // Too low for a heading over the cards: it is read upward beside them.
-    heading: { words, beside: !out && place.height < HEADING + LOWEST_TILE },
+    heading: { words, beside: !out && headingBeside(place) },
     sheet: () =>
       ctx.openPile(
         words,
@@ -135,5 +135,4 @@ const SIDE_LEAST = 72;
 const SIDE_WIDEST = 2.6;
 /** Opened, they overlap rather than lie narrower than this. */
 const OPEN_READ = 120;
-const LOWEST_TILE = 40;
 const WHOLE_FROM = 110;

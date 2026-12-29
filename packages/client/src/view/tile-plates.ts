@@ -17,7 +17,7 @@ import {
 import { retaliateBadge } from "./combat-badges.js";
 import { engagedChipRows } from "./engaged-chips.js";
 import type { CardMark } from "./loose-marks.js";
-import { plateWidth, TILE_INSET, type TilePlate } from "./picture-tile.js";
+import { plateWidth, TILE_INSET, USABLE_RANK, type TilePlate } from "./picture-tile.js";
 
 export type PlateTone = "ability" | "danger" | "good" | "note" | "keyword" | "icons" | PipStatus;
 
@@ -79,7 +79,7 @@ export function tilePlates(panel: CharacterPanel, facts: PlateFacts): readonly T
   for (const lead of facts.lead ?? []) add(lead.words, lead.rank ?? 3, lead.tone ?? "note");
   for (const row of engagedChipRows(panel, Infinity, facts.width)) add(row.words, 3, "note");
   // The gold edge says so too; the sign keeps it from resting on colour alone.
-  if (facts.usable) add("▶", 4, "ability");
+  if (facts.usable) add("▶", USABLE_RANK, "ability");
   add(retaliateBadge(panel, facts.width < 100), 5, "keyword");
   for (const word of keywordWords(panel)) add(word, 5, "keyword");
   add(panel.damageNote, 5, "danger");
