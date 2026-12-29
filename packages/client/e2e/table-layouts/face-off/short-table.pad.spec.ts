@@ -1,4 +1,7 @@
-/** Couch mode's short table (a 1080p TV at 200%, and at 300%): a turn and the villain phase after it, by pad alone. */
+/**
+ * Couch mode's short table (a 1080p TV at 200%, and at 300%), and a tablet at the Tablet density, which lies the same: a
+ * turn and the villain phase after it, by pad alone.
+ */
 import { expect, test } from "@playwright/test";
 import { activeScenes, focusRect, settle, trackPageErrors, waitFor, zoneRect } from "../../helpers.js";
 import { PAD, installPad, padTap, padWake } from "../../pad-e2e-helpers.js";
@@ -13,13 +16,16 @@ const WAYS = { up: PAD.up, down: PAD.down, left: PAD.left, right: PAD.right } as
 for (const size of [
   { width: 960, height: 540 },
   { width: 889, height: 500 },
+  { width: 1180, height: 820, density: "tablet" },
 ])
-  test(`a turn and a villain phase by pad alone at ${size.width}x${size.height}`, async ({ page }) => {
+  test(`a turn and a villain phase by pad alone at ${size.width}x${size.height}${size.density ? " at the Tablet density" : ""}`, async ({
+    page,
+  }) => {
     test.setTimeout(240_000);
     const errors = trackPageErrors(page);
-    await page.setViewportSize(size);
+    await page.setViewportSize({ width: size.width, height: size.height });
     await installPad(page);
-    await manualPhase(page, LAYOUT);
+    await manualPhase(page, LAYOUT, size.density ? { tableDensity: size.density } : {});
     await openApp(page, "unlock=all");
     await startGame(page, { scenarioId: "rhino", decks: ["core-spider-man-justice"], seed: 7 });
     await declineMulligans(page);

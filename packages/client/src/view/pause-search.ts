@@ -7,8 +7,13 @@
  * can change in place (a toggle, or a choice of a few options), how a press changes it, the groups, and where each
  * row of the results sits. A Settings row with no control here opens Settings on that row.
  */
-import { minionLayoutOffered } from "./table-view-model.js";
-import { minionLayoutRowInfoOf, nextSettingsAfterMinionLayout } from "./settings-rows.js";
+import { minionLayoutOffered, tableDensityOffered } from "./table-view-model.js";
+import {
+  minionLayoutRowInfoOf,
+  nextSettingsAfterMinionLayout,
+  nextSettingsAfterTableDensity,
+  tableDensityRowInfoOf,
+} from "./settings-rows.js";
 import type { EarnedItemId } from "../progression/earned-items.js";
 import type { GuidePrefs } from "../guide/guide-prefs.js";
 import type { GuideLevel } from "../guide/guide-prefs.js";
@@ -123,6 +128,8 @@ export interface PauseSettingsEnv {
   /** The hero art choice offers promo art once some is earned (`view/hero-art-choice.ts`). */
   readonly promoShown: boolean;
   readonly earned: ReadonlySet<EarnedItemId>;
+  /** The layout the table is drawn with, as it is saved (`tableLayoutFor`): some games are Classic whatever is picked. */
+  readonly tableLayout: string | null;
   /** What the version 2 style pictures' download offer says while they are not on the device, else null. */
   readonly v2ArtOffer: string | null;
 }
@@ -193,6 +200,11 @@ export function pauseSettingRowsOf(settings: Settings, guide: GuidePrefs, env: P
   choice("deck-list-on-open", deckListOnOpenRowInfoOf(settings), nextSettingsAfterDeckListOnOpen);
   choice("random-hero-from", randomHeroFromRowInfoOf(settings), nextSettingsAfterRandomHeroFrom);
   choice("card-hover", cardHoverRowInfoOf(settings), nextSettingsAfterCardHover);
+  choice(
+    "table-density",
+    tableDensityRowInfoOf(settings, tableDensityOffered(env.tableLayout)),
+    nextSettingsAfterTableDensity,
+  );
   if (minionLayoutOffered(settings.tableLayout))
     choice("minion-layout", minionLayoutRowInfoOf(settings), nextSettingsAfterMinionLayout);
   choice("inspect-card", inspectCardRowInfoOf(settings), nextSettingsAfterInspectCard);
