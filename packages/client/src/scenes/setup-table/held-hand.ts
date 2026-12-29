@@ -390,7 +390,7 @@ export function drawHeldAnswers(
   }
   if (lift.peek && at.peek) {
     const peek = button(at.peek, "onInk", lift.peek.label, lift.peek.onClick, at.press.peek);
-    if (ctx.glyphsFit) ctx.hints.button(peek, ["peek"], "ink");
+    host.hint(peek, ["peek"]);
   }
   lift.placed({ confirm: lift.confirm.enabled ? at.confirm : null, decline: at.decline });
 }
