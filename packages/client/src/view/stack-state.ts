@@ -161,8 +161,8 @@ export class StackState {
     this.#version++;
   }
 
-  /** As a stack two groups share is drawn: the card in front stays its own group's front, once that opens or is left. */
-  keepsFront(group: StackGroup, id: InstanceId, index: number): void {
+  /** `id` is in front of `group` the next time that lies as a stack or a fan. */
+  keepsFront(group: FrontKey, id: InstanceId, index: number): void {
     this.#fronts.set(group, { id, index });
   }
 

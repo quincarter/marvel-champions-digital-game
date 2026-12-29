@@ -128,9 +128,16 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
   }
   // Where two groups share the stack, the heading and a press open the one whose card is in front.
   const groupAt = (index: number): StackGroup => items[index]!.group ?? group;
-  if (fronts !== group && (lie.mode === "stack" || lie.mode === "fan")) {
-    const own = items.slice(0, front).filter((_item, index) => groupAt(index) === groupAt(front)).length;
-    stacks.keepsFront(groupAt(front), ids[front]!, own);
+  /** The card at `at` is the one its own group opens on. */
+  const leads = (at: number): void => {
+    const own = items.slice(0, at).filter((_item, index) => groupAt(index) === groupAt(at)).length;
+    stacks.keepsFront(groupAt(at), ids[at]!, own);
+  };
+  if (lie.mode === "stack" || lie.mode === "fan") {
+    if (fronts !== group) leads(front);
+    // Closed again, the stack it shares keeps the card swiped to.
+    else if (opened && (group === "attached" || group === "environments"))
+      stacks.keepsFront("villain", ids[front]!, front);
   }
   const ahead = { ...place, group: groupAt(front) };
   if (beside) drawHeadingBeside(ctx, { ...place.area, width: HEADING_BESIDE }, ahead);
@@ -160,7 +167,10 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
     const item = items[card.index]!;
     if (!card.front) ctx.frame.cardActivate.set(item.id, () => stacks.bring(fronts, item.id, card.index));
     else if (canOpen && mayFan(ctx, groupAt(card.index)) && opensOnPress(ctx, lie, card, place.readsFrom ?? 0))
-      ctx.frame.cardActivate.set(item.id, () => stacks.toggle(groupAt(card.index)));
+      ctx.frame.cardActivate.set(item.id, () => {
+        leads(card.index);
+        stacks.toggle(groupAt(card.index));
+      });
     return drawCard(ctx, item, card, lie, area, drag);
   });
   // Upgrades and supports may run past their place: only what lies in it shows.
