@@ -50,6 +50,17 @@ function shapeZone(zone: Phaser.GameObjects.Zone, at: Rect): void {
 /** How long the cards take to make room for the one picked out. */
 const PART_MS = 140;
 
+/** How long a hand that was held large takes to lie back down in its row. */
+const RETURN_MS = 200;
+
+/** Where each card of a hand stood large, waiting for the row's next draw to glide it home from there. */
+const returning = new WeakMap<object, ReadonlyMap<InstanceId, Rect>>();
+
+/** The hand held large is done with: the next `drawFan` of `hand` starts its cards where they stood, `from`. */
+export function returnFan(hand: object, from: ReadonlyMap<InstanceId, Rect>): void {
+  returning.set(hand, from);
+}
+
 /** Where a card was last drawn, and the place in the row it had: one still in that place slides from there. */
 interface Stood {
   readonly slot: number;
@@ -57,6 +68,8 @@ interface Stood {
   readonly dx: number;
   readonly dy: number;
   readonly angle: number;
+  /** Its size against its place's, while it is still on its way down from the hand held large. */
+  readonly scale: number;
 }
 
 /** What the last draw of a hand left behind. */
@@ -159,15 +172,30 @@ export function drawFan(
   before.set(ctx.hand, now);
   const still = prefersLessMotion(appSession().settings.reducedMotion);
 
+  const home = returning.get(ctx.hand);
+  if (entries.some(({ id }) => id !== null)) returning.delete(ctx.hand);
+  /** The cards this draw brings home from the hand held large. */
+  const landing = new Set<InstanceId>();
+
   for (const { box, index } of held) {
     const { id } = entries[index]!;
     if (id === null) continue;
     ctx.frame.handBoxes.set(id, box);
+    const large = still ? undefined : home?.get(id);
+    if (large) {
+      const at = rest[index]!;
+      box.setPosition(large.x + large.width / 2, large.y + large.height / 2).setAngle(0);
+      box.setScale(large.width / at.width);
+      landing.add(id);
+      continue;
+    }
     // Drawn again in the same place, it goes on from where it stood.
     const from = was.get(id);
     const at = rest[index]!;
-    if (from?.slot === at.x)
+    if (from?.slot === at.x) {
       box.setPosition(at.x + at.width / 2 + from.dx - drawnAt, at.y + at.height / 2 + from.dy).setAngle(from.angle);
+      box.setScale(from.scale);
+    }
   }
 
   const stand = (box: Phaser.GameObjects.Container, index: number, to: Rect, angle: number, slide: boolean): void => {
@@ -182,17 +210,19 @@ export function drawFan(
           dx: box.x + drawnAt - at.x - at.width / 2,
           dy: box.y - at.y - at.height / 2,
           angle: box.angle,
+          scale: box.scaleX,
         });
     };
     // Still sliding shut: its motion follows the rects `register` sets.
     if (closingBoxes.has(box)) return;
     scene.tweens.killTweensOf(box);
-    if (!slide || still || (box.x === x && box.y === y && box.angle === angle)) {
-      box.setPosition(x, y).setAngle(angle);
+    if (!slide || still || (box.x === x && box.y === y && box.angle === angle && box.scaleX === 1)) {
+      box.setPosition(x, y).setAngle(angle).setScale(1);
       return note();
     }
     note();
-    scene.tweens.add({ targets: box, x, y, angle, duration: PART_MS, ease: "Sine.easeOut", onUpdate: note });
+    const duration = box.scaleX === 1 ? PART_MS : RETURN_MS;
+    scene.tweens.add({ targets: box, x, y, angle, scale: 1, duration, ease: "Sine.easeOut", onUpdate: note });
   };
 
   const pose = (slide: (id: InstanceId | null, index: number) => boolean): void => {
@@ -224,7 +254,7 @@ export function drawFan(
   );
   if (last?.hover && kept >= 0 && !now.idle) hovered = { ...last.hover.at, index: kept };
   makeRoom();
-  pose((id, index) => id !== null && was.get(id)?.slot === rest[index]!.x);
+  pose((id, index) => id !== null && (landing.has(id) || was.get(id)?.slot === rest[index]!.x));
   // Picks out the card under the mouse again; set once the row listens for it.
   let rehover = (): void => {};
 

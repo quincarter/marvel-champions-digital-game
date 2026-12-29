@@ -360,6 +360,7 @@ import type { GuideStripContent } from "../ui/guide-strip.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonObservation } from "../view/lesson-model.js";
 import { drawHand, HandScroll, shortReason } from "./board/hand.js";
+import { returnFan } from "./board/loose/hand-fan.js";
 import { drawHeldHand, type HeldHandDrawn } from "./setup-table/held-hand.js";
 import type { RowDrag } from "../view/hand-scroll.js";
 import { StackState, hostOfGroup, villainPlaceOf } from "../view/stack-state.js";
@@ -3697,6 +3698,14 @@ export class BoardScene extends Phaser.Scene {
     // A hand held large has left its own place.
     const lifts = this.#tableAsk?.hand?.lift !== undefined && this.#handAsks(this.#tableAsk, model);
     const handModel = lifts ? { ...model, hand: [] } : model;
+    // Put down again (answered, peeked past, backed out), the hand glides home from where it was held.
+    if (!lifts && this.#lift) {
+      const held = model.hand.flatMap(({ instanceId }) => {
+        const rect = previous.hitRects.get(instanceId);
+        return rect ? [[instanceId, rect] as const] : [];
+      });
+      returnFan(this.#hand, new Map(held));
+    }
     // Its caption and row would only peek out from under the cards. The piles it draws where the table has none stay.
     if (lifts && ctx.myPiles) this.#hand.release();
     else
