@@ -156,6 +156,7 @@ export const SETTINGS_KEYWORDS: Partial<Readonly<Record<SettingsItemId, readonly
   ],
   "villain-encounter-spotlight-time": ["encounter cards", "seconds", "timer", "how long", "spotlight"],
   "villain-flip": ["reveal", "encounter cards", "animation"],
+  "villain-recap-view": ["recap", "summary", "list", "grid", "villain turn"],
   "villain-dock": ["villain turn", "panel", "window", "table"],
   "villain-peril": ["peril", "hand", "hidden", "table talk", "other heroes"],
   "token-motion": ["first player", "animation"],

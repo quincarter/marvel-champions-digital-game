@@ -439,6 +439,9 @@ export class SettingsItems {
         this.#setVillain("villain-encounter-spotlight-time", v),
       );
     }
+    if (villain.recapView) {
+      choice("villain-recap-view", villain.recapView, (v) => this.#setVillain("villain-recap-view", v));
+    }
     choice("villain-flip-speed", villain.flipSpeed, (v) => this.#setVillain("villain-flip-speed", v));
     choice("villain-speed", villain.beatSpeed, (v) => this.#setVillain("villain-speed", v));
     for (const [id, row] of [

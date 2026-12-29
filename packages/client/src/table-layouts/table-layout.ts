@@ -252,6 +252,8 @@ export interface TableLayoutEntry extends TableLayoutIntro {
   readonly minionLayouts?: boolean;
   /** On a wide screen it has whole cards or a tablet's larger pictures (`isShortTable`): Table density changes it. */
   readonly densities?: boolean;
+  /** Its villain phase recap is offered as a list too (`Settings.villainRecapView`). */
+  readonly recapViews?: boolean;
   /** Words Settings' search finds this layout's row by (its options' names, every language): searched, never drawn. */
   readonly searchWords?: readonly string[];
   /**

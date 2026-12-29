@@ -47,6 +47,7 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
     searchWords: MAT_SEARCH_WORDS,
     minionLayouts: true,
     densities: true,
+    recapViews: true,
     load: async () => (await import("./playmat/playmat-layout.js")).playmatLayout(),
     loadOptions: async () => {
       await import("./playmat/mc-playmat-options/mc-playmat-options.js");
@@ -68,6 +69,7 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
     searchWords: CARD_SEARCH_WORDS,
     minionLayouts: true,
     densities: true,
+    recapViews: true,
     load: async () => (await import("./face-off/face-off-layout.js")).faceOffLayout,
     loadOptions: async () => {
       await import("./face-off/mc-face-off-options/mc-face-off-options.js");

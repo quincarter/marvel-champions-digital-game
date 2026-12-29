@@ -113,7 +113,7 @@ export function activationHeadline(
 ): string {
   const enemy = activation.enemyFacedownAs
     ? facedownRoleName(activation.enemyFacedownAs)
-    : shownCardName(state, activation.enemyInstanceId);
+    : (activation.enemyName ?? shownCardName(state, activation.enemyInstanceId));
   const target = activation.kind === "attack" ? activation.attackedPlayerId : activation.playerId;
   const base = activation.kind === "attack" ? "logLine.headline.attack" : "logLine.headline.scheme";
   if (target !== viewer) return t(base, { enemy, who: shortSeatName(state, target, viewer) });
@@ -124,7 +124,7 @@ export function activationHeadline(
 export function activationEnemyName(activation: ActivationBeat, state: GameState): string {
   return activation.enemyFacedownAs
     ? facedownRoleName(activation.enemyFacedownAs)
-    : cardName(state, activation.enemyInstanceId);
+    : (activation.enemyName ?? shownCardName(state, activation.enemyInstanceId));
 }
 
 /**

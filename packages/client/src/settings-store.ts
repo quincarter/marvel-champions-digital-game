@@ -35,6 +35,7 @@ import {
   SHARP_TEXT_RESOLUTION_CEILING,
   VILLAIN_AUTO_ADVANCE_VALUES,
   VILLAIN_BEAT_SPEED_VALUES,
+  VILLAIN_RECAP_VIEW_VALUES,
   CAMPAIGN_FADE_COLOR_VALUES,
   BOOST_SPOTLIGHT_MODE_VALUES,
   BOOST_SPOTLIGHT_TIME_VALUES,
@@ -166,6 +167,8 @@ function overridesOf(source: Readonly<Record<string, unknown>>): SettingsOverrid
   const autoAdvance = source["villainAutoAdvance"];
   const autoAdvanceValue = VILLAIN_AUTO_ADVANCE_VALUES.find((value) => value === autoAdvance);
   if (autoAdvanceValue !== undefined) out.villainAutoAdvance = autoAdvanceValue;
+  const recapView = VILLAIN_RECAP_VIEW_VALUES.find((value) => value === source["villainRecapView"]);
+  if (recapView !== undefined) out.villainRecapView = recapView;
   const beatSpeed = source["villainBeatSpeed"];
   const beatSpeedValue = VILLAIN_BEAT_SPEED_VALUES.find((value) => value === beatSpeed);
   if (beatSpeedValue !== undefined) out.villainBeatSpeed = beatSpeedValue;

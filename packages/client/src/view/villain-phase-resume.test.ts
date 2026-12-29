@@ -184,6 +184,14 @@ describe("a villain phase rebuilt from a save", () => {
     expect(rebuilt).toEqual(live);
   }, 60_000);
 
+  test("a rebuilt phase keeps the cards dealt before it, as a live one does", async () => {
+    const { reloaded } = await reloadedMidPhase();
+    const seed = reloaded.state.resumedVillainPhase!;
+    const before = [{ instanceId: "i999", playerId: "p1", source: "effect" }] as never;
+    const rebuilt = walkthroughFromSeed(seed, 1, undefined, reloaded.state.perspectiveId, before);
+    expect(rebuilt.encounter.dealtBefore).toEqual(before);
+  }, 60_000);
+
   test("the history split, the refill and the dealt surge cards match what the live game had", async () => {
     const { reloaded, played } = await reloadedMidPhase();
     const seed = reloaded.state.resumedVillainPhase!;

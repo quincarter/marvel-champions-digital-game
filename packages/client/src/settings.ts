@@ -278,6 +278,8 @@ export interface Settings {
   readonly flipEncounterSpeed: FlipEncounterSpeed;
   /** How long each step stays up while the villain phase runs on its own (`villainBeatIntervalMs`). */
   readonly villainBeatSpeed: VillainBeatSpeed;
+  /** How the villain phase's recap is shown on the tables that offer both (`TableLayoutEntry.recapViews`). */
+  readonly villainRecapView: VillainRecapView;
   /** Desktop and tablet dock the villain phase on the right with the table beside it; off draws it full screen. Defaults on. */
   readonly villainDockTable: boolean;
   /**
@@ -617,6 +619,9 @@ export const LONG_PRESS_CARD_VALUES: readonly LongPressCard[] = ["inspect", "pee
 export type VillainAutoAdvance = "off" | "afterPause" | "on";
 export const VILLAIN_AUTO_ADVANCE_VALUES: readonly VillainAutoAdvance[] = ["off", "afterPause", "on"];
 
+export type VillainRecapView = "grid" | "list";
+export const VILLAIN_RECAP_VIEW_VALUES: readonly VillainRecapView[] = ["grid", "list"];
+
 export type VillainBeatSpeed = "slow" | "normal" | "fast";
 export const VILLAIN_BEAT_SPEED_VALUES: readonly VillainBeatSpeed[] = ["slow", "normal", "fast"];
 
@@ -750,6 +755,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     flipEncounterSpeed: "normal",
     villainBeatSpeed: "normal",
     villainDockTable: true,
+    villainRecapView: "grid",
     perilHidesHands: false,
     cardHoverScale: "2.5x",
     cardSize: "standard",
