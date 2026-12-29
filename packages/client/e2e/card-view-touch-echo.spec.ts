@@ -6,13 +6,13 @@ import { SHOT, boardUp, facts } from "./x-men-helpers.js";
 
 /**
  * kitkat's report (iPhone 15 Pro, Safari saved to the home screen): on the card view, a disabled Pay with closed it, Close
- * pressed End turn on the board under it, and Full rules text closed it. After a touch, Safari sends mouse events at the
+ * pressed End turn on the board under it, and Full rules text (now a press on the picture) closed it. After a touch, Safari sends mouse events at the
  * same point and marks nothing on them, so Phaser took them as a second, mouse press on whatever was under the finger
  * once the panel had answered the touch (`platform/touch-echo-guard.ts`).
  *
  * Chromium marks those mouse events and Phaser skips them, so this spec sends Safari's kind: after each real touch tap,
  * a mousemove, mousedown, mouseup and click at the same point, hit-tested as Safari does, carrying no mark. Each button
- * must do only its own job: the disabled Pay with nothing, Full rules text expand the sheet, Close close it and end no turn.
+ * must do only its own job: the disabled Pay with nothing, the picture grow, Close close it and end no turn.
  */
 
 const PAGE = '#mc-ui [data-scene="InspectOverlay"] mc-inspect-page';
@@ -128,8 +128,8 @@ test("card view buttons on a phone press only themselves, even with Safari's mou
 
   const expand = await stopAt(page, "expand");
   await tapWithSafariEcho(page, expand.x, expand.y);
-  expect(await inspectOpen(page), "Full rules text leaves the card view open").toBe(true);
-  await expect(page.locator(`${PAGE} mc-inspect-sheet[expanded]`), "Full rules text expands the sheet").toHaveCount(1);
+  expect(await inspectOpen(page), "a press on the picture leaves the card view open").toBe(true);
+  await expect(page.locator(`${PAGE} mc-inspect-sheet[expanded]`), "and shows it large").toHaveCount(1);
   if (SHOT) await page.screenshot({ path: `${SHOT}/card-view-touch-echo-expanded.png` });
 
   const close = await stopAt(page, "close");
