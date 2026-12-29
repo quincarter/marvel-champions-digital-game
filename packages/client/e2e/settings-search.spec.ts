@@ -105,7 +105,7 @@ test("Table density is found by search and picked on its row (#659)", async ({ p
       return appSession().settings.tableDensity;
     });
   for (const density of ["tablet", "desktop"]) {
-    await pressStop(page, `table-density:${density}`, phone);
+    await pressStop(page, `row:table-density:${density}`, phone);
     await waitFor(async () => ((await picked()) === density ? true : null), `the ${density} look saved`);
   }
 });
