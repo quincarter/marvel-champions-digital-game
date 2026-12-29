@@ -699,7 +699,13 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#footSkipSince = null;
     this.#version = -2;
     if (data?.seed && !data.review) {
-      this.#walkthrough = walkthroughFromSeed(data.seed, 1, data.surgeDealt, this.#viewer(appSession().store.state));
+      this.#walkthrough = walkthroughFromSeed(
+        data.seed,
+        1,
+        data.surgeDealt,
+        this.#viewer(appSession().store.state),
+        data.dealtBefore,
+      );
       // The store already stands at the end of the seed's commands: nothing more to take in until the next command.
       this.#version = seedVersionOf(data.seed);
     }
