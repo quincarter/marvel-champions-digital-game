@@ -40,6 +40,7 @@ import type { BoardMotion } from "./motion.js";
 import type { TeamUpRole } from "../../view/team-up-model.js";
 import type { SidePicture } from "./side-picture.js";
 import type { CardSpot } from "../../view/character-card.js";
+import type { SideCard } from "./character-card-slide.js";
 import type { HoverCardIdRect } from "../../view/card-hover.js";
 import type { TeamUpRings } from "./team-up-badge.js";
 
@@ -55,6 +56,8 @@ export interface BoardFrame {
   readonly sideShapes: Map<InstanceId, readonly Point[]>;
   /** A character's own card beside or under their side, where their motion starts from. */
   readonly characterCards: Map<InstanceId, CardSpot>;
+  /** Those cards as drawn, one on its way off the table too (`character-card-slide.ts`). */
+  readonly sideCards: Map<InstanceId, SideCard>;
   /** What each card is drawn as, its plates and bars too, for a motion that lifts it off the table (`card-lift.ts`). */
   readonly cardArt: Map<InstanceId, readonly Phaser.GameObjects.GameObject[]>;
   /** Small pictures of cards beside the table's own, for the hover popover, by slot (`hoverSlotOf`). */
@@ -246,6 +249,7 @@ export const emptyFrame = (): BoardFrame => ({
   sideShapes: new Map(),
   sidePictures: new Map(),
   characterCards: new Map(),
+  sideCards: new Map(),
   cardArt: new Map(),
   cardHovers: new Map(),
   hoverSizeRects: new Map(),
@@ -336,6 +340,8 @@ export interface BoardDrawContext {
   readonly openAreaFan?: (title: string, entries: readonly AreaFanEntry[]) => void;
   /** A captive ally's panel, for the captives read large. */
   readonly captivePanel?: (id: InstanceId) => CharacterPanel | undefined;
+  /** Characters' own cards the table no longer shows but is still to show going (`TableSwap.leaving`). */
+  readonly leavingCards?: ReadonlyMap<string, CardSpot>;
   readonly scene: Phaser.Scene;
   /** The game this draw shows, which a card still on its way holds back from the live one. */
   readonly game: GameState | null;

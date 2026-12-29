@@ -423,17 +423,9 @@ export function drawSide(
 
   if (!shakeStruck(ctx, id, firstInfo)) nudge(scene, firstInfo, ctx.motion.nudgeMs(id));
   const firstCard = scene.children?.list.length ?? 0;
-  if (side.card) {
-    drawCharacterCard(ctx, side, side.card, panel, {
-      stackTop,
-      tagFoot,
-      dim,
-      under: ground,
-      covered: options.covers ?? [],
-    });
-    // The card travels with its side.
-    slidesAs(scene, firstCard, SIDE_ART);
-  }
+  drawCharacterCard(ctx, side, panel, { stackTop, tagFoot, dim, under: ground, covered: options.covers ?? [] });
+  // The card travels with its side.
+  slidesAs(scene, firstCard, SIDE_ART);
   shakeStruck(ctx, id, firstCard);
   // Where a story line may stand over this side; a card tucked under its foot is behind the picture.
   const onPicture = side.card && side.card.under !== "foot" ? ctx.frame.characterCards.get(id) : undefined;
