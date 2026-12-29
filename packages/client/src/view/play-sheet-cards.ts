@@ -2,6 +2,7 @@
 import { cardOf, controllerOf, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { gameDeps } from "../content/game-deps.js";
 import { characterPanel, type BoardModel, type CharacterPanel } from "./board-model.js";
+import type { BoardLayout } from "./layout.js";
 import type { PlayGroup, PlaySheetCard } from "./play-sheet.js";
 
 export interface PlaySheetItem extends PlaySheetCard<InstanceId> {
@@ -10,14 +11,20 @@ export interface PlaySheetItem extends PlaySheetCard<InstanceId> {
   readonly ownPlace: boolean;
 }
 
-/** The group a card of this type lies in; one of another type with hit points stands with the allies. */
-export function playGroupFor(type: string | undefined, hp: CharacterPanel["hp"]): PlayGroup {
-  if (type === "ally" || type === "upgrade" || type === "support") return type;
+/**
+ * The group a card lies in: one with hit points that is no upgrade or support stands with the allies, and the cards the
+ * campaign gave you lie apart from the ones you played.
+ */
+export function playGroupFor({
+  cardType,
+  hp,
+  campaign,
+}: Pick<CharacterPanel, "cardType" | "hp" | "campaign">): PlayGroup {
+  if (cardType === "ally") return cardType;
+  if (campaign && hp === null) return "campaign";
+  if (cardType === "upgrade" || cardType === "support") return cardType;
   return hp !== null ? "ally" : "other";
 }
-
-export const playGroupOf = (state: GameState, panel: CharacterPanel): PlayGroup =>
-  playGroupFor(cardOf(state, panel.instanceId)?.type, panel.hp);
 
 /** The play area's cards, then the player's upgrades and supports that lie on another card. */
 export function playSheetItems(state: GameState, model: BoardModel): readonly PlaySheetItem[] {
@@ -39,7 +46,7 @@ export function playSheetItems(state: GameState, model: BoardModel): readonly Pl
   for (const host of Object.values(state.instances)) for (const id of host.attachments) add(id);
   const item = (panel: CharacterPanel, ownPlace: boolean): PlaySheetItem => ({
     id: panel.instanceId,
-    group: playGroupOf(state, panel),
+    group: playGroupFor(panel),
     ready: !panel.exhausted,
     panel,
     ownPlace,
@@ -49,3 +56,9 @@ export function playSheetItems(state: GameState, model: BoardModel): readonly Pl
     ...elsewhere.map((id) => item(characterPanel(state, id, gameDeps()), false)),
   ];
 }
+
+/** The campaign cards the hero's side may lay beside them. A table of picture tiles keeps them all in its play area. */
+export const campaignForSide = (
+  { myPlayArea }: Pick<BoardModel, "myPlayArea">,
+  { pictureTiles }: Pick<BoardLayout, "pictureTiles">,
+): readonly CharacterPanel[] => (pictureTiles ? [] : myPlayArea.filter((panel) => playGroupFor(panel) === "campaign"));

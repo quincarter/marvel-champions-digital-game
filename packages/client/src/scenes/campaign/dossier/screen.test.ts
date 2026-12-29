@@ -220,6 +220,22 @@ describe("the Dossier screen", () => {
     expect(h.requests).toEqual([{ key: SCENES.campaignSaga, data: undefined }]);
   });
 
+  it("opened from the Rewind page, Back returns there, after a deck edit too", async () => {
+    const returnTo = { key: SCENES.campaignRewind, data: { runId: "run-1", nodeId: "n1" } };
+    const edit = open({ runId: "run-1", tab: "heroes", seatNumber: 2, returnTo });
+    await edit.loaded();
+    edit.press({ type: "edit-deck" });
+    await flush();
+    expect(h.requests.at(-1)?.data).toMatchObject({
+      returnTo: { key: SCENES.campaignDossier, data: { seatNumber: 2, returnTo } },
+    });
+    const back = open({ runId: "run-1", returnTo });
+    await back.loaded();
+    back.press({ type: "back" });
+    await flush();
+    expect(h.requests.at(-1)).toEqual(returnTo);
+  });
+
   it("a refused Back gives the page back", async () => {
     h.accept = false;
     const { press, host } = open();

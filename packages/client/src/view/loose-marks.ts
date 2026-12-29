@@ -4,6 +4,7 @@
  * main scheme that is the active one. Every answer is the engine's or card data (`loose-kind-table.ts` for the rest).
  */
 
+import { isCampaignCard } from "./campaign-cards.js";
 import { shownName } from "./shown-name.js";
 import {
   abilityRefsOf,
@@ -32,6 +33,8 @@ export interface CardMark {
   readonly words: string;
   /** What a small tile says where `words` do not fit. */
   readonly short?: string;
+  /** What a campaign card has left to use, 0 included; absent for one that counts nothing. */
+  readonly left?: number;
   /** `danger` is a count close to what it sets off; said in the words too, never by color alone. */
   readonly tone: "info" | "good" | "danger";
 }
@@ -42,17 +45,6 @@ export interface LooseMarks {
   readonly captives: ReadonlyMap<InstanceId, readonly InstanceId[]>;
   /** Baron Zemo's evidence still in the envelope; null in a game without evidence. */
   readonly evidence: number | null;
-}
-
-/** A card's other face is `…a` / `…b`; campaign cards often say so on one face only. */
-function isCampaignCard(state: GameState, id: InstanceId): boolean {
-  const card = cardOf(state, id);
-  if (!card) return false;
-  const faces = [card.id, `${card.id.replace(/b$/, "a")}`] as (typeof card.id)[];
-  return faces.some((face) => {
-    const printed = state.cardPool[face];
-    return !!printed && "specificTo" in printed && printed.specificTo?.kind === "campaign";
-  });
 }
 
 export const campaignCardsOf = (state: GameState, ids: readonly InstanceId[]): readonly InstanceId[] =>
@@ -115,7 +107,7 @@ export function looseMarks(state: GameState, deps: EngineDeps): LooseMarks {
     );
     if (campaign) {
       const words = counts ? t("board.mark.campaignLeft", { count: left }) : t("board.mark.campaign");
-      const short = counts ? { short: t("board.mark.left", { count: left }) } : {};
+      const short = counts ? { short: t("board.mark.left", { count: left }), left } : {};
       add(id, { kind: "campaign", words, ...short, tone: "info" });
     }
     const counter = Object.entries(instance.counters).find(([name]) => name in COUNTDOWN_COUNTERS);
