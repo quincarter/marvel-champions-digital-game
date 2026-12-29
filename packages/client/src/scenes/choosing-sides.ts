@@ -168,5 +168,6 @@ export class ChoosingSidesOverlay extends Phaser.Scene {
     );
     const stops = new Map<string, FocusStop>([["close", { rect: closeRect, activate: close }]]);
     this.#route?.set(["close"], stops);
+    this.#hover?.onDraw();
   }
 }

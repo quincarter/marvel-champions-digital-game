@@ -5,9 +5,11 @@ import {
   looseIconLines,
   looseMeterRect,
   looseSchemeLayout,
+  looseSchemesExtent,
   looseStackLayout,
   type LooseSchemeLayout,
 } from "./loose-schemes.js";
+import { placeStrip, type StripEntry } from "./scenario-strip.js";
 
 /** The zone on a desktop, a tablet held sideways, one held upright (wide and low), and narrow and tall ones. */
 const RECTS: readonly Rect[] = [
@@ -67,6 +69,46 @@ describe("looseSchemeLayout", () => {
       }
     });
   }
+
+  it("keeps a large scheme to the outer edge beside the scenario strip, its room in one piece", () => {
+    const rect = RECTS[0]!;
+    const input = { mains: 1, sides: 0, large: true, linesHeight: () => 21 };
+    const card = (extra: object) => looseSchemeLayout(rect, { ...input, ...extra }).rows[0]!.rect;
+    const centred = card({});
+    expect(centred.x).toBeGreaterThan(rect.x);
+    const beside = card({ besideStrip: true });
+    expect(beside).toEqual({ ...centred, x: rect.x });
+    const mirrored = card({ besideStrip: true, mirrored: true });
+    expect(mirrored.x + mirrored.width).toBe(rect.x + rect.width);
+  });
+
+  it("leaves the scenario strip clear of the schemes as they are drawn, wherever it finds room", () => {
+    const pile: StripEntry = { kind: "pile", group: 0 };
+    const setAside: StripEntry = { kind: "setAside", group: 0 };
+    let beside = 0;
+    for (const zone of [...RECTS, { x: 42, y: 68, width: 610, height: 340 }]) {
+      for (const { mains, sides } of COUNTS) {
+        for (const large of [false, true]) {
+          for (const mirrored of [false, true]) {
+            for (const strip of [[pile], [pile, setAside]]) {
+              const input = { mains, sides, large, mirrored, linesHeight: () => 21 };
+              const used = looseSchemesExtent(zone, input);
+              const place = placeStrip(zone, used, strip, new Set(), strip.length, mirrored ? "left" : "right");
+              if (place.beside && large && mains + sides === 1) beside++;
+              const drawn = looseSchemeLayout(place.schemes, { ...input, besideStrip: place.beside });
+              const says = JSON.stringify({ zone, mains, sides, large, mirrored, place });
+              const reach = drawn.viewport
+                ? [drawn.viewport]
+                : drawn.rows.flatMap((row) => (row.lines.height > 0 ? [row.rect, row.lines] : [row.rect]));
+              for (const rect of reach) expect(overlaps(rect, place.strip), says).toBe(false);
+            }
+          }
+        }
+      }
+    }
+    // The case that put a pile on the card: a lone large scheme with the strip beside it.
+    expect(beside).toBeGreaterThan(0);
+  });
 
   it("lays full cards in a row while they stay readable, then small tiles beside a larger main scheme", () => {
     const rect = RECTS[0]!;

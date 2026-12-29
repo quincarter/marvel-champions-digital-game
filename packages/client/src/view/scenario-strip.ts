@@ -63,6 +63,8 @@ export interface StripPlace {
   readonly strip: Rect;
   /** True where there is no room for pictures: the strip is a row of small labelled piles (`foldLayout`). */
   readonly folded: boolean;
+  /** The strip lies beside the schemes in their own zone, so they have to keep to the side they were measured at. */
+  readonly beside: boolean;
 }
 
 /** `count` chips in `width`, as many to a row as keep their words. */
@@ -134,7 +136,7 @@ export function placeStrip(
     .map((rect) => ({ rect, slot: slotIn(rect) }))
     .filter((each) => tallEnough(each.slot))
     .sort((a, b) => b.slot - a.slot)[0];
-  if (room) return { schemes: zone, strip: room.rect, folded: false };
+  if (room) return { schemes: zone, strip: room.rect, folded: false, beside: room.rect !== under };
   // A column off the side costs a scheme card nothing while its height decides its size; a band off the foot does.
   const column = Math.ceil(HEIGHT[kind].min * ASPECT[kind === "cards" ? "scheme" : "pile"]) + 2 * STRIP_SPACE;
   const left = zone.width - column - GROUP_GAP;
@@ -147,12 +149,13 @@ export function placeStrip(
       schemes: { ...zone, x: atRight ? zone.x : zone.x + zone.width - left, width: left },
       strip: side,
       folded: false,
+      beside: false,
     };
   }
   const { height } = foldRows(zone.width, chips);
   const strip: Rect = { ...zone, y: bottom - height, height };
   const taken = spare >= height ? 0 : height + FOLD_GAP;
-  return { schemes: { ...zone, height: zone.height - taken }, strip, folded: true };
+  return { schemes: { ...zone, height: zone.height - taken }, strip, folded: true, beside: false };
 }
 
 export interface StripLayout {

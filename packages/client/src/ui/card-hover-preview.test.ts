@@ -14,7 +14,7 @@ vi.mock("phaser", () => ({
   default: {
     Scene: class {},
     Input: { Events: { POINTER_MOVE: "pointermove", POINTER_DOWN: "pointerdown", GAME_OUT: "gameout" } },
-    Scenes: { Events: { UPDATE: "update", SHUTDOWN: "shutdown" } },
+    Scenes: { Events: { UPDATE: "update", RENDER: "render", SHUTDOWN: "shutdown" } },
   },
 }));
 vi.mock("../art/card-art.js", () => ({
@@ -213,13 +213,25 @@ function tableScene(width: number, height: number, over: (x: number, y: number) 
     time: { now: 0, delayedCall: (_ms: number, fn: () => void) => (due.push(fn), { remove: () => undefined }) },
     add: { container: painted, graphics: painted, text: (_x: number, _y: number, value: string) => fakeText(value) },
   };
+  const move = (x: number, y: number): void => input.emit("pointermove", { x, y, isDown: false });
+  /** The hover delay runs out. */
+  const wait = (): void => {
+    while (due.length > 0) due.splice(0).forEach((fn) => fn());
+  };
   return {
     scene: scene as unknown as Phaser.Scene,
+    /** One frame of the game: its scenes updated, then rendered. */
+    frame: () => {
+      events.emit("update");
+      events.emit("render");
+    },
+    move,
     /** The mouse comes to `x, y`, and rests there through the hover delay. */
     rest: (x: number, y: number) => {
-      input.emit("pointermove", { x, y, isDown: false });
-      while (due.length > 0) due.splice(0).forEach((fn) => fn());
+      move(x, y);
+      wait();
     },
+    wait,
   };
 }
 
@@ -259,6 +271,136 @@ describe("the card popover in a small window", () => {
     const hover = new HoverPreview(scene, { area: () => room, hits: () => [{ id, rect: card }] });
     rest(345, 960);
     within(hover.shownRect!, room);
+  });
+
+  it("stays up through a redraw, though Phaser finds the backdrop until the new pictures are rendered", () => {
+    const screen = { x: 0, y: 0, width: 960, height: 540 };
+    const card = { x: 400, y: 200, width: 90, height: 126 };
+    let top = card;
+    const { scene, rest, frame } = tableScene(960, 540, () => top);
+    const hover = new HoverPreview(scene, { area: () => screen, hits: () => [{ id, rect: card }] });
+    rest(445, 260);
+    top = screen;
+    hover.onDraw();
+    expect(hover.shownKey).toBe(id);
+    frame();
+    expect(hover.shownKey).toBe(id);
+    top = card;
+    frame();
+    expect(hover.shownKey).toBe(id);
+    // Something drawn over the card that is still there once it is rendered takes the popover down.
+    hover.onDraw();
+    top = screen;
+    frame();
+    frame();
+    expect(hover.shownKey).toBeNull();
+    hover.destroy();
+  });
+
+  it("opens for a mouse that moves onto a card just drawn, and not for one at rest", () => {
+    const screen = { x: 0, y: 0, width: 960, height: 540 };
+    const card = { x: 400, y: 200, width: 90, height: 126 };
+    let hits: { id: InstanceId; rect: Rect }[] = [];
+    let top = screen;
+    const { scene, rest, frame, wait } = tableScene(960, 540, () => top);
+    const hover = new HoverPreview(scene, { area: () => screen, hits: () => hits });
+    rest(445, 260);
+    hits = [{ id, rect: card }];
+    hover.onDraw();
+    frame();
+    top = card;
+    frame();
+    wait();
+    expect(hover.shownKey).toBeNull();
+    top = screen;
+    hover.onDraw();
+    rest(446, 260);
+    frame();
+    top = card;
+    frame();
+    wait();
+    expect(hover.shownKey).toBe(id);
+    hover.destroy();
+  });
+
+  it("opens nothing for the card that takes a clicked card's place", () => {
+    const screen = { x: 0, y: 0, width: 960, height: 540 };
+    const card = { x: 400, y: 200, width: 90, height: 126 };
+    let hits = [{ id, rect: card }];
+    const { scene, rest, frame, wait } = tableScene(960, 540, at([card]));
+    const hover = new HoverPreview(scene, { area: () => screen, hits: () => hits });
+    rest(445, 260);
+    scene.input.emit("pointerdown", { x: 445, y: 260, isDown: true });
+    hits = [{ id: "next" as InstanceId, rect: card }];
+    hover.onDraw();
+    frame();
+    frame();
+    wait();
+    expect(hover.shownKey).toBeNull();
+    hover.destroy();
+  });
+
+  it("closes for another card drawn in its place, which waits for the mouse to move", () => {
+    const screen = { x: 0, y: 0, width: 960, height: 540 };
+    const card = { x: 400, y: 200, width: 90, height: 126 };
+    const next = "next" as InstanceId;
+    let hits = [{ id, rect: card }];
+    const { scene, rest, frame, wait } = tableScene(960, 540, at([card]));
+    const hover = new HoverPreview(scene, { area: () => screen, hits: () => hits });
+    rest(445, 260);
+    hits = [{ id: next, rect: card }];
+    hover.onDraw();
+    frame();
+    frame();
+    wait();
+    expect(hover.shownKey).toBeNull();
+    rest(446, 260);
+    expect(hover.shownKey).toBe(next);
+    hover.destroy();
+  });
+
+  it("stays closed once the mouse has left, whatever is drawn after", () => {
+    const screen = { x: 0, y: 0, width: 960, height: 540 };
+    const card = { x: 400, y: 200, width: 90, height: 126 };
+    const { scene, rest, frame, wait } = tableScene(960, 540, at([card]));
+    const hover = new HoverPreview(scene, { area: () => screen, hits: () => [{ id, rect: card }] });
+    rest(445, 260);
+    scene.input.emit("gameout");
+    hover.onDraw();
+    frame();
+    frame();
+    wait();
+    expect(hover.shownKey).toBeNull();
+    hover.destroy();
+  });
+
+  it("gives another card its whole delay after a redraw, and one scrolled under the mouse its popover", () => {
+    const screen = { x: 0, y: 0, width: 960, height: 540 };
+    const [card, next] = [
+      { x: 400, y: 200, width: 90, height: 126 },
+      { x: 500, y: 200, width: 90, height: 126 },
+    ];
+    const other = "other" as InstanceId;
+    let hits = [
+      { id, rect: card! },
+      { id: other, rect: next! },
+    ];
+    const { scene, rest, frame, wait, move } = tableScene(960, 540, at([card!, next!]));
+    const hover = new HoverPreview(scene, { area: () => screen, hits: () => hits });
+    rest(445, 260);
+    hover.onDraw();
+    move(545, 260);
+    frame();
+    frame();
+    expect(hover.shownKey).toBeNull();
+    wait();
+    expect(hover.shownKey).toBe(other);
+    scene.input.emit("wheel");
+    hits = [{ id, rect: next! }];
+    hover.onScroll();
+    wait();
+    expect(hover.shownKey).toBe(id);
+    hover.destroy();
   });
 
   it("is sized again for another picture of the same card", () => {
