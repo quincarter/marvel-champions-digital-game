@@ -262,8 +262,8 @@ describe.each(SCREENS)("a full table at %s", (name, sizes) => {
 describe("what gives way", () => {
   const layoutAt = (name: string, count: number) => layoutOf(name, 0, count);
 
-  it("stacks copies, then takes two rows, then is crowded, in a wide area", () => {
-    expect(RANK[layoutAt("1440x900", 6).mode]).toBeLessThan(RANK.two);
+  it("takes one row, then two rows, then is crowded, in a wide area", () => {
+    expect(layoutAt("1440x900", 6).mode).toBe("row");
     expect(layoutAt("1440x900", 13).mode).toBe("two");
     expect(layoutAt("1440x900", 36).mode).toBe("crowded");
   });
@@ -290,6 +290,56 @@ describe("what gives way", () => {
     const kinds = new Set(shared.entries.map((entry) => entry.kind));
     const heads = layout.heads.filter((head) => kinds.has(head.kind)).map((head) => head.rect);
     expect(new Set(heads.map((head) => head.x)).size).toBe(1);
+  });
+});
+
+describe("copies of one card", () => {
+  /** Counts of allies, upgrades and supports, the first `alike` upgrades copies of one card. */
+  const lay = (
+    [width, height]: readonly [number, number],
+    counts: readonly [number, number, number],
+    alike: number,
+    fold = true,
+  ) =>
+    loosePlayAreaLayout({
+      area: rectOf([width, height]),
+      groups: (["ally", "upgrade", "support"] as const).map((kind, at) => ({
+        kind,
+        cards: Array.from({ length: counts[at]! }, (_unused, i) => ({
+          stack: `${kind}${kind === "upgrade" && i < alike ? 0 : i}`,
+          attachments: 0,
+        })),
+      })),
+      cardScale: 1,
+      fold,
+    });
+
+  it("lie apart wherever they fit, so no card moves when the game asks to choose among them", () => {
+    for (const [name, sizes] of SCREENS)
+      for (const size of sizes)
+        for (let ally = 0; ally <= 3; ally += 1)
+          for (let upgrade = 2; upgrade <= 7; upgrade += 1)
+            for (let support = 0; support <= 3; support += 1) {
+              const choosing = lay(size, [ally, upgrade, support], 2, false);
+              if (choosing.mode === "crowded") continue;
+              const where = `${name} ${size.join("x")}: ${ally} ${upgrade} ${support}`;
+              expect(lay(size, [ally, upgrade, support], 2), where).toEqual(choosing);
+            }
+  });
+
+  it("are stacked where the cards would not lie whole otherwise", () => {
+    expect(lay([692, 253], [3, 7, 1], 3, false).mode).toBe("crowded");
+    expect(lay([692, 253], [3, 7, 1], 3).mode).not.toBe("crowded");
+  });
+
+  it("are stacked in an area too short for two rows only for cards of nearly full height behind their own headings", () => {
+    // A low play area at 1024x768: five upgrades there, three of them alike.
+    expect(lay([461, 209], [0, 3, 0], 3).mode).toBe("row");
+    expect(lay([461, 209], [0, 5, 0], 3)).toMatchObject({ mode: "stacked", cardHeight: 168 });
+    // A wide play area at 1024x768 in the player's turn: 128 px of the 171 a full row gives.
+    expect(lay([708, 231], [1, 6, 0], 2).mode).toBe("crowded");
+    // A lower one: 157 px allies of 165, but only with both headings over one another.
+    expect(lay([461, 187], [1, 4, 0], 2).mode).toBe("crowded");
   });
 });
 
@@ -329,9 +379,14 @@ describe("the largest cards for the room", () => {
         attachments: kind === "ally" && i === 0 ? attachments : 0,
       })),
     }));
-  const lay = (size: readonly [number, number], groups: readonly LooseGroupInput[], cardScale = 1) =>
+  const lay = (
+    size: readonly [number, number],
+    groups: readonly LooseGroupInput[],
+    cardScale = 1,
+    height = size[1] * cardScale,
+  ) =>
     loosePlayAreaLayout({
-      area: rectOf([size[0], size[1] * cardScale]),
+      area: rectOf([size[0], height]),
       groups,
       cardScale,
       standard: rectOf(size),
@@ -351,6 +406,45 @@ describe("the largest cards for the room", () => {
       expect(layout.mode, `${upgrades} upgrades`).toBe("two");
       expect(Math.min(...layout.heads.map(({ rect }) => rect.height))).toBeGreaterThanOrEqual(44);
     }
+  });
+
+  it("keeps cards whole in an area too short for the floor, as tall as one row there gives them", () => {
+    // A low play area at 1366x650.
+    for (const counts of [
+      [1, 1, 0],
+      [2, 2, 1],
+    ] as const) {
+      const layout = lay([715, 157], held(counts));
+      expect(layout.mode, counts.join()).toBe("row");
+      expect([heightIn(layout, true), heightIn(layout, false)], counts.join()).toEqual([135, 110]);
+    }
+    // Lower than 80 px, picture tiles say more than whole cards.
+    expect(lay([461, 105], held([1, 1, 0])).mode).toBe("crowded");
+  });
+
+  it("stacks copies at a larger Card size in an area tall enough for two rows of the floor", () => {
+    // A wide play area at 1024x768 with two heroes and Card size 1.25: five upgrades, three of them alike, and a support.
+    const cards = [0, 0, 0, 3, 4].map((stack) => ({ stack: `upgrade${stack}`, attachments: 0 }));
+    const groups = [{ kind: "upgrade" as const, cards }, ...held([0, 0, 1])];
+    expect(smallest(lay([592, 253], groups, 1.25, 325))).toBe(165);
+  });
+
+  it("keeps cards whole at a larger Card size that leaves the area shorter than the standard one", () => {
+    // A low play area at 1180x820 and Card size 1.25: 230 px where the standard size has 246.
+    for (const counts of [
+      [1, 0, 0],
+      [0, 2, 0],
+      [1, 1, 0],
+    ] as const)
+      expect(lay([549, 246], held(counts), 1.25, 230).mode, counts.join()).toBe("row");
+  });
+
+  it("stacks headings lower where cards then fill two rows clearly larger, and for no other gain", () => {
+    // A wide play area at 1024x768 and Card size 1.5, a second deck beside the cards: 162 px behind higher headings.
+    expect(smallest(lay([462, 253], held([2, 3, 1]), 1.5, 396))).toBe(185);
+    // At the standard size one lane of all three groups would be larger, but its groups are harder to tell apart.
+    const ordinary = lay([692, 253], held([1, 1, 3]));
+    expect(ordinary.lanes).toHaveLength(3);
   });
 
   it("lays the allies at the full height beside two rows of the others", () => {
@@ -373,6 +467,11 @@ describe("the largest cards for the room", () => {
   it("keeps one row where two would draw its cards hardly larger", () => {
     // Two rows of 135 px against one of 123.
     expect(lay([782, 297], held([0, 4, 3])).mode).toBe("row");
+  });
+
+  it("parts the groups between two rows the way that draws the cards larger", () => {
+    // A wide play area at 1440x900, four heroes and a second deck: allies and supports over the upgrades are 127 px.
+    expect(smallest(lay([582, 297], held([2, 2, 3])))).toBe(135);
   });
 
   it("draws the smallest card larger at a larger Card size, whatever the allies had", () => {
@@ -408,14 +507,20 @@ describe("the largest cards for the room", () => {
     expect(at([560, 274], 10).mode).toBe("two");
   });
 
-  it("never makes a card clearly larger as another is added, each group behind its own heading", () => {
+  it("never makes the smallest card clearly larger as another is added, though allies may be, beside two rows", () => {
+    // 1440x900: a second support takes the others from one row to two, and the allies to the full height, by design.
+    const [before, after] = [lay([1022, 297], held([3, 3, 1])), lay([1022, 297], held([3, 3, 2]))];
+    expect([heightIn(before, true), heightIn(after, true)]).toEqual([185, 275]);
+    expect(smallest(after)).toBeLessThanOrEqual(smallest(before));
     for (const [name, sizes] of SCREENS)
       for (const size of sizes) {
         let least = Infinity;
         for (let count = 1; count <= 14; count += 1) {
           const layout = at(size, count);
           const shared = layout.lanes.some((lane) => new Set(lane.entries.map((entry) => entry.kind)).size > 1);
-          if (layout.mode === "crowded" || shared) break;
+          const stacked = layout.lanes.some((lane) => lane.entries.some((entry) => entry.members.length > 1));
+          // Sharing a lane or stacking copies is the last resort before tiles, and may leave more room than it needs.
+          if (layout.mode === "crowded" || shared || stacked) break;
           // Larger allies may be worth up to a tenth of the smallest card.
           expect(smallest(layout), `${name} ${size.join("x")} at ${count}`).toBeLessThanOrEqual(least * 1.1);
           least = Math.min(least, smallest(layout));

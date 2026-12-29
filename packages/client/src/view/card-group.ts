@@ -757,6 +757,8 @@ function crampedColumn<Group extends string>(
  * for its "N ready", or for its name alone over a single card, which shows that itself.
  */
 const SEEN = { tile: 56, heading: 120, headingOfOne: 84 } as const;
+/** Rows cut to whole pixels give an ally this much less at the most and still count as even. */
+const ROUNDED = 2;
 /** What a shared row with your allies weighs in height beside a row without them. */
 const SHARED_ALLY_ROW = 1.5;
 
@@ -777,13 +779,14 @@ export function sortPlace<Group>(
 
 type Held<Group> = { readonly group: Group; readonly count: number };
 
-/** The smaller side of a group's smallest card as it lies closed (0 once one is folded), and whether its cards are whole. */
+/** A group's smallest card as it lies closed (nothing once one is folded), its shorter side, and whether its cards are whole. */
 function seenSize<Group>(place: GearPlace<Group>, groups: readonly Held<Group>[], ally: Group) {
   const { count } = groups.find(({ group }) => group === place.group)!;
   const { mode, cards } = closedPlayLie(place, count, place.group === ally);
   const seen = mode === "whole" || mode === "tiles";
-  const size = seen ? Math.min(...cards.map(({ rect }) => Math.min(rect.width, rect.height))) : 0;
-  return { size, whole: mode === "whole" };
+  const least = (side: "width" | "height"): number => (seen ? Math.min(...cards.map(({ rect }) => rect[side])) : 0);
+  const [width, height] = [least("width"), least("height")];
+  return { width, height, size: Math.min(width, height), whole: mode === "whole" };
 }
 
 /** `groups` cut into rows of neighbors, in every way. */
@@ -837,8 +840,8 @@ function sharedRows<Group>(
 
 /**
  * The groups' rows shared among them, where that keeps every card in sight and draws the smallest of them larger than
- * `usual` does; else `usual`. A group that lay whole stays whole, and your allies lie no smaller unless they become
- * whole cards. Allies with a place of their own keep it.
+ * `usual` does; else `usual`. A group that lay whole stays whole, and your allies are neither narrower nor lower unless
+ * they become whole cards. Allies with a place of their own keep it.
  */
 function largerTogether<Group>(
   usual: readonly GearPlace<Group>[],
@@ -850,7 +853,8 @@ function largerTogether<Group>(
 ): readonly GearPlace<Group>[] {
   const shared = allies === rest ? groups : groups.filter(({ group }) => group !== ally);
   if (shared.length < 2) return usual;
-  // Tiles as narrow as a shared row's lie side by side in the usual places too, where they are as tall.
+  // Tiles as narrow as a shared row's lie side by side in the usual places too, where they are as tall. Allies already
+  // lie narrower than that.
   const places = usual.map((place) =>
     place.group !== ally && cardsPlace(place.rect).height >= SEEN.tile ? { ...place, least: SEEN.tile } : place,
   );
@@ -859,24 +863,25 @@ function largerTogether<Group>(
     new Map(laid.filter((place) => !kept.includes(place)).map((place) => [place.group, seenSize(place, groups, ally)]));
   type Sizes = ReturnType<typeof sizesOf>;
   const leastOf = (sizes: Sizes): number => Math.min(...[...sizes.values()].map(({ size }) => size));
-  const allyOf = (sizes: Sizes): number => sizes.get(ally)?.size ?? 0;
   const before = sizesOf(places);
   const noWorse = (sizes: Sizes): boolean =>
     [...before].every(([group, was]) => {
       const now = sizes.get(group)!;
       if (was.whole && !now.whole) return false;
-      return group !== ally || now.size >= was.size || (now.whole && !was.whole);
+      if (group !== ally || (now.whole && !was.whole)) return true;
+      return now.width >= was.width - ROUNDED && now.height >= was.height - ROUNDED;
     });
-  let best = { sizes: before, places: places as readonly GearPlace<Group>[] };
+  let best: { readonly least: number; readonly places: readonly GearPlace<Group>[] } = {
+    least: leastOf(before),
+    places,
+  };
   for (const rows of cuts(shared)) {
     const laid = sharedRows(rest, rows, ally, heading, kept.length === 0);
     if (!laid) continue;
     const sizes = sizesOf(laid);
     if (!noWorse(sizes)) continue;
-    const gain = leastOf(sizes) - leastOf(best.sizes);
-    // Among shared rows whose smallest cards are alike, the larger allies win.
-    if (gain > 0 || (gain === 0 && best.places !== places && allyOf(sizes) > allyOf(best.sizes)))
-      best = { sizes, places: [...kept, ...laid] };
+    const least = leastOf(sizes);
+    if (least > best.least) best = { least, places: [...kept, ...laid] };
   }
   return best.places;
 }

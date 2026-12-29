@@ -4,6 +4,7 @@
  * over the name. Pure geometry.
  */
 import { CARD_ASPECT, type Rect, type TableSide } from "./layout.js";
+import { CLEAR, LOOSE_PLAY_FLOOR, type LoosePlayAreaLayout } from "./loose-play-area.js";
 
 export interface CampaignRow {
   /** The play area less the row. */
@@ -35,21 +36,34 @@ export function campaignRow(area: Rect, count: number): CampaignRow | null {
   };
 }
 
+type Lie = Pick<LoosePlayAreaLayout, "mode" | "cardHeight">;
+
 /**
  * How a play area lies with `count` cards of the campaign's: in their own row while the played cards still lie whole
- * over it, else with all of them together. `opened`: a group is out and takes the whole area.
+ * over it, else with all of them together. `opened`: a group is out and takes the whole area. `enlarged`: the player
+ * asked for larger cards.
  */
-export function layOverCampaignRow<L extends { readonly mode: string }>(
+export function layOverCampaignRow<L extends Lie>(
   area: Rect,
-  { count, opened }: { readonly count: number; readonly opened: boolean },
+  { count, opened, enlarged }: { readonly count: number; readonly opened: boolean; readonly enlarged: boolean },
   lay: (area: Rect, cards: "all" | "played") => L,
 ): { readonly layout: L; readonly row: CampaignRow | null } {
   const row = opened ? null : campaignRow(area, count);
-  if (row) {
-    const over = lay(row.rest, "played");
-    if (over.mode !== "crowded") return { layout: over, row };
-  }
-  return { layout: lay(area, "all"), row: null };
+  const together = { layout: lay(area, "all"), row: null };
+  if (!row) return together;
+  const over = lay(row.rest, "played");
+  return over.mode === "crowded" || betterTogether(together.layout, over, enlarged) ? together : { layout: over, row };
+}
+
+/**
+ * Whether cards that lie whole over the campaign's row are better off without it: the row alone takes them under the
+ * floor, or leaves no height for a second row that draws them clearly larger. With two rows of them over it already the
+ * row stays, unless the player asked for larger cards.
+ */
+function betterTogether(all: Lie, over: Lie, enlarged: boolean): boolean {
+  if (all.mode === "crowded") return false;
+  if (over.cardHeight < LOOSE_PLAY_FLOOR) return true;
+  return all.mode === "two" && (over.mode !== "two" || enlarged) && all.cardHeight > over.cardHeight * CLEAR;
 }
 
 const ASIDE_GAP = 6;

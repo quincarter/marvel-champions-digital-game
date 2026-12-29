@@ -116,7 +116,7 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
   const opened = isPlayGroup(out) && groups.get(out)!.length > 0;
   if (isPlayGroup(out) && !opened) ctx.stacks.fold();
   const lay = (area: Rect) =>
-    layOverCampaignRow(area, { count: campaign.length, opened }, (at, which) =>
+    layOverCampaignRow(area, { count: campaign.length, opened, enlarged: ctx.cardScale > 1 }, (at, which) =>
       layoutIn(at, which === "all" ? filled : played),
     );
   const room = drawSideColumn(ctx, rect, model, (x, width) => lay(under(x, width)).layout.cardHeight);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { campaignAside, campaignRow, layOverCampaignRow } from "./campaign-row.js";
 import type { TableSide } from "./layout.js";
+import { loosePlayAreaLayout } from "./loose-play-area.js";
 
 const AREA = { x: 40, y: 400, width: 800, height: 300 };
 
@@ -49,9 +50,10 @@ describe("campaignAside", () => {
 describe("layOverCampaignRow", () => {
   /** Which cards were laid, in a play area that holds `whole` of them side by side. */
   const laid = (area: typeof AREA, count: number, opened: boolean, playedFit: boolean) =>
-    layOverCampaignRow(area, { count, opened }, (_at, cards) => ({
+    layOverCampaignRow(area, { count, opened, enlarged: false }, (_at, cards) => ({
       cards,
       mode: cards === "played" && playedFit ? "row" : "crowded",
+      cardHeight: 150,
     }));
 
   it("lays the played cards over the row while they lie whole there", () => {
@@ -70,5 +72,56 @@ describe("layOverCampaignRow", () => {
       expect(row).toBeNull();
       expect(layout.cards).toBe("all");
     }
+  });
+
+  /** Whether real cards (allies, upgrades, supports, campaign) keep the row in a play area of this size. */
+  const keepsRow = (
+    [width, height, standardHeight = height]: readonly [number, number, number?],
+    [ally, upgrade, support, campaign]: readonly [number, number, number, number],
+    cardScale = 1,
+  ): { readonly row: boolean; readonly cardHeight: number } => {
+    const played = [
+      { kind: "ally" as const, count: ally },
+      { kind: "upgrade" as const, count: upgrade },
+      { kind: "support" as const, count: support },
+    ];
+    const { layout, row } = layOverCampaignRow(
+      { x: 0, y: 0, width, height },
+      { count: campaign, opened: false, enlarged: cardScale > 1 },
+      (area, which) =>
+        loosePlayAreaLayout({
+          area,
+          groups: [...played, ...(which === "all" ? [{ kind: "campaign" as const, count: campaign }] : [])].map(
+            ({ kind, count }) => ({
+              kind,
+              cards: Array.from({ length: count }, (_unused, i) => ({ stack: `${kind}${i}`, attachments: 0 })),
+            }),
+          ),
+          cardScale,
+          standard: { ...area, height: standardHeight - height + area.height },
+          fold: true,
+        }),
+    );
+    return { row: row !== null, cardHeight: layout.cardHeight };
+  };
+
+  it("gives the row up where it leaves one row of small cards, and two rows of all of them are clearly larger", () => {
+    // A wide play area at 1440x900 with two heroes: 120 px over the row, 135 px without it.
+    expect(keepsRow([902, 297], [2, 5, 2, 2])).toEqual({ row: false, cardHeight: 135 });
+    // Few cards lie large over it, though without it one row of them all would be larger still.
+    expect(keepsRow([902, 297], [1, 1, 0, 2]).row).toBe(true);
+  });
+
+  it("gives the row up where it alone takes the cards under the floor, and keeps it where they are small anyway", () => {
+    // A wide play area at 1280x720: 109 px over the row, 155 px in one row together.
+    expect(keepsRow([926, 220], [1, 2, 1, 2])).toEqual({ row: false, cardHeight: 155 });
+    // A lower one there has no room for all six together: whole cards of 80 px over the row, not tiles.
+    expect(keepsRow([606, 184], [1, 2, 1, 2]).row).toBe(true);
+  });
+
+  it("keeps the row under two rows of cards, unless the player asked for larger cards", () => {
+    // A wide play area at 1920x1080, and with two heroes at Card size 1.25: 192 px over the row, 228 px without it.
+    expect(keepsRow([1416, 378], [3, 7, 3, 2]).row).toBe(true);
+    expect(keepsRow([1228, 483, 378], [3, 2, 2, 4], 1.25)).toEqual({ row: false, cardHeight: 228 });
   });
 });

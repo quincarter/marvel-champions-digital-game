@@ -240,7 +240,9 @@ describe("a small table's rows shared between groups", () => {
         const count = groups.find((each) => each.group === place.group)!.count;
         const { mode, cards } = closedPlayLie(place, count, place.group === "ally");
         const size = Math.min(...cards.map(({ rect }) => Math.min(rect.width, rect.height)));
-        return [place.group, { size: mode === "whole" || mode === "tiles" ? size : 0, whole: mode === "whole" }];
+        const flat = mode === "whole" || mode === "tiles";
+        const { width, height } = cards[0]!.rect;
+        return [place.group, { size: flat ? size : 0, whole: mode === "whole", flat, width, height }];
       }),
     );
   /** Every table of up to 4 allies, 7 upgrades and 3 supports in each of `columns`. */
@@ -304,9 +306,35 @@ describe("a small table's rows shared between groups", () => {
         const now = after.get(group);
         if (!now) continue;
         if (was.whole) expect(now.whole, `${at} ${group}`).toBe(true);
-        if (group === "ally" && !(now.whole && !was.whole)) expect(now.size, at).toBeGreaterThanOrEqual(was.size);
+        if (group !== "ally" || !was.flat || (now.whole && !was.whole)) continue;
+        // Neither side: a tile as wide as before but lower is a smaller ally too. Rows cut to pixels may cost two.
+        expect(now.flat, at).toBe(true);
+        expect(now.width, at).toBeGreaterThanOrEqual(was.width - 2);
+        expect(now.height, at).toBeGreaterThanOrEqual(was.height - 2);
       }
     }));
+
+  it("keeps two supports whole beside a stack of upgrades, rather than share their row as tiles", () => {
+    // A wide play area at 768x1024 and Card size 1.25, where the allies have a place of their own.
+    const groups = held(3, 6, 2);
+    const allies = { x: 225, y: 503, width: 515, height: 215 };
+    const { places } = smallPlayLie(allies, { x: 28, y: 723, width: 631, height: 203 }, groups, "ally", HEADING);
+    expect(seen(places, groups).get("support")!.whole).toBe(true);
+  });
+
+  it("keeps two allies side by side at the 50 px they are read at, narrower than a shared row's tiles", () => {
+    // The hero's cards at 667x375, enemies on one side and heroes on the other.
+    const groups = held(2, 2, 3);
+    const { places } = lay({ x: 137, y: 198, width: 343, height: 92 }, groups);
+    expect(seen(places, groups).get("ally")).toMatchObject({ flat: true, width: 50 });
+  });
+
+  it("keeps a stack in a row too low for tiles as large as a shared row's", () => {
+    // Your column at 412x924 with two heroes: three supports 48 px high say more as a stack than cut to 60x48.
+    const groups = held(1, 4, 3);
+    const { places } = lay({ x: 6, y: 399, width: 194, height: 271 }, groups);
+    expect(seen(places, groups).get("support")!.flat).toBe(false);
+  });
 
   it("puts Sort at the end of the first row, off every heading, wherever the first group had it", () =>
     tables(COLUMNS, (column, groups, at) => {
