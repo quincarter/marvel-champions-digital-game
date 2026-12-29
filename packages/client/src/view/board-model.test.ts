@@ -23,6 +23,7 @@ import {
   damageNote,
   deckAspect,
   faceOf,
+  handCardView,
   schemePanel,
 } from "./board-model.js";
 import { inspectModel } from "./inspect-model.js";
@@ -72,6 +73,16 @@ describe("boardModel", () => {
     state = store.state.game!;
     viewer = store.state.perspectiveId!;
   }, 60_000);
+
+  test("a hand card says whether it is an ally, whose printed stats the resource icons keep clear of", () => {
+    const { hand, deck } = state.players[0]!;
+    const cards = [...hand, ...deck].map((id) => ({
+      ally: cardOf(state, id)!.type === "ally",
+      view: handCardView(state, id, viewer, CORE_DEPS),
+    }));
+    expect(cards.some((card) => card.ally) && cards.some((card) => !card.ally)).toBe(true);
+    for (const { ally, view } of cards) expect(view.ally, view.name).toBe(ally);
+  });
 
   test("a hand that is not this device's to read has no faces, only its count (#887)", () => {
     const shown = boardModel(state, viewer, CORE_DEPS);
