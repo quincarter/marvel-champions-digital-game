@@ -725,7 +725,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     // (`BoardScene`'s `blocked`), so this is where they have to land — and
     // Inspect, opened from here, owns them in turn while it is open.
     // Asked on the table, a card held up large there is put away by the next press, which does nothing else.
-    const spent = (): boolean => this.#onTable !== null && this.#boardScene()?.spendAskedPress() === true;
+    const spent = (): boolean => {
+      this.#yieldToWholeLog();
+      return this.#onTable !== null && this.#boardScene()?.spendAskedPress() === true;
+    };
     const binding = {
       // Pause (Menu on a pad) owns input over the sheet too: its A must not also commit the decision underneath.
       // Covered a frame ago counts too: the key that uncovered this sheet (the phase's log shutting) is not also its
@@ -744,13 +747,17 @@ export class ChoiceOverlay extends Phaser.Scene {
       onLayer: (layer: PadLayer | null) => this.#hints.setLayer(layer),
       // With no target tiles drawn (a yes / no popup, a paged list) the press is not ours: it keeps its own meaning.
       onLayerPress: (layer: PadLayer, index: number) => {
+        this.#yieldToWholeLog();
         if (this.#pickTaps.size === 0) return false;
         this.#pickTile(padPickSlotOf(layer, index));
         return true;
       },
       pickModifiers: () => this.#pickTaps.size > 0,
       onBumper: (bumper: PickBumper | null) => this.#hints.setBumper(bumper),
-      onBumperPick: (bumper: PickBumper, index: number) => this.#pickTile(padPickSlotOf(bumper, index)),
+      onBumperPick: (bumper: PickBumper, index: number) => {
+        this.#yieldToWholeLog();
+        this.#pickTile(padPickSlotOf(bumper, index));
+      },
     };
     bindKeyboard(this, binding);
     bindGamepad(this, binding);
@@ -6146,6 +6153,18 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#setPeek(key);
     this.#peekForLog = true;
     this.#logOpenBeforePeek = keptOpen;
+  }
+
+  /**
+   * A question asked on the table stays there when the log's own line opens it beside. A log over the whole table hides
+   * it, and no key or button may answer it unseen: the question steps aside first, and comes back once the log is shut.
+   */
+  #yieldToWholeLog(): void {
+    const key = this.#logPeekKey;
+    if (!this.#onTable || key === null || this.#boardScene()?.logCoversTable() !== true) return;
+    this.#setPeek(key);
+    this.#peekForLog = true;
+    this.#logOpenBeforePeek = false;
   }
 
   /** The title bar's log line, over the full sheet's modal zone: a press of it is the log's key (issue #1514). */
