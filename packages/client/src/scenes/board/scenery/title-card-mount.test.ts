@@ -8,7 +8,9 @@ import { BoardTitleCardMount } from "./title-card-mount.js";
 vi.mock("../../../session.js", () => ({ appSession: () => ({ settings: { reducedMotion: true } }) }));
 vi.mock("../../../ui/theme.js", () => ({ textStyle: () => ({}) }));
 vi.mock("../../../ui/widgets.js", () => ({ fitText: () => {} }));
-vi.mock("../story-mount.js", () => ({ gameKeyOf: () => "a-new-game" }));
+vi.mock("../story-mount.js", () => ({
+  gameKeyOf: (state: { config: { seed: number } }) => `new-game-${state.config.seed}`,
+}));
 
 const { battle } = battlesOf<MojoRunStop>("mojo", seedMojoComposed);
 const scene = {} as Phaser.Scene;
@@ -32,5 +34,14 @@ describe("the first show's title card", () => {
     );
     expect(second.debug().playing).toBeGreaterThan(0);
     expect(visit().debug().playing).toBeNull();
+  }, 60_000);
+
+  it("still comes up on the Board after a mount that only drew the table", async () => {
+    const game = { ...(await battle("afterIssue1")), round: 1 };
+    const state = { game, config: { scenarioId: "mojo", seed: 2 }, version: 0, resumedHistory: [], commandTrail: [] };
+    new BoardTitleCardMount(scene, true).observe(state as unknown as SessionState, null);
+    const board = new BoardTitleCardMount(scene, false);
+    board.observe(state as unknown as SessionState, null);
+    expect(board.debug().playing).toBe(0);
   }, 60_000);
 });

@@ -8,6 +8,7 @@
  * `guide/guide-prefs.ts`: unknown fields are ignored, a missing or wrong-typed field falls back to its default, a
  * corrupt record is no record, and a newer `version` is read best-effort.
  */
+import { MINION_LAYOUTS } from "./view/minion-layout.js";
 import { CUSTOM_PLACEMENT_VALUES } from "./packs/custom-content-prefs.js";
 import { isCardLanguage } from "./art/card-language.js";
 import { CORE_ART_STYLES } from "./art/core-v2-scans.js";
@@ -76,6 +77,7 @@ const BOOLEAN_FIELDS = [
   "nemesisModularSets",
   "allowManualAdjust",
   "notOfferedNotices",
+  "handCardNotes",
   "lossCallouts",
   "battleBanter",
   "missionCard",
@@ -104,6 +106,9 @@ const BOOLEAN_FIELDS = [
   "serverBranding",
 ] as const;
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 export function parseSettingsOverrides(raw: string | null): SettingsOverrides {
   if (raw === null) return {};
   return overridesOf(parseRecord(raw));
@@ -129,6 +134,15 @@ function overridesOf(source: Readonly<Record<string, unknown>>): SettingsOverrid
   for (const field of BOOLEAN_FIELDS) {
     const value = source[field];
     if (typeof value === "boolean") out[field] = value;
+  }
+  if (typeof source["tableLayout"] === "string") out.tableLayout = source["tableLayout"];
+  const minions = MINION_LAYOUTS.find((value) => value === source["minionLayout"]);
+  if (minions !== undefined) out.minionLayout = minions;
+  const layoutOptions = source["layoutOptions"];
+  if (isRecord(layoutOptions)) {
+    out.layoutOptions = Object.fromEntries(
+      Object.entries(layoutOptions).filter((entry): entry is [string, Record<string, unknown>] => isRecord(entry[1])),
+    );
   }
   const placement = CUSTOM_PLACEMENT_VALUES.find((value) => value === source["customPlacement"]);
   if (placement !== undefined) out.customPlacement = placement;

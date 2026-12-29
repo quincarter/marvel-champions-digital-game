@@ -1,0 +1,108 @@
+import { expect, test, type Page } from "@playwright/test";
+import { focusRect, isSceneUp, settle, trackPageErrors, waitFor, zoneRect } from "../../helpers.js";
+import { gameFacts, hook, openApp, type Rect } from "../../wave6-helpers-b.js";
+import { countBuilds, facts, finger, splashGone, stops } from "../shared.js";
+import { centre, keepLayout, laidOut } from "./helpers.js";
+
+/**
+ * Twenty-five cards in play on a phone (#659): every one can be got at, and a finger that swipes a row or the sheet, or
+ * stops one still gliding, presses nothing where it lifts. Scrolling moves what is drawn: the table is not built again.
+ */
+
+const SHEET = "PlaySheetOverlay";
+
+async function openFull(page: Page): Promise<void> {
+  await keepLayout(page);
+  await openApp(page, "screen=board&unlock=all&fixture=play-area-full&cards=25&enemies=1", { landing: "Board" });
+  await laidOut(page);
+  await splashGone(page);
+  await settle(page);
+}
+
+for (const size of [
+  { width: 375, height: 667 },
+  { width: 667, height: 375 },
+])
+  test(`25 cards by touch at ${size.width}x${size.height}`, async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize(size);
+    await openFull(page);
+    const { swipe, tap } = await finger(page);
+    const before = await facts(page);
+
+    // The allies lie beside the hero, closed where there are many: a swipe thumbs through them.
+    const allies = await gameFacts<string[]>(
+      page,
+      "(s) => s.game.players[0].playArea.filter((i) => s.game.cardPool[s.game.instances[i].cardId].type === 'ally')",
+    );
+    const row = (await stops(page))
+      .filter(([key]) => allies.some((id) => key === `card:${id}`))
+      .sort(([, a], [, b]) => a.x - b.x);
+    expect(row.length).toBeGreaterThan(1);
+    const from = centre(row[1]![1]);
+    const flip = centre((await focusRect(page, "basic:changeForm"))!);
+    await swipe(from, { x: row[0]![1].x + 4, y: from.y }, 12);
+    await swipe({ x: row[0]![1].x + 4, y: from.y }, from, 60);
+    await swipe(from, flip, 30);
+    // And over the two controls nearest the cards.
+    for (const near of ["playGroup:ally", "playAreaSort"])
+      await swipe(from, centre((await focusRect(page, near))!), 40);
+    await page.waitForTimeout(700);
+    expect(await facts(page), "swiping presses nothing").toEqual(before);
+
+    // Every card on one sheet, reached with a finger alone.
+    await tap(centre((await focusRect(page, "playGroup:ally"))!));
+    await waitFor(async () => ((await isSceneUp(page, SHEET)) ? true : null), "the sheet");
+    await settle(page);
+    const all = (await hook<string[]>(page, "__mcPlaySheetDebug", "all"))!;
+    expect(all).toHaveLength(25);
+    const list = (await hook<Rect>(page, "__mcPlaySheetDebug", "list"))!;
+    const middle = list.x + list.width / 2;
+    const opened = await facts(page);
+    const seen = new Set<string>();
+    for (let i = 0; i < 16 && seen.size < all.length; i++) {
+      for (const card of (await hook<{ id: string }[]>(page, "__mcPlaySheetDebug", "cards")) ?? []) seen.add(card.id);
+      await swipe({ x: middle, y: list.y + list.height * 0.8 }, { x: middle, y: list.y + list.height * 0.25 }, 25);
+      await page.waitForTimeout(250);
+    }
+    expect([...seen].sort()).toEqual([...all].sort());
+    expect(await facts(page), "nor does the sheet").toEqual(opened);
+    expect(errors).toEqual([]);
+  });
+
+for (const size of [
+  { width: 375, height: 667 },
+  { width: 667, height: 375 },
+  { width: 440, height: 956 },
+])
+  test(`a question leaves the hand its height at ${size.width}x${size.height}`, async ({ page }) => {
+    test.setTimeout(90_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize(size);
+    await openFull(page);
+    await countBuilds(page);
+    const { tap } = await finger(page);
+    const hand = (await zoneRect(page, "hand"))!;
+    const table = await stops(page);
+    await tap(centre((await focusRect(page, "basic:thwart"))!));
+    const cards = await waitFor(async () => {
+      const found = (await stops(page)).filter(([key, r]) => key.startsWith("card:") && r.y >= hand.y - 2);
+      return found.length > 0 ? found : null;
+    }, "the hand under the question");
+    await settle(page);
+    for (const [, card] of cards) expect(card.height).toBeGreaterThanOrEqual(hand.height * 0.7);
+    // The question stands at the foot, over the buttons: a press on its words reaches none of them.
+    const cancel = (await focusRect(page, "cancel"))!;
+    const line = cancel.y + cancel.height / 2;
+    const under = table
+      .filter(([key, r]) => key.startsWith("basic:") && r.y < line && r.y + r.height > line)
+      .map(([, r]) => ({ x: r.x + r.width / 2, y: line }))
+      .filter(({ x }) => x < cancel.x - 4);
+    expect(under.length, "a button lies under the question").toBeGreaterThan(0);
+    const before = await facts(page);
+    for (const at of under) await tap(at);
+    await page.waitForTimeout(500);
+    expect(await facts(page)).toEqual(before);
+    expect(errors).toEqual([]);
+  });

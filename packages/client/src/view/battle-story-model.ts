@@ -42,6 +42,17 @@ export interface BattleLine {
   readonly citation: string | null;
 }
 
+/** Which of the two faces on the table says `line`, or null for anyone else: a teammate, or another villain. */
+export function talkSideOf(line: BattleLine, game: GameState, seatId: string | null): "hero" | "villain" | null {
+  const { speaker } = line;
+  if (!speaker) return null;
+  if (line.instanceId) return line.instanceId === game.activeVillainId ? "villain" : null;
+  const own = game.players.find((seat) => seat.playerId === seatId)?.identity.cardId;
+  if (speaker.cardId === own) return "hero";
+  const villain = game.villains.find((each) => each.instanceId === game.activeVillainId);
+  return speaker.cardId === villain?.cardId ? "villain" : null;
+}
+
 /** Who a beat is about and who says it, fixed when it is set off. Card ids, so it can be worded in any language. */
 export interface BeatCast {
   readonly you: CardId;

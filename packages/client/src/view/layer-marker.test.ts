@@ -24,6 +24,14 @@ describe("layerMarkerSpot", () => {
     expect(layerMarkerSpot(wide, { width: 110, height: 14, headerRight: 240 }).y).toBeLessThan(wide.y);
   });
 
+  it("starts past a caption a side column pushed right, and leaves the row when nothing is left of it", () => {
+    const wide = { ...phoneZone, width: 700 };
+    const at = (captionRight: number) =>
+      layerMarkerSpot(wide, { width: 110, height: 14, headerRight: 500, captionRight });
+    expect(at(260)).toEqual({ x: 260, y: 321 });
+    expect(at(420).y).toBeLessThan(wide.y);
+  });
+
   it("never leaves the top of the screen", () => {
     const top = { x: 0, y: 2, width: 100, height: 100 };
     expect(layerMarkerSpot(top, { width: 110, height: 14, headerRight: null }).y).toBe(7);

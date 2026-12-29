@@ -5,9 +5,9 @@ import { REWIND_EVENT, type RewindEvent } from "./rewind.types.js";
 /** The feature event name and the payload each of its types carries (the compiler checks it against RewindEvent). */
 export const REWIND_FEATURE = defineFeature<RewindEvent>(REWIND_EVENT, {
   back: {},
-  retry: {},
   "edit-decks": {},
+  retry: {},
   rewind: {},
-  "same-hands": {},
   saga: {},
+  "same-hands": {},
 });

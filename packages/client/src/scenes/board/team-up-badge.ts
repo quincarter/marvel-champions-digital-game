@@ -17,6 +17,7 @@ import { fitWrapped } from "../../ui/widgets.js";
 import { badgeLabelRect, type BadgeSlot } from "../../view/team-up-layout.js";
 import { BAKED_SIZE, bakedBadge } from "../../art/baked-badge.js";
 import type { Rect } from "../../view/layout.js";
+import { onTap } from "../../ui/tap.js";
 
 export interface TeamUpBadge {
   readonly key: string;
@@ -47,7 +48,7 @@ export interface TeamUpRings extends RingOptions {
   readonly byPlayer: ReadonlyMap<string, readonly TeamUpBadge[]>;
   /** Seats whose identity holds a present pair up by showing its alter-ego side: they carry the yellow blurb. */
   readonly waiting: ReadonlySet<string>;
-  readonly tabbed: boolean;
+  readonly smallScreen: boolean;
 }
 
 const RING_WIDTH = 3;
@@ -163,12 +164,22 @@ export function drawTeamUpRing(scene: Phaser.Scene, slot: BadgeSlot, badge: Team
     width: slot.radius * 2 + 4,
     height: slot.radius * 2 + 4,
   });
-  scene.add
+  const zone = scene.add
     .zone(slot.cx - hit / 2, slot.cy - hit / 2, hit, hit)
     .setOrigin(0, 0)
     // Named so `__mcBoardDebug.teamUpRings` (dev e2e hook) can find each ring's click target on the display list.
     .setName(`teamUpRing:${slot.key}`)
-    .setInteractive({ useHandCursor: true })
+    .setInteractive({ useHandCursor: true });
+  // A tap, not the press: a swipe or scroll that starts on the ring opens nothing.
+  onTap(
+    zone,
+    () => {
+      showLabel(false);
+      options.onOpen(badge.key);
+    },
+    `teamUpRing:${slot.key}`,
+  );
+  zone
     .on("pointerover", (pointer: Phaser.Input.Pointer) => {
       if (pointer.wasTouch) return;
       showLabel(true);
@@ -177,9 +188,5 @@ export function drawTeamUpRing(scene: Phaser.Scene, slot: BadgeSlot, badge: Team
     .on("pointerout", () => {
       showLabel(false);
       options.onHover(null);
-    })
-    .on("pointerdown", () => {
-      showLabel(false);
-      options.onOpen(badge.key);
     });
 }

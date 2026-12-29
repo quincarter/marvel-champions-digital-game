@@ -2385,9 +2385,9 @@ specified by the minion … the minion engages the player who is resolving the c
 - The lock is a "cannot": thwarts, events, allies and supports remove nothing from a locked scheme, and a locked
   scheme is not a legal target for a removal. An effect that defeats or discards a side scheme without removing threat
   is not a removal (`threatCannotBeRemoved`'s own doc) and still works.
-- Every Prelate is revealed by the first player, so "engages the first player" is true by construction, as for
-  Garm (`mts` 21143); the script still carries Dreadpool's form (`deadpool` 44038: a forced interrupt on
-  `on.entersPlay(self)` that runs `engage(self, firstPlayer)`), so the sentence holds if another card reveals one.
+- "[Name] engages the first player" is a constant ability (`RuleSpec engagesFirstPlayer`), as for Garm (`mts` 21143)
+  and Dreadpool (`deadpool` 44038): the Prelate engages the first player whoever reveals it, and moves when the first
+  player token passes (FFG on Black Swan and Garm, `docs/rulings/rrg-1-0-to-1-4/`).
 - "Deal each other player an encounter card": every player but the first, facedown.
 - The Towering Citadel enters play by a flip, not a reveal: 3 threat, no "revealed" window. The Tyrant's Throne is
   revealed from the set-aside area: 4 threat. A defeated Prelate goes to the victory display and is never picked again.

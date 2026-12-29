@@ -124,12 +124,12 @@ describe("campaignDossierPool", () => {
     const copy: PoolCopy = {
       cosmoInPool: {
         destination: "In play, under {firstPlayer}'s control.",
-        source: "Won in #1 · landing pad held",
-        stillInPlayFor: "#1 · hold the landing pad",
+        source: "Won in #1 · Secure the Landing Pad defeated",
+        stillInPlayFor: "#1 · defeat Secure the Landing Pad",
       },
     };
     const empty = campaignDossierPool(shared({}), MTS_CAMPAIGN_DEFINITION, MTS_CARD_META, copy, "Adam Warlock")!;
-    expect(empty.emptySlots.find((slot) => slot.name === "Cosmo")!.note).toBe("#1 · hold the landing pad");
+    expect(empty.emptySlots.find((slot) => slot.name === "Cosmo")!.note).toBe("#1 · defeat Secure the Landing Pad");
     const resolved = campaignDossierPool(
       shared({ cosmoInPool: true }),
       MTS_CAMPAIGN_DEFINITION,
@@ -139,7 +139,7 @@ describe("campaignDossierPool", () => {
     )!;
     const cosmo = resolved.cards.find((card) => card.name === "Cosmo")!;
     expect(cosmo.destination).toBe("In play, under Adam Warlock's control.");
-    expect(cosmo.source).toBe("Won in #1 · landing pad held");
+    expect(cosmo.source).toBe("Won in #1 · Secure the Landing Pad defeated");
   });
 });
 

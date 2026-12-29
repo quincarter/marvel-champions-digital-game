@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
+import { keepChatDraft, keptChatDraft } from "../../view/room-chat-draft.js";
 import { LobbyActions, type LobbyActionDeps } from "./lobby-actions.js";
 
 function actions(connection: "connected" | "reconnecting" | "ended") {
@@ -49,5 +50,19 @@ describe("LobbyActions.send: whether the compose row may clear its draft", () =>
     expect(ended.say).not.toHaveBeenCalled();
     expect(ended.deps.st.draft).toBe("kept");
     expect(actions("connected").actions.send("   ", false)).toBe(false);
+  });
+});
+
+describe("LobbyActions and the chat's own window", () => {
+  test("takes back what is typed there, and a sent line is not kept", () => {
+    const { actions: a, deps } = actions("connected");
+    Object.assign(deps.st, { popped: false, room: { connection: "connected", roomId: "r1" } });
+    a.popoutChanged(true);
+    keepChatDraft("r1", "typed out there");
+    expect(deps.st.draft).toBe("kept");
+    a.popoutChanged(false);
+    expect(deps.st.draft).toBe("typed out there");
+    a.send("typed out there", false);
+    expect(keptChatDraft("r1")).toBe("");
   });
 });

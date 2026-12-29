@@ -62,9 +62,46 @@ The client is two layers in one page, both views of the engine's state, never an
   shared state through `@lit-labs/signals` (`src/shared/stores/signals.ts`).
 - **Workers.** Anything that doesn't draw runs off the main thread (`src/workers/`, plus the engine worker in
   `src/engine/`): the rules engine, deck and settings search, player stats, progression, replays, card picture
-  baking, text painting, pack loading and validation, Discord presence, and the online room and seat connections.
+  baking, finding the printed stat bursts on a scan, text painting, pack loading and validation, Discord presence, and the online room and seat connections.
 - **Saves** are kept on the device in IndexedDB (`src/engine/idb-*-storage.ts`), and single player never needs the
   network.
+
+### Table layouts
+
+A table layout says where the zones sit at each screen size and, optionally, what is drawn behind them; everything a
+player does belongs to the shared table. Each one is a folder under
+[`src/table-layouts/`](../../packages/client/src/table-layouts) and a line in its `index.ts` list. Classic is the
+default and the fallback for a saved choice that is gone or cannot be loaded.
+
+- **To remove a layout,** delete its folder, its line and its browser tests (`packages/client/e2e/table-layouts/<id>/`,
+  which `playwright.config.ts` must pick up by a pattern). `table-layouts.guard.test.ts` fails if any other source file
+  of the client, `@mc/ui` or `scripts/` names it, so shared code asks what a layout can do, never which one it is.
+- **`tabbed` and `smallScreen` are two questions.** `BoardLayout.tabbed` is whether this layout keeps its zones behind
+  tabs. `BoardLayout.smallScreen` (or `isSmallScreen(formFactor)` before there is a layout) is whether the screen is a
+  phone or a portrait tablet, whatever the layout: thumbnail cards that open before they play, no key
+  hints, and a log that covers the table. It says nothing about hover, which a landscape tablet lacks too
+  (`hoverArea` in `view/card-hover.ts`).
+- **What a layout can ask for** is on what its `place` returns (`PlacedZones` in `table-layout.ts`), and shared code
+  reads it off `BoardLayout`. `looseCards` lays cards on the table instead of in panels, and `pictureTiles` draws them
+  as tiles of their pictures; the Board picks one set of zone painters by them: `PANEL_DRAWERS`
+  (`scenes/board/zone-drawers.ts`), `LOOSE_DRAWERS` (`loose/index.ts`) or `TILE_DRAWERS` (`loose/tiles/index.ts`), each
+  built on the one before. `cardGroups` is how a crowded row's closed stacks fan out, `sides` splits the table between
+  the villain and the player, and `prompt` is where a question shows.
+- **What a layout can do** beyond placing zones is optional: `drawGround` paints its mat or scenery and `enter` plays
+  its way in on a switch, `villainPhase` says where that phase docks, `prepare` and
+  `setTable` set a game up on the layout's own table instead of the setup screen, and `leave` frees what its ground
+  holds.
+- **The list drives Table view,** where a player picks a layout: the button on the table, the Pause row, the section in
+  Settings > Display and the shortcuts (Shift+V, or Shift+/ on the right hand, and LT + View) all ask
+  `tableViewOffered()` and show only with more than one layout. A layout's name, short description and picture are in
+  its own line of the list, in English and Spanish.
+- **Switching** (`scenes/board/table-swap.ts`) fades a picture of the old table over the new one, then calls the
+  layout's optional `enter`, which moves its pieces in and returns a function that ends that at once. Reduced motion
+  plays only the fade. The Board watches `settings.tableLayout`, so a pick made anywhere plays the same switch.
+- **To try it with a second layout,** open the dev server with `?tableLayouts=test` (`dev-table-layout.ts`, never in a
+  shipped build).
+- **Classic's positions are recorded** in `classic/classic-positions.txt`, for 17 screen sizes. A changed line is a
+  zone that moved on every player's table.
 
 ## The other repositories, and how their content gets in
 

@@ -1,3 +1,4 @@
+import type { PowerKind } from "../../view/attacker-choice.js";
 import type { AbilityId } from "@mc/content";
 import type { InstanceId } from "@mc/engine";
 import type { ControlGlyph } from "@mc/ui";
@@ -46,6 +47,8 @@ export interface InspectContext {
   readonly spendableTucked: boolean;
   /** The engine lists "play" for this hand card as well as its abilities (Slingshot, #634). */
   readonly playListed: boolean;
+  /** The basic power one of the player's characters can use on this card now, where the sheet offers it (a phone). */
+  readonly strike: PowerKind | null;
   readonly yourPlay: CardPlaySection | null;
   /** "About this card": search tags, what it is often played with, copies in the deck being built (#1135). */
   readonly about?: CardPlaySection | null;
@@ -85,6 +88,7 @@ export interface InspectOps {
   close(): void;
   play(instanceId: InstanceId): void;
   payWith(instanceId: InstanceId): void;
+  strike(instanceId: InstanceId): void;
   choose(optionId: string): void;
   useAbility(source: InstanceId, abilityId: AbilityId): void;
 }

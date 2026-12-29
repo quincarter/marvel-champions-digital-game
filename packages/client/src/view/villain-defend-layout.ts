@@ -11,7 +11,7 @@
  *  - the matchup: the attacker's scan, BASE ATK and the arrow, the defender's scan, the facedown boost, a note;
  *  - "DECLARE A DEFENDER" and the options, as cards side by side where the width allows (the picture over the text) or
  *    as rows (the picture beside the text), wrapping to more rows rather than squeezing;
- *  - the stack, bottom left, and CONFIRM, bottom right. On a tabbed layout CONFIRM is in the footer (the action bar's
+ *  - the stack, bottom left, and CONFIRM, bottom right. On a small screen CONFIRM is in the footer (the action bar's
  *    place, at the thumb), the stack takes the panel's foot.
  *
  * The dock is proportional to the viewport (about 600 to 1100 wide on desktop), so nothing here assumes a width: the
@@ -31,7 +31,7 @@ export interface VillainDefendInput {
   readonly panel: Rect;
   readonly kind: DefendDockKind;
   readonly optionCount: number;
-  /** The action bar's rectangle on a tabbed layout: CONFIRM sits there. */
+  /** The action bar's rectangle on a small screen: CONFIRM sits there. */
   readonly footer?: Rect | null;
   /** The attack comes from a card's effect, whose card the panel shows in a strip under the header (#1342). */
   readonly source?: boolean;

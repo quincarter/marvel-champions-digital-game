@@ -323,6 +323,13 @@ export const CREDITS_ES: Readonly<Record<string, CreditTextEs>> = {
       "Bangers de Vernon Adams, IBM Plex Mono de IBM y Public Sans del U.S. Web Design System, todas a través de Fontsource.",
     notice: "SIL Open Font License 1.1.",
   },
+  "stat-resource-icons": {
+    shownIn:
+      "Los atributos modificados, las insignias de atributos y los recursos de las cartas de la mano, en las nuevas disposiciones de la mesa",
+    credit:
+      "Los símbolos de atributos, sus números y las fichas de recursos, dibujados por bluefireF5ran (github.com/bluefireF5ran) a partir de medidas de las cartas impresas.",
+    notice: "Marvel Champions pertenece a Fantasy Flight Games. Ilustraciones y personajes (c) Marvel.",
+  },
   "champions-icons": {
     shownIn: "Etiquetas de las cartas adjuntas en el tablero (coste para retirarlas)",
     credit:

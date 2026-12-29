@@ -14,6 +14,7 @@ import { knownSteamAdd, steamAdd } from "../../platform/steam-add.js";
 import { onColorSchemeChange } from "../../view/color-scheme.js";
 import type { MediaDownloadStore } from "../../shared/stores/media-download.store.js";
 import { loadMediaStore, mediaStoreNow } from "../../shared/stores/media-store-loader.js";
+import { watchTableLayout } from "../../table-layouts/index.js";
 import { watch } from "../../shared/stores/signals.js";
 import { screenSettingsShown } from "../settings-env.js";
 
@@ -83,6 +84,8 @@ export function watchSettingsEnvironment(redraw: () => void): () => void {
     onColorSchemeChange(redraw),
     // A setting changed on another device.
     onSyncApplied(redraw),
+    // The table under Settings came to another layout, or could not have the one chosen.
+    watchTableLayout(redraw),
     watchMedia(redraw),
   ];
   // Add to Steam's check (#844) may still be going when Settings opens: once it says the game can be added, More gains the row.

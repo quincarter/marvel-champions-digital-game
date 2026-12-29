@@ -72,6 +72,8 @@ and tones put together in code, with nothing sampled. Their names are in `view/a
   A card with its own sound (`CARD_SOUNDS`) keeps it, in place of the animation's landing. A hit is not cut short by a
   skip: the attack still landed.
 
+- **Who decides:** `shareSounds` in `view/motion-sounds.ts`, asked by the board once the command's motion is planned. A
+  replay and a watched game keep no command trail, so they have the motion's sounds alone.
 - **Adding or changing one:** edit its recipe, run `node scripts/make-sfx.mjs <name>` (it needs ffmpeg) and commit the
   MP3 with it. Its takes and cue in `view/animation-sounds.ts` are written by hand, so bring them in line with the recipe.
 

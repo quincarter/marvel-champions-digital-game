@@ -25,6 +25,7 @@ import {
   type PlayerId,
 } from "@mc/engine";
 import { t } from "../i18n/translate.js";
+import { basicRefusalWords } from "./basic-refusal-words.js";
 import { settledActions } from "./pending-targets.js";
 
 /** The five buttons in the design's action bar. */
@@ -207,7 +208,7 @@ export function highlights(actions: LegalActions): Highlights {
     const kind = BASIC_KIND[action];
     if (offTurn) {
       // Basic powers, changing form and ending the turn are the active player's alone.
-      return { action, enabled: false, reason: "their turn", code: null, targets: [] };
+      return { action, enabled: false, reason: t("refusal.basic.theirTurn"), code: null, targets: [] };
     }
     const legal = legalEntriesOf(actions).find((entry) => entry.action.kind === kind);
     // Any of its characters still waiting on targets (`view/pending-targets.ts`) holds the button: they all arrive at once.
@@ -377,20 +378,20 @@ export const EXCLUSION_TEST_ONLY = {
 };
 
 /**
- * The "Why illegal?" line for a basic button. The engine's message is kept as it is, except for a change of form it
- * refuses for want of its additional cost (`RuleSpec formChangeCost`, wave 8 §3.63): that message names every card
+ * The "Why illegal?" line for a basic button. The engine's message is put in the player's language, except for a
+ * change of form it refuses for want of its additional cost (`RuleSpec formChangeCost`, wave 8 §3.63): that message names every card
  * that adds the cost and the engine's own shortfall, which is a paragraph, so the button says it in a few words and
  * Inspect on the cost's card has the rest. A recovery refused because the alter-ego is exhausted says why it is
  * exhausted for how long.
  */
 export function basicReasonWording(action: BasicAction, code: string | null, message: string | null): string {
-  if (action === "changeForm" && code === "insufficient_resources") return "can't pay the extra cost to change form";
+  if (action === "changeForm" && code === "insufficient_resources") return t("refusal.basic.formCost");
   // Recovering exhausts the alter-ego (RRG 1.8 "Recover, Recovery"), and a card exhausted in the villain phase (Inherited
   // Burden's "Exhaust Peni Parker") stays so until the end of the next player phase readies it (RRG 1.8 "End of Player
   // Phase", step 3). The engine's "identity is exhausted" left #1441's reporter thinking Recover was broken.
   // "Normally": a card under a cannot-ready effect (Frozen, All Tied Up) stays exhausted then too.
   if (action === "recover" && code === "already_exhausted") return t("basicWhy.recoverExhausted");
-  return message ?? "not available right now";
+  return message ? basicRefusalWords(message) : t("refusal.basic.notNow");
 }
 
 const EMPTY: Highlights = {

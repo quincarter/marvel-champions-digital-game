@@ -60,12 +60,16 @@ export type PopoutToRoom =
   | { readonly kind: "hello" }
   | { readonly kind: "beat" }
   | { readonly kind: "bye" }
-  | { readonly kind: "say"; readonly text: string };
+  | { readonly kind: "say"; readonly text: string }
+  /** What is typed and not sent yet, on every change. */
+  | { readonly kind: "draft"; readonly text: string };
 
 /** The room worker to the pop-out window. */
 export type RoomToPopout =
   | { readonly kind: "snapshot"; readonly snapshot: PopoutSnapshot }
   | { readonly kind: "beat" }
+  /** The line already typed in the game, once, for the window's field. */
+  | { readonly kind: "draft"; readonly text: string }
   /** The player brought the chat back to the lobby: the window closes. */
   | { readonly kind: "recall" }
   /** This device left the room: the window says so and offers to close. */
@@ -97,7 +101,8 @@ export function parsePopoutToRoom(value: unknown): PopoutToRoom | null {
     case "bye":
       return { kind: value.kind };
     case "say":
-      return typeof value.text === "string" ? { kind: "say", text: value.text } : null;
+    case "draft":
+      return typeof value.text === "string" ? { kind: value.kind, text: value.text } : null;
     default:
       return null;
   }
@@ -111,6 +116,8 @@ export function parseRoomToPopout(value: unknown): RoomToPopout | null {
     case "recall":
     case "left":
       return { kind: value.kind };
+    case "draft":
+      return typeof value.text === "string" ? { kind: "draft", text: value.text } : null;
     case "snapshot": {
       const snapshot = parsePopoutSnapshot(value.snapshot);
       return snapshot ? { kind: "snapshot", snapshot } : null;
@@ -169,6 +176,8 @@ export interface PopoutRelayDeps {
   readonly open: (name: string) => PopoutChannel<PopoutToRoom, RoomToPopout>;
   /** Sends a line through the lobby's own path (`room-say`): the room trims, caps and rate limits it. */
   readonly say: (text: string) => void;
+  /** The window's unsent line changed. */
+  readonly onDraft?: (text: string) => void;
   /** The pop-out opened or went away (closed, recalled, or silent past the timeout). */
   readonly onOpenChange: (open: boolean) => void;
   readonly now: () => number;
@@ -189,6 +198,8 @@ export class ChatPopoutRelay {
   #channel: PopoutChannel<PopoutToRoom, RoomToPopout> | null = null;
   #snapshot: PopoutSnapshot | null = null;
   #open = false;
+  /** The game's unsent line, waiting for the window to say hello. */
+  #draft = "";
   #stopTicking: (() => void) | null = null;
 
   constructor(deps: PopoutRelayDeps) {
@@ -217,13 +228,19 @@ export class ChatPopoutRelay {
    * already open under an earlier token is told to close (the tab has one pop-out at a time), and a token armed but never
    * used is simply replaced.
    */
-  arm(token: string): void {
+  arm(token: string, draft = ""): void {
     if (!this.#roomId || !isPopoutToken(token) || token === this.#token) return;
     this.#drop(true);
     this.#token = token;
+    this.#draft = draft;
     const channel = this.#deps.open(popoutChannelName(this.#roomId, token));
     channel.onmessage = (event) => this.#hear(event.data);
     this.#channel = channel;
+  }
+
+  /** A line was said from the game: the one waiting for the window's hello is no longer unsent. */
+  forgetDraft(): void {
+    this.#draft = "";
   }
 
   /** Brings the chat back to the lobby: the window is told to close. */
@@ -254,6 +271,7 @@ export class ChatPopoutRelay {
     }
     this.#channel = null;
     this.#token = null;
+    this.#draft = "";
   }
 
   #hear(raw: unknown): void {
@@ -279,6 +297,9 @@ export class ChatPopoutRelay {
       case "say":
         if (this.#open) this.#deps.say(message.text);
         return;
+      case "draft":
+        if (this.#open) this.#deps.onDraft?.(message.text);
+        return;
     }
   }
 
@@ -286,6 +307,9 @@ export class ChatPopoutRelay {
     this.#heartbeat.beat(this.#deps.now());
     this.#setOpen(true);
     if (this.#snapshot) this.#channel?.postMessage({ kind: "snapshot", snapshot: this.#snapshot });
+    // Once: a later hello (the window reloading, a missed beat) must not overwrite what it has typed since.
+    if (this.#draft) this.#channel?.postMessage({ kind: "draft", text: this.#draft });
+    this.#draft = "";
   }
 
   #setOpen(open: boolean): void {

@@ -295,7 +295,7 @@ export type LiveRoomIn =
   /** Brings the chat back from its pop-out window (`live/chat-popout-protocol.ts`): the window is told to close. */
   | { readonly kind: "chat-popout-recall" }
   /** This tab is opening a pop-out window with `token`: its relay listens on that token's channel only. */
-  | { readonly kind: "chat-popout-arm"; readonly token: string }
+  | { readonly kind: "chat-popout-arm"; readonly token: string; readonly draft?: string }
   /**
    * The lobby is open and the player has "Server branding" on, or is not (closed, or off): whether the worker may read the
    * server's (#1454). `forget`: the player turned it off, so what was read is dropped and the next `on` reads again.
@@ -352,6 +352,8 @@ export type LiveRoomOut =
     }
   /** The chat's pop-out window opened or went away (closed, brought back, or its heartbeat stopped). */
   | { readonly kind: "chat-popout"; readonly open: boolean }
+  /** What is typed and not sent in the pop-out window, so it comes back with the chat. */
+  | { readonly kind: "chat-popout-draft"; readonly text: string }
   /** A line was sent from the chat's pop-out window: main keys it by the player phase it was sent in (Q50). */
   | { readonly kind: "chat-sent"; readonly cid: string }
   /** Host hand-over (#884): the worker asks main to run the read-only campaign preflight before it claims (2.14). */

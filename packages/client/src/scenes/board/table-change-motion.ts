@@ -26,7 +26,7 @@ import { fitText } from "../../ui/widgets.js";
 import type { HoverCardIdRect } from "../../view/card-hover.js";
 import { CARD_ASPECT, type BoardLayout, type Rect } from "../../view/layout.js";
 import { clampedProgress, lerp } from "../../view/motion-math.js";
-import { peekTopClear } from "../../view/peek-banner.js";
+import { warningsRoom } from "../../view/warnings-room.js";
 import { attachmentArt } from "../../view/board-model.js";
 import { sliceWithin } from "../../view/play-area-row.js";
 import {
@@ -43,6 +43,7 @@ import { REMOVED_MORE_W, removedRow } from "../../view/removed-strip.js";
 import { replayCovers } from "../../view/replay-cover.js";
 import { SCENES } from "../keys.js";
 import type { PileViewData } from "../pile-view.js";
+import { ChosenDiscardMotion } from "./chosen-discard-motion.js";
 import type { BoardFrame } from "./context.js";
 
 /** The hand-over's flight: much longer than a chip's travel (`motion.cardMoveMs`), so the card can be read. */
@@ -64,6 +65,8 @@ export interface TableChangeView {
   /** False while a sheet or a full-screen villain phase covers the table. */
   readonly visible: boolean;
   readonly redraw: () => void;
+  /** Whether a command's own motion is still playing, which a picked card waits out. */
+  readonly moving?: () => boolean;
 }
 
 export class TableChangeMotion {
@@ -80,8 +83,12 @@ export class TableChangeMotion {
   #lastHandOver: { instanceId: InstanceId; from: InstanceId; to: InstanceId } | null = null;
   #lastRemoved: { instanceIds: readonly InstanceId[]; zone: RemovalZone } | null = null;
 
+  /** A picked card in play being discarded (`chosen-discard-motion.ts`). */
+  readonly chosen: ChosenDiscardMotion;
+
   constructor(scene: Phaser.Scene) {
     this.#scene = scene;
+    this.chosen = new ChosenDiscardMotion(scene);
   }
 
   get lastHandOver(): { instanceId: InstanceId; from: InstanceId; to: InstanceId } | null {
@@ -97,6 +104,7 @@ export class TableChangeMotion {
     this.#watch = FRESH_WATCH;
     this.#quiet.clear();
     this.#moments.clear();
+    this.chosen.clear();
     this.#lastHandOver = null;
     this.#lastRemoved = null;
     this.#clearDrawn();
@@ -112,7 +120,13 @@ export class TableChangeMotion {
   }
 
   /** Takes in a command's events: which of the cards they remove get no reveal (`quietRemovalsOf`). */
-  land(events: readonly GameEvent[], game: GameState): void {
+  land(events: readonly GameEvent[], game: GameState, flown: ReadonlySet<InstanceId> = new Set()): void {
+    this.chosen.land(events, flown);
+    this.catchUp(events, game);
+  }
+
+  /** Several commands at once, already seen or played elsewhere: none of them is shown again. */
+  catchUp(events: readonly GameEvent[], game: GameState): void {
     for (const id of quietRemovalsOf(events, game)) this.#quiet.add(id);
   }
 
@@ -343,14 +357,15 @@ export class TableChangeMotion {
     const exhibits = labels.length > 0;
     const short = view.layout.viewport.height < 500;
     const nameHeight = exhibits ? exhibitRowsHeight(labels.length, short) + 8 : owned ? 34 : 18;
-    const room = area.width - 2 * (pad + 6);
+    const strip = warningsRoom(view.layout.warnings, area, view.layout.viewport);
+    const room = strip.area.width - 2 * (pad + 6);
     const height0 = phone ? Math.min(128, area.height * 0.2) : Math.min(220, area.height * 0.28);
     const row = removedRow(count, room, height0);
     const { cardWidth, cardHeight, width: rowWidth } = row;
-    const panelWidth = Math.round(Math.min(area.width - 12, Math.max(rowWidth, phone ? 230 : 300) + 2 * pad));
+    const panelWidth = Math.round(Math.min(strip.area.width - 12, Math.max(rowWidth, phone ? 230 : 300) + 2 * pad));
     const panel: Rect = {
-      x: Math.round(area.x + (area.width - panelWidth) / 2),
-      y: Math.round(area.y + peekTopClear(formFactor)),
+      x: Math.round(strip.area.x + (strip.area.width - panelWidth) / 2),
+      y: Math.round(strip.area.y + strip.topClear),
       width: panelWidth,
       height: pad * 2 + titleHeight + cardHeight + nameHeight,
     };

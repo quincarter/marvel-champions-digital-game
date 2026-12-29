@@ -2,6 +2,8 @@
 
 The menu column's buttons (wide) or the footer's (phone). `foot` items sit at the bottom when there is room and follow the rest when the screen is short; the page scrolls the column, so nothing draws over anything.
 
+A `caution` item (Table view) is amber with ink words.
+
 ## Usage
 
 ```ts

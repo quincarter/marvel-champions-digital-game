@@ -635,6 +635,33 @@ describe("MC21's campaign side schemes in a real game, set up from the composed 
 // The expert campaign's rejoin heal (MC21 p. 25; docs/phase7-wave4.md §4 Q6, decided 2026-09-25)
 // ---------------------------------------------------------------------------------------------------------------
 
+describe("Cosmo and Black Swan follow the first player token (MC21 p. 25; FFG on Black Swan and Garm)", () => {
+  it("Thanos, round 2: both move to player 2, who discards 1 card as Black Swan engages them", () => {
+    const log = logBefore("thanos", 12);
+    const earned = { cosmoInPool: true, blackSwanInPool: true };
+    const flags = Object.fromEntries(
+      Object.entries(earned).map(([field, value]) => [field, { kind: "flag" as const, value }]),
+    );
+    const start = realGameAt({ ...log, shared: { ...log.shared, ...flags } }, "thanos");
+    const swan = instanceOf(start, "21182b")!;
+    const cosmo = instanceOf(start, "21180b")!;
+    const [first, second] = start.players.map((p) => p.playerId) as [PlayerId, PlayerId];
+    expect(start.instances[swan]?.engagedWith).toBe(first);
+    expect(start.instances[cosmo]?.controllerId).toBe(first);
+    const one = driveEvents(WAVE4_DEPS, start, { type: "endTurn", playerId: first });
+    const two = driveEvents(WAVE4_DEPS, one.state, { type: "endTurn", playerId: second });
+    expect(two.state.outcome).toBeNull();
+    expect(two.state.firstPlayerId).toBe(second);
+    expect(two.state.instances[swan]?.engagedWith).toBe(second);
+    expect(two.state.instances[cosmo]?.controllerId).toBe(second);
+    const discards = two.events.filter(
+      (e) =>
+        e.type === "abilityResolved" && e.instanceId === swan && e.abilityId === "21182b.black-swan-forced-response",
+    );
+    expect(discards).toHaveLength(1);
+  });
+});
+
 describe("the expert campaign's heal is mandatory for an identity recorded at 0 hit points (MC21 p. 25)", () => {
   // "If a player is defeated during a scenario that their teammates go on to win, … they can rejoin their teammates
   // for the next scenario by placing an acceleration token on the main scheme to restore their identity to full hit
@@ -673,6 +700,17 @@ describe("the expert campaign's heal is mandatory for an identity recorded at 0 
     expect(tokens(oneDown)).toBe(tokens(bothAlive) + 1);
     // Seat 2 was not: its "Decline" still stands.
     expect(identityDamage(oneDown, 2)).toBe(identityDamage(bothAlive, 2));
+  });
+
+  it("a seat already at full hit points is not asked to pay for a heal", () => {
+    const asked: string[] = [];
+    const watching: Picker = (state) => {
+      const heal = state.pendingChoice?.options.some((option) => option.label.startsWith("Heal to full"));
+      if (heal) asked.push(state.pendingChoice!.playerId);
+      return firstLegal(state);
+    };
+    realGame(withRecordedHp({ 1: 99, 2: 7 }), "thanos", watching);
+    expect(asked).toEqual(["p2"]);
   });
 
   it("a seat above 0 that accepts heals and pays the token, as before", () => {

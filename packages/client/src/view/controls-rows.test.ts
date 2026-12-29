@@ -138,7 +138,15 @@ describe("controls rows", () => {
     const sections = padLayerSectionsOf("xbox", false);
     expect(sections.map((s) => s.title)).toEqual(["HOLD LT", "HOLD RT"]);
     const lt = sections[0]!.rows;
-    expect(lt.map((r) => r.action)).toEqual(["Attack", "Thwart", "Recover", "Change form", "Undo", "End turn"]);
+    expect(lt.map((r) => r.action)).toEqual([
+      "Attack",
+      "Thwart",
+      "Recover",
+      "Change form",
+      "Undo",
+      "End turn",
+      "Table view",
+    ]);
     expect(lt[0]!.glyphs.map((g) => g.label)).toEqual(["LT", "A"]);
     expect(lt[5]!.glyphs.map((g) => g.label)).toEqual(["LT", "RB"]);
     expect(sections[1]!.rows[0]!.glyphs.map((g) => g.label)).toEqual(["RT", "A"]);

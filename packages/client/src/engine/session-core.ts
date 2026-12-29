@@ -45,6 +45,8 @@ import {
   inboundCommand,
   podOutboundOf,
   legalActions as queryLegalActions,
+  preview as previewCommand,
+  type OutcomePreview,
   legalTargets as queryLegalTargets,
   type BasicPowerRef,
   sessionApply,
@@ -1010,6 +1012,17 @@ export class EngineSessionCore {
       version: this.#version,
       verdict: judgePayment(this.#require().state, playerId, payment, depsOf(this.#config)),
     };
+  }
+
+  /**
+   * What `command` would do on the table at `version`, or null once the game has moved on. Previewed on the sealed state,
+   * the one the table holds, so what stays hidden there stays hidden in the answer.
+   */
+  preview(command: Command, version: number): OutcomePreview | null {
+    if (!this.#session || version !== this.#version) return null;
+    const { state } = this.#session;
+    if (this.#sealed?.source !== state) this.#sealed = { source: state, sealed: sealForTable(state) };
+    return previewCommand(this.#sealed.sealed, command, depsOf(this.#config));
   }
 
   /**

@@ -13,6 +13,7 @@ import { fitText, fitWrapped, paintPanel } from "./widgets.js";
 import type { Rect } from "../view/layout.js";
 import { evidenceGridLayout } from "../view/evidence-layout.js";
 import type { BoardMemberKey, EvidenceCardView, EvidenceGridView } from "../view/evidence-model.js";
+import { onTap } from "./tap.js";
 
 export type CellMark = "accused" | "mole";
 
@@ -50,11 +51,11 @@ export function drawEvidenceGrid(
   const g = scene.add.graphics();
 
   const zone = (area: Rect, onPress: () => void): void => {
-    scene.add
+    const hit = scene.add
       .zone(area.x, area.y, area.width, area.height)
       .setOrigin(0, 0)
-      .setInteractive({ useHandCursor: true })
-      .on("pointerup", onPress);
+      .setInteractive({ useHandCursor: true });
+    onTap(hit, onPress);
   };
   const header = (area: Rect, card: EvidenceCardView, size: number, lines: number, align: "left" | "center"): void => {
     const pad = 4;
@@ -181,11 +182,11 @@ export function drawBoardMemberKey(
       )
       .setOrigin(0, 0.5);
     fitText(text, strip.width - 12, 11);
-    scene.add
+    const hit = scene.add
       .zone(strip.x, strip.y, strip.width, strip.height)
       .setOrigin(0, 0)
-      .setInteractive({ useHandCursor: true })
-      .on("pointerup", () => onInspect(member.cardId));
+      .setInteractive({ useHandCursor: true });
+    onTap(hit, () => onInspect(member.cardId));
     rects.set(member.cardId, strip);
   });
   return rects;

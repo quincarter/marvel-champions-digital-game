@@ -9,7 +9,8 @@ export type PauseMode = "wide" | "phone";
 export interface PauseMenuItem {
   readonly id: PauseMenuId;
   readonly label: string;
-  readonly kind: "primary" | "onInk";
+  /** `caution` is the amber row (Table view). */
+  readonly kind: "primary" | "onInk" | "caution";
   /** Columns the button takes: 2 is the whole width. */
   readonly span: 1 | 2;
   readonly selected?: boolean;

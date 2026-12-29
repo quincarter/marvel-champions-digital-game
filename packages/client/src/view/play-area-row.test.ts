@@ -105,6 +105,15 @@ describe("PlayAreaScroll", () => {
     return row;
   };
 
+  test("tells a card a swipe would move from one in a row that fits", () => {
+    const scroll = new PlayAreaScroll(() => {});
+    settle(scroll, 13);
+    expect(scroll.scrolls(ids(13)[0]!)).toBe(true);
+    expect(scroll.scrolls("elsewhere" as InstanceId)).toBe(false);
+    settle(scroll, 3);
+    expect(scroll.scrolls(ids(3)[0]!)).toBe(false);
+  });
+
   test("a resumed game opens at the start of the row, and a row that fits cannot scroll", () => {
     const scroll = new PlayAreaScroll(() => {});
     settle(scroll, 13);
@@ -150,6 +159,15 @@ describe("PlayAreaScroll", () => {
     expect(scroll.neighbor("elsewhere" as InstanceId, 1)).toBeNull();
   });
 
+  test("a card's own place lies on the row, also scrolled, and a tile of it by the hand does not", () => {
+    const scroll = new PlayAreaScroll(() => {});
+    const slot = settle(scroll, 13).slots[3]!;
+    const card = ids(13)[3]!;
+    expect(scroll.lies(card, { ...slot, x: slot.x - 200 })).toBe(true);
+    expect(scroll.lies(card, { ...slot, y: slot.y + slot.height })).toBe(false);
+    expect(scroll.lies("elsewhere" as InstanceId, slot)).toBe(false);
+  });
+
   test("a wheel scroll is kept by the next redraw of the same cards", () => {
     const scroll = new PlayAreaScroll(() => {});
     settle(scroll, 13);
@@ -166,6 +184,19 @@ describe("PlayAreaScroll", () => {
     // Back to the first card.
     settle(scroll, 13, ids(13)[0]!);
     expect(scroll.row.scrollX).toBe(0);
+  });
+
+  test("focus noted while the row fitted does not pull it back off a card that then enters play", () => {
+    let fits = 1;
+    while (!playAreaRow(AREA, fits + 1).scrolls) fits++;
+    const scroll = new PlayAreaScroll(() => {});
+    const first = ids(fits)[0]!;
+    // As the board drives a row that fits: no focus for the draw, then told where it is, here or after a ring step.
+    settle(scroll, fits);
+    scroll.noteFocus(first);
+    const row = settle(scroll, fits + 1, first);
+    const last = row.slots.at(-1)!;
+    expect(last.x + last.width - scroll.row.scrollX).toBeCloseTo(AREA.x + AREA.width);
   });
 
   test("a target prompt scrolls to its first target only when none of them is on screen", () => {
@@ -394,5 +425,27 @@ describe("ready cards out of view (issue #1519)", () => {
     expect(readyOutOfViewText({ left: 2, right: 3 })).toBe(
       "2 ready cards out of view to the left. 3 ready cards out of view to the right.",
     );
+  });
+});
+
+describe("PlayAreaScroll.neighbor on a grid", () => {
+  it("brings in the first card past the edge when the draw before it had room for every one", () => {
+    const scroll = new PlayAreaScroll(() => {});
+    const ids = ["a", "b"] as unknown as InstanceId[];
+    const slot = (x: number) => ({ x, y: 0, width: 50, height: 70 });
+    const area = { x: 0, y: 0, width: 100, height: 70 };
+    scroll.settle(area, [ids[0]!], [slot(0)], null, null);
+    scroll.settle(area, ids, [slot(0), slot(60)], null, null);
+    expect(scroll.row.scrollX).toBe(10);
+  });
+
+  it("does not step from the end of one row to the start of the next", () => {
+    const scroll = new PlayAreaScroll(() => {});
+    const ids = ["a", "b", "c"] as unknown as InstanceId[];
+    const slot = (x: number, y: number) => ({ x, y, width: 50, height: 70 });
+    scroll.settle(slot(0, 0), ids, [slot(0, 0), slot(60, 0), slot(0, 80)], null, null);
+    expect(scroll.neighbor(ids[0]!, 1)).toBe(ids[1]);
+    expect(scroll.neighbor(ids[1]!, 1)).toBeNull();
+    expect(scroll.neighbor(ids[2]!, -1)).toBeNull();
   });
 });

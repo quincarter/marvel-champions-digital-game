@@ -77,6 +77,11 @@ export function hoverArea(gate: HoverGate): Rect | null {
   if (!villain) return gate.viewport;
   const panel = gate.dockPanel;
   if (!panel) return null;
+  // Along the foot of the screen: what is above it. A panel over the villain's half, or a phone's tab, starts at the
+  // left edge too, but stops above the hand and leaves only the title bar over it.
+  const foot = panel.y + panel.height >= gate.viewport.y + gate.viewport.height;
+  if (foot && panel.x <= gate.viewport.x && panel.y > gate.viewport.y)
+    return { ...gate.viewport, height: panel.y - gate.viewport.y };
   const right = Math.min(gate.viewport.x + gate.viewport.width, panel.x);
   if (right - gate.viewport.x >= HOVER_MIN_ROOM) return { ...gate.viewport, width: right - gate.viewport.x };
   const below = panel.y + panel.height;

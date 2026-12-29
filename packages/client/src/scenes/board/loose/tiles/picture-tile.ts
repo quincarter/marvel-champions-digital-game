@@ -1,0 +1,170 @@
+/**
+ * One card in play as a tile of its picture (`view/picture-tile.ts` places what is on it): the art cut from the scan,
+ * the live numbers, and every word the cropped card no longer says. It answers a press, moves and takes focus as the
+ * whole card does (`../../character-panel.ts`).
+ */
+
+import { ownArt } from "../../card-lift.js";
+import type { InstanceId } from "@mc/engine";
+import { appSession } from "../../../../session.js";
+import { accent, statHue, surface } from "../../../../tokens.js";
+import { fillCardShape } from "../../../../ui/card-frame.js";
+import { pipLabel, type CharacterPanel } from "../../../../view/board-model.js";
+import { consequentialMarks } from "../../../../view/combat-badges.js";
+import type { Rect } from "../../../../view/layout.js";
+import { pictureTilePlan, tagRoomOf, type PictureTilePlan } from "../../../../view/picture-tile.js";
+import { shownName } from "../../../../view/shown-name.js";
+import { tilePlates, type PlateFacts, type TonedPlate } from "../../../../view/tile-plates.js";
+import {
+  BADGE_STAT,
+  drawDefeatFlash,
+  drawStatusClearFlash,
+  makeAttachedTap,
+  hitShake,
+  openTucked,
+  stampFade,
+  statusEntries,
+  statusTagWords,
+  TILT_SHADE,
+  turnSideways,
+  urgentFirst,
+} from "../../character-panel.js";
+import type { BoardDrawContext } from "../../context.js";
+import { tileDim } from "../../selection.js";
+import { drawHealthBar } from "../health-bar.js";
+import { attachedPlates, drawAttached, tapAttached } from "./attached.js";
+import { drawStatChip } from "../../stat-chip.js";
+import { statMarks } from "../../../../view/stat-chip.js";
+import { drawTileCounter, drawTileGround, drawTileName, drawTilePlate } from "./tile-parts.js";
+
+export interface PictureTileOptions {
+  /** The player's own identity: a cream frame, a leaning name plate and a green bar. */
+  readonly hero?: boolean;
+  /** Places on the tile for what is drawn over it (the first player token, a dealt pile). */
+  readonly keep?: readonly Rect[];
+  /** The card this one hangs on, which answers a target only it can (`makeAttachedTap`). */
+  readonly host?: InstanceId;
+  readonly lead?: NonNullable<PlateFacts["lead"]>;
+  readonly notes?: readonly string[];
+  /** Its count loses the game: a red stripe down its side. */
+  readonly losing?: boolean;
+}
+
+export function drawPictureTile(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  panel: CharacterPanel,
+  options: PictureTileOptions = {},
+): void {
+  const { scene, controller } = ctx;
+  const id = panel.instanceId;
+  const hero = options.hero === true;
+  const dim = tileDim(controller.selection, id) * (panel.defeat ? 0.5 : 1);
+  const firstDrawn = scene.children.list.length;
+  ctx.frame.hitRects.set(id, rect);
+  ctx.frame.hoverSizeRects.set(id, rect);
+
+  const usable = controller.abilityLine(id) !== null;
+  const tiles = panel.stats.flatMap((tile) => (tile.label === "HP" ? [] : [{ ...tile, label: tile.label }]));
+  const costs = consequentialMarks(panel);
+  const stats = tiles.map((tile) => {
+    // A dot for each damage using it costs an ally, as its card prints them.
+    const cost = costs.find((mark) => mark.stat === tile.label)?.value ?? 0;
+    return { label: tile.label, value: tile.value, extra: `${statMarks(tile)}${"•".repeat(cost)}` };
+  });
+  const attached = urgentFirst(ctx, panel.attachments);
+  const plates: readonly TonedPlate[] = [
+    ...tilePlates(panel, {
+      usable,
+      refused: controller.refusedAbilityLines(id),
+      status: statusTagWords,
+      marks: ctx.tableMarks?.byCard.get(id) ?? [],
+      ...(options.lead ? { lead: options.lead } : {}),
+      ...(options.notes ? { notes: options.notes } : {}),
+      width: rect.width,
+    }),
+    ...attachedPlates(ctx, attached),
+  ];
+  const name = shownName(appSession().store.state.game, id, panel.name);
+  const plan = pictureTilePlan({
+    rect,
+    stats,
+    bar: panel.hp !== null,
+    hero,
+    keep: options.keep ?? [],
+    counters: panel.counters.length,
+    attachments: attached.length,
+    plates,
+    name,
+  });
+
+  ctx.frame.tagRooms.set(id, tagRoomOf(rect, plan, options.keep));
+
+  const idleUse = usable && controller.selection.kind === "idle";
+  drawTileGround(ctx, rect, id, panel.art, dim, { hero, usable: idleUse, shadeFrom: plan.name.rect.y });
+  if (options.losing) scene.add.graphics().fillStyle(accent.heroRed.hex, dim).fillRect(rect.x, rect.y, 5, rect.height);
+  drawTileName(scene, plan.name, name, hero, dim);
+  if (plan.bar) drawHealthBar(ctx, plan.bar, panel, dim);
+  plan.stats.forEach((at, index) => {
+    const { label, value, extra } = stats[index]!;
+    drawStatChip(scene, at, `${plan.labelled ? `${label} ` : ""}${value}${extra}`, statHue[BADGE_STAT[label]].hex, dim);
+    ctx.frame.statRects.set(`${id}:${label}`, at);
+  });
+  plan.counters.forEach((at, index) => drawTileCounter(scene, at, panel.counters[index]!.count, dim));
+  drawPlates(ctx, rect, panel, plates, plan, dim);
+  if (plan.morePlates) drawTilePlate(scene, plan.morePlates.rect, `+${plan.morePlates.count}`, "note", dim);
+
+  drawAttached(ctx, plan, attached, dim);
+
+  hitShake(ctx, id, firstDrawn, rect);
+  drawStatusClearFlash(scene, rect, ctx.motion.statusClearFlash(id));
+  const turning = ctx.motion.exhaustMotion(id);
+  if (panel.exhausted) fillCardShape(scene.add.graphics().fillStyle(surface.ink.hex, TILT_SHADE), rect);
+  if (panel.exhausted || turning)
+    turnSideways(scene, rect, scene.children.list.slice(firstDrawn), panel.exhausted, turning, true);
+  drawDefeatFlash(scene, rect, ctx.motion.defeatFlash(id));
+  ownArt(ctx.frame, scene, id, firstDrawn);
+
+  // The tile first, so what lies on it takes its own press.
+  const press = (): void => controller.onCharacterTap(id);
+  if (options.host) makeAttachedTap(ctx, rect, id, options.host, press);
+  else ctx.makeTapTarget(rect, id, press);
+  plates.forEach((plate, index) => {
+    const at = plan.plates[index];
+    const under = panel.tucked.map((card) => card.instanceId);
+    if (at && plate.tucked) openTucked(ctx, at, under, id);
+  });
+  tapAttached(ctx, plan, attached, plates, id);
+}
+
+/** The plates, a fresh status stamping on, and one just gone fading out at the top right. */
+function drawPlates(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  panel: CharacterPanel,
+  plates: readonly TonedPlate[],
+  plan: PictureTilePlan,
+  dim: number,
+): void {
+  const { scene } = ctx;
+  plates.forEach(({ words, short, tone }, index) => {
+    const at = plan.plates[index];
+    if (!at) return;
+    const from = scene.children.list.length;
+    drawTilePlate(scene, at, plan.shortened ? (short ?? words) : words, tone, dim);
+    // A plate that names an attached card stands for it, until that card has landed there.
+    const { attached } = plates[index]!;
+    if (attached) ownArt(ctx.frame, scene, attached, from);
+    if (tone !== "stunned" && tone !== "confused" && tone !== "tough") return;
+    const stamp = ctx.motion.statusStamp(panel.instanceId, tone);
+    if (stamp) stampFade(scene, from, at, stamp, "in");
+  });
+  statusEntries(ctx, panel)
+    .filter((entry) => entry.ghost !== null)
+    .forEach(({ status, count, ghost }, index) => {
+      const at: Rect = { x: rect.x + rect.width - 20, y: rect.y + 5 + index * 16, width: 15, height: 14 };
+      const from = scene.children.list.length;
+      drawTilePlate(scene, at, pipLabel({ status, count }), status, dim);
+      stampFade(scene, from, at, ghost!, "out");
+    });
+}

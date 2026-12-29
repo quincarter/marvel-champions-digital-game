@@ -47,16 +47,17 @@ export interface BadgeSlot {
   readonly radius: number;
 }
 
-/** Ring diameters: on the phone's tabbed board and on the wider table. */
+/** Ring diameters: on a small screen and on a wider table. */
 export const RING_DIAMETER = { phone: 48, desktop: 64 } as const;
 const RING_GAP = 6;
 /** Most rings one panel carries; a seat with more Team-Ups active than this is rare enough to drop the rest. */
 export const MAX_RINGS_PER_PANEL = 2;
 
-export const ringDiameterFor = (tabbed: boolean): number => (tabbed ? RING_DIAMETER.phone : RING_DIAMETER.desktop);
+export const ringDiameterFor = (smallScreen: boolean): number =>
+  smallScreen ? RING_DIAMETER.phone : RING_DIAMETER.desktop;
 
 /** The smallest ring worth drawing; a gap shorter than this is not a gap. */
-const MIN_RING = 32;
+export const MIN_RING = 32;
 
 /**
  * Rings in the free space of an identity panel's text column: below the name, tags and ability line and above the

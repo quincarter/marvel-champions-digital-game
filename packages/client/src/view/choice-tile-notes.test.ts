@@ -9,13 +9,12 @@ import {
   optionCounterNotesOf,
   optionEngagedNamesOf,
   optionStatusesOf,
-  statusInitial,
   statusLine,
   tileCounterNote,
 } from "./choice-tile-notes.js";
 import { POOL_DEPS } from "../content/pool.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
-import { counterNote } from "./board-model.js";
+import { counterNote, pipLabel } from "./board-model.js";
 import { playerName } from "./names.js";
 
 const game = {
@@ -331,10 +330,10 @@ describe("an option's statuses (issue #1243)", () => {
       { status: "confused", count: 1 },
       { status: "exposed", count: 1 },
     ] as const;
-    expect(pips.map(statusInitial)).toEqual(["T", "S2", "C", "E1"]);
+    expect(pips.map(pipLabel)).toEqual(["T", "S2", "C", "E1"]);
     useSpanish();
     try {
-      expect(pips.map(statusInitial)).toEqual(["D", "A2", "C", "E1"]);
+      expect(pips.map(pipLabel)).toEqual(["D", "A2", "C", "E1"]);
     } finally {
       useEnglish();
     }

@@ -48,6 +48,7 @@ describe("glyphsForShortcut", () => {
     expect(glyphsForShortcut("attack", padState(XBOX), settings)).toBeNull();
     expect(glyphsForShortcut("attack", padState(XBOX), settings, "lt")?.map((g) => g.label)).toEqual(["A"]);
     expect(glyphsForShortcut("undo", padState(XBOX), settings, "lt")?.map((g) => g.label)).toEqual(["LB"]);
+    expect(glyphsForShortcut("tableView", padState(XBOX), settings, "lt")).toHaveLength(1);
     expect(glyphsForShortcut("attack", padState(XBOX), settings, "rt")).toBeNull();
     expect(glyphsForShortcut("ability2", padState(PS), settings, "rt")?.map((g) => g.label)).toEqual(["□"]);
   });

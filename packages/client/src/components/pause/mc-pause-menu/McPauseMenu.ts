@@ -13,7 +13,7 @@ import { McPauseMenuStyles } from "./mc-pause-menu.styles.js";
  * stats, Save & quit, Music, Report, and the ones a game adds (a watch link, Show my hand, Stop tutorial, Manual adjust).
  * Concede, and any other `foot` item, sits at the foot of the column when there is room and follows the rest when the
  * screen is short, so no button ever draws over another: the page scrolls the column. Each button is a focus stop named by
- * its id.
+ * its id. A `caution` item (Table view) is an `onInk` button filled amber with ink words.
  *
  * @element mc-pause-menu
  * @prop items - The buttons (`PauseMenuItem`).
@@ -39,11 +39,16 @@ export class McPauseMenu extends PauseElement {
 
   #button(item: PauseMenuItem) {
     return html`<div
-      class=${classMap({ item: true, full: item.span === 2, primary: item.kind === "primary" })}
+      class=${classMap({
+        item: true,
+        full: item.span === 2,
+        primary: item.kind === "primary",
+        caution: item.kind === "caution",
+      })}
       style=${styleMap({ "--mc-label-shift": `${glyphLabelShift(item.glyph)}px` })}
     >
       <mc-button
-        kind=${item.kind}
+        kind=${item.kind === "caution" ? "onInk" : item.kind}
         display
         ?selected=${item.selected ?? false}
         data-stop=${item.id}

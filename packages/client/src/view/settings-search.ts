@@ -80,6 +80,7 @@ export interface SettingsSearchEntry {
  */
 export const SETTINGS_KEYWORDS: Partial<Readonly<Record<SettingsItemId, readonly string[]>>> = {
   "undo-past-turn": ["undo", "rewind", "take back", "go back", "mistake", "misclick", "house rule", "cheat"],
+  "hand-card-notes": ["wrong form", "not an action", "can't afford", "tag", "label", "reason", "playable"],
   "manual-adjust": [
     "fix",
     "edit",
@@ -104,6 +105,8 @@ export const SETTINGS_KEYWORDS: Partial<Readonly<Record<SettingsItemId, readonly
   "room-server": ["online", "self-hosted", "self hosted", "custom", "address", "url", "host", "multiplayer", "lan"],
   "server-branding": ["logo", "background", "picture", "image", "room server", "lobby", "online", "hide"],
   "live-watch": ["spectate", "share", "stream", "live", "link", "viewers", "discord"],
+  "minion-layout": ["minions", "enemies", "stack", "fan", "tiles", "arrange", "table view"],
+  "table-layout": ["table view", "board", "arrange", "zones", "classic"],
   "dark-mode": ["theme", "night", "colours", "colors", "light mode"],
   sound: ["audio", "mute", "music", "effects", "quiet"],
   "music-volume": ["audio", "loud", "quiet", "mute", "soundtrack"],
@@ -146,6 +149,8 @@ export const SETTINGS_KEYWORDS: Partial<Readonly<Record<SettingsItemId, readonly
 export interface SettingsRowText {
   readonly title: string;
   readonly detail: string;
+  /** Words this row is found by besides `SETTINGS_KEYWORDS`', where only the caller knows them. */
+  readonly keywords?: readonly string[];
 }
 
 /** One entry per row Settings draws now, each under the tab it sits on. */
@@ -169,7 +174,9 @@ export function settingsRowEntriesOf(
             detail: row.detail,
             place: t("settings.searchPlace", { tab: tab.label }),
             target: { kind: "setting", item, tab: tab.id } satisfies SettingsSearchTarget,
-            ...(SETTINGS_KEYWORDS[item] ? { keywords: SETTINGS_KEYWORDS[item] } : {}),
+            ...(SETTINGS_KEYWORDS[item] || row.keywords
+              ? { keywords: [...(SETTINGS_KEYWORDS[item] ?? []), ...(row.keywords ?? [])] }
+              : {}),
           },
         ];
       }),

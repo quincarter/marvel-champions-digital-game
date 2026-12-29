@@ -13,6 +13,7 @@
  * then the one control that ends your turn.
  */
 
+import type { PlayGroup } from "./play-sheet.js";
 import type { InstanceId } from "@mc/engine";
 import type { BasicAction, Highlights } from "./highlights.js";
 
@@ -41,15 +42,26 @@ export type FocusTarget =
   | { readonly kind: "victoryDisplay" }
   /** A scenario's own area in the encounter column (The Collection): Enter opens its pile, as a click on it does. */
   | { readonly kind: "scenarioArea"; readonly name: string }
+  /** A press on a scenario strip that is no card (`BoardFrame.stripStops`): an area's heading, a rules card. */
+  | { readonly kind: "strip"; readonly key: string }
   /** The play area's Sort button (#1584): Enter steps the play area to its next order. A stop after the table's cards. */
   | { readonly kind: "playAreaSort" }
+  /** A group's heading in the play area of loose cards: Enter opens every card in play. A stop after the table's cards. */
+  | { readonly kind: "playGroup"; readonly group: PlayGroup }
+  /** The "+N" on a bare identity card: Enter opens Inspect, which lists what the card had no room to say. */
+  | { readonly kind: "identityNotes"; readonly instanceId: InstanceId }
   /** The hand's Sort button (#1584): Enter steps the hand to its next order. A stop just after the hand's cards. */
   | { readonly kind: "handSort" }
   /** The `index`th button of the room prompt under the top bar (#881): Take over, Accept, Decline. The first stops on the idle route. */
   | { readonly kind: "prompt"; readonly index: number }
   /** The top bar's dark mode button (#735): Enter flips the theme. Just before the music note on the idle route. */
   | { readonly kind: "theme" }
-  /** The top bar's watch eye (#876): Enter copies or shares the watch link. Just before the dark mode button. */
+  /** The top bar's Table view button: Enter opens the layout picker. */
+  | { readonly kind: "tableView" }
+  /**
+   * The top bar's watch eye (#876): Enter copies or shares the watch link. Just before the Table view button, or the
+   * dark mode one without it.
+   */
   | { readonly kind: "watch" }
   /** The top bar's music note: Enter opens the music player. The last stop on the idle route. */
   | { readonly kind: "music" }
@@ -84,7 +96,12 @@ export type FocusMode =
       readonly music?: true;
       /** True while the top bar's dark mode button is drawn: the stop before the note. */
       readonly theme?: true;
-      /** True while the top bar's watch eye is drawn (a live room is open): the stop before the dark mode button. */
+      /** True while the top bar's Table view button is drawn: the stop before the dark mode button. */
+      readonly tableView?: true;
+      /**
+       * True while the top bar's watch eye is drawn (a live room is open): the stop before the Table view button, or
+       * the dark mode one without it.
+       */
       readonly watch?: true;
       /** True while the discard pile has a card to open: a stop just after the hand, where the table draws it. */
       readonly discard?: true;
@@ -92,8 +109,14 @@ export type FocusMode =
       readonly victoryDisplay?: true;
       /** The scenario areas with a pile on the table, by name: stops after the table's cards. */
       readonly scenarioAreas?: readonly string[];
+      /** The scenario strip's presses that are no card, in the order drawn. */
+      readonly strip?: readonly string[];
       /** True while the play area draws its Sort button (#1584): a stop after the table's cards. */
       readonly playAreaSort?: true;
+      /** The identity drawing a "+N" over its card: a stop before the table's cards. */
+      readonly identityNotes?: InstanceId;
+      /** The play area's group headings as drawn, in order. */
+      readonly playGroups?: readonly PlayGroup[];
       /** True while the hand draws its Sort button (#1584): a stop just after the hand. */
       readonly handSort?: true;
       /** True while the action bar draws Undo, so it is a stop just before End turn. */
@@ -106,6 +129,11 @@ export type FocusMode =
       readonly table?: readonly InstanceId[];
       /** True when the card is drawn as a tile or chip right now; a usable card with none is not a stop. */
       readonly tiled?: (id: InstanceId) => boolean;
+      /**
+       * Whether a basic action's button is drawn. A table that draws only the powers this form has leaves the others
+       * off the route: a stop with nothing on screen took no ring and no arrow. Absent: every button is drawn.
+       */
+      readonly basicDrawn?: (action: BasicAction) => boolean;
     }
   /** Only the legal targets are worth stepping through. */
   | { readonly kind: "targeting"; readonly targets: readonly InstanceId[]; readonly confirm?: true }
@@ -159,7 +187,8 @@ export function focusOrder(mode: FocusMode, marks: Highlights | null): readonly 
   // the player has to be able to reach the answer to, and the reason lives on
   // the button. Only controls the engine never offers at all are skipped.
   const basics: FocusTarget[] = BASICS.filter(
-    (action) => marks?.basics.some((basic) => basic.action === action) ?? false,
+    (action) =>
+      (marks?.basics.some((basic) => basic.action === action) ?? false) && (mode.basicDrawn?.(action) ?? true),
   ).map((action) => ({ kind: "basic", action }));
   // Undo sits just before End turn, where the bar draws it — and like any other control, a stop even while unusable.
   const endTurnAt = basics.findIndex((target) => target.kind === "basic" && target.action === "endTurn");
@@ -174,13 +203,17 @@ export function focusOrder(mode: FocusMode, marks: Highlights | null): readonly 
     ...cards,
     ...(mode.handSort ? [{ kind: "handSort" as const }] : []),
     ...(mode.discard ? [{ kind: "discard" as const }] : []),
+    ...(mode.identityNotes ? [{ kind: "identityNotes" as const, instanceId: mode.identityNotes }] : []),
     ...tableCards,
+    ...(mode.playGroups ?? []).map((group) => ({ kind: "playGroup" as const, group })),
     ...(mode.playAreaSort ? [{ kind: "playAreaSort" as const }] : []),
     ...(mode.scenarioAreas ?? []).map((name) => ({ kind: "scenarioArea" as const, name })),
+    ...(mode.strip ?? []).map((key) => ({ kind: "strip" as const, key })),
     ...(mode.victoryDisplay ? [{ kind: "victoryDisplay" as const }] : []),
     ...basics,
     ...teamUps,
     ...(mode.watch ? [{ kind: "watch" as const }] : []),
+    ...(mode.tableView ? [{ kind: "tableView" as const }] : []),
     ...(mode.theme ? [{ kind: "theme" as const }] : []),
     ...(mode.music ? [{ kind: "music" as const }] : []),
   ];
@@ -245,6 +278,30 @@ export function firstBarStop(focus: FocusTarget): FocusTarget {
   return focus.kind === "bar" ? { kind: "bar", index: 0 } : focus;
 }
 
+/** Where the ring stood on a bar: its place among the stops, and the stop's own name when it has one. */
+export interface BarHeld {
+  readonly index: number;
+  readonly key: string | undefined;
+}
+
+/**
+ * A bar focus after the bar was drawn again: on the stop it was on, wherever that stands now (a payment gains its Pay
+ * once it is covered), and on nothing when that stop is gone, so the next press is never another button's.
+ */
+export function heldBarStop(
+  focus: FocusTarget | null,
+  held: BarHeld | null,
+  stops: readonly { readonly key?: string }[],
+): FocusTarget | null {
+  if (focus?.kind !== "bar" || held?.index !== focus.index) return focus;
+  const now = stops[focus.index];
+  if (now && now.key === held.key) return focus;
+  const index = held.key === undefined ? -1 : stops.findIndex((stop) => stop.key === held.key);
+  if (index >= 0) return { kind: "bar", index };
+  // Past the end no button takes the next press, and the table can still find the stop's card (`#barStopCard`).
+  return now ? null : focus;
+}
+
 /** True when two focus targets name the same thing, so focus survives a redraw. */
 export function sameTarget(a: FocusTarget | null, b: FocusTarget | null): boolean {
   if (!a || !b || a.kind !== b.kind) return false;
@@ -254,6 +311,11 @@ export function sameTarget(a: FocusTarget | null, b: FocusTarget | null): boolea
   if (a.kind === "bar" && b.kind === "bar") return a.index === b.index;
   if (a.kind === "prompt" && b.kind === "prompt") return a.index === b.index;
   if (a.kind === "missionCard" && b.kind === "missionCard") return a.button === b.button;
+  // A table may have several of each: matched by kind alone, Tab could never step past the second.
+  if (a.kind === "playGroup" && b.kind === "playGroup") return a.group === b.group;
+  if (a.kind === "strip" && b.kind === "strip") return a.key === b.key;
+  if (a.kind === "scenarioArea" && b.kind === "scenarioArea") return a.name === b.name;
+  if (a.kind === "identityNotes" && b.kind === "identityNotes") return a.instanceId === b.instanceId;
   return a.kind === b.kind;
 }
 

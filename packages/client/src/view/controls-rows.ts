@@ -9,6 +9,7 @@ import { GLYPH_SIZE_MAX, GLYPH_SIZE_MIN, GLYPH_SIZE_STEP, clampGlyphSize, type S
 import { padGlyphSpec, type GlyphSpec, type PadGlyphSpec } from "./input-glyph-model.js";
 import type { GlyphSource } from "./input-mode.js";
 import { shortcutCaps, shortcutOf, type KeyboardHand, type ShortcutId } from "./input-shortcuts.js";
+import { tableViewOffered } from "./table-view-model.js";
 import { layerSheet, type LayerRow, type PadLayer } from "./pad-layers.js";
 import { glyphArtFor, type GlyphArt } from "./pad-glyph-art.js";
 import { PAD_PICK_FACES } from "./pick-assign.js";
@@ -338,6 +339,7 @@ const layerNotes = (): Readonly<Record<string, string>> => ({
   changeForm: t("controls.layerNote.changeForm"),
   undo: t("controls.layerNote.undo"),
   endTurn: t("controls.layerNote.endTurn"),
+  tableView: t("tableView.detail"),
   ability1: t("controls.layerNote.ability1"),
   ability2: t("controls.layerNote.ability2"),
   ability3: t("controls.layerNote.ability3"),
@@ -481,6 +483,7 @@ export function keyboardGroupsOf(hand: KeyboardHand = "left"): readonly Keyboard
         },
         shortcutRow("discard", hand, t("controls.kb.discard")),
         shortcutRow("deckLeft", hand, t("controls.kb.deckLeft")),
+        ...(tableViewOffered() ? [shortcutRow("tableView", hand, t("tableView.detail"))] : []),
         seatRow("viewSeat", hand),
         seatRow("actSeat", hand),
       ],

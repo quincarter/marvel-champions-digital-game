@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hit } from "../tokens.js";
-import { boardLayout, TURN_ROW_HEIGHT, type Rect } from "./layout.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
+import { TURN_ROW_HEIGHT, type Rect } from "./layout.js";
 import { bandGrowsTall, villainDockRects } from "./villain-dock.js";
 import {
   villainBandLayout,
@@ -118,6 +119,48 @@ describe("villainRailLayout", () => {
 const BAND: Rect = { x: 8, y: 44, width: 1008, height: 256 };
 
 describe("villainBandLayout", () => {
+  it("takes a second row of controls only along the foot of a narrow screen", () => {
+    const steps = (y: number, height: number) => {
+      const { title, steps: chips } = villainBandLayout({
+        panel: { x: 0, y, width: 800, height },
+        revealing: false,
+        interruptOptions: 1,
+      });
+      return chips[0]!.y >= title.y + title.height;
+    };
+    // The low band over a small landscape table needs that height for the question.
+    expect(steps(44, 196)).toBe(false);
+    // An online Epic game's turn, prompt and pod rows push it down.
+    expect(steps(214, 108)).toBe(false);
+    expect(steps(563, 461)).toBe(true);
+  });
+
+  it.each([
+    ["nothing open", {}],
+    ["interrupt", { interruptOptions: 1 }],
+    ["revealing with interrupt", { revealing: true, interruptOptions: 1 }],
+    ["two options", { interruptOptions: 2 }],
+  ] as const)("fits the foot of an upright tablet, its step names readable (%s)", (_name, input) => {
+    const panel: Rect = { x: 0, y: 717, width: 768, height: 307 };
+    const layout = villainBandLayout({ panel, revealing: false, interruptOptions: 0, ...input });
+    for (const step of layout.steps) expect(step.width).toBeGreaterThanOrEqual(90);
+    const parts = [
+      layout.title,
+      layout.logButton,
+      layout.skip,
+      layout.hide,
+      ...layout.steps,
+      layout.toggle,
+      layout.body,
+      ...(layout.interrupt ? [layout.interrupt.frame] : []),
+      ...(layout.encounterStrip ? [layout.encounterStrip] : []),
+    ];
+    for (const [index, part] of parts.entries()) {
+      expect(inside(part, panel)).toBe(true);
+      for (const other of parts.slice(index + 1)) expect(overlaps(part, other)).toBe(false);
+    }
+  });
+
   it.each([
     ["nothing open", {}],
     ["interrupt", { interruptOptions: 1 }],

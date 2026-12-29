@@ -35,6 +35,16 @@ export interface PreventionPreview {
   readonly prevented: number;
   /** The hit points it lands on, now, if the window resolves, and with the interrupt; null where the engine can't say. */
   readonly hp: HpPreview | null;
+  /** What the engine has the target take if the window resolves, and with the interrupt; null where it can't say. */
+  readonly taken: TakenPreview | null;
+}
+
+export interface TakenPreview {
+  readonly ifResolves: number;
+  readonly withInterrupt: number;
+  /** The character the damage is dealt to, and whether it is the identity of the player deciding. */
+  readonly targetName: string;
+  readonly ownHero: boolean;
 }
 
 export interface HpPreview {
@@ -246,7 +256,22 @@ function computePreview(
   if (amount === null) return null;
   const prevented = amount === "all" ? incoming : Math.min(incoming, Math.max(0, amount));
   if (prevented <= 0) return null;
-  return { incoming, prevented, hp: hpPreviewOf(state, deps, window, incoming - prevented) };
+  const taken = takenPreviewOf(state, deps, window, incoming - prevented);
+  return { incoming, prevented, hp: hpPreviewOf(state, deps, window, taken), taken };
+}
+
+function takenPreviewOf(state: GameState, deps: EngineDeps, window: DamageWindow, left: number): TakenPreview | null {
+  const ifResolves = takenIf(state, deps, window, window.event.amount);
+  const withInterrupt = takenIf(state, deps, window, left);
+  if (ifResolves === null || withInterrupt === null) return null;
+  const target = window.event.targetInstanceId;
+  const seat = state.players.find((player) => player.identity.instanceId === target);
+  return {
+    ifResolves,
+    withInterrupt,
+    targetName: seat ? shortSeatName(state, seat.playerId, null) : cardName(state, target),
+    ownHero: seat?.playerId === window.choice.playerId,
+  };
 }
 
 /**
@@ -304,19 +329,19 @@ export function preventionAmountOf(
   return amount;
 }
 
-function hpPreviewOf(state: GameState, deps: EngineDeps, window: DamageWindow, left: number): HpPreview | null {
-  const target = window.event.targetInstanceId;
-  const now = remainingHitPoints(state, target, deps);
-  if (now === undefined) return null;
-  const without = takenIf(state, deps, window, window.event.amount);
-  const withIt = takenIf(state, deps, window, left);
-  if (without === null || withIt === null) return null;
-  const seat = state.players.find((player) => player.identity.instanceId === target);
+function hpPreviewOf(
+  state: GameState,
+  deps: EngineDeps,
+  window: DamageWindow,
+  taken: TakenPreview | null,
+): HpPreview | null {
+  const now = remainingHitPoints(state, window.event.targetInstanceId, deps);
+  if (now === undefined || !taken) return null;
   return {
-    targetName: seat ? shortSeatName(state, seat.playerId, null) : cardName(state, target),
+    targetName: taken.targetName,
     now,
-    ifResolves: Math.max(0, now - without),
-    withInterrupt: Math.max(0, now - withIt),
+    ifResolves: Math.max(0, now - taken.ifResolves),
+    withInterrupt: Math.max(0, now - taken.withInterrupt),
   };
 }
 

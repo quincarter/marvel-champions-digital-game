@@ -6,7 +6,7 @@
 
 import { activeAbilityRefs, activeVillain, ENEMY_TEAM_CHOICE_RULE } from "@mc/engine";
 import { beforeAll, describe, expect, test } from "vitest";
-import type { ChoiceOption, ChoicePrompt, GameState, InstanceId, PendingChoice, PlayerId } from "@mc/engine";
+import type { GameEvent, ChoiceOption, ChoicePrompt, GameState, InstanceId, PendingChoice, PlayerId } from "@mc/engine";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { cardName } from "./names.js";
 import { POOL_DEPS } from "../content/pool.js";
@@ -14,6 +14,7 @@ import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
 import { flipGateAt, revealOf } from "./villain-phase-reveal.js";
 import {
+  effectAttackOf,
   activationBoostLineOf,
   advanceReveal,
   appendWalkthrough,
@@ -22,6 +23,8 @@ import {
   defenderLineOf,
   emptyWalkthrough,
   enemyTeamNoticeOf,
+  footSkipAnswers,
+  footSkipSince,
   INLINE_ARM_MS,
   inlineInterruptFor,
   offeredInterruptsOf,
@@ -399,6 +402,12 @@ describe("a defended attack", () => {
   });
 });
 
+/** The first player's rules are only worth naming with someone else at the table. */
+const withSecondSeat = (state: GameState): GameState => ({
+  ...state,
+  players: [...state.players, { ...state.players[0]!, playerId: "p2" as PlayerId }],
+});
+
 describe("pauseFor", () => {
   let played: Played;
 
@@ -460,7 +469,7 @@ describe("pauseFor", () => {
   });
 
   test("names the rule that made this player the decider", () => {
-    expect(pauseFor(choice("firstPlayerTargets"), played.state, played.viewer).label).toContain(
+    expect(pauseFor(choice("firstPlayerTargets"), withSecondSeat(played.state), played.viewer).label).toContain(
       "as first player, you pick the target",
     );
     expect(pauseFor(choice("firstPlayerOrders"), played.state, played.viewer).label).toContain("order these effects");
@@ -471,7 +480,8 @@ describe("pauseFor", () => {
 
   test("addresses another seat by name rather than in the second person", () => {
     const other = "player-does-not-exist" as PlayerId;
-    const pause = pauseFor({ ...choice("firstPlayerTargets"), playerId: other }, played.state, played.viewer);
+    const table = withSecondSeat(played.state);
+    const pause = pauseFor({ ...choice("firstPlayerTargets"), playerId: other }, table, played.viewer);
 
     expect(pause.label).not.toContain("you");
     expect(pause.playerId).toBe(other);
@@ -643,7 +653,7 @@ describe("decisionLabel", () => {
   });
 
   test("still names the rule that made this player the decider", () => {
-    expect(decisionLabel(choice("firstPlayerTargets"), played.state, played.viewer)).toBe(
+    expect(decisionLabel(choice("firstPlayerTargets"), withSecondSeat(played.state), played.viewer)).toBe(
       "As first player, you pick the target",
     );
     expect(decisionLabel(choice("firstPlayerOrders"), played.state, played.viewer)).toBe(
@@ -1193,5 +1203,69 @@ describe("a (defense) card whose play is abandoned for an unpaid cost (#1235)", 
     expect(after(card)).toMatchObject({ kind: "attack", defender: null });
     // Another card's abandoned play leaves the defense standing.
     expect(after(other)).toMatchObject({ defender: { instanceId: other, labeled: true } });
+  });
+});
+
+describe("Skip where the named button stood", () => {
+  test("takes no press for half a second after the last button or question goes", () => {
+    let since = footSkipSince(null, true, 1000);
+    expect(footSkipAnswers(since, 9000)).toBe(false);
+    since = footSkipSince(since, false, 5000);
+    expect(footSkipAnswers(since, 5000 + INLINE_ARM_MS - 1)).toBe(false);
+    since = footSkipSince(since, false, 5400);
+    expect(footSkipAnswers(since, 5000 + INLINE_ARM_MS)).toBe(true);
+  });
+
+  test("starts over after each question", () => {
+    const since = footSkipSince(footSkipSince(1000, true, 4000), false, 4100);
+    expect(footSkipAnswers(since, 4200)).toBe(false);
+  });
+});
+
+describe("an attack a card started", () => {
+  const stateWith = (frame: object) => ({ stack: [{ kind: "enemyAttack", ...frame }] }) as unknown as GameState;
+  const flip = { type: "boostCardFlipped", enemyInstanceId: "rhino" } as unknown as GameEvent;
+  const rhino = "rhino" as InstanceId;
+
+  test("is on the player attacked, not on the player whose hero defends it", () => {
+    const state = stateWith({
+      enemyInstanceId: "rhino",
+      attackedPlayerId: "p1",
+      targetPlayerId: "p2",
+      basicDefense: true,
+      defenderInstanceId: "hero2",
+    });
+    const started = effectAttackOf([flip], 0, state, rhino, "p1" as PlayerId);
+    expect(started).toMatchObject({ attackedPlayerId: "p1", defender: { instanceId: "hero2" } });
+  });
+
+  test("is nobody's where an enemy attacks another enemy", () => {
+    const state = stateWith({
+      enemyInstanceId: "rhino",
+      attackedPlayerId: "p1",
+      targetPlayerId: "p1",
+      versusEnemy: true,
+    });
+    expect(effectAttackOf([flip], 0, state, rhino, "p1" as PlayerId)).toBe("enemyOnEnemy");
+  });
+
+  test("is read from its own events, not from an earlier attack of the same enemy", () => {
+    const event = (fields: object) => fields as unknown as GameEvent;
+    const state = {
+      stack: [],
+      players: [
+        { playerId: "p1", identity: { instanceId: "hero1" } },
+        { playerId: "p2", identity: { instanceId: "hero2" } },
+      ],
+    } as unknown as GameState;
+    const onAnother = event({
+      type: "triggerEvent",
+      event: { kind: "enemyAttacksEnemy", attackerInstanceId: "rhino" },
+    });
+    const resolved = (targetInstanceId: string) =>
+      event({ type: "attackResolved", enemyInstanceId: "rhino", targetInstanceId });
+    const defended = event({ type: "defenderDeclared", attackInstanceId: "rhino" });
+    const batch = [onAnother, defended, resolved("minion"), flip, resolved("hero2")];
+    expect(effectAttackOf(batch, 3, state, rhino, "p1" as PlayerId)).toMatchObject({ attackedPlayerId: "p2" });
   });
 });

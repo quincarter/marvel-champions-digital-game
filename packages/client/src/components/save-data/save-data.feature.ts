@@ -8,12 +8,12 @@ export const SAVE_DATA_FEATURE = defineFeature<SaveDataEventDetail>(SAVE_DATA_EV
   action: {
     id: oneOfAt<SaveDataEventDetail, "action", "id">()([
       "export",
-      "import",
-      "send",
-      "receive",
-      "sync",
       "global",
+      "import",
       "privacy",
+      "receive",
+      "send",
+      "sync",
     ]),
   },
   menu: {},

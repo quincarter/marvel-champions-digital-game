@@ -8,6 +8,7 @@ import {
   choiceFocusOrder,
   initialChoiceSelection,
   sameChoiceTarget,
+  firstPickTarget,
 } from "./choice-focus.js";
 import { stepFocus } from "./focus.js";
 
@@ -99,4 +100,10 @@ describe("choice sheet focus", () => {
     expect(stepFocus(route, 0, -1)).toBe(route.length - 1);
     expect(stepFocus(route, -1, 1)).toBe(0);
   });
+});
+
+test("a pad's first A lands on a card not picked yet", () => {
+  const route = choiceFocusOrder(["a", "b"], false);
+  expect(firstPickTarget(route, ["a"])).toEqual({ kind: "option", optionId: "b" });
+  expect(firstPickTarget(route, ["a", "b"])).toEqual({ kind: "option", optionId: "a" });
 });

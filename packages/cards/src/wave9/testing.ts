@@ -1,4 +1,4 @@
-import { AOS_CARDS, CORE_CARDS, encounterSetId } from "@mc/content";
+import { AOS_CARDS, CAP_CARDS, CORE_CARDS, cardId, encounterSetId } from "@mc/content";
 import {
   activeEncounterDeckId,
   cardsInPlay,
@@ -223,6 +223,34 @@ export function stunWith(deps: EngineDeps, state: GameState, target: InstanceId,
     return take ? [take.optionId] : firstLegal(s);
   };
   return driveEventsPicking(deps, given.state, pick, play(player, id, pay));
+}
+
+/**
+ * The first player plays Heroic Strike (03004: "Deal 6 damage to an enemy. If you paid for this card using a [physical]
+ * resource, stun that enemy") on `target`, paid with a Strength: an attack with an effect besides its damage, so it may
+ * target an enemy that cannot take damage (FFG ruling April 30, 2026 - Ruling 1). Both cards are written over cards of
+ * the player's own (from the hand, then the deck), so any deck can play it; the identity must be in hero form.
+ */
+export function heroicStrike(deps: EngineDeps, state: GameState, target: InstanceId, player: PlayerId = P1) {
+  const seat = state.players.find((p) => p.playerId === player)!;
+  const three = [...seat.hand, ...seat.deck].slice(0, 3);
+  const [strike, strength, other] = three as [InstanceId, InstanceId, InstanceId];
+  const cards = [CAP_CARDS.find((c) => c.id === "03004")!, CORE_CARDS.find((c) => c.id === "01090")!] as const;
+  const given: GameState = {
+    ...state,
+    cardPool: { ...state.cardPool, ...Object.fromEntries(cards.map((c) => [c.id, c])) },
+    players: state.players.map((p) =>
+      p.playerId === player
+        ? { ...p, hand: [...new Set([...p.hand, ...three])], deck: p.deck.filter((id) => !three.includes(id)) }
+        : p,
+    ),
+    instances: {
+      ...state.instances,
+      [strike]: { ...state.instances[strike]!, cardId: cardId("03004") },
+      [strength]: { ...state.instances[strength]!, cardId: cardId("01090") },
+    },
+  };
+  return driveEventsPicking(deps, given, picking(target), play(player, strike, [strength, other]));
 }
 
 /** The first `code` in the encounter deck or discard pile moved into the shared victory display, faceup (by surgery, no defeat). */

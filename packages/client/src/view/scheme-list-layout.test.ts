@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { boardLayout, formFactorFor, PHONE_TABS, type FormFactor, type Rect, type ZoneName } from "./layout.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
+import { formFactorFor, PHONE_TABS, type FormFactor, type Rect, type ZoneName } from "./layout.js";
 import {
   focusSliceOf,
   OFFSCREEN_FOCUS_STRIP,

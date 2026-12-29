@@ -16,12 +16,16 @@ import {
   type InstanceId,
   type PlayerId,
   type ZoneId,
+  getInstance,
+  locateCard,
 } from "@mc/engine";
 import { artFor, CARD_BACKS, defaultFaceFor, type ArtSource } from "../../art/art-source.js";
 import { cardArt, drawArt } from "../../art/card-art.js";
 import { t } from "../../i18n/translate.js";
 import { appSession } from "../../session.js";
 import { accent, motion, signal, surface, typeRole } from "../../tokens.js";
+import { OpeningTurn, type OpeningWords } from "./opening-turn.js";
+import { markRenderDirty } from "../../ui/idle-render.js";
 import { cssOf, textStyle } from "../../ui/theme.js";
 import { onTap } from "../../ui/tap.js";
 import { SCENES } from "../keys.js";
@@ -35,6 +39,12 @@ const BANNER_MS = 3600;
 
 /** A band crossing the table: the phase/round band, or a hero's level-up band. */
 type WipeStyle = "phase" | "levelUp";
+
+/** A table of loose cards, for the first turn's stamp: its action buttons and what the stamp says. */
+export interface OpeningTable {
+  readonly buttons: readonly Phaser.GameObjects.GameObject[];
+  readonly words: OpeningWords;
+}
 
 /** One band on its way across the table (`#playWipe`). */
 interface WipeEntry {
@@ -88,6 +98,7 @@ import { faceOf } from "../../view/board-model.js";
 import { dealtPileParts } from "../../view/dealt-pile.js";
 import { exhaustMotionsFrom, type ExhaustDirection } from "../../view/exhaust-motion.js";
 import { defeatFlashesFrom, hpTicksFrom, type HpTick } from "../../view/hp-motion.js";
+import { STRUCK_SHAKE_MS } from "./loose/struck.js";
 import { formFactorFor, type BoardLayout, type Rect } from "../../view/layout.js";
 import {
   MILL_REVEAL_HOLD_MS,
@@ -100,7 +111,7 @@ import {
   type OpenMill,
 } from "../../view/mill-reveal.js";
 import { clampedProgress, lerp } from "../../view/motion-math.js";
-import { peekTopClear } from "../../view/peek-banner.js";
+import { warningsRoom } from "../../view/warnings-room.js";
 import {
   PHASE_POP_MS,
   PHASE_WIPE_HOLD_MS,
@@ -112,10 +123,21 @@ import {
 } from "../../view/phase-wipe.js";
 import { statusGhostsFrom, statusStampsFrom, type StatusName } from "../../view/status-motion.js";
 import { threatTicksFrom, type ThreatTick } from "../../view/threat-motion.js";
-import { DRAW_SPREAD_MAX_MS, handArrivalsFrom, travelsFrom, type Travel } from "../../view/travel.js";
+import { DEFEATED_BEAT_MS } from "../../view/loose-motion.js";
+import {
+  cardSized,
+  DRAW_SPREAD_MAX_MS,
+  handArrivalsFrom,
+  looseTravels,
+  releaseMoves,
+  travelsFrom,
+  type LooseLook,
+  type Travel,
+} from "../../view/travel.js";
 import { pileKey, type BoardFrame } from "./context.js";
 import { LossCalloutStrip } from "./loss-callout.js";
 import { TableChangeMotion } from "./table-change-motion.js";
+import { LooseMotion, type LooseLanding } from "./loose/motion.js";
 import { sameIdentity } from "../../view/table-changes.js";
 import { fillCardShape, strokeCardShape } from "../../ui/card-frame.js";
 
@@ -141,6 +163,8 @@ export interface ExhaustMotionState {
   readonly progress: number;
   readonly remainingMs: number;
 }
+
+const REFUSED_SHAKE_MS = 260;
 
 /** An HP counting tween in progress. */
 export interface HpTickState {
@@ -189,6 +213,11 @@ export class BoardMotion {
    * cleared by `startTravels`.
    */
   #pendingMoves: readonly GameEvent[] = [];
+  /** The last command's events nothing else shows (`land`), and the villain phase's moves waiting for their beat. */
+  #untold: ReadonlySet<GameEvent> = new Set();
+  #waiting: readonly Extract<GameEvent, { type: "cardMoved" }>[] = [];
+  /** A command landed with the replay open and the rail has not spoken since: the table counts as behind. */
+  #awaitingRail = false;
   /**
    * Hand cards whose ghost has not landed yet, by when it does: their slot stays empty until then (`isArriving`), so a
    * drawn card is seen to come from the deck rather than to be there already. Set when the command lands, before the
@@ -201,6 +230,8 @@ export class BoardMotion {
   #wakeNow = false;
   /** Travels still in flight, with when each started — the same trick as beats, so a redraw mid-flight re-derives the ghost's position instead of losing it. */
   #travels: { readonly travel: Travel; readonly startedAt: number }[] = [];
+  /** The tallest a flying card of a loose table is: a hand card. */
+  #cardHeight = 0;
 
   /**
    * Full-table announcements ("SPIDER-MAN IS DOWN"), oldest first. Unlike a
@@ -222,10 +253,14 @@ export class BoardMotion {
   /** The strip's own card hover (desktop), over the pictures drawn in it; made with the first strip, gone with the last. */
   #millHover: HoverPreview | null = null;
   #millHits: HoverCardHit[] = [];
+  /** Where the discard strip last stood. */
+  #millPanel: Rect | null = null;
   /** Cards going toward a loss (issue #1343, `./loss-callout.ts`): drawn in the mill strip's place, after any mill. */
   readonly #loss: LossCalloutStrip;
   /** An attached card changing host, and a player card removed from the game (#1655, `./table-change-motion.ts`). */
   readonly #tables: TableChangeMotion;
+  /** A command's motion on a table of loose cards (`./loose/motion.ts`); idle on every other table. */
+  readonly loose: LooseMotion;
 
   /** The phase/round band, and the round-chip pop / toggle fade it also drives (`drawPhaseWipe`, `roundChipScale`, `toggleFadeAlpha`). */
   #phaseTransition: (WipeEntry & { readonly transition: PhaseTransition }) | null = null;
@@ -256,10 +291,90 @@ export class BoardMotion {
   /** A threat meter counting tween in progress, by scheme. */
   #threatTicks = new Map<InstanceId, { readonly tick: ThreatTick; readonly startedAt: number }>();
 
+  /** When what waits for a card's hit is set to start. */
+  #due: number | null = null;
+
   constructor(scene: Phaser.Scene) {
     this.#scene = scene;
     this.#loss = new LossCalloutStrip(scene);
     this.#tables = new TableChangeMotion(scene);
+    this.loose = new LooseMotion(scene, () => this.#settle());
+    this.loose.skipped = () => this.#dropHits();
+    this.loose.release = () => this.#startWaiting();
+    this.loose.unplayed = () => this.#dropStarted();
+  }
+
+  /**
+   * What the last command set to show at its card's hit starts now: the card's clock runs behind the scene's when
+   * frames are long.
+   */
+  #startWaiting(): void {
+    const from = this.#due;
+    if (from === null) return;
+    const now = this.#scene.time.now;
+    this.#due = now;
+    this.#restamp(from, now);
+  }
+
+  /** Cut short with the new table already built and these started but never shown: they are not to play. */
+  #dropStarted(): void {
+    const from = this.#due;
+    if (from === null) return;
+    this.#restamp(from, Number.POSITIVE_INFINITY);
+    this.#travels = this.#travels.filter((entry) => entry.startedAt < from);
+  }
+
+  #restamp(from: number, to: number): void {
+    const move = <T extends { readonly startedAt: number }>(entry: T): T =>
+      entry.startedAt === from ? { ...entry, startedAt: to } : entry;
+    this.#beats = this.#beats.map(move);
+    for (const map of [this.#hpTicks, this.#threatTicks, this.#exhaustMotions, this.#statusClearFlashes])
+      for (const [id, entry] of map as Map<InstanceId, { readonly startedAt: number }>)
+        map.set(id, move(entry) as never);
+    for (const [id, startedAt] of this.#defeatFlashes) if (startedAt === from) this.#defeatFlashes.set(id, to);
+    for (const [id, list] of this.#statusGhosts) this.#statusGhosts.set(id, list.map(move));
+    for (const byStatus of this.#statusStamps.values())
+      for (const [status, startedAt] of byStatus) if (startedAt === from) byStatus.set(status, to);
+  }
+
+  /**
+   * A step of the villain phase's replay drew cards turned since the one before (a character exhausting to defend):
+   * they turn as they do outside the phase, `delay` ms on. Its events are not landed, so only the two tables say it.
+   */
+  turnStep(before: GameState, after: GameState, delay: number): void {
+    const startedAt = this.#scene.time.now + delay;
+    for (const instance of Object.values(after.instances)) {
+      const was = before.instances[instance.instanceId];
+      if (!was || was.exhausted === instance.exhausted) continue;
+      const direction = instance.exhausted ? "exhausting" : "readying";
+      this.#exhaustMotions.set(instance.instanceId, { direction, startedAt });
+    }
+  }
+
+  /** A motion on loose cards was pressed through: a redraw must not start a card's shake and flash again. */
+  #dropHits(): void {
+    for (const [id, { tick }] of this.#hpTicks) if (tick.kind === "damage") this.#hpTicks.delete(id);
+  }
+
+  /** Motion cut short: what was waiting for its hit is not played, the table already shows where it ends. */
+  #settle(): void {
+    const now = this.#scene.time.now;
+    const due = (startedAt: number): boolean => startedAt <= now;
+    this.#beats = this.#beats.filter((entry) => due(entry.startedAt));
+    for (const map of [this.#hpTicks, this.#threatTicks, this.#exhaustMotions, this.#statusClearFlashes])
+      for (const [id, entry] of map) if (!due(entry.startedAt)) map.delete(id);
+    for (const [id, startedAt] of this.#defeatFlashes) if (!due(startedAt)) this.#defeatFlashes.delete(id);
+    for (const [id, list] of this.#statusGhosts)
+      this.#statusGhosts.set(
+        id,
+        list.filter((entry) => due(entry.startedAt)),
+      );
+    for (const byStatus of this.#statusStamps.values())
+      for (const [status, startedAt] of byStatus) if (!due(startedAt)) byStatus.delete(status);
+    // Moves and draws still waiting for the hit never fly: a drawn card with no ghost in the air takes its slot.
+    this.#pendingMoves = [];
+    for (const id of this.#arriving.keys())
+      if (!this.#travels.some(({ travel }) => travel.instanceId === id)) this.#arriving.delete(id);
   }
 
   /** The hand-overs and removed-card reveals, for the Board to draw and for its debug hooks. */
@@ -325,6 +440,7 @@ export class BoardMotion {
 
   #wipeRunning(entry: WipeEntry | null): boolean {
     if (!entry) return false;
+    if (this.#opening && entry === this.#phaseTransition) return true;
     if (entry.deferred) return true; // Waiting for the table to be uncovered, still to play.
     const elapsed = this.#scene.time.now - entry.startedAt;
     if (elapsed < 0) return true; // Queued to start (the opening band's own delay, `wipeTimingFor`).
@@ -343,6 +459,12 @@ export class BoardMotion {
     };
   }
 
+  /** Debug-only (`__mcBoardDebug.openingTurn`, e2e): the first turn's stamp is up. */
+  debugOpeningTurn(): boolean {
+    // Also while it is still to be drawn, or held until the table is in sight.
+    return this.#opening !== null || this.#phaseTransition?.transition.opening === true;
+  }
+
   /** Debug-only (`__mcBoardDebug.phaseBandLog`, e2e): every band queued so far, whether it was held behind an overlay
    * and whether it has since been on screen. A durable record, so a test need not catch the band mid-flight. */
   debugPhaseBandLog(): readonly PhaseBandLogEntry[] {
@@ -352,6 +474,8 @@ export class BoardMotion {
   reset(): void {
     this.#beats = [];
     this.#pendingMoves = [];
+    this.#waiting = [];
+    this.#awaitingRail = false;
     this.#travels = [];
     this.#arriving.clear();
     this.#banners = [];
@@ -366,8 +490,11 @@ export class BoardMotion {
     this.#millHover = null;
     this.#loss.reset();
     this.#tables.reset();
+    this.loose.reset();
     this.#phaseTransition = null;
     this.#landed = false;
+    this.#opening?.remove();
+    this.#opening = null;
     this.#wipeStart?.remove();
     this.#wipeStart = null;
     this.#levelUp = null;
@@ -382,6 +509,17 @@ export class BoardMotion {
     this.#threatTicks.clear();
   }
 
+  /** Drops the cards in motion, and nothing that is announced or counted: they are already where they went. */
+  seat(): void {
+    this.#beats = [];
+    this.#pendingMoves = [];
+    this.#waiting = [];
+    this.#awaitingRail = false;
+    this.#travels = [];
+    this.#arriving.clear();
+    this.loose.reset();
+  }
+
   /** An announcement on screen (`"up"`), or one still to come. */
   banner(): "up" | "waiting" | null {
     const now = this.#scene.time.now;
@@ -393,13 +531,25 @@ export class BoardMotion {
     this.#banners.push({ title, detail, shownAt: null });
   }
 
+  /** The loss countdown or discarded cards under the title bar, where they stand; null with neither up. */
+  warningRect(): Rect | null {
+    return this.#millHits.length > 0 ? this.#millPanel : (this.#loss.panel ?? null);
+  }
+
   /**
    * Draws the oldest announcement across the table, or — while something is
    * covering the table (`visible` false) — checks back shortly so it appears
    * the moment the table is uncovered. A tap anywhere dismisses it early. `held`
    * keeps only the announcement back, for a card still changing holder.
    */
-  drawBanners(area: Rect, visible: boolean, redraw: () => void, stripTaken = false, held = false): void {
+  drawBanners(
+    area: Rect,
+    visible: boolean,
+    redraw: () => void,
+    stripTaken = false,
+    held = false,
+    warnings?: Rect,
+  ): void {
     const scene = this.#scene;
     const now = scene.time.now;
     // One strip under the title bar at a time: a loss callout waits for the mill reveal before it.
@@ -407,8 +557,12 @@ export class BoardMotion {
     if (stripTaken) {
       this.#yieldMills();
       this.#loss.yieldSlot();
-    } else if (this.#drawMills(area, visible, redraw)) this.#loss.yieldSlot();
-    else this.#loss.draw(area, visible, redraw);
+    } else {
+      const { width, height } = scene.scale.gameSize;
+      const room = warningsRoom(warnings, area, { x: 0, y: 0, width, height });
+      if (this.#drawMills(room.area, visible, redraw, room.topClear)) this.#loss.yieldSlot();
+      else this.#loss.draw(room.area, visible, redraw, room.topClear);
+    }
     this.#banners = this.#banners.filter((banner) => banner.shownAt === null || now - banner.shownAt < BANNER_MS);
     const banner = this.#banners[0];
     if (!banner) return;
@@ -492,7 +646,7 @@ export class BoardMotion {
    * The oldest mill reveal as a strip under the title bar (and a phone's tab rail): the cards discarded from the deck, and
    * the ones that went to hand. Held while a sheet covers the table, closed by a tap or after `MILL_REVEAL_HOLD_MS`.
    */
-  #drawMills(area: Rect, visible: boolean, redraw: () => void): boolean {
+  #drawMills(area: Rect, visible: boolean, redraw: () => void, topClear: number): boolean {
     const scene = this.#scene;
     const now = scene.time.now;
     this.#mills = this.#mills.filter((mill) => mill.shownAt === null || now - mill.shownAt < MILL_REVEAL_HOLD_MS);
@@ -522,19 +676,14 @@ export class BoardMotion {
     // A phone held sideways (about 860 x 360) is a phone too: small cards, so the strip leaves most of the table.
     const formFactor = formFactorFor(scene.scale.gameSize.width, scene.scale.gameSize.height);
     const phone = formFactor === "phone" || formFactor === "phoneLandscape";
-    const layout = millStripLayout(
-      area,
-      peekTopClear(formFactor),
-      reveal.discarded.length,
-      reveal.toHand.length,
-      phone,
-    );
+    const layout = millStripLayout(area, topClear, reveal.discarded.length, reveal.toHand.length, phone);
     const dismiss = (): void => {
       entry.shownAt = -Infinity;
       redraw();
     };
 
     const { panel } = layout;
+    this.#millPanel = panel;
     const g = scene.add.graphics().setDepth(1000);
     g.fillStyle(surface.ink.hex, 0.94).fillRect(panel.x, panel.y, panel.width, panel.height);
     g.lineStyle(2, accent.heroRed.hex, 1).strokeRect(panel.x, panel.y, panel.width, panel.height);
@@ -691,15 +840,30 @@ export class BoardMotion {
    * next draw. Also starts every other timed motion this batch of events
    * carries: the phase/round band, a status stamp or ghost, an exhaust turn,
    * an HP or threat count, a defeat flash.
+   *
+   * `untold` are the events nothing else shows: a villain phase told step by step on the table shows its own
+   * (`eventsBeforePhase`), so their numbers, counts, stamps and turns don't start here.
    */
-  land(events: readonly GameEvent[], game?: GameState): void {
-    const now = this.#scene.time.now;
+  land(
+    events: readonly GameEvent[],
+    game?: GameState,
+    loose: LooseLanding | null = null,
+    untold: readonly GameEvent[] = events,
+  ): void {
+    const landedAt = this.#scene.time.now;
+    const plan = game ? this.loose.land(events, game, loose) : null;
+    // What a card in motion changes is shown when it hits.
+    const now = landedAt + (plan?.releaseAt ?? 0);
+    this.#due = plan && plan.releaseAt > 0 ? now : null;
     if (game) this.#loss.land(events, game);
-    if (game) this.#tables.land(events, game);
-    this.#beats = beatsFrom(events).map((beat) => ({ beat, startedAt: now }));
+    if (game) this.#tables.land(events, game, plan?.flown);
+    this.#beats = beatsFrom(untold)
+      .filter((beat) => !plan?.burst.has(beat.anchor) && !plan?.flown.has(beat.anchor))
+      .map((beat) => ({ beat, startedAt: now }));
     // A card passing from one character to another has its own, longer flight (`observeTable`), not the chip's travel.
     this.#pendingMoves = events.filter(
       (event) =>
+        !(event.type === "cardMoved" && plan?.flown.has(event.instanceId)) &&
         !(
           event.type === "cardMoved" &&
           event.from.kind === "attachment" &&
@@ -709,6 +873,7 @@ export class BoardMotion {
         ),
     );
     this.#holdDrawnCards(events, now);
+    this.#untold = new Set(untold);
     this.queueMills(events);
 
     const transition = phaseTransitionFrom(events);
@@ -719,7 +884,7 @@ export class BoardMotion {
       this.#phaseTransition = {
         transition,
         caption: transition.caption,
-        startedAt: now + timing.delayMs,
+        startedAt: landedAt + timing.delayMs,
         holdMs: timing.holdMs,
         deferred: false,
         log,
@@ -727,7 +892,7 @@ export class BoardMotion {
     }
     this.#landed = true;
 
-    for (const stamp of statusStampsFrom(events)) {
+    for (const stamp of statusStampsFrom(untold)) {
       const byStatus = this.#statusStamps.get(stamp.instanceId) ?? new Map<StatusName, number>();
       byStatus.set(stamp.status, now);
       this.#statusStamps.set(stamp.instanceId, byStatus);
@@ -739,7 +904,7 @@ export class BoardMotion {
           ghosts.filter((ghost) => ghost.status !== stamp.status),
         );
     }
-    for (const ghost of statusGhostsFrom(events)) {
+    for (const ghost of statusGhostsFrom(untold)) {
       const list = this.#statusGhosts.get(ghost.instanceId) ?? [];
       this.#statusGhosts.set(ghost.instanceId, [
         ...list.filter((entry) => entry.status !== ghost.status),
@@ -748,11 +913,75 @@ export class BoardMotion {
       this.#statusClearFlashes.set(ghost.instanceId, { status: ghost.status, startedAt: now });
     }
 
-    for (const exhaust of exhaustMotionsFrom(events))
-      this.#exhaustMotions.set(exhaust.instanceId, { direction: exhaust.direction, startedAt: now });
-    for (const tick of hpTicksFrom(events)) this.#hpTicks.set(tick.instanceId, { tick, startedAt: now });
-    for (const id of defeatFlashesFrom(events)) this.#defeatFlashes.set(id, now);
-    for (const tick of threatTicksFrom(events)) this.#threatTicks.set(tick.schemeInstanceId, { tick, startedAt: now });
+    for (const exhaust of exhaustMotionsFrom(untold))
+      // One that attacks is shown exhausted once it is home: a turn played while it is away would be over unseen.
+      if (!this.loose.tiltsHome(exhaust.instanceId))
+        this.#exhaustMotions.set(exhaust.instanceId, { direction: exhaust.direction, startedAt: now });
+    for (const tick of hpTicksFrom(untold)) this.#hpTicks.set(tick.instanceId, { tick, startedAt: now });
+    for (const id of defeatFlashesFrom(untold)) this.#defeatFlashes.set(id, now);
+    for (const tick of threatTicksFrom(untold)) this.#threatTicks.set(tick.schemeInstanceId, { tick, startedAt: now });
+  }
+
+  /** The villain phase's motion flies these cards itself. */
+  dropTravels(ids: ReadonlySet<InstanceId>): void {
+    this.#pendingMoves = this.#pendingMoves.filter((event) => event.type !== "cardMoved" || !ids.has(event.instanceId));
+    this.#travels = this.#travels.filter((entry) => !ids.has(entry.travel.instanceId));
+    this.#waiting = this.#waiting.filter((move) => !ids.has(move.instanceId));
+  }
+
+  /** Whether a villain phase's move still waits for its beat. */
+  get hasWaitingMoves(): boolean {
+    return this.#waiting.length > 0;
+  }
+
+  /** The phase was closed: what still waited is already where it lies. */
+  forgetWaitingMoves(): void {
+    this.#waiting = [];
+  }
+
+  /**
+   * The Board hears a command before the rail does, and draws while the rail still says it has caught up (a paused
+   * phase): until the rail's next word (`heardRail`) nothing of that command is shown to have happened.
+   */
+  awaitRail(): void {
+    this.#awaitingRail = true;
+  }
+
+  heardRail(): void {
+    this.#awaitingRail = false;
+  }
+
+  /** Whether a waiting move has happened on the table `zoneNow` reads, so it is worth a draw. */
+  hasDueMoves(zoneNow: (id: InstanceId) => ZoneId | null): boolean {
+    return releaseMoves(this.#waiting, zoneNow).due.length > 0;
+  }
+
+  /**
+   * The moves to fly on this draw. While the table is `behind` the engine, what the phase tells waits until the table
+   * drawn shows it (`zoneNow`, null while the table to hold is not up yet); once it has caught up, what waited flies.
+   */
+  #movesDue(table: { readonly zoneNow: ((id: InstanceId) => ZoneId | null) | null } | null): readonly GameEvent[] {
+    const behind = this.#awaitingRail ? { zoneNow: null } : table;
+    const pending = this.#pendingMoves;
+    this.#pendingMoves = [];
+    if (!behind && this.#waiting.length === 0) return pending;
+    const now: GameEvent[] = [];
+    for (const event of pending) {
+      if (event.type !== "cardMoved" || !behind || this.#untold.has(event)) now.push(event);
+      else {
+        this.#waiting = [...this.#waiting, event];
+        // Its hand slot is not held for a flight that is still to come.
+        if (this.#arriving.delete(event.instanceId)) this.#wakeNow = true;
+      }
+    }
+    const live = appSession().store.state.game;
+    const zoneNow = behind ? behind.zoneNow : live ? (id: InstanceId) => locateCard(live, id) : null;
+    if (!zoneNow) return now;
+    const { due, waiting } = releaseMoves(this.#waiting, zoneNow);
+    this.#waiting = behind ? waiting : [];
+    const at = this.#scene.time.now;
+    for (const move of due) if (move.to.kind === "hand") this.#arriving.set(move.instanceId, at);
+    return [...now, ...due];
   }
 
   /** The status pip/tag at `instanceId` for `status`, if it was just given and is still within its stamp window. */
@@ -762,6 +991,7 @@ export class BoardMotion {
     const startedAt = byStatus?.get(status);
     if (startedAt === undefined) return null;
     const elapsed = this.#scene.time.now - startedAt;
+    if (elapsed < 0) return null;
     if (elapsed >= motion.statusStampMs) {
       byStatus!.delete(status);
       return null;
@@ -777,11 +1007,13 @@ export class BoardMotion {
     const now = this.#scene.time.now;
     const live = list.filter((ghost) => now - ghost.startedAt < motion.statusClearMs);
     if (live.length !== list.length) this.#statusGhosts.set(instanceId, live);
-    return live.map((ghost) => ({
-      status: ghost.status,
-      progress: clampedProgress(now - ghost.startedAt, motion.statusClearMs),
-      remainingMs: motion.statusClearMs - (now - ghost.startedAt),
-    }));
+    return live
+      .filter((ghost) => ghost.startedAt <= now)
+      .map((ghost) => ({
+        status: ghost.status,
+        progress: clampedProgress(now - ghost.startedAt, motion.statusClearMs),
+        remainingMs: motion.statusClearMs - (now - ghost.startedAt),
+      }));
   }
 
   /** The card's flash in the hue of a status card it just lost, if still running. */
@@ -790,6 +1022,7 @@ export class BoardMotion {
     const entry = this.#statusClearFlashes.get(instanceId);
     if (!entry) return null;
     const elapsed = this.#scene.time.now - entry.startedAt;
+    if (elapsed < 0) return null;
     if (elapsed >= motion.statusClearMs) {
       this.#statusClearFlashes.delete(instanceId);
       return null;
@@ -807,6 +1040,7 @@ export class BoardMotion {
     const entry = this.#exhaustMotions.get(instanceId);
     if (!entry) return null;
     const elapsed = this.#scene.time.now - entry.startedAt;
+    if (elapsed < 0) return null;
     if (elapsed >= motion.exhaustTurnMs) {
       this.#exhaustMotions.delete(instanceId);
       return null;
@@ -824,8 +1058,10 @@ export class BoardMotion {
     const entry = this.#hpTicks.get(instanceId);
     if (!entry) return null;
     const elapsed = this.#scene.time.now - entry.startedAt;
+    if (elapsed < 0) return null;
     if (elapsed >= motion.damageMs) {
-      this.#hpTicks.delete(instanceId);
+      // A hit on a table of loose cards shakes for longer than it counts, and may wait for its blow (`struckAt`).
+      if (elapsed >= STRUCK_SHAKE_MS + this.loose.struckDelay(instanceId)) this.#hpTicks.delete(instanceId);
       return null;
     }
     return {
@@ -835,6 +1071,35 @@ export class BoardMotion {
     };
   }
 
+  /** The character a refused drag shook last, and when. */
+  #refused: { readonly id: InstanceId; readonly at: number } | null = null;
+
+  /** A drag of this character came to nothing (it is exhausted): it shakes on the next draw. */
+  refuseDrag(id: InstanceId): void {
+    this.#refused = { id, at: this.#scene.time.now };
+  }
+
+  /** What is left of this card's shake, from damage or from a drag it refused; null when it stands still. */
+  nudgeMs(id: InstanceId): number | null {
+    if (appSession().settings.reducedMotion) return null;
+    const left = this.#refused?.id === id ? this.#refused.at + REFUSED_SHAKE_MS - this.#scene.time.now : 0;
+    if (left > 0) return left;
+    const tick = this.hpTick(id);
+    return tick?.tick.kind === "damage" ? tick.remainingMs : null;
+  }
+
+  /**
+   * How far this card is into the shake and flash of the damage it took (negative: its blow is still that far off);
+   * null when it has none to play. On a table of loose cards only (`loose/struck-card.ts`).
+   */
+  struckAt(id: InstanceId): number | null {
+    if (appSession().settings.reducedMotion) return null;
+    const entry = this.#hpTicks.get(id);
+    if (entry?.tick.kind !== "damage" || this.#scene.time.now < entry.startedAt) return null;
+    const at = this.#scene.time.now - entry.startedAt - this.loose.struckDelay(id);
+    return at < STRUCK_SHAKE_MS ? at : null;
+  }
+
   /** A Hero Red border flash for a character just defeated, if this panel is still the one being drawn. */
   defeatFlash(instanceId: InstanceId): DefeatFlashState | null {
     if (appSession().settings.reducedMotion) return null;
@@ -842,6 +1107,7 @@ export class BoardMotion {
     if (startedAt === undefined) return null;
     const duration = motion.damageMs * 1.5;
     const elapsed = this.#scene.time.now - startedAt;
+    if (elapsed < 0) return null;
     if (elapsed >= duration) {
       this.#defeatFlashes.delete(instanceId);
       return null;
@@ -855,6 +1121,7 @@ export class BoardMotion {
     const entry = this.#threatTicks.get(schemeInstanceId);
     if (!entry) return null;
     const elapsed = this.#scene.time.now - entry.startedAt;
+    if (elapsed < 0) return null;
     if (elapsed >= motion.threatMs) {
       this.#threatTicks.delete(schemeInstanceId);
       return null;
@@ -899,6 +1166,9 @@ export class BoardMotion {
     return { progress: clampedProgress(elapsed, PHASE_POP_MS), remainingMs: PHASE_POP_MS - elapsed };
   }
 
+  /** The first turn's stamp, while it plays on a table of loose cards. */
+  #opening: OpeningTurn | null = null;
+
   /**
    * The full-width band that wipes across the table when the phase or round
    * turns: a slide in, a hold, a slide out, all recomputed from the
@@ -912,9 +1182,55 @@ export class BoardMotion {
    * information, drop the movement" rule every other motion in this file
    * follows.
    */
-  drawPhaseWipe(area: Rect, isCovered: () => boolean): void {
-    this.#playWipe("phase", area, isCovered);
+  drawPhaseWipe(area: Rect, isCovered: () => boolean, table?: OpeningTable): void {
+    // The new tables stamp the first turn instead of wiping a band across it.
+    if (table && this.#phaseTransition?.transition.opening) this.#playOpening(area, isCovered, table);
+    else {
+      // Changed to a table without one partway: the stamp is over.
+      this.#opening?.remove();
+      this.#opening = null;
+      this.#playWipe("phase", area, isCovered);
+    }
     this.#playWipe("levelUp", area, isCovered);
+  }
+
+  #playOpening(area: Rect, isCovered: () => boolean, table: OpeningTable): void {
+    const entry = this.#phaseTransition!;
+    const scene = this.#scene;
+    this.#wipeStart?.remove();
+    this.#wipeStart = null;
+    this.#opening?.remove();
+    if (isCovered()) {
+      // Held until the table is in sight, as a band is, so none of it is spent unseen.
+      entry.deferred = true;
+      entry.log.wasDeferred = true;
+      this.#wipeStart = scene.time.delayedCall(250, () => {
+        this.#wipeStart = null;
+        if (this.#phaseTransition === entry) this.#playOpening(area, isCovered, table);
+      });
+      return;
+    }
+    entry.deferred = false;
+    entry.log.played = true;
+    this.#opening ??= new OpeningTurn(motion.screenFadeMs, appSession().settings.reducedMotion);
+    this.#opening.draw(scene, area, table.buttons, table.words, () => this.skipOpening());
+  }
+
+  /** One frame of the first turn's stamp. */
+  update(delta: number): void {
+    if (!this.#opening || this.#phaseTransition?.deferred) return;
+    this.#opening.advance(delta);
+    markRenderDirty();
+    if (this.#opening.done) this.skipOpening();
+  }
+
+  /** Puts the first turn's opening in place at once. True where the press that asked is spent on that. */
+  skipOpening(): boolean {
+    if (!this.#opening) return false;
+    const holds = this.#opening.skip();
+    this.#opening = null;
+    this.#phaseTransition = null;
+    return holds;
   }
 
   /**
@@ -1099,6 +1415,8 @@ export class BoardMotion {
 
   /** Whether this hand card is still in flight from the deck: the hand leaves its slot empty and the ghost fills it. */
   isArriving(instanceId: InstanceId): boolean {
+    // One on its way out, on a table of loose cards, keeps its place empty the same way.
+    if (this.loose.hidesInHand(instanceId)) return true;
     const landsAt = this.#arriving.get(instanceId);
     return landsAt !== undefined && landsAt > this.#scene.time.now && !appSession().settings.reducedMotion;
   }
@@ -1132,10 +1450,27 @@ export class BoardMotion {
    * pending — on every redraw the command didn't cause (resize, focus
    * movement, a tab switch).
    */
-  startTravels(previous: BoardFrame, current: BoardFrame, layout: BoardLayout): void {
-    if (this.#pendingMoves.length === 0) return;
-    const events = this.#pendingMoves;
-    this.#pendingMoves = [];
+  startTravels(
+    previous: BoardFrame,
+    current: BoardFrame,
+    layout: BoardLayout,
+    {
+      replaying = false,
+      spotlit = () => false,
+      behind = null,
+    }: {
+      replaying?: boolean;
+      spotlit?: (instanceId: InstanceId) => boolean;
+      behind?: { readonly zoneNow: ((id: InstanceId) => ZoneId | null) | null } | null;
+    } = {},
+  ): void {
+    // While the old table is still shown, what moved has nowhere new to land yet.
+    if ((this.#pendingMoves.length === 0 && this.#waiting.length === 0) || this.loose.holding) return;
+    // A card picked and discarded has a longer way of its own on a table of loose cards.
+    const events = this.#movesDue(behind).filter(
+      (event) => !(layout.looseCards && event.type === "cardMoved" && this.#tables.chosen.has(event.instanceId)),
+    );
+    if (events.length === 0) return;
 
     const perspectiveId = appSession().store.state.perspectiveId;
     if (perspectiveId === null) return;
@@ -1159,7 +1494,11 @@ export class BoardMotion {
     };
 
     const now = this.#scene.time.now;
-    const travels = travelsFrom(events, anchorBefore, anchorAfter, artOf);
+    const moves = travelsFrom(events, anchorBefore, anchorAfter, artOf);
+    const travels = layout.looseCards
+      ? looseTravels(events, moves, (id) => this.#lookOf(id), { seat: perspectiveId, replaying, spotlit })
+      : moves;
+    if (layout.looseCards) this.#cardHeight = layout.zones.hand?.height ?? 0;
     this.#travels.push(...travels.map((travel) => ({ travel, startedAt: now })));
     this.#lastWake = now;
     for (const travel of travels) {
@@ -1175,6 +1514,25 @@ export class BoardMotion {
     }
   }
 
+  /** What a moved card flies as on a table of loose cards, its pictures asked for now. */
+  #lookOf(instanceId: InstanceId): LooseLook {
+    const game = appSession().store.state.game;
+    const card = game ? cardOf(game, instanceId) : undefined;
+    const held = game ? getInstance(game, instanceId) : undefined;
+    const encounter = held?.ownerId === null || card?.type === "treachery" || card?.type === "minion";
+    const look: LooseLook = {
+      face: (game && artFor(card, faceOf(game, instanceId))) ?? null,
+      back: encounter ? CARD_BACKS.encounter : CARD_BACKS.player,
+      facedown: held?.facedownAs !== undefined,
+      encounter,
+      character: card?.type === "ally" || card?.type === "minion" || held?.facedownAs !== undefined,
+    };
+    const art = cardArt(this.#scene);
+    art.request(this.#scene, look.face);
+    art.request(this.#scene, look.back);
+    return look;
+  }
+
   /**
    * Floats each live beat off its anchor. A beat whose anchor is off screen —
    * a hidden phone tab, a card that has since left play — is simply not drawn;
@@ -1184,12 +1542,12 @@ export class BoardMotion {
     const scene = this.#scene;
     const now = scene.time.now;
     const reduced = appSession().settings.reducedMotion;
-    const lifetime = reduced ? motion.damageMs : motion.damageMs * 2.4;
+    const lifetime = reduced ? motion.damageMs : DEFEATED_BEAT_MS;
     this.#beats = this.#beats.filter((entry) => now - entry.startedAt < lifetime);
 
     this.#beats.forEach(({ beat, startedAt }, index) => {
       const rect = hitRects.get(beat.anchor);
-      if (!rect) return;
+      if (!rect || startedAt > now) return;
       const elapsed = now - startedAt;
       const remaining = lifetime - elapsed;
 
@@ -1221,10 +1579,32 @@ export class BoardMotion {
 
   /** A draw's rects as of this frame: the slot it is flying to and the deck it leaves, where either is drawn. */
   #retargeted(travel: Travel, live: BoardFrame, perspectiveId: PlayerId | null): Travel {
-    const to = live.hitRects.get(travel.instanceId) ?? travel.to;
+    // A tilted card's hit rect is the box around it: the ghost takes the card's own size.
+    const to = live.handTurns.get(travel.instanceId)?.rect ?? live.hitRects.get(travel.instanceId) ?? travel.to;
     const from =
       (perspectiveId !== null ? live.pileRects.get(pileKey("deck", perspectiveId)) : undefined) ?? travel.from;
     return { ...travel, from, to };
+  }
+
+  /** On a table of loose cards, a card on its way into play is seen once: in the air, then in its place. */
+  #keepPlaceEmpty(live: BoardFrame, instanceId: InstanceId, remainingMs: number): void {
+    const drawn = (live.inPlay.get(instanceId) ?? []) as readonly (Phaser.GameObjects.GameObject & {
+      visible?: boolean;
+      setVisible?: (visible: boolean) => unknown;
+    })[];
+    const hidden = drawn.filter((one) => one.visible === true);
+    if (hidden.length === 0) return;
+    for (const one of hidden) one.setVisible?.(false);
+    // A tween on the card's own parts, as its ghost's is: while the table is held as a picture both wait for the hit,
+    // and the row the card lies in is drawn live rather than pictured with a gap (`MotionPictures.cover`).
+    this.#scene.tweens.add({
+      targets: hidden,
+      arrived: { from: 0, to: 1 },
+      duration: remainingMs,
+      onComplete: () => {
+        for (const one of hidden) if (one.active) one.setVisible?.(true);
+      },
+    });
   }
 
   /**
@@ -1251,13 +1631,26 @@ export class BoardMotion {
     for (const { travel: planned, startedAt } of this.#travels) {
       // A draw is aimed at where its slot and its deck are *now*: the hand moves when the villain phase docks beside
       // the table, and a ghost flown to the slot's old place would land beside the card it carries.
-      const travel = planned.draw ? this.#retargeted(planned, live, perspectiveId) : planned;
+      let travel = planned.draw ? this.#retargeted(planned, live, perspectiveId) : planned;
+      // A card of a loose table flies card-sized, as itself or its back, and not at all until that has loaded.
+      let key: string | null = null;
+      if (travel.picture) {
+        const art = cardArt(scene);
+        const gone = art.isMissing(travel.picture.key);
+        key = art.request(scene, gone ? (travel.spare ?? travel.picture) : travel.picture);
+        if (!key) continue;
+        const size = (rect: Rect): Rect => cardSized(rect, this.#cardHeight || rect.height);
+        travel = { ...travel, from: size(travel.from), to: size(travel.to) };
+      }
+      // Into a fanned hand, the ghost turns as it flies, to land as the card will lie.
+      const tilt = travel.draw ? (live.handTurns.get(travel.instanceId)?.angle ?? 0) : 0;
       // A draw waits its turn in the line: its card is still on the deck, and its slot stays empty meanwhile.
       const elapsed = now - startedAt - travel.delayMs;
       if (elapsed < 0) continue;
       const duration = travelMs(travel);
       const remaining = duration - elapsed;
       if (remaining <= 0) continue;
+      if (!travel.facedown) this.#keepPlaceEmpty(live, travel.instanceId, remaining);
       const progress = elapsed / duration;
 
       const fromCenter = { x: travel.from.x + travel.from.width / 2, y: travel.from.y + travel.from.height / 2 };
@@ -1273,29 +1666,31 @@ export class BoardMotion {
       // A facedown deal is the encounter card back, whatever the card turned out to be.
       const backArt = travel.facedown ? CARD_BACKS.encounter : CARD_BACKS.player;
       const backKey = (travel.draw || travel.facedown) && this.#scene.textures.exists(backArt.key) ? backArt.key : null;
-      const image =
-        (backKey ?? travel.art?.key)
-          ? drawArt(
-              scene,
-              (backKey ?? travel.art?.key)!,
-              { x: -halfW, y: -halfH, width: travel.from.width, height: travel.from.height },
-              { fit: "cover" },
-            )
-          : null;
-      const ghost = scene.add.graphics();
-      if (!image)
+      if (!travel.picture) key = backKey ?? travel.art?.key ?? null;
+      const image = key
+        ? drawArt(
+            scene,
+            key,
+            { x: -halfW, y: -halfH, width: travel.from.width, height: travel.from.height },
+            { fit: "cover" },
+          )
+        : null;
+      if (travel.picture && !image) continue;
+      // Classic's flight is a ringed card, or a plain box; a loose card is only itself.
+      const ghost = travel.picture ? null : scene.add.graphics();
+      if (ghost && !image)
         ghost
           .fillStyle(surface.parchment.hex, travel.draw || travel.facedown ? 1 : 0.55)
           .fillRect(-halfW, -halfH, travel.from.width, travel.from.height);
-      ghost.lineStyle(3, accent.heroRed.hex, 0.85).strokeRect(-halfW, -halfH, travel.from.width, travel.from.height);
+      ghost?.lineStyle(3, accent.heroRed.hex, 0.85).strokeRect(-halfW, -halfH, travel.from.width, travel.from.height);
 
       const container = scene.add.container(
         lerp(fromCenter.x, toCenter.x, progress),
         lerp(fromCenter.y, toCenter.y, progress),
-        [...(image ? [image] : []), ghost],
+        [...(image ? [image] : []), ...(ghost ? [ghost] : [])],
       );
       container.setScale(lerp(1, scaleTo.x, progress), lerp(1, scaleTo.y, progress));
-      container.setDepth(900);
+      container.setDepth(900).setAngle(lerp(0, tilt, progress));
 
       scene.tweens.add({
         targets: container,
@@ -1303,6 +1698,7 @@ export class BoardMotion {
         y: toCenter.y,
         scaleX: scaleTo.x,
         scaleY: scaleTo.y,
+        angle: tilt,
         duration: remaining,
         ease: "Quad.easeOut",
         onComplete: () => container.destroy(),
@@ -1346,7 +1742,9 @@ function pileAnchor(zone: ZoneId, layout: BoardLayout, perspectiveId: PlayerId, 
       const anchor = identity ? frame.hitRects.get(identity) : undefined;
       const mine = zone.playerId === perspectiveId;
       if (anchor) {
-        const kind = mine ? (layout.compactPlayerRow === true ? "compact" : "wide") : "seat";
+        // On a table of loose cards every seat's pile lies on a card or portrait, not beside a panel's art.
+        const loose = layout.looseCards === true;
+        const kind = mine && layout.compactPlayerRow === true ? "compact" : loose ? "card" : mine ? "wide" : "seat";
         return dealtPileParts(anchor, kind)?.rect ?? anchor;
       }
       return mine ? layout.zones.me : layout.zones.team;

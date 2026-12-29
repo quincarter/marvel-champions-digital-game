@@ -63,6 +63,10 @@ export const COMIC_ES_MTS: Readonly<Record<string, string>> = {
   "That's one of Thanos's hunters who won't be waiting for us later.":
     "Una cazadora de Thanos menos esperándonos más adelante.",
   "Win and Black Swan will not return in issue #3.": "Ganad y Cisne Negro no volverá en el número 3.",
+  "The blow should have ended it. But neither of Thanos's hunters will fall while the other still stands.":
+    "Ese golpe tendría que haber bastado. Pero ninguno de los cazadores de Thanos caerá mientras el otro siga en pie.",
+  "A villain with no hit points left stays in play, still activates and can heal. Neither can be defeated while the other has hit points, so bring both to 0.":
+    "Un villano sin puntos de vida sigue en juego, se activa y puede curarse. Ninguno puede ser derrotado mientras al otro le queden puntos de vida, así que dejad a los dos a 0.",
   "Look up, {you}. Your tower is coming down.": "Mira arriba, {you}. Tu torre se viene abajo.",
   "Win from here and each hero still takes 3 damage at the start of issue #3. One more collapse and you lose.":
     "Aunque ganéis, cada héroe recibirá 3 de daño al empezar el número 3. Otro derrumbe y perdéis.",
@@ -74,8 +78,8 @@ export const COMIC_ES_MTS: Readonly<Record<string, string>> = {
     "Me alegro de tenerte de vuelta, Cosmo. No te separes. Esta va a ser dura.",
   "Cosmo starts in play because you saved the landing pad in issue #1.":
     "Cosmo empieza en juego porque salvasteis la plataforma de aterrizaje en el número 1.",
-  "He has all six Stones. We get one shot at this before he learns to use them.":
-    "Tiene las seis Gemas. Solo tenemos una oportunidad antes de que aprenda a usarlas.",
+  "He has the Gauntlet. We get one shot at this before he learns to use it.":
+    "Tiene el Guantelete. Solo tenemos una oportunidad antes de que aprenda a usarlo.",
   "I'm in Sanctuary's computer. And now it knows I'm in.":
     "Estoy dentro de los sistemas de Santuario. Y ahora saben que estoy dentro.",
   "Defensive Protocols gets a counter each time the player phase ends. Defeat it before it gets a second one. If you don't, each player gets a System Shock in hand now, and another in their deck in issues #4 and #5.":

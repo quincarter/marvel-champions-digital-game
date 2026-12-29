@@ -45,6 +45,8 @@ export interface LogPanelOptions {
   /** The header's way out: what it says, and the press. */
   readonly closeLabel: string;
   readonly onClose: () => void;
+  /** A button under the title: the last villain phase, where the table has no handle for it. */
+  readonly action?: { readonly label: string; readonly run: () => void } | null;
   /** The shortcuts the close button's glyph shows on a keyboard or pad; null for none (a layout the glyphs don't fit). */
   readonly glyphIds: readonly ShortcutId[] | null;
 }
@@ -123,6 +125,8 @@ export class LogPanel {
   /** Where the panel was drawn last, or null while it isn't on screen (another phone tab). */
   #rect: Rect | null = null;
   #onClose: () => void = () => undefined;
+  #onAction: () => void = () => undefined;
+  #glyphIds: readonly ShortcutId[] | null = null;
   /** What the words and the close button were last set to, so a draw that changes nothing renders nothing. */
   #wordsKey = "";
   #closeKey = "";
@@ -232,6 +236,7 @@ export class LogPanel {
 
   draw(scene: Phaser.Scene, rect: Rect, log: LogState, options: LogPanelOptions): void {
     this.#onClose = options.onClose;
+    this.#onAction = options.action?.run ?? (() => undefined);
     // The ground stays in Phaser too: while the panel is hidden under a scene's scrim (the decision sheet), the dimmed
     // panel is still there rather than a hole in the table.
     const ground = scene.add.graphics();
@@ -247,18 +252,14 @@ export class LogPanel {
     region.setHidden(false);
     // The panel rides the ground's entrance and exit (the villain phase slides its objects out), as an overlay's does.
     region.follow(ground);
-    const glyphs = this.#glyphs!;
-
-    glyphs.reset();
-    const closeGlyph = options.glyphIds
-      ? (glyphs.glyph("close", options.glyphIds, "paper", CLOSE_HEIGHT) ?? null)
-      : null;
-    glyphs.settled();
+    this.#glyphIds = options.glyphIds;
+    this.#syncCloseGlyph();
 
     const element = region.element;
     const words = {
       heading: t("log.title"),
       closeLabel: options.closeLabel,
+      actionLabel: options.action?.label ?? "",
       emptyText: t("log.empty"),
       newerLabel: t("log.newer"),
       latestLabel: t("log.latest"),
@@ -275,17 +276,24 @@ export class LogPanel {
       element.refSize = options.type.ref;
       element.bodySize = options.type.body;
     }
-    const closeKey = JSON.stringify(closeGlyph);
-    if (closeKey !== this.#closeKey) {
-      this.#closeKey = closeKey;
-      element.closeGlyph = closeGlyph;
-    }
     // A line is worded as it is read (`view/log-words.ts`): the same lines read in a new language, or with card names
     // that came in since, are handed over again so the panel words them afresh.
     // Each line is worded as it is drawn (`shownLine`, cached per line and language), so a new language or card names
     // that came in since show as changed text here.
     const lines = shownLines(log);
     if (!sameLines(element.lines as readonly LogLine[], lines)) element.lines = lines;
+  }
+
+  /** The close button's glyph for the input in use: all that a change of input changes, so nothing else is drawn. */
+  #syncCloseGlyph(): void {
+    const glyphs = this.#glyphs!;
+    glyphs.reset();
+    const closeGlyph = this.#glyphIds ? (glyphs.glyph("close", this.#glyphIds, "paper", CLOSE_HEIGHT) ?? null) : null;
+    glyphs.settled();
+    const closeKey = JSON.stringify(closeGlyph);
+    if (closeKey === this.#closeKey) return;
+    this.#closeKey = closeKey;
+    this.#region!.element.closeGlyph = closeGlyph;
   }
 
   /** The panel's DOM, made once per visit of the scene (its region goes with the scene). */
@@ -308,8 +316,9 @@ export class LogPanel {
     this.#cards.onInspect = (cardId, face) => this.#config.onInspectCard?.(cardId, face);
     region.element.addEventListener("mc-activate", (event) => {
       if (event.detail.key === "close") this.#onClose();
+      if (event.detail.key === "action") this.#onAction();
     });
-    this.#glyphs = new ControlGlyphs(scene, () => this.#redraw());
+    this.#glyphs = new ControlGlyphs(scene, () => this.#syncCloseGlyph());
     this.#offLanguage = onLanguageChange(() => this.#redraw());
     const gone = (): void => {
       if (this.#scene === scene) this.#teardown();

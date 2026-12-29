@@ -12,9 +12,9 @@ import { layoutScale } from "../../shared/layout-scale.js";
 import type { GameLogCard, GameLogLine } from "./mc-game-log.types.js";
 import { McGameLogStyles } from "./mc-game-log.styles.js";
 
-/** How near the bottom counts as at the bottom: sub-pixel scroll positions and the scrollbar's rounding. */
 /** How far past the list's edge a card name may sit and still count as in view (`#markCue`). */
 const CUE_SLACK_PX = 1;
+/** How near the bottom counts as at the bottom: sub-pixel scroll positions and the scrollbar's rounding. */
 const BOTTOM_SLACK_PX = 6;
 
 /**
@@ -32,7 +32,7 @@ const BOTTOM_SLACK_PX = 6;
  * Every word comes in as a property, already translated.
  *
  * @element mc-game-log
- * @fires mc-activate - `detail.key` is "close": the close button was tapped.
+ * @fires mc-activate - `detail.key` is "close" or "action": the close button or the action under the title was tapped.
  * @fires mc-card-hover - The mouse moved onto a card name in a line.
  * @fires mc-card-hover-end - The mouse left it.
  * @fires mc-card-inspect - A card name was tapped, clicked, right-clicked or held.
@@ -44,6 +44,7 @@ export class McGameLog extends LitElement {
     lines: { attribute: false },
     heading: { type: String },
     closeLabel: { type: String },
+    actionLabel: { type: String },
     emptyText: { type: String },
     newerLabel: { type: String },
     latestLabel: { type: String },
@@ -60,6 +61,8 @@ export class McGameLog extends LitElement {
   /** The header's title (not `title`: that is the element's own tooltip). */
   declare heading: string;
   declare closeLabel: string;
+  /** A button across the panel under the title (the last villain phase, on a phone); empty for none. */
+  declare actionLabel: string;
   declare emptyText: string;
   /** The chip while reading back: "▼ {count} newer · latest". */
   declare newerLabel: string;
@@ -89,6 +92,7 @@ export class McGameLog extends LitElement {
     this.lines = [];
     this.heading = "";
     this.closeLabel = "";
+    this.actionLabel = "";
     this.emptyText = "";
     this.newerLabel = "";
     this.latestLabel = "";
@@ -331,9 +335,12 @@ export class McGameLog extends LitElement {
     if (event.detail === 0) this.scrollToLatest();
   };
 
-  readonly #press = (): void => {
-    this.dispatchEvent(new CustomEvent("mc-activate", { detail: { key: "close" }, bubbles: true, composed: true }));
-  };
+  readonly #press = (): void => this.#activate("close");
+  readonly #act = (): void => this.#activate("action");
+
+  #activate(key: "close" | "action"): void {
+    this.dispatchEvent(new CustomEvent("mc-activate", { detail: { key }, bubbles: true, composed: true }));
+  }
 
   override render() {
     const glyph = this.closeGlyph;
@@ -354,6 +361,17 @@ export class McGameLog extends LitElement {
           <mc-glyph-hint .glyph=${glyph}></mc-glyph-hint>
         </div>
       </header>
+      ${
+        this.actionLabel
+          ? html`<mc-button
+              class="action"
+              kind="secondary"
+              data-stop="action"
+              .label=${this.actionLabel}
+              @mc-press=${this.#act}
+            ></mc-button>`
+          : nothing
+      }
       <div class="scroller" @scroll=${this.#onScroll}>
         <div class="list">
           ${

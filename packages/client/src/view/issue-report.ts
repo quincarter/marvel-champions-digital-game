@@ -129,6 +129,8 @@ export function issueReportText(input: ReportInput): string {
   if (game === null) {
     sections.push("", "No game in progress.");
   } else {
+    // The room's lines name other players: they stay out of what is posted.
+    const shown = game.lines.filter((line) => !line.room);
     sections.push(
       "",
       "== Game ==",
@@ -139,7 +141,7 @@ export function issueReportText(input: ReportInput): string {
       ...(game.adjusted ? [ADJUSTED_LOG_LINE] : []),
       "",
       "== Game log (oldest first) ==",
-      ...(game.lines.length === 0 ? ["(empty)"] : game.lines.map((line) => `${line.ref}  ${logLineWords(line)}`)),
+      ...(shown.length === 0 ? ["(empty)"] : shown.map((line) => `${line.ref}  ${logLineWords(line)}`)),
       "",
       "== Replay (setup and commands) ==",
       jsonBlock(JSON.stringify({ config: withoutDeckNames(game.config), commands: game.commands })),

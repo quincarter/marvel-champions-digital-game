@@ -21,6 +21,7 @@ import {
   glyphBesideLabel,
   glyphHangingBelow,
   glyphHeightFor,
+  glyphOnEdge,
   glyphOutsideButton,
   glyphRect,
   glyphRightInRow,
@@ -28,6 +29,7 @@ import {
   legendLayout,
   legendHeightFor,
   legendRect,
+  legendSpotKeeper,
   legendSegments,
   LEGEND_GLYPH_HEIGHT,
   scaledGlyphHeight,
@@ -66,21 +68,41 @@ export type CustomSpecs = (
   pickHeld: PickModifier | null,
 ) => readonly GlyphSpec[] | null;
 
+/** Whether a hanging glyph may go at `spot`: clear of the scene's obstacles and of every other glyph showing. */
+type Free = (spot: Rect) => boolean;
+
 interface Entry {
   readonly ids: readonly ShortcutId[];
   readonly custom: CustomSpecs | null;
+  /** The screen's main button's, which keeps its place before another hanging glyph. */
+  readonly main: boolean;
+  readonly into: Phaser.GameObjects.Container | null;
   readonly ground: GlyphGround;
   /** The base height, before the hint size setting scales it. */
   readonly height: number;
   glyph: McInputGlyph | null;
   /** The point for the glyph at its current size (`height` is the scaled one), or null to draw nothing (no room, or it would cover something). */
-  readonly place: (size: { width: number; full: number; openness: number; height: number }) => Placed | null;
+  readonly place: (size: {
+    width: number;
+    full: number;
+    openness: number;
+    height: number;
+    free: Free;
+  }) => Placed | null;
   readonly word: Phaser.GameObjects.Text | null;
   /** Only while this holds for the input in use (a glyph must not promise what the key would not do). */
   readonly when: ((set: GlyphSet) => boolean) | null;
   /** Slides the button's word over, or back to 0. */
   readonly shift: ((dx: number) => void) | null;
   signature: string;
+  /** The top of the button or anchor it belongs to; null when it was placed by hand. */
+  readonly anchorTop: number | null;
+}
+
+/** What the legend strip is placed against (`GlyphHints.legend`). */
+export interface LegendAround {
+  readonly card: Rect;
+  readonly keepClear: readonly Rect[];
 }
 
 export interface HintOptions {
@@ -104,6 +126,12 @@ export function specsForShortcuts(
 export class GlyphHints {
   readonly #scene: Phaser.Scene;
   #entries: Entry[] = [];
+  /** The entries whose glyph hangs outside its button, as of the last apply. */
+  readonly #hung = new Set<Entry>();
+  /** The first pass of an apply: other glyphs may still move or hide, so a hanging one looks only at the obstacles. */
+  #settling = false;
+  /** Glyphs drawn since the last apply still have to give way to one another, before the next frame is drawn. */
+  #unsettled = false;
   #listeners: ((snapshot: InputHintsSnapshot) => void)[] = [];
   #snapshot: InputHintsSnapshot | null = null;
   readonly #binding: InputHints;
@@ -117,7 +145,11 @@ export class GlyphHints {
     readonly viewport: Rect;
     readonly cancelMeans: "back" | "pause";
     readonly activateText: string;
+    readonly around: (() => LegendAround) | null;
+    /** `around`, asked once, the first time the strip is placed. */
+    gathered: LegendAround | null;
   } | null = null;
+  readonly #legendSpot = legendSpotKeeper();
   readonly #obstacles: () => readonly Rect[];
   /** Draws nothing while set: a screen whose own keys are held by another scene (a replay's board) must not promise them. */
   #muted = false;
@@ -135,6 +167,7 @@ export class GlyphHints {
   /** Forget every registered hint: call just before the scene destroys its children for a redraw. */
   reset(): void {
     this.#entries = [];
+    this.#hung.clear();
     this.#listeners = [];
     this.#legend = null;
   }
@@ -212,12 +245,15 @@ export class GlyphHints {
       readonly idsNow?: (set: GlyphSet) => readonly ShortcutId[] | null;
       /** Glyphs that are no shortcut of their own (a direct pick's RT + A, a digit): read on every apply, like `idsNow`. */
       readonly specs?: CustomSpecs;
+      /** Where the pair does not fit, the glyph rides the button's top edge at its right end, not outside it. */
+      readonly onEdge?: boolean;
     } = {},
   ): void {
     const rect = button.rect;
     const baseHeight = glyphHeightFor(rect.height);
     const idsNow = options.idsNow;
     this.#add(ids, ground, baseHeight, {
+      anchorTop: rect.y,
       ...(options.specs
         ? { custom: options.specs }
         : idsNow
@@ -228,13 +264,18 @@ export class GlyphHints {
               },
             }
           : {}),
-      place: ({ width, full, openness, height }) => {
+      main: button.main,
+      place: ({ width, full, openness, height, free }) => {
         const beside = glyphBesideLabel(rect, button.labelBox, full, width, openness);
         if (beside) return beside;
+        if (options.onEdge) return glyphOnEdge(rect, button.labelBox, width, height);
         // Too narrow for the pair: hung just outside, below the button or above at the screen's edge, if clear.
         const view = this.#scene.scale.gameSize;
-        const point = glyphOutsideButton(rect, width, height, { x: 0, y: 0, width: view.width, height: view.height });
-        return hangIsClear(glyphRect(point, width, height), this.#obstacles()) ? point : null;
+        const viewport = { x: 0, y: 0, width: view.width, height: view.height };
+        // Asked about at its full width, so a glyph still opening is not shown and then taken away.
+        return free(glyphRect(glyphOutsideButton(rect, full, height, viewport), full, height))
+          ? glyphOutsideButton(rect, width, height, viewport)
+          : null;
       },
       when: options.when ?? null,
       shift: (dx) => {
@@ -254,6 +295,8 @@ export class GlyphHints {
     options: Pick<HintOptions, "ground" | "word"> & {
       /** Draw nothing when the glyph's rect would cover one of the scene's obstacles (as `button` and `hang` do). */
       readonly avoidObstacles?: boolean;
+      /** Draws the glyph as part of this object, which it then moves and fades with (a spotlight's words). */
+      readonly into?: Phaser.GameObjects.Container;
     } = {},
   ): void {
     const placed: Entry["place"] = options.avoidObstacles
@@ -263,7 +306,12 @@ export class GlyphHints {
           return hangIsClear(glyphRect(point, size.width, size.height), this.#obstacles()) ? point : null;
         }
       : place;
-    this.#add([], options.ground ?? "ink", height, { place: placed, word: options.word ?? null, custom });
+    this.#add([], options.ground ?? "ink", height, {
+      place: placed,
+      word: options.word ?? null,
+      custom,
+      ...(options.into ? { into: options.into } : {}),
+    });
   }
 
   /** A glyph at a fixed left edge, vertically centered on `y`: the hand caption's "[ ] Zones". */
@@ -283,6 +331,7 @@ export class GlyphHints {
         return hangIsClear(glyphRect(point, width, height), this.#obstacles()) ? point : null;
       },
       when: options.when ?? null,
+      anchorTop: anchor.y,
     });
   }
 
@@ -303,8 +352,18 @@ export class GlyphHints {
    * Shows the legend strip beside `card` (where focus is), or hides it for `null`. `cancelMeans` is what Esc / B does
    * right now: "back" out of something, or "pause". An unchanged strip is only moved, never rebuilt.
    */
-  legend(card: Rect | null, viewport: Rect, cancelMeans: "back" | "pause" = "back", activateText = "Select"): void {
-    this.#legendCard = card ? { rect: card, viewport, cancelMeans, activateText } : null;
+  legend(
+    card: Rect | null,
+    viewport: Rect,
+    cancelMeans: "back" | "pause" = "back",
+    activateText = "Select",
+    /**
+     * The card the strip stands over and what it must not lie on; none leaves it above (or under) `card`. Asked only
+     * once a strip is shown, so a table played by mouse or finger gathers nothing.
+     */
+    around: (() => LegendAround) | null = null,
+  ): void {
+    this.#legendCard = card ? { rect: card, viewport, cancelMeans, activateText, around, gathered: null } : null;
     if (!card) {
       this.#legend?.destroy();
       this.#legend = null;
@@ -323,13 +382,18 @@ export class GlyphHints {
       readonly when?: Entry["when"];
       readonly shift?: Entry["shift"];
       readonly custom?: CustomSpecs;
+      readonly main?: boolean;
+      readonly into?: Phaser.GameObjects.Container;
+      readonly anchorTop?: number;
     },
   ): void {
     const word = parts.word ?? null;
     word?.setDepth(HINT_DEPTH).setVisible(false);
     const entry: Entry = {
       ids,
+      into: parts.into ?? null,
       custom: parts.custom ?? null,
+      main: parts.main ?? false,
       ground,
       height,
       glyph: null,
@@ -338,17 +402,36 @@ export class GlyphHints {
       when: parts.when ?? null,
       shift: parts.shift ?? null,
       signature: "",
+      anchorTop: parts.anchorTop ?? null,
     };
     this.#entries.push(entry);
-    if (this.#snapshot) this.#applyEntry(entry, this.#snapshot);
+    if (!this.#snapshot) return;
+    this.#applyEntry(entry, this.#snapshot);
+    if (!this.#hung.has(entry) || this.#unsettled) return;
+    this.#unsettled = true;
+    this.#scene.events.once(Phaser.Scenes.Events.PRE_RENDER, () => {
+      if (this.#unsettled && this.#snapshot) this.#place(this.#snapshot);
+    });
   }
 
   #apply(): void {
     const snapshot = this.#snapshot;
     if (!snapshot) return;
     for (const listener of this.#listeners) listener(snapshot);
-    for (const entry of this.#entries) this.#applyEntry(entry, snapshot);
+    this.#place(snapshot);
     this.#syncLegend();
+  }
+
+  #place(snapshot: InputHintsSnapshot): void {
+    this.#unsettled = false;
+    // Hanging glyphs give way to one another, so they are placed once it is settled which of the rest show and where.
+    this.#hung.clear();
+    this.#settling = true;
+    for (const entry of this.#entries) this.#applyEntry(entry, snapshot);
+    this.#settling = false;
+    const hanging = [...this.#hung].sort((a, b) => Number(b.main) - Number(a.main));
+    for (const entry of hanging) this.#hide(entry);
+    for (const entry of hanging) this.#applyEntry(entry, snapshot);
   }
 
   #hide(entry: Entry): void {
@@ -382,6 +465,7 @@ export class GlyphHints {
     if (!entry.glyph) {
       entry.glyph = new McInputGlyph(this.#scene, 0, 0, specs, { height, ground: entry.ground });
       entry.glyph.setDepth(HINT_DEPTH).setVisible(false);
+      entry.into?.add(entry.glyph);
       entry.signature = specsSignature(specs);
     }
     const glyph = entry.glyph;
@@ -398,6 +482,20 @@ export class GlyphHints {
       full: glyph.fullWidth,
       openness: snapshot.openness,
       height,
+      free: (spot) => {
+        this.#hung.add(entry);
+        if (!hangIsClear(spot, this.#obstacles())) return false;
+        return (
+          this.#settling ||
+          hangIsClear(
+            spot,
+            this.#shownRects(
+              this.#entries.filter((one) => one !== entry),
+              snapshot,
+            ),
+          )
+        );
+      },
     });
     if (!placed) {
       this.#hide(entry);
@@ -407,6 +505,18 @@ export class GlyphHints {
     glyph.setVisible(true);
     entry.word?.setPosition(placed.x + glyph.fullWidth + 6, placed.y).setVisible(true);
     entry.shift?.(placed.labelShift ?? 0);
+  }
+
+  /** Where those of `entries` that show lie, at their full width. */
+  #shownRects(entries: readonly Entry[], snapshot: InputHintsSnapshot): Rect[] {
+    return entries.flatMap((one) => {
+      const { glyph } = one;
+      if (!glyph?.active || !glyph.visible) return [];
+      // A hanging one opens to the left, its right edge on its button's.
+      const x = this.#hung.has(one) ? glyph.x + glyph.glyphWidth - glyph.fullWidth : glyph.x;
+      const tall = scaledGlyphHeight(one.height, snapshot.settings.glyphSize);
+      return [glyphRect({ x, y: glyph.y }, glyph.fullWidth, tall)];
+    });
   }
 
   #syncLegend(): void {
@@ -435,7 +545,44 @@ export class GlyphHints {
         scale,
       );
     }
-    this.#legend.place(legendRect(target.rect, this.#legend.size, target.viewport), snapshot.openness);
+    // Narrowed to nothing while the mouse moves: nothing is looked for.
+    if (snapshot.openness <= 0.01) return this.#legend.hide();
+    target.gathered ??= target.around?.() ?? { card: target.rect, keepClear: [] };
+    const { card, keepClear } = target.gathered;
+    const at =
+      keepClear.length > 0
+        ? this.#legendSpot(card, this.#legend.size, target.viewport, [
+            ...keepClear,
+            ...this.#shownRects([...this.#hung], snapshot),
+          ])
+        : legendRect(card, this.#legend.size, target.viewport);
+    if (at) this.#legend.place(at, snapshot.openness);
+    else this.#legend.hide();
+  }
+
+  /** Where the legend strip is on screen, null with none (tests). */
+  get legendAt(): Rect | null {
+    const strip = this.#legend?.container;
+    if (!strip?.active || !strip.visible) return null;
+    return { x: strip.x, y: strip.y, ...this.#legend!.size };
+  }
+
+  /**
+   * Drops the hints of what lies at `top` or under it, for something drawn over the screen from there down; a button's
+   * hint above it (MENU) stays.
+   */
+  dropFrom(top: number): void {
+    const kept: Entry[] = [];
+    for (const entry of this.#entries) {
+      if (entry.anchorTop !== null && entry.anchorTop < top) {
+        kept.push(entry);
+        continue;
+      }
+      this.#hide(entry);
+      entry.glyph?.destroy();
+      this.#hung.delete(entry);
+    }
+    this.#entries = kept;
   }
 }
 
@@ -480,6 +627,11 @@ class LegendStrip {
     if (this.container.x !== rect.x || this.container.y !== rect.y) this.container.setPosition(rect.x, rect.y);
     // The strip fades with the glyphs while the mouse is moving, rather than collapsing to a tab.
     this.container.setAlpha(openness).setVisible(openness > 0.02);
+  }
+
+  /** No room for it: kept, unseen, until there is. */
+  hide(): void {
+    this.container.setVisible(false);
   }
 
   destroy(): void {

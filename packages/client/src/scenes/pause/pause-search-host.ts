@@ -7,13 +7,12 @@ import { powerSavingOn } from "../../platform/power-saving.js";
 import { guidePrefs } from "../../guide/guide-store.js";
 import { earnedItems, earnedPromoSets, unlocks } from "../../progression/progression.js";
 import { appSession } from "../../session.js";
-import { t } from "../../i18n/translate.js";
 import { heroPromoShown } from "../../view/hero-art-choice.js";
 import { pauseSettingRowsOf, type PauseSettingRow } from "../../view/pause-search.js";
 import { guideRowInfoOf } from "../../view/settings-rows.js";
-import type { SettingsSearchEntry, SettingsSearchIndexInput } from "../../view/settings-search.js";
+import type { SettingsSearchIndexInput } from "../../view/settings-search.js";
 import { controlsShown, settingsDeviceRowsFor, settingsTabsFor } from "../settings-env.js";
-import { REFERENCE_KEYWORDS, type QuickEntry } from "./pause-quick-rows.js";
+import { referenceEntriesOf, type QuickEntry } from "./pause-quick-rows.js";
 
 /** The Settings rows this device shows and Pause can find, as they read now. */
 export function settingRowsOf(): readonly PauseSettingRow[] {
@@ -24,18 +23,6 @@ export function settingRowsOf(): readonly PauseSettingRow[] {
     promoShown: heroPromoShown(earnedPromoSets(), settings.promoArtOn),
     earned: earnedItems(),
   });
-}
-
-/** Pause's own Reference rows, as search entries. */
-function referenceEntriesOf(entries: readonly QuickEntry[]): readonly SettingsSearchEntry[] {
-  return entries.map((row) => ({
-    id: `pause:${row.id}`,
-    title: row.title,
-    detail: row.detail,
-    place: t("pause.place"),
-    target: { kind: "pause", id: row.id },
-    ...(REFERENCE_KEYWORDS[row.id] ? { keywords: REFERENCE_KEYWORDS[row.id] } : {}),
-  }));
 }
 
 /** What Settings' search worker indexes, with Pause's Settings rows and Reference rows, as they read now. */

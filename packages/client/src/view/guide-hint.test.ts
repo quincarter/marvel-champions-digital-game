@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guideHintText } from "./guide-hint.js";
+import { guideHintText, guideKeyLabel, phoneGuideHintText } from "./guide-hint.js";
 import { INITIAL_INPUT_MODE } from "./input-mode.js";
 import { detectPad } from "./pad-family.js";
 
@@ -27,5 +27,18 @@ describe("guideHintText", () => {
     const text = guideHintText({ mode: "pad", pad, mouseMoving: false }, settings);
     expect(text).toMatch(/^Press \S+ to use these buttons\.$/);
     expect(text).not.toContain("G");
+  });
+});
+
+describe("on a phone", () => {
+  it("names a key or button only once one is in use", () => {
+    const touch = { ...INITIAL_INPUT_MODE, mode: "touch" } as const;
+    for (const state of [INITIAL_INPUT_MODE, touch]) {
+      expect(phoneGuideHintText(state, settings)).toBeNull();
+      expect(guideKeyLabel(state, settings)).toBeNull();
+    }
+    const keyboard = { ...INITIAL_INPUT_MODE, mode: "keyboard" } as const;
+    expect(phoneGuideHintText(keyboard, settings)).toBe("Press G to use these buttons.");
+    expect(guideKeyLabel(keyboard, settings)).toBe("G");
   });
 });

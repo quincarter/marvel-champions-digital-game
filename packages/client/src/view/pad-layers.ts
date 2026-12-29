@@ -23,6 +23,7 @@ import {
   type LayerActionId,
   type PadLayer,
 } from "./pad-layer-bindings.js";
+import { tableViewOffered } from "./table-view-model.js";
 import type { PadFamily } from "./pad-family.js";
 
 export {
@@ -40,6 +41,7 @@ const actionLabels = (): Readonly<Record<LayerActionId, string>> => ({
   changeForm: t("controls.layer.changeForm"),
   undo: t("controls.layer.undo"),
   endTurn: t("controls.layer.endTurn"),
+  tableView: t("tableView.title"),
   ability1: t("controls.layer.ability1"),
   ability2: t("controls.layer.ability2"),
   ability3: t("controls.layer.ability3"),
@@ -92,7 +94,8 @@ export function layerSheet(
   const labels = actionLabels();
   const abilities = availability.abilities ?? [];
   const page = Math.min(Math.max(0, availability.abilityPage ?? 0), abilityPageCount(abilities) - 1);
-  const rows = LAYER_BUTTONS[layer].map(([index, action]): LayerRow => {
+  const bound = LAYER_BUTTONS[layer].filter(([, action]) => action !== "tableView" || tableViewOffered());
+  const rows = bound.map(([index, action]): LayerRow => {
     const glyph = padGlyphSpec(index, family, swap);
     if (layer === "lt") {
       return { action, glyph, label: labels[action], enabled: availability.enabled?.[action] ?? true };

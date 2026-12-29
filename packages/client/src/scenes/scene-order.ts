@@ -71,8 +71,11 @@ export const SCENE_ORDER: readonly string[] = [
   SCENES.setCards,
   SCENES.inspect,
   SCENES.villainPhase,
+  // Over the villain phase, whose pick it may put; under the pause, the piles and the rest that open over a decision.
+  SCENES.playSheet,
   SCENES.gameOver,
   SCENES.pause,
+  SCENES.tableView,
   SCENES.rules,
   SCENES.missionGuide,
   SCENES.settings,
@@ -126,6 +129,8 @@ export const SCENE_ORDER: readonly string[] = [
   // Above every screen and overlay, below the chrome that takes input.
   SCENES.powerSavingNotice,
   // Device sync's prompt over everything but the music and report chrome, and the watcher that opens it.
+  // "Choose your table": over Title, ahead of the other one-time questions.
+  SCENES.tableChoice,
   SCENES.syncSetupPrompt,
   SCENES.globalStatsPrompt,
   // The "Drawing without WebGL" notice: launched over Title in place of the two questions above.
@@ -186,6 +191,7 @@ const BOARD_SHEETS = [
   SCENES.villainPhase,
   SCENES.gameOver,
   SCENES.pause,
+  SCENES.tableView,
   SCENES.rules,
   SCENES.missionGuide,
   SCENES.settings,
@@ -206,6 +212,7 @@ const BOARD_SHEETS = [
   SCENES.pileView,
   SCENES.deckLeft,
   SCENES.schemeFan,
+  SCENES.playSheet,
 ];
 
 /** The pages that open over Pause and own the input while they are up (and the Board's own warnings). */
@@ -248,6 +255,7 @@ export const PAUSE_SHEETS = [
   SCENES.rules,
   SCENES.missionGuide,
   SCENES.settings,
+  SCENES.tableView,
   SCENES.pause,
 ];
 

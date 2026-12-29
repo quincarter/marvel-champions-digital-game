@@ -25,7 +25,7 @@ describe("the dark mode toggle", () => {
   });
 
   it("floats over screens and whole-page overlays, never over a popup (#514)", () => {
-    for (const key of ["Decks", "ScenarioSelect", "GameOver", "RulesOverlay", "SetCardsOverlay"]) {
+    for (const key of ["Decks", "ScenarioSelect", "GameOver", "RulesOverlay", "SetCardsOverlay", "SetupDeal"]) {
       expect(floatsOver(key)).toBe(true);
     }
     for (const key of ["PauseOverlay", "InspectOverlay", "ChoiceOverlay", "UnlockConfirmOverlay"]) {

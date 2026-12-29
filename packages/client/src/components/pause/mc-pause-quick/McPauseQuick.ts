@@ -7,8 +7,9 @@ import { McPauseQuickStyles } from "./mc-pause-quick.styles.js";
 
 /**
  * # Pause quick reference
- * The phone's Reference group: one toggle on a line it shares with the compact cells (Music, Report, Controls, a watch
- * link), and under it, while open, the Reference rows in as many columns as fit.
+ * The phone's Reference group: one toggle and the compact cells beside it (dark mode, the language, Music, Report,
+ * Controls, a watch link), wrapping to as many lines as they need, and under them, while open, the Reference rows in
+ * as many columns as fit.
  *
  * Focus stops: `quick-toggle`, then each row's own.
  *
@@ -35,7 +36,9 @@ export class McPauseQuick extends PauseElement {
     if (!input) return nothing;
     const compact = input.rows.filter((row) => row.variant === "compact");
     const full = input.rows.filter((row) => row.variant !== "compact");
-    return html`<div class="line">
+    // The toggle, Music, Report, Controls and a watch link share one line; more cells than that take as many as they
+    // need.
+    return html`<div class=${compact.length > 4 ? "line wraps" : "line"}>
         <mc-button
           class="toggle"
           kind="onInk"

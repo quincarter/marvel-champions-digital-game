@@ -10,7 +10,7 @@
  *    (`attackedEnemyNotesOf`).
  *
  * Nothing here decides what is offered or legal. Which abilities answer a defense or prevent its damage is the engine's
- * answer (`defenseWindowsAhead`, `damagePreventionAhead`); the Retaliate and attacked-enemy numbers are read off the engine's own `preview()` of the command, so tough,
+ * answer (`defenseWindowsAhead`, `damagePreventionAhead`); the Retaliate and attacked-enemy numbers are read off the engine's own `preview()` of the command (`previews.ts`), so tough,
  * prevention, overkill and keyword rules all count as they will.
  */
 import type { AbilityId } from "@mc/content";
@@ -22,7 +22,6 @@ import {
   getPlayer,
   keywordTotal,
   playerAttackInProgress,
-  preview,
   type EngineDeps,
   type FrameId,
   type GameEvent,
@@ -37,7 +36,8 @@ import {
 import { t } from "../i18n/translate.js";
 import type { OptionPrevention } from "./choice-prevention.js";
 import { abilityParagraphOf, sourceCardPanelFor } from "./choice-source-panel.js";
-import { cardName } from "./names.js";
+import { cardName } from "./names-shown.js";
+import { askPreview, PREVIEW_UNAVAILABLE } from "./previews.js";
 
 /** The ability's own paragraph of the card's text, without its reminder text; nothing when the text does not single it out. */
 function oneLineOf(
@@ -163,6 +163,22 @@ function rangedKnown(
       event.attackerInstanceId === attackerId &&
       event.targetInstanceId === targetId,
   );
+}
+
+/**
+ * The conditional Retaliate line that can be said before (or without) the attack's preview: an ally attacking an enemy
+ * with Retaliate, unless the attack is already known to have ranged.
+ */
+export function provisionalRetaliateOf(
+  state: GameState,
+  deps: EngineDeps,
+  attackerId: InstanceId,
+  targetId: InstanceId,
+): string | null {
+  if (cardOf(state, attackerId)?.type !== "ally") return null;
+  const retaliate = keywordTotal(state, targetId, "retaliate", deps);
+  if (retaliate <= 0 || rangedKnown(state, deps, attackerId, targetId, [])) return null;
+  return t("combat.retaliateMaybe", { n: retaliate, name: cardName(state, attackerId) });
 }
 
 /**
@@ -294,8 +310,9 @@ export function attackedEnemyNotesOf(
   };
   const others = cardOptions.filter((option) => option.ref.kind === "card" && option.ref.instanceId !== attacked);
   let shared: NonNullable<ReturnType<typeof attackOutcomeOn>> | null = null;
-  for (const other of others) {
-    const result = preview(
+  // All asked before any is read, so they are worked out as one batch.
+  const results = others.map((other) =>
+    askPreview(
       state,
       {
         type: "resolveChoice",
@@ -304,7 +321,11 @@ export function attackedEnemyNotesOf(
         selectedOptionIds: [other.optionId],
       },
       deps,
-    );
+    ),
+  );
+  for (const result of results) {
+    // Not worked out yet: only that the enemy is being attacked, which is already true.
+    if (!result || result === PREVIEW_UNAVAILABLE) return plain();
     const outcome =
       result.stop.kind === "rejected"
         ? null

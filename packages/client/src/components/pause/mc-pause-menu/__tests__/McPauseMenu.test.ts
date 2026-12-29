@@ -61,4 +61,16 @@ describe("mc-pause-menu", () => {
     const plain = await menu(items);
     expect(plain.shadowRoot!.querySelectorAll("mc-glyph-hint").length).toBe(0);
   });
+
+  it("draws a caution item as the amber button, pressed like any other", async () => {
+    const el = await menu([{ id: "table-view", label: "Table view", kind: "caution", span: 2 }]);
+    const button = el.shadowRoot!.querySelector("mc-button")!;
+    expect(button.parentElement!.classList.contains("caution")).toBe(true);
+    expect(button.getAttribute("kind")).toBe("onInk");
+    const seen: PauseEventDetail[] = [];
+    el.addEventListener("mc-pause", (e) => seen.push(e.detail));
+    await button.updateComplete;
+    button.click();
+    expect(seen).toEqual([{ type: "menu", id: "table-view" }]);
+  });
 });

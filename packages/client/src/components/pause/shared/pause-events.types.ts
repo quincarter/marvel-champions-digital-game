@@ -9,6 +9,8 @@ export const PAUSE_EVENT = "mc-pause";
 export type PauseMenuId =
   | "close"
   | "resume"
+  /** Opens Table view over the table (#659). */
+  | "table-view"
   | "full-game-log"
   /** The host's Room section (co-hosts, Hand over hosting) opens or closes (#884). */
   | "room"

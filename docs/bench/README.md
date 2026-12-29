@@ -112,3 +112,26 @@ time per frame there moved more between two runs of one build than between build
 ## Baselines
 
 `panels-baseline-<date>.json` holds one run per profile (`desktop`, `phone`), taken on `main` before the routing rewrite.
+
+# Table benchmark
+
+`scripts/bench-table.mjs` measures the Phaser table on a server that is already running with the test hooks: the dev
+server, or `vite build --mode e2e --outDir dist-bench` served by `vite preview`, which answers the `/src/` imports the
+script makes. A plain `vite build` serves neither. It takes the rig's e2e lock as `bench-panels.mjs` does (`--no-lock`
+when nothing else runs).
+
+```sh
+node scripts/bench-table.mjs --port 5173 --layout classic --size 1440x900
+node scripts/bench-table.mjs --port 5173 --only tab,resize --throttle 4 --profile artifacts/bench/tab.cpuprofile
+node scripts/bench-table.mjs --port 5173 --verify --only verify
+```
+
+- It prints, for each piece of work, how often the table was rebuilt, script time, frame times, draw calls and texture
+  uploads, and for repeated work (resizes, layout switches, sheets, games) what was still held afterwards: objects,
+  textures, listeners, tweens, timers and heap.
+- `--layout` takes any id in the app's list (`src/table-layouts/index.ts`); `--size`, `--card-size`, `--dark` and
+  `--players-fixture` (the `?screen=board` query) set up the table, and `--guide full` turns the guided mode on. `--only` runs the labels containing any of its parts.
+- `--verify` presses through the focus route and, after every step that did not rebuild the table, draws it again in full
+  and compares the two display lists (kinds, positions, text, alpha, depth, press areas). Run it after changing what a
+  draw reads of keyboard or pad focus (`view/focus-redraw.ts`).
+- It runs headless on the GPU with sound muted. Compare only runs from one machine under the same load.

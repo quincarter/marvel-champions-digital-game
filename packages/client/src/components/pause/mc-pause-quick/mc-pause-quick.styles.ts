@@ -19,6 +19,12 @@ export const McPauseQuickStyles = [
       flex: 1 1 0;
       min-width: 0;
     }
+    .line.wraps {
+      flex-wrap: wrap;
+    }
+    .line.wraps > * {
+      flex-basis: 95px;
+    }
     .toggle {
       flex-grow: 1.35;
       min-height: 44px;

@@ -32,7 +32,7 @@
 
 import type { GameEvent, InstanceId, ZoneId } from "@mc/engine";
 import type { ArtSource } from "../art/art-source.js";
-import type { Rect } from "./layout.js";
+import { CARD_ASPECT, type Rect } from "./layout.js";
 
 export interface Travel {
   /** Stable within one command, so a list can key on it. */
@@ -49,6 +49,10 @@ export interface Travel {
    * card's face, whatever it became since (a card dealt and revealed in one command is already in play).
    */
   readonly facedown: boolean;
+  /** On a table of loose cards: the face or back it flies as, loaded if need be. Such a travel is never a plain box. */
+  readonly picture?: ArtSource;
+  /** What it flies as when `picture` turns out to have no file: its back. */
+  readonly spare?: ArtSource;
   /** The card's own face, when the scene already has it cached — the ghost draws the scan instead of a plain parchment rectangle. Null falls back to the rectangle, the same as before this existed. */
   readonly art: ArtSource | null;
 }
@@ -166,4 +170,99 @@ export function travelsFrom(
     const order = draws.indexOf(travel);
     return order > 0 ? { ...travel, delayMs: Math.round(order * gap) } : travel;
   });
+}
+
+type CardMove = Extract<GameEvent, { type: "cardMoved" }>;
+
+/**
+ * The moves of a villain phase wait for the beat that shows them: of those `waiting`, what the table drawn now shows
+ * (`zoneNow`) has happened since. A card that moved twice flies only the last of it, and a boost card arriving at its
+ * enemy is the phase's own flight.
+ */
+export function releaseMoves(
+  waiting: readonly CardMove[],
+  zoneNow: (instanceId: InstanceId) => ZoneId | null,
+): { readonly due: readonly CardMove[]; readonly waiting: readonly CardMove[] } {
+  const last = new Map<InstanceId, number>();
+  const first = new Map<InstanceId, CardMove>();
+  waiting.forEach((move, index) => {
+    const from = (first.get(move.instanceId) ?? move).from;
+    first.set(move.instanceId, first.get(move.instanceId) ?? move);
+    const now = zoneNow(move.instanceId);
+    if (now && zoneKey(now) === zoneKey(move.to) && zoneKey(now) !== zoneKey(from)) last.set(move.instanceId, index);
+  });
+  return {
+    due: waiting.filter((move, index) => last.get(move.instanceId) === index && move.to.kind !== "boost"),
+    waiting: waiting.filter((move, index) => index > (last.get(move.instanceId) ?? -1)),
+  };
+}
+
+/** What a card could fly as on a table of loose cards. */
+export interface LooseLook {
+  /** Its scan, or null for a card that has none. */
+  readonly face: ArtSource | null;
+  readonly back: ArtSource;
+  /** It lies facedown where it went. */
+  readonly facedown: boolean;
+  readonly encounter: boolean;
+  /** An ally or a minion, or a card facedown as one: the villain phase flies its defeat itself. */
+  readonly character: boolean;
+}
+
+/** Where a card's face is not for reading: it goes there as its back. */
+const FACEDOWN_ZONES = new Set<ZoneId["kind"]>([
+  "deck",
+  "encounterDeck",
+  "separateDeck",
+  "scenarioDeck",
+  "dealtEncounter",
+  "boost",
+  "tucked",
+]);
+
+/** Where an encounter card nobody has turned over comes from. */
+const UNREVEALED = new Set<ZoneId["kind"]>(["encounterDeck", "scenarioDeck", "dealtEncounter"]);
+const IN_PLAY = new Set<ZoneId["kind"]>(["playArea", "villainArea"]);
+const BEATEN_TO = new Set<ZoneId["kind"]>(["discard", "encounterDiscard", "victoryDisplay"]);
+
+/**
+ * The travels of a table of loose cards (#659), each a real card, or its back where it has no scan. A boost card leaving
+ * is left to its spotlight when one will show it, and while the villain phase replays, a character defeated to the
+ * phase's own motion.
+ */
+export function looseTravels(
+  events: readonly GameEvent[],
+  travels: readonly Travel[],
+  lookOf: (instanceId: InstanceId) => LooseLook,
+  table: {
+    readonly seat: string;
+    readonly replaying: boolean;
+    readonly spotlit: (instanceId: InstanceId) => boolean;
+  },
+): readonly Travel[] {
+  return travels.flatMap((travel) => {
+    const event = events[Number(travel.id.slice("travel-".length))];
+    if (event?.type !== "cardMoved") return [];
+    const { from, to } = event;
+    if (from.kind === "boost" && table.spotlit(travel.instanceId)) return [];
+    const look = lookOf(travel.instanceId);
+    if (table.replaying && look.character && IN_PLAY.has(from.kind) && BEATEN_TO.has(to.kind)) return [];
+    // While the phase replays, a card off the encounter deck or a boost card may be one the rail has not turned over.
+    const unturned = table.replaying && (from.kind === "boost" || (look.encounter && UNREVEALED.has(from.kind)));
+    const facedown =
+      unturned ||
+      travel.draw ||
+      look.facedown ||
+      FACEDOWN_ZONES.has(to.kind) ||
+      (to.kind === "hand" && to.playerId !== table.seat);
+    const picture = facedown ? look.back : (look.face ?? look.back);
+    return [{ ...travel, picture, spare: look.back }];
+  });
+}
+
+/** `rect` as a card no taller than `maxHeight`, about its middle: a panel or a side is not a card. */
+export function cardSized(rect: Rect, maxHeight: number): Rect {
+  const height = Math.min(rect.height, maxHeight, rect.width / CARD_ASPECT);
+  const width = height * CARD_ASPECT;
+  return { x: rect.x + (rect.width - width) / 2, y: rect.y + (rect.height - height) / 2, width, height };
 }

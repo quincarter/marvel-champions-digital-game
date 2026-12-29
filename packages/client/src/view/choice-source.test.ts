@@ -35,6 +35,7 @@ import {
   costCardsPromptTitleOf,
   promptTitleOf,
   discardCountNoteOf,
+  heldDiscardWordsOf,
 } from "./choice-source.js";
 
 describe("choiceSourceOf: a real Doctor Strange game", () => {
@@ -710,6 +711,21 @@ describe("promptTitleOf: the end-of-phase discard", () => {
     expect(discardCountNoteOf(prompt, { minSelections: 2, maxSelections: 2 })).toBe("select at least 2");
     expect(discardCountNoteOf(prompt, { minSelections: 0, maxSelections: 5 })).toBe("select any number to discard");
     expect(discardCountNoteOf({ kind: "mulligan", handSize: 5 }, { minSelections: 0, maxSelections: 5 })).toBeNull();
+  });
+
+  test("a hand that shows its picks counts down what is still owed, then says more may go", () => {
+    const owed = { minSelections: 2, maxSelections: 7 };
+    expect([0, 1, 2, 7].map((picked) => heldDiscardWordsOf(5, owed, picked).line)).toEqual([
+      "2 more to pick · hand size 5",
+      "1 more to pick · hand size 5",
+      "you may discard more",
+      "that is enough to go on",
+    ]);
+    expect(heldDiscardWordsOf(5, owed, 0).title).toBe("Discard at least 2");
+    expect(heldDiscardWordsOf(5, { minSelections: 0, maxSelections: 5 }, 0)).toEqual({
+      title: "Discard any cards?",
+      line: "select any number to discard",
+    });
   });
 });
 

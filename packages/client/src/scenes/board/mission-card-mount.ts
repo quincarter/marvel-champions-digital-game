@@ -1,8 +1,8 @@
 /**
  * The board's mount for the mission card (#1681, `components/mission-card`): as a campaign battle opens, what the
  * mission does that a normal game does not, under the battle's first story line. It stands where the open log does
- * (`view/log-dock.ts`): beside the table, which is laid out in what is left, or in the tab area of a tabbed layout, so
- * it never lies over a card. The words are the Mission guide's own points; it only reads the game.
+ * (`view/log-dock.ts`): beside the table, which is laid out in what is left, or in the table's place on a small screen,
+ * so it never lies over a card. The words are the Mission guide's own points; it only reads the game.
  *
  * It opens once a game, by itself, on the first clear sight of a fresh table, and closes for good: Pause's Mission guide
  * has the same points from then on. Whether it is open is kept outside the scene, so leaving the Board and coming back
@@ -130,11 +130,11 @@ export class BoardMissionCard {
    * Commands played on from version `from`: the story's next line may come. Where the card has the tab area, one played
    * here puts the table back; another device's does not.
    */
-  played(from: number, tabbed: boolean): void {
+  played(from: number, smallScreen: boolean): void {
     const { state } = appSession().store;
     if (!this.open || !state.game) return;
     card!.released = true;
-    if (tabbed && playedHere(state, from, this.#host.seats(state.game))) card = null;
+    if (smallScreen && playedHere(state, from, this.#host.seats(state.game))) card = null;
   }
 
   /** Closes it for this game; false when it was not open. */

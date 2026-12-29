@@ -30,6 +30,7 @@ import { installLazyText } from "./ui/lazy-text.js";
 import { installSafeWordWrap } from "./ui/safe-word-wrap.js";
 import { installColorScheme } from "./ui/color-scheme-phaser.js";
 import { appSession } from "./session.js";
+import { installPreviewService } from "./engine/preview-service.js";
 import { backfillProgress, runStatsBackfill } from "./progression/stats-backfill.js";
 import { refreshUnlocks } from "./progression/progression.js";
 import { startBackfillToastWatch } from "./scenes/backfill-toast-watch.js";
@@ -38,6 +39,7 @@ import { reloadCheck, startAppLinks } from "./platform/app-links.js";
 import { gameLinkOf } from "./platform/game-address.js";
 import { hadRoom, roomLinkOf } from "./platform/room-address.js";
 import { setStartupPacksLoad } from "./packs/startup-packs.js";
+import { chooseTableLayout, currentTableLayout } from "./table-layouts/index.js";
 import { installSceneLoader, startIdlePreload } from "./scenes/scene-loader.js";
 import { startPadToastWatch } from "./scenes/pad-toast-watch.js";
 import { startRoomNoticeWatch } from "./scenes/room-notice-watch.js";
@@ -128,6 +130,14 @@ sessionGate.beforeLeaving(async () => {
 // second copy: `scenes/settings.ts` mutates that same object, and every text
 // object this game creates from here on must read the resolution it left behind.
 const settings = appSession().settings;
+
+// What a command would do is worked out where the engine runs, not on this thread (`engine/preview-service.ts`).
+installPreviewService(() => {
+  const { host, store } = appSession();
+  return { host, state: store.state.game, version: store.state.version };
+});
+// The saved table layout's code and what its ground needs, ahead of the first game (`scenes/board.ts` draws with it).
+void chooseTableLayout(settings.tableLayout).then(() => currentTableLayout().prepare?.());
 
 // The game draws at the screen's own density (`platform/screen-settings.ts`), unless `?renderscale=off`.
 const screen = screenEnvironment();

@@ -77,7 +77,7 @@ export class ThemeButtonScene extends Phaser.Scene {
     }
     const own = themeSlots().get(top);
     if (own) {
-      this.#place(own);
+      this.#place(own === "menu" ? null : own);
       return;
     }
     const running = manager

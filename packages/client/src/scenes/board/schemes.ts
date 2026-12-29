@@ -8,6 +8,7 @@
  * setting (`largeSchemeListLayout`) every scheme is a large card and the whole list scrolls, mains included.
  */
 
+import { rowsWanted, showRow, type WantedRow } from "../../view/scheme-rows-wanted.js";
 import { cardRectInRow } from "../../view/card-hover.js";
 import { drawArt } from "../../art/card-art.js";
 import { countTween } from "../../ui/bound-tween.js";
@@ -49,6 +50,7 @@ import {
   type LargeSchemeShape,
   type SchemeListLayout,
 } from "../../view/scheme-list-layout.js";
+import { looseMeterRect } from "../../view/loose-schemes.js";
 import { VariableListScroll } from "../../view/variable-list-scroll.js";
 import { threatFromValue } from "../../view/threat-motion.js";
 import { schemeTokenStrips, schemeTokenStripsForRoom } from "../../view/scheme-token-strips.js";
@@ -66,6 +68,9 @@ import { tallGrowthFor } from "../../view/threat-meter-layout.js";
 import { schemeStackLayout, stackOrder } from "../../view/scheme-list-layout.js";
 import { StackSwipe, schemePickIds, stackFlip, stackFrontAfter, stackShowsEligible } from "../../view/scheme-stack.js";
 import { fillCardShape } from "../../ui/card-frame.js";
+import { openCardStrip } from "./card-strip.js";
+import { PlayAreaScroll } from "../../view/play-area-row.js";
+import { focusSliceAcross, schemeRowAcross } from "../../view/scheme-row-layout.js";
 
 /**
  * The schemes column's scroll position and what it last scrolled to, kept by the scene across draws (a board redraw
@@ -75,6 +80,8 @@ export class SchemeScrollState {
   readonly scroll = new VariableListScroll();
   /** The focused card the last scrolling draw saw, so a wheel scroll is not undone by the next redraw. */
   lastFocus: InstanceId | null = null;
+  /** Whether the draw last made laid the column out. */
+  drawn = false;
   /** The open target list the last scrolling draw saw, as a key. */
   lastTargets: string | null = null;
   /** Stack schemes: the scheme at the front of the stack (null: the main scheme). */
@@ -83,15 +90,28 @@ export class SchemeScrollState {
   stackTargets: string | null = null;
   /** The swipe on the stack's front card, kept across the redraw a flip makes mid-drag. */
   readonly swipe = new StackSwipe();
+  /** The sideways scroll of schemes standing in a row. */
+  readonly across: PlayAreaScroll = new PlayAreaScroll(() => this.requestDraw?.());
+  requestDraw: (() => void) | null = null;
 }
 
-export function drawSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
+export function drawSchemes(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  model: BoardModel,
+  options: { readonly across?: boolean } = {},
+): void {
+  // Tower Defense's own second main scheme is drawn like the first, pinned above the side schemes.
+  const all = [model.mainScheme, ...model.extraMainSchemes, ...model.sideSchemes];
+  // No paper panel round a row: each scheme stands on the table by itself.
+  if (options.across) {
+    drawSchemeRow(ctx, rect, all, 1 + model.extraMainSchemes.length);
+    return;
+  }
   const { scene } = ctx;
   const g = scene.add.graphics();
   paintPanel(g, rect, "card", "rest");
 
-  // Tower Defense's own second main scheme is drawn like the first, pinned above the side schemes.
-  const all = [model.mainScheme, ...model.extraMainSchemes, ...model.sideSchemes];
   const k = Math.max(1, ctx.cardScale);
   const needsOf = (scheme: SchemePanel): SchemeRowNeeds => ({
     attachments: scheme.attachments.length,
@@ -146,6 +166,50 @@ export function drawSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
 }
 
 /**
+ * The schemes side by side (`view/scheme-row-layout.ts`). Past a readable width the row scrolls sideways, as the play
+ * area's does (`zones.ts`). Large schemes widens each for its whole card; Stack schemes does the same, since a row
+ * already shows every scheme and has no height for a deck.
+ */
+function drawSchemeRow(ctx: BoardDrawContext, rect: Rect, all: readonly SchemePanel[], mains: number): void {
+  const { slots, shape } = schemeRowAcross(rect, {
+    mains,
+    sides: all.length - mains,
+    scale: ctx.cardScale,
+    large: ctx.largeSchemes || ctx.schemeStack,
+  });
+  drawStripAcross(ctx, rect, all, slots, (rowCtx, at, index) => drawScheme(rowCtx, at, all[index]!, shape), {
+    x: rect.x - 3,
+    y: rect.y - 3,
+    width: rect.width + 6,
+    height: rect.height + 6,
+  });
+}
+
+/** Schemes in one row that scrolls sideways past what fits: each painted by `paint` at its slot, cut to `clip`. */
+export function drawStripAcross(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  all: readonly SchemePanel[],
+  slots: readonly Rect[],
+  paint: (ctx: BoardDrawContext, slot: Rect, index: number) => void,
+  clip: Rect,
+): void {
+  const { schemeScroll: state } = ctx;
+  const items = all.map((scheme, index) => ({ id: scheme.instanceId, slot: slots[index]! }));
+  state.requestDraw = () => ctx.requestDraw();
+  // Made before the schemes, so they keep their own presses: a drag that starts between them still scrolls.
+  const cards = openCardStrip(ctx, state.across, rect);
+  // Settled even while all fit, so the scheme that makes the row overflow is known as new and scrolled into view.
+  cards.settle(rect, items);
+  cards.draw(items, paint, {
+    clip,
+    holdsTableDrag: true,
+    offscreenFocus: focusSliceAcross,
+    chevrons: { key: "schemeChevron", look: "solid", height: slots[0]!.height },
+  });
+}
+
+/**
  * The lines a scheme draws between its subtitle and its meter (counters, area notes, tucked cards, a printed ability),
  * as the room they take under a large card drawn above its text, so the setting never hides one of them.
  */
@@ -176,7 +240,13 @@ const STACK_NAME_BAND = 0.1;
  * A pad or keyboard reaches the same: A on a band brings it forward and A on the front card opens the fan, which lists
  * every scheme, those past the three bands too (`BoardDrawContext.activateCard`). Inspect stays on its own button.
  */
-function drawSchemeStack(ctx: BoardDrawContext, rect: Rect, all: readonly SchemePanel[]): boolean {
+export function drawSchemeStack(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  all: readonly SchemePanel[],
+  /** Another look for the front card and where it lies (loose cards). */
+  custom?: { readonly layout: typeof schemeStackLayout; readonly draw: typeof drawScheme },
+): boolean {
   const { scene, schemeScroll: state } = ctx;
   const ids = all.map((scheme) => scheme.instanceId);
   const selection = ctx.controller.selection;
@@ -191,7 +261,7 @@ function drawSchemeStack(ctx: BoardDrawContext, rect: Rect, all: readonly Scheme
   const frontIndex = Math.max(0, decided.front ? ids.indexOf(decided.front) : 0);
   const order = stackOrder(all, frontIndex);
   const infoExtra = Math.max(...all.map((scheme) => largeInfoExtra(ctx, scheme)));
-  const stack = schemeStackLayout(rect, all.length, infoExtra);
+  const stack = (custom?.layout ?? schemeStackLayout)(rect, all.length, infoExtra);
   // A decision that answers on the table (a target, divided power, a cost or a discard) and can pick a scheme the stack
   // hides past the bands it actually draws is answered on the full list instead (Codex review on PR #831, review on
   // #834): there every scheme is a focus stop. A decision asked on a sheet of its own picks no scheme and keeps the stack.
@@ -266,7 +336,7 @@ function drawSchemeStack(ctx: BoardDrawContext, rect: Rect, all: readonly Scheme
   // The front card, whole, over them. A swipe flips as soon as it has travelled far enough (`StackSwipe`), so a slow
   // swipe that rests before it lifts still flips.
   const front = order[0]!;
-  drawScheme(ctx, stack.front.rect, front, stack.front.shape, {
+  (custom?.draw ?? drawScheme)(ctx, stack.front.rect, front, stack.front.shape, {
     onTap: fan,
     drag: {
       onDrag: (deltaX) => {
@@ -274,6 +344,8 @@ function drawSchemeStack(ctx: BoardDrawContext, rect: Rect, all: readonly Scheme
         if (step !== 0) flip(step);
       },
       onDragEnd: () => state.swipe.end(),
+      // A stack flips one card at a time and never glides.
+      onPress: () => false,
     },
   });
   ctx.frame.cardActivate.set(front.instanceId, fan);
@@ -290,32 +362,42 @@ function drawSchemeStack(ctx: BoardDrawContext, rect: Rect, all: readonly Scheme
 }
 
 /** The rows that scroll: drawn once at scroll 0 into a clipped region that moves them, with a hint at a cut edge. */
-function drawScrollingRows(
+export function drawScrollingRows(
   ctx: BoardDrawContext,
   list: SchemeListLayout,
   viewport: Rect,
   all: readonly SchemePanel[],
   shape: LargeSchemeShape | null,
+  /** Another look for the rows and the cut-edge hint (loose cards). */
+  custom?: { readonly draw: typeof drawScheme; readonly hint: { readonly fade: number; readonly chevron: number } },
 ): void {
   const { scene, schemeScroll: state } = ctx;
   const rows = list.rows.filter((row) => !row.pinned);
   const ids = rows.map((row) => all[row.index]!.instanceId);
 
-  // What to bring into view before drawing: the focused scheme, and the targets of a target prompt that just opened.
-  if (state.lastFocus !== ctx.focusedCard) {
-    state.lastFocus = ctx.focusedCard;
-    const at = ctx.focusedCard ? ids.indexOf(ctx.focusedCard) : -1;
-    if (at >= 0) state.scroll.scrollIntoView(at, list.heights, viewport.height);
+  // What to bring into view before drawing: the focused card, and the targets of a target prompt that just opened. A
+  // captive is under his scheme (loose cards).
+  const held = (id: InstanceId): readonly InstanceId[] => ctx.tableMarks?.captives.get(id) ?? [];
+  const show = (row: WantedRow): void =>
+    showRow(state.scroll, row, rows[row.at]!.scrollIndex, list.heights, viewport.height);
+  state.drawn = true;
+  const overflows = list.heights.reduce((sum, height) => sum + height, 0) > viewport.height;
+  const focusedId = ctx.focusedAmong(overflows ? ids.flatMap((id) => [id, ...held(id)]) : []);
+  if (state.lastFocus !== focusedId) {
+    state.lastFocus = focusedId;
+    const [focused] = focusedId ? rowsWanted(ids, [focusedId], held) : [];
+    if (focused) show(focused);
   }
   const selection = ctx.controller.selection;
   const targets = selection.kind === "targeting" ? selection.action.targets : null;
   const targetKey = targets ? targets.join(",") : null;
   if (targetKey !== state.lastTargets) {
     state.lastTargets = targetKey;
-    const wanted = targets ? rows.filter((_row, at) => targets.includes(ids[at]!)) : [];
+    const wanted = targets ? rowsWanted(ids, targets, held) : [];
     state.scroll.clamp(list.heights, viewport.height);
-    const shown = wanted.some((row) => fullyVisible(row.rect, state.scroll.offsetPx, viewport));
-    if (wanted.length > 0 && !shown) state.scroll.scrollIntoView(wanted[0]!.scrollIndex, list.heights, viewport.height);
+    // A held card's line is below its scheme's own rect, so only the scroll itself can tell it is in view.
+    const shown = wanted.some((row) => !row.held && fullyVisible(rows[row.at]!.rect, state.scroll.offsetPx, viewport));
+    if (wanted.length > 0 && !shown) show(wanted[0]!);
   }
 
   // Where each scrolling row is right now: its rect, clipped to the viewport, is the tap, focus and ring rect, and a
@@ -370,7 +452,7 @@ function drawScrollingRows(
       ctx.makeTapTarget(target, id, onTap, drag, onHover, clip, modeTap, host);
     },
   };
-  for (const row of rows) drawScheme(rowCtx, row.rect, all[row.index]!, shape);
+  for (const row of rows) (custom?.draw ?? drawScheme)(rowCtx, row.rect, all[row.index]!, shape);
   // Which of them also stand as their card's hover rect (an attachment's strip does, by identity).
   for (const entry of registered) entry.hover = ctx.frame.hitRects.get(entry.id) === entry.rect;
   for (const id of [...ids, ...registered.map((entry) => entry.id)]) {
@@ -378,7 +460,7 @@ function drawScrollingRows(
     if (drawn) art.set(id, drawn);
   }
   region.content.add(scene.children.list.slice(before));
-  hint = drawScrollHint(ctx, viewport, list.heights);
+  hint = drawScrollHint(ctx, viewport, list.heights, custom?.hint);
   region.syncInteractivity();
   place(state.scroll.offsetPx);
   armed = true;
@@ -388,13 +470,18 @@ function drawScrollingRows(
  * A fade and a chevron on whichever edge of the schemes viewport has more rows past it: under the
  * last visible row while there are more below, under the pinned scheme once the list has been scrolled.
  */
-function drawScrollHint(ctx: BoardDrawContext, viewport: Rect, heights: readonly number[]): (offset: number) => void {
+function drawScrollHint(
+  ctx: BoardDrawContext,
+  viewport: Rect,
+  heights: readonly number[],
+  colors: { readonly fade: number; readonly chevron: number } = { fade: surface.card.hex, chevron: surface.ink.hex },
+): (offset: number) => void {
   const { scene } = ctx;
   const total = heights.reduce((sum, height) => sum + height, 0);
   const maxOffset = Math.max(0, total - viewport.height);
   const band = 14;
   const g = scene.add.graphics();
-  const style = { ...textStyle({ ...typeRole.label, size: 16 }, surface.ink.hex), fontStyle: "bold" };
+  const style = { ...textStyle({ ...typeRole.label, size: 16 }, colors.chevron), fontStyle: "bold" };
   const down = scene.add
     .text(viewport.x + viewport.width - 16, viewport.y + viewport.height - 9, "", style)
     .setOrigin(0.5);
@@ -409,7 +496,7 @@ function drawScrollHint(ctx: BoardDrawContext, viewport: Rect, heights: readonly
     const step = band / steps;
     for (let i = 0; i < steps; i++) {
       const alpha = 0.2 + (0.75 * (i + 1)) / steps;
-      g.fillStyle(surface.card.hex, alpha);
+      g.fillStyle(colors.fade, alpha);
       if (more) g.fillRect(viewport.x, viewport.y + viewport.height - band + i * step, viewport.width, step);
       if (back) g.fillRect(viewport.x, viewport.y + band - (i + 1) * step, viewport.width, step);
     }
@@ -440,6 +527,7 @@ export function schemeArtWidth(rect: Rect, cardScale = 1): number {
 
 /** `large`: the Large schemes setting's card shape for this row (`largeSchemeListLayout`), null for the usual row. */
 export function schemeMeterRect(rect: Rect, cardScale = 1, large: LargeSchemeShape | null = null): Rect {
+  if (large?.mode === "foot") return looseMeterRect(rect);
   const { text } = schemeRowGeometry(rect, schemeArtWidth(rect, cardScale), large);
   // A short row (a side scheme at 52px) keeps a slimmer meter so its name and "SIDE SCHEME · WRECKER" stay above it.
   if (!large && schemeRowIsCompact(rect, cardScale)) {
@@ -589,7 +677,8 @@ export function drawScheme(
     // Not a card's own target (`makeTapTarget`): the pile tile keeps the card's focus ring, and a target prompt
     // answers on the cards themselves, not on this line.
     const open = note.instanceIds.length > 0 ? (): void => ctx.openScenarioArea(note.name) : null;
-    if (open) areaTargets.push(() => addTapTarget(scene, strip, { onTap: open, onInspect: open }));
+    // In a row that scrolls sideways, a drag that starts on the line scrolls it like anywhere else.
+    if (open) areaTargets.push(() => addTapTarget(scene, strip, { onTap: open, onInspect: open, ...ctx.rowDrag }));
   }
   // Cards tucked under the scheme (Negative Zone Prison's defeated allies): the engine's target, then a row of card
   // backs under their label, or the label alone as a strip where the panel has no room for the row. Each back opens
@@ -760,7 +849,7 @@ export function drawScheme(
  * Draws a scheme's attachment strips, and returns what registers their tap targets: called after the scheme's own
  * target, so a strip's press is the attached card's and not the scheme's. A strip is the card's hover spot too.
  */
-function drawSchemeAttachments(
+export function drawSchemeAttachments(
   ctx: BoardDrawContext,
   strips: readonly Rect[],
   attachments: SchemePanel["attachments"],

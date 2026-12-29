@@ -59,6 +59,17 @@ describe("preventionPreviewOf (#394)", () => {
     expect(preventionPreviewOf(tough, POOL_DEPS, option)!.hp).toMatchObject({ now: 10, ifResolves: 10 });
   }, 60_000);
 
+  test("what is taken is not cut down to the hit points left, and names a hero that is the player's own", async () => {
+    const { game, option } = await backflipWindow();
+    const target = game.players[0]!.identity.instanceId;
+    const instance = game.instances[target]!;
+    // 1 hit point left and 2 coming.
+    const low = { ...game, instances: { ...game.instances, [target]: { ...instance, damage: 9 } } };
+    const preview = preventionPreviewOf(low, POOL_DEPS, option)!;
+    expect(preview.hp).toMatchObject({ now: 1, ifResolves: 0, withInterrupt: 1 });
+    expect(preview.taken).toEqual({ ifResolves: 2, withInterrupt: 0, targetName: "Spider-Man", ownHero: true });
+  }, 60_000);
+
   test("a partial prevention says how much of the damage", () => {
     expect(preventedAmountLine({ incoming: 3, prevented: 1 })).toBe("1 of 3 damage");
   });

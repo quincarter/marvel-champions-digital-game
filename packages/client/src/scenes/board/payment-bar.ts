@@ -2,18 +2,34 @@
  * The payment bar that sits over the hand while a card is being paid for.
  */
 
+import type Phaser from "phaser";
+import { cardOf, type InstanceId } from "@mc/engine";
+import { drawArt } from "../../art/card-art.js";
+import { appSession } from "../../session.js";
+import { artFor } from "../../art/art-source.js";
+import { faceOf } from "../../view/board-model.js";
 import { t } from "../../i18n/translate.js";
 import { accent, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitText, fitWrapped, McButton } from "../../ui/widgets.js";
 import type { Rect } from "../../view/layout.js";
 import { BAR_ROW, paymentBarLayout } from "../../view/payment-bar-layout.js";
-import { ICON_ROOM, iconSpots, owedProse, type OwedResource } from "../../view/owed-resources-text.js";
-import { resourceCount, type PaymentView } from "../../view/payment-model.js";
+import { ICON_ROOM, iconSpots, type OwedResource } from "../../view/owed-resources-text.js";
+import {
+  closedPaymentBoxLines,
+  paymentBoxLines,
+  stillNeeds,
+  type PaymentBoxLine,
+} from "../../view/payment-box-lines.js";
+import type { PaymentView } from "../../view/payment-model.js";
 import { resourceGlyph, resourceGlyphSpec } from "../../view/resource-glyphs.js";
 import type { BoardDrawContext } from "./context.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
+import { drawPayerRow, hasRows, payerRowHeight, payerRowWanted, payersBeside } from "./payer-row.js";
 import { focusKey } from "./selection.js";
+import type { TableAsk } from "./table-targeting.js";
+import { drawPromptBox, type BarTone, type BoxButton, type BoxPrompt } from "./prompt-box.js";
+import { promptPips } from "../../view/prompt-box-layout.js";
 
 /**
  * "PAYING 1 / 3 — Photon Blast → Klaw. Tap cards to spend." on Hero Red, with
@@ -28,14 +44,15 @@ import { focusKey } from "./selection.js";
 /** The bar's lines start here and shrink only as far as they must to fit their rect. */
 const WORDS_SIZE = 13;
 
-export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: PaymentView): void {
+export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: PaymentView, tone: BarTone = "strip"): void {
+  if (tone === "box") return drawPaymentBox(ctx, rect, payment);
   const { scene, controller } = ctx;
   // Where each part sits is `view/payment-bar-layout.ts`'s decision. The bar's bottom row stays where the one-row bar
   // sits; a bar with more rows (a phone's X stepper, the lock note) grows upward over the table above the hand.
   const reductions = payment.costReductionOptions;
   const picker = payment.xPicker;
-  // The order note is the touch path to what a hover shows on a mouse: the tabbed (phone) board has no hover.
-  const orderNote = ctx.tabbed ? payment.orderNote : null;
+  // The order note is the touch path to what a hover shows on a mouse: the small-screen board has no hover.
+  const orderNote = ctx.smallScreen ? payment.orderNote : null;
   const layout = paymentBarLayout(rect.width, {
     stepper: picker !== null,
     reductions: reductions.length,
@@ -47,6 +64,7 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
   });
   const originX = rect.x;
   const originY = rect.y + BAR_ROW - layout.height;
+  ctx.frame.askStrip = { x: originX, y: originY, width: rect.width, height: layout.height };
   const at = (r: Rect): Rect => ({ x: originX + r.x, y: originY + r.y, width: r.width, height: r.height });
   const g = scene.add.graphics();
   g.fillStyle(accent.heroRed.hex, 1).fillRect(originX, originY, rect.width, layout.height);
@@ -136,20 +154,11 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
     ctx.frame.focusRects.set(focusKey({ kind: "xMore" }), moreRect);
   }
 
-  const owed = owedProse(payment.outstanding, ({ type, count }) => resourceCount(count, type));
-  const outstanding = owed ? ` ${t("board.bar.stillNeeds", { what: owed })}` : "";
-  // The price note comes before the instruction: a denominator that isn't the number printed on the card is
-  // the first thing a player will question, and "tap cards to spend" can wait behind the answer.
-  const note = payment.priceNote ? ` ${payment.priceNote}.` : "";
-  // A search that finds nothing unless a card in hand pays for it says which card, ahead of the instruction (#966).
-  const search = payment.searchNote ? ` ${payment.searchNote}.` : "";
   // What the picks add beyond the cost, and who helped pay: counted from the engine's own query, never worked out here.
   const over = payment.overpaidNote ? ` ${payment.overpaidNote}.` : "";
   const held = payment.lockedNote ? ` ${payment.lockedNote}.` : "";
   const helped = payment.helperLines.map((line) => ` ${line}.`).join("");
-  // A counter spent as a cost, before and after ("Web-Shooter 2 → 1"): after the instruction and the still-needs note, which the 2-line box must not clamp off.
-  const counters = payment.counterNotes.map((line) => ` ${line}.`).join("");
-  const prose = `${payment.headline}.${note}${search} ${t("board.bar.tapToSpend")}${outstanding}${counters}`;
+  const prose = `${payment.headline}.${whatToSpend(payment)}`;
   const line = words(layout.prose, layout.inlineNotes ? `${prose}${over}${held}${helped}` : prose, 2);
   drawOwedIcons(scene, line, payment.outstanding);
   if (layout.over && payment.overpaidNote) words(layout.over, `${payment.overpaidNote}.`, 1);
@@ -186,8 +195,227 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
   ctx.frame.focusRects.set("payment:cancel", cancelRect);
 }
 
+/** What follows the headline: the price, the instruction, what is still owed and what a counter cost leaves. */
+function whatToSpend(payment: PaymentView, instruction = t("board.bar.tapToSpend")): string {
+  const owed = stillNeeds(payment);
+  const outstanding = owed ? ` ${owed}` : "";
+  // The price note comes before the instruction: a denominator that isn't the number printed on the card is
+  // the first thing a player will question, and "tap cards to spend" can wait behind the answer.
+  const note = payment.priceNote ? ` ${payment.priceNote}.` : "";
+  // A search that finds nothing unless a card in hand pays for it says which card, ahead of the instruction (#966).
+  const search = payment.searchNote ? ` ${payment.searchNote}.` : "";
+  // A counter spent as a cost, before and after ("Web-Shooter 2 → 1"): after the instruction and the still-needs note, which the 2-line box must not clamp off.
+  const counters = payment.counterNotes.map((line) => ` ${line}.`).join("");
+  return `${note}${search} ${instruction}${outstanding}${counters}`;
+}
+
+/**
+ * The same payment in a low box at a phone's foot: a small picture of the card, how much is paid, and Pay once it can
+ * be pressed. What each card on the table and in the hand can do is said on the card.
+ */
+export function drawPaymentFoot(
+  ctx: BoardDrawContext,
+  box: Rect,
+  payment: PaymentView,
+  /** A payment the game asks for as a decision: its words, and its own ways to answer. */
+  ask: Pick<TableAsk, "question" | "buttons"> | null = null,
+  /** Where the buttons stand when the words and they are two boxes, one at each side of the hand. */
+  buttonsAt: Rect | null = null,
+): void {
+  const { scene, controller } = ctx;
+  const full = payment.paid >= payment.required || payment.payReady;
+  const owed = whatToSpend(payment, "").trim();
+  // What the mark on the last card picked says, once there is an order to change.
+  const under = payment.sources.find((source) => source.underSubject !== null)?.underSubject;
+  const order = under ? t("board.bar.markUnder", { name: under }) : t("board.bar.markOnTop");
+  const ordered = payment.spent.size > 1 && payment.orderNote !== null ? ` ${order}` : "";
+  const notes = paymentNotes(ctx, payment, null);
+  const said = ask?.question || payment.headline;
+  const ended = /[.?!]$/.test(said) ? said : `${said}.`;
+  const what = payment.payReady && !ask ? t("board.bar.readyFor", { what: said }) : ended;
+  // Beside the hand there is no height for the row: what can pay stands at the end of the words.
+  const aside = buttonsAt ? payersBeside(ctx, box, payment) : null;
+  const instruction = aside || (payment.payReady && !ask) ? "" : ` ${t("board.bar.tapGlowing")}`;
+  const words: BoxPrompt = {
+    title: t("board.bar.paidOf", { paid: payment.paid, total: payment.requiredLabel }),
+    lines: [
+      // The order takes the instruction's place: it matters from the second card on, when that has been read.
+      { text: `${what}${ordered || instruction}` },
+      ...(owed
+        ? [
+            {
+              text: owed,
+              drawn: (line: Phaser.GameObjects.Text) =>
+                drawOwedIcons(scene, line, payment.outstanding, surface.inkOnHue.hex),
+            },
+          ]
+        : []),
+      ...notes.map((text) => ({ text })),
+    ],
+    beside: true,
+    ...(aside ? { aside } : buttonsAt ? {} : paymentStrip(ctx, payment)),
+    ...paymentRows(ctx, payment),
+    progress: { text: "", paid: payment.paid, pips: promptPips(payment.required, payment.requiredLabel) },
+  };
+  const buttons: Partial<BoxPrompt> = {
+    // Until the cost is met there is nothing to press but the cards.
+    ...(ask ? footButtons(ask.buttons) : null),
+    ...(full && !ask
+      ? { primary: { ...payButton(controller, payment), width: FOOT_PAY, wrap: true, wrapFit: true } }
+      : {}),
+    ...(ask ? {} : { cancel: { label: t("common.cancel"), onClick: () => controller.cancel(), width: FOOT_CANCEL } }),
+    placed: ({ primary, cancel }) => {
+      if (ask) return ask.buttons.placed?.({ primary, cancel });
+      if (primary) ctx.frame.focusRects.set("payment:pay", primary);
+      ctx.frame.focusRects.set("payment:cancel", cancel!);
+    },
+  };
+  if (buttonsAt) {
+    // A press on the words reads the card that asks, wherever they are.
+    const { onTitle, ...pressed } = buttons;
+    drawPromptBox(ctx, buttonsAt, { title: "", beside: true, ...pressed });
+    drawPromptBox(ctx, box, { ...words, ...(onTitle ? { onTitle } : {}) });
+  } else drawPromptBox(ctx, box, { ...words, ...costPicture(ctx, payment.subject), ...buttons });
+}
+
+/** A decision's own buttons, as wide as a payment's. */
+const footButtons = ({ primary, cancel, onTitle }: TableAsk["buttons"]): Partial<BoxPrompt> => ({
+  ...(primary ? { primary: { ...primary, width: FOOT_PAY, wrap: true, wrapFit: true } } : {}),
+  ...(cancel ? { cancel: { ...cancel, width: FOOT_CANCEL, wrap: true, wrapFit: true } } : {}),
+  ...(onTitle ? { onTitle } : {}),
+});
+
+/** A small picture of the card a cost is for, at the head of its box. */
+export function costPicture(ctx: BoardDrawContext, id: InstanceId | null): Pick<BoxPrompt, "picture"> {
+  const { scene } = ctx;
+  const { game } = appSession().store.state;
+  const card = id !== null && game ? cardOf(game, id) : undefined;
+  if (id === null || !game) return {};
+  const art = card ? ctx.art.request(scene, artFor(card, faceOf(game, id))) : null;
+  return {
+    picture: (at: Rect) => {
+      if (!drawArt(scene, art, at, { fit: "contain" }))
+        scene.add.graphics().fillStyle(surface.parchment.hex, 1).fillRect(at.x, at.y, at.width, at.height);
+      scene.add.graphics().lineStyle(2, surface.inkOnHue.hex, 1).strokeRect(at.x, at.y, at.width, at.height);
+    },
+  };
+}
+
+/** What a corner box keeps for its count, Pay and Cancel side by side. */
+const BUTTONS_LEAST = 288;
+const FOOT_PAY = 72;
+const FOOT_CANCEL = 84;
+
+const payButton = (controller: BoardDrawContext["controller"], payment: PaymentView): BoxButton => ({
+  label: payment.payLabel ?? t("choice.pay"),
+  enabled: payment.payReady,
+  ...(payment.blockedBy ? { reason: payment.blockedBy } : {}),
+  onClick: () => void controller.commitPayment(),
+});
+
+const paymentNotes = (ctx: BoardDrawContext, payment: PaymentView, order = payment.orderNote): string[] =>
+  [
+    payment.overpaidNote ? `${payment.overpaidNote}.` : null,
+    payment.lockedNote ? `${payment.lockedNote}.` : null,
+    ...payment.helperLines.map((line) => `${line}.`),
+    ctx.smallScreen && payment.orderNote ? order : null,
+  ].filter((text): text is string => text !== null);
+
+/** Every card that can pay, as a row in the box. */
+const paymentStrip = (ctx: BoardDrawContext, payment: PaymentView): Pick<BoxPrompt, "strip"> =>
+  payerRowWanted(payment) === 0
+    ? {}
+    : {
+        strip: {
+          height: (width: number) => payerRowHeight(width, payment),
+          wanted: payerRowWanted(payment),
+          draw: (at) => drawPayerRow(ctx, at, payment),
+        },
+      };
+
+/** The X stepper and the cost reductions, where this payment has them. */
+function paymentRows(ctx: BoardDrawContext, payment: PaymentView): Pick<BoxPrompt, "stepper" | "choices"> {
+  const { scene, controller } = ctx;
+  const picker = payment.xPicker;
+  const step = (by: number, label: string, enabled: boolean, reason: string) => ({
+    label,
+    enabled,
+    reason,
+    onClick: () => controller.stepX(by),
+  });
+  return {
+    ...(picker
+      ? {
+          stepper: {
+            value: `X ${picker.value}`,
+            less: step(-1, "-", picker.value > picker.min, t("board.bar.xMin", { min: picker.min })),
+            more: step(1, "+", picker.value < picker.max, t("board.bar.xMax", { max: picker.max })),
+            place: (less, more) => {
+              ctx.frame.buttons.push(new McButton(scene, less), new McButton(scene, more));
+              ctx.frame.focusRects.set(focusKey({ kind: "xLess" }), less.rect);
+              ctx.frame.focusRects.set(focusKey({ kind: "xMore" }), more.rect);
+            },
+          },
+        }
+      : {}),
+    choices: payment.costReductionOptions.map((option) => {
+      const active = payment.reductions.some(
+        (r) => r.instanceId === option.instanceId && r.abilityId === option.abilityId,
+      );
+      return {
+        button: {
+          label: t(active ? "board.bar.usingSized" : "board.bar.useSized", {
+            option: option.label,
+            n: option.amount,
+          }),
+          selected: active,
+          onClick: () => controller.toggleCostReduction(option),
+        },
+      };
+    }),
+  };
+}
+
+/** The same payment in the prompt box: the card for a title, and everything the strip says under it. */
+function drawPaymentBox(ctx: BoardDrawContext, box: Rect, payment: PaymentView): void {
+  const { scene, controller } = ctx;
+  const inkHex = surface.inkOnHue.hex;
+  const boxLine = ({ text, optional, owed }: PaymentBoxLine) => ({
+    text,
+    ...(optional === undefined ? {} : { optional }),
+    ...(owed
+      ? { drawn: (line: Phaser.GameObjects.Text) => drawOwedIcons(scene, line, payment.outstanding, inkHex) }
+      : {}),
+  });
+  const aside = hasRows(payment) ? payersBeside(ctx, box, payment, BUTTONS_LEAST) : null;
+  drawPromptBox(ctx, box, {
+    title: payment.headline,
+    compacts: true,
+    lines: paymentBoxLines(payment, whatToSpend(payment).trim(), ctx.smallScreen).map(boxLine),
+    closedLines: closedPaymentBoxLines(payment, ctx.smallScreen).map(boxLine),
+    ...(aside ? { aside } : hasRows(payment) ? {} : paymentStrip(ctx, payment)),
+    ...paymentRows(ctx, payment),
+    progress: {
+      text: t("board.bar.countOf", { count: payment.paid, total: payment.requiredLabel }),
+      paid: payment.paid,
+      pips: promptPips(payment.required, payment.requiredLabel),
+    },
+    primary: payButton(controller, payment),
+    cancel: { label: t("common.cancel"), onClick: () => controller.cancel() },
+    placed: ({ primary, cancel }) => {
+      ctx.frame.focusRects.set("payment:pay", primary!);
+      ctx.frame.focusRects.set("payment:cancel", cancel!);
+    },
+  });
+}
+
 /** Each owed type's icon, over the room `owedProse` left for it, wherever the wrap put it (issue #1655). */
-function drawOwedIcons(scene: Phaser.Scene, line: Phaser.GameObjects.Text, owed: readonly OwedResource[]): void {
+function drawOwedIcons(
+  scene: Phaser.Scene,
+  line: Phaser.GameObjects.Text,
+  owed: readonly OwedResource[],
+  color: number = surface.paper.hex,
+): void {
   if (owed.length === 0) return;
   const lines = line.getWrappedText();
   const { context, padding, letterSpacing } = line;
@@ -208,7 +436,7 @@ function drawOwedIcons(scene: Phaser.Scene, line: Phaser.GameObjects.Text, owed:
         left + widthOf((lines[spot.line] ?? "").slice(0, spot.start)) + room / 2,
         top + lineHeight * (spot.line + 0.5),
         resourceGlyph(entry.type),
-        textStyle(resourceGlyphSpec({ ...typeRole.emphasis, size }), surface.paper.hex),
+        textStyle(resourceGlyphSpec({ ...typeRole.emphasis, size }), color),
       )
       .setOrigin(0.5, 0.5);
     if (glyph.width > room) glyph.setScale(room / glyph.width);

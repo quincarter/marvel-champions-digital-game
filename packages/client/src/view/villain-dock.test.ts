@@ -1,6 +1,13 @@
 import { describe, expect, test } from "vitest";
-import { boardLayout, cardRow, scrollLayout, type Rect } from "./layout.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
+import { cardRow, REFERENCE_VIEWPORTS, scrollLayout, type Rect } from "./layout.js";
+import { askingDockHeight, sentenceDockHeight } from "./loose-villain-panel-layout.js";
 import {
+  dockGrowFor,
+  heldDockHeight,
+  detailsDockHeight,
+  tallDockHeight,
+  confirmKeyPressesPhase,
   villainDockRects,
   villainDockWidthFor,
   villainPanelOn,
@@ -14,6 +21,7 @@ const overlaps = (a: Rect, b: Rect): boolean =>
 
 describe("villainPresentationFor", () => {
   const base = { dockTable: true, recap: false, peeking: false } as const;
+  const sizes = { ...REFERENCE_VIEWPORTS, phoneLandscape: { width: 844, height: 390 } };
   test.each([
     ["desktop", "rail"],
     ["tabletLandscape", "band"],
@@ -21,17 +29,17 @@ describe("villainPresentationFor", () => {
     ["phone", "tab"],
     ["phoneLandscape", "full"],
   ] as const)("%s docks as %s", (formFactor, kind) => {
-    expect(villainPresentationFor({ ...base, formFactor })).toBe(kind);
+    expect(villainPresentationFor({ ...base, size: sizes[formFactor] })).toBe(kind);
   });
 
   test("the recap and the setting turned off are full screen everywhere", () => {
-    expect(villainPresentationFor({ ...base, formFactor: "desktop", recap: true })).toBe("full");
-    expect(villainPresentationFor({ ...base, formFactor: "phone", dockTable: false })).toBe("full");
+    expect(villainPresentationFor({ ...base, size: sizes.desktop, recap: true })).toBe("full");
+    expect(villainPresentationFor({ ...base, size: sizes.phone, dockTable: false })).toBe("full");
   });
 
   test("peeking only applies where the phase is a tab", () => {
-    expect(villainPresentationFor({ ...base, formFactor: "phone", peeking: true })).toBe("peek");
-    expect(villainPresentationFor({ ...base, formFactor: "desktop", peeking: true })).toBe("rail");
+    expect(villainPresentationFor({ ...base, size: sizes.phone, peeking: true })).toBe("peek");
+    expect(villainPresentationFor({ ...base, size: sizes.desktop, peeking: true })).toBe("rail");
   });
 });
 
@@ -210,6 +218,14 @@ describe("the tab panel (TB3)", () => {
   });
 });
 
+describe("the dock along the foot", () => {
+  test("gets the foot of the screen, and no zone of the table reaches into it", () => {
+    const layout = boardLayout(rect(820, 1180), { playerCount: 1, villainFoot: 300 });
+    expect(villainDockRects("band", layout, 0).panel).toEqual({ x: 0, y: 880, width: 820, height: 300 });
+    expectCleanLayout(layout, { x: 0, y: 0, width: 820, height: 880 });
+  });
+});
+
 describe("the tall band's animated growth", () => {
   test("the panel grows monotonically with `grow`, and the row turns compact at the half", () => {
     const heights = [0, 0.25, 0.5, 0.75, 1].map((grow) => {
@@ -239,5 +255,65 @@ describe("villainPanelOn", () => {
     const rail = villainPanelOn("rail", viewport, { playerCount: 1 }, 0, 440);
     expect(rail!.width).toBe(440);
     expect(villainPanelOn("rail", viewport, { playerCount: 1, villainDock: 760 }, 0, 440)).toEqual(rail);
+  });
+});
+
+describe("the dock at the foot of an upright phone", () => {
+  test.each([
+    [375, 667],
+    [412, 924],
+  ])("at %ix%i its tallest leaves the title bar, both sides, the schemes and enemies in sight", (width, height) => {
+    const viewport = rect(width, height);
+    expect(height - tallDockHeight(viewport)).toBeGreaterThanOrEqual(360);
+    // Three options each have their row before it is at its tallest.
+    expect(sentenceDockHeight(3)).toBeLessThanOrEqual(tallDockHeight(viewport));
+    expect(dockGrowFor(viewport, sentenceDockHeight(2))).toBeLessThan(dockGrowFor(viewport, sentenceDockHeight(3)));
+  });
+});
+
+describe("confirmKeyPressesPhase", () => {
+  it("is only for the phase docked beside loose cards", () => {
+    expect(confirmKeyPressesPhase(true, "rail")).toBe(true);
+    expect(confirmKeyPressesPhase(true, "band")).toBe(true);
+    // A phone's loose table keeps the phase as a tab, and the full screen is no dock.
+    for (const shape of ["tab", "full", "peek", "hidden"]) expect(confirmKeyPressesPhase(true, shape)).toBe(false);
+    expect(confirmKeyPressesPhase(false, "rail")).toBe(false);
+  });
+});
+
+describe("the dock held through a step of the villain phase on loose cards", () => {
+  const phone = { x: 0, y: 0, width: 375, height: 667 };
+  const sideways = { x: 0, y: 0, width: 667, height: 375 };
+  const tablet = { x: 0, y: 0, width: 768, height: 1024 };
+
+  test("is laid out for two answers on an upright phone, and only grows within a step", () => {
+    const start = heldDockHeight(phone, null, 0, 0);
+    expect(start.dock).toBe(askingDockHeight(2));
+    const taller = heldDockHeight(phone, start, 0, askingDockHeight(3));
+    expect(taller.dock).toBe(askingDockHeight(3));
+    expect(heldDockHeight(phone, taller, 0, 0).dock).toBe(taller.dock);
+  });
+
+  test("comes back to the usual size at the next step", () => {
+    const taller = heldDockHeight(phone, null, 0, 300);
+    expect(heldDockHeight(phone, taller, 1, 0).dock).toBe(askingDockHeight(2));
+  });
+
+  test("carries nothing to another screen size: a phone turned sideways has its low dock", () => {
+    const upright = heldDockHeight(phone, null, 0, 300);
+    const turned = heldDockHeight(sideways, upright, 0, 0);
+    expect(turned.dock).toBe(0);
+    expect(heldDockHeight(phone, turned, 0, 0).dock).toBe(askingDockHeight(2));
+  });
+
+  test("reserves nothing where the short dock answers as it stands", () => {
+    expect(heldDockHeight(tablet, null, 0, 0).dock).toBe(0);
+  });
+
+  test("opens further than it rests for All details", () => {
+    for (const viewport of [phone, { x: 0, y: 0, width: 412, height: 924 }, sideways, tablet]) {
+      const resting = heldDockHeight(viewport, null, 0, 0).dock;
+      expect(dockGrowFor(viewport, detailsDockHeight(viewport))).toBeGreaterThan(dockGrowFor(viewport, resting));
+    }
   });
 });

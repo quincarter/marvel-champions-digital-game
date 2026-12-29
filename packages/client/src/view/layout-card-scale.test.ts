@@ -8,9 +8,9 @@
 import { describe, expect, test } from "vitest";
 import { cardSizeFactor } from "../settings.js";
 import { handRow } from "./hand-row.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
 import {
   SCROLLING_ZONES,
-  boardLayout,
   cardRow,
   formFactorFor,
   rectsOverlap,
@@ -180,6 +180,12 @@ describe("card scale layout", () => {
     }
   });
 
+  test("a remark's place over the faces scrolls with them", () => {
+    const layout = all.find((each) => each.layout.maxScroll > 0)!.layout;
+    const talk = { x: 10, y: 60, width: 200, height: 40 };
+    expect(scrollLayout({ ...layout, talk }, 40).talk).toEqual({ ...talk, y: 20 });
+  });
+
   test("the pinned chrome, hand and action bar stay in the viewport and clear of the table window", () => {
     for (const { label, layout } of all) {
       for (const name of ["chrome", "tabs", "hand", "actionBar"] as const) {
@@ -257,12 +263,12 @@ describe("card scale layout", () => {
         const row = handRow(hand, {
           handCount: count,
           tableTiles: 0,
-          fan: layout.tabbed ? "expanded" : false,
-          piles: layout.tabbed ? "stacked" : "flank",
+          fan: layout.smallScreen ? "expanded" : false,
+          piles: layout.smallScreen ? "stacked" : "flank",
         });
         for (const slot of row.slots) {
-          // A tabbed hand runs past its width on purpose and scrolls sideways: its height is what must fit.
-          const bounds = layout.tabbed ? { ...hand, width: Number.MAX_SAFE_INTEGER } : hand;
+          // A small screen's hand runs past its width on purpose and scrolls sideways: its height is what must fit.
+          const bounds = layout.smallScreen ? { ...hand, width: Number.MAX_SAFE_INTEGER } : hand;
           expect(
             inside(slot, bounds),
             `${label} hand ${count} ${JSON.stringify(slot)} in ${JSON.stringify(hand)}`,

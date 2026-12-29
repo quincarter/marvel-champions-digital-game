@@ -18,6 +18,9 @@ import type { FirstPlayerTokenMotion } from "../../settings.js";
 import { effectiveTokenMotion, tokenMotionDurationMs, type Point } from "../../view/first-player-token-motion.js";
 import { clampedProgress } from "../../view/motion-math.js";
 import type { Rect } from "../../view/layout.js";
+import { boardTokenSize, boardTokenSpot } from "../../view/token-spot.js";
+
+export { boardTokenSize, boardTokenSpot };
 
 /** Above the table's panels and the hand, under the phase band (1150) and anything an overlay scene draws. */
 const TOKEN_DEPTH = 900;
@@ -29,31 +32,6 @@ interface Flight {
   readonly startMs: number;
 }
 
-/** A seat's row in Other heroes (much wider than tall), rather than an identity card or panel. */
-function isSeatRow(anchor: Rect): boolean {
-  return anchor.width > anchor.height * 2;
-}
-
-/** A row with room for the token on its name line, in place of the old "1st player" label (`zones.ts#drawLiveSeat`). */
-const ROW_TOKEN_MIN_HEIGHT = 40;
-
-/** The token's size on an anchor: a third of a card's short side, or most of a seat row's name line; never too small to see. */
-export function boardTokenSize(anchor: Rect): number {
-  if (isSeatRow(anchor)) return Math.round(Math.min(34, Math.max(22, anchor.height * 0.6)));
-  return Math.round(Math.min(52, Math.max(30, Math.min(anchor.width, anchor.height) * 0.34)));
-}
-
-/**
- * Where the token sits on its anchor: over a card's top left corner, like the physical token set down on it; on a seat
- * row at the right of its name line, where "1st player" was written; on a one-line row (too short for that) over its
- * left edge.
- */
-export function boardTokenSpot(anchor: Rect, size: number): Point {
-  if (!isSeatRow(anchor)) return { x: anchor.x + size * 0.42, y: anchor.y + size * 0.42 };
-  if (anchor.height < ROW_TOKEN_MIN_HEIGHT) return { x: anchor.x, y: anchor.y + anchor.height / 2 };
-  return { x: anchor.x + anchor.width - size / 2 - 6, y: anchor.y + size / 2 + 3 };
-}
-
 export class BoardFirstPlayerToken {
   /** The seat the token rests on (or last rested on, mid-flight), and where it was drawn for it. */
   #holder: PlayerId | null = null;
@@ -62,9 +40,18 @@ export class BoardFirstPlayerToken {
   #view: FirstPlayerTokenView | null = null;
 
   /** Dev e2e hook: who holds the token, where it is flying, and where it is drawn right now. */
-  debugState(): { holder: PlayerId | null; flyingTo: PlayerId | null; x: number; y: number } | null {
-    const body = this.#view?.active ? this.#view.body : null;
-    return body ? { holder: this.#holder, flyingTo: this.#flight?.to ?? null, x: body.x, y: body.y } : null;
+  debugState(): {
+    holder: PlayerId | null;
+    flyingTo: PlayerId | null;
+    x: number;
+    y: number;
+    /** The token and its shadow, each on the screen or left out. */
+    shown: { readonly token: boolean; readonly shadow: boolean };
+  } | null {
+    if (!this.#view?.active) return null;
+    const { body, shadow } = this.#view;
+    const shown = { token: body.visible, shadow: shadow.visible };
+    return { holder: this.#holder, flyingTo: this.#flight?.to ?? null, x: body.x, y: body.y, shown };
   }
 
   /** True while a pass to `firstPlayerId` waits for the table to come back into view. */
@@ -81,7 +68,8 @@ export class BoardFirstPlayerToken {
   /**
    * Draws the token for `firstPlayerId`. `anchorOf` is where a seat's identity card is on this frame (null when it
    * isn't drawn, as on a phone tab that hides it); `fallback` is where the token goes when its seat has no card on
-   * screen, so it is never off the table.
+   * screen, so it is never off the table. A token at rest under one of `asking` (a question over the table, and the hand
+   * that answers it) is left out, shadow and all, until the question goes: it would lie on the answers.
    */
   draw(
     scene: Phaser.Scene,
@@ -89,6 +77,7 @@ export class BoardFirstPlayerToken {
     anchorOf: (playerId: PlayerId) => Rect | null,
     fallback: Rect,
     covered: boolean,
+    asking: readonly Rect[] = [],
   ): void {
     ensureFirstPlayerTokenTexture(scene);
     const now = scene.time.now;
@@ -114,8 +103,14 @@ export class BoardFirstPlayerToken {
     const view = new FirstPlayerTokenView(scene, target.at, target.size).setDepth(TOKEN_DEPTH);
     this.#view = view;
     const flight = this.#flight;
+    const half = target.size / 2;
+    const { x, y } = target.at;
+    const covers = asking.some(
+      (r) => x + half > r.x && x - half < r.x + r.width && y + half > r.y && y - half < r.y + r.height,
+    );
     if (!flight) {
       this.#lastSpot = target.at;
+      view.setVisible(!covers);
       return;
     }
     const durationMs = tokenMotionDurationMs(flight.style, flight.from, target.at);
@@ -125,6 +120,7 @@ export class BoardFirstPlayerToken {
       this.#flight = null;
       this.#holder = flight.to;
       this.#lastSpot = target.at;
+      view.setVisible(!covers);
     };
     flyFirstPlayerToken(scene, view, flight.from, target.at, flight.style, { startProgress: progress, onLanded: land });
   }

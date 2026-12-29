@@ -171,7 +171,7 @@ export interface GuideControllerView {
   /**
    * The current step's own one-line strip text (guided mode G7c) — `LessonStepCopy.short`, falling back to
    * `tip`, for a compact surface with no room for the full panel/callout (the villain-phase walkthrough and the
-   * defend choice sheet, both of which cover the whole canvas on a tabbed form factor). `null` on a step with
+   * defend choice sheet, both of which cover the whole canvas on a small screen). `null` on a step with
    * neither, and always `null` while waiting or complete — those have no board surface to strip over.
    */
   readonly stripText: string | null;

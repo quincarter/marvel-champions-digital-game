@@ -172,6 +172,15 @@ export class TapTracker {
     if (gesture) gesture.fired = true;
   }
 
+  /**
+   * A finger that has been past the slop during this press: a scroll or swipe, even if it came back to where it began.
+   * For a control judging its own release, which sees only the two ends.
+   */
+  strayed(pointerId: number, stamp = 0): boolean {
+    const gesture = this.#gestures.get(pointerId);
+    return !!gesture && gesture.stamp === stamp && gesture.touch && gesture.cancelled;
+  }
+
   /** The pointer came up at `at`. Returns the id of the control to press, or null when this gesture is no tap on one. */
   up(pointerId: number, target: PressTarget, at: { x: number; y: number }, now: number, stamp = 0): string | null {
     const gesture = this.#gestures.get(pointerId);

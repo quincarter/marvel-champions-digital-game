@@ -23,8 +23,9 @@ import {
   type EncounterTiming,
 } from "../view/encounter-spotlight.js";
 import type { Rect } from "../view/layout.js";
+import { encounterSpotlightCues, playDueCues } from "../view/spotlight-motion.js";
 import { noteHoverCardId } from "./card-hover-preview.js";
-import type { DrawnSpotlight } from "./boost-spotlight.js";
+import { PAD_GLYPH_ROOM, type DrawnSpotlight, type SpotlightSounds } from "./boost-spotlight.js";
 import {
   drawSpotlightCardSide,
   drawSpotlightInspect,
@@ -50,6 +51,8 @@ export interface EncounterSpotlightDraw {
   readonly onPress: () => void;
   /** The Inspect button under the card, once it is face up: opens the card's Inspect sheet. */
   readonly onInspect: () => void;
+  /** On a table of loose cards: the sounds of the motion, `sounded` keeping each to once over redraws. */
+  readonly motion?: SpotlightSounds;
 }
 
 const HEAD_HEIGHT = 44;
@@ -117,10 +120,9 @@ export function drawEncounterSpotlight(scene: Phaser.Scene, draw: EncounterSpotl
   // The Inspect button closes the plate, under the line that says what a press does.
   const inspectTop = Math.max(turnPrompt.y + turnPrompt.height, onPrompt.y + onPrompt.height) + 8;
   const bottom = inspectTop + SPOTLIGHT_INSPECT_HEIGHT + 10;
-  const plateWidth = Math.min(
-    view.width - 16,
-    Math.max(rect.width, lineText.width, turnPrompt.width, onPrompt.width) + 32,
-  );
+  // The prompt keeps room beside it for the pad's glyph.
+  const widest = Math.max(rect.width, lineText.width, Math.max(turnPrompt.width, onPrompt.width) + 2 * PAD_GLYPH_ROOM);
+  const plateWidth = Math.min(view.width - 16, widest + 32);
   const plate = scene.add.graphics();
   plate.fillStyle(surface.ink.hex, 0.92).fillRect(cx - plateWidth / 2, top, plateWidth, bottom - top);
   plate
@@ -138,6 +140,8 @@ export function drawEncounterSpotlight(scene: Phaser.Scene, draw: EncounterSpotl
   const pose = (elapsed: number): void => {
     if (!root.scene) return;
     const f = encounterFrameAt(elapsed, timing, spotlight.faceUp);
+    if (draw.motion)
+      playDueCues(encounterSpotlightCues(timing, spotlight.faceUp), elapsed, draw.motion.sounded, draw.motion.play);
     wash.setAlpha(f.backdrop);
     const scale = (startScale + (1 - startScale) * f.travel) * f.cardScale;
     card
@@ -202,5 +206,12 @@ export function drawEncounterSpotlight(scene: Phaser.Scene, draw: EncounterSpotl
         else pose(tween.getValue() ?? until);
       },
     });
-  return { root, inspect };
+  // The two prompts share a place: the wider one, so the pad's glyph lies on neither.
+  const shown = turnPrompt.width > onPrompt.width ? turnPrompt : onPrompt;
+  return {
+    root,
+    inspect,
+    words,
+    prompt: { x: cx - shown.width / 2, y: shown.y, width: shown.width, height: shown.height },
+  };
 }

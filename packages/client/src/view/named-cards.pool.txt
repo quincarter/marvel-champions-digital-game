@@ -198,7 +198,7 @@
 21106 Proxima's Power: Proxima Midnight = 21092
 21107 Corvus's Cunning: Corvus Glaive = 21095
 21109 Rain Fire: Avengers Tower = 21100a
-21111 Thanos: Thanos's Helmet = 21118
+21111 Thanos: Thanos's Helmet = 21118, Thanos's Armor = 21117
 21114a The Infinity Stones: Thanos = 21111, Infinity Gauntlet = 21129, Sanctuary = 21116
 21116 Sanctuary: Thanos = 21111
 21117 Thanos's Armor: Thanos = 21111
@@ -210,7 +210,7 @@
 21136a Hela: Odin = 21139a
 21137a Hela: Odin = 21139a
 21138a Odin's Torment: Hela = 21136a, Odin = 21139a, Gnipahellir = 21140, Garm = 21143, Gjallerbru = 21142, Skurge = 21144, Hall of Nastrond = 21141, Nidhogg = 21145
-21140 Gnipahellir: Gjallerbru = 21142
+21140 Gnipahellir: Gjallerbru = 21142, Skurge = 21144
 21141 Hall of Nastrond: Odin = 21139a
 21142 Gjallerbru: Hall of Nastrond = 21141, Nidhogg = 21145
 21143 Garm: Gnipahellir = 21140

@@ -78,7 +78,7 @@ describe("cards removed from the game (issue #1655)", () => {
 
 describe("where a holder is, when it has no place of its own on screen (issue #1655)", () => {
   const zone = (x: number) => ({ x, y: 0, width: 10, height: 10 });
-  const zones = { me: zone(1), playArea: zone(2), team: zone(3), threat: zone(4), enemies: zone(5) };
+  const zones = { me: zone(1), playArea: zone(2), team: zone(3), threat: zone(4), enemies: zone(5), villain: null };
   const player = (name: string) => ({
     playerId: name,
     identity: { instanceId: `${name}-hero` },
@@ -86,9 +86,14 @@ describe("where a holder is, when it has no place of its own on screen (issue #1
   });
   const game = {
     players: [player("p1"), player("p2")],
-    instances: { scheme: { cardId: "s" }, minion: { cardId: "m" }, gone: { cardId: "a", ownerId: "p1" } },
-    villainArea: ["scheme"],
-    cardPool: { s: { type: "side_scheme" }, m: { type: "minion" }, a: { type: "ally" } },
+    instances: {
+      scheme: { cardId: "s" },
+      minion: { cardId: "m" },
+      boss: { cardId: "v" },
+      gone: { cardId: "a", ownerId: "p1" },
+    },
+    villainArea: ["scheme", "boss"],
+    cardPool: { s: { type: "side_scheme" }, m: { type: "minion" }, v: { type: "villain" }, a: { type: "ally" } },
   } as unknown as GameState;
   const nothing = { hitRects: new Map(), focusRects: new Map() };
   const at = (name: string, seat = "p1") => holderRect(game, id(name), nothing, zones, seat as PlayerId);
@@ -111,5 +116,11 @@ describe("where a holder is, when it has no place of its own on screen (issue #1
   test("a scheme is with the schemes, and an enemy with the enemies", () => {
     expect(at("scheme")).toBe(zones.threat);
     expect(at("minion")).toBe(zones.enemies);
+  });
+
+  test("the villain is in its own spot on a table that has one, and among the enemies on one that does not", () => {
+    expect(at("boss")).toBe(zones.enemies);
+    const apart = { ...zones, villain: zone(6) };
+    expect(holderRect(game, id("boss"), nothing, apart, "p1" as PlayerId)).toBe(apart.villain);
   });
 });

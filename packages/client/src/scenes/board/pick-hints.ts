@@ -27,14 +27,14 @@ export function pickSpecsOf(ctx: BoardDrawContext, id: InstanceId): CustomSpecs 
   };
 }
 
-/** A candidate's glyph at a point of its own (a tile's corner). Not on the tabbed phone layouts, which have no glyphs. */
+/** A candidate's glyph at a point of its own (a tile's corner). Not where the table has no glyphs. */
 export function registerPickGlyph(
   ctx: BoardDrawContext,
   id: InstanceId,
   height: number,
   place: (size: { width: number; height: number }) => { x: number; y: number } | null,
 ): void {
-  if (ctx.tabbed) return;
+  if (!ctx.glyphsFit) return;
   ctx.hints.custom(pickSpecsOf(ctx, id), height, place, { ground: "ink" });
 }
 
@@ -48,7 +48,7 @@ export function registerPickMore(
   place: (size: { full: number; height: number; wordWidth: number }) => { x: number; y: number } | null,
   color: number = surface.paper.hex,
 ): void {
-  if (ctx.tabbed) return;
+  if (!ctx.glyphsFit) return;
   const word: Phaser.GameObjects.Text = ctx.scene.add
     .text(0, 0, "", textStyle(typeRole.label, color))
     .setOrigin(0, 0.5)

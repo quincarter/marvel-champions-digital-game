@@ -68,6 +68,7 @@ const LAYERED: Readonly<Partial<Record<ShortcutId, LayerActionId>>> = {
   changeForm: "changeForm",
   undo: "undo",
   endTurn: "endTurn",
+  tableView: "tableView",
   ability1: "ability1",
   ability2: "ability2",
   ability3: "ability3",

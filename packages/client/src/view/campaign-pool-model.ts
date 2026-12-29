@@ -55,7 +55,7 @@ export type CardMetaOf = (name: string) => PoolCardMeta | undefined;
 export interface PoolFieldCopy {
   /** "In play, under {firstPlayer}'s control." */
   readonly destination: string;
-  /** "Won in #1 · landing pad held" */
+  /** "Won in #1 · Secure the Landing Pad defeated" */
   readonly source: string;
   /** "#3: goes into the pool if Defensive Protocols isn't beaten." Falls back to `source`'s own wording if absent. */
   readonly stillInPlayFor?: string;

@@ -6,6 +6,7 @@
  * still owns the actual toggle (it needs `appSession()`, which view modules never
  * import), keyed by `SettingsRowInfo.id`.
  */
+import { MINION_LAYOUTS, type MinionLayout } from "./minion-layout.js";
 import { t } from "../i18n/translate.js";
 import { CUSTOM_PLACEMENT_VALUES, type CustomPlacement } from "../packs/custom-content-prefs.js";
 import { couchFactorFits, type CouchSize } from "./couch-mode.js";
@@ -96,6 +97,7 @@ export type SettingsRowId =
   | "large-card-text"
   | "dark-mode"
   | "not-offered-notices"
+  | "hand-card-notes"
   | "loss-callouts"
   | "battle-banter"
   | "mission-card"
@@ -185,6 +187,12 @@ export function settingsRowInfoOf(settings: Settings, powerSaving = false): read
       title: t("settings.notOffered.title"),
       detail: t("settings.notOffered.detail"),
       on: settings.notOfferedNotices,
+    },
+    {
+      id: "hand-card-notes",
+      title: t("settings.handCardNotes.title"),
+      detail: t("settings.handCardNotes.detail"),
+      on: settings.handCardNotes,
     },
     {
       id: "battle-banter",
@@ -540,6 +548,8 @@ export function nextSettingsAfterToggle(settings: Settings, id: SettingsRowId, d
       return { ...settings, showPreconDecks: !settings.showPreconDecks };
     case "not-offered-notices":
       return { ...settings, notOfferedNotices: !settings.notOfferedNotices };
+    case "hand-card-notes":
+      return { ...settings, handCardNotes: !settings.handCardNotes };
     case "battle-banter":
       return { ...settings, battleBanter: !settings.battleBanter };
     case "mission-card":
@@ -1816,3 +1826,14 @@ export function resolutionRowInfoOf(
 export function nextSettingsAfterResolution(settings: Settings, value: Resolution): Settings {
   return value === "native" || resolutionPixelsOf(value) !== null ? { ...settings, resolution: value } : settings;
 }
+
+/** How the engaged minions lie, on a layout that leaves it to the player (`BoardLayout.minions`). */
+export const minionLayoutRowInfoOf = (settings: Pick<Settings, "minionLayout">) => ({
+  title: t("tableView.minions"),
+  detail: t("tableView.minions.detail"),
+  options: MINION_LAYOUTS.map((value) => ({ value, label: t(`tableView.minions.${value}`) })),
+  selected: settings.minionLayout,
+});
+
+export const nextSettingsAfterMinionLayout = (settings: Settings, value: MinionLayout): Settings =>
+  MINION_LAYOUTS.includes(value) ? { ...settings, minionLayout: value } : settings;
