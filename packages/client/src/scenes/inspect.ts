@@ -41,8 +41,8 @@ import { loadSpanishSearch, spanishSearchReady } from "../view/spanish-search.js
 import { CardEvents } from "../dom/card-events.js";
 import { HoverPreview, screenHoverArea } from "../ui/card-hover-preview.js";
 import { lookupOf } from "./inspect/subject.js";
-import { artLanguageNow, defaultFaceFor, type CardFace } from "../art/art-source.js";
-import { localizedLabelOf } from "../view/card-text.js";
+import { artFor, artLanguageNow, defaultFaceFor, type CardFace } from "../art/art-source.js";
+import { localizedFaceOf, localizedLabelOf } from "../view/card-text.js";
 import { packInfos } from "./deck-builder/pool-data.js";
 import { hoverCardOf } from "../content/hover-card.js";
 import { appSession } from "../session.js";
@@ -51,6 +51,8 @@ import { drawGuideStrip, GUIDE_STRIP_HEIGHT } from "../ui/guide-strip.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { onTap } from "../ui/tap.js";
 import { legalEntriesOf } from "../view/highlights.js";
+import { onPreviewAnswers } from "../engine/preview-service.js";
+import { gameDeps } from "../content/game-deps.js";
 import { inspectModeOf, sheetStacked } from "../view/inspect-mode.js";
 import { glyphsForShortcut } from "../view/input-glyph-model.js";
 import { glyphSetOf } from "../view/input-mode.js";
@@ -72,6 +74,7 @@ import { t } from "../i18n/translate.js";
 import type { InspectData } from "./inspect/data.js";
 import type { InspectContext, InspectOps } from "./inspect/context.js";
 import { buildPage } from "./inspect/page-model.js";
+import { cardChipOfTable, factsOfSubject, setNameOf } from "./inspect/table-facts.js";
 import {
   modelOf,
   playSubjectOf,
@@ -106,8 +109,8 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #choice: InspectData["choice"] = undefined;
   #note: string | undefined = undefined;
   #unsubscribe: (() => void) | null = null;
-  /** Phone only: "Full rules text" grows the sheet to the full viewport. Resets on step/reopen. */
-  #expanded = false;
+  /** Phone only: the picture was pressed, which swaps it between large and small. Resets on step and reopen. */
+  #toggled = false;
   #scanSizes: ScanSizes | null = null;
   /** Holds the picture's URL while the page shows it (a custom pack's `blob:` URL), from one rebuild to the next. */
   #leases = new PictureLeases();
@@ -166,7 +169,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     this.#answers = this.#subject;
     this.#trail = [];
     this.#note = data.note;
-    this.#expanded = false;
+    this.#toggled = false;
 
     this.#leases = new PictureLeases();
     // The scan's own size, read from the image, shapes the picture box: its arrival redraws the page.
@@ -223,6 +226,10 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     // Only a card in a game, or a chip from a sheet over one (a villain in play), can change underneath the sheet.
     if (!this.#subject.reference && (!this.#subject.card || this.#subject.card.fromGame))
       this.#unsubscribe = store.subscribe(() => this.#rebuild());
+    // The engine's answers about playing the card arrive off the main thread.
+    const offAnswers = onPreviewAnswers(() => {
+      if (this.sys.isActive()) this.#rebuild();
+    });
     // A card's picture source can change while the sheet is open (an art language or pack change): redraw with the new one.
     const artOff = cardArt(this).onArrived(() => this.#rebuild());
 
@@ -238,6 +245,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       this.#scanSizes?.dispose();
       this.#scanSizes = null;
       artOff();
+      offAnswers();
       // Clear the headless click-through hook with the scene, or a script polling it would believe the sheet is still open.
       if (__MC_TEST_HOOKS__) delete (window as unknown as { __mcInspectDebug?: unknown }).__mcInspectDebug;
     });
@@ -345,7 +353,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
         this.#step(detail.direction);
         break;
       case "expand":
-        this.#expanded = !this.#expanded;
+        this.#toggled = !this.#toggled;
         this.#rebuild();
         break;
       case "back":
@@ -524,9 +532,10 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     if (!stepped) this.#stepped = { direction: 0, turn: this.#stepped.turn };
     this.#subject = subject;
     this.#shown += 1;
-    this.#expanded = false;
-    // Another card: a chip both cards have must not stay focused, or Enter would press it.
-    this.route?.focusKey(null);
+    this.#toggled = false;
+    // Another card: a chip both cards have must not stay focused, or Enter would press it. The arrows that step the
+    // list stay under the finger, so it can be pressed again.
+    if (!(stepped && this.route?.focused?.startsWith("step:"))) this.route?.focusKey(null);
     this.#loadYourPlay();
     this.#rebuild();
   }
@@ -601,9 +610,26 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       hint: drawer.glyph("hint", [], "ink", 18, "inside", padOnly("cancel")) ?? null,
     };
     drawer.settled();
+    const table = tableGame(game);
+    const setName = setNameOf(model, packInfos(), (heroId) => {
+      const hero = lookupOf(this.#subject)(heroId);
+      // The hero's plain name: the pack's own heroes are what tells it apart here.
+      return hero ? (localizedFaceOf(hero.id as string, artLanguageNow())?.n ?? hero.name) : null;
+    });
     return {
       model,
       instanceId,
+      facts: factsOfSubject({
+        table,
+        deps: gameDeps(),
+        subject: this.#subject,
+        model,
+        viewerId: perspectiveId,
+        legal: legal?.actions ?? null,
+      }),
+      cardChips: (id) =>
+        cardChipOfTable(table, id, (card, face) => scanPictureOf(this.#leases, artFor(card, face), "")),
+      ...(setName ? { setName } : {}),
       ...answerFor(this.#answers, this.#subject, { choice: this.#choice, note: this.#note }),
       back: previous ? { name: modelOf(previous.subject, this.#boardScene())?.name ?? null } : null,
       sideToggle: sideToggleOf(this.#subject),
@@ -677,10 +703,9 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     const built = buildPage(this.#context(model), this.#ops(), {
       mode,
       stacked: sheetStacked({ width, height }, appSession().settings.inspectCard),
-      expanded: this.#expanded,
+      toggled: this.#toggled,
       picture,
       scan,
-      desktop: formFactor === "desktop",
       stripHeight: strip ? GUIDE_STRIP_HEIGHT : 0,
     });
     this.#runs = built.runs;

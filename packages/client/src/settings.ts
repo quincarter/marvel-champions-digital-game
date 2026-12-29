@@ -748,7 +748,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     threatMeterStyle: "box",
     playAreaOrder: "played",
     handOrder: "played",
-    inspectCard: "large",
+    inspectCard: "sideBySide",
     longPressCard: "inspect",
     hoverHeroCard: true,
     hoverVillainCard: true,

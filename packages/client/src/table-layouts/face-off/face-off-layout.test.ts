@@ -23,6 +23,8 @@ import { LOOSE_PLAY_FLOOR } from "../../view/loose-play-area.js";
 import { splitMissionArea } from "../../view/mission-area-layout.js";
 import { logDockWidthFor } from "../../view/log-dock.js";
 import { playSheetColumns, playSheetPad } from "../../view/play-sheet.js";
+import { pickCorner } from "../../view/asked-box-layout.js";
+import { commitBarLayout } from "../../view/basic-powers-layout.js";
 import { chatOpeningPlace } from "../../view/room-chat-window.js";
 import { warningsRoom } from "../../view/warnings-room.js";
 import { transportLayout } from "../../view/replay-transport-model.js";
@@ -101,6 +103,27 @@ function expectRoom(viewport: Rect, options: LayoutOptions): void {
   expect(inside(sides!.villain.info, sides!.villain.rect)).toBe(true);
   expect(sides!.hero.rect).toEqual(zones.me);
 }
+
+describe("a pick on the table with the asking card pictured", () => {
+  it.each([
+    ["desktop", SCREENS.desktop],
+    ["small laptop", SCREENS["small laptop"]],
+    ["sideways tablet", SCREENS["sideways tablet"]],
+    ["small sideways tablet", SCREENS["small sideways tablet"]],
+  ])("keeps clear of the villain's numbers and End turn with several targets' words: %s", (_name, viewport) => {
+    const layout = boardLayout(viewport, { playerCount: 1 });
+    const anchor = { ...layout.askedCorner!, top: layout.zones.chrome.height, keepClear: layout.questionKeepClear! };
+    const { corner, cap } = pickCorner(anchor, viewport);
+    // Several targets' lines make it taller than the prompt box, up to its cap.
+    const tall = { ...corner, y: corner.y + corner.height - cap, height: cap };
+    expect(cap).toBeGreaterThan(corner.height);
+    for (const box of [corner, tall]) {
+      expect(inside(box, viewport)).toBe(true);
+      expect(rectsOverlap(box, layout.sides!.villain.info)).toBe(false);
+      expect(rectsOverlap(box, commitBarLayout(layout.zones.actionBar, "none").endTurn)).toBe(false);
+    }
+  });
+});
 
 describe.each([
   [768, 600],

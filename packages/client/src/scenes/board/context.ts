@@ -182,6 +182,8 @@ export interface BoardFrame {
   payersShown: boolean;
   /** That box asks what the hand takes no part in, so the cards it lies over are no stops while it is up. */
   promptOverHand: boolean;
+  /** Where the card that asks is pictured in the table's question (`asked-box/asker.ts`). */
+  askerRect: Rect | null;
   /** The strip a mode asks in over the hand, on a layout with no prompt box; the key legend stays off it. */
   askStrip: Rect | null;
   /** The hand of a phone while it stands on a question's box, up over the foot of the table. */
@@ -289,6 +291,7 @@ export const emptyFrame = (): BoardFrame => ({
   promptBoxes: [],
   payersShown: false,
   promptOverHand: false,
+  askerRect: null,
   askStrip: null,
   raisedHand: null,
   buttons: [],
@@ -414,6 +417,8 @@ export interface BoardDrawContext {
   readonly stepHandOrder: () => void;
   /** The hand's cards sliding to their new places when its order steps. */
   readonly handShuffle: PlayAreaShuffle;
+  /** The yellow box is asking: the hand is set back, all but the card `but` that asks. Null with no box up. */
+  readonly handAside: { readonly but: InstanceId | null } | null;
   readonly frame: BoardFrame;
   /** The key and button glyph hints for this draw (`ui/glyph-hints.ts`); a small screen draws none. */
   readonly hints: GlyphHints;
