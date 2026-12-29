@@ -18,7 +18,7 @@ vi.mock("@tauri-apps/api/event", () => ({
   },
 }));
 vi.mock("../shared/stores/media-download.store.js", () => ({
-  PART_GROUPS: ["card-art", "card-art-es", "art", "music"],
+  PART_GROUPS: ["card-art", "card-art-es", "card-art-v2", "card-art-es-v2", "art", "music"],
   mediaDownload: () => ({
     available: true,
     refresh: async () => {},
@@ -42,7 +42,8 @@ const bundle = (name: string, group: string, digit: string) => ({
   sha256: sha(digit),
 });
 const request = (name: string, group: string, digit: string): MediaPackRequest => {
-  const { dir, size, sha256 } = bundle(name, group, digit);
+  const { size, sha256 } = bundle(name, group, digit);
+  const dir = group === "card-art-v2" ? "assets/card-art/bundles/cards-v2" : bundle(name, group, digit).dir;
   return { name, url: `https://example.test/${name}.zip`, dir, size, sha256 };
 };
 const installed = (name: string, digit: string) => ({ name, sha256: sha(digit), dir: "", bytes: 1, files: [] });
@@ -81,6 +82,15 @@ describe("the media to fetch before an update", () => {
     expect(names(updateMediaPlan(next, current, withMusic, record, "en"))).toContain("music-scenarios");
     const removed = { parts: [], removed: ["music" as const] };
     expect(names(updateMediaPlan(next, current, withMusic, removed, "en"))).not.toContain("music-scenarios");
+  });
+
+  it("has the version 2 pictures only for a player who downloaded them", () => {
+    const v2 = (digit: string) => request("card-art-v2", "card-art-v2", digit);
+    const have = [installed("card-art-core", "1")];
+    const plan = (on: readonly ReturnType<typeof installed>[]) =>
+      names(updateMediaPlan([...current, v2("7")], [...current, v2("6")], [...on], record, "en"));
+    expect(plan(have)).toEqual([]);
+    expect(plan([...have, installed("card-art-v2", "6")])).toEqual(["card-art-v2"]);
   });
 
   it("leaves a pack this version also wants to its own download, so the two never write one file", () => {

@@ -35,7 +35,8 @@ import {
 import { announceArtChange, announceLanguageChange } from "../language-change.js";
 import type { HouseRuleFace } from "./house-rule-art.js";
 import { BALANCED_SCANS, BALANCED_SCAN_STEMS } from "./balanced-scans.js";
-import { coreV2PathOf, type CoreArtStyle } from "./core-v2-scans.js";
+import { v2PathOf, type CardArtStyle } from "./v2-scans.js";
+import { partBundled } from "../platform/media-bundled.js";
 
 /** The URL prefix every scan is served under. `vite-card-art.ts` imports this, so the two cannot drift. */
 export const CARD_ART_ROUTE = "/card-art/";
@@ -226,15 +227,18 @@ export function setShownBalancedScans(scans: ReadonlySet<string>): void {
 }
 
 /**
- * Which Core Set scans card faces show (`Settings.coreArt`, `art/core-v2-scans.ts`, issue #1539): the original scans
- * until the session applies the setting.
+ * Which scans card faces show (`Settings.coreArt`, `art/v2-scans.ts`, issue #1539): the official ones until the
+ * session applies the setting.
  */
-let coreArtStyle: CoreArtStyle = "original";
+let cardArtStyle: CardArtStyle = "original";
 
-/** Switches the Core Set's faces to `style` and has every screen showing art draw them again. */
-export function setCoreArtStyle(style: CoreArtStyle): void {
-  if (style === coreArtStyle) return;
-  coreArtStyle = style;
+/** The style card faces are drawn in now. */
+export const cardArtStyleNow = (): CardArtStyle => cardArtStyle;
+
+/** Switches card faces to `style` and has every screen showing art draw them again. */
+export function setCardArtStyle(style: CardArtStyle): void {
+  if (style === cardArtStyle) return;
+  cardArtStyle = style;
   announceArtChange();
 }
 
@@ -348,7 +352,7 @@ function stagePictureCodes(card: AnyCard, face: CardFace): readonly string[] {
 
 /**
  * The picture chosen for this scan: a Balanced scan or a house rule's rebuilt face while a game shows one, else a promo
- * the player picked, else the scan in the Core Set style they picked (`coreOrFace`). A promo is the same picture in
+ * the player picked, else the scan in the art style they picked (`styledFace`). A promo is the same picture in
  * every card language.
  */
 function promoOrFace(refPath: string): ArtSource {
@@ -372,13 +376,25 @@ function promoOrFace(refPath: string): ArtSource {
     if (rebuilt) return rebuilt;
   }
   const promo = shownPromos.get(scan);
-  return promo !== undefined ? source(promo) : coreOrFace(refPath);
+  return promo !== undefined ? source(promo) : styledFace(refPath);
 }
 
-/** The scan, or its V2-style version when it is a Core Set scan and the player picked that style. */
-function coreOrFace(refPath: string): ArtSource {
-  const v2 = coreArtStyle === "v2" ? coreV2PathOf(refPath) : null;
-  return faceSource(v2 ?? refPath);
+/** The scan, or its V2-style version when it has one here and the player picked that style. */
+function styledFace(refPath: string): ArtSource {
+  const v2 = cardArtStyle === "v2" ? v2PathOf(refPath) : null;
+  return faceSource(v2 !== null && v2ScanHere(v2) ? v2 : refPath);
+}
+
+/**
+ * Whether the V2 scan can be drawn in the language faces are drawn in. The web and a build that carries its cards have
+ * them all; the installed app has them once the player downloaded them, and shows the official scan until then.
+ */
+function v2ScanHere(v2: string): boolean {
+  return (
+    nativeCardArt === null ||
+    nativeCardArt.files.get(artLanguage)?.has(v2) === true ||
+    partBundled("v2Art", artLanguage)
+  );
 }
 
 /**
@@ -627,16 +643,15 @@ export function artPathOf(art: ArtSource): string {
 }
 
 /**
- * Every picture this card can ever ask for, across all of its printed faces —
+ * Every picture this card asks for with the settings as they are, across all of its printed faces —
  * both faces of an identity, every stage of every side of a villain, the A and
  * B side of every main scheme stage, a flip side, and the plain front (which a
  * list or Inspect may ask of any card).
  *
  * It asks `artFor` rather than reading the refs itself, so it is by
- * construction the same answer the table gets. The build uses it to decide
- * which scans go into `dist/` (`vite-card-art.ts`); deduplicated by texture key.
+ * construction the same answer the table gets; deduplicated by texture key.
  */
-export function allArtFor(card: AnyCard): readonly ArtSource[] {
+export function facesArtFor(card: AnyCard): readonly ArtSource[] {
   const faces: CardFace[] = [{ kind: "front" }];
   if (card.type === "hero_identity") {
     faces.push({ kind: "hero" }, { kind: "alterEgo" });
@@ -662,6 +677,26 @@ export function allArtFor(card: AnyCard): readonly ArtSource[] {
     const art = artFor(card, face);
     if (art) byKey.set(art.key, art);
   }
+  // A separated identity's other sides (SP//dr Suit's support side, the SP//dr pilot upgrade) are cards in play the pool
+  // never lists: the engine makes them from these fields, so without this no build carries their scans (issue #599).
+  if (card.type === "hero_identity" && card.separatedIdentity) {
+    const { heroCardOtherSide, alterEgoCardOtherSide } = card.separatedIdentity;
+    for (const side of [heroCardOtherSide, alterEgoCardOtherSide]) {
+      if (!side.image) continue;
+      const art = promoOrFace(side.image as string);
+      byKey.set(art.key, art);
+    }
+  }
+  return [...byKey.values()];
+}
+
+/**
+ * Every picture a setting or a game can put on `card`: its faces' scans with their Balanced and V2-style versions. What
+ * the build has to carry (`art/bundled-art.ts`, which decides the scans in `dist/`); a screen loads what is shown now
+ * (`facesArtFor`).
+ */
+export function allArtFor(card: AnyCard): readonly ArtSource[] {
+  const byKey = new Map(facesArtFor(card).map((art) => [art.key, art]));
   // The Balanced versions of this card's scans, which the build carries so a Balanced game can show them.
   for (const art of [...byKey.values()]) {
     const stem = /([^/]+?)(\.\w+)?$/.exec(artPathOf(art))?.[1] ?? "";
@@ -672,22 +707,12 @@ export function allArtFor(card: AnyCard): readonly ArtSource[] {
       byKey.set(balanced.key, balanced);
     }
   }
-  // The V2-style versions of this card's Core Set scans, which the build carries so the Core Set art setting can show them.
+  // The V2-style versions of this card's scans, which the build carries so the Card art style setting can show them.
   for (const art of [...byKey.values()]) {
-    const v2 = coreV2PathOf(artPathOf(art));
+    const v2 = v2PathOf(artPathOf(art));
     if (v2 === null) continue;
     const versioned = faceSource(v2);
     byKey.set(versioned.key, versioned);
-  }
-  // A separated identity's other sides (SP//dr Suit's support side, the SP//dr pilot upgrade) are cards in play the pool
-  // never lists: the engine makes them from these fields, so without this no build carries their scans (issue #599).
-  if (card.type === "hero_identity" && card.separatedIdentity) {
-    const { heroCardOtherSide, alterEgoCardOtherSide } = card.separatedIdentity;
-    for (const side of [heroCardOtherSide, alterEgoCardOtherSide]) {
-      if (!side.image) continue;
-      const art = promoOrFace(side.image as string);
-      byKey.set(art.key, art);
-    }
   }
   return [...byKey.values()];
 }

@@ -19,8 +19,8 @@ import type { RankedDocument, SearchDocument } from "./deck-search.js";
 import { cardNamesReady, loadCardNames } from "./card-names.js";
 import type { PoolFilter } from "./deck-builder-model.js";
 import type { DocumentSpec } from "./pool-protocol.js";
-import { parsePoolQuery, readsSpanish } from "./pool-query.js";
-import { loadSpanishSearch, spanishSearchReady } from "./spanish-search.js";
+import { parsePoolQuery } from "./pool-query.js";
+import { clausesLackTables, loadSearchTables, searchTablesReady } from "./search-tables.js";
 
 export { createPoolDocumentCache, poolSearchDocuments, type PoolDocumentCache } from "./pool-documents.js";
 
@@ -80,9 +80,9 @@ export class CardPoolSearch {
   readonly #namesGaveUp = new Set<CardLanguage>();
   /** The name load in flight, shared by every request made while it runs. */
   #loading: Promise<void> | null = null;
-  /** Without a worker, the newest text waits for the Spanish tables: nothing is listed for it until they are in. */
+  /** Without a worker, the newest text waits for the search tables: nothing is listed for it until they are in. */
   #waiting = false;
-  /** The Spanish tables did not load: the search runs without them until `refresh`. */
+  /** The search tables did not load: the search runs without them until `refresh`. */
   #tablesGaveUp = false;
   #loadingTables: Promise<void> | null = null;
 
@@ -172,19 +172,19 @@ export class CardPoolSearch {
 
   /**
    * The terms and the documents of `text` would be worked out on this thread (there is no worker, which loads its own)
-   * before the Spanish tables are here.
+   * before the search tables are here.
    */
   #lacksTables(lang: CardLanguage, text: string): boolean {
-    if (spanishSearchReady(lang) || this.#tablesGaveUp) return false;
+    if (searchTablesReady(lang) || this.#tablesGaveUp) return false;
     const query = parsePoolQuery(text);
-    const reads = query.text.trim() !== "" || query.clauses.some((clause) => readsSpanish(clause.field));
+    const reads = query.text.trim() !== "" || clausesLackTables(query.clauses, lang);
     return reads && !this.#client.buildsDocuments?.();
   }
 
-  /** One load of the Spanish tables for every request made meanwhile; the newest text is searched when it settles. */
+  /** One load of the search tables for every request made meanwhile; the newest text is searched when it settles. */
   #awaitTables(lang: CardLanguage): void {
     if (this.#loadingTables) return;
-    this.#loadingTables = loadSpanishSearch(lang).then((loaded) => {
+    this.#loadingTables = loadSearchTables(lang).then((loaded) => {
       this.#loadingTables = null;
       if (!loaded) this.#tablesGaveUp = true;
       if (!this.#destroyed && this.#host.alive()) this.request(this.#text);
@@ -210,8 +210,8 @@ export class CardPoolSearch {
     const { docs, version } = this.#host.documents();
     // The names loading (or not) changes what a document says, so it is part of the version the worker keeps.
     const lang = this.#host.language();
-    // Only Spanish can lack its tables, and a document made without them says less.
-    const tables = spanishSearchReady(lang) ? "" : ":no-text";
+    // A document made without the search tables says less.
+    const tables = searchTablesReady(lang) ? "" : ":no-text";
     const full = `${version}:${cardNamesReady(lang) ? "names" : "bare"}${tables}`;
     if (full === this.#version) return;
     this.#version = full;
