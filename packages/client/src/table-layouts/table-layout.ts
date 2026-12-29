@@ -39,12 +39,12 @@ interface PlacedTable {
   /** `BoardLayout.warnings`. */
   readonly warnings?: Rect;
   readonly schemesAcross?: boolean;
-  /** `BoardLayout.teamStacked`. */
   /**
    * The Card size the table's own cards are laid for, where the layout did not make room for the one set: only the hand's
    * grow there.
    */
   readonly tableScale?: number;
+  /** `BoardLayout.teamStacked`. */
   readonly teamStacked?: boolean;
   readonly basics?: Rect;
   readonly prompt?: PromptRect;

@@ -259,12 +259,12 @@ export interface BoardLayout {
    * across the title bar.
    */
   readonly talk?: Rect;
-  /** The other heroes are tiles as wide as `team`, one under another, rather than tags standing side by side. */
   /**
    * The Card size the table's own cards are laid for, where the layout did not make room for the one set: only the hand's
    * grow there.
    */
   readonly tableScale?: number;
+  /** The other heroes are tiles as wide as `team`, one under another, rather than tags standing side by side. */
   readonly teamStacked?: boolean;
   /** The schemes stand in a row across `threat` rather than in a column down it. */
   readonly schemesAcross?: boolean;

@@ -4313,7 +4313,7 @@ export class BoardScene extends Phaser.Scene {
     // Someone who is a whole side of the table is kept in sight by the health bar, anyone else by the card.
     const healthOf = (ids: readonly InstanceId[]): Rect[] =>
       ids.flatMap((id) => sideHealth.get(id) ?? hitRects.get(id) ?? []);
-    const minions = model.minions.map((minion) => minion.instanceId);
+    const others = [...model.minions, ...(model.captives ?? [])].map((panel) => panel.instanceId);
     const side = layout.smallScreen ? null : this.#sidePanelRect;
     const drawn = drawHeldHand(ctx, {
       title: ask.hand.title,
@@ -4326,7 +4326,7 @@ export class BoardScene extends Phaser.Scene {
       hero: this.#frame.hitRects.get(model.me.instanceId) ?? null,
       piles: layout.zones.myPiles,
       sides: layout.sides ? { hero: layout.sides.hero.info, villain: layout.sides.villain.info } : null,
-      inSight: healthOf([...minions, ...(model.villain ? [model.villain.instanceId] : [])]),
+      inSight: healthOf([...others, ...(model.villain ? [model.villain.instanceId] : [])]),
       inSightIfRoom: healthOf([model.me.instanceId]),
       scroll: this.#liftScroll,
       from: lifted.from,

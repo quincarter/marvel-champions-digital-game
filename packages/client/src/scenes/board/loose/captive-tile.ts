@@ -110,7 +110,7 @@ function lightWithHolder(ctx: BoardDrawContext, captive: CharacterPanel, rect: R
   return g;
 }
 
-/** The same for the focused captive, once the schemes are drawn and the holder has its place. */
+/** The same for the focused captive, drawn after the schemes so that a scheme that holds him has its place. */
 export function lightFocusedCaptive(ctx: BoardDrawContext, model: BoardModel): void {
   const captives = model.captives ?? [];
   const focused: InstanceId | null = ctx.focusedAmong(captives.map((panel) => panel.instanceId));

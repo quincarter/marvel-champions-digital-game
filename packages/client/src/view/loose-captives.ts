@@ -5,7 +5,7 @@
 
 import type { BoardModel, CharacterPanel } from "./board-model.js";
 
-export const isHeldCaptive = (panel: Pick<CharacterPanel, "heldBy">): boolean => panel.heldBy?.kind === "captive";
+const isHeldCaptive = (panel: Pick<CharacterPanel, "heldBy">): boolean => panel.heldBy?.kind === "captive";
 
 /** `model` with its captives in `captives` and only the enemies in `minions`. */
 export function splitCaptives(model: BoardModel): BoardModel {

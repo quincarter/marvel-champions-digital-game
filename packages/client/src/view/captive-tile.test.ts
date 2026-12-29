@@ -36,7 +36,7 @@ describe("a captive's tile", () => {
         for (const other of [name, bar]) expect(clear(at, other)).toBe(true);
         for (const other of laid) expect(at === other || clear(at, other)).toBe(true);
       }
-      // What must be acted on is said, and everything else is at least counted.
+      // What must be acted on is said, and everything else is at least counted where a second row fits.
       expect(plan.plates[0]).not.toBeNull();
       if (attachments > 0) expect(plan.thumbs.length > 0 || plan.moreAttached !== null || height < 60).toBe(true);
     }
