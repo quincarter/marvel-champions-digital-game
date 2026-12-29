@@ -1,10 +1,12 @@
 /**
  * Where the list view of the villain phase recap (#659) puts things on its sheet: title and close, the Grid | List
  * switch and Full log, the figures, the list, then Auto-advance, Watch again and Start. A sheet that is wide and low (a
- * phone held sideways, the foot of a tablet) puts the list in a column of its own on the right. Pure over its input.
+ * phone held sideways, the foot of a tablet) puts the facts, the note and the list in a column of their own on the right.
+ * Pure over its input.
  */
 import { hit } from "../tokens.js";
 import type { FormFactor, Rect } from "./layout.js";
+import { RECAP_SWITCH_WIDTH } from "./recap-view-switch.js";
 
 export interface RecapListLayoutInput {
   /** The dock's panel, or the whole screen. */
@@ -43,7 +45,6 @@ export interface RecapListLayout {
   readonly cta: Rect;
 }
 
-export const RECAP_SWITCH_WIDTH = 168;
 const MAX_SHEET = 640;
 const MARGIN = 28;
 const FIGURE_HEIGHT = 62;
@@ -85,8 +86,13 @@ export function recapListLayout(input: RecapListLayoutInput): RecapListLayout {
   const rows = Math.ceil(count / fit);
   const cols = rows <= 1 ? Math.max(1, count) : Math.ceil(count / rows);
   const figureWidth = (columnWidth - gap * (cols - 1)) / cols;
-  // Held sideways a phone is short: the figures give up a few pixels before the footer does.
-  const figureHeight = wide ? 58 : FIGURE_HEIGHT;
+  const figureRows = count > 0 ? Math.ceil(count / cols) : 0;
+  const footRow: Rect = { x, y: bottom - hit.primary, width: columnWidth, height: hit.primary };
+  const toggleHeight = input.followed ? 0 : hit.target;
+  const toggleTop = footRow.y - (input.followed ? 0 : gap + toggleHeight);
+  // Held sideways a phone is short: the figures give up height before the footer does, two rows of them most of all.
+  const spare = figureRows > 0 ? Math.floor((toggleTop - gap - y - gap * (figureRows - 1)) / figureRows) : 0;
+  const figureHeight = wide ? Math.min(58, spare) : FIGURE_HEIGHT;
   const figures = Array.from({ length: count }, (_, i): Rect => {
     return {
       x: x + (i % cols) * (figureWidth + gap),
@@ -95,7 +101,7 @@ export function recapListLayout(input: RecapListLayoutInput): RecapListLayout {
       height: figureHeight,
     };
   });
-  if (count > 0) y += Math.ceil(count / cols) * (figureHeight + gap);
+  y += figureRows * (figureHeight + gap);
 
   // Wide and low, the facts head the list's column: the left one has no height to spare.
   const listLeft = wide ? right + pad : x;
@@ -104,14 +110,12 @@ export function recapListLayout(input: RecapListLayoutInput): RecapListLayout {
   const factsRoom = input.factsHeight > 0 ? input.factsHeight + gap : 0;
   if (!wide) y += factsRoom;
 
-  const footRow: Rect = { x, y: bottom - hit.primary, width: columnWidth, height: hit.primary };
   const againWidth = Math.min(160, Math.round(columnWidth * 0.38));
   const again: Rect | null = input.withAgain ? { ...footRow, width: againWidth } : null;
   const cta: Rect = again ? { ...footRow, x: x + againWidth + gap, width: columnWidth - againWidth - gap } : footRow;
-  const toggleHeight = input.followed ? 0 : hit.target;
   const toggle: Rect = {
     x,
-    y: footRow.y - (input.followed ? 0 : gap + toggleHeight),
+    y: toggleTop,
     width: input.followed ? 0 : Math.min(230, columnWidth),
     height: toggleHeight,
   };
@@ -122,15 +126,14 @@ export function recapListLayout(input: RecapListLayoutInput): RecapListLayout {
     width: !input.followed && input.noteHeight === 0 && hintWidth >= 220 ? hintWidth : 0,
     height: toggle.height,
   };
-  const note: Rect = {
-    x,
-    y: toggle.y - (input.noteHeight > 0 ? input.noteHeight + gap : 0),
-    width: columnWidth,
-    height: input.noteHeight,
-  };
-  const footTop = note.y - gap;
+  const noteRoom = input.noteHeight > 0 ? input.noteHeight + gap : 0;
+  // Over the footer, but beside the facts where the footer's column is full up to it.
+  const note: Rect = wide
+    ? { x: listLeft, y: sheet.y + pad + factsRoom, width: listWidth, height: input.noteHeight }
+    : { x, y: toggle.y - noteRoom, width: columnWidth, height: input.noteHeight };
+  const footTop = toggle.y - noteRoom - gap;
 
-  const listTop = wide ? sheet.y + pad + factsRoom : y;
+  const listTop = wide ? sheet.y + pad + factsRoom + noteRoom : y;
   const listBottom = wide ? bottom : footTop;
   const rule: Rect = { x: listLeft, y: listTop, width: listWidth, height: 3 };
   const list: Rect = {

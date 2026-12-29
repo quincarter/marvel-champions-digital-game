@@ -15,7 +15,7 @@
  * Pure function of `bounds`, the form factor and the tile count: no text measurement.
  */
 import { hit } from "../tokens.js";
-import { RECAP_SWITCH_WIDTH } from "./villain-recap-list-layout.js";
+import { RECAP_SWITCH_WIDTH } from "./recap-view-switch.js";
 import type { FormFactor, Rect } from "./layout.js";
 
 const MARGIN_PHONE = 8;

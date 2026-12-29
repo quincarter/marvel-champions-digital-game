@@ -55,6 +55,8 @@ function check(given: RecapListLayoutInput): void {
   parts.forEach((a, i) => parts.slice(i + 1).forEach((b) => expect(overlap(a, b)).toBe(false)));
   // Two rows of lines at the least.
   expect(layout.list.height).toBeGreaterThanOrEqual(112);
+  // A figure holds its name and its number.
+  for (const figure of layout.figures) expect(figure.height).toBeGreaterThanOrEqual(44);
   for (const rect of [layout.close, layout.viewSwitch, layout.fullLog, layout.cta])
     expect(rect.height).toBeGreaterThanOrEqual(44);
 }
@@ -71,6 +73,19 @@ describe("recapListLayout", () => {
     check(input("desktop", 340, 844, { docked: true, closeWidth: 132 }));
     check(input("tabletLandscape", 1024, 370, { docked: true, closeWidth: 132 }));
     check(input("phoneLandscape", 860, 360, { figureCount: 6 }));
+  });
+
+  test("keeps a guest's note and the toggle off five and six figures, held sideways and at a tablet's foot", () => {
+    for (const figureCount of [5, 6]) {
+      for (const followed of [true, false]) {
+        for (const noteHeight of [0, 30]) {
+          const more = { figureCount, followed, noteHeight };
+          check(input("phoneLandscape", 667, 375, more));
+          check(input("phoneLandscape", 860, 360, more));
+          check(input("tabletLandscape", 1024, 340, { ...more, docked: true, closeWidth: 132 }));
+        }
+      }
+    }
   });
 
   test("a desktop's sheet is a centred column; a phone's is the screen", () => {
