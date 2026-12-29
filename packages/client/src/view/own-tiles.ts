@@ -212,7 +212,8 @@ function seen<Group extends string>(
 /**
  * What a way is worth, the first number that differs deciding: the allies' health is read; a finger finds each tile;
  * the groups are seen (`seen`, summed: one that opens is worth another that folds, and as much as Sort or the first
- * heading's words), the allies before the others; every heading keeps its words; each form card has a tile of its own.
+ * heading's words), the allies before the others; every heading keeps its words; each form card has a tile of its own; a
+ * tile has the width for a deck's name.
  */
 function scoreOf<Group extends string>(
   { groups, ally, tiles }: OwnTilesInput<Group>,
@@ -234,6 +235,7 @@ function scoreOf<Group extends string>(
     allies ? seen(allies, laid, ally) : 0,
     named.filter(Boolean).length + (laid.sort ? 1 : 0),
     laid.tiles.length === tiles ? 1 : 0,
+    width >= WIDTH.words ? 1 : 0,
   ];
 }
 
