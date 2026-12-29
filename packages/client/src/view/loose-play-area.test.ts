@@ -320,6 +320,85 @@ describe("the largest cards for the room", () => {
     }
   });
 
+  /** Cards by group, no two alike: allies, upgrades, supports, others. */
+  const held = (counts: readonly [number, number, number, number?], attachments = 0): readonly LooseGroupInput[] =>
+    (["ally", "upgrade", "support", "other"] as const).map((kind, at) => ({
+      kind,
+      cards: Array.from({ length: counts[at] ?? 0 }, (_unused, i) => ({
+        stack: `${kind}${i}`,
+        attachments: kind === "ally" && i === 0 ? attachments : 0,
+      })),
+    }));
+  const lay = (size: readonly [number, number], groups: readonly LooseGroupInput[], cardScale = 1) =>
+    loosePlayAreaLayout({
+      area: rectOf([size[0], size[1] * cardScale]),
+      groups,
+      cardScale,
+      standard: rectOf(size),
+      fold: true,
+    });
+  const heightIn = (layout: LoosePlayAreaLayout, ally: boolean): number =>
+    Math.min(
+      ...layout.lanes.flatMap((lane) =>
+        lane.entries.filter(({ kind }) => (kind === "ally") === ally).map(({ slot }) => slot.height),
+      ),
+    );
+
+  it("keeps the cards whole under low stacked headings where nothing else fits", () => {
+    // 549x246 is a table at 1180x820: two headings of 59 px beside a row of 120 px.
+    for (const upgrades of [2, 3, 4]) {
+      const layout = lay([549, 246], held([2, upgrades, 2]));
+      expect(layout.mode, `${upgrades} upgrades`).toBe("two");
+      expect(Math.min(...layout.heads.map(({ rect }) => rect.height))).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  it("lays the allies at the full height beside two rows of the others", () => {
+    // A table at 1440x900 with this few cards drew them all 122 px high.
+    const layout = lay([697, 251], held([2, 2, 1]));
+    expect(heightIn(layout, true)).toBeGreaterThanOrEqual(200);
+    expect(heightIn(layout, false)).toBeGreaterThanOrEqual(120);
+    const y = (kind: PlayGroup): number => layout.heads.find((head) => head.kind === kind)!.rect.y;
+    expect(y("upgrade")).toBeLessThan(y("support"));
+    expect(y("ally")).toBe(y("upgrade"));
+  });
+
+  it("never gives up the allies' height for others hardly larger", () => {
+    // A table at 2560x1440: one row has allies of 292 px beside others of 238; two even rows are 246.
+    const layout = lay([1919, 518], held([3, 1, 4, 1]));
+    expect(heightIn(layout, true)).toBeGreaterThanOrEqual(292);
+    expect(heightIn(layout, false)).toBeGreaterThanOrEqual(238);
+  });
+
+  it("keeps one row where two would draw its cards hardly larger", () => {
+    // Two rows of 135 px against one of 123.
+    expect(lay([782, 297], held([0, 4, 3])).mode).toBe("row");
+  });
+
+  it("draws the smallest card larger at a larger Card size, whatever the allies had", () => {
+    const groups = held([2, 6, 1]);
+    const least = smallest(lay([1700, 480], groups));
+    expect(smallest(lay([1700, 480], groups, 1.5))).toBeGreaterThan(least * 1.3);
+  });
+
+  it("never draws a card smaller for what is attached to an ally", () => {
+    for (const [, sizes] of SCREENS)
+      for (const size of sizes)
+        for (let ally = 1; ally <= 3; ally += 1)
+          for (let upgrade = 0; upgrade <= 4; upgrade += 1) {
+            const [bare, attached] = [0, 3].map((count) => lay(size, held([ally, upgrade, 1], count)));
+            const heights = (layout: LoosePlayAreaLayout) =>
+              layout.lanes.map((lane) => lane.entries.map(({ slot }) => slot.height));
+            expect(heights(attached!), `${size.join("x")} ${ally} ${upgrade}`).toEqual(heights(bare!));
+          }
+  });
+
+  it("shows attachments' edges beside allies at the full height where width is left", () => {
+    const layout = lay([794, 274], held([1, 4, 2], 1));
+    expect(heightIn(layout, true)).toBeGreaterThan(200);
+    expect(layout.lanes[0]!.entries[0]!.edgeRoom?.width).toBeGreaterThan(0);
+  });
+
   it("takes a second row only where that draws larger cards than one row would", () => {
     // Room for either: two rows of 178 px beat one row of the same seven cards, held narrow by three headings.
     const tall = at([998, 382], 7);
@@ -329,15 +408,17 @@ describe("the largest cards for the room", () => {
     expect(at([560, 274], 10).mode).toBe("two");
   });
 
-  it("never makes a card larger as another is added", () => {
+  it("never makes a card clearly larger as another is added, each group behind its own heading", () => {
     for (const [name, sizes] of SCREENS)
       for (const size of sizes) {
         let least = Infinity;
         for (let count = 1; count <= 14; count += 1) {
           const layout = at(size, count);
-          if (layout.mode === "crowded") break;
-          expect(smallest(layout), `${name} ${size.join("x")} at ${count}`).toBeLessThanOrEqual(least);
-          least = smallest(layout);
+          const shared = layout.lanes.some((lane) => new Set(lane.entries.map((entry) => entry.kind)).size > 1);
+          if (layout.mode === "crowded" || shared) break;
+          // Larger allies may be worth up to a tenth of the smallest card.
+          expect(smallest(layout), `${name} ${size.join("x")} at ${count}`).toBeLessThanOrEqual(least * 1.1);
+          least = Math.min(least, smallest(layout));
         }
       }
   });
@@ -358,19 +439,6 @@ describe("the largest cards for the room", () => {
             for (const head of layout.heads) expect(overlaps(slot, head.rect), where).toBe(false);
           });
         }
-  });
-
-  it("gives up the edges of attachments before it stacks the headings over one another", () => {
-    // 1024x768's area with twelve: an ally's attachments must not cost every group its own heading and ready count.
-    const layout = at([661, 253], 12, 3);
-    if (layout.mode !== "crowded")
-      for (const lane of layout.lanes) expect(new Set(lane.entries.map((entry) => entry.kind)).size).toBe(1);
-  });
-
-  it("leaves an ally's attachments their edges when it shrinks the cards to fit", () => {
-    const layout = at([760, 297], 7, 3);
-    const allies = layout.lanes.flatMap((lane) => lane.entries).filter((entry) => entry.edgeRoom);
-    expect(allies).toHaveLength(1);
   });
 });
 

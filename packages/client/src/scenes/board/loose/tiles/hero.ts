@@ -10,7 +10,15 @@ import { textStyle } from "../../../../ui/theme.js";
 import { fitWrapped } from "../../../../ui/widgets.js";
 import { ownDecksPlace } from "../../../../view/own-decks.js";
 import type { BoardModel, CharacterPanel } from "../../../../view/board-model.js";
-import { headingBeside, PLAY_READ, smallPlayLie, smallPlayRects, smallTableLie } from "../../../../view/card-group.js";
+import {
+  closedPlayLie,
+  headingBeside,
+  PLAY_READ,
+  smallPlayLie,
+  smallPlayRects,
+  sortPlace,
+  type GearPlace,
+} from "../../../../view/card-group.js";
 import { dealtPileParts } from "../../../../view/dealt-pile.js";
 import { CARD_ASPECT, type Rect } from "../../../../view/layout.js";
 import { payingCards } from "../../../../view/pay-on-table.js";
@@ -82,7 +90,8 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   rest = drawOwnDecks(ctx, rest, model, apart);
   if (apart) allies = rest;
   const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
-  const draw = (group: PlayGroup, area: Rect, least?: number): void => {
+  const draw = (place: GearPlace<PlayGroup>, heading?: Rect): void => {
+    const { group, rect: area } = place;
     const panels = groups.get(group)!;
     const numbered = group === "ally";
     drawCardGroup(
@@ -101,21 +110,18 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
           words: tPlural(GROUP_COUNTS[group], panels.length),
           ready: readyCount(panels),
           beside: group !== opened && headingBeside(area),
+          ...(heading ? { over: heading } : {}),
         },
         sheet: () => ctx.openPlaySheet?.(group),
-        lie: (at, front) =>
-          smallTableLie(
-            at,
-            { count: panels.length, front, aspect: CARD_ASPECT, numbered, readable: PLAY_READ, opened: false },
-            least,
-          ),
+        lie: (_at, front) => closedPlayLie(place, panels.length, numbered, front),
       },
     );
   };
-  if (opened) draw(opened, ctx.opened!.rect);
+  if (opened) draw({ group: opened, rect: ctx.opened!.rect });
   if (model.myPlayArea.length === 0) return drawEmpty(ctx, rest);
   const { places, headings } = smallPlayLie(allies, rest, closed, "ally", HEADING);
-  for (const { group, rect: area, least } of places) draw(group, area, least);
+  const sort = model.myPlayArea.length > 1 && places.length > 0 ? sortPlace(places) : null;
+  for (const place of places) draw(place, sort?.group === place.group ? sort.heading : undefined);
   // Held sideways, the row under your hero leaves no height for the groups under it: their headings stay.
   for (const { group, rect: area } of headings) {
     const panels = groups.get(group)!;
@@ -132,13 +138,12 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
       },
     );
   }
-  if (model.myPlayArea.length > 1 && places[0]) drawSort(ctx, places[0].rect);
+  if (sort) drawSort(ctx, sort.chip);
 }
 
-/** Sort, at the end of the first group's heading line, where there is the width for it after the words. */
-function drawSort(ctx: BoardDrawContext, first: Rect): void {
-  if (first.width < SORT_FROM || headingBeside(first)) return;
-  const chip: Rect = { x: first.x + first.width - SORT_WIDTH, y: first.y, width: SORT_WIDTH, height: HEADING - 2 };
+/** Sort, at the end of the first row's line of headings. */
+function drawSort(ctx: BoardDrawContext, at: Rect): void {
+  const chip = { ...at, height: HEADING - 2 };
   // Its press area reaches over the gap above, for a thumb.
   const top = { ...chip, y: chip.y - 10, height: chip.height };
   drawPlayAreaSort(ctx, top, { ...chip, y: chip.y + chip.height }, chip, t("board.hand.sortShort"), null);
@@ -146,8 +151,6 @@ function drawSort(ctx: BoardDrawContext, first: Rect): void {
 
 /** Narrower than this, a heading with no cards under it says its count alone. */
 const HEADING_NARROW = 70;
-const SORT_WIDTH = 44;
-const SORT_FROM = 130;
 const GROUP_COUNTS = {
   ally: "board.group.allies",
   support: "board.group.supports",

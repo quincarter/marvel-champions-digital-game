@@ -19,6 +19,8 @@ import {
   smallTableLie,
   type GroupShape,
   smallPlayLie,
+  closedPlayLie,
+  sortPlace,
 } from "./card-group.js";
 import { pictureTilePlan } from "./picture-tile.js";
 import { CARD_ASPECT, rectsOverlap, type Rect } from "./layout.js";
@@ -230,39 +232,52 @@ describe("a small table's rows shared between groups", () => {
       { group: "support" as const, count: support },
     ].filter(({ count }) => count > 0);
   const lay = (column: Rect, groups: ReturnType<typeof held>) => smallPlayLie(column, column, groups, "ally", HEADING);
-  /** The smaller side of each group's smallest card, closed where the lie put it; 0 once one is folded. */
-  const sizes = (column: Rect, groups: ReturnType<typeof held>): Partial<Record<Kind, number>> =>
-    Object.fromEntries(
-      lay(column, groups).places.map(({ group, rect, least }) => {
-        const shape = {
-          count: groups.find((each) => each.group === group)!.count,
-          front: 0,
-          aspect: CARD_ASPECT,
-          numbered: group === "ally",
-          readable: PLAY_READ,
-          opened: false,
-        };
-        const { mode, cards } = smallTableLie(cardsPlace(rect, headingBeside(rect)), shape, least);
-        const seen = mode === "whole" || mode === "tiles";
-        return [group, seen ? Math.min(...cards.map((card) => Math.min(card.rect.width, card.rect.height))) : 0];
+  type Places = ReturnType<typeof lay>["places"];
+  /** How each group lies closed: the smaller side of its smallest card (0 once one is folded), and whether whole. */
+  const seen = (places: Places, groups: ReturnType<typeof held>) =>
+    new Map(
+      places.map((place) => {
+        const count = groups.find((each) => each.group === place.group)!.count;
+        const { mode, cards } = closedPlayLie(place, count, place.group === "ally");
+        const size = Math.min(...cards.map(({ rect }) => Math.min(rect.width, rect.height)));
+        return [place.group, { size: mode === "whole" || mode === "tiles" ? size : 0, whole: mode === "whole" }];
       }),
     );
+  /** Every table of up to 4 allies, 7 upgrades and 3 supports in each of `columns`. */
+  const tables = (
+    columns: readonly Rect[],
+    check: (column: Rect, groups: ReturnType<typeof held>, at: string) => void,
+  ) => {
+    for (const column of columns)
+      for (let ally = 0; ally <= 4; ally += 1)
+        for (let upgrade = 0; upgrade <= 7; upgrade += 1)
+          for (let support = 0; support <= 3; support += 1)
+            if (ally + upgrade + support > 0)
+              check(
+                column,
+                held(ally, upgrade, support),
+                `${column.width}x${column.height}: ${ally} ${upgrade} ${support}`,
+              );
+  };
   // Your column on an upright tablet and on two phones, over the piles (#659).
   const TABLET: Rect = { x: 16, y: 400, width: 370, height: 300 };
   const COLUMNS: readonly Rect[] = [
     TABLET,
+    { x: 16, y: 400, width: 366, height: 282 },
+    { x: 16, y: 400, width: 420, height: 380 },
+    { x: 6, y: 360, width: 194, height: 317 },
     { x: 6, y: 360, width: 197, height: 290 },
     { x: 6, y: 260, width: 178, height: 180 },
   ];
 
   it("puts upgrades beside supports where both then lie larger, the allies no smaller", () => {
     const groups = held(2, 3, 2);
-    const laid = sizes(TABLET, groups);
-    // A group to a row drew the upgrades 48 px high here.
-    expect(laid.upgrade).toBeGreaterThanOrEqual(64);
-    expect(laid.support).toBeGreaterThanOrEqual(64);
-    expect(laid.ally).toBeGreaterThanOrEqual(96);
     const { places } = lay(TABLET, groups);
+    const laid = seen(places, groups);
+    // A group to a row drew the upgrades 48 px high here.
+    expect(laid.get("upgrade")!.size).toBeGreaterThanOrEqual(64);
+    expect(laid.get("support")!.size).toBeGreaterThanOrEqual(64);
+    expect(laid.get("ally")!.size).toBeGreaterThanOrEqual(96);
     expect(places[1]!.rect.y).toBe(places[2]!.rect.y);
   });
 
@@ -272,55 +287,57 @@ describe("a small table's rows shared between groups", () => {
     expect(places.every(({ least }) => least === undefined)).toBe(true);
   });
 
-  it("never turns a group that lay in whole cards into picture tiles to share a row", () => {
-    const wholeIn = (places: ReturnType<typeof lay>["places"], groups: ReturnType<typeof held>): Kind[] =>
-      places
-        .filter(({ group, rect, least }) => {
-          const shape = {
-            count: groups.find((each) => each.group === group)!.count,
-            front: 0,
-            aspect: CARD_ASPECT,
-            numbered: group === "ally",
-            readable: PLAY_READ,
-            opened: false,
-          };
-          return smallTableLie(cardsPlace(rect, headingBeside(rect)), shape, least).mode === "whole";
-        })
-        .map(({ group }) => group);
-    for (const column of [...COLUMNS, { x: 16, y: 400, width: 420, height: 380 }])
-      for (let ally = 0; ally <= 4; ally += 1)
-        for (let upgrade = 0; upgrade <= 7; upgrade += 1)
-          for (let support = 0; support <= 3; support += 1) {
-            const groups = held(ally, upgrade, support);
-            const { places } = lay(column, groups);
-            if (!places.some(({ least }) => least !== undefined)) continue;
-            const after = wholeIn(places, groups);
-            const where = `${column.width}x${column.height}: ${ally} ${upgrade} ${support}`;
-            for (const group of wholeIn(smallGearPlaces(column, column, groups, "ally", HEADING), groups))
-              expect(after, where).toContain(group);
-          }
+  it("lays a phone's three upgrades side by side in their own row", () => {
+    const groups = held(2, 3, 2);
+    // Your column at 412x924.
+    const { places } = lay({ x: 6, y: 360, width: 194, height: 315 }, groups);
+    expect(seen(places, groups).get("upgrade")!.size).toBeGreaterThanOrEqual(56);
+    expect(new Set(places.map(({ rect }) => rect.y)).size).toBe(3);
   });
 
-  it("keeps every group in its column and off the others, from one card to fourteen", () => {
-    for (const column of COLUMNS)
-      for (let ally = 0; ally <= 4; ally += 1)
-        for (let upgrade = 0; upgrade <= 7; upgrade += 1)
-          for (let support = 0; support <= 3; support += 1) {
-            const groups = held(ally, upgrade, support);
-            if (groups.length === 0) continue;
-            const { places, headings } = lay(column, groups);
-            const where = `${column.width}x${column.height}: ${ally} ${upgrade} ${support}`;
-            const rects = [...places, ...headings].map(({ rect }) => rect);
-            expect(rects, where).toHaveLength(groups.length);
-            rects.forEach((rect, i) => {
-              expect(rect.x, where).toBeGreaterThanOrEqual(column.x);
-              expect(rect.y, where).toBeGreaterThanOrEqual(column.y);
-              expect(rect.x + rect.width, where).toBeLessThanOrEqual(column.x + column.width);
-              expect(rect.y + rect.height, where).toBeLessThanOrEqual(column.y + column.height);
-              for (const other of rects.slice(i + 1)) expect(rectsOverlap(rect, other), where).toBe(false);
-            });
-          }
-  });
+  it("never makes your allies smaller, or a group's whole cards picture tiles, to share a row", () =>
+    tables(COLUMNS, (column, groups, at) => {
+      const { places } = lay(column, groups);
+      const after = seen(places, groups);
+      const before = seen(smallGearPlaces(column, column, groups, "ally", HEADING), groups);
+      for (const [group, was] of before) {
+        const now = after.get(group);
+        if (!now) continue;
+        if (was.whole) expect(now.whole, `${at} ${group}`).toBe(true);
+        if (group === "ally" && !(now.whole && !was.whole)) expect(now.size, at).toBeGreaterThanOrEqual(was.size);
+      }
+    }));
+
+  it("puts Sort at the end of the first row, off every heading, wherever the first group had it", () =>
+    tables(COLUMNS, (column, groups, at) => {
+      const { places } = lay(column, groups);
+      const sort = sortPlace(places);
+      const [first] = smallGearPlaces(column, column, groups, "ally", HEADING);
+      if (first!.rect.width >= 130 && !headingBeside(first!.rect)) expect(sort, at).not.toBeNull();
+      if (!sort) return;
+      expect(sort.chip.y, at).toBe(places[0]!.rect.y);
+      const row = places.filter(({ rect }) => rect.y === sort.chip.y);
+      for (const { group, rect } of row) {
+        const heading = group === sort.group ? sort.heading : { ...rect, height: HEADING };
+        expect(rectsOverlap(heading, sort.chip), `${at} ${group}`).toBe(false);
+        // A shared row's heading keeps the width it asks for.
+        if (row.length > 1 && places.some(({ least }) => least)) expect(heading.width, at).toBeGreaterThanOrEqual(82);
+      }
+    }));
+
+  it("keeps every group in its column and off the others, from one card to fourteen", () =>
+    tables(COLUMNS, (column, groups, at) => {
+      const { places, headings } = lay(column, groups);
+      const rects = [...places, ...headings].map(({ rect }) => rect);
+      expect(rects, at).toHaveLength(groups.length);
+      rects.forEach((rect, i) => {
+        expect(rect.x, at).toBeGreaterThanOrEqual(column.x);
+        expect(rect.y, at).toBeGreaterThanOrEqual(column.y);
+        expect(rect.x + rect.width, at).toBeLessThanOrEqual(column.x + column.width);
+        expect(rect.y + rect.height, at).toBeLessThanOrEqual(column.y + column.height);
+        for (const other of rects.slice(i + 1)) expect(rectsOverlap(rect, other), at).toBe(false);
+      });
+    }));
 });
 
 describe("a press on a small card of a group", () => {
