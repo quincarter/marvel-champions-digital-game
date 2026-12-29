@@ -36,8 +36,9 @@
  *    Campaign Sets and says "they must take that card from the set that matches their player number", which is
  *    `CampaignChoiceSource.perSeatSet`. `@mc/content`'s `TRORS_CAMPAIGN` has no `perSeatSetIds`: the ingested data
  *    is one `expcamp` set holding 4 copies of each obligation rather than four per-seat sets (see that record's own
- *    note). Drawing from the one set is the same draw — the four sets are identical — but it is a `campaignSet`
- *    source until the data is split, and it is the one place this file is not literally what p. 17 says.
+ *    note). Drawing from the one set, less what that player already holds (`OWN_OBLIGATIONS_LEFT`), is the same draw
+ *    — the four sets are identical — but it is a `campaignSet` source until the data is split, and it is the one
+ *    place this file is not literally what p. 17 says.
  * 2. **Each seat's own "Basic" upgrade is identified by the card, not by the seat.** `setGrantFace` flips a card's
  *    face wherever it was granted; `excludeGranted` on the p. 7 choice means at most one seat can hold each of the
  *    four upgrades, so "that player's upgrade" and "that card" name the same grant.
@@ -46,6 +47,7 @@
 import { encounterSetId, scenarioId, trait, TRORS_CAMPAIGN as TRORS_CAMPAIGN_RECORD } from "@mc/content";
 import {
   DEFAULT_CAMPAIGN_WINDOW,
+  type CampaignChoiceSource,
   type CampaignDefinition,
   type CampaignInstruction,
   type CampaignOp,
@@ -82,6 +84,17 @@ const CONDITION = trait("CONDITION");
 /** The two campaign-specific sets `TRORS_CAMPAIGN.campaignSetIds` names: the upgrades, and the obligations. */
 const HYDRA_CAMPAIGN_SET = encounterSetId("hydra_camp");
 const EXPERT_CAMPAIGN_SET = encounterSetId("expcamp");
+
+/**
+ * What a player draws an obligation from: their own Expert Campaign Set (MC10 p. 17), so without the ones already in
+ * their deck, which stay there "for the rest of the campaign" (MC10 p. 3; #1794). By their own record and not
+ * `excludeGranted`, which is group-wide: the four sets are identical, so two players may each hold the same title.
+ */
+const OWN_OBLIGATIONS_LEFT: CampaignChoiceSource = {
+  kind: "excludingTitles",
+  from: { kind: "campaignSet", encounterSetId: EXPERT_CAMPAIGN_SET },
+  titlesIn: { kind: "field", field: "obligations", seat: "self" },
+};
 
 /** MC10 p. 12's Zola-set side scheme the allies are imprisoned beneath. */
 const HYDRA_PRISON = { categories: ["sideScheme"], name: "Hydra Prison" } as const;
@@ -136,13 +149,13 @@ function obligationSetup(prefix: string, citation: string): readonly CampaignIns
             kind: "forEachSeat",
             ops: [
               { kind: "clearField", field: "healedByObligation", seat: "self" },
-              // No `excludeGranted`: MC10 p. 17's four sets are identical, so two players may hold the same
-              // obligation title — and the printed draw is from each seat's own copy of the set (see the header).
+              // The heal is bought "by adding an obligation" (MC10 p. 17), so a player with all four is not offered it.
               {
                 kind: "random",
                 slot: "obligation",
                 optional: true,
-                from: { kind: "campaignSet", encounterSetId: EXPERT_CAMPAIGN_SET },
+                skipWhenEmpty: true,
+                from: OWN_OBLIGATIONS_LEFT,
               },
               {
                 kind: "if",
@@ -404,10 +417,11 @@ export const TRORS_CAMPAIGN_DEFINITION: CampaignDefinition = {
   // `rejoinAtPrintedHitPoints` writes `remainingHp`, the same field `mc10.*.setup.hp`'s "Set each player's hit
   // points to their remaining hit point value" already reads every scenario, so "full hit points" for a rejoining
   // seat is simply that field holding the seat's printed HP instead of a lower recorded value — no separate heal
-  // path is needed. The obligation itself is drawn from `EXPERT_CAMPAIGN_SET` with no `filter` (the set holds only
-  // obligations) and appended to `obligations`, the same field `obligationSetup`'s own volunteered draw writes, per
-  // this file's header note 1: the ingested data is one shared `expcamp` set rather than four numbered per-seat
-  // ones, so this reads that one set exactly as every other obligation draw in this file already does.
+  // path is needed. The obligation is drawn from `OWN_OBLIGATIONS_LEFT` and appended to `obligations`, as
+  // `obligationSetup`'s own volunteered draw is. A seat that already holds all four draws nothing and still rejoins
+  // at full hit points (maintainer decision 2026-12-29, #1794, as no official source covers an empty set): the price is
+  // charged whenever it can be paid, and FFG's reason for MC16's free rejoin is that a defeated player "should still be
+  // able to continue playing the campaign" (ruling June 2, 2026 (3) #1).
   elimination: {
     id: "mc10.elimination.rejoin",
     text: "Expert Campaign Only: If a player is defeated during a scenario that their teammates go on to win, the defeated player does not participate in any of the victory steps for that scenario. However, they can rejoin their teammates for the next scenario by adding an obligation to their deck during setup to restore their identity to full hit points.",
@@ -415,7 +429,7 @@ export const TRORS_CAMPAIGN_DEFINITION: CampaignDefinition = {
     whenModes: { expertCampaign: true },
     rejoinAtPrintedHitPoints: { field: "remainingHp" },
     rejoinGrant: {
-      from: { kind: "campaignSet", encounterSetId: EXPERT_CAMPAIGN_SET },
+      from: OWN_OBLIGATIONS_LEFT,
       appendToField: "obligations",
     },
   },

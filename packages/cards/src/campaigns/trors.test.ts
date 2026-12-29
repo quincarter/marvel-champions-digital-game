@@ -365,23 +365,37 @@ const RECORDS: Readonly<Record<string, Records>> = {
   "red-skull": [],
 };
 
-const walk = (
-  over: Readonly<Record<string, Records>> = {},
-): { readonly log: CampaignLog; readonly asked: readonly CampaignPendingChoice[] } => {
-  let log = createCampaignLog(TRORS_CAMPAIGN_DEFINITION, {
+const freshWalkLog = (seed: number): CampaignLog =>
+  createCampaignLog(TRORS_CAMPAIGN_DEFINITION, {
     id: "walk-trors",
     seats: SEATS,
     modes: EXPERT,
     poolVersion: "smoke-test",
-    seed: 4242,
+    seed,
   });
+
+/** `SCRIPT`, with seat 2 taking every obligation too. */
+const BOTH_TAKE_EVERY_OBLIGATION: readonly CampaignChoiceAnswer[] = SCRIPT.map((entry) =>
+  entry.slot === "obligation" ? { ...entry, picked: [CAMPAIGN_ACCEPT] } : entry,
+);
+
+const obligationsOf = (seat: CampaignLog["seats"][number]): readonly string[] => {
+  const recorded = seat.fields.obligations;
+  return recorded?.kind === "cardList" ? recorded.cardIds : [];
+};
+
+const walk = (
+  over: Readonly<Record<string, Records>> = {},
+  { seed = 4242, script = SCRIPT }: { readonly seed?: number; readonly script?: readonly CampaignChoiceAnswer[] } = {},
+): { readonly log: CampaignLog; readonly asked: readonly CampaignPendingChoice[] } => {
+  let log = freshWalkLog(seed);
   const asked: CampaignPendingChoice[] = [];
   for (let node = 0; node < 5; node++) {
     const nodeId = log.position.nextNodeId;
     if (nodeId === null) break;
     const composed = settle(
       (answers) => resolveBetweenGames(TRORS_CAMPAIGN_DEFINITION, log, DEPS, EXPERT, answers),
-      SCRIPT,
+      script,
     );
     asked.push(...composed.asked);
     const result: CampaignGameResult = {
@@ -402,7 +416,7 @@ const walk = (
           DEPS,
           answers,
         ),
-      SCRIPT,
+      script,
     );
     asked.push(...applied.asked);
     log = applied.value;
@@ -491,6 +505,61 @@ describe("TRORS_CAMPAIGN_DEFINITION's between-games instructions, all five scena
     // false. (Seat 1's is checked for the scenario it took one in and cleared again by the next scenario's.)
     expect(log.seats[1]?.fields.healedByObligation).toBeUndefined();
     expect(log.seats[0]?.fields.healedByObligation).toEqual({ kind: "flag", value: true });
+  });
+
+  it("never draws a player an obligation they already have, though two players may share one (#1794, MC10 p. 17)", () => {
+    let shared = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const { log } = walk({}, { seed, script: BOTH_TAKE_EVERY_OBLIGATION });
+      for (const seat of log.seats) {
+        const taken = obligationsOf(seat);
+        // Four offers and four different cards: each player ends with exactly their own set.
+        expect([...taken].sort(), `seed ${seed}, seat ${seat.seatNumber}`).toEqual(OBLIGATION_IDS);
+        expect(seat.grants.map((grant) => grant.cardId as string).filter((id) => OBLIGATION_IDS.includes(id))).toEqual(
+          taken,
+        );
+      }
+      if (obligationsOf(log.seats[0]!)[0] === obligationsOf(log.seats[1]!)[0]) shared++;
+    }
+    // One player's draw takes nothing from the other's set, so some seeds give both the same first card.
+    expect(shared).toBeGreaterThan(0);
+  });
+
+  it("does not offer the heal to a player who already has all four obligations (#1794)", () => {
+    const start = freshWalkLog(4242);
+    const holding = (ids: readonly string[]): CampaignLog => ({
+      ...start,
+      position: { ...start.position, nextNodeId: "absorbing-man" },
+      seats: start.seats.map((seat) =>
+        seat.seatNumber === 1
+          ? {
+              ...seat,
+              fields: {
+                ...seat.fields,
+                obligations: { kind: "cardList", cardIds: ids as CardId[] },
+                // Healed by the obligation it took for the scenario before.
+                healedByObligation: { kind: "flag", value: true },
+              },
+            }
+          : seat,
+      ),
+    });
+    const compose = (log: CampaignLog) =>
+      settle((answers) => resolveBetweenGames(TRORS_CAMPAIGN_DEFINITION, log, DEPS, EXPERT, answers), SCRIPT);
+    const offersTo = (log: CampaignLog) =>
+      compose(log)
+        .asked.filter((choice) => choice.slot === "obligation")
+        .map((choice) => choice.seatNumber);
+    expect(offersTo(holding(OBLIGATION_IDS))).toEqual([2]);
+    const composed = compose(holding(OBLIGATION_IDS)).value;
+    // Not traced as seat 1 declining: only seat 2 was asked.
+    const step = composed.attempt!.steps.find((entry) => entry.instructionId === "mc10.s2.setup.obligation");
+    expect(step?.choices.map((choice) => choice.seatNumber)).toEqual([2]);
+    const held = composed.seats[0]!;
+    expect(obligationsOf(held)).toEqual(OBLIGATION_IDS);
+    expect(held.fields.healedByObligation, "last scenario's heal does not carry into this one").toBeUndefined();
+    // A run saved before the fix may hold a repeat: four cards, but one title still to draw.
+    expect(offersTo(holding(["04163", "04163", "04164", "04165"]))).toEqual([1, 2]);
   });
 
   it("removes the allies left in Hydra Prison from the campaign, and improves nothing (MC10 p. 12)", () => {
