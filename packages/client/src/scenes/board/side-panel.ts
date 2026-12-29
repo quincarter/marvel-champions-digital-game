@@ -240,9 +240,10 @@ export function drawSide(
       )
     : null;
 
-  // A low villain's only card, or the one to use now, is named in what his chips leave of their row.
+  // A low villain's only card, or the one to use now, is named in what his chips leave of their row, or else over it.
   const chipsRow: Rect = { ...info, height: CHIP_ROW.height };
-  const named = options.holdsAttached && chips && nameInRow(chipsRow, chips, true) ? toName(ctx, panel) : null;
+  const named = options.holdsAttached && chips ? toName(ctx, panel) : null;
+  const namedInRow = named !== null && chips !== null && nameInRow(chipsRow, chips, true) !== null;
 
   const tagWords = sideTagOf(panel.subtitle, kind);
   // The top of a low side is its hero's face: the tag goes beside the name, or beside a
@@ -327,7 +328,7 @@ export function drawSide(
     const blocks = blocksOf(
       ctx,
       panel,
-      { ...options, asCards, named, ...(formInStack ? { form: tagWords } : {}) },
+      { ...options, asCards, named, namedInRow, ...(formInStack ? { form: tagWords } : {}) },
       info.width,
       dim,
       taps,
@@ -434,7 +435,7 @@ export function drawSide(
     drawChips(ctx, panel, chipStats, slots, dim);
   } else if (!chips && plan.stat) drawBursts(ctx, plan.stat, panel, tiles, sizes.burst, align, dim);
   slidesAs(scene, statsFrom, SIDE_STATS);
-  if (named && chips && plan.stat) {
+  if (named && namedInRow && chips && plan.stat) {
     const at = nameInRow({ ...chipsRow, y: plan.stat.y }, chips, plan.more !== null)!;
     drawAttachmentStrip(ctx, at, named, dim);
     taps.push(attachedTarget(ctx, at, named.instanceId, id));
@@ -787,8 +788,9 @@ function blocksOf(
   options: DrawSideOptions & {
     readonly form?: string;
     readonly asCards: ReadonlySet<InstanceId>;
-    /** The attached card that has its name in the row of chips. */
+    /** The attached card a low side gives by name, and whether the name stands in the row of chips. */
     readonly named: Attachment | null;
+    readonly namedInRow: boolean;
   },
   width: number,
   dim: number,
@@ -871,6 +873,7 @@ function blocksOf(
       ({ instanceId }) => !options.asCards.has(instanceId) && instanceId !== options.named?.instanceId,
     );
     attachmentBlocks(ctx, { ...panel, attachments }, width, dim, taps, blocks);
+    if (options.named && !options.namedInRow) blocks.push(namedBlock(ctx, options.named, id, dim, taps));
   }
 
   const line = readyAbilityLine(controller, id);
@@ -886,7 +889,7 @@ function attachedTarget(ctx: BoardDrawContext, at: Rect, attachment: InstanceId,
   };
 }
 
-/** The attachment a low side names in its chips' row: its only one, or the one that can or must be used. */
+/** The attachment a low side gives by name: its only one, or the one that can or must be used. */
 function toName(ctx: BoardDrawContext, { attachments }: CharacterPanel): Attachment | null {
   const [first] = urgentFirst(ctx, attachments);
   // Cards tucked under one have a row of their own with it.
@@ -907,6 +910,20 @@ function drawAttachmentStrip(ctx: BoardDrawContext, at: Rect, attachment: Attach
     attachmentChipDamageTag(attachment),
   );
 }
+
+/** Its name on one line, where the strip in full would find no room and be counted. */
+const namedBlock = (ctx: BoardDrawContext, attachment: Attachment, host: InstanceId, dim: number, taps: Tap[]) => ({
+  key: `attached:${attachment.instanceId as string}`,
+  priority: 1,
+  count: 1,
+  height: FOOT_STRIP_HEIGHT,
+  attachments: [attachment.instanceId],
+  ready: isUsable(ctx, attachment) || isOwed(ctx, attachment),
+  draw: (at: Rect) => {
+    drawAttachmentStrip(ctx, at, attachment, dim);
+    taps.push(attachedTarget(ctx, at, attachment.instanceId, host));
+  },
+});
 
 /** The attachments that have something to say as strips, the rest as one row of small cards. */
 function attachmentBlocks(
