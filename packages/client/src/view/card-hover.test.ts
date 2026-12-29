@@ -7,6 +7,7 @@ import {
   clipHoverRect,
   hoverCardIdAt,
   hoverKeyOfCardId,
+  hoverRoomClear,
   hoverSlotOf,
   hoverThroughHost,
   slotOfHoverKey,
@@ -572,5 +573,31 @@ describe("keepsHoverThroughDraw (#1110)", () => {
         signatureNow: null,
       }),
     ).toBe(false);
+  });
+});
+
+describe("hoverRoomClear", () => {
+  const area = { x: 0, y: 0, width: 1440, height: 900 };
+  const wanted = { width: 420, height: 588 };
+  const target = { x: 600, y: 200, width: 140, height: 200 };
+  const covers = (a: Rect, b: Rect): boolean =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+  test("finds room for the large card off every card being aimed at", () => {
+    const avoid = [target, { x: 760, y: 200, width: 140, height: 200 }];
+    const room = hoverRoomClear(area, avoid, wanted, target)!;
+    expect(room.width).toBeGreaterThanOrEqual(wanted.width);
+    for (const rect of avoid) expect(covers(room, rect)).toBe(false);
+  });
+
+  test("takes the room beside the card pointed at", () => {
+    const near = { x: 1200, y: 300, width: 140, height: 200 };
+    const room = hoverRoomClear(area, [near], wanted, near)!;
+    expect(near.x - (room.x + room.width)).toBeLessThan(40);
+  });
+
+  test("gives up where the clear room would shrink the card too far to read", () => {
+    const wall = { x: 150, y: 150, width: 1140, height: 600 };
+    expect(hoverRoomClear(area, [wall], wanted, target)).toBeNull();
   });
 });

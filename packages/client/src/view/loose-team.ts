@@ -5,7 +5,9 @@
  * and on a narrow tag the statuses, counts and rings, lie over the portrait.
  */
 
+import { dealtPileParts } from "./dealt-pile.js";
 import type { Rect } from "./layout.js";
+import type { TagRoom } from "./picture-tile.js";
 import { boardTokenSize, boardTokenSpot } from "./token-spot.js";
 
 const TAG_GAP = 8;
@@ -697,5 +699,33 @@ function stackedTagParts(tag: Rect, needs: TagNeeds): TagParts {
     },
     info,
     glyphs: false,
+  };
+}
+
+/**
+ * Where what a press does to a teammate may be written on their row or stacked tag: clear of all it says, else in the
+ * place of its last line of words, else of the name (the portrait says who it is). `nameWidth`: the name as drawn.
+ */
+export function seatTagRoom(tag: Rect, parts: TagParts, nameWidth: number, firstPlayer: boolean): TagRoom {
+  const { name, hp, form, minions, statuses, view, act, usable, ringMark, thumb, dealt, hand, turn, more, info, pile } =
+    parts;
+  const size = boardTokenSize(tag);
+  const token = boardTokenSpot(tag, size);
+  const held = [
+    ...[hp, form, minions, statuses, view, act, usable, ringMark, thumb, dealt, hand, turn, more, ...parts.rings],
+    pile && (dealtPileParts(pile, "card")?.rect ?? null),
+    firstPlayer ? { x: token.x - size / 2, y: token.y - size / 2, width: size, height: size } : null,
+  ];
+  const own = (at: Rect): Rect => ({ ...at, x: at.x - tag.x, y: at.y - tag.y });
+  const shown = (boxes: readonly (Rect | null)[]): Rect[] => boxes.filter((at) => at !== null).map(own);
+  const area = { x: 2, y: 2, width: tag.width - 4, height: tag.height - 4 };
+  const plates = shown([info, name && { ...name, width: Math.min(name.width, nameWidth) }]);
+  const line = name && own(name);
+  return {
+    area,
+    avoid: shown(held),
+    stats: [],
+    ...(line ? { words: { line, plates, kept: true } } : {}),
+    saysAll: true,
   };
 }

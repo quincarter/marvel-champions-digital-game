@@ -8,6 +8,7 @@ import {
   boostNoteOf,
   whoDefendsOf,
   defenderLabel,
+  defendMarkWords,
   defendPickLines,
   damageFigure,
   defendFacts,
@@ -41,6 +42,25 @@ describe("what a picked defender comes to", () => {
     expect(defendPickLines(option(["v"]), gameWith(false), 0)).toContain("Exhausts Falcon");
     expect(defendPickLines(option([]), gameWith(false), 0)).toContain("Falcon stays ready");
     expect(defendPickLines(option([]), gameWith(true), 0)).toContain("Falcon is already exhausted");
+  });
+});
+
+describe("the mark on a card that can defend", () => {
+  const marked = (low: number, high: number) =>
+    defendMarkWords({
+      damageRange: { low: 2, high: 2 },
+      hpAfterRange: { low, high },
+      damageTo: null,
+      consequences: [],
+      defenseReduction: 0,
+    } as unknown as DefendOptionView);
+
+  it("still says that the defender falls once it is too small for the whole line", () => {
+    const words = marked(0, 0);
+    expect(words[0]!.split("\n")[0]).toBe("2 damage, defeated");
+    expect(words.at(-2)).toBe("DEFEATED");
+    expect(marked(3, 3)).toContain("2 damage");
+    expect(marked(3, 3).at(-1)).toBe("2");
   });
 });
 

@@ -12,7 +12,13 @@ import { fillCardShape } from "../../../../ui/card-frame.js";
 import { pipLabel, type CharacterPanel } from "../../../../view/board-model.js";
 import { consequentialMarks } from "../../../../view/combat-badges.js";
 import type { Rect } from "../../../../view/layout.js";
-import { pictureTilePlan, tagRoomOf, type PictureTilePlan } from "../../../../view/picture-tile.js";
+import {
+  isMiniCard,
+  miniPlates,
+  pictureTilePlan,
+  tagRoomOf,
+  type PictureTilePlan,
+} from "../../../../view/picture-tile.js";
 import { shownName } from "../../../../view/shown-name.js";
 import { tilePlates, type PlateFacts, type TonedPlate } from "../../../../view/tile-plates.js";
 import {
@@ -40,6 +46,10 @@ import { drawTileCounter, drawTileGround, drawTileName, drawTilePlate } from "./
 export interface PictureTileOptions {
   /** The player's own identity: a cream frame, a leaning name plate and a green bar. */
   readonly hero?: boolean;
+  /** Its form and aspect, over the name. */
+  readonly form?: string;
+  /** Team-Up pictures on it: what a tile with no room for them says instead. Their places come back. */
+  readonly rings?: { readonly count: number; readonly words: string };
   /** Places on the tile for what is drawn over it (the first player token, a dealt pile). */
   readonly keep?: readonly Rect[];
   /** The card this one hangs on, which answers a target only it can (`makeAttachedTap`). */
@@ -55,7 +65,7 @@ export function drawPictureTile(
   rect: Rect,
   panel: CharacterPanel,
   options: PictureTileOptions = {},
-): void {
+): readonly Rect[] {
   const { scene, controller } = ctx;
   const id = panel.instanceId;
   const hero = options.hero === true;
@@ -73,37 +83,53 @@ export function drawPictureTile(
     return { label: tile.label, value: tile.value, extra: `${statMarks(tile)}${"•".repeat(cost)}` };
   });
   const attached = urgentFirst(ctx, panel.attachments);
-  const plates: readonly TonedPlate[] = [
+  const mini = !hero && panel.hp === null && isMiniCard(rect);
+  const platesWith = (notes: readonly string[]): readonly TonedPlate[] =>
+    mini ? miniPlates(platesOf(notes), rect) : platesOf(notes);
+  const platesOf = (notes: readonly string[]): readonly TonedPlate[] => [
     ...tilePlates(panel, {
       usable,
       refused: controller.refusedAbilityLines(id),
       status: statusTagWords,
       marks: ctx.tableMarks?.byCard.get(id) ?? [],
       ...(options.lead ? { lead: options.lead } : {}),
-      ...(options.notes ? { notes: options.notes } : {}),
+      notes,
       width: rect.width,
     }),
     ...attachedPlates(ctx, attached),
   ];
-  const name = shownName(appSession().store.state.game, id, panel.name);
-  const plan = pictureTilePlan({
+  const name = mini ? "" : shownName(appSession().store.state.game, id, panel.name);
+  const tile = {
     rect,
     stats,
     bar: panel.hp !== null,
     hero,
+    ...(options.form ? { form: options.form } : {}),
     keep: options.keep ?? [],
     counters: panel.counters.length,
     attachments: attached.length,
-    plates,
     name,
-  });
-
-  ctx.frame.tagRooms.set(id, tagRoomOf(rect, plan, options.keep));
+  };
+  const notes = options.notes ?? [];
+  let plates = platesWith(notes);
+  let plan = pictureTilePlan({ ...tile, plates, rings: options.rings?.count ?? 0 });
+  if (options.rings && plan.rings.length < options.rings.count) {
+    plates = platesWith([...notes, options.rings.words]);
+    plan = pictureTilePlan({ ...tile, plates });
+  }
 
   const idleUse = usable && controller.selection.kind === "idle";
-  drawTileGround(ctx, rect, id, panel.art, dim, { hero, usable: idleUse, shadeFrom: plan.name.rect.y });
+  drawTileGround(ctx, rect, id, panel.art, dim, {
+    hero,
+    usable: idleUse,
+    mini,
+    shadeFrom: mini ? rect.y + rect.height : plan.name.rect.y,
+    ...(plan.form ? { pictureFoot: plan.form.rect.y } : {}),
+  });
   if (options.losing) scene.add.graphics().fillStyle(accent.heroRed.hex, dim).fillRect(rect.x, rect.y, 5, rect.height);
-  drawTileName(scene, plan.name, name, hero, dim);
+  const namePlate = mini ? null : drawTileName(scene, plan.name, name, hero, dim);
+  ctx.frame.tagRooms.set(id, tagRoomOf(rect, plan, options.keep, namePlate));
+  if (plan.form) drawTilePlate(scene, plan.form.rect, plan.form.words, "note", dim);
   if (plan.bar) drawHealthBar(ctx, plan.bar, panel, dim);
   plan.stats.forEach((at, index) => {
     const { label, value, extra } = stats[index]!;
@@ -132,9 +158,12 @@ export function drawPictureTile(
   plates.forEach((plate, index) => {
     const at = plan.plates[index];
     const under = panel.tucked.map((card) => card.instanceId);
-    if (at && plate.tucked) openTucked(ctx, at, under, id);
+    // Counted in "+N", they open from there.
+    const press = at ?? plan.morePlates?.rect;
+    if (press && plate.tucked) openTucked(ctx, press, under, id);
   });
   tapAttached(ctx, plan, attached, plates, id);
+  return plan.rings;
 }
 
 /** The plates, a fresh status stamping on, and one just gone fading out at the top right. */

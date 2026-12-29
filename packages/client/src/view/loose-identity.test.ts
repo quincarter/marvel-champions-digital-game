@@ -4,7 +4,7 @@ import { t } from "../i18n/translate.js";
 import { badgeObstacles, cardThumbLayout } from "./attachment-thumbs.js";
 import { dealtPileParts } from "./dealt-pile.js";
 import { cardStatColumn, type Rect } from "./layout.js";
-import { identityPlates, looseIdentityLayout } from "./loose-identity.js";
+import { firstPlateOn, identityPlates, looseIdentityLayout } from "./loose-identity.js";
 
 const overlaps = (a: Rect, b: Rect): boolean =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -63,6 +63,40 @@ describe.each(["en", "es"] as const)("looseIdentityLayout (%s)", (language) => {
       expect(kept, where).toHaveLength(words().length);
       for (const ring of layout.rings) expect(ring.cy + ring.radius, where).toBeLessThanOrEqual(card.y + height);
     }
+  });
+});
+
+/** What the plates are for: the portrait's face stays in sight, however much there is to say. */
+describe.each([
+  [101, 142],
+  [178, 249],
+  [268, 376],
+])("the face on a %sx%s card", (width, height) => {
+  const card: Rect = { x: 20, y: 400, width, height };
+  const layoutFor = (plates: ReturnType<typeof words>) =>
+    looseIdentityLayout({
+      card,
+      plates,
+      token: { x: card.x, y: card.y, width: 30, height: 30 },
+      pile: null,
+      obstacles: [],
+      hpTop: card.y + height * 0.8,
+      marksBottom: card.y + 30,
+      rings: { keys: [], diameter: 48 },
+    });
+
+  it("is under no plate, nor under the count of those with no room", () => {
+    const layout = layoutFor(words());
+    const drawn = [...layout.plates.map((one) => one.rect), ...(layout.more ? [layout.more.rect] : [])];
+    expect(drawn.length).toBeGreaterThan(0);
+    for (const rect of drawn) expect(rect.y).toBeGreaterThanOrEqual(card.y + height * 0.4);
+  });
+
+  it("has the form and aspect at the foot of the picture, where the card prints the form", () => {
+    const [form] = layoutFor([{ words: "HERO · AGGRESSION", tone: "note" }]).plates;
+    const foot = form!.rect.y + form!.rect.height;
+    expect(foot).toBeGreaterThan(card.y + height * 0.58);
+    expect(foot).toBeLessThan(card.y + height * 0.64);
   });
 });
 
@@ -156,4 +190,51 @@ it.each([
   });
   expect(layout.plates.length).toBeGreaterThan(2);
   for (const { rect } of layout.plates) expect(rect.y).toBeGreaterThanOrEqual(card.y + height * 0.15);
+});
+
+/** A laptop's and a landscape tablet's hero with one attached picture: the picture gives the form its line. */
+it.each([
+  [160, 224, false],
+  [178, 249, false],
+  [178, 249, true],
+  [190, 266, true],
+])("writes the aspect over an attached picture on a %sx%s card (an effect too: %s)", (width, height, effect) => {
+  const card: Rect = { x: 20, y: 400, width, height };
+  const inner: Rect = { x: card.x + 3, y: card.y + 3, width: width - 6, height: height - 6 };
+  const column = cardStatColumn(inner, 3, true);
+  const badges = badgeObstacles(
+    column.badges,
+    ["THW", "ATK", "DEF"].map((stat) => ({ stat, bonus: 0, star: false, consequential: false })),
+  );
+  const form = "HERO · AGGRESSION";
+  const thumbs = cardThumbLayout({
+    face: inner,
+    top: inner.y + inner.height * 0.14,
+    bottom: column.hp!.y - 3,
+    obstacles: badges,
+    count: 1,
+    spare: firstPlateOn(card, form),
+  })!;
+  const layout = looseIdentityLayout({
+    card,
+    plates: identityPlates({
+      defeat: null,
+      effects: effect ? ["next card costs 1 less"] : [],
+      teamUp: null,
+      droppedTag: null,
+      inactive: null,
+      form,
+      exhausted: null,
+      handSize: null,
+    }),
+    token: { x: card.x, y: card.y, width: 30, height: 30 },
+    pile: null,
+    obstacles: [...badges, ...thumbs.thumbs],
+    hpTop: column.hp!.y,
+    marksBottom: card.y + 32,
+    rings: { keys: [], diameter: 48 },
+  });
+  expect(thumbs.thumbs).toHaveLength(1);
+  expect(layout.more).toBeNull();
+  expect(layout.plates.at(-1)!.plate.words).toContain("AGGRESSION");
 });

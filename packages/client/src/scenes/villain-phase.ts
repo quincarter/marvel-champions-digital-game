@@ -214,11 +214,10 @@ import {
   boostNoteOf,
   whoDefendsOf,
   damageFigure,
-  damageWords,
+  defendMarkWords,
   defendFacts,
   defenderLabel,
   defendPickLines,
-  defendShort,
 } from "../view/loose-villain-words.js";
 import { phaseLogOf } from "../view/loose-villain-log.js";
 import {
@@ -1250,7 +1249,6 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       this.#logPanel.cueCards(false);
       this.#logPanel.hide();
     }
-    this.#orderAgainstChoice();
     this.#syncTiming();
     this.#draw();
     this.#boardScene()?.refreshChrome();
@@ -1494,14 +1492,6 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#latest = state;
     this.#syncTiming();
 
-    // The pending-choice overlay normally wins the top z-order so the thing
-    // the player must act on is never hidden behind the thing that's just
-    // narrating — except the one case this screen answers inline itself
-    // (see the class doc comment), where this screen stays on top instead so
-    // its own "Play"/"Let it resolve" controls are the ones that get the
-    // click.
-    this.#orderAgainstChoice();
-
     this.#draw();
   }
 
@@ -1657,7 +1647,6 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   #expandDefend(choiceId: string): void {
     this.#expanded.add(choiceId);
     this.#userExpanded.add(choiceId);
-    this.#orderAgainstChoice();
     this.#draw();
   }
 
@@ -1801,7 +1790,6 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // A defend, and any other decision that docks (#231), is answered on the phase's own panel, not the peek banner.
     const kind = this.#latest?.game?.pendingChoice?.prompt.kind;
     if (kind !== undefined && (kind === "declareDefender" || dockableDecision(kind))) this.#leavePeek();
-    this.#orderAgainstChoice();
     this.#draw();
   }
 
@@ -2323,7 +2311,6 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#spotlightTimer = null;
     if (this.#spotlight === null) return;
     this.#spotlight = null;
-    this.#orderAgainstChoice();
     this.#syncTiming();
     this.#draw();
   }
@@ -2542,6 +2529,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       // yet, and the sheet would jump to full screen and back. The redraw that ends the spotlight publishes it.
       if (this.#spotlight === null) this.#publishDecisionDock();
       this.#publishSheetHost();
+      // The decision sheet normally wins the top z-order, so what must be acted on is never under the narration; what
+      // this screen answers itself keeps it on top. Judged here, from the panel just drawn (`#panelAsking`): judged
+      // before the draw, the sheet came up over the panel's own question for a frame.
+      this.#orderAgainstChoice();
       this.#hover?.onDraw();
       this.#publishCursor(false);
     } finally {
@@ -3395,7 +3386,6 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         this.#hiddenChoice = choiceId;
       }
     }
-    this.#orderAgainstChoice();
     this.#draw();
   }
 
@@ -3403,7 +3393,6 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   #expandDecision(choiceId: string): void {
     this.#expanded.add(choiceId);
     this.#userExpanded.add(choiceId);
-    this.#orderAgainstChoice();
     this.#draw();
   }
 
@@ -3465,7 +3454,6 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     else {
       if (view && this.#dockStillGrowing(panel)) return true;
       this.#expanded.add(choice.choiceId);
-      this.#orderAgainstChoice();
       return false;
     }
     this.#presentation = kind;
@@ -5287,7 +5275,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           : [
               {
                 instanceId: entry.defenderInstanceId,
-                label: [damageWords(entry), defendShort(entry)].filter(Boolean).join("\n"),
+                label: defendMarkWords(entry),
                 selected: this.#defendPick?.optionId === entry.optionId && this.#defendPick.choiceId === choiceId,
                 onPress: () => this.#pickDefender(choiceId, entry.optionId),
               },

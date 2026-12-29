@@ -55,6 +55,24 @@ describe("a small table's opened row", () => {
     expect(opened.rect).toEqual({ x: 343, y: 177, width: 312, height: 110 });
   });
 
+  it("lies over your hero, on your own mat, for your own cards where that mat is under the villain's", () => {
+    const mats: Record<string, Rect> = {
+      threat: { x: 12, y: 48, width: 270, height: 120 },
+      villain: { x: 288, y: 48, width: 112, height: 120 },
+      enemies: { x: 12, y: 176, width: 330, height: 180 },
+      encounter: { x: 350, y: 176, width: 50, height: 180 },
+      me: { x: 12, y: 380, width: 130, height: 170 },
+      playArea: { x: 12, y: 380, width: 388, height: 330 },
+    };
+    const own = insertOpenRow(mats, { group: "upgrade", sideways: false }, 924);
+    const theirs = insertOpenRow(mats, { group: "enemies", sideways: false }, 924);
+    const foot = (rect: Rect | null | undefined): number => rect!.y + rect!.height;
+    for (const name of ["enemies", "encounter"]) expect(foot(own.zones[name]), name).toBeLessThan(own.opened.rect.y);
+    expect(foot(own.opened.rect)).toBeLessThan(own.zones["me"]!.y);
+    expect(foot(theirs.opened.rect)).toBeLessThan(theirs.zones["enemies"]!.y);
+    expect(own.zones["me"]).toEqual(theirs.zones["me"]);
+  });
+
   it("leaves a scheme beside the villain's card as it is", () => {
     const beside = { ...zones, threat: { x: 6, y: 262, width: 270, height: 84 } };
     const { zones: out } = insertOpenRow(beside, { group: "schemes", sideways: true }, 924, FACES);

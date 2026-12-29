@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { layGroup, SCHEME_ASPECT, schemesPlaces, type GroupLie } from "../../view/card-group.js";
+import { cardsPlace, layGroup, SCHEME_ASPECT, schemesPlaces, type GroupLie } from "../../view/card-group.js";
 import { type LayoutOptions, type Rect } from "../../view/layout.js";
 import type { StackGroup } from "../../view/stack-state.js";
 import {
   minionsLie,
   SCHEME_CARD_READ,
   SCHEME_OPEN_READ,
-  underGroupHeading,
   villainRow,
   type VillainPlace,
   type VillainRowContent,
@@ -97,7 +96,7 @@ describe("Face-off's crowded rows stay readable", () => {
           });
           const shape = { count: row.sides, front: 0, aspect: SCHEME_ASPECT, numbered: true, opened };
           return front(
-            layGroup(underGroupHeading(places.sides!), {
+            layGroup(cardsPlace(places.sides!), {
               ...shape,
               readable: opened ? SCHEME_OPEN_READ : SCHEME_CARD_READ,
             }),
@@ -118,6 +117,14 @@ describe("Face-off's crowded rows stay readable", () => {
     expect(stays(at(1180, 820), content(6, 0, 0, 5))).not.toContain("enemies");
     expect(stays(at(1024, 768), content(5, 0, 0, 5))).not.toContain("schemes");
     expect(stays(at(1024, 768), content(4, 1, 1), { villainDock: DOCK })).toContain("enemies");
+  });
+
+  it("keeps a lone minion or side scheme, which already lies whole, where it is", async () => {
+    await chooseTableLayout("face-off");
+    for (const viewport of [at(1024, 768), at(1180, 820), at(1440, 900)]) {
+      const stays = boardLayout(viewport, options(content(1, 0, 0, 1), null)).cardGroups?.stays;
+      expect(stays, `${viewport.width}x${viewport.height}`).toContain("enemies");
+    }
   });
 
   it("opens nothing on a squeezed wide table, whose rows make no way", async () => {
