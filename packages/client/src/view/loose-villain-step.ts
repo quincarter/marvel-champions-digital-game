@@ -23,6 +23,12 @@ export class VillainStepMemory<Plan, Step> {
     this.#defender = null;
   }
 
+  /** The phase is told again from its first table: going back to it moves nothing. */
+  rewind(first: GameState): void {
+    this.forget();
+    this.#from = first;
+  }
+
   /** The engine moved on while the table is held: the first step is read from what was on screen. */
   held(drawn: GameState | null): void {
     this.#from ??= drawn;

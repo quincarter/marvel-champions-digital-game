@@ -427,8 +427,14 @@ describe("screen focus routes", () => {
     expect(villainPhaseFocusOrder(true)).toEqual(["continue", "skip"]);
   });
 
-  test("the held-open recap adds its toggle and FULL LOG after Start player phase", () => {
-    expect(villainPhaseFocusOrder(true, [], undefined, true)).toEqual(["continue", "toggle", "full-log", "skip"]);
+  test("the held-open recap adds Watch again, its toggle and FULL LOG after Start player phase", () => {
+    expect(villainPhaseFocusOrder(true, [], undefined, true)).toEqual([
+      "continue",
+      "watch-again",
+      "toggle",
+      "full-log",
+      "skip",
+    ]);
     expect(villainPhaseFocusOrder(false, [], undefined, true)).toEqual(["skip"]);
   });
 

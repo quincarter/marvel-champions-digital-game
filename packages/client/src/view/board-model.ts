@@ -114,6 +114,7 @@ import { traitBoostNotes } from "./trait-boost-notes.js";
 import { playAreaCopyKeyOf, sortPlayArea, type PlayAreaSortKey } from "./play-area-order.js";
 import type { PlayAreaOrder } from "../settings.js";
 import { aspectName } from "./aspect-stamp.js";
+import { isCampaignCard } from "./campaign-cards.js";
 import { formCardGroupIds, formCardTokens, otherFormFaceName } from "./form-cards.js";
 
 /** One of the 2px inner stat boxes in the design's entity card. */
@@ -228,6 +229,8 @@ export interface CharacterPanel {
   readonly name: string;
   /** The printed card type: what the loose cards' play area groups by. */
   readonly cardType?: AnyCard["type"];
+  /** The campaign gave it to the players (`campaign-cards.ts`). Absent: it did not. */
+  readonly campaign?: true;
   /** "Villain · Stage I", "Hero · Protection", "ALLY". */
   readonly subtitle: string;
   readonly traits: readonly string[];
@@ -1582,6 +1585,7 @@ export function characterPanel(state: GameState, id: InstanceId, deps: EngineDep
     instanceId: id,
     name: displayName(state, instance, card),
     ...(card ? { cardType: card.type } : {}),
+    ...(isCampaignCard(state, id) ? { campaign: true as const } : {}),
     subtitle: `${subtitleOf(state, instance, card)}${crisisNoteOf(state, instance, deps)}`,
     // `traitsOf` (not the printed `card.traits`): a card "treated as" another kind shows its new traits — Fallen
     // Warrior's ally treated as an [Undead] minion, and the mirror, a minion treated as an ally (docs/phase7-

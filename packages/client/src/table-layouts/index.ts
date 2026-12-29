@@ -160,6 +160,9 @@ export const keepTableLayout = (): void => void latestPick++;
 /** The saved id of the layout the table is drawn with. */
 export const tableLayoutInUse = (): string => current.get().id;
 
+/** Whether the table in use is one of loose cards (every one but Classic), before it has been laid out. */
+export const looseTableInUse = (): boolean => tableLayoutInUse() !== DEFAULT_TABLE_LAYOUT_ID;
+
 /** The layout the table is drawn with. */
 export const currentTableLayout = (): TableLayout => current.get().layout;
 

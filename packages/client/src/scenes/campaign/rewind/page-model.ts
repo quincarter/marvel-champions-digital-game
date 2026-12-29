@@ -3,6 +3,7 @@
  * (`view/campaign-rewind-model.ts`, which owns what the log kept and what it struck). The page and its elements render this and decide nothing.
  */
 import type { HintGlyph } from "@mc/ui";
+import { villainIn } from "../../../campaign/campaign-text.js";
 import { issueStoryFor, storyFor, type ComicBeatRef, type ComicPage } from "../../../campaign/story.js";
 import type { RewindPageModel, RewindPanelModel } from "../../../components/rewind/rewind.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
@@ -125,7 +126,7 @@ export function rewindPageModelOf(input: RewindPageInput): RewindPageModel {
     picture: portrait,
     panel: panelModel,
     taunt: story?.rewindTaunt ?? "",
-    speaker: panel ? (story?.villain ?? "") : "",
+    speaker: panel ? villainIn(story?.villain ?? "") : "",
     name: t("rewind.photo"),
   };
   if (view.campaignLost) {

@@ -48,6 +48,8 @@ export interface RecapPanelArgs {
   readonly onFullLog: () => void;
   readonly onToggle: () => void;
   readonly onStart: () => void;
+  /** Watch again, beside the primary button; left out where the phase cannot be played over. */
+  readonly onAgain?: () => void;
   /** Gives a button its key / pad glyph where the layout has room, and names the stop A / Start press (`ui/villain-rail-panel.ts#RailHint`). */
   readonly hint?: RailHint;
   /** The recap's second control, X (G): Full log. */
@@ -93,8 +95,8 @@ export function drawVillainRecapPanel(scene: Phaser.Scene, args: RecapPanelArgs)
   const dockedKind = args.docked?.kind;
   const layout =
     dockedKind === "rail" || dockedKind === "band"
-      ? villainDockedRecapLayout(args.bounds, dockedKind, recap.changes.length)
-      : villainRecapLayout(args.bounds, formFactor, recap.changes.length);
+      ? villainDockedRecapLayout(args.bounds, dockedKind, recap.changes.length, !!args.onAgain)
+      : villainRecapLayout(args.bounds, formFactor, recap.changes.length, !!args.onAgain);
   const stops = new Map<string, FocusStop>();
 
   const g = scene.add.graphics();
@@ -221,6 +223,9 @@ export function drawVillainRecapPanel(scene: Phaser.Scene, args: RecapPanelArgs)
       .setOrigin(0, 0.5)
       .setWordWrapWidth(layout.hint.width)
       .setMaxLines(2);
+  }
+  if (layout.again && args.onAgain) {
+    button("watch-again", t("villainRecap.watchAgain"), layout.again, "onInk", typeRole.label, args.onAgain);
   }
   // The big red button: A with nothing focused, Start from anywhere.
   const start = button(

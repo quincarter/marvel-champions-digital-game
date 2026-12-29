@@ -89,6 +89,27 @@ describe("mc-picture-tile", () => {
     }
   });
 
+  it("draws a closer crop as the whole picture hung over the box, by its short side", async () => {
+    const styleOf = async (width: number, height: number): Promise<string> => {
+      const tile = document.createElement("mc-picture-tile");
+      tile.picture = { src: `${width}.webp`, cover: { x: 0.65, y: 0.2, zoom: 1.8 } };
+      document.body.append(tile);
+      await tile.updateComplete;
+      const img = tile.shadowRoot!.querySelector("img")!;
+      Object.defineProperty(img, "naturalWidth", { value: width });
+      Object.defineProperty(img, "naturalHeight", { value: height });
+      img.dispatchEvent(new Event("load"));
+      await tile.updateComplete;
+      return img.getAttribute("style")!;
+    };
+    const upright = await styleOf(600, 840);
+    expect(upright).toContain("width:180%;height:auto");
+    expect(upright).toContain("left:65%;top:20%;transform:translate(-65%, -20%)");
+    // `object-fit: cover` is what comes out as grain.
+    expect(upright).not.toContain("object-fit");
+    expect(await styleOf(840, 600)).toContain("height:180%;width:auto");
+  });
+
   it("ghosts a dim picture and reflects its ground", async () => {
     const tile = document.createElement("mc-picture-tile");
     tile.src = "/a.png";
