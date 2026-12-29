@@ -56,6 +56,7 @@ export const SETTING_SYNC: Readonly<Record<keyof Settings, SettingSync>> = {
   villainAutoAdvance: "synced",
   villainBeatSpeed: "synced",
   villainDockTable: "synced",
+  villainRecapView: "synced",
   holdEncounterCards: "synced",
   flipEncounterCards: "synced",
   flipEncounterSpeed: "synced",

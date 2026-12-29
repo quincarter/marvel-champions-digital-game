@@ -224,6 +224,7 @@ export function pauseSettingRowsOf(settings: Settings, guide: GuidePrefs, env: P
       villain.encounterSpotlightTime,
       villainNext("villain-encounter-spotlight-time"),
     );
+  if (villain.recapView) choice("villain-recap-view", villain.recapView, villainNext("villain-recap-view"));
   choice("villain-flip-speed", villain.flipSpeed, villainNext("villain-flip-speed"));
   choice("villain-speed", villain.beatSpeed, villainNext("villain-speed"));
   for (const [id, row] of [
