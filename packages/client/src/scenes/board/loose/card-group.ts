@@ -74,6 +74,8 @@ export interface GroupPlace {
   readonly broad?: boolean;
   /** Where its cards lie whole or side by side, a press reads one and a question leaves them there. */
   readonly inSight?: boolean;
+  /** But a press on a tile of it fans the group out: a tile of these says too little to be what the press was for. */
+  readonly tilesFan?: boolean;
 }
 
 /** A whole card narrower than this on a tablet is pressed to fan its group out, not to read it. */
@@ -126,7 +128,8 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
   const covers = lie.mode === "stack" || lie.mode === "fan";
   // Every card in sight: a press reads the one it is on, and nothing is folded away.
   const inSight = place.inSight === true && !opened && !covers && lie.mode !== "small";
-  const canOpen = !opened && !inSight && items.length > 1 && mayFan(ctx, group);
+  const reads = inSight && !(place.tilesFan && lie.mode === "tiles");
+  const canOpen = !opened && !reads && items.length > 1 && mayFan(ctx, group);
   stacks.lies(group, ids, !inSight && lie.cards.some((card) => card.look !== "whole"));
   stacks.mayOpen(group, items.length > 1 && mayFan(ctx, group));
   // What is on a covered card folds with it.
@@ -248,7 +251,7 @@ function drawCard(
 }
 
 /** Whether this table fans `group` out where it lies. */
-const mayFan = (ctx: BoardDrawContext, group: StackGroup): boolean => fansOut(ctx.cardGroups, group);
+export const mayFan = (ctx: BoardDrawContext, group: StackGroup): boolean => fansOut(ctx.cardGroups, group);
 
 /** A press on a group's heading fans it out, or folds it again; the sheet of its cards is for a table with no room. */
 export function pressGroup(ctx: BoardDrawContext, group: StackGroup, sheet: () => void): void {
@@ -332,24 +335,24 @@ function readyBeside(
 }
 
 /** The mark on a heading that fans its group out: the room it takes, and the lowest heading read upward that has it. */
-const CARET = { room: 17, beside: 56 } as const;
+export const CARET = { room: 17, beside: 56 } as const;
 
 /** The plate of a heading, edged as the buttons are where a press on it does something here. */
-function drawPressPlate(g: Phaser.GameObjects.Graphics, at: Rect, edged = true): void {
+export function drawPressPlate(g: Phaser.GameObjects.Graphics, at: Rect, edged = true): void {
   g.fillStyle(surface.ink.hex, 0.8).fillRoundedRect(at.x, at.y, at.width, at.height, 5);
   if (edged) g.lineStyle(1.5, surface.paper.hex, 0.55).strokeRoundedRect(at.x, at.y, at.width, at.height, 5);
 }
 
 /** Toward its cards: under a heading, or beside one read upward. */
-function drawCaret(g: Phaser.GameObjects.Graphics, x: number, y: number, to: "down" | "right"): void {
+export function drawCaret(g: Phaser.GameObjects.Graphics, x: number, y: number, to: "down" | "right"): void {
   g.fillStyle(signal.caution.hex, 1);
   if (to === "down") g.fillTriangle(x - 4, y - 3, x + 4, y - 3, x, y + 3);
   else g.fillTriangle(x - 3, y - 4, x + 3, y, x - 3, y + 4);
 }
 
-/** The count alone in `text` where `words` were cut off to fit: "3", never "3 ca…". Whether it was. */
+/** The count alone in `text` where `words` ("3 cards", "Upgrades 12") were cut off to fit: "3", never "3 ca…". Whether it was. */
 function countInstead(text: Phaser.GameObjects.Text, words: string): boolean {
-  const count = /^\d+/.exec(words)?.[0];
+  const count = /^\d+|\d+$/.exec(words)?.[0];
   if (!count || text.text === words) return false;
   text.setText(count);
   return true;

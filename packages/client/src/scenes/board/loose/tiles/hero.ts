@@ -63,7 +63,7 @@ export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: Board
 }
 
 /**
- * The player's cards as groups under their headings, which open the sheet of every card: the allies first, then
+ * The player's cards as groups under their headings, which fan them out: the allies first, then
  * upgrades and supports, each closed where it lies; the one that is out fans in the table's opened row.
  */
 export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
@@ -97,6 +97,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
         readable: PLAY_READ,
         broad: true,
         inSight: true,
+        tilesFan: !numbered,
         heading: {
           words: tPlural(GROUP_COUNTS[group], panels.length),
           ready: readyCount(panels),

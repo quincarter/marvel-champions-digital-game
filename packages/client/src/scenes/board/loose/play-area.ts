@@ -47,7 +47,7 @@ import { drawBarePile } from "./piles.js";
 import { layOverCampaignRow } from "../../../view/campaign-row.js";
 import { gearPlaces } from "../../../view/card-group.js";
 import { drawCampaignTiles } from "./campaign-cards.js";
-import { drawCardGroup, pressGroup } from "./card-group.js";
+import { CARET, drawCaret, drawCardGroup, drawPressPlate, mayFan, pressGroup } from "./card-group.js";
 import { readyCount, readyOfWords, readyWords } from "../../../view/ready-count.js";
 import { playItem } from "./group-items.js";
 import { slidesAs } from "../slide-tag.js";
@@ -261,13 +261,19 @@ function drawHeaderLine(ctx: BoardDrawContext, rect: Rect, inner: Rect, model: B
   if (header.sort) drawPlayAreaSort(ctx, rect, top, header.sort, words, null);
 }
 
+/** The lowest heading whose words are read upward along it. */
+const READ_UPWARD = 80;
+
 /** A group's heading, read bottom to top beside its cards: its name and count, and how many are ready. */
 function drawHeading(ctx: BoardDrawContext, rect: Rect, kind: PlayGroup, panels: readonly CharacterPanel[]): void {
   const { scene } = ctx;
   const ready = readyCount(panels);
   const g = scene.add.graphics();
-  g.fillStyle(surface.ink.hex, 0.85).fillRoundedRect(rect.x, rect.y, rect.width, rect.height, 8);
-  g.lineStyle(2, surface.paper.hex, 0.25).strokeRoundedRect(rect.x, rect.y, rect.width, rect.height, 8);
+  const fans = mayFan(ctx, kind);
+  drawPressPlate(g, rect, fans);
+  // The mark at the top, past the end of the words that are read upward.
+  const caret = fans && rect.height >= READ_UPWARD ? CARET.room : 0;
+  if (caret > 0) drawCaret(g, rect.x + rect.width / 2, rect.y + CARET.room / 2 + 2, "right");
   const style = (color: number): Phaser.Types.GameObjects.Text.TextStyle => ({
     ...textStyle(typeRole.label, color),
     fontStyle: "bold",
@@ -275,7 +281,7 @@ function drawHeading(ctx: BoardDrawContext, rect: Rect, kind: PlayGroup, panels:
   const cx = rect.x + rect.width / 2;
   const cy = rect.y + rect.height / 2;
   const name = `${t(GROUP_NAMES[kind])} ${panels.length}`;
-  if (rect.height < 80) {
+  if (rect.height < READ_UPWARD) {
     // Too short to read along: the group's name, its count and the ready count, one under another.
     const named = rect.height >= 56;
     if (named) {
@@ -292,12 +298,12 @@ function drawHeading(ctx: BoardDrawContext, rect: Rect, kind: PlayGroup, panels:
     }
   } else {
     const lines = [
-      scene.add.text(cx - 9, cy, name.toUpperCase(), style(surface.paper.hex)),
-      scene.add.text(cx + 9, cy, readyWords(ready), style(signal.caution.hex)),
+      scene.add.text(cx - 9, cy + caret / 2, name.toUpperCase(), style(surface.paper.hex)),
+      scene.add.text(cx + 9, cy + caret / 2, readyWords(ready), style(signal.caution.hex)),
     ];
     for (const line of lines) {
       line.setOrigin(0.5).setAngle(-90);
-      fitText(line, rect.height - 10, typeRole.label.size);
+      fitText(line, rect.height - 10 - caret, typeRole.label.size);
     }
   }
   const zone = scene.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0);

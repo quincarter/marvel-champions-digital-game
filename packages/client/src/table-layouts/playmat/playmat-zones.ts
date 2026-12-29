@@ -304,13 +304,15 @@ export function matRects({ formFactor, viewport, zones, compactPlayerRow, opened
   const { pad } = phone ? PHONE : formFactor === "desktop" ? WIDE : TABLET;
   // The other heroes' tags lie on the player's mat where it is as wide as their row.
   const upright = phone || formFactor === "tabletPortrait";
+  const villain = matUnder([zones.threat, zones.villain, zones.enemies, zones.encounter], pad);
+  const own = (row: Rect | null): Rect | null =>
+    matUnder([zones.me, zones.playArea, zones.myPiles, upright ? zones.team : null, row], compactPlayerRow ? 4 : pad);
+  // Your own opened group lies on your mat, which never grows over the villain's.
   const mine = opened && isPlayGroup(opened.group) ? opened.rect : null;
-  const hero = matUnder(
-    [zones.me, zones.playArea, zones.myPiles, upright ? zones.team : null, mine],
-    compactPlayerRow ? 4 : pad,
-  );
+  const grown = own(mine);
+  const hero = grown && villain && rectsOverlap(grown, villain) ? own(null) : grown;
   const lent = opened && !mine && hero && rectsOverlap(opened.rect, hero) ? matUnder([opened.rect], pad / 2) : null;
-  return { villain: matUnder([zones.threat, zones.villain, zones.enemies, zones.encounter], pad), hero, lent };
+  return { villain, hero, lent };
 }
 
 /** An upright tablet's four rows: a phone's have less room, and give way otherwise (`phone-zones.ts`). */

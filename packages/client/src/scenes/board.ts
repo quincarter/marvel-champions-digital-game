@@ -3376,7 +3376,7 @@ export class BoardScene extends Phaser.Scene {
       this.#tableScroll = this.#scrollUnderPanel;
       this.#scrollUnderPanel = null;
     }
-    // Too few cards left to fan out, a villain phase in its place, a group of the villain's with nothing more to show,
+    // No card left to fan out, a villain phase in its place, a group of the villain's with nothing more to show,
     // or a table that fans nothing (the window turned or resized): it is folded, and stays so after.
     const groups = atRest.cardGroups;
     const stays = villainPlaceOf(this.#stacks.opened);

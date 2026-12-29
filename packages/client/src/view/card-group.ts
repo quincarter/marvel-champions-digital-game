@@ -597,6 +597,45 @@ export interface SmallPlayLie<Group extends string> {
   readonly headings: readonly GearPlace<Group>[];
 }
 
+/**
+ * A column with neither the width for the allies' numbers beside another group nor the height for a row each: the
+ * allies keep their cards, and the others are headings in a line under them. Null where the groups need not give up their cards.
+ */
+function crampedColumn<Group extends string>(
+  column: Rect,
+  groups: readonly { readonly group: Group; readonly count: number }[],
+  ally: Group,
+  heading: number,
+): SmallPlayLie<Group> | null {
+  const allies = groups.find(({ group }) => group === ally);
+  const others = groups.filter((each) => each !== allies);
+  if (!allies || others.length === 0 || column.height < LOWEST_GROUP) return null;
+  const rows = groups.length * LOWEST_GROUP + GEAR_GAP * (groups.length - 1);
+  const least = alliesLeast(allies.count);
+  const lead = Math.floor((column.width - GEAR_GAP * others.length) * ALLY_MOST);
+  if (column.height >= rows || lead >= least) return null;
+  // Lower still, the line and the gap over it are the least that can be read and pressed.
+  const roomy = column.height - heading - GEAR_GAP >= LOWEST_GROUP;
+  const line = roomy ? heading : LEAST_HEADING;
+  const over = column.height - line - (roomy ? GEAR_GAP : LEAST_HEADING_GAP);
+  if (over < LOWEST_GROUP) return null;
+  const each = Math.floor((column.width - GEAR_GAP * (others.length - 1)) / others.length);
+  return {
+    places: [{ group: ally, rect: { ...column, height: over } }],
+    headings: others.map(({ group }, index) => ({
+      group,
+      rect: {
+        x: column.x + index * (each + GEAR_GAP),
+        y: column.y + column.height - line,
+        width: each,
+        height: line,
+      },
+    })),
+  };
+}
+
+const LEAST_HEADING_GAP = 4;
+
 /** `smallGearPlaces`, keeping a heading for every group the place has no height for. */
 export function smallPlayLie<Group extends string>(
   allies: Rect,
@@ -605,6 +644,8 @@ export function smallPlayLie<Group extends string>(
   ally: Group,
   heading: number,
 ): SmallPlayLie<Group> {
+  const cramped = allies === rest ? crampedColumn(rest, groups, ally, heading) : null;
+  if (cramped) return cramped;
   const all = smallGearPlaces(allies, rest, groups, ally, heading);
   const low = all.filter(({ rect }) => rect.height < LOWEST_GROUP);
   if (low.length === 0) return { places: all, headings: [] };

@@ -246,13 +246,22 @@ const CONCESSIONS: readonly Concessions[] = [
 ];
 
 /** A plate of this rank or lower changes what the player may do now (a status, a mark), so it is never only counted. */
-export const MUST_SAY = 2;
+const MUST_SAY = 2;
 
 /**
  * Too small for a name to say more than its first letters: such a card is its picture in a card's pale edge, so it still
  * looks like a card to press, and the group it fans out into says the rest.
  */
 export const isMiniCard = ({ width, height }: Rect): boolean => width < 58 || height < 34;
+
+/** What a mini card still says: what the player must know, and the sign that it can be used where that has room. */
+export const miniPlates = <Plate extends TilePlate>(plates: readonly Plate[], rect: Rect): readonly Plate[] => {
+  const roomy = (words: string): boolean =>
+    plateWidth(words) + (TILE_INSET + 1) * 2 <= rect.width && PLATE_HEIGHT + (TILE_INSET + 1) * 2 <= rect.height;
+  return plates.filter((plate) => plate.rank <= MUST_SAY || (plate.rank === USABLE_RANK && roomy(plate.words)));
+};
+/** The rank of the "▶" that says a card can be used, beside its gold edge. */
+export const USABLE_RANK = 4;
 
 export function pictureTilePlan(input: PictureTileInput): PictureTilePlan {
   let plan: PictureTilePlan | null = null;

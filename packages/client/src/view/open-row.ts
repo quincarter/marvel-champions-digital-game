@@ -89,7 +89,8 @@ export function insertOpenRow<Z extends Zones>(
   // Held sideways with your mat beside the villain's: the row lies under your hero, and every number stays in sight.
   const mat = rects.get("playArea");
   const hero = rects.get("me");
-  if (screenHeight < SHORT && mat && hero && mat.y < cut - 2 && rectsOverlap(mat, hero)) {
+  // Any height with the mats side by side: the row would otherwise lie across both.
+  if (mat && hero && mat.x >= threat.x + threat.width && mat.y < cut - 2 && rectsOverlap(mat, hero)) {
     const y = hero.y + hero.height + ROW_GAP;
     // Your piles stay beside it.
     const piles = rects.get("myPiles");

@@ -20,7 +20,7 @@ import { withoutCaptivesShown } from "../../../../view/loose-captives.js";
 import { minionRects } from "../../../../view/minion-layout.js";
 import { hostOfGroup } from "../../../../view/stack-state.js";
 import { attachmentPanel, environmentPanel, type TilePanel } from "../../../../view/tile-panels.js";
-import { villainExtras, type ExtraGroup, type ExtraPlace } from "../../../../view/villain-extras.js";
+import { closedExtras, villainExtras, type ExtraGroup, type ExtraPlace } from "../../../../view/villain-extras.js";
 import { isOwed } from "../../character-panel.js";
 import { ATTACHED_READ, MINION_READ } from "../../../../view/villain-row.js";
 import type { BoardDrawContext } from "../../context.js";
@@ -102,16 +102,11 @@ export function drawTileEnemies(
   const chips = model.villain?.attachments ?? [];
   const { minions: field, others: beside } = apartFromMinions(rect, layout.enemies, places);
   // One that is out lies in the table's opened row, not where it came from.
-  const fanned = ctx.opened?.group;
-  /** Both groups lie in the one stack, where there is no height for two: the whole of it fans out. */
-  const shared = beside.some(({ group, count }) => group === "attached" && count > attached.length);
-  for (const { group, first, count, rect: at } of beside) {
-    const left = shared && fanned === "environments" ? attached.length : count;
-    if (fanned !== group && left > 0) drawExtras(ctx, at, group, extras.slice(first, first + left), chips);
-  }
-  if (ctx.opened && (fanned === "attached" || fanned === "environments")) {
-    const theirs = fanned === "attached" ? extras.slice(0, attached.length) : extras.slice(attached.length);
-    const own = shared && fanned === "attached" ? extras : theirs;
+  const fanned = ctx.opened?.group === "attached" || ctx.opened?.group === "environments" ? ctx.opened.group : null;
+  for (const { group, first, count, rect: at } of closedExtras(beside, attached.length, fanned))
+    drawExtras(ctx, at, group, extras.slice(first, first + count), chips);
+  if (ctx.opened && fanned) {
+    const own = fanned === "attached" ? extras.slice(0, attached.length) : extras.slice(attached.length);
     drawExtras(ctx, ctx.opened.rect, fanned, own, chips);
   }
   drawEnemyGroup(ctx, field, model, enemies);

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { pictureTilePlan } from "./picture-tile.js";
+import { isMiniCard, miniPlates, pictureTilePlan, USABLE_RANK } from "./picture-tile.js";
 
 it("plans a sliver of a tile, with nowhere to say anything, without a place it does not have", () => {
   const plates = [1, 4, 6].map((rank) => ({ words: "Hazard", rank }));
@@ -38,4 +38,16 @@ it("starts a low ally's health past its numbers, so neither lies over the other"
   expect(plan.stats.some((at) => at.y + at.height > plan.bar!.y)).toBe(true);
   expect(plan.bar!.x).toBeGreaterThanOrEqual(right);
   expect(plan.bar!.width).toBeGreaterThanOrEqual(18);
+});
+
+it("says on a card too small for its name only what must be known, and that it can be used where that fits", () => {
+  const at = (width: number, height: number) => ({ x: 0, y: 0, width, height });
+  expect([at(28, 19), at(57, 60), at(90, 33), at(58, 34)].map(isMiniCard)).toEqual([true, true, true, false]);
+  const plates = [
+    { words: "S", rank: 2 },
+    { words: "\u25b6", rank: USABLE_RANK },
+    { words: "Restricted", rank: 5 },
+  ];
+  expect(miniPlates(plates, at(50, 50)).map(({ rank }) => rank)).toEqual([2, USABLE_RANK]);
+  expect(miniPlates(plates, at(16, 14)).map(({ rank }) => rank)).toEqual([2]);
 });

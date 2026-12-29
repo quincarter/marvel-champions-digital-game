@@ -14,7 +14,7 @@ import { consequentialMarks } from "../../../../view/combat-badges.js";
 import type { Rect } from "../../../../view/layout.js";
 import {
   isMiniCard,
-  MUST_SAY,
+  miniPlates,
   pictureTilePlan,
   tagRoomOf,
   type PictureTilePlan,
@@ -85,7 +85,7 @@ export function drawPictureTile(
   const attached = urgentFirst(ctx, panel.attachments);
   const mini = !hero && panel.hp === null && isMiniCard(rect);
   const platesWith = (notes: readonly string[]): readonly TonedPlate[] =>
-    platesOf(notes).filter((plate) => !mini || plate.rank <= MUST_SAY);
+    mini ? miniPlates(platesOf(notes), rect) : platesOf(notes);
   const platesOf = (notes: readonly string[]): readonly TonedPlate[] => [
     ...tilePlates(panel, {
       usable,

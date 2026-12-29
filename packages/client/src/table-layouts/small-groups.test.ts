@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { GROUP_HEADING, LOWEST_GROUP, smallPlayLie, smallPlayRects } from "../view/card-group.js";
-import type { LayoutOptions, Rect } from "../view/layout.js";
+import { GROUP_HEADING, LOWEST_GROUP, smallPlayLie, smallPlayRects, smallTableLie } from "../view/card-group.js";
+import { CARD_ASPECT, type LayoutOptions, type Rect } from "../view/layout.js";
 import type { StackGroup } from "../view/stack-state.js";
 import { boardLayout } from "./board-layout.js";
 import { chooseTableLayout, TABLE_LAYOUTS } from "./index.js";
@@ -65,6 +65,42 @@ describe.each(TABLE_LAYOUTS.map((entry) => entry.id))("a small table's groups: %
     });
   });
 });
+
+it.each([1, 2, 4])(
+  "says every closed ally's health under an open group on a small phone, %i heroes",
+  async (playerCount) => {
+    await chooseTableLayout("face-off");
+    for (const group of ["upgrade", "support", "enemies", "attached"] as const) {
+      const layout = boardLayout(
+        { x: 0, y: 0, width: 375, height: 667 },
+        { playerCount, openGroup: { group, sideways: false } },
+      );
+      if (!layout.opened) continue;
+      const { playArea, me, myPiles } = layout.zones;
+      const rects = smallPlayRects(playArea!, me!, myPiles ?? null, layout.opened.rect);
+      const closed = KINDS.filter((kind) => kind !== group && kind !== "other").map((kind) => ({
+        group: kind,
+        count: 4,
+      }));
+      const { places } = smallPlayLie(rects.allies, rects.rest, closed, "ally", GROUP_HEADING);
+      const { rect } = places.find((each) => each.group === "ally")!;
+      // As the table draws them: the heading over the cards, or beside them where they are low.
+      const cards =
+        rect.height < GROUP_HEADING + 40
+          ? { ...rect, x: rect.x + 30, width: rect.width - 30 }
+          : { ...rect, y: rect.y + GROUP_HEADING, height: rect.height - GROUP_HEADING };
+      const lie = smallTableLie(cards, {
+        count: 4,
+        front: 0,
+        aspect: CARD_ASPECT,
+        numbered: true,
+        readable: 76,
+        opened: false,
+      });
+      expect(lie.mode, `${group}: ${JSON.stringify(rect)}`).not.toBe("small");
+    }
+  },
+);
 
 describe.each(TABLE_LAYOUTS.filter((entry) => entry.minionLayouts))("the Minions setting: $id", ({ id }) => {
   it.each([...SCREENS, ["desktop", 1440, 900], ["tablet", 1024, 768], ["short table", 960, 540]] as const)(
