@@ -151,7 +151,16 @@ for (const [name, size, settings, says] of [
         const rect = (await focusRect(page, key))!;
         const at = [rect.x + rect.width / 2, rect.y + rect.height / 2] as const;
         if (touch) await page.touchscreen.tap(...at);
-        else await page.mouse.move(...at);
+        else {
+          await page.mouse.move(...at);
+          // Buttons built again in the very frame of a move hear of the mouse at its next one, a pixel on.
+          let nudge = 0;
+          await waitFor(async () => {
+            if ((await shown(page)).note) return true;
+            await page.mouse.move(at[0] + (++nudge % 2), at[1]);
+            return null;
+          }, "the note under the mouse");
+        }
         await expectClear(page, key === "basic:changeForm" ? undefined : says);
       }
       expect(errors).toEqual([]);

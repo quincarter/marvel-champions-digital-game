@@ -7800,13 +7800,13 @@ export class BoardScene extends Phaser.Scene {
     const review = appSession().villainReview;
     if (!review || !showReviewHandle(review, appSession().store.state.game ?? null) || this.#choiceOpen) return null;
     if (this.#sidePanelOpen() && this.#layout?.smallScreen && !this.#reviewInMenu()) return null;
+    // A list of cards over the table (Make the Call) has the screen.
+    if (this.#controller.searchedPick()) return null;
     return this.scene.isActive(SCENES.villainPhase) || this.scene.isActive(SCENES.inspect) ? null : review.round;
   }
 
   /** Whether the review handle is drawn this frame: the layout keeps a phone's play area out from under it. */
   #reviewHandleShown(): boolean {
-    // A list of cards over the table (Make the Call) has the screen, and the handle would lie on it.
-    if (this.#controller.searchedPick()) return false;
     return !this.#reviewInMenu() && this.villainReviewRound() !== null;
   }
 

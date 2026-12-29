@@ -246,7 +246,7 @@ import {
 } from "../view/villain-breakdown.js";
 import { preventionAmountOf, preventionPreviewOf } from "../view/interrupt-prevention.js";
 import { activeVillainWording } from "../view/villain-active-change.js";
-import { decisionNoticeOf, soleAnswerOf } from "../view/villain-decision-notice.js";
+import { decisionAskOf, decisionNoticeOf, soleAnswerOf } from "../view/villain-decision-notice.js";
 import { villainPhaseLayout } from "../view/villain-phase-layout.js";
 import { boostCardsLayout, interruptSourceStrips } from "../view/villain-phase-boosts.js";
 import { interruptCardsLayout } from "../view/villain-phase-interrupts.js";
@@ -1755,6 +1755,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         subject: subject ? cardName(game, subject) : null,
       }),
       text: decisionNoticeOf(game, choice, viewer, gameDeps()),
+      ask: decisionAskOf(game, choice, viewer, gameDeps()),
       cardInstanceId: subject,
       onPress: () => (peekedAt !== null ? this.#setPeeking(false) : this.#answer(id)),
     };
@@ -4754,6 +4755,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
               kind: "decision",
               title: gate.title,
               text: gate.text,
+              ...(gate.ask ? { ask: gate.ask } : {}),
               cardInstanceId: gate.cardInstanceId,
               waiting: gate.waiting === true,
             };

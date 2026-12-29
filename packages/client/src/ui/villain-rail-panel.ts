@@ -126,6 +126,8 @@ export type RailGate =
     }
   | {
       readonly kind: "decision";
+      /** Who decides and what is asked, apart from `text`, for a panel that sets the question large. */
+      readonly ask?: { readonly decider: string | null; readonly question: string };
       /** "SONIC BOOM · CAPTAIN MARVEL DECIDES". */
       readonly title: string;
       /** What there is to decide, in the pause's own words. */
