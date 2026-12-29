@@ -497,6 +497,8 @@ export function sideTagRoom(
     area: own({ x: info.x, y: top, width: info.width, height: Math.max(0, foot - top) }),
     avoid: low ? [words, ...(stat ? [stat] : []), ...(pills ? [pills] : []), ...corners].map(own) : [],
     stats: [],
+    // The face is aimed at the middle of the picture, over what is written.
+    ...(low ? {} : { atFoot: true }),
     // Its statuses are always written out.
     saysAll: true,
   };

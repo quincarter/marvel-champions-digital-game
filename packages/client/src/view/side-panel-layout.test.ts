@@ -1,3 +1,4 @@
+import { tagSpot } from "./picture-tile.js";
 import { describe, expect, it } from "vitest";
 import { rectsOverlap, type Rect, type TableSide } from "./layout.js";
 import {
@@ -427,6 +428,10 @@ it("leaves a word about a low side's character its picture, clear of the name an
   const tall = sideTagRoom(shown, info, 80, plan, 60, "right", false);
   expect(tall.avoid).toEqual([]);
   expect(tall.area.height).toBe(98 - 3 - 83);
+  // Low in it, under the face the picture is aimed at.
+  const high = sideTagRoom(shown, info, 80, { ...plan, top: 203 }, 60, "right", false);
+  const label = tagSpot(high, 84, 28)!;
+  expect(label.y + label.height).toBe(high.area.y + high.area.height);
 });
 
 it("keeps a line about a button above all that is written, inside the slant", () => {

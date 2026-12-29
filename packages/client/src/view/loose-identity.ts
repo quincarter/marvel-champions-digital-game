@@ -100,7 +100,8 @@ function placeOf(
   const floor = hpTop === null ? card.y + card.height - GAP : hpTop - GAP;
   const pictureFoot = Math.min(floor, Math.round(card.y + card.height * FORM_FOOT));
   const top = Math.max(marksBottom + GAP, Math.ceil(card.y + card.height * FACE_FOOT));
-  const clear = (box: Rect): boolean => !taken.some((other) => overlaps(box, other));
+  const clear = (box: Rect): boolean =>
+    !taken.some((other) => overlaps({ ...box, y: box.y - GAP, height: box.height + GAP * 2 }, other));
   const across = sizes.flatMap((size) => [
     { ...size, x: card.x + card.width - 4 - size.width },
     { ...size, x: card.x + 4 },

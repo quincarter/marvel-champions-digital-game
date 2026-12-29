@@ -725,7 +725,7 @@ export function seatTagRoom(tag: Rect, parts: TagParts, nameWidth: number, first
     area,
     avoid: shown(held),
     stats: [],
-    ...(line ? { words: { line, plates } } : {}),
+    ...(line ? { words: { line, plates, kept: true } } : {}),
     saysAll: true,
   };
 }

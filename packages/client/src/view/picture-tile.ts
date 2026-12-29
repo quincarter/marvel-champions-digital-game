@@ -248,15 +248,19 @@ const MUST_SAY = 2;
 
 export function pictureTilePlan(input: PictureTileInput): PictureTilePlan {
   let plan: PictureTilePlan | null = null;
+  /** The first that says all but the form: what stands where nothing the tile gives up makes room for that. */
+  let formless: PictureTilePlan | null = null;
   for (const concessions of CONCESSIONS) {
     plan = planWith(input, concessions);
     const { plates, morePlates } = plan;
     const unsaid = plates.some((at, index) => at === null && (!morePlates || input.plates[index]!.rank <= MUST_SAY));
     // The stats as numbers leave the form its line, where the face does.
     const crowdedOut = input.form && !plan.form && underTheFace(input.rect, formLineTop(plan.name.rect));
-    if (!unsaid && !crowdedOut && plan.counters.length === input.counters && plan.name.rect.width >= NAME_ROOM) break;
+    if (unsaid || plan.counters.length !== input.counters || plan.name.rect.width < NAME_ROOM) continue;
+    if (!crowdedOut) return plan;
+    formless ??= plan;
   }
-  return plan!;
+  return formless ?? plan!;
 }
 
 function planWith(
@@ -431,7 +435,14 @@ export interface TagRoom {
   /** Covered only where the tag has no other place: whoever the tag is about, its numbers are not. */
   readonly stats: readonly Rect[];
   /** What a tag may stand in for, first to last, covering the whole of it, and a line that may have room beside it. */
-  readonly words?: { readonly line: Rect; readonly plates: readonly Rect[] };
+  readonly words?: {
+    readonly line: Rect;
+    readonly plates: readonly Rect[];
+    /** They are given up only once no shorter tag fits beside them. */
+    readonly kept?: boolean;
+  };
+  /** The tag goes low in the area: the face is at its middle. */
+  readonly atFoot?: boolean;
   /** Every plate has its place, so the tile itself says all there is to say about the card. */
   readonly saysAll: boolean;
 }
@@ -482,19 +493,23 @@ export function tagRoomOf(
 /** How much taller than what it covers a tag may be. */
 const TAG_OVER = 8;
 
-/**
- * A tag that keeps off a face: beside the words on their line where that leaves room, else in the place of some of them,
- * covering the whole. Whose card it is can be told from the picture; its numbers cannot.
- */
-function spotOnWords({ area, avoid, stats, words }: TagRoom, width: number, height: number): Rect | null {
+/** Free of `others`, and between the ends of the words' line. */
+const clearOnLine = ({ line }: NonNullable<TagRoom["words"]>, at: Rect, others: readonly Rect[]): boolean =>
+  at.x >= line.x && at.x + at.width <= line.x + line.width && !others.some((other) => overlaps(at, other));
+
+/** Beside the words on their line, where that leaves room: it keeps off a face. */
+function spotBesideWords({ area, avoid, stats, words }: TagRoom, width: number, height: number): Rect | null {
   if (!words) return null;
   const { line, plates } = words;
-  const taken = [...avoid, ...stats];
+  const at = { x: line.x + line.width - width, y: line.y + line.height - height, width, height };
+  return at.y >= area.y && clearOnLine(words, at, [...avoid, ...stats, ...plates]) ? at : null;
+}
+
+/** In the place of some of the words, covering the whole of them: the picture tells whose card it is, its numbers not. */
+function spotOverWords({ area, avoid, stats, words }: TagRoom, width: number, height: number): Rect | null {
+  if (!words) return null;
+  const { line, plates } = words;
   const right = line.x + line.width;
-  const clear = (at: Rect, others: readonly Rect[]): boolean =>
-    at.x >= line.x && at.x + at.width <= right && !others.some((other) => overlaps(at, other));
-  const beside = { x: right - width, y: line.y + line.height - height, width, height };
-  if (clear(beside, [...taken, ...plates])) return beside;
   // Two lines of a tag take the place of them all.
   for (const plate of plates.length > 1 ? [...plates, around(plates)] : plates) {
     if (height > plate.height + TAG_OVER) continue;
@@ -504,7 +519,8 @@ function spotOnWords({ area, avoid, stats, words }: TagRoom, width: number, heig
       width: Math.max(width, plate.width),
       height: Math.max(height, plate.height),
     };
-    if (clear(at, [...taken, ...plates.filter((other) => !within(other, plate))])) return at;
+    const others = plates.filter((other) => !within(other, plate));
+    if (clearOnLine(words, at, [...avoid, ...stats, ...others])) return at;
   }
   return null;
 }
@@ -515,13 +531,14 @@ const within = (inner: Rect, outer: Rect): boolean =>
   inner.x + inner.width <= outer.x + outer.width &&
   inner.y + inner.height <= outer.y + outer.height;
 
-/** In the room's free part, as near its middle as it can, over none of `taken`. */
-function spotInArea({ area }: TagRoom, taken: readonly Rect[], width: number, height: number): Rect | null {
+/** In the room's free part, as near its middle (or its foot) as it can, over none of `taken`. */
+function spotInArea({ area, atFoot }: TagRoom, taken: readonly Rect[], width: number, height: number): Rect | null {
   const spareX = area.width - width;
   const spareY = area.height - height;
   if (spareX < 0 || spareY < 0) return null;
   const steps = Array.from({ length: Math.floor(spareY) + 1 }, (_, step) => step);
-  steps.sort((a, b) => Math.abs(a - spareY / 2) - Math.abs(b - spareY / 2));
+  const wanted = atFoot ? spareY : spareY / 2;
+  steps.sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted));
   for (const x of [
     area.x + spareX / 2,
     area.x + spareX,
@@ -545,8 +562,14 @@ export function tagPlace(
   room: TagRoom,
   sizes: readonly { readonly width: number; readonly height: number }[],
 ): { readonly spot: Rect; readonly index: number } | null {
-  const ways: readonly ((width: number, height: number) => Rect | null)[] = [
-    (width, height) => spotOnWords(room, width, height),
+  type Way = (width: number, height: number) => Rect | null;
+  const beside: Way = (width, height) => spotBesideWords(room, width, height);
+  const over: Way = (width, height) => spotOverWords(room, width, height);
+  const ways: readonly Way[] = [
+    ...(room.words?.kept
+      ? [beside, over]
+      : [(width: number, height: number) => beside(width, height) ?? over(width, height)]),
+    (width, height) => spotInArea(room, [...room.avoid, ...room.stats, ...(room.words?.plates ?? [])], width, height),
     (width, height) => spotInArea(room, [...room.avoid, ...room.stats], width, height),
     (width, height) => spotInArea(room, room.avoid, width, height),
   ];

@@ -298,10 +298,22 @@ describe("what an answer does, written on a teammate's row", () => {
     for (const needs of [nothing, { ...nothing, firstPlayer: true, minions: true }]) {
       const tag = tags[0]!;
       const parts = wideTagParts(tag, needs);
-      const place = tagPlace(seatTagRoom(tag, parts, 60, needs.firstPlayer), sizes);
+      const room = seatTagRoom(tag, parts, 60, needs.firstPlayer);
+      // A label of two lines and a burst stay on the row too, or give way to the words under the table.
+      for (const [width, height] of [
+        [92, 26],
+        [112, 80],
+      ] as const) {
+        const tall = tagPlace(room, [{ width, height }]);
+        if (tall) expect(inside({ ...tall.spot, x: tall.spot.x + tag.x, y: tall.spot.y + tag.y }, tag)).toBe(true);
+      }
+      const place = tagPlace(room, sizes);
       expect(place, JSON.stringify(parts)).not.toBeNull();
       const at = { ...place!.spot, x: place!.spot.x + tag.x, y: place!.spot.y + tag.y };
       expect(inside(at, tag)).toBe(true);
+      // The name stays where the shortest label has room beside it on a line without the first player token.
+      if (parts.name && parts.name.width >= 60 + 28 + 2 && !needs.firstPlayer)
+        expect(overlaps(at, { ...parts.name, width: 60 }), JSON.stringify(at)).toBe(false);
       for (const part of [parts.hp, parts.form, parts.view, parts.minions])
         if (part) expect(overlaps(at, part), JSON.stringify({ at, part })).toBe(false);
       if (needs.firstPlayer) {
