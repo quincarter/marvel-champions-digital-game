@@ -27,6 +27,7 @@ import {
   threatNote,
   tuckedLine,
   type CharacterPanel,
+  type VillainPanel,
 } from "../../view/board-model.js";
 import { retaliateBadge } from "../../view/combat-badges.js";
 import { FOOT_STRIP_HEIGHT } from "../../view/foot-strip-layout.js";
@@ -100,8 +101,10 @@ import {
   statusEntries,
   urgentFirst,
   watchedFirst,
+  hasPicture,
   type LeadChip,
 } from "./character-panel.js";
+import { countedCards, type CountedCard } from "../../view/counted-cards.js";
 import { campaignAsideOf } from "./loose/campaign-cards.js";
 import { flashStruck, shakeStruck } from "./loose/struck-card.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
@@ -116,6 +119,7 @@ import { poseSidePicture, type SidePicture } from "./side-picture.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { drawStatChip } from "./stat-chip.js";
 import { drawTuckedRow, openTuckedCards } from "./tucked-row.js";
+import { villainLeadChips } from "./zones.js";
 import { SIDE_ART, SIDE_HEALTH, SIDE_STATS, slidesAs } from "./slide-tag.js";
 
 /** A phone held sideways: a side lower than this has no height to spare. */
@@ -135,6 +139,8 @@ export interface DrawSideOptions {
   readonly dealt?: readonly InstanceId[];
   /** The cards that lie in the play area beside this side, each with its own place and press there. */
   readonly inPlay?: ReadonlySet<InstanceId>;
+  /** What is attached to a villain is told on his side: he has no row of his own for it (`view/shared-side.ts`). */
+  readonly holdsAttached?: boolean;
   /** The cards the campaign gave this player, which lie over the name where there is room (`campaign-cards.ts`). */
   readonly campaign?: readonly CharacterPanel[];
   /** What the layout paints over the sides' feet (its bars): the side takes no press or ring there. */
@@ -308,27 +314,45 @@ export function drawSide(
   );
 
   const taps: Tap[] = [];
-  const blocks = blocksOf(
-    ctx,
-    panel,
-    { ...options, ...(formInStack ? { form: tagWords } : {}) },
-    info.width,
-    dim,
-    taps,
-  );
   const notesCeiling = seatBadges.length > 0 ? ceiling + MIN_RING + 4 : ceiling;
-  const plan = planSideStack({
-    info,
-    // The notes fold sooner where Team-Up rings need the room over them.
-    ceiling: low ? lowCeiling(rect, notesCeiling) : notesCeiling,
-    statHeight: sizes.statHeight,
-    hpHeight: panel.hp ? sizes.hpHeight : 0,
-    nameHeight: Math.ceil(name.height),
-    pillsHeight: flow.height,
-    blocks,
-    statsOverName: low,
-    moreAt: chips?.more ?? null,
-  });
+  /** The words over the name, and the small cards over them; `counted` lie there as cards and are not said in words. */
+  const stackWith = (counted: readonly CountedCard[]) => {
+    const asCards = new Set(counted.map(({ chip }) => chip.instanceId));
+    const blocks = blocksOf(
+      ctx,
+      panel,
+      { ...options, asCards, ...(formInStack ? { form: tagWords } : {}) },
+      info.width,
+      dim,
+      taps,
+    );
+    const plan = planSideStack({
+      info,
+      // The notes fold sooner where Team-Up rings need the room over them.
+      ceiling: low ? lowCeiling(rect, notesCeiling) : notesCeiling,
+      statHeight: sizes.statHeight,
+      hpHeight: panel.hp ? sizes.hpHeight : 0,
+      nameHeight: Math.ceil(name.height),
+      pillsHeight: flow.height,
+      blocks,
+      statsOverName: low,
+      moreAt: chips?.more ?? null,
+    });
+    const room = { stackTop: plan.top, tagFoot };
+    const aside = low ? null : campaignAsideOf(ctx, side, options.campaign ?? [], room, { host: id, cards: counted });
+    return { blocks, plan, aside };
+  };
+  const counted =
+    low || kind !== "hero"
+      ? []
+      : countedCards(
+          panel.attachments,
+          ctx.tableMarks?.byCard,
+          (chip) =>
+            isOwed(ctx, chip) || (ctx.marks?.usableAbilities.has(chip.instanceId) ?? false) || !hasPicture(ctx, chip),
+        );
+  const cardsToo = counted.length > 0 ? stackWith(counted) : null;
+  const { blocks, plan, aside } = cardsToo?.aside ? cardsToo : stackWith([]);
 
   // What the name's line holds: the name, and the tag at its end.
   const nameReach = besideNameFits && nameTag ? name.width + NAME_TAG_GAP + nameTag.width : name.width;
@@ -338,7 +362,6 @@ export function drawSide(
     ...(tag ? [tag] : []),
     ...(options.dealt?.length ? [pile.rect] : []),
   ];
-  const aside = low ? null : campaignAsideOf(ctx, side, options.campaign ?? [], { stackTop: plan.top, tagFoot });
   const stackTop = aside?.top ?? plan.top;
   ctx.frame.sideStackTops.set(id, stackTop);
   ctx.frame.tagRooms.set(
@@ -469,6 +492,20 @@ export function drawSide(
     ctx.frame.pileRects.set(pileKey("dealt", options.playerId), pile.rect);
     drawDealtParts(ctx, pile, options.playerId, options.dealt ?? []);
   }
+}
+
+/** The villain who has the top of the active one's side (`view/shared-side.ts`). A slide brings him in whole. */
+export function drawOtherSide(
+  ctx: BoardDrawContext,
+  { side, villain }: { readonly side: TableSide; readonly villain: VillainPanel },
+): void {
+  const from = ctx.scene.children?.list.length ?? 0;
+  drawSide(ctx, side, villain.panel, {
+    kind: "villain",
+    holdsAttached: true,
+    leadChips: villainLeadChips(villain),
+  });
+  slidesAs(ctx.scene, from, SIDE_ART);
 }
 
 /** A side has room for one name: the hero's face alone, without the other face's in brackets. */
@@ -720,8 +757,11 @@ function pillsOf(ctx: BoardDrawContext, panel: CharacterPanel, leadChips: readon
 function blocksOf(
   ctx: BoardDrawContext,
   panel: CharacterPanel,
-  /** `form`: the hero's form and aspect, where no corner of the picture is free for them. */
-  options: DrawSideOptions & { readonly form?: string },
+  /**
+   * `form`: the hero's form and aspect, where no corner of the picture is free for them. `asCards`: the attached cards
+   * that lie on the side as cards.
+   */
+  options: DrawSideOptions & { readonly form?: string; readonly asCards: ReadonlySet<InstanceId> },
   width: number,
   dim: number,
   taps: Tap[],
@@ -755,7 +795,9 @@ function blocksOf(
   panel.effects.forEach((words, index) => note(`effect${index}`, 7, words));
   controller.refusedAbilityLines(id).forEach((words, index) => note(`refused${index}`, 2, words));
   // What hangs on this character and is one step from going off, by name.
-  urgentMarks(ctx, [id]).forEach((mark, index) => note(`mark${index}`, 1, mark.words, "damage"));
+  urgentMarks(ctx, [id])
+    .filter((mark) => !mark.of || !options.asCards.has(mark.of))
+    .forEach((mark, index) => note(`mark${index}`, 1, mark.words, "damage"));
   const counters = counterNote(panel.counters);
   if (counters) note("counters", 5, counters);
   if (panel.boostCount > 0) note("boost", 5, t("board.side.boost", { count: panel.boostCount }));
@@ -795,8 +837,11 @@ function blocksOf(
     });
   }
 
-  // The villain's attachments lie on the table as cards of their own (`drawEnemies` with `villainAside`).
-  if (options.kind === "hero") attachmentBlocks(ctx, panel, width, dim, taps, blocks);
+  // The active villain's attachments lie on the table as cards of their own (`drawEnemies` with `villainAside`).
+  if (options.kind === "hero" || options.holdsAttached) {
+    const attachments = panel.attachments.filter((chip) => !options.asCards.has(chip.instanceId));
+    attachmentBlocks(ctx, { ...panel, attachments }, width, dim, taps, blocks);
+  }
 
   const line = readyAbilityLine(controller, id);
   if (line) note("ability", 0, line, "ability");

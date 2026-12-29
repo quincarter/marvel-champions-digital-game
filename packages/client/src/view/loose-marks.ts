@@ -31,6 +31,8 @@ export type MarkKind = "protect" | "campaign" | "countdown" | "villainSpot" | "y
 export interface CardMark {
   readonly kind: MarkKind;
   readonly words: string;
+  /** The attached card it speaks for, on that card's host. */
+  readonly of?: InstanceId;
   /** What a small tile says where `words` do not fit. */
   readonly short?: string;
   /** What a campaign card has left to use, 0 included; absent for one that counts nothing. */
@@ -124,7 +126,7 @@ export function looseMarks(state: GameState, deps: EngineDeps): LooseMarks {
       const host = instance.attachedTo;
       if (host) {
         const name = shownName(state, id, currentName(state, id) ?? card.name);
-        add(host, { kind: "countdown", words: `${name} · ${countdown.words}`, tone });
+        add(host, { kind: "countdown", words: `${name} · ${countdown.words}`, tone, of: id });
       }
     }
 

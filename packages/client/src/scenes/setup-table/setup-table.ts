@@ -835,7 +835,7 @@ export class SetupTable {
     });
     const villains = villainsOf(model);
     const carded = sideParts.includes("villain")
-      ? villains.filter((villain) => villain.instanceId !== model.villain?.instanceId)
+      ? villains.filter(({ instanceId: id }) => id !== model.villain?.instanceId && !drawn.frame.sideShapes?.has(id))
       : villains;
     // Held up one at a time: each villain, then the main scheme; each brings the pieces it lies in.
     const candidates = [

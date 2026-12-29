@@ -52,7 +52,8 @@ import { BoardMotion } from "../board/motion.js";
 import { sceneriesFor } from "../board/scenery/scenery-for.js";
 import type { Sceneries } from "../board/scenery/sceneries.js";
 import { SchemeScrollState } from "../board/schemes.js";
-import { drawSide } from "../board/side-panel.js";
+import { drawOtherSide, drawSide } from "../board/side-panel.js";
+import { villainSides } from "../../view/shared-side.js";
 import { addTapTarget } from "../board/tap-target.js";
 import { handVisibleTo } from "../../view/hand-privacy.js";
 import { seatContext } from "../../view/seat-context.js";
@@ -312,10 +313,14 @@ export function drawTable(input: DrawTableInput): DrawnTable {
       });
     });
   }
+  const onSide = sides ? villainSides(sides, model) : null;
   if (zones.enemies) {
     const enemies = zones.enemies;
     part("enemies", () =>
-      drawers.enemies(ctx, enemies, model, { villain: zones.villain, villainAside: sides !== undefined }),
+      drawers.enemies(ctx, enemies, onSide?.rowModel ?? model, {
+        villain: zones.villain,
+        villainAside: sides !== undefined,
+      }),
     );
   }
   const { encounter, me, playArea, team, myPiles } = zones;
@@ -338,15 +343,16 @@ export function drawTable(input: DrawTableInput): DrawnTable {
       } else drawers.identity(ctx, me, model);
     });
   const villain = model.villain;
-  if (sides && villain) {
+  if (onSide && villain) {
     const among = model.villains.length > 1 && model.villains.find((v) => v.panel.instanceId === villain.instanceId);
-    part("villain", () =>
-      drawSide(ctx, sides.villain, villain, {
+    part("villain", () => {
+      drawSide(ctx, onSide.main, villain, {
         kind: "villain",
         covers,
         ...(among ? { leadChips: villainLeadChips(among) } : {}),
-      }),
-    );
+      });
+      if (onSide.other) drawOtherSide(ctx, onSide.other);
+    });
   }
   if (myPiles) part("myPiles", () => drawers.myPiles?.(ctx, myPiles, model));
   if (playArea)

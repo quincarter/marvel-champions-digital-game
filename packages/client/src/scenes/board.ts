@@ -383,7 +383,7 @@ import { VillainMotion } from "./board/loose/villain-motion.js";
 import type { VillainMotionPlan } from "../view/loose-villain-motion.js";
 import { HAND_SORT, PlayAreaShuffle } from "../view/play-area-shuffle.js";
 import { SchemeScrollState } from "./board/schemes.js";
-import { drawSide } from "./board/side-panel.js";
+import { drawOtherSide, drawSide } from "./board/side-panel.js";
 import { forgetPayerPage, payingRoom } from "./board/payer-row.js";
 import type { LargeSchemeShape } from "../view/scheme-list-layout.js";
 import { scenarioAreaPile } from "../view/scenario-area-pile.js";
@@ -401,6 +401,7 @@ import {
 } from "./board/table-targeting.js";
 import { drawTargetPrompt } from "./board/prompt-box.js";
 import { aboveBox, cardUnder, mostlyUnder, picksOnTable, sideAbove } from "../view/table-targeting.js";
+import { villainSides } from "../view/shared-side.js";
 import { askedCard } from "../view/table-question.js";
 import { localChoice, setLocalChoice } from "../view/local-choice.js";
 import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
@@ -3699,10 +3700,12 @@ export class BoardScene extends Phaser.Scene {
       });
     }
     const { sides } = layout;
+    // Of two villains the other has the top of their side, where both faces fit (`view/shared-side.ts`).
+    const onSide = sides ? villainSides(sides, model) : null;
     if (missionSplit.enemies || missionSplit.area)
       part("enemies", () => {
         if (missionSplit.enemies)
-          draw.enemies(ctx, missionSplit.enemies, model, {
+          draw.enemies(ctx, missionSplit.enemies, onSide?.rowModel ?? model, {
             villain: zones.villain,
             villainAside: sides !== undefined,
           });
@@ -3736,7 +3739,7 @@ export class BoardScene extends Phaser.Scene {
         } else draw.identity(ctx, me, model);
       });
     const villain = model.villain;
-    if (sides && villain) {
+    if (sides && onSide && villain) {
       // One of several says which it is, as his panel does.
       const among = model.villains.length > 1 && model.villains.find((v) => v.panel.instanceId === villain.instanceId);
       // Beside the play area he holds the handle that reopens the last villain phase (`reviewHandleBand`).
@@ -3751,8 +3754,11 @@ export class BoardScene extends Phaser.Scene {
       // A payment's box stands over this side's foot and grows with its row of cards: his words move up by it.
       const paying = !plan && layout.prompt ? this.#controller.paymentView() : null;
       const under = plan?.rect ?? (paying && payingRoom(layout.prompt!, paying));
-      const side = under ? sideAbove(sides.villain, under) : sides.villain;
-      part("villain", () => drawSide(ctx, side, villain, options));
+      const side = under ? sideAbove(onSide.main, under) : onSide.main;
+      part("villain", () => {
+        drawSide(ctx, side, villain, options);
+        if (onSide.other) drawOtherSide(ctx, onSide.other);
+      });
     }
     if (myPiles) part("myPiles", () => draw.myPiles?.(ctx, myPiles, model));
     if (playArea)
