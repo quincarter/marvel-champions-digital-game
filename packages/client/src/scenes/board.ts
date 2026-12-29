@@ -197,7 +197,7 @@ import {
   type Rect,
 } from "../view/layout.js";
 import { modelIsStale } from "../view/model-staleness.js";
-import { cardHoverFactor, cardSizeFactor, type Settings } from "../settings.js";
+import { cardHoverFactor, cardSizeFactor, layoutOptionsOf, type Settings } from "../settings.js";
 import { onTap, setTapOccluders } from "../ui/tap.js";
 import { TableDrag, clampScroll, cutToWindow, fullyInWindow, revealScroll, wheelPixels } from "../view/table-scroll.js";
 import { choiceDock } from "../view/choice-dock.js";
@@ -342,7 +342,7 @@ import { BoardTipMount } from "./board/tip-mount.js";
 import { tipStripRect } from "../view/tip-toast-model.js";
 import { peekTopClear, setPeekBarGrowth } from "../view/peek-banner.js";
 import { boardLayout, standardZonesOf, tableScaleOf } from "../table-layouts/board-layout.js";
-import { chooseTableLayout, currentTableLayout, looseTableInUse } from "../table-layouts/index.js";
+import { chooseTableLayout, currentTableLayout, looseTableInUse, tableLayoutInUse } from "../table-layouts/index.js";
 import type { TableCast, TableCharacter, TablePart } from "../table-layouts/table-layout.js";
 import { tableLayoutFor, tableViewOffered } from "../view/table-view-model.js";
 import { villainPictureScenario } from "../view/villain-picture.js";
@@ -997,8 +997,29 @@ export class BoardScene extends Phaser.Scene {
       this.#redrawLaidOut();
     },
     redraw: () => this.#draw(),
-    drawn: () => this.#layout && { layout: this.#layout, parts: this.#parts },
+    drawn: () =>
+      this.#layout && {
+        layout: this.#layout,
+        parts: this.#parts,
+        sideCards: this.#frame.sideCards,
+        grouped: this.#grouped,
+        above: this.#aboveSides,
+      },
+    endGlide: () => groupMotionOf(this.#stacks).finish(),
+    options: () => layoutOptionsOf(appSession().settings, tableLayoutInUse()),
   });
+  /** What was drawn after the sides, in a part of the table or not, but for the cards between them. */
+  readonly #aboveSides = (): readonly Phaser.GameObjects.GameObject[] => {
+    const all = this.children.list;
+    const drawn = (...names: TablePart[]) => names.flatMap((name) => this.#parts.get(name) ?? []);
+    const sides = new Set(drawn("me", "villain"));
+    const last = all.reduce((at, object, index) => (sides.has(object) ? index : at), -1);
+    const between = new Set(drawn("threat", "enemies", "encounter", "myPiles", "playArea"));
+    return all.slice(last + 1).filter((object) => !between.has(object));
+  };
+
+  /** Whether the motion of the card groups moves an object of the table itself. */
+  readonly #grouped = (object: object): boolean => groupMotionOf(this.#stacks).has(object);
   /** What the last draw put on the table, piece by piece (`TableLayout.enter`). */
   readonly #parts = new Map<TablePart, readonly Phaser.GameObjects.GameObject[]>();
   /** The target set a reveal last ran for, so a target prompt scrolls its first target into view once, not every draw. */
@@ -1937,6 +1958,12 @@ export class BoardScene extends Phaser.Scene {
         handStrip: () => this.#frame.handStrip[0] ?? null,
         /** The hero's and the villain's own cards on their sides, where the layout draws them. */
         characterCards: () => [...this.#frame.characterCards.values()],
+        // Where those cards are this moment, one on its way off included: each by its picture.
+        characterCardsNow: () =>
+          [...this.#frame.sideCards.values()].flatMap(({ drawn }) => {
+            const part = drawn?.parts[1] ?? drawn?.parts[0];
+            return part ? [{ x: part.x, y: part.y, alpha: part.alpha }] : [];
+          }),
         paymentView: () => this.paymentView(),
         // The open choice's direct-pick candidates and the page showing (`view/pick-assign.ts`), null when none is open.
         pickView: () => {
@@ -3450,6 +3477,9 @@ export class BoardScene extends Phaser.Scene {
     // Cards scrolled up under the bar must not show in it.
     const seeThrough = oneRow && !scrolling;
     this.#layout = layout;
+    const ahead = this.#swap.ahead(layout);
+    // The cards in play glide along with the rest.
+    if (ahead.slides === "cards") this.#stacks.shift();
     this.#revealOpened(layout);
     // The panel is given its whole place while it slides in: only the table makes room by degrees.
     const full =
@@ -3521,6 +3551,7 @@ export class BoardScene extends Phaser.Scene {
       stepPlayAreaOrder: () => this.#stepPlayAreaOrder(),
       playAreaHint: this.#drawnSettings.playAreaHint,
       hidePlayAreaHint: () => this.#hidePlayAreaHint(),
+      ...(layout.sides ? { leavingCards: ahead.leaving } : {}),
       ...(layout.cardGroups ? { cardGroups: layout.cardGroups } : {}),
       ...(layout.opened ? { opened: layout.opened } : {}),
       ...(layout.minions ? { minions: layout.minions } : {}),

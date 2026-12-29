@@ -50,9 +50,14 @@ export class StackState {
     return this.#open?.group ?? null;
   }
 
-  /** Counts every change a card may move for: a group opened or closed, or another card in front. */
+  /** Counts every change a card may move for: a group opened or closed, another card in front, a table laid out anew. */
   get version(): number {
     return this.#version;
+  }
+
+  /** The table is about to be drawn with its cards elsewhere, the groups as they were. */
+  shift(): void {
+    this.#version++;
   }
 
   /** Opens `group` out, any other one closing, or closes it when it is the one open. */
