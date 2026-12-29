@@ -50,6 +50,7 @@ export {
   parseArt,
 } from "./components/mc-glyph/mc-glyph.js";
 export { McGameLog } from "./components/mc-game-log/mc-game-log.js";
+export { McTableLog } from "./components/mc-table-log/mc-table-log.js";
 export { McSectionHeader } from "./components/mc-section-header/mc-section-header.js";
 export { McTabRail } from "./components/mc-tab-rail/mc-tab-rail.js";
 export { McPictureTile } from "./components/mc-picture-tile/mc-picture-tile.js";
@@ -235,6 +236,18 @@ export type {
 export type { McArticleBlock, McArticleModel } from "./components/mc-article/mc-article.types.js";
 export type { CreditsListRow } from "./components/mc-credits-list/mc-credits-list.types.js";
 export type { GameLogLine, GameLogTag, GameLogVoice } from "./components/mc-game-log/mc-game-log.types.js";
+export type {
+  TableLogAct,
+  TableLogAmount,
+  TableLogAmountKind,
+  TableLogFilter,
+  TableLogGroup,
+  TableLogPicture,
+  TableLogRow,
+  TableLogSum,
+  TableLogSumRow,
+  TableLogWords,
+} from "./components/mc-table-log/mc-table-log.types.js";
 export type { TextLine } from "./shared/text-line.types.js";
 export type { BarChartBar } from "./components/mc-bar-chart/mc-bar-chart.types.js";
 export type { StatTile } from "./components/mc-stat-tiles/mc-stat-tiles.types.js";
