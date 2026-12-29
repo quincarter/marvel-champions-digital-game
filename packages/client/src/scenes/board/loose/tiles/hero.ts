@@ -17,7 +17,7 @@ import {
   type GearPlace,
 } from "../../../../view/card-group.js";
 import { dealtPileParts } from "../../../../view/dealt-pile.js";
-import { deckTilePlaces } from "../../../../view/own-deck-tile.js";
+import { deckTilesInColumn } from "../../../../view/own-deck-tile.js";
 import { CARD_ASPECT, type Rect } from "../../../../view/layout.js";
 import { payingCards } from "../../../../view/pay-on-table.js";
 import { playGroupFor } from "../../../../view/play-sheet-cards.js";
@@ -87,11 +87,10 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   const { apart } = lie;
   let { allies, rest } = lie;
   // In the hero's own column a second deck is a tile among the cards; elsewhere it stands beside them (below).
-  const column =
+  const inRow =
     apart && model.formCards.length === 0 && model.separateDecks.length > 0
-      ? smallPlayLie(rest, rest, closed, "ally", HEADING, false)
+      ? deckTilesInColumn(rest, closed, "ally", DECK_HOSTS, model.separateDecks, HEADING)
       : null;
-  const inRow = column && deckTilePlaces(column.places, DECK_HOSTS, model.separateDecks, HEADING);
   if (!inRow) rest = drawOwnDecks(ctx, rest, model, apart);
   if (apart) allies = rest;
   const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
@@ -124,7 +123,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   };
   if (opened) draw({ group: opened, rect: ctx.opened!.rect });
   if (model.myPlayArea.length === 0) return drawEmpty(ctx, rest);
-  const laid = inRow ? column! : smallPlayLie(allies, rest, closed, "ally", HEADING);
+  const laid = inRow?.whole ?? smallPlayLie(allies, rest, closed, "ally", HEADING);
   const { headings } = laid;
   const places = inRow?.places ?? laid.places;
   if (inRow) drawDecksInRow(ctx, inRow.tiles, model);
