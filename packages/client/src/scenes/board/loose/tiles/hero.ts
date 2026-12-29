@@ -88,9 +88,11 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   const lie = smallPlayRects(rect, me, myPiles, ctx.opened?.rect ?? null);
   const { apart } = lie;
   let { allies, rest } = lie;
-  const lay = (first: Rect, under: Rect) => smallPlayLie(first, under, closed, "ally", HEADING);
   // In the hero's own column a second deck is a tile among the cards; elsewhere it stands beside them (below).
-  const column = apart && model.formCards.length === 0 && model.separateDecks.length > 0 ? lay(rest, rest) : null;
+  const column =
+    apart && model.formCards.length === 0 && model.separateDecks.length > 0
+      ? smallPlayLie(rest, rest, closed, "ally", HEADING, false)
+      : null;
   const inRow = column && deckTilePlaces(column.places, DECK_HOSTS, model.separateDecks, HEADING);
   if (!inRow) rest = drawOwnDecks(ctx, rest, model, apart);
   if (apart) allies = rest;
@@ -124,7 +126,7 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   };
   if (opened) draw({ group: opened, rect: ctx.opened!.rect });
   if (model.myPlayArea.length === 0) return drawEmpty(ctx, rest);
-  const laid = inRow ? column! : lay(allies, rest);
+  const laid = inRow ? column! : smallPlayLie(allies, rest, closed, "ally", HEADING);
   const { headings } = laid;
   const places = inRow?.places ?? laid.places;
   if (inRow) drawDecksInRow(ctx, inRow.tiles, model);

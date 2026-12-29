@@ -905,11 +905,13 @@ export function smallPlayLie<Group extends string>(
   groups: readonly { readonly group: Group; readonly count: number }[],
   ally: Group,
   heading: number,
+  /** False where a deck's tile goes at the head of a row: a group that shares one is too narrow to give it the width. */
+  shares = true,
 ): SmallPlayLie<Group> {
   const cramped = allies === rest ? crampedColumn(rest, groups, ally, heading) : null;
   if (cramped) return cramped;
   const usual = smallGearPlaces(allies, rest, groups, ally, heading);
-  const all = largerTogether(usual, allies, rest, groups, ally, heading);
+  const all = shares ? largerTogether(usual, allies, rest, groups, ally, heading) : usual;
   const low = all.filter(({ rect }) => rect.height < LOWEST_GROUP);
   if (low.length === 0) return { places: all, headings: [] };
   let places = all.filter(({ rect }) => rect.height >= LOWEST_GROUP);
