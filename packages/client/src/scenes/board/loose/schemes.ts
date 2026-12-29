@@ -47,11 +47,11 @@ import { hostOfGroup } from "../../../view/stack-state.js";
 import { drawBesideGroups, drawCardGroup } from "./card-group.js";
 import { paintScheme, SCHEME_READ, schemeHolders, schemeItem } from "./group-items.js";
 import { drawDangerPlate } from "./danger-plate.js";
+import { takeBesideSchemes } from "./beside-schemes.js";
 import { lightFocusedCaptive } from "./captive-tile.js";
-import { takeSchemeSideTiles } from "./goal-tile.js";
 import { drawCardMarks } from "./marks.js";
-import { drawScenarioStrip, foldedChips } from "./scenario-strip.js";
-import { stripItems } from "../../../view/loose-strip-items.js";
+import { drawScenarioStrip } from "./scenario-strip.js";
+import { foldedChips, stripItems } from "../../../view/loose-strip-items.js";
 import { INK_EDGE, drawThreatBar, paintSchemeTile } from "./scheme-tile.js";
 import { shownName } from "../../../view/shown-name.js";
 import { appSession } from "../../../session.js";
@@ -389,11 +389,26 @@ function drawSchemeArea(
   model: BoardModel,
   options: { readonly across?: boolean },
 ): void {
-  rect = takeSchemeSideTiles(ctx, rect, model, options.across === true);
   const strip = stripItems(model, {
     evidence: ctx.tableMarks?.evidence ?? null,
     referenceCards: ctx.referenceCards ?? [],
   });
+  const across = options.across === true;
+  const rowRight = (rest: Rect): number => {
+    const mains = 1 + model.extraMainSchemes.length;
+    const sides = model.sideSchemes.length;
+    return extentOf(looseSchemeTiles(rest, { mains, sides, scale: ctx.tableScale }).slots).right;
+  };
+  const room = takeBesideSchemes(ctx, rect, model, {
+    across,
+    chips: strip.items.length > 0 ? foldedChips(strip) : 0,
+    ...(across ? { rowRight } : { cardsAt: schemesMirrored(ctx.standardZones) ? "end" : "start" }),
+  });
+  rect = room.rest;
+  if (room.strip) {
+    drawSchemesIn(ctx, rect, model, options);
+    return drawScenarioStrip(ctx, room.strip, strip, true);
+  }
   if (strip.items.length === 0) return drawSchemesIn(ctx, rect, model, options);
   const grouped = groupsSchemes(ctx, rect, model, options.across === true);
   const used = grouped ? extentOf([rect]) : schemesExtent(ctx, rect, model, options.across === true);

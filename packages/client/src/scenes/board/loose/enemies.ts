@@ -29,7 +29,7 @@ import {
   type AttachedBlock,
 } from "../../../view/villain-row.js";
 import { drawBesideGroups, drawCardGroup, drawHeld, drawLoneCard, type GroupItem } from "./card-group.js";
-import { withoutGoalTiles } from "./goal-tile.js";
+import { withoutSchemesOwn } from "./beside-schemes.js";
 import { attachmentItem, heldBy, minionItem } from "./group-items.js";
 import { drawCardMarks } from "./marks.js";
 import { shownName } from "../../../view/shown-name.js";
@@ -46,7 +46,7 @@ export function drawLooseEnemies(
   all: BoardModel,
   { villain, villainAside }: VillainSpot,
 ): void {
-  const model = withoutGoalTiles(all, ctx.frame.goalTiled);
+  const model = withoutSchemesOwn(all, ctx.frame.drawnBySchemes);
   const active = villainAside ? null : model.villain;
   const own = villainAside ? null : villain;
   // Several villains: the active one is the card, the rest are tiles in the order they act.

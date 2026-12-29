@@ -18,7 +18,7 @@ import { SCHEME_ATTACHMENT_ROWS, schemeAttachmentStripsHeight } from "../../../v
 import { setAsideLines } from "../../../view/encounter-pile-layout.js";
 import type { Rect } from "../../../view/layout.js";
 import { foldLayout, stripLayout } from "../../../view/scenario-strip.js";
-import type { StripItem, StripItems } from "../../../view/loose-strip-items.js";
+import { foldedChips, type StripItem, type StripItems } from "../../../view/loose-strip-items.js";
 import { bindPile } from "../bind-pile.js";
 import { drawCharacter, drawFootStrip } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
@@ -216,10 +216,6 @@ function drawStripPile(
 }
 
 /** What a folded strip has one chip for: each pile, set-aside and evidence, and each separate area whole. */
-export function foldedChips(strip: StripItems): number {
-  return strip.items.filter((_item, index) => strip.entries[index]!.group === 0).length + strip.areas.size;
-}
-
 /** No room for pictures: a row of small labelled chips, each opening what its pile or group would. */
 function drawFolded(ctx: BoardDrawContext, rect: Rect, strip: StripItems): void {
   const { scene } = ctx;

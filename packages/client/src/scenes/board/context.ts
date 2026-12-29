@@ -104,8 +104,8 @@ export interface BoardFrame {
   readonly greyedWhy: Set<BasicAction>;
   /** Things to press that are no card: a strip's headings, rules cards, evidence. Focus stops, by key. */
   readonly stripStops: Map<string, { activate(): void; inspect?(): void }>;
-  /** Environments the schemes drew as goal tiles, which the enemies leave out. */
-  readonly goalTiled: Set<InstanceId>;
+  /** Environments the schemes drew beside them (goal tiles, place strips), which the enemies leave out. */
+  readonly drawnBySchemes: Set<InstanceId>;
   /** Ground scenery keeps off besides cards and piles: headings and plates (`SceneryOverView.taken`). */
   readonly taken: Rect[];
   /**
@@ -260,7 +260,7 @@ export const emptyFrame = (): BoardFrame => ({
   greyedWhy: new Set(),
   stripStops: new Map(),
   taken: [],
-  goalTiled: new Set(),
+  drawnBySchemes: new Set(),
   statRects: new Map(),
   sideStackTops: new Map(),
   sideWords: [],

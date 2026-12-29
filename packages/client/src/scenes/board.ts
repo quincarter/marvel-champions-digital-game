@@ -329,10 +329,11 @@ import {
 import { escapeMeaning } from "../view/escape-meaning.js";
 import { openGroupOf } from "../view/open-group.js";
 import { splitCaptives } from "../view/loose-captives.js";
-import { withoutGoalTiles } from "./board/loose/goal-tile.js";
+import { withoutSchemesOwn } from "./board/loose/beside-schemes.js";
 import { guideHintText } from "../view/guide-hint.js";
 import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
 import { looseExtras, villainSideSplit, withCampaignCards } from "./board/table-extras.js";
+import { looseMarks } from "../view/loose-marks.js";
 import { emptyFrame, pileKey, type BoardDrawContext, type BoardFrame } from "./board/context.js";
 import { BoardController, type SourceChoiceView } from "./board/controller.js";
 import type { GuideGate } from "./board/guide-gate.js";
@@ -3270,7 +3271,7 @@ export class BoardScene extends Phaser.Scene {
 
   /** `model` as its groups are drawn: without what the last draw showed by the schemes, the campaign's cards yours. */
   #groupedModel(model: BoardModel, last: BoardFrame): BoardModel {
-    const shown = withoutGoalTiles(model, last.goalTiled);
+    const shown = withoutSchemesOwn(model, last.drawnBySchemes);
     return this.#drawnGame ? withCampaignCards(this.#drawnGame, shown) : shown;
   }
 
@@ -3348,13 +3349,21 @@ export class BoardScene extends Phaser.Scene {
     const podStrip = this.#podStrip() ?? this.#competitiveStrip(model);
     // A table of loose cards tells the room on the bar itself; Competitive's long line keeps the panel table's rows.
     const online = inRoomGame(this.#room) || watchBadgeOf(liveStatus()) !== null;
+    // Which places have a tile by the schemes, and the chips beside them, are part of the layout.
+    const marks = looseTableInUse() && this.#drawnGame ? looseMarks(this.#drawnGame, gameDeps()) : null;
     const onBar =
       online &&
       !model.competitive &&
       barHoldsRoom(
         boardLayout(
           viewport,
-          restingLayoutOptions({ model, chromeExtra: 0, storyRow: this.#story?.rowFor(viewport) ?? 0, cardScale }),
+          restingLayoutOptions({
+            model,
+            chromeExtra: 0,
+            storyRow: this.#story?.rowFor(viewport) ?? 0,
+            cardScale,
+            marks,
+          }),
         ),
         online,
       );
@@ -3382,7 +3391,7 @@ export class BoardScene extends Phaser.Scene {
     this.#stacks.asks(this.#askedCards(), model.perspectiveId);
     const openGroup = openGroupOf(this.#groupedModel(model, previous), this.#stacks.opened);
     const layoutOptions: LayoutOptions = {
-      ...restingLayoutOptions({ model, chromeExtra, storyRow, guideRail, cardScale }),
+      ...restingLayoutOptions({ model, chromeExtra, storyRow, guideRail, cardScale, marks }),
       ...(openGroup ? { openGroup } : {}),
       minionLayout: appSession().settings.minionLayout,
       // The open log or mission card takes the tab area; the tab under it comes back when it shuts.
@@ -3411,7 +3420,9 @@ export class BoardScene extends Phaser.Scene {
     const stay = hostOfGroup(this.#stacks.opened) === null && stays !== null && groups?.stays?.includes(stays) === true;
     // An open log or mission card takes a small screen's table: the group waits under it.
     const underPanel = atRest.smallScreen && this.#sidePanelOpen();
-    if (!underPanel && (!openGroup || !groups?.opens || stay)) this.#stacks.fold();
+    // Environments the schemes took beside them leave nothing to open.
+    const taken = openGroup?.group === "environments" && !atRest.opened;
+    if (!underPanel && (!openGroup || !groups?.opens || stay || taken)) this.#stacks.fold();
     const layout = scrollLayout(atRest, this.#tableScroll);
     this.#tableScroll = layout.scrollY;
     const scrolling = layout.maxScroll > 0;
@@ -3464,10 +3475,16 @@ export class BoardScene extends Phaser.Scene {
         this.#scrollDirty = true;
       },
       ...(layout.looseCards && this.#drawnGame
-        ? looseExtras(this.#drawnGame, model, this.#referenceCards(), {
-            openEvidence: () => this.#openEvidence(),
-            openAreaFan: (title, entries) => this.#openAreaFan(title, entries),
-          })
+        ? looseExtras(
+            this.#drawnGame,
+            model,
+            this.#referenceCards(),
+            {
+              openEvidence: () => this.#openEvidence(),
+              openAreaFan: (title, entries) => this.#openAreaFan(title, entries),
+            },
+            marks,
+          )
         : {}),
       openSchemeFan: (schemes, onPick) => this.#openSchemeFan(schemes, onPick),
       controller: this.#controller,
