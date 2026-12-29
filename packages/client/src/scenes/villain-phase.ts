@@ -707,6 +707,8 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#sheetPick = null;
     this.#recapExpanded = false;
     this.#peeking = false;
+    this.#pickAside = null;
+    this.#pickFlying = false;
     this.#costWarnedFor = null;
     this.#logView = false;
     this.#logPanel.reset();
@@ -1335,6 +1337,25 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // Back from any seat's side of the table: the board goes back to the seat it belongs to.
     if (!peeking) appSession().store.endSeatPeek();
     this.#draw();
+  }
+
+  /** The pick of players whose look at the table this panel has stepped off for (#231, #659). */
+  #pickAside: string | null = null;
+
+  /** Steps off the table while a pick of players is peeked past, handle and all; null brings it back. */
+  setPickAside(choiceId: string | null): void {
+    if (this.#pickAside === choiceId) return;
+    this.#pickAside = choiceId;
+    this.#draw();
+  }
+
+  /** The hero cards of a pick of players are flying home: the table holds still under them until they land. */
+  #pickFlying = false;
+
+  setPickFlying(flying: boolean): void {
+    if (this.#pickFlying === flying) return;
+    this.#pickFlying = flying;
+    if (!flying) this.#draw();
   }
 
   /** HIDE ▸: undock and keep only a handle; the handle brings the rail back. */
@@ -2773,6 +2794,22 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // The hand stays in view beside every docked shape, so it says when each card can answer (#129, #138).
     const docked = kind !== "full" && !(this.#hidden && (kind === "rail" || kind === "band"));
     boardScene?.setVillainHandTags(docked ? this.#handTags(game, actor) : null);
+    // Peeked past a pick of players: the whole table, and the question's own banner is the way back.
+    // The log, opened from there, is still the phase's to show.
+    // A phase with the whole screen ("Show the table beside it" off) steps off for the pick itself too: the cards come
+    // from the table and go home to it. Not before the sheet may be on top: the phase has its steps to show first.
+    this.#drawnForPick = this.#picksPlayersOnTheTable();
+    // A look past the pick ends when the seat is given back: the banner it came back by went with the question.
+    if (!this.#drawnForPick) this.#pickAside = null;
+    const coversPick =
+      kind === "full" &&
+      (this.#pickFlying || (this.#drawnForPick && !this.#placement().recapOnTop && this.#spotlight === null));
+    const lookedPast = this.#pickAside !== null && this.#pickAside === game.pendingChoice?.choiceId;
+    if (!this.#logView && (lookedPast || coversPick)) {
+      boardScene?.setVillainDock(null);
+      this.#presentation = "hidden";
+      return;
+    }
     // A docked decision widens the rail only when it is decided on cards; a list of answers reads in the ordinary rail.
     const cardDecision =
       dockedDecisionId !== null &&
@@ -2823,12 +2860,15 @@ export class VillainPhaseOverlay extends Phaser.Scene {
               ? VILLAIN_STAMPED_DOCK
               : 0;
       // The table keeps still through a step: what the step has needed of the dock is not given back until the next.
+      // A pick of players is asked on the hero cards over the table (#659), so nothing under them moves: the dock stays
+      // as the phase had it while it is asked and while the cards fly home.
+      const still = loose && (this.#pickFlying || this.#picksPlayersOnTheTable());
       if (loose && kind === "band")
         this.#heldDock = heldDockHeight(
           viewport,
           this.#heldDock,
-          this.#stepAt(this.#revealed),
-          Math.max(openForInterrupt ? openHeight : 0, footNeeds),
+          still && this.#heldDock ? this.#heldDock.step : this.#stepAt(this.#revealed),
+          still ? 0 : Math.max(openForInterrupt ? openHeight : 0, footNeeds),
         );
       const held = this.#heldDock?.dock ?? 0;
       const dock = Math.max(held, this.#dockOpen ? detailsDockHeight(viewport) : 0);
@@ -2839,9 +2879,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         {
           tall: bandGrowsTall({
             // The short dock answers where it stands; it grows only for what has no room in it.
-            dockedDecision: loose
-              ? dockedRecap || unfitDefend || (dockedDecisionId !== null && !this.#asksInSteps(game))
-              : wide || dockedDecisionId !== null,
+            dockedDecision: still
+              ? false
+              : loose
+                ? dockedRecap || unfitDefend || (dockedDecisionId !== null && !this.#asksInSteps(game))
+                : wide || dockedDecisionId !== null,
             interruptOptions: loose ? 0 : (pausedInline?.length ?? 0),
             interruptWarning: !loose && costWarning !== null,
           }),
@@ -3201,6 +3243,14 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     }
     const tuck = (): void => (kind === "tab" ? this.#setPeeking(true) : this.#setHidden(true));
     const expand = (): void => this.#expandDecision(choiceId);
+    // A pick of players is made on the hero cards over the table (#659), which has its own View table and peek; a
+    // full-screen EXPAND would cover them with no way back, so neither control is drawn.
+    if (this.#picksPlayersOnTheTable()) {
+      this.#decisionDock = layout.sheet;
+      if (__MC_TEST_HOOKS__) this.#noteDockDebug(panel, layout.sheet, null, null);
+      this.#motion.enter(this, { scrim: [], panels: [] });
+      return;
+    }
     this.#padPeek = tuck;
     this.#padExpand = expand;
     this.#pushHinted(
@@ -3238,18 +3288,34 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       ]),
     );
     this.#decisionDock = layout.sheet;
-    if (__MC_TEST_HOOKS__) {
-      (window as unknown as { __mcVillainPhaseDebug?: unknown }).__mcVillainPhaseDebug = {
-        continueRect: () => null,
-        skipRect: () => null,
-        panelRect: () => panel,
-        presentation: () => this.#presentation,
-        expandRect: () => layout.expand,
-        tuckRect: () => layout.tuck,
-        decisionDockRect: () => layout.sheet,
-      };
-    }
+    if (__MC_TEST_HOOKS__) this.#noteDockDebug(panel, layout.sheet, layout.expand, layout.tuck);
     this.#motion.enter(this, { scrim: [], panels: [] });
+  }
+
+  #noteDockDebug(panel: Rect, sheet: Rect, expand: Rect | null, tuck: Rect | null): void {
+    (window as unknown as { __mcVillainPhaseDebug?: unknown }).__mcVillainPhaseDebug = {
+      continueRect: () => null,
+      skipRect: () => null,
+      panelRect: () => panel,
+      presentation: () => this.#presentation,
+      expandRect: () => expand,
+      tuckRect: () => tuck,
+      decisionDockRect: () => sheet,
+    };
+  }
+
+  /** Whether this device was asked a pick on the hero cards when the phase last drew. */
+  #drawnForPick = false;
+
+  /** A seat changed hands (the Board calls it): the phase steps off a pick that is now this device's, or comes back. */
+  seatsChanged(): void {
+    if (this.#motion.leaving || this.#picksPlayersOnTheTable() === this.#drawnForPick) return;
+    this.#draw();
+  }
+
+  /** True where the choice sheet asks the pending pick of players on the hero cards (`view/player-pick.ts`). */
+  #picksPlayersOnTheTable(): boolean {
+    return (this.#boardScene()?.pickOnHeroCards() ?? null) !== null;
   }
 
   /** Hands the choice sheet this draw's dock, or takes it back; an open sheet redraws when it moves. */

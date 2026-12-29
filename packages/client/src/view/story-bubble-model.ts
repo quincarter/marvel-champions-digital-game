@@ -494,3 +494,6 @@ export function placeStory(input: PlaceInput): { readonly rect: Rect; readonly c
   }
   return { rect: best, cost };
 }
+
+/** How far a comic box's shadow reaches past its own rect. */
+export const NARRATION_SHADOW = 5;
