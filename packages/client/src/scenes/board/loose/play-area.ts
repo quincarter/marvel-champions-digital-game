@@ -283,7 +283,10 @@ function drawHeading(ctx: BoardDrawContext, rect: Rect, kind: PlayGroup, panels:
     const named = rect.height >= 56;
     if (named) {
       const title = scene.add.text(cx, cy - 16, t(GROUP_NAMES[kind]), style(surface.paper.hex)).setOrigin(0.5);
+      const whole = title.text;
       fitTight(title, rect.width - 4, typeRole.label.size);
+      // "Supports" is a few pixels too wide at the smallest size: drawn narrower, since "Suppo..." names no group.
+      if (title.text !== whole) title.setText(whole).setScale(Math.min(1, (rect.width - 4) / title.width), 1);
     }
     // The ready count only with its word: a bare second number under the group's size reads as nothing.
     const said = scene.add.text(cx, cy, readyOfWords(ready, panels.length), style(signal.caution.hex)).setOrigin(0.5);
