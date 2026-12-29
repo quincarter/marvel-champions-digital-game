@@ -1,24 +1,26 @@
 /**
- * A card's picture filling a small box beside words: the art alone, never the text box. A scheme is printed sideways
- * with its picture to one side; an upright card is cut round its picture; a card back and a pack's own card have no
- * printed template to go by, so they are shown whole across.
+ * A card's picture filling a small square beside words, cut as the log cuts it (`view/art-window.ts`): the art alone,
+ * a card back whole across on its emblem. A pack's own card has no printed template to go by, so it covers the square.
  */
 import type Phaser from "phaser";
 import type { CardType } from "@mc/content";
+import type { PictureFocus } from "@mc/ui";
 import { CARD_BACKS, type ArtSource } from "../art/art-source.js";
 import { artKeyFor, drawArt, type cardArt } from "../art/card-art.js";
 import { isPackArtKey } from "../art/pack-art.js";
+import { artCutOf, BACK_CUT } from "../view/art-window.js";
 import type { Rect } from "../view/layout.js";
-import { MAIN_SCHEME_ART, SIDE_SCHEME_ART, isSidewaysScan, windowCrop } from "../view/loose-scheme-tiles.js";
-import { scanCrop } from "../view/side-panel-layout.js";
-
-/** How far down the box an upright card's face sits. */
-const FACE_AT = 0.4;
 
 const isCardBack = (source: ArtSource | null): boolean =>
   Object.values(CARD_BACKS).some((back) => back?.key === source?.key);
 
-/** Draws `source`'s picture into `rect`; false while there is none to draw. */
+/** The square a focus takes of a scan, in the scan's own pixels. */
+function squareOn(size: { readonly width: number; readonly height: number }, focus: PictureFocus) {
+  const side = Math.min(size.width, size.height) / (focus.zoom ?? 1);
+  return { x: (focus.x ?? 0.5) * (size.width - side), y: (focus.y ?? 0.5) * (size.height - side), side };
+}
+
+/** Draws `source`'s picture into the square `rect`; false while there is none to draw. */
 export function drawCardArtCrop(
   scene: Phaser.Scene,
   art: ReturnType<typeof cardArt>,
@@ -30,40 +32,18 @@ export function drawCardArtCrop(
   if (!given || !scene.textures.exists(given)) return false;
   const table = scene.textures.get(given).getSourceImage();
   if (!table.width || !table.height) return false;
-  const sideways = isSidewaysScan(table.width, table.height);
-  const scheme =
-    type === "main_scheme"
-      ? MAIN_SCHEME_ART
-      : type === "side_scheme" || type === "player_side_scheme"
-        ? SIDE_SCHEME_ART
-        : null;
-  if (isPackArtKey(given) || isCardBack(source) || (sideways && !scheme)) {
-    return drawArt(scene, given, rect, { fit: "cover" }) !== null;
-  }
-  const window = sideways ? scheme : null;
-  const cutOf = (size: { readonly width: number; readonly height: number }) => {
-    if (window) {
-      const { crop, scale } = windowCrop(size, window, rect);
-      return { ...crop, scale };
-    }
-    const cut = scanCrop(size, rect, rect.height * FACE_AT);
-    return {
-      x: cut.cropX,
-      y: cut.cropY,
-      width: rect.width / cut.scale,
-      height: rect.height / cut.scale,
-      scale: cut.scale,
-    };
-  };
+  const focus = isCardBack(source) ? BACK_CUT : !isPackArtKey(given) && type ? artCutOf(type) : null;
+  if (!focus) return drawArt(scene, given, rect, { fit: "cover" }) !== null;
   // The copy to draw is chosen by the size the whole card would be at this cut's scale.
-  const { scale } = cutOf(table);
+  const scale = rect.width / squareOn(table, focus).side;
   const whole = { ...rect, width: table.width * scale, height: table.height * scale };
   const key = artKeyFor(scene, given, whole, { fit: "cover" }) ?? given;
-  const cut = cutOf(scene.textures.get(key).getSourceImage());
+  const cut = squareOn(scene.textures.get(key).getSourceImage(), focus);
+  const zoom = rect.width / cut.side;
   scene.add
-    .image(rect.x - cut.x * cut.scale, rect.y - cut.y * cut.scale, key)
+    .image(rect.x - cut.x * zoom, rect.y - cut.y * zoom, key)
     .setOrigin(0, 0)
-    .setScale(cut.scale)
-    .setCrop(cut.x, cut.y, cut.width, cut.height);
+    .setScale(zoom)
+    .setCrop(cut.x, cut.y, cut.side, cut.side);
   return true;
 }
