@@ -4644,13 +4644,14 @@ export class BoardScene extends Phaser.Scene {
   }
 
   /**
-   * While the table asks for a target, what the hover popover stays off: every card that can be chosen, the words on the
-   * arrow and the question's box. Loose cards only.
+   * While the table asks for a target, or for who acts, what the hover popover stays off: every card that can be
+   * chosen, the words on the arrow and the question's box. Loose cards only.
    */
   #targetsToKeepInSight(): readonly Rect[] {
-    if (!this.#layout?.looseCards || !this.#tableTargets) return [];
-    const cards = this.#askedTargets().map((id) => this.#cardRect(id));
-    return [...cards, this.#tableTargets.label(), this.#frame.promptBox].filter((rect) => !!rect);
+    const whoActs = this.#controller.selection.kind === "choosingSource" && !this.#targetingPanelUp;
+    if (!this.#layout?.looseCards || !(this.#tableTargets || whoActs)) return [];
+    const cards = this.#askedTargets().map((id) => this.#shownRect(id));
+    return [...cards, this.#tableTargets?.label(), this.#frame.promptBox].filter((rect) => !!rect);
   }
 
   /** Pointing at or pressing a card while the table asks for a target: the box says what it would do, or why not. */

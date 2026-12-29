@@ -43,9 +43,12 @@ export function barHintOptions(ctx: BoardDrawContext): { readonly when: (set: st
   return { when: (set) => (fits || set === "pad") && (set !== "pad" || ctx.controller.pickIds() === null) };
 }
 
+/** A phone or tablet held upright, whose foot is drawn for a thumb. A tall desktop window keeps the desktop's. */
+export const uprightHandheld = ({ formFactor, scene }: BoardDrawContext): boolean =>
+  formFactor !== "desktop" && scene.scale.gameSize.height > scene.scale.gameSize.width;
+
 /** An upright phone or tablet of loose cards draws a mark over Flip and Undo. */
-export const marksButtons = ({ looseCards, scene }: BoardDrawContext): boolean =>
-  Boolean(looseCards) && scene.scale.gameSize.height > scene.scale.gameSize.width;
+export const marksButtons = (ctx: BoardDrawContext): boolean => Boolean(ctx.looseCards) && uprightHandheld(ctx);
 
 /** The name a why line has among the scene's objects, for the browser tests. */
 export const WHY_LINE = "whyLine";

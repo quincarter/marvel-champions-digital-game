@@ -155,7 +155,8 @@ export class MusicButtonScene extends Phaser.Scene {
     this.#dom = chromeDrawnByDom(slot?.key);
     // A question that comes or goes while the notice is up moves the notice.
     const asking = askingStripOf(this.#slotKey);
-    if (asking?.y !== this.#asking?.y || asking?.height !== this.#asking?.height) {
+    const sides = ["x", "y", "width", "height"] as const;
+    if (sides.some((side) => asking?.[side] !== this.#asking?.[side])) {
       this.#asking = asking;
       this.#shown?.redraw(this.#progress);
     }

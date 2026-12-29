@@ -352,7 +352,7 @@ export interface McButtonOptions {
   readonly wrap?: boolean;
   /** With `wrap`: a label still taller than the button once wrapped steps its size down until it fits (a half-width button). */
   readonly wrapFit?: boolean;
-  /** A mark over the label (a phone's Flip and Undo), left out where the button has no room for both. */
+  /** A mark over the label (a phone's Flip and Undo), left out where the button has no room for both. Not with a `note`. */
   readonly icon?: ButtonIcon | undefined;
 }
 
@@ -660,7 +660,7 @@ export class McButton {
     if (size === null) return;
     this.#label.y += (size + STACKED_ICON_GAP) / 2;
     const top = this.#label.y - this.#label.height / 2 - STACKED_ICON_GAP - size;
-    icon(this.#graphics, rect.x + rect.width / 2, top + size / 2, size, color, alpha);
+    icon(this.#graphics, this.#label.x - this.#labelShift, top + size / 2, size, color, alpha);
   }
 
   /** The label, over the first of its notes that fits. */

@@ -18,6 +18,11 @@ const engagedMinions = (page: Page): Promise<string[]> =>
 
 const FULL = "screen=board&unlock=all&fixture=play-area-full&enemies=1";
 
+const kind = (page: Page): Promise<string> =>
+  page.evaluate(() =>
+    (window as unknown as { __mcBoardDebug: { selectionKind(): string } }).__mcBoardDebug.selectionKind(),
+  );
+
 async function open(page: Page): Promise<void> {
   await openApp(page, FULL, { landing: "Board" });
   await teamUpGone(page);
@@ -36,14 +41,6 @@ test("ANSWER in the villain phase never shows the choice sheet over it for a fra
     if (up.includes("ChoiceOverlay") && !up.includes("VillainPhaseOverlay")) await answerChoiceSheet(page);
     return null;
   }, "the villain phase");
-  await click(page, "startRect");
-  await waitFor(async () => {
-    const asked = await gameFacts<string | null>(page, "(s) => s.game.pendingChoice?.prompt.kind ?? null");
-    if (asked === "chooseMinionToActivate" && (await rect(page, "answerRect"))) return true;
-    for (const name of ["answerRect", "nextRect", "flipRect", "resolveRect"])
-      if (await rect(page, name)) return void (await click(page, name));
-    return null;
-  }, "the minion order question");
   await page.evaluate(() => {
     const scope = window as unknown as { __mcGame: any; __sheetOver: number };
     scope.__sheetOver = 0;
@@ -54,6 +51,14 @@ test("ANSWER in the villain phase never shows the choice sheet over it for a fra
       if (sheet.isActive() && sheet.settings.visible && above) scope.__sheetOver += 1;
     });
   });
+  await click(page, "startRect");
+  await waitFor(async () => {
+    const asked = await gameFacts<string | null>(page, "(s) => s.game.pendingChoice?.prompt.kind ?? null");
+    if (asked === "chooseMinionToActivate" && (await rect(page, "answerRect"))) return true;
+    for (const name of ["answerRect", "nextRect", "flipRect", "resolveRect"])
+      if (await rect(page, name)) return void (await click(page, name));
+    return null;
+  }, "the minion order question");
   await click(page, "answerRect");
   await settle(page);
   expect(await page.evaluate(() => (window as unknown as { __sheetOver: number }).__sheetOver)).toBe(0);
@@ -68,16 +73,36 @@ test("the large card stays off every card being aimed at", async ({ page }) => {
   await clickFocus(page, "basic:changeForm");
   await settle(page);
   await clickFocus(page, "basic:attack");
-  const kind = () =>
-    page.evaluate(() =>
-      (window as unknown as { __mcBoardDebug: { selectionKind(): string } }).__mcBoardDebug.selectionKind(),
-    );
-  await waitFor(async () => ["choosingSource", "targeting"].includes(await kind()), "the attack");
-  if ((await kind()) === "choosingSource") await clickCard(page, hero);
-  await waitFor(async () => (await kind()) === "targeting", "the target pick");
+  await waitFor(async () => ["choosingSource", "targeting"].includes(await kind(page)), "the attack");
+  if ((await kind(page)) === "choosingSource") await clickCard(page, hero);
+  await waitFor(async () => (await kind(page)) === "targeting", "the target pick");
   const villain = await gameFacts<string>(page, "(s) => s.game.activeVillainId");
   // Every target the box offers is rung on the table: the villain and the engaged minions.
   const targets = await Promise.all([villain, ...(await engagedMinions(page))].map((id) => cardRect(page, id)));
+  await staysClear(page, targets);
+});
+
+test("nor does it cover the characters who could attack", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await keepLayout(page);
+  await openApp(page, "screen=board&unlock=all&fixture=attackers", { landing: "Board" });
+  await settle(page);
+  const { hero } = await cast(page);
+  await clickFocus(page, "basic:attack");
+  // First who attacks: the hero and his ready allies are what is chosen from.
+  await waitFor(async () => (await kind(page)) === "choosingSource", "who attacks");
+  const attackers = await gameFacts<string[]>(
+    page,
+    `(s) => s.game.players[0].playArea.filter((id) => {
+      const card = s.game.instances[id];
+      return s.game.cardPool[card.cardId]?.type === "ally" && !card.exhausted;
+    })`,
+  );
+  await staysClear(page, await Promise.all([hero, ...attackers].map((id) => cardRect(page, id))));
+});
+
+/** Pointing at each of `targets` in turn, its large card opens and covers none of them. */
+async function staysClear(page: Page, targets: readonly Rect[]): Promise<void> {
   for (const target of targets) {
     const at = centre(target);
     await page.mouse.move(at.x, at.y);
@@ -92,7 +117,7 @@ test("the large card stays off every card being aimed at", async ({ page }) => {
     await page.mouse.move(2, 500);
   }
   expect(targets.length).toBeGreaterThan(1);
-});
+}
 
 const overlap = (a: Rect, b: Rect): boolean =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
