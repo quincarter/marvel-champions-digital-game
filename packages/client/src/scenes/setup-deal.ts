@@ -137,6 +137,7 @@ import { bindGamepad, bindKeyboard } from "./board/input.js";
 import { addTapTarget } from "./board/tap-target.js";
 import { drawHandCard, drawHeldCard } from "./setup-table/held-card.js";
 import { mulliganBoxStep } from "../view/opening-hand-places.js";
+import { YELLOW_TINT } from "./yellow-box.js";
 import { pressOverMotion } from "./setup-table/press.js";
 import { SetupTable, type SetupTableHost } from "./setup-table/setup-table.js";
 import { drawBacks, drawChecklist, drawOtherSeatCard, drawRevealedCard, drawSetupLog } from "./setup-panels.js";
@@ -1263,12 +1264,7 @@ export class SetupDealScene extends Phaser.Scene {
 
   /** "Mulligan N" / "Keep all N" — compact controls, not two column-spanning slabs, plus the mulligan rule's own helper text beside them where there's room (D06). Phone (P13) swaps the order: "Keep all" left, "Mulligan" right, since that's what the phone tile itself draws. */
   #drawCommit(rect: Rect, decider: SetupSeatStatus, choice: PendingChoice, phoneOrder: boolean): void {
-    const canCommit = canConfirmChoice(choice, this.#selected.length);
-    const mulliganLabel =
-      this.#selected.length > 0
-        ? t("setupScreen.mulliganCount", { count: this.#selected.length })
-        : t("setupScreen.mulligan");
-    const keepLabel = t("setupScreen.keepAll", { count: decider.handSize });
+    const { keep, swap } = this.#mulliganAnswers(choice, decider);
 
     if (this.#refusal) {
       this.add
@@ -1296,12 +1292,12 @@ export class SetupDealScene extends Phaser.Scene {
     this.#buttons.push(
       new McButton(this, {
         kind: "primary",
-        label: mulliganLabel,
+        label: swap.label,
         type: typeRole.barTitle,
         rect: mulliganRect,
-        enabled: canCommit && this.#selected.length > 0,
-        reason: t("setupScreen.chooseOne"),
-        onClick: () => void this.#confirm(),
+        enabled: swap.enabled,
+        reason: swap.reason,
+        onClick: swap.press,
       }),
     );
     this.#focusRects.set("confirm", mulliganRect);
@@ -1311,13 +1307,10 @@ export class SetupDealScene extends Phaser.Scene {
     this.#buttons.push(
       new McButton(this, {
         kind: "quiet",
-        label: keepLabel,
+        label: keep.label,
         type: typeRole.barTitle,
         rect: keepRect,
-        onClick: () => {
-          this.#selected = [];
-          void this.#confirm();
-        },
+        onClick: keep.press,
       }),
     );
     this.#focusRects.set("decline", keepRect);
@@ -1341,6 +1334,26 @@ export class SetupDealScene extends Phaser.Scene {
     }
   }
 
+  /** The mulligan's two answers: what each says, whether it can be given, and giving it. */
+  #mulliganAnswers(choice: PendingChoice, decider: Pick<SetupSeatStatus, "handSize">) {
+    const picked = this.#selected.length;
+    return {
+      keep: {
+        label: t("setupScreen.keepAll", { count: decider.handSize }),
+        press: (): void => {
+          this.#selected = [];
+          void this.#confirm();
+        },
+      },
+      swap: {
+        label: picked > 0 ? t("setupScreen.mulliganCount", { count: picked }) : t("setupScreen.mulligan"),
+        enabled: canConfirmChoice(choice, picked) && picked > 0,
+        reason: t("setupScreen.chooseOne"),
+        press: (): void => void this.#confirm(),
+      },
+    };
+  }
+
   /**
    * The mulligan's answers in the yellow box of a table of loose cards: one of them red, "Keep all" until a card is
    * picked and Mulligan from then on, which until then cannot be pressed.
@@ -1348,9 +1361,8 @@ export class SetupDealScene extends Phaser.Scene {
   #drawBoxAnswers(keep: Rect, swap: Rect, decider: SetupSeatStatus): void {
     const choice = appSession().store.state.game?.pendingChoice;
     if (!choice) return;
-    const picked = this.#selected.length;
-    const red = { fill: accent.heroRed.hex, ink: surface.paperOnInk.hex };
-    const paper = { fill: surface.paperOnInk.hex, ink: surface.inkOnHue.hex };
+    const answers = this.#mulliganAnswers(choice, decider);
+    const picked = this.#selected.length > 0;
     const answer = (key: "confirm" | "decline", options: Omit<McButtonOptions, "kind" | "type">): void => {
       const button = new McButton(this, { kind: "secondary", type: typeRole.barTitle, ...options });
       this.#buttons.push(button);
@@ -1359,21 +1371,18 @@ export class SetupDealScene extends Phaser.Scene {
       this.#hints.button(button, ["activate"], "ink", { when: () => this.#focus === key });
     };
     answer("decline", {
-      label: t("setupScreen.keepAll", { count: decider.handSize }),
+      label: answers.keep.label,
       rect: keep,
-      tint: picked > 0 ? paper : red,
-      onClick: () => {
-        this.#selected = [];
-        void this.#confirm();
-      },
+      tint: picked ? YELLOW_TINT.paper : YELLOW_TINT.filled,
+      onClick: answers.keep.press,
     });
     answer("confirm", {
-      label: picked > 0 ? t("setupScreen.mulliganCount", { count: picked }) : t("setupScreen.mulligan"),
+      label: answers.swap.label,
       rect: swap,
-      tint: picked > 0 ? red : paper,
-      enabled: canConfirmChoice(choice, picked) && picked > 0,
-      reason: t("setupScreen.chooseOne"),
-      onClick: () => void this.#confirm(),
+      tint: picked ? YELLOW_TINT.filled : YELLOW_TINT.paper,
+      enabled: answers.swap.enabled,
+      reason: answers.swap.reason,
+      onClick: answers.swap.press,
     });
   }
 
@@ -1518,13 +1527,11 @@ export class SetupDealScene extends Phaser.Scene {
       this.#toggle(focus.slice("option:".length) as InstanceId);
       return;
     }
-    if (focus === "decline") {
-      this.#selected = [];
-      void this.#confirm();
-      return;
-    }
-    if (focus === "confirm" && canConfirmChoice(choice, this.#selected.length) && this.#selected.length > 0)
-      void this.#confirm();
+    const decider = this.#view?.seats.find((seat) => seat.playerId === this.#view?.decidingPlayerId);
+    if (!decider) return;
+    const { keep, swap } = this.#mulliganAnswers(choice, decider);
+    if (focus === "decline") keep.press();
+    if (focus === "confirm" && swap.enabled) swap.press();
   }
 
   /** Hold Y: the focused card enlarged beside it, following the focus while held; release closes it. */
