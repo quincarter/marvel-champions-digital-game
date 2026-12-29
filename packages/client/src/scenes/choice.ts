@@ -561,10 +561,11 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.sys.setVisible(true);
     }
     this.#wasCovered = covered;
-    // The table moved under the box (a turned window, a new size): the box follows.
+    // The table moved under the box (a turned window, a new size, a log opened over it): the box follows.
     if (this.#askedAt && !this.#motion.leaving) {
-      const anchor = this.#boardScene()?.askBoxAnchor() ?? null;
-      if (anchor && JSON.stringify(anchor) !== this.#askedAt.anchor) this.#rebuild();
+      const board = this.#boardScene();
+      const anchor = board?.askBoxAnchor() ?? null;
+      if (board?.logCoversTable() || (anchor && JSON.stringify(anchor) !== this.#askedAt.anchor)) this.#rebuild();
     }
     // Hidden under another screen the cards are not away from the table.
     this.#question.frame(covered, time);
@@ -1261,6 +1262,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#focusRing = null;
     this.#focusRects.clear();
     this.#sourceStrip = null;
+    const wasBox = this.#askedAt !== null;
     this.#askedAt = null;
     this.#heldSource = null;
     this.#pickTaps.clear();
@@ -1383,7 +1385,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       return;
     }
     // Asked on the table, the sheet has no log or other seat to step aside for: opened there, they are peeked at.
-    if (wasOnTable && (boardScene?.tableLogOpen() || state.peekSeat !== null)) {
+    // The box beside its card is not one: a log opened past it is the player's, and the sheet hides it where it covers.
+    if (wasOnTable && ((!wasBox && boardScene?.tableLogOpen()) || state.peekSeat !== null)) {
       this.#setPeek(key);
       this.#peekForLog = boardScene?.tableLogOpen() === true;
       this.#logOpenBeforePeek = false;
@@ -2914,7 +2917,8 @@ export class ChoiceOverlay extends Phaser.Scene {
   #askInBox(game: GameState, choice: PendingChoice, key: string): boolean {
     const board = this.#boardScene();
     const anchor: AskedAnchor | null = board?.askBoxAnchor() ?? null;
-    if (!board || !anchor || this.#localNow() || !answersInBox(game, choice)) return false;
+    // A log over the whole table leaves no table to ask over: the sheet asks, over the log.
+    if (!board || !anchor || board.logCoversTable() || this.#localNow() || !answersInBox(game, choice)) return false;
     board.dropTableAsk();
     const session = this.#sessionState();
     const grouped = groupIdenticalOptions(game, choice, gameDeps());
@@ -3037,6 +3041,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       if (drawn.region) this.#scrolledRows.set(choiceFocusKey(stop), 0);
     }
     if (drawn.region) for (const id of drawn.scrolledCards) this.#hoverScrolled.add(id);
+    // The title bar's log line is the log's key here too, as it is over the sheet (issue #1514).
+    this.#drawLogLineTap();
     this.#drawFocusRing();
     this.#motion.enter(this, { scrim: [], panels: this.children.list.slice(from) });
     this.cameras.main.setBackgroundColor(cssOf(accent.heroRed.hex, 0));
