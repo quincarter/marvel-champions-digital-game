@@ -24,8 +24,7 @@ import {
 } from "../../../view/loose-play-area.js";
 import { copyStackKey, frontCopy } from "../../../view/loose-play-stacks.js";
 import { playAreaHeaderLayout } from "../../../view/play-area-header.js";
-import { handSink, raisedHandTop } from "../../../view/loose-hand.js";
-import { ownCards, ownColumn } from "../../../view/own-cards.js";
+import { clearOfHand, ownCards, ownColumn } from "../../../view/own-cards.js";
 import { payingCards } from "../../../view/pay-on-table.js";
 import type { PaymentSourceView } from "../../../view/payment-model.js";
 import { playGroupFor } from "../../../view/play-sheet-cards.js";
@@ -113,12 +112,14 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
       which === "all" ? layoutIn(at, filled, true) : layoutIn(at, played, false),
     );
   const place: Rect = { x: rect.x + 4, y: rect.y + 2, width: rect.width - 8, height: rect.height - 4 };
-  // A card raised out of the hand stands over the foot of this place, and the column's lowest card is still to be read.
-  const { hand } = ctx.standardZones;
-  const sink = hand ? handSink(ctx.settledZones.hand.height, hand.height, ctx.cardScale) : 1;
-  const clear = hand ? raisedHandTop(hand, ctx.scene.scale.gameSize.height, sink) - 4 : Infinity;
-  const { cards: small, rest } = ownColumn({ ...place, height: Math.min(place.height, clear - place.y) }, own.length);
-  const inner = { ...rest, height: place.height };
+  const clear = clearOfHand(place, {
+    hand: ctx.standardZones.hand,
+    settledHeight: ctx.settledZones.hand.height,
+    screenHeight: ctx.scene.scale.gameSize.height,
+    cardScale: ctx.cardScale,
+    scrollsOn: ctx.scrollsOn,
+  });
+  const { cards: small, rest: inner } = ownColumn(place, own.length, clear);
   drawOwnCards(ctx, own, small, "card", model.perspectiveId);
   const { layout, row } = lay(inner);
   // The cards lie as groups that fan out once one of them is out, or once they cannot all lie whole.

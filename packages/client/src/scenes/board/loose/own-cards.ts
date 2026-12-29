@@ -16,7 +16,8 @@ import type { FormCardGroup, FormCardView, SeparateDeckPile } from "../../../vie
 import { settledActions } from "../../../view/pending-targets.js";
 import { deckTopPlaysOf } from "../../../view/inspect-model.js";
 import type { Rect } from "../../../view/layout.js";
-import { pressPlaces, unseenOutside, type OwnCard } from "../../../view/own-cards.js";
+import { deckWord } from "../../../view/ability-refusal.js";
+import { outsideWords, ownDeckTitle, pressPlaces, unseenOutside, type OwnCard } from "../../../view/own-cards.js";
 import { ownArt } from "../card-lift.js";
 import { pileKey, type BoardDrawContext } from "../context.js";
 import { focusKey, tileDim } from "../selection.js";
@@ -160,7 +161,7 @@ function drawDeck(ctx: BoardDrawContext, at: Spot, deck: SeparateDeckPile, seat:
   const top = deck.topInstanceId;
   drawPile(ctx, at, {
     count: deck.deckCount,
-    name: deck.name,
+    name: deckWord(deck.name),
     top,
     art: deck.topArt,
     playable: top !== null && deck.topFaceup && playsNow(ctx, top, seat),
@@ -176,7 +177,7 @@ function drawUsed(ctx: BoardDrawContext, at: Spot, deck: SeparateDeckPile, seat:
   drawPile(ctx, at, { count: deck.discardCount, name, top, art: deck.discardTopArt, playable: false });
   ctx.frame.pileRects.set(pileKey("separateDiscard", seat, deck.name), at);
   if (top === null) return;
-  const open = (): void => ctx.openPile(t("board.ownCards.usedPile", { deck: deck.name }), deck.discard);
+  const open = (): void => ctx.openPile(t("board.ownCards.usedPile", { deck: deckWord(deck.name) }), deck.discard);
   ctx.frame.cardActivate.set(top, open);
   press(ctx, at, top, open);
 }
@@ -198,8 +199,8 @@ function drawOut(ctx: BoardDrawContext, at: Spot, deck: SeparateDeckPile): void 
     align: "center",
   });
   for (const words of [
-    ...(count === 1 ? [first!.line] : []),
-    tPlural("board.ownCards.out", count, { deck: deck.name }),
+    ...(count === 1 ? [outsideWords(first!)] : []),
+    tPlural("board.ownCards.out", count, { deck: deckWord(deck.name) }),
     String(count),
   ]) {
     text.setText(words);
@@ -208,7 +209,7 @@ function drawOut(ctx: BoardDrawContext, at: Spot, deck: SeparateDeckPile): void 
     if (text.text === words) break;
   }
   text.setPosition(at.x + (at.width - text.width) / 2, at.y + (at.height - text.height) / 2);
-  const open = (): void => (ids.length === 1 ? ctx.inspect(ids[0]!) : ctx.openPile(deck.ownerLabel, ids));
+  const open = (): void => (ids.length === 1 ? ctx.inspect(ids[0]!) : ctx.openPile(ownDeckTitle(deck), ids));
   // A card that lies on the table keeps its focus stop there.
   const unseen = unseenOutside(deck);
   const id = unseen?.instanceId ?? ids[0]!;

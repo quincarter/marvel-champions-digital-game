@@ -241,6 +241,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
     myPiles: layout.zones.myPiles,
     standardZones: standardZonesOf(viewport, tableOptions(model, viewport), layout),
     settledZones: layout.zones,
+    scrollsOn: layout.maxScroll - layout.scrollY,
     cardScale: cardSizeFactor(settings.cardSize),
     tableScale: tableScaleOf(layout, cardSizeFactor(settings.cardSize)),
     formFactor: layout.formFactor,

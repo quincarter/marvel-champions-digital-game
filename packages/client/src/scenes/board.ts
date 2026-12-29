@@ -3487,6 +3487,7 @@ export class BoardScene extends Phaser.Scene {
       myPiles: layout.looseCards ? layout.zones.myPiles : null,
       standardZones: standardZonesOf(viewport, layoutOptions, layout),
       settledZones: settled.zones,
+      scrollsOn: layout.maxScroll - layout.scrollY,
       cardScale,
       tableScale: tableScaleOf(layout, cardScale),
       formFactor: layout.formFactor,

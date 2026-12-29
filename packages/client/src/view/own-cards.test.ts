@@ -110,11 +110,18 @@ describe("ownColumn", () => {
     const at = { ...area, height };
     const { cards, rest } = ownColumn(at, count);
     cards.forEach((card, index) => {
-      expect(card.height).toBeGreaterThanOrEqual(50);
+      expect(card.height).toBeGreaterThanOrEqual(54);
       expect(card.y + card.height).toBeLessThanOrEqual(at.y + at.height);
       expect(card.x + card.width).toBeLessThan(rest.x);
       for (const other of cards.slice(index + 1)) expect(rectsOverlap(card, other)).toBe(false);
     });
     expect(rest.x + rest.width).toBe(area.x + area.width);
+  });
+
+  it("keeps a card readable where a raised hand card leaves its place next to nothing", () => {
+    for (const clear of [29, 0, -40]) {
+      const { cards } = ownColumn({ ...area, height: 140 }, 3, clear);
+      expect(cards.map(({ y, height }) => ({ y, height }))).toEqual(Array(3).fill({ y: area.y, height: 54 }));
+    }
   });
 });

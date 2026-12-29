@@ -356,6 +356,8 @@ export interface BoardDrawContext {
   readonly standardZones: BoardLayout["zones"];
   /** The zones once a panel sliding in or out has arrived: an arrangement chosen from these keeps still meanwhile. */
   readonly settledZones: BoardLayout["zones"];
+  /** How much farther down the table scrolls from here; 0 at its end, and on one that does not. */
+  readonly scrollsOn: number;
   /** The Card size setting's factor this draw was laid out at (1 at Fit to screen); the scheme rows grow with it. */
   readonly cardScale: number;
   /** What the cards on the table go by (`BoardLayout.tableScale`); `cardScale` stays the hand's. */

@@ -4,6 +4,8 @@
  * a narrow column between the hero's card and the cards in play. A small screen's are tiles (`own-tiles.ts`). Pure.
  */
 import type { InstanceId } from "@mc/engine";
+import { t } from "../i18n/translate.js";
+import { deckWord } from "./ability-refusal.js";
 import type {
   BoardModel,
   FormCardGroup,
@@ -13,6 +15,7 @@ import type {
 } from "./board-model.js";
 import { characterCardSpot, type CardRoom } from "./character-card.js";
 import { CARD_ASPECT, type Rect, type TableSide } from "./layout.js";
+import { handSink, raisedHandTop } from "./loose-hand.js";
 
 export type OwnCard =
   /** `single`: the only one of its kind, which turns over; the others of a set are facedown while one is in force. */
@@ -49,6 +52,21 @@ export const foldedOwnCards = (model: Pick<BoardModel, "formCards" | "separateDe
 /** The card out of its deck that lies nowhere on the table itself (in the victory display), whose words are its place. */
 export const unseenOutside = ({ outside }: SeparateDeckPile): SeparateDeckOutsideCard | undefined =>
   outside.find(({ where }) => where !== "in play" && where !== "attached");
+
+const OUTSIDE_WORDS = {
+  revealed: "board.ownCards.revealed",
+  "in play": "board.ownCards.inPlay",
+  attached: "board.ownCards.attached",
+  "victory display": "board.ownCards.victoryDisplay",
+} as const;
+
+/** Where a card out of its deck is: "In play: Defeat the Hydra on Rhino". */
+export const outsideWords = ({ where, name, host }: SeparateDeckOutsideCard): string =>
+  t(OUTSIDE_WORDS[where], { name, host: host ?? "" });
+
+/** "Hercules's Labor deck". */
+export const ownDeckTitle = ({ ownerName, name }: Pick<SeparateDeckPile, "ownerName" | "name">): string =>
+  t("board.ownCards.deckOf", { owner: ownerName, deck: deckWord(name.replace(/ deck$/i, "")) });
 
 /** The cards they are focused by, in their order. */
 export const ownCardStops = (model: Pick<BoardModel, "formCards" | "separateDecks">): readonly InstanceId[] => [
@@ -161,12 +179,43 @@ export function heroAside(side: TableSide, { own, campaign }: Counts, room: Card
 
 /** Between the column and the cards in play. */
 const COLUMN_GAP = 12;
-/** The lowest a card in the column is still told at; a lower place takes a second column. */
-const LEAST_HEIGHT = 50;
+/** The lowest a card in the column is still told at, and a finger finds it; a lower place takes a second column. */
+const LEAST_HEIGHT = 54;
 
-/** `count` small whole cards down the left end of `area`, and what they leave of it. */
-export function ownColumn(area: Rect, count: number): { readonly cards: readonly Rect[]; readonly rest: Rect } {
-  const heightAt = (rows: number): number => Math.floor((area.height - GAP * (rows - 1)) / rows);
+interface HandUnder {
+  /** Its zone at the Standard card size, and its height at the one set once a sliding panel has arrived. */
+  readonly hand: Rect | null;
+  readonly settledHeight: number;
+  readonly screenHeight: number;
+  readonly cardScale: number;
+  /** How much farther the table scrolls down (`BoardDrawContext.scrollsOn`). */
+  readonly scrollsOn: number;
+}
+
+/**
+ * The height of `place` over a card raised out of the hand, with the table scrolled to its end: the same wherever the
+ * table is scrolled to, so nothing changes its size on the way.
+ */
+export function clearOfHand(
+  place: Rect,
+  { hand, settledHeight, screenHeight, cardScale, scrollsOn }: HandUnder,
+): number {
+  if (!hand) return place.height;
+  const sink = handSink(settledHeight, hand.height, cardScale);
+  return raisedHandTop(hand, screenHeight, sink) - 4 - (place.y - scrollsOn);
+}
+
+/**
+ * `count` small whole cards down the left end of `area`, over its `clear` height, and what they leave of it. Where that
+ * is too low for one that can be read and pressed, a raised hand card covers its foot instead.
+ */
+export function ownColumn(
+  area: Rect,
+  count: number,
+  clear = area.height,
+): { readonly cards: readonly Rect[]; readonly rest: Rect } {
+  const room = Math.min(area.height, Math.max(clear, LEAST_HEIGHT));
+  const heightAt = (rows: number): number => Math.floor((room - GAP * (rows - 1)) / rows);
   let rows = Math.max(1, count);
   while (rows > 1 && heightAt(rows) < LEAST_HEIGHT) rows -= 1;
   const height = Math.min(heightAt(rows), Math.round(WIDEST / CARD_ASPECT));
