@@ -34,13 +34,13 @@ export function drawLooseIdentity(ctx: BoardDrawContext, rect: Rect, model: Boar
   // What the player put on the identity lies in the play row; what is on it besides stays on the card.
   const inRow = new Set(model.myPlayArea.map((panel) => panel.instanceId));
   const panel: CharacterPanel = { ...me, attachments: me.attachments.filter((one) => !inRow.has(one.instanceId)) };
-  // A changed hand size is said under the card, so the card draws no strip for it.
+  // Said under the card, the card draws no strip for it.
   const { handSize: _handSize, ...bare } = panel;
   let hpTop: number | null = null;
   let badges: readonly Rect[] = [];
   let droppedTag: string | null = null;
   const from = ctx.scene.children.list.length;
-  drawCharacter(ctx, card, bare, {
+  drawCharacter(ctx, card, under ? bare : panel, {
     shape: "card",
     exhaustTilt: true,
     ...(ctx.cardLabels ? { spare: firstPlateOn(card, me.subtitle) } : {}),

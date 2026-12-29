@@ -100,7 +100,8 @@ function drawEdge(
   // The words run up the strip, on an ink band so they read over any art. With no picture nothing else names the card.
   const named = ctx.cardLabels || !hasPicture(ctx, attachment);
   const words = [
-    usable ? "▶" : null,
+    // With no label the mark may be all it says, and stays through a selection.
+    usable || (!named && ctx.marks?.usableAbilities.has(id)) ? "▶" : null,
     [owed ? t("attached.owed") : null, named ? attachmentChipText(attachment) : attachmentLiveText(attachment)]
       .filter(Boolean)
       .join(" · "),

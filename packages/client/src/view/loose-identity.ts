@@ -7,9 +7,12 @@ import { footStripLayout, oneRowWidth } from "./foot-strip-layout.js";
 import { CARD_ASPECT, type Rect } from "./layout.js";
 import { panelRings } from "./team-up-layout.js";
 
+/** The lowest card a strip under it may leave. */
+const CARD_LEAST = 120;
+
 /**
  * The identity's card in `room`, as large as fits, and under it a changed hand size's strip: `handSize` is its words, or
- * null while the printed size stands.
+ * null while the printed size stands. No strip where it would leave the card too small to read: the card says it itself.
  */
 export function identityCardIn(
   room: Rect,
@@ -24,6 +27,7 @@ export function identityCardIn(
   // The smaller card is narrower, which may wrap the words once more.
   const stripOn = (card: Rect): number => footStripLayout(handSize, card.width).height;
   const card = cardIn(room.height - stripOn(cardIn(room.height - stripOn(whole) - GAP)) - GAP);
+  if (card.height < Math.min(whole.height, CARD_LEAST)) return { card: whole, handSize: null };
   return {
     card,
     handSize: { x: card.x, y: card.y + card.height + GAP, width: card.width, height: stripOn(card) },

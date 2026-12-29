@@ -342,7 +342,9 @@ export function drawAttachedCard(
       : [isOwed(ctx, attachment) ? t("attached.owed") : null, attachmentLiveText(attachment)]
           .filter(Boolean)
           .join(" · ");
-  const words = [isUsable(ctx, attachment) ? "▶" : null, said].filter(Boolean).join(" ");
+  // With no label it is all the strip may say: it stays through a selection, as `needsWords` has it.
+  const marked = ctx.cardLabels ? isUsable(ctx, attachment) : ctx.marks?.usableAbilities.has(id);
+  const words = [marked ? "▶" : null, said].filter(Boolean).join(" ");
   const wordy = needsWords(ctx, attachment) && words !== "";
   const covered = wordy || attachment.tuckedCount > 0;
   const damage = attachmentChipDamageTag(attachment);
