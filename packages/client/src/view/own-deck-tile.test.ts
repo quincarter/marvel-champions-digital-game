@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { smallPlayLie, sortPlace } from "./card-group.js";
 import { deckTilePlaces } from "./own-deck-tile.js";
 
 const HEADING = 18;
@@ -20,10 +21,14 @@ describe("a second deck's tile among your cards", () => {
     expect(upgrade!.rect.x + upgrade!.rect.width).toBe(190);
   });
 
-  it("leaves the first group's heading line its whole width, for Sort", () => {
+  it("leaves room for Sort at the end of the first group's heading, which starts after the tile", () => {
     const laid = deckTilePlaces(places, ["ally"], [{ hasDiscard: false }], HEADING)!;
     expect(laid.places[0]!.rect.width).toBeLessThan(190);
-    expect(laid.first).toEqual(places[0].rect);
+    const sort = sortPlace(places, laid.places)!;
+    expect(sort.chip.x + sort.chip.width).toBe(190);
+    expect(sort.heading.x).toBe(laid.places[0]!.rect.x);
+    expect(sort.heading.x + sort.heading.width).toBeLessThan(sort.chip.x);
+    expect(sort.heading.width).toBeGreaterThan(50);
   });
 
   it("gives a deck with a discard two piles, and every deck its own tile", () => {
@@ -40,5 +45,40 @@ describe("a second deck's tile among your cards", () => {
     const laid = deckTilePlaces(low, ORDER, [{ hasDiscard: false }], HEADING)!;
     expect(laid.places[0]!.rect.x).toBeGreaterThan(0);
     expect(deckTilePlaces([low[1]], ORDER, [{ hasDiscard: false }], HEADING)).toBeNull();
+  });
+
+  it("takes at most half of a row that was one group's alone, whatever the column and the cards in play", () => {
+    const seen = { rows: 0, sorted: 0 };
+    for (const [width, height] of [
+      [420, 380],
+      [370, 300],
+      [366, 282],
+      [194, 315],
+    ] as const)
+      for (let ally = 0; ally <= 4; ally++)
+        for (let upgrade = 0; upgrade <= 7; upgrade++)
+          for (let support = 0; support <= 3; support++) {
+            const groups = Object.entries({ ally, upgrade, support })
+              .filter(([, count]) => count > 0)
+              .map(([group, count]) => ({ group, count }));
+            if (groups.length === 0) continue;
+            const column = { x: 0, y: 0, width, height };
+            const lie = smallPlayLie(column, column, groups, "ally", HEADING, false);
+            const laid = deckTilePlaces(lie.places, ["support", "upgrade", "ally"], [{ hasDiscard: false }], HEADING);
+            if (!laid) continue;
+            seen.rows += 1;
+            const at = laid.places.findIndex((place, index) => place.rect.x !== lie.places[index]!.rect.x);
+            const host = laid.places[at]!;
+            // The tile takes no more than half of a row that was the group's alone.
+            expect(lie.places[at]!.rect.width).toBe(width);
+            expect(host.rect.width).toBeGreaterThanOrEqual(width / 2 - 6);
+            const sort = sortPlace(lie.places, laid.places);
+            if (sort?.group === host.group) {
+              seen.sorted += 1;
+              expect(sort.heading.width).toBeGreaterThanOrEqual(width / 2 - 6 - 48);
+            }
+          }
+    expect(seen.rows).toBeGreaterThan(100);
+    expect(seen.sorted).toBeGreaterThan(0);
   });
 });
