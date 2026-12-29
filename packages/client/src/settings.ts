@@ -757,7 +757,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     playAreaHint: true,
     cardLabels: true,
     handOrder: "played",
-    inspectCard: "large",
+    inspectCard: "sideBySide",
     longPressCard: "inspect",
     hoverHeroCard: true,
     hoverVillainCard: true,

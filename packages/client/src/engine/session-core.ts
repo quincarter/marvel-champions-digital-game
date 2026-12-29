@@ -47,6 +47,7 @@ import {
   legalActions as queryLegalActions,
   preview as previewCommand,
   type OutcomePreview,
+  type PreviewAnswers,
   legalTargets as queryLegalTargets,
   type BasicPowerRef,
   sessionApply,
@@ -119,6 +120,8 @@ import type {
   VillainPhaseSeedCore,
   StateWithoutPool,
 } from "./host.js";
+import type { PlayPayment, PlayPaymentQuestion } from "@mc/engine";
+import { playPayment as readPlayPayment } from "@mc/engine";
 
 /** Shown when a save is from a newer build (a linked device that updated first). */
 export const NEWER_SAVE_MESSAGE = resumeRefusalMessage({ kind: "newer" });
@@ -1018,11 +1021,19 @@ export class EngineSessionCore {
    * What `command` would do on the table at `version`, or null once the game has moved on. Previewed on the sealed state,
    * the one the table holds, so what stays hidden there stays hidden in the answer.
    */
-  preview(command: Command, version: number): OutcomePreview | null {
+  preview(command: Command, version: number, answers?: PreviewAnswers): OutcomePreview | null {
     if (!this.#session || version !== this.#version) return null;
     const { state } = this.#session;
     if (this.#sealed?.source !== state) this.#sealed = { source: state, sealed: sealForTable(state) };
-    return previewCommand(this.#sealed.sealed, command, depsOf(this.#config));
+    return previewCommand(this.#sealed.sealed, command, depsOf(this.#config), answers);
+  }
+
+  /** What a play may be paid with on the table at `version`, read on the same sealed state as a preview. */
+  playPayment(question: PlayPaymentQuestion, version: number): PlayPayment | null {
+    if (!this.#session || version !== this.#version) return null;
+    const { state } = this.#session;
+    if (this.#sealed?.source !== state) this.#sealed = { source: state, sealed: sealForTable(state) };
+    return readPlayPayment(this.#sealed.sealed, depsOf(this.#config), question);
   }
 
   /**

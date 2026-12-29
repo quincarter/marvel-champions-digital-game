@@ -117,6 +117,8 @@ export interface BoardFrame {
   readonly statRects: Map<string, Rect>;
   /** The top of what is written over each character drawn as a whole side of the table: its name, numbers and notes. */
   readonly sideStackTops: Map<InstanceId, number>;
+  /** The block of words over each side's foot (notes, name, health, stats), which nothing floating is laid on. */
+  readonly sideWords: Rect[];
   /** The health bar of each character drawn as a whole side of the table. */
   readonly sideHealth: Map<InstanceId, Rect>;
   /** Where a side's corner tag ends: from here down to the stack's top is picture alone. */
@@ -258,6 +260,7 @@ export const emptyFrame = (): BoardFrame => ({
   goalTiled: new Set(),
   statRects: new Map(),
   sideStackTops: new Map(),
+  sideWords: [],
   sideHealth: new Map(),
   sideTagFeet: new Map(),
   tagRooms: new Map(),

@@ -26,6 +26,7 @@ import type {
   GameState,
   LegalActions,
   OutcomePreview,
+  PreviewAnswers,
   PlayerId,
 } from "@mc/engine";
 import { poolViewOfPacks } from "../content/pool.js";
@@ -49,6 +50,8 @@ import type { PaymentState } from "../view/payment-model.js";
 import { judgePayment, type JudgedPayment } from "../view/payment-verdict.js";
 import { sealForTable } from "../view/hidden-reverse.js";
 import { parseLiveHeader } from "./watch-header.js";
+import type { PlayPayment, PlayPaymentQuestion } from "@mc/engine";
+import { playPayment as readPlayPayment } from "@mc/engine";
 
 /** The most commands a room's game may hold here: the replay cap, a long four-hero game is a few thousand. */
 export const MAX_SEAT_COMMANDS = 20_000;
@@ -207,9 +210,15 @@ export class SeatCore {
    * `EngineHost.preview`, on the sealed state this seat's table holds (what the guest previewed against before, so nothing
    * hidden there is shown); null once the log is past `version`.
    */
-  preview(command: Command, version: number): OutcomePreview | null {
+  preview(command: Command, version: number, answers?: PreviewAnswers): OutcomePreview | null {
     if (version !== this.#commands.length) return null;
-    return previewCommand(sealForTable(this.#stateOf()), command, this.#need());
+    return previewCommand(sealForTable(this.#stateOf()), command, this.#need(), answers);
+  }
+
+  /** `EngineHost.playPayment`, on the same sealed state as a preview. */
+  playPayment(question: PlayPaymentQuestion, version: number): PlayPayment | null {
+    if (version !== this.#commands.length) return null;
+    return readPlayPayment(sealForTable(this.#stateOf()), this.#need(), question);
   }
 
   judgePayment(playerId: PlayerId, payment: PaymentState): JudgedPayment {
