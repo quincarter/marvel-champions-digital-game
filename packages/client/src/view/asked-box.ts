@@ -210,14 +210,17 @@ export function askedBoxOf(asked: BoxAsked): AskedBox {
     header.subtitle,
     instruction ? instructionHeaderName(instruction) : null,
     instruction?.text ?? null,
-    // The printed words usually open with the ability's own name.
-    asker?.abilityLine && !headText?.startsWith(asker.abilityLine) ? asker.abilityLine : null,
+    // The printed words open with the ability's own name, in the player's language.
+    headText ? null : (asker?.abilityLine ?? null),
     headText,
     ...(single ? single.notes : []),
     context?.headline ?? null,
     context?.whyNow ?? null,
     // One ability has no Confirm to speak of, and its effect already reads as "Use … to …".
-    ...(context?.effects ?? []).map((effect) => (lone ? effect : t("whyNow.ifYouConfirm", { effect }))),
+    // Nor does it quote the printed words a second time, as an effect with no words of its own does.
+    ...(context?.effects ?? [])
+      .filter((effect) => !(lone && single?.notes.some((note) => note && effect.includes(note))))
+      .map((effect) => (lone ? effect : t("whyNow.ifYouConfirm", { effect }))),
     context?.warning ?? null,
     context?.later ?? null,
     whose === t("decision.yours") ? null : whose,
