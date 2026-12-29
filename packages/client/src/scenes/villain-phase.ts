@@ -2801,8 +2801,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#drawnForPick = this.#picksPlayersOnTheTable();
     const coversPick =
       kind === "full" &&
-      (this.#pickFlying ||
-        (this.#drawnForPick && !this.#placement().recapOnTop && this.#spotlight === null));
+      (this.#pickFlying || (this.#drawnForPick && !this.#placement().recapOnTop && this.#spotlight === null));
     const lookedPast = this.#pickAside !== null && this.#pickAside === game.pendingChoice?.choiceId;
     if (!this.#logView && (lookedPast || coversPick)) {
       boardScene?.setVillainDock(null);
