@@ -6,7 +6,7 @@
  */
 
 import { CARD_ASPECT, type BoardLayout, type Rect } from "./layout.js";
-import { isPhoneSetup } from "./setup-table-places.js";
+import { isPhoneSetup, setupStepPanelRect } from "./setup-table-places.js";
 
 /** The widest a card is drawn, times the Card size setting's factor. */
 const WIDEST = 240;
@@ -18,18 +18,59 @@ const PHONE_READABLE = 110;
 const CLEAR_OF_PILES = 0.85;
 
 const BOX = { width: 660, height: 126, edge: 16, seats: 34, stacked: 34 } as const;
-/** Under this a box's heading takes a line of its own over the words. So it does for words longer than `WORDY_OVER`. */
+/** Under this a box's heading takes a line of its own over the words. */
 const STACKED_UNDER = 600;
-/** Characters of the box's words that no longer stand beside its heading in two lines. */
-const WORDY_OVER = 100;
-const PHONE_BOX = { portrait: 100, sideways: 60, seats: 34 } as const;
-/** A phone's heading over the cards: one line, or two with the hero's name. */
-const HEADING = { one: 24, named: 40 } as const;
+/** The least room worth standing the words in, beside the heading. */
+const WORDS_BESIDE = 150;
+/** The heading's row, and where the words start once they have a line of their own under it. */
+const HEAD = { row: 40, under: 38 } as const;
+/** The most the words may add to a box: a refusal's long reason. */
+const MOST_WORDS = 102;
+const PHONE_BOX = { portrait: 100, sideways: 60, seats: 38 } as const;
+/** A phone's heading over the cards: one line, two with the hero's name, three for a refusal's reason. */
+const HEADING = { one: 24, named: 40, refused: 46 } as const;
+/** The small buttons: what each is wide, the gap between them, and the press area under every one. */
+const LINK = { guide: 68, log: 96, gap: 6, press: 44 } as const;
+
+/** The box's words as the screen measures them, so its size follows the language and not a count of characters. */
+export interface BoxText {
+  /** The heading's width at its full size. */
+  readonly heading: number;
+  /** How tall the words wrap to in this width. */
+  readonly words: (width: number) => number;
+}
+
+const SHORT: BoxText = { heading: 120, words: () => 34 };
+
+/** A small button: what is drawn, and the finger-tall area that presses it. */
+export interface Press {
+  readonly at: Rect;
+  readonly hit: Rect;
+}
+
+export interface MulliganBoxParts {
+  /** The other seats' line; null alone at the table. */
+  readonly seats: Press | null;
+  /** The heading, in the box off a phone. */
+  readonly head: Rect | null;
+  /** The words, beside the heading or on a line of their own under it. */
+  readonly words: Rect | null;
+  readonly stacked: boolean;
+  /** Where a phone's box says the discards stay, where it has room. */
+  readonly note: Rect | null;
+  readonly guide: Press | null;
+  readonly log: Press;
+  readonly keep: Rect;
+  readonly swap: Rect;
+}
 
 export interface OpeningHandPlaces {
   readonly cards: readonly Rect[];
-  /** The yellow box. */
+  /** The yellow box, and what is in it. */
   readonly box: Rect;
+  readonly parts: MulliganBoxParts;
+  /** The ink panel that takes the box's place while the cards move; the hand keeps clear of both. */
+  readonly panel: Rect;
   /** A phone's heading, over the cards; null where the box holds it. */
   readonly heading: Rect | null;
 }
@@ -42,8 +83,12 @@ export interface OpeningHandInput {
   readonly others: number;
   /** The Card size setting's factor. */
   readonly cardScale?: number;
-  /** What the box says beside its heading, for a language that says it at more length. */
-  readonly words?: string;
+  /** Whether the box offers the Mission guide. */
+  readonly guide?: boolean;
+  /** The box's words as measured; left out, two short lines. */
+  readonly text?: BoxText;
+  /** The last answer was turned down: a phone's heading gives the reason room. */
+  readonly refused?: boolean;
 }
 
 interface Span {
@@ -68,25 +113,9 @@ function columnsOf(input: Pick<OpeningHandInput, "viewport" | "layout">): Span |
 }
 
 /** Where a box or panel of setup's may lie from side to side: never over a side that runs down the screen. */
-export function setupSpan(input: Pick<OpeningHandInput, "viewport" | "layout">): Span {
+function setupSpan(input: Pick<OpeningHandInput, "viewport" | "layout">): Span {
   const columns = isPhoneSetup(input.viewport) ? null : columnsOf(input);
   return columns ?? { left: input.viewport.x, right: right(input.viewport) };
-}
-
-export function mulliganBox(input: Pick<OpeningHandInput, "viewport" | "layout" | "others" | "words">): Rect {
-  const { viewport, others } = input;
-  const bottom = viewport.y + viewport.height;
-  if (isPhoneSetup(viewport)) {
-    const base = viewport.width > viewport.height ? PHONE_BOX.sideways : PHONE_BOX.portrait;
-    const height = base + (others > 0 ? PHONE_BOX.seats : 0);
-    return { x: viewport.x, y: bottom - height, width: viewport.width, height };
-  }
-  const span = setupSpan(input);
-  const width = Math.min(BOX.width, span.right - span.left - 8);
-  // At a table of several the hero's name stands beside the heading, where the words would have.
-  const stacked = width < STACKED_UNDER || others > 0 || (input.words?.length ?? 0) > WORDY_OVER;
-  const height = BOX.height + (others > 0 ? BOX.seats : 0) + (stacked ? BOX.stacked : 0);
-  return { x: Math.round((span.left + span.right - width) / 2), y: bottom - height - BOX.edge, width, height };
 }
 
 /** As many rows, up to `most`, as make the cards largest. */
@@ -120,19 +149,36 @@ function laid(count: number, fit: Fit, span: Span, top: number, gap: number): Re
 }
 
 export function openingHandPlaces(input: OpeningHandInput): OpeningHandPlaces {
-  const box = mulliganBox(input);
-  if (isPhoneSetup(input.viewport)) return phonePlaces(input, box);
+  const { box, parts } = mulliganBox(input);
+  const panel = stepPanel(input);
+  // The hand stays put from the deal to the answer, so it keeps clear of whichever of the two stands taller.
+  const under = Math.min(box.y, panel.y);
+  const held = { box, parts, panel };
+  if (isPhoneSetup(input.viewport)) return { ...held, ...phonePlaces(input, under) };
+  return { ...held, heading: null, cards: tableCards(input, under) };
+}
+
+/** The panel never lies over a side of the table that runs down the screen. */
+function stepPanel(input: OpeningHandInput): Rect {
+  const full = setupStepPanelRect(input.viewport, input.others);
+  if (isPhoneSetup(input.viewport)) return full;
+  const span = setupSpan(input);
+  const width = Math.min(full.width, span.right - span.left - 8);
+  return { ...full, x: Math.round((span.left + span.right - width) / 2), width };
+}
+
+function tableCards(input: OpeningHandInput, under: number): Rect[] {
   const { viewport, layout, count } = input;
   const { zones } = layout;
   const scale = Math.max(1, input.cardScale ?? 1);
   const cap = WIDEST * scale;
   const gap = 8;
   const full: Span = { left: viewport.x + 16, right: right(viewport) - 16 };
-  const bottom = box.y - 12;
+  const bottom = under - 12;
   const underBar = foot(zones.chrome) + 8;
-  const centred = (fit: Fit, span: Span, top: number): OpeningHandPlaces => {
+  const centred = (fit: Fit, span: Span, top: number): Rect[] => {
     const at = top + Math.max(0, (bottom - top - tall(fit, gap)) / 2);
-    return { cards: laid(count, fit, span, at, gap), box, heading: null };
+    return laid(count, fit, span, at, gap);
   };
   const columns = columnsOf(input);
   const underSchemes = Math.max(underBar, foot(zones.threat) + 8);
@@ -177,20 +223,22 @@ export function openingHandPlaces(input: OpeningHandInput): OpeningHandPlaces {
   const height = tall(fit, gap);
   const on = keeps && me ? Math.min(me.y + (me.height - height) / 2, bottom - height) : bottom - height;
   const at = Math.max(underBar, on);
-  return { cards: laid(count, fit, span, at, gap), box, heading: null };
+  return laid(count, fit, span, at, gap);
 }
 
-function phonePlaces(input: OpeningHandInput, box: Rect): OpeningHandPlaces {
+function phonePlaces(input: OpeningHandInput, under: number): Pick<OpeningHandPlaces, "cards" | "heading"> {
   const { viewport, layout, count, others } = input;
   const { zones } = layout;
   const sideways = viewport.width > viewport.height;
   const gap = 6;
   const span: Span = { left: viewport.x + 8, right: right(viewport) - 8 };
-  const head = others > 0 && !sideways ? HEADING.named : HEADING.one;
-  const bottom = box.y - 6;
+  const usual = others > 0 && !sideways ? HEADING.named : HEADING.one;
+  const head = input.refused ? HEADING.refused : usual;
+  const bottom = under - 6;
   const underBar = Math.max(foot(zones.chrome), viewport.y + 36) + 2;
   const cap = WIDEST * Math.max(1, input.cardScale ?? 1);
-  const rows = sideways ? 1 : 3;
+  // Sideways a second row is taken where it makes the cards larger: a hand of ten or more.
+  const rows = sideways ? 2 : 3;
   // Under the villain and the schemes, then under the schemes alone, then under the villain alone, then as high as the
   // top bar. (A table with sides has its two faces in the villain's place.)
   const villain = foot(layout.sides?.hero.rect ?? zones.villain);
@@ -210,84 +258,101 @@ function phonePlaces(input: OpeningHandInput, box: Rect): OpeningHandPlaces {
   const headingTop = sideways ? Math.max(underBar, bottom - tall(fit, gap) - head) : top;
   return {
     cards: laid(count, fit, span, headingTop + head, gap),
-    box,
     heading: { x: span.left, y: headingTop, width: span.right - span.left, height: head },
   };
 }
 
-export interface MulliganBoxParts {
-  /** The other seats' line; null alone at the table. */
-  readonly seats: Rect | null;
-  /** The heading and words, in the box off a phone. */
-  readonly head: Rect | null;
-  /** The words have a line under the heading rather than beside it. */
-  readonly stacked: boolean;
-  /** Where a phone's box says the discards stay, where it has room. */
-  readonly note: Rect | null;
-  readonly guide: Rect | null;
-  readonly log: Rect;
-  readonly keep: Rect;
-  readonly swap: Rect;
-}
-
-/** Where everything in the yellow box sits. */
-export function mulliganBoxParts(box: Rect, viewport: Rect, others: number, guide: boolean): MulliganBoxParts {
+/** The yellow box, sized to what it says, and where everything in it sits. */
+function mulliganBox(input: OpeningHandInput): { readonly box: Rect; readonly parts: MulliganBoxParts } {
+  const { viewport, others } = input;
   const phone = isPhoneSetup(viewport);
-  const pad = phone ? 8 : 16;
-  const left = box.x + pad;
-  const inner = box.width - pad * 2;
+  const sideways = viewport.width > viewport.height;
+  const bottom = viewport.y + viewport.height;
   const seated = others > 0;
+  const pad = phone ? 8 : 16;
   const gap = phone ? 8 : 10;
-  const halves = (y: number, width: number, height: number) => {
-    const half = Math.floor((width - gap) / 2);
-    return { keep: { x: left, y, width: half, height }, swap: { x: left + half + gap, y, width: half, height } };
-  };
-  // Guide and Setup log, from the right edge of what is theirs.
-  const links = (end: number, y: number, height: number) => {
-    const log = { x: end - 96, y, width: 96, height };
-    return { log, guide: guide ? { x: log.x - 6 - 68, y, width: 68, height } : null };
-  };
-  if (phone) {
-    const seats = seated ? { x: left, y: box.y + 4, width: inner, height: 30 } : null;
-    const top = box.y + 8 + (seated ? PHONE_BOX.seats : 0);
-    if (viewport.width > viewport.height) {
-      const end = left + inner;
-      const linked = links(end, top, 44);
-      const start = (linked.guide ?? linked.log).x;
-      const width = Math.min(Math.round(inner * 0.62), start - left - gap);
-      const noteX = left + width + gap;
-      const room = start - noteX - gap;
-      return {
-        seats,
-        head: null,
-        stacked: false,
-        note: room >= 110 ? { x: noteX, y: top, width: room, height: 44 } : null,
-        ...linked,
-        ...halves(top, width, 44),
-      };
-    }
-    const linked = links(left + inner, top, 30);
+  const span = setupSpan(input);
+  const width = phone ? viewport.width : Math.min(BOX.width, span.right - span.left - 8);
+  const x = phone ? viewport.x : Math.round((span.left + span.right - width) / 2);
+  const left = x + pad;
+  const inner = width - pad * 2;
+  const linked = input.guide ? LINK.log + LINK.gap + LINK.guide : LINK.log;
+
+  // Off a phone the words stand beside the heading where they fit there in its row, else under it.
+  const text = input.text ?? SHORT;
+  const heading = Math.min(Math.ceil(text.heading), Math.round(inner * 0.42));
+  const room = inner - heading - 12 - linked - 12;
+  // At a table of several the hero's name stands beside the heading, where the words would have.
+  const stacked = !phone && (seated || width < STACKED_UNDER || room < WORDS_BESIDE || text.words(room) > HEAD.row);
+  const words = stacked ? Math.min(MOST_WORDS, Math.ceil(text.words(inner))) : 0;
+  const extra = stacked ? Math.max(BOX.stacked, words + HEAD.under - HEAD.row) : 0;
+
+  const height = phone
+    ? (sideways ? PHONE_BOX.sideways : PHONE_BOX.portrait) + (seated ? PHONE_BOX.seats : 0)
+    : BOX.height + (seated ? BOX.seats : 0) + extra;
+  const box: Rect = { x, y: bottom - height - (phone ? 0 : BOX.edge), width, height };
+
+  // A small button presses over the empty room above and below it.
+  const press = (at: Rect, above = Math.floor((LINK.press - at.height) / 2)): Press => ({
+    at,
+    hit: { ...at, y: at.y - Math.max(0, above), height: Math.max(LINK.press, at.height) },
+  });
+  // Guide and Setup log, from the right edge of what is theirs; `above` keeps their press under the seats'.
+  const links = (end: number, y: number, tall: number, above: number) => {
+    const log = { x: end - LINK.log, y, width: LINK.log, height: tall };
     return {
-      seats,
-      head: null,
-      stacked: false,
-      note: { x: left, y: top, width: (linked.guide ?? linked.log).x - left - 8, height: 30 },
-      ...linked,
-      ...halves(box.y + box.height - 54, inner, 46),
+      log: press(log, above),
+      guide: input.guide
+        ? press({ x: log.x - LINK.gap - LINK.guide, y, width: LINK.guide, height: tall }, above)
+        : null,
     };
+  };
+  const halves = (y: number, across: number, tall: number) => {
+    const half = Math.floor((across - gap) / 2);
+    return {
+      keep: { x: left, y, width: half, height: tall },
+      swap: { x: left + half + gap, y, width: half, height: tall },
+    };
+  };
+  const seats = (y: number, tall: number, above: number): Press | null =>
+    seated ? press({ x: left, y, width: inner, height: tall }, above) : null;
+
+  if (phone) {
+    const top = box.y + 8 + (seated ? PHONE_BOX.seats : 0);
+    const bare = { head: null, words: null, stacked: false, seats: seats(box.y + 4, 30, 8) };
+    if (sideways) {
+      const small = links(left + inner, top, 44, 0);
+      const start = (small.guide ?? small.log).at.x;
+      const across = Math.min(Math.round(inner * 0.62), start - left - gap);
+      const noteX = left + across + gap;
+      const spare = start - noteX - gap;
+      const note = spare >= 110 ? { x: noteX, y: top, width: spare, height: 44 } : null;
+      return { box, parts: { ...bare, note, ...small, ...halves(top, across, 44) } };
+    }
+    const small = links(left + inner, top, 30, 6);
+    const note = { x: left, y: top, width: (small.guide ?? small.log).at.x - left - 8, height: 30 };
+    return { box, parts: { ...bare, note, ...small, ...halves(box.y + box.height - 54, inner, 46) } };
   }
-  const stacked = box.height >= BOX.height + BOX.stacked + (seated ? BOX.seats : 0);
-  const seats = seated ? { x: left, y: box.y + 10, width: inner, height: 26 } : null;
+
   const top = box.y + 10 + (seated ? BOX.seats : 0);
-  const linked = links(left + inner, top + 5, 30);
-  const start = (linked.guide ?? linked.log).x;
+  const small = links(left + inner, top + 5, 30, 4);
+  const start = (small.guide ?? small.log).at.x;
+  const head: Rect = stacked
+    ? { x: left, y: top, width: start - left - 10, height: HEAD.under }
+    : { x: left, y: top, width: heading, height: HEAD.row };
   return {
-    seats,
-    head: { x: left, y: top, width: stacked ? inner : start - left - 12, height: stacked ? 74 : 40 },
-    stacked,
-    note: null,
-    ...linked,
-    ...halves(box.y + box.height - 60, inner, 48),
+    box,
+    parts: {
+      seats: seats(box.y + 10, 26, 9),
+      head,
+      words: stacked
+        ? { x: left, y: top + HEAD.under, width: inner, height: Math.max(BOX.stacked, words) }
+        : { x: left + heading + 12, y: top, width: room, height: HEAD.row },
+      stacked,
+      note: null,
+      ...small,
+      ...halves(box.y + box.height - 60, inner, 48),
+    },
   };
 }
 

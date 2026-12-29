@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { setupPanelParts, setupPanelRect } from "./setup-table-places.js";
+import { setupPanelParts, setupPanelRect, setupStepPanelParts, setupStepPanelRect } from "./setup-table-places.js";
 import type { Rect } from "./layout.js";
 
 const overlaps = (a: Rect, b: Rect): boolean =>
@@ -17,12 +17,13 @@ describe("setup's panel on a phone", () => {
   ])("at %ix%i it is a short strip along the bottom until the mulligan asks", (width, height, tallest) => {
     const viewport = { x: 0, y: 0, width, height };
     for (const others of [0, 3]) {
-      for (const asking of [false, true]) {
-        const panel = setupPanelRect(viewport, others, asking);
+      // Only the step panel is drawn at a table of several.
+      for (const asking of others ? [false] : [false, true]) {
+        const panel = asking ? setupPanelRect(viewport) : setupStepPanelRect(viewport, others);
         expect(panel).toMatchObject({ x: 0, width });
         expect(panel.y + panel.height).toBe(height);
         if (!asking && others === 0) expect(panel.height).toBeLessThanOrEqual(tallest);
-        const parts = setupPanelParts(panel, viewport, others, 2, asking);
+        const parts = asking ? setupPanelParts(panel, viewport, 2) : setupStepPanelParts(panel, viewport, others, 2);
         const drawn = [parts.title, parts.words, ...parts.links, ...(parts.seats ? [parts.seats] : [])];
         const all = asking ? [...drawn, parts.commit] : drawn;
         for (const rect of all) expect(inside(rect, panel)).toBe(true);
@@ -38,8 +39,9 @@ test.each([
   [1280, 560, { x: 310, y: 394, width: 660, height: 150 }],
 ])("at %ix%i, a tablet or a desktop window, the panel is the same box as ever", (width, height, box) => {
   const viewport = { x: 0, y: 0, width, height };
-  for (const asking of [false, true]) expect(setupPanelRect(viewport, 0, asking)).toEqual(box);
-  const parts = setupPanelParts(box, viewport, 0, 2, true);
+  expect(setupPanelRect(viewport)).toEqual(box);
+  expect(setupStepPanelRect(viewport, 0)).toEqual(box);
+  const parts = setupPanelParts(box, viewport, 2);
   expect(parts.title).toMatchObject({ x: box.x + 16, y: box.y + 24, width: 660 - 32 - 2 * (148 + 6) });
   expect(parts.links).toEqual([
     { x: box.x + 660 - 12 - 302, y: box.y + 24, width: 148, height: 32 },

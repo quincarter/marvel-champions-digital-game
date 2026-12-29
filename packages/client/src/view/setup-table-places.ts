@@ -21,8 +21,13 @@ const PHONE_PIPS = 16;
 export const isPhoneSetup = (viewport: Rect): boolean =>
   formFactorFor(viewport.width, viewport.height).startsWith("phone");
 
-/** `asking`: the panel holds the mulligan's words and buttons, not only the step being done. */
-export function setupPanelRect(viewport: Rect, others: number, asking = true): Rect {
+/** The panel that asks: words and buttons of its own, for a pick from the hand. */
+export const setupPanelRect = (viewport: Rect): Rect => panelRect(viewport, 0, true);
+
+/** The panel that only says the step being done, with the other seats' line at a table of several. */
+export const setupStepPanelRect = (viewport: Rect, others: number): Rect => panelRect(viewport, others, false);
+
+function panelRect(viewport: Rect, others: number, asking: boolean): Rect {
   const seats = others > 0 ? SEAT_LINE : 0;
   if (isPhoneSetup(viewport)) {
     const across = viewport.width > viewport.height;
@@ -50,14 +55,15 @@ export interface SetupPanelParts {
   readonly commit: Rect;
 }
 
-/** Where everything on the panel sits. */
-export function setupPanelParts(
-  panel: Rect,
-  viewport: Rect,
-  others: number,
-  links: number,
-  asking: boolean,
-): SetupPanelParts {
+/** Where everything on the asking panel sits. */
+export const setupPanelParts = (panel: Rect, viewport: Rect, links: number): SetupPanelParts =>
+  panelParts(panel, viewport, 0, links, true);
+
+/** Where everything on the step panel sits. */
+export const setupStepPanelParts = (panel: Rect, viewport: Rect, others: number, links: number): SetupPanelParts =>
+  panelParts(panel, viewport, others, links, false);
+
+function panelParts(panel: Rect, viewport: Rect, others: number, links: number, asking: boolean): SetupPanelParts {
   const phone = isPhoneSetup(viewport);
   const pad = phone ? PHONE_EDGE : 16;
   const left = panel.x + pad;
@@ -71,7 +77,8 @@ export function setupPanelParts(
       pips: { x: left, y: panel.y + 10, width: inner, height: 6 },
       seats: seats > 0 ? { x: left, y: panel.y + 22, width: inner, height: 24 } : null,
       title: { x: left, y: top + 24, width: titleWidth, height: 32 },
-      words: { x: left, y: top + 58, width: asking ? inner : titleWidth, height: asking ? 36 : 54 },
+      // Under the buttons, so they have the panel's whole width: a narrow panel has little beside them.
+      words: { x: left, y: top + 58, width: inner, height: asking ? 36 : 54 },
       wordLines: asking ? 2 : 3,
       links: Array.from({ length: links }, (_, i) => ({
         x: panel.x + panel.width - 12 - (links - i) * (width + 6) + 6,

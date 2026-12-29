@@ -43,4 +43,21 @@ describe("the opening hand between the two sides", () => {
     expect(new Set(cards.map((card) => card.y)).size).toBe(2);
     expect(cards[0]!.width).toBeGreaterThan(160);
   });
+
+  it.each([
+    [1440, 900],
+    [1280, 720],
+    [768, 1024],
+    [667, 375],
+    [860, 360],
+  ])("at %ix%i stands clear of the box and of the panel that takes its place", (width, height) => {
+    const viewport = { x: 0, y: 0, width, height };
+    for (const playerCount of [1, 3])
+      for (const count of [5, 6, 8]) {
+        const layout = boardLayout(viewport, { playerCount });
+        const { cards, box, panel } = openingHandPlaces({ viewport, layout, count, others: playerCount - 1 });
+        for (const card of cards)
+          for (const rect of [box, panel]) expect(overlaps(card, rect), `${playerCount}, ${count}`).toBe(false);
+      }
+  });
 });

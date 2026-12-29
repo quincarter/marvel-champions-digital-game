@@ -6,12 +6,13 @@
 
 import type Phaser from "phaser";
 import { t } from "../../i18n/translate.js";
-import { accent, signal, surface, typeRole, type TypeSpec } from "../../tokens.js";
+import { accent, surface, typeRole, type TypeSpec } from "../../tokens.js";
 import { addPressShield } from "../../ui/press-shield.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitText, fitWrapped, McButton } from "../../ui/widgets.js";
 import type { Rect } from "../../view/layout.js";
-import type { MulliganBoxParts } from "../../view/opening-hand-places.js";
+import type { BoxText, MulliganBoxParts, Press } from "../../view/opening-hand-places.js";
+import { paintYellowBox, YELLOW_TINT } from "../yellow-box.js";
 
 /** A button of the box that only one of several things asks for: the guide, the setup log, another seat. */
 export interface BoxLink {
@@ -41,19 +42,37 @@ const small: TypeSpec = { ...typeRole.label, size: 10, letterSpacing: 0.6 };
 const onYellow = surface.inkOnHue.hex;
 
 /** What the box says off a phone: what to do, and where the cards let go of are. */
-export const boxWords = (): string => `${t("setupScreen.box.pick")}\n${t("setupScreen.box.discards")}`;
+const boxWords = (): string => `${t("setupScreen.box.pick")}\n${t("setupScreen.box.discards")}`;
 
-/** A small button on the box's yellow, its press area a finger tall over the empty room beside it. */
-function link(input: MulliganBoxInput, at: Rect, { key, label, press }: BoxLink): void {
-  const grow = input.phone ? Math.max(0, 40 - at.height) : 0;
+const HEADING_SIZE = 27;
+const wordsStyle = () => textStyle({ ...typeRole.body, size: 13, weight: 700 }, onYellow);
+
+/** The heading and words as they will be drawn, for the box to size itself by. */
+export function measureBoxText(scene: Phaser.Scene, refused: string | null): BoxText {
+  const title = scene.add.text(0, 0, t("setupScreen.mulligan"), textStyle(heading(HEADING_SIZE), onYellow));
+  const wide = title.width;
+  title.destroy();
+  return {
+    heading: wide,
+    words: (width) => {
+      const said = scene.add.text(0, 0, refused ?? boxWords(), wordsStyle()).setWordWrapWidth(width, true);
+      const tall = said.height;
+      said.destroy();
+      return tall;
+    },
+  };
+}
+
+/** A small button on the box's yellow. */
+function link(input: MulliganBoxInput, { at, hit }: Press, { key, label, press }: BoxLink): void {
   input.button(
     new McButton(input.scene, {
       kind: "secondary",
       label,
       type: small,
       rect: at,
-      hit: { ...at, y: at.y - grow, height: at.height + grow },
-      tint: { fill: signal.caution.hex, ink: onYellow },
+      hit,
+      tint: YELLOW_TINT.outlined,
       onClick: press,
     }),
   );
@@ -65,44 +84,47 @@ export function drawMulliganBox(input: MulliganBoxInput): void {
   addPressShield(scene, box);
   const g = scene.add.graphics();
   if (!phone) g.fillStyle(surface.void.hex, 0.45).fillRect(box.x + 4, box.y + 8, box.width, box.height);
-  g.fillStyle(signal.caution.hex, 1).fillRect(box.x, box.y, box.width, box.height);
+  paintYellowBox(g, box, phone ? 0 : 3);
   if (phone) g.fillStyle(onYellow, 1).fillRect(box.x, box.y - 3, box.width, 3);
-  else g.lineStyle(3, onYellow, 1).strokeRect(box.x + 1.5, box.y + 1.5, box.width - 3, box.height - 3);
 
   if (parts.seats && input.seats.length > 0) {
-    const each = (parts.seats.width - (input.seats.length - 1) * 6) / input.seats.length;
-    input.seats.forEach((seat, i) =>
-      link(input, { ...parts.seats!, x: parts.seats!.x + i * (each + 6), width: each }, seat),
-    );
+    const { at, hit } = parts.seats;
+    const each = (at.width - (input.seats.length - 1) * 6) / input.seats.length;
+    input.seats.forEach((seat, i) => {
+      const across = { x: at.x + i * (each + 6), width: each };
+      link(input, { at: { ...at, ...across }, hit: { ...hit, ...across } }, seat);
+    });
   }
   if (input.guide && parts.guide) link(input, parts.guide, input.guide);
   link(input, parts.log, input.log);
 
   const head = parts.head;
   if (head) {
-    const title = scene.add.text(head.x, head.y + 6, t("setupScreen.mulligan"), textStyle(heading(27), onYellow));
-    // Beside the title or under it, the words have what is left; over them, the title stops short of the buttons.
-    const linksFrom = (parts.guide ?? parts.log).x;
-    fitText(title, parts.stacked ? linksFrom - head.x - 10 : head.width * 0.42, 27);
-    let nameRight = title.x + title.displayWidth;
+    const title = scene.add.text(
+      head.x,
+      head.y + 6,
+      t("setupScreen.mulligan"),
+      textStyle(heading(HEADING_SIZE), onYellow),
+    );
+    fitText(title, head.width, HEADING_SIZE);
     if (input.name) {
-      const name = scene.add.text(nameRight + 10, head.y + 14, input.name, textStyle(typeRole.rowTitle, onYellow));
-      fitText(name, Math.max(40, (parts.stacked ? linksFrom : head.x + head.width * 0.62) - name.x - 6), 12);
-      nameRight = name.x + name.displayWidth;
+      const x = title.x + title.displayWidth + 10;
+      const name = scene.add.text(x, head.y + 14, input.name, textStyle(typeRole.rowTitle, onYellow));
+      fitText(name, Math.max(40, head.x + head.width - x), 12);
     }
-    const wordsX = parts.stacked ? head.x : nameRight + 12;
-    const width = head.x + head.width - wordsX;
-    const words = input.refused ?? boxWords();
-    const said = scene.add.text(wordsX, 0, words, textStyle({ ...typeRole.body, size: 13, weight: 700 }, onYellow));
-    fitWrapped(said, width, parts.stacked ? 3 : 2, 13);
-    said.setY(parts.stacked ? head.y + 38 : head.y + (head.height - said.height) / 2);
+  }
+  const words = parts.words;
+  if (words) {
+    const said = scene.add.text(words.x, words.y, input.refused ?? boxWords(), wordsStyle());
+    fitWrapped(said, words.width, Math.ceil(words.height / 16), 13);
+    if (!parts.stacked) said.setY(words.y + (words.height - said.height) / 2);
   }
 
   if (parts.note) {
     const note = scene.add.text(
       parts.note.x,
       0,
-      input.refused ?? t("setupScreen.box.discards"),
+      t("setupScreen.box.discards"),
       textStyle({ ...typeRole.body, weight: 700 }, onYellow),
     );
     fitWrapped(note, parts.note.width, 2, 11);
@@ -110,14 +132,23 @@ export function drawMulliganBox(input: MulliganBoxInput): void {
   }
 }
 
-/** A phone's heading over the cards, on a band dark enough to read it over whatever lies there. */
-export function drawHandHeading(scene: Phaser.Scene, rect: Rect, name: string | null): void {
+/**
+ * A phone's heading over the cards, on a band dark enough to read it over whatever lies there. A refused answer's reason
+ * takes its whole place.
+ */
+export function drawHandHeading(scene: Phaser.Scene, rect: Rect, name: string | null, refused: string | null): void {
   addPressShield(scene, rect);
   scene.add
     .graphics()
     .fillStyle(surface.void.hex, 0.86)
     .fillRect(rect.x - 8, rect.y, rect.width + 16, rect.height);
   const paper = surface.paperOnInk.hex;
+  if (refused !== null) {
+    const said = scene.add.text(rect.x, 0, refused, textStyle({ ...typeRole.body, size: 12, weight: 700 }, paper));
+    fitWrapped(said, rect.width, 3, 12);
+    said.setY(rect.y + (rect.height - said.height) / 2);
+    return;
+  }
   const two = name !== null && rect.height >= 34;
   const first = two ? rect.y + 11 : rect.y + rect.height / 2;
   const title = scene.add

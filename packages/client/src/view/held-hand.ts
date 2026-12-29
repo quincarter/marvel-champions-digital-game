@@ -90,7 +90,7 @@ export function heldHand(input: HeldHandInput): HeldHand {
     const panel = { ...viewport, y: foot - tallestPanel, height: tallestPanel };
     return { ...rowOf(input, whole, panel.y - CLEAR), panel };
   }
-  const panel = setupPanelRect(viewport, 0);
+  const panel = setupPanelRect(viewport);
   const bottom = panel.y - 12;
   const middle = viewport.x + viewport.width / 2;
   const beside: Span = sides
@@ -262,7 +262,7 @@ export function heldButtons(
 const CARD_TEXT_LIFT = 12;
 
 function largeParts(panel: Rect, viewport: Rect, hasBack: boolean, asked: boolean) {
-  const { title, words, wordLines, links, commit } = setupPanelParts(panel, viewport, 0, hasBack ? 1 : 0, true);
+  const { title, words, wordLines, links, commit } = setupPanelParts(panel, viewport, hasBack ? 1 : 0);
   const lift = asked ? CARD_TEXT_LIFT : 0;
   const up = (rect: Rect): Rect => ({ ...rect, y: rect.y - lift });
   return {

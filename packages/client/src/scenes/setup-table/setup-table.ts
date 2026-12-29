@@ -27,7 +27,7 @@ import { textStyle } from "../../ui/theme.js";
 import { fitText, fitWrapped, McButton } from "../../ui/widgets.js";
 import type { BoardModel } from "../../view/board-model.js";
 import { wrapChipsToRows } from "../../view/chip-layout.js";
-import { CARD_ASPECT, type BoardLayout, type Rect } from "../../view/layout.js";
+import { CARD_ASPECT, type Rect } from "../../view/layout.js";
 import type { LogLine, LogState } from "../../view/log-lines.js";
 import {
   centreOf,
@@ -67,13 +67,8 @@ import {
   swapCaption,
   type SetupCaption,
 } from "../../view/setup-captions.js";
-import { isPhoneSetup, setupPanelParts, setupPanelRect } from "../../view/setup-table-places.js";
-import {
-  mulliganBoxParts,
-  openingHandPlaces,
-  setupSpan,
-  type OpeningHandPlaces,
-} from "../../view/opening-hand-places.js";
+import { isPhoneSetup, setupStepPanelParts } from "../../view/setup-table-places.js";
+import { openingHandPlaces, type OpeningHandPlaces } from "../../view/opening-hand-places.js";
 import { CHECKLIST_HEIGHT } from "../../view/setup-walkthrough-layout.js";
 import type { SetupSeatStatus, SetupWalkthroughView } from "../../view/setup-walkthrough.js";
 import { tableLayoutFor } from "../../view/table-view-model.js";
@@ -85,7 +80,7 @@ import { drawBacks, drawChecklist, drawRevealedCard, drawSetupLog } from "../set
 import { drawTable, tableModel, tableTools, type DrawnTable, type SetupPart, type TableTools } from "./draw-table.js";
 import { makeGhost } from "./ghosts.js";
 import { drawHeldPanel } from "./held-card.js";
-import { boxWords, drawHandHeading, drawMulliganBox, type BoxLink } from "./mulligan-box.js";
+import { drawHandHeading, drawMulliganBox, measureBoxText, type BoxLink } from "./mulligan-box.js";
 
 /** What the setup screen keeps to itself and lends the table: its decisions, its buttons and its focus. */
 export interface SetupTableHost {
@@ -549,7 +544,9 @@ export class SetupTable {
       count,
       others: others.length,
       cardScale: cardSizeFactor(appSession().settings.cardSize),
-      words: boxWords(),
+      guide: this.#host.guide() !== null,
+      text: measureBoxText(scene, this.#host.refusal()),
+      refused: this.#host.refusal() !== null,
     });
 
     const cardObjects = new Map<string, Based[]>();
@@ -578,7 +575,7 @@ export class SetupTable {
     if (!hidden && row.length > 0) {
       this.#held = { choiceId: "", playerId: seat, cards: row, rects };
     }
-    const links = asking ? this.#drawBox(view, decider, others, places) : this.#drawPanel(view, others, drawn.layout);
+    const links = asking ? this.#drawBox(view, decider, others, places) : this.#drawPanel(view, others, places.panel);
     if (asking) route.push(...baseRoute.filter((key) => key !== "menu" && key !== "guide"));
     route.push(...links, "menu");
 
@@ -618,7 +615,7 @@ export class SetupTable {
     const { width, height } = scene.scale.gameSize;
     const viewport: Rect = { x: 0, y: 0, width, height };
     const guide = this.#host.guide();
-    const parts = mulliganBoxParts(places.box, viewport, others.length, guide !== null);
+    const { parts } = places;
     const name = view.seats.length > 1 ? decider.name : null;
     const narrow = isPhoneSetup(viewport) && width < height;
     const seats: BoxLink[] = others.map((seat) => ({
@@ -645,22 +642,17 @@ export class SetupTable {
         links.push(key);
       },
     });
-    if (places.heading) drawHandHeading(scene, places.heading, name);
+    if (places.heading) drawHandHeading(scene, places.heading, name, this.#host.refusal());
     this.#host.drawCommit(parts.keep, parts.swap, decider);
     return links;
   }
 
   /** The panel along the foot while the table is on the move or waits for someone else: the step being done. */
-  #drawPanel(view: SetupWalkthroughView, others: readonly SetupSeatStatus[], layout: BoardLayout): string[] {
+  #drawPanel(view: SetupWalkthroughView, others: readonly SetupSeatStatus[], rect: Rect): string[] {
     const { scene } = this.#host;
     const { width, height } = scene.scale.gameSize;
     const viewport: Rect = { x: 0, y: 0, width, height };
     const phone = isPhoneSetup(viewport);
-    const full = setupPanelRect(viewport, others.length, false);
-    // Never over a side of the table that runs down the screen.
-    const span = setupSpan({ viewport, layout });
-    const wide = Math.min(full.width, span.right - span.left - 8);
-    const rect = phone ? full : { ...full, x: Math.round((span.left + span.right - wide) / 2), width: wide };
     const links: { key: string; label: string; press: () => void }[] = [];
     // On a phone's strip Skip stands alone while something moves: any press ends the motion then.
     if (!phone || !this.#motion) {
@@ -671,7 +663,7 @@ export class SetupTable {
     if (this.#motion) links.push({ key: "skip", label: t("setupScreen.skip"), press: () => this.finish() });
     // Under the panel's own buttons.
     drawHeldPanel(scene, rect);
-    const parts = setupPanelParts(rect, viewport, others.length, links.length, false);
+    const parts = setupStepPanelParts(rect, viewport, others.length, links.length);
 
     // One pip a part of the opening, the mulligan the last; the engine's own checklist is in the setup log.
     const steps = view.checklist;
@@ -730,12 +722,10 @@ export class SetupTable {
     fitTitle(title);
     const waiting = this.#host.waitingLine();
     const under = waiting ?? current?.label ?? view.stepLabel;
-    // Off a phone the words are under the buttons, with the panel's whole width: a narrow panel has little beside them.
-    const wordsWidth = phone ? parts.words.width : rect.width - 32;
     const words = scene.add.text(parts.words.x, parts.words.y, under, textStyle(typeRole.body, surface.paper.hex));
     const fitWords = (): void => {
       if (phone) fitWrapped(words, parts.words.width, parts.wordLines, PHONE_WORDS);
-      else words.setWordWrapWidth(wordsWidth).setMaxLines(parts.wordLines);
+      else words.setWordWrapWidth(parts.words.width).setMaxLines(parts.wordLines);
     };
     fitWords();
     this.#say = (caption) => {
