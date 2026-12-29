@@ -227,6 +227,7 @@ export {
   modularPickCountRange,
   modularPickProblem,
   nemesisModularPickProblem,
+  scenarioOwnSetIds,
   scenarioSideClause,
   scenarioTakesNemesisSets,
 } from "./modular-pool.js";

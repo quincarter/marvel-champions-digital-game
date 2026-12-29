@@ -20,6 +20,8 @@ const chipTextIn = (chip: IssueModeRow["chips"][number]): string => (chip.word ?
 
 function metaIn(row: IssueModeRow): string {
   const { state } = row;
+  if (row.id === "expert" && state.noSet)
+    return t(state.expert ? "briefing.modes.meta.noExpertSet" : "briefing.modes.meta.noStandardSet");
   if (row.id === "expert") return t(state.expert ? "briefing.modes.meta.expert" : "briefing.modes.meta.standard");
   if (row.id === "heroic") {
     const level = state.level ?? 0;
