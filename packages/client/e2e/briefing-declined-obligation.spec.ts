@@ -22,6 +22,16 @@ const obligations = (page: Page, runId: string): Promise<unknown[]> =>
     return (await service.load(id)).seats.map((seat) => seat.fields.obligations ?? null);
   }, runId);
 
+const expertIssue = (page: Page, runId: string): Promise<boolean> =>
+  page.evaluate(async (id) => {
+    const { service } = (
+      window as unknown as {
+        __mcCampaign: { service: { load(id: string): Promise<{ issueModes?: { expert?: true } }> } };
+      }
+    ).__mcCampaign;
+    return (await service.load(id)).issueModes?.expert === true;
+  }, runId);
+
 /** The issue is ready to open, with nothing asked on the way to it. */
 async function readyUnasked(page: Page): Promise<void> {
   await expect
@@ -78,6 +88,8 @@ test("a declined obligation stays declined through a mode change and a deck visi
   await clickStop(page, "mode:expert:on", SCENE);
   await settle(page);
   await readyUnasked(page);
+  // The press took: the issue was composed again as Expert, rather than left as it was.
+  expect(await expertIssue(page, runId), "the issue is Expert now").toBe(true);
   expect(await obligations(page, runId), "after a mode change").toEqual([null, null]);
   const dir = process.env.E2E_SHOT_DIR;
   if (dir) await page.screenshot({ path: `${dir}/briefing-declined-obligation.png` });
