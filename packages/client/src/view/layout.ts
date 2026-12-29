@@ -227,6 +227,12 @@ export interface BoardLayout {
    */
   readonly looseCards?: boolean;
   /**
+   * With `looseCards`, for a screen too small for whole cards: every character, scheme and card in play is a tile of its
+   * picture with its numbers over it (`scenes/board/loose/tiles/`). `playArea` then reaches over the whole of the
+   * player's cards, with `me` and `myPiles` standing in its corners.
+   */
+  readonly pictureTiles?: boolean;
+  /**
    * Your identity and the villain each drawn as a side of the table. `enemies` then holds the rest of the villain's
    * cards (minions, environments, what is attached to the villain, any further villains). Absent: both are panels in
    * `me` and `enemies`.
@@ -252,6 +258,11 @@ export interface BoardLayout {
    * the question is a strip over the hand.
    */
   readonly prompt?: PromptRect;
+  /**
+   * On a phone or a short table, where a target's question may lie while the targets are picked on the table: over the
+   * row of buttons, growing over the hand no higher than `cap`. Absent: the full-screen list asks it.
+   */
+  readonly targetFoot?: { readonly box: Rect; readonly cap: number };
   /** The strip along the foot of the screen that `LayoutOptions.villainFoot` keeps for the villain phase. */
   readonly villainFoot?: Rect;
   /**
@@ -471,6 +482,18 @@ export function formFactorFor(width: number, height: number): FormFactor {
   if (height < PHONE_LANDSCAPE_MAX_HEIGHT && width > height) return "phoneLandscape";
   if (width >= 1280) return "desktop";
   return width >= height ? "tabletLandscape" : "tabletPortrait";
+}
+
+/** A landscape table under this height that is not a phone's: couch mode at its largest, or a low window. */
+export const SHORT_TABLE_MAX_HEIGHT = 600;
+
+/**
+ * Whether a table laid out at `size` is short (`TableLayout.villainPhase`, `BoardLayout.pictureTiles`): it takes the
+ * arrangement of a phone held sideways, and stays a mouse's or a controller's table in everything else.
+ */
+export function isShortTable({ width, height }: Pick<Rect, "width" | "height">): boolean {
+  const formFactor = formFactorFor(width, height);
+  return height < SHORT_TABLE_MAX_HEIGHT && (formFactor === "tabletLandscape" || formFactor === "desktop");
 }
 
 /** The space round the table's zones, and between them. */

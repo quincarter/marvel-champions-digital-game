@@ -9,7 +9,7 @@ import { seatContext } from "../../view/seat-context.js";
 import { t } from "../../i18n/translate.js";
 import { hit, signal, surface, typeRole } from "../../tokens.js";
 import { cssOf, textStyle } from "../../ui/theme.js";
-import { McButton } from "../../ui/widgets.js";
+import { fitWrapped, McButton } from "../../ui/widgets.js";
 import type { BoardModel } from "../../view/board-model.js";
 import { commitBarLayout } from "../../view/basic-powers-layout.js";
 import type { BasicAction } from "../../view/highlights.js";
@@ -21,6 +21,73 @@ import { barHintOptions, drawBasicButton, drawWhyLine, WHY_OVER_HINTS } from "./
 
 const BASICS: readonly BasicAction[] = ["attack", "thwart", "recover", "changeForm"];
 const END_TURN_SIZE = 28;
+
+/** The rows the "Looking at" line may take, and the size each starts from: the first that reads well is used. */
+const NARROW_ROWS = [
+  [2, typeRole.barTitle.size],
+  [3, 13],
+  [4, 11],
+] as const;
+const WIDE_ROWS = [
+  [1, typeRole.barTitle.size],
+  [2, 18],
+] as const;
+/** How far a line shrinks before it takes another row instead. */
+const ROW_SHRINK = 8;
+
+/** Whose side of the table it is while a teammate's is looked at, and the way back to the seat that acts. */
+function drawLookingAt(
+  ctx: BoardDrawContext,
+  model: BoardModel,
+  rect: Rect,
+  plated: boolean,
+  stacked: {
+    readonly back: Rect;
+    readonly place: (line: Phaser.GameObjects.Text, back: Rect) => void;
+  } | null = null,
+): void {
+  // Beside a sideways phone's hand the bar holds the line on two rows, and a smaller button.
+  const narrow = rect.width < 260;
+  const width = narrow ? 64 : 100;
+  const back: Rect = stacked?.back ?? {
+    x: rect.x + rect.width - width - 10,
+    y: rect.y + 4,
+    width,
+    height: hit.target - 8,
+  };
+  const words = t("board.action.lookingAt", { name: model.me.name });
+  const line = ctx.scene.add
+    .text(rect.x + 10, rect.y + hit.target / 2, words, textStyle(typeRole.barTitle, signal.caution.hex))
+    .setOrigin(0, 0.5)
+    // Phaser adds a plate's padding outside the wrap width.
+    .setWordWrapWidth(Math.max(1, back.x - rect.x - 20 - (plated ? 12 : 0)))
+    .setMaxLines(narrow ? 2 : 1);
+  if (!stacked) {
+    const room = back.x - rect.x - (narrow ? 28 : 20) - (plated && !narrow ? 12 : 0);
+    // A longer name takes another row of smaller letters before anything is cut.
+    for (const [rows, size] of narrow ? NARROW_ROWS : WIDE_ROWS) {
+      line.setText(words).setMaxLines(rows);
+      fitWrapped(line, room, rows, size);
+      if (!line.text.endsWith("…") && Number.parseFloat(String(line.style.fontSize)) >= size - ROW_SHRINK) break;
+    }
+  }
+  if (plated) line.setPadding(6, 3, 6, 3).setBackgroundColor(cssOf(surface.ink.hex));
+  line.setY(Math.max(rect.y + hit.target / 2, rect.y + line.height / 2 + 2));
+  // Four rows are taller than the bar: they rise over it rather than run off the screen.
+  line.setY(Math.min(line.y, Math.max(rect.y + rect.height, back.y + back.height) - line.height / 2));
+  stacked?.place(line, back);
+  const button = new McButton(ctx.scene, {
+    kind: "primary",
+    label: t("common.back"),
+    type: typeRole.label,
+    rect: back,
+    tint: { fill: signal.caution.hex, ink: surface.ink.hex },
+    onClick: () => appSession().store.endSeatPeek(),
+  });
+  ctx.frame.buttons.push(button);
+  // While the villain phase is up, its Esc / B ends the look first (`VillainPhaseScene`'s cancel).
+  ctx.hints.button(button, ["back"], "ink");
+}
 
 /**
  * The action bar, parked at the thumb.
@@ -52,6 +119,19 @@ export function drawActionBar(
   const onFirstRow = (line: Phaser.GameObjects.Text): void => {
     line.setY(Math.max(rect.y + hit.target / 2, rect.y + line.height / 2 + 2));
   };
+
+  // The villain phase's dock has taken its room.
+  if (rect.height < hit.target && !ctx.replay) {
+    // Whose side it is, and the way back, are never left out: they stand over the foot of that seat's hand.
+    if (appSession().store.state.peekSeat !== null) {
+      const { hand } = ctx.zones;
+      drawLookingAt(ctx, model, { ...hand, y: hand.y + hand.height - hit.target, height: hit.target }, true);
+      return;
+    }
+    const refused = appSession().store.state.error;
+    if (refused && seatContext()) drawRefusal(scene, rect, refused);
+    return;
+  }
 
   // A replay is watched, not played: the transport (`scenes/replay-transport.ts`) takes this zone over.
   if (ctx.replay) {
@@ -147,31 +227,7 @@ export function drawActionBar(
   // Looking at a teammate's side of the table (the team rail's View, or PEEK AT TABLE's seat picker): nothing here is
   // this seat's to do, so the bar names whose side it is and offers the way back to the seat that acts (Esc / B too).
   if (appSession().store.state.peekSeat !== null) {
-    const back = backAt(100);
-    const lookingAt = plated(
-      scene.add.text(
-        rect.x + 10,
-        rect.y + hit.target / 2,
-        t("board.action.lookingAt", { name: model.me.name }),
-        textStyle(typeRole.barTitle, signal.caution.hex),
-      ),
-    )
-      .setOrigin(0, 0.5)
-      .setWordWrapWidth(wrap(back.x - rect.x - 20))
-      .setMaxLines(1);
-    onFirstRow(lookingAt);
-    whose(lookingAt, back);
-    const backButton = new McButton(scene, {
-      kind: "primary",
-      label: t("common.back"),
-      type: typeRole.label,
-      rect: back,
-      tint: { fill: signal.caution.hex, ink: surface.ink.hex },
-      onClick: () => appSession().store.endSeatPeek(),
-    });
-    ctx.frame.buttons.push(backButton);
-    // While the villain phase is up, its Esc / B ends the look first (`VillainPhaseScene`'s cancel).
-    ctx.hints.button(backButton, ["back"], "ink");
+    drawLookingAt(ctx, model, rect, ctx.looseCards === true, stackBack ? { back: backAt(100), place: whose } : null);
     return;
   }
 
@@ -253,7 +309,7 @@ export function drawActionBar(
           ? undo.own
             ? t("board.action.undo")
             : t("ask.undo")
-          : undo.kind === "available" && undo.command.type === "endTurn"
+          : undo.kind === "available" && undo.command.type === "endTurn" && undoRect.width >= 80
             ? t("board.action.nevermind")
             : t("board.action.undo"),
       type: typeRole.label,
@@ -284,6 +340,8 @@ export function drawActionBar(
         : t("board.action.endTurn"),
     type: split ? { ...typeRole.barTitle, size: END_TURN_SIZE } : typeRole.barTitle,
     rect: endTurnRect,
+    ...(split && !waiting && !owedReason && endTurn?.enabled && model.coming ? { note: model.coming } : {}),
+    ...(split && endTurnRect.width < 100 ? { wrap: true, wrapFit: true } : {}),
     enabled: !waiting && (endTurn?.enabled ?? false),
     ...(endTurn?.reason && !waiting ? { reason: endTurn.reason } : {}),
     onClick: () => void controller.dispatchExample("endTurn"),
@@ -300,19 +358,7 @@ export function drawActionBar(
         ? "" // The payment bar above the hand is already saying it.
         : (appSession().store.state.error ?? "");
   if (message && seatContext()) {
-    // A room game's refusal ("The host did not accept that move.") is a plate clear of the screen edge, on every layout.
-    const width = Math.min(rect.width - 16, 460);
-    const text = scene.add
-      .text(0, 0, message, { ...textStyle(typeRole.body, signal.caution.hex), wordWrap: { width: width - 20 } })
-      .setOrigin(0, 0)
-      .setDepth(900);
-    const height = text.height + 14;
-    const x = rect.x + 8;
-    const y = rect.y - height - 8;
-    const plate = scene.add.graphics().setDepth(899);
-    plate.fillStyle(surface.ink.hex, 1).fillRect(x, y, width, height);
-    plate.lineStyle(2, signal.caution.hex, 1).strokeRect(x + 1, y + 1, width - 2, height - 2);
-    text.setPosition(x + 10, y + 7);
+    drawRefusal(scene, rect, message);
   } else if (message && split) {
     // Over the buttons, where a tall enough bar has room.
     const lines = Math.floor((endTurnRect.y - rect.y - (ctx.looseCards ? 10 : 4)) / 18);
@@ -327,4 +373,20 @@ export function drawActionBar(
       .setOrigin(0, 0.5)
       .setMaxLines(1);
   }
+}
+
+/** A room game's refusal ("The host did not accept that move.") is a plate clear of the screen edge, on every layout. */
+function drawRefusal(scene: Phaser.Scene, rect: Rect, message: string): void {
+  const width = Math.min(rect.width - 16, 460);
+  const text = scene.add
+    .text(0, 0, message, { ...textStyle(typeRole.body, signal.caution.hex), wordWrap: { width: width - 20 } })
+    .setOrigin(0, 0)
+    .setDepth(900);
+  const height = text.height + 14;
+  const x = rect.x + 8;
+  const y = rect.y - height - 8;
+  const plate = scene.add.graphics().setDepth(899);
+  plate.fillStyle(surface.ink.hex, 1).fillRect(x, y, width, height);
+  plate.lineStyle(2, signal.caution.hex, 1).strokeRect(x + 1, y + 1, width - 2, height - 2);
+  text.setPosition(x + 10, y + 7);
 }

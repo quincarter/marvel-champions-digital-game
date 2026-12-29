@@ -14,6 +14,7 @@ import type { Point } from "../../view/side-panel-layout.js";
 import type { PlayGroup } from "../../view/play-sheet.js";
 import type { PlayAreaShuffle } from "../../view/play-area-shuffle.js";
 import type { DeckLeftTab } from "../../view/deck-left-model.js";
+import type { TableAsk } from "./table-targeting.js";
 import type { VillainHandTag } from "../../view/villain-hand-tags.js";
 import type { ReferenceCardView } from "../../view/reference-cards.js";
 import type Phaser from "phaser";
@@ -23,6 +24,7 @@ import type { PinnedHover } from "../../ui/card-hover-preview.js";
 import type { GlyphHints } from "../../ui/glyph-hints.js";
 import type { McButton, McSelectionRing } from "../../ui/widgets.js";
 import type { BasicAction, Highlights } from "../../view/highlights.js";
+import type { TagRoom } from "../../view/picture-tile.js";
 import type { BoardLayout, FormFactor, Rect } from "../../view/layout.js";
 import type { BoardController } from "./controller.js";
 import type { HandScroll } from "./hand.js";
@@ -54,6 +56,8 @@ export interface BoardFrame {
    * this, or a row as wide as a band of the table comes up larger than the card ever should (`hoverCardSize`).
    */
   readonly hoverSizeRects: Map<InstanceId, Rect>;
+  /** Where the first player token lies on an identity that keeps a place for it; absent, over the card's top left corner. */
+  readonly tokenSpots: Map<InstanceId, Rect>;
   /**
    * What A (or Enter) on an idle card does instead of opening Inspect, by card: the scheme stack's front card fans the
    * schemes out and a band behind it comes forward (`schemes.ts`). A target or payment prompt still answers first.
@@ -102,6 +106,8 @@ export interface BoardFrame {
   readonly statRects: Map<string, Rect>;
   /** The top of what is written over each character drawn as a whole side of the table: its name, numbers and notes. */
   readonly sideStackTops: Map<InstanceId, number>;
+  /** Where a word about a card may lie on its picture tile (`view/picture-tile.ts`). */
+  readonly tagRooms: Map<InstanceId, TagRoom>;
   /**
    * Each pile box drawn this draw, by `pileKey`: where a card moving into or
    * out of a pile travels to or from (`motion.ts#pileAnchor`).
@@ -142,6 +148,8 @@ export interface BoardFrame {
   promptOverHand: boolean;
   /** The strip a mode asks in over the hand, on a layout with no prompt box; the key legend stays off it. */
   askStrip: Rect | null;
+  /** The hand of a phone while it stands on a question's box, up over the foot of the table. */
+  raisedHand: Rect | null;
   /** Each pile of facedown encounter cards dealt to a player, drawn this draw: where the hover popover opens on the card back. */
   readonly facedownHovers: FacedownHover[];
   /**
@@ -197,6 +205,7 @@ export const emptyFrame = (): BoardFrame => ({
   sideShapes: new Map(),
   sidePictures: new Map(),
   hoverSizeRects: new Map(),
+  tokenSpots: new Map(),
   cardActivate: new Map(),
   largeSchemeShapes: new Map(),
   focusRects: new Map(),
@@ -213,6 +222,7 @@ export const emptyFrame = (): BoardFrame => ({
   tiled: new Set(),
   statRects: new Map(),
   sideStackTops: new Map(),
+  tagRooms: new Map(),
   pileRects: new Map(),
   handTurns: new Map(),
   handStrip: [],
@@ -226,6 +236,7 @@ export const emptyFrame = (): BoardFrame => ({
   promptBox: null,
   promptOverHand: false,
   askStrip: null,
+  raisedHand: null,
   buttons: [],
   rings: [],
   masks: [],
@@ -327,6 +338,8 @@ export interface BoardDrawContext {
   readonly onRegionScroll: () => void;
   /** True for a card that a scroll of its row, or of the whole table, moves without a redraw. */
   readonly scrollsAway?: (id: InstanceId) => boolean;
+  /** A decision about the cards in hand, which a phone's hand asks (`BoardScene#askOnTable`). */
+  readonly handAsk?: TableAsk | null;
   /** The play area's Sort button (#1584): steps this device's play area order (`BoardScene#stepPlayAreaOrder`). */
   readonly stepPlayAreaOrder: () => void;
   /** The play area's cards sliding to their new places when the order steps (`view/play-area-shuffle.ts`). */

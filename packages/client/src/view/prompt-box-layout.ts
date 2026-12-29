@@ -4,7 +4,9 @@
  *
  * The box is at least its own height and keeps its bottom edge: a mode with more to show grows upward. Its buttons are
  * at the bottom right and the progress at the bottom left, or on a row of its own when both do not fit. A box as wide
- * as a row (`ROW_WIDTH`) stands its words and its progress and buttons side by side, so it stays short.
+ * as a row (`ROW_WIDTH`) stands its words and its progress and buttons side by side, so it stays short. With `beside`
+ * they stand at the right of the title and the lines instead, in a low box as wide as a phone, over whatever rows the
+ * mode adds.
  */
 
 import { hit } from "../tokens.js";
@@ -40,6 +42,10 @@ export interface PromptBoxParts {
   readonly progress?: number;
   /** The wanted width of each button at the foot, left to right. */
   readonly buttons: readonly number[];
+  /** The buttons stand beside the words, which keep clear of them. */
+  readonly beside?: boolean;
+  /** Room at the left of the words for a small picture of the card asked about. */
+  readonly lead?: number;
   /** What the count and the buttons can do with, taken before the count gets a row of its own. */
   readonly least?: { readonly progress: number; readonly buttons: readonly number[] };
   /**
@@ -72,9 +78,19 @@ const rowSide = (width: number, progress: number, buttons: readonly number[]): n
   return side > 0 ? side + PAD : 0;
 };
 
-/** The width the title, the lines and the choices of a box this wide are wrapped to. */
-export const promptWordsWidth = (width: number, progress: number, buttons: readonly number[]): number =>
-  width - PAD * 2 - rowSide(width, progress, buttons);
+/**
+ * The width the title and the lines of a box this wide are wrapped to: all of it, or what a row's count and buttons, or
+ * the buttons `beside` the words, leave. `lead` is the room a small picture takes at their left.
+ */
+export const promptWordsWidth = (
+  width: number,
+  progress: number,
+  buttons: readonly number[],
+  { beside = false, lead = 0 }: { readonly beside?: boolean; readonly lead?: number } = {},
+): number => {
+  const side = !beside ? rowSide(width, progress, buttons) : buttons.length > 0 ? sum(buttons) + PAD : 0;
+  return width - PAD * 2 - lead - side;
+};
 
 /**
  * `spreadBox` for a question drawn again while it stands: one that has spread stays spread, so a shorter or later answer
@@ -95,7 +111,9 @@ export function spreadBox(box: PromptRect, height: number): Rect | null {
 }
 
 export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayout {
-  const isRow = box.width >= ROW_WIDTH;
+  const beside = parts.beside === true;
+  const lead = parts.lead ?? 0;
+  const isRow = !beside && box.width >= ROW_WIDTH;
   const full = box.width - PAD * 2;
   const count = parts.options?.count ?? 0;
   const note = parts.options?.note ?? 0;
@@ -103,7 +121,8 @@ export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayo
   const edge = parts.compact ? COMPACT_EDGE : EDGE;
   let progress = parts.progress ?? 0;
   let wantedButtons = parts.buttons;
-  const inner = promptWordsWidth(box.width, onTitle ? 0 : progress, wantedButtons);
+  // Beside its buttons a box has only its words: the rows under them run its whole width.
+  const inner = beside ? full : promptWordsWidth(box.width, onTitle ? 0 : progress, wantedButtons);
   const crowds = (): boolean =>
     !isRow && !onTitle && progress > 0 && wantedButtons.length > 0 && progress + GAP + sum(wantedButtons) > inner;
   let tight = false;
@@ -118,7 +137,8 @@ export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayo
   const optionRow = hit.target + note + (parts.compact ? LINE_GAP : GAP);
 
   // A long label and the way out that do not fit side by side: the label takes the row above, whole.
-  const stacked = !isRow && wantedButtons.length === 2 && wantedButtons[0]! >= STACK_FROM && sum(wantedButtons) > full;
+  const stacked =
+    !isRow && !beside && wantedButtons.length === 2 && wantedButtons[0]! >= STACK_FROM && sum(wantedButtons) > full;
   const footed = stacked ? wantedButtons.slice(1) : wantedButtons;
   const gaps = GAP * Math.max(0, footed.length - 1);
   const wanted = footed.reduce((sum, width) => sum + width, 0);
@@ -130,34 +150,33 @@ export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayo
   const shares = crowded && parts.stepper === true && inner >= SHARED_STEP * 2 + SHARED_VALUE + progress + GAP * 3;
   const ownRow = crowded && !shares;
   // Closing up, a single choice stands on the count's own row rather than on one of its own.
-  const beside = parts.compact !== undefined && ownRow && count === 1 && inner - progress - GAP >= CHOICE_BESIDE;
-  const countRow = beside ? hit.target + GAP : parts.compact ? COUNT_ROW : hit.target;
+  const choiceBeside = parts.compact !== undefined && ownRow && count === 1 && inner - progress - GAP >= CHOICE_BESIDE;
+  const countRow = choiceBeside ? hit.target + GAP : parts.compact ? COUNT_ROW : hit.target;
   const foot = parts.buttons.length > 0 || (progress > 0 && !onTitle) ? hit.target : 0;
   const footer = isRow ? 0 : foot + (ownRow ? countRow : 0) + (stacked ? hit.target + GAP : 0);
 
   const words = parts.lines.reduce((sum, height) => sum + height + LINE_GAP, 0);
-  const content =
-    edge +
-    parts.title +
-    LINE_GAP +
-    words +
-    (parts.stepper ? hit.target + GAP : 0) +
-    (beside ? 0 : optionRows * optionRow) +
-    (footer > 0 ? (parts.compact ? 0 : LINE_GAP) + footer : 0) +
-    edge;
+  const rows = (parts.stepper ? hit.target + GAP : 0) + (choiceBeside ? 0 : optionRows * optionRow);
+  const head = edge + parts.title + LINE_GAP + words + edge;
+  const content = beside
+    ? Math.max(head, hit.target + edge * 2) + rows
+    : head + rows + (footer > 0 ? (parts.compact ? 0 : LINE_GAP) + footer : 0);
   const height = Math.max(box.height, Math.ceil(content), isRow ? foot + edge * 2 : 0);
   const rect: Rect = { x: box.x, y: box.y + box.height - height, width: box.width, height };
 
   const left = rect.x + PAD;
   let y = rect.y + edge;
   const row = (size: number, gap: number): Rect => {
-    const placed = { x: left, y, width: inner, height: size };
+    const width = beside ? promptWordsWidth(box.width, 0, widths, { beside, lead }) : inner - lead;
+    const placed = { x: left + lead, y, width, height: size };
     y += size + gap;
     return placed;
   };
   const titleRow = row(parts.title, LINE_GAP);
   const title = onTitle ? { ...titleRow, width: inner - progress - GAP } : titleRow;
   const lines = parts.lines.map((size) => row(size, LINE_GAP));
+
+  if (beside) y = rect.y + rect.height - rows;
 
   let stepper: PromptBoxLayout["stepper"] = null;
   const stepperTop = y;
@@ -176,9 +195,9 @@ export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayo
   }
 
   const optionWidth = columns > 0 ? (inner - GAP * (columns - 1)) / columns : 0;
-  const footerTop = rect.y + rect.height - edge - hit.target;
+  const footerTop = beside ? rect.y + (rect.height - rows - hit.target) / 2 : rect.y + rect.height - edge - hit.target;
   const rowTop = footerTop - (stacked ? hit.target + GAP : 0);
-  const options = beside
+  const options = choiceBeside
     ? [{ x: left + progress + GAP, y: rowTop - countRow, width: inner - progress - GAP, height: hit.target }]
     : Array.from({ length: count }, (_, index) => ({
         x: left + (index % columns) * (optionWidth + GAP),
@@ -204,8 +223,8 @@ export function promptBoxLayout(box: Rect, parts: PromptBoxParts): PromptBoxLayo
             x: isRow ? rect.x + rect.width - PAD - sum([progress, ...widths]) : left,
             // Beside the way out, not on the row a long label has taken above it.
             y: ownRow ? rowTop - countRow : footerTop,
-            width: isRow || beside ? progress : ownRow || buttonsWidth === 0 ? inner : inner - buttonsWidth - GAP,
-            height: beside ? hit.target : ownRow ? countRow : hit.target,
+            width: isRow || choiceBeside ? progress : ownRow || buttonsWidth === 0 ? inner : inner - buttonsWidth - GAP,
+            height: choiceBeside ? hit.target : ownRow ? countRow : hit.target,
           }
         : null;
 

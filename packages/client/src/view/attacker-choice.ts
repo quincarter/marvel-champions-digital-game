@@ -15,6 +15,7 @@ import { t } from "../i18n/translate.js";
 import { attackAmountsOf, sharedAdditional } from "./attack-amount.js";
 import { cardName } from "./names-shown.js";
 import { readyEntries } from "./pending-targets.js";
+import { artOf, type TargetingPanel } from "./targeting-panel.js";
 
 export type PowerKind = "attack" | "thwart";
 
@@ -70,6 +71,29 @@ export function attackSourceLabel(state: GameState, deps: EngineDeps, entry: Leg
   if (!additional) return t("attackAmount.plain", { name, total: powerStatSuffix(source) });
   if (divided) return t("attackAmount.plain", { name, total: additional.stat });
   return t("attackAmount.source", { name, total: additional.total, atk: additional.stat, extra: additional.amount });
+}
+
+/** The characters who could attack or thwart as a question on the table itself: each says its number and what going costs. */
+export function sourcePanelOf(
+  state: GameState,
+  power: PowerKind,
+  sources: readonly PowerSource[],
+): { readonly panel: TargetingPanel; readonly question: string } | null {
+  const first = sources[0];
+  if (!first) return null;
+  const title = t(power === "attack" ? "board.bar.attackWith" : "board.bar.thwartWithWho");
+  return {
+    question: t(power === "attack" ? "board.aim.whoAttacks" : "board.aim.whoThwarts"),
+    panel: {
+      title,
+      source: { label: title, name: title, instanceId: first.instanceId, art: null },
+      options: sources.map(({ instanceId, name, stat, shortNote }) => {
+        const lines = [stat, shortNote].filter((line) => line !== "");
+        return { instanceId, name, lines, outcome: lines, confirmLine: lines.join(" "), art: artOf(state, instanceId) };
+      }),
+      excluded: [],
+    },
+  };
 }
 
 /** "2", or "2–3" when it depends on the target. */

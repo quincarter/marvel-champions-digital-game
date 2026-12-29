@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import type { AttachmentChip, CharacterPanel, SchemePanel } from "./board-model.js";
+import { schemePlates } from "./scheme-plates.js";
+import { attachmentPanel, environmentPanel } from "./tile-panels.js";
+import { tilePlates, type PlateFacts, type TonedPlate } from "./tile-plates.js";
+
+const FACTS: PlateFacts = {
+  usable: false,
+  refused: [],
+  status: (status) => status.toUpperCase(),
+  marks: [],
+  width: 90,
+};
+const chip = (over: Partial<AttachmentChip> = {}): AttachmentChip =>
+  ({
+    instanceId: "a1",
+    name: "Charge",
+    art: null,
+    exhausted: false,
+    counters: [],
+    tucked: [],
+    damage: 0,
+    damageThreshold: null,
+    ...over,
+  }) as never;
+const words = (plates: readonly TonedPlate[]): string[] =>
+  [...plates].sort((a, b) => a.rank - b.rank).map((plate) => plate.words);
+
+describe("the plates of a card drawn as a picture tile", () => {
+  const panel = { ...attachmentPanel(chip(), false).panel };
+
+  it("says a mark's short words where the tile would cut the whole ones off", () => {
+    const marks = [{ words: "CAMPAIGN · 0 LEFT", short: "0 LEFT", tone: "info" as const }];
+    expect(words(tilePlates(panel as never, { ...FACTS, marks, width: 84 }))).toContain("0 LEFT");
+    expect(words(tilePlates(panel as never, { ...FACTS, marks, width: 140 }))).toContain("CAMPAIGN · 0 LEFT");
+  });
+
+  it("puts what may be done now before what merely lasts", () => {
+    const card = {
+      ...panel,
+      statuses: [{ status: "stunned", count: 1 }],
+      keywords: ["Guard"],
+      effects: ["+1 ATK this turn"],
+      tucked: [{ instanceId: "t1", name: "Facedown card" }],
+      tuckedCount: 1,
+    } as unknown as CharacterPanel;
+    const plates = tilePlates(card, { ...FACTS, usable: true });
+    expect(words(plates).slice(0, 3)).toEqual(["STUNNED", "▶", "Guard"]);
+    expect(plates.find((plate) => plate.words === "STUNNED")!.short).toBeTruthy();
+    expect(plates.some((plate) => plate.tucked)).toBe(true);
+    expect(words(plates)).toContain("+1 ATK this turn");
+  });
+
+  it("says first that the villain's attachment must be used, and what else its picture hides", () => {
+    const { panel: tile, lead } = attachmentPanel(chip({ dormant: true } as never), true);
+    expect(words(tilePlates(tile, { ...FACTS, lead }))).toEqual(["must use", "inactive"]);
+    const calm = attachmentPanel(chip(), false);
+    expect(tilePlates(calm.panel, { ...FACTS, lead: calm.lead })).toEqual([]);
+  });
+
+  it("counts an environment's counters toward their line, and shows the others as counters", () => {
+    const { panel: tile, lead } = environmentPanel(
+      {
+        instanceId: "e1",
+        art: null,
+        attachments: [],
+        tucked: [],
+        tuckedCount: 0,
+        damage: 0,
+        counters: [
+          { name: "infamy", count: 3, limit: 5, danger: true },
+          { name: "charm", count: 2 },
+        ],
+      } as never,
+      "Criminal Enterprise",
+    );
+    expect(tile.counters).toHaveLength(1);
+    expect(lead[0]).toMatchObject({ words: expect.stringContaining("3/5"), tone: "danger" });
+  });
+});
+
+describe("the plates of a scheme too small for lines of words", () => {
+  const scheme = (over: Partial<SchemePanel>): SchemePanel =>
+    ({ counters: [], icons: [], tucked: [], tuckedCount: 0, accelerationTokens: 0, ...over }) as never;
+
+  it("gives a scenario area its count, and a press that opens it", () => {
+    const note = {
+      name: "collection",
+      count: 4,
+      limit: 5,
+      instanceIds: ["c1"],
+      caption: "The Collection",
+      urgent: true,
+    };
+    const [plate] = schemePlates(scheme({ areaNotes: [note] } as never), { usable: false, marks: [] });
+    expect(plate).toMatchObject({ words: "4/5 The Collection", short: "4/5", area: "collection", tone: "danger" });
+  });
+
+  it("says its acceleration tokens and the ability the other form could use", () => {
+    const plates = schemePlates(scheme({ accelerationTokens: 2, perRound: { total: 3 } } as never), {
+      usable: false,
+      locked: "Hero form: Remove 1 threat",
+      marks: [],
+    });
+    expect(words(plates).join(" | ")).toMatch(/\+3.*2.*Hero form: Remove 1 threat/);
+  });
+});

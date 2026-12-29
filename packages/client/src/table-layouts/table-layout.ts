@@ -31,6 +31,8 @@ export interface PlacedZones {
   readonly contentHeight: number;
   readonly compactPlayerRow?: boolean;
   readonly looseCards?: boolean;
+  /** `BoardLayout.pictureTiles`. */
+  readonly pictureTiles?: boolean;
   /** `BoardLayout.sides`, `.schemesAcross`, `.basics` and `.prompt`: left out, each is drawn as ever. */
   readonly sides?: TableSides;
   /** `BoardLayout.warnings`. */
@@ -96,9 +98,10 @@ export interface TableLayout {
   /**
    * Where the villain phase docks on a screen this size: `beside` the table on its right (`LayoutOptions.villainDock`),
    * or along its `foot`, under the hand and the action bar. Null, or left out: where it does by itself, over
-   * the villain's half of a table that has your side below it (`view/villain-dock.ts`).
+   * the villain's half of a table that has your side below it (`view/villain-dock.ts`). `short` is a table too low for
+   * a panel beside it (`isShortTable`), where the foot takes one low row.
    */
-  villainPhase?(formFactor: FormFactor): "beside" | "foot" | null;
+  villainPhase?(formFactor: FormFactor, short: boolean): "beside" | "foot" | null;
   /**
    * The width under which this layout takes another shape. A villain phase docked beside the table, which widens to ask
    * something, stops there, so the table never changes shape partway through a phase. Left out: the usual 600.

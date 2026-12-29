@@ -3,11 +3,20 @@
  * `Playmat-tablet-tall`): the villain's mat above, the player's below, the hand between the buttons under them.
  */
 
-import { VILLAIN_OPEN_DOCK } from "../../view/loose-villain-panel-layout.js";
-import { CARD_ASPECT, CHROME_HEIGHT, scaledHand, scaleOf, type BoardLayout, type Rect } from "../../view/layout.js";
+import { VILLAIN_OPEN_DOCK, VILLAIN_SHORT_TABLE_DOCK } from "../../view/loose-villain-panel-layout.js";
+import {
+  CARD_ASPECT,
+  CHROME_HEIGHT,
+  isShortTable,
+  scaledHand,
+  scaleOf,
+  type BoardLayout,
+  type Rect,
+} from "../../view/layout.js";
 import { rectHull } from "../../view/rect-hull.js";
-import { replayStrip } from "../../view/replay-transport-model.js";
+import { overReplay } from "../over-replay.js";
 import type { PlacedZones, PlaceInput } from "../table-layout.js";
+import { PHONE } from "./phone-zones.js";
 
 interface Spacing {
   /** Between a mat and the edge of the table, and between the two mats. */
@@ -81,16 +90,6 @@ const standardWidths =
     return widerHero({ ...placed, zones: { ...placed.zones, ...zones } }, input);
   };
 
-/** A watched replay's controls run along the foot, and the table is laid out in the room above them. */
-const overReplay =
-  (place: (input: PlaceInput) => PlacedZones) =>
-  (input: PlaceInput): PlacedZones => {
-    if (!input.options.replay || input.options.replayBar) return place(input);
-    const strip = replayStrip(input.area);
-    const placed = place({ ...input, area: strip.above });
-    return { ...placed, zones: { ...placed.zones, actionBar: strip.bar } };
-  };
-
 /** The table held sideways or on a desktop: each mat one row of cards, the piles at its right end. */
 const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const { edge, between, pad, gap } = formFactor === "desktop" ? WIDE : TABLET;
@@ -135,7 +134,9 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const villainRow = { y: top + pad, height: villainMat - pad * 2 };
   const pilesWidth = Math.min(cardWidth((villainRow.height - 12) / 2), Math.max(36, Math.round((right - left) * 0.09)));
   const encounter: Rect = { x: right - pilesWidth, ...villainRow, width: pilesWidth };
-  const villainWidth = Math.min(cardWidth(villainRow.height) + 90, Math.round((right - left) * 0.24));
+  // Over a villain phase along the foot, the room beside the villain is the minions': more of it as the phase slides in.
+  const besideVillain = Math.round(90 * (1 - Math.min(1, (options.villainFoot ?? 0) / VILLAIN_SHORT_TABLE_DOCK)));
+  const villainWidth = Math.min(cardWidth(villainRow.height) + besideVillain, Math.round((right - left) * 0.24));
   // Between docked panels the schemes give way first, so the enemies keep a readable strip.
   const threatRoom = encounter.x - left - villainWidth - gap * 3 - ENEMIES_MIN_WIDTH;
   const threat: Rect = { x: left, ...villainRow, width: Math.min(threatRoom, Math.round((right - left) * 0.42)) };
@@ -251,12 +252,14 @@ function matUnder(zones: readonly (Rect | null)[], pad: number): Rect | null {
 }
 
 /** The two mats under the cards as they lie now, scrolled with them. Null while an open log covers the table. */
-export function matRects({ formFactor, zones, compactPlayerRow }: BoardLayout): {
+export function matRects({ formFactor, viewport, zones, compactPlayerRow }: BoardLayout): {
   readonly villain: Rect | null;
   readonly hero: Rect | null;
 } {
-  const { pad } = formFactor === "desktop" ? WIDE : TABLET;
-  const upright = formFactor === "tabletPortrait";
+  const phone = formFactor === "phone" || formFactor === "phoneLandscape" || isShortTable(viewport);
+  const { pad } = phone ? PHONE : formFactor === "desktop" ? WIDE : TABLET;
+  // The other heroes' tags lie on the player's mat where it is as wide as their row.
+  const upright = phone || formFactor === "tabletPortrait";
   return {
     villain: matUnder([zones.threat, zones.villain, zones.enemies, zones.encounter], pad),
     hero: matUnder([zones.me, zones.playArea, zones.myPiles, upright ? zones.team : null], compactPlayerRow ? 4 : pad),

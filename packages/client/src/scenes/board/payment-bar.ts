@@ -2,6 +2,12 @@
  * The payment bar that sits over the hand while a card is being paid for.
  */
 
+import type Phaser from "phaser";
+import { cardOf, type InstanceId } from "@mc/engine";
+import { drawArt } from "../../art/card-art.js";
+import { appSession } from "../../session.js";
+import { artFor } from "../../art/art-source.js";
+import { faceOf } from "../../view/board-model.js";
 import { t } from "../../i18n/translate.js";
 import { accent, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
@@ -20,7 +26,8 @@ import { resourceGlyph, resourceGlyphSpec } from "../../view/resource-glyphs.js"
 import type { BoardDrawContext } from "./context.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
 import { focusKey } from "./selection.js";
-import { drawPromptBox, type BarTone } from "./prompt-box.js";
+import type { TableAsk } from "./table-targeting.js";
+import { drawPromptBox, type BarTone, type BoxButton, type BoxPrompt } from "./prompt-box.js";
 import { promptPips } from "../../view/prompt-box-layout.js";
 
 /**
@@ -188,7 +195,7 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
 }
 
 /** What follows the headline: the price, the instruction, what is still owed and what a counter cost leaves. */
-function whatToSpend(payment: PaymentView): string {
+function whatToSpend(payment: PaymentView, instruction = t("board.bar.tapToSpend")): string {
   const owed = stillNeeds(payment);
   const outstanding = owed ? ` ${owed}` : "";
   // The price note comes before the instruction: a denominator that isn't the number printed on the card is
@@ -198,32 +205,126 @@ function whatToSpend(payment: PaymentView): string {
   const search = payment.searchNote ? ` ${payment.searchNote}.` : "";
   // A counter spent as a cost, before and after ("Web-Shooter 2 → 1"): after the instruction and the still-needs note, which the 2-line box must not clamp off.
   const counters = payment.counterNotes.map((line) => ` ${line}.`).join("");
-  return `${note}${search} ${t("board.bar.tapToSpend")}${outstanding}${counters}`;
+  return `${note}${search} ${instruction}${outstanding}${counters}`;
 }
 
-/** The same payment in the prompt box: the card for a title, and everything the strip says under it. */
-function drawPaymentBox(ctx: BoardDrawContext, box: Rect, payment: PaymentView): void {
+/**
+ * The same payment in a low box at a phone's foot: a small picture of the card, how much is paid, and Pay once it can
+ * be pressed. What each card on the table and in the hand can do is said on the card.
+ */
+export function drawPaymentFoot(
+  ctx: BoardDrawContext,
+  box: Rect,
+  payment: PaymentView,
+  /** A payment the game asks for as a decision: its words, and its own ways to answer. */
+  ask: Pick<TableAsk, "question" | "buttons"> | null = null,
+  /** Where the buttons stand when the words and they are two boxes, one at each side of the hand. */
+  buttonsAt: Rect | null = null,
+): void {
+  const { scene, controller } = ctx;
+  const full = payment.paid >= payment.required || payment.payReady;
+  const owed = whatToSpend(payment, "").trim();
+  // What the mark on the last card picked says, once there is an order to change.
+  const under = payment.sources.find((source) => source.underSubject !== null)?.underSubject;
+  const order = under ? t("board.bar.markUnder", { name: under }) : t("board.bar.markOnTop");
+  const ordered = payment.spent.size > 1 && payment.orderNote !== null ? ` ${order}` : "";
+  const notes = paymentNotes(ctx, payment, null);
+  const said = ask?.question || payment.headline;
+  const ended = /[.?!]$/.test(said) ? said : `${said}.`;
+  const what = payment.payReady && !ask ? t("board.bar.readyFor", { what: said }) : ended;
+  const words: BoxPrompt = {
+    title: t("board.bar.paidOf", { paid: payment.paid, total: payment.requiredLabel }),
+    lines: [
+      // The order takes the instruction's place: it matters from the second card on, when that has been read.
+      { text: `${what}${ordered || (payment.payReady && !ask ? "" : ` ${t("board.bar.tapGlowing")}`)}` },
+      ...(owed
+        ? [
+            {
+              text: owed,
+              drawn: (line: Phaser.GameObjects.Text) =>
+                drawOwedIcons(scene, line, payment.outstanding, surface.inkOnHue.hex),
+            },
+          ]
+        : []),
+      ...notes.map((text) => ({ text })),
+    ],
+    beside: true,
+    ...paymentRows(ctx, payment),
+    progress: { text: "", paid: payment.paid, pips: promptPips(payment.required, payment.requiredLabel) },
+  };
+  const buttons: Partial<BoxPrompt> = {
+    // Until the cost is met there is nothing to press but the cards.
+    ...(ask ? footButtons(ask.buttons) : null),
+    ...(full && !ask
+      ? { primary: { ...payButton(controller, payment), width: FOOT_PAY, wrap: true, wrapFit: true } }
+      : {}),
+    ...(ask ? {} : { cancel: { label: t("common.cancel"), onClick: () => controller.cancel(), width: FOOT_CANCEL } }),
+    placed: ({ primary, cancel }) => {
+      if (ask) return ask.buttons.placed?.({ primary, cancel });
+      if (primary) ctx.frame.focusRects.set("payment:pay", primary);
+      ctx.frame.focusRects.set("payment:cancel", cancel!);
+    },
+  };
+  if (buttonsAt) {
+    // A press on the words reads the card that asks, wherever they are.
+    const { onTitle, ...pressed } = buttons;
+    drawPromptBox(ctx, buttonsAt, { title: "", beside: true, ...pressed });
+    drawPromptBox(ctx, box, { ...words, ...(onTitle ? { onTitle } : {}) });
+  } else drawPromptBox(ctx, box, { ...words, ...costPicture(ctx, payment.subject), ...buttons });
+}
+
+/** A decision's own buttons, as wide as a payment's. */
+const footButtons = ({ primary, cancel, onTitle }: TableAsk["buttons"]): Partial<BoxPrompt> => ({
+  ...(primary ? { primary: { ...primary, width: FOOT_PAY, wrap: true, wrapFit: true } } : {}),
+  ...(cancel ? { cancel: { ...cancel, width: FOOT_CANCEL, wrap: true, wrapFit: true } } : {}),
+  ...(onTitle ? { onTitle } : {}),
+});
+
+/** A small picture of the card a cost is for, at the head of its box. */
+export function costPicture(ctx: BoardDrawContext, id: InstanceId | null): Pick<BoxPrompt, "picture"> {
+  const { scene } = ctx;
+  const { game } = appSession().store.state;
+  const card = id !== null && game ? cardOf(game, id) : undefined;
+  if (id === null || !game) return {};
+  const art = card ? ctx.art.request(scene, artFor(card, faceOf(game, id))) : null;
+  return {
+    picture: (at: Rect) => {
+      if (!drawArt(scene, art, at, { fit: "contain" }))
+        scene.add.graphics().fillStyle(surface.parchment.hex, 1).fillRect(at.x, at.y, at.width, at.height);
+      scene.add.graphics().lineStyle(2, surface.inkOnHue.hex, 1).strokeRect(at.x, at.y, at.width, at.height);
+    },
+  };
+}
+
+const FOOT_PAY = 72;
+const FOOT_CANCEL = 84;
+
+const payButton = (controller: BoardDrawContext["controller"], payment: PaymentView): BoxButton => ({
+  label: payment.payLabel ?? t("choice.pay"),
+  enabled: payment.payReady,
+  ...(payment.blockedBy ? { reason: payment.blockedBy } : {}),
+  onClick: () => void controller.commitPayment(),
+});
+
+const paymentNotes = (ctx: BoardDrawContext, payment: PaymentView, order = payment.orderNote): string[] =>
+  [
+    payment.overpaidNote ? `${payment.overpaidNote}.` : null,
+    payment.lockedNote ? `${payment.lockedNote}.` : null,
+    ...payment.helperLines.map((line) => `${line}.`),
+    ctx.smallScreen && payment.orderNote ? order : null,
+  ].filter((text): text is string => text !== null);
+
+/** The X stepper and the cost reductions, where this payment has them. */
+function paymentRows(ctx: BoardDrawContext, payment: PaymentView): Pick<BoxPrompt, "stepper" | "choices"> {
   const { scene, controller } = ctx;
   const picker = payment.xPicker;
-  const inkHex = surface.inkOnHue.hex;
   const step = (by: number, label: string, enabled: boolean, reason: string) => ({
     label,
     enabled,
     reason,
     onClick: () => controller.stepX(by),
   });
-  const boxLine = ({ text, optional, owed }: PaymentBoxLine) => ({
-    text,
-    ...(optional === undefined ? {} : { optional }),
-    ...(owed
-      ? { drawn: (line: Phaser.GameObjects.Text) => drawOwedIcons(scene, line, payment.outstanding, inkHex) }
-      : {}),
-  });
-  drawPromptBox(ctx, box, {
-    title: payment.headline,
-    compacts: true,
-    lines: paymentBoxLines(payment, whatToSpend(payment).trim(), ctx.smallScreen).map(boxLine),
-    closedLines: closedPaymentBoxLines(payment, ctx.smallScreen).map(boxLine),
+  return {
     ...(picker
       ? {
           stepper: {
@@ -253,17 +354,32 @@ function drawPaymentBox(ctx: BoardDrawContext, box: Rect, payment: PaymentView):
         },
       };
     }),
+  };
+}
+
+/** The same payment in the prompt box: the card for a title, and everything the strip says under it. */
+function drawPaymentBox(ctx: BoardDrawContext, box: Rect, payment: PaymentView): void {
+  const { scene, controller } = ctx;
+  const inkHex = surface.inkOnHue.hex;
+  const boxLine = ({ text, optional, owed }: PaymentBoxLine) => ({
+    text,
+    ...(optional === undefined ? {} : { optional }),
+    ...(owed
+      ? { drawn: (line: Phaser.GameObjects.Text) => drawOwedIcons(scene, line, payment.outstanding, inkHex) }
+      : {}),
+  });
+  drawPromptBox(ctx, box, {
+    title: payment.headline,
+    compacts: true,
+    lines: paymentBoxLines(payment, whatToSpend(payment).trim(), ctx.smallScreen).map(boxLine),
+    closedLines: closedPaymentBoxLines(payment, ctx.smallScreen).map(boxLine),
+    ...paymentRows(ctx, payment),
     progress: {
       text: t("board.bar.countOf", { count: payment.paid, total: payment.requiredLabel }),
       paid: payment.paid,
       pips: promptPips(payment.required, payment.requiredLabel),
     },
-    primary: {
-      label: payment.payLabel ?? t("choice.pay"),
-      enabled: payment.payReady,
-      ...(payment.blockedBy ? { reason: payment.blockedBy } : {}),
-      onClick: () => void controller.commitPayment(),
-    },
+    primary: payButton(controller, payment),
     cancel: { label: t("common.cancel"), onClick: () => controller.cancel() },
     placed: ({ primary, cancel }) => {
       ctx.frame.focusRects.set("payment:pay", primary!);

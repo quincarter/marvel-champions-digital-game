@@ -489,14 +489,10 @@ export class GlyphHints {
           this.#settling ||
           hangIsClear(
             spot,
-            this.#entries.flatMap((one) => {
-              const other = one.glyph;
-              if (!other || other === glyph || !other.active || !other.visible) return [];
-              // A hanging one opens to the left, its right edge on its button's.
-              const x = this.#hung.has(one) ? other.x + other.glyphWidth - other.fullWidth : other.x;
-              const tall = scaledGlyphHeight(one.height, snapshot.settings.glyphSize);
-              return [glyphRect({ x, y: other.y }, other.fullWidth, tall)];
-            }),
+            this.#shownRects(
+              this.#entries.filter((one) => one !== entry),
+              snapshot,
+            ),
           )
         );
       },
@@ -509,6 +505,18 @@ export class GlyphHints {
     glyph.setVisible(true);
     entry.word?.setPosition(placed.x + glyph.fullWidth + 6, placed.y).setVisible(true);
     entry.shift?.(placed.labelShift ?? 0);
+  }
+
+  /** Where those of `entries` that show lie, at their full width. */
+  #shownRects(entries: readonly Entry[], snapshot: InputHintsSnapshot): Rect[] {
+    return entries.flatMap((one) => {
+      const { glyph } = one;
+      if (!glyph?.active || !glyph.visible) return [];
+      // A hanging one opens to the left, its right edge on its button's.
+      const x = this.#hung.has(one) ? glyph.x + glyph.glyphWidth - glyph.fullWidth : glyph.x;
+      const tall = scaledGlyphHeight(one.height, snapshot.settings.glyphSize);
+      return [glyphRect({ x, y: glyph.y }, glyph.fullWidth, tall)];
+    });
   }
 
   #syncLegend(): void {
@@ -543,7 +551,10 @@ export class GlyphHints {
     const { card, keepClear } = target.gathered;
     const at =
       keepClear.length > 0
-        ? this.#legendSpot(card, this.#legend.size, target.viewport, keepClear)
+        ? this.#legendSpot(card, this.#legend.size, target.viewport, [
+            ...keepClear,
+            ...this.#shownRects([...this.#hung], snapshot),
+          ])
         : legendRect(card, this.#legend.size, target.viewport);
     if (at) this.#legend.place(at, snapshot.openness);
     else this.#legend.hide();

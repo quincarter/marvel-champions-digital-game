@@ -9,10 +9,13 @@ import type { Rect } from "./layout.js";
 import { boardTokenSize, boardTokenSpot } from "./token-spot.js";
 
 const TAG_GAP = 8;
+const COLUMN_GAP = 2;
 const TAG_MAX_WIDTH = 62;
 const WIDE_MAX_WIDTH = 360;
 /** At least this tall, a rect holds standing tags: the name's column then always has room. */
 const TALL_MIN = 250;
+/** Several standing tags narrower than this would cut every word. */
+const TALL_MIN_WIDTH = 40;
 /** Under this width a tag is stacked, never a row. */
 const ROW_MIN_WIDTH = 110;
 /** Under this width a row has one button slot only. */
@@ -24,9 +27,20 @@ const ROW_PORTRAIT_MIN = 36;
 export type TagOrientation = "tall" | "wide";
 
 export function looseTeamTags(rect: Rect, count: number): { orientation: TagOrientation; tags: readonly Rect[] } {
-  const orientation: TagOrientation = rect.height >= TALL_MIN ? "tall" : "wide";
+  const stand = rect.height >= TALL_MIN && (count < 2 || rect.width / count >= TALL_MIN_WIDTH);
+  const orientation: TagOrientation = stand ? "tall" : "wide";
   if (count <= 0) return { orientation, tags: [] };
   const gap = Math.min(TAG_GAP, rect.width / count / 8);
+  // A narrow column with no room for standing tags: the same rows, one over another.
+  if (orientation === "wide" && rect.height > rect.width) {
+    const height = Math.floor((rect.height - COLUMN_GAP * (count - 1)) / count);
+    const tags = Array.from({ length: count }, (_unused, index) => ({
+      ...rect,
+      y: Math.round(rect.y + index * (height + COLUMN_GAP)),
+      height,
+    }));
+    return { orientation, tags };
+  }
   const max = orientation === "tall" ? TAG_MAX_WIDTH : WIDE_MAX_WIDTH;
   const width = Math.min(max, Math.floor((rect.width - gap * (count - 1)) / count));
   const tags = Array.from({ length: count }, (_unused, index) => ({
@@ -285,7 +299,58 @@ export function tallTagParts(tag: Rect, needs: TagNeeds): TagParts {
 }
 
 export function wideTagParts(tag: Rect, needs: TagNeeds): TagParts {
-  return rowTagParts(tag, needs) ?? stackedTagParts(tag, needs);
+  return rowTagParts(tag, needs) ?? narrowRowTagParts(tag, needs) ?? stackedTagParts(tag, needs);
+}
+
+/** A phone's row of three teammates: too narrow for a row's buttons beside its words, too low to stack them. */
+const NARROW_ROW = { width: 96, from: 48, to: 90, portrait: 38 } as const;
+
+/** Portrait at the left with the counts over it; name, hit points and Act under one another beside it. */
+function narrowRowTagParts(tag: Rect, needs: TagNeeds): TagParts | null {
+  if (tag.width < NARROW_ROW.width || tag.height < NARROW_ROW.from || tag.height >= NARROW_ROW.to) return null;
+  const portrait: Rect = { x: tag.x + 2, y: tag.y + 2, width: NARROW_ROW.portrait, height: tag.height - 4 };
+  const x = portrait.x + portrait.width + 4;
+  const width = tag.x + tag.width - 3 - x;
+  const name: Rect = { x, y: tag.y + 1, width, height: 16 };
+  const hp: Rect = { x, y: tag.y + 18, width, height: 14 };
+  const y = hp.y + hp.height + 2;
+  const foot: Rect = { x, y, width, height: tag.y + tag.height - 2 - y };
+  const half = Math.floor((width - 2) / 2);
+  const act = needs.act ? (needs.usable ? { ...foot, x: x + half + 2, width: width - half - 2 } : foot) : null;
+  const usable = needs.usable ? (needs.act ? { ...foot, width: half } : foot) : null;
+  const buttons = act !== null || usable !== null;
+  const on = marksOn(
+    portrait,
+    FORM,
+    [needs.statuses ? 3 : 0, needs.rings > 0 ? 1.5 : 0],
+    [needs.minions ? 1.5 : 0, buttons ? 1.5 : 0, buttons && needs.dealt ? 1.5 : 0, buttons ? 1.5 : 0],
+    false,
+  );
+  const hitOf = (at: Rect): Rect => ({ ...at, y: at.y - 10, height: tag.y + tag.height - at.y + 10 });
+  return {
+    portrait,
+    form: formOn(portrait),
+    name,
+    hp,
+    hand: on.second[1] ?? null,
+    turn: null,
+    minions: on.second[0] ?? null,
+    statuses: on.first[0] ?? null,
+    thumb: null,
+    rings: [],
+    ringMark: on.first[1] ?? null,
+    more: on.second[3] ?? null,
+    turnOnHand: buttons,
+    pile: null,
+    dealt: on.second[2] ?? null,
+    usable,
+    view: null,
+    act,
+    actHit: act && hitOf(act),
+    usableHit: usable && hitOf(usable),
+    info: buttons ? null : foot,
+    glyphs: false,
+  };
 }
 
 /** Portrait at the left, words beside it, buttons at the right; null where the tag is not clearly wide enough. */

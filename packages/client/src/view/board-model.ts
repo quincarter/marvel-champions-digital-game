@@ -85,6 +85,7 @@ import { breakPointOf } from "./break-point.js";
 import { statStarsOf } from "./stat-stars.js";
 import { encounterRunsOut, playerDeckRunsOut } from "./pile-run-out.js";
 import { removalCostOf, removalCostText, type RemovalCost } from "./attachment-removal-cost.js";
+import { comingNoteOf } from "./coming-activations.js";
 import { perRoundLabel, perRoundThreatOf, type PerRoundThreat } from "./per-round-threat.js";
 import { giftReaderNote, giftSeatNote } from "./gift-count.js";
 import { counterGoalsOf } from "./counter-goal.js";
@@ -104,7 +105,7 @@ import { STATUS_DISABLES } from "../tokens.js";
 import { hpFraction } from "./hp-format.js";
 import type { StatusName } from "./log-lines.js";
 import { heroFaceDisplayName, qualifiedHeroName } from "./hero-names.js";
-import { faceUpName, playerName } from "./names.js";
+import { faceUpName, playerName, shortPlayerName } from "./names.js";
 import { traitBoostNotes } from "./trait-boost-notes.js";
 import { playAreaCopyKeyOf, sortPlayArea, type PlayAreaSortKey } from "./play-area-order.js";
 import type { PlayAreaOrder } from "../settings.js";
@@ -878,6 +879,8 @@ export interface BoardModel {
   readonly stepLabel: string;
   /** Set when the seat shown is out of the game (eliminated, or sitting out), so the board can say so. */
   readonly meOut: "defeated" | "sittingOut" | null;
+  /** What ending the turn brings this seat, "3 attacks coming" (`view/coming-activations.ts`), or null. */
+  readonly coming?: readonly string[] | null;
   readonly firstPlayerId: PlayerId;
   /** Whose side of the table this is: whoever must act. */
   readonly perspectiveId: PlayerId;
@@ -1324,6 +1327,7 @@ export function boardModel(
     stepLabel: stepLabel(state, perspectiveId, viewerSeats === undefined ? [perspectiveId] : viewerSeats),
     competitive: null,
     meOut: outStatusOf(me),
+    coming: comingNoteOf(state, perspectiveId, deps),
     firstPlayerId: state.firstPlayerId,
     perspectiveId,
     villain: villainIsOut(state, activeVillain(state).instanceId)
@@ -1480,10 +1484,11 @@ function liveStepLabel(state: GameState, perspectiveId: PlayerId, viewer: readon
       return t(step.kind === "mulligan" ? "board.step.mulligan" : "board.step.drawHands");
     case "player": {
       if (step.kind !== "turn") return t("board.step.endOfPlayerPhase");
-      const yours = step.activePlayerId === perspectiveId;
-      return yours
-        ? t("board.step.yourTurn", { name: playerName(state, step.activePlayerId) })
-        : t("board.step.theirTurn", { name: playerName(state, step.activePlayerId) });
+      // The short name: a phone's bar cuts the line at its end, and "Spider-Man (Peter" would lose the word "turn".
+      const name = shortPlayerName(state, step.activePlayerId);
+      return step.activePlayerId === perspectiveId
+        ? t("board.step.yourTurn", { name })
+        : t("board.step.theirTurn", { name });
     }
     case "villain": {
       const index = VILLAIN_STEPS.indexOf(step.kind as (typeof VILLAIN_STEPS)[number]);

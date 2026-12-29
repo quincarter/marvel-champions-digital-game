@@ -10,6 +10,7 @@ import {
   sideAbove,
   picksOnTable,
   tableTargetWords,
+  targetOutcomes,
   type TableTargetingQuestion,
 } from "./table-targeting.js";
 
@@ -37,6 +38,10 @@ describe("picksOnTable", () => {
     expect(picksOnTable(question({ kind: "dividingPower" }))).toBe(false);
     expect(picksOnTable(question({ inputMode: "touch" }))).toBe(false);
     expect(picksOnTable(question({ targets: [] }))).toBe(false);
+  });
+
+  it("is the table on touch once every outcome is on show", () => {
+    expect(picksOnTable(question({ inputMode: "touch", outcomesShown: true }))).toBe(true);
   });
 
   it("keeps the panel when any target is not on the table, unless a row scrolls it in", () => {
@@ -143,5 +148,78 @@ describe("cardUnder and aboveBox", () => {
     expect(aboveBox({ x: 60, y: 110, width: 20, height: 30 }, { x: 50, y: 100, width: 100, height: 60 })).toBeNull();
     expect(aboveBox(host, { x: 200, y: 100, width: 100, height: 60 })).toBe(host);
     expect(aboveBox(host, null)).toBe(host);
+  });
+});
+
+describe("targetOutcomes", () => {
+  const drones = (first: string, second: string): TargetingPanel => ({
+    ...panel,
+    options: [first, second].map((line, index) => ({
+      instanceId: id(`d${index}`),
+      name: "Drone",
+      lines: ["Engaged with Spider-Man · 1/1 HP", line],
+      outcome: [line],
+      confirmLine: "",
+      art: null,
+    })),
+  });
+
+  it("writes each outcome and warning on its card, without what the card shows already", () => {
+    expect(targetOutcomes(panel, () => true)?.tags).toEqual(
+      new Map([
+        [id("a"), "3 HP → 1 HP"],
+        [id("b"), "Toughness absorbed it.\n! Retaliate 1"],
+      ]),
+    );
+    expect(targetOutcomes(drones("1 HP → Defeated", "?"), () => true)?.tags.get(id("d0"))).toBe("1 HP → Defeated");
+  });
+
+  it("puts in the box, by name, what does not fit on its card", () => {
+    const outcomes = targetOutcomes(panel, (target) => target === id("a"));
+    expect([...outcomes!.tags.keys()]).toEqual([id("a")]);
+    expect(outcomes!.lines).toEqual(["Sandman: Toughness absorbed it. ! Retaliate 1"]);
+  });
+
+  it("says one outcome once for all it is the same for", () => {
+    const same: TargetingPanel = {
+      ...panel,
+      options: panel.options.map(({ warning: _warning, ...option }) => ({ ...option, lines: ["Gone"] })),
+    };
+    expect(targetOutcomes(same, () => false)?.lines).toEqual(["Hydra Mercenary, Sandman: Gone"]);
+    expect(targetOutcomes(drones("Gone", "Gone"), () => false)?.lines).toEqual(["Drone: Gone"]);
+  });
+
+  it("leaves it to the panel when the box could not tell two of a name apart", () => {
+    expect(targetOutcomes(drones("Gone", "Stays"), () => false)).toBeNull();
+    expect(targetOutcomes(drones("Gone", "Stays"), (target) => target === id("d0"))).toBeNull();
+    // Asked there before the outcomes were known, it stays and says both.
+    const held = targetOutcomes(
+      drones("Gone", "Stays"),
+      () => false,
+      () => true,
+      true,
+    );
+    expect(held?.lines).toEqual(["Drone: Gone", "Drone: Stays"]);
+  });
+
+  it("keeps a tag beside a box line of the same name and words, and gives up where one of the name says nothing", () => {
+    const outcomes = targetOutcomes(drones("Gone", "Gone"), (target) => target === id("d0"));
+    expect([...outcomes!.tags.keys()]).toEqual([id("d0")]);
+    expect(outcomes!.lines).toEqual(["Drone: Gone"]);
+    const pair = drones("Gone", "");
+    const silent = { ...pair, options: [pair.options[0]!, { ...pair.options[1]!, lines: [], outcome: [] }] };
+    expect(targetOutcomes(silent, () => false)).toBeNull();
+  });
+
+  it("says in the box all about a card whose tile had no room for it", () => {
+    const stunned = { ...panel.options[0]!, lines: ["Engaged with She-Hulk", "Gone"], outcome: ["Gone"] };
+    const one: TargetingPanel = { ...panel, options: [{ ...stunned, statuses: [{ status: "stunned", count: 1 }] }] };
+    const outcomes = targetOutcomes(
+      one,
+      () => true,
+      () => false,
+    );
+    expect(outcomes!.tags.size).toBe(0);
+    expect(outcomes!.lines).toEqual(["Hydra Mercenary: Stunned Engaged with She-Hulk Gone"]);
   });
 });

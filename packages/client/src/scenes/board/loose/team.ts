@@ -37,7 +37,7 @@ import { CARD_BACKS } from "../../../art/art-source.js";
 import { drawAttachmentThumb, drawStatusClearFlash, hasPicture, makeAttachedTap } from "../character-panel.js";
 import { pileKey, type BoardDrawContext } from "../context.js";
 import { drawDealtPile } from "../dealt-pile.js";
-import { dimAlpha, targetState } from "../selection.js";
+import { looseDim, targetState } from "../selection.js";
 import { drawTeamUpRing } from "../team-up-badge.js";
 import { drawSeatAct, drawSeatChips, drawSeatView, seatGlyphMeasure } from "../zones.js";
 import { addTapTarget } from "../tap-target.js";
@@ -69,7 +69,7 @@ export function drawLooseTeam(ctx: BoardDrawContext, rect: Rect, model: BoardMod
   const { orientation, tags } = stacked
     ? { orientation: "picture" as const, tags: stackedTeamTags(rect, count) }
     : looseTeamTags(rect, count);
-  const online = barHoldsRoom({ looseCards: true, formFactor: ctx.formFactor }, inRoomGame(roomState()));
+  const online = barHoldsRoom({ looseCards: true }, inRoomGame(roomState()));
   const turnOf = online && game.step.phase === "player" && game.step.kind === "turn" ? game.step.activePlayerId : null;
   // The table follows whoever acts, so a teammate's side is usually the one shown: their hero card takes the ring.
   const theirs = turnOf !== null && seatOfPlayerIn(roomState(), turnOf)?.mine === false;
@@ -151,7 +151,7 @@ function drawTag(
   };
   const parts = PARTS_OF[orientation](tag, needs);
   const words = out ? [] : tagWords(parts, facts);
-  const dim = dimAlpha(ctx.controller.selection, id);
+  const dim = looseDim(ctx, id);
 
   paintTag(ctx, tag, seat, dim);
   drawStatusClearFlash(scene, tag, ctx.motion.statusClearFlash(id));

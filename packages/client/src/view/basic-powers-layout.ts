@@ -20,8 +20,45 @@ export interface PowerCell {
 
 export interface BasicPowersLayout {
   readonly cells: readonly PowerCell[];
-  /** The Change form button, under the bursts. */
+  /** The Change form button: under the bursts, or the last of the row. */
   readonly flip: Rect;
+  /** One row of controls, Change form among them: too low for a button under the bursts. */
+  readonly row: boolean;
+}
+
+/** An area lower than this holds one row of buttons. */
+const ROW_UNDER = 72;
+const ROW_GAP = 5;
+const ROW_MAX_WIDTH = 84;
+
+export const isPowerRow = (area: Rect): boolean => area.height < ROW_UNDER;
+
+/** DEF, which is never pressed, is left to the hero's card. */
+function powerRow(area: Rect, powers: readonly PowerBurst[]): BasicPowersLayout {
+  const shown = powers.filter((key) => key !== "defend");
+  const count = shown.length + 1;
+  const width = Math.min(ROW_MAX_WIDTH, Math.floor((area.width - ROW_GAP * (count - 1)) / count));
+  const at = (index: number): Rect => ({
+    x: area.x + index * (width + ROW_GAP),
+    y: area.y + 4,
+    width,
+    height: area.height - 8,
+  });
+  return {
+    row: true,
+    flip: at(shown.length),
+    cells: shown.map((key, index): PowerCell => {
+      const rect = at(index);
+      const cx = rect.x + width / 2;
+      const radius = Math.min(rect.height - WORD_HEIGHT - 2, width - 8) / 2;
+      return {
+        key,
+        rect,
+        burst: { cx, cy: rect.y + 1 + radius, radius },
+        word: { x: cx, y: rect.y + rect.height - WORD_HEIGHT / 2 - 1, width: width - 4 },
+      };
+    }),
+  };
 }
 
 /** Room for the Change form button's focus ring under the words. */
@@ -33,6 +70,7 @@ const BURST_MAX = 56;
 const FLIP_MAX_WIDTH = 220;
 
 export function basicPowersLayout(area: Rect, powers: readonly PowerBurst[]): BasicPowersLayout {
+  if (isPowerRow(area)) return powerRow(area, powers);
   const flipHeight = Math.max(32, Math.min(40, Math.round(area.height * 0.38)));
   const cellHeight = area.height - flipHeight - GAP;
   const count = Math.max(1, powers.length);
@@ -50,6 +88,7 @@ export function basicPowersLayout(area: Rect, powers: readonly PowerBurst[]): Ba
   });
   return {
     cells,
+    row: false,
     flip: {
       x: area.x,
       y: area.y + area.height - flipHeight,

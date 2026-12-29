@@ -51,6 +51,8 @@ import { clipHoverRect } from "../view/card-hover.js";
 import type { ShortcutId } from "../view/input-shortcuts.js";
 import { costDamageWarningOf } from "../view/cost-damage-warning.js";
 import { choiceSheetNoteOf } from "../view/choice-sheet-notes.js";
+import { spendQuestionOf } from "../view/spend-question.js";
+import { handQuestionOf, tableQuestionOf } from "../view/table-question.js";
 import { answeredCardNamesOf } from "../view/trigger-answered-card.js";
 import { triggerCaption, triggerOrdinal } from "../view/trigger-caption.js";
 import { choiceDock, choiceDockOptions, choiceSheetHost, rectsAround, sheetBase } from "../view/choice-dock.js";
@@ -133,7 +135,14 @@ import {
   PHONE_LANDSCAPE_MAX_HEIGHT,
   type FormFactor,
 } from "../view/layout.js";
-import { authorityTagOf, decisionLabel, enemyTeamNoticeOf } from "../view/villain-walkthrough.js";
+import {
+  authorityTagOf,
+  decisionLabel,
+  enemyTeamNoticeOf,
+  inlinePressAnswers,
+  inlineShownFor,
+  type InlineShown,
+} from "../view/villain-walkthrough.js";
 import { groupOptionLabel, isGroupChoice } from "../view/epic-lobby-model.js";
 import { t, tPlural } from "../i18n/translate.js";
 import { roomState } from "../platform/room.js";
@@ -192,7 +201,14 @@ import {
   instructionStripHeight,
 } from "../ui/source-card-panel.js";
 import { aosOptionLabelOf, secretTargetNotesOf, wrapOptionLabel } from "../view/board-secret-notes.js";
-import { englishOptionLabelOf, optionLabelOf, playerName, seatIdentityName, shortSeatName } from "../view/names.js";
+import {
+  cardName,
+  englishOptionLabelOf,
+  optionLabelOf,
+  playerName,
+  seatIdentityName,
+  shortSeatName,
+} from "../view/names.js";
 import { cardNameResolverOf, localizedShownLabel } from "../view/option-label-text.js";
 import {
   attackLineOf,
@@ -465,6 +481,15 @@ export class ChoiceOverlay extends Phaser.Scene {
    * the decision back after a short grace, instead of ignoring clicks until the game is reloaded.
    */
   override update(time: number): void {
+    if (this.#localMoved) {
+      this.#localMoved = false;
+      // Even on the way out: the answer to one question may have raised the next.
+      this.#rebuild();
+    }
+    if (this.#logLineMoved) {
+      this.#logLineMoved = false;
+      if (this.#peekingAt === null && !this.#onTable && !this.#motion.leaving) this.#rebuild();
+    }
     // Under the villain phase's inline interrupt window the sheet is hidden *and* inert (`sheetIsCovered`). Hidden
     // outright, not only drawn over: the docked phase leaves the table in view, and the sheet would show on it.
     // Held every frame while covered, not only when it changes: a redraw's `OverlayMotion.enter` switches input back
@@ -507,6 +532,10 @@ export class ChoiceOverlay extends Phaser.Scene {
   }
 
   #wasCovered = false;
+  /** The log's line under the sheet has moved since the last frame. */
+  #logLineMoved = false;
+  /** The Board's own question came, went or moved on since the last frame. */
+  #localMoved = false;
   /** The mouse hover popover over the sheet's cards: the source card, the options, the defend matchup (issue #149). */
   #hover: HoverPreview | null = null;
   /** Option cards drawn inside the scrolling grid: their noted rects move with its scroll. */
@@ -541,6 +570,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#guideStamp = new GuideStampGlide();
     // A relaunch starts uncovered and shown, whatever the last run left (`update` hides a covered sheet).
     this.#wasCovered = false;
+    this.#logLineMoved = false;
+    this.#localMoved = false;
+    this.#tableShown = null;
     this.#peekingAt = null;
     setPeekBanner(null);
     setSceneBannerOnly(SCENES.choice, false);
@@ -551,7 +583,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       if (
         this.scene.isActive() &&
         !this.#motion.leaving &&
-        this.#sessionState().game?.pendingChoice?.prompt.kind === "chooseTarget"
+        (this.#tableShown || this.#sessionState().game?.pendingChoice?.prompt.kind === "chooseTarget")
       )
         this.#rebuild();
     });
@@ -565,7 +597,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     resetHoverCards(this);
     this.#unsubscribe = store.subscribe(() => this.#rebuild());
     // The Board's own questions (an action's cost picked from cards in play) come and go without a store update.
-    this.#unsubscribeLocal = onLocalChoiceChange(() => this.#rebuild());
+    // They change in the middle of the Board's draw, which asking on the table would start again: the next frame does it.
+    this.#unsubscribeLocal = onLocalChoiceChange(() => (this.#localMoved = true));
     // The game log opened or shut while the sheet peeks: the banner moves clear of it.
     // A log the log's key opened shut (its key, its line, its close button): the decision comes back (issue #1514).
     const offTableDock = onPeekTableDockChange(() => {
@@ -573,7 +606,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     });
     // The line moved or changed width (a watcher joined, the chat button came): the full sheet's press follows it.
     const offLogLine = onTableLogLineChange(() => {
-      if (this.#logPeekKey !== null && this.#peekingAt === null) this.#rebuild();
+      // Said partway through the Board's draw, which a rebuild may ask to draw again: the next frame does it.
+      if (this.#logPeekKey !== null && this.#peekingAt === null && !this.#onTable) this.#logLineMoved = true;
     });
     const offLogShut = onTableLogShut((cause) => {
       if (this.#peekingAt === null) return;
@@ -594,19 +628,26 @@ export class ChoiceOverlay extends Phaser.Scene {
      * a torn-down scene and draw into systems that no longer exist.
      */
     this.scale.on("resize", onResize, this);
-    const artOff = cardArt(this).onArrived(() => this.#rebuild());
+    const artOff = cardArt(this).onArrived(() => {
+      // The table draws its own pictures.
+      if (!this.#onTable) this.#rebuild();
+    });
     // The Inspect sheet answers by reporting back: it presents a card, it does
     // not decide anything.
     this.game.events.on("mc-choice-toggle", this.#onInspectToggle, this);
     // The Board hands the keyboard and the pad over while this sheet is up
     // (`BoardScene`'s `blocked`), so this is where they have to land — and
     // Inspect, opened from here, owns them in turn while it is open.
+    // Asked on the table, a card held up large there is put away by the next press, which does nothing else.
+    const spent = (): boolean => this.#onTable !== null && this.#boardScene()?.spendAskedPress() === true;
     const binding = {
       // Pause (Menu on a pad) owns input over the sheet too: its A must not also commit the decision underneath.
       blocked: () => DECISION_COVERS.some((key) => this.scene.isActive(key)) || this.#covered(),
-      onIntent: (intent: GamepadIntent, source?: "key") => this.#onIntent(intent, source),
+      onIntent: (intent: GamepadIntent, source?: "key") => {
+        if (!spent()) this.#onIntent(intent, source);
+      },
       // View tapped is PEEK AT TABLE (or BACK); held, the log, as on the table (issue #1514).
-      onViewTap: () => this.#padAction("peek"),
+      onViewTap: () => void (spent() || this.#padAction("peek")),
       // The right stick reads the table's log while it is open beside the peek banner (issue #1514).
       onScroll: (_dx: number, dy: number) => {
         if (this.#peekingAt !== null) this.#boardScene()?.scrollLog(dy);
@@ -631,9 +672,12 @@ export class ChoiceOverlay extends Phaser.Scene {
     // they are not zones here); they go through the same two paths as the controls' own presses.
     bindExtraInput(this, {
       blocked: binding.blocked,
-      peekExpand: { peek: () => this.#padAction("peek"), expand: () => this.#padAction("expand") },
+      peekExpand: {
+        peek: () => void (spent() || this.#padAction("peek")),
+        expand: () => void (spent() || this.#padAction("expand")),
+      },
       // The Board's own log key is held while this sheet is up (issue #1514).
-      log: () => this.#toggleLog(true),
+      log: () => void (spent() || this.#toggleLog(true)),
     });
     // 1 to 4: a seat's look-at button (View table on a choose-a-player row, a seat on the peek banner), by seat order.
     this.input.keyboard?.on("keydown", (event: KeyboardEvent) => {
@@ -660,6 +704,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       setPeekBanner(null);
       setSceneBannerOnly(SCENES.choice, false);
       this.#boardScene()?.setDecisionLogCue(false);
+      this.#onTable = null;
+      this.#boardScene()?.dropTableAsk();
       offTableDock();
       offLogShut();
       offLogLine();
@@ -711,6 +757,9 @@ export class ChoiceOverlay extends Phaser.Scene {
   #screenRect(key: string): Rect | null {
     const rect = this.#focusRects.get(key);
     if (!rect) return null;
+    // On the table a card moves with its row.
+    const card = key.startsWith("option:") ? this.#tableCard(key.slice("option:".length)) : null;
+    if (card) return this.#boardScene()?.askedCardRect(card) ?? null;
     return this.#scrolledRows.has(key) ? { ...rect, y: rect.y - this.#optionScroll.offsetPx } : rect;
   }
 
@@ -1200,7 +1249,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
     this.#bannerOnly = peekingNow;
     if (canPeek && !host?.peek) this.#logPeekKey = key;
+    const wasOnTable = this.#onTable;
+    this.#onTable = null;
     if (peekingNow) {
+      boardScene?.dropTableAsk();
       const question = choiceHeaderOf(
         state.game,
         choice,
@@ -1208,6 +1260,21 @@ export class ChoiceOverlay extends Phaser.Scene {
         promptTitleOf(choice.prompt, gameDeps(), choice, state.game),
       ).title;
       this.#drawPeekBanner(state.game, question, width, height, formFactor);
+      return;
+    }
+    // Asked on the table, the sheet has no log or other seat to step aside for: opened there, they are peeked at.
+    if (wasOnTable && (boardScene?.tableLogOpen() || state.peekSeat !== null)) {
+      this.#setPeek(key);
+      this.#peekForLog = boardScene?.tableLogOpen() === true;
+      this.#logOpenBeforePeek = false;
+      return;
+    }
+    const guided = guideRailWidth > 0 || guideStrip !== null || boardScene?.guidedRunActive() === true;
+    const mayAskTable =
+      canPeek && !host && !guided && instruction === null && lookAtGateOf(state.game, choice) === null;
+    if (this.#askOnTable(state.game, choice, key!, mayAskTable, sourcePanel)) {
+      this.#bannerOnly = true;
+      this.#padPeek = () => this.#setPeek(key);
       return;
     }
     // A small phone on its side (under 768 px wide, so "phone") has neither the rail's width nor the strip's height: a
@@ -2102,6 +2169,165 @@ export class ChoiceOverlay extends Phaser.Scene {
       [...grid.spaces.flatMap((space) => (space.stop === null ? [] : [space.stop])), ...new Set(readable)],
       canDeclineChoice(choice),
     );
+  }
+
+  /** The decision as the table asks it now (`BoardScene.askOnTable`), or null while this scene draws it. */
+  #onTable: { readonly optionIds: ReadonlyMap<InstanceId, string>; readonly many: boolean } | null = null;
+  #tableShown: InlineShown | null = null;
+
+  /**
+   * On a phone the table itself asks for a card in play: this scene keeps the picks, the keys and the pad, and draws only
+   * its focus ring. A decision about the player's own hand is asked by the hand. False when neither can, and the sheet
+   * is drawn: a card in play is only asked for by another, so there it needs a `source`.
+   */
+  #askOnTable(
+    game: GameState,
+    choice: PendingChoice,
+    key: string,
+    may: boolean,
+    source: ChoiceSourcePanel | null,
+  ): boolean {
+    const board = this.#boardScene();
+    if (!board) return false;
+    const local = this.#localNow();
+    // The Board knows the decision as the game asks it, which a payment's own tiles are not.
+    const asked = local || !game.pendingChoice ? key : choiceSheetKey(game.pendingChoice);
+    if (!may || !board.takesTableAsk(asked)) return board.askOnTable(asked, null);
+    const deps = gameDeps();
+    const title = local?.title ?? promptTitleOf(choice.prompt, deps, choice, game);
+    const header = choiceHeaderOf(game, choice, deps, title);
+    // The Board's own question says itself what it is for.
+    const label = local?.title ?? header.title;
+    const spending =
+      !local && isSpendChoice(choice) && game.pendingChoice
+        ? spendQuestionOf(game, game.pendingChoice, choice, this.#selected, label, deps)
+        : null;
+    const sheet = spending?.sheet ?? null;
+    const inHand = spending ? null : handQuestionOf(game, choice, this.#selected, deps);
+    const question =
+      spending || inHand || !source
+        ? null
+        : tableQuestionOf(
+            game,
+            choice,
+            this.#selected,
+            { label, name: cardName(game, source.instanceId), instanceId: source.instanceId },
+            deps,
+            local && ((id) => local.outcome(id)),
+          );
+    const optionIds = (spending ?? inHand ?? question)?.optionIds;
+    // A card of the hand is picked and then sent, as one that pays a cost is.
+    const many = spending !== null || inHand !== null || question?.many === true;
+    if (!optionIds) return board.askOnTable(asked, null);
+    const session = this.#sessionState();
+    const whose = decisionLabel(choice, game, session.perspectiveId);
+    const { minSelections: least, maxSelections: most } = choice;
+    const words = [
+      local && source ? cardName(game, source.instanceId) : header.subtitle,
+      whose === t("decision.yours") ? null : whose,
+      choice.soleDecider ? t("choice.peril") : null,
+      question?.shared,
+      choiceSheetNoteOf(game, choice, deps),
+      // One press answers a single pick: its cards say what each comes to, and nothing is picked to count.
+      many ? local?.note(this.#selected) : null,
+      spending ? (sheet?.note ?? label) : null,
+      discardCountNoteOf(choice.prompt, choice) ??
+        (many && !spending ? t("choice.selectCount", { range: least === most ? least : `${least}–${most}` }) : null),
+    ].filter((line) => Boolean(line));
+    this.#tableShown = inlineShownFor(this.#tableShown, key, Date.now());
+    // A press that began with the one that raised the question is no answer to it (#253).
+    const answers = (): boolean =>
+      !this.#motion.leaving && inlinePressAnswers(this.#tableShown, key, this.#choiceId, Date.now());
+    const decline = canDeclineChoice(choice)
+      ? {
+          label: sheet?.declineLabel || declineLabelOf(game, choice),
+          // Neither Start nor Escape declines.
+          start: false as const,
+          escape: false as const,
+          onClick: () => {
+            if (!answers()) return;
+            this.#selected = [];
+            void this.#confirm();
+          },
+        }
+      : null;
+    const wayOut = choiceBackOutOf({
+      local: local !== null,
+      trail: session.commandTrail,
+      choice,
+      perspectiveId: session.perspectiveId,
+      noRewind: roomUndoOffOf(session.config) || seatNoRewind(),
+    });
+    const backOut = wayOut
+      ? {
+          label: t(wayOut.nevermind ? "board.action.nevermind" : "choice.backOut"),
+          onClick: () => void (answers() && this.#backOut(wayOut.target)),
+        }
+      : null;
+    const picking = many && !(decline && this.#selected.length === 0);
+    const send = picking
+      ? {
+          label: sheet?.confirmLabel ?? commitLabelOf(choice),
+          enabled: spending ? spending.payment.payReady : this.#canCommit(choice),
+          onClick: () => void (answers() && this.#confirm()),
+        }
+      : null;
+    const primary = send ?? (backOut ? decline : null);
+    const cancel = backOut ?? (send ? null : decline);
+    const ids = [...optionIds.keys()];
+    const optionOf = (id: InstanceId): string => optionIds.get(id)!;
+    const tap = (id: InstanceId): void => {
+      if (!answers()) return;
+      if (many) return this.#toggle(optionOf(id), choice.maxSelections);
+      this.#selected = [optionOf(id)];
+      void this.#confirm();
+    };
+    const shown = board.askOnTable(asked, {
+      key: asked,
+      cards: ids,
+      panel: question?.panel ?? null,
+      ...(inHand ? { hand: { title: label, picked: inHand.picked, source: source?.instanceId ?? null } } : {}),
+      ...(spending
+        ? { hand: { title: label, picked: new Set(), source: spending.payment.subject, payment: spending.payment } }
+        : {}),
+      question: words.map((line) => `${line!.charAt(0).toUpperCase()}${line!.slice(1)}`).join("  ·  "),
+      press: tap,
+      moved: () => this.#onTable && this.#drawFocusRing(),
+      lost: () => this.#rebuild(),
+      buttons: {
+        onTitle: source ? () => this.#inspectSource(source) : undefined,
+        ...(primary ? { primary } : {}),
+        ...(cancel ? { cancel } : {}),
+        placed: (rects) => {
+          const declined = primary === decline ? rects.primary : cancel === decline ? rects.cancel : null;
+          if (send && rects.primary) this.#focusRects.set(choiceFocusKey({ kind: "confirm" }), rects.primary);
+          if (decline && declined) this.#focusRects.set(choiceFocusKey({ kind: "decline" }), declined);
+        },
+      },
+    });
+    if (!shown) {
+      this.#focusRects.clear();
+      return false;
+    }
+    this.#onTable = { optionIds, many };
+    this.#drawnBackOut = wayOut?.target ?? null;
+    this.#route = [
+      ...ids.map((id): ChoiceFocusTarget => ({ kind: "option", optionId: optionOf(id) })),
+      ...(send ? [{ kind: "confirm" } as const] : []),
+      ...(decline && !send ? [{ kind: "decline" } as const] : []),
+    ];
+    for (const id of ids) {
+      const optionId = optionOf(id);
+      this.#focusRects.set(choiceFocusKey({ kind: "option", optionId }), board.askedCardRect(id)!);
+      this.#registerTilePick(board.askedCardRect(id)!, optionId, () => tap(id));
+    }
+    this.#drawFocusRing();
+    return true;
+  }
+
+  /** The offered card an option on the table stands for. */
+  #tableCard(optionId: string): InstanceId | null {
+    return [...(this.#onTable?.optionIds ?? [])].find(([, option]) => option === optionId)?.[0] ?? null;
   }
 
   /**
@@ -3737,7 +3963,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       // backs out, so it is not Decline's glyph.
       const decline = new McButton(this, {
         kind: "quiet",
-        label: payment
+        label: payment?.declineLabel
           ? payment.declineLabel
           : this.#pairing
             ? "Assign none"
@@ -4713,6 +4939,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       const row = this.#scrolledRows.get(choiceFocusKey(this.#focus));
       if (row !== undefined) this.#optionRegion?.scrollIntoView(row);
     }
+    const card = this.#focus?.kind === "option" ? this.#tableCard(this.#focus.optionId) : null;
+    if (card) this.#boardScene()?.revealAsked(card);
     this.#drawFocusRing();
   }
 
@@ -4786,6 +5014,12 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
     if (focus.kind === "option" && focus.optionId.startsWith(INSPECT_STOP)) {
       this.#inspectCardId(focus.optionId.slice(INSPECT_STOP.length));
+      return;
+    }
+    // On the table one pick is the whole answer, as a finger's press there is.
+    if (focus.kind === "option" && this.#onTable && !this.#onTable.many) {
+      this.#selected = [focus.optionId];
+      void this.#confirm();
       return;
     }
     if (focus.kind === "option") {
@@ -4903,6 +5137,11 @@ export class ChoiceOverlay extends Phaser.Scene {
 
   #onInspectToggle(optionId: string): void {
     if (this.#motion.leaving) return;
+    // On the table one pick is the whole answer.
+    if (this.#onTable && !this.#onTable.many) {
+      this.#selected = [optionId];
+      return void this.#confirm();
+    }
     this.#toggle(optionId, this.#maxSelections);
   }
 

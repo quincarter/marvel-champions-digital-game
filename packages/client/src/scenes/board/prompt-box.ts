@@ -11,7 +11,7 @@ import { onTap } from "../../ui/tap.js";
 import { addPressShield } from "../../ui/press-shield.js";
 import { fitText, fitWrapped, label, McButton, type McButtonOptions } from "../../ui/widgets.js";
 import { appSession } from "../../session.js";
-import type { PromptRect, Rect } from "../../view/layout.js";
+import { CARD_ASPECT, type PromptRect, type Rect } from "../../view/layout.js";
 import {
   lineSteps,
   promptBoxLayout,
@@ -64,7 +64,7 @@ export interface BoxPrompt {
    */
   readonly compacts?: boolean;
   /** A press on the title (a cost's question, which reads as a button). */
-  readonly onTitle?: () => void;
+  readonly onTitle?: (() => void) | undefined;
   readonly stepper?: {
     readonly value: string;
     readonly place: (less: McButtonOptions, more: McButtonOptions) => void;
@@ -75,13 +75,17 @@ export interface BoxPrompt {
   /** The least width a choice may have; left out, two share a row when they fit. */
   readonly choiceWidth?: number;
   readonly progress?: { readonly text: string; readonly paid: number; readonly pips: number };
-  /** The forward button (Pay, Play it, Confirm). */
-  readonly primary?: BoxButton;
+  /** The forward button (Pay, Play it, Confirm). `start: false` for one that Start does not press. */
+  readonly primary?: BoxButton & { readonly start?: false; readonly width?: number };
   /**
    * The way out. `escape: false` for a Decline that does not do what Escape does; `glyph: false` for a box that lies
    * under a panel with a Cancel of its own, where a key hint would float over the dimmed button.
    */
   readonly cancel?: BoxButton & { readonly escape?: false; readonly glyph?: false; readonly width?: number };
+  /** The buttons stand beside the words, for a low box across a phone. Its `progress` is pips after the title alone. */
+  readonly beside?: true;
+  /** Draws a small picture of the card asked about, at the left of the words. */
+  readonly picture?: (rect: Rect) => void;
   /** Told where the buttons at the foot landed. */
   readonly placed?: (rects: { readonly primary: Rect | null; readonly cancel: Rect | null }) => void;
 }
@@ -104,6 +108,10 @@ const LEAST_WORD_BUTTON_WIDTH = 104;
 /** A compact box's choices share a row from this width. */
 const COMPACT_CHOICE_WIDTH = 96;
 const NOTE_HEIGHT = 16;
+const PICTURE_WIDTH = 32;
+const PICTURE_GAP = 8;
+/** In a low box a title shrinks this far to keep to one line; a longer one takes two. */
+const TITLE_SHRINK = 0.8;
 
 const outlined = (): Pick<McButtonOptions, "kind" | "type" | "tint"> => ({
   kind: "secondary",
@@ -148,6 +156,8 @@ interface Compact {
   readonly title: boolean;
 }
 
+const leadOf = (prompt: BoxPrompt): number => (prompt.picture ? PICTURE_WIDTH + PICTURE_GAP : 0);
+
 /** The box's title and lines of words, wrapped to its width and not yet placed. */
 function promptWords(
   ctx: BoardDrawContext,
@@ -157,15 +167,20 @@ function promptWords(
   compact: Compact | null = null,
 ) {
   const { scene } = ctx;
-  const inner = promptWordsWidth(box.width, compact?.title ? 0 : progress, footWidths(prompt));
+  const inner = promptWordsWidth(box.width, compact?.title ? 0 : progress, footWidths(prompt), {
+    beside: prompt.beside === true,
+    lead: leadOf(prompt),
+  });
   const inkHex = surface.inkOnHue.hex;
   const title = scene.add.text(0, 0, prompt.title, textStyle(typeRole.barTitle, inkHex)).setLetterSpacing(1);
-  fitWrapped(title, compact?.title ? inner - progress - PIP_GAP : inner, compact ? 1 : 3, typeRole.barTitle.size);
+  const titleWidth = compact?.title ? inner - progress - PIP_GAP : inner;
+  const oneLine = compact !== null || (prompt.beside && title.width * TITLE_SHRINK <= inner);
+  fitWrapped(title, titleWidth, oneLine ? 1 : prompt.beside ? 2 : 3, typeRole.barTitle.size);
 
   // The engine's last refusal, which the action bar under the box would have said (not while paying, as there).
   const error = ctx.controller.selection.kind === "paying" ? null : appSession().store.state.error;
   const said: readonly BoxWords[] = compact ? compact.lines : (prompt.lines ?? []);
-  const asked = [...said, ...(error ? [{ text: error }] : [])];
+  const asked = [...said, ...(error && prompt.title ? [{ text: error }] : [])];
   const lines = asked.map(({ text }) => {
     const line = scene.add.text(0, 0, text, textStyle(typeRole.emphasis, inkHex));
     if (compact?.oneLine) fitWrapped(line, inner, 1, typeRole.emphasis.size);
@@ -186,6 +201,8 @@ export function measurePromptBox(ctx: BoardDrawContext, box: Rect, prompt: BoxPr
       title: title.height,
       lines: lines.map((line) => line.height),
       buttons: footWidths(prompt),
+      lead: leadOf(prompt),
+      ...(prompt.beside ? { beside: true } : {}),
     },
   );
   title.destroy();
@@ -202,9 +219,10 @@ export function drawPromptBox(ctx: BoardDrawContext, corner: PromptRect, prompt:
 
   const inkHex = surface.inkOnHue.hex;
   const choices = prompt.choices ?? [];
-  const progressText = prompt.progress
-    ? scene.add.text(0, 0, prompt.progress.text, textStyle(typeRole.barTitle, inkHex)).setOrigin(0, 0.5)
-    : null;
+  const progressText =
+    prompt.progress && !prompt.beside
+      ? scene.add.text(0, 0, prompt.progress.text, textStyle(typeRole.barTitle, inkHex)).setOrigin(0, 0.5)
+      : null;
   const pips = prompt.progress?.pips ?? 0;
   const countWidth = (radius: number, gap: number): number =>
     progressText ? progressText.width + (pips > 0 ? 10 + pips * (radius * 2 + gap) : 0) : 0;
@@ -244,6 +262,8 @@ export function drawPromptBox(ctx: BoardDrawContext, corner: PromptRect, prompt:
           : {}),
         progress: progressWidth,
         buttons: footWidths(prompt),
+        lead: leadOf(prompt),
+        ...(prompt.beside ? { beside: true } : {}),
       }),
     };
   };
@@ -287,6 +307,23 @@ export function drawPromptBox(ctx: BoardDrawContext, corner: PromptRect, prompt:
   ctx.frame.promptOverHand = prompt.coversHand === true;
 
   title.setPosition(layout.title.x, layout.title.y);
+  const drawPips = (from: number, y: number, radius: number, gap: number): void => {
+    const g = scene.add.graphics();
+    for (let index = 0; index < pips; index += 1) {
+      const x = from + radius + index * (radius * 2 + gap);
+      if (index < prompt.progress!.paid) g.fillStyle(inkHex, 1).fillCircle(x, y, radius);
+      else g.lineStyle(2.5, inkHex, 1).strokeCircle(x, y, radius - 1);
+    }
+  };
+  const pipsWidth = pips * (PIP_RADIUS * 2 + PIP_GAP) - PIP_GAP;
+  if (prompt.beside && pips > 0 && title.displayWidth + 10 + pipsWidth <= layout.title.width)
+    drawPips(title.x + title.displayWidth + 10, title.y + title.displayHeight / 2, PIP_RADIUS, PIP_GAP);
+  prompt.picture?.({
+    x: layout.title.x - leadOf(prompt),
+    y: layout.title.y,
+    width: PICTURE_WIDTH,
+    height: PICTURE_WIDTH / CARD_ASPECT,
+  });
   if (prompt.onTitle) {
     const zone = scene.add
       .zone(layout.title.x, rect.y, layout.title.width, layout.title.y + layout.title.height - rect.y)
@@ -331,13 +368,7 @@ export function drawPromptBox(ctx: BoardDrawContext, corner: PromptRect, prompt:
     const [radius, gap] = layout.tight ? [SMALL_PIP_RADIUS, SMALL_PIP_GAP] : [PIP_RADIUS, PIP_GAP];
     progressText.setPosition(at.x, at.y + at.height / 2);
     fitText(progressText, at.width, typeRole.barTitle.size);
-    const g = scene.add.graphics();
-    for (let index = 0; index < (placed.compact?.title ? 0 : pips); index += 1) {
-      const x = at.x + progressText.width + 10 + radius + index * (radius * 2 + gap);
-      const y = at.y + at.height / 2;
-      if (index < prompt.progress!.paid) g.fillStyle(inkHex, 1).fillCircle(x, y, radius);
-      else g.lineStyle(2.5, inkHex, 1).strokeCircle(x, y, radius - 1);
-    }
+    if (!placed.compact?.title) drawPips(at.x + progressText.width + 10, at.y + at.height / 2, radius, gap);
   }
 
   let primaryRect: Rect | null = null;
@@ -347,7 +378,8 @@ export function drawPromptBox(ctx: BoardDrawContext, corner: PromptRect, prompt:
     // A forward button that cannot be pressed yet is an outlined one, greyed: faded red on yellow reads as neither.
     const look = prompt.primary.enabled === false ? outlined() : filled();
     const long = prompt.primary.label.length > 14 ? { wrap: true, wrapFit: true } : {};
-    addBarButton(ctx, { ...look, ...long, ...prompt.primary, rect: primaryRect }, { primary: true });
+    const { start, width: _wanted, ...button } = prompt.primary;
+    addBarButton(ctx, { ...look, ...long, ...button, rect: primaryRect }, { primary: start !== false });
   }
   if (prompt.cancel) {
     cancelRect = layout.buttons[prompt.primary ? 1 : 0]!;

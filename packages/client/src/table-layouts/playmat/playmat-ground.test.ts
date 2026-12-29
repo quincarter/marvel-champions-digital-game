@@ -52,7 +52,7 @@ function table() {
   const ground = { drawMats: vi.fn(() => made.add("mat")), freeMats: vi.fn() };
   let arrive!: () => void;
   const loads = vi.fn(() => new Promise<typeof ground>((resolve) => (arrive = () => resolve(ground))));
-  const layout = playmatLayout({} as TableLayout, loads);
+  const layout = playmatLayout(loads);
   const draw = () => layout.drawGround!(made.scene, layoutOf(layout), SCREEN);
   return { ...made, layout, ground, loads, draw, arrive: () => arrive() };
 }
@@ -86,7 +86,7 @@ describe("a ground drawn before the mats' code is here", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const made = fakeScene();
     const loads = vi.fn(() => Promise.reject(new Error("offline")));
-    const layout = playmatLayout({} as TableLayout, loads);
+    const layout = playmatLayout(loads);
     const draw = () => layout.drawGround!(made.scene, layoutOf(layout), SCREEN);
     draw();
     await later();

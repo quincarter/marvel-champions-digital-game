@@ -4,9 +4,9 @@ import { boardLayout } from "../board-layout.js";
 import { currentTableLayout, DEFAULT_TABLE_LAYOUT_ID, useTableLayout } from "../index.js";
 import { playmatLayout } from "./playmat-layout.js";
 
-const onPhone = currentTableLayout();
-beforeAll(() => useTableLayout("playmat", playmatLayout(onPhone)));
-afterAll(() => useTableLayout(DEFAULT_TABLE_LAYOUT_ID, onPhone));
+const before = currentTableLayout();
+beforeAll(() => useTableLayout("playmat", playmatLayout()));
+afterAll(() => useTableLayout(DEFAULT_TABLE_LAYOUT_ID, before));
 
 /** How wide a card of the opening hand is over this table at a Card size. */
 function cardWidthAt(width: number, height: number, playerCount: number, count: number, cardScale: number): number {

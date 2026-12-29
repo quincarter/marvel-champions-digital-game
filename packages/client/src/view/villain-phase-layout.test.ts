@@ -182,3 +182,31 @@ describe("villainPhaseLayout", () => {
     });
   }
 });
+
+describe("on a table too low for the boost cards under what happens now", () => {
+  // Beside a lesson's guide on a TV in couch mode, on a low landscape window, and on a phone held sideways.
+  const LOW: readonly Rect[] = [
+    { x: 281, y: 0, width: 679, height: 540 },
+    { x: 281, y: 0, width: 608, height: 500 },
+    { x: 0, y: 0, width: 800, height: 620 },
+    { x: 234, y: 0, width: 566, height: 620 },
+    { x: 234, y: 0, width: 534, height: 600 },
+    { x: 0, y: 0, width: 924, height: 412 },
+  ];
+
+  test.each(LOW)("keeps every part above the footer, %o", (bounds) => {
+    const formFactor = formFactorFor(bounds.x + bounds.width, bounds.height);
+    for (const boosts of [0, 1, 3]) {
+      const layout = villainPhaseLayout(bounds, formFactor, boosts);
+      const parts = leafRects(layout).filter((rect) => rect.height > 0);
+      parts.forEach((rect, index) => {
+        expect(rect.y + rect.height).toBeLessThanOrEqual(layout.footer.y + layout.footer.height);
+        for (const other of parts.slice(index + 1)) expect(rectsOverlap(rect, other)).toBe(false);
+      });
+      expect(layout.happeningNow.height).toBeGreaterThanOrEqual(140);
+      expect(layout.happeningNow.width).toBeGreaterThanOrEqual(270);
+      expect(layout.boosts.width).toBeGreaterThanOrEqual(190);
+      if (boosts > 0) expect(layout.boosts.height).toBeGreaterThanOrEqual(140);
+    }
+  });
+});

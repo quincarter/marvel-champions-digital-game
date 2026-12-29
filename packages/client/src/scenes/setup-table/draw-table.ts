@@ -28,7 +28,7 @@ import { dotGrid } from "../../tokens.js";
 import { GlyphHints } from "../../ui/glyph-hints.js";
 import { paintDotGrid, type McButton } from "../../ui/widgets.js";
 import { boardModel, type BoardModel, type CharacterPanel } from "../../view/board-model.js";
-import { formFactorFor, scrollLayout, type BoardLayout, type LayoutOptions, type Rect } from "../../view/layout.js";
+import { scrollLayout, type BoardLayout, type LayoutOptions, type Rect } from "../../view/layout.js";
 import { withSeedLine, type LogState } from "../../view/log-lines.js";
 import { logTickerOf } from "../../view/log-dock.js";
 import { PlayAreaScroll } from "../../view/play-area-row.js";
@@ -44,6 +44,7 @@ import { BoardController } from "../board/controller.js";
 import { drawDealtPile } from "../board/dealt-pile.js";
 import { drawHand, HandScroll } from "../board/hand.js";
 import { LOOSE_DRAWERS } from "../board/loose/index.js";
+import { TILE_DRAWERS } from "../board/loose/tiles/index.js";
 import { BoardMotion } from "../board/motion.js";
 import { sceneriesFor } from "../board/scenery/scenery-for.js";
 import type { Sceneries } from "../board/scenery/sceneries.js";
@@ -115,12 +116,9 @@ export function tableModel(game: GameState, seat: PlayerId): BoardModel {
 }
 
 /** The Board's own rule for telling the room on the title bar: setup only ever draws a table of loose cards. */
-const onBarAt = (model: Pick<BoardModel, "competitive">, viewport: Rect): boolean =>
+const onBarAt = (model: Pick<BoardModel, "competitive">): boolean =>
   !model.competitive &&
-  barHoldsRoom(
-    { looseCards: true, formFactor: formFactorFor(viewport.width, viewport.height) },
-    inRoomGame(roomState()) || watchBadgeOf(liveStatus()) !== null,
-  );
+  barHoldsRoom({ looseCards: true }, inRoomGame(roomState()) || watchBadgeOf(liveStatus()) !== null);
 
 function tableRows(model: BoardModel, viewport: Rect) {
   const session = appSession();
@@ -128,7 +126,7 @@ function tableRows(model: BoardModel, viewport: Rect) {
   return setupLayoutOptions({
     model,
     viewport,
-    onBar: onBarAt(model, viewport),
+    onBar: onBarAt(model),
     room: roomState(),
     game: game ?? null,
     hostPrompt: hostPromptEntry(),
@@ -221,6 +219,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
   const rowScrolls = [tools.playAreaScroll, tools.environmentScroll, tools.schemeScroll.across];
   for (const scroll of rowScrolls) scroll.beginDraw();
 
+  const drawers = layout.pictureTiles ? TILE_DRAWERS : LOOSE_DRAWERS;
   const ctx: BoardDrawContext = {
     scene,
     zones: layout.zones,
@@ -301,7 +300,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
   if (zones.threat) {
     const threat = zones.threat;
     part("threat", () => {
-      LOOSE_DRAWERS.schemes(ctx, threat, model, {
+      drawers.schemes(ctx, threat, model, {
         across: layout.schemesAcross === true,
       });
     });
@@ -309,11 +308,11 @@ export function drawTable(input: DrawTableInput): DrawnTable {
   if (zones.enemies) {
     const enemies = zones.enemies;
     part("enemies", () =>
-      LOOSE_DRAWERS.enemies(ctx, enemies, model, { villain: zones.villain, villainAside: sides !== undefined }),
+      drawers.enemies(ctx, enemies, model, { villain: zones.villain, villainAside: sides !== undefined }),
     );
   }
   const { encounter, me, playArea, team, myPiles } = zones;
-  if (encounter) part("encounter", () => LOOSE_DRAWERS.encounter(ctx, encounter, model, null));
+  if (encounter) part("encounter", () => drawers.encounter(ctx, encounter, model, null));
   const covers = [zones.actionBar, layout.basics].filter((rect) => rect !== undefined);
   if (me)
     part("me", () => {
@@ -328,7 +327,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
           covers,
           dealt: model.myDealt,
         });
-      } else LOOSE_DRAWERS.identity(ctx, me, model);
+      } else drawers.identity(ctx, me, model);
     });
   const villain = model.villain;
   if (sides && villain) {
@@ -341,13 +340,13 @@ export function drawTable(input: DrawTableInput): DrawnTable {
       }),
     );
   }
-  if (myPiles) part("myPiles", () => LOOSE_DRAWERS.myPiles?.(ctx, myPiles, model));
+  if (myPiles) part("myPiles", () => drawers.myPiles?.(ctx, myPiles, model));
   if (playArea)
     part("playArea", () => {
       if (layout.compactPlayerRow) drawPlayArea(ctx, playArea, model, { compact: true });
-      else LOOSE_DRAWERS.playArea(ctx, playArea, model);
+      else drawers.playArea(ctx, playArea, model);
     });
-  if (team) part("team", () => LOOSE_DRAWERS.team(ctx, team, model, layout.teamStacked === true));
+  if (team) part("team", () => drawers.team(ctx, team, model, layout.teamStacked === true));
   if (input.withHand) part("hand", () => drawHand(ctx, zones.hand, model));
   for (const scroll of rowScrolls) scroll.endDraw();
 
@@ -360,15 +359,12 @@ export function drawTable(input: DrawTableInput): DrawnTable {
     ...(roomView.turn
       ? {
           turn: {
-            text: t(
-              onBarAt(model, viewport) ? shortTurnKey(roomView.turn.key) : roomView.turn.key,
-              roomView.turn.params,
-            ),
+            text: t(onBarAt(model) ? shortTurnKey(roomView.turn.key) : roomView.turn.key, roomView.turn.params),
             tone: roomView.turn.tone,
           },
         }
       : {}),
-    ...(onBarAt(model, viewport) ? { onBar: { notice: null, onNoticeRect: () => {} } } : {}),
+    ...(onBarAt(model) ? { onBar: { notice: null, onNoticeRect: () => {} } } : {}),
     ...(storyRow > 0 ? { storyRow } : {}),
     notSaving: appSession().store.state.saveError !== null,
     // The bar holds the Board's controls where the Board has them; setup answers none of these.

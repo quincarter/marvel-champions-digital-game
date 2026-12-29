@@ -1,4 +1,4 @@
-/** Which cards in play pay for a card where they lie on a phone's table, and which are shown as tiles beside the hand. */
+/** Which cards in play pay for a card where they lie on a table of loose cards, and which are shown as tiles beside the hand. */
 
 import type { InstanceId } from "@mc/engine";
 import type { PaymentSourceView } from "./payment-model.js";
@@ -17,7 +17,7 @@ export interface PayRoom {
   readonly scrolls: (source: PaymentSourceView) => boolean;
   /** The foot of the title bar. */
   readonly top: number;
-  /** The hand's top before it rises, and where it is now. */
+  /** The hand's top before it rises (Infinity for one that stays where it is), and where it is now. */
   readonly handRest: number;
   readonly handTop: number;
 }

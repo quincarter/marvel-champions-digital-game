@@ -41,7 +41,7 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
       { d: "M40 64H80V76H40Z", fill: "parchment" },
     ],
     searchWords: MAT_SEARCH_WORDS,
-    load: async () => (await import("./playmat/playmat-layout.js")).playmatLayout(classicLayout),
+    load: async () => (await import("./playmat/playmat-layout.js")).playmatLayout(),
     loadOptions: async () => {
       await import("./playmat/mc-playmat-options/mc-playmat-options.js");
       return () => document.createElement("mc-playmat-options");

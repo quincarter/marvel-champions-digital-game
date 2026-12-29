@@ -187,7 +187,12 @@ import {
   tableHoldOf,
 } from "../view/villain-replay.js";
 import type { VillainMotionPlan } from "../view/loose-villain-motion.js";
-import { stepPanelFits, stepPanelLayout, type StepPanelShape } from "../view/loose-villain-panel-layout.js";
+import {
+  dockAsksInterrupt,
+  stepPanelFits,
+  stepPanelLayout,
+  type StepPanelShape,
+} from "../view/loose-villain-panel-layout.js";
 import { choiceHeaderText } from "../view/choice-source.js";
 import { drawStepPanel, type StepPanelAnswer, type StepPanelModel } from "../ui/loose-villain-panel.js";
 import type { VillainCardMark } from "../ui/loose-villain-mark.js";
@@ -315,7 +320,9 @@ import { VariableListScroll } from "../view/variable-list-scroll.js";
 import { VILLAIN_RECAP_PAUSE_MS, cardSizeFactor, flipDurationMs, villainBeatIntervalMs } from "../settings.js";
 import {
   confirmKeyPressesPhase,
+  isLowDock,
   openDockGrow,
+  villainBandOptions,
   villainDockWidthFor,
   villainPresentationFor,
   villainWideDockWidthFor,
@@ -1431,16 +1438,15 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (choice.playerId !== state.perspectiveId || this.#expanded.has(choice.choiceId)) return null;
     if (this.#decisionAhead()) return null;
     const { width, height } = this.scale.gameSize;
-    const formFactor = formFactorFor(width, height);
     // A lesson narrates the sheet's own options (the guide's GUIDE PICK stamp): it keeps the sheet.
     if (this.#guideActive()) return null;
     const kind = villainPresentationFor({
-      formFactor,
+      size: { width, height },
       dockTable: appSession().settings.villainDockTable,
       recap: false,
       peeking: false,
     });
-    if (kind === "full") return null;
+    if (kind === "full" || (this.#lowDock() && !this.#defendFitsSteps(state.game!))) return null;
     if (this.#gateEligible()) return this.#started && this.#answered.has(choice.choiceId) ? choice.choiceId : null;
     return choice.choiceId;
   }
@@ -1460,12 +1466,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (this.#decisionAhead() || this.#guideActive()) return null;
     const { width, height } = this.scale.gameSize;
     const kind = villainPresentationFor({
-      formFactor: formFactorFor(width, height),
+      size: { width, height },
       dockTable: appSession().settings.villainDockTable,
       recap: false,
       peeking: false,
     });
-    if (kind === "full") return null;
+    if (kind === "full" || (this.#lowDock() && !this.#ordersInSteps(state.game!))) return null;
     if (this.#gateEligible()) return this.#started && this.#answered.has(choice.choiceId) ? choice.choiceId : null;
     return choice.choiceId;
   }
@@ -1525,11 +1531,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const settings = appSession().settings;
     if (this.#autoAdvance() !== "off") return false;
     const { width, height } = this.scale.gameSize;
-    const formFactor = formFactorFor(width, height);
     // A lesson narrates the sheet's own options (its GUIDE PICK stamp and spotlight), so it keeps the sheet on top.
     if (this.#guideActive()) return false;
     const kind = villainPresentationFor({
-      formFactor,
+      size: { width, height },
       dockTable: settings.villainDockTable,
       recap: false,
       peeking: false,
@@ -1871,14 +1876,16 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
   /**
    * The shape the phase opens in before anything is drawn, as `#drawNow` works it out: docked unless the docked table
-   * is off or a lesson's guide strip takes a small screen full screen (a desktop lesson's guide rail still docks).
+   * is off or a lesson's guide strip takes a small screen full screen (a desktop lesson's guide rail still docks,
+   * but on a short table, whose low dock has no room for a lesson's panel).
    */
   #dockedShape(): VillainDockKind {
     const { width, height } = this.scale.gameSize;
     const formFactor = formFactorFor(width, height);
     if (isSmallScreen(formFactor) && this.#boardScene()?.guideStripContent() != null) return "full";
+    if (this.#guideActive() && isLowDock({ width, height })) return "full";
     return villainPresentationFor({
-      formFactor,
+      size: { width, height },
       dockTable: appSession().settings.villainDockTable,
       recap: false,
       peeking: false,
@@ -2453,18 +2460,23 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const dockedDefendId = this.#dockedDefendId();
     const dockedDecisionId = this.#dockedDecisionId();
     const dockedBase = villainPresentationFor({
-      formFactor,
+      size: { width, height },
       dockTable: settings.villainDockTable,
       recap: false,
       peeking: false,
     });
     // A tutorial's bottom guide strip lives inside the full-screen panel on a small screen, so a lesson keeps it.
     const dockedRecap =
-      recapNow && !this.#recapExpanded && guideStrip === null && guideRailWidth === 0 && dockedBase !== "full";
+      recapNow &&
+      !this.#recapExpanded &&
+      guideStrip === null &&
+      guideRailWidth === 0 &&
+      dockedBase !== "full" &&
+      !this.#lowDock();
     const docking = villainPresentationFor({
-      formFactor,
+      size: { width, height },
       dockTable: settings.villainDockTable,
-      recap: (recapNow && !dockedRecap) || guideStrip !== null,
+      recap: (recapNow && !dockedRecap) || guideStrip !== null || (guideRailWidth > 0 && isLowDock({ width, height })),
       // A defend peeks too (#231): the banner's ANSWER brings its docked panel back.
       peeking: this.#peeking && !dockedRecap,
     });
@@ -2479,27 +2491,38 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       pausedInline && (docking === "band" || docking === "rail")
         ? boardScene?.villainPanelFor(docking, docking === "rail" ? villainDockWidthFor(width) : 0)
         : null;
-    // On loose cards the step panel answers it: it must also hold the answers, and "All details" leaves it.
-    const stepsHold =
+    const loose = boardScene?.looseCardsShown() === true;
+    const viewport: Rect = { x: 0, y: 0, width, height };
+    // The foot of a table of loose cards: as short as asks the question whole, or opened, or else the full screen.
+    const asksAt = (grow: number): boolean =>
+      dockAsksInterrupt(
+        { ...viewport, height: villainBandOptions(viewport, grow).villainFoot ?? 0 },
+        pausedInline?.length ?? 0,
+        costWarning,
+      );
+    // On loose cards the step panel answers it, and "All details" leaves it. A guided lesson keeps the dock: its words
+    // point at it.
+    const stepsAsk = pausedInline !== null && loose && !this.#guideActive();
+    const detailed = stepsAsk && this.#detailsFor !== null;
+    const steps = stepsAsk && docking === "band";
+    const openGrow = openDockGrow(viewport);
+    const openForInterrupt = steps && !detailed && !asksAt(0) && asksAt(openGrow);
+    const besideHolds =
+      !stepsAsk ||
       !dockPanel ||
-      // A guided lesson keeps the dock: its words point at it.
-      this.#guideActive() ||
-      boardScene?.looseCardsShown() !== true ||
-      (this.#detailsFor === null &&
-        stepPanelFits(docking === "band" ? "dock" : "side", dockPanel, {
-          choices: (pausedInline?.length ?? 0) > 1 ? pausedInline!.length : 0,
-          second: true,
-        }));
-    const fits =
-      !dockPanel ||
-      (stepsHold &&
-        dockHoldsInterrupt(docking === "band" ? "band" : "rail", {
-          panel: dockPanel,
-          revealing: false,
-          interruptOptions: pausedInline?.length ?? 0,
-          interruptWarning: costWarning !== null,
-          cardScale: cardSizeFactor(settings.cardSize),
-        }));
+      stepPanelFits("side", dockPanel, { choices: pausedInline.length > 1 ? pausedInline.length : 0, second: true });
+    const fits = steps
+      ? !detailed && (asksAt(0) || openForInterrupt)
+      : !dockPanel ||
+        (!detailed &&
+          besideHolds &&
+          dockHoldsInterrupt(docking === "band" ? "band" : "rail", {
+            panel: dockPanel,
+            revealing: false,
+            interruptOptions: pausedInline?.length ?? 0,
+            interruptWarning: costWarning !== null,
+            cardScale: cardSizeFactor(settings.cardSize),
+          }));
     const kind = fits ? docking : "full";
     this.#dockTooLow = !fits;
     // The interrupts are on screen, so a hidden phase is back, as it is when the dock has room for them.
@@ -2516,7 +2539,6 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       (game.pendingChoice?.options.every((option) => decisionOptionIsCard(option.ref.kind)) ?? false);
     // On loose cards the table keeps one size from step to step: the step panel answers a defend or an order at its
     // ordinary width, and only what cannot be read there widens it.
-    const loose = boardScene?.looseCardsShown() === true;
     const unfitDefend = dockedDefendId !== null && !this.#defendFitsSteps(game);
     const wide = loose ? unfitDefend : dockedDefendId !== null || cardDecision || dockedRecap;
     // The tall band's compact hero row says who is defending only while a defend is up (`#drawDefend` sets it).
@@ -2553,7 +2575,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
             interruptWarning: !loose && costWarning !== null,
           }),
           // "All details" opens the short dock only as far as leaves the hero's mat and the hand whole.
-          ...(loose && this.#dockOpen ? { grow: openDockGrow({ x: 0, y: 0, width, height }) } : {}),
+          ...(loose && (this.#dockOpen || openForInterrupt) ? { grow: openGrow } : {}),
         },
       );
       const panel = boardScene.villainDockRects()?.panel;
@@ -2977,7 +2999,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (choice && state && this.#sheetOverPhase()) {
       const { width, height } = this.scale.gameSize;
       const kind = villainPresentationFor({
-        formFactor: formFactorFor(width, height),
+        size: { width, height },
         dockTable: appSession().settings.villainDockTable,
         recap: false,
         peeking: false,
@@ -3024,7 +3046,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (tucked) {
       const { width, height } = this.scale.gameSize;
       const kind = villainPresentationFor({
-        formFactor: formFactorFor(width, height),
+        size: { width, height },
         dockTable: appSession().settings.villainDockTable,
         recap: false,
         peeking: false,
@@ -4351,6 +4373,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     const board = this.#boardScene();
     if (!board?.looseCardsShown() || kind === "tab" || this.#guideActive()) return null;
     return kind === "rail" ? "side" : "dock";
+  }
+
+  /** The dock is a low row that cannot grow: an answer that does not fit it takes the full-screen sheet. */
+  #lowDock(): boolean {
+    return this.#stepsShape("band") !== null && isLowDock(this.scale.gameSize);
   }
 
   /** A defend whose answers fit side by side as buttons; a longer list keeps its own sheet. */

@@ -89,7 +89,6 @@ export class BoardTipMount {
     this.#state = result.state;
     if (result.tip) {
       this.#displayed = result.tip;
-      setGuidePrefs(markTipSeen(guidePrefs(), result.tip.id));
     }
   }
 
@@ -138,6 +137,9 @@ export class BoardTipMount {
     });
     toast.update(content, viewport, smallScreen, zones.hand, zones.playArea);
     this.#lastToast = toast;
+    // Seen once it is on screen: one held back until the player's next move may come up again.
+    const { id } = this.#displayed;
+    if (!guidePrefs().seenTips.includes(id)) setGuidePrefs(markTipSeen(guidePrefs(), id));
     if (this.#regionActive) this.#applyRegionFocus();
   }
 

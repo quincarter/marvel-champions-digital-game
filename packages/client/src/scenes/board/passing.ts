@@ -5,3 +5,5 @@
  */
 export const PASSING_DEPTH = 900;
 export const LASTING = "lasting";
+/** Marks a picture that is the table itself (a mat's print): bare ground, whatever its size. */
+export const GROUND = "ground";

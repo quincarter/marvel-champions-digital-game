@@ -12,10 +12,12 @@
 import {
   applyCommand,
   cardOf,
+  combineRequirements,
   handCardResources,
   locateCard,
   paymentOptionsPool,
   poolTotal,
+  spendPays,
   type EngineDeps,
   type GameState,
   type InstanceId,
@@ -47,8 +49,8 @@ export interface PaymentSheetView {
 export function chosenResourcesNoteOf(prompt: PendingChoice["prompt"]): string | null {
   if (prompt.kind !== "payForAbility" || !prompt.chosenResources) return null;
   const { min, max } = prompt.chosenResources;
-  const spent = min === max ? `${max}` : `${min} to ${max}`;
-  return `Pay ${spent}. Up to ${max} are spent; extra is overpaid.`;
+  const range = min === max ? `${max}` : t("payNote.range", { min, max });
+  return t("payNote.chosen", { range, max });
 }
 
 export const isPaymentSheet = (choice: Pick<PendingChoice, "prompt">): boolean =>
@@ -68,10 +70,16 @@ const requirementTotal = (requirement: ResourceRequirement): number =>
  * The card a required payment is for, read off the effects frame that asked (`_play.card`, `playFromHand.mustPay`):
  * "Alluring Call" and "Trance of Greed" make the player play a card, and this is that card.
  */
-export function playedCardOf(state: GameState, choice: PendingChoice): InstanceId | null {
+export const playedCardOf = (state: GameState, choice: PendingChoice): InstanceId | null =>
+  boundCard(state, choice, "_play.card");
+
+/** The card whose Action an effect has the player use (`_use.card`), which its cost is priced for. */
+export const usedCardOf = (state: GameState, choice: PendingChoice): InstanceId | null =>
+  boundCard(state, choice, "_use.card");
+
+function boundCard(state: GameState, choice: PendingChoice, binding: string): InstanceId | null {
   const frame = choice.frameId === null ? undefined : state.stack?.find((entry) => entry.frameId === choice.frameId);
-  const bound = frame && "bindings" in frame ? frame.bindings["_play.card"]?.[0] : undefined;
-  return bound ?? null;
+  return (frame && "bindings" in frame ? frame.bindings[binding]?.[0] : undefined) ?? null;
 }
 
 /**
@@ -82,7 +90,7 @@ export function requiredPaymentNoteOf(state: GameState, choice: PendingChoice): 
   if (choice.prompt.kind !== "spendResources") return null;
   const card = playedCardOf(state, choice);
   if (choice.prompt.required !== true) return card ? skippablePlayNoteOf(state, choice, card) : null;
-  return card ? `You must play ${cardName(state, card)}. Pick what pays.` : "You must play this card. Pick what pays.";
+  return card ? t("payNote.must", { card: cardName(state, card) }) : t("payNote.mustThis");
 }
 
 /**
@@ -94,7 +102,9 @@ export function skippablePlayNoteOf(state: GameState, choice: PendingChoice, car
   const source = frame && "selfInstanceId" in frame ? frame.selfInstanceId : null;
   const used = source !== null && cardOf(state, source) && state.instances[source]?.exhausted === true;
   const name = cardName(state, card);
-  return used ? `Pay for ${name}, or ${cardName(state, source)} stays exhausted.` : `Pay for ${name}.`;
+  return used
+    ? t("payNote.orExhausted", { card: name, source: cardName(state, source) })
+    : t("payNote.card", { card: name });
 }
 
 export function paymentSheetView(
@@ -124,8 +134,10 @@ export function paymentSheetView(
     };
   }
   if (prompt.kind === "spendResources") {
+    // A used Action's cost may have a rule the prompt does not carry: the engine alone judges it.
+    if (prompt.formChangeCost || usedCardOf(state, choice)) return null;
     const card = playedCardOf(state, choice);
-    if (!card) return null;
+    if (!card) return spendView(state, choice, prompt, selected, deps);
     return {
       ...requiredPaymentView(state, choice, prompt.requirement, selected, deps),
       declineLabel: t("shortfall.declineCard"),
@@ -199,6 +211,37 @@ function requiredPaymentView(
   const canConfirm = selected.length > 0 && pays(state, choice, selected, deps, card);
   return {
     note: requiredPaymentNoteOf(state, choice),
+    cost,
+    paid,
+    canConfirm,
+    confirmLabel: canConfirm
+      ? t("shortfall.pay", { count: cost })
+      : t("shortfall.payMore", { count: Math.max(1, cost - paid) }),
+    declineLabel: "",
+  };
+}
+
+/**
+ * "Either spend [energy][mental][physical] resources or …" (Sonic Boom, `core` 01123): a spend that falls short spends
+ * nothing and takes the other way, so Confirm waits for the picks to pay. The rule is the engine's own for this answer
+ * (`executeSpendResources`: `spendPays`).
+ */
+function spendView(
+  state: GameState,
+  choice: PendingChoice,
+  prompt: Extract<PendingChoice["prompt"], { kind: "spendResources" }>,
+  selected: readonly string[],
+  deps: EngineDeps,
+): PaymentSheetView {
+  const cost = requirementTotal(prompt.requirement);
+  const pool = paymentOptionsPool(state, deps, choice.playerId, selected, null);
+  const paid = pool ? poolTotal(pool) : 0;
+  const canConfirm =
+    selected.length > 0 &&
+    pool !== null &&
+    spendPays(pool, combineRequirements(prompt.requirement, 0), prompt.distinctTypes ?? 0);
+  return {
+    note: null,
     cost,
     paid,
     canConfirm,

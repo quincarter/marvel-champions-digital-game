@@ -7,13 +7,14 @@ import type Phaser from "phaser";
 import { accent, hit, ink, signal, surface, typeRole, type TypeSpec } from "../../tokens.js";
 import { cssOf, textStyle } from "../../ui/theme.js";
 import { onTap } from "../../ui/tap.js";
-import { McButton, McTabs, clipLine } from "../../ui/widgets.js";
+import { McButton, McTabs, clipLine, fitWrapped } from "../../ui/widgets.js";
 import type { BoardModel } from "../../view/board-model.js";
 import { lerp } from "../../view/motion-math.js";
 import { turnBandFree, turnRowChatRect } from "../../view/ready-bar-slot.js";
 import {
   CHROME_HEIGHT,
   CHROME_TICKER_ROW,
+  formFactorFor,
   PHONE_RAIL_TABS,
   promptRowHeight,
   TURN_ROW_HEIGHT,
@@ -29,7 +30,7 @@ import type { WatchBadge } from "../../view/live-watch-ui.js";
 import type { LivePill } from "../../view/live-pill.js";
 import { appSession } from "../../session.js";
 import { drawBarNotice } from "./loose/online-notice.js";
-import { barRowFit, barStripRect, type BarNotice } from "../../view/loose-online.js";
+import { barRowFit, barStripRect, isPhoneBar, phoneStripRect, type BarNotice } from "../../view/loose-online.js";
 import { setReportSlot } from "../../ui/report-slot.js";
 import { setMusicSlot } from "../../ui/music-slot.js";
 import { languageSlotBeside } from "../../view/language-button.js";
@@ -204,7 +205,9 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   const tickerRow = CHROME_TICKER_ROW + (ownRow ? (options.storyRow ?? 0) : 0);
   const rect: Rect = ownRow ? { ...whole, height: whole.height - tickerRow } : whole;
 
-  const wide = rect.width >= 640;
+  // One row on a phone held sideways that is no wider than this: the icon and the log take the words' room.
+  const narrowRow = !ownRow && rect.width < 768;
+  const wide = rect.width >= 640 && !narrowRow;
   const menuWidth = wide ? 76 : 40;
   const menuRect: Rect = {
     x: rect.x + rect.width - 8 - menuWidth,
@@ -266,14 +269,50 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   const themeRect = themeSlotBeside(languageSlotBeside(musicRect));
   let anchorX = themeRect.x - 2;
   let logRow: Rect = { x: whole.x + 6, y: rect.y + rect.height, width: whole.width - 12, height: tickerRow - 4 };
-  if (options.onTableView) {
+  // On a phone's own title bar Chat stands at the right end of the log's row, or of the one bar held sideways: a
+  // question covers what lies left of it.
+  const { width: screenWidth, height: screenHeight } = scene.scale.gameSize;
+  const phoneBar = options.onBar !== undefined && isPhoneBar(formFactorFor(screenWidth, screenHeight));
+  const chatWord =
+    options.onBar && options.chat
+      ? options.chat.unread > 0
+        ? `${options.chat.label} · ${options.chat.unread}`
+        : options.chat.label
+      : null;
+  const chatWidth = chatWord ? turnRowChatRect(rect, 0, chatWord).width : 0;
+  let phoneChat: Rect | null = null;
+  if (phoneBar && options.chat) {
+    phoneChat = ownRow
+      ? { ...logRow, x: logRow.x + logRow.width - PHONE_CHAT, width: PHONE_CHAT }
+      : { ...menuRect, x: themeRect.x - 8 - PHONE_CHAT, width: PHONE_CHAT };
+    drawPhoneChat(scene, phoneChat, options.chat, options.buttons, !options.viewOnly);
+    if (ownRow) logRow = { ...logRow, width: logRow.width - PHONE_CHAT - 6 };
+    else {
+      anchorX = phoneChat.x - 2;
+      setMusicSlot(scene.scene.key, musicRect, phoneChat.x);
+    }
+  }
+  const phoneStrip = phoneBar
+    ? phoneStripRect(
+        ownRow ? logRow : { ...menuRect, x: rect.x + 70, y: rect.y + 2 },
+        ownRow ? logRow.x + logRow.width : (phoneChat?.x ?? themeRect.x) - 8,
+      )
+    : null;
+  const covered = phoneBar && (options.onBar?.notice != null || options.onBar?.readyCheck === true);
+  // Under a phone's question there is nothing to press.
+  if (options.onTableView && !covered) {
     // An upright phone's top row has no room left beside whose turn it is, so there it ends the log's row.
     const tableRect: Rect = ownRow
       ? { x: logRow.x + logRow.width - 46, y: logRow.y, width: 46, height: logRow.height }
-      : { ...reportRect, x: themeRect.x - 8 - reportRect.width };
-    // The row is short for a thumb: the press area takes the gaps around the drawn button, to the screen's edge.
+      : { ...reportRect, x: (phoneChat?.x ?? themeRect.x) - 8 - reportRect.width };
+    // The row is short for a thumb: the press area takes the gaps around the drawn button, to the screen's edge or half way to Chat.
     const press: Rect = ownRow
-      ? { x: tableRect.x - 6, y: tableRect.y - 4, width: tableRect.width + 12, height: tableRect.height + 8 }
+      ? {
+          x: tableRect.x - 6,
+          y: tableRect.y - 4,
+          width: tableRect.width + (phoneChat ? 9 : 12),
+          height: tableRect.height + 8,
+        }
       : tableRect;
     drawTableViewButton(scene, tableRect, press, options.buttons, options.onTableView, !options.viewOnly);
     if (!ownRow) setMusicSlot(scene.scene.key, musicRect, tableRect.x);
@@ -306,7 +345,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   }
 
   const notSaving = options.notSaving ?? false;
-  const firstPlayer = !notSaving && model.firstPlayerId === model.perspectiveId && rect.width >= 520;
+  const firstPlayer = !narrowRow && !notSaving && model.firstPlayerId === model.perspectiveId && rect.width >= 520;
   // The first-player word is drawn first, so the log keeps clear of it at its real width in any language.
   const firstPlayerWords = firstPlayer
     ? scene.add
@@ -344,29 +383,24 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
 
   const stepLeft = chip.x + chip.width + 10;
   // On a table of loose cards whose turn it is stands where the step is named, in words with a glyph.
-  const turnWords = options.onBar ? (options.turn ?? null) : null;
-  const turnGlyph = turnWords?.tone === "mine" ? "▶ " : turnWords?.tone === "away" ? "⚠ " : "";
+  // An upright phone's bar has no room for them, so there they open the log's row.
+  const told = options.onBar ? (options.turn ?? null) : null;
+  const turnWords = ownRow ? null : told;
   const step = scene.add
     .text(
       stepLeft,
       rect.y + rect.height / 2,
-      turnWords ? `${turnGlyph}${turnWords.text}` : model.stepLabel,
+      turnWords ? turnLine(turnWords) : told ? "" : model.stepLabel,
       turnWords
         ? textStyle(TURN_TYPE, turnWords.tone === "away" ? signal.caution.hex : surface.paper.hex)
         : textStyle(typeRole.emphasis, surface.paper.hex, ink.secondary),
     )
     .setOrigin(0, 0.5);
   // Chat and the watchers stand between the step and the log; their room is taken before the toggle's and the log's.
-  const chatWord =
-    options.onBar && options.chat
-      ? options.chat.unread > 0
-        ? `${options.chat.label} · ${options.chat.unread}`
-        : options.chat.label
-      : null;
-  const chatWidth = chatWord ? turnRowChatRect(rect, 0, chatWord).width : 0;
+  const chatInRow = phoneBar ? 0 : chatWidth;
   let watchers = options.onBar ? (options.watchers ?? null) : null;
   const watchWidth = watchers ? 24 + (watchers.count > 0 ? 8 + String(watchers.count).length * 10 : 0) : 0;
-  const besideLog = (chatWidth ? chatWidth + 8 : 0) + (watchWidth ? watchWidth + 10 : 0);
+  const besideLog = (chatInRow ? chatInRow + 8 : 0) + (watchWidth ? watchWidth + 10 : 0);
   const toggleWidth = 86 * 2 + 18;
   // The toggle says what the step label says, so on a narrow bar the log's line takes its room.
   const showToggle =
@@ -374,13 +408,13 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   const left = stepLeft + (showToggle ? toggleWidth : 0);
   step.setX(left);
   let stepGap = 16;
-  if (options.onBar) {
+  if (options.onBar && !ownRow) {
     // The log's line keeps its room: what gives way is decided in the model (`barRowFit`).
     const fit = barRowFit({
       from: left,
       to: rightEdge + firstPlayerWidth,
       turn: Math.ceil(step.width),
-      chat: chatWidth,
+      chat: chatInRow,
       watch: watchWidth,
       firstPlayer: firstPlayerWidth,
       asking: options.onBar.readyCheck === true || options.onBar.notice?.asks === true,
@@ -397,6 +431,14 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   } else {
     const room = Math.max(40, rightEdge - left);
     step.setWordWrapWidth(ownRow ? room : Math.round(room * 0.45)).setMaxLines(1);
+    // One line is shown: a step cut at its dash ("Setup — mulligan") ends at the word before it.
+    const [shown = ""] = step.getWrappedText();
+    if (/\s*[—–-]\s*$/.test(shown)) step.setText(shown.replace(/\s*[—–-]\s*$/, ""));
+    // A name wider than the room ("Spider-Man's turn") takes two small rows rather than run under the buttons.
+    if (step.width > room) fitWrapped(step.setMaxLines(2), room, 2, 11);
+    if (told) stepGap = 6;
+    // The eye stands where the step was named; without the room it goes, and the pause menu has the link.
+    if (!told || left + stepGap + watchWidth > rightEdge) watchers = null;
   }
   if (showToggle) {
     // Two-state phase toggle: whichever side's clock is running is filled.
@@ -424,7 +466,7 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   }
 
   let tickerX = left + (stepGap === 16 ? step.width + 16 : stepGap);
-  if (chatWord && options.chat) {
+  if (chatInRow > 0 && chatWord && options.chat) {
     const chatRect: Rect = { x: tickerX - 6, y: chip.y, width: chatWidth, height: chip.height };
     options.buttons.push(
       new McButton(scene, {
@@ -442,17 +484,67 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
     drawWatchBadge(scene, options, watchers, tickerX + watchWidth - 4, rect, whole);
     tickerX += watchWidth + 10;
   }
+  if (ownRow && told) {
+    const colour = told.tone === "away" ? signal.caution.hex : surface.paper.hex;
+    const words = scene.add
+      .text(logRow.x + 4, logRow.y + logRow.height / 2, turnLine(told), textStyle(TURN_TYPE, colour))
+      .setOrigin(0, 0.5);
+    // A long name shortens before the log's line goes.
+    clipLine(words, Math.floor(logRow.width * 0.55));
+    const taken = Math.ceil(words.width) + 12;
+    logRow = { ...logRow, x: logRow.x + taken, width: logRow.width - taken };
+  }
   const ticker: Rect = ownRow ? logRow : { x: tickerX, y: chip.y, width: rightEdge - tickerX, height: chip.height };
   drawLogTicker(scene, ticker, options);
   if (!options.onBar) return;
   // Where the log's room is very narrow the strip covers the bar up to the buttons other scenes draw (`anchorX`).
-  const strip = barStripRect(
-    rect,
-    { x: ticker.x, right: ticker.x + ticker.width },
-    { x: chip.x + chip.width + 8, right: anchorX - 6 },
-  );
+  const strip =
+    phoneStrip ??
+    barStripRect(
+      rect,
+      { x: ticker.x, right: ticker.x + ticker.width },
+      { x: chip.x + chip.width + 8, right: anchorX - 6 },
+    );
   options.onBar.onStrip?.(strip);
   drawBarNotice(scene, strip, options.onBar.notice, options.buttons, options.onBar.onNoticeRect);
+}
+
+const turnLine = (turn: ChromeTurn): string =>
+  `${turn.tone === "mine" ? "▶ " : turn.tone === "away" ? "⚠ " : ""}${turn.text}`;
+
+/** A phone's Chat button: a speech bubble with the count of unread lines in it. */
+const PHONE_CHAT = 46;
+
+function drawPhoneChat(
+  scene: Phaser.Scene,
+  rect: Rect,
+  chat: NonNullable<ChromeOptions["chat"]>,
+  buttons: McButton[],
+  enabled: boolean,
+): void {
+  // Short for a thumb: the press area takes the gaps around it, over the table's edge.
+  const press: Rect = { x: rect.x - 3, y: rect.y - 4, width: rect.width + 9, height: rect.height + 16 };
+  buttons.push(
+    new McButton(scene, {
+      kind: "onInk",
+      label: "",
+      type: typeRole.label,
+      rect,
+      hit: press,
+      enabled,
+      onClick: chat.onPress,
+    }),
+  );
+  const x = rect.x + rect.width / 2;
+  const y = rect.y + rect.height / 2 - 1;
+  const colour = chat.unread > 0 ? signal.caution.hex : surface.paper.hex;
+  const g = scene.add.graphics().setAlpha(enabled ? 1 : ink.illegal);
+  g.fillStyle(colour, 1).fillRoundedRect(x - 12, y - 8, 24, 14, 3);
+  g.fillTriangle(x - 7, y + 5, x - 7, y + 10, x - 1, y + 5);
+  if (chat.unread > 0)
+    scene.add
+      .text(x, y - 1, String(Math.min(99, chat.unread)), textStyle({ ...typeRole.label, size: 11 }, surface.ink.hex))
+      .setOrigin(0.5);
 }
 
 /** The Table view button, with the table layout mark. */

@@ -40,9 +40,18 @@ export class BoardFirstPlayerToken {
   #view: FirstPlayerTokenView | null = null;
 
   /** Dev e2e hook: who holds the token, where it is flying, and where it is drawn right now. */
-  debugState(): { holder: PlayerId | null; flyingTo: PlayerId | null; x: number; y: number } | null {
-    const body = this.#view?.active ? this.#view.body : null;
-    return body ? { holder: this.#holder, flyingTo: this.#flight?.to ?? null, x: body.x, y: body.y } : null;
+  debugState(): {
+    holder: PlayerId | null;
+    flyingTo: PlayerId | null;
+    x: number;
+    y: number;
+    /** The token and its shadow, each on the screen or left out. */
+    shown: { readonly token: boolean; readonly shadow: boolean };
+  } | null {
+    if (!this.#view?.active) return null;
+    const { body, shadow } = this.#view;
+    const shown = { token: body.visible, shadow: shadow.visible };
+    return { holder: this.#holder, flyingTo: this.#flight?.to ?? null, x: body.x, y: body.y, shown };
   }
 
   /** True while a pass to `firstPlayerId` waits for the table to come back into view. */
@@ -59,7 +68,8 @@ export class BoardFirstPlayerToken {
   /**
    * Draws the token for `firstPlayerId`. `anchorOf` is where a seat's identity card is on this frame (null when it
    * isn't drawn, as on a phone tab that hides it); `fallback` is where the token goes when its seat has no card on
-   * screen, so it is never off the table.
+   * screen, so it is never off the table. A token at rest under one of `asking` (a question over the table, and the hand
+   * that answers it) is left out, shadow and all, until the question goes: it would lie on the answers.
    */
   draw(
     scene: Phaser.Scene,
@@ -67,6 +77,7 @@ export class BoardFirstPlayerToken {
     anchorOf: (playerId: PlayerId) => Rect | null,
     fallback: Rect,
     covered: boolean,
+    asking: readonly Rect[] = [],
   ): void {
     ensureFirstPlayerTokenTexture(scene);
     const now = scene.time.now;
@@ -92,8 +103,14 @@ export class BoardFirstPlayerToken {
     const view = new FirstPlayerTokenView(scene, target.at, target.size).setDepth(TOKEN_DEPTH);
     this.#view = view;
     const flight = this.#flight;
+    const half = target.size / 2;
+    const { x, y } = target.at;
+    const covers = asking.some(
+      (r) => x + half > r.x && x - half < r.x + r.width && y + half > r.y && y - half < r.y + r.height,
+    );
     if (!flight) {
       this.#lastSpot = target.at;
+      view.setVisible(!covers);
       return;
     }
     const durationMs = tokenMotionDurationMs(flight.style, flight.from, target.at);
@@ -103,6 +120,7 @@ export class BoardFirstPlayerToken {
       this.#flight = null;
       this.#holder = flight.to;
       this.#lastSpot = target.at;
+      view.setVisible(!covers);
     };
     flyFirstPlayerToken(scene, view, flight.from, target.at, flight.style, { startProgress: progress, onLanded: land });
   }

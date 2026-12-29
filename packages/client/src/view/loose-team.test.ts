@@ -259,4 +259,19 @@ describe("loose team tags", () => {
     for (const name of Object.keys(HERO_HUES))
       expect(contrastRatio(heroTagColour(name)!, 0xf4efe4), name).toBeGreaterThanOrEqual(4.5);
   });
+
+  test.each([
+    [100, 252, 3],
+    [100, 150, 3],
+    [100, 150, 2],
+  ])("stack in a column too narrow to stand side by side: %i by %i, %i heroes", (width, height, count) => {
+    const { orientation, tags } = looseTeamTags({ x: 0, y: 0, width, height }, count);
+    expect(orientation).toBe("wide");
+    tags.forEach((tag, index) => {
+      expect(tag.width).toBe(width);
+      expect(tag.height).toBeGreaterThanOrEqual(48);
+      if (index > 0) expect(tag.y).toBeGreaterThanOrEqual(tags[index - 1]!.y + tags[index - 1]!.height);
+    });
+    expect(tags.at(-1)!.y + tags.at(-1)!.height).toBeLessThanOrEqual(height);
+  });
 });

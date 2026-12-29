@@ -172,7 +172,8 @@ function drawSteps(scene: Phaser.Scene, layout: StepPanelLayout, model: StepPane
     const alpha = status === "pending" ? ink.disabled : ink.body;
     const mark = status === "done" ? "✓" : String(step.number);
     if (layout.shape === "dock") {
-      const words = status === "pending" ? mark : `${mark} ${t(`villain.steps.short.${step.kind}`)}`;
+      // A phone's cell holds the number alone.
+      const words = status === "pending" || rect.width < 40 ? mark : `${mark} ${t(`villain.steps.short.${step.kind}`)}`;
       const chip = scene.add
         .text(rect.x + rect.width / 2, rect.y + rect.height / 2, words, textStyle(typeRole.label, color, alpha))
         .setOrigin(0.5);
@@ -289,7 +290,7 @@ function drawHappening(
     .setWordWrapWidth(headline.width);
   const oneLine = dock || headline.height < 50;
   title.setMaxLines(oneLine ? 1 : 2);
-  if (oneLine) fitText(title.setWordWrapWidth(0), headline.width, 22);
+  if (oneLine) fitText(title.setWordWrapWidth(0), headline.width, headline.height < 24 ? 17 : 22);
   if (headless) title.destroy();
 
   // Where the words and what follows them must end: the box of buttons, or the panel's own foot.
@@ -393,8 +394,9 @@ function drawBox(
       rect,
       ...(loud ? { tint: { fill: signal.caution.hex, ink: surface.ink.hex } } : {}),
       enabled,
-      // A long name is never cut: it wraps, and steps down a size until all of it is inside.
-      wrap: true,
+      // A long name is never cut: it wraps, and steps down a size until all of it is inside. In a low dock an answer
+      // keeps its two lines and shrinks to the button's width.
+      wrap: side || !answer.sub,
       wrapFit: true,
       onClick: answer.onPress,
     });

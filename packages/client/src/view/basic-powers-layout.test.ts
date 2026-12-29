@@ -37,6 +37,24 @@ describe("basicPowersLayout", () => {
   });
 });
 
+describe("the basic powers in one row", () => {
+  test("every control is a thumb wide, in the row, with Change form last and DEF left to the hero's card", () => {
+    for (const width of [168, 181, 200, 214]) {
+      const area: Rect = { x: 6, y: 600, width, height: 56 };
+      const { cells, flip, row } = basicPowersLayout(area, ["thwart", "attack", "defend"]);
+      expect(row).toBe(true);
+      expect(cells.map((cell) => cell.key)).toEqual(["thwart", "attack"]);
+      const rects = [...cells.map((cell) => cell.rect), flip];
+      rects.forEach((rect, index) => {
+        expect(inside(rect, area)).toBe(true);
+        expect(Math.min(rect.width, rect.height)).toBeGreaterThanOrEqual(44);
+        const before = rects[index - 1];
+        if (before) expect(rect.x).toBeGreaterThan(before.x + before.width);
+      });
+    }
+  });
+});
+
 describe("commitBarLayout", () => {
   const bars: readonly Rect[] = [
     { x: 1080, y: 790, width: 200, height: 108 },

@@ -27,7 +27,7 @@ const RING_ROOM = 7;
 const ACROSS_STRIP = 50;
 const SIDEWAYS_STRIP = 24;
 /** A tag on its side wrapped to two lines takes this much: the row never packs tighter, it scrolls instead. */
-const PACKED_STRIP = 36;
+export const PACKED_STRIP = 36;
 
 /** How a card's reason tag lies in the `strip` of the card that shows; null when too little does (under a raised card). */
 export function tagLie(strip: number): "across" | "sideways" | null {
@@ -53,6 +53,8 @@ export interface FanOptions {
   readonly hang: boolean;
   /** How much larger the cards are than the area is made for (`handSink`): a hanging hand sinks by it. */
   readonly sink?: number;
+  /** The least of each card left of the next, for a row whose every card is there to be pressed. */
+  readonly strip?: number;
 }
 
 /**
@@ -63,7 +65,10 @@ export const handSink = (height: number, standardHeight: number, cardScale: numb
   height > standardHeight ? 1 : Math.max(1, cardScale);
 
 /** `area.height` runs from the top of the middle card to the lowest point a card may be seen. */
-export function looseFan(area: Rect, { count, landscape, scroll, hang, sink = 1 }: FanOptions): readonly FanCard[] {
+export function looseFan(
+  area: Rect,
+  { count, landscape, scroll, hang, sink = 1, strip = PACKED_STRIP }: FanOptions,
+): readonly FanCard[] {
   if (count <= 0 || area.height <= 0 || area.width <= 0) return [];
   const full = hang ? area.height / Math.max(SUNK_VISIBLE, HANG_VISIBLE / sink) : area.height / (1 + DIP);
   const sideways = Array.from({ length: count }, (_unused, i) => landscape?.[i] === true);
@@ -82,7 +87,7 @@ export function looseFan(area: Rect, { count, landscape, scroll, hang, sink = 1 
   const margin = lean * height;
   const room = area.width - margin * 2 - last * height;
   const fitting = rest > 0 ? room / (rest * height) : EASY_STEP;
-  const least = Math.max(scroll ? TIGHT_STEP : 0, PACKED_STRIP / (CARD_ASPECT * height));
+  const least = Math.max(scroll ? TIGHT_STEP : 0, Math.min(1, strip / (CARD_ASPECT * height)));
   const step = Math.min(EASY_STEP, Math.max(least, fitting));
   const rowWidth = (rest * step + last) * height;
   const start = area.x + Math.max(margin, (area.width - rowWidth) / 2);

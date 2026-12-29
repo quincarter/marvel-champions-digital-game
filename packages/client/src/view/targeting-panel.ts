@@ -67,6 +67,8 @@ export interface TargetOption {
   readonly name: string;
   /** What choosing this target does, worded from the engine's own preview — never a rule restated. */
   readonly lines: readonly string[];
+  /** `lines` less what the target's own card on the table shows already: whom it is engaged with, and its hit points. */
+  readonly outcome?: readonly string[];
   /** The line the panel shows for this target while it is hovered or focused. */
   readonly confirmLine: string;
   /** The target's own scan, the same `ArtSource` every other card-shaped panel on the board draws — never this module's own placeholder. */
@@ -171,7 +173,7 @@ export function targetingPanelOf(
     const result = askPreview(state, buildCommand(instanceId), deps);
     const amount = differs ? amounts.get(instanceId) : undefined;
     const extraLine = amount ? t("attackAmount.target", { total: amount.stat + amount.additional }) : null;
-    const option = optionOf(state, instanceId, result, deps, extraLine);
+    const option = targetOptionOf(state, instanceId, result, deps, extraLine);
     if (attacker === null) return option;
     if (result && result !== PREVIEW_UNAVAILABLE) {
       const retaliate = retaliateWarningOf(state, deps, attacker, instanceId, result);
@@ -265,7 +267,8 @@ function minionLine(
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
-function optionOf(
+/** One card that can be picked, its lines said by `result`; null when the engine has no single answer to run. */
+export function targetOptionOf(
   state: GameState,
   instanceId: InstanceId,
   /** Null while it is being worked out, or unavailable (`view/previews.ts`). */
@@ -286,11 +289,13 @@ function optionOf(
       ? []
       : [PREVIEW_PENDING];
   const minion = minionLine(state, instanceId, deps, result);
-  const lines = [minion, lead, ...outcome].filter((line): line is string => line !== null);
+  const own = lead === null ? outcome : [lead, ...outcome];
+  const lines = minion === null ? own : [minion, ...own];
   return {
     instanceId,
     name: cardName(state, instanceId),
     lines,
+    outcome: own,
     confirmLine: confirmLineOf(lines),
     art: artOf(state, instanceId),
     ...statusesOf(state, instanceId),

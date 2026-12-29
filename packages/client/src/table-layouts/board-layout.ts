@@ -1,7 +1,9 @@
 import {
   formFactorFor,
   GUTTER,
+  isShortTable,
   isSmallScreen,
+  rectsOverlap,
   type BoardLayout,
   type LayoutOptions,
   type Rect,
@@ -72,6 +74,9 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
   const zones: Zones = panelOpen
     ? { ...placed.zones, ...NO_TABLE, log: inset(tableWindow, GUTTER[formFactor]) }
     : { myPiles: null, villain: null, ...placed.zones, log: null };
+  const { hand, actionBar } = zones;
+  const targetFoot =
+    (smallScreen || isShortTable(viewport)) && placed.pictureTiles && !placed.prompt && !panelOpen && hand;
   const contentHeight = panelOpen ? tableWindow.height : placed.contentHeight;
   return {
     formFactor,
@@ -87,13 +92,23 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     ...(placed.compactPlayerRow ? { compactPlayerRow: true } : {}),
     ...(foot > 0 ? { villainFoot: { ...area, y: area.y + area.height - foot, height: foot } } : {}),
     ...(placed.looseCards ? { looseCards: true } : {}),
+    ...(placed.pictureTiles ? { pictureTiles: true } : {}),
     ...(placed.schemesAcross ? { schemesAcross: true } : {}),
     ...(placed.teamStacked ? { teamStacked: true } : {}),
     // Drawn with `me` and `enemies`, which an open log on a small screen takes the place of.
     ...(placed.sides && !panelOpen ? { sides: placed.sides } : {}),
     ...(placed.warnings && !panelOpen ? { warnings: placed.warnings } : {}),
-    ...(placed.basics && !panelOpen ? { basics: placed.basics } : {}),
+    // On a phone they stand beside the bar, clear of the log.
+    ...(placed.basics && !(panelOpen && rectsOverlap(placed.basics, tableWindow)) ? { basics: placed.basics } : {}),
     ...(placed.prompt && !panelOpen ? { prompt: placed.prompt } : {}),
+    ...(targetFoot
+      ? {
+          targetFoot: {
+            box: { ...area, y: actionBar.y, height: actionBar.height },
+            cap: actionBar.y + actionBar.height - hand.y,
+          },
+        }
+      : {}),
     ...(placed.playSheet && !panelOpen ? { playSheet: placed.playSheet } : {}),
   };
 }

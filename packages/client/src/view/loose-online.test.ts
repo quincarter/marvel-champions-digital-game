@@ -4,7 +4,9 @@ import {
   barNoticeOf,
   barRowFit,
   barStripRect,
+  isPhoneBar,
   noticeLayout,
+  phoneStripRect,
   pressArmed,
   QuestionFocus,
   roomPromptKey,
@@ -13,6 +15,7 @@ import {
   upReachesQuestion,
   type BarNotice,
 } from "./loose-online.js";
+import { formFactorFor } from "./layout.js";
 
 const notice = (key: string, urgent = false): BarNotice => ({
   key,
@@ -132,12 +135,26 @@ it("tells two questions apart, and not two ticks of one countdown", () => {
   expect(roomPromptKey(host("", 1))).not.toBe(roomPromptKey(host("", 2)));
 });
 
-it("is for loose cards online, never phones, the other tables or a game played alone", () => {
-  expect(barHoldsRoom({ looseCards: true, formFactor: "tabletPortrait" }, true)).toBe(true);
-  expect(barHoldsRoom({ looseCards: true, formFactor: "desktop" }, false)).toBe(false);
-  expect(barHoldsRoom({ formFactor: "desktop" }, true)).toBe(false);
-  expect(barHoldsRoom({ looseCards: true, formFactor: "phone" }, true)).toBe(false);
-  expect(barHoldsRoom({ looseCards: true, formFactor: "phoneLandscape" }, true)).toBe(false);
+it("is for loose cards online, never the other tables or a game played alone", () => {
+  expect(barHoldsRoom({ looseCards: true }, true)).toBe(true);
+  expect(barHoldsRoom({ looseCards: true }, false)).toBe(false);
+  expect(barHoldsRoom({}, true)).toBe(false);
+});
+
+it("on a phone the strip runs from the row's start to Chat, a thumb tall, whatever the row's own height", () => {
+  expect(phoneStripRect({ x: 6, y: 36, width: 309, height: 24 }, 315)).toEqual({ x: 6, y: 36, width: 309, height: 42 });
+  expect(
+    [
+      [375, 667],
+      [667, 375],
+      [744, 1133],
+      [860, 360],
+      [956, 440],
+      [768, 1024],
+      [1024, 768],
+      [1440, 900],
+    ].map(([w, h]) => isPhoneBar(formFactorFor(w!, h!))),
+  ).toEqual([true, true, true, true, true, false, false, false]);
 });
 
 it("says whose turn without the hero, which the ringed tag shows", () => {

@@ -1372,7 +1372,7 @@ function drawStatBlock(ctx: BoardDrawContext, block: StatBlock, panel: Character
 /** How a leaning exhausted card stands (`exhaustTilt`): its angle, its scale and the shade over it. */
 const TILT_ANGLE = 0.11;
 const TILT_FIT = 0.95;
-const TILT_SHADE = 0.42;
+export const TILT_SHADE = 0.42;
 
 /**
  * Turns a card-shaped panel a quarter turn, the table's own sign for
@@ -1407,7 +1407,7 @@ const TILT_SHADE = 0.42;
  * already exhausted at the start of this session — it lands directly at its
  * steady state, exactly as this function used to always do.
  */
-function turnSideways(
+export function turnSideways(
   scene: Phaser.Scene,
   rect: Rect,
   drawn: readonly Phaser.GameObjects.GameObject[],
@@ -1958,7 +1958,7 @@ function drawStatusTags(
 }
 
 /** A status tag's words: "STUNNED", "TOUGH ×2". */
-const statusTagWords = (status: PipStatus, count: number): string =>
+export const statusTagWords = (status: PipStatus, count: number): string =>
   `${status.toUpperCase()}${count > 1 ? ` ×${count}` : ""}`;
 
 const tagFontSize = (compact: boolean): string => (compact ? "11px" : "13px");

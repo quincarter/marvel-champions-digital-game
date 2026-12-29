@@ -1,16 +1,17 @@
 /**
- * Playmat: the cards lie straight on two mats, the villain's above and the player's below, with nothing boxed in.
- * A phone gets `onPhone`, the layout the list hands in, until this one has a phone table of its own.
+ * Playmat: the cards lie straight on two mats, the villain's above and the player's below (beside each other on a phone
+ * held sideways or on a short table), with nothing boxed in.
  *
  * Only placing the zones is imported here. The mats' drawing comes in behind it (`ground.ts`), and until it has, a
  * table shows the bare mats a print on its way leaves.
  */
 
 import type Phaser from "phaser";
-import type { BoardLayout, FormFactor, Rect } from "../../view/layout.js";
+import { isShortTable, type BoardLayout, type FormFactor, type Rect } from "../../view/layout.js";
 import type { TableCast, TableLayout } from "../table-layout.js";
 import { BLANK, RETRY_MS, drawMatBase } from "./mat-bare.js";
 import { mirrorVillainMat, schemeSideOf } from "./mat-side.js";
+import { phoneZones } from "./phone-zones.js";
 import { matRects, tallZones, wideZones } from "./playmat-zones.js";
 
 const isPhone = (formFactor: FormFactor): boolean => formFactor === "phone" || formFactor === "phoneLandscape";
@@ -18,10 +19,7 @@ const isPhone = (formFactor: FormFactor): boolean => formFactor === "phone" || f
 type Ground = Pick<typeof import("./ground.js"), "drawMats" | "freeMats"> &
   Partial<Pick<typeof import("./ground.js"), "rollMats" | "enterTable">>;
 
-export const playmatLayout = (
-  onPhone: TableLayout,
-  loadGround: () => Promise<Ground> = () => import("./ground.js"),
-): TableLayout => {
+export const playmatLayout = (loadGround: () => Promise<Ground> = () => import("./ground.js")): TableLayout => {
   let ground: Ground | null = null;
   let loading = false;
   let failures = 0;
@@ -72,19 +70,20 @@ export const playmatLayout = (
 
   return {
     place(input) {
-      if (isPhone(input.formFactor)) return onPhone.place(input);
-      const placed = input.formFactor === "tabletPortrait" ? tallZones(input) : wideZones(input);
+      const placeZones =
+        isPhone(input.formFactor) || isShortTable(input.viewport)
+          ? phoneZones
+          : input.formFactor === "tabletPortrait"
+            ? tallZones
+            : wideZones;
+      const placed = placeZones(input);
       return schemeSideOf(input.stored) === "right" ? mirrorVillainMat(placed) : placed;
     },
-    // The villain phase stands beside the table, as a side panel; held upright, along its foot.
-    villainPhase: (formFactor) =>
-      isPhone(formFactor)
-        ? (onPhone.villainPhase?.(formFactor) ?? null)
-        : formFactor === "tabletPortrait"
-          ? "foot"
-          : "beside",
+    // The villain phase stands beside the table, as a side panel; on a phone, a tablet held upright or a short table,
+    // along its foot.
+    villainPhase: (formFactor, short) =>
+      isPhone(formFactor) || formFactor === "tabletPortrait" || short ? "foot" : "beside",
     drawGround(scene, layout, area, cast) {
-      if (isPhone(layout.formFactor)) return onPhone.drawGround?.(scene, layout, area, cast);
       // The bands a scrolling table draws again above and below its window come after the whole screen.
       const whole = area.y === 0 && area.height >= layout.tableWindow.y + layout.tableWindow.height;
       const from = scene.children?.length ?? 0;
@@ -101,7 +100,6 @@ export const playmatLayout = (
     },
     enter(scene, layout, parts) {
       const nothing = Object.assign((): void => {}, { durationMs: 0 });
-      if (isPhone(layout.formFactor)) return onPhone.enter?.(scene, layout, parts) ?? nothing;
       return ground?.enterTable?.(scene, layout, parts, mats) ?? nothing;
     },
     async prepare() {

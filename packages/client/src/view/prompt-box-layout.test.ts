@@ -43,6 +43,17 @@ const CASES: Readonly<Record<string, PromptBoxParts>> = {
   "a count beside the way out under a long button": { title: 22, lines: [17], progress: 90, buttons: [200, 132] },
   "who attacks": { title: 22, lines: [], options: { count: 3, minWidth: 130, note: 16 }, buttons: [96] },
   "many counts": { title: 22, lines: [], options: { count: 12, minWidth: 48, note: 0 }, buttons: [96] },
+  "a phone's target question": { title: 22, lines: [15, 30], buttons: [96], beside: true },
+  "a phone's payment": { title: 22, lines: [15], buttons: [68, 84], beside: true, lead: 44 },
+  "a phone's X cost with a reduction": {
+    title: 22,
+    lines: [15, 15, 15, 15],
+    stepper: true,
+    options: { count: 1, minWidth: 130, note: 0 },
+    buttons: [68, 84],
+    beside: true,
+    lead: 44,
+  },
   "a title alone": { title: 44, lines: [], buttons: [96] },
 };
 

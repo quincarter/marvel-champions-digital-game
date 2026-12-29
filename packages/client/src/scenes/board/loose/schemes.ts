@@ -56,7 +56,7 @@ import { TALL_METER_GROWTH, threatMeterLayout } from "../../../view/threat-meter
 import { drawFootStrip } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawSchemeAttachments, drawSchemeStack, drawScrollingRows, drawStripAcross } from "../schemes.js";
-import { answersOnTable, dimAlpha, targetState } from "../selection.js";
+import { answersOnTable, looseDim, targetState } from "../selection.js";
 import { addTapTarget } from "../tap-target.js";
 import { drawTuckedRow } from "../tucked-row.js";
 import { fanPick } from "./fan-pick.js";
@@ -97,7 +97,7 @@ function drawCaptive(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, id:
   const selection = ctx.controller.selection;
   const { text, tag } = captiveWords(ctx, id);
   if (answersOnTable(selection, id)) paintCardPanel(ctx.scene.add.graphics(), rect, targetState(selection, id));
-  drawFootStrip(ctx.scene, rect, text, "threat", dimAlpha(selection, id), tag);
+  drawFootStrip(ctx.scene, rect, text, "threat", looseDim(ctx, id), tag);
   ctx.frame.hitRects.set(id, rect);
   ctx.frame.captivesShown.add(id);
   // A pick is taken by the tap target itself; otherwise a press reads the captives large.
@@ -241,10 +241,31 @@ export function skewPath(g: Phaser.GameObjects.Graphics, rect: Rect, middle: num
   return g;
 }
 
+interface BarEdge {
+  readonly color: number;
+  readonly width: number;
+}
+const INK_EDGE: BarEdge = { color: surface.ink.hex, width: 3 };
+/** The line round a picture tile's bar, which says that an empty one is a bar and not a black band over the art. */
+export const TILE_BAR_EDGE: BarEdge = { color: signal.caution.hex, width: 1.5 };
+
 /** The threat bar at the foot of `rect`, with its count in the Threat bar setting's style, sliding on a change. */
-function drawThreatBar(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, dim: number): void {
-  const { scene, threatMeterStyle: style } = ctx;
-  const meter = looseMeterRect(rect);
+const drawThreatBar = (ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, dim: number, edge?: BarEdge): void =>
+  drawThreatBarIn(ctx, looseMeterRect(rect), scheme, dim, ctx.threatMeterStyle, edge);
+
+/** A bar narrower than this has room for the count and not for the word after it. */
+const WORDED_BAR = 100;
+
+/** The bar in `meter`. */
+export function drawThreatBarIn(
+  ctx: BoardDrawContext,
+  meter: Rect,
+  scheme: SchemePanel,
+  dim: number,
+  style: BoardDrawContext["threatMeterStyle"],
+  edge: BarEdge = INK_EDGE,
+): void {
+  const { scene } = ctx;
   const g = scene.add.graphics();
   // `paintThreatMeter` words, styles and places the count; its square bar goes to a graphics nothing shows.
   const unseen = scene.make.graphics({}, false);
@@ -256,13 +277,17 @@ function drawThreatBar(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, d
   const fill = looseBarFill(scheme);
   const paint = (threat: number): void => {
     paintThreatMeter(unseen, count, meter, scheme, threat, dim, null, meter.height < 20 ? 11 : 14, style);
+    if (meter.width < WORDED_BAR) {
+      const now = Math.round(threat);
+      count.setText(scheme.target === null ? `${now}` : `${now} / ${scheme.target}`).setFontSize(12);
+    }
     const { bar, countBox } = threatMeterLayout(meter, style, count.width + 10);
     const middle = bar.y + bar.height / 2;
     g.clear();
     skewPath(g.fillStyle(surface.ink.hex, dim), bar, middle).fillPath();
     const ratio = scheme.meterMax ? Math.min(1, Math.max(0, threat) / scheme.meterMax) : 0;
     if (ratio > 0) skewPath(g.fillStyle(fill, dim), { ...bar, width: bar.width * ratio }, middle).fillPath();
-    skewPath(g.lineStyle(3, surface.ink.hex, dim), bar, middle).strokePath();
+    skewPath(g.lineStyle(edge.width, edge.color, dim), bar, middle).strokePath();
     if (!countBox) return;
     skewPath(g.fillStyle(surface.parchment.hex, dim), countBox, middle).fillPath();
     skewPath(g.lineStyle(1, surface.ink.hex, dim), countBox, middle).strokePath();
@@ -327,7 +352,7 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
 function drawLooseScheme(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: SchemePanel, tap?: SchemeTap): void {
   const id: InstanceId = scheme.instanceId;
   const from = ctx.scene.children?.list.length ?? 0;
-  const dim = dimAlpha(ctx.controller.selection, id);
+  const dim = looseDim(ctx, id);
   ctx.frame.hitRects.set(id, item.rect);
   ctx.frame.hoverSizeRects.set(id, item.card);
   ctx.frame.largeSchemeShapes.set(id, { mode: "foot", cardWidth: item.card.width });
@@ -403,7 +428,7 @@ function drawLooseStack(ctx: BoardDrawContext, rect: Rect, all: readonly SchemeP
  * under Large schemes, and where the art cannot be told from the text (a pack's own card, or one not printed sideways).
  * Returns the width that leaves for the name, the lines and the bar.
  */
-function drawTilePicture(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, dim: number): number {
+export function drawTilePicture(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, dim: number): number {
   const { scene } = ctx;
   const under = scene.add.graphics();
   under.fillStyle(surface.ink.hex, 0.45 * dim).fillRect(rect.x, rect.y + 4, rect.width, rect.height);
@@ -459,7 +484,7 @@ function drawTileLine(
         ctx,
         [rect],
         line.attachments,
-        Math.max(...line.attachments.map((chip) => dimAlpha(ctx.controller.selection, chip.instanceId))),
+        Math.max(...line.attachments.map((chip) => looseDim(ctx, chip.instanceId))),
       );
     case "note": {
       const { note } = line;
@@ -488,7 +513,7 @@ function drawLiveCell(ctx: BoardDrawContext, rect: Rect, chip: SchemePanel["atta
   const card = chip.instanceId;
   const selection = ctx.controller.selection;
   // The card's own: the scheme it is on may be out of the question while the card is not.
-  const dim = dimAlpha(selection, card);
+  const dim = looseDim(ctx, card);
   const g = scene.add.graphics();
   paintCardPanel(g, rect, targetState(selection, card));
   g.fillStyle(surface.ink.hex, 0.95 * dim).fillRect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4);
@@ -532,11 +557,11 @@ function drawMoreLine(
 }
 
 /** One tile of the row: its picture, then its lines at the top, its name lower left and its bar along the foot. */
-function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel): void {
+export function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, edge?: BarEdge): void {
   const { scene } = ctx;
   const id = scheme.instanceId;
   const selection = ctx.controller.selection;
-  const dim = dimAlpha(selection, id);
+  const dim = looseDim(ctx, id);
   ctx.frame.hitRects.set(id, rect);
   ctx.frame.hoverSizeRects.set(id, rect);
   ctx.frame.largeSchemeShapes.set(id, { mode: "foot", cardWidth: rect.width });
@@ -595,7 +620,7 @@ function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel):
   );
   fitWrapped(name, width - 20, 1, typeRole.rowTitle.size);
   plate.fillStyle(surface.ink.hex, 0.85 * dim).fillRect(rect.x + 2, place.nameY - 10, name.width + 16, 20);
-  drawThreatBar(ctx, { ...rect, width }, scheme, dim);
+  drawThreatBar(ctx, { ...rect, width }, scheme, dim, edge);
   drawLines();
   drawCardMarks(ctx, rect, id);
   ctx.makeTapTarget(rect, id, () => ctx.controller.onCharacterTap(id));

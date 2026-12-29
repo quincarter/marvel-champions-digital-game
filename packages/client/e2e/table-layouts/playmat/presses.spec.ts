@@ -200,10 +200,16 @@ test("a swipe that lifts on a tip leaves it up", async ({ page }) => {
   await pressUntil(page, () => clickFocus(page, "basic:changeForm"), tip, "one action raises a tip");
   await settle(page);
   const shown = await tip();
-  const controls = await page.evaluate(
+  // It waits for the hero's card to finish turning over.
+  const controls = await waitFor(
     () =>
-      (window as unknown as { __mcBoardDebug: { tipRects(): { focusables: Rect[] } } }).__mcBoardDebug.tipRects()
-        .focusables,
+      page.evaluate(
+        () =>
+          (
+            window as unknown as { __mcBoardDebug: { tipRects(): { focusables: Rect[] } | null } }
+          ).__mcBoardDebug.tipRects()?.focusables ?? null,
+      ),
+    "the tip on the table",
   );
   const { width, height } = page.viewportSize()!;
   for (const rect of controls) {

@@ -11,6 +11,16 @@ const AREAS: readonly Rect[] = [
 const COUNTS = [1, 2, 5, 6, 10, 18];
 
 describe("looseFan", () => {
+  it("leaves every card at least the strip a finger needs, scrolling sooner instead", () => {
+    const area = { x: 0, y: 0, width: 375, height: 110 };
+    for (const count of [6, 10, 25])
+      for (const card of looseFan(area, { count, scroll: true, hang: false, strip: 44 }))
+        expect(card.seen).toBeGreaterThanOrEqual(43.9);
+    expect(Math.min(...looseFan(area, { count: 25, scroll: true, hang: false }).map((card) => card.seen))).toBeLessThan(
+      44,
+    );
+  });
+
   it("keeps every card inside the zone's width and picks none out of reach", () => {
     for (const area of AREAS) {
       for (const count of COUNTS) {

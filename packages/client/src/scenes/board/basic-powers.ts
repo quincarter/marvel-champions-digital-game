@@ -18,6 +18,8 @@ import type { BoardDrawContext } from "./context.js";
 import { drawBasicButton, type BasicFace } from "./basic-button.js";
 
 const BURST_HUE = { thwart: statHue.thw, attack: statHue.atk, recover: statHue.rec, defend: statHue.def } as const;
+/** The letters printed on the card for each. */
+const LETTERS = { thwart: "THW", attack: "ATK", recover: "REC", defend: "DEF" } as const;
 
 export function drawBasicPowers(
   ctx: BoardDrawContext,
@@ -39,11 +41,14 @@ export function drawBasicPowers(
     otherSeat: offTurnSeat !== null || peekSeat !== null,
     out: Boolean(model.meOut),
   });
-  const { cells, flip } = basicPowersLayout(
+  // Along the foot of an upright phone they are blocks of colour, as easy to hit as the buttons beside them.
+  const { width, height } = scene.scale.gameSize;
+  const { cells, flip, row } = basicPowersLayout(
     rect,
     powers.map((power) => power.key),
   );
 
+  const blocks = row && height > width;
   const written = ctx.frame.sideStackTops.get(model.me.instanceId);
   const whyRoom = side && written !== undefined ? sideNoteRoom(side, written) : undefined;
 
@@ -56,23 +61,29 @@ export function drawBasicPowers(
         home: rect,
         whyRoom,
         stacked: false,
-        paint: (face) => drawPowerBurst(scene, cell, stat, face),
+        paint: (face) => drawPowerBurst(scene, cell, stat, face, blocks),
       });
       continue;
     }
     // A number only, hatched in the status hue when a status takes it away, as a wide panel's stat is.
     const cancelled = cell.key === "attack" || cell.key === "thwart" ? cell.key : null;
-    drawPowerBurst(scene, cell, stat, {
-      word: t(`board.action.${cell.key}`),
-      // DEF is never pressed: beside live controls it reads as one that is not; alone, the numbers read at full.
-      faded: live,
-      stamp:
-        cancelled && model.me.disabledActions.includes(cancelled)
-          ? status[cancelled === "attack" ? "stunned" : "confused"].hex
-          : null,
-    });
+    drawPowerBurst(
+      scene,
+      cell,
+      stat,
+      {
+        word: t(`board.action.${cell.key}`),
+        // DEF is never pressed: beside live controls it reads as one that is not; alone, the numbers read at full.
+        faded: live,
+        stamp:
+          cancelled && model.me.disabledActions.includes(cancelled)
+            ? status[cancelled === "attack" ? "stunned" : "confused"].hex
+            : null,
+      },
+      blocks,
+    );
   }
-  if (live) drawBasicButton(ctx, model, "changeForm", { cell: flip, home: rect, whyRoom, stacked: false });
+  if (live) drawBasicButton(ctx, model, "changeForm", { cell: flip, home: rect, whyRoom, stacked: row, brief: row });
 }
 
 const squareOf = ({ burst: { cx, cy, radius } }: PowerCell): Rect => ({
@@ -101,6 +112,7 @@ function drawPowerBurst(
   cell: PowerCell,
   stat: StatTile | undefined,
   shown: Shown,
+  block: boolean,
 ): (over: boolean) => void {
   const { cx, cy, radius } = cell.burst;
   const face = "faded" in shown ? null : shown;
@@ -108,7 +120,16 @@ function drawPowerBurst(
   const selected = face?.selected ?? false;
   const faded = "faded" in shown ? shown.faded : !enabled && !selected;
   const alpha = faded ? ink.disabled : 1;
-  const points = burstPoints(cx, cy, radius).map((point) => new Phaser.Math.Vector2(point.x, point.y));
+  const { x, y, width, height } = cell.rect;
+  const corners = [
+    { x, y },
+    { x: x + width, y },
+    { x: x + width, y: y + height },
+    { x, y: y + height },
+  ];
+  const points = (block ? corners : burstPoints(cx, cy, radius)).map(
+    (point) => new Phaser.Math.Vector2(point.x, point.y),
+  );
   const g = scene.add.graphics();
   const paint = (over: boolean): void => {
     g.clear();
@@ -139,7 +160,7 @@ function drawPowerBurst(
   scene.add
     .text(cx, cy, stat?.value ?? "—", textStyle(typeRole.stat, surface.paperOnInk.hex, alpha))
     .setOrigin(0.5)
-    .setFontSize(Math.round(radius))
+    .setFontSize(Math.round(radius * (block ? 1.5 : 1)))
     .setStroke(outline, 3);
   const bonus = stat?.bonus ?? 0;
   if (bonus !== 0) {
@@ -169,7 +190,12 @@ function drawPowerBurst(
     .setStroke(outline, 3);
   fitText(word, cell.word.width, typeRole.label.size);
   // A word that would be cut gives way to the letters printed on the card ("INTERVENIR" on a narrow side: THW).
-  if (stat && word.text !== shown.word)
-    fitTight(word.setText(shortPowerWord(shown.word, stat.label)), cell.word.width, typeRole.label.size);
+  // An alter-ego's missing THW and ATK have no stat to take them from.
+  if (word.text !== shown.word)
+    fitTight(
+      word.setText(shortPowerWord(shown.word, stat?.label ?? LETTERS[cell.key])),
+      cell.word.width,
+      typeRole.label.size,
+    );
   return paint;
 }

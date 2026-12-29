@@ -18,6 +18,7 @@ import {
   type TableSides,
 } from "../../view/layout.js";
 import { LOOSE_PLAY_END, LOOSE_PLAY_FLOOR, LOOSE_PLAY_KEEP } from "../../view/loose-play-area.js";
+import { VILLAIN_SHORT_TABLE_DOCK } from "../../view/loose-villain-panel-layout.js";
 import { FOLD_HEIGHT, STRIP_SPACE } from "../../view/scenario-strip.js";
 import { replayStrip } from "../../view/replay-transport-model.js";
 import type { PlacedZones, PlaceInput, TableLayout } from "../table-layout.js";
@@ -31,6 +32,9 @@ const clamp = (low: number, value: number, high: number): number => Math.round(M
 const FACING_MIN_WIDTH = 520;
 /** Under this width the sides stand slim, so the villain phase beside a small tablet's table leaves its shape alone. */
 const SLIM_UNDER = 700;
+
+/** The hand's height over a villain phase along the foot of a landscape table. */
+const DOCKED_HAND = 84;
 
 /** The prompt box's height before a mode asks for more. */
 const PROMPT_HEIGHT = 138;
@@ -107,8 +111,12 @@ function facingZones(input: PlaceInput): PlacedZones {
   const fieldLeft = area.x + sideWidth + 4;
   const fieldWidth = right - sideWidth - 4 - fieldLeft;
 
+  // How far a villain phase along the foot has slid in: the hand and the bar, which wait then, give the rows their room.
+  const docked = Math.min(1, (options.villainFoot ?? 0) / VILLAIN_SHORT_TABLE_DOCK);
+  const waiting = (height: number): number => Math.round(height - Math.max(0, height - DOCKED_HAND) * docked);
+
   // Tall enough for two rows of controls, as on a phone: the bar is about a phone's width here.
-  const barHeight = actionBarHeight("phone") + 12;
+  const barHeight = waiting(actionBarHeight("phone") + 12);
   const barWidth = Math.min(sideWidth + Math.round(fieldWidth * 0.12), 420);
   const corner: Rect = { x: right - barWidth, y: bottom - barHeight, width: barWidth, height: barHeight };
   const actionBar = replay?.bar ?? corner;
@@ -117,7 +125,7 @@ function facingZones(input: PlaceInput): PlacedZones {
   const prompt: Rect = { ...corner, y: bottom - PROMPT_HEIGHT, height: PROMPT_HEIGHT };
 
   // The same at every card size: larger cards sink off the screen's foot (`handSink`) and leave the rows their height.
-  const handHeight = clamp(132, area.height * 0.215, 340);
+  const handHeight = waiting(clamp(132, area.height * 0.215, 340));
   const hand: Rect = {
     x: fieldLeft,
     y: bottom - handHeight,
@@ -150,7 +158,9 @@ function facingZones(input: PlaceInput): PlacedZones {
   const infoHeight = clamp(132, area.height * 0.26, 260);
   // The other heroes stand down the left under yours, so your side gives up its lower half.
   const team = options.playerCount > 1;
-  const heroBottom = team ? Math.round(top + (bottom - top) * 0.56) : bottom;
+  // On a small table with the villain phase along its foot your numbers need more than half, and the others give it.
+  const heroShare = Math.max(Math.round((bottom - top) * 0.56), basicsHeight + infoHeight);
+  const heroBottom = team ? Math.min(top + heroShare, bottom - TEAM_MIN_HEIGHT - gap * 2) : bottom;
   const heroRect: Rect = { x: area.x, y: top, width: sideWidth, height: heroBottom - top };
   const villainRect: Rect = { x: right - sideWidth, y: top, width: sideWidth, height: bottom - top };
   const basics: Rect = {
