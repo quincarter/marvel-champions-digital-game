@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { defaultGuidePrefs } from "../guide/guide-prefs.js";
 import { DEFAULT_UNLOCK_PREFS, NO_PROGRESS } from "../progression/unlocks.js";
 import { defaultSettings } from "../settings.js";
+import { TABLE_LAYOUTS } from "../table-layouts/index.js";
 import {
   groupPauseResults,
   pauseSettingRowsOf,
@@ -202,6 +203,21 @@ describe("the Card art style row", () => {
     expect(row("Not downloaded yet.", "original").control.kind).toBe("choice");
     expect(row("Not downloaded yet.")).toMatchObject({ detail: "Not downloaded yet.", control: { kind: "open" } });
     expect(row("Not downloaded yet.").apply).toBeUndefined();
+  });
+});
+
+describe("the Table density row", () => {
+  const row = (tableLayout: string | null) =>
+    pauseSettingRowsOf(defaultSettings(), defaultGuidePrefs, { ...ENV, tableLayout }).find(
+      (r) => r.id === "table-density",
+    )!;
+  const twoLooks = TABLE_LAYOUTS.find((layout) => layout.densities)!.id;
+
+  it("changes the density in place, and says so where the game's table has only one look", () => {
+    const { settings } = row(twoLooks).apply!({ settings: defaultSettings(), guide: defaultGuidePrefs }, "tablet", 1);
+    expect(settings.tableDensity).toBe("tablet");
+    expect(row(null).detail).toContain("changes nothing");
+    expect(row(twoLooks).detail).not.toContain("changes nothing");
   });
 });
 

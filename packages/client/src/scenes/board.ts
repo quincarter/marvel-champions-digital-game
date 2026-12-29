@@ -985,7 +985,7 @@ export class BoardScene extends Phaser.Scene {
   /** The saved table layout this table shows or is switching to (`tableLayoutFor`). */
   #tableLayout: string | null = null;
   /** The Table density the places on the table were last told of: any draw in between already uses the new one. */
-  #tableDensity = appSession().settings.tableDensity;
+  #tableDensity: Settings["tableDensity"] = "desktop";
   #layoutPicks = 0;
   readonly #swap = new TableSwap({
     scene: this,

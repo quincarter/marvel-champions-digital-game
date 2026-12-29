@@ -3,7 +3,7 @@ import { settle, trackPageErrors, waitFor, zoneRect } from "../helpers.js";
 import { openApp } from "../wave6-helpers-b.js";
 import { keepLayoutIn } from "./layout-helpers.js";
 
-/** Picks a density as Settings does, over a game that goes on. */
+/** Sets the density over a game that goes on (`settings-search.spec.ts` presses the row in Settings). */
 export const pickDensity = (page: Page, tableDensity: "desktop" | "tablet") =>
   page.evaluate(async (value) => {
     const { appSession } = (await import("/src/session.ts" as string)) as { appSession: () => { settings: object } };

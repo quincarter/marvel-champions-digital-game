@@ -91,6 +91,25 @@ test("issue #576: search lists settings and nested pages, best first, and a pres
   expect(errors).toEqual([]);
 });
 
+test("Table density is found by search and picked on its row (#659)", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
+  await openSettings(page);
+  await search(page, phone, "table density");
+  expect((await results(page))[0]).toBe("result:setting:table-density");
+  await pressStop(page, "result:setting:table-density", phone);
+  const picked = () =>
+    page.evaluate(async () => {
+      const { appSession } = (await import("/src/session.ts" as string)) as {
+        appSession: () => { settings: { tableDensity: string } };
+      };
+      return appSession().settings.tableDensity;
+    });
+  for (const density of ["tablet", "desktop"]) {
+    await pressStop(page, `table-density:${density}`, phone);
+    await waitFor(async () => ((await picked()) === density ? true : null), `the ${density} look saved`);
+  }
+});
+
 test("a result puts the ring on its setting even when a resize redraws the page at once", async ({ page }, info) => {
   const phone = info.project.name === "phone";
   await openApp(page, "screen=settings", { landing: "SettingsOverlay" });

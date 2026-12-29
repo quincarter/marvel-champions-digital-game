@@ -287,7 +287,7 @@ export class SettingsItems {
       ),
     });
     // The store keeps the last game once its table is left.
-    const played = appRouter().current.scene === SCENES.board ? appSession().store.state.game : null;
+    const played = appRouter().current.kind === "table" ? appSession().store.state.game : null;
     const drawnWith = tableLayoutFor(settings, played, roomState());
     choice("table-density", tableDensityRowInfoOf(settings, tableDensityOffered(drawnWith)), (v) =>
       this.#set(nextSettingsAfterTableDensity(appSession().settings, v)),

@@ -86,7 +86,8 @@ export function villainPresentationFor(input: VillainPresentationInput): Villain
   if (input.recap || !input.dockTable || playSheetAnswering()) return "full";
   const asked = askedOf(input.size);
   // Nor is there room on a low page for a phase on one side of the table and the guide on the other.
-  if (input.guided && asked && (isLowDock(input.size) || input.size.height < GUIDED_DOCK_MIN_HEIGHT)) return "full";
+  const crowdedByGuide = isLowDock(input.size) || (asked === "beside" && input.size.height < GUIDED_DOCK_MIN_HEIGHT);
+  if (input.guided && crowdedByGuide) return "full";
   if (asked) return asked === "beside" ? "rail" : "band";
   switch (formFactorFor(input.size.width, input.size.height)) {
     case "desktop":
