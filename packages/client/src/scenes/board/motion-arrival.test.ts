@@ -52,13 +52,14 @@ const part = (visible = true) => {
   const one = { active: true, visible, setVisible: (on: boolean) => ((one.visible = on), one) };
   return one;
 };
-const frameWith = (x: number, parts: readonly unknown[] = []) =>
+const frameWith = (x: number, parts: readonly unknown[] = [], inHand: readonly unknown[] = []) =>
   ({
     handTurns: new Map(),
     hitRects: new Map([[card, { x, y: 0, width: 50, height: 70 }]]),
     focusRects: new Map(),
     pileRects: new Map(),
     inPlay: new Map([[card, parts]]),
+    handBoxes: new Map([[card, { list: inHand }]]),
   }) as unknown as BoardFrame;
 
 /** Any drawing call answers with the object itself. */
@@ -84,8 +85,8 @@ function play() {
     input: { on: () => undefined, off: () => undefined },
   } as never);
   motion.land([played], game, null);
-  const draw = (parts: readonly unknown[]) => {
-    const now = frameWith(400, parts);
+  const draw = (parts: readonly unknown[], inHand: readonly unknown[] = []) => {
+    const now = frameWith(400, parts, inHand);
     motion.startTravels(frameWith(0), now, {} as BoardLayout);
     motion.renderTravels(now);
   };
@@ -122,6 +123,15 @@ describe("a played card on its way to its place", () => {
     wait(120);
     expect(face.visible).toBe(true);
     expect(waitsForItsTurn.visible).toBe(false);
+  });
+
+  it("keeps a fanned hand's card out of sight while its ghost flies to it, so it is not seen twice", () => {
+    const { draw, wait } = play();
+    const face = part();
+    draw([], [face]);
+    expect(face.visible).toBe(false);
+    wait(220);
+    expect(face.visible).toBe(true);
   });
 
   it("shows the card at once with reduced motion", () => {

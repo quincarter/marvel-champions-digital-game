@@ -1602,6 +1602,7 @@ function askHandDiscard(
       abilityId: candidate.abilityId,
       slot: HAND_DISCARD_SLOT,
       mode: "discardFromHand",
+      ...(discard.min > 1 && !discard.combined ? { atLeast: discard.min } : {}),
     },
     options: candidates.map((id) => ({
       optionId: id,

@@ -36,8 +36,15 @@ const LEVY_INTERRUPT = stubAbility(
 );
 const LEVY = stubUpgrade({ id: "levy", cost: 0, abilities: [LEVY_INTERRUPT.ref] });
 
-const deps = depsOf(TOLL_INTERRUPT, LEVY_INTERRUPT);
-const start = (): GameState => gameAtFirstTurn({ cards: [TOLL, LEVY], deps, deck: [TOLL.id, LEVY.id] });
+const TITHE_INTERRUPT = stubAbility(
+  "tithe.interrupt",
+  def({ trigger: turnEnding, cost: { discardFromHand: { min: 2, max: 2 } }, effects: [hitVillain] }),
+);
+const TITHE = stubUpgrade({ id: "tithe", cost: 0, abilities: [TITHE_INTERRUPT.ref] });
+
+const deps = depsOf(TOLL_INTERRUPT, LEVY_INTERRUPT, TITHE_INTERRUPT);
+const start = (): GameState =>
+  gameAtFirstTurn({ cards: [TOLL, LEVY, TITHE], deps, deck: [TOLL.id, LEVY.id, TITHE.id] });
 const villainDamage = (state: GameState): number => mustInstance(state, state.activeVillainId).damage;
 const hand = (state: GameState): readonly InstanceId[] => mustPlayer(state, P1).hand;
 /** P1's hand cut down to its first `size` cards (the rest to the bottom of the deck). */
@@ -103,6 +110,28 @@ describe("a hand-discard cost on an interrupt, inside its timing window", () => 
     expect(discardPile(state)).toContain(second);
     expect(discardPile(state)).toHaveLength(discardPile(before).length + 1);
     expect(villainDamage(state)).toBe(villainDamage(before) + 1);
+  });
+
+  it("says the fewest cards that pay a cost of more than one, and nothing for a cost of one (#659)", () => {
+    const asked = (card: typeof TOLL) => {
+      const placed = playerCardIntoPlay(start(), card.id);
+      let prompt: unknown;
+      const pick = (state: GameState): readonly string[] => {
+        const choice = state.pendingChoice;
+        if (!choice) return [];
+        if (choice.prompt.kind === "chooseTriggers") return choice.options.map((o) => o.optionId);
+        if (choice.prompt.kind === "chooseCostCards") {
+          prompt = choice.prompt;
+          return [];
+        }
+        if (choice.prompt.kind === "discardDownToHandSize") return [];
+        return defaultPick(state);
+      };
+      driveSession(startSession(withHandOf(placed.state, 3)), deps, [{ type: "endTurn", playerId: P1 }], pick);
+      return prompt;
+    };
+    expect(asked(TITHE)).toHaveProperty("atLeast", 2);
+    expect(asked(TOLL)).not.toHaveProperty("atLeast");
   });
 
   it("picking no card backs out: nothing is discarded and nothing resolves", () => {

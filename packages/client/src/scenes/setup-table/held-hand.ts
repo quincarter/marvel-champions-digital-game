@@ -8,12 +8,17 @@
 import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
 import { SETUP_TIMING } from "../../view/setup-timeline.js";
+import { askingText, cardWords } from "../../view/choice-compact.js";
 import { heldButtons, heldHand } from "../../view/held-hand.js";
+import { isPhoneSetup } from "../../view/setup-table-places.js";
 import type { HandScroll } from "../../view/hand-scroll.js";
 import type { Rect } from "../../view/layout.js";
 import type { HandCardView } from "../../view/board-model.js";
+import { hoverSlotOf } from "../../view/card-hover.js";
+import type { ArtSource, CardFace } from "../../art/art-source.js";
 import { bindDragSurface } from "../../ui/hold-target.js";
 import { setMask } from "../../ui/rex.js";
+import { onTap } from "../../ui/tap.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitText, fitWrapped, McButton } from "../../ui/widgets.js";
 import { signal, surface, typeRole } from "../../tokens.js";
@@ -27,16 +32,39 @@ export const LIFT_MS = 380;
 
 /** A phone's title, over one line of words. */
 const PHONE_TITLE_SIZE = 18;
+/** The height a title of one line is given on a phone. */
+const PHONE_TITLE_ROOM = 20;
+/** Under this a two-line title is on a short panel. */
+const PHONE_TITLE_TALL = 34;
 
 /** What a lifted hand is asked with, beyond its cards and picks (`TableAsk.hand`). */
 export interface HandLift {
   /** Written on a picked card. */
   readonly tag: string;
+  /** The cards of the hand a press cannot add, each with why in a word or two; they are greyed. */
+  readonly blocked: ReadonlyMap<InstanceId, string>;
+  /** The card that asks, where one does: its picture stands beside the words, and a press reads it. */
+  readonly source: {
+    readonly cardId: string;
+    readonly name: string;
+    readonly art: ArtSource | null;
+    /** The side the hover shows: an identity's form, a scheme's side. Absent: the card's default face. */
+    readonly face?: CardFace;
+    /** The card's text, shown under the panel's words as far as there is room. */
+    readonly text: string;
+    /** The word that finds the part that asks, where the text has to be cut; null to cut it at its end. */
+    readonly stem: string | null;
+    readonly inspect: () => void;
+    /** Where it was drawn, for the keys and the pad. */
+    readonly placed: (rect: Rect) => void;
+  } | null;
   readonly confirm: { readonly label: string; readonly enabled: boolean; readonly onClick: () => void };
   /** Going on with none picked; null where some must be. */
   readonly decline: { readonly label: string; readonly onClick: () => void } | null;
   /** Taking the question back (Nevermind); null where there is no way back. */
   readonly back: { readonly label: string; readonly onClick: () => void } | null;
+  /** PEEK AT TABLE, where the row covers the table; null for a hand held with the table in sight. */
+  readonly peek: { readonly label: string; readonly onClick: () => void } | null;
   /** Where the answers were drawn, for the keys and the pad. A button that cannot be pressed is left out. */
   readonly placed: (rects: { confirm: Rect | null; decline: Rect | null }) => void;
 }
@@ -91,6 +119,8 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
     inSightIfRoom: input.inSightIfRoom,
     count: cards.length,
     cardScale: ctx.cardScale,
+    roomy: lift.source !== null,
+    back: lift.back !== null,
   });
   const row = held.row;
   const last = held.cards.at(-1);
@@ -118,15 +148,21 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
     const slot = held.cards[index]!;
     const rect = { ...slot, x: slot.x - at };
     const start = scene.children.list.length;
-    drawHeldCard(scene, ctx.art, rect, card, input.picked.has(card.instanceId) ? lift.tag : null);
-    ctx.makeTapTarget(
-      rect,
-      card.instanceId,
-      undefined,
-      row ? scroll.drag : undefined,
-      undefined,
-      row ? { x: row.x, y: row.y, width: row.width, height: row.height } : undefined,
-    );
+    const picked = input.picked.has(card.instanceId);
+    const why = lift.blocked.get(card.instanceId);
+    // As in the fan (`board/hand.ts`): a card still flying in from the deck leaves its slot empty until it lands.
+    if (ctx.motion.isArriving(card.instanceId)) ctx.frame.heldArriving.add(card.instanceId);
+    else {
+      drawHeldCard(scene, ctx.art, rect, card, picked ? lift.tag : (why ?? null), picked ? "picked" : "blocked");
+      ctx.makeTapTarget(
+        rect,
+        card.instanceId,
+        undefined,
+        row ? scroll.drag : undefined,
+        undefined,
+        row ? { x: row.x, y: row.y, width: row.width, height: row.height } : undefined,
+      );
+    }
     const box = scene.add.container(0, 0, scene.children.list.slice(start));
     strip.add(box);
     return { box, to: rect, from: input.from.get(card.instanceId) ?? null };
@@ -202,12 +238,67 @@ function around(rects: readonly Rect[]): Rect {
   return { x, y, width: right - x, height: bottom - y };
 }
 
+/**
+ * As much of the asking card's text as `room` holds, the part that asks first (`askingText`, as the compact decision
+ * sheet cuts it). With `whole`, a text whose asking part does not all fit is left out instead of cut short.
+ */
+function drawCardText(
+  scene: Phaser.Scene,
+  room: Rect,
+  source: Pick<NonNullable<HandLift["source"]>, "text" | "stem">,
+  whole: boolean,
+): void {
+  if (!source.text) return;
+  const probe = scene.add.text(0, 0, "Ag", textStyle(typeRole.body, surface.paper.hex)).setVisible(false);
+  const one = probe.height;
+  const step = probe.setText("Ag\nAg").height - one;
+  probe.setWordWrapWidth(room.width);
+  const lines = room.height < one ? 0 : 1 + Math.floor((room.height - one) / step);
+  const linesOf = (text: string): number => probe.getWrappedText(text).length;
+  const fits = lines > 0 && (!whole || linesOf(askingText(source.text, lines, linesOf, source.stem)) <= lines);
+  const words = fits ? cardWords(source.text, lines, linesOf, source.stem) : "";
+  probe.destroy();
+  if (!fits) return;
+  scene.add
+    .text(room.x, room.y, words, textStyle(typeRole.body, surface.paper.hex))
+    .setAlpha(0.8)
+    .setWordWrapWidth(room.width)
+    .setMaxLines(lines);
+}
+
+/** The asking card's picture: a press reads it, and a resting mouse shows it large. */
+function drawSource(ctx: BoardDrawContext, rect: Rect, source: NonNullable<HandLift["source"]>): void {
+  const { scene } = ctx;
+  drawHeldCard(scene, ctx.art, rect, source, null);
+  const zone = scene.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0);
+  onTap(zone.setInteractive({ useHandCursor: true }), source.inspect, "heldSource");
+  const hovered = { ...rect, cardId: source.cardId, ...(source.face ? { face: source.face } : {}) };
+  ctx.frame.cardHovers.set(hoverSlotOf(source.cardId, "heldSource"), hovered);
+  source.placed(rect);
+}
+
 function drawAnswers(ctx: BoardDrawContext, panel: Rect, input: HeldHandDraw): void {
   const { scene } = ctx;
   const { lift } = input;
-  const at = heldButtons(panel, input.viewport, { decline: lift.decline !== null, back: lift.back !== null });
+  const at = heldButtons(panel, input.viewport, {
+    decline: lift.decline !== null,
+    back: lift.back !== null,
+    source: lift.source !== null,
+    peek: lift.peek !== null,
+  });
+  if (lift.source && at.source) drawSource(ctx, at.source, lift.source);
   const title = scene.add.text(at.title.x, at.title.y, input.title, textStyle(typeRole.barTitle, surface.paper.hex));
-  fitText(title, at.title.width, at.wordLines === 1 ? PHONE_TITLE_SIZE : typeRole.barTitle.size);
+  // A short panel's title keeps one full-size line where it fits, and wraps smaller only where it does not.
+  const short = at.titleLines > 1 && at.title.height < PHONE_TITLE_TALL;
+  if (short) title.setFontSize(PHONE_TITLE_SIZE);
+  if (at.titleLines > 1 && !(short && title.width <= at.title.width))
+    fitWrapped(title, at.title.width, at.titleLines, Math.floor(at.title.height / at.titleLines) - 2);
+  else
+    fitText(
+      title,
+      at.title.width,
+      short || at.title.height <= PHONE_TITLE_ROOM ? PHONE_TITLE_SIZE : typeRole.barTitle.size,
+    );
   const words = scene.add.text(
     at.words.x,
     at.words.y,
@@ -216,12 +307,22 @@ function drawAnswers(ctx: BoardDrawContext, panel: Rect, input: HeldHandDraw): v
   );
   if (at.wordLines === 1) fitText(words, at.words.width, typeRole.body.size);
   else fitWrapped(words, at.words.width, at.wordLines, typeRole.body.size);
+  if (lift.source) {
+    // In what the words leave over the drawn answers: nothing on the panel moves or gives way for it. The words
+    // press nothing, so they may lie where an answer's press area reaches past its button.
+    const top = words.y + words.displayHeight + 1;
+    const buttons = Math.min(at.confirm.y, at.decline?.y ?? at.confirm.y);
+    const room = { ...at.cardText, y: top, height: buttons - 2 - top };
+    const sideways = isPhoneSetup(input.viewport) && input.viewport.width > input.viewport.height;
+    drawCardText(scene, room, lift.source, sideways);
+  }
 
   const button = (
     rect: Rect,
     kind: "primary" | "quiet" | "onInk",
     label: string,
     onClick: () => void,
+    press: Rect | null,
     enabled = true,
   ): McButton => {
     const made = new McButton(scene, {
@@ -229,21 +330,26 @@ function drawAnswers(ctx: BoardDrawContext, panel: Rect, input: HeldHandDraw): v
       label,
       type: kind === "onInk" ? typeRole.label : typeRole.barTitle,
       rect,
+      ...(press ? { hit: press } : {}),
       enabled,
       onClick,
     });
     ctx.frame.buttons.push(made);
     return made;
   };
-  button(at.confirm, "primary", lift.confirm.label, lift.confirm.onClick, lift.confirm.enabled);
+  button(at.confirm, "primary", lift.confirm.label, lift.confirm.onClick, at.press.confirm, lift.confirm.enabled);
   if (lift.decline && at.decline) {
-    const decline = button(at.decline, "quiet", lift.decline.label, lift.decline.onClick);
+    const decline = button(at.decline, "quiet", lift.decline.label, lift.decline.onClick, at.press.decline);
     if (ctx.glyphsFit) ctx.hints.button(decline, DECLINE_GLYPH_IDS, "ink");
   }
   if (lift.back && at.back) {
-    const back = button(at.back, "onInk", lift.back.label, lift.back.onClick);
+    const back = button(at.back, "onInk", lift.back.label, lift.back.onClick, at.press.back);
     if (ctx.glyphsFit) ctx.hints.button(back, BACK_OUT_GLYPH_IDS, "ink");
     ctx.frame.focusRects.set("handBack", at.back);
+  }
+  if (lift.peek && at.peek) {
+    const peek = button(at.peek, "onInk", lift.peek.label, lift.peek.onClick, at.press.peek);
+    if (ctx.glyphsFit) ctx.hints.button(peek, ["peek"], "ink");
   }
   lift.placed({ confirm: lift.confirm.enabled ? at.confirm : null, decline: at.decline });
 }

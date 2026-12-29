@@ -131,6 +131,50 @@ describe("a decision about the hand", () => {
   });
 });
 
+describe("a hand held large", () => {
+  const store = new SessionStore(new LocalEngineHost());
+  let base: PendingChoice;
+  let hand: readonly InstanceId[];
+  beforeAll(async () => {
+    await startEngagedTargetGame(store);
+    const { game } = store.state;
+    hand = game!.players[0]!.hand;
+    base = {
+      ...game!.pendingChoice!,
+      prompt: { kind: "chooseCards", slot: "x", ownHand: true },
+      minSelections: 0,
+      maxSelections: 2,
+      options: hand.map((instanceId) => ({
+        optionId: instanceId,
+        label: "",
+        ref: { kind: "card", instanceId },
+      })),
+    };
+  }, 120_000);
+  const ask = (asked: PendingChoice, large: boolean) => handQuestionOf(store.state.game!, asked, [], gameDeps(), large);
+
+  it("asks a total and a cap that only it can explain", () => {
+    const maxTotal = { of: "printedCost", atMost: 3, values: {} } as const;
+    const cost: PendingChoice["prompt"] = {
+      kind: "chooseCostCards",
+      instanceId: hand[0]!,
+      abilityId: "x" as never,
+      slot: "discard",
+      mode: "discardFromHand",
+      atMostOf: { cards: [hand[1]!], atMost: 1 },
+    };
+    for (const prompt of [{ ...base.prompt, maxTotal } as PendingChoice["prompt"], cost]) {
+      expect(ask({ ...base, prompt }, false)).toBeNull();
+      expect([...ask({ ...base, prompt }, true)!.optionIds.keys()]).toEqual(hand);
+    }
+  });
+
+  it("still leaves a total from a look at other cards to the sheet", () => {
+    const maxTotal = { of: "printedCost", atMost: 3, values: {} } as const;
+    expect(ask({ ...base, prompt: { kind: "chooseCards", slot: "x", maxTotal } }, true)).toBeNull();
+  });
+});
+
 describe("askedCard", () => {
   it("answers with the card, or with its host when only that is offered", () => {
     expect(askedCard([id("a"), id("b")], id("a"), id("b"))).toBe("a");

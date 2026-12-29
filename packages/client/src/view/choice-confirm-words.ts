@@ -72,6 +72,13 @@ export function divideWordsOf(
   return t(upTo ? "choice.words.removeUpToThreat" : "choice.words.removeThreat", { count });
 }
 
+/** "Pick 2 cards to discard": the line that asks, Confirm and the held hand's title (`held-pick.ts`) say it alike. */
+export const pickDiscardWords = (count: number): string => tPlural("choice.words.pickDiscard", count);
+
+/** The same where more than the fewest may go: "Pick 1–3 cards to discard". */
+export const pickDiscardRangeWords = (least: number, most: number): string =>
+  t("choice.words.pickDiscardRange", { range: `${least}–${most}` });
+
 /** Answers of `size` picks that between them hold every option, so none on offer goes untried. */
 export function sampleAnswers(ids: readonly string[], size: number): string[][] {
   return Array.from({ length: Math.ceil(ids.length / size) }, (_, index) => {
@@ -93,8 +100,8 @@ export function knownActionWords(state: GameState, choice: PendingChoice, deps: 
   const sets = sampleAnswers(ids, choice.minSelections);
   return sets.every((picked) => discardsPicks(state, choice, picked, deps))
     ? choice.maxSelections > least
-      ? t("choice.words.pickDiscardRange", { range: `${least}–${choice.maxSelections}` })
-      : tPlural("choice.words.pickDiscard", least)
+      ? pickDiscardRangeWords(least, choice.maxSelections)
+      : pickDiscardWords(least)
     : null;
 }
 
@@ -142,7 +149,7 @@ export function confirmWordsOf(
     if (missing === 0) return commitLabelOf(choice);
     if (!allCards(choice.options)) return pickWordsOf(choice.options, missing);
     const discards = knownActionWords(state, choice, deps) !== null;
-    return tPlural(discards ? "choice.words.pickDiscard" : "choice.words.pick", missing);
+    return discards ? pickDiscardWords(missing) : tPlural("choice.words.pick", missing);
   }
   if (choice.ordered) return t("choice.words.order");
   const picked = selected.flatMap((id) => choice.options.filter((option) => option.optionId === id));

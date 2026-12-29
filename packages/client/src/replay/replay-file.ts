@@ -81,13 +81,36 @@ const PRESENTATION_KEYS: readonly string[] = [
   "sameCopies" satisfies keyof Extract<PendingChoice["prompt"], { kind: "chooseCards" }>,
 ];
 
+type Prompt = PendingChoice["prompt"];
+type PromptKey<K extends Prompt["kind"]> = keyof Extract<Prompt, { kind: K }>;
+
+/**
+ * The same, for fields of the pending prompt, stripped there and only on their own kind of prompt: `purpose` and
+ * `atLeast` are rules keys elsewhere in a state, and `chooseCards.ownHand` is in digests already written (#659).
+ */
+const PRESENTATION_PROMPT_KEYS: { readonly [K in Prompt["kind"]]?: readonly PromptKey<K>[] } = {
+  chooseCards: ["purpose"],
+  chooseTarget: ["purpose", "ownHand"],
+  chooseCostCards: ["atLeast"],
+};
+
+/** `state` with its pending prompt as a build before those fields wrote it, the other keys in their order. */
+function withoutPromptWords<T extends { readonly pendingChoice?: PendingChoice | null }>(state: T): T {
+  const choice = state.pendingChoice;
+  const keys: readonly string[] | undefined = choice ? PRESENTATION_PROMPT_KEYS[choice.prompt.kind] : undefined;
+  if (!choice || !keys?.some((key) => key in choice.prompt)) return state;
+  const prompt = Object.fromEntries(Object.entries(choice.prompt).filter(([key]) => !keys.includes(key))) as Prompt;
+  return { ...state, pendingChoice: { ...choice, prompt } };
+}
+
 /**
  * A digest of a whole state but its card pool (the pool is the build's, not the game's): FNV-1a over the JSON in two
  * independent 32-bit lanes, plus the length. JSON follows key order, which a deterministic replay on one build keeps; a
  * build that reorders a state's keys reads as different, which only ever errs towards warning.
  */
 export function replayChecksum(state: GameState | StateWithoutPool): string {
-  const { cardPool: _pool, ...rest } = state as GameState;
+  const { cardPool: _pool, ...whole } = state as GameState;
+  const rest = withoutPromptWords(whole);
   let text = JSON.stringify(rest);
   if (PRESENTATION_KEYS.some((key) => text.includes(`"${key}"`)))
     text = JSON.stringify(rest, (key, value: unknown) => (PRESENTATION_KEYS.includes(key) ? undefined : value));

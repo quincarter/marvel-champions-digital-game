@@ -61,7 +61,7 @@ import { handDiscardCandidates, isPriceFault, payCost, planCost } from "./action
 import { type Ctx, emit, requestChoice, setFrame, updateFrame } from "./ctx.js";
 import { COST_NOT_PAID_VAR } from "./cost-damage.js";
 import type { FrameId, InstanceId, PlayerId } from "./ids.js";
-import { getInstance } from "./query.js";
+import { getInstance, mustPlayer } from "./query.js";
 import { addFrameVars, type Frame, pushEffects } from "./resolve/frames.js";
 import { markPreThenUnresolved } from "./resolve/then.js";
 import { requirementTotal } from "./resources.js";
@@ -401,7 +401,13 @@ export function executePayAttackCost(
     if (!forced && frame.answer === null) {
       requestChoice(ctx, {
         playerId,
-        prompt: { kind: "chooseTarget", slot: "discard", abilityId: null },
+        prompt: {
+          kind: "chooseTarget",
+          slot: "discard",
+          abilityId: null,
+          purpose: "discard",
+          ...(candidates.every((id) => mustPlayer(ctx.state, playerId).hand.includes(id)) ? { ownHand: true } : {}),
+        },
         options: candidates.map((id) => ({
           optionId: id,
           label: displayNameOf(ctx.state, id),
