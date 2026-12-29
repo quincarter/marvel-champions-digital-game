@@ -283,6 +283,9 @@ export function drawOrder(cards: readonly GroupCard[], front: number): readonly 
   return [...cards].sort((a, b) => Math.abs(b.index - front) - Math.abs(a.index - front) || a.index - b.index);
 }
 
+/** The most of the row a minion keeps for itself: more attachments than the rest has room for overlap or scroll. */
+const HOST_SHARE = 0.4;
+
 /**
  * One minion in a small table's opened `row` with its attachments fanned out beside it, the two together in the middle:
  * a whole card, or in a row too low for one a tile. `attached` has the heading's height over its cards.
@@ -294,7 +297,7 @@ export function hostOutPlaces(
   const y = row.y + GROUP_HEADING;
   const height = row.height - GROUP_HEADING;
   const beside = GROUP_GAP * attachments;
-  const share = (row.width - beside) / (attachments + 1);
+  const share = Math.max(row.width * HOST_SHARE, (row.width - beside) / (attachments + 1));
   const whole = Math.floor(Math.min(height * CARD_ASPECT, share));
   const look = Math.min(whole, (height - FAN_ROOM) * CARD_ASPECT) < FAN_READ ? "tile" : "whole";
   const width = look === "whole" ? whole : Math.floor(Math.min(fanTileWidth(height, true), share));

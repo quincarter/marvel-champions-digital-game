@@ -128,6 +128,10 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
   }
   // Where two groups share the stack, the heading and a press open the one whose card is in front.
   const groupAt = (index: number): StackGroup => items[index]!.group ?? group;
+  if (fronts !== group && (lie.mode === "stack" || lie.mode === "fan")) {
+    const own = items.slice(0, front).filter((_item, index) => groupAt(index) === groupAt(front)).length;
+    stacks.keepsFront(groupAt(front), ids[front]!, own);
+  }
   const ahead = { ...place, group: groupAt(front) };
   if (beside) drawHeadingBeside(ctx, { ...place.area, width: HEADING_BESIDE }, ahead);
   else drawHeading(ctx, { ...(place.heading.over ?? place.area), height: HEADING }, ahead, opened);
@@ -156,7 +160,7 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
     const item = items[card.index]!;
     if (!card.front) ctx.frame.cardActivate.set(item.id, () => stacks.bring(fronts, item.id, card.index));
     else if (canOpen && mayFan(ctx, groupAt(card.index)) && opensOnPress(ctx, lie, card, place.readsFrom ?? 0))
-      ctx.frame.cardActivate.set(item.id, () => stacks.toggle(groupAt(card.index), item.id));
+      ctx.frame.cardActivate.set(item.id, () => stacks.toggle(groupAt(card.index)));
     return drawCard(ctx, item, card, lie, area, drag);
   });
   // Upgrades and supports may run past their place: only what lies in it shows.

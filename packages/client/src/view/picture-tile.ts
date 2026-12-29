@@ -54,6 +54,8 @@ export interface PictureTilePlan {
   readonly shortened: boolean;
   /** "+N" for the plates and counters with no place. */
   readonly morePlates: { readonly rect: Rect; readonly count: number } | null;
+  /** Nothing had to be left out, whether or not the count of it had a place. */
+  readonly saysAll: boolean;
 }
 
 export const TILE_INSET = 3;
@@ -469,6 +471,7 @@ function planWith(
     plates,
     shortened: short,
     morePlates,
+    saysAll: left === 0,
   };
 }
 
@@ -533,7 +536,7 @@ export function tagRoomOf(
           },
         }
       : {}),
-    saysAll: morePlates === null && plan.plates.every((at) => at !== null),
+    saysAll: plan.saysAll,
   };
 }
 

@@ -19,6 +19,7 @@ import {
   smallTableLie,
   type GroupShape,
 } from "./card-group.js";
+import { pictureTilePlan } from "./picture-tile.js";
 import { CARD_ASPECT, rectsOverlap, type Rect } from "./layout.js";
 
 const shape = (count: number, over: Partial<GroupShape> = {}): GroupShape => ({
@@ -276,8 +277,8 @@ describe("a minion out with its attachments", () => {
     { x: 440, y: 200, width: 246, height: 105 },
   ];
   it.each(rows)("shows both large enough to read in a row of $width x $height", (row) => {
-    for (const count of [1, 2]) {
-      const { host, attached } = hostOutPlaces(row, count);
+    for (const count of [1, 2, 3, 4, 5, 6]) {
+      const { host, attached, look } = hostOutPlaces(row, count);
       const { cards } = layGroup(cardsPlace(attached), {
         count,
         front: 0,
@@ -287,13 +288,33 @@ describe("a minion out with its attachments", () => {
         rowShare: 0.5,
         opened: true,
       });
+      // A row high enough for a whole card shows the minion as one, however much it holds.
+      expect(look, `${count} attached`).toBe(row.height > 80 ? "whole" : "tile");
+      if (look === "tile") {
+        const { name } = pictureTilePlan({
+          rect: host,
+          stats: [
+            { label: "ATK", value: "2" },
+            { label: "SCH", value: "1" },
+          ],
+          bar: true,
+          hero: false,
+          counters: 0,
+          attachments: 0,
+          plates: [{ words: "Guard", rank: 3 }],
+          name: "Zola's Mutate",
+        });
+        expect(name.rect.width, `${count} attached`).toBeGreaterThanOrEqual(30);
+      }
+      if (count <= 2) for (const { rect, shown } of cards) expect(shown.width).toBeCloseTo(rect.width);
       const all = [host, ...cards.map((card) => card.rect)];
-      for (const rect of all) {
-        expect(rect.width).toBeGreaterThanOrEqual(40);
+      for (const rect of all) expect(rect.width).toBeGreaterThanOrEqual(40);
+      // More than fit run on past what the minion leaves them, where they are clipped and scroll.
+      for (const rect of [host, attached, ...(count <= 2 ? cards.map((card) => card.rect) : [])]) {
         expect(rect.x).toBeGreaterThanOrEqual(row.x - 0.5);
         expect(rect.x + rect.width).toBeLessThanOrEqual(row.x + row.width + 0.5);
       }
-      for (const { rect } of cards) expect(rectsOverlap(rect, host)).toBe(false);
+      for (const { shown } of cards) expect(rectsOverlap(shown, host)).toBe(false);
     }
   });
 });

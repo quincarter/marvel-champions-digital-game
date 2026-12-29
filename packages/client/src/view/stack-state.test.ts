@@ -186,12 +186,16 @@ describe("a press on a group's heading", () => {
   });
 });
 
-it("opens a group with the pressed card in front, and keeps the shared stack's own", () => {
+it("opens a group with the card in front that led the stack it shares, and leaves the rest as they were", () => {
   const state = new StackState(() => {});
+  // As the shared stack [a, b | c] is drawn after each swipe.
+  state.bring("villain", b, 1);
+  state.keepsFront("attached", b, 1);
   state.bring("villain", c, 2);
-  state.toggle("environments", c);
-  expect(state.frontOf("environments", [b, c], null)).toBe(1);
-  state.frontOf("attached", [a], null);
+  state.keepsFront("environments", c, 0);
+  state.toggle("environments");
+  expect(state.frontOf("environments", [c], null)).toBe(0);
+  expect(state.frontOf("attached", [a, b], null)).toBe(1);
   state.close();
   expect(state.frontOf("villain", [a, b, c], null)).toBe(2);
 });

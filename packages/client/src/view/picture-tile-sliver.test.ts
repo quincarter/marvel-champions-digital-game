@@ -101,3 +101,22 @@ it("never counts a tile as saying everything when a plate has no place on it", (
   expect(plan.plates).toEqual([null]);
   expect(tagRoomOf(input.rect, plan).saysAll).toBe(false);
 });
+
+it("never counts a tile as saying everything when a counter was left out", () => {
+  const rect = { x: 0, y: 0, width: 45, height: 46 };
+  const plan = pictureTilePlan({
+    rect,
+    stats: [
+      { label: "ATK", value: "1" },
+      { label: "SCH", value: "1" },
+    ],
+    bar: true,
+    hero: false,
+    counters: 1,
+    attachments: 0,
+    plates: [],
+    name: "Drone",
+  });
+  expect(plan.counters).toEqual([]);
+  expect(tagRoomOf(rect, plan).saysAll).toBe(false);
+});

@@ -55,10 +55,9 @@ export class StackState {
     return this.#version;
   }
 
-  /** Opens `group` out, any other one closing, or closes it when it is the one open. `ahead` is the card pressed. */
-  toggle(group: StackGroup, ahead?: InstanceId): void {
+  /** Opens `group` out, any other one closing, or closes it when it is the one open. */
+  toggle(group: StackGroup): void {
     if (this.#open?.group === group) return void this.close();
-    if (ahead !== undefined) this.#fronts.set(group, { id: ahead, index: 0 });
     this.#set({ group, asked: false });
     this.#turned(true);
     this.#redraw();
@@ -160,6 +159,11 @@ export class StackState {
     if (this.#fronts.get(group)?.id === id) return;
     this.#fronts.set(group, { id, index: 0 });
     this.#version++;
+  }
+
+  /** As a stack two groups share is drawn: the card in front stays its own group's front, once that opens or is left. */
+  keepsFront(group: StackGroup, id: InstanceId, index: number): void {
+    this.#fronts.set(group, { id, index });
   }
 
   /**
