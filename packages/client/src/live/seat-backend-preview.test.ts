@@ -58,3 +58,10 @@ test("an answered preview leaves no deadline behind", async () => {
   await expect(preview).resolves.toBeNull();
   expect(vi.getTimerCount()).toBe(0);
 });
+
+test("the targets answered ahead reach the seat worker", () => {
+  const { worker, sent } = fakeWorker();
+  const backend = new WorkerSeatBackend({} as MessagePort, [], () => worker);
+  void backend.preview({ type: "endTurn", playerId: "p1" as PlayerId }, 1, [["enemy" as never]]);
+  expect(sent.at(-1)).toMatchObject({ kind: "preview", version: 1, answers: [["enemy"]] });
+});

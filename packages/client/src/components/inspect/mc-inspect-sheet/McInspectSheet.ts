@@ -19,7 +19,6 @@ import { McInspectSheetStyles } from "./mc-inspect-sheet.styles.js";
  *
  * @element mc-inspect-sheet
  * @prop input - `InspectSheetInput`.
- * @attr expanded - Reflected from the input: the picture was pressed to show it larger.
  * @attr stacked - Reflected from the input: the scan spans the sheet.
  * @fires mc-inspect-page - `{ type: "back" | "close" | "side" | "expand" | "step" }`; the sections and actions raise
  * the rest.
@@ -29,18 +28,15 @@ export class McInspectSheet extends LitElement {
 
   static override properties: PropertyDeclarations = {
     input: { attribute: false },
-    expanded: { type: Boolean, reflect: true },
     stacked: { type: Boolean, reflect: true },
   };
 
   declare input: InspectSheetInput | null;
-  declare expanded: boolean;
   declare stacked: boolean;
 
   constructor() {
     super();
     this.input = null;
-    this.expanded = false;
     this.stacked = false;
   }
 
@@ -57,7 +53,6 @@ export class McInspectSheet extends LitElement {
   protected override willUpdate(): void {
     const input = this.input;
     if (!input) return;
-    this.expanded = input.expanded;
     this.stacked = input.stacked;
     this.style.setProperty("--art-aspect", String(input.card.artAspect));
     this.style.setProperty("--sheet-body", input.card.largeText ? "17px" : "14px");
@@ -138,7 +133,7 @@ export class McInspectSheet extends LitElement {
       role="button"
       data-stop="expand"
       aria-label=${input.expandLabel}
-      aria-pressed=${input.expanded ? "true" : "false"}
+      aria-pressed=${input.stacked ? "true" : "false"}
       ${tapped(() => sayInspect(this, { type: "expand" }), undefined, { click: true })}
     >
       ${picture}
@@ -156,6 +151,33 @@ export class McInspectSheet extends LitElement {
       label=${direction < 0 ? "‹" : "›"}
       @mc-press=${() => sayInspect(this, { type: "step", direction })}
     ></mc-button>`;
+  }
+
+  /** The foot of the sheet, and its rule line, only when it holds something. */
+  #foot(input: InspectSheetInput) {
+    if (!input.side && !input.stepper && input.actions.buttons.length === 0 && !input.actions.note) return nothing;
+    return html`<footer class="foot">
+      ${
+        input.side
+          ? html`<div class="side">
+              <mc-button
+                kind="onInk"
+                wrap
+                data-stop="side"
+                style=${`--mc-label-shift:${glyphLabelShift(input.side.glyph ?? undefined)}px`}
+                .label=${input.side.label}
+                @mc-press=${() => sayInspect(this, { type: "side" })}
+              ></mc-button>
+              <mc-glyph-hint .glyph=${input.side.glyph}></mc-glyph-hint>
+            </div>`
+          : nothing
+      }
+      <div class="row">
+        ${this.#arrow(input, -1)}
+        <mc-inspect-actions compact .input=${input.actions}></mc-inspect-actions>
+        ${this.#arrow(input, 1)}
+      </div>
+    </footer>`;
   }
 
   override render() {
@@ -190,33 +212,12 @@ export class McInspectSheet extends LitElement {
                   </div>`
                 : nothing
             }
-            <p class="set">${card.footer}</p>
+            ${card.footer ? html`<p class="set">${card.footer}</p>` : nothing}
           </div>
         </div>
         <mc-inspect-sections .input=${input.sections}></mc-inspect-sections>
       </div>
-      <footer class="foot">
-        ${
-          input.side
-            ? html`<div class="side">
-                <mc-button
-                  kind="onInk"
-                  wrap
-                  data-stop="side"
-                  style=${`--mc-label-shift:${glyphLabelShift(input.side.glyph ?? undefined)}px`}
-                  .label=${input.side.label}
-                  @mc-press=${() => sayInspect(this, { type: "side" })}
-                ></mc-button>
-                <mc-glyph-hint .glyph=${input.side.glyph}></mc-glyph-hint>
-              </div>`
-            : nothing
-        }
-        <div class="row">
-          ${this.#arrow(input, -1)}
-          <mc-inspect-actions compact .input=${input.actions}></mc-inspect-actions>
-          ${this.#arrow(input, 1)}
-        </div>
-      </footer>
+      ${this.#foot(input)}
     </section>`;
   }
 }

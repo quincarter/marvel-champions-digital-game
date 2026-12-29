@@ -26,7 +26,7 @@ export interface InspectChipInput {
   /** A `card` chip (a card in play): the card its hover popover shows under a mouse. */
   readonly hover?: {
     readonly cardId: string;
-    readonly face?: "flipSide";
+    readonly face?: "flipSide" | "alterEgo";
     readonly stage?: { readonly sideIndex: number; readonly stageIndex: number };
   };
   /** What a tap raises, or null for a plain trait. */
@@ -225,8 +225,6 @@ export interface InspectSheetInput {
   readonly card: InspectCardInput;
   /** The scan spans the sheet over the text ("Large card", or the picture pressed); else it is a small card beside it. */
   readonly stacked: boolean;
-  /** The picture was pressed to show it larger. */
-  readonly expanded: boolean;
   /** "Back to <card>" over the sheet, after a chip led here (#1679). Absent or null with no way back. */
   readonly back?: InspectGlyphedLabel | null;
   /** Everything after the card and its words, in one list. */

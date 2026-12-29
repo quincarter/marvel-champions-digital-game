@@ -26,6 +26,7 @@ import type {
   GameState,
   LegalActions,
   OutcomePreview,
+  PreviewAnswers,
   PlayerId,
 } from "@mc/engine";
 import { poolViewOfPacks } from "../content/pool.js";
@@ -207,9 +208,9 @@ export class SeatCore {
    * `EngineHost.preview`, on the sealed state this seat's table holds (what the guest previewed against before, so nothing
    * hidden there is shown); null once the log is past `version`.
    */
-  preview(command: Command, version: number): OutcomePreview | null {
+  preview(command: Command, version: number, answers?: PreviewAnswers): OutcomePreview | null {
     if (version !== this.#commands.length) return null;
-    return previewCommand(sealForTable(this.#stateOf()), command, this.#need());
+    return previewCommand(sealForTable(this.#stateOf()), command, this.#need(), answers);
   }
 
   judgePayment(playerId: PlayerId, payment: PaymentState): JudgedPayment {

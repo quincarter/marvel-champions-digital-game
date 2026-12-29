@@ -91,6 +91,28 @@ describe("the preview service", () => {
     expect(asked).toHaveLength(2);
   });
 
+  test("the targets answered ahead go to the host with the command, and each is its own question", async () => {
+    const answered: unknown[] = [];
+    const host = {
+      preview: (_command: Command, version: number, answers: unknown) => {
+        answered.push([version, answers]);
+        return Promise.resolve(ANSWER);
+      },
+    } as unknown as EngineHost;
+    const table = { host, state: {} as GameState | null, version: 4 };
+    const service = new PreviewService(() => table);
+    const at = (target: string) => service.ask(table.state!, command(1), POOL_DEPS, [[target as never]]);
+    expect([at("a"), at("b"), service.ask(table.state!, command(1), POOL_DEPS)]).toEqual([null, null, null]);
+    await settled();
+    await settled();
+    expect(answered).toEqual([
+      [4, [["a"]]],
+      [4, [["b"]]],
+      [4, undefined],
+    ]);
+    expect(at("a")).toEqual(ANSWER);
+  });
+
   test("released, it forgets the state and its answers", async () => {
     const { asked, ask, service } = fake();
     ask(1);
@@ -142,6 +164,7 @@ describe("a preview worked out by a host", () => {
     expect(answer).toEqual(preview(update.state, asked, POOL_DEPS));
     expect(answer!.stop.kind).toBe("hiddenInformation");
     expect(await host.preview(asked, update.version + 1)).toBeNull();
+    expect(await host.preview(asked, update.version + 1, [[]])).toBeNull();
   });
 });
 
@@ -208,8 +231,9 @@ describe.each(SECRETS)("what a host previews on, with $name", ({ config, held, s
   test("the worker's session probes the sealed state", async () => {
     const { core, version, full } = await authority();
     vi.mocked(preview).mockClear();
-    expect(core.preview(keep(full), version)).not.toBeNull();
+    expect(core.preview(keep(full), version, [])).not.toBeNull();
     expect(preview).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(preview).mock.lastCall![3]).toEqual([]);
     expectSealed(full);
   }, 120_000);
 
@@ -222,8 +246,9 @@ describe.each(SECRETS)("what a host previews on, with $name", ({ config, held, s
       "open",
     );
     vi.mocked(preview).mockClear();
-    const answer = seat.preview(keep(full), snapshot.version);
+    const answer = seat.preview(keep(full), snapshot.version, []);
     expect(preview).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(preview).mock.lastCall![3]).toEqual([]);
     expectSealed(full);
     // And it is what the guest's own table would have said.
     expect(answer).toEqual(preview({ ...snapshot.state, cardPool } as GameState, keep(full), POOL_DEPS));

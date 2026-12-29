@@ -34,9 +34,20 @@ export class McInspectChips extends LitElement {
           cardId,
           face: { kind: "villainStage", sideIndex: Number(sideIndex), stageIndex: Number(stage ?? 0) },
         };
-      return face === "flipSide" ? { cardId, face: { kind: "flipSide" } } : { cardId };
+      return face === "flipSide" || face === "alterEgo" ? { cardId, face: { kind: face } } : { cardId };
     });
     this.row = null;
+  }
+
+  /**
+   * A hold or right-click on a card in play does what its press does, opening the one in play: left to bubble it would
+   * open the printed card.
+   */
+  #pressOnHold(action: NonNullable<InspectChipInput["action"]>) {
+    return (event: Event): void => {
+      event.stopPropagation();
+      this.dispatchEvent(new CustomEvent("mc-pressed", { detail: action, bubbles: true, composed: true }));
+    };
   }
 
   override render() {
@@ -66,6 +77,7 @@ export class McInspectChips extends LitElement {
                   .picture=${chip.picture ?? null}
                   .label=${chip.text}
                   .action=${chip.action}
+                  @mc-card-inspect=${chip.action.type === "card" ? this.#pressOnHold(chip.action) : nothing}
                 ></mc-chip>`
               : html`<span class="chip plain">${chip.text}</span>`,
         )}

@@ -9,11 +9,10 @@ canvas is hidden (#1148). `input.card.houseRule` draws a tag ("Balanced", #1655)
 
 ## Properties
 
-| Name       | Type                | Meaning                                |
-| ---------- | ------------------- | -------------------------------------- |
-| `input`    | `InspectSheetInput` | What the sheet says.                   |
-| `expanded` | `boolean`           | Reflected: the picture is shown large. |
-| `stacked`  | `boolean`           | Reflected: the scan spans the sheet.   |
+| Name      | Type                | Meaning                              |
+| --------- | ------------------- | ------------------------------------ |
+| `input`   | `InspectSheetInput` | What the sheet says.                 |
+| `stacked` | `boolean`           | Reflected: the scan spans the sheet. |
 
 `scroller` and `artArea` (getters): the body, and the picture's box (for layout checks).
 

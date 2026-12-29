@@ -225,7 +225,7 @@ export function sheetActions(ctx: InspectContext, ops: InspectOps): BuiltActions
     if (enabled && !canPlay) primary = "pay";
     buttons.push({
       id: "pay",
-      label: t("inspect.payWith"),
+      label: t("inspect.useAsResource"),
       kind: "onInk",
       big: false,
       ...(enabled ? {} : { disabled: t("inspect.openPayFirst") }),

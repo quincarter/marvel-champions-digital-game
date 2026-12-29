@@ -70,7 +70,7 @@ async function handle(request: SeatRequest): Promise<void> {
         worker.postMessage({
           kind: "previewed",
           id: request.id,
-          preview: await need().preview(request.command, request.version),
+          preview: await need().preview(request.command, request.version, request.answers),
         });
         return;
       case "judgePayment":

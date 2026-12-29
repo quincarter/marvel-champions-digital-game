@@ -27,6 +27,9 @@ export const McInspectPageStyles = css`
     background: color-mix(in srgb, var(--mc-fill-void) 72%, transparent);
   }
   .stage {
+    --card-width: clamp(320px, 52cqh, 480px);
+    --rules-width: 460px;
+    --pair-gap: clamp(10px, 1.6cqw, 20px);
     position: absolute;
     inset: 0 0 var(--strip) 0;
     display: flex;
@@ -40,7 +43,7 @@ export const McInspectPageStyles = css`
     display: flex;
     align-items: stretch;
     justify-content: center;
-    gap: clamp(10px, 1.6cqw, 20px);
+    gap: var(--pair-gap);
     width: 100%;
     /* A definite height, so the picture takes what the words leave and the panel's list scrolls. */
     height: clamp(360px, 82cqh, 760px);
@@ -52,22 +55,22 @@ export const McInspectPageStyles = css`
     pointer-events: auto;
   }
   mc-inspect-card {
-    flex: 0 1 clamp(320px, 52cqh, 480px);
+    flex: 0 1 var(--card-width);
     min-width: 0;
     max-width: 47%;
   }
   mc-inspect-rules {
-    flex: 0 1 460px;
+    flex: 0 1 var(--rules-width);
     min-width: 0;
   }
-  /* With no panel beside it the card keeps its own width. */
   .nav {
     display: flex;
     flex: none;
     align-items: center;
     justify-content: space-between;
     gap: 14px;
-    width: min(100%, 940px);
+    /* As wide as the two panels, so Previous and Next card stand under their outer edges. */
+    width: min(100%, calc(min(var(--card-width), 47%) + var(--rules-width) + var(--pair-gap)));
     margin-top: 14px;
   }
   .nav mc-button {

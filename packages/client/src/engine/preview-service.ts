@@ -10,10 +10,15 @@
  * The host previews on the same sealed state this thread holds (`sealForTable`), with the engine's own truncation rule,
  * so nothing hidden from the table today is shown by asking off the main thread.
  */
-import { preview, type Command, type EngineDeps, type GameState, type OutcomePreview } from "@mc/engine";
+import {
+  preview,
+  type Command,
+  type EngineDeps,
+  type GameState,
+  type OutcomePreview,
+  type PreviewAnswers,
+} from "@mc/engine";
 import { PREVIEW_UNAVAILABLE, setPreviewSource, type PreviewAnswer, type PreviewAsk } from "../view/previews.js";
-import { setOutcomesSource, type OutcomesAsk } from "../view/outcomes.js";
-import { cardOutcomesOf, type CardOutcomes } from "./card-outcomes.js";
 import type { EngineHost } from "./host.js";
 
 /** The game on the table: the host that holds it, the state shown, and the host's command count for that state. */
@@ -27,8 +32,7 @@ interface Question {
   readonly key: string;
   readonly command: Command;
   readonly deps: EngineDeps;
-  /** Set for a `cardOutcomes` question, else a `preview`. */
-  readonly outcomes?: true;
+  readonly answers?: PreviewAnswers;
 }
 
 export class PreviewService {
@@ -38,7 +42,6 @@ export class PreviewService {
   #state: GameState | null = null;
   /** By command: the outcome, null while asked, or unavailable when the host could not say. */
   readonly #answers = new Map<string, PreviewAnswer>();
-  readonly #outcomes = new Map<string, CardOutcomes | null>();
   #queue: Question[] = [];
   #asking = false;
   /** An answer has arrived that no listener has heard of. */
@@ -48,28 +51,15 @@ export class PreviewService {
     this.#table = table;
   }
 
-  readonly ask: PreviewAsk = (state, command, deps) => {
+  readonly ask: PreviewAsk = (state, command, deps, targets) => {
     // Only the state on the table is previewed: the host holds no other.
     if (state !== this.#table().state) return null;
     this.#follow(state);
-    const key = JSON.stringify(command);
+    const key = JSON.stringify(targets ? [command, targets] : command);
     const known = this.#answers.get(key);
     if (known !== undefined) return known;
     this.#answers.set(key, null);
-    this.#queue.push({ key, command, deps });
-    if (!this.#asking) void this.#pump();
-    return null;
-  };
-
-  /** `ask`'s twin for `cardOutcomesOf`: null while it is worked out (or once it has no answer). */
-  readonly askOutcomes: OutcomesAsk = (state, command, deps) => {
-    if (state !== this.#table().state) return null;
-    this.#follow(state);
-    const key = `outcomes:${JSON.stringify(command)}`;
-    const known = this.#outcomes.get(key);
-    if (known !== undefined) return known;
-    this.#outcomes.set(key, null);
-    this.#queue.push({ key, command, deps, outcomes: true });
+    this.#queue.push({ key, command, deps, ...(targets ? { answers: targets } : {}) });
     if (!this.#asking) void this.#pump();
     return null;
   };
@@ -90,7 +80,6 @@ export class PreviewService {
     if (state === this.#state) return;
     this.#state = state;
     this.#answers.clear();
-    this.#outcomes.clear();
     this.#queue = [];
     this.#news = false;
   }
@@ -103,10 +92,6 @@ export class PreviewService {
       const next = this.#queue.shift();
       if (!next) break;
       const asked = this.#state!;
-      if (next.outcomes) {
-        await this.#pumpOutcomes(asked, next);
-        continue;
-      }
       let answer: PreviewAnswer = PREVIEW_UNAVAILABLE;
       try {
         answer = (await this.#answer(asked, next)) ?? PREVIEW_UNAVAILABLE;
@@ -123,36 +108,17 @@ export class PreviewService {
     this.#tell();
   }
 
-  /** A courtesy like a preview: no answer leaves its lines out, and is not asked again for this state. */
-  async #pumpOutcomes(asked: GameState, { key, command, deps }: Question): Promise<void> {
-    let outcomes: CardOutcomes | null = null;
-    try {
-      const { host, version } = this.#table();
-      if (host.cardOutcomes) outcomes = await host.cardOutcomes(command, version);
-      else {
-        await nextTask();
-        if (asked === this.#table().state) outcomes = cardOutcomesOf(asked, command, deps);
-      }
-    } catch {
-      return;
-    }
-    if (outcomes && asked === this.#table().state && asked === this.#state) {
-      this.#outcomes.set(key, outcomes);
-      this.#news = true;
-    }
-  }
-
   #tell(): void {
     if (!this.#news) return;
     this.#news = false;
     for (const listener of [...this.#listeners]) listener();
   }
 
-  async #answer(state: GameState, { command, deps }: Question): Promise<OutcomePreview | null> {
+  async #answer(state: GameState, { command, deps, answers }: Question): Promise<OutcomePreview | null> {
     const { host, version } = this.#table();
-    if (host.preview) return host.preview(command, version);
+    if (host.preview) return host.preview(command, version, answers);
     await nextTask();
-    return state === this.#table().state ? preview(state, command, deps) : null;
+    return state === this.#table().state ? preview(state, command, deps, answers) : null;
   }
 }
 
@@ -179,7 +145,6 @@ export function installPreviewService(table: () => PreviewTable): PreviewService
     for (const listener of [...listeners]) listener();
   });
   setPreviewSource(service.ask);
-  setOutcomesSource(service.askOutcomes);
   installed = service;
   return service;
 }

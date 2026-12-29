@@ -39,7 +39,6 @@ const input = (over: Partial<InspectSheetInput> = {}): InspectSheetInput => ({
     largeText: false,
   },
   stacked: true,
-  expanded: false,
   sections,
   actions: { stack: false, note: null, buttons: [{ id: "play", label: "Play", kind: "primary", big: true }] },
   side: null,
@@ -146,12 +145,12 @@ describe("mc-inspect-sheet", () => {
     const base = input();
     const el = await sheet(
       input({
-        expanded: true,
+        stacked: true,
         expandLabel: "Show the card smaller",
         card: { ...base.card, picture: { src: "/art/photon.webp", missing: "no scan" } },
       }),
     );
-    expect(el.hasAttribute("expanded")).toBe(true);
+    expect(el.shadowRoot!.querySelector('[data-stop="expand"]')!.getAttribute("aria-pressed")).toBe("true");
     const seen: InspectEventDetail[] = [];
     el.addEventListener("mc-inspect-page", (e) => seen.push(e.detail));
     const art = el.shadowRoot!.querySelector<HTMLElement>('[data-stop="expand"]')!;

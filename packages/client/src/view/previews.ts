@@ -5,18 +5,31 @@
  * targets asked in one draw froze a phone for more than a second. With no service installed (tests, headless tools) the
  * engine is asked there and then.
  */
-import { preview, type Command, type EngineDeps, type GameState, type OutcomePreview } from "@mc/engine";
+import {
+  preview,
+  type Command,
+  type EngineDeps,
+  type GameState,
+  type OutcomePreview,
+  type PreviewAnswers,
+} from "@mc/engine";
 
 /** Asking failed (or was given up on): the card is drawn with no outcome, and no room is held for one. */
 export const PREVIEW_UNAVAILABLE = "unavailable";
 
 export type PreviewAnswer = OutcomePreview | null | typeof PREVIEW_UNAVAILABLE;
 
-export type PreviewAsk = (state: GameState, command: Command, deps: EngineDeps) => PreviewAnswer;
+/** `answers`: the target choices the command would park, answered ahead (`PreviewAnswers`). */
+export type PreviewAsk = (
+  state: GameState,
+  command: Command,
+  deps: EngineDeps,
+  answers?: PreviewAnswers,
+) => PreviewAnswer;
 
 let source: PreviewAsk = preview;
 
-export const askPreview: PreviewAsk = (state, command, deps) => source(state, command, deps);
+export const askPreview: PreviewAsk = (state, command, deps, answers) => source(state, command, deps, answers);
 
 /** The app's service takes over the answers; no argument puts the engine's own back (tests). */
 export function setPreviewSource(next: PreviewAsk = preview): void {

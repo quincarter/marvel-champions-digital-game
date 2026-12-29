@@ -10,9 +10,8 @@
  * stand-in for "refresh the page".
  */
 
-import type { CardOutcomes } from "./card-outcomes.js";
 import { withLoadedPacks } from "../packs/game-packs.js";
-import type { BasicPowerRef, Command, LegalActions, OutcomePreview, PlayerId } from "@mc/engine";
+import type { BasicPowerRef, Command, LegalActions, OutcomePreview, PreviewAnswers, PlayerId } from "@mc/engine";
 import { nextTask } from "./preview-service.js";
 import { MemoryGameStorage, type GameStorage, type SaveMeta } from "./game-storage.js";
 import type {
@@ -79,15 +78,10 @@ export class LocalEngineHost implements EngineHost {
     return this.#core.judgePayment(playerId, payment);
   }
 
-  async preview(command: Command, version: number): Promise<OutcomePreview | null> {
+  async preview(command: Command, version: number, answers?: PreviewAnswers): Promise<OutcomePreview | null> {
     // In a task of its own: this host runs the engine on the calling thread, and frames draw between questions.
     await nextTask();
-    return this.#core.preview(command, version);
-  }
-
-  async cardOutcomes(command: Command, version: number): Promise<CardOutcomes | null> {
-    await nextTask();
-    return this.#core.cardOutcomes(command, version);
+    return this.#core.preview(command, version, answers);
   }
 
   subscribe(listener: UpdateListener): () => void {

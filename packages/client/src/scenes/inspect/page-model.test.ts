@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { InspectContext } from "./context.js";
-import { backOf, hintOf, stepperOf } from "./page-model.js";
+import { backOf, hintOf, stackedOf, stepperOf } from "./page-model.js";
 
 const ctx = (over: Partial<InspectContext> = {}): InspectContext =>
   ({
@@ -44,8 +44,8 @@ describe("hintOf's words between the arrows (#1498)", () => {
   });
 
   test("a single card, or one outside the list it steps, has no swipe words", () => {
-    expect(hintOf(ctx({ siblingCount: 1 })).lead).toBe("Click outside the card to close");
-    expect(hintOf(ctx({ siblingIndex: -1 })).lead).toBe("Click outside the card to close");
+    expect(hintOf(ctx({ siblingCount: 1 })).lead).toBe("Tap outside the card to close");
+    expect(hintOf(ctx({ siblingIndex: -1, touchWording: false })).lead).toBe("Click outside the card to close");
   });
 });
 
@@ -60,5 +60,14 @@ describe("the way back (#1679)", () => {
     const pad = { padWording: true, glyphs: { close: null, side: null, hint: {} as never } };
     expect(hintOf(ctx(pad)).close).toBe("to close");
     expect(hintOf(ctx({ ...pad, back: { name: "Cloak" } })).close).toBe("to go back");
+  });
+});
+
+describe("the picture's size on a phone's sheet", () => {
+  test("a press swaps large and small, whichever the settings start with", () => {
+    expect(stackedOf({ stacked: false, toggled: false })).toBe(false);
+    expect(stackedOf({ stacked: false, toggled: true })).toBe(true);
+    expect(stackedOf({ stacked: true, toggled: false })).toBe(true);
+    expect(stackedOf({ stacked: true, toggled: true })).toBe(false);
   });
 });

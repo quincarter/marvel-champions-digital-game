@@ -12,6 +12,7 @@ import {
   legalActions as queryLegalActions,
   preview as previewCommand,
   type OutcomePreview,
+  type PreviewAnswers,
   sessionApply,
   startSession,
   type Command,
@@ -27,7 +28,6 @@ import { sealForTable } from "../view/hidden-reverse.js";
 import type { PaymentState } from "../view/payment-model.js";
 import { judgePayment, type JudgedPayment } from "../view/payment-verdict.js";
 import { actingPlayer } from "./acting-player.js";
-import { cardOutcomesOf, type CardOutcomes } from "./card-outcomes.js";
 import { nextTask } from "./preview-service.js";
 import { emptyRecord, recordEvents, type GameRecord } from "./game-record.js";
 import type { SaveMeta } from "./game-storage.js";
@@ -87,17 +87,11 @@ export class DevStateHost implements EngineHost {
     return { version: this.#version, verdict: judgePayment(this.#require().state, playerId, payment, this.#deps) };
   }
 
-  async cardOutcomes(command: Command, version: number): Promise<CardOutcomes | null> {
-    await nextTask();
-    if (!this.#session || version !== this.#version) return null;
-    return cardOutcomesOf(sealForTable(this.#session.state), command, this.#deps);
-  }
-
-  async preview(command: Command, version: number): Promise<OutcomePreview | null> {
+  async preview(command: Command, version: number, answers?: PreviewAnswers): Promise<OutcomePreview | null> {
     await nextTask();
     if (version !== this.#version) return null;
     const { state } = this.#require();
-    return previewCommand(sealForTable(state), command, this.#deps);
+    return previewCommand(sealForTable(state), command, this.#deps, answers);
   }
 
   subscribe(listener: UpdateListener): () => void {

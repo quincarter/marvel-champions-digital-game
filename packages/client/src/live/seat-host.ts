@@ -13,7 +13,7 @@
  * `legal` is filled only for a hero this device holds (`setPlayers`); for anyone else's turn the board is read-only.
  */
 import { workerName } from "../save-data/transfer-config.js";
-import type { Command, LegalActions, OutcomePreview, PlayerId } from "@mc/engine";
+import type { Command, LegalActions, OutcomePreview, PreviewAnswers, PlayerId } from "@mc/engine";
 import type { SaveMeta } from "../engine/game-storage.js";
 import type {
   CardPool,
@@ -230,8 +230,8 @@ export class SeatEngineHost implements EngineHost {
     return this.#backend.judgePayment(playerId, payment);
   }
 
-  preview(command: Command, version: number): Promise<OutcomePreview | null> {
-    return this.#backend.preview(command, version);
+  preview(command: Command, version: number, answers?: PreviewAnswers): Promise<OutcomePreview | null> {
+    return this.#backend.preview(command, version, answers);
   }
 
   subscribe(listener: UpdateListener): () => void {
@@ -638,7 +638,7 @@ export class WorkerSeatBackend implements SeatBackend {
    * log replay after a reconnect) and a phone asleep mid-question. Past its deadline it is null, the seat stays up, and
    * a late reply finds no one waiting.
    */
-  preview(command: Command, version: number): Promise<OutcomePreview | null> {
+  preview(command: Command, version: number, answers?: PreviewAnswers): Promise<OutcomePreview | null> {
     const id = this.#nextId++;
     return new Promise((resolve, reject) => {
       const deadline = setTimeout(() => {
@@ -656,7 +656,13 @@ export class WorkerSeatBackend implements SeatBackend {
           reject(error);
         },
       });
-      this.#worker.postMessage({ kind: "preview", id, command, version } satisfies SeatRequest);
+      this.#worker.postMessage({
+        kind: "preview",
+        id,
+        command,
+        version,
+        ...(answers ? { answers } : {}),
+      } satisfies SeatRequest);
     });
   }
 

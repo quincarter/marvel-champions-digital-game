@@ -26,8 +26,8 @@ export interface PageOptions {
   readonly mode: InspectMode;
   /** A portrait phone: the scan spans the sheet. */
   readonly stacked: boolean;
-  /** The sheet's Full rules text was pressed. */
-  readonly expanded: boolean;
+  /** The sheet's picture was pressed: large and small swap, whichever the settings and the shape start with. */
+  readonly toggled: boolean;
   /** The scan for the picture box, once the scene has it (null: none yet, or none at all). */
   readonly picture: PictureSource | null;
   readonly scan: ScanSize | null;
@@ -68,7 +68,9 @@ export function hintOf(ctx: InspectContext): InspectPageInput["hint"] {
   }
   // A finger is told the swipe too, where there is a list to step.
   const swipe = ctx.touchWording && stepperOf(ctx) ? t("inspect.hint.stepperSwipe") : "";
-  return { lead: `${swipe}${t("inspect.clickOutside")}`, close: "", glyph: null };
+  // A finger taps; after the swipe's words the sentence runs on, so it starts small.
+  const outside = !ctx.touchWording ? "inspect.clickOutside" : swipe ? "inspect.tapOutsideAfter" : "inspect.tapOutside";
+  return { lead: `${swipe}${t(outside)}`, close: "", glyph: null };
 }
 
 /** "Back to Cloak", where a chip led away from another card (#1679). */
@@ -101,12 +103,16 @@ function rulesOf(ctx: InspectContext, built: BuiltActions): InspectRulesInput {
   };
 }
 
+/** A press on the picture overrides what the settings and the shape start with, either way. */
+export const stackedOf = (options: Pick<PageOptions, "stacked" | "toggled">): boolean =>
+  options.stacked !== options.toggled;
+
 export function buildPage(ctx: InspectContext, ops: InspectOps, options: PageOptions): BuiltPage {
   const largeText = ctx.largeCardText;
   const setName = ctx.setName ? { setName: ctx.setName } : {};
   const stepper = stepperOf(ctx);
   if (options.mode === "sheet") {
-    const stacked = options.stacked || options.expanded;
+    const stacked = stackedOf(options);
     const built = sheetActions(ctx, ops);
     const card = cardFaceOf(ctx.model, {
       picture: options.picture,
@@ -122,7 +128,6 @@ export function buildPage(ctx: InspectContext, ops: InspectOps, options: PageOpt
         sheet: {
           card,
           stacked,
-          expanded: options.expanded,
           back: backOf(ctx),
           sections: sheetSections(ctx),
           actions: built.input,

@@ -3,37 +3,43 @@
  * words ("You can play this now. Pay 3 from your hand and your Web-Shooter."), who it can hit, why it cannot hit
  * someone, what a Tough status would swallow, its traits, the rules words worth opening and the cards that matter.
  *
- * Every fact is the engine's: legality from `legalActions`, targets, Tough and payment sources from
- * `engine/card-outcomes.ts`, guard and attack bars from the engine's own queries. A fact that is not certain yet, or at
- * all, is left out. Nothing here reads a card the viewer cannot see: the lines are only worked out for a card whose
- * face is shown, from cards in play.
+ * Every fact is the engine's: legality from `legalActions`, targets and what bars an enemy from `playTargets`, the
+ * payment sources from `paymentFor`, and what a Tough status would swallow from `preview` of the play at that target.
+ * A fact that is not certain yet, or at all, is left out. Nothing here reads a card the viewer cannot see: the lines
+ * are only worked out for a card whose face is shown, from cards in play.
  */
 import type { GlossaryId } from "@mc/content";
 import { glossaryEntry } from "@mc/content";
 import {
-  attackForbiddenBy,
+  amountDependsOnPayment,
   cardOf,
   cardsInPlay,
   categoriesOf,
+  controllerOf,
   getInstance,
   getPlayer,
   guardMinionsEngagedWith,
+  paymentFor,
+  playTargets,
   type EngineDeps,
   type GameState,
   type InstanceId,
   type LegalAction,
   type LegalActions,
   type PlayerId,
+  type PlayTargets,
 } from "@mc/engine";
-import type { CardOutcomes } from "../engine/card-outcomes.js";
-import { listAnd, t } from "../i18n/translate.js";
-import { guardedBy } from "./attack-bar.js";
-import { formLockedSentence, neededForm } from "./form-locked-ability.js";
+import { languageNow, listAnd, t } from "../i18n/translate.js";
+import { refusalWords } from "./card-refusal.js";
 import { traitLabelOf } from "./deck-builder-model.js";
+import { formLockedSentence, neededForm } from "./form-locked-ability.js";
+import { handTagWord, noTargetTag, unpayableTag, type HandTag } from "./hand-reason.js";
 import { legalEntriesOf } from "./highlights.js";
 import type { InspectModel } from "./inspect-model.js";
 import { cardName } from "./names-shown.js";
+import { askPreview, type PreviewAsk } from "./previews.js";
 import { glossaryWordsOf } from "./rules-reference.js";
+import { localizedTraitOf } from "./trait-names.js";
 
 export type NowTone = "yes" | "no" | "plain";
 
@@ -65,12 +71,16 @@ export interface FactsInput {
   /** The seat looking. */
   readonly viewerId: PlayerId;
   readonly legal: LegalActions | null;
-  /** `cardOutcomesOf` for this card's own play, once answered; null before, and for any other card. */
-  readonly outcomes: CardOutcomes | null;
+  /** How a play's outcome is asked for (`previews.ts`): null until it is known. */
+  readonly ask?: PreviewAsk;
 }
 
 /** The most "Cards that matter here" shows. */
 const MOST_CARDS = 6;
+/** The most payment sources "Pay 3 from …" names before it says there are others. */
+const MOST_SOURCES = 3;
+/** The most Tough targets given a line. */
+const MOST_TOUGH = 3;
 
 /** The engine's `playCard` entry for this card, when the viewer may play it now. */
 export function playEntryOf(legal: LegalActions | null, instanceId: InstanceId): LegalAction | null {
@@ -86,64 +96,133 @@ const sentence = (text: string): string => {
   return ended.charAt(0).toUpperCase() + ended.slice(1);
 };
 
-/** Traits as words ("Aerial, Attack"), for the design's line; "S.H.I.E.L.D." keeps its capitals. */
+/** Traits as words ("Aerial, Attack") in the app's language; "S.H.I.E.L.D." keeps its capitals. */
 export const traitWords = (traits: readonly string[]): string =>
   traits
-    .map((trait) =>
-      traitLabelOf(trait)
-        .toLowerCase()
-        .replace(/(^|[\s.\-(])\p{L}/gu, (start) => start.toUpperCase()),
+    .map(
+      (trait) =>
+        localizedTraitOf(trait, languageNow()) ??
+        traitLabelOf(trait)
+          .toLowerCase()
+          .replace(/(^|[\s.\-(])\p{L}/gu, (start) => start.toUpperCase()),
     )
     .join(", ");
 
-/** "Pay 3 from your hand and your Web-Shooter." */
-function payWords(input: FactsInput, entry: LegalAction): string {
-  const { model, outcomes, state } = input;
-  const cost = model.currentCost;
-  if (cost === null) return "";
-  if (cost === 0) return t("inspect.now.free");
-  const pay = entry.needsPayment ? (outcomes?.pay ?? null) : null;
-  const identity = getPlayer(state, input.viewerId)?.identity.instanceId;
-  // "your Web-Shooter"; an identity is not "your Peter Parker", so it is named as the ability it is.
-  const named = [
-    ...new Set(
-      (pay?.inPlay ?? []).map((id) =>
-        id === identity ? t("inspect.now.yourIdentity") : t("inspect.now.yourCard", { name: cardName(state, id) }),
-      ),
-    ),
-  ];
-  if (named.length === 0) return t(pay?.hand ? "inspect.now.payHand" : "inspect.now.pay", { cost });
-  const cards = listAnd(named);
-  return pay?.hand ? t("inspect.now.payHandAnd", { cost, cards }) : t("inspect.now.payWith", { cost, cards });
+/** The seat a payment source belongs to: whose hand it is in, else who controls it. */
+function ownerOf(state: GameState, id: InstanceId): PlayerId | null {
+  return state.players.find((player) => player.hand.includes(id))?.playerId ?? controllerOf(state, id);
 }
 
-/** Whether the engine refused this hand card's play for the player's form. */
-function wrongForm({ legal, instanceId }: FactsInput): boolean {
-  if (!legal || (legal.kind !== "turn" && legal.kind !== "notYourTurn")) return false;
-  return legal.illegal.some(
-    (each) => each.action.kind === "playCard" && each.action.instanceId === instanceId && each.reason === "wrong_form",
+/** What may pay for the play, by seat: the viewer's own first. */
+interface Payer {
+  readonly playerId: PlayerId;
+  hand: boolean;
+  readonly inPlay: InstanceId[];
+}
+
+function payersOf(input: FactsInput, entry: LegalAction): readonly Payer[] {
+  const { state, deps, viewerId, instanceId } = input;
+  const example = entry.example;
+  if (!entry.needsPayment || example.type !== "playCard") return [];
+  const query = paymentFor(
+    state,
+    viewerId,
+    { kind: "playCard", instanceId },
+    example.attachToInstanceId ? { target: example.attachToInstanceId } : {},
+    deps,
   );
+  const payers = new Map<PlayerId, Payer>();
+  for (const source of query?.sources ?? []) {
+    if (source.overpayOnly || !Object.values(source.pool).some((count) => count > 0)) continue;
+    const playerId = ownerOf(state, source.instanceId) ?? viewerId;
+    const payer = payers.get(playerId) ?? { playerId, hand: false, inPlay: [] };
+    payers.set(playerId, payer);
+    if (source.kind === "handCard" || source.spendsHandCard) payer.hand = true;
+    else if (!payer.inPlay.includes(source.instanceId)) payer.inPlay.push(source.instanceId);
+  }
+  return [...payers.values()].sort((a, b) => Number(b.playerId === viewerId) - Number(a.playerId === viewerId));
 }
 
-function nowOf(input: FactsInput, inHand: boolean, entry: LegalAction | null): InspectFacts["now"] {
+/** "your hand", "your Web-Shooter", "Iron Man's hand": each source, another player's under their hero's name. */
+function sourceWords(input: FactsInput, payers: readonly Payer[]): readonly string[] {
+  const { state, viewerId } = input;
+  return payers.flatMap((payer) => {
+    const identity = getPlayer(state, payer.playerId)?.identity.instanceId;
+    const mine = payer.playerId === viewerId;
+    const hero = mine || !identity ? "" : cardName(state, identity);
+    const hand = payer.hand ? [mine ? t("inspect.now.yourHand") : t("inspect.now.theirHand", { hero })] : [];
+    const cards = payer.inPlay.map((id) => {
+      // An identity is not "your Peter Parker": it is named as the ability it is.
+      if (id === identity) return mine ? t("inspect.now.yourIdentity") : t("inspect.now.theirIdentity", { hero });
+      const name = cardName(state, id);
+      return mine ? t("inspect.now.yourCard", { name }) : t("inspect.now.theirCard", { hero, name });
+    });
+    return [...hand, ...new Set(cards)];
+  });
+}
+
+/** "Pay 3 from your hand and your Web-Shooter." */
+function payWords(input: FactsInput, entry: LegalAction, payers: readonly Payer[]): string {
+  const cost = input.model.currentCost;
+  if (cost === null) return "";
+  // Only the resource cost is known to be nothing: the ability may still ask for a cost of its own.
+  if (cost === 0) return t("inspect.now.free");
+  const named = sourceWords(input, payers);
+  if (named.length === 0) return t("inspect.now.pay", { cost });
+  const shown = named.length > MOST_SOURCES ? [...named.slice(0, MOST_SOURCES), t("inspect.now.otherSources")] : named;
+  return t("inspect.now.payFrom", { cost, sources: listAnd(shown) });
+}
+
+/** The tag word for a refusal the basic wording has no sentence for. */
+function tagOf(reason: string, message: string): HandTag {
+  if (reason === "insufficient_resources") return unpayableTag(message);
+  if (reason === "no_valid_target") return noTargetTag(message);
+  if (reason === "already_exhausted") return "exhausted";
+  if (reason === "limit_reached") return "limit";
+  if (reason === "card_type_not_playable") return "not an action";
+  return "can't play";
+}
+
+/** Why the hand card cannot be played, in the app's language. */
+function refusedWords(input: FactsInput): string {
+  const { model, legal, instanceId, state, viewerId } = input;
+  const message = model.status.message;
+  if (!legal || (legal.kind !== "turn" && legal.kind !== "notYourTurn")) return message;
+  const refused = legal.illegal.find(
+    (each) => each.action.kind === "playCard" && each.action.instanceId === instanceId,
+  );
+  if (!refused) return message;
+  // A card the player's form rules out is worded here: the engine's sentence is an English log line.
+  const needs = refused.reason === "wrong_form" ? neededForm(state, viewerId) : null;
+  if (needs) return formLockedSentence(needs);
+  // A sentence the model already worded (a card that bars the attack) stands.
+  if (!message.startsWith(refused.message)) return message;
+  return refusalWords(message, handTagWord(tagOf(refused.reason, refused.message)), null);
+}
+
+function nowOf(
+  input: FactsInput,
+  inHand: boolean,
+  entry: LegalAction | null,
+  payers: readonly Payer[],
+  replacedBy: readonly ("stunned" | "confused")[],
+): InspectFacts["now"] {
   const { model } = input;
-  const { playable, message } = model.status;
+  const { playable, message, paying } = model.status;
   const notes = [model.priceNote, model.resourceNote].filter((part): part is string => Boolean(part)).map(sentence);
   const tone: NowTone = playable === true ? "yes" : playable === false ? "no" : "plain";
   let words = message ? sentence(message) : "";
   // The open payment's own count stands as it is ("Cost 3 — you have 2 resources committed").
-  const paying = /committed/.test(message);
   if (playable === true && !paying) {
-    if (entry && inHand) words = `${t("inspect.now.canPlay")} ${payWords(input, entry)}`.trim();
+    if (entry && inHand) words = `${t("inspect.now.canPlay")} ${payWords(input, entry, payers)}`.trim();
     else if (model.abilities.length > 0 && !inHand && !model.abilities.some((ability) => ability.sourceInstanceId))
       words = t("inspect.now.canUse");
   } else if (playable === false && inHand) {
-    // A card the player's form rules out is worded here: the engine's sentence is an English log line.
-    const needs = wrongForm(input) ? neededForm(input.state, input.viewerId) : null;
-    if (needs) words = formLockedSentence(needs);
-    words = words ? `${t("inspect.now.cannotPlay")} ${words}` : t("inspect.now.cannotPlay");
+    const why = refusedWords(input);
+    words = why ? `${t("inspect.now.cannotPlay")} ${sentence(why)}` : t("inspect.now.cannotPlay");
   }
-  const text = [words, ...notes].filter(Boolean).join(" ");
+  const replaced = entry && inHand ? replacedBy.map((status) => t(`inspect.now.only.${status}`)) : ([] as string[]);
+  const text = [words, ...replaced, ...notes].filter(Boolean).join(" ");
   return text ? { tone, text } : null;
 }
 
@@ -157,16 +236,17 @@ function labelsOf(state: GameState, deps: EngineDeps, instanceId: InstanceId): R
 /** "(attack)", the card's own keywords, then the terms its lines name, each once. */
 function wordsOf(model: InspectModel, labels: ReadonlySet<string>, mentioned: ReadonlySet<GlossaryId>): FactWord[] {
   const words: FactWord[] = [];
+  // One chip for each thing it says and each glossary entry it opens: a second would share its focus stop.
   const add = (id: string | null, label: string): void => {
-    if (!words.some((word) => (id === null ? word.label === label : word.id === id && word.label === label)))
-      words.push({ id, label });
+    if (!words.some((word) => word.label === label || (id !== null && word.id === id))) words.push({ id, label });
   };
   const glossed = (id: GlossaryId, label?: string): void => {
     const known = glossaryEntry(id);
     if (known) add(id, label ?? glossaryWordsOf(known).name);
   };
-  for (const label of ["attack", "thwart", "defense"] as const)
-    if (labels.has(label)) glossed("labeledAbility", t(`inspect.word.${label}`));
+  // Every label opens the same entry, so they are one chip: "(attack) (thwart)".
+  const printed = (["attack", "thwart", "defense"] as const).filter((label) => labels.has(label));
+  if (printed.length > 0) glossed("labeledAbility", printed.map((label) => t(`inspect.word.${label}`)).join(" "));
   for (const chip of model.keywordChips) add(chip.glossaryId, chip.text);
   for (const id of mentioned) if (!words.some((word) => word.id === id)) glossed(id);
   return words;
@@ -174,31 +254,61 @@ function wordsOf(model: InspectModel, labels: ReadonlySet<string>, mentioned: Re
 
 const isEnemy = (state: GameState, id: InstanceId): boolean => categoriesOf(state, id).includes("enemy");
 
+/** A card everyone can see on the table. */
+const shownInPlay = (state: GameState): ((id: InstanceId) => boolean) => {
+  const inPlay = new Set(cardsInPlay(state));
+  return (id) => inPlay.has(id) && getInstance(state, id)?.faceup === true;
+};
+
+/**
+ * What a Tough status on `target` would swallow of this play, or null when nothing certain says it would: the play at
+ * that target, previewed. All of it is claimed only when the preview ran to the end with no damage getting through.
+ */
+function toughLine(input: FactsInput, entry: LegalAction, target: InstanceId, amountKnown: boolean): string | null {
+  const answer = (input.ask ?? askPreview)(input.state, entry.example, input.deps, [[target]]);
+  if (!answer || typeof answer === "string") return null;
+  const hits = answer.events.flatMap((event) =>
+    (event.type === "damagePrevented" || event.type === "damageDealt") && event.targetInstanceId === target
+      ? [event]
+      : [],
+  );
+  const [first] = hits;
+  if (first?.type !== "damagePrevented" || first.reason !== "tough") return null;
+  if (answer.stop.kind !== "complete" || hits.some((hit) => hit.type === "damageDealt"))
+    return t("inspect.facts.toughFirst");
+  if (!amountKnown) return t("inspect.facts.tough");
+  return t("inspect.facts.toughAmount", { amount: hits.reduce((sum, hit) => sum + hit.amount, 0) });
+}
+
 export function inspectFactsOf(input: FactsInput): InspectFacts {
-  const { state, deps, model, instanceId, viewerId, legal, outcomes } = input;
+  const { state, deps, model, instanceId, viewerId, legal } = input;
   // A facedown card is exactly as informative as the table makes it: nothing is worked out about it.
   if (model.hidden) return { now: null, lines: [], words: [], cards: [] };
   const viewer = getPlayer(state, viewerId);
   const inHand = viewer?.hand.includes(instanceId) ?? false;
   const entry = playEntryOf(legal, instanceId);
   const card = cardOf(state, instanceId);
-  const labels = labelsOf(state, deps, instanceId);
+  const played: PlayTargets | null = inHand ? playTargets(state, deps, viewerId, instanceId) : null;
+  const replacedBy = played?.replacedBy ?? [];
+  const labels = played ? new Set(played.labels) : labelsOf(state, deps, instanceId);
+  const payers = inHand && entry && model.currentCost !== 0 ? payersOf(input, entry) : [];
 
   const lines: FactLine[] = [];
   const cards: InstanceId[] = [];
   /** The glossary terms the lines name, offered after the card's own. */
   const mentioned = new Set<GlossaryId>();
 
-  // Who it can go at: the engine's own choice for this play, else the targets its action lists.
-  const targets = inHand && entry ? (outcomes?.targets.length ? outcomes.targets : entry.targets) : [];
+  // Who it can go at: an event's own target choices, else what the play itself may be put on.
+  const offered = played ? played.targets : (entry?.targets ?? []);
+  const targets = inHand && entry && replacedBy.length === 0 ? offered.filter(shownInPlay(state)) : [];
   if (targets.length > 0) {
     const lead =
-      labels.has("attack") && targets.every((id) => isEnemy(state, id))
-        ? "inspect.facts.canHit"
-        : labels.has("thwart") && targets.every((id) => categoriesOf(state, id).includes("scheme"))
-          ? "inspect.facts.canThwart"
-          : card?.type === "upgrade"
-            ? "inspect.facts.canAttach"
+      card?.type === "upgrade" || card?.type === "attachment"
+        ? "inspect.facts.canAttach"
+        : labels.has("attack") && targets.every((id) => isEnemy(state, id))
+          ? "inspect.facts.canHit"
+          : labels.has("thwart") && targets.every((id) => categoriesOf(state, id).includes("scheme"))
+            ? "inspect.facts.canThwart"
             : "inspect.facts.canTarget";
     lines.push({ lead: t(lead), text: targets.map((id) => cardName(state, id)).join(", ") });
     cards.push(...targets);
@@ -206,55 +316,55 @@ export function inspectFactsOf(input: FactsInput): InspectFacts {
     lines.push({ lead: t("inspect.facts.canTarget"), text: model.status.targets.join(", ") });
   }
 
-  // Why an attack in hand cannot reach an enemy in play. Only once the engine has said who it can reach, or that there
-  // is no one: a card that ignores guard lists the villain among its targets.
-  const refusedForTarget = legal
-    ? (legal.kind === "turn" || legal.kind === "notYourTurn") &&
-      legal.illegal.some(
-        (each) =>
-          each.action.kind === "playCard" && each.action.instanceId === instanceId && each.reason === "no_valid_target",
-      )
-    : false;
-  if (inHand && viewer && labels.has("attack") && ((entry && outcomes?.targets.length) || refusedForTarget)) {
-    const hero = viewer.identity.instanceId;
-    for (const id of cardsInPlay(state)) {
-      if (targets.includes(id) || !isEnemy(state, id)) continue;
+  // Why an attack in hand cannot reach an enemy it would otherwise offer. Said once the engine has ruled on the card:
+  // it can be played, or there is no one it can reach.
+  const refusedForTarget =
+    (legal?.kind === "turn" || legal?.kind === "notYourTurn") &&
+    legal.illegal.some(
+      (each) =>
+        each.action.kind === "playCard" && each.action.instanceId === instanceId && each.reason === "no_valid_target",
+    );
+  if (played && replacedBy.length === 0 && (entry || refusedForTarget)) {
+    for (const { instanceId: id, bar } of played.excluded) {
       const name = cardName(state, id);
-      const guard = guardedBy(state, deps, hero, id);
-      const bar = guard ? null : attackForbiddenBy(state, hero, id, deps, false)?.byInstanceId;
-      if (guard) {
+      if (bar.kind === "guard") {
+        const guards = guardMinionsEngagedWith(state, viewerId, deps).filter((minion) => minion !== id);
+        const names = [...new Set(guards.map((minion) => cardName(state, minion)))];
+        if (names.length === 0) continue;
+        const guard = t(names.length > 1 ? "refusal.guards" : "refusal.guard", { names: listAnd(names) });
         lines.push({ lead: t("inspect.facts.not", { name }), text: t("inspect.facts.guarded", { guard, name }) });
         mentioned.add("guard");
-        cards.push(...guardMinionsEngagedWith(state, viewerId, deps).filter((minion) => minion !== id));
-      } else if (bar) {
+        cards.push(...guards);
+      } else if (bar.kind === "rule" && bar.byInstanceId) {
         lines.push({
           lead: t("inspect.facts.not", { name }),
-          text: t("inspect.facts.barred", { bar: cardName(state, bar), name }),
+          text: t("inspect.facts.barred", { bar: cardName(state, bar.byInstanceId), name }),
         });
-        cards.push(bar);
+        cards.push(bar.byInstanceId);
       }
     }
   }
 
-  if (inHand && entry) {
-    for (const { instanceId: id, amount } of (outcomes?.tough ?? []).slice(0, 3)) {
-      const name = cardName(state, id);
-      lines.push({
-        lead: t("inspect.facts.against", { name }),
-        text: amount === null ? t("inspect.facts.tough") : t("inspect.facts.toughAmount", { amount }),
-      });
+  if (inHand && entry && targets.length > 0) {
+    const tough = targets.filter((id) => (getInstance(state, id)?.statuses.tough ?? 0) > 0).slice(0, MOST_TOUGH);
+    const amountKnown = tough.length > 0 && !amountDependsOnPayment(state, deps, viewerId, instanceId);
+    for (const id of tough) {
+      const text = toughLine(input, entry, id, amountKnown);
+      if (!text) continue;
+      lines.push({ lead: t("inspect.facts.against", { name: cardName(state, id) }), text });
       mentioned.add("tough");
     }
-    cards.push(...(outcomes?.pay?.inPlay ?? []));
   }
+  for (const payer of payers) cards.push(...payer.inPlay);
 
   if (model.traits.length > 0) lines.push({ lead: t("inspect.facts.traits"), text: traitWords(model.traits) });
 
   const statuses = getInstance(state, instanceId)?.statuses;
   for (const status of ["tough", "stunned", "confused"] as const) if (statuses?.[status]) mentioned.add(status);
+  for (const status of replacedBy) mentioned.add(status);
 
   return {
-    now: nowOf(input, inHand, entry),
+    now: nowOf(input, inHand, entry, payers, replacedBy),
     lines,
     words: wordsOf(model, labels, mentioned),
     cards: [...new Set(cards)].filter((id) => id !== instanceId).slice(0, MOST_CARDS),

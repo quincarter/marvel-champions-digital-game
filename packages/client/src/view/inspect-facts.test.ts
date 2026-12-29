@@ -2,22 +2,21 @@ import { PLAYABLE_CARDS } from "@mc/content";
 import { applyCommand, cardsInPlay, legalActions, type Command, type GameState, type InstanceId } from "@mc/engine";
 import { afterEach, describe, expect, test } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
-import { cardOutcomesOf } from "../engine/card-outcomes.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { nextTurn } from "../store/dev-game-steps.js";
 import { putInPlay } from "../store/dev-play-area-full-game.js";
 import { SessionStore } from "../store/session-store.js";
-import { inspectFactsOf, playEntryOf } from "./inspect-facts.js";
+import { inspectFactsOf } from "./inspect-facts.js";
 import { inspectModel } from "./inspect-model.js";
 
-/** Spider-Man against Rhino, at his first turn. */
-async function firstTurn(): Promise<GameState> {
+/** Spider-Man against Rhino, at his first turn; `others` sit down after him. */
+async function firstTurn(...others: readonly string[]): Promise<GameState> {
   const store = new SessionStore(new LocalEngineHost());
   await store.start({
     scenarioId: "rhino",
     difficulty: "standard",
-    players: [{ starterDeckId: "core-spider-man-justice" }],
+    players: ["core-spider-man-justice", ...others].map((starterDeckId) => ({ starterDeckId })),
     seed: 7,
   });
   await nextTurn(store);
@@ -73,10 +72,8 @@ const code = (name: string): string => PLAYABLE_CARDS.find((c) => c.name === nam
 function factsFor(state: GameState, instanceId: InstanceId) {
   const viewerId = player(state).playerId;
   const legal = legalActions(state, viewerId, POOL_DEPS);
-  const entry = playEntryOf(legal, instanceId);
-  const outcomes = entry ? cardOutcomesOf(state, entry.example, POOL_DEPS) : null;
   const model = inspectModel(state, instanceId, legal, viewerId, POOL_DEPS)!;
-  return { facts: inspectFactsOf({ state, deps: POOL_DEPS, model, instanceId, viewerId, legal, outcomes }), outcomes };
+  return { facts: inspectFactsOf({ state, deps: POOL_DEPS, model, instanceId, viewerId, legal }), legal, model };
 }
 
 const lineOf = (facts: ReturnType<typeof factsFor>["facts"], lead: string) =>
@@ -111,9 +108,11 @@ describe("Inspect's Right now facts", () => {
     const [state, sandman] = withMinion(base, code("Sandman"), {
       statuses: { tough: true, stunned: false, confused: false },
     });
-    const { facts, outcomes } = factsFor(state, player(state).hand[0]!);
-    expect(outcomes?.tough).toEqual([{ instanceId: sandman, amount: 8 }]);
-    expect(lineOf(facts, "Against Sandman")?.text).toContain("8");
+    const { facts } = factsFor(state, player(state).hand[0]!);
+    expect(facts.cards).toContain(sandman);
+    expect(lineOf(facts, "Against Sandman")?.text).toBe(
+      "It has a Tough status card, so all 8 damage would be prevented.",
+    );
     expect(facts.lines.filter((line) => line.lead.startsWith("Against"))).toHaveLength(1);
   });
 
@@ -128,16 +127,14 @@ describe("Inspect's Right now facts", () => {
         [webShooter]: { ...state.instances[webShooter]!, exhausted: false, counters: { web: 3 } },
       },
     } as GameState;
-    const { facts, outcomes } = factsFor(ready, player(ready).hand[0]!);
-    expect(outcomes?.pay).toEqual({ hand: true, inPlay: [webShooter] });
+    const { facts } = factsFor(ready, player(ready).hand[0]!);
     expect(facts.now?.text).toBe("You can play this now. Pay 3 from your hand and your Web-Shooter.");
     expect(facts.cards).toContain(webShooter);
   });
 
   test("a hero card in alter-ego form says it cannot be played and why, and claims no target", async () => {
     const state = inHand(await firstTurn(), [KICK]);
-    const { facts, outcomes } = factsFor(state, player(state).hand[0]!);
-    expect(outcomes).toBeNull();
+    const { facts } = factsFor(state, player(state).hand[0]!);
     expect(facts.now?.tone).toBe("no");
     expect(facts.now?.text).toMatch(/^You can't play this now\. Only usable in hero form/);
     expect(lineOf(facts, "Can hit")).toBeUndefined();
@@ -146,8 +143,7 @@ describe("Inspect's Right now facts", () => {
 
   test("an identity's own resource is named as its ability, not as a card of yours", async () => {
     const state = inHand(await firstTurn(), [code("Helicarrier")]);
-    const { facts, outcomes } = factsFor(state, player(state).hand[0]!);
-    expect(outcomes?.pay?.inPlay).toEqual([player(state).identity.instanceId]);
+    const { facts } = factsFor(state, player(state).hand[0]!);
     expect(facts.now?.text).toBe("You can play this now. Pay 3 from your hand and your identity's ability.");
   });
 
@@ -158,11 +154,94 @@ describe("Inspect's Right now facts", () => {
     expect(facts).toEqual({ now: null, lines: [], words: [], cards: [] });
   });
 
-  test("speaks Spanish", async () => {
+  test("a card that could never choose the villain says nothing about him", async () => {
+    const [state] = withMinion(asHero(inHand(await firstTurn(), [code("Relentless Assault")])), code("Sandman"));
+    const { facts } = factsFor(state, player(state).hand[0]!);
+    expect(lineOf(facts, "Not ")).toBeUndefined();
+  });
+
+  test("a stunned hero's attack says it only removes the status, and claims no target", async () => {
+    const base = asHero(inHand(await firstTurn(), [KICK]));
+    const hero = player(base).identity.instanceId;
+    const state = {
+      ...base,
+      instances: {
+        ...base.instances,
+        [hero]: { ...base.instances[hero]!, statuses: { ...base.instances[hero]!.statuses, stunned: 1 } },
+      },
+    } as GameState;
+    const { facts } = factsFor(state, player(state).hand[0]!);
+    expect(facts.now?.text).toContain("Playing it only removes your Stunned status card.");
+    expect(lineOf(facts, "Can hit")).toBeUndefined();
+  });
+
+  test("a facedown encounter card is never a target or a chip", async () => {
+    const state = asHero(inHand(await firstTurn(), [KICK]));
+    const hidden = new Set(Object.values(state.encounterDecks).flatMap((pile) => pile.deck));
+    const { facts } = factsFor(state, player(state).hand[0]!);
+    expect(facts.cards.filter((id) => hidden.has(id))).toEqual([]);
+  });
+
+  test.each([
+    ["Tooth and Claw", "56008"],
+    ["Slice and Dice", "35009"],
+  ])("%s hits more than once, so Tough is only said to stop the first hit", async (_name, card) => {
+    const base = asHero(inHand(await firstTurn(), [card]));
+    const [state] = withMinion(base, code("Sandman"), { statuses: { tough: 1, stunned: 0, confused: 0 } });
+    const { facts } = factsFor(state, player(state).hand[0]!);
+    expect(lineOf(facts, "Against Sandman")?.text).toBe(
+      "It has a Tough status card, so the first hit would be prevented.",
+    );
+  });
+
+  test("an event of resource cost 0 with a cost of its own is not said to cost nothing", async () => {
+    const state = asHero(inHand(await firstTurn(), ["17003"]));
+    const { facts } = factsFor(state, player(state).hand[0]!);
+    expect(facts.now?.text).toBe("You can play this now. Its resource cost is 0.");
+  });
+
+  test("an upgrade says what it can attach to, whatever its ability's label", async () => {
+    const state = asHero(inHand(await firstTurn(), ["60006"]));
+    const { facts } = factsFor(state, player(state).hand[0]!);
+    expect(lineOf(facts, "Can attach to")?.text).toBeTruthy();
+    expect(lineOf(facts, "Can thwart")).toBeUndefined();
+  });
+
+  test("another player's hand is named by their hero, never as yours", async () => {
+    const base = asHero(inHand(await firstTurn("core-iron-man-aggression"), ["53019"]));
+    // Threat to remove, so the alliance event has something to do.
+    const state = {
+      ...base,
+      instances: Object.fromEntries(
+        Object.entries(base.instances).map(([id, instance]) => [
+          id,
+          base.cardPool[instance.cardId]?.type === "main_scheme" ? { ...instance, threat: 5 } : instance,
+        ]),
+      ),
+    } as GameState;
+    const { facts } = factsFor(state, player(state).hand[0]!);
+    expect(facts.now?.text).toBe("You can play this now. Pay 4 from your hand and Tony Stark's hand.");
+  });
+
+  test("speaks Spanish, for a card that can be played", async () => {
     const [state] = withMinion(asHero(inHand(await firstTurn(), [KICK])), code("Hydra Mercenary"));
     useSpanish();
     const { facts } = factsFor(state, player(state).hand[0]!);
-    expect(facts.now?.text).not.toContain("You can");
-    expect(facts.lines.map((line) => line.lead).join(" ")).not.toContain("Can hit");
+    expect(facts.now?.text).toBe("Puedes jugarla ahora. Paga 3 con cartas de tu mano.");
+    expect(facts.lines.map((line) => `${line.lead} ${line.text}`)).toEqual([
+      "Puede golpear a. Hydra Mercenary",
+      "No a Rhino. Hydra Mercenary tiene Guardia, así que todavía no se puede atacar a Rhino.",
+      // A trait whose Spanish print is not in the catalog (`trait-names.ts`) keeps the English one.
+      "Rasgos. Aéreo, Attack, Superpower",
+    ]);
+  });
+
+  test("speaks Spanish, for a card that is refused", async () => {
+    const state = inHand(await firstTurn(), [KICK]);
+    useSpanish();
+    const { facts } = factsFor(state, player(state).hand[0]!);
+    expect(facts.now?.text).toBe(
+      "Ahora no puedes jugarla. Solo se puede usar en forma de héroe. Estás en forma de alter ego.",
+    );
   });
 });
