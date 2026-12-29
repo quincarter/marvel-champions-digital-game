@@ -38,9 +38,9 @@ const PAD_PHONE = 12;
 const PAD_WIDE = 24;
 const RAIL_WIDTH = 300;
 const CORNER_BUTTONS = 44;
-/** Under this width the rail gives way too, so what happens now keeps the larger half. */
 /** A screen lower than this gives the panel narrow margins. */
 const LOW_SCREEN = 600;
+/** Under this width the rail gives way too, so what happens now keeps the larger half. */
 const NARROW_PANEL = 700;
 const RAIL_GAP = 16;
 const MAIN_SCHEME_HEIGHT = 92;

@@ -8,6 +8,7 @@ import { villainRowOf, villainRows } from "./face-off-groups.js";
 const WIDE: readonly Rect[] = [
   [1024, 768],
   [1180, 820],
+  [1130, 585],
   [1440, 900],
   [1920, 1080],
   [2560, 957],

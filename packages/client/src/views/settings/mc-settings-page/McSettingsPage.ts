@@ -16,6 +16,9 @@ import {
 import { SETTINGS_FEATURE } from "../../../components/settings/settings.feature.js";
 import { McSettingsPageStyles } from "./mc-settings-page.styles.js";
 
+/** How long a layout's options may take to come in over a row a search landed on. */
+const LANDING_MS = 3000;
+
 /**
  * # Settings (page)
  * Settings as one element that composes sections and holds no state: the ink bar (the title, the search toggle and
@@ -85,8 +88,10 @@ export class McSettingsPage extends LitElement {
     const { signal } = landing;
     this.addEventListener(LAYOUT_OPTIONS_CHANGE, () => requestAnimationFrame(() => signal.aborted || show()), {
       signal,
+      once: true,
     });
-    // The player's own next move ends it.
+    // The player's own next move ends it, and so does a while: options picked later leave the page where it is.
+    setTimeout(() => landing.abort(), LANDING_MS);
     for (const move of ["wheel", "pointerdown", "keydown"] as const)
       this.addEventListener(move, () => landing.abort(), { signal, passive: true });
   }

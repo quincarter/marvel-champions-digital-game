@@ -4183,7 +4183,7 @@ export const en = {
     "Shows “Play a card to put it here” while your play area is empty. The × beside the text turns it off too.",
   "settings.tableDensity.title": "Table density",
   "settings.tableDensity.detail":
-    "On desktops and tablets held sideways. Desktop shows whole cards in rows and a larger hand. Tablet shows larger pictures of the cards in play, side by side. Phones, upright tablets and very low screens always have the pictures.",
+    "On desktops and tablets held sideways. Desktop shows whole cards in rows. Tablet shows larger pictures of the cards in play, side by side. Phones, upright tablets and very low screens always have the pictures.",
   "settings.tableDensity.detailClassic":
     "Desktop shows whole cards in rows, Tablet larger pictures of the cards in play. The Classic table has one look, so this changes nothing until you pick another layout.",
   "settings.tableDensity.desktop": "Desktop",

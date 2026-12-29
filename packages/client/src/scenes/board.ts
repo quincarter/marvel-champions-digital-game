@@ -1133,6 +1133,8 @@ export class BoardScene extends Phaser.Scene {
       this.#layoutPicks = layoutPicksLanded();
       void this.#swap.to(tableLayout);
     }
+    // Table density can move the docked villain phase from the foot to the side, as a layout does.
+    if (this.#model && this.#drawnSettings?.tableDensity !== appSession().settings.tableDensity) this.#redrawLaidOut();
     // Settings can be opened over the board from Pause and change what it draws and wires (Card size, the piles' Cards
     // left taps, #575) under it; a wheel or drag asked for a scroll.
     if (this.#model && modelIsStale(this.#drawnSettings, appSession().settings)) {

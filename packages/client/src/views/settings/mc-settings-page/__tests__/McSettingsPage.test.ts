@@ -68,9 +68,14 @@ describe("mc-settings-page", () => {
     el.showRow("table-density");
     await optionsCome();
     expect(row.scrollIntoView).toHaveBeenCalledTimes(2);
-    el.dispatchEvent(new Event("wheel"));
+    // Another layout picked later, by pad: the page stays where the player is.
     await optionsCome();
     expect(row.scrollIntoView).toHaveBeenCalledTimes(2);
+    row.scrollIntoView = vi.fn();
+    el.showRow("table-density");
+    el.dispatchEvent(new Event("wheel"));
+    await optionsCome();
+    expect(row.scrollIntoView).toHaveBeenCalledTimes(1);
   });
 
   it("says back, search and tab", async () => {
