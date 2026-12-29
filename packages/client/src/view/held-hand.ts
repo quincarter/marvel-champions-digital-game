@@ -29,7 +29,10 @@ const PEEK = { least: 0.25, most: 0.75 } as const;
 const PHONE_PANEL = { least: 82, height: 100, roomy: 168, sidewaysWidth: 0.46 } as const;
 /** With a way back over the answers, or a card's question there, the least panel holds a full press area for each. */
 const ASKED_LEAST = hit.target * 2;
-/** The peek control at the end of the answers' row. Off a phone it is wide enough for its key or pad glyph beside the words, or it hangs over the panel's. */
+/**
+ * The peek control at the end of the answers' row. Off a phone it is wide enough for its key or pad glyph beside the
+ * words, or the glyph hangs over the panel's.
+ */
 const PEEK_WIDTH = { phone: 84, wider: 188 } as const;
 const PHONE_BACK = { width: 92, height: 34 } as const;
 
@@ -166,7 +169,7 @@ export interface HeldButtons {
   readonly back: Rect | null;
   /** The asking card's picture, before the title and the words; null with none to show. */
   readonly source: Rect | null;
-  /** PEEK AT TABLE, after the answers; null where the table stays in sight or a key shows it. */
+  /** PEEK AT TABLE, after the answers; null where the table stays in sight. */
   readonly peek: Rect | null;
   /** Each button's press area, a full target tall where its drawn rect is shorter; none overlaps another. */
   readonly press: {

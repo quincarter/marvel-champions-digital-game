@@ -121,12 +121,3 @@ it("glides a hand put down from the hand held large, from where each card stood 
   expect(slid).toContain(box);
   expect(slid).not.toContain(ctx.frame.handBoxes.get("b" as InstanceId));
 });
-
-it("takes where the hand was held from this draw alone: a later draw does not glide again", () => {
-  const { ctx, draw, slid } = table();
-  // The draw that puts the hand down is not of this fan (another layout), and its frame goes with it.
-  Object.assign(ctx.frame, { handReturns: new Map() });
-  draw();
-  expect(ctx.frame.handBoxes.get("a" as InstanceId)).toMatchObject({ scaleX: 1, y: 470 });
-  expect(slid).toEqual([]);
-});

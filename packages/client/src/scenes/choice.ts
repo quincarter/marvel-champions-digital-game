@@ -493,7 +493,10 @@ export class ChoiceOverlay extends Phaser.Scene {
   #idleSince: number | null = null;
   /** The decision whose sheet stepped aside for PEEK AT TABLE's banner (`view/choice-peek.ts`); a new one shows its sheet. */
   #peekingAt: string | null = null;
-  /** The title the hand held large showed for this decision, for its peek banner; null where the popup asked it. */
+  /**
+   * The title the hand held large gave this decision, for its peek banner; null where the popup asked it, and for the
+   * end-of-turn discard, whose panel counts and whose banner names the hand size.
+   */
   #heldTitle: { readonly key: string; readonly title: string | null } | null = null;
   /**
    * The decision whose full sheet can step aside for the table (PEEK AT TABLE's own banner, not the villain phase's),
@@ -1326,7 +1329,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       canPeek && !host && !guided && instruction === null && lookAtGateOf(state.game, choice) === null;
     if (this.#askOnTable(state.game, choice, key!, mayAskTable, sourcePanel)) {
       this.#bannerOnly = true;
-      this.#padPeek = () => this.#setPeek(key);
+      // The hand held large has set its own, which waits with its buttons.
+      this.#padPeek ??= () => this.#setPeek(key);
       return;
     }
     // A small phone on its side (under 768 px wide, so "phone") has neither the rail's width nor the strip's height: a
