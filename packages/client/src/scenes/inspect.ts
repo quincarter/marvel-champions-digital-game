@@ -757,7 +757,6 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       expanded: this.#expanded,
       picture,
       scan,
-      desktop: formFactor === "desktop",
       stripHeight: strip ? GUIDE_STRIP_HEIGHT : 0,
     });
     this.#runs = built.runs;

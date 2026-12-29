@@ -31,7 +31,6 @@ export interface PageOptions {
   /** The scan for the picture box, once the scene has it (null: none yet, or none at all). */
   readonly picture: PictureSource | null;
   readonly scan: ScanSize | null;
-  readonly desktop: boolean;
   /** The guide's strip the canvas draws at the foot, px (0: none). */
   readonly stripHeight: number;
 }
@@ -149,7 +148,7 @@ export function buildPage(ctx: InspectContext, ops: InspectOps, options: PageOpt
       mode: "panels",
       card: cardFaceOf(ctx.model, {
         picture: options.picture,
-        artAspect: panelArtAspect(options.scan, options.desktop),
+        artAspect: panelArtAspect(options.scan),
         largeText,
         ...setName,
       }),

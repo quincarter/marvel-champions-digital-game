@@ -119,7 +119,8 @@ function wordsRowOf(ctx: InspectContext): InspectChipRowInput | null {
   return {
     heading: t("inspect.words"),
     chips: words.map((word) => ({
-      text: word.label,
+      // The game's data spells some keywords in small letters; a chip stands on its own, so it starts with a capital.
+      text: word.label.charAt(0).toUpperCase() + word.label.slice(1),
       action: word.id ? { type: "keyword" as const, id: word.id } : null,
     })),
   };

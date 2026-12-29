@@ -185,6 +185,9 @@ export const McInspectCardStyles = [
         grid-row: 1 / -1;
         border-bottom: 0;
       }
+      :host([landscape]) .art {
+        aspect-ratio: auto;
+      }
       .head,
       .stats,
       .text,
