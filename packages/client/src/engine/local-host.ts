@@ -10,6 +10,7 @@
  * stand-in for "refresh the page".
  */
 
+import type { CardOutcomes } from "./card-outcomes.js";
 import { withLoadedPacks } from "../packs/game-packs.js";
 import type { BasicPowerRef, Command, LegalActions, OutcomePreview, PlayerId } from "@mc/engine";
 import { nextTask } from "./preview-service.js";
@@ -82,6 +83,11 @@ export class LocalEngineHost implements EngineHost {
     // In a task of its own: this host runs the engine on the calling thread, and frames draw between questions.
     await nextTask();
     return this.#core.preview(command, version);
+  }
+
+  async cardOutcomes(command: Command, version: number): Promise<CardOutcomes | null> {
+    await nextTask();
+    return this.#core.cardOutcomes(command, version);
   }
 
   subscribe(listener: UpdateListener): () => void {

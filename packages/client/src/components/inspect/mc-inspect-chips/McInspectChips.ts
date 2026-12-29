@@ -57,11 +57,13 @@ export class McInspectChips extends LitElement {
               ? html`<mc-chip
                   class="chip"
                   data-stop=${keyOf(chip.action)}
-                  data-card=${chip.action.type === "cardId" ? chip.action.id : nothing}
-                  data-face=${chip.action.face ?? nothing}
+                  data-card=${chip.hover?.cardId ?? (chip.action.type === "cardId" ? chip.action.id : nothing)}
+                  data-face=${chip.hover?.face ?? chip.action.face ?? nothing}
                   data-side=${chip.action.side ?? nothing}
-                  data-shows-side=${chip.action.shows?.sideIndex ?? nothing}
-                  data-stage=${chip.action.shows?.stageIndex ?? nothing}
+                  data-shows-side=${chip.hover?.stage?.sideIndex ?? chip.action.shows?.sideIndex ?? nothing}
+                  data-stage=${chip.hover?.stage?.stageIndex ?? chip.action.shows?.stageIndex ?? nothing}
+                  ?data-pictured=${Boolean(chip.picture)}
+                  .picture=${chip.picture ?? null}
                   .label=${chip.text}
                   .action=${chip.action}
                 ></mc-chip>`

@@ -20,7 +20,7 @@ import {
 import { panelActions, sheetActions, type BuiltActions } from "./actions-model.js";
 import { cardFaceOf } from "./card-model.js";
 import type { InspectContext, InspectOps } from "./context.js";
-import { panelSectionCount, panelSections, sheetHeader, sheetSections } from "./sections-model.js";
+import { panelSectionCount, panelSections, sheetSections } from "./sections-model.js";
 
 export interface PageOptions {
   readonly mode: InspectMode;
@@ -60,17 +60,16 @@ export function stepperOf(ctx: InspectContext): InspectStepperInput | null {
   };
 }
 
+/** What stands between Previous card and Next card (or alone under the panels): how to close. */
 export function hintOf(ctx: InspectContext): InspectPageInput["hint"] {
-  const stepper =
-    ctx.siblingCount > 1 && ctx.siblingIndex >= 0
-      ? t(ctx.touchWording ? "inspect.hint.stepperSwipe" : "inspect.hint.stepper")
-      : "";
-  // A controller closes with B: the glyph stands where "click anywhere" was, after the card stepper's words.
+  // A controller closes with B: the glyph stands where "Click outside" was.
   if (ctx.padWording && ctx.glyphs.hint) {
     const close = t(ctx.back ? "inspect.hint.toBack" : "inspect.hint.toClose");
-    return { lead: stepper.trimEnd(), close, glyph: ctx.glyphs.hint };
+    return { lead: "", close, glyph: ctx.glyphs.hint };
   }
-  return { lead: `${stepper}${t("inspect.hint.dismiss")}`, close: "", glyph: null };
+  // A finger is told the swipe too, where there is a list to step.
+  const swipe = ctx.touchWording && stepperOf(ctx) ? t("inspect.hint.stepperSwipe") : "";
+  return { lead: `${swipe}${t("inspect.clickOutside")}`, close: "", glyph: null };
 }
 
 /** "Back to Cloak", where a chip led away from another card (#1679). */
@@ -94,9 +93,8 @@ function rulesOf(ctx: InspectContext, built: BuiltActions): InspectRulesInput {
     compact,
     title: t("inspect.rulesTitle"),
     back: backOf(ctx),
-    // A controller closes with B, so the button says "Close" and wears the B glyph instead of "Esc"; with a way back,
-    // Esc and B go back, so it only says Close.
-    closeLabel: ctx.padWording || ctx.back ? t("inspect.close") : t("inspect.esc"),
+    // A controller closes with B, so the button wears the B glyph.
+    closeLabel: t("inspect.close"),
     closeGlyph: ctx.glyphs.close,
     side: ctx.sideToggle ? { label: ctx.sideToggle.label, glyph: ctx.glyphs.side } : null,
     sections: { ...sections, empty },
@@ -106,13 +104,16 @@ function rulesOf(ctx: InspectContext, built: BuiltActions): InspectRulesInput {
 
 export function buildPage(ctx: InspectContext, ops: InspectOps, options: PageOptions): BuiltPage {
   const largeText = ctx.largeCardText;
+  const setName = ctx.setName ? { setName: ctx.setName } : {};
   const stepper = stepperOf(ctx);
   if (options.mode === "sheet") {
+    const stacked = options.stacked || options.expanded;
     const built = sheetActions(ctx, ops);
     const card = cardFaceOf(ctx.model, {
       picture: options.picture,
-      artAspect: sheetArtAspect(options.scan, options.stacked),
+      artAspect: sheetArtAspect(options.scan, stacked),
       largeText,
+      ...setName,
     });
     return {
       input: {
@@ -121,16 +122,15 @@ export function buildPage(ctx: InspectContext, ops: InspectOps, options: PageOpt
         rules: null,
         sheet: {
           card,
-          stacked: options.stacked,
+          stacked,
           expanded: options.expanded,
           back: backOf(ctx),
-          header: sheetHeader(ctx),
           sections: sheetSections(ctx),
           actions: built.input,
           side: ctx.sideToggle ? { label: ctx.sideToggle.label, glyph: ctx.glyphs.side } : null,
-          expandLabel: options.expanded ? t("inspect.collapse") : t("inspect.fullText"),
+          expandLabel: t(stacked ? "inspect.art.smaller" : "inspect.art.larger"),
           closeLabel: t("inspect.close"),
-          closeGlyph: null,
+          closeGlyph: ctx.glyphs.close,
           hidden: ctx.model.hidden,
           stepper,
         },
@@ -151,6 +151,7 @@ export function buildPage(ctx: InspectContext, ops: InspectOps, options: PageOpt
         picture: options.picture,
         artAspect: panelArtAspect(options.scan, options.desktop),
         largeText,
+        ...setName,
       }),
       rules: rulesOf(ctx, built),
       sheet: null,

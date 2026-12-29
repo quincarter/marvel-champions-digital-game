@@ -37,18 +37,15 @@ describe("stepperOf (#1498)", () => {
   });
 });
 
-describe("hintOf's stepper words (#1498)", () => {
-  test("a touch names the swipe, the keyboard keeps the arrows", () => {
-    expect(hintOf(ctx()).lead).toMatch(/^swipe for the previous or next card/);
-    expect(hintOf(ctx({ touchWording: false })).lead).toMatch(/^◂ previous card · next ▸/);
+describe("hintOf's words between the arrows (#1498)", () => {
+  test("a touch names the swipe too; a mouse and keyboard only say how to close, the arrows being buttons", () => {
+    expect(hintOf(ctx()).lead).toMatch(/^swipe for the previous or next card .* close$/i);
+    expect(hintOf(ctx({ touchWording: false })).lead).toBe("Click outside the card to close");
   });
 
-  test("a single card has no stepper words at all", () => {
-    expect(hintOf(ctx({ siblingCount: 1 })).lead).toBe("click anywhere to dismiss");
-  });
-
-  test("a card outside the list it steps no longer says to swipe", () => {
-    expect(hintOf(ctx({ siblingIndex: -1 })).lead).toBe("click anywhere to dismiss");
+  test("a single card, or one outside the list it steps, has no swipe words", () => {
+    expect(hintOf(ctx({ siblingCount: 1 })).lead).toBe("Click outside the card to close");
+    expect(hintOf(ctx({ siblingIndex: -1 })).lead).toBe("Click outside the card to close");
   });
 });
 

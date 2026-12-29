@@ -7,6 +7,7 @@
  * The main thread stays free, so tweens keep running while a command is applied.
  */
 
+import type { CardOutcomes } from "./card-outcomes.js";
 import { withLoadedPacks } from "../packs/game-packs.js";
 import type { BasicPowerRef, Command, LegalActions, OutcomePreview, PlayerId } from "@mc/engine";
 import type { SaveMeta } from "./game-storage.js";
@@ -112,6 +113,12 @@ export class WorkerEngineHost implements EngineHost {
     const response = await this.#request({ kind: "preview", id: this.#id(), command, version });
     if (response.kind !== "previewed") throw new Error(`unexpected reply ${response.kind}`);
     return response.preview;
+  }
+
+  async cardOutcomes(command: Command, version: number): Promise<CardOutcomes | null> {
+    const response = await this.#request({ kind: "cardOutcomes", id: this.#id(), command, version });
+    if (response.kind !== "cardOutcomes") throw new Error(`unexpected reply ${response.kind}`);
+    return response.outcomes;
   }
 
   subscribe(listener: UpdateListener): () => void {

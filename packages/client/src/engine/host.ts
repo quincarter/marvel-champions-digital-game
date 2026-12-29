@@ -13,6 +13,7 @@
  * client changing.
  */
 
+import type { CardOutcomes } from "./card-outcomes.js";
 import type { CorePlayer, HorsemanSide } from "@mc/cards";
 import type { AnyCard, DifficultySetChoice, PlayModes, ScenarioSetupOptions } from "@mc/content";
 import type {
@@ -523,6 +524,11 @@ export interface EngineHost {
    * one at a time (`engine/preview-service.ts`). A host without it is previewed on the calling thread.
    */
   preview?(command: Command, version: number): Promise<OutcomePreview | null>;
+  /**
+   * What playing a hand card would do (`engine/card-outcomes.ts`), on the table at `version`; null once it has moved on.
+   * Asked in the same queue as `preview`. A host without it is asked on the calling thread.
+   */
+  cardOutcomes?(command: Command, version: number): Promise<CardOutcomes | null>;
   /** Every update, including the one `start` returns. Returns an unsubscribe. */
   subscribe(listener: UpdateListener): () => void;
   /** The replayable log, for export. */

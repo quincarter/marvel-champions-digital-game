@@ -33,45 +33,64 @@ export const McInspectPageStyles = css`
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: clamp(24px, 3cqw, 70px);
+    padding: clamp(16px, 3cqh, 40px) clamp(14px, 2cqw, 60px);
     pointer-events: none;
   }
   .pair {
     display: flex;
     align-items: stretch;
     justify-content: center;
-    gap: clamp(10px, 1.8cqw, 26px);
+    gap: clamp(10px, 1.6cqw, 20px);
     width: 100%;
+    /* A definite height, so the picture takes what the words leave and the panel's list scrolls. */
+    height: clamp(360px, 82cqh, 760px);
     min-height: 0;
-    max-height: calc(100% - 24px);
+    max-height: calc(100% - 60px);
     pointer-events: none;
   }
   .pair > * {
-    min-height: min(320px, 100%);
     pointer-events: auto;
   }
   mc-inspect-card {
-    flex: 0 1 clamp(400px, 50cqh, 520px);
+    flex: 0 1 clamp(320px, 52cqh, 480px);
     min-width: 0;
     max-width: 47%;
   }
   mc-inspect-rules {
-    flex: 0 1 440px;
+    flex: 0 1 460px;
     min-width: 0;
   }
-  .hint {
-    flex: none;
+  /* With no panel beside it the card keeps its own width. */
+  .nav {
     display: flex;
+    flex: none;
     align-items: center;
-    gap: 6px;
-    height: 24px;
+    justify-content: space-between;
+    gap: 14px;
+    width: min(100%, 940px);
+    margin-top: 14px;
+  }
+  .nav mc-button {
+    flex: none;
+    width: 140px;
+    height: 44px;
+    pointer-events: auto;
+    --mc-button-size: 12px;
+  }
+  .hint {
+    flex: 1 1 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 4px 8px;
+    min-height: 24px;
     margin: 0;
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 0.15em;
-    text-transform: uppercase;
+    font-size: 12px;
+    font-weight: 700;
+    text-align: center;
     color: var(--mc-text-paper);
-    opacity: 0.6;
+    opacity: 0.75;
   }
   .glyph {
     position: relative;

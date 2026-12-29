@@ -87,19 +87,18 @@ export const McInspectCardStyles = [
     }
     .art {
       position: relative;
-      flex: 0 1 auto;
-      aspect-ratio: 1 / var(--art-aspect, 1);
-      min-height: 60px;
-      margin: 5px;
+      flex: 1 1 0;
+      min-height: 120px;
+      padding: 0;
+      margin: 0;
       display: grid;
       place-items: center;
       background: var(--mc-fill-parchment);
       border-bottom: 4px solid var(--mc-line-ink);
-      margin-bottom: 0;
     }
     .art mc-picture-tile {
       position: absolute;
-      inset: 0;
+      inset: 10px;
     }
     .missing {
       font-size: var(--mc-small-10, 10px);
@@ -116,16 +115,17 @@ export const McInspectCardStyles = [
       letter-spacing: 1px;
     }
     .text {
-      flex: 1 1 auto;
+      flex: 0 1 auto;
       min-height: 0;
+      max-height: 34%;
       /* A scroller sets its own panning: up and down only, so a sideways finger reaches the page's swipe (#1498). */
       /* Older WebKit drops a pan-y pinch-zoom it cannot read; pan-y alone still leaves the sideways move to the swipe. */
       touch-action: pan-y;
       touch-action: pan-y pinch-zoom;
-      padding: 14px;
+      padding: 12px 14px 4px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 6px;
     }
     .rules {
       margin: 0;
@@ -157,17 +157,46 @@ export const McInspectCardStyles = [
       white-space: pre-line;
     }
     .foot {
-      display: flex;
       flex: none;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 8px 14px;
-      border-top: 4px solid var(--mc-line-ink);
+      padding: 0 14px 10px;
       font-size: var(--mc-small-10, 10px);
-      font-weight: 800;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      opacity: 0.8;
+      font-weight: 600;
+      opacity: 0.7;
+    }
+    /* A short screen (a phone held sideways): the picture stands beside the words instead of over them. */
+    @container mc-screen (max-height: 460px) {
+      .card {
+        display: grid;
+        grid-template-columns: minmax(110px, 42%) minmax(0, 1fr);
+        grid-template-rows: auto auto minmax(0, 1fr) auto;
+      }
+      .art {
+        grid-column: 1;
+        grid-row: 1 / -1;
+        border-bottom: 0;
+      }
+      .head,
+      .stats,
+      .text,
+      .foot {
+        grid-column: 2;
+      }
+      .head {
+        grid-row: 1;
+      }
+      .stats {
+        grid-row: 2;
+      }
+      .text {
+        grid-row: 3;
+        max-height: none;
+      }
+      .foot {
+        grid-row: 4;
+      }
+      .name {
+        font-size: 20px;
+      }
     }
   `,
 ];

@@ -222,6 +222,18 @@ export interface InspectModel {
   readonly name: string;
   /** "Event · Attack · Justice" — type, first traits, aspect. */
   readonly typeLine: string;
+  /** `typeLine` without the traits ("Event · Justice"), for a sheet that lists them on a line of their own. */
+  readonly typeWord?: string;
+  /** Where the card comes from: absent on a facedown card and a rules card. */
+  readonly set?: {
+    readonly packCode: string;
+    /** The collector number as `footerLeft` prints it. */
+    readonly number: string;
+    readonly copies: number;
+    readonly unique: boolean;
+    /** The identity card whose own card this is (aspect "hero:…"). */
+    readonly heroCardId?: string;
+  };
   /**
    * The printed cost in this game, or null for a card that has none. A per player cost is already scaled (2 per
    * player in a 2-player game is 4): the badge prints this, and `perPlayerCost` says where it came from.
@@ -460,6 +472,8 @@ export function inspectModel(
         ? faceNameOf(card, face)
         : cardName(state, instanceId, view),
     typeLine: typeLineOf(card, face),
+    typeWord: typeLineOf(card, face, false),
+    set: setOf(card, face),
     cost: "cost" in card && typeof card.cost === "number" ? printedCostOf(state, card) : null,
     perPlayerCost: perPlayerCostOf(state, card),
     currentCost: currentCostFor(state, perspectiveId, instanceId, card, deps),
@@ -939,6 +953,7 @@ export function referenceInspectModel(reference: {
     ...cardInspectModel(undefined, { kind: "front" }),
     name: reference.title,
     typeLine: "Rules card",
+    typeWord: "Rules card",
     rulesText: reference.text,
     art: reference.art,
     footerLeft: "Trickster Takeover",
@@ -1015,6 +1030,8 @@ function printedInspectModel(card: AnyCard | undefined, face: CardFace): Inspect
     instanceId: "" as InstanceId,
     name: faceNameOf(card, face),
     typeLine: typeLineOf(card, face),
+    typeWord: typeLineOf(card, face, false),
+    set: setOf(card, face),
     cost: "cost" in card && typeof card.cost === "number" ? card.cost : null,
     perPlayerCost: perPlayerCostOf(null, card),
     currentCost: "cost" in card && typeof card.cost === "number" ? card.cost : null,
@@ -1184,7 +1201,19 @@ export function facedownPileOf(
   }
 }
 
-function typeLineOf(card: AnyCard, face: CardFace = { kind: "front" }): string {
+/** `InspectModel.set`. */
+function setOf(card: AnyCard, face: CardFace): NonNullable<InspectModel["set"]> {
+  const aspect = "aspect" in card && typeof card.aspect === "string" ? card.aspect : "";
+  return {
+    packCode: card.setCode as string,
+    number: footerLeftOf(card, face).slice((card.setCode as string).length + 3),
+    copies: card.quantityInSet,
+    unique: card.unique === true,
+    ...(aspect.startsWith("hero:") ? { heroCardId: aspect.slice("hero:".length) } : {}),
+  };
+}
+
+function typeLineOf(card: AnyCard, face: CardFace = { kind: "front" }, traits = true): string {
   // An identity's type line is its form's: "ALTER-EGO · MYSTIC", not "HERO IDENTITY" for both sides, and Ant-Man's
   // Giant form reads GIANT, not his Tiny face's TINY (#244).
   if (card.type === "hero_identity") {
@@ -1194,13 +1223,14 @@ function typeLineOf(card: AnyCard, face: CardFace = { kind: "front" }): string {
         : face.kind === "heroForm"
           ? (card.additionalHeroForms?.[face.index - 1] ?? card.hero)
           : card.hero;
-    return [face.kind === "alterEgo" ? "alter-ego" : "hero", ...(side.traits as readonly string[]).slice(0, 2)]
-      .join(" · ")
-      .toUpperCase();
+    const of = traits ? (side.traits as readonly string[]).slice(0, 2) : [];
+    return [face.kind === "alterEgo" ? "alter-ego" : "hero", ...of].join(" · ").toUpperCase();
   }
   const parts: string[] = [card.type === "villain" ? foeWord(card, { lower: true }) : card.type.replace(/_/g, " ")];
   // The face showing, not the front: Phoenix Force flipped to Unleashed reads UNLEASHED, never RESTRAINED.
-  if (face.kind === "flipSide" && "flipSide" in card && card.flipSide) {
+  if (!traits) {
+    // Named on the sheet's own Traits line.
+  } else if (face.kind === "flipSide" && "flipSide" in card && card.flipSide) {
     parts.push(...(card.flipSide.traits as readonly string[]).slice(0, 2));
   } else if ("traits" in card) parts.push(...(card.traits as readonly string[]).slice(0, 2));
   if ("aspect" in card && typeof card.aspect === "string" && !card.aspect.startsWith("hero:")) {

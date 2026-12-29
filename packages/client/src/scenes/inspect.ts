@@ -42,7 +42,7 @@ import { CardEvents } from "../dom/card-events.js";
 import { HoverPreview, screenHoverArea } from "../ui/card-hover-preview.js";
 import { lookupOf } from "./inspect/subject.js";
 import { artLanguageNow, defaultFaceFor, type CardFace } from "../art/art-source.js";
-import { localizedLabelOf } from "../view/card-text.js";
+import { localizedFaceOf, localizedLabelOf } from "../view/card-text.js";
 import { packInfos } from "./deck-builder/pool-data.js";
 import { hoverCardOf } from "../content/hover-card.js";
 import { appSession } from "../session.js";
@@ -51,6 +51,13 @@ import { drawGuideStrip, GUIDE_STRIP_HEIGHT } from "../ui/guide-strip.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { onTap } from "../ui/tap.js";
 import { legalEntriesOf } from "../view/highlights.js";
+import { inspectFactsOf, playEntryOf, type InspectFacts } from "../view/inspect-facts.js";
+import { askCardOutcomes } from "../view/outcomes.js";
+import { onPreviewAnswers } from "../engine/preview-service.js";
+import { gameDeps } from "../content/game-deps.js";
+import { cardName } from "../view/names-shown.js";
+import { faceOf } from "../view/board-model.js";
+import { artFor } from "../art/art-source.js";
 import { inspectModeOf, sheetStacked } from "../view/inspect-mode.js";
 import { glyphsForShortcut } from "../view/input-glyph-model.js";
 import { glyphSetOf } from "../view/input-mode.js";
@@ -60,7 +67,7 @@ import { formFactorFor, isSmallScreen, type Rect } from "../view/layout.js";
 import { POOL_STATS_NAMES } from "../view/player-stats-names.js";
 import { tableGame } from "../view/table-game.js";
 import { linkedChipsOf, namedChipsOf, villainSideNamed } from "./inspect/chips.js";
-import type { LinkedChips } from "./inspect/context.js";
+import type { CardChip, LinkedChips } from "./inspect/context.js";
 import { answerFor, behind, returnTo, stillShows, type Opening, type Trail } from "./inspect/opening.js";
 import { villainInPlay } from "./inspect/villain.js";
 import { inspectRouteOptions, inspectStopOrder } from "./inspect/route.js";
@@ -223,6 +230,10 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     // Only a card in a game, or a chip from a sheet over one (a villain in play), can change underneath the sheet.
     if (!this.#subject.reference && (!this.#subject.card || this.#subject.card.fromGame))
       this.#unsubscribe = store.subscribe(() => this.#rebuild());
+    // The engine's answers about playing the card arrive off the main thread.
+    const offAnswers = onPreviewAnswers(() => {
+      if (this.sys.isActive()) this.#rebuild();
+    });
     // A card's picture source can change while the sheet is open (an art language or pack change): redraw with the new one.
     const artOff = cardArt(this).onArrived(() => this.#rebuild());
 
@@ -238,6 +249,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       this.#scanSizes?.dispose();
       this.#scanSizes = null;
       artOff();
+      offAnswers();
       // Clear the headless click-through hook with the scene, or a script polling it would believe the sheet is still open.
       if (__MC_TEST_HOOKS__) delete (window as unknown as { __mcInspectDebug?: unknown }).__mcInspectDebug;
     });
@@ -525,8 +537,9 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     this.#subject = subject;
     this.#shown += 1;
     this.#expanded = false;
-    // Another card: a chip both cards have must not stay focused, or Enter would press it.
-    this.route?.focusKey(null);
+    // Another card: a chip both cards have must not stay focused, or Enter would press it. The arrows that step the
+    // list stay under the finger, so it can be pressed again.
+    if (!(stepped && this.route?.focused?.startsWith("step:"))) this.route?.focusKey(null);
     this.#loadYourPlay();
     this.#rebuild();
   }
@@ -601,9 +614,13 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       hint: drawer.glyph("hint", [], "ink", 18, "inside", padOnly("cancel")) ?? null,
     };
     drawer.settled();
+    const setName = this.#setNameOf(model);
     return {
       model,
       instanceId,
+      facts: this.#factsOf(model),
+      cardChips: (id) => this.#cardChip(id),
+      ...(setName ? { setName } : {}),
       ...answerFor(this.#answers, this.#subject, { choice: this.#choice, note: this.#note }),
       back: previous ? { name: modelOf(previous.subject, this.#boardScene())?.name ?? null } : null,
       sideToggle: sideToggleOf(this.#subject),
@@ -625,6 +642,66 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       reducedMotion: appSession().settings.reducedMotion,
       padWording: this.#padWording,
       glyphs,
+    };
+  }
+
+  /** What the design's "Right now" says of the card shown, when it is a card in the game on the table. */
+  #factsOf(model: NonNullable<ReturnType<typeof modelOf>>): InspectFacts | null {
+    const { game, perspectiveId, legal } = appSession().store.state;
+    const { instanceId, card, reference, sideStep } = this.#subject;
+    const table = tableGame(game);
+    if (!table || !instanceId || card || reference || perspectiveId === null) return null;
+    const actions = legal?.actions ?? null;
+    // Only a card in this player's own hand has a play to ask about, and only its own side's (#1493).
+    const inHand = table.players.find((player) => player.playerId === perspectiveId)?.hand.includes(instanceId);
+    const entry = inHand && sideStep === 0 && !model.hidden ? playEntryOf(actions, instanceId) : null;
+    return inspectFactsOf({
+      state: table,
+      deps: gameDeps(),
+      model,
+      instanceId,
+      viewerId: perspectiveId,
+      legal: actions,
+      outcomes: entry ? askCardOutcomes(table, entry.example, gameDeps()) : null,
+    });
+  }
+
+  /** A card in play as a chip: its name, its art and, under a mouse, the card itself. */
+  #cardChip(id: InstanceId): CardChip | null {
+    const game = tableGame(appSession().store.state.game);
+    const instance = game?.instances[id];
+    if (!game || !instance) return null;
+    const face = faceOf(game, id);
+    const art = scanPictureOf(this.#leases, artFor(game.cardPool[instance.cardId], face), "");
+    return {
+      text: cardName(game, id),
+      // The art window of a printed card, near its upper middle.
+      picture: art ? { ...art, cover: { x: 0.5, y: 0.28, zoom: 1.5 } } : null,
+      ...(face.kind === "back"
+        ? {}
+        : {
+            hover: {
+              cardId: instance.cardId as string,
+              ...(face.kind === "flipSide" ? { face: "flipSide" as const } : {}),
+              ...(face.kind === "villainStage"
+                ? { stage: { sideIndex: face.sideIndex, stageIndex: face.stageIndex } }
+                : {}),
+            },
+          }),
+    };
+  }
+
+  /** The pack's and the hero's names, for the set line under the card. */
+  #setNameOf(
+    model: NonNullable<ReturnType<typeof modelOf>>,
+  ): { readonly pack: string; readonly hero: string | null } | null {
+    const set = model.set;
+    const pack = set && packInfos().find((info) => info.code === set.packCode)?.name;
+    if (!set || !pack) return null;
+    const hero = set.heroCardId ? lookupOf(this.#subject)(set.heroCardId) : undefined;
+    return {
+      pack, // The hero's plain name: the pack's own heroes are what tells it apart here.
+      hero: hero ? (localizedFaceOf(hero.id as string, artLanguageNow())?.n ?? hero.name) : null,
     };
   }
 

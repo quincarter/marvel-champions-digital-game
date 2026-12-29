@@ -12,10 +12,10 @@ export const McInspectRulesStyles = [
     .panel {
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
       height: 100%;
       min-height: 0;
-      padding: 22px;
+      padding: 18px 20px 20px;
       background: var(--mc-fill-ink);
       border: 5px solid var(--mc-line-paper);
       box-shadow: 14px 14px 0 rgb(0 0 0 / 0.5);
@@ -34,16 +34,16 @@ export const McInspectRulesStyles = [
       margin: 0;
       font-family: var(--mc-font-display);
       font-weight: 400;
-      font-size: 24px;
+      font-size: 26px;
       letter-spacing: 1px;
       text-transform: uppercase;
     }
     .close-wrap {
       position: relative;
       flex: none;
-      min-width: 50px;
+      min-width: 72px;
       height: 44px;
-      --mc-button-size: 11px;
+      --mc-button-size: 12px;
     }
     .back {
       position: relative;
@@ -70,7 +70,7 @@ export const McInspectRulesStyles = [
       touch-action: pan-y pinch-zoom;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 12px;
       padding-right: 6px;
       --mc-scrollbar-width: 6px;
     }

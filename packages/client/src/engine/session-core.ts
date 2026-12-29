@@ -25,6 +25,7 @@
  * loses nothing `LocalEngineHost` (same thread, no serialization) keeps for free.
  */
 
+import { cardOutcomesOf, type CardOutcomes } from "./card-outcomes.js";
 import { cardsOfComposedSets, civilWarCompetitive, playableStarterDeckSetup } from "@mc/cards";
 import { notReadySeatIdentity } from "./not-ready-seats.js";
 import { cardId } from "@mc/content";
@@ -1023,6 +1024,14 @@ export class EngineSessionCore {
     const { state } = this.#session;
     if (this.#sealed?.source !== state) this.#sealed = { source: state, sealed: sealForTable(state) };
     return previewCommand(this.#sealed.sealed, command, depsOf(this.#config));
+  }
+
+  /** `preview`'s twin for Inspect (`card-outcomes.ts`): the same sealed state, the same version check. */
+  cardOutcomes(command: Command, version: number): CardOutcomes | null {
+    if (!this.#session || version !== this.#version) return null;
+    const { state } = this.#session;
+    if (this.#sealed?.source !== state) this.#sealed = { source: state, sealed: sealForTable(state) };
+    return cardOutcomesOf(this.#sealed.sealed, command, depsOf(this.#config));
   }
 
   /**

@@ -7,6 +7,7 @@
  * picking a game back up and starting one look the same.
  */
 
+import type { CardOutcomes } from "./card-outcomes.js";
 import type { ResumeRefusal } from "./resume-refusal.js";
 import type {
   BasicPowerRef,
@@ -45,6 +46,7 @@ export type HostRequest =
   | { readonly kind: "judgePayment"; readonly id: number; readonly playerId: PlayerId; readonly payment: PaymentState }
   /** One command's outcome on the table at `version`; the client asks these one at a time. */
   | { readonly kind: "preview"; readonly id: number; readonly command: Command; readonly version: number }
+  | { readonly kind: "cardOutcomes"; readonly id: number; readonly command: Command; readonly version: number }
   | { readonly kind: "save"; readonly id: number }
   | { readonly kind: "latestSave"; readonly id: number }
   /** Answered once every write queued so far has settled. */
@@ -80,6 +82,7 @@ export type HostResponse =
   | { readonly kind: "legalTargets"; readonly id: number; readonly filled: FilledTargets }
   | { readonly kind: "paymentJudged"; readonly id: number; readonly judged: JudgedPayment }
   | { readonly kind: "previewed"; readonly id: number; readonly preview: OutcomePreview | null }
+  | { readonly kind: "cardOutcomes"; readonly id: number; readonly outcomes: CardOutcomes | null }
   | { readonly kind: "save"; readonly id: number; readonly save: SerializedSave }
   | { readonly kind: "latestSave"; readonly id: number; readonly meta: SaveMeta | null }
   | { readonly kind: "flushed"; readonly id: number }

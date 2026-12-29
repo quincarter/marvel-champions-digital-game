@@ -20,11 +20,20 @@ export const McInspectActionsStyles = css`
     height: var(--inspect-button, 52px);
     --mc-button-size: 18px;
   }
+  /* "Play it" is the sheet's one big red button; "Use as resource" sits beside it, smaller. */
+  .button[data-id="play"] {
+    flex: 2 1 0;
+    --mc-button-size: 22px;
+  }
+  .button[data-id="pay"]:not(:only-child) {
+    --mc-button-size: 13px;
+  }
   :host([compact]) .buttons {
     gap: 6px;
   }
   :host([compact]) .button[data-id="play"] {
-    flex: 1.4 1 0;
+    flex: 1.5 1 0;
+    --mc-button-size: 20px;
   }
   .button[data-id^="ability:"]:not(:first-child) {
     --mc-button-size: 12px;

@@ -5,7 +5,7 @@ import type { ControlGlyph, PictureSource, PopupButton } from "@mc/ui";
 export type InspectMode = "panels" | "sheet";
 
 /** The colour of a callout; the heading (and its star) says what it is, never the colour alone. */
-export type InspectNoticeTone = "red" | "blue" | "caution" | "team" | "team-quiet";
+export type InspectNoticeTone = "red" | "blue" | "caution" | "team" | "team-quiet" | "yes" | "plain";
 
 export interface InspectNoticeInput {
   readonly tone: InspectNoticeTone;
@@ -21,6 +21,14 @@ export interface InspectNoticeInput {
 /** One chip: a keyword or trait, or a card that opens in place. */
 export interface InspectChipInput {
   readonly text: string;
+  /** The card's art before the words ("Cards that matter here"). */
+  readonly picture?: PictureSource | null;
+  /** A `card` chip (a card in play): the card its hover popover shows under a mouse. */
+  readonly hover?: {
+    readonly cardId: string;
+    readonly face?: "flipSide";
+    readonly stage?: { readonly sideIndex: number; readonly stageIndex: number };
+  };
   /** What a tap raises, or null for a plain trait. */
   readonly action: {
     readonly type: "keyword" | "card" | "cardId";
@@ -79,7 +87,18 @@ export interface InspectSectionsInput {
   readonly ground: "ink" | "paper";
   readonly notices: readonly InspectNoticeInput[];
   /** "Right now" (panels) or the sheet's callout: the engine's own sentence. */
-  readonly rightNow: { readonly heading: string; readonly text: string } | null;
+  readonly rightNow: {
+    readonly heading: string;
+    readonly text: string;
+    /** Whether it can be done: the box's colour, never the only sign (the words say it). Red when absent. */
+    readonly tone?: "yes" | "no" | "plain";
+  } | null;
+  /** "Can hit. Hydra Mercenary, Sandman": each line under "Right now", its first words standing out. */
+  readonly lines?: readonly { readonly lead: string; readonly text: string }[];
+  /** "Words to know": keywords and rules words that open their rules text. */
+  readonly words?: InspectChipRowInput | null;
+  /** "Cards that matter here": cards in play, with their art, that open in place. */
+  readonly cardsHere?: InspectChipRowInput | null;
   readonly perPlayer: {
     readonly heading: string;
     readonly badge: string;
@@ -153,8 +172,8 @@ export interface InspectCardInput {
     readonly types?: readonly ResourceIconType[];
     readonly label: string;
   } | null;
-  readonly footerLeft: string;
-  readonly footerRight: string;
+  /** "Core Set, Spider-Man, #5, 3 in the set": where the card comes from. */
+  readonly footer: string;
   /**
    * The scan, drawn in the picture box as an image (a leased URL, `dom/picture-leases.ts`); null when there is none to
    * show. It is in the page, not the canvas, so it shows over a routed page, whose canvas is hidden (#1148).
@@ -204,21 +223,21 @@ export interface InspectStepperInput {
 /** The phone's bottom sheet. */
 export interface InspectSheetInput {
   readonly card: InspectCardInput;
-  /** The portrait phone stacks a full-width scan over the text; a sideways phone keeps the thumbnail beside it. */
+  /** The scan spans the sheet over the text ("Large card", or the picture pressed); else it is a small card beside it. */
   readonly stacked: boolean;
+  /** The picture was pressed to show it larger. */
   readonly expanded: boolean;
   /** "Back to <card>" over the sheet, after a chip led here (#1679). Absent or null with no way back. */
   readonly back?: InspectGlyphedLabel | null;
-  /** Notes, chip rows and the rest of the header column, under the type line and above the card's words. */
-  readonly header: InspectSectionsInput;
-  /** Team-Up, campaign, Right now, keyword definitions, Your play and history, after the card's words. */
+  /** Everything after the card and its words, in one list. */
   readonly sections: InspectSectionsInput;
   readonly actions: InspectActionsInput;
   readonly side: InspectGlyphedLabel | null;
+  /** What the picture's button says to a screen reader. */
   readonly expandLabel: string;
   readonly closeLabel: string;
   readonly closeGlyph: ControlGlyph | null;
-  /** A facedown card has no text to expand: Close is the only quiet button. */
+  /** A facedown card has no picture to enlarge and nothing to act on. */
   readonly hidden: boolean;
   /** The previous / next stepper over the sheet, when it was opened on a list of more than one card (#1498). */
   readonly stepper: InspectStepperInput | null;
@@ -230,7 +249,7 @@ export interface InspectPageInput {
   readonly card: InspectCardInput;
   readonly rules: InspectRulesInput | null;
   readonly sheet: InspectSheetInput | null;
-  /** The hint row under the panels: the stepper and "click anywhere to dismiss", or the controller's close. */
+  /** Between Previous card and Next card under the panels: "Click outside the card to close", or the controller's close. */
   readonly hint: { readonly lead: string; readonly close: string; readonly glyph: ControlGlyph | null };
   /** Height reserved at the foot for the guide strip the canvas draws (0: none). */
   readonly stripHeight: number;
