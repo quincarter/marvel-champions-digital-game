@@ -6,13 +6,15 @@ import {
   environmentsInRow,
   fitsPlaceTile,
   followRow,
+  sideSchemeLie,
+  sideSchemesLeast,
+  tileSchemeRows,
   WIDE_TILE,
   type BesideItem,
   type BesideSchemesInput,
 } from "./beside-schemes.js";
 import type { EnvironmentPanel } from "./board-model.js";
 import { formFactorFor, rectsOverlap, type Rect } from "./layout.js";
-import { schemeTiles } from "./tile-rows.js";
 
 const env = (over: Partial<EnvironmentPanel> = {}): EnvironmentPanel =>
   ({ place: "place", counters: [], attachments: [], tuckedCount: 0, ...over }) as unknown as EnvironmentPanel;
@@ -79,7 +81,7 @@ describe("wide tiles beside the schemes", () => {
     expect(zones.length).toBeGreaterThan(40);
     const mixes = [places(1), places(2), places(3), [goal, place]];
     for (const { name, rect, across, shares } of zones)
-      for (const sides of [0, 1, 3])
+      for (const sides of [0, 1, 2, 3, 4])
         for (const chips of [0, 1])
           for (const items of mixes) {
             const at = `${name}, ${sides} sides, ${chips} chips, ${items.length} items`;
@@ -101,10 +103,25 @@ describe("wide tiles beside the schemes", () => {
               expect(slot.height, at).toBeGreaterThanOrEqual(hasGoal ? WIDE_TILE.goalLowest : WIDE_TILE.lowest);
             }
             // The main scheme's own height, after the side schemes have taken theirs.
-            const main = !shares
-              ? room.rest.height
-              : schemeTiles(room.rest, 1, room.sideRow ? 0 : sides, across).mains.slots[0]!.height;
+            const squeezed = across && room.rest.width < rect.width;
+            const rows = shares ? tileSchemeRows(room.rest, 1, room.sideRow ? 0 : sides, across, squeezed) : null;
+            const main = rows ? rows.mains.slots[0]!.height : room.rest.height;
             expect(main, at).toBeGreaterThanOrEqual(across ? WIDE_TILE.lowest : 64);
+            if (!rows || sides === 0) continue;
+            // Every side scheme is read: a tile of its own, or a numbered strip of the stack.
+            const area = room.sideRow ?? rows.sideArea;
+            expect(area.width, at).toBeGreaterThanOrEqual(sideSchemesLeast(sides));
+            const lie = sideSchemeLie(area, {
+              count: sides,
+              front: 0,
+              aspect: 1,
+              numbered: true,
+              readable: 120,
+              opened: false,
+            });
+            expect(lie.mode, at).not.toBe("small");
+            for (const card of lie.cards) expect(card.shown.width, at).toBeGreaterThanOrEqual(24);
+            expect(lie.cards.find((card) => card.front)!.shown.width, at).toBeGreaterThanOrEqual(62);
           }
   });
 
@@ -129,6 +146,9 @@ describe("wide tiles beside the schemes", () => {
         const lone = slot(0);
         for (const sides of [1, 3]) {
           const at = `${name}, ${sides} sides, ${chips} chips`;
+          // Too narrow for a tile, the side schemes' stack and the chips: the place goes back among the cards.
+          const taken = WIDE_TILE.least + 2 * 6 + sideSchemesLeast(sides) + chips * (54 + 6);
+          if (!across && rect.width < taken) continue;
           expect(slot(sides), at).not.toBeNull();
           if (across) expect(slot(sides)!.height, at).toBe(lone!.height);
           else expect(slot(sides)!.y + slot(sides)!.height, at).toBe(lone!.y + lone!.height);

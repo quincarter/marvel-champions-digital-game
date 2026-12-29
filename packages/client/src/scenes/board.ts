@@ -327,6 +327,7 @@ import { openGroupOf } from "../view/open-group.js";
 import { guideHintText } from "../view/guide-hint.js";
 import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
 import { looseExtras, villainSideSplit, withCampaignCards } from "./board/table-extras.js";
+import { looseMarks } from "../view/loose-marks.js";
 import { emptyFrame, pileKey, type BoardDrawContext, type BoardFrame } from "./board/context.js";
 import { BoardController, type SourceChoiceView } from "./board/controller.js";
 import type { GuideGate } from "./board/guide-gate.js";
@@ -3317,13 +3318,21 @@ export class BoardScene extends Phaser.Scene {
     const podStrip = this.#podStrip() ?? this.#competitiveStrip(model);
     // A table of loose cards tells the room on the bar itself; Competitive's long line keeps the panel table's rows.
     const online = inRoomGame(this.#room) || watchBadgeOf(liveStatus()) !== null;
+    // Which places have a tile by the schemes, and the chips beside them, are part of the layout.
+    const marks = this.#drawnGame ? looseMarks(this.#drawnGame, gameDeps()) : null;
     const onBar =
       online &&
       !model.competitive &&
       barHoldsRoom(
         boardLayout(
           viewport,
-          restingLayoutOptions({ model, chromeExtra: 0, storyRow: this.#story?.rowFor(viewport) ?? 0, cardScale }),
+          restingLayoutOptions({
+            model,
+            chromeExtra: 0,
+            storyRow: this.#story?.rowFor(viewport) ?? 0,
+            cardScale,
+            marks,
+          }),
         ),
         online,
       );
@@ -3351,7 +3360,7 @@ export class BoardScene extends Phaser.Scene {
     this.#stacks.asks(this.#askedCards(), model.perspectiveId);
     const openGroup = openGroupOf(model, this.#stacks.opened);
     const layoutOptions: LayoutOptions = {
-      ...restingLayoutOptions({ model, chromeExtra, storyRow, guideRail, cardScale }),
+      ...restingLayoutOptions({ model, chromeExtra, storyRow, guideRail, cardScale, marks }),
       ...(openGroup ? { openGroup } : {}),
       minionLayout: appSession().settings.minionLayout,
       // The open log or mission card takes the tab area; the tab under it comes back when it shuts.

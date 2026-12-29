@@ -5,6 +5,7 @@
  */
 import { t } from "../i18n/translate.js";
 import { traitWord } from "./ability-refusal.js";
+import { mattersNow } from "./beside-schemes.js";
 import type { EnvironmentPanel } from "./board-model.js";
 import { goalOutcomeWords } from "./goal-words.js";
 import { shownCounterName } from "./grid-space-name.js";
@@ -20,16 +21,13 @@ export interface WideTileFacts {
   readonly width: number;
 }
 
-/** The one that matters now is framed: usable, you stand in it, it is in play, or it is the one Location out. */
+/** Framed in gold: one with an ability to use, and the one the table is about (`mattersNow`). */
 export const wideTileFramed = (
   environment: EnvironmentPanel,
   usable: boolean,
   marks: readonly CardMark[],
   locations: number,
-): boolean =>
-  usable ||
-  marks.some((mark) => mark.kind === "yourSpot" || mark.kind === "current") ||
-  (environment.place === "location" && locations === 1);
+): boolean => usable || mattersNow(environment, marks, locations);
 
 export function wideTilePlates(
   environment: EnvironmentPanel,

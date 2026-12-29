@@ -2,7 +2,7 @@
 
 import type { BoardModel, EnvironmentPanel } from "../../../view/board-model.js";
 import {
-  BESIDE_RANK,
+  besideItems,
   besideSchemesOf,
   besideSchemesRoom,
   followRow,
@@ -26,20 +26,12 @@ export function takeBesideSchemes(
   const environments = besideSchemesOf(model.environments);
   if (environments.length === 0) return { rest: rect, strip: null, sideRow: null };
   const locations = model.environments.filter((each) => each.place === "location").length;
-  const looks = environments.map((environment) => {
+  const framed = environments.map((environment) => {
     const marks = ctx.tableMarks?.byCard.get(environment.instanceId) ?? [];
     const usable = ctx.controller.abilityLine(environment.instanceId) !== null;
-    const framed = wideTileFramed(environment, usable && ctx.controller.selection.kind === "idle", marks, locations);
-    const rank = framed
-      ? BESIDE_RANK.now
-      : environment.goal
-        ? BESIDE_RANK.goal
-        : marks.some((mark) => mark.kind === "villainSpot")
-          ? BESIDE_RANK.villain
-          : BESIDE_RANK.other;
-    return { goal: environment.goal !== undefined, rank, framed };
+    return wideTileFramed(environment, usable && ctx.controller.selection.kind === "idle", marks, locations);
   });
-  const { slots, ...room } = besideSchemesRoom(rect, looks, {
+  const { slots, ...room } = besideSchemesRoom(rect, besideItems(model.environments, ctx.tableMarks?.byCard), {
     ...input,
     mains: 1 + model.extraMainSchemes.length,
     sides: model.sideSchemes.length,
@@ -47,7 +39,7 @@ export function takeBesideSchemes(
   const placed = input.rowRight ? followRow(slots, input.rowRight(room.rest)) : slots;
   placed.forEach((slot, index) => {
     if (!slot) return;
-    drawWideTile(ctx, slot, environments[index]!, looks[index]!.framed);
+    drawWideTile(ctx, slot, environments[index]!, framed[index]!);
     ctx.frame.drawnBySchemes.add(environments[index]!.instanceId);
   });
   return room;

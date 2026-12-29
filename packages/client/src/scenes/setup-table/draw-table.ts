@@ -19,6 +19,7 @@ import { unreadChatCount } from "../../view/room-chat-unread.js";
 import { tableViewOffered } from "../../view/table-view-model.js";
 import { t } from "../../i18n/translate.js";
 import { setupLayoutOptions } from "../../view/board-layout-options.js";
+import { looseMarks } from "../../view/loose-marks.js";
 import { barHoldsRoom, hasOneRowBar, shortTurnKey } from "../../view/loose-online.js";
 import { inRoomGame } from "../../view/whose-turn.js";
 import { hostPromptEntry } from "../../view/room-host-prompt.js";
@@ -132,6 +133,7 @@ function tableRows(model: BoardModel, viewport: Rect) {
     onBar: onBarAt(model),
     room: roomState(),
     game: game ?? null,
+    marks: game ? looseMarks(game, gameDeps()) : null,
     hostPrompt: hostPromptEntry(),
     campaign: config?.campaign,
     guidedRun: session.guidedRun,

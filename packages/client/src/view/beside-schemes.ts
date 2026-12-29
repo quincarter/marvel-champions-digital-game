@@ -6,9 +6,20 @@
  * it and the rest stay among the villain's other cards. Pure layout.
  */
 import type { EnvironmentPanel } from "./board-model.js";
+import {
+  broadStack,
+  GROUP_GAP,
+  layGroup,
+  lieOfRects,
+  type GroupCard,
+  type GroupLie,
+  type GroupShape,
+} from "./card-group.js";
 import { fitsGoalTile } from "./goal-tiles.js";
+import type { CardMark } from "./loose-marks.js";
 import type { Rect } from "./layout.js";
 import { foldRows, stripAtEnd } from "./scenario-strip.js";
+import { schemeTiles, type SchemeTiles } from "./tile-rows.js";
 
 const GAP = 6;
 
@@ -20,10 +31,97 @@ const ROW_KEEPS = { main: 130, side: 96, under: 420, smallMain: 96, smallSide: 7
 const UNDER = { share: 0.27, least: 46, most: 84, card: 260, narrow: 150, twoRows: 58, sharedPart: 0.6 } as const;
 /** In a column: the height each scheme keeps over the tiles. */
 const COLUMN_KEEPS = { main: 64, side: 44, sides: 3 } as const;
-/** The least width of a side scheme's stack beside the tiles. */
-const SIDE_LEAST = 56;
+/**
+ * A side scheme on a table of tiles: its tile side by side from `tile`, and in a numbered stack (`broadStack`) a front
+ * card from `front` with each other one showing at least `strip`, its number on it. Narrower, nothing is read.
+ */
+const SIDE_TILE = { tile: 72, front: 62, strip: 24 } as const;
+/** Beside a row of schemes, the main one keeps its name and threat from this width. */
+const MAIN_LEAST = 96;
+
+/** The least width that reads for `count` side schemes: a lone one's tile, else the numbered stack's. */
+export const sideSchemesLeast = (count: number): number =>
+  count === 0 ? 0 : count === 1 ? SIDE_TILE.tile : SIDE_TILE.front + SIDE_TILE.strip * (count - 1);
+/** The width at which they all stand side by side. */
+const sideSchemesWide = (count: number): number => count * SIDE_TILE.tile + Math.max(0, count - 1) * GAP;
+
+/** How far a strip of the stack runs under its neighbor, and steps in from the front card (`broadStack`'s own). */
+const STRIP_LAP = 12;
+const STRIP_STEP = 3;
+/** A lone row of side schemes grows no wider than this for its height. */
+const SIDE_WIDEST = 2.6;
+
+/** The numbered stack at its closest: a strip of `SIDE_TILE.strip` for each scheme but the front one. */
+function closeStack(area: Rect, count: number, front: number): GroupLie {
+  const each = SIDE_TILE.strip;
+  const wide = area.width - each * (count - 1);
+  const at = Math.max(0, Math.min(count - 1, front));
+  const cards = Array.from({ length: count }, (_unused, index): GroupCard => {
+    const x = area.x + index * each + (index > at ? wide - each : 0);
+    if (index === at) {
+      const rect = { ...area, x, width: wide };
+      return { index, rect, shown: rect, look: "tile", front: true, angle: 0, card: rect };
+    }
+    const before = index < at;
+    const shown = { x, y: area.y + STRIP_STEP, width: each, height: area.height - STRIP_STEP * 2 };
+    return {
+      index,
+      rect: { ...shown, x: before ? x : x - STRIP_LAP, width: each + STRIP_LAP },
+      shown,
+      look: "strip",
+      front: false,
+      angle: 0,
+      card: { ...area, x: before ? x : x + each - wide, width: wide },
+    };
+  });
+  return { mode: "stack", cards };
+}
+
+/**
+ * The side schemes closed in `area`: side by side while each tile reads, else a numbered stack, its strips drawn closer
+ * where the usual stack has no room. Under `sideSchemesLeast` they are small tiles, and no tile takes room beside them
+ * there.
+ */
+export function sideSchemeLie(area: Rect, shape: GroupShape): GroupLie {
+  const { count, front } = shape;
+  const width = Math.floor((area.width - GROUP_GAP * (count - 1)) / count);
+  if (width >= SIDE_TILE.tile || count === 1) {
+    const each = Math.floor(Math.min(width, area.height * SIDE_WIDEST));
+    const slots = Array.from({ length: count }, (_unused, at) => ({
+      ...area,
+      x: area.x + at * (each + GROUP_GAP),
+      width: each,
+    }));
+    return lieOfRects({ whole: false, slots });
+  }
+  return (
+    broadStack(area, shape) ??
+    (area.width >= sideSchemesLeast(count) ? closeStack(area, count, front) : layGroup(area, shape))
+  );
+}
+
+/**
+ * The main schemes and the side schemes of a table of tiles. `squeezed` is a row that tiles beside it have narrowed:
+ * where that leaves the main scheme too little, the side schemes stack, and still keep the width their stack reads at.
+ */
+export function tileSchemeRows(
+  rect: Rect,
+  mains: number,
+  sides: number,
+  across: boolean,
+  squeezed = false,
+): SchemeTiles {
+  const wide = schemeTiles(rect, mains, sides, across);
+  if (!squeezed || sides === 0) return wide;
+  const least = sideSchemesLeast(sides);
+  if (wide.mains.slots[0]!.width >= MAIN_LEAST && wide.sideArea.width >= least) return wide;
+  const stacked = schemeTiles(rect, mains, 1, across);
+  if (stacked.sideArea.width >= least && stacked.mains.slots[0]!.width >= MAIN_LEAST) return stacked;
+  const main = schemeTiles({ ...rect, width: rect.width - least - GAP }, mains, 0, across);
+  return { ...main, sideArea: { ...rect, x: rect.x + rect.width - least, width: least } };
+}
 /** The chips at the end of the tiles' row under a narrow column: a chip's width, or less on a narrow zone. */
-const CHIPS = { least: 56, share: 0.28 } as const;
+const CHIPS = { least: 54, share: 0.28 } as const;
 /** A column too low for a tile under it may still be wide enough for one at its side. */
 const AT_SIDE = { share: 0.24, least: 96, most: 230, scheme: 260 } as const;
 
@@ -45,7 +143,7 @@ export interface BesideItem {
   readonly rank: number;
 }
 
-/** What matters now (it can be used, you stand in it, it is in play), then a goal, then where the villain is. */
+/** Where you stand, what is in play and the one Location out, then a goal, then where the villain is. */
 export const BESIDE_RANK = { now: 0, goal: 1, villain: 2, other: 3 } as const;
 
 export interface BesideSchemesInput {
@@ -82,20 +180,38 @@ interface Fit {
 const run = (from: Rect, count: number, width: number): Rect[] =>
   Array.from({ length: count }, (_unused, index) => ({ ...from, x: from.x + index * (width + GAP), width }));
 
+/** The chips at the end of a row of schemes, narrowed towards their least where the row has only `spare` for them. */
+function chipsAtRowEnd(row: Rect, chips: number, spare: number): { readonly schemes: Rect; readonly strip: Rect } {
+  const { schemes, strip } = stripAtEnd(row, chips);
+  const between = strip.x - (schemes.x + schemes.width);
+  const width = Math.min(strip.width, Math.max(CHIPS.least, Math.floor(spare - between)));
+  const gained = strip.width - width;
+  return {
+    schemes: { ...schemes, width: schemes.width + gained },
+    strip: { ...strip, x: strip.x + gained, width },
+  };
+}
+
 /** `count` tiles at the end of a row of schemes. */
 function inRow(area: Rect, count: number, goal: boolean, input: BesideSchemesInput): Fit | null {
   const { mains, chips = 0 } = input;
   if (area.height < (goal ? WIDE_TILE.goalLowest : WIDE_TILE.lowest)) return null;
   const sides = input.shares ? Math.min(1, input.sides) : input.sides;
   const small = area.width < ROW_KEEPS.under;
+  const side = small ? ROW_KEEPS.smallSide : ROW_KEEPS.side;
+  // A table of tiles stacks its side schemes, so it keeps what the stack of them all reads at.
   const keeps =
     mains * (small ? ROW_KEEPS.smallMain : ROW_KEEPS.main) +
-    sides * ((small ? ROW_KEEPS.smallSide : ROW_KEEPS.side) + GAP);
-  const at = chips > 0 ? stripAtEnd(area, chips) : null;
+    sides * ((input.shares ? Math.max(side, sideSchemesLeast(input.sides)) : side) + GAP);
+  // On a table of tiles the chips give up width before a tile loses its place.
+  const spare = area.width - keeps - count * (WIDE_TILE.least + GAP);
+  const at = chips === 0 ? null : input.shares ? chipsAtRowEnd(area, chips, spare) : stripAtEnd(area, chips);
   const room = at?.schemes ?? area;
   const units = mains + sides + count * WIDE_TILE.share;
   const scheme = (room.width - GAP * (mains + sides + count - 1)) / units;
-  const width = Math.floor(Math.max(WIDE_TILE.least, Math.min(WIDE_TILE.widest, scheme * WIDE_TILE.share)));
+  // Never wider than leaves the schemes what they keep.
+  const open = (room.width - keeps) / count - GAP;
+  const width = Math.floor(Math.max(WIDE_TILE.least, Math.min(WIDE_TILE.widest, scheme * WIDE_TILE.share, open)));
   const left = room.width - count * (width + GAP);
   if (left < keeps) return null;
   const height = Math.min(area.height, WIDE_TILE.tallest);
@@ -108,10 +224,11 @@ function inRow(area: Rect, count: number, goal: boolean, input: BesideSchemesInp
   };
 }
 
-/** The chips at the end of a row under the main scheme, which give up width before a tile loses its place. */
-function chipsAtEnd(row: Rect, chips: number): { readonly schemes: Rect; readonly strip: Rect } {
+/** The chips at the end of a row under the main scheme, which give up width before the rest of it (`need`) does. */
+function chipsAtEnd(row: Rect, chips: number, need: number): { readonly schemes: Rect; readonly strip: Rect } {
   const { strip } = stripAtEnd(row, chips);
-  const width = Math.min(strip.width, Math.max(CHIPS.least, Math.floor(row.width * CHIPS.share)));
+  const usual = Math.floor(row.width * CHIPS.share);
+  const width = Math.min(strip.width, Math.max(CHIPS.least, Math.min(usual, row.width - GAP - need)));
   return {
     schemes: { ...row, width: row.width - width - GAP },
     strip: { ...strip, x: row.x + row.width - width, width },
@@ -134,7 +251,8 @@ function underColumn(area: Rect, count: number, goal: boolean, input: BesideSche
   const y = area.y + area.height - height;
   const rest = { ...area, height: area.height - height - GAP };
   const row = { ...area, y, height };
-  const at = chips > 0 && shares ? chipsAtEnd(row, chips) : null;
+  const need = count * (WIDE_TILE.least + GAP) + sideSchemesLeast(sides);
+  const at = chips > 0 && shares ? chipsAtEnd(row, chips, need) : null;
   const along = at?.schemes ?? row;
   const fitting = Math.floor(Math.min(widest, (along.width - GAP * (count - 1)) / count));
   // Tiles under the main scheme give a side scheme under it half their room, so the main one needs twice its height.
@@ -142,9 +260,11 @@ function underColumn(area: Rect, count: number, goal: boolean, input: BesideSche
     shares && sides > 0 ? mainsKeep - foot + GAP : Math.min(sides, COLUMN_KEEPS.sides) * COLUMN_KEEPS.side;
   const stacked = rest.height >= mainsKeep + sidesKeep;
   if (!stacked && !(shares && sides > 0 && rest.height >= mainsKeep)) return null;
-  const part = Math.floor(((along.width - GAP * count) * UNDER.sharedPart) / count);
+  // Sharing the row, the side schemes have what stands them side by side before a tile is wider than its least.
+  const open = along.width - GAP * count;
+  const part = Math.floor(Math.min(open * UNDER.sharedPart, open - sideSchemesWide(sides)) / count);
   const width = stacked ? fitting : Math.min(fitting, Math.max(WIDE_TILE.least, part));
-  if (width < WIDE_TILE.least || (!stacked && along.width - count * (width + GAP) < SIDE_LEAST)) return null;
+  if (width < WIDE_TILE.least || (!stacked && open - count * width < sideSchemesLeast(sides))) return null;
   const spare = along.width - count * width - GAP * (count - 1);
   const side = shares ? "start" : cardsAt;
   const x = along.x + (side === "start" ? 0 : side === "end" ? spare : Math.floor(spare / 2));
@@ -198,12 +318,32 @@ export function besideSchemesRoom(
 export const takenBySchemes = (area: Rect, items: readonly BesideItem[], input: BesideSchemesInput): number =>
   besideSchemesRoom(area, items, input).slots.filter((slot) => slot !== null).length;
 
-/** The items `environments` make before anything is known of the moment: enough to say how many find room. */
-export const restingItems = (environments: readonly EnvironmentPanel[]): readonly BesideItem[] =>
-  besideSchemesOf(environments).map((environment) => ({
-    goal: environment.goal !== undefined,
-    rank: environment.goal ? BESIDE_RANK.goal : BESIDE_RANK.other,
-  }));
+/** The one the table is about: you stand in it, it is in play, or it is the one Location out. */
+export const mattersNow = (environment: EnvironmentPanel, marks: readonly CardMark[], locations: number): boolean =>
+  marks.some((mark) => mark.kind === "yourSpot" || mark.kind === "current") ||
+  (environment.place === "location" && locations === 1);
+
+/**
+ * The items that `environments` make, for the layout and the drawer alike. The rank reads only what the board says of
+ * a card, never what can be used or what is selected, so no tile swaps with a card in the middle of a turn.
+ */
+export function besideItems(
+  environments: readonly EnvironmentPanel[],
+  marks?: ReadonlyMap<string, readonly CardMark[]>,
+): readonly BesideItem[] {
+  const locations = environments.filter((each) => each.place === "location").length;
+  return besideSchemesOf(environments).map((environment) => {
+    const own = marks?.get(environment.instanceId) ?? [];
+    const rank = mattersNow(environment, own, locations)
+      ? BESIDE_RANK.now
+      : environment.goal
+        ? BESIDE_RANK.goal
+        : own.some((mark) => mark.kind === "villainSpot")
+          ? BESIDE_RANK.villain
+          : BESIDE_RANK.other;
+    return { goal: environment.goal !== undefined, rank };
+  });
+}
 
 /** A row's tiles stand right after its schemes, where those end short of the room they were left. */
 export function followRow(slots: readonly (Rect | null)[], rowRight: number): readonly (Rect | null)[] {
@@ -217,7 +357,7 @@ export interface BesideContent {
   readonly environments: number;
   readonly mains: number;
   readonly sides: number;
-  /** The environments that may lie beside the schemes (`restingItems`). */
+  /** The environments that may lie beside the schemes (`besideItems`). */
   readonly beside?: readonly BesideItem[];
   /** The scenario strip's folded chips. */
   readonly chips?: number;
