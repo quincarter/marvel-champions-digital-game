@@ -18,6 +18,7 @@ Press controls take no keyboard focus: the screen's focus route presses them (`p
 | `selected`   | boolean            | Chosen.                        |
 | `link`       | boolean            | Words only, no box.            |
 | `disabled`   | boolean            | Dimmed; a press does nothing.  |
+| `picture`    | PictureSource      | A small picture before it.     |
 | `data-stop`  | string             | Its focus stop's key.          |
 | `action`     | unknown (property) | What a tap raises.             |
 | `holdAction` | unknown (property) | What a hold or Inspect raises. |
@@ -32,4 +33,4 @@ None.
 
 ## Custom properties
 
-`--chip-fill`, `--chip-color`, `--chip-line`, `--chip-border`, `--chip-pad`, `--chip-height`, `--chip-size`, the chosen state `--chip-on-fill` and `--chip-on-color`, and the lettering: `--chip-font` (Bangers by default), `--chip-weight` (400) and `--chip-tracking` (2px). Inspect sets the body font, bold and a tight tracking for its keyword and trait chips.
+`--chip-fill`, `--chip-color`, `--chip-line`, `--chip-border`, `--chip-pad`, `--chip-height`, `--chip-size`, `--chip-case` (uppercase), the chosen state `--chip-on-fill` and `--chip-on-color`, and the lettering: `--chip-font` (Bangers by default), `--chip-weight` (400) and `--chip-tracking` (2px). Inspect sets the body font, bold and a tight tracking for its keyword and trait chips.
