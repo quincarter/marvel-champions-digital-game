@@ -43,6 +43,7 @@ vi.mock("../../ui/story-bubble.js", () => ({
   drawStoryBubble: mocks.bubble,
   drawFaceBubble: mocks.face,
 }));
+vi.mock("../../ui/story-talk.js", () => ({ drawPhoneTalk: mocks.strip, TALK_HEIGHT: 48 }));
 vi.mock("../../view/battle-story-model.js", () => ({
   storyLogOf: () => ({}),
   storyUnread: () => true,
@@ -78,6 +79,7 @@ const table = (barWidth: number | null) => ({
   logRect: barWidth === null ? null : { x: 0, y: 40, width: barWidth, height: 24 },
   talk: null as Rect | null,
   barRect: null as Rect | null,
+  menuRect: null as Rect | null,
   keepClear: [],
   cards: () => [],
   covered: () => false,
@@ -149,6 +151,42 @@ describe("a remark over the faces opening", () => {
   });
 });
 
+describe("a story line on a phone's loose-card table", () => {
+  const faces = { x: 0, y: 40, width: 375, height: 80 };
+
+  test("is said over the faces where the table shows them, with a press that opens it", () => {
+    const { mount } = mounted();
+    mocks.side = "villain";
+    mount.observe(mocks.state as never, null);
+    mount.draw({ ...table(300), talk: faces });
+    expect(mocks.strip).not.toHaveBeenCalled();
+    expect(mocks.face).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ spot: faces, side: "villain", onOpen: expect.any(Function) }),
+    );
+  });
+
+  test("runs across the title bar, short of the menu button, where the table has no faces", () => {
+    const { mount } = mounted();
+    mocks.side = "villain";
+    mount.observe(mocks.state as never, null);
+    mount.draw({ ...table(300), menuRect: { x: 327, y: 5, width: 40, height: 44 } });
+    expect(mocks.face).not.toHaveBeenCalled();
+    expect(mocks.strip).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ rect: expect.objectContaining({ x: 6, width: 315 }) }),
+    );
+  });
+
+  test("takes the bar, never the table, with no log line to stand in", () => {
+    const { mount } = mounted();
+    mount.observe(mocks.state as never, null);
+    mount.draw({ ...table(null), barRect: { x: 0, y: 0, width: 300, height: 44 } });
+    expect(mocks.bubble).not.toHaveBeenCalled();
+    expect(mocks.strip).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the board's story mount", () => {
   test("a strip whose bar is gone waits without asking for a redraw, and holds no tip back", () => {
     const { mount, redraw } = mounted();
@@ -192,6 +230,7 @@ describe("the board's story mount", () => {
     const narrow = { ...table(90), talk: spot, barRect: bar };
 
     mocks.side = "villain";
+    mount.observe(mocks.state as never, null);
     mount.draw(narrow);
     expect(mount.remarkOnBar(spot), "over the face the bar stays free").toBe(false);
     expect(mount.remarkOnBar(null)).toBe(true);

@@ -227,6 +227,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
   const ctx: BoardDrawContext = {
     scene,
     zones: layout.zones,
+    handAside: null,
     game,
     art,
     marks: null,

@@ -1,5 +1,6 @@
 /**
- * The one place a preview is worked out for the table (`view/previews.ts` is how view models ask).
+ * The one place a preview, or what a play may be paid with, is worked out for the table (`view/previews.ts` is how view
+ * models ask).
  *
  * Answers are kept by game state and command until the state on the table changes. Questions go to the host one at a
  * time, so a command dispatched meanwhile waits behind at most one of them, never behind a queue. Listeners are told
@@ -10,8 +11,8 @@
  * The host previews on the same sealed state this thread holds (`sealForTable`), with the engine's own truncation rule,
  * so nothing hidden from the table today is shown by asking off the main thread.
  */
-import { preview, type Command, type EngineDeps, type GameState, type OutcomePreview } from "@mc/engine";
-import { PREVIEW_UNAVAILABLE, setPreviewSource, type PreviewAnswer, type PreviewAsk } from "../view/previews.js";
+import { playPayment, preview, type GameState, type OutcomePreview, type PlayPayment } from "@mc/engine";
+import { PREVIEW_UNAVAILABLE, setPreviewSource, type PaymentReadAsk, type PreviewAsk } from "../view/previews.js";
 import type { EngineHost } from "./host.js";
 
 /** The game on the table: the host that holds it, the state shown, and the host's command count for that state. */
@@ -21,10 +22,14 @@ export interface PreviewTable {
   readonly version: number;
 }
 
+type Answer = OutcomePreview | PlayPayment;
+
 interface Question {
   readonly key: string;
-  readonly command: Command;
-  readonly deps: EngineDeps;
+  /** The host's own answer at `version`, or undefined for a host that cannot be asked. */
+  readonly ofHost: (host: EngineHost, version: number) => Promise<Answer | null> | undefined;
+  /** The same worked out on this thread. */
+  readonly here: (state: GameState) => Answer;
 }
 
 export class PreviewService {
@@ -32,8 +37,8 @@ export class PreviewService {
   readonly #listeners = new Set<() => void>();
   /** The state the answers and the queue belong to. */
   #state: GameState | null = null;
-  /** By command: the outcome, null while asked, or unavailable when the host could not say. */
-  readonly #answers = new Map<string, PreviewAnswer>();
+  /** By question: the answer, null while asked, or unavailable when the host could not say. */
+  readonly #answers = new Map<string, Answer | null | typeof PREVIEW_UNAVAILABLE>();
   #queue: Question[] = [];
   #asking = false;
   /** An answer has arrived that no listener has heard of. */
@@ -43,18 +48,31 @@ export class PreviewService {
     this.#table = table;
   }
 
-  readonly ask: PreviewAsk = (state, command, deps) => {
-    // Only the state on the table is previewed: the host holds no other.
+  readonly ask: PreviewAsk = (state, command, deps, targets) =>
+    this.#ask(state, {
+      key: JSON.stringify(targets ? [command, targets] : command),
+      ofHost: (host, version) => host.preview?.(command, version, targets),
+      here: (table) => preview(table, command, deps, targets),
+    }) as ReturnType<PreviewAsk>;
+
+  readonly askPayment: PaymentReadAsk = (state, question, deps) =>
+    this.#ask(state, {
+      key: JSON.stringify(["payment", question]),
+      ofHost: (host, version) => host.playPayment?.(question, version),
+      here: (table) => playPayment(table, deps, question),
+    }) as ReturnType<PaymentReadAsk>;
+
+  #ask(state: GameState, question: Question): Answer | null | typeof PREVIEW_UNAVAILABLE {
+    // Only the state on the table is asked about: the host holds no other.
     if (state !== this.#table().state) return null;
     this.#follow(state);
-    const key = JSON.stringify(command);
-    const known = this.#answers.get(key);
+    const known = this.#answers.get(question.key);
     if (known !== undefined) return known;
-    this.#answers.set(key, null);
-    this.#queue.push({ key, command, deps });
+    this.#answers.set(question.key, null);
+    this.#queue.push(question);
     if (!this.#asking) void this.#pump();
     return null;
-  };
+  }
 
   /** The game on the table ended: nothing of its last state is kept. */
   release(): void {
@@ -84,7 +102,7 @@ export class PreviewService {
       const next = this.#queue.shift();
       if (!next) break;
       const asked = this.#state!;
-      let answer: PreviewAnswer = PREVIEW_UNAVAILABLE;
+      let answer: Answer | typeof PREVIEW_UNAVAILABLE = PREVIEW_UNAVAILABLE;
       try {
         answer = (await this.#answer(asked, next)) ?? PREVIEW_UNAVAILABLE;
       } catch {
@@ -106,11 +124,12 @@ export class PreviewService {
     for (const listener of [...this.#listeners]) listener();
   }
 
-  async #answer(state: GameState, { command, deps }: Question): Promise<OutcomePreview | null> {
+  async #answer(state: GameState, { ofHost, here }: Question): Promise<Answer | null> {
     const { host, version } = this.#table();
-    if (host.preview) return host.preview(command, version);
+    const asked = ofHost(host, version);
+    if (asked) return asked;
     await nextTask();
-    return state === this.#table().state ? preview(state, command, deps) : null;
+    return state === this.#table().state ? here(state) : null;
   }
 }
 
@@ -136,7 +155,7 @@ export function installPreviewService(table: () => PreviewTable): PreviewService
   service.subscribe(() => {
     for (const listener of [...listeners]) listener();
   });
-  setPreviewSource(service.ask);
+  setPreviewSource(service.ask, service.askPayment);
   installed = service;
   return service;
 }

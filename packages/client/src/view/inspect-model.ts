@@ -73,7 +73,7 @@ import { howThisWorksFor } from "./how-this-works.js";
 import { resourceLimitOf } from "./resource-limit.js";
 import { citeLabelOf, everyGlossaryEntry, glossaryWordsOf } from "./rules-reference.js";
 import { faceVisible } from "./visibility.js";
-import { t } from "../i18n/translate.js";
+import { t, type MessageKey } from "../i18n/translate.js";
 import { attackBarTagOf } from "./attack-bar-tag.js";
 import { basicRefusalWords } from "./basic-refusal-words.js";
 import {
@@ -137,6 +137,8 @@ export interface InspectStatus {
   readonly message: string;
   /** Names of the things this card could legally be aimed at. */
   readonly targets: readonly string[];
+  /** The message counts what an open payment for this card has committed. */
+  readonly paying?: boolean;
 }
 
 /**
@@ -222,6 +224,18 @@ export interface InspectModel {
   readonly name: string;
   /** "Event · Attack · Justice" — type, first traits, aspect. */
   readonly typeLine: string;
+  /** `typeLine` without the traits ("Event · Justice"), for a sheet that lists them on a line of their own. */
+  readonly typeWord?: string;
+  /** Where the card comes from: absent on a facedown card and a rules card. */
+  readonly set?: {
+    readonly packCode: string;
+    /** The collector number as `footerLeft` prints it. */
+    readonly number: string;
+    readonly copies: number;
+    readonly unique: boolean;
+    /** The identity card whose own card this is (aspect "hero:…"). */
+    readonly heroCardId?: string;
+  };
   /**
    * The printed cost in this game, or null for a card that has none. A per player cost is already scaled (2 per
    * player in a 2-player game is 4): the badge prints this, and `perPlayerCost` says where it came from.
@@ -460,6 +474,8 @@ export function inspectModel(
         ? faceNameOf(card, face)
         : cardName(state, instanceId, view),
     typeLine: typeLineOf(card, face),
+    typeWord: typeLineOf(card, face, false),
+    set: setOf(card, face),
     cost: "cost" in card && typeof card.cost === "number" ? printedCostOf(state, card) : null,
     perPlayerCost: perPlayerCostOf(state, card),
     currentCost: currentCostFor(state, perspectiveId, instanceId, card, deps),
@@ -939,6 +955,7 @@ export function referenceInspectModel(reference: {
     ...cardInspectModel(undefined, { kind: "front" }),
     name: reference.title,
     typeLine: "Rules card",
+    typeWord: "Rules card",
     rulesText: reference.text,
     art: reference.art,
     footerLeft: "Trickster Takeover",
@@ -1015,6 +1032,8 @@ function printedInspectModel(card: AnyCard | undefined, face: CardFace): Inspect
     instanceId: "" as InstanceId,
     name: faceNameOf(card, face),
     typeLine: typeLineOf(card, face),
+    typeWord: typeLineOf(card, face, false),
+    set: setOf(card, face),
     cost: "cost" in card && typeof card.cost === "number" ? card.cost : null,
     perPlayerCost: perPlayerCostOf(null, card),
     currentCost: "cost" in card && typeof card.cost === "number" ? card.cost : null,
@@ -1132,15 +1151,19 @@ export function statLineOf(stats: readonly StatTile[]): string {
 }
 
 export function footerLeftOf(card: AnyCard, face: CardFace): string {
-  const set = card.setCode as string;
+  return `${card.setCode as string} · ${collectorNumberOf(card, face)}`;
+}
+
+/** The card's number in its set, as printed: a main scheme stage's own pair of them. */
+export function collectorNumberOf(card: AnyCard, face: CardFace): string {
   if (card.type === "main_scheme" && face.kind === "mainSchemeStage") {
     const numbers = card.collectorNumber.split("/");
     if (card.stages.length > 1 && numbers.length === card.stages.length * 2) {
       const at = face.stageIndex * 2;
-      return `${set} · ${numbers[at]}/${numbers[at + 1]}`;
+      return `${numbers[at]}/${numbers[at + 1]}`;
     }
   }
-  return `${set} · ${card.collectorNumber}`;
+  return card.collectorNumber;
 }
 
 function faceNameOf(card: AnyCard, face: CardFace): string {
@@ -1184,7 +1207,19 @@ export function facedownPileOf(
   }
 }
 
-function typeLineOf(card: AnyCard, face: CardFace = { kind: "front" }): string {
+/** `InspectModel.set`. */
+function setOf(card: AnyCard, face: CardFace): NonNullable<InspectModel["set"]> {
+  const aspect = "aspect" in card && typeof card.aspect === "string" ? card.aspect : "";
+  return {
+    packCode: card.setCode as string,
+    number: collectorNumberOf(card, face),
+    copies: card.quantityInSet,
+    unique: card.unique === true,
+    ...(aspect.startsWith("hero:") ? { heroCardId: aspect.slice("hero:".length) } : {}),
+  };
+}
+
+function typeLineOf(card: AnyCard, face: CardFace = { kind: "front" }, traits = true): string {
   // An identity's type line is its form's: "ALTER-EGO · MYSTIC", not "HERO IDENTITY" for both sides, and Ant-Man's
   // Giant form reads GIANT, not his Tiny face's TINY (#244).
   if (card.type === "hero_identity") {
@@ -1194,13 +1229,14 @@ function typeLineOf(card: AnyCard, face: CardFace = { kind: "front" }): string {
         : face.kind === "heroForm"
           ? (card.additionalHeroForms?.[face.index - 1] ?? card.hero)
           : card.hero;
-    return [face.kind === "alterEgo" ? "alter-ego" : "hero", ...(side.traits as readonly string[]).slice(0, 2)]
-      .join(" · ")
-      .toUpperCase();
+    const of = traits ? (side.traits as readonly string[]).slice(0, 2) : [];
+    return [face.kind === "alterEgo" ? "alter-ego" : "hero", ...of].join(" · ").toUpperCase();
   }
   const parts: string[] = [card.type === "villain" ? foeWord(card, { lower: true }) : card.type.replace(/_/g, " ")];
   // The face showing, not the front: Phoenix Force flipped to Unleashed reads UNLEASHED, never RESTRAINED.
-  if (face.kind === "flipSide" && "flipSide" in card && card.flipSide) {
+  if (!traits) {
+    // Named on the sheet's own Traits line.
+  } else if (face.kind === "flipSide" && "flipSide" in card && card.flipSide) {
     parts.push(...(card.flipSide.traits as readonly string[]).slice(0, 2));
   } else if ("traits" in card) parts.push(...(card.traits as readonly string[]).slice(0, 2));
   if ("aspect" in card && typeof card.aspect === "string" && !card.aspect.startsWith("hero:")) {
@@ -1231,7 +1267,7 @@ function statusOf(
     }
     return {
       playable: null,
-      message: legal?.kind === "choice" ? "A decision is open — answer it first." : "",
+      message: legal?.kind === "choice" ? t("inspect.status.decisionOpen") : "",
       targets: [],
     };
   }
@@ -1243,15 +1279,16 @@ function statusOf(
       entry.action.instanceId === instanceId,
   );
   if (playable) {
+    const paying = paymentMessage(payment, instanceId);
     return {
       playable: true,
+      ...(paying ? { paying: true } : {}),
       // The design's own sentence ("Playable. Cost 3 — you have 2 resources committed, 1 short.") only exists
       // while a payment for *this exact card* is actually open — the Board opens payment mode the moment a hand
       // card with a cost is tapped, and a right-click/hold on it while that's happening is exactly the mid-payment
       // scenario the mock draws. Outside that, "2 resources committed" isn't a number the engine has an answer
       // for yet (nothing has been picked), so the plainer sentence stands rather than inventing one.
-      message:
-        paymentMessage(payment, instanceId) ?? (playable.needsPayment ? "Playable — you can afford it." : "Playable."),
+      message: paying ?? t(playable.needsPayment ? "inspect.status.affordable" : "inspect.status.playable"),
       targets: playable.targets.map((target) => cardName(state, target)),
     };
   }
@@ -1292,7 +1329,9 @@ function statusOf(
   if (aimedAt.length > 0) {
     return {
       playable: null,
-      message: `A legal target for: ${[...new Set(aimedAt.map((entry) => TARGET_FOR_WORD[entry.action.kind] ?? entry.action.kind))].join(", ")}.`,
+      message: t("inspect.status.targetFor", {
+        actions: [...new Set(aimedAt.map((entry) => targetForWord(entry.action.kind)))].join(", "),
+      }),
       targets: [],
     };
   }
@@ -1319,19 +1358,24 @@ function statusOf(
 }
 
 /** The engine's action kinds that take a target, as the table says them. */
-const TARGET_FOR_WORD: Readonly<Record<string, string>> = {
-  basicAttack: "an attack",
-  basicThwart: "a thwart",
-  playCard: "a card you can play",
-  useAbility: "an ability",
+const TARGET_FOR_WORD: Readonly<Record<string, MessageKey>> = {
+  basicAttack: "inspect.status.for.basicAttack",
+  basicThwart: "inspect.status.for.basicThwart",
+  playCard: "inspect.status.for.playCard",
+  useAbility: "inspect.status.for.useAbility",
+};
+
+const targetForWord = (kind: string): string => {
+  const key = TARGET_FOR_WORD[kind];
+  return key ? t(key) : kind;
 };
 
 /** "Cost 3 — you have 2 resources committed, 1 short." — null unless `payment` is open for this exact instance. */
 function paymentMessage(payment: InspectPayment | null, instanceId: InstanceId): string | null {
   if (!payment || payment.subjectInstanceId !== instanceId) return null;
   const short = payment.required - payment.paid;
-  const committed = `${payment.paid} resource${payment.paid === 1 ? "" : "s"} committed`;
-  return `Playable. Cost ${payment.required} — you have ${committed}${short > 0 ? `, ${short} short` : ", enough"}.`;
+  const values = { cost: payment.required, paid: payment.paid, short };
+  return t(short > 0 ? "inspect.status.paying.short" : "inspect.status.paying.enough", values);
 }
 
 /**

@@ -33,6 +33,8 @@ import {
   typeRole,
   type TypeSpec,
 } from "../tokens.js";
+import { STACKED_ICON_GAP, stackedIconSize } from "../view/stacked-icon.js";
+import type { ButtonIcon } from "./action-icons.js";
 import { addStatIcon, burstIcon, numberIcon, setStatIcon } from "../art/stat-icons/stat-icons.js";
 import type { StatIconFrame } from "../art/stat-icons/frames.js";
 import { fieldClipPath } from "../view/card-hover.js";
@@ -350,6 +352,8 @@ export interface McButtonOptions {
   readonly wrap?: boolean;
   /** With `wrap`: a label still taller than the button once wrapped steps its size down until it fits (a half-width button). */
   readonly wrapFit?: boolean;
+  /** A mark over the label (a phone's Flip and Undo), left out where the button has no room for both. Not with a `note`. */
+  readonly icon?: ButtonIcon | undefined;
 }
 
 /** `McButtonOptions.note`. */
@@ -548,11 +552,15 @@ export class McButton {
     readonly cx: number;
     readonly width: number;
     readonly top: number;
+    /** The center of the line a glyph stands on. */
+    readonly cy: number;
     readonly minX: number;
     readonly maxX: number;
   } {
     const { rect } = this.#options;
     return {
+      // Over a note of its own the label is raised, and a glyph at the button's middle would lie on the note.
+      cy: this.#options.icon || (this.#note && !this.#joinedNote) ? this.#label.y : rect.y + rect.height / 2,
       top: this.#label.y - this.#label.displayHeight * this.#label.originY,
       cx: this.#label.x - this.#labelShift,
       width: Math.max(this.#label.displayWidth, this.#joinedNote?.displayWidth ?? 0),
@@ -640,7 +648,19 @@ export class McButton {
     // "REMOVE THIS SEA" is worse than one that says it a point smaller.
     const room = rect.width - inset - insetRight - (hasValue ? 40 : rect.width <= 44 ? 4 : rect.width < 90 ? 8 : 16);
     this.#fitWithNote(room, cssOf(s.text, s.textAlpha));
+    this.#stackIcon(s.text, s.textAlpha);
     this.#value?.setColor(cssOf(s.text, s.textAlpha)).setPosition(rect.x + rect.width - 12, rect.y + rect.height / 2);
+  }
+
+  /** The `icon` over the label, the two centred in the button together. */
+  #stackIcon(color: number, alpha: number): void {
+    const { rect, icon } = this.#options;
+    if (!icon) return;
+    const size = stackedIconSize(rect.height, this.#label.height);
+    if (size === null) return;
+    this.#label.y += (size + STACKED_ICON_GAP) / 2;
+    const top = this.#label.y - this.#label.height / 2 - STACKED_ICON_GAP - size;
+    icon(this.#graphics, this.#label.x - this.#labelShift, top + size / 2, size, color, alpha);
   }
 
   /** The label, over the first of its notes that fits. */

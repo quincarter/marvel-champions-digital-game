@@ -19,16 +19,19 @@ test("a touch that lifts on the Briefing watch toggle leaves it alone; a tap fli
   const toggle = stops.find((stop) => stop.key === "watch");
   expect(toggle, "the watch toggle").toBeTruthy();
   const target = { x: toggle!.rect.x + toggle!.rect.width / 2, y: toggle!.rect.y + toggle!.rect.height / 2 };
-  // No other stop (a deck row, a card) lies over the toggle's strip.
-  const overlapping = stops.filter(
-    (stop) =>
-      !["watch", "open", "edit-decks"].includes(stop.key) &&
-      stop.rect.y < toggle!.rect.y + toggle!.rect.height &&
-      stop.rect.y + stop.rect.height > toggle!.rect.y &&
-      stop.rect.x < toggle!.rect.x + toggle!.rect.width &&
-      stop.rect.x + stop.rect.width > toggle!.rect.x,
-  );
-  expect(overlapping.map((stop) => stop.key)).toEqual([]);
+  // Nothing lies over the toggle: a row scrolled under the strip is clipped away, so ask what is painted on top.
+  const onTop = await page.evaluate(({ x, y }) => {
+    let found = document.elementFromPoint(x, y);
+    while (found?.shadowRoot) {
+      const deeper = found.shadowRoot.elementFromPoint(x, y);
+      if (!deeper || deeper === found) break;
+      found = deeper;
+    }
+    for (let node: Node | null = found; node; node = node.parentNode ?? (node as ShadowRoot).host ?? null)
+      if ((node as Element).localName === "mc-briefing-watch-toggle") return true;
+    return false;
+  }, target);
+  expect(onTop, "the toggle is the top thing under the finger").toBe(true);
 
   const box = { x: toggle!.rect.x, y: toggle!.rect.y, width: 44, height: toggle!.rect.height };
   const look = () => page.screenshot({ clip: box });

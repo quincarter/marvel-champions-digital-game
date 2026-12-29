@@ -80,12 +80,13 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     : { myPiles: null, villain: null, ...placed.zones, log: null };
   const { hand, actionBar } = zones;
   // A tablet's tiles leave its prompts and buttons where a tablet has them.
-  const targetFoot =
+  const foots =
     (formFactor === "phone" || formFactor === "phoneLandscape" || isShortTable(viewport)) &&
     placed.pictureTiles &&
     !placed.prompt &&
-    !panelOpen &&
     hand;
+  const footBox: Rect = { ...area, y: actionBar.y, height: actionBar.height };
+  const corner = placed.prompt ?? (foots ? footBox : null);
   const contentHeight = panelOpen ? tableWindow.height : placed.contentHeight;
   return {
     formFactor,
@@ -109,17 +110,12 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     ...(placed.sides && !panelOpen ? { sides: placed.sides } : {}),
     ...(placed.talk && !panelOpen ? { talk: placed.talk } : {}),
     ...(placed.warnings && !panelOpen ? { warnings: placed.warnings } : {}),
+    ...(placed.questionKeepClear ? { questionKeepClear: placed.questionKeepClear } : {}),
     // On a phone they stand beside the bar, clear of the log.
     ...(placed.basics && !(panelOpen && rectsOverlap(placed.basics, tableWindow)) ? { basics: placed.basics } : {}),
     ...(placed.prompt && !panelOpen ? { prompt: placed.prompt } : {}),
-    ...(targetFoot
-      ? {
-          targetFoot: {
-            box: { ...area, y: actionBar.y, height: actionBar.height },
-            cap: actionBar.y + actionBar.height - hand.y,
-          },
-        }
-      : {}),
+    ...(foots && !panelOpen ? { targetFoot: { box: footBox, cap: actionBar.y + actionBar.height - hand.y } } : {}),
+    ...(placed.looseCards && corner ? { askedCorner: { corner, foot: !placed.prompt } } : {}),
     ...(placed.playSheet && !panelOpen ? { playSheet: placed.playSheet } : {}),
     ...(placed.cardGroups && !panelOpen ? { cardGroups: placed.cardGroups } : {}),
     ...(placed.opened && !panelOpen ? { opened: placed.opened } : {}),

@@ -2,6 +2,8 @@ import type { HintGlyph, PictureSource } from "@mc/ui";
 import type { BriefingMomentModel } from "../../../view/campaign-moment/briefing-moment.types.js";
 import type { MissionBriefing } from "../../../view/campaign-mission-model.js";
 import type { IssueModeRow } from "../../../view/campaign-modes-model.js";
+import type { HeroModel } from "../../../components/briefing/mc-briefing-hero/mc-briefing-hero.types.js";
+import type { InPlayCard } from "../../../components/briefing/mc-briefing-in-play/mc-briefing-in-play.types.js";
 import type { ActionBarModel } from "../../../components/briefing/mc-briefing-action-bar/mc-briefing-action-bar.types.js";
 import type { CallModel } from "../../../components/briefing/mc-briefing-call/mc-briefing-call.types.js";
 import type { DifferencesModel } from "../../../components/briefing/mc-briefing-differences/mc-briefing-differences.types.js";
@@ -71,6 +73,10 @@ export interface BriefingPageModel {
   readonly accent?: string;
   readonly topBar: BriefingTopBarModel;
   readonly art: BriefingArtModel;
+  /** The issue's picture and name, heading the page; null or absent with no run. */
+  readonly hero?: HeroModel | null;
+  /** What setup puts on the table; absent until read, empty for none. */
+  readonly inPlay?: readonly InPlayCard[];
   readonly plan: BriefingPlan;
   /** The campaign's signature moment, first in the story column (#1682); null or absent shows nothing. */
   readonly moment?: BriefingMomentModel | null;

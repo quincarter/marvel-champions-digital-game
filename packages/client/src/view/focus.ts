@@ -76,7 +76,8 @@ export type FocusTarget =
 export const isPassingStop = (target: FocusTarget): boolean =>
   target.kind === "story" || target.kind === "storyGuide" || target.kind === "missionCard";
 
-export type MissionCardButton = "guide" | "close";
+/** A card pictured on it is a stop too, named by its id. */
+export type MissionCardButton = "guide" | "close" | `card:${string}`;
 
 /** What the board is currently asking for, which changes what is worth focusing. */
 export type FocusMode =
