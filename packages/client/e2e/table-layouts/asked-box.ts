@@ -6,6 +6,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { isSceneUp, settle, trackPageErrors, waitFor } from "../helpers.js";
 import { installPad, PAD, padTap, padWake } from "../pad-e2e-helpers.js";
 import { gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
+import { installWave6Helpers } from "../wave6-helpers-a.js";
+import { waitForBoardText } from "../x-men-helpers.js";
 import { centre, expectOnScreen, finger, hoverShown } from "./shared.js";
 
 /** A layout's way of opening the app, and its own name for the screenshots. */
@@ -17,11 +19,22 @@ export interface Layout {
 type Pick = "effects" | "response" | "scheme";
 const PROMPTS = { effects: "chooseOption", response: "chooseTriggers", scheme: "chooseTarget" } as const;
 
+interface BoardHook {
+  __mcBoardDebug: {
+    allFocusRects(): [string, Rect][];
+    focusRingShown(): boolean;
+    legendRect(): Rect | null;
+    logOpen(): boolean;
+    logTickerRect(): Rect | null;
+  };
+}
+
 interface Hook {
   __mcChoiceDebug: {
     askedBox(): Rect | null;
     allRects(): [string, Rect | null][];
     focusKey(): string | null;
+    selected(): string[];
     hoverShown(): string | null;
   };
 }
@@ -141,6 +154,115 @@ async function readsTheCard(page: Page, press: (rect: Rect) => Promise<void>, ha
   await ready(page);
 }
 
+/** While the box asks, the table is read as ever and shows no ring or key legend of its own. */
+async function tableStillReads(page: Page): Promise<void> {
+  const villainId = await gameFacts<string>(page, "(s) => s.game.villains[0].instanceId");
+  const rect = await waitFor(
+    () =>
+      page.evaluate(
+        (key) =>
+          (window as unknown as BoardHook).__mcBoardDebug.allFocusRects().find(([each]) => each === key)?.[1] ?? null,
+        `card:${villainId}`,
+      ),
+    "the villain's card",
+  );
+  // In steps, as a mouse moves: the pointer has just left the box.
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 3, { steps: 4 });
+  await waitFor(() => hoverShown(page), "a card of the table shows large under the box");
+  expect(
+    await page.evaluate(() => {
+      const board = (window as unknown as BoardHook).__mcBoardDebug;
+      return { ring: board.focusRingShown(), legend: board.legendRect() };
+    }),
+  ).toEqual({ ring: false, legend: null });
+  await page.mouse.move(1, 1);
+}
+
+/** Plays For Justice! through the open store, as the dev game did: the pick of a scheme comes up again. */
+const playForJustice = (page: Page) =>
+  page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts" as string)) as {
+      appSession: () => { store: import("../../src/store/session-store.js").SessionStore };
+    };
+    const { store } = appSession();
+    const actions = store.state.legal!.actions;
+    if (actions.kind !== "turn") return false;
+    const game = store.state.game!;
+    for (const { action, example } of actions.legal) {
+      if (action.kind !== "playCard" || example.type !== "playCard") continue;
+      if ((game.instances[action.instanceId]?.cardId as string) !== "01060") continue;
+      const filler = game.players[0]!.hand.filter((id) => id !== example.cardInstanceId);
+      for (let paid = 0; paid <= filler.length; paid++) {
+        await store.dispatch({ ...example, payment: filler.slice(0, paid).map((fromHand) => ({ fromHand })) });
+        if (!store.state.error) return true;
+      }
+    }
+    return false;
+  });
+
+/** The log stays as the player left it through one question and the next, which are both asked on the table. */
+function theLogStaysOpen(layout: Layout) {
+  test("a log opened before a question stays open, and the question stays on the table", async ({ page }) => {
+    test.setTimeout(150_000);
+    await installWave6Helpers(page);
+    await open(page, layout, "scheme");
+    const logOpen = () => page.evaluate(() => (window as unknown as BoardHook).__mcBoardDebug.logOpen());
+    const backOut = async () => {
+      const at = await waitForBoardText(page, /^back out$/i, "Back out");
+      await page.mouse.click(at.x, at.y);
+      await waitFor(async () => (await pending(page)) === null || null, "the card is taken back");
+      await settle(page);
+    };
+    await backOut();
+    const ticker = await waitFor(
+      () => page.evaluate(() => (window as unknown as BoardHook).__mcBoardDebug.logTickerRect()),
+      "the log's line",
+    );
+    await page.mouse.click(centre(ticker).x, centre(ticker).y);
+    await waitFor(logOpen, "the log opens");
+    for (const time of ["first", "second"]) {
+      expect(await playForJustice(page), `the ${time} play`).toBe(true);
+      await waitFor(async () => (await pending(page)) === "chooseTarget" || null, `the ${time} pick`);
+      const side = (await options(page)).at(-1)!;
+      await stopAt(page, `option:${side.optionId}`);
+      await ready(page);
+      expect(await logOpen(), `the log is open at the ${time} pick`).toBe(true);
+      await backOut();
+      expect(await logOpen(), `the log is open after the ${time} pick`).toBe(true);
+    }
+  });
+}
+
+/** A swipe over the answers that lifts on one presses nothing (#227), on the smallest phone. */
+function aSwipeAnswersNothing(layout: Layout) {
+  test("a swipe that lifts over an answer picks nothing; a tap picks it", async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 375, height: 667 });
+    await layout.keep(page);
+    await openApp(page, "screen=board&unlock=all&fixture=asked-box&pick=abilities", { landing: "Board" });
+    await waitFor(async () => (await pending(page)) === "chooseTriggers", "the question", 60_000);
+    const [first, second] = await options(page);
+    const top = await stopAt(page, `option:${first!.optionId}`);
+    const bottom = await stopAt(page, `option:${second!.optionId}`);
+    await ready(page);
+    await shot(page, layout.name, "abilities");
+    const selected = () => page.evaluate(() => (window as unknown as Hook).__mcChoiceDebug.selected());
+    const { swipe, tap } = await finger(page);
+    for (const [from, to] of [
+      [centre(bottom), centre(top)],
+      [centre(top), centre(bottom)],
+    ] as const) {
+      await swipe(from, to, 16);
+      await settle(page);
+      expect(await selected(), "a swipe picks nothing").toEqual([]);
+      expect(await pending(page)).toBe("chooseTriggers");
+    }
+    await ready(page);
+    await tap(centre(await stopAt(page, `option:${first!.optionId}`)));
+    await waitFor(async () => (await selected()).length === 1 || null, "a tap picks the answer");
+  });
+}
+
 function mouseOrFinger(layout: Layout, hand: Hand) {
   test(`one of several effects is answered beside its card, by ${hand}`, async ({ page }) => {
     test.setTimeout(150_000);
@@ -151,6 +273,7 @@ function mouseOrFinger(layout: Layout, hand: Hand) {
     await shot(page, layout.name, "effects");
     const press = await presser(page, hand);
     await readsTheCard(page, press, hand);
+    if (hand === "mouse") await tableStillReads(page);
     const draw = (await options(page)).find(({ label }) => /draw/i.test(label))!;
     const held = await handSize(page);
     await press(await stopAt(page, `option:${draw.optionId}`));
@@ -263,6 +386,7 @@ export function askedBoxTests(layout: Layout): void {
   test.describe("a question beside its card", () => {
     mouseOrFinger(layout, "mouse");
     byController(layout);
+    theLogStaysOpen(layout);
   });
 }
 
@@ -270,5 +394,6 @@ export function askedBoxPhoneTests(layout: Layout): void {
   test.describe("a question beside its card, on a phone", () => {
     mouseOrFinger(layout, "finger");
     byController(layout);
+    aSwipeAnswersNothing(layout);
   });
 }

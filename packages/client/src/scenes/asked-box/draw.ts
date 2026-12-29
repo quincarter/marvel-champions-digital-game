@@ -130,7 +130,7 @@ export function drawAskedBox(input: AskedDrawInput): AskedDrawn {
   fitWrapped(title, ownRow ? textWidth : textWidth - headRow - ASKED_GAP, frame.short ? 2 : 3, typeRole.barTitle.size);
   const buttonHeight = frame.short ? hit.target : hit.target - ASKED_PAD;
   const headTop = ownRow ? title.height + 4 : 0;
-  const header = Math.max(ownRow ? headTop + buttonHeight : Math.max(title.height, hit.target - ASKED_PAD)) + 4;
+  const header = (ownRow ? headTop + buttonHeight : Math.max(title.height, buttonHeight)) + 4;
 
   const parts: Phaser.GameObjects.GameObject[] = [];
   const movers: ((top: number) => void)[] = [];

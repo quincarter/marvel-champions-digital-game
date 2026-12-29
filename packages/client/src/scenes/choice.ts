@@ -633,6 +633,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#selected = [];
     // Choice ids come round again on Undo, so a new launch remembers no log of the last one.
     this.#question.reset();
+    this.#logAtAsk = null;
     this.#revealedChoiceId = null;
     this.#idleSince = null;
     this.#guideStamp = new GuideStampGlide();
