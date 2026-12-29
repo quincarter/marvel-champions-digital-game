@@ -6,6 +6,7 @@ import "../mc-briefing-action-bar.js";
 afterEach(() => document.body.replaceChildren());
 
 const model = {
+  mapLabel: "Back to the map",
   editLabel: "EDIT DECKS",
   openLabel: "OPEN ISSUE #2 ▸",
   canOpen: true,
@@ -19,10 +20,11 @@ describe("mc-briefing-action-bar", () => {
     const el = await mount("mc-briefing-action-bar", { model });
     const seen = briefingEvents(el);
     expect(stopsOf(el)).toEqual(["watch", "edit-decks", "open"]);
+    press(find(el, ".map")!);
     press(find(el, '[data-stop="edit-decks"]')!);
     press(find(el, '[data-stop="open"]')!);
     press(find(el, "mc-briefing-watch-toggle")!);
-    expect(seen).toEqual([{ type: "edit-decks" }, { type: "open" }, { type: "watch" }]);
+    expect(seen).toEqual([{ type: "back" }, { type: "edit-decks" }, { type: "open" }, { type: "watch" }]);
   });
 
   it("while Open waits it is not a stop and presses nothing, and the reason stands where the toggle was", async () => {

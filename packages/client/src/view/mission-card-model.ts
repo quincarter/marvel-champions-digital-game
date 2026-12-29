@@ -15,9 +15,21 @@ export interface MissionCardInput {
   readonly points: readonly ShownDifference[];
   readonly line: BattleLine | null;
   readonly closeGlyph: MissionCardModel["closeGlyph"];
+  /** The issue's number, or null where it has none to say. */
+  readonly issueNumber?: number | null;
+  /** The cards in play that head the mission's rules. */
+  readonly cards?: MissionCardModel["cards"];
 }
 
-export function missionCardModelOf({ id, mission, points, line, closeGlyph }: MissionCardInput): MissionCardModel {
+export function missionCardModelOf({
+  id,
+  mission,
+  points,
+  line,
+  closeGlyph,
+  issueNumber,
+  cards,
+}: MissionCardInput): MissionCardModel {
   return {
     id,
     mission,
@@ -30,6 +42,8 @@ export function missionCardModelOf({ id, mission, points, line, closeGlyph }: Mi
       citation: line.citation,
     },
     points,
+    ...(issueNumber ? { issue: t("briefing.hero.issue", { number: issueNumber }) } : {}),
+    ...(cards?.length ? { cards } : {}),
     labels: {
       guide: t("differences.guide"),
       close: t("missionCard.close"),

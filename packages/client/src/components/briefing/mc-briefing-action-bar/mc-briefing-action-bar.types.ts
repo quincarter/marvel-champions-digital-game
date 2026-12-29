@@ -3,6 +3,8 @@ import type { WatchModel } from "../mc-briefing-watch-toggle/mc-briefing-watch-t
 
 /** The foot bar: the two buttons, why Open waits, and the watch toggle. Every word arrives translated. */
 export interface ActionBarModel {
+  /** "Map": the same way back as the title bar's, so it is no focus stop of its own. */
+  readonly mapLabel: string;
   /** "EDIT DECKS" (a phone: "DECKS"), already capitalised. */
   readonly editLabel: string;
   /** "OPEN ISSUE #2 ▸", "CONTINUE ISSUE #2 ▸", "OPENING…" or "FIX A DECK FIRST", already capitalised. */
