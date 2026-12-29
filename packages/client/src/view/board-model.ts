@@ -944,6 +944,8 @@ export interface BoardModel {
   readonly extraMainSchemes: readonly SchemePanel[];
   readonly sideSchemes: readonly SchemePanel[];
   readonly minions: readonly CharacterPanel[];
+  /** Captive allies taken out of `minions`, on a loose-cards table (`loose-captives.ts`). */
+  readonly captives?: readonly CharacterPanel[];
   /** Environment cards in the villain area, in play order. Empty for every scenario that uses none. */
   readonly environments: readonly EnvironmentPanel[];
   /** The scenario's own out-of-play areas (The Collection, docs/phase7-wave3.md §3.14). Empty for every scenario that has none. */

@@ -1,7 +1,8 @@
 /**
- * An environment with a goal as a wide picture tile by the schemes: its art, its name and a leaning bar of its count
- * against the goal. It answers as the card does: a press reads it (with any ability to use), hover opens it, the
- * keyboard, pad and a question reach it, and its marks lie on it.
+ * The picture tiles by the schemes: an environment with a goal (its art, its name and a leaning bar of its count
+ * against the goal) and, ahead of those, each captive ally (`./captive-tile.ts`). Each answers as its card does: a
+ * press reads it (with any ability to use), hover opens it, the keyboard, pad and a question reach it, and its marks
+ * lie on it.
  */
 
 import { drawArt } from "../../../art/card-art.js";
@@ -9,13 +10,14 @@ import { accent, signal, surface, typeRole } from "../../../tokens.js";
 import { fillCardShape, paintLooseCard, strokeCardShape } from "../../../ui/card-frame.js";
 import { fitWrapped, label } from "../../../ui/widgets.js";
 import type { BoardModel, EnvironmentPanel } from "../../../view/board-model.js";
-import { fitsGoalTile, goalTileRoom } from "../../../view/goal-tiles.js";
+import { captiveTileRoom, fitsGoalTile, goalTileRoom } from "../../../view/goal-tiles.js";
 import { goalCount, goalOutcomeWords } from "../../../view/goal-words.js";
 import type { Rect } from "../../../view/layout.js";
 import type { BoardDrawContext } from "../context.js";
 import { looseDimAlpha, sharedEdge } from "../selection.js";
 import { environmentTitle } from "../zones.js";
 import { ComicBar } from "./comic-bar.js";
+import { drawCaptive } from "./captive-tile.js";
 import { drawCardMarks } from "./marks.js";
 import { drawTilePlate } from "./tiles/tile-parts.js";
 
@@ -26,14 +28,19 @@ const NARROW_BAR = 120;
 const OUTCOME = { width: 76, height: 14 } as const;
 const TWO_LINES = 38;
 
-/** Draws the goal tiles in their part of the schemes' `rect` and returns what is left for the schemes. */
-export function takeGoalTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): Rect {
+/** Draws the captives' and goals' tiles in their part of the schemes' `rect` and returns what is left for the schemes. */
+export function takeSchemeSideTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): Rect {
+  const captives = model.captives ?? [];
   const goals = model.environments.filter(fitsGoalTile);
   const schemes = 1 + model.extraMainSchemes.length + model.sideSchemes.length;
-  const room = goalTileRoom(rect, goals.length, across, schemes);
+  // Both together where there is room; else the captives alone, and the goals stay with the other environments.
+  const all = goalTileRoom(rect, captives.length + goals.length, across, schemes);
+  const room = all ?? (captives.length > 0 ? captiveTileRoom(rect, captives.length, across, schemes) : null);
   if (!room) return rect;
+  captives.forEach((captive, index) => drawCaptive(ctx, room.slots[index]!, captive));
+  if (!all) return room.rest;
   goals.forEach((environment, index) => {
-    drawGoalTile(ctx, room.slots[index]!, environment);
+    drawGoalTile(ctx, room.slots[captives.length + index]!, environment);
     ctx.frame.goalTiled.add(environment.instanceId);
   });
   return room.rest;

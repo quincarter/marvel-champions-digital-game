@@ -16,7 +16,6 @@ import { appSession } from "../../../../session.js";
 import type { BoardModel, CharacterPanel, VillainPanel } from "../../../../view/board-model.js";
 import { GROUP_GAP, headingBeside, hostOutPlaces, smallTableLie } from "../../../../view/card-group.js";
 import { CARD_ASPECT, rectsOverlap, type Rect } from "../../../../view/layout.js";
-import { withoutCaptivesShown } from "../../../../view/loose-captives.js";
 import { hostOfGroup } from "../../../../view/stack-state.js";
 import { attachmentPanel, environmentPanel, type TilePanel } from "../../../../view/tile-panels.js";
 import { closedExtras, villainExtras, type ExtraGroup, type ExtraPlace } from "../../../../view/villain-extras.js";
@@ -49,7 +48,7 @@ export function drawTileEnemies(
   all: BoardModel,
   { villain: spot, villainAside }: VillainSpot,
 ): void {
-  const model = withoutGoalTiles(withoutCaptivesShown(all, ctx.frame.captivesShown), ctx.frame.goalTiled);
+  const model = withoutGoalTiles(all, ctx.frame.goalTiled);
   const active = villainAside ? null : model.villain;
   const seatOf = (id: InstanceId): VillainPanel | undefined =>
     model.villains.length > 1 ? model.villains.find((one) => one.panel.instanceId === id) : undefined;

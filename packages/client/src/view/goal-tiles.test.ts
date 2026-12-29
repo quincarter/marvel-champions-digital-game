@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EnvironmentPanel } from "./board-model.js";
-import { fitsGoalTile, goalTileRoom } from "./goal-tiles.js";
+import { captiveTileRoom, fitsGoalTile, goalTileRoom } from "./goal-tiles.js";
 
 const ZONE = { x: 40, y: 70, width: 600, height: 300 };
 const env = (over: Partial<EnvironmentPanel> = {}): EnvironmentPanel =>
@@ -44,5 +44,20 @@ describe("goal tiles by the schemes", () => {
     expect(room.slots[0]!.x + room.slots[0]!.width).toBeLessThanOrEqual(row.x + row.width);
     expect(goalTileRoom(row, 1, true, 4)).toBeNull();
     expect(goalTileRoom(row, 0, true, 1)).toBeNull();
+  });
+});
+
+describe("a captive's tile by the schemes", () => {
+  it("has a place even where a goal would be given none, inside the schemes' room", () => {
+    for (const [area, across, schemes] of [
+      [{ ...ZONE, width: 390, height: 70 }, true, 4],
+      [{ ...ZONE, width: 200, height: 90 }, false, 1],
+    ] as const) {
+      expect(goalTileRoom(area, 1, across, schemes)).toBeNull();
+      const { rest, slots } = captiveTileRoom(area, 1, across, schemes);
+      expect(slots[0]!.width).toBeGreaterThanOrEqual(50);
+      expect(slots[0]!.x).toBeGreaterThanOrEqual(rest.x + rest.width);
+      expect(slots[0]!.x + slots[0]!.width).toBeLessThanOrEqual(area.x + area.width);
+    }
   });
 });

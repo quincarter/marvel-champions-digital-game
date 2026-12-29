@@ -435,7 +435,8 @@ export function drawSide(
   const onPicture = side.card && side.card.under !== "foot" ? ctx.frame.characterCards.get(id) : undefined;
   ctx.frame.sideHeads.set(kind, sideHeadroom(rect, { tagFoot, cardTop: onPicture?.rest.y ?? null, stackTop }));
   // The flash is a card: the one shown on the side, else a card's shape in its middle.
-  flashStruck(ctx, id, ctx.frame.characterCards.get(id)?.rest ?? ctx.frame.hoverSizeRects.get(id) ?? hit);
+  const held = ctx.frame.characterCards.get(id);
+  flashStruck(ctx, id, (held?.mode === "unseen" ? undefined : held?.rest) ?? ctx.frame.hoverSizeRects.get(id) ?? hit);
   drawStatusClearFlash(scene, hit, ctx.motion.statusClearFlash(id));
   drawDefeatFlash(scene, hit, ctx.motion.defeatFlash(id));
 

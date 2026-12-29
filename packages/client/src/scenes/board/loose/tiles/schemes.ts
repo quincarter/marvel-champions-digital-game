@@ -21,7 +21,8 @@ import { placeStrip, stripAtEnd } from "../../../../view/scenario-strip.js";
 import { schemeTiles } from "../../../../view/tile-rows.js";
 import type { BoardDrawContext } from "../../context.js";
 import { drawBesideGroups, drawCardGroup } from "../card-group.js";
-import { takeGoalTiles } from "../goal-tile.js";
+import { lightFocusedCaptive } from "../captive-tile.js";
+import { takeSchemeSideTiles } from "../goal-tile.js";
 import { schemeHolders, schemeItem } from "../group-items.js";
 import { drawScenarioStrip, foldedChips } from "../scenario-strip.js";
 import { paintSchemeTile, paintWholeScheme } from "../scheme-tile.js";
@@ -30,9 +31,19 @@ export function drawTileSchemes(
   ctx: BoardDrawContext,
   rect: Rect,
   model: BoardModel,
+  options: { readonly across: boolean },
+): void {
+  drawSchemeArea(ctx, rect, model, options);
+  lightFocusedCaptive(ctx, model);
+}
+
+function drawSchemeArea(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  model: BoardModel,
   { across }: { readonly across: boolean },
 ): void {
-  rect = takeGoalTiles(ctx, rect, model, across);
+  rect = takeSchemeSideTiles(ctx, rect, model, across);
   const strip = stripItems(model, {
     evidence: ctx.tableMarks?.evidence ?? null,
     referenceCards: ctx.referenceCards ?? [],
@@ -69,7 +80,7 @@ function drawTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across:
     });
   });
   if (sides.length === 0) return;
-  const holders = schemeHolders(ctx, sides);
+  const holders = schemeHolders(sides);
   ctx.stacks.holderAnswers("schemes", holders);
   let area = layout.sideArea;
   if (together) {

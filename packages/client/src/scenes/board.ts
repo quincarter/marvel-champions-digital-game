@@ -327,8 +327,8 @@ import {
   type SeatShortcut,
 } from "../view/seat-peek.js";
 import { escapeMeaning } from "../view/escape-meaning.js";
-import { withoutCaptivesShown } from "../view/loose-captives.js";
 import { openGroupOf } from "../view/open-group.js";
+import { splitCaptives } from "../view/loose-captives.js";
 import { withoutGoalTiles } from "./board/loose/goal-tile.js";
 import { guideHintText } from "../view/guide-hint.js";
 import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
@@ -340,7 +340,7 @@ import { BoardGuideMount } from "./board/guide-mount.js";
 import { BoardTipMount } from "./board/tip-mount.js";
 import { tipStripRect } from "../view/tip-toast-model.js";
 import { peekTopClear, setPeekBarGrowth } from "../view/peek-banner.js";
-import { boardLayout, standardZonesOf } from "../table-layouts/board-layout.js";
+import { boardLayout, standardZonesOf, tableScaleOf } from "../table-layouts/board-layout.js";
 import { chooseTableLayout, currentTableLayout, looseTableInUse } from "../table-layouts/index.js";
 import type { TableCast, TableCharacter, TablePart } from "../table-layouts/table-layout.js";
 import { tableLayoutFor, tableViewOffered } from "../view/table-view-model.js";
@@ -3270,7 +3270,7 @@ export class BoardScene extends Phaser.Scene {
 
   /** `model` as its groups are drawn: without what the last draw showed by the schemes, the campaign's cards yours. */
   #groupedModel(model: BoardModel, last: BoardFrame): BoardModel {
-    const shown = withoutGoalTiles(withoutCaptivesShown(model, last.captivesShown), last.goalTiled);
+    const shown = withoutGoalTiles(model, last.goalTiled);
     return this.#drawnGame ? withCampaignCards(this.#drawnGame, shown) : shown;
   }
 
@@ -3302,6 +3302,8 @@ export class BoardScene extends Phaser.Scene {
     model = this.#motion.tableChanges.chosen.heldModel(model, this.#layout?.looseCards === true, (pile) =>
       shownGame ? topOfDiscard(shownGame, pile) : null,
     );
+    // A captive is not a minion: split before anything counts or lays out the enemies.
+    if (looseTableInUse()) model = splitCaptives(model);
     this.#drawnModel = model;
     for (const scroll of this.#rowScrolls) scroll.beginDraw();
 
@@ -3453,6 +3455,7 @@ export class BoardScene extends Phaser.Scene {
       standardZones: standardZonesOf(viewport, layoutOptions, layout),
       settledZones: settled.zones,
       cardScale,
+      tableScale: tableScaleOf(layout, cardScale),
       formFactor: layout.formFactor,
       largeSchemes: this.#drawnSettings.largeSchemes,
       schemeStack: this.#drawnSettings.schemeStack,
@@ -4359,7 +4362,7 @@ export class BoardScene extends Phaser.Scene {
     // Someone who is a whole side of the table is kept in sight by the health bar, anyone else by the card.
     const healthOf = (ids: readonly InstanceId[]): Rect[] =>
       ids.flatMap((id) => sideHealth.get(id) ?? hitRects.get(id) ?? []);
-    const minions = model.minions.map((minion) => minion.instanceId);
+    const others = [...model.minions, ...(model.captives ?? [])].map((panel) => panel.instanceId);
     const side = layout.smallScreen ? null : this.#sidePanelRect;
     const drawn = drawHeldHand(ctx, {
       title: ask.hand.title,
@@ -4372,7 +4375,7 @@ export class BoardScene extends Phaser.Scene {
       hero: this.#frame.hitRects.get(model.me.instanceId) ?? null,
       piles: layout.zones.myPiles,
       sides: layout.sides ? { hero: layout.sides.hero.info, villain: layout.sides.villain.info } : null,
-      inSight: healthOf([...minions, ...(model.villain ? [model.villain.instanceId] : [])]),
+      inSight: healthOf([...others, ...(model.villain ? [model.villain.instanceId] : [])]),
       inSightIfRoom: healthOf([model.me.instanceId]),
       scroll: this.#liftScroll,
       from: lifted.from,

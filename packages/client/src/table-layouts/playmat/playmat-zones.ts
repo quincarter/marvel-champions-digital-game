@@ -112,8 +112,10 @@ function widerHero(placed: PlacedZones, input: PlaceInput): PlacedZones {
 }
 
 /**
- * `place`, with every zone but the hero's (`widerHero`) as wide as it is at the Standard card size: a larger one makes the rows taller and the table
- * scroll. The villain, the hero and the piles would otherwise widen with their cards, and leave the rows beside them less.
+ * `place`, with every zone but the hero's (`widerHero`) as wide as it is at the Standard card size: a larger one makes
+ * the rows of a tablet held sideways taller, so its table scrolls (a desktop's keeps its height, and only the hand's
+ * cards grow).
+ * The villain, the hero and the piles would otherwise widen with their cards, and leave the rows beside them less.
  */
 const standardWidths =
   (place: (input: PlaceInput) => PlacedZones) =>
@@ -143,7 +145,10 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const baseHand = Math.min(area.height > 1100 ? 320 : 180, Math.max(136, Math.round(area.height * 0.18)));
   const tablet = formFactor === "tabletLandscape";
   const open = roomToOpen(options) ? villainPlaceOf(options.openGroup?.group) : null;
-  const handHeight = scaledHand(baseHand, scale, area.height, 0.3);
+  // A desktop keeps the whole table on screen at every Card size: the mats fill the screen already, so only the hand's
+  // cards grow, their feet going further off the bottom (`handSink`). A tablet held sideways scrolls instead.
+  const growth = formFactor === "desktop" ? 1 : scale;
+  const handHeight = scaledHand(baseHand, growth, area.height, 0.3);
 
   // The buttons stand either side of the hand, so a wide table gives them more.
   const sideWidth = Math.round(Math.min(400, area.width * 0.28));
@@ -162,7 +167,7 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
   const windowTop = chrome.y + chrome.height;
   const tableWindow: Rect = { x: area.x, y: windowTop, width: area.width, height: hand.y - windowTop };
   const top = windowTop + between / 2;
-  const tableHeight = Math.round((bottom - baseHand - top - between / 2) * scale);
+  const tableHeight = Math.round((bottom - baseHand - top - between / 2) * growth);
 
   // A tall docked villain phase leaves the player's mat one row of thumbnails, as it does any table.
   const grow = options.villainBand?.tall ? Math.min(1, Math.max(0, options.villainBand.grow ?? 1)) : 0;
@@ -225,6 +230,7 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
     tableWindow,
     contentHeight: top + tableHeight + between / 2 - windowTop,
     looseCards: true,
+    tableScale: growth,
     basics,
     // An open mode asks in the corner over Undo and End turn, as tall as the hand's band; a question with more choices
     // than that holds spreads over the hand, never up over the cards in play. A replay never asks.

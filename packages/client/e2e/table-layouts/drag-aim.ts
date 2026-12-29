@@ -208,13 +208,16 @@ export async function dragEndsWithTheLayout(page: Page, layout: string): Promise
   expect(await cast(page)).toEqual(start);
 }
 
-/** Large cards make a table taller than its window: what shows of a row is enough to drag from and to drop on. */
+/**
+ * Large cards make a tablet held sideways' table taller than its window (a desktop's stays whole): what shows of a row
+ * is enough to drag from and to drop on.
+ */
 export async function dragsAcrossATallTable(page: Page, layout: string): Promise<void> {
   await page.addInitScript(() => {
     const settings = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as object;
     localStorage.setItem("mc-settings", JSON.stringify({ ...settings, cardSize: "large" }));
   });
-  await open(page, layout, { width: 1440, height: 900 });
+  await open(page, layout, { width: 1180, height: 820 });
   const start = await cast(page);
   const press = await pointer(page, false);
   const [hero, villain] = [await middle(page, start.hero), await middle(page, start.villain)];
