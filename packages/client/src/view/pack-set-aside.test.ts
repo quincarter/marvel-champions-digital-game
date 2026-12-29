@@ -14,7 +14,8 @@ import { createRng, shuffle } from "@mc/engine";
 import { buildScenarioWithLoadedPacks, currentEncounterSets, currentScenarios } from "../content/pool.js";
 import { effectivePackSetAside, packSetAsideCandidates } from "./pack-set-aside.js";
 import { applySetupOption, setupOptionRowsOf, withHiddenSafeSetAside } from "./setup-options.js";
-import { withoutHiddenModularSets } from "./modular-sets.js";
+import { modularSetOptionsFor, withoutHiddenModularSets } from "./modular-sets.js";
+import { modularHeaderRightLabel } from "./modular-summary.js";
 import { initialSetupDraft, setModularSetIds, toSessionConfig, type SetupDraft } from "./setup-draft.js";
 
 // #943: a pack scenario that sets a modular set aside (The Rose's mini-boss set) offers the choice and its authors'
@@ -107,6 +108,23 @@ describe("a pack scenario's set-aside modular set (#943)", () => {
       })) as never,
     );
     expect(packSetAsideCandidates(draft(), scenario()).length).toBeGreaterThan(5);
+  });
+
+  it("never calls a set unused where the scenario sets some aside or binds them to a main scheme", async () => {
+    await loadWithSetAside([RECOMMENDED]);
+    const none = { ...scenario(), modularSetCount: 0, recommendedModularSetIds: [] };
+    const { setAsideModularSetCount: _, ...plain } = none;
+    const bound = {
+      ...plain,
+      mainSchemeModularSets: [{ mainSchemeCardId: plain.mainSchemeCardId, always: [RECOMMENDED] }],
+    } as unknown as typeof none;
+    const reasonAt = (at: typeof none) =>
+      modularSetOptionsFor(draft(), at, new Map()).find((o) => o.id === RECOMMENDED)!.disabledReason;
+    expect(reasonAt(none)).toBeNull();
+    expect(reasonAt(bound)).toBeNull();
+    expect(reasonAt(plain as typeof none)).toBe("Not used in this scenario");
+    expect(modularHeaderRightLabel(bound, 1, 1, 0)).toBe("1 required");
+    expect(modularHeaderRightLabel(plain as typeof none, 1, 1, 0)).toBe("1 required · no modular sets");
   });
 
   it("leaves a hidden set out of the steps, the Random draw and a saved pick (#1443)", async () => {

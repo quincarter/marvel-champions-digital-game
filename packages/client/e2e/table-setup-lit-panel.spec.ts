@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { pressHookStop, settle, trackPageErrors, waitFor } from "./helpers.js";
+import { activeScenes, installPageHelpers, pressHookStop, settle, trackPageErrors, waitFor } from "./helpers.js";
 import { hook, type Rect } from "./wave6-helpers-b.js";
 
 /**
@@ -170,5 +170,28 @@ test("a set tile's picture keeps clear of its name and count, however tall the t
       : [],
   );
   expect(overlaps).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Breakout shows its unused Standard set off with the reason, and deals with Longshot added", async ({ page }) => {
+  test.setTimeout(90_000);
+  const errors = trackPageErrors(page);
+  await installPageHelpers(page);
+  await page.goto("/?screen=table-setup&scenario=breakout&unlock=all");
+  await waitFor(() => stopOf(page, "deal-it-out"), "the deal button", 30_000);
+  await settle(page);
+  const sets = page.locator("mc-setup-difficulty .sets");
+  await expect(sets).toContainText("Breakout uses no Standard or Expert set.");
+  await expect(sets.locator("mc-chip")).toHaveCount(3);
+  await expect(sets.locator("mc-chip[disabled]")).toHaveCount(3);
+  // Longshot goes into Wrecker's deck: the engine refused the deal while it went to a shared deck Breakout has not.
+  await pressHookStop(page, HOOK, "modular:longshot");
+  await pressHookStop(page, HOOK, "deal-it-out");
+  await waitFor(
+    async () =>
+      (await activeScenes(page)).some((scene) => scene === "SetupDeal" || scene === "ScenarioIntro") ? true : null,
+    "the deal",
+    30_000,
+  );
   expect(errors).toEqual([]);
 });

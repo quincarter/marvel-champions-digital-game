@@ -189,6 +189,16 @@ describe("loadModularCombo", () => {
     expect(house.leftOver).toEqual([]);
   });
 
+  test.each(["breakout", "sinister-six"])(
+    "%s takes no modular set: it is left out by count, and the house rule adds it",
+    (id) => {
+      const load = (allowMore: boolean) =>
+        loadModularCombo(draftFor(id), scenarioOf(id), CARDS_BY_ID, ["bomb_scare"], { allowMore });
+      expect(load(false)).toMatchObject({ leftOver: ["bomb_scare"], unavailable: [], houseAllowed: true });
+      expect(houseModularSetIdsOf(load(true).draft)).toEqual(["bomb_scare"]);
+    },
+  );
+
   test("a short combination leaves the count short rather than filling it in", () => {
     const scenario = scenarioOf("four-horsemen");
     const [a] = pickable("four-horsemen", 1) as [string];
