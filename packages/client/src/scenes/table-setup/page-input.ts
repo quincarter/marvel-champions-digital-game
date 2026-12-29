@@ -5,6 +5,7 @@ import { difficultyLabelOf } from "../../view/difficulty-label.js";
 import { roomSetupActive } from "../../view/room-table-setup.js";
 import { towerDefenseSetupDamagePerHero } from "../../view/setup-draft.js";
 import { draftModes } from "../../view/setup-options.js";
+import { eachVillainHasASet } from "../../view/modular-sets.js";
 import type { TableSetupPageInput } from "../../views/table-setup/mc-table-setup-page/mc-table-setup-page.types.js";
 import type { TableModel } from "./model.js";
 import { footerLineOf } from "./footer-line.js";
@@ -54,6 +55,7 @@ export function pageInputOf(
       cw: m.cw,
       villainName: m.villainName,
       required: m.requiredSets,
+      eachVillainHasASet: eachVillainHasASet(m.scenario),
       options: m.modularOptions,
       hood: m.hoodOptions,
       randomSets: m.randomSets,

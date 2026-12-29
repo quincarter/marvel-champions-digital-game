@@ -14,6 +14,7 @@ import {
   requiredEncounterSetsFor,
   toggleModularSet,
 } from "./modular-sets.js";
+import { modularHeaderRightLabel } from "./modular-summary.js";
 import { initialSetupDraft, toSessionConfig } from "./setup-draft.js";
 import { buildScenario, CARDS_BY_ID, POOL_SCENARIOS } from "../content/pool.js";
 
@@ -54,6 +55,19 @@ describe("modularSetOptionsFor", () => {
     const options = modularSetOptionsFor(draftFor("breakout"), breakout, CARDS_BY_ID).filter((o) => o.kind === "set");
     expect(options.length).toBe(5);
     expect(options.every((o) => !o.selected && !o.recommended)).toBe(true);
+  });
+
+  test("a scenario with no modular sets says so on each tile, unless the house rule lets one be added", () => {
+    const reasons = (id: string, allowMore = false) => {
+      const scenario = POOL_SCENARIOS.find((s) => (s.id as string) === id)!;
+      const options = modularSetOptionsFor(draftFor(id), scenario, CARDS_BY_ID, { allowMore });
+      return new Set(options.filter((o) => o.kind === "set").map((o) => o.disabledReason));
+    };
+    expect(reasons("breakout")).toEqual(new Set(["Not used in this scenario"]));
+    expect(reasons("sinister-six")).toEqual(new Set(["Not used in this scenario"]));
+    expect(reasons("the-hood")).toEqual(new Set(["Not used in this scenario"]));
+    expect(reasons("breakout", true)).toEqual(new Set([null]));
+    expect(reasons("rhino")).toEqual(new Set([null]));
   });
 
   test("every candidate carries a real, positive card count", () => {
@@ -97,6 +111,15 @@ describe("requiredEncounterSetsFor", () => {
     );
     expect(required.map((r) => r.id)).toEqual(["klaw"]);
     expect(required[0]!.cardCount).toBeGreaterThan(0);
+  });
+
+  test("Breakout requires each villain's own set, since each villain has a deck of its own", () => {
+    const required = requiredEncounterSetsFor(breakout, CARDS_BY_ID);
+    expect(required.map((r) => r.name)).toEqual(["Wrecker", "Thunderball", "Piledriver", "Bulldozer"]);
+    expect(modularHeaderRightLabel(breakout, required.length, 1, 0)).toBe("4 required · no modular sets");
+    expect(modularHeaderRightLabel(breakout, required.length, 1, 0, 0)).toBe(
+      "4 required · 0 chosen · house rule: add more",
+    );
   });
 });
 

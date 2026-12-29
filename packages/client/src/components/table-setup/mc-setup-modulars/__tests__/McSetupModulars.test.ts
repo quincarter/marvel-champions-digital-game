@@ -116,7 +116,7 @@ describe("mc-setup-modulars", () => {
     }
   });
 
-  it("with no required row (The Wrecking Crew) or a Civil War summary, the CARDS chip sits on a line of its own", async () => {
+  it("with no required row or a Civil War summary, the CARDS chip sits on a line of its own", async () => {
     for (const mode of ["wide", "phone"] as const)
       for (const extra of [
         { required: [] },
@@ -128,6 +128,21 @@ describe("mc-setup-modulars", () => {
         press(chips[0]);
         expect(seen, mode).toEqual([{ type: "villain-cards" }]);
       }
+  });
+
+  it("with a set for each villain (The Wrecking Crew), the one CARDS chip follows them all instead of marking the first", async () => {
+    const required = ["Wrecker", "Bulldozer"].map((name) => ({ id: name, name, cardCount: 17, descriptor: null }));
+    for (const mode of ["wide", "phone"] as const) {
+      const { el } = await make(input({ required, eachVillainHasASet: true }), mode);
+      const chips = el.shadowRoot!.querySelectorAll('mc-chip[data-stop="modular:villain-cards"]');
+      expect(chips, mode).toHaveLength(1);
+      expect(chips[0]!.getAttribute("label"), mode).toContain("All villains' cards");
+      expect(el.shadowRoot!.querySelector(".required mc-chip"), mode).toBeNull();
+      const rows = el.shadowRoot!.querySelectorAll(mode === "wide" ? ".required" : "mc-check-row[locked]");
+      expect(rows, mode).toHaveLength(2);
+      const last = rows[1]!;
+      expect(last.compareDocumentPosition(chips[0]!) & Node.DOCUMENT_POSITION_FOLLOWING, mode).toBeTruthy();
+    }
   });
 
   it("offers Save and Load for saved combinations under the header, each a focus stop, and says what the last one did", async () => {

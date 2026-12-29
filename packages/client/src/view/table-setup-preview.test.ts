@@ -329,6 +329,18 @@ describe("difficultyCardsFor", () => {
   test("Breakout offers Extreme too", () => {
     expect(difficultyCardsFor(breakout).map((c) => c.id)).toEqual(["standard", "expert", "extreme"]);
   });
+
+  test("a scenario without a Standard or Expert set never says one is in the deck", () => {
+    const words = (scenario: typeof breakout) => difficultyCardsFor(scenario).map((c) => c.description);
+    expect(words(breakout).slice(0, 2)).toEqual([
+      "No Standard set. Starts at stage I.",
+      "No Expert set. Starts at stage II.",
+    ]);
+    const kingpin = words(POOL_SCENARIOS.find((s) => (s.id as string) === "kingpin")!);
+    expect(kingpin[0]).toContain("No Standard set.");
+    expect(kingpin[1]).toContain("Expert set added.");
+    expect(words(rhino)[0]).toContain("Standard encounter set only.");
+  });
 });
 
 describe("tableSetupPreviewOf: the preview counts the deck the game deals, for every scenario shape", () => {

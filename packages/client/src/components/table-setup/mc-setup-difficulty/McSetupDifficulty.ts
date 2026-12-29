@@ -44,6 +44,9 @@ export class McSetupDifficulty extends LitElement {
   }
 
   #setsCard(rows: readonly SetupOptionRow[]) {
+    // Every row a scenario has no use for gives the same reason, so it is said once under them.
+    const unavailable = rows.find((row) => row.unavailable !== undefined)?.unavailable;
+    const linked = rows.findIndex((row) => row.unavailable === undefined);
     return html`<div class="sets ${rows.some((r) => r.active) ? "active" : ""}">
       ${repeat(
         rows.map((row, index) => ({ row, index })),
@@ -54,7 +57,7 @@ export class McSetupDifficulty extends LitElement {
             <div class="who">
               <div class="name">${row.name}</div>
               ${
-                index === 0
+                index === linked
                   ? html`<mc-chip
                       link
                       label=${t("tableSetup.cards")}
@@ -72,6 +75,7 @@ export class McSetupDifficulty extends LitElement {
                     .stop=${`option:${chip.action}`}
                     label=${chip.label}
                     ?selected=${chip.selected}
+                    ?disabled=${!chip.enabled}
                     .action=${chip.action}
                   ></mc-chip>`,
               )}
@@ -79,7 +83,13 @@ export class McSetupDifficulty extends LitElement {
           </div>`;
         },
       )}
-      ${rows.length === 1 ? html`<div class="label">${lt(difficultySetLine(rows[0]!))}</div>` : nothing}
+      ${
+        unavailable !== undefined
+          ? html`<div class="label">${lt(unavailable)}</div>`
+          : rows.length === 1
+            ? html`<div class="label">${lt(difficultySetLine(rows[0]!))}</div>`
+            : nothing
+      }
     </div>`;
   }
 
