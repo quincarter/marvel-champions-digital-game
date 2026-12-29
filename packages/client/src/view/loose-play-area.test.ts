@@ -316,15 +316,15 @@ describe("the largest cards for the room", () => {
     for (const count of [3, 5, 7]) {
       const layout = at([998, 297], count);
       expect(layout.mode, `${count} cards`).toBe("row");
-      expect(smallest(layout), `${count} cards`).toBeGreaterThanOrEqual(165);
+      expect(smallest(layout), `${count} cards`).toBeGreaterThanOrEqual(150);
     }
   });
 
   it("takes a second row only where that draws larger cards than one row would", () => {
-    // Room for either: two rows of 178 px beat one row of the same seven cards.
+    // Room for either: two rows of 178 px beat one row of the same seven cards, held narrow by three headings.
     const tall = at([998, 382], 7);
     expect(tall.mode).toBe("two");
-    expect(smallest(tall)).toBeGreaterThan(169);
+    expect(smallest(tall)).toBeGreaterThan(151);
     // Two rows that the width, not the height, holds back are drawn smaller rather than given up.
     expect(at([560, 274], 10).mode).toBe("two");
   });

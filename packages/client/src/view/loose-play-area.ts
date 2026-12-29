@@ -183,10 +183,11 @@ interface Row {
   readonly shared: boolean;
 }
 
-/** The way a row of `groups` of these sizes fits `width` by `height`, lanes of their own first; null where neither does. */
-function rowOf(groups: readonly Group[], sizes: Sizes, width: number, height: number): Row | null {
+/** A row of `groups` of these sizes in `width` by `height`: each in its own lane, or all in one. Null where too narrow. */
+function rowOf(groups: readonly Group[], sizes: Sizes, width: number, height: number, shared: boolean): Row | null {
   const own = groups.reduce((sum, group) => sum + laneWidth(group, sizes), headsWidth(groups.length));
   if (own <= width) return { groups, shared: false };
+  if (!shared) return null;
   const headHeight = Math.floor((height - (groups.length - 1) * HEAD_STACK_GAP) / groups.length);
   if (groups.length < 2 || headHeight < HEAD_LEAST) return null;
   const lane = groups.reduce((sum, group) => sum + laneWidth(group, sizes) + CARD_GAP, -CARD_GAP);
@@ -208,14 +209,18 @@ interface Plan {
 const leastOf = (groups: readonly Group[], sizes: Sizes): number =>
   Math.min(...groups.map((group) => heightOf(sizes, group.kind)));
 
-/** One row, as large as fits and no card under its floor. */
-function oneRow(body: Body, groups: readonly Group[], floor: Sizes, mode: LoosePlayMode): Plan | null {
+/**
+ * One row, as large as fits and no card under its floor. With `shared` the groups may take one lane, their headings
+ * stacked beside it: the last resort, so only at the floor, never larger than any arrangement that keeps them apart.
+ */
+function oneRow(body: Body, groups: readonly Group[], floor: Sizes, mode: LoosePlayMode, shared: boolean): Plan | null {
   const full = Math.max(0, body.rect.height - 2);
   const share = groups.some((group) => group.kind === "ally") ? OTHER_SHARE : OTHER_ALONE_SHARE;
-  for (let height = full; height > 0; height -= 1) {
+  const top = shared ? Math.min(full, Math.max(floor.ally, Math.ceil(floor.other / share))) : full;
+  for (let height = top; height > 0; height -= 1) {
     const sizes = { ally: height, other: Math.floor(height * share) };
     if (groups.some((group) => heightOf(sizes, group.kind) < heightOf(floor, group.kind))) return null;
-    const row = rowOf(groups, sizes, body.rect.width, body.rect.height);
+    const row = rowOf(groups, sizes, body.rect.width, body.rect.height, shared);
     if (row) return { mode, body, rows: [row], wrap: false, sizes, least: leastOf(groups, sizes) };
   }
   return null;
@@ -234,11 +239,17 @@ function partings(groups: readonly Group[]): readonly (readonly (readonly Group[
 }
 
 /** Two rows of one height, every card the same size, as large as fits and none under its floor. */
-function twoRows(body: Body, groups: readonly Group[], floor: Sizes, mode: LoosePlayMode): readonly Plan[] {
+function twoRows(
+  body: Body,
+  groups: readonly Group[],
+  floor: Sizes,
+  mode: LoosePlayMode,
+  shared: boolean,
+): readonly Plan[] {
   const rowHeight = Math.floor((body.rect.height - ROW_GAP) / 2);
   const lowest = Math.max(...groups.map((group) => heightOf(floor, group.kind)));
   return partings(groups).flatMap((parting): readonly Plan[] => {
-    for (let height = rowHeight; height >= lowest; height -= 1) {
+    for (let height = shared ? Math.min(rowHeight, lowest) : rowHeight; height >= lowest; height -= 1) {
       const sizes = { ally: height, other: height };
       if (parting.length === 1) {
         const [only] = parting[0]!;
@@ -246,7 +257,7 @@ function twoRows(body: Body, groups: readonly Group[], floor: Sizes, mode: Loose
         if (headsWidth(1) + rowWidth(columns, widthOf(height)) > body.rect.width) continue;
         return [{ mode, body, rows: [{ groups: parting[0]!, shared: true }], wrap: true, sizes, least: height }];
       }
-      const rows = parting.map((each) => rowOf(each, sizes, body.rect.width, rowHeight));
+      const rows = parting.map((each) => rowOf(each, sizes, body.rect.width, rowHeight, shared));
       if (rows.every((row) => row !== null)) return [{ mode, body, rows, wrap: false, sizes, least: height }];
     }
     return [];
@@ -349,7 +360,8 @@ function floors(standard: Chosen | null): Sizes {
     const heights = (standard?.lanes ?? []).flatMap((each) =>
       each.entries.filter((entry) => (entry.kind === "ally") === allies).map((entry) => entry.slot.height),
     );
-    return Math.max(LOOSE_PLAY_FLOOR, heights.length > 0 ? Math.min(...heights) : 0);
+    // Crowded, it draws no lanes: its cards are still the size the next card size is held to.
+    return Math.max(LOOSE_PLAY_FLOOR, heights.length > 0 ? Math.min(...heights) : (standard?.cardHeight ?? 0));
   };
   return { ally: drawn(true), other: drawn(false) };
 }
@@ -367,12 +379,15 @@ function arrange(input: LoosePlayAreaInput): Chosen {
   const folds = stacked.some((group, i) => group.cards.length < loose[i]!.cards.length);
   const one: Body = { rect: underHeader(area), end: null };
   const two = twoRowBody(area, Math.max(floor.ally, floor.other));
-  const plans = [
-    oneRow(one, loose, floor, "row"),
-    folds ? oneRow(one, stacked, floor, "stacked") : null,
-    ...(two ? twoRows(two, loose, floor, "two") : []),
-    ...(two && folds ? twoRows(two, stacked, floor, "two") : []),
-  ].filter((plan) => plan !== null);
+  const plansWith = (shared: boolean): readonly Plan[] =>
+    [
+      oneRow(one, loose, floor, "row", shared),
+      folds ? oneRow(one, stacked, floor, "stacked", shared) : null,
+      ...(two ? twoRows(two, loose, floor, "two", shared) : []),
+      ...(two && folds ? twoRows(two, stacked, floor, "two", shared) : []),
+    ].filter((plan) => plan !== null);
+  const own = plansWith(false);
+  const plans = own.length > 0 ? own : plansWith(true);
   // The first of the largest: apart before stacked, one row before two.
   const best = plans.reduce<Plan | null>((held, plan) => (held && held.least >= plan.least ? held : plan), null);
   if (best) {

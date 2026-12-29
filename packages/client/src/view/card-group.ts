@@ -748,8 +748,11 @@ function crampedColumn<Group extends string>(
   };
 }
 
-/** The least a tile is wide and tall where rows are shared, and the width a heading over one is read in. */
-const SEEN = { tile: 56, heading: 84 } as const;
+/**
+ * The least a tile is wide and tall where rows are shared, and the width of a heading over a group there: with room
+ * for its "N ready", or for its name alone over a single card, which shows that itself.
+ */
+const SEEN = { tile: 56, heading: 120, headingOfOne: 84 } as const;
 /** What a shared row with your allies weighs in height beside a row without them. */
 const SHARED_ALLY_ROW = 1.5;
 
@@ -801,7 +804,9 @@ function sharedRows<Group>(
     const inside = row.reduce((total, { count }) => total + GROUP_GAP * (count - 1), 0);
     const each = Math.floor((across - inside) / cards);
     if (each < SEEN.tile || height - heading < SEEN.tile) return null;
-    const widths = row.map(({ count }) => Math.max(SEEN.heading, count * each + GROUP_GAP * (count - 1)));
+    const widths = row.map(({ count }) =>
+      Math.max(count > 1 ? SEEN.heading : SEEN.headingOfOne, count * each + GROUP_GAP * (count - 1)),
+    );
     const spare = across - widths.reduce((total, width) => total + width, 0);
     if (spare < 0) return null;
     let x = area.x;
