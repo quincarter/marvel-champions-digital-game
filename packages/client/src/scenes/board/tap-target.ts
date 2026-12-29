@@ -54,7 +54,9 @@ export function addTapTarget(scene: Phaser.Scene, rect: Rect, gesture: TapGestur
   if (shape) {
     zone.setInteractive({
       hitArea: new Phaser.Geom.Rectangle(0, 0, rect.width, rect.height),
-      hitAreaCallback: (_area: Phaser.Geom.Rectangle, x: number, y: number) => inShape(shape, rect.x + x, rect.y + y),
+      // The shape may reach past `rect`, which stops above a bar over the side's foot: a press there is not the side's.
+      hitAreaCallback: (area: Phaser.Geom.Rectangle, x: number, y: number) =>
+        Phaser.Geom.Rectangle.Contains(area, x, y) && inShape(shape, rect.x + x, rect.y + y),
       useHandCursor: true,
     });
   } else if (clip) {

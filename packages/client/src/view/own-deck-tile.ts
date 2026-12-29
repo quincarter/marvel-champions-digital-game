@@ -2,6 +2,7 @@
  * A hero's second deck (Ninja, Invocation) where your cards are one column over the piles: a tile at the head of a
  * group's row, as large as the cards in it, rather than a row of its own that takes their height. Pure layout.
  */
+import type { GearPlace } from "./card-group.js";
 import { CARD_ASPECT, type Rect } from "./layout.js";
 
 const GAP = 6;
@@ -12,11 +13,9 @@ const LEAST = { height: 30, width: 34, share: 0.5 } as const;
 
 export interface DeckTilePlaces<Group extends string> {
   /** The groups' places, the host's narrowed. */
-  readonly places: readonly { readonly group: Group; readonly rect: Rect }[];
+  readonly places: readonly GearPlace<Group>[];
   /** One for each deck, name and piles, as `drawSeparateDecks` takes it. */
   readonly tiles: readonly Rect[];
-  /** The first group's place as it was: what lies on its heading line is over the tiles too, and keeps that width. */
-  readonly first: Rect;
 }
 
 /**
@@ -24,7 +23,7 @@ export interface DeckTilePlaces<Group extends string> {
  * heading (`heading` high). Null where none has: the caller keeps the decks a place of their own.
  */
 export function deckTilePlaces<Group extends string>(
-  places: readonly { readonly group: Group; readonly rect: Rect }[],
+  places: readonly GearPlace<Group>[],
   order: readonly Group[],
   decks: readonly { readonly hasDiscard: boolean }[],
   heading: number,
@@ -46,8 +45,8 @@ export function deckTilePlaces<Group extends string>(
       return tile;
     });
     const narrowed = { ...host, x, width: host.x + host.width - x };
-    const laid = places.map((place) => (place.group === group ? { group, rect: narrowed } : place));
-    return { places: laid, tiles, first: places[0]!.rect };
+    const laid = places.map((place) => (place.group === group ? { ...place, rect: narrowed } : place));
+    return { places: laid, tiles };
   }
   return null;
 }
