@@ -178,7 +178,7 @@ export function villainStackBeside(game: GameState): GameState {
 }
 
 /** The first turn of a game built from a real one by `edit`. */
-async function startEdited(config: SessionConfig, edit: (game: GameState) => GameState): Promise<void> {
+export async function startEdited(config: SessionConfig, edit: (game: GameState) => GameState): Promise<void> {
   const probe = new SessionStore(new LocalEngineHost());
   await probe.start(config);
   useDevHost(new DevStateHost(edit(probe.state.game!), POOL_DEPS));

@@ -196,9 +196,10 @@ function tableCards(input: OpeningHandInput, under: number): Rect[] {
     const piles = zones.myPiles;
     const encounter = zones.encounter;
     const middle = viewport.x + viewport.width / 2;
+    const beside = columns ? [encounter, piles].flatMap((each) => each ?? []) : [];
     const between: Span = {
-      left: columns && encounter && encounter.x < middle ? Math.max(span.left, right(encounter) + 8) : span.left,
-      right: columns && piles && piles.x > middle ? Math.min(span.right, piles.x - 8) : span.right,
+      left: Math.max(span.left, ...beside.filter(({ x }) => x < middle).map((each) => right(each) + 8)),
+      right: Math.min(span.right, ...beside.filter(({ x }) => x > middle).map(({ x }) => x - 8)),
     };
     const clear = fitted(count, between, bottom - top, gap, cap, 3);
     return clear.width >= fit.width * CLEAR_OF_PILES ? centred(clear, between, top) : centred(fit, span, top);

@@ -71,7 +71,7 @@ describe("the marks on a loose-cards table", () => {
     expect(moved.myPlayArea.map((panel) => game.instances[panel.instanceId]!.cardId)).toContain("40190b");
   });
 
-  test("Mission Team is tagged as a campaign card", async () => {
+  test("Mission Team is tagged as a campaign card, and its mission counts the attempts toward its last", async () => {
     // The app's session starts a worker host before the dev host replaces it.
     vi.stubGlobal("window", {});
     vi.stubGlobal(
@@ -90,8 +90,12 @@ describe("the marks on a loose-cards table", () => {
       hand: [],
       atMission: [],
       top: [],
+      attempts: 1,
     });
     const game = appSession().store.state.game!;
+    // Its limit is read off the mission's own text.
+    const [mission] = boardModel(game, game.players[0]!.playerId, POOL_DEPS).scenarioPlayAreas[0]!.cards;
+    expect(mission!.scheme!.counters).toEqual([{ name: "attempt", count: 1, limit: 4 }]);
     const tagged = [...looseMarks(game, POOL_DEPS).byCard]
       .filter(([, marks]) => marks.some((mark) => mark.kind === "campaign"))
       .map(([id]) => game.instances[id]!.cardId as string);

@@ -177,6 +177,7 @@ import {
   scrollTargetOf,
   tabOfStop,
   tableCardsOf,
+  type TableCards,
   zoneJump,
   type ZoneMembers,
 } from "../view/board-zones.js";
@@ -266,7 +267,9 @@ import { hoverArea } from "../view/card-hover.js";
 import { zoomCardOf } from "../view/inspect-hold.js";
 import { choiceSheetKey, sheetIsCovered } from "../view/choice-sheet-sync.js";
 import type { PlaySheetData } from "./board/loose/play-sheet.js";
-import { campaignForSide, playSheetItems } from "../view/play-sheet-cards.js";
+import { heroSideCards, withoutForms } from "../view/hero-side-cards.js";
+import { ownCardStops } from "../view/own-cards.js";
+import { playSheetItems } from "../view/play-sheet-cards.js";
 import { syncSceneClock } from "../ui/scene-clock.js";
 import { replayReturnTarget } from "./replay-entry.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
@@ -390,7 +393,7 @@ import { VillainMotion } from "./board/loose/villain-motion.js";
 import type { VillainMotionPlan } from "../view/loose-villain-motion.js";
 import { HAND_SORT, PlayAreaShuffle } from "../view/play-area-shuffle.js";
 import { SchemeScrollState } from "./board/schemes.js";
-import { drawSide } from "./board/side-panel.js";
+import { drawSide, drawVillainSides } from "./board/side-panel.js";
 import { forgetPayerPage, payingRoom } from "./board/payer-row.js";
 import type { LargeSchemeShape } from "../view/scheme-list-layout.js";
 import { scenarioAreaPile } from "../view/scenario-area-pile.js";
@@ -408,6 +411,7 @@ import {
 } from "./board/table-targeting.js";
 import { drawTargetPrompt } from "./board/prompt-box.js";
 import { aboveBox, cardUnder, mostlyUnder, picksOnTable, sideAbove } from "../view/table-targeting.js";
+import { villainSides } from "../view/shared-side.js";
 import { askedCard } from "../view/table-question.js";
 import { localChoice, setLocalChoice } from "../view/local-choice.js";
 import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
@@ -462,7 +466,7 @@ import {
 import { LOOSE_DRAWERS } from "./board/loose/index.js";
 import { TILE_DRAWERS } from "./board/loose/tiles/index.js";
 import { PANEL_DRAWERS } from "./board/zone-drawers.js";
-import { drawPlayArea, drawScenarioPlayAreas, railAwaitsDraw, villainLeadChips } from "./board/zones.js";
+import { drawPlayArea, drawScenarioPlayAreas, railAwaitsDraw } from "./board/zones.js";
 import { avatarSwapAnnouncements } from "../view/avatar-swap-banner.js";
 import { levelUpCaptions } from "../view/level-up-banner.js";
 import { referenceCardViews, type ReferenceCardView } from "../view/reference-cards.js";
@@ -808,7 +812,7 @@ export class BoardScene extends Phaser.Scene {
     hasTile: (id) => this.#frame.focusRects.has(focusKey({ kind: "card", instanceId: id })),
     tableCards: () => {
       if (!this.#model) return [];
-      const table = tableCardsOf(this.#model);
+      const table = this.#tableCardsOf(this.#model);
       return [...table.playArea, ...table.villain, ...table.team];
     },
     // A ring on the tab being shown is a stop at the end of the focus route; Enter opens its panel.
@@ -3514,6 +3518,7 @@ export class BoardScene extends Phaser.Scene {
       myPiles: layout.looseCards ? layout.zones.myPiles : null,
       standardZones: standardZonesOf(viewport, layoutOptions, layout),
       settledZones: settled.zones,
+      scrollsOn: layout.maxScroll - layout.scrollY,
       cardScale,
       tableScale: tableScaleOf(layout, cardScale),
       formFactor: layout.formFactor,
@@ -3801,10 +3806,12 @@ export class BoardScene extends Phaser.Scene {
       });
     }
     const { sides } = layout;
+    // Of two villains the other has the top of their side, where both faces fit (`view/shared-side.ts`).
+    const onSide = sides ? villainSides(sides, model) : null;
     if (missionSplit.enemies || missionSplit.area)
       part("enemies", () => {
         if (missionSplit.enemies)
-          draw.enemies(ctx, missionSplit.enemies, model, {
+          draw.enemies(ctx, missionSplit.enemies, onSide?.rowModel ?? model, {
             villain: zones.villain,
             villainAside: sides !== undefined,
           });
@@ -3826,35 +3833,26 @@ export class BoardScene extends Phaser.Scene {
           drawDealtPile(ctx, me, "compact", model.perspectiveId, model.myDealt);
         } else if (sides) {
           const side = plan ? sideAbove(sides.hero, plan.rect) : sides.hero;
-          drawSide(ctx, side, model.me, {
+          drawSide(ctx, side, withoutForms(model), {
             inPlay: new Set(model.myPlayArea.map((panel) => panel.instanceId)),
             kind: "hero",
             playerId: model.perspectiveId,
             statsElsewhere: powersSayStats(layout.basics),
             covers,
             dealt: model.myDealt,
-            campaign: campaignForSide(model, layout),
+            aside: heroSideCards(model, layout),
           });
         } else draw.identity(ctx, me, model);
       });
-    const villain = model.villain;
-    if (sides && villain) {
-      // One of several says which it is, as his panel does.
-      const among = model.villains.length > 1 && model.villains.find((v) => v.panel.instanceId === villain.instanceId);
+    if (sides && onSide && model.villain) {
       // Beside the play area he holds the handle that reopens the last villain phase (`reviewHandleBand`).
       const beside = playArea !== null && sides.villain.rect.y + sides.villain.rect.height > playArea.y;
       const keepPicture = beside && this.#reviewHandleShown() ? SIDE_HANDLE_ROOM : 0;
-      const options = {
-        kind: "villain" as const,
-        covers,
-        keepPicture,
-        ...(among ? { leadChips: villainLeadChips(among) } : {}),
-      };
       // A payment's box stands over this side's foot and grows with its row of cards: his words move up by it.
       const paying = !plan && layout.prompt ? this.#controller.paymentView() : null;
       const under = plan?.rect ?? (paying && payingRoom(layout.prompt!, paying));
-      const side = under ? sideAbove(sides.villain, under) : sides.villain;
-      part("villain", () => drawSide(ctx, side, villain, options));
+      const main = under ? sideAbove(onSide.main, under) : onSide.main;
+      part("villain", () => drawVillainSides(ctx, { ...onSide, main }, model, { covers, keepPicture }));
     }
     if (myPiles) part("myPiles", () => draw.myPiles?.(ctx, myPiles, model));
     if (playArea)
@@ -5265,12 +5263,16 @@ export class BoardScene extends Phaser.Scene {
     );
   }
 
+  #tableCardsOf(model: BoardModel): TableCards {
+    return tableCardsOf(model, this.looseCards ? ownCardStops(model) : []);
+  }
+
   /** The cards each zone holds right now, for the zone jumps and the right stick (`view/board-zones.ts`). */
   #zoneMembers(): ZoneMembers | null {
     // The table as drawn: a card moved to another side of it (a campaign card) is jumped to where it lies.
     const model = this.#drawnModel ?? this.#model;
     if (!model) return null;
-    const table = tableCardsOf(model);
+    const table = this.#tableCardsOf(model);
     return {
       hand: new Set(model.hand.map((card) => card.instanceId)),
       playArea: new Set(table.playArea),

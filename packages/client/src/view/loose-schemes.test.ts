@@ -7,8 +7,10 @@ import {
   looseSchemeLayout,
   looseSchemesExtent,
   looseStackLayout,
+  schemesTurned,
   type LooseSchemeLayout,
 } from "./loose-schemes.js";
+import { schemesPlaces } from "./card-group.js";
 import { placeStrip, type StripEntry } from "./scenario-strip.js";
 
 /** The zone on a desktop, a tablet held sideways, one held upright (wide and low), and narrow and tall ones. */
@@ -108,6 +110,14 @@ describe("looseSchemeLayout", () => {
     }
     // The case that put a pile on the card: a lone large scheme with the strip beside it.
     expect(beside).toBeGreaterThan(0);
+  });
+
+  it("measures the smaller of two main schemes, one a tile beside the other", () => {
+    const zone = { x: 0, y: 0, width: 500, height: 300 };
+    const input = { mains: 2, sides: 1, linesHeight: () => 0 };
+    const [large, tile] = looseSchemeLayout(zone, input).rows;
+    expect(tile!.card.width).toBeLessThan(large!.card.width);
+    expect(looseSchemesExtent(zone, input).main).toEqual(tile!.card);
   });
 
   it("lays full cards in a row while they stay readable, then small tiles beside a larger main scheme", () => {
@@ -264,6 +274,25 @@ describe("looseStackLayout", () => {
     expect(looseStackLayout(RECTS[0]!, 6, line)!.behind).toHaveLength(3);
     expect(looseStackLayout({ x: 0, y: 0, width: 544, height: 182 }, 6, line)!.behind.length).toBeLessThan(3);
     expect(looseStackLayout({ x: 0, y: 0, width: 544, height: 120 }, 6, line)).toBeNull();
+  });
+});
+
+describe("schemesTurned", () => {
+  it("puts the main schemes in the outer corner, in their order, and the side schemes' group on their other side", () => {
+    for (const area of RECTS)
+      for (const mains of [1, 2])
+        for (const sides of [0, 3]) {
+          const usual = schemesPlaces(area, { mains, sides, sidesOpen: false, small: false });
+          const turned = schemesTurned(area, usual);
+          const end = area.x + area.width;
+          expect(Math.max(...turned.mains.map((main) => main.x + main.width))).toBeCloseTo(end, 5);
+          expect(turned.mains.map((main) => main.width)).toEqual(usual.mains.map((main) => main.width));
+          if (mains === 2) expect(turned.mains[1]!.x).toBeGreaterThanOrEqual(turned.mains[0]!.x);
+          if (!turned.sides) continue;
+          expect(turned.sides.x).toBeGreaterThanOrEqual(area.x - 0.5);
+          expect(turned.sides.x + turned.sides.width).toBeLessThanOrEqual(end + 0.5);
+          for (const main of turned.mains) expect(overlaps(main, turned.sides)).toBe(false);
+        }
   });
 });
 

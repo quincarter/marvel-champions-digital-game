@@ -69,6 +69,7 @@ const frame = {
   hitRects: new Map(),
   focusRects: new Map(),
   pileRects: new Map(),
+  sideShapes: new Map(),
 } as unknown as BoardFrame;
 const landing = { frame, model: { perspectiveId: "p1" } as unknown as BoardModel, game };
 
