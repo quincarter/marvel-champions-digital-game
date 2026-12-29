@@ -17,6 +17,7 @@
  */
 import { romanStage } from "./roman-stage.js";
 import {
+  difficultySetAlternativesFor,
   packScenarioOffer,
   playableScenarioOffer,
   RANDOM_VILLAIN,
@@ -265,6 +266,8 @@ export interface SetupOptionRow {
   /** Longer than a label: for Inspect or a help line, never drawn in the card. */
   readonly help: string;
   readonly control: OptionControl;
+  /** The scenario has no use for this option: its chips are drawn off, with this short reason under them. */
+  readonly unavailable?: string;
 }
 
 /** The label of a Standard or Expert alternative on a chip: the numeral after the classification ("Standard II" is "II"). */
@@ -274,6 +277,29 @@ export function setChipLabel(setName: string): string {
 }
 
 const DEFAULT_SET = "default";
+
+/** What a scenario that uses the plain Standard and Expert sets is offered: the chips a scenario without them shows off. */
+const PLAIN_DIFFICULTY_SETS = {
+  standardEncounterSetIds: [encounterSetId("standard")],
+  expertEncounterSetIds: [encounterSetId("expert")],
+};
+
+/**
+ * Why the Standard or Expert set chips are off here, or null where the scenario uses both sets. Breakout has neither
+ * set ("The Wrecking Crew does not use other encounter sets", the pack's insert p. 7, "Adjustable Difficulty");
+ * Kingpin has no Standard set but still takes the Expert set (MC60 p. 23). The Hood insert's alternatives stand in
+ * only "when a scenario requires" the set. A pack scenario may have a Standard set and no Expert set.
+ */
+export function noDifficultySetsReason(
+  scenario: Pick<Scenario, "name" | "standardEncounterSetIds" | "expertEncounterSetIds"> | undefined,
+): string | null {
+  if (!scenario) return null;
+  const standard = scenario.standardEncounterSetIds.length > 0;
+  const expert = scenario.expertEncounterSetIds.length > 0;
+  if (standard && expert) return null;
+  if (standard) return `${scenario.name} uses no Expert set.`;
+  return expert ? `${scenario.name} uses no Standard set.` : `${scenario.name} uses no Standard or Expert set.`;
+}
 
 /** An installed house rule the setup can switch on (a loaded `house-rule` pack that adds traits). */
 export interface SetupHouseRule {
@@ -305,12 +331,13 @@ export function setupOptionRowsOf(
     kind: "standard" | "expert",
     alternatives: readonly string[],
     chosen: string | undefined,
+    unavailable: string | null = null,
   ): SetupOptionRow => {
     const chip = (id: string, label: string): OptionChip => ({
       action: `${kind}Set:${id}`,
       label,
-      selected: id === DEFAULT_SET ? chosen === undefined : chosen === id,
-      enabled: true,
+      selected: unavailable === null && (id === DEFAULT_SET ? chosen === undefined : chosen === id),
+      enabled: unavailable === null,
     });
     return {
       id: kind === "standard" ? "standardSet" : "expertSet",
@@ -334,12 +361,22 @@ export function setupOptionRowsOf(
           },
         ],
       },
+      ...(unavailable !== null ? { unavailable } : {}),
     };
   };
+  const record = currentScenarios().find((s) => (s.id as string) === draft.scenarioId);
+  const noSets = noDifficultySetsReason(record);
+  const plain = noSets === null ? null : difficultySetAlternativesFor(PLAIN_DIFFICULTY_SETS);
   if (offer.difficultySets.standard.length > 0)
     rows.push(setRow("standard", offer.difficultySets.standard, draft.difficultySets?.standard as string | undefined));
-  if (expertSetApplies(draft) && offer.difficultySets.expert.length > 0)
-    rows.push(setRow("expert", offer.difficultySets.expert, draft.difficultySets?.expert as string | undefined));
+  else if (plain && record?.standardEncounterSetIds.length === 0)
+    rows.push(setRow("standard", plain.standard, undefined, noSets));
+  if (expertSetApplies(draft)) {
+    if (offer.difficultySets.expert.length > 0)
+      rows.push(setRow("expert", offer.difficultySets.expert, draft.difficultySets?.expert as string | undefined));
+    else if (plain && record?.expertEncounterSetIds.length === 0)
+      rows.push(setRow("expert", plain.expert, undefined, noSets));
+  }
 
   rows.push(...playModeRows(draft, offer.skirmish));
 
