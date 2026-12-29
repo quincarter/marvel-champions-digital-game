@@ -1,7 +1,8 @@
 /**
- * Where the environments with a goal lie as wide picture tiles by the schemes (`scenes/board/loose/goal-tile.ts`):
- * under them where the schemes are a column, at the end of them where they are a row. Null leaves those cards where
- * the other environments lie, rather than crowd the schemes out. Pure layout.
+ * Where the environments with a goal and the captive allies lie as picture tiles by the schemes
+ * (`scenes/board/loose/goal-tile.ts`): under them where the schemes are a column, at the end of them where they are a
+ * row. Null leaves the goals where the other environments lie, rather than crowd the schemes out; a captive always has
+ * a place. Pure layout.
  */
 import type { EnvironmentPanel } from "./board-model.js";
 import type { Rect } from "./layout.js";
@@ -50,4 +51,13 @@ export function goalTileRoom(area: Rect, count: number, across: boolean, schemes
   if (across) return beside(area, count, schemes);
   // A column too low for a tile under it may still be wide enough for one at its side.
   return under(area, count) ?? beside(area, count, 1, BESIDE.wideScheme);
+}
+
+/** A captive's tile: placed as a goal's is, and where that has no room, narrow at the end of the schemes. */
+export function captiveTileRoom(area: Rect, count: number, across: boolean, schemes: number): GoalTileRoom {
+  const room = goalTileRoom(area, count, across, schemes);
+  if (room) return room;
+  const width = Math.floor(Math.min(TILE_WIDTH.least, (area.width - GAP * count) / (count + 1)));
+  const rest = { ...area, width: area.width - count * (width + GAP) };
+  return { rest, slots: row({ ...area, x: area.x + rest.width + GAP }, count, width) };
 }

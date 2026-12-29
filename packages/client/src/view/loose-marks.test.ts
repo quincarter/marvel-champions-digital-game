@@ -9,9 +9,8 @@ import { nextTurn } from "../store/dev-game-steps.js";
 import { SessionStore } from "../store/session-store.js";
 import { boardModel } from "./board-model.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
-import { withoutCaptivesShown } from "./loose-captives.js";
+import { isHeldCaptive, withoutCaptivesShown } from "./loose-captives.js";
 import { looseMarks, type MarkKind } from "./loose-marks.js";
-import { schemeTileLines } from "./loose-scheme-tiles.js";
 import { stripItems } from "./loose-strip-items.js";
 
 async function start(scenarioId: string): Promise<GameState> {
@@ -189,7 +188,7 @@ describe("the villain's side and captives", () => {
     expect(items.map((item) => item.kind)).toContain("scheme");
   });
 
-  test("only a captive a scheme drew leaves the enemies", () => {
+  test("only a captive already drawn leaves the enemies", () => {
     const panel = (id: string) => ({ instanceId: id as InstanceId });
     const table = { minions: [panel("a"), panel("b")] } as unknown as ReturnType<typeof model>;
     expect(withoutCaptivesShown(table, new Set(["a" as InstanceId])).minions.map((each) => each.instanceId)).toEqual([
@@ -198,13 +197,10 @@ describe("the villain's side and captives", () => {
     expect(withoutCaptivesShown(table, new Set()).minions).toHaveLength(2);
   });
 
-  test("a scheme tile has a line for each captive it holds", () => {
-    const lines = schemeTileLines(model().mainScheme, {
-      ability: null,
-      live: new Set(),
-      captives: [{ id: "odin" as InstanceId, text: "Odin", tag: "CAPTIVE" }],
-    });
-    expect(lines).toContainEqual(expect.objectContaining({ kind: "captive", id: "odin" }));
+  test("Hela's Odin is told apart from her minions, so he gets a tile of his own", async () => {
+    const hela = await start("hela");
+    const { minions } = boardModel(hela, hela.players[0]!.playerId, POOL_DEPS);
+    expect(minions.filter(isHeldCaptive).map((panel) => hela.instances[panel.instanceId]!.cardId)).toEqual(["21139a"]);
   });
 });
 

@@ -69,7 +69,7 @@ function drawTiles(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across:
     });
   });
   if (sides.length === 0) return;
-  const holders = schemeHolders(ctx, sides);
+  const holders = schemeHolders(sides);
   ctx.stacks.holderAnswers("schemes", holders);
   let area = layout.sideArea;
   if (together) {

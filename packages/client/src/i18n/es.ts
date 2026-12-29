@@ -2422,6 +2422,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.mark.inPlay": "EN JUEGO",
   "board.mark.activeScheme": "ACTIVO",
   "board.mark.captive": "CAUTIVO",
+  "board.tile.heldCaptive": "Cautivo",
   "board.strip.area.mission": "{name} · nadie la controla",
   "board.strip.area.neutral": "{name} · compartida por el grupo",
   "board.strip.short.mission": "MISIÓN",

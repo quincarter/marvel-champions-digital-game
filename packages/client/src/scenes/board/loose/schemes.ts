@@ -51,7 +51,7 @@ import { takeGoalTiles } from "./goal-tile.js";
 import { drawCardMarks } from "./marks.js";
 import { drawScenarioStrip, foldedChips } from "./scenario-strip.js";
 import { stripItems } from "../../../view/loose-strip-items.js";
-import { INK_EDGE, captiveWords, drawCaptive, drawThreatBar, paintSchemeTile } from "./scheme-tile.js";
+import { INK_EDGE, drawThreatBar, paintSchemeTile } from "./scheme-tile.js";
 import { shownName } from "../../../view/shown-name.js";
 import { appSession } from "../../../session.js";
 
@@ -67,15 +67,6 @@ interface SchemeLine {
 
 /** A tap on the scheme: the usual one, or the stack's front card's fan and swipe. */
 type SchemeTap = { readonly onTap: () => void; readonly drag?: RowDrag };
-
-/** A captive ally under the scheme that holds it. */
-function captiveLine(ctx: BoardDrawContext, scheme: SchemePanel, id: InstanceId): SchemeLine {
-  const { text, tag } = captiveWords(ctx, id);
-  return {
-    height: (width) => Math.max(24, footStripLayout(text, width, tag.length * 7.2 + 8).height),
-    draw: (rect) => drawCaptive(ctx, rect, scheme, id),
-  };
-}
 
 /** What `scheme` says beside its card, in the order a scheme row says it. */
 function schemeLines(ctx: BoardDrawContext, scheme: SchemePanel, dim: number, tap?: SchemeTap): SchemeLine[] {
@@ -152,7 +143,6 @@ function schemeLines(ctx: BoardDrawContext, scheme: SchemePanel, dim: number, ta
   if (ability) {
     lines.push(strip(ability, usable ? "ability" : "note"));
   }
-  for (const captive of ctx.tableMarks?.captives.get(id) ?? []) lines.push(captiveLine(ctx, scheme, captive));
   return lines;
 }
 
@@ -240,22 +230,6 @@ function paintLooseScheme(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: S
   for (const register of targets) register();
 }
 
-/**
- * As a new pick opens that no scheme can take but a captive can, the stack brings his scheme to the front, so he is
- * answered where he lies. Left alone after, so the player can still turn the stack.
- */
-function bringCaptorForward(ctx: BoardDrawContext, all: readonly SchemePanel[]): void {
-  const { selection } = ctx.controller;
-  if (selection.kind !== "targeting") return;
-  const { targets } = selection.action;
-  if (ctx.schemeScroll.stackTargets === targets.map(String).join(",")) return;
-  if (all.some((scheme) => targets.includes(scheme.instanceId))) return;
-  const captor = all.find((scheme) =>
-    (ctx.tableMarks?.captives.get(scheme.instanceId) ?? []).some((id) => targets.includes(id)),
-  );
-  if (captor) ctx.schemeScroll.stackFront = captor.instanceId;
-}
-
 /** Stack schemes: the fanned stack of the usual table, its front card a loose one. */
 function drawLooseStack(ctx: BoardDrawContext, rect: Rect, all: readonly SchemePanel[]): boolean {
   // Built once: each build asks the controller what is legal, and the layout measures at many widths.
@@ -263,7 +237,6 @@ function drawLooseStack(ctx: BoardDrawContext, rect: Rect, all: readonly SchemeP
   const lines = (width: number): number => Math.max(...built.map((each) => linesHeight(each, width, "card")));
   const stack = looseStackLayout(rect, all.length, lines, ctx.standardZones.threat?.height);
   if (!stack) return false;
-  bringCaptorForward(ctx, all);
   // The header's words are ink, so they get paper of their own on the table's ground.
   const { header } = stack;
   const plate = ctx.scene.add.graphics();
@@ -348,7 +321,7 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
   const mains = [model.mainScheme, ...model.extraMainSchemes];
   const sides = model.sideSchemes;
   const sidesOpen = ctx.stacks.opened === "schemes";
-  ctx.stacks.holderAnswers("schemes", schemeHolders(ctx, sides));
+  ctx.stacks.holderAnswers("schemes", schemeHolders(sides));
   const places = schemesPlaces(rect, {
     mains: mains.length,
     sides: sides.length,
@@ -384,7 +357,7 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
   // A question about one of these fans the schemes out, as one about a scheme does.
   ctx.stacks.lies(
     "schemes",
-    schemeHolders(ctx, sides).flatMap((each) => each.holds),
+    schemeHolders(sides).flatMap((each) => each.holds),
     true,
   );
 }

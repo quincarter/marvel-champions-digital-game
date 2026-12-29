@@ -2387,6 +2387,7 @@ export const en = {
   "board.mark.inPlay": "IN PLAY",
   "board.mark.activeScheme": "ACTIVE",
   "board.mark.captive": "CAPTIVE",
+  "board.tile.heldCaptive": "Held captive",
   "board.strip.area.mission": "{name} · no player controls it",
   "board.strip.area.neutral": "{name} · shared by the pod",
   "board.strip.short.mission": "MISSION",
