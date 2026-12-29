@@ -560,6 +560,7 @@ describe("an attack prevented whole, with a choice opened before the hit closed"
       emptyWalkthrough(1),
       events([
         { type: "stepChanged", to: { phase: "villain", kind: "enemyActivations" } },
+        { type: "enemyActivated", enemyInstanceId: enemy, playerId: viewer, activation: "attack" },
         {
           type: "attackResolved",
           enemyInstanceId: enemy,

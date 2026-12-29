@@ -50,10 +50,9 @@ export interface SpotlightNames {
 /**
  * The activation the boost card on `beat` is for, as far as the beats tell: an attack is known at the flip; a scheme
  * is known once its `schemeResolved` names the scheme that took the threat (a side scheme, another player's main
- * scheme). One an effect started ("Rhino attacks you" on Stampede) has no `enemyActivated`, so the walkthrough files it
- * as a provisional scheme until its resolution says which it was. The beats after the flip, which the walkthrough
- * already holds when the phase came in one burst, can say; only this activation's own beats are read (the card stays
- * in its boosts, and it is not dealt again after a reshuffle). Null while they don't.
+ * scheme). The beats after the flip, which the walkthrough already holds when the phase came in one burst, can say;
+ * only this activation's own beats are read (the card stays in its boosts, and it is not dealt again after a
+ * reshuffle). Null while they don't.
  */
 function settledActivation(
   beat: WalkthroughBeat,
@@ -69,7 +68,7 @@ function settledActivation(
     const settled = next.activation;
     if (!settled) continue;
     if (!settled.boosts.some((entry) => entry.instanceId === card)) break;
-    if (settled.kind === "attack") return activation.provisional ? settled : null;
+    if (settled.kind === "attack") return null;
     if (settled.resolved) return settled;
   }
   return null;
@@ -100,7 +99,7 @@ export function boostSpotlightOf(
           ? { kind: "scheme", instanceId: activation.resolved.schemeInstanceId }
           : { kind: "unknown", instanceId: enemyId };
   // A scheme whose destination is not known yet still says it is a scheme, without naming one.
-  const schemes = activation?.kind === "scheme" || (beat.activation.kind === "scheme" && !beat.activation.provisional);
+  const schemes = beat.activation.kind === "scheme";
   return spotlightFor(
     {
       key: boostHoldKey(card, revealed),

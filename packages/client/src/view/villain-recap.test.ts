@@ -1,3 +1,4 @@
+import { cardName } from "./names.js";
 import { beforeAll, describe, expect, test } from "vitest";
 import { applyCommand, maxHitPoints, type Command, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
@@ -468,6 +469,7 @@ describe("appendWalkthrough: what a boost card did (#1712)", () => {
         ...emptyWalkthrough(1),
         activeStep: 2,
         activation: {
+          id: 1,
           kind: "attack",
           enemyInstanceId: game.activeVillainId!,
           attackedPlayerId: player.playerId,
@@ -484,18 +486,27 @@ describe("appendWalkthrough: what a boost card did (#1712)", () => {
     expect(walkthrough.steps[1]!.beats.map((beat) => beat.boostEffect)).toEqual([true, undefined]);
   }, 60_000);
 
-  test("cards it discards from the encounter deck are one line on the row, with their count", async () => {
+  test("cards it discards from the encounter deck are one line on the row, with their count and names", async () => {
     const store = new SessionStore(new LocalEngineHost());
     await playConcussiveBlastGame(store);
     const game = store.state.game!;
     const player = game.players[0]!;
     const [deckId, pile] = Object.entries(game.encounterDecks)[0]!;
     const [boost, ...rest] = pile.deck;
+    // The table as the discards left it: the seven are face up in the pile, so their names are public.
+    const after: GameState = {
+      ...game,
+      encounterDecks: {
+        ...game.encounterDecks,
+        [deckId]: { ...pile, deck: [boost!, ...rest.slice(7)], discard: [...pile.discard, ...rest.slice(0, 7)] },
+      },
+    };
     const walkthrough = appendWalkthrough(
       {
         ...emptyWalkthrough(1),
         activeStep: 2,
         activation: {
+          id: 1,
           kind: "attack",
           enemyInstanceId: game.activeVillainId!,
           attackedPlayerId: player.playerId,
@@ -512,11 +523,14 @@ describe("appendWalkthrough: what a boost card did (#1712)", () => {
         how: "effect" as const,
         at: "discard" as const,
       })),
-      game,
+      after,
       player.playerId,
       POOL_DEPS,
     );
-    const recap = villainRecapOf(walkthrough, game, game, player.playerId, POOL_DEPS);
-    expect(recap.columns[1]!.entries[0]!.effects).toEqual(["7 cards were discarded from the encounter deck."]);
+    const recap = villainRecapOf(walkthrough, game, after, player.playerId, POOL_DEPS);
+    const lines = recap.columns[1]!.entries[0]!.effects;
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^7 cards were discarded from the encounter deck: /);
+    for (const instanceId of rest.slice(0, 7)) expect(lines[0]).toContain(cardName(after, instanceId));
   }, 60_000);
 });

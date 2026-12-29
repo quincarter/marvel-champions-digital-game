@@ -55,6 +55,7 @@ function walk(
 }
 
 const attackOn = (enemy: InstanceId, target: PlayerId, resolved: boolean): ActivationBeat => ({
+  id: 1,
   kind: "attack",
   enemyInstanceId: enemy,
   attackedPlayerId: target,
@@ -90,10 +91,7 @@ describe("the recap's rows", () => {
       activeChange: { from: enemy, to: second ?? enemy, reason: "effect", via: null },
     });
     const recap = villainRecapOf(
-      walk([
-        [],
-        [beat("b1", "attacks", { eventType: "enemyActivated", activation: hit, startsActivation: true }), moved],
-      ]),
+      walk([[], [beat("b1", "attacks", { eventType: "enemyActivated", activation: hit }), moved]]),
       null,
       game,
       p1,
@@ -112,7 +110,7 @@ describe("the recap's rows", () => {
     const open = attackOn(enemy, p1, false);
     const done = attackOn(enemy, p1, true);
     const beats = [
-      beat("b1", "attacks", { eventType: "enemyActivated", activation: open, startsActivation: true }),
+      beat("b1", "attacks", { eventType: "enemyActivated", activation: open }),
       beat("b2", "The active villain is now X.", {
         eventType: "activeVillainChanged",
         activation: open,
@@ -132,17 +130,12 @@ describe("the recap's rows", () => {
     const p1 = game.players[0]!.playerId;
     const open = attackOn(enemy, p1, false);
     const done = attackOn(enemy, p1, true);
-    const under = { encounterInstanceId: card };
+    const under = { within: { kind: "reveal", at: 0 } } as const;
     const beats = [
       beat("b1", "Card revealed.", { ...under, eventType: "encounterCardRevealed" }),
-      beat("b2", "Each minion attacks you.", {
-        ...under,
-        eventType: "enemyActivated",
-        activation: open,
-        startsActivation: true,
-      }),
-      beat("b3", "Hit you for 4.", { ...under, eventType: "attackResolved", activation: done }),
-      beat("b4", "The card is discarded.", { ...under, eventType: "cardMoved", activation: done }),
+      beat("b2", "Each minion attacks you.", { eventType: "enemyActivated", activation: open }),
+      beat("b3", "Hit you for 4.", { eventType: "attackResolved", activation: done }),
+      beat("b4", "The card is discarded.", { ...under, eventType: "cardMoved", activation: { ...done, over: true } }),
     ];
     const recap = villainRecapOf(
       walk([[], [], [], beats], [{ instanceId: card, cardId: game.instances[card]!.cardId, playerId: p1 }]),
@@ -152,8 +145,8 @@ describe("the recap's rows", () => {
       POOL_DEPS,
     );
     const rows = recap.columns[3]!.entries;
-    expect(rows.map((row) => row.kind)).toEqual(["card", "activation"]);
-    expect(rows[0]!.effects).toEqual(["The card is discarded."]);
+    expect(rows.map((row) => row.kind)).toEqual(["card", "activation", "card"]);
+    expect(rows[2]!.headline).toBe("The card is discarded.");
     expect(rows[1]!.headline).toMatch(/ attacks you$/);
     expect(rows[1]!.detail).toBe("ATK 3 + boost 1 = 4");
   });
@@ -165,13 +158,13 @@ describe("the recap's rows", () => {
     const p1 = game.players[0]!.playerId;
     const open = attackOn(enemy, p1, false);
     const done = attackOn(enemy, p1, true);
-    const under = { encounterInstanceId: enemy };
+    const under = { within: { kind: "reveal", at: 0 } } as const;
     const beats = [
       beat("b1", "Card revealed.", { ...under, eventType: "encounterCardRevealed" }),
-      beat("b2", "Attacks you.", { ...under, eventType: "enemyActivated", activation: open, startsActivation: true }),
-      beat("b3", "Hit you for 4.", { ...under, eventType: "attackResolved", activation: done }),
-      beat("b4", "4 not dealt.", { ...under, eventType: "damageNotDealt", activation: done }),
-      beat("b5", "The card is discarded.", { ...under, eventType: "cardMoved", activation: done }),
+      beat("b2", "Attacks you.", { eventType: "enemyActivated", activation: open }),
+      beat("b3", "Hit you for 4.", { eventType: "attackResolved", activation: done }),
+      beat("b4", "4 not dealt.", { eventType: "damageNotDealt", activation: done }),
+      beat("b5", "The card is discarded.", { ...under, eventType: "cardMoved", activation: { ...done, over: true } }),
     ];
     const recap = villainRecapOf(
       walk([[], [], [], beats], [{ instanceId: enemy, cardId: game.instances[enemy]!.cardId, playerId: p1 }]),
@@ -180,7 +173,9 @@ describe("the recap's rows", () => {
       p1,
       POOL_DEPS,
     );
-    expect(recap.columns[3]!.entries[0]!.effects).toEqual(["The card is discarded."]);
+    const rows = recap.columns[3]!.entries;
+    expect(rows[1]!.effects).toEqual(["4 not dealt."]);
+    expect(rows[2]!.headline).toBe("The card is discarded.");
   });
 });
 

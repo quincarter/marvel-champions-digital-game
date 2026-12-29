@@ -3,6 +3,7 @@ import type { GameEvent, GameState } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
+import { activating, revealing } from "./engine-frames.test-support.js";
 import { villainRecapOf } from "./villain-recap.js";
 import { appendWalkthrough, choiceHiddenBy, emptyWalkthrough } from "./villain-walkthrough.js";
 
@@ -34,40 +35,44 @@ describe("the active counter moving, in the walkthrough", () => {
 });
 
 describe("an activation an encounter card starts", () => {
-  test("has no enemyActivated, so its first boost card begins it and its resolution settles it", async () => {
+  test("has no enemyActivated: it is known for what it is from its first boost card, and settled by its resolution", async () => {
     const game = await breakout();
     const p1 = game.players[0]!.playerId;
     const enemy = game.villains[0]!.instanceId;
     const card = game.villains[1]!.instanceId;
     const boost = game.villains[2]!.instanceId;
-    const scheme = game.mainScheme.instanceId;
     const events = [
       { type: "stepChanged", from: game.step, to: { phase: "villain", kind: "revealEncounterCards" } },
-      { type: "encounterCardRevealed", instanceId: card, cardId: game.instances[card]!.cardId, playerId: p1 },
-      { type: "boostCardFlipped", enemyInstanceId: enemy, instanceId: boost, boostIcons: 1 },
-      {
-        type: "schemeResolved",
-        enemyInstanceId: enemy,
-        schemeInstanceId: scheme,
-        baseSch: 2,
-        boostIcons: 1,
-        threatBonus: 0,
-        threatPlaced: 3,
-      },
+      ...revealing("r", [
+        { type: "encounterCardRevealed", instanceId: card, cardId: game.instances[card]!.cardId, playerId: p1 },
+        ...activating({ frameId: "a", kind: "scheme", enemy, player: p1 }, [
+          { type: "boostCardFlipped", enemyInstanceId: enemy, instanceId: boost, boostIcons: 1 },
+          {
+            type: "schemeResolved",
+            enemyInstanceId: enemy,
+            schemeInstanceId: game.mainScheme.instanceId,
+            baseSch: 2,
+            boostIcons: 1,
+            threatBonus: 0,
+            threatPlaced: 3,
+          },
+        ]),
+      ]),
     ] as unknown as GameEvent[];
     const walkthrough = appendWalkthrough(emptyWalkthrough(1), events, game, p1, POOL_DEPS);
     const beats = walkthrough.steps[3]!.beats;
     const flipped = beats.find((beat) => beat.eventType === "boostCardFlipped")!;
-    expect(flipped.startsActivation).toBe(true);
-    expect(flipped.activation).toMatchObject({ kind: "scheme", provisional: true, resolved: null });
+    expect(flipped.activation).toMatchObject({ kind: "scheme", playerId: p1, resolved: null });
     // The flip beat names its boost card, so "Hold each encounter card" can stop on a Boost ability (#1342).
     expect(flipped.boostInstanceId).toBe(boost);
     expect(beats.filter((beat) => beat.boostInstanceId !== undefined)).toHaveLength(1);
     const settled = beats.find((beat) => beat.eventType === "schemeResolved")!;
-    expect(settled.startsActivation).toBeUndefined();
-    expect(settled.activation).toMatchObject({ kind: "scheme", resolved: { baseSch: 2, threatPlaced: 3 } });
-    expect(settled.activation).not.toHaveProperty("provisional");
-    expect(settled.activation).toMatchObject({ boosts: [{ instanceId: boost, boostIcons: 1 }] });
+    expect(settled.activation).toMatchObject({
+      id: flipped.activation!.id,
+      kind: "scheme",
+      resolved: { baseSch: 2, threatPlaced: 3 },
+      boosts: [{ instanceId: boost, boostIcons: 1 }],
+    });
 
     // ... and the recap gives it a row of its own under the card, with the scheme that took the threat.
     const rows = villainRecapOf({ ...walkthrough, complete: true }, null, game, p1, POOL_DEPS).columns[3]!.entries;

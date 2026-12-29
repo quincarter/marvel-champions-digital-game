@@ -46,6 +46,7 @@ describe("the activation's headline and breakdown", () => {
     const [spider, shehulk] = game.players;
     const villain = game.villains[0]!.instanceId;
     const attack = (playerId: PlayerId): ActivationBeat => ({
+      id: 1,
       kind: "attack",
       enemyInstanceId: villain,
       attackedPlayerId: playerId,
@@ -64,6 +65,7 @@ describe("the activation's headline and breakdown", () => {
     useSpanish();
     await loadCardNames("es", async () => ({ [villain.cardId as string]: "Rinoceronte" }));
     const attack: ActivationBeat = {
+      id: 1,
       kind: "attack",
       enemyInstanceId: villain.instanceId,
       attackedPlayerId: spider!.playerId,
@@ -89,6 +91,7 @@ describe("the activation's headline and breakdown", () => {
     const game = await table();
     const scheme = game.mainScheme.instanceId as InstanceId;
     const activation: ActivationBeat = {
+      id: 1,
       kind: "scheme",
       enemyInstanceId: game.villains[0]!.instanceId,
       playerId: game.players[0]!.playerId,
@@ -106,6 +109,7 @@ describe("the activation's headline and breakdown", () => {
   test("an attack's breakdown line has no destination", async () => {
     const game = await table();
     const attack: ActivationBeat = {
+      id: 1,
       kind: "attack",
       enemyInstanceId: game.villains[0]!.instanceId,
       attackedPlayerId: game.players[0]!.playerId,
@@ -125,6 +129,7 @@ describe("the activation's headline and breakdown", () => {
   test("cut on a phone, the total-first line keeps the damage an interrupt is decided on (#394)", async () => {
     const game = await table();
     const attack: ActivationBeat = {
+      id: 1,
       kind: "attack",
       enemyInstanceId: game.villains[0]!.instanceId,
       attackedPlayerId: game.players[0]!.playerId,
