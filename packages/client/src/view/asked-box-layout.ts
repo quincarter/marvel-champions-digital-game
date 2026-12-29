@@ -56,8 +56,10 @@ export function askedFrame(anchor: AskedAnchor, viewport: { width: number; heigh
   const { corner, foot, top, keepClear } = anchor;
   const short = viewport.height < SHORT_HEIGHT;
   const bottom = Math.min(viewport.height, corner.y + corner.height);
-  const width = foot ? corner.width : Math.min(viewport.width - EDGE * 2, Math.max(corner.width, LEAST_WIDE));
-  let x = foot ? corner.x : Math.max(EDGE, Math.min(corner.x + corner.width, viewport.width) - width);
+  const width = foot ? corner.width : Math.max(corner.width, Math.min(viewport.width - EDGE * 2, LEAST_WIDE));
+  let x = foot
+    ? corner.x
+    : Math.max(Math.min(EDGE, corner.x), Math.min(corner.x + corner.width, viewport.width) - width);
   const share = Math.round(viewport.height * (short ? SHARE_SHORT : foot ? SHARE_FOOT : SHARE_WIDE));
   const maxHeight = Math.min(bottom - top - EDGE, share);
   const covered =

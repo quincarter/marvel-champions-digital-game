@@ -14,6 +14,12 @@ describe("where the box beside the asking card stands", () => {
     expect(frame.column).toBe(true);
   });
 
+  test("a prompt box as wide as the screen stays so", () => {
+    const across = { x: 0, y: 900, width: 768, height: 124 };
+    const frame = askedFrame({ corner: across, foot: false, top: 40 }, { width: 768, height: 1024 });
+    expect(frame).toMatchObject({ x: 0, width: 768 });
+  });
+
   test("long content is capped under the title bar and scrolls inside", () => {
     const frame = askedFrame({ corner, foot: false, top: 40 }, desktop);
     const { rect, scroll } = askedBoxRect(frame, 2000, hit.target);

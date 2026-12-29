@@ -30,7 +30,7 @@ const CHOICE_WITH_STRIP = 180;
 const CHOICE_BESIDE = 96;
 const STACK_FROM = 200;
 /** From this width the box is a row: the words on the left, the progress and the buttons on the right. */
-const ROW_WIDTH = 600;
+export const ROW_WIDTH = 600;
 
 export interface PromptBoxParts {
   /** The title's drawn height. */

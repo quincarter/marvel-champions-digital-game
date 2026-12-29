@@ -17,6 +17,7 @@ import {
   lineSteps,
   promptBoxLayout,
   promptWordsWidth,
+  ROW_WIDTH,
   spreadBox,
   type PromptBoxLayout,
 } from "../../view/prompt-box-layout.js";
@@ -318,9 +319,10 @@ export function drawPromptBox(ctx: BoardDrawContext, whole: PromptRect, prompt: 
   const { title, asked, lines, layout } = placed;
 
   const rect: Rect = { ...layout.rect, width: layout.rect.width + besideWords };
-  // A question under its asker's picture stands its buttons as the yellow box beside a card does (`askedFoot`).
+  // A question under its asker's picture stands its buttons as the yellow box beside a card does (`askedFoot`), but for
+  // a box as wide as a row, whose buttons stand beside its words.
   const across =
-    prompt.pictureWidth && !prompt.beside && layout.buttons.length > 0
+    prompt.pictureWidth && !prompt.beside && layout.rect.width < ROW_WIDTH && layout.buttons.length > 0
       ? askedFoot(rect.x, rect.width, layout.buttons.length).rects.map((at) => ({ ...at, y: layout.buttons[0]!.y }))
       : layout.buttons;
   paintYellowBox(ground, rect);
