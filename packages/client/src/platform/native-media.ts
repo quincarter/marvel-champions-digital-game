@@ -369,7 +369,8 @@ export function applyMediaState(state: MediaState, base: string): void {
   const music = musicBundled() ? {} : media.music;
   const cardFiles = new Map([...cardArt].filter(([lang]) => !partBundled("cards", lang)));
   setInstalledArt(art);
-  setNativeCardArt(cardFiles.size > 0 ? { base, files: cardFiles, revisions } : null);
+  // With nothing downloaded yet the game still hears so (no files), and not that every picture is served as on the web.
+  setNativeCardArt(cardFiles.size > 0 || !mediaBundled() ? { base, files: cardFiles, revisions } : null);
   setInstalledCardLanguages([...cardArt.keys()]);
   refreshArtLanguage();
   // The default card language is worked out from the languages on offer: one that arrives (or goes) can change it.

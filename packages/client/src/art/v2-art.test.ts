@@ -127,7 +127,7 @@ describe("Card art style", () => {
   });
 
   it("draws and lists official scans only in an installed app with no pictures downloaded yet", () => {
-    vi.stubGlobal("__MEDIA_BUNDLED__", false);
+    setNativeCardArt({ base: "http://media/", files: new Map() });
     setCardArtStyle("v2");
     expect(artFor(card("01001a"), { kind: "hero" })?.url).toContain("bundles/cards/01001a.png");
     expect(allArtFor(card("01001a")).filter((art) => art.url.includes("cards-v2"))).toEqual([]);

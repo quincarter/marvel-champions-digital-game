@@ -36,7 +36,7 @@ import { announceArtChange, announceLanguageChange } from "../language-change.js
 import type { HouseRuleFace } from "./house-rule-art.js";
 import { BALANCED_SCANS, BALANCED_SCAN_STEMS } from "./balanced-scans.js";
 import { v2PathOf, type CardArtStyle } from "./v2-scans.js";
-import { cardsLeftOut, partBundled } from "../platform/media-bundled.js";
+import { partBundled } from "../platform/media-bundled.js";
 
 /** The URL prefix every scan is served under. `vite-card-art.ts` imports this, so the two cannot drift. */
 export const CARD_ART_ROUTE = "/card-art/";
@@ -390,8 +390,11 @@ function styledFace(refPath: string): ArtSource {
  * them all; the installed app has them once the player downloaded them, and shows the official scan until then.
  */
 function v2ScanHere(v2: string): boolean {
-  if (nativeCardArt === null) return !cardsLeftOut();
-  return nativeCardArt.files.get(artLanguage)?.has(v2) === true || partBundled("v2Art", artLanguage);
+  return (
+    nativeCardArt === null ||
+    nativeCardArt.files.get(artLanguage)?.has(v2) === true ||
+    partBundled("v2Art", artLanguage)
+  );
 }
 
 /**
