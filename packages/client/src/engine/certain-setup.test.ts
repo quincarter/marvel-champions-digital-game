@@ -1,3 +1,4 @@
+import { applyCommand, type GameState } from "@mc/engine";
 import { describe, expect, test } from "vitest";
 import {
   seedAoaComposed,
@@ -16,7 +17,9 @@ import {
 } from "../campaign/dev-fixtures.js";
 import { CampaignService } from "../campaign/campaign-service.js";
 import { CARDS_BY_ID, POOL_CARDS, POOL_DEPS } from "../content/pool.js";
-import { certainSetupCards, setUpGame, setupCardKey, setupCardsOf } from "./certain-setup.js";
+import { certainSetupCards, setupCardKey, setupCardsOf } from "./certain-setup.js";
+import type { SessionConfig } from "./host.js";
+import { freshGame } from "./session-core.js";
 import { MemoryCampaignStorage } from "./campaign-storage.js";
 
 const issues = ["fresh", "afterIssue1", "afterIssue2", "afterIssue3", "afterIssue4"] as const;
@@ -45,33 +48,89 @@ const BOXES: Record<string, ((service: CampaignService) => ReturnType<typeof see
   ],
 };
 
-/** Seeds the sampling never uses, each with its own way of answering. */
-const OTHER_SEEDS = [5, 6007, 8675309, 24601];
-
 const nameOf = (cardId: string): string => CARDS_BY_ID.get(cardId)?.name ?? cardId;
+
+const serviceNow = (): CampaignService =>
+  new CampaignService({
+    storage: new MemoryCampaignStorage(),
+    campaignDeps: { pool: Object.fromEntries(POOL_CARDS.map((card) => [card.id as string, card])) },
+    engineDeps: POOL_DEPS,
+  });
+
+/** Random games per issue, with seeds the sampling never uses. */
+const GAMES = 24;
+
+/**
+ * This test's own way of answering, not the sampling's: the first three games always take the choice's first, second
+ * or third option (and so keep putting counters on the same card), the rest pick at random with their own generator.
+ */
+function play(config: SessionConfig, game: number): GameState {
+  const { state: dealt, deps } = freshGame({ ...config, seed: 5_000_003 + game * 7919 });
+  let state = dealt;
+  let drawn = game * 2_654_435_761;
+  const below = (limit: number): number => {
+    drawn = (Math.imul(drawn >>> 0, 1_664_525) + 1_013_904_223) >>> 0;
+    return (drawn >>> 8) % limit;
+  };
+  for (let step = 0; step < 200 && state.step.phase === "setup" && !state.outcome; step++) {
+    const choice = state.pendingChoice;
+    if (!choice) break;
+    const ids = choice.options.map((option) => option.optionId);
+    const fixed = [...ids.slice(game % ids.length), ...ids].slice(
+      0,
+      Math.max(choice.minSelections, Math.min(1, choice.maxSelections)),
+    );
+    const spread = Math.min(choice.maxSelections, ids.length) - choice.minSelections;
+    const random = [...ids]
+      .map((id) => [below(1_000_000), id] as const)
+      .sort(([a], [b]) => a - b)
+      .map(([, id]) => id)
+      .slice(0, choice.minSelections + below(spread + 1));
+    const resolve = (selectedOptionIds: readonly string[]) =>
+      applyCommand(
+        state,
+        { type: "resolveChoice", playerId: choice.playerId, choiceId: choice.choiceId, selectedOptionIds },
+        deps,
+      );
+    let result = resolve(game < 3 ? fixed : random);
+    if (!result.ok) result = resolve(ids.slice(0, choice.minSelections));
+    if (!result.ok) throw new Error(result.error.message);
+    state = result.state;
+  }
+  return state;
+}
+
+/** As many samples as a fast device takes, whatever this machine's speed, so the answer is the same on every run. */
+const SAMPLE = { least: 32, most: 32, milliseconds: 0, now: () => 0 };
 
 describe("what the Briefing tells is in play when you start", () => {
   const told = new Set<string>();
 
   for (const [campaignId, stops] of Object.entries(BOXES))
-    test(`is there for any seed: ${campaignId}`, { timeout: 600_000 }, async () => {
+    test(`is there however setup is answered: ${campaignId}`, { timeout: 600_000 }, async () => {
       for (const [index, compose] of stops.entries()) {
-        const service = new CampaignService({
-          storage: new MemoryCampaignStorage(),
-          campaignDeps: { pool: Object.fromEntries(POOL_CARDS.map((card) => [card.id as string, card])) },
-          engineDeps: POOL_DEPS,
-        });
-        const record = await compose(service);
-        const config = service.launchConfig(record);
-        const certain = certainSetupCards(config);
+        const service = serviceNow();
+        const config = service.launchConfig(await compose(service));
+        const certain = certainSetupCards(config, SAMPLE);
         for (const card of certain) told.add(nameOf(card.cardId));
-        for (const [way, seed] of OTHER_SEEDS.entries()) {
-          const there = new Set(setupCardsOf(setUpGame(config, seed, way)).map(setupCardKey));
+        for (let game = 0; game < GAMES; game++) {
+          const state = play(config, game);
+          // A game lost during setup is never played.
+          if (state.outcome) continue;
+          const there = new Set(setupCardsOf(state).map(setupCardKey));
           const absent = certain.filter((card) => !there.has(setupCardKey(card))).map((card) => nameOf(card.cardId));
-          expect(absent, `${campaignId} issue ${index + 1}, seed ${seed}`).toEqual([]);
+          expect(absent, `${campaignId} issue ${index + 1}, game ${game}`).toEqual([]);
         }
       }
     });
+
+  test("leaves out an officer the setup can send away: Agents of S.H.I.E.L.D., issue #4", async () => {
+    const service = serviceNow();
+    const config = service.launchConfig(await seedAosComposed(service, "afterIssue3"));
+    const names = certainSetupCards(config, SAMPLE).map((card) => nameOf(card.cardId));
+    expect(names.length).toBeGreaterThan(0);
+    expect(names).not.toContain("Chief Tactical Officer");
+  });
 
   test("includes what setup only deals after its first choice", () => {
     expect([...told]).toEqual(
