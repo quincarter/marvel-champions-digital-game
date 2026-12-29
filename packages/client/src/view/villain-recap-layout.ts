@@ -15,6 +15,7 @@
  * Pure function of `bounds`, the form factor and the tile count: no text measurement.
  */
 import { hit } from "../tokens.js";
+import { RECAP_SWITCH_WIDTH } from "./villain-recap-list-layout.js";
 import type { FormFactor, Rect } from "./layout.js";
 
 const MARGIN_PHONE = 8;
@@ -93,6 +94,8 @@ export interface VillainRecapLayout {
   readonly hint: Rect;
   /** START PLAYER PHASE. */
   readonly cta: Rect;
+  /** The Grid | List switch (`ui/recap-view-switch.ts`); only where it is asked for. */
+  readonly viewSwitch?: Rect;
   /** Watch again, beside it; only where it is asked for. */
   readonly again?: Rect;
   /**
@@ -109,6 +112,7 @@ export function villainRecapLayout(
   formFactor: FormFactor,
   tileCount: number,
   withAgain = false,
+  withSwitch = false,
 ): VillainRecapLayout {
   // Held sideways a phone is too short for five columns under a row of tiles: the phone's one column scrolls instead.
   const phone = formFactor === "phone" || formFactor === "phoneLandscape";
@@ -130,14 +134,26 @@ export function villainRecapLayout(
   const hideWidth = phone ? 80 : 96;
   const hide: Rect = { x: right - hideWidth, y, width: hideWidth, height: hit.target };
   const fullLogWidth = phone ? 104 : 140;
+  const tabletFullLog: Rect = { x: hide.x - 12 - fullLogWidth, y, width: fullLogWidth, height: hit.target };
+  // In the header, left of its other controls; an upright phone's header has no room, so it takes a row of its own.
+  const ownRow = withSwitch && formFactor === "phone";
+  const switchEnd = (tablet ? tabletFullLog.x : hide.x) - 12;
+  const headerSwitch: Rect | null =
+    withSwitch && !ownRow
+      ? { x: switchEnd - RECAP_SWITCH_WIDTH, y, width: RECAP_SWITCH_WIDTH, height: hit.target }
+      : null;
   const title: Rect = {
     x: contentX,
     y,
-    width: contentWidth - hideWidth - 12 - (tablet ? fullLogWidth + 12 : 0),
+    width:
+      contentWidth - hideWidth - 12 - (tablet ? fullLogWidth + 12 : 0) - (headerSwitch ? RECAP_SWITCH_WIDTH + 12 : 0),
     height: Math.max(phone ? 22 : 34, hit.target),
   };
-  const tabletFullLog: Rect = { x: hide.x - 12 - fullLogWidth, y, width: fullLogWidth, height: hit.target };
   y += title.height + 6;
+  const rowSwitch: Rect | null = ownRow ? { x: contentX, y, width: RECAP_SWITCH_WIDTH, height: hit.target } : null;
+  if (rowSwitch) y += hit.target + 2;
+  const viewSwitch = headerSwitch ?? rowSwitch;
+  const switched = viewSwitch ? { viewSwitch } : {};
   const subtitle: Rect = { x: contentX, y, width: contentWidth, height: phone ? 0 : 20 };
   y += subtitle.height + (phone ? 4 : 14);
 
@@ -175,6 +191,7 @@ export function villainRecapLayout(
     const toggle: Rect = { x: contentX, y: fullLog.y, width: contentWidth - fullLogWidth - 8, height: hit.target };
     const region: Rect = { x: contentX, y, width: contentWidth, height: Math.max(0, toggle.y - 10 - y) };
     return {
+      ...switched,
       panel,
       title,
       subtitle,
@@ -229,6 +246,7 @@ export function villainRecapLayout(
             { x: contentX + (mainWidth - GAP) / 2 + GAP, y, width: (mainWidth - GAP) / 2, height: regionHeight },
           ];
     return {
+      ...switched,
       panel,
       title,
       subtitle,
@@ -274,6 +292,7 @@ export function villainRecapLayout(
     return rect;
   });
   return {
+    ...switched,
     panel,
     title,
     subtitle,
@@ -305,6 +324,7 @@ export function villainDockedRecapLayout(
   kind: "rail" | "band",
   tileCount: number,
   withAgain = false,
+  withSwitch = false,
 ): VillainRecapLayout {
   const band = kind === "band";
   const pad = band ? 16 : 20;
@@ -319,9 +339,15 @@ export function villainDockedRecapLayout(
   const headerFullLog: Rect = { x: expand.x - 10 - fullLogWidth, y: top, width: fullLogWidth, height: hit.target };
   const titleRight = headerFullLog.x;
   const title: Rect = { x, y: top, width: Math.max(0, titleRight - 12 - x), height: 36 };
-  const subtitle: Rect = { x, y: top + 44, width: Math.max(0, titleRight - 12 - x), height: 18 };
+  // The switch takes the line under the title, and the subtitle moves beside it where there is room.
+  const viewSwitch: Rect | null = withSwitch ? { x, y: top + 48, width: RECAP_SWITCH_WIDTH, height: hit.target } : null;
+  const beside = RECAP_SWITCH_WIDTH + 12;
+  const subtitle: Rect = viewSwitch
+    ? { x: x + beside, y: top + 62, width: Math.max(0, width - beside), height: width - beside >= 300 ? 18 : 0 }
+    : { x, y: top + 44, width: Math.max(0, titleRight - 12 - x), height: 18 };
+  const switched = viewSwitch ? { viewSwitch } : {};
 
-  const tilesTop = top + 70;
+  const tilesTop = top + (viewSwitch ? 100 : 70);
   const tileGap = band ? 10 : 12;
   const { tiles, bottom: tilesBottom } = tileGrid(x, tilesTop, width, tileCount, tileGap, band ? 52 : 64);
 
@@ -354,6 +380,7 @@ export function villainDockedRecapLayout(
       return { x: x + i * (colWidth + colGap), y: areaTop, width: colWidth, height: areaHeight };
     });
     return {
+      ...switched,
       panel,
       title,
       subtitle,
@@ -371,6 +398,7 @@ export function villainDockedRecapLayout(
   }
   if (stacked && areaHeight < RAIL_STEPS_MIN) {
     return {
+      ...switched,
       panel,
       title,
       subtitle,
@@ -400,6 +428,7 @@ export function villainDockedRecapLayout(
   const lower: Rect = { x, y: areaTop + upperHeight + 12, width, height: bottomHeight };
 
   return {
+    ...switched,
     panel,
     title,
     subtitle,
