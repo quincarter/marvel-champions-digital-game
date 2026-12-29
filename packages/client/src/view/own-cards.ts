@@ -183,7 +183,7 @@ const COLUMN_GAP = 12;
 const LEAST_HEIGHT = 54;
 /** How far the lowest card may lie under a raised one, sooner than a second column taking the cards' room. */
 const UNDER_HAND = 14;
-/** The tallest once there are several columns: as wide as a finger, so they leave the cards in play their room. */
+/** The tallest once the hand forces several columns: as wide as a finger, so they leave the cards in play their room. */
 const BESIDE_HEIGHT = 62;
 
 interface HandUnder {
@@ -226,7 +226,8 @@ export function ownColumn(
   };
   let rows = Math.max(1, count);
   while (rows > 1 && heightAt(rows) < LEAST_HEIGHT) rows -= 1;
-  const height = Math.min(heightAt(rows), rows < count ? BESIDE_HEIGHT : Math.round(WIDEST / CARD_ASPECT));
+  const beside = rows < count && clear < area.height;
+  const height = Math.min(heightAt(rows), beside ? BESIDE_HEIGHT : Math.round(WIDEST / CARD_ASPECT));
   const width = Math.round(height * CARD_ASPECT);
   const cards = Array.from({ length: count }, (_unused, index) => ({
     x: area.x + Math.floor(index / rows) * (width + GAP),
