@@ -36,8 +36,9 @@ describe("Hela's captive Odin", () => {
     expect(split.minions.map((panel) => panel.instanceId)).toEqual(["minion"]);
   });
 
-  it("does not keep the minions opened out once one minion is left", () => {
-    expect(openGroupOf(splitCaptives(table), "enemies")).toBeNull();
+  it("does not keep the minions opened out once only he is left", () => {
+    const alone = splitCaptives({ ...table, minions: table.minions.filter((panel) => panel.heldBy) });
+    expect(openGroupOf(alone, "enemies")).toBeNull();
   });
 
   it("is not counted among the minions the table is laid out for", () => {

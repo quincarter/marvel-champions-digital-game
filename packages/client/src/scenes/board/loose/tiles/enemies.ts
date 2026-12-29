@@ -14,14 +14,13 @@ import { textStyle } from "../../../../ui/theme.js";
 import { shownName } from "../../../../view/shown-name.js";
 import { appSession } from "../../../../session.js";
 import type { BoardModel, CharacterPanel, VillainPanel } from "../../../../view/board-model.js";
-import { GROUP_GAP, lieOfRects, smallTableLie } from "../../../../view/card-group.js";
+import { GROUP_GAP, headingBeside, hostOutPlaces, smallTableLie } from "../../../../view/card-group.js";
 import { CARD_ASPECT, rectsOverlap, type Rect } from "../../../../view/layout.js";
-import { minionRects } from "../../../../view/minion-layout.js";
 import { hostOfGroup } from "../../../../view/stack-state.js";
 import { attachmentPanel, environmentPanel, type TilePanel } from "../../../../view/tile-panels.js";
-import { villainExtras, type ExtraGroup, type ExtraPlace } from "../../../../view/villain-extras.js";
+import { closedExtras, villainExtras, type ExtraGroup, type ExtraPlace } from "../../../../view/villain-extras.js";
 import { isOwed } from "../../character-panel.js";
-import { ATTACHED_READ, MINION_READ } from "../../../../view/villain-row.js";
+import { ATTACHED_READ, MINION_READ, smallMinionsLie } from "../../../../view/villain-row.js";
 import type { BoardDrawContext } from "../../context.js";
 import { tileDim } from "../../selection.js";
 import { openTuckedCards } from "../../tucked-row.js";
@@ -30,7 +29,7 @@ import { drawCompactVillain } from "../../zones.js";
 import { drawCardGroup, drawLoneCard, type GroupItem } from "../card-group.js";
 import { attackOf, drawAttachedFan } from "../enemies.js";
 import { attachmentItem, minionItem } from "../group-items.js";
-import { HEADING, paintStrip } from "../stacks.js";
+import { paintStrip } from "../stacks.js";
 import { drawPictureTile, type PictureTileOptions } from "./picture-tile.js";
 import { drawTilePlate } from "./tile-parts.js";
 
@@ -101,10 +100,10 @@ export function drawTileEnemies(
   const chips = model.villain?.attachments ?? [];
   const { minions: field, others: beside } = apartFromMinions(rect, layout.enemies, places);
   // One that is out lies in the table's opened row, not where it came from.
-  const fanned = ctx.opened?.group;
-  for (const { group, first, count, rect: at } of beside)
-    if (fanned !== group) drawExtras(ctx, at, group, extras.slice(first, first + count), chips);
-  if (ctx.opened && (fanned === "attached" || fanned === "environments")) {
+  const fanned = ctx.opened?.group === "attached" || ctx.opened?.group === "environments" ? ctx.opened.group : null;
+  for (const { group, first, count, rect: at } of closedExtras(beside, attached.length, fanned))
+    drawExtras(ctx, at, group, extras.slice(first, first + count), chips);
+  if (ctx.opened && fanned) {
     const own = fanned === "attached" ? extras.slice(0, attached.length) : extras.slice(attached.length);
     drawExtras(ctx, ctx.opened.rect, fanned, own, chips);
   }
@@ -168,6 +167,8 @@ function drawExtras(
     const whole = chip && host ? attachmentItem(chip, host).whole : entry.paint;
     return {
       id: entry.id,
+      // A stack both groups share: what is attached to the villain has him as its host.
+      ...(group === "attached" && !entry.host ? { group: "environments" as const } : {}),
       whole,
       tile: entry.paint,
       strip: (stripCtx, at, shown) =>
@@ -189,7 +190,7 @@ function drawExtras(
     readable: ATTACHED_READ,
     broad: true,
     // The words read upward only where the place is too low for them over the cards.
-    heading: { words, ...(!out && rect.height < HEADING + LOWEST_TILE ? { beside: true } : {}) },
+    heading: { words, ...(!out && headingBeside(rect) ? { beside: true } : {}) },
     sheet: () => openTuckedCards(ctx, ids, t("board.tile.villainCardsTitle")),
     ...(out
       ? {}
@@ -248,31 +249,28 @@ function drawEnemyGroup(ctx: BoardDrawContext, area: Rect, model: BoardModel, en
     heading: {
       words,
       ...(together && attack > 0 ? { note: t("board.group.attack", { count: attack }) } : {}),
-      beside: !out && place.height < HEADING + LOWEST_TILE,
+      beside: !out && headingBeside(place),
     },
     sheet: () =>
       ctx.openPile(
         words,
         items.map((item) => item.id),
       ),
-    ...(choice === "stack" ? {} : { lie: (at: Rect) => lieOfRects(minionRects(choice, at, count, { compact: true })) }),
+    ...(choice === "stack" ? {} : { lie: (at: Rect, front: number) => smallMinionsLie(choice, at, count, front) }),
   });
 }
 
-/** `host` whole at the left of the opened row, and what is attached to it fanned beside it. */
+/** `host` at the left of the opened row, and what is attached to it fanned beside it. */
 function drawHostOut(ctx: BoardDrawContext, row: Rect, host: CharacterPanel): void {
-  const height = row.height - HEADING;
-  const each = (row.width - GROUP_GAP * host.attachments.length) / (host.attachments.length + 1);
-  const width = Math.floor(Math.min(height * CARD_ASPECT, each));
-  const tall = Math.floor(width / CARD_ASPECT);
-  const set = width * (host.attachments.length + 1) + GROUP_GAP * host.attachments.length;
-  const left = row.x + Math.floor((row.width - set) / 2);
-  const card = { x: left, y: row.y + HEADING + Math.floor((height - tall) / 2), width, height: tall };
-  const x = card.x + card.width + GROUP_GAP;
+  const places = hostOutPlaces(row, host.attachments.length);
   // The heading and its Close keep the row's whole width.
-  drawAttachedFan(ctx, { ...row, x, width: left + set - x }, host, row);
-  drawLoneCard(ctx, minionItem(ctx, host, { bare: true }), card);
+  drawAttachedFan(ctx, places.attached, host, row, undefined, false, (chip) => {
+    const { panel, lead, losing } = attachmentPanel(chip, isOwed(ctx, chip));
+    return (rowCtx, at) =>
+      drawPictureTile(rowCtx, at, panel, { lead, ...(losing ? { losing } : {}), host: host.instanceId });
+  });
+  const item = minionItem(ctx, host, { bare: true });
+  if (places.look === "whole") return drawLoneCard(ctx, item, places.host);
+  const alone = { ...host, attachments: [] };
+  drawLoneCard(ctx, { ...item, whole: (at, rect) => drawPictureTile(at, rect, alone, {}) }, places.host);
 }
-
-/** Lower than this, the heading is read upward beside the tiles. */
-const LOWEST_TILE = 40;

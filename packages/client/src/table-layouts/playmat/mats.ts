@@ -359,7 +359,7 @@ export function drawMat(
   scene: Phaser.Scene,
   rect: Rect,
   area: Rect,
-  slot: "hero" | "villain",
+  slot: "hero" | "villain" | "lent",
   mat: MatDescription,
   still: boolean,
 ): void {

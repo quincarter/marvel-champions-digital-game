@@ -161,11 +161,30 @@ export function activationWords(
   };
 }
 
+const amountWords = (option: DefendOptionView): string => {
+  const amount = rangeOf(option);
+  return amount ? t("villain.steps.damage", { n: amount }) : t("villain.steps.noDamage");
+};
+
+/**
+ * What a mark on a defender says, and what it says instead where the card has less room, the fullest first. That it
+ * falls is kept longest: the answer turns on it.
+ */
+export function defendMarkWords(option: DefendOptionView): readonly string[] {
+  const falls = option.damageTo === null && !!option.hpAfterRange && option.hpAfterRange.high <= 0 && !!rangeOf(option);
+  const all = [
+    [damageWords(option), defendShort(option)].filter(Boolean).join("\n"),
+    damageWords(option),
+    falls ? t("board.chip.defeated") : amountWords(option),
+    damageFigure(option),
+  ];
+  return [...new Set(all.filter((words): words is string => !!words))];
+}
+
 /** "2 damage", with what it does to whoever takes it when it kills. */
 export function damageWords(option: DefendOptionView): string {
-  const range = option.damageRange;
-  const amount = range ? (range.low === range.high ? String(range.low) : `${range.low}–${range.high}`) : null;
-  const words = amount ? t("villain.steps.damage", { n: amount }) : t("villain.steps.noDamage");
+  const amount = rangeOf(option);
+  const words = amountWords(option);
   // Sent elsewhere, the health read is the other card's.
   if (option.damageTo !== null || !option.hpAfterRange || !amount) return words;
   if (option.hpAfterRange.high <= 0) return t("villain.steps.defeated", { damage: words });

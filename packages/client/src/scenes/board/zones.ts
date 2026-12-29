@@ -1931,32 +1931,31 @@ export function drawSeparateDecks(
   perspectiveId: PlayerId,
   words: number = surface.ink.hex,
   /** How a table draws its piles; absent, the panel table's. */
-  look: { readonly pile: typeof drawPile; readonly discardName: string; readonly fitName?: boolean } = {
-    pile: drawPile,
-    discardName: "disc.",
-  },
+  look: { readonly pile: typeof drawPile; readonly discardName: string } = { pile: drawPile, discardName: "disc." },
 ): void {
   const { scene } = ctx;
   // A sideways swipe from a pile scrolls the play row beside it, like a drag anywhere else in the zone.
   const { onDrag, onDragEnd, onPress } = ctx.playAreaScroll.row.drag;
   const rowDrag = { onDrag, onDragEnd, onPress };
-  const rowHeight = separateRowHeight(
+  const wanted = separateRowHeight(
     rect.height,
     decks.length,
     rect.width,
     decks.some((deck) => deck.hasDiscard),
   );
+  // One deck in a place too low for its row takes the place's height, and gives up its name before its piles.
+  const rowHeight = decks.length === 1 ? Math.min(wanted, rect.height) : wanted;
+  const nameHeight = rowHeight - 14 >= 30 ? 14 : 0;
   decks.forEach((deck, index) => {
     const row: Rect = { x: rect.x, y: rect.y + index * (rowHeight + 8), width: rect.width, height: rowHeight };
     if (row.y + row.height > rect.y + rect.height) return;
-    const name = label(scene, row.x, row.y, deck.name, typeRole.label, words, ink.label);
-    // A tile no wider than its pile holds the name too.
-    if (look.fitName) fitText(name, row.width, typeRole.label.size);
-    const boxTop = row.y + 14;
+    if (nameHeight > 0)
+      fitText(label(scene, row.x, row.y, deck.name, typeRole.label, words, ink.label), row.width, typeRole.label.size);
+    const boxTop = row.y + nameHeight;
     // Cards of an encounter-card deck that are out of it (a Labor card being revealed, in play, in the victory display):
     // one line each under the boxes, a tap on it reads the card. Only as many as the row has room for.
-    const lineCount = Math.min(deck.outside.length, Math.max(0, Math.floor((row.height - 14 - 30) / 12)), 3);
-    const boxHeight = row.height - 14 - lineCount * 12;
+    const lineCount = Math.min(deck.outside.length, Math.max(0, Math.floor((row.height - nameHeight - 30) / 12)), 3);
+    const boxHeight = row.height - nameHeight - lineCount * 12;
     if (boxHeight < 30) return;
     // Portrait card-shaped piles (`separatePileBoxes`), never a landscape box that crops a portrait top card.
     const { deck: deckBox, discard: discardBox } = separatePileBoxes(

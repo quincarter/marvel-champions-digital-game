@@ -113,11 +113,14 @@ export function captiveTilePlan({ rect, bar, name, plates, attachments }: Captiv
     labelled: false,
     bar: barRect,
     name: { rect: nameRect, lines },
+    form: null,
+    rings: [],
     counters: [],
     thumbs,
     moreAttached,
     plates: placedPlates,
     shortened: short.some(Boolean),
     morePlates,
+    saysAll: uncounted === 0,
   };
 }
