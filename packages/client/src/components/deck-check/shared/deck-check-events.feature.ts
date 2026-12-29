@@ -9,18 +9,18 @@ export const DECK_CHECK_FEATURE = defineFeature<DeckCheckEventDetail>(DECK_CHECK
   showcase: {},
   "showcase-preview": {
     action: oneOfAt<DeckCheckEventDetail, "showcase-preview", "action">()([
-      "copy",
-      "share",
-      "save",
-      "usage",
-      "retry",
       "close",
+      "copy",
+      "retry",
+      "save",
+      "share",
+      "usage",
     ]),
   },
   start: {},
   sort: {},
   tab: {
-    tab: oneOfAt<DeckCheckEventDetail, "tab", "tab">()(["cards", "curve", "aspect"]),
+    tab: oneOfAt<DeckCheckEventDetail, "tab", "tab">()(["aspect", "cards", "curve"]),
   },
   filter: {
     filter: ["string"],

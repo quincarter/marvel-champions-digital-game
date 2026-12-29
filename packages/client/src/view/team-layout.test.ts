@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TEAM_ROW_MAX, TEAM_ROW_MIN, seatLineOffsets, teamLayout } from "./team-layout.js";
-import { boardLayout, rectsOverlap, type Rect } from "./layout.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
+import { rectsOverlap, type Rect } from "./layout.js";
 
 const panel = (height: number): Rect => ({ x: 1000, y: 100, width: 260, height });
 

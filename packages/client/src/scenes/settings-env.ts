@@ -48,6 +48,8 @@ import { saveDataRowDetail, saveDataRowTitle } from "../view/save-data-model.js"
 import { steamInstallRowDetail, steamInstallRowTitle } from "../view/steam-update.js";
 import { unlocksSummaryOf } from "../view/unlocks-model.js";
 import { unlocks } from "../progression/progression.js";
+import { TABLE_LAYOUTS } from "../table-layouts/index.js";
+import { minionLayoutOffered, tableLayoutRowInfoOf, tableViewOffered } from "../view/table-view-model.js";
 import { longPressRowShown } from "../view/long-press-peek.js";
 
 /** The Unlocks row's own id: a door to `scenes/unlocks.ts`, drawn after the Table toggles and only on Settings. */
@@ -116,8 +118,9 @@ export function settingsDeviceRowsFor(
 ): readonly (readonly [SettingsItemId, SettingsRowText])[] {
   const rows: [SettingsItemId, SettingsRowText][] = [];
   const add = (id: SettingsItemId, row: { readonly title: string; readonly detail: string }): void => {
-    rows.push([id, { title: row.title, detail: row.detail }]);
+    rows.push([id, { title: row.title, detail: row.detail, ...rowSearchWordsOf(id) }]);
   };
+  add("table-layout", tableLayoutRowInfoOf(settings));
   add("game-volume", gameVolumeRowInfoOf(knownMixerVolume() ?? 100));
   add("card-language", cardLanguageRowInfoOf(settings));
   if (mediaStoreNow() && anyMediaDownloadable())
@@ -156,6 +159,12 @@ export function settingsDeviceRowsFor(
   return rows;
 }
 
+/** The words only the client knows a row by: the table layouts' own, which the search worker must not load. */
+export function rowSearchWordsOf(id: SettingsItemId): { readonly keywords?: readonly string[] } {
+  if (id !== "table-layout") return {};
+  return { keywords: TABLE_LAYOUTS.flatMap((layout) => layout.searchWords ?? []) };
+}
+
 /** Whether a mouse or trackpad is there to rest on a card, whatever the window's size. */
 const hasMouse = (): boolean => globalThis.matchMedia?.("(any-hover: hover) and (any-pointer: fine)").matches ?? false;
 
@@ -175,6 +184,8 @@ export function settingsTabsFor(
     inspectCard: formFactorFor(width, height) === "phone",
     longPress: longPressRowShown(formFactorFor(width, height), takesTouch()),
     gameVolume: followsWindowsMixer(),
+    tableView: tableViewOffered(),
+    minionLayouts: minionLayoutOffered(settings.tableLayout),
     couchMode: couchModeShown(game, settings),
     desktopWindow: hasDesktopWindow(),
     discord: hasDesktopWindow(),

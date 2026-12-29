@@ -9,7 +9,7 @@
  *    would leave the screen, like the MENU glyph.
  *  - A hanging glyph is never drawn over another object (a card, a pile, a panel): if its spot overlaps one, nothing
  *    is drawn at all.
- *  - Glyphs are for desktop and tablet landscape only, never the tabbed phone layouts.
+ *  - Glyphs are for desktop and tablet landscape only, never a small screen.
  *
  * `ui/glyph-hints.ts` draws what these functions place.
  */
@@ -24,8 +24,16 @@ export const GLYPH_LABEL_GAP = 6;
 export const GLYPH_MAX_HEIGHT = 20;
 export const GLYPH_MIN_HEIGHT = 14;
 
-/** Glyphs are for a keyboard or a pad, which a phone layout (tabbed) is not: desktop and tablet landscape only. */
-export const glyphsFitLayout = (tabbed: boolean): boolean => !tabbed;
+/** Glyphs are for a keyboard or a pad, which a small screen is not: desktop and tablet landscape only. */
+export const glyphsFitLayout = (smallScreen: boolean): boolean => !smallScreen;
+
+/** `glyphsFitLayout` for a table: loose cards keep their controls large enough on an upright tablet to take them too. */
+export const glyphsFitTable = (table: {
+  readonly smallScreen: boolean;
+  readonly looseCards?: boolean;
+  readonly formFactor: string;
+}): boolean =>
+  glyphsFitLayout(table.smallScreen) || (table.looseCards === true && table.formFactor === "tabletPortrait");
 
 /** A base glyph height scaled by the hint size setting (`Settings.glyphSize`, percent), to a whole pixel. */
 export const scaledGlyphHeight = (base: number, percent: number): number =>
@@ -84,6 +92,21 @@ export function glyphBesideLabel(
   const labelShift = (openness * (glyphWidth + GLYPH_LABEL_GAP)) / 2;
   const x = label.cx + labelShift - label.width / 2 - GLYPH_LABEL_GAP - glyphWidth;
   return { x, y: button.y + button.height / 2, labelShift };
+}
+
+/**
+ * A glyph riding `button`'s top edge at its right end. Where the words reach under it, it rides higher, clear above
+ * them.
+ */
+export function glyphOnEdge(
+  button: Rect,
+  label: { readonly cx: number; readonly width: number; readonly top: number },
+  width: number,
+  height: number,
+): GlyphPoint {
+  const x = button.x + button.width - width - 2;
+  const onWords = x < label.cx + label.width / 2;
+  return { x, y: onWords ? Math.min(button.y + 1, label.top - height / 2) : button.y + 1 };
 }
 
 /** The rect a glyph at `point` covers. */
@@ -177,10 +200,107 @@ export function legendLayout(items: readonly LegendItem[]): { slots: LegendSlot[
  */
 export function legendRect(card: Rect, size: { width: number; height: number }, viewport: Rect, gap = 4): Rect {
   const above = card.y - gap - size.height;
-  const y = above >= viewport.y ? above : card.y + card.height + gap;
+  // A card that reaches the top of the viewport (a full-height side) has no room over it: the strip lies on its head.
+  const under = card.y <= viewport.y + gap ? viewport.y + gap : card.y + card.height + gap;
+  const y = above >= viewport.y ? above : under;
   const centered = card.x + card.width / 2 - size.width / 2;
   const x = Math.max(viewport.x, Math.min(centered, viewport.x + viewport.width - size.width));
   return { x, y, width: size.width, height: size.height };
+}
+
+const overlaps = (a: Rect, b: Rect): boolean =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/**
+ * `legendRect`, kept off `keepClear` (cards, controls, a prompt box, a docked panel): where it would lie on one, the
+ * clear spot nearest to it, over or under or beside what it met, a step up or down counting double a step aside. Never
+ * on the card itself. Null when there is no such spot, and no strip is drawn.
+ */
+export function legendRectClear(
+  card: Rect,
+  size: { width: number; height: number },
+  viewport: Rect,
+  keepClear: readonly Rect[],
+  gap = 4,
+): Rect | null {
+  const first = legendRect(card, size, viewport, gap);
+  const clear = (rect: Rect) => !keepClear.some((one) => overlaps(rect, one));
+  if (clear(first)) return first;
+  const { width, height } = size;
+  const bottom = viewport.y + viewport.height;
+  const right = viewport.x + viewport.width;
+  const blockers = [card, ...keepClear];
+  const xs = [
+    first.x,
+    viewport.x,
+    right - width,
+    ...blockers.flatMap((one) => [one.x - gap - width, one.x + one.width + gap]),
+  ].filter((x) => x >= viewport.x && x + width <= right);
+  const ys = [first.y, ...blockers.flatMap((one) => [one.y - gap - height, one.y + one.height + gap])].filter(
+    (y) => y >= viewport.y && y + height <= bottom,
+  );
+  // Nearest first (equals keep their order), so the search stops where nothing left can beat what it has.
+  const nearest = (values: number[], from: number) =>
+    [...new Set(values)].sort((a, b) => Math.abs(a - from) - Math.abs(b - from));
+  const across = nearest(xs, first.x);
+  let best: { rect: Rect; cost: number } | null = null;
+  for (const y of nearest(ys, first.y)) {
+    const down = 2 * Math.abs(y - first.y);
+    if (best && down >= best.cost) break;
+    for (const x of across) {
+      const cost = down + Math.abs(x - first.x);
+      if (best && cost >= best.cost) break;
+      const rect = { x, y, width, height };
+      if (!overlaps(rect, card) && clear(rect)) {
+        best = { rect, cost };
+        break;
+      }
+    }
+  }
+  return best?.rect ?? null;
+}
+
+/**
+ * What the key strip stays off on loose cards. `docked` (the question, the log, the mission card, the villain panel) is
+ * kept whatever its size; of the table's `pieces` the focused card's own rect is left out, and so is one a sixth of the
+ * screen or larger, which is ground and not words.
+ */
+export function legendKeepClear(
+  card: Rect,
+  screen: { width: number; height: number },
+  docked: readonly (Rect | null | undefined)[],
+  pieces: readonly Rect[],
+): Rect[] {
+  const ground = (screen.width * screen.height) / 6;
+  return [
+    ...docked.filter((rect): rect is Rect => !!rect),
+    ...pieces.filter((rect) => rect.width * rect.height < ground && !(rect.x === card.x && rect.y === card.y)),
+  ];
+}
+
+/** `legendRectClear`, answered from the last search while the card, the strip, the table and the rects are the same. */
+export function legendSpotKeeper(): typeof legendRectClear {
+  let kept: { key: string; spot: Rect | null } | null = null;
+  return (card, size, viewport, keepClear, gap) => {
+    let key = `${size.width},${size.height},${gap ?? ""}`;
+    for (const r of [card, viewport, ...keepClear]) key += `;${r.x},${r.y},${r.width},${r.height}`;
+    if (kept?.key !== key) kept = { key, spot: legendRectClear(card, size, viewport, keepClear, gap) };
+    return kept.spot;
+  };
+}
+
+/** `card` reaching up over the tags that stand on its head, so a strip above it covers none of them. */
+export function raisedOver(card: Rect, tags: readonly Rect[]): Rect {
+  const top = Math.min(
+    card.y,
+    ...tags
+      .filter((tag) => {
+        const middle = tag.x + tag.width / 2;
+        return middle > card.x && middle < card.x + card.width && tag.y < card.y && tag.y + tag.height >= card.y;
+      })
+      .map((tag) => tag.y),
+  );
+  return { ...card, y: top, height: card.y + card.height - top };
 }
 
 export interface LegendSegment {
@@ -219,6 +339,10 @@ export const zonesHintFits = (x: number, noteLeft: number | null, percent = 100)
 export const cancelLabel = (hinted: boolean, glyphSet: "keyboard" | "pad" | null): string =>
   hinted && glyphSet === null ? "Cancel · Esc" : "Cancel";
 
-/** The same rule by form factor, for scenes that do not carry the board's `tabbed` flag (the decision popup, the villain phase). */
+/** The same rule by form factor, for scenes without the board's `smallScreen` (decision popup, villain phase). */
 export const glyphsFitFormFactor = (formFactor: string): boolean =>
   formFactor === "desktop" || formFactor === "tabletLandscape";
+
+/** `glyphsFitTable` by form factor, for what is drawn over a table: its decisions carry glyphs where the table does. */
+export const glyphsFitOverTable = (formFactor: string, looseCards: boolean): boolean =>
+  glyphsFitFormFactor(formFactor) || (looseCards && formFactor === "tabletPortrait");

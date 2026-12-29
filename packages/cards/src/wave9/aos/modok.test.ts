@@ -52,6 +52,7 @@ import {
   codeOf,
   dataOf,
   heroAttacks,
+  heroicStrike,
   heroThwarts,
   onlyDeck,
   picking,
@@ -1847,13 +1848,25 @@ describe("Hostage Situation (50121)", () => {
     }
   });
 
-  it("CONSTANT: M.O.D.O.K. cannot take damage: an attack deals 0, nothing resets, no lock counter is removed", () => {
+  // RRG v1.8 p. 43 "Target" and FFG ruling March 19, 2026 - Ruling 2.
+  it("CONSTANT: M.O.D.O.K. cannot take damage: a basic attack cannot target him", () => {
+    const { state } = reveal(game(2));
+    const command = {
+      type: "basicAttack",
+      playerId: activeOf(state),
+      attackerInstanceId: identityOf(state, activeOf(state)),
+      targetInstanceId: villainOf(state),
+    } as const;
+    expect(applyCommand(state, command, DEPS).ok).toBe(false);
+  });
+
+  it("CONSTANT: an attack that also stuns him deals 0, nothing resets, no lock counter is removed", () => {
     const { state: revealed } = reveal(game(2));
     const cell = cellOf(revealed);
     // After the villain phase the first player token has passed: the active player is whoever's turn it is.
     const active = (revealed.step as { activePlayerId: PlayerId }).activePlayerId;
     const staged = patchInstance(revealed, villainOf(revealed), { damage: 9 });
-    const { state } = heroAttacks(DEPS, staged, villainOf(staged), { player: active });
+    const { state } = heroicStrike(DEPS, staged, villainOf(staged), active);
     expect(inst(state, villainOf(state)).damage).toBe(9);
     expect(lock(state, cell)).toBe(lock(revealed, cell));
     expect(state.villains[0]!.defeated).toBe(false);

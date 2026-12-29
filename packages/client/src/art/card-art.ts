@@ -131,6 +131,13 @@ const ARRIVAL_WINDOW_MS = 120;
 /** Why `CardArt.onArrived` listeners are called: scans landed, or every face may have a new source. */
 export type ArtRedraw = "arrival" | "all";
 
+/** `onlyFull` is given when nothing changed but these full-size copies landing (`CardArt.noteFullAsks`). */
+type ArtListener = (why: ArtRedraw, onlyFull: ReadonlySet<string> | null) => void;
+
+/** Whether an arrival changes what a screen drew, given the full-size keys its draw asked for (`noteFullAsks`). */
+export const arrivalConcerns = (onlyFull: ReadonlySet<string> | null, asked: ReadonlySet<string>): boolean =>
+  !onlyFull || [...onlyFull].some((key) => asked.has(key));
+
 /**
  * What this cache tracks is deliberately *not* "has this scan arrived" — the
  * texture manager already knows that, and a second answer to the same question
@@ -150,7 +157,11 @@ export class CardArt {
   readonly #requested = new Set<string>();
   /** Keys the server has no scan for. The generated frame is the answer for these. */
   readonly #missing = new Set<string>();
-  readonly #listeners = new Set<(why: ArtRedraw) => void>();
+  readonly #listeners = new Set<ArtListener>();
+  /** Since the listeners were last called: the full copies that landed, and whether anything else changed. */
+  readonly #landedFull = new Set<string>();
+  #landedOther = false;
+  #fullAsks: Set<string> | null = null;
   /** The source behind each table copy, so `upgrade` can fetch its full-size copy. */
   readonly #sources = new Map<string, ArtSource>();
   /** Decoded byte size of every non-pinned texture currently resident. */
@@ -183,9 +194,18 @@ export class CardArt {
    * every face may have a new source (a card language switch, a pack's pictures): a screen that fills tiles in place
    * (`art/art-slot.ts`) draws itself again for "all", since its tiles were drawn from the old sources.
    */
-  onArrived(listener: (why: ArtRedraw) => void): () => void {
+  onArrived(listener: ArtListener): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
+  }
+
+  /** Puts every full-size key `upgrade` wants from here on in `into`, until the returned function is called. */
+  noteFullAsks(into: Set<string>): () => void {
+    const before = this.#fullAsks;
+    this.#fullAsks = into;
+    return () => {
+      this.#fullAsks = before;
+    };
   }
 
   /**
@@ -245,6 +265,7 @@ export class CardArt {
     // Both copies are in use: the table copy must not be the one evicted to make room for the full one.
     this.#lastUsed.set(full, ++this.#tick);
     this.#lastUsed.set(key, this.#tick);
+    this.#fullAsks?.add(full);
     if (scene.textures.exists(full)) return full;
     this.#load(scene.textures, full, source.url, FULL_SLOT);
     return key;
@@ -266,6 +287,12 @@ export class CardArt {
    */
   onTheWay(textures: Phaser.Textures.TextureManager, key: string): boolean {
     return this.#requested.has(key) && !this.#missing.has(key) && !textures.exists(key);
+  }
+
+  /** Something drawn with the scans on hand has come in too (the stat icons, where a scan prints its stats). */
+  noteArrival(): void {
+    this.#landedOther = true;
+    this.#notify();
   }
 
   /** Tells every screen showing art to redraw, as an arrival does (a card language switch). */
@@ -388,6 +415,8 @@ export class CardArt {
       textures.addImage(key, canvas as unknown as HTMLImageElement);
       this.#track(textures, key);
     }
+    if (full) this.#landedFull.add(key);
+    else this.#landedOther = true;
     this.#notify();
   }
 
@@ -429,6 +458,8 @@ export class CardArt {
 
   /** Removes one texture, its decoded copy and what this cache remembers of it; a later ask loads it again. */
   #drop(textures: Phaser.Textures.TextureManager, key: string): void {
+    // A screen may be drawing from the dropped texture: the next call is for everyone.
+    this.#landedOther = true;
     this.#resident.delete(key);
     this.#lastUsed.delete(key);
     this.#requested.delete(key);
@@ -469,7 +500,11 @@ export class CardArt {
   }
 
   #fireListeners(why: ArtRedraw = "arrival"): void {
-    for (const listener of [...this.#listeners]) listener(why);
+    const onlyFull =
+      why === "arrival" && !this.#landedOther && this.#landedFull.size > 0 ? new Set(this.#landedFull) : null;
+    this.#landedFull.clear();
+    this.#landedOther = false;
+    for (const listener of [...this.#listeners]) listener(why, onlyFull);
   }
 }
 

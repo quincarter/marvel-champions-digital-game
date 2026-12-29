@@ -145,4 +145,63 @@ export const McDialogStyles = css`
     flex-direction: column;
     gap: 8px;
   }
+  /* A movable box: a small window, low on the left until it is moved, and never past an edge of its host. */
+  :host([movable]) .scrim {
+    background: color-mix(in srgb, var(--mc-fill-ink) calc(var(--mc-dialog-scrim, 30) * 1%), transparent);
+  }
+  :host([movable]) .box {
+    --box-width: min(var(--dialog-width, 360px), 100% - 16px);
+    --box-height: min(var(--dialog-height, 420px), 100% - 16px);
+    position: absolute;
+    box-sizing: border-box;
+    left: 24px;
+    bottom: 8px;
+    width: var(--box-width);
+    height: var(--box-height);
+    padding-top: 8px;
+  }
+  :host([movable]) .box.placed {
+    left: clamp(0px, var(--dialog-x), 100% - var(--box-width));
+    top: clamp(0px, var(--dialog-y), 100% - var(--box-height));
+    bottom: auto;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--mc-line-ink);
+    cursor: move;
+    touch-action: none;
+    user-select: none;
+  }
+  .bar .heading {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .move {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 2px solid var(--mc-line-ink);
+    background: transparent;
+    color: inherit;
+    cursor: move;
+    touch-action: none;
+  }
+  .move[aria-pressed="true"] {
+    background: var(--mc-fill-ink);
+    color: var(--mc-text-paper);
+  }
+  .grip {
+    width: 14px;
+    height: 12px;
+    background: repeating-linear-gradient(currentColor 0 2px, transparent 2px 5px);
+  }
 `;

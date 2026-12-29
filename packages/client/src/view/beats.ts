@@ -30,6 +30,8 @@ export interface Beat {
   /** "−4", "+2 THREAT", "STUNNED". Short enough to read in one glance. */
   readonly text: string;
   readonly tone: BeatTone;
+  /** Damage prevented, and whether a tough status card did it. */
+  readonly prevented?: "tough" | "other";
 }
 
 /**
@@ -41,9 +43,17 @@ export interface Beat {
  * to itself.
  */
 export function beatsFrom(events: readonly GameEvent[]): readonly Beat[] {
-  const beats: Beat[] = [];
-  const push = (anchor: InstanceId, text: string, tone: BeatTone): void => {
-    beats.push({ id: `${beats.length}`, anchor, text, tone });
+  return [...beatsByEvent(events).values()].flat();
+}
+
+/** `beatsFrom`, kept by the index of the event each came from, in order. */
+export function beatsByEvent(events: readonly GameEvent[]): ReadonlyMap<number, readonly Beat[]> {
+  const beats = new Map<number, Beat[]>();
+  let at = 0;
+  let count = 0;
+  const push = (anchor: InstanceId, text: string, tone: BeatTone, prevented?: Beat["prevented"]): void => {
+    const beat: Beat = { id: `${count++}`, anchor, text, tone, ...(prevented ? { prevented } : {}) };
+    beats.set(at, [...(beats.get(at) ?? []), beat]);
   };
 
   const toughSpent = new Set(
@@ -51,7 +61,8 @@ export function beatsFrom(events: readonly GameEvent[]): readonly Beat[] {
       event.type === "damagePrevented" && event.reason === "tough" ? [event.targetInstanceId] : [],
     ),
   );
-  for (const event of events) {
+  for (const [index, event] of events.entries()) {
+    at = index;
     switch (event.type) {
       case "damageDealt":
       case "damagePlaced":
@@ -62,7 +73,8 @@ export function beatsFrom(events: readonly GameEvent[]): readonly Beat[] {
         break;
       case "damagePrevented":
         // "0" is the whole point of Toughness: the attack happened and did nothing.
-        push(event.targetInstanceId, event.reason === "tough" ? t("beat.tough") : t("beat.prevented"), "status");
+        if (event.reason === "tough") push(event.targetInstanceId, t("beat.tough"), "status", "tough");
+        else push(event.targetInstanceId, t("beat.prevented"), "status", "other");
         break;
       case "damageNotDealt":
         // "Cannot be dealt damage" (docs/phase7-wave11-scenarios.md §S3.5): nothing was dealt, so nothing prevented.

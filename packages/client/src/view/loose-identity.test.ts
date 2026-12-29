@@ -1,0 +1,159 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { useEnglish, useSpanish } from "../i18n/test-language.js";
+import { t } from "../i18n/translate.js";
+import { badgeObstacles, cardThumbLayout } from "./attachment-thumbs.js";
+import { dealtPileParts } from "./dealt-pile.js";
+import { cardStatColumn, type Rect } from "./layout.js";
+import { identityPlates, looseIdentityLayout } from "./loose-identity.js";
+
+const overlaps = (a: Rect, b: Rect): boolean =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+const words = () =>
+  identityPlates({
+    defeat: null,
+    effects: ["next card costs 1 less", "next card costs 2 less"],
+    teamUp: "Team-Up: needs hero form",
+    droppedTag: "Retaliate 1",
+    inactive: "guard off",
+    form: "ALTER-EGO · PROTECTION",
+    exhausted: t("board.chip.exhausted"),
+    handSize: "HAND SIZE 6",
+  });
+
+describe.each(["en", "es"] as const)("looseIdentityLayout (%s)", (language) => {
+  afterEach(useEnglish);
+
+  it.each([
+    [130, 182],
+    [160, 224],
+  ])("keeps plates clear on a %sx%s card and loses no plate", (width, height) => {
+    if (language === "es") useSpanish();
+    const card: Rect = { x: 20, y: 400, width, height };
+    const size = Math.round(Math.min(52, Math.max(30, width * 0.34)));
+    const token: Rect = { x: card.x - size * 0.08, y: card.y - size * 0.08, width: size, height: size };
+    for (const dealt of [false, true]) {
+      const pile = dealt ? dealtPileParts(card, "card")!.rect : null;
+      const hpTop = card.y + height * 0.62;
+      const picture: Rect = { x: card.x + width - 44, y: hpTop - 34, width: 40, height: 32 };
+      const badge: Rect = { x: card.x + 4, y: card.y + 50, width: 30, height: 30 };
+      const obstacles = [picture, badge];
+      const layout = looseIdentityLayout({
+        card,
+        plates: words(),
+        token,
+        pile,
+        obstacles,
+        hpTop,
+        marksBottom: card.y + 32,
+        rings: { keys: ["pair"], diameter: 48 },
+      });
+      const where = `pile=${dealt}`;
+      const drawn = [...layout.plates.map((one) => one.rect), ...(layout.more ? [layout.more.rect] : [])];
+      const blocked = [token, ...(pile ? [pile] : []), ...obstacles];
+      blocked.push({ ...card, y: hpTop, height: card.y + height - hpTop });
+      drawn.forEach((rect, index) => {
+        expect(rect.x, where).toBeGreaterThanOrEqual(card.x);
+        expect(rect.x + rect.width, where).toBeLessThanOrEqual(card.x + width);
+        expect(rect.y + rect.height, where).toBeLessThanOrEqual(card.y + height);
+        for (const other of [...blocked, ...drawn.slice(index + 1)])
+          expect(overlaps(rect, other), `${where} ${JSON.stringify({ rect, other, layout })}`).toBe(false);
+      });
+      const kept = [...layout.plates.map((one) => one.plate), ...(layout.more?.folded ?? [])];
+      expect(kept, where).toHaveLength(words().length);
+      for (const ring of layout.rings) expect(ring.cy + ring.radius, where).toBeLessThanOrEqual(card.y + height);
+    }
+  });
+});
+
+it("gives lasting effects their room before the words the card itself prints", () => {
+  const order = identityPlates({
+    defeat: null,
+    effects: ["next card costs 1 less"],
+    teamUp: null,
+    droppedTag: null,
+    inactive: null,
+    form: "HERO · JUSTICE",
+    exhausted: null,
+    handSize: "HAND SIZE 5",
+  }).map((plate) => plate.words);
+  expect(order).toEqual(["next card costs 1 less", "HERO · JUSTICE", "HAND SIZE 5"]);
+});
+
+/**
+ * What the scene sends for a hero's card: the badges with their ribbons, two attachment pictures, the HP plate over an
+ * ability strip. An exhausted card only leans, and says so on one plate more.
+ */
+describe.each([
+  [101, 142],
+  [130, 182],
+  [198, 278],
+  [215, 301],
+  [268, 376],
+])("a %sx%s hero with two attachment pictures and one effect", (width, height) => {
+  it.each([false, true])("covers no badge, picture, HP plate or ability strip (exhausted %s)", (exhausted) => {
+    const card: Rect = { x: 20, y: 400, width, height };
+    const inner: Rect = { x: card.x + 3, y: card.y + 3, width: width - 6, height: height - 6 };
+    const strip: Rect = { x: inner.x, y: inner.y + inner.height - 18, width: inner.width, height: 18 };
+    const column = cardStatColumn({ ...inner, height: inner.height - strip.height }, 3, true);
+    const badges = badgeObstacles(
+      column.badges,
+      ["THW", "ATK", "DEF"].map((stat) => ({ stat: stat as "DEF", bonus: 0, star: false, consequential: false })),
+    );
+    const thumbs = cardThumbLayout({
+      face: inner,
+      top: inner.y + inner.height * 0.2,
+      bottom: column.hp!.y - 3,
+      obstacles: badges,
+      count: 2,
+    });
+    const upright = [...badges, ...(thumbs ? [...thumbs.thumbs, ...(thumbs.more ? [thumbs.more] : [])] : [])];
+    const size = Math.round(Math.min(52, Math.max(30, width * 0.34)));
+    const token: Rect = { x: card.x - size * 0.08, y: card.y - size * 0.08, width: size, height: size };
+    const plates = identityPlates({
+      defeat: null,
+      effects: ["next card costs 1 less"],
+      teamUp: null,
+      droppedTag: null,
+      inactive: null,
+      form: "HERO · PROTECTION",
+      exhausted: exhausted ? "EXHAUSTED" : null,
+      handSize: "HAND SIZE 6",
+    });
+    const layout = looseIdentityLayout({
+      card,
+      plates,
+      token,
+      pile: null,
+      obstacles: upright,
+      hpTop: column.hp!.y,
+      marksBottom: card.y + 6 + Math.max(16, Math.min(26, Math.round(width * 0.2))) + 4,
+      rings: { keys: [], diameter: 48 },
+    });
+    const blocked = [token, ...upright, column.hp!, strip];
+    for (const rect of [...layout.plates.map((one) => one.rect), ...(layout.more ? [layout.more.rect] : [])])
+      for (const other of blocked)
+        expect(overlaps(rect, other), JSON.stringify({ rect, other, layout, blocked })).toBe(false);
+    expect(layout.plates.length + (layout.more?.folded.length ?? 0)).toBe(plates.length);
+  });
+});
+
+it.each([
+  [198, 278],
+  [268, 376],
+])("starts no plate over the printed name of a %sx%s card", (width, height) => {
+  const card: Rect = { x: 20, y: 400, width, height };
+  const layout = looseIdentityLayout({
+    card,
+    plates: words(),
+    // No token and no marks on it: the name alone keeps the plates down.
+    token: { x: card.x, y: card.y, width: 0, height: 0 },
+    pile: null,
+    obstacles: [],
+    hpTop: card.y + height * 0.8,
+    marksBottom: card.y,
+    rings: { keys: [], diameter: 48 },
+  });
+  expect(layout.plates.length).toBeGreaterThan(2);
+  for (const { rect } of layout.plates) expect(rect.y).toBeGreaterThanOrEqual(card.y + height * 0.15);
+});

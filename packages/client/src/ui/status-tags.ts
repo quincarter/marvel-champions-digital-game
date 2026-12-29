@@ -7,7 +7,8 @@
 import type Phaser from "phaser";
 import { status as statusColors, statusInk, surface, typeRole } from "../tokens.js";
 import type { StatusPip } from "../view/board-model.js";
-import { statusInitial, statusWord } from "../view/choice-tile-notes.js";
+import { pipLabel } from "../view/board-model.js";
+import { statusWord } from "../view/choice-tile-notes.js";
 import type { Rect } from "../view/layout.js";
 import { textStyle } from "./theme.js";
 
@@ -36,13 +37,13 @@ export function drawStatusTags(
   let captions = draw((pip) => statusWord(pip).toUpperCase());
   if (widthOf(captions) > row.width) {
     for (const caption of captions) caption.destroy();
-    captions = draw(statusInitial);
+    captions = draw(pipLabel);
   }
   if (widthOf(captions) > row.width) {
     // Four stacked statuses on a 60 px tile ("S2 C T E1"): the pips tighten rather than run into the next tile.
     for (const caption of captions) caption.destroy();
     pad = 2;
-    captions = draw(statusInitial, 9);
+    captions = draw(pipLabel, 9);
   }
   const g = scene.add.graphics();
   let cursor = align === "left" ? row.x : row.x + Math.max(0, (row.width - widthOf(captions)) / 2);

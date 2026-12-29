@@ -33,10 +33,13 @@ import {
   typeRole,
   type TypeSpec,
 } from "../tokens.js";
+import { addStatIcon, burstIcon, numberIcon, setStatIcon } from "../art/stat-icons/stat-icons.js";
+import type { StatIconFrame } from "../art/stat-icons/frames.js";
 import { fieldClipPath } from "../view/card-hover.js";
 import { threatMeterLayout, type TallGrowth } from "../view/threat-meter-layout.js";
 import type { ThreatMeterStyle } from "../settings.js";
 import { pointInRect } from "../view/drag-gesture.js";
+import { leaning } from "../view/comic-bar.js";
 import type { Rect } from "../view/layout.js";
 import { PressArm, withinTapSlop } from "../view/press-arm.js";
 import { fillPlate, fillPlateFoot, plateRadius, strokePlate, strokeShape } from "./card-frame.js";
@@ -47,12 +50,23 @@ import {
   statBadgeGeometry,
   type ChipReach,
 } from "./stat-badge-geometry.js";
-import { noteTapFired, registerTap, tapId } from "./tap.js";
+import { noteTapFired, registerTap, tapId, releaseIsVoid } from "./tap.js";
 // The only rexUI import in the app. See ui/rex.ts for why the components
 // are constructed directly instead of through `RexUIPlugin`.
 import { bindHoldTarget } from "./hold-target.js";
 import { addInputText, addTextArea, addTextAreaInput } from "./rex.js";
-import { caseOf, cssOf, fontFamilyOf, skin, textStyle, type WidgetKind, type WidgetState } from "./theme.js";
+import {
+  type ButtonLook,
+  caseOf,
+  cssOf,
+  fontFamilyOf,
+  FLAT_WASH,
+  leaningSkin,
+  skin,
+  textStyle,
+  type WidgetKind,
+  type WidgetState,
+} from "./theme.js";
 import { CHROME_SCENES } from "../scenes/keys.js";
 import { inputDevice } from "../platform/input-device.js";
 import { colorScheme, onColorSchemeChange, schemeCss } from "../view/color-scheme.js";
@@ -65,6 +79,14 @@ export function paintPanel(g: Phaser.GameObjects.Graphics, rect: Rect, kind: Wid
   g.lineStyle(s.strokeWidth, s.stroke, s.fillAlpha);
   if (s.dashed) dashedRect(g, rect, s.strokeWidth);
   else g.strokeRect(rect.x, rect.y, rect.width, rect.height);
+}
+
+/** A leaning button, standing off the table on a hard shadow. */
+function paintLeaning(g: Phaser.GameObjects.Graphics, rect: Rect, s: ReturnType<typeof leaningSkin>): void {
+  const shape = (at: Rect): Phaser.Math.Vector2[] => leaning(at).map(({ x, y }) => new Phaser.Math.Vector2(x, y));
+  g.fillStyle(surface.inkOnHue.hex, 0.55).fillPoints(shape({ ...rect, y: rect.y + 4 }), true);
+  g.fillStyle(s.fill, s.fillAlpha).fillPoints(shape(rect), true);
+  g.lineStyle(s.strokeWidth, s.stroke, s.strokeAlpha).strokePoints(shape(rect), true, true);
 }
 
 /** A dashed outline: the system's mark for a slot that isn't filled yet. */
@@ -233,7 +255,7 @@ export function addRowTapZone(
   });
   zone.on("pointerout", () => press.cancel());
   const fire = (pointer: Phaser.Input.Pointer): void => {
-    if (options.enabled === false || options.suppressClick?.()) return;
+    if (releaseIsVoid(scene, pointer) || options.enabled === false || options.suppressClick?.()) return;
     const clip = options.clip?.() ?? null;
     if (clip && !pointInRect(pointer.x, pointer.y, clip)) return;
     noteTapFired(scene, pointer);
@@ -282,8 +304,19 @@ export interface McButtonOptions {
   readonly selected?: boolean;
   /** Drawn beside the label, e.g. the "2" on the Attack button. */
   readonly value?: string;
+  /**
+   * A small line under the label, inside the button ("3 attacks coming" under End turn): the first of these that fits,
+   * longest first.
+   */
+  readonly note?: readonly string[];
+  /** The note at this size, read as one with the label ("Take 2 damage"): a glyph hint stands clear of both lines. */
+  readonly noteSize?: number;
   /** A status hue to hatch the button in: the status that cancels what it does. */
   readonly hatch?: number;
+  /** `ButtonLook`, for the "primary" and "onInk" kinds: "square" unless said. */
+  readonly look?: ButtonLook;
+  /** Draws nothing: the caller paints the control, and the button keeps its press, hover and focus. */
+  readonly bare?: boolean;
   /**
    * A color of its own instead of the kind's skin — the aspect filter chips, drawn as the same stamp the hero
    * cards wear (`view/aspect-stamp.ts`): solid `fill`, `ink` for the label, a thin ink border; selected adds a
@@ -319,6 +352,9 @@ export interface McButtonOptions {
   readonly wrapFit?: boolean;
 }
 
+/** `McButtonOptions.note`. */
+const BUTTON_NOTE: TypeSpec = { ...typeRole.body, size: 11, weight: 800 };
+
 /**
  * A button. Hover swaps ground and ink; it never moves or scales, per the
  * design system. An unavailable button stays exactly where it is and drops to
@@ -329,11 +365,17 @@ export class McButton {
   readonly #graphics: Phaser.GameObjects.Graphics;
   readonly #label: Phaser.GameObjects.Text;
   readonly #value: Phaser.GameObjects.Text | null;
+  readonly #note: Phaser.GameObjects.Text | null;
   readonly #zone: Phaser.GameObjects.Zone;
 
   /** The press area, for a caller that also binds a drag to it (a button over a scrolling row's edge, `bindDragSurface`). */
   get pressZone(): Phaser.GameObjects.Zone {
     return this.#zone;
+  }
+
+  /** Whether this is its screen's main button (End turn, Confirm). */
+  get main(): boolean {
+    return this.#options.kind === "primary";
   }
   readonly #scene: Phaser.Scene;
   #options: McButtonOptions;
@@ -361,10 +403,13 @@ export class McButton {
     if (options.underlay) paintPanel(options.underlay, rect, options.kind, this.state);
     this.#graphics = scene.add.graphics();
     this.#label = scene.add
-      .text(0, 0, caseOf(options.type, options.label), textStyle(options.type, 0))
+      .text(0, 0, caseOf(options.type, options.label), { ...textStyle(options.type, 0), align: "center" })
       .setOrigin(0.5, 0.5);
     this.#value = options.value
       ? scene.add.text(0, 0, options.value, textStyle(options.type, 0)).setOrigin(1, 0.5)
+      : null;
+    this.#note = options.note
+      ? scene.add.text(0, 0, options.note[0]!, { ...textStyle(BUTTON_NOTE, 0), align: "center" }).setOrigin(0.5, 1)
       : null;
 
     const press = options.hit ?? rect;
@@ -398,6 +443,7 @@ export class McButton {
       this.#graphics,
       this.#label,
       ...(this.#value ? [this.#value] : []),
+      ...(this.#note ? [this.#note] : []),
       this.#zone,
     ]);
     this.container.once(Phaser.GameObjects.Events.DESTROY, () => this.#endTouchHover?.(false));
@@ -420,6 +466,7 @@ export class McButton {
 
   /** The press is a tap on this button (seen by it, or completed by the tap router): run it if it is available. */
   #fire(pointer: Phaser.Input.Pointer): void {
+    if (releaseIsVoid(this.#scene, pointer)) return;
     if (this.#options.enabled === false) {
       this.#options.onUnavailablePress?.();
       return;
@@ -497,11 +544,18 @@ export class McButton {
    * button leaves on either side (`labelInset` at the left, the value text's 40px at the right). A glyph hint reads
    * this rather than assuming a centered label.
    */
-  get labelBox(): { readonly cx: number; readonly width: number; readonly minX: number; readonly maxX: number } {
+  get labelBox(): {
+    readonly cx: number;
+    readonly width: number;
+    readonly top: number;
+    readonly minX: number;
+    readonly maxX: number;
+  } {
     const { rect } = this.#options;
     return {
+      top: this.#label.y - this.#label.displayHeight * this.#label.originY,
       cx: this.#label.x - this.#labelShift,
-      width: this.#label.displayWidth,
+      width: Math.max(this.#label.displayWidth, this.#joinedNote?.displayWidth ?? 0),
       minX: rect.x + (this.#options.labelInset ?? 0),
       maxX: rect.x + rect.width - (this.#options.labelInsetRight ?? 0) - (this.#value ? 40 : 0),
     };
@@ -516,20 +570,48 @@ export class McButton {
   nudgeLabel(dx: number): void {
     if (dx === this.#labelShift) return;
     this.#label.x += dx - this.#labelShift;
+    if (this.#joinedNote) this.#joinedNote.x = this.#label.x;
     this.#labelShift = dx;
+  }
+
+  /** The note, where it is one with the label (`noteSize`). */
+  get #joinedNote(): Phaser.GameObjects.Text | null {
+    return this.#options.noteSize === undefined ? null : this.#note;
   }
 
   redraw(): void {
     const { rect, type } = this.#options;
     const state = this.state;
+    if (this.#options.bare) {
+      this.#graphics.clear();
+      this.#label.setVisible(false);
+      this.#value?.setVisible(false);
+      this.#note?.setVisible(false);
+      return;
+    }
     const tint = this.#options.tint;
     if (tint) {
       this.#redrawTinted(tint, state);
       return;
     }
-    const s = skin(this.#options.kind, state);
+    const { kind } = this.#options;
+    const look = kind === "primary" || kind === "onInk" ? this.#options.look : undefined;
+    const lean = look && look !== "square" ? leaningSkin(kind as "primary" | "onInk", state) : null;
+    const s = lean ?? skin(kind, state);
     this.#graphics.clear();
-    if (state !== this.#underlaid) paintPanel(this.#graphics, rect, this.#options.kind, state);
+    if (lean && look === "flat")
+      this.#graphics
+        .fillStyle(
+          surface.paperOnInk.hex,
+          state === "hover" || state === "selected"
+            ? FLAT_WASH.lit
+            : state === "unavailable"
+              ? FLAT_WASH.off
+              : FLAT_WASH.rest,
+        )
+        .fillRoundedRect(rect.x, rect.y, rect.width, rect.height, 8);
+    else if (lean) paintLeaning(this.#graphics, rect, lean);
+    else if (state !== this.#underlaid) paintPanel(this.#graphics, rect, kind, state);
     if (this.#options.hatch !== undefined) {
       hatchRect(
         this.#graphics,
@@ -556,17 +638,57 @@ export class McButton {
       );
     // No label ever runs past its own control: a button that says
     // "REMOVE THIS SEA" is worse than one that says it a point smaller.
-    const room = rect.width - inset - insetRight - (hasValue ? 40 : rect.width <= 44 ? 4 : 16);
-    if (this.#options.wrap && this.#options.wrapFit) {
-      this.#label.setFontSize(type.size).setWordWrapWidth(room).setAlign("center");
-      // A wrapped label that runs taller than its button (three lines in a half-width button) steps down a point at a
-      // time until it fits, never below the caption floor.
-      for (let size = type.size - 1; this.#label.height > rect.height - 4 && size >= CAPTION_FLOOR; size--) {
-        this.#label.setFontSize(size);
-      }
-    } else if (this.#options.wrap) this.#label.setWordWrapWidth(room).setAlign("center");
-    else fitText(this.#label, room, type.size);
+    const room = rect.width - inset - insetRight - (hasValue ? 40 : rect.width <= 44 ? 4 : rect.width < 90 ? 8 : 16);
+    this.#fitWithNote(room, cssOf(s.text, s.textAlpha));
     this.#value?.setColor(cssOf(s.text, s.textAlpha)).setPosition(rect.x + rect.width - 12, rect.y + rect.height / 2);
+  }
+
+  /** The label, over the first of its notes that fits. */
+  #fitWithNote(room: number, color: string): void {
+    const { rect } = this.#options;
+    const note = this.#note;
+    if (note) {
+      note.setColor(color).setPosition(this.#label.x, rect.y + rect.height - 4);
+      const wordings = this.#options.note!;
+      const shortest = wordings.at(-1);
+      for (const words of wordings) {
+        // One with the label, it is read at its size: a shorter wording comes before a smaller one.
+        if (this.#joinedNote && words !== shortest) {
+          if (note.setText(words).setFontSize(this.#options.noteSize!).width <= room) break;
+          continue;
+        }
+        fitText(note.setText(words), room, this.#options.noteSize ?? BUTTON_NOTE.size);
+        if (note.text === words) break;
+      }
+    }
+    const noteHeight = note ? note.height : 0;
+    this.#fitLabel(room, noteHeight);
+    this.#label.y -= noteHeight / 2;
+    // One with the label, it stands right under it, in a tall button too.
+    if (note && this.#joinedNote) note.y = this.#label.y + this.#label.height / 2 + noteHeight;
+  }
+
+  /**
+   * The label in `room` wide: shrunk to one line, or wrapped (and, with `wrapFit`, no taller than the button less the
+   * height its `note` has `taken`).
+   */
+  #fitLabel(room: number, taken = 0): void {
+    const { rect, type, wrap, wrapFit } = this.#options;
+    if (!wrap) {
+      // A redraw starts from the type's own letter spacing, which the last fit may have dropped.
+      const spacing = type.letterSpacing ?? 0;
+      if (this.#label.letterSpacing !== spacing) this.#label.setLetterSpacing(spacing);
+      return void fitTight(this.#label, room, type.size);
+    }
+    if (wrapFit) this.#label.setFontSize(type.size);
+    this.#label.setWordWrapWidth(room).setAlign("center");
+    if (!wrapFit) return;
+    // A wrapped label that runs taller than its button (three lines in a half-width button), or has a word wider than
+    // it, steps down a point at a time until it fits, never below the caption floor.
+    const over = (): boolean => this.#label.height > rect.height - 4 - taken || this.#label.width > room;
+    for (let size = type.size - 1; over() && size >= CAPTION_FLOOR; size--) {
+      this.#label.setFontSize(size);
+    }
   }
 
   /**
@@ -596,12 +718,23 @@ export class McButton {
         rect.height - weight,
       );
     }
+    if (this.#options.hatch !== undefined) {
+      hatchRect(
+        g,
+        { x: rect.x + 2, y: rect.y + 2, width: rect.width - 4, height: rect.height - 4 },
+        this.#options.hatch,
+        0.55,
+        10,
+        4,
+      );
+    }
     const hasValue = this.#value !== null;
     this.#label
       .setText(caseOf(type, this.#options.label))
       .setColor(cssOf(tintInk, dim))
       .setPosition(rect.x + rect.width / 2 - (hasValue ? 10 : 0) + this.#labelShift, rect.y + rect.height / 2);
-    fitText(this.#label, rect.width - (hasValue ? 40 : rect.width <= 44 ? 4 : 20), type.size);
+    const room = rect.width - (hasValue ? 40 : rect.width <= 44 ? 4 : 20);
+    this.#fitWithNote(room, cssOf(tintInk, dim));
     this.#value?.setColor(cssOf(tintInk, dim)).setPosition(rect.x + rect.width - 12, rect.y + rect.height / 2);
   }
 
@@ -1097,10 +1230,12 @@ export function fitText(
     if (text.width <= maxWidth) return;
     // Still too wide: the short form is the one that gets cut, below.
   }
-  const full = text.text;
-  const clipped = (length: number): string => `${full.slice(0, length).trimEnd()}…`;
+  // Each line is cut on its own: a long name over a number never costs the number.
+  const full = text.text.split("\n");
+  const clipped = (length: number): string =>
+    full.map((line) => (line.length > length ? `${line.slice(0, length).trimEnd()}…` : line)).join("\n");
   let short = 1;
-  let long = full.length - 1;
+  let long = Math.max(...full.map((line) => line.length)) - 1;
   let best = 1;
   while (short <= long) {
     const length = (short + long) >> 1;
@@ -1712,6 +1847,8 @@ export interface McStatBadgeOptions {
   readonly consequential?: number | null;
   /** The widest bonus chip on the badges stacked with this one (`chipReach`): small badges put the plate past it. */
   readonly stackChip?: ChipReach | null;
+  /** Drawn with the cards' own burst and number (`art/stat-icons`). Only once `statIconsReady` says yes. */
+  readonly pictured?: boolean;
   readonly alpha?: number;
 }
 
@@ -1759,6 +1896,8 @@ export class McStatBadge {
   readonly #star: Phaser.GameObjects.Graphics;
   /** Made on the first draw that has consequential damage: most badges never do. */
   #plate: { readonly box: Phaser.GameObjects.Graphics; readonly text: Phaser.GameObjects.Text } | null = null;
+  /** The burst and the number as pictures, made on the first draw that asks for them. */
+  #pictures: { readonly burst: Phaser.GameObjects.Image; readonly number: Phaser.GameObjects.Image } | null = null;
   #options: McStatBadgeOptions;
   #chipReach: ChipReach | null = null;
 
@@ -1808,6 +1947,8 @@ export class McStatBadge {
     const { alpha = 1 } = this.#options;
     this.container.setPosition(cx, cy);
     const radius = size / 2;
+    // A bonus chip takes the number's star with it, as on the drawn badge.
+    const numbered = this.#options.pictured ? numberIcon(value, star && bonus === 0) : null;
 
     // The texts first: the layout needs their drawn size.
     const signed = bonus === 0 ? "" : `${bonus > 0 ? "+" : "\u2212"}${Math.abs(bonus)}`;
@@ -1826,7 +1967,7 @@ export class McStatBadge {
       size,
       labelWidth: this.#label.width,
       bonusText: signed ? { width: this.#chipText.width, height: this.#chipText.height } : null,
-      star,
+      star: star && !numbered?.star,
       consequential: consequential !== null,
       stackChip,
     });
@@ -1839,10 +1980,13 @@ export class McStatBadge {
       return new Phaser.Math.Vector2(Math.cos(angle) * reach, Math.sin(angle) * reach);
     });
     this.#burst.clear();
-    this.#burst.fillStyle(statHue[stat].hex, alpha).fillPoints(burst, true);
-    if (consequential === 0)
+    this.#drawPictures(numbered?.frame ?? null, stat, size, alpha);
+    this.#number.setVisible(!numbered);
+    if (!this.#options.pictured) this.#burst.fillStyle(statHue[stat].hex, alpha).fillPoints(burst, true);
+    // The ring follows the drawn burst's points, not the picture's; there the green "0" plate says it alone.
+    if (consequential === 0 && !this.#options.pictured)
       this.#burst.lineStyle(STAT_BADGE_FREE_RING, signal.heal.hex, alpha).strokePoints(burst, true, true);
-    this.#burst.lineStyle(2, surface.ink.hex, alpha).strokePoints(burst, true, true);
+    if (!this.#options.pictured) this.#burst.lineStyle(2, surface.ink.hex, alpha).strokePoints(burst, true, true);
 
     // White with an ink outline, as the card prints it: legible on any hue.
     this.#number
@@ -1880,6 +2024,28 @@ export class McStatBadge {
     }
 
     this.#drawConsequential(at.consequential, consequential, stat, alpha);
+  }
+
+  /** The printed burst standing on the ribbon, as wide as the drawn one, and the number in it. */
+  #drawPictures(number: StatIconFrame | null, stat: StatKey, size: number, alpha: number): void {
+    if (!this.#options.pictured) return;
+    const burst = burstIcon(stat);
+    if (!this.#pictures) {
+      const { scene } = this.container;
+      this.#pictures = { burst: addStatIcon(scene, burst), number: addStatIcon(scene, number ?? burst) };
+      this.container.addAt([this.#pictures.burst, this.#pictures.number], 1);
+    }
+    const width = size * 1.22;
+    for (const [image, frame] of [
+      [this.#pictures.burst, burst],
+      [this.#pictures.number, number],
+    ] as const) {
+      image.setVisible(frame !== null);
+      if (frame === null) continue;
+      setStatIcon(image, frame);
+      image.setScale(width / image.width).setAlpha(alpha);
+      image.setPosition(-width / 2, -size / 2);
+    }
   }
 
   /**

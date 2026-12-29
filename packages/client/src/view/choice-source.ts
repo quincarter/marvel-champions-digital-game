@@ -762,9 +762,29 @@ export function discardCountNoteOf(
   counts: Pick<PendingChoice, "minSelections" | "maxSelections">,
 ): string | null {
   if (prompt.kind !== "discardDownToHandSize") return null;
-  if (counts.minSelections <= 0) return "select any number to discard";
-  const more = counts.maxSelections > counts.minSelections ? " · you may discard more" : "";
-  return `select at least ${counts.minSelections}${more}`;
+  if (counts.minSelections <= 0) return t("choice.discard.any");
+  const least = t("choice.discard.atLeast", { count: counts.minSelections });
+  return counts.maxSelections > counts.minSelections ? `${least} · ${t("choice.discard.more")}` : least;
+}
+
+/**
+ * The discard's title and line for a hand that shows its picks: a short title, and the line counts down what is still
+ * owed as cards are picked.
+ */
+export function heldDiscardWordsOf(
+  handSize: number,
+  counts: Pick<PendingChoice, "minSelections" | "maxSelections">,
+  picked: number,
+): { readonly title: string; readonly line: string } {
+  const { minSelections: least, maxSelections: most } = counts;
+  if (least <= 0) return { title: t("choice.title.discardAny"), line: t("choice.discard.any") };
+  const title = t("handPick.owed", { count: least });
+  if (picked < least)
+    return {
+      title,
+      line: `${tPlural("handPick.left", least - picked)} · ${t("handPick.handSize", { count: handSize })}`,
+    };
+  return { title, line: picked < most ? t("choice.discard.more") : t("handPick.ready") };
 }
 
 /** True when `node`, anywhere in an ability's effect tree, is a `setActiveVillain` that reads the answer bound to `slot`. */

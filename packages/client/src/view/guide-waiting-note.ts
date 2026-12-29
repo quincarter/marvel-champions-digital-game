@@ -1,6 +1,6 @@
 /**
  * The waiting/complete compact strip's own visibility (owner phone bug report, `docs/guided-mode.md` §3.10): on a
- * tabbed form factor, `GuideController#view()`'s waiting/complete panel used to draw as the full `McGuideCallout` —
+ * small screen, `GuideController#view()`'s waiting/complete panel used to draw as the full `McGuideCallout` —
  * a large box that, between lessons, sat right over the player's own play area (its screenshot: "NEXT: THE VILLAIN
  * PHASE" covering Black Cat), and whose × ran the same "Stop the tutorial?" confirm flow an active lesson step's ×
  * does. Dismissing a note that just says "here's what's next" should never be confused with dismissing the run

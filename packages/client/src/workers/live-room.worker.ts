@@ -54,6 +54,7 @@ const popout = new ChatPopoutRelay({
     if (text.trim() !== "") worker.postMessage({ kind: "chat-sent", cid });
   },
   onOpenChange: (open) => worker.postMessage({ kind: "chat-popout", open }),
+  onDraft: (text) => worker.postMessage({ kind: "chat-popout-draft", text }),
   now: () => Date.now(),
   every: (fn, ms) => {
     const id = setInterval(fn, ms);
@@ -136,8 +137,9 @@ worker.addEventListener("message", (event) => {
   } else if (message.kind === "chat-popout-recall") {
     popout.recall();
   } else if (message.kind === "chat-popout-arm") {
-    popout.arm(message.token);
+    popout.arm(message.token, message.draft);
   } else {
+    if (message.kind === "room-say") popout.forgetDraft();
     controller?.onRoomCommand(message);
   }
 });

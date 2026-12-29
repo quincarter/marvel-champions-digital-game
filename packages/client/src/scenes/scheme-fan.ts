@@ -7,10 +7,14 @@
  * Read only: it sends no command. A tap on a card brings that scheme to the front of the stack and closes the fan; a
  * hold or right-click opens Inspect on it. Escape, B, Close and a tap off the panel close it. The pad and keyboard
  * move over Close and the cards; A picks, Y / I inspects.
+ *
+ * A separate area of a loose-cards table opens here too (`entries`): its cards with their counts and notes under them.
+ * A press on one does what it does on the table, then the fan closes.
  */
 import Phaser from "phaser";
 import { t } from "../i18n/translate.js";
 import type { InstanceId } from "@mc/engine";
+import type { ArtSource } from "../art/art-source.js";
 import { cardArt, drawArt } from "../art/card-art.js";
 import { appSession } from "../session.js";
 import { schemeFanBackgroundAlpha } from "../settings.js";
@@ -28,11 +32,30 @@ import { McButton, fitText, label, paintPanel, paintThreatMeter } from "../ui/wi
 import type { SchemePanel } from "../view/board-model.js";
 import { villainHoverArea } from "../view/card-hover.js";
 import type { Rect } from "../view/layout.js";
-import { schemeFanLayout, schemeFanTitle, type SchemeFanLayout } from "../view/scheme-fan-layout.js";
+import { schemeFanLayout, schemeFanTitle, type FanShape, type SchemeFanLayout } from "../view/scheme-fan-layout.js";
 import { VariableListScroll } from "../view/variable-list-scroll.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
+import type { FacedownHover } from "./board/context.js";
 import { SCENES } from "./keys.js";
 import { fillCardShape } from "../ui/card-frame.js";
+
+/** One card of a separate area. */
+export interface AreaFanEntry {
+  readonly key: string;
+  /** Its instance, for the hover popover and its state; absent for a printed rules card. */
+  readonly id?: InstanceId;
+  readonly art: ArtSource | null;
+  /** The ring and the dimming the card has on the table while a decision is open. */
+  readonly state?: "rest" | "selected";
+  readonly dim?: number;
+  /** A scheme lies sideways in its place, at its own shape. */
+  readonly sideways?: boolean;
+  readonly name: string;
+  /** Its numbers and notes, one to a line. */
+  readonly lines: readonly string[];
+  readonly press: () => void;
+  readonly inspect: () => void;
+}
 
 export interface SchemeFanData {
   /** The scene that asked: its pointer and keys are off while this is up. */
@@ -43,7 +66,13 @@ export interface SchemeFanData {
   readonly origin: Rect | null;
   /** Told the scheme the player picks, to bring it to the front of the stack. */
   readonly onPick: (id: InstanceId) => void;
+  /** A separate area's cards, instead of `schemes`, under `title`. */
+  readonly entries?: readonly AreaFanEntry[];
+  readonly title?: string;
 }
+
+/** A card of an area: upright, its words under it. */
+const AREA_SHAPE: FanShape = { aspect: 1.39, caption: 84, min: 150, max: 300 };
 
 /** Milliseconds a card takes to fly out of the stack, and how far apart the cards set off. */
 const FLY_MS = 360;
@@ -104,6 +133,7 @@ export class SchemeFanOverlay extends Phaser.Scene {
     resetHoverCards(this);
     this.#hover = new HoverPreview(this, {
       cards: () => this.#visibleCards(),
+      facedown: () => this.#printedHovers(),
       area: (pointer) => {
         const { width, height } = this.scale.gameSize;
         return villainHoverArea({
@@ -150,19 +180,32 @@ export class SchemeFanOverlay extends Phaser.Scene {
     this.scene.bringToTop(SCENES.inspect);
   }
 
-  /** Each card's rect on screen right now, scroll applied; one scrolled out of the window has no hover. */
-  #visibleCards(): ReadonlyMap<InstanceId, Rect> {
-    const shown = new Map<InstanceId, Rect>();
+  /** Each card's rect on screen right now, scroll applied; null for one scrolled out of the window. */
+  #slotRects(): readonly (Rect | null)[] {
     const layout = this.#layout;
-    if (!layout) return shown;
+    if (!layout) return [];
     const offset = this.#scroll.offsetPx;
     const view = layout.list;
-    this.#data.schemes.forEach((scheme, index) => {
-      const card = layout.slots[index]!.card;
+    return layout.slots.map(({ card }) => {
       const rect = { ...card, y: card.y - offset };
-      if (rect.y + rect.height > view.y && rect.y < view.y + view.height) shown.set(scheme.instanceId, rect);
+      return rect.y + rect.height > view.y && rect.y < view.y + view.height ? rect : null;
     });
-    return shown;
+  }
+
+  #visibleCards(): ReadonlyMap<InstanceId, Rect> {
+    const rects = this.#slotRects();
+    const ids = this.#data.entries?.map((entry) => entry.id) ?? this.#data.schemes.map((scheme) => scheme.instanceId);
+    return new Map(ids.flatMap((id, index) => (id && rects[index] ? [[id, rects[index]] as const] : [])));
+  }
+
+  /** Printed rules cards have no instance: their popover is their picture and name. */
+  #printedHovers(): readonly FacedownHover[] {
+    const rects = this.#slotRects();
+    return (this.#data.entries ?? []).flatMap((entry, index) =>
+      !entry.id && entry.art && rects[index]
+        ? [{ key: entry.key, rect: rects[index]!, caption: entry.name, art: entry.art }]
+        : [],
+    );
   }
 
   #draw(): void {
@@ -175,8 +218,10 @@ export class SchemeFanOverlay extends Phaser.Scene {
     destroyChildren(this);
     this.#hints.reset();
     const { width, height } = this.scale.gameSize;
-    const { schemes } = this.#data;
-    const layout = schemeFanLayout(width, height, schemes.length);
+    const { schemes, entries } = this.#data;
+    const layout = entries
+      ? schemeFanLayout(width, height, entries.length, AREA_SHAPE)
+      : schemeFanLayout(width, height, schemes.length);
     this.#layout = layout;
     const { panel, bar, close, title, list } = layout;
 
@@ -198,7 +243,7 @@ export class SchemeFanOverlay extends Phaser.Scene {
       .text(
         title.x,
         title.y + title.height / 2,
-        schemeFanTitle(schemes.length),
+        this.#data.title ?? schemeFanTitle(schemes.length),
         textStyle(typeRole.barTitle, surface.paper.hex),
       )
       .setOrigin(0, 0.5)
@@ -230,7 +275,27 @@ export class SchemeFanOverlay extends Phaser.Scene {
     this.#region = region;
     const before = this.children.list.length;
     const cards: Phaser.GameObjects.Container[] = [];
-    schemes.forEach((scheme, index) => {
+    (entries ?? []).forEach((entry, index) => {
+      const slot = layout.slots[index]!;
+      // Upright: a tilted corner would cross the words under it.
+      const flat = Math.round(slot.card.width / AREA_SHAPE.aspect);
+      const lying = { ...slot.card, y: slot.card.y + (slot.card.height - flat) / 2, height: flat };
+      cards.push(this.#drawCard(entry, entry.sideways ? lying : slot.card, 0, 0));
+      // The words on their own ground, clear of the card and of whatever shows through from the table.
+      const under = this.add.graphics();
+      let y = slot.caption.y + 6;
+      [entry.name, ...entry.lines].forEach((line, at) => {
+        const alpha = at === 0 ? 1 : ink.label;
+        const words = label(this, slot.caption.x + 6, y, line, typeRole.label, surface.paper.hex, alpha);
+        words.setWordWrapWidth(slot.caption.width - 12, true);
+        if (y + words.height > slot.caption.y + slot.caption.height) words.setVisible(false);
+        y += words.height + 2;
+      });
+      const height = Math.min(y, slot.caption.y + slot.caption.height) - slot.caption.y;
+      under.fillStyle(surface.ink.hex, 0.94).fillRect(slot.caption.x, slot.caption.y + 3, slot.caption.width, height);
+      this.#bindCard(entry.key, index, slot.card, stops, order, () => this.#use(entry), entry.inspect);
+    });
+    (entries ? [] : schemes).forEach((scheme, index) => {
       const slot = layout.slots[index]!;
       cards.push(this.#drawCard(scheme, slot.card, slot.angle, slot.lift));
       // Under the card: its threat meter.
@@ -264,26 +329,15 @@ export class SchemeFanOverlay extends Phaser.Scene {
         paper >= 0.5 ? ink.label : 0.9,
       );
       fitText(note, slot.caption.width, typeRole.label.size);
-      // The tap target is the upright card, so a tilted corner is never a dead spot that closes the fan.
-      const zone = this.add
-        .zone(slot.card.x, slot.card.y, slot.card.width, slot.card.height)
-        .setOrigin(0, 0)
-        .setInteractive({ useHandCursor: true });
-      bindHoldTarget(this, zone, {
-        key: `scheme-fan:${scheme.instanceId as string}`,
-        onTap: () => this.#pick(scheme.instanceId),
-        onInspect: () => this.#inspect(scheme.instanceId),
-      });
-      const key = `card:${index}`;
-      const row = Math.floor(index / layout.columns);
-      stops.set(key, {
-        rect: () => ({ ...slot.card, y: slot.card.y - this.#scroll.offsetPx }),
-        view: list,
-        activate: () => this.#pick(scheme.instanceId),
-        inspect: () => this.#inspect(scheme.instanceId),
-        ensureVisible: () => region.scrollIntoView(row),
-      });
-      order.push(key);
+      this.#bindCard(
+        scheme.instanceId,
+        index,
+        slot.card,
+        stops,
+        order,
+        () => this.#pick(scheme.instanceId),
+        () => this.#inspect(scheme.instanceId),
+      );
     });
     region.content.add(this.children.list.slice(before));
     region.syncInteractivity();
@@ -301,8 +355,51 @@ export class SchemeFanOverlay extends Phaser.Scene {
     }
   }
 
+  /** The upright card as tap target and focus stop, so a tilted corner is never a dead spot that closes the fan. */
+  #bindCard(
+    id: string,
+    index: number,
+    card: Rect,
+    stops: Map<string, FocusStop>,
+    order: string[],
+    pick: () => void,
+    inspect: () => void,
+  ): void {
+    const zone = this.add
+      .zone(card.x, card.y, card.width, card.height)
+      .setOrigin(0, 0)
+      .setInteractive({ useHandCursor: true });
+    bindHoldTarget(this, zone, { key: `scheme-fan:${id}`, onTap: pick, onInspect: inspect });
+    const key = `card:${index}`;
+    const row = Math.floor(index / this.#layout!.columns);
+    stops.set(key, {
+      rect: () => ({ ...card, y: card.y - this.#scroll.offsetPx }),
+      view: this.#layout!.list,
+      activate: pick,
+      inspect,
+      ensureVisible: () => this.#region?.scrollIntoView(row),
+    });
+    order.push(key);
+  }
+
+  /** Closes, then does what a press on the card does on the table. */
+  #use(entry: AreaFanEntry): void {
+    this.scene.stop();
+    entry.press();
+  }
+
   /** A card drawn turned by `angle` degrees and raised by `lift`, as a container centred on its upright rect. */
-  #drawCard(scheme: SchemePanel, rect: Rect, angle: number, lift: number): Phaser.GameObjects.Container {
+  #drawCard(
+    scheme: {
+      readonly art: ArtSource | null;
+      readonly name: string;
+      readonly state?: "rest" | "selected";
+      readonly dim?: number;
+    },
+    rect: Rect,
+    angle: number,
+    lift: number,
+  ): Phaser.GameObjects.Container {
     const card = this.add.container(rect.x + rect.width / 2, rect.y + rect.height / 2 - lift);
     const local: Rect = { x: -rect.width / 2, y: -rect.height / 2, width: rect.width, height: rect.height };
     const frame = this.add.graphics();
@@ -310,14 +407,14 @@ export class SchemeFanOverlay extends Phaser.Scene {
       frame,
       { x: local.x - 4, y: local.y - 4, width: local.width + 8, height: local.height + 8 },
       "card",
-      "rest",
+      scheme.state ?? "rest",
     );
     fillCardShape(frame.fillStyle(surface.parchment.hex, 1), local);
     card.add(frame);
     const art = drawArt(this, cardArt(this).request(this, scheme.art), local);
     if (art) card.add(art);
     else card.add(label(this, 0, 0, scheme.name, typeRole.rowTitle, surface.ink.hex, ink.body).setOrigin(0.5));
-    card.setAngle(angle);
+    card.setAngle(angle).setAlpha(scheme.dim ?? 1);
     return card;
   }
 

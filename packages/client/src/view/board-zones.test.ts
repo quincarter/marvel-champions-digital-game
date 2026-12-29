@@ -184,3 +184,42 @@ describe("tableCardsOf", () => {
     expect(table.team).toEqual([id("mate")]);
   });
 });
+
+describe("the zones of a table of loose cards", () => {
+  const loose: ZoneMembers = { ...members, loose: true };
+  const route: readonly FocusTarget[] = [...full, { kind: "discard" }, { kind: "music" }];
+
+  it("runs them in screen order: title bar, villain, your side, hand, buttons", () => {
+    const stops: FocusTarget[] = [];
+    let at: FocusTarget | null = null;
+    for (let step = 0; step < 6; step += 1) {
+      at = zoneJump(route, loose, at, 1)!.target;
+      stops.push(at);
+    }
+    // Nothing focused yet: the first press lands on a card, not on a title-bar button.
+    expect(stops.map((stop) => zoneOfTarget(stop, loose))).toEqual([
+      "villain",
+      "playArea",
+      "hand",
+      "actionBar",
+      "topBar",
+      "villain",
+    ]);
+  });
+
+  it("goes down from the villain to your side, and up to the title bar", () => {
+    expect(zoneJump(route, loose, card("rhino"), 1)?.target).toEqual(card("ally"));
+    expect(zoneJump(route, loose, card("rhino"), -1)?.target).toEqual({ kind: "music" });
+  });
+
+  it("lands on your cards rather than the discard pile ahead of them in the route", () => {
+    const pileFirst: readonly FocusTarget[] = [{ kind: "discard" }, ...route];
+    expect(zoneJump(pileFirst, loose, card("rhino"), 1)?.target).toEqual(card("ally"));
+  });
+
+  it("puts the discard pile on your side, and leaves the usual table as it was", () => {
+    expect(zoneOfTarget({ kind: "discard" }, loose)).toBe("playArea");
+    expect(zoneOfTarget({ kind: "discard" }, members)).toBe("hand");
+    expect(zoneOfTarget({ kind: "music" }, members)).toBeNull();
+  });
+});

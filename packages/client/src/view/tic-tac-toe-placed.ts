@@ -6,6 +6,7 @@
  */
 import type { GameEvent, GameState, InstanceId, PlayerId } from "@mc/engine";
 import { t } from "../i18n/translate.js";
+import { cueFor, type MotionCue } from "./motion-sounds.js";
 import type { BackOutTrailEntry } from "./back-out.js";
 import { isGridColumnLabel, shownCounterName, TIC_TAC_TOE } from "./grid-space-name.js";
 import type { Rect } from "./layout.js";
@@ -89,6 +90,12 @@ export const gridSpotlightWords = (spot: GridSpotlight): { readonly verdict: str
   verdict: t("ticTacToe.line"),
   outcome: t("ticTacToe.lastSpace", { space: shownCounterName(`r${spot.placed.row}c${spot.placed.column}`) }),
 });
+
+/** The line is struck when the verdict shows (`view/table-scene.ts`); a pop for each of its three marks. */
+const LINE_AT_MS = 1000;
+const LINE_STEP_MS = 120;
+export const linePopCues = (): readonly MotionCue[] =>
+  [0, 1, 2].map((mark) => cueFor("line-pop", LINE_AT_MS + mark * LINE_STEP_MS));
 
 const TITLE = 52;
 const WORDS = 92;

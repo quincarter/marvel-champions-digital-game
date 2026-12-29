@@ -11,6 +11,7 @@ import { McButton, fitText } from "../../ui/widgets.js";
 import { sourceFocusKey } from "../../view/guide-source-override.js";
 import type { Rect } from "../../view/layout.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
+import { drawPromptBox, type BarTone } from "./prompt-box.js";
 import { pickSpecsOf, registerPickMore } from "./pick-hints.js";
 import type { BoardDrawContext } from "./context.js";
 import type {
@@ -34,8 +35,21 @@ export const SOURCE_BAR_NOTE = 18;
  * one more answer. A free card used to skip this entirely — it was the one play with no mode to back out of — so a
  * stray tap resolved it. "Play it" is the bar's one forward action; tapping the card again deselects it, the same as Decline.
  */
-export function drawPlayConfirmBar(ctx: BoardDrawContext, rect: Rect, confirmation: PlayConfirmationView): void {
+export function drawPlayConfirmBar(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  confirmation: PlayConfirmationView,
+  tone: BarTone = "strip",
+): void {
   const { scene, controller } = ctx;
+  if (tone === "box") {
+    drawPromptBox(ctx, rect, {
+      title: t("board.bar.playFree", { card: confirmation.subject }),
+      primary: { label: t("board.bar.playIt"), onClick: () => void controller.confirmPlay() },
+      cancel: { label: t("choice.decline"), onClick: () => controller.cancel() },
+    });
+    return;
+  }
   const g = scene.add.graphics();
   g.fillStyle(accent.heroRed.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
   g.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, 3);
@@ -82,8 +96,29 @@ export function drawPlayConfirmBar(ctx: BoardDrawContext, rect: Rect, confirmati
  * play confirm bar for the same reason: a play is half-made and waiting on one more yes, from someone other than
  * the payer this time — "1 OF 2" on the right names how many helpers are still owed an answer.
  */
-export function drawAllianceHelpBar(ctx: BoardDrawContext, rect: Rect, help: AllianceHelpView): void {
+export function drawAllianceHelpBar(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  help: AllianceHelpView,
+  tone: BarTone = "strip",
+): void {
   const { scene, controller } = ctx;
+  const spent = help.cardNames.length > 0 ? help.cardNames.join(", ") : t("board.bar.theirCards");
+  const what =
+    help.partNames.length > 0
+      ? t("board.bar.approvePaying", { what: [...help.partNames, ...help.cardNames].join(", ") })
+      : t("board.bar.approveSpending", { what: spent });
+  const question = t("board.bar.helpTitle", { hero: help.heroName, what });
+  const asked = t("board.bar.countOf", { count: help.total - help.remaining + 1, total: help.total });
+  if (tone === "box") {
+    drawPromptBox(ctx, rect, {
+      title: question,
+      progress: { text: asked, paid: 0, pips: 0 },
+      primary: { label: t("board.bar.approve"), onClick: () => void controller.approveAllianceHelp() },
+      cancel: { label: t("choice.decline"), onClick: () => controller.declineAllianceHelp(), escape: false },
+    });
+    return;
+  }
   const g = scene.add.graphics();
   g.fillStyle(accent.heroRed.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
   g.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, 3);
@@ -95,32 +130,17 @@ export function drawAllianceHelpBar(ctx: BoardDrawContext, rect: Rect, help: All
   const countWidth = 44;
   const countX = approveX - gap - countWidth;
 
-  const spent = help.cardNames.length > 0 ? help.cardNames.join(", ") : t("board.bar.theirCards");
-  const what =
-    help.partNames.length > 0
-      ? t("board.bar.approvePaying", { what: [...help.partNames, ...help.cardNames].join(", ") })
-      : t("board.bar.approveSpending", { what: spent });
   const title = scene.add
-    .text(
-      rect.x + 12,
-      rect.y + rect.height / 2,
-      t("board.bar.helpTitle", { hero: help.heroName, what }),
-      textStyle(typeRole.barTitle, surface.paper.hex),
-    )
+    .text(rect.x + 12, rect.y + rect.height / 2, question, textStyle(typeRole.barTitle, surface.paper.hex))
     .setOrigin(0, 0.5)
     .setLetterSpacing(1);
   fitText(title, countX - gap - (rect.x + 12), typeRole.barTitle.size);
 
   scene.add
-    .text(
-      countX,
-      rect.y + rect.height / 2,
-      t("board.bar.countOf", { count: help.total - help.remaining + 1, total: help.total }),
-      {
-        ...textStyle(typeRole.label, surface.paper.hex, 0.85),
-        fontSize: "11px",
-      },
-    )
+    .text(countX, rect.y + rect.height / 2, asked, {
+      ...textStyle(typeRole.label, surface.paper.hex, 0.85),
+      fontSize: "11px",
+    })
     .setOrigin(0, 0.5)
     .setWordWrapWidth(countWidth);
 
@@ -154,8 +174,40 @@ export function drawAllianceHelpBar(ctx: BoardDrawContext, rect: Rect, help: All
  * Attack again for the next, is choosing the order their effects happen in. The same characters wear the
  * selection ring on the table and a tap on one picks it too.
  */
-export function drawSourceBar(ctx: BoardDrawContext, rect: Rect, choice: SourceChoiceView): void {
+export function drawSourceBar(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  choice: SourceChoiceView,
+  tone: BarTone = "strip",
+): void {
   const { scene, controller } = ctx;
+  const heading = t(choice.power === "attack" ? "board.bar.attackWith" : "board.bar.thwartWithWho");
+  if (tone === "box") {
+    const { title } = drawPromptBox(ctx, rect, {
+      coversHand: true,
+      title: heading,
+      choices: choice.sources.map((source) => ({
+        button: {
+          // One label: a `value` beside it runs into a long name on a narrow choice.
+          label: `${source.name} · ${source.stat}`,
+          ...(source.cancelledBy ? { hatch: status[source.cancelledBy].hex } : {}),
+          onClick: () => controller.chooseSource(source.instanceId),
+        },
+        note: source.note,
+        focusKey: sourceFocusKey(source.instanceId),
+        // A character's button is no focus stop: the same character is one on the table.
+        place: (options) => {
+          const button = new McButton(scene, options);
+          ctx.frame.buttons.push(button);
+          if (!ctx.smallScreen) ctx.hints.button(button, [], "paper", { specs: pickSpecsOf(ctx, source.instanceId) });
+          return button;
+        },
+      })),
+      cancel: { label: t("common.cancel"), onClick: () => controller.cancel() },
+    });
+    registerPickMore(ctx, 16, () => ({ x: title.x + title.width - 80, y: title.y + title.height / 2 }));
+    return;
+  }
   const g = scene.add.graphics();
   g.fillStyle(accent.heroRed.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
   g.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, 3);
@@ -166,12 +218,7 @@ export function drawSourceBar(ctx: BoardDrawContext, rect: Rect, choice: SourceC
   const titleWidth = narrow ? 10 : Math.min(200, rect.width * 0.22);
   if (!narrow) {
     const title = scene.add
-      .text(
-        rect.x + 12,
-        rect.y + 4 + buttonHeight / 2,
-        `${choice.power === "attack" ? "Attack" : "Thwart"} with`,
-        textStyle(typeRole.barTitle, surface.paper.hex),
-      )
+      .text(rect.x + 12, rect.y + 4 + buttonHeight / 2, heading, textStyle(typeRole.barTitle, surface.paper.hex))
       .setOrigin(0, 0.5)
       .setLetterSpacing(1);
     fitText(title, titleWidth - 16, typeRole.barTitle.size);
@@ -201,7 +248,7 @@ export function drawSourceBar(ctx: BoardDrawContext, rect: Rect, choice: SourceC
     });
     ctx.frame.buttons.push(button);
     // The button (or number key) that picks this character outright, beside its name (`view/pick-assign.ts`).
-    if (!ctx.tabbed) ctx.hints.button(button, [], "paper", { specs: pickSpecsOf(ctx, source.instanceId) });
+    if (!ctx.smallScreen) ctx.hints.button(button, [], "paper", { specs: pickSpecsOf(ctx, source.instanceId) });
     const note = scene.add
       .text(
         x + 2,
@@ -232,8 +279,19 @@ export function drawSourceBar(ctx: BoardDrawContext, rect: Rect, choice: SourceC
  * is open and the hand is the instrument of it, not a dialog. Each form dispatches straight away: unlike an
  * attack/thwart source, a form change needs no target to aim afterward.
  */
-export function drawFormBar(ctx: BoardDrawContext, rect: Rect, choice: FormChoiceView): void {
+export function drawFormBar(ctx: BoardDrawContext, rect: Rect, choice: FormChoiceView, tone: BarTone = "strip"): void {
   const { scene, controller } = ctx;
+  if (tone === "box") {
+    drawPromptBox(ctx, rect, {
+      coversHand: true,
+      title: t("board.bar.whichForm"),
+      choices: choice.sources.map((source) => ({
+        button: { label: source.label, onClick: () => controller.chooseForm(source) },
+      })),
+      cancel: { label: t("common.cancel"), onClick: () => controller.cancel() },
+    });
+    return;
+  }
   const g = scene.add.graphics();
   g.fillStyle(accent.heroRed.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
   g.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, 3);
@@ -283,8 +341,30 @@ export function drawFormBar(ctx: BoardDrawContext, rect: Rect, choice: FormChoic
  * character use ATK instead of THW (The Red House, `view/thwart-stat-choice.ts`; issue #365). An ally's button says
  * what that stat's consequential damage is, since the two columns can differ. The keys 1 and 2 answer it too.
  */
-export function drawThwartStatBar(ctx: BoardDrawContext, rect: Rect, choice: ThwartStatChoiceView): void {
+export function drawThwartStatBar(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  choice: ThwartStatChoiceView,
+  tone: BarTone = "strip",
+): void {
   const { scene, controller } = ctx;
+  const allyDamage = choice.options.some((option) => option.consequential > 0);
+  const worded = (option: ThwartStatChoiceView["options"][number]): string =>
+    `${option.label}${allyDamage ? ` · ${t("board.bar.damage", { count: option.consequential })}` : ""}`;
+  if (tone === "box") {
+    drawPromptBox(ctx, rect, {
+      coversHand: true,
+      title: t("board.bar.thwartWith", { card: choice.subject }),
+      choices: choice.options.map((option, index) => ({
+        button: {
+          label: `${index + 1} ${worded(option)}`,
+          onClick: () => void controller.chooseThwartStat(option.useAtk),
+        },
+      })),
+      cancel: { label: t("common.cancel"), onClick: () => controller.cancel() },
+    });
+    return;
+  }
   const g = scene.add.graphics();
   g.fillStyle(accent.heroRed.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
   g.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, 3);
@@ -310,13 +390,11 @@ export function drawThwartStatBar(ctx: BoardDrawContext, rect: Rect, choice: Thw
   const right = rect.x + rect.width - cancelWidth - 10 - gap;
   const count = Math.max(1, choice.options.length);
   const width = Math.max(48, (right - left - gap * (count - 1)) / count);
-  const allyDamage = choice.options.some((option) => option.consequential > 0);
 
   choice.options.forEach((option, index) => {
-    const damage = allyDamage ? ` · ${t("board.bar.damage", { count: option.consequential })}` : "";
     addBarButton(ctx, {
       kind: "secondary",
-      label: `${narrow ? "" : `${index + 1} `}${option.label}${damage}`,
+      label: `${narrow ? "" : `${index + 1} `}${worded(option)}`,
       type: typeRole.label,
       rect: { x: left + index * (width + gap), y: rect.y + 4, width, height: rect.height - 8 },
       onClick: () => void controller.chooseThwartStat(option.useAtk),
@@ -343,8 +421,20 @@ export function drawAbilityBar(
   rect: Rect,
   choice: AbilityChoiceView | HandUseChoiceView,
   pick: (index: number) => void,
+  tone: BarTone = "strip",
 ): void {
   const { scene, controller } = ctx;
+  if (tone === "box") {
+    drawPromptBox(ctx, rect, {
+      coversHand: true,
+      title: t("board.bar.whichOne"),
+      choices: choice.options.map((option, index) => ({
+        button: { label: `${index + 1} ${option.label}`, onClick: () => pick(index) },
+      })),
+      cancel: { label: t("common.cancel"), onClick: () => controller.cancel() },
+    });
+    return;
+  }
   const g = scene.add.graphics();
   g.fillStyle(accent.heroRed.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
   g.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, 3);
@@ -399,8 +489,27 @@ export function destinationQuestionRow(barWidth: number): number {
   return barWidth < 640 ? 20 : 0;
 }
 
-export function drawDestinationBar(ctx: BoardDrawContext, rect: Rect, choice: DestinationChoiceView): void {
+export function drawDestinationBar(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  choice: DestinationChoiceView,
+  tone: BarTone = "strip",
+): void {
   const { scene, controller } = ctx;
+  const worded = (option: DestinationChoiceView["options"][number], index: number): string =>
+    `${index + 1} ${option.label}${option.costLabel ? ` · ${option.costLabel}` : ""}`;
+  if (tone === "box") {
+    drawPromptBox(ctx, rect, {
+      coversHand: true,
+      title: choice.prompt,
+      choices: choice.options.map((option, index) => ({
+        button: { label: worded(option, index), onClick: () => void controller.chooseDestination(option) },
+        focusKey: `destination:${index}`,
+      })),
+      cancel: { label: t("common.cancel"), onClick: () => controller.cancel() },
+    });
+    return;
+  }
   const g = scene.add.graphics();
   g.fillStyle(accent.heroRed.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
   g.fillStyle(surface.ink.hex, 1).fillRect(rect.x, rect.y, rect.width, 3);
@@ -432,7 +541,7 @@ export function drawDestinationBar(ctx: BoardDrawContext, rect: Rect, choice: De
     const rectOf: Rect = { x: left + index * (width + gap), y: buttonsY, width, height: buttonsHeight };
     addBarButton(ctx, {
       kind: "secondary",
-      label: `${index + 1} ${option.label}${option.costLabel ? ` · ${option.costLabel}` : ""}`,
+      label: worded(option, index),
       type: typeRole.label,
       rect: rectOf,
       onClick: () => void controller.chooseDestination(option),

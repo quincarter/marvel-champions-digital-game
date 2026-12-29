@@ -1,13 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { shownLine } from "./log-words.js";
-import {
-  boardLayout,
-  CHROME_HEIGHT,
-  CHROME_TICKER_ROW,
-  formFactorFor,
-  REFERENCE_VIEWPORTS,
-  type Rect,
-} from "./layout.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
+import { CHROME_HEIGHT, CHROME_TICKER_ROW, formFactorFor, REFERENCE_VIEWPORTS, type Rect } from "./layout.js";
 import { logDockRect, logDockWidthFor, logTickerOf, logTypeFor, logWithShownBeats, shownBeatsOf } from "./log-dock.js";
 import { emptyLog, type LogEntry, type LogState } from "./log-lines.js";
 import { villainBandLayout, villainRailLayout, villainTabLayout } from "./villain-rail-layout.js";
@@ -36,7 +30,7 @@ describe("the docked log", () => {
     const { width, height } = REFERENCE_VIEWPORTS.desktop;
     const dock = logDockWidthFor(width);
     const layout = boardLayout({ x: 0, y: 0, width, height }, { playerCount: 1, villainDock: dock });
-    const rect = logDockRect(layout, dock)!;
+    const rect = logDockRect(layout, dock);
     expect(rect.x).toBe(width - dock);
     expect(rect.x + rect.width).toBe(width);
     expect(rect.y).toBe(CHROME_HEIGHT.desktop);
@@ -52,7 +46,7 @@ describe("the docked log", () => {
       { x: 0, y: 0, width, height },
       { playerCount: 1, villainDock: dock, guideRail: { side: "right", width: 300 } },
     );
-    expect(logDockRect(layout, dock)!.x + dock).toBe(width - 300);
+    expect(logDockRect(layout, dock).x + dock).toBe(width - 300);
   });
 });
 

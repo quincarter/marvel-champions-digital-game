@@ -59,3 +59,20 @@ export function setReadyBarSlot(sceneKey: string, rect: Rect | null): void {
 export function readyBarSlot(sceneKey: string): Rect | null {
   return slots.get(sceneKey) ?? null;
 }
+
+let showing = false;
+const watchers = new Set<() => void>();
+
+/** Whether the ready check's prompt stands in the slot now; a board that tells other news there gives way to it. */
+export const readyBarShowing = (): boolean => showing;
+
+export function setReadyBarShowing(on: boolean): void {
+  if (on === showing) return;
+  showing = on;
+  for (const watcher of [...watchers]) watcher();
+}
+
+export function onReadyBarShowing(watcher: () => void): () => void {
+  watchers.add(watcher);
+  return () => void watchers.delete(watcher);
+}

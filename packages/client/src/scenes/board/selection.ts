@@ -96,7 +96,13 @@ export type Selection =
    * which one goes first is the player's call, not whichever `legalActions` listed first. Each attack is its own
    * action, so the order the player picks them in is the order their effects happen in.
    */
-  | { readonly kind: "choosingSource"; readonly power: PowerKind; readonly sources: readonly PowerSource[] }
+  | {
+      readonly kind: "choosingSource";
+      readonly power: PowerKind;
+      readonly sources: readonly PowerSource[];
+      /** What they go at, when that was picked first ("Attack it" in Inspect): who goes is then the last question. */
+      readonly target?: InstanceId;
+    }
   /**
    * Change Form was pressed while more than one destination form is legal — Spectrum's energy/density/mass forms,
    * Ant-Man/Wasp's Giant form (`view/change-form-choice.ts`) — so which form to become is the player's call, not
@@ -263,6 +269,35 @@ export function targetState(selection: Selection, id: InstanceId): TargetState {
   return "rest";
 }
 
+/** `targetState` for a card's edge on the looser tables: gold while it is there to be picked, red once it is. */
+export function edgeState(selection: Selection, id: InstanceId): TargetState | "aimed" {
+  const state = targetState(selection, id);
+  return (selection.kind === "targeting" || selection.kind === "choosingSource") && state === "selected"
+    ? "aimed"
+    : state;
+}
+
+/** The edge of a card drawn by a part every table shares: the looser tables' gold, or the classic table's red. */
+export const sharedEdge = (
+  ctx: { readonly looseCards?: unknown; readonly controller: { readonly selection: Selection } },
+  id: InstanceId,
+): TargetState | "aimed" => (ctx.looseCards ? edgeState : targetState)(ctx.controller.selection, id);
+
+/** The questions a press on a card in play answers. The rest are answered on the bar, or by a hero or a hand card. */
+const ANSWERED_ON_THE_TABLE: ReadonlySet<Selection["kind"]> = new Set([
+  "targeting",
+  "paying",
+  "dividingPower",
+  "choosingDiscard",
+  "choosingInPlayCost",
+  "choosingSource",
+]);
+
+/** Whether pressing card `id` on the table is an answer to the open question. */
+export function answersOnTable(selection: Selection, id: InstanceId): boolean {
+  return ANSWERED_ON_THE_TABLE.has(selection.kind) && targetState(selection, id) !== "unavailable";
+}
+
 /**
  * Which card a tap on `id`, a card drawn over its `host`, answers for: the host, while the open mode can take the host
  * and not the card over it, so a picture never leaves a dead spot on a target. Choosing a player, only a hero answers.
@@ -283,6 +318,23 @@ export function dimAlpha(selection: Selection, id: InstanceId): number {
   return targetState(selection, id) === "unavailable" ? ink.illegal : 1;
 }
 
+/** `dimAlpha` on a table of loose cards, where the arrow of a basic attack or thwart starts at its character. */
+export function looseDimAlpha(selection: Selection, id: InstanceId): number {
+  const action = selection.kind === "targeting" ? selection.action.action : null;
+  const aims = (action?.kind === "basicAttack" || action?.kind === "basicThwart") && action.instanceId === id;
+  return aims ? 1 : dimAlpha(selection, id);
+}
+
+/** A payment on a phone's loose cards dims nothing: what pays is lit instead, and the rest is still read. */
+export const tileDim = (selection: Selection, id: InstanceId): number =>
+  selection.kind === "paying" ? 1 : looseDimAlpha(selection, id);
+
+/** How a loose card on this table dims: a phone's as `tileDim`. */
+export const looseDim = (
+  ctx: { readonly smallScreen: boolean; readonly controller: { readonly selection: Selection } },
+  id: InstanceId,
+): number => (ctx.smallScreen ? tileDim(ctx.controller.selection, id) : looseDimAlpha(ctx.controller.selection, id));
+
 export const BASIC_TO_KIND: Record<BasicAction, string> = {
   attack: "basicAttack",
   thwart: "basicThwart",
@@ -297,6 +349,13 @@ export const basicKindOf = (entry: LegalAction): BasicAction | null => {
   }
   return null;
 };
+
+/** The identity whose "+N" is among the drawn focus keys, or null (`focusKey`). */
+export function identityNotesIn(keys: Iterable<string>): InstanceId | null {
+  const prefix = "identityNotes:";
+  for (const key of keys) if (key.startsWith(prefix)) return key.slice(prefix.length) as InstanceId;
+  return null;
+}
 
 /** One string per focusable thing, so a rect can be looked up by what it is. */
 export const focusKey = (target: FocusTarget): string =>
@@ -334,13 +393,19 @@ export const focusKey = (target: FocusTarget): string =>
                                   ? "discard"
                                   : target.kind === "victoryDisplay"
                                     ? "victoryDisplay"
-                                    : target.kind === "scenarioArea"
-                                      ? `scenarioArea:${target.name}`
-                                      : target.kind === "playAreaSort"
-                                        ? "playAreaSort"
-                                        : target.kind === "handSort"
-                                          ? "handSort"
-                                          : "cancel";
+                                    : target.kind === "strip"
+                                      ? `strip:${target.key}`
+                                      : target.kind === "scenarioArea"
+                                        ? `scenarioArea:${target.name}`
+                                        : target.kind === "playGroup"
+                                          ? `playGroup:${target.group}`
+                                          : target.kind === "identityNotes"
+                                            ? `identityNotes:${target.instanceId}`
+                                            : target.kind === "playAreaSort"
+                                              ? "playAreaSort"
+                                              : target.kind === "handSort"
+                                                ? "handSort"
+                                                : target.kind;
 
 /**
  * Re-aims the engine's example command at the target the player picked. Only

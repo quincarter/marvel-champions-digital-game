@@ -77,6 +77,7 @@ function backend(): SeatBackend & { readonly players: string[][] } {
       } as never;
     },
     legalActions: async () => ({ kind: "gameOver" }),
+    preview: async () => null,
     judgePayment: async () => {
       throw new Error("unused");
     },

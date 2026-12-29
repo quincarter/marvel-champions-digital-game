@@ -28,7 +28,7 @@ describe("hand row", () => {
     }
   });
 
-  test("the tabbed board stacks both piles in one narrow column at the left", () => {
+  test("a small screen stacks both piles in one narrow column at the left", () => {
     const layout = handRow(phone, { handCount: 4, tableTiles: 0, fan: true, piles: "stacked" });
     expect(layout.deck.x).toBe(phone.x);
     expect(layout.discard.x).toBe(phone.x);
@@ -119,4 +119,13 @@ describe("hand row", () => {
       expect(flagged.slots).toEqual(plain.slots);
     });
   });
+});
+
+it("keeps a crowded strip's tiles the size of the hand's cards when asked", () => {
+  const inner = { x: 0, y: 0, width: 650, height: 108 };
+  const asked = { handCount: 6, tableTiles: 1, fan: false, piles: "flank" } as const;
+  const plain = handRow(inner, asked);
+  const even = handRow(inner, { ...asked, evenTiles: true });
+  expect(even.tiles[0]!.width).toBeLessThan(plain.tiles[0]!.width);
+  expect(even.slots[0]!.width).toBeGreaterThan(plain.slots[0]!.width);
 });

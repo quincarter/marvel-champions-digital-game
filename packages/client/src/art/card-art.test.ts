@@ -11,7 +11,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CardArt, type ScanDecoder } from "./card-art.js";
+import { arrivalConcerns, CardArt, type ScanDecoder } from "./card-art.js";
 import { currentPackArt, isPackArtKey, leasePackUrl, releasePackArt } from "./pack-art.js";
 
 vi.mock("./pack-art.js", () => ({
@@ -773,5 +773,73 @@ describe("CardArt card corners (Settings > Card corners)", () => {
     await settle();
     expect(scene.textures.exists("a")).toBe(true);
     expect(art.request(scene, source("a"))).toBe("a");
+  });
+});
+
+describe("what an arrival says to a screen that noted the full scans it drew", () => {
+  const scan = { width: 627, height: 900 };
+  const TALL = 2000;
+
+  /** A table copy in and its arrival told, so what follows is heard alone. */
+  const tableCopy = async (art: CardArt, scene: import("phaser").Scene, decoder: FakeDecoder, key: string) => {
+    decoder.stage(urlOf(key), scan);
+    art.request(scene, source(key));
+    await settle();
+    vi.advanceTimersByTime(200);
+  };
+
+  it("names the full scans that landed: a screen that drew one redraws, one that drew none does not", async () => {
+    const { art, scene, decoder } = setup();
+    await tableCopy(art, scene, decoder, "drawn");
+    await tableCopy(art, scene, decoder, "hovered");
+    const asks = new Set<string>();
+    const stop = art.noteFullAsks(asks);
+    art.upgrade(scene, "drawn", TALL);
+    stop();
+    await settle();
+    vi.advanceTimersByTime(200);
+
+    const heard = vi.fn();
+    art.onArrived(heard);
+    art.upgrade(scene, "hovered", TALL);
+    await settle();
+    vi.advanceTimersByTime(200);
+    expect(heard).toHaveBeenCalledTimes(1);
+    const [why, onlyFull] = heard.mock.lastCall!;
+    expect([why, [...onlyFull]]).toEqual(["arrival", ["hovered#full"]]);
+    expect(arrivalConcerns(onlyFull, asks)).toBe(false);
+    expect(arrivalConcerns(new Set(["drawn#full"]), asks)).toBe(true);
+    expect(arrivalConcerns(null, asks)).toBe(true);
+  });
+
+  it("speaks to every screen when a landing scan evicts another", async () => {
+    const { art, raw, scene, decoder } = setup({ budget: 4 * MB });
+    await tableCopy(art, scene, decoder, "a");
+    await tableCopy(art, scene, decoder, "b");
+    art.upgrade(scene, "a", TALL);
+    await settle();
+    vi.advanceTimersByTime(200);
+    const before = raw.textures.removed.length;
+    const heard = vi.fn();
+    art.onArrived(heard);
+    art.upgrade(scene, "b", TALL);
+    await settle();
+    vi.advanceTimersByTime(200);
+    expect(raw.textures.removed.length).toBeGreaterThan(before);
+    expect(heard.mock.lastCall).toEqual(["arrival", null]);
+  });
+
+  it("speaks to every screen when a table copy lands in the same batch", async () => {
+    const { art, scene, decoder } = setup();
+    await tableCopy(art, scene, decoder, "a");
+    const heard = vi.fn();
+    art.onArrived(heard);
+    decoder.stage(urlOf("c"), scan);
+    art.upgrade(scene, "a", TALL);
+    art.request(scene, source("c"));
+    await settle();
+    vi.advanceTimersByTime(200);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(heard.mock.lastCall).toEqual(["arrival", null]);
   });
 });

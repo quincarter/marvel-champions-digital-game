@@ -10,7 +10,8 @@
 
 import Phaser from "phaser";
 import type { Rect } from "../../view/layout.js";
-import { bindHoldTarget } from "../../ui/hold-target.js";
+import { inShape, type Point } from "../../view/side-panel-layout.js";
+import { bindHoldTarget, type AimStart } from "../../ui/hold-target.js";
 
 export interface TapGesture {
   /** A release that was not a hold, a right-click or a drag. */
@@ -26,6 +27,10 @@ export interface TapGesture {
   onDrag?: ((deltaX: number) => void) | undefined;
   /** With `onDrag`: the drag ended at this speed (px/ms), for a row that coasts after a flick. */
   onDragEnd?: ((velocityPxPerMs: number) => void) | undefined;
+  /** With `onDrag`: a press began; true when it only stopped a row that was gliding (`RowDrag.onPress`). */
+  onPress?: (() => boolean) | undefined;
+  /** When given, a press that leaves the card pulls an arrow out of it (`scenes/board/drag-aim.ts`). */
+  aim?: AimStart | undefined;
   /**
    * The card's instance id. The board redraws under a finger that is still
    * down, and this is how the recreated target knows the press is its own.
@@ -39,20 +44,29 @@ export interface TapGesture {
    * pinned table cards took the tap meant for them.
    */
   clip?: Rect | undefined;
+  /** Where in `rect` a press counts, for a control that is no rectangle (a slanted side): its corners, in order. */
+  shape?: readonly Point[] | undefined;
 }
 
 export function addTapTarget(scene: Phaser.Scene, rect: Rect, gesture: TapGesture): void {
   const zone = scene.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0);
-  const { clip } = gesture;
-  if (clip) {
+  const { clip, shape } = gesture;
+  if (shape) {
+    zone.setInteractive({
+      hitArea: new Phaser.Geom.Rectangle(0, 0, rect.width, rect.height),
+      hitAreaCallback: (_area: Phaser.Geom.Rectangle, x: number, y: number) => inShape(shape, rect.x + x, rect.y + y),
+      useHandCursor: true,
+    });
+  } else if (clip) {
     // Hit-tested where the zone is now: the strip it is reparented into moves it as the row scrolls.
     zone.setInteractive({
       hitArea: new Phaser.Geom.Rectangle(0, 0, rect.width, rect.height),
       hitAreaCallback: (area: Phaser.Geom.Rectangle, x: number, y: number) => {
         if (!Phaser.Geom.Rectangle.Contains(area, x, y)) return false;
         const at = zone.getWorldTransformMatrix();
-        const worldX = at.tx + x;
-        const worldY = at.ty + y;
+        // Through the whole transform: a card in a fanned hand is turned.
+        const worldX = at.a * x + at.c * y + at.tx;
+        const worldY = at.b * x + at.d * y + at.ty;
         return worldX >= clip.x && worldX <= clip.x + clip.width && worldY >= clip.y && worldY <= clip.y + clip.height;
       },
       useHandCursor: true,

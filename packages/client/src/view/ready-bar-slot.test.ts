@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { boardLayout, formFactorFor, TURN_ROW_HEIGHT, type Rect } from "./layout.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
+import { formFactorFor, TURN_ROW_HEIGHT, type Rect } from "./layout.js";
 import {
+  onReadyBarShowing,
   READY_BAR_LEFT,
   readyBarRect,
   readyBarSlot,
+  readyBarShowing,
+  setReadyBarShowing,
   setReadyBarSlot,
   turnBandFree,
   turnRowChatRect,
@@ -85,4 +89,16 @@ describe("the slot registry", () => {
     setReadyBarSlot("Board", null);
     expect(readyBarSlot("Board")).toBeNull();
   });
+});
+
+it("tells a watcher when the ready check's prompt comes and goes, once each", () => {
+  const seen: boolean[] = [];
+  const off = onReadyBarShowing(() => seen.push(readyBarShowing()));
+  setReadyBarShowing(true);
+  setReadyBarShowing(true);
+  setReadyBarShowing(false);
+  off();
+  setReadyBarShowing(true);
+  setReadyBarShowing(false);
+  expect(seen).toEqual([true, false]);
 });

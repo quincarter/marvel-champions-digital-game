@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  peekReadable,
   PEEK_ABOVE_SHARE,
   PEEK_MARGIN,
   PEEK_MAX_SHARE,
@@ -36,6 +37,13 @@ test("the setting shows where a finger can hold a card", () => {
 });
 
 describe("peekCardSize", () => {
+  test("a phone held sideways shows a card held at any height, over a table's foot too", () => {
+    for (const height of [375, 300])
+      for (const y of [60, 120, 200, 240, 280])
+        expect(peekReadable({ x: 300, y }, { x: 0, y: 0, width: 667, height }), `${height} tall, held at ${y}`).toBe(
+          true,
+        );
+  });
   test("above the finger on a phone held upright, as wide as the screen allows", () => {
     const size = peekCardSize({ x: 195, y: 780 }, PORTRAIT, 0, PHONE);
     // A hand card held low: the screen's width is the limit, never more.

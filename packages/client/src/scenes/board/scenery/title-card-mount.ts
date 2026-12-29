@@ -98,7 +98,8 @@ export class BoardTitleCardMount implements TableScenery {
       const show = showOnAir(game);
       const fresh = !this.#replay && state.resumedHistory.length === 0 && !resumedGame(state) && game.round <= 1;
       if (show && fresh && !premiered.has(key)) this.#card = { show, key, elapsed: 0 };
-      else if (show) premiered.add(key);
+      // A replay marks nothing: the game's own opening is still to be played.
+      else if (show && !this.#replay) premiered.add(key);
       return;
     }
     if (!forward) {

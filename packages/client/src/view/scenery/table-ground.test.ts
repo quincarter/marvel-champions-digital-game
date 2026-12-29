@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { boardLayout, type LayoutOptions, type PhoneTab, type Rect } from "../layout.js";
+import { boardLayout } from "../../table-layouts/board-layout.js";
+import { type LayoutOptions, type PhoneTab, type Rect } from "../layout.js";
 import { villainDockWidthFor, villainWideDockWidthFor } from "../villain-dock.js";
 import { bareSpot } from "./bare-spot.js";
 import { tableBox } from "./table-ground.js";

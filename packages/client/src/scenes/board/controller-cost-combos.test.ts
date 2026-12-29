@@ -147,7 +147,7 @@ const controllerOf = (): BoardController =>
   new BoardController({
     model: (): BoardModel | null => ({ hand: [] }) as unknown as BoardModel,
     marks: (): Highlights | null => ({ playable: new Set() }) as unknown as Highlights,
-    tabbed: (): boolean => false,
+    smallScreen: (): boolean => false,
     redraw: (): void => {},
     inspect: vi.fn(),
     confirmEndTurn: vi.fn(),
@@ -319,7 +319,7 @@ describe("`LegalAction.combos` on the board (#1242)", () => {
     const c = new BoardController({
       model: (): BoardModel | null => ({ hand: [] }) as unknown as BoardModel,
       marks: (): Highlights | null => ({ playable: new Set([card]) }) as unknown as Highlights,
-      tabbed: (): boolean => false,
+      smallScreen: (): boolean => false,
       redraw: (): void => {},
       inspect: vi.fn(),
       confirmEndTurn: vi.fn(),

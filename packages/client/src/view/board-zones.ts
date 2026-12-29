@@ -3,7 +3,9 @@
  *
  * The focus route (`view/focus.ts`) is one flat list, which is right for Tab but slow when the hand is nine cards long
  * and the thing you want is End turn. A zone jump hops to the first stop of the next zone, in the order a player's eye
- * travels the table: the hand, your own play area, the villain's side (villain, minions, schemes), the action bar.
+ * travels the table: the hand, your own play area, the villain's side (villain, minions, schemes), the action bar. A
+ * table of loose cards runs them in screen order instead, five of them: the title bar, the villain's side, yours, the
+ * hand, the buttons.
  *
  * Zones are named by the cards in them (ids from the board model), not by where they were drawn, so the jump still knows
  * a card on a phone tab that is not showing: the board then switches to that tab before it lands. Zones with no stop on
@@ -16,7 +18,8 @@ import type { FocusTarget } from "./focus.js";
 import type { PhoneTab } from "./layout.js";
 
 export const BOARD_ZONES = ["hand", "playArea", "villain", "actionBar"] as const;
-export type BoardZone = (typeof BOARD_ZONES)[number];
+export const LOOSE_BOARD_ZONES = ["topBar", "villain", "playArea", "hand", "actionBar"] as const;
+export type BoardZone = (typeof LOOSE_BOARD_ZONES)[number];
 
 /** The cards each zone holds, from the board model. */
 export interface ZoneMembers {
@@ -27,6 +30,8 @@ export interface ZoneMembers {
   readonly villain: ReadonlySet<InstanceId>;
   /** The schemes among `villain`: on a phone they are on the Threat tab, the rest on Enemies. */
   readonly threat: ReadonlySet<InstanceId>;
+  /** A table of loose cards: `LOOSE_BOARD_ZONES`, with the discard pile on your side and the title bar a zone. */
+  readonly loose?: boolean;
 }
 
 /** The cards on the table a pad can focus, by zone, each in the order a player's eye reads it. */
@@ -77,6 +82,13 @@ export function tableCardsOf(model: BoardModel): TableCards {
 
 /** Which zone a focus stop is in, or null for a stop that belongs to none (a teammate's card, a Team-Up ring). */
 export function zoneOfTarget(target: FocusTarget, members: ZoneMembers): BoardZone | null {
+  if (members.loose) {
+    const kind = target.kind;
+    if (kind === "theme" || kind === "tableView" || kind === "watch" || kind === "music" || kind === "prompt")
+      return "topBar";
+    // The pile lies at the end of your side of the table, not on the hand's row.
+    if (kind === "discard") return "playArea";
+  }
   switch (target.kind) {
     case "card":
       if (members.hand.has(target.instanceId)) return "hand";
@@ -100,12 +112,16 @@ export function zoneOfTarget(target: FocusTarget, members: ZoneMembers): BoardZo
     // The victory display's pile sits in the encounter column, beside the villain.
     case "victoryDisplay":
     case "scenarioArea":
+    case "strip":
       return "villain";
     // The Sort button sits in the play area's header.
     case "playAreaSort":
+    case "playGroup":
+    case "identityNotes":
       return "playArea";
     case "teamUp":
     case "theme":
+    case "tableView":
     case "watch":
     case "prompt":
     case "music":
@@ -136,14 +152,19 @@ export function zoneJump(
   const firstStops = new Map<BoardZone, FocusTarget>();
   for (const target of order) {
     const zone = zoneOfTarget(target, members);
-    if (zone && !firstStops.has(zone)) firstStops.set(zone, target);
+    if (!zone) continue;
+    // A pile stands for its zone only when no card does: "down" from the villain lands on your cards, not the discard.
+    const held = firstStops.get(zone);
+    if (!held || (held.kind === "discard" && target.kind === "card")) firstStops.set(zone, target);
   }
   if (firstStops.size === 0) return null;
   const here = current ? zoneOfTarget(current, members) : null;
-  const from = here ? BOARD_ZONES.indexOf(here) : step > 0 ? -1 : BOARD_ZONES.length;
-  for (let hop = 1; hop <= BOARD_ZONES.length; hop += 1) {
-    const at = (((from + step * hop) % BOARD_ZONES.length) + BOARD_ZONES.length) % BOARD_ZONES.length;
-    const zone = BOARD_ZONES[at]!;
+  const zones: readonly BoardZone[] = members.loose ? LOOSE_BOARD_ZONES : BOARD_ZONES;
+  // With nowhere to start from, a table of loose cards goes on from the title bar: the first press lands on a card.
+  const from = here ? zones.indexOf(here) : step > 0 ? (members.loose ? zones.indexOf("topBar") : -1) : zones.length;
+  for (let hop = 1; hop <= zones.length; hop += 1) {
+    const at = (((from + step * hop) % zones.length) + zones.length) % zones.length;
+    const zone = zones[at]!;
     const target = firstStops.get(zone);
     if (target) return { zone, target };
   }
@@ -160,7 +181,7 @@ export function tabOfStop(stop: ZoneStop, members: ZoneMembers): PhoneTab | null
 }
 
 /** What the right stick scrolls right now. */
-export type ScrollTarget = "hand" | "playArea" | "log" | "table";
+export type ScrollTarget = "hand" | "playArea" | "row" | "log" | "table";
 
 /**
  * The right stick scrolls the region that holds focus: the log once it has been focused (View), else the hand row or the
@@ -172,10 +193,12 @@ export function scrollTargetOf(
   logFocused: boolean,
   focus: FocusTarget | null,
   members: ZoneMembers,
-  canScroll: { readonly hand: boolean; readonly playArea: boolean },
+  /** `row`: focus is on a card of another row that scrolls (an environment strip, a row of minions). */
+  canScroll: { readonly hand: boolean; readonly playArea: boolean; readonly row?: boolean },
   sideways = false,
 ): ScrollTarget {
   if (logFocused) return "log";
+  if (canScroll.row) return "row";
   const zone = focus ? zoneOfTarget(focus, members) : null;
   if (zone === "hand" && canScroll.hand) return "hand";
   if (zone === "playArea" && canScroll.playArea) return "playArea";

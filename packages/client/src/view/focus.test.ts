@@ -7,6 +7,7 @@ import { describe, expect, test } from "vitest";
 import type { InstanceId } from "@mc/engine";
 import {
   firstBarStop,
+  heldBarStop,
   BUTTON_ONLY_SELECTIONS,
   focusOrder,
   primaryPressOf,
@@ -39,6 +40,17 @@ describe("focusOrder", () => {
     expect(order).toEqual<FocusTarget[]>([
       { kind: "card", instanceId: id("a") },
       { kind: "card", instanceId: id("b") },
+      { kind: "basic", action: "attack" },
+      { kind: "basic", action: "endTurn" },
+    ]);
+  });
+
+  test("leaves off a basic action whose button is not drawn", () => {
+    const order = focusOrder(
+      { kind: "idle", hand: [], basicDrawn: (action) => action !== "thwart" },
+      marksWith(["attack", "thwart", "endTurn"]),
+    );
+    expect(order).toEqual<FocusTarget[]>([
       { kind: "basic", action: "attack" },
       { kind: "basic", action: "endTurn" },
     ]);
@@ -138,7 +150,50 @@ describe("firstBarStop", () => {
   });
 });
 
+describe("heldBarStop", () => {
+  const held = { index: 1, key: "payer:b" };
+  const ring = { kind: "bar", index: 1 } as const;
+  const [a, b, c, pay] = [{ key: "payer:a" }, { key: "payer:b" }, { key: "payer:c" }, {}];
+
+  test("a payment's Pay coming in before its cards, and going again, leaves the ring on the same card", () => {
+    expect(heldBarStop(ring, held, [pay, a, b, c])).toEqual({ kind: "bar", index: 2 });
+    expect(heldBarStop({ kind: "bar", index: 2 }, { index: 2, key: "payer:b" }, [a, b, c])).toEqual(ring);
+    expect(heldBarStop(ring, held, [a, b, c])).toBe(ring);
+    // The last card of the bar, whose old place is past the end once Pay is gone.
+    expect(heldBarStop({ kind: "bar", index: 3 }, { index: 3, key: "payer:c" }, [a, b, c])).toEqual({
+      kind: "bar",
+      index: 2,
+    });
+  });
+
+  test("no other button takes the ring of one that is gone", () => {
+    expect(heldBarStop({ kind: "bar", index: 0 }, { index: 0, key: undefined }, [a, b, c])).toBeNull();
+    expect(heldBarStop(ring, held, [pay, a, c])).toBeNull();
+  });
+
+  test("a step to another stop, and a bar whose stops have no names, are left alone", () => {
+    expect(heldBarStop({ kind: "bar", index: 2 }, held, [a, b, c])).toEqual({ kind: "bar", index: 2 });
+    expect(heldBarStop(ring, { index: 1, key: undefined }, [{}, {}])).toBe(ring);
+    expect(heldBarStop({ kind: "cancel" }, held, [])).toEqual({ kind: "cancel" });
+    expect(heldBarStop(null, held, [])).toBeNull();
+  });
+});
+
 describe("sameTarget", () => {
+  test("tells two stops of one kind apart, so Tab steps past each", () => {
+    const route = [
+      { kind: "playGroup", group: "ally" },
+      { kind: "playGroup", group: "support" },
+      { kind: "strip", key: "a" },
+      { kind: "strip", key: "b" },
+      { kind: "scenarioArea", name: "a" },
+      { kind: "scenarioArea", name: "b" },
+      { kind: "identityNotes", instanceId: "a" as InstanceId },
+      { kind: "identityNotes", instanceId: "b" as InstanceId },
+    ] as const;
+    route.forEach((stop, index) => expect(route.findIndex((other) => sameTarget(other, stop))).toBe(index));
+  });
+
   test("survives a redraw by identity, not by position", () => {
     expect(sameTarget({ kind: "card", instanceId: id("a") }, { kind: "card", instanceId: id("a") })).toBe(true);
     expect(sameTarget({ kind: "card", instanceId: id("a") }, { kind: "card", instanceId: id("b") })).toBe(false);
@@ -224,6 +279,15 @@ test("the play area's Sort button (#1584) is a stop after the table's cards, onl
     ).map((target) => target.kind);
   expect(route(true)).toEqual(["card", "card", "playAreaSort", "victoryDisplay", "basic"]);
   expect(route(false)).not.toContain("playAreaSort");
+});
+
+test("a table of loose cards gives each group heading a stop, in order, after the cards and before Sort", () => {
+  const order = focusOrder(
+    { kind: "idle", hand: [], table: [id("ally")], playGroups: ["ally", "upgrade"], playAreaSort: true },
+    marksWith([]),
+  );
+  const stops = order.map((target) => (target.kind === "playGroup" ? `group ${target.group}` : target.kind));
+  expect(stops.slice(0, 4)).toEqual(["card", "group ally", "group upgrade", "playAreaSort"]);
 });
 
 describe("the X picker's stops", () => {

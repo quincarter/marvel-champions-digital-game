@@ -6,32 +6,32 @@ import { STATS_EVENT, type StatsEventDetail } from "./stats-events.types.js";
 export const STATS_FEATURE = defineFeature<StatsEventDetail>(STATS_EVENT, {
   back: {},
   source: {
-    source: oneOfAt<StatsEventDetail, "source", "source">()(["you", "everyone"]),
+    source: oneOfAt<StatsEventDetail, "source", "source">()(["everyone", "you"]),
   },
   tab: {
     tab: oneOfAt<StatsEventDetail, "tab", "tab">()([
-      "overview",
-      "heroes",
-      "villains",
-      "matchups",
-      "aspects",
-      "encounter",
-      "records",
       "all-cards",
-      "decks",
+      "aspects",
       "cards",
+      "decks",
+      "encounter",
+      "heroes",
+      "matchups",
+      "overview",
+      "records",
+      "villains",
     ]),
   },
   filter: {
-    filter: oneOfAt<StatsEventDetail, "filter", "filter">()(["toggle", "hero", "villain", "difficulty", "clear"]),
+    filter: oneOfAt<StatsEventDetail, "filter", "filter">()(["clear", "difficulty", "hero", "toggle", "villain"]),
   },
   share: {},
   sync: {},
   "hero-step": {
-    direction: oneOfAt<StatsEventDetail, "hero-step", "direction">()([1, -1]),
+    direction: oneOfAt<StatsEventDetail, "hero-step", "direction">()([-1, 1]),
   },
   "focus-step": {
-    direction: oneOfAt<StatsEventDetail, "focus-step", "direction">()([1, -1]),
+    direction: oneOfAt<StatsEventDetail, "focus-step", "direction">()([-1, 1]),
   },
   "focus-row": {
     row: ["number"],
@@ -40,13 +40,13 @@ export const STATS_FEATURE = defineFeature<StatsEventDetail>(STATS_EVENT, {
     row: ["number"],
   },
   view: {
-    view: oneOfAt<StatsEventDetail, "view", "view">()(["heat", "stamps", "shelves", "focus"]),
+    view: oneOfAt<StatsEventDetail, "view", "view">()(["focus", "heat", "shelves", "stamps"]),
   },
   grid: {
     kind: oneOfAt<StatsEventDetail, "grid", "kind">()(["heroes", "modulars"]),
   },
   "grid-toggle": {
-    toggle: oneOfAt<StatsEventDetail, "grid-toggle", "toggle">()(["counts", "played", "flip"]),
+    toggle: oneOfAt<StatsEventDetail, "grid-toggle", "toggle">()(["counts", "flip", "played"]),
   },
   "grid-cursor": {
     row: ["number"],

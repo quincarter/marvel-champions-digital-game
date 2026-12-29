@@ -47,7 +47,14 @@ export const MTS_PROVENANCE: readonly CardProvenance[] = [
   { cardId: cardId("21012"), cardSetCode: "leadership", marvelcdbCodes: ["21012"], corrections: [] },
   { cardId: cardId("21013"), cardSetCode: "leadership", marvelcdbCodes: ["21013"], corrections: [] },
   { cardId: cardId("21014"), cardSetCode: "leadership", marvelcdbCodes: ["21014"], corrections: [] },
-  { cardId: cardId("21015"), cardSetCode: "leadership", marvelcdbCodes: ["21015"], corrections: [] },
+  {
+    cardId: cardId("21015"),
+    cardSetCode: "leadership",
+    marvelcdbCodes: ["21015"],
+    corrections: [
+      "21015: MarvelCDB drops \"card\": Mighty Avengers prints \"Max 1 TEAM card per player\", a maximum over the trait. [evidence: card scan (assets/card-art/bundles/cards/21015.png), read 2026-12-28; its own Spanish text says it too.]",
+    ],
+  },
   { cardId: cardId("21016"), cardSetCode: "leadership", marvelcdbCodes: ["21016"], corrections: [] },
   {
     cardId: cardId("21017"),
@@ -260,7 +267,14 @@ export const MTS_PROVENANCE: readonly CardProvenance[] = [
   { cardId: cardId("21082"), cardSetCode: "ebony_maw", marvelcdbCodes: ["21082"], corrections: [] },
   { cardId: cardId("21083"), cardSetCode: "ebony_maw", marvelcdbCodes: ["21083"], corrections: [] },
   { cardId: cardId("21084"), cardSetCode: "ebony_maw", marvelcdbCodes: ["21084"], corrections: [] },
-  { cardId: cardId("21085"), cardSetCode: "black_order", marvelcdbCodes: ["21085"], corrections: [] },
+  {
+    cardId: cardId("21085"),
+    cardSetCode: "black_order",
+    marvelcdbCodes: ["21085"],
+    corrections: [
+      "21085: MarvelCDB's typo: the card prints \"attacks gain overkill\". [evidence: card scan (assets/card-art/bundles/cards/21085.png), read 2026-12-28]",
+    ],
+  },
   { cardId: cardId("21086"), cardSetCode: "black_order", marvelcdbCodes: ["21086"], corrections: [] },
   { cardId: cardId("21087"), cardSetCode: "black_order", marvelcdbCodes: ["21087"], corrections: [] },
   { cardId: cardId("21088"), cardSetCode: "black_order", marvelcdbCodes: ["21088"], corrections: [] },
@@ -294,7 +308,15 @@ export const MTS_PROVENANCE: readonly CardProvenance[] = [
     cardId: cardId("21095"),
     cardSetCode: "tower_defense",
     marvelcdbCodes: ["21095", "21096", "21097"],
-    corrections: [],
+    corrections: [
+      "21095: MarvelCDB labels Corvus Glaive's ability a Forced Interrupt, but the card prints \"Forced Response\". [evidence: card scan (assets/card-art/bundles/cards/21095.png), read 2026-12-28]",
+      "21096: MarvelCDB labels Corvus Glaive's ability a Forced Interrupt, but the card prints \"Forced Response\". [evidence: card scan (assets/card-art/bundles/cards/21096.png), read 2026-12-28]",
+      "21096: MarvelCDB brackets the boost icon as a trait, so the text read \"each boost icon boost on that card\". [evidence: card scan (assets/card-art/bundles/cards/21096.png), read 2026-12-28]",
+      "21096: MarvelCDB leaves out the closing full stop. [evidence: card scan (assets/card-art/bundles/cards/21096.png), read 2026-12-28]",
+      "21097: MarvelCDB labels Corvus Glaive's ability a Forced Interrupt, but the card prints \"Forced Response\". [evidence: card scan (assets/card-art/bundles/cards/21097.png), read 2026-12-28]",
+      "21097: MarvelCDB brackets the boost icon as a trait, so the text read \"each boost icon boost on that card\". [evidence: card scan (assets/card-art/bundles/cards/21097.png), read 2026-12-28]",
+      "21097: MarvelCDB leaves out the closing full stop. [evidence: card scan (assets/card-art/bundles/cards/21097.png), read 2026-12-28]",
+    ],
   },
   {
     cardId: cardId("21098a"),
@@ -378,7 +400,9 @@ export const MTS_PROVENANCE: readonly CardProvenance[] = [
     cardId: cardId("21111"),
     cardSetCode: "thanos",
     marvelcdbCodes: ["21111", "21112", "21113"],
-    corrections: [],
+    corrections: [
+      "21113: MarvelCDB repeats stage II's search for Thanos's Helmet on Thanos III, but the card prints Thanos's Armor. [evidence: card scan (assets/card-art/bundles/cards/21113.png), read 2026-12-28; raw's own Spanish text says it too.]",
+    ],
   },
   {
     cardId: cardId("21114a"),
@@ -397,7 +421,14 @@ export const MTS_PROVENANCE: readonly CardProvenance[] = [
   { cardId: cardId("21121"), cardSetCode: "thanos", marvelcdbCodes: ["21121"], corrections: [] },
   { cardId: cardId("21122"), cardSetCode: "thanos", marvelcdbCodes: ["21122"], corrections: [] },
   { cardId: cardId("21123"), cardSetCode: "thanos", marvelcdbCodes: ["21123"], corrections: [] },
-  { cardId: cardId("21124"), cardSetCode: "thanos", marvelcdbCodes: ["21124"], corrections: [] },
+  {
+    cardId: cardId("21124"),
+    cardSetCode: "thanos",
+    marvelcdbCodes: ["21124"],
+    corrections: [
+      "21124: MarvelCDB says The Titan's Throne discards an infinity stone when it is revealed, but the card prints \"When Defeated\" (issue #1752). [evidence: card scan (assets/card-art/bundles/cards/21124.png), read 2026-12-28; raw's own Spanish text says it too (\"Cuando se derrote esta carta\").]",
+    ],
+  },
   {
     cardId: cardId("21125"),
     cardSetCode: "children_of_thanos",
@@ -491,7 +522,14 @@ export const MTS_PROVENANCE: readonly CardProvenance[] = [
     marvelcdbCodes: ["21139a", "21139b"],
     corrections: [],
   },
-  { cardId: cardId("21140"), cardSetCode: "hela", marvelcdbCodes: ["21140"], corrections: [] },
+  {
+    cardId: cardId("21140"),
+    cardSetCode: "hela",
+    marvelcdbCodes: ["21140"],
+    corrections: [
+      "21140: MarvelCDB's typo: the card prints \"Skurge\". [evidence: card scan (assets/card-art/bundles/cards/21140.png), read 2026-12-28]",
+    ],
+  },
   { cardId: cardId("21141"), cardSetCode: "hela", marvelcdbCodes: ["21141"], corrections: [] },
   { cardId: cardId("21142"), cardSetCode: "hela", marvelcdbCodes: ["21142"], corrections: [] },
   { cardId: cardId("21143"), cardSetCode: "hela", marvelcdbCodes: ["21143"], corrections: [] },
@@ -500,7 +538,14 @@ export const MTS_PROVENANCE: readonly CardProvenance[] = [
   { cardId: cardId("21146"), cardSetCode: "hela", marvelcdbCodes: ["21146"], corrections: [] },
   { cardId: cardId("21147"), cardSetCode: "hela", marvelcdbCodes: ["21147"], corrections: [] },
   { cardId: cardId("21148"), cardSetCode: "hela", marvelcdbCodes: ["21148"], corrections: [] },
-  { cardId: cardId("21149"), cardSetCode: "hela", marvelcdbCodes: ["21149"], corrections: [] },
+  {
+    cardId: cardId("21149"),
+    cardSetCode: "hela",
+    marvelcdbCodes: ["21149"],
+    corrections: [
+      "21149: MarvelCDB's typo: the card prints \"this attack\". [evidence: card scan (assets/card-art/bundles/cards/21149.png), read 2026-12-28]",
+    ],
+  },
   { cardId: cardId("21150"), cardSetCode: "hela", marvelcdbCodes: ["21150"], corrections: [] },
   { cardId: cardId("21151"), cardSetCode: "hela", marvelcdbCodes: ["21151"], corrections: [] },
   {
@@ -552,10 +597,24 @@ export const MTS_PROVENANCE: readonly CardProvenance[] = [
     corrections: [],
   },
   { cardId: cardId("21166"), cardSetCode: "loki", marvelcdbCodes: ["21166"], corrections: [] },
-  { cardId: cardId("21167"), cardSetCode: "loki", marvelcdbCodes: ["21167"], corrections: [] },
+  {
+    cardId: cardId("21167"),
+    cardSetCode: "loki",
+    marvelcdbCodes: ["21167"],
+    corrections: [
+      "21167: MarvelCDB sends scheme_amplify 1 for War in Asgard, but the card prints no amplify icon. [evidence: card scan (assets/card-art/bundles/cards/21167.png), read 2026-12-28]",
+    ],
+  },
   { cardId: cardId("21168"), cardSetCode: "loki", marvelcdbCodes: ["21168"], corrections: [] },
   { cardId: cardId("21169"), cardSetCode: "loki", marvelcdbCodes: ["21169"], corrections: [] },
-  { cardId: cardId("21170"), cardSetCode: "loki", marvelcdbCodes: ["21170"], corrections: [] },
+  {
+    cardId: cardId("21170"),
+    cardSetCode: "loki",
+    marvelcdbCodes: ["21170"],
+    corrections: [
+      "21170: MarvelCDB's typo: the card prints \"Attach this card to Loki\". [evidence: card scan (assets/card-art/bundles/cards/21170.png), read 2026-12-28]",
+    ],
+  },
   { cardId: cardId("21171"), cardSetCode: "loki", marvelcdbCodes: ["21171"], corrections: [] },
   { cardId: cardId("21172"), cardSetCode: "loki", marvelcdbCodes: ["21172"], corrections: [] },
   { cardId: cardId("21173"), cardSetCode: "loki", marvelcdbCodes: ["21173"], corrections: [] },

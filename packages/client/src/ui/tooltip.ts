@@ -30,6 +30,8 @@
  * `IntentBinding`-style shape) before doing anything else with that key, exactly as `coachKeyFor` is
  * consulted for the coach overlay.
  */
+import { PressArm } from "../view/press-arm.js";
+import { releaseIsVoid } from "./tap.js";
 import Phaser from "phaser";
 import { border, ink, signal, surface, typeRole } from "../tokens.js";
 import type { TermTooltipContent } from "../view/term-text-model.js";
@@ -164,7 +166,15 @@ export class McTooltip {
     this.#linkZone.input?.hitArea.setSize(this.#link.width, linkZoneHeight);
 
     this.#linkZone.removeAllListeners();
-    this.#linkZone.on("pointerup", () => {
+    // Press and release both on the link: a swipe that only lifts here opens nothing.
+    const press = new PressArm();
+    // The slop is a finger's: a mouse that drifts on the link still clicks it, and leaving it cancels.
+    this.#linkZone.on("pointerdown", (pointer: Phaser.Input.Pointer) =>
+      pointer.wasTouch ? press.down(pointer.x, pointer.y) : press.down(),
+    );
+    this.#linkZone.on("pointerout", () => press.cancel());
+    this.#linkZone.on("pointerup", (pointer: Phaser.Input.Pointer) => {
+      if (!press.up(pointer.x, pointer.y) || releaseIsVoid(this.#scene, pointer)) return;
       onOpenGlossary();
       this.hide();
     });

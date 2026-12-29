@@ -280,6 +280,27 @@ export function markRenderDirty(): void {
   dirtyFrames = DIRTY_FRAMES;
 }
 
+/** Who is moving something right now (`holdRenderCheck`). */
+let moving = 0;
+
+/**
+ * While something is known to be moving every frame is drawn, and taking a signature to find that out is wasted: on a
+ * slow phone it was half of each game step of a card's flight (#659). Returns what ends the hold.
+ */
+export function holdRenderCheck(): () => void {
+  moving++;
+  let held = true;
+  return () => {
+    if (held) moving--;
+    held = false;
+  };
+}
+
+/** The signature of this frame, or null when it draws whatever it would say; `scenes` is only walked for the former. */
+export function frameSignature(scenes: () => readonly SignedScene[], dirty: boolean = dirtyFrames > 0): number | null {
+  return moving > 0 || dirty ? null : signature(scenes());
+}
+
 type Step = (time: number, delta: number) => void;
 
 interface GameInternals {
@@ -368,7 +389,7 @@ export function installIdleRender(target: Phaser.Game, phaser: typeof Phaser, se
       }
       // A frame that is drawn anyway needs no signature, and taking one is a real cost on a list scrolling on a tablet
       // (#631): the first frame after these takes it again.
-      const now = dirtyFrames > 0 ? null : signature(scenesOf(game));
+      const now = frameSignature(() => scenesOf(game));
       const snapshotWanted = Boolean(renderer.snapshotState?.callback);
       const unchanged = now !== null && now === last && dirtyFrames === 0 && !snapshotWanted;
       if (unchanged && time - lastDrawn < MAX_IDLE_MS) {

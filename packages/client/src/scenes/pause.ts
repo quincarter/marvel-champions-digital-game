@@ -39,6 +39,7 @@ import { onRoomState, roomState } from "../platform/room.js";
 import { readyCheckView } from "../view/ready-check-model.js";
 import { FocusRoute } from "./focus-route.js";
 import { SCENES } from "./keys.js";
+import { tableViewOffered } from "../view/table-view-model.js";
 import { COVERING_SCENES } from "./scene-order.js";
 import { OverlayMotion } from "../ui/transitions.js";
 import { t } from "../i18n/translate.js";
@@ -105,6 +106,11 @@ export class PauseOverlay extends Phaser.Scene {
       page: () => this.#page?.element ?? null,
       search: () => this.#search,
       quickOpen: () => this.#composed?.model.quick.toggle.open ?? false,
+      stopRect: (stop) => {
+        const page = this.#page;
+        const rect = page && focusStopsOf(page.element, (target) => page.region.rectOf(target)).get(stop)?.rect;
+        return (typeof rect === "function" ? rect() : rect) ?? null;
+      },
     });
     this.#glyphs = new ControlGlyphs(this, () => this.#draw());
     // The watch link appearing (or going) while Pause is up adds or drops its item (#876); so does a Show my hand change.
@@ -343,6 +349,7 @@ export class PauseOverlay extends Phaser.Scene {
       entries: actions.entries,
       logLines: shownLines(appSession().gameLog),
       undoable: actions.undoable(),
+      tableView: tableViewOffered() && this.scene.isActive(SCENES.board),
       cancelGlyph: this.#glyphs.glyph("cancel", ["cancel"], "ink", mode === "phone" ? 44 : 48),
     };
   }

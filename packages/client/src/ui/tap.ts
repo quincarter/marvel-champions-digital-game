@@ -10,7 +10,7 @@
 import Phaser from "phaser";
 import { drawnAbove } from "../view/draw-order.js";
 import { isTouchEcho, ownsPress, PressArm, TapTracker, type PressTarget } from "../view/press-arm.js";
-import { zoneLocalPoint } from "../view/zone-local-point.js";
+import { turnedZonePoint, zoneLocalPoint } from "../view/zone-local-point.js";
 import { isPressShield } from "./press-shield.js";
 
 interface TapEntry {
@@ -87,7 +87,9 @@ class SceneTaps {
       top
         ? {
             registered: this.entries.some(({ zone }) => zone === top),
-            shield: isPressShield(top) ? top.getIndexList() : null,
+            // One that this same press destroyed (a shield whose tap redrew the screen) has no place in the draw order
+            // any more. It still owns the press, so nothing drawn in its place is pressed too.
+            shield: isPressShield(top) && top.scene ? top.getIndexList() : null,
           }
         : null,
       entry?.zone.getIndexList() ?? null,
@@ -143,6 +145,8 @@ class SceneTaps {
       )
     )
       return undefined;
+    const turned = turnedHit(entry.zone, x, y);
+    if (turned !== null) return turned ? entry : undefined;
     const rect = hitRect(entry.zone);
     if (!(x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height)) return undefined;
     return customHitPasses(entry.zone, rect, x, y) ? entry : undefined;
@@ -158,6 +162,22 @@ function usable(zone: Phaser.GameObjects.Zone): boolean {
     if (!o.active || (o as { visible?: boolean }).visible === false) return false;
   }
   return true;
+}
+
+/** Whether a turned zone (itself or a container around it) takes the point; null when it is not turned. */
+function turnedHit(zone: Phaser.GameObjects.Zone, x: number, y: number): boolean | null {
+  const m = zone.getWorldTransformMatrix();
+  if (!m.b && !m.c) return null;
+  const local = turnedZonePoint(m, zone, x, y);
+  if (!local) return false;
+  const area = zone.input?.hitArea as Partial<Record<"x" | "y" | "width" | "height", number>> | undefined;
+  const left = area?.x ?? 0;
+  const top = area?.y ?? 0;
+  if (local.x < left || local.x > left + (area?.width ?? zone.width)) return false;
+  if (local.y < top || local.y > top + (area?.height ?? zone.height)) return false;
+  const callback = zone.input?.hitAreaCallback;
+  if (!callback || callback === Phaser.Geom.Rectangle.Contains) return true;
+  return callback(zone.input!.hitArea, local.x, local.y, zone);
 }
 
 /** The zone's rectangle on screen, through any container it sits in (a scrolling list's row layer moves it). */
@@ -257,6 +277,14 @@ export function setTapOccluders(
   taps.occluders = rects.map((rect) => ({ rect, after: taps.entries.length }));
 }
 
+/**
+ * A release that is no press: the system cancelled the touch (Phaser reports that as a release too), or the finger
+ * swiped away and back. Every control's own release handler asks this.
+ */
+export function releaseIsVoid(scene: Phaser.Scene, pointer: Phaser.Input.Pointer): boolean {
+  return pointer.wasCanceled || (ROUTERS.get(scene)?.tracker.strayed(pointer.id, pointer.downTime) ?? false);
+}
+
 /** An object handler pressed its control for this pointer's gesture: the router must not press it again. */
 export function noteTapFired(scene: Phaser.Scene, pointer: Phaser.Input.Pointer): void {
   ROUTERS.get(scene)?.tracker.markFired(pointer.id);
@@ -280,6 +308,7 @@ export function onTap(
   const press = new PressArm();
   const scene = zone.scene;
   const fire = (pointer: Phaser.Input.Pointer): void => {
+    if (releaseIsVoid(scene, pointer)) return;
     noteTapFired(scene, pointer);
     activate(pointer);
   };

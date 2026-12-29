@@ -52,7 +52,7 @@ export const PressBaseStyles = css`
 export const CardFrameStyles = css`
   .frame {
     background: var(--mc-fill-card);
-    border: 1.5px solid color-mix(in srgb, var(--mc-line-ink) 70%, transparent);
+    border: var(--press-card-border, 1.5px solid color-mix(in srgb, var(--mc-line-ink) 70%, transparent));
     position: relative;
   }
   :host([selected]) .frame,

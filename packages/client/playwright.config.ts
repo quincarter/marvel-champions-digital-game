@@ -111,6 +111,7 @@ export default defineConfig({
   projects: [
     {
       name: "desktop",
+      testIgnore: "table-layouts/*/*.phone.spec.ts",
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     {
@@ -123,7 +124,10 @@ export default defineConfig({
       // tips.spec.ts only click focus-rect actions that exist on the phone board's default tab, so those two run
       // here unchanged.
       testMatch: [
+        // A table layout's own specs live in its folder and leave with it, so they are found by name, never listed.
+        "table-layouts/*/*.phone.spec.ts",
         "account-import-swipe.spec.ts",
+        "table-choice.spec.ts",
         "campaign-map.spec.ts",
         "campaign-story-page.spec.ts",
         "account-move-games-swipe.spec.ts",
@@ -148,6 +152,7 @@ export default defineConfig({
         "settings-lit-panel.spec.ts",
         "inspect-over-routed-page.spec.ts",
         "pause-lit-panel.spec.ts",
+        "table-view.spec.ts",
         "popups-lit-panel.spec.ts",
         "popup-swipe-dismiss.spec.ts",
         "credits-lit-panel.spec.ts",

@@ -20,6 +20,7 @@ import {
   HARD,
   placeStory,
   popAt,
+  twoPopsAt,
   SAME,
   storySizesOf,
   stripHasRoom,
@@ -48,7 +49,7 @@ export interface StoryBubbleInput {
   /** The face of it to show: a hero's hero side, the villain's stage as it stands. */
   readonly speakerFace: CardFace;
   readonly viewport: Rect;
-  readonly tabbed: boolean;
+  readonly smallScreen: boolean;
   readonly handRect: Rect;
   readonly playAreaRect: Rect | null;
   /** The hand, the bars and the controls: the bubble stands anywhere else first. */
@@ -63,6 +64,8 @@ export interface StoryBubbleInput {
   readonly onDismiss?: () => void;
   /** Opens the Mission guide on the line's rule note: the note then says so and takes its own press. */
   readonly onGuide?: () => void;
+  /** The portrait pops by itself and the bubble opens after it (`twoPopsAt`). */
+  readonly twoPops?: boolean;
 }
 
 export interface DrawnStoryBubble {
@@ -91,7 +94,7 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
 export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): DrawnStoryBubble | null {
   const { line } = input;
   const narrator = line.speaker === null;
-  const sizes = storySizesOf(input.viewport, input.tabbed, narrator);
+  const sizes = storySizesOf(input.viewport, input.smallScreen, narrator);
   // Read before anything of the bubble's own is added to the table, and only to place a line that has no spot yet.
   const obstacles: Weighted[] = input.spot
     ? []
@@ -105,7 +108,7 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
   const preferred = (size: { readonly width: number; readonly height: number }): Rect =>
     tipToastRectOf({
       viewport: input.viewport,
-      tabbed: input.tabbed,
+      smallScreen: input.smallScreen,
       handRect: input.handRect,
       playAreaRect: input.playAreaRect,
       ...size,
@@ -175,7 +178,14 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
     return null;
   }
 
-  if (portrait) drawPortrait(scene, input, portrait);
+  const face = portrait ? drawPortrait(scene, input, portrait) : null;
+  let faced: Phaser.GameObjects.Container | null = null;
+  if (input.twoPops && portrait && face) {
+    const cx = portrait.x + portrait.width / 2;
+    const cy = portrait.y + portrait.height / 2;
+    const about = scene.add.container(-cx, -cy, face);
+    faced = scene.add.container(cx, cy, [about]).setDepth(DEPTH);
+  }
 
   // The tail's tip, or the caption's middle: what the pop grows from.
   const pivot = narrator
@@ -209,6 +219,12 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
 
   return {
     pop: (elapsed) => {
+      if (input.twoPops) {
+        const two = twoPopsAt(elapsed);
+        faced?.setScale(two.portrait);
+        popping.setScale(two.bubble.scale).setAlpha(two.bubble.alpha);
+        return;
+      }
       const { scale, alpha } = popAt(elapsed);
       popping.setScale(scale).setAlpha(alpha);
     },
@@ -218,6 +234,70 @@ export function drawStoryBubble(scene: Phaser.Scene, input: StoryBubbleInput): D
     parts,
     ...(guide ? { guide } : {}),
     ...(portrait ? { portrait } : {}),
+  };
+}
+
+/**
+ * A remark over the faces of a table that shows them side by side: it stands against the other one's edge and its tail
+ * points at the one speaking, so it needs no portrait. It leaves by itself and takes no press.
+ */
+export function drawFaceBubble(
+  scene: Phaser.Scene,
+  {
+    line,
+    spot,
+    side,
+    twoPops,
+  }: {
+    readonly line: BattleLine;
+    readonly spot: Rect;
+    readonly side: "hero" | "villain";
+    /** It opens as a bubble does beside its portrait (`twoPopsAt`), on a table of loose cards. */
+    readonly twoPops?: boolean;
+  },
+): DrawnStoryBubble {
+  const said = line.meaning ? `${line.text} (${line.meaning})` : line.text;
+  const hero = side === "hero";
+  // Any shorter and `speechBubble` draws no tail.
+  const tail = 22;
+  const pad = { x: 10, y: 6 };
+  const widest = spot.width - tail;
+  // Long words take the width first, then smaller print: a taller bubble would lie over the numbers under the faces.
+  const tries = [
+    { size: 13, maxWidth: Math.round(widest * 0.7) },
+    ...[13, 12, 11].map((size) => ({ size, maxWidth: widest })),
+  ];
+  let fit = tries[0]!;
+  let made = speechBubble(scene, 0, 0, fit.maxWidth, said, { size: fit.size, pad });
+  for (const next of tries.slice(1)) {
+    if (made.rect.height <= spot.height) break;
+    for (const object of made.objects) object.destroy();
+    fit = next;
+    made = speechBubble(scene, 0, 0, fit.maxWidth, said, { size: fit.size, pad });
+  }
+  const { width, height } = made.rect;
+  for (const object of made.objects) object.destroy();
+  // Against the far edge, away from the one speaking.
+  const at: Rect = {
+    x: Math.round(hero ? spot.x + spot.width - width : spot.x),
+    y: Math.round(spot.y + Math.max(0, (spot.height - height) / 2)),
+    width,
+    height,
+  };
+  const pointAt = { x: hero ? at.x - tail : at.x + width + tail, y: at.y + height / 2 };
+  const { objects } = speechBubble(scene, at.x, at.y, fit.maxWidth, said, { size: fit.size, pad, pointAt });
+  for (const object of objects) scene.children.remove(object);
+  const inner = scene.add.container(-pointAt.x, -pointAt.y, [...objects]);
+  const popping = scene.add.container(pointAt.x, pointAt.y, [inner]).setDepth(DEPTH);
+  return {
+    pop: (elapsed) => {
+      const { scale, alpha } = twoPops ? twoPopsAt(elapsed).bubble : popAt(elapsed);
+      popping.setScale(scale).setAlpha(alpha);
+    },
+    bounds: at,
+    width,
+    rects: [],
+    parts: [at],
   };
 }
 

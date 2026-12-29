@@ -45,12 +45,12 @@ async function open(start: (s: SessionStore) => Promise<void>): Promise<void> {
 }
 
 function host(
-  tabbed: boolean,
+  smallScreen: boolean,
 ): BoardControllerHost & { readonly inspect: ReturnType<typeof vi.fn<(id: InstanceId) => void>> } {
   return {
     model: (): BoardModel | null => ({ hand: [] }) as unknown as BoardModel,
     marks: (): Highlights | null => ({ playable: new Set([card]) }) as unknown as Highlights,
-    tabbed: (): boolean => tabbed,
+    smallScreen: (): boolean => smallScreen,
     redraw: (): void => {},
     inspect: vi.fn<(id: InstanceId) => void>(),
     confirmEndTurn: vi.fn(),
@@ -120,7 +120,7 @@ describe("in a two-hero game Uncanny X-Men asks whose play area", () => {
     expect(game().instances[card]!.controllerId).toBe(storm);
   });
 
-  test("on the tabbed (phone) board a tap opens Inspect first, and its Play it asks the same question", async () => {
+  test("on a small screen a tap opens Inspect first, and its Play it asks the same question", async () => {
     const phone = host(true);
     const controller = new BoardController(phone);
     controller.tapHandCard(card);

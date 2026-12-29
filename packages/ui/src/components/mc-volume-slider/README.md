@@ -17,6 +17,7 @@ Used by `mc-music-player`.
 | `value`      | `number`           | 0 to 100                                      |
 | `label`      | `string`           | the percent as read                           |
 | `stepLabels` | `[string, string]` | for the buttons                               |
+| `stepNames`  | `[string, string]` | the buttons' accessible names, translated     |
 | `down-stop`  | `string`           | the - button's focus stop key (`volume-down`) |
 | `up-stop`    | `string`           | the + button's focus stop key (`volume-up`)   |
 
@@ -25,6 +26,7 @@ A `heading` makes it a settings row: the title and `detail`, then a line with th
 ## Events
 
 - `mc-slide` (bubbles, composed): `{ key, share, commit }`
+- `mc-slide-cancel` (bubbles, composed): a drag was broken off; drop what its `mc-slide`s showed
 - `mc-step` (bubbles, composed): `{ key, direction }`
 
 ## Files

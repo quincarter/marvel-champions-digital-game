@@ -108,6 +108,11 @@ export interface FocusStop {
    */
   readonly steer?: (direction: "up" | "down" | "left" | "right") => boolean;
   /**
+   * Escape or B on a stop that has taken the arrows (`steer`): it lets them go and returns true, and the screen's own
+   * cancel waits for the next press.
+   */
+  readonly release?: () => boolean;
+  /**
    * The right stick while this stop is focused, for a stop that holds its own scroll (a text block, a card's rules, a
    * nested list): pixels to scroll this frame (positive down) and the frame's length. Return true when it scrolled;
    * false (at its end, or nothing to scroll) hands the stick on to the screen's `onScroll`.
@@ -759,6 +764,10 @@ export class FocusRoute {
         this.#onExpand?.();
         break;
       case "cancel":
+        if (this.#focus !== null && this.#stopOf(this.#focus)?.release?.()) {
+          this.#drawRing();
+          break;
+        }
         if (this.#onCancel) {
           this.#onCancel();
         } else {

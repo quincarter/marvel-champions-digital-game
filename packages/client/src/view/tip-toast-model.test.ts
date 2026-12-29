@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { boardLayout, rectsOverlap, type Rect } from "./layout.js";
-import { tipToastRectOf } from "./tip-toast-model.js";
+import { boardLayout } from "../table-layouts/board-layout.js";
+import { rectsOverlap, type Rect } from "./layout.js";
+import { tipStripRect, tipToastRectOf } from "./tip-toast-model.js";
 
 const VIEWPORTS = {
   desktop: { x: 0, y: 0, width: 1440, height: 900 },
@@ -18,7 +19,7 @@ describe("tipToastRectOf", () => {
       const layout = boardLayout(viewport, { playerCount: 1 });
       const rect = tipToastRectOf({
         viewport,
-        tabbed: layout.tabbed,
+        smallScreen: layout.smallScreen,
         handRect: layout.zones.hand!,
         playAreaRect: layout.zones.playArea,
         ...TOAST_SIZE,
@@ -31,12 +32,12 @@ describe("tipToastRectOf", () => {
     },
   );
 
-  test("not tabbed: sits at the play area's bottom-right, clear of the hand", () => {
+  test("on a wide screen: sits at the play area's bottom-right, clear of the hand", () => {
     const viewport: Rect = VIEWPORTS.desktop;
     const layout = boardLayout(viewport, { playerCount: 1 });
     const rect = tipToastRectOf({
       viewport,
-      tabbed: false,
+      smallScreen: false,
       handRect: layout.zones.hand!,
       playAreaRect: layout.zones.playArea,
       ...TOAST_SIZE,
@@ -46,12 +47,12 @@ describe("tipToastRectOf", () => {
     expect(rect.y + rect.height).toBeLessThanOrEqual(layout.zones.hand!.y - 12);
   });
 
-  test("tabbed: sits just above the hand strip, spanning the hand's own width", () => {
+  test("on a small screen: sits just above the hand strip, spanning the hand's own width", () => {
     const viewport: Rect = VIEWPORTS.phone;
     const layout = boardLayout(viewport, { playerCount: 1 });
     const rect = tipToastRectOf({
       viewport,
-      tabbed: true,
+      smallScreen: true,
       handRect: layout.zones.hand!,
       playAreaRect: null,
       ...TOAST_SIZE,
@@ -61,11 +62,11 @@ describe("tipToastRectOf", () => {
     expect(rect.x + rect.width).toBeLessThanOrEqual(layout.zones.hand!.x + layout.zones.hand!.width - 16);
   });
 
-  test("tabbed with no play area (desktop's own null case never applies) still stays clear of a narrow hand", () => {
+  test("a small screen with no play area still stays clear of a narrow hand", () => {
     const handRect: Rect = { x: 0, y: 700, width: 390, height: 130 };
     const rect = tipToastRectOf({
       viewport: VIEWPORTS.phone,
-      tabbed: true,
+      smallScreen: true,
       handRect,
       playAreaRect: null,
       width: 288,
@@ -80,12 +81,22 @@ describe("tipToastRectOf", () => {
     const layout = boardLayout(tiny, { playerCount: 1 });
     const rect = tipToastRectOf({
       viewport: tiny,
-      tabbed: true,
+      smallScreen: true,
       handRect: layout.zones.hand!,
       playAreaRect: null,
       width: 288,
       height: 120,
     });
     expect(rect.x).toBeGreaterThanOrEqual(tiny.x + 16);
+  });
+});
+
+describe("tipStripRect", () => {
+  it("lies over the title bar as far as its first button", () => {
+    expect(tipStripRect({ x: 0, y: 0, width: 375, height: 40 }, 281)).toEqual({ x: 6, y: 2, width: 269, height: 36 });
+  });
+
+  it("is not drawn where nothing could be read", () => {
+    expect(tipStripRect({ x: 0, y: 0, width: 375, height: 40 }, 150)).toBeNull();
   });
 });

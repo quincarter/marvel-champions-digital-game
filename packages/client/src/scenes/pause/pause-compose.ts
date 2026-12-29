@@ -35,6 +35,9 @@ export interface ComposedPause {
   readonly order: readonly string[];
 }
 
+const tableViewRow = (c: PauseContext): PauseMenuItem[] =>
+  c.tableView ? [{ id: "table-view", label: t("tableView.title"), kind: "caution", span: 2 }] : [];
+
 function wideMenu(c: PauseContext): PauseMenuItem[] {
   const onInk = (id: PauseMenuItem["id"], label: string, span: 1 | 2 = 2, more: Partial<PauseMenuItem> = {}) => ({
     id,
@@ -51,6 +54,7 @@ function wideMenu(c: PauseContext): PauseMenuItem[] {
       span: 2,
       ...(c.cancelGlyph ? { glyph: c.cancelGlyph } : {}),
     },
+    ...tableViewRow(c),
     // What a player who cancelled the question is looking for: first, so that no menu length hides it.
     ...(c.passwordLabel ? [onInk("server-password", c.passwordLabel)] : []),
     onInk("full-game-log", t("pause.fullGameLog"), 2, { selected: c.logExpanded }),
@@ -81,6 +85,7 @@ function wideMenu(c: PauseContext): PauseMenuItem[] {
 function phoneFooter(c: PauseContext): PauseMenuItem[] {
   return [
     { id: "resume", label: t("pause.resume"), kind: "primary", span: 2 },
+    ...tableViewRow(c),
     ...(c.passwordLabel
       ? [{ id: "server-password" as const, label: c.passwordLabel, kind: "onInk" as const, span: 2 as const }]
       : []),

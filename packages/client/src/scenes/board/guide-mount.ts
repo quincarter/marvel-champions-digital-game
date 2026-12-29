@@ -3,7 +3,7 @@
  * `GuideController` (`guide/guide-controller.ts`, pure) onto a live game, and turns its `view()` snapshot into
  * `McGuidePanel`/`McGuideCallout`/`McGuideSpotlight`/`McGuideTag` draws plus the board's own soft input gate
  * (`scenes/board/guide-gate.ts`). Desktop and tablet landscape get the rail (`McGuidePanel`); phone, phone
- * landscape and tablet portrait (`view/layout.ts`'s own `isTabbed`) get the anchored `McGuideCallout` instead,
+ * landscape and tablet portrait (`view/layout.ts`'s own `isSmallScreen`) get the anchored `McGuideCallout` instead,
  * with the same content and the same spotlight/tag, plus a one-shot auto-switch of the active phone tab when a
  * step's own anchor lives behind one the player isn't currently looking at (`#maybeSwitchTab`, G5c part 2).
  *
@@ -78,16 +78,20 @@ import {
 import { calloutContentOf } from "../../view/guide-callout-content.js";
 import { GuideGlide } from "../../view/guide-glide.js";
 import { calloutFitsDottedWordHint, dottedWordHintFor } from "../../view/dotted-word-hint.js";
-import { formFactorFor, isTabbed, type BoardLayout, type PhoneTab, type Rect } from "../../view/layout.js";
+import { formFactorFor, type BoardLayout, type PhoneTab, type Rect } from "../../view/layout.js";
 import { currentStep, lessonList, type LessonAnchor, type LessonObservation } from "../../view/lesson-model.js";
 import { logGateFor, type LogGate } from "../../view/log-gate-model.js";
 import { payingOverrideFor, type ResolvedPayer } from "../../view/guide-paying-override.js";
 import { sourceOverrideFor } from "../../view/guide-source-override.js";
 import { shouldFireRoundDebrief, splitAtRoundBoundary } from "../../view/round-debrief-trigger.js";
 import { waitingNoteKeyOf, waitingNoteVisible } from "../../view/guide-waiting-note.js";
+import { ComicBar } from "./loose/comic-bar.js";
+import { looseBarFill } from "./loose/scheme-tile.js";
 import { schemeMeterRect } from "./schemes.js";
+import { threatMeterLayout } from "../../view/threat-meter-layout.js";
 import { appSession } from "../../session.js";
 import { cardSizeFactor } from "../../settings.js";
+import { onTap } from "../../ui/tap.js";
 
 const RAIL_FORM_FACTORS: ReadonlySet<string> = new Set(["desktop", "tabletLandscape"]);
 const BLACK_CAT = cardId("01002");
@@ -171,6 +175,8 @@ export class BoardGuideMount {
   readonly #roundDebrief: boolean;
   #observation: LessonObservation;
   #collapsed = false;
+  /** True when the last draw read the input in use for its hint line, so a change of input changes the table. */
+  hintRead = false;
   #lastGateStepId: string | null = null;
   /** True while the phone/tablet-portrait callout's own × is armed for a second tap — the inline "Stop the
    * tutorial?" confirm row (G11 fix wave 2, `ui/guide-callout.ts`'s own header). Plain mount-owned state, since
@@ -206,7 +212,7 @@ export class BoardGuideMount {
    * nothing is dismissed (the default) — see `#drawWaitingStrip`'s own doc comment (owner phone bug report). */
   #dismissedWaitingNoteKey: string | null = null;
   /** This frame's compact waiting/complete strip rects, if one drew (G5c part 2's own `#lastCallout` role, for a
-   * headless click-through to reach a real screen coordinate) — `null` off tabbed form factors, on a scripted
+   * headless click-through to reach a real screen coordinate) — `null` off small screens, on a scripted
    * step (that still draws the full callout), or with nothing active. */
   #lastWaitingStrip: { readonly closeRect: Rect; readonly primaryRect: Rect | null } | null = null;
   /**
@@ -513,8 +519,8 @@ export class BoardGuideMount {
   }
 
   /** Debug-only: this frame's compact waiting/complete strip rects (owner phone bug report), for a headless script
-   * to tap its × or "Close" at a real screen coordinate. `null` when nothing drew this frame — off tabbed form
-   * factors, a scripted step is current (the full callout draws instead), or the note is currently dismissed. */
+   * to tap its × or "Close" at a real screen coordinate. `null` when nothing drew this frame — off the small
+   * screens, a scripted step is current (the full callout draws instead), or the note is currently dismissed. */
   debugWaitingStripRects(): { readonly closeRect: Rect; readonly primaryRect: Rect | null } | null {
     return this.#lastWaitingStrip;
   }
@@ -550,7 +556,7 @@ export class BoardGuideMount {
 
   /**
    * The compact bottom guide strip's own content (guided mode G7c, `docs/guided-mode.md` §4 "Left for G7"), for
-   * a scene launched *above* Board that covers the whole tabbed-layout canvas itself — the villain-phase
+   * a scene launched *above* Board that covers the whole small-screen canvas itself — the villain-phase
    * walkthrough and the defend choice sheet, both of which have no room for the full `McGuideCallout` inside
    * their own layouts. `null` whenever there's nothing to strip (no guided run, waiting/complete, or the current
    * step has neither a `short` nor a `tip` — `GuideController#view`'s own `stripText`). The Skip/Stop callbacks
@@ -595,6 +601,7 @@ export class BoardGuideMount {
    * just returns rather than drawing a second, stale copy on top of what the nested redraw already put down.
    */
   draw(layout: BoardLayout, viewport: Rect): void {
+    this.hintRead = false;
     this.#stopGlide?.();
     this.#stopGlide = null;
     // Pauses the guide's own surfaces while the round debrief (guided mode G8 part 2) covers the table: no rail/
@@ -611,8 +618,8 @@ export class BoardGuideMount {
       return;
     }
     const formFactor = formFactorFor(viewport.width, viewport.height);
-    const tabbed = isTabbed(formFactor);
-    this.#syncPayingOverride(tabbed);
+    const { smallScreen } = layout;
+    this.#syncPayingOverride(smallScreen);
     this.#syncSourceOverride();
     const view = this.#controller.view();
     this.#syncInspectPick(view.anchor);
@@ -623,10 +630,10 @@ export class BoardGuideMount {
 
     const onRail = RAIL_FORM_FACTORS.has(formFactor);
 
-    const resolved = this.#resolveAnchorRect(view.anchor, viewport);
+    const resolved = this.#resolveAnchorRect(view.anchor);
     this.#lastResolved = resolved;
-    if (tabbed && this.#maybeSwitchTab(view.step?.id ?? null, resolved?.tab ?? null)) return;
-    if (tabbed && this.#maybeRevealHandCard(view.step?.id ?? null, view.anchor, resolved, viewport)) return;
+    if (layout.tabbed && this.#maybeSwitchTab(view.step?.id ?? null, resolved?.tab ?? null)) return;
+    if (smallScreen && this.#maybeRevealHandCard(view.step?.id ?? null, view.anchor, resolved, viewport)) return;
 
     if (onRail && view.active && view.panel) {
       const panel = new McGuidePanel(this.#scene, {
@@ -654,7 +661,7 @@ export class BoardGuideMount {
       panel.update(this.#withFocusHint(view.panel), railRect);
       this.#lastPanel = panel;
       if (this.#regionActive) this.#applyRegionFocus();
-    } else if (tabbed && view.active && view.panel && view.step) {
+    } else if (smallScreen && view.active && view.panel && view.step) {
       // Assigned directly here, in `draw()`'s own scope (mirroring `#lastPanel` just above), rather than inside
       // `#drawCallout` itself — TS's own narrowing of a private field only reliably tracks assignments made in the
       // same function body, not ones made by a called method.
@@ -669,7 +676,7 @@ export class BoardGuideMount {
         : viewport;
       this.#lastCallout = this.#drawCallout(view, resolved, calloutViewport);
       if (this.#regionActive) this.#applyRegionFocus();
-    } else if (tabbed && view.active && view.panel && !view.step) {
+    } else if (smallScreen && view.active && view.panel && !view.step) {
       // The waiting/complete states (owner phone bug report, `#drawWaitingStrip`'s own doc comment): a compact
       // strip pinned just above the hand/action bar, not the full anchored callout — G11 QA found the callout's
       // own centered, anchor-less layout for this state sat flush against the bottom on 390×844, covering End
@@ -698,31 +705,20 @@ export class BoardGuideMount {
    * and `null` covers every other "nothing to show yet" case (no anchor, no game, or the anchor genuinely isn't
    * on screen right now).
    */
-  #resolveAnchorRect(anchor: LessonAnchor | null, viewport: Rect): ResolvedAnchor | null {
+  #resolveAnchorRect(anchor: LessonAnchor | null): ResolvedAnchor | null {
     if (!anchor || anchor.kind === "choice" || !this.#observation.game) return null;
     const frame = this.#scene.guideAnchorFrame();
+    if (!frame.table) return null;
     const game = this.#observation.game;
     const perspectiveId = this.#observation.perspectiveId;
     const anchorFrame: AnchorFrame = {
       cardRects: frame.hitRects,
       focusRects: frame.focusRects,
       instanceOfCode: (code) => (perspectiveId ? instanceOfCode(game, perspectiveId, code) : null),
+      offTable: (id) => game.players.some((player) => player.hand.includes(id) || player.deck[0] === id),
       mainSchemeInstanceId: frame.mainSchemeInstanceId,
     };
-    // The zone rects must come from the same layout the board drew: with the guide rail open the zones start to
-    // its right, and a zone anchor resolved without it spotlights a rect under the rail (owner-visible on the
-    // mechanic Try-it steps that point at the identity panel).
-    const guideRail = this.railOptionFor(viewport);
-    return resolveAnchor(
-      anchor,
-      viewport,
-      {
-        playerCount: game.players.length,
-        activeTab: this.#scene.activeTabName(),
-        ...(guideRail ? { guideRail } : {}),
-      },
-      anchorFrame,
-    );
+    return resolveAnchor(anchor, frame.table, anchorFrame);
   }
 
   /**
@@ -870,7 +866,7 @@ export class BoardGuideMount {
       .zone(closeRect.x, closeRect.y, closeRect.width, closeRect.height)
       .setOrigin(0, 0)
       .setInteractive({ useHandCursor: true });
-    closeZone.on("pointerup", () => this.#act(() => (this.#dismissedWaitingNoteKey = key)));
+    onTap(closeZone, () => this.#act(() => (this.#dismissedWaitingNoteKey = key)));
     container.add([closeLabel, closeZone]);
 
     // The complete state's own "Close" (`GuideController#dismiss`, routed through `primary()` same as every other
@@ -880,7 +876,7 @@ export class BoardGuideMount {
     let primaryRect: Rect | null = null;
     let textRight = closeRect.x - 8;
     /** One right-to-left pill in the strip: ink-filled for the primary, outlined for the secondary. */
-    const drawPill = (label: string, right: number, filled: boolean, onTap: () => void): Rect => {
+    const drawPill = (label: string, right: number, filled: boolean, press: () => void): Rect => {
       const measure = scene.add
         .text(0, 0, label, textStyle({ ...typeRole.label, size: 12 }, surface.paper.hex))
         .setVisible(false);
@@ -907,7 +903,7 @@ export class BoardGuideMount {
         .zone(x, rect.y, width, rect.height)
         .setOrigin(0, 0)
         .setInteractive({ useHandCursor: true });
-      zone.on("pointerup", onTap);
+      onTap(zone, press);
       container.add([pillG, pillText, zone]);
       return { x, y: rect.y, width, height: rect.height };
     };
@@ -961,6 +957,7 @@ export class BoardGuideMount {
       if (dottedWordHint) return { ...content, nudge: dottedWordHint };
     }
     if (this.#regionActive) return content;
+    this.hintRead = true;
     // Owner bug report, phone QA: a touch device with no keyboard/pad input seen yet almost certainly has neither,
     // so the hint would just be wrong advice ("Press G") with nothing to press. Once a real key or pad press has
     // been seen (`#nonTouchInputSeen`), the player clearly has one attached, touch device or not, so it shows.
@@ -1045,35 +1042,41 @@ export class BoardGuideMount {
     const rect = frame.hitRects.get(scheme.instanceId);
     if (!rect) return;
 
-    const meter = schemeMeterRect(
-      rect,
-      cardSizeFactor(appSession().settings.cardSize),
-      frame.largeSchemeShapes.get(scheme.instanceId) ?? null,
-    );
+    const shape = frame.largeSchemeShapes.get(scheme.instanceId) ?? null;
+    const meter = schemeMeterRect(rect, cardSizeFactor(appSession().settings.cardSize), shape);
     const scene = this.#scene;
+    if (shape?.mode === "foot") {
+      const style = appSession().settings.threatMeterStyle;
+      // The bar it covers (whole, where the count stands beside it), with what the thwart takes away striped.
+      new ComicBar(scene, threatMeterLayout(meter, style === "beside" ? "box" : style).bar, {
+        fill: looseBarFill(scheme),
+        alpha: 1,
+        edge: { color: surface.inkOnHue.hex, width: 2 },
+      }).show({
+        now: projected,
+        max: scheme.meterMax,
+        coming: current - projected,
+        number: `${current} → ${projected}`,
+        rest: scheme.target === null ? "" : ` / ${scheme.target}`,
+      });
+      return;
+    }
+    const fill = threatMeter.fill.hex;
+    const middle = meter.y + meter.height / 2;
     const g = scene.add.graphics();
-    g.fillStyle(surface.parchment.hex, 1).fillRect(meter.x, meter.y, meter.width, meter.height);
+    const bar = (area: Rect, color: number): void => {
+      g.fillStyle(color, 1).fillRect(area.x, area.y, area.width, area.height);
+    };
+    bar(meter, surface.parchment.hex);
     const ratio = (value: number) => Math.min(1, Math.max(0, value) / scheme.meterMax!);
     const solidWidth = meter.width * ratio(projected);
     const removedWidth = meter.width * (ratio(current) - ratio(projected));
-    g.fillStyle(threatMeter.fill.hex, 1).fillRect(meter.x, meter.y, solidWidth, meter.height);
-    hatchRect(
-      g,
-      { x: meter.x + solidWidth, y: meter.y, width: removedWidth, height: meter.height },
-      threatMeter.fill.hex,
-      1,
-      6,
-      3,
-    );
+    bar({ ...meter, width: solidWidth }, fill);
+    hatchRect(g, { x: meter.x + solidWidth, y: meter.y, width: removedWidth, height: meter.height }, fill, 1, 6, 3);
     g.lineStyle(2, surface.ink.hex, 1).strokeRect(meter.x, meter.y, meter.width, meter.height);
     const label = scheme.target !== null ? `${current} → ${projected} /${scheme.target}` : `${current} → ${projected}`;
     scene.add
-      .text(
-        meter.x + meter.width / 2,
-        meter.y + meter.height / 2,
-        label,
-        textStyle(typeRole.statSmall, surface.ink.hex),
-      )
+      .text(meter.x + meter.width / 2, middle, label, textStyle(typeRole.statSmall, surface.ink.hex))
       .setOrigin(0.5, 0.5);
   }
 
@@ -1097,7 +1100,7 @@ export class BoardGuideMount {
 
   /**
    * Tells the Inspect overlay which card it should stamp `TRY THIS` on (guided mode G7b, `docs/guided-mode.md` §4
-   * "Left for G7"): on a tabbed layout, tapping a hand card opens Inspect *before* the payment bar, covering the
+   * "Left for G7"): on a small screen, tapping a hand card opens Inspect *before* the payment bar, covering the
    * board's own callout/spotlight entirely — the same "a later-launched scene above Board owns its own stamp"
    * shape `#syncChoicePick` already uses for the defend sheet, generalized to whatever card the current step's
    * own anchor names (never hardcoded here, unlike `#syncChoicePick`'s `BLACK_CAT` — a plain `{ kind: "card" }`
@@ -1146,15 +1149,15 @@ export class BoardGuideMount {
    * the step's own `copy` (`GuideStepOverride`'s own doc comment explains the split). This method's only job is
    * resolving instance ids and the live payment bar; the actual decision is `view/guide-paying-override.ts#
    * payingOverrideFor`, pure and unit-tested without a Phaser scene. A step with no `payWith` (no fixed
-   * payers to name) is left alone entirely — its own `doThis`/`doThisTabbed` keeps showing
+   * payers to name) is left alone entirely — its own `doThis`/`doThisSmallScreen` keeps showing
    * as-is.
    *
-   * `tabbed` covers the same sub-step G7b added (`docs/guided-mode.md` §4 "Left for G7"): before the signature
-   * card's been tapped at all, a tabbed layout swaps in the step's own `LessonStepCopy.doThisTabbed` ("Tap X,
+   * `smallScreen` covers the same sub-step G7b added (`docs/guided-mode.md` §4 "Left for G7"): before the signature
+   * card's been tapped at all, a small screen swaps in the step's own `LessonStepCopy.doThisSmallScreen` ("Tap X,
    * then Play") in place of the desktop `doThis` ("Tap X to play her") — Inspect opens on the tap, so the action
    * isn't done yet the way the desktop wording implies.
    */
-  #syncPayingOverride(tabbed: boolean): void {
+  #syncPayingOverride(smallScreen: boolean): void {
     const step = currentStep(this.#controller.state);
     const anchor = step?.anchor;
     const payWith = step?.copy.payWith;
@@ -1185,7 +1188,7 @@ export class BoardGuideMount {
     const payment = paymentView
       ? { subject: paymentView.subject, spentOptionIds: Array.from(paymentView.spent.keys()) }
       : null;
-    this.#controller.setOverride(step.id, payingOverrideFor(step, subjectId, payers, payment, tabbed));
+    this.#controller.setOverride(step.id, payingOverrideFor(step, subjectId, payers, payment, smallScreen));
   }
 
   /**

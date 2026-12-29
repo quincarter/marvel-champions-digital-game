@@ -1,6 +1,9 @@
 /**
  * Which `mc-settings` fields follow the player to their other devices (issue #1159), and how sync carries them.
  *
+ * `layoutOptions` is one field, so one entry for every table layout: of two devices that changed different layouts'
+ * options, the later write wins.
+ *
  * Every field has a verdict in `SETTING_SYNC`, and a new one does not compile without its own: "synced" for what the
  * player prefers, "device" for what suits one screen, GPU, controller, pair of speakers or network.
  *
@@ -31,6 +34,9 @@ export const SETTING_SYNC: Readonly<Record<keyof Settings, SettingSync>> = {
   fadedCampaignArt: "synced",
   campaignFadeColor: "synced",
   threatMeterStyle: "synced",
+  tableLayout: "synced",
+  minionLayout: "synced",
+  layoutOptions: "synced",
   schemeFanBackground: "synced",
   firstPlayerTokenMotion: "synced",
   // How the table behaves.
@@ -38,6 +44,7 @@ export const SETTING_SYNC: Readonly<Record<keyof Settings, SettingSync>> = {
   undoPastTurn: "synced",
   allowManualAdjust: "synced",
   notOfferedNotices: "synced",
+  handCardNotes: "synced",
   lossCallouts: "synced",
   battleBanter: "synced",
   missionCard: "synced",

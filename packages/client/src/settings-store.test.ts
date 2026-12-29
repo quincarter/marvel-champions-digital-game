@@ -209,6 +209,14 @@ describe("SettingsStore", () => {
   });
 });
 
+test("every on/off setting comes back as it was saved", () => {
+  const flipped = Object.fromEntries(
+    Object.entries(defaultSettings()).flatMap(([key, value]) => (typeof value === "boolean" ? [[key, !value]] : [])),
+  );
+  const saved = serializeSettingsOverrides({ ...defaultSettings(), ...flipped });
+  expect(parseSettingsOverrides(saved)).toMatchObject(flipped);
+});
+
 describe("keyboardHand", () => {
   test("defaults to the left hand and persists a right-hand choice", () => {
     expect(defaultSettings().keyboardHand).toBe("left");
@@ -450,4 +458,10 @@ describe("custom content settings (issue #734)", () => {
   test("drop a value they do not know", () => {
     expect(parseSettingsOverrides(JSON.stringify({ customPlacement: "sideways", customUnlocked: "no" }))).toEqual({});
   });
+});
+
+test("the minions' layout is read back as saved, and an unknown one is left at the default", () => {
+  const read = (minionLayout: unknown) => parseSettingsOverrides(JSON.stringify({ version: 1, minionLayout }));
+  for (const choice of ["auto", "stack", "row", "grid"]) expect(read(choice)).toMatchObject({ minionLayout: choice });
+  expect(read("heap")).not.toHaveProperty("minionLayout");
 });

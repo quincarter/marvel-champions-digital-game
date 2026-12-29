@@ -1,7 +1,7 @@
 /**
  * The compact bottom guide strip (guided mode G7c, `docs/guided-mode.md` §4 "Left for G7"): a single yellow band
  * pinned to the bottom of the villain-phase walkthrough (`scenes/villain-phase.ts`) or the defend choice sheet
- * (`scenes/choice.ts`) on a tabbed form factor — both overlays cover the whole canvas there, which used to hide
+ * (`scenes/choice.ts`) on a small screen — both overlays cover the whole canvas there, which used to hide
  * `McGuideCallout` (and lesson 4's own copy) entirely (guided-phone.dc's own P05: a yellow strip with the `GUIDE`
  * stamp, the step's short line, and the two §3.10 exits, never the full callout — there's no room for its
  * title/body/step-label inside either overlay's own layout at 390px).
@@ -15,11 +15,9 @@ import type Phaser from "phaser";
 import { border, hit, signal, surface, typeRole } from "../tokens.js";
 import type { Rect } from "../view/layout.js";
 import { textStyle } from "./theme.js";
+import { onTap } from "./tap.js";
 
-/** The strip's own fixed height — pinned at the very bottom, above nothing else. Tall enough for the step text to
- * wrap to three lines rather than being silently cut (found in browser verification: a two-line cap dropped the
- * tail of a step's own `short` copy with no ellipsis). */
-export const GUIDE_STRIP_HEIGHT = 72;
+export { GUIDE_STRIP_HEIGHT } from "../view/guide-strip-height.js";
 
 export interface GuideStripContent {
   /** The current step's own one-line text (`GuideControllerView.stripText`). */
@@ -91,7 +89,7 @@ export function drawGuideStrip(scene: Phaser.Scene, rect: Rect, content: GuideSt
     .zone(rect.x + rect.width - pad - stopWidth, rect.y, stopWidth, rect.height)
     .setOrigin(0, 0)
     .setInteractive({ useHandCursor: true });
-  stopZone.on("pointerup", () => content.onStop());
+  onTap(stopZone, () => content.onStop());
 
   const skipLabel = scene.add
     .text(0, 0, "Skip", textStyle({ ...typeRole.label, size: 12 }, surface.inkOnHue.hex))
@@ -103,7 +101,7 @@ export function drawGuideStrip(scene: Phaser.Scene, rect: Rect, content: GuideSt
     .zone(skipX, rect.y, skipWidth, rect.height)
     .setOrigin(0, 0)
     .setInteractive({ useHandCursor: true });
-  skipZone.on("pointerup", () => content.onSkip());
+  onTap(skipZone, () => content.onSkip());
 
   // The one primary action this strip can host — an acknowledge step's own "Got it" (see `GuideStripContent
   // #onPrimary`'s own doc comment). Drawn as a filled ink pill (unlike Skip/Stop's plain text) so it reads as the
@@ -134,7 +132,7 @@ export function drawGuideStrip(scene: Phaser.Scene, rect: Rect, content: GuideSt
       .zone(primaryX, rect.y, primaryWidth, rect.height)
       .setOrigin(0, 0)
       .setInteractive({ useHandCursor: true });
-    primaryZone.on("pointerup", () => content.onPrimary?.());
+    onTap(primaryZone, () => content.onPrimary?.());
     primaryRect = { x: primaryX, y: rect.y, width: primaryWidth, height: rect.height };
   }
 

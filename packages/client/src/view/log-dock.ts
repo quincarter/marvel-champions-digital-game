@@ -2,7 +2,8 @@
  * Where the game log opens and what it reads (issue #550). The log is no longer a panel on the table: the title bar
  * carries its latest line, and pressing that line (or the log's key, or holding View) opens a larger view with room to
  * read it. On the long table it docks beside the table the way the villain phase does, so the table stays live; on the
- * tabbed layouts it takes the tab area, between the title bar and the hand. Pure: the scenes draw into what this says.
+ * small screens it takes the table's place, between the title bar and the hand. Pure: the scenes draw into what this
+ * says.
  */
 import type { BoardLayout, FormFactor, Rect } from "./layout.js";
 import type { LogState } from "./log-lines.js";
@@ -15,13 +16,12 @@ export function logDockWidthFor(viewportWidth: number): number {
   return Math.round(Math.min(640, Math.max(360, viewportWidth * 0.36)));
 }
 
-/** The panel beside the table: right of the hand, which ends where the table does, from the title bar down. */
-export function logDockRect(layout: BoardLayout, dockWidth: number): Rect | null {
-  const { chrome, hand } = layout.zones;
-  if (!chrome || !hand) return null;
+/** The panel beside the table, from the title bar down. */
+export function logDockRect(layout: BoardLayout, dockWidth: number): Rect {
+  const { chrome } = layout.zones;
   const top = chrome.y + chrome.height;
   return {
-    x: hand.x + hand.width,
+    x: layout.tableWindow.x + layout.tableWindow.width,
     y: top,
     width: dockWidth,
     height: layout.viewport.y + layout.viewport.height - top,

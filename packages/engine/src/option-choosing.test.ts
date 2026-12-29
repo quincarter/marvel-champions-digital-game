@@ -297,7 +297,10 @@ describe("TriggerEvent optionChoosing: 'When you choose the Red effect on a TRAP
     expect(identityDamage(after.state)).toBe(1);
     expect(counter(after.state, at.ids[PANEL.id]!, "red")).toBe(1);
     // The log names the option by its tag as well as its label.
-    expect(chosenLog(after.events)).toEqual([{ type: "optionChosen", label: red.label, index: 0, tag: "red" }]);
+    const askedBy = { playerId: at.state.players[0]!.playerId, sourceInstanceId: at.ids[PANEL.id]! };
+    expect(chosenLog(after.events)).toEqual([
+      { type: "optionChosen", label: red.label, index: 0, tag: "red", askedBy },
+    ]);
     expect(after.state.stack).toEqual([]);
   });
 
@@ -314,9 +317,11 @@ describe("TriggerEvent optionChoosing: 'When you choose the Red effect on a TRAP
   });
 
   it("an untagged option has no name: nothing hears it and its log entry carries no tag", () => {
-    const after = choose(table(), PANEL.id, PANEL_CHOOSE, "Green");
+    const at = table();
+    const after = choose(at, PANEL.id, PANEL_CHOOSE, "Green");
     expect(identityDamage(after.state)).toBe(0);
-    expect(chosenLog(after.events)).toEqual([{ type: "optionChosen", label: green.label, index: 2 }]);
+    const askedBy = { playerId: at.state.players[0]!.playerId, sourceInstanceId: at.ids[PANEL.id]! };
+    expect(chosenLog(after.events)).toEqual([{ type: "optionChosen", label: green.label, index: 2, askedBy }]);
   });
 
   it("goes on the stack only when an ability could answer it", () => {

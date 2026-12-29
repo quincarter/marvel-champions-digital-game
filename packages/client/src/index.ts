@@ -13,4 +13,5 @@ export { boardModel, type BoardModel } from "./view/board-model.js";
 export { highlights, type Highlights } from "./view/highlights.js";
 export { appendEvents, emptyLog, type LogLine, type LogState } from "./view/log-lines.js";
 export { appendWalkthrough, emptyWalkthrough, type Walkthrough } from "./view/villain-walkthrough.js";
-export { boardLayout, formFactorFor, type BoardLayout } from "./view/layout.js";
+export { boardLayout } from "./table-layouts/board-layout.js";
+export { formFactorFor, type BoardLayout } from "./view/layout.js";

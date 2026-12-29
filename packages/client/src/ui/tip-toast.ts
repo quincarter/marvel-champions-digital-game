@@ -21,17 +21,18 @@ import { border, hit, signal, surface, typeRole, type TypeSpec } from "../tokens
 import type { Rect } from "../view/layout.js";
 import { tipToastRectOf } from "../view/tip-toast-model.js";
 import { tooltipContentOf, type TermTextTerm } from "../view/term-text-model.js";
-import { McButton } from "./widgets.js";
+import { McButton, clipLine } from "./widgets.js";
 import { McTermText } from "./term-text.js";
 import { McTooltip } from "./tooltip.js";
 import { textStyle } from "./theme.js";
+import { onTap } from "./tap.js";
 
 const PAD = 16;
 const MAX_WIDTH = 340;
-/** Tabbed (phone, tablet portrait) draws narrower and with less padding — it sits over the current tab's own
+/** A small screen (phone, tablet portrait) draws narrower and with less padding — it sits over the current tab's own
  * content instead of the board's dead corner, so a smaller footprint per the fix brief. */
-const TABBED_PAD = 12;
-const TABBED_MAX_WIDTH = 280;
+const SMALL_SCREEN_PAD = 12;
+const SMALL_SCREEN_MAX_WIDTH = 280;
 const BUTTON_TYPE: TypeSpec = { ...typeRole.label, size: 12 };
 const STAMP_TYPE: TypeSpec = { ...typeRole.label, size: 10 };
 const TITLE_TYPE: TypeSpec = { ...typeRole.barTitle, size: 18 };
@@ -80,15 +81,22 @@ export class McTipToast {
   /**
    * Redraws the toast for `content` at its fixed placement (`view/tip-toast-model.ts#tipToastRectOf`). `handRect`
    * is the board's own hand zone this frame (always present); `playAreaRect` is the board's own play area zone,
-   * read only when `tabbed` is false. Tabbed draws narrower and with less padding (this module's own header).
+   * read only when `smallScreen` is false. A small screen draws it narrower and with less
+   * padding (this module's own header).
    */
-  update(content: McTipToastContent, viewport: Rect, tabbed: boolean, handRect: Rect, playAreaRect: Rect | null): void {
+  update(
+    content: McTipToastContent,
+    viewport: Rect,
+    smallScreen: boolean,
+    handRect: Rect,
+    playAreaRect: Rect | null,
+  ): void {
     this.#tooltip.hide();
     this.#teardown();
 
     const scene = this.#scene;
-    const pad = tabbed ? TABBED_PAD : PAD;
-    const maxWidth = tabbed ? TABBED_MAX_WIDTH : MAX_WIDTH;
+    const pad = smallScreen ? SMALL_SCREEN_PAD : PAD;
+    const maxWidth = smallScreen ? SMALL_SCREEN_MAX_WIDTH : MAX_WIDTH;
     const width = Math.min(maxWidth, viewport.width - 32);
     const innerWidth = width - pad * 2;
     const objects: Phaser.GameObjects.GameObject[] = [];
@@ -139,7 +147,7 @@ export class McTipToast {
     y += pad;
     const height = y;
 
-    const rect = tipToastRectOf({ viewport, tabbed, handRect, playAreaRect, width, height });
+    const rect = tipToastRectOf({ viewport, smallScreen, handRect, playAreaRect, width, height });
 
     const panel = scene.add.graphics();
     panel.fillStyle(signal.caution.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
@@ -212,6 +220,57 @@ export class McTipToast {
     this.container.add(objects);
     this.container.add(this.#focusRing);
     this.#scene.children.bringToTop(this.container);
+  }
+
+  /**
+   * The tip folded to one line in `rect` (`tipStripRect`): its stamp and title, which open it, and its ×. `key` is the
+   * keyboard key or pad button that reaches it, when one is in use.
+   */
+  updateFolded(title: string, rect: Rect, key: string | null, onOpen: () => void): void {
+    this.#tooltip.hide();
+    this.#teardown();
+    const scene = this.#scene;
+    const mid = rect.y + rect.height / 2;
+    const closeRect: Rect = { x: rect.x + rect.width - hit.target, y: rect.y, width: hit.target, height: rect.height };
+    const openRect: Rect = { x: rect.x, y: rect.y, width: rect.width - hit.target, height: rect.height };
+    const panel = scene.add.graphics();
+    panel.fillStyle(signal.caution.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
+    panel.lineStyle(border.object, surface.inkOnHue.hex, 1).strokeRect(rect.x, rect.y, rect.width, rect.height);
+    const stampLabel = scene.add
+      .text(rect.x + 8 + STAMP_PAD, mid, key ? `TIP · ${key}` : "TIP", textStyle(STAMP_TYPE, surface.paper.hex))
+      .setOrigin(0, 0.5);
+    const stampWidth = stampLabel.width + STAMP_PAD * 2;
+    panel.fillStyle(surface.ink.hex, 1).fillRect(rect.x + 8, mid - 9, stampWidth, 18);
+    const titleX = rect.x + 8 + stampWidth + 8;
+    const words = scene.add
+      .text(titleX, mid, title.toUpperCase(), textStyle({ ...TITLE_TYPE, size: 15 }, surface.inkOnHue.hex))
+      .setOrigin(0, 0.5);
+    clipLine(words, closeRect.x - titleX);
+    const cross = scene.add
+      .text(closeRect.x + closeRect.width / 2, mid, "×", {
+        ...textStyle(TITLE_TYPE, surface.inkOnHue.hex),
+        fontSize: "20px",
+      })
+      .setOrigin(0.5);
+    const zoneOver = (over: Rect, act: () => void): Phaser.GameObjects.Zone => {
+      const zone = scene.add
+        .zone(over.x, over.y, over.width, over.height)
+        .setOrigin(0, 0)
+        .setInteractive({ useHandCursor: true });
+      onTap(zone, act);
+      return zone;
+    };
+    const close = (): void => this.#options.onClose();
+    this.#focusables = [
+      { rect: openRect, activate: onOpen },
+      { rect: closeRect, activate: close },
+    ];
+    this.#focusIndex = -1;
+    this.#focusRing.clear();
+    this.#objects = [panel, stampLabel, words, cross, zoneOver(openRect, onOpen), zoneOver(closeRect, close)];
+    this.container.add(this.#objects);
+    this.container.add(this.#focusRing);
+    scene.children.bringToTop(this.container);
   }
 
   #openTooltip(term: TermTextTerm, anchorRect: Rect, viewport: Rect, block: Rect): void {
@@ -308,6 +367,6 @@ function makeLinkZone(
     .zone(label.x + label.width / 2 - w / 2, label.y + label.height / 2 - h / 2, w, h)
     .setOrigin(0, 0)
     .setInteractive({ useHandCursor: true });
-  zone.on("pointerup", onClick);
+  onTap(zone, onClick);
   return zone;
 }

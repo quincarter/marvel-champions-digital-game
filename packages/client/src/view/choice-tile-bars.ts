@@ -11,7 +11,6 @@
 
 import {
   cardOf,
-  preview,
   type ChoiceRef,
   type EngineDeps,
   type GameState,
@@ -19,6 +18,7 @@ import {
   type PendingChoice,
 } from "@mc/engine";
 import { characterPanel, schemePanel } from "./board-model.js";
+import { askPreview, PREVIEW_UNAVAILABLE } from "./previews.js";
 
 /** The prompts whose tiles are the cards an effect would hit; every other card sheet keeps its plain tiles. */
 const BAR_PROMPTS: ReadonlySet<string> = new Set(["chooseTarget", "chooseBasicPowerTarget"]);
@@ -81,12 +81,13 @@ export function choiceTileBarsOf(
   }
   if (bars.size === 0 || selected.length === 0 || choice.prompt.kind !== "chooseTarget") return bars;
 
-  const result = preview(
+  const result = askPreview(
     state,
     { type: "resolveChoice", playerId: choice.playerId, choiceId: choice.choiceId, selectedOptionIds: selected },
     deps,
   );
-  if (result.stop.kind !== "complete") return bars;
+  // Not worked out yet: the bars are plain until it is.
+  if (!result || result === PREVIEW_UNAVAILABLE || result.stop.kind !== "complete") return bars;
   for (const optionId of selected) {
     const bar = bars.get(optionId);
     const option = choice.options.find((entry) => entry.optionId === optionId);

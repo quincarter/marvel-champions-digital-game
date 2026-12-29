@@ -53,6 +53,14 @@ class Drawn {
     this.rects.push(rect);
     return this;
   }
+  /** A picture's size on the sheet; the badge scales it. */
+  setFrame(): this {
+    return this;
+  }
+  addAt(objects: Drawn[], index: number): this {
+    this.list.splice(index, 0, ...objects);
+    return this;
+  }
   add(objects: Drawn[]): this {
     this.list.push(...objects);
     return this;
@@ -66,6 +74,7 @@ class Drawn {
   setColor = this.#same;
   setStroke = this.#same;
   setScale = this.#same;
+  setAlpha = this.#same;
   fillStyle = this.#same;
   lineStyle = this.#same;
   strokeRect = this.#same;
@@ -80,6 +89,7 @@ function badgeOf(options: Partial<McStatBadgeOptions>): { badge: McStatBadge; pa
     add: {
       graphics: () => new Drawn(scene),
       text: () => new Drawn(scene),
+      image: () => new Drawn(scene),
       container: (_x: number, _y: number, list: Drawn[]) => new Drawn(scene).add(list),
     },
   };
@@ -127,5 +137,35 @@ describe("McStatBadge's consequential damage plate", () => {
 
   test("a badge told nothing about consequential damage (a hero's, an enemy's) has no plate", () => {
     expect(plates(badgeOf({}).parts())).toEqual([]);
+  });
+});
+
+describe("McStatBadge drawn from the icon sheet", () => {
+  const pictures = (parts: readonly Drawn[]): string[] =>
+    parts.filter((part) => part.visible && part.name.startsWith("icon:")).map((part) => part.name.slice(5));
+  const texts = (parts: readonly Drawn[]): string[] =>
+    parts.filter((part) => part.visible && part.text !== "").map((part) => part.text);
+
+  test("says its number once, as a picture, and an enemy's SCH stands in the THW burst", () => {
+    const { parts } = badgeOf({ pictured: true, stat: "sch", value: "2" });
+    expect(pictures(parts())).toEqual(["burst/THW", "number/2"]);
+    expect(texts(parts())).toEqual(["SCH"]);
+  });
+
+  test("writes a number there is no picture of, and goes back to the picture after", () => {
+    const { badge, parts } = badgeOf({ pictured: true, value: "16" });
+    expect(pictures(parts())).toEqual(["burst/ATK"]);
+    expect(texts(parts())).toEqual(["16", "ATK"]);
+    badge.update({ value: "15" });
+    expect(pictures(parts())).toEqual(["burst/ATK", "number/15"]);
+    expect(texts(parts())).toEqual(["ATK"]);
+  });
+
+  test("a printed star is in the number's picture, or goes with the bonus chip", () => {
+    const { badge, parts } = badgeOf({ pictured: true, star: true });
+    expect(pictures(parts())).toEqual(["burst/ATK", "number-star/2"]);
+    badge.update({ bonus: 1 });
+    expect(pictures(parts())).toEqual(["burst/ATK", "number/2"]);
+    expect(texts(parts())).toEqual(["ATK", "+1"]);
   });
 });

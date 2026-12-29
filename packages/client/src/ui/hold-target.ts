@@ -21,9 +21,9 @@
  */
 
 import type Phaser from "phaser";
-import { HoldGesture, INSPECT_HOLD_MS } from "../view/hold-gesture.js";
+import { HoldGesture, INSPECT_HOLD_MS, type AimAxis } from "../view/hold-gesture.js";
 import { noteHold } from "./hold-debug.js";
-import { noteTapFired, registerTap, tapId } from "./tap.js";
+import { noteTapFired, registerTap, releaseIsVoid, tapId } from "./tap.js";
 
 export interface HoldTargetHandlers {
   /** A release that was not a hold, a right-click, a drag or a cancelled touch. */
@@ -40,12 +40,23 @@ export interface HoldTargetHandlers {
   onDrag?: ((deltaX: number) => void) | undefined;
   /** The drag ended at this speed (px/ms, signed like `onDrag`'s delta) — what a flick coasts from. */
   onDragEnd?: ((velocityPxPerMs: number) => void) | undefined;
+  /** Asked as a press begins: true when it stopped a gliding row (`RowDrag.onPress`), and so is no tap and no hold. */
+  onPress?: (() => boolean) | undefined;
+  /** When given, a press that leaves the card pulls an arrow out of it instead (`view/drag-aim.ts`). */
+  aim?: AimStart | undefined;
   /**
    * What this control *is*, stable across redraws — a card's instance id.
    * Without one, a zone recreated mid-press cannot tell it is the same control
    * and the press's release is not a tap.
    */
   key?: string | undefined;
+}
+
+export interface AimStart {
+  /** Which way starts it, for this kind of pointer; null for never. */
+  axis(pointer: Phaser.Input.Pointer): AimAxis | null;
+  /** The press has left the card. Whoever hears it follows the pointer from here; the press is no tap and no hold. */
+  begin(pointer: Phaser.Input.Pointer): void;
 }
 
 interface LivePress {
@@ -58,7 +69,7 @@ interface LivePress {
 const livePresses = new WeakMap<Phaser.Input.Pointer, LivePress>();
 
 export function bindHoldTarget(scene: Phaser.Scene, zone: Phaser.GameObjects.Zone, handlers: HoldTargetHandlers): void {
-  const { onInspect, onHoldPeek, onDrag, onDragEnd, key } = handlers;
+  const { onInspect, onHoldPeek, onDrag, onDragEnd, onPress, aim, key } = handlers;
 
   /** The press that began on this very zone, which it always has a claim on. */
   let own: HoldGesture | null = null;
@@ -74,13 +85,23 @@ export function bindHoldTarget(scene: Phaser.Scene, zone: Phaser.GameObjects.Zon
   };
 
   zone.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
-    const gesture = new HoldGesture({ canInspect: onInspect !== undefined, canDrag: onDrag !== undefined });
+    // Another button while an arrow follows this one is no press on the card (the board lets go of the arrow).
+    const before = livePresses.get(pointer);
+    if (before?.gesture.aiming && before.downTime === pointer.downTime) return;
+    const aims = pointer.wasTouch || pointer.leftButtonDown() ? (aim?.axis(pointer) ?? null) : null;
+    const gesture = new HoldGesture({ canInspect: onInspect !== undefined, canDrag: onDrag !== undefined, aims });
     own = gesture;
     livePresses.set(pointer, { downTime: pointer.downTime, key, gesture });
     const began = gesture.down(pointer.x, pointer.y, pointer.rightButtonDown());
     noteHold(`phaser down (${began}${key ? `, ${key}` : ""})`);
-    if (onDrag) followDrag(scene, pointer, gesture, onDrag, onDragEnd);
+    // A finger that swipes out and back to where it began was not a tap, in a row or not.
+    if (onDrag || aims || pointer.wasTouch)
+      followDrag(scene, pointer, gesture, onDrag ?? (() => {}), onDragEnd, () => {
+        noteTapFired(scene, pointer);
+        aim?.begin(pointer);
+      });
     if (began === "inspect") onInspect?.();
+    else if (onPress?.()) return gesture.caught();
     if (began !== "arm") return;
     // Deliberately not cancelled on `pointerout` — on a touch screen that fires
     // for a thumb rolling a few pixels past a card's edge — nor when this zone
@@ -114,6 +135,8 @@ export function bindHoldTarget(scene: Phaser.Scene, zone: Phaser.GameObjects.Zon
     zone,
     () => (key !== undefined ? `hold:${key}` : tapId("hold", bounds)),
     (pointer) => {
+      // A cancelled touch comes through as a release here too.
+      if (releaseIsVoid(scene, pointer)) return;
       const press = livePresses.get(pointer);
       if (press && press.downTime === pointer.downTime && press.key === key) {
         livePresses.delete(pointer);
@@ -139,12 +162,13 @@ export function bindHoldTarget(scene: Phaser.Scene, zone: Phaser.GameObjects.Zon
 export function bindDragSurface(
   scene: Phaser.Scene,
   zone: Phaser.GameObjects.Zone,
-  drag: { onDrag(deltaX: number): void; onDragEnd(velocityPxPerMs: number): void },
+  drag: { onDrag(deltaX: number): void; onDragEnd(velocityPxPerMs: number): void; onPress?(): boolean },
 ): void {
   zone.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
     const gesture = new HoldGesture({ canInspect: false, canDrag: true });
     livePresses.set(pointer, { downTime: pointer.downTime, key: undefined, gesture });
     gesture.down(pointer.x, pointer.y, pointer.rightButtonDown());
+    drag.onPress?.();
     // Once it is a drag, the scene's tap router must not read its release as a tap on a control the surface is under
     // (a chevron's own tap, after a mouse drag that started and ended on it).
     const onDrag = (deltaX: number): void => {
@@ -170,6 +194,7 @@ function followDrag(
   gesture: HoldGesture,
   onDrag: (deltaX: number) => void,
   onDragEnd: ((velocityPxPerMs: number) => void) | undefined,
+  onAim?: () => void,
 ): void {
   const { downTime } = pointer;
   const stop = (): void => {
@@ -181,6 +206,10 @@ function followDrag(
     if (moved !== pointer) return;
     // A later press on the same pointer is someone else's; this one ended somewhere nobody told us about.
     if (pointer.downTime !== downTime || !pointer.isDown) return stop();
+    if (gesture.aimStarts(pointer.x, pointer.y)) {
+      stop();
+      return onAim?.();
+    }
     const delta = gesture.dragDelta(pointer.x, scene.time.now, pointer.y);
     if (delta) onDrag(delta);
   };

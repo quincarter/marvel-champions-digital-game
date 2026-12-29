@@ -154,11 +154,11 @@ const proximaForcedInterrupt = () =>
     ),
   );
 
-/** "[star] Forced Interrupt: After Corvus Glaive makes an undefended attack, discard the top card of the encounter
+/** "[star] Forced Response: After Corvus Glaive makes an undefended attack, discard the top card of the encounter
  * deck → deal 1 damage to Avenger's Tower for each boost icon on that card." — identical on all three stages.
  * The trigger reads "undefended" off the finished attack's own result: `undefendedAttack` (the attack in progress) is
  * gone once an attack a treachery made is over (issue #1012, the same fix as `absorbing-man.ts`'s environments). */
-const corvusForcedInterrupt = () =>
+const corvusForcedResponse = () =>
   forcedResponse(
     on.enemyAttacks("self", { undefended: true }),
     discardEncounterCards(1, { bind: "d" }),
@@ -178,11 +178,11 @@ export const TOWER_DEFENSE = defineAbilities({
   "21094.proxima-midnight-constant": protectedWhileOtherHasHp("Corvus Glaive"),
 
   // Corvus Glaive I/II/III.
-  "21095.corvus-glaive-forced-interrupt": corvusForcedInterrupt(),
+  "21095.corvus-glaive-forced-response": corvusForcedResponse(),
   "21095.corvus-glaive-constant": protectedWhileOtherHasHp("Proxima Midnight"),
-  "21096.corvus-glaive-forced-interrupt": corvusForcedInterrupt(),
+  "21096.corvus-glaive-forced-response": corvusForcedResponse(),
   "21096.corvus-glaive-constant": protectedWhileOtherHasHp("Proxima Midnight"),
-  "21097.corvus-glaive-forced-interrupt": corvusForcedInterrupt(),
+  "21097.corvus-glaive-forced-response": corvusForcedResponse(),
   "21097.corvus-glaive-constant": protectedWhileOtherHasHp("Proxima Midnight"),
 
   // Under Siege 1A — Setup: reveal stage 2A and put it into play, so there are two main schemes and two villains.

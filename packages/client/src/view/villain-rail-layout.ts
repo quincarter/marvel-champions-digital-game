@@ -515,12 +515,24 @@ function railLayout(input: VillainRailInput, withStrip: boolean): VillainRailLay
 
 const BAND_PAD = 16;
 const BAND_HEADER = 44;
+const BAND_NARROW = 900;
+/**
+ * A second row of controls is for a band along the screen's foot, which starts lower than this and is tall. The one
+ * over the table starts under the title bar, and lower only where rows added there leave it even less height.
+ */
+const BAND_FOOT_FROM = 200;
+const BAND_TWO_ROWS_FROM = 300;
+const BAND_NARROW_TOGGLE = 170;
 
 /**
  * Tablet landscape (T1): the phase takes the villain band, under the chrome and above the player's hero, play area and
  * hand, which stay in view. One header row (title, the five step chips, SKIP and HIDE ▸), then columns: the body (the
  * enemy or the revealed card), the interrupt window when one is open, and a narrow right column with the phase log
  * (the encounter cards of the round while revealing) over the AUTO-ADVANCE toggle.
+ *
+ * A band along the foot narrower than `BAND_NARROW` (an upright tablet's) has no width for all that side by side, and
+ * height to spare: the step chips and the toggle take a second row, and the log, which its button still opens, leaves
+ * the columns.
  */
 export function villainBandLayout(input: VillainRailInput): VillainRailLayout {
   const { panel, revealing } = input;
@@ -533,24 +545,28 @@ export function villainBandLayout(input: VillainRailInput): VillainRailLayout {
   const hide: Rect = { x: x + width - buttonWidth, y: top, width: buttonWidth, height: BAND_HEADER };
   const skip: Rect = { x: hide.x - 8 - buttonWidth, y: top, width: buttonWidth, height: BAND_HEADER };
   const logButton: Rect = { x: skip.x - 8 - buttonWidth, y: top, width: buttonWidth, height: BAND_HEADER };
-  const title: Rect = { x, y: top, width: Math.round(width * 0.36), height: BAND_HEADER };
-  const chipsLeft = title.x + title.width + 12;
-  const chipsWidth = Math.max(0, logButton.x - 16 - chipsLeft);
+  const narrow = panel.width < BAND_NARROW && panel.y >= BAND_FOOT_FROM && panel.height >= BAND_TWO_ROWS_FROM;
+  const secondRow = top + BAND_HEADER + 8;
+  const titleWidth = narrow ? Math.max(0, logButton.x - 12 - x) : Math.round(width * 0.36);
+  const title: Rect = { x, y: top, width: titleWidth, height: BAND_HEADER };
+  const chipsLeft = narrow ? x : title.x + title.width + 12;
+  const chipsWidth = narrow ? width - BAND_NARROW_TOGGLE - 16 : Math.max(0, logButton.x - 16 - chipsLeft);
   const gap = 6;
   const chipWidth = (chipsWidth - gap * 4) / 5;
   const chipHeight = 36;
   const steps: Rect[] = Array.from({ length: 5 }, (_, i) => ({
     x: chipsLeft + i * (chipWidth + gap),
-    y: top + (BAND_HEADER - chipHeight) / 2,
+    y: (narrow ? secondRow : top) + (BAND_HEADER - chipHeight) / 2,
     width: chipWidth,
     height: chipHeight,
   }));
 
-  const contentTop = top + BAND_HEADER + 12;
+  const contentTop = (narrow ? secondRow : top) + BAND_HEADER + 12;
   const contentHeight = Math.max(0, bottom - contentTop);
-  const rightWidth = Math.max(200, Math.round(width * 0.22));
+  // The round's encounter cards stand in a slim column on a narrow band; without them the body has the whole width.
+  const rightWidth = !narrow ? Math.max(200, Math.round(width * 0.22)) : revealing ? 132 : 0;
   const rightX = x + width - rightWidth;
-  const mainWidth = Math.max(0, rightX - 16 - x);
+  const mainWidth = rightWidth > 0 ? Math.max(0, rightX - 16 - x) : width;
   const interruptWidth = input.interruptOptions > 0 ? Math.round(mainWidth * 0.55) : 0;
   const bodyWidth = interruptWidth > 0 ? mainWidth - interruptWidth - 16 : mainWidth;
 
@@ -593,8 +609,10 @@ export function villainBandLayout(input: VillainRailInput): VillainRailLayout {
 
   // The right column holds the phase log, or while revealing the encounter cards of the round, stacked: the band has
   // no height to spare over the revealed card (#128).
-  const toggle: Rect = { x: rightX, y: bottom - hit.target, width: rightWidth, height: hit.target };
-  const columnHeight = Math.max(0, toggle.y - 12 - contentTop);
+  const toggle: Rect = narrow
+    ? { x: x + width - BAND_NARROW_TOGGLE, y: secondRow, width: BAND_NARROW_TOGGLE, height: BAND_HEADER }
+    : { x: rightX, y: bottom - hit.target, width: rightWidth, height: hit.target };
+  const columnHeight = narrow ? contentHeight : Math.max(0, toggle.y - 12 - contentTop);
   let encounterLabel: Rect | null = null;
   let encounterStrip: Rect | null = null;
   if (revealing) {
@@ -610,7 +628,7 @@ export function villainBandLayout(input: VillainRailInput): VillainRailLayout {
     x: rightX,
     y: contentTop,
     width: rightWidth,
-    height: !revealing && columnHeight >= LOG_MIN ? columnHeight : 0,
+    height: !narrow && !revealing && columnHeight >= LOG_MIN ? columnHeight : 0,
   };
 
   return {

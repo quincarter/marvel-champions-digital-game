@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
-import type { PlayerId } from "@mc/engine";
+import type { GameEvent, GameState, PlayerId } from "@mc/engine";
 import {
   decisionReached,
   decisionTitleOf,
+  eventsBeforePhase,
   outcomeEndsReplay,
   outcomeReleasable,
   seatHeadingName,
   tableHoldOf,
   totalBeats,
+  withDeclaredDefender,
 } from "./villain-replay.js";
 import { emptyWalkthrough, type Walkthrough, type WalkthroughBeat } from "./villain-walkthrough.js";
 
@@ -104,5 +106,59 @@ describe("seatHeadingName", () => {
   it("drops the alter-ego in brackets", () => {
     expect(seatHeadingName("Spider-Man (Peter Parker)")).toBe("Spider-Man");
     expect(seatHeadingName("She-Hulk")).toBe("She-Hulk");
+  });
+});
+
+describe("eventsBeforePhase", () => {
+  const stepOf = (name: string) => {
+    const [phase, kind = name === "villain" ? "placeThreat" : "turn"] = name.split("/");
+    return { phase, kind };
+  };
+  const at = (name: string) => ({ step: stepOf(name) }) as unknown as GameState;
+  const step = (from: string, to: string) =>
+    ({ type: "stepChanged", from: stepOf(from), to: stepOf(to) }) as unknown as GameEvent;
+  const hit = { type: "damageDealt", targetInstanceId: "i1", amount: 1 } as unknown as GameEvent;
+  const ready = { type: "cardReadied", instanceId: "i2" } as unknown as GameEvent;
+
+  it("leaves a turn's own events alone, also while another seat still has the phase's recap open", () => {
+    const events = [hit, ready];
+    expect(eventsBeforePhase(events, at("player"), null)).toBe(events);
+    expect(eventsBeforePhase(events, at("player"), "telling")).toBe(events);
+  });
+  it("keeps the end of the player phase and leaves out the phase it opens and the round after it", () => {
+    const events = [ready, step("player", "villain"), hit, step("villain", "player"), ready];
+    expect(eventsBeforePhase(events, at("player"), null)).toEqual([ready]);
+  });
+  it("leaves out a phase already going, whether or not this command ends it", () => {
+    expect(eventsBeforePhase([hit], at("villain"), "telling")).toEqual([]);
+    expect(eventsBeforePhase([hit, step("villain", "player"), ready], at("player"), "telling")).toEqual([]);
+  });
+  it("shows the rest of a phase whose replay was skipped", () => {
+    expect(eventsBeforePhase([hit], at("villain"), null)).toEqual([hit]);
+  });
+  it("leaves out everything while the table is held back for the replay", () => {
+    expect(eventsBeforePhase([hit], at("player"), "behind")).toEqual([]);
+  });
+  it("leaves the end of the round alone when a card skips the whole phase", () => {
+    const events = [step("player", "villain/endOfRound"), hit, step("villain/endOfRound", "player")];
+    expect(eventsBeforePhase(events, at("player"), null)).toBe(events);
+    expect(eventsBeforePhase([hit], at("villain/endOfRound"), "telling")).toEqual([hit]);
+  });
+  it("keeps a team's handover, and leaves out the phase that follows it", () => {
+    const events = [hit, step("villain/teamHandover", "villain/placeThreat"), ready];
+    expect(eventsBeforePhase(events, at("villain"), null)).toEqual([hit]);
+  });
+});
+
+describe("the defender of the step being shown", () => {
+  it("is turned on the replay's table as soon as the running game has it exhausted", () => {
+    const table = (exhausted: boolean) =>
+      ({ instances: { h: { instanceId: "h", exhausted } }, mainScheme: null }) as unknown as GameState;
+    const held = table(false);
+    const shown = withDeclaredDefender(held, table(true), "h" as never);
+    expect(shown.instances["h" as never]!.exhausted).toBe(true);
+    expect(withDeclaredDefender(held, table(true), "h" as never)).toBe(shown);
+    expect(withDeclaredDefender(held, table(false), "h" as never)).toBe(held);
+    expect(withDeclaredDefender(held, table(true), null)).toBe(held);
   });
 });

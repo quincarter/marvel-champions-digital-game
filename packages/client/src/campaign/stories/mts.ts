@@ -44,8 +44,8 @@ import type { PoolCopy } from "../../view/campaign-pool-model.js";
 export const MTS_POOL_COPY: PoolCopy = {
   cosmoInPool: {
     destination: "In play, under {firstPlayer}'s control.",
-    source: "Won in #1 · landing pad held",
-    stillInPlayFor: "#1 · hold the landing pad",
+    source: "Won in #1 · Secure the Landing Pad defeated",
+    stillInPlayFor: "#1 · defeat Secure the Landing Pad",
   },
   securityBreachInPool: {
     destination: "Shuffled into the encounter deck.",
@@ -54,13 +54,13 @@ export const MTS_POOL_COPY: PoolCopy = {
   },
   shawarmaInPool: {
     destination: "One copy shuffled into each deck.",
-    source: "Won in #2 · the shop survived",
-    stillInPlayFor: "#2 · keep the shop standing",
+    source: "Won in #2 · Save the Shawarma Place defeated",
+    stillInPlayFor: "#2 · defeat Save the Shawarma Place",
   },
   blackSwanInPool: {
     destination: "In play, engaged with {firstPlayer}.",
-    source: "Escaped in #2 · not in the victory display",
-    stillInPlayFor: "#2 · if she escapes",
+    source: "Not defeated in #2",
+    stillInPlayFor: "#2 · joins Thanos unless you defeat her, even if she never appeared",
   },
   systemShockInPool: {
     destination: "One copy shuffled into each deck.",
@@ -68,7 +68,7 @@ export const MTS_POOL_COPY: PoolCopy = {
     stillInPlayFor: "#3: goes into the pool if Defensive Protocols isn't beaten.",
   },
   nornStoneInPool: {
-    destination: "One copy shuffled into each deck.",
+    destination: "One copy for each player, in play from the start.",
     source: "Won in #4 · Find the Norn Stones defeated",
     stillInPlayFor: "#4: win Find the Norn Stones.",
   },
@@ -512,7 +512,7 @@ export const MTS_STORY: CampaignStory = {
       },
       briefing: {
         speaker: ADAM_WARLOCK,
-        text: "Everything we carried, all at once. Odin's here. So is everything we let slip.",
+        text: "Everything we carried, all at once. Whoever we freed. And everything we let slip.",
         fallback: "Everything the campaign carried comes due here, all at once.",
       },
       briefingNotes: [

@@ -46,7 +46,7 @@ export class McChromeLayer extends LitElement {
     if (!button) return nothing;
     const { slot } = button;
     return html`<mc-icon-button
-      class="slot"
+      class=${this.input?.quiet ? "slot quiet" : "slot"}
       style=${styleMap({
         ...place(slot),
         "--icon-button-width": `${slot.width}px`,
@@ -111,7 +111,7 @@ export class McChromeLayer extends LitElement {
     return html`${
       theme
         ? html`<mc-theme-tab
-            class=${floating ? "slot floating" : "slot"}
+            class=${`slot${floating ? " floating" : ""}${input.quiet ? " quiet" : ""}`}
             style=${styleMap(place(theme.press))}
             .stop=${"chrome:theme"}
             .action=${"theme"}

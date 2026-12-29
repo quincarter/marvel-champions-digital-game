@@ -122,6 +122,8 @@ export const SCENES = {
    * Title too (`scenes/settings.ts`'s own doc comment is that button's entry point).
    */
   settings: "SettingsOverlay",
+  tableView: "TableViewOverlay",
+  tableChoice: "TableChoiceOverlay",
   /** Settings ▸ Unlocks (`scenes/unlocks.ts`): unlock everything, or one hero at a time. Launched over Settings. */
   unlocks: "UnlocksOverlay",
   /** Settings ▸ Controls (`scenes/controls.ts`): the controller drawn for the active family, and the keyboard's keys. */
@@ -223,6 +225,8 @@ export const SCENES = {
   deckLeft: "DeckLeftOverlay",
   /** Every scheme in play fanned out from the table's scheme stack (`scenes/scheme-fan.ts`, Stack schemes). */
   schemeFan: "SchemeFanOverlay",
+  /** Every card in play on a table of loose cards (`scenes/board/loose/play-sheet.ts`). */
+  playSheet: "PlaySheetOverlay",
   /** Background soundtrack controller running across screen transitions. */
   music: "MusicScene",
   /** "Report an issue" (#176, `scenes/report-issue.ts`): copy or download the log, a screenshot tip, a GitHub link. */
@@ -268,5 +272,21 @@ export const CHROME_SCENES: ReadonlySet<string> = new Set([
   SCENES.syncPrompt,
   SCENES.syncSetupNotice,
 ]);
+
+/**
+ * What opens over a decision's sheet and owns its keys, pad and presses while up: nothing done then may answer the
+ * decision underneath. A pile or a fan opens from a peek at the table; the boost spotlight (#1404) takes Enter and A.
+ */
+export const DECISION_COVERS: readonly string[] = [
+  SCENES.inspect,
+  SCENES.pause,
+  SCENES.tableView,
+  SCENES.missionGuide,
+  SCENES.optionNotice,
+  SCENES.pileView,
+  SCENES.deckLeft,
+  SCENES.schemeFan,
+  SCENES.turnBoostSpotlight,
+];
 
 export type SceneKey = (typeof SCENES)[keyof typeof SCENES];

@@ -45,7 +45,7 @@ const game = (): GameState => store.state.game!;
 const host = (): BoardControllerHost => ({
   model: (): BoardModel | null => ({ hand: [] }) as unknown as BoardModel,
   marks: (): Highlights | null => ({ playable: new Set() }) as unknown as Highlights,
-  tabbed: (): boolean => false,
+  smallScreen: (): boolean => false,
   redraw: (): void => {},
   inspect: vi.fn(),
   confirmEndTurn: vi.fn(),
@@ -68,6 +68,20 @@ beforeEach(async () => {
 });
 
 describe("Giant Wasp's attack can be divided among enemies (issue #322)", () => {
+  test("the strip's area stops leave the route while the target panel covers the table", () => {
+    let panelUp = false;
+    const controller = new BoardController({
+      ...host(),
+      stripStops: () => ["area:1", "pile:spells"],
+      targetPanelUp: () => panelUp,
+    });
+    controller.chooseBasic("attack");
+    const strips = (): unknown[] => controller.focusOrder().filter((target) => target.kind === "strip");
+    expect(strips()).toEqual([{ kind: "strip", key: "area:1" }]);
+    panelUp = true;
+    expect(strips()).toEqual([]);
+  });
+
   test("Attack opens the divide picker over both Mercenaries; nothing is sent yet", () => {
     expect(atk).toBeGreaterThanOrEqual(2);
     const controller = new BoardController(host());

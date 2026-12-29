@@ -1,5 +1,12 @@
 import { cardId } from "@mc/content";
-import { activeEncounterDeck, activeEncounterDeckId, type Command, type GameState, type InstanceId } from "@mc/engine";
+import {
+  activeEncounterDeck,
+  activeEncounterDeckId,
+  comingActivations,
+  type Command,
+  type GameState,
+  type InstanceId,
+} from "@mc/engine";
 import { describe, expect, it, vi } from "vitest";
 import { validateDefinition } from "../../../dsl/validate.js";
 import {
@@ -227,6 +234,11 @@ describe(`${SERPENT}: when Davos attacks, spend a Crane Daughter for +3 ATK`, ()
     const run = driveEventsPicking(IF_DEPS, stunnedVillain(state), declines, endTurn(P1));
     return { state: run.state, davos: e.id };
   };
+  it("leaves the attacks coming uncounted, as it may defeat an engaged Crane Daughter before she attacks", () => {
+    const { state } = engaged(ironFistGame(), "64027");
+    expect(comingActivations(state, IF_DEPS, P1)?.enemyIds.length).toBe(2);
+    expect(comingActivations(sideScheme(state, "64029"), IF_DEPS, P1)).toBeNull();
+  });
   it("discards a tucked Crane Daughter and hits for 2 + 3", () => {
     const { state, davos } = attackRun(true, true);
     expect(inst(state, identityOf(state)).damage).toBe(5);

@@ -41,4 +41,6 @@ export interface McChromeLayerInput {
   readonly report: ChromeButtonInput | null;
   /** The toasts up, bottom first: each is placed and slid by its own model. */
   readonly toasts: readonly ChromeToast[];
+  /** The buttons stand in a quiet top bar: rounded, with no rim. */
+  readonly quiet?: boolean;
 }

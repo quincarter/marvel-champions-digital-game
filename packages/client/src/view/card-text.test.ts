@@ -105,6 +105,30 @@ describe("the Inspect sheet in Spanish", () => {
     expect(sheet.rulesText).toContain("Usos (3 contadores de Tamaño)");
   });
 
+  it.each([
+    ["21015", "Máximo de 1 carta de Grupo por jugador"],
+    ["21085", "ganan Brutalidad"],
+    ["21140", "Gjallerbru y a Skurge"],
+    ["21149", "este ataque derrota a un Aliado"],
+    ["21170", "Aumento: vincula esta carta a Loki"],
+  ])("so does The Mad Titan's Shadow's %s, whose English was corrected against its scan", async (id, words) => {
+    useSpanish();
+    await loadSpanish();
+    expect(cardInspectModel(card(id), { kind: "front" }).rulesText).toContain(words);
+  });
+
+  it.each([
+    ["21095", 0, "Respuesta obligada"],
+    ["21095", 1, "Respuesta obligada"],
+    ["21095", 2, "Respuesta obligada"],
+    ["21111", 2, "la Armadura de Thanos"],
+  ])("and its villain %s, stage index %i", async (id, stageIndex, words) => {
+    useSpanish();
+    await loadSpanish();
+    const face = { kind: "villainStage", sideIndex: 0, stageIndex } as const;
+    expect(cardInspectModel(card(id), face).rulesText).toContain(words);
+  });
+
   it("keeps a hero's qualifier and words icons in Spanish", async () => {
     useSpanish();
     await loadSpanish();

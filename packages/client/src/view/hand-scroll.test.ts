@@ -14,7 +14,7 @@ import { handRow } from "./hand-row.js";
 import { HandScroll } from "./hand-scroll.js";
 import type { Rect } from "./layout.js";
 
-/** The tabbed board's own hand-row geometry (`scenes/board/hand.ts#drawHand`), reused so this test measures the real layout math. */
+/** A small screen's own hand-row geometry (`scenes/board/hand.ts#drawHand`), so this test measures the real layout. */
 function measureHand(hand: HandScroll, handCount: number, handRect: Rect, tableTiles = 0): ReturnType<typeof handRow> {
   const top = handRect.y + 20; // `HAND_CAPTION_HEIGHT`
   const inner: Rect = {
@@ -29,10 +29,10 @@ function measureHand(hand: HandScroll, handCount: number, handRect: Rect, tableT
   return row;
 }
 
-/** A phone's hand zone, roughly `Board - Phone`'s own (375×812 viewport, `view/layout.ts#phoneZones`). */
+/** A phone's hand zone, roughly `Board - Phone`'s own (375×812 viewport). */
 const PHONE_HAND_RECT: Rect = { x: 0, y: 554, width: 375, height: 162 };
 
-describe("the tabbed hand's row", () => {
+describe("a small screen's hand row", () => {
   test("every card is full size, however many there are: nothing collapses to a spine", () => {
     const row = measureHand(new HandScroll(() => {}), 9, PHONE_HAND_RECT);
     expect(row.slots).toHaveLength(9);
@@ -136,6 +136,18 @@ describe("how a scroll reaches the screen", () => {
     const caught = hand.scrollX;
     hand.tick(16);
     expect(hand.scrollX).toBe(caught);
+  });
+
+  test("a press on a gliding row stops it and says so; on one at rest, or as good as, it is a press like any other", () => {
+    const hand = new HandScroll(vi.fn());
+    measureHand(hand, 12, PHONE_HAND_RECT);
+    expect(hand.drag.onPress()).toBe(false);
+    hand.drag.onDragEnd(-1);
+    hand.tick(16);
+    expect(hand.drag.onPress()).toBe(true);
+    expect(hand.coasting).toBe(false);
+    hand.drag.onDragEnd(-0.08);
+    expect(hand.drag.onPress()).toBe(false);
   });
 
   test("a coast stops dead at the end of the row", () => {

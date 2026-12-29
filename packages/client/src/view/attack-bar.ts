@@ -6,16 +6,22 @@
  */
 import {
   attackForbiddenBy,
+  canAttack,
   cardOf,
   cardsInPlay,
+  controllerOf,
   currentName,
+  guardMinionsEngagedWith,
   isAttackTarget,
   type EngineDeps,
   type GameState,
   type InstanceId,
   type LegalActions,
 } from "@mc/engine";
-import type { Highlights } from "./highlights.js";
+import { listAnd, t } from "../i18n/translate.js";
+import { basicRefusalWords } from "./basic-refusal-words.js";
+import { basicReasonWording, type Highlights } from "./highlights.js";
+import { nameShown } from "./names-shown.js";
 
 /** The engine's message for any attack `canAttack` refuses, whatever refused it (`basicAttackPaying`). */
 export const ATTACK_REFUSED_MESSAGE = "a guard minion blocks attacks against the villain";
@@ -32,7 +38,7 @@ export function attackBarsOn(state: GameState, id: InstanceId, deps: EngineDeps)
 }
 
 const nameOf = (state: GameState, id: InstanceId): string =>
-  currentName(state, id) ?? cardOf(state, id)?.name ?? "A card";
+  nameShown(state, id, currentName(state, id) ?? cardOf(state, id)?.name ?? "A card");
 
 /** "Encased in Ice", or "Encased in Ice, Frozen Over" for two: what bars `id` from attacking; null when nothing does. */
 export function attackBarName(state: GameState, id: InstanceId, deps: EngineDeps): string | null {
@@ -52,10 +58,26 @@ export function attackRefusalWording(
   message: string,
   targetId?: InstanceId,
 ): string {
-  if (message !== ATTACK_REFUSED_MESSAGE) return message;
+  if (message !== ATTACK_REFUSED_MESSAGE) return basicRefusalWords(message);
   const by = targetId ? attackForbiddenBy(state, attackerId, targetId, deps, true)?.byInstanceId : null;
   const bar = by ? nameOf(state, by) : attackBarName(state, attackerId, deps);
-  return bar ? `${bar} stops ${nameOf(state, attackerId)} attacking it` : message;
+  return bar ? t("refusal.stopsAttack", { bar, name: nameOf(state, attackerId) }) : basicRefusalWords(message);
+}
+
+/** "Hydra Mercenary has Guard", when guard alone keeps `attackerId` off this target (RRG 1.8 "Guard", p. 21); else null. */
+export function guardedBy(
+  state: GameState,
+  deps: EngineDeps,
+  attackerId: InstanceId,
+  targetId: InstanceId,
+): string | null {
+  const playerId = controllerOf(state, attackerId);
+  if (!playerId || canAttack(state, attackerId, targetId, deps, true)) return null;
+  if (!canAttack(state, attackerId, targetId, deps, true, true)) return null;
+  const guards = guardMinionsEngagedWith(state, playerId, deps).filter((id) => id !== targetId);
+  const names = [...new Set(guards.map((id) => nameOf(state, id)))];
+  if (names.length === 0) return null;
+  return t(names.length > 1 ? "refusal.guards" : "refusal.guard", { names: listAnd(names) });
 }
 
 /** The Inspect line on a character whose attacks an attachment limits: "Limited by Encased in Ice". Null when nothing does. */
@@ -92,7 +114,7 @@ export function withAttackBarWording(
   const refused = actions.illegal.find((entry) => entry.action.kind === "basicAttack");
   const basics = marks.basics.map((basic) => {
     if (basic.action !== "attack" || basic.enabled || !refused || refused.action.kind !== "basicAttack") return basic;
-    if (basic.reason !== refused.message) return basic;
+    if (basic.reason !== basicReasonWording("attack", refused.reason, refused.message)) return basic;
     return { ...basic, reason: attackRefusalWording(state, deps, refused.action.instanceId, refused.message) };
   });
   return { ...marks, blocked, basics };

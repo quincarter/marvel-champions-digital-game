@@ -32,6 +32,7 @@ import { maybeAskGlobalStats } from "../../../scenes/global-ask-launch.js";
 import { introReplay } from "../../../scenes/replay-entry.js";
 import { maybeShowRendererNotice } from "../../../scenes/renderer-notice-launch.js";
 import { maybeShowSyncSetupPrompt } from "../../../scenes/sync-setup-prompt-launch.js";
+import { showTableChoice, tableChoiceWanted } from "../../../scenes/table-choice-launch.js";
 import { titleActionsOf } from "../../../scenes/title-actions.js";
 import { titleBannerFor, type TitleBanner } from "../../../scenes/title-banner.js";
 import { titleFactsOf } from "../../../scenes/title-facts.js";
@@ -236,7 +237,9 @@ export class McTitleRoute extends SignalWatcher(McRoutePage) {
     if (syncLink) overlays.openSettings({ syncLink });
     // An import has just run, and its file lists mods this device lacks, or it failed: Save data opens on that.
     else if (!receive && hasImportNews()) host.launch(SCENES.saveData, { offerMods: true } satisfies SaveDataSceneData);
-    // The one-time questions, in their order: the renderer notice, then device sync, then the global win rates.
+    // The one-time questions. The table first, on a visit of its own; then, on a later one, the renderer notice, device
+    // sync and the global win rates.
+    else if (!receive && tableChoiceWanted()) void showTableChoice(host);
     else if (!receive && !maybeShowRendererNotice(host))
       visit.then(maybeShowSyncSetupPrompt(host), (asked) => void maybeAskGlobalStats(host, asked));
     const unsubscribeProgress = onProgressRead(() => {

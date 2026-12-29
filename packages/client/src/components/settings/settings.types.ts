@@ -1,4 +1,6 @@
 import type { ControlGlyph, HintGlyph, TabRailTab } from "@mc/ui";
+import type { CardLanguage } from "../../art/card-language.js";
+import type { LayoutChoice } from "../../view/table-view-model.js";
 import type { SearchResultsInput } from "../search-results/mc-search-results/mc-search-results.types.js";
 
 /**
@@ -15,7 +17,7 @@ export type SettingsEventDetail =
   | { readonly type: "tab"; readonly id: string }
   /**
    * A row's control, by its key: a switch or door `<id>`, a choice cell `<id>:<value>`, the resolution row's
-   * `resolution:field`, `resolution:apply`, `list:<i>` and `list:close`.
+   * `resolution:field`, `resolution:apply`, `list:<i>` and `list:close`; a layout tile `<id>:<layoutId>`.
    */
   | { readonly type: "press"; readonly key: string }
   /** A search result that opens its page or its setting, by the search entry's id. */
@@ -49,6 +51,18 @@ export type SettingsRowInput =
       readonly selected: string;
       /** Tiles with a second line each (the guide level, the villain's auto advance), or plain cells. */
       readonly tiles: boolean;
+    }
+  /**
+   * The table layout picker (Table view): its tiles are the stops `row:<id>:<layoutId>`, pressed as `<id>:<layoutId>`.
+   */
+  | {
+      readonly kind: "layouts";
+      readonly id: string;
+      readonly title: string;
+      readonly detail: string;
+      readonly choices: readonly LayoutChoice[];
+      /** The app's language, for the layout's own options. */
+      readonly language: CardLanguage;
     }
   | { readonly kind: "resolution"; readonly resolution: SettingsResolutionInput }
   /** The installed app's Downloaded media: each part with its Download / Remove, and a running download. */

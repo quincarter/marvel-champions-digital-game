@@ -1,18 +1,18 @@
 /** The slots screens leave for the dark mode toggle (#459, `scenes/theme-button.ts`), by scene key. */
 import type { Rect } from "../view/layout.js";
 
-const slots = new Map<string, Rect>();
+const slots = new Map<string, Rect | "menu">();
 
 /**
  * A screen whose top edge is its own panel's header (Settings) leaves the toggle a slot there, by scene key, rather
- * than have it float over the panel's border. Null clears it.
+ * than have it float over the panel's border. "menu": its own menu holds the toggle, and none is drawn. Null clears it.
  */
-export function setThemeSlot(sceneKey: string, rect: Rect | null): void {
-  if (rect) slots.set(sceneKey, rect);
+export function setThemeSlot(sceneKey: string, slot: Rect | "menu" | null): void {
+  if (slot) slots.set(sceneKey, slot);
   else slots.delete(sceneKey);
 }
 
-export function themeSlots(): ReadonlyMap<string, Rect> {
+export function themeSlots(): ReadonlyMap<string, Rect | "menu"> {
   return slots;
 }
 

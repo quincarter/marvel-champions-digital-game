@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
+import type { LitElement } from "lit";
 import "../mc-room-chat-dialog.js";
 import { acceptSend } from "../../../room-chat/room-chat.types.js";
 import type { McRoomChatDialog } from "../McRoomChatDialog.js";
@@ -86,5 +87,67 @@ describe("mc-room-chat-dialog", () => {
       expect(field.value).toBe("");
     }
     expect(sent).toEqual(["one", "two"]);
+  });
+});
+
+describe("mc-room-chat-dialog on a desktop", () => {
+  const movable = { place: null, moveLabel: "Move" };
+  /** Escape from `pick`'s element, and whether it got past the dialog to the window (the game's keys). */
+  async function escape(over: Partial<RoomChatDialogModel>, pick: (el: McRoomChatDialog) => Promise<Element>) {
+    const el = await mount(model(over));
+    const presses: RoomDialogEvent[] = [];
+    el.addEventListener("mc-room-dialog", (event) => presses.push((event as CustomEvent<RoomDialogEvent>).detail));
+    const target = await pick(el);
+    let leaked = false;
+    const hear = () => (leaked = true);
+    window.addEventListener("keydown", hear);
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }));
+    window.removeEventListener("keydown", hear);
+    return { presses, leaked };
+  }
+
+  const inField = async (el: McRoomChatDialog): Promise<Element> => {
+    await el.compose!.updateComplete;
+    return el.compose!.field!;
+  };
+
+  it("closes on Escape from the field, and the key goes no further", async () => {
+    expect(await escape({ movable }, inField)).toEqual({
+      presses: [{ type: "press", key: "close" }],
+      leaked: false,
+    });
+    expect((await escape({}, inField)).presses).toEqual([]);
+  });
+
+  it("stays open on Escape in a line's Copy menu", async () => {
+    const lines = { ...model().lines, copy: "Copy" };
+    const inMenu = async (el: McRoomChatDialog): Promise<Element> => {
+      const list = el.shadowRoot!.querySelector("mc-chat-lines") as LitElement;
+      await list.updateComplete;
+      list
+        .shadowRoot!.querySelector(".line")!
+        .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, composed: true, cancelable: true }));
+      await list.updateComplete;
+      const menu = list.shadowRoot!.querySelector("mc-context-menu") as LitElement;
+      await menu.updateComplete;
+      return menu.shadowRoot!.querySelector(".item")!;
+    };
+    // Neither the dialog nor the window's key handlers (the focus route's) hear it.
+    expect(await escape({ movable, lines }, inMenu)).toEqual({ presses: [], leaked: false });
+  });
+
+  it("offers Bring back in place of the field while the chat is in its own window", async () => {
+    const el = await mount(
+      model({
+        movable,
+        popped: {
+          text: "Chat is in its own window.",
+          bringBack: { key: "bring-back", label: "Bring back", kind: "primary" },
+        },
+      }),
+    );
+    expect(el.compose).toBeNull();
+    expect(el.shadowRoot!.querySelector(".popped mc-popup-button")).not.toBeNull();
+    expect(el.shadowRoot!.querySelector(".popped .waiting")!.textContent).toBe("draft");
   });
 });

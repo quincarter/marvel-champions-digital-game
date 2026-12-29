@@ -60,9 +60,10 @@ export interface ReadyOutOfView {
 export const NONE_OUT_OF_VIEW: ReadyOutOfView = { left: 0, right: 0 };
 
 /**
- * Counts the ready cards (`ready[i]` for `slots[i]`) that are not wholly in `area` at scroll `scrollX`, by the edge they
- * are past: a card the edge cuts counts too, since it answers a tap only once it is wholly in view (`sliceWithin`).
- * Exhausted cards are not counted: the count is there so a ready ally or support is not forgotten off screen.
+ * The ready cards (`ready[i]` says whether `slots[i]` is ready) that are not wholly in `area` at scroll `scrollX`, by
+ * the edge they are past: a card the edge cuts counts too, since it answers a tap only once it is wholly in view
+ * (`sliceWithin`). Exhausted cards are not counted: the count is there so a ready ally or support is not forgotten off
+ * screen.
  */
 export function readyOutOfView(
   area: Rect,
@@ -74,14 +75,13 @@ export function readyOutOfView(
   let right = 0;
   const areaRight = area.x + area.width;
   slots.forEach((slot, at) => {
-    if (!ready[at]) return;
     const x = slot.x - scrollX;
     const pastLeft = x < area.x - 0.5;
     const pastRight = x + slot.width > areaRight + 0.5;
-    if (!pastLeft && !pastRight) return;
+    if ((!pastLeft && !pastRight) || !ready[at]) return;
     // A card wider than the zone sticks out of both edges: it counts on the side its middle is nearer.
-    if (pastLeft && (!pastRight || x + slot.width / 2 < area.x + area.width / 2)) left++;
-    else right++;
+    if (pastLeft && (!pastRight || x + slot.width / 2 < area.x + area.width / 2)) left += 1;
+    else right += 1;
   });
   return { left, right };
 }
@@ -153,15 +153,35 @@ export class PlayAreaScroll {
     this.#targets = null;
   }
 
+  /**
+   * The card focus is on now, told after every draw and every focus step that made none: a row that only later runs
+   * past its window then moves for focus that has moved since, never for focus that has sat there all along.
+   */
+  noteFocus(id: InstanceId | null): void {
+    this.#focus = id && this.#order.includes(id) ? id : null;
+  }
+
   /** Whether `id` is a card in the row as last drawn, scrolled into view or not. */
   has(id: InstanceId): boolean {
     return this.#order.includes(id);
   }
 
+  /** Whether `id` is in a row that runs past its window, so a swipe moves the card. */
+  scrolls(id: InstanceId): boolean {
+    return this.#order.includes(id) && this.row.canScroll;
+  }
+
   /** The card beside `id` in the row (`step` -1 is left, 1 right), scrolled into view or not; null at either end. */
   neighbor(id: InstanceId, step: 1 | -1): InstanceId | null {
     const at = this.#order.indexOf(id);
-    return at < 0 ? null : (this.#order[at + step] ?? null);
+    // A grid's slots run row by row: the end of one row is not beside the start of the next.
+    return at < 0 || this.#slots[at + step]?.y !== this.#slots[at]?.y ? null : (this.#order[at + step] ?? null);
+  }
+
+  /** Whether `rect`, where card `id` is focused, is its place in the row and not a tile of it drawn elsewhere. */
+  lies(id: InstanceId, rect: Rect): boolean {
+    const slot = this.#slots[this.#order.indexOf(id)];
+    return slot !== undefined && rect.y < slot.y + slot.height && rect.y + rect.height > slot.y;
   }
 
   /**
@@ -173,6 +193,17 @@ export class PlayAreaScroll {
     const slot = this.#slots[at];
     if (!slot) return false;
     this.row.scrollIntoView({ ...slot, x: slot.x - this.row.scrollX });
+    return true;
+  }
+
+  /**
+   * Brings card `id` into view, gliding (at once under `reducedMotion`), and does nothing to a card already there: call
+   * before animating or focusing a card that may be scrolled out of sight. False when the card is not in the row.
+   */
+  reveal(id: InstanceId, reducedMotion: boolean): boolean {
+    const slot = this.#slots[this.#order.indexOf(id)];
+    if (!slot) return false;
+    this.row.glideIntoView({ ...slot, x: slot.x - this.row.scrollX }, reducedMotion);
     return true;
   }
 
@@ -264,7 +295,7 @@ export const FORM_ROW_HEADER = 16;
 /** The line under a stack of more than one card: "Tap to see all 3" folded, the Collapse button fanned out. */
 export const FORM_ROW_FOOTER = 26;
 /** How much of each card behind the front one shows while folded, as a share of a card's width. */
-const FORM_PEEK = 0.16;
+export const FORM_PEEK = 0.16;
 /** The gap between fanned-out cards. */
 const FORM_GAP = 6;
 /** Fanned out, the column may take this much of the zone; the play row beside it scrolls for the rest. */

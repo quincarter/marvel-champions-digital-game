@@ -19,7 +19,7 @@
  */
 import { NO_DECK_FEATS, type DeckFeats } from "./deck-feats.js";
 import { CAMPAIGN_RECORDS } from "../campaign/campaign-service.js";
-import { CARDS_BY_ID, POOL_SCENARIOS, POOL_STARTER_DECKS } from "../content/pool.js";
+import { CARDS_BY_ID, POOL_SCENARIOS } from "../content/pool.js";
 import { HERO_QUOTES } from "./hero-quotes.js";
 import { isAdjustedCampaign } from "../engine/campaign-storage.js";
 import { isAdjustedSave, isCompetitiveSave, isCustomSave, isLessonSave } from "../engine/game-storage.js";
@@ -28,7 +28,7 @@ import { countsForRun, type RoomPlayRecord } from "../engine/room-play.js";
 import { EPIC_COMPETITIVE_ACHIEVEMENTS } from "./achievements-epic-competitive.js";
 import { FEATS_ACHIEVEMENTS } from "./achievements-feats.js";
 import { TOGETHER_ACHIEVEMENTS } from "./achievements-together.js";
-import { identityOfSeat } from "./extras.js";
+import { identityOfSeat, aspectsOfSeat } from "./extras.js";
 import {
   MOD_ACHIEVEMENT_ROWS,
   modFactsOf,
@@ -233,14 +233,6 @@ const isExpert = (save: AchievementSave): boolean =>
   !save.config.modes?.skirmish &&
   (save.config.difficulty === "expert" || save.config.difficulty === "extreme" || save.config.modes?.expert === true);
 
-const seatAspects = (seat: object): readonly string[] => {
-  if ("aspects" in seat && Array.isArray(seat.aspects)) return seat.aspects as string[];
-  if ("starterDeckId" in seat) {
-    return POOL_STARTER_DECKS.find((d) => (d.id as string) === seat.starterDeckId)?.aspects ?? [];
-  }
-  return [];
-};
-
 /** The last scenario of each campaign: the finale a solo win is a feat against. */
 const FINALES: ReadonlyMap<string, string> = new Map(
   UNLOCK_CAMPAIGNS.flatMap((c) => {
@@ -283,7 +275,7 @@ export function factsOf(history: AchievementHistory): Facts {
     wonScenarios: new Set(wonSaves.map((s) => s.config.scenarioId)),
     expertWonScenarios: new Set(wonSaves.filter(isExpert).map((s) => s.config.scenarioId)),
     wonHeroes: new Set(wonSaves.flatMap(heroesOf)),
-    wonAspects: new Set(wonSaves.flatMap((s) => mySeats(s).flatMap(seatAspects))),
+    wonAspects: new Set(wonSaves.flatMap((s) => mySeats(s).flatMap(aspectsOfSeat))),
     wonCampaigns: new Set(campaigns.map((c) => c.campaignId)),
     expertWonCampaigns: new Set(
       campaigns.filter((c) => c.modes?.campaign?.expertCampaign === true).map((c) => c.campaignId),

@@ -223,6 +223,24 @@ export function cannotBeDealtDamage(
   return damageBlocked(state, deps, targetId, sources, attack, true);
 }
 
+/**
+ * Whether no damage at all can reach this character right now: a "cannot take damage" rule with no exception and no
+ * limit on the source. Read only, for a table that says so on the card; nothing in the rules reads it. "Cannot take
+ * damage except from [X]" and "from [X]" are false here, and so is "prevent all damage", which unpreventable damage
+ * passes.
+ */
+export function cannotBeHurtAtAll(state: GameState, deps: EngineDeps, targetId: InstanceId): boolean {
+  return activeRules(state, deps, "cannotTakeDamage").some(
+    ({ rule, context }) =>
+      !rule.fromSource &&
+      !rule.exceptFromSource &&
+      !rule.exceptAttacker &&
+      !rule.exceptAttackCard &&
+      !rule.exceptAttackKeyword &&
+      matchesQuery(state, targetId, rule.target, context),
+  );
+}
+
 function damageBlocked(
   state: GameState,
   deps: EngineDeps,

@@ -66,6 +66,13 @@ async function handle(request: SeatRequest): Promise<void> {
           actions: await need().legalActions(request.playerId),
         });
         return;
+      case "preview":
+        worker.postMessage({
+          kind: "previewed",
+          id: request.id,
+          preview: await need().preview(request.command, request.version),
+        });
+        return;
       case "judgePayment":
         worker.postMessage({
           kind: "paymentJudged",

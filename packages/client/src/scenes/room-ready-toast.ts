@@ -37,7 +37,7 @@ import { glyphSetOf } from "../view/input-mode.js";
 import { claimPadButtons, releasePadButtons } from "../view/pad-claim.js";
 import { padGlyphOf, resolvePadFamily } from "../view/pad-family.js";
 import { readyCheckView, type ReadyCheckView } from "../view/ready-check-model.js";
-import { readyBarSlot } from "../view/ready-bar-slot.js";
+import { readyBarSlot, setReadyBarShowing } from "../view/ready-bar-slot.js";
 import {
   READY_PAD_BUTTON,
   READY_NARROW_BAR,
@@ -140,6 +140,7 @@ export class RoomReadyToastScene extends Phaser.Scene {
       tracker.closeStatus();
       releasePadButtons(SCENES.roomReadyToast);
       setToasts(SOURCE, []);
+      setReadyBarShowing(false);
     });
     const perform1 = (action: ReadyAction | null | undefined): void => {
       const view = readyCheckView(roomState(), Date.now());
@@ -231,6 +232,7 @@ export class RoomReadyToastScene extends Phaser.Scene {
       ...content,
     };
     this.#last = model;
+    setReadyBarShowing(place.compact);
     const box = open && status ? this.#boxModel(status, readyStatusBox(place.box, width, height), frame.alpha) : null;
     const models = [model, ...this.#boxFrame(box, now)];
     this.#debug = {
@@ -333,6 +335,7 @@ export class RoomReadyToastScene extends Phaser.Scene {
     this.#debug = null;
     releasePadButtons(SCENES.roomReadyToast);
     setToasts(SOURCE, []);
+    setReadyBarShowing(false);
   }
 
   /** Where it is and what it says, for e2e. */

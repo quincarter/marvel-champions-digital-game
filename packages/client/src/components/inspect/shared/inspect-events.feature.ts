@@ -9,7 +9,7 @@ export const INSPECT_FEATURE = defineFeature<InspectEventDetail>(INSPECT_EVENT, 
   dismiss: {},
   side: {},
   step: {
-    direction: oneOfAt<InspectEventDetail, "step", "direction">()([1, -1]),
+    direction: oneOfAt<InspectEventDetail, "step", "direction">()([-1, 1]),
   },
   expand: {},
   action: {

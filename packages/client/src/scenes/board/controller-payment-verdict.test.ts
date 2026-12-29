@@ -68,7 +68,7 @@ let redraws: number;
 const board = (): BoardControllerHost => ({
   model: (): BoardModel | null => ({ hand: [] }) as unknown as BoardModel,
   marks: (): Highlights | null => ({ playable: new Set([card]) }) as unknown as Highlights,
-  tabbed: (): boolean => false,
+  smallScreen: (): boolean => false,
   redraw: (): void => {
     redraws += 1;
   },

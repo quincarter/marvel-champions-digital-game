@@ -47,6 +47,15 @@ function tagsOf(type, optional) {
   return order.filter((x) => tags.has(x));
 }
 
+/**
+ * The compiler lists a union in the order it first met each word anywhere in the program, so an unrelated change
+ * elsewhere reorders it. Sorted, a file changes only when its own types do.
+ */
+const byValue = (a, b) => {
+  const [x, y] = [String(a), String(b)];
+  return x < y ? -1 : x > y ? 1 : 0;
+};
+
 /** A field whose type is only string and number literals (and maybe undefined): its exact values, else null. */
 function literalDomain(type, optional) {
   const parts = type.isUnion() ? type.types : [type];
@@ -58,13 +67,13 @@ function literalDomain(type, optional) {
     else if (t.flags & ts.TypeFlags.Undefined) undef = true;
     else return null;
   }
-  return values.length > 0 ? { oneOf: values, optional: undef } : null;
+  return values.length > 0 ? { oneOf: values.sort(byValue), optional: undef } : null;
 }
 
 function literals(typeProp) {
   const t = checker.getTypeOfSymbol(typeProp);
   const parts = t.isUnion() ? t.types : [t];
-  return parts.map((p) => (p.isStringLiteral() ? p.value : null));
+  return parts.map((p) => (p.isStringLiteral() ? p.value : null)).sort(byValue);
 }
 
 const targets = [];

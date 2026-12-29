@@ -922,15 +922,15 @@ describe("M.O.D.O.K. scenario, game B: two players (Iron Man P1, Spider-Man P2),
     expect(b.state.firstPlayerId).toBe(P1); // the first player token passed
   });
 
-  it("round 2, P1 first: the hostage is nobody's - P1, its former controller, cannot attack or thwart with it; Hostage Situation holds M.O.D.O.K. at his hit points (cannot take damage): a basic attack deals none and resets nothing", () => {
+  it("round 2, P1 first: the hostage is nobody's - P1, its former controller, cannot attack or thwart with it; Hostage Situation holds M.O.D.O.K. at his hit points (cannot take damage): a basic attack cannot target him", () => {
     const strong = ally("50108b");
     expect(rejection(b, attack(strong, modok(), P1))).not.toBeNull();
     expect(rejection(b, thwart(b, strong, mainOf(b), P1))).not.toBeNull();
     const iron = identityOf(b.state, P1);
     const cell = cellOf(b)!;
     const before = lockOn(b, cell);
-    const events = act(b, {}, attack(iron, modok(), P1));
-    expect(ofType(events, "damageDealt").filter((e) => e.targetInstanceId === modok() && e.amount > 0)).toEqual([]);
+    // RRG v1.8 p. 43 "Target" and FFG ruling March 19, 2026 - Ruling 2.
+    expect(rejection(b, attack(iron, modok(), P1))).not.toBeNull();
     expect(damageOn(b, modok())).toBe(0);
     expect(lockOn(b, cell)).toBe(before);
     act(b, {}, endTurn(P1));

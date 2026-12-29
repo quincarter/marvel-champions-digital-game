@@ -105,7 +105,7 @@ function stubHost(): BoardControllerHost & {
   return {
     model: (): BoardModel | null => null,
     marks: (): Highlights | null => null,
-    tabbed: (): boolean => false,
+    smallScreen: (): boolean => false,
     redraw: (): void => {},
     inspect: (): void => {},
     confirmEndTurn: vi.fn((_sentence: string, onConfirm: () => void) => onConfirm()),

@@ -34,6 +34,7 @@ import {
   type PlayerId,
 } from "@mc/engine";
 import { faceUpName } from "./names.js";
+import { nameShown } from "./names-shown.js";
 
 /** One `playCostReduction` ability the player could name on this play. */
 export interface CostReductionOption {
@@ -78,7 +79,7 @@ export function costReductionOptionsFor(
         instanceId,
         abilityId: ref.id,
         amount: reduction.amount,
-        label: faceUpName(state, instanceId) ?? "this ability",
+        label: nameShown(state, instanceId, faceUpName(state, instanceId) ?? "this ability"),
       });
     }
   }

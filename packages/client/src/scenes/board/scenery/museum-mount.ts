@@ -177,7 +177,8 @@ export class BoardMuseumMount implements TableScenery {
     }
     // A new game only: not a replay, a resumed save, a watcher joining mid-game or an undo back to the start.
     const fresh = !this.#replay && state.resumedHistory.length === 0 && !resumedGame(state) && game.round <= 1;
-    if (!hasAlarm(config.scenarioId) || sounded.has(key)) return;
+    // A replay marks nothing: the game's own opening is still to be played.
+    if (this.#replay || !hasAlarm(config.scenarioId) || sounded.has(key)) return;
     sounded.add(key);
     if (fresh && !appSession().settings.reducedMotion) this.#alarm = 0;
   }

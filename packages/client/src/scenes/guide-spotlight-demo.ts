@@ -147,16 +147,13 @@ export class GuideSpotlightDemoScene extends Phaser.Scene {
     const frame = board.guideAnchorFrame();
     const { width, height } = this.scale.gameSize;
     const step = DEMO_STEPS[this.#index]!;
-    const resolved = resolveAnchor(
-      step.anchor,
-      { x: 0, y: 0, width, height },
-      { playerCount: state.game.players.length, activeTab: board.activeTabName() },
-      {
+    const resolved =
+      frame.table &&
+      resolveAnchor(step.anchor, frame.table, {
         cardRects: frame.hitRects,
         focusRects: frame.focusRects,
         instanceOfCode: (code) => instanceOfCode(state.game!, perspectiveId, code),
-      },
-    );
+      });
     if (!resolved) {
       this.#hide();
       return;
@@ -166,7 +163,7 @@ export class GuideSpotlightDemoScene extends Phaser.Scene {
     // that rect over whatever tab happens to be showing right now would land it on the *wrong tab's* content — a
     // real bug this demo caught (phone, the zone step, `me` showing while `mainScheme` resolved for `threat`) —
     // so this hides instead until the tab actually matches, exactly like the "not currently visible" case above.
-    if (resolved.tab !== null && resolved.tab !== board.activeTabName()) {
+    if (resolved.tab !== null) {
       this.#hide();
       return;
     }

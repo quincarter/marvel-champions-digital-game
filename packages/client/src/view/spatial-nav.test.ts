@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "vitest";
 import type { Rect } from "./layout.js";
-import { pageStep, spatialPick, spatialStep, type PageStop } from "./spatial-nav.js";
+import { pageStep, reachStep, spatialPick, spatialStep, type PageStop } from "./spatial-nav.js";
 
 const rect = (x: number, y: number, width = 100, height = 40): Rect => ({ x, y, width, height });
 
@@ -110,6 +110,27 @@ describe("spatialPick", () => {
   });
 });
 
+describe("a fanned hand", () => {
+  /** Three cards of a fan lying over each other on an arc, under a scheme and over a button. */
+  const FAN: ReadonlyMap<string, Rect> = new Map([
+    ["left", rect(443, 681, 152, 212)],
+    ["middle", rect(515, 712, 165, 221)],
+    ["right", rect(599, 709, 156, 215)],
+    ["scheme", rect(495, 56, 450, 104)],
+    ["button", rect(500, 960, 300, 40)],
+  ]);
+  const go = (from: string, direction: "up" | "down" | "left" | "right") =>
+    spatialStep([...FAN.keys()], (key) => FAN.get(key), from, direction);
+
+  test("Left and Right walk it, and Up and Down leave it however the arc lifts a card", () => {
+    expect([go("left", "right"), go("middle", "right"), go("right", "left")]).toEqual(["middle", "right", "middle"]);
+    for (const card of ["left", "middle", "right"]) {
+      expect(go(card, "up")).toBe("scheme");
+      expect(go(card, "down")).toBe("button");
+    }
+  });
+});
+
 describe("pageStep", () => {
   // Settings scrolled by 200: the tabs at 60 to 100, the page seen from 100 to 400, two rows gone behind the tabs.
   const seenThrough = rect(0, 100, 1000, 300);
@@ -184,5 +205,57 @@ describe("pageStep", () => {
   test("an option scrolled out of sight still steps along its own row", () => {
     expect(step("far:1", "right")).toBe("far:2");
     expect(step("far:1", "left")).toBeNull();
+  });
+});
+
+describe("reachStep", () => {
+  // A payment's stops over loose cards at 1440x900: the hand's cards in a row, the box's Pay and Cancel above and to
+  // the right, the ability's source at the far left of the row and the nothing else: those are a payment's whole route.
+  const PAYMENT: ReadonlyMap<string, Rect> = new Map([
+    ["i3", rect(453, 794, 70, 98)],
+    ["i28", rect(537, 794, 70, 98)],
+    ["i18", rect(613, 794, 70, 98)],
+    ["i13", rect(689, 794, 70, 98)],
+    ["pay", rect(817, 742, 102, 44)],
+    ["cancel", rect(928, 742, 102, 44)],
+  ]);
+  const keys = [...PAYMENT.keys()];
+  const at = (key: string) => PAYMENT.get(key);
+
+  test("Up from a card outside the cone still reaches the button above it", () => {
+    expect(spatialStep(keys, at, "i18", "up")).toBe("i18");
+    expect(reachStep(keys, at, "i18", "up")).toBe("pay");
+    expect(reachStep(keys, at, "i28", "up")).toBe("pay");
+  });
+
+  test("inside the cone it goes where spatialStep does", () => {
+    for (const key of keys) {
+      for (const direction of ["up", "down", "left", "right"] as const) {
+        const strict = spatialStep(keys, at, key, direction);
+        if (strict !== key) expect(reachStep(keys, at, key, direction)).toBe(strict);
+      }
+    }
+  });
+
+  test("a card beside this one, a few pixels lower on the fan's arc, is not Down", () => {
+    const fan = new Map([
+      ["mid", rect(100, 790, 70, 98)],
+      ["edge", rect(400, 802, 70, 98)],
+    ]);
+    expect(reachStep([...fan.keys()], (key) => fan.get(key), "mid", "down")).toBe("mid");
+  });
+
+  test("a button stacked over another, a little to one side, is not Right", () => {
+    const column = new Map([
+      ["pay", rect(100, 700, 100, 40)],
+      ["cancel", rect(105, 760, 100, 40)],
+    ]);
+    expect(reachStep([...column.keys()], (key) => column.get(key), "pay", "right")).toBe("pay");
+    expect(reachStep([...column.keys()], (key) => column.get(key), "pay", "down")).toBe("cancel");
+  });
+
+  test("with nothing at all that way, focus stays; with nothing focused, the first stop", () => {
+    expect(reachStep(keys, at, "pay", "up")).toBe("pay");
+    expect(reachStep(keys, at, null, "up")).toBe("i3");
   });
 });

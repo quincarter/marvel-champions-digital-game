@@ -230,7 +230,7 @@ The main session verifies UI boxes by clicking through them before ticking (§6)
 - [x] **G7b Lesson 3: Paying for cards** (over the existing payment bar).
 - [x] **G7c Lesson 4: The villain phase** (villain-phase overlay steps + `GUIDE PICK` on the defend sheet).
       Landed: `28ffbb40` + `b2fe58da`. The overlays inset by the rail; a live "This villain phase" checklist in the rail; the phone `ui/guide-strip.ts`; the phase band no longer covers the rail; the phone defend-sheet overlap is fixed (it also affected non-guided games). Polish idea: in guided runs, add a "Your HP after" line to each defend option, as in the D02/P05 tiles.
-      Landed: `caced651`. `doThisTabbed` ("Tap Black Cat, then Play"), a TRY THIS tag on Inspect's Play with a guide strip in Inspect (`setGuidePick`), and Energy → Pay tags on phone. Nit: the final hint reads "Pay"; "Tap Pay" would read better.
+      Landed: `caced651`. `doThisSmallScreen` ("Tap Black Cat, then Play"), a TRY THIS tag on Inspect's Play with a guide strip in Inspect (`setGuidePick`), and Energy → Pay tags on phone. Nit: the final hint reads "Pay"; "Tap Pay" would read better.
 - [x] **G7d Lesson 5: Threat & thwarting** (the threat ring on the scheme, then Thwart).
       G7a + G7d landed: `55ec18c6`. "How do I stop it?" / "Got it" (`secondaryLabel`), the thwart-step threat preview on the scheme meter ("3 → 2 /7", live THW), and "Tap Pay". Lesson 2 copy checked. For G11: the villain-phase walkthrough can take a few seconds (or a SKIP) to clear before the board shows; consider faster pacing in guided runs.
 - [x] **G8 Round debrief.** P07/D03: lesson checklist, "Worth remembering" (tested heuristic), "New on your board",

@@ -15,6 +15,9 @@ import {
 import { MediaDownloadStore } from "../../../../shared/stores/media-download.store.js";
 import type { McMediaSetupPage, MediaSetupExit } from "../McMediaSetupPage.js";
 import "../mc-media-setup-page.js";
+import { TABLE_LAYOUTS } from "../../../../table-layouts/index.js";
+import { TABLE_ASKED_KEY } from "../../../../view/table-choice.js";
+import { layoutChoicesOf } from "../../../../view/table-view-model.js";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -675,5 +678,52 @@ describe("mc-media-setup-page", () => {
     // Every part the step showed, so the Title does not offer one the player left off (#1721).
     expect(record.asked).toEqual(["cards", "art", "music"]);
     localStorage.removeItem(MEDIA_SETUP_KEY);
+  });
+});
+
+describe("mc-media-setup-page: Choose your table", () => {
+  it("asks it between Language and what to download, and keeps the answer on the device", async () => {
+    const { page } = setup();
+    page.askTable = true;
+    const used: string[] = [];
+    page.useTable = (id) => used.push(id);
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    expect(step(page).localName).toBe("mc-table-choice");
+    expect(page.goBack()).toBe(true);
+    await settle(page);
+    expect(step(page).localName).toBe("mc-media-language");
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    expect(localStorage.getItem(TABLE_ASKED_KEY)).toBeNull();
+    step(page).dispatchEvent(new CustomEvent("mc-table-choice", { detail: { type: "use", id: "classic" } }));
+    await settle(page);
+    expect(step(page).localName).toBe("mc-media-parts");
+    expect(localStorage.getItem(TABLE_ASKED_KEY)).toBe("1");
+    expect(used).toEqual(["classic"]);
+  });
+
+  it("keeps the earlier answer on coming Back to it, with that row the one focus starts on", async () => {
+    const { page } = setup();
+    let saved: string | null = null;
+    page.askTable = true;
+    page.tableChoices = (lang) => layoutChoicesOf({ tableLayout: saved }, undefined, lang);
+    page.useTable = (id) => (saved = id);
+    document.body.append(page);
+    await settle(page);
+    inside(page, "[data-stop=next]").click();
+    await settle(page);
+    const middle = `table:${TABLE_LAYOUTS[1]!.id}`;
+    inside(page, `[data-stop='${middle}']`).click();
+    await settle(page);
+    inside(page, "[data-stop=next]").dispatchEvent(new CustomEvent("mc-press"));
+    await settle(page);
+    expect(step(page).localName).toBe("mc-media-parts");
+    expect(page.goBack()).toBe(true);
+    await settle(page);
+    expect(inside(page, "[role=radio][aria-checked=true]").dataset.stop).toBe(middle);
+    expect(inside(page, "[data-first-stop]").dataset.stop).toBe(middle);
   });
 });

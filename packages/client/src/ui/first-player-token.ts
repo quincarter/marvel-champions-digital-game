@@ -108,6 +108,12 @@ export class FirstPlayerTokenView {
       .setAlpha(fade);
   }
 
+  setVisible(visible: boolean): this {
+    this.shadow.setVisible(visible);
+    this.body.setVisible(visible);
+    return this;
+  }
+
   setDepth(depth: number): this {
     this.shadow.setDepth(depth);
     this.body.setDepth(depth);

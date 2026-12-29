@@ -30,10 +30,12 @@ interface Press {
  * @attr heading - The row's title; none: the bare slider.
  * @attr detail - The line under the title.
  * @attr dimmed - Faded but still adjustable.
+ * @prop stepNames - What assistive technology reads for − and +, already translated; without it, their signs.
  * @slot preview - A live sample shown before the slider on a row with a heading.
  * @attr down-stop - The `data-stop` key of the - button ("volume-down").
  * @attr up-stop - The `data-stop` key of the + button ("volume-up").
  * @fires mc-slide - `detail.key`, `detail.share` (0 to 1), `detail.commit`.
+ * @fires mc-slide-cancel - A drag was broken off: the last `mc-slide` without `commit` is not to be kept.
  * @fires mc-step - `detail.key`, `detail.direction` (-1 or 1).
  */
 export class McVolumeSlider extends LitElement {
@@ -43,6 +45,7 @@ export class McVolumeSlider extends LitElement {
     value: { type: Number, reflect: true },
     label: { type: String },
     stepLabels: { attribute: false },
+    stepNames: { attribute: false },
     // No attribute for an empty heading: `:host([heading])` lays the slider out as a settings row, and a reflected
     // `heading=""` turned the bare music slider into a column.
     heading: {
@@ -59,6 +62,7 @@ export class McVolumeSlider extends LitElement {
   declare value: number;
   declare label: string;
   declare stepLabels: readonly [string, string];
+  declare stepNames: readonly [string, string] | undefined;
   declare heading: string;
   declare detail: string;
   declare dimmed: boolean;
@@ -89,7 +93,14 @@ export class McVolumeSlider extends LitElement {
 
   /** Cancels a press still down (the panel is covered or closing): its later moves and release raise nothing. */
   cancelPress(): void {
+    this.#breakOff();
+  }
+
+  /** Ends a press with nothing committed, and says so if it had already shown a place along the track. */
+  #breakOff(): void {
+    const dragging = this.#press?.mode === "drag";
     this.#press = null;
+    if (dragging) this.dispatchEvent(new CustomEvent("mc-slide-cancel", { bubbles: true, composed: true }));
   }
 
   #slide(detail: SlideDetail): void {
@@ -118,7 +129,7 @@ export class McVolumeSlider extends LitElement {
     if (!press || press.id !== event.pointerId) return;
     // A mouse with no button down is hovering: its press ended unseen.
     if (event.buttons === 0 && event.pointerType !== "touch") {
-      this.#press = null;
+      this.#breakOff();
       return;
     }
     if (press.mode === "none") {
@@ -150,9 +161,7 @@ export class McVolumeSlider extends LitElement {
     this.#slide({ key: KEY, share: this.#shareAt(track, event.clientX), commit: true });
   };
 
-  #cancel = (): void => {
-    this.#press = null;
-  };
+  #cancel = (): void => this.#breakOff();
 
   override render() {
     const slider = html`<mc-button
@@ -160,6 +169,7 @@ export class McVolumeSlider extends LitElement {
         kind="quiet"
         .label=${this.stepLabels[0]}
         aria-label=${this.stepLabels[0]}
+        .accessibleLabel=${this.stepNames?.[0] ?? ""}
         @mc-press=${() => this.#step({ key: KEY, direction: -1 })}
       ></mc-button>
       <div
@@ -179,6 +189,7 @@ export class McVolumeSlider extends LitElement {
         kind="quiet"
         .label=${this.stepLabels[1]}
         aria-label=${this.stepLabels[1]}
+        .accessibleLabel=${this.stepNames?.[1] ?? ""}
         @mc-press=${() => this.#step({ key: KEY, direction: 1 })}
       ></mc-button>
       <span class="label">${this.label}</span>`;

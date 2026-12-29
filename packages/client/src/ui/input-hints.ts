@@ -83,7 +83,8 @@ export function bindInputHints(
   };
   const tick = (): void => {
     waiting = false;
-    if (!disposed && animator.animating(host.now(), appSession().settings.reducedMotion)) deliver();
+    // Delivered even once it has arrived, or the glyphs rest a fraction short of fully open.
+    if (!disposed) deliver();
   };
   const schedule = (): void => {
     if (waiting || disposed) return;
