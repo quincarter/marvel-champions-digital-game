@@ -150,10 +150,6 @@ export function scenarioSets(scenario: Scenario, cards: ReadonlyMap<string, AnyC
   return [...kinds].map(([setId, kind]) => ({ setId, kind }));
 }
 
-/** The ids of the scenario's own sets, as `scenarioSets` lists them. */
-export const scenarioOwnSetIds = (scenario: Scenario, cards: ReadonlyMap<string, AnyCard>): readonly string[] =>
-  scenarioSets(scenario, cards).map((set) => set.setId);
-
 /** The villains in every game of the scenario: its own, each of several, the set-aside ones. */
 function alwaysVillainIdsOf(scenario: Scenario): readonly string[] {
   return [

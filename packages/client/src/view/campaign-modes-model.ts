@@ -8,6 +8,7 @@
  * and a retry after a loss (issue #611 question 4), starts from standard and may be chosen anew.
  */
 import { playableScenarioOffer, type SkirmishOffer } from "@mc/cards";
+import { currentScenarios } from "../content/pool.js";
 import type { IssueModes } from "../engine/campaign-storage.js";
 import { applyPlayModeOption, modesOfChoice, playModeRows, reconcileSkirmish } from "./play-mode-options.js";
 import type { OptionChip, SetupOptionRow } from "./setup-options.js";
@@ -19,6 +20,8 @@ export type ModeChipWord = "standard" | "expert" | "off" | "on";
 export interface ModeRowState {
   /** The Difficulty row: the Expert set is added. */
   readonly expert?: boolean;
+  /** The Difficulty row: the scenario has no set for this difficulty (Kingpin on Standard, MC60 p. 23). */
+  readonly noSet?: boolean;
   /** The Heroic row: the level, 0 for off. */
   readonly level?: number;
   /** The Skirmish row: on, and the one stage chosen (null: the scenario's own rule or every stage). */
@@ -79,12 +82,18 @@ export function issueModeRowsOf(
     { heroicLevel: modes.heroic ?? 0, skirmish: modes.skirmish ?? null },
     skirmishOfferFor(scenarioId, modes, villainSetId),
   );
+  const scenario = currentScenarios().find((one) => (one.id as string) === scenarioId);
+  const noSet = (expert ? scenario?.expertEncounterSetIds : scenario?.standardEncounterSetIds)?.length === 0;
   return [
     {
       id: "expert",
       name: "Difficulty",
-      meta: expert ? "Expert set added" : "Standard set only",
-      state: { expert },
+      meta: noSet
+        ? `No ${expert ? "Expert" : "Standard"} set in this scenario`
+        : expert
+          ? "Expert set added"
+          : "Standard set only",
+      state: { expert, noSet },
       chips: [
         { action: "expert:off", label: "Standard", word: "standard", selected: !expert, enabled: true },
         { action: "expert:on", label: "Expert", word: "expert", selected: expert, enabled: true },
