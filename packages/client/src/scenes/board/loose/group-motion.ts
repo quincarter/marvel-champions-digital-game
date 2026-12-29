@@ -110,6 +110,8 @@ export class GroupMotion {
   #from = new Map<string, Pose>();
   #moved: Moved[] = [];
   #marks: Movable[] = [];
+  /** What the last draw drew cards and headings as. */
+  #own = new Set<object>();
   #startedAt: number | null = null;
   #version = 0;
   #stop: (() => void) | null = null;
@@ -125,6 +127,7 @@ export class GroupMotion {
     this.#over = [];
     this.#moved = [];
     this.#marks = [];
+    this.#own.clear();
   }
 
   /**
@@ -203,6 +206,7 @@ export class GroupMotion {
       this.#poses.set(key, { rect, angle: 0 });
       objects.set(key, [...(objects.get(key) ?? []), made as Movable]);
     }
+    this.#own = new Set([...objects.values()].flat().filter((object) => !object.mask));
     this.#from = new Map();
     if (!starts && !going) return this.#end();
     if (starts) {
@@ -228,6 +232,17 @@ export class GroupMotion {
     for (const mark of this.#marks) mark.setVisible?.(false);
     this.#pose();
     this.#run(scene);
+  }
+
+  /** Whether `object` is, as last drawn, a card's or a heading's, or holds some (a fan cut to its row): where those go is decided here. */
+  has(object: object): boolean {
+    const held = (object as { readonly list?: unknown }).list;
+    return this.#own.has(object) || (Array.isArray(held) && held.some((each: object) => this.#own.has(each)));
+  }
+
+  /** Puts the cards on the move where they are going, at once. */
+  finish(): void {
+    if (this.#startedAt !== null) this.#end();
   }
 
   #pose(): void {
