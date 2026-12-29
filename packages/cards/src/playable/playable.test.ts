@@ -239,6 +239,17 @@ describe("Longshot, an extra modular set, can be added to any scenario (MojoMani
     },
   );
 
+  test("Breakout has a deck for each villain: Longshot joins the first one's, and the game starts", () => {
+    const decks = (extra: string[]) =>
+      playableScenario("breakout", { players, seed: 7, extraModularSetIds: extra }).villains!.map(
+        (v) => v.encounterDeck,
+      );
+    const [wrecker, ...others] = decks([]);
+    expect(decks(["longshot"])).toEqual([[...wrecker!, LONGSHOT], ...others]);
+    const config = playableScenario("breakout", { players, seed: 7, extraModularSetIds: ["longshot"] });
+    expect(createGame(config, PLAYABLE_DEPS).ok).toBe(true);
+  });
+
   test("only an extra modular set is accepted, once", () => {
     expect(() => playableScenario("rhino", { players, seed: 1, extraModularSetIds: ["crime"] })).toThrow(
       "not an extra modular set",

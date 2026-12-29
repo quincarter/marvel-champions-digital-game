@@ -67,7 +67,7 @@ test("Choose a scenario's Every card and Set the table's CARDS open every card R
   expect(errors).toEqual([]);
 });
 
-test("The Wrecking Crew lists no set of its own, so Set the table's CARDS chip stands alone and opens all four (#1387)", async ({
+test("Each of the Wrecking Crew brings a set, so Set the table's CARDS chip stands apart from them and opens all four (#1387)", async ({
   page,
 }) => {
   test.setTimeout(180_000);

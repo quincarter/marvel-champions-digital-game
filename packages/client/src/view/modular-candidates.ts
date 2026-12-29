@@ -22,6 +22,7 @@
 import { campaignModularPickProblem, isScenarioSpecificSet, modularPickProblem } from "@mc/cards";
 import type { Campaign, EncounterSet, Scenario } from "@mc/content";
 import { modularExclusionReason } from "./modular-exclusions.js";
+import { picksNoModularSets } from "./modular-summary.js";
 import { packModularSetChoices } from "@mc/mod-sdk/game";
 import { CORE_MODULAR_SET_IDS, CUSTOM_SHELF_ID, POOL_HERO_SHELF_PACKS, currentEncounterSets } from "../content/pool.js";
 import { hiddenModularSetsAt } from "../packs/hidden-modular-sets.js";
@@ -177,7 +178,7 @@ export function modularCandidatesFor(
   const setsById = new Map(encounterSets.map((set) => [set.id as string, set]));
 
   // A scenario that uses no modular set (Breakout, The Hood) keeps Core's five: nothing here to add a set to.
-  const noModulars = scenario.modularSetCount === 0 && scenario.modularSetPool === undefined;
+  const noModulars = picksNoModularSets(scenario);
   // An installed pack's sets are judged by the SDK (the builder's own rule for them), not by the base pool's tables,
   // which know no pack card; a restricted pool or a scenario with a side or a pool takes none (the builder refuses them).
   const packs = loadedPacks();
