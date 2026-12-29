@@ -9,6 +9,7 @@ import { BASE_CARD_LANGUAGE, type CardLanguage } from "../art/card-language.js";
 import { traitWord } from "./ability-refusal.js";
 import { localizedFaceOf } from "./card-text.js";
 import type { FormSource } from "./change-form-choice.js";
+import { ownTraitOf } from "./hero-names.js";
 
 /** How big the form is drawn beside the others: a printed TINY one smaller, a GIANT one larger. */
 export type FormSize = "tiny" | "plain" | "giant";
@@ -79,10 +80,7 @@ export function formPanels(
     const face: CardFace = index === 0 ? { kind: "hero", ...printing } : { kind: "heroForm", index };
     // Ant-Man's Tiny and Giant faces print one name: the trait only one of them has tells them apart.
     const sharing = faces.filter((other) => other !== printed && other.faceName === printed.faceName);
-    const own =
-      sharing.length > 0
-        ? printed.traits.find((trait) => !sharing.every((other) => other.traits.includes(trait)))
-        : undefined;
+    const own = sharing.length > 0 ? ownTraitOf(printed, sharing) : undefined;
     panels.push({
       source,
       cardId: card.id,

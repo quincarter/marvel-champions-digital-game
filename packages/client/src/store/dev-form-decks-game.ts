@@ -34,9 +34,10 @@ export const isFormDeckHero = (name: string | null): name is FormDeckHero => !!n
 export async function startDevFormDeckGame(
   hero: FormDeckHero,
   side: "hero" | "alter-ego",
-  store: SessionStore = appSession().store,
+  given?: SessionStore,
   cards = 0,
 ): Promise<void> {
+  const store = given ?? appSession().store;
   const config: SessionConfig = {
     scenarioId: "rhino",
     difficulty: "standard",
@@ -51,7 +52,8 @@ export async function startDevFormDeckGame(
     await nextTurn(store);
   }
   const { game } = store.state;
-  if (!game || (cards <= 0 && side !== "hero")) return;
+  // The edit is the app's own table's: a caller with a store of its own keeps the game as played.
+  if (!game || given || (cards <= 0 && side !== "hero")) return;
   const changeable: GameState = {
     ...game,
     players: game.players.map((player) => ({

@@ -5,7 +5,7 @@
 import { hit } from "../tokens.js";
 import type { FormPicker } from "./form-picker.js";
 import type { FormSize } from "./form-panels.js";
-import { CARD_ASPECT, type PromptRect, type Rect } from "./layout.js";
+import { CARD_ASPECT, formFactorFor, type PromptRect, type Rect } from "./layout.js";
 
 /** A form to place: its size, whether its scan is a wide one (Archangel's fold-out card), and how many stats it has. */
 export interface FormShape {
@@ -40,10 +40,15 @@ const HEAD = 34;
 /** The column of the title and Cancel on a phone held sideways, which has no height to give them. */
 const SIDE = 128;
 /** The most the words take where they stand beside a panel's art, which has the rest. */
-const SIDE_WORDS = 176;
+const SIDE_WORDS = { least: 130, most: 176 } as const;
 /** From this height a screen is read from further away, and its box is that much larger. */
 const TALL_SCREEN = 1300;
 const TALL_SCALE = 1.55;
+/**
+ * As wide as the box needs to be. A short table's question has the whole foot of the screen: the box closes up to this,
+ * or to its cards where they are wider, at the right of it, where every other table's box is.
+ */
+const MOST_WIDTH = 460;
 /** A small tablet's corner is too narrow for two forms side by side: the box spreads over the hand to this. */
 const LEAST_WIDTH = 372;
 /** The room between two bursts, and what the hand size takes after them. */
@@ -58,8 +63,10 @@ const MOST_SCREEN = 0.72;
 
 /** The width of a row of stats: the bursts, then the hand size. */
 export const formStatsWidth = (stats: number, icon: number): number => stats * (icon + STAT_GAP) + icon * HAND;
+/** The size of the word under a burst, which grows with the larger bursts of a tall screen. */
+export const formStatWord = (icon: number): number => Math.max(10, Math.round(icon * 0.25));
 /** The bursts lie over their words' top edge: how tall the row is. */
-export const formStatsHeight = (icon: number): number => Math.round(icon * 0.74 + 13);
+export const formStatsHeight = (icon: number): number => Math.round(icon * 0.74 + formStatWord(icon) + 3);
 
 /** The largest burst, up to `wanted`, with which `stats` of them and the hand size fit across `width`. */
 const iconIn = (width: number, stats: number, wanted: number): number =>
@@ -70,19 +77,32 @@ interface Room {
   readonly short: boolean;
   readonly phone: boolean;
   readonly scale: number;
+  /** The tallest the box may be, with what stands out over it. */
+  readonly tallest: number;
 }
 
 function roomOf(prompt: PromptRect, screen: { readonly width: number; readonly height: number }): Room {
   const scale = screen.height >= TALL_SCREEN ? TALL_SCALE : 1;
   const right = prompt.x + prompt.width;
-  const left = Math.max(PAD, Math.min(prompt.x, right - Math.max(prompt.width, LEAST_WIDTH) * scale));
+  // On a phone the prompt starts at the edge of the screen, and so does its box.
+  const left = Math.max(
+    Math.min(prompt.x, PAD),
+    Math.min(prompt.x, right - Math.max(prompt.width, LEAST_WIDTH) * scale),
+  );
   return {
     corner: { ...prompt, x: left, width: right - left },
     short: screen.height < 500,
-    phone: screen.width < 500,
+    phone: formFactorFor(screen.width, screen.height) === "phone",
     scale,
+    tallest: Math.min(screen.height * MOST_SCREEN, prompt.y + prompt.height),
   };
 }
+
+/** `corner` no wider than `most`, keeping its right edge. */
+const closedUp = (corner: Rect, most: number): Rect => {
+  const width = Math.min(corner.width, most);
+  return { ...corner, x: corner.x + corner.width - width, width };
+};
 
 const grown = (corner: Rect, height: number): Rect => ({
   x: corner.x,
@@ -100,12 +120,17 @@ const sideColumn = (box: Rect): Pick<FormBoxLayout, "title" | "cancel"> => ({
 /** How much wider than a plain panel a form's is. */
 const weightOf = ({ size, wide }: FormShape): number => (wide ? 1.38 : size === "giant" ? 1.27 : 1);
 
+/** What the words take of a panel `width` across, where they stand beside its art: a small one's art keeps a third. */
+const sideWords = (width: number): number =>
+  Math.min(width * 0.67, Math.max(width * 0.58, SIDE_WORDS.least), SIDE_WORDS.most);
+
 /**
  * A panel of art for each form. The first stands between the title and Cancel; the others have the box's whole height
  * and stand out over its top edge.
  */
 function panels({ corner, short, phone, scale }: Room, forms: readonly FormShape[]): FormBoxLayout | null {
-  const box = grown(corner, Math.max(corner.height, short ? 128 : phone ? 206 : 232 * scale));
+  const ground = short ? corner : closedUp(corner, MOST_WIDTH * scale);
+  const box = grown(ground, Math.max(corner.height, short ? 128 : phone ? 206 : 232 * scale));
   const over = short ? 20 : phone ? 28 : 38 * scale;
   const side = short ? SIDE : 0;
   const room = box.width - PAD * (forms.length + 1) - side;
@@ -123,7 +148,7 @@ function panels({ corner, short, phone, scale }: Room, forms: readonly FormShape
     const nameSize = first ? 24 * scale : short ? 28 : 36 * scale;
     // In a long low panel the words stand beside the art; elsewhere under it, so that no face is behind the numbers.
     const beside = short || rect.width > rect.height * 2;
-    const words = beside ? Math.min(rect.width * 0.58, SIDE_WORDS) : rect.width;
+    const words = beside ? sideWords(rect.width) : rect.width;
     const icon = iconIn(words - GAP * 2, form.stats, wanted);
     if (icon < LEAST_ICON) return null;
     const row = formStatsHeight(icon);
@@ -156,7 +181,10 @@ const headLine = (box: Rect): Pick<FormBoxLayout, "title" | "cancel"> => {
 const HEAD_LINE = 5 + hit.target + GAP;
 
 /** The cards themselves, a tiny form's smaller and a giant's larger, on one foot. */
-function cards({ corner, short, phone, scale }: Room, forms: readonly FormShape[]): FormBoxLayout | null {
+function cards(
+  { corner, short, phone, scale, tallest: most }: Room,
+  forms: readonly FormShape[],
+): FormBoxLayout | null {
   const tall = short ? 190 : phone ? 268 : 330 * scale;
   const side = short ? SIDE : 0;
   const room = corner.width - PAD * (forms.length + 1) - side;
@@ -165,14 +193,14 @@ function cards({ corner, short, phone, scale }: Room, forms: readonly FormShape[
     return { width: wide ? height / CARD_ASPECT : height * CARD_ASPECT, height };
   });
   const across = wanted.reduce((sum, card) => sum + card.width, 0);
-  const shrink = Math.min(1, room / across);
+  const chrome = PAD * 2 + (short ? 0 : HEAD_LINE - PAD);
+  const shrink = Math.min(1, room / across, (most - chrome) / Math.max(...wanted.map((card) => card.height)));
   if (wanted.some((card) => card.width * shrink < LEAST_CARD)) return null;
   const tallest = Math.max(...wanted.map((card) => card.height)) * shrink;
   const used = side + across * shrink + PAD * (forms.length + 1);
-  // Held sideways the box is as wide as a phone is long: it closes up to its cards, at the right of the table.
-  const ground = short ? { ...corner, x: corner.x + corner.width - used, width: used } : corner;
-  const box = grown(ground, Math.max(corner.height, Math.ceil(tallest) + PAD * 2 + (short ? 0 : HEAD_LINE - PAD)));
-  let x = box.x + side + PAD + (short ? 0 : (room - across * shrink) / 2);
+  const ground = closedUp(corner, short ? used : Math.max(used, MOST_WIDTH * scale));
+  const box = grown(ground, Math.max(corner.height, Math.floor(tallest + chrome)));
+  let x = box.x + side + PAD + (box.width - used) / 2;
   const slots = wanted.map((card): FormSlot => {
     const [width, height] = [card.width * shrink, card.height * shrink];
     const rect: Rect = { x, y: box.y + box.height - PAD - height, width, height };
@@ -189,7 +217,8 @@ function buttons({ corner, short, phone, scale }: Room, forms: readonly FormShap
   const rows = short ? 1 : forms.length;
   const least = short ? 80 : phone ? 62 : 54 * scale;
   const head = short ? PAD : HEAD_LINE;
-  const box = grown(corner, Math.max(corner.height, head + rows * least + (rows - 1) * GAP + PAD));
+  const ground = short ? corner : closedUp(corner, MOST_WIDTH * scale);
+  const box = grown(ground, Math.max(corner.height, head + rows * least + (rows - 1) * GAP + PAD));
   const width = (box.width - PAD * (columns + 1) - side) / columns;
   const height = (box.height - head - PAD - (rows - 1) * GAP) / rows;
   const slots = forms.map(({ stats }, index): FormSlot | null => {
@@ -211,7 +240,7 @@ function buttons({ corner, short, phone, scale }: Room, forms: readonly FormShap
       const name: Rect = { x: left, y: rect.y + 6, width: words, height: 24 };
       return { rect, picture, name, stats: { x: left, y: rect.y + height - row - 4, icon } };
     }
-    const icon = Math.min(iconIn(words - LEAST_BUTTON_NAME - GAP, stats, 34 * scale), Math.floor((height - 17) / 0.74));
+    const icon = Math.min(iconIn(words - LEAST_BUTTON_NAME - GAP, stats, 34 * scale), Math.floor((height - 17) / 0.99));
     if (icon < LEAST_ICON) return null;
     const statsWidth = formStatsWidth(stats, icon);
     const name: Rect = {
@@ -241,7 +270,7 @@ export function formBoxLayout(
 ): FormBoxLayout | null {
   if (forms.length === 0) return null;
   const room = roomOf(prompt, screen);
-  const top = Math.max(0, prompt.y + prompt.height - screen.height * MOST_SCREEN);
+  const top = prompt.y + prompt.height - room.tallest;
   const fits = (layout: FormBoxLayout | null): FormBoxLayout | null =>
     layout && Math.min(layout.box.y, ...layout.slots.map((slot) => slot.rect.y)) >= top ? layout : null;
   return fits(LOOKS[picker](room, forms)) ?? fits(buttons(room, forms));

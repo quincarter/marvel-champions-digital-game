@@ -462,6 +462,7 @@ import {
 import { LOOSE_DRAWERS } from "./board/loose/index.js";
 import { TILE_DRAWERS } from "./board/loose/tiles/index.js";
 import { PANEL_DRAWERS } from "./board/zone-drawers.js";
+import { readyFormBox } from "./board/form-box.js";
 import { drawPlayArea, drawScenarioPlayAreas, railAwaitsDraw, villainLeadChips } from "./board/zones.js";
 import { avatarSwapAnnouncements } from "../view/avatar-swap-banner.js";
 import { levelUpCaptions } from "../view/level-up-banner.js";
@@ -1419,7 +1420,8 @@ export class BoardScene extends Phaser.Scene {
           ...this.#frame.cardHovers,
         ]),
       covers: () => [...replayCovers(), peekBanner(), this.#boxAsk?.rect ?? null, ...this.#villainPhaseCovers()],
-      keepClear: () => (this.#frame.payersShown ? this.#frame.promptBoxes : []),
+      // A payer's or a form's card is read beside the others it is picked from.
+      keepClear: () => (this.#frame.payersShown || this.#controller.formChoice() ? this.#frame.promptBoxes : []),
       avoid: () => this.#targetsToKeepInSight(),
       area: (pointer) => (this.#aim?.live ? null : this.#hoverArea(isMousePointer(pointer) ? "mouse" : "finger")),
     });
@@ -3869,6 +3871,7 @@ export class BoardScene extends Phaser.Scene {
       const first = this.#frame.barStops.findIndex((stop) => stop.enabled);
       if (first >= 0 && this.#underPromptBox(this.#focus.instanceId)) this.#focus = { kind: "bar", index: first };
     }
+    if (promptRect ?? layout.targetFoot) readyFormBox(ctx);
     const { basics } = layout;
     // A question's box at the foot lies over them.
     if (basics && !lifts && !(layout.targetFoot && this.#frame.promptBox))

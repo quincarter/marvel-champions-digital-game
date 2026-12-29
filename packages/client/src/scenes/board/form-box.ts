@@ -5,7 +5,7 @@
  */
 import type { CardId } from "@mc/content";
 import type { InstanceId } from "@mc/engine";
-import type Phaser from "phaser";
+import Phaser from "phaser";
 import { artFor, artLanguageNow, type ArtSource } from "../../art/art-source.js";
 import { drawArt } from "../../art/card-art.js";
 import { isPackArtKey } from "../../art/pack-art.js";
@@ -19,7 +19,8 @@ import { addPressShield } from "../../ui/press-shield.js";
 import { cssOf, textStyle } from "../../ui/theme.js";
 import { fitText } from "../../ui/widgets.js";
 import { hoverSlotOf } from "../../view/card-hover.js";
-import { formBoxLayout, type FormBoxLayout, type FormSlot } from "../../view/form-box-layout.js";
+import { needsFormChoice } from "../../view/change-form-choice.js";
+import { formBoxLayout, formStatWord, type FormBoxLayout, type FormSlot } from "../../view/form-box-layout.js";
 import { formPanels, type FormPanel } from "../../view/form-panels.js";
 import type { PromptRect, Rect } from "../../view/layout.js";
 import { isSidewaysScan, type ArtWindow } from "../../view/loose-scheme-tiles.js";
@@ -55,21 +56,42 @@ interface Drawn {
   readonly wide: boolean;
 }
 
+function askArt(
+  ctx: BoardDrawContext,
+  form: FormPanel,
+): { readonly art: ArtSource | null; readonly asked: string | null } {
+  const card = ctx.game?.cardPool[form.cardId as CardId];
+  const art = card ? artFor(card, form.face) : null;
+  return { art, asked: ctx.art.request(ctx.scene, art) };
+}
+
+/**
+ * Loads the forms' pictures while the question can still be asked, so that the box opens with them: a wide card
+ * (Archangel's) that came in later would move the forms under the player's finger.
+ */
+export function readyFormBox(ctx: BoardDrawContext): void {
+  if (ctx.controller.selection.kind !== "idle") return;
+  const sources = ctx.controller.formSourcesFor();
+  if (!ctx.game || !needsFormChoice(sources.map((source) => source.entry))) return;
+  for (const form of formPanels(ctx.game, sources, artLanguageNow()) ?? []) askArt(ctx, form);
+}
+
 /** Draws the question; false where the forms cannot be shown this way, for the plain buttons to ask it instead. */
 export function drawFormBox(ctx: BoardDrawContext, prompt: PromptRect, choice: FormChoiceView): boolean {
   const { scene, game } = ctx;
   const forms = game && formPanels(game, choice.sources, artLanguageNow());
   if (!forms) return false;
   const pictures = forms.map((form) => {
-    const card = game.cardPool[form.cardId as CardId];
-    const art = card ? artFor(card, form.face) : null;
-    const asked = ctx.art.request(scene, art);
+    const { art, asked } = askArt(ctx, form);
     const key = asked && scene.textures.exists(asked) ? asked : null;
     const size = key ? scene.textures.get(key).getSourceImage() : null;
     return { form, art, key, wide: size !== null && isSidewaysScan(size.width, size.height) };
   });
+  // A pack may have one picture for all of its hero's forms, which only a name then tells apart.
+  const alike = new Set(pictures.map(({ art }) => art?.key)).size < pictures.length;
+  const look = appSession().settings.formPicker;
   const layout = formBoxLayout(
-    appSession().settings.formPicker,
+    look === "cards" && alike ? "buttons" : look,
     prompt,
     scene.scale.gameSize,
     pictures.map(({ form, wide }) => ({ size: form.size, wide, stats: form.stats.length })),
@@ -149,8 +171,9 @@ function drawFormArt(scene: Phaser.Scene, { wide }: Drawn, key: string, at: Rect
   }
 }
 
-/** The art goes into the ground under the name. */
+/** The art goes into the ground under the name. The Canvas renderer has no gradients: the name's outline does there. */
 function fadeFoot(scene: Phaser.Scene, at: Rect): void {
+  if (scene.sys.renderer.type !== Phaser.WEBGL) return;
   const ink = surface.inkOnHue.hex;
   scene.add
     .graphics()
@@ -179,7 +202,7 @@ function drawStats(ctx: BoardDrawContext, form: FormPanel, { stats }: FormSlot, 
     scene.add.text(middle, top, words, textStyle(role, color)).setOrigin(0.5, 0);
   };
   const say = (word: string, middle: number): void => {
-    const role = { ...typeRole.label, size: 10, letterSpacing: 0.2 };
+    const role = { ...typeRole.label, size: formStatWord(icon), letterSpacing: 0.2 };
     const text = scene.add.text(middle, y + icon * 0.74, word, textStyle(role, color)).setOrigin(0.5, 0);
     if (onInk) text.setStroke(cssOf(surface.inkOnHue.hex), 3);
   };
