@@ -9,20 +9,20 @@ import type { BoardModel, SchemePanel } from "./board-model.js";
 import { stripItems, type StripItems } from "./loose-strip-items.js";
 import type { StripPlace } from "./scenario-strip.js";
 
-export interface SchemesWithStrip {
+export interface SchemesWithStrip<Place extends StripPlace = StripPlace> {
   /** The table with any mission that moved among its side schemes. */
   readonly model: BoardModel;
   /** Null for a scenario with nothing to put in a strip, and once its only card was a mission that moved. */
-  readonly laid: { readonly strip: StripItems; readonly place: StripPlace } | null;
+  readonly laid: { readonly strip: StripItems; readonly place: Place } | null;
 }
 
 /** Where the schemes and the strip lie: a mission moves among the schemes only where `place` has to fold the strip. */
-export function schemesWithStrip(
+export function schemesWithStrip<Place extends StripPlace>(
   model: BoardModel,
   extra: Parameters<typeof stripItems>[1],
-  place: (model: BoardModel, strip: StripItems) => StripPlace,
-): SchemesWithStrip {
-  const lay = (table: BoardModel): SchemesWithStrip => {
+  place: (model: BoardModel, strip: StripItems) => Place,
+): SchemesWithStrip<Place> {
+  const lay = (table: BoardModel): SchemesWithStrip<Place> => {
     const strip = stripItems(table, extra);
     return { model: table, laid: strip.items.length > 0 ? { strip, place: place(table, strip) } : null };
   };

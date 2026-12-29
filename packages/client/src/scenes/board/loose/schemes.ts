@@ -36,7 +36,7 @@ import {
 import { schemesWithStrip } from "../../../view/mission-schemes.js";
 import { SCHEME_ATTACHMENT_ROWS, schemeAttachmentStripsHeight } from "../../../view/scheme-attachment-layout.js";
 import { looseTokenStrips } from "../../../view/scheme-token-strips.js";
-import { type SchemesExtent, placeStrip } from "../../../view/scenario-strip.js";
+import { type SchemesExtent, placeStrip, placeWideStrip, type StripPlace } from "../../../view/scenario-strip.js";
 import { TALL_METER_GROWTH } from "../../../view/threat-meter-layout.js";
 import { drawFootStrip } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
@@ -56,6 +56,7 @@ import { drawScenarioStrip, stripExtra } from "./scenario-strip.js";
 import { foldedChips, type StripItems } from "../../../view/loose-strip-items.js";
 import { INK_EDGE, drawThreatBar, paintSchemeTile } from "./scheme-tile.js";
 import { shownName } from "../../../view/shown-name.js";
+import { isWideTable } from "../../../view/wide-table.js";
 import { appSession } from "../../../session.js";
 
 const LINE_GAP = 3;
@@ -278,8 +279,9 @@ function drawLooseSchemeRow(ctx: BoardDrawContext, rect: Rect, all: readonly Sch
   });
 }
 
-/** What the schemes' list in `rect` is laid out from, the same whether it is measured for the strip or drawn. */
-function listInput(ctx: BoardDrawContext, rect: Rect, model: BoardModel): LooseSchemeInput {
+/** What the schemes' list is laid out from, the same whether it is measured for the strip or drawn. */
+function listInput(ctx: BoardDrawContext, model: BoardModel): LooseSchemeInput {
+  const standard = ctx.standardZones.threat;
   const all = [model.mainScheme, ...model.extraMainSchemes, ...model.sideSchemes];
   const lines = all.map((scheme) => schemeLines(ctx, scheme, 1));
   return {
@@ -288,19 +290,23 @@ function listInput(ctx: BoardDrawContext, rect: Rect, model: BoardModel): LooseS
     linesHeight: (index, width, look) => linesHeight(lines[index]!, width, look),
     // A stack that gave way to a prompt lists every scheme large, as on the usual table; so does one of a lone scheme.
     large: ctx.largeSchemes || ctx.schemeStack,
-    standardHeight: ctx.standardZones.threat?.height ?? rect.height,
+    ...(standard ? { standardHeight: standard.height } : {}),
     mirrored: schemesMirrored(ctx.standardZones),
+    wide: isWideTable(ctx.scene.scale.gameSize),
   };
 }
 
-/** Whether the side schemes lie as a group that fans out: once they and the main scheme cannot all lie as whole cards. */
-function groupsSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): boolean {
+/**
+ * Whether the side schemes lie as a group that fans out: once they and the main scheme cannot all lie as whole cards.
+ * `input`: what their list is laid out from, or null for one row of tiles.
+ */
+function groupsSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel, input: LooseSchemeInput | null): boolean {
   if (!ctx.cardGroups || model.sideSchemes.length === 0) return false;
   // One row of tiles stays that, only lower, while every side scheme has a tile that reads.
-  if (across) return ctx.stacks.opened === "schemes" || !tilesRead(ctx, rect, model);
+  if (!input) return ctx.stacks.opened === "schemes" || !tilesRead(ctx, rect, model);
   if (ctx.schemeStack && !villainsOut(ctx)) return false;
   if (villainsOut(ctx)) return true;
-  const list = looseSchemeLayout(rect, listInput(ctx, rect, model));
+  const list = looseSchemeLayout(rect, input);
   return list.viewport !== null || list.rows.some((row) => row.look !== "card");
 }
 
@@ -367,13 +373,21 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
 }
 
 /** How far the schemes' own drawing reaches in `rect`: what they leave is the scenario strip's to take. */
-function schemesExtent(ctx: BoardDrawContext, rect: Rect, model: BoardModel, across: boolean): SchemesExtent {
-  const all = [model.mainScheme, ...model.extraMainSchemes, ...model.sideSchemes];
+function schemesExtent(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  model: BoardModel,
+  input: LooseSchemeInput | null,
+): SchemesExtent {
+  if (groupsSchemes(ctx, rect, model, input)) return extentOf([rect]);
   const mains = 1 + model.extraMainSchemes.length;
-  if (across)
-    return extentOf(looseSchemeTiles(rect, { mains, sides: all.length - mains, scale: ctx.tableScale }).slots);
-  if (ctx.schemeStack && all.length > 1) return extentOf([rect]);
-  return looseSchemesExtent(rect, listInput(ctx, rect, model));
+  const sides = model.sideSchemes.length;
+  if (!input) {
+    const { slots } = looseSchemeTiles(rect, { mains, sides, scale: ctx.tableScale });
+    return { ...extentOf(slots), main: slots[0]! };
+  }
+  if (ctx.schemeStack && mains + sides > 1) return extentOf([rect]);
+  return looseSchemesExtent(rect, input);
 }
 
 export function drawLooseSchemes(
@@ -393,6 +407,7 @@ function drawSchemeArea(
   options: { readonly across?: boolean },
 ): void {
   const across = options.across === true;
+  const wide = isWideTable(ctx.scene.scale.gameSize);
   const input = (model: BoardModel, strip: StripItems | undefined) => {
     const mains = 1 + model.extraMainSchemes.length;
     const sides = model.sideSchemes.length;
@@ -407,34 +422,44 @@ function drawSchemeArea(
         : { cardsAt: schemesMirrored(ctx.standardZones) ? ("end" as const) : ("start" as const) }),
     };
   };
-  const { model, laid } = schemesWithStrip(table, stripExtra(ctx), (at, strip) => {
+  const listOf = (at: BoardModel): LooseSchemeInput | null => (across ? null : listInput(ctx, at));
+  type Place = StripPlace & { readonly list: LooseSchemeInput | null };
+  const { model, laid } = schemesWithStrip(table, stripExtra(ctx), (at, strip): Place => {
+    const list = listOf(at);
     const { rest, strip: chips } = roomBesideSchemes(ctx, rect, at, input(at, strip));
-    if (chips) return { schemes: rest, strip: chips, folded: true, beside: false };
-    const used = groupsSchemes(ctx, rest, at, across) ? extentOf([rest]) : schemesExtent(ctx, rest, at, across);
+    if (chips) return { schemes: rest, strip: chips, folded: true, beside: false, list };
     const inner = schemesInnerSide(ctx.standardZones, rest, ctx.scene.scale.gameSize.width);
-    return placeStrip(rest, used, strip.entries, new Set(strip.headings.keys()), foldedChips(strip), inner);
+    const headed = new Set(strip.headings.keys());
+    const extent = (from: LooseSchemeInput | null) => schemesExtent(ctx, rest, at, from);
+    if (!wide) return { ...placeStrip(rest, extent(list), strip.entries, headed, foldedChips(strip), inner), list };
+    const loose = list && { ...list, wide: false };
+    const used = (packs: boolean) => extent(packs ? list : loose);
+    const place = placeWideStrip(rest, used, strip.entries, headed, foldedChips(strip), inner);
+    return { ...place, list: place.packs ? list : loose };
   });
   const { rest } = takeBesideSchemes(ctx, rect, model, input(model, laid?.strip));
-  if (!laid) return drawSchemesIn(ctx, rest, model, options);
-  drawSchemesIn(ctx, laid.place.schemes, model, { ...options, besideStrip: laid.place.beside });
-  drawScenarioStrip(ctx, laid.place.strip, laid.strip, laid.place.folded);
+  if (!laid) return drawSchemesIn(ctx, rest, model, listOf(model));
+  const { place } = laid;
+  drawSchemesIn(ctx, place.schemes, model, place.list, place.beside);
+  drawScenarioStrip(ctx, place.strip, laid.strip, place);
 }
+
 function drawSchemesIn(
   ctx: BoardDrawContext,
   rect: Rect,
   model: BoardModel,
-  options: { readonly across?: boolean; readonly besideStrip?: boolean },
+  input: LooseSchemeInput | null,
+  besideStrip = false,
 ): void {
-  const across = options.across === true;
-  if (groupsSchemes(ctx, rect, model, across)) return drawGroupedSchemes(ctx, rect, model, across);
+  if (groupsSchemes(ctx, rect, model, input)) return drawGroupedSchemes(ctx, rect, model, input === null);
   const all = [model.mainScheme, ...model.extraMainSchemes, ...model.sideSchemes];
   // Stack schemes is ignored here: a row already shows every scheme, and has no height for a deck.
-  if (options.across) {
+  if (!input) {
     drawLooseSchemeRow(ctx, rect, all, 1 + model.extraMainSchemes.length);
     return;
   }
   if (ctx.schemeStack && all.length > 1 && drawLooseStack(ctx, rect, all)) return;
-  const list = looseSchemeLayout(rect, { ...listInput(ctx, rect, model), besideStrip: options.besideStrip === true });
+  const list = looseSchemeLayout(rect, { ...input, besideStrip });
   const items = new Map(list.rows.map((item) => [all[item.index]!.instanceId, item]));
   for (const item of list.rows) if (item.pinned) drawLooseScheme(ctx, item, all[item.index]!);
   if (!list.viewport) return;

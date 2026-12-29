@@ -112,6 +112,14 @@ describe("looseSchemeLayout", () => {
     expect(beside).toBeGreaterThan(0);
   });
 
+  it("measures the smaller of two main schemes, one a tile beside the other", () => {
+    const zone = { x: 0, y: 0, width: 500, height: 300 };
+    const input = { mains: 2, sides: 1, linesHeight: () => 0 };
+    const [large, tile] = looseSchemeLayout(zone, input).rows;
+    expect(tile!.card.width).toBeLessThan(large!.card.width);
+    expect(looseSchemesExtent(zone, input).main).toEqual(tile!.card);
+  });
+
   it("lays full cards in a row while they stay readable, then small tiles beside a larger main scheme", () => {
     const rect = RECTS[0]!;
     const two = looseSchemeLayout(rect, { mains: 1, sides: 1, linesHeight: () => 21 });

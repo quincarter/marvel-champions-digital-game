@@ -23,7 +23,8 @@ export interface CardSpot {
 const GAP = 6;
 /** A card shorter than this has text too small to read, so it is tucked away instead. */
 export const LEAST_SHOWN = 180;
-const MOST_SHOWN = 340;
+/** The tallest a character's own card is shown on their side. */
+export const MOST_SHOWN = 340;
 /** The top of a side its face has to itself, and what is left of that where a card has no other room. */
 const FACE_SHARE = 0.3;
 const FACE_LEAST = 0.15;

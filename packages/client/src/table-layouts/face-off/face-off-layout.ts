@@ -2,7 +2,8 @@
  * Face-off: your hero fills one side of the table and the villain the other, with the field between them.
  *
  *  - Desktop and a tablet held sideways: the two sides run the full height, left and right. Between them, from the top:
- *    the schemes in a row, the villain's cards, yours, and the hand. The action bar is the foot of the villain's side.
+ *    the schemes in a row, the villain's cards, yours, and the hand. The villain's cards lie against his side, his piles
+ *    outermost. The action bar is the foot of that side.
  *  - A tablet held upright, or a table squeezed as narrow by what is docked beside it: the two sides share the top, then
  *    the schemes, then your cards on the left and the villain's on the right, the hand and the action bar.
  *  - Phones, and a short table: `phone-zones.ts`.
@@ -10,6 +11,7 @@
 
 import {
   actionBarHeight,
+  CARD_ASPECT,
   CHROME_HEIGHT,
   GUTTER,
   isShortTable,
@@ -30,7 +32,9 @@ import { drawFaceOffField } from "./face-off-field.js";
 import { villainRowOf, villainRows } from "./face-off-groups.js";
 import { roomToOpen, villainPlaceOf } from "../../view/stack-state.js";
 import { groupsThatStay, type VillainPlace } from "../../view/villain-row.js";
+import { isWideTable } from "../../view/wide-table.js";
 import { setFaceOffField } from "./face-off-setting.js";
+import { mirrorBlocks } from "../mirror-blocks.js";
 import { smallZones } from "./phone-zones.js";
 import { withSmallGroups } from "../small-groups.js";
 
@@ -155,7 +159,10 @@ function facingZones(input: PlaceInput): PlacedZones {
   const chips = options.neutralArea ? CHIP_ROW : 0;
   const restSchemes = clamp(clamp(64, rows - ROWS_UNDER_SCHEMES, SCHEMES_MIN_HEIGHT), rows * 0.17, 190) + chips;
   const evenRow = Math.round((rows - restSchemes) * 0.5);
-  const pileWidth = clamp(56, fieldWidth * 0.075, 84);
+  const wide = isWideTable(input.viewport);
+  // Two piles, one over the other: with width to spare they are as wide as the row's height makes them.
+  const widestPile = wide ? Math.max(84, Math.floor(((evenRow - gap) / 2) * CARD_ASPECT)) : 84;
+  const pileWidth = clamp(56, fieldWidth * 0.075, widestPile);
   const playWidth = rowWidth - pileWidth - gap;
   // Only where two rows come of it: larger cards need more height than this.
   const underRows = rows - restSchemes - TWO_ROWS;
@@ -169,18 +176,21 @@ function facingZones(input: PlaceInput): PlacedZones {
     const side = villainRowOf(out);
     const { schemes, enemies } = villainRows(rest, side, { rows, chips });
     const clear = side === "schemes" ? OPEN_CLEAR : 0;
+    const row = { y: rowsTop + schemes + gap, height: enemies };
     return {
       threat: { x: fieldLeft + clear, y: rowsTop, width: fieldWidth - clear * 2, height: schemes },
-      enemies: {
-        x: rowLeft + pileWidth + gap,
-        y: rowsTop + schemes + gap,
-        width: rowWidth - pileWidth - gap,
-        height: enemies,
-      },
+      // Turned round, so that the villain's cards begin at his own side of the table.
+      ...mirrorBlocks(
+        {
+          encounter: { ...row, x: rowLeft, width: pileWidth },
+          enemies: { ...row, x: rowLeft + pileWidth + gap, width: rowWidth - pileWidth - gap },
+        },
+        ["encounter", "enemies"],
+      ),
     };
   };
   const content = options.villainRow;
-  const stays = content && roomToOpen(options) ? groupsThatStay(content, placesWith, options.minionLayout) : [];
+  const stays = content && roomToOpen(options) ? groupsThatStay(content, placesWith, options.minionLayout, wide) : [];
   const wanted = roomToOpen(options) ? villainPlaceOf(options.openGroup?.group) : null;
   const places = placesWith(wanted && stays.includes(wanted) ? null : wanted);
   const schemes = places.threat.height;
@@ -233,13 +243,12 @@ function facingZones(input: PlaceInput): PlacedZones {
       tabs: null,
       // Opened, the side schemes' heading stands at the row's very end: clear of the side's leaning edge there.
       threat: places.threat,
-      encounter: { x: rowLeft, y: enemyTop, width: pileWidth, height: enemyRow },
+      encounter: places.encounter,
       enemies: places.enemies,
       me: heroRect,
       villain: villainRect,
       // The villain phase's handle stands on the table's right edge, over the villain's side: this has nothing to clear.
       playArea: { x: rowLeft, y: playerTop, width: playWidth, height: playerRow },
-      // Across the field from the encounter piles, so the two are never taken for each other.
       myPiles: { x: rowLeft + rowWidth - pileWidth, y: playerTop, width: pileWidth, height: playerRow },
       team: team
         ? { x: area.x + gap, y: heroBottom + gap, width: sideWidth - lean - gap, height: bottom - heroBottom - gap * 2 }

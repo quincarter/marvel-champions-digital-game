@@ -5,6 +5,7 @@
  */
 
 import type { Rect } from "./layout.js";
+import { mirrored } from "./mirror.js";
 import { enemyTiles, TILE_GAP, type EnemyTiles } from "./tile-rows.js";
 
 export type ExtraGroup = "attached" | "environments";
@@ -45,6 +46,19 @@ export function closedExtras(
     return opened === "attached"
       ? [{ ...place, group: "environments", first: attached, count: environments }]
       : [{ ...place, count: place.count - environments }];
+  });
+}
+
+/**
+ * `places` at the other end of `row`: each group takes the slots opposite its own, and still reads from the left. What is
+ * attached to the villain is then the outermost. Slot by slot, not as one block: two groups may share a grid's columns.
+ */
+export function extrasAtEnd(row: Rect, places: readonly ExtraPlace[]): readonly ExtraPlace[] {
+  const slots = places.map(({ rect }) => mirrored([rect], row)[0]!);
+  return places.map((place, index) => {
+    const own = slots.filter((_slot, at) => places[at]!.group === place.group);
+    const nth = places.slice(0, index).filter((one) => one.group === place.group).length;
+    return { ...place, rect: own.sort((a, b) => a.y - b.y || a.x - b.x)[nth]! };
   });
 }
 

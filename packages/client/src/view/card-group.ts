@@ -281,6 +281,42 @@ export const lieOfRects = ({ whole, slots: at }: { whole: boolean; slots: readon
   cards: at.map((rect, index) => flat(index, rect, whole ? "whole" : "tile")),
 });
 
+/** From the first card of a group to the last, as they are seen. */
+export function groupSpan({ cards }: GroupLie): { readonly left: number; readonly right: number } {
+  return {
+    left: Math.min(...cards.map(({ shown }) => shown.x)),
+    right: Math.max(...cards.map(({ shown }) => shown.x + shown.width)),
+  };
+}
+
+/** The group against the right end of `area`, in its own order. One that fills the area or scrolls in it stays. */
+export function groupAtEnd(lie: GroupLie, area: Rect): GroupLie {
+  if (lie.cards.length === 0) return lie;
+  const right = area.x + area.width;
+  const dx = right - groupSpan(lie).right;
+  if (dx <= 0 || lie.cards.some(({ rect }) => rect.x < area.x - 1 || rect.x + rect.width > right + 1)) return lie;
+  const moved = (rect: Rect): Rect => ({ ...rect, x: rect.x + dx });
+  return {
+    ...lie,
+    cards: lie.cards.map((each) => ({
+      ...each,
+      rect: moved(each.rect),
+      shown: moved(each.shown),
+      card: moved(each.card),
+    })),
+  };
+}
+
+/**
+ * The heading of a group at the right end of `area`: over its cards, which start at `left`, and further to the left where
+ * their width does not hold the `wanted` words.
+ */
+export function headingAtEnd(area: Rect, left: number, wanted: number): Rect {
+  const right = area.x + area.width;
+  const x = Math.max(area.x, Math.min(left, right - wanted));
+  return { ...area, x, width: right - x };
+}
+
 /** The order to draw a group in: the cards farthest from the front one first. */
 export function drawOrder(cards: readonly GroupCard[], front: number): readonly GroupCard[] {
   return [...cards].sort((a, b) => Math.abs(b.index - front) - Math.abs(a.index - front) || a.index - b.index);
@@ -341,6 +377,20 @@ export function besideOwner(
   return {
     own: { ...area, width: width - BESIDE_GAP },
     rest: { ...area, x: area.x + width, width: area.width - width },
+  };
+}
+
+/** The most of its own part that minion's card takes, how much lower it stands than a row, and the gap after it. */
+const HOST_CARD = { share: 0.48, lower: 12, gap: 10 } as const;
+
+/** A minion that is out in its `own` part: its card, and the room its attachments fan out in. */
+export function hostBeside(own: Rect): { readonly card: Rect; readonly fan: Rect } {
+  const cards = cardsPlace(own);
+  const width = Math.min((cards.height - HOST_CARD.lower) * CARD_ASPECT, own.width * HOST_CARD.share);
+  const x = own.x + width + HOST_CARD.gap;
+  return {
+    card: { x: own.x, y: cards.y + HOST_CARD.lower / 2, width, height: width / CARD_ASPECT },
+    fan: { ...own, x, width: own.x + own.width - x },
   };
 }
 
