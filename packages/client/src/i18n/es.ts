@@ -4063,6 +4063,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.missionCard.detail":
     "Una batalla de campaña empieza con un panel que explica qué cambia en la misión. La Guía de la misión, en Pausa, lo cuenta siempre.",
   "missionCard.close": "A la batalla",
+  "story.meaning": "Qué significa",
   "story.groot": "Yo soy Groot.",
   "settings.lossCallouts.title": "Avisar de cartas que acercan la derrota",
   "settings.lossCallouts.detail":
@@ -4299,8 +4300,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.signature.standard": "Estándar",
   "settings.signature.hidden": "Ocultas",
   "settings.fadeColor.title": "Color del difuminado",
-  "settings.fadeColor.detail":
-    "El color del panel lateral de las páginas de campaña, y el color en el que se funde el arte difuminado.",
+  "settings.fadeColor.detail": "El color de fondo de las páginas de campaña, en el que se funde el arte difuminado.",
   "settings.fadeColor.grey": "Gris",
   "settings.fadeColor.blue": "Azul",
   "settings.fadeColor.red": "Rojo",
@@ -5325,7 +5325,11 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "roster.reason.none": "Sienta al menos un héroe.",
   "roster.reason.duplicate": "Cada asiento necesita un héroe distinto (MC10 pág. 3).",
   "roster.reason.illegal": "Todos los mazos firmados tienen que ser válidos antes.",
-  "briefing.back": "◂ Números",
+  "briefing.back": "◂ Mapa",
+  "briefing.map": "Mapa",
+  "briefing.hero.issue": "Núm. {number}",
+  "briefing.inPlay": "En juego al empezar",
+  "briefing.deckEdit": "Editar",
   "briefing.title": "Informe · Núm. {number}",
   "briefing.hidden.sealed_one": "{label} · sellado · {count} carta",
   "briefing.hidden.sealed_other": "{label} · sellado · {count} cartas",

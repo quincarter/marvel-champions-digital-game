@@ -35,6 +35,7 @@ const base = {
   call: null,
   composing: null,
   actionBar: {
+    mapLabel: "Back to the map",
     editLabel: "EDIT DECKS",
     openLabel: "OPEN ISSUE #2 ▸",
     canOpen: true,
@@ -64,8 +65,8 @@ describe("mc-briefing-page", () => {
       morlocks: { count: 0, text: "" },
     };
     const el = await mount("mc-briefing-page", { model: { ...base, moment } });
-    const story = [...find(el, ".story")!.children].map((child) => child.localName);
-    expect(story.slice(0, 2)).toEqual(["mc-moment-photograph", "mc-briefing-speaker"]);
+    const sheet = [...find(el, ".sheet")!.children].map((child) => child.localName);
+    expect(sheet.slice(0, 2)).toEqual(["mc-moment-photograph", "mc-briefing-speaker"]);
     document.body.replaceChildren();
     const seat = await mount("mc-briefing-page", {
       model: { ...base, moment, plan: { ...base.plan, seatCall: true } },
@@ -73,14 +74,14 @@ describe("mc-briefing-page", () => {
     expect(find(seat, "mc-moment-photograph")).toBeNull();
   });
 
-  it("composes the wide layout: the story and Handled for you on the left, the decks and the easier start on the right", async () => {
+  it("composes the wide layout: the picture, then the story and Handled for you beside the decks", async () => {
     const el = await mount("mc-briefing-page", { model: base });
     const stops = stopsOf(el);
     for (const key of ["back", "deck-seat-1", "easier-start", "edit-decks", "open", "watch"])
       expect(stops, key).toContain(key);
     expect(wordsOf(el)).toContain("HANDLED FOR YOU");
     expect(wordsOf(el)).toContain("Welcome back.");
-    expect(find(el, ".columns")).not.toBeNull();
+    expect(find(el, ".sheet")).not.toBeNull();
   });
 
   it("a phone is one scrolling page with the strip above the bar, and the bar has no toggle", async () => {
@@ -88,7 +89,7 @@ describe("mc-briefing-page", () => {
       model: { ...base, phone: true, strip: { reason: "", watch: { label: "Let people watch this game", on: false } } },
     });
     expect(find(el, ".page")).not.toBeNull();
-    expect(find(el, ".columns")).toBeNull();
+    expect(find(el, ".sheet")).toBeNull();
     const stops = stopsOf(el);
     expect(stops.filter((key) => key === "watch")).toHaveLength(1);
   });
@@ -205,18 +206,15 @@ describe("mc-briefing-page", () => {
     expect(frame.background.some((part) => part.hasAttribute("inert"))).toBe(false);
   });
 
-  it("scrolls the column that holds the focused control, not always the first", async () => {
+  it("scrolls the sheet for a control in either of its columns", async () => {
     const el = await mount<HTMLElement & { scrollerFor(target: Element | null): HTMLElement | null }>(
       "mc-briefing-page",
       { model: base },
     );
-    const left = find(el, ".left")!;
-    const right = find(el, ".right .panel")!;
-    const inLeft = find(left, "mc-briefing-handled") ?? left;
-    const inRight = find(right, "mc-briefing-decks")!;
-    expect(el.scrollerFor(inLeft)).toBe(left);
-    expect(el.scrollerFor(inRight)).toBe(right);
-    expect(el.scrollerFor(null)).toBe(left);
+    const sheet = find(el, ".sheet")!;
+    expect(el.scrollerFor(find(el, "mc-briefing-handled"))).toBe(sheet);
+    expect(el.scrollerFor(find(el, "mc-briefing-decks"))).toBe(sheet);
+    expect(el.scrollerFor(null)).toBe(sheet);
   });
 
   it("a rejected compose shows its error with a Try again that raises retry", async () => {

@@ -1358,6 +1358,7 @@ export class BoardScene extends Phaser.Scene {
           redraw: () => this.#draw(),
           hoverRect: () => this.#hover?.shownRect ?? null,
           openGuide: (guide) => this.#openMissionGuide({ ...guide, section: "differences" }),
+          inspect: (cardId, face) => this.scene.launch(SCENES.inspect, logCardInspect(cardId, face)),
           // A log opened while the battle was still opening stood in its place.
           onOpen: () => this.#shutLog(),
           seats: (game) => this.#seatsHere(game),
@@ -1400,6 +1401,7 @@ export class BoardScene extends Phaser.Scene {
           ...(this.#scenery?.hoverCards() ?? []),
           // The speaker's portrait on a story line (#1681).
           ...(this.#story?.hoverCards() ?? []),
+          ...(this.#missionCard?.hoverCards() ?? []),
           // The small cards in a payment's box and a tucked card's edge.
           ...this.#frame.cardHovers,
         ]),
@@ -3651,6 +3653,7 @@ export class BoardScene extends Phaser.Scene {
         oneRow,
         seeThrough,
         onMenu: () => this.#openPause(),
+        onMenuRect: (rect: Rect) => (this.#frame.menuRect = rect),
         ...(this.#hasEvidence() ? { onEvidence: () => this.#openEvidence() } : {}),
         ...(tableViewOffered()
           ? {
@@ -3874,7 +3877,7 @@ export class BoardScene extends Phaser.Scene {
       this.#frame.innerScroll.push(logRect);
     } else this.#logPanel.hide();
     if (sideRect && !logRect && this.#missionCard?.open) {
-      this.#missionCard.draw(sideRect, glyphsFitTable(layout));
+      this.#missionCard.draw(sideRect, glyphsFitTable(layout), !!layout.looseCards);
       this.#frame.innerScroll.push(sideRect);
       for (const [button, rect] of this.#missionCard.stops())
         this.#frame.focusRects.set(focusKey({ kind: "missionCard", button }), rect);
@@ -4084,6 +4087,8 @@ export class BoardScene extends Phaser.Scene {
       logRect: this.#logTickerRect,
       talk: layout.talk ?? null,
       barRect: rowAsked ? null : tipStrip,
+      sides: this.#frame.sideHeads,
+      menuRect: this.#frame.menuRect,
       // The bars, the tabs, and a warning or a returning card just drawn: each may come with a line.
       keepClear: [
         zones.chrome,

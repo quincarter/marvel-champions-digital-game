@@ -4003,6 +4003,7 @@ export const en = {
   "settings.missionCard.detail":
     "A campaign battle starts with a panel on what's different in the mission. The Mission guide in Pause has it either way.",
   "missionCard.close": "To battle",
+  "story.meaning": "What it means",
   "story.groot": "I am Groot.",
   "settings.lossCallouts.title": "Warn about cards going toward a loss",
   "settings.lossCallouts.detail":
@@ -4237,8 +4238,7 @@ export const en = {
   "settings.signature.standard": "Standard",
   "settings.signature.hidden": "Hidden",
   "settings.fadeColor.title": "Fade color",
-  "settings.fadeColor.detail":
-    "The color of the side panel on campaign pages, and the color the faded art blends into.",
+  "settings.fadeColor.detail": "The color behind campaign pages, which the faded art blends into.",
   "settings.fadeColor.grey": "Grey",
   "settings.fadeColor.blue": "Blue",
   "settings.fadeColor.red": "Red",
@@ -5232,7 +5232,11 @@ export const en = {
   "roster.reason.none": "Seat at least one hero.",
   "roster.reason.duplicate": "Each seat needs a different hero (MC10 p. 3).",
   "roster.reason.illegal": "Every signed deck has to be legal first.",
-  "briefing.back": "◂ Issues",
+  "briefing.back": "◂ Map",
+  "briefing.map": "Map",
+  "briefing.hero.issue": "Issue #{number}",
+  "briefing.inPlay": "In play when you start",
+  "briefing.deckEdit": "Edit",
   "briefing.title": "Briefing · Issue #{number}",
   "briefing.hidden.sealed_one": "{label} · sealed · {count} card",
   "briefing.hidden.sealed_other": "{label} · sealed · {count} cards",
