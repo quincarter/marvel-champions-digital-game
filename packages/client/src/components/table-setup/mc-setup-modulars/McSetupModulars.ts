@@ -86,49 +86,54 @@ export class McSetupModulars extends LitElement {
   }
 
   /** "CARDS ▸" on the villain's first set: every card the villain brings, its stages included, in one sheet (#1387). */
-  #villainCards(index: number) {
-    if (index !== 0) return nothing;
+  #villainCards(label = t("tableSetup.cardsTab")) {
     return html`<mc-chip
       link
       class="tab"
       .stop=${"modular:villain-cards"}
-      label=${t("tableSetup.cardsTab")}
+      label=${label}
       .action=${{ type: "villain-cards" } as const}
     ></mc-chip>`;
   }
 
   /**
-   * The same chip on a line of its own, for a setup with no required row to carry it: a scenario whose sets all come with
-   * its villains (The Wrecking Crew) and a Civil War build's summary.
+   * The same chip on a line of its own, where no one required row can carry it: a scenario with no set of its own, one
+   * whose villains each bring a set (the chip says it shows them all), and a Civil War build's summary.
    */
-  #looseVillainCards() {
-    return html`<div class="required-cards">${this.#villainCards(0)}</div>`;
+  #looseVillainCards(input: ModularsInput) {
+    const label = !input.cw && input.eachVillainHasASet ? t("tableSetup.villainsCardsTab") : undefined;
+    return html`<div class="required-cards">${this.#villainCards(label)}</div>`;
+  }
+
+  /** Whether the first required row carries the villain's CARDS chip. */
+  #firstCarriesCards(input: ModularsInput): boolean {
+    return input.required.length > 0 && input.eachVillainHasASet !== true;
   }
 
   #requiredWide(input: ModularsInput) {
-    if (input.required.length === 0) return this.#looseVillainCards();
-    return input.required.map(
+    const carries = this.#firstCarriesCards(input);
+    return html`${input.required.map(
       (set, index) =>
-        html`<div class="required">
+        html`<div class=${carries && index === 0 ? "required tabbed" : "required"}>
           <div class="name">${set.name}</div>
           <div class="label">${lt(requiredCardLabel(input.villainName, set.cardCount))}</div>
-          ${this.#villainCards(index)}
+          ${carries && index === 0 ? this.#villainCards() : nothing}
         </div>`,
-    );
+    )}${carries ? nothing : this.#looseVillainCards(input)}`;
   }
 
   /** A phone's locked row is a checkbox, so the chip goes under it on a line of its own, never inside it. */
   #requiredPhone(input: ModularsInput) {
-    if (input.required.length === 0) return this.#looseVillainCards();
-    return input.required.map(
+    const carries = this.#firstCarriesCards(input);
+    return html`${input.required.map(
       (set, index) =>
         html`<mc-check-row
             locked
             name=${set.name}
             meta=${t("tableSetup.requiredBy", { villain: input.villainName })}
           ></mc-check-row>
-          ${index === 0 ? html`<div class="required-cards">${this.#villainCards(index)}</div>` : nothing}`,
-    );
+          ${carries && index === 0 ? this.#looseVillainCards(input) : nothing}`,
+    )}${carries ? nothing : this.#looseVillainCards(input)}`;
   }
 
   /** A Civil War build's summary lines and its "Edit scenario" control, in place of the picker. */
@@ -149,7 +154,7 @@ export class McSetupModulars extends LitElement {
       : html`<mc-press-card .stop=${stop} selected .action=${edit}>
           <div class="name">${cw.editLabel}</div>
         </mc-press-card>`;
-    return html`<div class=${phone ? "list" : "grid"}>${rows}${control}${this.#looseVillainCards()}</div>`;
+    return html`<div class=${phone ? "list" : "grid"}>${rows}${control}${this.#looseVillainCards(input)}</div>`;
   }
 
   /** The wide picker: required tiles, then each labeled group's tiles under its label with the group's count. */
