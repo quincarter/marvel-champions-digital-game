@@ -9,6 +9,7 @@ import { t } from "../../i18n/translate.js";
 import { signal, status, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { McButton } from "../../ui/widgets.js";
+import { flipIcon } from "../../ui/action-icons.js";
 import { specsForShortcuts, type CustomSpecs } from "../../ui/glyph-hints.js";
 import { powerWord } from "../../view/basic-powers.js";
 import { layerTriggerGlyph } from "../../view/input-glyph-model.js";
@@ -41,6 +42,10 @@ export function barHintOptions(ctx: BoardDrawContext): { readonly when: (set: st
   const fits = ctx.glyphsFit;
   return { when: (set) => (fits || set === "pad") && (set !== "pad" || ctx.controller.pickIds() === null) };
 }
+
+/** An upright phone or tablet of loose cards draws a mark over Flip and Undo. */
+export const marksButtons = ({ looseCards, scene }: BoardDrawContext): boolean =>
+  Boolean(looseCards) && scene.scale.gameSize.height > scene.scale.gameSize.width;
 
 /** The name a why line has among the scene's objects, for the browser tests. */
 export const WHY_LINE = "whyLine";
@@ -184,6 +189,7 @@ export function drawBasicButton(
   const basicButton = new McButton(scene, {
     kind: "onInk",
     label: words,
+    ...(action === "changeForm" && marksButtons(ctx) ? { icon: flipIcon } : {}),
     ...(cancelled.length > 1 ? { value: `×${cancelled.length}` } : {}),
     // A brief label has the count on its own second line already.
     ...(action === "changeForm" && !brief && formSources.length > 1 ? { value: `×${formSources.length}` } : {}),
