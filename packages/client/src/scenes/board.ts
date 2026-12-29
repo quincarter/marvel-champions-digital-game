@@ -831,6 +831,8 @@ export class BoardScene extends Phaser.Scene {
     identityNotesStop: () => identityNotesIn(this.#frame.focusRects.keys()),
     openIdentityNotes: (id) => this.#inspect(id),
     stepPlayAreaOrder: () => this.#stepPlayAreaOrder(),
+    hasPlayAreaHintStop: () => this.#frame.focusRects.has(focusKey({ kind: "playAreaHint" })),
+    hidePlayAreaHint: () => this.#hidePlayAreaHint(),
     playGroupStops: () =>
       PLAY_GROUPS.filter((group) => this.#frame.focusRects.has(focusKey({ kind: "playGroup", group }))),
     pressPlayGroup: (group) =>
@@ -2520,6 +2522,15 @@ export class BoardScene extends Phaser.Scene {
     );
   }
 
+  /** The × beside the empty play area's text: off until Settings turns it on again. The next frame draws without it. */
+  #hidePlayAreaHint(): void {
+    // The × goes: the keys carry on from the hero beside it, not from the first card in hand.
+    const hero = this.#model?.me.instanceId;
+    if (this.#focus?.kind === "playAreaHint" && hero) this.#setFocus({ kind: "card", instanceId: hero });
+    const session = appSession();
+    session.settings = { ...session.settings, playAreaHint: false };
+  }
+
   /** The hand's Sort button (#1584): the hand's next order, the cards sliding there. Only this device's table changes. */
   #stepHandOrder(): void {
     const session = appSession();
@@ -3470,6 +3481,7 @@ export class BoardScene extends Phaser.Scene {
       formFactor: layout.formFactor,
       largeSchemes: this.#drawnSettings.largeSchemes,
       schemeStack: this.#drawnSettings.schemeStack,
+      cardLabels: this.#drawnSettings.cardLabels,
       threatMeterStyle: this.#drawnSettings.threatMeterStyle,
       requestDraw: () => {
         this.#scrollDirty = true;
@@ -3498,6 +3510,8 @@ export class BoardScene extends Phaser.Scene {
       stacks: this.#stacks,
       formFan: { open: this.#formFanOpen, t: this.#formFanT, setOpen: (open) => this.#setFormFan(open) },
       stepPlayAreaOrder: () => this.#stepPlayAreaOrder(),
+      playAreaHint: this.#drawnSettings.playAreaHint,
+      hidePlayAreaHint: () => this.#hidePlayAreaHint(),
       ...(layout.cardGroups ? { cardGroups: layout.cardGroups } : {}),
       ...(layout.opened ? { opened: layout.opened } : {}),
       ...(layout.minions ? { minions: layout.minions } : {}),
@@ -4984,7 +4998,8 @@ export class BoardScene extends Phaser.Scene {
     this.#turnFocusKey = key;
     if (inputDevice().mode === "touch" || this.#focusRegion !== "board") return;
     this.#focus = turnStartFocus(this.#model?.hand.map((card) => card.instanceId) ?? [], this.#controller.focusOrder());
-    this.#handResting = this.#focusedCard();
+    // Read off the focus itself: the villain phase that has just ended still holds the board's, and the card would lift.
+    this.#handResting = this.#focus?.kind === "card" ? this.#focus.instanceId : null;
     this.#logFocused = false;
     this.#controller.setUndoFocus(false);
   }
@@ -6722,7 +6737,9 @@ export class BoardScene extends Phaser.Scene {
         focus.kind === "scenarioArea" ||
         focus.kind === "strip" ||
         (focus.kind === "discard" && layout.zones.myPiles !== null));
-    if (focus.kind !== "card" && !pile) return;
+    // The play area's own controls lie in it, on every table.
+    const inPlayArea = focus.kind === "playAreaHint" || focus.kind === "playAreaSort";
+    if (focus.kind !== "card" && !pile && !inPlayArea) return;
     const rect = this.#frame.focusRects.get(focusKey(focus));
     if (!rect) return;
     if (focus.kind === "card" ? !this.#hiddenByScroll(focus.instanceId, rect) : fullyInWindow(rect, layout.tableWindow))

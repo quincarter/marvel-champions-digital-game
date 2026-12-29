@@ -429,3 +429,13 @@ test("the hand's Sort button (#1584) is a stop just after the hand's cards, only
   expect(route(true)).toEqual(["card", "card", "handSort", "discard", "card", "basic"]);
   expect(route(false)).not.toContain("handSort");
 });
+
+test("the × beside an empty play area's text is a stop after the table's cards, only while drawn", () => {
+  const route = (hint: boolean) =>
+    focusOrder(
+      { kind: "idle", hand: [id("h1")], table: [id("villain")], ...(hint ? { playAreaHint: true as const } : {}) },
+      marksWith(["endTurn"]),
+    ).map((target) => target.kind);
+  expect(route(true)).toEqual(["card", "card", "playAreaHint", "basic"]);
+  expect(route(false)).not.toContain("playAreaHint");
+});
