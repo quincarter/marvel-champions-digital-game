@@ -68,6 +68,7 @@ import type { AskedAnchor } from "../view/asked-box-layout.js";
 import { drawAskedBox } from "./asked-box/draw.js";
 import type { HandLift } from "./setup-table/held-hand.js";
 import { answeredCardNamesOf } from "../view/trigger-answered-card.js";
+import { choiceHeadOf, choiceOptionName, choiceOptionNotesOf } from "../view/choice-option-words.js";
 import { triggerCaption, triggerOrdinal } from "../view/trigger-caption.js";
 import { choiceDock, choiceDockOptions, choiceSheetHost, rectsAround, sheetBase } from "../view/choice-dock.js";
 import {
@@ -179,7 +180,6 @@ import {
   inlineShownFor,
   type InlineShown,
 } from "../view/villain-walkthrough.js";
-import { groupOptionLabel, isGroupChoice } from "../view/epic-lobby-model.js";
 import { t, tPlural } from "../i18n/translate.js";
 import { roomState } from "../platform/room.js";
 import { activeSeat } from "../platform/seat-play.js";
@@ -243,15 +243,7 @@ import {
   instructionStripHeight,
 } from "../ui/source-card-panel.js";
 import { aosOptionLabelOf, secretTargetNotesOf, wrapOptionLabel } from "../view/board-secret-notes.js";
-import {
-  cardName,
-  englishOptionLabelOf,
-  optionLabelOf,
-  playerName,
-  seatIdentityName,
-  shortSeatName,
-} from "../view/names.js";
-import { cardNameResolverOf, localizedShownLabel } from "../view/option-label-text.js";
+import { cardName, optionLabelOf, playerName, seatIdentityName, shortSeatName } from "../view/names.js";
 import {
   attackLineOf,
   boostLabelOf,
@@ -1594,18 +1586,11 @@ export class ChoiceOverlay extends Phaser.Scene {
         ? characterPanel(state.game, decider.identity.instanceId, gameDeps())
         : null;
     // A card pick out of a deck says what is being done in the title and who asks in a line beneath (`choiceHeaderOf`).
-    const genericTitle =
+    const ownTitle =
       choice.prompt.kind === "lookAt"
         ? lookAtTitleOf(state.game, choice, state.perspectiveId ?? choice.playerId)
-        : (this.#localNow()?.title ??
-          (choice.prompt.kind === "chooseOption" &&
-          isGroupChoice(
-            roomState().epic,
-            choice.options.map((option) => option.label),
-          )
-            ? t("epic.group.title")
-            : promptTitleOf(choice.prompt, gameDeps(), choice, state.game)));
-    const header = choiceHeaderOf(state.game, choice, gameDeps(), genericTitle);
+        : (this.#localNow()?.title ?? null);
+    const header = choiceHeadOf(state.game, choice, gameDeps(), roomState().epic, ownTitle);
     const barLayout = choiceBarLayout({
       seat: seat !== null,
       hasSubtitle: Boolean(header.subtitle),
@@ -2027,47 +2012,20 @@ export class ChoiceOverlay extends Phaser.Scene {
 
     const rowHeight = hit.target;
     // An option can carry a second line (Agents of S.H.I.E.L.D.'s "Flips a Board Member"), so rows are not all one height.
-    const rowCounters = state.game ? optionCounterNotesOf(state.game, choice, gameDeps()) : new Map<string, string>();
-    // Two facedown Drones read the same: each minion row says who it is engaged with (issue #1001).
-    const rowEngaged = state.game ? optionEngagedNamesOf(state.game, choice) : new Map<string, string>();
-    // And its statuses, in words (issue #1243).
-    const rowStatuses = state.game ? optionStatusesOf(state.game, choice) : new Map<string, readonly StatusPip[]>();
-    // What a damage window's option prevents, in words (the tile adds a frame colour, #1135).
-    const rowPrevents = state.game
-      ? optionPreventionsOf(state.game, choice, gameDeps())
-      : new Map<string, OptionPrevention>();
-    // Which stat a scheme offered twice would be thwarted with (The Red House).
-    const rowThwartStats = state.game
-      ? thwartStatCaptionsOf(state.game, choice, gameDeps())
-      : new Map<string, string>();
-    // The card each option answers, where one ability is offered once a card (#1655).
-    const rowAnswered = state.game ? answeredCardNamesOf(state.game, choice) : new Map<string, string>();
+    const notesOf = state.game ? choiceOptionNotesOf(state.game, choice, gameDeps()) : null;
+    const naming = { epic: roomState().epic, perspectiveId: state.perspectiveId, deps: gameDeps() };
     const optionText = (option: (typeof shown.options)[number]): string => {
-      // The engine labels a seat by its id; the table knows it by its hero. A branch's label is read in English for its
-      // notes (`aosOptionLabelOf`), then shown in the app language (#1560).
-      const text =
-        option.ref.kind === "player" && state.game
-          ? aosOptionLabelOf(state.game, playerOptionLabel(state.game, option.ref.playerId, state.perspectiveId))
-          : option.ref.kind === "none"
-            ? localizedShownLabel(
-                aosOptionLabelOf(
-                  state.game,
-                  groupOptionLabel(roomState().epic, englishOptionLabelOf(state.game, option)),
-                ),
-                undefined,
-                cardNameResolverOf(state.game),
-              )
-            : aosOptionLabelOf(state.game, optionLabelOf(state.game, option));
+      const text = state.game
+        ? choiceOptionName(state.game, option, naming)
+        : aosOptionLabelOf(null, optionLabelOf(null, option));
       // Who a minion is engaged with and what it holds each take a line of their own (issue #1001).
-      const notes = [
-        rowAnswered.get(option.optionId),
-        engagedNoteForms(rowEngaged.get(option.optionId), [...rowEngaged.values()])[0],
-        rowCounters.get(option.optionId),
-        rowThwartStats.get(option.optionId),
-        rowStatuses.has(option.optionId) ? statusLine(rowStatuses.get(option.optionId)!) : undefined,
-      ].filter((note) => note !== undefined);
+      const notes = notesOf
+        ? [notesOf.answered.get(option.optionId), ...notesOf.lines(option.optionId)].filter(
+            (note) => note !== undefined,
+          )
+        : [];
       const copies = this.#tileCopies.get(option.optionId);
-      return [copies ? `${text} ×${copies}` : text, ...notes, rowPrevents.get(option.optionId)?.note]
+      return [copies ? `${text} ×${copies}` : text, ...notes, notesOf?.prevents.get(option.optionId)?.note]
         .filter((line) => line !== undefined)
         .join("\n");
     };
@@ -2705,16 +2663,11 @@ export class ChoiceOverlay extends Phaser.Scene {
       const id = option.optionId;
       const bar = bars.get(id);
       const copies = this.#tileCopies.get(id);
-      const name =
-        option.ref.kind === "player"
-          ? playerOptionLabel(game, option.ref.playerId, state.perspectiveId)
-          : option.ref.kind === "none"
-            ? localizedShownLabel(
-                aosOptionLabelOf(game, groupOptionLabel(roomState().epic, englishOptionLabelOf(game, option))),
-                undefined,
-                cardNameResolverOf(game),
-              )
-            : aosOptionLabelOf(game, optionLabelOf(game, option));
+      const name = choiceOptionName(game, option, {
+        epic: roomState().epic,
+        perspectiveId: state.perspectiveId,
+        deps: gameDeps(),
+      });
       const order = this.#selected.indexOf(id);
       const mark = order < 0 ? "" : choice.ordered ? `${order + 1}. ` : "✓ ";
       const point = divided?.labels.get(id);
@@ -2949,11 +2902,10 @@ export class ChoiceOverlay extends Phaser.Scene {
       perspectiveId: session.perspectiveId,
       noRewind: roomUndoOffOf(session.config) || seatNoRewind(),
     });
-    const lone = box.lone ? box.rows.find((row) => row.kind === "option") : undefined;
-    const name = lone?.kind === "option" ? lone.label : "";
+    const lone = box.lone;
     const ready = this.#canCommit(shown);
     const primary = lone
-      ? { label: t("choiceBox.use", { name }), onClick: () => press((lone as { optionId: string }).optionId) }
+      ? { label: t("choiceBox.use", { name: lone.label }), onClick: () => press(lone.optionId) }
       : box.direct
         ? null
         : {
@@ -2977,7 +2929,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const from = this.children.list.length;
     const drawn = drawAskedBox({
       scene: this,
-      box: lone ? { ...box, rows: [] } : box,
+      box,
       anchor,
       selected: this.#selected,
       scroll: this.#optionScroll,
@@ -3012,7 +2964,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (drawn.primary) {
       // The lone ability starts picked, so Start and A with nothing focused use it, as Confirm did; one that would undo
       // a payment does not (`initialChoiceSelection`), and is its own stop.
-      const single = lone?.kind === "option" ? lone.optionId : null;
+      const single = lone?.optionId ?? null;
       const stop: ChoiceFocusTarget =
         single && !this.#selected.includes(single) ? { kind: "option", optionId: single } : { kind: "confirm" };
       this.#route = [...this.#route, stop];
@@ -6411,23 +6363,4 @@ function refInstanceId(ref: ChoiceRef): InstanceId | null {
 /** A card in another player's hand, offered without its identity: drawn as a card back, never hovered or inspected. */
 function isFacedownRef(ref: ChoiceRef): boolean {
   return ref.kind === "facedownCard";
-}
-
-/**
- * "Spider-Man / Peter Parker · Hero · 7/10 HP · you" — both faces, which side
- * is up, and how hurt, which is usually what the player is choosing on.
- */
-function playerOptionLabel(game: GameState, playerId: PlayerId, perspectiveId: PlayerId | null): string {
-  const seat = game.players.find((player) => player.playerId === playerId);
-  if (!seat) return playerId;
-  const panel = characterPanel(game, seat.identity.instanceId, gameDeps());
-  return [
-    seatIdentityName(game, playerId),
-    seat.identity.form === "hero" ? "Hero" : "Alter-ego",
-    panel.hp ? `${panel.hp.current}/${panel.hp.max} HP` : null,
-    seat.sittingOut ? "sitting out" : seat.eliminated ? "eliminated" : null,
-    playerId === perspectiveId ? "you" : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
 }

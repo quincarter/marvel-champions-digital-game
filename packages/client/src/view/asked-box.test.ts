@@ -35,8 +35,8 @@ describe("the box that asks beside the asking card", () => {
     expect(drawn.asker?.name).toBe("Nick Fury");
     expect(drawn.direct).toBe(true);
     expect(drawn.rows.map((row) => row.kind)).toEqual(["barred", "option", "option"]);
-    expect(drawn.rows[0]).toMatchObject({ why: "no scheme has threat on it" });
-    expect(drawn.words).toContain("choose one");
+    expect(drawn.rows[0]).toMatchObject({ why: "Not available: no scheme has threat on it." });
+    expect(drawn.lines.join(" ")).not.toContain("choose one");
   }, 120_000);
 
   test("one Response alone is its card's question, to use or pass", async () => {
@@ -44,8 +44,8 @@ describe("the box that asks beside the asking card", () => {
     expect(answersInBox(state, choice)).toBe(true);
     const drawn = box();
     expect(drawn.asker?.name).toBe("Daredevil");
-    expect(drawn.lone).toBe(true);
-    expect(drawn.rows).toHaveLength(1);
+    expect(drawn.lone?.label).toBe("Daredevil");
+    expect(drawn.rows).toEqual([]);
   }, 120_000);
 
   test("a pick of schemes is asked on the table, not in the box", async () => {

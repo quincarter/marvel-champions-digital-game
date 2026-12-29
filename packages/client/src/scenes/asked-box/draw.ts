@@ -76,12 +76,6 @@ const lineStyle = () => textStyle({ ...typeRole.body, size: 13, weight: 700 }, i
 const noteStyle = () => textStyle({ ...typeRole.body, size: 12 }, ink);
 const labelStyle = () => textStyle({ ...typeRole.rowTitle, size: 14 }, ink);
 
-function clampLines(text: Phaser.GameObjects.Text, most: number): void {
-  const lines = text.getWrappedText(text.text);
-  if (lines.length > most)
-    text.setText([...lines.slice(0, most - 1), `${lines[most - 1]!.replace(/[\s,.:;]+$/, "")}…`]);
-}
-
 export function drawAskedBox(input: AskedDrawInput): AskedDrawn {
   const { scene, box, anchor, selected, scroll } = input;
   const frame = askedFrame(anchor, scene.scale.gameSize);
@@ -112,8 +106,6 @@ export function drawAskedBox(input: AskedDrawInput): AskedDrawn {
   let y = Math.max(title.height, hit.target - ASKED_PAD) + 4;
   for (const words of box.lines) {
     const line = scene.add.text(textX, y, words, lineStyle()).setWordWrapWidth(textWidth, true);
-    // The card's printed words are cut short: the whole card is read from its picture.
-    if (words === box.words) clampLines(line, anchor.foot ? 2 : 3);
     parts.push(line);
     y += line.height + 3;
   }
@@ -133,8 +125,9 @@ export function drawAskedBox(input: AskedDrawInput): AskedDrawn {
     const order = row.kind === "option" ? selected.indexOf(row.optionId) : -1;
     const picked = order >= 0;
     const mark = picked && !box.direct ? (box.rows.length > 1 ? `${order + 1}. ` : "✓ ") : "";
+    const times = row.kind === "option" && row.copies ? `  ×${row.copies}` : "";
     const words = [
-      { text: `${mark}${row.label}`, style: labelStyle() },
+      { text: `${mark}${row.label}${times}`, style: labelStyle() },
       ...(row.kind === "barred" ? [row.why] : row.notes).map((text) => ({ text, style: noteStyle() })),
     ];
     const texts = words.map(({ text, style }) =>
@@ -185,10 +178,10 @@ export function drawAskedBox(input: AskedDrawInput): AskedDrawn {
       drawHeldCard(scene, art, slot, card, null);
       parts.push(...scene.children.list.slice(from));
       const zone = scene.add.zone(slot.x, slot.y, slot.width, slot.height).setOrigin(0, 0).setInteractive();
-      // A press on the picture reads the card; a swipe over it reads nothing.
       bindHoldTarget(scene, zone, {
         key: `asked-card:${row.kind === "option" ? row.optionId : index}`,
-        onTap: () => input.inspect(card),
+        // As on the sheet: a press on the picture answers, a hold reads the card, and a swipe does neither.
+        onTap: () => (row.kind === "option" ? input.press(row.optionId) : input.inspect(card)),
         onInspect: () => input.inspect(card),
       });
       parts.push(zone);

@@ -51,6 +51,7 @@
  * `chooseTarget` call sites read it off the frame instead of `null`.
  */
 
+import { cardNameResolverOf } from "./option-label-text.js";
 import type { AbilityId } from "@mc/content";
 import { en } from "../i18n/en.js";
 import { languageNow, t, tPlural, type MessageKey } from "../i18n/translate.js";
@@ -652,12 +653,14 @@ export function choiceHeaderText(
   const instruction = source ? null : choiceInstructionOf(state, choice);
   let named: string;
   if (source) {
+    const english = cardName(state, source.instanceId);
+    const label = source.abilityId ? abilityLabelOf(state, source.instanceId, source.abilityId, deps) : english;
+    // The card by the name the log calls it in the player's language.
+    const local = cardNameResolverOf(state)(english);
     named = sourceNameOf(
       state,
       source,
-      source.abilityId
-        ? abilityLabelOf(state, source.instanceId, source.abilityId, deps)
-        : cardName(state, source.instanceId),
+      local && label.startsWith(english) ? `${local}${label.slice(english.length)}` : label,
     );
   } else if (instruction) {
     const question = setupPlayerQuestionFor(instruction, choice.prompt);

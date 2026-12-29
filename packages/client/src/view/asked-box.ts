@@ -9,21 +9,16 @@ import { getInstance, type EngineDeps, type GameState, type PendingChoice } from
 import { t } from "../i18n/translate.js";
 import { abilityShortLabelOf } from "./ability-label.js";
 import { unavailableOptionReasons } from "./ability-refusal.js";
-import { aosOptionLabelOf } from "./board-secret-notes.js";
 import { characterPanel } from "./board-model.js";
 import { pickCapNoteOf } from "./capped-pick.js";
 import { choiceRowsOf } from "./choice-option-rows.js";
-import { optionPreventionsOf } from "./choice-prevention.js";
 import { choiceSheetNoteOf } from "./choice-sheet-notes.js";
-import { choiceHeaderOf, choiceInstructionOf, instructionHeaderName, promptTitleOf } from "./choice-source.js";
+import { choiceHeadOf, choiceOptionName, choiceOptionNotesOf } from "./choice-option-words.js";
+import { choiceInstructionOf, instructionHeaderName } from "./choice-source.js";
 import { choiceSourcePanelOf, sourceCardPanelFor, type ChoiceSourcePanel } from "./choice-source-panel.js";
-import { optionCounterNotesOf, optionEngagedNamesOf, optionStatusesOf, statusLine } from "./choice-tile-notes.js";
-import { isGroupChoice, groupOptionLabel } from "./epic-lobby-model.js";
-import { englishOptionLabelOf, optionLabelOf } from "./names.js";
-import { cardNameResolverOf, localizedShownLabel } from "./option-label-text.js";
+import type { groupOptionLabel } from "./epic-lobby-model.js";
 import { isSpendChoice } from "./spend-choice.js";
 import { ticTacToeGridOf } from "./tic-tac-toe-grid.js";
-import { answeredCardNamesOf } from "./trigger-answered-card.js";
 import { triggerCaption, triggerOrdinal } from "./trigger-caption.js";
 import { triggerSubjectPanelOf, triggerWindowContextOf } from "./trigger-window-context.js";
 import { spendTypeOf } from "./typed-spend.js";
@@ -35,6 +30,8 @@ export interface BoxOption {
   readonly kind: "option";
   readonly optionId: string;
   readonly label: string;
+  /** How many identical answers this one stands for, where more than one: said beside the label, never in it. */
+  readonly copies?: number;
   /** Smaller lines under the label: the ability and its cost, its printed words, what it prevents. */
   readonly notes: readonly string[];
   /** The card this answer is about, where the answers are not all the asking card's. */
@@ -56,13 +53,12 @@ export interface AskedBox {
   readonly title: string;
   /** What the box says under its title, top to bottom. */
   readonly lines: readonly string[];
-  /** The line among them that is the asking card's printed words, which a box may cut short. */
-  readonly words: string | null;
+  /** The answers under the head; none where the head says all there is of the one. */
   readonly rows: readonly BoxRow[];
   /** One press is the whole answer; else answers are picked and then confirmed. */
   readonly direct: boolean;
-  /** One ability alone: its button says to use it, beside the way to pass. */
-  readonly lone: boolean;
+  /** The one ability there is to use: its button says to use it, beside the way to pass. */
+  readonly lone: { readonly optionId: string; readonly label: string } | null;
 }
 
 /** Whether `choice` is one the box asks: a choice among a card's effects, or among abilities to use. */
@@ -97,43 +93,45 @@ export interface BoxAsked {
 /** The first paragraph of the card's words, the offered ability's (`abilityFirst`). */
 const shortText = (panel: ChoiceSourcePanel): string => panel.rulesText.split("\n").find((line) => line.trim()) ?? "";
 
-function effectRows({ state, choice, copies, epic, deps }: BoxAsked): BoxRow[] {
+const copiesOf = ({ copies }: BoxAsked, optionId: string): { copies?: number } => {
+  const times = copies.get(optionId);
+  return times ? { copies: times } : {};
+};
+
+function effectRows(asked: BoxAsked): BoxRow[] {
+  const { state, choice, deps } = asked;
   const unavailable =
     choice.prompt.kind === "chooseOption" && choice.prompt.unavailable
       ? unavailableOptionReasons(state, choice.prompt.unavailable, deps)
       : [];
+  const said = choiceOptionNotesOf(state, choice, deps);
   return choiceRowsOf(choice, unavailable).map((row): BoxRow => {
-    if (row.kind === "unavailable") return { kind: "barred", label: row.label, why: row.why };
+    if (row.kind === "unavailable")
+      return { kind: "barred", label: row.label, why: t("choice.notAvailable", { why: row.why }) };
     const option = choice.options[row.optionIndex]!;
-    const words = localizedShownLabel(
-      aosOptionLabelOf(state, groupOptionLabel(epic, englishOptionLabelOf(state, option))),
-      undefined,
-      cardNameResolverOf(state),
-    );
-    const [label = "", ...notes] = words.split("\n");
-    const times = copies.get(option.optionId);
+    const { optionId } = option;
+    const [label = "", ...notes] = choiceOptionName(state, option, asked).split("\n");
+    const prevents = said.prevents.get(optionId)?.note;
     return {
       kind: "option",
-      optionId: option.optionId,
-      label: times ? `${label} ×${times}` : label,
-      notes,
+      optionId,
+      label,
+      ...copiesOf(asked, optionId),
+      notes: [...notes, ...said.lines(optionId), ...(prevents ? [prevents] : [])],
       card: null,
     };
   });
 }
 
-function abilityRows({ state, choice, copies, viewer, deps }: BoxAsked): BoxOption[] {
-  const prevents = optionPreventionsOf(state, choice, deps);
-  const counters = optionCounterNotesOf(state, choice, deps);
-  const engaged = optionEngagedNamesOf(state, choice);
-  const statuses = optionStatusesOf(state, choice);
-  const answered = answeredCardNamesOf(state, choice);
+function abilityRows(asked: BoxAsked): BoxOption[] {
+  const { state, choice, viewer, deps } = asked;
+  const said = choiceOptionNotesOf(state, choice, deps);
   return choice.options.flatMap((option): BoxOption[] => {
     const { ref, optionId } = option;
     if (ref.kind !== "ability") return [];
     const card = sourceCardPanelFor(state, ref.instanceId, viewer, deps, null, ref.abilityId);
-    const ordinal = answered.has(optionId)
-      ? ` · ${answered.get(optionId)}`
+    const ordinal = said.answered.has(optionId)
+      ? ` · ${said.answered.get(optionId)}`
       : triggerOrdinal(choice.options, optionId, (a, b) => {
           const [x, y] = [a, b] as readonly PendingChoice["options"][number]["ref"][];
           return (
@@ -145,18 +143,15 @@ function abilityRows({ state, choice, copies, viewer, deps }: BoxAsked): BoxOpti
         });
     const short = abilityShortLabelOf(state, ref.instanceId, ref.abilityId, deps);
     const caption = short || ordinal || getInstance(state, ref.instanceId)?.attachedTo;
-    const times = copies.get(optionId);
-    const held = statuses.get(optionId);
+    const prevents = said.prevents.get(optionId)?.note;
     const notes = [
       caption ? `${triggerCaption(state, ref.instanceId, short)}${ordinal}` : null,
       shortText(card),
-      engaged.get(optionId),
-      counters.get(optionId),
-      held ? statusLine(held) : null,
-      prevents.get(optionId)?.note,
+      ...said.lines(optionId),
+      prevents,
     ].filter((line): line is string => Boolean(line));
-    const name = optionLabelOf(state, option);
-    return [{ kind: "option", optionId, label: times ? `${name} ×${times}` : name, notes, card }];
+    const label = choiceOptionName(state, option, asked);
+    return [{ kind: "option", optionId, label, ...copiesOf(asked, optionId), notes, card }];
   });
 }
 
@@ -179,15 +174,7 @@ export function askedBoxOf(asked: BoxAsked): AskedBox {
   const headOnly = asker !== null && shown === null;
 
   const instruction = asker ? null : choiceInstructionOf(state, choice);
-  const title =
-    effects &&
-    isGroupChoice(
-      epic,
-      choice.options.map((option) => option.label),
-    )
-      ? t("epic.group.title")
-      : promptTitleOf(choice.prompt, deps, choice, state);
-  const header = choiceHeaderOf(state, choice, deps, title);
+  const header = choiceHeadOf(state, choice, deps, epic);
   const context = triggerWindowContextOf(state, choice, viewer, deps);
   const whose = decisionLabel(choice, state, perspectiveId);
   const decider =
@@ -205,22 +192,17 @@ export function askedBoxOf(asked: BoxAsked): AskedBox {
         .join(" · ");
 
   const single = headOnly && answers.length === 1 ? answers[0]! : null;
-  const headText = effects ? (asker ? shortText(asker) : null) : null;
+  // The ability's own printed words open with its name, in the player's language. A choice among a card's effects does
+  // not repeat them: its answers say them, and the whole card is a press or a hover away.
   const lines = [
     header.subtitle,
     instruction ? instructionHeaderName(instruction) : null,
     instruction?.text ?? null,
-    // The printed words open with the ability's own name, in the player's language.
-    headText ? null : (asker?.abilityLine ?? null),
-    headText,
+    single ? null : (asker?.abilityLine ?? null),
     ...(single ? single.notes : []),
     context?.headline ?? null,
+    // What each ability would do is its own printed words, which its row or the head already says.
     context?.whyNow ?? null,
-    // One ability has no Confirm to speak of, and its effect already reads as "Use … to …".
-    // Nor does it quote the printed words a second time, as an effect with no words of its own does.
-    ...(context?.effects ?? [])
-      .filter((effect) => !(lone && single?.notes.some((note) => effect.includes(note.replace(/\.$/, "")))))
-      .map((effect) => (lone ? effect : t("whyNow.ifYouConfirm", { effect }))),
     context?.warning ?? null,
     context?.later ?? null,
     whose === t("decision.yours") ? null : whose,
@@ -233,12 +215,11 @@ export function askedBoxOf(asked: BoxAsked): AskedBox {
 
   return {
     asker,
-    title: header.title,
+    title: single?.copies ? `${header.title} ×${single.copies}` : header.title,
     lines: [...new Set(lines)],
-    words: headText,
-    // The one card's notes are at the head already, so its row is not repeated under it.
-    rows: single ? [{ ...single, notes: [], card: null }] : rows,
+    // The one card's words are at the head already, so its row is not repeated under it.
+    rows: single ? [] : rows,
     direct,
-    lone,
+    lone: lone ? { optionId: answers[0]!.optionId, label: answers[0]!.label } : null,
   };
 }
