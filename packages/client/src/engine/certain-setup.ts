@@ -2,7 +2,8 @@
  * What the Briefing tells is on the scenario's side once a game's setup is over. The setup is played to its end many
  * times, from different seeds with random legal answers, and a card is told only if it lay there every time and no
  * choice of any of those games ever offered it. That is a sample, not a proof: a card that only a rare line of answers
- * removes, without ever offering it, can still be told.
+ * removes, without ever offering it, can still be told. And of same-named cards that vary (which Holding Cell lies on top)
+ * none is told, though one is always there.
  */
 import type { CardId } from "@mc/content";
 import { applyCommand, type GameState, type InstanceId, type PendingChoice } from "@mc/engine";
@@ -98,7 +99,7 @@ export interface SampleBudget {
   readonly now: () => number;
 }
 
-/** About a second on a phone: the sample grows as far as the device allows in that. */
+/** The sample grows as far as the device allows in a second. A heavy issue's least can take a slow phone longer. */
 const BUDGET: SampleBudget = { least: 8, most: 64, milliseconds: 900, now: () => performance.now() };
 
 /**

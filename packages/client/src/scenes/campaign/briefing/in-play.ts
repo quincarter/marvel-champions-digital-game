@@ -93,7 +93,7 @@ export class InPlayReader {
       this.#dealing = false;
       done(data.cards);
     };
-    // A worker that failed shows no cards, and the next ask starts a fresh one.
+    // A worker that failed shows no cards for this attempt; an ask for another one starts a fresh worker.
     worker.onerror = () => {
       if (this.#worker === worker) this.#end();
     };

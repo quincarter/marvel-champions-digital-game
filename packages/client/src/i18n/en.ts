@@ -4235,8 +4235,7 @@ export const en = {
   "settings.signature.standard": "Standard",
   "settings.signature.hidden": "Hidden",
   "settings.fadeColor.title": "Fade color",
-  "settings.fadeColor.detail":
-    "The color of the side panel on campaign pages, and the color the faded art blends into.",
+  "settings.fadeColor.detail": "The color behind campaign pages, which the faded art blends into.",
   "settings.fadeColor.grey": "Grey",
   "settings.fadeColor.blue": "Blue",
   "settings.fadeColor.red": "Red",

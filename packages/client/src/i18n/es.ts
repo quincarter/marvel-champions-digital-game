@@ -4297,8 +4297,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.signature.standard": "Estándar",
   "settings.signature.hidden": "Ocultas",
   "settings.fadeColor.title": "Color del difuminado",
-  "settings.fadeColor.detail":
-    "El color del panel lateral de las páginas de campaña, y el color en el que se funde el arte difuminado.",
+  "settings.fadeColor.detail": "El color de fondo de las páginas de campaña, en el que se funde el arte difuminado.",
   "settings.fadeColor.grey": "Gris",
   "settings.fadeColor.blue": "Azul",
   "settings.fadeColor.red": "Rojo",
