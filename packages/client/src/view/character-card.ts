@@ -75,10 +75,10 @@ export function characterCardSpot(side: TableSide, card: TableSideCard, room: Ca
     { x: far, y: bottom },
     { x: innerEdgeAt(side, bottom), y: bottom },
   ];
-  // A sliver of a card that was to be read says nothing.
-  return card.mode === "tucked"
-    ? { mode: "tucked", rest, out, edge, beyond }
-    : { mode: "unseen", rest, out, edge: null, beyond };
+  if (card.mode === "tucked") return { mode: "tucked", rest, out, edge, beyond };
+  // A sliver of a card that was to be read says nothing: it lies wholly under its side.
+  const under: Rect = { ...rest, x: right ? Math.min(head, foot) - width : Math.max(head, foot) };
+  return { mode: "unseen", rest: under, out, edge: null, beyond };
 }
 
 function underFoot({ rect }: TableSide, card: TableSideCard): CardSpot {
