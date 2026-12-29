@@ -58,6 +58,8 @@ export type ShortcutId =
   | "expand"
   | "teamUp"
   | "evidence"
+  /** Opens Table view (LT + View on a pad); does nothing while there is one layout. */
+  | "tableView"
   /** Opens your discard pile from anywhere on the table (L3 on a pad). */
   | "discard"
   /** Lists the cards left in your decks from the table (R3 on a pad, which Expand only uses on a popup). */
@@ -195,6 +197,7 @@ function bindingsFor(hand: KeyboardHand): Readonly<Record<ShortcutId, readonly K
     expand: [chord(left ? "KeyF" : "Semicolon")],
     teamUp: [chord(left ? "KeyT" : "KeyY")],
     evidence: [chord(left ? "KeyE" : "KeyO", { shift: true })],
+    tableView: [chord(left ? "KeyV" : "Slash", { shift: true })],
     // Every left-hand letter is taken, so the digit row's spare 5 (6 under the right hand: 7-0 are its abilities).
     discard: [chord(left ? "Digit5" : "Digit6")],
     deckLeft: [chord(left ? "Digit6" : "Digit5")],
@@ -546,6 +549,15 @@ export const SHORTCUTS: readonly Shortcut[] = [
     padIntent: "discard",
     get label() {
       return t("controls.shortcut.discard");
+    },
+  },
+  {
+    id: "tableView",
+    keys: shortcutCaps("tableView", "left"),
+    // LT + View: a hold layer's button (`view/pad-layer-bindings.ts`), not an intent of its own.
+    padIntent: null,
+    get label() {
+      return t("tableView.title");
     },
   },
   {

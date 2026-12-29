@@ -586,6 +586,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       (this.scene.isActive(SCENES.choice) && !this.#placement().recapOnTop && this.#spotlight === null) ||
       this.scene.isActive(SCENES.inspect) ||
       this.scene.isActive(SCENES.pause) ||
+      this.scene.isActive(SCENES.tableView) ||
       // The only-option notice (#412) owns Escape: closing it must not also skip the walkthrough.
       this.scene.isActive(SCENES.optionNotice) ||
       // Opened from the table docked beside this phase: the pile owns Escape and B while it is up.

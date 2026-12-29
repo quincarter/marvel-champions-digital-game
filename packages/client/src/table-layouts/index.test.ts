@@ -16,7 +16,13 @@ const classic = currentTableLayout();
 const untabbed: TableLayout = {
   place: (input) => classic.place({ ...input, formFactor: "desktop" }),
 };
-const entry = (id: string, load: TableLayoutEntry["load"]): TableLayoutEntry => ({ id, load });
+const entry = (id: string, load: TableLayoutEntry["load"]): TableLayoutEntry => ({
+  id,
+  load,
+  name: { en: id, es: id },
+  about: { en: "", es: "" },
+  picture: [],
+});
 
 afterEach(() => chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID));
 

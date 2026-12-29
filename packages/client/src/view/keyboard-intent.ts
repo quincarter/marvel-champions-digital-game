@@ -75,6 +75,7 @@ export type BoardKeyAction =
   | { readonly kind: "evidence" }
   | { readonly kind: "discard" }
   | { readonly kind: "deckLeft" }
+  | { readonly kind: "tableView" }
   /** The `slot`th (0-based) usable ability on your cards in play (`view/ability-slots.ts`). */
   | { readonly kind: "ability"; readonly slot: 0 | 1 | 2 | 3 }
   /** The team rail's View or Act on seat `seat` (0-based, seat order). */
@@ -98,6 +99,7 @@ const BOARD_IDS: Readonly<Partial<Record<ShortcutId, BoardKeyAction>>> = {
   evidence: { kind: "evidence" },
   discard: { kind: "discard" },
   deckLeft: { kind: "deckLeft" },
+  tableView: { kind: "tableView" },
   ability1: { kind: "ability", slot: 0 },
   ability2: { kind: "ability", slot: 1 },
   ability3: { kind: "ability", slot: 2 },

@@ -56,6 +56,7 @@ describe("regionTakesEvents", () => {
       "mc-trophy-room",
       "mc-player-stats",
       "mc-pause",
+      "mc-table-view",
       "mc-title",
       "mc-decks",
       "mc-deck-options",

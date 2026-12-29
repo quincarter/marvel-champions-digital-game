@@ -96,6 +96,7 @@ export type SettingsRowId =
   | "large-card-text"
   | "dark-mode"
   | "not-offered-notices"
+  | "hand-card-notes"
   | "loss-callouts"
   | "battle-banter"
   | "mission-card"
@@ -185,6 +186,12 @@ export function settingsRowInfoOf(settings: Settings, powerSaving = false): read
       title: t("settings.notOffered.title"),
       detail: t("settings.notOffered.detail"),
       on: settings.notOfferedNotices,
+    },
+    {
+      id: "hand-card-notes",
+      title: t("settings.handCardNotes.title"),
+      detail: t("settings.handCardNotes.detail"),
+      on: settings.handCardNotes,
     },
     {
       id: "battle-banter",
@@ -540,6 +547,8 @@ export function nextSettingsAfterToggle(settings: Settings, id: SettingsRowId, d
       return { ...settings, showPreconDecks: !settings.showPreconDecks };
     case "not-offered-notices":
       return { ...settings, notOfferedNotices: !settings.notOfferedNotices };
+    case "hand-card-notes":
+      return { ...settings, handCardNotes: !settings.handCardNotes };
     case "battle-banter":
       return { ...settings, battleBanter: !settings.battleBanter };
     case "mission-card":

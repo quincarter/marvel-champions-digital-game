@@ -106,6 +106,8 @@ import {
   type VillainRowId,
 } from "../../view/settings-rows.js";
 import type { SettingsItemId } from "../../view/settings-sections.js";
+import { tableLayoutRowInfoOf } from "../../view/table-view-model.js";
+import { LayoutPick } from "../table-view/layout-pick.js";
 import { unlocksSummaryOf } from "../../view/unlocks-model.js";
 import { steamInstallRowDetail, steamInstallRowTitle } from "../../view/steam-update.js";
 import type { SettingsRowInput } from "../../components/settings/settings.types.js";
@@ -155,6 +157,7 @@ const on = (value: boolean): string => (value ? t("settings.toggleOn") : t("sett
 
 export class SettingsItems {
   readonly #host: SettingsHost;
+  readonly #layoutPick = new LayoutPick(() => this.#host.redraw());
 
   constructor(host: SettingsHost) {
     this.#host = host;
@@ -265,6 +268,15 @@ export class SettingsItems {
         press: Object.fromEntries(info.options.map((option) => [`${id}:${option.value}`, () => pick(option.value)])),
       });
     };
+    const layouts = tableLayoutRowInfoOf(settings);
+    items.set("table-layout", {
+      title: layouts.title,
+      detail: layouts.detail,
+      row: { kind: "layouts", id: "table-layout", ...layouts, detail: this.#layoutPick.note ?? layouts.detail },
+      press: Object.fromEntries(
+        layouts.choices.map(({ id }) => [`table-layout:${id}`, () => void this.#layoutPick.pick(id)]),
+      ),
+    });
     choice("inspect-card", inspectCardRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterInspectCard(appSession().settings, v)),
     );

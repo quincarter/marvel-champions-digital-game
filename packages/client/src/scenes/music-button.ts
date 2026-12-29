@@ -18,7 +18,7 @@ import Phaser from "phaser";
 import { overlays } from "../services/overlays.js";
 import type { Track } from "../audio/music-catalog.js";
 import { font } from "../tokens.js";
-import { musicSlots, setShownMusicButton, shownMusicButton } from "../ui/music-slot.js";
+import { musicSlots, pillEdgeOf, setShownMusicButton, shownMusicButton } from "../ui/music-slot.js";
 import { reportButtonSlot } from "../view/report-button.js";
 import { languageSlotBeside } from "../view/language-button.js";
 import { themeSlotBeside } from "../view/theme-button.js";
@@ -282,7 +282,7 @@ export class MusicButtonScene extends Phaser.Scene {
       // The pill opens out to the left of the card language button (#337) and the dark mode toggle (#459), which stay
       // visible beside the note: its right edge is the toggle's left edge, so it grows from zero width there.
       const theme = themeSlotBeside(languageSlotBeside(icon));
-      const edge: Rect = { x: theme.x - 4, y: icon.y, width: 0, height: icon.height };
+      const edge: Rect = { x: (pillEdgeOf(icon) ?? theme.x) - 4, y: icon.y, width: 0, height: icon.height };
       const minX = Math.max(8, edge.x - PILL_MAX_WIDTH);
       // On a phone the row is full (the Title's eyebrow runs along its left): the pill opens under the icons instead.
       const pill = phone ? nowPlayingPhonePill(icon, width, textWidth) : nowPlayingPill(edge, textWidth, minX);

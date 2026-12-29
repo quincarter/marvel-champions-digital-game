@@ -81,6 +81,15 @@ default and the fallback for a saved choice that is gone or cannot be loaded.
   phone or a portrait tablet, whatever the layout: thumbnail cards that open before they play, no key
   hints, and a log that covers the table. It says nothing about hover, which a landscape tablet lacks too
   (`hoverArea` in `view/card-hover.ts`).
+- **The list drives Table view,** where a player picks a layout: the button on the table, the Pause row, the section in
+  Settings > Display and the shortcuts (Shift+V, or Shift+/ on the right hand, and LT + View) all ask
+  `tableViewOffered()` and show only with more than one layout. A layout's name, short description and picture are in
+  its own line of the list, in English and Spanish.
+- **Switching** (`scenes/board/table-swap.ts`) fades a picture of the old table over the new one, then calls the
+  layout's optional `enter`, which moves its pieces in and returns a function that ends that at once. Reduced motion
+  plays only the fade. The Board watches `settings.tableLayout`, so a pick made anywhere plays the same switch.
+- **To try it with a second layout,** open the dev server with `?tableLayouts=test` (`dev-table-layout.ts`, never in a
+  shipped build).
 - **Classic's positions are recorded** in `classic/classic-positions.txt`, for 17 screen sizes. A changed line is a
   zone that moved on every player's table.
 

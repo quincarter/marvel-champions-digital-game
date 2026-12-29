@@ -73,6 +73,7 @@ export const SCENE_ORDER: readonly string[] = [
   SCENES.villainPhase,
   SCENES.gameOver,
   SCENES.pause,
+  SCENES.tableView,
   SCENES.rules,
   SCENES.missionGuide,
   SCENES.settings,
@@ -186,6 +187,7 @@ const BOARD_SHEETS = [
   SCENES.villainPhase,
   SCENES.gameOver,
   SCENES.pause,
+  SCENES.tableView,
   SCENES.rules,
   SCENES.missionGuide,
   SCENES.settings,
@@ -248,6 +250,7 @@ export const PAUSE_SHEETS = [
   SCENES.rules,
   SCENES.missionGuide,
   SCENES.settings,
+  SCENES.tableView,
   SCENES.pause,
 ];
 

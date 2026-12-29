@@ -340,7 +340,7 @@ export const focusKey = (target: FocusTarget): string =>
                                         ? "playAreaSort"
                                         : target.kind === "handSort"
                                           ? "handSort"
-                                          : "cancel";
+                                          : target.kind;
 
 /**
  * Re-aims the engine's example command at the target the player picked. Only

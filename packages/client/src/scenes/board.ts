@@ -101,7 +101,7 @@ import { turnSpotlightsOfCommand } from "../view/turn-spotlights.js";
 import type { PaymentView } from "../view/payment-model.js";
 import { tabKeysTouchedBy } from "../view/tab-badges.js";
 import { playerName } from "../view/names.js";
-import { directionOf, linearIntent, type GamepadIntent } from "../view/gamepad.js";
+import { directionOf, GAMEPAD_BUTTON, linearIntent, type GamepadIntent } from "../view/gamepad.js";
 import { spatialStep, type FocusDirection } from "../view/spatial-nav.js";
 import {
   firstBarStop,
@@ -243,7 +243,12 @@ import { BoardGuideMount } from "./board/guide-mount.js";
 import { BoardTipMount } from "./board/tip-mount.js";
 import { setPeekBarGrowth } from "../view/peek-banner.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
-import { currentTableLayout } from "../table-layouts/index.js";
+import { chooseTableLayout, currentTableLayout } from "../table-layouts/index.js";
+import { tableViewOffered } from "../view/table-view-model.js";
+import { prefersLessMotion } from "../components/campaign/shared/entrance.controller.js";
+import { TableSwap } from "./board/table-swap.js";
+import { layoutPicksLanded } from "./table-view/layout-pick.js";
+import type { ChoiceOverlay } from "./choice.js";
 import { museumGallery } from "./board/scenery/museum-mount.js";
 import { sceneriesFor } from "./board/scenery/scenery-for.js";
 import type { Sceneries } from "./board/scenery/sceneries.js";
@@ -397,6 +402,7 @@ const TABLE_OVERLAYS: readonly string[] = [
   SCENES.schemeFan,
   SCENES.evidence,
   SCENES.pause,
+  SCENES.tableView,
   SCENES.rules,
   SCENES.missionGuide,
   SCENES.settings,
@@ -611,6 +617,8 @@ export class BoardScene extends Phaser.Scene {
     promptStops: () => [...this.#frame.focusRects.keys()].filter((key) => key.startsWith("prompt:")).length,
     pressPrompt: (index) => this.#pressPrompt(index),
     shareWatchLink: () => this.#shareWatchLink(),
+    hasTableViewStop: () => this.#frame.focusRects.has(focusKey({ kind: "tableView" })),
+    openTableView: () => this.#openTableView(),
     hasThemeStop: () => this.#frame.focusRects.has(focusKey({ kind: "theme" })),
     toggleTheme: () => (this.scene.manager.getScene(SCENES.themeButton) as ThemeButtonScene | null)?.toggle(),
     hasDiscardStop: () => this.#frame.focusRects.has(focusKey({ kind: "discard" })),
@@ -706,8 +714,25 @@ export class BoardScene extends Phaser.Scene {
   #rowWheelRect: Rect | null = null;
   /** The settings the last draw used: a change (Settings opened from Pause) redraws the table under them. */
   #drawnSettings: Settings | null = null;
+  /** The saved table layout this table shows or is switching to (`Settings.tableLayout`). */
+  #tableLayout: string | null = null;
+  #layoutPicks = 0;
+  readonly #swap = new TableSwap({
+    scene: this,
+    reducedMotion: () => prefersLessMotion(appSession().settings.reducedMotion),
+    draw: () => this.#drawInNewLayout(),
+  });
   /** The target set a reveal last ran for, so a target prompt scrolls its first target into view once, not every draw. */
   #revealedTargets: string | null = null;
+
+  /** Draws the table in the layout that has just come into use, with what is open over it. */
+  #drawInNewLayout() {
+    this.#draw();
+    // What is open over the table stands by its zones, which have just moved.
+    this.events.emit(VILLAIN_DOCK_CHANGED, this.#villainDockRects);
+    if (this.scene.isActive(SCENES.choice)) (this.scene.get(SCENES.choice) as ChoiceOverlay).refresh();
+    return this.#layout;
+  }
 
   get #art(): CardArt {
     this.#artCache ??= cardArt(this);
@@ -817,6 +842,14 @@ export class BoardScene extends Phaser.Scene {
       })
     )
       this.#draw();
+    this.#swap.update();
+    // A layout picked anywhere (Table view, Settings, another device) plays the same switch here.
+    const { tableLayout } = appSession().settings;
+    if (this.#model && (tableLayout !== this.#tableLayout || this.#layoutPicks !== layoutPicksLanded())) {
+      this.#tableLayout = tableLayout;
+      this.#layoutPicks = layoutPicksLanded();
+      void this.#swap.to(tableLayout);
+    }
     // Settings can be opened over the board from Pause and change what it draws and wires (Card size, the piles' Cards
     // left taps, #575) under it; a wheel or drag asked for a scroll.
     if (this.#model && modelIsStale(this.#drawnSettings, appSession().settings)) {
@@ -889,6 +922,19 @@ export class BoardScene extends Phaser.Scene {
     const offLanguage = onLanguageChange(() => this.#loadLogNames());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, offLanguage);
     this.#leaving = false;
+    // In use already when its code was fetched at boot (`main.ts`); one arriving later is drawn as it comes.
+    this.#tableLayout = appSession().settings.tableLayout;
+    this.#layoutPicks = layoutPicksLanded();
+    const [opened, saved, picks] = [currentTableLayout(), this.#tableLayout, this.#layoutPicks];
+    void chooseTableLayout(saved).then(() => {
+      // A layout picked since has its own switch, which this redraw would cut short.
+      if (this.#tableLayout !== saved || this.#layoutPicks !== picks) return;
+      if (currentTableLayout() !== opened && this.#model && this.scene.isActive()) this.#drawInNewLayout();
+    });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.#swap.stop());
+    this.#swap.onCue = (sound) => appSession().music?.playAnimationSound(sound) ?? (() => {});
+    // Loaded ahead, because a sound still on its way when its moment comes stays silent.
+    if (tableViewOffered()) appSession().music?.prepareAnimationSounds();
     this.#villainPhaseOpen = false;
     this.#replayBarTop = false;
     // A scene is reused from game to game: each game shows its own first "not offered" notices.
@@ -1092,7 +1138,7 @@ export class BoardScene extends Phaser.Scene {
     this.scale.on("resize", onResize, this);
     // A scan arrives after the frame that asked for it, so the board redraws
     // once per batch rather than holding the table back on the network.
-    this.#artUnsubscribe = this.#art.onArrived(() => this.#draw());
+    this.#artUnsubscribe = this.#art.onArrived(() => this.#swap.drawWhenStill(() => this.#draw()));
     // However looking around a replay ends (B here, or the bar's "Back to replay"), no ring or zoom stays on the table.
     this.#inspectUnsubscribe = onReplayInspectChange((on) => {
       if (on) return;
@@ -1194,6 +1240,13 @@ export class BoardScene extends Phaser.Scene {
       onLayerPress: (layer, index) => {
         appSession().store.cancelSeatTake();
         if (!this.#replay) this.#pressLayer(layer, index);
+      },
+      // With one layout there is nothing to open, and View under a trigger is the recap and the log, as it is alone.
+      onLayerView: (layer) => {
+        if (layerActionOf(layer, GAMEPAD_BUTTON.view) !== "tableView" || !tableViewOffered()) return false;
+        appSession().store.cancelSeatTake();
+        this.#openTableView();
+        return true;
       },
       // While a direct pick is open LB / RB are modifiers too, and a quick tap of one keeps its zone jump on release.
       // The team rail's View buttons make LB one as well: LB + a face button views that seat (`view/seat-peek.ts`), and
@@ -1997,7 +2050,7 @@ export class BoardScene extends Phaser.Scene {
     const model = this.#modelOf(appSession().store.state);
     if (!model) return;
     this.#model = model;
-    this.#draw();
+    this.#swap.drawWhenStill(() => this.#draw());
   }
 
   #syncGuide(state: SessionState): void {
@@ -2320,6 +2373,13 @@ export class BoardScene extends Phaser.Scene {
     return game !== null && evidenceInputOf(game) !== null;
   }
 
+  /** Table view, from its button at the top of the table or its shortcut. */
+  #openTableView(): void {
+    if (!tableViewOffered() || this.scene.isActive(SCENES.tableView)) return;
+    this.#controller.dropQueuedPress();
+    this.scene.launch(SCENES.tableView);
+  }
+
   /** The Evidence view (`scenes/evidence.ts`), over the table. */
   #openEvidence(): void {
     if (this.scene.isActive(SCENES.evidence)) return;
@@ -2594,6 +2654,7 @@ export class BoardScene extends Phaser.Scene {
     const hold = this.#villainReplay?.hold ?? null;
     const live = this.#heldModel(hold);
     if (!live) return;
+    this.#swap.redrawn();
     // The table's chrome says the phase the rail is on, not the one the engine has already reached.
     const model: BoardModel = hold ? { ...live, round: hold.round, phase: "villain", stepLabel: hold.stepLabel } : live;
     this.#drawnModel = model;
@@ -2826,6 +2887,12 @@ export class BoardScene extends Phaser.Scene {
         ...(storyRow > 0 ? { storyRow } : {}),
         onMenu: () => this.#openPause(),
         ...(this.#hasEvidence() ? { onEvidence: () => this.#openEvidence() } : {}),
+        ...(tableViewOffered()
+          ? {
+              onTableView: () => this.#openTableView(),
+              onTableViewRect: (rect: Rect) => this.#frame.focusRects.set(focusKey({ kind: "tableView" }), rect),
+            }
+          : {}),
         buttons: this.#frame.buttons,
         motion: this.#motion,
         ...(glyphsFitLayout(layout.smallScreen)
@@ -3764,6 +3831,9 @@ export class BoardScene extends Phaser.Scene {
           // Baron Zemo's Evidence view, the keyboard route to the chrome's EVIDENCE button.
           if (this.#hasEvidence()) this.#openEvidence();
           break;
+        case "tableView":
+          this.#openTableView();
+          break;
         case "ability":
           this.#useAbilityInSlot(shortcut.slot);
           break;
@@ -4290,7 +4360,7 @@ export class BoardScene extends Phaser.Scene {
     this.#leaving = true;
     this.#controller.setReadOnly(true);
     // (Pause and the seat sheet: the seat moves while the code that moved it is still on screen, #886.)
-    for (const key of [SCENES.choice, SCENES.villainPhase, SCENES.pause, SCENES.seatMove]) {
+    for (const key of [SCENES.choice, SCENES.villainPhase, SCENES.pause, SCENES.tableView, SCENES.seatMove]) {
       if (this.scene.isActive(key)) this.scene.stop(key);
     }
     this.#choiceOpen = false;

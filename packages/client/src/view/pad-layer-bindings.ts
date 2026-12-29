@@ -12,6 +12,7 @@ export type LayerActionId =
   | "changeForm"
   | "undo"
   | "endTurn"
+  | "tableView"
   | "ability1"
   | "ability2"
   | "ability3"
@@ -25,7 +26,7 @@ export const LAYER_TRIGGER_INDEX: Readonly<Record<PadLayer, number>> = { lt: 6, 
 /** Abilities shown per page: the four face buttons. */
 export const ABILITIES_PER_PAGE = 4;
 
-/** Face and bumper positions a layer binds, in the order the sheet lists them. */
+/** Face, bumper and View positions a layer binds, in the order the sheet lists them. */
 export const LAYER_BUTTONS: Readonly<Record<PadLayer, readonly (readonly [number, LayerActionId])[]>> = {
   lt: [
     [0, "attack"],
@@ -34,6 +35,7 @@ export const LAYER_BUTTONS: Readonly<Record<PadLayer, readonly (readonly [number
     [1, "changeForm"],
     [4, "undo"],
     [5, "endTurn"],
+    [8, "tableView"],
   ],
   rt: [
     [0, "ability1"],

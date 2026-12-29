@@ -36,6 +36,17 @@ export const McPauseMenuStyles = [
       width: 100%;
       height: 100%;
     }
+    /* The amber row. A rule from outside beats the button's own kind and hover, so both are said here. */
+    .item.caution mc-button {
+      --fill: var(--mc-fill-caution);
+      --line: var(--mc-fill-caution);
+      --ink: var(--mc-text-ink-on-hue);
+    }
+    @media (hover: hover) {
+      .item.caution mc-button:hover {
+        --line: var(--mc-line-paper);
+      }
+    }
     /* The footer of the phone sheet: Resume over Save & quit and Concede side by side. */
     :host([mode="phone"]) .foot {
       margin-top: 0;

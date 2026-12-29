@@ -49,7 +49,12 @@ export type FocusTarget =
   | { readonly kind: "prompt"; readonly index: number }
   /** The top bar's dark mode button (#735): Enter flips the theme. Just before the music note on the idle route. */
   | { readonly kind: "theme" }
-  /** The top bar's watch eye (#876): Enter copies or shares the watch link. Just before the dark mode button. */
+  /** The top bar's Table view button: Enter opens the layout picker. */
+  | { readonly kind: "tableView" }
+  /**
+   * The top bar's watch eye (#876): Enter copies or shares the watch link. Just before the Table view button, or the
+   * dark mode one without it.
+   */
   | { readonly kind: "watch" }
   /** The top bar's music note: Enter opens the music player. The last stop on the idle route. */
   | { readonly kind: "music" }
@@ -84,7 +89,12 @@ export type FocusMode =
       readonly music?: true;
       /** True while the top bar's dark mode button is drawn: the stop before the note. */
       readonly theme?: true;
-      /** True while the top bar's watch eye is drawn (a live room is open): the stop before the dark mode button. */
+      /** True while the top bar's Table view button is drawn: the stop before the dark mode button. */
+      readonly tableView?: true;
+      /**
+       * True while the top bar's watch eye is drawn (a live room is open): the stop before the Table view button, or
+       * the dark mode one without it.
+       */
       readonly watch?: true;
       /** True while the discard pile has a card to open: a stop just after the hand, where the table draws it. */
       readonly discard?: true;
@@ -181,6 +191,7 @@ export function focusOrder(mode: FocusMode, marks: Highlights | null): readonly 
     ...basics,
     ...teamUps,
     ...(mode.watch ? [{ kind: "watch" as const }] : []),
+    ...(mode.tableView ? [{ kind: "tableView" as const }] : []),
     ...(mode.theme ? [{ kind: "theme" as const }] : []),
     ...(mode.music ? [{ kind: "music" as const }] : []),
   ];

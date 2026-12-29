@@ -148,6 +148,7 @@ export default defineConfig({
         "settings-lit-panel.spec.ts",
         "inspect-over-routed-page.spec.ts",
         "pause-lit-panel.spec.ts",
+        "table-view.spec.ts",
         "popups-lit-panel.spec.ts",
         "popup-swipe-dismiss.spec.ts",
         "credits-lit-panel.spec.ts",

@@ -156,6 +156,7 @@ const COVERING_SCENES: readonly string[] = [
   SCENES.inspect,
   SCENES.choice,
   SCENES.pause,
+  SCENES.tableView,
   SCENES.rules,
   SCENES.settings,
   SCENES.unlocks,

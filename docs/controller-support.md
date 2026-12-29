@@ -85,22 +85,22 @@ Status: building (owner answers 2026-10-24). Tracking issue #398. Branch `featur
 
 Positional names (Xbox letters; PlayStation and Switch glyphs are drawn at the same positions).
 
-| Button                 | Everywhere                                                                                               | On the board                                                                             |
-| ---------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| D-pad / left stick     | Move focus (stick: deadzone, then repeat; D-pad repeats when held)                                       | same                                                                                     |
-| A (bottom)             | Confirm / press                                                                                          | Play or use the focused card; with nothing focused, focus the forward button             |
-| B (right)              | Back / cancel                                                                                            | Cancel the current mode; with nothing open, Pause                                        |
-| Y (top)                | Inspect the focused card                                                                                 | same                                                                                     |
-| X (left)               | Guide focus toggle (unchanged)                                                                           | same                                                                                     |
-| LB / RB                | Previous / next page or tab                                                                              | Jump between zones: hand, your play area, villain and schemes, action bar                |
-| LT (hold)              |                                                                                                          | Action layer: A Attack, X Thwart, Y Recover, B Change form, LB Undo, RB End turn         |
-| RT (hold)              |                                                                                                          | Ability layer: A / X / Y / B use the first four abilities in play, LB / RB page          |
-| Menu / Start / +       | Forward: press the screen's ready forward button (Confirm, Pay, Play it, Next); Pause when none is ready | same                                                                                     |
-| View / Select / −      |                                                                                                          | Tap: villain recap; hold: game log; on a decision popup, tap Peek at table, hold the log |
-| Right stick            | Scroll the list or row under focus (hand, log, lists)                                                    | same                                                                                     |
-| R3 (right stick press) |                                                                                                          | Expand / Collapse a decision popup                                                       |
-| L3 (left stick press)  |                                                                                                          | Open your discard pile (A on the pile, a stop after the hand, does the same)             |
-| LB / RB (hold) + face  |                                                                                                          | Team rail, by seat order (A B X Y): LB + face View, RB + face Act (#1079)                |
+| Button                 | Everywhere                                                                                               | On the board                                                                                                                      |
+| ---------------------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| D-pad / left stick     | Move focus (stick: deadzone, then repeat; D-pad repeats when held)                                       | same                                                                                                                              |
+| A (bottom)             | Confirm / press                                                                                          | Play or use the focused card; with nothing focused, focus the forward button                                                      |
+| B (right)              | Back / cancel                                                                                            | Cancel the current mode; with nothing open, Pause                                                                                 |
+| Y (top)                | Inspect the focused card                                                                                 | same                                                                                                                              |
+| X (left)               | Guide focus toggle (unchanged)                                                                           | same                                                                                                                              |
+| LB / RB                | Previous / next page or tab                                                                              | Jump between zones: hand, your play area, villain and schemes, action bar                                                         |
+| LT (hold)              |                                                                                                          | Action layer: A Attack, X Thwart, Y Recover, B Change form, LB Undo, RB End turn, View Table view (once there is a second layout) |
+| RT (hold)              |                                                                                                          | Ability layer: A / X / Y / B use the first four abilities in play, LB / RB page                                                   |
+| Menu / Start / +       | Forward: press the screen's ready forward button (Confirm, Pay, Play it, Next); Pause when none is ready | same                                                                                                                              |
+| View / Select / −      |                                                                                                          | Tap: villain recap; hold: game log; on a decision popup, tap Peek at table, hold the log                                          |
+| Right stick            | Scroll the list or row under focus (hand, log, lists)                                                    | same                                                                                                                              |
+| R3 (right stick press) |                                                                                                          | Expand / Collapse a decision popup                                                                                                |
+| L3 (left stick press)  |                                                                                                          | Open your discard pile (A on the pile, a stop after the hand, does the same)                                                      |
+| LB / RB (hold) + face  |                                                                                                          | Team rail, by seat order (A B X Y): LB + face View, RB + face Act (#1079)                                                         |
 
 Start as forward, on every screen: a forward button is only pressed while it is ready, so a greyed Pay or a pick that
 can't be confirmed yet leaves Start to open Pause. The glyph beside each forward button shows Start. The one exception is
@@ -108,7 +108,7 @@ the setup screen ("Setting up the table"): MENU is on it all the time, so Start 
 
 Keyboard on the board (one-handed, by physical key; the Keyboard hand setting mirrors it onto IJKL): **WASD** move,
 **Space** select, **Q** back, **E** inspect, **Z X C V** Attack / Thwart / Recover / Change form, **1-4** abilities,
-**Shift+Space** End turn, **Ctrl+Z** Undo, **R / F** previous / next zone, **B** villain recap, **Shift+B** game log, **5** (6 on IJKL) discard pile,
+**Shift+Space** End turn, **Ctrl+Z** Undo, **R / F** previous / next zone, **B** villain recap, **Shift+B** game log, **5** (6 on IJKL) discard pile, **Shift+V** (**Shift+/** on IJKL) Table view, once there is a second layout,
 **F1-F4** the team rail's View on seat 1 to 4 and **Shift+F1-F4** its Act, under either hand (#1079).
 
 ## Detection and glyph families

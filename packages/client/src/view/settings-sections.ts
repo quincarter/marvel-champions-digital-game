@@ -10,6 +10,7 @@ import type { GuideSettingsRowId, SettingsRowId } from "./settings-rows.js";
 /** Every row the Settings screen can draw, by the id its focus stop is keyed on. */
 export type SettingsItemId =
   | SettingsRowId
+  | "table-layout"
   | "card-size"
   | "play-area-order"
   | "hand-order"
@@ -71,6 +72,7 @@ export type SettingsSectionId =
   | "cards-left"
   | "villain"
   | "cards"
+  | "table-view"
   | "window"
   | "screen"
   | "motion"
@@ -106,6 +108,8 @@ export function settingsSectionsOf(input: {
   /** A bundle that carries more than one card language (the web): the "Card art language" row. */
   readonly cardLanguage?: boolean;
   readonly gameVolume?: boolean;
+  /** More than one table layout to pick from: the Table view section, where a layout's own options go too. */
+  readonly tableView?: boolean;
   readonly desktopWindow?: boolean;
   /** The Couch mode row, first under Animation and display: shown where a choice besides Off fits, or while on. */
   readonly couchMode?: boolean;
@@ -187,6 +191,7 @@ export function settingsSectionsOf(input: {
         "threat-meter-style",
         "play-area-order",
         "hand-order",
+        "hand-card-notes",
         "hero-art",
         "core-art",
         "card-corners",
@@ -199,6 +204,9 @@ export function settingsSectionsOf(input: {
         "large-card-text",
       ],
     },
+    ...(input.tableView
+      ? [{ id: "table-view", title: t("tableView.title"), items: ["table-layout"] } satisfies SettingsSection]
+      : []),
     ...(input.desktopWindow
       ? [
           {
@@ -315,7 +323,7 @@ const TAB_SECTIONS: readonly {
 }[] = [
   { id: "gameplay", label: "settings.tab.gameplay", sections: ["gameplay", "cards-left", "villain"] },
   { id: "cards", label: "settings.tab.cards", sections: ["cards"] },
-  { id: "display", label: "settings.tab.display", sections: ["window", "screen", "motion"] },
+  { id: "display", label: "settings.tab.display", sections: ["table-view", "window", "screen", "motion"] },
   { id: "sound", label: "settings.tab.sound", sections: ["sound"] },
   { id: "guide", label: "settings.tab.guide", sections: ["guide"] },
   { id: "more", label: "settings.tab.more", sections: ["more", "media", "achievements", "custom", "cheats", "earned"] },

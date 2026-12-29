@@ -6,11 +6,21 @@
 import type { Rect } from "../view/layout.js";
 
 const slots = new Map<string, Rect>();
+/** Where a screen's own button left of the dark mode toggle begins, for the "Now playing" pill to open from. */
+const pillEdges = new Map<string, number>();
 let shown: Rect | null = null;
 
-export function setMusicSlot(sceneKey: string, rect: Rect | null): void {
+export function setMusicSlot(sceneKey: string, rect: Rect | null, pillEdge?: number): void {
+  if (rect && pillEdge !== undefined) pillEdges.set(sceneKey, pillEdge);
+  else pillEdges.delete(sceneKey);
   if (rect) slots.set(sceneKey, rect);
   else slots.delete(sceneKey);
+}
+
+/** The `pillEdge` given with the slot the button is drawn in, if any. */
+export function pillEdgeOf(slot: Rect): number | undefined {
+  const [key] = [...slots].find(([, rect]) => rect.x === slot.x && rect.y === slot.y) ?? [];
+  return key === undefined ? undefined : pillEdges.get(key);
 }
 
 export function musicSlots(): ReadonlyMap<string, Rect> {

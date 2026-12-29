@@ -1,6 +1,6 @@
 # mc-settings-sections
 
-A tab's rows, section by section, from the generic row elements: a switch or door is `mc-switch-row` (stop row:<id>), a choice is `mc-segments` with a heading and detail (cells row:<id>:<value>; tiles carry a second line), the Resolution row is `mc-settings-resolution`.
+A tab's rows, section by section, from the generic row elements: a switch or door is `mc-switch-row` (stop row:<id>), a choice is `mc-segments` with a heading and detail (cells row:<id>:<value>; tiles carry a second line), the Resolution row is `mc-settings-resolution`, a `layouts` row is `mc-settings-layouts` (tiles row:<id>:<layoutId>, press key <id>:<layoutId>).
 
 | Property   | Type                     | Meaning                      |
 | ---------- | ------------------------ | ---------------------------- |

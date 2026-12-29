@@ -1956,6 +1956,16 @@ export const en = {
   "board.form.change": "Change form",
   "board.form.changeShort": "Form",
   "board.menu": "MENU",
+  "tableView.title": "Table view",
+  "tableView.detail": "How the table is set out",
+  "tableView.layout": "Layout",
+  "tableView.done": "Done",
+  "tableView.back": "Back",
+  "tableView.backToMenu": "Back to the menu",
+  "tableView.allSettings": "All display settings",
+  "tableView.loading": "Loading that layout…",
+  "tableView.failed": "That layout could not be loaded. Check your connection and pick it again.",
+  "tableView.live": "Your game stays right here. Each change shows on it straight away.",
   "board.evidence": "EVIDENCE",
   "board.evidenceShort": "EVID.",
   "board.round": "RD {round}",
@@ -3636,6 +3646,9 @@ export const en = {
   "settings.notOffered.title": "Explain abilities not offered",
   "settings.notOffered.detail":
     "The first time a card's interrupt or response can't be used (no target, or a cost you can't pay), say why. The log always says it.",
+  "settings.handCardNotes.title": "Notes on hand cards",
+  "settings.handCardNotes.detail":
+    "Say on a card in your hand why you can't play it now. Off, it is still darker, and Inspect still says why.",
   "settings.battleBanter.title": "Battle banter",
   "settings.battleBanter.detail":
     "The villain and your heroes swap remarks as a fight turns. Campaign story lines stay either way.",

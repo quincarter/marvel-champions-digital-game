@@ -23,6 +23,7 @@ import {
 import type { TurnTone } from "../../view/whose-turn.js";
 import type { LogTicker } from "../../view/log-dock.js";
 import type { GlyphHints } from "../../ui/glyph-hints.js";
+import { drawTableLayoutIcon } from "../../ui/table-layout-icon.js";
 import type { BoardMotion, StatusStampState } from "./motion.js";
 import type { WatchBadge } from "../../view/live-watch-ui.js";
 import type { LivePill } from "../../view/live-pill.js";
@@ -100,6 +101,10 @@ export interface ChromeOptions {
   readonly buttons: McButton[];
   /** Baron Zemo's EVIDENCE button (`scenes/evidence.ts`), left of MENU; absent in every other game. */
   readonly onEvidence?: () => void;
+  /** Opens Table view, from a small table icon left of the corner buttons; absent while there is one layout. */
+  readonly onTableView?: () => void;
+  /** Hears where that button was drawn, for the keyboard and pad focus route. */
+  readonly onTableViewRect?: (rect: Rect) => void;
   /** Drives the round chip's pop and the phase toggle's fade-in when either just changed. */
   readonly motion: BoardMotion;
   /** The glyph hints, on layouts that show them: Esc / Menu hangs just below the MENU button. */
@@ -235,7 +240,25 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   setMusicSlot(scene.scene.key, musicRect);
   // Where the standing chips on the right edge stop: the dark mode toggle's slot (#459), left of the card language
   // button's (#337), left of the music button's.
-  const anchorX = themeSlotBeside(languageSlotBeside(musicRect)).x - 2;
+  const themeRect = themeSlotBeside(languageSlotBeside(musicRect));
+  let anchorX = themeRect.x - 2;
+  let logRow: Rect = { x: whole.x + 6, y: rect.y + rect.height, width: whole.width - 12, height: tickerRow - 4 };
+  if (options.onTableView) {
+    // An upright phone's top row has no room left beside whose turn it is, so there it ends the log's row.
+    const tableRect: Rect = ownRow
+      ? { x: logRow.x + logRow.width - 46, y: logRow.y, width: 46, height: logRow.height }
+      : { ...reportRect, x: themeRect.x - 8 - reportRect.width };
+    // The row is short for a thumb: the press area takes the gaps around the drawn button, to the screen's edge.
+    const press: Rect = ownRow
+      ? { x: tableRect.x - 6, y: tableRect.y - 4, width: tableRect.width + 12, height: tableRect.height + 8 }
+      : tableRect;
+    drawTableViewButton(scene, tableRect, press, options.buttons, options.onTableView);
+    if (!ownRow) setMusicSlot(scene.scene.key, musicRect, tableRect.x);
+    options.onTableViewRect?.(tableRect);
+    if (wide) options.hints?.hang(tableRect, ["tableView"], 16);
+    if (ownRow) logRow = { ...logRow, width: logRow.width - tableRect.width - 6 };
+    else anchorX = tableRect.x - 2;
+  }
 
   // The live round chip is the one red besides the forward action.
   const chip: Rect = { x: rect.x + 8, y: rect.y + 5, width: 54, height: rect.height - 10 };
@@ -339,11 +362,24 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
   const tickerX = left + step.width + 16;
   drawLogTicker(
     scene,
-    ownRow
-      ? { x: whole.x + 6, y: rect.y + rect.height, width: whole.width - 12, height: tickerRow - 4 }
-      : { x: tickerX, y: chip.y, width: rightEdge - tickerX, height: chip.height },
+    ownRow ? logRow : { x: tickerX, y: chip.y, width: rightEdge - tickerX, height: chip.height },
     options,
   );
+}
+
+/** The Table view button, with the table layout mark. */
+function drawTableViewButton(
+  scene: Phaser.Scene,
+  rect: Rect,
+  hit: Rect,
+  buttons: McButton[],
+  onClick: () => void,
+): void {
+  buttons.push(
+    new McButton(scene, { kind: "onInk", label: "", type: typeRole.label, rect, hit, enabled: true, onClick }),
+  );
+  const mark = scene.add.graphics();
+  drawTableLayoutIcon(mark, rect.x + rect.width / 2, rect.y + rect.height / 2, surface.paper.hex);
 }
 
 const STRIP_BUTTON = 44;

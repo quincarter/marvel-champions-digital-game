@@ -119,6 +119,7 @@ export const SCENE_LOADERS: Readonly<Record<string, () => Promise<SceneClass>>> 
   [SCENES.teamUpSplash]: () => import("./team-up-splash.js").then((m) => m.TeamUpSplashOverlay),
   [SCENES.turnBoostSpotlight]: () => import("./turn-boost-spotlight.js").then((m) => m.TurnBoostSpotlightOverlay),
   [SCENES.teamUpInfo]: () => import("./team-up-info.js").then((m) => m.TeamUpInfoOverlay),
+  [SCENES.tableView]: () => import("./table-view.js").then((m) => m.TableViewOverlay),
   [SCENES.evidence]: () => import("./evidence.js").then((m) => m.EvidenceOverlay),
   [SCENES.pileView]: () => import("./pile-view.js").then((m) => m.PileViewOverlay),
   [SCENES.deckLeft]: () => import("./deck-left.js").then((m) => m.DeckLeftOverlay),

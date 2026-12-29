@@ -86,6 +86,11 @@ export interface Settings {
    */
   readonly darkMode: boolean;
   /**
+   * The table layout picked in Table view, by its id in `table-layouts/index.ts`; null while none has been. An id this
+   * build does not have is kept and shows as the default table.
+   */
+  readonly tableLayout: string | null;
+  /**
    * Where installed custom packs' heroes and scenarios sit (issue #734, `packs/custom-content-prefs.ts`): on a shelf of
    * their own after the official ones ("bottom", the default), before them ("top"), or beside the wave each names.
    */
@@ -165,6 +170,12 @@ export interface Settings {
    * notice's "Don't show again" turns it off. The game log and Inspect say it either way. Defaults on.
    */
   readonly notOfferedNotices: boolean;
+  /**
+   * The note over a hand card that says why it can't be played now ("Wrong form", "Not an action", #659). Off, the card
+   * is still darker and Inspect still says why. The villain phase's own notes, and those on a card that is not in your hand, always show.
+   * Defaults on.
+   */
+  readonly handCardNotes: boolean;
   /**
    * Issue #1343: a callout when cards go toward a loss a card's own text sets (the allies under Operation Zero
    * Tolerance, the cards in The Collection): the cards that went, the card that loses the game, and how many are left,
@@ -659,6 +670,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
         ),
     largeCardText: false,
     darkMode: false,
+    tableLayout: null,
     customPlacement: "bottom",
     customUnlocked: true,
     sound: true,
@@ -678,6 +690,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     randomHeroFrom: "any",
     showPreconDecks: true,
     notOfferedNotices: true,
+    handCardNotes: true,
     lossCallouts: true,
     battleBanter: true,
     missionCard: true,

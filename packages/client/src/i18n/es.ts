@@ -1988,6 +1988,16 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.form.change": "Cambiar de forma",
   "board.form.changeShort": "Forma",
   "board.menu": "MENÚ",
+  "tableView.title": "Vista de la mesa",
+  "tableView.detail": "Cómo se coloca la mesa",
+  "tableView.layout": "Disposición",
+  "tableView.done": "Listo",
+  "tableView.back": "Volver",
+  "tableView.backToMenu": "Volver al menú",
+  "tableView.allSettings": "Todos los ajustes de pantalla",
+  "tableView.loading": "Cargando esa disposición…",
+  "tableView.failed": "No se pudo cargar esa disposición. Comprueba tu conexión y vuelve a elegirla.",
+  "tableView.live": "Tu partida sigue aquí. Cada cambio se ve al momento.",
   "board.evidence": "PRUEBAS",
   "board.evidenceShort": "PRUEB.",
   "board.round": "R. {round}",
@@ -3693,6 +3703,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.notOffered.title": "Explicar habilidades no ofrecidas",
   "settings.notOffered.detail":
     "La primera vez que no se pueda usar la interrupción o respuesta de una carta (sin objetivo, o con un coste que no puedes pagar), explica por qué. El registro siempre lo dice.",
+  "settings.handCardNotes.title": "Notas en las cartas de la mano",
+  "settings.handCardNotes.detail":
+    "Dice en una carta de tu mano por qué no puedes jugarla ahora. Sin las notas, sigue más oscura e Inspeccionar lo explica.",
   "settings.battleBanter.title": "Pullas en combate",
   "settings.battleBanter.detail":
     "El villano y tus héroes se lanzan frases según cambia el combate. La historia de la campaña se ve igual.",

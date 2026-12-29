@@ -47,6 +47,7 @@ import { saveDataRowDetail, saveDataRowTitle } from "../view/save-data-model.js"
 import { steamInstallRowDetail, steamInstallRowTitle } from "../view/steam-update.js";
 import { unlocksSummaryOf } from "../view/unlocks-model.js";
 import { unlocks } from "../progression/progression.js";
+import { tableLayoutRowInfoOf, tableViewOffered } from "../view/table-view-model.js";
 import { longPressRowShown } from "../view/long-press-peek.js";
 
 /** The Unlocks row's own id: a door to `scenes/unlocks.ts`, drawn after the Table toggles and only on Settings. */
@@ -117,6 +118,7 @@ export function settingsDeviceRowsFor(
   const add = (id: SettingsItemId, row: { readonly title: string; readonly detail: string }): void => {
     rows.push([id, { title: row.title, detail: row.detail }]);
   };
+  add("table-layout", tableLayoutRowInfoOf(settings));
   add("game-volume", gameVolumeRowInfoOf(knownMixerVolume() ?? 100));
   add("card-language", cardLanguageRowInfoOf(settings));
   if (mediaStoreNow() && anyMediaDownloadable())
@@ -174,6 +176,7 @@ export function settingsTabsFor(
     inspectCard: formFactorFor(width, height) === "phone",
     longPress: longPressRowShown(formFactorFor(width, height), globalThis.navigator?.maxTouchPoints ?? 0),
     gameVolume: followsWindowsMixer(),
+    tableView: tableViewOffered(),
     couchMode: couchModeShown(game, settings),
     desktopWindow: hasDesktopWindow(),
     discord: hasDesktopWindow(),
