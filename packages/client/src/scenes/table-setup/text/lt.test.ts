@@ -35,6 +35,7 @@ describe("lt", () => {
       expect(es("Standard set")).toBe("Conj. estándar");
       expect(es("No Standard set. Starts at stage I.")).toBe("Sin conjunto estándar. Empieza en la etapa I.");
       expect(es("Kingpin uses no Standard set.")).toBe("Kingpin no usa ningún conjunto estándar.");
+      expect(es("Clockwork uses no Expert set.")).toBe("Clockwork no usa ningún conjunto experto.");
       expect(es("Not used in this scenario")).toBe("No se usa en este escenario");
       expect(es("Encounter cards shuffled into every game.")).toBe("Se baraja en todas las partidas.");
       expect(es("Heroic level")).toBe("Nivel heroico");
@@ -42,6 +43,7 @@ describe("lt", () => {
     });
 
     it("words the modular labels piece by piece, with the card types as the guide names them", () => {
+      expect(es("1 required")).toBe("1 requerido");
       expect(es("1 required · 1 chosen")).toBe("1 requerido · 1 elegido");
       expect(es("Required by Rhino · 19 cards")).toBe("Lo exige Rino · 19 cartas");
       expect(es("Chosen · 6 cards · Treacheries")).toBe("Elegido · 6 cartas · Traiciones");

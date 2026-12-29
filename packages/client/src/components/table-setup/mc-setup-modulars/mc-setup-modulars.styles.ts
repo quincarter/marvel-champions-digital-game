@@ -84,8 +84,10 @@ export const McSetupModularsStyles = [
       display: flex;
       justify-content: flex-end;
     }
+    /* Wide: at the left, under the tiles it is about, not across an ultrawide's empty row. */
     .grid > .required-cards {
       grid-column: 1 / -1;
+      justify-content: flex-start;
     }
     .required-cards .tab {
       padding: 6px 8px;

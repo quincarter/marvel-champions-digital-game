@@ -5679,6 +5679,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "tableSetup.dealing": "Repartiendo…",
   "tableSetup.cards": "Cartas ▸",
   "tableSetup.cardsTab": "CARTAS ▸",
+  "tableSetup.villainsCardsTab": "Cartas de todos los villanos ▸",
   "tableSetup.extraTag": "EXTRA",
   "tableSetup.cardsN_one": "{count} carta",
   "tableSetup.cardsN_other": "{count} cartas",

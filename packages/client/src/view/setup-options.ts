@@ -285,18 +285,20 @@ const PLAIN_DIFFICULTY_SETS = {
 };
 
 /**
- * Why the Standard and Expert set chips are off here, or null where the scenario uses a Standard set. Breakout has
- * neither set ("The Wrecking Crew does not use other encounter sets", the pack's insert p. 7, "Adjustable Difficulty");
+ * Why the Standard or Expert set chips are off here, or null where the scenario uses both sets. Breakout has neither
+ * set ("The Wrecking Crew does not use other encounter sets", the pack's insert p. 7, "Adjustable Difficulty");
  * Kingpin has no Standard set but still takes the Expert set (MC60 p. 23). The Hood insert's alternatives stand in
- * only "when a scenario requires" the set.
+ * only "when a scenario requires" the set. A pack scenario may have a Standard set and no Expert set.
  */
 export function noDifficultySetsReason(
   scenario: Pick<Scenario, "name" | "standardEncounterSetIds" | "expertEncounterSetIds"> | undefined,
 ): string | null {
-  if (!scenario || scenario.standardEncounterSetIds.length > 0) return null;
-  return scenario.expertEncounterSetIds.length > 0
-    ? `${scenario.name} uses no Standard set.`
-    : `${scenario.name} uses no Standard or Expert set.`;
+  if (!scenario) return null;
+  const standard = scenario.standardEncounterSetIds.length > 0;
+  const expert = scenario.expertEncounterSetIds.length > 0;
+  if (standard && expert) return null;
+  if (standard) return `${scenario.name} uses no Expert set.`;
+  return expert ? `${scenario.name} uses no Standard set.` : `${scenario.name} uses no Standard or Expert set.`;
 }
 
 /** An installed house rule the setup can switch on (a loaded `house-rule` pack that adds traits). */
@@ -367,7 +369,8 @@ export function setupOptionRowsOf(
   const plain = noSets === null ? null : difficultySetAlternativesFor(PLAIN_DIFFICULTY_SETS);
   if (offer.difficultySets.standard.length > 0)
     rows.push(setRow("standard", offer.difficultySets.standard, draft.difficultySets?.standard as string | undefined));
-  else if (plain) rows.push(setRow("standard", plain.standard, undefined, noSets));
+  else if (plain && record?.standardEncounterSetIds.length === 0)
+    rows.push(setRow("standard", plain.standard, undefined, noSets));
   if (expertSetApplies(draft)) {
     if (offer.difficultySets.expert.length > 0)
       rows.push(setRow("expert", offer.difficultySets.expert, draft.difficultySets?.expert as string | undefined));

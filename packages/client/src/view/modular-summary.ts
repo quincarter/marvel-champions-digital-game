@@ -24,6 +24,13 @@ export function modularPicksAreSetAside(scenario: Scenario): boolean {
 /** A scenario that sets modular sets aside and shuffles none in at the start (Mojo): 1B brings one of them in at setup. */
 export const setAsideJoinsAtSetup = modularPicksAreSetAside;
 
+/** The table picks no modular set to shuffle in here, and none is drawn from a pool (Breakout, The Sinister Six, The Hood). */
+export const picksNoModularSets = (scenario: Scenario): boolean =>
+  scenario.modularSetCount === 0 && scenario.modularSetPool === undefined;
+
+/** A main scheme of this scenario brings modular sets in with it (`mainSchemeModularSets`, #1193). */
+export const bindsModularSets = (scenario: Scenario): boolean => (scenario.mainSchemeModularSets ?? []).length > 0;
+
 /** A pooled scenario's modular sets as one phrase for Scenario select, null for every other scenario. */
 export function pooledModularSummary(scenario: Scenario): string | null {
   if (!scenario.modularSetPool) return null;
@@ -75,9 +82,12 @@ export function modularHeaderRightLabel(
     if (pickedCount === count) return `${required} · ${count} chosen`;
     return `${required} · ${pickedCount} of ${count} chosen, or pick Random`;
   }
-  // A scenario that shuffles no modular set in and sets none aside (Breakout, Sinister Six), with the house rule off.
-  if (count === 0 && houseCount === null && scenario.setAsideModularSetCount === undefined)
-    return `${required} · no modular sets`;
+  // The table picks none and the house rule is off: "no modular sets", unless the scenario's own setup or main scheme
+  // sets some aside (The Hood), whose sets are chosen in a section or option of their own.
+  if (picksNoModularSets(scenario) && houseCount === null)
+    return scenario.setAsideModularSetCount === undefined && !bindsModularSets(scenario)
+      ? `${required} · no modular sets`
+      : required;
   // A deselected pick leaves the table short until another is picked (#161): the label says so.
   if (pickedCount < count) return `${required} · ${pickedCount} of ${count} chosen`;
   const chosen = `${required} · ${count} chosen`;

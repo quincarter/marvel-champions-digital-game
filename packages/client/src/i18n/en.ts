@@ -5582,6 +5582,7 @@ export const en = {
   "tableSetup.dealing": "Dealing it out…",
   "tableSetup.cards": "Cards ▸",
   "tableSetup.cardsTab": "CARDS ▸",
+  "tableSetup.villainsCardsTab": "All villains' cards ▸",
   "tableSetup.extraTag": "EXTRA",
   "tableSetup.cardsN_one": "{count} card",
   "tableSetup.cardsN_other": "{count} cards",

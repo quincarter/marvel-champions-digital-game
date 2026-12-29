@@ -105,6 +105,8 @@ describe("MojoMania's Set the table and Scenario select labels", () => {
     expect(modularHeaderRightLabel(scenarioOf("spiral"), 1, 1, 3)).toBe("1 required · 3 chosen");
     expect(modularHeaderRightLabel(scenarioOf("spiral"), 1, 1, 2)).toBe("1 required · 2 of 3 chosen, or pick Random");
     expect(modularHeaderRightLabel(scenarioOf("magog"), 1, 1, 0)).toBe("1 required · 1 random");
+    // The Hood sets its own sets aside, in a section of their own: neither "0 chosen" nor "no modular sets" is true.
+    expect(modularHeaderRightLabel(scenarioOf("the-hood"), 1, 1, 0)).toBe("1 required");
     expect(modularHeaderRightLabel(scenarioOf("rhino"), 1, 1, 1)).toBe("1 required · 1 chosen");
     expect(modularHeaderRightLabel(scenarioOf("rhino"), 1, 1, 0)).toBe("1 required · 0 of 1 chosen");
     expect(modularHeaderRightLabel(scenarioOf("four-horsemen"), 1, 1, 1)).toBe("1 required · 1 of 2 chosen");

@@ -10,6 +10,7 @@ import {
   applySetupOption,
   effectiveHorsemanSides,
   isSetChoiceRow,
+  noDifficultySetsReason,
   offerOf,
   optionActionsOf,
   reconcileWithOffer,
@@ -130,6 +131,14 @@ describe("Standard and Expert set choice (Q10 = A)", () => {
     expect(standard).toMatchObject({ id: "standardSet", unavailable: "Kingpin uses no Standard set." });
     expect(expert!.id).toBe("expertSet");
     expect(expert!.unavailable).toBeUndefined();
+  });
+
+  test("only the set a scenario lacks is off: a pack scenario with a Standard set and no Expert set", () => {
+    const rhino = POOL_SCENARIOS.find((s) => (s.id as string) === "rhino")!;
+    expect(noDifficultySetsReason(rhino)).toBeNull();
+    expect(noDifficultySetsReason({ ...rhino, name: "Clockwork", expertEncounterSetIds: [] })).toBe(
+      "Clockwork uses no Expert set.",
+    );
   });
 
   test("an unlisted or stale action changes nothing", () => {

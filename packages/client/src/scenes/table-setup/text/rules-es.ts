@@ -99,6 +99,7 @@ export const RULES_ES: readonly Rule[] = [
   [/^No Standard set\. Starts at stage (\S+)\.$/, (s) => `Sin conjunto estándar. Empieza en la etapa ${s}.`],
   [/^No Expert set\. Starts at stage (\S+)\.$/, (s) => `Sin conjunto experto. Empieza en la etapa ${s}.`],
   [/^(.+) uses no Standard set\.$/, (name) => `${name} no usa ningún conjunto estándar.`],
+  [/^(.+) uses no Expert set\.$/, (name) => `${name} no usa ningún conjunto experto.`],
   [/^(.+) uses no Standard or Expert set\.$/, (name) => `${name} no usa ningún conjunto estándar ni experto.`],
   [/^Expert set added\. Starts at stage (\S+)\.$/, (s) => `Se añade el conjunto experto. Empieza en la etapa ${s}.`],
   [
