@@ -14,11 +14,12 @@ import { attachmentEdgesLayout, type AttachmentEdge } from "../../../view/attach
 import {
   attachmentChipDamage,
   attachmentChipText,
+  attachmentLiveText,
   tuckedLine,
   type CharacterPanel,
 } from "../../../view/board-model.js";
 import type { Rect } from "../../../view/layout.js";
-import { drawMoreBox, makeAttachedTap, openTucked, urgentFirst } from "../character-panel.js";
+import { drawMoreBox, hasPicture, makeAttachedTap, openTucked, urgentFirst } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { dimAlpha, edgeState } from "../selection.js";
 
@@ -96,17 +97,20 @@ function drawEdge(
     footTop = tucked.y - 2;
   }
 
-  // The words run up the strip, on an ink band so they read over any art.
+  // The words run up the strip, on an ink band so they read over any art. With no picture nothing else names the card.
+  const named = ctx.cardLabels || !hasPicture(ctx, attachment);
   const words = [
-    usable ? "▶" : null,
-    owed ? `${t("attached.owed")} ·` : null,
-    attachmentChipText(attachment),
+    // With no label the mark may be all it says, and stays through a selection.
+    usable || (!named && ctx.marks?.usableAbilities.has(id)) ? "▶" : null,
+    [owed ? t("attached.owed") : null, named ? attachmentChipText(attachment) : attachmentLiveText(attachment)]
+      .filter(Boolean)
+      .join(" · "),
     attachment.tuckedCount > 0 ? tuckedLine(attachment, false) : null,
   ]
     .filter(Boolean)
     .join(" ");
   const length = footTop - strip.y - 12;
-  if (length >= 24) {
+  if (words && length >= 24) {
     const caption = label(scene, 0, 0, words, typeRole.label, surface.paper.hex, dim);
     fitWrapped(caption, length, inner >= 30 ? 2 : 1, typeRole.label.size);
     const band = Math.min(inner, Math.ceil(caption.height) + 4);

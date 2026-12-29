@@ -26,7 +26,14 @@ export function drawHandResources(
   if (!statIconsHere(ctx)) return;
   const multiplying = paying ? null : card.multiplying;
   const icons = paying ?? card.resourceIcons;
-  const plan = handCardTiles(icons, multiplying?.over ?? null, card.cost !== null, face, shown, taken);
+  const plan = handCardTiles(
+    icons,
+    multiplying?.over ?? null,
+    { costs: card.cost !== null, ally: card.ally },
+    face,
+    shown,
+    taken,
+  );
   if (!plan) return;
   const { scene } = ctx;
   const place = (frame: StatIconFrame, at: Rect): void => {

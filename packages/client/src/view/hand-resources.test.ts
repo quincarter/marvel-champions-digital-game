@@ -107,7 +107,7 @@ describe("where the tiles go on a hand card", () => {
   const shown = { ...face, width: 48 };
   const sideways = { x: 0, y: 25, width: 27, height: 45 };
   const at = (costs: boolean, strip: typeof face, taken: (typeof face)[]) =>
-    handCardTiles(["energy"], null, costs, face, strip, taken)?.tiles[0]!.at;
+    handCardTiles(["energy"], null, { costs, ally: false }, face, strip, taken)?.tiles[0]!.at;
 
   it("is under the cost while anything fits there, beside a sideways tag too", () => {
     expect(at(true, shown, [])!.y).toBeGreaterThanOrEqual(20);
@@ -123,6 +123,15 @@ describe("where the tiles go on a hand card", () => {
   it("is never over a changed price, even where that leaves no place at all", () => {
     const price = { x: 0, y: 0, width: 30, height: 18 };
     expect(at(true, { ...face, width: 34 }, [sideways, price])).toBeUndefined();
+  });
+
+  it("leaves an ally's THW and ATK in sight: beside them, under them in a fan, over them only as a last resort", () => {
+    const ally = (strip: typeof face) =>
+      handCardTiles(["energy"], null, { costs: true, ally: true }, face, strip, [])!.tiles[0]!.at;
+    expect(ally(shown)).toMatchObject({ x: 10, y: 20 });
+    // The next card of the fan lies over all but the left edge.
+    expect(ally({ ...face, width: 14 })).toMatchObject({ x: 0, y: 39.5 });
+    expect(ally({ ...face, width: 14, height: 38 })).toMatchObject({ x: 0, y: 20 });
   });
 
   it("has the top free on a card that prints no cost", () => {
