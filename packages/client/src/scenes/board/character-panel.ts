@@ -57,6 +57,7 @@ import {
   attachmentChipDamageTag,
   attachmentChipText,
   counterNote,
+  changedHandSizeText,
   handSizeChipText,
   pipLabel,
   threatNote,
@@ -109,6 +110,8 @@ export interface DrawCharacterOptions {
    * read (a short row of loose cards).
    */
   readonly exhaustTilt?: boolean;
+  /** A line of words the caller lays over the card: its attached pictures leave it clear where they can. */
+  readonly spare?: Rect;
   /**
    * Called with the keyword tag a card-shaped panel had no room to draw as a strip under its art (the stat badges come
    * first), so the caller can carry it somewhere else, as the minion row does on its chip above the tile.
@@ -1078,8 +1081,8 @@ function drawCardShapedPanel(
     if (panel.ownedBy && rect.height >= 40) strips.push({ text: panel.ownedBy, tone: "note" });
     if (panel.countNote && rect.height >= 40) strips.push({ text: panel.countNote, tone: "note" });
     // A card-shaped identity has little room: its hand size shows only when it is not the printed one.
-    if (panel.handSize && panel.handSize.value !== panel.handSize.printed && rect.height >= 80)
-      strips.push({ text: handSizeChipText(panel.handSize), tone: "note" });
+    const handSize = changedHandSizeText(panel.handSize);
+    if (handSize && rect.height >= 80) strips.push({ text: handSize, tone: "note" });
     if (rect.height >= 40) {
       for (const line of controller.refusedAbilityLines(panel.instanceId)) strips.push({ text: line, tone: "note" });
     }
@@ -1229,6 +1232,7 @@ function drawCardShapedPanel(
       bottom: (column?.hp?.y ?? inner.y + inner.height - plan.reserved) - 3,
       obstacles: printed ? printedObstacles(printed, panel) : badgeObstacles(column?.badges ?? [], badgeFacesOf(panel)),
       count: pictured.length,
+      ...(options.spare ? { spare: options.spare } : {}),
     });
     if (!thumbs) plan = planStrips(panel.attachments);
   }
