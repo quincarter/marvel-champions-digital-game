@@ -83,7 +83,7 @@ function table(reduced = false) {
     } as unknown as BoardLayout;
     swap.drawn(new Map());
   };
-  /** Face-off drawn with the sides' own cards as the player picked. */
+  /** A table with two sides drawn with the sides' own cards as the player picked. */
   const drawCards = (mode: string): void => {
     shown.options = { characterCard: mode };
     shown.layout = {

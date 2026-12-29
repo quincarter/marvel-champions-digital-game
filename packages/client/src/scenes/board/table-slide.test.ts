@@ -150,8 +150,8 @@ describe("the slide as a mat turns round", () => {
   });
 });
 
-/** Face-off as a slide sees it: the hero's own card on his side, a pile and a card in play, and a ring over them. */
-function faceOff(choice: "shown" | "tucked" | "hidden", pileX = 300) {
+/** A table with two sides as a slide sees it: the hero's own card on his side, a pile and a card in play, and a ring over them. */
+function twoSides(choice: "shown" | "tucked" | "hidden", pileX = 300) {
   const spots = {
     shown: { mode: "shown", rest: rect(0), out: rect(0), edge: null, beyond: null },
     tucked: { mode: "tucked", rest: rect(120), out: rect(210), edge: rect(200), beyond: [] },
@@ -174,7 +174,7 @@ function faceOff(choice: "shown" | "tucked" | "hidden", pileX = 300) {
     return new Map([["hero", { spot: choice === "hidden" ? null : spots[choice], drawn }]]);
   };
   const table = {
-    id: "face-off",
+    id: "sides",
     layout: {
       formFactor: "desktop",
       viewport: { x: 0, y: 0, width: 1440, height: 900 },
@@ -200,8 +200,8 @@ function faceOff(choice: "shown" | "tucked" | "hidden", pileX = 300) {
 describe("the slide as the sides' own cards are shown, tucked or hidden", () => {
   it("moves the card and what makes room for it, and leaves the cards in play to their groups", () => {
     const slide = new TableSlide();
-    slide.drawn(faceOff("shown").table, false);
-    const next = faceOff("tucked", 330);
+    slide.drawn(twoSides("shown").table, false);
+    const next = twoSides("tucked", 330);
     expect(slide.ahead(next.table, false).slides).toBe("cards");
     expect(slide.drawn(next.table, false)).toBe("cards");
     // The card is drawn at 120 and lay at 0; the pile was at 300.
@@ -214,8 +214,8 @@ describe("the slide as the sides' own cards are shown, tucked or hidden", () => 
 
   it("tucks the card in between the table's cards and its side, whose buttons stay on top", () => {
     const slide = new TableSlide();
-    slide.drawn(faceOff("shown").table, false);
-    const { table: next, card, picture, button } = faceOff("tucked");
+    slide.drawn(twoSides("shown").table, false);
+    const { table: next, card, picture, button } = twoSides("tucked");
     slide.drawn(next, false);
     expect(card.depth).toBeGreaterThan(picture.depth);
     now += 600;
@@ -229,10 +229,10 @@ describe("the slide as the sides' own cards are shown, tucked or hidden", () => 
 
   it("keeps a hidden card on the table while it fades, in every draw until it is gone", () => {
     const slide = new TableSlide();
-    slide.drawn(faceOff("tucked").table, false);
+    slide.drawn(twoSides("tucked").table, false);
     const alphas = [0, 100, 200].map((passed) => {
       now = 1000 + passed;
-      const next = faceOff("hidden");
+      const next = twoSides("hidden");
       expect(slide.ahead(next.table, false).leaving.get("hero")?.mode).toBe("tucked");
       slide.drawn({ ...next.table, sideCards: next.sideCards("tucked") }, false);
       return next.card.alpha;
@@ -242,17 +242,17 @@ describe("the slide as the sides' own cards are shown, tucked or hidden", () => 
     expect(alphas[2]).toBeLessThan(alphas[1]!);
     expect(alphas[2]).toBeGreaterThan(0);
     now = 3000;
-    expect(slide.ahead(faceOff("hidden").table, false).leaving.size).toBe(0);
+    expect(slide.ahead(twoSides("hidden").table, false).leaving.size).toBe(0);
   });
 
   it("goes back from where the card is when the pick is changed back on its way", () => {
     const slide = new TableSlide();
-    slide.drawn(faceOff("shown").table, false);
-    const there = faceOff("tucked");
+    slide.drawn(twoSides("shown").table, false);
+    const there = twoSides("tucked");
     slide.drawn(there.table, false);
     now += 200;
     slide.pose();
-    const back = faceOff("shown");
+    const back = twoSides("shown");
     slide.drawn(back.table, false);
     expect(back.card.x).toBeCloseTo(there.card.x + 120, 5);
     expect(back.card.depth, "still over the table's cards").toBe(there.card.depth);
@@ -261,10 +261,10 @@ describe("the slide as the sides' own cards are shown, tucked or hidden", () => 
 
   it("fades a card over the table's cards when it is hidden on its way", () => {
     const slide = new TableSlide();
-    slide.drawn(faceOff("shown").table, false);
-    slide.drawn(faceOff("tucked").table, false);
+    slide.drawn(twoSides("shown").table, false);
+    slide.drawn(twoSides("tucked").table, false);
     now += 600;
-    const next = faceOff("hidden");
+    const next = twoSides("hidden");
     slide.drawn({ ...next.table, sideCards: next.sideCards("tucked") }, false);
     expect(next.card.depth).toBeGreaterThan(0);
     expect(next.picture.depth, "it had gone in under its side").toBeGreaterThan(next.card.depth);
@@ -272,8 +272,8 @@ describe("the slide as the sides' own cards are shown, tucked or hidden", () => 
 
   it("moves the window of a group its own motion moves, and not the group a second time", () => {
     const slide = new TableSlide();
-    slide.drawn(faceOff("shown").table, false);
-    const next = faceOff("tucked", 330);
+    slide.drawn(twoSides("shown").table, false);
+    const next = twoSides("tucked", 330);
     const window = { x: 0, y: 0 };
     next.ally.mask = { maskGameObject: window };
     slide.drawn(next.table, false);
@@ -282,10 +282,10 @@ describe("the slide as the sides' own cards are shown, tucked or hidden", () => 
 
   it("ends when the screen is turned on the way", () => {
     const slide = new TableSlide();
-    slide.drawn(faceOff("shown").table, false);
-    slide.drawn(faceOff("tucked").table, false);
+    slide.drawn(twoSides("shown").table, false);
+    slide.drawn(twoSides("tucked").table, false);
     now += 100;
-    const turned = faceOff("tucked");
+    const turned = twoSides("tucked");
     const layout = { ...turned.table.layout, viewport: { x: 0, y: 0, width: 900, height: 1440 } };
     slide.drawn({ ...turned.table, layout }, false);
     expect(turned.card.x).toBe(0);
@@ -294,19 +294,19 @@ describe("the slide as the sides' own cards are shown, tucked or hidden", () => 
 
   it("leaves the cards alone where the player picked nothing: a villain phase along the foot took their room", () => {
     const slide = new TableSlide();
-    const before = faceOff("tucked").table;
+    const before = twoSides("tucked").table;
     slide.drawn(before, false);
-    const after = { ...faceOff("hidden").table, options: before.options };
+    const after = { ...twoSides("hidden").table, options: before.options };
     expect(slide.ahead(after, false)).toEqual({ slides: null, leaving: new Map() });
     expect(slide.drawn(after, false)).toBeNull();
   });
 
   it("leaves no hidden card behind when its time runs out while the table is drawn", () => {
     const slide = new TableSlide();
-    slide.drawn(faceOff("tucked").table, false);
+    slide.drawn(twoSides("tucked").table, false);
     const draw = (from: number, to: number) => {
       now = from;
-      const next = faceOff("hidden");
+      const next = twoSides("hidden");
       const going = slide.ahead(next.table, false).leaving.size > 0;
       now = to;
       slide.drawn({ ...next.table, sideCards: next.sideCards(going ? "tucked" : null) }, false);
@@ -322,7 +322,7 @@ describe("the slide as the sides' own cards are shown, tucked or hidden", () => 
 
   it("moves nothing on an upright table between shown, which has no room there, and hidden", () => {
     const upright = (choice: "shown" | "hidden") => {
-      const { table: made, sideCards } = faceOff(choice);
+      const { table: made, sideCards } = twoSides(choice);
       const card = choice === "shown" ? { mode: choice, under: "foot", peek: 0 } : undefined;
       const layout = { ...made.layout, sides: { hero: { card } } } as unknown as BoardLayout;
       return { ...made, layout, sideCards: sideCards(null) };
@@ -335,8 +335,8 @@ describe("the slide as the sides' own cards are shown, tucked or hidden", () => 
 
   it("neither slides nor fades with reduced motion", () => {
     const slide = new TableSlide();
-    slide.drawn(faceOff("shown").table, true);
-    expect(slide.ahead(faceOff("hidden").table, true).leaving.size).toBe(0);
-    expect(slide.drawn(faceOff("tucked").table, true)).toBeNull();
+    slide.drawn(twoSides("shown").table, true);
+    expect(slide.ahead(twoSides("hidden").table, true).leaving.size).toBe(0);
+    expect(slide.drawn(twoSides("tucked").table, true)).toBeNull();
   });
 });

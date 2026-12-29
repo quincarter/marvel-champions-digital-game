@@ -1,6 +1,6 @@
 /**
- * How a character's own card goes to its new place when the player shows, tucks or hides it (Face-off's "Hero and
- * villain cards"). A card tucked away leaves its side, clear of the edge, and goes in under it; shown again it comes
+ * How a character's own card goes to its new place when the player shows, tucks or hides it. A
+ * card tucked away leaves its side, clear of the edge, and goes in under it; shown again it comes
  * back the same way. A hidden one fades where it lies.
  */
 
