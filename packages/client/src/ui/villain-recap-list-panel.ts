@@ -100,7 +100,12 @@ export function drawVillainRecapListPanel(scene: Phaser.Scene, args: RecapListAr
 
   const { sheet } = layout;
   const g = scene.add.graphics();
-  g.fillStyle(surface.paper.hex, 1).fillRect(sheet.x, sheet.y, sheet.width, sheet.height);
+  // In two halves. A fill is two triangles, and on a multisampled canvas (under 2x) a sheet as big as the dark scrim
+  // below it showed a faint dashed diagonal where the two met; neither half shares that diagonal.
+  const half = Math.round(sheet.height / 2);
+  g.fillStyle(surface.paper.hex, 1)
+    .fillRect(sheet.x, sheet.y, sheet.width, half)
+    .fillRect(sheet.x, sheet.y + half, sheet.width, sheet.height - half);
   g.lineStyle(border.object, surface.ink.hex, 1).strokeRect(sheet.x, sheet.y, sheet.width, sheet.height);
 
   const title = scene.add
