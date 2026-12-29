@@ -354,6 +354,7 @@ import { aboveBox, cardUnder, mostlyUnder, picksOnTable, sideAbove } from "../vi
 import { localChoice, setLocalChoice } from "../view/local-choice.js";
 import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
 import { focusKey, identityNotesIn, tapAnswersFor } from "./board/selection.js";
+import { landingSound, type LandingSound } from "../audio/landing-sound.js";
 import { yieldWhy } from "./board/basic-button.js";
 import { focusNeedsDraw, focusReader, greyedReader, inputSignature } from "../view/focus-redraw.js";
 import { addTapTarget } from "./board/tap-target.js";
@@ -1648,6 +1649,8 @@ export class BoardScene extends Phaser.Scene {
             tags: this.#frame.handTags.map((tag) => tag.getWrappedText()),
           };
         },
+        // The hand cards standing up out of a fanned hand, for the mouse or the ring.
+        handLifted: () => [...this.#frame.handTurns.keys()].filter((id) => this.#frame.hoverSizeRects.has(id)),
         // A mill reveal of `discarded` real cards from the top of the first seat's deck, the first `toHand` of them
         // returned to hand (a long mill the engine's cards rarely make): draws the strip and its "+N more" tile.
         millReveal: (discarded: number, toHand: number) => {
@@ -3432,6 +3435,7 @@ export class BoardScene extends Phaser.Scene {
         } else if (sides) {
           const side = plan ? sideAbove(sides.hero, plan.rect) : sides.hero;
           drawSide(ctx, side, model.me, {
+            inPlay: new Set(model.myPlayArea.map((panel) => panel.instanceId)),
             kind: "hero",
             playerId: model.perspectiveId,
             statsElsewhere: layout.basics !== undefined,
@@ -5608,8 +5612,20 @@ export class BoardScene extends Phaser.Scene {
     this.#drawFocusRing(anchor);
   }
 
-  /** The card keyboard or pad focus is on, when the board holds it. */
+  /**
+   * The villain phase docked beside loose cards (its recap too) takes the keys and draws its own ring.
+   * Only that phase docks, and it undocks as it goes; asking the scene would miss the draw made while it starts.
+   */
+  #dockHasFocus(): boolean {
+    return this.#layout?.looseCards === true && !!this.#villainDockRects?.panel;
+  }
+
+  /**
+   * The card keyboard or pad focus is on, when the board holds it: none while the docked phase does, or a hand fan would
+   * keep that card up over the others.
+   */
   #focusedCard(): InstanceId | null {
+    if (this.#dockHasFocus()) return null;
     return this.#focusRegion === "board" && this.#focus?.kind === "card" ? this.#focus.instanceId : null;
   }
 
@@ -6065,9 +6081,7 @@ export class BoardScene extends Phaser.Scene {
     // The decision's controller is on the log's names: the table's ring and its legend ("E Inspect") would promise a press
     // the log takes. The table's focus is kept for when the decision is answered.
     if (this.#focusRegion !== "board" || logRing || this.#decisionLogCue) return null;
-    // The villain phase docked beside loose cards (its recap too) takes the keys and draws its own ring.
-    // Only that phase docks, and it undocks as it goes; asking the scene would miss the draw made while it starts.
-    if (this.#layout?.looseCards && this.#villainDockRects?.panel) return null;
+    if (this.#dockHasFocus()) return null;
     // A new cost prompt (the next answer a compound cost owes) starts on the bar's first stop, not the last one's.
     const promptSerial = this.#controller.costPromptSerial();
     if (promptSerial !== this.#costPromptSerial) {
@@ -6422,6 +6436,7 @@ export class BoardScene extends Phaser.Scene {
       this.scene.isActive();
     const coming = this.#dockSlide;
     coming?.tween.stop();
+    coming?.sound?.end();
     this.#dockSlide = null;
     const from = this.#dockShown;
     this.#dockTween?.stop();
@@ -6468,10 +6483,13 @@ export class BoardScene extends Phaser.Scene {
     in: number;
     readonly leaving: { readonly request: VillainDockRequest } | null;
     readonly tween: Phaser.Tweens.Tween;
+    /** The sound of a panel coming in, from its start. */
+    readonly sound: LandingSound | null;
   } | null = null;
 
   #slideDock(leaving: { readonly request: VillainDockRequest } | null, start: number): void {
     const end = leaving ? 0 : 1;
+    const sound = !leaving && start === 0 ? landingSound("villain-panel", VILLAIN_DOCK_SLIDE_MS) : null;
     const tween = this.tweens.addCounter({
       from: start,
       to: end,
@@ -6479,6 +6497,7 @@ export class BoardScene extends Phaser.Scene {
       ease: "Cubic.easeOut",
       onUpdate: (running) => {
         if (!this.#dockSlide) return;
+        sound?.at(running.progress * VILLAIN_DOCK_SLIDE_MS);
         this.#dockSlide.in = running.getValue() ?? end;
         this.#draw();
       },
@@ -6488,7 +6507,7 @@ export class BoardScene extends Phaser.Scene {
         this.events.emit(VILLAIN_DOCK_CHANGED, this.#villainDockRects);
       },
     });
-    this.#dockSlide = { in: start, leaving, tween };
+    this.#dockSlide = { in: start, leaving, tween, sound };
     this.#draw();
     this.events.emit(VILLAIN_DOCK_CHANGED, this.#villainDockRects);
   }

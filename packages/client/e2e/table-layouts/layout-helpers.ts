@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { waitFor, zoneRect } from "../helpers.js";
+import { PAD, padTap } from "../pad-e2e-helpers.js";
 import type { Rect } from "../wave6-helpers-b.js";
 
 /** What the browser tests of every table layout need: each takes the layout's id, and none knows one. */
@@ -122,3 +123,7 @@ export async function walkTo(
   }
   throw new Error(`never reached ${target}: ${trail.join(", ")}`);
 }
+
+/** `walkTo` with the D-pad. */
+export const padTo = (page: Page, target: string): Promise<void> =>
+  walkTo(page, target, (way) => padTap(page, PAD[way]));

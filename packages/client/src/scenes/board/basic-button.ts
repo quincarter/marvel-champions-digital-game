@@ -123,7 +123,7 @@ export function drawBasicButton(
   const canWhy = Boolean(button && !button.enabled && why);
   const drawReason = (words: string): Phaser.GameObjects.Container => {
     const line = drawWhyLine(scene, home, cell, words, words, whyRoom);
-    // On loose cards the reason can stand where the power's badge does: it is read over it.
+    // On loose cards the reason stands where the power's badge does: it is read over it.
     if (ctx.looseCards) line.setDepth(WHY_OVER_HINTS);
     return line;
   };

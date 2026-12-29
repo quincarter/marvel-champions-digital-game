@@ -130,9 +130,9 @@ export interface LooseMotionInput {
   readonly cardId?: SpecialInput["cardId"];
   readonly deckOf?: SpecialInput["deckOf"];
   readonly onSide?: SpecialInput["onSide"];
-  readonly seat?: SpecialInput["seat"];
   /** The character just dropped on its target: it strikes at once, since the arrow has shown where it goes. */
   readonly dropped?: InstanceId | null;
+  readonly seat?: SpecialInput["seat"];
   /** What a campaign box's cards did in this command (`loose-campaign-changes.ts`). */
   readonly campaign?: readonly CampaignChange[];
 }
