@@ -15,7 +15,7 @@ export const PLACE_STRIP = { share: 0.75, widest: 340, least: 80, lowest: 40, ta
 /** In a row: what each main and each side scheme keeps. */
 const ROW_KEEPS = { main: 130, side: 96 } as const;
 /** In a column: a strip's height under the schemes, and the height the schemes keep over it. */
-const UNDER = { share: 0.27, least: 46, most: 84, card: 260 } as const;
+const UNDER = { share: 0.27, least: 46, most: 84, card: 260, narrow: 150, twoRows: 58 } as const;
 const COLUMN_KEEPS = { main: 64, side: 44, sides: 3 } as const;
 
 /** A strip says its counts as plates and has no room for cards on or under it: such a card stays a card. */
@@ -74,11 +74,14 @@ function inRow(area: Rect, count: number, input: BesideSchemesInput): { rest: Re
 
 /** `count` slots side by side under a column of schemes, or null where one of them or the schemes would not read. */
 function underColumn(area: Rect, count: number, input: BesideSchemesInput): { rest: Rect; slots: Rect[] } | null {
-  const height = Math.round(Math.max(UNDER.least, Math.min(UNDER.most, area.height * UNDER.share)));
   const widest = input.cardsAt ? UNDER.card : PLACE_STRIP.widest;
   const width = Math.floor(Math.min(widest, (area.width - GAP * (count - 1)) / count));
-  const rest = { ...area, height: area.height - height - GAP };
+  const usual = Math.round(Math.max(UNDER.least, Math.min(UNDER.most, area.height * UNDER.share)));
   const keeps = input.mains * COLUMN_KEEPS.main + Math.min(input.sides, COLUMN_KEEPS.sides) * COLUMN_KEEPS.side;
+  // A narrow strip says where you are and what it does on two rows: taller, where the schemes can spare it.
+  const taller = width < UNDER.narrow && area.height - UNDER.twoRows - GAP >= keeps;
+  const height = taller ? Math.max(usual, UNDER.twoRows) : usual;
+  const rest = { ...area, height: area.height - height - GAP };
   if (width < PLACE_STRIP.least || rest.height < keeps) return null;
   const spare = area.width - count * width - GAP * (count - 1);
   const x = area.x + (input.cardsAt === "start" ? 0 : input.cardsAt === "end" ? spare : Math.floor(spare / 2));

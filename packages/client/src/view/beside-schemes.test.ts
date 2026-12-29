@@ -115,6 +115,14 @@ describe("place strips beside the schemes", () => {
     }
   });
 
+  it("stands a narrow strip tall enough for two rows of plates, where the schemes can spare it", () => {
+    const input = { across: false, mains: 1, sides: 0, cardsAt: "start" as const };
+    const heightIn = (height: number) =>
+      besideSchemesRoom({ x: 0, y: 0, width: 210, height }, { tiles: 0, places: 2 }, input).places[0]?.height;
+    expect(heightIn(180)).toBe(58);
+    expect(heightIn(120)).toBe(46);
+  });
+
   it("gives the goal tiles their own room where the places have none", () => {
     const low = { x: 0, y: 0, width: 600, height: 300 };
     const room = besideSchemesRoom(
