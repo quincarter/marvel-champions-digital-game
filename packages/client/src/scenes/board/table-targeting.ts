@@ -368,6 +368,14 @@ export function planTableTargeting(
     height = Math.max(height, whole, Math.min(cap, heightOf(words.title, [...lines, ...words.whyNot])));
   }
   memo.onTable = true;
+  // With nothing pointed at, the box says what each answer would come to, where that fits under its cap.
+  const comes = [
+    ...new Set(panel.options.flatMap(({ name, lines }) => (lines.length > 0 ? [`${name}: ${lines.join(" ")}`] : []))),
+  ];
+  const rest = tableTargetWords(panel, question, null);
+  const restHeight = comes.length > 0 ? heightOf(rest.title, [...rest.lines, ...comes]) : Infinity;
+  const atRest = restHeight <= cap ? comes : [];
+  if (atRest.length > 0) height = Math.max(height, restHeight);
   const failed = panel.options.some((option) => option.unavailable);
   height = memo.room.of(key, height, pending, failed);
   return {
@@ -377,8 +385,9 @@ export function planTableTargeting(
     rect: { x: box.x, y: box.y + box.height - height, width: box.width, height },
     promptFor(active) {
       const words = tableTargetWords(panel, question, active);
-      const kept = cutToFit(words.whyNot, (lines) => heightOf(words.title, [...words.lines, ...lines]) <= height);
-      return prompt(words.title, [...words.lines, ...kept]);
+      const said = active === null ? [...words.lines, ...atRest] : words.lines;
+      const kept = cutToFit(words.whyNot, (lines) => heightOf(words.title, [...said, ...lines]) <= height);
+      return prompt(words.title, [...said, ...kept]);
     },
   };
 }

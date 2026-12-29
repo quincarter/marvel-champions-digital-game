@@ -16,7 +16,6 @@ import { McScrollRegion } from "../../ui/scroll-region.js";
 import { bindHoldTarget } from "../../ui/hold-target.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitWrapped, label, McButton } from "../../ui/widgets.js";
-import { onTap } from "../../ui/tap.js";
 import type { Rect } from "../../view/layout.js";
 import type { VariableListScroll } from "../../view/variable-list-scroll.js";
 import type { AskedBox, BoxRow } from "../../view/asked-box.js";
@@ -31,6 +30,7 @@ import {
 import type { ChoiceSourcePanel } from "../../view/choice-source-panel.js";
 import { paintYellowBox, YELLOW_TINT } from "../yellow-box.js";
 import { drawHeldCard } from "../setup-table/held-card.js";
+import { paintAsker } from "./asker.js";
 
 /** A button at the foot of the box, or the small one beside its title. */
 export interface AskedButton {
@@ -244,12 +244,7 @@ export function drawAskedBox(input: AskedDrawInput): AskedDrawn {
   const askerParts: Phaser.GameObjects.GameObject[] = [];
   if (asker && picture) {
     const slot: Rect = { x: left, y: 0, ...picture };
-    const from = scene.children.list.length;
-    drawHeldCard(scene, art, slot, asker, null);
-    askerParts.push(...scene.children.list.slice(from));
-    const zone = scene.add.zone(slot.x, slot.y, slot.width, slot.height).setOrigin(0, 0).setInteractive();
-    onTap(zone, () => input.inspect(asker), "asked-box:asker");
-    askerParts.push(zone);
+    askerParts.push(...paintAsker(scene, art, slot, asker, () => input.inspect(asker), "asked-box:asker"));
     askerRect = slot;
     if (!column) {
       parts.push(...askerParts);
@@ -261,7 +256,7 @@ export function drawAskedBox(input: AskedDrawInput): AskedDrawn {
 
   const placed = askedFoot(frame.x, frame.width, foot.length);
   const { rect, scroll: inside } = askedBoxRect(frame, header + content, placed.height);
-  paintYellowBox(ground, rect, anchor.foot ? 0 : 3);
+  paintYellowBox(ground, rect, anchor.foot ? 0 : 2);
   if (anchor.foot) ground.fillStyle(ink, 1).fillRect(rect.x, rect.y - 3, rect.width, 3);
   shield.setPosition(rect.x, rect.y).setSize(rect.width, rect.height);
   shield.input?.hitArea.setSize(rect.width, rect.height);

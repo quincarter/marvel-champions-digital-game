@@ -16,8 +16,8 @@ const SHARE_FOOT = 0.62;
 export const SHORT_HEIGHT = 480;
 const SHARE_SHORT = 0.9;
 const EDGE = 8;
-const PICTURE_WIDE = { width: 84, height: 118 } as const;
-const PICTURE_FOOT = { width: 56, height: 78 } as const;
+/** The asking card's picture, in the box beside it and in a question asked on the table: large enough to know it by. */
+export const ASKER_SIZE = { wide: { width: 84, height: 118 }, foot: { width: 56, height: 78 } } as const;
 export const ASKED_PAD = 10;
 export const ASKED_GAP = 6;
 /** The least a button at the foot is wide before the row becomes two. */
@@ -66,7 +66,7 @@ export function askedFrame(anchor: AskedAnchor, viewport: { width: number; heigh
     x + width > keepClear.x &&
     keepClear.y + keepClear.height > bottom - maxHeight;
   if (covered) x = Math.max(EDGE, keepClear.x - EDGE - width);
-  return { x, width, bottom, maxHeight, picture: foot ? PICTURE_FOOT : PICTURE_WIDE, column: !foot, short };
+  return { x, width, bottom, maxHeight, picture: foot ? ASKER_SIZE.foot : ASKER_SIZE.wide, column: !foot, short };
 }
 
 /** The buttons at the foot of the box, `count` of them, in one row or two; `height` is what they take. */

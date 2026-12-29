@@ -2865,13 +2865,6 @@ export class ChoiceOverlay extends Phaser.Scene {
   #heldSource: ChoiceSourcePanel | null = null;
   #tableShown: InlineShown | null = null;
 
-  /**
-   * On a phone the table itself asks for a card in play: this scene keeps the picks, the keys and the pad, and draws only
-   * its focus ring. A decision about the player's own hand is asked by the hand; on a table of loose cards the
-   * end-of-turn discard, a discard that pays a cost and an effect's pick from one's own hand alone have the hand lifted
-   * and held large (`TableAsk.hand.lift`, `held-pick.ts`). False when neither can, and the sheet
-   * is drawn: a card in play is only asked for by another, so there it needs a `source`.
-   */
   /** Whether the log was open beside the table when the question `key` was first asked there. */
   #logAtAsk: { readonly key: string | null; readonly open: boolean } | null = null;
 
@@ -2899,23 +2892,13 @@ export class ChoiceOverlay extends Phaser.Scene {
       epic: roomState().epic,
       deps: gameDeps(),
     });
-    this.#tableShown = inlineShownFor(this.#tableShown, key, Date.now());
-    // A press that began with the one that raised the question is no answer to it (#253).
-    const answers = (): boolean =>
-      !this.#motion.leaving && inlinePressAnswers(this.#tableShown, key, this.#choiceId, Date.now());
+    const { answers, decline, back, backOutTarget, peek } = this.#askedWays(game, choice, key, anchor.foot, false);
     const press = (optionId: string): void => {
       if (!answers()) return;
       if (!box.direct) return this.#toggle(optionId, choice.maxSelections);
       this.#selected = [optionId];
       void this.#confirm();
     };
-    const wayOut = choiceBackOutOf({
-      local: false,
-      trail: session.commandTrail,
-      choice,
-      perspectiveId: session.perspectiveId,
-      noRewind: roomUndoOffOf(session.config) || seatNoRewind(),
-    });
     const lone = box.lone;
     const ready = this.#canCommit(shown);
     const primary = lone
@@ -2928,18 +2911,6 @@ export class ChoiceOverlay extends Phaser.Scene {
             reason: t("choice.chooseToContinue", { count: confirmMinimum(choice) }),
             onClick: () => void (answers() && this.#confirm()),
           };
-    const decline = canDeclineChoice(choice)
-      ? {
-          label: this.#declineWords(game, choice),
-          onClick: () => {
-            if (!answers()) return;
-            this.#selected = [];
-            void this.#confirm();
-          },
-        }
-      : null;
-    const small = anchor.foot;
-    const peek = { label: choicePeekLabel(small), onClick: () => void (answers() && this.#setPeek(key)) };
     const from = this.children.list.length;
     // A long answer wraps short of the pad's pick glyph, as a sheet row's does.
     const glyphRoom = shown.options.some((option) => this.#pickGlyphFits(option.optionId)) ? DEFEND_PICK_RESERVE : 0;
@@ -2955,12 +2926,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       inspect: (card) => this.#inspectSource(card),
       primary,
       decline,
-      back: wayOut
-        ? {
-            label: t(wayOut.nevermind ? "board.action.nevermind" : "choice.backOut"),
-            onClick: () => void (answers() && this.#backOut(wayOut.target)),
-          }
-        : null,
+      back,
       peek,
       onScroll: () => this.#drawFocusRing(),
     });
@@ -2971,7 +2937,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#askedAt = { anchor, rect: drawn.rect };
     board.boxAsks({ key: asked, source: box.asker?.instanceId ?? null, rect: drawn.rect });
     this.#onTable = { optionIds: new Map(), many: !box.direct, held: false };
-    this.#drawnBackOut = wayOut?.target ?? null;
+    this.#drawnBackOut = backOutTarget;
     this.#heldSource = box.asker;
     this.#padPeek = peek.onClick;
     this.#route = [];
@@ -3068,6 +3034,49 @@ export class ChoiceOverlay extends Phaser.Scene {
     return true;
   }
 
+  /**
+   * The ways out of a question asked over the table, in the box or on the table alike: passing, taking back what raised
+   * it, and looking at the table. `answers` is false for a press that began with the one that raised the question (#253).
+   */
+  #askedWays(
+    game: GameState,
+    choice: PendingChoice,
+    key: string,
+    small: boolean,
+    local: boolean,
+    declineLabel?: string,
+  ) {
+    const session = this.#sessionState();
+    this.#tableShown = inlineShownFor(this.#tableShown, key, Date.now());
+    const answers = (): boolean =>
+      !this.#motion.leaving && inlinePressAnswers(this.#tableShown, key, this.#choiceId, Date.now());
+    const wayOut = choiceBackOutOf({
+      local,
+      trail: session.commandTrail,
+      choice,
+      perspectiveId: session.perspectiveId,
+      noRewind: roomUndoOffOf(session.config) || seatNoRewind(),
+    });
+    const decline = canDeclineChoice(choice)
+      ? {
+          label: declineLabel || this.#declineWords(game, choice),
+          onClick: () => {
+            if (!answers()) return;
+            this.#selected = [];
+            void this.#confirm();
+          },
+        }
+      : null;
+    const back = wayOut
+      ? {
+          label: t(wayOut.nevermind ? "board.action.nevermind" : "choice.backOut"),
+          onClick: () => void (answers() && this.#backOut(wayOut.target)),
+        }
+      : null;
+    const peek = { label: choicePeekLabel(small), onClick: () => void (answers() && this.#setPeek(key)) };
+    return { answers, decline, back, backOutTarget: wayOut?.target ?? null, peek };
+  }
+
   /** What a table would ask of this decision and the room it has, worked out without asking anything. */
   private tablePlanOf(
     board: BoardScene,
@@ -3112,6 +3121,13 @@ export class ChoiceOverlay extends Phaser.Scene {
     return { local, asked, kind, lifts, label, header, spending, inHand, question, smallRoom, wideRoom };
   }
 
+  /**
+   * On a phone the table itself asks for a card in play: this scene keeps the picks, the keys and the pad, and draws only
+   * its focus ring. A decision about the player's own hand is asked by the hand; on a table of loose cards the
+   * end-of-turn discard, a discard that pays a cost and an effect's pick from one's own hand alone have the hand lifted
+   * and held large (`TableAsk.hand.lift`, `held-pick.ts`). False when neither can, and the sheet
+   * is drawn: a card in play is only asked for by another, so there it needs a `source`.
+   */
   #askOnTable(
     board: BoardScene,
     game: GameState,
@@ -3154,36 +3170,14 @@ export class ChoiceOverlay extends Phaser.Scene {
           discardCountNoteOf(choice.prompt, choice) ||
           (many && !spending ? t("choice.selectCount", { range: least === most ? least : `${least}–${most}` }) : null),
     ].filter((line) => Boolean(line));
-    this.#tableShown = inlineShownFor(this.#tableShown, key, Date.now());
-    // A press that began with the one that raised the question is no answer to it (#253).
-    const answers = (): boolean =>
-      !this.#motion.leaving && inlinePressAnswers(this.#tableShown, key, this.#choiceId, Date.now());
-    const decline = canDeclineChoice(choice)
-      ? {
-          label: sheet?.declineLabel || this.#declineWords(game, choice),
-          // Neither Start nor Escape declines.
-          start: false as const,
-          escape: false as const,
-          onClick: () => {
-            if (!answers()) return;
-            this.#selected = [];
-            void this.#confirm();
-          },
-        }
-      : null;
-    const wayOut = choiceBackOutOf({
-      local: local !== null,
-      trail: session.commandTrail,
-      choice,
-      perspectiveId: session.perspectiveId,
-      noRewind: roomUndoOffOf(session.config) || seatNoRewind(),
-    });
-    const backOut = wayOut
-      ? {
-          label: t(wayOut.nevermind ? "board.action.nevermind" : "choice.backOut"),
-          onClick: () => void (answers() && this.#backOut(wayOut.target)),
-        }
-      : null;
+    const { width, height } = this.scale.gameSize;
+    const formFactor = formFactorFor(width, height);
+    const small = formFactor === "phone" || formFactor === "phoneLandscape";
+    const ways = this.#askedWays(game, choice, key, small, local !== null, sheet?.declineLabel);
+    const { answers, peek } = ways;
+    // Neither Start nor Escape declines.
+    const decline = ways.decline && { ...ways.decline, start: false as const, escape: false as const };
+    const backOut = ways.back;
     const picking = many && !(decline && this.#selected.length === 0);
     const send = picking
       ? {
@@ -3202,9 +3196,6 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#selected = [optionOf(id)];
       void this.#confirm();
     };
-    const { width, height } = this.scale.gameSize;
-    const formFactor = formFactorFor(width, height);
-    const small = formFactor === "phone" || formFactor === "phoneLandscape";
     // The hand held large has room for all three answers at once, as the sheet does.
     const lift =
       lifts && inHand
@@ -3231,7 +3222,7 @@ export class ChoiceOverlay extends Phaser.Scene {
             decline: decline && { label: decline.label, onClick: decline.onClick },
             back: backOut,
             // Looking past the row has a button at every size, as the popup had: the popup's own control and words.
-            peek: { label: choicePeekLabel(small), onClick: () => void (answers() && this.#setPeek(key)) },
+            peek,
             placed: (rects: { confirm: Rect | null; decline: Rect | null }) => {
               if (rects.confirm) this.#focusRects.set(choiceFocusKey({ kind: "confirm" }), rects.confirm);
               if (rects.decline) this.#focusRects.set(choiceFocusKey({ kind: "decline" }), rects.decline);
@@ -3283,7 +3274,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const asker = question ? board.askerRect() : null;
     this.#heldSource = lift?.source || asker ? source : null;
     if (asker) this.#focusRects.set(choiceFocusKey({ kind: "option", optionId: HELD_SOURCE_STOP }), asker);
-    this.#drawnBackOut = wayOut?.target ?? null;
+    this.#drawnBackOut = ways.backOutTarget;
     this.#route = [
       ...ids.map((id): ChoiceFocusTarget => ({ kind: "option", optionId: optionOf(id) })),
       // The lifted hand's Discard is dead until a card is picked, and its "Keep all" stays beside it.

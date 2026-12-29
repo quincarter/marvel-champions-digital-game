@@ -24,7 +24,8 @@
  */
 
 import { ownArt } from "./board/card-lift.js";
-import { ASKER_WIDTH, askerPicture } from "./asked-box/asker.js";
+import { askerPicture } from "./asked-box/asker.js";
+import { ASKER_SIZE } from "../view/asked-box-layout.js";
 import type { AskedAnchor } from "../view/asked-box-layout.js";
 import { cardsChangedBetween, cardsTouchedBy } from "../view/cards-touched.js";
 import { focusOnTop } from "../view/loose-play-stacks.js";
@@ -4378,7 +4379,7 @@ export class BoardScene extends Phaser.Scene {
     const played = !ask && selection.kind === "targeting" && !basicPowerOf(selection.action);
     const asker =
       ctx.looseCards && (ask?.panel || played) && panel
-        ? askerPicture(ctx, panel.source, ASKER_WIDTH.phone)
+        ? askerPicture(ctx, panel.source, ASKER_SIZE.foot.width)
         : undefined;
     const plan = planPhoneTargeting(ctx, foot.box, foot.cap, panel, question, placeOf, byTable, buttons, asker);
     if (plan !== null && this.#drawTableTargetingIfShown(ctx, viewport, top, { ...plan, edgePart })) {
@@ -4632,7 +4633,7 @@ export class BoardScene extends Phaser.Scene {
       const cap = Math.max(prompt.height, Math.round(height * 0.44));
       return planTableTargeting(ctx, prompt, cap, ask.panel, ask.question, {
         buttons: ask.buttons,
-        asker: askerPicture(ctx, ask.panel.source, ASKER_WIDTH.wide),
+        asker: askerPicture(ctx, ask.panel.source, ASKER_SIZE.wide.width),
       });
     }
     if (selection.kind !== "targeting") return null;
@@ -4640,7 +4641,9 @@ export class BoardScene extends Phaser.Scene {
     const cap = Math.max(box.height, Math.round(height * 0.36));
     if (!panel) return null;
     const asker =
-      ctx.looseCards && !basicPowerOf(selection.action) ? askerPicture(ctx, panel.source, ASKER_WIDTH.wide) : undefined;
+      ctx.looseCards && !basicPowerOf(selection.action)
+        ? askerPicture(ctx, panel.source, ASKER_SIZE.wide.width)
+        : undefined;
     return planTableTargeting(ctx, box, cap, panel, selection.prompt, asker ? { asker } : {});
   }
 
