@@ -1124,25 +1124,26 @@ export class BoardScene extends Phaser.Scene {
     // A layout picked anywhere (Table view, Settings, another device) plays the same switch here.
     const tableLayout = this.#layoutAsked();
     if (this.#model && (tableLayout !== this.#tableLayout || this.#layoutPicks !== layoutPicksLanded())) {
-      this.#motion.loose.finish();
-      this.#villainMotion?.finish();
-      this.#villainMotion?.forget();
+      this.#placesMove();
       // Nor does an arrow over places that are about to move.
       this.#aim?.destroy();
       this.#tableLayout = tableLayout;
       this.#layoutPicks = layoutPicksLanded();
       void this.#swap.to(tableLayout);
     }
-    // Table density can move the docked villain phase from the foot to the side, as a layout does.
-    if (this.#model && this.#drawnSettings?.tableDensity !== appSession().settings.tableDensity) this.#redrawLaidOut();
+    const denser = this.#model !== null && this.#drawnSettings?.tableDensity !== appSession().settings.tableDensity;
+    // Asked first: ending a motion draws, with the settings as they are now.
+    const stale = this.#model !== null && modelIsStale(this.#drawnSettings, appSession().settings);
+    if (denser) this.#placesMove();
     // Settings can be opened over the board from Pause and change what it draws and wires (Card size, the piles' Cards
     // left taps, #575) under it; a wheel or drag asked for a scroll.
-    if (this.#model && modelIsStale(this.#drawnSettings, appSession().settings)) {
+    if (stale) {
       // Play area order (#768), Peril hiding hands (#1237) and the language its words are in (#1579) are baked into the
       // model: rebuild it, not just redraw.
       this.#model = this.#modelOf(appSession().store.state) ?? this.#model;
       this.#draw();
-    } else if (this.#scrollDirty || (this.#model && appSession().settings !== this.#drawnSettings)) this.#draw();
+    } else if (denser || this.#scrollDirty || (this.#model && appSession().settings !== this.#drawnSettings))
+      this.#draw();
     // A drawn card's ghost starting or landing: the ghost is redrawn from its own clock, so something has to ask.
     else if (this.#model && this.#motion.needsRedraw()) this.#draw();
     // The play area's cards sliding to their places after a Sort step (#1584).
@@ -1155,6 +1156,8 @@ export class BoardScene extends Phaser.Scene {
       !this.#tokenCovered()
     )
       this.#draw();
+    // Table density can move the docked villain phase from the foot to the side, as a layout does.
+    if (denser) this.#tellPlacesMoved();
     this.#hand.tick(deltaMs);
     this.#liftScroll.tick(deltaMs);
     if (this.#lift && this.#liftPose?.pose(this.time.now - this.#lift.at)) this.#liftPose = null;
@@ -1510,9 +1513,7 @@ export class BoardScene extends Phaser.Scene {
     }
     const onResize = (): void => {
       // A card in motion was placed on the old sizes.
-      this.#motion.loose.finish();
-      this.#villainMotion?.finish();
-      this.#villainMotion?.forget();
+      this.#placesMove();
       this.#draw();
     };
     /**
@@ -6850,9 +6851,21 @@ export class BoardScene extends Phaser.Scene {
     });
   }
 
-  /** Draws the table in a layout just put in use. What is open over it stands by its zones, which have just moved. */
+  /** Every place on the table is about to move: a card in motion was placed by the old ones. */
+  #placesMove(): void {
+    this.#motion.loose.finish();
+    this.#villainMotion?.finish();
+    this.#villainMotion?.forget();
+  }
+
+  /** Draws the table in a layout just put in use. */
   #redrawLaidOut(): void {
     this.#draw();
+    this.#tellPlacesMoved();
+  }
+
+  /** What is open over the table stands by its zones, which have just moved. */
+  #tellPlacesMoved(): void {
     this.events.emit(VILLAIN_DOCK_CHANGED, this.#villainDockRects);
     if (this.scene.isActive(SCENES.choice)) (this.scene.get(SCENES.choice) as ChoiceOverlay).refresh();
   }

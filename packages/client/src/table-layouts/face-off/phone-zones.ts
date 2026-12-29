@@ -217,7 +217,8 @@ function sideways(input: PlaceInput): UngroupedZones {
   const fieldLeft = area.x + sideWidth + 4;
   const field = right - sideWidth - 4 - fieldLeft;
 
-  const barWidth = strip > 0 ? clamp(168, sideWidth + field * 0.1, 236) : sideWidth;
+  // Never narrower than the villain's side, whose numbers the hand would run over.
+  const barWidth = strip > 0 ? Math.max(sideWidth, clamp(168, sideWidth + field * 0.1, 236)) : sideWidth;
   const actionBar: Rect = { x: right - barWidth, y: bottom - strip, width: barWidth, height: strip };
   // Four of them want more than a small phone's side: the hand starts after.
   const basicsEnd = area.x + Math.max(sideWidth, 200);

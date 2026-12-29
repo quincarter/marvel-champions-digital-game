@@ -58,6 +58,8 @@ describe("mc-settings-page", () => {
 
   it("keeps the row a search landed on in view as a layout's options come in over it, until the player moves", async () => {
     const el = await mount();
+    // The dialog has taken the focus it takes as it opens.
+    await new Promise((done) => requestAnimationFrame(done));
     const row = document.createElement("div");
     row.scrollIntoView = vi.fn();
     el.shadowRoot!.querySelector("mc-settings-sections")!.rowElement = () => row;
@@ -73,7 +75,8 @@ describe("mc-settings-page", () => {
     expect(row.scrollIntoView).toHaveBeenCalledTimes(2);
     row.scrollIntoView = vi.fn();
     el.showRow("table-density");
-    el.dispatchEvent(new Event("wheel"));
+    // By pad, which moves the focus and raises no key.
+    el.dispatchEvent(new Event("focusin"));
     await optionsCome();
     expect(row.scrollIntoView).toHaveBeenCalledTimes(1);
   });

@@ -23,6 +23,7 @@ const PHONES: readonly (readonly [string, number, number])[] = [
   ["a tablet at the Tablet density", 1180, 820],
   ["an older tablet at it", 1024, 768],
   ["a desktop at it", 1440, 900],
+  ["a large desktop at it", 2560, 1440],
 ];
 
 /** Only the larger screens above are moved by it: the rest have the pictures anyway. */

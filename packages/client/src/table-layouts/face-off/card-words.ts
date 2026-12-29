@@ -11,14 +11,16 @@ export interface CardWords extends Readonly<Record<CharacterCards, string>> {
 export const CARD_WORDS: Readonly<Record<CardLanguage, CardWords>> = {
   en: {
     heading: "Hero and villain cards",
-    detail: "The whole card on its side, only its edge, or none. A small screen tucks the card or leaves it out.",
+    detail:
+      "The whole card on its side, only its edge, or none. A small screen, or the Tablet table density, tucks the card or leaves it out.",
     shown: "Shown",
     tucked: "Tucked",
     hidden: "Hidden",
   },
   es: {
     heading: "Cartas de héroe y villano",
-    detail: "La carta entera en su lado, solo el borde o ninguna. En una pantalla pequeña asoma o no aparece.",
+    detail:
+      "La carta entera en su lado, solo el borde o ninguna. En una pantalla pequeña, o con la densidad de la mesa en Tableta, asoma o no aparece.",
     shown: "A la vista",
     tucked: "Asomando",
     hidden: "Ocultas",

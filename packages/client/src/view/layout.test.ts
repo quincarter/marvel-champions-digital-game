@@ -954,7 +954,10 @@ describe("isShortTable", () => {
   it.each([
     ["a 1080p TV in couch mode at 200%", 960, 540, true],
     ["one at a saved 300%", 889, 500, true],
+    ["one at 250%", 1024, 576, true],
     ["a low desktop window", 1300, 560, true],
+    ["a low, narrow window", 900, 590, true],
+    ["an 11 inch tablet's page in a browser", 1130, 585, false],
     ["the same TV at 175%", 1097, 617, false],
     ["a phone held sideways", 956, 440, false],
     ["a narrow upright window", 560, 590, false],

@@ -77,11 +77,9 @@ export class McSettingsPage extends LitElement {
 
   /** Brings a row into view (a search result landing on it), and again if a layout's options come in over it. */
   showRow(id: string): void {
-    const show = (): void =>
-      this.renderRoot
-        .querySelector<McSettingsSections>("mc-settings-sections")
-        ?.rowElement(id)
-        ?.scrollIntoView({ block: "nearest" });
+    const row = (): HTMLElement | null =>
+      this.renderRoot.querySelector<McSettingsSections>("mc-settings-sections")?.rowElement(id) ?? null;
+    const show = (): void => row()?.scrollIntoView({ block: "nearest" });
     show();
     this.#landing?.abort();
     const landing = (this.#landing = new AbortController());
@@ -94,6 +92,15 @@ export class McSettingsPage extends LitElement {
     setTimeout(() => landing.abort(), LANDING_MS);
     for (const move of ["wheel", "pointerdown", "keydown"] as const)
       this.addEventListener(move, () => landing.abort(), { signal, passive: true });
+    // A pad raises none of those: its move is the focus leaving the row.
+    this.addEventListener(
+      "focusin",
+      (event) => {
+        const found = row();
+        if (found && !event.composedPath().includes(found)) landing.abort();
+      },
+      { signal },
+    );
   }
 
   #landing: AbortController | null = null;

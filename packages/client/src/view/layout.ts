@@ -550,9 +550,10 @@ export function formFactorFor(width: number, height: number): FormFactor {
 
 /**
  * A landscape table under this height that is not a phone's: couch mode at its largest, or a low window. An 11 inch
- * tablet's page in Chrome is about 585 high, and has room for whole cards.
+ * tablet's page in Chrome is about 1130 by 585, and a page that wide has room for whole cards a little lower.
  */
-export const SHORT_TABLE_MAX_HEIGHT = 570;
+const SHORT_TABLE_MAX_HEIGHT = 600;
+const SHORT_WIDE_TABLE = { width: 1100, maxHeight: 570 } as const;
 
 /**
  * Whether a table laid out at `size` is short (`TableLayout.villainPhase`, `BoardLayout.pictureTiles`): it takes the
@@ -562,7 +563,8 @@ export const SHORT_TABLE_MAX_HEIGHT = 570;
 export function isShortTable({ width, height }: Pick<Rect, "width" | "height">): boolean {
   const formFactor = formFactorFor(width, height);
   const wide = formFactor === "tabletLandscape" || formFactor === "desktop";
-  return wide && (height < SHORT_TABLE_MAX_HEIGHT || heldTableDensity() === "tablet");
+  const low = width >= SHORT_WIDE_TABLE.width ? SHORT_WIDE_TABLE.maxHeight : SHORT_TABLE_MAX_HEIGHT;
+  return wide && (height < low || heldTableDensity() === "tablet");
 }
 
 /** The space round the table's zones, and between them. */

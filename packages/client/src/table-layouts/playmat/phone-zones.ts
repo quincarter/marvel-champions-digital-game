@@ -35,6 +35,8 @@ const TEAM_COLUMN = { one: 62, more: 100 } as const;
 const SIDEWAYS_CHROME = CHROME_HEIGHT.phoneLandscape;
 /** The hand over a short table's docked villain phase. */
 const DOCKED_HAND = 84;
+/** Its share of a page with more height than that. */
+const DOCKED_HAND_SHARE = 0.15;
 /** Under this the two mats no longer fit their rows, and the table scrolls. */
 const TABLE_FLOOR = { upright: 400, sideways: 216 } as const;
 /**
@@ -149,7 +151,12 @@ function sideways({ formFactor, area, viewport, options }: PlaceInput): Ungroupe
   // On a short table the villain phase's dock takes their row, as it does upright: its own buttons are the ones to press.
   const docked = short && (options.villainFoot ?? 0) > 0;
   const usualStrip = isReplay(options) || docked ? 0 : short ? BAR.short : BAR.sideways;
-  const usualHand = scaledHand(docked ? DOCKED_HAND : phoneHand(viewport), scale, area.height, 0.34);
+  const usualHand = scaledHand(
+    docked ? Math.max(DOCKED_HAND, viewport.height * DOCKED_HAND_SHARE) : phoneHand(viewport),
+    scale,
+    area.height,
+    0.34,
+  );
   const windowTop = chrome.y + chrome.height + (options.replayBar ?? 0);
   const floor = squeezed ? SQUEEZED_FLOOR.sideways : TABLE_FLOOR.sideways;
   const handHeight = handOver(Math.max(usualStrip, usualHand), bottom, windowTop, floor, options);
