@@ -379,6 +379,7 @@ function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel)
       usable,
       locked: usable ? null : controller.formLockedAbilityLine(id),
       marks: ctx.tableMarks?.byCard.get(id) ?? [],
+      width: rect.width,
     }),
     ...attachedPlates(ctx, attached),
   ];

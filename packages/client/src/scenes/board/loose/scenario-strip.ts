@@ -3,6 +3,7 @@
  * set-aside cards, evidence, and the neutral or mission areas' own cards, each tapped and read as anywhere else.
  */
 
+import type Phaser from "phaser";
 import { cardOf, type InstanceId } from "@mc/engine";
 import { artFor, CARD_BACKS, type ArtSource } from "../../../art/art-source.js";
 import { drawArt } from "../../../art/card-art.js";
@@ -30,6 +31,7 @@ import { drawSchemeAttachments } from "../schemes.js";
 import { addTapTarget } from "../tap-target.js";
 import { fanPick } from "./fan-pick.js";
 import { drawBarePile } from "./piles.js";
+import { paintSchemeTile } from "./scheme-tile.js";
 import { drawPictureTile } from "./tiles/picture-tile.js";
 
 /** One card of an area as the fan shows it: its picture, its numbers and notes, and what its press does. */
@@ -299,12 +301,15 @@ function drawAreaCard(ctx: BoardDrawContext, box: Rect, card: ScenarioPlayAreaCa
   fitText(note, box.width - 4, typeRole.label.size);
 }
 
-function drawNote(ctx: BoardDrawContext, box: Rect, words: string, dim: number): void {
-  const { scene } = ctx;
-  const g = scene.add.graphics();
-  const text = label(scene, box.x + 4, 0, words, typeRole.label, surface.paper.hex, dim);
+/** The words for the top of `box`, on two lines at most. */
+function noteText(scene: Phaser.Scene, box: Rect, words: string, dim: number): Phaser.GameObjects.Text {
+  const text = label(scene, box.x + 4, box.y + 3, words, typeRole.label, surface.paper.hex, dim);
   fitWrapped(text, box.width - 8, 2, typeRole.label.size);
-  text.y = box.y + 3;
+  return text;
+}
+
+function drawNote(scene: Phaser.Scene, box: Rect, text: Phaser.GameObjects.Text, dim: number): void {
+  const g = scene.add.graphics();
   g.fillStyle(surface.ink.hex, 0.85 * dim).fillRect(box.x + 1, box.y + 1, box.width - 2, text.height + 4);
   scene.children.bringToTop(text);
 }
@@ -315,6 +320,18 @@ function drawAreaScheme(ctx: BoardDrawContext, box: Rect, card: ScenarioPlayArea
   const scheme = card.scheme!;
   const id: InstanceId = card.instanceId;
   const dim = looseDim(ctx, id);
+  const attached = scheme.attachments
+    .map((chip) => shownName(appSession().store.state.game, chip.instanceId, chip.name))
+    .join(", ");
+  const counted = scheme.counters.map((counter) => schemeCounterWords(counter).words);
+  const extra = [...counted, attached, card.note].filter(Boolean).join(" · ");
+  const name = shownName(appSession().store.state.game, id, card.name);
+  const note = noteText(scene, box, extra ? `${name} · ${extra}` : name, dim);
+  if (note.text.endsWith("…")) {
+    // Too small to say it all over the card: as its tile, whose plates each keep a place for a count.
+    note.destroy();
+    return paintSchemeTile(ctx, box, scheme);
+  }
   const g = scene.add.graphics();
   paintLooseCard(
     g,
@@ -323,13 +340,7 @@ function drawAreaScheme(ctx: BoardDrawContext, box: Rect, card: ScenarioPlayArea
   );
   fillCardShape(g.fillStyle(surface.ink.hex, dim), box);
   drawArt(scene, ctx.art.request(scene, scheme.art), box, { alpha: dim, fit: "cover", focusY: 0.3 });
-  const attached = scheme.attachments
-    .map((chip) => shownName(appSession().store.state.game, chip.instanceId, chip.name))
-    .join(", ");
-  const counted = scheme.counters.map((counter) => schemeCounterWords(counter).words);
-  const extra = [...counted, attached, card.note].filter(Boolean).join(" · ");
-  const name = shownName(appSession().store.state.game, id, card.name);
-  drawNote(ctx, box, extra ? `${name} · ${extra}` : name, dim);
+  drawNote(scene, box, note, dim);
   const bar: Rect = { x: box.x + 3, y: box.y + box.height - 21, width: box.width - 6, height: 18 };
   scene.add.graphics().fillStyle(signal.caution.hex, dim).fillRect(bar.x, bar.y, bar.width, bar.height);
   const count = scene.add

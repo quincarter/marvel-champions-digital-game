@@ -99,6 +99,8 @@ describe("the plates of a card drawn as a picture tile", () => {
     const flipping = environmentPanel(environment("flip"), "Avengers Tower");
     expect(flipping.losing).toBeUndefined();
     expect(flipping.lead).toEqual([{ words: "3/9 damage" }]);
+    // Not said a second time.
+    expect(flipping.panel.damageNote).toBeNull();
   });
 
   it("counts an environment's counters toward their line, and shows the others as counters", () => {
@@ -189,6 +191,13 @@ describe("the plates of a scheme too small for lines of words", () => {
     } finally {
       useEnglish();
     }
+  });
+
+  it("names a count as far as the tile has room, and never loses the numbers", () => {
+    const counters = [{ name: "attempt", count: 1, limit: 4 }];
+    const at = (width: number) => schemePlates(scheme({ counters }), { usable: false, marks: [], width })[0]!;
+    expect(at(110).short).toBe("Attempt 1/4");
+    expect(at(75)).toMatchObject({ words: "Attempt 1 of 4", short: "1/4" });
   });
 
   it("says its acceleration tokens and the ability the other form could use", () => {

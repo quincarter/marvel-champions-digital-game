@@ -1,6 +1,7 @@
 /** What a scheme's small picture tile says beside its name and threat (`view/picture-tile.ts`). */
 
 import { scenarioAreaTag, type SchemePanel } from "./board-model.js";
+import { plateWidth, TILE_INSET } from "./picture-tile.js";
 import { schemeInDanger } from "./scheme-danger.js";
 import { schemeCounterWords, schemeTokenStrips } from "./scheme-token-strips.js";
 import type { TonedPlate } from "./tile-plates.js";
@@ -20,6 +21,8 @@ export function schemePlates(
     /** The ability only the player's other form can use, said in words. */
     readonly locked?: string | null;
     readonly marks: readonly { readonly words: string }[];
+    /** The tile's width, for the counts it has no room to name. */
+    readonly width?: number;
   },
 ): readonly TonedPlate[] {
   const plates: TonedPlate[] = [];
@@ -44,7 +47,11 @@ export function schemePlates(
       tone: note.urgent ? "danger" : "note",
       ...(note.instanceIds.length > 0 ? { area: note.name } : {}),
     });
-  for (const counter of scheme.counters) plates.push({ ...schemeCounterWords(counter), rank: 2, tone: "note" });
+  for (const counter of scheme.counters) {
+    const said = schemeCounterWords(counter);
+    const bare = said.short && plateWidth(said.short) > (facts.width ?? Infinity) - (TILE_INSET + 1) * 2;
+    plates.push({ ...said, ...(bare ? { short: `${counter.count}/${counter.limit}` } : {}), rank: 2, tone: "note" });
+  }
   for (const token of schemeTokenStrips(scheme))
     if (token.kind === "acceleration") plates.push({ words: token.text, rank: 4, tone: "danger" });
   if (scheme.areaLabel) plates.push({ words: scheme.areaLabel, rank: 4, tone: "note" });
