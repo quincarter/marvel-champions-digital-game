@@ -7065,7 +7065,8 @@ export class BoardScene extends Phaser.Scene {
   /** A press has pulled a card up out of the hand: it follows the pointer. */
   #startPull(id: InstanceId, pointer: Phaser.Input.Pointer): void {
     const pull = this.#pull;
-    if (!pull || this.#dragging || this.#controller.pullHeldBack(id)) return;
+    // Nor while the last card dropped still waits for the game's answer.
+    if (!pull || this.#dragging || pull.dropped || this.#controller.pullHeldBack(id)) return;
     const start = this.#controller.handPull(id);
     if (!start) return;
     this.#tableDrag.up(pointer.id);

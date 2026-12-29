@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { focusRect, settle, trackPageErrors, waitFor } from "../helpers.js";
+import { activeScenes, focusRect, settle, trackPageErrors, waitFor } from "../helpers.js";
 import { gameFacts, openApp } from "../wave6-helpers-b.js";
 import { keepDrag, keepLayoutIn, pickBehind } from "./layout-helpers.js";
 import { countBuilds, pointer, type At } from "./scroll-press.js";
@@ -62,6 +62,12 @@ async function open(page: Page, layout: string, size: { width: number; height: n
   await waitFor(async () => (await cast(page).catch(() => null))?.allies.length, "the turn's actions");
   await settle(page);
 }
+
+const keepCardSize = (page: Page, cardSize: string) =>
+  page.addInitScript((size) => {
+    const settings = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as object;
+    localStorage.setItem("mc-settings", JSON.stringify({ ...settings, cardSize: size }));
+  }, cardSize);
 
 /** A whole turn of drags: a scheme, a barred target, an enemy, nothing at all, and a character with no more to give. */
 export async function dragsATurn(
@@ -213,10 +219,7 @@ export async function dragEndsWithTheLayout(page: Page, layout: string): Promise
  * is enough to drag from and to drop on.
  */
 export async function dragsAcrossATallTable(page: Page, layout: string): Promise<void> {
-  await page.addInitScript(() => {
-    const settings = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as object;
-    localStorage.setItem("mc-settings", JSON.stringify({ ...settings, cardSize: "large" }));
-  });
+  await keepCardSize(page, "large");
   await open(page, layout, { width: 1180, height: 820 });
   const start = await cast(page);
   const press = await pointer(page, false);
@@ -330,4 +333,30 @@ export async function dragsOntoEveryEnemy(
   await waitFor(async () => (await table()).damage[hit] !== damage[hit] || null, "the attack on the minion");
   const after = (await table()).damage;
   for (const enemy of enemies.slice(0, -1)) expect(after[enemy]).toBe(damage[enemy]);
+}
+
+/**
+ * On a table taller than its window, a finger that swipes up from an ally scrolls it, and does nothing where it lifts
+ * over the enemy. (A phone's tables fit their screen: a tablet's, with large cards, are the ones that scroll.)
+ */
+export async function swipeScrollsTheTable(page: Page, layout: string): Promise<void> {
+  await keepCardSize(page, "large");
+  await open(page, layout, { width: 1180, height: 820 });
+  const start = await cast(page);
+  const ally = start.allies[0]!;
+  const press = await pointer(page, true);
+  const rect = (await focusRect(page, `card:${ally}`))!;
+  const [at, enemy] = [await middle(page, ally), await middle(page, start.villain)];
+  await press.down(at);
+  for (let step = 1; step <= 10; step++) {
+    await press.move({ x: at.x, y: at.y + ((enemy.y - at.y) * step) / 10 });
+    await page.waitForTimeout(16);
+    expect(await aimOf(page)).toBeNull();
+  }
+  await press.up();
+  await page.waitForTimeout(400);
+  const after = await focusRect(page, `card:${ally}`);
+  expect(after === null || Math.abs(after.y - rect.y) > 20, "the table scrolled").toBe(true);
+  expect(await activeScenes(page)).not.toContain("InspectOverlay");
+  expect(await cast(page)).toEqual(start);
 }

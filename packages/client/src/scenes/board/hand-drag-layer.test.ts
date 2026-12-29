@@ -11,6 +11,7 @@ import { HandDragLayer, type PullTable } from "./hand-drag.js";
 
 vi.mock("./drag-table.js", async (original) => ({
   ...(await original<typeof import("./drag-table.js")>()),
+  paintLitTable: () => {},
   buildAimLabel: () => ({ box: box(), width: 100, height: 40 }),
 }));
 vi.mock("../../ui/theme.js", () => ({ textStyle: () => ({}) }));
@@ -27,6 +28,7 @@ const time = { now: 0 };
 let slot: Rect | null;
 let reduced: boolean;
 let alpha: number;
+let ally: Rect | null;
 let layer: HandDragLayer;
 let pointer: { x: number; y: number; downX: number; downY: number; downTime: number; isDown: boolean };
 
@@ -35,14 +37,15 @@ beforeEach(() => {
   slot = SLOT;
   reduced = false;
   alpha = 1;
+  ally = null;
   pointer = { x: 450, y: 760, downX: 450, downY: 760, downTime: 1, isDown: true };
   const view = { x: 0, y: 0, width: 1200, height: 900 };
   const table = {
     view: () => view,
     labels: () => ({ view, under: 40, buttons: 690 }),
-    rectOf: () => null,
+    rectOf: () => ally,
     shapeOf: () => undefined,
-    standIns: () => [],
+    standIns: (targets: ReadonlyMap<InstanceId, unknown>) => [...targets.keys()].map((id) => [id, id]),
     reduced: () => reduced,
     hand: () => ({ x: 0, y: 690, width: 1200, height: 210 }),
     drops: () => ({ x: 0, y: 40, width: 1200, height: 650 }),
@@ -107,4 +110,18 @@ test("one that can't be played, or is let go over the hand, is not dropped", () 
   Object.assign(pointer, { x: 450, y: 760 });
   expect(layer.drop()).toBeNull();
   expect(layer.dropped).toBeNull();
+});
+
+test("a small move on a raised card that lies over an ally drops nothing on them", () => {
+  ally = { x: 380, y: 500, width: 140, height: 180 };
+  const hawkeye = "hawkeye" as InstanceId;
+  const words = { allowed: true, title: "Play on Hawkeye", lines: [] };
+  const pull = { ...playablePull(CARD, "Inspired", null), targets: new Map([[hawkeye, words]]) };
+  Object.assign(pointer, { y: 670, downY: 670 });
+  layer.begin(pull, pointer as unknown as Phaser.Input.Pointer);
+  pointer.y = 650;
+  expect(layer.drop()).toBeNull();
+  layer.begin(pull, pointer as unknown as Phaser.Input.Pointer);
+  pointer.y = 600;
+  expect(layer.drop()).toEqual({ source: CARD, target: hawkeye });
 });

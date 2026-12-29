@@ -11,7 +11,7 @@ import type { InstanceId } from "@mc/engine";
 import { signal, surface } from "../../tokens.js";
 import { HeldPointer } from "../../ui/held-pointer.js";
 import { aimLabelPlace } from "../../view/drag-aim.js";
-import { heldCardRect, outOfHand, type HandPull, type PullWords } from "../../view/hand-drag.js";
+import { heldCardRect, outOfHand, pulledClear, type HandPull, type PullWords } from "../../view/hand-drag.js";
 import { rectContains } from "../../view/card-hover.js";
 import type { Rect } from "../../view/layout.js";
 import type { Point } from "../../view/side-panel-layout.js";
@@ -235,7 +235,7 @@ export class HandDragLayer {
     const hand = this.#table.hand();
     const { targets, source } = live.pull;
     this.#over =
-      targets.size === 0 || !hand || rectContains(hand, at.x, at.y)
+      targets.size === 0 || !hand || rectContains(hand, at.x, at.y) || !pulledClear(live.from, at)
         ? null
         : targetUnder(this.#table, at, this.#table.standIns(targets), source);
     this.#out = this.#over !== null || (hand !== null && outOfHand(live.from, at, hand, this.#table.drops()));

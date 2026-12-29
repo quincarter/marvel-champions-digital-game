@@ -3,7 +3,8 @@
  * engine. Real content and a real session, like the tests of the drags on the table (`controller-drag.test.ts`).
  */
 import { beforeEach, expect, test, vi } from "vitest";
-import type { InstanceId } from "@mc/engine";
+import { legalActions, type InstanceId } from "@mc/engine";
+import { gameDeps } from "../../content/game-deps.js";
 import { LocalEngineHost } from "../../engine/local-host.js";
 import { defaultGuidePrefs, withLevel } from "../../guide/guide-prefs.js";
 import { resetGuidePrefsCacheForTests, setGuidePrefs } from "../../guide/guide-store.js";
@@ -239,7 +240,7 @@ test("a drop that uses a card's Action is over once the game has answered", asyn
   await drop;
 });
 
-test("an Action the player may take on another's turn is pulled out then too, and nothing without one", async () => {
+test("an Action the player may take on another's turn is played then too, and every other card says why not", async () => {
   const { controller } = await open();
   const { state } = store;
   const actions = state.legal!.actions;
@@ -248,7 +249,7 @@ test("an Action the player may take on another's turn is pulled out then too, an
   const during = (legal: typeof actions.legal) =>
     vi.spyOn(store, "state", "get").mockReturnValue({
       ...state,
-      legal: { ...state.legal!, actions: { ...actions, kind: "notYourTurn", legal } },
+      legal: { ...state.legal!, actions: { kind: "notYourTurn", activePlayerId: "p2", legal, illegal: [] } },
     } as unknown as typeof state);
   during(actions.legal.filter(({ action }) => action.kind === "playCard" && action.instanceId === card));
   expect(controller.handPull(card)?.words.allowed).toBe(true);
@@ -286,4 +287,59 @@ test("an upgrade for an enemy is dropped on the villain as on a minion", async (
     expect(selection.kind === "paying" && selection.payment.target).toBe(enemy);
     controller.cancel();
   }
+});
+
+test("an upgrade for any player goes to the one whose hero it is dropped on", async () => {
+  const COMBAT_TRAINING = "01057";
+  const { controller } = await open((store) =>
+    store
+      .start({
+        ...HAND_DRAG_CONFIG,
+        players: [{ starterDeckId: "core-she-hulk-aggression" }, { starterDeckId: "core-captain-marvel-leadership" }],
+        stack: { players: { 0: ids(COMBAT_TRAINING) } },
+      })
+      .then(async () => void (await nextTurn(store))),
+  );
+  const { players } = store.state.game!;
+  const card = inHand(COMBAT_TRAINING);
+  const [mine, theirs] = players.map(({ identity }) => identity.instanceId) as [InstanceId, InstanceId];
+  expect([...controller.handPull(card)!.targets.keys()]).toEqual([mine, theirs]);
+  await controller.commitPull(card, theirs);
+  const { selection } = controller;
+  expect(selection.kind === "paying" && selection.payment.controllerId).toBe(players[1]!.playerId);
+  // Dropped on open table, it asks whose it is.
+  controller.cancel();
+  await controller.commitPull(card, null);
+  expect(controller.selection.kind).toBe("choosingController");
+  controller.cancel();
+
+  // She has one already ("Max 1 per player"): the drop on her says so and plays nothing.
+  const { state } = store;
+  const copy = "her-copy" as InstanceId;
+  const theirPlayer = players[1]!;
+  const game = {
+    ...state.game!,
+    instances: {
+      ...state.game!.instances,
+      [copy]: {
+        ...state.game!.instances[card]!,
+        instanceId: copy,
+        ownerId: theirPlayer.playerId,
+        controllerId: theirPlayer.playerId,
+      },
+    },
+    players: [players[0]!, { ...theirPlayer, playArea: [...theirPlayer.playArea, copy] }],
+  } as NonNullable<typeof state.game>;
+  vi.spyOn(store, "state", "get").mockReturnValue({
+    ...state,
+    game,
+    legal: { ...state.legal!, actions: legalActions(game, players[0]!.playerId, gameDeps()) },
+  });
+  const { targets } = controller.handPull(card)!;
+  expect(targets.get(mine)).toMatchObject({ allowed: true });
+  expect(targets.get(theirs)).toMatchObject({ allowed: false, title: "Can't play on Captain Marvel" });
+  expect(targets.get(theirs)!.lines[0]).toMatch(/max/);
+  await controller.commitPull(card, mine);
+  const now = controller.selection;
+  expect(now.kind === "paying" && [now.payment.target, now.payment.controllerId]).toEqual([null, players[0]!.playerId]);
 });

@@ -58,8 +58,12 @@ export const refusedPull = (source: InstanceId, name: string, why: string): Hand
   targets: new Map(),
 });
 
-/** How far up a card has to come before letting go plays it: a lifted card's top already stands over the hand. */
+/** How far a card has to come before letting go plays it: a lifted card's top already stands over the hand. */
 export const LEAST_PULL_PX = 48;
+
+/** Whether it has come far enough, to any side, to be dropped on a card: a raised one can already lie over some. */
+export const pulledClear = (from: Point, at: Point): boolean =>
+  Math.hypot(at.x - from.x, at.y - from.y) >= LEAST_PULL_PX;
 
 /** Whether a card pulled from `from` to `at` is out over the table, clear of the hand it came from. */
 export const outOfHand = (from: Point, at: Point, hand: Rect, table: Rect | null): boolean =>

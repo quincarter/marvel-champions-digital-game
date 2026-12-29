@@ -1196,8 +1196,10 @@ export class BoardController {
   #pullPanel(game: GameState, entry: LegalAction): TargetingPanel | null {
     const { perspectiveId } = appSession().store.state;
     const controllers = entry.controllers ?? [];
-    if (controllers.length > 1 || entry.costHelp || this.#abilityOptionsFor(entry).length > 1) return null;
+    if (entry.costHelp || this.#abilityOptionsFor(entry).length > 1) return null;
     if (perspectiveId === null || beginDiscardChoice(game, perspectiveId, entry, gameDeps())) return null;
+    // "Play under any player's control": each player's identity stands for them, as when the board asks whose it is.
+    if (entry.controllers && game.players.length > 1) return this.#seatPanel(game, entry, entry.controllers);
     const aimed = narrowedByCombos(entry, { controllerId: controllers[0] ?? null });
     // Only a card it attaches to is one it is dropped on. One its cost picks (who is healed, which scheme loses threat)
     // is asked in words after the drop.
@@ -1216,6 +1218,20 @@ export class BoardController {
       (target) => retarget(game, aimed.example, target),
       gameDeps(),
     );
+  }
+
+  /** The players a card can go to, and why it can't go to the others. */
+  #seatPanel(game: GameState, entry: LegalAction, controllers: readonly PlayerId[]): TargetingPanel {
+    const others = game.players.flatMap(({ playerId, eliminated }) =>
+      eliminated || controllers.includes(playerId) ? [] : [playerId],
+    );
+    const refusals = seatOptionsOf(game, others, null).flatMap(({ playerId, identityId, name }) => {
+      // A player's own limit is checked before the price, so nothing need be paid to hear it.
+      const tried = tryPayment(game, entry.example.playerId, entry.action, [], { controllerId: playerId }, gameDeps());
+      return tried.ok ? [] : [{ instanceId: identityId, name, label: tried.message }];
+    });
+    const seats = seatOptionsOf(game, controllers, appSession().store.state.perspectiveId);
+    return { ...seatPanelOf(game, entry, seats), refusals };
   }
 
   /** A guided step holds this card back: the pull counts as a press on anything else it holds back. */
@@ -1764,6 +1780,9 @@ export class BoardController {
     // see `#tryOpenDiscardChoice`. Checked before the controller picker below
     // since a card could in principle need both; nothing in the pool does yet.
     if (this.#tryOpenDiscardChoice(entry)) return;
+    // Dropped on a player's identity (`#seatPanel`): theirs.
+    const seat = entry.controllers?.find((playerId) => target !== null && this.#identityOf(playerId) === target);
+    if (seat) return this.#playAs(entry, seat, confirmFree);
     // "Play under any player's control" makes whose card it becomes a real
     // decision, and the engine's `example` had quietly made it for the player
     // (the first seat that could take it). So a choice of seats opens the picker.
