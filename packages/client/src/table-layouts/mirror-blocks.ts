@@ -3,8 +3,9 @@
  * size and height. What lies inside a block keeps its order, so it still reads from left to right.
  */
 
-import { rectHull } from "../view/rect-hull.js";
 import type { Rect } from "../view/layout.js";
+import { mirrored } from "../view/mirror.js";
+import { rectHull } from "../view/rect-hull.js";
 
 export function mirrorBlocks<Zones extends { readonly [name: string]: Rect | null | undefined }>(
   zones: Zones,
@@ -13,10 +14,10 @@ export function mirrorBlocks<Zones extends { readonly [name: string]: Rect | nul
   const shown = names.flatMap((name) => zones[name] ?? []);
   if (shown.length === 0) return zones;
   const span = rectHull(shown);
-  const mirrored = { ...zones };
+  const turned = { ...zones };
   for (const name of names) {
     const rect: Rect | null | undefined = zones[name];
-    if (rect) Object.assign(mirrored, { [name]: { ...rect, x: span.x * 2 + span.width - rect.x - rect.width } });
+    if (rect) Object.assign(turned, { [name]: mirrored([rect], span)[0] });
   }
-  return mirrored;
+  return turned;
 }

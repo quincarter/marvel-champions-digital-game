@@ -3,8 +3,9 @@ import { MOST_SHOWN } from "./character-card.js";
 import { CARD_ASPECT, rectsOverlap, type Rect } from "./layout.js";
 import { looseEnemiesLayout, type LooseEnemiesInput } from "./loose-enemies.js";
 import { looseSchemeLayout } from "./loose-schemes.js";
-import { minionsLie, villainRow } from "./villain-row.js";
-import { isWideTable, rowHeight } from "./wide-table.js";
+import { minionCards, minionsKeep, minionsLie } from "./minions-lie.js";
+import { villainRow } from "./villain-row.js";
+import { blocksOfCards, isWideTable } from "./wide-table.js";
 
 const endOf = (rect: Rect): number => rect.x + rect.width;
 const expectApart = (rects: readonly Rect[], room: Rect): void => {
@@ -34,16 +35,28 @@ describe("a table with width to spare", () => {
     for (const [width, height] of usual) expect(isWideTable({ width: width!, height: height! })).toBe(false);
   });
 
-  it("makes a row as tall as its room, or as every card in it still fits", () => {
-    const groups = [
-      { count: 2, tallest: 100 },
-      { count: 3, tallest: 400 },
-    ];
-    expect(rowHeight({ width: 5000, height: 300 }, groups, 0.5, 10)).toBe(300);
-    const height = rowHeight({ width: 500, height: 300 }, groups, 0.5, 10);
-    const width = (at: number) => 2 * (50 + 10) + 3 * (Math.floor(at / 2) + 10) - 10;
-    expect(width(height)).toBeLessThanOrEqual(500);
-    expect(width(height + 1)).toBeGreaterThan(500);
+  it("may be a phone held sideways, whose row changes nothing by it", () => {
+    const phone = { width: 924, height: 412 };
+    expect(isWideTable(phone)).toBe(true);
+    const zone: Rect = { x: 220, y: 60, width: 480, height: 110 };
+    for (const minions of [1, 2, 4])
+      for (const environments of [0, 1, 3]) {
+        const row = (wide: boolean) =>
+          villainRow(
+            { zone, attached: 1, out: null },
+            { villain: null, hasVillain: false, otherVillains: 3, minions, environments, wide },
+          );
+        expect(row(true).layout).toEqual(row(false).layout);
+      }
+  });
+
+  it("draws blocks of cards as large as the room holds them beside one another, in rows where those are larger", () => {
+    const room = { width: 520, height: 210 };
+    // Five of them 100 wide in one row; in two rows, three columns of 50.
+    expect(blocksOfCards({ ...room, width: 550 }, [2, 3], 200, 0.5, 10)).toEqual({ height: 200, rows: 1 });
+    expect(blocksOfCards({ ...room, width: 180 }, [2, 3], 400, 0.5, 10)).toEqual({ height: 100, rows: 2 });
+    expect(blocksOfCards({ ...room, width: 5000 }, [2, 3], 150, 0.5, 10).height).toBe(150);
+    expect(blocksOfCards({ ...room, width: 0 }, [2, 3], 150, 0.5, 10).height).toBe(0);
   });
 });
 
@@ -66,14 +79,17 @@ describe.each(ROWS)("the other villains in a wide row of $rect.width x $rect.hei
     ...over,
   });
 
-  it.each([1, 3, 4, 5])("lie side by side, never smaller than on a usual table: %i", (otherVillains) => {
+  it.each([1, 3, 4, 5])("are never smaller than on a usual table, nor is a minion: %i", (otherVillains) => {
     for (const minions of [0, 1, 2, 4])
       for (const environments of [0, 1, 2])
-        for (const atEnd of [false, true]) {
-          const asked = input({ otherVillains, minions, environments, atEnd });
+        for (const mirrored of [false, true]) {
+          const asked = input({ otherVillains, minions, environments, mirrored });
           const layout = looseEnemiesLayout(asked);
           const { others } = layout;
-          const was = looseEnemiesLayout({ ...asked, wide: false }).others[0]!;
+          const usual = looseEnemiesLayout({ ...asked, wide: false });
+          const was = usual.others[0]!;
+          expect(minionsKeep(layout.minionArea, usual.minionArea, minions, {})).toBe(true);
+          expect(others[0]!.width).toBeGreaterThanOrEqual(was.width);
           expect(others[0]!.width * others[0]!.height).toBeGreaterThanOrEqual(was.width * was.height);
           expectApart([...others, ...layout.environments, ...(minions > 0 ? [layout.minionArea] : [])], rect);
           expect(others[0]!.height).toBeLessThanOrEqual(villain?.height ?? MOST_SHOWN);
@@ -88,7 +104,7 @@ describe.each(ROWS)("the other villains in a wide row of $rect.width x $rect.hei
     expect(others[0]!.width).toBe(Math.floor(others[0]!.height * CARD_ASPECT));
   });
 
-  it("leaves the minions the size they would have alone beside one of them", () => {
+  it("leaves a minion the size it would have alone beside one of them", () => {
     const layout = looseEnemiesLayout(input({ otherVillains: 1, minions: 1, environments: 1 }));
     const alone = minionsLie(rect, 1, false).cards[0]!.rect;
     expect(minionsLie(layout.minionArea, 1, false).cards[0]!.rect.height).toBeCloseTo(alone.height, 0);
@@ -96,23 +112,29 @@ describe.each(ROWS)("the other villains in a wide row of $rect.width x $rect.hei
 
   it("puts the environments by the minions, not at the far end", () => {
     const { environments, minionArea } = looseEnemiesLayout(input({ minions: 1, environments: 1 }));
-    expect(environments[0]!.x).toBeCloseTo(endOf(minionArea), 0);
+    expect(environments[0]!.x - endOf(minionArea)).toBeCloseTo(8, 5);
     expect(endOf(environments[0]!)).toBeLessThan(endOf(rect) - 100);
   });
 });
 
 describe("the villain's row with a group out on a wide table", () => {
   const zone = ROWS[0]!.rect;
-  const placed = (out: "attached" | "enemies", minions: number, wide: boolean) =>
+  const narrow: Rect = { ...ROWS[2]!.rect, width: 1000 };
+  const placed = (
+    out: "attached" | "enemies",
+    minions: number,
+    wide: boolean,
+    { host, at = zone }: { readonly host?: number; readonly at?: Rect } = {},
+  ) =>
     villainRow(
-      { zone, attached: 1, out, foldsForSchemes: true },
-      { villain: null, hasVillain: false, otherVillains: 0, minions, environments: 1, atEnd: true, wide },
+      { zone: at, attached: 1, out, foldsForSchemes: true, host },
+      { villain: null, hasVillain: false, otherVillains: 0, minions, environments: 1, wide },
     );
 
   it("gives his attached cards what they fill, and the rest to the others", () => {
     const [usual, wide] = [placed("attached", 4, false), placed("attached", 4, true)];
     expect(wide.theirs!.width).toBeLessThan(usual.theirs!.width);
-    expect(endOf(wide.theirs!)).toBe(endOf(zone));
+    expect(wide.theirs!.x).toBe(zone.x);
     expect(wide.rect.width).toBeGreaterThan(usual.rect.width);
   });
 
@@ -120,7 +142,29 @@ describe("the villain's row with a group out on a wide table", () => {
     expect(placed("enemies", 3, false).folded).not.toBeNull();
     expect(placed("enemies", 3, true).folded).toBeNull();
     expect(placed("enemies", 9, true).folded).not.toBeNull();
+    // A fan whose cards would lap where they lie apart once the rest is folded.
+    expect(placed("enemies", 3, true, { at: narrow }).folded).not.toBeNull();
   });
+
+  it.each([1, 2])(
+    "shows a minion and the %i attached to it as large, and as much of each, as with the rest folded",
+    (host) => {
+      for (const at of [zone, narrow])
+        for (const minions of [1, 2, 4]) {
+          const [usual, wide] = [
+            placed("enemies", minions, false, { host, at }),
+            placed("enemies", minions, true, { host, at }),
+          ];
+          const sizes = (area: Rect) =>
+            minionCards(area, minions, { host }).map(({ rect, shown }) =>
+              [rect.width, rect.height, shown.width].map((side) => Math.round(side)),
+            );
+          expect(sizes(wide.layout.minionArea)).toEqual(sizes(usual.layout.minionArea));
+        }
+      expect(placed("enemies", 2, true, { host }).folded).toBeNull();
+      expect(placed("enemies", 2, true, { host, at: narrow }).folded).not.toBeNull();
+    },
+  );
 });
 
 describe("the schemes of a wide mat", () => {

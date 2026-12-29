@@ -1,18 +1,11 @@
 import { describe, expect, it } from "vitest";
-import {
-  besideOwner,
-  cardsPlace,
-  groupAtEnd,
-  groupSpan,
-  headingAtEnd,
-  layGroup,
-  type GroupLie,
-  type GroupShape,
-} from "./card-group.js";
+import { cardsPlace, groupAtEnd, groupSpan, headingAtEnd, layGroup, type GroupShape } from "./card-group.js";
 import { CARD_ASPECT, rectsOverlap, type Rect } from "./layout.js";
 import { looseEnemiesLayout } from "./loose-enemies.js";
+import { minionsLie } from "./minions-lie.js";
+import { mirrored } from "./mirror.js";
 import { rectHull } from "./rect-hull.js";
-import { minionsLie, villainRow, type VillainPlace } from "./villain-row.js";
+import { villainRow, type VillainPlace } from "./villain-row.js";
 
 /** The villain's cards against the right end of their row, beside a villain who is that side of the table. */
 
@@ -32,8 +25,8 @@ function blocksIn(
   atEnd: boolean,
 ) {
   const row = villainRow(
-    { zone, attached, out, foldsForSchemes: true },
-    { villain: null, hasVillain: false, otherVillains, minions, environments, atEnd },
+    { zone, attached, out, foldsForSchemes: true, atEnd },
+    { villain: null, hasVillain: false, otherVillains, minions, environments },
   );
   const lie = minions > 0 ? minionsLie(row.layout.minionArea, minions, out === "enemies") : null;
   const area = cardsPlace(row.layout.minionArea);
@@ -145,21 +138,14 @@ describe("a group of cards at the right end of its place", () => {
   });
 
   it("heads the cards, reaching past them only for words they are too narrow for", () => {
-    const card = { x: 880, y: 40, width: 120, height: 170 };
-    const lie: GroupLie = {
-      mode: "whole",
-      cards: [{ index: 0, rect: card, shown: card, card, look: "whole", front: true, angle: 0 }],
-    };
-    expect(headingAtEnd(area, lie, 90)).toEqual({ ...area, x: 880, width: 120 });
-    expect(headingAtEnd(area, lie, 200)).toEqual({ ...area, x: 800, width: 200 });
-    expect(headingAtEnd(area, lie, 5000)).toEqual(area);
+    expect(headingAtEnd(area, 880, 90)).toEqual({ ...area, x: 880, width: 120 });
+    expect(headingAtEnd(area, 880, 200)).toEqual({ ...area, x: 800, width: 200 });
+    expect(headingAtEnd(area, 880, 5000)).toEqual(area);
   });
 
-  it("gives a minion with its attachments out the right part, as wide as at the left", () => {
-    const left = besideOwner(area, 2, 3);
-    const right = besideOwner(area, 2, 3, true);
-    expect(right.own).toEqual({ ...left.own, x: 1000 - left.own.width });
-    expect(right.rest).toEqual({ ...left.rest, x: area.x });
-    expect(rectsOverlap(right.own, right.rest!)).toBe(false);
+  it("changes places as one block, in the same order inside it", () => {
+    const at = (x: number): Rect => ({ x, y: 40, width: 80, height: 100 });
+    expect(mirrored([at(110), at(200)], area).map(({ x }) => x)).toEqual([820, 910]);
+    expect(mirrored([], area)).toEqual([]);
   });
 });

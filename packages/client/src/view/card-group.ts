@@ -308,12 +308,12 @@ export function groupAtEnd(lie: GroupLie, area: Rect): GroupLie {
 }
 
 /**
- * The heading of a group at the right end of `area`: over its cards, and further to the left where their width does not
- * hold the `wanted` words.
+ * The heading of a group at the right end of `area`: over its cards, which start at `left`, and further to the left where
+ * their width does not hold the `wanted` words.
  */
-export function headingAtEnd(area: Rect, lie: GroupLie, wanted: number): Rect {
+export function headingAtEnd(area: Rect, left: number, wanted: number): Rect {
   const right = area.x + area.width;
-  const x = Math.max(area.x, Math.min(groupSpan(lie).left, right - wanted));
+  const x = Math.max(area.x, Math.min(left, right - wanted));
   return { ...area, x, width: right - x };
 }
 
@@ -359,15 +359,11 @@ const ownerShare = (attachments: number): number => Math.min(0.72, 0.48 + 0.1 * 
 const SIDE_BY_SIDE = 330;
 const BESIDE_GAP = 20;
 
-/**
- * The minions' place while one of them is out with its attachments: its own part, and what the `others` keep. `atEnd`:
- * its own part is at the right end.
- */
+/** The minions' place while one of them is out with its attachments: its own part, and what the `others` keep. */
 export function besideOwner(
   area: Rect,
   attachments: number,
   others: number,
-  atEnd = false,
 ): { readonly own: Rect; readonly rest: Rect | null } {
   if (others === 0) return { own: area, rest: null };
   if (area.width <= SIDE_BY_SIDE) {
@@ -378,14 +374,23 @@ export function besideOwner(
     };
   }
   const width = Math.round(area.width * ownerShare(attachments));
-  if (atEnd)
-    return {
-      own: { ...area, x: area.x + area.width - width + BESIDE_GAP, width: width - BESIDE_GAP },
-      rest: { ...area, width: area.width - width },
-    };
   return {
     own: { ...area, width: width - BESIDE_GAP },
     rest: { ...area, x: area.x + width, width: area.width - width },
+  };
+}
+
+/** The most of its own part that minion's card takes, how much lower it stands than a row, and the gap after it. */
+const HOST_CARD = { share: 0.48, lower: 12, gap: 10 } as const;
+
+/** A minion that is out in its `own` part: its card, and the room its attachments fan out in. */
+export function hostBeside(own: Rect): { readonly card: Rect; readonly fan: Rect } {
+  const cards = cardsPlace(own);
+  const width = Math.min((cards.height - HOST_CARD.lower) * CARD_ASPECT, own.width * HOST_CARD.share);
+  const x = own.x + width + HOST_CARD.gap;
+  return {
+    card: { x: own.x, y: cards.y + HOST_CARD.lower / 2, width, height: width / CARD_ASPECT },
+    fan: { ...own, x, width: own.x + own.width - x },
   };
 }
 

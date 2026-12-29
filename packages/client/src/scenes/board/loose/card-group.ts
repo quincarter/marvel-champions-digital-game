@@ -66,7 +66,10 @@ export interface GroupPlace {
   readonly aspect: number;
   readonly numbered: boolean;
   readonly readable: number;
-  /** Over the cards (or `over` more than them), or read upward `beside` them where height is short. */
+  /**
+   * Over the cards (or `over` more than them), or read upward `beside` them where height is short. `from`: where what it
+   * stands over starts in `over`, for a group at the end of it.
+   */
   readonly heading: {
     readonly words: string;
     readonly note?: string;
@@ -74,6 +77,7 @@ export interface GroupPlace {
     readonly ready?: number;
     readonly beside?: boolean;
     readonly over?: Rect;
+    readonly from?: number;
   };
   /** Every card of it, large: what the heading opens where the table has no room to fan the group out. */
   readonly sheet: () => void;
@@ -151,9 +155,11 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
     const x = place.atEnd ? groupSpan(lie).left - (area.x - place.area.x) : place.area.x;
     drawHeadingBeside(ctx, { ...place.area, x: Math.max(place.area.x, x), width: HEADING_BESIDE }, ahead);
   } else {
+    const { over: whole, from } = place.heading;
     const over =
-      place.heading.over ??
-      (place.atEnd ? headingAtEnd(place.area, lie, headingWants(ctx, ahead, opened)) : place.area);
+      place.atEnd && (from !== undefined || !whole)
+        ? headingAtEnd(whole ?? place.area, from ?? groupSpan(lie).left, headingWants(ctx, ahead, opened))
+        : (whole ?? place.area);
     drawHeading(ctx, { ...over, height: HEADING }, ahead, opened);
   }
   const covers = lie.mode === "stack" || lie.mode === "fan";

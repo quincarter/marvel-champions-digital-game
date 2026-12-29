@@ -18,7 +18,7 @@ import {
 } from "../../view/layout.js";
 import { looseEnemiesLayout, villainAtEnd } from "../../view/loose-enemies.js";
 import { holdTableDensity } from "../../view/table-density.js";
-import { minionsLie } from "../../view/villain-row.js";
+import { minionsLie } from "../../view/minions-lie.js";
 import { VILLAIN_SHORT_TABLE_DOCK } from "../../view/loose-villain-panel-layout.js";
 import { LOOSE_PLAY_FLOOR } from "../../view/loose-play-area.js";
 import { splitMissionArea } from "../../view/mission-area-layout.js";
@@ -44,6 +44,8 @@ const SCREENS = {
   "small sideways tablet": screen(1024, 768),
   "upright tablet": screen(820, 1180),
   "small upright tablet": screen(768, 1024),
+  ultrawide: screen(3440, 1440),
+  "low ultrawide": screen(2560, 1080),
 };
 
 // The entrance's sound brings in the whole app, seconds of code the first hook would wait for.
@@ -222,7 +224,7 @@ describe("the villain's cards", () => {
     ["small laptop", SCREENS["small laptop"]],
     ["sideways tablet", SCREENS["sideways tablet"]],
     ["small sideways tablet", SCREENS["small sideways tablet"]],
-    ["ultrawide", screen(3440, 1440)],
+    ["ultrawide", SCREENS.ultrawide],
     ["television in couch mode", screen(1097, 617)],
   ])("lie against his side with his piles outermost, over your row the other way round: %s", (_name, viewport) => {
     for (const options of [
@@ -247,7 +249,7 @@ describe("the villain's cards", () => {
         [low, "desktop"],
         [SCREENS.desktop, "tablet"],
         [SCREENS["small sideways tablet"], "tablet"],
-        [screen(3440, 1440), "tablet"],
+        [SCREENS.ultrawide, "tablet"],
       ] as const) {
         holdTableDensity(density);
         for (const playerCount of [1, 4]) {

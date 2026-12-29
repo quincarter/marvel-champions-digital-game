@@ -3,12 +3,12 @@
  * tiles, the environments, and the room left for the minions, who lie there as a group (`view/villain-row.ts`).
  * `scenes/board/loose/enemies.ts` draws what this decides.
  */
-import { GROUP_GAP, GROUP_HEADING } from "./card-group.js";
 import { MOST_SHOWN } from "./character-card.js";
 import { endingAt } from "./ends-at.js";
 import { ENVIRONMENT_MAX_WIDTH, ENVIRONMENT_MIN_WIDTH, environmentSlots } from "./environment-layout.js";
 import { CARD_ASPECT, type Rect } from "./layout.js";
-import { rowHeight } from "./wide-table.js";
+import { minionsWidth, type MinionsShown } from "./minions-lie.js";
+import { blocksOfCards } from "./wide-table.js";
 
 const GAP = 8;
 /** A minion card shorter than this gives way to a tile, when a tile can be bigger. */
@@ -47,10 +47,10 @@ export interface LooseEnemiesInput {
   readonly captionRoom?: number;
   /** The mat is turned round (`schemesMirrored`): the other villains stay on the active villain's side of the minions. */
   readonly mirrored?: boolean;
-  /** Turned round as well, and each block of cards against the right end of its room (`villainAtEnd`). */
-  readonly atEnd?: boolean;
-  /** An ultrawide table (`isWideTable`): other villains and environments grow to the row's height while all have room. */
+  /** An ultrawide table (`isWideTable`): other villains and environments grow into the room the minions do not fill. */
   readonly wide?: boolean;
+  /** How the minions are drawn, whose size there is kept. */
+  readonly minionsShown?: MinionsShown;
 }
 
 /**
@@ -123,7 +123,7 @@ const row = (area: Rect, count: number, width: number, height: number): Rect[] =
 const tileCap = (width: number, tallest: number, min: number): number =>
   Math.max(min, Math.min(cardHeight(width), tallest));
 
-/** `count` slots from the top of `room`, `columns` to a row. */
+/** `count` slots from the top left of `room`, `columns` to a row. */
 const grid = (room: Rect, count: number, columns: number, width: number, height: number): Rect[] =>
   Array.from({ length: count }, (_unused, index) => ({
     x: room.x + (index % columns) * (width + GAP),
@@ -266,39 +266,46 @@ function placeEnvironments(
 const MINIONS_LEAST = 220;
 
 /**
- * The other villains, the environments and the minions side by side in one row of `room`, as tall as all of them fit,
- * the minions as whole cards. Null where that would draw one of them smaller than `usual` does.
+ * The other villains and the environments as whole cards, as large as `room` holds in as many rows as draws them largest,
+ * beside minions who lie as they do in `usual`. Null where that would draw one of them smaller or narrower than there.
  */
-function inOneRow(
+function grownInto(
   input: LooseEnemiesInput,
   room: Rect,
   tallest: number,
   usual: LooseEnemiesLayout,
 ): LooseEnemiesLayout | null {
-  const { otherVillains, environments, minions, atEnd = false } = input;
+  const { otherVillains, environments, minions } = input;
   if (otherVillains + environments === 0) return null;
-  const minion = { count: minions, tallest: Math.max(0, room.height - GROUP_HEADING) };
-  const spare = { ...room, width: room.width - (minions > 0 ? GROUP_GAP * 2 : 0) };
-  const shared = rowHeight(spare, [{ count: otherVillains + environments, tallest }, minion], CARD_ASPECT, GAP);
-  const height = Math.min(shared, tallest);
+  const { minionArea } = usual;
+  const needed = minionsWidth(minionArea, room.height, minions, input.minionsShown ?? {});
+  const kept = minions > 0 ? Math.max(needed, Math.min(MINIONS_LEAST, minionArea.width)) : 0;
+  // The last block has nothing after it to keep a gap from.
+  const spare = { width: room.width - kept + (minions > 0 ? 0 : GAP), height: room.height };
+  const { height, rows } = blocksOfCards(spare, [otherVillains, environments], tallest, CARD_ASPECT, GAP);
   const width = cardWidth(height);
-  if ([...usual.others, ...usual.environments].some((was) => was.width * was.height > width * height)) return null;
+  const shrinks = (was: Rect): boolean => was.width > width || was.width * was.height > width * height;
+  if ([...usual.others, ...usual.environments].some(shrinks)) return null;
   const right = room.x + room.width;
-  const toRight = atEnd || (input.mirrored === true && minions + environments > 0);
-  const lead = row(room, otherVillains, width, height);
-  const taken = otherVillains * (width + GAP);
-  const rest = { ...room, x: toRight ? room.x : room.x + taken, width: Math.max(0, room.width - taken) };
-  const beside = environments * (width + GAP);
-  const asked = minions * (cardWidth(Math.min(shared, minion.tallest)) + GAP) + GROUP_GAP * 2;
-  const left = Math.max(0, rest.width - beside);
+  const toRight = input.mirrored === true && minions + environments > 0;
+  const block = (count: number, x: number): Rect[] =>
+    count === 0 ? [] : grid({ ...room, x }, count, Math.ceil(count / rows), width, height);
+  const across = (count: number): number => Math.ceil(count / rows) * (width + GAP);
+  const others = block(otherVillains, room.x);
+  const x = toRight ? room.x : room.x + across(otherVillains);
+  const left = Math.max(0, room.width - across(otherVillains));
   // The environments follow the minions, not at the far end of a row they do not fill.
-  const minionWidth = toRight ? left : Math.min(left, Math.max(MINIONS_LEAST, asked));
-  const tiles = row(minions > 0 ? { ...rest, x: rest.x + minionWidth } : rest, environments, width, height);
+  const area = {
+    ...room,
+    x,
+    width: minions === 0 || environments === 0 ? left : toRight ? left - across(environments) : kept,
+  };
+  const tiles = block(environments, minions > 0 ? x + area.width + GAP : x);
   return {
     ...usual,
-    others: toRight ? endingAt(lead, right) : lead,
-    environments: atEnd || (toRight && minions > 0) ? endingAt(tiles, rest.x + rest.width) : tiles,
-    minionArea: minions > 0 ? { ...rest, width: environments > 0 ? minionWidth : left } : rest,
+    others: toRight && others.length > 0 ? endingAt(others, right) : others,
+    environments: toRight && minions > 0 && tiles.length > 0 ? endingAt(tiles, x + left) : tiles,
+    minionArea: area,
   };
 }
 
@@ -338,10 +345,7 @@ function arrange(input: LooseEnemiesInput): { readonly layout: LooseEnemiesLayou
     const width = alone ? room.width : Math.min(asked, Math.round(room.width * (columns === 1 ? 0.34 : 0.5)));
     others = tileGrid({ ...room, width }, otherVillains, shape, alone ? 1.4 : TILE_LIMIT);
     const left = Math.max(0, room.width - width - GAP);
-    if (input.atEnd) {
-      others = endingAt(others, room.x + room.width);
-      room = { ...room, width: left };
-    } else if (input.mirrored && !alone) {
+    if (input.mirrored && !alone) {
       const dx = room.width - width;
       others = others.map((slot) => ({ ...slot, x: slot.x + dx }));
       room = { ...room, width: left };
@@ -364,12 +368,11 @@ function arrange(input: LooseEnemiesInput): { readonly layout: LooseEnemiesLayou
     const stacked = laidOut(true);
     if (!stacked.scroll) chosen = stacked;
   }
-  const slots = input.atEnd ? endingAt(chosen.envSlots, room.x + room.width) : chosen.envSlots;
-  const layout = { villain, others, environments: slots, minionArea: chosen.room };
+  const layout = { villain, others, environments: chosen.envSlots, minionArea: chosen.room };
   // None is larger than the active villain's own card, nor than that gets on a side of its own.
   const most = Math.min(tallest, villain ? tallest : MOST_SHOWN);
   return {
-    layout: (input.wide && inOneRow(input, whole, most, layout)) || layout,
+    layout: (input.wide && grownInto(input, whole, most, layout)) || layout,
     packed: { slots: chosen.slots, tiles: chosen.tiles },
   };
 }

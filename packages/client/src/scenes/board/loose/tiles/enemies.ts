@@ -16,6 +16,8 @@ import { appSession } from "../../../../session.js";
 import type { BoardModel, CharacterPanel, VillainPanel } from "../../../../view/board-model.js";
 import { GROUP_GAP, headingBeside, hostOutPlaces, smallTableLie } from "../../../../view/card-group.js";
 import { CARD_ASPECT, rectsOverlap, type Rect } from "../../../../view/layout.js";
+import { ATTACHED_READ, MINION_READ } from "../../../../view/minions-lie.js";
+import { mirrored } from "../../../../view/mirror.js";
 import { hostOfGroup } from "../../../../view/stack-state.js";
 import { attachmentPanel, environmentPanel, type TilePanel } from "../../../../view/tile-panels.js";
 import { villainLead } from "../../../../view/tile-plates.js";
@@ -28,7 +30,7 @@ import {
   type ExtraPlace,
 } from "../../../../view/villain-extras.js";
 import { isOwed } from "../../character-panel.js";
-import { ATTACHED_READ, MINION_READ, smallMinionsLie } from "../../../../view/villain-row.js";
+import { smallMinionsLie } from "../../../../view/villain-row.js";
 import type { BoardDrawContext } from "../../context.js";
 import { tileDim } from "../../selection.js";
 import { openTuckedCards } from "../../tucked-row.js";
@@ -109,9 +111,7 @@ export function drawTileEnemies(
   const atEnd = villainAtEnd(ctx.standardZones, villainAside);
   const parted = apartFromMinions(rect, layout.enemies, places);
   const beside = atEnd ? extrasAtEnd(rect, parted.others) : parted.others;
-  const field = atEnd
-    ? { ...parted.minions, x: rect.x * 2 + rect.width - parted.minions.x - parted.minions.width }
-    : parted.minions;
+  const field = atEnd ? mirrored([parted.minions], rect)[0]! : parted.minions;
   // One that is out lies in the table's opened row, not where it came from.
   const fanned = ctx.opened?.group === "attached" || ctx.opened?.group === "environments" ? ctx.opened.group : null;
   for (const { group, first, count, rect: at } of closedExtras(beside, attached.length, fanned))
