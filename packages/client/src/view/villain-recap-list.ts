@@ -328,7 +328,7 @@ export function recapListOf(recap: VillainRecap, words: RecapListWords): RecapLi
           key: `${key}:${i}`,
           picture: told.subject ? { kind: "card", instanceId: told.subject } : picture,
           text: sentence(told.text),
-          detail: [],
+          detail: told.detail ? [told.detail] : [],
           boostInstanceIds: [],
           chip: chipOfChange(told),
           seat: told.response ? seatOf(told.response.seat, told.response.isViewer) : null,

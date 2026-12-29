@@ -103,7 +103,7 @@ describe("recapListOf", () => {
   test("a scheme and the threat step carry a threat chip, and a reveal says who revealed what", () => {
     const grew = entry({ outcome: { kind: "threat", schemeName: "The Break-In!", threat: 1 } });
     expect(firstOf(grew, 1)).toMatchObject({ text: "The Break-In! grew", chip: { text: "+1", tone: "threat" } });
-    const schemed = entry({ outcome: { kind: "scheme", enemyName: "Rhino", threat: 2 } });
+    const schemed = entry({ outcome: { kind: "scheme", enemyName: "Rhino", playerId: "p1" as PlayerId, threat: 2 } });
     expect(firstOf(schemed)).toMatchObject({ text: "Rhino schemed", chip: { text: "+2", tone: "threat" } });
     const revealed = entry({ headline: "Charge", cardType: "attachment", seat: "YOU", seatIsViewer: true });
     expect(firstOf(revealed, 4)).toMatchObject({ text: "You revealed Charge", detail: ["attachment"] });
