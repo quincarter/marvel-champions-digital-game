@@ -6283,6 +6283,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "whyNow.use": "Usar {name}: {what}",
   "whyNow.useTo": "Usar {name}: {what}",
   "choice.chooseNone": "No elegir ninguna",
+  "choiceBox.use": "Usar {name}",
+  "choiceBox.ifUsed": "Si la usas: {effect}",
   "choice.backOut": "Echarse atrás",
   "choice.collapse": "Contraer",
   "choice.backUp": "Atrás ▴",

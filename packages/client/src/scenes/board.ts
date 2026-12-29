@@ -24,6 +24,7 @@
  */
 
 import { ownArt } from "./board/card-lift.js";
+import type { AskedAnchor } from "../view/asked-box-layout.js";
 import { cardsChangedBetween, cardsTouchedBy } from "../view/cards-touched.js";
 import { focusOnTop } from "../view/loose-play-stacks.js";
 import { lessMotion } from "./board/loose/card-group.js";
@@ -4381,6 +4382,17 @@ export class BoardScene extends Phaser.Scene {
   #asksStill(key: string): boolean {
     const pending = appSession().store.state.game?.pendingChoice ?? this.#controller.inPlayCostDecision();
     return pending !== null && choiceSheetKey(pending) === key;
+  }
+
+  /**
+   * Where the box that asks beside the asking card stands (#659): on a table of loose cards, its prompt box above the
+   * hand, or across a phone's foot. Null on any other table, and in a replay.
+   */
+  askBoxAnchor(): AskedAnchor | null {
+    const layout = this.#layout;
+    const corner = layout?.prompt ?? layout?.targetFoot?.box;
+    if (!layout?.looseCards || this.#replay || !corner) return null;
+    return { corner, foot: !layout.prompt, top: this.titleBarBottom() };
   }
 
   /**
