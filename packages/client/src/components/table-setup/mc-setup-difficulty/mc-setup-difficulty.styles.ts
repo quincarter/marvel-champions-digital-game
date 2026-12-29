@@ -56,8 +56,9 @@ export const McSetupDifficultyStyles = [
       align-items: center;
       gap: 4px 10px;
     }
+    /* Wide enough for the Spanish name ("Conj. estándar") on one line beside the chips. */
     .setrow .who {
-      flex: 1 0 100px;
+      flex: 1 0 116px;
       min-width: 0;
     }
     .setrow .name {

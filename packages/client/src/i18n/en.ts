@@ -5489,6 +5489,8 @@ export const en = {
   "briefing.modes.on": "On",
   "briefing.modes.meta.standard": "Standard set only",
   "briefing.modes.meta.expert": "Expert set added",
+  "briefing.modes.meta.noStandardSet": "No Standard set in this scenario",
+  "briefing.modes.meta.noExpertSet": "No Expert set in this scenario",
   "briefing.modes.meta.heroic_one": "{level} extra encounter card each",
   "briefing.modes.meta.heroic_other": "{level} extra encounter cards each",
   "briefing.modes.meta.stage": "Only stage {stage}",

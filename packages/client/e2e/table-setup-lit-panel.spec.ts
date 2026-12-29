@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, pressHookStop, settle, trackPageErrors, waitFor } from "./helpers.js";
+import { activeScenes, installPageHelpers, pressHookStop, settle, trackPageErrors, waitFor } from "./helpers.js";
 import { hook, type Rect } from "./wave6-helpers-b.js";
 
 /**
@@ -176,6 +176,7 @@ test("a set tile's picture keeps clear of its name and count, however tall the t
 test("Breakout shows its unused Standard set off with the reason, and deals with Longshot added", async ({ page }) => {
   test.setTimeout(90_000);
   const errors = trackPageErrors(page);
+  await installPageHelpers(page);
   await page.goto("/?screen=table-setup&scenario=breakout&unlock=all");
   await waitFor(() => stopOf(page, "deal-it-out"), "the deal button", 30_000);
   await settle(page);

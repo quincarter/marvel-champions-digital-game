@@ -5583,6 +5583,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "briefing.modes.on": "Sí",
   "briefing.modes.meta.standard": "Solo el set Estándar",
   "briefing.modes.meta.expert": "Con el set Experto",
+  "briefing.modes.meta.noStandardSet": "Sin set Estándar en este escenario",
+  "briefing.modes.meta.noExpertSet": "Sin set Experto en este escenario",
   "briefing.modes.meta.heroic_one": "{level} carta de Encuentro extra para cada uno",
   "briefing.modes.meta.heroic_other": "{level} cartas de Encuentro extra para cada uno",
   "briefing.modes.meta.stage": "Solo la fase {stage}",
