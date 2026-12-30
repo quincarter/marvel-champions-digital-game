@@ -504,6 +504,8 @@
             padding-bottom: 52px;
           }
           .reel::scroll-marker-group {
+            inset: auto 68px 0;
+            flex-wrap: nowrap;
             height: 36px;
           }
         }
@@ -516,7 +518,7 @@
           flex-basis: 84%;
         }
         .reel figure::scroll-marker {
-          flex-basis: 38px;
+          flex: 0 1 38px;
           height: 36px;
         }
         .reel::scroll-button(*) {
@@ -2322,7 +2324,7 @@
         </div>
         <div class="tile">
           <h4>Lines added</h4>
-          <div class="n c-green">181,486</div>
+          <div class="n c-green">181,488</div>
           <p>two tables, their animations, their tests and this report.</p>
         </div>
         <div class="tile">
