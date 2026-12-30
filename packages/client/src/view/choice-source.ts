@@ -532,6 +532,9 @@ export function promptTitleOf(
         ? tPlural("choice.title.deckDiscardUpTo", prompt.max)
         : t("choice.title.deckDiscardRange", { min: prompt.min, max: prompt.max });
     }
+    // The X of a Response's cost: the engine's own labels say so ("X = 3", `askCostX`), which a long count never lists.
+    if (counts?.options?.length && counts.options.every(({ optionId, label }) => label === `X = ${optionId}`))
+      return t("costChoice.counters.chooseX");
     return prompt.min === prompt.max
       ? t("choice.title.numberExact", { n: prompt.min })
       : t("choice.title.numberRange", { min: prompt.min, max: prompt.max });
