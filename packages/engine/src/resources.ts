@@ -242,8 +242,41 @@ export function canBePaidFor(pool: ResourcePool, source: ResourcePool, requireme
  */
 export const paidWith = (pool: ResourcePool, type: TypedResource): boolean => pool[type] > 0 || pool.wild > 0;
 
-/** "Spend X [energy] resources": X is every resource in the payment that can be that type. */
-export const countUsableAs = (pool: ResourcePool, type: TypedResource): number => pool[type] + pool.wild;
+/** `requirement` with `x` more resources of `resource` ("Spend X [energy] resources", `AbilityCost.resourcesX`). */
+export const withSpentX = (
+  requirement: ResolvedRequirement,
+  resource: TypedResource | "any",
+  x: number,
+): ResolvedRequirement => {
+  if (x <= 0) return requirement;
+  const slot = resource === "any" ? "generic" : resource;
+  return { ...requirement, [slot]: requirement[slot] + x };
+};
+
+/**
+ * "Spend X [energy] resources": the largest X `pool` pays together with the cost's fixed `requirement`, 0 when it does
+ * not pay the requirement at all. RRG 1.8 "Cost" (p. 14): a player paying several costs together (its example is an
+ * event with a resource cost of 1 and "Spend X … resources →") "chooses how to divide those resources between those
+ * costs". The engine takes the division that gives the most X rather than asking: any resource may cover a generic
+ * part (a printed cost), and the ones that can be X are left for X, so a [physical] and an [energy] pay a printed cost
+ * of 1 with X = 1 (issue #1818).
+ *
+ * `wildAs`: the player's own declaration of the wilds. A wild declared another type is not X, so X is the most that
+ * declaration pays for; one that cannot pay the cost at all is left for `wildDeclarationFault` to refuse.
+ */
+export function mostSpendableX(
+  pool: ResourcePool,
+  requirement: ResolvedRequirement,
+  resource: TypedResource | "any",
+  wildAs?: readonly ResourceType[],
+): number {
+  const declared = wildAs && wildDeclarationFault(pool, wildAs, requirement) === null ? wildAs : undefined;
+  const pays = (cost: ResolvedRequirement): boolean =>
+    satisfies(pool, cost) && (!declared || wildDeclarationFault(pool, declared, cost) === null);
+  let x = Math.max(0, poolTotal(pool) - requirementTotal(requirement));
+  while (x > 0 && !pays(withSpentX(requirement, resource, x))) x -= 1;
+  return x;
+}
 
 /** Distinct printed resource types on a card (The Vulture's Plans counts these). Wild counts as its own type. */
 export const distinctTypes = (pool: ResourcePool): readonly ResourceType[] =>

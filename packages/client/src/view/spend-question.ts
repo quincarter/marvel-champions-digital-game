@@ -115,6 +115,7 @@ export function spendQuestionOf(
     subject,
     paid,
     required,
+    choosesSpend: asked.most !== null,
     requirement: asked.cost,
     requiredLabel: requiredLabelOf(0, { min: required, max: asked.most ?? required }),
     priceNote: null,

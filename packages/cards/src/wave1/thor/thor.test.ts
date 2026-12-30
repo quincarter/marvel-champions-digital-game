@@ -3,6 +3,7 @@ import {
   activeVillain,
   applyCommand,
   characterProfile,
+  legalActions,
   remainingHitPoints,
   traitsOf,
   type GameEvent,
@@ -184,6 +185,37 @@ describe("Thor kit", () => {
     const played = runThor(hero, play(P1, strike, [energyCard]));
     const after = settle(played, firstLegal, undefined, THOR_DEPS);
     expect(remainingHitPoints(after, villain, THOR_DEPS)).toBe(hpBefore! - 1);
+  });
+
+  it("Lightning Strike: another card pays its printed cost and God of Thunder's energy is X (issue #1818)", () => {
+    const start = thorVsRhino();
+    const given = moveToHand(start, P1, "06008"); // God of Thunder
+    const [god] = given.ids as [never];
+    const hero = runThor(given.state, toHero());
+    const inPlay = runThor(hero, play(P1, god, payWith(hero, P1, 2, [god])));
+    // Only Lightning Strike and a card with no energy or wild are left in hand.
+    const dealt = moveToHand(inPlay, P1, "06006", "06013"); // Lightning Strike, Chase Them Down ([mental])
+    const [strike, other] = dealt.ids as [never, never];
+    const state = {
+      ...dealt.state,
+      players: dealt.state.players.map((p) =>
+        p.playerId === P1
+          ? {
+              ...p,
+              hand: [strike, other],
+              discard: [...p.discard, ...p.hand.filter((id) => id !== strike && id !== other)],
+            }
+          : p,
+      ),
+    };
+    const listed = legalActions(state, P1, THOR_DEPS);
+    if (listed.kind !== "turn") throw new Error(`expected a turn, got ${listed.kind}`);
+    expect(listed.legal.map((a) => (a.action.kind === "playCard" ? a.action.instanceId : null))).toContain(strike);
+    const villain = activeVillain(state).instanceId;
+    const hpBefore = remainingHitPoints(state, villain, THOR_DEPS)!;
+    const abilities = [{ ability: { instanceId: god, abilityId: "06008.god-of-thunder-resource" as never } }];
+    const after = settle(runThor(state, play(P1, strike, [other], { abilities })), firstLegal, undefined, THOR_DEPS);
+    expect(remainingHitPoints(after, villain, THOR_DEPS)).toBe(hpBefore - 1);
   });
 
   it("Thor's Helmet: +5 hit points while in play", () => {

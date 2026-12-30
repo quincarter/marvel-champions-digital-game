@@ -6,7 +6,7 @@ import { applyCommand, replay, sessionApply, startSession, type GameSession } fr
 import { playerId, type InstanceId } from "./ids.js";
 import { paymentFor } from "./legal.js";
 import { mustInstance, mustPlayer } from "./query.js";
-import { countUsableAs, describeRequirement, paidWith, poolOf, requirementOf, satisfies } from "./resources.js";
+import { describeRequirement, mostSpendableX, paidWith, poolOf, requirementOf, satisfies } from "./resources.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility, type StubAbility } from "./testing/abilities.js";
 import {
@@ -108,7 +108,28 @@ describe("resource pools (RRG 'Cost', wild resources)", () => {
   it("counts a wild as the type the payer declares", () => {
     expect(paidWith(poolOf({ wild: 1 }), "energy")).toBe(true);
     expect(paidWith(poolOf({ mental: 2 }), "energy")).toBe(false);
-    expect(countUsableAs(poolOf({ energy: 2, wild: 1, mental: 3 }), "energy")).toBe(3);
+  });
+
+  it("'Spend X [energy]' leaves the energy for X when other resources pay the fixed cost (issue #1818)", () => {
+    const x = (pool: Parameters<typeof poolOf>[0], cost: Parameters<typeof requirementOf>[0]) =>
+      mostSpendableX(poolOf(pool), requirementOf(cost), "energy");
+    expect(x({ energy: 2, wild: 1, mental: 3 }, 0)).toBe(3);
+    expect(x({ energy: 1, physical: 1 }, 1)).toBe(1);
+    expect(x({ energy: 3, mental: 1 }, 1)).toBe(3);
+    // More non-energy than the cost takes is overpaid, never X.
+    expect(x({ energy: 1, physical: 3 }, 1)).toBe(1);
+    // The energy itself pays what nothing else can.
+    expect(x({ energy: 2 }, 1)).toBe(1);
+    expect(x({ energy: 1 }, 1)).toBe(0);
+    expect(x({ physical: 2 }, 1)).toBe(0);
+    // A typed part of the cost takes its own type first: the [physical] cannot pay for it.
+    expect(x({ energy: 1, physical: 1 }, { energy: 1 })).toBe(0);
+    expect(x({ energy: 1, wild: 1, physical: 1 }, { mental: 1 })).toBe(1);
+    expect(mostSpendableX(poolOf({ energy: 1, physical: 2 }), requirementOf(1), "any")).toBe(2);
+    // A wild the player declared [mental] is not [energy], so it pays the cost instead of X.
+    const mixed = poolOf({ energy: 1, physical: 1, wild: 1 });
+    expect(mostSpendableX(mixed, requirementOf(1), "energy", ["energy"])).toBe(2);
+    expect(mostSpendableX(mixed, requirementOf(1), "energy", ["mental"])).toBe(1);
   });
 });
 
@@ -553,6 +574,29 @@ describe("non-resource cost components", () => {
     const released = runWith(deps, charged, use(channelId, "channel-release"));
     expect(mustInstance(released, activeVillain(released).instanceId).damage).toBe(2);
     expect(mustPlayer(released, p1).discard).toContain(channelId);
+  });
+
+  it("an event with a printed cost and 'Spend X [energy]' takes a wild as its player declares it", () => {
+    const strike = stubAbility(
+      "strike-action",
+      def({
+        trigger: { kind: "action" },
+        cost: { resourcesX: { resource: "energy", bind: "x", min: 1 } },
+        effects: [{ kind: "dealDamage", target: { kind: "villain" }, amount: { kind: "var", name: "x" } }],
+      }),
+    );
+    const event = stubEvent({ id: "strike", cost: 1, abilities: [strike.ref] });
+    const wild = stubResource({ id: "wild-one", icons: 0, produces: { wild: 1 } });
+    const { deps, state } = setup([event, wild], strike);
+    const given = giveCards(state, p1, "strike", "energy", "mental", "wild-one");
+    const [strikeId, ...paying] = given.ids as [InstanceId, InstanceId, InstanceId, InstanceId];
+    const damageWith = (wildAs: readonly ("energy" | "mental")[]) => {
+      const command = { ...play(strikeId, hand(...paying)), wildAs } as Command;
+      const after = runWith(deps, given.state, command);
+      return mustInstance(after, activeVillain(after).instanceId).damage;
+    };
+    expect(damageWith(["energy"])).toBe(3);
+    expect(damageWith(["mental"])).toBe(2);
   });
 
   it("'Pay the printed cost of an ally in any player's discard pile' (Make the Call)", () => {

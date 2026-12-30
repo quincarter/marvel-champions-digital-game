@@ -3315,7 +3315,9 @@ export interface AbilityCost {
   readonly resourcesEqualTo?: ValueSpec;
   /**
    * "Spend X [energy] resources →": X is every resource in the payment usable
-   * as that type (beyond any fixed `resources`), bound to var `bind`.
+   * as that type that the fixed cost (a card's printed cost, `resources`) does
+   * not need, bound to var `bind`. Other resources in the payment cover the
+   * fixed cost first (`mostSpendableX`).
    */
   readonly resourcesX?: {
     /**

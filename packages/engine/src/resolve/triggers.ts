@@ -31,6 +31,7 @@ import {
   requirementTotal,
   satisfies,
   satisfiesPrinted,
+  withSpentX,
   type ResolvedRequirement,
 } from "../resources.js";
 import type { AbilityId } from "@mc/content";
@@ -345,10 +346,7 @@ function costPayableAs(
  * (issue #654).
  */
 function withLeastX(requirement: ResolvedRequirement, x: AbilityCost["resourcesX"]): ResolvedRequirement {
-  const least = x?.min ?? 0;
-  if (least <= 0) return requirement;
-  const slot = x!.resource === "any" ? "generic" : x!.resource;
-  return { ...requirement, [slot]: requirement[slot] + least };
+  return x ? withSpentX(requirement, x.resource, x.min ?? 0) : requirement;
 }
 
 function matchesPattern(

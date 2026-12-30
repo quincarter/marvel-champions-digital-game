@@ -103,7 +103,8 @@ describe("Inspect explains Finesse's limit (issue #292)", () => {
       payment: {
         subjectInstanceId: glide,
         paid: 0,
-        required: 1,
+        cost: "1",
+        short: 1,
         spendableInstanceIds: new Set(),
         notForInstanceIds: new Set([finesse]),
       },

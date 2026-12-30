@@ -29,7 +29,7 @@ import {
   type InspectModel,
   type InspectPayment,
 } from "../../view/inspect-model.js";
-import { sourceCardsOf, type PaymentView } from "../../view/payment-model.js";
+import { paymentShortBy, sourceCardsOf, type PaymentView } from "../../view/payment-model.js";
 import { tableGame } from "../../view/table-game.js";
 import type { ArtSource } from "../../art/art-source.js";
 import { settledActions } from "../../view/pending-targets.js";
@@ -168,7 +168,8 @@ function paymentOf(view: PaymentView | null): InspectPayment | null {
   return {
     subjectInstanceId: view.subject,
     paid: view.paid,
-    required: view.required,
+    cost: view.requiredLabel,
+    short: paymentShortBy(view),
     // By instance, not by option (`spendable` is keyed by option id: several options can share one instance): "is this
     // card usable at all", which every one of its options being spendable still answers the same way.
     spendableInstanceIds: new Set(

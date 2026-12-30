@@ -20,16 +20,20 @@ import { en } from "../i18n/en.js";
 import { listAnd, t, type MessageKey } from "../i18n/translate.js";
 import type { AbilityId, ResourceIconType } from "@mc/content";
 import {
+  addPools,
   cardOf,
   controllerOf,
   doubledPaymentSource,
+  EMPTY_POOL,
   locateCard,
   minimumChosenX,
+  mostSpendableX,
   paymentFor,
   paymentSourceWith,
   playCostOf,
   searchFindableIfSpent,
   sizedAtX,
+  type AbilityCost,
   type ActionRef,
   type Command,
   type CostChoices,
@@ -41,6 +45,8 @@ import {
   type PaymentSource,
   type PlayerId,
   type ResolvedRequirement,
+  type ResourcePool,
+  withSpentX,
 } from "@mc/engine";
 import { costReductionOptionsFor, costReductionTotal, type CostReductionOption } from "./cost-reduction-model.js";
 import { actionAbilityCost } from "./cost-choice-model.js";
@@ -210,8 +216,10 @@ export interface PaymentView {
   readonly subject: InstanceId | null;
   /** Resources the picked sources add up to. The bar's numerator. */
   readonly paid: number;
-  /** Resources the action costs. The bar's denominator. */
+  /** The least that pays: what the action costs, with the smallest X or chosen size it may be paid with. */
   readonly required: number;
+  /** The player chooses how much to spend ("spend X", "spend up to 2"): `required` is only the least of it. */
+  readonly choosesSpend: boolean;
   /** `required` by type, after any named cost reduction: what a different selection would have to cover. */
   readonly requirement: ResolvedRequirement;
   /**
@@ -1048,6 +1056,10 @@ export function paymentView(
     (total, optionId) => total + (countsToCost(optionId) ? poolTotal(byOption.get(optionId)?.pool) : 0),
     0,
   );
+  const payingPool = picked.reduce<ResourcePool>(
+    (pool, optionId) => (countsToCost(optionId) ? addPools(pool, byOption.get(optionId)?.pool ?? EMPTY_POOL) : pool),
+    EMPTY_POOL,
+  );
   const overpayOnlyPaid = picked.reduce(
     (total, optionId) => total + (countsToCost(optionId) ? 0 : poolTotal(byOption.get(optionId)?.pool)),
     0,
@@ -1064,10 +1076,14 @@ export function paymentView(
   const covered = drawn?.covered ?? false;
   const accepted = drawn?.command != null;
 
-  const requirement =
+  const fixed =
     reductionAmount > 0
       ? { ...query.requirement, generic: Math.max(0, query.requirement.generic - reductionAmount) }
       : query.requirement;
+  // The least that pays: the fixed cost and the smallest spend the player may choose ("spend X" needs 1 of its type).
+  const spendX = spendXOf(state, deps, playerId, payment);
+  const chosenRange = chosenSpendRange(query, spendX);
+  const requirement = withSpentX(fixed, spendX?.resource ?? "any", chosenRange?.min ?? 0);
   const landing = subjectDiscardLanding(state, action);
   const order = discardOrderOf(state, playerId, picked, byOption, landing?.pile ?? null);
   const sources: PaymentSourceView[] = pricedSources.map((source) => {
@@ -1092,19 +1108,21 @@ export function paymentView(
           : null,
     };
   });
-  // A chosen-size cost (`chosenResources`) spends up to `max` and overpays the rest; any other cost spends what it
-  // requires. Only counted once the engine accepts the selection.
+  // A chosen-size cost (`chosenResources`) spends up to `max` and overpays the rest, a "spend X" cost spends its X as
+  // well (RRG 1.8 "Cost", p. 13: only what is beyond the cost is overpaid); any other cost spends what it requires.
+  // Only counted once the engine accepts the selection.
   const exhaustTiles = [...exhaustPickTiles(state, payment), ...pickGroupTiles(state, payment)];
   const pickGroups = pickGroupBases(query.sources);
-  const requiredTotal = poolTotal(requirement) + (query.chosenResources?.max ?? 0);
+  const requiredTotal = poolTotal(fixed) + (query.chosenResources?.max ?? spentAsX(spendX, payingPool, fixed));
   const overpaid = accepted ? Math.max(0, paid - requiredTotal) + overpayOnlyPaid : 0;
   return {
     headline,
     subject,
     paid,
     required: poolTotal(requirement),
+    choosesSpend: chosenRange !== null,
     requirement,
-    requiredLabel: requiredLabelOf(poolTotal(requirement), chosenSpendRange(state, deps, playerId, payment)),
+    requiredLabel: requiredLabelOf(poolTotal(fixed), chosenRange),
     priceNote:
       payment.destinationNote ??
       (subject !== null && action.kind === "playCard" ? priceNoteFor(state, playerId, subject, deps) : null),
@@ -1187,17 +1205,34 @@ export interface AllianceHelper {
   readonly instanceIds: readonly InstanceId[];
 }
 
-/** How many resources the player chooses to spend on top of the fixed cost ("spend up to 2", "spend X"), or null. */
-function chosenSpendRange(
+type SpendX = NonNullable<AbilityCost["resourcesX"]>;
+
+/** The "spend X" part of the cost being paid: an ability's, or the played event's beside its printed cost. */
+const spendXOf = (
   state: GameState,
   deps: EngineDeps,
   playerId: PlayerId,
-  payment: PaymentState,
+  { action, abilityId }: PaymentState,
+): SpendX | undefined => actionAbilityCost(state, deps, playerId, action, abilityId)?.resourcesX;
+
+/** How many of the picked resources X takes, as the engine reads the payment (`resourceVars`). */
+const spentAsX = (x: SpendX | undefined, pool: ResourcePool, requirement: ResolvedRequirement): number =>
+  x ? Math.min(mostSpendableX(pool, requirement, x.resource), x.max ?? Infinity) : 0;
+
+/** How many more resources the picks owe: by count, or by type when enough were picked but of the wrong one. */
+export const paymentShortBy = (view: Pick<PaymentView, "paid" | "required" | "outstanding">): number =>
+  Math.max(
+    view.required - view.paid,
+    view.outstanding.reduce((total, { count }) => total + count, 0),
+    0,
+  );
+
+/** How many resources the player chooses to spend on top of the fixed cost ("spend up to 2", "spend X"), or null. */
+function chosenSpendRange(
+  query: PaymentQuery,
+  x: SpendX | undefined,
 ): { readonly min: number; readonly max: number | null } | null {
-  const chosen = payment.query.chosenResources;
-  if (chosen) return chosen;
-  if (payment.action.kind !== "useAbility") return null;
-  const x = actionAbilityCost(state, deps, playerId, payment.action)?.resourcesX;
+  if (query.chosenResources) return query.chosenResources;
   return x ? { min: x.min ?? 0, max: x.max ?? null } : null;
 }
 

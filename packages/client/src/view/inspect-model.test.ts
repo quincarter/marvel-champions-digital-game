@@ -257,7 +257,8 @@ describe("inspectModel", () => {
     const payment: InspectPayment = {
       subjectInstanceId: inHand,
       paid: 1,
-      required: 3,
+      cost: "3",
+      short: 2,
       spendableInstanceIds: new Set([inHand]),
     };
     const withPayment = inspectModel(state, inHand, legal, me, CORE_DEPS, { payment });
