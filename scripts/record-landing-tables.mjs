@@ -227,14 +227,17 @@ async function openPage(browser, { table, language, viewport, scale, touch, extr
     JSON.stringify({ ...QUIET, tableLayout: table, cardLanguage: language, appLanguage: language, ...extra }),
   );
   // No music, so no "Now playing" label over the table.
-  await context.route("**/*.mp3*", (route) => route.abort());
+  await context.route("**/*.mp3*", (route) =>
+    // The dev server also serves the modules that say where each track is, and those must load.
+    route.request().resourceType() === "script" ? route.continue() : route.abort(),
+  );
   return context.newPage();
 }
 
 /** Opens a dev jump on the player's turn, past the table's way in and the last of the art. */
 async function openTurn(page, fixture) {
   await page.goto(`${values.url}/?screen=board&unlock=all&fixture=${fixture}`, { timeout: 180_000 });
-  await until(async () => (await board(page, "selectionKind")) === "idle", "the turn", 180_000);
+  await until(async () => (await board(page, "selectionKind")) === "idle", "the turn", 90_000);
   await page.waitForTimeout(12_000);
 }
 
