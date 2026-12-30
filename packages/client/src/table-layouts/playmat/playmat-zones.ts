@@ -233,7 +233,8 @@ const wideRows = standardWidths(({ formFactor, area, viewport, options }) => {
     tableScale: growth,
     basics,
     // An open mode asks in the corner over Undo and End turn, as tall as the hand's band; a question with more choices
-    // than that holds spreads over the hand, never up over the cards in play. A replay never asks.
+    // than that holds spreads over the hand, never up over the cards in play, as only pictures of forms do
+    // (`form-box-layout.ts`). A replay never asks.
     ...(options.replay || options.replayBar ? {} : { prompt: { ...actionBar, reach } }),
     ...(compact ? { compactPlayerRow: true } : {}),
     cardGroups: { opens: roomToOpen(options) },

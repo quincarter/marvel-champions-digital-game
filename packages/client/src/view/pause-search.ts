@@ -7,9 +7,11 @@
  * can change in place (a toggle, or a choice of a few options), how a press changes it, the groups, and where each
  * row of the results sits. A Settings row with no control here opens Settings on that row.
  */
-import { minionLayoutOffered, tableDensityOffered } from "./table-view-model.js";
+import { formPickerOffered, minionLayoutOffered, tableDensityOffered } from "./table-view-model.js";
 import {
+  formPickerRowInfoOf,
   minionLayoutRowInfoOf,
+  nextSettingsAfterFormPicker,
   nextSettingsAfterMinionLayout,
   nextSettingsAfterTableDensity,
   tableDensityRowInfoOf,
@@ -207,6 +209,8 @@ export function pauseSettingRowsOf(settings: Settings, guide: GuidePrefs, env: P
   );
   if (minionLayoutOffered(settings.tableLayout))
     choice("minion-layout", minionLayoutRowInfoOf(settings), nextSettingsAfterMinionLayout);
+  if (formPickerOffered(settings.tableLayout))
+    choice("form-picker", formPickerRowInfoOf(settings), nextSettingsAfterFormPicker);
   choice("inspect-card", inspectCardRowInfoOf(settings), nextSettingsAfterInspectCard);
   choice("long-press-card", longPressCardRowInfoOf(settings), nextSettingsAfterLongPressCard);
   // Shown only where the bundle carries more than one language: Settings' tabs leave it out elsewhere.

@@ -250,6 +250,11 @@ export interface TableLayoutEntry extends TableLayoutIntro {
   load(): Promise<TableLayout>;
   /** It lays the engaged minions as the player picks (`BoardLayout.minions`): the Minions setting is offered. */
   readonly minionLayouts?: boolean;
+  /**
+   * It asks "Which form?" in a yellow box (`BoardLayout.prompt`, or `targetFoot` where it has the foot): the Forms
+   * setting is offered.
+   */
+  readonly formPickers?: boolean;
   /** On a wide screen it has whole cards or a tablet's larger pictures (`isShortTable`): Table density changes it. */
   readonly densities?: boolean;
   /** Its villain phase recap is offered as a list too (`Settings.villainRecapView`). */

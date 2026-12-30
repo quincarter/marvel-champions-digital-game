@@ -9,6 +9,7 @@ import { CARD_BACKS, type ArtSource } from "../art/art-source.js";
 import { artKeyFor, drawArt, type cardArt } from "../art/card-art.js";
 import { isPackArtKey } from "../art/pack-art.js";
 import { artCutOf, BACK_CUT } from "../view/art-window.js";
+import { windowCrop, type ArtWindow } from "../view/loose-scheme-tiles.js";
 import type { Rect } from "../view/layout.js";
 
 const isCardBack = (source: ArtSource | null): boolean =>
@@ -46,4 +47,25 @@ export function drawCardArtCrop(
     .setScale(zoom)
     .setCrop(cut.x, cut.y, cut.side, cut.side);
   return true;
+}
+
+/** Fills `rect` with the `window` of a scan whose texture is in, `focusY` of the way down what is left out. */
+export function drawArtWindow(
+  scene: Phaser.Scene,
+  given: string,
+  window: ArtWindow,
+  rect: Rect,
+  focusY?: number,
+): Phaser.GameObjects.Image {
+  const table = scene.textures.get(given).getSourceImage();
+  // The copy to draw is chosen by the size the whole card would be at this cut's scale.
+  const { scale } = windowCrop(table, window, rect, focusY);
+  const whole = { ...rect, width: table.width * scale, height: table.height * scale };
+  const key = artKeyFor(scene, given, whole, { fit: "cover" }) ?? given;
+  const cut = windowCrop(scene.textures.get(key).getSourceImage(), window, rect, focusY);
+  return scene.add
+    .image(rect.x - cut.crop.x * cut.scale, rect.y - cut.crop.y * cut.scale, key)
+    .setOrigin(0, 0)
+    .setScale(cut.scale)
+    .setCrop(cut.crop.x, cut.crop.y, cut.crop.width, cut.crop.height);
 }

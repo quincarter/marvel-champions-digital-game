@@ -72,6 +72,17 @@ describe("identity printings: schema", () => {
     expect(errors).toMatch(/is also on another face/);
     expect(validateCard({ ...SPIDER, alternatePrintings: [] } as AnyCard).errors.join()).toMatch(/at least one/);
   });
+
+  it("refuses a printing with the code of the identity's second hero form, whose picture that is", () => {
+    const printing = (id: string) =>
+      validateCard({
+        ...SPIDER,
+        additionalHeroForms: [{ ...SPIDER.hero, abilities: [] }],
+        alternatePrintings: [{ ...TRAITS_ONLY, id: cardId(id) }],
+      }).errors.filter((error) => error.includes("hero forms"));
+    expect(printing("01001c")).toHaveLength(1);
+    expect(printing("01001d")).toEqual([]);
+  });
 });
 
 describe("identity printings: the seated record", () => {

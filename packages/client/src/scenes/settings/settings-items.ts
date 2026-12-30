@@ -109,7 +109,9 @@ import type { SettingsItemId } from "../../view/settings-sections.js";
 import { roomState } from "../../platform/room.js";
 import { tableDensityOffered, tableLayoutFor } from "../../view/table-view-model.js";
 import {
+  formPickerRowInfoOf,
   minionLayoutRowInfoOf,
+  nextSettingsAfterFormPicker,
   nextSettingsAfterMinionLayout,
   nextSettingsAfterTableDensity,
   tableDensityRowInfoOf,
@@ -294,6 +296,9 @@ export class SettingsItems {
     );
     choice("minion-layout", minionLayoutRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterMinionLayout(appSession().settings, v)),
+    );
+    choice("form-picker", formPickerRowInfoOf(settings), (v) =>
+      this.#set(nextSettingsAfterFormPicker(appSession().settings, v)),
     );
     choice("inspect-card", inspectCardRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterInspectCard(appSession().settings, v)),
