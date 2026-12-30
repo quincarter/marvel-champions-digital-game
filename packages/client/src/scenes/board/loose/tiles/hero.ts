@@ -46,7 +46,7 @@ export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: Board
   const { me } = model;
   const seat = model.perspectiveId;
   // What the player put on the identity lies with the cards in play.
-  const panel = onIdentity(model, ctx.frame.laidAside.counted);
+  const panel = onIdentity(model, ctx.frame.countedInPlay);
   const token: Rect = { x: rect.x + rect.width - TOKEN + 6, y: rect.y - 6, width: TOKEN, height: TOKEN };
   const dealt = model.myDealt.length > 0 ? (dealtPileParts(rect, "card")?.rect ?? null) : null;
   const rings = ctx.teamUpRings;
@@ -93,15 +93,27 @@ function planTilePlay(ctx: BoardDrawContext, rect: Rect, model: BoardModel, coun
   });
   const cards = beside?.tiles.length === own.length + counted ? own : folded;
   const lie = beside ?? smallPlayLie(allies, rest, closed, "ally", HEADING);
-  return { groups, opened, rest, beside, lie, cards, look: column && !apart ? ("card" as const) : ("tile" as const) };
+  const sort = model.myPlayArea.length > 1 ? (beside ? beside.sort : sortPlace(lie.places)) : null;
+  return {
+    groups,
+    opened,
+    rest,
+    beside,
+    lie,
+    sort,
+    cards,
+    look: column && !apart ? ("card" as const) : ("tile" as const),
+  };
 }
 
-/** All of them or none, where each finds a tile that can be read and no group folds for it. */
+/** All of them or none, where each finds a tile that can be read, and no group folds and Sort does not go for it. */
 export function countedInTilePlay(ctx: BoardDrawContext, rect: Rect, model: BoardModel): readonly CountedCard[] {
   const counted = countedOnHero(ctx, model);
   if (counted.length === 0) return counted;
-  const { beside } = planTilePlay(ctx, rect, model, counted.length);
-  return countedFit(beside, planTilePlay(ctx, rect, model, 0).lie, counted.length) ? counted : [];
+  const { beside, sort } = planTilePlay(ctx, rect, model, counted.length);
+  const without = planTilePlay(ctx, rect, model, 0);
+  const fits = countedFit(beside && { ...beside, sort }, { ...without.lie, sort: without.sort }, counted.length);
+  return fits ? counted : [];
 }
 
 /**
@@ -113,10 +125,10 @@ export function countedInTilePlay(ctx: BoardDrawContext, rect: Rect, model: Boar
 export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
   ctx.frame.playAreaHeader.right = rect.x + rect.width;
   const counted = countedLaid(ctx, model);
-  const { groups, opened, rest, beside, lie, cards, look } = planTilePlay(ctx, rect, model, counted.length);
+  const { groups, opened, rest, beside, lie, sort, cards, look } = planTilePlay(ctx, rect, model, counted.length);
   if (beside) {
     drawOwnCards(ctx, cards, beside.tiles.slice(0, cards.length), look, model.perspectiveId);
-    drawCountedTiles(ctx, beside.tiles.slice(cards.length), counted, model.me.instanceId);
+    drawCountedTiles(ctx, beside.tiles.slice(cards.length), counted);
   }
   const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
   const draw = (place: GearPlace<PlayGroup>, heading?: Rect): void => {
@@ -149,7 +161,6 @@ export function drawTilePlayArea(ctx: BoardDrawContext, rect: Rect, model: Board
   if (opened) draw({ group: opened, rect: beside?.opened ?? ctx.opened!.rect });
   if (model.myPlayArea.length === 0) return drawEmpty(ctx, beside?.room ?? rest);
   const { places, headings } = lie;
-  const sort = model.myPlayArea.length > 1 ? (beside ? beside.sort : sortPlace(places)) : null;
   for (const place of places) draw(place, sort?.group === place.group ? sort.heading : undefined);
   // Held sideways, the row under your hero leaves no height for the groups under it: their headings stay.
   for (const { group, rect: area } of headings) {

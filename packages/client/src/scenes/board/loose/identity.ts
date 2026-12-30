@@ -33,7 +33,7 @@ export function drawLooseIdentity(ctx: BoardDrawContext, rect: Rect, model: Boar
   const handSize = changedHandSizeText(me.handSize);
   const { card, handSize: under } = identityCardIn(rect, handSize);
   // What the player put on the identity lies in the play row; what is on it besides stays on the card.
-  const panel = onIdentity(model, ctx.frame.laidAside.counted);
+  const panel = onIdentity(model, ctx.frame.countedInPlay);
   // Said under the card, the card draws no strip for it.
   const { handSize: _handSize, ...bare } = panel;
   let hpTop: number | null = null;

@@ -140,7 +140,7 @@ describe("ownTiles", () => {
 describe("countedFit", () => {
   const fits = (groups: OwnTilesInput<Kind>["groups"], area: Rect): boolean => {
     const place = { allies: area, rest: area, apart: true, groups, tiles: 1, folded: 1 };
-    return countedFit(ownTiles(input(place)), { headings: [] }, 1);
+    return countedFit(ownTiles(input(place)), { headings: [], sort: null }, 1);
   };
 
   it("gives a counted card its tile on a phone's table, and not where its name could not be read", () => {
@@ -153,11 +153,23 @@ describe("countedFit", () => {
   it("folds no group into a heading for it, and asks nothing of the hero's own tiles before it", () => {
     const tile = { x: 0, y: 0, width: 60, height: 60 };
     const heading = { group: "support", rect: tile };
-    expect(countedFit({ tiles: [tile], headings: [heading] }, { headings: [] }, 1)).toBe(false);
-    expect(countedFit({ tiles: [tile], headings: [heading] }, { headings: [heading] }, 1)).toBe(true);
+    const sort = null;
+    const folded = { tiles: [tile], headings: [heading], sort };
+    expect(countedFit(folded, { headings: [], sort }, 1)).toBe(false);
+    expect(countedFit(folded, { headings: [heading], sort }, 1)).toBe(true);
     const narrow = { ...tile, width: 22 };
-    expect(countedFit({ tiles: [narrow, tile], headings: [] }, { headings: [] }, 1)).toBe(true);
-    expect(countedFit({ tiles: [tile, narrow], headings: [] }, { headings: [] }, 1)).toBe(false);
-    expect(countedFit(null, { headings: [] }, 1)).toBe(false);
+    expect(countedFit({ tiles: [narrow, tile], headings: [], sort }, { headings: [], sort }, 1)).toBe(true);
+    expect(countedFit({ tiles: [tile, narrow], headings: [], sort }, { headings: [], sort }, 1)).toBe(false);
+    expect(countedFit(null, { headings: [], sort }, 1)).toBe(false);
+  });
+
+  it("does not take Sort's place", () => {
+    const rect = { x: 0, y: 0, width: 60, height: 60 };
+    const sort = { group: "support", chip: rect, heading: rect };
+    const laid = { tiles: [rect], headings: [], sort };
+    const bare = { ...laid, sort: null };
+    expect(countedFit(bare, laid, 1)).toBe(false);
+    expect(countedFit(laid, laid, 1)).toBe(true);
+    expect(countedFit(bare, bare, 1)).toBe(true);
   });
 });

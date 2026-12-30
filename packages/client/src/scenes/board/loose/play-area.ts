@@ -39,10 +39,10 @@ import { drawPlayAreaSort, measureLabel } from "../zones.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
 import { firstCard, layOverCampaignRow } from "../../../view/campaign-row.js";
 import { gearPlaces, PLAY_READ } from "../../../view/card-group.js";
-import { drawCampaignTiles, drawCountedTiles } from "./campaign-cards.js";
+import { countedItem, drawCampaignTiles, drawCountedTiles } from "./campaign-cards.js";
 import { CARET, drawCaret, drawCardGroup, drawPressPlate, mayFan, pressGroup } from "./card-group.js";
 import { readyCount, readyOfWords, readyWords } from "../../../view/ready-count.js";
-import { countedLaid, countedOnHero } from "./counted.js";
+import { countedLaid } from "./counted.js";
 import { playItem } from "./group-items.js";
 import { drawOwnCards } from "./own-cards.js";
 import { slidesAs } from "../slide-tag.js";
@@ -69,8 +69,7 @@ interface Stack {
   readonly ready: number;
 }
 
-/** What lies where in the play area, with `counted` of the hero's counted cards in the campaign's row. */
-function planPlayArea(ctx: BoardDrawContext, rect: Rect, table: BoardModel, counted: number) {
+export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: BoardModel): void {
   // Some may lie on the hero's side already (`hero-aside.ts`).
   const { laidAside } = ctx.frame;
   const own = ownCards(table).filter((card) => !laidAside.own.has(card.key));
@@ -83,6 +82,8 @@ function planPlayArea(ctx: BoardDrawContext, rect: Rect, table: BoardModel, coun
   );
   const standard = ctx.standardZones.playArea;
   const campaign = groups.get("campaign")!;
+  // The cards on the hero that count toward something: in the campaign's row, else with the upgrades.
+  const counted = countedLaid(ctx, table);
   const filled = PLAY_GROUPS.filter((kind) => groups.get(kind)!.length > 0);
   const played = filled.filter((kind) => kind !== "campaign");
   const layoutIn = (area: Rect, kinds: readonly PlayGroup[], mayFold: boolean): LoosePlayAreaLayout =>
@@ -96,7 +97,7 @@ function planPlayArea(ctx: BoardDrawContext, rect: Rect, table: BoardModel, coun
                 .get(kind)!
                 .map((panel) => ({ stack: copyStackKey(panel), attachments: panel.attachments.length })),
             }))
-          : firstCard(campaign.length + counted),
+          : firstCard(campaign.length + counted.length),
       cardScale: ctx.tableScale,
       standard: standard ? { ...area, height: standard.height - rect.height + area.height } : undefined,
       fold:
@@ -106,10 +107,12 @@ function planPlayArea(ctx: BoardDrawContext, rect: Rect, table: BoardModel, coun
           kinds.flatMap((kind) => groups.get(kind)!),
         ),
     });
+  // A group whose cards have all left for the hero's side folds.
   const out = ctx.stacks.opened;
-  const opened = isPlayGroup(out) && groups.get(out)!.length > 0;
+  const opened = isPlayGroup(out) && (groups.get(out)!.length > 0 || (out === "upgrade" && counted.length > 0));
+  if (isPlayGroup(out) && !opened) ctx.stacks.fold();
   const lay = (area: Rect) =>
-    layOverCampaignRow(area, { count: campaign.length + counted, opened }, (at, which) =>
+    layOverCampaignRow(area, { count: campaign.length + counted.length, opened }, (at, which) =>
       which === "all" ? layoutIn(at, filled, true) : layoutIn(at, played, false),
     );
   const place: Rect = { x: rect.x + 4, y: rect.y + 2, width: rect.width - 8, height: rect.height - 4 };
@@ -121,38 +124,24 @@ function planPlayArea(ctx: BoardDrawContext, rect: Rect, table: BoardModel, coun
     scrollsOn: ctx.scrollsOn,
   });
   const { cards: small, rest: inner } = ownColumn(place, own.length, clear);
-  return { own, small, inner, model, groups, campaign, played, opened, ...lay(inner) };
-}
-
-/** All of them or none: the row takes them while the played cards still lie whole over it. */
-export function countedInLoosePlay(ctx: BoardDrawContext, rect: Rect, table: BoardModel): readonly CountedCard[] {
-  const counted = countedOnHero(ctx, table);
-  return counted.length > 0 && planPlayArea(ctx, rect, table, counted.length).row ? counted : [];
-}
-
-export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: BoardModel): void {
-  const counted = countedLaid(ctx, table);
-  const plan = planPlayArea(ctx, rect, table, counted.length);
-  const { own, small, inner, model, groups, campaign, played, opened, layout, row } = plan;
-  // A group whose cards have all left for the hero's side folds.
-  if (isPlayGroup(ctx.stacks.opened) && !opened) ctx.stacks.fold();
   drawOwnCards(ctx, own, small, "card", model.perspectiveId);
+  const { layout, row } = lay(inner);
   // The cards lie as groups that fan out once one of them is out, or once they cannot all lie whole.
-  const grouped = opened || layout.mode === "crowded";
+  const grouped = opened || layout.mode === "crowded" || (!row && counted.length > 0);
   drawHeaderLine(ctx, { ...rect, x: inner.x - 4, width: inner.width + 8 }, inner, model, grouped ? null : layout.end);
   const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
   if (row) {
     drawCampaignTiles(ctx, row.tiles, campaign);
-    drawCountedTiles(ctx, row.tiles.slice(campaign.length), counted, model.me.instanceId);
+    drawCountedTiles(ctx, row.tiles.slice(campaign.length), counted);
   }
-  if (row ? played.length === 0 : model.myPlayArea.length === 0) {
+  if (row ? played.length === 0 : model.myPlayArea.length + counted.length === 0) {
     ctx.playAreaShuffle.reset();
     drawPlayAreaHint(ctx, row?.rest ?? inner, surface.paper.hex);
     return;
   }
   if (grouped) {
     const top = LOOSE_PLAY_HEADER - 2;
-    drawGroupedPlayArea(ctx, { ...inner, y: inner.y + top, height: inner.height - top }, groups);
+    drawGroupedPlayArea(ctx, { ...inner, y: inner.y + top, height: inner.height - top }, groups, counted);
     return;
   }
   for (const kind of PLAY_GROUPS)
@@ -168,13 +157,21 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
   ctx.playAreaShuffle.drawn(places, ctx.scene.time.now);
 }
 
-function drawGroupedPlayArea(ctx: BoardDrawContext, area: Rect, groups: Groups): void {
+function drawGroupedPlayArea(
+  ctx: BoardDrawContext,
+  area: Rect,
+  groups: Groups,
+  /** In front of the upgrades, where the count is read. */
+  counted: readonly CountedCard[],
+): void {
   ctx.playAreaShuffle.reset();
   const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
   const { opened } = ctx.stacks;
-  const held = PLAY_GROUPS.map((group) => ({ group, count: groups.get(group)!.length })).filter(
-    ({ count }) => count > 0,
-  );
+  const countedIn = (group: PlayGroup): readonly CountedCard[] => (group === "upgrade" ? counted : []);
+  const held = PLAY_GROUPS.map((group) => ({
+    group,
+    count: groups.get(group)!.length + countedIn(group).length,
+  })).filter(({ count }) => count > 0);
   const out = held.find(({ group }) => group === opened)?.group ?? null;
   for (const { group, rect } of gearPlaces(
     area,
@@ -184,9 +181,10 @@ function drawGroupedPlayArea(ctx: BoardDrawContext, area: Rect, groups: Groups):
     ctx.cardGroups?.alliesWhole ? PLAY_READ : undefined,
   )) {
     const panels = groups.get(group)!;
+    const count = panels.length + countedIn(group).length;
     drawCardGroup(
       ctx,
-      panels.map((panel) => playItem(panel, paying.get(panel.instanceId))),
+      [...countedIn(group).map(countedItem), ...panels.map((panel) => playItem(panel, paying.get(panel.instanceId)))],
       {
         group,
         area: rect,
@@ -194,8 +192,9 @@ function drawGroupedPlayArea(ctx: BoardDrawContext, area: Rect, groups: Groups):
         numbered: group === "ally",
         readable: PLAY_READ,
         heading: {
-          words: `${t(GROUP_NAMES[group])} ${panels.length}`,
-          ready: readyCount(panels),
+          words: `${t(GROUP_NAMES[group])} ${count}`,
+          // A counted card is never exhausted (`countedCards`).
+          ready: readyCount(panels) + countedIn(group).length,
           beside: group !== out,
         },
         sheet: () => ctx.openPlaySheet?.(group),

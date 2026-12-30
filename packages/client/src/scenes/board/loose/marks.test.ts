@@ -20,7 +20,7 @@ const byCard = new Map([
 const context = (...counted: string[]) =>
   ({
     tableMarks: { byCard },
-    frame: { laidAside: { counted: new Set(counted) } },
+    frame: { countedInPlay: new Set(counted) },
   }) as unknown as BoardDrawContext;
 
 it("leaves the hero the marks of the cards still on it", () => {

@@ -66,6 +66,16 @@ function spentCounters(state: GameState, deps: EngineDeps, id: InstanceId): read
 /** Cards of the encounter side that wait on a count; a player's own Uses cards say theirs as their counters. */
 const ENCOUNTER_HELD: ReadonlySet<string> = new Set(["attachment", "environment", "obligation", "minion"]);
 
+/**
+ * The countdown kind `id` counts by: one it fills up with is read from its text, as a new game's holds none of them and
+ * its other face waits for none.
+ */
+const countdownCounter = (state: GameState, deps: EngineDeps, id: InstanceId): string | undefined =>
+  Object.keys(counterGoalsOf(state, id, deps)).find((name) => COUNTDOWN_COUNTERS[name]?.fillsAt !== undefined) ??
+  Object.keys(getInstance(state, id)?.counters ?? {}).find(
+    (name) => name in COUNTDOWN_COUNTERS && COUNTDOWN_COUNTERS[name]!.fillsAt === undefined,
+  );
+
 /** `n` counters of a countdown kind: the words, and whether it is one step from going off. */
 function countdownOf(rule: CounterRule, count: number): { readonly words: string; readonly near: boolean } {
   return rule.fillsAt === undefined
@@ -113,13 +123,9 @@ export function looseMarks(state: GameState, deps: EngineDeps): LooseMarks {
       const short = counts ? { short: t("board.mark.left", { count: left }), left } : {};
       add(id, { kind: "campaign", words, ...short, tone: "info" });
     }
-    const counter = Object.entries(instance.counters).find(([name, count]) => {
-      const rule = COUNTDOWN_COUNTERS[name];
-      // Turned over, a card that filled up holds none and waits for none.
-      return rule && (count || rule.fillsAt === undefined || name in counterGoalsOf(state, id, deps));
-    });
+    const counter = countdownCounter(state, deps, id);
     const countdown = counter
-      ? countdownOf(COUNTDOWN_COUNTERS[counter[0]]!, counter[1] ?? 0)
+      ? countdownOf(COUNTDOWN_COUNTERS[counter]!, instance.counters[counter] ?? 0)
       : // Uses on a card of the encounter's: it leaves when they run out, in red only where that loses the game.
         !campaign && uses && left > 0 && (ENCOUNTER_HELD.has(card.type) || "specificTo" in card)
         ? { words: t("board.mark.left", { count: left }), near: losesIfGone && left <= 1 }

@@ -564,7 +564,7 @@ function reface(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "reface" }
   }
   draw.place((now) => {
     const on = now < act.end;
-    slot.setVisible(on && now >= act.start);
+    slot.setVisible(on && now >= shownFrom);
     const half = span(now, act.start, act.turn);
     old.setVisible(on && now >= shownFrom && now < act.turn).setScale(lerp(1, 0.03, half), lerp(1, 1.1, half));
     const open = stopsAt(now - act.turn, [

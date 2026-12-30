@@ -9,6 +9,9 @@ import { nextTurn } from "../store/dev-game-steps.js";
 import { SessionStore } from "../store/session-store.js";
 import { boardModel } from "./board-model.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
+import { t } from "../i18n/translate.js";
+import { counterGoalsOf } from "./counter-goal.js";
+import { COUNTDOWN_COUNTERS } from "./loose-kind-table.js";
 import { looseMarks, type MarkKind } from "./loose-marks.js";
 import { stripItems } from "./loose-strip-items.js";
 
@@ -155,15 +158,35 @@ describe("marks from real cards", () => {
     expect(marksOf(close.state, hero, "countdown")[0]!.tone).toBe("danger");
   });
 
-  test("a Gaze with no charm yet counts toward its five, and the Trance it turned into counts nothing", () => {
+  test("a new Gaze, with no counter of any kind, counts toward its five, and the Trance it turns into counts nothing", () => {
     const hero = rhino.players[0]!.identity.instanceId;
-    const gaze = standIn(rhino, "55007a", { charm: 0 }, hero);
-    expect(marksOf(gaze.state, gaze.id, "countdown")).toHaveLength(1);
+    const gaze = standIn(rhino, "55007a", {}, hero);
+    expect(marksOf(gaze.state, gaze.id, "countdown")).toEqual([
+      { kind: "countdown", words: t("board.mark.filled", { count: 0, goal: 5 }), tone: "info" },
+    ]);
     const { instances } = gaze.state;
     const turned = { ...instances, [gaze.id]: { ...instances[gaze.id]!, flipped: true } };
     const trance = { ...gaze.state, instances: turned } as GameState;
     expect(marksOf(trance, gaze.id, "countdown")).toEqual([]);
     expect(marksOf(trance, hero, "countdown")).toEqual([]);
+  });
+
+  test("no other card of the pool counts before it holds a counter", () => {
+    const { state, id } = standIn(rhino, "55007a");
+    const counting = [...CARDS_BY_ID.values()].filter((card) => {
+      const instances = { ...state.instances, [id]: { ...state.instances[id]!, cardId: card.id } };
+      const one = { ...state, instances, cardPool: { ...state.cardPool, [card.id]: card } } as GameState;
+      return Object.keys(counterGoalsOf(one, id, POOL_DEPS)).some((name) => name in COUNTDOWN_COUNTERS);
+    });
+    // The five enchantments and Creeping Corruption, each printed "if there are 5 or more counters here".
+    expect(counting.map((card) => card.id as string).sort()).toEqual([
+      "55007a",
+      "55008a",
+      "55009a",
+      "55010a",
+      "55011a",
+      "65072a",
+    ]);
   });
 
   test.each([

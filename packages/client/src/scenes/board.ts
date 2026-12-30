@@ -393,6 +393,7 @@ import { VillainMotion } from "./board/loose/villain-motion.js";
 import type { VillainMotionPlan } from "../view/loose-villain-motion.js";
 import { HAND_SORT, PlayAreaShuffle } from "../view/play-area-shuffle.js";
 import { SchemeScrollState } from "./board/schemes.js";
+import { settleCounted } from "./board/loose/counted.js";
 import { drawSide, drawVillainSides } from "./board/side-panel.js";
 import { forgetPayerPage, payingRoom } from "./board/payer-row.js";
 import type { LargeSchemeShape } from "../view/scheme-list-layout.js";
@@ -3826,10 +3827,7 @@ export class BoardScene extends Phaser.Scene {
     if (encounter)
       part("encounter", () => draw.encounter(ctx, setAside?.encounter ?? encounter, model, setAside?.footer ?? null));
     const compactRow = layout.compactPlayerRow === true;
-    // A hero who is a tall side of the table keeps them over the name (`loose/hero-aside.ts`).
-    if (playArea && !compactRow && (!sides || layout.pictureTiles))
-      for (const { chip } of draw.countedInPlay?.(ctx, playArea, model) ?? [])
-        ctx.frame.laidAside.counted.add(chip.instanceId);
+    settleCounted(ctx, draw, layout, model);
     if (me)
       part("me", () => {
         if (compactRow) {
@@ -3837,7 +3835,7 @@ export class BoardScene extends Phaser.Scene {
           drawDealtPile(ctx, me, "compact", model.perspectiveId, model.myDealt);
         } else if (sides) {
           const side = plan ? sideAbove(sides.hero, plan.rect) : sides.hero;
-          drawSide(ctx, side, withoutForms(model, ctx.frame.laidAside.counted), {
+          drawSide(ctx, side, withoutForms(model, ctx.frame.countedInPlay), {
             inPlay: new Set(model.myPlayArea.map((panel) => panel.instanceId)),
             kind: "hero",
             playerId: model.perspectiveId,

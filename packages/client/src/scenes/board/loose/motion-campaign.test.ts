@@ -202,6 +202,16 @@ describe("another villain becoming active on a table of whole sides", () => {
 });
 
 describe("a card that lies elsewhere once it is turned over", () => {
+  it("leaves its new place empty from when the table is let go until it lands", () => {
+    const gap = object();
+    const shown = copies(
+      { kind: "reface", card: id("gaze"), start: 1000, turn: 1210, end: 2020 },
+      { from: 800, slot: () => gap as never },
+    );
+    const empty = [400, 799, 800, 900, 1500, 2019, 2020].map((at) => (shown(at), gap.visible));
+    expect(empty).toEqual([false, false, true, true, true, true, false]);
+  });
+
   it("turns where it lay and glides to where it lies", () => {
     const made: { look: string; x: number }[] = [];
     let x = 0;

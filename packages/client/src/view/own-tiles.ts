@@ -300,16 +300,17 @@ const better = (one: readonly number[], other: readonly number[]): boolean => {
 const COUNTED_LEAST = { width: 52, height: 48 } as const;
 
 /**
- * Whether the last `counted` tiles of `laid` are worth their room: each can be read, and no group is a bare heading for
- * them that is not one in `without`, the same table with none of them.
+ * Whether the last `counted` tiles of `laid` are worth their room: each can be read, and for them no group is a bare
+ * heading and Sort does not go, where neither is so in `without`, the same table with none of them.
  */
 export const countedFit = (
-  laid: Pick<OwnTiles<string>, "tiles" | "headings"> | null,
-  without: Pick<SmallPlayLie<string>, "headings">,
+  laid: Pick<OwnTiles<string>, "tiles" | "headings" | "sort"> | null,
+  without: Pick<OwnTiles<string>, "headings" | "sort">,
   counted: number,
 ): boolean =>
   laid !== null &&
   laid.headings.length <= without.headings.length &&
+  (laid.sort !== null || without.sort === null) &&
   laid.tiles
     .slice(-counted)
     .every(({ width, height }) => width >= COUNTED_LEAST.width && height >= COUNTED_LEAST.height);

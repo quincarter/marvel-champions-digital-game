@@ -22,7 +22,7 @@ const fillOf = (tone: CardMark["tone"]): { readonly fill: number; readonly ink: 
 
 /** `id`'s marks, less those that speak for a card on it that lies in the play area and says its own. */
 export const marksOn = (ctx: BoardDrawContext, id: InstanceId): readonly CardMark[] =>
-  (ctx.tableMarks?.byCard.get(id) ?? []).filter((mark) => !mark.of || !ctx.frame.laidAside.counted.has(mark.of));
+  (ctx.tableMarks?.byCard.get(id) ?? []).filter((mark) => !mark.of || !ctx.frame.countedInPlay.has(mark.of));
 
 /**
  * `id`'s marks on the card at `rect`, at its right under the name bar, where no rules text is (where ORDER and ACTIVE
