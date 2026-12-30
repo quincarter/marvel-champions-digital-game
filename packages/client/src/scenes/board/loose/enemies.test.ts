@@ -2,13 +2,14 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { BoardModel, CharacterPanel } from "../../../view/board-model.js";
 import { rectsOverlap, type Rect } from "../../../view/layout.js";
 import type { BoardDrawContext } from "../context.js";
-import { drawActiveVillain, placeLabels } from "./enemies.js";
+import { drawActiveVillain, drawActiveVillainTile, placeLabels } from "./enemies.js";
 
 const drawn = vi.hoisted(() => ({
   top: null as number | null,
   badges: [] as Rect[],
   notes: [] as Rect[],
   card: null as Rect | null,
+  tile: null as { panel: CharacterPanel; lead: readonly { words: string }[] } | null,
 }));
 
 vi.mock("phaser", () => {
@@ -27,6 +28,16 @@ vi.mock("../character-panel.js", () => ({
     _panel: unknown,
     options: { onStatBlock?: (top: number | null, covered: readonly Rect[]) => void },
   ) => options.onStatBlock?.(drawn.top, drawn.badges),
+}));
+vi.mock("./tiles/picture-tile.js", () => ({
+  drawPictureTile: (
+    _ctx: unknown,
+    _rect: unknown,
+    panel: CharacterPanel,
+    { lead = [] }: { lead?: readonly { words: string }[] } = {},
+  ) => {
+    drawn.tile = { panel, lead };
+  },
 }));
 vi.mock("../zones.js", () => ({
   drawTileChip: (_scene: unknown, spot: Rect) => drawn.notes.push(spot),
@@ -101,4 +112,38 @@ it("keeps a note above the plates over his health", () => {
   const [note] = notesOver({ boostCount: 1 });
   expect(note!.y + note!.height).toBeLessThanOrEqual(116);
   expect(rectsOverlap(note!, drawn.badges[0]!)).toBe(false);
+});
+
+/** What the tile of an active villain nothing can hurt still says, with two boost cards, and the labels drawn off it. */
+function tileSaying(villainLabels: BoardDrawContext["villainLabels"], room: Rect) {
+  const villain = {
+    ...{ instanceId: "rhino", subtitle: "", boostCount: 2, effects: ["+1 ATK"], inactiveKeywords: [], attachments: [] },
+    unhurtable: true,
+  } as unknown as CharacterPanel;
+  const seat = { panel: villain, active: true, activationOrder: null, areaLabel: null };
+  const frame = { hitRects: new Map(), statRects: new Map(), cardArt: new Map() };
+  const ctx = { villainLabels, frame, scene: {} } as unknown as BoardDrawContext;
+  drawActiveVillainTile(ctx, room, villain, {
+    villains: [seat, { ...seat, panel: { instanceId: "klaw" } }],
+  } as unknown as BoardModel);
+  const { panel, lead } = drawn.tile!;
+  const onTile = [panel.unhurtable, panel.boostCount > 0, panel.effects.length > 0, lead.length > 0];
+  return { onTile: onTile.filter(Boolean).length, off: drawn.notes.length };
+}
+
+it("says each label once, on a tile or off it", () => {
+  const all = tileSaying("health", { x: 0, y: 0, width: 110, height: 200 });
+  expect(all).toEqual({ onTile: 4, off: 0 });
+  // A narrow tile has no line for them all, and a low one gives up none of its height.
+  for (const room of [
+    { x: 0, y: 0, width: 110, height: 200 },
+    { x: 0, y: 0, width: 300, height: 200 },
+    { x: 0, y: 0, width: 110, height: 70 },
+  ]) {
+    drawn.notes = [];
+    const { onTile, off } = tileSaying("above", room);
+    expect(onTile + off, JSON.stringify(room)).toBe(4);
+    if (room.height === 200) expect(off).toBeGreaterThan(0);
+    else expect(off).toBe(0);
+  }
 });

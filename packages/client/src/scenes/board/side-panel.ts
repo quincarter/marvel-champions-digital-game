@@ -127,7 +127,7 @@ import type { CountedCard } from "../../view/counted-cards.js";
 import { flashStruck, shakeStruck } from "./loose/struck-card.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
 import { characterCardSpot } from "../../view/character-card.js";
-import type { VillainLabels } from "../../view/villain-labels.js";
+import { steadyLabelRoom, type VillainLabels } from "../../view/villain-labels.js";
 import { drawCharacterCard } from "./character-card.js";
 import { drawDealtParts } from "./dealt-pile.js";
 import { boardTokenSize } from "./first-player-token.js";
@@ -382,7 +382,11 @@ export function drawSide(
     const aside =
       low || !options.aside ? null : heroAsideOf(ctx, side, options.aside, room, { host: id, cards: counted });
     const overHeight = over.reduce((sum, { height }) => sum + height + STACK_GAP, 0);
-    return { labelsAt, blocks, plan, aside, over, overHeight };
+    const spare = steadyLabelRoom(
+      said.flatMap(({ label, height }) => (label ? [height + STACK_GAP] : [])),
+      FOOT_STRIP_HEIGHT + STACK_GAP,
+    );
+    return { labelsAt, blocks, plan, aside, over, overHeight, spare };
   };
   const counted = low || kind !== "hero" ? [] : countedOf(ctx, panel.attachments);
   const cardsToo = counted.length > 0 ? stackWith(counted) : null;
@@ -393,8 +397,10 @@ export function drawSide(
       : null;
   const labelsFit =
     labelled !== null &&
-    characterCardSpot(side, side.card!, { stackTop: labelled.plan.top, tagFoot: tagFoot + labelled.overHeight })
-      .mode === "shown";
+    characterCardSpot(side, side.card!, {
+      stackTop: labelled.plan.top,
+      tagFoot: tagFoot + labelled.overHeight + labelled.spare,
+    }).mode === "shown";
   const { labelsAt, blocks, plan, aside, over, overHeight } = labelsFit
     ? labelled
     : cardsToo?.aside

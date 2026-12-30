@@ -13,6 +13,9 @@ export const TABLE_VIEW_FEATURE = defineFeature<TableViewEventDetail>(TABLE_VIEW
   forms: {
     value: ["string"],
   },
+  labels: {
+    value: ["string"],
+  },
   "all-settings": {},
   done: {},
 });

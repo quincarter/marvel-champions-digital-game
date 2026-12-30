@@ -10,6 +10,7 @@ export type TableViewEventDetail =
   | { readonly type: "layout"; readonly id: string }
   | { readonly type: "minions"; readonly value: string }
   | { readonly type: "forms"; readonly value: string }
+  | { readonly type: "labels"; readonly value: string }
   | { readonly type: "all-settings" }
   /** Done, or back to the menu it was opened from. */
   | { readonly type: "done" };
@@ -35,6 +36,8 @@ export interface TableViewPageModel {
   readonly minions: TableViewChoice | null;
   /** The Forms choice, on a layout that asks "Which form?" in a yellow box; null elsewhere. */
   readonly forms: TableViewChoice | null;
+  /** Where the villain's labels stand, on a layout that moves them; null elsewhere. */
+  readonly labels: TableViewChoice | null;
   readonly doneLabel: string;
   /** The B / Esc glyph hung on Done while a keyboard or pad is in use. */
   readonly doneGlyph: ControlGlyph | null;

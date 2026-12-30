@@ -12,8 +12,11 @@ import {
   minionLayoutRowInfoOf,
   nextSettingsAfterFormPicker,
   nextSettingsAfterMinionLayout,
+  nextSettingsAfterVillainLabels,
+  villainLabelsRowInfoOf,
 } from "../../view/settings-rows.js";
-import { formPickerOffered, minionLayoutOffered } from "../../view/table-view-model.js";
+import { formPickerOffered, minionLayoutOffered, villainLabelsOffered } from "../../view/table-view-model.js";
+import type { VillainLabels } from "../../view/villain-labels.js";
 
 interface RowInfo {
   readonly title: string;
@@ -22,7 +25,10 @@ interface RowInfo {
   readonly selected: string;
 }
 
-const choiceOf = (type: "minions" | "forms", { title, detail, options, selected }: RowInfo): TableViewChoice => ({
+const choiceOf = (
+  type: "minions" | "forms" | "labels",
+  { title, detail, options, selected }: RowInfo,
+): TableViewChoice => ({
   title,
   detail,
   cells: options.map(({ value, label }) => ({
@@ -43,6 +49,11 @@ export function formChoice(): TableViewChoice | null {
   return formPickerOffered(settings.tableLayout) ? choiceOf("forms", formPickerRowInfoOf(settings)) : null;
 }
 
+export function labelChoice(): TableViewChoice | null {
+  const { settings } = appSession();
+  return villainLabelsOffered(settings.tableLayout) ? choiceOf("labels", villainLabelsRowInfoOf(settings)) : null;
+}
+
 /** A value that is none of the setting's own changes nothing. */
 export const pickMinionLayout = (value: string): void => {
   appSession().settings = nextSettingsAfterMinionLayout(appSession().settings, value as MinionLayout);
@@ -50,4 +61,8 @@ export const pickMinionLayout = (value: string): void => {
 
 export const pickFormPicker = (value: string): void => {
   appSession().settings = nextSettingsAfterFormPicker(appSession().settings, value as FormPicker);
+};
+
+export const pickVillainLabels = (value: string): void => {
+  appSession().settings = nextSettingsAfterVillainLabels(appSession().settings, value as VillainLabels);
 };

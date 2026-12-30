@@ -15,6 +15,13 @@ const LABEL_ROW = LABEL_HEIGHT + LABEL_GAP;
 /** The least height a picture tile keeps under its labels: less is only its numbers and its health. */
 const TILE_LEAST = 64;
 
+/**
+ * The room a side of the table keeps free beside his labels of these `heights` before they may leave his health, a
+ * `strip` each: as if two always stood there, so that being dealt a boost card never sends them all back and forth.
+ */
+export const steadyLabelRoom = (heights: readonly number[], strip: number): number =>
+  Math.max(0, 2 * strip - heights.reduce((sum, height) => sum + height, 0));
+
 export interface LabelledCard {
   /** His card, less the labels' rows. */
   readonly card: Rect;

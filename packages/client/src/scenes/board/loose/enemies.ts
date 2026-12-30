@@ -402,7 +402,10 @@ export function drawActiveVillainTile(
     },
     lead.length > 0 ? { lead } : {},
   );
+  // They go with him when he attacks or is struck, as the plates on his tile do.
+  const from = ctx.scene.children?.list.length ?? 0;
   drawPlacedLabels(ctx, labels);
+  ownArt(ctx.frame, ctx.scene, active.instanceId, from);
 }
 
 /**

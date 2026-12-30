@@ -7,6 +7,7 @@
  */
 
 import type { InstanceId } from "@mc/engine";
+import { ownArt } from "../../card-lift.js";
 import { withoutSchemesOwn } from "../beside-schemes.js";
 import { t, tPlural } from "../../../../i18n/translate.js";
 import { surface, typeRole } from "../../../../tokens.js";
@@ -100,7 +101,9 @@ export function drawTileEnemies(
     const face = faceCardIn(ctx, at);
     if (face) {
       const { card, labels } = placeLabels(ctx, face, active, model, { shape: "card" });
+      const from = ctx.scene.children?.list.length ?? 0;
       const said = drawActiveVillain(ctx, card, { ...active, attachments: [] }, model, labels);
+      ownArt(ctx.frame, ctx.scene, active.instanceId, from);
       const onCard = said.map((at) => ({ ...at, x: at.x - card.x, y: at.y - card.y }));
       ctx.frame.tagRooms.set(active.instanceId, faceTagRoom(card, onCard));
     } else drawActiveVillainTile(ctx, at, { ...active, attachments: [] }, model);

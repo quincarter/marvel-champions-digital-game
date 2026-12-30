@@ -119,8 +119,9 @@ export interface Settings {
    */
   readonly formPicker: FormPicker;
   /**
-   * Where the villain's labels ("Can't be hurt", "Active") stand on a table that offers the choice
-   * (`view/villain-labels.ts`): with his health, or above or below his card. Defaults to "health".
+   * Where the villain's labels ("Can't be hurt", his boost cards) stand on a table that offers the choice
+   * (`view/villain-labels.ts`): with his health, or above or below his card. Defaults to "health". A table that draws
+   * him as a side of it keeps "Active" and his turn order in the row of pills by his name, with his statuses.
    */
   readonly villainLabels: VillainLabels;
   /** Whole cards, or a tablet's larger pictures, on a wide table (`view/table-density.ts`). Defaults to "desktop". */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rectsOverlap, type Rect } from "./layout.js";
-import { labelledCard } from "./villain-labels.js";
+import { labelledCard, steadyLabelRoom } from "./villain-labels.js";
 
 const CARD: Rect = { x: 100, y: 40, width: 160, height: 224 };
 const TILE: Rect = { x: 280, y: 60, width: 94, height: 130 };
@@ -59,4 +59,11 @@ it("leaves the second row on his card where only one leaves it large enough", ()
 it("starts the labels at his card's own left edge", () => {
   const { card, spots } = labelledCard(CARD, "below", ["Can't be hurt"], { shape: "card" });
   expect(spots[0]!.x).toBe(card.x);
+});
+
+it("asks a side for the same room with no label, one, or a boost card's beside it", () => {
+  const asked = (heights: readonly number[]): number =>
+    heights.reduce((sum, height) => sum + height, 0) + steadyLabelRoom(heights, 22);
+  expect([[], [22], [22, 22]].map(asked)).toEqual([44, 44, 44]);
+  expect(asked([22, 22, 22])).toBe(66);
 });

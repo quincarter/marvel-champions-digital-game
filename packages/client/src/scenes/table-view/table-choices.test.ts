@@ -2,7 +2,14 @@ import { expect, it, vi } from "vitest";
 import { defaultSettings } from "../../settings.js";
 import { appSession } from "../../session.js";
 import { TABLE_LAYOUTS } from "../../table-layouts/index.js";
-import { formChoice, minionChoice, pickFormPicker, pickMinionLayout } from "./table-choices.js";
+import {
+  formChoice,
+  labelChoice,
+  minionChoice,
+  pickFormPicker,
+  pickMinionLayout,
+  pickVillainLabels,
+} from "./table-choices.js";
 
 const app = vi.hoisted(() => ({ settings: {} as ReturnType<typeof import("../../settings.js").defaultSettings> }));
 vi.mock("../../session.js", () => ({ appSession: () => app }));
@@ -29,4 +36,13 @@ it("saves the Forms pick, and offers it only where the layout uses it", () => {
   expect(appSession().settings.formPicker).toBe("cards");
   appSession().settings = { ...appSession().settings, tableLayout: null };
   expect(formChoice()).toBeNull();
+});
+
+it("saves where the villain's labels stand, and offers it only where the layout moves them", () => {
+  app.settings = { ...defaultSettings(), tableLayout: TABLE_LAYOUTS.find((layout) => layout.villainLabels)!.id };
+  pickVillainLabels("above");
+  expect(appSession().settings.villainLabels).toBe("above");
+  expect(labelChoice()!.cells.find((cell) => cell.selected)!.stop).toBe("option:labels-above");
+  appSession().settings = { ...appSession().settings, tableLayout: null };
+  expect(labelChoice()).toBeNull();
 });
