@@ -6,36 +6,36 @@ Two new tables take the boxes away and let the cards move (#659). **Playmat** la
 
 **[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.12.0/index.es.html)**
 
-![Who Broke the Table?: a cover of the new tables, Deadpool's defense, 2 new tables and 294 changes](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/549eeafc3305134c9b6aad1206d4b70bc02d30af/docs/screenshots/releases/v1.12.0/v1-12-0-release-01-the-numbers.jpg)
+![Who Broke the Table?: a cover of the new tables, Deadpool's defense, 2 new tables and 294 changes](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/67f1eb7c15557553ac491a9a3fc5dffb1cf862c5/docs/screenshots/releases/v1.12.0/v1-12-0-release-01-the-numbers.jpg)
 
-![The scene of the crime: Table view changing a running game from Classic to the new tables, and what changes from Classic](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/549eeafc3305134c9b6aad1206d4b70bc02d30af/docs/screenshots/releases/v1.12.0/v1-12-0-release-02-the-scene-of-the-crime.jpg)
+![The scene of the crime: Table view changing a running game from Classic to the new tables, and what changes from Classic](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/67f1eb7c15557553ac491a9a3fc5dffb1cf862c5/docs/screenshots/releases/v1.12.0/v1-12-0-release-02-the-scene-of-the-crime.jpg)
 
-![Exhibit A, Playmat: the villain's mat above, yours below, an attack and a crowded group fanned out](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/549eeafc3305134c9b6aad1206d4b70bc02d30af/docs/screenshots/releases/v1.12.0/v1-12-0-release-03-exhibit-a-playmat.jpg)
+![Exhibit A, Playmat: the villain's mat above, yours below, an attack and a crowded group fanned out](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/67f1eb7c15557553ac491a9a3fc5dffb1cf862c5/docs/screenshots/releases/v1.12.0/v1-12-0-release-03-exhibit-a-playmat.jpg)
 
-![Exhibit B, Face-off: your hero on one side, the villain on the other, and Deadpool attacking Rhino](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/549eeafc3305134c9b6aad1206d4b70bc02d30af/docs/screenshots/releases/v1.12.0/v1-12-0-release-04-exhibit-b-face-off.jpg)
+![Exhibit B, Face-off: your hero on one side, the villain on the other, and Deadpool attacking Rhino](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/67f1eb7c15557553ac491a9a3fc5dffb1cf862c5/docs/screenshots/releases/v1.12.0/v1-12-0-release-04-exhibit-b-face-off.jpg)
 
-![The evidence moves: fourteen animations on the new tables, from Giant! and Ninja! to Captured! and My turn!](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/549eeafc3305134c9b6aad1206d4b70bc02d30af/docs/screenshots/releases/v1.12.0/v1-12-0-release-05-the-evidence-moves.jpg)
+![The evidence moves: fourteen animations on the new tables, from Giant! and Ninja! to Captured! and My turn!](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/67f1eb7c15557553ac491a9a3fc5dffb1cf862c5/docs/screenshots/releases/v1.12.0/v1-12-0-release-05-the-evidence-moves.jpg)
 
-![Hands on the cards: a card dragged out of the hand to play it, and dragging to attack or thwart](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/549eeafc3305134c9b6aad1206d4b70bc02d30af/docs/screenshots/releases/v1.12.0/v1-12-0-release-06-hands-on-the-cards.jpg)
+![Hands on the cards: a card dragged out of the hand to play it, and dragging to attack or thwart](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/67f1eb7c15557553ac491a9a3fc5dffb1cf862c5/docs/screenshots/releases/v1.12.0/v1-12-0-release-06-hands-on-the-cards.jpg)
 
-![Which form?: Ant-Man's forms as art panels and as cards](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/549eeafc3305134c9b6aad1206d4b70bc02d30af/docs/screenshots/releases/v1.12.0/v1-12-0-release-07-which-form.jpg)
+![Which form?: Ant-Man's forms as art panels and as cards](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/67f1eb7c15557553ac491a9a3fc5dffb1cf862c5/docs/screenshots/releases/v1.12.0/v1-12-0-release-07-which-form.jpg)
 
-![The villain takes the stand: an attack added up in the villain phase, and Watch again](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/549eeafc3305134c9b6aad1206d4b70bc02d30af/docs/screenshots/releases/v1.12.0/v1-12-0-release-08-the-villain-takes-the-stand.jpg)
+![The villain takes the stand: an attack added up in the villain phase, and Watch again](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/67f1eb7c15557553ac491a9a3fc5dffb1cf862c5/docs/screenshots/releases/v1.12.0/v1-12-0-release-08-the-villain-takes-the-stand.jpg)
 
-![The court record: the new game log, with a picture on every line and an attack added up](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/549eeafc3305134c9b6aad1206d4b70bc02d30af/docs/screenshots/releases/v1.12.0/v1-12-0-release-09-the-court-record.jpg)
+![The court record: the new game log, with a picture on every line and an attack added up](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/67f1eb7c15557553ac491a9a3fc5dffb1cf862c5/docs/screenshots/releases/v1.12.0/v1-12-0-release-09-the-court-record.jpg)
 
-![No further questions: ordering the players on their cards, paying in a small yellow box, and what a card tells you](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/549eeafc3305134c9b6aad1206d4b70bc02d30af/docs/screenshots/releases/v1.12.0/v1-12-0-release-10-no-further-questions.jpg)
+![No further questions: ordering the players on their cards, paying in a small yellow box, and what a card tells you](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/67f1eb7c15557553ac491a9a3fc5dffb1cf862c5/docs/screenshots/releases/v1.12.0/v1-12-0-release-10-no-further-questions.jpg)
 
-![Meanwhile, in your campaign: a lost issue tears the table open, and Red Skull's obligations put right](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/549eeafc3305134c9b6aad1206d4b70bc02d30af/docs/screenshots/releases/v1.12.0/v1-12-0-release-11-meanwhile-in-your-campaign.jpg)
+![Meanwhile, in your campaign: a lost issue tears the table open, and Red Skull's obligations put right](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/67f1eb7c15557553ac491a9a3fc5dffb1cf862c5/docs/screenshots/releases/v1.12.0/v1-12-0-release-11-meanwhile-in-your-campaign.jpg)
 
-![Any table, any size: the new tables on phones, a tablet and an ultrawide screen](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/549eeafc3305134c9b6aad1206d4b70bc02d30af/docs/screenshots/releases/v1.12.0/v1-12-0-release-12-any-table-any-size.jpg)
+![Any table, any size: the new tables on phones, a tablet and an ultrawide screen](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/67f1eb7c15557553ac491a9a3fc5dffb1cf862c5/docs/screenshots/releases/v1.12.0/v1-12-0-release-12-any-table-any-size.jpg)
 
-![A new coat of paint: official cards above the same cards in @bluefireF5ran's version 2 style](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/549eeafc3305134c9b6aad1206d4b70bc02d30af/docs/screenshots/releases/v1.12.0/v1-12-0-release-13-a-new-coat-of-paint.jpg)
+![A new coat of paint: official cards above the same cards in @bluefireF5ran's version 2 style](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/67f1eb7c15557553ac491a9a3fc5dffb1cf862c5/docs/screenshots/releases/v1.12.0/v1-12-0-release-13-a-new-coat-of-paint.jpg)
 
-![The verdict on the rules: one card for one cost, As One! and The Titan's Throne](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/549eeafc3305134c9b6aad1206d4b70bc02d30af/docs/screenshots/releases/v1.12.0/v1-12-0-release-14-the-verdict-on-the-rules.jpg)
+![The verdict on the rules: one card for one cost, As One! and The Titan's Throne](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/67f1eb7c15557553ac491a9a3fc5dffb1cf862c5/docs/screenshots/releases/v1.12.0/v1-12-0-release-14-the-verdict-on-the-rules.jpg)
 
-![Also in v1.12.0: room chat, held cards, touches and search](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/549eeafc3305134c9b6aad1206d4b70bc02d30af/docs/screenshots/releases/v1.12.0/v1-12-0-release-15-also-in-v1-12-0.jpg)
+![Also in v1.12.0: room chat, held cards, touches and search](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/67f1eb7c15557553ac491a9a3fc5dffb1cf862c5/docs/screenshots/releases/v1.12.0/v1-12-0-release-15-also-in-v1-12-0.jpg)
 
-![Thank you to @bluefireF5ran, @ZanVanSer, @zackburnley, @GarethMagi, @AndresRTejedor and @Kravenprime](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/549eeafc3305134c9b6aad1206d4b70bc02d30af/docs/screenshots/releases/v1.12.0/v1-12-0-release-16-thank-you.jpg)
+![Thank you to @bluefireF5ran, @ZanVanSer, @zackburnley, @GarethMagi, @AndresRTejedor and @Kravenprime](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/67f1eb7c15557553ac491a9a3fc5dffb1cf862c5/docs/screenshots/releases/v1.12.0/v1-12-0-release-16-thank-you.jpg)
 
-![Code shipped since v1.11.1: 62 pull requests, 2,847 files, 181,485 lines added and 36,944 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/549eeafc3305134c9b6aad1206d4b70bc02d30af/docs/screenshots/releases/v1.12.0/v1-12-0-release-17-code-shipped.jpg)
+![Code shipped since v1.11.1: 62 pull requests, 2,847 files, 181,509 lines added and 36,944 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/67f1eb7c15557553ac491a9a3fc5dffb1cf862c5/docs/screenshots/releases/v1.12.0/v1-12-0-release-17-code-shipped.jpg)
