@@ -39,6 +39,7 @@ import { t } from "../i18n/translate.js";
 import { accent, signal, surface, typeRole } from "../tokens.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { setReplayCovers } from "../view/replay-cover.js";
+import { footSigns, livePillOf, type LivePill } from "../view/live-pill.js";
 import { GlyphHints } from "../ui/glyph-hints.js";
 import { fitTight, McButton } from "../ui/widgets.js";
 import { textStyle, type WidgetKind } from "../ui/theme.js";
@@ -69,15 +70,19 @@ import {
   type TransportLayout,
 } from "../view/replay-transport-model.js";
 import type { BoardScene } from "./board.js";
+import { currentKeyboardHand } from "./board/input.js";
+import { drawLiveWord } from "./board/live-word.js";
 import { ReplayButton, type IconId } from "./replay-buttons.js";
 import { exitReplay } from "./replay-entry.js";
-import { controlOfKey, controlSpecs, keyGlyph, OWNS_INPUT, PAD, padGlyph, PadPresses } from "./replay-input.js";
+import { controlOfKey, controlSpecs, menuButtonSpecs, opensMenu, OWNS_INPUT, PAD, PadPresses } from "./replay-input.js";
 import type { ReplayMenuData, ReplayMenuOverlay } from "./replay-menu.js";
 import { onPasswordWait, watchPasswordWait } from "../platform/room-password.js";
 import { roomPasswordDialog } from "./room-password.js";
 import { SCENES } from "./keys.js";
 
 const GLYPH_HEIGHT = 12;
+/** Where the lines of the step's box stand while it says LIVE too, as shares of its height. */
+const LIVE_LINES = { sign: 0.27, step: 0.62 } as const;
 
 /** How the bar is drawn: "foot" on an upright phone's table of loose cards (#659), "classic" everywhere else. */
 interface BarLook {
@@ -120,6 +125,8 @@ export class ReplayTransportOverlay extends Phaser.Scene {
   #drag: { readonly pointerId: number; position: number } | null = null;
   #track: Rect | null = null;
   #layout: TransportLayout | null = null;
+  /** The strip over the bar as it is drawn now, for the tests. */
+  #strip: Rect | null = null;
   #drawnKey = "";
   #flash: string | null = null;
   #hints!: GlyphHints;
@@ -219,8 +226,12 @@ export class ReplayTransportOverlay extends Phaser.Scene {
           speed: this.#speed,
           inspecting: replayInspecting(),
         }),
-        rect: (id: TransportControl | "seek") =>
-          id === "seek" ? (this.#layout?.seek ?? null) : (this.#layout?.controls.get(id) ?? null),
+        rect: (id: TransportControl | "seek" | "label" | "strip") =>
+          id === "strip"
+            ? this.#strip
+            : id === "seek" || id === "label"
+              ? (this.#layout?.[id] ?? null)
+              : (this.#layout?.controls.get(id) ?? null),
         togglePlay: () => this.#togglePlay(),
         step: (forward: boolean) => (forward ? this.#stepForward() : this.#stepBack()),
         seek: (n: number) => this.#seek(n),
@@ -271,7 +282,9 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     const bar = board?.replayBarRect((foot || title !== null) && this.#barOnTop) ?? null;
     const menu = foot ? (board?.replayMenuRect() ?? null) : null;
     const of = (rect: Rect | null): string => (rect ? `${rect.x},${rect.y},${rect.width},${rect.height}` : "-");
-    return `${of(bar)}|${of(title)}|${foot}|${of(menu)}|${this.#barOnTop}`;
+    // The menu's glyph goes while the villain phase has its key.
+    const phase = foot && this.scene.isActive(SCENES.villainPhase);
+    return `${of(bar)}|${of(title)}|${foot}|${of(menu)}|${this.#barOnTop}|${phase}`;
   }
 
   #board(): BoardScene | null {
@@ -552,7 +565,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
   #onKey(event: KeyboardEvent): void {
     if (this.#lookingAround()) return;
     if (this.#blocked() || this.#walkthroughOwns(event.code) || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.code === "KeyO" && this.#menuOffered()) {
+    if (this.#menuOffered() && opensMenu(event, currentKeyboardHand(), this.scene.isActive(SCENES.villainPhase))) {
       event.preventDefault();
       if (!event.repeat) this.openMenu();
       return;
@@ -680,6 +693,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     this.#hints.reset();
     const board = this.#board();
     this.#tip = [];
+    this.#strip = null;
     const titleBar = board?.replayTitleBar() ?? null;
     const foot = board?.replayOnFoot() ?? false;
     const onTop = (foot || titleBar !== null) && this.#barOnTop;
@@ -693,10 +707,12 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     if (!host || !state || !bar) return;
     const { info } = state;
     const look = LOOKS[foot ? "foot" : "classic"];
+    // Elsewhere the title bar's log line says it.
+    const pill = foot ? livePillOf(this.#live, watchPasswordWait() !== null) : null;
     if (replayInspecting()) {
       this.#layout = null;
       this.#track = null;
-      this.#drawLookingAround(bar, onTop, look);
+      this.#drawLookingAround(bar, onTop, look, pill);
       return;
     }
     const layout = transportLayout(bar, {
@@ -728,7 +744,9 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     // Nothing under the bar is tapped through its ink, its gaps or its banner.
     this.#swallow(whole);
 
-    const strip = this.#drawBanner(layout, info, onTop);
+    const signs = footSigns(pill, this.#bannerMessage(layout, info));
+    const strip = signs.strip ? this.#drawBanner(layout, signs.strip, onTop) : null;
+    this.#strip = strip;
     const top = Math.min(whole.y, strip?.y ?? whole.y);
     const bottom = Math.max(whole.y + whole.height, strip ? strip.y + strip.height : 0);
     setReplayCovers([{ ...whole, y: top, height: bottom - top }, ...(layout.titleCover ? [layout.titleCover] : [])]);
@@ -742,10 +760,18 @@ export class ReplayTransportOverlay extends Phaser.Scene {
       total: info.length,
     });
     const { type, against } = look.label;
+    // LIVE takes the upper line of the step's box, and the step the lower.
+    const lines = signs.label ? LIVE_LINES : null;
+    if (signs.label && lines) {
+      const sign = drawLiveWord(this, signs.label, 0, layout.label.y + layout.label.height * lines.sign);
+      const word = sign.at(-1)!;
+      const shift = layout.label.x + layout.label.width - (word.x + word.width);
+      for (const part of sign) part.x += shift;
+    }
     const text = this.add
       .text(
         layout.label.x + layout.label.width * against,
-        layout.label.y + layout.label.height / 2,
+        layout.label.y + layout.label.height * (lines?.step ?? 0.5),
         label,
         textStyle({ ...type, size: layout.shortLabel ? 13 : 15 }, surface.paperOnInk.hex),
       )
@@ -836,15 +862,15 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     }
   }
 
-  /** The key or the pad button that opens the menu, on the title bar's own menu button. */
+  /**
+   * The key or the pad button that opens the menu, in the lower corner of the title bar's menu button: beside its icon, and
+   * clear of the table, whose cards and words begin right under the bar.
+   */
   #menuHint(rect: Rect): void {
     this.#hints.custom(
-      (set, snapshot) => (set === "keyboard" ? keyGlyph("O") : padGlyph(PAD.menu, snapshot)),
+      menuButtonSpecs(this.scene.isActive(SCENES.villainPhase)),
       GLYPH_HEIGHT,
-      ({ width, height }) => ({
-        x: rect.x + (rect.width - width) / 2,
-        y: rect.y + rect.height - height / 2 - 1,
-      }),
+      ({ width, height }) => ({ x: rect.x + rect.width + 4 - width, y: rect.y + rect.height + 5 - height / 2 }),
       { ground: "ink" },
     );
   }
@@ -853,7 +879,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
    * Looking around the table (#735): the bar's controls are gone, and its place holds only "Back to replay" and a line
    * saying the table is only being looked at. The table above takes the keyboard and the pad.
    */
-  #drawLookingAround(bar: Rect, onTop: boolean, look: BarLook): void {
+  #drawLookingAround(bar: Rect, onTop: boolean, look: BarLook, pill: LivePill | null): void {
     const ground = this.add.graphics();
     ground.fillStyle(surface.ink.hex, 1).fillRect(bar.x, bar.y, bar.width, bar.height);
     ground
@@ -891,6 +917,12 @@ export class ReplayTransportOverlay extends Phaser.Scene {
       .setOrigin(0, 0.5)
       .setWordWrapWidth(Math.max(40, bar.x + bar.width - 8 - textX), true);
     if (note.height > bar.height - 4) note.setFontSize(11);
+    if (!pill) return;
+    const word = drawLiveWord(this, pill, textX, 0);
+    const lineHeight = Math.ceil(word.at(-1)!.height) + 4;
+    const top = bar.y + (bar.height - lineHeight - note.height) / 2;
+    for (const part of word) part.y = top + lineHeight / 2;
+    note.setY(top + lineHeight + note.height / 2);
   }
 
   /**
@@ -968,31 +1000,30 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     this.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0).setInteractive();
   }
 
-  #drawBanner(layout: TransportLayout, info: ReplayPositionState["info"], onTop: boolean): Rect | null {
-    const banner = bannerOf(info);
+  /** What the strip over the bar says of the replay itself, or null. */
+  #bannerMessage(layout: TransportLayout, info: ReplayPositionState["info"]): string | null {
     // The other layouts say it on their own Share button.
-    const sharing = this.#sharing && layout.kind === "foot";
-    const message = sharing
-      ? t("replay.link.sharing")
-      : this.#flash
-        ? this.#flash
-        : banner
-          ? t(
-              banner.kind === "failure"
-                ? "replay.banner.failure"
-                : banner.kind === "diverged"
-                  ? "replay.banner.diverged"
-                  : banner.kind === "divergedSetup"
-                    ? "replay.banner.divergedSetup"
-                    : "replay.banner.otherBuild",
-              { n: banner.n },
-            )
-          : seatNoteFor(this.#host);
-    if (!message) return null;
+    if (this.#sharing && layout.kind === "foot") return t("replay.link.sharing");
+    if (this.#flash) return this.#flash;
+    const banner = bannerOf(info);
+    if (!banner) return seatNoteFor(this.#host);
+    const key =
+      banner.kind === "failure"
+        ? "replay.banner.failure"
+        : banner.kind === "diverged"
+          ? "replay.banner.diverged"
+          : banner.kind === "divergedSetup"
+            ? "replay.banner.divergedSetup"
+            : "replay.banner.otherBuild";
+    return t(key, { n: banner.n });
+  }
+
+  #drawBanner(layout: TransportLayout, message: string, onTop: boolean): Rect {
     const rect = layout.banner;
     // Two lines on a narrow screen, so the strip is as tall as it needs to be, growing upward from the bar.
     const wide = rect.width >= 640;
-    const base = onTop ? rect.height : wide ? rect.height : rect.height * 2 - 2;
+    // The foot bar's strip is only as tall as its words: it stands over the hand for as long as the host is away.
+    const base = onTop || wide || layout.kind === "foot" ? rect.height : rect.height * 2 - 2;
     const label = this.add
       .text(rect.x + 8, 0, message, textStyle({ ...typeRole.rowTitle, size: 12 }, surface.inkOnHue.hex))
       .setOrigin(0, 0.5)

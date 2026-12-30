@@ -98,6 +98,27 @@ export function controlOfKey(event: Pick<KeyEventLike, "code" | "shiftKey">): Tr
   return (found?.[0] as TransportControl | undefined) ?? null;
 }
 
+/**
+ * Whether a key opens the menu: O, but not while the villain phase is up and has its own use for it (Inspect, under the
+ * right hand).
+ */
+export function opensMenu(event: KeyEventLike, hand: KeyboardHand, villainPhaseUp: boolean): boolean {
+  if (event.code !== "KeyO") return false;
+  // Named one by one: a real key event's fields are not its own, so a spread copies none. Its repeats count too.
+  const { code, shiftKey, ctrlKey } = event;
+  return !(villainPhaseUp && navIntentOf({ code, shiftKey, ctrlKey }, hand) !== null);
+}
+
+/** The menu's glyph on its button: none where the key or the pad's button would not open it. */
+export const menuButtonSpecs =
+  (villainPhaseUp: boolean): ControlSpecs =>
+  (set, snapshot) => {
+    // The villain phase has the whole pad.
+    if (set === "pad") return villainPhaseUp ? null : padGlyph(PAD.menu, snapshot);
+    const event = { code: "KeyO", shiftKey: false, ctrlKey: false };
+    return opensMenu(event, snapshot.settings.keyboardHand ?? "left", villainPhaseUp) ? keyGlyph("O") : null;
+  };
+
 /** What the menu's focus route does with a key itself: move the ring, press what it is on, or close the menu. */
 const ROUTE_KEEPS: ReadonlySet<string> = new Set([
   ...["up", "down", "left", "right", "next", "previous"],

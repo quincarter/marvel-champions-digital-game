@@ -28,8 +28,8 @@ import { drawTableLayoutIcon } from "../../ui/table-layout-icon.js";
 import type { BoardMotion, StatusStampState } from "./motion.js";
 import type { WatchBadge } from "../../view/live-watch-ui.js";
 import type { LivePill } from "../../view/live-pill.js";
-import { appSession } from "../../session.js";
 import { skewPath } from "./loose/comic-bar.js";
+import { drawLiveWord, LIVE_WORD } from "./live-word.js";
 import { drawBarNotice } from "./loose/online-notice.js";
 import {
   barRowFit,
@@ -48,7 +48,7 @@ import { themeSlotBeside } from "../../view/theme-button.js";
 import { musicSlotBeside } from "../../view/music-player.js";
 
 /** The title bar's log line: a word to name it and the newest line, in type that reads at a glance. */
-const TICKER_WORD: TypeSpec = { ...typeRole.label, size: 11 };
+const TICKER_WORD: TypeSpec = LIVE_WORD;
 const TICKER_LINE: TypeSpec = { ...typeRole.emphasis, size: 14 };
 /** Beside the step label, on the bar's one row: narrower than this and the phase toggle gives up its room. */
 const TICKER_MIN_WIDTH = 220;
@@ -860,26 +860,6 @@ function drawWatchBadge(
   return right - left;
 }
 
-/**
- * A live game's label for the log line (#876), words and a glyph so colour never carries it alone: a red "● LIVE" whose
- * dot pulses (steady under reduced motion), a muted "○ HOST AWAY", a caution-coloured "FEED LOST". Returns the object
- * that ends the label, so the line starts after it.
- */
-function drawLiveWord(scene: Phaser.Scene, live: LivePill, x: number, middle: number): Phaser.GameObjects.Text {
-  const colour =
-    live.tone === "live" ? accent.heroRed.hex : live.tone === "failed" ? signal.caution.hex : surface.paper.hex;
-  const alpha = live.tone === "away" ? ink.meta : 1;
-  let at = x;
-  if (live.glyph) {
-    const dot = scene.add.text(at, middle, live.glyph, textStyle(TICKER_WORD, colour, alpha)).setOrigin(0, 0.5);
-    if (live.tone === "live" && !appSession().settings.reducedMotion) {
-      scene.tweens.add({ targets: dot, alpha: 0.25, duration: 700, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
-    }
-    at += dot.width + 4;
-  }
-  return scene.add.text(at, middle, live.word, textStyle(TICKER_WORD, colour, alpha)).setOrigin(0, 0.5);
-}
-
 /** The log's line: LOG, the newest thing that happened cut with an ellipsis, and a press that opens the log. */
 function drawLogTicker(scene: Phaser.Scene, rect: Rect, options: ChromeOptions): void {
   const { log, hints } = options;
@@ -896,7 +876,7 @@ function drawLogTicker(scene: Phaser.Scene, rect: Rect, options: ChromeOptions):
   const middle = rect.y + rect.height / 2;
   const alpha = log.enabled ? ink.body : ink.meta;
   const word = options.live
-    ? drawLiveWord(scene, options.live, rect.x + 8, middle)
+    ? drawLiveWord(scene, options.live, rect.x + 8, middle).at(-1)!
     : scene.add
         .text(
           rect.x + 8,

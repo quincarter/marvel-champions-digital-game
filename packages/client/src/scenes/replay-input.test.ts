@@ -2,7 +2,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultSettings } from "../settings.js";
 import { footMenuControls } from "../view/replay-transport-model.js";
 import { SCENES } from "./keys.js";
-import { controlOfKey, menuControlOfKey, menuPadOf, menuSpecs, OWNS_INPUT, PadPresses } from "./replay-input.js";
+import {
+  controlOfKey,
+  menuButtonSpecs,
+  menuControlOfKey,
+  menuPadOf,
+  menuSpecs,
+  opensMenu,
+  OWNS_INPUT,
+  PadPresses,
+} from "./replay-input.js";
 
 const key = (code: string, shiftKey = false) => ({ code, shiftKey, ctrlKey: false });
 
@@ -29,6 +38,30 @@ describe("a replay's keys and pad buttons", () => {
     expect(controlOfKey(key("KeyQ"))).toBeNull();
   });
 
+  it("opens the menu with O, but leaves O to a villain phase that inspects with it, and hints the same", () => {
+    const hinted = (keyboardHand: "left" | "right", phaseUp: boolean): boolean =>
+      menuButtonSpecs(phaseUp)("keyboard", {
+        openness: 1,
+        state: {} as never,
+        settings: { ...defaultSettings(), keyboardHand },
+      }) !== null;
+    for (const [hand, phaseUp, opens] of [
+      ["left", false, true],
+      ["right", false, true],
+      ["left", true, true],
+      ["right", true, false],
+    ] as const) {
+      expect(opensMenu(key("KeyO"), hand, phaseUp), `${hand}, villain phase ${phaseUp}`).toBe(opens);
+      expect(hinted(hand, phaseUp), `${hand}, villain phase ${phaseUp}`).toBe(opens);
+    }
+    // A browser's own key event keeps its fields on its prototype.
+    const pressed = Object.create(key("KeyO")) as ReturnType<typeof key>;
+    expect(opensMenu(pressed, "right", true)).toBe(false);
+    expect(opensMenu(pressed, "right", false)).toBe(true);
+    // Held, it is still the villain phase's.
+    expect(opensMenu({ ...key("KeyO"), repeat: true }, "right", true)).toBe(false);
+    expect(opensMenu(key("KeyP"), "left", false)).toBe(false);
+  });
   it("gives the menu's own keys to the menu, for either hand", () => {
     expect(menuControlOfKey(key("KeyL"), "left")).toBe("share");
     // J, K, L and I walk the menu under the right hand.

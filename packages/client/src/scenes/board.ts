@@ -3769,7 +3769,8 @@ export class BoardScene extends Phaser.Scene {
             }
           : {}),
         ...(this.#replay
-          ? { live: livePillOf(this.#replay.live, watchPasswordWait() !== null) }
+          ? // On the foot bar the transport says it (`footSigns`).
+            { live: oneRow ? null : livePillOf(this.#replay.live, watchPasswordWait() !== null) }
           : {
               watchers: watchBadgeOf(liveStatus()),
               onWatch: () => this.#shareWatchLink(),
