@@ -1,3 +1,0 @@
-kind: Fixed
-body: Opening a setting from the Settings search always puts the highlight on that setting, even when the page redraws at the same moment
-time: 2026-12-27T01:42:14.5529383-05:00

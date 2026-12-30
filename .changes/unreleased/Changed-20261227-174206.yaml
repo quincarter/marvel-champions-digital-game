@@ -1,3 +1,0 @@
-kind: Changed
-body: 'A pull request''s test builds are as small as a release''s: the app downloads its cards, art and music, and only media that isn''t published yet makes them carry everything'
-time: 2026-12-27T17:42:06.5454386-05:00
