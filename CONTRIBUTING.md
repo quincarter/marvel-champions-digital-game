@@ -397,8 +397,8 @@ two digits are its pack, so `card-art-aoa` holds the scans whose names start `45
 The version 2 style scans (Settings, Cards, Card art style) are bundles of their own, `card-art-v2` and
 `card-art-es-v2`, in `bundles/cards-v2/` beside the official `bundles/cards/`, under the same card codes with no suffix
 (`bundles/cards-v2/01001a.png`). The one exception is the B side of Kang's three alternate stages, `11007.png` to
-`11009.png`, whose A sides end in `a`. The installed app downloads them only for a player who turns the style on; the
-all-media file has them too.
+`11009.png`, whose A sides end in `a`. The installed app offers them only to a player who turns the style on, and
+keeps them current once they are installed; the all-media file has them too.
 
 ### Contributing images and music
 
