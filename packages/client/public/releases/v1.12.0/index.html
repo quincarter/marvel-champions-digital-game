@@ -385,7 +385,7 @@
         max-width: 860px;
         margin-inline: auto;
       }
-      /* The Story So Far: a cover of slanted comic panels, halftone on the bands and a narrator's caption over each one. */
+      /* A cover of slanted comic panels, halftone on the bands and a caption over the cover. */
       .cover {
         display: flex;
         gap: 0;
@@ -425,8 +425,8 @@
         max-width: none;
         object-fit: cover;
       }
-      /* The campaign maps, side by side. Where a browser can wait (Chromium), a
-   clip loads when its map comes near, and reduced motion keeps the still. The numbers are the scroller's own markers, or links in a browser without them (WebKit, Firefox). */
+      /* The animations, side by side. Where a browser can wait (Chromium), a
+   clip loads when its figure comes near, and reduced motion keeps the still. The numbers are the scroller's own markers, or links in a browser without them (WebKit, Firefox). */
       .reel-wrap {
         position: relative;
       }
@@ -692,14 +692,20 @@
       /* With reduced motion a clip keeps its still, and this opens it. */
       .mo {
         display: none;
-        margin-top: 6px;
+        margin: 6px 0 0;
         font: 700 14px/1.4 var(--b);
+      }
+      .mo a {
         color: var(--gold);
       }
       @media (prefers-reduced-motion: reduce) {
         .mo {
-          display: inline-block;
+          display: block;
         }
+      }
+      /* Room for the accents of a Spanish title under the line above it. */
+      html[lang="es"] h1 {
+        margin-top: 0.32em;
       }
       .cmp {
         width: 100%;
@@ -719,38 +725,6 @@
       }
       .cmp-wrap {
         overflow-x: auto;
-      }
-      .tracks {
-        list-style: none;
-        padding: 0;
-        margin: 0 0 12px;
-        display: grid;
-        gap: 8px;
-      }
-      .tracks li {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        gap: 2px 14px;
-        border-bottom: 1px dashed var(--line);
-        padding-bottom: 7px;
-        font-weight: 700;
-        line-height: 1.4;
-      }
-      .tracks li span {
-        font: 12px/1.6 var(--m);
-        color: var(--muted);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-      }
-      .s-cards {
-        grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
-        align-items: start;
-      }
-      .pair {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 12px;
       }
       figure {
         margin: 0;
@@ -782,29 +756,6 @@
       }
       figure.a figcaption {
         color: var(--gold);
-      }
-      .ico {
-        display: inline-block;
-        width: 1.45em;
-        height: 1.45em;
-        vertical-align: -0.38em;
-        margin: 0 0.15em;
-      }
-      .rep {
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-        border: 2px solid var(--gold);
-        border-radius: 40px;
-        padding: 5px 14px 5px 6px;
-        font: 700 14px var(--b);
-        letter-spacing: 0.02em;
-        white-space: nowrap;
-      }
-      .rep .star {
-        width: 24px;
-        height: 24px;
-        font-size: 12px;
       }
       .paper {
         background: var(--panel);
@@ -958,7 +909,6 @@
         .s3,
         .s-phone,
         .s-replay,
-        .s-cards,
         .people {
           grid-template-columns: minmax(0, 1fr);
         }
@@ -1016,12 +966,6 @@
         }
       }
       @media (prefers-reduced-motion: no-preference) {
-        .moon {
-          transition: transform 0.4s;
-        }
-        .pill:hover .moon {
-          transform: rotate(-25deg);
-        }
       }
       code {
         font: 14px var(--m);
@@ -1053,7 +997,7 @@
         <div class=""><img src="img/playmat-attack.webp" width="960" height="540" alt="" /></div>
         <div class="opt"><img src="img/giant.webp" width="720" height="406" alt="" /></div>
         <div class="wide"><img src="img/faceoff-table.webp" width="1280" height="720" alt="" /></div>
-        <div class="opt"><img src="img/ninja.webp" width="720" height="406" alt="" /></div>
+        <div class="opt"><img src="img/forms-spectrum.webp" width="960" height="540" alt="" /></div>
         <div class=""><img src="img/faceoff-enthralled.webp" width="960" height="540" alt="" /></div>
       </div>
       <p class="cap on-cover">Previously, at your table: “Go on, play it. I'll wait.”</p>
@@ -1122,7 +1066,7 @@
             <source src="img/table-switch.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
           </video>
           <figcaption>One game, three tables, no restart</figcaption>
-          <a class="mo" href="img/table-switch.mp4">Open the clip</a>
+          <p class="mo"><a href="img/table-switch.mp4">Open the clip</a></p>
         </figure>
       </div>
       <div class="box" style="max-width: none">
@@ -1210,12 +1154,12 @@
             controls
             loading="lazy"
             preload="metadata"
-            aria-label="Playmat sets itself up: two mats roll out, the scheme, the villain and the hero are dealt into place, and the opening hand is dealt for the mulligan"
+            aria-label="Playmat sets itself up: two mats roll out, the villain, the scheme and the hero are dealt into place, and the opening hand is dealt for the mulligan"
           >
             <source src="img/playmat-setup.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
           </video>
-          <figcaption>The table sets itself up, in the order of a real one</figcaption>
-          <a class="mo" href="img/playmat-setup.mp4">Open the clip</a>
+          <figcaption>The table sets itself up, one part at a time</figcaption>
+          <p class="mo"><a href="img/playmat-setup.mp4">Open the clip</a></p>
         </figure>
       </div>
       <div class="shots s2">
@@ -1236,7 +1180,7 @@
             <source src="img/playmat-attack.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
           </video>
           <figcaption>Drag your hero onto the villain</figcaption>
-          <a class="mo" href="img/playmat-attack.mp4">Open the clip</a>
+          <p class="mo"><a href="img/playmat-attack.mp4">Open the clip</a></p>
         </figure>
         <figure class="a">
           <video
@@ -1255,7 +1199,7 @@
             <source src="img/playmat-groups.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
           </video>
           <figcaption>A crowded group fans out where it lies</figcaption>
-          <a class="mo" href="img/playmat-groups.mp4">Open the clip</a>
+          <p class="mo"><a href="img/playmat-groups.mp4">Open the clip</a></p>
         </figure>
       </div>
       <div class="cols">
@@ -1307,7 +1251,7 @@
             <source src="img/faceoff-setup.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
           </video>
           <figcaption>Two faces, one table</figcaption>
-          <a class="mo" href="img/faceoff-setup.mp4">Open the clip</a>
+          <p class="mo"><a href="img/faceoff-setup.mp4">Open the clip</a></p>
         </figure>
       </div>
       <div class="shots s2">
@@ -1328,7 +1272,7 @@
             <source src="img/faceoff-attack.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
           </video>
           <figcaption>Straight across the table</figcaption>
-          <a class="mo" href="img/faceoff-attack.mp4">Open the clip</a>
+          <p class="mo"><a href="img/faceoff-attack.mp4">Open the clip</a></p>
         </figure>
         <figure class="a">
           <video
@@ -1347,7 +1291,7 @@
             <source src="img/faceoff-groups.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
           </video>
           <figcaption>Minions fan out in place</figcaption>
-          <a class="mo" href="img/faceoff-groups.mp4">Open the clip</a>
+          <p class="mo"><a href="img/faceoff-groups.mp4">Open the clip</a></p>
         </figure>
       </div>
       <div class="say">
@@ -1409,7 +1353,7 @@
               <source src="img/giant.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
             </video>
             <figcaption><b>Giant!</b> Ant-Man lands, and the whole table jolts.</figcaption>
-            <a class="mo" href="img/giant.mp4">Open the clip</a>
+            <p class="mo"><a href="img/giant.mp4">Open the clip</a></p>
           </figure>
           <figure class="a" id="ex-2">
             <video
@@ -1422,12 +1366,12 @@
               playsinline
               loading="lazy"
               preload="none"
-              aria-label="Elektra plays the top of her Ninja deck and Ninja! is stamped over it"
+              aria-label="Elektra flips to hero form. The top card of her Ninja deck goes into the encounter deck, which is stamped Ninja!"
             >
               <source src="img/ninja.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
             </video>
-            <figcaption><b>Ninja!</b> Elektra's second deck strikes.</figcaption>
-            <a class="mo" href="img/ninja.mp4">Open the clip</a>
+            <figcaption><b>Ninja!</b> Elektra hides one in the encounter deck.</figcaption>
+            <p class="mo"><a href="img/ninja.mp4">Open the clip</a></p>
           </figure>
           <figure class="a" id="ex-3">
             <video
@@ -1449,7 +1393,7 @@
               />
             </video>
             <figcaption><b>Enthralled!</b> Enchantress has your hero.</figcaption>
-            <a class="mo" href="img/faceoff-enthralled.mp4">Open the clip</a>
+            <p class="mo"><a href="img/faceoff-enthralled.mp4">Open the clip</a></p>
           </figure>
           <figure class="a" id="ex-4">
             <video
@@ -1467,7 +1411,7 @@
               <source src="img/captured.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
             </video>
             <figcaption><b>Captured!</b> The Sentinels take a beaten ally.</figcaption>
-            <a class="mo" href="img/captured.mp4">Open the clip</a>
+            <p class="mo"><a href="img/captured.mp4">Open the clip</a></p>
           </figure>
           <figure class="a" id="ex-5">
             <video
@@ -1485,7 +1429,7 @@
               <source src="img/myturn.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
             </video>
             <figcaption><b>My turn!</b> The next villain steps up.</figcaption>
-            <a class="mo" href="img/myturn.mp4">Open the clip</a>
+            <p class="mo"><a href="img/myturn.mp4">Open the clip</a></p>
           </figure>
           <figure class="a" id="ex-6">
             <video
@@ -1503,7 +1447,7 @@
               <source src="img/stone.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
             </video>
             <figcaption><b>Infinity Stones</b> light the Gauntlet as they land.</figcaption>
-            <a class="mo" href="img/stone.mp4">Open the clip</a>
+            <p class="mo"><a href="img/stone.mp4">Open the clip</a></p>
           </figure>
           <figure class="a" id="ex-7">
             <video
@@ -1516,12 +1460,12 @@
               playsinline
               loading="lazy"
               preload="none"
-              aria-label="Hercules finishes a Labor: Labor done! is stamped, and a Gift is turned over and held up"
+              aria-label="Hercules clears the scheme his Labor is on. Labor done! is stamped, and a Gift is turned over and held up"
             >
               <source src="img/labor.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
             </video>
             <figcaption><b>Labor done!</b> Hercules gets his Gift.</figcaption>
-            <a class="mo" href="img/labor.mp4">Open the clip</a>
+            <p class="mo"><a href="img/labor.mp4">Open the clip</a></p>
           </figure>
           <figure class="a" id="ex-8">
             <video
@@ -1539,7 +1483,7 @@
               <source src="img/thunder.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
             </video>
             <figcaption><b>Weather:</b> Storm changes the sky over the table.</figcaption>
-            <a class="mo" href="img/thunder.mp4">Open the clip</a>
+            <p class="mo"><a href="img/thunder.mp4">Open the clip</a></p>
           </figure>
           <figure class="a" id="ex-9">
             <video
@@ -1557,7 +1501,7 @@
               <source src="img/bell.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
             </video>
             <figcaption><b>Dong!</b> The Bell Tower rings in Venom's game.</figcaption>
-            <a class="mo" href="img/bell.mp4">Open the clip</a>
+            <p class="mo"><a href="img/bell.mp4">Open the clip</a></p>
           </figure>
           <figure class="a" id="ex-10">
             <video
@@ -1575,7 +1519,7 @@
               <source src="img/spell.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
             </video>
             <figcaption><b>Confused!</b> A spell finishes counting down.</figcaption>
-            <a class="mo" href="img/spell.mp4">Open the clip</a>
+            <p class="mo"><a href="img/spell.mp4">Open the clip</a></p>
           </figure>
           <figure class="a" id="ex-11">
             <video
@@ -1593,7 +1537,7 @@
               <source src="img/invoke.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
             </video>
             <figcaption><b>Invocation:</b> Doctor Strange casts from the top of his deck.</figcaption>
-            <a class="mo" href="img/invoke.mp4">Open the clip</a>
+            <p class="mo"><a href="img/invoke.mp4">Open the clip</a></p>
           </figure>
           <figure class="a" id="ex-12">
             <video
@@ -1611,7 +1555,7 @@
               <source src="img/glider.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
             </video>
             <figcaption><b>The glider</b> flies on, and brings its threat along.</figcaption>
-            <a class="mo" href="img/glider.mp4">Open the clip</a>
+            <p class="mo"><a href="img/glider.mp4">Open the clip</a></p>
           </figure>
           <figure class="a" id="ex-13">
             <video
@@ -1629,7 +1573,7 @@
               <source src="img/forms-spectrum.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
             </video>
             <figcaption><b>Energy forms:</b> Spectrum changes, and her cards change with her.</figcaption>
-            <a class="mo" href="img/forms-spectrum.mp4">Open the clip</a>
+            <p class="mo"><a href="img/forms-spectrum.mp4">Open the clip</a></p>
           </figure>
           <figure class="a" id="ex-14">
             <video
@@ -1647,12 +1591,12 @@
               <source src="img/tiny.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
             </video>
             <figcaption><b>Tiny!</b> And back down again.</figcaption>
-            <a class="mo" href="img/tiny.mp4">Open the clip</a>
+            <p class="mo"><a href="img/tiny.mp4">Open the clip</a></p>
           </figure>
         </div>
         <nav class="reel-nav" aria-label="The new animations">
           <a href="#ex-1" aria-label="Giant! Ant-Man lands, and the whole table jolts.">C</a
-          ><a href="#ex-2" aria-label="Ninja! Elektra's second deck strikes.">D</a
+          ><a href="#ex-2" aria-label="Ninja! Elektra hides one in the encounter deck.">D</a
           ><a href="#ex-3" aria-label="Enthralled! Enchantress has your hero.">E</a
           ><a href="#ex-4" aria-label="Captured! The Sentinels take a beaten ally.">F</a
           ><a href="#ex-5" aria-label="My turn! The next villain steps up.">G</a
@@ -1725,7 +1669,7 @@
             <source src="img/hand-drag.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
           </video>
           <figcaption>Pull a card out of your hand to play it, on every table</figcaption>
-          <a class="mo" href="img/hand-drag.mp4">Open the clip</a>
+          <p class="mo"><a href="img/hand-drag.mp4">Open the clip</a></p>
         </figure>
       </div>
       <div class="cols">
@@ -1777,7 +1721,7 @@
             <source src="img/picker-panels.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
           </video>
           <figcaption>Art panels</figcaption>
-          <a class="mo" href="img/picker-panels.mp4">Open the clip</a>
+          <p class="mo"><a href="img/picker-panels.mp4">Open the clip</a></p>
         </figure>
         <figure class="a">
           <video
@@ -1796,7 +1740,7 @@
             <source src="img/picker-cards.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
           </video>
           <figcaption>The cards themselves</figcaption>
-          <a class="mo" href="img/picker-cards.mp4">Open the clip</a>
+          <p class="mo"><a href="img/picker-cards.mp4">Open the clip</a></p>
         </figure>
       </div>
       <div class="say">
@@ -1848,7 +1792,7 @@
             <source src="img/villain-phase.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
           </video>
           <figcaption>Aim, lean, strike</figcaption>
-          <a class="mo" href="img/villain-phase.mp4">Open the clip</a>
+          <p class="mo"><a href="img/villain-phase.mp4">Open the clip</a></p>
         </figure>
       </div>
       <div class="shots s2">
@@ -1869,7 +1813,7 @@
             <source src="img/watch-again.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
           </video>
           <figcaption>Watch again plays the phase over</figcaption>
-          <a class="mo" href="img/watch-again.mp4">Open the clip</a>
+          <p class="mo"><a href="img/watch-again.mp4">Open the clip</a></p>
         </figure>
         <div class="box" style="max-width: none">
           <h3>Every blow accounted for</h3>
@@ -1945,7 +1889,7 @@
             <source src="img/player-pick.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
           </video>
           <figcaption>Order the players on their own cards</figcaption>
-          <a class="mo" href="img/player-pick.mp4">Open the clip</a>
+          <p class="mo"><a href="img/player-pick.mp4">Open the clip</a></p>
         </figure>
         <figure class="a">
           <img
@@ -2057,7 +2001,7 @@
             <source src="img/lost-issue.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
           </video>
           <figcaption>Lose an issue, and the table itself tears open</figcaption>
-          <a class="mo" href="img/lost-issue.mp4">Open the clip</a>
+          <p class="mo"><a href="img/lost-issue.mp4">Open the clip</a></p>
         </figure>
         <div class="box" style="max-width: none">
           <h3>On the new tables</h3>
@@ -2416,7 +2360,7 @@
         </div>
         <div class="tile">
           <h4>Lines added</h4>
-          <div class="n c-green">181,552</div>
+          <div class="n c-green">181,524</div>
           <p>two tables, their animations, their tests and this report.</p>
         </div>
         <div class="tile">
