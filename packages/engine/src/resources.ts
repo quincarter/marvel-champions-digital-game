@@ -260,14 +260,21 @@ export const withSpentX = (
  * costs". The engine takes the division that gives the most X rather than asking: any resource may cover a generic
  * part (a printed cost), and the ones that can be X are left for X, so a [physical] and an [energy] pay a printed cost
  * of 1 with X = 1 (issue #1818).
+ *
+ * `wildAs`: the player's own declaration of the wilds. A wild declared another type is not X, so X is the most that
+ * declaration pays for; one that cannot pay the cost at all is left for `wildDeclarationFault` to refuse.
  */
 export function mostSpendableX(
   pool: ResourcePool,
   requirement: ResolvedRequirement,
   resource: TypedResource | "any",
+  wildAs?: readonly ResourceType[],
 ): number {
+  const declared = wildAs && wildDeclarationFault(pool, wildAs, requirement) === null ? wildAs : undefined;
+  const pays = (cost: ResolvedRequirement): boolean =>
+    satisfies(pool, cost) && (!declared || wildDeclarationFault(pool, declared, cost) === null);
   let x = Math.max(0, poolTotal(pool) - requirementTotal(requirement));
-  while (x > 0 && !satisfies(pool, withSpentX(requirement, resource, x))) x -= 1;
+  while (x > 0 && !pays(withSpentX(requirement, resource, x))) x -= 1;
   return x;
 }
 

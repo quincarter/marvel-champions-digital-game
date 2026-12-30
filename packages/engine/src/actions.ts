@@ -6028,6 +6028,8 @@ export function resourceVars(
   cost: AbilityCost | undefined,
   requirement: ResolvedRequirement,
   chosenResources?: number,
+  /** The command's declaration of the payment's wilds, which bounds a typed X (`mostSpendableX`). */
+  wildAs?: readonly ResourceType[],
 ): Vars | PriceFault {
   const chosen = chosenResourceCount(pool, cost, requirement, chosenResources);
   if (chosen !== null && typeof chosen !== "number") return chosen;
@@ -6043,7 +6045,7 @@ export function resourceVars(
   if (chosen !== null) vars["cost.resources"] = chosen;
   if (cost?.resourcesX) {
     const { resource, max } = cost.resourcesX;
-    const paid = mostSpendableX(pool, requirement, resource);
+    const paid = mostSpendableX(pool, requirement, resource, wildAs);
     // "Up to N" caps X; overpaying stays legal (docs/phase7-wave3.md §3.25).
     const x = max === undefined ? paid : Math.min(paid, max);
     if (x < (cost.resourcesX.min ?? 0)) return { code: "insufficient_resources", message: "X is too small" };
@@ -7413,7 +7415,7 @@ export function pricePlay(
           poolTotal(overpayOnly) > 0 ? `${covers} without the resources that can only be overpaid.` : `${covers}.`,
       };
     }
-    const paidVars = resourceVars(pool, resourceCost, requirement, selection.resources);
+    const paidVars = resourceVars(pool, resourceCost, requirement, selection.resources, paidTypes.wildAs);
     if (isFault(paidVars)) return paidVars;
     // Everything generated outside `pool` is overpaid: the overpay-only resources and the sources left out.
     const vars = withOverpayOnly(paidVars, payingPool(everything, pool));
@@ -9232,7 +9234,13 @@ export function useAbility(ctx: Ctx, command: Command & { type: "useAbility" }, 
       command,
     );
   }
-  const vars = resourceVars(pool, plan.cost ?? definition.cost, plan.requirement, command.costSelection?.resources);
+  const vars = resourceVars(
+    pool,
+    plan.cost ?? definition.cost,
+    plan.requirement,
+    command.costSelection?.resources,
+    command.wildAs,
+  );
   if (isFault(vars)) return engineError(vars.code, vars.message, command);
 
   // Read before paying: paying may exhaust or discard the source.

@@ -12,6 +12,7 @@
  */
 import {
   activeAbilityRefs,
+  cardOf,
   anyCounterCostChoice,
   costAsDetermined,
   inPlayPicksOf,
@@ -119,7 +120,10 @@ export function actionAbilityCost(
   );
 }
 
-/** The cost of the Action ability a card in hand resolves when played, as determined; none when it has no Action. */
+/**
+ * The cost of the Action ability an event resolves when played, as determined; none when it has no Action, and none for
+ * any other card: an upgrade's Action (Energy Channel) is used once it is in play, not paid for to play it.
+ */
 function eventActionCost(
   state: GameState,
   deps: EngineDeps,
@@ -127,6 +131,7 @@ function eventActionCost(
   instanceId: InstanceId,
   abilityId?: AbilityId,
 ): AbilityCost | undefined {
+  if (cardOf(state, instanceId)?.type !== "event") return undefined;
   for (const ref of activeAbilityRefs(state, instanceId)) {
     if (abilityId !== undefined && ref.id !== abilityId) continue;
     const definition = deps.abilities[ref.id];

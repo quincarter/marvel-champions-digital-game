@@ -126,6 +126,10 @@ describe("resource pools (RRG 'Cost', wild resources)", () => {
     expect(x({ energy: 1, physical: 1 }, { energy: 1 })).toBe(0);
     expect(x({ energy: 1, wild: 1, physical: 1 }, { mental: 1 })).toBe(1);
     expect(mostSpendableX(poolOf({ energy: 1, physical: 2 }), requirementOf(1), "any")).toBe(2);
+    // A wild the player declared [mental] is not [energy], so it pays the cost instead of X.
+    const mixed = poolOf({ energy: 1, physical: 1, wild: 1 });
+    expect(mostSpendableX(mixed, requirementOf(1), "energy", ["energy"])).toBe(2);
+    expect(mostSpendableX(mixed, requirementOf(1), "energy", ["mental"])).toBe(1);
   });
 });
 
@@ -570,6 +574,29 @@ describe("non-resource cost components", () => {
     const released = runWith(deps, charged, use(channelId, "channel-release"));
     expect(mustInstance(released, activeVillain(released).instanceId).damage).toBe(2);
     expect(mustPlayer(released, p1).discard).toContain(channelId);
+  });
+
+  it("an event with a printed cost and 'Spend X [energy]' takes a wild as its player declares it", () => {
+    const strike = stubAbility(
+      "strike-action",
+      def({
+        trigger: { kind: "action" },
+        cost: { resourcesX: { resource: "energy", bind: "x", min: 1 } },
+        effects: [{ kind: "dealDamage", target: { kind: "villain" }, amount: { kind: "var", name: "x" } }],
+      }),
+    );
+    const event = stubEvent({ id: "strike", cost: 1, abilities: [strike.ref] });
+    const wild = stubResource({ id: "wild-one", icons: 0, produces: { wild: 1 } });
+    const { deps, state } = setup([event, wild], strike);
+    const given = giveCards(state, p1, "strike", "energy", "mental", "wild-one");
+    const [strikeId, ...paying] = given.ids as [InstanceId, InstanceId, InstanceId, InstanceId];
+    const damageWith = (wildAs: readonly ("energy" | "mental")[]) => {
+      const command = { ...play(strikeId, hand(...paying)), wildAs } as Command;
+      const after = runWith(deps, given.state, command);
+      return mustInstance(after, activeVillain(after).instanceId).damage;
+    };
+    expect(damageWith(["energy"])).toBe(3);
+    expect(damageWith(["mental"])).toBe(2);
   });
 
   it("'Pay the printed cost of an ally in any player's discard pile' (Make the Call)", () => {

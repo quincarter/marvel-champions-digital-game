@@ -5,8 +5,8 @@ import { declineMulligans, openApp } from "./wave6-helpers-b.js";
 import { boardText, bringIntoView, facts, playFromHand, press, pressCard, waitForBoardText } from "./x-men-helpers.js";
 
 /**
- * Issue #1818: Thor's Lightning Strike (06006, cost 1, "Spend X [energy] resources →") paid with a [mental] card for its
- * printed cost and Energy for X. It read "Can't afford" or lost a point of X, and the bar called the X overpaid.
+ * Issue #1818: Thor's Lightning Strike (06006, cost 1, "Spend X [energy] resources →") paid with a [mental] card for
+ * its printed cost and Energy for X. It read "Can't afford" or lost a point of X, and the bar called the X overpaid.
  */
 
 const STRIKE = "06006";

@@ -46,6 +46,7 @@ import {
   type PlayerId,
   type ResolvedRequirement,
   type ResourcePool,
+  withSpentX,
 } from "@mc/engine";
 import { costReductionOptionsFor, costReductionTotal, type CostReductionOption } from "./cost-reduction-model.js";
 import { actionAbilityCost } from "./cost-choice-model.js";
@@ -215,7 +216,7 @@ export interface PaymentView {
   readonly subject: InstanceId | null;
   /** Resources the picked sources add up to. The bar's numerator. */
   readonly paid: number;
-  /** Resources the action costs. The bar's denominator. */
+  /** The least that pays: what the action costs, with the smallest X or chosen size it may be paid with. */
   readonly required: number;
   /** `required` by type, after any named cost reduction: what a different selection would have to cover. */
   readonly requirement: ResolvedRequirement;
@@ -1073,10 +1074,14 @@ export function paymentView(
   const covered = drawn?.covered ?? false;
   const accepted = drawn?.command != null;
 
-  const requirement =
+  const fixed =
     reductionAmount > 0
       ? { ...query.requirement, generic: Math.max(0, query.requirement.generic - reductionAmount) }
       : query.requirement;
+  // The least that pays: the fixed cost and the smallest spend the player may choose ("spend X" needs 1 of its type).
+  const spendX = spendXOf(state, deps, playerId, payment);
+  const chosenRange = chosenSpendRange(query, spendX);
+  const requirement = withSpentX(fixed, spendX?.resource ?? "any", chosenRange?.min ?? 0);
   const landing = subjectDiscardLanding(state, action);
   const order = discardOrderOf(state, playerId, picked, byOption, landing?.pile ?? null);
   const sources: PaymentSourceView[] = pricedSources.map((source) => {
@@ -1102,12 +1107,11 @@ export function paymentView(
     };
   });
   // A chosen-size cost (`chosenResources`) spends up to `max` and overpays the rest, a "spend X" cost spends its X as
-  // well (RRG 1.8 "Cost", p. 13: only what is beyond the cost is overpaid); any other cost spends what it requires. Only counted once the engine accepts the selection.
+  // well (RRG 1.8 "Cost", p. 13: only what is beyond the cost is overpaid); any other cost spends what it requires.
+  // Only counted once the engine accepts the selection.
   const exhaustTiles = [...exhaustPickTiles(state, payment), ...pickGroupTiles(state, payment)];
   const pickGroups = pickGroupBases(query.sources);
-  const requiredTotal =
-    poolTotal(requirement) +
-    (query.chosenResources?.max ?? spentAsX(spendXOf(state, deps, playerId, payment), payingPool, requirement));
+  const requiredTotal = poolTotal(fixed) + (query.chosenResources?.max ?? spentAsX(spendX, payingPool, fixed));
   const overpaid = accepted ? Math.max(0, paid - requiredTotal) + overpayOnlyPaid : 0;
   return {
     headline,
@@ -1115,7 +1119,7 @@ export function paymentView(
     paid,
     required: poolTotal(requirement),
     requirement,
-    requiredLabel: requiredLabelOf(poolTotal(requirement), chosenSpendRange(state, deps, playerId, payment)),
+    requiredLabel: requiredLabelOf(poolTotal(fixed), chosenRange),
     priceNote:
       payment.destinationNote ??
       (subject !== null && action.kind === "playCard" ? priceNoteFor(state, playerId, subject, deps) : null),
@@ -1214,14 +1218,10 @@ const spentAsX = (x: SpendX | undefined, pool: ResourcePool, requirement: Resolv
 
 /** How many resources the player chooses to spend on top of the fixed cost ("spend up to 2", "spend X"), or null. */
 function chosenSpendRange(
-  state: GameState,
-  deps: EngineDeps,
-  playerId: PlayerId,
-  payment: PaymentState,
+  query: PaymentQuery,
+  x: SpendX | undefined,
 ): { readonly min: number; readonly max: number | null } | null {
-  const chosen = payment.query.chosenResources;
-  if (chosen) return chosen;
-  const x = spendXOf(state, deps, playerId, payment);
+  if (query.chosenResources) return query.chosenResources;
   return x ? { min: x.min ?? 0, max: x.max ?? null } : null;
 }
 

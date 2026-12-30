@@ -465,11 +465,13 @@ export function wastedPayHint(
   const overpayOnly = poolTotal(sumPools([...spent.values()].filter((source) => source.overpayOnly)));
   const excess = overpaid - overpayOnly;
   if (excess > 0) {
+    // What this payment spends, an X or a chosen size included: `required` is only the least that pays.
+    const needed = paid - excess;
     return {
       key: "wastedPay",
       title: "This pays more than needed",
-      body: `The [[cost|cost]] is ${required}, and this payment adds up to ${paid}.`,
-      facts: { paid, required, overpay: excess },
+      body: `The [[cost|cost]] is ${needed}, and this payment adds up to ${paid}.`,
+      facts: { paid, required: needed, overpay: excess },
       safeAction: { label: "Change payment" },
       anywayAction: { label: "Confirm payment" },
     };
