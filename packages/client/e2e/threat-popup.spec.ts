@@ -26,13 +26,12 @@ async function startGame(
   await installWave6Helpers(page);
   await openApp(page);
   await page.evaluate(async (name) => {
-    const { appSession } = (await import("/src/session.ts")) as unknown as { appSession: () => { store: unknown } };
-    const { SessionStore } = (await import(/* @vite-ignore */ "/src/store/session-store.ts")) as any;
+    const { appSession, useDevHost } = (await import("/src/session.ts")) as any;
     const { LocalEngineHost } = (await import(/* @vite-ignore */ "/src/engine/local-host.ts")) as any;
     const game = (await import(/* @vite-ignore */ "/src/store/dev-threat-popup-game.ts")) as any;
-    const store = new SessionStore(new LocalEngineHost());
-    (appSession() as { store: unknown }).store = store;
-    await game[name](store);
+    // The host as well as the store: the table asks the host what each pick would do (`engine/preview-service.ts`).
+    useDevHost(new LocalEngineHost());
+    await game[name](appSession().store);
     const scenes = (
       window as unknown as {
         __mcGame: {

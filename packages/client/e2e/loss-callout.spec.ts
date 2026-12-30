@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, clickText, findText, pressAt, settle, waitFor } from "./helpers.js";
 import { continueRect, villainDebugRect } from "./overlay-helpers.js";
-import { answerChoiceSheet, installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
+import { answerChoiceSheet, clickStop, installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
 import { hook, openApp, type Rect } from "./wave6-helpers-b.js";
 import { SHOT } from "./x-men-helpers.js";
 
@@ -26,7 +26,7 @@ type Hovers = {
 /** Closes Inspect: Escape on desktop, its CLOSE button on a phone's sheet. */
 async function closeInspect(page: Page, phone: boolean): Promise<void> {
   if (!phone) return page.keyboard.press("Escape");
-  await clickText(page, "CLOSE", { sceneKey: "InspectOverlay" });
+  await clickStop(page, "close", "InspectOverlay");
 }
 
 async function defeatAllyUnderTheScheme(page: Page, settings: Record<string, unknown>): Promise<void> {

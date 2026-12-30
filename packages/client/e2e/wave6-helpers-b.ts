@@ -14,6 +14,7 @@ import {
   waitFor,
   waitForTitleDrawn,
 } from "./helpers.js";
+import { routeStops } from "./wave6-helpers-a.js";
 
 /**
  * Shared driving code for the wave 6 e2e specs (`teamup`, `how-to-play`, `mojo-setup`, `deck-import`,
@@ -565,6 +566,9 @@ export async function answerChoice(page: Page, index = 0): Promise<void> {
   await settle(page);
 }
 
+const holds = (rect: Rect, x: number, y: number): boolean =>
+  x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height;
+
 /**
  * Uses the perspective hero's identity ability by real clicks: taps the identity card (Inspect opens on it), then taps
  * the red action button at the foot of the Inspect sheet that names the ability.
@@ -585,7 +589,17 @@ export async function useIdentityAbility(page: Page, abilityWords: string): Prom
     6000,
   );
   await settle(page);
-  await clickText(page, abilityWords, { sceneKey: "InspectOverlay", minY: 700 });
+  // The card's rules text and traits can hold the same words: only those on one of the sheet's ability buttons count.
+  const button = await waitFor(
+    async () => {
+      const buttons = (await routeStops(page, "InspectOverlay"))?.stops.filter((s) => s.key.startsWith("ability:"));
+      const words = await findText(page, abilityWords, "InspectOverlay");
+      return words.find(({ x, y }) => buttons?.some(({ rect }) => holds(rect, x, y))) ?? null;
+    },
+    `the "${abilityWords}" button`,
+    6000,
+  );
+  await pressAt(page, button.x, button.y);
   await settle(page);
 }
 

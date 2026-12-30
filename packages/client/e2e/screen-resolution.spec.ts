@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { clickText, settle, waitFor } from "./helpers.js";
-import { routeStops, trackErrors, waitForScene } from "./wave6-helpers-a.js";
+import { routeStops, scrollStopIntoView, trackErrors, waitForScene } from "./wave6-helpers-a.js";
 import { openApp } from "./wave6-helpers-b.js";
 import { SHOT } from "./x-men-helpers.js";
 
@@ -34,6 +34,8 @@ async function stopRect(page: Page, key: string) {
 }
 
 async function tap(page: Page, key: string): Promise<void> {
+  // The rows sit below Table view: scrolled clear of the header and its tabs first.
+  if (key.startsWith("row:")) await scrollStopIntoView(page, key, "SettingsOverlay", 150);
   const rect = await stopRect(page, key);
   await page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2);
   await settle(page, { quietMs: 200, maxMs: 1500 });
@@ -69,20 +71,17 @@ test("a 3x phone draws at 1080 x 2364, and Display > Screen changes the resoluti
   if (SHOT) await page.screenshot({ path: `${SHOT}/screen-settings-${info.project.name}.png` });
 
   // A swipe up the body that lifts on the 360p segment presses nothing.
+  await scrollStopIntoView(page, "row:render-scale:1x", "SettingsOverlay", 150);
   const lowest = await stopRect(page, "row:render-scale:1x");
   const before = await stored(page);
   await swipe(
     page,
-    { x: lowest.x + lowest.width / 2, y: lowest.y + lowest.height / 2 + 120 },
+    { x: lowest.x + lowest.width / 2, y: Math.min(lowest.y + lowest.height / 2 + 120, 780) },
     { x: lowest.x + lowest.width / 2, y: lowest.y + lowest.height / 2 },
   );
   await settle(page);
   expect(await stored(page), "a swipe that lifted on a segment changed nothing").toEqual(before);
   expect((await canvas(page)).width).toBe(1080);
-  // Back to the top of the body, so the row sits below the tabs again.
-  await swipe(page, { x: 100, y: 300 }, { x: 100, y: 700 });
-  await settle(page);
-  expect(await stored(page)).toEqual(before);
 
   // A tap on 360p draws at 1x; Native puts the screen's own resolution back.
   await tap(page, "row:render-scale:1x");

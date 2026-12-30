@@ -69,9 +69,9 @@ test("Backflip's window keeps the attack's damage total on screen and says what 
   expect(errors).toEqual([]);
 });
 
-/** Every table layout with browser tests of its own: those that answer the phase in the step panel. */
+/** Every table layout with browser tests of its own but Classic, whose recap words the window its own way (above). */
 const LAYOUTS = readdirSync(fileURLToPath(new URL("./table-layouts/", import.meta.url)), { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
+  .filter((entry) => entry.isDirectory() && entry.name !== "classic")
   .map((entry) => entry.name);
 
 for (const layout of LAYOUTS)
