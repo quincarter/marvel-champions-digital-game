@@ -319,16 +319,13 @@ export function dimAlpha(selection: Selection, id: InstanceId): number {
 }
 
 /**
- * How strongly a table of loose cards draws its cards while a decision is open: in full. What can answer or pay is lit,
- * and only a card barred from being the target goes dark (`table-targeting.ts`), so the rest can still be read.
+ * The strength of a card that every table draws alike: `dimAlpha`, or in full on a table of loose cards. There what can
+ * answer or pay is lit, and only a card barred from being the target goes dark (`table-targeting.ts`).
  */
-export const LOOSE_STRENGTH = 1;
-
-/** The strength of a card that every table draws alike: `dimAlpha`, or in full on a table of loose cards. */
 export const cardStrength = (
   ctx: { readonly looseCards?: boolean; readonly controller: { readonly selection: Selection } },
   id: InstanceId,
-): number => (ctx.looseCards ? LOOSE_STRENGTH : dimAlpha(ctx.controller.selection, id));
+): number => (ctx.looseCards ? 1 : dimAlpha(ctx.controller.selection, id));
 
 export const BASIC_TO_KIND: Record<BasicAction, string> = {
   attack: "basicAttack",

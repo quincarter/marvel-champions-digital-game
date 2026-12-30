@@ -12,7 +12,6 @@ import { pictureTilePlan, tagRoomOf } from "../../../view/picture-tile.js";
 import { wideTilePlates } from "../../../view/wide-tile.js";
 import { ownArt } from "../card-lift.js";
 import type { BoardDrawContext } from "../context.js";
-import { LOOSE_STRENGTH } from "../selection.js";
 import { environmentTitle } from "../zones.js";
 import { ComicBar } from "./comic-bar.js";
 import { drawTileGround, drawTileName, drawTilePlate } from "./tiles/tile-parts.js";
@@ -24,7 +23,6 @@ export function drawWideTile(ctx: BoardDrawContext, rect: Rect, environment: Env
   const { scene, controller } = ctx;
   const id = environment.instanceId;
   const goal = environment.goal;
-  const dim = LOOSE_STRENGTH;
   const from = scene.children.list.length;
   const name = environmentTitle(ctx, environment);
   const plates = wideTilePlates(environment, name, {
@@ -48,12 +46,12 @@ export function drawWideTile(ctx: BoardDrawContext, rect: Rect, environment: Env
   ctx.frame.tagRooms.set(id, tagRoomOf(rect, plan));
 
   const lose = goal?.outcome === "loss";
-  drawTileGround(ctx, rect, id, environment.art, dim, { usable: framed, shadeFrom: plan.name.rect.y });
-  if (lose) scene.add.graphics().fillStyle(accent.heroRed.hex, dim).fillRect(rect.x, rect.y, 5, rect.height);
-  drawTileName(scene, plan.name, name, false, dim);
+  drawTileGround(ctx, rect, id, environment.art, 1, { usable: framed, shadeFrom: plan.name.rect.y });
+  if (lose) scene.add.graphics().fillStyle(accent.heroRed.hex, 1).fillRect(rect.x, rect.y, 5, rect.height);
+  drawTileName(scene, plan.name, name, false);
   if (goal && plan.bar) {
     const fill = lose ? accent.heroRed.hex : signal.caution.hex;
-    new ComicBar(scene, plan.bar, { fill, alpha: dim, edge: { color: surface.ink.hex, width: 2 } }).show({
+    new ComicBar(scene, plan.bar, { fill, alpha: 1, edge: { color: surface.ink.hex, width: 2 } }).show({
       now: goal.count,
       max: goal.max,
       ...goalCount(goal, plan.bar.width < NARROW_BAR),
@@ -61,9 +59,9 @@ export function drawWideTile(ctx: BoardDrawContext, rect: Rect, environment: Env
   }
   plates.forEach(({ words, short, tone }, index) => {
     const at = plan.plates[index];
-    if (at) drawTilePlate(scene, at, plan.shortened ? (short ?? words) : words, tone, dim);
+    if (at) drawTilePlate(scene, at, plan.shortened ? (short ?? words) : words, tone);
   });
-  if (plan.morePlates) drawTilePlate(scene, plan.morePlates.rect, `+${plan.morePlates.count}`, "note", dim);
+  if (plan.morePlates) drawTilePlate(scene, plan.morePlates.rect, `+${plan.morePlates.count}`, "note");
   ownArt(ctx.frame, scene, id, from);
   ctx.makeTapTarget(rect, id, () => controller.onCharacterTap(id));
 }

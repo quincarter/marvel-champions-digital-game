@@ -32,7 +32,6 @@ import {
 import { isOwed } from "../../character-panel.js";
 import { smallMinionsLie } from "../../../../view/villain-row.js";
 import type { BoardDrawContext } from "../../context.js";
-import { LOOSE_STRENGTH } from "../../selection.js";
 import { openTuckedCards } from "../../tucked-row.js";
 import type { VillainSpot } from "../../zone-drawers.js";
 import { drawDefeatedVillain } from "../../zones.js";
@@ -215,8 +214,7 @@ function drawExtras(
         }),
   });
   if (out || !cards.some(owes)) return;
-  const dim = LOOSE_STRENGTH;
-  drawTilePlate(ctx.scene, { ...rect, height: 16 }, t("attached.owed"), "danger", dim);
+  drawTilePlate(ctx.scene, { ...rect, height: 16 }, t("attached.owed"), "danger");
 }
 
 /**

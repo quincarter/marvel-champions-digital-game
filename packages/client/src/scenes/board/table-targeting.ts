@@ -11,15 +11,15 @@ import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
 import { aimLabelPlace, aimWordsOf, type LabelRoom } from "../../view/drag-aim.js";
 import type { PowerKind } from "../../view/attacker-choice.js";
+import { BURST_CARD, BURST_RADIUS, burstSpot, LEAST_BURST } from "../../view/target-burst.js";
 import { accent, signal, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { t } from "../../i18n/translate.js";
 import type { PromptRect, Rect } from "../../view/layout.js";
 import { spreadHeld } from "../../view/prompt-box-layout.js";
 import {
-  cutShape,
+  barredParts,
   cutToFit,
-  dimRects,
   tableTargetWords,
   targetOutcomes,
   type TargetOutcomes,
@@ -43,11 +43,6 @@ const GLYPH_HEIGHT = 22;
 /** Room for the key or button glyph beside "Cancel" in any language; hung over the button it lies on the last line. */
 const CANCEL_WIDTH = 144;
 const BURST_SPIKES = 12;
-/** Half the burst's width and height at full size, on a card at least `BURST_CARD` wide. */
-const BURST_RADIUS = { x: 56, y: 40 } as const;
-const BURST_CARD = 130;
-/** The smallest its number is read at. */
-const LEAST_BURST = 0.38;
 /** How far a tag's words tuck up under its burst. */
 const BURST_TUCK = 5;
 
@@ -487,23 +482,6 @@ function plateSpot(
   return spot && { x: card.x + spot.x + spot.width / 2, y: card.y + spot.y + spot.height / 2 };
 }
 
-/** The height the arrow's head takes above the middle of its card. */
-const ARROW_HEAD = 22;
-/** How much of its full size a burst has over an arrow, clear of the key glyph in the card's corner. */
-const BURST_OVER_ARROW = 0.85;
-
-/** Where the burst lies on its card: over the arrow's head where there is one. Null where that leaves it unreadable. */
-function burstSpot(card: Rect, arrow: boolean): (Point & { readonly scale: number }) | null {
-  const x = card.x + card.width / 2;
-  if (!arrow) {
-    const scale = Math.min(1, card.width / BURST_CARD, card.height / 110);
-    return { x, y: card.y + Math.min(card.height / 2, 80), scale };
-  }
-  const foot = card.height / 2 - ARROW_HEAD;
-  const scale = Math.min(BURST_OVER_ARROW, card.width / BURST_CARD, foot / (BURST_RADIUS.y * 2));
-  return scale < LEAST_BURST ? null : { x, y: card.y + foot - BURST_RADIUS.y * scale, scale };
-}
-
 const middleOf = (rect: Rect): { x: number; y: number } => ({
   x: rect.x + rect.width / 2,
   y: rect.y + rect.height / 2,
@@ -582,19 +560,16 @@ export function drawTableTargeting(
     // What stands over a barred card keeps its light: a target drawn on it, and the box.
     const holes = [...[...lit].flatMap((id) => shown(id) ?? []), rect];
     dark.clear().fillStyle(surface.ink.hex, BARRED_ALPHA);
-    for (const { instanceId: id } of barred) {
+    const areas = barred.flatMap(({ instanceId: id }) => {
       const at = shown(id);
-      if (!at) continue;
+      if (!at) return [];
       const side = ctx.frame.sideShapes.get(id);
       // Of a whole side, the picture: its name and health stay as they are.
       const foot = side ? ctx.frame.sideStackTops.get(id) : undefined;
       const area = foot === undefined ? at : { ...at, height: Math.max(0, Math.min(at.height, foot - at.y)) };
-      for (const part of dimRects(area, holes)) {
-        const points = side ? cutShape(side, part) : [];
-        if (!side) dark.fillRect(part.x, part.y, part.width, part.height);
-        else if (points.length > 0) dark.fillPoints(points as Phaser.Math.Vector2[], true);
-      }
-    }
+      return [{ area, side }];
+    });
+    for (const points of barredParts(areas, holes)) dark.fillPoints(points as Phaser.Math.Vector2[], true);
     for (const { id, plate } of plates) {
       const spot = plateSpot(ctx, id, rectOf(id), shown(id), plate);
       plate.box.setVisible(spot !== null);
@@ -611,11 +586,9 @@ export function drawTableTargeting(
     arrow?.setVisible(at !== undefined && from !== undefined);
     label?.box.setVisible(at !== undefined);
     if (at && from && arrow) paintAimArrow(arrow, middleOf(from), middleOf(at), words, table);
-    if (at && label && aimed) {
-      const place = aimLabelPlace(at, label, aimed.room);
-      label.box.setPosition(place.x, place.y);
-    }
-    const spot = at && burstSpot(at, arrow !== null);
+    const said = at && label && aimed ? { ...label, ...aimLabelPlace(at, label, aimed.room) } : null;
+    if (said) said.box.setPosition(said.x, said.y);
+    const spot = at && burstSpot(at, arrow !== null, said);
     burst?.setVisible(!!spot);
     if (spot) burst?.setPosition(spot.x, spot.y).setScale(spot.scale);
   };

@@ -58,7 +58,10 @@ export function tableTargetWords(panel: TargetingPanel, question: string, active
     const name = statuses ? `${option.name} (${statuses})` : option.name;
     lines.push(option.lines.length > 0 ? `${name}: ${option.lines.join(" ")}` : name);
     if (option.warning) lines.push(`! ${option.warning}`);
-  } else if (refusal) lines.push(`${refusal.name} — ${refusal.label}`);
+  } else if (refusal && !question.includes(refusal.label)) {
+    // A decision's question says why an enemy is missing already, and its reasons are whole sentences with the name.
+    lines.push(refusal.label.includes(refusal.name) ? refusal.label : `${refusal.name} — ${refusal.label}`);
+  }
   const whyNot = panel.excluded
     // The card pointed at has said its reason already.
     .filter((group) => !(refusal && group.label === refusal.label && group.names.length === 1))
@@ -206,6 +209,29 @@ export function cutShape(shape: readonly Point[], rect: Rect): readonly Point[] 
   const across = cut(cut(shape, "x", rect.x, 1), "x", rect.x + rect.width, -1);
   const kept = cut(cut(across, "y", rect.y, 1), "y", rect.y + rect.height, -1);
   return kept.length > 2 ? kept : [];
+}
+
+/** A card, or a whole `side` of the table within `area`, that goes dark. */
+export interface BarredArea {
+  readonly area: Rect;
+  readonly side?: readonly Point[] | undefined;
+}
+
+/** What to darken of `barred`, less every hole, as shapes that do not overlap: a card on a side goes dark once. */
+export function barredParts(barred: readonly BarredArea[], holes: readonly Rect[]): readonly (readonly Point[])[] {
+  // The cards first, so a side leaves them out exactly: its own shape is no rect to leave out of another.
+  const cards = barred.filter(({ side }) => !side).map(({ area }) => area);
+  const parts = cards.flatMap((card, index) => dimRects(card, [...holes, ...cards.slice(0, index)]));
+  const sides = barred.flatMap(({ area, side }) =>
+    side ? dimRects(area, [...holes, ...cards]).map((part) => cutShape(side, part)) : [],
+  );
+  const corners = ({ x, y, width, height }: Rect): readonly Point[] => [
+    { x, y },
+    { x: x + width, y },
+    { x: x + width, y: y + height },
+    { x, y: y + height },
+  ];
+  return [...parts.map(corners), ...sides.filter((points) => points.length > 0)];
 }
 
 /** The card under a point: the smallest one, so an attachment's strip wins over the card it lies on. */

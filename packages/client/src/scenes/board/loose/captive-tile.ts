@@ -19,7 +19,7 @@ import type { TonedPlate } from "../../../view/tile-plates.js";
 import { ownArt } from "../card-lift.js";
 import { chipText, statusTagWords, urgentFirst } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
-import { LOOSE_STRENGTH, sharedEdge } from "../selection.js";
+import { sharedEdge } from "../selection.js";
 import { fanPick } from "./fan-pick.js";
 import { drawHealthBar } from "./health-bar.js";
 import { attachedPlates, drawAttached, tapAttached } from "./tiles/attached.js";
@@ -44,14 +44,13 @@ function heldPlate(captive: CharacterPanel, width: number): TonedPlate {
 export function drawCaptive(ctx: BoardDrawContext, rect: Rect, captive: CharacterPanel): void {
   const { scene, controller } = ctx;
   const id = captive.instanceId;
-  const dim = LOOSE_STRENGTH;
   const from = scene.children.list.length;
   ctx.frame.hitRects.set(id, rect);
   const grown = { x: rect.x - 3, y: rect.y - 3, width: rect.width + 6, height: rect.height + 6 };
   const under = scene.add.graphics();
   paintLooseCard(under, grown, sharedEdge(ctx, id));
-  fillCardShape(under.fillStyle(surface.ink.hex, dim), rect, 2);
-  drawTileArt(ctx, rect, captive.art, dim);
+  fillCardShape(under.fillStyle(surface.ink.hex, 1), rect, 2);
+  drawTileArt(ctx, rect, captive.art);
   const usable = controller.selection.kind === "idle" && controller.abilityLine(id) !== null;
   const attached = urgentFirst(ctx, captive.attachments);
   const plates: readonly TonedPlate[] = [
@@ -75,16 +74,16 @@ export function drawCaptive(ctx: BoardDrawContext, rect: Rect, captive: Characte
   const plan = captiveTilePlan({ rect, bar: captive.hp !== null, name, plates, attachments: attached.length });
   scene.add
     .graphics()
-    .fillStyle(surface.ink.hex, 0.75 * dim)
+    .fillStyle(surface.ink.hex, 0.75)
     .fillRect(rect.x + 2, plan.name.rect.y - 1, rect.width - 4, rect.y + rect.height - plan.name.rect.y - 1);
-  drawTileName(scene, plan.name, name, false, dim);
-  if (plan.bar) drawHealthBar(ctx, plan.bar, captive, dim);
+  drawTileName(scene, plan.name, name, false);
+  if (plan.bar) drawHealthBar(ctx, plan.bar, captive);
   plates.forEach(({ words, short, tone }, index) => {
     const at = plan.plates[index];
-    if (at) drawTilePlate(scene, at, plateWidth(words) > at.width ? (short ?? words) : words, tone, dim);
+    if (at) drawTilePlate(scene, at, plateWidth(words) > at.width ? (short ?? words) : words, tone);
   });
-  if (plan.morePlates) drawTilePlate(scene, plan.morePlates.rect, `+${plan.morePlates.count}`, "note", dim);
-  drawAttached(ctx, plan, attached, dim);
+  if (plan.morePlates) drawTilePlate(scene, plan.morePlates.rect, `+${plan.morePlates.count}`, "note");
+  drawAttached(ctx, plan, attached);
   if (usable) strokeCardShape(scene.add.graphics().lineStyle(2.5, signal.caution.hex, 1), rect);
   ownArt(ctx.frame, scene, id, from);
   // A pick is taken by the tap target itself; otherwise a press reads the captives large.

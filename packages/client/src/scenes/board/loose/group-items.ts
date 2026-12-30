@@ -14,7 +14,6 @@ import type { PaymentSourceView } from "../../../view/payment-model.js";
 import { drawCharacter } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawPayMark } from "../hand.js";
-import { LOOSE_STRENGTH } from "../selection.js";
 import { drawStatChip } from "../stat-chip.js";
 import { drawAttachedCard } from "../zones.js";
 import type { GroupItem } from "./card-group.js";
@@ -51,7 +50,6 @@ const usableNow = (ctx: BoardDrawContext, id: InstanceId): boolean =>
 
 /** A character's attack and health on the part of it that shows. */
 function drawNumbers(ctx: BoardDrawContext, rect: Rect, shown: Rect, panel: CharacterPanel): void {
-  const dim = LOOSE_STRENGTH;
   const attack = panel.stats.find((stat) => stat.label === "ATK");
   if (attack)
     drawStatChip(
@@ -59,14 +57,12 @@ function drawNumbers(ctx: BoardDrawContext, rect: Rect, shown: Rect, panel: Char
       { x: shown.x + 1, y: rect.y + 3, width: Math.min(40, shown.width - 2), height: 16 },
       `ATK ${attack.value}`,
       statHue.atk.hex,
-      dim,
     );
-  if (panel.hp) drawHealthBar(ctx, footOf(rect, shown), panel, dim);
+  if (panel.hp) drawHealthBar(ctx, footOf(rect, shown), panel);
 }
 
 /** Tough, stunned, confused and retaliate on a covered minion, under its attack: what an attack on it has to know. */
 function drawMarks(ctx: BoardDrawContext, rect: Rect, shown: Rect, panel: CharacterPanel): void {
-  const dim = LOOSE_STRENGTH;
   const retaliate = retaliateBadge(panel, true);
   const marks: { readonly words: string; readonly tone: PlateTone }[] = [
     ...panel.statuses.map((pip) => ({ words: pipLabel(pip), tone: pip.status })),
@@ -76,7 +72,7 @@ function drawMarks(ctx: BoardDrawContext, rect: Rect, shown: Rect, panel: Charac
   marks.forEach(({ words, tone }, index) => {
     const x = shown.x + 1 + (index % across) * MARK.step;
     const y = rect.y + 21 + Math.floor(index / across) * (MARK.height + 2);
-    drawTilePlate(ctx.scene, { x, y, width: MARK.width, height: MARK.height }, words, tone, dim);
+    drawTilePlate(ctx.scene, { x, y, width: MARK.width, height: MARK.height }, words, tone);
   });
 }
 
@@ -91,7 +87,7 @@ function drawGuard(ctx: BoardDrawContext, rect: Rect, shown: Rect, panel: Charac
   const said = guardWord(panel);
   if (!said) return;
   const [at] = footPlateRects([said], shown, footOf(rect, shown).y);
-  drawTilePlate(ctx.scene, at!, said, "keyword", LOOSE_STRENGTH);
+  drawTilePlate(ctx.scene, at!, said, "keyword");
 }
 
 function drawCardStrip(
@@ -162,10 +158,9 @@ export function minionItem(
 
 /** Whom it is engaged with, and any keyword its card had no room for, under the middle of its picture. */
 function drawSaid(ctx: BoardDrawContext, rect: Rect, shown: Rect, id: InstanceId, said: readonly string[]): void {
-  const dim = LOOSE_STRENGTH;
   said.forEach((words, index) => {
     const at = { x: shown.x + 3, y: rect.y + rect.height * 0.5 - (index + 1) * 16, width: shown.width - 6, height: 15 };
-    drawTilePlate(ctx.scene, at, words, "note", dim);
+    drawTilePlate(ctx.scene, at, words, "note");
   });
 }
 
@@ -180,16 +175,15 @@ export function schemeItem(scheme: SchemePanel): GroupItem {
     whole: (ctx, rect, shown) => paintScheme(ctx, rect, shown, scheme),
     tile: (ctx, rect) => paintSchemeTile(ctx, rect, scheme),
     strip: (ctx, rect, shown) => {
-      paintStrip(ctx, rect, shown, { id, art: scheme.art, dark: false, usable: usableNow(ctx, id) }, (dim) =>
-        drawTilePicture(ctx, rect, scheme, dim),
+      paintStrip(ctx, rect, shown, { id, art: scheme.art, dark: false, usable: usableNow(ctx, id) }, () =>
+        drawTilePicture(ctx, rect, scheme),
       );
       const said = schemePlates(scheme, { usable: false, locked: null, marks: [] })[0];
-      const dim = LOOSE_STRENGTH;
       if (said) {
         const at = { x: shown.x + 2, y: rect.y + 4, width: shown.width - 4, height: 15 };
-        drawTilePlate(ctx.scene, at, said.short ?? said.words, said.tone, dim);
+        drawTilePlate(ctx.scene, at, said.short ?? said.words, said.tone);
       }
-      drawThreatBarIn(ctx, footOf(rect, shown), scheme, dim, "outline");
+      drawThreatBarIn(ctx, footOf(rect, shown), scheme, "outline");
     },
   };
 }
@@ -203,9 +197,8 @@ export function paintScheme(ctx: BoardDrawContext, rect: Rect, shown: Rect, sche
   if (showsWhole(ctx, rect, scheme)) return paintWholeScheme(ctx, rect, scheme, shown);
   paintSchemeTile(ctx, rect, scheme);
   if (!covered(rect, shown)) return;
-  const dim = LOOSE_STRENGTH;
   const meter = { ...footOf(rect, shown), y: rect.y + rect.height - 22, height: 18 };
-  drawThreatBarIn(ctx, meter, scheme, dim, "outline", TILE_BAR_EDGE);
+  drawThreatBarIn(ctx, meter, scheme, "outline", TILE_BAR_EDGE);
 }
 
 export function attachmentItem(attachment: CharacterPanel["attachments"][number], host: InstanceId): GroupItem {
@@ -229,9 +222,10 @@ const permanentUnsaid = (panel: CharacterPanel): CharacterPanel =>
 
 export function playItem(panel: CharacterPanel, pays: PaymentSourceView | undefined): GroupItem {
   const id = panel.instanceId;
-  const pay = (ctx: BoardDrawContext, at: Rect): void => {
+  const footed = panel.hp === null ? 0 : PLATE + 3;
+  const pay = (ctx: BoardDrawContext, at: Rect, foot = footed): void => {
     if (!pays) return;
-    drawPayMark(ctx, at, pays, panel.hp === null ? 0 : PLATE + 3);
+    drawPayMark(ctx, at, pays, foot);
     ctx.frame.paysInRow.add(pays.instanceId);
   };
   const holds = panel.attachments.map((each) => each.instanceId);
@@ -239,19 +233,24 @@ export function playItem(panel: CharacterPanel, pays: PaymentSourceView | undefi
   const drawHolds = (ctx: BoardDrawContext, rect: Rect, shown: Rect): void => {
     if (holds.length === 0) return;
     const at = { x: shown.x + shown.width - 21, y: rect.y + 21, width: 20, height: 15 };
-    drawTilePlate(ctx.scene, at, `+${holds.length}`, "ability", LOOSE_STRENGTH);
+    drawTilePlate(ctx.scene, at, `+${holds.length}`, "ability");
   };
   return {
     id,
     ...(holds.length > 0 ? { holds } : {}),
     whole: (ctx, rect, shown) => {
-      drawCharacter(ctx, rect, { ...panel, counters: [] }, { shape: "card", exhaustTilt: true });
+      let foot = footed;
+      const onStatBlock = (top: number | null): void => {
+        // Over its Tough plate too.
+        if (top !== null) foot = Math.max(foot, rect.y + rect.height - top);
+      };
+      drawCharacter(ctx, rect, { ...panel, counters: [] }, { shape: "card", exhaustTilt: true, onStatBlock });
       drawCounterBadges(ctx, covered(rect, shown) ? { ...rect, x: shown.x, width: shown.width } : rect, panel);
       if (covered(rect, shown)) {
         drawNumbers(ctx, rect, shown, { ...panel, stats: [] });
         drawHolds(ctx, rect, shown);
       }
-      pay(ctx, shown);
+      pay(ctx, shown, foot);
     },
     tile: (ctx, rect) => {
       drawPictureTile(ctx, rect, permanentUnsaid(panel));

@@ -34,11 +34,12 @@ import { drawCharacter } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawPlayAreaHint } from "../play-area-hint.js";
 import { drawPayMark } from "../hand.js";
-import { LOOSE_STRENGTH, focusKey } from "../selection.js";
+import { focusKey } from "../selection.js";
 import { drawPlayAreaSort, measureLabel } from "../zones.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
 import { firstCard, layOverCampaignRow } from "../../../view/campaign-row.js";
 import { gearPlaces, PLAY_READ } from "../../../view/card-group.js";
+import { cornerMarked } from "../../../view/foot-plates.js";
 import { countedItem, drawCampaignTiles, drawCountedTiles } from "./campaign-cards.js";
 import { CARET, drawCaret, drawCardGroup, drawPressPlate, mayFan, pressGroup } from "./card-group.js";
 import { readyCount, readyOfWords, readyWords } from "../../../view/ready-count.js";
@@ -339,14 +340,13 @@ function drawLane(
     const from = ctx.scene.children.list.length;
     drawStackBacks(ctx, at, stack);
     const front = ctx.scene.children.list.length;
-    drawPlayCard(ctx, at, stack, entry, at.x - entry.slot.x);
+    const foot = drawPlayCard(ctx, at, stack, entry, at.x - entry.slot.x);
     const under = stack.under.map((panel) => panel.instanceId);
     strikeStack(ctx, id, under, at, from);
     slidesAs(ctx.scene, from, id);
     const pays = paying.get(id);
     if (pays) {
-      // Clear of the health strip along a character's foot.
-      drawPayMark(ctx, at, pays, stack.front.hp === null ? 0 : HP_STRIP);
+      drawPayMark(ctx, at, pays, foot);
       ctx.frame.paysInRow.add(pays.instanceId);
     }
     ownArt(ctx.frame, ctx.scene, id, front);
@@ -370,7 +370,10 @@ function drawStackBacks(ctx: BoardDrawContext, card: Rect, stack: Stack): void {
   }
 }
 
-/** One card in play: its attachments as edges where the layout made room, and its counters on a badge at its corner. */
+/**
+ * One card in play: its attachments as edges where the layout made room, and its counters on a badge at its corner.
+ * Returns how much of its foot its health and the plates over that take, for what is laid on it to stand clear of.
+ */
 function drawPlayCard(
   ctx: BoardDrawContext,
   slot: Rect,
@@ -378,28 +381,32 @@ function drawPlayCard(
   entry: LooseEntry,
   /** How far the card is drawn from where the layout put it. */
   moved: number,
-): void {
+): number {
   const panel = stack.front;
   const id = panel.instanceId;
   // The badge says the counters, so the card draws no strip for them.
   const bare: CharacterPanel = { ...panel, counters: [] };
   const room = entry.edgeRoom && { ...entry.edgeRoom, x: entry.edgeRoom.x + moved };
   const tucked = room !== null && drawAttachmentEdges(ctx, slot, panel.attachments, room, id);
-  drawCharacter(ctx, slot, bare, { shape: "card", attachmentsElsewhere: tucked, exhaustTilt: true });
+  let foot = panel.hp === null ? 0 : HP_STRIP;
+  const onStatBlock = (top: number | null): void => {
+    if (top !== null) foot = Math.max(foot, slot.y + slot.height - top);
+  };
+  drawCharacter(ctx, slot, bare, { shape: "card", attachmentsElsewhere: tucked, exhaustTilt: true, onStatBlock });
   drawCounterBadges(ctx, slot, panel);
   const copies = 1 + stack.under.length;
-  if (copies === 1) return;
+  if (copies === 1) return foot;
   // With nothing to use on it a press fans the group out, where every copy lies on its own, rather than the top card alone.
   if (!ctx.marks?.usableAbilities.has(id)) {
     const sheet = (): void => ctx.openPlaySheet?.(entry.kind);
     ctx.frame.cardActivate.set(id, () => pressGroup(ctx, entry.kind, sheet));
   }
-  const dim = LOOSE_STRENGTH;
-  drawPlate(ctx, slot.x + 2, slot.y + 2, `×${copies}`, surface.ink.hex, surface.paper.hex, dim);
+  drawPlate(ctx, slot.x + 2, slot.y + 2, `×${copies}`, surface.ink.hex, surface.paper.hex);
   if (stack.ready > 0 && stack.ready < copies) {
     const words = `${stack.ready} ${tPlural("board.playArea.ready", stack.ready)}`;
-    drawPlate(ctx, slot.x + 2, slot.y + 28, words, surface.paper.hex, surface.ink.hex, dim, slot.width - 4);
+    drawPlate(ctx, slot.x + 2, slot.y + 28, words, surface.paper.hex, surface.ink.hex, slot.width - 4);
   }
+  return foot;
 }
 
 /** A small plate of words on a card. */
@@ -410,16 +417,15 @@ function drawPlate(
   words: string,
   fill: number,
   color: number,
-  dim: number,
   maxWidth = 200,
 ): void {
   const { scene } = ctx;
   const g = scene.add.graphics();
-  const text = scene.add.text(0, 0, words, { ...textStyle(typeRole.label, color, dim), fontStyle: "bold" });
+  const text = scene.add.text(0, 0, words, { ...textStyle(typeRole.label, color), fontStyle: "bold" });
   fitText(text, maxWidth - 10, typeRole.label.size);
   const width = Math.ceil(text.width) + 10;
-  g.fillStyle(fill, dim).fillRoundedRect(x, y, width, 22, 6);
-  g.lineStyle(2, color, dim).strokeRoundedRect(x, y, width, 22, 6);
+  g.fillStyle(fill, 1).fillRoundedRect(x, y, width, 22, 6);
+  g.lineStyle(2, color, 1).strokeRoundedRect(x, y, width, 22, 6);
   scene.children.bringToTop(text);
   text.setPosition(x + 5, y + (22 - text.height) / 2);
 }
@@ -430,17 +436,15 @@ function drawPlate(
  */
 export function drawCounterBadges(ctx: BoardDrawContext, card: Rect, panel: CharacterPanel): void {
   const { scene } = ctx;
-  const dim = LOOSE_STRENGTH;
-  const marked = panel.statuses.length > 0 || (panel.retaliate ?? 0) > 0;
-  let y = card.y + (marked ? 36 : 3);
+  let y = card.y + (cornerMarked(panel, card) ? 36 : 3);
   for (const counter of panel.counters) {
     const number = scene.add
-      .text(0, 0, String(counter.count), textStyle(typeRole.stat, surface.ink.hex, dim))
+      .text(0, 0, String(counter.count), textStyle(typeRole.stat, surface.ink.hex))
       .setOrigin(0.5);
     const badge: Rect = { x: card.x + card.width - 33, y, width: 30, height: 28 };
     const g = scene.add.graphics();
-    g.fillStyle(signal.caution.hex, dim).fillRoundedRect(badge.x, badge.y, badge.width, badge.height, 14);
-    g.lineStyle(2, surface.ink.hex, dim).strokeRoundedRect(badge.x, badge.y, badge.width, badge.height, 14);
+    g.fillStyle(signal.caution.hex, 1).fillRoundedRect(badge.x, badge.y, badge.width, badge.height, 14);
+    g.lineStyle(2, surface.ink.hex, 1).strokeRoundedRect(badge.x, badge.y, badge.width, badge.height, 14);
     fitText(number, badge.width - 6, typeRole.stat.size);
     scene.children.bringToTop(number);
     number.setPosition(badge.x + badge.width / 2, badge.y + badge.height / 2);

@@ -29,7 +29,7 @@ export function drawTileArt(
   ctx: BoardDrawContext,
   rect: Rect,
   art: ArtSource | null,
-  alpha: number,
+  alpha = 1,
   faceY = rect.height * FACE_AT,
 ): boolean {
   const { scene } = ctx;
@@ -167,7 +167,7 @@ export function drawTileName(
   { rect, lines }: { readonly rect: Rect; readonly lines: 1 | 2 },
   words: string,
   hero: boolean,
-  dim: number,
+  dim = 1,
 ): Rect | null {
   if (!hero) {
     // The plan leaves a sliver of a tile no line for a name.

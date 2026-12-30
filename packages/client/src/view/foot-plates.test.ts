@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import type { CharacterPanel } from "./board-model.js";
-import { footPlateRects, guardWord, withoutGuard } from "./foot-plates.js";
+import { cornerMarked, footPlateRects, guardWord, withoutGuard } from "./foot-plates.js";
 import { rectsOverlap } from "./layout.js";
 
 const panel = (over: Partial<CharacterPanel>): CharacterPanel =>
@@ -23,6 +23,29 @@ describe("the Guard plate", () => {
 
   it("leaves every other keyword to be said elsewhere", () => {
     expect(withoutGuard(["quickstrike", "guard", "villainous"])).toEqual(["quickstrike", "villainous"]);
+  });
+});
+
+describe("cornerMarked", () => {
+  const whole = { height: 200 };
+  const ally = (statuses: readonly string[], over: Partial<CharacterPanel> = {}) =>
+    panel({
+      hp: { current: 3, max: 3 },
+      stats: [{ label: "ATK", value: 1 }],
+      statuses: statuses.map((status) => ({ status, count: 1 })),
+      ...over,
+    } as unknown as Partial<CharacterPanel>);
+
+  it("has no mark in the corner for a Tough that has its plate", () => {
+    expect(cornerMarked(ally([]), whole)).toBe(false);
+    expect(cornerMarked(ally(["tough"]), whole)).toBe(false);
+  });
+
+  it("has one for any other status, for Retaliate, and for a Tough with no health to stand over", () => {
+    expect(cornerMarked(ally(["tough", "stunned"]), whole)).toBe(true);
+    expect(cornerMarked(ally([], { retaliate: 1 }), whole)).toBe(true);
+    expect(cornerMarked(ally(["tough"], { hp: null }), whole)).toBe(true);
+    expect(cornerMarked(ally(["tough"]), { height: 50 })).toBe(true);
   });
 });
 

@@ -8,7 +8,6 @@ import { BAR_LEAN } from "../../../view/comic-bar.js";
 import type { Rect } from "../../../view/layout.js";
 import type { CardMark } from "../../../view/loose-marks.js";
 import type { BoardDrawContext } from "../context.js";
-import { LOOSE_STRENGTH } from "../selection.js";
 
 const HEIGHT = 18;
 const LEAN = BAR_LEAN * HEIGHT;
@@ -32,14 +31,13 @@ export function drawCardMarks(ctx: BoardDrawContext, rect: Rect, id: InstanceId)
   const marks = marksOn(ctx, id);
   if (marks.length === 0 || rect.width < 24 || rect.height < 32) return;
   const { scene } = ctx;
-  const dim = LOOSE_STRENGTH;
   let top = rect.y + Math.max(16, Math.round(rect.height * 0.12));
   for (const mark of marks) {
     const bottom = top + HEIGHT;
     if (bottom > rect.y + rect.height) return;
     const { fill, ink } = fillOf(mark.tone);
     const g = scene.add.graphics();
-    const text = scene.add.text(0, 0, mark.words, { ...textStyle(typeRole.label, ink, dim), fontStyle: "bold" });
+    const text = scene.add.text(0, 0, mark.words, { ...textStyle(typeRole.label, ink), fontStyle: "bold" });
     fitText(text, rect.width - 14, typeRole.label.size);
     const width = Math.min(rect.width - 4, Math.ceil(text.displayWidth) + 12);
     const x = rect.x + rect.width - width - LEAN - 2;
@@ -49,8 +47,8 @@ export function drawCardMarks(ctx: BoardDrawContext, rect: Rect, id: InstanceId)
       { x: x + width, y: bottom },
       { x, y: bottom },
     ];
-    g.fillStyle(fill, dim).fillPoints(points as Phaser.Math.Vector2[], true);
-    g.lineStyle(2, surface.ink.hex, dim).strokePoints(points as Phaser.Math.Vector2[], true, true);
+    g.fillStyle(fill, 1).fillPoints(points as Phaser.Math.Vector2[], true);
+    g.lineStyle(2, surface.ink.hex, 1).strokePoints(points as Phaser.Math.Vector2[], true, true);
     text.setOrigin(0.5).setPosition(x + (width + LEAN) / 2, top + HEIGHT / 2);
     scene.children.bringToTop(text);
     top = bottom + 3;

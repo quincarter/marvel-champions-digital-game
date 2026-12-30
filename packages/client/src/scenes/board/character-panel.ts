@@ -66,7 +66,7 @@ import {
   type PipStatus,
   type StatTile,
 } from "../../view/board-model.js";
-import { withoutGuard } from "../../view/foot-plates.js";
+import { platesFit, withoutGuard } from "../../view/foot-plates.js";
 import { hpFromValue } from "../../view/hp-motion.js";
 import {
   CARD_ASPECT,
@@ -1157,8 +1157,8 @@ function drawCardShapedPanel(
     const keywordNote =
       rect.height >= 40
         ? activeKeywordTag(
-            // Guard has its own plate at the foot of a loose card.
-            ctx.looseCards ? withoutGuard(panel.grantedKeywords) : panel.grantedKeywords,
+            // Guard has its own plate at the foot of a loose card with health.
+            ctx.looseCards && platesFit(panel, rect) ? withoutGuard(panel.grantedKeywords) : panel.grantedKeywords,
             panel.inactiveKeywords,
             tagCapacity(inner.width),
           )
@@ -1687,10 +1687,6 @@ export function statusEntries(
     })),
   ];
 }
-
-/** Whether a whole loose card has the health that its Guard and Tough plates stand over. */
-const platesFit = (panel: CharacterPanel, rect: Rect): boolean =>
-  panel.hp !== null && panel.stats.length > 0 && rect.height > 60;
 
 /**
  * Status pips: initial only, in the hue that exists nowhere else. The design's

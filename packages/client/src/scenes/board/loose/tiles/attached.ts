@@ -54,12 +54,7 @@ export function attachedPlates(ctx: BoardDrawContext, attachments: Attachments):
 }
 
 /** `attachments` in the order the plan was made for. */
-export function drawAttached(
-  ctx: BoardDrawContext,
-  plan: PictureTilePlan,
-  attachments: Attachments,
-  dim: number,
-): void {
+export function drawAttached(ctx: BoardDrawContext, plan: PictureTilePlan, attachments: Attachments, dim = 1): void {
   const { scene } = ctx;
   plan.thumbs.forEach((at, index) => {
     const one = attachments[index]!;

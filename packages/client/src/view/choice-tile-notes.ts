@@ -19,6 +19,7 @@ import {
   choiceExclusions,
   isMinion,
   paymentOptionsPool,
+  type ChoiceExclusion,
   type ChoiceRef,
   type EngineDeps,
   type GameState,
@@ -32,6 +33,7 @@ import { cardName } from "./ability-refusal.js";
 import { playedCardOf, usedCardOf } from "./payment-sheet.js";
 import { exhaustTileOptionsOf, isSpendChoice, spendOptionNote } from "./spend-choice.js";
 import { pendingAmountNotesOf } from "./pending-amount-note.js";
+import type { TargetRefusal } from "./targeting-panel.js";
 
 /**
  * Prompts whose tiles already speak for themselves: one point of a division (its band names the card, and who a
@@ -274,30 +276,61 @@ export function choiceNoteOf(choice: PendingChoice): string | null {
   return note ? note : null;
 }
 
+/** What `choice` leaves out, for a choice of targets that is the game's own open one. */
+const leftOutOf = (state: GameState, choice: PendingChoice, deps: EngineDeps): readonly ChoiceExclusion[] =>
+  choice.prompt.kind === "chooseTarget" && state.pendingChoice?.choiceId === choice.choiceId
+    ? choiceExclusions(state, deps)
+    : [];
+
+/**
+ * The enemies an "(attack)" target choice leaves out, each with the sentence that says why. Whether an enemy may be
+ * attacked, and what stops it for the attacker the choice names, is the engine's answer (`choiceExclusions`, its
+ * `attack.bar`); this only words it.
+ */
+function attackRefusalsOf(state: GameState, leftOut: readonly ChoiceExclusion[]): readonly TargetRefusal[] {
+  return leftOut.flatMap(({ instanceId, reason, attack }) => {
+    // Only an enemy the query's own `attackableBy` left out: `cannotBeAttacked` also names a character that cannot take
+    // an attack in progress (a redirect), which is not "can't be attacked", and the engine gives that one no `attack`.
+    if (reason !== "cannotBeAttacked" || attack === undefined) return [];
+    // The engine names the attacker the choice is for and what bars it (`ChoiceExclusion.attack`): an ally's attack is
+    // not the identity's, so nothing here is worked out from the choosing player.
+    const target = cardName(state, instanceId);
+    const { bar } = attack;
+    const refusal = { instanceId, name: target };
+    if (bar?.kind === "guard") {
+      const label = t("choice.attackGuardedBy", { target, card: cardName(state, bar.byInstanceId) });
+      return [{ ...refusal, label, guarded: true }];
+    }
+    const label =
+      bar?.kind === "rule" && bar.byInstanceId
+        ? t("choice.attackForbiddenBy", { target, card: cardName(state, bar.byInstanceId) })
+        : t("choice.cannotBeAttacked", { target });
+    return [{ ...refusal, label }];
+  });
+}
+
+/**
+ * Every card a target choice bars, for a table that darkens it where it lies: the enemies that cannot be attacked, and
+ * the schemes no threat can be taken from, as a basic attack or thwart darkens its own. A card the choice only does not
+ * ask for (the wrong kind, a missing trait) is not barred.
+ */
+export function choiceRefusalsOf(state: GameState, choice: PendingChoice, deps: EngineDeps): readonly TargetRefusal[] {
+  const leftOut = leftOutOf(state, choice, deps);
+  const schemes = leftOut.flatMap(({ instanceId, reason }) => {
+    if (reason !== "cannotRemoveThreat") return [];
+    const name = cardName(state, instanceId);
+    const label = t("threatBlock.clause", { schemes: name });
+    return [{ instanceId, name, label: `${label.charAt(0).toUpperCase()}${label.slice(1)}` }];
+  });
+  return [...attackRefusalsOf(state, leftOut), ...schemes];
+}
+
 /**
  * Why an enemy in play is missing from an "(attack)" target choice (issue #1236): "You cannot attack the villain this
  * phase" (Face the Past) or a guard minion leaves only the minions to pick, and a sheet with one tile picked for you
- * reads as the game choosing. The note names the card that stops the attack, one line per enemy left out. Whether the
- * enemy may be attacked, and what stops it for the attacker the choice names, is the engine's answer
- * (`choiceExclusions`, its `attack.bar`); this only words it.
+ * reads as the game choosing. The note names the card that stops the attack, one line per enemy left out.
  */
 export function attackTargetNoteOf(state: GameState, choice: PendingChoice, deps: EngineDeps): string | null {
-  if (choice.prompt.kind !== "chooseTarget" || state.pendingChoice?.choiceId !== choice.choiceId) return null;
-  // Only an enemy the query's own `attackableBy` left out: `cannotBeAttacked` also names a character that cannot take
-  // an attack in progress (a redirect), which is not "can't be attacked", and the engine gives that one no `attack`.
-  const barred = choiceExclusions(state, deps).filter(
-    (entry) => entry.reason === "cannotBeAttacked" && entry.attack !== undefined,
-  );
-  if (barred.length === 0) return null;
-  // The engine names the attacker the choice is for and what bars it (`ChoiceExclusion.attack`): an ally's attack is
-  // not the identity's, so nothing here is worked out from the choosing player.
-  const lines = barred.map(({ instanceId, attack }) => {
-    const target = cardName(state, instanceId);
-    const bar = attack?.bar;
-    if (bar?.kind === "rule" && bar.byInstanceId)
-      return t("choice.attackForbiddenBy", { target, card: cardName(state, bar.byInstanceId) });
-    if (bar?.kind === "guard") return t("choice.attackGuardedBy", { target, card: cardName(state, bar.byInstanceId) });
-    return t("choice.cannotBeAttacked", { target });
-  });
-  return [...new Set(lines)].join("\n");
+  const lines = attackRefusalsOf(state, leftOutOf(state, choice, deps)).map(({ label }) => label);
+  return lines.length > 0 ? [...new Set(lines)].join("\n") : null;
 }

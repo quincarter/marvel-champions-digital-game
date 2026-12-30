@@ -18,7 +18,6 @@ import type { PlateTone } from "../../../view/tile-plates.js";
 import { turnSideways } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawPayMark } from "../hand.js";
-import { LOOSE_STRENGTH } from "../selection.js";
 import { slidesAs } from "../slide-tag.js";
 import type { GroupItem } from "./card-group.js";
 import { playItem } from "./group-items.js";
@@ -63,15 +62,15 @@ function drawSmallCard(ctx: BoardDrawContext, panel: CharacterPanel, at: Rect, p
   const id = panel.instanceId;
   const from = scene.children.list.length;
   const usable = ctx.controller.selection.kind === "idle" && ctx.controller.abilityLine(id) !== null;
-  paintStrip(ctx, at, at, { id, art: panel.art, dark: panel.exhausted, usable }, (dim) => {
-    if (drawArt(scene, ctx.art.request(scene, panel.art), at, { fit: "cover", alpha: dim })) return;
+  paintStrip(ctx, at, at, { id, art: panel.art, dark: panel.exhausted, usable }, () => {
+    if (drawArt(scene, ctx.art.request(scene, panel.art), at, { fit: "cover" })) return;
     const words = { x: at.x + 3, y: at.y, width: at.width - 6, height: at.height - 4 };
-    drawTileName(scene, { rect: words, lines: 2 }, panel.name, false, dim);
+    drawTileName(scene, { rect: words, lines: 2 }, panel.name, false);
   });
   const uses = ctx.tableMarks?.byCard.get(id)?.find((mark) => mark.kind === "campaign")?.left;
   if (uses !== undefined) {
     const badge = { x: at.x + at.width - COUNTER + 4, y: at.y - 4, width: COUNTER, height: COUNTER };
-    drawTileCounter(scene, badge, uses, LOOSE_STRENGTH);
+    drawTileCounter(scene, badge, uses);
   }
   if (pays) {
     drawPayMark(ctx, at, pays, 0);
@@ -102,13 +101,13 @@ function paintCounted(
   const { scene } = ctx;
   const { instanceId: id, art } = chip;
   const { strip = false, ...edge } = look;
-  paintStrip(ctx, at, shown, { id, art, dark: false, ...edge }, (dim) => {
-    if (strip) drawTileArt(ctx, at, art, dim);
-    else drawArt(scene, ctx.art.request(scene, art), at, { fit: "cover", alpha: dim });
+  paintStrip(ctx, at, shown, { id, art, dark: false, ...edge }, () => {
+    if (strip) drawTileArt(ctx, at, art);
+    else drawArt(scene, ctx.art.request(scene, art), at, { fit: "cover" });
     const y = at.y + at.height - COUNT_HEIGHT - 4;
     const plate = { x: shown.x + 3, y, width: shown.width - 6, height: COUNT_HEIGHT };
     const words = strip && plateWidth(mark.words) > plate.width ? shortCount(chip) : mark.words;
-    drawTilePlate(scene, plate, words, toneOf(mark), dim);
+    drawTilePlate(scene, plate, words, toneOf(mark));
   });
 }
 
@@ -139,15 +138,15 @@ function drawCountedTile(ctx: BoardDrawContext, { chip, mark }: CountedCard, at:
   const lines = at.width < ONE_LINE ? 2 : 1;
   const height = lines * NAME_LINE + 2;
   const words = { x: at.x + EDGE, y: at.y + at.height - EDGE - height, width: at.width - EDGE * 2, height };
-  paintStrip(ctx, at, at, { id, art, dark: false, usable: true }, (dim) => {
-    drawTileArt(ctx, at, art, dim);
+  paintStrip(ctx, at, at, { id, art, dark: false, usable: true }, () => {
+    drawTileArt(ctx, at, art);
     // A high tile cuts these cards down to the first line of their text box, which has to stay unread under the name.
     const shade = scene.add.graphics();
     for (let line = 0; line < lines; line += 1) shadeUnderName(shade, at, words.y, at.y + at.height);
-    drawTileName(scene, { rect: words, lines }, name, false, dim);
+    drawTileName(scene, { rect: words, lines }, name, false);
     const width = Math.min(words.width, plateWidth(mark.words) + 4);
     const plate = { x: at.x + at.width - EDGE - width, y: at.y + EDGE, width, height: COUNT_HEIGHT };
-    drawTilePlate(scene, plate, mark.words, toneOf(mark), dim);
+    drawTilePlate(scene, plate, mark.words, toneOf(mark));
   });
 }
 

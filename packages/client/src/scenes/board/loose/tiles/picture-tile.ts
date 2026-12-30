@@ -36,7 +36,6 @@ import {
   urgentFirst,
 } from "../../character-panel.js";
 import type { BoardDrawContext } from "../../context.js";
-import { LOOSE_STRENGTH } from "../../selection.js";
 import { drawHealthBar } from "../health-bar.js";
 import { marksOn } from "../marks.js";
 import { attachedPlates, drawAttached, saysMark, tapAttached } from "./attached.js";
@@ -70,7 +69,7 @@ export function drawPictureTile(
   const { scene, controller } = ctx;
   const id = panel.instanceId;
   const hero = options.hero === true;
-  const dim = panel.defeat ? 0.5 : LOOSE_STRENGTH;
+  const dim = panel.defeat ? 0.5 : 1;
   const firstDrawn = scene.children.list.length;
   ctx.frame.hitRects.set(id, rect);
   ctx.frame.hoverSizeRects.set(id, rect);

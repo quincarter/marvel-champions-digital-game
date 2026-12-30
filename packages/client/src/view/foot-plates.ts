@@ -18,6 +18,17 @@ export function guardWord(panel: CharacterPanel): string | null {
 export const withoutGuard = (keywords: readonly string[]): readonly string[] =>
   keywords.filter((word) => !isGuard(word));
 
+/** Whether a whole card `rect` tall has the health bar that its Guard and Tough plates stand over. */
+export const platesFit = (panel: Pick<CharacterPanel, "hp" | "stats">, rect: Pick<Rect, "height">): boolean =>
+  panel.hp !== null && panel.stats.length > 0 && rect.height > 60;
+
+/** Whether marks stand in the top right corner of a whole card: a Tough with its plate is not one of them. */
+export const cornerMarked = (
+  panel: Pick<CharacterPanel, "hp" | "stats" | "statuses" | "retaliate">,
+  rect: Pick<Rect, "height">,
+): boolean =>
+  (panel.retaliate ?? 0) > 0 || panel.statuses.some(({ status }) => status !== "tough" || !platesFit(panel, rect));
+
 const GAP = 4;
 /** Clear of the health bar, whose edge reaches a little over it. */
 const LIFT = 4;

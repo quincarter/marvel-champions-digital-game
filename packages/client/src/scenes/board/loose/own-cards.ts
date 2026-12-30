@@ -20,7 +20,7 @@ import { deckWord } from "../../../view/ability-refusal.js";
 import { outsideWords, ownDeckTitle, pressPlaces, unseenOutside, type OwnCard } from "../../../view/own-cards.js";
 import { ownArt } from "../card-lift.js";
 import { pileKey, type BoardDrawContext } from "../context.js";
-import { LOOSE_STRENGTH, focusKey } from "../selection.js";
+import { focusKey } from "../selection.js";
 import { paintCardFace } from "./stacks.js";
 import { drawTileArt } from "./tiles/tile-parts.js";
 
@@ -87,17 +87,16 @@ function drawFormFace(
   const { scene } = ctx;
   const id = card.instanceId;
   const from = scene.children.list.length;
-  const dim = LOOSE_STRENGTH;
-  paintCardFace(ctx, at, at, { id, art: card.art, dark, usable: !dark }, (alpha) => {
+  paintCardFace(ctx, at, at, { id, art: card.art, dark, usable: !dark }, () => {
     const drawn =
       look === "tile"
-        ? drawTileArt(ctx, at, card.art, alpha)
-        : drawArt(scene, ctx.art.request(scene, card.art), at, { fit: "cover", alpha }) !== null;
-    if (!drawn && foot !== card.name) drawWords(ctx, at, card.name, alpha, surface.paper.hex, card.tokens === null);
+        ? drawTileArt(ctx, at, card.art)
+        : drawArt(scene, ctx.art.request(scene, card.art), at, { fit: "cover" }) !== null;
+    if (!drawn && foot !== card.name) drawWords(ctx, at, card.name, 1, surface.paper.hex, card.tokens === null);
   });
-  if (foot !== null) drawWords(ctx, at, foot, dim, dark ? surface.paper.hex : signal.caution.hex);
+  if (foot !== null) drawWords(ctx, at, foot, 1, dark ? surface.paper.hex : signal.caution.hex);
   // Threat and counters the card holds (Nick Fury's suit form).
-  if (card.tokens) drawWords(ctx, at, card.tokens, dim, surface.paper.hex, true);
+  if (card.tokens) drawWords(ctx, at, card.tokens, 1, surface.paper.hex, true);
   ownArt(ctx.frame, scene, id, from);
 }
 
@@ -143,10 +142,8 @@ function drawPile(
   if (pile.count > 1)
     fillCardShape(scene.add.graphics().fillStyle(surface.ink.hex, 1), { ...at, x: at.x + 3, y: at.y + 3 });
   const face = { id: pile.top, art: pile.art, dark: false, usable: pile.playable };
-  paintCardFace(ctx, at, at, face, (alpha) =>
-    drawArt(scene, ctx.art.request(scene, pile.art), at, { fit: "cover", alpha }),
-  );
-  drawWords(ctx, at, words, LOOSE_STRENGTH, surface.paper.hex);
+  paintCardFace(ctx, at, at, face, () => drawArt(scene, ctx.art.request(scene, pile.art), at, { fit: "cover" }));
+  drawWords(ctx, at, words, 1, surface.paper.hex);
 }
 
 /** Whether the top card of a deck can be played this moment: a press on it leads to the ability that does. */

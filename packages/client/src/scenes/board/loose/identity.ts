@@ -24,7 +24,7 @@ import { drawCharacter, drawFootStrip } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawDealtPile } from "../dealt-pile.js";
 import { boardTokenSize, boardTokenSpot } from "../first-player-token.js";
-import { LOOSE_STRENGTH, focusKey } from "../selection.js";
+import { focusKey } from "../selection.js";
 import { addTapTarget } from "../tap-target.js";
 import { drawTeamUpRing } from "../team-up-badge.js";
 
@@ -50,7 +50,7 @@ export function drawLooseIdentity(ctx: BoardDrawContext, rect: Rect, model: Boar
 
   const layout = layoutOf(ctx, card, panel, model, { hpTop, badges, droppedTag });
   drawPlates(ctx, me, layout);
-  if (under && handSize) drawFootStrip(ctx.scene, under, handSize, "note", LOOSE_STRENGTH);
+  if (under && handSize) drawFootStrip(ctx.scene, under, handSize, "note", 1);
   // After the card, so the pile takes the pointer.
   drawDealtPile(ctx, card, "card", model.perspectiveId, model.myDealt);
   drawRings(ctx, model, layout);
@@ -108,14 +108,13 @@ function layoutOf(
 function drawPlates(ctx: BoardDrawContext, panel: CharacterPanel, layout: IdentityLayout): void {
   const { scene } = ctx;
   const id = panel.instanceId;
-  const dim = LOOSE_STRENGTH;
   for (const { plate, rect } of layout.plates)
     // Out of the game is said at full strength on the greyed card.
-    drawFootStrip(scene, rect, plate.words, plate.tone, plate.tone === "threat" ? 1 : dim);
+    drawFootStrip(scene, rect, plate.words, plate.tone, 1);
   if (layout.more) {
     const { rect, folded } = layout.more;
     const effect = folded.some((plate) => plate.tone === "ability");
-    drawFootStrip(scene, rect, `+${folded.length}`, effect ? "ability" : "note", dim);
+    drawFootStrip(scene, rect, `+${folded.length}`, effect ? "ability" : "note", 1);
     scene.add.graphics().lineStyle(1, surface.paper.hex, 0.8).strokeRect(rect.x, rect.y, rect.width, rect.height);
     // Inspect lists everything a plate could say.
     const open = (): void => ctx.inspect(id);

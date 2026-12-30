@@ -309,6 +309,7 @@ import { deliverReplayLink } from "../replay/replay-share.js";
 import { t } from "../i18n/translate.js";
 import { onPreviewAnswers, releasePreviews } from "../engine/preview-service.js";
 import { BoardFirstPlayerToken } from "./board/first-player-token.js";
+import { handAsideOf } from "../view/hand-aside.js";
 import { firstPlayerFallbackOn } from "../view/first-player-fallback.js";
 import { GlyphHints, type LegendAround } from "../ui/glyph-hints.js";
 import type { AnchorTable } from "../view/guide-anchor.js";
@@ -4694,14 +4695,17 @@ export class BoardScene extends Phaser.Scene {
    * loose cards. The card that asks keeps its place.
    */
   #handAside(model: BoardModel, looseCards: boolean): BoardDrawContext["handAside"] {
-    if (this.#askShown === "box") return { but: this.#boxAsk?.source ?? null };
-    const asked = this.#askedTargets();
-    if (!looseCards || asked.length === 0 || this.#tableAsk?.hand) return null;
-    if (model.hand.some((card) => asked.includes(card.instanceId))) return null;
-    if (this.#tableAsk) return { but: this.#tableAsk.panel?.source.instanceId ?? null };
     const { selection } = this.#controller;
     const action = selection.kind === "targeting" ? selection.action.action : null;
-    return { but: action?.kind === "playCard" ? action.instanceId : null };
+    const played = action?.kind === "playCard" ? action.instanceId : null;
+    return handAsideOf({
+      box: this.#askShown === "box" ? { source: this.#boxAsk?.source ?? null } : null,
+      looseCards,
+      hand: model.hand.map((card) => card.instanceId),
+      asked: this.#askedTargets(),
+      byHand: this.#tableAsk?.hand !== undefined,
+      asker: this.#tableAsk ? (this.#tableAsk.panel?.source.instanceId ?? null) : played,
+    });
   }
 
   /** The cards asked for on the table now, by a play of the player's or by the engine. */
