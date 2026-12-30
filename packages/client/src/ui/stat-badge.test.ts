@@ -146,9 +146,9 @@ describe("McStatBadge drawn from the icon sheet", () => {
   const texts = (parts: readonly Drawn[]): string[] =>
     parts.filter((part) => part.visible && part.text !== "").map((part) => part.text);
 
-  test("says its number once, as a picture, and an enemy's SCH stands in the THW burst", () => {
+  test("says its number once, as a picture, and an enemy's SCH stands in a burst of its own", () => {
     const { parts } = badgeOf({ pictured: true, stat: "sch", value: "2" });
-    expect(pictures(parts())).toEqual(["burst/THW", "number/2"]);
+    expect(pictures(parts())).toEqual(["burst/SCH", "number/2"]);
     expect(texts(parts())).toEqual(["SCH"]);
   });
 

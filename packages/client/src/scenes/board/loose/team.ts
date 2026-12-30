@@ -38,7 +38,7 @@ import { CARD_BACKS } from "../../../art/art-source.js";
 import { drawAttachmentThumb, drawStatusClearFlash, hasPicture, makeAttachedTap } from "../character-panel.js";
 import { pileKey, type BoardDrawContext } from "../context.js";
 import { drawDealtPile } from "../dealt-pile.js";
-import { looseDim, edgeState } from "../selection.js";
+import { edgeState } from "../selection.js";
 import { drawTeamUpRing } from "../team-up-badge.js";
 import { drawSeatAct, drawSeatChips, drawSeatView, seatGlyphMeasure } from "../zones.js";
 import { addTapTarget } from "../tap-target.js";
@@ -155,20 +155,16 @@ function drawTag(
   };
   const parts = PARTS_OF[orientation](tag, needs);
   const words = out ? [] : tagWords(parts, facts);
-  const dim = looseDim(ctx, id);
 
-  paintTag(ctx, tag, seat, dim);
+  paintTag(ctx, tag, seat);
   drawStatusClearFlash(scene, tag, ctx.motion.statusClearFlash(id));
-  drawPortrait(ctx, parts.portrait, seat, dim, parts.shade ? parts.shade.y - parts.portrait.y : undefined);
+  drawPortrait(ctx, parts.portrait, seat, parts.shade ? parts.shade.y - parts.portrait.y : undefined);
   if (parts.shade) {
     const { x, y, width, height } = parts.shade;
-    scene.add
-      .graphics()
-      .fillStyle(surface.ink.hex, 0.72 * dim)
-      .fillRect(x, y, width, height);
+    scene.add.graphics().fillStyle(surface.ink.hex, 0.72).fillRect(x, y, width, height);
   }
   // A hero who is out has no side up to name.
-  if (!out) drawForm(ctx, parts.form, seat, dim);
+  if (!out) drawForm(ctx, parts.form, seat);
   const pictures: { rect: Rect; id: InstanceId }[] = [];
   let nameWidth = 0;
   if (parts.name) {
@@ -177,11 +173,11 @@ function drawTag(
     if (onArt)
       scene.add
         .graphics()
-        .fillStyle(surface.ink.hex, 0.8 * dim)
+        .fillStyle(surface.ink.hex, 0.8)
         .fillRect(parts.name.x, parts.name.y, parts.name.width, parts.name.height);
-    nameWidth = drawName(ctx, parts.name, seat, orientation, orientation === "tall" ? words : [], dim);
+    nameWidth = drawName(ctx, parts.name, seat, orientation, orientation === "tall" ? words : []);
   }
-  drawHp(ctx, parts.hp, seat, dim);
+  drawHp(ctx, parts.hp, seat);
 
   if (out) {
     const stamped = t(seat.sittingOut ? "board.seat.sittingOut" : "board.seat.eliminated");
@@ -189,7 +185,7 @@ function drawTag(
   }
   const small = (at: Rect, words: string, color: number = LIGHT): void => {
     const text = scene.add
-      .text(at.x + at.width / 2, at.y + at.height / 2, words.toUpperCase(), textStyle(typeRole.label, color, dim))
+      .text(at.x + at.width / 2, at.y + at.height / 2, words.toUpperCase(), textStyle(typeRole.label, color))
       .setOrigin(0.5)
       .setLetterSpacing(0);
     fitText(text, at.width, typeRole.label.size);
@@ -199,27 +195,27 @@ function drawTag(
     if (parts.hand.y >= parts.portrait.y + parts.portrait.height) small(parts.hand, handWords);
     else {
       const mark = parts.turnOnHand ? (seat.done ? "\u2713" : theirTurn ? "\u25b6" : "") : "";
-      badge(ctx, parts.hand, `${mark}${seat.handCount}`, surface.paperOnInk.hex, dim);
+      badge(ctx, parts.hand, `${mark}${seat.handCount}`, surface.paperOnInk.hex);
     }
   }
-  if (parts.turn && turn) plate(ctx, parts.turn, turn, signal.caution.hex, surface.inkOnHue.hex, dim);
+  if (parts.turn && turn) plate(ctx, parts.turn, turn, signal.caution.hex, surface.inkOnHue.hex);
   if (parts.minions) {
     const word = tPlural("board.seatTag.minions", seat.minionCount);
-    drawCount(ctx, parts.minions, seat.minionCount, word, dim);
+    drawCount(ctx, parts.minions, seat.minionCount, word);
   }
   if (parts.info && !out) {
     const text = scene.add
-      .text(parts.info.x, parts.info.y, words.join(" · ").toUpperCase(), textStyle(typeRole.label, LIGHT, dim))
+      .text(parts.info.x, parts.info.y, words.join(" · ").toUpperCase(), textStyle(typeRole.label, LIGHT))
       .setLetterSpacing(0);
     fitText(text, parts.info.width, typeRole.label.size);
   }
-  if (parts.statuses) drawPips(ctx, parts.statuses, seat, dim);
+  if (parts.statuses) drawPips(ctx, parts.statuses, seat);
   const onHero = facts.rest.length;
-  if (parts.more && onHero > 0) badge(ctx, parts.more, `+${onHero}`, signal.caution.hex, dim);
+  if (parts.more && onHero > 0) badge(ctx, parts.more, `+${onHero}`, signal.caution.hex);
   if (parts.thumb && thumb) {
     const width = Math.min(parts.thumb.width, Math.round(parts.thumb.height * 0.72));
     const at = { ...parts.thumb, x: parts.thumb.x + Math.round((parts.thumb.width - width) / 2), width };
-    drawAttachmentThumb(ctx, at, thumb, dim, true);
+    drawAttachmentThumb(ctx, at, thumb, 1, true);
     pictures.push({ rect: at, id: thumb.instanceId });
   }
 
@@ -242,7 +238,7 @@ function drawTag(
         pileKey("dealt", seat.playerId),
         dealtPileParts(parts.portrait, "card")?.rect ?? parts.portrait,
       );
-      if (parts.dealt && dealt > 0) drawDealtBadge(ctx, parts.dealt, dealt, dim);
+      if (parts.dealt && dealt > 0) drawDealtBadge(ctx, parts.dealt, dealt);
     }
   }
 
@@ -290,7 +286,7 @@ function drawTag(
     });
   const first = badges[0];
   if (parts.ringMark && rings && first) {
-    drawRingMark(ctx, parts.ringMark, badges.length, dim);
+    drawRingMark(ctx, parts.ringMark, badges.length);
     rings.onFocusRect?.(first.key, parts.ringMark);
     const open = (): void => rings.onOpen(first.key);
     addTapTarget(scene, parts.ringMark, { onTap: open, onInspect: open });
@@ -298,16 +294,16 @@ function drawTag(
 }
 
 /** Team-Up pairs on a tag with no room for their rings: two linked circles and how many. */
-function drawRingMark(ctx: BoardDrawContext, at: Rect, count: number, dim: number): void {
-  badge(ctx, at, "", signal.caution.hex, dim);
+function drawRingMark(ctx: BoardDrawContext, at: Rect, count: number): void {
+  badge(ctx, at, "", signal.caution.hex);
   const radius = Math.max(2, Math.min(at.height / 2 - 2, at.width / 7));
   const y = at.y + at.height / 2;
   const x = at.x + radius + 2;
-  const g = ctx.scene.add.graphics().lineStyle(1.5, surface.inkOnHue.hex, dim);
+  const g = ctx.scene.add.graphics().lineStyle(1.5, surface.inkOnHue.hex, 1);
   g.strokeCircle(x, y, radius).strokeCircle(x + radius * 1.2, y, radius);
   if (count < 2) return;
   ctx.scene.add
-    .text(at.x + at.width - 2, y, `${count}`, textStyle(typeRole.label, surface.inkOnHue.hex, dim))
+    .text(at.x + at.width - 2, y, `${count}`, textStyle(typeRole.label, surface.inkOnHue.hex))
     .setOrigin(1, 0.5);
 }
 
@@ -382,11 +378,11 @@ function drawGlyph(
 }
 
 /** Hero or alter-ego in words, on a ground of its own for each: ink for a hero, paper for an alter-ego. */
-function drawForm(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number): void {
+function drawForm(ctx: BoardDrawContext, at: Rect, seat: SeatRow): void {
   const hero = seat.form === "hero";
   ctx.scene.add
     .graphics()
-    .fillStyle(hero ? surface.ink.hex : surface.paperOnInk.hex, dim)
+    .fillStyle(hero ? surface.ink.hex : surface.paperOnInk.hex, 1)
     .fillRect(at.x, at.y, at.width, at.height);
   const words = t(hero ? "board.subtitle.hero" : "board.subtitle.alterEgo").toUpperCase();
   const text = ctx.scene.add
@@ -394,7 +390,7 @@ function drawForm(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number): 
       at.x + at.width / 2,
       at.y + at.height / 2,
       words,
-      textStyle(typeRole.label, hero ? LIGHT : surface.inkOnHue.hex, dim),
+      textStyle(typeRole.label, hero ? LIGHT : surface.inkOnHue.hex),
     )
     .setOrigin(0.5)
     .setFontSize(9)
@@ -404,27 +400,27 @@ function drawForm(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number): 
 }
 
 /** A short count on a small chip over the portrait. */
-function badge(ctx: BoardDrawContext, at: Rect, words: string, fill: number, dim: number): void {
-  ctx.scene.add.graphics().fillStyle(fill, dim).fillRect(at.x, at.y, at.width, at.height);
+function badge(ctx: BoardDrawContext, at: Rect, words: string, fill: number): void {
+  ctx.scene.add.graphics().fillStyle(fill, 1).fillRect(at.x, at.y, at.width, at.height);
   const text = ctx.scene.add
-    .text(at.x + at.width / 2, at.y + at.height / 2, words, textStyle(typeRole.label, surface.inkOnHue.hex, dim))
+    .text(at.x + at.width / 2, at.y + at.height / 2, words, textStyle(typeRole.label, surface.inkOnHue.hex))
     .setOrigin(0.5)
     .setLetterSpacing(0);
   fitText(text, at.width - 1, typeRole.label.size);
 }
 
 /** Dealt cards on a tag with no room for their pile: a small card back and how many. */
-function drawDealtBadge(ctx: BoardDrawContext, at: Rect, count: number, dim: number): void {
-  badge(ctx, at, "", surface.paperOnInk.hex, dim);
+function drawDealtBadge(ctx: BoardDrawContext, at: Rect, count: number): void {
+  badge(ctx, at, "", surface.paperOnInk.hex);
   const back = { x: at.x + 1, y: at.y + 1, width: Math.round((at.height - 2) * 0.72), height: at.height - 2 };
-  ctx.scene.add.graphics().fillStyle(surface.ink.hex, dim).fillRect(back.x, back.y, back.width, back.height);
-  drawArt(ctx.scene, ctx.art.request(ctx.scene, CARD_BACKS.encounter), back, { fit: "cover", alpha: dim });
+  ctx.scene.add.graphics().fillStyle(surface.ink.hex, 1).fillRect(back.x, back.y, back.width, back.height);
+  drawArt(ctx.scene, ctx.art.request(ctx.scene, CARD_BACKS.encounter), back, { fit: "cover" });
   const text = ctx.scene.add
     .text(
       back.x + back.width + (at.width - back.width - 1) / 2,
       at.y + at.height / 2,
       `\u00d7${count}`,
-      textStyle(typeRole.label, surface.inkOnHue.hex, dim),
+      textStyle(typeRole.label, surface.inkOnHue.hex),
     )
     .setOrigin(0.5)
     .setLetterSpacing(0);
@@ -432,11 +428,11 @@ function drawDealtBadge(ctx: BoardDrawContext, at: Rect, count: number, dim: num
 }
 
 /** The tag's own face: the hero's colour, ink edged, ringed like any card while a choice is open. */
-function paintTag(ctx: BoardDrawContext, tag: Rect, seat: SeatRow, dim: number): void {
+function paintTag(ctx: BoardDrawContext, tag: Rect, seat: SeatRow): void {
   const card = cardOf(appSession().store.state.game!, seat.identityInstanceId);
   const colour = seat.eliminated ? surface.ink.hex : ((card && heroTagColour(card.name)) ?? NEUTRAL);
   const g = ctx.scene.add.graphics();
-  g.fillStyle(colour, dim).fillRoundedRect(tag.x, tag.y, tag.width, tag.height, 6);
+  g.fillStyle(colour, 1).fillRoundedRect(tag.x, tag.y, tag.width, tag.height, 6);
   if (seat.eliminated) hatchRect(g, tag, accent.heroRed.hex, 0.3, 12, 3);
   const state = edgeState(ctx.controller.selection, seat.identityInstanceId);
   const ring = skin("card", state);
@@ -449,14 +445,14 @@ function paintTag(ctx: BoardDrawContext, tag: Rect, seat: SeatRow, dim: number):
  * The hero's picture, cropped about its subject; their initial until it is loaded, or with none. `clear` is how much
  * of its top is left to see: the face goes there.
  */
-function drawPortrait(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number, clear = at.height): void {
+function drawPortrait(ctx: BoardDrawContext, at: Rect, seat: SeatRow, clear = at.height): void {
   const { scene } = ctx;
   const card = cardOf(appSession().store.state.game!, seat.identityInstanceId);
   const source = card ? heroSourceOf(card.id, loadedPacks()) : null;
   const key = source ? ctx.art.request(scene, source) : null;
   const g = scene.add.graphics();
-  g.fillStyle(surface.ink.hex, dim).fillRect(at.x, at.y, at.width, at.height);
-  const image = drawArt(scene, key, at, { fit: "cover", focusY: 0.2, alpha: seat.eliminated ? 0.45 : dim });
+  g.fillStyle(surface.ink.hex, 1).fillRect(at.x, at.y, at.width, at.height);
+  const image = drawArt(scene, key, at, { fit: "cover", focusY: 0.2, alpha: seat.eliminated ? 0.45 : 1 });
   if (image) {
     const focus = card ? heroFocusOf(card.id) : null;
     const scale = image.scaleX;
@@ -468,7 +464,7 @@ function drawPortrait(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: numbe
     image.setCrop(x, y, seenWidth, seenHeight).setPosition(at.x - x * scale, at.y - y * scale);
   } else {
     scene.add
-      .text(at.x + at.width / 2, at.y + at.height / 2, seat.name.charAt(0), textStyle(typeRole.barTitle, LIGHT, dim))
+      .text(at.x + at.width / 2, at.y + at.height / 2, seat.name.charAt(0), textStyle(typeRole.barTitle, LIGHT))
       .setOrigin(0.5);
   }
   scene.add.graphics().lineStyle(2, surface.ink.hex, 1).strokeRect(at.x, at.y, at.width, at.height);
@@ -481,10 +477,9 @@ function drawName(
   seat: SeatRow,
   orientation: TagShape,
   notes: readonly string[],
-  dim: number,
 ): number {
   const { scene } = ctx;
-  const style = textStyle(typeRole.rowTitle, LIGHT, dim);
+  const style = textStyle(typeRole.rowTitle, LIGHT);
   if (orientation !== "tall") {
     const text = scene.add.text(at.x, at.y, seat.name, style);
     fitText(text, at.width, typeRole.rowTitle.size);
@@ -510,7 +505,7 @@ function drawName(
       at.x + at.width * (two ? 0.86 : 0.78),
       at.y + at.height / 2,
       notes.join(" · ").toUpperCase(),
-      textStyle(typeRole.label, signal.caution.hex, dim),
+      textStyle(typeRole.label, signal.caution.hex),
     )
     .setOrigin(0.5)
     .setAngle(-90)
@@ -519,23 +514,23 @@ function drawName(
   return at.width;
 }
 
-function drawHp(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number): void {
+function drawHp(ctx: BoardDrawContext, at: Rect, seat: SeatRow): void {
   const { scene } = ctx;
   const g = scene.add.graphics();
   const middle = at.y + at.height / 2;
   const bar = { x: at.x + 2, y: at.y, width: at.width - 4, height: at.height };
-  skewPath(g.fillStyle(surface.ink.hex, dim), bar, middle).fillPath();
+  skewPath(g.fillStyle(surface.ink.hex, 1), bar, middle).fillPath();
   const hp = seat.hp;
   if (hp && hp.max > 0 && !seat.eliminated) {
     const ratio = Math.max(0, Math.min(1, hp.current / hp.max));
     const fill = { ...bar, width: bar.width * ratio };
-    if (ratio > 0) skewPath(g.fillStyle(accent.redDeep.hex, dim), fill, middle).fillPath();
+    if (ratio > 0) skewPath(g.fillStyle(accent.redDeep.hex, 1), fill, middle).fillPath();
   }
   // "HP" goes under the number where both have room, as on a standing tag; else beside it.
   const two = at.height >= 32;
   const words = hp ? `${hp.current}/${hp.max}${two ? "" : ` ${t("board.note.hpUnit")}`}` : "—";
   const number = scene.add
-    .text(at.x + at.width / 2, two ? at.y + 13 : middle, words, textStyle(typeRole.statSmall, LIGHT, dim))
+    .text(at.x + at.width / 2, two ? at.y + 13 : middle, words, textStyle(typeRole.statSmall, LIGHT))
     .setOrigin(0.5);
   const size = Math.min(typeRole.statSmall.size, at.height - 1);
   fitText(number, at.width - 6, size);
@@ -545,41 +540,41 @@ function drawHp(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number): vo
   if (hp && number.text.endsWith("…")) fitText(number.setText(String(hp.current)), at.width - 6, size);
   if (two)
     scene.add
-      .text(at.x + at.width / 2, at.y + at.height - 5, t("board.note.hpUnit"), textStyle(typeRole.label, LIGHT, dim))
+      .text(at.x + at.width / 2, at.y + at.height - 5, t("board.note.hpUnit"), textStyle(typeRole.label, LIGHT))
       .setOrigin(0.5)
       .setFontSize(9);
 }
 
-function plate(ctx: BoardDrawContext, at: Rect, words: string, fill: number, color: number, dim: number): void {
+function plate(ctx: BoardDrawContext, at: Rect, words: string, fill: number, color: number): void {
   const g = ctx.scene.add.graphics();
-  skewPath(g.fillStyle(fill, dim), { ...at, x: at.x + 1, width: at.width - 2 }, at.y + at.height / 2).fillPath();
+  skewPath(g.fillStyle(fill, 1), { ...at, x: at.x + 1, width: at.width - 2 }, at.y + at.height / 2).fillPath();
   const text = ctx.scene.add
-    .text(at.x + at.width / 2, at.y + at.height / 2, words.toUpperCase(), textStyle(typeRole.label, color, dim))
+    .text(at.x + at.width / 2, at.y + at.height / 2, words.toUpperCase(), textStyle(typeRole.label, color))
     .setOrigin(0.5)
     .setLetterSpacing(0);
   fitText(text, at.width - 4, typeRole.label.size);
 }
 
 /** How many minions are engaged with this hero: the number, then the word, on one plate. */
-function drawCount(ctx: BoardDrawContext, at: Rect, count: number, words: string, dim: number): void {
+function drawCount(ctx: BoardDrawContext, at: Rect, count: number, words: string): void {
   const { scene } = ctx;
   const g = scene.add.graphics();
-  g.fillStyle(accent.heroRed.hex, dim).fillRoundedRect(at.x, at.y, at.width, at.height, 4);
-  g.lineStyle(2, surface.ink.hex, dim).strokeRoundedRect(at.x, at.y, at.width, at.height, 4);
+  g.fillStyle(accent.heroRed.hex, 1).fillRoundedRect(at.x, at.y, at.width, at.height, 4);
+  g.lineStyle(2, surface.ink.hex, 1).strokeRoundedRect(at.x, at.y, at.width, at.height, 4);
   const tall = at.height >= 24;
   const x = at.x + at.width / 2;
   // A narrow short plate holds the number alone; its red says minions, as on every other tag.
   const short = at.width >= 44 ? `${count} ${words}`.toUpperCase() : `${count}`;
   const number = scene.add
     .text(x, at.y + (tall ? 9 : at.height / 2), tall ? `${count}` : short, {
-      ...textStyle(tall ? typeRole.statSmall : typeRole.label, LIGHT, dim),
+      ...textStyle(tall ? typeRole.statSmall : typeRole.label, LIGHT),
     })
     .setOrigin(0.5);
   fitText(number, at.width - 4, (tall ? typeRole.statSmall : typeRole.label).size);
   if (!tall && number.text !== short) fitText(number.setText(`${count}`), at.width - 4, typeRole.label.size);
   if (!tall) return;
   const word = scene.add
-    .text(x, at.y + at.height - 6, words.toUpperCase(), textStyle(typeRole.label, LIGHT, dim))
+    .text(x, at.y + at.height - 6, words.toUpperCase(), textStyle(typeRole.label, LIGHT))
     .setOrigin(0.5)
     .setFontSize(9)
     .setLetterSpacing(0);
@@ -587,17 +582,17 @@ function drawCount(ctx: BoardDrawContext, at: Rect, count: number, words: string
 }
 
 /** Each status as its hue and its letter (never the hue alone), with a count past one. */
-function drawPips(ctx: BoardDrawContext, at: Rect, seat: SeatRow, dim: number): void {
+function drawPips(ctx: BoardDrawContext, at: Rect, seat: SeatRow): void {
   const size = Math.min(at.height, (at.width - 2 * (seat.statuses.length - 1)) / seat.statuses.length);
   const total = seat.statuses.length * (size + 2) - 2;
   seat.statuses.forEach(({ status: name, count }, index) => {
     const x = at.x + (at.width - total) / 2 + index * (size + 2);
     const g = ctx.scene.add.graphics();
-    g.fillStyle(status[name].hex, dim).fillRect(x, at.y, size, size);
-    g.lineStyle(2, surface.inkOnHue.hex, dim).strokeRect(x, at.y, size, size);
+    g.fillStyle(status[name].hex, 1).fillRect(x, at.y, size, size);
+    g.lineStyle(2, surface.inkOnHue.hex, 1).strokeRect(x, at.y, size, size);
     ctx.scene.add
       .text(x + size / 2, at.y + size / 2, pipLabel({ status: name, count }), {
-        ...textStyle(typeRole.statSmall, name === "confused" ? surface.paper.hex : surface.inkOnHue.hex, dim),
+        ...textStyle(typeRole.statSmall, name === "confused" ? surface.paper.hex : surface.inkOnHue.hex),
         fontSize: "11px",
       })
       .setOrigin(0.5);

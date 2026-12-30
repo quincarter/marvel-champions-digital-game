@@ -1,6 +1,6 @@
 /**
  * Picking a target on the table itself, for a layout with a prompt box (`BoardLayout.prompt`): whether the table can
- * show the whole choice, what the box says, and where the rest of the table dims. Pure; every outcome, reason and
+ * show the whole choice, what the box says, and which parts of a barred card go dark. Pure; every outcome, reason and
  * number comes from the targeting panel's own view model (`view/targeting-panel.ts`), which asks the engine.
  */
 
@@ -8,7 +8,7 @@ import type { InstanceId } from "@mc/engine";
 import { statusWord } from "./choice-tile-notes.js";
 import type { InputMode } from "./input-mode.js";
 import type { Rect } from "./layout.js";
-import { SIDE_CLEAR } from "./side-panel-layout.js";
+import { SIDE_CLEAR, type Point } from "./side-panel-layout.js";
 import type { TargetingPanel } from "./targeting-panel.js";
 
 export interface TableTargetingQuestion {
@@ -58,7 +58,10 @@ export function tableTargetWords(panel: TargetingPanel, question: string, active
     const name = statuses ? `${option.name} (${statuses})` : option.name;
     lines.push(option.lines.length > 0 ? `${name}: ${option.lines.join(" ")}` : name);
     if (option.warning) lines.push(`! ${option.warning}`);
-  } else if (refusal) lines.push(`${refusal.name} — ${refusal.label}`);
+  } else if (refusal && !question.includes(refusal.label)) {
+    // A decision's question says why an enemy is missing already, and its reasons are whole sentences with the name.
+    lines.push(refusal.label.includes(refusal.name) ? refusal.label : `${refusal.name} — ${refusal.label}`);
+  }
   const whyNot = panel.excluded
     // The card pointed at has said its reason already.
     .filter((group) => !(refusal && group.label === refusal.label && group.names.length === 1))
@@ -171,7 +174,7 @@ export function sideAbove<Side extends { readonly info: Rect; readonly lifted?: 
   return { ...side, lifted: { ...info, y: foot - info.height } };
 }
 
-/** `area` less every hole, as rects that do not overlap: the parts of the table that dim. */
+/** `area` less every hole, as rects that do not overlap. */
 export function dimRects(area: Rect, holes: readonly Rect[]): readonly Rect[] {
   let left: Rect[] = [area];
   for (const hole of holes) {
@@ -190,6 +193,45 @@ export function dimRects(area: Rect, holes: readonly Rect[]): readonly Rect[] {
     });
   }
   return left;
+}
+
+/** The part of a convex `shape` inside `rect`; empty where they do not meet. */
+export function cutShape(shape: readonly Point[], rect: Rect): readonly Point[] {
+  const cut = (points: readonly Point[], axis: "x" | "y", at: number, keep: 1 | -1): Point[] =>
+    points.flatMap((point, index) => {
+      const next = points[(index + 1) % points.length]!;
+      const inside = (point[axis] - at) * keep >= 0;
+      const crosses = inside !== (next[axis] - at) * keep >= 0;
+      const part = crosses ? (at - point[axis]) / (next[axis] - point[axis]) : 0;
+      const met = { x: point.x + (next.x - point.x) * part, y: point.y + (next.y - point.y) * part };
+      return [...(inside ? [point] : []), ...(crosses ? [met] : [])];
+    });
+  const across = cut(cut(shape, "x", rect.x, 1), "x", rect.x + rect.width, -1);
+  const kept = cut(cut(across, "y", rect.y, 1), "y", rect.y + rect.height, -1);
+  return kept.length > 2 ? kept : [];
+}
+
+/** A card, or a whole `side` of the table within `area`, that goes dark. */
+export interface BarredArea {
+  readonly area: Rect;
+  readonly side?: readonly Point[] | undefined;
+}
+
+/** What to darken of `barred`, less every hole, as shapes that do not overlap: a card on a side goes dark once. */
+export function barredParts(barred: readonly BarredArea[], holes: readonly Rect[]): readonly (readonly Point[])[] {
+  // The cards first, so a side leaves them out exactly: its own shape is no rect to leave out of another.
+  const cards = barred.filter(({ side }) => !side).map(({ area }) => area);
+  const parts = cards.flatMap((card, index) => dimRects(card, [...holes, ...cards.slice(0, index)]));
+  const sides = barred.flatMap(({ area, side }) =>
+    side ? dimRects(area, [...holes, ...cards]).map((part) => cutShape(side, part)) : [],
+  );
+  const corners = ({ x, y, width, height }: Rect): readonly Point[] => [
+    { x, y },
+    { x: x + width, y },
+    { x: x + width, y: y + height },
+    { x, y: y + height },
+  ];
+  return [...parts.map(corners), ...sides.filter((points) => points.length > 0)];
 }
 
 /** The card under a point: the smallest one, so an attachment's strip wins over the card it lies on. */

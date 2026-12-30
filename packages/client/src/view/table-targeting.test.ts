@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { TargetingPanel } from "./targeting-panel.js";
 import {
   aboveBox,
+  barredParts,
   cardUnder,
+  cutShape,
   cutToFit,
   dimRects,
   mostlyUnder,
@@ -90,6 +92,35 @@ describe("tableTargetWords", () => {
     const words = tableTargetWords(panel, "?", id("r"));
     expect([words.lines, words.whyNot]).toEqual([["?", "Rhino — Guarded."], []]);
   });
+
+  it("adds no reason the question gives already, and no name a reason has in it", () => {
+    const label = "Rhino can't be attacked right now.";
+    const barred = { ...panel, excluded: [], refusals: [{ instanceId: id("r"), name: "Rhino", label }] };
+    expect(tableTargetWords(barred, `Pick an enemy  ·  ${label}`, id("r")).lines).toHaveLength(1);
+    expect(tableTargetWords(barred, "?", id("r")).lines).toEqual(["?", label]);
+  });
+});
+
+describe("cutShape", () => {
+  const leaning = [
+    { x: 0, y: 0 },
+    { x: 100, y: 0 },
+    { x: 60, y: 100 },
+    { x: 0, y: 100 },
+  ];
+
+  it("keeps the slant of a side inside the rect", () => {
+    expect(cutShape(leaning, { x: 0, y: 0, width: 100, height: 50 })).toEqual([
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 80, y: 50 },
+      { x: 0, y: 50 },
+    ]);
+  });
+
+  it("is empty where the two do not meet", () => {
+    expect(cutShape(leaning, { x: 90, y: 80, width: 40, height: 20 })).toEqual([]);
+  });
 });
 
 describe("dimRects", () => {
@@ -105,6 +136,36 @@ describe("dimRects", () => {
     expect(covering(5, 5)).toBe(1);
     expect(covering(80, 80)).toBe(1);
     expect(rects.reduce((sum, r) => sum + r.width * r.height, 0)).toBe(10000 - 400 - 1600 + 100);
+  });
+});
+
+describe("barredParts", () => {
+  const area = (points: readonly { x: number; y: number }[]): number =>
+    Math.abs(
+      points.reduce((sum, a, index) => {
+        const b = points[(index + 1) % points.length]!;
+        return sum + a.x * b.y - b.x * a.y;
+      }, 0),
+    ) / 2;
+  const total = (parts: ReturnType<typeof barredParts>): number => parts.reduce((sum, part) => sum + area(part), 0);
+  const card = (x: number, y: number) => ({ area: { x, y, width: 40, height: 40 } });
+
+  it("darkens the shared part of two overlapping cards once", () => {
+    expect(total(barredParts([card(0, 0), card(20, 0)], []))).toBe(60 * 40);
+    expect(total(barredParts([card(0, 0), card(20, 0)], [{ x: 0, y: 0, width: 60, height: 10 }]))).toBe(60 * 30);
+  });
+
+  it("darkens a card lying on a whole side once, whichever comes first", () => {
+    const side = [
+      { x: 0, y: 0 },
+      { x: 200, y: 0 },
+      { x: 100, y: 100 },
+      { x: 0, y: 100 },
+    ];
+    const whole = { area: { x: 0, y: 0, width: 200, height: 100 }, side };
+    expect(total(barredParts([whole], []))).toBeCloseTo(15_000);
+    expect(total(barredParts([whole, card(20, 20)], []))).toBeCloseTo(15_000);
+    expect(total(barredParts([card(20, 20), whole], []))).toBeCloseTo(15_000);
   });
 });
 

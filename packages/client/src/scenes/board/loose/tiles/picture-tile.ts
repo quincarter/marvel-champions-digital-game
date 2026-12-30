@@ -7,7 +7,7 @@
 import { ownArt } from "../../card-lift.js";
 import type { InstanceId } from "@mc/engine";
 import { appSession } from "../../../../session.js";
-import { accent, statHue, surface } from "../../../../tokens.js";
+import { accent, looseStatHue, surface } from "../../../../tokens.js";
 import { fillCardShape } from "../../../../ui/card-frame.js";
 import { pipLabel, type CharacterPanel } from "../../../../view/board-model.js";
 import { consequentialMarks } from "../../../../view/combat-badges.js";
@@ -36,12 +36,11 @@ import {
   urgentFirst,
 } from "../../character-panel.js";
 import type { BoardDrawContext } from "../../context.js";
-import { tileDim } from "../../selection.js";
 import { drawHealthBar } from "../health-bar.js";
 import { marksOn } from "../marks.js";
 import { attachedPlates, drawAttached, saysMark, tapAttached } from "./attached.js";
 import { drawStatChip } from "../../stat-chip.js";
-import { statMarks } from "../../../../view/stat-chip.js";
+import { schemeFirst, statMarks } from "../../../../view/stat-chip.js";
 import { drawTileCounter, drawTileGround, drawTileName, drawTilePlate } from "./tile-parts.js";
 
 export interface PictureTileOptions {
@@ -70,13 +69,15 @@ export function drawPictureTile(
   const { scene, controller } = ctx;
   const id = panel.instanceId;
   const hero = options.hero === true;
-  const dim = tileDim(controller.selection, id) * (panel.defeat ? 0.5 : 1);
+  const dim = panel.defeat ? 0.5 : 1;
   const firstDrawn = scene.children.list.length;
   ctx.frame.hitRects.set(id, rect);
   ctx.frame.hoverSizeRects.set(id, rect);
 
   const usable = controller.abilityLine(id) !== null;
-  const tiles = panel.stats.flatMap((tile) => (tile.label === "HP" ? [] : [{ ...tile, label: tile.label }]));
+  const tiles = schemeFirst(panel.stats).flatMap((tile) =>
+    tile.label === "HP" ? [] : [{ ...tile, label: tile.label }],
+  );
   const costs = consequentialMarks(panel);
   const stats = tiles.map((tile) => {
     // A dot for each damage using it costs an ally, as its card prints them.
@@ -134,7 +135,13 @@ export function drawPictureTile(
   if (plan.bar) drawHealthBar(ctx, plan.bar, panel, dim);
   plan.stats.forEach((at, index) => {
     const { label, value, extra } = stats[index]!;
-    drawStatChip(scene, at, `${plan.labelled ? `${label} ` : ""}${value}${extra}`, statHue[BADGE_STAT[label]].hex, dim);
+    drawStatChip(
+      scene,
+      at,
+      `${plan.labelled ? `${label} ` : ""}${value}${extra}`,
+      looseStatHue[BADGE_STAT[label]].hex,
+      dim,
+    );
     ctx.frame.statRects.set(`${id}:${label}`, at);
   });
   plan.counters.forEach((at, index) => drawTileCounter(scene, at, panel.counters[index]!.count, dim));

@@ -10,15 +10,9 @@ import { drawTilePlate } from "./tiles/tile-parts.js";
 const PLATE = { width: 68, height: 16 } as const;
 
 /** `foot` is the line the plate stands on: the top of the bar, or of the name over it. */
-export function drawDangerPlate(
-  ctx: BoardDrawContext,
-  card: Rect,
-  foot: number,
-  scheme: SchemePanel,
-  dim: number,
-): void {
+export function drawDangerPlate(ctx: BoardDrawContext, card: Rect, foot: number, scheme: SchemePanel): void {
   if (!schemeInDanger(scheme)) return;
   const width = Math.min(PLATE.width, card.width - 8);
   const at = { x: card.x + card.width - width - 4, y: foot - PLATE.height - 2, width, height: PLATE.height };
-  drawTilePlate(ctx.scene, at, t("scheme.tile.danger"), "danger", dim);
+  drawTilePlate(ctx.scene, at, t("scheme.tile.danger"), "danger");
 }

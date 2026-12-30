@@ -134,7 +134,7 @@ import { drawDealtPile } from "./dealt-pile.js";
 import { drawPlayAreaHint } from "./play-area-hint.js";
 import { dealtPileParts, dealtWords } from "../../view/dealt-pile.js";
 import { addTapTarget } from "./tap-target.js";
-import { dimAlpha, focusKey, sharedEdge, targetState } from "./selection.js";
+import { cardStrength, dimAlpha, focusKey, sharedEdge, targetState } from "./selection.js";
 import {
   formStackLayout,
   formColumnWidth,
@@ -332,7 +332,7 @@ export function drawAttachedCard(
 ): void {
   const { scene, controller } = ctx;
   const id = attachment.instanceId;
-  const dim = dimAlpha(controller.selection, id) * (attachment.dormant ? ink.secondary : 1);
+  const dim = cardStrength(ctx, id) * (attachment.dormant ? ink.secondary : 1);
   ctx.frame.hitRects.set(id, rect);
   // A strip over the card's foot covers the picture's damage tag, so the strip says it and the picture goes untagged.
   // With the Labels on cards setting off, the card's own printing says its name and how to remove it, if there is a picture.
@@ -730,7 +730,7 @@ function drawCompactVillain(ctx: BoardDrawContext, rect: Rect, villain: VillainP
   if (villain.defeated) return drawDefeatedVillain(ctx, rect, panel);
   ctx.frame.hitRects.set(panel.instanceId, rect);
 
-  const dim = dimAlpha(controller.selection, panel.instanceId);
+  const dim = cardStrength(ctx, panel.instanceId);
   const g = scene.add.graphics();
   paintPanel(g, rect, "card", sharedEdge(ctx, panel.instanceId));
 
@@ -920,7 +920,7 @@ export function drawEnvironment(ctx: BoardDrawContext, rect: Rect, environment: 
   const { scene } = ctx;
   const g = scene.add.graphics();
   paintCardPanel(g, rect, sharedEdge(ctx, environment.instanceId));
-  const dim = dimAlpha(ctx.controller.selection, environment.instanceId);
+  const dim = cardStrength(ctx, environment.instanceId);
   ctx.frame.hitRects.set(environment.instanceId, rect);
 
   const inner: Rect = { x: rect.x + 3, y: rect.y + 3, width: rect.width - 6, height: rect.height - 6 };

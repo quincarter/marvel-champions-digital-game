@@ -62,9 +62,9 @@ export function setStatIcon(image: Phaser.GameObjects.Image, frame: StatIconFram
   image.setFrame(frame, true, false).setName(`icon:${frame}`);
 }
 
-/** The whole burst of a stat. An enemy's SCH is printed in the THW colours. */
+/** The whole burst of a stat. An enemy's SCH has a purple of its own here, though its card prints it in the THW blue. */
 export const burstIcon = (stat: "thw" | "sch" | "atk" | "def" | "rec"): StatIconFrame =>
-  `burst/${stat === "sch" ? "THW" : (stat.toUpperCase() as "THW" | "ATK" | "DEF" | "REC")}`;
+  `burst/${stat.toUpperCase() as "THW" | "SCH" | "ATK" | "DEF" | "REC"}`;
 
 /** What using a stat costs an ally, as the cards print it: one to three icons. Null for a cost they do not print so. */
 export const consequentialIcon = (value: number): StatIconFrame | null => {
