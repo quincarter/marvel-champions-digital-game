@@ -1123,7 +1123,15 @@ describe("Q49: guard is checked for each enemy an attack targets, as it would be
     );
     if (!asked.ok) throw new Error(asked.error.message);
     expect(asked.state.pendingChoice?.prompt.kind).toBe("chooseTarget");
-    expect(choiceExclusions(asked.state, deps)).toContainEqual({ instanceId: t.villain, reason: "cannotBeAttacked" });
+    expect(choiceExclusions(asked.state, deps)).toContainEqual({
+      instanceId: t.villain,
+      reason: "cannotBeAttacked",
+      // Who is barred and by which card, so the table can say "Guarded" (#659).
+      attack: {
+        attackerInstanceId: asked.state.players[0]!.identity.instanceId,
+        bar: { kind: "guard", byInstanceId: t.minions[0]! },
+      },
+    });
     // With no guard minion the villain is offered too.
     const open = table(PLAIN_V, [], [DUMMY]);
     expect(offered(play(open, STRIKE).events)[0]).toContain(open.villain);

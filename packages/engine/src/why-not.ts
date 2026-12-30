@@ -22,7 +22,7 @@ import { cardOf, getInstance, playerOrder } from "./query.js";
 import { contextOf } from "./resolve/effects-frame.js";
 import { defenseCostPayable, legalDefenders } from "./resolve/enemy-activation.js";
 import { defenseBarredCandidates } from "./resolve/triggers.js";
-import { attackTargetAllowed, slotTargetValid } from "./resolve/target-validity.js";
+import { barredSlotAttacker, slotTargetValid } from "./resolve/target-validity.js";
 import { cannotDefend, mustDefendWithAlly } from "./rules.js";
 import {
   attackBarOf,
@@ -92,8 +92,9 @@ export interface ChoiceExclusion {
   readonly instanceId: InstanceId;
   readonly reason: ExclusionCode;
   /**
-   * For `cannotBeAttacked` from the query's `attackableBy`: the attacker the choice names (an ally for Two-Gun Kid's
-   * second target, the identity for an event) and what bars it (`attackBarOf`), so a sheet never guesses the cause.
+   * For `cannotBeAttacked` from the query's `attackableBy` or an "(attack)" ability's own choice: the attacker the
+   * choice names (an ally for Two-Gun Kid's second target, the identity for an event) and what bars it
+   * (`attackBarOf`), so a sheet never guesses the cause.
    */
   readonly attack?: { readonly attackerInstanceId: InstanceId; readonly bar: AttackBar | null };
 }
@@ -109,7 +110,17 @@ function attackCauseOf(
 ): Pick<ChoiceExclusion, "attack"> {
   if (reason !== "cannotBeAttacked" || !query.attackableBy) return {};
   const [attacker] = resolveRef(state, query.attackableBy, context);
-  if (!attacker) return {};
+  return attacker ? attackBarredFor(state, deps, attacker, context, id) : {};
+}
+
+/** `attacker`, who may not attack `id` in this ability, and what bars it. */
+function attackBarredFor(
+  state: GameState,
+  deps: EngineDeps,
+  attacker: InstanceId,
+  context: EffectContext,
+  id: InstanceId,
+): Required<Pick<ChoiceExclusion, "attack">> {
   const bar = attackBarOf(state, attacker, id, deps, context.attackIgnoresGuard === true, context.attackGuardFrom);
   return { attack: { attackerInstanceId: attacker, bar } };
 }
@@ -196,8 +207,14 @@ export function choiceExclusions(state: GameState, deps: EngineDeps = DEFAULT_DE
     // An enemy an "(attack)" ability's choice would target that its attacker may not attack (guard), whatever the
     // ability then does to it (ruling 197; owner ruling Q49, `attackTargetAllowed`): the code an `attackableBy` query
     // gives.
-    else if (!attackTargetAllowed(state, deps, rest, effect.slot, id, context)) {
-      exclusions.push({ instanceId: id, reason: "cannotBeAttacked" });
+    else {
+      const attacker = barredSlotAttacker(state, deps, rest, effect.slot, id, context);
+      if (attacker !== null)
+        exclusions.push({
+          instanceId: id,
+          reason: "cannotBeAttacked",
+          ...attackBarredFor(state, deps, attacker, context, id),
+        });
     }
   }
   return exclusions;
