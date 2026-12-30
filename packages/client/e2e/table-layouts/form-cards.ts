@@ -14,6 +14,7 @@ import {
 } from "../helpers.js";
 import { installPad, PAD, padHold, padRelease, padTap, padWake } from "../pad-e2e-helpers.js";
 import { gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
+import { armed, energyForms } from "./form-box.js";
 import { keepLayoutIn, padTo } from "./layout-helpers.js";
 import { cardRect, centre, expectOnScreen, finger, hoverShown } from "./shared.js";
 
@@ -56,7 +57,7 @@ const apart = (a: Rect, b: Rect) =>
 const sceneUp = (page: Page, key: string, up: boolean) =>
   waitFor(async () => ((await activeScenes(page)).includes(key) === up ? true : null), `${key} ${up ? "up" : "gone"}`);
 
-/** Spectrum turns to her hero side, which asks for an energy form: the one pressed on the table comes into force. */
+/** Spectrum turns to her hero side, which asks for an energy form: the one pressed in the box comes into force. */
 export async function changesForm(page: Page, layout: string, how: How): Promise<void> {
   const errors = trackPageErrors(page);
   await openHero(page, layout, how, "hero=spectrum");
@@ -80,11 +81,15 @@ export async function changesForm(page: Page, layout: string, how: How): Promise
 
   await pressStop(page, how, "basic:changeForm");
   await waitFor(() => gameFacts<boolean>(page, "(s) => s.game.pendingChoice !== null || null"), "which form is asked");
-  await settle(page);
+  await armed(page);
   if (how === "pad") {
     // Photon is the second.
     await pickWithPad(page, PAD.b);
-  } else await pressStop(page, how, `card:${forms[PHOTON]}`);
+  } else {
+    const at = centre((await energyForms(page))[PHOTON]!);
+    if (how === "mouse") await page.mouse.click(at.x, at.y);
+    else await (await finger(page)).tap(at);
+  }
   const inForce = () =>
     gameFacts<string[]>(
       page,

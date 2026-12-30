@@ -17,6 +17,9 @@ const TRAITS_ES: Readonly<Record<string, string>> = {
   SPELL: "Hechizo",
   LABOR: "Trabajo",
   GIFT: "Don",
+  // "si tu identidad de Héroe es Gigante ... es Diminuto" (Ant-Man's and Wasp's Spanish prints).
+  GIANT: "Gigante",
+  TINY: "Diminuto",
 };
 
 /** The trait in `lang` when the catalog has it, else null (the caller keeps the English trait). */

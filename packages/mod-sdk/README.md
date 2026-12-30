@@ -80,7 +80,7 @@ opens only `discord.com/channels/*` and `discord.com/invite/*`, `discord.gg`, `d
 
 A card's picture is `cards/<lang>/<card code>.webp`, in the source folder and in the built pack alike (the card records
 are the `*.json` files directly in `cards/`; its sub-folders are pictures). Both faces of a double-sided card have
-one (`x.p.01a.webp`, `x.p.01b.webp`). `languages.base` is the fallback: a client shows the player's language where the
+one (`x.p.01a.webp`, `x.p.01b.webp`), and a hero's further hero forms follow in order (`x.p.01c.webp`). `languages.base` is the fallback: a client shows the player's language where the
 pack has that picture and the base language's where it does not (`resolvePackCardImage` in `@mc/content`). Alternate
 art is `alt-art/<lang>/<card code>.webp`, listed in `altArt: { <lang>: { <card code>: <path> } }`. The code is a
 base-game card (`"01088"`) or one of the pack's own faces, and any pack kind may carry it (an `art` pack is only alt

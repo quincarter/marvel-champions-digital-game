@@ -915,6 +915,10 @@ export function identityPrintingErrors(card: HeroIdentityCard): string[] {
     ].map((ref) => ref?.id),
   );
   const ids = new Set<string>();
+  // The codes the further hero forms' pictures have (`01c`, `01d`): one card cannot be both.
+  const formCodes = (card.additionalHeroForms ?? []).map((_, index) =>
+    card.id.replace(/a$/, String.fromCharCode("c".charCodeAt(0) + index)),
+  );
   for (const [index, printing] of (printings as readonly Record<string, unknown>[]).entries()) {
     const label = `alternate printing ${isNonEmptyString(printing?.id) ? printing.id : index + 1}`;
     if (typeof printing !== "object" || printing === null) {
@@ -923,6 +927,7 @@ export function identityPrintingErrors(card: HeroIdentityCard): string[] {
     }
     if (!isNonEmptyString(printing.id)) errors.push(`${label} needs an id (its own card code)`);
     else if (printing.id === card.id) errors.push(`${label} needs its own code, not the identity's`);
+    else if (formCodes.includes(printing.id)) errors.push(`${label} has the code of one of the identity's hero forms`);
     else if (ids.has(printing.id)) errors.push(`${label} is listed twice`);
     else ids.add(printing.id);
     if (!isNonEmptyString(printing.name)) errors.push(`${label} needs a name`);

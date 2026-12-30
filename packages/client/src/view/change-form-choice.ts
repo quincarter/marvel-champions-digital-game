@@ -12,6 +12,7 @@
  */
 import type { ActionRef, EngineDeps, GameState, LegalAction, LegalActions } from "@mc/engine";
 import { cardOf, heroFacesOf } from "@mc/engine";
+import { ownTraitOf } from "./hero-names.js";
 
 export interface FormSource {
   /** "Alter-ego", or the hero face's own printed name ("Density Form"). */
@@ -55,8 +56,9 @@ export function formSources(
   return built.map((source, i) => {
     const sharing = built.filter((other, j) => j !== i && other.label === source.label);
     if (sharing.length === 0 || !source.traits) return { label: source.label, entry: source.entry };
-    const distinguishing = source.traits.find(
-      (trait) => !sharing.every((other) => other.traits?.includes(trait) ?? false),
+    const distinguishing = ownTraitOf(
+      { traits: source.traits },
+      sharing.map(({ traits }) => ({ traits: traits ?? [] })),
     );
     return { label: distinguishing ? `${source.label} (${distinguishing})` : source.label, entry: source.entry };
   });

@@ -170,6 +170,8 @@ export interface TableSide {
   readonly rect: Rect;
   /** The part that holds the name, the health and the stats, clear of every other zone. */
   readonly info: Rect;
+  /** Where they are lifted to, at the same size, while a box lies over that place (`sideAbove`). */
+  readonly lifted?: Rect;
   /** The slanted edge: which one it is, and how far it leans in from the top of `rect` to its foot. */
   readonly lean: { readonly edge: "left" | "right"; readonly by: number };
   /** Lower than this, the side has no room for starbursts and says its stats as small chips. Absent: never. */
@@ -202,7 +204,7 @@ export type Zones = Record<ZoneName, Rect | null> & Record<"chrome" | "hand" | "
 export interface PromptRect extends Rect {
   /**
    * How far left (an x) the box may spread when its choices do not fit its own height, so that they never push it up
-   * over the cards in play. Left out, it only ever grows upward.
+   * over the cards in play. Left out, it only ever grows upward, as a box of pictures does (`form-box-layout.ts`).
    */
   readonly reach?: number;
 }

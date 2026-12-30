@@ -411,7 +411,9 @@ import {
 } from "./board/table-targeting.js";
 import { drawTargetPrompt } from "./board/prompt-box.js";
 import { aboveBox, cardUnder, mostlyUnder, picksOnTable, sideAbove } from "../view/table-targeting.js";
-import { villainSides } from "../view/shared-side.js";
+import { formBoxCover } from "../view/form-box-layout.js";
+import { asksWhichForm } from "../view/form-panels.js";
+import { highestOverDrawn, villainSides } from "../view/shared-side.js";
 import { askedCard } from "../view/table-question.js";
 import { localChoice, setLocalChoice } from "../view/local-choice.js";
 import { drawSearchedPickSheet } from "./board/searched-pick-sheet.js";
@@ -466,6 +468,7 @@ import {
 import { LOOSE_DRAWERS } from "./board/loose/index.js";
 import { TILE_DRAWERS } from "./board/loose/tiles/index.js";
 import { PANEL_DRAWERS } from "./board/zone-drawers.js";
+import { planFormBox, readyFormBox } from "./board/form-box.js";
 import { drawPlayArea, drawScenarioPlayAreas, railAwaitsDraw } from "./board/zones.js";
 import { avatarSwapAnnouncements } from "../view/avatar-swap-banner.js";
 import { levelUpCaptions } from "../view/level-up-banner.js";
@@ -1444,7 +1447,8 @@ export class BoardScene extends Phaser.Scene {
           ...this.#frame.cardHovers,
         ]),
       covers: () => [...replayCovers(), peekBanner(), this.#boxAsk?.rect ?? null, ...this.#villainPhaseCovers()],
-      keepClear: () => (this.#frame.payersShown ? this.#frame.promptBoxes : []),
+      // A payer's or a form's card is read beside the others it is picked from.
+      keepClear: () => (this.#frame.payersShown || this.#controller.formChoice() ? this.#frame.promptBoxes : []),
       avoid: () => this.#targetsToKeepInSight(),
       area: (pointer) => (this.#aim?.live ? null : this.#hoverArea(isMousePointer(pointer) ? "mouse" : "finger")),
     });
@@ -3830,8 +3834,13 @@ export class BoardScene extends Phaser.Scene {
     // A target question's box is sized before the table is drawn, so the sides stand clear of it.
     const plan = layout.prompt ? this.#planTableTargets(ctx, layout.prompt, height) : null;
     const promptRect = plan?.rect ?? layout.prompt;
-    // What stands over the sides' feet, which take no press there.
-    const covers = [zones.actionBar, layout.basics, promptRect].filter((rect) => rect !== undefined);
+    // Forms shown as pictures stand taller than the place they are asked at.
+    const askedAt = layout.prompt ?? layout.targetFoot?.box;
+    this.#frame.formBox = askedAt ? planFormBox(ctx, askedAt, highestOverDrawn(sides, model)) : null;
+    const asked = this.#boxAsk?.forms ? this.#boxAsk.rect : null;
+    const forms = this.#frame.formBox ? formBoxCover(this.#frame.formBox.layout) : asked;
+    // What stands over the sides' feet (their lower halves: `clearOfFoot`), which take no press there.
+    const covers = [zones.actionBar, layout.basics, forms ?? promptRect].filter((rect) => rect !== undefined);
     if (encounter)
       part("encounter", () => draw.encounter(ctx, setAside?.encounter ?? encounter, model, setAside?.footer ?? null));
     const compactRow = layout.compactPlayerRow === true;
@@ -3841,7 +3850,8 @@ export class BoardScene extends Phaser.Scene {
           drawCompactIdentity(ctx, me, model.me, this.#villainSeatNote);
           drawDealtPile(ctx, me, "compact", model.perspectiveId, model.myDealt);
         } else if (sides) {
-          const side = plan ? sideAbove(sides.hero, plan.rect) : sides.hero;
+          const over = plan?.rect ?? forms;
+          const side = over ? sideAbove(sides.hero, over) : sides.hero;
           drawSide(ctx, side, withoutForms(model), {
             inPlay: new Set(model.myPlayArea.map((panel) => panel.instanceId)),
             kind: "hero",
@@ -3854,12 +3864,13 @@ export class BoardScene extends Phaser.Scene {
         } else draw.identity(ctx, me, model);
       });
     if (sides && onSide && model.villain) {
-      // Beside the play area he holds the handle that reopens the last villain phase (`reviewHandleBand`).
+      // Beside the play area he holds the handle that reopens the last villain phase (`reviewHandleBand`), which
+      // gives way to his words over the tall box of forms.
       const beside = playArea !== null && sides.villain.rect.y + sides.villain.rect.height > playArea.y;
-      const keepPicture = beside && this.#reviewHandleShown() ? SIDE_HANDLE_ROOM : 0;
+      const keepPicture = beside && !forms && this.#reviewHandleShown() ? SIDE_HANDLE_ROOM : 0;
       // A payment's box stands over this side's foot and grows with its row of cards: his words move up by it.
       const paying = !plan && layout.prompt ? this.#controller.paymentView() : null;
-      const under = plan?.rect ?? (paying && payingRoom(layout.prompt!, paying));
+      const under = plan?.rect ?? forms ?? (paying && payingRoom(layout.prompt!, paying));
       const main = under ? sideAbove(onSide.main, under) : onSide.main;
       part("villain", () => drawVillainSides(ctx, { ...onSide, main }, model, { covers, keepPicture }));
     }
@@ -3907,6 +3918,7 @@ export class BoardScene extends Phaser.Scene {
       const first = this.#frame.barStops.findIndex((stop) => stop.enabled);
       if (first >= 0 && this.#underPromptBox(this.#focus.instanceId)) this.#focus = { kind: "bar", index: first };
     }
+    if (askedAt) readyFormBox(ctx);
     const { basics } = layout;
     // A question's box at the foot lies over them.
     if (basics && !lifts && !(layout.targetFoot && this.#frame.promptBox))
@@ -4519,8 +4531,15 @@ export class BoardScene extends Phaser.Scene {
    */
   askBoxAnchor(): AskedAnchor | null {
     const layout = this.#layout;
-    if (!layout?.askedCorner || this.#replay) return null;
-    return { ...layout.askedCorner, top: this.titleBarBottom(), keepClear: layout.questionKeepClear ?? null };
+    // The table as drawn: a second villain still on it has his part of the side.
+    const model = this.#drawnModel ?? this.#model;
+    if (!layout?.askedCorner || !model || this.#replay) return null;
+    return {
+      ...layout.askedCorner,
+      top: this.titleBarBottom(),
+      keepClear: layout.questionKeepClear ?? null,
+      formsTop: highestOverDrawn(layout.sides, model),
+    };
   }
 
   /**
@@ -6415,6 +6434,8 @@ export class BoardScene extends Phaser.Scene {
     const model = this.#drawnModel;
     const game = tableGame(this.#drawnGame);
     if (!this.#layout?.looseCards || !model || !game) return;
+    // The yellow box or the decision sheet shows the forms themselves (`askedForms`).
+    if (asksWhichForm(game, asked)) return;
     // The log or the mission card has the table's place: nothing on it is out of sight for good.
     if (this.#layout.smallScreen && this.#sidePanelOpen()) return;
     // A phone's table is asked first (`askOnTable`); in the villain phase the phase asks.
@@ -8067,7 +8088,8 @@ export class BoardScene extends Phaser.Scene {
    * decision or the villain phase itself is up.
    */
   #reviewHandleRect(layout: BoardLayout, viewport: Rect): Rect | null {
-    if (!this.#reviewHandleShown()) return null;
+    // The tall box of forms stands where the handle does, and is answered first.
+    if (!this.#reviewHandleShown() || this.#frame.formBox || this.#boxAsk?.forms) return null;
     // Level with the play area in view, else the table window: never over the pinned chrome or hand (#1375).
     // Asked once the sides are drawn: a villain drawn as one says how high his notes rise.
     const side = layout.sides?.villain;

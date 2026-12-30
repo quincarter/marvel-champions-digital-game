@@ -33,6 +33,8 @@ export interface AskedAnchor {
   readonly top: number;
   /** What the layout wants read while the box is up (`BoardLayout.questionKeepClear`): the box stands left of it. */
   readonly keepClear?: Rect | null;
+  /** How high a hero's forms may stand over the table's sides (`highestOverDrawn`). */
+  readonly formsTop?: number;
 }
 
 const sameRect = (a: Rect | null | undefined, b: Rect | null | undefined): boolean =>
@@ -40,7 +42,11 @@ const sameRect = (a: Rect | null | undefined, b: Rect | null | undefined): boole
 
 /** Whether the table still stands as it did when the box was drawn. */
 export const sameAnchor = (a: AskedAnchor, b: AskedAnchor): boolean =>
-  a.foot === b.foot && a.top === b.top && sameRect(a.corner, b.corner) && sameRect(a.keepClear, b.keepClear);
+  a.foot === b.foot &&
+  a.top === b.top &&
+  a.formsTop === b.formsTop &&
+  sameRect(a.corner, b.corner) &&
+  sameRect(a.keepClear, b.keepClear);
 
 export interface AskedFrame {
   readonly x: number;

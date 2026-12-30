@@ -5,7 +5,11 @@ import { prefersLessMotion } from "../../../components/campaign/shared/entrance.
 import "../../../components/table-view/mc-layout-options/mc-layout-options.js";
 import "../../../components/table-view/mc-layout-picker/mc-layout-picker.js";
 import { TABLE_VIEW_FEATURE } from "../../../components/table-view/table-view.feature.js";
-import type { TableViewEventDetail, TableViewPageModel } from "../../../components/table-view/table-view.types.js";
+import type {
+  TableViewChoice,
+  TableViewEventDetail,
+  TableViewPageModel,
+} from "../../../components/table-view/table-view.types.js";
 import { FeatureElement } from "../../../dom/feature-element.js";
 import { McTableViewPageStyles } from "./mc-table-view-page.styles.js";
 
@@ -117,6 +121,17 @@ export class McTableViewPage extends FeatureElement<TableViewEventDetail> {
     </div>`;
   }
 
+  #choice(choice: TableViewChoice | null) {
+    if (!choice) return nothing;
+    return html`<mc-segments
+      page
+      class="choice"
+      .heading=${choice.title}
+      .detail=${choice.detail}
+      .options=${choice.cells}
+    ></mc-segments>`;
+  }
+
   override render() {
     const model = this.model;
     if (!model) return nothing;
@@ -153,17 +168,7 @@ export class McTableViewPage extends FeatureElement<TableViewEventDetail> {
             layout-id=${model.choices.find((choice) => choice.selected)?.id ?? ""}
             language=${model.language}
           ></mc-layout-options>
-          ${
-            model.minions
-              ? html`<mc-segments
-                  page
-                  class="minions"
-                  .heading=${model.minions.title}
-                  .detail=${model.minions.detail}
-                  .options=${model.minions.cells}
-                ></mc-segments>`
-              : nothing
-          }
+          ${this.#choice(model.minions)}${this.#choice(model.forms)}
         </div>
         <footer>${allSettings}${side ? this.#done(model) : nothing}</footer>
       </div>`;

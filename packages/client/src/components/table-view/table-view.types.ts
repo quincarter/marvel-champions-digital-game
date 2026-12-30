@@ -9,9 +9,17 @@ export const TABLE_VIEW_EVENT = "mc-table-view";
 export type TableViewEventDetail =
   | { readonly type: "layout"; readonly id: string }
   | { readonly type: "minions"; readonly value: string }
+  | { readonly type: "forms"; readonly value: string }
   | { readonly type: "all-settings" }
   /** Done, or back to the menu it was opened from. */
   | { readonly type: "done" };
+
+/** A setting of the table with a few values, as a row of cells. */
+export interface TableViewChoice {
+  readonly title: string;
+  readonly detail: string;
+  readonly cells: readonly McSegmentOption[];
+}
 
 export interface TableViewPageModel {
   readonly fit: TableViewFit;
@@ -24,11 +32,9 @@ export interface TableViewPageModel {
   /** Said under the tiles: a pick is loading, it or the saved layout could not be had, or this game keeps the table it has. */
   readonly note: string | null;
   /** The Minions choice, on a layout that lays them as the player picks; null elsewhere. */
-  readonly minions: {
-    readonly title: string;
-    readonly detail: string;
-    readonly cells: readonly McSegmentOption[];
-  } | null;
+  readonly minions: TableViewChoice | null;
+  /** The Forms choice, on a layout that asks "Which form?" in a yellow box; null elsewhere. */
+  readonly forms: TableViewChoice | null;
   readonly doneLabel: string;
   /** The B / Esc glyph hung on Done while a keyboard or pad is in use. */
   readonly doneGlyph: ControlGlyph | null;
