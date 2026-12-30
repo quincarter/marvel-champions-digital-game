@@ -1,0 +1,31 @@
+{
+  "order": 1,
+  "alt": {
+    "wide": {
+      "en": "Carol Danvers and Hawkeye against Rhino on the Classic table",
+      "es": "Carol Danvers y Ojo de Halcón contra Rino en la mesa Clásica"
+    },
+    "tall": {
+      "en": "Captain Marvel and three allies on the Classic table, on a phone",
+      "es": "Capitana Marvel y tres aliados en la mesa Clásica, en un teléfono"
+    }
+  },
+  "clips": {
+    "wide": {
+      "fixture": "hand-drag",
+      "play": "fromHand"
+    },
+    "tall": {
+      "fixture": "attackers",
+      "play": "attackByButtons"
+    }
+  },
+  "docs": {
+    "desktop": {
+      "size": [1440, 900]
+    },
+    "phone": {
+      "size": [412, 924]
+    }
+  }
+}

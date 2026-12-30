@@ -43,10 +43,15 @@ export const SITE_DATA = [
 
 /**
  * Inputs by pattern: every workspace package manifest (`packages/<name>/package.json`), whether or not the trace
- * reached it, and changie's released notes (`.changes/vX.Y.Z.md`, the release history), not its unreleased fragments,
- * which nearly every pull request adds.
+ * reached it, changie's released notes (`.changes/vX.Y.Z.md`, the release history), not its unreleased fragments,
+ * which nearly every pull request adds, and what the landing page shows of each table layout, which it finds with
+ * `import.meta.glob` (`src/site/landing/table-clips.ts`).
  */
-const INPUT_PATTERNS = [/^packages\/[^/]+\/package\.json$/, /^\.changes\/v[\d.]+\.md$/];
+const INPUT_PATTERNS = [
+  /^packages\/[^/]+\/package\.json$/,
+  /^\.changes\/v[\d.]+\.md$/,
+  /^packages\/client\/src\/table-layouts\/[^/]+\/(landing\/|intro\.ts$|preview-[^/]+$)/,
+];
 
 /** The files the trace starts from, repo-relative. */
 const ROOTS = ["packages/client/vite.site.config.ts", "packages/client/vite-release-history.ts"];

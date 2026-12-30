@@ -52,8 +52,9 @@ import { creatorsOf } from "./creators.js";
 import { campaignPartName, groupByBatch, shelvesOf, type BatchMod, type ModBatch } from "./mod-batches.js";
 import { GAME_ROSTER } from "./game-roster.js";
 import { LANDING_TEXT } from "./landing-text.js";
-import { publishedOnly } from "./published.js";
+import { isPublished, publishedOnly } from "./published.js";
 import { onScrollFrame, reducedMotion, revealOnScroll, scrollSteps, scrollTopForStep } from "./scroll-motion.js";
+import { TABLES_SINCE, tableClips } from "./table-clips.js";
 import boardShot from "../../../site/landing/showcase/board-play.jpg";
 import scenarioShot from "../../../site/landing/showcase/scenario-select.jpg";
 import seatsShot from "../../../site/landing/showcase/seats.jpg";
@@ -435,6 +436,15 @@ function drawShots(): void {
   );
 }
 
+const drawTableClips = tableClips($("table-rows"));
+
+function drawTables(): void {
+  // Not while the latest release is unknown, which `isPublished` lets through: this must not announce it early.
+  const out = latestTag !== null && isPublished(TABLES_SINCE, latestTag);
+  $("tables").hidden = !out;
+  if (out) drawTableClips(t, language);
+}
+
 /** The campaigns' comic pages, in story order, each with the beat it tells. */
 function drawStory(): void {
   storySection.draw(
@@ -713,6 +723,7 @@ function draw(): void {
   drawArt();
   drawStats();
   drawShots();
+  drawTables();
   drawStory();
   drawHeroes();
   drawVillains();
@@ -748,11 +759,13 @@ onScrollFrame(() => {
 
 void fetchLatestRelease(LATEST_RELEASE_API).then((latest) => {
   const next = latest ?? BUILT_RELEASE;
-  // A release published since the build (or one the build's GitHub call missed) joins the news and the stage.
+  // A release published since the build (or one the build's GitHub call missed) joins the news and the stage, and
+  // brings the section about what it added.
   if (next && next.tag_name !== latestTag) {
     latestTag = next.tag_name;
     drawNews();
     drawShots();
+    drawTables();
   }
   // The build's copy already shows that release with the same files: leave the panel (and any focus in it) alone. A
   // file uploaded since the build (an installer, the Steam script) redraws it.

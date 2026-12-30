@@ -1304,7 +1304,10 @@ export class BoardController {
   /** The characters the "Who attacks?" bar offers, or null when it isn't open. */
   sourceChoice(): SourceChoiceView | null {
     if (this.#selection.kind !== "choosingSource") return null;
-    return { power: this.#selection.power, sources: this.#selection.sources };
+    const { power, sources } = this.#selection;
+    // Worded anew: the language can change while the question is open.
+    const now = new Map(this.powerSourcesFor(power).map((source) => [source.instanceId, source]));
+    return { power, sources: sources.map((source) => now.get(source.instanceId) ?? source) };
   }
 
   /**

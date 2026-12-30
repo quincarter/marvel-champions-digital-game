@@ -1,6 +1,7 @@
 /** "Attack it" and "Thwart it" on a card's Inspect sheet: the target is picked first, so only who goes is left to ask. */
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { GameState, InstanceId } from "@mc/engine";
+import { inLanguage } from "../../i18n/translate.js";
 import { LocalEngineHost } from "../../engine/local-host.js";
 import { appSession } from "../../session.js";
 import { defaultSettings } from "../../settings.js";
@@ -82,6 +83,16 @@ describe("a basic power at the card inspected", () => {
     expect(controller.strikeAt(game().players[0]!.hand[0]!)).toBeNull();
     controller.strike(villain());
     expect(controller.strikeAt(villain())).toBeNull();
+  });
+
+  test("says what going costs in the player's language, also after a switch while it asks", () => {
+    const controller = new BoardController(host());
+    controller.strike(villain());
+    const notes = (language: "en" | "es"): string[] =>
+      inLanguage(language, () => controller.sourceChoice()!.sources.map(({ shortNote }) => shortNote));
+    expect(notes("en")).toContain("No damage");
+    expect(notes("es")).toContain("Sin daño");
+    expect(notes("es")).toContain("Recibe 1 de daño");
   });
 
   test("a table that is only watched offers none", () => {

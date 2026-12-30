@@ -2,7 +2,8 @@
  * The list of table layouts, and the one in use.
  *
  * To add a layout: a folder of its own beside `classic/`, a line here that imports it on demand, and its browser tests
- * in `e2e/table-layouts/<id>/`. To remove one: delete all three. No other file may name it
+ * in `e2e/table-layouts/<id>/`. The folder also holds `landing/landing.json`, which says what the landing page shows of
+ * it, and the clips and pictures `scripts/record-landing-tables.mjs` makes from that. To remove one: delete all three. No other file may name it
  * (`table-layouts.guard.test.ts`), and a player who had picked it gets Classic.
  */
 
@@ -22,7 +23,6 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
   // Always in the bundle: it is what a layout that cannot be loaded falls back to, offline included.
   {
     id: DEFAULT_TABLE_LAYOUT_ID,
-    name: { en: "Classic", es: "Clásica" },
     ...classicIntro,
     picture: [
       { d: "M0 0H120V76H0Z", fill: "ink" },
@@ -35,7 +35,6 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
   },
   {
     id: "playmat",
-    name: { en: "Playmat", es: "Tapete" },
     picture: [
       { d: "M0 0H120V76H0Z", fill: "ink" },
       { d: "M4 4H116V30H4ZM4 34H116V60H4Z", fill: "red" },
@@ -58,7 +57,6 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
   },
   {
     id: "face-off",
-    name: { en: "Face-off", es: "Cara a cara" },
     picture: [
       { d: "M0 0H120V76H0Z", fill: "ink" },
       { d: "M0 0H33L27 76H0Z", fill: "caution" },

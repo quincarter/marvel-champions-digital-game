@@ -32,6 +32,11 @@ const en = {
   "shots.setup": "Setting up the table, step by step as the rulebook says",
   "shots.board": "Your turn against Rhino",
 
+  "tables.title": 'Three tables, <span class="g">one game</span>',
+  "tables.text": "Pick how your cards lie, and switch in the middle of a game.",
+  "tables.play": "Play the {name} clip",
+  "tables.pause": "Pause the {name} clip",
+
   "story.title": "Story-rich campaigns",
   "story.text":
     "Campaign scenarios that immerse you in the story, chapter by chapter, with comic pages between the fights. Comic art by Joey Vazquez.",
@@ -179,6 +184,11 @@ const es: Catalog<LandingKey> = {
   "shots.seats": "Ocupad vuestros asientos: hasta cuatro héroes, cada uno con su mazo",
   "shots.setup": "Preparando la mesa, paso a paso como dice el reglamento",
   "shots.board": "Tu turno contra Rhino",
+
+  "tables.title": 'Tres mesas, <span class="g">una partida</span>',
+  "tables.text": "Elige cómo se colocan tus cartas y cámbialo en plena partida.",
+  "tables.play": "Reproducir el vídeo de la mesa {name}",
+  "tables.pause": "Pausar el vídeo de la mesa {name}",
 
   "story.title": "Campañas llenas de historia",
   "story.text":

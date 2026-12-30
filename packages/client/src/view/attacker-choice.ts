@@ -177,16 +177,12 @@ export function powerSources(
     // "Takes 1 damage (2 vs assault)" only when the two columns differ; one number otherwise.
     const split = mixed && other.damage !== main.damage;
     const damageNote = (long: boolean): string => {
-      if (consequential === 0 && !split) return long ? "No consequential damage" : "No damage";
-      const base = long ? `Takes ${main.damage} consequential damage` : `Takes ${main.damage} damage`;
-      return split ? `${base} (${other.damage} vs assault)` : base;
+      if (consequential === 0 && !split) return t(long ? "attacker.damage.none.long" : "attacker.damage.none");
+      const base = t(long ? "attacker.damage.long" : "attacker.damage", { damage: main.damage });
+      return split ? t("attacker.damage.split", { base, damage: other.damage }) : base;
     };
-    const note = cancelledBy
-      ? `${cancelledBy === "stunned" ? "Stunned" : "Confused"}: exhausts, removes the ${cancelledBy === "stunned" ? "stun" : "confusion"}, no ${power}`
-      : damageNote(true);
-    const shortNote = cancelledBy
-      ? `${cancelledBy === "stunned" ? "Stunned" : "Confused"}: no ${power}`
-      : damageNote(false);
+    const note = cancelledBy ? t(`attacker.${cancelledBy}.long`) : damageNote(true);
+    const shortNote = cancelledBy ? t(`attacker.${cancelledBy}`) : damageNote(false);
     // Additional damage shared by every target is part of what this attacker would do (`view/attack-amount.ts`).
     const amounts = power === "attack" ? attackAmountsOf(state, deps, entry.example.playerId, id, targets) : null;
     const extra = amounts ? sharedAdditional(amounts) : 0;

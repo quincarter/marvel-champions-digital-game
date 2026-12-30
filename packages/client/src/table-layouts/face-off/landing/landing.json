@@ -1,0 +1,53 @@
+{
+  "order": 3,
+  "alt": {
+    "wide": {
+      "en": "Captain Marvel and Rhino facing each other on the Face-off table",
+      "es": "Capitana Marvel y Rino frente a frente en la mesa Cara a cara"
+    },
+    "tall": {
+      "en": "Captain Marvel and Rhino facing each other on the Face-off table, on a phone",
+      "es": "Capitana Marvel y Rino frente a frente en la mesa Cara a cara, en un teléfono"
+    }
+  },
+  "clips": {
+    "wide": {
+      "fixture": "attackers",
+      "play": "attackByDragging"
+    },
+    "tall": {
+      "fixture": "attackers",
+      "play": "attackByButtons"
+    }
+  },
+  "docs": {
+    "desktop": {
+      "size": [1440, 900]
+    },
+    "tucked": {
+      "size": [1440, 900],
+      "fixture": "attackers",
+      "options": {
+        "characterCards": "tucked",
+        "characterCard": "tucked"
+      }
+    },
+    "phone": {
+      "size": [412, 924]
+    },
+    "sideways": {
+      "size": [860, 412]
+    },
+    "tablet": {
+      "size": [1024, 768]
+    },
+    "ultrawide": {
+      "size": [3440, 1440]
+    },
+    "drag": {
+      "size": [1440, 900],
+      "fixture": "attackers",
+      "ask": "drag"
+    }
+  }
+}
