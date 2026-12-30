@@ -2,9 +2,14 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { BoardModel, CharacterPanel } from "../../../view/board-model.js";
 import { rectsOverlap, type Rect } from "../../../view/layout.js";
 import type { BoardDrawContext } from "../context.js";
-import { drawActiveVillain } from "./enemies.js";
+import { drawActiveVillain, placeLabels } from "./enemies.js";
 
-const drawn = vi.hoisted(() => ({ top: null as number | null, badges: [] as Rect[], notes: [] as Rect[] }));
+const drawn = vi.hoisted(() => ({
+  top: null as number | null,
+  badges: [] as Rect[],
+  notes: [] as Rect[],
+  card: null as Rect | null,
+}));
 
 vi.mock("phaser", () => {
   const anything: unknown = new Proxy(function () {}, {
@@ -35,6 +40,7 @@ const card = { x: 180, y: 40, width: 104, height: 145 };
 function notesOver(
   panel: Partial<CharacterPanel>,
   villainLabels: BoardDrawContext["villainLabels"] = "health",
+  room: Rect = card,
 ): readonly Rect[] {
   const ctx = {
     villainLabels,
@@ -45,7 +51,10 @@ function notesOver(
     ...{ instanceId: "rhino", boostCount: 0, effects: [], inactiveKeywords: [], attachments: [] },
     ...panel,
   } as unknown as CharacterPanel;
-  drawActiveVillain(ctx, card, villain, { villains: [] } as unknown as BoardModel);
+  const model = { villains: [] } as unknown as BoardModel;
+  const placed = placeLabels(ctx, room, villain, model, { shape: "card" });
+  drawActiveVillain(ctx, placed.card, villain, model, placed.labels);
+  drawn.card = placed.card;
   return drawn.notes;
 }
 
@@ -53,6 +62,7 @@ beforeEach(() => {
   drawn.top = null;
   drawn.badges = [];
   drawn.notes = [];
+  drawn.card = null;
 });
 
 it("lays the note of his boost cards off his numbers and their bonuses", () => {
@@ -75,9 +85,13 @@ it('leaves "Can\'t be hurt" to his health bar', () => {
 });
 
 it.each(["above", "below"] as const)("has all his labels off his card with the setting at %s", (place) => {
-  const notes = notesOver({ unhurtable: true, hp: { current: 12, max: 12 }, boostCount: 1 }, place);
+  const notes = notesOver({ unhurtable: true, hp: { current: 12, max: 12 }, boostCount: 1 }, place, {
+    ...card,
+    width: 160,
+    height: 224,
+  });
   expect(notes).toHaveLength(2);
-  for (const note of notes) expect(place === "above" ? note.y < card.y + 40 : note.y > card.y + 100).toBe(true);
+  for (const note of notes) expect(rectsOverlap(note, drawn.card!)).toBe(false);
 });
 
 it("keeps a note above the plates over his health", () => {

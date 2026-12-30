@@ -127,6 +127,7 @@ import type { CountedCard } from "../../view/counted-cards.js";
 import { flashStruck, shakeStruck } from "./loose/struck-card.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
 import { characterCardSpot } from "../../view/character-card.js";
+import type { VillainLabels } from "../../view/villain-labels.js";
 import { drawCharacterCard } from "./character-card.js";
 import { drawDealtParts } from "./dealt-pile.js";
 import { boardTokenSize } from "./first-player-token.js";
@@ -345,11 +346,8 @@ export function drawSide(
 
   const taps: Tap[] = [];
   const notesCeiling = seatBadges.length > 0 ? ceiling + MIN_RING + 4 : ceiling;
-  // A villain whose card lies on his picture may have his labels off it (`Settings.villainLabels`).
-  const labelled = kind === "villain" && !low && side.card?.mode === "shown" && side.card.under !== "foot";
-  const labelsAt = labelled ? ctx.villainLabels : "health";
   /** The words over the name, and the small cards over them; `counted` lie there as cards and are not said in words. */
-  const stackWith = (counted: readonly CountedCard[], labelsOver = false) => {
+  const stackWith = (counted: readonly CountedCard[], labelsAt: VillainLabels = "health") => {
     const asCards = new Set(counted.map(({ chip }) => chip.instanceId));
     const said = blocksOf(
       ctx,
@@ -366,8 +364,8 @@ export function drawSide(
       dim,
       taps,
     );
-    const over = labelsOver ? said.filter((block) => block.label) : [];
-    const blocks = labelsOver ? said.filter((block) => !block.label) : said;
+    const over = labelsAt === "above" ? said.filter((block) => block.label) : [];
+    const blocks = labelsAt === "above" ? said.filter((block) => !block.label) : said;
     const plan = planSideStack({
       info,
       // The notes fold sooner where Team-Up rings need the room over them.
@@ -383,18 +381,25 @@ export function drawSide(
     const room = { stackTop: plan.top, tagFoot };
     const aside =
       low || !options.aside ? null : heroAsideOf(ctx, side, options.aside, room, { host: id, cards: counted });
-    return { blocks, plan, aside, over, overHeight: over.reduce((sum, { height }) => sum + height + STACK_GAP, 0) };
+    const overHeight = over.reduce((sum, { height }) => sum + height + STACK_GAP, 0);
+    return { labelsAt, blocks, plan, aside, over, overHeight };
   };
   const counted = low || kind !== "hero" ? [] : countedOf(ctx, panel.attachments);
   const cardsToo = counted.length > 0 ? stackWith(counted) : null;
-  const overCard = labelsAt === "above" ? stackWith([], true) : null;
-  // Only while his card stays large enough to be read under them.
-  const overFits =
-    overCard !== null &&
-    side.card !== undefined &&
-    characterCardSpot(side, side.card, { stackTop: overCard.plan.top, tagFoot: tagFoot + overCard.overHeight }).mode ===
-      "shown";
-  const { blocks, plan, aside, over, overHeight } = overFits ? overCard : cardsToo?.aside ? cardsToo : stackWith([]);
+  // A villain's labels stand off his card only while it is drawn large enough to be read beside them.
+  const labelled =
+    kind === "villain" && !low && ctx.villainLabels !== "health" && side.card && side.card.under !== "foot"
+      ? stackWith([], ctx.villainLabels)
+      : null;
+  const labelsFit =
+    labelled !== null &&
+    characterCardSpot(side, side.card!, { stackTop: labelled.plan.top, tagFoot: tagFoot + labelled.overHeight })
+      .mode === "shown";
+  const { labelsAt, blocks, plan, aside, over, overHeight } = labelsFit
+    ? labelled
+    : cardsToo?.aside
+      ? cardsToo
+      : stackWith([]);
 
   // What the name's line holds: the name, and the tag at its end.
   const nameReach = besideNameFits && nameTag ? name.width + NAME_TAG_GAP + nameTag.width : name.width;

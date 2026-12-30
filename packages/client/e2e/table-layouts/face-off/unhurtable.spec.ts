@@ -15,3 +15,9 @@ test("the Villain's labels setting has it under his card, over his name", async 
   expect(rise).toBeGreaterThan(20);
   expect(rise).toBeLessThan(140);
 });
+
+test("in a window too low for his card, the setting leaves it in his health bar", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 560 });
+  // On the line of his health; as a note over his picture it would read false.
+  expect(await unhurtableSaid(page, LAYOUT, "above")).toEqual([true]);
+});

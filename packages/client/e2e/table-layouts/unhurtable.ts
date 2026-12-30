@@ -23,8 +23,12 @@ async function kingpinTable(page: Page, layout: string, villainLabels: "health" 
 }
 
 /** Every "Can't be hurt" on the table, true where it stands on the line of his health. */
-export async function unhurtableSaid(page: Page, layout: string): Promise<readonly boolean[]> {
-  const { said, health } = await kingpinTable(page, layout, "health");
+export async function unhurtableSaid(
+  page: Page,
+  layout: string,
+  labels: "health" | "above" | "below" = "health",
+): Promise<readonly boolean[]> {
+  const { said, health } = await kingpinTable(page, layout, labels);
   return said.map((words) => health.some((bar) => Math.abs(bar.y - words.y) < 12 && Math.abs(bar.x - words.x) < 160));
 }
 

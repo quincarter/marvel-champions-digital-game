@@ -411,7 +411,7 @@ export function drawActiveVillain(
   card: Rect,
   active: CharacterPanel,
   model: BoardModel,
-  labels: readonly PlacedLabel[] = placeLabels(ctx, card, active, model, { shape: "card" }).labels,
+  labels: readonly PlacedLabel[],
 ): void {
   const dropped: string[] = [];
   let badges: readonly Rect[] = [];

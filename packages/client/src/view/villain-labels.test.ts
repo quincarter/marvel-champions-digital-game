@@ -38,8 +38,22 @@ it("takes no more than two rows, and gives no spot to a label past them", () => 
   expect(card.height).toBeGreaterThan(CARD.height * 0.8);
 });
 
-it("leaves his card alone with nothing to say", () => {
-  expect(labelledCard(CARD, "above", [], { shape: "card" })).toEqual({ card: CARD, spots: [] });
+it("keeps his card the same size with a label and with none, so a boost card never moves him", () => {
+  const { card } = labelledCard(CARD, "above", [], { shape: "card" });
+  expect(card).toEqual(labelledCard(CARD, "above", ["Boost ×1"], { shape: "card" }).card);
+});
+
+it.each([
+  ["a whole card at the least it is read at", "card", { x: 0, y: 0, width: 100, height: 140 }],
+  ["a phone's tile while the villain acts", "tile", { x: 0, y: 0, width: 56, height: 79 }],
+] as const)("takes nothing from %s: its labels stay on it", (_name, shape, room) => {
+  expect(labelledCard(room, "above", ["Can't be hurt"], { shape })).toEqual({ card: room, spots: [null] });
+});
+
+it("leaves the second row on his card where only one leaves it large enough", () => {
+  const { card, spots } = labelledCard({ x: 0, y: 0, width: 56, height: 90 }, "below", LABELS, { shape: "tile" });
+  expect(card.height).toBe(73);
+  expect(spots.map((spot) => spot !== null)).toEqual([true, false, false]);
 });
 
 it("starts the labels at his card's own left edge", () => {

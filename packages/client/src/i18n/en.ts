@@ -4241,7 +4241,7 @@ export const en = {
     "On every table but Classic, writes an attached card's name and how to remove it along its edge, and your form and aspects (“Alter-ego · Aggression”) on your hero's card. When off, counters, damage and abilities you can use still show, a line about an attached card that stands apart from it still names it, and Inspect still says everything.",
   "settings.villainLabels.title": "Villain's labels",
   "settings.villainLabels.detail":
-    "Where the villain's labels stand, such as “Can't be hurt”, “Active” and his boost cards. Health bar keeps them on the lower part of his card. Above and Below move them off his card. Where the table shows no card for him, they stay with his health.",
+    "Where the villain's labels stand, such as “Can't be hurt” and his boost cards. Health bar keeps them on the lower part of his card. Above and Below move them off his card. Where the table shows no card for him, they stay with his health.",
   "settings.villainLabels.health": "Health bar",
   "settings.villainLabels.above": "Above",
   "settings.villainLabels.below": "Below",

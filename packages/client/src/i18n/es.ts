@@ -4303,7 +4303,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "En todas las mesas menos la clásica, escribe en el borde de una carta vinculada su nombre y cómo quitarla, y tu forma y tus aspectos («Alter ego · Agresividad») en la carta de tu héroe. Si lo desactivas, los contadores, el daño y las capacidades que puedes usar se siguen viendo, una línea sobre una carta vinculada que está aparte de ella la sigue nombrando, y Examinar lo sigue diciendo todo.",
   "settings.villainLabels.title": "Etiquetas del villano",
   "settings.villainLabels.detail":
-    "Dónde van las etiquetas del villano, como «No recibe daño», «Activo» y sus cartas de aumento. Barra de vida las deja en la parte baja de su carta. Encima y Debajo las sacan de la carta. Donde la mesa no muestra su carta, se quedan junto a su vida.",
+    "Dónde van las etiquetas del villano, como «No recibe daño» y sus cartas de aumento. Barra de vida las deja en la parte baja de su carta. Encima y Debajo las sacan de la carta. Donde la mesa no muestra su carta, se quedan junto a su vida.",
   "settings.villainLabels.health": "Barra de vida",
   "settings.villainLabels.above": "Encima",
   "settings.villainLabels.below": "Debajo",
