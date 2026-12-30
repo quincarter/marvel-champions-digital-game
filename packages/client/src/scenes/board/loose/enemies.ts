@@ -312,15 +312,17 @@ function roomIn(
 /** The active villain: a bare card at the right of its spot. */
 export function drawActiveVillain(ctx: BoardDrawContext, card: Rect, active: CharacterPanel, model: BoardModel): void {
   const dropped: string[] = [];
+  let badges: readonly Rect[] = [];
   drawCharacter(ctx, card, active, {
     shape: "card",
     // What is attached to him is drawn by `drawGroupedVillain`, never as chips on the card.
     attachmentsElsewhere: true,
     onTagDropped: (tag) => dropped.push(tag),
+    onStatBlock: (_top, covered) => (badges = covered),
   });
   const seat =
     model.villains.length > 1 ? model.villains.find((one) => one.panel.instanceId === active.instanceId) : undefined;
-  drawVillainTags(ctx, card, active, seat, dropped);
+  drawVillainTags(ctx, card, active, seat, dropped, badges);
 }
 
 /** Another villain: a tile of his picture, with each card attached to him to press; a defeated one is a line of words. */
@@ -340,6 +342,8 @@ function drawVillainTags(
   panel: CharacterPanel,
   seat: VillainPanel | undefined,
   dropped: readonly string[],
+  /** What his numbers and their bonuses cover. */
+  badges: readonly Rect[],
 ): void {
   const tags: { readonly words: string; readonly fill: number }[] = [];
   const plain = (words: string | null): void => {
@@ -355,6 +359,7 @@ function drawVillainTags(
   plain(inactiveKeywordNote(panel.inactiveKeywords));
 
   const taken: Rect[] = [
+    ...badges,
     ...panel.attachments.flatMap((attachment) => ctx.frame.hitRects.get(attachment.instanceId) ?? []),
     ...[...ctx.frame.statRects].flatMap(([key, rect]) => (key.startsWith(`${panel.instanceId}:`) ? [rect] : [])),
   ];

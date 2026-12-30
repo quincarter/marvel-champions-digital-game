@@ -20,7 +20,7 @@ import { dealtPileParts } from "../../../../view/dealt-pile.js";
 import { onIdentity } from "../../../../view/hero-side-cards.js";
 import { foldedOwnCards, ownCards } from "../../../../view/own-cards.js";
 import { countedFit, HEADING_WORDS, ownTiles } from "../../../../view/own-tiles.js";
-import { CARD_ASPECT, isShortHeight, type Rect } from "../../../../view/layout.js";
+import { CARD_ASPECT, type Rect } from "../../../../view/layout.js";
 import { faceCardIn, faceTagRoom } from "../../../../view/low-table.js";
 import { payingCards } from "../../../../view/pay-on-table.js";
 import { playGroupFor } from "../../../../view/play-sheet-cards.js";
@@ -45,7 +45,7 @@ import { drawPictureTile } from "./picture-tile.js";
 const TOKEN = 30;
 
 export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
-  const card = faceCardIn(ctx.scene.scale.gameSize, rect);
+  const card = faceCardIn(ctx, rect);
   if (card) {
     drawLooseIdentity(ctx, card, model);
     ctx.frame.tagRooms.set(model.me.instanceId, faceTagRoom(card));
@@ -95,13 +95,18 @@ function planTilePlay(ctx: BoardDrawContext, rect: Rect, model: BoardModel, coun
   const own = ownCards(model);
   const folded = foldedOwnCards(model);
   const column = ctx.formFactor === "tabletPortrait";
-  const low = isShortHeight(ctx.scene.scale.gameSize);
+  const { lowTable } = ctx;
   const beside = ownTiles({
     ...{ allies, rest, apart, groups: closed, ally: "ally", hosts: OWN_HOSTS, heading: HEADING, column },
-    ...{ tiles: own.length + counted, folded: folded.length + counted, opened: opened ? ctx.opened!.rect : null, low },
+    ...{
+      tiles: own.length + counted,
+      folded: folded.length + counted,
+      opened: opened ? ctx.opened!.rect : null,
+      lowTable,
+    },
   });
   const cards = beside?.tiles.length === own.length + counted ? own : folded;
-  const lie = beside ?? smallPlayLie(allies, rest, closed, "ally", HEADING, true, low);
+  const lie = beside ?? smallPlayLie(allies, rest, closed, "ally", HEADING, { lowTable });
   const sort = model.myPlayArea.length > 1 ? (beside ? beside.sort : sortPlace(lie.places)) : null;
   return {
     groups,

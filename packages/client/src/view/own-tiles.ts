@@ -73,8 +73,8 @@ export interface OwnTilesInput<Group extends string> {
   readonly column: boolean;
   /** The row one of the player's own groups is fanned out in. */
   readonly opened: Rect | null;
-  /** As `smallPlayLie` takes it. */
-  readonly low?: boolean;
+  /** `BoardLayout.lowTable`. */
+  readonly lowTable: boolean;
 }
 
 export interface OwnTiles<Group extends string> extends SmallPlayLie<Group> {
@@ -125,9 +125,9 @@ function* ways<Group extends string>(
   least: number,
 ): Generator<OwnTiles<Group>> {
   const cramped = least < WIDTH.least;
-  const { allies, rest, apart, groups, ally, heading, opened } = input;
+  const { allies, rest, apart, groups, ally, heading, opened, lowTable } = input;
   const lay = (first: Rect, under: Rect): SmallPlayLie<Group> =>
-    smallPlayLie(first, under, groups, ally, heading, true, input.low);
+    smallPlayLie(first, under, groups, ally, heading, { lowTable });
   const laid = (lie: SmallPlayLie<Group>, block: Block): OwnTiles<Group> => ({
     ...lie,
     ...block,
@@ -157,7 +157,7 @@ function* ways<Group extends string>(
   const rows = Array.from({ length: count }, (_unused, index) => index + 1);
 
   if (apart) {
-    if (input.low && isTallRow(allies)) yield* beside(allies, 1);
+    if (lowTable && isTallRow(allies)) yield* beside(allies, 1);
     yield* atHeadOfRow(input, count, least);
     if (cramped) for (const each of rows) yield* beside(allies, each);
   } else for (const each of [...rows].reverse()) yield* beside(allies, each);
@@ -175,13 +175,13 @@ function* ways<Group extends string>(
 
 /** At the head of one group's row in a hero's own column, its cards after them under their heading. */
 function* atHeadOfRow<Group extends string>(
-  { allies, rest, groups, ally, hosts, heading, opened, low }: OwnTilesInput<Group>,
+  { allies, rest, groups, ally, hosts, heading, opened, lowTable }: OwnTilesInput<Group>,
   count: number,
   least: number,
 ): Generator<OwnTiles<Group>> {
   // Each group in a row of its own, then some of them sharing one.
   for (const shares of [false, true]) {
-    const lie = smallPlayLie(allies, rest, groups, ally, heading, shares, low);
+    const lie = smallPlayLie(allies, rest, groups, ally, heading, { shares, lowTable });
     const sort = sortPlace(lie.places);
     for (const group of hosts) {
       const host = lie.places.find((place) => place.group === group);
@@ -232,15 +232,9 @@ function evenSplit<Group extends string>(input: OwnTilesInput<Group>): OwnTiles<
   // A window too low for any cards leaves no height at all.
   const height = down ? (area.height + GAP) / count - GAP : Math.max(CRAMPED.stacked, Math.min(TALLEST, area.height));
   const room = { ...area, x: area.x + taken, width: area.width - taken };
-  const lie = smallPlayLie(
-    inAllies ? room : allies,
-    inAllies && !apart ? rest : room,
-    groups,
-    ally,
-    heading,
-    true,
-    input.low,
-  );
+  const lie = smallPlayLie(inAllies ? room : allies, inAllies && !apart ? rest : room, groups, ally, heading, {
+    lowTable: input.lowTable,
+  });
   return {
     ...lie,
     tiles: Array.from({ length: count }, (_unused, index) => ({
@@ -330,11 +324,11 @@ export const countedFit = (
 
 /** Null with no tiles to lay. */
 export function ownTiles<Group extends string>(input: OwnTilesInput<Group>): OwnTiles<Group> | null {
-  const { allies, rest, apart, groups, ally, heading, opened } = input;
+  const { allies, rest, apart, groups, ally, heading, opened, lowTable } = input;
   if (input.tiles === 0) return null;
   if (input.column && !apart) {
     const { cards, rest: beside } = ownColumn(allies, input.tiles);
-    const lie = smallPlayLie(beside, rest, groups, ally, heading);
+    const lie = smallPlayLie(beside, rest, groups, ally, heading, { lowTable });
     return { ...lie, tiles: cards, sort: sortPlace(lie.places), room: rest, opened };
   }
   let best: { readonly laid: OwnTiles<Group>; readonly score: readonly number[] } | null = null;

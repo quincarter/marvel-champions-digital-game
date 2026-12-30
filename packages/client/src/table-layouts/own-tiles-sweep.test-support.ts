@@ -1,7 +1,7 @@
 /** Every small table with a hero's own cards on it, at rest and with each group open: nothing is lost or unreachable. */
 import { expect, it } from "vitest";
 import { alliesRead, GROUP_HEADING, smallPlayRects } from "../view/card-group.js";
-import { isShortHeight, rectsOverlap, type Rect } from "../view/layout.js";
+import { rectsOverlap, type Rect } from "../view/layout.js";
 import { pressPlaces } from "../view/own-cards.js";
 import { HEADING_WORDS, ownTiles } from "../view/own-tiles.js";
 import { PLAY_GROUPS, type PlayGroup } from "../view/play-sheet.js";
@@ -77,7 +77,6 @@ export function sweepOwnTiles(table: string, floors: Readonly<Record<string, Par
     holdTableDensity("tablet");
     await chooseTableLayout(table);
     const floor: Floor = { ...USUAL, ...floors[`${width}x${height}`] };
-    const low = isShortHeight({ width, height });
     const wrong = new Set<string>();
     const done = new Set<string>();
     for (const playerCount of [1, 2, 3, 4])
@@ -88,6 +87,7 @@ export function sweepOwnTiles(table: string, floors: Readonly<Record<string, Par
           // Held sideways a table may lay small whole cards instead.
           if (!layout.pictureTiles) continue;
           const { playArea, me, myPiles } = layout.zones;
+          const lowTable = layout.lowTable === true;
           const row = layout.opened?.rect ?? null;
           const rects = smallPlayRects(playArea!, me ?? null, myPiles ?? null, row);
           const opened = isMine(open) ? row : null;
@@ -107,7 +107,7 @@ export function sweepOwnTiles(table: string, floors: Readonly<Record<string, Par
               }));
               const hosts = ["support", "upgrade", "other", "campaign", "ally"] as const;
               const laid = ownTiles<PlayGroup>({
-                ...{ ...rects, ...own, groups, ally: "ally", hosts, heading: GROUP_HEADING, column, opened, low },
+                ...{ ...rects, ...own, groups, ally: "ally", hosts, heading: GROUP_HEADING, column, opened, lowTable },
               })!;
               if (laid.tiles.length !== own.tiles && laid.tiles.length !== own.folded) wrong.add(`${at}: lost one`);
               const cards = [...laid.places.map(({ rect }) => rect), ...(laid.opened ? [laid.opened] : [])];

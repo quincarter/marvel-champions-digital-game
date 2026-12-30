@@ -970,17 +970,23 @@ function tallRow<Group extends string>(
   // Over the allies, which are the widest, where there are several of them.
   const lead = groups.findIndex((each) => isAlly(each) && each.count > 1);
   const sorter = sorts ? (lead >= 0 ? lead : groups.length - 1) : -1;
+  /** How wide `at` is for Sort over it, which comes before every other wish. */
+  const sortFor = (least: number, at: number): number => (at === sorter ? Math.max(least, SORT.from) : least);
   const readyFor = (each: Held<Group>, at: number): number =>
     HEADING_READY[isAlly(each) ? "ally" : "plain"] + (at === sorter ? SORT.width + SORT.gap : 0);
   const steps = [...folds.keys(), folds.length].map((folded) => ({ folded, stack: TALL.stack as number }));
   for (const { folded, stack } of [...steps, { folded: folds.length, stack: TALL.leastStack }]) {
     const stacks = folds.slice(0, folded);
     const out = (each: Held<Group>): boolean => !stacks.includes(each);
-    const least = groups.map((each) =>
-      out(each) ? Math.max(across(each.count, isAlly(each) ? TALL.ally : TALL.plain), SEEN.tile) : stack,
-    );
+    const widthsWith = (stackWidth: number): readonly number[] =>
+      groups.map((each) =>
+        out(each) ? Math.max(across(each.count, isAlly(each) ? TALL.ally : TALL.plain), SEEN.tile) : stackWidth,
+      );
+    const cards = widthsWith(stack);
+    if (room < sumOf(cards)) continue;
+    const sorted = [stack, TALL.leastStack].map((each) => widthsWith(each).map(sortFor));
+    const least = sorted.find((widths) => sumOf(widths) <= room) ?? cards;
     const spare = room - sumOf(least);
-    if (spare < 0) continue;
     // First to the headings that would lose their words, then to the cards.
     const wants = groups.map((each, at) => Math.max(0, readyFor(each, at) - least[at]!));
     let left = spare;
@@ -995,7 +1001,7 @@ function tallRow<Group extends string>(
       const width = Math.floor(least[at]! + given[at]! + (left * weights[at]!) / sumOf(weights));
       const rect = { ...area, x, width };
       x += width + GEAR_GAP;
-      const sortsHere = at === sorter && width >= readyFor(each, at);
+      const sortsHere = at === sorter && width >= SORT.from;
       return {
         group: each.group,
         rect,
@@ -1019,10 +1025,15 @@ export function smallPlayLie<Group extends string>(
   groups: readonly { readonly group: Group; readonly count: number }[],
   ally: Group,
   heading: number,
-  /** False where a deck's tile goes at the head of a row: a group that shares one is too narrow to give it the width. */
-  shares = true,
-  /** A low table (`isShortHeight`), which has its groups in one row of tall tiles where that holds them. */
-  lowTable = false,
+  {
+    shares = true,
+    lowTable = false,
+  }: {
+    /** False where a deck's tile goes at the head of a row: a group that shares one is too narrow to give it the width. */
+    readonly shares?: boolean;
+    /** `BoardLayout.lowTable`: the groups lie in one row of tall tiles where that holds them. */
+    readonly lowTable?: boolean;
+  } = {},
 ): SmallPlayLie<Group> {
   const cramped = allies === rest ? crampedColumn(rest, groups, ally, heading) : null;
   if (cramped) return cramped;

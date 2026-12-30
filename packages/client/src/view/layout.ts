@@ -252,6 +252,11 @@ export interface BoardLayout {
    */
   readonly pictureTiles?: boolean;
   /**
+   * With `pictureTiles`, for a table short of height alone (`isShortHeight`): its rows are of tall tiles, and a hero or
+   * villain with a place of their own is a whole card (`view/low-table.ts`).
+   */
+  readonly lowTable?: boolean;
+  /**
    * Your identity and the villain each drawn as a side of the table. `enemies` then holds the rest of the villain's
    * cards (minions, environments, what is attached to the villain, any further villains). Absent: both are panels in
    * `me` and `enemies`.

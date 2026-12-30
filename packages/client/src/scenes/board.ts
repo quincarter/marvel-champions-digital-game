@@ -3559,6 +3559,7 @@ export class BoardScene extends Phaser.Scene {
       smallScreen: layout.smallScreen,
       glyphsFit: glyphsFitTable(layout),
       cornerGlyphs: glyphsOnCorners(layout),
+      lowTable: layout.lowTable === true,
       looseCards: layout.looseCards === true,
       table: layout.tableWindow,
       ...(layout.sides
@@ -3894,7 +3895,7 @@ export class BoardScene extends Phaser.Scene {
             inPlay: new Set(model.myPlayArea.map((panel) => panel.instanceId)),
             kind: "hero",
             playerId: model.perspectiveId,
-            statsElsewhere: powersSayStats(layout.basics),
+            statsElsewhere: powersSayStats(layout, this.#asking()),
             covers,
             dealt: model.myDealt,
             aside: heroSideCards(model, layout),
@@ -4717,6 +4718,12 @@ export class BoardScene extends Phaser.Scene {
       ? !this.#tableAsk.hand
       : this.#layout?.targetFoot !== undefined && this.#picksCharacter();
     return asksTable && model.hand.some((card) => card.instanceId === focused) ? null : focused;
+  }
+
+  /** Whether a question is up, or a play half made, which may stand over the row of basic powers. */
+  #asking(): boolean {
+    const asked = this.#tableAsk ?? this.#boxAsk ?? this.#frame.formBox;
+    return asked !== null || this.#controller.selection.kind !== "idle";
   }
 
   /** A pick among cards on the table: a target, or on a phone who attacks or thwarts. */
@@ -5868,8 +5875,8 @@ export class BoardScene extends Phaser.Scene {
     // Both sit in the zone's header row past its caption, or just above the zone where the scroll count is in the way
     // (`view/layer-marker.ts`): the long table and the phone's tabbed board share it.
     const spot = (width: number, shown: number) =>
-      glyphsOnCorners(layout)
-        ? layerMarkerAmong(play, { width, height: shown }, this.#playHeadings())
+      layout.pictureTiles
+        ? layerMarkerAmong(play, { width, height: shown }, this.#playHeadings(), layout.zones.me)
         : layerMarkerSpot(play, {
             width,
             height: shown,
@@ -5877,7 +5884,10 @@ export class BoardScene extends Phaser.Scene {
             captionRight: this.#frame.playAreaHeader.captionRight,
           });
     this.#hints.custom(triggerAtRest("rt"), height, ({ full, height: shown }) => spot(full, shown));
-    this.#pageWord = this.add.text(0, 0, "", textStyle(typeRole.label, surface.ink.hex)).setOrigin(0, 0.5);
+    // Loose cards lie on a dark ground, and the word may stand over a scheme's yellow bar.
+    const wordOn = layout.looseCards ? surface.paper.hex : surface.ink.hex;
+    this.#pageWord = this.add.text(0, 0, "", textStyle(typeRole.label, wordOn)).setOrigin(0, 0.5);
+    if (layout.looseCards) this.#pageWord.setStroke(cssOf(surface.ink.hex), 3);
     this.#syncPageWord();
     this.#hints.custom(
       (set, snapshot, held) => {

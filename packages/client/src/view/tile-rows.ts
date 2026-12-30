@@ -208,14 +208,14 @@ export function enemyTiles(
   extras: number,
   apart = false,
   widest: number = SMALL_TILE.maxWidth,
-  /** A low table (`isShortHeight`). */
-  low = false,
+  /** `BoardLayout.lowTable`. */
+  lowTable = false,
 ): EnemyTiles {
   if (apart && isColumn(rect)) return enemyColumn(rect, enemies, extras);
   if (extras === 0) return { extras: null, extraTiles: [], enemies: rect, rows: enemyRows(tileRows, rect, enemies) };
   // In a tall row each of his cards stands as high as the enemies do, where all of them fit so.
   const even = Math.floor((rect.width + TILE_GAP) / (enemies + extras)) - TILE_GAP;
-  const tall = low && apart && isTallRow(rect) && even >= TALL_LEAST;
+  const tall = lowTable && apart && isTallRow(rect) && even >= TALL_LEAST;
   const cap = tall ? Math.min(widest, even) : widest;
   const high = tall
     ? 1

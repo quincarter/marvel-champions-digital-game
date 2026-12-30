@@ -398,9 +398,14 @@ describe("glyphOnEdge", () => {
 describe("glyphsOnCorners", () => {
   const table = { looseCards: true, pictureTiles: true };
 
-  it("is for the phone's arrangement of loose cards, on a phone or a short screen", () => {
-    for (const formFactor of ["phone", "phoneLandscape", "tabletLandscape", "desktop"])
+  it("is for the phone's arrangement of loose cards, on a phone or a low table", () => {
+    for (const formFactor of ["phone", "phoneLandscape"])
       expect(glyphsOnCorners({ ...table, formFactor }), formFactor).toBe(true);
+    for (const formFactor of ["tabletLandscape", "desktop"]) {
+      expect(glyphsOnCorners({ ...table, lowTable: true, formFactor }), formFactor).toBe(true);
+      // The Tablet density lays a taller one out so too, whose buttons have the room.
+      expect(glyphsOnCorners({ ...table, formFactor }), formFactor).toBe(false);
+    }
     expect(glyphsOnCorners({ ...table, formFactor: "tabletPortrait" })).toBe(false);
     expect(glyphsOnCorners({ looseCards: true, formFactor: "desktop" })).toBe(false);
   });

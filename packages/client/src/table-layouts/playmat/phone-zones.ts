@@ -15,7 +15,8 @@ import {
   type LayoutOptions,
   type Rect,
 } from "../../view/layout.js";
-import { pilesAbreast } from "../../view/low-table.js";
+import { heroPlaceWidth, pilesAbreast } from "../../view/low-table.js";
+import { villainExtras } from "../../view/villain-extras.js";
 import { overReplay } from "../over-replay.js";
 import {
   isReplay,
@@ -206,8 +207,16 @@ function sideways({ formFactor, area, viewport, options }: PlaceInput): Ungroupe
   const villainWidth = Math.round(Math.min(width * (low ? 0.36 : 0.3), Math.max(84, upper * CARD_ASPECT)));
   const villain: Rect = { x: villainRight - villainWidth, y, width: villainWidth, height: upper };
   const threat: Rect = { x: left, y, width: villain.x - gap - left, height: upper };
-  const pilesIn = (mat: number): number => (low ? pilesAbreast(mat) : null) ?? clamp(Math.round(width * 0.125), 40, 60);
-  const pilesWidth = pilesIn(width);
+  const narrowPiles = clamp(Math.round(width * 0.125), 40, 60);
+  const pilesIn = (mat: number): number => (low ? pilesAbreast(mat) : null) ?? narrowPiles;
+  const row = options.villainRow;
+  const enemiesScroll = (piles: number): boolean => {
+    const room: Rect = { x: left, y: lowerY, width: width - piles - gap, height: lower };
+    const table = { apart: false, phone: false, lowTable: low };
+    return villainExtras(room, row?.minions ?? 0, row?.attached ?? 0, row?.environments ?? 0, table).tiles.rows.scrolls;
+  };
+  // Every minion in sight comes before a deck as large as they are.
+  const pilesWidth = enemiesScroll(pilesIn(width)) ? narrowPiles : pilesIn(width);
   const encounter: Rect = { x: villainRight - pilesWidth, y: lowerY, width: pilesWidth, height: lower };
   const enemies: Rect = { x: left, y: lowerY, width: encounter.x - gap - left, height: lower };
 
@@ -217,7 +226,7 @@ function sideways({ formFactor, area, viewport, options }: PlaceInput): Ungroupe
   const cardsRight = options.playerCount > 1 ? heroRight - teamWidth - gap : heroRight;
   const heroUpper = Math.round((inner - gap) * 0.54);
   const heroWidth = Math.round((heroRight - heroLeft) * 0.31);
-  const meWidth = low ? Math.max(84, Math.round(heroUpper * CARD_ASPECT)) : heroWidth;
+  const meWidth = low ? heroPlaceWidth(cardsRight - heroLeft, heroUpper, heroWidth) : heroWidth;
   const me: Rect = { x: heroLeft, y, width: meWidth, height: heroUpper };
   const playArea: Rect = { x: heroLeft, y, width: cardsRight - heroLeft, height: inner };
   const restY = y + heroUpper + gap;

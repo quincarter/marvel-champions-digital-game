@@ -360,6 +360,8 @@ export interface BoardDrawContext {
   readonly glyphsFit: boolean;
   /** The action buttons wear their key and pad glyphs on a corner (`glyphsOnCorners`). */
   readonly cornerGlyphs?: boolean;
+  /** `BoardLayout.lowTable`. */
+  readonly lowTable: boolean;
   /** The cards lie on the layout's own ground (`BoardLayout.looseCards`): the hand and the buttons leave it showing too. */
   readonly looseCards: boolean;
   /** How far down the numbers of characters drawn as whole sides reach (`BoardLayout.sides`). */

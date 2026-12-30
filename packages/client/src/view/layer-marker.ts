@@ -38,26 +38,35 @@ export function layerMarkerSpot(
   const x = marker.captionRight ?? zone.x + CAPTION_INSET + CAPTION_WIDTH;
   const right = (marker.headerRight ?? zone.x + zone.width) - GAP;
   if (x + marker.width <= right) return { x, y: zone.y + HEADER_CENTER };
-  return { x: zone.x + CAPTION_INSET, y: Math.max(marker.height / 2, zone.y - marker.height / 2 - 2) };
+  return aboveZone(zone, marker.height);
 }
+
+/** Over the gutter above the zone, and never off the top of the screen. */
+const aboveZone = (zone: Rect, height: number): MarkerSpot => ({
+  x: zone.x + CAPTION_INSET,
+  y: Math.max(height / 2, zone.y - height / 2 - 2),
+});
 
 /**
  * The same marker among a small table's headings, which have no caption beside them: on the first line of `words` (the
- * headings and Sort), as far right as it lies on none of them. Null where the line is full, and no marker is drawn.
+ * headings and Sort), as far right as it lies on none of them nor on the hero's card, `hero`. Where the line is full it
+ * goes just above the zone, as the other marker does.
  */
 export function layerMarkerAmong(
   zone: Rect,
   marker: { readonly width: number; readonly height: number },
   words: readonly Rect[],
-): MarkerSpot | null {
+  hero: Rect | null,
+): MarkerSpot {
   const first = [...words].sort((a, b) => a.y - b.y)[0];
   const y = first ? first.y + first.height / 2 : zone.y + HEADER_CENTER;
-  const ends = [zone.x + zone.width, ...words.map((word) => word.x - MARKER_GAP)].sort((a, b) => b - a);
+  const inWay = hero ? [...words, hero] : words;
+  const ends = [zone.x + zone.width, ...inWay.map((rect) => rect.x - MARKER_GAP)].sort((a, b) => b - a);
   for (const end of ends) {
     const spot = { x: end - marker.width, y: y - marker.height / 2, width: marker.width, height: marker.height };
-    if (spot.x >= zone.x && !words.some((word) => rectsOverlap(spot, word))) return { x: spot.x, y };
+    if (spot.x >= zone.x && !inWay.some((rect) => rectsOverlap(spot, rect))) return { x: spot.x, y };
   }
-  return null;
+  return aboveZone(zone, marker.height);
 }
 
 const MARKER_GAP = 4;

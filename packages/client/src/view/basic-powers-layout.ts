@@ -4,7 +4,7 @@
  * `scenes/board/action-bar.ts` draw it.
  */
 
-import type { Rect } from "./layout.js";
+import type { BoardLayout, Rect } from "./layout.js";
 
 /** DEF is shown, never pressed: it has no control, only the number. */
 export type PowerBurst = "thwart" | "attack" | "recover" | "defend";
@@ -33,16 +33,22 @@ const ROW_MAX_WIDTH = 84;
 
 export const isPowerRow = (area: Rect): boolean => area.height < ROW_UNDER;
 
-/** The width at which a row holds all three numbers and Change form, each as large as a side shows them. */
+/** The width at which a low table's row holds all three numbers and Change form, each as large as a side shows them. */
 export const ROW_SAYS_STATS = 231;
 
-/** Whether the powers on the ground say the hero's stats, so his side need not: a phone's narrow row does not. */
-export const powersSayStats = (basics: Rect | undefined): boolean =>
-  basics !== undefined && (!isPowerRow(basics) || basics.width >= ROW_SAYS_STATS);
+/**
+ * Whether the powers on the ground say the hero's stats, so his side need not: of rows, only a low table's wide one does,
+ * and not while a question may have its place (`asking`).
+ */
+export const powersSayStats = (
+  { basics, lowTable }: Pick<BoardLayout, "basics" | "lowTable">,
+  asking = false,
+): boolean =>
+  basics !== undefined && (!isPowerRow(basics) || (lowTable === true && basics.width >= ROW_SAYS_STATS && !asking));
 
 /** DEF, which is never pressed, is left to the hero's card, unless the row speaks for his side (`forSide`). */
 function powerRow(area: Rect, powers: readonly PowerBurst[], forSide: boolean): BasicPowersLayout {
-  const shown = forSide && powersSayStats(area) ? powers : powers.filter((key) => key !== "defend");
+  const shown = forSide ? powers : powers.filter((key) => key !== "defend");
   const count = shown.length + 1;
   const width = Math.min(ROW_MAX_WIDTH, Math.floor((area.width - ROW_GAP * (count - 1)) / count));
   const at = (index: number): Rect => ({
@@ -81,7 +87,7 @@ const FLIP_BESIDE = { width: 112, height: 44, gap: 14 } as const;
 /** How far the controls stand off the screen's edge and foot, as far as there is room. */
 const INSET = 12;
 
-/** `forSide`: the hero is a whole side of the table, whose stats these are. */
+/** `forSide`: a row says every stat, for a hero whose own side does not (`powersSayStats`). */
 export function basicPowersLayout(area: Rect, powers: readonly PowerBurst[], forSide = false): BasicPowersLayout {
   if (isPowerRow(area)) return powerRow(area, powers, forSide);
   const count = Math.max(1, powers.length);

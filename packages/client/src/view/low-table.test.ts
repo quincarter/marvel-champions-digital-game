@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { isShortHeight, rectsOverlap } from "./layout.js";
-import { faceCardIn, faceTagRoom, isTallRow } from "./low-table.js";
+import { faceCardIn, faceTagRoom, heroPlaceWidth, isTallRow } from "./low-table.js";
 import { tagSpot } from "./picture-tile.js";
 
 it("is for low tables alone: no phone, tablet or desktop draws a hero's tile as a card", () => {
@@ -15,8 +15,15 @@ it("is for low tables alone: no phone, tablet or desktop draws a hero's tile as 
     [1920, 1080],
   ] as const) {
     expect(isShortHeight({ width, height })).toBe(false);
-    expect(faceCardIn({ width, height }, place)).toBeNull();
   }
+  expect(faceCardIn({}, place)).toBeNull();
+  expect(faceCardIn({ lowTable: true }, place)?.width).toBe(200);
+});
+
+it("gives the hero a whole card's width, less for the allies, and a tile's where that is none", () => {
+  expect(heroPlaceWidth(456, 197, 170)).toBe(141);
+  expect(heroPlaceWidth(279, 197, 86)).toBe(111);
+  expect(heroPlaceWidth(211, 197, 86)).toBe(86);
 });
 
 it("holds a tall row only in a place wide for its height", () => {

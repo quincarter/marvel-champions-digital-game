@@ -121,6 +121,7 @@ describe.each([...SCREENS, ["iPhone", 390, 844]] as const)(
                   heading,
                   column,
                   opened: group === "support" || group === "upgrade" ? layout.opened.rect : null,
+                  lowTable: layout.lowTable === true,
                 };
                 const { places } =
                   own === NO_DECKS

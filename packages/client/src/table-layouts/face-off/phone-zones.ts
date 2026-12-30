@@ -28,6 +28,10 @@ const GAP = 6;
 
 /** The piles' column at its narrowest and widest, and the width of two side by side. */
 const PILES = { min: 44, max: 60, beside: 92, shared: 60 } as const;
+/** A low table's piles lie side by side in a row under this, where one over the other each would be under 40 high. */
+const PILES_STACK = 84;
+/** What the cards beside them keep of the row then: with less, those would be the ones too small. */
+const BESIDE_PILES = 230;
 /**
  * Upright: what holds the faces, the schemes and two rows of enemies over the piles. With less, the hand gives up height
  * first, down to its cards' names, and then the table scrolls, its piles going out of sight before anything over them.
@@ -221,7 +225,7 @@ function sideways(input: PlaceInput): UngroupedZones {
   const actionBar: Rect = { x: right - barWidth, y: bottom - strip, width: barWidth, height: strip };
   // Four of them want more than a small phone's side: the hand starts after.
   const saying = Math.max(sideWidth, ROW_SAYS_STATS + EDGE);
-  const says = wideBar !== null && area.width - barWidth - saying - 8 >= HAND_KEPT;
+  const says = isShortHeight(viewport) && area.width - barWidth - saying - 8 >= HAND_KEPT;
   const basicsEnd = area.x + (says ? saying : Math.max(sideWidth, 200));
   const basics: Rect = { x: area.x + EDGE, y: bottom - strip, width: basicsEnd - area.x - EDGE, height: strip };
   const besideWidth = right - barWidth - 4 - (basicsEnd + 4);
@@ -273,7 +277,14 @@ function sideways(input: PlaceInput): UngroupedZones {
   const enemyLeft = shared ? fieldLeft + own + GAP : fieldLeft;
   const enemyWidth = right - sideWidth - 4 - enemyLeft;
   // Too low for two on top of each other, they stand side by side.
-  const pileWidth = shared ? PILES.shared : enemyRow < 58 ? PILES.beside : clamp(PILES.min, field * 0.11, PILES.max);
+  const pilesIn = (low: boolean): number => {
+    if (shared) return PILES.shared;
+    const abreast = enemyRow < 58 || (low && field - PILES.beside - GAP >= BESIDE_PILES);
+    return abreast ? PILES.beside : clamp(PILES.min, field * 0.11, PILES.max);
+  };
+  // His do as soon as a low table's villain phase is docked, so that they keep still as it opens further.
+  const pileWidth = pilesIn(docked);
+  const myWidth = pilesIn(isShortHeight(viewport) && playerRow < PILES_STACK);
 
   const infoFoot = bottom - strip - 6;
   const infoHeight = clamp(84, (infoFoot - top) * 0.5, 150);
@@ -326,7 +337,7 @@ function sideways(input: PlaceInput): UngroupedZones {
       enemies,
       playArea: { x: fieldLeft, y: playerTop, width: own, height: playerRow },
       // On a phone across the field from the encounter piles, so the two are never taken for each other.
-      myPiles: { x: fieldLeft + own - pileWidth, y: playerTop, width: pileWidth, height: playerRow },
+      myPiles: { x: fieldLeft + own - myWidth, y: playerTop, width: myWidth, height: playerRow },
       hand,
       actionBar,
     },

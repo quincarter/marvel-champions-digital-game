@@ -15,7 +15,7 @@ import { shownName } from "../../../../view/shown-name.js";
 import { appSession } from "../../../../session.js";
 import type { BoardModel, CharacterPanel, VillainPanel } from "../../../../view/board-model.js";
 import { GROUP_GAP, headingBeside, hostOutPlaces, smallTableLie } from "../../../../view/card-group.js";
-import { CARD_ASPECT, isShortHeight, rectsOverlap, type Rect } from "../../../../view/layout.js";
+import { CARD_ASPECT, rectsOverlap, type Rect } from "../../../../view/layout.js";
 import { faceCardIn, faceTagRoom } from "../../../../view/low-table.js";
 import { ATTACHED_READ, MINION_READ } from "../../../../view/minions-lie.js";
 import { mirrored } from "../../../../view/mirror.js";
@@ -94,7 +94,7 @@ export function drawTileEnemies(
   if (active) {
     const seat = seatOf(active.instanceId);
     const at = spot ?? { ...rect, width: Math.round(rect.width * 0.3) };
-    const card = faceCardIn(ctx.scene.scale.gameSize, at);
+    const card = faceCardIn(ctx, at);
     if (card) {
       drawActiveVillain(ctx, card, { ...active, attachments: [] }, model);
       ctx.frame.tagRooms.set(active.instanceId, faceTagRoom(card));
@@ -110,7 +110,7 @@ export function drawTileEnemies(
     {
       apart: villainAside,
       phone: ctx.formFactor === "phone" || ctx.formFactor === "phoneLandscape",
-      low: isShortHeight(ctx.scene.scale.gameSize),
+      lowTable: ctx.lowTable,
     },
   );
   const chips = model.villain?.attachments ?? [];

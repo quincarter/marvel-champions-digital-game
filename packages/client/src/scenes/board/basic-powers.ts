@@ -12,7 +12,7 @@ import { ink, statHue, status, surface, typeRole } from "../../tokens.js";
 import { cssOf, textStyle } from "../../ui/theme.js";
 import { fitText, fitTight, hatchRect, starPoints } from "../../ui/widgets.js";
 import type { BoardModel, StatTile } from "../../view/board-model.js";
-import { basicPowersLayout, burstPoints, type PowerCell } from "../../view/basic-powers-layout.js";
+import { basicPowersLayout, burstPoints, powersSayStats, type PowerCell } from "../../view/basic-powers-layout.js";
 import { powersShown, shortPowerWord } from "../../view/basic-powers.js";
 import { rectsOverlap, type Rect, type TableSide } from "../../view/layout.js";
 import { sideNoteRoom } from "../../view/side-panel-layout.js";
@@ -52,7 +52,7 @@ export function drawBasicPowers(
   const { cells, flip, row } = basicPowersLayout(
     rect,
     powers.map((power) => power.key),
-    side !== undefined,
+    side !== undefined && powersSayStats({ basics: rect, lowTable: ctx.lowTable }),
   );
 
   const blocks = row && uprightHandheld(ctx);

@@ -46,22 +46,34 @@ describe("layerMarkerAmong", () => {
 
   it("lies on the headings' own line, as far right as it covers none", () => {
     const supports = { x: 330, y: 540, width: 60, height: 18 };
-    expect(layerMarkerAmong(zone, marker, [supports, allies])).toEqual({ x: 382, y: 389 });
-    expect(layerMarkerAmong(zone, { ...marker, width: 40 }, [allies, sort])).toEqual({ x: 312, y: 389 });
+    expect(layerMarkerAmong(zone, marker, [supports, allies], null)).toEqual({ x: 382, y: 389 });
+    expect(layerMarkerAmong(zone, { ...marker, width: 40 }, [allies, sort], null)).toEqual({ x: 312, y: 389 });
   });
 
-  it("goes left of a heading that reaches Sort, and is not drawn on a full line", () => {
+  it("goes left of a heading that reaches Sort, and above the zone on a full line", () => {
     const wide = { ...allies, width: 212 };
-    expect(layerMarkerAmong(zone, marker, [wide, { ...sort, width: 48 }])).toEqual({ x: 114, y: 389 });
+    expect(layerMarkerAmong(zone, marker, [wide, { ...sort, width: 48 }], null)).toEqual({ x: 114, y: 389 });
     expect(
-      layerMarkerAmong(zone, marker, [
-        { ...wide, x: 10, width: 342 },
-        { ...sort, width: 48 },
-      ]),
-    ).toBeNull();
+      layerMarkerAmong(
+        zone,
+        marker,
+        [
+          { ...wide, x: 10, width: 342 },
+          { ...sort, width: 48 },
+        ],
+        null,
+      ),
+    ).toEqual({ x: 16, y: 369 });
   });
 
   it("stands at the right end with no headings", () => {
-    expect(layerMarkerAmong(zone, marker, [])).toEqual({ x: 382, y: 392 });
+    expect(layerMarkerAmong(zone, marker, [], null)).toEqual({ x: 382, y: 392 });
+  });
+
+  it("never lies on the hero's card, which stands at the left of the same line", () => {
+    const hero = { x: 8, y: 380, width: 126, height: 170 };
+    const wide = { ...allies, width: 212 };
+    expect(layerMarkerAmong(zone, marker, [wide, { ...sort, width: 48 }], hero)).toEqual({ x: 16, y: 369 });
+    expect(layerMarkerAmong(zone, marker, [allies], hero)).toEqual({ x: 382, y: 389 });
   });
 });

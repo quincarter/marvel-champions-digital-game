@@ -38,13 +38,17 @@ export const glyphsFitTable = (table: {
 
 /**
  * Whether a table's action buttons wear their glyphs on a corner: the phone's arrangement of loose cards, on a phone or a
- * short screen, whose buttons have no room beside their word.
+ * low table, whose buttons have no room beside their word. A taller table laid out so (Tablet density) has it.
  */
 export const glyphsOnCorners = (table: {
   readonly looseCards?: boolean;
   readonly pictureTiles?: boolean;
+  readonly lowTable?: boolean;
   readonly formFactor: string;
-}): boolean => table.looseCards === true && table.pictureTiles === true && table.formFactor !== "tabletPortrait";
+}): boolean =>
+  table.looseCards === true &&
+  table.pictureTiles === true &&
+  (table.lowTable === true || table.formFactor === "phone" || table.formFactor === "phoneLandscape");
 
 /** A corner glyph's base height, and the most the hint size setting makes of it: past that it would lie on the hand. */
 export const CORNER_GLYPH = { height: 13, most: 20 } as const;

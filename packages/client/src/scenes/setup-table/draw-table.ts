@@ -238,6 +238,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
     tabbed: layout.tabbed,
     smallScreen: layout.smallScreen,
     glyphsFit: false,
+    lowTable: layout.lowTable === true,
     looseCards: true,
     table: layout.tableWindow,
     myPiles: layout.zones.myPiles,
@@ -345,7 +346,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
         drawSide(ctx, sides.hero, withoutForms(model, frame.countedInPlay), {
           kind: "hero",
           playerId: model.perspectiveId,
-          statsElsewhere: powersSayStats(layout.basics),
+          statsElsewhere: powersSayStats(layout),
           covers,
           dealt: model.myDealt,
           aside: heroSideCards(model, layout),
