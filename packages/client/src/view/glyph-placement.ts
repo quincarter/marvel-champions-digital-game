@@ -9,7 +9,8 @@
  *    would leave the screen, like the MENU glyph.
  *  - A hanging glyph is never drawn over another object (a card, a pile, a panel): if its spot overlaps one, nothing
  *    is drawn at all.
- *  - Glyphs are for desktop and tablet landscape only, never a small screen.
+ *  - Glyphs are for desktop and tablet landscape only, never a small screen; but a phone's table of loose cards wears
+ *    them on the corners of its action buttons and at the foot of its title bar (`glyphsOnCorners`).
  *
  * `ui/glyph-hints.ts` draws what these functions place.
  */
@@ -34,6 +35,40 @@ export const glyphsFitTable = (table: {
   readonly formFactor: string;
 }): boolean =>
   glyphsFitLayout(table.smallScreen) || (table.looseCards === true && table.formFactor === "tabletPortrait");
+
+/**
+ * Whether a table's action buttons wear their glyphs on a corner: the phone's arrangement of loose cards, on a phone or a
+ * short screen, whose buttons have no room beside their word.
+ */
+export const glyphsOnCorners = (table: {
+  readonly looseCards?: boolean;
+  readonly pictureTiles?: boolean;
+  readonly formFactor: string;
+}): boolean => table.looseCards === true && table.pictureTiles === true && table.formFactor !== "tabletPortrait";
+
+/** A corner glyph's base height, and the most the hint size setting makes of it: past that it would lie on the hand. */
+export const CORNER_GLYPH = { height: 13, most: 20 } as const;
+/** The same at the foot of the title bar, between its icons and the table. */
+export const BAR_FOOT_GLYPH = { height: 12, most: 14 } as const;
+/** How far a corner glyph reaches down over its button, and out past its left end. */
+const CORNER = { into: 7, out: 2 } as const;
+/** How far a glyph at the foot of the title bar hangs out of it. */
+const BAR_FOOT_OUT = 3;
+
+/** A glyph on `button`'s top left corner, over its edge; higher where the words start higher (`wordsTop`). */
+export function glyphOnCorner(button: Rect, height: number, wordsTop = Infinity): GlyphPoint {
+  const foot = Math.min(button.y + CORNER.into, wordsTop);
+  return { x: Math.max(0, button.x - CORNER.out), y: Math.max(foot, height) - height / 2 };
+}
+
+/** The widest a corner glyph is, so it ends short of the next button's. */
+export const cornerGlyphWidth = (button: Rect): number => button.width + CORNER.out;
+
+/** A glyph over the title bar's bottom edge, its right end on its icon's. */
+export const glyphOnBarFoot = (icon: Rect, barFoot: number, width: number, height: number): GlyphPoint => ({
+  x: icon.x + icon.width - width,
+  y: barFoot + BAR_FOOT_OUT - height / 2,
+});
 
 /** A base glyph height scaled by the hint size setting (`Settings.glyphSize`, percent), to a whole pixel. */
 export const scaledGlyphHeight = (base: number, percent: number): number =>

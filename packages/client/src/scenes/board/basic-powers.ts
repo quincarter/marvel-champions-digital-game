@@ -52,6 +52,7 @@ export function drawBasicPowers(
   const { cells, flip, row } = basicPowersLayout(
     rect,
     powers.map((power) => power.key),
+    side !== undefined,
   );
 
   const blocks = row && uprightHandheld(ctx);

@@ -105,6 +105,9 @@ describe("a key's glyph on a pile", () => {
   it("keeps clear of a count in the middle, of the low word under it, and of a plate at the foot", () => {
     expect(hintTop({ height: 112 }, 0)).toBe(112 - PILE_HINT - 4);
     expect(hintTop({ height: 80 }, 0, true)).toBe(2);
+    // A larger hint needs more room under the count.
+    expect(hintTop({ height: 82 }, 0)).toBe(64);
+    expect(hintTop({ height: 82 }, 0, false, 18)).toBe(2);
     expect(hintTop({ height: 112 }, 27)).toBe(56);
     expect(hintTop({ height: 112 }, null)).toBe(56);
   });

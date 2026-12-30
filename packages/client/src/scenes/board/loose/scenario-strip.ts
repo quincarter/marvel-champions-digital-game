@@ -18,7 +18,7 @@ import { environmentAttachmentStrips } from "../../../view/environment-layout.js
 import { SCHEME_ATTACHMENT_ROWS, schemeAttachmentStripsHeight } from "../../../view/scheme-attachment-layout.js";
 import { setAsideLines } from "../../../view/encounter-pile-layout.js";
 import type { Rect } from "../../../view/layout.js";
-import { foldLayout, stripLayout, type StripPlace } from "../../../view/scenario-strip.js";
+import { foldLayout, foldTiles, stripLayout, type StripPlace } from "../../../view/scenario-strip.js";
 import { schemeCounterWords } from "../../../view/scheme-token-strips.js";
 import { foldedChips, type StripItem, type StripItems, type stripItems } from "../../../view/loose-strip-items.js";
 import { bindPile } from "../bind-pile.js";
@@ -33,6 +33,7 @@ import { fanPick } from "./fan-pick.js";
 import { drawBarePile } from "./piles.js";
 import { paintSchemeTile } from "./scheme-tile.js";
 import { drawPictureTile } from "./tiles/picture-tile.js";
+import { isCardBack } from "./tiles/tile-parts.js";
 
 /** One card of an area as the fan shows it: its picture, its numbers and notes, and what its press does. */
 function fanEntry(ctx: BoardDrawContext, item: StripItem): AreaFanEntry | null {
@@ -205,7 +206,7 @@ function drawItem(ctx: BoardDrawContext, box: Rect, item: StripItem, index: numb
   }
 }
 
-/** A pile of the strip: the count at its foot, its whole name over the card on up to two lines. */
+/** A pile of the strip: the count at its foot, its whole name over the card on up to two lines. Returns the name's height. */
 function drawStripPile(
   ctx: BoardDrawContext,
   box: Rect,
@@ -213,7 +214,7 @@ function drawStripPile(
   count: number,
   art: ArtSource | null,
   countLabel = String(count),
-): void {
+): number {
   const { scene } = ctx;
   drawBarePile(ctx, box, "", count, art, "foot", false, countLabel);
   const g = scene.add.graphics();
@@ -224,6 +225,7 @@ function drawStripPile(
   words.setOrigin(0.5, 0).setPosition(box.x + box.width / 2, box.y + 3);
   g.fillStyle(surface.ink.hex, 0.85).fillRect(box.x + 1, box.y + 1, box.width - 2, words.displayHeight + 4);
   scene.children.bringToTop(words);
+  return words.displayHeight + 5;
 }
 
 /** What the table knows of for the strip that is not in its model (`stripItems`). */
@@ -232,44 +234,81 @@ export const stripExtra = (ctx: BoardDrawContext): Parameters<typeof stripItems>
   referenceCards: ctx.referenceCards ?? [],
 });
 
-/** No room for pictures: a row of small labelled chips, each opening what its pile or group would. */
+/** What a folded strip shows of one pile or area: its name, its count and the picture of a tile. */
+interface Folded {
+  readonly name: string;
+  readonly count: number;
+  /** What the count reads where it is not the bare number ("3/5" against a limit). */
+  readonly countLabel?: string | undefined;
+  readonly art: ArtSource | null;
+}
+
+/** No room for the cards: each pile and area is a tile of its top card or back, or a small chip, and opens what it would. */
 function drawFolded(ctx: BoardDrawContext, rect: Rect, strip: StripItems): void {
-  const { scene } = ctx;
-  const rects = foldLayout(rect, foldedChips(strip));
+  const count = foldedChips(strip);
+  const tiles = foldTiles(rect, count);
+  const rects = tiles ?? foldLayout(rect, count);
   ctx.frame.taken.push(...rects);
   let at = 0;
-  /** The count keeps its room at the right, so a long name (a stone deck's discard) never costs it. */
-  const chip = (words: string, count: string): Rect => {
+  const place = (shown: Folded): Rect => {
     const box = rects[at++]!;
-    drawPlate(ctx, box);
-    const middle = box.y + box.height / 2;
-    const number = label(scene, 0, 0, count, typeRole.label, surface.paper.hex, 1);
-    fitText(number, box.width / 2, typeRole.label.size);
-    const taken = number.width + 4;
-    const text = label(scene, 0, 0, words.toUpperCase(), typeRole.label, surface.paper.hex, 1);
-    fitTight(text, box.width - 8 - taken, typeRole.label.size);
-    const left = box.x + (box.width - text.width - taken) / 2;
-    text.setOrigin(0, 0.5).setPosition(left, middle);
-    number.setOrigin(0, 0.5).setPosition(left + text.width + 4, middle);
+    if (tiles) drawFoldedTile(ctx, box, shown);
+    else drawChip(ctx, box, shown);
     return box;
   };
   strip.items.forEach((item, index) => {
     if (strip.entries[index]!.group !== 0) return;
     if (item.kind === "pile") {
-      const box = chip(item.pile.name, item.pile.countLabel ?? String(item.pile.count));
+      const box = place(item.pile);
       bindPile(ctx, box, item.pile);
     } else if (item.kind === "evidence") {
-      pressable(ctx, "evidence", chip(t("board.strip.evidence"), String(item.count)), () => ctx.openEvidence?.());
+      const name = t("board.strip.evidence");
+      const box = place({ name, count: item.count, art: CARD_BACKS.encounter });
+      pressable(ctx, "evidence", box, () => ctx.openEvidence?.());
+      hoverPicture(ctx, "evidence", box, t("board.strip.hidden", { count: item.count }), null);
     } else if (item.kind === "setAside") {
-      const box = chip(t("board.strip.setAside"), String(item.count));
+      const name = t("board.strip.setAside");
+      const box = place({ name, count: item.count, art: CARD_BACKS.encounter });
       hoverPicture(ctx, "setAside", box, setAsideLines(item.count, item.names, 320).join("\n"), null);
     }
   });
   for (const [group, area] of strip.areas) {
-    const count = groupEntries(ctx, strip, group).length;
-    const box = chip(area.short, String(count));
-    if (count > 0) pressable(ctx, `area:${group}`, box, () => openGroup(ctx, strip, group));
+    const cards = groupEntries(ctx, strip, group);
+    const [first] = cards;
+    const box = place({ name: area.short, count: cards.length, art: first?.art ?? null });
+    if (!first) continue;
+    pressable(ctx, `area:${group}`, box, () => openGroup(ctx, strip, group));
+    if (tiles) hoverPicture(ctx, `area:${group}`, box, first.name, first.art);
   }
+}
+
+/** A back, or an empty pile, has its count under the name, however low the tile is; a top card has it on its plate. */
+function drawFoldedTile(ctx: BoardDrawContext, box: Rect, { name, count, art, countLabel }: Folded): void {
+  const { scene } = ctx;
+  const plate = count > 0 && !isCardBack(art);
+  const named = drawStripPile(ctx, box, name, count, art, plate ? countLabel : "");
+  if (plate) return;
+  const top = box.y + named;
+  const middle = top + (box.y + box.height - top) / 2;
+  const alpha = count === 0 ? ink.secondary : 1;
+  const words = scene.add.text(0, 0, countLabel ?? String(count), textStyle(typeRole.stat, surface.paper.hex, alpha));
+  words.setOrigin(0.5).setPosition(box.x + box.width / 2, middle);
+  fitText(words, box.width - 4, typeRole.stat.size);
+}
+
+/** The count keeps its room at the right, so a long name (a stone deck's discard) never costs it. */
+function drawChip(ctx: BoardDrawContext, box: Rect, { name, count, countLabel = String(count) }: Folded): void {
+  const { scene } = ctx;
+  drawPlate(ctx, box);
+  const middle = box.y + box.height / 2;
+  const number = label(scene, 0, 0, countLabel, typeRole.label, surface.paper.hex, 1);
+  fitText(number, box.width / 2, typeRole.label.size);
+  const taken = number.width + 4;
+  const text = label(scene, 0, 0, name.toUpperCase(), typeRole.label, surface.paper.hex, 1);
+  fitTight(text, box.width - 8 - taken, typeRole.label.size);
+  const left = box.x + (box.width - text.width - taken) / 2;
+  text.setOrigin(0, 0.5).setPosition(left, middle);
+  number.setOrigin(0, 0.5).setPosition(left + text.width + 4, middle);
 }
 
 function drawPlate(ctx: BoardDrawContext, box: Rect): void {

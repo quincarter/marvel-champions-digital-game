@@ -42,6 +42,8 @@ import { villainLead } from "../../../view/tile-plates.js";
 import { drawPictureTile } from "./tiles/picture-tile.js";
 import { appSession } from "../../../session.js";
 
+/** A villain's card narrower than this has little room beside its printed numbers. */
+const SMALL_CARD = 110;
 /** The strip over the minions that says no villain is in play, on a table with no spot of his own. */
 const CAPTION_ROOM = 18;
 /** Where an attachment prints its bonus burst, as a share of the card's foot. */
@@ -308,7 +310,7 @@ function roomIn(
 }
 
 /** The active villain: a bare card at the right of its spot. */
-function drawActiveVillain(ctx: BoardDrawContext, card: Rect, active: CharacterPanel, model: BoardModel): void {
+export function drawActiveVillain(ctx: BoardDrawContext, card: Rect, active: CharacterPanel, model: BoardModel): void {
   const dropped: string[] = [];
   drawCharacter(ctx, card, active, {
     shape: "card",
@@ -359,8 +361,10 @@ function drawVillainTags(
   // Under the printed name and the status marks: down the right side, then the left.
   const top = card.y + Math.max(34, card.height * 0.16);
   const rows = Math.max(1, Math.floor((card.y + card.height * 0.86 - top) / 17));
-  const spots: Rect[] = [card.x + card.width * 0.42, card.x + 4].flatMap((x) =>
-    Array.from({ length: rows }, (_unused, at) => ({ x, y: top + at * 17, width: card.width * 0.55, height: 14 })),
+  // A small card gives them more of itself, or "BOOST ?? ×1" would be cut off.
+  const share = card.width < SMALL_CARD ? 0.65 : 0.55;
+  const spots: Rect[] = [card.x + card.width * (0.97 - share), card.x + 4].flatMap((x) =>
+    Array.from({ length: rows }, (_unused, at) => ({ x, y: top + at * 17, width: card.width * share, height: 14 })),
   );
   for (const tag of tags) {
     const spot = spots.find((candidate) => !taken.some((other) => overlaps(candidate, other))) ?? spots[0]!;

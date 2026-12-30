@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { layerMarkerSpot } from "./layer-marker.js";
+import { layerMarkerAmong, layerMarkerSpot } from "./layer-marker.js";
 
 const phoneZone = { x: 8, y: 309, width: 374, height: 262 };
 
@@ -35,5 +35,33 @@ describe("layerMarkerSpot", () => {
   it("never leaves the top of the screen", () => {
     const top = { x: 0, y: 2, width: 100, height: 100 };
     expect(layerMarkerSpot(top, { width: 110, height: 14, headerRight: null }).y).toBe(7);
+  });
+});
+
+describe("layerMarkerAmong", () => {
+  const zone = { x: 8, y: 380, width: 396, height: 340 };
+  const marker = { width: 22, height: 18 };
+  const allies = { x: 140, y: 380, width: 110, height: 18 };
+  const sort = { x: 356, y: 380, width: 44, height: 18 };
+
+  it("lies on the headings' own line, as far right as it covers none", () => {
+    const supports = { x: 330, y: 540, width: 60, height: 18 };
+    expect(layerMarkerAmong(zone, marker, [supports, allies])).toEqual({ x: 382, y: 389 });
+    expect(layerMarkerAmong(zone, { ...marker, width: 40 }, [allies, sort])).toEqual({ x: 312, y: 389 });
+  });
+
+  it("goes left of a heading that reaches Sort, and is not drawn on a full line", () => {
+    const wide = { ...allies, width: 212 };
+    expect(layerMarkerAmong(zone, marker, [wide, { ...sort, width: 48 }])).toEqual({ x: 114, y: 389 });
+    expect(
+      layerMarkerAmong(zone, marker, [
+        { ...wide, x: 10, width: 342 },
+        { ...sort, width: 48 },
+      ]),
+    ).toBeNull();
+  });
+
+  it("stands at the right end with no headings", () => {
+    expect(layerMarkerAmong(zone, marker, [])).toEqual({ x: 382, y: 392 });
   });
 });

@@ -15,6 +15,8 @@ Status: building (owner answers 2026-10-24). Tracking issue #398. Branch `featur
 5. **Glyphs on the board** for the keyboard and the controller, wherever a shortcut applies, only when a keyboard or
    pad is in use (never for touch). While the mouse is moving the glyphs fold away completely (nothing drawn); when it
    stops they animate open again. A setting turns glyphs off altogether, in the keyboard and controller settings.
+   A phone's Playmat and Face-off tables wear them on the corners of the action buttons and under the title bar's
+   icons (`glyphsOnCorners`).
 6. **Glyph set follows the last input.** On desktop, using the mouse brings the keyboard glyphs back; any controller
    input (a button, the D-pad, a stick wiggle) switches them to the controller's (`view/input-mode.ts`).
 7. **Steam Deck system combos stay Steam's.** The guide / Steam button is never bound, and while it is held no other

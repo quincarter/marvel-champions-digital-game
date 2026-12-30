@@ -1,0 +1,34 @@
+import { expect, it } from "vitest";
+import { isShortHeight, rectsOverlap } from "./layout.js";
+import { faceCardIn, faceTagRoom, isTallRow } from "./low-table.js";
+import { tagSpot } from "./picture-tile.js";
+
+it("is for low tables alone: no phone, tablet or desktop draws a hero's tile as a card", () => {
+  const place = { x: 0, y: 0, width: 200, height: 280 };
+  for (const [width, height] of [
+    [375, 667],
+    [860, 360],
+    [768, 1024],
+    [1024, 768],
+    [1280, 720],
+    [1720, 720],
+    [1920, 1080],
+  ] as const) {
+    expect(isShortHeight({ width, height })).toBe(false);
+    expect(faceCardIn({ width, height }, place)).toBeNull();
+  }
+});
+
+it("holds a tall row only in a place wide for its height", () => {
+  expect(isTallRow({ width: 502, height: 142 })).toBe(true);
+  expect(isTallRow({ width: 502, height: 60 })).toBe(false);
+  expect(isTallRow({ width: 200, height: 160 })).toBe(false);
+});
+
+it("lays a damage note on a whole card off its numbers and its hit points", () => {
+  const card = { width: 104, height: 145 };
+  const room = faceTagRoom(card);
+  const note = tagSpot(room, 78, 18)!;
+  expect(note.y + note.height).toBeLessThanOrEqual(card.height * 0.82);
+  for (const stat of room.stats) expect(rectsOverlap(note, stat)).toBe(false);
+});

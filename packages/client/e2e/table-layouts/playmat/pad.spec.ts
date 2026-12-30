@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, focusRect, hasText, pressKey, settle, trackPageErrors, waitFor } from "../../helpers.js";
-import { PAD, installPad, padTap, padWake } from "../../pad-e2e-helpers.js";
+import { PAD, glyphIn, installPad, padHold, padTap, padWake } from "../../pad-e2e-helpers.js";
 import { installWave6Helpers } from "../../wave6-helpers-a.js";
 import { gameFacts } from "../../wave6-helpers-b.js";
 import { cast, focusedKey, keepLayout, laidOut, openGame, PAD_SIZES, sizeName, walkTo } from "./helpers.js";
@@ -313,5 +313,56 @@ test("the ring on a greyed power says why, and a step away takes it back from a 
   await settle(page);
   expect(await focusedKey(page)).not.toBe("basic:recover");
   expect(await said(), "a step of the ring takes it back").toBe(false);
+  expect(errors).toEqual([]);
+});
+
+/** The key and pad caps on a phone's action buttons and under its title bar's icons, by stop. */
+const CAPS = [
+  ["basic:thwart", "X"],
+  ["basic:attack", "Z"],
+  ["basic:changeForm", "V"],
+  ["basic:endTurn", "Space"],
+  ["tableView", "V"],
+] as const;
+
+test.describe("a phone's buttons and a keyboard", () => {
+  test.use({ hasTouch: true });
+  for (const size of [
+    { width: 375, height: 667 },
+    { width: 412, height: 924 },
+  ])
+    test(`wear their keys once a key is pressed, never for touch, ${size.width} wide`, async ({ page }) => {
+      await page.setViewportSize(size);
+      const errors = trackPageErrors(page);
+      await devTable(page, "fixture=abilities");
+      const shown = async () => {
+        const found: string[] = [];
+        for (const [stop, key] of CAPS)
+          if (await glyphIn(page, "Board", key, (await focusRect(page, stop))!)) found.push(stop);
+        return found;
+      };
+      // The bar's words, which take no press.
+      await page.touchscreen.tap(100, 20);
+      await settle(page);
+      expect(await shown(), "by touch alone").toEqual([]);
+      await pressKey(page, "ArrowRight");
+      await settle(page);
+      expect(await shown(), "with a keyboard").toEqual(CAPS.map(([stop]) => stop));
+      expect(errors).toEqual([]);
+    });
+});
+
+test("a phone's buttons wear the pad's buttons while LT is held", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const errors = trackPageErrors(page);
+  await installPad(page);
+  await devTable(page, "fixture=abilities");
+  await padWake(page);
+  const at = async (stop: string, glyph: string) => glyphIn(page, "Board", glyph, (await focusRect(page, stop))!);
+  expect(await at("basic:attack", "LT")).toBe(true);
+  await padHold(page, PAD.lt);
+  expect(await at("basic:attack", "A")).toBe(true);
+  expect(await at("basic:thwart", "X")).toBe(true);
+  expect(await at("basic:endTurn", "RB")).toBe(true);
   expect(errors).toEqual([]);
 });

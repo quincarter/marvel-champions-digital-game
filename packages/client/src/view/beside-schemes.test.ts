@@ -12,6 +12,7 @@ import {
   WIDE_TILE,
   type BesideItem,
   type BesideSchemesInput,
+  pileTilesBeside,
 } from "./beside-schemes.js";
 import type { EnvironmentPanel } from "./board-model.js";
 import { cardsPlace, headingBeside } from "./card-group.js";
@@ -268,5 +269,31 @@ describe("wide tiles beside the schemes", () => {
     const held = { ...content, beside: [captive, ...places(2)] };
     expect(environmentsInRow(held, { x: 0, y: 0, width: 900, height: 100 }, look)).toBe(1);
     expect(environmentsInRow(held, { x: 0, y: 0, width: 200, height: 100 }, look)).toBe(3);
+  });
+});
+
+describe("pileTilesBeside", () => {
+  const zone = { x: 10, y: 50, width: 264, height: 200 };
+
+  it("stands them at the end of a lone main scheme", () => {
+    const at = pileTilesBeside(zone, { mains: 1, sides: 0, piles: 1 })!;
+    expect(at.schemes.width).toBeGreaterThanOrEqual(170);
+    expect(at.strip.x).toBeGreaterThan(at.schemes.x + at.schemes.width);
+    expect(at.strip.x + at.strip.width).toBe(zone.x + zone.width);
+    const [main] = tileSchemeRows(at.schemes, 1, 0, false).mains.slots;
+    expect(at.strip.y + at.strip.height, "level with the scheme's foot").toBe(main!.y + main!.height);
+  });
+
+  it("shares the side schemes' row, under the main scheme", () => {
+    const at = pileTilesBeside(zone, { mains: 1, sides: 1, piles: 2 })!;
+    expect(at.sideRow!.y).toBeGreaterThan(at.schemes.y + at.schemes.height);
+    expect(at.strip.x).toBeGreaterThan(at.sideRow!.x + at.sideRow!.width);
+    expect(at.strip.y).toBe(at.sideRow!.y);
+  });
+
+  it("leaves chips where the schemes would pay for it", () => {
+    expect(pileTilesBeside(zone, { mains: 1, sides: 3, piles: 2 })).toBeNull();
+    expect(pileTilesBeside({ ...zone, width: 200 }, { mains: 1, sides: 0, piles: 1 })).toBeNull();
+    expect(pileTilesBeside(zone, { mains: 2, sides: 0, piles: 1 })).toBeNull();
   });
 });
