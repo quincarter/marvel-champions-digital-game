@@ -37,8 +37,8 @@ function linesOf(labels: readonly string[], width: number): readonly (readonly [
 /**
  * `room` parted into his card and the rows of `labels` at its `place`: one row whether or not there is a label now, so
  * a boost card that comes and goes never moves him, and a second where the labels need it. A row that would leave him
- * too small to read is not taken, and the labels without one stay on his card. `shape`: a whole card keeps its proportions and
- * stays against the side its attachments peek out at (`towards`); a picture tile only gets lower.
+ * too small to read is not taken, and the labels without one stay on his card. `shape`: a whole card keeps its
+ * proportions and stays against the side its attachments peek out at (`towards`); a picture tile only gets lower.
  */
 export function labelledCard(
   room: Rect,

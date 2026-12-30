@@ -5,7 +5,9 @@ import { keepLayoutIn } from "./layout-helpers.js";
 
 export const UNHURTABLE = /can't be hurt/i;
 
-/** What stands on the table with Kingpin, whom nothing can hurt while his side says so: its texts, and the health bars'. */
+/**
+ * What stands on the table with Kingpin, whom nothing can hurt while his side says so: its texts, and the health bars'.
+ */
 async function kingpinTable(page: Page, layout: string, villainLabels: "health" | "above" | "below") {
   const errors = trackPageErrors(page);
   await keepLayoutIn(page, layout);
@@ -32,7 +34,10 @@ export async function unhurtableSaid(
   return said.map((words) => health.some((bar) => Math.abs(bar.y - words.y) < 12 && Math.abs(bar.x - words.x) < 160));
 }
 
-/** How far over his health the one "Can't be hurt" stands with the Villain's labels setting at `labels`; under it, below 0. */
+/**
+ * How far over his health the one "Can't be hurt" stands with the Villain's labels setting at `labels`; under it, below
+ * 0.
+ */
 export async function unhurtableRise(page: Page, layout: string, labels: "above" | "below"): Promise<number> {
   const { said, health } = await kingpinTable(page, layout, labels);
   expect(said).toHaveLength(1);

@@ -405,14 +405,17 @@ export function drawActiveVillainTile(
   drawPlacedLabels(ctx, labels);
 }
 
-/** The active villain: a bare card at the right of its spot, and his `labels` (`placeLabels`). */
+/**
+ * The active villain: a bare card at the right of its spot, and his `labels` (`placeLabels`). Returns the places of
+ * those that lie on his card.
+ */
 export function drawActiveVillain(
   ctx: BoardDrawContext,
   card: Rect,
   active: CharacterPanel,
   model: BoardModel,
   labels: readonly PlacedLabel[],
-): void {
+): readonly Rect[] {
   const dropped: string[] = [];
   let badges: readonly Rect[] = [];
   let foot = card.y + card.height * 0.86;
@@ -429,10 +432,16 @@ export function drawActiveVillain(
   });
   drawPlacedLabels(ctx, labels);
   const onCard = labels.filter(({ onHealth, spot }) => !onHealth && !spot);
-  drawVillainTags(ctx, card, active, [...onCard, ...dropped.map((words) => ({ words, fill: surface.ink.hex }))], {
-    badges,
-    foot,
-  });
+  return drawVillainTags(
+    ctx,
+    card,
+    active,
+    [...onCard, ...dropped.map((words) => ({ words, fill: surface.ink.hex }))],
+    {
+      badges,
+      foot,
+    },
+  );
 }
 
 /** Another villain: a tile of his picture, with each card attached to him to press; a defeated one is a line of words. */
@@ -441,7 +450,10 @@ function drawOtherVillain(ctx: BoardDrawContext, slot: Rect, other: VillainPanel
   else drawPictureTile(ctx, slot, other.panel, { lead: villainLead(other) });
 }
 
-/** `tags`: the labels on his card, and a granted keyword its strips had no room for, on small plates clear of the rest. */
+/**
+ * `tags`: the labels on his card, and a granted keyword its strips had no room for, on small plates clear of the rest.
+ * Returns their places.
+ */
 function drawVillainTags(
   ctx: BoardDrawContext,
   card: Rect,
@@ -449,7 +461,7 @@ function drawVillainTags(
   tags: readonly VillainLabel[],
   /** `badges`: what his numbers and their bonuses cover. `foot`: where his health, or the plates over it, start. */
   { badges, foot }: { readonly badges: readonly Rect[]; readonly foot: number },
-): void {
+): readonly Rect[] {
   const taken: Rect[] = [
     ...badges,
     ...panel.attachments.flatMap((attachment) => ctx.frame.hitRects.get(attachment.instanceId) ?? []),
@@ -464,9 +476,10 @@ function drawVillainTags(
   const spots: Rect[] = Array.from({ length: rows }, (_unused, at) => foot - (at + 1) * 17).flatMap((y) =>
     [card.x + card.width * (0.97 - share), card.x + 4].map((x) => ({ x, y, width: card.width * share, height: 14 })),
   );
-  for (const tag of tags) {
+  return tags.map((tag) => {
     const spot = spots.find((candidate) => !taken.some((other) => overlaps(candidate, other))) ?? spots[0]!;
     drawTileChip(ctx.scene, spot, tag.words, spot.width, tag.fill, surface.paper.hex, 1);
     taken.push(spot);
-  }
+    return spot;
+  });
 }

@@ -39,3 +39,14 @@ it("lays a damage note on a whole card off its numbers and its hit points", () =
   expect(note.y + note.height).toBeLessThanOrEqual(card.height * 0.82);
   for (const stat of room.stats) expect(rectsOverlap(note, stat)).toBe(false);
 });
+
+it("keeps a target's note off the villain's labels, and covers them only where it has no other place", () => {
+  const labels = (card: { width: number; height: number }, y: readonly number[]) =>
+    y.map((at) => ({ x: card.width * 0.42, y: at, width: card.width * 0.55, height: 14 }));
+  const card = { width: 140, height: 196 };
+  const two = labels(card, [151, 134]);
+  expect(two.some((label) => rectsOverlap(tagSpot(faceTagRoom(card), 76, 24)!, label))).toBe(true);
+  expect(two.some((label) => rectsOverlap(tagSpot(faceTagRoom(card, two), 76, 24)!, label))).toBe(false);
+  const least = { width: 100, height: 140 };
+  expect(tagSpot(faceTagRoom(least, labels(least, [103, 86])), 76, 24)).not.toBeNull();
+});
