@@ -60,6 +60,14 @@ async function camera(page, { touch, viewport }, folder) {
     document.body.append(dot);
   }, touch);
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 200));
+  // Words, card art and mats arrive in real time, and the stopped clock has to tick for the game to take them in: give
+  // them that before the first picture, while the table itself moves by a twentieth of a second.
+  for (let i = 0; i < 50; i++) {
+    await page.clock.runFor(1);
+    await page.waitForTimeout(100);
+  }
+  // Faded out by now, but its removal waits on the stopped clock.
+  await page.evaluate(() => document.getElementById("mc-boot-loader")?.remove());
   const cdp = await page.context().newCDPSession(page);
   const finger = (type, at) =>
     cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ ...at, id: 1 }] : [] });
@@ -142,7 +150,7 @@ async function attackByDragging({ page, hold, spot, drag }) {
   const { hero, ally, villain } = await game(page, cast);
   await hold(0.6);
   await drag(await spot(`card:${hero}`), await spot(`card:${villain}`), 2.2);
-  await drag(await spot(`card:${ally}`), await spot(`card:${villain}`), 1.8);
+  await drag(await spot(`card:${ally}`), await spot(`card:${villain}`), 2.6);
 }
 
 /** The same attacks with the buttons a phone starts with: he is the only enemy, so picking who attacks is enough. */
@@ -152,7 +160,7 @@ async function attackByButtons({ page, hold, tap }) {
   await tap("basic:attack");
   await tap(`card:${hero}`, 2.2);
   await tap("basic:attack");
-  await tap(`card:${ally}`, 2.2);
+  await tap(`card:${ally}`, 3);
 }
 
 const cast = (g) => ({
