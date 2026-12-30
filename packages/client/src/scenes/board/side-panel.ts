@@ -408,12 +408,12 @@ export function drawSide(
       width: place.width,
       height: size.height,
     };
-    const firstDrawn = scene.children.list.length;
-    slanted(scene, at, pill.fill, pill.full ? 1 : dim);
+    const plate = slanted(scene, at, pill.fill, pill.full ? 1 : dim);
     const caption = captions[index]!;
     scene.children.bringToTop(caption);
     caption.setPosition(at.x + (at.width - caption.width) / 2, at.y + (at.height - caption.height) / 2);
-    pill.settle?.(firstDrawn, at);
+    // Read now: raising the words from under the plate moved it down by one.
+    pill.settle?.(scene.children.list.indexOf(plate), at);
   });
 
   for (const block of blocks) {
