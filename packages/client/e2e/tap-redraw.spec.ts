@@ -9,8 +9,8 @@ import { boardText, boardUp, facts, playFromHand, startDevGame, waitForBoardText
  * the next frame. `ui/fresh-zones.ts` readies them for the press that comes sooner, and the scene tap router
  * (`ui/tap.ts`) completes one the redraw lands inside. These presses are the worst case, a whole tap (down and up) in
  * the same JavaScript task as a forced redraw. Raw events on purpose, not the verified `press`: the first press is what
- * is under test. Outcomes are read from the game's own state. Swipes, holds and pulls have a test of their own,
- * `table-layouts/playmat/press-in-redraw.phone.spec.ts`.
+ * is under test. Outcomes are read from the game's own state. Swipes, holds and pulls have a test of their own, a table
+ * layout's `press-in-redraw.phone.spec.ts`.
  */
 
 const UNCANNY = "36018";
