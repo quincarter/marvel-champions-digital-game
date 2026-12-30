@@ -1,0 +1,2391 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>v1.12.0 · Marvel Champions: Digital Edition</title>
+    <meta
+      name="description"
+      content="What's new in v1.12.0 of the fan-made Marvel Champions digital game: two new tables, Playmat and Face-off, on computers, tablets and phones, cards that move, drag to attack and to play a card, a new game log, the villain phase played back, a form picker, and restyled art up to SP//dr."
+    />
+    <meta property="og:title" content="Marvel Champions: Digital Edition v1.12.0" />
+    <meta
+      property="og:description"
+      content="Who Broke the Table? Two new tables without boxes, Playmat and Face-off, where the cards move: drag to attack, giants that shake the table, and a villain phase you can watch again."
+    />
+    <meta property="og:image" content="https://champions-digital-game.com/releases/v1.12.0/img/og.jpg" />
+    <style>
+      @font-face {
+        font-family: "Bangers";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/bangers-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 700;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-700-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 800;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-800-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "IBM Plex Mono";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+      }
+      html {
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        background: #15110e;
+      }
+      body {
+        margin: 0;
+      }
+      img {
+        max-width: 100%;
+      }
+      /* Layout: the v1.12.0 release report, a comic page in the game's own house style. Self-contained like
+   sync-info.html: no scripts and no outside hosts, the game's own fonts from public/fonts/. Ink pages in dark, paper pages in light,
+   red and gold bands per feature, screenshots framed like panels. */
+      :root {
+        --bg: #15110e;
+        --bg2: #211b17;
+        --fg: #f2ede1;
+        --muted: #b9b0a2;
+        --line: #3a322b;
+        --panel: #f2ede1;
+        --panel-fg: #15110e;
+        --panel-muted: #4a423b;
+        --shadow: #3a322b;
+        --gold: #f0b42a;
+        --gold-ink: #15110e;
+        --red: #c8102e;
+        --red-fg: #f2ede1;
+        --blue: #6f9cf0;
+        --green: #4fbf73;
+        --frame: #f2ede1;
+        color-scheme: dark;
+        --d: "Bangers", Impact, "Arial Black", sans-serif;
+        --b: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+        --m: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font: 400 17px/1.6 var(--b);
+      }
+      .wrap {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding-block: 48px 64px;
+        padding-left: max(16px, env(safe-area-inset-left, 0px));
+        padding-right: max(16px, env(safe-area-inset-right, 0px));
+      }
+      b,
+      strong {
+        font-weight: 700;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 3px;
+      }
+      a:focus-visible {
+        outline: 3px solid var(--gold);
+        outline-offset: 2px;
+      }
+      .kick {
+        font: 700 12px var(--b);
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      h1 {
+        font: 400 clamp(54px, 9vw, 112px)/0.92 var(--d);
+        margin: 14px 0 0;
+        letter-spacing: 0.01em;
+        text-wrap: balance;
+      }
+      h1 .g {
+        color: var(--gold);
+      }
+      h1 .g.sub {
+        display: block;
+        margin-top: 8px;
+        font-size: 0.5em;
+        line-height: 1;
+      }
+      .top {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px 40px;
+        justify-content: space-between;
+        align-items: flex-end;
+        border-bottom: 3px solid var(--fg);
+        padding-bottom: 26px;
+      }
+      .top > div {
+        min-width: 0;
+      }
+      .meta {
+        font: 13px/2 var(--m);
+        color: var(--muted);
+      }
+      .meta .v {
+        color: var(--gold);
+        font-weight: 500;
+      }
+      .notice {
+        display: flex;
+        gap: 14px;
+        align-items: flex-start;
+        border: 2px dashed var(--gold);
+        padding: 14px 18px;
+        margin: 28px 0 0;
+        color: var(--muted);
+        font-size: 16px;
+      }
+      .notice .tag {
+        flex: none;
+        background: var(--gold);
+        color: var(--gold-ink);
+        font: 700 11px var(--b);
+        letter-spacing: 0.2em;
+        padding: 4px 8px;
+        text-transform: uppercase;
+        margin-top: 2px;
+      }
+      .intro {
+        display: grid;
+        grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+        gap: 34px;
+        align-items: center;
+        margin: 36px 0 40px;
+      }
+      .pill {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        border: 3px solid var(--gold);
+        border-radius: 60px;
+        padding: 16px 22px;
+        background: var(--bg2);
+      }
+      .star {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: var(--gold);
+        color: var(--gold-ink);
+        display: grid;
+        place-items: center;
+        font-size: 21px;
+        flex: none;
+      }
+      .pill.feat {
+        display: inline-flex;
+        border-width: 2px;
+        padding: 10px 18px 10px 12px;
+        margin: 0 0 24px;
+        max-width: 100%;
+      }
+      .pill.feat .star {
+        width: 34px;
+        height: 34px;
+        font-size: 16px;
+      }
+      .pill.feat span {
+        font-size: 18px;
+      }
+      .pill small {
+        display: block;
+        font: 700 11px var(--b);
+        letter-spacing: 0.24em;
+        color: var(--gold);
+        text-transform: uppercase;
+      }
+      .pill span {
+        font: 700 22px/1.2 var(--b);
+      }
+      .intro p {
+        font-size: 19px;
+        line-height: 1.7;
+        color: var(--muted);
+        margin: 0;
+        max-width: 66ch;
+      }
+      .intro p b {
+        color: var(--fg);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+        margin-bottom: 20px;
+      }
+      .tile {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 22px 24px;
+        box-shadow: 8px 8px 0 var(--shadow);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .tile h4 {
+        font: 700 12px var(--b);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        margin: 0 0 6px;
+      }
+      .tile .n {
+        font: 400 58px/1 var(--d);
+        margin: 4px 0 10px;
+        font-variant-numeric: tabular-nums;
+      }
+      .tile p {
+        margin: 0;
+        font-size: 15.5px;
+        line-height: 1.5;
+        color: var(--panel-muted);
+      }
+      .tile.big {
+        grid-column: span 2;
+        background: var(--red);
+        color: var(--red-fg);
+        box-shadow: 8px 8px 0 var(--gold);
+      }
+      .tile.big p {
+        color: var(--red-fg);
+      }
+      .tile.big .n {
+        font-size: 96px;
+      }
+      .c-red {
+        color: #c8102e;
+      }
+      .c-blue {
+        color: #1d4fb0;
+      }
+      .c-green {
+        color: #1f7a3b;
+      }
+      .band {
+        background: var(--red);
+        color: var(--red-fg);
+        padding: 18px 26px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 24px;
+        justify-content: space-between;
+        align-items: flex-end;
+        margin: 64px 0 24px;
+      }
+      .band h2 {
+        font: 400 clamp(38px, 5.4vw, 62px)/1 var(--d);
+        margin: 0;
+        text-wrap: balance;
+      }
+      .band .lab {
+        font: 700 12px/1.6 var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+      }
+      .band.gold {
+        background: var(--gold);
+        color: var(--gold-ink);
+      }
+      .lead {
+        font-size: 20px;
+        line-height: 1.65;
+        color: var(--muted);
+        max-width: 68ch;
+        margin: 0 0 26px;
+      }
+      .lead b {
+        color: var(--fg);
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px;
+      }
+      .box {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 24px 26px;
+        min-width: 0;
+      }
+      .box h3 {
+        font: 400 30px/1.05 var(--d);
+        color: var(--gold);
+        margin: 0 0 12px;
+        letter-spacing: 0.02em;
+      }
+      .box p {
+        color: var(--muted);
+        margin: 0 0 12px;
+      }
+      .box p b,
+      ul.ck b {
+        color: var(--fg);
+      }
+      ul.ck {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: 10px;
+      }
+      ul.ck li {
+        color: var(--muted);
+        padding-left: 26px;
+        position: relative;
+        line-height: 1.5;
+      }
+      ul.ck li:before {
+        content: "✔";
+        color: var(--gold);
+        position: absolute;
+        left: 0;
+      }
+      .shots {
+        display: grid;
+        gap: 20px;
+        margin: 0 0 26px;
+      }
+      .s2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .s-replay {
+        grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+        align-items: start;
+      }
+      .s-phone {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 260px);
+        align-items: start;
+      }
+      .s3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .s-phones {
+        max-width: 860px;
+        margin-inline: auto;
+      }
+      /* The Story So Far: a cover of slanted comic panels, halftone on the bands and a narrator's caption over each one. */
+      .cover {
+        display: flex;
+        gap: 0;
+        height: clamp(170px, 27vw, 320px);
+        margin: 28px 0 0;
+        filter: drop-shadow(8px 8px 0 var(--red));
+      }
+      .cover div {
+        flex: 1 1 0;
+        min-width: 0;
+        margin-inline: -1.6%;
+        overflow: hidden;
+        background: #000;
+        clip-path: polygon(16% 0, 100% 0, 84% 100%, 0 100%);
+      }
+      .cover div:first-child {
+        margin-left: 0;
+        clip-path: polygon(0 0, 100% 0, 84% 100%, 0 100%);
+      }
+      .cover div:last-child {
+        margin-right: 0;
+        clip-path: polygon(16% 0, 100% 0, 100% 100%, 0 100%);
+      }
+      .cover .wide {
+        flex-grow: 1.5;
+        clip-path: polygon(11% 0, 100% 0, 89% 100%, 0 100%);
+      }
+      .cover img {
+        display: block;
+        width: 100%;
+        height: 150%;
+        transform: translateY(-11%);
+        max-width: none;
+        object-fit: cover;
+      }
+      /* The campaign maps, side by side. Where a browser can wait (Chromium), a
+   clip loads when its map comes near, and reduced motion keeps the still. The numbers are the scroller's own markers, or links in a browser without them (WebKit, Firefox). */
+      .reel-wrap {
+        position: relative;
+      }
+      .reel {
+        display: flex;
+        gap: 20px;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scroll-snap-type: x mandatory;
+        scrollbar-color: var(--gold) var(--line);
+        padding-bottom: 14px;
+        counter-reset: map;
+        scroll-marker-group: after;
+      }
+      .reel:focus-visible {
+        outline: 3px solid var(--gold);
+        outline-offset: 4px;
+      }
+      .reel figure {
+        flex: 0 0 90%;
+        min-width: 0;
+        margin: 0;
+        scroll-snap-align: center;
+        counter-increment: map;
+      }
+      .reel figure {
+        scroll-margin-top: 170px;
+      }
+      .cols + .cards {
+        margin-top: 24px;
+      }
+      .reel-nav {
+        display: flex;
+        justify-content: center;
+        gap: 4px;
+        margin: 6px 0 28px;
+      }
+      .reel-nav a {
+        flex: 0 1 38px;
+        height: 36px;
+        display: grid;
+        place-items: center;
+        background: var(--bg2);
+        border: 2px solid var(--line);
+        font: 700 13px/1 var(--b);
+        text-decoration: none;
+      }
+      @supports selector(::scroll-marker) {
+        .reel-nav {
+          display: none;
+        }
+        .reel-wrap {
+          padding-bottom: 52px;
+          margin-bottom: 28px;
+        }
+        .reel {
+          scrollbar-width: none;
+        }
+        .reel::scroll-marker-group {
+          position: absolute;
+          inset: auto 0 0;
+          display: flex;
+          justify-content: center;
+          gap: 4px;
+        }
+        .reel figure::scroll-marker {
+          content: counter(map);
+          box-sizing: border-box;
+          flex: 0 0 26px;
+          height: 32px;
+          display: grid;
+          place-items: center;
+          background: var(--bg2);
+          color: var(--fg);
+          border: 2px solid var(--line);
+          font: 700 13px/1 var(--b);
+          text-decoration: none;
+          cursor: pointer;
+        }
+        .reel figure::scroll-marker:target-current {
+          background: var(--gold);
+          color: var(--gold-ink);
+          border-color: #000;
+        }
+        .reel figure::scroll-marker:focus-visible {
+          outline: 3px solid var(--fg);
+        }
+      }
+      @media (min-width: 700px) {
+        .reel figure {
+          flex-basis: 84%;
+        }
+        .reel figure::scroll-marker {
+          flex-basis: 38px;
+          height: 36px;
+        }
+        .reel::scroll-button(*) {
+          position: absolute;
+          z-index: 1;
+          bottom: 0;
+          box-sizing: border-box;
+          width: 64px;
+          height: 36px;
+          background: var(--red);
+          color: var(--red-fg);
+          border: 2px solid #000;
+          font: 700 18px/1 var(--b);
+          cursor: pointer;
+        }
+        .reel::scroll-button(left) {
+          content: "◀";
+          left: 0;
+        }
+        .reel::scroll-button(right) {
+          content: "▶";
+          right: 0;
+        }
+        .reel::scroll-button(*):disabled {
+          opacity: 0.35;
+          cursor: default;
+        }
+        .reel::scroll-button(*):focus-visible {
+          outline: 3px solid var(--gold);
+          outline-offset: 2px;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .reel {
+          scroll-behavior: smooth;
+        }
+      }
+      .cap {
+        width: fit-content;
+        max-width: 100%;
+        margin: 0 0 22px;
+        padding: 9px 16px;
+        background: #ffe49a;
+        color: #15110e;
+        border: 2px solid #000;
+        box-shadow: 5px 5px 0 var(--shadow);
+        font: italic 700 17px/1.4 var(--b);
+      }
+      .cap.on-cover {
+        position: relative;
+        margin: -26px 0 0 18px;
+      }
+      .cap.end {
+        margin: 32px 0 0 auto;
+      }
+      .band {
+        background-image:
+          linear-gradient(90deg, var(--red) 38%, transparent), radial-gradient(#0004 2px, transparent 2.4px);
+        background-size:
+          auto,
+          10px 10px;
+      }
+      .band.gold {
+        background-image:
+          linear-gradient(90deg, var(--gold) 38%, transparent), radial-gradient(#0002 2px, transparent 2.4px);
+        background-size:
+          auto,
+          10px 10px;
+      }
+      /* Who Broke the Table?: a trial. A witness speaks in a comic balloon beside a round face, and evidence carries a stamp. */
+      .say {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        margin: 0 0 26px;
+        max-width: 860px;
+      }
+      .say.right {
+        flex-direction: row-reverse;
+        margin-left: auto;
+      }
+      .say img {
+        flex: none;
+        width: 92px;
+        height: 92px;
+        border-radius: 50%;
+        border: 4px solid var(--gold);
+        background: #000;
+        box-shadow: 0 0 0 3px #000;
+      }
+      .say .who {
+        display: block;
+        margin-bottom: 4px;
+        font: 800 12px/1.2 var(--b);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #b1121f;
+      }
+      .say p {
+        position: relative;
+        margin: 0;
+        padding: 14px 20px;
+        background: #fff;
+        color: #15110e;
+        border: 3px solid #000;
+        border-radius: 26px;
+        box-shadow: 5px 5px 0 var(--shadow);
+        font: 700 18px/1.4 var(--b);
+      }
+      .say p::before {
+        content: "";
+        position: absolute;
+        left: -13px;
+        top: 50%;
+        width: 20px;
+        height: 20px;
+        margin-top: -10px;
+        background: #fff;
+        border: solid #000;
+        border-width: 0 0 3px 3px;
+        transform: rotate(45deg);
+      }
+      .say.right p::before {
+        left: auto;
+        right: -13px;
+        transform: rotate(225deg);
+      }
+      .say.pink img {
+        border-color: #ff8ac4;
+      }
+      .say.lean img {
+        transform: rotate(-14deg);
+      }
+      .cards + .cols {
+        margin-top: 40px;
+      }
+      .exh {
+        display: inline-block;
+        margin: 6px 0 16px;
+        padding: 6px 16px;
+        border: 4px solid var(--red);
+        color: var(--red);
+        font: 400 28px/1.1 var(--d);
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        transform: rotate(-3deg);
+      }
+      .cmp {
+        width: 100%;
+        border-collapse: collapse;
+        font: 400 16px/1.45 var(--b);
+      }
+      .cmp th,
+      .cmp td {
+        padding: 10px 12px;
+        border-bottom: 2px solid var(--line);
+        text-align: left;
+        vertical-align: top;
+      }
+      .cmp thead th {
+        font: 400 24px/1.1 var(--d);
+        color: var(--gold-text, var(--gold));
+      }
+      .cmp-wrap {
+        overflow-x: auto;
+      }
+      .tracks {
+        list-style: none;
+        padding: 0;
+        margin: 0 0 12px;
+        display: grid;
+        gap: 8px;
+      }
+      .tracks li {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 2px 14px;
+        border-bottom: 1px dashed var(--line);
+        padding-bottom: 7px;
+        font-weight: 700;
+        line-height: 1.4;
+      }
+      .tracks li span {
+        font: 12px/1.6 var(--m);
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .s-cards {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+        align-items: start;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+      figure {
+        margin: 0;
+        min-width: 0;
+      }
+      figure img {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 3px solid var(--frame);
+        background: #000;
+      }
+      figure.a img {
+        border-color: var(--gold);
+      }
+      figure video {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 3px solid var(--gold);
+        background: #000;
+      }
+      figcaption {
+        font: 700 12px/1.5 var(--b);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-top: 10px;
+      }
+      figure.a figcaption {
+        color: var(--gold);
+      }
+      .ico {
+        display: inline-block;
+        width: 1.45em;
+        height: 1.45em;
+        vertical-align: -0.38em;
+        margin: 0 0.15em;
+      }
+      .rep {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        border: 2px solid var(--gold);
+        border-radius: 40px;
+        padding: 5px 14px 5px 6px;
+        font: 700 14px var(--b);
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+      }
+      .rep .star {
+        width: 24px;
+        height: 24px;
+        font-size: 12px;
+      }
+      .paper {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 24px 26px;
+        box-shadow: 8px 8px 0 var(--red);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .paper .eb {
+        font: 700 12px var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: #c8102e;
+      }
+      .paper h3 {
+        font: 400 34px/1.05 var(--d);
+        margin: 6px 0 12px;
+        text-wrap: balance;
+      }
+      .paper p {
+        font-size: 16px;
+        line-height: 1.6;
+        color: var(--panel-muted);
+        margin: 10px 0;
+      }
+      .paper b {
+        color: var(--panel-fg);
+      }
+      .src {
+        font: 12.5px/1.6 var(--m);
+        color: #6f6558;
+        border-top: 1px solid #cfc5b2;
+        padding-top: 10px;
+        margin-top: 14px;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 26px;
+      }
+      .cards3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .paper.wide {
+        grid-column: 1/-1;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+        gap: 26px;
+        align-items: center;
+      }
+      .cols3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .person.wide {
+        grid-column: 1/-1;
+      }
+      .thanks {
+        background: var(--gold);
+        color: var(--gold-ink);
+        padding: 44px 40px;
+        box-shadow: 12px 12px 0 var(--red);
+        display: grid;
+        grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+        gap: 36px;
+        margin-top: 64px;
+      }
+      .thanks h2 {
+        font: 400 clamp(70px, 10vw, 130px)/0.85 var(--d);
+        margin: 0;
+      }
+      .thanks .side p {
+        font: 600 18px/1.6 var(--b);
+        margin: 24px 0 0;
+      }
+      .people {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .person {
+        background: #15110e;
+        color: #f2ede1;
+        padding: 20px 22px;
+        min-width: 0;
+      }
+      .person h3 {
+        font: 400 30px/1.1 var(--d);
+        color: #f0b42a;
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      .person p {
+        margin: 8px 0 0;
+        font-size: 15.5px;
+        line-height: 1.55;
+        color: #b9b0a2;
+      }
+      .person p b {
+        color: #fff;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+      }
+      .credits {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 16px 22px;
+        margin-top: 24px;
+        font-size: 15.5px;
+        line-height: 1.6;
+        color: var(--muted);
+      }
+      .foot {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 40px;
+        justify-content: space-between;
+        border-top: 2px solid var(--line);
+        margin-top: 56px;
+        padding-top: 22px;
+        font-size: 15px;
+        color: var(--muted);
+      }
+      @media (max-width: 900px) {
+        .grid,
+        .stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .intro,
+        .thanks {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .cards3,
+        .cols3 {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .paper.wide {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 640px) {
+        body {
+          font-size: 16px;
+        }
+        .cols,
+        .cards,
+        .s2,
+        .s3,
+        .s-phone,
+        .s-replay,
+        .s-cards,
+        .people {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .s-phones figure,
+        .s-phone figure:last-child {
+          max-width: 280px;
+        }
+        .tile.big .n {
+          font-size: 72px;
+        }
+        .tile .n {
+          font-size: 46px;
+        }
+        .stats .tile .n {
+          font-size: 36px;
+        }
+        .say {
+          gap: 14px;
+        }
+        .say img {
+          width: 64px;
+          height: 64px;
+        }
+        .say p {
+          padding: 12px 14px;
+          font-size: 16px;
+        }
+        .cmp th,
+        .cmp td {
+          display: block;
+          border-bottom: 0;
+          padding: 4px 0;
+        }
+        .cmp thead {
+          display: none;
+        }
+        .cmp tr {
+          display: block;
+          padding: 12px 0;
+          border-bottom: 2px solid var(--line);
+        }
+        .cmp td::before {
+          content: attr(data-t) ": ";
+          font-weight: 800;
+        }
+        .cover .opt {
+          display: none;
+        }
+        .thanks {
+          padding: 32px 22px;
+        }
+        .lead,
+        .intro p {
+          font-size: 17.5px;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .moon {
+          transition: transform 0.4s;
+        }
+        .pill:hover .moon {
+          transform: rotate(-25deg);
+        }
+      }
+      code {
+        font: 14px var(--m);
+        color: var(--gold);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="top">
+        <div>
+          <div class="kick">Marvel Champions: Digital Edition · Release report</div>
+          <h1>
+            Who Broke the Table?<span class="g sub"
+              >Two new tables with no boxes on them, and cards that finally move</span
+            >
+          </h1>
+        </div>
+        <div class="meta">
+          <span class="v">v1.12.0</span> · release PR
+          <a href="https://github.com/quincarter/marvel-champions-digital-game/pull/1726">#1726</a><br />after v1.11.1
+          (Dec 26)<br />Android · iOS · Web · Windows · macOS · Linux<br />December 30, 2026<span data-history-link
+            ><br /><a href="../index.html#v1.12.0">All releases</a> ·
+            <a href="index.es.html" lang="es">Español</a></span
+          >
+        </div>
+      </header>
+      <div class="cover" aria-hidden="true">
+        <div class=""><img src="img/playmat-attack.webp" width="960" height="540" alt="" /></div>
+        <div class="opt"><img src="img/giant.webp" width="720" height="406" alt="" /></div>
+        <div class="wide"><img src="img/faceoff-table.webp" width="1280" height="720" alt="" /></div>
+        <div class="opt"><img src="img/captured.webp" width="720" height="406" alt="" /></div>
+        <div class=""><img src="img/faceoff-enthralled.webp" width="960" height="540" alt="" /></div>
+      </div>
+      <p class="cap on-cover">Previously, at your table: “Go on, play it. I'll wait.”</p>
+      <section class="intro">
+        <div class="pill">
+          <div class="star">★</div>
+          <div><small>Achievement unlocked</small><span>Think Outside the Boxes</span></div>
+        </div>
+        <p>
+          <b>He waited. He got bored. He leaned on the fourth wall.</b> It came down on the table, and now the boxes are
+          gone. The cards lie loose on two new tables, <b>Playmat</b> and <b>Face-off</b>, and they move: heroes lunge,
+          giants shake the room, villains talk back. The game you know as Classic is still there, and still the default.
+          Court is now in session.
+        </p>
+      </section>
+      <div class="say">
+        <img src="img/face-dp-beret.webp" width="288" height="288" loading="lazy" alt="" />
+        <p>
+          <span class="who">Deadpool, the accused</span>In my defense, the wall was already broken. By me. But
+          <i>already</i>.
+        </p>
+      </div>
+      <section class="grid" aria-label="This release in numbers">
+        <div class="tile big">
+          <h4>New tables</h4>
+          <div class="n">2</div>
+          <p>Playmat and Face-off, on computers, tablets and phones.</p>
+        </div>
+        <div class="tile">
+          <h4>Changes</h4>
+          <div class="n c-blue">294</div>
+          <p>changes in one release.</p>
+        </div>
+        <div class="tile">
+          <h4>Pull requests</h4>
+          <div class="n">62</div>
+          <p>merged since v1.11.1.</p>
+        </div>
+      </section>
+
+      <!-- ============ SCENE ============ -->
+      <div class="band">
+        <h2>The scene of the crime</h2>
+        <div class="lab">Issue #659</div>
+      </div>
+      <p class="lead">
+        <b>The Classic table keeps every card in a box, and you scroll the boxes.</b> Take the boxes away and the cards
+        get the room. This is one crowded game against Zola, switched from Classic to Playmat to Face-off without
+        stopping.
+      </p>
+      <div class="shots">
+        <figure class="a">
+          <video
+            width="960"
+            height="540"
+            poster="img/table-switch.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            loading="lazy"
+            preload="metadata"
+            aria-label="A crowded game against Zola on the Classic table. Table view opens beside it, Playmat is picked and the mats roll in, then Face-off is picked and its two sides slide in"
+          >
+            <source src="img/table-switch.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            <source src="img/table-switch.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: one game, three tables, no restart</figcaption>
+        </figure>
+      </div>
+      <div class="box" style="max-width: none">
+        <h3>What changes from Classic</h3>
+        <div class="cmp-wrap">
+          <table class="cmp">
+            <thead>
+              <tr>
+                <th scope="col"><span aria-hidden="true">·</span></th>
+                <th scope="col">Classic</th>
+                <th scope="col">Playmat</th>
+                <th scope="col">Face-off</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Cards in play</th>
+                <td data-t="Classic">In boxes that scroll</td>
+                <td data-t="Playmat">Straight on two mats, the villain's above and yours below</td>
+                <td data-t="Face-off">Between your hero and the villain, who fill the two sides</td>
+              </tr>
+              <tr>
+                <th scope="row">A crowded table</th>
+                <td data-t="Classic">Scroll each row</td>
+                <td data-t="Playmat">Groups stack, then fan out where they lie</td>
+                <td data-t="Face-off">The same, in stacks you can thumb through</td>
+              </tr>
+              <tr>
+                <th scope="row">On a phone</th>
+                <td data-t="Classic">Tabs</td>
+                <td data-t="Playmat">Everything on one screen</td>
+                <td data-t="Face-off">Everything on one screen</td>
+              </tr>
+              <tr>
+                <th scope="row">Picking a target</th>
+                <td data-t="Classic">A list of targets</td>
+                <td data-t="Playmat">Tap the card itself. The damage is written on it</td>
+                <td data-t="Face-off">Tap the card itself. The damage is written on it</td>
+              </tr>
+              <tr>
+                <th scope="row">An attack</th>
+                <td data-t="Classic">A number changes</td>
+                <td data-t="Playmat">Your hero crosses the table and hits</td>
+                <td data-t="Face-off">Your hero crosses the table and hits</td>
+              </tr>
+              <tr>
+                <th scope="row">Questions</th>
+                <td data-t="Classic">A window over the table</td>
+                <td data-t="Playmat">A yellow box at the foot, with the table in view</td>
+                <td data-t="Face-off">A yellow box at the foot, with the table in view</td>
+              </tr>
+              <tr>
+                <th scope="row">The game log</th>
+                <td data-t="Classic">Lines of text</td>
+                <td data-t="Playmat">Pictures, colored numbers, and every attack added up</td>
+                <td data-t="Face-off">Pictures, colored numbers, and every attack added up</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ============ PLAYMAT ============ -->
+      <div class="band gold">
+        <h2>Exhibit A: Playmat</h2>
+        <div class="lab">The heroes roll out their mats</div>
+      </div>
+      <div class="say right">
+        <img src="img/face-spidey.webp" width="288" height="288" loading="lazy" alt="" />
+        <p>
+          <span class="who">Spidey, the cleanup crew</span>Okay. Everybody lift a corner. We'll put mats down, like at a
+          game store.
+        </p>
+      </div>
+      <div class="shots">
+        <figure class="a">
+          <video
+            width="960"
+            height="540"
+            poster="img/playmat-setup.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            loading="lazy"
+            preload="metadata"
+            aria-label="Playmat sets itself up: two mats roll out, the scheme, the villain and the hero are dealt into place, and the opening hand is dealt for the mulligan"
+          >
+            <source src="img/playmat-setup.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            <source src="img/playmat-setup.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: the table sets itself up, in the order of a real one</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <video
+            width="960"
+            height="540"
+            poster="img/playmat-attack.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            loading="lazy"
+            preload="metadata"
+            aria-label="Playmat: Spider-Man is dragged onto the villain. He leans back, strikes and returns, and the damage bursts out of the card"
+          >
+            <source src="img/playmat-attack.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            <source src="img/playmat-attack.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: drag your hero onto the villain</figcaption>
+        </figure>
+        <figure class="a">
+          <video
+            width="960"
+            height="540"
+            poster="img/playmat-groups.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            loading="lazy"
+            preload="metadata"
+            aria-label="Playmat: a stack of cards in play fans out where it lies, and folds again"
+          >
+            <source src="img/playmat-groups.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            <source src="img/playmat-groups.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: a crowded group fans out where it lies</figcaption>
+        </figure>
+      </div>
+      <div class="cols">
+        <div class="box" style="max-width: none">
+          <h3>Your mats</h3>
+          <ul class="ck">
+            <li>They match your hero and the villain, or <b>pick another</b>. Some are earned by winning.</li>
+            <li>Lay <b>your own picture</b> as a mat. It stays on your device.</li>
+            <li>The schemes can lie on the left or the right, and slide across when you change your mind.</li>
+          </ul>
+        </div>
+        <div class="box" style="max-width: none">
+          <h3>Room to play</h3>
+          <ul class="ck">
+            <li>Your cards are drawn <b>as large as the room allows</b>, in one row or two.</li>
+            <li>Cards a campaign gave you lie apart from the ones you played.</li>
+            <li>On an ultrawide screen the other villains, environments and side schemes grow into the extra room.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ FACEOFF ============ -->
+      <div class="band">
+        <h2>Exhibit B: Face-off</h2>
+        <div class="lab">The villain wants half the table</div>
+      </div>
+      <div class="say">
+        <img src="img/face-dp-deadpan.webp" width="288" height="288" loading="lazy" alt="" />
+        <p>
+          <span class="who">Deadpool, the accused</span>So I gave the villain half. It's called <i>compromise</i>. Look
+          it up.
+        </p>
+      </div>
+      <div class="shots">
+        <figure class="a">
+          <video
+            width="960"
+            height="540"
+            poster="img/faceoff-setup.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            loading="lazy"
+            preload="metadata"
+            aria-label="Face-off sets itself up: the hero comes in on the left and the villain on the right, then their cards, names and health bars, one after another"
+          >
+            <source src="img/faceoff-setup.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            <source src="img/faceoff-setup.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: two faces, one table</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <video
+            width="960"
+            height="540"
+            poster="img/faceoff-attack.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            loading="lazy"
+            preload="metadata"
+            aria-label="Face-off: Wade Wilson flips to Deadpool, then is dragged across the table onto Rhino and strikes"
+          >
+            <source src="img/faceoff-attack.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            <source src="img/faceoff-attack.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: straight across the table</figcaption>
+        </figure>
+        <figure class="a">
+          <video
+            width="960"
+            height="540"
+            poster="img/faceoff-groups.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            loading="lazy"
+            preload="metadata"
+            aria-label="Face-off: stacks of minions and cards in play fan out in place"
+          >
+            <source src="img/faceoff-groups.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            <source src="img/faceoff-groups.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: minions fan out in place</figcaption>
+        </figure>
+      </div>
+      <div class="say">
+        <img src="img/face-dp-confetti.webp" width="288" height="288" loading="lazy" alt="" />
+        <p><span class="who">Deadpool, the accused</span>Oh hey, that's me! Wow. The camera adds ten hit points.</p>
+      </div>
+      <div class="cols">
+        <div class="box" style="max-width: none">
+          <h3>Face to face</h3>
+          <ul class="ck">
+            <li>
+              Your hero fills one side and the villain the other. <b>A second villain shares the villain's side.</b>
+            </li>
+            <li>The villain's attachments, minions and encounter deck lie on the villain's side.</li>
+            <li>Their own cards can stand on their sides, tuck under the edge or hide.</li>
+          </ul>
+        </div>
+        <div class="box" style="max-width: none">
+          <h3>Choose your table</h3>
+          <ul class="ck">
+            <li>A one-time step shows <b>a sample game on each table</b> and keeps the one you pick.</li>
+            <li>
+              Change it at any time from the <b>Table view</b> button at the top, the Pause menu or Settings ▸ Display.
+              The game goes on.
+            </li>
+            <li>Epic and Competitive games stay on Classic for now.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ EVIDENCE ============ -->
+      <div class="band gold">
+        <h2>The evidence moves</h2>
+        <div class="lab">Issue #659</div>
+      </div>
+      <p class="lead">
+        <b>On the new tables, the big moments land like comic panels.</b> Each word below was stamped by the game
+        itself. Swipe through the exhibits.
+      </p>
+      <div class="exh">Exhibits C to P</div>
+      <div class="reel-wrap">
+        <div class="reel" role="region" tabindex="0" aria-label="The new animations">
+          <figure class="a" id="ex-1">
+            <video
+              width="720"
+              height="406"
+              poster="img/giant.webp"
+              autoplay
+              muted
+              loop
+              playsinline
+              loading="lazy"
+              preload="none"
+              aria-label="Ant-Man picks Giant in the form box, grows, and lands with a jolt of the whole table. Giant! is stamped over him"
+            >
+              <source src="img/giant.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            </video>
+            <figcaption><b>Giant!</b> Ant-Man lands, and the whole table jolts.</figcaption>
+          </figure>
+          <figure class="a" id="ex-2">
+            <video
+              width="720"
+              height="406"
+              poster="img/ninja.webp"
+              autoplay
+              muted
+              loop
+              playsinline
+              loading="lazy"
+              preload="none"
+              aria-label="Elektra plays the top of her Ninja deck and Ninja! is stamped over it"
+            >
+              <source src="img/ninja.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            </video>
+            <figcaption><b>Ninja!</b> Elektra's second deck strikes.</figcaption>
+          </figure>
+          <figure class="a" id="ex-3">
+            <video
+              width="960"
+              height="540"
+              poster="img/faceoff-enthralled.webp"
+              autoplay
+              muted
+              loop
+              playsinline
+              loading="lazy"
+              preload="none"
+              aria-label="Enchantress's Hypnotic Gaze fills and turns over. The table goes green and Enthralled! is stamped across it"
+            >
+              <source
+                src="img/faceoff-enthralled.mp4"
+                type="video/mp4"
+                media="(prefers-reduced-motion: no-preference)"
+              />
+            </video>
+            <figcaption><b>Enthralled!</b> Enchantress has your hero.</figcaption>
+          </figure>
+          <figure class="a" id="ex-4">
+            <video
+              width="720"
+              height="406"
+              poster="img/captured.webp"
+              autoplay
+              muted
+              loop
+              playsinline
+              loading="lazy"
+              preload="none"
+              aria-label="A captured ally is held up, flies to the scheme that holds him and is stamped Captured!, then is freed and stamped Free!"
+            >
+              <source src="img/captured.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            </video>
+            <figcaption><b>Captured!</b> And then: <b>Free!</b></figcaption>
+          </figure>
+          <figure class="a" id="ex-5">
+            <video
+              width="720"
+              height="406"
+              poster="img/myturn.webp"
+              autoplay
+              muted
+              loop
+              playsinline
+              loading="lazy"
+              preload="none"
+              aria-label="The Sinister Six: the next villain grows into place and says My turn!"
+            >
+              <source src="img/myturn.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            </video>
+            <figcaption><b>My turn!</b> The next villain steps up.</figcaption>
+          </figure>
+          <figure class="a" id="ex-6">
+            <video
+              width="720"
+              height="406"
+              poster="img/stone.webp"
+              autoplay
+              muted
+              loop
+              playsinline
+              loading="lazy"
+              preload="none"
+              aria-label="An Infinity Stone leaves its deck as the Gauntlet glows, and its socket lights"
+            >
+              <source src="img/stone.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            </video>
+            <figcaption><b>Infinity Stones</b> light the Gauntlet as they land.</figcaption>
+          </figure>
+          <figure class="a" id="ex-7">
+            <video
+              width="720"
+              height="406"
+              poster="img/labor.webp"
+              autoplay
+              muted
+              loop
+              playsinline
+              loading="lazy"
+              preload="none"
+              aria-label="Hercules finishes a Labor: Labor done! is stamped, and a Gift is turned over and held up"
+            >
+              <source src="img/labor.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            </video>
+            <figcaption><b>Labor done!</b> Hercules gets his Gift.</figcaption>
+          </figure>
+          <figure class="a" id="ex-8">
+            <video
+              width="720"
+              height="406"
+              poster="img/thunder.webp"
+              autoplay
+              muted
+              loop
+              playsinline
+              loading="lazy"
+              preload="none"
+              aria-label="Storm changes the weather: the card is turned over and held up while the light over the table changes"
+            >
+              <source src="img/thunder.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            </video>
+            <figcaption><b>Weather:</b> Storm changes the sky over the table.</figcaption>
+          </figure>
+          <figure class="a" id="ex-9">
+            <video
+              width="720"
+              height="406"
+              poster="img/bell.webp"
+              autoplay
+              muted
+              loop
+              playsinline
+              loading="lazy"
+              preload="none"
+              aria-label="Venom's Bell Tower turns over to its ringing side and Dong! is stamped over it"
+            >
+              <source src="img/bell.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            </video>
+            <figcaption><b>Dong!</b> The Bell Tower rings in Venom's game.</figcaption>
+          </figure>
+          <figure class="a" id="ex-10">
+            <video
+              width="720"
+              height="406"
+              poster="img/spell.webp"
+              autoplay
+              muted
+              loop
+              playsinline
+              loading="lazy"
+              preload="none"
+              aria-label="A spell runs out of counters, is held up, and the hero is stamped Confused!"
+            >
+              <source src="img/spell.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            </video>
+            <figcaption><b>Confused!</b> A spell finishes counting down.</figcaption>
+          </figure>
+          <figure class="a" id="ex-11">
+            <video
+              width="720"
+              height="406"
+              poster="img/invoke.webp"
+              autoplay
+              muted
+              loop
+              playsinline
+              loading="lazy"
+              preload="none"
+              aria-label="Doctor Strange casts the top card of his Invocation deck and it strikes the villain"
+            >
+              <source src="img/invoke.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            </video>
+            <figcaption><b>Invocation:</b> Doctor Strange casts from the top of his deck.</figcaption>
+          </figure>
+          <figure class="a" id="ex-12">
+            <video
+              width="720"
+              height="406"
+              poster="img/glider.webp"
+              autoplay
+              muted
+              loop
+              playsinline
+              loading="lazy"
+              preload="none"
+              aria-label="The Green Goblin's glider flies from one scheme to another, and threat lands with it"
+            >
+              <source src="img/glider.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            </video>
+            <figcaption><b>The glider</b> flies on, and brings its threat along.</figcaption>
+          </figure>
+          <figure class="a" id="ex-13">
+            <video
+              width="960"
+              height="540"
+              poster="img/forms-spectrum.webp"
+              autoplay
+              muted
+              loop
+              playsinline
+              loading="lazy"
+              preload="none"
+              aria-label="Spectrum changes energy form and the form cards at her side change with her"
+            >
+              <source src="img/forms-spectrum.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            </video>
+            <figcaption><b>Energy forms:</b> Spectrum changes, and her cards change with her.</figcaption>
+          </figure>
+          <figure class="a" id="ex-14">
+            <video
+              width="720"
+              height="406"
+              poster="img/tiny.webp"
+              autoplay
+              muted
+              loop
+              playsinline
+              loading="lazy"
+              preload="none"
+              aria-label="Ant-Man picks Tiny and shrinks. Tiny! is stamped over him"
+            >
+              <source src="img/tiny.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            </video>
+            <figcaption><b>Tiny!</b> And back down again.</figcaption>
+          </figure>
+        </div>
+        <nav class="reel-nav" aria-label="The new animations">
+          <a href="#ex-1" aria-label="Giant! Ant-Man lands, and the whole table jolts.">1</a
+          ><a href="#ex-2" aria-label="Ninja! Elektra's second deck strikes.">2</a
+          ><a href="#ex-3" aria-label="Enthralled! Enchantress has your hero.">3</a
+          ><a href="#ex-4" aria-label="Captured! And then">4</a
+          ><a href="#ex-5" aria-label="My turn! The next villain steps up.">5</a
+          ><a href="#ex-6" aria-label="Infinity Stones light the Gauntlet as they land.">6</a
+          ><a href="#ex-7" aria-label="Labor done! Hercules gets his Gift.">7</a
+          ><a href="#ex-8" aria-label="Weather">8</a
+          ><a href="#ex-9" aria-label="Dong! The Bell Tower rings in Venom's game.">9</a
+          ><a href="#ex-10" aria-label="Confused! A spell finishes counting down.">10</a
+          ><a href="#ex-11" aria-label="Invocation">11</a
+          ><a href="#ex-12" aria-label="The glider flies on, and brings its threat along.">12</a
+          ><a href="#ex-13" aria-label="Energy forms">13</a
+          ><a href="#ex-14" aria-label="Tiny! And back down again.">14</a>
+        </nav>
+      </div>
+      <div class="say">
+        <img src="img/face-dp-beret.webp" width="288" height="288" loading="lazy" alt="" />
+        <p>
+          <span class="who">Deadpool, the accused</span>Exhibit H. This one's a pain in the butt. Good thing I brought
+          Preparation—
+        </p>
+      </div>
+      <div class="say right">
+        <img src="img/face-spidey.webp" width="288" height="288" loading="lazy" alt="" />
+        <p><span class="who">Spidey, the cleanup crew</span><b>NOPE.</b> Next exhibit.</p>
+      </div>
+      <div class="say right pink">
+        <img src="img/face-gwenpool.webp" width="288" height="288" loading="lazy" alt="" />
+        <p>
+          <span class="who">Gwenpool, the witness</span>Dodged!, Stunned!, Tough!, Click!, Team up!: there are more. I
+          read the last page. No, I won't tell you.
+        </p>
+      </div>
+      <div class="box" style="max-width: none">
+        <h3>How it moves</h3>
+        <ul class="ck">
+          <li>
+            An attack <b>leans back, strikes and returns</b>. The card that is hit shakes and flashes, and the damage
+            bursts out of it.
+          </li>
+          <li>
+            An event shows how it was paid, strikes, and lands on the discard pile while your hand closes up behind it.
+          </li>
+          <li>Cards, attacks, forms, mats and each campaign's moments have <b>sounds of their own</b>.</li>
+          <li>
+            In a hurry? <b>One press</b> puts every moving card in place. Reduced motion still turns the show down.
+          </li>
+        </ul>
+      </div>
+
+      <!-- ============ DRAG ============ -->
+      <div class="band">
+        <h2>Hands on the cards</h2>
+        <div class="lab">Issues #1341, #1800</div>
+      </div>
+      <div class="shots">
+        <figure class="a">
+          <video
+            width="960"
+            height="540"
+            poster="img/hand-drag.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            loading="lazy"
+            preload="metadata"
+            aria-label="A card is pulled up out of the hand and dropped on the table to play it"
+          >
+            <source src="img/hand-drag.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            <source src="img/hand-drag.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: pull a card out of your hand to play it, on every table</figcaption>
+        </figure>
+      </div>
+      <div class="cols">
+        <div class="box" style="max-width: none">
+          <h3>Drag to play</h3>
+          <ul class="ck">
+            <li><b>On every table, Classic too:</b> drag a card up out of your hand to play it.</li>
+            <li>Drop an upgrade on the card it goes on. A card you can't play says why.</li>
+            <li>Resting your mouse on a card still shows it large, now in small windows too.</li>
+          </ul>
+        </div>
+        <div class="box" style="max-width: none">
+          <h3>Drag to attack or thwart</h3>
+          <ul class="ck">
+            <li>
+              On the new tables, drag your hero or an ally <b>onto an enemy to attack it</b>, or onto a scheme to thwart
+              it. An arrow says what will happen.
+            </li>
+            <li>Each drag has its own switch in Settings ▸ Cards. Both start off on a phone and on everywhere else.</li>
+            <li>Clicking and tapping work as they always did.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ FORMS ============ -->
+      <div class="band gold">
+        <h2>Which form?</h2>
+        <div class="lab">Issue #1792</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <video
+            width="960"
+            height="540"
+            poster="img/picker-panels.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            loading="lazy"
+            preload="metadata"
+            aria-label="The Which form? box with Ant-Man's two forms as art panels, the giant one standing out over the box"
+          >
+            <source src="img/picker-panels.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            <source src="img/picker-panels.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: art panels</figcaption>
+        </figure>
+        <figure class="a">
+          <video
+            width="960"
+            height="540"
+            poster="img/picker-cards.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            loading="lazy"
+            preload="metadata"
+            aria-label="The Which form? box with Ant-Man's forms as the cards themselves"
+          >
+            <source src="img/picker-cards.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            <source src="img/picker-cards.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: the cards themselves</figcaption>
+        </figure>
+      </div>
+      <div class="say">
+        <img src="img/face-dp-deadpan.webp" width="288" height="288" loading="lazy" alt="" />
+        <p>
+          <span class="who">Deadpool, the accused</span>I wish <i>I</i> could change forms. I'd turn into Logan. Be
+          Wolverine. Finally get invited to things.
+        </p>
+      </div>
+      <div class="say">
+        <img src="img/face-dp-confetti.webp" width="288" height="288" loading="lazy" alt="" />
+        <p><span class="who">Deadpool, the accused</span>Ooh, or Cable! He has a cool arm.</p>
+      </div>
+      <div class="box" style="max-width: none">
+        <h3>See the form before you pick it</h3>
+        <ul class="ck">
+          <li>
+            Ant-Man, Wasp, Angel, Spectrum and Mod Store heroes such as Invisible Woman show each form's
+            <b>art, stats and hand size</b>.
+          </li>
+          <li>Pick <b>art panels, cards or portrait buttons</b> under Forms in Table view.</li>
+          <li>
+            Form cards and second decks stand small at your hero, which leaves the room to your allies and upgrades.
+          </li>
+        </ul>
+      </div>
+
+      <!-- ============ VILLAIN ============ -->
+      <div class="band">
+        <h2>The villain takes the stand</h2>
+        <div class="lab">Issue #659</div>
+      </div>
+      <div class="shots">
+        <figure class="a">
+          <video
+            width="960"
+            height="540"
+            poster="img/villain-phase.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            loading="lazy"
+            preload="metadata"
+            aria-label="The villain phase on Face-off: a slanted red band opens it, the villain aims and strikes, a hero steps up to defend, and the boost card flies in from the encounter deck"
+          >
+            <source src="img/villain-phase.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            <source src="img/villain-phase.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: aim, lean, strike</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <video
+            width="960"
+            height="540"
+            poster="img/watch-again.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            loading="lazy"
+            preload="metadata"
+            aria-label="The recap's Watch again button plays the whole villain phase over on the table"
+          >
+            <source src="img/watch-again.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            <source src="img/watch-again.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: Watch again plays the whole phase over</figcaption>
+        </figure>
+        <div class="box" style="max-width: none">
+          <h3>Every blow accounted for</h3>
+          <ul class="ck">
+            <li>The panel adds each attack up: <b>ATK, boost icons, DEF, and what it comes to</b>.</li>
+            <li>“Who defends?” gives a name and the damage they would take on each button.</li>
+            <li>The recap reads as a grid or as a list, one line for each thing that happened.</li>
+            <li><b>Watch again</b> plays the phase back on the table, then brings you to the recap.</li>
+            <li>An attack you prevent whole says <b>Dodged!</b></li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ LOG ============ -->
+      <div class="band gold">
+        <h2>The court record</h2>
+        <div class="lab">Issue #659</div>
+      </div>
+      <div class="say">
+        <img src="img/face-dp-deadpan.webp" width="288" height="288" loading="lazy" alt="" />
+        <p>
+          <span class="who">Deadpool, the accused</span>Let the record show I was nowhere near it. Scroll up. Wait, it
+          has <i>pictures</i> now?
+        </p>
+      </div>
+      <div class="shots s-replay">
+        <figure class="a">
+          <img
+            src="img/log.webp"
+            width="1280"
+            height="720"
+            loading="lazy"
+            alt="The new game log beside the table: pictures on every line, damage and threat in color, and an attack added up from the villain's own number, the boost card and the defense"
+          />
+          <figcaption>An attack, added up line by line</figcaption>
+        </figure>
+        <div class="box" style="max-width: none">
+          <h3>The new game log</h3>
+          <ul class="ck">
+            <li>Every line has a <b>picture</b>, and damage and threat are colored numbers.</li>
+            <li>
+              Each enemy attack and scheme is <b>added up</b>: its own number, each card that raised it, each boost
+              card, your defense and what got through.
+            </li>
+            <li><b>Go back to an earlier move</b> from its own line, as far back as Undo reaches.</li>
+            <li>Buttons show only damage, threat or cards.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ QUESTIONS ============ -->
+      <div class="band">
+        <h2>No further questions</h2>
+        <div class="lab">Issue #659</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <video
+            width="960"
+            height="540"
+            poster="img/player-pick.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            loading="lazy"
+            preload="metadata"
+            aria-label="Ordering the players: four hero cards fly out from the table and are numbered as they are tapped"
+          >
+            <source src="img/player-pick.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            <source src="img/player-pick.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: order the players on their own cards</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/payment.webp"
+            width="1280"
+            height="720"
+            loading="lazy"
+            alt="Paying for a card in the yellow box at the foot of the table, with the cards that can pay lit where they lie"
+          />
+          <figcaption>Cards that can pay light up where they lie</figcaption>
+        </figure>
+      </div>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">Asked on the table</div>
+          <h3>A box, not a wall</h3>
+          <p>
+            Paying, picking a target and choosing an effect happen in <b>a small yellow box</b> that shows the asking
+            card. The table stays in view.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Asked of your hand</div>
+          <h3>Hold them up</h3>
+          <p>
+            A discard, the mulligan or a card's own question lifts your hand large over the table.
+            <b>Peek at table</b> is always there.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Reading a card</div>
+          <h3>It answers back</h3>
+          <p>
+            A card now says <b>whether you can play it</b>, how to pay, who it can hit, who it can't, and why. Previous
+            and Next step through the cards.
+          </p>
+        </div>
+      </div>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">At a glance</div>
+          <h3>Printed stats stay</h3>
+          <p>
+            Cards keep their own printed numbers. Only <b>a changed number</b> is drawn, inside the printed burst, with
+            icons by @bluefireF5ran.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Before it hurts</div>
+          <h3>Danger</h3>
+          <p>
+            A main scheme about to finish says <b>Danger</b>. A character no damage can reach says <b>Can't be hurt</b>,
+            and a crisis names the scheme to clear first.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Your call</div>
+          <h3>Make it yours</h3>
+          <p>
+            Table view sets how minions lie, how forms are shown and whether labels show. Settings ▸ Display sets how
+            full a wide table looks.
+          </p>
+        </div>
+      </div>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">In full color</div>
+          <h3>Gold means go</h3>
+          <p>
+            The table <b>keeps its full color</b> while you pay or pick a target. Cards that can pay glow gold, and a
+            villain you can't attack yet goes dark with a <b>Guarded</b> plate.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Fair warning</div>
+          <h3>See the hit first</h3>
+          <p>On a computer, the target you point at shows <b>the damage it would take</b> in a red burst.</p>
+        </div>
+        <div class="paper">
+          <div class="eb">Plates</div>
+          <h3>Guard and Tough</h3>
+          <p>
+            Cards say <b>Guard</b> and <b>Tough</b> on plates just over their health, and an enemy's scheme is purple so
+            you don't mix it up with its attack.
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ CAMPAIGN ============ -->
+      <div class="band gold">
+        <h2>Meanwhile, in your campaign</h2>
+        <div class="lab">Issues #659, #1794, #1795</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <video
+            width="960"
+            height="540"
+            poster="img/lost-issue.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            controls
+            loading="lazy"
+            preload="metadata"
+            aria-label="A lost campaign issue: the table goes grey and tears open, and the Collector looks through"
+          >
+            <source src="img/lost-issue.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
+            <source src="img/lost-issue.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Watch it: lose an issue, and the table itself tears open</figcaption>
+        </figure>
+        <div class="box" style="max-width: none">
+          <h3>On the new tables</h3>
+          <ul class="ck">
+            <li>
+              Lose an issue and <b>the table tears open</b>. Try again, edit your deck or go back to the map from there.
+            </li>
+            <li>Mission notes open beside the table, and characters talk <b>over their own side</b>.</li>
+            <li>Captives, countdowns, places, shows and ships lie by the schemes as pictures.</li>
+            <li>A Briefing has the issue's art, your decks and the cards you start with.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">The Rise of Red Skull</div>
+          <h3>Obligations put right</h3>
+          <p>
+            A hero no longer draws an obligation <b>already in their deck</b>, and one who has all four is no longer
+            offered the heal.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Campaign Briefing</div>
+          <h3>No means no</h3>
+          <p>A random obligation you <b>declined stays declined</b> after you edit a deck or change a mode.</p>
+        </div>
+        <div class="paper">
+          <div class="eb">Campaign maps</div>
+          <h3>Heads back on</h3>
+          <p>Stops at the top of a map are <b>no longer cut off</b> on phones and upright tablets.</p>
+        </div>
+      </div>
+
+      <!-- ============ SIZES ============ -->
+      <div class="band">
+        <h2>Any table, any size</h2>
+        <div class="lab">Computers, tablets, phones and ultrawide screens</div>
+      </div>
+      <div class="say lean">
+        <img src="img/face-spidey-lean.webp" width="288" height="288" loading="lazy" alt="" />
+        <p><span class="who">Spidey, the cleanup crew</span>Quick question. Who do you keep <i>talking</i> to?</p>
+      </div>
+      <div class="say right">
+        <img src="img/face-dp-beret.webp" width="288" height="288" loading="lazy" alt="" />
+        <p>
+          <span class="who">Deadpool, the accused</span>My fans. Reading this page. One of them is holding a phone
+          sideways right now.
+        </p>
+      </div>
+      <div class="say">
+        <img src="img/face-spidey-peek.webp" width="288" height="288" loading="lazy" alt="" />
+        <p><span class="who">Spidey, the cleanup crew</span>You have fans?</p>
+      </div>
+      <div class="shots s3 s-phones">
+        <figure class="a">
+          <video
+            width="376"
+            height="844"
+            poster="img/phone-playmat.webp"
+            muted
+            loop
+            playsinline
+            controls
+            preload="none"
+            aria-label="Playmat on an upright phone: both mats, every zone and the hand on one screen, with an attack"
+          >
+            <source src="img/phone-playmat.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Playmat on a phone, no tabs</figcaption>
+        </figure>
+        <figure class="a">
+          <video
+            width="376"
+            height="844"
+            poster="img/phone-faceoff.webp"
+            muted
+            loop
+            playsinline
+            controls
+            preload="none"
+            aria-label="Face-off on an upright phone: the two faces at the top, the schemes, minions and cards below"
+          >
+            <source src="img/phone-faceoff.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Face-off on a phone, no tabs</figcaption>
+        </figure>
+        <figure class="a">
+          <video
+            width="376"
+            height="844"
+            poster="img/phone-switch.webp"
+            muted
+            loop
+            playsinline
+            controls
+            preload="none"
+            aria-label="Switching from Classic to the new tables on a phone"
+          >
+            <source src="img/phone-switch.mp4" type="video/mp4" />
+          </video>
+          <figcaption>Classic to the new tables, on a phone</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/side-faceoff.webp"
+            width="1280"
+            height="613"
+            loading="lazy"
+            alt="Face-off on a phone held sideways: both faces, the schemes, minions and cards in play on one screen"
+          />
+          <figcaption>A phone held sideways</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/tablet-playmat.webp"
+            width="1280"
+            height="960"
+            loading="lazy"
+            alt="Playmat on a tablet: crowded groups as stacks, both mats in view"
+          />
+          <figcaption>A tablet</figcaption>
+        </figure>
+      </div>
+      <div class="shots">
+        <figure class="a">
+          <img
+            src="img/ultrawide-faceoff.webp"
+            width="1600"
+            height="675"
+            loading="lazy"
+            alt="Face-off on an ultrawide screen, with the encounter deck, environments and minions larger beside the villain"
+          />
+          <figcaption>An ultrawide screen: the villain's cards stand beside the villain</figcaption>
+        </figure>
+      </div>
+      <div class="shots s-phone">
+        <figure class="a">
+          <img
+            src="img/couch-playmat.webp"
+            width="1600"
+            height="900"
+            loading="lazy"
+            alt="Couch mode at 200% on Playmat: the villain, the hero and three allies as tall cards, with large piles and buttons"
+          />
+          <figcaption>Couch mode at 200%, on a TV</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/phone-replay.webp"
+            width="562"
+            height="1260"
+            loading="lazy"
+            alt="A replay on an upright phone: the table above, a timeline with the step number and one row of large buttons below"
+          />
+          <figcaption>A replay on a phone</figcaption>
+        </figure>
+      </div>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">Couch mode</div>
+          <h3>Seen from the sofa</h3>
+          <p>
+            At 200%, both new tables lay your cards and the villain's in <b>rows of tall pictures</b>, with nothing
+            covering an ally's numbers.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Replays on a phone</div>
+          <h3>One row, big buttons</h3>
+          <p>
+            A replay on an upright phone has <b>one row of large buttons</b> under a timeline you can drag. The rest is
+            in the menu.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">Keys on a phone</div>
+          <h3>Press this</h3>
+          <p>Plug a keyboard or a controller into a phone, and the buttons <b>show what presses them</b>.</p>
+        </div>
+      </div>
+
+      <!-- ============ ART ============ -->
+      <div class="band gold">
+        <h2>A new coat of paint</h2>
+        <div class="lab">Issue #659 · Pictures by @bluefireF5ran</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/art-v2.webp"
+            width="1080"
+            height="774"
+            loading="lazy"
+            alt="Captain Marvel and three allies on Playmat, official cards above and version 2 style cards below"
+          />
+          <figcaption>Official above, version 2 style below</figcaption>
+        </figure>
+        <div class="box" style="max-width: none">
+          <h3>Restyled cards, up to SP//dr</h3>
+          <ul class="ck">
+            <li>
+              @bluefireF5ran's <b>version 2 style</b> pictures and wording now cover the Core Set and waves 1 to 5, in
+              English and Spanish.
+            </li>
+            <li>
+              Official stays the default. The installed app downloads the new pictures only when you turn the style on,
+              and you can remove them.
+            </li>
+            <li><b>Settings has a new look</b> too: a framed page with six tabs, and the same search.</li>
+            <li>More of the game reads in Spanish: the words over cards, Undo, Team-Up cards and the villain phase.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ RULES ============ -->
+      <div class="band">
+        <h2>The verdict on the rules</h2>
+        <div class="lab">Issues #1749, #1752, #1754</div>
+      </div>
+      <div class="cards cards3">
+        <div class="paper">
+          <div class="eb">Costs</div>
+          <h3>One card, one cost</h3>
+          <p>
+            One card can no longer <b>pay two costs at once</b>, such as Cloak's ability and Organizational Support. Two
+            Organizational Supports can each exhaust their own cards.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">As One!</div>
+          <h3>Both at once</h3>
+          <p>
+            It can be played when your hero is <b>both an Avenger and a Guardian</b> and another card can pay the other
+            part.
+          </p>
+        </div>
+        <div class="paper">
+          <div class="eb">The Titan's Throne</div>
+          <h3>Your choice</h3>
+          <p>Choose an Infinity Stone to discard <b>when you defeat it</b>, as the card prints.</p>
+        </div>
+      </div>
+      <div class="cols">
+        <div class="box" style="max-width: none">
+          <h3>The Mad Titan's Shadow</h3>
+          <ul class="ck">
+            <li>
+              Garm, Skurge, Nidhogg and Black Swan engage the <b>new first player</b> whenever the token passes, as do
+              the Prelates and Dreadpool in their own boxes. Cosmo changes hands with it.
+            </li>
+            <li>Thanos (III) searches for <b>Thanos's Armor</b>, not his Helmet.</li>
+            <li>War in Asgard no longer adds a boost icon to every boost card.</li>
+          </ul>
+        </div>
+        <div class="box" style="max-width: none">
+          <h3>Setting the table</h3>
+          <ul class="ck">
+            <li>
+              <b>Breakout</b> can be dealt with an extra set such as Longshot, and lists its four villains' sets as
+              required.
+            </li>
+            <li>
+              <b>The Mission:</b> upgrades can go on allies at the mission, and a cost reduction no longer sends an ally
+              to the wrong place.
+            </li>
+            <li>M.O.D.O.K. can't be picked for damage while Hostage Situation is in play.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ ALSO ============ -->
+      <div class="band gold">
+        <h2>Also in v1.12.0</h2>
+        <div class="lab">And there is still more</div>
+      </div>
+      <div class="box">
+        <ul class="ck">
+          <li>Room chat on the new tables is a small window you can drag, or pop out.</li>
+          <li>Holding a finger on a card shows it large until your next press.</li>
+          <li>
+            The game log says when an Infinity Stone will act, and when a villain at 0 hit points can't be defeated yet.
+          </li>
+          <li>Choosing a target no longer freezes the table on a slow phone or tablet.</li>
+          <li>
+            A swipe that lifts over a button no longer presses it, and a touch that starts just as the table is redrawn
+            is no longer lost.
+          </li>
+          <li>Search boxes no longer drop a letter you type.</li>
+          <li>
+            The Mission guide has the printed story of Enchantress, God of Lies, and the Civil War and Synthezoid
+            Smackdown scenarios.
+          </li>
+          <li>Two switches hide the notes on hand cards and the labels on cards.</li>
+        </ul>
+      </div>
+      <!-- ============ THANKS ============ -->
+      <section class="thanks">
+        <div class="side">
+          <h2>Thank you!</h2>
+          <p>
+            Keep the ideas and reports coming from Pause ▸ Report a problem, a GitHub issue or the community Discord.
+          </p>
+        </div>
+        <div class="people" style="align-items: start">
+          <div class="person wide">
+            <h3>@bluefireF5ran</h3>
+            <p>Drew the version 2 style pictures up to SP//dr, and the icons on the new tables' cards and buttons.</p>
+          </div>
+          <div class="person wide">
+            <h3>@ZanVanSer</h3>
+            <p>
+              Reported The Titan's Throne, <b>#1752</b>, and suggested Table density, the switch for labels and a hand
+              that lies flat.
+            </p>
+          </div>
+          <div class="person">
+            <h3>@zackburnley</h3>
+            <p>Suggested dragging a card out of the hand to play it.</p>
+          </div>
+          <div class="person">
+            <h3>@GarethMagi</h3>
+            <p>Suggested dragging to attack and thwart, <b>#1341</b>.</p>
+          </div>
+          <div class="person">
+            <h3>@AndresRTejedor</h3>
+            <p>Reported both Red Skull obligation bugs, <b>#1794</b> and <b>#1795</b>.</p>
+          </div>
+          <div class="person">
+            <h3>@Kravenprime</h3>
+            <p>Asked for a cleaner, more modern table, <b>#659</b>. This whole release grew out of that request.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ CODE ============ -->
+      <div class="band">
+        <h2>Code shipped</h2>
+        <div class="lab">Since v1.11.1</div>
+      </div>
+      <section class="stats" aria-label="Code shipped since v1.11.1">
+        <div class="tile">
+          <h4>Pull requests</h4>
+          <div class="n">62</div>
+          <p>merged into main.</p>
+        </div>
+        <div class="tile">
+          <h4>Files changed</h4>
+          <div class="n">2,847</div>
+          <p>across the game, its tests and this report.</p>
+        </div>
+        <div class="tile">
+          <h4>Lines added</h4>
+          <div class="n c-green">181,485</div>
+          <p>two tables, their animations, their tests and this report.</p>
+        </div>
+        <div class="tile">
+          <h4>Lines removed</h4>
+          <div class="n c-red">36,944</div>
+          <p>across the same pull requests.</p>
+        </div>
+      </section>
+      <div style="height: 24px"></div>
+      <div class="say">
+        <img src="img/face-dp-confetti.webp" width="288" height="288" loading="lazy" alt="" />
+        <p><span class="who">Deadpool, the accused</span>Okay, fine. It was me. But look how much better it looks!</p>
+      </div>
+      <p class="cap end">Case closed. Until I lean on something else…</p>
+      <div class="credits">
+        The soundtrack is AI-generated with Gemini. The sound effects are royalty-free sounds from assorted websites.
+        Controller art: Xbox One controller by Akshay Kumar (ArtStation), PlayStation controller by Uttam Das
+        (Vecteezy), Switch icon by Sweet Farm (Noun Project).
+      </div>
+
+      <footer class="foot">
+        <span
+          >Marvel Champions: Digital Edition is a fan-made, non-commercial project. Marvel Champions, its card text,
+          artwork and characters belong to Fantasy Flight Games and Marvel.</span
+        >
+        <span
+          ><a href="../../">Play in your browser ↗</a> ·
+          <a data-history-link href="../index.html#v1.12.0">All releases</a><span data-history-link> ·</span>
+          <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/tag/v1.12.0"
+            >Downloads ↗</a
+          ></span
+        >
+      </footer>
+    </div>
+  </body>
+</html>
