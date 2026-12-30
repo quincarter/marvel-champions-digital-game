@@ -169,12 +169,15 @@ test("the first player token and its shadow leave the table together", async ({ 
   for (const { instanceId } of (await payment(page))!.sources.slice(0, 2)) {
     const lies = await cardRect(page, instanceId);
     await tap(page, { x: lies.x + 12, y: lies.y + lies.height / 2 });
-    expect((await token()).shown, "while paying").toEqual({ token: false, shadow: false });
+    expect((await token()).shown, "under the hand raised to pay").toEqual({ token: false, shadow: false });
   }
   await tap(page, centre((await focusRect(page, "payment:cancel"))!));
+  expect((await token()).shown, "back once the hand is down").toEqual({ token: true, shadow: true });
 
+  // The table keeps its colors for a pick, the token with it: nothing lies over that hero.
   await tap(page, centre((await focusRect(page, "basic:attack"))!));
-  expect((await token()).shown, "while a target is picked").toEqual({ token: false, shadow: false });
+  expect(await focusRect(page, "cancel"), "a target is asked for").not.toBeNull();
+  expect((await token()).shown, "while a target is picked").toEqual({ token: true, shadow: true });
   await tap(page, centre((await focusRect(page, "cancel"))!));
 
   await tap(page, centre(await debug<Rect>(page, "hook.logTickerRect()")));

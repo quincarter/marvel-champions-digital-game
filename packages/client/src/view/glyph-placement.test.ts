@@ -10,7 +10,11 @@ import {
   glyphRightInRow,
   glyphsFitFormFactor,
   glyphsFitLayout,
+  cornerGlyphWidth,
+  glyphOnBarFoot,
+  glyphOnCorner,
   glyphsFitTable,
+  glyphsOnCorners,
   glyphsFitOverTable,
   glyphOnEdge,
   legendKeepClear,
@@ -388,5 +392,52 @@ describe("glyphOnEdge", () => {
   it("rides higher where the words reach under it", () => {
     const at = glyphOnEdge(button, { cx: 132, width: 56, top: 204 }, 40, 18);
     expect(at.y + 9).toBeLessThanOrEqual(204);
+  });
+});
+
+describe("glyphsOnCorners", () => {
+  const table = { looseCards: true, pictureTiles: true };
+
+  it("is for the phone's arrangement of loose cards, on a phone or a low table", () => {
+    for (const formFactor of ["phone", "phoneLandscape"])
+      expect(glyphsOnCorners({ ...table, formFactor }), formFactor).toBe(true);
+    for (const formFactor of ["tabletLandscape", "desktop"]) {
+      expect(glyphsOnCorners({ ...table, lowTable: true, formFactor }), formFactor).toBe(true);
+      // The Tablet density lays a taller one out so too, whose buttons have the room.
+      expect(glyphsOnCorners({ ...table, formFactor }), formFactor).toBe(false);
+    }
+    expect(glyphsOnCorners({ ...table, formFactor: "tabletPortrait" })).toBe(false);
+    expect(glyphsOnCorners({ looseCards: true, formFactor: "desktop" })).toBe(false);
+  });
+
+  it("never touches the Classic table", () => {
+    expect(glyphsOnCorners({ formFactor: "phone" })).toBe(false);
+  });
+});
+
+describe("a phone's corner glyphs", () => {
+  const button = { x: 6, y: 612, width: 62, height: 48 };
+
+  it("straddles the button's top edge at its left end, whatever its height", () => {
+    for (const height of [10, 17, 20]) {
+      const at = glyphOnCorner(button, height);
+      expect(at.x).toBe(4);
+      expect(at.y + height / 2).toBe(619);
+    }
+  });
+
+  it("rises above words that start higher, and never leaves the screen", () => {
+    expect(glyphOnCorner(button, 18, 614).y + 9).toBe(614);
+    expect(glyphOnCorner({ ...button, x: 0, y: 4 }, 18)).toEqual({ x: 0, y: 9 });
+  });
+
+  it("ends short of the next button's", () => {
+    const next = { ...button, x: button.x + button.width + 5 };
+    const end = glyphOnCorner(button, 17).x + cornerGlyphWidth(button);
+    expect(end).toBeLessThan(glyphOnCorner(next, 17).x);
+  });
+
+  it("lies over the title bar's bottom edge, its right end on its icon's", () => {
+    expect(glyphOnBarFoot({ x: 327, y: 5, width: 40, height: 30 }, 40, 26, 14)).toEqual({ x: 341, y: 36 });
   });
 });

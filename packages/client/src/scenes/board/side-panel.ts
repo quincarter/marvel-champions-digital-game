@@ -14,7 +14,17 @@ import { packPictureFor } from "../../art/pack-art.js";
 import { CARDS_BY_ID, POOL_CARDS } from "../../content/pool.js";
 import { t } from "../../i18n/translate.js";
 import { appSession } from "../../session.js";
-import { accent, ink, signal, status as statusHue, statHue, statusInk, surface, typeRole } from "../../tokens.js";
+import {
+  accent,
+  ink,
+  looseStatHue,
+  signal,
+  status as statusHue,
+  statHue,
+  statusInk,
+  surface,
+  typeRole,
+} from "../../tokens.js";
 import { countTween } from "../../ui/bound-tween.js";
 import { villainPicture } from "../../ui/campaign-chrome.js";
 import { badgeOverhang } from "../../ui/stat-badge-geometry.js";
@@ -83,7 +93,7 @@ import {
 } from "../../view/side-panel-layout.js";
 import { isPhoneBar } from "../../view/loose-online.js";
 import { sidePileParts } from "../../view/dealt-pile.js";
-import { chipWidth, statMarks } from "../../view/stat-chip.js";
+import { chipWidth, schemeFirst, statMarks } from "../../view/stat-chip.js";
 import { MIN_RING, panelRings, ringDiameterFor } from "../../view/team-up-layout.js";
 import { TUCKED_HEADER_HEIGHT, tuckedRowLayout } from "../../view/tucked-row-layout.js";
 import {
@@ -118,7 +128,7 @@ import { drawCharacterCard } from "./character-card.js";
 import { drawDealtParts } from "./dealt-pile.js";
 import { boardTokenSize } from "./first-player-token.js";
 import { statIconsHere } from "./printed-stats.js";
-import { looseDimAlpha, focusKey, edgeState } from "./selection.js";
+import { edgeState, focusKey } from "./selection.js";
 import { addTapTarget } from "./tap-target.js";
 import { AT_REST } from "../../view/side-picture.js";
 import { poseSidePicture, type SidePicture } from "./side-picture.js";
@@ -205,7 +215,7 @@ export function drawSide(
     width: cardHeight * CARD_ASPECT,
     height: cardHeight,
   });
-  const dim = looseDimAlpha(controller.selection, id) * (panel.defeat ? 0.5 : 1);
+  const dim = panel.defeat ? 0.5 : 1;
   const align = side.lean.edge === "right" ? "left" : "right";
   const outline = sidePolygon(side);
   ctx.frame.sideShapes.set(id, sideRingShape(side));
@@ -235,7 +245,9 @@ export function drawSide(
   // On the hero's they stand clear of the first player token, which reaches down beside them.
   const besideToken = pillRoom - (low ? Math.max(0, tokenRoom - (info.x - rect.x)) : 0);
   const crowded = low && pills.reduce((sum, pill) => sum + pill.words.length * 8 + 23, 0) > besideToken;
-  const tiles = options.statsElsewhere ? [] : panel.stats.filter((tile) => tile.label !== "HP");
+  const listed = options.statsElsewhere ? [] : panel.stats.filter((tile) => tile.label !== "HP");
+  // The panels every table shares keep their own order.
+  const tiles = ctx.looseCards ? schemeFirst(listed) : listed;
   const chipStats = low ? tiles.map(chipStat) : [];
   const chips = low
     ? chipRow(
@@ -1073,9 +1085,16 @@ function drawChips(
     if (name === "HP") return;
     const at = slots[index]!;
     ctx.frame.statRects.set(`${panel.instanceId}:${name}`, at);
-    drawStatChip(ctx.scene, at, `${name} ${value}${extra}`, statHue[BADGE_STAT[name]].hex, dim, {
-      square: !ctx.looseCards,
-    });
+    drawStatChip(
+      ctx.scene,
+      at,
+      `${name} ${value}${extra}`,
+      (ctx.looseCards ? looseStatHue : statHue)[BADGE_STAT[name]].hex,
+      dim,
+      {
+        square: !ctx.looseCards,
+      },
+    );
     hatchCancelled(ctx, panel, name, at, dim);
   });
 }

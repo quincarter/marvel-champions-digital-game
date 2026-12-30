@@ -16,6 +16,7 @@ import { appSession } from "../../../../session.js";
 import type { BoardModel, CharacterPanel, VillainPanel } from "../../../../view/board-model.js";
 import { GROUP_GAP, headingBeside, hostOutPlaces, smallTableLie } from "../../../../view/card-group.js";
 import { CARD_ASPECT, rectsOverlap, type Rect } from "../../../../view/layout.js";
+import { faceCardIn, faceTagRoom } from "../../../../view/low-table.js";
 import { ATTACHED_READ, MINION_READ } from "../../../../view/minions-lie.js";
 import { mirrored } from "../../../../view/mirror.js";
 import { hostOfGroup } from "../../../../view/stack-state.js";
@@ -32,12 +33,11 @@ import {
 import { isOwed } from "../../character-panel.js";
 import { smallMinionsLie } from "../../../../view/villain-row.js";
 import type { BoardDrawContext } from "../../context.js";
-import { tileDim } from "../../selection.js";
 import { openTuckedCards } from "../../tucked-row.js";
 import type { VillainSpot } from "../../zone-drawers.js";
 import { drawDefeatedVillain } from "../../zones.js";
 import { drawCardGroup, drawLoneCard, type GroupItem } from "../card-group.js";
-import { attackOf, drawAttachedFan, fanAtEndBy } from "../enemies.js";
+import { attackOf, drawActiveVillain, drawAttachedFan, fanAtEndBy } from "../enemies.js";
 import { attachmentItem, minionItem } from "../group-items.js";
 import { paintStrip } from "../stacks.js";
 import { drawPictureTile, type PictureTileOptions } from "./picture-tile.js";
@@ -93,7 +93,11 @@ export function drawTileEnemies(
   if (active) {
     const seat = seatOf(active.instanceId);
     const at = spot ?? { ...rect, width: Math.round(rect.width * 0.3) };
-    drawPictureTile(ctx, at, { ...active, attachments: [] }, seat ? { lead: villainLead(seat) } : {});
+    const card = faceCardIn(ctx, at);
+    if (card) {
+      drawActiveVillain(ctx, card, { ...active, attachments: [] }, model);
+      ctx.frame.tagRooms.set(active.instanceId, faceTagRoom(card));
+    } else drawPictureTile(ctx, at, { ...active, attachments: [] }, seat ? { lead: villainLead(seat) } : {});
   } else if (!villainAside && spot)
     ctx.scene.add.text(spot.x + 4, spot.y + 4, t("board.noVillain"), textStyle(typeRole.label, surface.paper.hex, 0.8));
 
@@ -105,6 +109,7 @@ export function drawTileEnemies(
     {
       apart: villainAside,
       phone: ctx.formFactor === "phone" || ctx.formFactor === "phoneLandscape",
+      lowTable: ctx.lowTable,
     },
   );
   const chips = model.villain?.attachments ?? [];
@@ -215,8 +220,7 @@ function drawExtras(
         }),
   });
   if (out || !cards.some(owes)) return;
-  const dim = Math.max(...ids.map((id) => tileDim(ctx.controller.selection, id)));
-  drawTilePlate(ctx.scene, { ...rect, height: 16 }, t("attached.owed"), "danger", dim);
+  drawTilePlate(ctx.scene, { ...rect, height: 16 }, t("attached.owed"), "danger");
 }
 
 /**

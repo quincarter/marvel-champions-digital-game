@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { INITIAL_LIVE_STATE } from "../live/watch-events.js";
-import { livePillKey, livePillOf } from "./live-pill.js";
+import { footSigns, livePillKey, livePillOf } from "./live-pill.js";
 
 describe("livePillOf", () => {
   test("says LIVE with a dot while the host is there, HOST AWAY with a hollow one while not", () => {
@@ -33,5 +33,27 @@ describe("livePillOf", () => {
     expect(livePillKey(a)).toBe(livePillKey(b));
     expect(livePillKey(a)).not.toBe(livePillKey(livePillOf(INITIAL_LIVE_STATE)));
     expect(livePillKey(null)).toBe("");
+  });
+});
+
+describe("footSigns, an upright phone's replay bar (#659)", () => {
+  const live = livePillOf({ ...INITIAL_LIVE_STATE, hostConnected: true });
+
+  test("says LIVE by the step, and leaves the strip to its message", () => {
+    expect(footSigns(live, null)).toEqual({ label: live, strip: null });
+    expect(footSigns(live, "Sharing…")).toEqual({ label: live, strip: "Sharing…" });
+  });
+
+  test("says any other state on the strip alone, over a message rather than in place of it", () => {
+    const away = livePillOf(INITIAL_LIVE_STATE);
+    expect(footSigns(away, null)).toEqual({ label: null, strip: "○ HOST AWAY" });
+    expect(footSigns(away, "Sharing…")).toEqual({ label: null, strip: "○ HOST AWAY\nSharing…" });
+    expect(footSigns(livePillOf(INITIAL_LIVE_STATE, true), null).strip).toBe("NEEDS PASSWORD");
+    expect(footSigns(livePillOf({ ...INITIAL_LIVE_STATE, over: true, failed: true }), null).strip).toBe("FEED LOST");
+  });
+
+  test("adds nothing to an ordinary replay", () => {
+    expect(footSigns(null, "Made on another version")).toEqual({ label: null, strip: "Made on another version" });
+    expect(footSigns(null, null)).toEqual({ label: null, strip: null });
   });
 });

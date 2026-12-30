@@ -33,13 +33,14 @@ const BASIC_SHORTCUT: Readonly<Record<BasicAction, ShortcutId>> = {
 const GLYPH_ON_BURST = 18;
 
 /**
- * When the bar's key and pad glyphs are drawn. Keys and base pad hints do not fit a phone's bar, but the LT layer's own
- * buttons (A on Attack, LB on Undo, ...) are pad-only and do, so a phone still gets them while a trigger is held. While
+ * When the bar's key and pad glyphs are drawn. Keys and base pad hints do not fit a phone's bar beside its words, but
+ * the LT layer's own buttons (A on Attack, LB on Undo, ...) are pad-only and do, so a phone still gets them while a
+ * trigger is held; a phone's loose cards have them all, on the buttons' corners (`GlyphHints.corner`). While
  * a direct pick is open the pad's hold layers mean picks (LT + A picks a target, `view/pick-assign.ts`), so the bar's
  * pad glyphs step aside rather than promise Attack or Undo.
  */
 export function barHintOptions(ctx: BoardDrawContext): { readonly when: (set: string) => boolean } {
-  const fits = ctx.glyphsFit;
+  const fits = ctx.glyphsFit || ctx.cornerGlyphs === true;
   return { when: (set) => (fits || set === "pad") && (set !== "pad" || ctx.controller.pickIds() === null) };
 }
 
@@ -229,6 +230,14 @@ export function drawBasicButton(
     null;
   if (button?.loading) drawLoadingSpinner(scene, cell);
   const specs = action === "attack" ? attackSpecs : null;
+  if (ctx.cornerGlyphs) {
+    ctx.hints.corner(cell, [BASIC_SHORTCUT[action]], {
+      ...hintOptions,
+      ...(specs ? { specs } : {}),
+      ...(paint ? {} : { wordsTop: basicButton.labelBox.top }),
+    });
+    return;
+  }
   if (paint) {
     // In the burst's corner: there is no room beside the word.
     ctx.hints.custom(

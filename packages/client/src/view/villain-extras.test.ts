@@ -5,7 +5,7 @@ import { closedExtras, extrasAtEnd, LEAST_EXTRA_TILE, villainExtras } from "./vi
 // The villain's row on an iPhone SE and a Pixel held upright.
 const SE: Rect = { x: 12, y: 175, width: 301, height: 90 };
 const PIXEL: Rect = { x: 12, y: 190, width: 333, height: 101 };
-const phone = { apart: false, phone: true };
+const phone = { apart: false, phone: true, lowTable: false };
 const inside = (rect: Rect, outer: Rect): boolean =>
   rect.x >= outer.x &&
   rect.y >= outer.y &&
@@ -80,7 +80,7 @@ describe("his cards at the other end of the row", () => {
     [2, 3],
     [1, 2],
   ])("have what is attached to him outermost, each group read from the left: %i and %i", (attached, environments) => {
-    const { places } = villainExtras(ROW, 2, attached, environments, { apart: true, phone: false });
+    const { places } = villainExtras(ROW, 2, attached, environments, { apart: true, phone: false, lowTable: false });
     const turned = extrasAtEnd(ROW, places);
     expect(turned.map(({ rect, ...place }) => [place, rect.width, rect.height])).toEqual(
       places.map(({ rect, ...place }) => [place, rect.width, rect.height]),

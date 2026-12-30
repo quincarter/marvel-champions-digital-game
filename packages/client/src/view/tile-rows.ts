@@ -5,6 +5,7 @@
  */
 
 import type { Rect } from "./layout.js";
+import { isTallRow } from "./low-table.js";
 
 export const TILE_GAP = 5;
 
@@ -194,6 +195,9 @@ function enemyColumn(rect: Rect, enemies: number, extras: number): EnemyTiles {
   };
 }
 
+/** The narrowest card in a tall row of all that is the villain's: a minion's numbers stand side by side in it. */
+const TALL_LEAST = 64;
+
 /**
  * `apart`: the villain is a whole side of the table, so his cards may have a column and not a row. `widest` caps each of
  * his cards' places in a row: a phone's stack of them is a narrow one.
@@ -204,13 +208,18 @@ export function enemyTiles(
   extras: number,
   apart = false,
   widest: number = SMALL_TILE.maxWidth,
+  /** `BoardLayout.lowTable`. */
+  lowTable = false,
 ): EnemyTiles {
   if (apart && isColumn(rect)) return enemyColumn(rect, enemies, extras);
   if (extras === 0) return { extras: null, extraTiles: [], enemies: rect, rows: enemyRows(tileRows, rect, enemies) };
-  const high = Math.max(
-    1,
-    Math.min(extras, Math.floor((rect.height + TILE_GAP) / (SMALL_TILE.minHeight + TILE_GAP)), 2),
-  );
+  // In a tall row each of his cards stands as high as the enemies do, where all of them fit so.
+  const even = Math.floor((rect.width + TILE_GAP) / (enemies + extras)) - TILE_GAP;
+  const tall = lowTable && apart && isTallRow(rect) && even >= TALL_LEAST;
+  const cap = tall ? Math.min(widest, even) : widest;
+  const high = tall
+    ? 1
+    : Math.max(1, Math.min(extras, Math.floor((rect.height + TILE_GAP) / (SMALL_TILE.minHeight + TILE_GAP)), 2));
   const columns = Math.ceil(extras / high);
   const least = columns * (SMALL_TILE.minWidth + TILE_GAP) - TILE_GAP;
   const needs = enemies * (MINION_TILE.minWidth + TILE_GAP);
@@ -224,7 +233,7 @@ export function enemyTiles(
     ? widest < SMALL_TILE.maxWidth
       ? widest
       : SMALL_TILE.minWidth
-    : Math.round(Math.min(most, columns * (widest + TILE_GAP) - TILE_GAP));
+    : Math.round(Math.min(most, columns * (cap + TILE_GAP) - TILE_GAP));
   const box: Rect = { ...rect, width };
   const x = rect.x + width + TILE_GAP;
   const room: Rect = { ...rect, x, width: rect.x + rect.width - x };

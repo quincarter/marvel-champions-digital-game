@@ -29,3 +29,16 @@ export function livePillOf(state: LiveState | null, locked = false): LivePill | 
 
 /** What a redraw is keyed on: the marker's words, not the watcher count. */
 export const livePillKey = (pill: LivePill | null): string => (pill ? `${pill.tone}:${pill.word}` : "");
+
+/**
+ * Where an upright phone's replay bar says it (#659), its title bar having no room: LIVE over the step's name, any other
+ * state on the strip above the bar, over what the strip says already. Never in both.
+ */
+export function footSigns(
+  pill: LivePill | null,
+  message: string | null,
+): { readonly label: LivePill | null; readonly strip: string | null } {
+  if (!pill || pill.tone === "live") return { label: pill, strip: message };
+  const sign = pill.glyph ? `${pill.glyph} ${pill.word}` : pill.word;
+  return { label: null, strip: message ? `${sign}\n${message}` : sign };
+}

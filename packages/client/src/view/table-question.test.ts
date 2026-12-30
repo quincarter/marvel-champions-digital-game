@@ -1,7 +1,8 @@
-import type { InstanceId, PendingChoice } from "@mc/engine";
+import type { InstanceId, LegalAction, PendingChoice } from "@mc/engine";
 import { beforeAll, describe, expect, it } from "vitest";
 import { gameDeps } from "../content/game-deps.js";
 import { LocalEngineHost } from "../engine/local-host.js";
+import { codeOf, ids, nextTurn } from "../store/dev-game-steps.js";
 import { startEngagedTargetGame } from "../store/dev-engaged-target-game.js";
 import { SessionStore } from "../store/session-store.js";
 import { PREVIEW_PENDING, setPreviewSource } from "./previews.js";
@@ -84,6 +85,55 @@ describe("a decision put on the table", () => {
     ];
     for (const sheet of sheets) expect(ask(sheet)).toBeNull();
   });
+});
+
+describe("the cards an event's question bars", () => {
+  /** Spider-Man in hero form, `encounter` revealed in the villain phase before, on the question `event` asks. */
+  async function askedWith(encounter: string, event: string) {
+    const store = new SessionStore(new LocalEngineHost());
+    await store.start({
+      scenarioId: "rhino",
+      difficulty: "standard",
+      players: [{ starterDeckId: "core-spider-man-justice" }],
+      seed: 1,
+      // A boost card with no icons first.
+      stack: { encounter: ids("01104", encounter), players: { 0: ids(event) } },
+    });
+    const take = async (wanted: (action: LegalAction["action"]) => boolean) =>
+      store.dispatch((await nextTurn(store))!.legal.find((entry) => wanted(entry.action))!.example);
+    await take((action) => action.kind === "endTurn");
+    await take((action) => action.kind === "changeForm");
+    await take((action) => action.kind === "playCard" && codeOf(store.state.game!, action.instanceId) === event);
+    const game = store.state.game!;
+    const source = { label: "", name: "", instanceId: game.players[0]!.identity.instanceId };
+    const { panel } = tableQuestionOf(game, game.pendingChoice!, [], source, gameDeps())!;
+    return { game, panel };
+  }
+
+  it("bars a villain behind a guard minion from an attack event, and says it is guarded", async () => {
+    const { game, panel } = await askedWith("01101", "01005");
+    expect(panel.options.map(({ name }) => name)).toEqual(["Hydra Mercenary"]);
+    expect(panel.refusals).toEqual([
+      {
+        instanceId: game.activeVillainId,
+        name: "Rhino",
+        label: "Rhino can't be attacked while Hydra Mercenary (guard) is engaged with you.",
+        guarded: true,
+      },
+    ]);
+  }, 120_000);
+
+  it("bars the main scheme under a crisis icon from a thwart event, with no word of a guard", async () => {
+    const { game, panel } = await askedWith("01108", "01060");
+    expect(panel.options.map(({ name }) => name)).toEqual(["Crowd Control"]);
+    expect(panel.refusals).toEqual([
+      {
+        instanceId: game.mainScheme.instanceId,
+        name: "The Break-In!",
+        label: "Threat cannot be removed from The Break-In!",
+      },
+    ]);
+  }, 120_000);
 });
 
 describe("a decision about the hand", () => {

@@ -330,3 +330,19 @@ for (const size of [
     expect(errors).toEqual([]);
   });
 }
+
+test("a scenario deck is a picture on a phone, clear of the main scheme", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 924 });
+  const errors = trackPageErrors(page);
+  await keepLayout(page);
+  await page.goto("/?screen=board&unlock=all&scenario=modok&deck=core-spider-man-justice&seed=3");
+  await laidOut(page);
+  const pile = await waitFor(() => scenarioDeckRect(page), "the Cell deck", 30_000);
+  // A chip is 26 tall.
+  expect(pile.height).toBeGreaterThanOrEqual(48);
+  expect(pile.width).toBeGreaterThanOrEqual(42);
+  const scheme = await gameFacts<string>(page, "(s) => s.game.mainScheme.instanceId");
+  const card = (await hitRect(page, scheme))!;
+  expect(rectsOverlap(card, pile), JSON.stringify({ card, pile })).toBe(false);
+  expect(errors).toEqual([]);
+});

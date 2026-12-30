@@ -1,15 +1,18 @@
-import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { expect, type Browser, type Page } from "@playwright/test";
 import { activeScenes, clickText, pressAt, settle, waitFor, waitForText } from "./helpers.js";
-import {
-  boardRound,
-  endTurnToNextRound,
-  installWave6Helpers,
-  trackErrors,
-  visibleTexts,
-  waitForScene,
-} from "./wave6-helpers-a.js";
-import { dealToFirstTurn, declineMulligans, quietGuide } from "./wave6-helpers-b.js";
+import { boardRound, endTurnToNextRound, installWave6Helpers, trackErrors, waitForScene } from "./wave6-helpers-a.js";
+import { dealToFirstTurn, quietGuide } from "./wave6-helpers-b.js";
 import { test, type RoomServer } from "./live-room-helpers.js";
+import {
+  hasWord,
+  openWatch,
+  reachBoard,
+  startHost,
+  transportRect,
+  wordInside,
+  type Box,
+  type HostGame,
+} from "./live-watch-helpers.js";
 
 /**
  * Watching a live game from its link (issue #876): `#watch=<roomId>` joins the room, rebuilds the game from the log the
@@ -18,57 +21,6 @@ import { test, type RoomServer } from "./live-room-helpers.js";
  * second browser context, so the log a watcher gets is what a host really streams.
  */
 
-interface HostGame {
-  readonly context: BrowserContext;
-  readonly page: Page;
-}
-
-/** Plays a watchable dev game's mulligans in its own context (own saves), so the room exists and holds commands. */
-async function startHost(browser: Browser, baseURL: string, room: RoomServer): Promise<HostGame> {
-  const context = await browser.newContext({
-    baseURL,
-    locale: "en-US",
-    reducedMotion: "reduce",
-    viewport: { width: 1280, height: 800 },
-  });
-  const page = await context.newPage();
-  await installWave6Helpers(page);
-  await quietGuide(page);
-  await page.goto("/?screen=board&scenario=rhino&deck=drs-protection&seed=3&watch=1");
-  await waitForScene(page, "Board", 30000);
-  await declineMulligans(page);
-  await waitFor(
-    async () => ((room.room()?.logLength() ?? 0) > 0 ? true : null),
-    "the room holds the first commands",
-    30000,
-  );
-  return { context, page };
-}
-
-const hasWord = async (page: Page, word: RegExp): Promise<boolean> =>
-  (await visibleTexts(page)).some((t) => word.test(t.text.trim()));
-
-async function openWatch(page: Page, hash: string): Promise<void> {
-  await installWave6Helpers(page);
-  await quietGuide(page);
-  await page.goto(`/?unlock=all#watch=${hash}`);
-}
-
-/** The game's versus screen may hold the board back; a press ends it. Returns when the board is up. */
-async function reachBoard(page: Page): Promise<void> {
-  await waitFor(
-    async () => {
-      const scenes = await activeScenes(page);
-      if (scenes.includes("Board") && scenes.includes("ReplayTransportOverlay")) return true;
-      if (scenes.includes("ReplayVersus")) await page.keyboard.press("Space");
-      return null;
-    },
-    "the watched board",
-    45000,
-  );
-  await settle(page);
-}
-
 /** The marker's words (with their dot) sit inside the log line's box, so a narrow bar does not cut them. */
 async function markerFits(page: Page, word: RegExp): Promise<void> {
   const ticker = await page.evaluate(
@@ -76,28 +28,14 @@ async function markerFits(page: Page, word: RegExp): Promise<void> {
       (window as unknown as { __mcBoardDebug?: { logTickerRect: () => Box | null } }).__mcBoardDebug?.logTickerRect() ??
       null,
   );
-  expect(ticker, "the log line is drawn").not.toBeNull();
-  const text = (await visibleTexts(page)).find((t) => word.test(t.text.trim()));
-  expect(text, "the marker is drawn").toBeTruthy();
-  expect(text!.x - text!.w / 2, "starts inside the log line").toBeGreaterThanOrEqual(ticker!.x);
-  expect(text!.x + text!.w / 2, "ends inside the log line").toBeLessThanOrEqual(ticker!.x + ticker!.width);
+  await wordInside(page, word, ticker);
 }
-
-type Box = { x: number; y: number; width: number; height: number };
 
 const position = (page: Page): Promise<number | null> =>
   page.evaluate(
     () =>
       (window as unknown as { __mcReplayDebug?: { state: () => { position: number } } }).__mcReplayDebug?.state()
         .position ?? null,
-  );
-const transportRect = (page: Page, id: string): Promise<Box | null> =>
-  page.evaluate(
-    (control) =>
-      (window as unknown as { __mcReplayDebug?: { rect: (id: string) => Box | null } }).__mcReplayDebug?.rect(
-        control,
-      ) ?? null,
-    id,
   );
 
 async function pressTransport(page: Page, id: string): Promise<void> {

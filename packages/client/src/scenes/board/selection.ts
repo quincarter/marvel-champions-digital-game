@@ -318,22 +318,14 @@ export function dimAlpha(selection: Selection, id: InstanceId): number {
   return targetState(selection, id) === "unavailable" ? ink.illegal : 1;
 }
 
-/** `dimAlpha` on a table of loose cards, where the arrow of a basic attack or thwart starts at its character. */
-export function looseDimAlpha(selection: Selection, id: InstanceId): number {
-  const action = selection.kind === "targeting" ? selection.action.action : null;
-  const aims = (action?.kind === "basicAttack" || action?.kind === "basicThwart") && action.instanceId === id;
-  return aims ? 1 : dimAlpha(selection, id);
-}
-
-/** A payment on a phone's loose cards dims nothing: what pays is lit instead, and the rest is still read. */
-export const tileDim = (selection: Selection, id: InstanceId): number =>
-  selection.kind === "paying" ? 1 : looseDimAlpha(selection, id);
-
-/** How a loose card on this table dims: a phone's as `tileDim`. */
-export const looseDim = (
-  ctx: { readonly smallScreen: boolean; readonly controller: { readonly selection: Selection } },
+/**
+ * The strength of a card that every table draws alike: `dimAlpha`, or in full on a table of loose cards. There what can
+ * answer or pay is lit, and only a card barred from being the target goes dark (`table-targeting.ts`).
+ */
+export const cardStrength = (
+  ctx: { readonly looseCards?: boolean; readonly controller: { readonly selection: Selection } },
   id: InstanceId,
-): number => (ctx.smallScreen ? tileDim(ctx.controller.selection, id) : looseDimAlpha(ctx.controller.selection, id));
+): number => (ctx.looseCards ? 1 : dimAlpha(ctx.controller.selection, id));
 
 export const BASIC_TO_KIND: Record<BasicAction, string> = {
   attack: "basicAttack",

@@ -13,7 +13,6 @@
  */
 import Phaser from "phaser";
 import { setThemeTab } from "@mc/ui";
-import { appSession } from "../session.js";
 import { setChromeButton } from "../ui/chrome-state.js";
 import { chromeDrawnByDom } from "../ui/dom-chrome.js";
 import { musicSlots } from "../ui/music-slot.js";
@@ -23,6 +22,7 @@ import { languageSlotBeside } from "../view/language-button.js";
 import type { Rect } from "../view/layout.js";
 import { reportButtonSlot } from "../view/report-button.js";
 import { floatingThemeSlot, floatsOver, themeHitRect, themeSlotBeside } from "../view/theme-button.js";
+import { flipDarkMode } from "./app-switches.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 
 /** The scenes that sort themselves above the screens (the chrome, its popups and the music scene). */
@@ -96,8 +96,7 @@ export class ThemeButtonScene extends Phaser.Scene {
 
   /** What a tap does. */
   toggle(): void {
-    const session = appSession();
-    session.settings = { ...session.settings, darkMode: !session.settings.darkMode };
+    flipDarkMode();
   }
 
   #place(rect: Rect | null): void {

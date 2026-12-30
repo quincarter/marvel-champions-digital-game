@@ -15,6 +15,8 @@ A pop-up's button: an `mc-button` reporting its press as `mc-activate`, with a k
 | `button` | `PopupButton \| null`  | `key` (the focus stop, on the inner `mc-button`), `label`, `kind`, `selected`, `disabled` |
 | `glyph`  | `ControlGlyph \| null` | The hung glyph; an inside glyph slides the word over by `--mc-label-shift`                |
 
+`display` (attribute): a Bangers label. `wrap` (attribute): the label takes a second line, set beside an inside glyph.
+
 The host fills its box (`height: 100%`); the owner sizes it.
 
 ## Events

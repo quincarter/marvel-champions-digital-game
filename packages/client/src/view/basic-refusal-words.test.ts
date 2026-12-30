@@ -11,7 +11,7 @@ import { PLAY_AREA_FULL_CONFIG, playAreaFullState, withEnemies } from "../store/
 import { SessionStore } from "../store/session-store.js";
 import { guardedBy } from "./attack-bar.js";
 import { basicRefusalWords } from "./basic-refusal-words.js";
-import { targetingPanelOf } from "./targeting-panel.js";
+import { basicRefusals, targetingPanelOf } from "./targeting-panel.js";
 import { thwartRefusalWording } from "./thwart-bar.js";
 
 it("names the cards that keep a target from a basic attack or thwart", async () => {
@@ -23,12 +23,17 @@ it("names the cards that keep a target from a basic attack or thwart", async () 
   const named = (name: string) =>
     Object.values(game.instances).find((each) => each.faceup && cardOf(game, each.instanceId)?.name === name)!;
   const guard = named("Hydra Mercenary");
+  const scheme = game.mainScheme.instanceId;
   const engagedWith = game.players[0]!.playerId;
   const guarded = { ...game, instances: { ...game.instances, [guard.instanceId]: { ...guard, engagedWith } } };
   expect(guardedBy(guarded, POOL_DEPS, ally, game.activeVillainId)).toBe("Hydra Mercenary has Guard");
   expect(guardedBy(game, POOL_DEPS, ally, game.activeVillainId)).toBeNull();
   expect(guardedBy(guarded, POOL_DEPS, ally, named("Sandman").instanceId)).toBeNull();
-  const scheme = game.mainScheme.instanceId;
+  const barred = basicRefusals(guarded, POOL_DEPS, {
+    action: { kind: "basicAttack", instanceId: ally },
+    blockedTargets: [game.activeVillainId, scheme].map((instanceId) => ({ instanceId, reason: "", message: "no" })),
+  } as never);
+  expect(barred.map((each) => each.guarded)).toEqual([true, undefined]);
   expect(thwartRefusalWording(game, POOL_DEPS, ally, scheme)).toBe("Crisis icon: Crowd Control");
   const open = {
     ...game,

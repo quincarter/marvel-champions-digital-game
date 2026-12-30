@@ -10,7 +10,7 @@
  * the tabs.
  */
 
-import type { Rect } from "./layout.js";
+import { rectsOverlap, type Rect } from "./layout.js";
 import { CAPTION_INSET, CAPTION_WIDTH } from "./play-area-header.js";
 
 /** The header row's centre line below the zone's top. */
@@ -38,5 +38,46 @@ export function layerMarkerSpot(
   const x = marker.captionRight ?? zone.x + CAPTION_INSET + CAPTION_WIDTH;
   const right = (marker.headerRight ?? zone.x + zone.width) - GAP;
   if (x + marker.width <= right) return { x, y: zone.y + HEADER_CENTER };
-  return { x: zone.x + CAPTION_INSET, y: Math.max(marker.height / 2, zone.y - marker.height / 2 - 2) };
+  return aboveZone(zone, marker.height);
 }
+
+/** Over the gutter above the zone, and never off the top of the screen. */
+const aboveZone = (zone: Rect, height: number): MarkerSpot => ({
+  x: zone.x + CAPTION_INSET,
+  y: Math.max(height / 2, zone.y - height / 2 - 2),
+});
+
+/**
+ * The same marker among a small table's headings, which have no caption beside them: on the highest line of `words`
+ * (the headings and Sort) with room for it, as far right as it lies on none of them nor on `inWay` (the hero's card,
+ * your piles). Where every line is full it goes under the first one, at the right end, and never above the zone,
+ * where the main scheme's threat may be.
+ */
+export function layerMarkerAmong(
+  zone: Rect,
+  marker: { readonly width: number; readonly height: number },
+  words: readonly Rect[],
+  inWay: readonly (Rect | null | undefined)[],
+): MarkerSpot {
+  const taken = [...words, ...inWay.filter((rect) => rect !== null && rect !== undefined)];
+  const ends = [zone.x + zone.width, ...taken.map((rect) => rect.x - MARKER_GAP)].sort((a, b) => b - a);
+  /** The clear spot furthest right on the line `y`. */
+  const on = (y: number, clearOf: readonly Rect[]): MarkerSpot | undefined =>
+    ends
+      .map((end) => ({ x: end - marker.width, y }))
+      .find(
+        ({ x }) =>
+          x >= zone.x && !clearOf.some((rect) => rectsOverlap({ ...marker, x, y: y - marker.height / 2 }, rect)),
+      );
+  const lines = [...words].sort((a, b) => a.y - b.y);
+  const first = lines[0];
+  if (!first) return on(zone.y + HEADER_CENTER, taken) ?? { x: zone.x, y: zone.y + HEADER_CENTER };
+  for (const { y, height } of lines) {
+    const spot = on(y + height / 2, taken);
+    if (spot) return spot;
+  }
+  const under = first.y + first.height + MARKER_GAP + marker.height / 2;
+  return on(under, taken) ?? { x: Math.max(zone.x, zone.x + zone.width - marker.width), y: under };
+}
+
+const MARKER_GAP = 4;

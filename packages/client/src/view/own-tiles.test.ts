@@ -23,6 +23,7 @@ const input = (more: Partial<OwnTilesInput<Kind>>): OwnTilesInput<Kind> => ({
     tiles: 3,
     folded: 1,
     opened: null,
+    lowTable: false,
   },
   groups: [held("ally", 3), held("upgrade", 4)],
   ...more,

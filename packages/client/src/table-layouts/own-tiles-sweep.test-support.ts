@@ -20,6 +20,8 @@ const SCREENS = [
   [768, 1024],
   // Low windows, which take the arrangement of a phone held sideways with more room.
   [600, 440],
+  [800, 500],
+  [960, 540],
   [1024, 560],
   [1280, 540],
   // Wide tables, which take it too at the Tablet density.
@@ -85,6 +87,7 @@ export function sweepOwnTiles(table: string, floors: Readonly<Record<string, Par
           // Held sideways a table may lay small whole cards instead.
           if (!layout.pictureTiles) continue;
           const { playArea, me, myPiles } = layout.zones;
+          const lowTable = layout.lowTable === true;
           const row = layout.opened?.rect ?? null;
           const rects = smallPlayRects(playArea!, me ?? null, myPiles ?? null, row);
           const opened = isMine(open) ? row : null;
@@ -104,7 +107,7 @@ export function sweepOwnTiles(table: string, floors: Readonly<Record<string, Par
               }));
               const hosts = ["support", "upgrade", "other", "campaign", "ally"] as const;
               const laid = ownTiles<PlayGroup>({
-                ...{ ...rects, ...own, groups, ally: "ally", hosts, heading: GROUP_HEADING, column, opened },
+                ...{ ...rects, ...own, groups, ally: "ally", hosts, heading: GROUP_HEADING, column, opened, lowTable },
               })!;
               if (laid.tiles.length !== own.tiles && laid.tiles.length !== own.folded) wrong.add(`${at}: lost one`);
               const cards = [...laid.places.map(({ rect }) => rect), ...(laid.opened ? [laid.opened] : [])];

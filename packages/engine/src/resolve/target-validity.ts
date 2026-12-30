@@ -554,12 +554,25 @@ export function attackTargetAllowed(
   id: InstanceId,
   context: EffectContext,
 ): boolean {
-  if (!context.attackLabeled || !isAttackTarget(state, id, deps)) return true;
-  return slotAttackers(state, rest, slot, context).every(
+  return barredSlotAttacker(state, deps, rest, slot, id, context) === null;
+}
+
+/** The first attacker of an "(attack)" ability's choice through `slot` that may not attack `id`, or null for none. */
+export function barredSlotAttacker(
+  state: GameState,
+  deps: EngineDeps,
+  rest: readonly EffectSpec[],
+  slot: string,
+  id: InstanceId,
+  context: EffectContext,
+): InstanceId | null {
+  if (!context.attackLabeled || !isAttackTarget(state, id, deps)) return null;
+  const barred = slotAttackers(state, rest, slot, context).find(
     (attacker) =>
-      attacker === null ||
-      canAttack(state, attacker, id, deps, false, context.attackIgnoresGuard === true, context.attackGuardFrom),
+      attacker !== null &&
+      !canAttack(state, attacker, id, deps, false, context.attackIgnoresGuard === true, context.attackGuardFrom),
   );
+  return barred ?? null;
 }
 
 /** Whether this judged effect can affect `id`, the same check its event makes as it applies. */

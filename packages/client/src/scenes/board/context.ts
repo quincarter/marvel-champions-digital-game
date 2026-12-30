@@ -358,6 +358,10 @@ export interface BoardDrawContext {
   readonly smallScreen: boolean;
   /** Key and pad glyphs have room on this table (`glyphsFitTable`). */
   readonly glyphsFit: boolean;
+  /** The action buttons wear their key and pad glyphs on a corner (`glyphsOnCorners`). */
+  readonly cornerGlyphs?: boolean;
+  /** `BoardLayout.lowTable`. */
+  readonly lowTable: boolean;
   /** The cards lie on the layout's own ground (`BoardLayout.looseCards`): the hand and the buttons leave it showing too. */
   readonly looseCards: boolean;
   /** How far down the numbers of characters drawn as whole sides reach (`BoardLayout.sides`). */
@@ -437,7 +441,7 @@ export interface BoardDrawContext {
   readonly stepHandOrder: () => void;
   /** The hand's cards sliding to their new places when its order steps. */
   readonly handShuffle: PlayAreaShuffle;
-  /** The yellow box is asking: the hand is set back, all but the card `but` that asks. Null with no box up. */
+  /** A question about something else is up: the hand is set back, all but the card `but` that asks. Else null. */
   readonly handAside: { readonly but: InstanceId | null } | null;
   readonly frame: BoardFrame;
   /** The key and button glyph hints for this draw (`ui/glyph-hints.ts`); a small screen draws none. */

@@ -289,7 +289,7 @@ import { specsForShortcuts, type CustomSpecs } from "../ui/glyph-hints.js";
 import { abilityActionOfSlot, layerButtonGlyph, layerTriggerGlyph, type GlyphSpec } from "../view/input-glyph-model.js";
 import { abilityPageCount, abilityPageOf, layerActionOf, type PadLayer } from "../view/pad-layers.js";
 import type { LayerActionId } from "../view/pad-layer-bindings.js";
-import { layerMarkerSpot } from "../view/layer-marker.js";
+import { layerMarkerAmong, layerMarkerSpot } from "../view/layer-marker.js";
 import { nextPlayAreaOrder } from "../view/play-area-order.js";
 import { nextSettingsAfterHandOrder, nextSettingsAfterPlayAreaOrder } from "../view/settings-rows.js";
 import { nextAbilityPage } from "../view/pad-layer-hold.js";
@@ -309,10 +309,11 @@ import { deliverReplayLink } from "../replay/replay-share.js";
 import { t } from "../i18n/translate.js";
 import { onPreviewAnswers, releasePreviews } from "../engine/preview-service.js";
 import { BoardFirstPlayerToken } from "./board/first-player-token.js";
+import { handAsideOf } from "../view/hand-aside.js";
 import { firstPlayerFallbackOn } from "../view/first-player-fallback.js";
 import { GlyphHints, type LegendAround } from "../ui/glyph-hints.js";
 import type { AnchorTable } from "../view/guide-anchor.js";
-import { glyphsFitTable, legendKeepClear, raisedOver } from "../view/glyph-placement.js";
+import { glyphsFitTable, glyphsOnCorners, legendKeepClear, raisedOver } from "../view/glyph-placement.js";
 import {
   KEY_PICK_SLOTS,
   PAD_PICK_SLOTS,
@@ -346,6 +347,7 @@ import { tipStripRect } from "../view/tip-toast-model.js";
 import { peekTopClear, setPeekBarGrowth } from "../view/peek-banner.js";
 import { boardLayout, standardZonesOf, tableScaleOf } from "../table-layouts/board-layout.js";
 import { chooseTableLayout, currentTableLayout, looseTableInUse, tableLayoutInUse } from "../table-layouts/index.js";
+import { replayStandsOnFoot } from "../table-layouts/phone-shape.js";
 import type { TableCast, TableCharacter, TablePart } from "../table-layouts/table-layout.js";
 import { tableLayoutFor, tableViewOffered } from "../view/table-view-model.js";
 import { villainPictureScenario } from "../view/villain-picture.js";
@@ -441,6 +443,7 @@ import { commandPoints } from "../view/resumed-log.js";
 import { TEAM_UP_ART, teamUpArtFor } from "../art/team-up-art.js";
 import { evidenceInputOf } from "../view/evidence-model.js";
 import type { PileViewData } from "./pile-view.js";
+import type { ReplayTransportOverlay } from "./replay-transport.js";
 import type { AreaFanEntry, SchemeFanData } from "./scheme-fan.js";
 import type { DeckLeftData } from "./deck-left.js";
 import { deckLeftTabsOf, type DeckLeftTab } from "../view/deck-left-model.js";
@@ -563,6 +566,7 @@ const TABLE_OVERLAYS: readonly string[] = [
   SCENES.teamUpInfo,
   SCENES.holdOn,
   SCENES.optionNotice,
+  SCENES.replayMenu,
   SCENES.endTurnConfirm,
   SCENES.roomChat,
   SCENES.roomGive,
@@ -1112,12 +1116,22 @@ export class BoardScene extends Phaser.Scene {
     this.#draw();
   }
 
-  /** A phone's title bar row, where the replay's play and step buttons go; null on any other layout. */
+  /** A phone's title bar row, where the replay's play and step buttons go; null where they stay in the bar. */
   replayTitleBar(): Rect | null {
     const layout = this.#layout;
     const chrome = layout?.zones.chrome;
-    if (!layout || !chrome || layout.formFactor !== "phone") return null;
+    if (!layout || !chrome || layout.formFactor !== "phone" || layout.looseCards) return null;
     return { ...chrome, height: chrome.height - CHROME_TICKER_ROW };
+  }
+
+  /** An upright phone's table of loose cards: the replay's bar is its "foot" layout, and the menu holds the rest (#659). */
+  replayOnFoot(): boolean {
+    return this.#layout !== null && replayStandsOnFoot(this.#layout, this.scale.gameSize);
+  }
+
+  /** Where the menu button is drawn, for the transport's glyph on it. */
+  replayMenuRect(): Rect | null {
+    return this.#frame.menuRect;
   }
 
   /**
@@ -3516,7 +3530,8 @@ export class BoardScene extends Phaser.Scene {
     const layout = scrollLayout(atRest, this.#tableScroll);
     this.#tableScroll = layout.scrollY;
     const scrolling = layout.maxScroll > 0;
-    const oneRow = hasOneRowBar(layout) && !this.#replay;
+    // Held sideways a replay has no menu of its own, so its title bar keeps every button.
+    const oneRow = this.#replay ? replayStandsOnFoot(layout, viewport) : hasOneRowBar(layout);
     // Cards scrolled up under the bar must not show in it.
     const seeThrough = oneRow && !scrolling;
     this.#layout = layout;
@@ -3558,6 +3573,8 @@ export class BoardScene extends Phaser.Scene {
       tabbed: layout.tabbed,
       smallScreen: layout.smallScreen,
       glyphsFit: glyphsFitTable(layout),
+      cornerGlyphs: glyphsOnCorners(layout),
+      lowTable: layout.lowTable === true,
       looseCards: layout.looseCards === true,
       table: layout.tableWindow,
       ...(layout.sides
@@ -3611,7 +3628,7 @@ export class BoardScene extends Phaser.Scene {
       playAreaShuffle: this.#playAreaShuffle,
       stepHandOrder: () => this.#stepHandOrder(),
       handShuffle: this.#handShuffle,
-      handAside: this.#askShown === "box" ? { but: this.#boxAsk?.source ?? null } : null,
+      handAside: this.#handAside(model, layout.looseCards === true),
       handAsk:
         this.#tableAsk && !this.#tableAsk.hand?.lift && this.#handAsks(this.#tableAsk, model) ? this.#tableAsk : null,
       scrollsAway: (id) => layout.maxScroll > 0 || this.#scrollRowOf(id)?.scrolls(id) === true,
@@ -3768,7 +3785,8 @@ export class BoardScene extends Phaser.Scene {
             }
           : {}),
         ...(this.#replay
-          ? { live: livePillOf(this.#replay.live, watchPasswordWait() !== null) }
+          ? // On the foot bar the transport says it (`footSigns`).
+            { live: oneRow ? null : livePillOf(this.#replay.live, watchPasswordWait() !== null) }
           : {
               watchers: watchBadgeOf(liveStatus()),
               onWatch: () => this.#shareWatchLink(),
@@ -3789,15 +3807,16 @@ export class BoardScene extends Phaser.Scene {
           : {}),
         buttons: this.#frame.buttons,
         motion: this.#motion,
-        ...(glyphsFitTable(layout)
+        ...(glyphsFitTable(layout) || glyphsOnCorners(layout)
           ? {
               hints: this.#hints,
+              hintsOnFoot: glyphsOnCorners(layout),
               menuHintWhen: (set: "keyboard" | "pad") => set === "pad" || this.#escapeMeaning() === "pause",
             }
           : {}),
         log: {
           ...logTickerOf(this.#tableLog(), this.#guide?.logGate() ?? { locked: false, reason: null }),
-          open: this.#logOpen || this.#villainOverlay()?.logShown() === true,
+          open: this.logShown(),
           onPress: () => this.toggleLog(),
         },
         onLogRect: (rect) => {
@@ -3892,7 +3911,7 @@ export class BoardScene extends Phaser.Scene {
             inPlay: new Set(model.myPlayArea.map((panel) => panel.instanceId)),
             kind: "hero",
             playerId: model.perspectiveId,
-            statsElsewhere: powersSayStats(layout.basics),
+            statsElsewhere: powersSayStats(layout, this.#asking()),
             covers,
             dealt: model.myDealt,
             aside: heroSideCards(model, layout),
@@ -4297,10 +4316,6 @@ export class BoardScene extends Phaser.Scene {
     const tabs = layout.zones.tabs;
     // With no tabs, the log lies over the whole table, the token with it.
     const log = layout.smallScreen && layout.looseCards ? layout.zones.log : null;
-    const asked =
-      layout.smallScreen &&
-      layout.looseCards &&
-      (this.#controller.selection.kind !== "idle" || this.#askShown === "table");
     const tabIds = PHONE_RAIL_TABS.filter((tab) => tab !== "team" || model.team.length > 0);
     const holderTab = tabIds.indexOf(
       (this.#debugFirstPlayer ?? model.firstPlayerId) === model.perspectiveId ? "me" : "team",
@@ -4332,12 +4347,9 @@ export class BoardScene extends Phaser.Scene {
       },
       fallback,
       this.#tokenCovered(),
-      // A question on a phone's loose cards darkens all but its answers: a lit token would read as one of them.
-      asked
-        ? [{ x: 0, y: 0, width: this.scale.gameSize.width, height: this.scale.gameSize.height }]
-        : [log, this.#frame.askStrip, this.#frame.promptBox, this.#frame.raisedHand].flatMap((rect) =>
-            rect ? [rect] : [],
-          ),
+      [log, this.#frame.askStrip, this.#frame.promptBox, this.#frame.raisedHand].flatMap((rect) =>
+        rect ? [rect] : [],
+      ),
     );
     // The token lies on its hero, and goes with it while a motion has the card away.
     const first = this.#debugFirstPlayer ?? model.firstPlayerId;
@@ -4527,7 +4539,6 @@ export class BoardScene extends Phaser.Scene {
     if (!foot || !panel || question === null) return false;
     const placeOf = (id: InstanceId) => this.#phoneTargetPlace(id);
     const byTable = (id: InstanceId): boolean => this.#outOfWindow(id);
-    const edgePart = (rect: Rect): Rect | null => (this.#layout ? cutToWindow(rect, this.#layout.tableWindow) : rect);
     // Who attacks or thwarts is no card's own question, and keeps its box as it is.
     const played = !ask && selection.kind === "targeting" && !basicPowerOf(selection.action);
     const asker =
@@ -4535,7 +4546,7 @@ export class BoardScene extends Phaser.Scene {
         ? askerPicture(ctx, panel.source, ASKER_SIZE.foot.width)
         : undefined;
     const plan = planPhoneTargeting(ctx, foot.box, foot.cap, panel, question, placeOf, byTable, buttons, asker);
-    if (plan !== null && this.#drawTableTargetingIfShown(ctx, viewport, top, { ...plan, edgePart })) {
+    if (plan !== null && this.#drawTableTargetingIfShown(ctx, viewport, top, plan)) {
       if (ask !== null) this.#askShown = "table";
       // The guide points at the character it suggests by this name, wherever it is asked.
       for (const { instanceId } of choice?.sources ?? []) {
@@ -4697,6 +4708,24 @@ export class BoardScene extends Phaser.Scene {
     return tile ?? this.#phoneTargetPlace(id)?.full ?? null;
   }
 
+  /**
+   * The hand steps back while a question is not about it: the yellow box's, or a pick among the cards on a table of
+   * loose cards. The card that asks keeps its place.
+   */
+  #handAside(model: BoardModel, looseCards: boolean): BoardDrawContext["handAside"] {
+    const { selection } = this.#controller;
+    const action = selection.kind === "targeting" ? selection.action.action : null;
+    const played = action?.kind === "playCard" ? action.instanceId : null;
+    return handAsideOf({
+      box: this.#askShown === "box" ? { source: this.#boxAsk?.source ?? null } : null,
+      looseCards,
+      hand: model.hand.map((card) => card.instanceId),
+      asked: this.#askedTargets(),
+      byHand: this.#tableAsk?.hand !== undefined,
+      asker: this.#tableAsk ? (this.#tableAsk.panel?.source.instanceId ?? null) : played,
+    });
+  }
+
   /** The cards asked for on the table now, by a play of the player's or by the engine. */
   #askedTargets(): readonly InstanceId[] {
     if (this.#tableAsk) return this.#tableAsk.cards;
@@ -4715,6 +4744,12 @@ export class BoardScene extends Phaser.Scene {
       ? !this.#tableAsk.hand
       : this.#layout?.targetFoot !== undefined && this.#picksCharacter();
     return asksTable && model.hand.some((card) => card.instanceId === focused) ? null : focused;
+  }
+
+  /** Whether a question is up, or a play half made, which may stand over the row of basic powers. */
+  #asking(): boolean {
+    const asked = this.#tableAsk ?? this.#boxAsk ?? this.#frame.formBox;
+    return asked !== null || this.#controller.selection.kind !== "idle";
   }
 
   /** A pick among cards on the table: a target, or on a phone who attacks or thwarts. */
@@ -4890,6 +4925,7 @@ export class BoardScene extends Phaser.Scene {
       plan,
       active,
       (id) => this.#cardRect(id),
+      (id) => this.#shownRect(id),
       power && { power, room: this.#labelRoom() },
     );
     return true;
@@ -5407,6 +5443,11 @@ export class BoardScene extends Phaser.Scene {
     return this.#logPanel.drawn();
   }
 
+  /** Whether a log is up: the table's own, or the villain phase's over it. */
+  logShown(): boolean {
+    return this.#logOpen || this.#villainOverlay()?.logShown() === true;
+  }
+
   /** Whether the table's own log is open (the villain phase's log view is the phase's). */
   tableLogOpen(): boolean {
     return this.#logOpen;
@@ -5837,6 +5878,16 @@ export class BoardScene extends Phaser.Scene {
     return true;
   }
 
+  /** Where the headings over your cards, a fanned group's Close and their Sort button were drawn. */
+  #playHeadings(): Rect[] {
+    const { focusRects } = this.#frame;
+    const words = PLAY_GROUPS.flatMap((group) => [
+      focusKey({ kind: "playGroup", group }),
+      focusKey({ kind: "strip", key: `close:${group}` }),
+    ]);
+    return [...words, focusKey({ kind: "playAreaSort" })].flatMap((key) => focusRects.get(key) ?? []);
+  }
+
   /**
    * Registers the hold layers' own glyphs for this draw (the LT layer's A / X / Y / B / LB / RB are the action bar's own
    * hints, `scenes/board/action-bar.ts`). At rest one LT glyph sits inside the action bar's left end and one RT glyph
@@ -5856,16 +5907,25 @@ export class BoardScene extends Phaser.Scene {
     if (!play) return;
     const height = 14;
     // Both sit in the zone's header row past its caption, or just above the zone where the scroll count is in the way
-    // (`view/layer-marker.ts`): the long table and the phone's tabbed board share it.
+    // (`view/layer-marker.ts`): the long table and the phone's tabbed board share it. A table of picture tiles has no
+    // caption, so there they find room among the headings.
     const spot = (width: number, shown: number) =>
-      layerMarkerSpot(play, {
-        width,
-        height: shown,
-        headerRight: this.#frame.playAreaHeader.right,
-        captionRight: this.#frame.playAreaHeader.captionRight,
-      });
+      layout.pictureTiles
+        ? layerMarkerAmong(play, { width, height: shown }, this.#playHeadings(), [
+            layout.zones.me,
+            layout.zones.myPiles,
+          ])
+        : layerMarkerSpot(play, {
+            width,
+            height: shown,
+            headerRight: this.#frame.playAreaHeader.right,
+            captionRight: this.#frame.playAreaHeader.captionRight,
+          });
     this.#hints.custom(triggerAtRest("rt"), height, ({ full, height: shown }) => spot(full, shown));
-    this.#pageWord = this.add.text(0, 0, "", textStyle(typeRole.label, surface.ink.hex)).setOrigin(0, 0.5);
+    // Loose cards lie on a dark ground, and the word may stand over a scheme's yellow bar.
+    const wordOn = layout.looseCards ? surface.paper.hex : surface.ink.hex;
+    this.#pageWord = this.add.text(0, 0, "", textStyle(typeRole.label, wordOn)).setOrigin(0, 0.5);
+    if (layout.looseCards) this.#pageWord.setStroke(cssOf(surface.ink.hex), 3);
     this.#syncPageWord();
     this.#hints.custom(
       (set, snapshot, held) => {
@@ -6284,8 +6344,12 @@ export class BoardScene extends Phaser.Scene {
 
   /** Opens Pause over the board — the MENU/≡ chrome button and Escape both land here. */
   #openPause(): void {
-    // A replay has no game to save, concede or rewind: its menu is Settings alone.
+    // A replay has no game to save, concede or rewind: its menu is Settings alone, or what its bar has no room for.
     if (this.#replay) {
+      if (this.replayOnFoot() && this.scene.isActive(SCENES.replayTransport)) {
+        (this.scene.get(SCENES.replayTransport) as ReplayTransportOverlay).openMenu();
+        return;
+      }
       overlays.openSettings();
       return;
     }

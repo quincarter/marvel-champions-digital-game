@@ -3,12 +3,12 @@
 import type { InstanceId } from "@mc/engine";
 import type { AreaFanEntry } from "../../scheme-fan.js";
 import type { BoardDrawContext } from "../context.js";
-import { answersOnTable, dimAlpha } from "../selection.js";
+import { answersOnTable } from "../selection.js";
 
 export function fanPick(
   ctx: BoardDrawContext,
   id: InstanceId,
-): Pick<AreaFanEntry, "press" | "state" | "dim"> & { readonly lines: readonly string[] } {
+): Pick<AreaFanEntry, "press" | "state"> & { readonly lines: readonly string[] } {
   const selection = ctx.controller.selection;
   const share =
     selection.kind === "dividingPower"
@@ -18,9 +18,8 @@ export function fanPick(
     press: () => {
       if (!ctx.controller.tapInMode(id)) ctx.controller.onCharacterTap(id);
     },
-    // Ringed while the open decision can take it, dimmed while it cannot.
+    // Ringed while the open decision can take it.
     state: answersOnTable(selection, id) ? "selected" : "rest",
-    dim: dimAlpha(selection, id),
     lines: share ? [`× ${share}`] : [],
   };
 }

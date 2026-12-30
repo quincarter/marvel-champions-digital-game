@@ -18,9 +18,14 @@
 import Phaser from "phaser";
 import { surface, typeRole } from "../tokens.js";
 import {
+  CORNER_GLYPH,
+  BAR_FOOT_GLYPH,
+  cornerGlyphWidth,
   glyphBesideLabel,
   glyphHangingBelow,
   glyphHeightFor,
+  glyphOnBarFoot,
+  glyphOnCorner,
   glyphOnEdge,
   glyphOutsideButton,
   glyphRect,
@@ -80,6 +85,10 @@ interface Entry {
   readonly ground: GlyphGround;
   /** The base height, before the hint size setting scales it. */
   readonly height: number;
+  /** The most it may take, whatever the hint size: it is drawn smaller to fit. Null for no limit. */
+  readonly within: { readonly width: number; readonly height: number } | null;
+  /** The height that fits `within`, for the keys and hint size it was worked out for. */
+  fitted: { readonly key: string; readonly height: number } | null;
   glyph: McInputGlyph | null;
   /** The point for the glyph at its current size (`height` is the scaled one), or null to draw nothing (no room, or it would cover something). */
   readonly place: (size: {
@@ -314,6 +323,34 @@ export class GlyphHints {
     });
   }
 
+  /**
+   * A glyph on the top left corner of a phone's action button, which has no room beside its word. `wordsTop` is where
+   * the button's words start.
+   */
+  corner(
+    button: Rect,
+    ids: readonly ShortcutId[],
+    options: { readonly when?: HintOptions["when"]; readonly specs?: CustomSpecs; readonly wordsTop?: number } = {},
+  ): void {
+    this.#add(ids, "ink", CORNER_GLYPH.height, {
+      place: ({ height }) => glyphOnCorner(button, height, options.wordsTop),
+      within: { width: cornerGlyphWidth(button), height: CORNER_GLYPH.most },
+      when: options.when ?? null,
+      ...(options.specs ? { custom: options.specs } : {}),
+      anchorTop: button.y,
+    });
+  }
+
+  /** A glyph over the bottom edge of a phone's title bar, under the icon it is for. */
+  barFoot(icon: Rect, barFoot: number, ids: readonly ShortcutId[], options: Pick<HintOptions, "when"> = {}): void {
+    this.#add(ids, "paper", BAR_FOOT_GLYPH.height, {
+      place: ({ width, height }) => glyphOnBarFoot(icon, barFoot, width, height),
+      within: { width: icon.width + 6, height: BAR_FOOT_GLYPH.most },
+      when: options.when ?? null,
+      anchorTop: icon.y,
+    });
+  }
+
   /** A glyph at a fixed left edge, vertically centered on `y`: the hand caption's "[ ] Zones". */
   inline(x: number, y: number, ids: readonly ShortcutId[], height: number, options: HintOptions = {}): void {
     this.#add(ids, options.ground ?? "ink", height, {
@@ -385,6 +422,7 @@ export class GlyphHints {
       readonly main?: boolean;
       readonly into?: Phaser.GameObjects.Container;
       readonly anchorTop?: number;
+      readonly within?: Entry["within"];
     },
   ): void {
     const word = parts.word ?? null;
@@ -396,6 +434,8 @@ export class GlyphHints {
       main: parts.main ?? false,
       ground,
       height,
+      within: parts.within ?? null,
+      fitted: null,
       glyph: null,
       place: parts.place,
       word,
@@ -460,20 +500,27 @@ export class GlyphHints {
       this.#hide(entry);
       return;
     }
-    const height = scaledGlyphHeight(entry.height, snapshot.settings.glyphSize);
+    const signature = specsSignature(specs);
+    const asked = this.#heightOf(entry, snapshot);
+    const fitKey = `${asked}/${signature}`;
+    let height = entry.fitted?.key === fitKey ? entry.fitted.height : asked;
     // Built only now that a keyboard or pad is in use.
     if (!entry.glyph) {
       entry.glyph = new McInputGlyph(this.#scene, 0, 0, specs, { height, ground: entry.ground });
       entry.glyph.setDepth(HINT_DEPTH).setVisible(false);
       entry.into?.add(entry.glyph);
-      entry.signature = specsSignature(specs);
+      entry.signature = signature;
     }
     const glyph = entry.glyph;
     glyph.setGlyphHeight(height);
-    const signature = specsSignature(specs);
     if (signature !== entry.signature) {
       entry.signature = signature;
       glyph.setSpecs(specs);
+    }
+    if (entry.within && glyph.fullWidth > entry.within.width) {
+      height = Math.floor((height * entry.within.width) / glyph.fullWidth);
+      glyph.setGlyphHeight(height);
+      entry.fitted = { key: fitKey, height };
     }
     glyph.setOpenness(snapshot.openness).setAlpha(snapshot.openness);
     entry.word?.setAlpha(snapshot.openness);
@@ -507,6 +554,11 @@ export class GlyphHints {
     entry.shift?.(placed.labelShift ?? 0);
   }
 
+  /** How tall a glyph is asked to be at the hint size in use. */
+  #heightOf({ height, within }: Entry, { settings }: InputHintsSnapshot): number {
+    return Math.min(scaledGlyphHeight(height, settings.glyphSize), within?.height ?? Infinity);
+  }
+
   /** Where those of `entries` that show lie, at their full width. */
   #shownRects(entries: readonly Entry[], snapshot: InputHintsSnapshot): Rect[] {
     return entries.flatMap((one) => {
@@ -514,7 +566,7 @@ export class GlyphHints {
       if (!glyph?.active || !glyph.visible) return [];
       // A hanging one opens to the left, its right edge on its button's.
       const x = this.#hung.has(one) ? glyph.x + glyph.glyphWidth - glyph.fullWidth : glyph.x;
-      const tall = scaledGlyphHeight(one.height, snapshot.settings.glyphSize);
+      const tall = this.#heightOf(one, snapshot);
       return [glyphRect({ x, y: glyph.y }, glyph.fullWidth, tall)];
     });
   }
