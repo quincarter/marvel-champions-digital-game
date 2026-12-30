@@ -1,7 +1,8 @@
 # The all-media files (issue #1621, scripts/assets-all-media.mjs): one file per card language with every media pack the
 # installed app downloads, for Settings > Downloaded media > Add from a file. Run by hand (Run workflow), when a release
-# changes the media: it replaces the two files on the `all-media` release of quincarter/marvel-champions-content, which
-# the app's Get the file button opens. The media bundles' own releases are not touched.
+# changes the media or what goes in the files: it replaces the two files on the `all-media` release of
+# quincarter/marvel-champions-content, which the app's Get the file button opens. The media bundles' own releases are not
+# touched.
 #
 # Needs the CONTENT_REPO_TOKEN secret (media-incoming.yml says which token).
 name: All-media files

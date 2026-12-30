@@ -475,8 +475,8 @@ export function markPlayNow(
  * version (a new box, a repacked bundle, a language switched to), and those of any other part they still have some
  * of (a part they removed in Settings stays removed, one they added in Settings is kept current). `chosen` adds parts
  * asked for but not installed yet (what the player chose in the flow or downloaded in Settings), and `removed` takes
- * parts away again (the cards never go). The version 2 pictures are fetched and kept current only while their style is on
- * (`v2Style`): the all-media file brings them to players who never turned it on.
+ * parts away again (the cards never go). The version 2 pictures of the card language are kept current, but fetched
+ * for a new one only while their style is on (`v2Style`).
  */
 export function catchUpPlan(
   packs: readonly MediaPackRequest[],
@@ -488,10 +488,10 @@ export function catchUpPlan(
   v2Style = false,
 ): { readonly parts: ReadonlySet<MediaPart>; readonly packs: readonly MediaPackRequest[] } {
   const wanted = new Set<MediaPart>(["cards", ...chosen]);
+  if (!v2Style) wanted.delete("v2Art");
   for (const part of PARTS) {
     if (packs.some((pack) => partOf(pack, lang) === part && installedAny.has(pack.name))) wanted.add(part);
   }
-  if (!v2Style) wanted.delete("v2Art");
   for (const part of removed) if (part !== "cards") wanted.delete(part);
   // A part the build carries is never downloaded.
   for (const part of PARTS)

@@ -411,19 +411,4 @@ describe("the version 2 style pictures", () => {
     // Back on the official style: nothing would show them.
     expect(plan("es", had, ["cards", "v2Art"], [], false)).toEqual(["card-art-es"]);
   });
-
-  it("are kept current only while their style is on, also for a player whose all-media file had them", () => {
-    const outdated = (style: boolean) =>
-      catchUpPlan(
-        packs,
-        "en",
-        new Set(["card-art-core"]),
-        new Set(["card-art-core", "card-art-v2"]),
-        ["cards", "v2Art"],
-        [],
-        style,
-      ).packs.map((p) => p.name);
-    expect(outdated(false)).toEqual([]);
-    expect(outdated(true)).toEqual(["card-art-v2"]);
-  });
 });
