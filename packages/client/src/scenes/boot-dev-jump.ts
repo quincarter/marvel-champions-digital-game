@@ -1477,6 +1477,17 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=hand-drag`: a turn with one of each kind of card to drag out of the hand (issue #1800,
+  // `store/dev-hand-drag-game.ts`).
+  if (screen === "board" && params.get("fixture") === "hand-drag") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startHandDragGame } = await import("../store/dev-hand-drag-game.js");
+      await startHandDragGame(store);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=slingshot`: Maria Hill's first turn with Slingshot and Energy in hand, so a tap on Slingshot asks "Play it" or
   // her Action (issue #634, `store/dev-slingshot-game.ts`).
   if (screen === "board" && params.get("fixture") === "slingshot") {

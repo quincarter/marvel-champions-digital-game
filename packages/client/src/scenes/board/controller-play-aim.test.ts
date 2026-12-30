@@ -6,7 +6,7 @@
  * Real content and a stub store over the real game, like `controller.test.ts`.
  */
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { legalActions, type Command, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import { cardOf, legalActions, type Command, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { POOL_DEPS } from "../../content/pool.js";
 import { EngineSessionCore } from "../../engine/session-core.js";
 import { appSession } from "../../session.js";
@@ -185,4 +185,35 @@ describe("a hand play with several legal hosts asks which, however it was starte
     expect(controller.selection.kind).toBe("targeting");
     expect(stub.dispatch).not.toHaveBeenCalled();
   });
+});
+
+test("a hand card pulled out names no card its cost only picks: the drop asks who is healed, as a tap does (#1800)", async () => {
+  // Battlefield Benevolence (58016): "heal 2 damage from an enemy → confuse that enemy", with two damaged enemies.
+  const villain = game.activeVillainId;
+  const decks = Object.entries(game.encounterDecks);
+  const minion = decks.flatMap(([, { deck }]) => deck).find((id) => cardOf(game, id)?.type === "minion")!;
+  const patched = (id: InstanceId, patch: object) => ({ [id]: { ...game.instances[id]!, ...patch } });
+  game = {
+    ...game,
+    instances: {
+      ...game.instances,
+      ...patched(villain, { damage: 2 }),
+      ...patched(minion, { damage: 2, engagedWith: me, faceup: true }),
+      ...patched(transfer, { cardId: "58016" }),
+    },
+    encounterDecks: Object.fromEntries(
+      decks.map(([key, pile]) => [key, { ...pile, deck: pile.deck.filter((id) => id !== minion) }]),
+    ),
+    players: game.players.map((seat) =>
+      seat.playerId === me ? { ...seat, playArea: [...seat.playArea, minion] } : seat,
+    ),
+  } as GameState;
+  const actions = legalActions(game, me, POOL_DEPS);
+  stub.state = { ...stub.state, game, legal: { playerId: me, actions } };
+  expect(hosts()).toEqual(expect.arrayContaining([villain, minion]));
+  const hand = [{ instanceId: transfer }];
+  const controller = new BoardController({ ...host(false), model: () => ({ hand }) as unknown as BoardModel });
+  expect(controller.handPull(transfer)).toMatchObject({ words: { allowed: true }, targets: new Map() });
+  await controller.commitPull(transfer, villain);
+  expect(controller.targetingPanel()?.source.label).toMatch(/healed/);
 });

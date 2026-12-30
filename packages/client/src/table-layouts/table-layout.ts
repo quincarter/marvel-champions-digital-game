@@ -259,6 +259,8 @@ export interface TableLayoutEntry extends TableLayoutIntro {
   readonly densities?: boolean;
   /** Its villain phase recap is offered as a list too (`Settings.villainRecapView`). */
   readonly recapViews?: boolean;
+  /** A hero or an ally is dragged onto its target here (`BoardLayout.looseCards`): Settings names the tables that do. */
+  readonly dragsToTarget?: boolean;
   /** Words Settings' search finds this layout's row by (its options' names, every language): searched, never drawn. */
   readonly searchWords?: readonly string[];
   /**

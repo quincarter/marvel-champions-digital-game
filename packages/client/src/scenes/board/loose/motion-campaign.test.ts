@@ -200,3 +200,41 @@ describe("another villain becoming active on a table of whole sides", () => {
     expect(visible).toBe(false);
   });
 });
+
+describe("a card that lies elsewhere once it is turned over", () => {
+  it("leaves its new place empty from when the table is let go until it lands", () => {
+    const gap = object();
+    const shown = copies(
+      { kind: "reface", card: id("gaze"), start: 1000, turn: 1210, end: 2020 },
+      { from: 800, slot: () => gap as never },
+    );
+    const empty = [400, 799, 800, 900, 1500, 2019, 2020].map((at) => (shown(at), gap.visible));
+    expect(empty).toEqual([false, false, true, true, true, true, false]);
+  });
+
+  it("turns where it lay and glides to where it lies", () => {
+    const made: { look: string; x: number }[] = [];
+    let x = 0;
+    const card = (_id: InstanceId, rect: { x: number }, look = "after") => {
+      made.push({ look, x: rect.x });
+      const node: object = new Proxy(
+        {},
+        { get: (_target, key) => (to: number) => (key === "setPosition" && (x = to), node) },
+      );
+      return node as never;
+    };
+    const shown = copies(
+      { kind: "reface", card: id("gaze"), start: 200, turn: 410, end: 1220 },
+      {
+        was: () => ({ x: 500, y: 600, width: 120, height: 60 }),
+        now: () => ({ x: 40, y: 660, width: 200, height: 20 }),
+        card,
+      },
+    );
+    expect(made[0]).toEqual({ look: "before", x: 500 });
+    shown(700);
+    expect(x).toBe(560);
+    shown(1220);
+    expect(x).toBeCloseTo(140);
+  });
+});

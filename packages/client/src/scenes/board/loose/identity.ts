@@ -9,7 +9,7 @@ import { t } from "../../../i18n/translate.js";
 import { surface } from "../../../tokens.js";
 import { changedHandSizeText, type BoardModel, type CharacterPanel } from "../../../view/board-model.js";
 import { dealtPileParts } from "../../../view/dealt-pile.js";
-import { withoutForms } from "../../../view/hero-side-cards.js";
+import { onIdentity } from "../../../view/hero-side-cards.js";
 import { inactiveKeywordNote } from "../../../view/keyword-tags.js";
 import type { Rect } from "../../../view/layout.js";
 import {
@@ -33,9 +33,7 @@ export function drawLooseIdentity(ctx: BoardDrawContext, rect: Rect, model: Boar
   const handSize = changedHandSizeText(me.handSize);
   const { card, handSize: under } = identityCardIn(rect, handSize);
   // What the player put on the identity lies in the play row; what is on it besides stays on the card.
-  const inRow = new Set(model.myPlayArea.map((panel) => panel.instanceId));
-  const own = withoutForms(model);
-  const panel: CharacterPanel = { ...own, attachments: own.attachments.filter((one) => !inRow.has(one.instanceId)) };
+  const panel = onIdentity(model, ctx.frame.countedInPlay);
   // Said under the card, the card draws no strip for it.
   const { handSize: _handSize, ...bare } = panel;
   let hpTop: number | null = null;

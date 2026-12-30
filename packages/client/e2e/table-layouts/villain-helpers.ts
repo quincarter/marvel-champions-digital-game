@@ -224,3 +224,20 @@ export async function focusStop(
 }
 
 export const inspecting = async (page: Page): Promise<boolean> => (await activeScenes(page)).includes("InspectOverlay");
+
+/** Every seat's turn ended by the store, any question on the way answered, until the villain phase is up. */
+export async function playToPhase(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts" as string)) as { appSession: () => { store: any } };
+    const { store } = appSession();
+    const open = () => (window as unknown as { __mcGame: any }).__mcGame.scene.isActive("VillainPhaseOverlay");
+    for (let i = 0; i < 14 && !open(); i++) {
+      const actions = store.state.legal?.actions;
+      if (actions?.kind === "choice") {
+        const { choice } = actions;
+        await store.resolveChoice(choice.options.slice(0, choice.minSelections).map((o: any) => o.optionId));
+      } else await store.dispatch({ type: "endTurn", playerId: store.state.game.step.activePlayerId });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  });
+}

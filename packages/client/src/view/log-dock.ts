@@ -28,6 +28,18 @@ export function logDockRect(layout: BoardLayout, dockWidth: number): Rect {
   };
 }
 
+/**
+ * Where the open log lies, on the player's turn and over a villain phase docked along the foot (`layout` drawn with it
+ * open). The tables of loose cards give it a small screen whole, under the bar (#659), unless `keepClear`: a replay's
+ * controls, or the banner of a decision that stepped aside, stay in reach round it.
+ */
+export function openLogRect(layout: BoardLayout, dockWidth: number, keepClear: boolean): Rect {
+  if (!layout.looseCards || !layout.smallScreen || keepClear) return layout.zones.log ?? logDockRect(layout, dockWidth);
+  const { viewport } = layout;
+  const top = layout.zones.chrome.y + layout.zones.chrome.height;
+  return { x: viewport.x, y: top, width: viewport.width, height: viewport.y + viewport.height - top };
+}
+
 export interface LogType {
   /** The lines themselves. */
   readonly body: number;

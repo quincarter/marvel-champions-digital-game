@@ -1,7 +1,7 @@
 import type { InstanceId } from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import type { AttachmentChip } from "./board-model.js";
-import { countedCards } from "./counted-cards.js";
+import { countedCards, countedGoInPlay, shortCount } from "./counted-cards.js";
 import type { CardMark } from "./loose-marks.js";
 
 const chip = (id: string, more: Partial<AttachmentChip> = {}): AttachmentChip =>
@@ -39,4 +39,21 @@ describe("countedCards", () => {
     ])
       expect(idsOf([chip("gaze", more)]), JSON.stringify(more)).toEqual([]);
   });
+});
+
+it("lie in the play area, save over the name of a hero who is a tall side of the table", () => {
+  const playArea = { x: 0, y: 0, width: 400, height: 200 };
+  const sides = {} as NonNullable<Parameters<typeof countedGoInPlay>[0]["sides"]>;
+  expect(countedGoInPlay({ zones: { playArea } })).toBe(true);
+  expect(countedGoInPlay({ zones: { playArea }, sides })).toBe(false);
+  expect(countedGoInPlay({ zones: { playArea }, sides, pictureTiles: true })).toBe(true);
+  expect(countedGoInPlay({ zones: { playArea }, compactPlayerRow: true })).toBe(false);
+  expect(countedGoInPlay({ zones: { playArea: null } })).toBe(false);
+});
+
+it("say a short count against the goal, from none, or what is left", () => {
+  const counters = [{ name: "charm", count: 4 }] as unknown as AttachmentChip["counters"];
+  expect(shortCount(chip("gaze", { counters, counterGoals: { charm: 5 } }))).toBe("4/5");
+  expect(shortCount(chip("gaze", { counters: [], counterGoals: { charm: 5 } }))).toBe("0/5");
+  expect(shortCount(chip("drained", { counters }))).toBe("4");
 });

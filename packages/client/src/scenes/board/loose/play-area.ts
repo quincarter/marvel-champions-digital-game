@@ -14,6 +14,7 @@ import { onTap } from "../../../ui/tap.js";
 import { textStyle } from "../../../ui/theme.js";
 import { fitText, fitTight, fitWrapped, label } from "../../../ui/widgets.js";
 import type { BoardModel, CharacterPanel } from "../../../view/board-model.js";
+import type { CountedCard } from "../../../view/counted-cards.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import {
   LOOSE_PLAY_HEADER,
@@ -38,9 +39,10 @@ import { drawPlayAreaSort, measureLabel } from "../zones.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
 import { firstCard, layOverCampaignRow } from "../../../view/campaign-row.js";
 import { gearPlaces, PLAY_READ } from "../../../view/card-group.js";
-import { drawCampaignTiles } from "./campaign-cards.js";
+import { countedItem, drawCampaignTiles, drawCountedTiles } from "./campaign-cards.js";
 import { CARET, drawCaret, drawCardGroup, drawPressPlate, mayFan, pressGroup } from "./card-group.js";
 import { readyCount, readyOfWords, readyWords } from "../../../view/ready-count.js";
+import { countedLaid } from "./counted.js";
 import { playItem } from "./group-items.js";
 import { drawOwnCards } from "./own-cards.js";
 import { slidesAs } from "../slide-tag.js";
@@ -80,6 +82,8 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
   );
   const standard = ctx.standardZones.playArea;
   const campaign = groups.get("campaign")!;
+  // The cards on the hero that count toward something: in the campaign's row, else with the upgrades.
+  const counted = countedLaid(ctx, table);
   const filled = PLAY_GROUPS.filter((kind) => groups.get(kind)!.length > 0);
   const played = filled.filter((kind) => kind !== "campaign");
   const layoutIn = (area: Rect, kinds: readonly PlayGroup[], mayFold: boolean): LoosePlayAreaLayout =>
@@ -93,7 +97,7 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
                 .get(kind)!
                 .map((panel) => ({ stack: copyStackKey(panel), attachments: panel.attachments.length })),
             }))
-          : firstCard(campaign.length),
+          : firstCard(campaign.length + counted.length),
       cardScale: ctx.tableScale,
       standard: standard ? { ...area, height: standard.height - rect.height + area.height } : undefined,
       fold:
@@ -105,10 +109,10 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
     });
   // A group whose cards have all left for the hero's side folds.
   const out = ctx.stacks.opened;
-  const opened = isPlayGroup(out) && groups.get(out)!.length > 0;
+  const opened = isPlayGroup(out) && (groups.get(out)!.length > 0 || (out === "upgrade" && counted.length > 0));
   if (isPlayGroup(out) && !opened) ctx.stacks.fold();
   const lay = (area: Rect) =>
-    layOverCampaignRow(area, { count: campaign.length, opened }, (at, which) =>
+    layOverCampaignRow(area, { count: campaign.length + counted.length, opened }, (at, which) =>
       which === "all" ? layoutIn(at, filled, true) : layoutIn(at, played, false),
     );
   const place: Rect = { x: rect.x + 4, y: rect.y + 2, width: rect.width - 8, height: rect.height - 4 };
@@ -123,18 +127,21 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
   drawOwnCards(ctx, own, small, "card", model.perspectiveId);
   const { layout, row } = lay(inner);
   // The cards lie as groups that fan out once one of them is out, or once they cannot all lie whole.
-  const grouped = opened || layout.mode === "crowded";
+  const grouped = opened || layout.mode === "crowded" || (!row && counted.length > 0);
   drawHeaderLine(ctx, { ...rect, x: inner.x - 4, width: inner.width + 8 }, inner, model, grouped ? null : layout.end);
   const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
-  if (row) drawCampaignTiles(ctx, row.tiles, campaign);
-  if (row ? played.length === 0 : model.myPlayArea.length === 0) {
+  if (row) {
+    drawCampaignTiles(ctx, row.tiles, campaign);
+    drawCountedTiles(ctx, row.tiles.slice(campaign.length), counted);
+  }
+  if (row ? played.length === 0 : model.myPlayArea.length + counted.length === 0) {
     ctx.playAreaShuffle.reset();
     drawPlayAreaHint(ctx, row?.rest ?? inner, surface.paper.hex);
     return;
   }
   if (grouped) {
     const top = LOOSE_PLAY_HEADER - 2;
-    drawGroupedPlayArea(ctx, { ...inner, y: inner.y + top, height: inner.height - top }, groups);
+    drawGroupedPlayArea(ctx, { ...inner, y: inner.y + top, height: inner.height - top }, groups, counted);
     return;
   }
   for (const kind of PLAY_GROUPS)
@@ -150,13 +157,21 @@ export function drawLoosePlayArea(ctx: BoardDrawContext, rect: Rect, table: Boar
   ctx.playAreaShuffle.drawn(places, ctx.scene.time.now);
 }
 
-function drawGroupedPlayArea(ctx: BoardDrawContext, area: Rect, groups: Groups): void {
+function drawGroupedPlayArea(
+  ctx: BoardDrawContext,
+  area: Rect,
+  groups: Groups,
+  /** In front of the upgrades, where the count is read. */
+  counted: readonly CountedCard[],
+): void {
   ctx.playAreaShuffle.reset();
   const paying = payingCards(ctx.controller.paymentView()?.tableSources ?? []);
   const { opened } = ctx.stacks;
-  const held = PLAY_GROUPS.map((group) => ({ group, count: groups.get(group)!.length })).filter(
-    ({ count }) => count > 0,
-  );
+  const countedIn = (group: PlayGroup): readonly CountedCard[] => (group === "upgrade" ? counted : []);
+  const held = PLAY_GROUPS.map((group) => ({
+    group,
+    count: groups.get(group)!.length + countedIn(group).length,
+  })).filter(({ count }) => count > 0);
   const out = held.find(({ group }) => group === opened)?.group ?? null;
   for (const { group, rect } of gearPlaces(
     area,
@@ -168,7 +183,7 @@ function drawGroupedPlayArea(ctx: BoardDrawContext, area: Rect, groups: Groups):
     const panels = groups.get(group)!;
     drawCardGroup(
       ctx,
-      panels.map((panel) => playItem(panel, paying.get(panel.instanceId))),
+      [...countedIn(group).map(countedItem), ...panels.map((panel) => playItem(panel, paying.get(panel.instanceId)))],
       {
         group,
         area: rect,
@@ -176,8 +191,9 @@ function drawGroupedPlayArea(ctx: BoardDrawContext, area: Rect, groups: Groups):
         numbered: group === "ally",
         readable: PLAY_READ,
         heading: {
-          words: `${t(GROUP_NAMES[group])} ${panels.length}`,
-          ready: readyCount(panels),
+          // Of the player's own cards, as the sheet it opens lists them: a counted card is none of them.
+          words: panels.length > 0 ? `${t(GROUP_NAMES[group])} ${panels.length}` : t(GROUP_NAMES[group]),
+          ...(panels.length > 0 ? { ready: readyCount(panels) } : {}),
           beside: group !== out,
         },
         sheet: () => ctx.openPlaySheet?.(group),

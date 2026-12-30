@@ -458,6 +458,52 @@ function logOverPeekAt(layout: Layout, size: Size) {
   });
 }
 
+/** How far apart two pictures of the screen are: the mean difference of a colour channel, of 255. */
+const pictureGap = (page: Page, pictures: readonly Buffer[]) =>
+  page.evaluate(
+    async (sources) => {
+      const [one, two] = await Promise.all(
+        sources.map(async (source) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${source}`;
+          await image.decode();
+          const context = Object.assign(document.createElement("canvas"), { width: 96, height: 96 }).getContext("2d")!;
+          context.drawImage(image, 0, 0, 96, 96);
+          return context.getImageData(0, 0, 96, 96).data;
+        }),
+      );
+      return one!.reduce((sum, value, at) => sum + Math.abs(value - two![at]!), 0) / one!.length;
+    },
+    pictures.map((picture) => picture.toString("base64")),
+  );
+
+/** The phone turned while the log lies over a pick: with the log shut, the cards stand over the table again. */
+function turnedUnderLog(layout: Layout) {
+  test("a phone turned with the log open over a pick shows the table under the cards after", async ({ page }) => {
+    test.setTimeout(180_000);
+    const errors = trackPageErrors(page);
+    await page.setViewportSize({ width: 412, height: 924 });
+    await layout.keep(page);
+    await openApp(page, "screen=board&unlock=all&fixture=player-pick&pick=order&seats=2", { landing: "Board" });
+    await waitFor(async () => (await pending(page)) === "orderPlayers", "the question", 60_000);
+    await waitFor(() => stop(page, "option:p1"), "the hero cards over the table", 60_000);
+    await ready(page);
+    await toggleLog(page, true, phaseLogShown);
+    await page.setViewportSize({ width: 860, height: 360 });
+    await ready(page);
+    await toggleLog(page, false, phaseLogShown);
+    await cardOf(page, "p1");
+    const after = await page.screenshot();
+    // Drawn anew at the same size, it is the same picture.
+    await page.setViewportSize({ width: 850, height: 360 });
+    await ready(page);
+    await page.setViewportSize({ width: 860, height: 360 });
+    await ready(page);
+    expect(await pictureGap(page, [after, await page.screenshot()])).toBeLessThan(2);
+    expect(errors).toEqual([]);
+  });
+}
+
 /** Whether the open log's panel is on the table, not only kept open. */
 const logDrawn = (page: Page) =>
   page.evaluate(() =>
@@ -1254,6 +1300,7 @@ export function playerPickPhoneTests(layout: Layout): void {
   });
 
   logOverPeekAt(layout, { width: 412, height: 924 });
+  turnedUnderLog(layout);
   logReopenedInPeekAt(layout, { width: 412, height: 924 });
   logLeftOpenAt(layout, { width: 412, height: 924 });
   fullPhaseAt(layout, { width: 412, height: 924 });

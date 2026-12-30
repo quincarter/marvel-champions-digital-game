@@ -1926,6 +1926,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "refusal.deck.Weather": "Clima",
   "refusal.deck.Sense": "Sentido",
   "refusal.deck.Ninja": "Ninja",
+  "refusal.maxPerPlayer": "máximo {count} por jugador",
+  "refusal.maxPerHost": "máximo {count} por carta",
   "refusal.thisAbility": "Esta habilidad",
   "refusal.cantUse": "No se puede usar: {why}",
   "refusal.needsHeroForm": "Solo se puede usar en forma de héroe. Estás en forma de alter ego.",
@@ -2373,6 +2375,11 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "drag.thwart": "Intervenir en {name}",
   "drag.cantAttack": "No se puede atacar a {name}",
   "drag.cantThwart": "No se puede intervenir en {name}",
+  "drag.play": "Jugar {name}",
+  "drag.playOn": "Jugar sobre {name}",
+  "drag.use": "Usar {name}",
+  "drag.cantPlay": "No se puede jugar {name}",
+  "drag.cantPlayOn": "No se puede jugar sobre {name}",
   "drag.exhausted": "{name}: carta agotada",
   "attackAmount.plain": "{name} — Ataque {total}",
   "attackAmount.source": "{name} — Ataque {total} ({atk} ATQ + {extra} adicional)",
@@ -4081,6 +4088,12 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.handCardNotes.title": "Notas en las cartas de la mano",
   "settings.handCardNotes.detail":
     "Dice en una carta de tu mano por qué no puedes jugarla ahora. Sin las notas, sigue más oscura e Inspeccionar lo explica.",
+  "settings.dragFromHand.title": "Arrastrar cartas de la mano",
+  "settings.dragFromHand.detail":
+    "Saca una carta de tu mano hacia arriba y suéltala sobre la mesa para jugarla. Si desactivas esta opción, toca una carta y juégala desde ahí.",
+  "settings.dragToTarget.title": "Arrastrar para atacar e intervenir",
+  "settings.dragToTarget.detail":
+    "Arrastra a tu héroe o a un aliado sobre un enemigo o un plan, en estas mesas: {tables}. Si la mesa se desplaza con el dedo, empieza a arrastrar hacia un lado; una carta de una fila que también se desplaza no se puede arrastrar. Si desactivas esta opción, usa los botones Atacar e Intervenir.",
   "settings.battleBanter.title": "Pullas en combate",
   "settings.battleBanter.detail":
     "El villano y tus héroes se lanzan frases según cambia el combate. La historia de la campaña se ve igual.",
