@@ -353,7 +353,10 @@ export function flipDangerHint(
 // ---------------------------------------------------------------------------
 
 /** The `PaymentView` fields `wastedPayHint` reads — never the whole mode, so a test can build just these. */
-export type WastedPayView = Pick<PaymentView, "paid" | "required" | "requirement" | "overpaid" | "spent" | "spendable">;
+export type WastedPayView = Pick<
+  PaymentView,
+  "paid" | "required" | "choosesSpend" | "requirement" | "overpaid" | "spent" | "spendable"
+>;
 
 const poolTotal = (pool: ResourcePool): number => pool.physical + pool.mental + pool.energy + pool.wild;
 
@@ -454,7 +457,7 @@ export function wastedPayHint(
   payment: WastedPayView,
   given?: LegalActions,
 ): Hint | null {
-  const { paid, required, requirement, overpaid, spent, spendable } = payment;
+  const { paid, required, choosesSpend, requirement, overpaid, spent, spendable } = payment;
   // The host's own list for this seat when the caller has it (computed off the main thread, issue #258); listing them
   // again here took over a second on a slow tablet. Listed at most once otherwise.
   let listed = given;
@@ -477,7 +480,7 @@ export function wastedPayHint(
     };
   }
   // A "spend up to N" cost, or a selection the engine has yet to accept: nothing to compare a swap against.
-  if (paid !== required) return null;
+  if (choosesSpend || paid !== required) return null;
 
   const picks = [...spent.values()].filter((source) => !source.overpayOnly);
   // One card is spent once: another way of spending a picked card is no alternative to it.

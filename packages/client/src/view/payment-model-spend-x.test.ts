@@ -91,10 +91,12 @@ describe("the pay bar of a card in play that spends X (Energy Channel 01018)", (
   const CHANNEL = "01018";
   const ACTION = "01018.energy-channel-action" as never;
 
-  function charging(deps: EngineDeps) {
-    const { state, ids } = holding("core-captain-marvel-leadership", CHANNEL, "01088", "01089"); // Energy, Genius
+  /** Energy Channel in play, its Action being paid from exactly these cards in hand: Energy and Genius unless named. */
+  function charging(deps: EngineDeps, ...codes: readonly string[]) {
+    const inHand = codes.length > 0 ? codes : ["01088", "01089"];
+    const { state, ids } = holding("core-captain-marvel-leadership", CHANNEL, ...inHand);
     const me = state.players[0]!.playerId;
-    const [channel, energy, genius] = ids as [InstanceId, InstanceId, InstanceId];
+    const [channel, first, second] = ids as [InstanceId, InstanceId, InstanceId];
     // An upgrade's Action is no part of the cost to play it.
     expect(actionAbilityCost(state, deps, me, { kind: "playCard", instanceId: channel })).toBeUndefined();
     const played = applyCommand(
@@ -110,18 +112,32 @@ describe("the pay bar of a card in play that spends X (Energy Channel 01018)", (
       const payment = picked.reduce((so, id) => togglePayment(so, optionOf(id)), open);
       return paymentView(played.state, me, payment, "x", deps);
     };
-    return { view, energy, genius };
+    return { state: played.state, me, view, first, second };
   }
 
+  test("spending the least is the player's choice, never questioned for a card worth keeping", () => {
+    // Lead from the Front (1 [energy], playable) spent as X while The Power of Leadership could be spent instead.
+    const { state, me, view, first } = charging(POOL_DEPS, "01070", "01072");
+    const least = view(first);
+    expect(least).toMatchObject({ paid: 1, required: 1, choosesSpend: true, payReady: true, overpaid: 0 });
+    expect(wastedPayHint(state, POOL_DEPS, me, least)).toBeNull();
+    // The same picks for a fixed cost of 1 are questioned.
+    expect(wastedPayHint(state, POOL_DEPS, me, { ...least, choosesSpend: false })?.key).toBe("wastedPay");
+  });
+
   test("energy is X, anything else is overpaid", () => {
-    const { view, energy, genius } = charging(POOL_DEPS);
+    const { view, first: energy, second: genius } = charging(POOL_DEPS);
     expect(view(energy)).toMatchObject({ paid: 2, requiredLabel: "1+", payReady: true, overpaid: 0 });
     expect(view(energy, genius)).toMatchObject({ paid: 4, payReady: true, overpaid: 2 });
   });
 
   test("'up to 2 resources of any type' takes 2 and overpays the rest", () => {
     const cost = { resourcesX: { resource: "any", bind: "x", min: 1, max: 2 } } as const;
-    const { view, energy, genius } = charging({
+    const {
+      view,
+      first: energy,
+      second: genius,
+    } = charging({
       ...POOL_DEPS,
       abilities: { ...POOL_DEPS.abilities, [ACTION]: { ...POOL_DEPS.abilities[ACTION]!, cost } },
     });

@@ -218,6 +218,8 @@ export interface PaymentView {
   readonly paid: number;
   /** The least that pays: what the action costs, with the smallest X or chosen size it may be paid with. */
   readonly required: number;
+  /** The player chooses how much to spend ("spend X", "spend up to 2"): `required` is only the least of it. */
+  readonly choosesSpend: boolean;
   /** `required` by type, after any named cost reduction: what a different selection would have to cover. */
   readonly requirement: ResolvedRequirement;
   /**
@@ -1118,6 +1120,7 @@ export function paymentView(
     subject,
     paid,
     required: poolTotal(requirement),
+    choosesSpend: chosenRange !== null,
     requirement,
     requiredLabel: requiredLabelOf(poolTotal(fixed), chosenRange),
     priceNote:

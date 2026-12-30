@@ -629,8 +629,8 @@ describe("wastedPayHint", () => {
 
   test("a chosen spend beyond the fixed cost is not an overpay", () => {
     const { state, view } = auntMayPaidWith(["01060"], 0);
-    // "Spend up to 2 resources" with nothing else to pay: paid is above the fixed cost, but nothing is overpaid.
-    expect(wastedPayHint(state, CORE_DEPS, me, { ...view, required: 0, overpaid: 0 })).toBeNull();
+    // "Spend up to 2 resources" with nothing else to pay: paid is above the least, but nothing is overpaid.
+    expect(wastedPayHint(state, CORE_DEPS, me, { ...view, choosesSpend: true, required: 1, overpaid: 0 })).toBeNull();
   });
 });
 
