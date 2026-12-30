@@ -1,3 +1,0 @@
-kind: Changed
-body: Moving keyboard or controller focus, pointing at the table and using the log now redraw far less of the table.
-time: 2026-12-27T15:15:43.1276628-05:00

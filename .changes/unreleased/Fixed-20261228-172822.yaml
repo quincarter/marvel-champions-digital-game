@@ -1,3 +1,0 @@
-kind: Fixed
-body: The table takes taps and holds again when a page that is already open starts using touch, as when a browser's phone view is turned on. Its buttons and cards did nothing until the page was refreshed.
-time: 2026-12-28T17:28:22.0000000-05:00

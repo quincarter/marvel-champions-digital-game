@@ -1,3 +1,0 @@
-kind: Engine
-body: A pick whose cards are discarded from hand now says so in its prompt data (purpose, own hand, and the fewest cards a discard cost takes); nothing about what may be picked changes.
-time: 2026-12-28T12:00:00.000000-05:00

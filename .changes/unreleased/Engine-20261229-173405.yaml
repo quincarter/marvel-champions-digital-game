@@ -1,3 +1,0 @@
-kind: Engine
-body: 'A form change that asks which face to change to is marked as one (`identityForm` on the `chooseOption` prompt), so a client can show the faces (#1792)'
-time: 2026-12-29T17:34:05.0000000-05:00

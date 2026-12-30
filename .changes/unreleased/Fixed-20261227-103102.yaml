@@ -1,3 +1,0 @@
-kind: Fixed
-body: Tab no longer gets stuck when the table has two of the same kind of stop, such as two group headings or two scenario areas.
-time: 2026-12-27T10:31:02.8484112-05:00
