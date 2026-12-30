@@ -41,9 +41,21 @@ jobs:
             echo "::error::Set the CONTENT_REPO_TOKEN secret (a fine-grained token for marvel-champions-content, Contents read and write)."
             exit 1
           fi
-          notes="One file per card language with all the cards (the version 2 style ones too), art and music. In the game: Settings > Downloaded media > Add from a file. Un archivo por idioma con todas las cartas (también las de estilo versión 2), el arte y la música. En el juego: Opciones > Contenido descargado > Añadir desde un archivo."
           if ! gh release view all-media --repo "$REPO" > /dev/null 2>&1; then
-            gh release create all-media --repo "$REPO" --latest=false --title "All media in one file" --notes "$notes"
+            gh release create all-media --repo "$REPO" --latest=false --title "All media in one file" --notes "One file per card language."
           fi
           gh release upload all-media "$RUNNER_TEMP"/out/*.mcmedia --repo "$REPO" --clobber
-          gh release edit all-media --repo "$REPO" --notes "$notes"
+
+  # Once both files are up, so the page never promises what one of them lacks.
+  notes:
+    name: Update the release's text
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Write what the files hold
+        env:
+          GH_TOKEN: ${{ secrets.CONTENT_REPO_TOKEN }}
+          REPO: quincarter/marvel-champions-content
+        run: |
+          gh release edit all-media --repo "$REPO" --notes "One file per card language with all the cards (the version 2 style ones too), art and music. In the game: Settings > Downloaded media > Add from a file. Un archivo por idioma con todas las cartas (también las de estilo versión 2), el arte y la música. En el juego: Opciones > Contenido descargado > Añadir desde un archivo."

@@ -7877,7 +7877,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "media.settings.file.type": "Contenido de Marvel Champions",
   "media.settings.file.get": "Obtener el archivo",
   "media.settings.file.detail":
-    "Un solo archivo con todas las cartas, el arte y la música. Descárgalo en cualquier dispositivo, tráelo aquí y añádelo sin conexión.",
+    "Un solo archivo con todas las cartas (también las de estilo versión 2), el arte y la música. Descárgalo en cualquier dispositivo, tráelo aquí y añádelo sin conexión.",
   "media.settings.file.adding": "Añadiendo el archivo…",
   "media.settings.file.done": "Añadido. Todo lo nuevo de ese archivo está instalado.",
   "media.settings.file.nothing": "Todo lo de ese archivo ya está instalado.",

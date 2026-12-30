@@ -7751,7 +7751,7 @@ export const en = {
   "media.settings.file.type": "Marvel Champions media",
   "media.settings.file.get": "Get the file",
   "media.settings.file.detail":
-    "One file has all the cards, art and music. Download it on any device, bring it here, and add it without a connection.",
+    "One file has all the cards (the version 2 style ones too), art and music. Download it on any device, bring it here, and add it without a connection.",
   "media.settings.file.adding": "Adding the file…",
   "media.settings.file.done": "Added. Everything new in that file is installed.",
   "media.settings.file.nothing": "Everything in that file is already installed.",
