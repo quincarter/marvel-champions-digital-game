@@ -15,6 +15,7 @@ import type { BoardModel } from "../../view/board-model.js";
 import { commitBarLayout } from "../../view/basic-powers-layout.js";
 import type { BasicAction } from "../../view/highlights.js";
 import { rectsOverlap, type Rect } from "../../view/layout.js";
+import type { ShortcutId } from "../../view/input-shortcuts.js";
 import type { BoardDrawContext } from "./context.js";
 import { FORCED_ACTION_CODE } from "../../view/forced-actions.js";
 import { focusKey } from "./selection.js";
@@ -270,6 +271,10 @@ export function drawActionBar(
 
   const stacked = rect.height >= hit.target + hit.primary;
   const hintOptions = barHintOptions(ctx);
+  const hint = (button: McButton, id: ShortcutId): void =>
+    ctx.cornerGlyphs
+      ? ctx.hints.corner(button.rect, [id], { ...hintOptions, wordsTop: button.labelBox.top })
+      : ctx.hints.button(button, [id], "ink", hintOptions);
 
   // Undo (`view/undo.ts`) sits just before End turn: on the commit row's left when stacked, else between the basic
   // powers and End turn. Drawn, greyed with its reason, for as long as it is the hero's own turn.
@@ -356,7 +361,7 @@ export function drawActionBar(
       onClick: () => void controller.undo(),
     });
     ctx.frame.buttons.push(undoButton);
-    ctx.hints.button(undoButton, ["undo"], "ink", hintOptions);
+    hint(undoButton, "undo");
   }
   if (!aside) ctx.frame.focusRects.set(focusKey({ kind: "basic", action: "endTurn" }), endTurnRect);
   const waiting = ctx.waitingOnTurn === true;
@@ -379,7 +384,7 @@ export function drawActionBar(
   });
   ctx.frame.buttons.push(endTurnButton);
   if (aside) return;
-  ctx.hints.button(endTurnButton, ["endTurn"], "ink", hintOptions);
+  hint(endTurnButton, "endTurn");
 
   // The advisory line: a prompt while targeting, otherwise the engine's last
   // rejection. Caution yellow, never red — red is the action, not the alarm.

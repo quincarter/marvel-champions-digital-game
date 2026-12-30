@@ -5,7 +5,8 @@
  * (`isShortTable`) lies as a phone held sideways does, with more room; so does any wide one at the Tablet density.
  */
 
-import { CHROME_HEIGHT, scaledHand, scaleOf, type Rect, type TableSides } from "../../view/layout.js";
+import { ROW_SAYS_STATS } from "../../view/basic-powers-layout.js";
+import { CHROME_HEIGHT, isShortHeight, scaledHand, scaleOf, type Rect, type TableSides } from "../../view/layout.js";
 import { faceCard, footPeek } from "./face-off-card.js";
 import { mirrorBlocks } from "../mirror-blocks.js";
 import { overReplay } from "../over-replay.js";
@@ -27,6 +28,10 @@ const GAP = 6;
 
 /** The piles' column at its narrowest and widest, and the width of two side by side. */
 const PILES = { min: 44, max: 60, beside: 92, shared: 60 } as const;
+/** A low table's piles lie side by side in a row under this, where one over the other each would be under 40 high. */
+const PILES_STACK = 84;
+/** What the cards beside them keep of the row then: with less, those would be the ones too small. */
+const BESIDE_PILES = 230;
 /**
  * Upright: what holds the faces, the schemes and two rows of enemies over the piles. With less, the hand gives up height
  * first, down to its cards' names, and then the table scrolls, its piles going out of sight before anything over them.
@@ -51,8 +56,16 @@ const HAND_KEEP = 52;
 /** With less for those three than this, a team has no row to itself. */
 const ROWS_BESIDE = 146;
 
+/** The hand over a low table's docked villain phase. */
+const DOCKED_HAND = 72;
+/** Your row's there, and the least of the enemies': your allies need it for what each would take, under their numbers. */
+const DOCKED_ROWS = { own: 118, share: 0.56, enemies: 76 } as const;
+const dockedEnemies = (both: number): number =>
+  Math.min(both * (1 - DOCKED_ROWS.share), Math.max(DOCKED_ROWS.enemies, both - DOCKED_ROWS.own));
 /** A short table's hand narrower than this, beside an open log, has the row over the buttons instead of theirs. */
 const HAND_BESIDE = 220;
+/** With this much left for the hand, a short table's powers have the width to say all the hero's stats. */
+const HAND_KEPT = 320;
 
 /** Faces lower than this say their stats as the small tiles do. */
 const CHIPS_UNDER = 200;
@@ -211,13 +224,17 @@ function sideways(input: PlaceInput): UngroupedZones {
   const barWidth = strip > 0 ? Math.max(sideWidth, clamp(168, sideWidth + field * 0.1, 236)) : sideWidth;
   const actionBar: Rect = { x: right - barWidth, y: bottom - strip, width: barWidth, height: strip };
   // Four of them want more than a small phone's side: the hand starts after.
-  const basicsEnd = area.x + Math.max(sideWidth, 200);
+  const saying = Math.max(sideWidth, ROW_SAYS_STATS + EDGE);
+  const says = isShortHeight(viewport) && area.width - barWidth - saying - 8 >= HAND_KEPT;
+  const basicsEnd = area.x + (says ? saying : Math.max(sideWidth, 200));
   const basics: Rect = { x: area.x + EDGE, y: bottom - strip, width: basicsEnd - area.x - EDGE, height: strip };
   const besideWidth = right - barWidth - 4 - (basicsEnd + 4);
   const over = wideBar !== null && strip > 0 && besideWidth < HAND_BESIDE;
   const handLeft = strip > 0 && !over ? basicsEnd + 4 : fieldLeft;
   const handFoot = over ? bottom - strip : bottom;
-  const usualHand = phoneHand(viewport);
+  // It gives way to a low table's docked villain phase, so that both rows of cards stay tall.
+  const docked = isShortHeight(viewport) && strip < row && !isReplay(options);
+  const usualHand = docked ? DOCKED_HAND : phoneHand(viewport);
   // It gives way, down to its cards' names, to the rows an open villain phase or a turn banner squeezes.
   const spare = handFoot - top - ROWS_KEEP;
   const twoRows = handFoot - top - TWO_ROWS_KEEP >= HAND_LEAST;
@@ -242,13 +259,17 @@ function sideways(input: PlaceInput): UngroupedZones {
   const teamRoom = team && !beside ? TEAM_ROW + GAP : 0;
   const rowsTop = top + GAP + teamRoom;
   const rows = room - teamRoom;
-  const schemes = beside ? clamp(40, rows - 88, TEAM_ROW) : clamp(40, rows * 0.23, Math.max(80, rows * 0.19));
+  const schemes = beside
+    ? clamp(40, rows - 88, TEAM_ROW)
+    : clamp(40, rows * (docked ? 0.2 : 0.23), Math.max(80, rows * 0.19));
   const schemesWidth = beside ? Math.round(field * 0.52) : field;
   // A turn banner over an open villain phase: the villain's cards on his side of one row, yours on yours.
   const shared = rows - schemes < CARD_ROW * 2;
   // Your cards lie in up to three rows and the enemies in one, so past what that one needs, yours have more.
   const half = (rows - schemes) / 2;
-  const enemyRow = shared ? rows - schemes + GAP : Math.round(Math.min(half, Math.max(ENEMY_ROW, half * 0.8)));
+  const enemyRow = shared
+    ? rows - schemes + GAP
+    : Math.round(docked ? dockedEnemies(half * 2) : Math.min(half, Math.max(ENEMY_ROW, half * 0.8)));
   const playerRow = shared ? enemyRow : rows - schemes - enemyRow;
   const enemyTop = rowsTop + schemes + GAP;
   const playerTop = shared ? enemyTop : enemyTop + enemyRow + GAP;
@@ -256,7 +277,14 @@ function sideways(input: PlaceInput): UngroupedZones {
   const enemyLeft = shared ? fieldLeft + own + GAP : fieldLeft;
   const enemyWidth = right - sideWidth - 4 - enemyLeft;
   // Too low for two on top of each other, they stand side by side.
-  const pileWidth = shared ? PILES.shared : enemyRow < 58 ? PILES.beside : clamp(PILES.min, field * 0.11, PILES.max);
+  const pilesIn = (low: boolean): number => {
+    if (shared) return PILES.shared;
+    const abreast = enemyRow < 58 || (low && field - PILES.beside - GAP >= BESIDE_PILES);
+    return abreast ? PILES.beside : clamp(PILES.min, field * 0.11, PILES.max);
+  };
+  // His do as soon as a low table's villain phase is docked, so that they keep still as it opens further.
+  const pileWidth = pilesIn(docked);
+  const myWidth = pilesIn(isShortHeight(viewport) && playerRow < PILES_STACK);
 
   const infoFoot = bottom - strip - 6;
   const infoHeight = clamp(84, (infoFoot - top) * 0.5, 150);
@@ -309,7 +337,7 @@ function sideways(input: PlaceInput): UngroupedZones {
       enemies,
       playArea: { x: fieldLeft, y: playerTop, width: own, height: playerRow },
       // On a phone across the field from the encounter piles, so the two are never taken for each other.
-      myPiles: { x: fieldLeft + own - pileWidth, y: playerTop, width: pileWidth, height: playerRow },
+      myPiles: { x: fieldLeft + own - myWidth, y: playerTop, width: myWidth, height: playerRow },
       hand,
       actionBar,
     },

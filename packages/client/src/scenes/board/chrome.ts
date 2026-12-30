@@ -137,6 +137,8 @@ export interface ChromeOptions {
   readonly motion: BoardMotion;
   /** The glyph hints, on layouts that show them: Esc / Menu hangs just below the MENU button. */
   readonly hints?: GlyphHints;
+  /** They lie over the bar's bottom edge, under their icons: a phone's table is close under it (`glyphsOnCorners`). */
+  readonly hintsOnFoot?: boolean;
   /** Whether the Menu glyph may show for the input in use: Esc only opens Pause when nothing else would take it. */
   readonly menuHintWhen?: (set: "keyboard" | "pad") => boolean;
   /** The game log's latest line (`view/log-dock.ts`) and what pressing it does (issue #550). */
@@ -248,12 +250,10 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
     width: menuWidth,
     height: rect.height - 10,
   };
-  if (options.hints && wide) {
-    options.hints.hang(menuRect, ["pause"], 16, {
-      ground: "paper",
-      ...(options.menuHintWhen ? { when: options.menuHintWhen } : {}),
-    });
-  }
+  const barFoot = rect.y + rect.height;
+  const menuHint = options.menuHintWhen ? { when: options.menuHintWhen } : {};
+  if (options.hintsOnFoot) options.hints?.barFoot(menuRect, barFoot, ["pause"], menuHint);
+  else if (wide) options.hints?.hang(menuRect, ["pause"], 16, { ground: "paper", ...menuHint });
   options.buttons.push(
     new McButton(scene, {
       kind: "onInk",
@@ -356,7 +356,9 @@ export function drawChrome(scene: Phaser.Scene, fullWhole: Rect, model: BoardMod
     drawTableViewButton(scene, tableRect, press, options.buttons, options.onTableView, !options.viewOnly, look);
     if (!ownRow && !oneRow) setMusicSlot(scene.scene.key, musicRect, tableRect.x);
     options.onTableViewRect?.(tableRect);
-    if (wide && !options.viewOnly) options.hints?.hang(tableRect, ["tableView"], 16);
+    const foot = ownRow ? tableRect.y + tableRect.height : barFoot;
+    if (options.hintsOnFoot && !options.viewOnly) options.hints?.barFoot(tableRect, foot, ["tableView"]);
+    else if (wide && !options.viewOnly) options.hints?.hang(tableRect, ["tableView"], 16);
     if (ownRow) logRow = { ...logRow, width: logRow.width - tableRect.width - 6 };
     else anchorX = tableRect.x - 2;
   }

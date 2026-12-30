@@ -2,6 +2,7 @@ import { environmentsInRow } from "../view/beside-schemes.js";
 import {
   formFactorFor,
   GUTTER,
+  isShortHeight,
   isShortTable,
   isSmallScreen,
   rectsOverlap,
@@ -116,6 +117,7 @@ export function boardLayout(viewport: Rect, options: LayoutOptions): BoardLayout
     ...(foot > 0 ? { villainFoot: { ...area, y: area.y + area.height - foot, height: foot } } : {}),
     ...(placed.looseCards ? { looseCards: true } : {}),
     ...(placed.pictureTiles ? { pictureTiles: true } : {}),
+    ...(placed.pictureTiles && isShortHeight(viewport) ? { lowTable: true } : {}),
     ...(placed.schemesAcross ? { schemesAcross: true } : {}),
     ...(placed.teamStacked ? { teamStacked: true } : {}),
     ...(placed.tableScale !== undefined ? { tableScale: placed.tableScale } : {}),

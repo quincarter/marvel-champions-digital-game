@@ -21,6 +21,7 @@ import { onIdentity } from "../../../../view/hero-side-cards.js";
 import { foldedOwnCards, ownCards } from "../../../../view/own-cards.js";
 import { countedFit, HEADING_WORDS, ownTiles } from "../../../../view/own-tiles.js";
 import { CARD_ASPECT, type Rect } from "../../../../view/layout.js";
+import { faceCardIn, faceTagRoom } from "../../../../view/low-table.js";
 import { payingCards } from "../../../../view/pay-on-table.js";
 import { playGroupFor } from "../../../../view/play-sheet-cards.js";
 import { PLAY_GROUPS, type PlayGroup } from "../../../../view/play-sheet.js";
@@ -35,6 +36,7 @@ import { drawCountedTiles } from "../campaign-cards.js";
 import { drawCardGroup, drawGroupHeading } from "../card-group.js";
 import { countedLaid, countedOnHero } from "../counted.js";
 import { playItem } from "../group-items.js";
+import { drawLooseIdentity } from "../identity.js";
 import { drawOwnCards } from "../own-cards.js";
 import { HEADING } from "../stacks.js";
 import { drawPictureTile } from "./picture-tile.js";
@@ -43,6 +45,12 @@ import { drawPictureTile } from "./picture-tile.js";
 const TOKEN = 30;
 
 export function drawTileIdentity(ctx: BoardDrawContext, rect: Rect, model: BoardModel): void {
+  const card = faceCardIn(ctx, rect);
+  if (card) {
+    drawLooseIdentity(ctx, card, model);
+    ctx.frame.tagRooms.set(model.me.instanceId, faceTagRoom(card));
+    return;
+  }
   const { me } = model;
   const seat = model.perspectiveId;
   // What the player put on the identity lies with the cards in play.
@@ -87,12 +95,18 @@ function planTilePlay(ctx: BoardDrawContext, rect: Rect, model: BoardModel, coun
   const own = ownCards(model);
   const folded = foldedOwnCards(model);
   const column = ctx.formFactor === "tabletPortrait";
+  const { lowTable } = ctx;
   const beside = ownTiles({
     ...{ allies, rest, apart, groups: closed, ally: "ally", hosts: OWN_HOSTS, heading: HEADING, column },
-    ...{ tiles: own.length + counted, folded: folded.length + counted, opened: opened ? ctx.opened!.rect : null },
+    ...{
+      tiles: own.length + counted,
+      folded: folded.length + counted,
+      opened: opened ? ctx.opened!.rect : null,
+      lowTable,
+    },
   });
   const cards = beside?.tiles.length === own.length + counted ? own : folded;
-  const lie = beside ?? smallPlayLie(allies, rest, closed, "ally", HEADING);
+  const lie = beside ?? smallPlayLie(allies, rest, closed, "ally", HEADING, { lowTable });
   const sort = model.myPlayArea.length > 1 ? (beside ? beside.sort : sortPlace(lie.places)) : null;
   return {
     groups,

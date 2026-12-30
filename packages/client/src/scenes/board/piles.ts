@@ -143,9 +143,9 @@ export function drawDeckLeftGlyph(ctx: BoardDrawContext, box: Rect, foot: number
         ? specsForShortcuts(["deckLeft"], snapshot)
         : null,
     PILE_HINT,
-    ({ width }) => ({
+    ({ width, height }) => ({
       x: box.x + (box.width - width) / 2,
-      y: box.y + hintTop(box, foot, runsOut),
+      y: box.y + hintTop(box, foot, runsOut, height),
     }),
     { ground: "ink" },
   );

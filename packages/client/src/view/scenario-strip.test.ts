@@ -5,6 +5,7 @@ import { looseSchemeLayout, looseSchemesExtent } from "./loose-schemes.js";
 import {
   FOLD_HEIGHT,
   foldLayout,
+  foldTiles,
   STRIP_ENTRY_FLOOR,
   STRIP_ENTRY_MIN_WIDTH,
   STRIP_PILE_FLOOR,
@@ -209,4 +210,28 @@ it("folds the strip into the end of a low row, leaving the schemes at least half
     expect(strip.x + strip.width).toBe(row.x + row.width);
     for (const chip of foldLayout(strip, chips)) expect(inside(row, chip)).toBe(true);
   }
+});
+
+describe("foldTiles", () => {
+  it("draws the piles at the end of a low row as cards, side by side", () => {
+    const tiles = foldTiles({ x: 300, y: 236, width: 92, height: 84 }, 2)!;
+    expect(tiles).toHaveLength(2);
+    for (const tile of tiles) {
+      expect(tile.width).toBe(44);
+      expect(tile.y + tile.height).toBe(320);
+    }
+    expect(tiles[1]!.x + tiles[1]!.width).toBe(392);
+  });
+
+  it("stacks them in a tall column, none taller than a card for its width", () => {
+    const tiles = foldTiles({ x: 0, y: 0, width: 60, height: 300 }, 2)!;
+    expect(new Set(tiles.map((tile) => tile.x)).size).toBe(1);
+    for (const tile of tiles) expect(tile.height).toBeLessThanOrEqual(tile.width * 1.45);
+    expect(tiles[1]!.y).toBeGreaterThanOrEqual(tiles[0]!.y + tiles[0]!.height);
+  });
+
+  it("leaves chips where a picture would be too low or too narrow", () => {
+    expect(foldTiles({ x: 0, y: 0, width: 270, height: FOLD_HEIGHT }, 2)).toBeNull();
+    expect(foldTiles({ x: 0, y: 0, width: 92, height: 84 }, 4)).toBeNull();
+  });
 });

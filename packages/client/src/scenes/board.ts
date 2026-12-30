@@ -289,7 +289,7 @@ import { specsForShortcuts, type CustomSpecs } from "../ui/glyph-hints.js";
 import { abilityActionOfSlot, layerButtonGlyph, layerTriggerGlyph, type GlyphSpec } from "../view/input-glyph-model.js";
 import { abilityPageCount, abilityPageOf, layerActionOf, type PadLayer } from "../view/pad-layers.js";
 import type { LayerActionId } from "../view/pad-layer-bindings.js";
-import { layerMarkerSpot } from "../view/layer-marker.js";
+import { layerMarkerAmong, layerMarkerSpot } from "../view/layer-marker.js";
 import { nextPlayAreaOrder } from "../view/play-area-order.js";
 import { nextSettingsAfterHandOrder, nextSettingsAfterPlayAreaOrder } from "../view/settings-rows.js";
 import { nextAbilityPage } from "../view/pad-layer-hold.js";
@@ -313,7 +313,7 @@ import { handAsideOf } from "../view/hand-aside.js";
 import { firstPlayerFallbackOn } from "../view/first-player-fallback.js";
 import { GlyphHints, type LegendAround } from "../ui/glyph-hints.js";
 import type { AnchorTable } from "../view/guide-anchor.js";
-import { glyphsFitTable, legendKeepClear, raisedOver } from "../view/glyph-placement.js";
+import { glyphsFitTable, glyphsOnCorners, legendKeepClear, raisedOver } from "../view/glyph-placement.js";
 import {
   KEY_PICK_SLOTS,
   PAD_PICK_SLOTS,
@@ -3573,6 +3573,8 @@ export class BoardScene extends Phaser.Scene {
       tabbed: layout.tabbed,
       smallScreen: layout.smallScreen,
       glyphsFit: glyphsFitTable(layout),
+      cornerGlyphs: glyphsOnCorners(layout),
+      lowTable: layout.lowTable === true,
       looseCards: layout.looseCards === true,
       table: layout.tableWindow,
       ...(layout.sides
@@ -3805,9 +3807,10 @@ export class BoardScene extends Phaser.Scene {
           : {}),
         buttons: this.#frame.buttons,
         motion: this.#motion,
-        ...(glyphsFitTable(layout)
+        ...(glyphsFitTable(layout) || glyphsOnCorners(layout)
           ? {
               hints: this.#hints,
+              hintsOnFoot: glyphsOnCorners(layout),
               menuHintWhen: (set: "keyboard" | "pad") => set === "pad" || this.#escapeMeaning() === "pause",
             }
           : {}),
@@ -3908,7 +3911,7 @@ export class BoardScene extends Phaser.Scene {
             inPlay: new Set(model.myPlayArea.map((panel) => panel.instanceId)),
             kind: "hero",
             playerId: model.perspectiveId,
-            statsElsewhere: powersSayStats(layout.basics),
+            statsElsewhere: powersSayStats(layout, this.#asking()),
             covers,
             dealt: model.myDealt,
             aside: heroSideCards(model, layout),
@@ -4741,6 +4744,12 @@ export class BoardScene extends Phaser.Scene {
       ? !this.#tableAsk.hand
       : this.#layout?.targetFoot !== undefined && this.#picksCharacter();
     return asksTable && model.hand.some((card) => card.instanceId === focused) ? null : focused;
+  }
+
+  /** Whether a question is up, or a play half made, which may stand over the row of basic powers. */
+  #asking(): boolean {
+    const asked = this.#tableAsk ?? this.#boxAsk ?? this.#frame.formBox;
+    return asked !== null || this.#controller.selection.kind !== "idle";
   }
 
   /** A pick among cards on the table: a target, or on a phone who attacks or thwarts. */
@@ -5869,6 +5878,16 @@ export class BoardScene extends Phaser.Scene {
     return true;
   }
 
+  /** Where the headings over your cards, a fanned group's Close and their Sort button were drawn. */
+  #playHeadings(): Rect[] {
+    const { focusRects } = this.#frame;
+    const words = PLAY_GROUPS.flatMap((group) => [
+      focusKey({ kind: "playGroup", group }),
+      focusKey({ kind: "strip", key: `close:${group}` }),
+    ]);
+    return [...words, focusKey({ kind: "playAreaSort" })].flatMap((key) => focusRects.get(key) ?? []);
+  }
+
   /**
    * Registers the hold layers' own glyphs for this draw (the LT layer's A / X / Y / B / LB / RB are the action bar's own
    * hints, `scenes/board/action-bar.ts`). At rest one LT glyph sits inside the action bar's left end and one RT glyph
@@ -5888,16 +5907,25 @@ export class BoardScene extends Phaser.Scene {
     if (!play) return;
     const height = 14;
     // Both sit in the zone's header row past its caption, or just above the zone where the scroll count is in the way
-    // (`view/layer-marker.ts`): the long table and the phone's tabbed board share it.
+    // (`view/layer-marker.ts`): the long table and the phone's tabbed board share it. A table of picture tiles has no
+    // caption, so there they find room among the headings.
     const spot = (width: number, shown: number) =>
-      layerMarkerSpot(play, {
-        width,
-        height: shown,
-        headerRight: this.#frame.playAreaHeader.right,
-        captionRight: this.#frame.playAreaHeader.captionRight,
-      });
+      layout.pictureTiles
+        ? layerMarkerAmong(play, { width, height: shown }, this.#playHeadings(), [
+            layout.zones.me,
+            layout.zones.myPiles,
+          ])
+        : layerMarkerSpot(play, {
+            width,
+            height: shown,
+            headerRight: this.#frame.playAreaHeader.right,
+            captionRight: this.#frame.playAreaHeader.captionRight,
+          });
     this.#hints.custom(triggerAtRest("rt"), height, ({ full, height: shown }) => spot(full, shown));
-    this.#pageWord = this.add.text(0, 0, "", textStyle(typeRole.label, surface.ink.hex)).setOrigin(0, 0.5);
+    // Loose cards lie on a dark ground, and the word may stand over a scheme's yellow bar.
+    const wordOn = layout.looseCards ? surface.paper.hex : surface.ink.hex;
+    this.#pageWord = this.add.text(0, 0, "", textStyle(typeRole.label, wordOn)).setOrigin(0, 0.5);
+    if (layout.looseCards) this.#pageWord.setStroke(cssOf(surface.ink.hex), 3);
     this.#syncPageWord();
     this.#hints.custom(
       (set, snapshot, held) => {

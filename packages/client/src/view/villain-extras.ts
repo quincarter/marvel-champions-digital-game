@@ -67,8 +67,9 @@ export function villainExtras(
   enemies: number,
   attached: number,
   environments: number,
-  { apart, phone }: { readonly apart: boolean; readonly phone: boolean },
+  table: { readonly apart: boolean; readonly phone: boolean; readonly lowTable: boolean },
 ): VillainExtras {
+  const { apart, phone, lowTable } = table;
   const groups = [
     { group: "attached" as const, first: 0, count: attached },
     { group: "environments" as const, first: attached, count: environments },
@@ -79,7 +80,7 @@ export function villainExtras(
     const slots = groups.reduce((sum, one) => sum + (stacked.has(one.group) ? 1 : one.count), 0);
     // Capped only where nothing but a stack stands there: tiles keep their own widths.
     const narrow = groups.length > 0 && groups.every((one) => stacked.has(one.group));
-    return enemyTiles(rect, enemies, slots, apart, narrow && enemies > 0 ? widest : undefined);
+    return enemyTiles(rect, enemies, slots, apart, narrow && enemies > 0 ? widest : undefined, lowTable);
   };
   let tiles = lay();
   const small = tiles.extraTiles.length === 0 || tiles.extraTiles.some((slot) => slot.width < LEAST_EXTRA_TILE);

@@ -252,6 +252,11 @@ export interface BoardLayout {
    */
   readonly pictureTiles?: boolean;
   /**
+   * With `pictureTiles`, for a table short of height alone (`isShortHeight`): its rows are of tall tiles, and a hero or
+   * villain with a place of their own is a whole card (`view/low-table.ts`).
+   */
+  readonly lowTable?: boolean;
+  /**
    * Your identity and the villain each drawn as a side of the table. `enemies` then holds the rest of the villain's
    * cards (minions, environments, what is attached to the villain, any further villains). Absent: both are panels in
    * `me` and `enemies`.
@@ -568,10 +573,18 @@ const SHORT_WIDE_TABLE = { width: 1100, maxHeight: 570 } as const;
  * have that arrangement on any landscape table (`Settings.tableDensity`).
  */
 export function isShortTable({ width, height }: Pick<Rect, "width" | "height">): boolean {
+  return isWideForm(width, height) && (isShortHeight({ width, height }) || heldTableDensity() === "tablet");
+}
+
+const isWideForm = (width: number, height: number): boolean => {
   const formFactor = formFactorFor(width, height);
-  const wide = formFactor === "tabletLandscape" || formFactor === "desktop";
+  return formFactor === "tabletLandscape" || formFactor === "desktop";
+};
+
+/** Whether a table laid out at `size` is short for its height alone, whatever Table density says. */
+export function isShortHeight({ width, height }: Pick<Rect, "width" | "height">): boolean {
   const low = width >= SHORT_WIDE_TABLE.width ? SHORT_WIDE_TABLE.maxHeight : SHORT_TABLE_MAX_HEIGHT;
-  return wide && (height < low || heldTableDensity() === "tablet");
+  return isWideForm(width, height) && height < low;
 }
 
 /** The space round the table's zones, and between them. */
