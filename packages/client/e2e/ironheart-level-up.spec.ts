@@ -22,15 +22,14 @@ test("Ironheart: Level Up! swaps to Version 2 and plays the level-up band", asyn
   await installWave6Helpers(page);
   await openApp(page);
   await page.evaluate(async () => {
-    const { appSession } = (await import("/src/session.ts")) as unknown as { appSession: () => { store: unknown } };
-    const { SessionStore } = (await import(/* @vite-ignore */ "/src/store/session-store.ts")) as any;
+    const { appSession, useDevHost } = (await import("/src/session.ts")) as any;
     const { LocalEngineHost } = (await import(/* @vite-ignore */ "/src/engine/local-host.ts")) as any;
     const { POOL_DEPS } = (await import(/* @vite-ignore */ "/src/content/pool.ts")) as any;
     const { nextTurn } = (await import(/* @vite-ignore */ "/src/store/dev-game-steps.ts")) as any;
     const level = POOL_DEPS.abilities["29001a.level-up"];
     delete level.cost;
-    const store = new SessionStore(new LocalEngineHost());
-    (appSession() as { store: unknown }).store = store;
+    useDevHost(new LocalEngineHost());
+    const { store } = appSession();
     await store.start({
       scenarioId: "rhino",
       difficulty: "standard",

@@ -249,7 +249,8 @@ for (const size of sizes) {
       await seatTigraAndDeal(page);
       await dealIt(page);
       await assertNoRawText(page, "Civil War first turn");
-      // A phone's board is tabbed: the leader is on the Enemies tab.
+      const hero = await boardTexts(page);
+      // A phone's board is tabbed: it opens on Me, and the leader is on the Enemies tab.
       if ((page.viewportSize()?.width ?? 1440) < 700) {
         await clickText(page, "ENEMIES", { sceneKey: "Board" });
         await settle(page);
@@ -260,7 +261,7 @@ for (const size of sizes) {
         `the board names the opposing card "Leader" (${JSON.stringify(board.slice(0, 40))})`,
       ).toBe(true);
       expect(board.some((t) => t.includes("Iron Man"))).toBe(true);
-      expect(board.some((t) => t.includes("Greer Nelson") || t.includes("Tigra"))).toBe(true);
+      expect(hero.some((t) => t.includes("Greer Nelson") || t.includes("Tigra"))).toBe(true);
       expect(await boardRound(page), "round 1").toBe(1);
       expect(errors).toEqual([]);
     });

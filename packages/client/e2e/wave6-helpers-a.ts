@@ -12,10 +12,13 @@ import {
   installPageHelpers,
   pressAt,
   pressKey,
+  routeStops,
   settle,
   waitFor,
   waitForTitleDrawn,
 } from "./helpers.js";
+
+export { routeStops, type Stop } from "./helpers.js";
 
 /**
  * Driving code for the wave 6 campaign and scenario smoke specs (`campaign-smoke.spec.ts`,
@@ -39,11 +42,6 @@ export interface VisibleText {
   readonly y: number;
   readonly w: number;
   readonly h: number;
-}
-
-export interface Stop {
-  readonly key: string;
-  readonly rect: Rect;
 }
 
 /** Scenes that run beside every screen and own no controls. */
@@ -177,25 +175,6 @@ export async function assertNoRawText(page: Page, where: string): Promise<void> 
 /** The foreground screens (everything running except the music scene). */
 export async function screens(page: Page): Promise<string[]> {
   return (await activeScenes(page)).filter((s) => !BACKGROUND_SCENES.has(s));
-}
-
-/** A screen's named controls (`FocusRoute` stops), for the first active scene that has any. */
-export async function routeStops(page: Page, sceneKey?: string): Promise<{ scene: string; stops: Stop[] } | null> {
-  return page.evaluate((wanted) => {
-    const w = window as unknown as {
-      __mcFocusRoutes?: Record<string, () => { key: string; rect: Rect }[]>;
-      __mcGame?: { scene: { scenes: { sys: { isActive: () => boolean; settings: { key: string } } }[] } };
-    };
-    const routes = w.__mcFocusRoutes;
-    if (!routes || !w.__mcGame) return null;
-    for (const s of w.__mcGame.scene.scenes) {
-      const key = s.sys.settings.key;
-      if (!s.sys.isActive() || key === "MusicScene" || !routes[key]) continue;
-      if (wanted && key !== wanted) continue;
-      return { scene: key, stops: routes[key]!() };
-    }
-    return null;
-  }, sceneKey ?? null);
 }
 
 /** Scrolls a control into view in its page's scroller (a Title taller than the window), as a player's wheel does. */

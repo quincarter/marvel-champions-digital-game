@@ -131,7 +131,7 @@ test("declaring a defender in Spanish at 1366x697 never throws out of the board'
   const decline = await waitFor(() => defendRect(page, "decline"), "the No defense option", 10_000);
   await pressAt(page, decline.x + decline.width / 2, decline.y + decline.height / 2);
   await waitFor(
-    async () => ((await findText(page, "No defense ✓", "VillainPhaseOverlay")).length > 0 ? true : null),
+    async () => ((await findText(page, "Sin defensa ✓", "VillainPhaseOverlay")).length > 0 ? true : null),
     "No defense picked",
     10_000,
   );

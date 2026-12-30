@@ -65,12 +65,11 @@ async function startSlingshot(page: Page): Promise<void> {
   await installWave6Helpers(page);
   await openApp(page);
   await page.evaluate(async () => {
-    const { appSession } = (await import("/src/session.ts")) as unknown as { appSession: () => { store: unknown } };
-    const { SessionStore } = (await import(/* @vite-ignore */ "/src/store/session-store.ts")) as any;
+    const { appSession, useDevHost } = (await import("/src/session.ts")) as any;
     const { LocalEngineHost } = (await import(/* @vite-ignore */ "/src/engine/local-host.ts")) as any;
     const game = (await import(/* @vite-ignore */ "/src/store/dev-slingshot-game.ts")) as any;
-    const store = new SessionStore(new LocalEngineHost());
-    (appSession() as { store: unknown }).store = store;
+    useDevHost(new LocalEngineHost());
+    const { store } = appSession();
     await game.startSlingshotDevGame(store);
     const scenes = (
       window as unknown as {
