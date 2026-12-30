@@ -12,6 +12,7 @@ export type SettingsItemId =
   | SettingsRowId
   | "table-layout"
   | "minion-layout"
+  | "form-picker"
   | "table-density"
   | "card-size"
   | "play-area-order"
@@ -115,6 +116,8 @@ export function settingsSectionsOf(input: {
   readonly tableView?: boolean;
   /** The chosen layout lays the minions as the player picks: the "Minions" row beside the layout's. */
   readonly minionLayouts?: boolean;
+  /** The chosen layout asks "Which form?" in a yellow box: the "Forms" row beside the layout's. */
+  readonly formPickers?: boolean;
   readonly desktopWindow?: boolean;
   /** The Couch mode row, first under Animation and display: shown where a choice besides Off fits, or while on. */
   readonly couchMode?: boolean;
@@ -199,6 +202,8 @@ export function settingsSectionsOf(input: {
         "play-area-hint",
         "hand-order",
         "hand-card-notes",
+        "drag-from-hand",
+        "drag-to-target",
         "hero-art",
         "core-art",
         "card-corners",
@@ -220,6 +225,7 @@ export function settingsSectionsOf(input: {
               "table-layout",
               "table-density",
               ...(input.minionLayouts ? (["minion-layout"] as const) : []),
+              ...(input.formPickers ? (["form-picker"] as const) : []),
               "card-labels",
             ],
           } satisfies SettingsSection,

@@ -12,6 +12,16 @@ export const keepLayoutIn = (page: Page, layout: string) =>
     localStorage.setItem("mc-settings", JSON.stringify({ ...settings, tableLayout }));
   }, layout);
 
+/** The page opens with one of the two drags already on or off in Settings. */
+export const keepDrag = (page: Page, drag: "dragFromHand" | "dragToTarget", on: boolean) =>
+  page.addInitScript(
+    ([field, value]) => {
+      const settings = JSON.parse(localStorage.getItem("mc-settings") ?? "{}") as object;
+      localStorage.setItem("mc-settings", JSON.stringify({ ...settings, [field]: value }));
+    },
+    [drag, on] as const,
+  );
+
 /** Picks a layout the way a save from another device does: the table hears of it without any control being pressed. */
 export const pickBehind = (page: Page, layout: string) =>
   page.evaluate(async (tableLayout) => {

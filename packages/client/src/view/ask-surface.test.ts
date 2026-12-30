@@ -7,7 +7,7 @@ import { SessionStore } from "../store/session-store.js";
 import { ticTacToeGridOf } from "./tic-tac-toe-grid.js";
 import { askSurfaceOf, type AskFacts, type AskSurface } from "./ask-surface.js";
 
-const state = { stack: [] } as unknown as GameState;
+const state = { stack: [], instances: {} } as unknown as GameState;
 
 const asking = (prompt: object, ref: object = { kind: "none" }, more: object = {}): PendingChoice =>
   ({

@@ -81,6 +81,8 @@ export interface SettingsSearchEntry {
 export const SETTINGS_KEYWORDS: Partial<Readonly<Record<SettingsItemId, readonly string[]>>> = {
   "undo-past-turn": ["undo", "rewind", "take back", "go back", "mistake", "misclick", "house rule", "cheat"],
   "hand-card-notes": ["wrong form", "not an action", "can't afford", "tag", "label", "reason", "playable"],
+  "drag-from-hand": ["drag", "drop", "pull", "swipe", "touch", "play a card"],
+  "drag-to-target": ["drag", "drop", "arrow", "aim", "touch", "ally", "hero"],
   "manual-adjust": [
     "fix",
     "edit",
@@ -120,6 +122,7 @@ export const SETTINGS_KEYWORDS: Partial<Readonly<Record<SettingsItemId, readonly
   "live-watch": ["spectate", "share", "stream", "live", "link", "viewers", "discord"],
   "table-density": ["density", "compact", "tablet", "desktop", "picture", "whole cards", "table view", "display"],
   "minion-layout": ["minions", "enemies", "stack", "fan", "tiles", "arrange", "table view"],
+  "form-picker": ["forms", "change form", "which form", "ant-man", "wasp", "angel", "portrait", "cards", "table view"],
   "play-area-hint": ["play a card to put it here", "empty", "message", "hide", "remove", "text", "table"],
   "card-labels": [
     "attachment",

@@ -17,6 +17,7 @@ import {
   morePress,
   besidePile,
   chipRow,
+  nameInRow,
   lowCeiling,
   flowPills,
   innerEdgeAt,
@@ -296,6 +297,19 @@ it.each(["left", "right"] as const)(
     for (const chip of chips) expect(rectsOverlap(chip, more!)).toBe(false);
   },
 );
+
+it("names a card between the +N and a low villain's chips, over the +N's place when nothing folds", () => {
+  const row: Rect = { x: 1180, y: 150, width: 250, height: 18 };
+  const laid = chipRow(row, [48, 45], "right");
+  const beside = nameInRow(row, laid, true)!;
+  for (const at of [...laid.chips, laid.more!]) expect(rectsOverlap(beside, at)).toBe(false);
+  const wide = nameInRow(row, laid, false)!;
+  expect(wide.x).toBe(row.x);
+  expect(wide.x + wide.width).toBe(beside.x + beside.width);
+  // No name worth reading fits a narrower side: the card is counted there.
+  const narrow = { ...row, width: 170 };
+  expect(nameInRow(narrow, chipRow(narrow, [48, 45], "right"), true)).toBeNull();
+});
 
 it.each(["left", "right"] as const)(
   "keeps the stats inside a narrow side, with no +N beside them, on the %s",

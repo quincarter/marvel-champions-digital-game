@@ -64,6 +64,7 @@ export interface Subject {
 
 /** The slice of the Board scene the model reads: the open payment and the accumulated card history. */
 export interface BoardReads {
+  readonly looseCards: boolean;
   paymentView(): PaymentView | null;
   cardHistory(): CardHistoryLog;
 }
@@ -208,6 +209,7 @@ export function modelOf(subject: Subject, board: BoardReads | null): InspectMode
   return inspectModel(game, subject.instanceId, legal, state.perspectiveId, gameDeps(), {
     history: board?.cardHistory() ?? emptyCardHistoryLog(),
     payment: paymentOf(board?.paymentView() ?? null),
+    looseCards: board?.looseCards ?? false,
     ...(toggle ? { face: toggle.face } : {}),
   });
 }

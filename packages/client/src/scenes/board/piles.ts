@@ -24,6 +24,7 @@ import { fitText, label } from "../../ui/widgets.js";
 import type { BoardModel, DeckTopView } from "../../view/board-model.js";
 import type { HandRowLayout } from "../../view/hand-row.js";
 import type { Rect } from "../../view/layout.js";
+import { rectContains } from "../../view/card-hover.js";
 import { specsForShortcuts } from "../../ui/glyph-hints.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
 import { focusKey } from "./selection.js";
@@ -107,7 +108,9 @@ export function drawMyPiles(
       ctx.hints.custom(
         // Not under a hold layer, and not as the 5 / 6 key while a direct pick is open: digits pick candidates then.
         (set, snapshot, layer) =>
-          layer === null && !(set === "keyboard" && ctx.controller.pickIds() !== null)
+          layer === null &&
+          !underPrompt(ctx, box, hintTop(box, discardFoot)) &&
+          !(set === "keyboard" && ctx.controller.pickIds() !== null)
             ? specsForShortcuts(["discard"], snapshot)
             : null,
         PILE_HINT,
@@ -121,6 +124,10 @@ export function drawMyPiles(
   }
 }
 
+/** A question's box has grown over the pile's glyph, which would lie on the box: glyphs are drawn over everything. */
+const underPrompt = (ctx: BoardDrawContext, pile: Rect, top: number): boolean =>
+  ctx.frame.promptBoxes.some((box) => rectContains(box, pile.x + pile.width / 2, pile.y + top + PILE_HINT / 2));
+
 /**
  * The R3 / deck key glyph over the deck the shortcut opens: desktop and tablet landscape only, like every glyph. `foot`
  * is what the pile's painter gave back.
@@ -130,7 +137,9 @@ export function drawDeckLeftGlyph(ctx: BoardDrawContext, box: Rect, foot: number
   ctx.hints.custom(
     // As the discard's: not under a hold layer, and not as the digit key while a direct pick is open.
     (set, snapshot, layer) =>
-      layer === null && !(set === "keyboard" && ctx.controller.pickIds() !== null)
+      layer === null &&
+      !underPrompt(ctx, box, hintTop(box, foot, runsOut)) &&
+      !(set === "keyboard" && ctx.controller.pickIds() !== null)
         ? specsForShortcuts(["deckLeft"], snapshot)
         : null,
     PILE_HINT,

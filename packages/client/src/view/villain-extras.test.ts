@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rectsOverlap, type Rect } from "./layout.js";
-import { closedExtras, LEAST_EXTRA_TILE, villainExtras } from "./villain-extras.js";
+import { closedExtras, extrasAtEnd, LEAST_EXTRA_TILE, villainExtras } from "./villain-extras.js";
 
 // The villain's row on an iPhone SE and a Pixel held upright.
 const SE: Rect = { x: 12, y: 175, width: 301, height: 90 };
@@ -68,5 +68,32 @@ describe("the villain's groups left closed while one is out", () => {
     expect(closedExtras(shared, 3, null)).toEqual(shared);
     expect(closedExtras(shared, 3, "attached")).toEqual([{ group: "environments", first: 3, count: 2, rect }]);
     expect(closedExtras(shared, 3, "environments")).toEqual([{ group: "attached", first: 0, count: 3, rect }]);
+  });
+});
+
+describe("his cards at the other end of the row", () => {
+  const ROW: Rect = { x: 200, y: 150, width: 700, height: 140 };
+  it.each([
+    [1, 0],
+    [3, 0],
+    [0, 2],
+    [2, 3],
+    [1, 2],
+  ])("have what is attached to him outermost, each group read from the left: %i and %i", (attached, environments) => {
+    const { places } = villainExtras(ROW, 2, attached, environments, { apart: true, phone: false });
+    const turned = extrasAtEnd(ROW, places);
+    expect(turned.map(({ rect, ...place }) => [place, rect.width, rect.height])).toEqual(
+      places.map(({ rect, ...place }) => [place, rect.width, rect.height]),
+    );
+    expect(Math.max(...turned.map(({ rect }) => rect.x + rect.width))).toBe(ROW.x + ROW.width);
+    for (const [index, { group, rect }] of turned.entries()) {
+      for (const other of turned.slice(index + 1)) {
+        expect(rectsOverlap(rect, other.rect)).toBe(false);
+        if (other.rect.y !== rect.y) continue;
+        // Attached before environments in the list, and to the right of them on the table.
+        if (other.group === group) expect(rect.x).toBeLessThan(other.rect.x);
+        else expect(rect.x).toBeGreaterThan(other.rect.x);
+      }
+    }
   });
 });

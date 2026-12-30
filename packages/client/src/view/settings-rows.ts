@@ -6,7 +6,8 @@
  * still owns the actual toggle (it needs `appSession()`, which view modules never
  * import), keyed by `SettingsRowInfo.id`.
  */
-import { recapViewsOffered } from "./table-view-model.js";
+import { dragToTargetTables, recapViewsOffered } from "./table-view-model.js";
+import { FORM_PICKERS, type FormPicker } from "./form-picker.js";
 import { MINION_LAYOUTS, type MinionLayout } from "./minion-layout.js";
 import { TABLE_DENSITIES, type TableDensity } from "./table-density.js";
 import { t } from "../i18n/translate.js";
@@ -101,6 +102,8 @@ export type SettingsRowId =
   | "dark-mode"
   | "not-offered-notices"
   | "hand-card-notes"
+  | "drag-from-hand"
+  | "drag-to-target"
   | "loss-callouts"
   | "battle-banter"
   | "mission-card"
@@ -198,6 +201,18 @@ export function settingsRowInfoOf(settings: Settings, powerSaving = false): read
       title: t("settings.handCardNotes.title"),
       detail: t("settings.handCardNotes.detail"),
       on: settings.handCardNotes,
+    },
+    {
+      id: "drag-from-hand",
+      title: t("settings.dragFromHand.title"),
+      detail: t("settings.dragFromHand.detail"),
+      on: settings.dragFromHand,
+    },
+    {
+      id: "drag-to-target",
+      title: t("settings.dragToTarget.title"),
+      detail: t("settings.dragToTarget.detail", { tables: dragToTargetTables() }),
+      on: settings.dragToTarget,
     },
     {
       id: "battle-banter",
@@ -567,6 +582,10 @@ export function nextSettingsAfterToggle(settings: Settings, id: SettingsRowId, d
       return { ...settings, notOfferedNotices: !settings.notOfferedNotices };
     case "hand-card-notes":
       return { ...settings, handCardNotes: !settings.handCardNotes };
+    case "drag-from-hand":
+      return { ...settings, dragFromHand: !settings.dragFromHand };
+    case "drag-to-target":
+      return { ...settings, dragToTarget: !settings.dragToTarget };
     case "battle-banter":
       return { ...settings, battleBanter: !settings.battleBanter };
     case "mission-card":
@@ -1900,3 +1919,14 @@ export const minionLayoutRowInfoOf = (settings: Pick<Settings, "minionLayout">) 
 
 export const nextSettingsAfterMinionLayout = (settings: Settings, value: MinionLayout): Settings =>
   MINION_LAYOUTS.includes(value) ? { ...settings, minionLayout: value } : settings;
+
+/** How "Which form?" shows a hero's forms, on a layout that asks it in a yellow box. */
+export const formPickerRowInfoOf = (settings: Pick<Settings, "formPicker">) => ({
+  title: t("tableView.forms"),
+  detail: t("tableView.forms.detail"),
+  options: FORM_PICKERS.map((value) => ({ value, label: t(`tableView.forms.${value}`) })),
+  selected: settings.formPicker,
+});
+
+export const nextSettingsAfterFormPicker = (settings: Settings, value: FormPicker): Settings =>
+  FORM_PICKERS.includes(value) ? { ...settings, formPicker: value } : settings;

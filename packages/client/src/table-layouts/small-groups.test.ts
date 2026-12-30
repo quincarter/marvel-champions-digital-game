@@ -12,7 +12,7 @@ import {
 } from "../view/card-group.js";
 import { CARD_ASPECT, rectsOverlap, type LayoutOptions, type Rect } from "../view/layout.js";
 import type { StackGroup } from "../view/stack-state.js";
-import { ownDecksPlace } from "../view/own-decks.js";
+import { ownTiles } from "../view/own-tiles.js";
 import { boardLayout } from "./board-layout.js";
 import { chooseTableLayout, TABLE_LAYOUTS } from "./index.js";
 
@@ -26,9 +26,9 @@ const SCREENS = [
   ["large tablet upright", 820, 1180],
 ] as const;
 const GROUPS: readonly StackGroup[] = ["ally", "upgrade", "support", "schemes", "enemies"];
-const NO_DECKS = { forms: 0, decks: 0, discards: false, allies: 4 };
-const SECOND_DECK = { forms: 0, decks: 1, discards: true, allies: 4 };
-const FORM_CARDS = { forms: 1, decks: 0, discards: false, allies: 4 };
+const NO_DECKS = { tiles: 0, folded: 0 };
+const SECOND_DECK = { tiles: 2, folded: 2 };
+const FORM_CARDS = { tiles: 3, folded: 1 };
 const KINDS = ["ally", "support", "upgrade", "other"] as const;
 
 describe.each(TABLE_LAYOUTS.map((entry) => entry.id))("a small table's groups: %s", (table) => {
@@ -103,12 +103,29 @@ describe.each([...SCREENS, ["iPhone", 390, 844]] as const)(
             const { playArea, me, myPiles } = layout.zones;
             const rects = smallPlayRects(playArea!, me!, myPiles ?? null, layout.opened.rect);
             for (const own of [NO_DECKS, SECOND_DECK, FORM_CARDS]) {
-              const column = ownDecksPlace(rects.rest, rects.apart, own).rest;
-              const allies = rects.apart ? column : rects.allies;
               // The narrower phones have the width for three beside their own decks, as many as the rules let a player control.
               for (const count of rects.apart && own !== NO_DECKS && width < 412 ? [2, 3] : [2, 3, 4]) {
-                const closed = KINDS.filter((kind) => kind !== group).map((kind) => ({ group: kind, count }));
-                const { places } = smallPlayLie(allies, column, closed, "ally", GROUP_HEADING);
+                const closed = KINDS.filter((kind) => kind !== group).map((kind) => ({
+                  group: kind,
+                  count,
+                  words: 90,
+                }));
+                const column = layout.formFactor === "tabletPortrait";
+                const heading = GROUP_HEADING;
+                const input = {
+                  ...rects,
+                  ...own,
+                  groups: closed,
+                  ally: "ally" as const,
+                  hosts: KINDS,
+                  heading,
+                  column,
+                  opened: group === "support" || group === "upgrade" ? layout.opened.rect : null,
+                };
+                const { places } =
+                  own === NO_DECKS
+                    ? smallPlayLie(rects.allies, rects.rest, closed, "ally", GROUP_HEADING)
+                    : ownTiles(input)!;
                 const { rect } = places.find((each) => each.group === "ally")!;
                 expect
                   .soft(

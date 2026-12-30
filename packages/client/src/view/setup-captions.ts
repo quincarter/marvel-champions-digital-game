@@ -7,7 +7,7 @@ import { villainOf, villainStageOf, type GameState, type InstanceId } from "@mc/
 import { t, tPlural } from "../i18n/translate.js";
 import { hpNumber } from "./hp-format.js";
 import { romanStage } from "./roman-stage.js";
-import { SETUP_TIMING, type OpeningPlan } from "./setup-timeline.js";
+import { endOf, SETUP_TIMING, type OpeningPlan } from "./setup-timeline.js";
 
 export interface SetupCaption {
   readonly at: number;
@@ -41,14 +41,24 @@ export function captionedVillain(
   return { title, hp: panel.hp?.max ?? null };
 }
 
+/**
+ * Which villains are told as each card is held up: those who came in on their side of the table (`sided`) with the
+ * first, since no card of theirs is held.
+ */
+export const villainsAsTold = <Villain>(
+  sided: readonly Villain[],
+  heldUp: readonly Villain[],
+): readonly (readonly Villain[])[] =>
+  [[...sided, ...heldUp.slice(0, 1)], ...heldUp.slice(1).map((villain) => [villain])].filter((some) => some.length > 0);
+
 export function openingCaptions(input: {
   readonly plan: OpeningPlan;
   readonly campaign: boolean;
   readonly hero: string;
   /** The villain the table is set against: the active one, where there are several. */
   readonly against: string | null;
-  /** The villains held up, in order; or the one whose side has come in, where only the scheme is held. */
-  readonly villains: readonly CaptionedVillain[];
+  /** The villains told as each card is held up, in order (`villainsAsTold`). */
+  readonly villains: readonly (readonly CaptionedVillain[])[];
   readonly scheme: string;
   readonly obligations: readonly string[];
   /** The hand dealt at the end, or null when none is; `name` is null for a hand this device may not see. */
@@ -63,15 +73,20 @@ export function openingCaptions(input: {
     words: input.against ? t("setupScreen.opening.against", { hero: input.hero, villain: input.against }) : input.hero,
   });
   if (plan.held.length > 0)
-    villains.forEach((villain, i) => {
-      captions.push({
-        at: plan.held[i]?.start ?? plan.held.at(-1)!.start,
-        step: 2,
-        title: villain.title,
-        words:
-          villain.hp === null
-            ? t("setupScreen.opening.scheme", { scheme })
-            : t("setupScreen.opening.villainWords", { hp: hpNumber(villain.hp), scheme }),
+    villains.forEach((some, i) => {
+      const span = plan.held[i] ?? plan.held.at(-1)!;
+      const time = (plan.held[i + 1]?.start ?? endOf(span)) - span.start;
+      // Two told with one card share its time: a panel beside three buttons has no room for both names.
+      some.forEach(({ title, hp }, order) => {
+        captions.push({
+          at: span.start + (time * order) / some.length,
+          step: 2,
+          title,
+          words:
+            hp === null
+              ? t("setupScreen.opening.scheme", { scheme })
+              : t("setupScreen.opening.villainWords", { hp: hpNumber(hp), scheme }),
+        });
       });
     });
   // A campaign's cards drop in too quickly to read about.

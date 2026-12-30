@@ -159,7 +159,10 @@ function enemyColumn(rect: Rect, enemies: number, extras: number): EnemyTiles {
   const folded = extras > 1 && spare < full;
   // Their share of the height, or what holds every one of them: these tiles do not scroll.
   const share = enemies === 0 ? 1 : folded ? 0 : Math.max(full / rect.height, extraRows / (extraRows + lines * 1.3));
-  const height = Math.round(Math.min(rect.height, Math.max(least, Math.min(spare, rect.height * share))));
+  const most = Math.round(Math.min(rect.height, Math.max(least, Math.min(spare, rect.height * share))));
+  // What their tiles would leave empty of it is the enemies'.
+  const used = tileGrid({ ...rect, height: most }, folded ? 1 : extras, SMALL_TILE).slots.at(-1)!;
+  const height = enemies === 0 ? most : Math.min(most, Math.max(least, used.y + used.height - rect.y));
   const upper: Rect = { ...rect, height: Math.max(0, rect.height - height - TILE_GAP) };
   const rows = enemyRows(tileGrid, upper, enemies);
   if (rows.scrolls) {

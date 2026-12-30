@@ -67,6 +67,7 @@ import {
 } from "../../view/discard-choice-model.js";
 import { beginDividePower, divideCommand, dividePanelOf, tapDivideTarget } from "../../view/divide-power.js";
 import { dragStartOf, hasBasicPower, type DragStart } from "../../view/drag-aim.js";
+import { playablePull, refusedPull, usablePull, type HandPull } from "../../view/hand-drag.js";
 import { endTurnConfirmOf } from "../../view/end-turn-confirm.js";
 import { exhaustBeforeDefenseOf } from "../../view/exhaust-before-defense.js";
 import { guardAttackWarningOf } from "../../view/guard-attack-warning.js";
@@ -127,6 +128,7 @@ import {
   type BasicAction,
   type Highlights,
   type UsableAbilityAction,
+  hasOffTurnAction,
 } from "../../view/highlights.js";
 import { readyEntries } from "../../view/pending-targets.js";
 import { seatIdentityName } from "../../view/names.js";
@@ -151,6 +153,7 @@ import {
 import type { PaymentVerdict } from "../../view/payment-verdict.js";
 import {
   targetingPanelOf,
+  playRefusalWords,
   targetOrderOf,
   type TargetingPanel,
   type TargetingSource,
@@ -206,6 +209,8 @@ export interface BoardControllerHost {
   inspect(id: InstanceId): void;
   /** A press on a hand card the engine says cannot be played, with its reason. */
   refused?(instanceId: InstanceId, reason: IllegalReason): void;
+  /** The board's own words for why a hand card cannot be played; the engine's message without it. */
+  refusalWords?(id: InstanceId, reason: IllegalReason): string;
   /**
    * Asks "End your turn? You can still: …" (Settings ▸ "Confirm before ending turn",
    * `view/end-turn-confirm.ts`), and calls `onConfirm` only if the player says End turn.
@@ -1156,6 +1161,100 @@ export class BoardController {
     await this.#commitTarget(target);
   }
 
+  /**
+   * Whether a card is one the player may pull out of their hand: one of theirs, able to be played or not, on their turn
+   * or while they have an Action to take on another's.
+   */
+  pullsFromHand(id: InstanceId): boolean {
+    const actions = this.#turnActions();
+    return (
+      !this.#readOnly &&
+      actions !== null &&
+      (actions.kind === "turn" || hasOffTurnAction(actions)) &&
+      (this.#host.model()?.hand.some((card) => card.instanceId === id) ?? false)
+    );
+  }
+
+  /** What pulling this hand card out says and may be dropped on now (`view/hand-drag.ts`); null for nothing at all. */
+  handPull(id: InstanceId): HandPull | null {
+    const { game } = appSession().store.state;
+    if (!game || this.#selection.kind !== "idle" || !this.pullsFromHand(id)) return null;
+    const name = cardName(game, id);
+    const entry = this.#playEntryOf(id);
+    const usable = this.usableAbilitiesFor(id).length > 0;
+    if (entry) return playablePull(id, name, usable ? null : this.#pullPanel(game, entry));
+    if (usable) return usablePull(id, name);
+    const reason = this.#host.marks()?.unplayable.get(id);
+    if (reason) return refusedPull(id, name, this.#host.refusalWords?.(id, reason) ?? reason.message);
+    // On another player's turn the engine lists only the Actions, so no other card has a reason of its own.
+    return this.#turnActions()?.kind === "notYourTurn" ? refusedPull(id, name, t("board.deckTop.notYourTurn")) : null;
+  }
+
+  /**
+   * The cards a card being pulled out can be put on, when that is the first thing its play asks; null for any other,
+   * whose questions follow the drop as they follow a tap.
+   */
+  #pullPanel(game: GameState, entry: LegalAction): TargetingPanel | null {
+    const { perspectiveId } = appSession().store.state;
+    const controllers = entry.controllers ?? [];
+    if (entry.costHelp || this.#abilityOptionsFor(entry).length > 1) return null;
+    if (perspectiveId === null || beginDiscardChoice(game, perspectiveId, entry, gameDeps())) return null;
+    // "Play under any player's control": each player's identity stands for them, as when the board asks whose it is.
+    if (entry.controllers && game.players.length > 1) return this.#seatPanel(game, entry, entry.controllers);
+    const aimed = narrowedByCombos(entry, { controllerId: controllers[0] ?? null });
+    // Only a card it attaches to is one it is dropped on. One its cost picks (who is healed, which scheme loses threat)
+    // is asked in words after the drop.
+    const { example } = aimed;
+    const attaches =
+      (example.type === "playCard" && example.attachToInstanceId != null) ||
+      actionAbilityCost(game, gameDeps(), example.playerId, entry.action)?.attach !== undefined;
+    if (!attaches || searchedPickFor(game, gameDeps(), aimed)) return null;
+    // One card it can go on and others it can't is still a choice of where to let go.
+    const places = [...aimed.targets, ...aimed.blockedTargets.map(({ instanceId }) => instanceId)];
+    if (aimed.targets.length === 0 || places.length < 2) return null;
+    return targetingPanelOf(
+      game,
+      aimed,
+      sourceOf(game, aimed),
+      (target) => retarget(game, aimed.example, target),
+      gameDeps(),
+    );
+  }
+
+  /** The players a card can go to, and why it can't go to the others. */
+  #seatPanel(game: GameState, entry: LegalAction, controllers: readonly PlayerId[]): TargetingPanel {
+    const others = game.players.flatMap(({ playerId, eliminated }) =>
+      eliminated || controllers.includes(playerId) ? [] : [playerId],
+    );
+    const refusals = seatOptionsOf(game, others, null).flatMap(({ playerId, identityId, name }) => {
+      // A player's own limit is checked before the price, so nothing need be paid to hear it.
+      const tried = tryPayment(game, entry.example.playerId, entry.action, [], { controllerId: playerId }, gameDeps());
+      return tried.ok ? [] : [{ instanceId: identityId, name, label: playRefusalWords(tried.message) }];
+    });
+    const seats = seatOptionsOf(game, controllers, appSession().store.state.perspectiveId);
+    return { ...seatPanelOf(game, entry, seats), refusals };
+  }
+
+  /** A guided step holds this card back: the pull counts as a press on anything else it holds back. */
+  pullHeldBack(id: InstanceId): boolean {
+    if (this.#guideGate.allowsCard(id)) return false;
+    this.#guideGate.noteInertClick();
+    return true;
+  }
+
+  /**
+   * A card pulled out of the hand and let go over the table: played as a tap plays it, but for the "Play it?" of a free
+   * card, which the drop has answered. `target` is the card it was dropped on, when that is one its play asks for.
+   */
+  async commitPull(id: InstanceId, target: InstanceId | null): Promise<void> {
+    const pull = this.handPull(id);
+    if (!pull?.words.allowed) return;
+    this.#queuedBasic = null;
+    const use = this.#offerHandUses(id);
+    if (use) return use;
+    await this.playCard(id, { target: target !== null && pull.targets.get(target)?.allowed ? target : null });
+  }
+
   /** The "Who attacks?" bar's answer (or a tap on that character): that character's attack, aimed next. */
   chooseSource(id: InstanceId): void {
     if (this.#readOnly || this.#selection.kind !== "choosingSource") return;
@@ -1495,20 +1594,20 @@ export class BoardController {
    * A hand card with an Action that works from the hand (Slingshot, issue #634: "Spend a [energy] resource → put
    * Slingshot into play from your hand"). A tap used to play it and nothing else, so the action was only reachable
    * through Inspect, and a Slingshot the player could not afford to play did nothing. With only the action usable it
-   * starts straight away; with the play as well, "Which one?" asks first. False when the card has no such action.
+   * starts straight away; with the play as well, "Which one?" asks first. Null when the card has no such
+   * action, else done once the game has answered.
    */
-  #offerHandUses(instanceId: InstanceId): boolean {
+  #offerHandUses(instanceId: InstanceId): Promise<void> | null {
     const abilities = this.usableAbilitiesFor(instanceId);
     const { game } = appSession().store.state;
-    if (abilities.length === 0 || !game) return false;
+    if (abilities.length === 0 || !game) return null;
     if (!this.#guideGate.allowsCard(instanceId)) {
       this.#guideGate.noteInertClick();
-      return true;
+      return Promise.resolve();
     }
     const playable = this.#host.marks()?.playable.has(instanceId) ?? false;
     if (!playable && abilities.length === 1) {
-      this.#useAbility(abilities[0]!);
-      return true;
+      return this.#useAbility(abilities[0]!);
     }
     this.#selection = {
       kind: "choosingHandUse",
@@ -1516,7 +1615,7 @@ export class BoardController {
       options: handUseOptions(game, instanceId, playable, abilities, gameDeps()),
     };
     this.#host.redraw();
-    return true;
+    return Promise.resolve();
   }
 
   /** The hand card's "Which one?" answer, by its place on the bar: the play goes on as a tap's would, an Action as Inspect's. */
@@ -1548,17 +1647,16 @@ export class BoardController {
    * else to decide asks "Play it / Decline" first rather than resolving under the player's thumb. Inspect's own
    * "Play it" button is already an explicit yes and passes nothing.
    */
-  async playCard(instanceId: InstanceId, options: { readonly confirmFree?: boolean } = {}): Promise<void> {
+  async playCard(
+    instanceId: InstanceId,
+    options: { readonly confirmFree?: boolean; readonly target?: InstanceId | null } = {},
+  ): Promise<void> {
     if (this.#readOnly) return;
     if (!this.#guideGate.allowsCard(instanceId)) {
       this.#guideGate.noteInertClick();
       return;
     }
-    const entry = this.#host.marks()?.playable.has(instanceId)
-      ? this.#legalEntries().find(
-          (candidate) => candidate.action.kind === "playCard" && candidate.action.instanceId === instanceId,
-        )
-      : undefined;
+    const entry = this.#playEntryOf(instanceId);
     if (!entry) {
       const reason = this.#host.marks()?.unplayable.get(instanceId);
       if (reason) this.#host.refused?.(instanceId, reason);
@@ -1571,7 +1669,14 @@ export class BoardController {
       this.#host.redraw();
       return;
     }
-    await this.#playEntry(entry, options.confirmFree ?? false);
+    await this.#playEntry(entry, options.confirmFree ?? false, options.target ?? null);
+  }
+
+  #playEntryOf(instanceId: InstanceId): LegalAction | undefined {
+    if (!this.#host.marks()?.playable.has(instanceId)) return undefined;
+    return this.#legalEntries().find(
+      (candidate) => candidate.action.kind === "playCard" && candidate.action.instanceId === instanceId,
+    );
   }
 
   #abilityOptionsFor(entry: LegalAction): readonly EventAbilityOption[] {
@@ -1668,13 +1773,17 @@ export class BoardController {
     );
   }
 
-  async #playEntry(entry: LegalAction, confirmFree: boolean): Promise<void> {
+  /** `target`: where the card was dropped (`#pullPanel`), which answers the one question it would ask first. */
+  async #playEntry(entry: LegalAction, confirmFree: boolean, target: InstanceId | null = null): Promise<void> {
     if (this.#tryOpenCostHelp(entry, { play: { confirmFree } })) return;
     // "Discard X cards from your hand" (Shield Toss, `03006`) is a real
     // decision the engine's `example` only guessed the minimum answer to —
     // see `#tryOpenDiscardChoice`. Checked before the controller picker below
     // since a card could in principle need both; nothing in the pool does yet.
     if (this.#tryOpenDiscardChoice(entry)) return;
+    // Dropped on a player's identity (`#seatPanel`): theirs.
+    const seat = entry.controllers?.find((playerId) => target !== null && this.#identityOf(playerId) === target);
+    if (seat) return this.#playAs(entry, seat, confirmFree);
     // "Play under any player's control" makes whose card it becomes a real
     // decision, and the engine's `example` had quietly made it for the player
     // (the first seat that could take it). So a choice of seats opens the picker.
@@ -1683,7 +1792,7 @@ export class BoardController {
       this.#host.redraw();
       return;
     }
-    await this.#playAs(entry, entry.controllers?.[0] ?? null, confirmFree);
+    await this.#playAs(entry, entry.controllers?.[0] ?? null, confirmFree, target);
   }
 
   /** "Play it": the free card the board was asking about. */
@@ -1903,7 +2012,7 @@ export class BoardController {
       return;
     }
     const entry = this.usableAbilitiesFor(instanceId).find((candidate) => candidate.action.abilityId === abilityId);
-    if (entry) this.#useAbility(entry);
+    if (entry) void this.#useAbility(entry);
   }
 
   /**
@@ -1914,7 +2023,7 @@ export class BoardController {
    * straight away. Nothing here decides a target, a price, or legality —
    * `legalActions` and `paymentFor` already did.
    */
-  #useAbility(entry: UsableAbilityAction): void {
+  async #useAbility(entry: UsableAbilityAction): Promise<void> {
     if (this.#tryOpenCostHelp(entry, "ability")) return;
     if (this.#tryOpenDiscardChoice(entry)) return;
     if (entry.targets.length > 1) {
@@ -1944,10 +2053,10 @@ export class BoardController {
     // ruled out (#1242), so the command is built for the target and the branch left (`#sendFree`); so is an unverified
     // cost's (`costUnverified`), whose `example` may pay nothing.
     if (entry.combos || entry.costUnverified) {
-      void this.#sendFree(entry, target);
+      await this.#sendFree(entry, target);
       return;
     }
-    void this.#send(entry.example);
+    await this.#send(entry.example);
   }
 
   /**
@@ -2693,7 +2802,7 @@ export class BoardController {
     const answered = narrowedByCombos(withCostHelpAnswers(entry, next), { payers: Object.fromEntries(next) });
     this.#helpAnswered.add(answered);
     this.#selection = { kind: "idle" };
-    if (resume === "ability") this.#useAbility(answered as UsableAbilityAction);
+    if (resume === "ability") void this.#useAbility(answered as UsableAbilityAction);
     else await this.#playEntry(answered, resume.play.confirmFree);
   }
 

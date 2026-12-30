@@ -37,6 +37,7 @@ import {
   type ValueSpec,
 } from "@mc/engine";
 import type { AbilityId } from "@mc/content";
+import type { CardLanguage } from "../art/card-language.js";
 import { languageNow, t, type MessageKey } from "../i18n/translate.js";
 import { cardWord, namingCardsAsWords } from "./log-words.js";
 import { localizedFaceOf } from "./card-text.js";
@@ -87,8 +88,12 @@ function queryCard(
 const DECK_WORDS: Readonly<Record<string, MessageKey>> = {
   Labor: "refusal.deck.Labor",
   Gift: "refusal.deck.Gift",
+  Invocation: "refusal.deck.Invocation",
+  Weather: "refusal.deck.Weather",
+  Sense: "refusal.deck.Sense",
+  Ninja: "refusal.deck.Ninja",
 };
-const deckWord = (deck: string): string => (DECK_WORDS[deck] ? t(DECK_WORDS[deck]!) : deck);
+export const deckWord = (deck: string): string => (DECK_WORDS[deck] ? t(DECK_WORDS[deck]!) : deck);
 
 /** The clauses of a `while`: an `and` is its parts, anything else is one clause. */
 function clausesOf(predicate: Predicate): readonly Predicate[] {
@@ -220,8 +225,8 @@ const NO_ROOM_WORDS: Readonly<Record<NoStatusRoomCause, (name: string, status: S
 };
 
 /** A trait as cards print it in a sentence: "Avenger", "X-Men", and an acronym ("S.H.I.E.L.D.") as it is. */
-export const traitWord = (trait: string): string =>
-  localizedTraitOf(trait, languageNow()) ??
+export const traitWord = (trait: string, lang: CardLanguage = languageNow()): string =>
+  localizedTraitOf(trait, lang) ??
   (trait.includes(".")
     ? trait
     : trait.replace(/[A-Za-z]+/g, (word, at: number) =>

@@ -343,7 +343,14 @@ describe("Metamorphosis (42005)", () => {
     expect(damageOn(run.state, stryfe(base))).toBe(3);
   });
   it("Angel to Warren (the alter-ego is one of the faces offered): draws 1 card", () => {
-    const run = playEvent(game(ANGEL), "42005", 2, changingTo("alterEgo"));
+    const asked: unknown[] = [];
+    const run = playEvent(game(ANGEL), "42005", 2, (s) => {
+      const { prompt, options } = s.pendingChoice!;
+      if (prompt.kind === "chooseOption") asked.push([prompt.identityForm, options.map((o) => o.optionId).sort()]);
+      return changingTo("alterEgo")(s);
+    });
+    // The question says it is one of the identity's faces, which the client shows in pictures (#1792).
+    expect(asked).toEqual([[true, ["1", "alterEgo"]]]);
     expect(heroFace(run.state).form).toBe("alterEgo");
     // The event and the 2 cards that paid for it leave the hand, the draw brings 1 back.
     expect(hand(run.state)).toBe(hand(run.before) - 3 + 1);

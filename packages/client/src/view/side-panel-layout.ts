@@ -3,7 +3,7 @@
  * picture is cut, and what stands where over its foot, with what folds away when there are many notes. Pure.
  */
 
-import { CARD_ASPECT, badgeExtent, rectsOverlap, type Rect, type TableSide } from "./layout.js";
+import { CARD_ASPECT, badgeExtent, rectsOverlap, type Rect, type TableSide, type TableSides } from "./layout.js";
 import type { TagRoom } from "./picture-tile.js";
 
 export interface Point {
@@ -303,19 +303,48 @@ export function sideSizes(
 ): SideSizes {
   const fits = statCount > 0 ? Math.floor((info.width - (statCount - 1) * BURST_GAP) / statCount) : 0;
   let burst = statCount > 0 ? Math.round(Math.min(fits, clamp(30, info.height * 0.27, 62))) : 0;
-  while (burst > 24 && statCount * burst + (statCount - 1) * BURST_GAP + hangs(burst) > info.width) burst -= 1;
+  while (burst > LEAST.burst && statCount * burst + (statCount - 1) * BURST_GAP + hangs(burst) > info.width) burst -= 1;
   let hpHeight = Math.round(clamp(22, info.height * 0.14, 34));
   let nameSize = Math.round(clamp(24, info.height * 0.22, 52));
-  const need = statRowHeight(burst) + hpHeight + nameSize * 1.15 + STACK_GAP * 3 + PILL_HEIGHT;
-  const room = info.y + info.height - ceiling;
-  if (need > room) {
-    const share = Math.max(0, room) / need;
-    if (burst > 0) burst = Math.max(24, Math.floor(burst * share));
-    hpHeight = Math.max(18, Math.floor(hpHeight * share));
-    nameSize = Math.max(18, Math.floor(nameSize * share));
+  // The statuses and the gaps keep their size; the rest shrinks until it fits, or can shrink no more.
+  const room = info.y + info.height - ceiling - STACK_GAP * 3 - PILL_HEIGHT;
+  const need = (): number => statRowHeight(burst) + hpHeight + nameSize * NAME_LINE;
+  while (need() > room) {
+    const share = Math.min(0.98, Math.max(0, room) / need());
+    const next = {
+      burst: burst > 0 ? Math.max(LEAST.burst, Math.floor(burst * share)) : 0,
+      hp: Math.max(LEAST.hp, Math.floor(hpHeight * share)),
+      name: Math.max(LEAST.name, Math.floor(nameSize * share)),
+    };
+    if (next.burst >= burst && next.hp >= hpHeight && next.name >= nameSize) break;
+    [burst, hpHeight, nameSize] = [
+      Math.min(burst, next.burst),
+      Math.min(hpHeight, next.hp),
+      Math.min(nameSize, next.name),
+    ];
   }
   return { burst, statHeight: statRowHeight(burst), hpHeight, nameSize };
 }
+
+/** The smallest a burst, the health bar and the name are drawn. */
+const LEAST = { burst: 24, hp: 18, name: 18 } as const;
+/** A line of the name over its font size. */
+export const NAME_LINE = 1.15;
+/** A side's corner tag: how far under the side's top it hangs, and what is kept clear under it. */
+export const TAG_DROP = 8;
+export const TAG_ROOM = 4;
+/** Between a side's words and the box they stand above. */
+export const SIDE_CLEAR = 8;
+
+/** How high a box may reach over a side: its tag, a row of statuses, its name, health and stats still fit above. */
+export function highestOver({ rect }: Pick<TableSide, "rect">): number {
+  const words = PILL_HEIGHT + Math.ceil(LEAST.name * NAME_LINE) + LEAST.hp + statRowHeight(LEAST.burst) + STACK_GAP * 3;
+  return rect.y + TAG_DROP + PILL_HEIGHT + TAG_ROOM + words + SIDE_CLEAR;
+}
+
+/** The same of both sides of a table, if it has them: nothing of a box may stand above it. */
+export const highestOverSides = (sides: TableSides | undefined): number =>
+  sides ? Math.max(highestOver(sides.hero), highestOver(sides.villain)) : 0;
 
 export const isLowSide = (side: TableSide): boolean => side.rect.height < (side.chipsUnder ?? 0);
 /** What is written on a low side stays in this much of its foot; the rest is the face's, and its notes fold away. */
@@ -349,6 +378,16 @@ export function chipRow(
   });
   const more: Rect = { ...row, x: left ? row.x + row.width - CHIP_ROW.more : row.x, width: CHIP_ROW.more };
   return { chips, more: total + CHIP_ROW.gap + CHIP_ROW.more <= row.width ? more : null };
+}
+
+/** Narrower, a name in the chips' row is all dots. */
+const NAME_IN_ROW = 90;
+
+/** What a row of chips against its right edge leaves for a name, past the "+N" where `folds`; null where too little. */
+export function nameInRow(row: Rect, { chips, more }: ReturnType<typeof chipRow>, folds: boolean): Rect | null {
+  const x = folds && more ? more.x + more.width + CHIP_ROW.gap : row.x;
+  const width = (chips[0]?.x ?? row.x + row.width) - CHIP_ROW.gap - x;
+  return more && width >= NAME_IN_ROW ? { ...row, x, width } : null;
 }
 
 /**

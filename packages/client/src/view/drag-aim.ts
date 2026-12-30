@@ -117,7 +117,11 @@ export function dragAxisOf(place: { readonly inRow: boolean; readonly tableScrol
 }
 
 /** The target a card under the pointer stands for: itself, else the card it is attached to (an attachment of the villain). */
-export function aimedAt(state: GameState, aim: DragAim, id: InstanceId): InstanceId | null {
+export function aimedAt(
+  state: GameState,
+  aim: { readonly targets: ReadonlyMap<InstanceId, unknown> },
+  id: InstanceId,
+): InstanceId | null {
   let at: InstanceId | null = id;
   for (let hops = 0; at !== null && hops < 4; hops += 1) {
     if (aim.targets.has(at)) return at;

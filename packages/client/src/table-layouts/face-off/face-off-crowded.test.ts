@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { cardsPlace, layGroup, SCHEME_ASPECT, schemesPlaces, type GroupLie } from "../../view/card-group.js";
 import { type LayoutOptions, type Rect } from "../../view/layout.js";
 import type { StackGroup } from "../../view/stack-state.js";
+import { minionsLie } from "../../view/minions-lie.js";
 import {
-  minionsLie,
   SCHEME_CARD_READ,
   SCHEME_OPEN_READ,
   villainRow,

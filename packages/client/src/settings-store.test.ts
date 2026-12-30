@@ -471,3 +471,9 @@ test("the minions' layout is read back as saved, and an unknown one is left at t
   for (const choice of ["auto", "stack", "row", "grid"]) expect(read(choice)).toMatchObject({ minionLayout: choice });
   expect(read("heap")).not.toHaveProperty("minionLayout");
 });
+
+test("how the forms are shown is read back as saved, and an unknown one is left at the default", () => {
+  const read = (formPicker: unknown) => parseSettingsOverrides(JSON.stringify({ version: 1, formPicker }));
+  for (const choice of ["panels", "cards", "buttons"]) expect(read(choice)).toMatchObject({ formPicker: choice });
+  expect(read("list")).not.toHaveProperty("formPicker");
+});

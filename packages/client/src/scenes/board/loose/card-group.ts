@@ -20,8 +20,11 @@ import { fitText } from "../../../ui/widgets.js";
 import {
   cardsPlace,
   drawOrder,
+  groupAtEnd,
   groupPress,
+  groupSpan,
   HEADING_BESIDE,
+  headingAtEnd,
   headingOverPress,
   headingPress,
   layGroup,
@@ -63,7 +66,10 @@ export interface GroupPlace {
   readonly aspect: number;
   readonly numbered: boolean;
   readonly readable: number;
-  /** Over the cards (or `over` more than them), or read upward `beside` them where height is short. */
+  /**
+   * Over the cards (or `over` more than them), or read upward `beside` them where height is short. `from`: where what it
+   * stands over starts in `over`, for a group at the end of it.
+   */
   readonly heading: {
     readonly words: string;
     readonly note?: string;
@@ -71,6 +77,7 @@ export interface GroupPlace {
     readonly ready?: number;
     readonly beside?: boolean;
     readonly over?: Rect;
+    readonly from?: number;
   };
   /** Every card of it, large: what the heading opens where the table has no room to fan the group out. */
   readonly sheet: () => void;
@@ -88,6 +95,8 @@ export interface GroupPlace {
   readonly inSight?: boolean;
   /** But a press on a tile of it fans the group out: a tile of these says too little to be what the press was for. */
   readonly tilesFan?: boolean;
+  /** The cards lie against the right end of their place, the heading over them. */
+  readonly atEnd?: boolean;
 }
 
 /** A whole card narrower than this on a tablet is pressed to fan its group out, not to read it. */
@@ -113,8 +122,10 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
     rowShare: place.rowShare,
     broad: place.broad === true,
   };
-  const laid = (front: number): GroupLie =>
-    !opened && place.lie ? place.lie(area, front) : layGroup(area, { ...shape, front });
+  const laid = (front: number): GroupLie => {
+    const lying = !opened && place.lie ? place.lie(area, front) : layGroup(area, { ...shape, front });
+    return place.atEnd ? groupAtEnd(lying, area) : lying;
+  };
   const fronts: FrontKey = items.some((item) => (item.group ?? group) !== group) ? "villain" : group;
   stacks.holderAnswers(
     fronts,
@@ -140,8 +151,17 @@ export function drawCardGroup(ctx: BoardDrawContext, items: readonly GroupItem[]
       stacks.keepsFront("villain", ids[front]!, front);
   }
   const ahead = { ...place, group: groupAt(front) };
-  if (beside) drawHeadingBeside(ctx, { ...place.area, width: HEADING_BESIDE }, ahead);
-  else drawHeading(ctx, { ...(place.heading.over ?? place.area), height: HEADING }, ahead, opened);
+  if (beside) {
+    const x = place.atEnd ? groupSpan(lie).left - (area.x - place.area.x) : place.area.x;
+    drawHeadingBeside(ctx, { ...place.area, x: Math.max(place.area.x, x), width: HEADING_BESIDE }, ahead);
+  } else {
+    const { over: whole, from } = place.heading;
+    const over =
+      place.atEnd && (from !== undefined || !whole)
+        ? headingAtEnd(whole ?? place.area, from ?? groupSpan(lie).left, headingWants(ctx, ahead, opened))
+        : (whole ?? place.area);
+    drawHeading(ctx, { ...over, height: HEADING }, ahead, opened);
+  }
   const covers = lie.mode === "stack" || lie.mode === "fan";
   const { inSight, reads } = groupPress(lie.mode, {
     opened,
@@ -412,6 +432,26 @@ function drawHeadingBeside(ctx: BoardDrawContext, rect: Rect, { group, heading, 
   groupMotionOf(ctx.stacks).put(`heading:${group}`, { rect: { ...rect, height: HEADING, width: 1 }, angle: 0 }, box);
 }
 
+const boldLabel = (color: number) => ({ ...textStyle(typeRole.label, color), fontStyle: "bold" });
+/** What Close takes besides its word, and the gap before it. */
+const CLOSE_PAD = 20;
+const CLOSE_GAP = 6;
+
+/** The width `drawHeading` says everything in. */
+function headingWants(ctx: BoardDrawContext, { group, heading }: GroupPlace, opened: boolean): number {
+  const widthOf = (words: string): number => {
+    const text = ctx.scene.add.text(0, 0, words, boldLabel(surface.paper.hex));
+    const { width } = text;
+    text.destroy();
+    return width;
+  };
+  const caret = !opened && mayFan(ctx, group) ? CARET.room : 0;
+  const ready = heading.ready === undefined ? 0 : widthOf(readyWords(heading.ready)) + 6;
+  const note = heading.note ? widthOf(heading.note) + 9 : 0;
+  const close = opened ? widthOf(t("board.playGroup.close")) + CLOSE_PAD + CLOSE_GAP : 0;
+  return Math.ceil(4 + widthOf(heading.words) + ready + note + caret + close);
+}
+
 /** The group's name and count, which fans it out and folds it again, and Close while it is out. */
 function drawHeading(
   ctx: BoardDrawContext,
@@ -423,7 +463,7 @@ function drawHeading(
   const { scene, stacks } = ctx;
   const from = scene.children.list.length;
   const middle = rect.y + rect.height / 2;
-  const bold = (color: number) => ({ ...textStyle(typeRole.label, color), fontStyle: "bold" });
+  const bold = boldLabel;
   // The mark that a press fans the group out, after the words.
   const fans = !opened && mayFan(ctx, group);
   let room = rect.width - 4 - (fans ? CARET.room : 0);
@@ -433,9 +473,9 @@ function drawHeading(
     const words = scene.add
       .text(rect.x + rect.width - 10, middle, t("board.playGroup.close"), bold(surface.ink.hex))
       .setOrigin(1, 0.5);
-    close = { x: words.x - words.width - 10, y: rect.y - 3, width: words.width + 20, height: rect.height + 2 };
+    close = { x: words.x - words.width - 10, y: rect.y - 3, width: words.width + CLOSE_PAD, height: rect.height + 2 };
     plate.fillRoundedRect(close.x, close.y, close.width, close.height, 3);
-    room -= close.width + 6;
+    room -= close.width + CLOSE_GAP;
   }
   const words = scene.add
     .text(rect.x + 2, middle, heading.words, bold(surface.paper.hex))

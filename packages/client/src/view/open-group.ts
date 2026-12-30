@@ -5,6 +5,7 @@
  */
 
 import type { BoardModel } from "./board-model.js";
+import { withMissionsAmongSchemes } from "./mission-schemes.js";
 import { playGroupFor } from "./play-sheet-cards.js";
 import { hostOfGroup, type StackGroup } from "./stack-state.js";
 
@@ -22,7 +23,9 @@ export function openGroupOf(model: BoardModel, group: StackGroup | null): OpenGr
     const holder = host === null ? model.villain : model.minions.find((minion) => minion.instanceId === host);
     return holder && holder.attachments.length > 0 ? { group, sideways: false } : null;
   }
-  if (group === "schemes") return model.sideSchemes.length === 0 ? null : { group, sideways: true };
+  // A mission that lies among the side schemes is one of them, a lone one too.
+  if (group === "schemes")
+    return withMissionsAmongSchemes(model).sideSchemes.length === 0 ? null : { group, sideways: true };
   if (group === "enemies") {
     const others = model.villains.filter((one) => one.panel.instanceId !== model.villain?.instanceId);
     return model.minions.length + others.length === 0 ? null : { group, sideways: false };

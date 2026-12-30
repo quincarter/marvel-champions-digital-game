@@ -15,6 +15,8 @@ import { boardModel } from "./board-model.js";
 import { heroPackGame } from "./hero-pack-fixture.js";
 import { inspectModel } from "./inspect-model.js";
 import { logLine } from "./log-lines.js";
+import { inLanguage } from "../i18n/translate.js";
+import { outsideWords, ownDeckTitle } from "./own-cards.js";
 
 const DEPS = WAVE10_DEPS;
 let game: GameState;
@@ -60,8 +62,9 @@ describe("the Labor and Gift decks", () => {
       expect(entry.discardTopInstanceId).toBeNull();
       expect(entry.hiddenNote).toBe("Facedown. No one may look at it. 3 cards.");
     }
-    expect(labor.ownerLabel).toBe("Hercules's Labor deck");
-    expect(gift.ownerLabel).toBe("Hercules's Gift deck");
+    expect(ownDeckTitle(labor)).toBe("Hercules's Labor deck");
+    expect(ownDeckTitle(gift)).toBe("Hercules's Gift deck");
+    expect(inLanguage("es", () => ownDeckTitle(labor))).toBe("Mazo de Trabajos de Hercules");
     expect(labor.family).toBe("encounter");
     expect(gift.family).toBe("player");
   });
@@ -93,7 +96,7 @@ describe("the Labor and Gift decks", () => {
     let state = leaveDeck(game, first, "Labor", { faceup: true, controllerId: null });
     state = { ...state, players: state.players.map((seat) => ({ ...seat, dealtEncounter: [first] })) };
     expect(pile(state, "Labor").outside).toEqual([
-      { instanceId: first, name: name(first), where: "revealed", line: `Revealing: ${name(first)}` },
+      { instanceId: first, name: name(first), where: "revealed", host: null, line: `Revealing: ${name(first)}` },
     ]);
     // It then hangs on the villain (an attachment) ...
     state = {
@@ -107,7 +110,10 @@ describe("the Labor and Gift decks", () => {
     };
     const attached = pile(state, "Labor").outside[0]!;
     expect(attached.where).toBe("attached");
-    expect(attached.line).toBe(`In play: ${name(first)} on ${cardOf(state, villain)!.name}`);
+    const host = cardOf(state, villain)!.name;
+    expect(attached.line).toBe(`In play: ${name(first)} on ${host}`);
+    expect(outsideWords(attached)).toBe(attached.line);
+    expect(inLanguage("es", () => outsideWords(attached))).toBe(`En juego: ${name(first)}, vinculada a ${host}`);
     // ... and a second one reaches the victory display.
     state = leaveDeck(state, second, "Labor", { faceup: true, controllerId: null });
     state = { ...state, victoryDisplay: [second] };

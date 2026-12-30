@@ -59,19 +59,19 @@ export function thumbDrag(ctx: BoardDrawContext, group: FrontKey, ids: readonly 
   };
 }
 
-/** A strip too narrow for words: the card's picture, dark once exhausted, with a gold edge while it can be used. */
-export function paintStrip(
+interface PaintedCard {
+  readonly id: InstanceId;
+  readonly art: ArtSource | null;
+  readonly dark: boolean;
+  readonly usable: boolean;
+}
+
+/** A card too small for words: its picture, dark once exhausted, with a gold edge while it can be used. No press. */
+export function paintCardFace(
   ctx: BoardDrawContext,
   rect: Rect,
   shown: Rect,
-  card: {
-    readonly id: InstanceId;
-    readonly art: ArtSource | null;
-    readonly dark: boolean;
-    readonly usable: boolean;
-    /** The card it hangs on, which answers a target only it can. */
-    readonly host?: InstanceId;
-  },
+  card: PaintedCard,
   /** Draws the picture where it is not cut as a card's is. */
   picture?: (dim: number) => void,
 ): void {
@@ -89,7 +89,20 @@ export function paintStrip(
   const edge = card.usable ? signal.caution.hex : surface.ink.hex;
   strokeCardShape(over.lineStyle(card.usable ? 2.5 : 1.5, edge, 1), rect);
   ownArt(ctx.frame, scene, id, from);
-  const press = (): void => controller.onCharacterTap(id);
+}
+
+/** `paintCardFace` with the card's own press. */
+export function paintStrip(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  shown: Rect,
+  /** `host`: the card it hangs on, which answers a target only it can. */
+  card: PaintedCard & { readonly host?: InstanceId },
+  picture?: (dim: number) => void,
+): void {
+  const { id } = card;
+  paintCardFace(ctx, rect, shown, card, picture);
+  const press = (): void => ctx.controller.onCharacterTap(id);
   if (card.host) makeAttachedTap(ctx, shown, id, card.host, press);
   else ctx.makeTapTarget(shown, id, press);
 }

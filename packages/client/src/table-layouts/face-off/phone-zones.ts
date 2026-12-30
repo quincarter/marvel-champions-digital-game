@@ -7,6 +7,7 @@
 
 import { CHROME_HEIGHT, scaledHand, scaleOf, type Rect, type TableSides } from "../../view/layout.js";
 import { faceCard, footPeek } from "./face-off-card.js";
+import { mirrorBlocks } from "../mirror-blocks.js";
 import { overReplay } from "../over-replay.js";
 import {
   isReplay,
@@ -280,6 +281,13 @@ function sideways(input: PlaceInput): UngroupedZones {
     },
   };
 
+  const theirs = {
+    encounter: { x: enemyLeft, y: enemyTop, width: pileWidth, height: enemyRow },
+    enemies: { x: enemyLeft + pileWidth + GAP, y: enemyTop, width: enemyWidth - pileWidth - GAP, height: enemyRow },
+  };
+  // On any table but a phone's, his cards begin at his own side, as on a desktop.
+  const { encounter, enemies } = wideBar ? mirrorBlocks(theirs, ["encounter", "enemies"]) : theirs;
+
   return {
     zones: {
       chrome,
@@ -297,10 +305,10 @@ function sideways(input: PlaceInput): UngroupedZones {
       me: heroRect,
       villain: villainRect,
       threat: { x: fieldLeft, y: rowsTop, width: schemesWidth, height: schemes },
-      encounter: { x: enemyLeft, y: enemyTop, width: pileWidth, height: enemyRow },
-      enemies: { x: enemyLeft + pileWidth + GAP, y: enemyTop, width: enemyWidth - pileWidth - GAP, height: enemyRow },
+      encounter,
+      enemies,
       playArea: { x: fieldLeft, y: playerTop, width: own, height: playerRow },
-      // Across the field from the encounter piles, so the two are never taken for each other.
+      // On a phone across the field from the encounter piles, so the two are never taken for each other.
       myPiles: { x: fieldLeft + own - pileWidth, y: playerTop, width: pileWidth, height: playerRow },
       hand,
       actionBar,

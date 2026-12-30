@@ -6,6 +6,7 @@
  * that could change an outcome would belong in the rules, not in the client.
  */
 
+import type { FormPicker } from "./view/form-picker.js";
 import type { MinionLayout } from "./view/minion-layout.js";
 import type { TableDensity } from "./view/table-density.js";
 import type { CustomPlacement } from "./packs/custom-content-prefs.js";
@@ -111,6 +112,11 @@ export interface Settings {
   readonly tableLayout: string | null;
   /** How the engaged minions lie on a table that offers the choice (`view/minion-layout.ts`). Defaults to "auto". */
   readonly minionLayout: MinionLayout;
+  /**
+   * How "Which form?" shows a hero's forms on a table that offers the choice (`view/form-picker.ts`). Defaults to
+   * "panels".
+   */
+  readonly formPicker: FormPicker;
   /** Whole cards, or a tablet's larger pictures, on a wide table (`view/table-density.ts`). Defaults to "desktop". */
   readonly tableDensity: TableDensity;
   /** What the player set on a table layout, by layout id. Each layout reads its own (`layoutOptionsOf`). */
@@ -201,6 +207,13 @@ export interface Settings {
    * Defaults on.
    */
   readonly handCardNotes: boolean;
+  /**
+   * Dragging a hero or an ally onto an enemy or a scheme to attack or thwart, on a table of loose cards (#1341). On a
+   * phone it is off until the player turns it on, everywhere else on until they turn it off (the owner, 2026-12-29).
+   */
+  readonly dragToTarget: boolean;
+  /** Dragging a card out of the hand to play it, on every table (#1800). Starts as `dragToTarget` does. */
+  readonly dragFromHand: boolean;
   /**
    * Issue #1343: a callout when cards go toward a loss a card's own text sets (the allies under Operation Zero
    * Tolerance, the cards in The Collection): the cards that went, the card that loses the game, and how many are left,
@@ -678,6 +691,8 @@ export interface DeviceConditions {
    * resolution for defaults to match (`defaultSettings`): sharp, not 1x stretched.
    */
   readonly couchMode?: CouchMode;
+  /** The device is a phone (`platform/room-device.ts`): dragging cards starts off there. */
+  readonly phone?: boolean;
   /** The device is in power saving mode (`platform/power-saving.ts`). */
   readonly powerSaving?: boolean;
   /**
@@ -709,6 +724,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     darkMode: false,
     tableLayout: null,
     minionLayout: "auto",
+    formPicker: "panels",
     tableDensity: "desktop",
     layoutOptions: {},
     customPlacement: "bottom",
@@ -731,6 +747,8 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     showPreconDecks: true,
     notOfferedNotices: true,
     handCardNotes: true,
+    dragToTarget: device.phone !== true,
+    dragFromHand: device.phone !== true,
     lossCallouts: true,
     battleBanter: true,
     missionCard: true,

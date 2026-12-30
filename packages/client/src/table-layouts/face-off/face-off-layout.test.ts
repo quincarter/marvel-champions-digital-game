@@ -16,8 +16,9 @@ import {
   type LayoutOptions,
   type Rect,
 } from "../../view/layout.js";
-import { looseEnemiesLayout } from "../../view/loose-enemies.js";
-import { minionsLie } from "../../view/villain-row.js";
+import { looseEnemiesLayout, villainAtEnd } from "../../view/loose-enemies.js";
+import { holdTableDensity } from "../../view/table-density.js";
+import { minionsLie } from "../../view/minions-lie.js";
 import { VILLAIN_SHORT_TABLE_DOCK } from "../../view/loose-villain-panel-layout.js";
 import { LOOSE_PLAY_FLOOR } from "../../view/loose-play-area.js";
 import { splitMissionArea } from "../../view/mission-area-layout.js";
@@ -43,6 +44,8 @@ const SCREENS = {
   "small sideways tablet": screen(1024, 768),
   "upright tablet": screen(820, 1180),
   "small upright tablet": screen(768, 1024),
+  ultrawide: screen(3440, 1440),
+  "low ultrawide": screen(2560, 1080),
 };
 
 // The entrance's sound brings in the whole app, seconds of code the first hook would wait for.
@@ -51,7 +54,7 @@ vi.mock("../../audio/landing-sound.js", () => ({ landingSound: () => ({ at() {},
 // The first pick of a layout may read much of the app with it: over the 10 s default beside many other files.
 beforeEach(async () => {
   expect(await chooseTableLayout("face-off")).toBe("face-off");
-}, 30_000);
+}, 120_000);
 afterEach(() => chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID));
 
 /** At the standard size a play area this tall takes two rows, which larger cards give up. */
@@ -210,6 +213,60 @@ describe.each(Object.entries(SCREENS))("on a %s", (_screen, viewport) => {
           expect(rect.y + rect.height).toBeLessThanOrEqual(zone.y + zone.height + 1);
       }
     }
+  });
+});
+
+describe("the villain's cards", () => {
+  const atEnd = (viewport: Rect, options: LayoutOptions) => villainAtEnd(boardLayout(viewport, options).zones, true);
+
+  it.each([
+    ["desktop", SCREENS.desktop],
+    ["small laptop", SCREENS["small laptop"]],
+    ["sideways tablet", SCREENS["sideways tablet"]],
+    ["small sideways tablet", SCREENS["small sideways tablet"]],
+    ["ultrawide", SCREENS.ultrawide],
+    ["television in couch mode", screen(1097, 617)],
+  ])("lie against his side with his piles outermost, over your row the other way round: %s", (_name, viewport) => {
+    for (const options of [
+      { playerCount: 1 },
+      { playerCount: 4, cardScale: 1.5 },
+      { playerCount: 1, villainDock: villainDockWidthFor(viewport.width) },
+    ]) {
+      const { zones, sides } = boardLayout(viewport, options);
+      const { encounter, enemies, playArea, myPiles } = zones;
+      expect(atEnd(viewport, options)).toBe(true);
+      expect(encounter!.x).toBeGreaterThan(enemies!.x + enemies!.width);
+      expect(encounter!.x + encounter!.width).toBeLessThanOrEqual(sides!.villain.rect.x);
+      expect([encounter!.x, encounter!.width]).toEqual([myPiles!.x, myPiles!.width]);
+      expect([enemies!.x, enemies!.width]).toEqual([playArea!.x, playArea!.width]);
+    }
+  });
+
+  it("lie there in a low window and at the Tablet density", () => {
+    const low = screen(960, 540);
+    try {
+      for (const [viewport, density] of [
+        [low, "desktop"],
+        [SCREENS.desktop, "tablet"],
+        [SCREENS["small sideways tablet"], "tablet"],
+        [SCREENS.ultrawide, "tablet"],
+      ] as const) {
+        holdTableDensity(density);
+        for (const playerCount of [1, 4]) {
+          const { zones, sides } = boardLayout(viewport, { playerCount });
+          expect(atEnd(viewport, { playerCount })).toBe(true);
+          expect(zones.encounter!.x + zones.encounter!.width).toBeLessThanOrEqual(sides!.villain.rect.x);
+          expect(zones.enemies!.x).toBe(zones.playArea!.x);
+        }
+      }
+    } finally {
+      holdTableDensity("desktop");
+    }
+  });
+
+  it("keep their place on an upright tablet and on a phone", () => {
+    for (const viewport of [SCREENS["upright tablet"], screen(412, 924), screen(924, 412), screen(667, 375)])
+      expect(atEnd(viewport, { playerCount: 1 })).toBe(false);
   });
 });
 

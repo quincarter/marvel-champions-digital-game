@@ -5,12 +5,12 @@ import type { InstanceId } from "@mc/engine";
 import { CARD_BACKS, type ArtSource } from "../../../../art/art-source.js";
 import { artKeyFor, drawArt } from "../../../../art/card-art.js";
 import { isPackArtKey } from "../../../../art/pack-art.js";
-import { accent, signal, status as statusHue, statusInk, surface, typeRole } from "../../../../tokens.js";
+import { accent, signal, statHue, status as statusHue, statusInk, surface, typeRole } from "../../../../tokens.js";
 import { paintLooseCard, strokeCardShape } from "../../../../ui/card-frame.js";
 import { textStyle } from "../../../../ui/theme.js";
 import { fitTight, fitWrapped } from "../../../../ui/widgets.js";
 import type { Rect } from "../../../../view/layout.js";
-import { TILE_INSET } from "../../../../view/picture-tile.js";
+import { slotRects, TILE_INSET, type PlateSlots } from "../../../../view/picture-tile.js";
 import { scanCrop } from "../../../../view/side-panel-layout.js";
 import type { PlateTone } from "../../../../view/tile-plates.js";
 import type { BoardDrawContext } from "../../context.js";
@@ -132,6 +132,16 @@ export function drawTilePlate(scene: Phaser.Scene, at: Rect, words: string, tone
     g.fillRoundedRect(at.x, at.y, at.width, at.height, 4).strokeRoundedRect(at.x, at.y, at.width, at.height, 4);
   } else skewPath(g, at, middle).fillPath().strokePath();
   drawSmallWords(scene, at, words, ink, tone === "icons" ? 11 : 10, alpha, tone === "icons");
+}
+
+/** Places for cards on a plate, a card back's blue in each one taken. */
+export function drawPlateSlots(scene: Phaser.Scene, at: Rect, slots: PlateSlots, alpha = 1): void {
+  drawTilePlate(scene, at, "", "note", alpha);
+  const g = scene.add.graphics();
+  slotRects(at, slots).forEach(({ x, y, width, height }, index) => {
+    if (index < slots.filled) g.fillStyle(statHue.thw.hex, alpha).fillRect(x, y, width, height);
+    g.lineStyle(1, surface.paper.hex, (index < slots.filled ? 1 : 0.6) * alpha).strokeRect(x, y, width, height);
+  });
 }
 
 /** A count in a gold disc: the counters on a card. */

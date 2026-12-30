@@ -13,7 +13,7 @@ import { textStyle } from "../../ui/theme.js";
 import { fitWrapped } from "../../ui/widgets.js";
 import { faceOf, type CharacterPanel } from "../../view/board-model.js";
 import { hoverSlotOf } from "../../view/card-hover.js";
-import { characterCardSpot, type CardSpot } from "../../view/character-card.js";
+import { characterCardSpot, type CardRoom, type CardSpot } from "../../view/character-card.js";
 import { restingPlace } from "../../view/character-card-path.js";
 import type { Rect, TableSide } from "../../view/layout.js";
 import { clearOfFoot } from "../../view/side-panel-layout.js";
@@ -21,9 +21,7 @@ import type { CardPart } from "./character-card-slide.js";
 import { TILT_ANGLE, TILT_FIT, TILT_SHADE, turnSideways } from "./character-panel.js";
 import type { BoardDrawContext } from "./context.js";
 
-export interface CharacterCardRoom {
-  readonly stackTop: number;
-  readonly tagFoot: number;
+export interface CharacterCardRoom extends CardRoom {
   readonly dim: number;
   /** The first thing the side painted: a tucked card goes under it. */
   readonly under: Phaser.GameObjects.GameObject;

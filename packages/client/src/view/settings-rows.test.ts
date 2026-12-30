@@ -81,6 +81,7 @@ const BASE: Settings = {
   darkMode: false,
   tableLayout: null,
   minionLayout: "auto",
+  formPicker: "panels",
   tableDensity: "desktop",
   layoutOptions: {},
   customPlacement: "bottom",
@@ -103,6 +104,8 @@ const BASE: Settings = {
   showPreconDecks: true,
   notOfferedNotices: true,
   handCardNotes: true,
+  dragToTarget: true,
+  dragFromHand: true,
   lossCallouts: true,
   battleBanter: true,
   missionCard: true,
@@ -181,6 +184,7 @@ describe("settingsRowInfoOf", () => {
       tableLayout: "kept",
       tableDensity: "tablet",
       minionLayout: "grid",
+      formPicker: "cards",
       layoutOptions: {},
       customPlacement: "top",
       customUnlocked: false,
@@ -202,6 +206,8 @@ describe("settingsRowInfoOf", () => {
       showPreconDecks: true,
       notOfferedNotices: false,
       handCardNotes: false,
+      dragToTarget: false,
+      dragFromHand: false,
       lossCallouts: false,
       battleBanter: false,
       missionCard: false,
@@ -513,6 +519,13 @@ describe("nextSettingsAfterToggle", () => {
     expect(defaultSettings().handCardNotes).toBe(true);
     expect(nextSettingsAfterToggle(BASE, "hand-card-notes", 1).handCardNotes).toBe(false);
     expect(nextSettingsAfterToggle({ ...BASE, handCardNotes: false }, "hand-card-notes", 1).handCardNotes).toBe(true);
+  });
+
+  test("the two drags start off on a phone and on elsewhere, and each has its own switch", () => {
+    expect(defaultSettings()).toMatchObject({ dragFromHand: true, dragToTarget: true });
+    expect(defaultSettings({ phone: true })).toMatchObject({ dragFromHand: false, dragToTarget: false });
+    expect(nextSettingsAfterToggle(BASE, "drag-from-hand", 1)).toEqual({ ...BASE, dragFromHand: false });
+    expect(nextSettingsAfterToggle(BASE, "drag-to-target", 1)).toEqual({ ...BASE, dragToTarget: false });
   });
 
   test("loss-callouts (#1343) defaults on and toggles between on and off", () => {

@@ -141,6 +141,11 @@ const isCard = (rect: Rect): boolean => Math.abs(rect.width / rect.height - CARD
 const isScheme = (type: string | undefined): boolean => type?.endsWith("_scheme") === true;
 const span = (at: number, from: number, to: number): number => clampedProgress(at - from, Math.max(1, to - from));
 
+interface DroppedAt {
+  readonly source: InstanceId;
+  readonly at: Rect;
+}
+
 export class LooseMotion {
   readonly #scene: Phaser.Scene;
   readonly #settle: () => void;
@@ -150,6 +155,10 @@ export class LooseMotion {
   #using: InstanceId | null = null;
   /** The character dropped on a target, until its command lands: it strikes at once. */
   dropped: InstanceId | null = null;
+  /** The card dropped out of the hand to be played, and where, while the game's answer is awaited. */
+  droppedCard: () => DroppedAt | null = () => null;
+  /** The same, for the command that has just played it: its flight starts there. */
+  #droppedFrom: DroppedAt | null = null;
   /** What the piles showed when this plan landed: kept until the card flying to one lands. */
   #piles: BoardModel | null = null;
   /** The plan's moments that need a draw: the hit, and each pile's card landing. */
@@ -182,6 +191,8 @@ export class LooseMotion {
   #leans = new Map<InstanceId, number>();
   /** Where each card and pile was last drawn, kept for the ones the new table no longer has. */
   #rects = new Map<string, Rect>();
+  /** Who filled a side of the table as this plan landed. */
+  #sided: ReadonlySet<InstanceId> = new Set();
   #resolved = false;
   #released = true;
   /** A draw is due, once no press is down. */
@@ -370,6 +381,11 @@ export class LooseMotion {
     this.#tail.push({ tween, end });
   }
 
+  /** Where a card the last command played was let go; undefined for one that was not dropped. */
+  droppedFrom(id: InstanceId): Rect | undefined {
+    return this.#droppedFrom?.source === id ? this.#droppedFrom.at : undefined;
+  }
+
   /** Plans a fresh command's motion, ending whatever still played. `landing` null: nothing is to move. */
   land(events: readonly GameEvent[], game: GameState, landing: LooseLanding | null): LooseMotionPlan | null {
     // An event held up for its target carries on from there.
@@ -377,6 +393,10 @@ export class LooseMotion {
     const using = this.#using;
     this.#heldUp = null;
     this.#using = null;
+    // Kept, like `dropped`, for the command that plays the card.
+    const dropped = this.droppedCard();
+    const played = events.some((event) => event.type === "cardMoved" && event.instanceId === dropped?.source);
+    this.#droppedFrom = played ? dropped : null;
     // A command landing on a table still held back: what was last drawn is two commands old, so it is not held again.
     // Nor is one whose own draw still waits for a press to end.
     const stale = !this.#released || this.#owed;
@@ -492,6 +512,7 @@ export class LooseMotion {
     this.#stood = new Map(drawn.frame.handTurns);
     this.#remember(drawn.frame);
     this.#rememberWas(drawn.frame);
+    this.#sided = new Set(drawn.frame.sideShapes.keys());
     this.#seat = drawn.model?.perspectiveId ?? null;
     this.#moments = [];
     this.#clock = new MotionClock();
@@ -633,6 +654,7 @@ export class LooseMotion {
     this.#owed = false;
     this.#then = null;
     this.dropped = null;
+    this.#droppedFrom = null;
     this.#heldUp = null;
     this.#using = null;
     this.#calling = false;
@@ -796,13 +818,15 @@ export class LooseMotion {
         // A card on its way out of a hand or out of play may already show on a pile: it starts where it was.
         const leaving = this.#plan!.flown.has(id) || this.#plan!.leftHand.has(id);
         if ((leaving || onlyNew) && this.#rects.has(id)) continue;
+        const dropped = this.droppedFrom(id);
         const rect =
+          dropped ??
           frame.handTurns.get(id)?.rect ??
           frame.hitRects.get(id) ??
           frame.focusRects.get(focusKey({ kind: "card", instanceId: id })) ??
           this.#tagOf(frame, id);
         if (rect) this.#rects.set(id, rect);
-        const lean = frame.handTurns.get(id)?.angle;
+        const lean = dropped ? 0 : frame.handTurns.get(id)?.angle;
         if (lean !== undefined) this.#leans.set(id, lean);
       }
     }
@@ -1354,8 +1378,18 @@ export class LooseMotion {
     aim.lineStyle(3, surface.ink.hex, 1).strokeCircle(tip.x, tip.y, 9);
   }
 
+  /**
+   * Where a hit lands: where its target stood, whatever the blow did to the rows. A villain who has lost their side to
+   * it is hit in the place they now have, or the hit would lie on the villain who has the side instead.
+   */
+  #struck(id: InstanceId): Rect | undefined {
+    const now = this.#frame;
+    const offSide = this.#sided.has(id) && now && !now.sideShapes.has(id) ? now.hitRects.get(id) : undefined;
+    return offSide ?? this.#rects.get(id);
+  }
+
   #burst(act: Extract<MotionAct, { kind: "burst" }>, still: boolean): void {
-    const rect = this.#rects.get(act.target);
+    const rect = this.#struck(act.target);
     if (!rect) return;
     const scene = this.#scene;
     const radius = Math.max(30, Math.min(74, Math.min(rect.width, rect.height) * 0.4));
