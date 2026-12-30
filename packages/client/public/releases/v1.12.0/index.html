@@ -409,6 +409,10 @@
         margin-right: 0;
         clip-path: polygon(16% 0, 100% 0, 100% 100%, 0 100%);
       }
+      /* The action in these two is at the left of the picture. */
+      .cover .opt img {
+        object-position: 6% 50%;
+      }
       .cover .wide {
         flex-grow: 1.5;
         clip-path: polygon(11% 0, 100% 0, 89% 100%, 0 100%);
@@ -434,7 +438,7 @@
         scroll-snap-type: x mandatory;
         scrollbar-color: var(--gold) var(--line);
         padding-bottom: 14px;
-        counter-reset: map;
+        counter-reset: map 2;
         scroll-marker-group: after;
       }
       .reel:focus-visible {
@@ -448,6 +452,10 @@
         scroll-snap-align: center;
         counter-increment: map;
       }
+      .reel figcaption::before {
+        content: counter(map, upper-alpha) ". ";
+        color: var(--gold);
+      }
       .reel figure {
         scroll-margin-top: 170px;
       }
@@ -456,6 +464,7 @@
       }
       .reel-nav {
         display: flex;
+        flex-wrap: wrap;
         justify-content: center;
         gap: 4px;
         margin: 6px 0 28px;
@@ -475,7 +484,7 @@
           display: none;
         }
         .reel-wrap {
-          padding-bottom: 52px;
+          padding-bottom: 88px;
           margin-bottom: 28px;
         }
         .reel {
@@ -484,12 +493,15 @@
         .reel::scroll-marker-group {
           position: absolute;
           inset: auto 0 0;
+          height: 72px;
+          align-content: flex-start;
           display: flex;
+          flex-wrap: wrap;
           justify-content: center;
           gap: 4px;
         }
         .reel figure::scroll-marker {
-          content: counter(map);
+          content: counter(map, upper-alpha);
           box-sizing: border-box;
           flex: 0 0 26px;
           height: 32px;
@@ -512,6 +524,12 @@
         }
       }
       @media (min-width: 700px) {
+        .reel-wrap {
+          padding-bottom: 52px;
+        }
+        .reel::scroll-marker-group {
+          height: 36px;
+        }
         .reel figure {
           flex-basis: 84%;
         }
@@ -1028,7 +1046,7 @@
         <div class=""><img src="img/playmat-attack.webp" width="960" height="540" alt="" /></div>
         <div class="opt"><img src="img/giant.webp" width="720" height="406" alt="" /></div>
         <div class="wide"><img src="img/faceoff-table.webp" width="1280" height="720" alt="" /></div>
-        <div class="opt"><img src="img/captured.webp" width="720" height="406" alt="" /></div>
+        <div class="opt"><img src="img/ninja.webp" width="720" height="406" alt="" /></div>
         <div class=""><img src="img/faceoff-enthralled.webp" width="960" height="540" alt="" /></div>
       </div>
       <p class="cap on-cover">Previously, at your table: “Go on, play it. I'll wait.”</p>
@@ -1317,7 +1335,7 @@
             controls
             loading="lazy"
             preload="metadata"
-            aria-label="Face-off: stacks of minions and cards in play fan out in place"
+            aria-label="Face-off: a stack of minions fans out in place, and folds again"
           >
             <source src="img/faceoff-groups.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
           </video>
@@ -1623,20 +1641,20 @@
           </figure>
         </div>
         <nav class="reel-nav" aria-label="The new animations">
-          <a href="#ex-1" aria-label="Giant! Ant-Man lands, and the whole table jolts.">1</a
-          ><a href="#ex-2" aria-label="Ninja! Elektra's second deck strikes.">2</a
-          ><a href="#ex-3" aria-label="Enthralled! Enchantress has your hero.">3</a
-          ><a href="#ex-4" aria-label="Captured! And then: Free!">4</a
-          ><a href="#ex-5" aria-label="My turn! The next villain steps up.">5</a
-          ><a href="#ex-6" aria-label="Infinity Stones light the Gauntlet as they land.">6</a
-          ><a href="#ex-7" aria-label="Labor done! Hercules gets his Gift.">7</a
-          ><a href="#ex-8" aria-label="Weather: Storm changes the sky over the table.">8</a
-          ><a href="#ex-9" aria-label="Dong! The Bell Tower rings in Venom's game.">9</a
-          ><a href="#ex-10" aria-label="Confused! A spell finishes counting down.">10</a
-          ><a href="#ex-11" aria-label="Invocation: Doctor Strange casts from the top of his deck.">11</a
-          ><a href="#ex-12" aria-label="The glider flies on, and brings its threat along.">12</a
-          ><a href="#ex-13" aria-label="Energy forms: Spectrum changes, and her cards change with her.">13</a
-          ><a href="#ex-14" aria-label="Tiny! And back down again.">14</a>
+          <a href="#ex-1" aria-label="Giant! Ant-Man lands, and the whole table jolts.">C</a
+          ><a href="#ex-2" aria-label="Ninja! Elektra's second deck strikes.">D</a
+          ><a href="#ex-3" aria-label="Enthralled! Enchantress has your hero.">E</a
+          ><a href="#ex-4" aria-label="Captured! And then: Free!">F</a
+          ><a href="#ex-5" aria-label="My turn! The next villain steps up.">G</a
+          ><a href="#ex-6" aria-label="Infinity Stones light the Gauntlet as they land.">H</a
+          ><a href="#ex-7" aria-label="Labor done! Hercules gets his Gift.">I</a
+          ><a href="#ex-8" aria-label="Weather: Storm changes the sky over the table.">J</a
+          ><a href="#ex-9" aria-label="Dong! The Bell Tower rings in Venom's game.">K</a
+          ><a href="#ex-10" aria-label="Confused! A spell finishes counting down.">L</a
+          ><a href="#ex-11" aria-label="Invocation: Doctor Strange casts from the top of his deck.">M</a
+          ><a href="#ex-12" aria-label="The glider flies on, and brings its threat along.">N</a
+          ><a href="#ex-13" aria-label="Energy forms: Spectrum changes, and her cards change with her.">O</a
+          ><a href="#ex-14" aria-label="Tiny! And back down again.">P</a>
         </nav>
       </div>
       <div class="say">
@@ -1692,7 +1710,7 @@
             controls
             loading="lazy"
             preload="metadata"
-            aria-label="A card is pulled up out of the hand and dropped on the table to play it"
+            aria-label="Inspired is pulled up out of the hand and dropped on Hawkeye to play it"
           >
             <source src="img/hand-drag.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
           </video>
@@ -1716,7 +1734,10 @@
               On the new tables, drag your hero or an ally <b>onto an enemy to attack it</b>, or onto a scheme to thwart
               it. An arrow says what will happen.
             </li>
-            <li>Each drag has its own switch in Settings ▸ Cards. Both start off on a phone and on everywhere else.</li>
+            <li>
+              Each drag has its own switch in Settings ▸ Cards. On a phone both are off until you turn them on.
+              Everywhere else they are on.
+            </li>
             <li>Clicking and tapping work as they always did.</li>
           </ul>
         </div>
@@ -1783,7 +1804,7 @@
         <ul class="ck">
           <li>
             Ant-Man, Wasp, Angel, Spectrum and Mod Store heroes such as Invisible Woman show each form's
-            <b>art, stats and hand size</b>.
+            <b>art and stats</b>, and its hand size where that changes.
           </li>
           <li>Pick <b>art panels, cards or portrait buttons</b> under Forms in Table view.</li>
           <li>
@@ -1843,8 +1864,8 @@
           <ul class="ck">
             <li>The panel adds each attack up: <b>ATK, boost icons, DEF, and what it comes to</b>.</li>
             <li>“Who defends?” gives a name and the damage they would take on each button.</li>
-            <li>The recap reads as a grid or as a list, one line for each thing that happened.</li>
-            <li><b>Watch again</b> plays the phase back on the table, then brings you to the recap.</li>
+            <li>On the new tables, the recap reads as a grid or as a list, one line for each thing that happened.</li>
+            <li>There, <b>Watch again</b> plays the phase back, then brings you to the recap.</li>
             <li>An attack you prevent whole says <b>Dodged!</b></li>
           </ul>
         </div>
@@ -1936,8 +1957,8 @@
           <div class="eb">Asked of your hand</div>
           <h3>Hold them up</h3>
           <p>
-            A discard, the mulligan or a card's own question lifts your hand large over the table.
-            <b>Peek at table</b> is always there.
+            On the new tables, a discard or a card's own question lifts your hand large. <b>Peek at table</b> lets you
+            see the cards behind it.
           </p>
         </div>
         <div class="paper">
@@ -2092,7 +2113,7 @@
           >
             <source src="img/phone-playmat.mp4" type="video/mp4" />
           </video>
-          <figcaption>Playmat on a phone, no tabs</figcaption>
+          <figcaption>Playmat on a phone: no tabs, and drag turned on</figcaption>
         </figure>
         <figure class="a">
           <video
@@ -2108,7 +2129,7 @@
           >
             <source src="img/phone-faceoff.mp4" type="video/mp4" />
           </video>
-          <figcaption>Face-off on a phone, no tabs</figcaption>
+          <figcaption>Face-off on a phone: no tabs, and drag turned on</figcaption>
         </figure>
         <figure class="a">
           <video
@@ -2156,7 +2177,7 @@
             width="1600"
             height="675"
             loading="lazy"
-            alt="Face-off on an ultrawide screen, with the encounter deck, environments and minions larger beside the villain"
+            alt="Face-off on an ultrawide screen, with the encounter deck and minions larger beside the villain"
           />
           <figcaption>An ultrawide screen: the villain's cards stand beside the villain</figcaption>
         </figure>
@@ -2304,7 +2325,7 @@
       <div class="box">
         <ul class="ck">
           <li>On a computer, room chat on the new tables is a small window you can drag, or pop out.</li>
-          <li>Holding a finger on a card shows it large until your next press.</li>
+          <li>On the new tables, holding a finger on a card shows it large until your next press.</li>
           <li>
             The game log says when an Infinity Stone will act, and when a villain at 0 hit points can't be defeated yet.
           </li>
@@ -2378,7 +2399,7 @@
         </div>
         <div class="tile">
           <h4>Lines added</h4>
-          <div class="n c-green">181,509</div>
+          <div class="n c-green">181,531</div>
           <p>two tables, their animations, their tests and this report.</p>
         </div>
         <div class="tile">
