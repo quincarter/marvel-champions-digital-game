@@ -16,6 +16,7 @@ import type { ChoicePrompt } from "@mc/engine";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { describe, expect, test } from "vitest";
 import { activeVillain, choiceId, frameId, type GameState, type PendingChoice, type StackFrame } from "@mc/engine";
+import { inLanguage } from "../i18n/translate.js";
 import { abilityId } from "@mc/content";
 import { POOL_CARDS, POOL_DEPS } from "../content/pool.js";
 import { CampaignService } from "../campaign/campaign-service.js";
@@ -425,6 +426,12 @@ describe("promptTitleOf, an any-player-control card's controller", () => {
       "Choose a player",
     );
   });
+});
+
+test("a Response's counter cost asks how many of which counters", () => {
+  const prompt = { kind: "chooseCostCounters", counterType: "charge", min: 1, max: 3 } as ChoicePrompt;
+  expect(promptTitleOf(prompt, POOL_DEPS)).toBe("Remove how many charge counters?");
+  inLanguage("es", () => expect(promptTitleOf(prompt, POOL_DEPS)).toBe("¿Cuántos contadores (carga) quitas?"));
 });
 
 describe("promptTitleOf, restricted discard", () => {

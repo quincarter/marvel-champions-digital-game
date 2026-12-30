@@ -24,7 +24,7 @@ export interface BarBox {
 }
 
 export interface CostCountsLayout {
-  /** The bar's whole height: `rowHeight` per row of counts, plus the question's line when it is stacked. */
+  /** The bar's whole height: its rows (`rowHeight` each, less in a short hand area) and a stacked question's line. */
   readonly height: number;
   /** The question: beside the counts (vertically centred on the first row) or on its own line above them. */
   readonly question: BarBox & { readonly stacked: boolean };
@@ -33,47 +33,122 @@ export interface CostCountsLayout {
 }
 
 export interface CostStepperLayout {
-  /** The bar's whole height: one `rowHeight`, plus the question's own line when it is stacked above the controls. */
+  /** The bar's whole height: its rows (`rowHeight` each, less in a short hand area) and a stacked question's line. */
   readonly height: number;
   /** The question: beside the controls when there is room, else on its own line above them. */
   readonly question: BarBox & { readonly stacked: boolean };
   readonly minus: BarBox;
   readonly value: BarBox;
   readonly plus: BarBox;
+  /** The quick numbers: after + where the bar has the width, else on a row of their own under the controls. */
+  readonly quick: readonly BarBox[];
   readonly confirm: BarBox;
   readonly cancel: BarBox;
 }
 
-/** The − value + Confirm … Cancel stepper a long list of counts becomes: one `rowHeight` row, the question beside or above. */
-export function costStepperLayout(barWidth: number, rowHeight: number): CostStepperLayout {
+/** The width of the stepper's own controls: − and +, the number, Confirm, and the four with the gaps between them. */
+const STEPPER = { step: 44, valueWidth: 56, confirmWidth: 72, least: 44 + 56 + 44 + 72 + COUNT_GAP * 3 } as const;
+/** A quick number in the row, and its gap. */
+const QUICK_CELL = STEPPER.step + COUNT_GAP;
+/** The narrowest the question gets beside the controls, on two lines. */
+const LEAST_QUESTION = 90;
+/** What it is left while there are still two quick numbers: its letters stay a size to read. */
+const FAIR_QUESTION = 130;
+
+/** What the − value + Confirm … Cancel row leaves the question and the quick numbers. */
+const besideSteps = (barWidth: number): number =>
+  barWidth - cancelWidthOf(barWidth) - 10 - COUNT_GAP - STEPPER.least - 12;
+
+/**
+ * How many quick numbers to offer, up to `most`: fewer where a second row of them would push the hand off the screen
+ * (`maxHeight`) and some still fit in the one row (an iPhone SE held sideways). Fewer than two say too little.
+ */
+export function quickCountThatFits(barWidth: number, rowHeight: number, most: number, maxHeight: number): number {
+  if (rowHeight * 2 <= maxHeight) return most;
+  const inRow = (question: number): number => Math.floor((besideSteps(barWidth) - question) / QUICK_CELL);
+  return inRow(LEAST_QUESTION) >= 2 ? Math.min(most, Math.max(2, inRow(FAIR_QUESTION))) : most;
+}
+
+/**
+ * The − value + (quick numbers) Confirm … Cancel stepper a long list of counts becomes, the question beside or above.
+ * The quick numbers join the row where they leave the question 220 px, or `LEAST_QUESTION` where a second row would
+ * pass `maxHeight`, what the hand area spares beside a row of cards. `hardMax`: the whole hand area (`tightRows`).
+ */
+export function costStepperLayout(
+  barWidth: number,
+  rowHeight: number,
+  quickCount = 0,
+  maxHeight = Number.POSITIVE_INFINITY,
+  hardMax = Number.POSITIVE_INFINITY,
+): CostStepperLayout {
   const cancelWidth = cancelWidthOf(barWidth);
   const cancelX = barWidth - cancelWidth - 10;
-  const step = 44;
-  const valueWidth = 56;
-  const confirmWidth = 72;
-  const controls = step + valueWidth + step + confirmWidth + COUNT_GAP * 3;
+  const { step, valueWidth, confirmWidth, least } = STEPPER;
+  const quickRoom = quickCount * QUICK_CELL;
+  const besideAll = besideSteps(barWidth) - quickRoom;
+  const inRow = besideAll >= 220 || (besideAll >= LEAST_QUESTION && rowHeight * 2 > maxHeight);
+  const controls = least + (inRow ? quickRoom : 0);
   const besideWidth = cancelX - COUNT_GAP - controls - 12;
-  const beside = besideWidth >= 90;
-  const top = beside ? 0 : QUESTION_ROW;
+  const beside = besideWidth >= LEAST_QUESTION;
+  const rows = quickCount > 0 && !inRow ? 2 : 1;
+  const { question, row, inset } = tightRows(rows, rowHeight, beside ? 0 : QUESTION_ROW, hardMax);
   const left = beside ? 12 + Math.min(besideWidth, 220) + 4 : Math.max(6, cancelX - COUNT_GAP - controls);
-  const box = (x: number, width: number): BarBox => ({ x, y: top + 4, width, height: rowHeight - 8 });
+  const box = (x: number, width: number): BarBox => ({ x, y: question + inset, width, height: row - inset * 2 });
+  const afterPlus = left + 2 * step + valueWidth + COUNT_GAP * 3;
+  const under = Math.min(MAX_COUNT_WIDTH, (barWidth - 20 - COUNT_GAP * (quickCount - 1)) / Math.max(1, quickCount));
+  const quick = Array.from({ length: quickCount }, (_, i): BarBox =>
+    inRow
+      ? box(afterPlus + i * (step + COUNT_GAP), step)
+      : { ...box(10 + i * (under + COUNT_GAP), under), y: question + row + inset },
+  );
   return {
-    height: top + rowHeight,
+    height: question + row * rows,
     question: beside
-      ? { x: 12, y: 0, width: Math.min(besideWidth, 220), height: rowHeight, stacked: false }
-      : { x: 12, y: 4, width: barWidth - 24, height: QUESTION_ROW - 4, stacked: true },
+      ? { x: 12, y: 0, width: Math.min(besideWidth, 220), height: row, stacked: false }
+      : stackedQuestion(barWidth, question),
     minus: box(left, step),
     value: box(left + step + COUNT_GAP, valueWidth),
     plus: box(left + step + valueWidth + COUNT_GAP * 2, step),
-    confirm: box(left + 2 * step + valueWidth + COUNT_GAP * 3, confirmWidth),
+    quick,
+    confirm: box(afterPlus + (inRow ? quickRoom : 0), confirmWidth),
     cancel: box(cancelX, cancelWidth),
   };
 }
 
 const cancelWidthOf = (barWidth: number): number => Math.max(64, Math.min(110, barWidth * 0.12));
 
-/** `count` buttons on a bar `barWidth` wide whose single row is `rowHeight` tall. */
-export function costCountsLayout(barWidth: number, rowHeight: number, count: number): CostCountsLayout {
+const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
+
+/**
+ * `rows` of buttons under a question line `question` high (0 when it stands beside them), in `hardMax`: the whole hand
+ * area, with the action bar drawn right under it. A bar that would run past it (a 320x568 phone's 120 px, two rows)
+ * tightens rather than slide under: first the question line, down to `MIN_QUESTION_ROW`, then the space around each
+ * button (`inset`), never a button below `hit.target`.
+ */
+function tightRows(
+  rows: number,
+  rowHeight: number,
+  question: number,
+  hardMax: number,
+): { readonly question: number; readonly row: number; readonly inset: number } {
+  const line = question === 0 ? 0 : clamp(hardMax - rows * rowHeight, MIN_QUESTION_ROW, question);
+  const row = clamp(Math.floor((hardMax - line) / rows), MIN_GRID_ROW, rowHeight);
+  return { question: line, row, inset: Math.min(4, Math.floor((row - hit.target) / 2)) };
+}
+
+/** The question on its own line of `height` above the buttons, across the bar. */
+const stackedQuestion = (barWidth: number, height: number): BarBox & { readonly stacked: boolean } => {
+  const y = height < QUESTION_ROW ? 2 : 4;
+  return { x: 12, y, width: barWidth - 24, height: height - y, stacked: true };
+};
+
+/** `count` buttons on a bar `barWidth` wide whose single row is `rowHeight` tall. `hardMax`: see `tightRows`. */
+export function costCountsLayout(
+  barWidth: number,
+  rowHeight: number,
+  count: number,
+  hardMax = Number.POSITIVE_INFINITY,
+): CostCountsLayout {
   const n = Math.max(1, count);
   const cancelWidth = cancelWidthOf(barWidth);
   const cancelX = barWidth - cancelWidth - 10;
@@ -92,20 +167,23 @@ export function costCountsLayout(barWidth: number, rowHeight: number, count: num
   const perRow = Math.max(1, Math.min(n, Math.floor((room + COUNT_GAP) / (MIN_COUNT_WIDTH + COUNT_GAP))));
   const rows = Math.ceil(n / perRow);
   const width = Math.max(MIN_COUNT_WIDTH, Math.min(MAX_COUNT_WIDTH, (room - COUNT_GAP * (perRow - 1)) / perRow));
-  const top = fitsBeside ? 0 : QUESTION_ROW;
-  const counts = Array.from({ length: n }, (_, i): BarBox => {
-    const row = Math.floor(i / perRow);
-    const column = i % perRow;
-    return { x: left + column * (width + COUNT_GAP), y: top + row * rowHeight + 4, width, height: rowHeight - 8 };
+  const tight = tightRows(rows, rowHeight, fitsBeside ? 0 : QUESTION_ROW, hardMax);
+  const boxOf = (x: number, line: number, wide: number): BarBox => ({
+    x,
+    y: tight.question + line * tight.row + tight.inset,
+    width: wide,
+    height: tight.row - tight.inset * 2,
   });
-  const height = top + rows * rowHeight;
+  const counts = Array.from({ length: n }, (_, i): BarBox =>
+    boxOf(left + (i % perRow) * (width + COUNT_GAP), Math.floor(i / perRow), width),
+  );
   return {
-    height,
+    height: tight.question + rows * tight.row,
     question: fitsBeside
-      ? { x: 12, y: 0, width: wideTitle - 16, height: rowHeight, stacked: false }
-      : { x: 12, y: 4, width: barWidth - 24, height: QUESTION_ROW - 4, stacked: true },
+      ? { x: 12, y: 0, width: wideTitle - 16, height: tight.row, stacked: false }
+      : stackedQuestion(barWidth, tight.question),
     counts,
-    cancel: { x: cancelX, y: top + 4, width: cancelWidth, height: rowHeight - 8 },
+    cancel: boxOf(cancelX, 0, cancelWidth),
   };
 }
 
@@ -184,23 +262,16 @@ export function costBranchesLayout(
   }
   const width = cellWidth(columns);
   const rows = Math.ceil(cells / columns);
-  // `hardMax` is the whole hand area: the action bar is drawn right under it, so a grid that still runs past it (a
-  // 320x568 phone's 120 px, two rows of two) tightens rather than slide under it: first the question line, down to
-  // `MIN_QUESTION_ROW`, then the space around each button, never a button below `hit.target`.
-  const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
-  const questionRow = clamp(hardMax - rows * rowHeight, MIN_QUESTION_ROW, QUESTION_ROW);
-  const gridRow = clamp(Math.floor((hardMax - questionRow) / rows), MIN_GRID_ROW, rowHeight);
-  const inset = Math.min(4, Math.floor((gridRow - hit.target) / 2));
+  const { question, row: gridRow, inset } = tightRows(rows, rowHeight, QUESTION_ROW, hardMax);
   const at = (i: number): BarBox => ({
     x: 10 + (i % columns) * (width + COUNT_GAP),
-    y: questionRow + Math.floor(i / columns) * gridRow + inset,
+    y: question + Math.floor(i / columns) * gridRow + inset,
     width,
     height: gridRow - 2 * inset,
   });
-  const questionTop = questionRow < QUESTION_ROW ? 2 : 4;
   return {
-    height: questionRow + rows * gridRow,
-    question: { x: 12, y: questionTop, width: barWidth - 24, height: questionRow - questionTop, stacked: true },
+    height: question + rows * gridRow,
+    question: stackedQuestion(barWidth, question),
     options: Array.from({ length: n }, (_, i) => at(i)),
     cancel: at(n),
     wrap: !holds(width),

@@ -78,6 +78,7 @@ import {
 } from "@mc/engine";
 import { setupCallCopyFor } from "../campaign/story.js";
 import { abilityLabelOf } from "./ability-label.js";
+import { costChoiceTitle } from "./cost-choice-model.js";
 import { cardName, formWords, numberWord, seatFormName, shortFaceUpName } from "./names.js";
 
 /** The card (and, when unambiguous, the ability) a pending choice traces back to. */
@@ -423,6 +424,13 @@ export function isDeckDiscardSize(state: GameState | undefined, choice: Pick<Pen
   return frame?.kind === "effects" && frame.effects[frame.cursor + 1]?.kind === "payDeckDiscardChoice";
 }
 
+/** Whether a `chooseNumber` asks for the X of a Response's or Interrupt's cost (the engine's `askCostX`). */
+function isCostX(state: GameState | undefined, choice: Pick<PendingChoice, "frameId">): boolean {
+  if (!state || choice.frameId === null) return false;
+  const frame = state.stack.find((candidate) => candidate.frameId === choice.frameId);
+  return frame?.kind === "window" && frame.awaiting === "costX";
+}
+
 /** What a `chooseFromList` prompt asks for, by its list (docs/phase7-wave7.md §3.33). */
 const CHOICE_LIST_TITLES: Record<ChoiceList, MessageKey> = { cardType: "choice.title.cardType" };
 
@@ -516,6 +524,8 @@ export function promptTitleOf(
       ? base
       : t("choice.title.divideEachAtLeast", { base, count: prompt.eachAtLeast });
   }
+  if (kind === "chooseCostCounters")
+    return costChoiceTitle({ kind: "counters", min: prompt.min, max: prompt.max, label: prompt.counterType });
   if (kind === "choosePaidResources") return choosePaidResourcesTitle();
   if (kind === "pairCards") return pairCardsTitle();
   if (kind === "chooseTarget" && prompt.slot === DAMAGE_POOL_SLOT) {
@@ -529,6 +539,7 @@ export function promptTitleOf(
         ? tPlural("choice.title.deckDiscardUpTo", prompt.max)
         : t("choice.title.deckDiscardRange", { min: prompt.min, max: prompt.max });
     }
+    if (counts && isCostX(state, { frameId: counts.frameId ?? null })) return t("costChoice.counters.chooseX");
     return prompt.min === prompt.max
       ? t("choice.title.numberExact", { n: prompt.min })
       : t("choice.title.numberRange", { min: prompt.min, max: prompt.max });

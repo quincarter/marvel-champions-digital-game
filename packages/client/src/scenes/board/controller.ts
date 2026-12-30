@@ -2265,6 +2265,16 @@ export class BoardController {
     this.#host.redraw();
   }
 
+  /** Puts the open prompt's stepper on `value`, one of its own (a quick number), then redraws. */
+  setCostX(value: number): void {
+    const s = this.#selection;
+    if (s.kind !== "choosingCostSelection" || s.prompt.kind !== "counters") return;
+    const stepIndex = costCountValues(s.prompt).indexOf(value);
+    if (stepIndex < 0) return;
+    this.#selection = { ...s, stepIndex };
+    this.#host.redraw();
+  }
+
   /** Pays the stepper's held value. */
   async confirmCostStep(): Promise<void> {
     const value = this.costStepValue();

@@ -31,7 +31,9 @@ import {
 import type { AbilityId } from "@mc/content";
 import { t, tPlural, type MessageKey } from "../i18n/translate.js";
 import { eachPlayerPhrase } from "./ability-label.js";
+import { shownCounterName } from "./grid-space-name.js";
 import { traitWord } from "./ability-refusal.js";
+import { COUNT_BUTTON_LIMIT } from "./quick-numbers.js";
 
 export type CostChoicePrompt =
   | { readonly kind: "branch"; readonly options: readonly { readonly branch: number; readonly label: string }[] }
@@ -62,12 +64,9 @@ export function costCountValues(prompt: Extract<CostChoicePrompt, { kind: "count
   return prompt.values ?? Array.from({ length: prompt.max - prompt.min + 1 }, (_, i) => prompt.min + i);
 }
 
-/** Up to this many numbers are one button each (one or two rows on a phone); more become a stepper. */
-export const COUNT_BUTTON_LIMIT = 12;
-
 /**
- * How a counter-count prompt is drawn: a button per number, or, when a "Choose X" cost lists hundreds of payable values,
- * a − / + stepper over the sorted values (one bar row however many there are).
+ * How a counter-count prompt is drawn: a button per number, or, past `COUNT_BUTTON_LIMIT`, a − / + stepper over the
+ * sorted values with a few quick numbers (`quickNumbers`), which takes the same room however many there are.
  */
 export function costCountsMode(prompt: Extract<CostChoicePrompt, { kind: "counters" }>): "buttons" | "stepper" {
   return costCountValues(prompt).length > COUNT_BUTTON_LIMIT ? "stepper" : "buttons";
@@ -87,9 +86,9 @@ export function costChoiceTitle(prompt: CostChoicePrompt): string {
   // The arrow points at the choices: the bar's red title read as the button to press (#1339).
   if (prompt.kind === "branch") return t("costChoice.branch.title");
   if (prompt.kind === "counterTypes") return t("costChoice.counterTypes.title");
-  if (prompt.selects === "x") return "Choose X";
-  const noun = prompt.label === "counters" ? "counters" : `${prompt.label} counters`;
-  return `Remove how many ${noun}?`;
+  if (prompt.selects === "x") return t("costChoice.counters.chooseX");
+  if (prompt.label === "counters") return t("costChoice.counters.title");
+  return t("costChoice.counters.titleOf", { type: counterTypeName(prompt.label) });
 }
 
 /**
@@ -500,11 +499,11 @@ export function costChoicePromptFor(
 }
 
 /**
- * A counter type as a player reads it: the engine's `allPurpose` is "all-purpose" ("genérico" in Spanish). Other types
- * are the card's own words (a Uses keyword's "charge"), shown as the card data names them.
+ * A counter type as a player reads it: the engine's `allPurpose` is "all-purpose" ("genérico" in Spanish), and the
+ * others are in the game log's words ("carga" for a Uses keyword's "charge"), or as the card data names them.
  */
 const counterTypeName = (type: string): string =>
-  type === "allPurpose" ? t("costChoice.counterTypes.allPurpose") : type;
+  type === "allPurpose" ? t("costChoice.counterTypes.allPurpose") : shownCounterName(type);
 
 /** Every way of taking `amount` counters from what a card holds, `byType`, the card's own order kept. */
 function counterSplits(

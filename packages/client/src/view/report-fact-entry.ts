@@ -4,6 +4,10 @@
  * so the sheet shows a stepper and answers with the number in decimal digits (`reportedNumberOf` is the engine's own
  * check, used here to confirm every answer the stepper can build is one the engine accepts).
  *
+ * A `chooseNumber` with more numbers than fit as a button each ("remove any number of counters" with 30 of them) is
+ * asked the same way: its options are those same digits. So is a Response's "remove up to N counters" cost
+ * (`chooseCostCounters`), whose options run from the most down.
+ *
  * A yes/no fact ("did you talk this phase?") has two options and is drawn as the ordinary option list, so it is not
  * handled here.
  *
@@ -12,6 +16,8 @@
  */
 
 import { reportedNumberOf, type PendingChoice } from "@mc/engine";
+import { t } from "../i18n/translate.js";
+import { COUNT_BUTTON_LIMIT, quickNumbers } from "./quick-numbers.js";
 
 /** No cap (Q49): the engine's own bound, so plus keeps going. */
 export const REPORT_NUMBER_MAX = Number.MAX_SAFE_INTEGER;
@@ -26,16 +32,34 @@ export interface ReportNumberEntry {
   readonly unit: string;
   /** Absolute values one press sets, smallest first. */
   readonly quickPicks: readonly number[];
-  /** What the number starts at: nothing was measured, so 0. */
+  /** What the number starts at: the least there is (nothing was measured, so 0 for a report). */
   readonly start: number;
 }
 
-/** The stepper for this choice, or null when it is not a whole-number report (the option list handles it). */
-export function reportNumberEntryOf(choice: Pick<PendingChoice, "prompt">): ReportNumberEntry | null {
+/** The stepper for this choice, or null when it is not a number to report or a long count (the option list handles it). */
+export function reportNumberEntryOf(choice: Pick<PendingChoice, "prompt" | "options">): ReportNumberEntry | null {
   const prompt = choice.prompt;
+  if (prompt.kind === "chooseNumber" || prompt.kind === "chooseCostCounters")
+    return countEntryOf(prompt, choice.options);
   if (prompt.kind !== "reportFact" || prompt.answer !== "wholeNumber") return null;
   return { min: 0, max: REPORT_NUMBER_MAX, unit: "min", quickPicks: [0, 5, 15, 30, 60], start: 0 };
 }
+
+/** The stepper for a long count, or null for a short one, and for one with gaps, whose answers are not every number. */
+function countEntryOf(
+  { min, max }: { readonly min: number; readonly max: number },
+  options: PendingChoice["options"],
+): ReportNumberEntry | null {
+  if (options.length <= COUNT_BUTTON_LIMIT || options.length !== max - min + 1) return null;
+  const values = options.map((_option, index) => min + index);
+  const answers = new Set<string>(options.map((option) => option.optionId));
+  if (values.some((value) => !answers.has(String(value)))) return null;
+  return { min, max, unit: `/ ${max}`, quickPicks: quickNumbers(values), start: min };
+}
+
+/** Why − or + goes no further. */
+export const reportLimitReason = (entry: ReportNumberEntry, control: ReportControl): string =>
+  control === "minus" ? t("choice.number.least", { n: entry.min }) : t("choice.number.most");
 
 /** The controls in the order focus walks them. */
 export function reportControlsOf(entry: ReportNumberEntry): readonly ReportControl[] {
@@ -53,9 +77,9 @@ export function clampReport(entry: ReportNumberEntry, value: number): number {
   return Math.min(entry.max, Math.max(entry.min, Math.trunc(value)));
 }
 
-/** Whether `control` would change anything (a disabled minus at the floor, plus at the cap). */
+/** Whether `control` can be pressed: not a minus at the floor or a plus at the cap. The held number stays lit instead. */
 export function reportControlEnabled(entry: ReportNumberEntry, value: number, control: ReportControl): boolean {
-  return pressReportControl(entry, value, control) !== value;
+  return control.startsWith("set:") || pressReportControl(entry, value, control) !== value;
 }
 
 /** The engine answer for a value: its one selection, the number in decimal digits. */
