@@ -5,7 +5,8 @@
  *
  * Every tap control (this, `McButton`, a row tap zone) also registers with its scene's tap router below, which is
  * what keeps a tap that straddles a redraw: a control is judged by where the press went down and came up, not by
- * which zone instance existed at each moment.
+ * which zone instance existed at each moment. A press that comes right after a redraw needs no saving: the new zones
+ * take it (`ui/fresh-zones.ts`), which is also what lets a drag or a hold begin there.
  */
 import Phaser from "phaser";
 import { drawnAbove } from "../view/draw-order.js";
@@ -229,7 +230,7 @@ export function hitRect(zone: Phaser.GameObjects.Zone): { x: number; y: number; 
 
 /**
  * Registers a tap control with its scene's router: a press that went down and came up over `id` completes
- * through `fire` even when the zone that saw the press was rebuilt in between (or did not exist yet). `fire` must
+ * through `fire` even when the zone that saw the press was rebuilt in between. `fire` must
  * call `noteTapFired` when it presses, so the router never presses a second time for the same gesture.
  */
 export function registerTap(
