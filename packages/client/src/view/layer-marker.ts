@@ -48,25 +48,36 @@ const aboveZone = (zone: Rect, height: number): MarkerSpot => ({
 });
 
 /**
- * The same marker among a small table's headings, which have no caption beside them: on the first line of `words` (the
- * headings and Sort), as far right as it lies on none of them nor on the hero's card, `hero`. Where the line is full it
- * goes just above the zone, as the other marker does.
+ * The same marker among a small table's headings, which have no caption beside them: on the highest line of `words`
+ * (the headings and Sort) with room for it, as far right as it lies on none of them nor on `inWay` (the hero's card,
+ * your piles). Where every line is full it goes under the first one, at the right end, and never above the zone,
+ * where the main scheme's threat may be.
  */
 export function layerMarkerAmong(
   zone: Rect,
   marker: { readonly width: number; readonly height: number },
   words: readonly Rect[],
-  hero: Rect | null,
+  inWay: readonly (Rect | null | undefined)[],
 ): MarkerSpot {
-  const first = [...words].sort((a, b) => a.y - b.y)[0];
-  const y = first ? first.y + first.height / 2 : zone.y + HEADER_CENTER;
-  const inWay = hero ? [...words, hero] : words;
-  const ends = [zone.x + zone.width, ...inWay.map((rect) => rect.x - MARKER_GAP)].sort((a, b) => b - a);
-  for (const end of ends) {
-    const spot = { x: end - marker.width, y: y - marker.height / 2, width: marker.width, height: marker.height };
-    if (spot.x >= zone.x && !inWay.some((rect) => rectsOverlap(spot, rect))) return { x: spot.x, y };
+  const taken = [...words, ...inWay.filter((rect) => rect !== null && rect !== undefined)];
+  const ends = [zone.x + zone.width, ...taken.map((rect) => rect.x - MARKER_GAP)].sort((a, b) => b - a);
+  /** The clear spot furthest right on the line `y`. */
+  const on = (y: number, clearOf: readonly Rect[]): MarkerSpot | undefined =>
+    ends
+      .map((end) => ({ x: end - marker.width, y }))
+      .find(
+        ({ x }) =>
+          x >= zone.x && !clearOf.some((rect) => rectsOverlap({ ...marker, x, y: y - marker.height / 2 }, rect)),
+      );
+  const lines = [...words].sort((a, b) => a.y - b.y);
+  const first = lines[0];
+  if (!first) return on(zone.y + HEADER_CENTER, taken) ?? { x: zone.x, y: zone.y + HEADER_CENTER };
+  for (const { y, height } of lines) {
+    const spot = on(y + height / 2, taken);
+    if (spot) return spot;
   }
-  return aboveZone(zone, marker.height);
+  const under = first.y + first.height + MARKER_GAP + marker.height / 2;
+  return on(under, taken) ?? { x: Math.max(zone.x, zone.x + zone.width - marker.width), y: under };
 }
 
 const MARKER_GAP = 4;

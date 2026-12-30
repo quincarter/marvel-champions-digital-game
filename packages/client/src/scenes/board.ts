@@ -5905,10 +5905,14 @@ export class BoardScene extends Phaser.Scene {
     if (!play) return;
     const height = 14;
     // Both sit in the zone's header row past its caption, or just above the zone where the scroll count is in the way
-    // (`view/layer-marker.ts`): the long table and the phone's tabbed board share it.
+    // (`view/layer-marker.ts`): the long table and the phone's tabbed board share it. A table of picture tiles has no
+    // caption, so there they find room among the headings.
     const spot = (width: number, shown: number) =>
       layout.pictureTiles
-        ? layerMarkerAmong(play, { width, height: shown }, this.#playHeadings(), layout.zones.me)
+        ? layerMarkerAmong(play, { width, height: shown }, this.#playHeadings(), [
+            layout.zones.me,
+            layout.zones.myPiles,
+          ])
         : layerMarkerSpot(play, {
             width,
             height: shown,

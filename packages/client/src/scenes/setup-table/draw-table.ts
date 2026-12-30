@@ -346,7 +346,8 @@ export function drawTable(input: DrawTableInput): DrawnTable {
         drawSide(ctx, sides.hero, withoutForms(model, frame.countedInPlay), {
           kind: "hero",
           playerId: model.perspectiveId,
-          statsElsewhere: powersSayStats(layout),
+          // A low table's row of powers is not drawn during setup, so his side says his numbers.
+          statsElsewhere: powersSayStats(layout, true),
           covers,
           dealt: model.myDealt,
           aside: heroSideCards(model, layout),
