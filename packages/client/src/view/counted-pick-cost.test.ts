@@ -135,12 +135,12 @@ describe("Energy Surge: which counter comes off a Uses upgrade holding two types
 
   afterEach(useEnglish);
 
-  test("in Spanish: the question and the guide's 'genérico' for an all-purpose counter", () => {
+  test("in Spanish: the question, the log's 'carga' and the guide's 'genérico' for an all-purpose counter", () => {
     useSpanish();
     const t = testing.energySurgeGame();
     const prompt = counterTypesPromptFor(t.state, t.deps, surge(t))!;
     expect(costChoiceTitle(prompt)).toBe("¿Qué contadores quitas?");
-    expect(prompt.kind === "counterTypes" && prompt.options.map((o) => o.label)).toEqual(["1 charge", "1 genérico"]);
+    expect(prompt.kind === "counterTypes" && prompt.options.map((o) => o.label)).toEqual(["1 carga", "1 genérico"]);
   });
 
   test.each([

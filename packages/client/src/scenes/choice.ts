@@ -291,12 +291,14 @@ import {
   reportControlEnabled,
   reportControlLabel,
   reportControlsOf,
+  reportLimitReason,
   reportNumberEntryOf,
   reportValueOf,
   reportValueText,
   type ReportControl,
   type ReportNumberEntry,
 } from "../view/report-fact-entry.js";
+import { reportStepperLayout, type ReportStepperLayout } from "../view/report-stepper-layout.js";
 import { breakAnswerAt, breakReadout, breakStartedAt, clearBreakStart, isBreakChoice } from "../view/break-timer.js";
 import { lookAtCaption, lookAtAdvisoryOf, lookAtGateOf, lookAtTitleOf } from "../view/look-at-choice.js";
 import { stepFocus } from "../view/focus.js";
@@ -1108,6 +1110,16 @@ export class ChoiceOverlay extends Phaser.Scene {
         rect: { x: x + sheetWidth - side, y, width: side, height: ROW },
         onClick: () => step(1),
       });
+      const cell = (sheetWidth - GAP * (report.quickPicks.length - 1)) / Math.max(1, report.quickPicks.length);
+      report.quickPicks.forEach((pick, index) =>
+        addButton({
+          kind: "onInk",
+          label: String(pick),
+          type: typeRole.label,
+          rect: { x: x + index * (cell + GAP), y: y + ROW + GAP, width: cell, height: ROW },
+          onClick: () => step(pick - value),
+        }),
+      );
       addButton({
         kind: "primary",
         label: t("choice.confirm"),
@@ -1846,7 +1858,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       noteTop,
       isAcknowledgeOnly(choice)
         ? lookAtAdvisoryOf(state.game, choice)
-        : isBreakChoice(choice)
+        : reportNumberEntryOf(choice) !== null
           ? ""
           : (this.#localNow()?.note(this.#selected) ??
             chosenResourcesNoteOf(choice.prompt) ??
@@ -1984,16 +1996,15 @@ export class ChoiceOverlay extends Phaser.Scene {
       return;
     }
     if (reportEntry) {
-      const controls = reportControlsOf(reportEntry);
+      const area = { x: sheet.x + 12, y: listTop, width: sheet.width - 24, height: listHeight };
+      const laid = reportStepperLayout(area, reportEntry.quickPicks.length);
+      const drawn = new Set(laid.picks.map(({ index }) => `set:${reportEntry.quickPicks[index]!}`));
+      const controls = reportControlsOf(reportEntry).filter((each) => !each.startsWith("set:") || drawn.has(each));
       this.#route = [
         ...controls.map((control): ChoiceFocusTarget => ({ kind: "report", control })),
         ...choiceFocusOrder([], false),
       ];
-      this.#drawReportStepper(
-        { x: sheet.x + 12, y: listTop, width: sheet.width - 24, height: Math.max(hit.target * 3, listHeight) },
-        reportEntry,
-        controls,
-      );
+      this.#drawReportStepper(area, reportEntry, laid);
       this.#drawCommit(sheet, commitTop, choice);
       this.cameras.main.setBackgroundColor(cssOf(accent.heroRed.hex, 0));
       const guideStripRects = guideStrip
@@ -4877,10 +4888,8 @@ export class ChoiceOverlay extends Phaser.Scene {
    * The stepper for a whole-number report: a big "7 min" between a minus and a plus, then quick picks below. The
    * value lives in `#selected` (the number's digits, the engine's own answer form), so Confirm sends it unchanged.
    */
-  #drawReportStepper(area: Rect, entry: ReportNumberEntry, controls: readonly ReportControl[]): void {
+  #drawReportStepper(area: Rect, entry: ReportNumberEntry, laid: ReportStepperLayout): void {
     const value = reportValueOf(entry, this.#selected);
-    const side = hit.primary;
-    const stepRow: Rect = { x: area.x, y: area.y, width: area.width, height: side };
     const place = (control: ReportControl, rect: Rect): void => {
       this.#buttons.push(
         new McButton(this, {
@@ -4889,41 +4898,28 @@ export class ChoiceOverlay extends Phaser.Scene {
           type: typeRole.barTitle,
           rect,
           enabled: reportControlEnabled(entry, value, control),
-          reason: control === "minus" ? "0 is the least" : "that is the most",
+          reason: reportLimitReason(entry, control),
           selected: control.startsWith("set:") && Number(control.slice(4)) === value,
           onClick: () => this.#pressReport(entry, control),
         }),
       );
       this.#focusRects.set(choiceFocusKey({ kind: "report", control }), rect);
     };
-    place("minus", { x: stepRow.x, y: stepRow.y, width: side, height: side });
-    place("plus", { x: stepRow.x + stepRow.width - side, y: stepRow.y, width: side, height: side });
+    place("minus", laid.minus);
+    place("plus", laid.plus);
     const number = this.add
       .text(
-        stepRow.x + stepRow.width / 2,
-        stepRow.y + side / 2,
+        laid.value.x + laid.value.width / 2,
+        laid.value.y + laid.value.height / 2,
         reportValueText(entry, value),
         textStyle(typeRole.barTitle, surface.ink.hex),
       )
       .setOrigin(0.5, 0.5);
-    fitText(number, Math.max(40, stepRow.width - side * 2 - 16), typeRole.barTitle.size);
+    fitText(number, Math.max(40, laid.value.width - 16), typeRole.barTitle.size);
 
-    const picks = controls.filter((control) => control.startsWith("set:"));
-    const gap = 6;
-    const perRow = Math.max(1, Math.min(picks.length, Math.floor((area.width + gap) / (hit.target + 20 + gap))));
-    const cell = (area.width - gap * (perRow - 1)) / perRow;
-    label(this, area.x, stepRow.y + side + 10, "quick picks", typeRole.label, surface.ink.hex, ink.label);
-    const pickTop = stepRow.y + side + 30;
-    picks.forEach((control, index) => {
-      const col = index % perRow;
-      const row = Math.floor(index / perRow);
-      place(control, {
-        x: area.x + col * (cell + gap),
-        y: pickTop + row * (hit.target + gap),
-        width: cell,
-        height: hit.target,
-      });
-    });
+    if (laid.captionY !== null)
+      label(this, area.x, laid.captionY, t("choice.number.quick"), typeRole.label, surface.ink.hex, ink.label);
+    for (const { index, rect } of laid.picks) place(`set:${entry.quickPicks[index]!}`, rect);
   }
 
   /**

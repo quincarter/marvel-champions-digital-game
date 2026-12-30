@@ -18,7 +18,6 @@ import { inLanguage, t } from "../i18n/translate.js";
 import {
   costChoicePromptFor,
   costChoiceTitle,
-  COUNT_BUTTON_LIMIT,
   costCountsMode,
   costCountValues,
   stepperMove,
@@ -28,6 +27,7 @@ import {
   mergedCostSelection,
   type CostChoicePrompt,
 } from "./cost-choice-model.js";
+import { COUNT_BUTTON_LIMIT } from "./quick-numbers.js";
 
 const ROCKET_VS_BADOON: SessionConfig = {
   scenarioId: "infiltrate-the-museum",
@@ -132,6 +132,9 @@ describe("cost-choice mode: an 'up to N' counter cost (We Are Groot)", () => {
   test("the bar asks what the number is for", () => {
     expect(costChoiceTitle({ kind: "counters", min: 1, max: 2, label: "chi" })).toBe("Remove how many chi counters?");
     expect(costChoiceTitle({ kind: "counters", min: 1, max: 4, label: "counters" })).toBe("Remove how many counters?");
+    expect(costChoiceTitle({ kind: "counters", min: 0, max: 30, label: "allPurpose" })).toBe(
+      "Remove how many all-purpose counters?",
+    );
     expect(costChoiceTitle({ kind: "branch", options: [] })).toBe("Pick how to pay →");
   });
 
