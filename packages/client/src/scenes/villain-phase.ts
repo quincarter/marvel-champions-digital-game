@@ -1251,18 +1251,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     if (slides && this.#boardScene()?.looseCardsShown()) this.#boardScene()?.setVillainDock(null);
   }
 
-  /** A seat's View. Under a log that covers the whole table it would turn a table nobody sees. */
+  /** A seat's View. Under a log that has the whole screen it would turn a table nobody sees. */
   #pressSeatView(seat: number): boolean {
-    return !this.#logCovers() && this.#boardScene()?.pressSeatView(seat) === true;
-  }
-
-  /** The log is up with none of the table in sight. */
-  #logCovers(): boolean {
-    const { width, height } = this.scale.gameSize;
-    if (!this.#logView) return false;
-    if (this.#presentation === "full") return true;
-    // Classic keeps the hand in sight under its log.
-    return isSmallScreen(formFactorFor(width, height)) && this.#boardScene()?.looseCardsShown() === true;
+    if (this.#logView && this.#presentation === "full") return false;
+    return this.#boardScene()?.pressSeatView(seat) === true;
   }
 
   /** The log is showing in the phase's panel, for the title bar's line. */
