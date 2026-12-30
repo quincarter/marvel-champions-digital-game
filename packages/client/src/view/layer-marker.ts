@@ -10,7 +10,7 @@
  * the tabs.
  */
 
-import type { Rect } from "./layout.js";
+import { rectsOverlap, type Rect } from "./layout.js";
 import { CAPTION_INSET, CAPTION_WIDTH } from "./play-area-header.js";
 
 /** The header row's centre line below the zone's top. */
@@ -40,3 +40,24 @@ export function layerMarkerSpot(
   if (x + marker.width <= right) return { x, y: zone.y + HEADER_CENTER };
   return { x: zone.x + CAPTION_INSET, y: Math.max(marker.height / 2, zone.y - marker.height / 2 - 2) };
 }
+
+/**
+ * The same marker among a small table's headings, which have no caption beside them: on the first line of `words` (the
+ * headings and Sort), as far right as it lies on none of them. Null where the line is full, and no marker is drawn.
+ */
+export function layerMarkerAmong(
+  zone: Rect,
+  marker: { readonly width: number; readonly height: number },
+  words: readonly Rect[],
+): MarkerSpot | null {
+  const first = [...words].sort((a, b) => a.y - b.y)[0];
+  const y = first ? first.y + first.height / 2 : zone.y + HEADER_CENTER;
+  const ends = [zone.x + zone.width, ...words.map((word) => word.x - MARKER_GAP)].sort((a, b) => b - a);
+  for (const end of ends) {
+    const spot = { x: end - marker.width, y: y - marker.height / 2, width: marker.width, height: marker.height };
+    if (spot.x >= zone.x && !words.some((word) => rectsOverlap(spot, word))) return { x: spot.x, y };
+  }
+  return null;
+}
+
+const MARKER_GAP = 4;
