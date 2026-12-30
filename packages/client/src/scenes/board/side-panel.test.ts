@@ -17,11 +17,11 @@ vi.mock("../../session.js", () => ({
 }));
 
 /** A text or a shape that takes any call: only where things are said matters here. */
-const drawn = (): unknown => {
+const drawn = (text: unknown = ""): unknown => {
   const own: Record<PropertyKey, unknown> = {
     width: 60,
     height: 20,
-    text: "",
+    text,
     style: { strokeThickness: 3 },
     context: { measureText: () => ({ width: 5 }) },
     getTextMetrics: () => ({ ascent: 10 }),
@@ -73,22 +73,48 @@ beforeEach(() => {
   frame = emptyFrame();
 });
 
-function draw(sharing: boolean): void {
+/** A display list in Phaser's order, and what is put together in a container to move as one. */
+function scene() {
+  const list: unknown[] = [];
+  const groups: (readonly unknown[])[] = [];
+  const add =
+    (text = "") =>
+    (): unknown => {
+      const it = drawn(text);
+      list.push(it);
+      return it;
+    };
+  return {
+    groups,
+    sys: { renderer: {} },
+    children: { list, bringToTop: (it: unknown) => list.push(...list.splice(list.indexOf(it), 1)) },
+    add: {
+      graphics: add("plate"),
+      image: add(),
+      text: (_x: number, _y: number, words: string) => add(words)(),
+      container: (_x: number, _y: number, parts: readonly unknown[] = []) => {
+        groups.push(parts);
+        for (const part of parts) list.splice(list.indexOf(part), 1);
+        return add()();
+      },
+    },
+    tweens: { add: () => undefined },
+    textures: { exists: () => false },
+  };
+}
+
+function draw(sharing: boolean, motion: Record<string, unknown> = {}): ReturnType<typeof scene> {
+  const table = scene();
   const active = villain("active", "Proxima Midnight");
   const second = villain("second", "Corvus Glaive");
   const ctx = {
-    scene: {
-      sys: { renderer: {} },
-      children: { list: [], bringToTop: () => undefined },
-      add: { graphics: drawn, text: drawn, image: drawn, container: drawn },
-      textures: { exists: () => false },
-    },
+    scene: table,
     frame,
     game: null,
     formFactor: "desktop",
     looseCards: true,
     art: { request: () => null },
-    motion: new Proxy({}, { get: (_own, key) => () => (key === "statusGhosts" ? [] : null) }),
+    motion: new Proxy(motion, { get: (own, key) => () => own[String(key)] ?? (key === "statusGhosts" ? [] : null) }),
     controller: {
       selection: { kind: "idle" },
       abilityLine: () => null,
@@ -100,6 +126,7 @@ function draw(sharing: boolean): void {
   const model = { villain: active.panel, villains: [active, second] } as unknown as BoardModel;
   const sides = sharing ? { main, other: { side: other, villain: second } } : { main: side, other: null };
   drawVillainSides(ctx, sides, model, {});
+  return table;
 }
 
 test("a story line stands over the active villain, though another has the top of the side", () => {
@@ -115,4 +142,11 @@ test("a story line stands over the active villain, though another has the top of
 test("with the side to himself he has the head of all of it", () => {
   draw(false);
   expect(frame.sideHeads.get("villain")!.y).toBeLessThan(main.rect.y);
+});
+
+test("a Tough that is used up takes its plate with it, not only its word", () => {
+  const ghost = { status: "tough", progress: 0, remainingMs: 300 };
+  const { groups } = draw(false, { statusGhosts: [ghost] });
+  const words = groups.map((parts) => parts.map((part) => (part as { text: string }).text));
+  expect(words).toContainEqual(["plate", "TOUGH"]);
 });
