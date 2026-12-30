@@ -24,7 +24,7 @@ import { drawCharacter, drawFootStrip } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawDealtPile } from "../dealt-pile.js";
 import { boardTokenSize, boardTokenSpot } from "../first-player-token.js";
-import { focusKey, looseDimAlpha } from "../selection.js";
+import { focusKey } from "../selection.js";
 import { addTapTarget } from "../tap-target.js";
 import { drawTeamUpRing } from "../team-up-badge.js";
 
@@ -50,8 +50,7 @@ export function drawLooseIdentity(ctx: BoardDrawContext, rect: Rect, model: Boar
 
   const layout = layoutOf(ctx, card, panel, model, { hpTop, badges, droppedTag });
   drawPlates(ctx, me, layout);
-  if (under && handSize)
-    drawFootStrip(ctx.scene, under, handSize, "note", looseDimAlpha(ctx.controller.selection, me.instanceId));
+  if (under && handSize) drawFootStrip(ctx.scene, under, handSize, "note", 1);
   // After the card, so the pile takes the pointer.
   drawDealtPile(ctx, card, "card", model.perspectiveId, model.myDealt);
   drawRings(ctx, model, layout);
@@ -80,7 +79,7 @@ function layoutOf(
   ];
   // The status marks run along the top right, a second row under them for a Retaliate chip that needs it.
   const mark = Math.max(16, Math.min(26, Math.round(card.width * 0.2)));
-  const markRows = panel.statuses.length > 0 && (panel.retaliate ?? 0) > 0 ? 2 : 1;
+  const markRows = panel.statuses.some((pip) => pip.status !== "tough") && (panel.retaliate ?? 0) > 0 ? 2 : 1;
   return looseIdentityLayout({
     card,
     plates: identityPlates({
@@ -109,14 +108,13 @@ function layoutOf(
 function drawPlates(ctx: BoardDrawContext, panel: CharacterPanel, layout: IdentityLayout): void {
   const { scene } = ctx;
   const id = panel.instanceId;
-  const dim = looseDimAlpha(ctx.controller.selection, id);
   for (const { plate, rect } of layout.plates)
     // Out of the game is said at full strength on the greyed card.
-    drawFootStrip(scene, rect, plate.words, plate.tone, plate.tone === "threat" ? 1 : dim);
+    drawFootStrip(scene, rect, plate.words, plate.tone, 1);
   if (layout.more) {
     const { rect, folded } = layout.more;
     const effect = folded.some((plate) => plate.tone === "ability");
-    drawFootStrip(scene, rect, `+${folded.length}`, effect ? "ability" : "note", dim);
+    drawFootStrip(scene, rect, `+${folded.length}`, effect ? "ability" : "note", 1);
     scene.add.graphics().lineStyle(1, surface.paper.hex, 0.8).strokeRect(rect.x, rect.y, rect.width, rect.height);
     // Inspect lists everything a plate could say.
     const open = (): void => ctx.inspect(id);

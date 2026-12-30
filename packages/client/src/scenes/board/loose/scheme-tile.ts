@@ -37,7 +37,7 @@ import { threatMeterLayout } from "../../../view/threat-meter-layout.js";
 import { drawFootStrip, openTucked, urgentFirst } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawSchemeAttachments } from "../schemes.js";
-import { answersOnTable, edgeState, looseDim, tileDim } from "../selection.js";
+import { answersOnTable, edgeState } from "../selection.js";
 import { addTapTarget } from "../tap-target.js";
 import { ComicBar, skewPath } from "./comic-bar.js";
 import { drawCardMarks } from "./marks.js";
@@ -67,20 +67,14 @@ export const INK_EDGE: BarEdge = { color: surface.ink.hex, width: 3 };
 export const TILE_BAR_EDGE: BarEdge = { color: signal.caution.hex, width: 1.5 };
 
 /** The threat bar at the foot of `rect`, with its count in the Threat bar setting's style, sliding on a change. */
-export const drawThreatBar = (
-  ctx: BoardDrawContext,
-  rect: Rect,
-  scheme: SchemePanel,
-  dim: number,
-  edge?: BarEdge,
-): void => drawThreatBarIn(ctx, looseMeterRect(rect), scheme, dim, ctx.threatMeterStyle, edge);
+export const drawThreatBar = (ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, edge?: BarEdge): void =>
+  drawThreatBarIn(ctx, looseMeterRect(rect), scheme, ctx.threatMeterStyle, edge);
 
 /** The bar in `meter`. */
 export function drawThreatBarIn(
   ctx: BoardDrawContext,
   meter: Rect,
   scheme: SchemePanel,
-  dim: number,
   style: BoardDrawContext["threatMeterStyle"],
   edge: BarEdge = INK_EDGE,
 ): void {
@@ -90,9 +84,9 @@ export function drawThreatBarIn(
   const beside = style === "beside" ? countBox : null;
   if (beside) {
     const box = scene.add.graphics();
-    skewPath(box.fillStyle(surface.inkOnHue.hex, dim), beside, beside.y + beside.height / 2).fillPath();
+    skewPath(box.fillStyle(surface.inkOnHue.hex, 1), beside, beside.y + beside.height / 2).fillPath();
   }
-  const drawn = new ComicBar(scene, bar, { fill: looseBarFill(scheme), alpha: dim, edge }, beside ?? bar);
+  const drawn = new ComicBar(scene, bar, { fill: looseBarFill(scheme), alpha: 1, edge }, beside ?? bar);
   const paint = (threat: number): void =>
     drawn.show({
       now: threat,
@@ -118,7 +112,7 @@ export function drawThreatBarIn(
  * printed sideways). In a smaller tile that card would be a speck on black, so the picture fills it there.
  * Returns the width that leaves for the name, the lines and the bar.
  */
-export function drawTilePicture(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, dim: number): number {
+export function drawTilePicture(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel): number {
   const { scene } = ctx;
   const under = scene.add.graphics();
   paintLooseCard(
@@ -137,10 +131,10 @@ export function drawTilePicture(ctx: BoardDrawContext, rect: Rect, scheme: Schem
     if (saysWords(rect) && (ctx.largeSchemes || !template)) {
       const width = Math.min(Math.round(rect.height * 1.4), Math.round(rect.width * 0.5));
       const slot = { x: rect.x + rect.width - width, y: rect.y, width, height: rect.height };
-      if (drawArt(scene, given, slot, { alpha: dim })) textWidth -= width;
+      if (drawArt(scene, given, slot)) textWidth -= width;
     } else if (template) {
-      drawArtWindow(scene, given, window, rect).setAlpha(dim);
-    } else drawArt(scene, given, rect, { alpha: dim, fit: "cover", focusY: 0.3 });
+      drawArtWindow(scene, given, window, rect);
+    } else drawArt(scene, given, rect, { fit: "cover", focusY: 0.3 });
   }
   return textWidth;
 }
@@ -151,7 +145,6 @@ function drawTileLine(
   rect: Rect,
   scheme: SchemePanel,
   line: SchemeTileLine,
-  dim: number,
 ): (() => void) | void {
   const { scene } = ctx;
   const id = scheme.instanceId;
@@ -160,27 +153,22 @@ function drawTileLine(
   switch (line.kind) {
     case "attachments":
       // As strong as its strongest card, not as the scheme under it: either can be the choice without the other.
-      return drawSchemeAttachments(
-        ctx,
-        [rect],
-        line.attachments,
-        Math.max(...line.attachments.map((chip) => looseDim(ctx, chip.instanceId))),
-      );
+      return drawSchemeAttachments(ctx, [rect], line.attachments, 1);
     case "note": {
       const { note } = line;
-      drawFootStrip(scene, rect, note.caption, note.urgent ? "threat" : "note", dim, scenarioAreaTag(note));
+      drawFootStrip(scene, rect, note.caption, note.urgent ? "threat" : "note", 1, scenarioAreaTag(note));
       if (note.instanceIds.length === 0 || ctx.covered) return onScheme;
       const open = (): void => ctx.openScenarioArea(note.name);
       return () => addTapTarget(scene, rect, { onTap: open, onInspect: open, ...ctx.rowDrag });
     }
     case "tucked": {
-      drawFootStrip(scene, rect, line.text, "note", dim);
+      drawFootStrip(scene, rect, line.text, "note", 1);
       const siblings = scheme.tucked.map((card) => card.instanceId);
       const first = siblings[0];
       return first ? () => ctx.makeTapTarget(rect, first, () => ctx.inspect(first, siblings)) : undefined;
     }
     case "text":
-      drawFootStrip(scene, rect, line.text, line.tone, dim);
+      drawFootStrip(scene, rect, line.text, line.tone, 1);
       return onScheme;
   }
 }
@@ -190,12 +178,10 @@ function drawLiveCell(ctx: BoardDrawContext, rect: Rect, chip: SchemePanel["atta
   const { scene } = ctx;
   const card = chip.instanceId;
   const selection = ctx.controller.selection;
-  // The card's own: the scheme it is on may be out of the question while the card is not.
-  const dim = looseDim(ctx, card);
   const from = scene.children.list.length;
   const g = scene.add.graphics();
   paintCardPanel(g, rect, edgeState(selection, card));
-  g.fillStyle(surface.ink.hex, 0.95 * dim).fillRect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4);
+  g.fillStyle(surface.ink.hex, 0.95).fillRect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4);
   const damage = attachmentChipDamageTag(chip);
   // No marker for "usable": every cell of the grid can be pressed, and a narrow one has room for the name only.
   const words = [attachmentChipText(chip), ...(damage ? [damage] : [])].join(" · ");
@@ -206,7 +192,7 @@ function drawLiveCell(ctx: BoardDrawContext, rect: Rect, chip: SchemePanel["atta
     words,
     typeRole.label,
     surface.paper.hex,
-    dim,
+    1,
   )
     .setOrigin(0.5)
     .setAlign("center");
@@ -223,10 +209,9 @@ function drawMoreLine(
   scheme: SchemePanel,
   { text, tone }: { readonly text: string; readonly tone: "note" | "ability" },
   hidden: readonly InstanceId[],
-  dim: number,
 ): () => void {
   const id = scheme.instanceId;
-  drawFootStrip(ctx.scene, rect, text, tone, dim);
+  drawFootStrip(ctx.scene, rect, text, tone, 1);
   // With no list of its own, Inspect steps through all of the scheme: what is attached and what is tucked.
   const open = (): void => ctx.inspect(id);
   const card = hidden[0];
@@ -241,11 +226,10 @@ function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, 
   const { scene } = ctx;
   const id = scheme.instanceId;
   const selection = ctx.controller.selection;
-  const dim = looseDim(ctx, id);
   ctx.frame.hitRects.set(id, rect);
   ctx.frame.hoverSizeRects.set(id, rect);
   ctx.frame.largeSchemeShapes.set(id, { mode: "foot", cardWidth: rect.width });
-  const width = drawTilePicture(ctx, rect, scheme, dim);
+  const width = drawTilePicture(ctx, rect, scheme);
   const place = tileTextPlace(rect, width, ctx.threatMeterStyle === "tall");
   const usable = ctx.controller.abilityLine(id);
   const ability = usable ?? ctx.controller.formLockedAbilityLine(id);
@@ -275,7 +259,7 @@ function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, 
       const register =
         placed.grid && line.kind === "attachments"
           ? drawLiveCell(ctx, slot, line.attachments[0]!)
-          : drawTileLine(ctx, slot, scheme, line, dim);
+          : drawTileLine(ctx, slot, scheme, line);
       if (register) targets.push(register);
     });
     if (!placed.more) return;
@@ -286,7 +270,7 @@ function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, 
         ? "ability"
         : "note";
     targets.push(
-      drawMoreLine(ctx, placed.more, scheme, { text: t("scheme.more", { count: placed.hidden }), tone }, hidden, dim),
+      drawMoreLine(ctx, placed.more, scheme, { text: t("scheme.more", { count: placed.hidden }), tone }, hidden),
     );
   };
   const plate = scene.add.graphics();
@@ -297,12 +281,12 @@ function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, 
     shownSchemeName(scheme),
     typeRole.rowTitle,
     surface.paper.hex,
-    dim,
+    1,
   ).setOrigin(0, 0.5);
   fitWrapped(name, width - 20, 1, typeRole.rowTitle.size);
   shadeUnderName(plate, { ...rect, width }, place.nameY - 9, rect.y + rect.height);
-  drawThreatBar(ctx, { ...rect, width }, scheme, dim, edge);
-  drawDangerPlate(ctx, { ...rect, width }, place.nameY - 9, scheme, dim);
+  drawThreatBar(ctx, { ...rect, width }, scheme, edge);
+  drawDangerPlate(ctx, { ...rect, width }, place.nameY - 9, scheme);
   drawLines();
   drawCardMarks(ctx, rect, id);
   ctx.makeTapTarget(rect, id, () => ctx.controller.onCharacterTap(id));
@@ -324,7 +308,6 @@ export function paintSchemeTile(
 export function paintWholeScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, shown: Rect = rect): void {
   const { scene, controller } = ctx;
   const id = scheme.instanceId;
-  const dim = tileDim(controller.selection, id);
   ctx.frame.hitRects.set(id, rect);
   ctx.frame.hoverSizeRects.set(id, rect);
   ctx.frame.largeSchemeShapes.set(id, { mode: "foot", cardWidth: rect.width });
@@ -333,15 +316,15 @@ export function paintWholeScheme(ctx: BoardDrawContext, rect: Rect, scheme: Sche
   const under = scene.add.graphics();
   paintLooseCard(under, grown, edge);
   fillCardShape(under.fillStyle(surface.ink.hex, 1), rect, 2);
-  if (!drawArt(scene, ctx.art.request(scene, scheme.art), rect, { alpha: dim })) {
+  if (!drawArt(scene, ctx.art.request(scene, scheme.art), rect)) {
     const name = { rect: { ...rect, y: rect.y + rect.height * 0.3, height: 30 }, lines: 2 } as const;
-    drawTileName(scene, name, shownSchemeName(scheme), false, dim);
+    drawTileName(scene, name, shownSchemeName(scheme), false);
   }
   if (controller.abilityLine(id) !== null && controller.selection.kind === "idle")
     strokeCardShape(scene.add.graphics().lineStyle(2.5, signal.caution.hex, 1), rect);
   const meter: Rect = { x: shown.x + 4, y: rect.y + rect.height - 22, width: shown.width - 8, height: 18 };
-  drawDangerPlate(ctx, shown, meter.y, scheme, dim);
-  drawThreatBarIn(ctx, meter, scheme, dim, "outline", TILE_BAR_EDGE);
+  drawDangerPlate(ctx, shown, meter.y, scheme);
+  drawThreatBarIn(ctx, meter, scheme, "outline", TILE_BAR_EDGE);
   ctx.makeTapTarget(rect, id, () => controller.onCharacterTap(id));
 }
 
@@ -359,7 +342,6 @@ export const saysMore = (ctx: BoardDrawContext, scheme: SchemePanel): boolean =>
 function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel): void {
   const { scene, controller } = ctx;
   const id = scheme.instanceId;
-  const dim = tileDim(controller.selection, id);
   ctx.frame.hitRects.set(id, rect);
   ctx.frame.hoverSizeRects.set(id, rect);
   ctx.frame.largeSchemeShapes.set(id, { mode: "foot", cardWidth: rect.width });
@@ -386,22 +368,22 @@ function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel)
     name,
   });
   ctx.frame.tagRooms.set(id, tagRoomOf(rect, plan));
-  drawTilePicture(ctx, rect, scheme, dim);
+  drawTilePicture(ctx, rect, scheme);
   const shade = scene.add.graphics();
   // Under the name alone: the art shows round the bar.
   shadeUnderName(shade, rect, plan.name.rect.y, plan.name.rect.y + plan.name.rect.height);
   if (usable && controller.selection.kind === "idle")
     strokeCardShape(shade.lineStyle(2.5, signal.caution.hex, 1), rect);
-  drawTileName(scene, plan.name, name, false, dim);
-  if (plan.bar) drawThreatBarIn(ctx, plan.bar, scheme, dim, "outline", TILE_BAR_EDGE);
+  drawTileName(scene, plan.name, name, false);
+  if (plan.bar) drawThreatBarIn(ctx, plan.bar, scheme, "outline", TILE_BAR_EDGE);
   plates.forEach((plate, index) => {
     const at = plan.plates[index];
     if (!at) return;
-    if (plate.slots) drawPlateSlots(scene, at, plate.slots, dim);
-    else drawTilePlate(scene, at, plan.shortened ? (plate.short ?? plate.words) : plate.words, plate.tone, dim);
+    if (plate.slots) drawPlateSlots(scene, at, plate.slots);
+    else drawTilePlate(scene, at, plan.shortened ? (plate.short ?? plate.words) : plate.words, plate.tone);
   });
-  if (plan.morePlates) drawTilePlate(scene, plan.morePlates.rect, `+${plan.morePlates.count}`, "note", dim);
-  drawAttached(ctx, plan, attached, dim);
+  if (plan.morePlates) drawTilePlate(scene, plan.morePlates.rect, `+${plan.morePlates.count}`, "note");
+  drawAttached(ctx, plan, attached);
 
   ctx.makeTapTarget(rect, id, () => controller.onCharacterTap(id));
   const under = scheme.tucked.map((card) => card.instanceId);

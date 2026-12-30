@@ -154,6 +154,12 @@ export const statHue = {
 } as const;
 
 /**
+ * The stats' colors on the new tables (#659), whose drawings give an enemy's scheme a purple of its own, beside the red
+ * of its attack. Paper on it reads at about 7.6:1.
+ */
+export const looseStatHue = { ...statHue, sch: token(0x5a4a86) } as const;
+
+/**
  * Section 01 — the ink opacity ladder. Opacity carries hierarchy so the palette
  * stays at five values.
  */

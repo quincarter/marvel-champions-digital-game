@@ -12,7 +12,7 @@ import { ComicBar } from "./comic-bar.js";
 const FRIENDS: readonly CharacterPanel["cardType"][] = ["hero_identity", "ally"];
 
 /** The bar at `at`, counting on a change: "7 / 10", with a raised or lowered maximum's share after it. */
-export function drawHealthBar(ctx: BoardDrawContext, at: Rect, panel: CharacterPanel, dim: number): void {
+export function drawHealthBar(ctx: BoardDrawContext, at: Rect, panel: CharacterPanel, dim = 1): void {
   const hp = panel.hp!;
   const bonus = panel.stats.find((tile) => tile.label === "HP")?.bonus ?? 0;
   const tough = panel.statuses.some((pip) => pip.status === "tough");

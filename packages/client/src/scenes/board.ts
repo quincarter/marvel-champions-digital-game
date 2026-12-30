@@ -309,6 +309,7 @@ import { deliverReplayLink } from "../replay/replay-share.js";
 import { t } from "../i18n/translate.js";
 import { onPreviewAnswers, releasePreviews } from "../engine/preview-service.js";
 import { BoardFirstPlayerToken } from "./board/first-player-token.js";
+import { handAsideOf } from "../view/hand-aside.js";
 import { firstPlayerFallbackOn } from "../view/first-player-fallback.js";
 import { GlyphHints, type LegendAround } from "../ui/glyph-hints.js";
 import type { AnchorTable } from "../view/guide-anchor.js";
@@ -3625,7 +3626,7 @@ export class BoardScene extends Phaser.Scene {
       playAreaShuffle: this.#playAreaShuffle,
       stepHandOrder: () => this.#stepHandOrder(),
       handShuffle: this.#handShuffle,
-      handAside: this.#askShown === "box" ? { but: this.#boxAsk?.source ?? null } : null,
+      handAside: this.#handAside(model, layout.looseCards === true),
       handAsk:
         this.#tableAsk && !this.#tableAsk.hand?.lift && this.#handAsks(this.#tableAsk, model) ? this.#tableAsk : null,
       scrollsAway: (id) => layout.maxScroll > 0 || this.#scrollRowOf(id)?.scrolls(id) === true,
@@ -4312,10 +4313,6 @@ export class BoardScene extends Phaser.Scene {
     const tabs = layout.zones.tabs;
     // With no tabs, the log lies over the whole table, the token with it.
     const log = layout.smallScreen && layout.looseCards ? layout.zones.log : null;
-    const asked =
-      layout.smallScreen &&
-      layout.looseCards &&
-      (this.#controller.selection.kind !== "idle" || this.#askShown === "table");
     const tabIds = PHONE_RAIL_TABS.filter((tab) => tab !== "team" || model.team.length > 0);
     const holderTab = tabIds.indexOf(
       (this.#debugFirstPlayer ?? model.firstPlayerId) === model.perspectiveId ? "me" : "team",
@@ -4347,12 +4344,9 @@ export class BoardScene extends Phaser.Scene {
       },
       fallback,
       this.#tokenCovered(),
-      // A question on a phone's loose cards darkens all but its answers: a lit token would read as one of them.
-      asked
-        ? [{ x: 0, y: 0, width: this.scale.gameSize.width, height: this.scale.gameSize.height }]
-        : [log, this.#frame.askStrip, this.#frame.promptBox, this.#frame.raisedHand].flatMap((rect) =>
-            rect ? [rect] : [],
-          ),
+      [log, this.#frame.askStrip, this.#frame.promptBox, this.#frame.raisedHand].flatMap((rect) =>
+        rect ? [rect] : [],
+      ),
     );
     // The token lies on its hero, and goes with it while a motion has the card away.
     const first = this.#debugFirstPlayer ?? model.firstPlayerId;
@@ -4542,7 +4536,6 @@ export class BoardScene extends Phaser.Scene {
     if (!foot || !panel || question === null) return false;
     const placeOf = (id: InstanceId) => this.#phoneTargetPlace(id);
     const byTable = (id: InstanceId): boolean => this.#outOfWindow(id);
-    const edgePart = (rect: Rect): Rect | null => (this.#layout ? cutToWindow(rect, this.#layout.tableWindow) : rect);
     // Who attacks or thwarts is no card's own question, and keeps its box as it is.
     const played = !ask && selection.kind === "targeting" && !basicPowerOf(selection.action);
     const asker =
@@ -4550,7 +4543,7 @@ export class BoardScene extends Phaser.Scene {
         ? askerPicture(ctx, panel.source, ASKER_SIZE.foot.width)
         : undefined;
     const plan = planPhoneTargeting(ctx, foot.box, foot.cap, panel, question, placeOf, byTable, buttons, asker);
-    if (plan !== null && this.#drawTableTargetingIfShown(ctx, viewport, top, { ...plan, edgePart })) {
+    if (plan !== null && this.#drawTableTargetingIfShown(ctx, viewport, top, plan)) {
       if (ask !== null) this.#askShown = "table";
       // The guide points at the character it suggests by this name, wherever it is asked.
       for (const { instanceId } of choice?.sources ?? []) {
@@ -4710,6 +4703,24 @@ export class BoardScene extends Phaser.Scene {
     const paying = this.#tableAsk?.hand?.payment?.sources.find((source) => source.instanceId === id);
     const tile = paying && this.#frame.focusRects.get(`payment:${paying.optionId}`);
     return tile ?? this.#phoneTargetPlace(id)?.full ?? null;
+  }
+
+  /**
+   * The hand steps back while a question is not about it: the yellow box's, or a pick among the cards on a table of
+   * loose cards. The card that asks keeps its place.
+   */
+  #handAside(model: BoardModel, looseCards: boolean): BoardDrawContext["handAside"] {
+    const { selection } = this.#controller;
+    const action = selection.kind === "targeting" ? selection.action.action : null;
+    const played = action?.kind === "playCard" ? action.instanceId : null;
+    return handAsideOf({
+      box: this.#askShown === "box" ? { source: this.#boxAsk?.source ?? null } : null,
+      looseCards,
+      hand: model.hand.map((card) => card.instanceId),
+      asked: this.#askedTargets(),
+      byHand: this.#tableAsk?.hand !== undefined,
+      asker: this.#tableAsk ? (this.#tableAsk.panel?.source.instanceId ?? null) : played,
+    });
   }
 
   /** The cards asked for on the table now, by a play of the player's or by the engine. */
@@ -4905,6 +4916,7 @@ export class BoardScene extends Phaser.Scene {
       plan,
       active,
       (id) => this.#cardRect(id),
+      (id) => this.#shownRect(id),
       power && { power, room: this.#labelRoom() },
     );
     return true;

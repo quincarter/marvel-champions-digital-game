@@ -15,7 +15,6 @@ import { Thumb } from "../../../view/stack-fan.js";
 import type { FrontKey } from "../../../view/stack-state.js";
 import { makeAttachedTap } from "../character-panel.js";
 import type { BoardDrawContext, BoardFrame } from "../context.js";
-import { tileDim } from "../selection.js";
 import { drawTileArt } from "./tiles/tile-parts.js";
 
 /** Over a group's cards. */
@@ -73,17 +72,16 @@ export function paintCardFace(
   shown: Rect,
   card: PaintedCard,
   /** Draws the picture where it is not cut as a card's is. */
-  picture?: (dim: number) => void,
+  picture?: () => void,
 ): void {
-  const { scene, controller } = ctx;
+  const { scene } = ctx;
   const { id } = card;
   ctx.frame.hitRects.set(id, shown);
   ctx.frame.hoverSizeRects.set(id, shown);
   const from = scene.children.list.length;
   fillCardShape(scene.add.graphics().fillStyle(surface.ink.hex, 1), rect);
-  const dim = tileDim(controller.selection, id);
-  if (picture) picture(dim);
-  else drawTileArt(ctx, rect, card.art, dim);
+  if (picture) picture();
+  else drawTileArt(ctx, rect, card.art);
   const over = scene.add.graphics();
   if (card.dark) fillCardShape(over.fillStyle(surface.ink.hex, 0.62), rect);
   const edge = card.usable ? signal.caution.hex : surface.ink.hex;
@@ -98,7 +96,7 @@ export function paintStrip(
   shown: Rect,
   /** `host`: the card it hangs on, which answers a target only it can. */
   card: PaintedCard & { readonly host?: InstanceId },
-  picture?: (dim: number) => void,
+  picture?: () => void,
 ): void {
   const { id } = card;
   paintCardFace(ctx, rect, shown, card, picture);

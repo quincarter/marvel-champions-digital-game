@@ -11,6 +11,12 @@ export interface StatWords {
 export const statMarks = (stat: { readonly star?: boolean; readonly bonus: number }): string =>
   `${stat.star ? "★" : ""}${stat.bonus === 0 ? "" : stat.bonus > 0 ? "▲" : "▼"}`;
 
+/** An enemy's scheme before its attack, as its card prints them; everything else keeps its order. */
+export const schemeFirst = <T extends { readonly label: string }>(stats: readonly T[]): readonly T[] => [
+  ...stats.filter(({ label }) => label === "SCH"),
+  ...stats.filter(({ label }) => label !== "SCH"),
+];
+
 const CHAR = 6.1;
 /** What a star or an arrow takes past a letter, and what a missing value's dash does. */
 const WIDE = 2.9;
