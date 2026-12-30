@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, clickText, pressAt, settle, waitFor } from "./helpers.js";
+import { activeScenes, clickText, pressAbilityButton, pressAt, settle, waitFor } from "./helpers.js";
 import { installWave6Helpers } from "./wave6-helpers-a.js";
 import { declineMulligans, hook, openApp } from "./wave6-helpers-b.js";
 import { facts, press, pressCard, waitForBoardText } from "./x-men-helpers.js";
@@ -181,7 +181,7 @@ test("Coordinated Effort: the helper pays a resource, agrees in turn, and the lo
     6000,
   );
   await settle(page);
-  await clickText(page, "Appeal to Athena", { sceneKey: "InspectOverlay", minY: 700 });
+  await pressAbilityButton(page, "Appeal to Athena");
   await settle(page);
 
   // The cost is either/or, and the branch is asked first: spend [mental][mental], with Wonder Man's Genius to pay it.

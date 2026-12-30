@@ -11,7 +11,7 @@ import {
   waitFor,
 } from "./helpers.js";
 import { villainDebugRect } from "./overlay-helpers.js";
-import { trackErrors } from "./wave6-helpers-a.js";
+import { clickStop, trackErrors } from "./wave6-helpers-a.js";
 
 /** Issue #1655's prompts on the `prompt-*` dev fixtures (`store/dev-prompt-clarity-game.ts`). */
 
@@ -210,8 +210,8 @@ test("Mitigated Threat offers the scheme with an icon first", async ({ page }) =
   await waitFor(() => focusRect(page, "basic:endTurn"), "the action bar", 120_000);
   await settle(page, { quietMs: 600, maxMs: 6000 });
   await clickHandCard(page, "61040");
-  // A phone opens the card first, with its PLAY button.
-  if (isPhonePage(page)) await clickText(page, "PLAY IT");
+  // A phone opens the card first, with its Play it button.
+  if (isPhonePage(page)) await clickStop(page, "play", "InspectOverlay");
   await waitFor(
     async () => ((await findText(page, "LEGAL TARGET", "Board")).length > 0 ? true : null),
     "the target picker",

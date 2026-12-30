@@ -23,7 +23,7 @@ type Hovers = {
   readonly shown: string | null;
 };
 
-/** Closes Inspect: Escape on desktop, its CLOSE button on a phone's sheet. */
+/** Closes Inspect: Escape on desktop, the ✕ on a phone's sheet. */
 async function closeInspect(page: Page, phone: boolean): Promise<void> {
   if (!phone) return page.keyboard.press("Escape");
   await clickStop(page, "close", "InspectOverlay");

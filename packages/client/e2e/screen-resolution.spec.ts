@@ -70,16 +70,14 @@ test("a 3x phone draws at 1080 x 2364, and Display > Screen changes the resoluti
   await stopRect(page, "row:render-scale:native");
   if (SHOT) await page.screenshot({ path: `${SHOT}/screen-settings-${info.project.name}.png` });
 
-  // A swipe up the body that lifts on the 360p segment presses nothing.
-  await scrollStopIntoView(page, "row:render-scale:1x", "SettingsOverlay", 150);
+  // The body goes with the finger, so a swipe that starts on the 360p segment lifts on it too, and presses nothing.
+  await scrollStopIntoView(page, "row:render-scale:1x", "SettingsOverlay", 250);
   const lowest = await stopRect(page, "row:render-scale:1x");
   const before = await stored(page);
-  await swipe(
-    page,
-    { x: lowest.x + lowest.width / 2, y: Math.min(lowest.y + lowest.height / 2 + 120, 780) },
-    { x: lowest.x + lowest.width / 2, y: lowest.y + lowest.height / 2 },
-  );
+  const at = { x: lowest.x + lowest.width / 2, y: lowest.y + lowest.height / 2 };
+  await swipe(page, at, { x: at.x, y: at.y - 80 });
   await settle(page);
+  expect((await stopRect(page, "row:render-scale:1x")).y, "the body scrolled").toBeLessThan(lowest.y - 40);
   expect(await stored(page), "a swipe that lifted on a segment changed nothing").toEqual(before);
   expect((await canvas(page)).width).toBe(1080);
 

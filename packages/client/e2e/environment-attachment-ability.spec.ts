@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { activeScenes, clickText, focusRect, settle, waitFor } from "./helpers.js";
+import { activeScenes, clickText, focusRect, pressAbilityButton, settle, waitFor } from "./helpers.js";
 import { installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
 import { facts, pressCard, press, waitForBoardText } from "./x-men-helpers.js";
 
@@ -36,8 +36,8 @@ test("Upgraded Drones' discard action is reachable from the Ultron Drones tile a
   await waitFor(async () => ((await activeScenes(page)).includes("InspectOverlay") ? true : null), "Inspect", 10_000);
   await settle(page, { quietMs: 300, maxMs: 1500 });
   // The action's button names the card ("Upgraded Drones – Spend …"); the "To remove: spend …" line in the rules panel
-  // (#772) carries the same words, so the press is keyed on the card's name, right of the card picture.
-  await clickText(page, "Upgraded Drones", { sceneKey: "InspectOverlay", minX: 700 });
+  // (#772) carries the same words.
+  await pressAbilityButton(page, "Upgraded Drones");
   await waitForBoardText(page, /^PAYING/i, "the payment step opens");
   await settle(page, { quietMs: 300, maxMs: 1500 });
 
