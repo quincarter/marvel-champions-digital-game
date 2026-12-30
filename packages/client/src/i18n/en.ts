@@ -1894,6 +1894,8 @@ export const en = {
   "refusal.deck.Weather": "Weather",
   "refusal.deck.Sense": "Sense",
   "refusal.deck.Ninja": "Ninja",
+  "refusal.maxPerPlayer": "max {count} per player",
+  "refusal.maxPerHost": "max {count} per host",
   "refusal.thisAbility": "This ability",
   "refusal.cantUse": "Can't use: {why}",
   "refusal.needsHeroForm": "Only usable in hero form. You are in alter-ego form.",
@@ -2337,6 +2339,11 @@ export const en = {
   "drag.thwart": "Thwart {name}",
   "drag.cantAttack": "Can't attack {name}",
   "drag.cantThwart": "Can't thwart {name}",
+  "drag.play": "Play {name}",
+  "drag.playOn": "Play on {name}",
+  "drag.use": "Use {name}",
+  "drag.cantPlay": "Can't play {name}",
+  "drag.cantPlayOn": "Can't play on {name}",
   "drag.exhausted": "{name} is exhausted",
   "attackAmount.plain": "{name} — Attack {total}",
   "attackAmount.source": "{name} — Attack {total} ({atk} ATK + {extra} additional)",
@@ -4020,6 +4027,12 @@ export const en = {
   "settings.handCardNotes.title": "Notes on hand cards",
   "settings.handCardNotes.detail":
     "Say on a card in your hand why you can't play it now. Off, it is still darker, and Inspect still says why.",
+  "settings.dragFromHand.title": "Drag cards from your hand",
+  "settings.dragFromHand.detail":
+    "Pull a card up out of your hand and let go over the table to play it. Off, tap a card and play it from there.",
+  "settings.dragToTarget.title": "Drag to attack and thwart",
+  "settings.dragToTarget.detail":
+    "Drag your hero or an ally onto an enemy or a scheme, on these tables: {tables}. Where a finger scrolls the table, start the drag sideways; a card in a row that scrolls too can't be dragged. Off, use the Attack and Thwart buttons.",
   "settings.battleBanter.title": "Battle banter",
   "settings.battleBanter.detail":
     "The villain and your heroes swap remarks as a fight turns. Campaign story lines stay either way.",

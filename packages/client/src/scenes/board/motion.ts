@@ -1509,7 +1509,9 @@ export class BoardMotion {
     if (perspectiveId === null) return;
 
     const anchorBefore = (instanceId: InstanceId, zone: ZoneId): Rect | null =>
-      previous.hitRects.get(instanceId) ?? pileAnchor(zone, layout, perspectiveId, previous);
+      this.loose.droppedFrom(instanceId) ??
+      previous.hitRects.get(instanceId) ??
+      pileAnchor(zone, layout, perspectiveId, previous);
     // A card dealt facedown flies to its player's pile even when it is already in play by now (dealt and revealed in
     // one command): the pile's place, never the card's.
     const anchorAfter = (instanceId: InstanceId, zone: ZoneId): Rect | null =>

@@ -13,7 +13,7 @@ import type { ResourceIconType } from "@mc/content";
 import { cardOf, type GameState, type InstanceId } from "@mc/engine";
 import { CARD_BACKS, artFor } from "../../art/art-source.js";
 import { t } from "../../i18n/translate.js";
-import { drawArt } from "../../art/card-art.js";
+import { drawArt, type CardArt } from "../../art/card-art.js";
 import { appSession } from "../../session.js";
 import { accent, hit, ink, minType, signal, surface, typeRole } from "../../tokens.js";
 import { caseOf, cssOf, textStyle } from "../../ui/theme.js";
@@ -1237,9 +1237,7 @@ function drawHandCard(
   // cropped and nothing letterboxed, and it already prints the name, cost,
   // type and rules text better than we can redraw them at this size.
   const inner: Rect = { x: slot.x + 3, y: slot.y + 3, width: slot.width - 6, height: slot.height - 6 };
-  const key = ctx.art.request(scene, card.art);
-  const drawn = drawArt(scene, key, inner, { fit: "cover", alpha });
-  if (!drawn) drawHandCardFallback(scene, inner, card, alpha);
+  const drawn = drawHandFace(scene, ctx.art, inner, card, alpha);
   // The card that answers the villain phase right now is outlined in caution yellow, as the D1/D2 mockups draw it
   // (the owner, 2026-10-14): over the scan, so the frame reads at a glance.
   if (!payment && !discard && ctx.villainHandTags?.get(card.instanceId)?.kind === "now") {
@@ -1519,6 +1517,28 @@ function drawCountChip(scene: Phaser.Scene, inner: Rect, card: HandCardView, alp
     .setOrigin(0.5);
   fitText(text, chip.width - 6, typeRole.label.size);
   return chip;
+}
+
+/** A hand card's face in `inner`: its scan, or null when that is not in yet and its words are drawn instead. */
+function drawHandFace(
+  scene: Phaser.Scene,
+  art: CardArt,
+  inner: Rect,
+  card: HandCardView,
+  alpha: number,
+): Phaser.GameObjects.Image | null {
+  const drawn = drawArt(scene, art.request(scene, card.art), inner, { fit: "cover", alpha });
+  if (!drawn) drawHandCardFallback(scene, inner, card, alpha);
+  return drawn;
+}
+
+/** The card alone, as it is held while it is dragged out of the hand (`hand-drag.ts`): none of its tags or marks. */
+export function drawPulledCard(scene: Phaser.Scene, art: CardArt, slot: Rect, card: HandCardView): void {
+  fillCardShape(scene.add.graphics().fillStyle(surface.ink.hex, 1), slot);
+  const inner: Rect = { x: slot.x + 3, y: slot.y + 3, width: slot.width - 6, height: slot.height - 6 };
+  if (card.art === null || !scene.textures.exists(card.art.key))
+    fillCardShape(scene.add.graphics().fillStyle(surface.paper.hex, 1), inner);
+  drawHandFace(scene, art, inner, card, 1);
 }
 
 /**
