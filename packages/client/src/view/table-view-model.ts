@@ -24,6 +24,12 @@ export const minionLayoutOffered = (
   layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
 ): boolean => tableLayoutEntry(saved, layouts).minionLayouts === true;
 
+/** Whether the chosen layout asks "Which form?" in a yellow box: elsewhere the Forms setting does nothing. */
+export const formPickerOffered = (
+  saved: string | null,
+  layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
+): boolean => tableLayoutEntry(saved, layouts).formPickers === true;
+
 /** Whether the chosen layout has a desktop and a tablet look: elsewhere the Table density setting does nothing. */
 export const tableDensityOffered = (
   saved: string | null,

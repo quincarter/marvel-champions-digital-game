@@ -145,7 +145,7 @@ export function drawHand(
   foot = false,
 ): void {
   const later: Later = {};
-  drawHandZone(ctx, zone, model, later, prompt, foot);
+  drawHandZone(ctx, zone, model, later, prompt, foot && !formsBesideHand(ctx, zone));
   if (!later.ask) return;
   // A box of the layout's own is drawn over the hand's cards: a long question may spread over them.
   later.ask();
@@ -159,14 +159,15 @@ export function drawHand(
   later.zonesHint?.(box);
 }
 
+/** On a wide screen "Which form?" takes only the end of the foot: the hand stays, as under a larger screen's box. */
+const formsBesideHand = ({ frame }: BoardDrawContext, zone: Rect): boolean =>
+  frame.formBox !== null && frame.formBox.layout.box.x > zone.x + zone.width / 2;
+
 /** What the hand's zone leaves to be drawn once its cards are, where the layout has a prompt box. */
 interface Later {
   ask?: () => void;
   zonesHint?: (box: Rect | null) => void;
 }
-
-const covers = (box: Rect, at: Rect): boolean =>
-  box.x <= at.x && box.y <= at.y && box.x + box.width >= at.x + at.width && box.y + box.height >= at.y + at.height;
 
 function drawHandZone(
   ctx: BoardDrawContext,
@@ -746,7 +747,7 @@ function drawHandColumn(
       ctx.hints.inline(at.x, at.y, ["zonePrevious", "zoneNext"], 14, { word, ...(when ? { when } : {}) });
     if (later)
       later.zonesHint = (box) => {
-        if (box && covers(box, { ...at, width: 1, height: 1 })) word.destroy();
+        if (box && rectsOverlap(box, { x, y: at.y - 8, width, height: 16 })) word.destroy();
         else hint();
       };
     // A phone's box for a target may be drawn over the column afterwards.

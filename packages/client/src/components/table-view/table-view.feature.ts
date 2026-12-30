@@ -10,6 +10,9 @@ export const TABLE_VIEW_FEATURE = defineFeature<TableViewEventDetail>(TABLE_VIEW
   minions: {
     value: ["string"],
   },
+  forms: {
+    value: ["string"],
+  },
   "all-settings": {},
   done: {},
 });

@@ -7,6 +7,7 @@
  * import), keyed by `SettingsRowInfo.id`.
  */
 import { dragToTargetTables, recapViewsOffered } from "./table-view-model.js";
+import { FORM_PICKERS, type FormPicker } from "./form-picker.js";
 import { MINION_LAYOUTS, type MinionLayout } from "./minion-layout.js";
 import { TABLE_DENSITIES, type TableDensity } from "./table-density.js";
 import { t } from "../i18n/translate.js";
@@ -1918,3 +1919,14 @@ export const minionLayoutRowInfoOf = (settings: Pick<Settings, "minionLayout">) 
 
 export const nextSettingsAfterMinionLayout = (settings: Settings, value: MinionLayout): Settings =>
   MINION_LAYOUTS.includes(value) ? { ...settings, minionLayout: value } : settings;
+
+/** How "Which form?" shows a hero's forms, on a layout that asks it in a yellow box. */
+export const formPickerRowInfoOf = (settings: Pick<Settings, "formPicker">) => ({
+  title: t("tableView.forms"),
+  detail: t("tableView.forms.detail"),
+  options: FORM_PICKERS.map((value) => ({ value, label: t(`tableView.forms.${value}`) })),
+  selected: settings.formPicker,
+});
+
+export const nextSettingsAfterFormPicker = (settings: Settings, value: FormPicker): Settings =>
+  FORM_PICKERS.includes(value) ? { ...settings, formPicker: value } : settings;

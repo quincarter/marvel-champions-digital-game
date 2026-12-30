@@ -19,6 +19,7 @@ describe("packPictureCodes", () => {
   it("maps an identity's hero face to its own code and the alter-ego face to the b sibling, front as fallback", () => {
     expect(packPictureCodes(identity, { kind: "hero" })).toEqual(["x.demo.01a"]);
     expect(packPictureCodes(identity, { kind: "alterEgo" })).toEqual(["x.demo.01b", "x.demo.01a"]);
+    expect(packPictureCodes(identity, { kind: "heroForm", index: 1 })).toEqual(["x.demo.01c", "x.demo.01a"]);
   });
   it("maps a double-sided card's flip side to its b sibling", () => {
     expect(packPictureCodes(doubleSided, { kind: "front" })).toEqual(["x.demo.02a"]);

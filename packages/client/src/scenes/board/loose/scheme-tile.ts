@@ -7,7 +7,8 @@ import { ownArt } from "../card-lift.js";
 import { appSession } from "../../../session.js";
 import { shownName } from "../../../view/shown-name.js";
 import type { InstanceId } from "@mc/engine";
-import { artKeyFor, drawArt } from "../../../art/card-art.js";
+import { drawArtWindow } from "../../../ui/card-art-crop.js";
+import { drawArt } from "../../../art/card-art.js";
 import { isPackArtKey } from "../../../art/pack-art.js";
 import { t } from "../../../i18n/translate.js";
 import { signal, surface, threatMeter, typeRole } from "../../../tokens.js";
@@ -29,7 +30,6 @@ import {
   placeTileLines,
   schemeTileLines,
   tileTextPlace,
-  windowCrop,
 } from "../../../view/loose-scheme-tiles.js";
 import { looseMeterRect } from "../../../view/loose-schemes.js";
 import { threatFromValue } from "../../../view/threat-motion.js";
@@ -139,17 +139,7 @@ export function drawTilePicture(ctx: BoardDrawContext, rect: Rect, scheme: Schem
       const slot = { x: rect.x + rect.width - width, y: rect.y, width, height: rect.height };
       if (drawArt(scene, given, slot, { alpha: dim })) textWidth -= width;
     } else if (template) {
-      // The copy to draw is chosen by the size the whole card would be at this cut's scale.
-      const { scale } = windowCrop(table, window, rect);
-      const whole = { ...rect, width: table.width * scale, height: table.height * scale };
-      const key = artKeyFor(scene, given, whole, { fit: "cover" }) ?? given;
-      const cut = windowCrop(scene.textures.get(key).getSourceImage(), window, rect);
-      scene.add
-        .image(rect.x - cut.crop.x * cut.scale, rect.y - cut.crop.y * cut.scale, key)
-        .setOrigin(0, 0)
-        .setScale(cut.scale)
-        .setAlpha(dim)
-        .setCrop(cut.crop.x, cut.crop.y, cut.crop.width, cut.crop.height);
+      drawArtWindow(scene, given, window, rect).setAlpha(dim);
     } else drawArt(scene, given, rect, { alpha: dim, fit: "cover", focusY: 0.3 });
   }
   return textWidth;

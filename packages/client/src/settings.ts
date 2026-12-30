@@ -6,6 +6,7 @@
  * that could change an outcome would belong in the rules, not in the client.
  */
 
+import type { FormPicker } from "./view/form-picker.js";
 import type { MinionLayout } from "./view/minion-layout.js";
 import type { TableDensity } from "./view/table-density.js";
 import type { CustomPlacement } from "./packs/custom-content-prefs.js";
@@ -111,6 +112,11 @@ export interface Settings {
   readonly tableLayout: string | null;
   /** How the engaged minions lie on a table that offers the choice (`view/minion-layout.ts`). Defaults to "auto". */
   readonly minionLayout: MinionLayout;
+  /**
+   * How "Which form?" shows a hero's forms on a table that offers the choice (`view/form-picker.ts`). Defaults to
+   * "panels".
+   */
+  readonly formPicker: FormPicker;
   /** Whole cards, or a tablet's larger pictures, on a wide table (`view/table-density.ts`). Defaults to "desktop". */
   readonly tableDensity: TableDensity;
   /** What the player set on a table layout, by layout id. Each layout reads its own (`layoutOptionsOf`). */
@@ -718,6 +724,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     darkMode: false,
     tableLayout: null,
     minionLayout: "auto",
+    formPicker: "panels",
     tableDensity: "desktop",
     layoutOptions: {},
     customPlacement: "bottom",

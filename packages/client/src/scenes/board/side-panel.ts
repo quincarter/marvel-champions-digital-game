@@ -65,6 +65,8 @@ import {
   sidePolygon,
   sideRingShape,
   sideSizes,
+  TAG_DROP,
+  TAG_ROOM,
   NAME_TAG_GAP,
   heroTagPlace,
   lowRingRoom,
@@ -190,7 +192,8 @@ export function drawSide(
 ): void {
   const { scene, controller } = ctx;
   const { kind } = options;
-  const { info, rect } = side;
+  const { rect } = side;
+  const info = side.lifted ?? side.info;
   const id = panel.instanceId;
   const hit = clearOfFoot(visibleSideRect(side), options.covers ?? []);
   ctx.frame.hitRects.set(id, hit);
@@ -273,7 +276,7 @@ export function drawSide(
   // With no tag in the corner the notes may rise to it, but not under the token.
   const tagFoot = tag ? tag.y + tag.height : rect.y + (formInStack || (!low && tagWords === "") ? tokenRoom : 0);
   ctx.frame.sideTagFeet.set(id, tagFoot);
-  const ceiling = Math.max(tagFoot + (options.keepPicture ?? 0), pileFoot, tokenFoot) + 4;
+  const ceiling = Math.max(tagFoot + (options.keepPicture ?? 0), pileFoot, tokenFoot) + TAG_ROOM;
 
   const usual = sideSizes(
     info,
@@ -739,7 +742,7 @@ function drawCornerTag(
   const width = Math.ceil(caption.width) + 18;
   const at: Rect = {
     x: side.lean.edge === "right" ? rect.x + 8 + inset : rect.x + rect.width - 8 - inset - width,
-    y: rect.y + (oneLine ? 4 : 8),
+    y: rect.y + (oneLine ? 4 : TAG_DROP),
     width,
     height: Math.max(PILL_HEIGHT, Math.ceil(caption.height) + 4),
   };

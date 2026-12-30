@@ -122,6 +122,7 @@ export const SETTINGS_KEYWORDS: Partial<Readonly<Record<SettingsItemId, readonly
   "live-watch": ["spectate", "share", "stream", "live", "link", "viewers", "discord"],
   "table-density": ["density", "compact", "tablet", "desktop", "picture", "whole cards", "table view", "display"],
   "minion-layout": ["minions", "enemies", "stack", "fan", "tiles", "arrange", "table view"],
+  "form-picker": ["forms", "change form", "which form", "ant-man", "wasp", "angel", "portrait", "cards", "table view"],
   "play-area-hint": ["play a card to put it here", "empty", "message", "hide", "remove", "text", "table"],
   "card-labels": [
     "attachment",

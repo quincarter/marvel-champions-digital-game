@@ -7,7 +7,7 @@ import { legalActions, type GameState, type PlayerId } from "@mc/engine";
 import { beforeAll, describe, expect, test } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
-import { startDevFormDeckGame } from "../store/dev-form-decks-game.js";
+import { playToFormTurn } from "../store/dev-form-decks-game.js";
 import { SessionStore } from "../store/session-store.js";
 import { inspectModel } from "./inspect-model.js";
 
@@ -18,7 +18,7 @@ let me: PlayerId;
 
 const start = async (side: "hero" | "alter-ego"): Promise<GameState> => {
   const store = new SessionStore(new LocalEngineHost());
-  await startDevFormDeckGame("strange", side, store);
+  await playToFormTurn(store, "strange", side);
   return store.state.game!;
 };
 

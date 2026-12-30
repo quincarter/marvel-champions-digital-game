@@ -512,7 +512,9 @@ field:
   is its own first picture: stage I is `<code>`, then `<code>b`, `<code>c`... (`x.p.01`, `01b`, `01c`).
 - A **main scheme**'s stage n side A and side B are two pictures each, in order: A then B. A code ending in a letter
   starts the run: 1A `<code>` (`02a`), 1B `02b`, 2A `02c`, 2B `02d`, 3A `02e`, 3B `02f`.
-- A double-sided card's flip side (`03a`/`03b`) and a hero identity's alter-ego face (`01a`/`01b`) are the `b` sibling.
+- A double-sided card's flip side (`03a`/`03b`) and a hero identity's alter-ego face (`01a`/`01b`) are the `b` sibling. A hero
+  identity's further hero forms (`additionalHeroForms`) follow it in order: `01c`, `01d`. One without its own picture
+  shows the hero face's, so give an alternate printing of such an identity a code past them.
 - Anything else has one picture. The client tries the stage's own picture, then the card's own code, then draws the
   generated face. `validatePack` requires that a pack which ships any picture of a villain or main scheme with more
   than one picture ships all of them; a pack with none is fine.

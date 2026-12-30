@@ -231,8 +231,16 @@ export type ChoicePrompt =
    *
    * `unavailable`: the options of a "choose one" that are not offered, each with the rule that barred it, so a player
    * is told why an option on the card is missing (#412). Absent when every option is offered.
+   *
+   * `identityForm`: an effect changes `playerId`'s form and their identity has more than one to change to. An option id
+   * is `alterEgo` or the hero face's `heroFormIndex`, so a client can show the faces themselves.
    */
-  | { readonly kind: "chooseOption"; readonly forcedAction?: true; readonly unavailable?: UnavailableOptions }
+  | {
+      readonly kind: "chooseOption";
+      readonly forcedAction?: true;
+      readonly unavailable?: UnavailableOptions;
+      readonly identityForm?: true;
+    }
   /**
    * `cardInstanceId`: the card whose controller is being chosen, when an effect puts a "Play under any player's
    * control" card into play (`putIntoPlayController`), so the question can name it ("Who controls Boot Camp?").

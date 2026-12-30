@@ -6,6 +6,7 @@
 
 import type { GameState, InstanceId, PendingChoice } from "@mc/engine";
 import { answersInBox } from "./asked-box.js";
+import { asksWhichForm } from "./form-panels.js";
 import type { Rect } from "./layout.js";
 
 export type AskSurface = "box" | "table" | "hand" | "sheet";
@@ -15,6 +16,8 @@ export interface BoxAsk {
   readonly key: string;
   readonly source: InstanceId | null;
   readonly rect: Rect;
+  /** It shows a hero's forms, taller than a box of words: the table's sides lift what they say clear of it. */
+  readonly forms?: true;
 }
 
 export interface AskFacts {
@@ -51,7 +54,14 @@ export function askSurfaceOf(facts: AskFacts): AskSurface {
   const { state, choice, looseTable, replay, canPeek, host, guided, instruction, lookAtGate } = facts;
   // The table is not there to be asked on: something else holds the sheet, or what it asks about is not the table's.
   if (!canPeek || host || guided || lookAtGate) return "sheet";
-  if (looseTable && !replay && !facts.logCovers && !facts.local && answersInBox(state, choice)) return "box";
+  if (
+    looseTable &&
+    !replay &&
+    !facts.logCovers &&
+    !facts.local &&
+    (answersInBox(state, choice) || asksWhichForm(state, choice))
+  )
+    return "box";
   if (instruction) return "sheet";
   if (facts.hand && facts.smallRoom) return "hand";
   if (facts.inPlay && (facts.smallRoom || facts.wideRoom)) return "table";

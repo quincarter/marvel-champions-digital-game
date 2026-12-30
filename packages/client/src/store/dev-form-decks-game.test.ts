@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LocalEngineHost } from "../engine/local-host.js";
-import { FORM_DECK_HEROES, startDevFormDeckGame, type FormDeckHero } from "./dev-form-decks-game.js";
+import { FORM_DECK_HEROES, playToFormTurn, type FormDeckHero } from "./dev-form-decks-game.js";
 import { SessionStore } from "./session-store.js";
 
 describe("the forms and extra decks dev games", () => {
@@ -8,7 +8,7 @@ describe("the forms and extra decks dev games", () => {
     "%s reaches a hero-form turn",
     async (hero) => {
       const store = new SessionStore(new LocalEngineHost());
-      await startDevFormDeckGame(hero, "hero", store);
+      await playToFormTurn(store, hero, "hero");
       expect(store.state.game?.players[0]?.identity.form).toBe("hero");
       expect(store.state.legal?.actions.kind).toBe("turn");
     },
