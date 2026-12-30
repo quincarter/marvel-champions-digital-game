@@ -150,7 +150,7 @@ async function attackByDragging({ page, hold, spot, drag }) {
   const { hero, ally, villain } = await game(page, cast);
   await hold(0.6);
   await drag(await spot(`card:${hero}`), await spot(`card:${villain}`), 2.2);
-  await drag(await spot(`card:${ally}`), await spot(`card:${villain}`), 1.8);
+  await drag(await spot(`card:${ally}`), await spot(`card:${villain}`), 2.6);
 }
 
 /** The same attacks with the buttons a phone starts with: he is the only enemy, so picking who attacks is enough. */
@@ -160,7 +160,7 @@ async function attackByButtons({ page, hold, tap }) {
   await tap("basic:attack");
   await tap(`card:${hero}`, 2.2);
   await tap("basic:attack");
-  await tap(`card:${ally}`, 2.2);
+  await tap(`card:${ally}`, 3);
 }
 
 const cast = (g) => ({
