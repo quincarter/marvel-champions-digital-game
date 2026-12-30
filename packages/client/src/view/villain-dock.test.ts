@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { cardRow, REFERENCE_VIEWPORTS, scrollLayout, type Rect } from "./layout.js";
-import { logDockWidthFor } from "./log-dock.js";
 import { askingDockHeight, sentenceDockHeight } from "./loose-villain-panel-layout.js";
 import {
   dockGrowFor,
@@ -237,13 +236,6 @@ describe("the game log opened inside the phase", () => {
     const top = chrome.y + chrome.height;
     const { log } = villainDockRects("band", layout, 0);
     expect(log).toEqual({ x: 0, y: top, width: viewport.width, height: viewport.height - top });
-  });
-
-  test("over a short landscape table's dock, it is the column at the side it is on the player's turn", () => {
-    const layout = boardLayout(rect(1024, 560), { playerCount: 1, villainFoot: 140 });
-    const top = layout.zones.chrome.y + layout.zones.chrome.height;
-    const width = logDockWidthFor(1024, layout.looseCards);
-    expect(villainDockRects("band", layout, 0).log).toEqual({ x: 1024 - width, y: top, width, height: 560 - top });
   });
 
   test("in a replay it stays in the dock, clear of the replay's controls", () => {

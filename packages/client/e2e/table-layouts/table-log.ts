@@ -3,8 +3,8 @@ import { activeScenes, focusRect, isSceneUp, settle, trackPageErrors, waitFor, z
 import { continueRect } from "../overlay-helpers.js";
 import { gameFacts, hook, openApp, startGame, type Rect } from "../wave6-helpers-b.js";
 import { keepLayoutIn } from "./layout-helpers.js";
-import { centre } from "./shared.js";
-import { SCENE, manualPhase, shown } from "./villain-helpers.js";
+import { cast, centre } from "./shared.js";
+import { SCENE, manualPhase, playToPhase, shown } from "./villain-helpers.js";
 
 /** The new tables' game log (#659), for the tests of every layout that shows it. */
 
@@ -146,5 +146,55 @@ export async function logFillsPhoneInPhase(page: Page, layout: string): Promise<
     await expect(log).toBeHidden();
     expect(await shown(page, "panelRect"), "the phase again").toEqual(docked);
   }
+  expect(errors).toEqual([]);
+}
+
+/** A short landscape table stands the log beside itself during the villain phase, and takes its dock back after. */
+export async function logBesideShortTable(page: Page, layout: string): Promise<void> {
+  const errors = trackPageErrors(page);
+  await page.setViewportSize({ width: 1024, height: 560 });
+  await manualPhase(page, layout);
+  await openApp(page, "screen=villain-interrupt&unlock=all", { landing: SCENE });
+  const docked = await shown(page, "panelRect");
+  await openLog(page, false, SCENE);
+  const box = (await tableLog(page, SCENE).boundingBox())!;
+  const bar = (await zoneRect(page, "chrome"))!;
+  expect(box.y).toBeCloseTo(bar.y + bar.height, 0);
+  expect(box.y + box.height).toBeCloseTo(560, 0);
+  for (const id of Object.values(await cast(page))) {
+    const card = (await focusRect(page, `card:${id}`))!;
+    expect(card.x + card.width, "the table is whole beside the log").toBeLessThanOrEqual(box.x + 1);
+  }
+  await page.keyboard.press("Escape");
+  await expect(tableLog(page, SCENE)).toBeHidden();
+  expect(await shown(page, "panelRect"), "the phase again").toEqual(docked);
+  expect(errors).toEqual([]);
+}
+
+/** Under a log that covers the whole table, a seat's View key does nothing: Escape then closes the log at once. */
+export async function noSeatViewUnderLog(page: Page, layout: string): Promise<void> {
+  const errors = trackPageErrors(page);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await manualPhase(page, layout);
+  await openApp(page, "screen=board&unlock=all&fixture=drones&seats=2", { landing: "Board" });
+  await settle(page);
+  await playToPhase(page);
+  await shown(page, "panelRect");
+  const peeked = () => gameFacts<string | null>(page, "(s) => s.peekSeat");
+  const press = async (key: string) => {
+    await page.keyboard.press(key);
+    await settle(page);
+  };
+  // Without the log the key does turn the table.
+  await press("F2");
+  expect(await peeked()).not.toBeNull();
+  await press("Escape");
+  expect(await peeked()).toBeNull();
+
+  await openLog(page, false, SCENE);
+  await press("F2");
+  expect(await peeked()).toBeNull();
+  await press("Escape");
+  await expect(tableLog(page, SCENE)).toBeHidden();
   expect(errors).toEqual([]);
 }
