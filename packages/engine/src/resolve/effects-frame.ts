@@ -2289,7 +2289,7 @@ function executeChangeForm(
     setFrame(ctx, { ...frame, answer: null, vars });
     requestChoice(ctx, {
       playerId: next.playerId,
-      prompt: { kind: "chooseOption" },
+      prompt: { kind: "chooseOption", identityForm: true },
       options: formChoiceOptions(ctx.state, next.playerId, effect.to),
       minSelections: 1,
       maxSelections: 1,

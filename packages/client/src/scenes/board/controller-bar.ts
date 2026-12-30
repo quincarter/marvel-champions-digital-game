@@ -4,13 +4,16 @@
  * `view/pick-panels.ts`, since two names and a Cancel do not fit a phone's hand strip.)
  */
 
+import { artLanguageNow } from "../../art/art-source.js";
 import { t } from "../../i18n/translate.js";
+import { formPanels } from "../../view/form-panels.js";
 import { accent, status, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { McButton, fitText } from "../../ui/widgets.js";
 import { sourceFocusKey } from "../../view/guide-source-override.js";
 import type { Rect } from "../../view/layout.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
+import { drawFormBox } from "./form-box.js";
 import { drawPromptBox, type BarTone } from "./prompt-box.js";
 import { pickSpecsOf, registerPickMore } from "./pick-hints.js";
 import type { BoardDrawContext } from "./context.js";
@@ -282,11 +285,16 @@ export function drawSourceBar(
 export function drawFormBar(ctx: BoardDrawContext, rect: Rect, choice: FormChoiceView, tone: BarTone = "strip"): void {
   const { scene, controller } = ctx;
   if (tone === "box") {
+    if (ctx.frame.formBox) return drawFormBox(ctx, ctx.frame.formBox);
+    const named = ctx.game && formPanels(ctx.game, choice.sources, artLanguageNow());
     drawPromptBox(ctx, rect, {
       coversHand: true,
       title: t("board.bar.whichForm"),
       choices: choice.sources.map((source) => ({
-        button: { label: source.label, onClick: () => controller.chooseForm(source) },
+        button: {
+          label: named?.find((form) => form.source === source)?.name ?? source.label,
+          onClick: () => controller.chooseForm(source),
+        },
       })),
       cancel: { label: t("common.cancel"), onClick: () => controller.cancel() },
     });

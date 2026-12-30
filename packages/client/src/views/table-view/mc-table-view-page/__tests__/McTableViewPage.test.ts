@@ -25,6 +25,7 @@ const model = (width: number, height: number): TableViewPageModel => ({
   language: "en",
   note: null,
   minions: null,
+  forms: null,
   doneLabel: "Done",
   doneGlyph: null,
   allSettingsLabel: "All display settings",
@@ -125,19 +126,19 @@ describe("mc-table-view-page", () => {
   });
 });
 
-it("draws the Minions cells with a stop each and says the pick, and nothing where there is no choice", async () => {
+it.each(["minions", "forms"] as const)("draws the %s cells with a stop each and says the pick", async (type) => {
   const el = await mount();
   expect(part(el, "mc-segments")).toBeNull();
   el.model = {
     ...model(1440, 900),
-    minions: {
-      title: "Minions",
-      detail: "How they lie.",
+    [type]: {
+      title: "Title",
+      detail: "Detail.",
       cells: ["auto", "stack"].map((value) => ({
-        stop: `option:minions-${value}`,
+        stop: `option:${type}-${value}`,
         label: value,
         selected: value === "auto",
-        action: { type: "minions", value },
+        action: { type, value },
       })),
     },
   };
@@ -146,8 +147,8 @@ it("draws the Minions cells with a stop each and says the pick, and nothing wher
   await new Promise((done) => setTimeout(done));
   const stops = collectStops(el, { includeHidden: true });
   expect(stops.map((stop) => stop.key)).toEqual(
-    expect.arrayContaining(["option:minions-auto", "option:minions-stack"]),
+    expect.arrayContaining([`option:${type}-auto`, `option:${type}-stack`]),
   );
-  stops.find((stop) => stop.key === "option:minions-stack")!.element.click();
-  expect(spy.mock.calls.map(([detail]) => detail)).toEqual([{ type: "minions", value: "stack" }]);
+  stops.find((stop) => stop.key === `option:${type}-stack`)!.element.click();
+  expect(spy.mock.calls.map(([detail]) => detail)).toEqual([{ type, value: "stack" }]);
 });

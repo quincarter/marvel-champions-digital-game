@@ -316,13 +316,16 @@ export function printedFaceCodeOf(card: AnyCard | undefined, face: CardFace): st
 /**
  * The pack picture codes to try for a custom card's face, best first. A pack ships `cards/<lang>/<code>.webp` per printed
  * picture: the card's own code for its front (a hero identity's hero face), and the sibling `...b` code for the back
- * (the alter-ego face, a double-sided card's flip side). A card whose code does not end in `a` has no sibling, so every
- * face is its one picture; a missing back picture falls back to the front.
+ * (the alter-ego face, a double-sided card's flip side), `...c` for a further hero form. A card whose code does not end
+ * in `a` has no sibling, so every face is its one picture; a missing back picture falls back to the front.
  */
 export function packPictureCodes(card: AnyCard, face: CardFace): readonly string[] {
   // A villain stage or a main scheme stage and side has its own lettered picture.
   if (face.kind === "villainStage" || face.kind === "mainSchemeStage") return stagePictureCodes(card, face);
   const id = card.id as string;
+  // The sides of a fold-out identity: 01a and 01b are the first two, 01c the next hero form's.
+  if (face.kind === "heroForm" && id.endsWith("a"))
+    return [`${id.slice(0, -1)}${String.fromCharCode("b".charCodeAt(0) + face.index)}`, id];
   const isBack =
     (face.kind === "alterEgo" && card.type === "hero_identity") ||
     (face.kind === "flipSide" && "flipSide" in card && !!card.flipSide);

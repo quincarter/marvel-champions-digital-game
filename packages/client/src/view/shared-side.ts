@@ -6,6 +6,7 @@
 
 import type { BoardModel, VillainPanel } from "./board-model.js";
 import type { TableSide, TableSides } from "./layout.js";
+import { highestOverSides } from "./side-panel-layout.js";
 
 /** The band's share of the side, and its bounds: lower, his face and his numbers would meet. */
 const BAND = { share: 0.27, least: 164, most: 230 } as const;
@@ -77,3 +78,7 @@ export function villainSides<Model extends Villains>(sides: TableSides, model: M
     rowModel: { ...model, villains: model.villains.filter((one) => one !== villain) },
   };
 }
+
+/** How high a box may stand over both sides as they are drawn (`highestOverSides`), a shared one's other villain clear. */
+export const highestOverDrawn = (sides: TableSides | undefined, model: Villains): number =>
+  highestOverSides(sides && { ...sides, villain: villainSides(sides, model).main });

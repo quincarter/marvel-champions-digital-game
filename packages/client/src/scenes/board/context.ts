@@ -14,6 +14,8 @@ import type { Point } from "../../view/side-panel-layout.js";
 import type { PlayGroup } from "../../view/play-sheet.js";
 import type { PlayAreaShuffle } from "../../view/play-area-shuffle.js";
 import type { DeckLeftTab } from "../../view/deck-left-model.js";
+import type { SourcedForm } from "../../view/form-panels.js";
+import type { FormBoxPlan } from "../form-box/draw.js";
 import type { TableAsk } from "./table-targeting.js";
 import type { VillainHandTag } from "../../view/villain-hand-tags.js";
 import type { ReferenceCardView } from "../../view/reference-cards.js";
@@ -181,6 +183,8 @@ export interface BoardFrame {
   promptBox: Rect | null;
   /** Every one of them: beside a hand its words and its buttons are two boxes. */
   readonly promptBoxes: Rect[];
+  /** "Which form?" in pictures, sized before the table is drawn; null where it is not open or is asked in words. */
+  formBox: FormBoxPlan<SourcedForm> | null;
   /** The box holds the row of cards that can pay (`payer-row.ts`). */
   payersShown: boolean;
   /** That box asks what the hand takes no part in, so the cards it lies over are no stops while it is up. */
@@ -293,6 +297,7 @@ export const emptyFrame = (): BoardFrame => ({
   barStops: [],
   promptBox: null,
   promptBoxes: [],
+  formBox: null,
   payersShown: false,
   promptOverHand: false,
   askerRect: null,
