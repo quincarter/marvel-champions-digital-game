@@ -1,7 +1,14 @@
 {
+  "order": 3,
   "alt": {
-    "en": "Captain Marvel and Rhino facing each other on the Face-off table",
-    "es": "Capitana Marvel y Rino frente a frente en la mesa Cara a cara"
+    "wide": {
+      "en": "Captain Marvel and Rhino facing each other on the Face-off table",
+      "es": "Capitana Marvel y Rino frente a frente en la mesa Cara a cara"
+    },
+    "tall": {
+      "en": "Captain Marvel and Rhino facing each other on the Face-off table, on a phone",
+      "es": "Capitana Marvel y Rino frente a frente en la mesa Cara a cara, en un teléfono"
+    }
   },
   "clips": {
     "wide": {

@@ -21,6 +21,8 @@ export const SITE_DATA = [
   "packages/client/site/",
   // Read by the config: the hero list, the Steam logo; copied in: the release reports and the fonts.
   "packages/client/src/site/",
+  // Each table layout's words, clips and pictures on the landing page, which it finds with `import.meta.glob`.
+  "packages/client/src/table-layouts/",
   "packages/client/public/releases/",
   "packages/client/public/fonts/",
   // The release history (vite-release-history.ts): the headers, the Spanish notes (changie's releases are below).

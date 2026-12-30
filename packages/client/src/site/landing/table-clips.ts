@@ -18,9 +18,14 @@ export const TABLES_SINCE = "v1.12.0";
 
 const LAYOUTS = "../../table-layouts/";
 const INTROS = import.meta.glob<Record<string, TableLayoutIntro>>("../../table-layouts/*/intro.ts", { eager: true });
-const ALTS = import.meta.glob<LayoutWords>("../../table-layouts/*/landing/landing.json", {
+/** Where a table stands in the row, which is where it is in the game's list, and the words for its two pictures. */
+interface Landing {
+  readonly order: number;
+  readonly alt: Readonly<Record<"wide" | "tall", LayoutWords>>;
+}
+const LANDINGS = import.meta.glob<Landing>("../../table-layouts/*/landing/landing.json", {
   eager: true,
-  import: "alt",
+  import: "default",
 });
 const FILES = import.meta.glob<string>("../../table-layouts/*/landing/*.{webp,mp4}", {
   eager: true,
@@ -29,11 +34,13 @@ const FILES = import.meta.glob<string>("../../table-layouts/*/landing/*.{webp,mp
 });
 
 /** The game's layouts, found by their folders: a new one is here as soon as it has its `landing/`. */
-export const SHOWN_TABLES = Object.entries(ALTS).map(([path, alt]) => {
-  const id = path.slice(LAYOUTS.length).split("/")[0]!;
-  const { name, about } = Object.values(INTROS[`${LAYOUTS}${id}/intro.ts`]!)[0]!;
-  return { id, name, about, alt };
-});
+export const SHOWN_TABLES = Object.entries(LANDINGS)
+  .sort(([, a], [, b]) => a.order - b.order)
+  .map(([path, { alt }]) => {
+    const id = path.slice(LAYOUTS.length).split("/")[0]!;
+    const { name, about } = Object.values(INTROS[`${LAYOUTS}${id}/intro.ts`]!)[0]!;
+    return { id, name, about, alt };
+  });
 type ShownTable = (typeof SHOWN_TABLES)[number];
 
 /** The address of a table's picture or clip. */
@@ -75,9 +82,10 @@ export function tableClips(root: HTMLElement): (t: Translate, language: PageLang
   function clipOf({ id, name, alt }: ShownTable, t: Translate, language: PageLanguage): Clip {
     const shape = upright.matches ? "tall" : "wide";
     const picture = element("img", {
-      src: fileOf(id, shape, language, "webp")!,
-      alt: alt[language],
+      // Before the address: Safari starts on a picture as soon as it has one.
       loading: "lazy",
+      src: fileOf(id, shape, language, "webp")!,
+      alt: alt[shape][language],
       decoding: "async",
     });
     // The picture says what is shown; the clip over it is the same table moving.
@@ -94,8 +102,9 @@ export function tableClips(root: HTMLElement): (t: Translate, language: PageLang
     let inView = false;
     /** The whole clip, once it is asked for: Safari plays no video from a host that can't send it in parts. */
     let clip: Promise<void> | null = null;
+    const dropped = new AbortController();
     const load = async (): Promise<void> => {
-      const answer = await fetch(fileOf(id, shape, language, "mp4")!);
+      const answer = await fetch(fileOf(id, shape, language, "mp4")!, { signal: dropped.signal });
       if (!answer.ok) throw new Error(`${answer.status}`);
       video.src = URL.createObjectURL(await answer.blob());
     };
@@ -121,6 +130,7 @@ export function tableClips(root: HTMLElement): (t: Translate, language: PageLang
           });
         },
         () => {
+          if (dropped.signal.aborted) return;
           // Not to be had now: the next press asks for it again.
           clip = null;
           wait();
@@ -144,6 +154,7 @@ export function tableClips(root: HTMLElement): (t: Translate, language: PageLang
         update();
       },
       drop() {
+        dropped.abort();
         this.setInView(false);
         URL.revokeObjectURL(video.src);
       },

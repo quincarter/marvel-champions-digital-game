@@ -35,6 +35,8 @@ test("a change the pages are built from needs the build", () => {
   assert.ok(realNeeds(".changes/v1.0.0.md"));
   assert.ok(realNeeds("docs/screenshots/releases/1.0.0/release-notes-header.md"));
   assert.ok(realNeeds("pnpm-lock.yaml", "pnpm-workspace.yaml"));
+  // Found by `import.meta.glob`, which the trace does not follow.
+  assert.ok(realNeeds("packages/client/src/table-layouts/a-table/landing/landing.json"));
 });
 
 test("a change to the detector itself needs the build", () => {

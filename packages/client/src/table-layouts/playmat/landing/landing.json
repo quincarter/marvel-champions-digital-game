@@ -1,7 +1,14 @@
 {
+  "order": 2,
   "alt": {
-    "en": "Peter Parker's opening hand against Rhino on the Playmat table",
-    "es": "La mano inicial de Peter Parker contra Rino en la mesa Tapete"
+    "wide": {
+      "en": "Peter Parker's opening hand against Rhino on the Playmat table",
+      "es": "La mano inicial de Peter Parker contra Rino en la mesa Tapete"
+    },
+    "tall": {
+      "en": "An opening hand against Rhino on the Playmat table, on a phone",
+      "es": "Una mano inicial contra Rino en la mesa Tapete, en un teléfono"
+    }
   },
   "clips": {
     "wide": {

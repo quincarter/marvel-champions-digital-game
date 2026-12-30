@@ -272,7 +272,15 @@ const wanted = layoutIds()
           })),
     );
   })
-  .filter(({ name }) => name.replaceAll("\\", "/").includes(values.only));
+  // By the end of the path alone: `<id>/landing/<wide|tall>-<en|es>`, or a docs picture's name.
+  .filter(({ name }) =>
+    name
+      .replaceAll("\\", "/")
+      .split("/")
+      .slice(values.docs ? -1 : -3)
+      .join("/")
+      .includes(values.only),
+  );
 const browser = await launch();
 const failed = [];
 await Promise.all(
