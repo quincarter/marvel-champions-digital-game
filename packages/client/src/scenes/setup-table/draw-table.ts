@@ -48,6 +48,7 @@ import { emptyFrame, type BoardDrawContext, type BoardFrame } from "../board/con
 import { BoardController } from "../board/controller.js";
 import { drawDealtPile } from "../board/dealt-pile.js";
 import { drawHand, HandScroll } from "../board/hand.js";
+import { settleCounted } from "../board/loose/counted.js";
 import { LOOSE_DRAWERS } from "../board/loose/index.js";
 import { TILE_DRAWERS } from "../board/loose/tiles/index.js";
 import { BoardMotion } from "../board/motion.js";
@@ -334,13 +335,14 @@ export function drawTable(input: DrawTableInput): DrawnTable {
   const { encounter, me, playArea, team, myPiles } = zones;
   if (encounter) part("encounter", () => drawers.encounter(ctx, encounter, model, null));
   const covers = [zones.actionBar, layout.basics].filter((rect) => rect !== undefined);
+  settleCounted(ctx, drawers, layout, model);
   if (me)
     part("me", () => {
       if (layout.compactPlayerRow) {
         drawCompactIdentity(ctx, me, model.me, null);
         drawDealtPile(ctx, me, "compact", model.perspectiveId, model.myDealt);
       } else if (sides) {
-        drawSide(ctx, sides.hero, withoutForms(model), {
+        drawSide(ctx, sides.hero, withoutForms(model, frame.countedInPlay), {
           kind: "hero",
           playerId: model.perspectiveId,
           statsElsewhere: powersSayStats(layout.basics),

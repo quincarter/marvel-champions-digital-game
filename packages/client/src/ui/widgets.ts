@@ -451,8 +451,8 @@ export class McButton {
       this.#zone,
     ]);
     this.container.once(Phaser.GameObjects.Events.DESTROY, () => this.#endTouchHover?.(false));
-    // A press that straddles a redraw, or begins in the frame after one, is completed by the scene's tap router
-    // (`ui/tap.ts`) by this button's id, whichever zone saw the press.
+    // A press that straddles a redraw is completed by the scene's tap router (`ui/tap.ts`) by this button's id,
+    // whichever zone saw the press.
     registerTap(
       scene,
       this.#zone,

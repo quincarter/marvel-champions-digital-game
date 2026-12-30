@@ -535,13 +535,14 @@ function stamp(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "stamp" }>)
   say(other ? between(where, centerOf(other), 0.5) : where);
 }
 
+/** The card turns over where it lay, then glides to where its new face lies: one that no longer counts lies elsewhere. */
 function reface(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "reface" }>): void {
   const rect = draw.now(act.card) ?? draw.was(act.card);
   if (!rect) return;
-  const old = draw.card(act.card, rect, "before");
+  const before = (act.flat ? null : draw.was(act.card)) ?? rect;
+  const old = draw.card(act.card, before, "before");
   if (draw.still) return fadeOut(draw, old, act.start, act.end);
   const shownFrom = draw.from;
-  const rest = centerOf(rect);
   const next = draw.card(act.card, rect, "after");
   const slot = draw.slot(act.card, rect).setVisible(false);
   if (act.flat) {
@@ -563,7 +564,7 @@ function reface(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "reface" }
   }
   draw.place((now) => {
     const on = now < act.end;
-    slot.setVisible(on && now >= act.start);
+    slot.setVisible(on && now >= shownFrom);
     const half = span(now, act.start, act.turn);
     old.setVisible(on && now >= shownFrom && now < act.turn).setScale(lerp(1, 0.03, half), lerp(1, 1.1, half));
     const open = stopsAt(now - act.turn, [
@@ -571,14 +572,15 @@ function reface(draw: CampaignDraw, act: Extract<CampaignAct, { kind: "reface" }
       [200, 1.1],
       [320, 1],
     ]);
+    const at = between(centerOf(before), centerOf(rect), easeBoth(span(now, act.turn + 420, act.end)));
     next
       .setVisible(on && now >= act.turn)
       .setScale(open, Math.max(1, open))
-      .setPosition(rest.x, rest.y);
+      .setPosition(at.x, at.y);
   });
   // The gold glow as the new face comes up.
-  ring(draw, rect, act.turn, act.turn + 500, GOLD);
-  ring(draw, rect, act.turn + 220, act.turn + 800, GOLD);
+  ring(draw, before, act.turn, act.turn + 500, GOLD);
+  ring(draw, before, act.turn + 220, act.turn + 800, GOLD);
 }
 
 /** The marker itself: a round token wearing its bearer's picture, no card picturing the marker alone. */

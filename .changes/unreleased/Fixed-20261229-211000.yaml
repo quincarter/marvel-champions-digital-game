@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'A swipe through a stack of cards, a press and hold, or a card pulled out of the hand no longer does nothing now and then when it starts just as the table is redrawn.'
+time: 2026-12-29T21:10:00.0000000-05:00

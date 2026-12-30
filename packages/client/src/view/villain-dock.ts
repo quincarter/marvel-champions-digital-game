@@ -41,8 +41,11 @@ import {
 
 export type VillainDockKind = "rail" | "band" | "tab" | "peek" | "full";
 
-/** The docked shapes the Board lays itself out around; `full` needs nothing from it. */
-export type VillainDockRequest = Exclude<VillainDockKind, "full">;
+/**
+ * The docked shapes the Board lays itself out around; `full` needs nothing from it. `log` is the game log opened over a
+ * phase docked along the foot, a few rows high: it lies where the Board's own log does (`openLogRect`, #1803).
+ */
+export type VillainDockRequest = Exclude<VillainDockKind, "full"> | "log";
 
 type Size = Pick<Rect, "width" | "height">;
 
@@ -229,7 +232,7 @@ export function bandGrowsTall(needs: {
  * `villainDock: dockWidth`). The panel always starts under the chrome band, which stays the Board's.
  */
 export function villainDockRects(
-  request: VillainDockRequest,
+  request: Exclude<VillainDockKind, "full">,
   layout: BoardLayout,
   dockWidth: number,
 ): VillainDockRects {
@@ -238,29 +241,26 @@ export function villainDockRects(
   const top = chrome.y + chrome.height;
   const bottom = viewport.y + viewport.height;
   switch (request) {
-    case "rail":
-      return {
-        panel: { x: viewport.x + viewport.width - dockWidth, y: top, width: dockWidth, height: bottom - top },
-        footer: null,
-        peekArea: null,
-      };
+    case "rail": {
+      const panel = { x: viewport.x + viewport.width - dockWidth, y: top, width: dockWidth, height: bottom - top };
+      return { panel, footer: null, peekArea: null };
+    }
     case "band": {
       if (layout.villainFoot) return { panel: layout.villainFoot, footer: null, peekArea: null };
       // Down to the player band: the hero and the play area are what the player answers with.
       const playerTop = Math.min(zones.me?.y ?? bottom, zones.playArea?.y ?? bottom, hand.y);
       const left = Math.min(zones.me?.x ?? viewport.x, layout.tableWindow.x);
-      return {
-        panel: { x: left, y: top, width: viewport.x + viewport.width - left, height: Math.max(0, playerTop - 8 - top) },
-        footer: null,
-        peekArea: null,
-      };
+      const width = viewport.x + viewport.width - left;
+      const panel = { x: left, y: top, width, height: Math.max(0, playerTop - 8 - top) };
+      return { panel, footer: null, peekArea: null };
     }
     case "tab":
     case "peek": {
       const { x, width, y: handTop } = hand;
       const bannerTop = layout.tableWindow.y + 8;
+      const panel = request === "tab" ? { x, y: top, width, height: Math.max(0, handTop - top) } : null;
       return {
-        panel: request === "tab" ? { x, y: top, width, height: Math.max(0, handTop - top) } : null,
+        panel,
         footer: actionBar,
         peekArea:
           request === "peek"
