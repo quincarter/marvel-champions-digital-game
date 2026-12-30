@@ -725,3 +725,48 @@ export async function startTutorialFromTitle(page: Page): Promise<void> {
     untilLabel: "Start the fight reaches Board",
   });
 }
+
+export interface Stop {
+  readonly key: string;
+  readonly rect: Rect;
+}
+
+/** A screen's named controls (`FocusRoute` stops), for the first active scene that has any. */
+export async function routeStops(page: Page, sceneKey?: string): Promise<{ scene: string; stops: Stop[] } | null> {
+  return page.evaluate((wanted) => {
+    const w = window as unknown as {
+      __mcFocusRoutes?: Record<string, () => { key: string; rect: Rect }[]>;
+      __mcGame?: { scene: { scenes: { sys: { isActive: () => boolean; settings: { key: string } } }[] } };
+    };
+    const routes = w.__mcFocusRoutes;
+    if (!routes || !w.__mcGame) return null;
+    for (const s of w.__mcGame.scene.scenes) {
+      const key = s.sys.settings.key;
+      if (!s.sys.isActive() || key === "MusicScene" || !routes[key]) continue;
+      if (wanted && key !== wanted) continue;
+      return { scene: key, stops: routes[key]!() };
+    }
+    return null;
+  }, sceneKey ?? null);
+}
+
+/**
+ * Presses the open card reader's ability button that says `words`. Its rules text, traits and table facts can hold the
+ * same words, so only those on a button count.
+ */
+export async function pressAbilityButton(page: Page, words: string): Promise<void> {
+  const find = async () => {
+    const buttons = (await routeStops(page, "InspectOverlay"))?.stops.filter(({ key }) => key.startsWith("ability:"));
+    const said = await findText(page, words, "InspectOverlay");
+    return (
+      buttons?.find(({ rect }) =>
+        said.some(({ x, y }) => x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height),
+      ) ?? null
+    );
+  };
+  const first = await waitFor(find, `the "${words}" button`, 10_000);
+  // The sheet may still be drawing: aim at where the button is once it has settled.
+  await settle(page, { quietMs: 150, maxMs: 600 });
+  const { rect } = (await find()) ?? first;
+  await pressAt(page, rect.x + rect.width / 2, rect.y + rect.height / 2);
+}

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { clickText, settle, waitFor } from "./helpers.js";
-import { routeStops, trackErrors, waitForScene } from "./wave6-helpers-a.js";
+import { routeStops, scrollStopIntoView, trackErrors, waitForScene } from "./wave6-helpers-a.js";
 import { openApp } from "./wave6-helpers-b.js";
 import { SHOT } from "./x-men-helpers.js";
 
@@ -34,13 +34,20 @@ async function stopRect(page: Page, key: string) {
 }
 
 async function tap(page: Page, key: string): Promise<void> {
+  // The rows sit below Table view: scrolled clear of the header and its tabs first.
+  if (key.startsWith("row:")) await scrollStopIntoView(page, key, "SettingsOverlay", 150);
   const rect = await stopRect(page, key);
   await page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2);
   await settle(page, { quietMs: 200, maxMs: 1500 });
 }
 
-/** A finger swipe from `from` to `to`, lifted at `to`, through CDP so it is a real touch sequence. */
-async function swipe(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
+/** A finger swipe from `from` to `to`, lifted at `to` after `beforeLift`, through CDP so it is a real touch sequence. */
+async function swipe(
+  page: Page,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  beforeLift: () => Promise<void>,
+): Promise<void> {
   const steps = 10;
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...from, id: 1 }] });
@@ -48,6 +55,7 @@ async function swipe(page: Page, from: { x: number; y: number }, to: { x: number
     const at = { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps };
     await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...at, id: 1 }] });
   }
+  await beforeLift();
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await cdp.detach();
 }
@@ -68,21 +76,22 @@ test("a 3x phone draws at 1080 x 2364, and Display > Screen changes the resoluti
   await stopRect(page, "row:render-scale:native");
   if (SHOT) await page.screenshot({ path: `${SHOT}/screen-settings-${info.project.name}.png` });
 
-  // A swipe up the body that lifts on the 360p segment presses nothing.
+  // The body goes with the finger, so a swipe that starts on the 360p segment lifts on it too, and presses nothing.
+  await scrollStopIntoView(page, "row:render-scale:1x", "SettingsOverlay", 250);
   const lowest = await stopRect(page, "row:render-scale:1x");
   const before = await stored(page);
-  await swipe(
-    page,
-    { x: lowest.x + lowest.width / 2, y: lowest.y + lowest.height / 2 + 120 },
-    { x: lowest.x + lowest.width / 2, y: lowest.y + lowest.height / 2 },
-  );
+  const at = { x: lowest.x + lowest.width / 2, y: lowest.y + lowest.height / 2 };
+  const lift = { x: at.x, y: at.y - 80 };
+  await swipe(page, at, lift, async () => {
+    await settle(page, { quietMs: 150, maxMs: 1000 });
+    const { y, height } = await stopRect(page, "row:render-scale:1x");
+    expect(y, "the body went with the finger").toBeLessThan(lowest.y);
+    expect(lift.y, "the finger is on the segment").toBeGreaterThan(y);
+    expect(lift.y, "the finger is on the segment").toBeLessThan(y + height);
+  });
   await settle(page);
   expect(await stored(page), "a swipe that lifted on a segment changed nothing").toEqual(before);
   expect((await canvas(page)).width).toBe(1080);
-  // Back to the top of the body, so the row sits below the tabs again.
-  await swipe(page, { x: 100, y: 300 }, { x: 100, y: 700 });
-  await settle(page);
-  expect(await stored(page)).toEqual(before);
 
   // A tap on 360p draws at 1x; Native puts the screen's own resolution back.
   await tap(page, "row:render-scale:1x");

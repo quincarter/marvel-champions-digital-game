@@ -95,16 +95,16 @@ for (const size of [
     ] as const) {
       const words = await drawn(page, name);
       expect(words, `${name} whole`).not.toBeNull();
-      expect(await drawnBeside(page, count, words!), `the count of ${name}`).toBe(true);
+      expect(await drawnUnder(page, count, words!), `the count of ${name}`).toBe(true);
     }
   });
 
-/** Whether `words` stand just to the right of `rect`, on its line. */
-const drawnBeside = async (page: Page, words: string, rect: Rect) =>
+/** Whether `words` stand under `rect` on the same picture: centered on it, less than two lines down. */
+const drawnUnder = async (page: Page, words: string, rect: Rect) =>
   (await findText(page, words, "Board")).some(
     (each) =>
       each.text === words &&
-      each.x > rect.x + rect.width &&
-      each.x < rect.x + rect.width + 30 &&
-      Math.abs(each.y - (rect.y + rect.height / 2)) < 8,
+      Math.abs(each.x - (rect.x + rect.width / 2)) < 8 &&
+      each.y > rect.y + rect.height &&
+      each.y < rect.y + rect.height + 40,
   );

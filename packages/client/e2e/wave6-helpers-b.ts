@@ -9,6 +9,7 @@ import {
   focusRect,
   handInstanceFor,
   installPageHelpers,
+  pressAbilityButton,
   pressAt,
   settle,
   waitFor,
@@ -585,7 +586,7 @@ export async function useIdentityAbility(page: Page, abilityWords: string): Prom
     6000,
   );
   await settle(page);
-  await clickText(page, abilityWords, { sceneKey: "InspectOverlay", minY: 700 });
+  await pressAbilityButton(page, abilityWords);
   await settle(page);
 }
 
