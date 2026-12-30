@@ -5,6 +5,7 @@ import { villainDebugRect } from "../../overlay-helpers.js";
 import { clickStop, hasStop } from "../../wave6-helpers-a.js";
 import { gameFacts, openApp, type Rect } from "../../wave6-helpers-b.js";
 import { cast } from "../shared.js";
+import { playToPhase } from "../villain-helpers.js";
 import { keepLayout } from "./helpers.js";
 
 for (const size of [
@@ -20,19 +21,7 @@ for (const size of [
     await keepLayout(page);
     await openApp(page, "screen=board&unlock=all&fixture=drones&seats=4", { landing: "Board" });
     await settle(page);
-    await page.evaluate(async () => {
-      const { appSession } = (await import("/src/session.ts" as string)) as { appSession: () => { store: any } };
-      const { store } = appSession();
-      const open = () => (window as unknown as { __mcGame: any }).__mcGame.scene.isActive("VillainPhaseOverlay");
-      for (let i = 0; i < 14 && !open(); i++) {
-        const actions = store.state.legal?.actions;
-        if (actions?.kind === "choice") {
-          const { choice } = actions;
-          await store.resolveChoice(choice.options.slice(0, choice.minSelections).map((o: any) => o.optionId));
-        } else await store.dispatch({ type: "endTurn", playerId: store.state.game.step.activePlayerId });
-        await new Promise((resolve) => setTimeout(resolve, 500));
-      }
-    });
+    await playToPhase(page);
     const panel = await waitFor(
       () =>
         page.evaluate(

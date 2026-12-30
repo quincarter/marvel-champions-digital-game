@@ -4,6 +4,7 @@
  */
 
 import type { BoardModel } from "../../view/board-model.js";
+import type { CountedCard } from "../../view/counted-cards.js";
 import type { Rect } from "../../view/layout.js";
 import { drawCharacter } from "./character-panel.js";
 import type { BoardDrawContext } from "./context.js";
@@ -29,6 +30,8 @@ export interface ZoneDrawers {
   /** The perspective player's identity, with the facedown encounter cards dealt to it. */
   readonly identity: ZoneDrawer;
   readonly playArea: ZoneDrawer;
+  /** The cards on the hero that only count toward something and find a place in the play area; the hero leaves them out. */
+  countedInPlay?(ctx: BoardDrawContext, rect: Rect, model: BoardModel): readonly CountedCard[];
   /** `stacked`: the layout asks for tiles as wide as the zone (`BoardLayout.teamStacked`). */
   team(ctx: BoardDrawContext, rect: Rect, model: BoardModel, stacked: boolean): void;
   /** The player's deck and discard, where the layout gives them a place of their own; else the hand draws them. */

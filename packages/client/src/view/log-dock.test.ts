@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import { shownLine } from "./log-words.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import { CHROME_HEIGHT, CHROME_TICKER_ROW, formFactorFor, REFERENCE_VIEWPORTS, type Rect } from "./layout.js";
-import { logDockRect, logDockWidthFor, logTickerOf, logTypeFor, logWithShownBeats, shownBeatsOf } from "./log-dock.js";
+import {
+  logDockRect,
+  logDockWidthFor,
+  logTickerOf,
+  logTypeFor,
+  logWithShownBeats,
+  openLogRect,
+  shownBeatsOf,
+} from "./log-dock.js";
 import { emptyLog, type LogEntry, type LogState } from "./log-lines.js";
 import { villainBandLayout, villainRailLayout, villainTabLayout } from "./villain-rail-layout.js";
 
@@ -47,6 +55,16 @@ describe("the docked log", () => {
       { playerCount: 1, villainDock: dock, guideRail: { side: "right", width: 300 } },
     );
     expect(logDockRect(layout, dock).x + dock).toBe(width - 300);
+  });
+});
+
+describe("where the open log lies", () => {
+  it("is the column beside the table on a larger screen", () => {
+    const layout = boardLayout(
+      { x: 0, y: 0, width: 1024, height: 560 },
+      { playerCount: 1, activeTab: "log", villainDock: 369 },
+    );
+    expect(openLogRect(layout, 369, false)).toEqual(logDockRect(layout, 369));
   });
 });
 

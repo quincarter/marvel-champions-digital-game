@@ -8,6 +8,7 @@ import { t } from "../../../../i18n/translate.js";
 import { signal, surface } from "../../../../tokens.js";
 import { fillCardShape, strokeCardShape } from "../../../../ui/card-frame.js";
 import type { CharacterPanel } from "../../../../view/board-model.js";
+import type { CardMark } from "../../../../view/loose-marks.js";
 import type { PictureTilePlan } from "../../../../view/picture-tile.js";
 import type { TonedPlate } from "../../../../view/tile-plates.js";
 import {
@@ -21,11 +22,16 @@ import {
   openTucked,
 } from "../../character-panel.js";
 import type { BoardDrawContext } from "../../context.js";
+import { marksOn } from "../marks.js";
 import { drawTilePlate } from "./tile-parts.js";
 
 type Attachments = CharacterPanel["attachments"];
 
 const live = (ctx: BoardDrawContext, one: Attachments[number]): boolean => isUsable(ctx, one) || isOwed(ctx, one);
+
+/** Whether the plate of one of `attachments` says `mark`, which then has none of its own. */
+export const saysMark = (ctx: BoardDrawContext, attachments: Attachments, mark: CardMark): boolean =>
+  attachments.some((one) => one.instanceId === mark.of && needsWords(ctx, one));
 
 /** An attachment with something to do or to say has a line of its own; one that must be used says so before any of it. */
 export function attachedPlates(ctx: BoardDrawContext, attachments: Attachments): readonly TonedPlate[] {
@@ -36,10 +42,11 @@ export function attachedPlates(ctx: BoardDrawContext, attachments: Attachments):
       .filter((one) => needsWords(ctx, one))
       .map((one): TonedPlate => {
         const usable = live(ctx, one);
+        const mark = marksOn(ctx, one.instanceId).find(({ kind }) => kind === "countdown");
         return {
           words: `${isUsable(ctx, one) ? "▶ " : ""}${chipText(ctx, one)}`,
-          rank: usable ? 4 : 6,
-          tone: usable ? "ability" : "note",
+          rank: mark ? 1 : usable ? 4 : 6,
+          tone: mark?.tone === "danger" ? "danger" : usable ? "ability" : "note",
           attached: one.instanceId,
         };
       }),
