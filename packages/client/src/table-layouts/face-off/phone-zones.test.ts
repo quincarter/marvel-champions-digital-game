@@ -136,8 +136,7 @@ describe.each(PHONES)("both faces on a phone: %s", (_name, width, height) => {
   it("gives a replay's controls the width of the screen, each inside it", () => {
     const input = inputFor(width, height, { playerCount: 2, replay: true });
     const bar = smallZones(input).zones.actionBar;
-    const titleBar = input.formFactor === "phone" ? { x: 0, y: 0, width, height: 36 } : null;
-    const { controls, seek } = transportLayout(bar, { titleBar });
+    const { controls, seek } = transportLayout(bar, { foot: width < height });
     const screen: Rect = { x: 0, y: 0, width, height };
     for (const rect of [...controls.values(), seek]) expect(inside(rect, screen)).toBe(true);
   });

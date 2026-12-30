@@ -33,6 +33,5 @@ export const phoneHand = (viewport: Rect): number =>
 /** A replay watched, its controls at the top or the foot: the player's own buttons have no use. */
 export const isReplay = (options: PlaceOptions): boolean => Boolean(options.replay || options.replayBar);
 
-/** An upright phone's title bar: one row, or a replay's two, whose play and steps stand over the first. */
-export const uprightBarHeight = (options: PlaceOptions): number =>
-  (isReplay(options) ? CHROME_HEIGHT.phone : PHONE_ONE_ROW) + (options.chromeExtra ?? 0);
+/** An upright phone's title bar: one row. */
+export const uprightBarHeight = (options: PlaceOptions): number => PHONE_ONE_ROW + (options.chromeExtra ?? 0);

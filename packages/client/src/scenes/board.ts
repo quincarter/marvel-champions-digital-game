@@ -438,6 +438,7 @@ import { commandPoints } from "../view/resumed-log.js";
 import { TEAM_UP_ART, teamUpArtFor } from "../art/team-up-art.js";
 import { evidenceInputOf } from "../view/evidence-model.js";
 import type { PileViewData } from "./pile-view.js";
+import type { ReplayTransportOverlay } from "./replay-transport.js";
 import type { AreaFanEntry, SchemeFanData } from "./scheme-fan.js";
 import type { DeckLeftData } from "./deck-left.js";
 import { deckLeftTabsOf, type DeckLeftTab } from "../view/deck-left-model.js";
@@ -560,6 +561,7 @@ const TABLE_OVERLAYS: readonly string[] = [
   SCENES.teamUpInfo,
   SCENES.holdOn,
   SCENES.optionNotice,
+  SCENES.replayMenu,
   SCENES.endTurnConfirm,
   SCENES.roomChat,
   SCENES.roomGive,
@@ -1104,12 +1106,23 @@ export class BoardScene extends Phaser.Scene {
     this.#draw();
   }
 
-  /** A phone's title bar row, where the replay's play and step buttons go; null on any other layout. */
+  /** A phone's title bar row, where the replay's play and step buttons go; null where they stay in the bar. */
   replayTitleBar(): Rect | null {
     const layout = this.#layout;
     const chrome = layout?.zones.chrome;
-    if (!layout || !chrome || layout.formFactor !== "phone") return null;
+    if (!layout || !chrome || layout.formFactor !== "phone" || layout.looseCards) return null;
     return { ...chrome, height: chrome.height - CHROME_TICKER_ROW };
+  }
+
+  /** An upright phone's table of loose cards: the replay's bar is its "foot" layout, and the menu holds the rest (#659). */
+  replayOnFoot(): boolean {
+    const { width, height } = this.scale.gameSize;
+    return this.#layout !== null && hasOneRowBar(this.#layout) && height > width;
+  }
+
+  /** Where the menu button is drawn, for the transport's glyph on it. */
+  replayMenuRect(): Rect | null {
+    return this.#frame.menuRect;
   }
 
   /**
@@ -3480,7 +3493,8 @@ export class BoardScene extends Phaser.Scene {
     const layout = scrollLayout(atRest, this.#tableScroll);
     this.#tableScroll = layout.scrollY;
     const scrolling = layout.maxScroll > 0;
-    const oneRow = hasOneRowBar(layout) && !this.#replay;
+    // Held sideways a replay has no menu of its own, so its title bar keeps every button.
+    const oneRow = hasOneRowBar(layout) && (!this.#replay || height > width);
     // Cards scrolled up under the bar must not show in it.
     const seeThrough = oneRow && !scrolling;
     this.#layout = layout;
@@ -6244,8 +6258,12 @@ export class BoardScene extends Phaser.Scene {
 
   /** Opens Pause over the board — the MENU/≡ chrome button and Escape both land here. */
   #openPause(): void {
-    // A replay has no game to save, concede or rewind: its menu is Settings alone.
+    // A replay has no game to save, concede or rewind: its menu is Settings alone, or what its bar has no room for.
     if (this.#replay) {
+      if (this.replayOnFoot() && this.scene.isActive(SCENES.replayTransport)) {
+        (this.scene.get(SCENES.replayTransport) as ReplayTransportOverlay).openMenu();
+        return;
+      }
       overlays.openSettings();
       return;
     }

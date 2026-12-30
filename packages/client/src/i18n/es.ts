@@ -540,6 +540,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "replay.speed": "Velocidad {speed}x",
   "replay.seekBar": "Posición de la repetición",
   "replay.position": "Ronda {round} · {at} / {total}",
+  "replay.stepOf": "Paso {at} de {total}",
   "replay.positionShort": "R{round} · {at}/{total}",
   "replay.export": "Exportar repetición",
   "replay.exportShort": "Exportar",

@@ -18,6 +18,9 @@
  * Inspect table (the d-pad's down, the down arrow, or its magnifier) pauses, hides the bar and hands the keyboard and
  * the pad to the table to look around it read-only (`replay/replay-inspect.ts`, #735). The bar's place then holds only
  * "Back to replay" (B, Escape, Start), which brings it back.
+ *
+ * On an upright phone's tables of loose cards (#659) the bar is a timeline over one row of buttons, and what it has no
+ * room for is in the menu (`scenes/replay-menu.ts`): the title bar's menu button, O on a keyboard or R3 on a pad.
  */
 import Phaser from "phaser";
 import { deliverGameLog, deliverReplayFile } from "../replay/replay-files.js";
@@ -33,13 +36,12 @@ import {
 } from "../replay/replay-inspect.js";
 import { onLanguageChange } from "../language-change.js";
 import { t } from "../i18n/translate.js";
-import { accent, surface, typeRole } from "../tokens.js";
+import { accent, signal, surface, typeRole } from "../tokens.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { setReplayCovers } from "../view/replay-cover.js";
 import { GlyphHints, type CustomSpecs } from "../ui/glyph-hints.js";
-import { onTap, tapId } from "../ui/tap.js";
-import { fitTight, McButton, paintPanel } from "../ui/widgets.js";
-import { markColor, skin, textStyle, type WidgetKind } from "../ui/theme.js";
+import { fitTight, McButton } from "../ui/widgets.js";
+import { textStyle, type WidgetKind } from "../ui/theme.js";
 import { padButtonGlyph } from "../view/input-glyph-model.js";
 import { detectPlatform } from "../platform/platform.js";
 import { deliverReplayLink, isAbort, shareFailureKey, shareLinkOf } from "../replay/replay-share.js";
@@ -49,6 +51,7 @@ import type { Rect } from "../view/layout.js";
 import {
   STOPPED,
   bannerOf,
+  footMenuControls,
   fractionOf,
   nextMoment,
   nextSpeed,
@@ -67,7 +70,9 @@ import {
   type TransportLayout,
 } from "../view/replay-transport-model.js";
 import type { BoardScene } from "./board.js";
+import { ReplayButton, type IconId } from "./replay-buttons.js";
 import { exitReplay } from "./replay-entry.js";
+import type { ReplayMenuData } from "./replay-menu.js";
 import { onPasswordWait, watchPasswordWait } from "../platform/room-password.js";
 import { roomPasswordDialog } from "./room-password.js";
 import { SCENES } from "./keys.js";
@@ -75,6 +80,7 @@ import { padLayoutUsableHere } from "../view/pad-mapping.js";
 
 /** The overlays that own the keyboard and the pad while they are up. */
 const OWNS_INPUT = [
+  SCENES.replayMenu,
   SCENES.settings,
   SCENES.rules,
   SCENES.controls,
@@ -107,6 +113,8 @@ const PAD = {
   start: 8,
   end: 9,
   exportLog: 11,
+  /** The menu, where it holds Export log. */
+  menu: 11,
   /** Left stick click: moves a phone's bar between the bottom and the top. */
   move: 10,
   /** D-pad up: shares the replay as a link. */
@@ -154,134 +162,6 @@ const PAD_OF: Readonly<Record<TransportControl, number>> = {
 
 const GLYPH_HEIGHT = 12;
 
-type IconId =
-  | "play"
-  | "pause"
-  | "back"
-  | "forward"
-  | "prevMoment"
-  | "nextMoment"
-  | "start"
-  | "end"
-  | "up"
-  | "down"
-  | "inspect";
-
-function triangle(g: Phaser.GameObjects.Graphics, cx: number, cy: number, size: number, dir: 1 | -1): void {
-  g.fillTriangle(cx - dir * size * 0.6, cy - size, cx - dir * size * 0.6, cy + size, cx + dir * size * 0.8, cy);
-}
-
-function paintIcon(g: Phaser.GameObjects.Graphics, icon: IconId, rect: Rect, color: number, alpha: number): void {
-  const cx = rect.x + rect.width / 2;
-  const cy = rect.y + rect.height / 2 - 2;
-  const s = Math.min(rect.width, rect.height) * 0.2;
-  g.fillStyle(color, alpha);
-  switch (icon) {
-    case "play":
-      triangle(g, cx, cy, s * 1.25, 1);
-      break;
-    case "pause":
-      g.fillRect(cx - s * 0.95, cy - s * 1.1, s * 0.7, s * 2.2);
-      g.fillRect(cx + s * 0.25, cy - s * 1.1, s * 0.7, s * 2.2);
-      break;
-    case "back":
-      triangle(g, cx, cy, s, -1);
-      break;
-    case "forward":
-      triangle(g, cx, cy, s, 1);
-      break;
-    case "prevMoment":
-      triangle(g, cx - s * 0.7, cy, s * 0.85, -1);
-      triangle(g, cx + s * 0.7, cy, s * 0.85, -1);
-      break;
-    case "nextMoment":
-      triangle(g, cx - s * 0.7, cy, s * 0.85, 1);
-      triangle(g, cx + s * 0.7, cy, s * 0.85, 1);
-      break;
-    case "up":
-      g.fillTriangle(cx - s * 1.1, cy + s * 0.7, cx + s * 1.1, cy + s * 0.7, cx, cy - s * 0.9);
-      break;
-    case "down":
-      g.fillTriangle(cx - s * 1.1, cy - s * 0.7, cx + s * 1.1, cy - s * 0.7, cx, cy + s * 0.9);
-      break;
-    case "start":
-      g.fillRect(cx - s * 1.3, cy - s, s * 0.45, s * 2);
-      triangle(g, cx + s * 0.3, cy, s, -1);
-      break;
-    case "end":
-      g.fillRect(cx + s * 0.85, cy - s, s * 0.45, s * 2);
-      triangle(g, cx - s * 0.3, cy, s, 1);
-      break;
-    case "inspect": {
-      // A magnifier: a ring, and its handle down to the right.
-      const r = s * 0.85;
-      const lx = cx - s * 0.3;
-      const ly = cy - s * 0.3;
-      g.lineStyle(Math.max(2, s * 0.32), color, alpha).strokeCircle(lx, ly, r);
-      g.lineStyle(Math.max(2.5, s * 0.42), color, alpha);
-      g.lineBetween(lx + r * 0.72, ly + r * 0.72, lx + r * 1.9, ly + r * 1.9);
-      break;
-    }
-  }
-}
-
-/** A control drawn as an icon: the design's own button panel with a shape in it, a pointer cursor, a tap that fires on release. */
-class IconButton {
-  readonly #g: Phaser.GameObjects.Graphics;
-  readonly #zone: Phaser.GameObjects.Zone;
-  readonly #rect: Rect;
-  readonly #kind: WidgetKind;
-  readonly #icon: IconId;
-  readonly #enabled: boolean;
-  #hovered = false;
-
-  constructor(
-    scene: Phaser.Scene,
-    rect: Rect,
-    kind: WidgetKind,
-    icon: IconId,
-    enabled: boolean,
-    activate: () => void,
-    id: string,
-    onTip: ((over: boolean) => void) | null = null,
-  ) {
-    this.#rect = rect;
-    this.#kind = kind;
-    this.#icon = icon;
-    this.#enabled = enabled;
-    this.#g = scene.add.graphics();
-    this.#zone = scene.add
-      .zone(rect.x, rect.y, rect.width, rect.height)
-      .setOrigin(0, 0)
-      .setInteractive({ useHandCursor: enabled });
-    this.#zone.on("pointerover", () => {
-      this.#hovered = true;
-      this.#paint();
-      onTip?.(true);
-    });
-    this.#zone.on("pointerout", () => {
-      this.#hovered = false;
-      this.#paint();
-      onTip?.(false);
-    });
-    onTap(this.#zone, () => (enabled ? activate() : undefined), tapId("replay", rect, id));
-    this.#paint();
-  }
-
-  #paint(): void {
-    const state = !this.#enabled ? "unavailable" : this.#hovered ? "hover" : "rest";
-    this.#g.clear();
-    paintPanel(this.#g, this.#rect, this.#kind, state);
-    const s = skin(this.#kind, state);
-    paintIcon(this.#g, this.#icon, this.#rect, markColor(s.text), s.textAlpha);
-  }
-
-  destroy(): void {
-    this.#g.destroy();
-    this.#zone.destroy();
-  }
-}
-
 export class ReplayTransportOverlay extends Phaser.Scene {
   #host: ReplayHost | null = null;
   #state: ReplayPositionState | null = null;
@@ -297,7 +177,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
   #flash: string | null = null;
   #hints!: GlyphHints;
   #buttons: McButton[] = [];
-  #icons: IconButton[] = [];
+  #icons: ReplayButton[] = [];
   #padDown = new Map<number, boolean[]>();
   #scrub = { dir: 0 as -1 | 0 | 1, heldMs: 0, lastMs: -1 };
   /** A direction held while looking around ended (it was walking the table): it scrubs only once let go. */
@@ -441,9 +321,11 @@ export class ReplayTransportOverlay extends Phaser.Scene {
   /** The bar's rect and the title bar's, as the board has them now: what a redraw is keyed on. */
   #placementKey(board: BoardScene | null): string {
     const title = board?.replayTitleBar() ?? null;
-    const bar = board?.replayBarRect(title !== null && this.#barOnTop) ?? null;
+    const foot = board?.replayOnFoot() ?? false;
+    const bar = board?.replayBarRect((foot || title !== null) && this.#barOnTop) ?? null;
+    const menu = foot ? (board?.replayMenuRect() ?? null) : null;
     const of = (rect: Rect | null): string => (rect ? `${rect.x},${rect.y},${rect.width},${rect.height}` : "-");
-    return `${of(bar)}|${of(title)}|${this.#barOnTop}`;
+    return `${of(bar)}|${of(title)}|${foot}|${of(menu)}|${this.#barOnTop}`;
   }
 
   #board(): BoardScene | null {
@@ -604,7 +486,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
         this.#handOverWhenSettled();
         break;
       case "move":
-        if (this.#layout?.kind !== "phone") break;
+        if (this.#layout?.kind !== "phone" && this.#layout?.kind !== "foot") break;
         this.#barOnTop = !this.#barOnTop;
         writeBarOnTop(this.#barOnTop);
         this.#draw();
@@ -656,6 +538,38 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     else if (delivered === "manual") this.#say(`${t("replay.link.manual")} ${url}`, 30_000);
   }
 
+  /** The menu of a bar with no room for everything (`footMenuControls`); while the table is looked around, the app's own rows. */
+  openMenu(): void {
+    if (this.#blocked()) return;
+    this.#stop();
+    this.scene.launch(SCENES.replayMenu, {
+      controls: () => {
+        const state = this.#state;
+        if (!state || replayInspecting()) return [];
+        const atStart = state.position <= 0;
+        const atEnd = state.position >= state.info.length;
+        const available = (id: TransportControl): boolean => {
+          if (id === "share") return !this.#sharing;
+          if (id === "start" || id === "prevMoment") return !atStart;
+          // The villain-phase walkthrough keeps the table covered: nothing to look around until it closes.
+          if (id === "inspect") return !this.scene.isActive(SCENES.villainPhase);
+          return id !== "nextMoment" || !atEnd;
+        };
+        return footMenuControls(this.#live !== null && !this.#live.over).map((id) => ({
+          id,
+          label: id === "share" && this.#sharing ? t("replay.link.sharing") : this.#nameOf(id),
+          enabled: available(id),
+        }));
+      },
+      act: (control) => this.#act(control),
+    } satisfies ReplayMenuData);
+  }
+
+  /** The keys and the pad open the menu only where the bar leaves things to it. */
+  #menuOffered(): boolean {
+    return this.#layout?.kind === "foot";
+  }
+
   // ---- input ----------------------------------------------------------------------------------------------------
 
   #blocked(): boolean {
@@ -678,6 +592,11 @@ export class ReplayTransportOverlay extends Phaser.Scene {
   #onKey(event: KeyboardEvent): void {
     if (this.#lookingAround()) return;
     if (this.#blocked() || this.#walkthroughOwns(event.code) || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.code === "KeyO" && this.#menuOffered()) {
+      event.preventDefault();
+      if (!event.repeat) this.openMenu();
+      return;
+    }
     const control = ((): TransportControl | null => {
       switch (event.code) {
         case "Space":
@@ -744,6 +663,10 @@ export class ReplayTransportOverlay extends Phaser.Scene {
       if (blocked || this.scene.isActive(SCENES.villainPhase) || this.#lookingAround()) continue;
       if (edge(PAD.inspect)) {
         this.#act("inspect");
+        continue;
+      }
+      if (edge(PAD.menu) && this.#menuOffered()) {
+        this.openMenu();
         continue;
       }
       if (edge(PAD.play)) this.#act("play");
@@ -857,7 +780,8 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     const board = this.#board();
     this.#tip = [];
     const titleBar = board?.replayTitleBar() ?? null;
-    const onTop = titleBar !== null && this.#barOnTop;
+    const foot = board?.replayOnFoot() ?? false;
+    const onTop = (foot || titleBar !== null) && this.#barOnTop;
     // The board keeps room for a bar on top, so its tab rail and table start below it.
     board?.setReplayBarTop(onTop);
     const bar = board?.replayBarRect(onTop) ?? null;
@@ -869,24 +793,26 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     if (replayInspecting()) {
       this.#layout = null;
       this.#track = null;
-      this.#drawLookingAround(bar, onTop);
+      this.#drawLookingAround(bar, onTop, foot);
       return;
     }
     const layout = transportLayout(bar, {
       titleBar,
       onTop,
+      foot,
       ...(onTop ? { bannerHeight: REPLAY_BANNER_HEIGHT } : {}),
       ...(this.#live && !this.#live.over ? { live: true } : {}),
     });
     this.#layout = layout;
     this.#track = layout.track;
 
-    // The bar's own ground, and a rule along its top edge.
+    // The bar's own ground, and a rule along the edge it shares with the table.
     const ground = this.add.graphics();
     ground.fillStyle(surface.ink.hex, 1).fillRect(bar.x, bar.y, bar.width, bar.height);
+    const rule = foot ? 2 : 1;
     ground
-      .fillStyle(surface.paperOnInk.hex, 0.35)
-      .fillRect(bar.x, onTop ? bar.y + bar.height - 1 : bar.y, bar.width, 1);
+      .fillStyle(foot ? signal.caution.hex : surface.paperOnInk.hex, foot ? 1 : 0.35)
+      .fillRect(bar.x, onTop ? bar.y + bar.height - rule : bar.y, bar.width, rule);
     // On a phone the title bar's own words end where play and the steps begin.
     if (layout.titleCover) {
       const cover = layout.titleCover;
@@ -907,19 +833,22 @@ export class ReplayTransportOverlay extends Phaser.Scene {
 
     const shown = this.#drag?.position ?? state.position;
     const round = roundAt(info.moments, shown, 1);
-    const label = t(layout.shortLabel ? "replay.positionShort" : "replay.position", {
+    const label = t(foot ? "replay.stepOf" : layout.shortLabel ? "replay.positionShort" : "replay.position", {
       round,
       at: shown,
       total: info.length,
     });
     const text = this.add
       .text(
-        layout.label.x + layout.label.width / 2,
+        layout.label.x + (foot ? layout.label.width : layout.label.width / 2),
         layout.label.y + layout.label.height / 2,
         label,
-        textStyle({ ...typeRole.menuButton, size: layout.shortLabel ? 13 : 15 }, surface.paperOnInk.hex),
+        textStyle(
+          { ...(foot ? typeRole.rowTitle : typeRole.menuButton), size: layout.shortLabel ? 13 : 15 },
+          surface.paperOnInk.hex,
+        ),
       )
-      .setOrigin(0.5, 0.5);
+      .setOrigin(foot ? 1 : 0.5, 0.5);
     fitTight(text, layout.label.width, layout.shortLabel ? 13 : 15);
 
     const playing = this.#auto.playing;
@@ -929,16 +858,16 @@ export class ReplayTransportOverlay extends Phaser.Scene {
       const rect = layout.controls.get(control);
       if (!rect) return;
       this.#icons.push(
-        new IconButton(
-          this,
+        new ReplayButton(this, {
           rect,
           kind,
-          glyph,
+          face: { icon: glyph },
           enabled,
-          () => this.#act(control),
-          control,
-          (over) => this.#showTip(over ? rect : null, this.#nameOf(control)),
-        ),
+          rounded: foot,
+          id: control,
+          activate: () => this.#act(control),
+          onTip: (over) => this.#showTip(over ? rect : null, this.#nameOf(control)),
+        }),
       );
       this.#hint(control, rect);
     };
@@ -952,6 +881,10 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     icon("move", onTop ? "down" : "up", true);
     icon("inspect", "inspect", true);
 
+    if (foot) {
+      this.#drawFootWords(layout, state);
+      return;
+    }
     const word = (control: TransportControl, labelText: string, kind: WidgetKind = "onInk", wrap = false): void => {
       const rect = layout.controls.get(control);
       if (!rect) return;
@@ -980,11 +913,55 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     word("exit", t("replay.exit"));
   }
 
+  /** The "foot" layout's worded buttons: the speed, a live game's way back to its newest move, and Exit. */
+  #drawFootWords(layout: TransportLayout, state: ReplayPositionState): void {
+    const word = (control: TransportControl, label: string, kind: WidgetKind = "onInk", enabled = true): void => {
+      const rect = layout.controls.get(control);
+      if (!rect) return;
+      this.#icons.push(
+        new ReplayButton(this, {
+          rect,
+          kind,
+          face: { word: label },
+          enabled,
+          rounded: true,
+          id: control,
+          activate: () => this.#act(control),
+          onTip: (over) => this.#showTip(over && control !== "exit" ? rect : null, this.#nameOf(control)),
+        }),
+      );
+      this.#hint(control, rect, true);
+    };
+    const live = this.#liveFace(state);
+    word("speed", `${this.#speed}×`);
+    word("live", live.label, live.lit ? "primary" : "onInk", live.lit);
+    word("exit", t("replay.exit"));
+    const menu = this.#board()?.replayMenuRect() ?? null;
+    if (menu) this.#menuHint(menu);
+  }
+
+  /** The key or the pad button that opens the menu, on the title bar's own menu button. */
+  #menuHint(rect: Rect): void {
+    this.#hints.custom(
+      (set, snapshot) => {
+        if (set === "keyboard") return [{ kind: "key", label: "O", name: t("replay.keyName", { key: "O" }) }];
+        const glyph = padButtonGlyph(PAD.menu, snapshot.state, snapshot.settings);
+        return glyph ? [glyph] : null;
+      },
+      GLYPH_HEIGHT,
+      ({ width, height }) => ({
+        x: rect.x + (rect.width - width) / 2,
+        y: rect.y + rect.height - height / 2 - 1,
+      }),
+      { ground: "ink" },
+    );
+  }
+
   /**
    * Looking around the table (#735): the bar's controls are gone, and its place holds only "Back to replay" and a line
    * saying the table is only being looked at. The table above takes the keyboard and the pad.
    */
-  #drawLookingAround(bar: Rect, onTop: boolean): void {
+  #drawLookingAround(bar: Rect, onTop: boolean, foot: boolean): void {
     const ground = this.add.graphics();
     ground.fillStyle(surface.ink.hex, 1).fillRect(bar.x, bar.y, bar.width, bar.height);
     ground
@@ -992,7 +969,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
       .fillRect(bar.x, onTop ? bar.y + bar.height - 1 : bar.y, bar.width, 1);
     this.#swallow(bar);
     const height = Math.min(40, bar.height - 12);
-    const width = Math.min(150, Math.max(110, bar.width * 0.3));
+    const width = foot ? 150 : Math.min(150, Math.max(110, bar.width * 0.3));
     const rect: Rect = { x: bar.x + 8, y: bar.y + Math.floor((bar.height - height) / 2), width, height };
     this.#buttons.push(
       new McButton(this, {
@@ -1036,12 +1013,11 @@ export class ReplayTransportOverlay extends Phaser.Scene {
   #drawLiveButton(layout: TransportLayout, state: ReplayPositionState): void {
     const rect = layout.controls.get("live");
     if (!rect) return;
-    const locked = watchPasswordWait() !== null;
-    const lit = locked || state.position < state.info.length;
+    const { lit, label } = this.#liveFace(state);
     this.#buttons.push(
       new McButton(this, {
         kind: lit ? "primary" : "onInk",
-        label: t(locked ? "watch.passwordButton" : "watch.liveButton"),
+        label,
         type: { ...typeRole.label, size: 12 },
         rect,
         wrap: true,
@@ -1051,6 +1027,14 @@ export class ReplayTransportOverlay extends Phaser.Scene {
       }),
     );
     this.#hint("live", rect, true);
+  }
+
+  #liveFace(state: ReplayPositionState): { readonly lit: boolean; readonly label: string } {
+    const locked = watchPasswordWait() !== null;
+    return {
+      lit: locked || state.position < state.info.length,
+      label: t(locked ? "watch.passwordButton" : "watch.liveButton"),
+    };
   }
 
   /** What an icon control is called: its tooltip on a desktop, where a pointer hovers. */
@@ -1160,7 +1144,9 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     const fraction = fractionOf(shown, info.length);
     const g = this.add.graphics();
     g.fillStyle(surface.paperOnInk.hex, 0.28).fillRect(track.x, track.y, track.width, track.height);
-    g.fillStyle(accent.heroRed.hex, 1).fillRect(track.x, track.y, Math.round(track.width * fraction), track.height);
+    const foot = layout.kind === "foot";
+    const hue = foot ? signal.caution.hex : accent.heroRed.hex;
+    g.fillStyle(hue, 1).fillRect(track.x, track.y, Math.round(track.width * fraction), track.height);
     const midY = track.y + track.height / 2;
     for (const marker of seekMarkers(info.moments, info.length)) {
       const x = Math.round(track.x + track.width * marker.fraction);
@@ -1168,8 +1154,8 @@ export class ReplayTransportOverlay extends Phaser.Scene {
       g.fillStyle(surface.paperOnInk.hex, marker.major ? 0.95 : 0.55).fillRect(x - 1, midY - half, 2, half * 2);
     }
     const thumbX = Math.round(track.x + track.width * fraction);
-    g.fillStyle(surface.paperOnInk.hex, 1).fillCircle(thumbX, midY, 9);
-    g.lineStyle(3, accent.heroRed.hex, 1).strokeCircle(thumbX, midY, 9);
+    g.fillStyle(foot ? hue : surface.paperOnInk.hex, 1).fillCircle(thumbX, midY, 9);
+    g.lineStyle(3, hue, 1).strokeCircle(thumbX, midY, 9);
     const zone = this.add
       .zone(layout.seek.x, layout.seek.y, layout.seek.width, layout.seek.height)
       .setOrigin(0, 0)
