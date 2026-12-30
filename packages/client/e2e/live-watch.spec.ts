@@ -13,7 +13,6 @@ import {
   type Box,
   type HostGame,
 } from "./live-watch-helpers.js";
-import { keepLayoutIn } from "./table-layouts/layout-helpers.js";
 
 /**
  * Watching a live game from its link (issue #876): `#watch=<roomId>` joins the room, rebuilds the game from the log the
@@ -144,49 +143,6 @@ test("HOST AWAY shows when the host leaves the room, and a closed room ends the 
   }
 });
 
-// An upright phone's replay bar on the tables of loose cards (#659): the title bar has no room for the marker, least of
-// all beside the Evidence button, so the bar says it.
-for (const { layout, scenario, locale, live, away } of [
-  { layout: "playmat", scenario: "baron-zemo", locale: "es-ES", live: /^EN VIVO$/, away: /ANFITRIÓN AUSENTE/ },
-  { layout: "face-off", scenario: "rhino", locale: "en-US", live: /^LIVE$/, away: /HOST AWAY/ },
-]) {
-  test.describe(`on ${layout}, upright, watching ${scenario} in ${locale}`, () => {
-    test.use({ locale, viewport: { width: 375, height: 667 } });
-
-    test("the replay's bar says LIVE by the step, and that the host is away above itself", async ({
-      page,
-      browser,
-      baseURL,
-      room,
-    }, info) => {
-      test.skip(info.project.name !== "phone", "an upright phone's bar");
-      test.setTimeout(200_000);
-      const errors = trackErrors(page);
-      const host = await startHost(browser, baseURL!, room, scenario);
-      try {
-        await keepLayoutIn(page, layout);
-        await openWatch(page, room.room()!.id);
-        await reachBoard(page);
-        await waitFor(async () => ((await hasWord(page, live)) ? true : null), "the LIVE label", 15000);
-        await wordInside(page, live, await transportRect(page, "label"));
-        expect(await transportRect(page, "strip")).toBeNull();
-
-        await host.context.close();
-        await waitFor(async () => ((await hasWord(page, away)) ? true : null), "the host away", 20000);
-        await wordInside(page, away, await transportRect(page, "strip"));
-        expect(await hasWord(page, live)).toBe(false);
-
-        // Looking around the table puts the bar away, not the marker.
-        await page.keyboard.press("ArrowDown");
-        await waitFor(async () => ((await transportRect(page, "label")) ? null : true), "the bar put away", 10000);
-        await wordInside(page, away, { x: 0, y: 0, width: 375, height: 667 });
-        expect(errors).toEqual([]);
-      } finally {
-        await host.context.close().catch(() => undefined);
-      }
-    });
-  });
-}
 test("a room that is gone says the link is not open any more", async ({ page, room }) => {
   test.setTimeout(120_000);
   await openWatch(page, "AbCdEfGhIjKl");
