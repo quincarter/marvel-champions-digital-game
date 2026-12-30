@@ -81,6 +81,8 @@ const BOOLEAN_FIELDS = [
   "allowManualAdjust",
   "notOfferedNotices",
   "handCardNotes",
+  "dragToTarget",
+  "dragFromHand",
   "lossCallouts",
   "battleBanter",
   "missionCard",

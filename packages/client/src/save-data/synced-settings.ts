@@ -104,6 +104,9 @@ export const SETTING_SYNC: Readonly<Record<keyof Settings, SettingSync>> = {
   effectsVolume: "device",
   // This screen: a size picked for a phone is wrong on a TV.
   cardSize: "device",
+  // On from the start on some devices and off on others.
+  dragToTarget: "device",
+  dragFromHand: "device",
   tableDensity: "device",
   cardHoverScale: "device",
   largeSchemes: "device",
