@@ -1193,10 +1193,10 @@ function drawSidewaysTag(
   ctx.frame.handTags.push(text);
 }
 
-/** How much of itself a hand card keeps while the yellow box asks about another. */
+/** How much of itself a hand card keeps while the question is not about the hand. */
 const HAND_ASIDE_ALPHA = 0.45;
 
-/** What `drawn` lays down for a hand card, faded while the yellow box asks about another card (`ctx.handAside`). */
+/** What `drawn` lays down for a hand card, faded while a question about something else is up (`ctx.handAside`). */
 function setBack(ctx: BoardDrawContext, id: InstanceId, drawn: () => void): void {
   const from = ctx.scene.children.list.length;
   drawn();
@@ -1363,7 +1363,11 @@ function drawHandCard(
   if (glow) {
     const picks = payment ? !subject && source !== undefined : (discard?.candidates.includes(card.instanceId) ?? false);
     if (picks || spent) drawGlow(ctx, slot, spent, shown === null);
-  } else if (spent) {
+  } else if (ctx.looseCards && payment && !subject && source !== undefined) {
+    // What can pay is lit in the hand as it is in play; its place in the payment is on its tag.
+    drawGlow(ctx, slot, false);
+  }
+  if (!glow && spent) {
     // A spent card is on its way to the discard pile. Enough of a wash to
     // read as "gone", not so much that the hand looks broken.
     const wash = scene.add.graphics();

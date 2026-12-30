@@ -24,7 +24,7 @@ import { drawCharacter, drawFootStrip } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawDealtPile } from "../dealt-pile.js";
 import { boardTokenSize, boardTokenSpot } from "../first-player-token.js";
-import { focusKey, looseDimAlpha } from "../selection.js";
+import { LOOSE_STRENGTH, focusKey } from "../selection.js";
 import { addTapTarget } from "../tap-target.js";
 import { drawTeamUpRing } from "../team-up-badge.js";
 
@@ -52,8 +52,7 @@ export function drawLooseIdentity(ctx: BoardDrawContext, rect: Rect, model: Boar
 
   const layout = layoutOf(ctx, card, panel, model, { hpTop, badges, droppedTag });
   drawPlates(ctx, me, layout);
-  if (under && handSize)
-    drawFootStrip(ctx.scene, under, handSize, "note", looseDimAlpha(ctx.controller.selection, me.instanceId));
+  if (under && handSize) drawFootStrip(ctx.scene, under, handSize, "note", LOOSE_STRENGTH);
   // After the card, so the pile takes the pointer.
   drawDealtPile(ctx, card, "card", model.perspectiveId, model.myDealt);
   drawRings(ctx, model, layout);
@@ -111,7 +110,7 @@ function layoutOf(
 function drawPlates(ctx: BoardDrawContext, panel: CharacterPanel, layout: IdentityLayout): void {
   const { scene } = ctx;
   const id = panel.instanceId;
-  const dim = looseDimAlpha(ctx.controller.selection, id);
+  const dim = LOOSE_STRENGTH;
   for (const { plate, rect } of layout.plates)
     // Out of the game is said at full strength on the greyed card.
     drawFootStrip(scene, rect, plate.words, plate.tone, plate.tone === "threat" ? 1 : dim);

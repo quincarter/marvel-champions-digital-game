@@ -1,8 +1,9 @@
 /**
- * A target picked on the table itself (`view/table-targeting.ts`): the rest of the table dims, the target pointed at or
- * focused shows its outcome on the card, and the layout's prompt box asks, says what would happen and holds Cancel.
- * The legal targets' rings are the board's own (`BoardScene#drawTargetRings`), which also calls `place` here, so the
- * dim and the burst follow a row that scrolls.
+ * A target picked on the table itself (`view/table-targeting.ts`): a card barred from being one goes dark, the
+ * target pointed at or focused shows its outcome on the card, and the layout's prompt box asks, says what would happen
+ * and holds Cancel. The rest of the table keeps its color; the hand is set back (`ctx.handAside`). The legal targets'
+ * rings are the board's own (`BoardScene#drawTargetRings`), which also calls `place` here, so what lies on the cards
+ * follows a row that scrolls.
  */
 
 import { inputDevice } from "../../platform/input-device.js";
@@ -16,6 +17,7 @@ import { t } from "../../i18n/translate.js";
 import type { PromptRect, Rect } from "../../view/layout.js";
 import { spreadHeld } from "../../view/prompt-box-layout.js";
 import {
+  cutShape,
   cutToFit,
   dimRects,
   tableTargetWords,
@@ -24,6 +26,7 @@ import {
 } from "../../view/table-targeting.js";
 import { HeldRoom, panelKey } from "../../view/pending-room.js";
 import { appSession } from "../../session.js";
+import { type Point } from "../../view/side-panel-layout.js";
 import { tagSpot, type TagRoom } from "../../view/picture-tile.js";
 import type { PaymentView } from "../../view/payment-model.js";
 import { PICKED } from "../../view/table-question.js";
@@ -34,9 +37,7 @@ import { registerPickGlyph, registerPickMore } from "./pick-hints.js";
 import { drawPromptBox, measurePromptBox, type BoxPrompt } from "./prompt-box.js";
 import type { HandLift } from "../setup-table/held-hand.js";
 
-/** How far the light around a legal target reaches: its ring and the health plate hung under it. */
-const HOLE_MARGIN = 4;
-const DIM_ALPHA = 0.55;
+const BARRED_ALPHA = 0.55;
 const GLYPH_HEIGHT = 22;
 /** Room for the key or button glyph beside "Cancel" in any language; hung over the button it lies on the last line. */
 const CANCEL_WIDTH = 144;
@@ -50,7 +51,7 @@ const LEAST_BURST = 0.38;
 const BURST_TUCK = 5;
 
 export interface TableTargetMarks {
-  /** Puts the dim and the burst where the cards are now. */
+  /** Puts what lies on the cards where they are now. */
   place(): void;
   /** Where the arrow's label stands, for what must keep off it; null when there is none. */
   label(): Rect | null;
@@ -89,8 +90,6 @@ export interface TableTargetPlan {
   readonly hiddenByTable?: (id: InstanceId) => boolean;
   /** `TargetOutcomes.readFirst`: a finger's first press on one of these reads it in the box, and the next picks it. */
   readonly readFirst?: ReadonlySet<InstanceId>;
-  /** The part of a row's arrow the scrolled table shows. */
-  readonly edgePart?: (rect: Rect) => Rect | null;
 }
 
 /** A decision of the engine's to put on the table; `scenes/choice.ts` holds the picks and sends the answer. */
@@ -446,6 +445,64 @@ export function withOutcomesShown(
   };
 }
 
+interface GuardedPlate {
+  readonly box: Phaser.GameObjects.Container;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The white plate that says why a guarded enemy cannot be the target. Its container's origin is its middle. */
+function guardedPlate(scene: Phaser.Scene): GuardedPlate {
+  const text = scene.add.text(0, 0, t("board.aim.guarded"), textStyle(typeRole.emphasis, surface.ink.hex));
+  text.setOrigin(0.5);
+  const width = Math.ceil(text.width) + 14;
+  const height = Math.ceil(text.height) + 6;
+  const ground = scene.add.graphics();
+  ground.fillStyle(surface.paper.hex, 1).fillRect(-width / 2, -height / 2, width, height);
+  ground.lineStyle(2, surface.ink.hex, 1).strokeRect(-width / 2, -height / 2, width, height);
+  return { box: scene.add.container(0, 0, [ground, text]), width, height };
+}
+
+/** How far a side's plate stands from the edge of the table. */
+const SIDE_PLATE = 14;
+
+/** The middle of the plate on its card: over the name on a whole side, by the table's edge. Null where the card has no room for it now. */
+function plateSpot(
+  ctx: BoardDrawContext,
+  id: InstanceId,
+  card: Rect | undefined,
+  shown: Rect | null,
+  { width, height }: GuardedPlate,
+): Point | null {
+  if (!card || !shown || shown.height < card.height) return null;
+  const side = ctx.frame.sideShapes.get(id);
+  const written = ctx.frame.sideStackTops.get(id);
+  if (side && written !== undefined) {
+    const slantOnRight = side[1]!.x !== side[2]!.x;
+    const x = slantOnRight ? card.x + SIDE_PLATE + width / 2 : card.x + card.width - SIDE_PLATE - width / 2;
+    return { x, y: written - 8 - height / 2 };
+  }
+  const spot = tagSpot(roomOf(ctx, id, card), width, height);
+  return spot && { x: card.x + spot.x + spot.width / 2, y: card.y + spot.y + spot.height / 2 };
+}
+
+/** The height the arrow's head takes above the middle of its card. */
+const ARROW_HEAD = 22;
+/** How much of its full size a burst has over an arrow, clear of the key glyph in the card's corner. */
+const BURST_OVER_ARROW = 0.85;
+
+/** Where the burst lies on its card: over the arrow's head where there is one. Null where that leaves it unreadable. */
+function burstSpot(card: Rect, arrow: boolean): (Point & { readonly scale: number }) | null {
+  const x = card.x + card.width / 2;
+  if (!arrow) {
+    const scale = Math.min(1, card.width / BURST_CARD, card.height / 110);
+    return { x, y: card.y + Math.min(card.height / 2, 80), scale };
+  }
+  const foot = card.height / 2 - ARROW_HEAD;
+  const scale = Math.min(BURST_OVER_ARROW, card.width / BURST_CARD, foot / (BURST_RADIUS.y * 2));
+  return scale < LEAST_BURST ? null : { x, y: card.y + foot - BURST_RADIUS.y * scale, scale };
+}
+
 const middleOf = (rect: Rect): { x: number; y: number } => ({
   x: rect.x + rect.width / 2,
   y: rect.y + rect.height / 2,
@@ -457,19 +514,21 @@ export function drawTableTargeting(
   plan: TableTargetPlan,
   active: InstanceId | null,
   rectOf: (id: InstanceId) => Rect | undefined,
+  /** The part of its card that is in sight on a table that scrolls. */
+  shown: (id: InstanceId) => Rect | null,
   /** A basic attack or thwart shows the arrow a drag has (`drag-aim.ts`), from its character to the active target. */
   aimed: { readonly power: PowerKind; readonly room: LabelRoom } | null = null,
 ): TableTargetMarks {
   const { scene } = ctx;
   const { panel } = plan;
-  const dim = scene.add.graphics();
+  const dark = scene.add.graphics();
   const words = aimed && active !== null ? aimWordsOf(panel, aimed.power, active) : null;
   const arrow = words ? scene.add.graphics() : null;
   const label = words
     ? buildAimLabel(scene, words.title, words.lines, words.allowed ? words.power : null, aimLabelWidth(table))
     : null;
-  // The arrow's label says the number, and on a card with its outcome written on it a burst would cover the words.
-  const amount = words || plan.tags ? undefined : panel.options.find((option) => option.instanceId === active)?.burst;
+  // On a card with its outcome written on it a burst would cover the words.
+  const amount = plan.tags ? undefined : panel.options.find((option) => option.instanceId === active)?.burst;
   const burst = amount === undefined ? null : drawBurst(ctx, amount, 1);
 
   const tags = [...(plan.tags ?? [])].flatMap(([id, words]) => {
@@ -513,33 +572,33 @@ export function drawTableTargeting(
   }
   registerPickMore(ctx, GLYPH_HEIGHT - 4, () => ({ x: rect.x + 12, y: rect.y - 14 }));
 
-  // A card the table has scrolled away gets no light: it would fall on the title bar or the hand.
-  const shownPart = (id: InstanceId) => (plan.hiddenByTable?.(id) ? undefined : rectOf(id));
+  const lit = new Set(panel.options.map((option) => option.instanceId));
+  const barred = (panel.refusals ?? []).filter(({ instanceId }) => !lit.has(instanceId));
+  const plates = barred.flatMap(({ instanceId, guarded }) =>
+    guarded ? [{ id: instanceId, plate: guardedPlate(scene) }] : [],
+  );
   const place = (): void => {
-    const lit = panel.options.map((option) => option.instanceId);
-    // The arrow of a row that has more to offer past its edge stays lit with them.
-    const edges = [...ctx.frame.rowEdges.values()].filter(({ ids }) =>
-      ids.some((id) => lit.includes(id) && !plan.hiddenByTable?.(id)),
-    );
-    const cards = (aimed ? [...lit, panel.source.instanceId] : lit).map((id) =>
-      plan.placeOf ? shownPart(id) : rectOf(id),
-    );
-    const holes = [...cards, ...edges.map(({ rect: edge }) => (plan.edgePart ? plan.edgePart(edge) : edge))].flatMap(
-      (at) => {
-        return at
-          ? [
-              {
-                x: at.x - HOLE_MARGIN,
-                y: at.y - HOLE_MARGIN,
-                width: at.width + HOLE_MARGIN * 2,
-                height: at.height + HOLE_MARGIN * 2,
-              },
-            ]
-          : [];
-      },
-    );
-    dim.clear().fillStyle(surface.ink.hex, DIM_ALPHA);
-    for (const part of dimRects(table, [...holes, rect])) dim.fillRect(part.x, part.y, part.width, part.height);
+    // What stands over a barred card keeps its light: a target drawn on it, and the box.
+    const holes = [...[...lit].flatMap((id) => shown(id) ?? []), rect];
+    dark.clear().fillStyle(surface.ink.hex, BARRED_ALPHA);
+    for (const { instanceId: id } of barred) {
+      const at = shown(id);
+      if (!at) continue;
+      const side = ctx.frame.sideShapes.get(id);
+      // Of a whole side, the picture: its name and health stay as they are.
+      const foot = side ? ctx.frame.sideStackTops.get(id) : undefined;
+      const area = foot === undefined ? at : { ...at, height: Math.max(0, Math.min(at.height, foot - at.y)) };
+      for (const part of dimRects(area, holes)) {
+        const points = side ? cutShape(side, part) : [];
+        if (!side) dark.fillRect(part.x, part.y, part.width, part.height);
+        else if (points.length > 0) dark.fillPoints(points as Phaser.Math.Vector2[], true);
+      }
+    }
+    for (const { id, plate } of plates) {
+      const spot = plateSpot(ctx, id, rectOf(id), shown(id), plate);
+      plate.box.setVisible(spot !== null);
+      if (spot) plate.box.setPosition(spot.x, spot.y);
+    }
     for (const { id, tag, spot } of tags) {
       const at = plan.placeOf?.(id);
       // Only on a card that is all in view: a press on another brings it in first, and its tag with it.
@@ -555,11 +614,9 @@ export function drawTableTargeting(
       const place = aimLabelPlace(at, label, aimed.room);
       label.box.setPosition(place.x, place.y);
     }
-    burst?.setVisible(at !== undefined);
-    if (at && burst) {
-      const scale = Math.min(1, at.width / BURST_CARD, at.height / 110);
-      burst.setPosition(at.x + at.width / 2, at.y + Math.min(at.height / 2, 80)).setScale(scale);
-    }
+    const spot = at && burstSpot(at, arrow !== null);
+    burst?.setVisible(!!spot);
+    if (spot) burst?.setPosition(spot.x, spot.y).setScale(spot.scale);
   };
   place();
   return {

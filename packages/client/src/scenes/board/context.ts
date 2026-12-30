@@ -434,7 +434,7 @@ export interface BoardDrawContext {
   readonly stepHandOrder: () => void;
   /** The hand's cards sliding to their new places when its order steps. */
   readonly handShuffle: PlayAreaShuffle;
-  /** The yellow box is asking: the hand is set back, all but the card `but` that asks. Null with no box up. */
+  /** A question about something else is up: the hand is set back, all but the card `but` that asks. Else null. */
   readonly handAside: { readonly but: InstanceId | null } | null;
   readonly frame: BoardFrame;
   /** The key and button glyph hints for this draw (`ui/glyph-hints.ts`); a small screen draws none. */

@@ -150,6 +150,8 @@ export interface TargetRefusal {
   readonly instanceId: InstanceId;
   readonly name: string;
   readonly label: string;
+  /** Guard alone bars it, which the table says on the card itself. */
+  readonly guarded?: true;
 }
 
 /**
@@ -206,15 +208,15 @@ const refusalsOf = (
   { action, blockedTargets }: Pick<LegalAction, "action" | "blockedTargets">,
 ): readonly TargetRefusal[] =>
   blockedTargets.map(({ instanceId, message }) => {
+    const guard = action.kind === "basicAttack" ? guardedBy(state, deps, action.instanceId, instanceId) : null;
     const words =
       action.kind === "basicAttack"
         ? // The attacker's bar (Encased in Ice) is named, not the engine's one message for every refused attack.
-          (guardedBy(state, deps, action.instanceId, instanceId) ??
-          attackRefusalWording(state, deps, action.instanceId, message, instanceId))
+          (guard ?? attackRefusalWording(state, deps, action.instanceId, message, instanceId))
         : action.kind === "basicThwart"
           ? (thwartRefusalWording(state, deps, action.instanceId, instanceId) ?? basicRefusalWords(message))
           : message;
-    return { instanceId, name: cardName(state, instanceId), label: words };
+    return { instanceId, name: cardName(state, instanceId), label: words, ...(guard ? { guarded: true } : {}) };
   });
 
 /** Why each target of a basic power that has none is barred, in the panel's words. */

@@ -15,7 +15,7 @@ import { Thumb } from "../../../view/stack-fan.js";
 import type { FrontKey } from "../../../view/stack-state.js";
 import { makeAttachedTap } from "../character-panel.js";
 import type { BoardDrawContext, BoardFrame } from "../context.js";
-import { tileDim } from "../selection.js";
+import { LOOSE_STRENGTH } from "../selection.js";
 import { drawTileArt } from "./tiles/tile-parts.js";
 
 /** Over a group's cards. */
@@ -75,13 +75,13 @@ export function paintCardFace(
   /** Draws the picture where it is not cut as a card's is. */
   picture?: (dim: number) => void,
 ): void {
-  const { scene, controller } = ctx;
+  const { scene } = ctx;
   const { id } = card;
   ctx.frame.hitRects.set(id, shown);
   ctx.frame.hoverSizeRects.set(id, shown);
   const from = scene.children.list.length;
   fillCardShape(scene.add.graphics().fillStyle(surface.ink.hex, 1), rect);
-  const dim = tileDim(controller.selection, id);
+  const dim = LOOSE_STRENGTH;
   if (picture) picture(dim);
   else drawTileArt(ctx, rect, card.art, dim);
   const over = scene.add.graphics();

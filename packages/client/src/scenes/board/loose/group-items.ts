@@ -14,7 +14,7 @@ import type { PaymentSourceView } from "../../../view/payment-model.js";
 import { drawCharacter } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawPayMark } from "../hand.js";
-import { tileDim } from "../selection.js";
+import { LOOSE_STRENGTH } from "../selection.js";
 import { drawStatChip } from "../stat-chip.js";
 import { drawAttachedCard } from "../zones.js";
 import type { GroupItem } from "./card-group.js";
@@ -51,7 +51,7 @@ const usableNow = (ctx: BoardDrawContext, id: InstanceId): boolean =>
 
 /** A character's attack and health on the part of it that shows. */
 function drawNumbers(ctx: BoardDrawContext, rect: Rect, shown: Rect, panel: CharacterPanel): void {
-  const dim = tileDim(ctx.controller.selection, panel.instanceId);
+  const dim = LOOSE_STRENGTH;
   const attack = panel.stats.find((stat) => stat.label === "ATK");
   if (attack)
     drawStatChip(
@@ -66,7 +66,7 @@ function drawNumbers(ctx: BoardDrawContext, rect: Rect, shown: Rect, panel: Char
 
 /** Tough, stunned, confused and retaliate on a covered minion, under its attack: what an attack on it has to know. */
 function drawMarks(ctx: BoardDrawContext, rect: Rect, shown: Rect, panel: CharacterPanel): void {
-  const dim = tileDim(ctx.controller.selection, panel.instanceId);
+  const dim = LOOSE_STRENGTH;
   const retaliate = retaliateBadge(panel, true);
   const marks: { readonly words: string; readonly tone: PlateTone }[] = [
     ...panel.statuses.map((pip) => ({ words: pipLabel(pip), tone: pip.status })),
@@ -91,7 +91,7 @@ function drawGuard(ctx: BoardDrawContext, rect: Rect, shown: Rect, panel: Charac
   const said = guardWord(panel);
   if (!said) return;
   const [at] = footPlateRects([said], shown, footOf(rect, shown).y);
-  drawTilePlate(ctx.scene, at!, said, "keyword", tileDim(ctx.controller.selection, panel.instanceId));
+  drawTilePlate(ctx.scene, at!, said, "keyword", LOOSE_STRENGTH);
 }
 
 function drawCardStrip(
@@ -162,7 +162,7 @@ export function minionItem(
 
 /** Whom it is engaged with, and any keyword its card had no room for, under the middle of its picture. */
 function drawSaid(ctx: BoardDrawContext, rect: Rect, shown: Rect, id: InstanceId, said: readonly string[]): void {
-  const dim = tileDim(ctx.controller.selection, id);
+  const dim = LOOSE_STRENGTH;
   said.forEach((words, index) => {
     const at = { x: shown.x + 3, y: rect.y + rect.height * 0.5 - (index + 1) * 16, width: shown.width - 6, height: 15 };
     drawTilePlate(ctx.scene, at, words, "note", dim);
@@ -184,7 +184,7 @@ export function schemeItem(scheme: SchemePanel): GroupItem {
         drawTilePicture(ctx, rect, scheme, dim),
       );
       const said = schemePlates(scheme, { usable: false, locked: null, marks: [] })[0];
-      const dim = tileDim(ctx.controller.selection, id);
+      const dim = LOOSE_STRENGTH;
       if (said) {
         const at = { x: shown.x + 2, y: rect.y + 4, width: shown.width - 4, height: 15 };
         drawTilePlate(ctx.scene, at, said.short ?? said.words, said.tone, dim);
@@ -203,7 +203,7 @@ export function paintScheme(ctx: BoardDrawContext, rect: Rect, shown: Rect, sche
   if (showsWhole(ctx, rect, scheme)) return paintWholeScheme(ctx, rect, scheme, shown);
   paintSchemeTile(ctx, rect, scheme);
   if (!covered(rect, shown)) return;
-  const dim = tileDim(ctx.controller.selection, scheme.instanceId);
+  const dim = LOOSE_STRENGTH;
   const meter = { ...footOf(rect, shown), y: rect.y + rect.height - 22, height: 18 };
   drawThreatBarIn(ctx, meter, scheme, dim, "outline", TILE_BAR_EDGE);
 }
@@ -239,7 +239,7 @@ export function playItem(panel: CharacterPanel, pays: PaymentSourceView | undefi
   const drawHolds = (ctx: BoardDrawContext, rect: Rect, shown: Rect): void => {
     if (holds.length === 0) return;
     const at = { x: shown.x + shown.width - 21, y: rect.y + 21, width: 20, height: 15 };
-    drawTilePlate(ctx.scene, at, `+${holds.length}`, "ability", tileDim(ctx.controller.selection, id));
+    drawTilePlate(ctx.scene, at, `+${holds.length}`, "ability", LOOSE_STRENGTH);
   };
   return {
     id,

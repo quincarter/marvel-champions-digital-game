@@ -4,6 +4,7 @@ import type { TargetingPanel } from "./targeting-panel.js";
 import {
   aboveBox,
   cardUnder,
+  cutShape,
   cutToFit,
   dimRects,
   mostlyUnder,
@@ -89,6 +90,28 @@ describe("tableTargetWords", () => {
   it("says a barred card's reason once", () => {
     const words = tableTargetWords(panel, "?", id("r"));
     expect([words.lines, words.whyNot]).toEqual([["?", "Rhino — Guarded."], []]);
+  });
+});
+
+describe("cutShape", () => {
+  const leaning = [
+    { x: 0, y: 0 },
+    { x: 100, y: 0 },
+    { x: 60, y: 100 },
+    { x: 0, y: 100 },
+  ];
+
+  it("keeps the slant of a side inside the rect", () => {
+    expect(cutShape(leaning, { x: 0, y: 0, width: 100, height: 50 })).toEqual([
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 80, y: 50 },
+      { x: 0, y: 50 },
+    ]);
+  });
+
+  it("is empty where the two do not meet", () => {
+    expect(cutShape(leaning, { x: 90, y: 80, width: 40, height: 20 })).toEqual([]);
   });
 });
 

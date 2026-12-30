@@ -19,7 +19,7 @@ import type { TonedPlate } from "../../../view/tile-plates.js";
 import { ownArt } from "../card-lift.js";
 import { chipText, statusTagWords, urgentFirst } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
-import { looseDimAlpha, sharedEdge } from "../selection.js";
+import { LOOSE_STRENGTH, sharedEdge } from "../selection.js";
 import { fanPick } from "./fan-pick.js";
 import { drawHealthBar } from "./health-bar.js";
 import { attachedPlates, drawAttached, tapAttached } from "./tiles/attached.js";
@@ -44,7 +44,7 @@ function heldPlate(captive: CharacterPanel, width: number): TonedPlate {
 export function drawCaptive(ctx: BoardDrawContext, rect: Rect, captive: CharacterPanel): void {
   const { scene, controller } = ctx;
   const id = captive.instanceId;
-  const dim = looseDimAlpha(controller.selection, id);
+  const dim = LOOSE_STRENGTH;
   const from = scene.children.list.length;
   ctx.frame.hitRects.set(id, rect);
   const grown = { x: rect.x - 3, y: rect.y - 3, width: rect.width + 6, height: rect.height + 6 };

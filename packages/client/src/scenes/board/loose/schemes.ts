@@ -41,7 +41,7 @@ import { TALL_METER_GROWTH } from "../../../view/threat-meter-layout.js";
 import { drawFootStrip } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawSchemeAttachments, drawSchemeStack, drawScrollingRows, drawStripAcross } from "../schemes.js";
-import { edgeState, looseDim } from "../selection.js";
+import { LOOSE_STRENGTH, edgeState } from "../selection.js";
 import { addTapTarget } from "../tap-target.js";
 import { drawTuckedRow } from "../tucked-row.js";
 import { schemeNoteUnder } from "../../../view/scheme-note.js";
@@ -216,7 +216,7 @@ function drawLooseScheme(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Sc
 function paintLooseScheme(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: SchemePanel, tap?: SchemeTap): void {
   const id: InstanceId = scheme.instanceId;
   if (item.look !== "card") return paintSchemeTile(ctx, item.rect, scheme);
-  const dim = looseDim(ctx, id);
+  const dim = LOOSE_STRENGTH;
   ctx.frame.hitRects.set(id, item.rect);
   ctx.frame.hoverSizeRects.set(id, item.card);
   ctx.frame.largeSchemeShapes.set(id, { mode: "foot", cardWidth: item.card.width });

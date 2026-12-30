@@ -128,7 +128,7 @@ import { drawCharacterCard } from "./character-card.js";
 import { drawDealtParts } from "./dealt-pile.js";
 import { boardTokenSize } from "./first-player-token.js";
 import { statIconsHere } from "./printed-stats.js";
-import { looseDimAlpha, focusKey, edgeState } from "./selection.js";
+import { LOOSE_STRENGTH, edgeState, focusKey } from "./selection.js";
 import { addTapTarget } from "./tap-target.js";
 import { AT_REST } from "../../view/side-picture.js";
 import { poseSidePicture, type SidePicture } from "./side-picture.js";
@@ -215,7 +215,7 @@ export function drawSide(
     width: cardHeight * CARD_ASPECT,
     height: cardHeight,
   });
-  const dim = looseDimAlpha(controller.selection, id) * (panel.defeat ? 0.5 : 1);
+  const dim = panel.defeat ? 0.5 : LOOSE_STRENGTH;
   const align = side.lean.edge === "right" ? "left" : "right";
   const outline = sidePolygon(side);
   ctx.frame.sideShapes.set(id, sideRingShape(side));

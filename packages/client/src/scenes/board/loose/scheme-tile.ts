@@ -37,7 +37,7 @@ import { threatMeterLayout } from "../../../view/threat-meter-layout.js";
 import { drawFootStrip, openTucked, urgentFirst } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawSchemeAttachments } from "../schemes.js";
-import { answersOnTable, edgeState, looseDim, tileDim } from "../selection.js";
+import { LOOSE_STRENGTH, answersOnTable, edgeState } from "../selection.js";
 import { addTapTarget } from "../tap-target.js";
 import { ComicBar, skewPath } from "./comic-bar.js";
 import { drawCardMarks } from "./marks.js";
@@ -160,12 +160,7 @@ function drawTileLine(
   switch (line.kind) {
     case "attachments":
       // As strong as its strongest card, not as the scheme under it: either can be the choice without the other.
-      return drawSchemeAttachments(
-        ctx,
-        [rect],
-        line.attachments,
-        Math.max(...line.attachments.map((chip) => looseDim(ctx, chip.instanceId))),
-      );
+      return drawSchemeAttachments(ctx, [rect], line.attachments, LOOSE_STRENGTH);
     case "note": {
       const { note } = line;
       drawFootStrip(scene, rect, note.caption, note.urgent ? "threat" : "note", dim, scenarioAreaTag(note));
@@ -191,7 +186,7 @@ function drawLiveCell(ctx: BoardDrawContext, rect: Rect, chip: SchemePanel["atta
   const card = chip.instanceId;
   const selection = ctx.controller.selection;
   // The card's own: the scheme it is on may be out of the question while the card is not.
-  const dim = looseDim(ctx, card);
+  const dim = LOOSE_STRENGTH;
   const from = scene.children.list.length;
   const g = scene.add.graphics();
   paintCardPanel(g, rect, edgeState(selection, card));
@@ -241,7 +236,7 @@ function drawSchemeTile(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, 
   const { scene } = ctx;
   const id = scheme.instanceId;
   const selection = ctx.controller.selection;
-  const dim = looseDim(ctx, id);
+  const dim = LOOSE_STRENGTH;
   ctx.frame.hitRects.set(id, rect);
   ctx.frame.hoverSizeRects.set(id, rect);
   ctx.frame.largeSchemeShapes.set(id, { mode: "foot", cardWidth: rect.width });
@@ -324,7 +319,7 @@ export function paintSchemeTile(
 export function paintWholeScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel, shown: Rect = rect): void {
   const { scene, controller } = ctx;
   const id = scheme.instanceId;
-  const dim = tileDim(controller.selection, id);
+  const dim = LOOSE_STRENGTH;
   ctx.frame.hitRects.set(id, rect);
   ctx.frame.hoverSizeRects.set(id, rect);
   ctx.frame.largeSchemeShapes.set(id, { mode: "foot", cardWidth: rect.width });
@@ -359,7 +354,7 @@ export const saysMore = (ctx: BoardDrawContext, scheme: SchemePanel): boolean =>
 function drawSmallScheme(ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel): void {
   const { scene, controller } = ctx;
   const id = scheme.instanceId;
-  const dim = tileDim(controller.selection, id);
+  const dim = LOOSE_STRENGTH;
   ctx.frame.hitRects.set(id, rect);
   ctx.frame.hoverSizeRects.set(id, rect);
   ctx.frame.largeSchemeShapes.set(id, { mode: "foot", cardWidth: rect.width });

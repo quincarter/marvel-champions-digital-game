@@ -33,7 +33,7 @@ import { drawCharacter } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawPlayAreaHint } from "../play-area-hint.js";
 import { drawPayMark } from "../hand.js";
-import { focusKey, looseDimAlpha } from "../selection.js";
+import { LOOSE_STRENGTH, focusKey } from "../selection.js";
 import { drawPlayAreaSort, measureLabel } from "../zones.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
 import { firstCard, layOverCampaignRow } from "../../../view/campaign-row.js";
@@ -378,7 +378,7 @@ function drawPlayCard(
     const sheet = (): void => ctx.openPlaySheet?.(entry.kind);
     ctx.frame.cardActivate.set(id, () => pressGroup(ctx, entry.kind, sheet));
   }
-  const dim = looseDimAlpha(ctx.controller.selection, id);
+  const dim = LOOSE_STRENGTH;
   drawPlate(ctx, slot.x + 2, slot.y + 2, `×${copies}`, surface.ink.hex, surface.paper.hex, dim);
   if (stack.ready > 0 && stack.ready < copies) {
     const words = `${stack.ready} ${tPlural("board.playArea.ready", stack.ready)}`;
@@ -414,7 +414,7 @@ function drawPlate(
  */
 export function drawCounterBadges(ctx: BoardDrawContext, card: Rect, panel: CharacterPanel): void {
   const { scene } = ctx;
-  const dim = looseDimAlpha(ctx.controller.selection, panel.instanceId);
+  const dim = LOOSE_STRENGTH;
   const marked = panel.statuses.length > 0 || (panel.retaliate ?? 0) > 0;
   let y = card.y + (marked ? 36 : 3);
   for (const counter of panel.counters) {

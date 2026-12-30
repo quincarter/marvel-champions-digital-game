@@ -13,7 +13,7 @@ import type { PaymentSourceView } from "../../../view/payment-model.js";
 import { turnSideways } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawPayMark } from "../hand.js";
-import { tileDim } from "../selection.js";
+import { LOOSE_STRENGTH } from "../selection.js";
 import { slidesAs } from "../slide-tag.js";
 import { playItem } from "./group-items.js";
 import { paintStrip } from "./stacks.js";
@@ -61,7 +61,7 @@ function drawSmallCard(ctx: BoardDrawContext, panel: CharacterPanel, at: Rect, p
   const uses = ctx.tableMarks?.byCard.get(id)?.find((mark) => mark.kind === "campaign")?.left;
   if (uses !== undefined) {
     const badge = { x: at.x + at.width - COUNTER + 4, y: at.y - 4, width: COUNTER, height: COUNTER };
-    drawTileCounter(scene, badge, uses, tileDim(ctx.controller.selection, id));
+    drawTileCounter(scene, badge, uses, LOOSE_STRENGTH);
   }
   if (pays) {
     drawPayMark(ctx, at, pays, 0);

@@ -25,7 +25,7 @@ import { bindPile } from "../bind-pile.js";
 import { drawCharacter, drawFootStrip } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { shownName } from "../../../view/shown-name.js";
-import { focusKey, looseDim, edgeState } from "../selection.js";
+import { LOOSE_STRENGTH, edgeState, focusKey } from "../selection.js";
 import type { AreaFanEntry } from "../../scheme-fan.js";
 import { drawSchemeAttachments } from "../schemes.js";
 import { addTapTarget } from "../tap-target.js";
@@ -324,7 +324,7 @@ function drawAreaScheme(ctx: BoardDrawContext, box: Rect, card: ScenarioPlayArea
   const { scene } = ctx;
   const scheme = card.scheme!;
   const id: InstanceId = card.instanceId;
-  const dim = looseDim(ctx, id);
+  const dim = LOOSE_STRENGTH;
   const attached = scheme.attachments
     .map((chip) => shownName(appSession().store.state.game, chip.instanceId, chip.name))
     .join(", ");

@@ -2103,6 +2103,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.aim.pressToRead": "Pulsa uno para leer qué recibe y otra vez para elegirlo.",
   "board.aim.readFirstFocus": "Algunos se parecen. Ve a uno para leerlo aquí.",
   "board.aim.outOfSight": "Objetivos fuera de la vista: {count}. Desplaza la mesa para verlos.",
+  "board.aim.guarded": "Protegido",
   "board.aim.toAttack": "Elige un objetivo que atacar",
   "board.aim.toThwart": "Elige un plan en el que intervenir",
   "board.aim.toRecover": "Elige un objetivo para recuperar",

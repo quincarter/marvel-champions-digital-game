@@ -88,7 +88,7 @@ import { footPlates } from "./loose/foot-plates.js";
 import type { DefeatFlashState, ExhaustMotionState, StatusClearFlashState, StatusStampState } from "./motion.js";
 import { printedObstacles } from "../../view/printed-stats.js";
 import { drawPrintedStats, printedStatsOn, statIconsHere } from "./printed-stats.js";
-import { dimAlpha, looseDimAlpha, sharedEdge, tapAnswersFor } from "./selection.js";
+import { cardStrength, sharedEdge, tapAnswersFor } from "./selection.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { drawTuckedRow, openTuckedCards, type TuckedRowDrawn } from "./tucked-row.js";
 import { statWords } from "../../view/stat-words.js";
@@ -214,8 +214,7 @@ function paintCharacter(
   const { scene, controller } = ctx;
   ctx.frame.hitRects.set(panel.instanceId, rect);
   // A seat that is out of the game is greyed back, whatever the selection; its DEFEATED strip is drawn at full strength.
-  const dim =
-    (ctx.looseCards ? looseDimAlpha : dimAlpha)(controller.selection, panel.instanceId) * (panel.defeat ? 0.5 : 1);
+  const dim = cardStrength(ctx, panel.instanceId) * (panel.defeat ? 0.5 : 1);
   // Captured before the frame is painted, because on a card-shaped panel the
   // *frame* turns with the card — it is the card's border, not a box the card
   // sits in. See `turnSideways`.

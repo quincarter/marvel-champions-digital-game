@@ -20,7 +20,7 @@ import { deckWord } from "../../../view/ability-refusal.js";
 import { outsideWords, ownDeckTitle, pressPlaces, unseenOutside, type OwnCard } from "../../../view/own-cards.js";
 import { ownArt } from "../card-lift.js";
 import { pileKey, type BoardDrawContext } from "../context.js";
-import { focusKey, tileDim } from "../selection.js";
+import { LOOSE_STRENGTH, focusKey } from "../selection.js";
 import { paintCardFace } from "./stacks.js";
 import { drawTileArt } from "./tiles/tile-parts.js";
 
@@ -87,7 +87,7 @@ function drawFormFace(
   const { scene } = ctx;
   const id = card.instanceId;
   const from = scene.children.list.length;
-  const dim = tileDim(ctx.controller.selection, id);
+  const dim = LOOSE_STRENGTH;
   paintCardFace(ctx, at, at, { id, art: card.art, dark, usable: !dark }, (alpha) => {
     const drawn =
       look === "tile"
@@ -146,7 +146,7 @@ function drawPile(
   paintCardFace(ctx, at, at, face, (alpha) =>
     drawArt(scene, ctx.art.request(scene, pile.art), at, { fit: "cover", alpha }),
   );
-  drawWords(ctx, at, words, tileDim(ctx.controller.selection, pile.top), surface.paper.hex);
+  drawWords(ctx, at, words, LOOSE_STRENGTH, surface.paper.hex);
 }
 
 /** Whether the top card of a deck can be played this moment: a press on it leads to the ability that does. */

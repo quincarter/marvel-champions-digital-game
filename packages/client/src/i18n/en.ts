@@ -2070,6 +2070,7 @@ export const en = {
   "board.aim.pressToRead": "Press one to read what it takes, then again to pick it.",
   "board.aim.readFirstFocus": "Some look alike. Move to one to read it here.",
   "board.aim.outOfSight": "Targets out of sight: {count}. Scroll the table to see them.",
+  "board.aim.guarded": "Guarded",
   "board.aim.toAttack": "Choose a target to attack",
   "board.aim.toThwart": "Choose a target to thwart",
   "board.aim.toRecover": "Choose a target to recover",

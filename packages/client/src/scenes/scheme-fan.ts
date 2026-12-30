@@ -45,9 +45,8 @@ export interface AreaFanEntry {
   /** Its instance, for the hover popover and its state; absent for a printed rules card. */
   readonly id?: InstanceId;
   readonly art: ArtSource | null;
-  /** The ring and the dimming the card has on the table while a decision is open. */
+  /** The ring the card has on the table while a decision is open. */
   readonly state?: "rest" | "selected";
-  readonly dim?: number;
   /** A scheme lies sideways in its place, at its own shape. */
   readonly sideways?: boolean;
   readonly name: string;
@@ -395,7 +394,6 @@ export class SchemeFanOverlay extends Phaser.Scene {
       readonly art: ArtSource | null;
       readonly name: string;
       readonly state?: "rest" | "selected";
-      readonly dim?: number;
     },
     rect: Rect,
     angle: number,
@@ -415,7 +413,7 @@ export class SchemeFanOverlay extends Phaser.Scene {
     const art = drawArt(this, cardArt(this).request(this, scheme.art), local);
     if (art) card.add(art);
     else card.add(label(this, 0, 0, scheme.name, typeRole.rowTitle, surface.ink.hex, ink.body).setOrigin(0.5));
-    card.setAngle(angle).setAlpha(scheme.dim ?? 1);
+    card.setAngle(angle);
     return card;
   }
 
