@@ -132,6 +132,7 @@ describe("with fresh zones", () => {
 
   it("the topmost is the one drawn last: by depth, and through containers", () => {
     const byDepth = table();
+    byDepth.draw("ground");
     byDepth.draw("raised").setDepth(5);
     byDepth.draw("later");
     byDepth.down();
@@ -147,12 +148,17 @@ describe("with fresh zones", () => {
   });
 
   it("a new zone is ordered against one that was already on screen", () => {
-    const { draw, frame, down, heard } = table();
-    const overlay = draw("overlay").setDepth(9);
-    frame(overlay);
-    draw("card");
-    down();
-    expect(heard[0]).toBe("overlay down");
+    const over = table();
+    over.frame(over.draw("ground"));
+    over.draw("card");
+    over.down();
+    expect(over.heard[0]).toBe("card down");
+
+    const under = table();
+    under.frame(under.draw("overlay").setDepth(9));
+    under.draw("card");
+    under.down();
+    expect(under.heard[0]).toBe("overlay down");
   });
 
   it("a zone that was destroyed hears nothing more, and the one drawn in its place hears the release", () => {

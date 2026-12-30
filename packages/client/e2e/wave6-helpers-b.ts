@@ -10,7 +10,6 @@ import {
   handInstanceFor,
   installPageHelpers,
   pressAt,
-  pressUntil,
   settle,
   waitFor,
   waitForTitleDrawn,
@@ -351,12 +350,8 @@ export async function inspectAt(page: Page, rect: Rect, how: "right" | "hold"): 
   const x = rect.x + rect.width / 2;
   const y = rect.y + rect.height / 2;
   await page.mouse.move(x, y);
-  const inspectOpen = async (): Promise<boolean> => (await activeScenes(page)).includes("InspectOverlay");
   if (how === "right") {
-    // Repeated until Inspect is up: a second right-click is harmless.
-    await pressUntil(page, () => page.mouse.click(x, y, { button: "right" }), inspectOpen, "Inspect opens", {
-      minWaitMs: 2000,
-    });
+    await page.mouse.click(x, y, { button: "right" });
   } else {
     // The hold fires Inspect from a timer while the button is still down: keep it down until the sheet is up.
     await page.mouse.down();

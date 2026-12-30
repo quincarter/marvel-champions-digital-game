@@ -3,10 +3,10 @@
  *
  * Phaser's input plugin queues a newly interactive object, and the queue is merged into the list it hit-tests before the
  * next pointer event (`ui/fresh-zones.ts`; Phaser alone waits for the next frame). Every other control is in time that
- * way, but one event goes from scene to scene, the top one first: a control there may redraw a scene below, and the same
- * event then hit-tests that scene without the shield it has just built, so the press falls through to what is under it. A
- * press that fell through once pressed a hand card, or opened Pause, behind the villain-phase recap
- * (`overlay-input-block`).
+ * way, but a press that hits no control in the top scene goes on to the scenes below, and a scene-wide listener in the top
+ * one hears it first. When that listener redraws a scene below, the same press then hit-tests that scene without the
+ * shield it has just built, and falls through to what is under it. A press that fell through once pressed a hand card, or
+ * opened Pause, behind the villain-phase recap (`overlay-input-block`).
  *
  * So a shield joins the live list when it is made. Only shields: any other control made during an event must not hear
  * that event. The list is replaced rather than mutated, so a hit test already in progress keeps the one it started with.

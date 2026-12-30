@@ -22,7 +22,10 @@ async function redrawAndTouch(page: Page, at: At) {
       canvas.dispatchEvent(new TouchEvent(type, init));
     };
     (window as unknown as { __finger: typeof send }).__finger = send;
+    const board = window.__mcGame!.scene.getScene("Board").children;
+    const old = board.list[0];
     scale.emit("resize", scale.gameSize, scale.baseSize, scale.displaySize, scale.width, scale.height);
+    if (board.list[0] === old) throw new Error("The table was not drawn again before the touch");
     send("touchstart", x, y);
   }, at);
   const then = (type: "touchmove" | "touchend", to: At) =>
