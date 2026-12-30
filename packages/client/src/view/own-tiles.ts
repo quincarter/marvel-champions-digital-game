@@ -296,6 +296,25 @@ const better = (one: readonly number[], other: readonly number[]): boolean => {
   return at >= 0 && one[at]! > other[at]!;
 };
 
+/** The least a tile with a name of two lines under a count is read at. */
+const COUNTED_LEAST = { width: 52, height: 48 } as const;
+
+/**
+ * Whether the last `counted` tiles of `laid` are worth their room: each can be read, and for them no group is a bare
+ * heading and Sort does not go, where neither is so in `without`, the same table with none of them.
+ */
+export const countedFit = (
+  laid: Pick<OwnTiles<string>, "tiles" | "headings" | "sort"> | null,
+  without: Pick<OwnTiles<string>, "headings" | "sort">,
+  counted: number,
+): boolean =>
+  laid !== null &&
+  laid.headings.length <= without.headings.length &&
+  (laid.sort !== null || without.sort === null) &&
+  laid.tiles
+    .slice(-counted)
+    .every(({ width, height }) => width >= COUNTED_LEAST.width && height >= COUNTED_LEAST.height);
+
 /** Null with no tiles to lay. */
 export function ownTiles<Group extends string>(input: OwnTilesInput<Group>): OwnTiles<Group> | null {
   const { allies, rest, apart, groups, ally, heading, opened } = input;

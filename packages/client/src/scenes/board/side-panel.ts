@@ -5,6 +5,7 @@
  */
 
 import type Phaser from "phaser";
+import { countedOf } from "./loose/counted.js";
 import { urgentMarks } from "./loose/marks.js";
 import { identityFace, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
 import { ensurePictureLoaded, type Picture } from "../../art/pictures.js";
@@ -106,12 +107,11 @@ import {
   statusEntries,
   urgentFirst,
   watchedFirst,
-  hasPicture,
   type LeadChip,
 } from "./character-panel.js";
 import { heroAsideOf } from "./loose/hero-aside.js";
 import type { HeroSideCards } from "../../view/hero-side-cards.js";
-import { countedCards, type CountedCard } from "../../view/counted-cards.js";
+import type { CountedCard } from "../../view/counted-cards.js";
 import { flashStruck, shakeStruck } from "./loose/struck-card.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
 import { drawCharacterCard } from "./character-card.js";
@@ -356,15 +356,7 @@ export function drawSide(
       low || !options.aside ? null : heroAsideOf(ctx, side, options.aside, room, { host: id, cards: counted });
     return { blocks, plan, aside };
   };
-  const counted =
-    low || kind !== "hero"
-      ? []
-      : countedCards(
-          panel.attachments,
-          ctx.tableMarks?.byCard,
-          (chip) =>
-            isOwed(ctx, chip) || (ctx.marks?.usableAbilities.has(chip.instanceId) ?? false) || !hasPicture(ctx, chip),
-        );
+  const counted = low || kind !== "hero" ? [] : countedOf(ctx, panel.attachments);
   const cardsToo = counted.length > 0 ? stackWith(counted) : null;
   const { blocks, plan, aside } = cardsToo?.aside ? cardsToo : stackWith([]);
 
@@ -837,9 +829,10 @@ function blocksOf(
   if (panel.countNote) note("count", 10, panel.countNote);
   panel.effects.forEach((words, index) => note(`effect${index}`, 7, words));
   controller.refusedAbilityLines(id).forEach((words, index) => note(`refused${index}`, 2, words));
-  // What hangs on this character and is one step from going off, by name.
+  // What hangs on this character and is one step from going off, by name, where it has no strip or card here to say it.
+  const attachedHere = options.kind === "hero" || options.holdsAttached === true;
   urgentMarks(ctx, [id])
-    .filter((mark) => !mark.of || !options.asCards.has(mark.of))
+    .filter((mark) => !mark.of || !attachedHere)
     .forEach((mark, index) => note(`mark${index}`, 1, mark.words, "damage"));
   const counters = counterNote(panel.counters);
   if (counters) note("counters", 5, counters);
@@ -881,7 +874,7 @@ function blocksOf(
   }
 
   // The active villain's attachments lie on the table as cards of their own (`drawEnemies` with `villainAside`).
-  if (options.kind === "hero" || options.holdsAttached) {
+  if (attachedHere) {
     const attachments = panel.attachments.filter(
       ({ instanceId }) => !options.asCards.has(instanceId) && instanceId !== options.named?.instanceId,
     );
@@ -913,12 +906,16 @@ function toName(ctx: BoardDrawContext, { attachments }: CharacterPanel): Attachm
 const stripWords = (ctx: BoardDrawContext, attachment: Attachment): string =>
   `${isUsable(ctx, attachment) ? "▶ " : ""}${chipText(ctx, attachment)}`;
 
+/** One step from going off. */
+const isClose = (ctx: BoardDrawContext, attachment: Attachment): boolean =>
+  urgentMarks(ctx, [attachment.instanceId]).length > 0;
+
 function drawAttachmentStrip(ctx: BoardDrawContext, at: Rect, attachment: Attachment, dim: number): void {
   drawFootStrip(
     ctx.scene,
     at,
     stripWords(ctx, attachment),
-    isUsable(ctx, attachment) || isOwed(ctx, attachment) ? "ability" : "note",
+    isClose(ctx, attachment) ? "damage" : isUsable(ctx, attachment) || isOwed(ctx, attachment) ? "ability" : "note",
     dim * (attachment.dormant ? ink.secondary : 1),
     attachmentChipDamageTag(attachment),
   );
@@ -1004,7 +1001,7 @@ function wordedBlock(
   const watched = damage !== null || (attachment.removalCost ?? null) !== null;
   return {
     key: `attached:${attachment.instanceId as string}`,
-    priority: urgent ? 1 : watched ? 3 : 8,
+    priority: urgent || isClose(ctx, attachment) ? 1 : watched ? 3 : 8,
     count: 1,
     height: strip + tucked,
     attachments: [attachment.instanceId],

@@ -1,5 +1,5 @@
 /** The small cards at a hero who is a side of the table: the hero's own (`own-cards.ts`), then the campaign's. */
-import type { PlayerId } from "@mc/engine";
+import type { InstanceId, PlayerId } from "@mc/engine";
 import type { BoardModel, CharacterPanel } from "./board-model.js";
 import type { BoardLayout } from "./layout.js";
 import { ownCards, type OwnCard } from "./own-cards.js";
@@ -12,11 +12,24 @@ export interface HeroSideCards {
   readonly seat: PlayerId;
 }
 
-/** The player's identity without the form cards among what is attached to it: each has a place of its own at the hero. */
-export function withoutForms({ me, formCards }: Pick<BoardModel, "me" | "formCards">): CharacterPanel {
-  const forms = new Set(formCards.flatMap(({ cards }) => cards.map((card) => card.instanceId)));
-  return { ...me, attachments: me.attachments.filter((one) => !forms.has(one.instanceId)) };
+/**
+ * The player's identity without the form cards among what is attached to it, each with a place of its own at the hero,
+ * and without those in `elsewhere`.
+ */
+export function withoutForms(
+  { me, formCards }: Pick<BoardModel, "me" | "formCards">,
+  elsewhere: ReadonlySet<InstanceId> = new Set(),
+): CharacterPanel {
+  const gone = new Set([...elsewhere, ...formCards.flatMap(({ cards }) => cards.map((card) => card.instanceId))]);
+  return { ...me, attachments: me.attachments.filter((one) => !gone.has(one.instanceId)) };
 }
+
+/** `withoutForms`, less what the player put on the identity too, which lies with the cards in play. */
+export const onIdentity = (
+  model: Pick<BoardModel, "me" | "formCards" | "myPlayArea">,
+  elsewhere?: ReadonlySet<InstanceId>,
+): CharacterPanel =>
+  withoutForms(model, new Set([...(elsewhere ?? []), ...model.myPlayArea.map((panel) => panel.instanceId)]));
 
 export function heroSideCards(
   model: Pick<BoardModel, "formCards" | "separateDecks" | "myPlayArea" | "perspectiveId">,

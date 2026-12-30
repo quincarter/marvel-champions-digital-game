@@ -103,6 +103,8 @@ export interface BoardFrame {
   readonly inPlay: Map<InstanceId, readonly Phaser.GameObjects.GameObject[]>;
   /** What lies on the hero's side, which the play area leaves out: that side is drawn first. `own` by `OwnCard.key`. */
   readonly laidAside: { readonly own: Set<string>; readonly campaign: Set<InstanceId> };
+  /** The cards on the hero that the play area shows, which the hero leaves out (`loose/counted.ts#settleCounted`). */
+  readonly countedInPlay: Set<InstanceId>;
   /** Cards this draw lays out differently when focused: a focus step to or from one draws the table again. */
   readonly focusBound: Set<InstanceId>;
   /** Greyed basic powers this draw has a reason for: focus on one shows it, so a step to or from one draws again. */
@@ -264,6 +266,7 @@ export const emptyFrame = (): BoardFrame => ({
   paysInRow: new Set(),
   inPlay: new Map(),
   laidAside: { own: new Set(), campaign: new Set() },
+  countedInPlay: new Set(),
   focusBound: new Set(),
   greyedWhy: new Set(),
   stripStops: new Map(),

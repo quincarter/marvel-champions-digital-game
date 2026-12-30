@@ -1,6 +1,7 @@
 /** The table's zones as bare cards lying on the layout's own ground (`BoardLayout.looseCards`): no panel behind them. */
 
 import { PANEL_DRAWERS, type ZoneDrawers } from "../zone-drawers.js";
+import { countedOnHero } from "./counted.js";
 import { drawLooseEnemies } from "./enemies.js";
 import { drawLooseIdentity, drawLoosePlayArea } from "./hero.js";
 import { drawLooseEncounter, drawLooseMyPiles } from "./piles.js";
@@ -16,4 +17,5 @@ export const LOOSE_DRAWERS: ZoneDrawers = {
   myPiles: drawLooseMyPiles,
   identity: drawLooseIdentity,
   playArea: drawLoosePlayArea,
+  countedInPlay: (ctx, _rect, model) => countedOnHero(ctx, model),
 };
