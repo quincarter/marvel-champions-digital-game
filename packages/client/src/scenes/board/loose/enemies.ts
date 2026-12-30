@@ -8,7 +8,6 @@ import { accent, signal, surface, typeRole } from "../../../tokens.js";
 import { textStyle } from "../../../ui/theme.js";
 import { overlaps } from "../../../view/attachment-thumbs.js";
 import type { BoardModel, CharacterPanel, VillainPanel } from "../../../view/board-model.js";
-import { inactiveKeywordNote } from "../../../view/keyword-tags.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import { schemesMirrored } from "../../../view/loose-schemes.js";
 import { splitMissionArea } from "../../../view/mission-area-layout.js";
@@ -41,7 +40,13 @@ import { drawCardMarks } from "./marks.js";
 import { isWideTable } from "../../../view/wide-table.js";
 import { shownName } from "../../../view/shown-name.js";
 import { villainLead } from "../../../view/tile-plates.js";
-import { labelledCard } from "../../../view/villain-labels.js";
+import {
+  labelledCard,
+  panelWithout,
+  steadyLabelsOf,
+  villainLabelsOf,
+  type VillainLabel,
+} from "../../../view/villain-labels.js";
 import { drawPictureTile } from "./tiles/picture-tile.js";
 import { appSession } from "../../../session.js";
 
@@ -160,7 +165,7 @@ export function drawLooseEnemies(
 }
 
 /** The villain as his card with his numbers, and what is attached to him as edges beside it, else on its badge. */
-function drawGroupedVillain(
+export function drawGroupedVillain(
   ctx: BoardDrawContext,
   room: Rect,
   active: CharacterPanel,
@@ -318,13 +323,7 @@ function roomIn(
   return rect && { rect, villain: ownSpot ? villain : null };
 }
 
-/** One of the villain's labels. */
-interface VillainLabel {
-  readonly words: string;
-  readonly fill: number;
-  /** His health bar says it wherever it stands on his card. */
-  readonly onHealth?: true;
-}
+const LABEL_FILL = { danger: accent.heroRed.hex, good: signal.heal.hex, note: surface.ink.hex } as const;
 
 /** A label with its place off his card, null while it stands on it. */
 interface PlacedLabel extends VillainLabel {
@@ -334,30 +333,6 @@ interface PlacedLabel extends VillainLabel {
 const seatOf = (model: BoardModel, { instanceId }: CharacterPanel): VillainPanel | undefined =>
   model.villains.length > 1 ? model.villains.find((one) => one.panel.instanceId === instanceId) : undefined;
 
-/**
- * What a bare card does not say: that nothing can hurt him, which of several villains he is (active, turn order, area),
- * facedown boost cards, any lasting effect and a switched-off keyword.
- */
-function labelsOf(panel: CharacterPanel, seat: VillainPanel | undefined): readonly VillainLabel[] {
-  const labels: VillainLabel[] = [];
-  const plain = (words: string | null): void => {
-    if (words) labels.push({ words, fill: surface.ink.hex });
-  };
-  if (panel.unhurtable)
-    labels.push({
-      words: t("board.tag.unhurtable"),
-      fill: accent.heroRed.hex,
-      ...(panel.hp ? { onHealth: true as const } : {}),
-    });
-  if (seat?.active) labels.push({ words: t("board.chip.active"), fill: signal.heal.hex });
-  if (seat && seat.activationOrder !== null) plain(t("board.chip.order", { order: seat.activationOrder }));
-  plain(seat?.areaLabel?.toUpperCase() ?? null);
-  if (panel.boostCount > 0) plain(t("board.note.boostHidden", { count: panel.boostCount }));
-  panel.effects.forEach(plain);
-  plain(inactiveKeywordNote(panel.inactiveKeywords));
-  return labels;
-}
-
 /** His labels and his card in `room`, where the Villain's labels setting has them. */
 export function placeLabels(
   ctx: BoardDrawContext,
@@ -366,21 +341,22 @@ export function placeLabels(
   model: BoardModel,
   how: Parameters<typeof labelledCard>[3],
 ): { readonly card: Rect; readonly labels: readonly PlacedLabel[] } {
-  const labels = labelsOf(active, seatOf(model, active));
+  const seat = seatOf(model, active);
+  const labels = villainLabelsOf(active, seat);
   if (ctx.villainLabels === "health") return { card: room, labels: labels.map((label) => ({ ...label, spot: null })) };
   const { card, spots } = labelledCard(
     room,
     ctx.villainLabels,
     labels.map(({ words }) => words),
-    how,
+    { ...how, steady: steadyLabelsOf(active, seat) },
   );
   return { card, labels: labels.map((label, index) => ({ ...label, spot: spots[index]! })) };
 }
 
 /** The labels that stand off his card. */
 function drawPlacedLabels(ctx: BoardDrawContext, labels: readonly PlacedLabel[]): void {
-  for (const { spot, words, fill } of labels)
-    if (spot) drawTileChip(ctx.scene, spot, words, spot.width, fill, surface.paper.hex, 1);
+  for (const { spot, words, tone } of labels)
+    if (spot) drawTileChip(ctx.scene, spot, words, spot.width, LABEL_FILL[tone], surface.paper.hex, 1);
 }
 
 /** The active villain as a tile of his picture, which says itself whatever does not stand off it. */
@@ -392,19 +368,9 @@ export function drawActiveVillainTile(
 ): void {
   const seat = seatOf(model, active);
   const { card, labels } = placeLabels(ctx, room, active, model, { shape: "tile" });
-  const off = new Set(labels.flatMap(({ spot, words }) => (spot ? [words] : [])));
-  const lead = seat ? villainLead(seat).filter(({ words }) => !off.has(words)) : [];
-  drawPictureTile(
-    ctx,
-    card,
-    {
-      ...active,
-      unhurtable: active.unhurtable === true && !off.has(t("board.tag.unhurtable")),
-      boostCount: off.has(t("board.note.boostHidden", { count: active.boostCount })) ? 0 : active.boostCount,
-      effects: active.effects.filter((words) => !off.has(words)),
-    },
-    lead.length > 0 ? { lead } : {},
-  );
+  const off = new Set(labels.flatMap(({ spot, key }) => (spot ? [key] : [])));
+  const lead = seat ? villainLead(seat).filter(({ key }) => !off.has(key)) : [];
+  drawPictureTile(ctx, card, panelWithout(active, off), lead.length > 0 ? { lead } : {});
   const from = ctx.scene.children?.list.length ?? 0;
   drawPlacedLabels(ctx, labels);
   shakeLabels(ctx, active.instanceId, from);
@@ -451,10 +417,11 @@ export function drawActiveVillain(
     ctx,
     card,
     active,
-    [...onCard, ...dropped.map((words) => ({ words, fill: surface.ink.hex }))],
+    [...onCard, ...dropped.map((words) => ({ words, tone: "note" as const }))],
     {
       badges: [...badges, ...covered],
       foot,
+      left: Math.min(Infinity, ...covered.map(({ x }) => x - 2)),
     },
   );
   shakeLabels(ctx, active.instanceId, from);
@@ -475,9 +442,19 @@ function drawVillainTags(
   ctx: BoardDrawContext,
   card: Rect,
   panel: CharacterPanel,
-  tags: readonly VillainLabel[],
-  /** `badges`: what his numbers, bonuses and "+N" cover. `foot`: where his health, or the plates over it, start. */
-  { badges, foot }: { readonly badges: readonly Rect[]; readonly foot: number },
+  tags: readonly Pick<VillainLabel, "words" | "tone">[],
+  {
+    badges,
+    foot,
+    left,
+  }: {
+    /** What his numbers, bonuses and "+N" cover. */
+    readonly badges: readonly Rect[];
+    /** Where his health, or the plates over it, start. */
+    readonly foot: number;
+    /** Where a label at his left ends, so it fits beside his "+N". */
+    readonly left: number;
+  },
 ): readonly Rect[] {
   const taken: Rect[] = [
     ...badges,
@@ -491,11 +468,16 @@ function drawVillainTags(
   // A small card gives them more of itself, or "BOOST ?? ×1" would be cut off.
   const share = card.width < SMALL_CARD ? 0.65 : 0.55;
   const spots: Rect[] = Array.from({ length: rows }, (_unused, at) => foot - (at + 1) * 17).flatMap((y) =>
-    [card.x + card.width * (0.97 - share), card.x + 4].map((x) => ({ x, y, width: card.width * share, height: 14 })),
+    [card.x + card.width * (0.97 - share), card.x + 4].map((x, column) => ({
+      x,
+      y,
+      width: column === 0 ? card.width * share : Math.min(card.width * share, left - x),
+      height: 14,
+    })),
   );
   return tags.map((tag) => {
     const spot = spots.find((candidate) => !taken.some((other) => overlaps(candidate, other))) ?? spots[0]!;
-    drawTileChip(ctx.scene, spot, tag.words, spot.width, tag.fill, surface.paper.hex, 1);
+    drawTileChip(ctx.scene, spot, tag.words, spot.width, LABEL_FILL[tag.tone], surface.paper.hex, 1);
     taken.push(spot);
     return spot;
   });

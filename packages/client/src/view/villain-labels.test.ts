@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { rectsOverlap, type Rect } from "./layout.js";
-import { labelledCard, steadyLabelRoom } from "./villain-labels.js";
+import type { CharacterPanel } from "./board-model.js";
+import { tilePlates } from "./tile-plates.js";
+import { labelledCard, panelWithout, steadyLabelRoom, steadyLabelsOf, villainLabelsOf } from "./villain-labels.js";
 
 const CARD: Rect = { x: 100, y: 40, width: 160, height: 224 };
 const TILE: Rect = { x: 280, y: 60, width: 94, height: 130 };
@@ -38,9 +40,48 @@ it("takes no more than two rows, and gives no spot to a label past them", () => 
   expect(card.height).toBeGreaterThan(CARD.height * 0.8);
 });
 
-it("keeps his card the same size with a label and with none, so a boost card never moves him", () => {
-  const { card } = labelledCard(CARD, "above", [], { shape: "card" });
-  expect(card).toEqual(labelledCard(CARD, "above", ["Boost ×1"], { shape: "card" }).card);
+const KINGPIN = {
+  ...{
+    cardType: "villain",
+    subtitle: "",
+    hp: { current: 9, max: 9 },
+    boostCount: 0,
+    effects: [],
+    attachments: [],
+    statuses: [],
+  },
+  ...{ keywords: [], grantedKeywords: [], inactiveKeywords: [], tuckedCount: 0 },
+} as unknown as CharacterPanel;
+
+it.each([
+  ["no other label", {}],
+  ['"Can\'t be hurt"', { unhurtable: true }],
+  ['"Can\'t be hurt" and an effect', { unhurtable: true, effects: ["+1 ATK"] }],
+] as const)("never moves him as a boost card comes and goes beside %s", (_name, more) => {
+  const at = (width: number, boostCount: number) => {
+    const panel = { ...KINGPIN, ...more, boostCount };
+    const words = villainLabelsOf(panel).map((label) => label.words);
+    const room = { ...CARD, width, height: Math.round(width * 1.4) };
+    return labelledCard(room, "above", words, { shape: "card", steady: steadyLabelsOf(panel) });
+  };
+  for (let width = 110; width <= 260; width += 5) {
+    expect(at(width, 1).card, `${width} px`).toEqual(at(width, 0).card);
+    // Whatever row is free is the one away from his card.
+    const last = at(width, 0)
+      .spots.filter((spot) => spot !== null)
+      .at(-1);
+    if (last) expect(last.y + last.height + 3).toBe(at(width, 0).card.y);
+  }
+});
+
+it("says a switched-off keyword once, and never as one in force", () => {
+  const panel = { ...KINGPIN, keywords: ["steady"], inactiveKeywords: ["steady"] };
+  const facts = { usable: false, refused: [], status: () => "", marks: [], width: 200 };
+  const said = (off: readonly string[]): readonly string[] =>
+    tilePlates(panelWithout(panel, new Set(off)), facts).map(({ words }) => words);
+  expect(villainLabelsOf(panel).map(({ key }) => key)).toEqual(["inactive"]);
+  expect(said([])).toEqual([villainLabelsOf(panel)[0]!.words]);
+  expect(said(["inactive"])).toEqual([]);
 });
 
 it.each([

@@ -2,13 +2,15 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { BoardModel, CharacterPanel } from "../../../view/board-model.js";
 import { rectsOverlap, type Rect } from "../../../view/layout.js";
 import type { BoardDrawContext } from "../context.js";
-import { drawActiveVillain, drawActiveVillainTile, placeLabels } from "./enemies.js";
+import { heldBadge } from "./card-group.js";
+import { drawActiveVillain, drawActiveVillainTile, drawGroupedVillain, placeLabels } from "./enemies.js";
 
 const drawn = vi.hoisted(() => ({
   top: null as number | null,
   badges: [] as Rect[],
   notes: [] as Rect[],
   card: null as Rect | null,
+  shaken: [] as unknown[],
   tile: null as { panel: CharacterPanel; lead: readonly { words: string }[] } | null,
 }));
 
@@ -29,7 +31,15 @@ vi.mock("../character-panel.js", () => ({
     options: { onStatBlock?: (top: number | null, covered: readonly Rect[]) => void },
   ) => options.onStatBlock?.(drawn.top, drawn.badges),
 }));
-vi.mock("./struck-card.js", () => ({ shakeStruck: () => true }));
+vi.mock("./card-group.js", async (original) => ({
+  ...(await original<typeof import("./card-group.js")>()),
+  drawBesideGroups: (ctx: unknown, _id: unknown, { draw }: { draw: (at: unknown) => void }) => draw(ctx),
+  drawHeld: () => undefined,
+}));
+vi.mock("./struck-card.js", () => ({
+  shakeStruck: (ctx: BoardDrawContext, _id: unknown, from: number) =>
+    drawn.shaken.push(...(ctx.scene.children?.list.slice(from) ?? [])) > -1,
+}));
 vi.mock("./tiles/picture-tile.js", () => ({
   drawPictureTile: (
     _ctx: unknown,
@@ -41,7 +51,10 @@ vi.mock("./tiles/picture-tile.js", () => ({
   },
 }));
 vi.mock("../zones.js", () => ({
-  drawTileChip: (_scene: unknown, spot: Rect) => drawn.notes.push(spot),
+  drawTileChip: (scene: { children?: { list: unknown[] } }, spot: Rect) => {
+    drawn.notes.push(spot);
+    scene.children?.list.push(spot);
+  },
   drawDefeatedVillain: () => undefined,
   drawEnvironment: () => undefined,
 }));
@@ -76,6 +89,7 @@ beforeEach(() => {
   drawn.badges = [];
   drawn.notes = [];
   drawn.card = null;
+  drawn.shaken = [];
 });
 
 it("lays the note of his boost cards off his numbers and their bonuses", () => {
@@ -124,6 +138,24 @@ it("keeps his labels off the badge of the cards attached to him", () => {
   expect(notesOver({ boostCount: 1 }, "health", card, [badge]).some((note) => rectsOverlap(note, badge))).toBe(false);
 });
 
+it("keeps his labels off that badge as the table draws him with one card attached", () => {
+  drawn.top = 145;
+  const panel = {
+    ...{ instanceId: "rhino", cardType: "villain", boostCount: 3, effects: ["+1 ATK"], inactiveKeywords: [] },
+    attachments: [{ instanceId: "charge" }],
+  } as unknown as CharacterPanel;
+  const frame = { hitRects: new Map(), statRects: new Map(), cardArt: new Map() };
+  const ctx = {
+    ...{ villainLabels: "health", frame, stacks: { opened: null }, scene: { children: { list: [] } } },
+    controller: { selection: { kind: "idle" } },
+  } as unknown as BoardDrawContext;
+  drawGroupedVillain(ctx, card, panel, { villains: [] } as unknown as BoardModel, null);
+  expect(drawn.notes).toHaveLength(2);
+  const { at } = heldBadge(card, card, "whole");
+  for (const note of drawn.notes) expect(rectsOverlap(note, at)).toBe(false);
+  expect(frame.cardArt.get("rhino")).toEqual(drawn.notes);
+});
+
 /** What the tile of a villain nothing can hurt still says, with two boost cards, and the labels drawn off it. */
 function tileSaying(villainLabels: BoardDrawContext["villainLabels"], room: Rect) {
   const villain = {
@@ -132,12 +164,15 @@ function tileSaying(villainLabels: BoardDrawContext["villainLabels"], room: Rect
   } as unknown as CharacterPanel;
   const seat = { panel: villain, active: true, activationOrder: null, areaLabel: null };
   const frame = { hitRects: new Map(), statRects: new Map(), cardArt: new Map() };
-  const ctx = { villainLabels, frame, scene: {} } as unknown as BoardDrawContext;
+  const ctx = { villainLabels, frame, scene: { children: { list: [] } } } as unknown as BoardDrawContext;
   drawActiveVillainTile(ctx, room, villain, {
     villains: [seat, { ...seat, panel: { instanceId: "klaw" } }],
   } as unknown as BoardModel);
   const { panel, lead } = drawn.tile!;
   const onTile = [panel.unhurtable, panel.boostCount > 0, panel.effects.length > 0, lead.length > 0];
+  // The labels off his tile shake and leave with him.
+  expect(drawn.shaken).toEqual(drawn.notes);
+  expect(frame.cardArt.get("rhino") ?? []).toEqual(drawn.notes);
   return { onTile: onTile.filter(Boolean).length, off: drawn.notes.length };
 }
 
@@ -151,6 +186,7 @@ it("says each label once, on a tile or off it", () => {
     { x: 0, y: 0, width: 110, height: 70 },
   ]) {
     drawn.notes = [];
+    drawn.shaken = [];
     const { onTile, off } = tileSaying("above", room);
     expect(onTile + off, JSON.stringify(room)).toBe(4);
     if (room.height === 200) expect(off).toBeGreaterThan(0);

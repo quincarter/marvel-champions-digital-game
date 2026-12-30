@@ -17,6 +17,7 @@ import {
 } from "./board-model.js";
 import { retaliateBadge } from "./combat-badges.js";
 import { engagedChipRows } from "./engaged-chips.js";
+import { inactiveKeywordNote } from "./keyword-tags.js";
 import type { CardMark } from "./loose-marks.js";
 import { plateWidth, TILE_INSET, USABLE_RANK, type TilePlate } from "./picture-tile.js";
 import { sideTagOf } from "./side-panel-layout.js";
@@ -50,6 +51,8 @@ export interface PlateFacts {
     readonly tone?: PlateTone;
     readonly rank?: number;
     readonly spare?: true;
+    /** Which of a villain's labels it is (`VillainLabel.key`). */
+    readonly key?: string;
   }[];
   /** An identity's own: Team-Up. */
   readonly notes?: readonly string[];
@@ -80,13 +83,13 @@ export function villainLead({
   activationOrder,
   areaLabel,
   panel,
-}: VillainPanel): NonNullable<PlateFacts["lead"]> {
+}: VillainPanel): readonly (NonNullable<PlateFacts["lead"]>[number] & { readonly key: string })[] {
   const stage = sideTagOf(panel.subtitle, "villain");
   return [
-    ...(active ? [{ words: t("board.chip.active"), tone: "good" as const }] : []),
-    ...(activationOrder !== null ? [{ words: t("board.chip.order", { order: activationOrder }) }] : []),
-    ...(areaLabel ? [{ words: areaLabel.toUpperCase() }] : []),
-    ...(stage ? [{ words: stage, spare: true as const }] : []),
+    ...(active ? [{ key: "active", words: t("board.chip.active"), tone: "good" as const }] : []),
+    ...(activationOrder !== null ? [{ key: "order", words: t("board.chip.order", { order: activationOrder }) }] : []),
+    ...(areaLabel ? [{ key: "area", words: areaLabel.toUpperCase() }] : []),
+    ...(stage ? [{ key: "stage", words: stage, spare: true as const }] : []),
   ];
 }
 
@@ -120,6 +123,8 @@ export function tilePlates(panel: CharacterPanel, facts: PlateFacts): readonly T
   add(changedHandSizeText(panel.handSize), 7, "note");
   for (const line of facts.refused) add(line, 7, "note");
   if (panel.ownerName) add(t("board.note.from", { name: panel.ownerName }), 8, "note");
+  // As on his whole card (`villainLabelsOf`); a hero's tile and a held minion's say it themselves.
+  if (panel.cardType === "villain") add(inactiveKeywordNote(panel.inactiveKeywords), 9, "note");
   const rest = [panel.ownedBy, panel.countNote, ...panel.effects, ...(panel.traitNotes ?? []), ...(facts.notes ?? [])];
   for (const words of rest) add(words, 9, "note");
   return plates;
