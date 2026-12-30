@@ -20,7 +20,7 @@ import {
 import { fitsGoalTile } from "./goal-tiles.js";
 import type { CardMark } from "./loose-marks.js";
 import type { Rect } from "./layout.js";
-import { foldRows, stripAtEnd } from "./scenario-strip.js";
+import { foldRows, foldTiles, stripAtEnd } from "./scenario-strip.js";
 import { schemeTiles, type SchemeTiles } from "./tile-rows.js";
 
 const GAP = 6;
@@ -96,6 +96,32 @@ export function tileSchemeRows(
   const main = schemeTiles({ ...rect, width: rect.width - side - GAP }, mains, 0, across);
   return { ...main, sideArea: { ...rect, x: rect.x + rect.width - side, width: side } };
 }
+/** The folded piles' tiles beside a column of schemes: a tile's width, and what a lone main scheme keeps beside them. */
+const PILES = { tile: 44, column: 60, main: 170 } as const;
+
+/**
+ * Room for a column's folded piles as picture tiles (`foldTiles`): at the end of the side schemes' row where those
+ * still stand side by side, or at the end of a lone main scheme. Null where they stay chips under the schemes.
+ */
+export function pileTilesBeside(
+  zone: Rect,
+  { mains, sides, piles }: { readonly mains: number; readonly sides: number; readonly piles: number },
+): { readonly schemes: Rect; readonly sideRow: Rect | null; readonly strip: Rect } | null {
+  if (mains !== 1) return null;
+  const width = sides > 0 ? piles * (PILES.tile + GAP) - GAP : PILES.column;
+  const row = sides > 0 ? tileSchemeRows(zone, mains, sides, false).sideArea : zone;
+  const strip = { ...row, x: row.x + row.width - width, width };
+  const left = { ...row, width: row.width - width - GAP };
+  if (left.width < (sides > 0 ? sideGroupWide(sides, row.height) : PILES.main) || !foldTiles(strip, piles)) return null;
+  if (sides === 0) {
+    // A scheme is no taller than its width allows: the tiles end where it does.
+    const { height } = tileSchemeRows(left, mains, 0, false).mains.slots[0]!;
+    const level = { ...strip, height };
+    return { schemes: left, sideRow: null, strip: foldTiles(level, piles) ? level : strip };
+  }
+  return { schemes: { ...zone, height: row.y - GAP - zone.y }, sideRow: left, strip };
+}
+
 /** The chips at the end of the tiles' row under a narrow column: a chip's width, or less on a narrow zone. */
 const CHIPS = { least: 54, share: 0.28 } as const;
 /** A column too low for a tile under it may still be wide enough for one at its side. */

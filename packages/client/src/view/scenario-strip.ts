@@ -78,7 +78,7 @@ export interface StripPlace {
   /** The rect the schemes are laid out in: the whole zone wherever the strip finds room they leave. */
   readonly schemes: Rect;
   readonly strip: Rect;
-  /** True where there is no room for pictures: the strip is a row of small labelled piles (`foldLayout`). */
+  /** True where there is no room for the cards themselves: each pile or area is one tile (`foldTiles`) or a chip. */
   readonly folded: boolean;
   /** The strip lies beside the schemes in their own zone, so they have to keep to the side they were measured at. */
   readonly beside: boolean;
@@ -106,6 +106,34 @@ export function foldLayout(rect: Rect, count: number): readonly Rect[] {
     y: top + Math.floor(index / columns) * (FOLD_HEIGHT + FOLD_GAP),
     width,
     height: FOLD_HEIGHT,
+  }));
+}
+
+/** The least a folded pile's picture is, with its name and count on it, and how tall it grows for its width. */
+const FOLD_TILE = { width: 42, height: 48, tallest: 1.45 } as const;
+
+/**
+ * The folded piles as picture tiles, where `rect` has the height and the width for `count` of them: in the rows that
+ * draw them largest, along its foot. Null where they are chips (`foldLayout`).
+ */
+export function foldTiles(rect: Rect, count: number): readonly Rect[] | null {
+  let best: { readonly columns: number; readonly width: number; readonly height: number } | null = null;
+  for (let rows = 1; rows <= count; rows++) {
+    const columns = Math.ceil(count / rows);
+    const width = Math.floor((rect.width - (columns - 1) * FOLD_GAP) / columns);
+    const room = Math.floor((rect.height - (rows - 1) * FOLD_GAP) / rows);
+    if (width < FOLD_TILE.width || room < FOLD_TILE.height) continue;
+    const height = Math.min(room, Math.floor(width * FOLD_TILE.tallest));
+    if (!best || Math.min(width, height) > Math.min(best.width, best.height)) best = { columns, width, height };
+  }
+  if (!best) return null;
+  const { columns, width, height } = best;
+  const top = rect.y + rect.height - Math.ceil(count / columns) * (height + FOLD_GAP) + FOLD_GAP;
+  return Array.from({ length: count }, (_unused, index) => ({
+    x: rect.x + (index % columns) * (width + FOLD_GAP),
+    y: top + Math.floor(index / columns) * (height + FOLD_GAP),
+    width,
+    height,
   }));
 }
 
