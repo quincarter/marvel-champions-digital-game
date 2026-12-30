@@ -21,6 +21,8 @@ for (const [name, size, reducedMotion] of [
     await waitForText(page, "Keep all", { sceneKey: "SetupDeal", timeoutMs: 60_000 });
     // The setup screen of a table without sides has no health bar: this is the layout's own table.
     const [health] = await waitForText(page, "/ 9 health", { sceneKey: "SetupDeal" });
+    // The powers are not drawn yet, so his side says his numbers.
+    await waitForText(page, "REC", { sceneKey: "SetupDeal" });
     await settle(page);
 
     const focused = () =>

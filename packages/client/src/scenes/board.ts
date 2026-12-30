@@ -5878,12 +5878,14 @@ export class BoardScene extends Phaser.Scene {
     return true;
   }
 
-  /** Where the headings over your cards and their Sort button were drawn. */
+  /** Where the headings over your cards, a fanned group's Close and their Sort button were drawn. */
   #playHeadings(): Rect[] {
-    const sort = focusKey({ kind: "playAreaSort" });
-    return [...this.#frame.focusRects]
-      .filter(([key]) => key === sort || key.startsWith("playGroup:"))
-      .map(([, rect]) => rect);
+    const { focusRects } = this.#frame;
+    const words = PLAY_GROUPS.flatMap((group) => [
+      focusKey({ kind: "playGroup", group }),
+      focusKey({ kind: "strip", key: `close:${group}` }),
+    ]);
+    return [...words, focusKey({ kind: "playAreaSort" })].flatMap((key) => focusRects.get(key) ?? []);
   }
 
   /**

@@ -201,6 +201,19 @@ test("A fans a crowded group out with every copy to read, and on its heading fol
   expect(errors).toEqual([]);
 });
 
+test("the RT button makes room for the Close of a group fanned out on a small table", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await installPad(page);
+  await devTable(page, "fixture=play-area-full&cards=25");
+  await teamUpGone(page);
+  await padWake(page);
+  await walkTo(page, "playGroup:ally", (way) => padTap(page, PAD[way]));
+  await padTap(page, PAD.a);
+  const close = await waitFor(() => focusRect(page, "strip:close:ally"), "the allies fanned out");
+  await settle(page);
+  expect(await glyphIn(page, "Board", "RT", { x: 0, y: 0, width: 375, height: 667 }), "RT is shown").toBe(true);
+  expect(await glyphIn(page, "Board", "RT", close), "RT lies on Close").toBe(false);
+});
 test("P confirms in the docked villain phase, and the ring and key strip step aside behind its recap", async ({
   page,
 }) => {
