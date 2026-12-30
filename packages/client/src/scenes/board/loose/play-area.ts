@@ -181,7 +181,6 @@ function drawGroupedPlayArea(
     ctx.cardGroups?.alliesWhole ? PLAY_READ : undefined,
   )) {
     const panels = groups.get(group)!;
-    const count = panels.length + countedIn(group).length;
     drawCardGroup(
       ctx,
       [...countedIn(group).map(countedItem), ...panels.map((panel) => playItem(panel, paying.get(panel.instanceId)))],
@@ -192,9 +191,9 @@ function drawGroupedPlayArea(
         numbered: group === "ally",
         readable: PLAY_READ,
         heading: {
-          words: `${t(GROUP_NAMES[group])} ${count}`,
-          // A counted card is never exhausted (`countedCards`).
-          ready: readyCount(panels) + countedIn(group).length,
+          // Of the player's own cards, as the sheet it opens lists them: a counted card is none of them.
+          words: panels.length > 0 ? `${t(GROUP_NAMES[group])} ${panels.length}` : t(GROUP_NAMES[group]),
+          ...(panels.length > 0 ? { ready: readyCount(panels) } : {}),
           beside: group !== out,
         },
         sheet: () => ctx.openPlaySheet?.(group),
