@@ -53,6 +53,7 @@ test("a change to any workspace package's manifest needs the build, exports and 
 test("a change only the game reads does not", () => {
   assert.ok(!realNeeds("packages/client/src/scenes/board.ts", "packages/engine/src/stack.ts", "README.md"));
   assert.ok(!realNeeds("packages/client/vite.config.ts", ".github/workflows/release-on-merge.yml"));
+  assert.ok(!realNeeds("packages/client/src/table-layouts/a-table/a-table-layout.ts"));
   assert.ok(!realNeeds());
   // An unreleased changelog fragment, which nearly every pull request adds: the history reads released notes only.
   assert.ok(!realNeeds(".changes/unreleased/Changed-20261129-073354.yaml"));

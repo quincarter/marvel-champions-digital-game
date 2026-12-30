@@ -184,6 +184,8 @@ async function openTable(browser, id, language, screen, settings) {
 /** Opens a dev jump on the player's turn, past the table's way in and the last of the art. */
 async function openTurn(page, fixture) {
   await page.goto(`${values.url}/?screen=board&unlock=all&fixture=${fixture}`, { timeout: 180_000 });
+  // The board says "idle" before its game is there, which can take a while on a cold dev server.
+  await until(() => game(page, (g) => g !== null), "the game", 180_000);
   await until(async () => (await board(page, "selectionKind")) === "idle", "the turn", 90_000);
   await page.waitForTimeout(12_000);
 }
