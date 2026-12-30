@@ -44,6 +44,7 @@ import type { CardSpot } from "../../view/character-card.js";
 import type { SideCard } from "./character-card-slide.js";
 import type { HoverCardIdRect } from "../../view/card-hover.js";
 import type { TeamUpRings } from "./team-up-badge.js";
+import type { VillainLabels } from "../../view/villain-labels.js";
 
 /**
  * What one draw leaves behind, rebuilt from empty on every draw. The scene
@@ -388,6 +389,8 @@ export interface BoardDrawContext {
   readonly schemeStack: boolean;
   /** The Labels on cards setting: names on attached cards' edges, the form and aspects on the hero's card. */
   readonly cardLabels: boolean;
+  /** The Villain's labels setting: with his health, or above or below his card. */
+  readonly villainLabels: VillainLabels;
   /** The Threat bar setting: how a scheme's threat meter shows its count (`ui/widgets.ts` `paintThreatMeter`). */
   readonly threatMeterStyle: ThreatMeterStyle;
   /** Asks for the table to be drawn again on the next frame (the scheme stack brought another card forward). */

@@ -26,6 +26,7 @@ import { keywordLabel, keywordNameOf } from "./keyword-label.js";
 import { glossaryEntry, type GlossaryId } from "@mc/content";
 import {
   activeAbilityRefs,
+  cannotBeHurtAtAll,
   cardOf,
   cardsInPlay,
   characterProfile,
@@ -346,6 +347,8 @@ export interface InspectModel {
   readonly seatNotes?: readonly string[];
   /** "Limited by Encased in Ice": what limits this character from attacking, when something does (`view/attack-bar.ts`). */
   readonly attackBarNote: string | null;
+  /** "Can't be hurt": what the shield on its health bar means, where the bar has no room for the words. */
+  readonly unhurtableNote?: string | null;
   /** "Its other side is hidden until it flips." on a double-sided card whose reverse no player may read (`view/hidden-reverse.ts`). */
   readonly reverseNote?: string | null;
   /** "Forced Action: use it ..." on a card whose text has one (`view/forced-actions.ts`); owed now or only each turn. */
@@ -549,6 +552,8 @@ export function inspectModel(
       ...removalNotes(state, deps, instanceId),
     ],
     attackBarNote: attackBarNote(state, deps, instanceId),
+    unhurtableNote:
+      current !== undefined && cannotBeHurtAtAll(state, deps, instanceId) ? t("board.tag.unhurtable") : null,
     seatNotes: seatLines(state, instanceId, deps),
     attached: attachedLinks(state, instanceId),
     canPayAsResource: payment !== null && payment.spendableInstanceIds.has(instanceId),

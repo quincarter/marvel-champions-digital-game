@@ -26,6 +26,7 @@ const model = (width: number, height: number): TableViewPageModel => ({
   note: null,
   minions: null,
   forms: null,
+  labels: null,
   doneLabel: "Done",
   doneGlyph: null,
   allSettingsLabel: "All display settings",
@@ -126,29 +127,32 @@ describe("mc-table-view-page", () => {
   });
 });
 
-it.each(["minions", "forms"] as const)("draws the %s cells with a stop each and says the pick", async (type) => {
-  const el = await mount();
-  expect(part(el, "mc-segments")).toBeNull();
-  el.model = {
-    ...model(1440, 900),
-    [type]: {
-      title: "Title",
-      detail: "Detail.",
-      cells: ["auto", "stack"].map((value) => ({
-        stop: `option:${type}-${value}`,
-        label: value,
-        selected: value === "auto",
-        action: { type, value },
-      })),
-    },
-  };
-  await el.updateComplete;
-  const spy = heard(el);
-  await new Promise((done) => setTimeout(done));
-  const stops = collectStops(el, { includeHidden: true });
-  expect(stops.map((stop) => stop.key)).toEqual(
-    expect.arrayContaining([`option:${type}-auto`, `option:${type}-stack`]),
-  );
-  stops.find((stop) => stop.key === `option:${type}-stack`)!.element.click();
-  expect(spy.mock.calls.map(([detail]) => detail)).toEqual([{ type, value: "stack" }]);
-});
+it.each(["minions", "forms", "labels"] as const)(
+  "draws the %s cells with a stop each and says the pick",
+  async (type) => {
+    const el = await mount();
+    expect(part(el, "mc-segments")).toBeNull();
+    el.model = {
+      ...model(1440, 900),
+      [type]: {
+        title: "Title",
+        detail: "Detail.",
+        cells: ["auto", "stack"].map((value) => ({
+          stop: `option:${type}-${value}`,
+          label: value,
+          selected: value === "auto",
+          action: { type, value },
+        })),
+      },
+    };
+    await el.updateComplete;
+    const spy = heard(el);
+    await new Promise((done) => setTimeout(done));
+    const stops = collectStops(el, { includeHidden: true });
+    expect(stops.map((stop) => stop.key)).toEqual(
+      expect.arrayContaining([`option:${type}-auto`, `option:${type}-stack`]),
+    );
+    stops.find((stop) => stop.key === `option:${type}-stack`)!.element.click();
+    expect(spy.mock.calls.map(([detail]) => detail)).toEqual([{ type, value: "stack" }]);
+  },
+);

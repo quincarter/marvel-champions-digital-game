@@ -10,6 +10,9 @@ import {
   comingStripes,
   leaning,
   type Point,
+  shieldInBar,
+  shieldShape,
+  shieldWordsScale,
   wordsThatFit,
 } from "../../../view/comic-bar.js";
 import type { Rect } from "../../../view/layout.js";
@@ -24,6 +27,14 @@ function polygonPath(g: Phaser.GameObjects.Graphics, points: readonly Point[]): 
   g.beginPath();
   points.forEach(({ x, y }, index) => (index === 0 ? g.moveTo(x, y) : g.lineTo(x, y)));
   g.closePath();
+}
+
+/** The mark of a character nothing can hurt: a light shield at `rect`, edged dark so it reads on any fill. */
+export function drawShield(g: Phaser.GameObjects.Graphics, rect: Rect, alpha: number): void {
+  polygonPath(g.fillStyle(surface.paperOnInk.hex, alpha), shieldShape(rect));
+  g.fillPath();
+  polygonPath(g.lineStyle(1.5, surface.inkOnHue.hex, alpha), shieldShape(rect));
+  g.strokePath();
 }
 
 export interface ComicBarLook {
@@ -46,6 +57,8 @@ export interface ComicBarReading {
   readonly word?: string;
   /** The word is a fact of its own (a raised maximum), which a short bar keeps. */
   readonly keepWord?: boolean;
+  /** "Can't be hurt": said after a shield where the bar has room, and by the shield alone where it has not. */
+  readonly shield?: string;
 }
 
 /** One bar at `rect`: `show` draws a reading, as often as a count moves. */
@@ -56,6 +69,9 @@ export class ComicBar {
   readonly #number: Phaser.GameObjects.Text;
   readonly #rest: Phaser.GameObjects.Text;
   readonly #word: Phaser.GameObjects.Text;
+  /** The words after the shield, made for the first reading that has one: few bars ever do. */
+  #shield: Phaser.GameObjects.Text | null = null;
+  readonly #shieldText: () => Phaser.GameObjects.Text;
   readonly #type: ReturnType<typeof barType>;
 
   /** `words` is where the reading stands, when not across the bar. */
@@ -75,6 +91,7 @@ export class ComicBar {
     this.#number = text(big);
     this.#rest = text(comic ? rest : big);
     this.#word = text(word, typeRole.rowTitle);
+    this.#shieldText = () => text(word, typeRole.rowTitle);
   }
 
   readonly #words: Rect;
@@ -101,8 +118,11 @@ export class ComicBar {
     this.#write(reading);
   }
 
-  #write({ number, rest = "", word = "", keepWord = false }: ComicBarReading): void {
-    const room = this.#words.width - 8;
+  #write({ number, rest = "", word = "", keepWord = false, shield }: ComicBarReading): void {
+    const high = Math.round(this.#words.height * 0.62);
+    const mark = shield ? { width: Math.round(high * 0.86), height: high } : null;
+    const whole = this.#words.width - 8;
+    const taken = mark ? SHIELD_GAP + mark.width : 0;
     const texts = [this.#number, this.#rest, this.#word];
     const gap = (): number => (this.#word.text ? 4 : 0);
     const width = (): number => texts.reduce((sum, text) => sum + (text.text ? drawnWidth(text) : 0), 0) + gap();
@@ -112,11 +132,22 @@ export class ComicBar {
       this.#word.setText(words.word);
       return width();
     };
-    put(wordsThatFit({ number, rest, word }, keepWord, room, put));
-    const scale = Math.min(1, room / Math.max(1, width()));
+    put(wordsThatFit({ number, rest, word }, keepWord, whole - taken, put));
+    const after = mark !== null && shieldInBar(whole, taken, width());
+    const room = after ? whole - taken : whole;
+    if (shield) this.#shield ??= this.#shieldText();
+    const words = this.#shield?.setText(shield?.toLocaleUpperCase() ?? "") ?? null;
+    const fits = Math.min(1, room / Math.max(1, width()));
+    const saidAt = (size: number): number | null =>
+      after && words ? shieldWordsScale(room - width() * size - SHIELD_GAP, drawnWidth(words), this.#type.word) : null;
+    // The numbers give up a little of their size where that lets the words in.
+    const scale = [1, 0.9, 0.8].map((less) => fits * less).find((size) => saidAt(size) !== null) ?? fits;
+    const said = saidAt(scale);
     // They stand on one baseline, low enough that the big digits sit in the middle of the bar.
     const line = this.#words.y + this.#words.height / 2 + this.#type.big * scale * 0.36;
-    let x = this.#words.x + (this.#words.width - width() * scale) / 2;
+    if (!said) words?.setText("");
+    const follows = after ? taken + (said && words ? SHIELD_GAP + drawnWidth(words) * said : 0) : 0;
+    let x = this.#words.x + (this.#words.width - width() * scale - follows) / 2;
     for (const text of texts) {
       if (!text.text) continue;
       if (text === this.#word) x += gap() * scale;
@@ -124,8 +155,22 @@ export class ComicBar {
       text.setScale(scale).setPosition(x, line - ascent * scale);
       x += drawnWidth(text) * scale;
     }
+    if (!mark) return;
+    const middle = this.#words.y + this.#words.height / 2;
+    if (!after) {
+      const corner = this.#words.x + this.#words.width - mark.width;
+      drawShield(this.graphics, { x: corner, y: this.#words.y - mark.height * 0.7, ...mark }, this.#look.alpha);
+      return;
+    }
+    x += SHIELD_GAP;
+    drawShield(this.graphics, { x, y: middle - mark.height / 2, ...mark }, this.#look.alpha);
+    if (said && words)
+      words.setScale(said).setPosition(x + mark.width + SHIELD_GAP, middle - (words.height * said) / 2);
   }
 }
+
+/** The space each side of a bar's shield. */
+const SHIELD_GAP = 5;
 
 /** A text's width without the room comic letters keep at their right. */
 const drawnWidth = (text: Phaser.GameObjects.Text): number => text.width - (text.padding as { right?: number }).right!;

@@ -39,13 +39,16 @@ export function heroPlaceWidth(width: number, height: number, usual: number): nu
 /** The printed numbers down the left of a whole card, and where its text lies, as shares of it. */
 const PRINTED = { stats: { width: 0.24, y: 0.14, height: 0.4 }, top: 0.55, foot: 0.82 } as const;
 
-/** Where a note lies on a whole hero or villain card: over its text, off its hit points and its printed numbers. */
-export function faceTagRoom({ width, height }: Pick<Rect, "width" | "height">): TagRoom {
+/**
+ * Where a note lies on a whole hero or villain card: over its text, off its hit points and, where it can, off its
+ * printed numbers and the `labels` drawn on it.
+ */
+export function faceTagRoom({ width, height }: Pick<Rect, "width" | "height">, labels: readonly Rect[] = []): TagRoom {
   const { stats, top, foot } = PRINTED;
   return {
     area: { x: 2, y: height * top, width: width - 4, height: height * (foot - top) },
     avoid: [],
-    stats: [{ x: 0, y: height * stats.y, width: width * stats.width, height: height * stats.height }],
+    stats: [{ x: 0, y: height * stats.y, width: width * stats.width, height: height * stats.height }, ...labels],
     saysAll: true,
   };
 }

@@ -40,6 +40,7 @@ function extraNotesOf(model: InspectModel): readonly InspectNoteInput[] {
     text: lines.join("\n"),
   });
   return [
+    ...(model.unhurtableNote ? [note("inspect.note.hitPoints", [model.unhurtableNote])] : []),
     ...(model.hitPointFloorNote ? [note("inspect.note.hitPoints", [model.hitPointFloorNote])] : []),
     ...(model.resourceIconNote ? [note("inspect.note.icons", [model.resourceIconNote])] : []),
     ...(model.attackBarNote ? [note("inspect.note.attacks", [model.attackBarNote])] : []),

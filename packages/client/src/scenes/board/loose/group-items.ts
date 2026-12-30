@@ -82,7 +82,10 @@ const unguarded = (panel: CharacterPanel): CharacterPanel => ({
   grantedKeywords: withoutGuard(panel.grantedKeywords),
 });
 
-/** Guard over the health of a covered minion, on the part of it that shows; its Tough is among its marks. */
+/**
+ * Guard over the health of a covered minion, on the part of it that shows; its Tough is among its marks. Drawn before
+ * the health, whose hanging shield reaches up over it.
+ */
 function drawGuard(ctx: BoardDrawContext, rect: Rect, shown: Rect, panel: CharacterPanel): void {
   const said = guardWord(panel);
   if (!said) return;
@@ -136,9 +139,9 @@ export function minionItem(
       const face = under ? unguarded({ ...alone, statuses: [], retaliate: 0 }) : alone;
       drawCharacter(at, rect, face, { shape: "card", exhaustTilt: true, onTagDropped: (tag) => said.push(tag) });
       if (under) {
+        drawGuard(at, rect, shown, panel);
         drawNumbers(at, rect, shown, panel);
         drawMarks(at, rect, shown, panel);
-        drawGuard(at, rect, shown, panel);
       }
       for (const row of engagedChipRows(panel, 2, shown.width)) said.unshift(row.words);
       drawSaid(at, rect, shown, id, said);
@@ -146,9 +149,9 @@ export function minionItem(
     tile: (at, rect) => drawPictureTile(at, rect, alone, options),
     strip: (at, rect, shown) => {
       drawCardStrip(at, rect, shown, id, panel.art, panel.exhausted);
+      drawGuard(at, rect, shown, panel);
       drawNumbers(at, rect, shown, panel);
       drawMarks(at, rect, shown, panel);
-      drawGuard(at, rect, shown, panel);
       // A strip has room for the name alone: "S.-Man", not "vs S.-Man".
       const engaged = engagedChipRows(panel, 2, shown.width).map((row) => row.words.replace(/^vs /, ""));
       drawSaid(at, rect, shown, id, engaged);

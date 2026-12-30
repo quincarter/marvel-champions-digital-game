@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { cannotTakeDamage } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { boardModel } from "./board-model.js";
+import { inspectModel } from "./inspect-model.js";
 import { changed, putIntoPlay, startOf } from "./real-state.testing.js";
 
 const villainIn = (state: Parameters<typeof boardModel>[0]) =>
@@ -11,6 +12,16 @@ describe("a character no damage can reach", () => {
   it("is said of Kingpin while his side says so, and of no one who can be hurt", async () => {
     expect(villainIn(await startOf("kingpin")).unhurtable).toBe(true);
     expect(villainIn(await startOf("rhino")).unhurtable).toBeUndefined();
+  }, 60_000);
+
+  it("is spelled out when the card is inspected, for a bar with room only for the shield", async () => {
+    const noteOn = async (scenario: Parameters<typeof startOf>[0]): Promise<string | null | undefined> => {
+      const state = await startOf(scenario);
+      const seat = state.players[0]!.playerId;
+      return inspectModel(state, villainIn(state).instanceId, null, seat, POOL_DEPS).unhurtableNote;
+    };
+    expect(await noteOn("kingpin")).toBe("Can't be hurt");
+    expect(await noteOn("rhino")).toBeNull();
   }, 60_000);
 
   it("is said under North American Sea Wall and The Red House", async () => {

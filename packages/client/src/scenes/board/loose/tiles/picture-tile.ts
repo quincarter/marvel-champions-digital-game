@@ -132,7 +132,6 @@ export function drawPictureTile(
   const namePlate = mini ? null : drawTileName(scene, plan.name, name, hero, dim);
   ctx.frame.tagRooms.set(id, tagRoomOf(rect, plan, options.keep, namePlate));
   if (plan.form) drawTilePlate(scene, plan.form.rect, plan.form.words, "note", dim);
-  if (plan.bar) drawHealthBar(ctx, plan.bar, panel, dim);
   plan.stats.forEach((at, index) => {
     const { label, value, extra } = stats[index]!;
     drawStatChip(
@@ -146,6 +145,8 @@ export function drawPictureTile(
   });
   plan.counters.forEach((at, index) => drawTileCounter(scene, at, panel.counters[index]!.count, dim));
   drawPlates(ctx, rect, panel, plates, plan, dim);
+  // After the plates: on a narrow bar the shield of a character nothing can hurt hangs up into their place.
+  if (plan.bar) drawHealthBar(ctx, plan.bar, panel, dim);
   if (plan.morePlates) drawTilePlate(scene, plan.morePlates.rect, `+${plan.morePlates.count}`, "note", dim);
 
   drawAttached(ctx, plan, attached, dim);

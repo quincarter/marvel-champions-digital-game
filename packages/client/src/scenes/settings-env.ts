@@ -54,6 +54,7 @@ import {
   minionLayoutOffered,
   tableLayoutRowInfoOf,
   tableViewOffered,
+  villainLabelsOffered,
 } from "../view/table-view-model.js";
 import { longPressRowShown } from "../view/long-press-peek.js";
 
@@ -192,6 +193,7 @@ export function settingsTabsFor(
     tableView: tableViewOffered(),
     minionLayouts: minionLayoutOffered(settings.tableLayout),
     formPickers: formPickerOffered(settings.tableLayout),
+    villainLabels: villainLabelsOffered(settings.tableLayout),
     couchMode: couchModeShown(game, settings),
     desktopWindow: hasDesktopWindow(),
     discord: hasDesktopWindow(),

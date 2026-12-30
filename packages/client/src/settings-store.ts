@@ -9,6 +9,7 @@
  * corrupt record is no record, and a newer `version` is read best-effort.
  */
 import { FORM_PICKERS } from "./view/form-picker.js";
+import { VILLAIN_LABELS } from "./view/villain-labels.js";
 import { MINION_LAYOUTS } from "./view/minion-layout.js";
 import { TABLE_DENSITIES } from "./view/table-density.js";
 import { CUSTOM_PLACEMENT_VALUES } from "./packs/custom-content-prefs.js";
@@ -147,6 +148,8 @@ function overridesOf(source: Readonly<Record<string, unknown>>): SettingsOverrid
   if (minions !== undefined) out.minionLayout = minions;
   const forms = FORM_PICKERS.find((value) => value === source["formPicker"]);
   if (forms !== undefined) out.formPicker = forms;
+  const labels = VILLAIN_LABELS.find((value) => value === source["villainLabels"]);
+  if (labels !== undefined) out.villainLabels = labels;
   const density = TABLE_DENSITIES.find((value) => value === source["tableDensity"]);
   if (density !== undefined) out.tableDensity = density;
   const layoutOptions = source["layoutOptions"];

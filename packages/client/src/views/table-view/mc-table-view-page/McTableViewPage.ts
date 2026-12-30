@@ -168,7 +168,7 @@ export class McTableViewPage extends FeatureElement<TableViewEventDetail> {
             layout-id=${model.choices.find((choice) => choice.selected)?.id ?? ""}
             language=${model.language}
           ></mc-layout-options>
-          ${this.#choice(model.minions)}${this.#choice(model.forms)}
+          ${this.#choice(model.minions)}${this.#choice(model.forms)}${this.#choice(model.labels)}
         </div>
         <footer>${allSettings}${side ? this.#done(model) : nothing}</footer>
       </div>`;

@@ -50,6 +50,8 @@ export interface PlateFacts {
     readonly tone?: PlateTone;
     readonly rank?: number;
     readonly spare?: true;
+    /** Which of a villain's labels it is (`VillainLabel.key`). */
+    readonly key?: string;
   }[];
   /** An identity's own: Team-Up. */
   readonly notes?: readonly string[];
@@ -80,13 +82,13 @@ export function villainLead({
   activationOrder,
   areaLabel,
   panel,
-}: VillainPanel): NonNullable<PlateFacts["lead"]> {
+}: VillainPanel): readonly (NonNullable<PlateFacts["lead"]>[number] & { readonly key: string })[] {
   const stage = sideTagOf(panel.subtitle, "villain");
   return [
-    ...(active ? [{ words: t("board.chip.active"), tone: "good" as const }] : []),
-    ...(activationOrder !== null ? [{ words: t("board.chip.order", { order: activationOrder }) }] : []),
-    ...(areaLabel ? [{ words: areaLabel.toUpperCase() }] : []),
-    ...(stage ? [{ words: stage, spare: true as const }] : []),
+    ...(active ? [{ key: "active", words: t("board.chip.active"), tone: "good" as const }] : []),
+    ...(activationOrder !== null ? [{ key: "order", words: t("board.chip.order", { order: activationOrder }) }] : []),
+    ...(areaLabel ? [{ key: "area", words: areaLabel.toUpperCase() }] : []),
+    ...(stage ? [{ key: "stage", words: stage, spare: true as const }] : []),
   ];
 }
 
@@ -97,7 +99,8 @@ export function tilePlates(panel: CharacterPanel, facts: PlateFacts): readonly T
   };
   if (panel.defeat)
     add(t(panel.defeat === "sittingOut" ? "board.seat.sittingOutPanel" : "board.seat.defeatedPanel"), 0, "danger");
-  if (panel.unhurtable) add(t("board.tag.unhurtable"), 1, "danger");
+  // His health bar says it wherever he has one, so it never covers the picture.
+  if (panel.unhurtable && !panel.hp) add(t("board.tag.unhurtable"), 1, "danger");
   for (const { words, short, tone } of facts.marks) {
     const whole = plateWidth(words) <= facts.width - (TILE_INSET + 1) * 2;
     add(whole ? words : (short ?? words), 1, tone === "info" ? "note" : tone, !whole);

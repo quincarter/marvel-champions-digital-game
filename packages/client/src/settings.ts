@@ -8,6 +8,7 @@
 
 import type { FormPicker } from "./view/form-picker.js";
 import type { MinionLayout } from "./view/minion-layout.js";
+import type { VillainLabels } from "./view/villain-labels.js";
 import type { TableDensity } from "./view/table-density.js";
 import type { CustomPlacement } from "./packs/custom-content-prefs.js";
 import { type TableRules, tableRulesOn } from "@mc/engine";
@@ -117,6 +118,12 @@ export interface Settings {
    * "panels".
    */
   readonly formPicker: FormPicker;
+  /**
+   * Where the villain's labels ("Can't be hurt", his boost cards) stand on a table that offers the choice
+   * (`view/villain-labels.ts`): with his health, or above or below his card. Defaults to "health". A table that draws
+   * him as a side of it keeps "Active" and his turn order in the row of pills by his name, with his statuses.
+   */
+  readonly villainLabels: VillainLabels;
   /** Whole cards, or a tablet's larger pictures, on a wide table (`view/table-density.ts`). Defaults to "desktop". */
   readonly tableDensity: TableDensity;
   /** What the player set on a table layout, by layout id. Each layout reads its own (`layoutOptionsOf`). */
@@ -725,6 +732,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     tableLayout: null,
     minionLayout: "auto",
     formPicker: "panels",
+    villainLabels: "health",
     tableDensity: "desktop",
     layoutOptions: {},
     customPlacement: "bottom",

@@ -304,6 +304,15 @@ export function pressGroup(ctx: BoardDrawContext, group: StackGroup, sheet: () =
   pressHeading(ctx.cardGroups, ctx.stacks, group, sheet);
 }
 
+/** Where a card's "+N" badge lies, on the part of it that is `shown`. */
+export function heldBadge(rect: Rect, shown: Rect, look: string): { readonly at: Rect; readonly big: boolean } {
+  const big = look === "whole" && rect.width >= 110;
+  const size = big ? { width: 40, height: 30 } : { width: 30, height: 22 };
+  const right = shown.x + shown.width;
+  const y = look === "whole" ? rect.y + rect.height * 0.46 : rect.y + rect.height * 0.5 - size.height / 2;
+  return { at: { x: Math.max(shown.x + 2, right - size.width - 3), y, ...size }, big };
+}
+
 /** "+2" in amber at a card's edge: how many cards are attached to it. A press fans them out beside it. */
 export function drawHeld(
   ctx: BoardDrawContext,
@@ -314,11 +323,7 @@ export function drawHeld(
 ): void {
   const { group, ids, usable } = item.held!;
   const { scene } = ctx;
-  const big = look === "whole" && rect.width >= 110;
-  const size = big ? { width: 40, height: 30 } : { width: 30, height: 22 };
-  const right = shown.x + shown.width;
-  const y = look === "whole" ? rect.y + rect.height * 0.46 : rect.y + rect.height * 0.5 - size.height / 2;
-  const at: Rect = { x: Math.max(shown.x + 2, right - size.width - 3), y, ...size };
+  const { at, big } = heldBadge(rect, shown, look);
   const g = scene.add.graphics();
   g.fillStyle(signal.caution.hex, 1).fillRoundedRect(at.x, at.y, at.width, at.height, at.height / 2);
   g.lineStyle(2, surface.ink.hex, 1).strokeRoundedRect(at.x, at.y, at.width, at.height, at.height / 2);

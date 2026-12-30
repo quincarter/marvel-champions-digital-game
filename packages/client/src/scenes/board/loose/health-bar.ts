@@ -1,6 +1,7 @@
 /** A character's leaning health bar on the new tables: green for the players' side, red for the villain's. */
 
 import { accent, signal, status, surface } from "../../../tokens.js";
+import { t } from "../../../i18n/translate.js";
 import { countTween } from "../../../ui/bound-tween.js";
 import type { CharacterPanel } from "../../../view/board-model.js";
 import { hpNumber } from "../../../view/hp-format.js";
@@ -29,6 +30,7 @@ export function drawHealthBar(ctx: BoardDrawContext, at: Rect, panel: CharacterP
       rest: ` / ${hpNumber(hp.max)}`,
       word: bonus === 0 ? "" : bonus > 0 ? `▲${bonus}` : `▼${-bonus}`,
       keepWord: true,
+      ...(panel.unhurtable ? { shield: t("board.tag.unhurtable") } : {}),
     });
   show(hp.current);
   const tick = ctx.motion.hpTick(panel.instanceId);

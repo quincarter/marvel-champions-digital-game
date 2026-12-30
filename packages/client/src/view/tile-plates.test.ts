@@ -55,6 +55,12 @@ describe("the plates of a card drawn as a picture tile", () => {
     }
   });
 
+  it('leaves "Can\'t be hurt" to the health bar, off the picture, and says it only of a card without one', () => {
+    const safe = { ...panel, unhurtable: true } as unknown as CharacterPanel;
+    expect(words(tilePlates({ ...safe, hp: { current: 12, max: 12 } }, FACTS))).toEqual([]);
+    expect(words(tilePlates({ ...safe, hp: null }, FACTS))).toEqual(["Can't be hurt"]);
+  });
+
   it("puts what may be done now before what merely lasts", () => {
     const card = {
       ...panel,
