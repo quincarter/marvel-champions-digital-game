@@ -94,7 +94,7 @@ export function replayBarSpec(layout: string): void {
     const menu = page.locator("mc-replay-menu");
     for (const key of [
       ...["share", "export", "exportLog", "inspect", "prevMoment", "nextMoment", "move"],
-      ...["settings", "music", "report", "darkMode", "language", "close"],
+      ...["log", "settings", "music", "report", "darkMode", "language", "close"],
     ]) {
       await expect(menu.locator(`[data-stop="${key}"]`), key).toBeVisible();
     }
@@ -110,6 +110,84 @@ export function replayBarSpec(layout: string): void {
     await page.keyboard.press("o");
     await menu.locator('[data-stop="inspect"]').tap();
     await expect.poll(async () => (await replay()).inspecting).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test("upright, a pad press in the music player opened from the menu leaves the replay alone", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 375, height: 667 });
+    const errors = trackPageErrors(page);
+    await page.addInitScript(() => {
+      const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0, touched: false }));
+      const id = "Xbox 360 Controller (XInput STANDARD GAMEPAD)";
+      const pad = { id, index: 0, connected: true, mapping: "standard", axes: [0, 0, 0, 0], buttons, timestamp: 0 };
+      navigator.getGamepads = () => [pad] as unknown as Gamepad[];
+      (window as unknown as { __hold(index: number, on: boolean): void }).__hold = (index, on) => {
+        buttons[index] = { pressed: on, value: on ? 1 : 0, touched: on };
+        pad.timestamp = performance.now();
+      };
+    });
+    await keepLayoutIn(page, layout);
+    await openApp(page, "screen=replay&commands=12", { landing: "Board" });
+    type Hook = { rect(id: string): Rect | null; state(): { position: number; speed: number } };
+    const replay = () =>
+      page.evaluate(() => (window as unknown as { __mcReplayDebug?: Hook }).__mcReplayDebug?.state() ?? null);
+    await waitFor(replay, "the replay's controls");
+    await settle(page);
+    await page.evaluate(() => {
+      const event = new Event("gamepadconnected");
+      window.dispatchEvent(Object.assign(event, { gamepad: navigator.getGamepads()[0] }));
+    });
+    const press = async (index: number) => {
+      const hold = (on: boolean) =>
+        page.evaluate(
+          ([at, down]) => (window as unknown as { __hold(i: number, on: boolean): void }).__hold(at, down),
+          [index, on] as const,
+        );
+      await hold(true);
+      await page.waitForTimeout(120);
+      await hold(false);
+      await page.waitForTimeout(400);
+    };
+    await page.touchscreen.tap(375 - 28, 20);
+    await page.locator('mc-replay-menu [data-stop="music"]').tap();
+    const music = page.locator("mc-music-player");
+    await expect(music).toBeVisible();
+    const before = await replay();
+    // RB steps and Y changes the speed on the bar; B leaves the replay there, and here closes the player alone.
+    await press(5);
+    await press(3);
+    expect(await replay()).toEqual(before);
+    await press(1);
+    await expect(music).toHaveCount(0);
+    expect(await replay()).toEqual(before);
+    expect(errors).toEqual([]);
+  });
+
+  test("upright, the menu opens the game log where the title bar has no room for its line", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 375, height: 667 });
+    const errors = trackPageErrors(page);
+    await keepLayoutIn(page, layout);
+    // Baron Zemo's Evidence button takes the line's place.
+    await openApp(page, "screen=replay&commands=12&scenario=baron-zemo", { landing: "Board" });
+    await waitFor(() => zoneRect(page, "villain"), "the table of this layout", 30_000);
+    await settle(page);
+    type Hook = { logTickerRect(): Rect | null; logOpen(): boolean };
+    const log = () =>
+      page.evaluate(() => {
+        const board = (window as unknown as { __mcBoardDebug: Hook }).__mcBoardDebug;
+        return { line: board.logTickerRect() !== null, open: board.logOpen() };
+      });
+    expect(await log()).toEqual({ line: false, open: false });
+    await page.touchscreen.tap(375 - 28, 20);
+    await page.locator('mc-replay-menu [data-stop="log"]').tap();
+    await expect.poll(async () => (await log()).open).toBe(true);
+    // Turned on its side, the phone has a bar with everything on it, and an open menu goes.
+    await page.touchscreen.tap(375 - 28, 20);
+    await expect(page.locator("mc-replay-menu")).toBeVisible();
+    await page.setViewportSize({ width: 667, height: 375 });
+    await expect(page.locator("mc-replay-menu")).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 }

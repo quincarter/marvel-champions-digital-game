@@ -346,6 +346,7 @@ import { tipStripRect } from "../view/tip-toast-model.js";
 import { peekTopClear, setPeekBarGrowth } from "../view/peek-banner.js";
 import { boardLayout, standardZonesOf, tableScaleOf } from "../table-layouts/board-layout.js";
 import { chooseTableLayout, currentTableLayout, looseTableInUse, tableLayoutInUse } from "../table-layouts/index.js";
+import { replayStandsOnFoot } from "../table-layouts/phone-shape.js";
 import type { TableCast, TableCharacter, TablePart } from "../table-layouts/table-layout.js";
 import { tableLayoutFor, tableViewOffered } from "../view/table-view-model.js";
 import { villainPictureScenario } from "../view/villain-picture.js";
@@ -1116,8 +1117,7 @@ export class BoardScene extends Phaser.Scene {
 
   /** An upright phone's table of loose cards: the replay's bar is its "foot" layout, and the menu holds the rest (#659). */
   replayOnFoot(): boolean {
-    const { width, height } = this.scale.gameSize;
-    return this.#layout !== null && hasOneRowBar(this.#layout) && height > width;
+    return this.#layout !== null && replayStandsOnFoot(this.#layout, this.scale.gameSize);
   }
 
   /** Where the menu button is drawn, for the transport's glyph on it. */
@@ -3494,7 +3494,7 @@ export class BoardScene extends Phaser.Scene {
     this.#tableScroll = layout.scrollY;
     const scrolling = layout.maxScroll > 0;
     // Held sideways a replay has no menu of its own, so its title bar keeps every button.
-    const oneRow = hasOneRowBar(layout) && (!this.#replay || height > width);
+    const oneRow = this.#replay ? replayStandsOnFoot(layout, viewport) : hasOneRowBar(layout);
     // Cards scrolled up under the bar must not show in it.
     const seeThrough = oneRow && !scrolling;
     this.#layout = layout;
@@ -3767,7 +3767,7 @@ export class BoardScene extends Phaser.Scene {
           : {}),
         log: {
           ...logTickerOf(this.#tableLog(), this.#guide?.logGate() ?? { locked: false, reason: null }),
-          open: this.#logOpen || this.#villainOverlay()?.logShown() === true,
+          open: this.logShown(),
           onPress: () => this.toggleLog(),
         },
         onLogRect: (rect) => {
@@ -5379,6 +5379,11 @@ export class BoardScene extends Phaser.Scene {
   /** Whether the open log's panel is on the table now (e2e hook). */
   tableLogDrawn(): boolean {
     return this.#logPanel.drawn();
+  }
+
+  /** Whether a log is up: the table's own, or the villain phase's over it. */
+  logShown(): boolean {
+    return this.#logOpen || this.#villainOverlay()?.logShown() === true;
   }
 
   /** Whether the table's own log is open (the villain phase's log view is the phase's). */

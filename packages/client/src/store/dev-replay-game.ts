@@ -36,9 +36,9 @@ function anyLegalCommand(legal: LegalActions): Command | null {
 /** A game of up to `commands` commands, opened as a replay. */
 export async function openDevReplay(
   commands: number,
-  options: { readonly otherBuild?: boolean; readonly config?: SessionConfig } = {},
+  options: { readonly otherBuild?: boolean; readonly scenarioId?: string } = {},
 ): Promise<ReplayHost> {
-  const config = options.config ?? CONFIG;
+  const config = { ...CONFIG, ...(options.scenarioId ? { scenarioId: options.scenarioId } : {}) };
   const storage = new MemoryGameStorage();
   const core = new EngineSessionCore({ storage });
   const started = await core.start(config);

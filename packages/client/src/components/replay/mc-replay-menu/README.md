@@ -6,21 +6,26 @@ The buttons scroll when they outgrow the screen; Close is a fixed footer.
 ## Usage
 
 ```ts
-element.model = { heading, groups: [[{ key: "share", label, enabled: true }]], closeLabel };
+element.model = {
+  heading,
+  groups: [[{ key: "share", label, kind: "secondary" }]],
+  close: { key: "close", label: closeLabel, kind: "primary" },
+  glyphs: {},
+};
 ```
 
 ## Properties
 
-| Name    | Type              | Meaning                                                  |
-| ------- | ----------------- | -------------------------------------------------------- |
-| `model` | `ReplayMenuModel` | The heading, the groups of buttons and Close's own word. |
+| Name    | Type              | Meaning                                                            |
+| ------- | ----------------- | ------------------------------------------------------------------ |
+| `model` | `ReplayMenuModel` | The heading, the groups of `PopupButton`s, Close and their glyphs. |
 
 `scroller` (getter): the buttons' scroll container.
 
 ## Events
 
-`mc-activate` `{ key }` (a button's key, or `close`) and `mc-dialog-dismiss`, bubbling and composed.
+`mc-activate` `{ key }` (a button's key, from `mc-popup-button`) and `mc-dialog-dismiss`, bubbling and composed.
 
 ## Slots
 
-None. Focus stops: each button's key, then `close`.
+None. Focus stops: each button's key, then Close's.

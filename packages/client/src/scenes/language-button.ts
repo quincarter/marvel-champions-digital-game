@@ -12,15 +12,14 @@
  * where it is (`ui/chrome-state.ts`); the Lit chrome layer (`dom/chrome-layer.ts`) draws it and calls `toggle()`.
  */
 import Phaser from "phaser";
-import { overlays } from "../services/overlays.js";
 import { artLanguageNow } from "../art/art-source.js";
-import { availableCardLanguages } from "../art/card-language.js";
 import { setChromeButton } from "../ui/chrome-state.js";
 import { musicSlots, setShownLanguageButton } from "../ui/music-slot.js";
 import { reportButtonSlot } from "../view/report-button.js";
 import type { Rect } from "../view/layout.js";
-import { languageCodeOf, languagePopupMode, languageSlotBeside } from "../view/language-button.js";
+import { languageCodeOf, languageSlotBeside } from "../view/language-button.js";
 import { chromeDrawnByDom } from "../ui/dom-chrome.js";
+import { toggleLanguageList } from "./app-switches.js";
 import { SCENES } from "./keys.js";
 
 /** The scenes that sort themselves above the screens (the same set the music button keeps clear of). */
@@ -100,13 +99,7 @@ export class LanguageButtonScene extends Phaser.Scene {
 
   /** What a tap does; pad and keyboard focus ask for `focused`, so the list opens with focus on it. */
   toggle(focused = false): void {
-    const rect = this.#rect;
-    if (!rect) return;
-    overlays.toggleLanguage({
-      mode: languagePopupMode(availableCardLanguages().length, forcedInfo()),
-      anchor: rect,
-      focused,
-    });
+    if (this.#rect) toggleLanguageList(this.#rect, { focused, forceInfo: forcedInfo() });
   }
 
   #place(rect: Rect | null): void {

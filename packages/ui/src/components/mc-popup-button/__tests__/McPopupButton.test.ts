@@ -43,6 +43,18 @@ describe("mc-popup-button", () => {
     expect(el.style.getPropertyValue("--mc-label-shift")).toBe("0px");
   });
 
+  it("sets a wrapping word beside an inside glyph instead of sliding it off its button", async () => {
+    const el = await mount();
+    el.wrap = true;
+    await el.updateComplete;
+    expect(stop(el, "pause").hasAttribute("wrap")).toBe(true);
+    expect(el.style.getPropertyValue("--mc-label-inset")).toBe("0px");
+    el.glyph = glyph;
+    await el.updateComplete;
+    expect(el.style.getPropertyValue("--mc-label-inset")).toBe("38px");
+    expect(el.style.getPropertyValue("--mc-label-shift")).toBe("0px");
+  });
+
   it("is disabled with a reason", async () => {
     const el = await mount(null, "No hay canciones");
     expect(stop(el, "pause").hasAttribute("disabled")).toBe(true);

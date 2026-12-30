@@ -1,10 +1,14 @@
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import "../mc-button/mc-button.js";
+import type { McButton } from "../mc-button/McButton.js";
 import "../controls/mc-glyph-hint/mc-glyph-hint.js";
 import { glyphLabelShift } from "../controls/mc-glyph-hint/mc-glyph-hint.types.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import { McPopupButtonStyles } from "./mc-popup-button.styles.js";
 import type { ControlGlyph, PopupButton } from "../../shared/popup.types.js";
+
+/** An inside glyph's own place from the edge, and a gap to the word. */
+const GLYPH_ROOM = 8;
 
 /**
  * # Popup button
@@ -13,6 +17,7 @@ import type { ControlGlyph, PopupButton } from "../../shared/popup.types.js";
  *
  * @element mc-popup-button
  * @attr display - A Bangers label.
+ * @attr wrap - A label that takes a second line, beside an inside glyph rather than under it.
  * @cssprop --popup-button-size - The label size (12px).
  * @fires mc-activate - `detail.key`: the button was pressed.
  */
@@ -23,21 +28,35 @@ export class McPopupButton extends LitElement {
     button: { attribute: false },
     glyph: { attribute: false },
     display: { type: Boolean },
+    wrap: { type: Boolean },
   };
 
   declare button: PopupButton | null;
   declare glyph: ControlGlyph | null;
   declare display: boolean;
+  declare wrap: boolean;
 
   constructor() {
     super();
     this.button = null;
     this.glyph = null;
     this.display = false;
+    this.wrap = false;
   }
 
   override willUpdate(): void {
-    this.style.setProperty("--mc-label-shift", `${glyphLabelShift(this.glyph ?? undefined)}px`);
+    const shift = glyphLabelShift(this.glyph ?? undefined);
+    // Lines that fill the button have nowhere to slide to: they are set in what the glyph leaves instead.
+    this.style.setProperty("--mc-label-shift", `${this.wrap ? 0 : shift}px`);
+    this.style.setProperty(
+      "--mc-label-inset",
+      `${this.wrap && shift > 0 ? (this.glyph?.width ?? 0) + GLYPH_ROOM : 0}px`,
+    );
+  }
+
+  override updated(changed: PropertyValues<this>): void {
+    // The button fits its word when its own properties change, and the room the glyph takes is not one of them.
+    if (this.wrap && changed.has("glyph")) this.renderRoot.querySelector<McButton>("mc-button")?.requestUpdate();
   }
 
   #press = (): void => {
@@ -55,6 +74,7 @@ export class McPopupButton extends LitElement {
         data-stop=${b.key}
         kind=${b.kind}
         ?display=${this.display}
+        ?wrap=${this.wrap}
         .label=${b.label}
         ?selected=${b.selected ?? false}
         ?disabled=${b.disabled !== undefined}

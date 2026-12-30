@@ -5,30 +5,28 @@
  */
 import Phaser from "phaser";
 import { artLanguageNow } from "../../art/art-source.js";
-import { availableCardLanguages } from "../../art/card-language.js";
 import { withLevel, type GuideLevel } from "../../guide/guide-prefs.js";
 import { guidePrefs, setGuidePrefs } from "../../guide/guide-store.js";
 import { t } from "../../i18n/translate.js";
 import { liveStatus } from "../../platform/live-watch.js";
-import { inputDevice } from "../../platform/input-device.js";
 import { roomState } from "../../platform/room.js";
 import type { CoHostsSent } from "../../view/host-handover-model.js";
 import { roomPasswordDialog } from "../room-password.js";
 import type { SeatMoveSheetData } from "../../view/seat-move-model.js";
-import { overlays } from "../../services/overlays.js";
 import { appSession } from "../../session.js";
 import { concedeGame } from "./concede-game.js";
 import type { McPausePage } from "../../views/pause/mc-pause-page/McPausePage.js";
 import type { PauseEventDetail, PauseMenuId } from "../../components/pause/shared/pause-events.types.js";
 import { concedeRouteOf } from "../../view/competitive-concede.js";
 import { copyWatchLink, pauseWatchLinkOf } from "../../view/live-watch-ui.js";
-import { languageCodeOf, languagePopupMode } from "../../view/language-button.js";
+import { languageCodeOf } from "../../view/language-button.js";
 import { boardLayout } from "../../table-layouts/board-layout.js";
 import type { Rect } from "../../view/layout.js";
 import { hasOneRowBar } from "../../view/loose-online.js";
 import type { PauseSearchSession } from "../../view/pause-search.js";
 import type { RulesEntry } from "../../view/rules-reference.js";
 import { nextGuidePrefsAfterRow, nextSettingsAfterCardSize, type GuideRowInfo } from "../../view/settings-rows.js";
+import { flipDarkMode, toggleLanguageList } from "../app-switches.js";
 import type { ManualAdjustData } from "../manual-adjust.js";
 import { missionGuideNow } from "../mission-guide/running-game.js";
 import type { PlayerStatsData } from "../player-stats.js";
@@ -161,8 +159,7 @@ export class PauseActions {
     },
     darkModeLabel: () => t(appSession().settings.darkMode ? "pause.darkMode.on" : "pause.darkMode.off"),
     flipDarkMode: () => {
-      const session = appSession();
-      session.settings = { ...session.settings, darkMode: !session.settings.darkMode };
+      flipDarkMode();
       this.#api.draw();
     },
     languageLabel: () => t("pause.language", { code: languageCodeOf(artLanguageNow()) }),
@@ -381,12 +378,7 @@ export class PauseActions {
 
   #openLanguage(): void {
     const anchor = this.#api.stopRect("quick:language");
-    if (!anchor) return;
-    overlays.toggleLanguage({
-      mode: languagePopupMode(availableCardLanguages().length),
-      anchor,
-      focused: !inputDevice().mouseMoving,
-    });
+    if (anchor) toggleLanguageList(anchor);
   }
 
   #enterPassword(): void {

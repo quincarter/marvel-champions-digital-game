@@ -1,25 +1,28 @@
 /**
  * The menu of a replay watched on an upright phone's table of loose cards (#659): what its bar has no room for (Share link,
- * the exports, Inspect table, the round jumps, moving the bar), then what the title bar's one row leaves out (Settings,
- * Music, Report, dark mode, the language), as Pause holds them in a game.
+ * the exports, Inspect table, the round jumps, moving the bar), then the game log and what the title bar's one row leaves
+ * out (Settings, Music, Report, dark mode, the language), as Pause holds them in a game.
  *
- * It decides nothing: `replay-transport.ts` says which controls there are now and does what a press asks, once this has
- * closed and the table is its own again.
+ * It decides nothing: `replay-transport.ts` says which controls there are now, does what a press asks once this has closed
+ * and the table is its own again, and asks for a new draw (`refresh`) whenever its own state changes. A control's key or
+ * pad button presses its row here too (`replay-input.ts`), but for those the menu itself is walked with.
  */
 import "@mc/ui";
+import type { ControlGlyph, PopupButton } from "@mc/ui";
 import "../components/replay/mc-replay-menu/mc-replay-menu.js";
-import type { ReplayMenuItem } from "../components/replay/mc-replay-menu/mc-replay-menu.types.js";
 import { artLanguageNow } from "../art/art-source.js";
-import { availableCardLanguages } from "../art/card-language.js";
 import { t } from "../i18n/translate.js";
 import { onLanguageChange } from "../language-change.js";
-import { inputDevice } from "../platform/input-device.js";
 import { overlays } from "../services/overlays.js";
 import { appSession } from "../session.js";
-import { languageCodeOf, languagePopupMode } from "../view/language-button.js";
+import { hit } from "../tokens.js";
+import { languageCodeOf } from "../view/language-button.js";
 import type { TransportControl } from "../view/replay-transport-model.js";
+import { flipDarkMode, toggleLanguageList } from "./app-switches.js";
+import { currentKeyboardHand, inputOwnedElsewhere } from "./board/input.js";
 import { SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
+import { controlSpecs, menuControlOfKey, menuPadOf, menuSpecs, PadPresses } from "./replay-input.js";
 
 export interface ReplayMenuData {
   /** The replay's own controls as they stand now: asked again on every draw. */
@@ -29,12 +32,19 @@ export interface ReplayMenuData {
     readonly enabled: boolean;
   }[];
   readonly act: (control: TransportControl) => void;
+  /** The table's game log, whose line a phone's title bar may have no room for. */
+  readonly log: { readonly open: () => boolean; readonly toggle: () => void };
 }
 
 const BENEATH = [SCENES.board, SCENES.replayTransport, SCENES.villainPhase] as const;
 
 export class ReplayMenuOverlay extends OverlayScene<"mc-replay-menu"> {
-  #data: ReplayMenuData = { controls: () => [], act: () => undefined };
+  #data: ReplayMenuData = {
+    controls: () => [],
+    act: () => undefined,
+    log: { open: () => false, toggle: () => undefined },
+  };
+  readonly #pads = new PadPresses();
 
   constructor() {
     super(SCENES.replayMenu);
@@ -47,63 +57,119 @@ export class ReplayMenuOverlay extends OverlayScene<"mc-replay-menu"> {
       silence: BENEATH,
       holdForPad: true,
       motion: true,
+      glyphs: true,
       redraw: () => this.#draw(),
       onPress: (key) => this.#pressed(key),
       route: { blocked: () => overlays.isOpen(SCENES.languagePopup) },
     });
+    this.#pads.settle();
+    this.input.keyboard?.on("keydown", this.#onKey, this);
     const unLanguage = onLanguageChange(() => this.#draw());
-    this.events.once("shutdown", () => unLanguage());
+    this.events.once("shutdown", () => {
+      this.input.keyboard?.off("keydown", this.#onKey, this);
+      unLanguage();
+    });
     this.#draw();
+  }
+
+  override update(): void {
+    // Read every frame, so a button held through a pop-up over this is no press once that has closed.
+    const pads = this.#pads.read();
+    if (this.#held()) return;
+    const pressed = this.#data.controls().find(({ id }) => {
+      const button = menuPadOf(id);
+      return button !== null && pads.some((pad) => pad.pressed(button));
+    });
+    if (pressed) this.#shortcut(pressed.id);
+  }
+
+  /** The transport's state changed under the menu (the link is ready, a live game has moved on). */
+  refresh(): void {
+    if (this.overlay && !this.leaving) this.#draw();
+  }
+
+  /** The bar this belongs to is gone (the phone was turned): it goes, with the list it opened. */
+  dismiss(): void {
+    if (this.leaving) return;
+    if (overlays.isOpen(SCENES.languagePopup)) overlays.close(SCENES.languagePopup);
+    this.close();
+  }
+
+  #held(): boolean {
+    return this.leaving || overlays.isOpen(SCENES.languagePopup) || inputOwnedElsewhere(this);
+  }
+
+  #onKey(event: KeyboardEvent): void {
+    if (this.#held() || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    const control = menuControlOfKey(event, currentKeyboardHand());
+    if (control === null || !this.#data.controls().some(({ id }) => id === control)) return;
+    event.preventDefault();
+    this.#shortcut(control);
+  }
+
+  #shortcut(control: TransportControl): void {
+    if (this.takePress()) this.#pressed(control);
   }
 
   #pressed(key: string): void {
     switch (key) {
       case "close":
         return this.close();
+      case "log":
+        return this.close(() => this.#data.log.toggle());
       case "settings":
         return this.close(() => overlays.openSettings());
       case "music":
         return this.close(() => overlays.openMusicPlayer());
       case "report":
         return this.close(() => overlays.openReport());
-      case "darkMode": {
-        const session = appSession();
-        session.settings = { ...session.settings, darkMode: !session.settings.darkMode };
+      case "darkMode":
+        flipDarkMode();
         return this.#draw();
+      case "language": {
+        const anchor = this.rectOfStop("language");
+        if (anchor) toggleLanguageList(anchor);
+        return;
       }
-      case "language":
-        return this.#openLanguage();
     }
     const control = this.#data.controls().find(({ id }) => id === key);
     if (control?.enabled) this.close(() => this.#data.act(control.id));
   }
 
-  #openLanguage(): void {
-    const anchor = this.rectOfStop("language");
-    if (!anchor) return;
-    overlays.toggleLanguage({
-      mode: languagePopupMode(availableCardLanguages().length),
-      anchor,
-      focused: !inputDevice().mouseMoving,
-    });
-  }
-
   #draw(): void {
-    const app = (key: string, label: string): ReplayMenuItem => ({ key, label, enabled: true });
+    const controls = this.#data.controls();
+    const row = (key: string, label: string, more: Partial<PopupButton> = {}): PopupButton => ({
+      key,
+      label,
+      kind: "secondary",
+      ...more,
+    });
+    const glyphs: Record<string, ControlGlyph> = {};
+    const drawer = this.glyphs;
+    drawer?.reset();
+    for (const { id } of controls) {
+      const glyph = drawer?.glyph(id, [], "paper", hit.primary, "inside", menuSpecs(id));
+      if (glyph) glyphs[id] = glyph;
+    }
+    const close = drawer?.glyph("close", [], "ink", hit.primary, "inside", controlSpecs("exit"));
+    if (close) glyphs.close = close;
+    drawer?.settled();
     this.present((element) => {
       element.model = {
         heading: t("replay.title"),
         groups: [
-          this.#data.controls().map(({ id, label, enabled }) => ({ key: id, label, enabled })),
+          controls.map(({ id, label, enabled }) => row(id, label, enabled ? {} : { disabled: "" })),
           [
-            app("settings", t("settings.title")),
-            app("music", t("pause.music")),
-            app("report", t("pause.reportLong")),
-            app("darkMode", t(appSession().settings.darkMode ? "pause.darkMode.on" : "pause.darkMode.off")),
-            app("language", t("pause.language", { code: languageCodeOf(artLanguageNow()) })),
+            row("log", t("log.title"), { selected: this.#data.log.open() }),
+            row("settings", t("settings.title")),
+            row("music", t("pause.music")),
+            row("report", t("pause.reportLong")),
+            row("darkMode", t(appSession().settings.darkMode ? "pause.darkMode.on" : "pause.darkMode.off")),
+            row("language", t("pause.language", { code: languageCodeOf(artLanguageNow()) })),
           ],
         ],
-        closeLabel: t("common.close"),
+        close: { key: "close", label: t("common.close"), kind: "primary" },
+        glyphs,
       };
     });
   }

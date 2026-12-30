@@ -39,10 +39,9 @@ import { t } from "../i18n/translate.js";
 import { accent, signal, surface, typeRole } from "../tokens.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { setReplayCovers } from "../view/replay-cover.js";
-import { GlyphHints, type CustomSpecs } from "../ui/glyph-hints.js";
+import { GlyphHints } from "../ui/glyph-hints.js";
 import { fitTight, McButton } from "../ui/widgets.js";
 import { textStyle, type WidgetKind } from "../ui/theme.js";
-import { padButtonGlyph } from "../view/input-glyph-model.js";
 import { detectPlatform } from "../platform/platform.js";
 import { deliverReplayLink, isAbort, shareFailureKey, shareLinkOf } from "../replay/replay-share.js";
 import { REPLAY_BANNER_HEIGHT } from "../view/layout.js";
@@ -72,95 +71,43 @@ import {
 import type { BoardScene } from "./board.js";
 import { ReplayButton, type IconId } from "./replay-buttons.js";
 import { exitReplay } from "./replay-entry.js";
-import type { ReplayMenuData } from "./replay-menu.js";
+import { controlOfKey, controlSpecs, keyGlyph, OWNS_INPUT, PAD, padGlyph, PadPresses } from "./replay-input.js";
+import type { ReplayMenuData, ReplayMenuOverlay } from "./replay-menu.js";
 import { onPasswordWait, watchPasswordWait } from "../platform/room-password.js";
 import { roomPasswordDialog } from "./room-password.js";
 import { SCENES } from "./keys.js";
-import { padLayoutUsableHere } from "../view/pad-mapping.js";
-
-/** The overlays that own the keyboard and the pad while they are up. */
-const OWNS_INPUT = [
-  SCENES.replayMenu,
-  SCENES.settings,
-  SCENES.rules,
-  SCENES.controls,
-  SCENES.pause,
-  SCENES.tableView,
-  SCENES.inspect,
-  SCENES.pileView,
-  SCENES.deckLeft,
-  SCENES.schemeFan,
-  SCENES.playSheet,
-  SCENES.teamUpInfo,
-  SCENES.evidence,
-  SCENES.saveData,
-  SCENES.syncData,
-  SCENES.unlocks,
-  SCENES.roomServer,
-  SCENES.roomText,
-] as const;
-
-/** Standard-layout pad buttons, by what they do here. */
-const PAD = {
-  play: 0,
-  exit: 1,
-  export: 2,
-  speed: 3,
-  back: 4,
-  forward: 5,
-  prevMoment: 6,
-  nextMoment: 7,
-  start: 8,
-  end: 9,
-  exportLog: 11,
-  /** The menu, where it holds Export log. */
-  menu: 11,
-  /** Left stick click: moves a phone's bar between the bottom and the top. */
-  move: 10,
-  /** D-pad up: shares the replay as a link. */
-  share: 12,
-  /** D-pad down: looks around the table (#735). */
-  inspect: 13,
-  left: 14,
-  right: 15,
-} as const;
-
-const KEYS: Readonly<Partial<Record<TransportControl, string>>> = {
-  play: "Space",
-  back: "←",
-  forward: "→",
-  prevMoment: "[",
-  nextMoment: "]",
-  start: "Home",
-  end: "End",
-  speed: "S",
-  export: "E",
-  exit: "Esc",
-  move: "M",
-  share: "L",
-  inspect: "↓",
-  live: "End",
-};
-
-const PAD_OF: Readonly<Record<TransportControl, number>> = {
-  play: PAD.play,
-  back: PAD.back,
-  forward: PAD.forward,
-  prevMoment: PAD.prevMoment,
-  nextMoment: PAD.nextMoment,
-  start: PAD.start,
-  end: PAD.end,
-  speed: PAD.speed,
-  export: PAD.export,
-  exportLog: PAD.exportLog,
-  exit: PAD.exit,
-  move: PAD.move,
-  share: PAD.share,
-  inspect: PAD.inspect,
-  live: PAD.end,
-};
 
 const GLYPH_HEIGHT = 12;
+
+/** How the bar is drawn: "foot" on an upright phone's table of loose cards (#659), "classic" everywhere else. */
+interface BarLook {
+  /** The line along the edge the bar shares with the table. */
+  readonly rule: { readonly height: number; readonly hex: number; readonly alpha: number };
+  /** Rounded buttons, every one a `ReplayButton`; else the words are `McButton`s. */
+  readonly rounded: boolean;
+  readonly seek: { readonly hue: number; readonly thumb: number };
+  /** The position's words, and which part of their box they stand against (0.5 its middle, 1 its right edge). */
+  readonly label: { readonly type: typeof typeRole.rowTitle | typeof typeRole.menuButton; readonly against: 0.5 | 1 };
+  /** "Back to replay" while the table is looked around. */
+  readonly backWidth: (bar: Rect) => number;
+}
+
+const LOOKS: Readonly<Record<"foot" | "classic", BarLook>> = {
+  foot: {
+    rule: { height: 2, hex: signal.caution.hex, alpha: 1 },
+    rounded: true,
+    seek: { hue: signal.caution.hex, thumb: signal.caution.hex },
+    label: { type: typeRole.rowTitle, against: 1 },
+    backWidth: () => 150,
+  },
+  classic: {
+    rule: { height: 1, hex: surface.paperOnInk.hex, alpha: 0.35 },
+    rounded: false,
+    seek: { hue: accent.heroRed.hex, thumb: surface.paperOnInk.hex },
+    label: { type: typeRole.menuButton, against: 0.5 },
+    backWidth: (bar) => Math.min(150, Math.max(110, bar.width * 0.3)),
+  },
+};
 
 export class ReplayTransportOverlay extends Phaser.Scene {
   #host: ReplayHost | null = null;
@@ -178,7 +125,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
   #hints!: GlyphHints;
   #buttons: McButton[] = [];
   #icons: ReplayButton[] = [];
-  #padDown = new Map<number, boolean[]>();
+  readonly #pads = new PadPresses();
   #scrub = { dir: 0 as -1 | 0 | 1, heldMs: 0, lastMs: -1 };
   /** A direction held while looking around ended (it was walking the table): it scrubs only once let go. */
   #scrubLocked = false;
@@ -224,8 +171,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     this.#flash = null;
     this.#hints = new GlyphHints(this);
     // A pad button held as this opens (the A that chose "Watch replay") is not a press here.
-    this.#padDown.clear();
-    this.#readPads();
+    this.#pads.settle();
     const unPosition = host.onPosition((state) => {
       this.#state = state;
       this.#draw();
@@ -542,6 +488,8 @@ export class ReplayTransportOverlay extends Phaser.Scene {
   openMenu(): void {
     if (this.#blocked()) return;
     this.#stop();
+    // The finger on the timeline lifts over the menu, which this never hears of.
+    this.#drag = null;
     this.scene.launch(SCENES.replayMenu, {
       controls: () => {
         const state = this.#state;
@@ -562,7 +510,19 @@ export class ReplayTransportOverlay extends Phaser.Scene {
         }));
       },
       act: (control) => this.#act(control),
+      log: {
+        open: () => this.#board()?.logShown() ?? false,
+        toggle: () => this.#board()?.toggleLog(),
+      },
     } satisfies ReplayMenuData);
+  }
+
+  /** An open menu shows what stands now, and goes when the bar it belongs to does (the phone was turned). */
+  #syncMenu(foot: boolean): void {
+    if (!this.scene.isActive(SCENES.replayMenu)) return;
+    const menu = this.scene.get(SCENES.replayMenu) as ReplayMenuOverlay;
+    if (foot) menu.refresh();
+    else menu.dismiss();
   }
 
   /** The keys and the pad open the menu only where the bar leaves things to it. */
@@ -597,67 +557,19 @@ export class ReplayTransportOverlay extends Phaser.Scene {
       if (!event.repeat) this.openMenu();
       return;
     }
-    const control = ((): TransportControl | null => {
-      switch (event.code) {
-        case "Space":
-          return "play";
-        case "ArrowLeft":
-          return event.shiftKey ? "prevMoment" : "back";
-        case "ArrowRight":
-          return event.shiftKey ? "nextMoment" : "forward";
-        case "BracketLeft":
-          return "prevMoment";
-        case "BracketRight":
-          return "nextMoment";
-        case "Home":
-          return "start";
-        case "End":
-          return "end";
-        case "KeyS":
-          return "speed";
-        case "KeyE":
-          return "export";
-        case "KeyL":
-          return "share";
-        case "KeyM":
-          return "move";
-        case "ArrowDown":
-          // The villain-phase walkthrough keeps the table covered: nothing to look around until it closes.
-          return this.scene.isActive(SCENES.villainPhase) ? null : "inspect";
-        case "Escape":
-          return "exit";
-        default:
-          return null;
-      }
-    })();
+    const control = controlOfKey(event);
+    // The villain-phase walkthrough keeps the table covered: nothing to look around until it closes.
+    if (control === "inspect" && this.scene.isActive(SCENES.villainPhase)) return;
     if (!control) return;
     event.preventDefault();
     if (event.repeat && control !== "back" && control !== "forward") return;
     this.#act(control);
   }
 
-  #readPads(): readonly { readonly index: number; readonly pad: Gamepad }[] {
-    const pads = globalThis.navigator?.getGamepads?.() ?? [];
-    const out: { index: number; pad: Gamepad }[] = [];
-    for (const pad of pads) {
-      if (!pad?.connected || !padLayoutUsableHere(pad.mapping)) continue;
-      out.push({ index: pad.index, pad });
-      this.#padDown.set(
-        pad.index,
-        pad.buttons.map((button) => button.pressed || button.value > 0.5),
-      );
-    }
-    return out;
-  }
-
   #pollPads(delta: number): void {
     const blocked = this.#blocked();
-    const before = new Map(this.#padDown);
     let dir: -1 | 0 | 1 = 0;
-    for (const { index, pad } of this.#readPads()) {
-      const was = before.get(index) ?? [];
-      const now = this.#padDown.get(index) ?? [];
-      const edge = (button: number): boolean => now[button] === true && was[button] !== true;
+    for (const { pad, held, pressed: edge } of this.#pads.read()) {
       // While the villain walkthrough is up the pad is its own (A / B, X, Y, the bumpers and triggers for the defend's
       // picks, View, Start and the d-pad all do something there): nothing here fires until it closes.
       if (blocked || this.scene.isActive(SCENES.villainPhase) || this.#lookingAround()) continue;
@@ -683,8 +595,8 @@ export class ReplayTransportOverlay extends Phaser.Scene {
       if (edge(PAD.start)) this.#act("start");
       if (edge(PAD.end)) this.#act("end");
       const stick = pad.axes[0] ?? 0;
-      if (now[PAD.left] === true || stick < -0.5) dir = -1;
-      else if (now[PAD.right] === true || stick > 0.5) dir = 1;
+      if (held(PAD.left) || stick < -0.5) dir = -1;
+      else if (held(PAD.right) || stick > 0.5) dir = 1;
     }
     if (dir === 0 && !this.#lookingAround()) this.#scrubLocked = false;
     this.#scrubBy(this.#scrubLocked ? 0 : dir, delta);
@@ -747,21 +659,10 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     this.#icons = [];
   }
 
-  #glyphs(control: TransportControl): CustomSpecs {
-    return (set, snapshot) => {
-      if (set === "keyboard") {
-        const key = KEYS[control];
-        return key ? [{ kind: "key", label: key, name: t("replay.keyName", { key }) }] : null;
-      }
-      const glyph = padButtonGlyph(PAD_OF[control], snapshot.state, snapshot.settings);
-      return glyph ? [glyph] : null;
-    };
-  }
-
   /** A glyph on the control: along its bottom edge for an icon, over its top edge for a word (which fills the middle). */
   #hint(control: TransportControl, rect: Rect, onTop = false): void {
     this.#hints.custom(
-      this.#glyphs(control),
+      controlSpecs(control),
       GLYPH_HEIGHT,
       ({ width, height }) => ({
         x: rect.x + (rect.width - width) / 2,
@@ -788,12 +689,14 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     this.#drawnKey = this.#placementKey(board);
     // A late redraw, after the replay has closed, has no replay to cover for.
     setReplayCovers(host && state && bar ? [bar] : []);
+    this.#syncMenu(foot);
     if (!host || !state || !bar) return;
     const { info } = state;
+    const look = LOOKS[foot ? "foot" : "classic"];
     if (replayInspecting()) {
       this.#layout = null;
       this.#track = null;
-      this.#drawLookingAround(bar, onTop, foot);
+      this.#drawLookingAround(bar, onTop, look);
       return;
     }
     const layout = transportLayout(bar, {
@@ -809,10 +712,10 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     // The bar's own ground, and a rule along the edge it shares with the table.
     const ground = this.add.graphics();
     ground.fillStyle(surface.ink.hex, 1).fillRect(bar.x, bar.y, bar.width, bar.height);
-    const rule = foot ? 2 : 1;
+    const { rule } = look;
     ground
-      .fillStyle(foot ? signal.caution.hex : surface.paperOnInk.hex, foot ? 1 : 0.35)
-      .fillRect(bar.x, onTop ? bar.y + bar.height - rule : bar.y, bar.width, rule);
+      .fillStyle(rule.hex, rule.alpha)
+      .fillRect(bar.x, onTop ? bar.y + bar.height - rule.height : bar.y, bar.width, rule.height);
     // On a phone the title bar's own words end where play and the steps begin.
     if (layout.titleCover) {
       const cover = layout.titleCover;
@@ -829,7 +732,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     const top = Math.min(whole.y, strip?.y ?? whole.y);
     const bottom = Math.max(whole.y + whole.height, strip ? strip.y + strip.height : 0);
     setReplayCovers([{ ...whole, y: top, height: bottom - top }, ...(layout.titleCover ? [layout.titleCover] : [])]);
-    this.#drawSeek(layout, state);
+    this.#drawSeek(layout, state, look);
 
     const shown = this.#drag?.position ?? state.position;
     const round = roundAt(info.moments, shown, 1);
@@ -838,17 +741,15 @@ export class ReplayTransportOverlay extends Phaser.Scene {
       at: shown,
       total: info.length,
     });
+    const { type, against } = look.label;
     const text = this.add
       .text(
-        layout.label.x + (foot ? layout.label.width : layout.label.width / 2),
+        layout.label.x + layout.label.width * against,
         layout.label.y + layout.label.height / 2,
         label,
-        textStyle(
-          { ...(foot ? typeRole.rowTitle : typeRole.menuButton), size: layout.shortLabel ? 13 : 15 },
-          surface.paperOnInk.hex,
-        ),
+        textStyle({ ...type, size: layout.shortLabel ? 13 : 15 }, surface.paperOnInk.hex),
       )
-      .setOrigin(foot ? 1 : 0.5, 0.5);
+      .setOrigin(against, 0.5);
     fitTight(text, layout.label.width, layout.shortLabel ? 13 : 15);
 
     const playing = this.#auto.playing;
@@ -863,7 +764,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
           kind,
           face: { icon: glyph },
           enabled,
-          rounded: foot,
+          rounded: look.rounded,
           id: control,
           activate: () => this.#act(control),
           onTip: (over) => this.#showTip(over ? rect : null, this.#nameOf(control)),
@@ -881,73 +782,64 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     icon("move", onTop ? "down" : "up", true);
     icon("inspect", "inspect", true);
 
-    if (foot) {
-      this.#drawFootWords(layout, state);
-      return;
-    }
-    const word = (control: TransportControl, labelText: string, kind: WidgetKind = "onInk", wrap = false): void => {
-      const rect = layout.controls.get(control);
-      if (!rect) return;
-      this.#buttons.push(
-        new McButton(this, {
-          kind,
-          label: labelText,
-          type: { ...typeRole.label, size: 12 },
-          rect,
-          wrap,
-          enabled: control !== "share" || !this.#sharing,
-          onClick: () => this.#act(control),
-          ...(control === "speed"
-            ? { onHover: (over: boolean) => this.#showTip(over ? rect : null, this.#nameOf(control)) }
-            : {}),
-        }),
-      );
-      this.#hint(control, rect, true);
-    };
-    word("speed", `${this.#speed}×`);
-    const narrow = layout.kind !== "row" || layout.shortLabel;
-    word("share", this.#sharing ? t("replay.link.sharing") : t("replay.share"), "onInk", true);
-    word("exportLog", t("replay.exportLog"), "onInk", true);
-    this.#drawLiveButton(layout, state);
-    word("export", narrow ? t("replay.exportShort") : t("replay.export"), "onInk", true);
-    word("exit", t("replay.exit"));
+    this.#drawWords(layout, state, look);
+    const menu = foot ? (board?.replayMenuRect() ?? null) : null;
+    if (menu) this.#menuHint(menu);
   }
 
-  /** The "foot" layout's worded buttons: the speed, a live game's way back to its newest move, and Exit. */
-  #drawFootWords(layout: TransportLayout, state: ReplayPositionState): void {
-    const word = (control: TransportControl, label: string, kind: WidgetKind = "onInk", enabled = true): void => {
-      const rect = layout.controls.get(control);
-      if (!rect) return;
-      this.#icons.push(
-        new ReplayButton(this, {
-          rect,
-          kind,
-          face: { word: label },
-          enabled,
-          rounded: true,
-          id: control,
-          activate: () => this.#act(control),
-          onTip: (over) => this.#showTip(over && control !== "exit" ? rect : null, this.#nameOf(control)),
-        }),
-      );
-      this.#hint(control, rect, true);
-    };
+  /** The worded buttons a layout has a place for: the speed, sharing and the exports, a live game's way back, and Exit. */
+  #drawWords(layout: TransportLayout, state: ReplayPositionState, look: BarLook): void {
     const live = this.#liveFace(state);
-    word("speed", `${this.#speed}×`);
-    word("live", live.label, live.lit ? "primary" : "onInk", live.lit);
-    word("exit", t("replay.exit"));
-    const menu = this.#board()?.replayMenuRect() ?? null;
-    if (menu) this.#menuHint(menu);
+    const narrow = layout.kind !== "row" || layout.shortLabel;
+    const words: readonly {
+      readonly id: TransportControl;
+      readonly label: string;
+      readonly kind?: WidgetKind;
+      readonly enabled?: boolean;
+      readonly wrap?: boolean;
+      /** Its word alone does not say what it does. */
+      readonly tip?: boolean;
+    }[] = [
+      { id: "speed", label: `${this.#speed}×`, tip: true },
+      {
+        id: "share",
+        label: t(this.#sharing ? "replay.link.sharing" : "replay.share"),
+        enabled: !this.#sharing,
+        wrap: true,
+      },
+      { id: "exportLog", label: t("replay.exportLog"), wrap: true },
+      { id: "live", label: live.label, kind: live.lit ? "primary" : "onInk", enabled: live.lit, wrap: true, tip: true },
+      { id: "export", label: t(narrow ? "replay.exportShort" : "replay.export"), wrap: true },
+      { id: "exit", label: t("replay.exit") },
+    ];
+    for (const { id, label, kind = "onInk", enabled = true, wrap = false, tip = false } of words) {
+      const rect = layout.controls.get(id);
+      if (!rect) continue;
+      const activate = (): void => this.#act(id);
+      const onTip = (over: boolean): void => this.#showTip(over ? rect : null, this.#nameOf(id));
+      if (look.rounded) {
+        const face = { word: label };
+        this.#icons.push(
+          new ReplayButton(this, { rect, kind, face, enabled, rounded: true, id, activate, ...(tip ? { onTip } : {}) }),
+        );
+      } else {
+        const type = { ...typeRole.label, size: 12 };
+        this.#buttons.push(
+          new McButton(this, {
+            ...{ kind, label, type, rect, wrap, enabled },
+            onClick: activate,
+            ...(tip ? { onHover: onTip } : {}),
+          }),
+        );
+      }
+      this.#hint(id, rect, true);
+    }
   }
 
   /** The key or the pad button that opens the menu, on the title bar's own menu button. */
   #menuHint(rect: Rect): void {
     this.#hints.custom(
-      (set, snapshot) => {
-        if (set === "keyboard") return [{ kind: "key", label: "O", name: t("replay.keyName", { key: "O" }) }];
-        const glyph = padButtonGlyph(PAD.menu, snapshot.state, snapshot.settings);
-        return glyph ? [glyph] : null;
-      },
+      (set, snapshot) => (set === "keyboard" ? keyGlyph("O") : padGlyph(PAD.menu, snapshot)),
       GLYPH_HEIGHT,
       ({ width, height }) => ({
         x: rect.x + (rect.width - width) / 2,
@@ -961,7 +853,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
    * Looking around the table (#735): the bar's controls are gone, and its place holds only "Back to replay" and a line
    * saying the table is only being looked at. The table above takes the keyboard and the pad.
    */
-  #drawLookingAround(bar: Rect, onTop: boolean, foot: boolean): void {
+  #drawLookingAround(bar: Rect, onTop: boolean, look: BarLook): void {
     const ground = this.add.graphics();
     ground.fillStyle(surface.ink.hex, 1).fillRect(bar.x, bar.y, bar.width, bar.height);
     ground
@@ -969,7 +861,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
       .fillRect(bar.x, onTop ? bar.y + bar.height - 1 : bar.y, bar.width, 1);
     this.#swallow(bar);
     const height = Math.min(40, bar.height - 12);
-    const width = foot ? 150 : Math.min(150, Math.max(110, bar.width * 0.3));
+    const width = look.backWidth(bar);
     const rect: Rect = { x: bar.x + 8, y: bar.y + Math.floor((bar.height - height) / 2), width, height };
     this.#buttons.push(
       new McButton(this, {
@@ -983,11 +875,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     );
     // B, Escape and Start take it back too (the Board's own back and Start, `BoardScene#actOnIntent`); B is drawn.
     this.#hints.custom(
-      (set, snapshot) => {
-        if (set === "keyboard") return [{ kind: "key", label: "Esc", name: t("replay.keyName", { key: "Esc" }) }];
-        const glyph = padButtonGlyph(PAD.exit, snapshot.state, snapshot.settings);
-        return glyph ? [glyph] : null;
-      },
+      controlSpecs("exit"),
       GLYPH_HEIGHT,
       ({ width: w }) => ({ x: rect.x + (rect.width - w) / 2, y: rect.y }),
       { ground: "ink" },
@@ -1006,29 +894,10 @@ export class ReplayTransportOverlay extends Phaser.Scene {
   }
 
   /**
-   * A live game's way back to the newest move (#876), in Export log's place on the bar: lit while the viewer is behind
-   * it, greyed while they are at it. Words (and the bar's own seek position), so nothing rests on colour. While the game's
-   * server waits for its password nothing new comes, so it asks for that instead.
+   * A live game's way back to the newest move (#876): lit while the viewer is behind it, greyed while they are at it.
+   * Words (and the bar's own seek position), so nothing rests on colour. While the game's server waits for its password
+   * nothing new comes, so it asks for that instead.
    */
-  #drawLiveButton(layout: TransportLayout, state: ReplayPositionState): void {
-    const rect = layout.controls.get("live");
-    if (!rect) return;
-    const { lit, label } = this.#liveFace(state);
-    this.#buttons.push(
-      new McButton(this, {
-        kind: lit ? "primary" : "onInk",
-        label,
-        type: { ...typeRole.label, size: 12 },
-        rect,
-        wrap: true,
-        enabled: lit,
-        onClick: () => this.#act("live"),
-        onHover: (over: boolean) => this.#showTip(over ? rect : null, this.#nameOf("live")),
-      }),
-    );
-    this.#hint("live", rect, true);
-  }
-
   #liveFace(state: ReplayPositionState): { readonly lit: boolean; readonly label: string } {
     const locked = watchPasswordWait() !== null;
     return {
@@ -1101,20 +970,24 @@ export class ReplayTransportOverlay extends Phaser.Scene {
 
   #drawBanner(layout: TransportLayout, info: ReplayPositionState["info"], onTop: boolean): Rect | null {
     const banner = bannerOf(info);
-    const message = this.#flash
-      ? this.#flash
-      : banner
-        ? t(
-            banner.kind === "failure"
-              ? "replay.banner.failure"
-              : banner.kind === "diverged"
-                ? "replay.banner.diverged"
-                : banner.kind === "divergedSetup"
-                  ? "replay.banner.divergedSetup"
-                  : "replay.banner.otherBuild",
-            { n: banner.n },
-          )
-        : seatNoteFor(this.#host);
+    // The other layouts say it on their own Share button.
+    const sharing = this.#sharing && layout.kind === "foot";
+    const message = sharing
+      ? t("replay.link.sharing")
+      : this.#flash
+        ? this.#flash
+        : banner
+          ? t(
+              banner.kind === "failure"
+                ? "replay.banner.failure"
+                : banner.kind === "diverged"
+                  ? "replay.banner.diverged"
+                  : banner.kind === "divergedSetup"
+                    ? "replay.banner.divergedSetup"
+                    : "replay.banner.otherBuild",
+              { n: banner.n },
+            )
+          : seatNoteFor(this.#host);
     if (!message) return null;
     const rect = layout.banner;
     // Two lines on a narrow screen, so the strip is as tall as it needs to be, growing upward from the bar.
@@ -1137,15 +1010,14 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     return strip;
   }
 
-  #drawSeek(layout: TransportLayout, state: ReplayPositionState): void {
+  #drawSeek(layout: TransportLayout, state: ReplayPositionState, look: BarLook): void {
     const { info } = state;
     const track = layout.track;
     const shown = this.#drag?.position ?? state.position;
     const fraction = fractionOf(shown, info.length);
     const g = this.add.graphics();
     g.fillStyle(surface.paperOnInk.hex, 0.28).fillRect(track.x, track.y, track.width, track.height);
-    const foot = layout.kind === "foot";
-    const hue = foot ? signal.caution.hex : accent.heroRed.hex;
+    const { hue, thumb } = look.seek;
     g.fillStyle(hue, 1).fillRect(track.x, track.y, Math.round(track.width * fraction), track.height);
     const midY = track.y + track.height / 2;
     for (const marker of seekMarkers(info.moments, info.length)) {
@@ -1154,7 +1026,7 @@ export class ReplayTransportOverlay extends Phaser.Scene {
       g.fillStyle(surface.paperOnInk.hex, marker.major ? 0.95 : 0.55).fillRect(x - 1, midY - half, 2, half * 2);
     }
     const thumbX = Math.round(track.x + track.width * fraction);
-    g.fillStyle(foot ? hue : surface.paperOnInk.hex, 1).fillCircle(thumbX, midY, 9);
+    g.fillStyle(thumb, 1).fillCircle(thumbX, midY, 9);
     g.lineStyle(3, hue, 1).strokeCircle(thumbX, midY, 9);
     const zone = this.add
       .zone(layout.seek.x, layout.seek.y, layout.seek.width, layout.seek.height)

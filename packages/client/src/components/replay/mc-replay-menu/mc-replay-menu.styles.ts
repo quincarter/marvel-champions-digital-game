@@ -18,12 +18,11 @@ export const McReplayMenuStyles = css`
     padding-top: 12px;
     border-top: 2px solid color-mix(in srgb, var(--mc-line-ink) 35%, transparent);
   }
-  mc-button {
+  mc-popup-button {
     height: 48px;
-    --mc-button-size: 12px;
   }
   /* An odd one out takes the whole last row. */
-  .group mc-button:last-child:nth-child(odd) {
+  .group mc-popup-button:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
 `;

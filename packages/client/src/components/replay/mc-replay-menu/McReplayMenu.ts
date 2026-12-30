@@ -1,17 +1,17 @@
-import { ThemeStyles, type McDialog } from "@mc/ui";
+import { ThemeStyles, type McDialog, type PopupButton } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { McReplayMenuStyles } from "./mc-replay-menu.styles.js";
-import type { ReplayMenuItem, ReplayMenuModel } from "./mc-replay-menu.types.js";
+import type { ReplayMenuModel } from "./mc-replay-menu.types.js";
 
 /**
  * # Replay menu
  * What a replay's bar has no room for on an upright phone (#659): a dialog with a grid of buttons, in groups, over Close.
- * The buttons scroll when they outgrow the screen. Each is a focus stop by its key; Close is `close`.
+ * The buttons scroll when they outgrow the screen. Each is a focus stop by its key.
  *
  * @element mc-replay-menu
  * @prop model - `ReplayMenuModel`.
- * @fires mc-activate - `{ key }`: a button was pressed.
+ * @fires mc-activate - `{ key }`: a button was pressed (from `mc-popup-button`).
  * @fires mc-dialog-dismiss - A tap on the scrim (from `mc-dialog`).
  */
 export class McReplayMenu extends LitElement {
@@ -31,19 +31,8 @@ export class McReplayMenu extends LitElement {
     return this.renderRoot.querySelector<McDialog>("mc-dialog")?.scroller ?? null;
   }
 
-  #press(key: string): void {
-    this.dispatchEvent(new CustomEvent("mc-activate", { detail: { key }, bubbles: true, composed: true }));
-  }
-
-  readonly #button = (item: ReplayMenuItem) =>
-    html`<mc-button
-      data-stop=${item.key}
-      kind="secondary"
-      wrap
-      .label=${item.label}
-      ?disabled=${!item.enabled}
-      @mc-press=${() => this.#press(item.key)}
-    ></mc-button>`;
+  readonly #button = (button: PopupButton) =>
+    html`<mc-popup-button wrap .button=${button} .glyph=${this.model?.glyphs[button.key] ?? null}></mc-popup-button>`;
 
   override render() {
     const model = this.model;
@@ -51,14 +40,12 @@ export class McReplayMenu extends LitElement {
     return html`<mc-dialog .heading=${model.heading} .width=${420}>
       ${model.groups
         .filter((group) => group.length > 0)
-        .map((group) => html`<div class="group">${repeat(group, (item) => item.key, this.#button)}</div>`)}
-      <mc-button
+        .map((group) => html`<div class="group">${repeat(group, (button) => button.key, this.#button)}</div>`)}
+      <mc-popup-button
         slot="footer"
-        data-stop="close"
-        kind="primary"
-        .label=${model.closeLabel}
-        @mc-press=${() => this.#press("close")}
-      ></mc-button>
+        .button=${model.close}
+        .glyph=${model.glyphs[model.close.key] ?? null}
+      ></mc-popup-button>
     </mc-dialog>`;
   }
 }
