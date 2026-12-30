@@ -568,10 +568,18 @@ const SHORT_WIDE_TABLE = { width: 1100, maxHeight: 570 } as const;
  * have that arrangement on any landscape table (`Settings.tableDensity`).
  */
 export function isShortTable({ width, height }: Pick<Rect, "width" | "height">): boolean {
+  return isWideForm(width, height) && (isShortHeight({ width, height }) || heldTableDensity() === "tablet");
+}
+
+const isWideForm = (width: number, height: number): boolean => {
   const formFactor = formFactorFor(width, height);
-  const wide = formFactor === "tabletLandscape" || formFactor === "desktop";
+  return formFactor === "tabletLandscape" || formFactor === "desktop";
+};
+
+/** Whether a table laid out at `size` is short for its height alone, whatever Table density says. */
+export function isShortHeight({ width, height }: Pick<Rect, "width" | "height">): boolean {
   const low = width >= SHORT_WIDE_TABLE.width ? SHORT_WIDE_TABLE.maxHeight : SHORT_TABLE_MAX_HEIGHT;
-  return wide && (height < low || heldTableDensity() === "tablet");
+  return isWideForm(width, height) && height < low;
 }
 
 /** The space round the table's zones, and between them. */

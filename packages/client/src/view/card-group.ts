@@ -7,6 +7,7 @@
  */
 
 import { CARD_ASPECT, rectsOverlap, type Rect } from "./layout.js";
+import { isTallRow } from "./low-table.js";
 import { everyTile, FAN_ROOM, MOST_WIDE, openFan } from "./stack-fan.js";
 import { playPlaces } from "./tile-rows.js";
 
@@ -452,6 +453,8 @@ export interface GearPlace<Group> {
   readonly rect: Rect;
   /** The narrowest tile of this group that lies side by side here, where rows were shared to keep all in sight. */
   readonly least?: number;
+  /** Its heading has the room for Sort at its end, whatever lies after it in the row. */
+  readonly sorts?: boolean;
 }
 
 const GEAR_GAP = 9;
@@ -824,7 +827,9 @@ export function sortPlace<Group>(
   places: readonly GearPlace<Group>[],
 ): { readonly group: Group; readonly chip: Rect; readonly heading: Rect } | null {
   const row = places.filter(({ rect }) => rect.y === places[0]!.rect.y && !headingBeside(rect));
-  const last = row.filter(({ rect }) => rect.width >= SORT.from).sort((a, b) => b.rect.x - a.rect.x)[0];
+  const last =
+    row.find(({ sorts }) => sorts) ??
+    row.filter(({ rect }) => rect.width >= SORT.from).sort((a, b) => b.rect.x - a.rect.x)[0];
   if (!last) return null;
   const { x, y, width } = last.rect;
   const chip = { x: x + width - SORT.width, y, width: SORT.width, height: GROUP_HEADING };
@@ -940,6 +945,70 @@ function largerTogether<Group>(
   return best.places;
 }
 
+/** The narrowest tiles of a tall row (`isTallRow`), and of a group whose cards lie in a stack there. */
+const TALL = { ally: 56, plain: 50, stack: 88, leastStack: 72 } as const;
+/** The width of a heading that says how many are ready too. */
+const HEADING_READY = { ally: 108, plain: 122 } as const;
+/** An ally's share of what a tall row has to spare, beside another card's. */
+const TALL_ALLY = 3;
+
+/**
+ * Every group side by side in one row of tall tiles. Your allies always stay out; the largest of the others fold into
+ * stacks until the rest fit. Null where not even that does.
+ */
+function tallRow<Group extends string>(
+  area: Rect,
+  groups: readonly Held<Group>[],
+  ally: Group,
+  /** Sort lies in this row. */
+  sorts: boolean,
+): readonly GearPlace<Group>[] | null {
+  const room = area.width - GEAR_GAP * (groups.length - 1);
+  const across = (count: number, each: number): number => count * each + GROUP_GAP * (count - 1);
+  const isAlly = ({ group }: Held<Group>): boolean => group === ally;
+  const folds = groups.filter((each) => !isAlly(each) && each.count > 1).sort((a, b) => b.count - a.count);
+  // Over the allies, which are the widest, where there are several of them.
+  const lead = groups.findIndex((each) => isAlly(each) && each.count > 1);
+  const sorter = sorts ? (lead >= 0 ? lead : groups.length - 1) : -1;
+  const readyFor = (each: Held<Group>, at: number): number =>
+    HEADING_READY[isAlly(each) ? "ally" : "plain"] + (at === sorter ? SORT.width + SORT.gap : 0);
+  const steps = [...folds.keys(), folds.length].map((folded) => ({ folded, stack: TALL.stack as number }));
+  for (const { folded, stack } of [...steps, { folded: folds.length, stack: TALL.leastStack }]) {
+    const stacks = folds.slice(0, folded);
+    const out = (each: Held<Group>): boolean => !stacks.includes(each);
+    const least = groups.map((each) =>
+      out(each) ? Math.max(across(each.count, isAlly(each) ? TALL.ally : TALL.plain), SEEN.tile) : stack,
+    );
+    const spare = room - sumOf(least);
+    if (spare < 0) continue;
+    // First to the headings that would lose their words, then to the cards.
+    const wants = groups.map((each, at) => Math.max(0, readyFor(each, at) - least[at]!));
+    let left = spare;
+    const given = wants.map((want) => {
+      if (want > left) return 0;
+      left -= want;
+      return want;
+    });
+    const weights = groups.map((each) => (out(each) ? each.count : 1) * (isAlly(each) ? TALL_ALLY : 1));
+    let x = area.x;
+    return groups.map((each, at) => {
+      const width = Math.floor(least[at]! + given[at]! + (left * weights[at]!) / sumOf(weights));
+      const rect = { ...area, x, width };
+      x += width + GEAR_GAP;
+      const sortsHere = at === sorter && width >= readyFor(each, at);
+      return {
+        group: each.group,
+        rect,
+        ...(out(each) ? { least: TALL.plain } : {}),
+        ...(sortsHere ? { sorts: true } : {}),
+      };
+    });
+  }
+  return null;
+}
+
+const sumOf = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
+
 /**
  * `smallGearPlaces`, its groups sharing rows where that draws their cards larger, and with a heading for every group the
  * place has no height for.
@@ -952,9 +1021,21 @@ export function smallPlayLie<Group extends string>(
   heading: number,
   /** False where a deck's tile goes at the head of a row: a group that shares one is too narrow to give it the width. */
   shares = true,
+  /** A low table (`isShortHeight`), which has its groups in one row of tall tiles where that holds them. */
+  lowTable = false,
 ): SmallPlayLie<Group> {
   const cramped = allies === rest ? crampedColumn(rest, groups, ally, heading) : null;
   if (cramped) return cramped;
+  if (lowTable && shares && isTallRow(rest)) {
+    const own = allies === rest ? undefined : groups.find(({ group }) => group === ally);
+    const row = tallRow(
+      rest,
+      groups.filter((each) => each !== own),
+      ally,
+      !own,
+    );
+    if (row) return { places: [...(own ? [{ group: own.group, rect: allies }] : []), ...row], headings: [] };
+  }
   const usual = smallGearPlaces(allies, rest, groups, ally, heading);
   const all = shares ? largerTogether(usual, allies, rest, groups, ally, heading) : usual;
   const low = all.filter(({ rect }) => rect.height < LOWEST_GROUP);

@@ -8,12 +8,14 @@
 import {
   CARD_ASPECT,
   CHROME_HEIGHT,
+  isShortHeight,
   isShortTable,
   scaledHand,
   scaleOf,
   type LayoutOptions,
   type Rect,
 } from "../../view/layout.js";
+import { pilesAbreast } from "../../view/low-table.js";
 import { overReplay } from "../over-replay.js";
 import {
   isReplay,
@@ -199,10 +201,13 @@ function sideways({ formFactor, area, viewport, options }: PlaceInput): Ungroupe
   const upper = Math.round((inner - gap) * 0.54);
   const lowerY = y + upper + gap;
   const lower = inner - upper - gap;
-  const villainWidth = Math.round(Math.min(width * 0.3, Math.max(84, upper * CARD_ASPECT)));
+  // A low table draws the hero and the villain as whole cards, in places of that shape.
+  const low = isShortHeight(viewport);
+  const villainWidth = Math.round(Math.min(width * (low ? 0.36 : 0.3), Math.max(84, upper * CARD_ASPECT)));
   const villain: Rect = { x: villainRight - villainWidth, y, width: villainWidth, height: upper };
   const threat: Rect = { x: left, y, width: villain.x - gap - left, height: upper };
-  const pilesWidth = clamp(Math.round(width * 0.125), 40, 60);
+  const pilesIn = (mat: number): number => (low ? pilesAbreast(mat) : null) ?? clamp(Math.round(width * 0.125), 40, 60);
+  const pilesWidth = pilesIn(width);
   const encounter: Rect = { x: villainRight - pilesWidth, y: lowerY, width: pilesWidth, height: lower };
   const enemies: Rect = { x: left, y: lowerY, width: encounter.x - gap - left, height: lower };
 
@@ -211,10 +216,13 @@ function sideways({ formFactor, area, viewport, options }: PlaceInput): Ungroupe
   const teamWidth = options.playerCount > 2 ? TEAM_COLUMN.more : TEAM_COLUMN.one;
   const cardsRight = options.playerCount > 1 ? heroRight - teamWidth - gap : heroRight;
   const heroUpper = Math.round((inner - gap) * 0.54);
-  const me: Rect = { x: heroLeft, y, width: Math.round((heroRight - heroLeft) * 0.31), height: heroUpper };
+  const heroWidth = Math.round((heroRight - heroLeft) * 0.31);
+  const meWidth = low ? Math.max(84, Math.round(heroUpper * CARD_ASPECT)) : heroWidth;
+  const me: Rect = { x: heroLeft, y, width: meWidth, height: heroUpper };
   const playArea: Rect = { x: heroLeft, y, width: cardsRight - heroLeft, height: inner };
   const restY = y + heroUpper + gap;
-  const myPiles: Rect = { x: cardsRight - pilesWidth, y: restY, width: pilesWidth, height: y + inner - restY };
+  const myWidth = pilesIn(cardsRight - heroLeft);
+  const myPiles: Rect = { x: cardsRight - myWidth, y: restY, width: myWidth, height: y + inner - restY };
   const team: Rect | null =
     options.playerCount > 1 ? { x: heroRight - teamWidth, y: y - 2, width: teamWidth, height: inner + 4 } : null;
 
