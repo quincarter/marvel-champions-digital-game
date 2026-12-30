@@ -152,7 +152,6 @@ function drawTileLine(
     ctx.makeTapTarget(rect, id, () => ctx.controller.onCharacterTap(id), undefined, undefined, undefined, "answer", id);
   switch (line.kind) {
     case "attachments":
-      // As strong as its strongest card, not as the scheme under it: either can be the choice without the other.
       return drawSchemeAttachments(ctx, [rect], line.attachments, 1);
     case "note": {
       const { note } = line;
