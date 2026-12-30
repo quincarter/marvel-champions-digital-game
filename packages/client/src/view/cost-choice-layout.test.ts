@@ -171,8 +171,10 @@ test("a bar lays out the same at the height it asked for, at every width and han
 
 test("an iPhone SE held sideways offers the few quick numbers that fit in one row, so its hand stays", () => {
   const count = quickCountThatFits(583, ROW, 6, 56);
-  expect(count).toBe(3);
-  expect(costStepperLayout(583, ROW, count, 56, 108).height).toBe(ROW);
+  expect(count).toBe(2);
+  const layout = costStepperLayout(583, ROW, count, 56, 108);
+  expect(layout.height).toBe(ROW);
+  expect(layout.question.width).toBeGreaterThanOrEqual(130);
   // A portrait phone has room for none beside the steps: it takes the second row, with all six.
   expect(quickCountThatFits(375, ROW, 6, 56)).toBe(6);
 });

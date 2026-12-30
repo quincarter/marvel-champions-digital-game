@@ -52,6 +52,8 @@ const STEPPER = { step: 44, valueWidth: 56, confirmWidth: 72, least: 44 + 56 + 4
 const QUICK_CELL = STEPPER.step + COUNT_GAP;
 /** The narrowest the question gets beside the controls, on two lines. */
 const LEAST_QUESTION = 90;
+/** What it is left while there are still two quick numbers: its letters stay a size to read. */
+const FAIR_QUESTION = 130;
 
 /** What the − value + Confirm … Cancel row leaves the question and the quick numbers. */
 const besideSteps = (barWidth: number): number =>
@@ -63,8 +65,8 @@ const besideSteps = (barWidth: number): number =>
  */
 export function quickCountThatFits(barWidth: number, rowHeight: number, most: number, maxHeight: number): number {
   if (rowHeight * 2 <= maxHeight) return most;
-  const inRow = Math.floor((besideSteps(barWidth) - LEAST_QUESTION) / QUICK_CELL);
-  return inRow >= 2 ? Math.min(most, inRow) : most;
+  const inRow = (question: number): number => Math.floor((besideSteps(barWidth) - question) / QUICK_CELL);
+  return inRow(LEAST_QUESTION) >= 2 ? Math.min(most, Math.max(2, inRow(FAIR_QUESTION))) : most;
 }
 
 /**

@@ -424,6 +424,13 @@ export function isDeckDiscardSize(state: GameState | undefined, choice: Pick<Pen
   return frame?.kind === "effects" && frame.effects[frame.cursor + 1]?.kind === "payDeckDiscardChoice";
 }
 
+/** Whether a `chooseNumber` asks for the X of a Response's or Interrupt's cost (the engine's `askCostX`). */
+function isCostX(state: GameState | undefined, choice: Pick<PendingChoice, "frameId">): boolean {
+  if (!state || choice.frameId === null) return false;
+  const frame = state.stack.find((candidate) => candidate.frameId === choice.frameId);
+  return frame?.kind === "window" && frame.awaiting === "costX";
+}
+
 /** What a `chooseFromList` prompt asks for, by its list (docs/phase7-wave7.md §3.33). */
 const CHOICE_LIST_TITLES: Record<ChoiceList, MessageKey> = { cardType: "choice.title.cardType" };
 
@@ -532,9 +539,7 @@ export function promptTitleOf(
         ? tPlural("choice.title.deckDiscardUpTo", prompt.max)
         : t("choice.title.deckDiscardRange", { min: prompt.min, max: prompt.max });
     }
-    // The X of a Response's cost: the engine's own labels say so ("X = 3", `askCostX`), which a long count never lists.
-    if (counts?.options?.length && counts.options.every(({ optionId, label }) => label === `X = ${optionId}`))
-      return t("costChoice.counters.chooseX");
+    if (counts && isCostX(state, { frameId: counts.frameId ?? null })) return t("costChoice.counters.chooseX");
     return prompt.min === prompt.max
       ? t("choice.title.numberExact", { n: prompt.min })
       : t("choice.title.numberRange", { min: prompt.min, max: prompt.max });

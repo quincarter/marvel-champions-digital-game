@@ -29,9 +29,9 @@ import {
   type TargetQuery,
 } from "@mc/engine";
 import type { AbilityId } from "@mc/content";
-import { en } from "../i18n/en.js";
 import { t, tPlural, type MessageKey } from "../i18n/translate.js";
 import { eachPlayerPhrase } from "./ability-label.js";
+import { shownCounterName } from "./grid-space-name.js";
 import { traitWord } from "./ability-refusal.js";
 import { COUNT_BUTTON_LIMIT } from "./quick-numbers.js";
 
@@ -502,11 +502,8 @@ export function costChoicePromptFor(
  * A counter type as a player reads it: the engine's `allPurpose` is "all-purpose" ("genérico" in Spanish), and the
  * others are in the game log's words ("carga" for a Uses keyword's "charge"), or as the card data names them.
  */
-const counterTypeName = (type: string): string => {
-  if (type === "allPurpose") return t("costChoice.counterTypes.allPurpose");
-  const key = `logLine.counterType.${type}`;
-  return Object.hasOwn(en, key) ? t(key as MessageKey) : type;
-};
+const counterTypeName = (type: string): string =>
+  type === "allPurpose" ? t("costChoice.counterTypes.allPurpose") : shownCounterName(type);
 
 /** Every way of taking `amount` counters from what a card holds, `byType`, the card's own order kept. */
 function counterSplits(

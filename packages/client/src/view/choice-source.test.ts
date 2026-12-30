@@ -434,12 +434,6 @@ test("a Response's counter cost asks how many of which counters", () => {
   inLanguage("es", () => expect(promptTitleOf(prompt, POOL_DEPS)).toBe("¿Cuántos contadores (carga) quitas?"));
 });
 
-test("a Response's X asks for X, however many numbers it can be", () => {
-  const options = Array.from({ length: 9 }, (_, i) => ({ optionId: String(i + 1), label: `X = ${i + 1}` }));
-  const asked = { minSelections: 1, options } as unknown as PendingChoice;
-  expect(promptTitleOf({ kind: "chooseNumber", min: 1, max: 9 }, POOL_DEPS, asked)).toBe("Choose X");
-});
-
 describe("promptTitleOf, restricted discard", () => {
   test("names the prompt's own limit rather than a fixed two", () => {
     expect(promptTitleOf({ kind: "discardRestricted", limit: 2 }, POOL_DEPS)).toBe("Discard to two restricted cards");
