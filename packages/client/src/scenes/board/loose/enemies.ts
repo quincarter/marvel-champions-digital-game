@@ -310,15 +310,17 @@ function roomIn(
 /** The active villain: a bare card at the right of its spot. */
 function drawActiveVillain(ctx: BoardDrawContext, card: Rect, active: CharacterPanel, model: BoardModel): void {
   const dropped: string[] = [];
+  let foot = card.y + card.height * 0.86;
   drawCharacter(ctx, card, active, {
     shape: "card",
     // What is attached to him is drawn by `drawGroupedVillain`, never as chips on the card.
     attachmentsElsewhere: true,
     onTagDropped: (tag) => dropped.push(tag),
+    onStatBlock: (top) => (foot = Math.min(foot, top ?? foot)),
   });
   const seat =
     model.villains.length > 1 ? model.villains.find((one) => one.panel.instanceId === active.instanceId) : undefined;
-  drawVillainTags(ctx, card, active, seat, dropped);
+  drawVillainTags(ctx, card, active, seat, dropped, foot);
 }
 
 /** Another villain: a tile of his picture, with each card attached to him to press; a defeated one is a line of words. */
@@ -338,6 +340,8 @@ function drawVillainTags(
   panel: CharacterPanel,
   seat: VillainPanel | undefined,
   dropped: readonly string[],
+  /** Where his health, or the plates over it, start. */
+  foot: number,
 ): void {
   const tags: { readonly words: string; readonly fill: number }[] = [];
   const plain = (words: string | null): void => {
@@ -358,7 +362,7 @@ function drawVillainTags(
   ];
   // Under the printed name and the status marks: down the right side, then the left.
   const top = card.y + Math.max(34, card.height * 0.16);
-  const rows = Math.max(1, Math.floor((card.y + card.height * 0.86 - top) / 17));
+  const rows = Math.max(1, Math.floor((foot - top) / 17));
   const spots: Rect[] = [card.x + card.width * 0.42, card.x + 4].flatMap((x) =>
     Array.from({ length: rows }, (_unused, at) => ({ x, y: top + at * 17, width: card.width * 0.55, height: 14 })),
   );

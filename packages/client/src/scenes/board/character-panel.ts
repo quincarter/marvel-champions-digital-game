@@ -66,6 +66,7 @@ import {
   type PipStatus,
   type StatTile,
 } from "../../view/board-model.js";
+import { withoutGuard } from "../../view/foot-plates.js";
 import { hpFromValue } from "../../view/hp-motion.js";
 import {
   CARD_ASPECT,
@@ -83,6 +84,7 @@ import { lerp } from "../../view/motion-math.js";
 import { abilityLineWithLimit } from "../../view/ability-limit-note.js";
 import { gameDeps } from "../../content/game-deps.js";
 import type { BoardDrawContext } from "./context.js";
+import { footPlates } from "./loose/foot-plates.js";
 import type { DefeatFlashState, ExhaustMotionState, StatusClearFlashState, StatusStampState } from "./motion.js";
 import { printedObstacles } from "../../view/printed-stats.js";
 import { drawPrintedStats, printedStatsOn, statIconsHere } from "./printed-stats.js";
@@ -1155,7 +1157,12 @@ function drawCardShapedPanel(
     // size.
     const keywordNote =
       rect.height >= 40
-        ? activeKeywordTag(panel.grantedKeywords, panel.inactiveKeywords, tagCapacity(inner.width))
+        ? activeKeywordTag(
+            // Guard has its own plate at the foot of a loose card.
+            ctx.looseCards ? withoutGuard(panel.grantedKeywords) : panel.grantedKeywords,
+            panel.inactiveKeywords,
+            tagCapacity(inner.width),
+          )
         : null;
     if (keywordNote) {
       const reservedSoFar =
@@ -1226,12 +1233,16 @@ function drawCardShapedPanel(
   if (pictured.length > 0) {
     const column = hasStats ? columnFor(plan.reserved) : null;
     const printed = printedFor(plan.reserved, column?.hp?.y);
+    const obstacles = printed
+      ? printedObstacles(printed, panel)
+      : badgeObstacles(column?.badges ?? [], badgeFacesOf(panel));
+    const foot = column?.hp?.y ?? inner.y + inner.height - plan.reserved;
     thumbs = cardThumbLayout({
       face: inner,
       // Under the status marks, and under the card's printed name.
       top: Math.max(marksBottom + 3, inner.y + inner.height * 0.14),
-      bottom: (column?.hp?.y ?? inner.y + inner.height - plan.reserved) - 3,
-      obstacles: printed ? printedObstacles(printed, panel) : badgeObstacles(column?.badges ?? [], badgeFacesOf(panel)),
+      bottom: (ctx.looseCards ? footPlates(ctx, panel, inner, foot, obstacles).top : foot) - 3,
+      obstacles,
       count: pictured.length,
       ...(options.spare ? { spare: options.spare } : {}),
     });
@@ -1246,10 +1257,10 @@ function drawCardShapedPanel(
     const printed = printedFor(reserved, block.hp?.y);
     if (printed) drawPrintedStats(ctx, printed, panel, dim);
     drawStatBlock(ctx, printed ? { ...block, badges: [] } : block, panel, dim);
-    onStatBlock?.(
-      block.hp?.y ?? null,
-      printed ? printedObstacles(printed, panel) : badgeObstacles(block.badges, badgeFacesOf(panel)),
-    );
+    const obstacles = printed ? printedObstacles(printed, panel) : badgeObstacles(block.badges, badgeFacesOf(panel));
+    const plates = ctx.looseCards && block.hp ? footPlates(ctx, panel, inner, block.hp.y, obstacles) : null;
+    plates?.draw(dim);
+    onStatBlock?.(plates?.top ?? block.hp?.y ?? null, obstacles);
   }
   const stripTargets: { readonly rect: Rect; readonly instanceId: InstanceId }[] = [];
   const tuckTargets: {
@@ -1678,6 +1689,10 @@ export function statusEntries(
   ];
 }
 
+/** Whether a whole loose card has the health that its Guard and Tough plates stand over. */
+const platesFit = (panel: CharacterPanel, rect: Rect): boolean =>
+  panel.hp !== null && panel.stats.length > 0 && rect.height > 60;
+
 /**
  * Status pips: initial only, in the hue that exists nowhere else. The design's
  * 26px pip, scaled down only for a card too small to carry one.
@@ -1718,6 +1733,8 @@ function drawStatusPips(ctx: BoardDrawContext, rect: Rect, panel: CharacterPanel
     : 0;
   const smallChip = small && retaliate ? place(retaliateWidth) : null;
   statusEntries(ctx, panel).forEach(({ status, count, ghost }) => {
+    // On a loose card Tough is a plate over the health (`loose/foot-plates.ts`).
+    if (ctx.looseCards && status === "tough" && platesFit(panel, rect)) return;
     const label = pipLabel({ status, count });
     const fontPx = Math.max(small ? 8 : 9, Math.round(size * (label.length > 1 ? 0.46 : 0.62)));
     const width = label.length > 1 ? Math.max(size, Math.ceil(label.length * fontPx * 0.62) + 6) : size;

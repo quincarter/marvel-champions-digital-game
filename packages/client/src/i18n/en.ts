@@ -5781,6 +5781,7 @@ export const en = {
   "board.goal.unit.madness_other": "madness",
   "board.goal.unit.pursuit_one": "pursuit",
   "board.goal.unit.pursuit_other": "pursuit",
+  "board.tag.guard": "Guard",
   "board.tag.unhurtable": "Can't be hurt",
   "board.neutral.scheme": "Neutral scheme",
   "board.neutral.flipped": "Flipped · defeat him to win",

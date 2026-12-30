@@ -6,6 +6,7 @@ import type { ArtSource } from "../../../art/art-source.js";
 import { pipLabel, type CharacterPanel, type SchemePanel } from "../../../view/board-model.js";
 import { retaliateBadge } from "../../../view/combat-badges.js";
 import { engagedChipRows } from "../../../view/engaged-chips.js";
+import { footPlateRects, guardWord, withoutGuard } from "../../../view/foot-plates.js";
 import type { Rect } from "../../../view/layout.js";
 import { schemePlates } from "../../../view/scheme-plates.js";
 import type { PlateTone } from "../../../view/tile-plates.js";
@@ -79,6 +80,20 @@ function drawMarks(ctx: BoardDrawContext, rect: Rect, shown: Rect, panel: Charac
   });
 }
 
+const unguarded = (panel: CharacterPanel): CharacterPanel => ({
+  ...panel,
+  keywords: withoutGuard(panel.keywords),
+  grantedKeywords: withoutGuard(panel.grantedKeywords),
+});
+
+/** Guard over the health of a covered minion, on the part of it that shows; its Tough is among its marks. */
+function drawGuard(ctx: BoardDrawContext, rect: Rect, shown: Rect, panel: CharacterPanel): void {
+  const said = guardWord(panel);
+  if (!said) return;
+  const [at] = footPlateRects([said], shown, footOf(rect, shown).y);
+  drawTilePlate(ctx.scene, at!, said, "keyword", tileDim(ctx.controller.selection, panel.instanceId));
+}
+
 function drawCardStrip(
   ctx: BoardDrawContext,
   rect: Rect,
@@ -122,11 +137,12 @@ export function minionItem(
       const said: string[] = [];
       const under = covered(rect, shown);
       // Its corner with the marks may be under a neighbor: they go on the part that shows.
-      const face = under ? { ...alone, statuses: [], retaliate: 0 } : alone;
+      const face = under ? unguarded({ ...alone, statuses: [], retaliate: 0 }) : alone;
       drawCharacter(at, rect, face, { shape: "card", exhaustTilt: true, onTagDropped: (tag) => said.push(tag) });
       if (under) {
         drawNumbers(at, rect, shown, panel);
         drawMarks(at, rect, shown, panel);
+        drawGuard(at, rect, shown, panel);
       }
       for (const row of engagedChipRows(panel, 2, shown.width)) said.unshift(row.words);
       drawSaid(at, rect, shown, id, said);
@@ -136,6 +152,7 @@ export function minionItem(
       drawCardStrip(at, rect, shown, id, panel.art, panel.exhausted);
       drawNumbers(at, rect, shown, panel);
       drawMarks(at, rect, shown, panel);
+      drawGuard(at, rect, shown, panel);
       // A strip has room for the name alone: "S.-Man", not "vs S.-Man".
       const engaged = engagedChipRows(panel, 2, shown.width).map((row) => row.words.replace(/^vs /, ""));
       drawSaid(at, rect, shown, id, engaged);

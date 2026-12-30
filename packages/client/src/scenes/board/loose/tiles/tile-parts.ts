@@ -122,7 +122,14 @@ const plateColors = (tone: PlateTone): { readonly fill: number; readonly ink: nu
 };
 
 /** A plate of words on a tile, leaning as the bars do; a row of icons stands straight. */
-export function drawTilePlate(scene: Phaser.Scene, at: Rect, words: string, tone: PlateTone, alpha = 1): void {
+export function drawTilePlate(
+  scene: Phaser.Scene,
+  at: Rect,
+  words: string,
+  tone: PlateTone,
+  alpha = 1,
+  size = 10,
+): void {
   const { fill, ink } = plateColors(tone);
   const g = scene.add.graphics();
   const middle = at.y + at.height / 2;
@@ -131,7 +138,7 @@ export function drawTilePlate(scene: Phaser.Scene, at: Rect, words: string, tone
   if (tone === "icons") {
     g.fillRoundedRect(at.x, at.y, at.width, at.height, 4).strokeRoundedRect(at.x, at.y, at.width, at.height, 4);
   } else skewPath(g, at, middle).fillPath().strokePath();
-  drawSmallWords(scene, at, words, ink, tone === "icons" ? 11 : 10, alpha, tone === "icons");
+  drawSmallWords(scene, at, words, ink, tone === "icons" ? 11 : size, alpha, tone === "icons");
 }
 
 /** Places for cards on a plate, a card back's blue in each one taken. */

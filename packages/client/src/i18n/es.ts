@@ -5878,6 +5878,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "board.goal.unit.madness_other": "locura",
   "board.goal.unit.pursuit_one": "persecución",
   "board.goal.unit.pursuit_other": "persecución",
+  "board.tag.guard": "Guardia",
   "board.tag.unhurtable": "No recibe daño",
   "board.neutral.scheme": "Plan neutral",
   "board.neutral.flipped": "Volteado · derrótalo para ganar",

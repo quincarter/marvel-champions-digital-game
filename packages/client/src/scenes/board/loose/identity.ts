@@ -82,7 +82,7 @@ function layoutOf(
   ];
   // The status marks run along the top right, a second row under them for a Retaliate chip that needs it.
   const mark = Math.max(16, Math.min(26, Math.round(card.width * 0.2)));
-  const markRows = panel.statuses.length > 0 && (panel.retaliate ?? 0) > 0 ? 2 : 1;
+  const markRows = panel.statuses.some((pip) => pip.status !== "tough") && (panel.retaliate ?? 0) > 0 ? 2 : 1;
   return looseIdentityLayout({
     card,
     plates: identityPlates({
