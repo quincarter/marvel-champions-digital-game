@@ -24,6 +24,7 @@ import { LocalEngineHost } from "../engine/local-host.js";
 import type { SessionConfig } from "../engine/host.js";
 import { SessionStore } from "../store/session-store.js";
 import { EXCLUSION_TEST_ONLY } from "./highlights.js";
+import { inLanguage } from "../i18n/translate.js";
 import { cardName, playerName } from "./names.js";
 import {
   burstOf,
@@ -32,6 +33,7 @@ import {
   groupExclusionsByCode,
   outcomeLines,
   targetingPanelOf,
+  playRefusalWords,
 } from "./targeting-panel.js";
 
 const id = (value: string): InstanceId => value as InstanceId;
@@ -603,4 +605,10 @@ describe("touchWorded", () => {
     expect(touchWorded("Click to confirm.", false)).toBe("Click to confirm.");
     expect(touchWorded("Tap to pick", true)).toBe("Tap to pick");
   });
+});
+
+test("a maximum reached is said in the app's language, and anything else in the engine's words", () => {
+  expect(inLanguage("es", () => playRefusalWords("max 1 per player"))).toBe("máximo 1 por jugador");
+  expect(playRefusalWords("max 2 per host")).toBe("max 2 per host");
+  expect(playRefusalWords("max 1 Armor card per player")).toBe("max 1 Armor card per player");
 });

@@ -200,6 +200,13 @@ export function targetingPanelOf(
   };
 }
 
+/** Why a card can't go to a card or a player: the maximum it has reached there, or the engine's own words. */
+export function playRefusalWords(message: string): string {
+  const [, count, per] = /^max (\d+) per (player|host)$/.exec(message) ?? [];
+  if (!count) return message;
+  return t(per === "player" ? "refusal.maxPerPlayer" : "refusal.maxPerHost", { count });
+}
+
 const refusalsOf = (
   state: GameState,
   deps: EngineDeps,
@@ -213,7 +220,7 @@ const refusalsOf = (
           attackRefusalWording(state, deps, action.instanceId, message, instanceId))
         : action.kind === "basicThwart"
           ? (thwartRefusalWording(state, deps, action.instanceId, instanceId) ?? basicRefusalWords(message))
-          : message;
+          : playRefusalWords(message);
     return { instanceId, name: cardName(state, instanceId), label: words };
   });
 
