@@ -61,7 +61,7 @@ vi.mock("../zones.js", () => ({
 
 const card = { x: 180, y: 40, width: 104, height: 145 };
 
-/** Where the notes over Rhino's card lie, with `boostCount` boost cards and `effects` on him. */
+/** Where the notes over Rhino's card lie, with what `panel` says of him. */
 function notesOver(
   panel: Partial<CharacterPanel>,
   villainLabels: BoardDrawContext["villainLabels"] = "health",
@@ -74,7 +74,7 @@ function notesOver(
     scene: {},
   } as unknown as BoardDrawContext;
   const villain = {
-    ...{ instanceId: "rhino", boostCount: 0, effects: [], inactiveKeywords: [], attachments: [] },
+    ...{ instanceId: "rhino", boostCount: 0, attachments: [] },
     ...panel,
   } as unknown as CharacterPanel;
   const model = { villains: [] } as unknown as BoardModel;
@@ -102,7 +102,7 @@ it("lays the note of his boost cards off his numbers and their bonuses", () => {
 
 it("starts his notes at his health and goes up, so few of them never reach his picture", () => {
   drawn.top = 160;
-  const notes = notesOver({ boostCount: 1, effects: ["+1 ATK"] });
+  const notes = notesOver({ boostCount: 1, unhurtable: true, hp: null });
   expect(notes.map(({ y }) => y)).toEqual([143, 126]);
 });
 
@@ -141,7 +141,7 @@ it("keeps his labels off the badge of the cards attached to him", () => {
 it("keeps his labels off that badge as the table draws him with one card attached", () => {
   drawn.top = 145;
   const panel = {
-    ...{ instanceId: "rhino", cardType: "villain", boostCount: 3, effects: ["+1 ATK"], inactiveKeywords: [] },
+    ...{ instanceId: "rhino", cardType: "villain", boostCount: 3, unhurtable: true, hp: null },
     attachments: [{ instanceId: "charge" }],
   } as unknown as CharacterPanel;
   const frame = { hitRects: new Map(), statRects: new Map(), cardArt: new Map() };
@@ -159,7 +159,7 @@ it("keeps his labels off that badge as the table draws him with one card attache
 /** What the tile of a villain nothing can hurt still says, with two boost cards, and the labels drawn off it. */
 function tileSaying(villainLabels: BoardDrawContext["villainLabels"], room: Rect) {
   const villain = {
-    ...{ instanceId: "rhino", subtitle: "", boostCount: 2, effects: ["+1 ATK"], inactiveKeywords: [], attachments: [] },
+    ...{ instanceId: "rhino", subtitle: "", boostCount: 2, attachments: [] },
     unhurtable: true,
   } as unknown as CharacterPanel;
   const seat = { panel: villain, active: true, activationOrder: null, areaLabel: null };
@@ -169,7 +169,7 @@ function tileSaying(villainLabels: BoardDrawContext["villainLabels"], room: Rect
     villains: [seat, { ...seat, panel: { instanceId: "klaw" } }],
   } as unknown as BoardModel);
   const { panel, lead } = drawn.tile!;
-  const onTile = [panel.unhurtable, panel.boostCount > 0, panel.effects.length > 0, lead.length > 0];
+  const onTile = [panel.unhurtable, panel.boostCount > 0, lead.length > 0];
   // The labels off his tile shake and leave with him.
   expect(drawn.shaken).toEqual(drawn.notes);
   expect(frame.cardArt.get("rhino") ?? []).toEqual(drawn.notes);
@@ -178,7 +178,7 @@ function tileSaying(villainLabels: BoardDrawContext["villainLabels"], room: Rect
 
 it("says each label once, on a tile or off it", () => {
   const all = tileSaying("health", { x: 0, y: 0, width: 110, height: 200 });
-  expect(all).toEqual({ onTile: 4, off: 0 });
+  expect(all).toEqual({ onTile: 3, off: 0 });
   // A narrow tile has no line for them all, and a low one gives up none of its height.
   for (const room of [
     { x: 0, y: 0, width: 110, height: 200 },
@@ -188,7 +188,7 @@ it("says each label once, on a tile or off it", () => {
     drawn.notes = [];
     drawn.shaken = [];
     const { onTile, off } = tileSaying("above", room);
-    expect(onTile + off, JSON.stringify(room)).toBe(4);
+    expect(onTile + off, JSON.stringify(room)).toBe(3);
     if (room.height === 200) expect(off).toBeGreaterThan(0);
     else expect(off).toBe(0);
   }

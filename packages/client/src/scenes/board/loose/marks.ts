@@ -24,8 +24,8 @@ export const marksOn = (ctx: BoardDrawContext, id: InstanceId): readonly CardMar
   (ctx.tableMarks?.byCard.get(id) ?? []).filter((mark) => !mark.of || !ctx.frame.countedInPlay.has(mark.of));
 
 /**
- * `id`'s marks on the card at `rect`, at its right under the name bar, where no rules text is (where ORDER and ACTIVE
- * sit on a villain). Takes no press: the card answers.
+ * `id`'s marks on the card at `rect`, at its right under the name bar, where no rules text is. Takes no press: the card
+ * answers.
  */
 export function drawCardMarks(ctx: BoardDrawContext, rect: Rect, id: InstanceId): void {
   const marks = marksOn(ctx, id);

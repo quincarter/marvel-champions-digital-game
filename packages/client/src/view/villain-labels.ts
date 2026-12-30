@@ -4,7 +4,6 @@
  */
 import { t } from "../i18n/translate.js";
 import type { CharacterPanel, VillainPanel } from "./board-model.js";
-import { inactiveKeywordNote } from "./keyword-tags.js";
 import type { Rect } from "./layout.js";
 import { FACE_LEAST } from "./low-table.js";
 import { plateWidth } from "./picture-tile.js";
@@ -28,10 +27,9 @@ export interface VillainLabel {
 
 /**
  * What a bare card does not say: that nothing can hurt him, which of several villains he is (`seat`: active, turn
- * order, area), facedown boost cards, any lasting effect and a switched-off keyword.
+ * order, area) and his facedown boost cards.
  */
 export function villainLabelsOf(panel: CharacterPanel, seat?: VillainPanel): readonly VillainLabel[] {
-  const note = (key: string, words: string | null): VillainLabel[] => (words ? [{ key, words, tone: "note" }] : []);
   return [
     ...(panel.unhurtable
       ? [
@@ -48,9 +46,15 @@ export function villainLabelsOf(panel: CharacterPanel, seat?: VillainPanel): rea
       ...{ key, words },
       tone: tone === "good" ? ("good" as const) : ("note" as const),
     })),
-    ...(panel.boostCount > 0 ? note("boost", t("board.note.boostHidden", { count: panel.boostCount })) : []),
-    ...panel.effects.flatMap((words) => note(`effect:${words}`, words)),
-    ...note("inactive", inactiveKeywordNote(panel.inactiveKeywords)),
+    ...(panel.boostCount > 0
+      ? [
+          {
+            key: "boost",
+            words: t("board.note.boostHidden", { count: panel.boostCount }),
+            tone: "note" as const,
+          },
+        ]
+      : []),
   ];
 }
 
@@ -59,24 +63,11 @@ export const steadyLabelsOf = (panel: CharacterPanel, seat?: VillainPanel): read
   villainLabelsOf({ ...panel, boostCount: Math.max(1, panel.boostCount) }, seat).map(({ words }) => words);
 
 /** What his tile still says with the labels `off` it (`VillainLabel.key`). */
-export function panelWithout(panel: CharacterPanel, off: ReadonlySet<string>): CharacterPanel {
-  const lost = new Set(off.has("inactive") ? panel.inactiveKeywords.map((word) => word.toLowerCase()) : []);
-  const inForce = (word: string): boolean => !lost.has(word.toLowerCase());
-  return {
-    ...panel,
-    unhurtable: panel.unhurtable === true && !off.has("unhurtable"),
-    boostCount: off.has("boost") ? 0 : panel.boostCount,
-    effects: panel.effects.filter((words) => !off.has(`effect:${words}`)),
-    // The tile leaves a switched-off keyword out by this list, so with the note gone the keyword goes too.
-    ...(lost.size > 0
-      ? {
-          inactiveKeywords: [],
-          keywords: panel.keywords.filter(inForce),
-          grantedKeywords: panel.grantedKeywords.filter(inForce),
-        }
-      : {}),
-  };
-}
+export const panelWithout = (panel: CharacterPanel, off: ReadonlySet<string>): CharacterPanel => ({
+  ...panel,
+  unhurtable: panel.unhurtable === true && !off.has("unhurtable"),
+  boostCount: off.has("boost") ? 0 : panel.boostCount,
+});
 
 /** The least height a picture tile keeps under its labels: less is only its numbers and its health. */
 const TILE_LEAST = 64;

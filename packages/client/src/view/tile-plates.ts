@@ -17,7 +17,6 @@ import {
 } from "./board-model.js";
 import { retaliateBadge } from "./combat-badges.js";
 import { engagedChipRows } from "./engaged-chips.js";
-import { inactiveKeywordNote } from "./keyword-tags.js";
 import type { CardMark } from "./loose-marks.js";
 import { plateWidth, TILE_INSET, USABLE_RANK, type TilePlate } from "./picture-tile.js";
 import { sideTagOf } from "./side-panel-layout.js";
@@ -123,8 +122,6 @@ export function tilePlates(panel: CharacterPanel, facts: PlateFacts): readonly T
   add(changedHandSizeText(panel.handSize), 7, "note");
   for (const line of facts.refused) add(line, 7, "note");
   if (panel.ownerName) add(t("board.note.from", { name: panel.ownerName }), 8, "note");
-  // As on his whole card (`villainLabelsOf`); a hero's tile and a held minion's say it themselves.
-  if (panel.cardType === "villain") add(inactiveKeywordNote(panel.inactiveKeywords), 9, "note");
   const rest = [panel.ownedBy, panel.countNote, ...panel.effects, ...(panel.traitNotes ?? []), ...(facts.notes ?? [])];
   for (const words of rest) add(words, 9, "note");
   return plates;
