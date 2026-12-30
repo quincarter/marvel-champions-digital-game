@@ -211,8 +211,8 @@ export function releaseUrl(repo, bundle) {
 /**
  * The bundles in `lang`'s all-media file (scripts/assets-all-media.mjs): what the installed app downloads for a player who
  * takes every part, as `partOf` in packages/client/src/view/media-download-model.ts sorts them. The language's cards with
- * the English promos (and, for another language, the English scans it lacks), the art and the music. Not the music's
- * download copy nor the title pictures, which the app never downloads.
+ * the English promos (and, for another language, the English scans it lacks), its version 2 style cards, the art and the
+ * music. Not the music's download copy nor the title pictures, which the app never downloads.
  */
 export function allMediaBundles(manifest, lang) {
   const cards = lang === "en" ? "card-art" : `card-art-${lang}`;
@@ -221,7 +221,7 @@ export function allMediaBundles(manifest, lang) {
       b.sha256 &&
       b.dir !== "music/soundtrack" &&
       b.dir !== "art/title" &&
-      (["art", "music", cards].includes(b.group) || b.name === "card-art-promos"),
+      (["art", "music", cards, `${cards}-v2`].includes(b.group) || b.name === "card-art-promos"),
   );
   if (!bundles.some((b) => b.group === cards)) throw new Error(`no card pictures for "${lang}"`);
   return bundles;
@@ -229,14 +229,14 @@ export function allMediaBundles(manifest, lang) {
 
 /**
  * What a pull request's native previews do about the media in incoming/ (`rels`, as for `mapIncoming`), which the app
- * can't download until it is packed (.github/workflows/pr-platform-builds.yml). `full`: some of it is media an English
- * player downloads, so the previews carry their media. `note`: what their comments say after the commit, "" for nothing.
- * A full preview carries the English cards only, in both art styles, so new Spanish scans are in neither kind, and new
- * version 2 ones only in a full preview.
+ * can't download until it is packed (.github/workflows/pr-platform-builds.yml). `full`: some of it is media every
+ * English player is offered (not the version 2 cards), so the previews carry their media. `note`: what their comments
+ * say after the commit, "" for nothing. A full preview carries the English cards only, in both art styles, so new Spanish
+ * scans are in neither kind, and new version 2 ones only in a full preview.
  */
 export function previewMedia(manifest, rels) {
   const { files } = mapIncoming(manifest, rels);
-  const downloaded = allMediaBundles(manifest, "en");
+  const downloaded = allMediaBundles(manifest, "en").filter((b) => b.group !== "card-art-v2");
   const full = files.some(({ bundle }) => downloaded.includes(bundle));
   const translated = files.some(({ bundle }) => /^card-art-[a-z]{2}$/.test(bundle.group));
   const v2 = files.some(({ bundle }) => bundle.group === "card-art-es-v2" || (!full && bundle.group === "card-art-v2"));

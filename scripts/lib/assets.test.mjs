@@ -634,6 +634,9 @@ describe("incoming/", () => {
     assert.ok(names("en").includes("card-art-core") && !names("en").some((n) => n.startsWith("card-art-es")));
     assert.ok(!names("es").includes("card-art-core"));
     assert.ok(names("es").includes("card-art-es") && names("es").includes("card-art-es-fill"));
+    // The version 2 style cards, each language its own.
+    assert.ok(names("en").includes("card-art-v2") && !names("en").includes("card-art-es-v2"));
+    assert.ok(names("es").includes("card-art-es-v2") && !names("es").includes("card-art-v2"));
     assert.throws(() => allMediaBundles(real, "fr"));
   });
 

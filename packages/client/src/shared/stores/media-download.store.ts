@@ -36,9 +36,9 @@ import { computed, state } from "./signals.js";
 
 /**
  * The media groups the parts are drawn from: every card language's pictures, their version 2 style ones, the art, and
- * the music. The version 2 pictures have groups of their own so that nothing that wants the plain cards takes them:
- * the all-media file, and an older game fetching a new version's media before it updates, which reads any folder of
- * card pictures as the cards.
+ * the music. The version 2 pictures have groups of their own so that nothing that wants the plain cards takes them, such
+ * as an older game fetching a new version's media before it updates, which reads any folder of card pictures as the
+ * cards.
  */
 export const PART_GROUPS: readonly string[] = [
   "card-art",
