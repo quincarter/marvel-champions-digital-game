@@ -182,7 +182,10 @@ export interface InspectPayment {
   /** The card being paid for, or null for an ability with no hand-card subject. */
   readonly subjectInstanceId: InstanceId | null;
   readonly paid: number;
-  readonly required: number;
+  /** The cost as the pay bar prints it ("3", or "2+" with an X to choose). */
+  readonly cost: string;
+  /** How many resources are still owed (`paymentShortBy`); 0 once the picks cover the cost. */
+  readonly short: number;
   /** Every instance id the open payment could still spend — a superset of what's already spent. */
   readonly spendableInstanceIds: ReadonlySet<InstanceId>;
   /** Resources shown in the strip that can't pay for this card (`PaymentSourceView.notFor`: Finesse for a hero card). */
@@ -1389,8 +1392,8 @@ const targetForWord = (kind: string): string => {
 /** "Cost 3 — you have 2 resources committed, 1 short." — null unless `payment` is open for this exact instance. */
 function paymentMessage(payment: InspectPayment | null, instanceId: InstanceId): string | null {
   if (!payment || payment.subjectInstanceId !== instanceId) return null;
-  const short = payment.required - payment.paid;
-  const values = { cost: payment.required, paid: payment.paid, short };
+  const { cost, paid, short } = payment;
+  const values = { cost, paid, short };
   return t(short > 0 ? "inspect.status.paying.short" : "inspect.status.paying.enough", values);
 }
 

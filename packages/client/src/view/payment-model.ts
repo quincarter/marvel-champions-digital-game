@@ -1219,6 +1219,14 @@ const spendXOf = (
 const spentAsX = (x: SpendX | undefined, pool: ResourcePool, requirement: ResolvedRequirement): number =>
   x ? Math.min(mostSpendableX(pool, requirement, x.resource), x.max ?? Infinity) : 0;
 
+/** How many more resources the picks owe: by count, or by type when enough were picked but of the wrong one. */
+export const paymentShortBy = (view: Pick<PaymentView, "paid" | "required" | "outstanding">): number =>
+  Math.max(
+    view.required - view.paid,
+    view.outstanding.reduce((total, { count }) => total + count, 0),
+    0,
+  );
+
 /** How many resources the player chooses to spend on top of the fixed cost ("spend up to 2", "spend X"), or null. */
 function chosenSpendRange(
   query: PaymentQuery,

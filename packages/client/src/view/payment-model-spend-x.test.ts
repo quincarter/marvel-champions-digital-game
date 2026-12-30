@@ -8,7 +8,7 @@ import { describe, expect, test } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
 import { actionAbilityCost } from "./cost-choice-model.js";
 import { wastedPayHint } from "./guide-hints.js";
-import { beginPayment, paymentView, togglePayment } from "./payment-model.js";
+import { beginPayment, paymentShortBy, paymentView, togglePayment } from "./payment-model.js";
 
 const STRIKE = "06006";
 const CHASE = "06013"; // Chase Them Down: 1 [mental]
@@ -67,6 +67,7 @@ describe("the pay bar of an event that spends X", () => {
     const short = view(chase);
     expect(short).toMatchObject({ paid: 1, required: 2, requiredLabel: "2+", command: null, overpaid: 0 });
     expect(short.outstanding).toEqual([{ type: "energy", count: 1 }]);
+    expect(paymentShortBy(short)).toBe(1);
     expect(view(energy, chase)).toMatchObject({ paid: 3, payReady: true, overpaid: 0, overpaidNote: null });
   });
 
@@ -76,12 +77,15 @@ describe("the pay bar of an event that spends X", () => {
     const twoOthers = view(chase, other);
     expect(twoOthers).toMatchObject({ paid: 2, command: null });
     expect(twoOthers.outstanding).toEqual([{ type: "energy", count: 1 }]);
+    // Inspect says the same: two picked, and still 1 short.
+    expect(paymentShortBy(twoOthers)).toBe(1);
   });
 
   test("what neither the printed cost nor X can take is still overpaid, and the warning names what was needed", () => {
     const { state, me, ids, view } = paying(CHASE, ENERGY, "06003"); // Defender of the Nine Realms
     const [, chase, energy, other] = ids as [InstanceId, InstanceId, InstanceId, InstanceId];
     const over = view(energy, chase, other);
+    expect(paymentShortBy(over)).toBe(0);
     expect(over).toMatchObject({ paid: 4, payReady: true, overpaid: 1 });
     expect(wastedPayHint(state, POOL_DEPS, me, over)?.facts).toEqual({ paid: 4, required: 3, overpay: 1 });
   });

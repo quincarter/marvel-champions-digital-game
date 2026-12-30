@@ -71,7 +71,8 @@ describe("Inspect on a card in play with a resource ability", () => {
     const payment: InspectPayment = {
       subjectInstanceId: null,
       paid: 0,
-      required: 2,
+      cost: "2",
+      short: 2,
       spendableInstanceIds: new Set([muscles]),
     };
     const model = inspectModel(state, muscles, null, state.players[0]!.playerId, POOL_DEPS, { payment });
