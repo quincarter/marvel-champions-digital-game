@@ -325,9 +325,9 @@ export { spendPays } from "./payable.js";
 export {
   addPools,
   combineRequirements,
-  countUsableAs,
   declaredPool,
   EMPTY_POOL,
+  mostSpendableX,
   paidAsDeclared,
   paidSetOptionId,
   paidSetsAsDeclared,

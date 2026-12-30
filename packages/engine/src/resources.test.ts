@@ -6,7 +6,7 @@ import { applyCommand, replay, sessionApply, startSession, type GameSession } fr
 import { playerId, type InstanceId } from "./ids.js";
 import { paymentFor } from "./legal.js";
 import { mustInstance, mustPlayer } from "./query.js";
-import { countUsableAs, describeRequirement, paidWith, poolOf, requirementOf, satisfies } from "./resources.js";
+import { describeRequirement, mostSpendableX, paidWith, poolOf, requirementOf, satisfies } from "./resources.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility, type StubAbility } from "./testing/abilities.js";
 import {
@@ -108,7 +108,24 @@ describe("resource pools (RRG 'Cost', wild resources)", () => {
   it("counts a wild as the type the payer declares", () => {
     expect(paidWith(poolOf({ wild: 1 }), "energy")).toBe(true);
     expect(paidWith(poolOf({ mental: 2 }), "energy")).toBe(false);
-    expect(countUsableAs(poolOf({ energy: 2, wild: 1, mental: 3 }), "energy")).toBe(3);
+  });
+
+  it("'Spend X [energy]' leaves the energy for X when other resources pay the fixed cost (issue #1818)", () => {
+    const x = (pool: Parameters<typeof poolOf>[0], cost: Parameters<typeof requirementOf>[0]) =>
+      mostSpendableX(poolOf(pool), requirementOf(cost), "energy");
+    expect(x({ energy: 2, wild: 1, mental: 3 }, 0)).toBe(3);
+    expect(x({ energy: 1, physical: 1 }, 1)).toBe(1);
+    expect(x({ energy: 3, mental: 1 }, 1)).toBe(3);
+    // More non-energy than the cost takes is overpaid, never X.
+    expect(x({ energy: 1, physical: 3 }, 1)).toBe(1);
+    // The energy itself pays what nothing else can.
+    expect(x({ energy: 2 }, 1)).toBe(1);
+    expect(x({ energy: 1 }, 1)).toBe(0);
+    expect(x({ physical: 2 }, 1)).toBe(0);
+    // A typed part of the cost takes its own type first: the [physical] cannot pay for it.
+    expect(x({ energy: 1, physical: 1 }, { energy: 1 })).toBe(0);
+    expect(x({ energy: 1, wild: 1, physical: 1 }, { mental: 1 })).toBe(1);
+    expect(mostSpendableX(poolOf({ energy: 1, physical: 2 }), requirementOf(1), "any")).toBe(2);
   });
 });
 

@@ -20,16 +20,20 @@ import { en } from "../i18n/en.js";
 import { listAnd, t, type MessageKey } from "../i18n/translate.js";
 import type { AbilityId, ResourceIconType } from "@mc/content";
 import {
+  addPools,
   cardOf,
   controllerOf,
   doubledPaymentSource,
+  EMPTY_POOL,
   locateCard,
   minimumChosenX,
+  mostSpendableX,
   paymentFor,
   paymentSourceWith,
   playCostOf,
   searchFindableIfSpent,
   sizedAtX,
+  type AbilityCost,
   type ActionRef,
   type Command,
   type CostChoices,
@@ -41,6 +45,7 @@ import {
   type PaymentSource,
   type PlayerId,
   type ResolvedRequirement,
+  type ResourcePool,
 } from "@mc/engine";
 import { costReductionOptionsFor, costReductionTotal, type CostReductionOption } from "./cost-reduction-model.js";
 import { actionAbilityCost } from "./cost-choice-model.js";
@@ -1048,6 +1053,10 @@ export function paymentView(
     (total, optionId) => total + (countsToCost(optionId) ? poolTotal(byOption.get(optionId)?.pool) : 0),
     0,
   );
+  const payingPool = picked.reduce<ResourcePool>(
+    (pool, optionId) => (countsToCost(optionId) ? addPools(pool, byOption.get(optionId)?.pool ?? EMPTY_POOL) : pool),
+    EMPTY_POOL,
+  );
   const overpayOnlyPaid = picked.reduce(
     (total, optionId) => total + (countsToCost(optionId) ? 0 : poolTotal(byOption.get(optionId)?.pool)),
     0,
@@ -1092,11 +1101,13 @@ export function paymentView(
           : null,
     };
   });
-  // A chosen-size cost (`chosenResources`) spends up to `max` and overpays the rest; any other cost spends what it
-  // requires. Only counted once the engine accepts the selection.
+  // A chosen-size cost (`chosenResources`) spends up to `max` and overpays the rest, a "spend X" cost spends its X as
+  // well (RRG 1.8 "Cost", p. 13: only what is beyond the cost is overpaid); any other cost spends what it requires. Only counted once the engine accepts the selection.
   const exhaustTiles = [...exhaustPickTiles(state, payment), ...pickGroupTiles(state, payment)];
   const pickGroups = pickGroupBases(query.sources);
-  const requiredTotal = poolTotal(requirement) + (query.chosenResources?.max ?? 0);
+  const requiredTotal =
+    poolTotal(requirement) +
+    (query.chosenResources?.max ?? spentAsX(spendXOf(state, deps, playerId, payment), payingPool, requirement));
   const overpaid = accepted ? Math.max(0, paid - requiredTotal) + overpayOnlyPaid : 0;
   return {
     headline,
@@ -1187,6 +1198,20 @@ export interface AllianceHelper {
   readonly instanceIds: readonly InstanceId[];
 }
 
+type SpendX = NonNullable<AbilityCost["resourcesX"]>;
+
+/** The "spend X" part of the cost being paid: an ability's, or the played event's beside its printed cost. */
+const spendXOf = (
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  { action, abilityId }: PaymentState,
+): SpendX | undefined => actionAbilityCost(state, deps, playerId, action, abilityId)?.resourcesX;
+
+/** How many of the picked resources X takes, as the engine reads the payment (`resourceVars`). */
+const spentAsX = (x: SpendX | undefined, pool: ResourcePool, requirement: ResolvedRequirement): number =>
+  x ? Math.min(mostSpendableX(pool, requirement, x.resource), x.max ?? Infinity) : 0;
+
 /** How many resources the player chooses to spend on top of the fixed cost ("spend up to 2", "spend X"), or null. */
 function chosenSpendRange(
   state: GameState,
@@ -1196,8 +1221,7 @@ function chosenSpendRange(
 ): { readonly min: number; readonly max: number | null } | null {
   const chosen = payment.query.chosenResources;
   if (chosen) return chosen;
-  if (payment.action.kind !== "useAbility") return null;
-  const x = actionAbilityCost(state, deps, playerId, payment.action)?.resourcesX;
+  const x = spendXOf(state, deps, playerId, payment);
   return x ? { min: x.min ?? 0, max: x.max ?? null } : null;
 }
 

@@ -266,8 +266,8 @@ import {
 import {
   addPools,
   combineRequirements,
-  countUsableAs,
   EMPTY_POOL,
+  mostSpendableX,
   payableWithOneType,
   satisfiesPrinted,
   canBePaidFor,
@@ -288,6 +288,7 @@ import {
   TYPED_RESOURCES,
   wildDeclarationFault,
   wildDeclarations,
+  withSpentX,
   type PaidTypesRead,
   type ResolvedRequirement,
   type ResourcePool,
@@ -2348,9 +2349,7 @@ function paidRequirementOf(
     return { ...requirement, generic: requirement.generic + chosen };
   }
   const x = cost?.resourcesX;
-  const xPaid = x ? (resourceVarsRead[x.bind] ?? 0) : 0;
-  const xSlot = x && x.resource !== "any" ? x.resource : "generic";
-  const withX: ResolvedRequirement = xPaid > 0 ? { ...requirement, [xSlot]: requirement[xSlot] + xPaid } : requirement;
+  const withX = x ? withSpentX(requirement, x.resource, resourceVarsRead[x.bind] ?? 0) : requirement;
   return satisfies(pool, withX) ? withX : requirement;
 }
 
@@ -6044,8 +6043,7 @@ export function resourceVars(
   if (chosen !== null) vars["cost.resources"] = chosen;
   if (cost?.resourcesX) {
     const { resource, max } = cost.resourcesX;
-    const usable = resource === "any" ? poolTotal(pool) : countUsableAs(pool, resource);
-    const paid = Math.max(0, usable - requirementTotal(requirement));
+    const paid = mostSpendableX(pool, requirement, resource);
     // "Up to N" caps X; overpaying stays legal (docs/phase7-wave3.md §3.25).
     const x = max === undefined ? paid : Math.min(paid, max);
     if (x < (cost.resourcesX.min ?? 0)) return { code: "insufficient_resources", message: "X is too small" };
