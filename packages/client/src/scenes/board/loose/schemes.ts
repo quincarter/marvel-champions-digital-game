@@ -44,10 +44,11 @@ import { drawSchemeAttachments, drawSchemeStack, drawScrollingRows, drawStripAcr
 import { edgeState, looseDim } from "../selection.js";
 import { addTapTarget } from "../tap-target.js";
 import { drawTuckedRow } from "../tucked-row.js";
+import { schemeNoteUnder } from "../../../view/scheme-note.js";
 import { SCHEME_ASPECT, schemesPlaces } from "../../../view/card-group.js";
 import { hostOfGroup } from "../../../view/stack-state.js";
 import { drawBesideGroups, drawCardGroup } from "./card-group.js";
-import { paintScheme, SCHEME_READ, schemeHolders, schemeItem } from "./group-items.js";
+import { paintScheme, SCHEME_READ, schemeHolders, schemeItem, showsWhole } from "./group-items.js";
 import { drawDangerPlate } from "./danger-plate.js";
 import { roomBesideSchemes, takeBesideSchemes } from "./beside-schemes.js";
 import { lightFocusedCaptive } from "./captive-tile.js";
@@ -341,11 +342,17 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
   });
   const places = schemesMirrored(ctx.standardZones) ? schemesTurned(rect, usual) : usual;
   mains.forEach((scheme, index) => {
-    const rect = places.mains[index]!;
+    const card = places.mains[index]!;
+    const others = [...places.mains.filter((other) => other !== card), ...(places.sides ? [places.sides] : [])];
+    const { height } = footStripLayout(scheme.subtitle, card.width);
+    const note = scheme.perRound && showsWhole(ctx, card, scheme) ? schemeNoteUnder(card, rect, others, height) : null;
     drawBesideGroups(ctx, scheme.instanceId, {
       look: "whole",
-      rect,
-      draw: (at) => paintScheme(at, rect, rect, scheme),
+      rect: card,
+      draw: (at) => {
+        paintScheme(at, card, card, scheme);
+        if (note) drawFootStrip(at.scene, note, scheme.subtitle, "note", 1);
+      },
     });
   });
   if (!places.sides) return;

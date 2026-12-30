@@ -194,10 +194,13 @@ export function schemeItem(scheme: SchemePanel): GroupItem {
   };
 }
 
+/** Whether `scheme` is drawn as its whole card there, not as the tile that says more. */
+export const showsWhole = (ctx: BoardDrawContext, rect: Rect, scheme: SchemePanel): boolean =>
+  rect.width / rect.height < 2 && rect.width >= SCHEME_READ && !saysMore(ctx, scheme);
+
 /** A scheme's whole card, or its tile where that says more. */
 export function paintScheme(ctx: BoardDrawContext, rect: Rect, shown: Rect, scheme: SchemePanel): void {
-  const card = rect.width / rect.height < 2;
-  if (card && rect.width >= SCHEME_READ && !saysMore(ctx, scheme)) return paintWholeScheme(ctx, rect, scheme, shown);
+  if (showsWhole(ctx, rect, scheme)) return paintWholeScheme(ctx, rect, scheme, shown);
   paintSchemeTile(ctx, rect, scheme);
   if (!covered(rect, shown)) return;
   const dim = tileDim(ctx.controller.selection, scheme.instanceId);
