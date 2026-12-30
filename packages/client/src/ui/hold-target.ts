@@ -127,9 +127,9 @@ export function bindHoldTarget(scene: Phaser.Scene, zone: Phaser.GameObjects.Zon
 
   // A press no zone judged still lands, through the scene's tap router (`ui/tap.ts`): by this card's id, whichever zone
   // saw it. A press right after a redraw does reach the new zone (`ui/fresh-zones.ts`), so what is left is a card drawn
-  // during the very event that pressed or released it. A zone that did see the press began it, so its gesture says what
-  // it was (a drag, a hold). One that no zone saw never armed the hold timer, so it is a tap only if it was shorter than
-  // a hold.
+  // during the very event that pressed or released it, and one with no `key` that was redrawn mid-press. A zone that did
+  // see the press began it, so its gesture says what it was (a drag, a hold). One that no zone saw never armed the hold
+  // timer, so it is a tap only if it was shorter than a hold.
   const bounds = zone.getBounds();
   registerTap(
     scene,

@@ -13,7 +13,7 @@
  * So the queues are emptied before each pointer event is handed out, and zones not drawn yet are ordered by the display
  * list. Only between events: what a handler creates still waits for the next event, so none reaches a control that it
  * drew itself. A control drawn under a finger already down does hear the release, as it always did a frame later, and
- * every control knows that for no press of its own (`view/press-arm.ts`).
+ * every tap control knows that for no press of its own (`view/press-arm.ts`).
  */
 import type Phaser from "phaser";
 
