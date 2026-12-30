@@ -11,7 +11,10 @@ import {
   reportValueText,
 } from "./report-fact-entry.js";
 
-const choiceOf = (prompt: unknown): Pick<PendingChoice, "prompt"> => ({ prompt }) as Pick<PendingChoice, "prompt">;
+const choiceOf = (prompt: unknown, options: readonly string[] = []): Pick<PendingChoice, "prompt" | "options"> =>
+  ({ prompt, options: options.map((optionId) => ({ optionId })) }) as unknown as PendingChoice;
+const numbers = (min: number, max: number): string[] =>
+  Array.from({ length: max - min + 1 }, (_, index) => String(min + index));
 const entry = reportNumberEntryOf(choiceOf({ kind: "reportFact", fact: "minutesAway", answer: "wholeNumber" }))!;
 
 describe("reportNumberEntryOf", () => {
@@ -23,7 +26,23 @@ describe("reportNumberEntryOf", () => {
 
   test("a yes/no report and other prompts get none (the option list handles them)", () => {
     expect(reportNumberEntryOf(choiceOf({ kind: "reportFact", fact: "talkedThisPhase", answer: "yesNo" }))).toBeNull();
-    expect(reportNumberEntryOf(choiceOf({ kind: "chooseNumber", min: 0, max: 4 }))).toBeNull();
+    expect(reportNumberEntryOf(choiceOf({ kind: "chooseNumber", min: 0, max: 4 }, numbers(0, 4)))).toBeNull();
+  });
+
+  test("a long count gets one too, from its least to its most, and answers with an option of its own", () => {
+    const options = numbers(1, 30);
+    const count = reportNumberEntryOf(choiceOf({ kind: "chooseNumber", min: 1, max: 30 }, options))!;
+    expect(count).toMatchObject({ min: 1, max: 30, start: 1 });
+    expect(reportControlEnabled(count, 1, "minus")).toBe(false);
+    expect(reportControlEnabled(count, 30, "plus")).toBe(false);
+    const all = pressReportControl(count, 1, reportControlsOf(count).at(-1)!);
+    expect(reportValueText(count, all)).toBe("30 / 30");
+    expect(options).toContain(reportAnswerOf(count, all)[0]);
+  });
+
+  test("a count with gaps keeps its option list, since not every number answers it", () => {
+    const options = numbers(0, 12).filter((id) => id !== "7");
+    expect(reportNumberEntryOf(choiceOf({ kind: "chooseNumber", min: 0, max: 12 }, options))).toBeNull();
   });
 });
 

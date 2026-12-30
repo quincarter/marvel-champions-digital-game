@@ -76,6 +76,19 @@ describe("costCountsLayout", () => {
 
 describe("costStepperLayout", () => {
   for (const width of [320, ...WIDTHS]) {
+    test(`six quick numbers keep clear of the rest of a ${width} px bar, wide enough to press`, () => {
+      const l = costStepperLayout(width, ROW, 6);
+      expect(l.quick).toHaveLength(6);
+      const boxes = [l.minus, l.value, l.plus, ...l.quick, l.confirm, l.cancel];
+      boxes.forEach((a, i) => {
+        expect(a.x).toBeGreaterThanOrEqual(0);
+        expect(a.x + a.width).toBeLessThanOrEqual(width);
+        expect(a.y + a.height).toBeLessThanOrEqual(l.height);
+        expect(overlap(l.question, a)).toBe(false);
+        boxes.slice(i + 1).forEach((b) => expect(overlap(a, b)).toBe(false));
+      });
+      l.quick.forEach((box) => expect(box.width).toBeGreaterThanOrEqual(MIN_COUNT_WIDTH));
+    });
     test(`one row of controls clear of each other and Cancel on a ${width} px bar`, () => {
       const l = costStepperLayout(width, ROW);
       const boxes = [l.minus, l.value, l.plus, l.confirm, l.cancel];

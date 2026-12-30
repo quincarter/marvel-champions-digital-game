@@ -33,39 +33,52 @@ export interface CostCountsLayout {
 }
 
 export interface CostStepperLayout {
-  /** The bar's whole height: one `rowHeight`, plus the question's own line when it is stacked above the controls. */
+  /** The bar's whole height: a `rowHeight` per row, plus the question's own line when it is stacked above the controls. */
   readonly height: number;
   /** The question: beside the controls when there is room, else on its own line above them. */
   readonly question: BarBox & { readonly stacked: boolean };
   readonly minus: BarBox;
   readonly value: BarBox;
   readonly plus: BarBox;
+  /** The quick numbers: after + where the bar has the width, else on a row of their own under the controls. */
+  readonly quick: readonly BarBox[];
   readonly confirm: BarBox;
   readonly cancel: BarBox;
 }
 
-/** The − value + Confirm … Cancel stepper a long list of counts becomes: one `rowHeight` row, the question beside or above. */
-export function costStepperLayout(barWidth: number, rowHeight: number): CostStepperLayout {
+/** The − value + (quick numbers) Confirm … Cancel stepper a long list of counts becomes, the question beside or above. */
+export function costStepperLayout(barWidth: number, rowHeight: number, quickCount = 0): CostStepperLayout {
   const cancelWidth = cancelWidthOf(barWidth);
   const cancelX = barWidth - cancelWidth - 10;
   const step = 44;
   const valueWidth = 56;
   const confirmWidth = 72;
-  const controls = step + valueWidth + step + confirmWidth + COUNT_GAP * 3;
+  const least = step + valueWidth + step + confirmWidth + COUNT_GAP * 3;
+  const quickRoom = quickCount * (step + COUNT_GAP);
+  const inRow = cancelX - COUNT_GAP - least - quickRoom - 12 >= 220;
+  const controls = least + (inRow ? quickRoom : 0);
   const besideWidth = cancelX - COUNT_GAP - controls - 12;
   const beside = besideWidth >= 90;
   const top = beside ? 0 : QUESTION_ROW;
   const left = beside ? 12 + Math.min(besideWidth, 220) + 4 : Math.max(6, cancelX - COUNT_GAP - controls);
   const box = (x: number, width: number): BarBox => ({ x, y: top + 4, width, height: rowHeight - 8 });
+  const afterPlus = left + 2 * step + valueWidth + COUNT_GAP * 3;
+  const under = Math.min(MAX_COUNT_WIDTH, (barWidth - 20 - COUNT_GAP * (quickCount - 1)) / Math.max(1, quickCount));
+  const quick = Array.from({ length: quickCount }, (_, i): BarBox =>
+    inRow
+      ? box(afterPlus + i * (step + COUNT_GAP), step)
+      : { ...box((beside ? left : 10) + i * (under + COUNT_GAP), under), y: top + rowHeight + 4 },
+  );
   return {
-    height: top + rowHeight,
+    height: top + rowHeight * (quickCount > 0 && !inRow ? 2 : 1),
     question: beside
       ? { x: 12, y: 0, width: Math.min(besideWidth, 220), height: rowHeight, stacked: false }
       : { x: 12, y: 4, width: barWidth - 24, height: QUESTION_ROW - 4, stacked: true },
     minus: box(left, step),
     value: box(left + step + COUNT_GAP, valueWidth),
     plus: box(left + step + valueWidth + COUNT_GAP * 2, step),
-    confirm: box(left + 2 * step + valueWidth + COUNT_GAP * 3, confirmWidth),
+    quick,
+    confirm: box(afterPlus + (inRow ? quickRoom : 0), confirmWidth),
     cancel: box(cancelX, cancelWidth),
   };
 }

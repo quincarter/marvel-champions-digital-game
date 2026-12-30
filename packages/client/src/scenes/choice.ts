@@ -291,6 +291,7 @@ import {
   reportControlEnabled,
   reportControlLabel,
   reportControlsOf,
+  reportLimitReason,
   reportNumberEntryOf,
   reportValueOf,
   reportValueText,
@@ -4889,7 +4890,7 @@ export class ChoiceOverlay extends Phaser.Scene {
           type: typeRole.barTitle,
           rect,
           enabled: reportControlEnabled(entry, value, control),
-          reason: control === "minus" ? "0 is the least" : "that is the most",
+          reason: reportLimitReason(entry, control),
           selected: control.startsWith("set:") && Number(control.slice(4)) === value,
           onClick: () => this.#pressReport(entry, control),
         }),
@@ -4912,7 +4913,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const gap = 6;
     const perRow = Math.max(1, Math.min(picks.length, Math.floor((area.width + gap) / (hit.target + 20 + gap))));
     const cell = (area.width - gap * (perRow - 1)) / perRow;
-    label(this, area.x, stepRow.y + side + 10, "quick picks", typeRole.label, surface.ink.hex, ink.label);
+    label(this, area.x, stepRow.y + side + 10, t("choice.number.quick"), typeRole.label, surface.ink.hex, ink.label);
     const pickTop = stepRow.y + side + 30;
     picks.forEach((control, index) => {
       const col = index % perRow;
