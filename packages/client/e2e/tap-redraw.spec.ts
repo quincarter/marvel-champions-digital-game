@@ -5,11 +5,12 @@ import { openApp } from "./wave6-helpers-b.js";
 import { boardText, boardUp, facts, playFromHand, startDevGame, waitForBoardText, payWith } from "./x-men-helpers.js";
 
 /**
- * A tap is lost when a redraw lands inside it or in the frame just before it: every redraw destroys and recreates the
- * zones, and Phaser hit-tests a zone created this frame only from the next one (`ui/tap.ts`, the scene tap router).
- * These presses are the worst case, a whole tap (down and up) in the same JavaScript task as a forced redraw, so no
- * zone that exists when the press begins is hit-testable. Raw events on purpose, not the verified `press`: the first
- * press is what is under test. Outcomes are read from the game's own state.
+ * A tap beside a redraw: every redraw destroys and recreates the zones, and Phaser alone hit-tests a new one only from
+ * the next frame. `ui/fresh-zones.ts` readies them for the press that comes sooner, and the scene tap router
+ * (`ui/tap.ts`) completes one the redraw lands inside. These presses are the worst case, a whole tap (down and up) in
+ * the same JavaScript task as a forced redraw. Raw events on purpose, not the verified `press`: the first press is what
+ * is under test. Outcomes are read from the game's own state. Swipes, holds and pulls have a test of their own,
+ * `table-layouts/playmat/press-in-redraw.phone.spec.ts`.
  */
 
 const UNCANNY = "36018";

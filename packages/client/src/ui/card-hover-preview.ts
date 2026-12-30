@@ -259,10 +259,11 @@ export class HoverPreview {
   #topmost: Rect | null = null;
   /**
    * The scene has been drawn again and Phaser can't say yet what is under the pointer: it takes new objects into its
-   * hit test at the next frame, and orders them by what it last rendered. Until then `#topmost` stands, so a popover
-   * stays up through a redraw, and `#onUpdate` looks again once the new pictures are rendered. Until the mouse has
-   * `moved`, only `keep` comes back, the card whose popover was up or on its way: another card drawn under a mouse at
-   * rest opens nothing. `shown`: the card whose popover was up, which comes back with no delay.
+   * hit test at the next frame (or pointer event, `ui/fresh-zones.ts`), and orders them by what it last rendered. Until
+   * then `#topmost` stands, so a popover stays up through a redraw, and `#onUpdate` looks again once the new pictures
+   * are rendered. Until the mouse has `moved`, only `keep` comes back, the card whose popover was up or on its way:
+   * another card drawn under a mouse at rest opens nothing. `shown`: the card whose popover was up, which comes back with
+   * no delay.
    */
   #fresh: {
     readonly keep: string | null;

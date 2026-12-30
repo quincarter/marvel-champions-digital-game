@@ -98,8 +98,9 @@ export interface PressTarget {
 
 /**
  * Whether the object the hit test found on top owns the press, rather than the topmost control at the point
- * (`PressTarget.foreign`). A press shield takes hits from the moment it is made and the controls drawn over it a frame
- * later (`ui/press-shield.ts`), so in between it is only their backing: it owns the press where no control is above it.
+ * (`PressTarget.foreign`). A press shield takes hits from the moment it is made and the controls drawn over it only from
+ * the next event (`ui/press-shield.ts`), so in between it is only their backing: it owns the press where no control is
+ * above it.
  * `shield` and `control` are index paths (`view/draw-order.ts`), `shield` null when the object on top is not one.
  */
 export function ownsPress(
@@ -123,13 +124,12 @@ interface Gesture {
 /**
  * Judges a press by where it went down and came up, not by which game object instance existed at each moment.
  *
- * The bug it exists to prevent: a redraw (a hover, a store update, a resize) destroys and recreates every zone, and
- * Phaser does not hit-test a zone created this frame until the next one. A tap that straddles a redraw therefore
- * reaches a destroyed zone on the way down or no zone on the way up, and is lost, whether the redraw came after the
- * touch began or in the very frame before it. A control is its place and its name, so a gesture is a tap on control
- * X when the pointer went down over X and came up over X, within the tap slop (a touch) and a time limit, whatever
- * zones came and went in between. Framework-free: the caller resolves "what is under this point" from its own
- * registry of controls (`ui/tap.ts`) and passes the answer in.
+ * The bug it exists to prevent: a redraw (a hover, a store update, a resize) destroys and recreates every zone, so a tap
+ * that straddles one goes down on a zone that is then destroyed and comes up on a new one that never saw the press, and
+ * neither completes it. A control is its place and its name, so a gesture is a tap on control X when the pointer went
+ * down over X and came up over X, within the tap slop (a touch) and a time limit, whatever zones came and went in
+ * between. Framework-free: the caller resolves "what is under this point" from its own registry of controls
+ * (`ui/tap.ts`) and passes the answer in.
  *
  * What it will not do: complete a press that began on another control or another screen (the up resolves to a
  * different id, or to none), a press that began over a foreign object, a touch that strayed past the slop (a scroll),
