@@ -39,6 +39,7 @@ import { drawCardMarks } from "./marks.js";
 import { isWideTable } from "../../../view/wide-table.js";
 import { shownName } from "../../../view/shown-name.js";
 import { villainLead } from "../../../view/tile-plates.js";
+import { labelledCard } from "../../../view/villain-labels.js";
 import { drawPictureTile } from "./tiles/picture-tile.js";
 import { appSession } from "../../../session.js";
 
@@ -159,20 +160,25 @@ export function drawLooseEnemies(
 /** The villain as his card with his numbers, and what is attached to him as edges beside it, else on its badge. */
 function drawGroupedVillain(
   ctx: BoardDrawContext,
-  card: Rect,
+  room: Rect,
   active: CharacterPanel,
   model: BoardModel,
   edgeRoom: Rect | null,
 ): void {
   const from = ctx.scene.children?.list.length ?? 0;
   const id = active.instanceId;
+  const { card, labels } = placeLabels(ctx, room, active, model, {
+    shape: "card",
+    // His card stays against the edges that peek out beside it.
+    ...(edgeRoom ? { towards: edgeRoom.x < room.x ? ("left" as const) : ("right" as const) } : {}),
+  });
   drawBesideGroups(ctx, id, {
     look: "whole",
     rect: card,
     draw: (at) => {
       // Behind him, so they are drawn first.
       if (edgeRoom) drawAttachmentEdges(at, card, active.attachments, edgeRoom, id, PRINTED_BONUS);
-      drawActiveVillain(at, card, { ...active, attachments: [] }, model);
+      drawActiveVillain(at, card, { ...active, attachments: [] }, model, labels);
     },
   });
   const held = edgeRoom || ctx.stacks.opened === "attached" ? undefined : heldBy(ctx, active);
@@ -309,12 +315,109 @@ function roomIn(
   return rect && { rect, villain: ownSpot ? villain : null };
 }
 
-/** The active villain: a bare card at the right of its spot. */
-export function drawActiveVillain(ctx: BoardDrawContext, card: Rect, active: CharacterPanel, model: BoardModel): void {
+/** One of the villain's labels. */
+interface VillainLabel {
+  readonly words: string;
+  readonly fill: number;
+  /** His health bar says it wherever it stands on his card. */
+  readonly onHealth?: true;
+}
+
+/** A label with its place off his card, null while it stands on it. */
+interface PlacedLabel extends VillainLabel {
+  readonly spot: Rect | null;
+}
+
+const seatOf = (model: BoardModel, { instanceId }: CharacterPanel): VillainPanel | undefined =>
+  model.villains.length > 1 ? model.villains.find((one) => one.panel.instanceId === instanceId) : undefined;
+
+/**
+ * What a bare card does not say: that nothing can hurt him, which of several villains he is (active, turn order, area),
+ * facedown boost cards, any lasting effect and a switched-off keyword.
+ */
+function labelsOf(panel: CharacterPanel, seat: VillainPanel | undefined): readonly VillainLabel[] {
+  const labels: VillainLabel[] = [];
+  const plain = (words: string | null): void => {
+    if (words) labels.push({ words, fill: surface.ink.hex });
+  };
+  if (panel.unhurtable)
+    labels.push({
+      words: t("board.tag.unhurtable"),
+      fill: accent.heroRed.hex,
+      ...(panel.hp ? { onHealth: true as const } : {}),
+    });
+  if (seat?.active) labels.push({ words: t("board.chip.active"), fill: signal.heal.hex });
+  if (seat && seat.activationOrder !== null) plain(t("board.chip.order", { order: seat.activationOrder }));
+  plain(seat?.areaLabel?.toUpperCase() ?? null);
+  if (panel.boostCount > 0) plain(t("board.note.boostHidden", { count: panel.boostCount }));
+  panel.effects.forEach(plain);
+  plain(inactiveKeywordNote(panel.inactiveKeywords));
+  return labels;
+}
+
+/** His labels and his card in `room`, where the Villain's labels setting has them. */
+export function placeLabels(
+  ctx: BoardDrawContext,
+  room: Rect,
+  active: CharacterPanel,
+  model: BoardModel,
+  how: Parameters<typeof labelledCard>[3],
+): { readonly card: Rect; readonly labels: readonly PlacedLabel[] } {
+  const labels = labelsOf(active, seatOf(model, active));
+  if (ctx.villainLabels === "health") return { card: room, labels: labels.map((label) => ({ ...label, spot: null })) };
+  const { card, spots } = labelledCard(
+    room,
+    ctx.villainLabels,
+    labels.map(({ words }) => words),
+    how,
+  );
+  return { card, labels: labels.map((label, index) => ({ ...label, spot: spots[index]! })) };
+}
+
+/** The labels that stand off his card. */
+function drawPlacedLabels(ctx: BoardDrawContext, labels: readonly PlacedLabel[]): void {
+  for (const { spot, words, fill } of labels)
+    if (spot) drawTileChip(ctx.scene, spot, words, spot.width, fill, surface.paper.hex, 1);
+}
+
+/** The active villain as a tile of his picture, which says itself whatever does not stand off it. */
+export function drawActiveVillainTile(
+  ctx: BoardDrawContext,
+  room: Rect,
+  active: CharacterPanel,
+  model: BoardModel,
+): void {
+  const seat = seatOf(model, active);
+  const { card, labels } = placeLabels(ctx, room, active, model, { shape: "tile" });
+  const off = new Set(labels.flatMap(({ spot, words }) => (spot ? [words] : [])));
+  const lead = seat ? villainLead(seat).filter(({ words }) => !off.has(words)) : [];
+  drawPictureTile(
+    ctx,
+    card,
+    {
+      ...active,
+      unhurtable: active.unhurtable === true && !off.has(t("board.tag.unhurtable")),
+      boostCount: off.has(t("board.note.boostHidden", { count: active.boostCount })) ? 0 : active.boostCount,
+      effects: active.effects.filter((words) => !off.has(words)),
+    },
+    lead.length > 0 ? { lead } : {},
+  );
+  drawPlacedLabels(ctx, labels);
+}
+
+/** The active villain: a bare card at the right of its spot, and his `labels` (`placeLabels`). */
+export function drawActiveVillain(
+  ctx: BoardDrawContext,
+  card: Rect,
+  active: CharacterPanel,
+  model: BoardModel,
+  labels: readonly PlacedLabel[] = placeLabels(ctx, card, active, model, { shape: "card" }).labels,
+): void {
   const dropped: string[] = [];
   let badges: readonly Rect[] = [];
   let foot = card.y + card.height * 0.86;
-  drawCharacter(ctx, card, active, {
+  const saidOff = labels.some(({ onHealth, spot }) => onHealth && spot);
+  drawCharacter(ctx, card, saidOff ? { ...active, unhurtable: false } : active, {
     shape: "card",
     // What is attached to him is drawn by `drawGroupedVillain`, never as chips on the card.
     attachmentsElsewhere: true,
@@ -324,9 +427,12 @@ export function drawActiveVillain(ctx: BoardDrawContext, card: Rect, active: Cha
       foot = Math.min(foot, top ?? foot);
     },
   });
-  const seat =
-    model.villains.length > 1 ? model.villains.find((one) => one.panel.instanceId === active.instanceId) : undefined;
-  drawVillainTags(ctx, card, active, seat, dropped, { badges, foot });
+  drawPlacedLabels(ctx, labels);
+  const onCard = labels.filter(({ onHealth, spot }) => !onHealth && !spot);
+  drawVillainTags(ctx, card, active, [...onCard, ...dropped.map((words) => ({ words, fill: surface.ink.hex }))], {
+    badges,
+    foot,
+  });
 }
 
 /** Another villain: a tile of his picture, with each card attached to him to press; a defeated one is a line of words. */
@@ -335,34 +441,15 @@ function drawOtherVillain(ctx: BoardDrawContext, slot: Rect, other: VillainPanel
   else drawPictureTile(ctx, slot, other.panel, { lead: villainLead(other) });
 }
 
-/**
- * What a bare card does not say: which of several villains it is (active, turn order, area), facedown boost cards, a
- * granted keyword its strips had no room for, and any lasting effect or switched-off keyword. Words on small plates,
- * clear of the stat badges and any attachment the card pictures.
- */
+/** `tags`: the labels on his card, and a granted keyword its strips had no room for, on small plates clear of the rest. */
 function drawVillainTags(
   ctx: BoardDrawContext,
   card: Rect,
   panel: CharacterPanel,
-  seat: VillainPanel | undefined,
-  dropped: readonly string[],
+  tags: readonly VillainLabel[],
   /** `badges`: what his numbers and their bonuses cover. `foot`: where his health, or the plates over it, start. */
   { badges, foot }: { readonly badges: readonly Rect[]; readonly foot: number },
 ): void {
-  const tags: { readonly words: string; readonly fill: number }[] = [];
-  const plain = (words: string | null): void => {
-    if (words) tags.push({ words, fill: surface.ink.hex });
-  };
-  // His health bar says it wherever he has one.
-  if (panel.unhurtable && !panel.hp) tags.push({ words: t("board.tag.unhurtable"), fill: accent.heroRed.hex });
-  if (seat?.active) tags.push({ words: t("board.chip.active"), fill: signal.heal.hex });
-  if (seat && seat.activationOrder !== null) plain(t("board.chip.order", { order: seat.activationOrder }));
-  plain(seat?.areaLabel?.toUpperCase() ?? null);
-  if (panel.boostCount > 0) plain(t("board.note.boostHidden", { count: panel.boostCount }));
-  dropped.forEach(plain);
-  panel.effects.forEach(plain);
-  plain(inactiveKeywordNote(panel.inactiveKeywords));
-
   const taken: Rect[] = [
     ...badges,
     ...panel.attachments.flatMap((attachment) => ctx.frame.hitRects.get(attachment.instanceId) ?? []),

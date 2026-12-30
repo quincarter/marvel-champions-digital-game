@@ -37,6 +37,7 @@ export const SETTING_SYNC: Readonly<Record<keyof Settings, SettingSync>> = {
   tableLayout: "synced",
   minionLayout: "synced",
   formPicker: "synced",
+  villainLabels: "synced",
   layoutOptions: "synced",
   schemeFanBackground: "synced",
   firstPlayerTokenMotion: "synced",

@@ -8,6 +8,7 @@
  */
 import { dragToTargetTables, recapViewsOffered } from "./table-view-model.js";
 import { FORM_PICKERS, type FormPicker } from "./form-picker.js";
+import { VILLAIN_LABELS, type VillainLabels } from "./villain-labels.js";
 import { MINION_LAYOUTS, type MinionLayout } from "./minion-layout.js";
 import { TABLE_DENSITIES, type TableDensity } from "./table-density.js";
 import { t } from "../i18n/translate.js";
@@ -1930,3 +1931,14 @@ export const formPickerRowInfoOf = (settings: Pick<Settings, "formPicker">) => (
 
 export const nextSettingsAfterFormPicker = (settings: Settings, value: FormPicker): Settings =>
   FORM_PICKERS.includes(value) ? { ...settings, formPicker: value } : settings;
+
+/** Where the villain's labels stand, on a layout that draws him as a loose card or a side of the table. */
+export const villainLabelsRowInfoOf = (settings: Pick<Settings, "villainLabels">) => ({
+  title: t("settings.villainLabels.title"),
+  detail: t("settings.villainLabels.detail"),
+  options: VILLAIN_LABELS.map((value) => ({ value, label: t(`settings.villainLabels.${value}`) })),
+  selected: settings.villainLabels,
+});
+
+export const nextSettingsAfterVillainLabels = (settings: Settings, value: VillainLabels): Settings =>
+  VILLAIN_LABELS.includes(value) ? { ...settings, villainLabels: value } : settings;

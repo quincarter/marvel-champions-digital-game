@@ -30,6 +30,12 @@ export const formPickerOffered = (
   layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
 ): boolean => tableLayoutEntry(saved, layouts).formPickers === true;
 
+/** Whether the chosen layout places the villain's labels as the player picks: elsewhere that setting does nothing. */
+export const villainLabelsOffered = (
+  saved: string | null,
+  layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
+): boolean => tableLayoutEntry(saved, layouts).villainLabels === true;
+
 /** Whether the chosen layout has a desktop and a tablet look: elsewhere the Table density setting does nothing. */
 export const tableDensityOffered = (
   saved: string | null,

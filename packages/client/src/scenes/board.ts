@@ -3590,6 +3590,7 @@ export class BoardScene extends Phaser.Scene {
       largeSchemes: this.#drawnSettings.largeSchemes,
       schemeStack: this.#drawnSettings.schemeStack,
       cardLabels: this.#drawnSettings.cardLabels,
+      villainLabels: this.#drawnSettings.villainLabels,
       threatMeterStyle: this.#drawnSettings.threatMeterStyle,
       requestDraw: () => {
         this.#scrollDirty = true;

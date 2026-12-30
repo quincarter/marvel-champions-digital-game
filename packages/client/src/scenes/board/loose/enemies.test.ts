@@ -32,8 +32,15 @@ vi.mock("../zones.js", () => ({
 const card = { x: 180, y: 40, width: 104, height: 145 };
 
 /** Where the notes over Rhino's card lie, with `boostCount` boost cards and `effects` on him. */
-function notesOver(panel: Partial<CharacterPanel>): readonly Rect[] {
-  const ctx = { frame: { hitRects: new Map(), statRects: new Map() }, scene: {} } as unknown as BoardDrawContext;
+function notesOver(
+  panel: Partial<CharacterPanel>,
+  villainLabels: BoardDrawContext["villainLabels"] = "health",
+): readonly Rect[] {
+  const ctx = {
+    villainLabels,
+    frame: { hitRects: new Map(), statRects: new Map() },
+    scene: {},
+  } as unknown as BoardDrawContext;
   const villain = {
     ...{ instanceId: "rhino", boostCount: 0, effects: [], inactiveKeywords: [], attachments: [] },
     ...panel,
@@ -65,6 +72,12 @@ it("starts his notes at his health and goes up, so few of them never reach his p
 it('leaves "Can\'t be hurt" to his health bar', () => {
   expect(notesOver({ unhurtable: true, hp: { current: 12, max: 12 } })).toEqual([]);
   expect(notesOver({ unhurtable: true, hp: null })).toHaveLength(1);
+});
+
+it.each(["above", "below"] as const)("has all his labels off his card with the setting at %s", (place) => {
+  const notes = notesOver({ unhurtable: true, hp: { current: 12, max: 12 }, boostCount: 1 }, place);
+  expect(notes).toHaveLength(2);
+  for (const note of notes) expect(place === "above" ? note.y < card.y + 40 : note.y > card.y + 100).toBe(true);
 });
 
 it("keeps a note above the plates over his health", () => {

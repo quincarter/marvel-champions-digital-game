@@ -250,6 +250,7 @@ export function drawTable(input: DrawTableInput): DrawnTable {
     largeSchemes: settings.largeSchemes,
     schemeStack: settings.schemeStack,
     cardLabels: settings.cardLabels,
+    villainLabels: settings.villainLabels,
     threatMeterStyle: settings.threatMeterStyle,
     requestDraw: redraw,
     openSchemeFan: () => {},

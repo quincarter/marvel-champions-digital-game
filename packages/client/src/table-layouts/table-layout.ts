@@ -255,6 +255,8 @@ export interface TableLayoutEntry extends TableLayoutIntro {
    * setting is offered.
    */
   readonly formPickers?: boolean;
+  /** It draws the villain's labels where the player picks (`Settings.villainLabels`): that setting is offered. */
+  readonly villainLabels?: boolean;
   /** On a wide screen it has whole cards or a tablet's larger pictures (`isShortTable`): Table density changes it. */
   readonly densities?: boolean;
   /** Its villain phase recap is offered as a list too (`Settings.villainRecapView`). */

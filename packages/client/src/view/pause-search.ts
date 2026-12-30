@@ -7,14 +7,21 @@
  * can change in place (a toggle, or a choice of a few options), how a press changes it, the groups, and where each
  * row of the results sits. A Settings row with no control here opens Settings on that row.
  */
-import { formPickerOffered, minionLayoutOffered, tableDensityOffered } from "./table-view-model.js";
+import {
+  formPickerOffered,
+  minionLayoutOffered,
+  tableDensityOffered,
+  villainLabelsOffered,
+} from "./table-view-model.js";
 import {
   formPickerRowInfoOf,
   minionLayoutRowInfoOf,
   nextSettingsAfterFormPicker,
   nextSettingsAfterMinionLayout,
   nextSettingsAfterTableDensity,
+  nextSettingsAfterVillainLabels,
   tableDensityRowInfoOf,
+  villainLabelsRowInfoOf,
 } from "./settings-rows.js";
 import type { EarnedItemId } from "../progression/earned-items.js";
 import type { GuidePrefs } from "../guide/guide-prefs.js";
@@ -211,6 +218,8 @@ export function pauseSettingRowsOf(settings: Settings, guide: GuidePrefs, env: P
     choice("minion-layout", minionLayoutRowInfoOf(settings), nextSettingsAfterMinionLayout);
   if (formPickerOffered(settings.tableLayout))
     choice("form-picker", formPickerRowInfoOf(settings), nextSettingsAfterFormPicker);
+  if (villainLabelsOffered(settings.tableLayout))
+    choice("villain-labels", villainLabelsRowInfoOf(settings), nextSettingsAfterVillainLabels);
   choice("inspect-card", inspectCardRowInfoOf(settings), nextSettingsAfterInspectCard);
   choice("long-press-card", longPressCardRowInfoOf(settings), nextSettingsAfterLongPressCard);
   // Shown only where the bundle carries more than one language: Settings' tabs leave it out elsewhere.

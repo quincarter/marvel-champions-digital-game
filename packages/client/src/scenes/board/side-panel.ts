@@ -126,6 +126,7 @@ import type { HeroSideCards } from "../../view/hero-side-cards.js";
 import type { CountedCard } from "../../view/counted-cards.js";
 import { flashStruck, shakeStruck } from "./loose/struck-card.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
+import { characterCardSpot } from "../../view/character-card.js";
 import { drawCharacterCard } from "./character-card.js";
 import { drawDealtParts } from "./dealt-pile.js";
 import { boardTokenSize } from "./first-player-token.js";
@@ -175,6 +176,8 @@ interface Block extends SideBlock {
   readonly attachments?: readonly InstanceId[];
   /** It says something can be used now, so the "+N" it folds into says so too. */
   readonly ready?: boolean;
+  /** One of the villain's labels, which the player may have over his card (`Settings.villainLabels`). */
+  readonly label?: true;
 }
 
 interface Pill {
@@ -342,17 +345,29 @@ export function drawSide(
 
   const taps: Tap[] = [];
   const notesCeiling = seatBadges.length > 0 ? ceiling + MIN_RING + 4 : ceiling;
+  // A villain whose card lies on his picture may have his labels off it (`Settings.villainLabels`).
+  const labelled = kind === "villain" && !low && side.card?.mode === "shown" && side.card.under !== "foot";
+  const labelsAt = labelled ? ctx.villainLabels : "health";
   /** The words over the name, and the small cards over them; `counted` lie there as cards and are not said in words. */
-  const stackWith = (counted: readonly CountedCard[]) => {
+  const stackWith = (counted: readonly CountedCard[], labelsOver = false) => {
     const asCards = new Set(counted.map(({ chip }) => chip.instanceId));
-    const blocks = blocksOf(
+    const said = blocksOf(
       ctx,
       panel,
-      { ...options, asCards, named, namedInRow, ...(formInStack ? { form: tagWords } : {}) },
+      {
+        ...options,
+        asCards,
+        named,
+        namedInRow,
+        labelsOff: labelsAt !== "health",
+        ...(formInStack ? { form: tagWords } : {}),
+      },
       info.width,
       dim,
       taps,
     );
+    const over = labelsOver ? said.filter((block) => block.label) : [];
+    const blocks = labelsOver ? said.filter((block) => !block.label) : said;
     const plan = planSideStack({
       info,
       // The notes fold sooner where Team-Up rings need the room over them.
@@ -368,11 +383,18 @@ export function drawSide(
     const room = { stackTop: plan.top, tagFoot };
     const aside =
       low || !options.aside ? null : heroAsideOf(ctx, side, options.aside, room, { host: id, cards: counted });
-    return { blocks, plan, aside };
+    return { blocks, plan, aside, over, overHeight: over.reduce((sum, { height }) => sum + height + STACK_GAP, 0) };
   };
   const counted = low || kind !== "hero" ? [] : countedOf(ctx, panel.attachments);
   const cardsToo = counted.length > 0 ? stackWith(counted) : null;
-  const { blocks, plan, aside } = cardsToo?.aside ? cardsToo : stackWith([]);
+  const overCard = labelsAt === "above" ? stackWith([], true) : null;
+  // Only while his card stays large enough to be read under them.
+  const overFits =
+    overCard !== null &&
+    side.card !== undefined &&
+    characterCardSpot(side, side.card, { stackTop: overCard.plan.top, tagFoot: tagFoot + overCard.overHeight }).mode ===
+      "shown";
+  const { blocks, plan, aside, over, overHeight } = overFits ? overCard : cardsToo?.aside ? cardsToo : stackWith([]);
 
   // What the name's line holds: the name, and the tag at its end.
   const nameReach = besideNameFits && nameTag ? name.width + NAME_TAG_GAP + nameTag.width : name.width;
@@ -439,7 +461,8 @@ export function drawSide(
 
   if (plan.hp) ctx.frame.sideHealth.set(id, plan.hp);
   const healthFrom = scene.children?.list.length ?? 0;
-  if (plan.hp && panel.hp) drawHealth(ctx, plan.hp, panel, kind, dim, low && isPhoneBar(ctx.formFactor));
+  const healthOf = labelsAt === "health" ? panel : { ...panel, unhurtable: false };
+  if (plan.hp && panel.hp) drawHealth(ctx, plan.hp, healthOf, kind, dim, low && isPhoneBar(ctx.formFactor));
   slidesAs(scene, healthFrom, SIDE_HEALTH);
   const statsFrom = scene.children?.list.length ?? 0;
   // After the bar: a bonus chip on a large burst reaches up to its foot.
@@ -468,12 +491,18 @@ export function drawSide(
   const firstCard = scene.children?.list.length ?? 0;
   drawCharacterCard(ctx, side, panel, {
     stackTop,
-    tagFoot,
+    tagFoot: tagFoot + overHeight,
     ...(aside ? { keeps: aside.keeps } : {}),
     dim,
     under: ground,
     covered: options.covers ?? [],
   });
+  // His labels, stacked on the top edge of his card.
+  let overY = (ctx.frame.characterCards.get(id)?.rest.y ?? stackTop) - overHeight;
+  for (const block of over) {
+    block.draw({ x: info.x, y: overY, width: info.width, height: block.height });
+    overY += block.height + STACK_GAP;
+  }
   // The card travels with its side.
   slidesAs(scene, firstCard, SIDE_ART);
   shakeStruck(ctx, id, firstCard);
@@ -481,7 +510,10 @@ export function drawSide(
   // speaks from a side is the active one (`talkSideOf`), never the one who has the top of it.
   const onPicture = side.card && side.card.under !== "foot" ? ctx.frame.characterCards.get(id) : undefined;
   if (!options.holdsAttached)
-    ctx.frame.sideHeads.set(kind, sideHeadroom(rect, { tagFoot, cardTop: onPicture?.rest.y ?? null, stackTop }));
+    ctx.frame.sideHeads.set(
+      kind,
+      sideHeadroom(rect, { tagFoot, cardTop: onPicture ? onPicture.rest.y - overHeight : null, stackTop }),
+    );
   // The flash is a card: the one shown on the side, else a card's shape in its middle.
   const held = ctx.frame.characterCards.get(id);
   flashStruck(ctx, id, (held?.mode === "unseen" ? undefined : held?.rest) ?? ctx.frame.hoverSizeRects.get(id) ?? hit);
@@ -810,6 +842,8 @@ function blocksOf(
     /** The attached card a low side gives by name, and whether the name stands in the row of chips. */
     readonly named: Attachment | null;
     readonly namedInRow: boolean;
+    /** The villain's labels stand off his card, "Can't be hurt" among them (`Settings.villainLabels`). */
+    readonly labelsOff?: boolean;
   },
   width: number,
   dim: number,
@@ -824,8 +858,10 @@ function blocksOf(
     text: string,
     tone: "note" | "threat" | "damage" | "ability" = "note",
     alpha = 1,
+    isLabel = false,
   ): void => {
     blocks.push({
+      ...(isLabel ? { label: true as const } : {}),
       key,
       priority,
       count: 1,
@@ -836,13 +872,14 @@ function blocksOf(
   };
 
   // His health bar says it wherever he has one.
-  if (panel.unhurtable && !panel.hp) note("unhurtable", 1, t("board.tag.unhurtable"), "damage");
+  if (panel.unhurtable && (!panel.hp || options.labelsOff))
+    note("unhurtable", 1, t("board.tag.unhurtable"), "damage", 1, true);
   (panel.traitNotes ?? []).forEach((words, index) => note(`trait${index}`, 12, words));
   if (options.form) note("form", 2, options.form);
   const handSize = changedHandSizeText(panel.handSize);
   if (handSize) note("hand", 11, handSize);
   if (panel.countNote) note("count", 10, panel.countNote);
-  panel.effects.forEach((words, index) => note(`effect${index}`, 7, words));
+  panel.effects.forEach((words, index) => note(`effect${index}`, 7, words, "note", 1, true));
   controller.refusedAbilityLines(id).forEach((words, index) => note(`refused${index}`, 2, words));
   // What hangs on this character and is one step from going off, by name, where it has no strip or card here to say it.
   const attachedHere = options.kind === "hero" || options.holdsAttached === true;
@@ -851,13 +888,13 @@ function blocksOf(
     .forEach((mark, index) => note(`mark${index}`, 1, mark.words, "damage"));
   const counters = counterNote(panel.counters);
   if (counters) note("counters", 5, counters);
-  if (panel.boostCount > 0) note("boost", 5, t("board.side.boost", { count: panel.boostCount }));
+  if (panel.boostCount > 0) note("boost", 5, t("board.side.boost", { count: panel.boostCount }), "note", 1, true);
   if (panel.damageNote) note("damage", 3, panel.damageNote, "damage");
   if (panel.threat > 0) note("threat", 3, threatNote(panel.threat)!, "threat");
   const keyword = activeKeywordTag(panel.grantedKeywords, panel.inactiveKeywords, tagCapacity(width));
   if (keyword) note("keyword", 4, keyword);
   const off = inactiveKeywordNote(panel.inactiveKeywords);
-  if (off) note("keywordOff", 6, off, "note", ink.meta);
+  if (off) note("keywordOff", 6, off, "note", ink.meta, true);
   if (options.playerId && ctx.teamUpRings?.waiting.has(options.playerId)) {
     blocks.push({
       key: "teamUp",

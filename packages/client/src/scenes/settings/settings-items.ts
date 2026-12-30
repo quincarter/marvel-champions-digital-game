@@ -114,7 +114,9 @@ import {
   nextSettingsAfterFormPicker,
   nextSettingsAfterMinionLayout,
   nextSettingsAfterTableDensity,
+  nextSettingsAfterVillainLabels,
   tableDensityRowInfoOf,
+  villainLabelsRowInfoOf,
 } from "../../view/settings-rows.js";
 import { tableLayoutRowInfoOf } from "../../view/table-view-model.js";
 import { LayoutPick } from "../table-view/layout-pick.js";
@@ -299,6 +301,9 @@ export class SettingsItems {
     );
     choice("form-picker", formPickerRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterFormPicker(appSession().settings, v)),
+    );
+    choice("villain-labels", villainLabelsRowInfoOf(settings), (v) =>
+      this.#set(nextSettingsAfterVillainLabels(appSession().settings, v)),
     );
     choice("inspect-card", inspectCardRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterInspectCard(appSession().settings, v)),

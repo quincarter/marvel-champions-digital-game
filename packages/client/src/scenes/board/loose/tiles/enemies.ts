@@ -13,7 +13,7 @@ import { surface, typeRole } from "../../../../tokens.js";
 import { textStyle } from "../../../../ui/theme.js";
 import { shownName } from "../../../../view/shown-name.js";
 import { appSession } from "../../../../session.js";
-import type { BoardModel, CharacterPanel, VillainPanel } from "../../../../view/board-model.js";
+import type { BoardModel, CharacterPanel } from "../../../../view/board-model.js";
 import { GROUP_GAP, headingBeside, hostOutPlaces, smallTableLie } from "../../../../view/card-group.js";
 import { CARD_ASPECT, rectsOverlap, type Rect } from "../../../../view/layout.js";
 import { faceCardIn, faceTagRoom } from "../../../../view/low-table.js";
@@ -37,7 +37,14 @@ import { openTuckedCards } from "../../tucked-row.js";
 import type { VillainSpot } from "../../zone-drawers.js";
 import { drawDefeatedVillain } from "../../zones.js";
 import { drawCardGroup, drawLoneCard, type GroupItem } from "../card-group.js";
-import { attackOf, drawActiveVillain, drawAttachedFan, fanAtEndBy } from "../enemies.js";
+import {
+  attackOf,
+  drawActiveVillain,
+  drawActiveVillainTile,
+  drawAttachedFan,
+  fanAtEndBy,
+  placeLabels,
+} from "../enemies.js";
 import { attachmentItem, minionItem } from "../group-items.js";
 import { paintStrip } from "../stacks.js";
 import { drawPictureTile, type PictureTileOptions } from "./picture-tile.js";
@@ -60,8 +67,6 @@ export function drawTileEnemies(
 ): void {
   const model = withoutSchemesOwn(all, ctx.frame.drawnBySchemes);
   const active = villainAside ? null : model.villain;
-  const seatOf = (id: InstanceId): VillainPanel | undefined =>
-    model.villains.length > 1 ? model.villains.find((one) => one.panel.instanceId === id) : undefined;
   const tile = (panel: CharacterPanel, options: PictureTileOptions = {}): Entry => ({
     id: panel.instanceId,
     panel,
@@ -91,13 +96,13 @@ export function drawTileEnemies(
   ];
 
   if (active) {
-    const seat = seatOf(active.instanceId);
     const at = spot ?? { ...rect, width: Math.round(rect.width * 0.3) };
-    const card = faceCardIn(ctx, at);
-    if (card) {
-      drawActiveVillain(ctx, card, { ...active, attachments: [] }, model);
+    const face = faceCardIn(ctx, at);
+    if (face) {
+      const { card, labels } = placeLabels(ctx, face, active, model, { shape: "card" });
+      drawActiveVillain(ctx, card, { ...active, attachments: [] }, model, labels);
       ctx.frame.tagRooms.set(active.instanceId, faceTagRoom(card));
-    } else drawPictureTile(ctx, at, { ...active, attachments: [] }, seat ? { lead: villainLead(seat) } : {});
+    } else drawActiveVillainTile(ctx, at, { ...active, attachments: [] }, model);
   } else if (!villainAside && spot)
     ctx.scene.add.text(spot.x + 4, spot.y + 4, t("board.noVillain"), textStyle(typeRole.label, surface.paper.hex, 0.8));
 

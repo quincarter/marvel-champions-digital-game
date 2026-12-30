@@ -13,6 +13,7 @@ export type SettingsItemId =
   | "table-layout"
   | "minion-layout"
   | "form-picker"
+  | "villain-labels"
   | "table-density"
   | "card-size"
   | "play-area-order"
@@ -118,6 +119,8 @@ export function settingsSectionsOf(input: {
   readonly minionLayouts?: boolean;
   /** The chosen layout asks "Which form?" in a yellow box: the "Forms" row beside the layout's. */
   readonly formPickers?: boolean;
+  /** The chosen layout places the villain's labels as the player picks: the "Villain's labels" row. */
+  readonly villainLabels?: boolean;
   readonly desktopWindow?: boolean;
   /** The Couch mode row, first under Animation and display: shown where a choice besides Off fits, or while on. */
   readonly couchMode?: boolean;
@@ -227,6 +230,7 @@ export function settingsSectionsOf(input: {
               ...(input.minionLayouts ? (["minion-layout"] as const) : []),
               ...(input.formPickers ? (["form-picker"] as const) : []),
               "card-labels",
+              ...(input.villainLabels ? (["villain-labels"] as const) : []),
             ],
           } satisfies SettingsSection,
         ]

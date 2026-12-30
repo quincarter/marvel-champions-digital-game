@@ -123,6 +123,7 @@ export const SETTINGS_KEYWORDS: Partial<Readonly<Record<SettingsItemId, readonly
   "table-density": ["density", "compact", "tablet", "desktop", "picture", "whole cards", "table view", "display"],
   "minion-layout": ["minions", "enemies", "stack", "fan", "tiles", "arrange", "table view"],
   "form-picker": ["forms", "change form", "which form", "ant-man", "wasp", "angel", "portrait", "cards", "table view"],
+  "villain-labels": ["can't be hurt", "active", "boost", "health bar", "above", "below", "art", "table view"],
   "play-area-hint": ["play a card to put it here", "empty", "message", "hide", "remove", "text", "table"],
   "card-labels": [
     "attachment",
