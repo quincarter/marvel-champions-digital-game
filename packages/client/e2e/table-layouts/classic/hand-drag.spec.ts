@@ -12,4 +12,4 @@ for (const [name, size, touch] of [
     test("a turn is played by hand", async ({ page }) => pullsATurn(page, "classic", size, touch));
   });
 
-test("a change of layout puts the card back", async ({ page }) => pullEndsWithTheLayout(page, "classic", "playmat"));
+test("a change of layout puts the card back", async ({ page }) => pullEndsWithTheLayout(page, "classic"));

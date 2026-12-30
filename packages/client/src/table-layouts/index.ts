@@ -48,6 +48,7 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
     minionLayouts: true,
     densities: true,
     recapViews: true,
+    dragsToTarget: true,
     load: async () => (await import("./playmat/playmat-layout.js")).playmatLayout(),
     loadOptions: async () => {
       await import("./playmat/mc-playmat-options/mc-playmat-options.js");
@@ -70,6 +71,7 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
     minionLayouts: true,
     densities: true,
     recapViews: true,
+    dragsToTarget: true,
     load: async () => (await import("./face-off/face-off-layout.js")).faceOffLayout,
     loadOptions: async () => {
       await import("./face-off/mc-face-off-options/mc-face-off-options.js");

@@ -76,7 +76,7 @@ async function open(page: Page, layout: string, size: Size, on: boolean | null =
   if (on !== null) await keepDrag(page, "dragFromHand", on);
   await page.setViewportSize(size);
   await keepLayoutIn(page, layout);
-  await openApp(page, "screen=board&unlock=all&fixture=hand-drag", { landing: "Board" });
+  await openApp(page, "screen=board&unlock=all&fixture=hand-drag&tableLayouts=test", { landing: "Board" });
   await waitFor(async () => ((await cast(page).catch(() => null))?.hand.length === 6 ? true : null), "the second hand");
   await waitFor(async () => ((await selectionOf(page)) === "idle" ? true : null), "the turn");
   await settle(page);
@@ -248,13 +248,13 @@ export async function pressesStay(page: Page, layout: string, size: Size, scroll
 }
 
 /** The table changes layout under a drag: the card goes back, and letting go then plays nothing. */
-export async function pullEndsWithTheLayout(page: Page, layout: string, other: string): Promise<void> {
+export async function pullEndsWithTheLayout(page: Page, layout: string): Promise<void> {
   const size = { width: 1440, height: 900 };
   const start = await open(page, layout, size);
   const { press, pull } = await puller(page, false, size);
   await pull(start.ids[MOCKINGBIRD]!);
   expect(await pullOf(page)).not.toBeNull();
-  await pickBehind(page, other);
+  await pickBehind(page, "dev-mirror");
   await waitFor(async () => ((await pullOf(page)) === null ? true : null), "the card to go back");
   await press.up();
   await settle(page);

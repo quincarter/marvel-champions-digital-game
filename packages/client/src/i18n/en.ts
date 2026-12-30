@@ -4025,7 +4025,7 @@ export const en = {
     "Pull a card up out of your hand and let go over the table to play it. Off, tap a card and play it from there.",
   "settings.dragToTarget.title": "Drag to attack and thwart",
   "settings.dragToTarget.detail":
-    "Drag your hero or an ally onto an enemy or a scheme, on the Playmat and Face-off tables. Where a finger scrolls the table, start the drag sideways; a card in a row that scrolls too can't be dragged. Off, use the Attack and Thwart buttons.",
+    "Drag your hero or an ally onto an enemy or a scheme, on these tables: {tables}. Where a finger scrolls the table, start the drag sideways; a card in a row that scrolls too can't be dragged. Off, use the Attack and Thwart buttons.",
   "settings.battleBanter.title": "Battle banter",
   "settings.battleBanter.detail":
     "The villain and your heroes swap remarks as a fight turns. Campaign story lines stay either way.",

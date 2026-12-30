@@ -6,7 +6,7 @@
  * still owns the actual toggle (it needs `appSession()`, which view modules never
  * import), keyed by `SettingsRowInfo.id`.
  */
-import { recapViewsOffered } from "./table-view-model.js";
+import { dragToTargetTables, recapViewsOffered } from "./table-view-model.js";
 import { MINION_LAYOUTS, type MinionLayout } from "./minion-layout.js";
 import { TABLE_DENSITIES, type TableDensity } from "./table-density.js";
 import { t } from "../i18n/translate.js";
@@ -210,7 +210,7 @@ export function settingsRowInfoOf(settings: Settings, powerSaving = false): read
     {
       id: "drag-to-target",
       title: t("settings.dragToTarget.title"),
-      detail: t("settings.dragToTarget.detail"),
+      detail: t("settings.dragToTarget.detail", { tables: dragToTargetTables() }),
       on: settings.dragToTarget,
     },
     {
