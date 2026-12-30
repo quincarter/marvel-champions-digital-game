@@ -353,7 +353,8 @@ function drawVillainTags(
   const plain = (words: string | null): void => {
     if (words) tags.push({ words, fill: surface.ink.hex });
   };
-  if (panel.unhurtable) tags.push({ words: t("board.tag.unhurtable"), fill: accent.heroRed.hex });
+  // His health bar says it wherever he has one.
+  if (panel.unhurtable && !panel.hp) tags.push({ words: t("board.tag.unhurtable"), fill: accent.heroRed.hex });
   if (seat?.active) tags.push({ words: t("board.chip.active"), fill: signal.heal.hex });
   if (seat && seat.activationOrder !== null) plain(t("board.chip.order", { order: seat.activationOrder }));
   plain(seat?.areaLabel?.toUpperCase() ?? null);
@@ -367,13 +368,14 @@ function drawVillainTags(
     ...panel.attachments.flatMap((attachment) => ctx.frame.hitRects.get(attachment.instanceId) ?? []),
     ...[...ctx.frame.statRects].flatMap(([key, rect]) => (key.startsWith(`${panel.instanceId}:`) ? [rect] : [])),
   ];
-  // Under the printed name and the status marks: down the right side, then the left.
+  // From his health up, over his text and off his picture: the right of each row, then its left, never as high as the
+  // printed name and the status marks.
   const top = card.y + Math.max(34, card.height * 0.16);
   const rows = Math.max(1, Math.floor((foot - top) / 17));
   // A small card gives them more of itself, or "BOOST ?? ×1" would be cut off.
   const share = card.width < SMALL_CARD ? 0.65 : 0.55;
-  const spots: Rect[] = [card.x + card.width * (0.97 - share), card.x + 4].flatMap((x) =>
-    Array.from({ length: rows }, (_unused, at) => ({ x, y: top + at * 17, width: card.width * share, height: 14 })),
+  const spots: Rect[] = Array.from({ length: rows }, (_unused, at) => foot - (at + 1) * 17).flatMap((y) =>
+    [card.x + card.width * (0.97 - share), card.x + 4].map((x) => ({ x, y, width: card.width * share, height: 14 })),
   );
   for (const tag of tags) {
     const spot = spots.find((candidate) => !taken.some((other) => overlaps(candidate, other))) ?? spots[0]!;

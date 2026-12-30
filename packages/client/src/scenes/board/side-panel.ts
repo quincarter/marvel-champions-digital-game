@@ -44,6 +44,7 @@ import type { VillainSides } from "../../view/shared-side.js";
 import { retaliateBadge } from "../../view/combat-badges.js";
 import { sideHeadroom } from "../../view/story-bubble-model.js";
 import { FOOT_STRIP_HEIGHT } from "../../view/foot-strip-layout.js";
+import { shieldWordsScale } from "../../view/comic-bar.js";
 import { hpFromValue } from "../../view/hp-motion.js";
 import { hpNumber, hpRatio } from "../../view/hp-format.js";
 import { activeKeywordTag, inactiveKeywordNote, tagCapacity } from "../../view/keyword-tags.js";
@@ -119,6 +120,7 @@ import {
   watchedFirst,
   type LeadChip,
 } from "./character-panel.js";
+import { drawShield } from "./loose/comic-bar.js";
 import { heroAsideOf } from "./loose/hero-aside.js";
 import type { HeroSideCards } from "../../view/hero-side-cards.js";
 import type { CountedCard } from "../../view/counted-cards.js";
@@ -833,7 +835,8 @@ function blocksOf(
     });
   };
 
-  if (panel.unhurtable) note("unhurtable", 1, t("board.tag.unhurtable"), "damage");
+  // His health bar says it wherever he has one.
+  if (panel.unhurtable && !panel.hp) note("unhurtable", 1, t("board.tag.unhurtable"), "damage");
   (panel.traitNotes ?? []).forEach((words, index) => note(`trait${index}`, 12, words));
   if (options.form) note("form", 2, options.form);
   const handSize = changedHandSizeText(panel.handSize);
@@ -1141,6 +1144,36 @@ function drawBursts(
   });
 }
 
+/** The shield of a character nothing can hurt, after the numbers on its bar, and its words where they have room. */
+function shieldBeside(
+  scene: Phaser.Scene,
+  at: Rect,
+  dim: number,
+): { readonly fit: (room: number) => number; readonly put: (x: number) => void } {
+  const GAP = 6;
+  const height = Math.round(at.height * 0.66);
+  const width = Math.round(height * 0.86);
+  const size = Math.max(11, Math.round(at.height * 0.5));
+  const g = scene.add.graphics();
+  const words = t("board.tag.unhurtable").toLocaleUpperCase();
+  const text = label(scene, 0, 0, words, { ...typeRole.rowTitle, size }, surface.paper.hex, dim);
+  text.setStroke(cssOf(surface.ink.hex), 3);
+  const whole = text.width;
+  let scale: number | null = null;
+  return {
+    fit: (room) => {
+      scale = shieldWordsScale(room - width - GAP * 2, whole, size);
+      return GAP + width + (scale === null ? 0 : GAP + whole * scale);
+    },
+    put: (x) => {
+      const middle = at.y + at.height / 2;
+      drawShield(g.clear(), { x: x + GAP, y: middle - height / 2, width, height }, dim);
+      text.setVisible(scale !== null).setScale(scale ?? 1);
+      text.setPosition(x + GAP * 2 + width, middle - text.displayHeight / 2);
+    },
+  };
+}
+
 /** The slanted health bar: green for a hero, red for a villain, "7 / 10 health" across it. */
 function drawHealth(
   ctx: BoardDrawContext,
@@ -1179,13 +1212,14 @@ function drawHealth(
     scene,
     0,
     0,
-    ` / ${hpNumber(hp.max)}${short ? "" : ` ${t("board.side.health")}`}${bonus === 0 ? "" : ` (${bonus > 0 ? "+" : ""}${bonus})`}`,
+    ` / ${hpNumber(hp.max)}${short || panel.unhurtable ? "" : ` ${t("board.side.health")}`}${bonus === 0 ? "" : ` (${bonus > 0 ? "+" : ""}${bonus})`}`,
     { ...typeRole.rowTitle, size: Math.max(11, Math.round(big * 0.55)) },
     surface.paper.hex,
     dim,
   );
   for (const text of [number, rest]) text.setStroke(cssOf(surface.ink.hex), 3);
-  fitText(rest, at.width - big * 1.6, Math.max(11, Math.round(big * 0.55)));
+  const shield = panel.unhurtable ? shieldBeside(scene, at, dim) : null;
+  fitText(rest, at.width - big * 1.6 - (shield?.fit(0) ?? 0), Math.max(11, Math.round(big * 0.55)));
   // Both stand on one baseline, low enough that the big digits sit in the middle of the bar.
   const baseline = at.y + at.height / 2 + big * 0.35;
   const stand = (text: Phaser.GameObjects.Text, x: number): void => {
@@ -1194,9 +1228,11 @@ function drawHealth(
   const show = (current: number): void => {
     paint(current);
     number.setText(hpNumber(current));
-    const x = at.x + (at.width - number.width - rest.width) / 2;
+    const read = number.width + rest.width;
+    const x = at.x + (at.width - read - (shield?.fit(at.width - skew * 2 - read) ?? 0)) / 2;
     stand(number, x);
     stand(rest, x + number.width);
+    shield?.put(x + read);
   };
   show(hp.current);
   const tick = ctx.motion.hpTick(panel.instanceId);

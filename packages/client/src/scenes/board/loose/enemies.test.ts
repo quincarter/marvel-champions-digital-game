@@ -50,10 +50,21 @@ beforeEach(() => {
 
 it("lays the note of his boost cards off his numbers and their bonuses", () => {
   // His ATK with a "+3" beside it, where the first note would lie.
-  drawn.badges = [{ x: 184, y: 74, width: 74, height: 20 }];
+  drawn.badges = [{ x: 184, y: 145, width: 74, height: 20 }];
   const notes = notesOver({ boostCount: 1 });
   expect(notes).toHaveLength(1);
   expect(rectsOverlap(notes[0]!, drawn.badges[0]!)).toBe(false);
+});
+
+it("starts his notes at his health and goes up, so few of them never reach his picture", () => {
+  drawn.top = 160;
+  const notes = notesOver({ boostCount: 1, effects: ["+1 ATK"] });
+  expect(notes.map(({ y }) => y)).toEqual([143, 126]);
+});
+
+it('leaves "Can\'t be hurt" to his health bar', () => {
+  expect(notesOver({ unhurtable: true, hp: { current: 12, max: 12 } })).toEqual([]);
+  expect(notesOver({ unhurtable: true, hp: null })).toHaveLength(1);
 });
 
 it("keeps a note above the plates over his health", () => {

@@ -62,6 +62,31 @@ export function comingPart(bar: Rect, now: number, coming: number, max: number |
   return width < 2 ? null : { ...bar, x: bar.x + from, width };
 }
 
+/** The smallest the words beside a bar's shield are drawn: under it the shield stands alone. */
+const LEAST_SHIELD_WORDS = 10;
+
+/** How big the words beside a shield are, `width` wide at `size`, in `room`: null where only the shield has room. */
+export function shieldWordsScale(room: number, width: number, size: number): number | null {
+  const scale = Math.min(1, room / Math.max(1, width));
+  return size * scale >= LEAST_SHIELD_WORDS ? scale : null;
+}
+
+/** The least a bar's numbers are shrunk to let a shield stand after them. */
+const LEAST_NUMBERS = 0.75;
+
+/**
+ * Whether a shield that takes `taken` stands after a reading `width` wide in `room`. Where it would leave the numbers
+ * too small to read, it hangs on the bar's top corner instead and they keep the whole bar.
+ */
+export const shieldInBar = (room: number, taken: number, width: number): boolean =>
+  room - taken >= width * LEAST_NUMBERS;
+
+/** A shield filling `rect`, clockwise from its top left: flat on top, its sides drawn in to a point. */
+export function shieldShape({ x, y, width, height }: Rect): readonly Point[] {
+  const at = (across: number, down: number): Point => ({ x: x + width * across, y: y + height * down });
+  return [at(0, 0.12), at(0.5, 0), at(1, 0.12), at(1, 0.5), at(0.86, 0.74), at(0.5, 1), at(0.14, 0.74), at(0, 0.5)];
+}
+
 /** The smallest number set in comic letters: under it their 7 reads as a 1. */
 const COMIC_FROM = 15;
 

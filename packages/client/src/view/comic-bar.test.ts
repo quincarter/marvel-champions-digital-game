@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { BAR_LEAN, barType, comingPart, comingStripes, leaning, wordsThatFit } from "./comic-bar.js";
+import {
+  BAR_LEAN,
+  barType,
+  comingPart,
+  comingStripes,
+  leaning,
+  shieldInBar,
+  shieldShape,
+  shieldWordsScale,
+  wordsThatFit,
+} from "./comic-bar.js";
 
 const BAR = { x: 10, y: 20, width: 140, height: 20 };
 
@@ -56,5 +66,28 @@ describe("wordsThatFit", () => {
   test("a raised maximum keeps its mark however short the bar is", () => {
     expect(wordsThatFit(raised, true, 6, widthOf)).toEqual({ number: "5", rest: "/12", word: "▲2" });
     expect(wordsThatFit(raised, true, 1, widthOf)).toEqual({ number: "5", rest: "/12", word: "▲" });
+  });
+});
+
+describe("the shield of a character nothing can hurt", () => {
+  test("its words shrink to fit, and give way to the shield alone before they are too small to read", () => {
+    expect(shieldWordsScale(100, 80, 12)).toBe(1);
+    expect(shieldWordsScale(90, 100, 12)).toBeCloseTo(0.9);
+    expect(shieldWordsScale(80, 100, 12)).toBeNull();
+    expect(shieldWordsScale(-5, 100, 12)).toBeNull();
+  });
+
+  test("it stands in the bar only where the numbers stay readable: never on the narrowest tiles", () => {
+    const [taken, health] = [14, 22];
+    expect([18, 28, 42, 90].map((bar) => shieldInBar(bar - 8, taken, health))).toEqual([false, false, true, true]);
+    // "12 / 12" on the same 42 px strip.
+    expect(shieldInBar(34, taken, 40)).toBe(false);
+  });
+
+  test("it fills its box and never leaves it", () => {
+    const xs = shieldShape(BAR).map(({ x }) => x);
+    const ys = shieldShape(BAR).map(({ y }) => y);
+    expect([Math.min(...xs), Math.max(...xs)]).toEqual([10, 150]);
+    expect([Math.min(...ys), Math.max(...ys)]).toEqual([20, 40]);
   });
 });
