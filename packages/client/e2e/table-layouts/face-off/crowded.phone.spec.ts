@@ -105,6 +105,6 @@ const drawnUnder = async (page: Page, words: string, rect: Rect) =>
     (each) =>
       each.text === words &&
       Math.abs(each.x - (rect.x + rect.width / 2)) < 8 &&
-      each.y > rect.y + rect.height / 2 &&
+      each.y > rect.y + rect.height &&
       each.y < rect.y + rect.height + 40,
   );

@@ -41,8 +41,13 @@ async function tap(page: Page, key: string): Promise<void> {
   await settle(page, { quietMs: 200, maxMs: 1500 });
 }
 
-/** A finger swipe from `from` to `to`, lifted at `to`, through CDP so it is a real touch sequence. */
-async function swipe(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
+/** A finger swipe from `from` to `to`, lifted at `to` after `beforeLift`, through CDP so it is a real touch sequence. */
+async function swipe(
+  page: Page,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  beforeLift: () => Promise<void>,
+): Promise<void> {
   const steps = 10;
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...from, id: 1 }] });
@@ -50,6 +55,7 @@ async function swipe(page: Page, from: { x: number; y: number }, to: { x: number
     const at = { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps };
     await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...at, id: 1 }] });
   }
+  await beforeLift();
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await cdp.detach();
 }
@@ -75,9 +81,15 @@ test("a 3x phone draws at 1080 x 2364, and Display > Screen changes the resoluti
   const lowest = await stopRect(page, "row:render-scale:1x");
   const before = await stored(page);
   const at = { x: lowest.x + lowest.width / 2, y: lowest.y + lowest.height / 2 };
-  await swipe(page, at, { x: at.x, y: at.y - 80 });
+  const lift = { x: at.x, y: at.y - 80 };
+  await swipe(page, at, lift, async () => {
+    await settle(page, { quietMs: 150, maxMs: 1000 });
+    const { y, height } = await stopRect(page, "row:render-scale:1x");
+    expect(y, "the body went with the finger").toBeLessThan(lowest.y);
+    expect(lift.y, "the finger is on the segment").toBeGreaterThan(y);
+    expect(lift.y, "the finger is on the segment").toBeLessThan(y + height);
+  });
   await settle(page);
-  expect((await stopRect(page, "row:render-scale:1x")).y, "the body scrolled").toBeLessThan(lowest.y - 40);
   expect(await stored(page), "a swipe that lifted on a segment changed nothing").toEqual(before);
   expect((await canvas(page)).width).toBe(1080);
 
