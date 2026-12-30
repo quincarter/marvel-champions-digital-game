@@ -1022,7 +1022,8 @@ export class ReplayTransportOverlay extends Phaser.Scene {
     const rect = layout.banner;
     // Two lines on a narrow screen, so the strip is as tall as it needs to be, growing upward from the bar.
     const wide = rect.width >= 640;
-    // The foot bar's strip is only as tall as its words: it stands over the hand for as long as the host is away.
+    // The foot bar's strip is only as tall as its words: one line fits the room kept above the bar, so the hand is only
+    // covered by a message under it.
     const base = onTop || wide || layout.kind === "foot" ? rect.height : rect.height * 2 - 2;
     const label = this.add
       .text(rect.x + 8, 0, message, textStyle({ ...typeRole.rowTitle, size: 12 }, surface.inkOnHue.hex))
