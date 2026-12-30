@@ -171,21 +171,21 @@ export async function logBesideShortTable(page: Page, layout: string): Promise<v
   expect(errors).toEqual([]);
 }
 
-/** Under a log that covers the whole table, a seat's View key does nothing: Escape then closes the log at once. */
+/** Under a log that has the whole screen, a seat's View key turns no table: Escape then closes the log at once. */
 export async function noSeatViewUnderLog(page: Page, layout: string): Promise<void> {
   const errors = trackPageErrors(page);
-  await page.setViewportSize({ width: 768, height: 1024 });
-  await manualPhase(page, layout);
+  // "Show the table beside it" off: the whole table, its heroes included, is still laid out under the phase.
+  await manualPhase(page, layout, { villainDockTable: false });
   await openApp(page, "screen=board&unlock=all&fixture=drones&seats=2", { landing: "Board" });
   await settle(page);
   await playToPhase(page);
-  await shown(page, "panelRect");
+  await settle(page);
   const peeked = () => gameFacts<string | null>(page, "(s) => s.peekSeat");
   const press = async (key: string) => {
     await page.keyboard.press(key);
     await settle(page);
   };
-  // The seat not in view. Without the log its key does turn the table.
+  // The key of the seat not in view, which has a table to turn to.
   const view = await gameFacts<string>(
     page,
     "(s) => `F${s.game.players.findIndex((p) => p.playerId !== s.perspectiveId) + 1}`",

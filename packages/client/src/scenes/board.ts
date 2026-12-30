@@ -2460,6 +2460,11 @@ export class BoardScene extends Phaser.Scene {
     return log || (this.#missionCard?.open ?? false);
   }
 
+  /** The same, or the villain phase's log, which stands there too while its dock is along the foot (#1803). */
+  #logPlaceTaken(): boolean {
+    return this.#sidePanelOpen() || this.#villainDock?.request === "log";
+  }
+
   /** No opportunistic tip (guided mode G10e part 2) may show while any of these own the screen: the usual overlay
    * list `create()`'s own keyboard/pad `binding.blocked` already checks, plus a scripted lesson step's own
    * callout/panel (`BoardGuideMount#hasCurrentStep`) — the two surfaces would otherwise collide on the same board. */
@@ -3444,7 +3449,7 @@ export class BoardScene extends Phaser.Scene {
     if (!this.#controller.paymentView()) forgetPayerPage(this);
     this.#stacks.asks(this.#askedCards(), model.perspectiveId);
     const openGroup = openGroupOf(this.#groupedModel(model, previous), this.#stacks.opened);
-    const sideOpen = this.#sidePanelOpen() || dock?.request === "log";
+    const sideOpen = this.#logPlaceTaken();
     const layoutOptions: LayoutOptions = {
       ...restingLayoutOptions({ model, chromeExtra, storyRow, guideRail, cardScale, marks }),
       ...(openGroup ? { openGroup } : {}),
@@ -3455,7 +3460,9 @@ export class BoardScene extends Phaser.Scene {
         ? this.#slidIn({ villainDock: this.#dockShown.width })
         : sideOpen && !isSmallScreen(formFactorFor(width, height))
           ? { villainDock: logDockWidthFor(width, looseTableInUse()) }
-          : {}),
+          : room?.request === "log" && !isSmallScreen(formFactorFor(width, height))
+            ? this.#slidIn({ villainDock: logDockWidthFor(width, looseTableInUse()) })
+            : {}),
       ...(room?.request === "band" ? this.#slidIn(villainBandOptions(viewport, this.#dockShown.grow)) : {}),
       ...(this.#reviewHandleShown() ? { reviewHandle: REVIEW_HANDLE_WIDTH } : {}),
       ...(this.#replay ? { replay: true } : {}),
@@ -3474,7 +3481,7 @@ export class BoardScene extends Phaser.Scene {
     const stays = villainPlaceOf(this.#stacks.opened);
     const stay = hostOfGroup(this.#stacks.opened) === null && stays !== null && groups?.stays?.includes(stays) === true;
     // An open log or mission card takes a small screen's table: the group waits under it.
-    const underPanel = atRest.smallScreen && this.#sidePanelOpen();
+    const underPanel = atRest.smallScreen && sideOpen;
     // Environments the schemes took beside them leave nothing to open.
     const taken = openGroup?.group === "environments" && !atRest.opened;
     if (!underPanel && (!openGroup || !groups?.opens || stay || taken)) this.#stacks.fold();
@@ -6437,7 +6444,7 @@ export class BoardScene extends Phaser.Scene {
     // The yellow box or the decision sheet shows the forms themselves (`askedForms`).
     if (asksWhichForm(game, asked)) return;
     // The log or the mission card has the table's place: nothing on it is out of sight for good.
-    if (this.#layout.smallScreen && this.#sidePanelOpen()) return;
+    if (this.#layout.smallScreen && this.#logPlaceTaken()) return;
     // A phone's table is asked first (`askOnTable`); in the villain phase the phase asks.
     if (this.#layout.targetFoot && !this.#villainPhaseOpen && this.#askRefused !== choiceSheetKey(asked)) return;
     const mayOpen = playSheetMayOpen({
@@ -6954,7 +6961,9 @@ export class BoardScene extends Phaser.Scene {
   /** The villain phase is docked on ground of its own, with the whole table laid out clear of it. */
   #dockedClear(): boolean {
     const request = this.#villainDock?.request;
-    return request === "rail" || request === "log" || (this.#villainDock !== null && !!this.#layout?.villainFoot);
+    // A small screen's log lies over all of it.
+    if (request === "log") return this.#layout?.smallScreen !== true;
+    return request === "rail" || (this.#villainDock !== null && !!this.#layout?.villainFoot);
   }
 
   /** Any overlay that owns the screen over the table. The docked villain phase leaves the table beside it live. */

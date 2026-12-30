@@ -8,7 +8,7 @@ test("a short table stands the log beside itself during a villain phase", async 
   await logBesideShortTable(page, LAYOUT);
 });
 
-test("a seat's View key does nothing under a log that covers the table", async ({ page }) => {
+test("a seat's View key does nothing under a log that has the whole screen", async ({ page }) => {
   test.setTimeout(120_000);
   await noSeatViewUnderLog(page, LAYOUT);
 });
