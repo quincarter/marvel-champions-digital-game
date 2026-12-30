@@ -7,6 +7,7 @@
 
 import { cardsInPlay, type EngineDeps, type GameState, type InstanceId, type PendingChoice } from "@mc/engine";
 import { pickCapOf } from "./capped-pick.js";
+import { choiceRefusalsOf } from "./choice-tile-notes.js";
 import { heldKindOf } from "./held-pick.js";
 import { optionPreventionsOf } from "./choice-prevention.js";
 import { isInPlayPick } from "./play-sheet.js";
@@ -134,6 +135,7 @@ export function tableQuestionOf(
     source: { ...source, art: artOf(state, source.instanceId) },
     options,
     excluded: [],
+    refusals: choiceRefusalsOf(state, choice, deps),
   };
   return { panel, optionIds, many, shared };
 }

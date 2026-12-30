@@ -56,18 +56,23 @@ export interface PlateFacts {
   readonly width: number;
 }
 
-const keywordWords = (panel: CharacterPanel): readonly string[] => {
+export const isGuard = (keyword: string): boolean => keyword.toLowerCase() === "guard";
+
+/** The keywords in force, each once. */
+export const activeKeywords = (panel: CharacterPanel): readonly string[] => {
   const said = new Set(panel.inactiveKeywords.map((word) => word.toLowerCase()));
-  return [...panel.keywords, ...panel.grantedKeywords]
-    .filter((word) => {
-      const key = word.toLowerCase();
-      // Retaliate has its own plate, with the total.
-      if (said.has(key) || (key.startsWith("retaliate") && (panel.retaliate ?? 0) > 0)) return false;
-      said.add(key);
-      return true;
-    })
-    .map((word) => word.charAt(0).toLocaleUpperCase() + word.slice(1));
+  return [...panel.keywords, ...panel.grantedKeywords].filter((word) => {
+    const key = word.toLowerCase();
+    // Retaliate has its own plate, with the total.
+    if (said.has(key) || (key.startsWith("retaliate") && (panel.retaliate ?? 0) > 0)) return false;
+    said.add(key);
+    return true;
+  });
 };
+
+/** A keyword as a plate writes it. */
+export const keywordWord = (keyword: string): string =>
+  isGuard(keyword) ? t("board.tag.guard") : keyword.charAt(0).toLocaleUpperCase() + keyword.slice(1);
 
 /** What a villain among several leads with: whose turn it is to act, his place in the order, his area and his stage. */
 export function villainLead({
@@ -106,7 +111,7 @@ export function tilePlates(panel: CharacterPanel, facts: PlateFacts): readonly T
   if (facts.usable) add("▶", USABLE_RANK, "ability");
   const narrow = facts.width < 100;
   add(retaliateBadge(panel, narrow), 5, "keyword", narrow);
-  for (const word of keywordWords(panel)) add(word, 5, "keyword");
+  for (const keyword of activeKeywords(panel)) add(keywordWord(keyword), 5, "keyword");
   add(panel.damageNote, 5, "danger");
   add(threatNote(panel.threat), 5, "danger");
   if (panel.boostCount > 0) add(t("board.note.boost", { count: panel.boostCount }), 6, "note");

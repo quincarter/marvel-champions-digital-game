@@ -201,6 +201,8 @@ export const SCENES = {
   optionNotice: "OptionNoticeOverlay",
   /** The replay transport (`scenes/replay-transport.ts`, #693): play, step, seek and exit, over the Board while a replay is watched. */
   replayTransport: "ReplayTransportOverlay",
+  /** The menu of a replay watched on an upright phone (`scenes/replay-menu.ts`, #659), over the Board and its transport. */
+  replayMenu: "ReplayMenuOverlay",
   /** The Mod Store's heads-up (`scenes/mod-notice.ts`): Deadpool and Spider-Man on mod risk, over the store. */
   /** "In-progress games" full screen (`scenes/games-list.ts`): the phone's version of the Title's list, over Title. */
   gamesList: "GamesListOverlay",
@@ -286,6 +288,7 @@ export const DECISION_COVERS: readonly string[] = [
   SCENES.tableView,
   SCENES.missionGuide,
   SCENES.optionNotice,
+  SCENES.replayMenu,
   SCENES.pileView,
   SCENES.deckLeft,
   SCENES.schemeFan,

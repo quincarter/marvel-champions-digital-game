@@ -25,7 +25,7 @@ import { bindPile } from "../bind-pile.js";
 import { drawCharacter, drawFootStrip } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { shownName } from "../../../view/shown-name.js";
-import { focusKey, looseDim, edgeState } from "../selection.js";
+import { edgeState, focusKey } from "../selection.js";
 import type { AreaFanEntry } from "../../scheme-fan.js";
 import { drawSchemeAttachments } from "../schemes.js";
 import { addTapTarget } from "../tap-target.js";
@@ -346,15 +346,15 @@ function drawAreaCard(ctx: BoardDrawContext, box: Rect, card: ScenarioPlayAreaCa
 }
 
 /** The words for the top of `box`, on two lines at most. */
-function noteText(scene: Phaser.Scene, box: Rect, words: string, dim: number): Phaser.GameObjects.Text {
-  const text = label(scene, box.x + 4, box.y + 3, words, typeRole.label, surface.paper.hex, dim);
+function noteText(scene: Phaser.Scene, box: Rect, words: string): Phaser.GameObjects.Text {
+  const text = label(scene, box.x + 4, box.y + 3, words, typeRole.label, surface.paper.hex, 1);
   fitWrapped(text, box.width - 8, 2, typeRole.label.size);
   return text;
 }
 
-function drawNote(scene: Phaser.Scene, box: Rect, text: Phaser.GameObjects.Text, dim: number): void {
+function drawNote(scene: Phaser.Scene, box: Rect, text: Phaser.GameObjects.Text): void {
   const g = scene.add.graphics();
-  g.fillStyle(surface.ink.hex, 0.85 * dim).fillRect(box.x + 1, box.y + 1, box.width - 2, text.height + 4);
+  g.fillStyle(surface.ink.hex, 0.85).fillRect(box.x + 1, box.y + 1, box.width - 2, text.height + 4);
   scene.children.bringToTop(text);
 }
 
@@ -363,14 +363,13 @@ function drawAreaScheme(ctx: BoardDrawContext, box: Rect, card: ScenarioPlayArea
   const { scene } = ctx;
   const scheme = card.scheme!;
   const id: InstanceId = card.instanceId;
-  const dim = looseDim(ctx, id);
   const attached = scheme.attachments
     .map((chip) => shownName(appSession().store.state.game, chip.instanceId, chip.name))
     .join(", ");
   const counted = scheme.counters.map((counter) => schemeCounterWords(counter).words);
   const extra = [...counted, attached, card.note].filter(Boolean).join(" · ");
   const name = shownName(appSession().store.state.game, id, card.name);
-  const note = noteText(scene, box, extra ? `${name} · ${extra}` : name, dim);
+  const note = noteText(scene, box, extra ? `${name} · ${extra}` : name);
   if (note.text.endsWith("…")) {
     // Too small to say it all over the card: as its tile, whose plates each keep a place for a count.
     note.destroy();
@@ -382,21 +381,21 @@ function drawAreaScheme(ctx: BoardDrawContext, box: Rect, card: ScenarioPlayArea
     { x: box.x - 2, y: box.y - 2, width: box.width + 4, height: box.height + 4 },
     edgeState(ctx.controller.selection, id),
   );
-  fillCardShape(g.fillStyle(surface.ink.hex, dim), box);
-  drawArt(scene, ctx.art.request(scene, scheme.art), box, { alpha: dim, fit: "cover", focusY: 0.3 });
-  drawNote(scene, box, note, dim);
+  fillCardShape(g.fillStyle(surface.ink.hex, 1), box);
+  drawArt(scene, ctx.art.request(scene, scheme.art), box, { fit: "cover", focusY: 0.3 });
+  drawNote(scene, box, note);
   const bar: Rect = { x: box.x + 3, y: box.y + box.height - 21, width: box.width - 6, height: 18 };
-  scene.add.graphics().fillStyle(signal.caution.hex, dim).fillRect(bar.x, bar.y, bar.width, bar.height);
+  scene.add.graphics().fillStyle(signal.caution.hex, 1).fillRect(bar.x, bar.y, bar.width, bar.height);
   const count = scene.add
     .text(bar.x + bar.width / 2, bar.y + bar.height / 2, t("board.strip.threat", { count: scheme.threat }), {
-      ...textStyle(typeRole.statSmall, surface.ink.hex, dim),
+      ...textStyle(typeRole.statSmall, surface.ink.hex),
     })
     .setOrigin(0.5);
   fitText(count, bar.width - 6, typeRole.statSmall.size);
   ctx.frame.hitRects.set(id, box);
   ctx.frame.hoverSizeRects.set(id, box);
   ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: id }), box);
-  const held = drawHeld(ctx, box, scheme, bar.y - 2, dim);
+  const held = drawHeld(ctx, box, scheme, bar.y - 2);
   ctx.makeTapTarget(box, id, () => ctx.controller.onCharacterTap(id));
   // After the scheme's own, so each answers for itself.
   for (const register of held) register();
@@ -406,13 +405,7 @@ function drawAreaScheme(ctx: BoardDrawContext, box: Rect, card: ScenarioPlayArea
  * What a scheme row says of the cards it holds, stacked up from `bottom`: the usable ability, each attachment and the
  * tucked cards, pressed, hovered and focused as on a scheme of the main row. Returns what registers their presses.
  */
-function drawHeld(
-  ctx: BoardDrawContext,
-  box: Rect,
-  scheme: SchemePanel,
-  bottom: number,
-  dim: number,
-): readonly (() => void)[] {
+function drawHeld(ctx: BoardDrawContext, box: Rect, scheme: SchemePanel, bottom: number): readonly (() => void)[] {
   const { scene } = ctx;
   const id = scheme.instanceId;
   const targets: (() => void)[] = [];
@@ -425,7 +418,7 @@ function drawHeld(
   const usable = ctx.controller.abilityLine(id);
   const ability = usable ? row(18) : null;
   if (usable && ability) {
-    drawFootStrip(scene, ability, usable, "ability", dim);
+    drawFootStrip(scene, ability, usable, "ability", 1);
     targets.push(() =>
       ctx.makeTapTarget(
         ability,
@@ -443,14 +436,14 @@ function drawHeld(
     const rect = row(schemeAttachmentStripsHeight(scheme.attachments.length));
     if (rect) {
       const strips = environmentAttachmentStrips(rect, scheme.attachments.length, SCHEME_ATTACHMENT_ROWS);
-      targets.push(drawSchemeAttachments(ctx, strips, scheme.attachments, dim));
+      targets.push(drawSchemeAttachments(ctx, strips, scheme.attachments, 1));
     }
   }
   const tucked = scheme.tucked.map((card) => card.instanceId);
   const first = tucked[0];
   const rect = first && scheme.tuckedLabel ? row(18) : null;
   if (first && rect) {
-    drawFootStrip(scene, rect, scheme.tuckedLabel!, "note", dim);
+    drawFootStrip(scene, rect, scheme.tuckedLabel!, "note", 1);
     targets.push(() => ctx.makeTapTarget(rect, first, () => ctx.inspect(first, tucked)));
   }
   return targets;

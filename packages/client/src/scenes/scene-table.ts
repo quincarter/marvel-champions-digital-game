@@ -113,6 +113,7 @@ export const SCENE_LOADERS: Readonly<Record<string, () => Promise<SceneClass>>> 
   [SCENES.manualAdjust]: () => import("./manual-adjust.js").then((m) => m.ManualAdjustOverlay),
   [SCENES.endTurnConfirm]: () => import("./end-turn-confirm.js").then((m) => m.EndTurnConfirmOverlay),
   [SCENES.optionNotice]: () => import("./option-notice.js").then((m) => m.OptionNoticeOverlay),
+  [SCENES.replayMenu]: () => import("./replay-menu.js").then((m) => m.ReplayMenuOverlay),
   [SCENES.tutorialResumeConfirm]: () =>
     import("./tutorial-resume-confirm.js").then((m) => m.TutorialResumeConfirmOverlay),
   [SCENES.holdOn]: () => import("./hold-on.js").then((m) => m.HoldOnOverlay),

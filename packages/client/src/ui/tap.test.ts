@@ -95,7 +95,7 @@ function fakeScene() {
   return { scene: scene as unknown as Phaser.Scene, zone, button, press, gesture };
 }
 
-describe("a press in the frame that draws a panel, when only its shield can be hit yet", () => {
+describe("a press in the event that draws a panel, when only its shield can be hit yet", () => {
   it("presses the button drawn over the shield, once", () => {
     const { scene, button, press } = fakeScene();
     const shield = addPressShield(scene, RECT);

@@ -21,7 +21,7 @@ import {
 import type { Rect } from "../../../view/layout.js";
 import { drawMoreBox, hasPicture, makeAttachedTap, openTucked, urgentFirst } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
-import { dimAlpha, edgeState } from "../selection.js";
+import { edgeState } from "../selection.js";
 
 type Attachment = CharacterPanel["attachments"][number];
 
@@ -60,7 +60,7 @@ function drawEdge(
   const { scene, controller } = ctx;
   const id = attachment.instanceId;
   const { card, strip } = edge;
-  const dim = dimAlpha(controller.selection, id) * (attachment.dormant ? ink.secondary : 1);
+  const dim = attachment.dormant ? ink.secondary : 1;
   const usable = controller.selection.kind === "idle" && (ctx.marks?.usableAbilities.has(id) ?? false);
   const owed = ctx.marks?.owed?.has(id) ?? false;
 

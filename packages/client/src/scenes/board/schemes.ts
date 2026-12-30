@@ -56,7 +56,7 @@ import { schemeTokenStrips, schemeTokenStripsForRoom } from "../../view/scheme-t
 import { drawFootStrip } from "./character-panel.js";
 import { FOOT_STRIP_HEIGHT, footStripLayout } from "../../view/foot-strip-layout.js";
 import type { BoardDrawContext } from "./context.js";
-import { dimAlpha, focusKey, targetState } from "./selection.js";
+import { cardStrength, dimAlpha, focusKey, sharedEdge, targetState } from "./selection.js";
 import { drawTuckedRow } from "./tucked-row.js";
 import { addTapTarget } from "./tap-target.js";
 import type { InstanceId } from "@mc/engine";
@@ -316,13 +316,13 @@ export function drawSchemeStack(
   // The cards behind, deepest first so each nearer one covers it.
   const behind = stack.behind.map((slot, at) => ({ slot, scheme: order[at + 1]! }));
   for (const { slot, scheme } of [...behind].reverse()) {
-    const dim = dimAlpha(selection, scheme.instanceId);
+    const dim = cardStrength(ctx, scheme.instanceId);
     const frame = scene.add.graphics();
     paintPanel(
       frame,
       { x: slot.card.x - 3, y: slot.card.y - 3, width: slot.card.width + 6, height: slot.card.height + 6 },
       "card",
-      targetState(selection, scheme.instanceId),
+      sharedEdge(ctx, scheme.instanceId),
     );
     fillCardShape(frame.fillStyle(surface.parchment.hex, dim), slot.card);
     // Only the band above the card in front shows, so the band is cut from the scan where a scheme prints its name.

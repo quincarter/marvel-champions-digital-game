@@ -99,9 +99,7 @@ describe.each(PHONES)("the two mats on a phone: %s", (_name, width, height) => {
     (playerCount) => {
       const at = playmat.place(inputFor(width, height, { playerCount, replay: true }));
       const bar = at.zones.actionBar;
-      const { controls, seek, banner } = transportLayout(bar, {
-        titleBar: width < height ? { ...at.zones.chrome, height: 36 } : null,
-      });
+      const { controls, seek, banner } = transportLayout(bar, { foot: width < height });
       for (const [name, rect] of [...controls, ["seek", seek] as const]) {
         expect(rect.x, name).toBeGreaterThanOrEqual(0);
         expect(rect.x + rect.width, name).toBeLessThanOrEqual(width);

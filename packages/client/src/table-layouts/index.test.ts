@@ -87,8 +87,8 @@ describe.each(TABLE_LAYOUTS.map((listed) => listed.id))("what the shared table c
       if (!isPlayed(formFactor, options)) continue;
       for (const pinned of [zones.chrome, zones.tabs, zones.hand, zones.actionBar])
         if (pinned) expect(rectsOverlap(tableWindow, pinned)).toBe(false);
-      // Loose cards on an upright phone have one row; a replay's controls keep both.
-      const oneRow = hasOneRowBar(layout) && formFactor === "phone" && !options.replayBar && !options.replay;
+      // Loose cards on an upright phone have one row.
+      const oneRow = hasOneRowBar(layout) && formFactor === "phone";
       const barHeight = oneRow ? PHONE_ONE_ROW : CHROME_HEIGHT[formFactor];
       expect(zones.chrome.height).toBeGreaterThanOrEqual(barHeight + (options.chromeExtra ?? 0));
       // The villain phase or the log docked on the right starts where the table ends.

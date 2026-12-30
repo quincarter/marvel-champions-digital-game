@@ -129,8 +129,8 @@ function upright(input: PlaceInput): UngroupedZones {
   const heroRect: Rect = { x: area.x, y: facesTop, width: middle - area.x + lean / 2 - 1, height: faces };
   const villainX = middle - lean / 2 + 1;
   const villainRect: Rect = { x: villainX, y: facesTop, width: area.x + area.width - villainX, height: faces };
-  // Under the other heroes' row, or a replay's controls, there is nothing for a picture to show through.
-  const behindBar = wideBar || teamRoom > 0 || isReplay(options) ? 0 : chrome.height;
+  // Over the other heroes' row, or a replay's controls at the top, there is nothing for a picture to show through.
+  const behindBar = wideBar || teamRoom > 0 || options.replayBar ? 0 : chrome.height;
   const peek = footPeek(input.stored, own);
   const card = faceCard(input.stored, own);
   const sides: TableSides = {

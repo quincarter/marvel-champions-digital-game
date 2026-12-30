@@ -313,16 +313,20 @@ function roomIn(
 export function drawActiveVillain(ctx: BoardDrawContext, card: Rect, active: CharacterPanel, model: BoardModel): void {
   const dropped: string[] = [];
   let badges: readonly Rect[] = [];
+  let foot = card.y + card.height * 0.86;
   drawCharacter(ctx, card, active, {
     shape: "card",
     // What is attached to him is drawn by `drawGroupedVillain`, never as chips on the card.
     attachmentsElsewhere: true,
     onTagDropped: (tag) => dropped.push(tag),
-    onStatBlock: (_top, covered) => (badges = covered),
+    onStatBlock: (top, covered) => {
+      badges = covered;
+      foot = Math.min(foot, top ?? foot);
+    },
   });
   const seat =
     model.villains.length > 1 ? model.villains.find((one) => one.panel.instanceId === active.instanceId) : undefined;
-  drawVillainTags(ctx, card, active, seat, dropped, badges);
+  drawVillainTags(ctx, card, active, seat, dropped, { badges, foot });
 }
 
 /** Another villain: a tile of his picture, with each card attached to him to press; a defeated one is a line of words. */
@@ -342,8 +346,8 @@ function drawVillainTags(
   panel: CharacterPanel,
   seat: VillainPanel | undefined,
   dropped: readonly string[],
-  /** What his numbers and their bonuses cover. */
-  badges: readonly Rect[],
+  /** `badges`: what his numbers and their bonuses cover. `foot`: where his health, or the plates over it, start. */
+  { badges, foot }: { readonly badges: readonly Rect[]; readonly foot: number },
 ): void {
   const tags: { readonly words: string; readonly fill: number }[] = [];
   const plain = (words: string | null): void => {
@@ -365,7 +369,7 @@ function drawVillainTags(
   ];
   // Under the printed name and the status marks: down the right side, then the left.
   const top = card.y + Math.max(34, card.height * 0.16);
-  const rows = Math.max(1, Math.floor((card.y + card.height * 0.86 - top) / 17));
+  const rows = Math.max(1, Math.floor((foot - top) / 17));
   // A small card gives them more of itself, or "BOOST ?? ×1" would be cut off.
   const share = card.width < SMALL_CARD ? 0.65 : 0.55;
   const spots: Rect[] = [card.x + card.width * (0.97 - share), card.x + 4].flatMap((x) =>

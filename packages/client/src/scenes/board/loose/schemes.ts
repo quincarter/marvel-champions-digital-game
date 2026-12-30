@@ -41,13 +41,14 @@ import { TALL_METER_GROWTH } from "../../../view/threat-meter-layout.js";
 import { drawFootStrip } from "../character-panel.js";
 import type { BoardDrawContext } from "../context.js";
 import { drawSchemeAttachments, drawSchemeStack, drawScrollingRows, drawStripAcross } from "../schemes.js";
-import { edgeState, looseDim } from "../selection.js";
+import { edgeState } from "../selection.js";
 import { addTapTarget } from "../tap-target.js";
 import { drawTuckedRow } from "../tucked-row.js";
+import { schemeNoteUnder } from "../../../view/scheme-note.js";
 import { SCHEME_ASPECT, schemesPlaces } from "../../../view/card-group.js";
 import { hostOfGroup } from "../../../view/stack-state.js";
 import { drawBesideGroups, drawCardGroup } from "./card-group.js";
-import { paintScheme, SCHEME_READ, schemeHolders, schemeItem } from "./group-items.js";
+import { paintScheme, SCHEME_READ, schemeHolders, schemeItem, showsWhole } from "./group-items.js";
 import { drawDangerPlate } from "./danger-plate.js";
 import { roomBesideSchemes, takeBesideSchemes } from "./beside-schemes.js";
 import { lightFocusedCaptive } from "./captive-tile.js";
@@ -73,7 +74,7 @@ interface SchemeLine {
 type SchemeTap = { readonly onTap: () => void; readonly drag?: RowDrag };
 
 /** What `scheme` says beside its card, in the order a scheme row says it. */
-function schemeLines(ctx: BoardDrawContext, scheme: SchemePanel, dim: number, tap?: SchemeTap): SchemeLine[] {
+function schemeLines(ctx: BoardDrawContext, scheme: SchemePanel, tap?: SchemeTap): SchemeLine[] {
   const { scene } = ctx;
   const id = scheme.instanceId;
   const lines: SchemeLine[] = [];
@@ -94,7 +95,7 @@ function schemeLines(ctx: BoardDrawContext, scheme: SchemePanel, dim: number, ta
     // About how wide `drawFootStrip` draws the tag, plus its margins.
     height: (width) => footStripLayout(text, width, tag ? tag.length * 7.2 + 8 : 0).height,
     draw: (rect) => {
-      drawFootStrip(scene, rect, text, tone, dim, tag);
+      drawFootStrip(scene, rect, text, tone, 1, tag);
       return onScheme(rect);
     },
   });
@@ -123,9 +124,9 @@ function schemeLines(ctx: BoardDrawContext, scheme: SchemePanel, dim: number, ta
     lines.push({
       height: (width, look) => (look === "card" ? TUCKED_ROW_HEIGHT : footStripLayout(tuckedLabel, width).height),
       draw: (rect) => {
-        const row = drawTuckedRow(ctx, rect, scheme, dim, tuckedLabel);
+        const row = drawTuckedRow(ctx, rect, scheme, 1, tuckedLabel);
         if (row.height > 0) return row.addTapTargets;
-        drawFootStrip(scene, rect, tuckedLabel, "note", dim);
+        drawFootStrip(scene, rect, tuckedLabel, "note", 1);
         const siblings = scheme.tucked.map((card) => card.instanceId);
         const first = siblings[0];
         return first ? () => ctx.makeTapTarget(rect, first, () => ctx.inspect(first, siblings)) : undefined;
@@ -138,7 +139,7 @@ function schemeLines(ctx: BoardDrawContext, scheme: SchemePanel, dim: number, ta
       height: () => height,
       draw: (rect) => {
         const strips = environmentAttachmentStrips(rect, scheme.attachments.length, SCHEME_ATTACHMENT_ROWS);
-        return drawSchemeAttachments(ctx, strips, scheme.attachments, dim, drag);
+        return drawSchemeAttachments(ctx, strips, scheme.attachments, 1, drag);
       },
     });
   }
@@ -154,7 +155,7 @@ const linesHeight = (lines: readonly SchemeLine[], width: number, look: LooseSch
   lines.reduce((total, line) => total + line.height(width, look) + LINE_GAP, lines.length > 0 ? -LINE_GAP : 0);
 
 /** The picture of a scheme lying on the table: a whole card, or a tile cut from it with its name over the bar. */
-function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: SchemePanel, dim: number): void {
+function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: SchemePanel): void {
   const { scene } = ctx;
   const { card, look } = item;
   const under = scene.add.graphics();
@@ -164,15 +165,14 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
     edgeState(ctx.controller.selection, scheme.instanceId),
   );
   // Ink out to the frame's own edge, or the paper of its panel shows as specks at the corners.
-  fillCardShape(under.fillStyle(surface.ink.hex, dim), card, 2);
-  fillCardShape(under.fillStyle(surface.parchment.hex, dim), card);
+  fillCardShape(under.fillStyle(surface.ink.hex, 1), card, 2);
+  fillCardShape(under.fillStyle(surface.parchment.hex, 1), card);
   const key = ctx.art.request(scene, scheme.art);
-  const drawn =
-    drawArt(scene, key, card, look === "card" ? { alpha: dim } : { alpha: dim, fit: "cover", focusY: 0.3 }) !== null;
+  const drawn = drawArt(scene, key, card, look === "card" ? {} : { fit: "cover", focusY: 0.3 }) !== null;
   const edge = scene.add.graphics();
   const meter = looseMeterRect(item.rect);
   if (look === "card") {
-    drawDangerPlate(ctx, card, Math.min(meter.y, card.y + card.height), scheme, dim);
+    drawDangerPlate(ctx, card, Math.min(meter.y, card.y + card.height), scheme);
     if (drawn) return;
     const name = scene.add
       .text(
@@ -180,7 +180,7 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
         card.y + card.height / 2 - 8,
         shownName(appSession().store.state.game, scheme.instanceId, scheme.name),
         {
-          ...textStyle(typeRole.rowTitle, surface.ink.hex, dim),
+          ...textStyle(typeRole.rowTitle, surface.ink.hex),
           align: "center",
         },
       )
@@ -196,11 +196,11 @@ function drawPicture(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Scheme
     width: card.width - 4,
     height: card.y + card.height - nameY + 7,
   };
-  edge.fillStyle(surface.ink.hex, 0.82 * dim).fillRect(band.x, band.y, band.width, band.height);
+  edge.fillStyle(surface.ink.hex, 0.82).fillRect(band.x, band.y, band.width, band.height);
   const said = shownName(appSession().store.state.game, scheme.instanceId, scheme.name);
-  const name = label(scene, card.x + 8, nameY, said, typeRole.rowTitle, surface.paper.hex, dim).setOrigin(0, 0.5);
+  const name = label(scene, card.x + 8, nameY, said, typeRole.rowTitle, surface.paper.hex, 1).setOrigin(0, 0.5);
   fitWrapped(name, card.width - 16, 1, typeRole.rowTitle.size);
-  drawDangerPlate(ctx, card, band.y, scheme, dim);
+  drawDangerPlate(ctx, card, band.y, scheme);
 }
 
 /** One scheme where `item` puts it, with its bar, its lines and its taps. */
@@ -215,20 +215,19 @@ function drawLooseScheme(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: Sc
 function paintLooseScheme(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: SchemePanel, tap?: SchemeTap): void {
   const id: InstanceId = scheme.instanceId;
   if (item.look !== "card") return paintSchemeTile(ctx, item.rect, scheme);
-  const dim = looseDim(ctx, id);
   ctx.frame.hitRects.set(id, item.rect);
   ctx.frame.hoverSizeRects.set(id, item.card);
   ctx.frame.largeSchemeShapes.set(id, { mode: "foot", cardWidth: item.card.width });
-  drawPicture(ctx, item, scheme, dim);
+  drawPicture(ctx, item, scheme);
   const targets: (() => void)[] = [];
   let y = item.lines.y;
-  for (const line of schemeLines(ctx, scheme, dim, tap)) {
+  for (const line of schemeLines(ctx, scheme, tap)) {
     const height = line.height(item.lines.width, item.look);
     const register = line.draw({ x: item.lines.x, y, width: item.lines.width, height }, item.look);
     if (register) targets.push(register);
     y += height + LINE_GAP;
   }
-  drawThreatBar(ctx, item.rect, scheme, dim);
+  drawThreatBar(ctx, item.rect, scheme);
   drawCardMarks(ctx, item.card, id);
   ctx.makeTapTarget(item.rect, id, tap?.onTap ?? (() => ctx.controller.onCharacterTap(id)), tap?.drag);
   for (const register of targets) register();
@@ -237,7 +236,7 @@ function paintLooseScheme(ctx: BoardDrawContext, item: LooseSchemeRow, scheme: S
 /** Stack schemes: the fanned stack of the usual table, its front card a loose one. */
 function drawLooseStack(ctx: BoardDrawContext, rect: Rect, all: readonly SchemePanel[]): boolean {
   // Built once: each build asks the controller what is legal, and the layout measures at many widths.
-  const built = all.map((scheme) => schemeLines(ctx, scheme, 1));
+  const built = all.map((scheme) => schemeLines(ctx, scheme));
   const lines = (width: number): number => Math.max(...built.map((each) => linesHeight(each, width, "card")));
   const stack = looseStackLayout(rect, all.length, lines, ctx.standardZones.threat?.height);
   if (!stack) return false;
@@ -283,7 +282,7 @@ function drawLooseSchemeRow(ctx: BoardDrawContext, rect: Rect, all: readonly Sch
 function listInput(ctx: BoardDrawContext, model: BoardModel): LooseSchemeInput {
   const standard = ctx.standardZones.threat;
   const all = [model.mainScheme, ...model.extraMainSchemes, ...model.sideSchemes];
-  const lines = all.map((scheme) => schemeLines(ctx, scheme, 1));
+  const lines = all.map((scheme) => schemeLines(ctx, scheme));
   return {
     mains: 1 + model.extraMainSchemes.length,
     sides: model.sideSchemes.length,
@@ -341,11 +340,17 @@ function drawGroupedSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
   });
   const places = schemesMirrored(ctx.standardZones) ? schemesTurned(rect, usual) : usual;
   mains.forEach((scheme, index) => {
-    const rect = places.mains[index]!;
+    const card = places.mains[index]!;
+    const others = [...places.mains.filter((other) => other !== card), ...(places.sides ? [places.sides] : [])];
+    const { height } = footStripLayout(scheme.subtitle, card.width);
+    const note = scheme.perRound && showsWhole(ctx, card, scheme) ? schemeNoteUnder(card, rect, others, height) : null;
     drawBesideGroups(ctx, scheme.instanceId, {
       look: "whole",
-      rect,
-      draw: (at) => paintScheme(at, rect, rect, scheme),
+      rect: card,
+      draw: (at) => {
+        paintScheme(at, card, card, scheme);
+        if (note) drawFootStrip(at.scene, note, scheme.subtitle, "note", 1);
+      },
     });
   });
   if (!places.sides) return;

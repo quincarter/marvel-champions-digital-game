@@ -1,6 +1,7 @@
 /**
- * The piles of a loose-cards table: bare stacks with a plate at the foot reading the count ("21 deck"). The villain
- * side's piles, and the player's own where the table gives them a place apart from the hand.
+ * The piles of a loose-cards table: bare stacks with a plate at the foot reading the count ("21 deck"), or on a
+ * phone a darkened back with the count large in its middle. The villain side's piles, and the player's own where the table
+ * gives them a place apart from the hand.
  */
 
 import type Phaser from "phaser";
@@ -79,8 +80,9 @@ export function drawBarePile(
     drawArt(scene, ctx.art.request(scene, art), box, { fit: "cover" });
   }
   if (runsOut) tintRunOut(scene.add.graphics(), box);
-  // Over a back there is nothing to keep clear of: the count stands in the middle of the darkened pile.
-  if (count === 0 || isCardBack(art)) {
+  // On a phone's small pile the count over a back is large, in the middle of the darkened cards.
+  const phone = ctx.formFactor === "phone" || ctx.formFactor === "phoneLandscape";
+  if (count === 0 || (phone && isCardBack(art))) {
     drawPileCount(scene, box, countLabel, name, count, runsOut);
     return 0;
   }
@@ -93,13 +95,19 @@ export function drawBarePile(
   const role = height >= 24 ? typeRole.stat : typeRole.statSmall;
   const number = scene.add.text(0, 0, countLabel, textStyle(role, surface.paper.hex, alpha)).setOrigin(0, 0.5);
   const words = runsOut ? `${name} · ${pileRunOut.name}` : name;
-  const word = label(scene, 0, 0, words, typeRole.label, surface.paper.hex, alpha).setOrigin(0, 0.5);
-  const gap = 4;
+  const wordRole = phone ? typeRole.label : { ...typeRole.rowTitle, size: 12 };
+  const word = label(scene, 0, 0, words, wordRole, surface.paper.hex, alpha).setOrigin(0, 0.5);
+  const gap = phone ? 4 : 2;
+  // Both a little smaller, before the word has to leave the plate.
+  if (!phone && number.width + gap + 6 + word.width > box.width) {
+    number.setFontSize(typeRole.statSmall.size);
+    word.setFontSize(typeRole.label.size);
+  }
   const middle = plate.y + height / 2;
   // A narrow pile has no room for both on the plate: the word goes along the top of the card.
   const besides = box.width - number.width - gap - 6;
   if (besides >= word.width) {
-    fitText(word, besides, typeRole.label.size);
+    fitText(word, besides, Number.parseFloat(String(word.style.fontSize)));
     const x = box.x + (box.width - number.width - gap - word.displayWidth) / 2;
     number.setPosition(x, middle);
     word.setPosition(x + number.width + gap, middle);
@@ -107,7 +115,7 @@ export function drawBarePile(
     fitText(number, box.width - 4, role.size);
     number.setPosition(box.x + (box.width - number.displayWidth) / 2, middle);
     word.setLetterSpacing(0);
-    fitTight(word, box.width - 2, typeRole.label.size);
+    fitTight(word, box.width - 2, wordRole.size);
     const x = box.x + (box.width - word.displayWidth) / 2;
     const chip = scene.add.graphics().fillStyle(surface.ink.hex, 0.88);
     chip.fillRect(x - 2, box.y + 2, word.displayWidth + 4, 14);
