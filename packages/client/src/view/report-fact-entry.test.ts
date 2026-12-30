@@ -40,6 +40,20 @@ describe("reportNumberEntryOf", () => {
     expect(options).toContain(reportAnswerOf(count, all)[0]);
   });
 
+  test('so does a Response\'s "up to 30 counters" cost, whose options the engine lists from the most down', () => {
+    const options = numbers(1, 30).reverse();
+    const count = reportNumberEntryOf(choiceOf({ kind: "chooseCostCounters", min: 1, max: 30 }, options))!;
+    expect(count).toMatchObject({ min: 1, max: 30, start: 1, quickPicks: [5, 10, 15, 20, 25, 30] });
+    const three = choiceOf({ kind: "chooseCostCounters", min: 1, max: 3 }, numbers(1, 3).reverse());
+    expect(reportNumberEntryOf(three)).toBeNull();
+  });
+
+  test("the quick number held stays a button to press, lit rather than greyed", () => {
+    const count = reportNumberEntryOf(choiceOf({ kind: "chooseNumber", min: 1, max: 30 }, numbers(1, 30)))!;
+    expect(reportControlEnabled(count, 20, "set:20")).toBe(true);
+    expect(pressReportControl(count, 20, "set:20")).toBe(20);
+  });
+
   test("a count with gaps keeps its option list, since not every number answers it", () => {
     const options = numbers(0, 12).filter((id) => id !== "7");
     expect(reportNumberEntryOf(choiceOf({ kind: "chooseNumber", min: 0, max: 12 }, options))).toBeNull();

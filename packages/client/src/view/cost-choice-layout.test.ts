@@ -4,6 +4,7 @@
  * and none is narrower than a finger's 40 px (issue #856 review: four counts overlapped Cancel at 320 px).
  */
 import { describe, expect, test } from "vitest";
+import { hit } from "../tokens.js";
 import {
   MIN_COUNT_WIDTH,
   QUESTION_ROW,
@@ -12,6 +13,7 @@ import {
   costBranchesLayout,
   costCountsLayout,
   costStepperLayout,
+  quickCountThatFits,
   type BarBox,
 } from "./cost-choice-layout.js";
 
@@ -119,6 +121,60 @@ describe("costStepperLayout", () => {
       expect(l.height).toBeGreaterThanOrEqual(ROW);
     });
   }
+});
+
+describe("in a short hand area", () => {
+  const clear = (boxes: readonly BarBox[], width: number, height: number): void =>
+    boxes.forEach((a, i) => {
+      expect(a.x + a.width).toBeLessThanOrEqual(width);
+      expect(a.y + a.height).toBeLessThanOrEqual(height);
+      boxes.slice(i + 1).forEach((b) => expect(overlap(a, b)).toBe(false));
+    });
+
+  test.each([320, 375])("a %i px phone's quick numbers and counts stay in its 120 px, full buttons still", (width) => {
+    const l = costStepperLayout(width, ROW, 6, 68, 120);
+    expect(l.height).toBeLessThanOrEqual(120);
+    const pressed = [l.minus, l.plus, ...l.quick, l.confirm, l.cancel];
+    clear([l.question, l.value, ...pressed], width, l.height);
+    pressed.forEach((box) => expect(box.height).toBeGreaterThanOrEqual(hit.target));
+    // The bar is drawn in the height it asked for, and must lay out the same there.
+    expect(costStepperLayout(width, ROW, 6, l.height, l.height)).toEqual(l);
+    const counts = costCountsLayout(width, ROW, 8, 120);
+    expect(counts.height).toBeLessThanOrEqual(120);
+    clear([counts.question, ...counts.counts, counts.cancel], width, counts.height);
+    expect(costCountsLayout(width, ROW, 8, counts.height)).toEqual(counts);
+  });
+
+  test("a sideways phone keeps its hand: the quick numbers go in one row, the question narrower beside them", () => {
+    const l = costStepperLayout(776, ROW, 6, 56, 108);
+    expect(l.height).toBe(ROW);
+    expect(l.question.stacked).toBe(false);
+    clear([l.question, l.minus, l.value, l.plus, ...l.quick, l.confirm, l.cancel], 776, ROW);
+    expect(costStepperLayout(776, ROW, 6, l.height, l.height)).toEqual(l);
+    // With room to spare the question keeps its width and the numbers their own row.
+    expect(costStepperLayout(776, ROW, 6).height).toBe(ROW * 2);
+  });
+});
+
+test("a bar lays out the same at the height it asked for, at every width and hand area", () => {
+  for (let width = 320; width <= 1600; width += 3)
+    for (const area of [108, 120, 144, 180, 260]) {
+      const room = area - 52;
+      const count = quickCountThatFits(width, ROW, 6, room);
+      const asked = costStepperLayout(width, ROW, count, room, area);
+      const where = `${width} px bar, ${area} px area`;
+      expect(quickCountThatFits(width, ROW, 6, asked.height), where).toBe(count);
+      expect(costStepperLayout(width, ROW, count, asked.height, asked.height), where).toEqual(asked);
+      if (area >= 120) expect(asked.height, where).toBeLessThanOrEqual(area);
+    }
+});
+
+test("an iPhone SE held sideways offers the few quick numbers that fit in one row, so its hand stays", () => {
+  const count = quickCountThatFits(583, ROW, 6, 56);
+  expect(count).toBe(3);
+  expect(costStepperLayout(583, ROW, count, 56, 108).height).toBe(ROW);
+  // A portrait phone has room for none beside the steps: it takes the second row, with all six.
+  expect(quickCountThatFits(375, ROW, 6, 56)).toBe(6);
 });
 
 describe("costStepperLayout height", () => {

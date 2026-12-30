@@ -16,9 +16,15 @@ import {
   type CostChoicePrompt,
 } from "../../view/cost-choice-model.js";
 import type { CostHelpPrompt } from "../../view/cost-help-model.js";
-import { costBranchesLayout, costCountsLayout, costStepperLayout, type BarBox } from "../../view/cost-choice-layout.js";
+import {
+  costBranchesLayout,
+  costCountsLayout,
+  costStepperLayout,
+  quickCountThatFits,
+  type BarBox,
+} from "../../view/cost-choice-layout.js";
 import type { Rect } from "../../view/layout.js";
-import { quickNumbers } from "../../view/quick-numbers.js";
+import { QUICK_NUMBERS_MAX, quickNumbers } from "../../view/quick-numbers.js";
 import { BAR_ROW } from "../../view/payment-bar-layout.js";
 import { onTap } from "../../ui/tap.js";
 import { appSession } from "../../session.js";
@@ -57,9 +63,17 @@ export function costChoiceBarHeight(
     return costBranchesLayout(width, BAR_ROW, branchLabelWidths(scene, prompt), room, area).height;
   }
   if (costCountsMode(prompt) === "stepper")
-    return costStepperLayout(width, BAR_ROW, quickNumbers(costCountValues(prompt)).length).height;
-  return costCountsLayout(width, BAR_ROW, costCountValues(prompt).length).height;
+    return costStepperLayout(width, BAR_ROW, quickNumbersIn(prompt, width, room).length, room, area).height;
+  return costCountsLayout(width, BAR_ROW, costCountValues(prompt).length, area).height;
 }
+
+/** The quick numbers a bar `width` wide has room for, keeping under `room` where fewer of them can. */
+const quickNumbersIn = (
+  prompt: Extract<CostChoicePrompt, { kind: "counters" }>,
+  width: number,
+  room: number,
+): readonly number[] =>
+  quickNumbers(costCountValues(prompt), quickCountThatFits(width, BAR_ROW, QUICK_NUMBERS_MAX, room));
 
 /** Each choice's label as its button draws it (`McButton`: `typeRole.label`, upper-cased), measured at full size. */
 function branchLabelWidths(
@@ -219,8 +233,8 @@ function drawCostChoiceBox(ctx: BoardDrawContext, box: Rect, prompt: CostChoiceP
  */
 function drawStepper(ctx: BoardDrawContext, rect: Rect, prompt: Extract<CostChoicePrompt, { kind: "counters" }>): void {
   const { scene, controller } = ctx;
-  const quick = quickNumbers(costCountValues(prompt));
-  const layout = costStepperLayout(rect.width, BAR_ROW, quick.length);
+  const quick = quickNumbersIn(prompt, rect.width, rect.height);
+  const layout = costStepperLayout(rect.width, BAR_ROW, quick.length, rect.height, rect.height);
   const at = (box: BarBox): Rect => ({ x: rect.x + box.x, y: rect.y + box.y, width: box.width, height: box.height });
   const q = at(layout.question);
   const title = scene.add
@@ -295,8 +309,8 @@ function drawCounts(ctx: BoardDrawContext, rect: Rect, prompt: Extract<CostChoic
   if (costCountsMode(prompt) === "stepper") return drawStepper(ctx, rect, prompt);
   const { scene, controller } = ctx;
   const values = costCountValues(prompt);
-  // Rows of the usual bar height, so the counts and Cancel keep the usual 44 px controls on every row.
-  const layout = costCountsLayout(rect.width, BAR_ROW, values.length);
+  // The counts and Cancel keep the usual 44 px controls on every row, however short the hand area.
+  const layout = costCountsLayout(rect.width, BAR_ROW, values.length, rect.height);
   const at = (box: { x: number; y: number; width: number; height: number }): Rect => ({
     x: rect.x + box.x,
     y: rect.y + box.y,

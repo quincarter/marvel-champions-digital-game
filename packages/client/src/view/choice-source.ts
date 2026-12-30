@@ -78,6 +78,7 @@ import {
 } from "@mc/engine";
 import { setupCallCopyFor } from "../campaign/story.js";
 import { abilityLabelOf } from "./ability-label.js";
+import { costChoiceTitle } from "./cost-choice-model.js";
 import { cardName, formWords, numberWord, seatFormName, shortFaceUpName } from "./names.js";
 
 /** The card (and, when unambiguous, the ability) a pending choice traces back to. */
@@ -516,6 +517,8 @@ export function promptTitleOf(
       ? base
       : t("choice.title.divideEachAtLeast", { base, count: prompt.eachAtLeast });
   }
+  if (kind === "chooseCostCounters")
+    return costChoiceTitle({ kind: "counters", min: prompt.min, max: prompt.max, label: prompt.counterType });
   if (kind === "choosePaidResources") return choosePaidResourcesTitle();
   if (kind === "pairCards") return pairCardsTitle();
   if (kind === "chooseTarget" && prompt.slot === DAMAGE_POOL_SLOT) {

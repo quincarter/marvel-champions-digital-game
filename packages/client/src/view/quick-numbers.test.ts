@@ -19,6 +19,11 @@ describe("the quick numbers of a long count", () => {
     }
   });
 
+  test("are fewer, still round, where a bar has room for fewer", () => {
+    expect(quickNumbers(upTo(30, 1), 3)).toEqual([10, 20, 30]);
+    expect(quickNumbers(upTo(30, 1), 2)).toEqual([20, 30]);
+  });
+
   test("offer only numbers that can be paid", () => {
     const payable = [1, 2, 5, 9, 11, 12, 13, 14, 16, 40];
     for (const value of quickNumbers(payable)) expect(payable).toContain(value);

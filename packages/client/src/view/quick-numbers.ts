@@ -12,16 +12,16 @@ function* roundSteps(): Generator<number> {
 }
 
 /**
- * Round numbers from the sorted `values`, then always the largest ("all of them"): 5, 10, 15, 20, 25 and 30 of up to 30.
- * The smallest is where the stepper starts, so it is left out. Values with gaps (a cost's payable X) offer only numbers
- * among them.
+ * Up to `atMost` round numbers from the sorted `values`, then always the largest ("all of them"): 5, 10, 15, 20, 25 and
+ * 30 of up to 30. The smallest is where the stepper starts, so it is left out. Values with gaps (a cost's payable X)
+ * offer only numbers among them.
  */
-export function quickNumbers(values: readonly number[]): readonly number[] {
+export function quickNumbers(values: readonly number[], atMost: number = QUICK_NUMBERS_MAX): readonly number[] {
   const [least, most] = [values[0], values[values.length - 1]];
   if (least === undefined || most === undefined || most <= least) return [];
   for (const step of roundSteps()) {
     const round = values.filter((value) => value > least && value < most && value % step === 0);
-    if (round.length < QUICK_NUMBERS_MAX) return [...round, most];
+    if (round.length < atMost) return [...round, most];
   }
   return [most];
 }

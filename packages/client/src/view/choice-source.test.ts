@@ -427,6 +427,11 @@ describe("promptTitleOf, an any-player-control card's controller", () => {
   });
 });
 
+test("a Response's counter cost asks how many of which counters", () => {
+  const prompt = { kind: "chooseCostCounters", counterType: "charge", min: 1, max: 3 } as ChoicePrompt;
+  expect(promptTitleOf(prompt, POOL_DEPS)).toBe("Remove how many charge counters?");
+});
+
 describe("promptTitleOf, restricted discard", () => {
   test("names the prompt's own limit rather than a fixed two", () => {
     expect(promptTitleOf({ kind: "discardRestricted", limit: 2 }, POOL_DEPS)).toBe("Discard to two restricted cards");
