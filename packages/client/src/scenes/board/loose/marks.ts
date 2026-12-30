@@ -20,13 +20,17 @@ const fillOf = (tone: CardMark["tone"]): { readonly fill: number; readonly ink: 
       ? { fill: signal.heal.hex, ink: surface.paper.hex }
       : { fill: surface.paper.hex, ink: surface.ink.hex };
 
+/** `id`'s marks, less those that speak for a card on it that lies in the play area and says its own. */
+export const marksOn = (ctx: BoardDrawContext, id: InstanceId): readonly CardMark[] =>
+  (ctx.tableMarks?.byCard.get(id) ?? []).filter((mark) => !mark.of || !ctx.frame.countedInPlay.has(mark.of));
+
 /**
  * `id`'s marks on the card at `rect`, at its right under the name bar, where no rules text is (where ORDER and ACTIVE
  * sit on a villain). Takes no press: the card answers.
  */
 export function drawCardMarks(ctx: BoardDrawContext, rect: Rect, id: InstanceId): void {
-  const marks = ctx.tableMarks?.byCard.get(id);
-  if (!marks || rect.width < 24 || rect.height < 32) return;
+  const marks = marksOn(ctx, id);
+  if (marks.length === 0 || rect.width < 24 || rect.height < 32) return;
   const { scene } = ctx;
   const dim = looseDim(ctx, id);
   let top = rect.y + Math.max(16, Math.round(rect.height * 0.12));
@@ -56,7 +60,7 @@ export function drawCardMarks(ctx: BoardDrawContext, rect: Rect, id: InstanceId)
 /** The marks a small picture must still show: an ally to protect, and a countdown about to run out. */
 export function urgentMarks(ctx: BoardDrawContext, ids: readonly InstanceId[]): readonly CardMark[] {
   return ids
-    .flatMap((id) => ctx.tableMarks?.byCard.get(id) ?? [])
+    .flatMap((id) => marksOn(ctx, id))
     .filter((mark) => mark.kind === "protect" || (mark.kind === "countdown" && mark.tone === "danger"));
 }
 

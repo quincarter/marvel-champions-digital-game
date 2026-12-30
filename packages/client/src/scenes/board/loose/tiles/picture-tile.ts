@@ -38,7 +38,8 @@ import {
 import type { BoardDrawContext } from "../../context.js";
 import { tileDim } from "../../selection.js";
 import { drawHealthBar } from "../health-bar.js";
-import { attachedPlates, drawAttached, tapAttached } from "./attached.js";
+import { marksOn } from "../marks.js";
+import { attachedPlates, drawAttached, saysMark, tapAttached } from "./attached.js";
 import { drawStatChip } from "../../stat-chip.js";
 import { statMarks } from "../../../../view/stat-chip.js";
 import { drawTileCounter, drawTileGround, drawTileName, drawTilePlate } from "./tile-parts.js";
@@ -91,7 +92,7 @@ export function drawPictureTile(
       usable,
       refused: controller.refusedAbilityLines(id),
       status: statusTagWords,
-      marks: ctx.tableMarks?.byCard.get(id) ?? [],
+      marks: marksOn(ctx, id).filter((mark) => !saysMark(ctx, attached, mark)),
       ...(options.lead ? { lead: options.lead } : {}),
       notes,
       width: rect.width,
