@@ -1,8 +1,24 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { chooseTableLayout } from "../table-layouts/index.js";
 import { shownLine } from "./log-words.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
-import { CHROME_HEIGHT, CHROME_TICKER_ROW, formFactorFor, REFERENCE_VIEWPORTS, type Rect } from "./layout.js";
-import { logDockRect, logDockWidthFor, logTickerOf, logTypeFor, logWithShownBeats, shownBeatsOf } from "./log-dock.js";
+import {
+  CHROME_HEIGHT,
+  CHROME_TICKER_ROW,
+  formFactorFor,
+  REFERENCE_VIEWPORTS,
+  type LayoutOptions,
+  type Rect,
+} from "./layout.js";
+import {
+  logDockRect,
+  logDockWidthFor,
+  logTickerOf,
+  logTypeFor,
+  logWithShownBeats,
+  openLogRect,
+  shownBeatsOf,
+} from "./log-dock.js";
 import { emptyLog, type LogEntry, type LogState } from "./log-lines.js";
 import { villainBandLayout, villainRailLayout, villainTabLayout } from "./villain-rail-layout.js";
 
@@ -47,6 +63,39 @@ describe("the docked log", () => {
       { playerCount: 1, villainDock: dock, guideRail: { side: "right", width: 300 } },
     );
     expect(logDockRect(layout, dock).x + dock).toBe(width - 300);
+  });
+});
+
+describe("where the open log lies", () => {
+  const opened = (width: number, height: number, more: Partial<LayoutOptions> = {}) =>
+    boardLayout({ x: 0, y: 0, width, height }, { playerCount: 1, activeTab: "log", ...more });
+
+  describe("on a table of loose cards", () => {
+    beforeEach(() => chooseTableLayout("playmat"));
+    afterEach(() => chooseTableLayout("classic"));
+
+    it.each([
+      ["an upright phone", 412, 924],
+      ["a phone on its side", 860, 360],
+      ["an upright tablet", 768, 1024],
+    ])("is all of %s under the title bar", (_name, width, height) => {
+      const layout = opened(width, height);
+      const top = layout.zones.chrome.y + layout.zones.chrome.height;
+      expect(openLogRect(layout, 360, false)).toEqual({ x: 0, y: top, width, height: height - top });
+    });
+
+    it("leaves a replay its controls", () => {
+      const layout = opened(412, 924, { replay: true });
+      const { actionBar } = layout.zones;
+      const rect = openLogRect(layout, 360, true);
+      expect(rect.height).toBeGreaterThan(300);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(actionBar.y);
+    });
+  });
+
+  it("is the column beside the table on a larger screen", () => {
+    const layout = opened(1024, 560, { villainDock: 369 });
+    expect(openLogRect(layout, 369, false)).toEqual(logDockRect(layout, 369));
   });
 });
 

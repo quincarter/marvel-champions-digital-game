@@ -378,7 +378,7 @@ import { defendChoiceViewOf, type DefendChoiceView } from "../view/defend-choice
 import type { VillainSeatNote } from "../view/villain-seat-note.js";
 import { defendNoteLinesOf, villainDefendLayout } from "../view/villain-defend-layout.js";
 import { drawVillainDefendPanel } from "../ui/villain-defend-panel.js";
-import { logDockWidthFor, logTypeFor, logWithShownBeats, shownBeatsOf } from "../view/log-dock.js";
+import { logTypeFor, logWithShownBeats, shownBeatsOf } from "../view/log-dock.js";
 import { LogPanel, logCardInspect } from "./board/log.js";
 import { splitFocusRing } from "./focus-ring-split.js";
 import {
@@ -1252,10 +1252,13 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
   /** A seat's View. Under a log that covers the whole table it would turn a table nobody sees. */
   #pressSeatView(seat: number): boolean {
-    const board = this.#boardScene();
-    const rects = board?.villainDockRects();
-    if (!board || (this.#logView && rects?.log !== rects?.panel)) return false;
-    return board.pressSeatView(seat);
+    return !this.#logCovers() && this.#boardScene()?.pressSeatView(seat) === true;
+  }
+
+  /** The log is up with none of the table in sight. */
+  #logCovers(): boolean {
+    const { width, height } = this.scale.gameSize;
+    return this.#logView && (this.#presentation === "full" || isSmallScreen(formFactorFor(width, height)));
   }
 
   /** The log is showing in the phase's panel, for the title bar's line. */
@@ -2901,19 +2904,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         );
       const held = this.#heldDock?.dock ?? 0;
       const dock = Math.max(held, this.#dockOpen ? detailsDockHeight(viewport) : 0);
-      // A larger screen whose phase docks along the foot stands its log beside the table, as on the player's turn.
-      const logBeside = this.#logView && loose && kind === "band" && !isSmallScreen(formFactor);
-      const shape = logBeside ? "rail" : kind;
+      // A dock along the foot is a few rows high: the log opens where the table has its own instead (#1803).
+      const logOverFoot = this.#logView && loose && kind === "band";
       // The wide rail on desktop; the tall band on a tablet in landscape (TB1/TB2).
       boardScene.setVillainDock(
-        shape,
-        logBeside
-          ? logDockWidthFor(width, loose)
-          : kind === "rail"
-            ? wide
-              ? villainWideDockWidthFor(width)
-              : villainDockWidthFor(width)
-            : 0,
+        logOverFoot ? "log" : kind,
+        kind === "rail" ? (wide ? villainWideDockWidthFor(width) : villainDockWidthFor(width)) : 0,
         {
           tall: bandGrowsTall({
             // The short dock answers where it stands; it grows only for what has no room in it.
@@ -2929,11 +2925,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           ...(loose ? { grow: dock > 0 ? dockGrowFor(viewport, dock) : 0 } : {}),
         },
       );
-      const rects = boardScene.villainDockRects();
-      const panel = rects?.panel;
+      const panel = boardScene.villainDockRects()?.panel;
       if (panel) {
         if (this.#logView) {
-          this.#drawLogView(shape, rects.log ?? panel, formFactor);
+          // The way out if the phase closes under it.
+          if (logOverFoot) this.#dockEdge = isSmallScreen(formFactor) ? "bottom" : "right";
+          this.#drawLogView(kind, panel, formFactor);
           return;
         }
         if (
@@ -2949,7 +2946,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       const rects = boardScene.villainDockRects();
       if (rects?.footer && kind === "tab" && rects.panel) {
         if (this.#logView) {
-          this.#drawLogView(kind, rects.log ?? rects.panel, formFactor);
+          this.#drawLogView(kind, rects.panel, formFactor);
           return;
         }
         if (
@@ -5749,8 +5746,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   }
 
   /**
-   * The game log in the phase (issue #550), at `VillainDockRects.log` where the phase is docked. It reads what the
-   * table's log reads, and while that waits where the phase began, the beats the phase has shown follow it (`logWithShownBeats`).
+   * The game log in the phase's panel (issue #550), or where the table has its own over a dock along the foot. It reads
+   * what the table's log reads, and while that waits where the phase began, the beats the phase has shown follow it
+   * (`logWithShownBeats`).
    */
   #drawLogView(kind: VillainDockKind, panel: Rect, formFactor: FormFactor): void {
     const board = this.#boardScene();

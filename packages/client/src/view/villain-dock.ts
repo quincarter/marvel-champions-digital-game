@@ -41,8 +41,11 @@ import {
 
 export type VillainDockKind = "rail" | "band" | "tab" | "peek" | "full";
 
-/** The docked shapes the Board lays itself out around; `full` needs nothing from it. */
-export type VillainDockRequest = Exclude<VillainDockKind, "full">;
+/**
+ * The docked shapes the Board lays itself out around; `full` needs nothing from it. `log` is the game log opened over a
+ * phase docked along the foot, a few rows high: it lies where the Board's own log does (`openLogRect`, #1803).
+ */
+export type VillainDockRequest = Exclude<VillainDockKind, "full"> | "log";
 
 type Size = Pick<Rect, "width" | "height">;
 
@@ -201,11 +204,6 @@ const WIDE_DOCK_TABLE_MIN = 600;
 export interface VillainDockRects {
   /** Where the phase panel draws; null while peeking. */
   readonly panel: Rect | null;
-  /**
-   * Where the game log opens inside the phase: its panel, but up to the title bar on a small screen whose phase docks
-   * along the foot, a few rows high (#1803). A replay keeps to the panel, clear of its controls. Null while peeking.
-   */
-  readonly log: Rect | null;
   /** The thumb strip for the phase's own buttons on a small screen (the action bar's place); null elsewhere. */
   readonly footer: Rect | null;
   /**
@@ -234,10 +232,9 @@ export function bandGrowsTall(needs: {
  * `villainDock: dockWidth`). The panel always starts under the chrome band, which stays the Board's.
  */
 export function villainDockRects(
-  request: VillainDockRequest,
+  request: Exclude<VillainDockKind, "full">,
   layout: BoardLayout,
   dockWidth: number,
-  replay = false,
 ): VillainDockRects {
   const { viewport, zones } = layout;
   const { chrome, hand, actionBar } = zones;
@@ -246,21 +243,16 @@ export function villainDockRects(
   switch (request) {
     case "rail": {
       const panel = { x: viewport.x + viewport.width - dockWidth, y: top, width: dockWidth, height: bottom - top };
-      return { panel, log: panel, footer: null, peekArea: null };
+      return { panel, footer: null, peekArea: null };
     }
     case "band": {
-      const foot = layout.villainFoot;
-      if (foot) {
-        const whole = layout.smallScreen && !replay;
-        const log = whole ? { ...foot, y: top, height: foot.y + foot.height - top } : foot;
-        return { panel: foot, log, footer: null, peekArea: null };
-      }
+      if (layout.villainFoot) return { panel: layout.villainFoot, footer: null, peekArea: null };
       // Down to the player band: the hero and the play area are what the player answers with.
       const playerTop = Math.min(zones.me?.y ?? bottom, zones.playArea?.y ?? bottom, hand.y);
       const left = Math.min(zones.me?.x ?? viewport.x, layout.tableWindow.x);
       const width = viewport.x + viewport.width - left;
       const panel = { x: left, y: top, width, height: Math.max(0, playerTop - 8 - top) };
-      return { panel, log: panel, footer: null, peekArea: null };
+      return { panel, footer: null, peekArea: null };
     }
     case "tab":
     case "peek": {
@@ -269,7 +261,6 @@ export function villainDockRects(
       const panel = request === "tab" ? { x, y: top, width, height: Math.max(0, handTop - top) } : null;
       return {
         panel,
-        log: panel,
         footer: actionBar,
         peekArea:
           request === "peek"

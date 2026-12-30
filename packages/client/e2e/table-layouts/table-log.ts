@@ -185,16 +185,54 @@ export async function noSeatViewUnderLog(page: Page, layout: string): Promise<vo
     await page.keyboard.press(key);
     await settle(page);
   };
-  // Without the log the key does turn the table.
-  await press("F2");
+  // The seat not in view. Without the log its key does turn the table.
+  const view = await gameFacts<string>(
+    page,
+    "(s) => `F${s.game.players.findIndex((p) => p.playerId !== s.perspectiveId) + 1}`",
+  );
+  await press(view);
   expect(await peeked()).not.toBeNull();
   await press("Escape");
   expect(await peeked()).toBeNull();
 
   await openLog(page, false, SCENE);
-  await press("F2");
+  await press(view);
   expect(await peeked()).toBeNull();
   await press("Escape");
   await expect(tableLog(page, SCENE)).toBeHidden();
+  expect(errors).toEqual([]);
+}
+
+/**
+ * Watching a replay on a phone: the log opened during its villain phase is more than the phase's low dock, and leaves
+ * the replay's controls in reach.
+ */
+export async function logClearOfReplay(page: Page, layout: string): Promise<void> {
+  const errors = trackPageErrors(page);
+  await page.setViewportSize({ width: 412, height: 924 });
+  await manualPhase(page, layout);
+  await openApp(page, "screen=replay&commands=60&unlock=all", { landing: "Board" });
+  await settle(page);
+  const control = (key: string) =>
+    page.evaluate(
+      (id) =>
+        (window as unknown as { __mcReplayDebug?: { rect(id: string): Rect | null } }).__mcReplayDebug?.rect(id) ??
+        null,
+      key,
+    );
+  const forward = centre(await waitFor(() => control("forward"), "the replay's controls"));
+  for (let step = 0; step < 60 && !(await isSceneUp(page, SCENE)); step++) {
+    await page.touchscreen.tap(forward.x, forward.y);
+    await settle(page);
+  }
+  const dock = await shown(page, "panelRect");
+  await openLog(page, true, SCENE);
+  const box = (await tableLog(page, SCENE).boundingBox())!;
+  expect(box.height).toBeGreaterThan(dock.height * 1.5);
+  for (const key of ["back", "play", "forward", "exit"]) {
+    const rect = (await control(key))!;
+    const clear = rect.y >= box.y + box.height || rect.y + rect.height <= box.y;
+    expect(clear, `${key} clear of the log`).toBe(true);
+  }
   expect(errors).toEqual([]);
 }

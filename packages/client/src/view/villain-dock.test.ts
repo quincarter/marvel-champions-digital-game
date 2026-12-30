@@ -226,37 +226,6 @@ describe("the dock along the foot", () => {
   });
 });
 
-describe("the game log opened inside the phase", () => {
-  test.each([
-    ["an upright phone", rect(412, 924)],
-    ["a phone on its side", rect(860, 360)],
-  ])("over a dock along the foot of %s, it runs from the title bar to the foot of the screen", (_name, viewport) => {
-    const layout = boardLayout(viewport, { playerCount: 1, villainFoot: 88 });
-    const { chrome } = layout.zones;
-    const top = chrome.y + chrome.height;
-    const { log } = villainDockRects("band", layout, 0);
-    expect(log).toEqual({ x: 0, y: top, width: viewport.width, height: viewport.height - top });
-  });
-
-  test("in a replay it stays in the dock, clear of the replay's controls", () => {
-    const layout = boardLayout(rect(412, 924), { playerCount: 1, villainFoot: 206 });
-    const { panel, log } = villainDockRects("band", layout, 0, true);
-    expect(log).toEqual(panel);
-  });
-
-  test("keeps to the panel beside the table, over the villain band and over the tabs", () => {
-    const beside = boardLayout(rect(1440, 900), { playerCount: 1, villainDock: 475 });
-    const over = boardLayout(rect(1024, 768), { playerCount: 1 });
-    const tabs = boardLayout(rect(412, 924), { playerCount: 1 });
-    for (const { panel, log } of [
-      villainDockRects("rail", beside, 475),
-      villainDockRects("band", over, 0),
-      villainDockRects("tab", tabs, 0),
-    ])
-      expect(log).toEqual(panel);
-  });
-});
-
 describe("the tall band's animated growth", () => {
   test("the panel grows monotonically with `grow`, and the row turns compact at the half", () => {
     const heights = [0, 0.25, 0.5, 0.75, 1].map((grow) => {

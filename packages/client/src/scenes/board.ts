@@ -430,7 +430,7 @@ import { drawTableMark, type VillainCardMark } from "../ui/loose-villain-mark.js
 import { sideMarkPlace, type Point } from "../view/side-panel-layout.js";
 import { LogPanel, logCardInspect } from "./board/log.js";
 import { playerPickOnTable, type PlayerPick } from "../view/player-pick.js";
-import { logDockRect, logDockWidthFor, logTickerOf, logTypeFor } from "../view/log-dock.js";
+import { logDockWidthFor, logTickerOf, logTypeFor, openLogRect } from "../view/log-dock.js";
 import { undoLinesOf } from "../view/table-log.js";
 import { commandPoints } from "../view/resumed-log.js";
 import { TEAM_UP_ART, teamUpArtFor } from "../art/team-up-art.js";
@@ -3440,15 +3440,16 @@ export class BoardScene extends Phaser.Scene {
     if (!this.#controller.paymentView()) forgetPayerPage(this);
     this.#stacks.asks(this.#askedCards(), model.perspectiveId);
     const openGroup = openGroupOf(this.#groupedModel(model, previous), this.#stacks.opened);
+    const sideOpen = this.#sidePanelOpen() || dock?.request === "log";
     const layoutOptions: LayoutOptions = {
       ...restingLayoutOptions({ model, chromeExtra, storyRow, guideRail, cardScale, marks }),
       ...(openGroup ? { openGroup } : {}),
       minionLayout: appSession().settings.minionLayout,
       // The open log or mission card takes the tab area; the tab under it comes back when it shuts.
-      activeTab: this.#sidePanelOpen() ? "log" : this.#activeTab,
+      activeTab: sideOpen ? "log" : this.#activeTab,
       ...(room?.request === "rail"
         ? this.#slidIn({ villainDock: this.#dockShown.width })
-        : this.#sidePanelOpen() && !isSmallScreen(formFactorFor(width, height))
+        : sideOpen && !isSmallScreen(formFactorFor(width, height))
           ? { villainDock: logDockWidthFor(width, looseTableInUse()) }
           : {}),
       ...(room?.request === "band" ? this.#slidIn(villainBandOptions(viewport, this.#dockShown.grow)) : {}),
@@ -3458,7 +3459,7 @@ export class BoardScene extends Phaser.Scene {
     };
     this.#layoutOptions = layoutOptions;
     const atRest = boardLayout(viewport, layoutOptions);
-    if (atRest.smallScreen && this.#sidePanelOpen()) this.#scrollUnderPanel ??= this.#tableScroll;
+    if (atRest.smallScreen && sideOpen) this.#scrollUnderPanel ??= this.#tableScroll;
     else if (this.#scrollUnderPanel !== null) {
       this.#tableScroll = this.#scrollUnderPanel;
       this.#scrollUnderPanel = null;
@@ -3497,7 +3498,13 @@ export class BoardScene extends Phaser.Scene {
     const { villainDock: _rail, villainBand: _band, ...freed } = layoutOptions;
     const settled = this.#dockSlide?.leaving && !dock ? boardLayout(viewport, freed) : full;
     this.#villainDockRects = dock
-      ? villainDockRects(dock.request, full, this.#dockShown.width, this.#replay !== null)
+      ? dock.request === "log"
+        ? {
+            panel: openLogRect(full, logDockWidthFor(width, looseTableInUse()), this.#replay !== null),
+            footer: null,
+            peekArea: null,
+          }
+        : villainDockRects(dock.request, full, this.#dockShown.width)
       : null;
 
     if (layout.looseCards && this.#drawnGame) this.#drawnModel = model = withCampaignCards(this.#drawnGame, model);
@@ -3908,21 +3915,14 @@ export class BoardScene extends Phaser.Scene {
     if (!lifts)
       part("actionBar", () => drawActionBar(ctx, zones.actionBar, model, { powersElsewhere: basics !== undefined }));
     // After the pinned bands: on a scrolling table they run the full width of the screen, under the docked log.
-    const sideRect = this.#sidePanelOpen()
-      ? (zones.log ?? logDockRect(layout, logDockWidthFor(width, looseTableInUse())))
-      : null;
+    const logWidth = logDockWidthFor(width, looseTableInUse());
+    const sideRect = this.#sidePanelOpen() ? openLogRect(layout, logWidth, true) : null;
     // The new tables' log takes a small screen whole, under the bar, as they draw it (#659). A replay keeps its
     // controls, and a decision that stepped aside for the log keeps its banner under it (`update` hears it do so).
     this.#drawnPeeking = choicePeeking();
     const wholeScreen = layout.looseCards === true && layout.smallScreen && !this.#replay && !this.#drawnPeeking;
-    const barFoot = layout.zones.chrome.y + layout.zones.chrome.height;
     const underPick = this.#logUnderPick.size > 0;
-    const logRect =
-      !this.#logOpen || !sideRect || underPick
-        ? null
-        : wholeScreen
-          ? { x: 0, y: barFoot, width, height: height - barFoot }
-          : sideRect;
+    const logRect = !this.#logOpen || !sideRect || underPick ? null : openLogRect(layout, logWidth, !wholeScreen);
     this.#logWhole = wholeScreen && logRect !== null;
     if (logRect) {
       this.#logPanel.draw(this, logRect, this.#tableLog(), {
@@ -6932,7 +6932,8 @@ export class BoardScene extends Phaser.Scene {
 
   /** The villain phase is docked on ground of its own, with the whole table laid out clear of it. */
   #dockedClear(): boolean {
-    return this.#villainDock?.request === "rail" || (this.#villainDock !== null && !!this.#layout?.villainFoot);
+    const request = this.#villainDock?.request;
+    return request === "rail" || request === "log" || (this.#villainDock !== null && !!this.#layout?.villainFoot);
   }
 
   /** Any overlay that owns the screen over the table. The docked villain phase leaves the table beside it live. */
