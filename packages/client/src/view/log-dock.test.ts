@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { chooseTableLayout } from "../table-layouts/index.js";
+import { chooseTableLayout, DEFAULT_TABLE_LAYOUT_ID, TABLE_LAYOUTS } from "../table-layouts/index.js";
 import { shownLine } from "./log-words.js";
 import { boardLayout } from "../table-layouts/board-layout.js";
 import {
@@ -70,9 +70,10 @@ describe("where the open log lies", () => {
   const opened = (width: number, height: number, more: Partial<LayoutOptions> = {}) =>
     boardLayout({ x: 0, y: 0, width, height }, { playerCount: 1, activeTab: "log", ...more });
 
-  describe("on a table of loose cards", () => {
-    beforeEach(() => chooseTableLayout("playmat"));
-    afterEach(() => chooseTableLayout("classic"));
+  const loose = TABLE_LAYOUTS.map(({ id }) => id).filter((id) => id !== DEFAULT_TABLE_LAYOUT_ID);
+  describe.each(loose)("on a table of loose cards, %s", (id) => {
+    beforeEach(() => chooseTableLayout(id));
+    afterEach(() => chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID));
 
     it.each([
       ["an upright phone", 412, 924],
