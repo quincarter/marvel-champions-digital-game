@@ -1,6 +1,8 @@
 /** The villain's side of the table: the active villain in its own spot, the rest of its cards beside it. */
 
+import type { InstanceId } from "@mc/engine";
 import { ownArt } from "../card-lift.js";
+import { shakeStruck } from "./struck-card.js";
 import { t, tPlural } from "../../../i18n/translate.js";
 import { accent, signal, surface, typeRole } from "../../../tokens.js";
 import { textStyle } from "../../../ui/theme.js";
@@ -10,7 +12,7 @@ import { inactiveKeywordNote } from "../../../view/keyword-tags.js";
 import { CARD_ASPECT, type Rect } from "../../../view/layout.js";
 import { schemesMirrored } from "../../../view/loose-schemes.js";
 import { splitMissionArea } from "../../../view/mission-area-layout.js";
-import { drawCharacter } from "../character-panel.js";
+import { drawCharacter, nudge } from "../character-panel.js";
 import { drawAttachmentEdges } from "./attachment-edges.js";
 import type { BoardDrawContext } from "../context.js";
 import type { VillainSpot } from "../zone-drawers.js";
@@ -32,7 +34,7 @@ import { mirrored } from "../../../view/mirror.js";
 import { villainPeek } from "../../../view/villain-peek.js";
 import { hostOfGroup, villainPlaceOf, type StackGroup } from "../../../view/stack-state.js";
 import { attachedBlock, villainRow, type AttachedBlock } from "../../../view/villain-row.js";
-import { drawBesideGroups, drawCardGroup, drawHeld, drawLoneCard, type GroupItem } from "./card-group.js";
+import { drawBesideGroups, drawCardGroup, drawHeld, drawLoneCard, heldBadge, type GroupItem } from "./card-group.js";
 import { withoutSchemesOwn } from "./beside-schemes.js";
 import { attachmentItem, heldBy, minionItem } from "./group-items.js";
 import { drawCardMarks } from "./marks.js";
@@ -172,16 +174,17 @@ function drawGroupedVillain(
     // His card stays against the edges that peek out beside it.
     ...(edgeRoom ? { towards: edgeRoom.x < room.x ? ("left" as const) : ("right" as const) } : {}),
   });
+  const held = edgeRoom || ctx.stacks.opened === "attached" ? undefined : heldBy(ctx, active);
   drawBesideGroups(ctx, id, {
     look: "whole",
     rect: card,
     draw: (at) => {
       // Behind him, so they are drawn first.
       if (edgeRoom) drawAttachmentEdges(at, card, active.attachments, edgeRoom, id, PRINTED_BONUS);
-      drawActiveVillain(at, card, { ...active, attachments: [] }, model, labels);
+      const badge = held ? [heldBadge(card, card, "whole").at] : [];
+      drawActiveVillain(at, card, { ...active, attachments: [] }, model, labels, badge);
     },
   });
-  const held = edgeRoom || ctx.stacks.opened === "attached" ? undefined : heldBy(ctx, active);
   if (held) drawHeld(ctx, { id, held }, card, card, "whole");
   slidesAs(ctx.scene, from, id);
   ownArt(ctx.frame, ctx.scene, id, from);
@@ -402,10 +405,16 @@ export function drawActiveVillainTile(
     },
     lead.length > 0 ? { lead } : {},
   );
-  // They go with him when he attacks or is struck, as the plates on his tile do.
   const from = ctx.scene.children?.list.length ?? 0;
   drawPlacedLabels(ctx, labels);
+  shakeLabels(ctx, active.instanceId, from);
+  // They go with him when he attacks, as the plates on his tile do.
   ownArt(ctx.frame, ctx.scene, active.instanceId, from);
+}
+
+/** What was drawn on or by his card since `from` shakes as the card, drawn before it, does when he is struck. */
+function shakeLabels(ctx: BoardDrawContext, id: InstanceId, from: number): void {
+  if (!shakeStruck(ctx, id, from)) nudge(ctx.scene, from, ctx.motion.nudgeMs(id));
 }
 
 /**
@@ -418,6 +427,8 @@ export function drawActiveVillain(
   active: CharacterPanel,
   model: BoardModel,
   labels: readonly PlacedLabel[],
+  /** What is drawn on his card after this, which no label may lie under. */
+  covered: readonly Rect[] = [],
 ): readonly Rect[] {
   const dropped: string[] = [];
   let badges: readonly Rect[] = [];
@@ -433,18 +444,21 @@ export function drawActiveVillain(
       foot = Math.min(foot, top ?? foot);
     },
   });
+  const from = ctx.scene.children?.list.length ?? 0;
   drawPlacedLabels(ctx, labels);
   const onCard = labels.filter(({ onHealth, spot }) => !onHealth && !spot);
-  return drawVillainTags(
+  const places = drawVillainTags(
     ctx,
     card,
     active,
     [...onCard, ...dropped.map((words) => ({ words, fill: surface.ink.hex }))],
     {
-      badges,
+      badges: [...badges, ...covered],
       foot,
     },
   );
+  shakeLabels(ctx, active.instanceId, from);
+  return places;
 }
 
 /** Another villain: a tile of his picture, with each card attached to him to press; a defeated one is a line of words. */
@@ -462,7 +476,7 @@ function drawVillainTags(
   card: Rect,
   panel: CharacterPanel,
   tags: readonly VillainLabel[],
-  /** `badges`: what his numbers and their bonuses cover. `foot`: where his health, or the plates over it, start. */
+  /** `badges`: what his numbers, bonuses and "+N" cover. `foot`: where his health, or the plates over it, start. */
   { badges, foot }: { readonly badges: readonly Rect[]; readonly foot: number },
 ): readonly Rect[] {
   const taken: Rect[] = [

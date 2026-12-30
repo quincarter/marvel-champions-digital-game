@@ -69,7 +69,9 @@ export class ComicBar {
   readonly #number: Phaser.GameObjects.Text;
   readonly #rest: Phaser.GameObjects.Text;
   readonly #word: Phaser.GameObjects.Text;
-  readonly #shield: Phaser.GameObjects.Text;
+  /** The words after the shield, made for the first reading that has one: few bars ever do. */
+  #shield: Phaser.GameObjects.Text | null = null;
+  readonly #shieldText: () => Phaser.GameObjects.Text;
   readonly #type: ReturnType<typeof barType>;
 
   /** `words` is where the reading stands, when not across the bar. */
@@ -89,7 +91,7 @@ export class ComicBar {
     this.#number = text(big);
     this.#rest = text(comic ? rest : big);
     this.#word = text(word, typeRole.rowTitle);
-    this.#shield = text(word, typeRole.rowTitle);
+    this.#shieldText = () => text(word, typeRole.rowTitle);
   }
 
   readonly #words: Rect;
@@ -133,17 +135,18 @@ export class ComicBar {
     put(wordsThatFit({ number, rest, word }, keepWord, whole - taken, put));
     const after = mark !== null && shieldInBar(whole, taken, width());
     const room = after ? whole - taken : whole;
-    this.#shield.setText(shield?.toLocaleUpperCase() ?? "");
+    if (shield) this.#shield ??= this.#shieldText();
+    const words = this.#shield?.setText(shield?.toLocaleUpperCase() ?? "") ?? null;
     const fits = Math.min(1, room / Math.max(1, width()));
     const saidAt = (size: number): number | null =>
-      after ? shieldWordsScale(room - width() * size - SHIELD_GAP, drawnWidth(this.#shield), this.#type.word) : null;
+      after && words ? shieldWordsScale(room - width() * size - SHIELD_GAP, drawnWidth(words), this.#type.word) : null;
     // The numbers give up a little of their size where that lets the words in.
     const scale = [1, 0.9, 0.8].map((less) => fits * less).find((size) => saidAt(size) !== null) ?? fits;
     const said = saidAt(scale);
     // They stand on one baseline, low enough that the big digits sit in the middle of the bar.
     const line = this.#words.y + this.#words.height / 2 + this.#type.big * scale * 0.36;
-    if (!said) this.#shield.setText("");
-    const follows = after ? taken + (said ? SHIELD_GAP + drawnWidth(this.#shield) * said : 0) : 0;
+    if (!said) words?.setText("");
+    const follows = after ? taken + (said && words ? SHIELD_GAP + drawnWidth(words) * said : 0) : 0;
     let x = this.#words.x + (this.#words.width - width() * scale - follows) / 2;
     for (const text of texts) {
       if (!text.text) continue;
@@ -161,8 +164,8 @@ export class ComicBar {
     }
     x += SHIELD_GAP;
     drawShield(this.graphics, { x, y: middle - mark.height / 2, ...mark }, this.#look.alpha);
-    if (said)
-      this.#shield.setScale(said).setPosition(x + mark.width + SHIELD_GAP, middle - (this.#shield.height * said) / 2);
+    if (said && words)
+      words.setScale(said).setPosition(x + mark.width + SHIELD_GAP, middle - (words.height * said) / 2);
   }
 }
 

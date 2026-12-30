@@ -29,6 +29,7 @@ vi.mock("../character-panel.js", () => ({
     options: { onStatBlock?: (top: number | null, covered: readonly Rect[]) => void },
   ) => options.onStatBlock?.(drawn.top, drawn.badges),
 }));
+vi.mock("./struck-card.js", () => ({ shakeStruck: () => true }));
 vi.mock("./tiles/picture-tile.js", () => ({
   drawPictureTile: (
     _ctx: unknown,
@@ -52,6 +53,7 @@ function notesOver(
   panel: Partial<CharacterPanel>,
   villainLabels: BoardDrawContext["villainLabels"] = "health",
   room: Rect = card,
+  covered: readonly Rect[] = [],
 ): readonly Rect[] {
   const ctx = {
     villainLabels,
@@ -64,7 +66,7 @@ function notesOver(
   } as unknown as CharacterPanel;
   const model = { villains: [] } as unknown as BoardModel;
   const placed = placeLabels(ctx, room, villain, model, { shape: "card" });
-  drawActiveVillain(ctx, placed.card, villain, model, placed.labels);
+  drawActiveVillain(ctx, placed.card, villain, model, placed.labels, covered);
   drawn.card = placed.card;
   return drawn.notes;
 }
@@ -114,7 +116,15 @@ it("keeps a note above the plates over his health", () => {
   expect(rectsOverlap(note!, drawn.badges[0]!)).toBe(false);
 });
 
-/** What the tile of an active villain nothing can hurt still says, with two boost cards, and the labels drawn off it. */
+it("keeps his labels off the badge of the cards attached to him", () => {
+  const badge = { x: 241, y: 107, width: 40, height: 30 };
+  drawn.top = 145;
+  expect(notesOver({ boostCount: 1 }).some((note) => rectsOverlap(note, badge))).toBe(true);
+  drawn.notes = [];
+  expect(notesOver({ boostCount: 1 }, "health", card, [badge]).some((note) => rectsOverlap(note, badge))).toBe(false);
+});
+
+/** What the tile of a villain nothing can hurt still says, with two boost cards, and the labels drawn off it. */
 function tileSaying(villainLabels: BoardDrawContext["villainLabels"], room: Rect) {
   const villain = {
     ...{ instanceId: "rhino", subtitle: "", boostCount: 2, effects: ["+1 ATK"], inactiveKeywords: [], attachments: [] },

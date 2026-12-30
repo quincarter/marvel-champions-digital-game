@@ -120,6 +120,7 @@ import {
   watchedFirst,
   type LeadChip,
 } from "./character-panel.js";
+import { ownArt } from "./card-lift.js";
 import { drawShield } from "./loose/comic-bar.js";
 import { heroAsideOf } from "./loose/hero-aside.js";
 import type { HeroSideCards } from "../../view/hero-side-cards.js";
@@ -509,11 +510,14 @@ export function drawSide(
     covered: options.covers ?? [],
   });
   // His labels, stacked on the top edge of his card.
+  const firstLabel = scene.children?.list.length ?? 0;
   let overY = (ctx.frame.characterCards.get(id)?.rest.y ?? stackTop) - overHeight;
   for (const block of over) {
     block.draw({ x: info.x, y: overY, width: info.width, height: block.height });
     overY += block.height + STACK_GAP;
   }
+  // They leave with the card when he attacks.
+  if (over.length > 0) ownArt(ctx.frame, scene, id, firstLabel);
   // The card travels with its side.
   slidesAs(scene, firstCard, SIDE_ART);
   shakeStruck(ctx, id, firstCard);
