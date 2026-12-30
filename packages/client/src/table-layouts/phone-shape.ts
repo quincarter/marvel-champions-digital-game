@@ -1,10 +1,17 @@
 /** What every layout's phone arrangement starts from: which way up the phone is, and the sizes a thumb needs. */
 
 import { CHROME_HEIGHT, isShortTable, PHONE_ONE_ROW, type Rect } from "../view/layout.js";
+import { hasOneRowBar } from "../view/loose-online.js";
 import type { PlaceInput, PlaceOptions } from "./table-layout.js";
 
 /** Held sideways by its shape, not its form factor: an iPhone SE's 667 by 375 is no wider than a phone. */
-export const isSideways = (viewport: Rect): boolean => viewport.width > viewport.height;
+export const isSideways = ({ width, height }: Pick<Rect, "width" | "height">): boolean => width > height;
+
+/** An upright phone's table of loose cards: a replay's bar stands on one row at its foot, and its menu holds the rest. */
+export const replayStandsOnFoot = (
+  layout: Parameters<typeof hasOneRowBar>[0],
+  viewport: Pick<Rect, "width" | "height">,
+): boolean => hasOneRowBar(layout) && !isSideways(viewport);
 
 /** What docks beside a short table can leave less than this, too little for two sides to face each other. */
 const FACING_LEAST = 440;
@@ -33,6 +40,5 @@ export const phoneHand = (viewport: Rect): number =>
 /** A replay watched, its controls at the top or the foot: the player's own buttons have no use. */
 export const isReplay = (options: PlaceOptions): boolean => Boolean(options.replay || options.replayBar);
 
-/** An upright phone's title bar: one row, or a replay's two, whose play and steps stand over the first. */
-export const uprightBarHeight = (options: PlaceOptions): number =>
-  (isReplay(options) ? CHROME_HEIGHT.phone : PHONE_ONE_ROW) + (options.chromeExtra ?? 0);
+/** An upright phone's title bar: one row. */
+export const uprightBarHeight = (options: PlaceOptions): number => PHONE_ONE_ROW + (options.chromeExtra ?? 0);

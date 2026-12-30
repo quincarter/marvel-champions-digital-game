@@ -174,7 +174,8 @@ export type TransportControl =
   | "live";
 
 export interface TransportLayout {
-  readonly kind: "row" | "stacked" | "phone";
+  /** "foot" is an upright phone's bar on the tables of loose cards: a timeline over one row of buttons (#659). */
+  readonly kind: "row" | "stacked" | "phone" | "foot";
   readonly controls: ReadonlyMap<TransportControl, Rect>;
   /** The seek bar's pointer target (taller than the track it draws). */
   readonly seek: Rect;
@@ -216,8 +217,13 @@ export interface TransportLayoutOptions {
   readonly titleBar?: Rect | null;
   /** The bar is at the top of the screen, so its banner goes under it. */
   readonly onTop?: boolean;
-  /** A live game is followed (#876): "live" takes Export log's rect, so no layout gains a control or loses room. */
+  /**
+   * A live game is followed (#876): "live" takes Export log's rect, so no layout gains a control or loses room. The
+   * "foot" layout has Export log in the menu, so there it takes the start and end buttons' instead.
+   */
   readonly live?: boolean;
+  /** The "foot" layout, whose other controls are in the menu (`footMenuControls`). */
+  readonly foot?: boolean;
 }
 
 /** The line over the bar that says what is being watched. */
@@ -234,7 +240,7 @@ const TRACK_HEIGHT = 8;
  */
 export function transportLayout(bar: Rect, options: TransportLayoutOptions = {}): TransportLayout {
   const layout = baseLayout(bar, options);
-  if (!options.live) return layout;
+  if (!options.live || layout.kind === "foot") return layout;
   const log = layout.controls.get("exportLog");
   if (!log) return layout;
   const controls = new Map(layout.controls);
@@ -252,6 +258,7 @@ function baseLayout(bar: Rect, options: TransportLayoutOptions): TransportLayout
     width: bar.width,
     height: bannerHeight,
   };
+  if (options.foot) return footLayout(bar, banner, options.live === true);
   const titleBar = options.titleBar ?? null;
   if (titleBar && bar.height >= 88) return phoneLayout(bar, titleBar, banner);
   const stacked = bar.height >= 88;
@@ -399,4 +406,53 @@ function phoneLayout(bar: Rect, titleBar: Rect, banner: Rect): TransportLayout {
   const seekRight = inspectX - 8;
   const seek: Rect = { x: left, y: bottom, width: Math.max(40, seekRight - left), height: rowHeight };
   return { kind: "phone", controls, seek, track: trackOf(seek), label, shortLabel: true, banner, titleCover };
+}
+
+const EXIT_WIDTH = 64;
+/** Play is the row's main button: a little wider than the rest. */
+const PLAY_EXTRA = 6;
+
+/** The timeline and the step over one row of buttons, each at least 44px both ways on a phone 375 wide. */
+function footLayout(bar: Rect, banner: Rect, live: boolean): TransportLayout {
+  const rowHeight = Math.floor((bar.height - PAD) / 2);
+  const top = bar.y + 3;
+  const bottom = top + rowHeight + 2;
+  const left = bar.x + PAD;
+  const right = bar.x + bar.width - PAD;
+  const room = right - left - EXIT_WIDTH - PLAY_EXTRA;
+  const size = Math.min(rowHeight, Math.floor((room - 6 * GAP) / 6));
+  const gap = Math.max(GAP, Math.min(8, Math.floor((room - 6 * size) / 6)));
+  const buttons: readonly (readonly [TransportControl, number])[] = live
+    ? [
+        ["back", size],
+        ["play", size + PLAY_EXTRA],
+        ["forward", size],
+        ["live", 2 * size + gap],
+        ["speed", size],
+      ]
+    : [
+        ["start", size],
+        ["back", size],
+        ["play", size + PLAY_EXTRA],
+        ["forward", size],
+        ["end", size],
+        ["speed", size],
+      ];
+  const controls = new Map<TransportControl, Rect>();
+  let x = left;
+  for (const [id, width] of buttons) {
+    controls.set(id, { x, y: bottom, width, height: rowHeight });
+    x += width + gap;
+  }
+  controls.set("exit", { x: right - EXIT_WIDTH, y: bottom, width: EXIT_WIDTH, height: rowHeight });
+  const labelWidth = Math.min(108, Math.round(bar.width * 0.27));
+  const label: Rect = { x: right - labelWidth, y: top, width: labelWidth, height: rowHeight };
+  const seek: Rect = { x: left, y: top, width: label.x - 6 - left, height: rowHeight };
+  return { kind: "foot", controls, seek, track: trackOf(seek), label, shortLabel: true, banner, titleCover: null };
+}
+
+/** What the "foot" layout leaves out of its bar, for the menu: nothing the other layouts offer is lost. */
+export function footMenuControls(live: boolean): readonly TransportControl[] {
+  const rest = ["share", "export", "exportLog", "inspect", "prevMoment", "nextMoment", "move"] as const;
+  return live ? ["start", ...rest] : rest;
 }

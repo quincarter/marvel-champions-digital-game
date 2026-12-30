@@ -525,6 +525,7 @@ export const en = {
   "replay.speed": "Speed {speed}x",
   "replay.seekBar": "Replay position",
   "replay.position": "Round {round} · {at} / {total}",
+  "replay.stepOf": "Step {at} of {total}",
   "replay.positionShort": "R{round} · {at}/{total}",
   "replay.export": "Export replay",
   "replay.exportShort": "Export",

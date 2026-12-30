@@ -180,6 +180,7 @@ const COVERING_SCENES: readonly string[] = [
   SCENES.poolPick,
   SCENES.cameoPick,
   SCENES.endTurnConfirm,
+  SCENES.replayMenu,
   SCENES.tutorialResumeConfirm,
   SCENES.holdOn,
   SCENES.extrasViewer,

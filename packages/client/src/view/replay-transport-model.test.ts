@@ -3,6 +3,7 @@ import type { ReplayMoment } from "./replay-cursor.js";
 import {
   STOPPED,
   bannerOf,
+  footMenuControls,
   nextMoment,
   nextSpeed,
   playFrom,
@@ -219,5 +220,35 @@ describe("replay transport model, a live game (#876)", () => {
 
   test("an ordinary replay's bar has no live control", () => {
     expect(transportLayout(BARS[0]).controls.has("live")).toBe(false);
+  });
+});
+
+describe("replay transport model, an upright phone's timeline over one row of buttons (#659)", () => {
+  const EVERY = ["start", "back", "play", "forward", "end", "speed", "exit", "prevMoment", "nextMoment", "inspect"];
+  const ALL = [...EVERY, "share", "export", "exportLog", "move"];
+
+  test.each([
+    [375, false],
+    [412, false],
+    [440, false],
+    [375, true],
+  ])("at %i wide (live: %s) each control is on the bar or in the menu, and one a finger can hit", (width, live) => {
+    const bar = { x: 0, y: 500, width, height: 96 };
+    const { controls, seek, label, titleCover } = transportLayout(bar, { foot: true, live });
+    const shown = [...controls.keys()];
+    expect([...shown, ...footMenuControls(live)].sort()).toEqual(
+      (live ? [...ALL.filter((id) => id !== "end"), "live"] : ALL).sort(),
+    );
+    expect(titleCover).toBeNull();
+    const rects = [...controls.values()].sort((a, b) => a.x - b.x);
+    for (const [i, rect] of rects.entries()) {
+      expect(Math.min(rect.width, rect.height)).toBeGreaterThanOrEqual(44);
+      expect(rect.x).toBeGreaterThanOrEqual(i === 0 ? 0 : rects[i - 1]!.x + rects[i - 1]!.width);
+      expect(rect.y).toBeGreaterThanOrEqual(seek.y + seek.height);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(bar.y + bar.height);
+    }
+    expect(rects.at(-1)!.x + rects.at(-1)!.width).toBeLessThanOrEqual(width);
+    expect(seek.height).toBeGreaterThanOrEqual(44);
+    expect(seek.x + seek.width).toBeLessThanOrEqual(label.x);
   });
 });

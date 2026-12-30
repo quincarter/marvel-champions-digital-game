@@ -113,6 +113,7 @@ export const SCENE_ORDER: readonly string[] = [
   SCENES.manualAdjust,
   SCENES.endTurnConfirm,
   SCENES.optionNotice,
+  SCENES.replayMenu,
   SCENES.gamesList,
   SCENES.tutorialResumeConfirm,
   SCENES.holdOn,
@@ -245,6 +246,7 @@ export const COVERING_SCENES = [
  * A sheet comes before the one that opened it, which hears it close.
  */
 export const PAUSE_SHEETS = [
+  SCENES.replayMenu,
   SCENES.endTurnConfirm,
   SCENES.inspect,
   SCENES.controls,
