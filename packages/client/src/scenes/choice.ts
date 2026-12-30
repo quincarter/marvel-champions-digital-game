@@ -1109,6 +1109,16 @@ export class ChoiceOverlay extends Phaser.Scene {
         rect: { x: x + sheetWidth - side, y, width: side, height: ROW },
         onClick: () => step(1),
       });
+      const cell = (sheetWidth - GAP * (report.quickPicks.length - 1)) / Math.max(1, report.quickPicks.length);
+      report.quickPicks.forEach((pick, index) =>
+        addButton({
+          kind: "onInk",
+          label: String(pick),
+          type: typeRole.label,
+          rect: { x: x + index * (cell + GAP), y: y + ROW + GAP, width: cell, height: ROW },
+          onClick: () => step(pick - value),
+        }),
+      );
       addButton({
         kind: "primary",
         label: t("choice.confirm"),
@@ -4911,7 +4921,7 @@ export class ChoiceOverlay extends Phaser.Scene {
 
     const picks = controls.filter((control) => control.startsWith("set:"));
     const gap = 6;
-    const perRow = Math.max(1, Math.min(picks.length, Math.floor((area.width + gap) / (hit.target + 20 + gap))));
+    const perRow = Math.max(1, Math.min(picks.length, Math.floor((area.width + gap) / (hit.target + gap))));
     const cell = (area.width - gap * (perRow - 1)) / perRow;
     label(this, area.x, stepRow.y + side + 10, t("choice.number.quick"), typeRole.label, surface.ink.hex, ink.label);
     const pickTop = stepRow.y + side + 30;

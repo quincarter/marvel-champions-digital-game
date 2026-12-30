@@ -172,6 +172,7 @@ function drawCostChoiceBox(ctx: BoardDrawContext, box: Rect, prompt: CostChoiceP
   }
   if (costCountsMode(prompt) === "stepper") {
     drawPromptBox(ctx, box, {
+      coversHand: true,
       title,
       stepper: {
         value: String(controller.costStepValue() ?? ""),
@@ -183,7 +184,12 @@ function drawCostChoiceBox(ctx: BoardDrawContext, box: Rect, prompt: CostChoiceP
         },
       },
       choices: quickNumbers(costCountValues(prompt)).map((value) => ({
-        button: { label: String(value), type: typeRole.barTitle, onClick: () => controller.setCostX(value) },
+        button: {
+          label: String(value),
+          type: typeRole.barTitle,
+          selected: value === controller.costStepValue(),
+          onClick: () => controller.setCostX(value),
+        },
       })),
       choiceWidth: 48,
       primary: { label: t("choice.confirm"), onClick: () => void controller.confirmCostStep() },
@@ -208,8 +214,8 @@ function drawCostChoiceBox(ctx: BoardDrawContext, box: Rect, prompt: CostChoiceP
 
 /**
  * A long list of values (many counters, or a "Choose X" cost with no small printed max): − / + step through the sorted
- * values, a quick number jumps to itself, the current one is shown large, Confirm pays it. The position lives on the controller's selection, so a
- * redraw (a focus move, a resize) keeps it.
+ * values, a quick number jumps to itself, the current one is shown large, Confirm pays it. The position lives on the
+ * controller's selection, so a redraw (a focus move, a resize) keeps it.
  */
 function drawStepper(ctx: BoardDrawContext, rect: Rect, prompt: Extract<CostChoicePrompt, { kind: "counters" }>): void {
   const { scene, controller } = ctx;
@@ -261,6 +267,7 @@ function drawStepper(ctx: BoardDrawContext, rect: Rect, prompt: Extract<CostChoi
       label: String(value),
       type: typeRole.barTitle,
       rect: at(layout.quick[index]!),
+      selected: value === controller.costStepValue(),
       onClick: () => controller.setCostX(value),
     }),
   );

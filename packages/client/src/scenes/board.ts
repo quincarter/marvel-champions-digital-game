@@ -1932,31 +1932,23 @@ export class BoardScene extends Phaser.Scene {
         // Issue #1343: the loss callouts queued so far, as their lines read, and what the one on screen hovers by.
         lossCalloutLog: () => this.#motion.lossCallouts.debugLog(),
         lossCalloutHovers: () => this.#motion.lossCallouts.debugHovers(),
-        // Dev/QA only: opens the "Choose X" stepper on the cost-choice bar over 0..`max` (no card's cost reaches it yet), by
-        // listing those X values on the first usable ability's or playable card's legal entry; nothing is sent until Confirm.
-        costStepper: (max: number) => {
+        // Dev/QA only: opens a real "Remove how many counters?" question as if the card held `max` (#1821): no official
+        // card's cost offers more than 4. Nothing is sent until Confirm. False when no ability asks for a number now.
+        costCounters: (max: number) => {
           const { store } = appSession();
           const legal = store.state.legal;
           if (!legal || legal.actions.kind !== "turn") return false;
-          const xs = Array.from({ length: max + 1 }, (_, i) => i);
-          const index = legal.actions.legal.findIndex(
-            (e) => e.action.kind === "useAbility" || e.action.kind === "playCard",
-          );
-          if (index < 0) return false;
-          const entry = legal.actions.legal[index]!;
-          const { costBranches: _branches, ...rest } = entry;
-          const patched = { ...rest, costX: xs };
-          // A test hook writes the read-only legal list in place; the store reads it on the next draw.
+          const entry = legal.actions.legal.find((e) => e.costCounters && e.action.kind === "useAbility");
+          if (entry?.action.kind !== "useAbility") return false;
+          const patched = { ...entry, costCounters: { min: 1, max } };
           (store.state as { legal: typeof legal }).legal = {
             ...legal,
-            actions: { ...legal.actions, legal: legal.actions.legal.map((e, i) => (i === index ? patched : e)) },
+            actions: { ...legal.actions, legal: legal.actions.legal.map((e) => (e === entry ? patched : e)) },
           };
-          if (patched.action.kind === "useAbility")
-            this.#controller.useAbilityById(patched.action.instanceId, patched.action.abilityId);
-          else if (patched.action.kind === "playCard") void this.#controller.playCard(patched.action.instanceId);
-          return this.#controller.costStepValue() !== null;
+          this.#controller.useAbilityById(entry.action.instanceId, entry.action.abilityId);
+          return this.#controller.costChoiceView() !== null;
         },
-        stepCostX: (delta: number) => this.#controller.stepCostX(delta),
+        costStepValue: () => this.#controller.costStepValue(),
         // Puts every basic attack and thwart back to waiting on its targets (#1365), as the engine lists them for a
         // moment after each update, and fills them in for real after `delayMs` (failing the first `failures` tries), so
         // the loading spinner can be looked at and pressed. From a fresh board it first passes the open choices (the

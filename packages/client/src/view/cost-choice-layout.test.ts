@@ -75,7 +75,24 @@ describe("costCountsLayout", () => {
 });
 
 describe("costStepperLayout", () => {
-  for (const width of [320, ...WIDTHS]) {
+  test("any number of quick numbers stays on the bar and off the rest at every width", () => {
+    for (let width = 320; width <= 1600; width++) {
+      for (let count = 1; count <= 6; count++) {
+        const l = costStepperLayout(width, ROW, count);
+        const boxes = [l.question, l.minus, l.value, l.plus, ...l.quick, l.confirm, l.cancel];
+        const wrong = boxes.some(
+          (a, i) =>
+            a.x < 0 ||
+            a.x + a.width > width ||
+            a.y + a.height > l.height ||
+            boxes.slice(i + 1).some((b) => overlap(a, b)),
+        );
+        if (wrong) expect.fail(`${count} quick numbers do not fit a ${width} px bar`);
+      }
+    }
+  });
+
+  for (const width of WIDTHS) {
     test(`six quick numbers keep clear of the rest of a ${width} px bar, wide enough to press`, () => {
       const l = costStepperLayout(width, ROW, 6);
       expect(l.quick).toHaveLength(6);

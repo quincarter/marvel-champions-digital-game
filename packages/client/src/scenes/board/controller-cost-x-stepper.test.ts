@@ -142,6 +142,17 @@ describe("Choose X stepper position", () => {
     expect(controller.costStepValue()).toBe(1);
   });
 
+  test("a quick number holds that value, not its place in the list, and one that cannot be paid changes nothing", async () => {
+    const controller = open();
+    controller.setCostX(5);
+    expect(controller.costStepValue()).toBe(5);
+    controller.setCostX(6);
+    expect(controller.costStepValue()).toBe(5);
+    const pick = vi.spyOn(controller, "chooseCostCounters").mockResolvedValue();
+    await controller.confirmCostStep();
+    expect(pick).toHaveBeenCalledWith(5);
+  });
+
   test("Confirm sends the held value as the cost's X", async () => {
     const controller = open();
     controller.stepCostX(1);

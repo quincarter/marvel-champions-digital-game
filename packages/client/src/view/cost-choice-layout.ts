@@ -67,7 +67,7 @@ export function costStepperLayout(barWidth: number, rowHeight: number, quickCoun
   const quick = Array.from({ length: quickCount }, (_, i): BarBox =>
     inRow
       ? box(afterPlus + i * (step + COUNT_GAP), step)
-      : { ...box((beside ? left : 10) + i * (under + COUNT_GAP), under), y: top + rowHeight + 4 },
+      : { ...box(10 + i * (under + COUNT_GAP), under), y: top + rowHeight + 4 },
   );
   return {
     height: top + rowHeight * (quickCount > 0 && !inRow ? 2 : 1),
