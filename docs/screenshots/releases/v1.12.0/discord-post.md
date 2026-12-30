@@ -14,15 +14,15 @@ Giants shake the table, captured allies fly off, Infinity Stones light the Gaunt
 
 ## ✋ Drag to play
 
-Drag a card out of your hand to play it, on every table. On the new ones, drag a hero onto an enemy to attack or a scheme to thwart.
+Drag a card out of your hand to play it, on every table. On the new ones, drag a hero onto an enemy to attack or a scheme to thwart. On a phone, turn it on in Settings > Cards.
 
 ## 🎭 Which form?
 
-See each form's art and stats before you pick it.
+On the new tables, see each form's art and stats before you pick it.
 
 ## 🦹 The villain's turn
 
-Every attack is added up, and Watch again plays the phase back. The new log has pictures, and takes you back to an earlier move.
+On the new tables, every attack is added up, and Watch again plays the phase back. The new log has pictures, and takes you back to an earlier move.
 
 ## 🎨 New art, new rules fixes
 
@@ -51,15 +51,15 @@ Los gigantes sacuden la mesa, los aliados capturados salen volando, las Infinity
 
 ## ✋ Arrastra para jugar
 
-Arrastra una carta fuera de tu mano para jugarla, en todas las mesas. En las nuevas, arrastra a un héroe hasta un enemigo para atacar o hasta un plan para intervenir.
+Arrastra una carta fuera de tu mano para jugarla, en todas las mesas. En las nuevas, arrastra a un héroe hasta un enemigo para atacar o hasta un plan para intervenir. En un teléfono, actívalo en Opciones > Cartas.
 
 ## 🎭 ¿Qué forma?
 
-Mira el arte y los atributos de cada forma antes de elegirla.
+En las mesas nuevas, mira el arte y los atributos de cada forma antes de elegirla.
 
 ## 🦹 El turno del villano
 
-Cada ataque está sumado, y Ver otra vez repite la fase. El registro nuevo tiene imágenes y te devuelve a una jugada anterior.
+En las mesas nuevas, cada ataque está sumado, y Ver otra vez repite la fase. El registro nuevo tiene imágenes y te devuelve a una jugada anterior.
 
 ## 🎨 Arte y reglas
 

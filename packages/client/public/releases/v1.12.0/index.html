@@ -523,13 +523,20 @@
           outline: 3px solid var(--fg);
         }
       }
+      @supports selector(::scroll-marker) {
+        @media (min-width: 700px) {
+          .reel-wrap {
+            padding-bottom: 52px;
+          }
+          .reel::scroll-marker-group {
+            height: 36px;
+          }
+        }
+      }
+      .cards + .cards {
+        margin-top: 26px;
+      }
       @media (min-width: 700px) {
-        .reel-wrap {
-          padding-bottom: 52px;
-        }
-        .reel::scroll-marker-group {
-          height: 36px;
-        }
         .reel figure {
           flex-basis: 84%;
         }
@@ -1354,7 +1361,10 @@
             <li>
               Your hero fills one side and the villain the other. <b>A second villain shares the villain's side.</b>
             </li>
-            <li>The villain's attachments, minions and encounter deck lie on the villain's side.</li>
+            <li>
+              The villain's attachments and minions lie on the villain's side. On a computer or a sideways tablet, so
+              does the encounter deck.
+            </li>
             <li>Their own cards can stand on their sides, tuck under the edge or hide.</li>
           </ul>
         </div>
@@ -1377,8 +1387,8 @@
         <div class="lab">Issue #659</div>
       </div>
       <p class="lead">
-        <b>On the new tables, the big moments land like comic panels.</b> Each word below was stamped by the game
-        itself. Swipe through the exhibits.
+        <b>On the new tables, the big moments land like comic panels.</b> The words in the bursts are the game's own.
+        Swipe through the exhibits.
       </p>
       <div class="exh">Exhibits C to P</div>
       <div class="reel-wrap">
@@ -1452,11 +1462,11 @@
               playsinline
               loading="lazy"
               preload="none"
-              aria-label="A captured ally is held up, flies to the scheme that holds him and is stamped Captured!, then is freed and stamped Free!"
+              aria-label="Black Cat, beaten by a Sentinel, is held up, turned facedown and put under Operation Zero Tolerance, which is stamped Captured!"
             >
               <source src="img/captured.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
             </video>
-            <figcaption><b>Captured!</b> And then: <b>Free!</b></figcaption>
+            <figcaption><b>Captured!</b> The Sentinels take a beaten ally.</figcaption>
             <a class="mo" href="img/captured.mp4">Open the clip</a>
           </figure>
           <figure class="a" id="ex-5">
@@ -1560,7 +1570,7 @@
               playsinline
               loading="lazy"
               preload="none"
-              aria-label="A spell runs out of counters, is held up, and the hero is stamped Confused!"
+              aria-label="Manipulation runs out of counters and is held up. A card leaves the hand, and the hero is stamped Confused!"
             >
               <source src="img/spell.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
             </video>
@@ -1644,7 +1654,7 @@
           <a href="#ex-1" aria-label="Giant! Ant-Man lands, and the whole table jolts.">C</a
           ><a href="#ex-2" aria-label="Ninja! Elektra's second deck strikes.">D</a
           ><a href="#ex-3" aria-label="Enthralled! Enchantress has your hero.">E</a
-          ><a href="#ex-4" aria-label="Captured! And then: Free!">F</a
+          ><a href="#ex-4" aria-label="Captured! The Sentinels take a beaten ally.">F</a
           ><a href="#ex-5" aria-label="My turn! The next villain steps up.">G</a
           ><a href="#ex-6" aria-label="Infinity Stones light the Gauntlet as they land.">H</a
           ><a href="#ex-7" aria-label="Labor done! Hercules gets his Gift.">I</a
@@ -1748,6 +1758,7 @@
         <h2>Which form?</h2>
         <div class="lab">Issue #1792</div>
       </div>
+      <p class="lead"><b>On the new tables</b>, a hero with several forms asks which one you want.</p>
       <div class="shots s2">
         <figure class="a">
           <video
@@ -1818,6 +1829,7 @@
         <h2>The villain takes the stand</h2>
         <div class="lab">Issue #659</div>
       </div>
+      <p class="lead"><b>On the new tables</b>, you can see each attack coming, and play the whole phase back.</p>
       <div class="shots">
         <figure class="a">
           <video
@@ -1831,7 +1843,7 @@
             controls
             loading="lazy"
             preload="metadata"
-            aria-label="The villain phase on Face-off: a slanted red band opens it, the villain aims and strikes, a hero steps up to defend, and the boost card flies in from the encounter deck"
+            aria-label="The villain phase on Face-off: a slanted red band opens it, the villain aims, the hero defends, the boost card is turned over, and the villain strikes"
           >
             <source src="img/villain-phase.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)" />
           </video>
@@ -1864,8 +1876,8 @@
           <ul class="ck">
             <li>The panel adds each attack up: <b>ATK, boost icons, DEF, and what it comes to</b>.</li>
             <li>“Who defends?” gives a name and the damage they would take on each button.</li>
-            <li>On the new tables, the recap reads as a grid or as a list, one line for each thing that happened.</li>
-            <li>There, <b>Watch again</b> plays the phase back, then brings you to the recap.</li>
+            <li>The recap reads as a grid or as a list, one line for each thing that happened.</li>
+            <li><b>Watch again</b> plays the phase back, then brings you to the recap.</li>
             <li>An attack you prevent whole says <b>Dodged!</b></li>
           </ul>
         </div>
@@ -1876,6 +1888,7 @@
         <h2>The court record</h2>
         <div class="lab">Issue #659</div>
       </div>
+      <p class="lead"><b>The new tables</b> come with a new log.</p>
       <div class="say">
         <img src="img/face-dp-deadpan.webp" width="288" height="288" loading="lazy" alt="" />
         <p>
@@ -1913,6 +1926,7 @@
         <h2>No further questions</h2>
         <div class="lab">Issue #659</div>
       </div>
+      <p class="lead"><b>On the new tables</b>, the game asks without hiding the table.</p>
       <div class="shots s2">
         <figure class="a">
           <video
@@ -1957,8 +1971,8 @@
           <div class="eb">Asked of your hand</div>
           <h3>Hold them up</h3>
           <p>
-            On the new tables, a discard or a card's own question lifts your hand large. <b>Peek at table</b> lets you
-            see the cards behind it.
+            A discard or a card's own question lifts your hand large. <b>Peek at table</b> lets you see the cards behind
+            it.
           </p>
         </div>
         <div class="paper">
@@ -2001,8 +2015,8 @@
           <div class="eb">In full color</div>
           <h3>Gold means go</h3>
           <p>
-            The table <b>keeps its full color</b> while you pay or pick a target. Cards that can pay glow gold, and a
-            villain you can't attack yet goes dark with a <b>Guarded</b> plate.
+            The table <b>keeps its full color</b> while you pay or click to pick a target. Cards that can pay glow gold,
+            and a villain you can't attack yet goes dark with a <b>Guarded</b> plate.
           </p>
         </div>
         <div class="paper">
@@ -2217,14 +2231,17 @@
           <div class="eb">Replays on a phone</div>
           <h3>One row, big buttons</h3>
           <p>
-            A replay on an upright phone has <b>one row of large buttons</b> under a timeline you can drag. The rest is
-            in the menu.
+            On the new tables, a replay on an upright phone has <b>one row of large buttons</b> under a timeline you can
+            drag. The rest is in the menu.
           </p>
         </div>
         <div class="paper">
           <div class="eb">Keys on a phone</div>
           <h3>Press this</h3>
-          <p>Plug a keyboard or a controller into a phone, and the buttons <b>show what presses them</b>.</p>
+          <p>
+            On the new tables, plug a keyboard or a controller into a phone, and the buttons
+            <b>show what presses them</b>.
+          </p>
         </div>
       </div>
 
@@ -2399,7 +2416,7 @@
         </div>
         <div class="tile">
           <h4>Lines added</h4>
-          <div class="n c-green">181,531</div>
+          <div class="n c-green">181,552</div>
           <p>two tables, their animations, their tests and this report.</p>
         </div>
         <div class="tile">
