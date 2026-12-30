@@ -210,7 +210,7 @@ or post to Discord yourself.
   `/releases/<version>/` and `/releases/<version>/index.es.html` open on the landing site. Screenshot the landing
   page's top and news and the report served from `dist-landing` at `se`, `pixel`, `tablet-portrait`, `tablet` and
   `desktop` for the PR. Delete the temporary `.changes` file afterwards.
-- **The landing page's three tables** (`site/landing/tables/`): when the release changed how a table looks, run
+- **The landing page's three tables** (`landing/` in each layout's folder): when the release changed how a table looks, run
   `node scripts/record-landing-tables.mjs` again (its head says what it needs) and commit the new clips and pictures.
 - Another worktree's dev server may hold port 5173. Run yours on another port and set `MC_DEV_HOST` (for example
   `MC_DEV_HOST=http://localhost:5191`) for `shoot-release-report.mjs`.

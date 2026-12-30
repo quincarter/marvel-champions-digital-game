@@ -34,13 +34,6 @@ const en = {
 
   "tables.title": 'Three tables, <span class="g">one game</span>',
   "tables.text": "Pick how your cards lie, and switch in the middle of a game.",
-  "tables.classic": "Classic",
-  "tables.classic.about": "Every card in its own clear panel. The table you know.",
-  "tables.playmat": "Playmat",
-  "tables.playmat.about": "Cards on two mats, the villain's above and yours below, like a game at home.",
-  "tables.faceOff": "Face-off",
-  "tables.faceOff.about": "Your hero and the villain square off in big portraits, with the cards between them.",
-  "tables.alt": "One game against Zola on the {name} table",
   "tables.play": "Play the {name} clip",
   "tables.pause": "Pause the {name} clip",
 
@@ -194,13 +187,6 @@ const es: Catalog<LandingKey> = {
 
   "tables.title": 'Tres mesas, <span class="g">una partida</span>',
   "tables.text": "Elige cómo se colocan tus cartas y cámbialo en plena partida.",
-  "tables.classic": "Clásica",
-  "tables.classic.about": "Cada carta en su propio panel. La mesa que ya conoces.",
-  "tables.playmat": "Tapete",
-  "tables.playmat.about": "Las cartas sobre dos tapetes, el del villano arriba y el tuyo abajo, como en casa.",
-  "tables.faceOff": "Cara a cara",
-  "tables.faceOff.about": "Tu héroe y el villano frente a frente en grandes retratos, con las cartas entre los dos.",
-  "tables.alt": "Una partida contra Zola en la mesa {name}",
   "tables.play": "Reproducir el vídeo de la mesa {name}",
   "tables.pause": "Pausar el vídeo de la mesa {name}",
 

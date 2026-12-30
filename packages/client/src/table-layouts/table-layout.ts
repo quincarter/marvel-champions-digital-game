@@ -226,6 +226,8 @@ export interface LayoutOptionsChange {
 
 /** What says what a layout is like, to a player choosing one. Kept in the layout's folder (`intro.ts`). */
 export interface TableLayoutIntro {
+  /** What players call it. */
+  readonly name: LayoutWords;
   /** A sentence about the table: the same words wherever the layouts are offered. */
   readonly about: LayoutWords;
   /**
@@ -242,8 +244,6 @@ export interface TableLayoutIntro {
 export interface TableLayoutEntry extends TableLayoutIntro {
   /** What a saved choice holds. Also the name of the layout's folder. */
   readonly id: string;
-  /** What players call it. */
-  readonly name: LayoutWords;
   /** The table in miniature, for its tile in the picker. */
   readonly picture: readonly LayoutShape[];
   /** Brings the layout's code in, so a player who never picks it never downloads it. */

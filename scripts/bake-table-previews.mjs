@@ -7,11 +7,10 @@
  * Needs a dev server with the card art (`pnpm assets:fetch`):
  *   node scripts/bake-table-previews.mjs [--url http://localhost:5173] [--fixture zola-full]
  */
-import { readdirSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { chromium } from "playwright";
+import { LAYOUTS, SCREENS, launch, layoutIds, openPage } from "./lib/table-shots.mjs";
 
 const { values } = parseArgs({
   options: {
@@ -20,39 +19,11 @@ const { values } = parseArgs({
   },
 });
 
-const LAYOUTS = fileURLToPath(new URL("../packages/client/src/table-layouts/", import.meta.url));
-const SHOTS = [
-  { name: "wide", viewport: { width: 1440, height: 900 }, scale: 1, width: 1200, touch: false },
-  { name: "tall", viewport: { width: 390, height: 780 }, scale: 2, width: 540, touch: true },
-];
-/** Nothing that waits for a press or covers the table. */
-const QUIET = { version: 1, cardLanguage: "en", battleBanter: false, missionCard: false, musicVolume: 0 };
-
-const ids = readdirSync(LAYOUTS, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
-  .map((entry) => entry.name);
-
-const browser = await chromium.launch({ args: ["--mute-audio", "--use-angle=d3d11", "--enable-gpu"] });
+const browser = await launch();
 const encoder = await browser.newPage();
-for (const shot of SHOTS) {
-  for (const id of ids) {
-    const context = await browser.newContext({
-      viewport: shot.viewport,
-      deviceScaleFactor: shot.scale,
-      hasTouch: shot.touch,
-      isMobile: shot.touch,
-      reducedMotion: "reduce",
-      locale: "en-US",
-    });
-    await context.addInitScript(
-      (settings) => {
-        localStorage.setItem("mc-settings", settings);
-        localStorage.setItem("mc-guide", JSON.stringify({ version: 1, level: "off", chooserSeen: true }));
-        localStorage.setItem("mc-achievements-seen", "[]");
-      },
-      JSON.stringify({ ...QUIET, tableLayout: id }),
-    );
-    const page = await context.newPage();
+for (const [name, screen] of Object.entries(SCREENS)) {
+  for (const id of layoutIds()) {
+    const page = await openPage(browser, screen, id);
     await page.goto(`${values.url}/?screen=board&fixture=${values.fixture}`, { timeout: 180_000 });
     // Past the table's way in and the "Now playing" label.
     await page.waitForTimeout(20000);
@@ -70,12 +41,12 @@ for (const shot of SHOTS) {
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
         return canvas.toDataURL("image/webp", 0.72).split(",")[1];
       },
-      { data: `data:image/png;base64,${png.toString("base64")}`, width: shot.width },
+      { data: `data:image/png;base64,${png.toString("base64")}`, width: screen.width },
     );
-    const file = path.join(LAYOUTS, id, `preview-${shot.name}.webp`);
+    const file = path.join(LAYOUTS, id, `preview-${name}.webp`);
     writeFileSync(file, Buffer.from(webp, "base64"));
-    console.log(`${id} ${shot.name}: ${Math.round(Buffer.byteLength(webp, "base64") / 1024)} KB`);
-    await context.close();
+    console.log(`${id} ${name}: ${Math.round(Buffer.byteLength(webp, "base64") / 1024)} KB`);
+    await page.context().close();
   }
 }
 await browser.close();

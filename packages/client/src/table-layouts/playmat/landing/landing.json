@@ -1,0 +1,39 @@
+{
+  "alt": {
+    "en": "Peter Parker's opening hand against Rhino on the Playmat table",
+    "es": "La mano inicial de Peter Parker contra Rino en la mesa Tapete"
+  },
+  "clips": {
+    "wide": {
+      "play": "setUp"
+    },
+    "tall": {
+      "play": "setUp"
+    }
+  },
+  "docs": {
+    "desktop": {
+      "size": [1440, 900]
+    },
+    "phone": {
+      "size": [412, 924]
+    },
+    "tablet": {
+      "size": [1024, 768]
+    },
+    "tablet-density": {
+      "size": [1440, 900],
+      "settings": {
+        "tableDensity": "tablet"
+      }
+    },
+    "ultrawide": {
+      "size": [3440, 1440]
+    },
+    "forms": {
+      "size": [1440, 900],
+      "fixture": "forms&hero=antman",
+      "ask": "forms"
+    }
+  }
+}

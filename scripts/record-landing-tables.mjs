@@ -1,78 +1,37 @@
 #!/usr/bin/env node
 /**
- * Records the landing page's three tables ("One game, three tables", `packages/client/site/landing/tables/`): a short
- * clip of real play on each, wide and upright, with English and Spanish cards, and the picture each clip starts from.
- * Run it again whenever a table's look changes; nothing in it is edited by hand.
+ * Records the landing page's "Three tables, one game" (`packages/client/src/site/landing/table-clips.ts`): a short clip
+ * of real play on each table, wide and upright, with English and Spanish cards, and its picture, the clip's first frame
+ * (its last where the table sets itself up, since that starts empty). Everything goes in the layout's own folder, whose
+ * `landing/landing.json` says what is played. Run it again whenever a table's look changes; nothing is edited by hand.
  *
  * The page's clock is stopped and moved a sixtieth of a second for every picture taken, so each clip is a true 60 frames
  * a second however slow the machine is.
  *
  * Needs ffmpeg and a dev server with the card art (`pnpm assets:fetch`, then `pnpm dev`):
- *   node scripts/record-landing-tables.mjs [--url http://localhost:5173] [--only face-off-wide] [--out <folder>] [--jobs 3]
+ *   node scripts/record-landing-tables.mjs [--url http://localhost:5173] [--only <part of a name>] [--jobs 3]
  * With `--docs <folder>` it takes the docs site's still pictures of the tables instead (its `src/assets/`).
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { chromium } from "playwright";
+import { LAYOUTS, SCREENS, launch, layoutIds, openPage } from "./lib/table-shots.mjs";
 
 const { values } = parseArgs({
   options: {
     url: { type: "string", default: "http://localhost:5173" },
     only: { type: "string", default: "" },
-    out: {
-      type: "string",
-      default: fileURLToPath(new URL("../packages/client/site/landing/tables/", import.meta.url)),
-    },
     jobs: { type: "string", default: "3" },
     docs: { type: "string" },
   },
 });
 
-const SHAPES = {
-  wide: { viewport: { width: 1440, height: 900 }, scale: 1, width: 1200, touch: false, crf: 30 },
-  tall: { viewport: { width: 390, height: 780 }, scale: 2, width: 540, touch: true, crf: 30 },
-};
-
-/** What each clip shows: the dev jump it opens on, and what is played there. */
-const CLIPS = {
-  classic: { wide: ["hand-drag", playFromHand], tall: ["attackers", attackByButtons] },
-  playmat: { wide: ["setup", setTheTable], tall: ["setup", setTheTable] },
-  "face-off": { wide: ["attackers", attackByDragging], tall: ["attackers", attackByButtons] },
-};
-
-/** The docs site's pictures: the table, the dev jump, the screen, and what is done before the picture is taken. */
-const DOCS = {
-  "table-classic": ["classic", "zola-full", [1440, 900]],
-  "table-playmat": ["playmat", "zola-full", [1440, 900]],
-  "table-face-off": ["face-off", "zola-full", [1440, 900]],
-  "table-face-off-tucked": [
-    "face-off",
-    "attackers",
-    [1440, 900],
-    { characterCards: "tucked", characterCard: "tucked" },
-  ],
-  "table-playmat-phone": ["playmat", "zola-full", [412, 924]],
-  "table-face-off-phone": ["face-off", "zola-full", [412, 924]],
-  "table-face-off-sideways": ["face-off", "zola-full", [860, 412]],
-  "table-playmat-tablet": ["playmat", "zola-full", [1024, 768]],
-  "table-face-off-ultrawide": ["face-off", "zola-full", [3440, 1440]],
-  "table-drag": ["face-off", "attackers", [1440, 900], undefined, holdADrag],
-  "table-forms": ["playmat", "forms&hero=antman", [1440, 900], undefined, askTheForm],
-};
-
-/** Nothing that waits for a press, talks over the play or covers the table. */
-const QUIET = {
-  version: 1,
-  battleBanter: false,
-  missionCard: false,
-  musicVolume: 0,
-  notOfferedNotices: false,
-  inputGlyphs: false,
-};
+/** What is played in a clip (`clips` in a layout's `landing.json`). */
+const PLAYS = { fromHand, attackByDragging, attackByButtons, setUp };
+/** What is on the table when a docs picture is taken (`docs`). */
+const ASKS = { drag: holdADrag, forms: askTheForm };
 
 const board = (page, method, ...args) =>
   page.evaluate(([name, rest]) => globalThis.__mcBoardDebug?.[name](...rest) ?? null, [method, args]);
@@ -92,8 +51,7 @@ async function until(read, what, ms = 60_000) {
 }
 
 /** Moves the stopped clock one frame at a time, taking a picture of each, with a pointer the viewer can follow. */
-async function camera(page, shape, folder) {
-  const { touch, viewport } = shape;
+async function camera(page, { touch, viewport }, folder) {
   await page.evaluate((finger) => {
     const dot = document.createElement("div");
     dot.id = "pointer";
@@ -167,7 +125,7 @@ async function camera(page, shape, folder) {
 }
 
 /** Drops an upgrade on the ally it goes on, straight out of the hand, and pays for it with the card nobody can play. */
-async function playFromHand({ page, hold, spot, tap, drag }) {
+async function fromHand({ page, hold, spot, tap, drag }) {
   const [inspired, hawkeye, spare] = await game(page, (g) => {
     const find = (cards, code) => cards.find((id) => g.instances[id].cardId === code);
     const [me] = g.players;
@@ -204,34 +162,23 @@ const cast = (g) => ({
 });
 
 /** The table sets itself up and deals the opening hand. */
-async function setTheTable({ hold }) {
+async function setUp({ hold }) {
   await hold(9.5);
 }
 
-/** A page with `table` picked, in `language`, and nothing on it that a player hasn't asked for. */
-async function openPage(browser, { table, language, viewport, scale, touch, extra }) {
-  const context = await browser.newContext({
-    viewport,
-    deviceScaleFactor: scale,
-    hasTouch: touch,
-    isMobile: touch,
-    reducedMotion: "no-preference",
-    locale: language === "es" ? "es-ES" : "en-US",
+/** The layout's page with the game's own motion, no key hints and no notices. */
+async function openTable(browser, id, language, screen, settings) {
+  const page = await openPage(browser, screen, id, {
+    language,
+    motion: true,
+    settings: { notOfferedNotices: false, inputGlyphs: false, ...settings },
   });
-  await context.addInitScript(
-    (settings) => {
-      localStorage.setItem("mc-settings", settings);
-      localStorage.setItem("mc-guide", JSON.stringify({ version: 1, level: "off", chooserSeen: true }));
-      localStorage.setItem("mc-achievements-seen", "[]");
-    },
-    JSON.stringify({ ...QUIET, tableLayout: table, cardLanguage: language, appLanguage: language, ...extra }),
-  );
   // No music, so no "Now playing" label over the table.
-  await context.route("**/*.mp3*", (route) =>
+  await page.route("**/*.mp3*", (route) =>
     // The dev server also serves the modules that say where each track is, and those must load.
     route.request().resourceType() === "script" ? route.continue() : route.abort(),
   );
-  return context.newPage();
+  return page;
 }
 
 /** Opens a dev jump on the player's turn, past the table's way in and the last of the art. */
@@ -241,35 +188,32 @@ async function openTurn(page, fixture) {
   await page.waitForTimeout(12_000);
 }
 
-async function record(browser, name) {
-  const [, table, shapeName, language] = /^(.+)-(wide|tall)-(en|es)$/.exec(name);
-  const shape = SHAPES[shapeName];
-  const [scene, play] = CLIPS[table][shapeName];
-  const page = await openPage(browser, { ...shape, table, language });
-  const folder = mkdtempSync(path.join(tmpdir(), `mc-${name}-`));
+async function record(browser, { name, id, language, screenName, clip }) {
+  const screen = SCREENS[screenName];
+  const page = await openTable(browser, id, language, screen);
+  const folder = mkdtempSync(path.join(tmpdir(), "mc-table-clip-"));
   try {
     await page.clock.install();
-    if (scene === "setup") {
+    if (clip.fixture) await openTurn(page, clip.fixture);
+    else {
       await page.goto(`${values.url}/?screen=setup-deal&unlock=all&scenario=rhino&deck=core-spider-man-justice`, {
         timeout: 180_000,
       });
       await until(
         () => page.evaluate(() => globalThis.__mcSetupDealDebug?.table()?.motion === "opening"),
         "the table to start setting up",
-        180_000,
+        90_000,
       );
-    } else await openTurn(page, scene);
-    await play(await camera(page, shape, folder));
+    }
+    await PLAYS[clip.play](await camera(page, screen, folder));
     const input = ["-y", "-loglevel", "error", "-framerate", "60", "-i", path.join(folder, "%05d.jpg")];
-    const file = path.join(values.out, name);
-    const size = `scale=${shape.width}:-2:flags=lanczos`;
+    const size = `scale=${screen.width}:-2:flags=lanczos`;
     execFileSync("ffmpeg", [
-      ...[...input, "-vf", size, "-c:v", "libx264", "-preset", "veryslow", "-crf", String(shape.crf)],
-      ...["-pix_fmt", "yuv420p", "-movflags", "+faststart", `${file}.mp4`],
+      ...[...input, "-vf", size, "-c:v", "libx264", "-preset", "veryslow", "-crf", "30"],
+      ...["-pix_fmt", "yuv420p", "-movflags", "+faststart", `${name}.mp4`],
     ]);
-    // A table being set up starts empty, so the picture under that clip is its last frame.
-    const still = scene === "setup" ? `reverse,${size}` : size;
-    execFileSync("ffmpeg", [...input, "-vf", still, "-frames:v", "1", "-quality", "78", `${file}.webp`]);
+    const still = clip.fixture ? size : `reverse,${size}`;
+    execFileSync("ffmpeg", [...input, "-vf", still, "-frames:v", "1", "-quality", "78", `${name}.webp`]);
   } finally {
     await page.context().close();
     rmSync(folder, { recursive: true, force: true });
@@ -293,41 +237,53 @@ async function askTheForm(page) {
   await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
 }
 
-async function shoot(browser, name) {
-  const [, id, language] = /^(.+)-(en|es)$/.exec(name);
-  const [table, fixture, [width, height], options, act] = DOCS[id];
-  const page = await openPage(browser, {
-    ...{ table, language, viewport: { width, height }, scale: width < 1000 ? 2 : 1, touch: width < 1100 },
-    extra: options ? { layoutOptions: { [table]: options } } : {},
+async function shoot(browser, { name, id, language, picture }) {
+  const [width, height] = picture.size;
+  const screen = { viewport: { width, height }, scale: width < 1000 ? 2 : 1, touch: width < 1100 };
+  const page = await openTable(browser, id, language, screen, {
+    ...picture.settings,
+    ...(picture.options ? { layoutOptions: { [id]: picture.options } } : {}),
   });
-  const png = path.join(values.docs, `${name}.png`);
   try {
-    await openTurn(page, fixture);
-    await act?.(page);
+    await openTurn(page, picture.fixture ?? "zola-full");
+    await ASKS[picture.ask]?.(page);
     await page.waitForTimeout(1500);
-    await page.screenshot({ path: png });
-    const file = png.replace(".png", ".webp");
-    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", png, "-quality", "80", file]);
+    await page.screenshot({ path: `${name}.png` });
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", `${name}.png`, "-quality", "80", `${name}.webp`]);
   } finally {
-    rmSync(png, { force: true });
+    rmSync(`${name}.png`, { force: true });
     await page.context().close();
   }
 }
 
-const names = values.docs
-  ? Object.keys(DOCS)
-  : Object.keys(CLIPS).flatMap((table) => Object.keys(SHAPES).map((shape) => `${table}-${shape}`));
-const wanted = names.flatMap((name) => [`${name}-en`, `${name}-es`]).filter((name) => name.includes(values.only));
-mkdirSync(values.docs ?? values.out, { recursive: true });
-const browser = await chromium.launch({ args: ["--mute-audio", "--use-angle=d3d11", "--enable-gpu"] });
+if (values.docs) mkdirSync(values.docs, { recursive: true });
+const wanted = layoutIds()
+  .flatMap((id) => {
+    const { clips, docs } = JSON.parse(readFileSync(path.join(LAYOUTS, id, "landing/landing.json"), "utf8"));
+    return ["en", "es"].flatMap((language) =>
+      values.docs
+        ? Object.entries(docs).map(([key, picture]) => ({
+            ...{ id, language, picture },
+            name: path.join(values.docs, `table-${id}-${key}-${language}`),
+          }))
+        : Object.entries(clips).map(([screenName, clip]) => ({
+            ...{ id, language, screenName, clip },
+            name: path.join(LAYOUTS, id, "landing", `${screenName}-${language}`),
+          })),
+    );
+  })
+  .filter(({ name }) => name.replaceAll("\\", "/").includes(values.only));
+const browser = await launch();
 const failed = [];
 await Promise.all(
   Array.from({ length: Number(values.jobs) }, async () => {
-    for (let name = wanted.shift(); name; name = wanted.shift())
-      await (values.docs ? shoot : record)(browser, name).then(
+    for (let next = wanted.shift(); next; next = wanted.shift()) {
+      const { name } = next;
+      await (values.docs ? shoot : record)(browser, next).then(
         () => console.log(name),
         (error) => failed.push(`${name}: ${error.message}`),
       );
+    }
   }),
 );
 await browser.close();

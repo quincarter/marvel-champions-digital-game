@@ -439,7 +439,8 @@ function drawShots(): void {
 const drawTableClips = tableClips($("table-rows"));
 
 function drawTables(): void {
-  const out = isPublished(TABLES_SINCE, latestTag);
+  // Not while the latest release is unknown, which `isPublished` lets through: this must not announce it early.
+  const out = latestTag !== null && isPublished(TABLES_SINCE, latestTag);
   $("tables").hidden = !out;
   if (out) drawTableClips(t, language);
 }

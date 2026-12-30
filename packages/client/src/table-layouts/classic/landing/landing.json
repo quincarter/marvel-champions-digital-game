@@ -1,0 +1,24 @@
+{
+  "alt": {
+    "en": "Carol Danvers and her allies against Rhino on the Classic table",
+    "es": "Carol Danvers y sus aliados contra Rino en la mesa Clásica"
+  },
+  "clips": {
+    "wide": {
+      "fixture": "hand-drag",
+      "play": "fromHand"
+    },
+    "tall": {
+      "fixture": "attackers",
+      "play": "attackByButtons"
+    }
+  },
+  "docs": {
+    "desktop": {
+      "size": [1440, 900]
+    },
+    "phone": {
+      "size": [412, 924]
+    }
+  }
+}

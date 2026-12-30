@@ -323,95 +323,536 @@ body {
   display: block;
 }
 
-/* ---- Tables: one game on each layout, a clip of each looping while it is on screen ---- */
-.table-rows {
-  display: grid;
-  gap: 72px;
+/* ---- Pieces that rise into place as they scroll into view ---- */
+.reveal {
+  opacity: 0;
+  transform: translateY(32px) scale(0.96);
+  transition:
+    opacity 0.6s ease,
+    transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition-delay: calc(var(--i, 0) * 55ms);
 }
-.table-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 300px);
-  gap: 48px;
-  align-items: center;
+.reveal.in {
+  opacity: 1;
+  transform: none;
 }
-.table-row:nth-child(even) {
-  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+/* ---- Heroes ---- */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
-.table-row:nth-child(even) .table-clip {
-  order: 1;
+.chip {
+  font: 700 13px var(--b);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 2px solid var(--line);
+  background: var(--bg2);
+  color: var(--fg);
 }
-.table-row h3 {
-  margin: 0 0 8px;
-  color: var(--gold);
-  font: 400 clamp(34px, 4vw, 52px)/1 var(--d);
-  letter-spacing: 0.02em;
+.chip[aria-pressed="true"] {
+  border-color: var(--fg);
+  background: var(--fg);
+  color: var(--bg);
 }
-.table-row p {
+.chip.a-aggression[aria-pressed="true"] {
+  background: #b3141e;
+  border-color: #b3141e;
+  color: #fff;
+}
+.chip.a-justice[aria-pressed="true"] {
+  background: #d9a400;
+  border-color: #d9a400;
+  color: #15110e;
+}
+.chip.a-leadership[aria-pressed="true"] {
+  background: #1e5fa8;
+  border-color: #1e5fa8;
+  color: #fff;
+}
+.chip.a-protection[aria-pressed="true"] {
+  background: #2c7d32;
+  border-color: #2c7d32;
+  color: #fff;
+}
+.chip.a-pool[aria-pressed="true"] {
+  background: #c2297c;
+  border-color: #c2297c;
+  color: #fff;
+}
+.portraits,
+.villains,
+.mods {
+  list-style: none;
   margin: 0;
-  color: var(--muted);
-  font: 400 18px/1.5 var(--b);
+  padding: 0;
+  display: grid;
+  gap: 12px;
 }
-#tables .g {
-  white-space: nowrap;
+.portraits {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
 }
-/* Whole on the screen, a phone held sideways included. */
-.table-clip {
+.portrait {
   position: relative;
-  justify-self: center;
-  width: min(100%, max(320px, 125svh));
-  aspect-ratio: 16 / 10;
-  border: 4px solid var(--gold);
-  box-shadow: 14px 14px 0 var(--red);
-  background: #000;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  background: var(--bg2);
+  border: 3px solid #000;
 }
-.table-clip img,
-.table-clip video {
-  position: absolute;
-  inset: 0;
-  display: block;
+.portrait img,
+.portrait .blank,
+.villain img,
+.mod img,
+.mod .blank {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
+  transition: transform 0.35s ease;
 }
-/* The picture stays until the clip is really moving. */
-.table-clip video {
-  opacity: 0;
+.portrait .blank,
+.mod .blank {
+  background:
+    radial-gradient(circle at 50% 35%, rgb(240 180 42 / 0.25), transparent 60%),
+    repeating-linear-gradient(45deg, #211b17 0 6px, #1a1512 6px 12px);
 }
-.table-clip video.on {
-  opacity: 1;
+.portrait:hover img,
+.villain:hover img,
+.mod:hover img {
+  transform: scale(1.06);
 }
-/* On the frame's corner, clear of the table's own buttons. */
-.table-toggle {
+.plate {
   position: absolute;
-  right: -4px;
-  bottom: -52px;
-  width: 44px;
-  height: 44px;
-  border: 0;
-  background: var(--gold);
-  color: #000;
-  font: 700 16px/1 var(--b);
+  inset: auto 0 0;
+  padding: 26px 10px 8px;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.92), transparent);
+}
+.plate b {
+  display: block;
+  font: 400 24px/1 var(--d);
+  letter-spacing: 0.02em;
+  text-shadow: 2px 2px 0 #000;
+}
+.bars {
+  display: flex;
+  gap: 3px;
+  margin-top: 6px;
+}
+.bars i {
+  height: 5px;
+  flex: 1;
+  max-width: 34px;
+}
+.a-aggression {
+  background: #b3141e;
+}
+.a-justice {
+  background: #d9a400;
+}
+.a-leadership {
+  background: #1e5fa8;
+}
+.a-protection {
+  background: #2c7d32;
+}
+.a-pool {
+  background: #c2297c;
+}
+.chip.a-aggression,
+.chip.a-justice,
+.chip.a-leadership,
+.chip.a-protection,
+.chip.a-pool {
+  background: var(--bg2);
 }
 
-@media (max-width: 1000px) {
-  .table-row,
-  .table-row:nth-child(even) {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 26px;
-  }
-  .table-row:nth-child(even) .table-clip {
-    order: 0;
-  }
-  /* Beside the button under the clip. */
-  .table-row > div:last-child {
-    padding-right: 64px;
-  }
+/* ---- Villains ---- */
+.villains {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
 }
-/* An upright phone shows the game as it is on a phone, whole on the screen. */
-@media (max-width: 700px) and (orientation: portrait) {
-  .table-clip {
-    aspect-ratio: 1 / 2;
-    width: min(100%, 36svh);
+.villain {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: 3px solid #000;
+  box-shadow: 6px 6px 0 var(--red);
+  background: #000;
+}
+.villain img {
+  object-position: 50% 25%;
+}
+.villain b {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 26px 12px 8px;
+  font: 400 26px/1 var(--d);
+  background: linear-gradient(to top, rgb(0 0 0 / 0.9), transparent);
+  text-shadow: 2px 2px 0 #000;
+}
+.more {
+  margin-top: 26px;
+}
+
+/* ---- Mods ---- */
+.mods {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 18px;
+}
+.mod {
+  background: var(--panel);
+  color: var(--panel-fg);
+  border: 3px solid #000;
+  box-shadow: 8px 8px 0 var(--gold);
+  overflow: hidden;
+}
+.mod img,
+.mod .blank {
+  /* The store's covers are box-art shaped, about 5:8, so the whole cover shows. */
+  aspect-ratio: 5 / 8;
+  height: auto;
+  object-position: top;
+  border-bottom: 3px solid #000;
+}
+.batch-art {
+  display: block;
+  margin: 0 0 28px;
+  border: 4px solid var(--gold);
+  box-shadow: 12px 12px 0 var(--red);
+  background: #000;
+}
+.batch-art img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+.batch-tabs {
+  margin: 0 0 14px;
+}
+.batch + .batch {
+  margin-top: 34px;
+}
+.batch-title {
+  font: 400 clamp(28px, 3vw, 38px)/1 var(--d);
+  margin: 0 0 14px;
+  padding-bottom: 8px;
+  border-bottom: 3px solid var(--gold);
+}
+.mod-plate {
+  padding: 12px 14px 14px;
+}
+.batch-stats {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.batch-stats li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 2px solid var(--gold);
+  font: 700 12px var(--b);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.batch-stats b {
+  font: 400 24px/1 var(--d);
+  letter-spacing: 0;
+  color: var(--fg);
+}
+.batch-curator {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-weight: 700;
+}
+.shelf + .shelf {
+  margin-top: 26px;
+}
+.shelf-title {
+  font: 400 clamp(20px, 2.2vw, 26px)/1 var(--d);
+  color: var(--gold);
+  margin: 0 0 12px;
+}
+.mod.campaign-box img {
+  /* The campaign box is a 3D render with a clear background: show all of it. */
+  object-fit: contain;
+  object-position: center;
+  background: radial-gradient(circle at 50% 45%, rgb(240 180 42 / 0.28), transparent 70%), #15110e;
+}
+.mod.campaign-box:hover img {
+  transform: none;
+}
+.mod .note {
+  display: block;
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--panel-muted);
+}
+.mod .soon-tag {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 2px 8px;
+  font: 700 11px var(--b);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  background: var(--gold);
+  color: #15110e;
+}
+.mod .kind {
+  font: 700 11px var(--b);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #c8102e;
+}
+.mod b {
+  display: block;
+  font: 400 30px/1 var(--d);
+  margin: 4px 0;
+}
+.mod .by {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--panel-muted);
+}
+.mods-empty {
+  color: var(--muted);
+}
+
+/* ---- News ---- */
+.news {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 28px;
+  margin-top: 26px;
+  align-items: start;
+}
+.latest {
+  background: var(--panel);
+  color: var(--panel-fg);
+  border: 3px solid #000;
+  box-shadow: 10px 10px 0 var(--red);
+  padding: 26px 28px;
+}
+.latest .eb {
+  font: 700 12px var(--m);
+  color: #c8102e;
+}
+.latest h3 {
+  font: 400 clamp(36px, 4vw, 52px)/1 var(--d);
+  margin: 8px 0 10px;
+}
+.latest p {
+  color: var(--panel-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.latest p a {
+  color: #8e0a20;
+}
+.feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.feed a {
+  display: grid;
+  gap: 2px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  text-decoration: none;
+}
+.feed .v {
+  font: 13px var(--m);
+  color: var(--gold);
+}
+.feed .tt {
+  font-weight: 700;
+}
+.feed a:hover .tt {
+  text-decoration: underline;
+}
+.feed .all a {
+  color: var(--muted);
+  border: 0;
+}
+
+/* ---- Download over art ---- */
+.over-art {
+  isolation: isolate;
+  overflow: hidden;
+}
+.band-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: #000 center 35% / cover no-repeat;
+  opacity: 0.35;
+}
+.over-art .dl {
+  margin-top: 24px;
+  background: rgb(21 17 14 / 0.88);
+}
+/* The way to the download stats page, under the panel. */
+.dl-stats {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 14px;
+  padding: 6px 16px;
+  font: 700 15px var(--b);
+  color: var(--gold);
+  background: rgb(21 17 14 / 0.88);
+  border: 2px solid var(--gold);
+  text-decoration: none;
+}
+.dl-stats:hover {
+  background: var(--gold);
+  color: var(--gold-ink);
+}
+
+/* ---- Community ---- */
+.discords {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr;
+  gap: 18px;
+  margin-top: 26px;
+}
+.discord {
+  display: grid;
+  gap: 6px;
+  align-content: end;
+  min-height: 170px;
+  padding: 22px 24px;
+  text-decoration: none;
+  background: #4752c4;
+  color: #fff;
+  border: 3px solid #000;
+  box-shadow: 8px 8px 0 #000;
+  transition: transform 0.1s;
+}
+.discord.main {
+  background: var(--red);
+  box-shadow: 8px 8px 0 var(--gold);
+}
+.discord:hover {
+  transform: translate(-2px, -2px);
+}
+.discord b {
+  font: 400 32px/1 var(--d);
+}
+.discord span {
+  opacity: 0.9;
+}
+.discord em {
+  font: 800 14px var(--b);
+  font-style: normal;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.links {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.links a {
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px;
+  border: 2px solid var(--line);
+  background: var(--bg2);
+  text-decoration: none;
+}
+.links a:hover {
+  border-color: var(--gold);
+}
+.links b {
+  color: var(--gold);
+}
+.links span {
+  color: var(--muted);
+  font-size: 14.5px;
+}
+
+/* ---- Thanks ---- */
+.thanks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 10px 40px;
+}
+.thanks .minor {
+  margin-top: 20px;
+}
+.names {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.names li {
+  border: 1px solid var(--line);
+  padding: 2px 9px;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+.fine {
+  color: var(--muted);
+  font-size: 14.5px;
+  max-width: 90ch;
+  margin: 22px 0 0;
+}
+
+/* ---- Narrow ---- */
+@media (max-width: 1000px) {
+  .scrolly-in {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .scrolly-steps {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    margin-top: 12px;
+  }
+  .scrolly-steps button {
+    grid-template-columns: minmax(0, 1fr);
+    border-left: 0;
+    border-top: 3px solid var(--line);
+    padding: 8px 4px 0;
+    min-height: 44px;
+  }
+  .scrolly-steps button span {
+    display: none;
+  }
+  .scrolly-steps li.on button {
+    border-top-color: var(--gold);
+    background: none;
+  }
+  .scrolly-copy .title {
+    font-size: clamp(40px, 9vw, 64px);
+  }
+  .scrolly-caption {
+    display: block;
+  }
+  .discords {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .discord.main {
+    grid-column: 1/-1;
+  }
+  .links {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 760px) {
@@ -525,5 +966,97 @@ body {
 @media (max-width: 640px) {
   .mp-list {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- Tables: a clip of real play on each, looping while it is on screen ---- */
+.table-rows {
+  display: grid;
+  gap: 72px;
+}
+.table-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 300px);
+  gap: 48px;
+  align-items: center;
+}
+.table-row:nth-child(even) {
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+}
+.table-row:nth-child(even) .table-clip {
+  order: 1;
+}
+.table-row h3 {
+  margin: 0 0 8px;
+  color: var(--gold);
+  font: 400 clamp(34px, 4vw, 52px)/1 var(--d);
+  letter-spacing: 0.02em;
+}
+.table-row p {
+  margin: 0;
+  color: var(--muted);
+  font: 400 18px/1.5 var(--b);
+}
+#tables .g {
+  white-space: nowrap;
+}
+/* Whole on the screen, a phone held sideways included. */
+.table-clip {
+  position: relative;
+  justify-self: center;
+  width: min(100%, max(320px, 125svh));
+  aspect-ratio: 16 / 10;
+  border: 4px solid var(--gold);
+  box-shadow: 14px 14px 0 var(--red);
+  background: #000;
+}
+.table-clip img,
+.table-clip video {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* The picture stays until the clip is really moving. */
+.table-clip video {
+  opacity: 0;
+}
+.table-clip video.on {
+  opacity: 1;
+}
+/* On the frame's corner, clear of the table's own buttons. */
+.table-toggle {
+  position: absolute;
+  right: -4px;
+  bottom: -52px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: var(--gold);
+  color: #000;
+  font: 700 16px/1 var(--b);
+}
+
+@media (max-width: 1000px) {
+  .table-row,
+  .table-row:nth-child(even) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+  }
+  .table-row:nth-child(even) .table-clip {
+    order: 0;
+  }
+  /* Beside the button under the clip. */
+  .table-row > div:last-child {
+    padding-right: 64px;
+  }
+}
+/* An upright phone shows the game as it is on a phone, whole on the screen. */
+@media (max-width: 700px) and (orientation: portrait) {
+  .table-clip {
+    aspect-ratio: 1 / 2;
+    width: min(100%, 36svh);
   }
 }

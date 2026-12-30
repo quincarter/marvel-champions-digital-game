@@ -4,9 +4,11 @@
  * only as it comes into view and stops as it leaves, so one the visitor never reaches costs nothing. Reduced motion
  * and a data saver get the picture, and the clip only when they press for it.
  *
- * The pictures and clips are `site/landing/tables/<id>-<wide|tall>-<en|es>.webp` and `.mp4`; an upright screen gets the
- * tall ones, which are the game on a phone.
+ * What a layout brings here is in its own folder: its name and what it is like (`intro.ts`), and in `landing/` the words
+ * for its picture and `<wide|tall>-<en|es>.webp` and `.mp4`, recorded by `scripts/record-landing-tables.mjs`. An
+ * upright screen gets the tall ones, which are the game on a phone.
  */
+import type { LayoutWords, TableLayoutIntro } from "../../table-layouts/table-layout.js";
 import type { PageLanguage } from "../page-language.js";
 import { element, type Translate } from "../site-dom.js";
 import { reducedMotion } from "./scroll-motion.js";
@@ -14,21 +16,29 @@ import { reducedMotion } from "./scroll-motion.js";
 /** The release that brings the new tables: the section waits until GitHub has published it (`published.ts`). */
 export const TABLES_SINCE = "v1.12.0";
 
-/** The game's layouts in its own order, by the landing text that names each (`table-clips.test.ts` holds them to it). */
-export const SHOWN_TABLES = [
-  { id: "classic", text: "tables.classic" },
-  { id: "playmat", text: "tables.playmat" },
-  { id: "face-off", text: "tables.faceOff" },
-] as const;
-type TableId = (typeof SHOWN_TABLES)[number]["id"];
-
-const FILES = import.meta.glob<string>("../../../site/landing/tables/*.{webp,mp4}", {
+const LAYOUTS = "../../table-layouts/";
+const INTROS = import.meta.glob<Record<string, TableLayoutIntro>>("../../table-layouts/*/intro.ts", { eager: true });
+const ALTS = import.meta.glob<LayoutWords>("../../table-layouts/*/landing/landing.json", {
+  eager: true,
+  import: "alt",
+});
+const FILES = import.meta.glob<string>("../../table-layouts/*/landing/*.{webp,mp4}", {
   eager: true,
   query: "?url",
   import: "default",
 });
-const fileOf = (id: TableId, shape: "wide" | "tall", language: PageLanguage, kind: "webp" | "mp4") =>
-  FILES[`../../../site/landing/tables/${id}-${shape}-${language}.${kind}`] ?? "";
+
+/** The game's layouts, found by their folders: a new one is here as soon as it has its `landing/`. */
+export const SHOWN_TABLES = Object.entries(ALTS).map(([path, alt]) => {
+  const id = path.slice(LAYOUTS.length).split("/")[0]!;
+  const { name, about } = Object.values(INTROS[`${LAYOUTS}${id}/intro.ts`]!)[0]!;
+  return { id, name, about, alt };
+});
+type ShownTable = (typeof SHOWN_TABLES)[number];
+
+/** The address of a table's picture or clip. */
+export const fileOf = (id: string, shape: "wide" | "tall", language: PageLanguage, kind: "webp" | "mp4") =>
+  FILES[`${LAYOUTS}${id}/landing/${shape}-${language}.${kind}`];
 
 const UPRIGHT = "(max-width: 700px) and (orientation: portrait)";
 /** How much of a clip is on screen before it runs. */
@@ -42,12 +52,14 @@ interface Clip {
   readonly frame: HTMLElement;
   /** Told as the clip comes on screen and goes off it. */
   setInView(inView: boolean): void;
+  /** Lets go of the clip, as another takes its place. */
+  drop(): void;
 }
 
 /** Draws the section, and again when the language or the way up of the screen changes. */
 export function tableClips(root: HTMLElement): (t: Translate, language: PageLanguage) => void {
   /** The clips that wait for a press: stopped by the visitor, or never started for them. */
-  const stopped = new Set<TableId>(reducedMotion() || savesData() ? SHOWN_TABLES.map(({ id }) => id) : []);
+  const stopped = new Set<string>(reducedMotion() || savesData() ? SHOWN_TABLES.map(({ id }) => id) : []);
   const upright = matchMedia(UPRIGHT);
   let clips = new Map<Element, Clip>();
   let redraw = () => {};
@@ -60,17 +72,18 @@ export function tableClips(root: HTMLElement): (t: Translate, language: PageLang
   );
   upright.addEventListener("change", () => redraw());
 
-  function clipOf(id: TableId, name: string, t: Translate, language: PageLanguage): Clip {
+  function clipOf({ id, name, alt }: ShownTable, t: Translate, language: PageLanguage): Clip {
     const shape = upright.matches ? "tall" : "wide";
     const picture = element("img", {
-      src: fileOf(id, shape, language, "webp"),
-      alt: t("tables.alt", { name }),
+      src: fileOf(id, shape, language, "webp")!,
+      alt: alt[language],
       loading: "lazy",
       decoding: "async",
     });
     // The picture says what is shown; the clip over it is the same table moving.
     const video = element("video", {
       playsinline: "",
+      muted: "",
       loop: "",
       preload: "none",
       "aria-hidden": "true",
@@ -79,23 +92,44 @@ export function tableClips(root: HTMLElement): (t: Translate, language: PageLang
     video.muted = true;
     const button = element("button", { type: "button", class: "table-toggle" });
     let inView = false;
+    /** The whole clip, once it is asked for: Safari plays no video from a host that can't send it in parts. */
+    let clip: Promise<void> | null = null;
+    const load = async (): Promise<void> => {
+      const answer = await fetch(fileOf(id, shape, language, "mp4")!);
+      if (!answer.ok) throw new Error(`${answer.status}`);
+      video.src = URL.createObjectURL(await answer.blob());
+    };
 
     function update(): void {
       const waits = stopped.has(id);
-      button.textContent = waits ? "▶" : "❚❚";
-      button.setAttribute("aria-label", t(waits ? "tables.play" : "tables.pause", { name }));
+      // The selector keeps an iPhone from drawing the triangle as an emoji.
+      button.textContent = waits ? "▶\uFE0E" : "❚❚";
+      button.setAttribute("aria-label", t(waits ? "tables.play" : "tables.pause", { name: name[language] }));
       if (waits || !inView) {
         video.pause();
         return;
       }
-      if (!video.src) video.src = fileOf(id, shape, language, "mp4");
-      video.play().catch((error: unknown) => {
-        // Refused by the browser (a phone's low power mode, say): the button starts it. Any other failure is a pause
-        // that came before the clip had started.
-        if (!(error instanceof DOMException && error.name === "NotAllowedError")) return;
-        stopped.add(id);
-        update();
-      });
+      clip ??= load();
+      clip.then(
+        () => {
+          // Stopped or scrolled past while it was on its way.
+          if (stopped.has(id) || !inView) return;
+          video.play().catch((error: unknown) => {
+            // A pause that came before the clip had started; anything else is the browser refusing it (a phone's low
+            // power mode, say), and the button starts it.
+            if (!(error instanceof DOMException && error.name === "AbortError")) wait();
+          });
+        },
+        () => {
+          // Not to be had now: the next press asks for it again.
+          clip = null;
+          wait();
+        },
+      );
+    }
+    function wait(): void {
+      stopped.add(id);
+      update();
     }
     video.addEventListener("playing", () => video.classList.add("on"), { once: true });
     button.addEventListener("click", () => {
@@ -109,23 +143,27 @@ export function tableClips(root: HTMLElement): (t: Translate, language: PageLang
         inView = now;
         update();
       },
+      drop() {
+        this.setInView(false);
+        URL.revokeObjectURL(video.src);
+      },
     };
   }
 
   return (t, language) => {
     redraw = () => {
       watch.disconnect();
-      for (const clip of clips.values()) clip.setInView(false);
+      for (const clip of clips.values()) clip.drop();
       clips = new Map();
       root.replaceChildren(
-        ...SHOWN_TABLES.map(({ id, text }) => {
-          const clip = clipOf(id, t(text), t, language);
+        ...SHOWN_TABLES.map((table) => {
+          const clip = clipOf(table, t, language);
           clips.set(clip.frame, clip);
           return element(
             "article",
             { class: "table-row" },
             clip.frame,
-            element("div", {}, element("h3", {}, t(text)), element("p", {}, t(`${text}.about`))),
+            element("div", {}, element("h3", {}, table.name[language]), element("p", {}, table.about[language])),
           );
         }),
       );

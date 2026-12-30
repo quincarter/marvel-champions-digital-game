@@ -22,7 +22,6 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
   // Always in the bundle: it is what a layout that cannot be loaded falls back to, offline included.
   {
     id: DEFAULT_TABLE_LAYOUT_ID,
-    name: { en: "Classic", es: "Clásica" },
     ...classicIntro,
     picture: [
       { d: "M0 0H120V76H0Z", fill: "ink" },
@@ -35,7 +34,6 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
   },
   {
     id: "playmat",
-    name: { en: "Playmat", es: "Tapete" },
     picture: [
       { d: "M0 0H120V76H0Z", fill: "ink" },
       { d: "M4 4H116V30H4ZM4 34H116V60H4Z", fill: "red" },
@@ -58,7 +56,6 @@ export const TABLE_LAYOUTS: readonly TableLayoutEntry[] = [
   },
   {
     id: "face-off",
-    name: { en: "Face-off", es: "Cara a cara" },
     picture: [
       { d: "M0 0H120V76H0Z", fill: "ink" },
       { d: "M0 0H33L27 76H0Z", fill: "caution" },
