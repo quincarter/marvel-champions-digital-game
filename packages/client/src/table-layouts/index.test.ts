@@ -27,6 +27,11 @@ const entry = (id: string, load: TableLayoutEntry["load"]): TableLayoutEntry => 
 
 afterEach(() => chooseTableLayout(DEFAULT_TABLE_LAYOUT_ID));
 
+it.each(TABLE_LAYOUTS)("$id says in Settings whether cards are dragged onto a target on it", async (listed) => {
+  await chooseTableLayout(listed.id);
+  expect(boardLayout(DESKTOP, { playerCount: 1 }).looseCards ?? false).toBe(listed.dragsToTarget ?? false);
+});
+
 describe("choosing a table layout", () => {
   it("puts the picked one in use", async () => {
     expect(await chooseTableLayout("open", [entry("open", async () => untabbed)])).toBe("open");

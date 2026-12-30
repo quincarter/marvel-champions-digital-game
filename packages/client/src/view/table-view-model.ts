@@ -5,7 +5,7 @@
  */
 import type { GameState } from "@mc/engine";
 import type { CardLanguage } from "../art/card-language.js";
-import { languageNow, t } from "../i18n/translate.js";
+import { languageNow, listAnd, t } from "../i18n/translate.js";
 import type { Settings } from "../settings.js";
 import type { RoomState } from "../live/room-state.js";
 import { inRoomGame } from "./whose-turn.js";
@@ -41,6 +41,10 @@ export const recapViewsOffered = (
   saved: string | null,
   layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS,
 ): boolean => tableLayoutEntry(saved, layouts).recapViews === true;
+
+/** The tables a hero or an ally is dragged onto its target on, by name. */
+export const dragToTargetTables = (layouts: readonly TableLayoutEntry[] = TABLE_LAYOUTS): string =>
+  listAnd(layouts.filter((entry) => entry.dragsToTarget).map((entry) => entry.name[languageNow()]));
 
 /**
  * Whether there is a choice of layouts: the button, the Pause row, the Settings section and the shortcut ask only this.
