@@ -1,16 +1,15 @@
 /**
- * Makes an overlay's pointer shield hit-testable the moment it is made, not a frame later.
+ * Makes an overlay's pointer shield hit-testable the moment it is made, even within the event that made it.
  *
- * Phaser's input plugin queues a newly interactive object and only merges the queue into the list it hit-tests at the
- * start of the NEXT frame (`InputPlugin#preUpdate`), while the browser's pointer events are handled the instant they
- * arrive. An overlay that redraws (a step change, an art arrival) builds its full-screen shield zone anew, and for as
- * long as a frame lasts there is no shield: at 60 fps 16 ms, on a slow device (a phone at 10 fps, software rendering at
- * 1 fps) a tenth of a second to a second. A press in that window falls through to the table underneath: it pressed a
- * hand card, or opened Pause, behind the villain-phase recap (seen on a starved CI runner, `overlay-input-block`).
+ * Phaser's input plugin queues a newly interactive object, and the queue is merged into the list it hit-tests before the
+ * next pointer event (`ui/fresh-zones.ts`; Phaser alone waits for the next frame). Every other control is in time that
+ * way, but one event goes from scene to scene, the top one first: a control there may redraw a scene below, and the same
+ * event then hit-tests that scene without the shield it has just built, so the press falls through to what is under it. A
+ * press that fell through once pressed a hand card, or opened Pause, behind the villain-phase recap
+ * (`overlay-input-block`).
  *
- * So a shield joins the live list when it is made. Only shields: every other control relies on the tap router
- * (`ui/tap.ts`) for the same window, and making all zones hittable at once changes how a press that straddles a redraw
- * reaches them. The list is replaced rather than mutated, so a hit test already in progress keeps the one it started with.
+ * So a shield joins the live list when it is made. Only shields: any other control made during an event must not hear
+ * that event. The list is replaced rather than mutated, so a hit test already in progress keeps the one it started with.
  */
 import type Phaser from "phaser";
 

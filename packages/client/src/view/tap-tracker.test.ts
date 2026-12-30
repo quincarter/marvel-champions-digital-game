@@ -19,7 +19,7 @@ describe("TapTracker", () => {
     expect(t.up(1, on("target:7"), at, 5)).toBe("target:7");
   });
 
-  it("completes a press that went down in the frame right after a redraw (no zone saw the down)", () => {
+  it("completes a press that no zone saw go down", () => {
     // The down carries the id the registry resolves by rect, even though the engine's hit-test found nothing.
     const t = new TapTracker();
     t.down(1, { id: "btn:tab", foreign: false }, at, 21, true);

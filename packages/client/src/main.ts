@@ -99,6 +99,7 @@ import {
 } from "./platform/renderer-options.js";
 import { onPowerSavingChange, watchPowerSaving } from "./platform/power-saving.js";
 import { gpuRendererName, installRenderScale } from "./ui/render-scale.js";
+import { installFreshZones, type PluginPrototype } from "./ui/fresh-zones.js";
 import { installIdleRender } from "./ui/idle-render.js";
 import { fpsReadoutWanted, installFpsHotkey, installFpsReadout } from "./ui/fps-readout.js";
 import { holdDebugWanted, installHoldDebug } from "./ui/hold-debug.js";
@@ -486,6 +487,11 @@ installNativeContextMenuBlock();
 // A frame that would look exactly like the last one isn't drawn again (#328, `ui/idle-render.ts`). Before the frame
 // guard, which wraps whatever `step` is by then.
 installIdleRender(game, Phaser, window.location.search);
+// A press right after a redraw reaches the controls it drew (`ui/fresh-zones.ts`).
+installFreshZones(
+  Phaser.Input.InputManager.prototype,
+  Phaser.Input.InputPlugin.prototype as unknown as PluginPrototype,
+);
 // `?fps=1` or Ctrl+Shift+F shows a frame-rate readout, for checking a slow screen on a real device (`ui/fps-readout.ts`).
 if (fpsReadoutWanted(window.location.search)) installFpsReadout(game);
 installFpsHotkey(game);
