@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveAnchor } from "../view/guide-anchor.js";
+import { openLogRect } from "../view/log-dock.js";
 import { hasOneRowBar } from "../view/loose-online.js";
 import { CHROME_HEIGHT, PHONE_ONE_ROW, rectsOverlap, type Rect } from "../view/layout.js";
 import { peekTopClear } from "../view/peek-banner.js";
@@ -135,6 +136,26 @@ describe.each(TABLE_LAYOUTS.map((listed) => listed.id))("the open log on a phone
       expect(open.zones.actionBar).toEqual(shut.zones.actionBar);
       if (open.basics) expect(rectsOverlap(open.basics, open.zones.log!)).toBe(false);
     }
+  });
+
+  it.each([
+    [412, 924],
+    [860, 360],
+    [768, 1024],
+  ])("has all of a table of loose cards under the title bar, or its own zone, at %ix%i", async (width, height) => {
+    await chooseTableLayout(id);
+    const open = boardLayout({ ...PHONE, width, height }, { playerCount: 1, activeTab: "log" });
+    const top = open.zones.chrome.y + open.zones.chrome.height;
+    const whole = { x: 0, y: top, width, height: height - top };
+    expect(openLogRect(open, 0, false)).toEqual(open.looseCards ? whole : open.zones.log);
+  });
+
+  it("leaves a replay its controls", async () => {
+    await chooseTableLayout(id);
+    const open = boardLayout({ ...PHONE, width: 412, height: 924 }, { playerCount: 1, activeTab: "log", replay: true });
+    const log = openLogRect(open, 0, true);
+    expect(log.height).toBeGreaterThan(300);
+    expect(rectsOverlap(log, open.zones.actionBar)).toBe(false);
   });
 });
 
