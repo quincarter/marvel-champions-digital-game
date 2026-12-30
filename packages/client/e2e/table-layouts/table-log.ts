@@ -195,7 +195,9 @@ export async function noSeatViewUnderLog(page: Page, layout: string): Promise<vo
   await press("Escape");
   expect(await peeked()).toBeNull();
 
-  await openLog(page, false, SCENE);
+  // The phase lies over the title bar's line: its own LOG, by its key.
+  await press("Shift+B");
+  await expect(tableLog(page, SCENE)).toBeVisible();
   await press(view);
   expect(await peeked()).toBeNull();
   await press("Escape");

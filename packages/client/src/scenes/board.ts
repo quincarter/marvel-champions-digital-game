@@ -2460,11 +2460,6 @@ export class BoardScene extends Phaser.Scene {
     return log || (this.#missionCard?.open ?? false);
   }
 
-  /** The same, or the villain phase's log, which stands there too while its dock is along the foot (#1803). */
-  #logPlaceTaken(): boolean {
-    return this.#sidePanelOpen() || this.#villainDock?.request === "log";
-  }
-
   /** No opportunistic tip (guided mode G10e part 2) may show while any of these own the screen: the usual overlay
    * list `create()`'s own keyboard/pad `binding.blocked` already checks, plus a scripted lesson step's own
    * callout/panel (`BoardGuideMount#hasCurrentStep`) — the two surfaces would otherwise collide on the same board. */
@@ -3449,7 +3444,8 @@ export class BoardScene extends Phaser.Scene {
     if (!this.#controller.paymentView()) forgetPayerPage(this);
     this.#stacks.asks(this.#askedCards(), model.perspectiveId);
     const openGroup = openGroupOf(this.#groupedModel(model, previous), this.#stacks.opened);
-    const sideOpen = this.#logPlaceTaken();
+    // The villain phase's log stands there too, while its dock is along the foot (#1803).
+    const sideOpen = this.#sidePanelOpen() || dock?.request === "log";
     const layoutOptions: LayoutOptions = {
       ...restingLayoutOptions({ model, chromeExtra, storyRow, guideRail, cardScale, marks }),
       ...(openGroup ? { openGroup } : {}),
@@ -6444,7 +6440,9 @@ export class BoardScene extends Phaser.Scene {
     // The yellow box or the decision sheet shows the forms themselves (`askedForms`).
     if (asksWhichForm(game, asked)) return;
     // The log or the mission card has the table's place: nothing on it is out of sight for good.
-    if (this.#layout.smallScreen && this.#logPlaceTaken()) return;
+    if (this.#layout.smallScreen && this.#sidePanelOpen()) return;
+    // The villain phase's log shuts back to the whole table, which is asked then.
+    if (this.#villainDock?.request === "log") return;
     // A phone's table is asked first (`askOnTable`); in the villain phase the phase asks.
     if (this.#layout.targetFoot && !this.#villainPhaseOpen && this.#askRefused !== choiceSheetKey(asked)) return;
     const mayOpen = playSheetMayOpen({

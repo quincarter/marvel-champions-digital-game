@@ -322,6 +322,7 @@ import { currentKeyboardHand } from "./board/input.js";
 import { boardKeyActionOf, typingInTextField } from "../view/keyboard-intent.js";
 import { eventOnce } from "../view/event-once.js";
 import { VILLAIN_DOCK_CHANGED, type BoardScene } from "./board.js";
+import type { ChoiceOverlay } from "./choice.js";
 import { PLAY_SHEET_ANSWERING, playSheetAnswering, playSheetShown } from "../view/play-sheet.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import { statusCancelAllowed } from "./status-cancel-confirm.js";
@@ -1258,7 +1259,10 @@ export class VillainPhaseOverlay extends Phaser.Scene {
   /** The log is up with none of the table in sight. */
   #logCovers(): boolean {
     const { width, height } = this.scale.gameSize;
-    return this.#logView && (this.#presentation === "full" || isSmallScreen(formFactorFor(width, height)));
+    if (!this.#logView) return false;
+    if (this.#presentation === "full") return true;
+    // Classic keeps the hand in sight under its log.
+    return isSmallScreen(formFactorFor(width, height)) && this.#boardScene()?.looseCardsShown() === true;
   }
 
   /** The log is showing in the phase's panel, for the title bar's line. */
@@ -1292,6 +1296,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#syncTiming();
     this.#draw();
     this.#boardScene()?.refreshChrome();
+    // A decision waiting under the log may have been drawn round it (a turned phone): it goes round the dock again.
+    if (!this.#logView && this.scene.isActive(SCENES.choice))
+      (this.scene.get(SCENES.choice) as ChoiceOverlay).refresh();
   }
 
   /** Only the new tables' log has more to press than card names, which Inspect opens. */
