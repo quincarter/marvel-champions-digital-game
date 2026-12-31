@@ -958,6 +958,7 @@ export class BoardMotion {
   /** The phase was closed: what still waited is already where it lies. */
   forgetWaitingMoves(): void {
     this.#waiting = [];
+    this.#foundAt = new Map();
     this.#waited = [];
     this.#rejoining = [];
     this.#railAt = 0;
@@ -1524,7 +1525,7 @@ export class BoardMotion {
       };
       this.#travels.push({ travel, startedAt });
     }
-    this.#foundAt = moved;
+    this.#foundAt = new Map([...this.#foundAt, ...moved]);
   }
 
   /** Where a card out of `zone` comes from on this draw: its pile, or what stands for one not on the screen. */
@@ -1565,7 +1566,9 @@ export class BoardMotion {
       (event) => !(layout.looseCards && event.type === "cardMoved" && this.#tables.chosen.has(event.instanceId)),
     );
     const foundAt = this.#foundAt;
-    this.#foundAt = new Map();
+    // A move that still waits for the table leaves from there once it is due.
+    const gone = new Set(events.flatMap((event) => (event.type === "cardMoved" ? [event.instanceId] : [])));
+    this.#foundAt = new Map([...foundAt].filter(([id]) => !gone.has(id)));
     if (events.length === 0) return;
 
     const perspectiveId = appSession().store.state.perspectiveId;

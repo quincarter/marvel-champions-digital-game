@@ -19,6 +19,7 @@ import {
   stop,
   type Layout,
 } from "./held-pick.js";
+import { pickDensity } from "./table-density.js";
 import { openLog, tableLog } from "./table-log.js";
 import { drawnThreat } from "./villain-helpers.js";
 import { cardRect, centre, expectOnScreen, finger } from "./shared.js";
@@ -91,6 +92,12 @@ function lookAt(layout: Layout, size: Size) {
     await waitFor(async () => !(await isSceneUp(page, "InspectOverlay")), "the card put down");
     await ready(page);
     expect(await hasText(page, "Done")).toBe(true);
+    await clickText(page, "Peek", { until: async () => (await stop(page, "peek-back")) !== null });
+    expect(await hasText(page, "Look at the top 3 cards", "ChoiceOverlay"), "the banner keeps the question").toBe(true);
+    const back = centre((await stop(page, "peek-back"))!);
+    await page.mouse.click(back.x, back.y);
+    await waitFor(async () => (await stop(page, "confirm")) !== null, "the cards back");
+    await ready(page);
     await confirm(page);
     await waitFor(async () => (await pending(page)) !== "lookAt", "the look over");
     expect(errors).toEqual([]);
@@ -228,17 +235,21 @@ export function deckPickTests(layout: Layout): void {
     await waitFor(async () => (await pending(page)) === null, "the pick answered");
   });
 
-  for (const [width, height] of [
-    [768, 1024],
-    [1024, 768],
-    [1440, 900],
-    [3440, 1440],
+  for (const [width, height, density] of [
+    [768, 1024, "desktop"],
+    [1024, 768, "desktop"],
+    [1280, 560, "desktop"],
+    [1440, 900, "desktop"],
+    [1440, 900, "tablet"],
+    [3440, 1440, "desktop"],
   ] as const)
-    test(`a long row of found cards and the yellow box keep apart, over the hand, at ${width}x${height}`, async ({
+    test(`a long row of found cards lies over the hand, asked at the right, at ${width}x${height} (${density})`, async ({
       page,
     }) => {
       test.setTimeout(150_000);
       await open(page, layout, "many", { width, height });
+      await pickDensity(page, density);
+      await ready(page);
       const first = await cardRect(page, (await offeredOf(page))[0]!);
       const inHand = await cardRect(page, (await handOf(page))[0]!);
       expectOnScreen(page, first, "the first card");

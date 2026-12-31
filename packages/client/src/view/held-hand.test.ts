@@ -219,6 +219,16 @@ describe("the yellow box in its corner, over a hand that keeps its place", () =>
     for (const card of cards) expect(rectsOverlap(card, panel)).toBe(false);
   });
 
+  test("a row too long for the table scrolls in a strip of its own, never under the box", () => {
+    for (const width of [820, 1024, 1440]) {
+      const viewport = { x: 0, y: 0, width, height: 900 };
+      const at = { ...corner, x: width - 400 };
+      const { row, panel } = heldHand({ ...table, viewport, corner: at, count: 30 });
+      expect(row).not.toBeNull();
+      expect(rectsOverlap(row!, panel)).toBe(false);
+    }
+  });
+
   test("never leaves a strip of the row beside it too narrow for two cards", () => {
     const viewport = { x: 0, y: 0, width: 912, height: 720 };
     const sides = {

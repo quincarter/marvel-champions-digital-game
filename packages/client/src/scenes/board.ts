@@ -951,6 +951,8 @@ export class BoardScene extends Phaser.Scene {
     readonly from: ReadonlyMap<InstanceId, Rect>;
     /** Cards that lay faceup over the table already: they do not turn. */
     readonly stayed: ReadonlySet<InstanceId>;
+    /** They were just turned over: all of them lay as backs. */
+    readonly uncovers: boolean;
   } | null = null;
   #liftPose: HeldHandDrawn | null = null;
   /** Where found cards wait for the next question about them, between it and the last. */
@@ -4519,7 +4521,8 @@ export class BoardScene extends Phaser.Scene {
     const key = lift.reveal ? `${ask.key} facedown` : ask.key;
     if (lifted?.key !== key) {
       const stay = this.#foundStay?.key === ask.key ? this.#foundStay.lay : null;
-      const lying = lifted?.key === `${key} facedown` ? this.#foundUp?.lay() : stay;
+      const uncovers = lifted?.key === `${key} facedown`;
+      const lying = uncovers ? this.#foundUp?.lay() : stay;
       this.#foundStay = null;
       const from = lifts.flatMap(({ instanceId }, index) => {
         const rect = found
@@ -4527,13 +4530,20 @@ export class BoardScene extends Phaser.Scene {
           : previous.hitRects.get(instanceId);
         return rect ? [[instanceId, rect] as const] : [];
       });
-      lifted = { key, at: this.time.now, from: new Map(from), stayed: new Set(lift.reveal ? [] : stay?.keys()) };
+      lifted = {
+        key,
+        at: this.time.now,
+        from: new Map(from),
+        stayed: new Set(lift.reveal ? [] : stay?.keys()),
+        uncovers,
+      };
       this.#liftScroll.scrollBy(-this.#liftScroll.scrollX);
     }
     this.#lift = lifted;
-    const { stayed } = lifted;
+    // Under the cover every card lay as a back, one from a faceup pile too.
+    const { stayed, uncovers } = lifted;
     const cards = lifts.map((card): HeldCard =>
-      "back" in card && !stayed.has(card.instanceId) && (card.facedown || lift.reveal)
+      "back" in card && !stayed.has(card.instanceId) && (card.facedown || lift.reveal || uncovers)
         ? { ...card, turnsFrom: card.back }
         : card,
     );
@@ -4629,7 +4639,7 @@ export class BoardScene extends Phaser.Scene {
     const { corner } = anchor;
     const right = { ...corner, x: corner.x + corner.width, width: 0 };
     const { x, width, bottom } = askedFrame(
-      layout.smallScreen ? { ...anchor, foot: false, corner: right } : anchor,
+      layout.smallScreen || anchor.foot ? { ...anchor, foot: false, corner: right } : anchor,
       gameSize,
     );
     return { x, width, bottom, floor: hand.y - 12 };

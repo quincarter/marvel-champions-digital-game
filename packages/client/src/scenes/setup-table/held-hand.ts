@@ -26,6 +26,8 @@ import { signal, surface, typeRole } from "../../tokens.js";
 import { BACK_OUT_GLYPH_IDS, DECLINE_GLYPH_IDS } from "../../view/choice-glyphs.js";
 import type { BoardDrawContext } from "../board/context.js";
 import { focusKey } from "../board/selection.js";
+import { addPressShield } from "../../ui/press-shield.js";
+import { paintYellowBox, YELLOW_TINT } from "../yellow-box.js";
 import { drawHeldCard, drawHeldPanel } from "./held-card.js";
 
 /** How long the hand takes to come up. */
@@ -223,13 +225,16 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
     setMask(strip, mask, "world");
   }
 
-  drawHeldPanel(scene, held.panel);
+  if (input.corner) {
+    addPressShield(scene, held.panel);
+    paintYellowBox(scene.add.graphics(), held.panel);
+  } else drawHeldPanel(scene, held.panel);
   drawHeldAnswers(
     {
       scene,
       art: ctx.art,
       button: (made) => ctx.frame.buttons.push(made),
-      hint: (made, ids) => void (ctx.glyphsFit && ctx.hints.button(made, ids, "ink")),
+      hint: (made, ids) => void (ctx.glyphsFit && ctx.hints.button(made, ids, input.corner ? "paper" : "ink")),
       hover: (cardId, rect) => ctx.frame.cardHovers.set(hoverSlotOf(cardId, "heldSource"), rect),
       backRect: (rect) => ctx.frame.focusRects.set("handBack", rect),
     },
@@ -314,9 +319,10 @@ function drawCardText(
   room: Rect,
   source: Pick<NonNullable<HandLift["source"]>, "text" | "stem">,
   whole: boolean,
+  ink: number,
 ): void {
   if (!source.text) return;
-  const probe = scene.add.text(0, 0, "Ag", textStyle(typeRole.body, surface.paper.hex)).setVisible(false);
+  const probe = scene.add.text(0, 0, "Ag", textStyle(typeRole.body, ink)).setVisible(false);
   const one = probe.height;
   const step = probe.setText("Ag\nAg").height - one;
   probe.setWordWrapWidth(room.width);
@@ -327,8 +333,8 @@ function drawCardText(
   probe.destroy();
   if (!fits) return;
   scene.add
-    .text(room.x, room.y, words, textStyle(typeRole.body, surface.paper.hex))
-    .setAlpha(0.8)
+    .text(room.x, room.y, words, textStyle(typeRole.body, ink))
+    .setAlpha(ink === surface.paper.hex ? 0.8 : 1)
     .setWordWrapWidth(room.width)
     .setMaxLines(lines);
 }
@@ -363,6 +369,8 @@ export function drawHeldAnswers(
 ): void {
   const { scene } = host;
   const { lift } = input;
+  // Dark words on the table's yellow box, light ones on the ink panel.
+  const ink = input.corner ? surface.inkOnHue.hex : surface.paper.hex;
   const at = heldButtons(panel, input.viewport, {
     decline: lift.decline !== null,
     back: lift.back !== null,
@@ -371,7 +379,7 @@ export function drawHeldAnswers(
     corner: input.corner !== undefined,
   });
   if (lift.source && at.source) drawSource(host, at.source, lift.source);
-  const title = scene.add.text(at.title.x, at.title.y, input.title, textStyle(typeRole.barTitle, surface.paper.hex));
+  const title = scene.add.text(at.title.x, at.title.y, input.title, textStyle(typeRole.barTitle, ink));
   // A short panel's title keeps one full-size line where it fits, and wraps smaller only where it does not.
   const short = at.titleLines > 1 && at.title.height < PHONE_TITLE_TALL;
   if (short) title.setFontSize(PHONE_TITLE_SIZE);
@@ -387,7 +395,7 @@ export function drawHeldAnswers(
   let lines = at.wordLines;
   const lead = input.refused ? null : (input.lead ?? null);
   if (lead) {
-    const bold = scene.add.text(at.words.x, y, lead, textStyle(typeRole.rowTitle, surface.paper.hex));
+    const bold = scene.add.text(at.words.x, y, lead, textStyle(typeRole.rowTitle, ink));
     fitText(bold, at.words.width, typeRole.rowTitle.size);
     y += bold.height + 2;
     lines -= 1;
@@ -398,7 +406,10 @@ export function drawHeldAnswers(
     at.words.x,
     y,
     said,
-    textStyle(typeRole.body, input.refused ? signal.caution.hex : surface.paper.hex),
+    textStyle(
+      input.corner ? { ...typeRole.body, weight: 700 } : typeRole.body,
+      input.refused && !input.corner ? signal.caution.hex : ink,
+    ),
   );
   if (lines <= 1) fitText(words, at.words.width, typeRole.body.size);
   else fitWrapped(words, at.words.width, lines, typeRole.body.size);
@@ -409,7 +420,7 @@ export function drawHeldAnswers(
     const buttons = Math.min(at.confirm.y, at.decline?.y ?? at.confirm.y);
     const room = { ...at.cardText, y: top, height: buttons - 2 - top };
     const sideways = !input.corner && isPhoneSetup(input.viewport) && input.viewport.width > input.viewport.height;
-    drawCardText(scene, room, lift.source, sideways);
+    drawCardText(scene, room, lift.source, sideways, ink);
   }
 
   const button = (
@@ -426,6 +437,7 @@ export function drawHeldAnswers(
       type: kind === "onInk" ? typeRole.label : typeRole.barTitle,
       rect,
       ...(press ? { hit: press } : {}),
+      ...(input.corner ? { tint: kind === "primary" && enabled ? YELLOW_TINT.filled : YELLOW_TINT.outlined } : {}),
       enabled,
       onClick,
     });

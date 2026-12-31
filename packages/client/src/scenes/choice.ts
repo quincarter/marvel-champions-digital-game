@@ -53,15 +53,8 @@ import type { ShortcutId } from "../view/input-shortcuts.js";
 import { costDamageWarningOf } from "../view/cost-damage-warning.js";
 import { choiceSheetNoteOf } from "../view/choice-sheet-notes.js";
 import { spendQuestionOf } from "../view/spend-question.js";
-import {
-  heldBlockedOf,
-  heldConfirmLabelOf,
-  heldEnough,
-  heldHereOf,
-  heldPickLinesOf,
-  heldTitleOf,
-  withinTotal,
-} from "../view/held-pick.js";
+import { heldHereOf, heldTitleOf, withinTotal } from "../view/held-pick.js";
+import { foundAskOf, handAskOf } from "../view/held-ask.js";
 import { handQuestionOf, tableQuestionOf } from "../view/table-question.js";
 import { askSurfaceOf, type BoxAsk } from "../view/ask-surface.js";
 import { formBoxCover } from "../view/form-box-layout.js";
@@ -217,13 +210,7 @@ import {
   requiredPaymentNoteOf,
   type PaymentSheetView,
 } from "../view/payment-sheet.js";
-import {
-  choiceHeaderOf,
-  choiceInstructionOf,
-  discardCountNoteOf,
-  heldDiscardWordsOf,
-  promptTitleOf,
-} from "../view/choice-source.js";
+import { choiceHeaderOf, choiceInstructionOf, discardCountNoteOf, promptTitleOf } from "../view/choice-source.js";
 import { cappedOptionIds, cappedToggle, pickCapNoteOf, wrappedNoteExtra } from "../view/capped-pick.js";
 import { playSheetAnswering } from "../view/play-sheet.js";
 import {
@@ -300,13 +287,7 @@ import {
 } from "../view/report-fact-entry.js";
 import { reportStepperLayout, type ReportStepperLayout } from "../view/report-stepper-layout.js";
 import { breakAnswerAt, breakReadout, breakStartedAt, clearBreakStart, isBreakChoice } from "../view/break-timer.js";
-import {
-  foundConfirmLabelOf,
-  foundEnough,
-  foundLinesOf,
-  foundOrderTagsOf,
-  foundQuestionOf,
-} from "../view/found-cards.js";
+import { foundEnough, foundQuestionOf } from "../view/found-cards.js";
 import { lookAtCaption, lookAtAdvisoryOf, lookAtGateOf, lookAtTitleOf } from "../view/look-at-choice.js";
 import { stepFocus } from "../view/focus.js";
 import { directionOf, type GamepadIntent } from "../view/gamepad.js";
@@ -3276,14 +3257,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     const { local, asked, kind, lifts, label, header, spending, found, inHand, question } = plan;
     const deps = gameDeps();
     const sheet = spending?.sheet ?? null;
-    const held =
-      !local && choice.prompt.kind === "discardDownToHandSize"
-        ? heldDiscardWordsOf(choice.prompt.handSize, choice, this.#selected.length)
-        : null;
-    const counted = found
-      ? foundLinesOf(game, choice, this.#selected)
-      : lifts && inHand && kind !== "discard"
-        ? heldPickLinesOf(choice, this.#selected)
+    const ask = found
+      ? foundAskOf(game, choice, found, this.#selected, label)
+      : lifts && inHand
+        ? handAskOf(game, choice, kind!, inHand, this.#selected, label)
         : null;
     // For one player's eyes on a shared screen: they lie facedown until that player turns them over (Q74).
     const gate = found ? lookAtGateOf(game, choice) : null;
@@ -3297,7 +3274,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const whose = decisionLabel(choice, game, session.perspectiveId);
     const { minSelections: least, maxSelections: most } = choice;
     // The hand's own question says its count first, where the eye starts.
-    const count = lifts && inHand && board.looseCardsShown() ? held?.line || counted?.join("  ·  ") : null;
+    const count = board.looseCardsShown() ? ask?.count : null;
     const words = [
       count,
       local && source ? cardName(game, source.instanceId) : header.subtitle,
@@ -3310,8 +3287,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       spending ? (sheet?.note ?? label) : null,
       count
         ? null
-        : (inHand && held?.line) ||
-          counted?.join("  ·  ") ||
+        : ask?.count ||
           discardCountNoteOf(choice.prompt, choice) ||
           (many && !spending ? t("choice.selectCount", { range: least === most ? least : `${least}–${most}` }) : null),
     ].filter((line) => Boolean(line));
@@ -3344,35 +3320,18 @@ export class ChoiceOverlay extends Phaser.Scene {
     };
     // The hand held large has room for all three answers at once, as the sheet does.
     const lift =
-      lifts && inHand
+      ask && inHand
         ? {
-            tag: t(kind === "cards" ? "handPick.pickedTag" : "handPick.discardTag"),
-            ...(found ? { tags: foundOrderTagsOf(choice, found, this.#selected) } : {}),
+            tag: ask.tag,
+            ...(ask.tags ? { tags: ask.tags } : {}),
             ...(covered ? { reveal } : {}),
-            blocked: isAcknowledgeOnly(choice)
-              ? new Map<InstanceId, string>()
-              : heldBlockedOf(
-                  choice,
-                  inHand.optionIds,
-                  this.#selected,
-                  found ? ids : game.players.find((player) => player.playerId === choice.playerId)!.hand,
-                ),
-            source: source
-              ? this.#heldSourceOf(
-                  game,
-                  source,
-                  t(found ? "deckPick.stem" : kind === "cards" ? "handPick.fromHandStem" : "choice.words.discardStem"),
-                )
-              : null,
+            blocked: ask.blocked,
+            source: source ? this.#heldSourceOf(game, source, ask.stem) : null,
             confirm: covered
               ? { label: t("deckPick.reveal"), enabled: true, onClick: reveal }
               : {
-                  label: found
-                    ? foundConfirmLabelOf(choice, this.#selected.length)
-                    : heldConfirmLabelOf(kind!, this.#selected.length),
-                  enabled:
-                    (found ? foundEnough(choice, this.#selected.length) : heldEnough(choice, this.#selected.length)) &&
-                    this.#canCommit(choice),
+                  label: ask.confirm.label,
+                  enabled: ask.confirm.enough && this.#canCommit(choice),
                   onClick: () => void (answers() && this.#confirm()),
                 },
             decline: decline && { label: decline.label, onClick: decline.onClick },
@@ -3393,7 +3352,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       ...(inHand
         ? {
             hand: {
-              title: held?.title ?? label,
+              title: ask?.title ?? label,
               picked: inHand.picked,
               source: source?.instanceId ?? null,
               ...(lift ? { lift } : {}),
@@ -3427,7 +3386,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
     this.#onTable = { optionIds, many, held: lift !== null };
     if (lift) {
-      this.#heldTitle = { key, title: found ? (held?.title ?? null) : heldTitleOf(choice) };
+      this.#heldTitle = { key, title: ask?.peekTitle ?? null };
       // The Peek key and the pad's View press the panel's own button.
       this.#padPeek = () => void (answers() && this.#setPeek(key));
     }
