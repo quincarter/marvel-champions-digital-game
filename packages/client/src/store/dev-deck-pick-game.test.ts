@@ -10,6 +10,7 @@ import {
   foundQuestionOf,
   foundStaysOf,
 } from "../view/found-cards.js";
+import { knownActionWords } from "../view/choice-confirm-words.js";
 import { lookAtGateOf } from "../view/look-at-choice.js";
 import { startDeckPick, type DeckPick } from "./dev-deck-pick-game.js";
 import { SessionStore } from "./session-store.js";
@@ -46,6 +47,16 @@ describe("cards found in a deck, in real games", () => {
     const [taken, ...deck] = me!.deck;
     const after = { ...game, players: [{ ...me!, deck, hand: [...me!.hand, taken!] }, ...rest] };
     expect(foundStaysOf(after, choice, cards, gameDeps())).toEqual([]);
+  }, 120_000);
+
+  test("Heimdall's pick says that it discards, and Futurist's does not", async () => {
+    const words = async (which: DeckPick) => {
+      const { game, choice } = await asked(which);
+      const discards = knownActionWords(game, choice, gameDeps());
+      return [discards, foundConfirmLabelOf(choice, 1, discards !== null)];
+    };
+    expect(await words("discard")).toEqual(["Pick 1 card to discard", "Discard 1"]);
+    expect(await words("few")).toEqual([null, "Pick 1"]);
   }, 120_000);
 
   test("with a second seat at the screen they are for one player's eyes", async () => {

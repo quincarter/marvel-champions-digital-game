@@ -36,7 +36,10 @@ const ASKED_LEAST = hit.target * 2;
  */
 const PEEK_WIDTH = { phone: 84, wider: 188 } as const;
 const PHONE_BACK = { width: 92, height: 34 } as const;
-/** The yellow box in its corner, of the parts of the one beside a card (`asked-box-layout.ts`): under a title of two lines, the asking card beside the words, the answers, and the ways out of it. */
+/**
+ * The yellow box in its corner, of the parts of the one beside a card (`asked-box-layout.ts`): under a title of two
+ * lines, the asking card beside the words, the answers, and the ways out of it.
+ */
 const CORNER_TITLE = 36;
 const CORNER_HEIGHT = ASKED_PAD * 2 + CORNER_TITLE + ASKER_SIZE.wide.height + ASKED_GAP * 3 + hit.target * 2;
 

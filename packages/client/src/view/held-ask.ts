@@ -34,7 +34,8 @@ export interface HeldAsk {
   readonly confirm: { readonly label: string; readonly enough: boolean };
 }
 
-/** The ask of cards found in a pile. `title` names the asking card; the banner does that itself, so it takes `plain`. */
+/** The ask of cards found in a pile. `title` names the asking card; the banner does that itself, so it takes `plain`.
+ * `discards`: what is picked is known to be discarded, so the button and the tag say so. */
 export function foundAskOf(
   state: GameState,
   choice: PendingChoice,
@@ -42,17 +43,21 @@ export function foundAskOf(
   selected: readonly string[],
   title: string,
   plain: string,
+  discards: boolean,
 ): HeldAsk {
   const looks = isAcknowledgeOnly(choice);
   return {
     title,
     peekTitle: plain,
     count: foundLinesOf(state, choice, selected).join("  ·  "),
-    tag: t("handPick.pickedTag"),
+    tag: t(discards ? "handPick.discardTag" : "handPick.pickedTag"),
     tags: foundOrderTagsOf(choice, question, selected),
     blocked: looks ? new Map() : heldBlockedOf(choice, question.optionIds, selected, [...question.optionIds.keys()]),
     stem: t("deckPick.stem"),
-    confirm: { label: foundConfirmLabelOf(choice, selected.length), enough: foundEnough(choice, selected.length) },
+    confirm: {
+      label: foundConfirmLabelOf(choice, selected.length, discards),
+      enough: foundEnough(choice, selected.length),
+    },
   };
 }
 

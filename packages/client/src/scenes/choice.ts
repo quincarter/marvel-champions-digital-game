@@ -43,6 +43,7 @@ import {
   ignoreActivate,
   revealGlyphIds,
   type DeclineKeyState,
+  type GlyphInputSet,
 } from "../view/choice-glyphs.js";
 import { glyphsFitOverTable } from "../view/glyph-placement.js";
 import { pickGlyphSpecs, seatPeekGlyphSpecs } from "../view/input-glyph-model.js";
@@ -3207,9 +3208,12 @@ export class ChoiceOverlay extends Phaser.Scene {
       found && choice.prompt.kind === "lookAt"
         ? lookAtTitleOf(game, choice, this.#sessionState().perspectiveId ?? choice.playerId)
         : null;
+    // The card that is picked to go says so, as on the sheet: "Pick 1 card to discard".
+    const discards = found && !choice.ordered ? knownActionWords(game, choice, deps) : null;
     const title =
       local?.title ??
       looked ??
+      discards ??
       (lifts ? heldTitleOf(choice) : null) ??
       promptTitleOf(choice.prompt, deps, choice, game);
     const header = choiceHeaderOf(game, choice, deps, title);
@@ -3236,7 +3240,22 @@ export class ChoiceOverlay extends Phaser.Scene {
           );
     // A hand held large whose question the hand cannot ask needs a small table's box like any other.
     const smallRoom = roomed && (!lifts || inHand !== null || board.takesTableAsk(asked));
-    return { local, asked, kind, lifts, title, label, header, spending, found, inHand, question, smallRoom, wideRoom };
+    return {
+      local,
+      asked,
+      kind,
+      lifts,
+      discards,
+      title,
+      label,
+      header,
+      spending,
+      found,
+      inHand,
+      question,
+      smallRoom,
+      wideRoom,
+    };
   }
 
   /**
@@ -3254,11 +3273,11 @@ export class ChoiceOverlay extends Phaser.Scene {
     plan: TablePlan,
     source: ChoiceSourcePanel | null,
   ): boolean {
-    const { local, asked, kind, lifts, title, label, header, spending, found, inHand, question } = plan;
+    const { local, asked, kind, lifts, discards, title, label, header, spending, found, inHand, question } = plan;
     const deps = gameDeps();
     const sheet = spending?.sheet ?? null;
     const ask = found
-      ? foundAskOf(game, choice, found, this.#selected, label, title)
+      ? foundAskOf(game, choice, found, this.#selected, label, title, discards !== null)
       : lifts && inHand
         ? handAskOf(game, choice, kind!, inHand, this.#selected, label)
         : null;
@@ -3318,6 +3337,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#selected = [optionOf(id)];
       void this.#confirm();
     };
+    const focused = (): string | null => (this.#focus ? choiceFocusKey(this.#focus) : null);
     // The hand held large has room for all three answers at once, as the sheet does.
     const lift =
       ask && inHand
@@ -3328,10 +3348,23 @@ export class ChoiceOverlay extends Phaser.Scene {
             blocked: ask.blocked,
             source: source ? this.#heldSourceOf(game, source, ask.stem) : null,
             confirm: covered
-              ? { label: t("deckPick.reveal"), enabled: true, onClick: reveal }
+              ? {
+                  label: t("deckPick.reveal"),
+                  enabled: true,
+                  onClick: reveal,
+                  glyph: () => revealGlyphIds(focused(), choiceFocusKey({ kind: "reveal" })),
+                }
               : {
                   label: ask.confirm.label,
                   enabled: ask.confirm.enough && this.#canCommit(choice),
+                  glyph: (set: GlyphInputSet) =>
+                    confirmGlyphIds(
+                      set,
+                      focused(),
+                      choiceFocusKey({ kind: "confirm" }),
+                      this.#primaryKey(),
+                      ask.confirm.enough && this.#canCommit(choice),
+                    ),
                   onClick: () => void (answers() && this.#confirm()),
                 },
             decline: decline && { label: decline.label, onClick: decline.onClick },
@@ -6345,6 +6378,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#placeFocusRing();
     // The Confirm glyph shows only while Enter would press it, which depends on the focus.
     this.#hints.refresh();
+    if (this.#onTable?.held) this.#boardScene()?.askFocusMoved();
   }
 
   #placeFocusRing(): void {

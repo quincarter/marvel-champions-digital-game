@@ -4534,7 +4534,7 @@ export class BoardScene extends Phaser.Scene {
         stayed: new Set(lift.reveal ? [] : stay?.keys()),
         uncovers,
       };
-      this.#liftScroll.scrollBy(-this.#liftScroll.scrollX);
+      this.#liftScroll.reset();
       if (found) this.#motion.foundRise(found);
     }
     this.#lift = lifted;
@@ -4641,6 +4641,11 @@ export class BoardScene extends Phaser.Scene {
       gameSize,
     );
     return { x, width, bottom, floor: hand.y - 12 };
+  }
+
+  /** The decision's focus moved: a glyph on the hand held large may show or hide with it. */
+  askFocusMoved(): void {
+    this.#hints.refresh();
   }
 
   /** Whether the hand on show can ask `ask`: every card offered is in it, face up, or pays from where it is in play. */

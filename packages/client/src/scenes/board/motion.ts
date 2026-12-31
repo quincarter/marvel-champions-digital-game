@@ -1531,7 +1531,13 @@ export class BoardMotion {
       };
       this.#travels.push({ travel, startedAt });
     }
-    this.#foundAt = new Map([...this.#foundAt, ...moved]);
+    // One the player took back is where it was before the question, and no move of its own will come for it.
+    const told = new Set(
+      [...this.#pendingMoves, ...this.#waiting].flatMap((event) =>
+        event.type === "cardMoved" ? [event.instanceId] : [],
+      ),
+    );
+    this.#foundAt = new Map([...this.#foundAt, ...moved].filter(([id]) => told.has(id)));
   }
 
   /** Where a card out of `zone` comes from on this draw: its pile, or what stands for one not on the screen. */
@@ -1758,7 +1764,7 @@ export class BoardMotion {
           to: large ? travel.to : size(travel.to),
         };
         if (travel.shown && travel.from.width > travel.from.height)
-          travel = { ...travel, to: sidewaysOn(travel.to, travel.from) };
+          travel = { ...travel, to: sidewaysOn(planned.to, travel.from, travel.to) };
       }
       // Into a fanned hand, the ghost turns as it flies, to land as the card will lie.
       const tilt = travel.draw ? (live.handTurns.get(travel.instanceId)?.angle ?? 0) : 0;

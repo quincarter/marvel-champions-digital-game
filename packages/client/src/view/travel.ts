@@ -280,10 +280,15 @@ export function looseTravels(
   });
 }
 
-/** Where a card that lay sideways over the table lands on `to`: as wide as it, and still lying sideways. */
-export function sidewaysOn(to: Rect, lay: Rect): Rect {
-  const height = (to.width * lay.height) / lay.width;
-  return { ...to, y: to.y + (to.height - height) / 2, height };
+/**
+ * Where a card that lay sideways over the table lands: on `to` itself where that is a sideways card's place, else still
+ * sideways and as wide as `upright`, the card-sized part of `to`.
+ */
+export function sidewaysOn(to: Rect, lay: Rect, upright: Rect): Rect {
+  const wide = lay.width / lay.height;
+  if (Math.abs(to.width / to.height - wide) < 0.25) return to;
+  const height = upright.width / wide;
+  return { ...upright, y: upright.y + (upright.height - height) / 2, height };
 }
 
 /** `rect` as a card no taller than `maxHeight`, about its middle: a panel or a side is not a card. */

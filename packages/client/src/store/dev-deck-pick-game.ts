@@ -8,6 +8,7 @@
  * - `"covered-many"`: `"many"` with a second seat at the screen.
  * - `"many"`: Shuri (01041) enters play and any upgrade of the deck may be taken.
  * - `"look"`: Falcon (03011) enters play and the top three cards of the encounter deck are looked at, none picked.
+ * - `"discard"`: Heimdall (06020) looks at the top three cards of the encounter deck, and one is discarded.
  * - `"order"`: Heimdall (06020) has looked at three, discarded one, and the other two go back in any order.
  */
 import type { SessionConfig } from "../engine/host.js";
@@ -16,7 +17,7 @@ import { ids, nextTurn, type Turn } from "./dev-game-steps.js";
 import { play } from "./dev-hand-pick-game.js";
 import type { SessionStore } from "./session-store.js";
 
-export const DECK_PICKS = ["few", "covered", "covered-many", "many", "look", "order"] as const;
+export const DECK_PICKS = ["few", "covered", "covered-many", "many", "look", "discard", "order"] as const;
 export type DeckPick = (typeof DECK_PICKS)[number];
 
 const SHURI = "01041";
@@ -40,6 +41,7 @@ const CONFIGS: Record<DeckPick, SessionConfig> = {
   "covered-many": game([BLACK_PANTHER, SPIDER_MAN], [SHURI]),
   many: game([BLACK_PANTHER], [SHURI]),
   look: game([{ starterDeckId: "cap-leadership" }], [FALCON]),
+  discard: game([{ starterDeckId: "thor-aggression" }], [HEIMDALL]),
   order: game([{ starterDeckId: "thor-aggression" }], [HEIMDALL]),
 };
 /** The card played from the hand to be asked; the others use the identity's own action. */
@@ -47,6 +49,7 @@ const PLAYED: Partial<Record<DeckPick, string>> = {
   "covered-many": SHURI,
   many: SHURI,
   look: FALCON,
+  discard: HEIMDALL,
   order: HEIMDALL,
 };
 

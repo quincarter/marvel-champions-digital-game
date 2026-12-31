@@ -4,7 +4,7 @@
  * opening the app. The games are `store/dev-deck-pick-game.ts`.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { clickText, hasText, isSceneUp, settle, trackPageErrors, waitFor } from "../helpers.js";
+import { clickText, hasText, isSceneUp, rectsOverlap, settle, trackPageErrors, waitFor } from "../helpers.js";
 import { gameFacts, openApp } from "../wave6-helpers-b.js";
 import {
   discardOf,
@@ -22,7 +22,7 @@ import {
 import { pickDensity } from "./table-density.js";
 import { openLog, tableLog } from "./table-log.js";
 import { drawnThreat } from "./villain-helpers.js";
-import { cardRect, centre, expectOnScreen, finger } from "./shared.js";
+import { cardRect, cast, centre, expectOnScreen, finger } from "./shared.js";
 
 type Size = { readonly width: number; readonly height: number };
 type Pick = "few" | "covered" | "covered-many" | "many" | "look" | "order";
@@ -56,7 +56,10 @@ function fewAt(layout: Layout, size: Size) {
     const lies = await Promise.all(offered.map((id) => cardRect(page, id)));
     for (const rect of lies) expectOnScreen(page, rect, "a found card");
     expect(lies[0]!.width, "large enough to read").toBeGreaterThanOrEqual(64);
-    expect(await drawnThreat(page), "the main scheme's threat stays in view").toBe(0);
+    expect(await drawnThreat(page), "the main scheme's threat is drawn").toBe(0);
+    const scheme = await cardRect(page, (await cast(page)).scheme);
+    const box = (await stop(page, "option:held-source"))!;
+    for (const rect of [...lies, box]) expect(rectsOverlap(rect, scheme), "nothing lies over it").toBe(false);
     expect(await stop(page, "confirm"), "the button waits for a pick").toBeNull();
     await press(page, offered[1]!);
     expect(await picked(page)).toEqual([offered[1]]);

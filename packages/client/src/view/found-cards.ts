@@ -124,10 +124,11 @@ export function foundLinesOf(state: GameState, choice: PendingChoice, selected: 
   return choice.ordered ? [...lines, t("choice.orderMatters")] : lines;
 }
 
-export function foundConfirmLabelOf(choice: PendingChoice, picked: number): string {
+/** `discards`: what is picked is known to be discarded (`knownActionWords`). */
+export function foundConfirmLabelOf(choice: PendingChoice, picked: number, discards = false): string {
   if (isAcknowledgeOnly(choice)) return t("choice.done");
   if (choice.ordered) return t("choice.words.order");
-  return heldConfirmLabelOf("cards", picked);
+  return heldConfirmLabelOf(discards ? "discardPick" : "cards", picked);
 }
 
 export const foundEnough = (choice: PendingChoice, picked: number): boolean =>

@@ -325,9 +325,14 @@ describe("a card found in a deck flies as the player saw it", () => {
   });
 
   test("a scheme lying sideways lands sideways, as wide as its pile", () => {
-    const to = sidewaysOn({ x: 10, y: 10, width: 50, height: 70 }, { x: 0, y: 0, width: 140, height: 100 });
+    const pile = { x: 10, y: 10, width: 50, height: 70 };
+    const lay = { x: 0, y: 0, width: 140, height: 100 };
+    const to = sidewaysOn(pile, lay, pile);
     expect(to.width / to.height).toBeCloseTo(1.4);
     expect([to.x, to.width, to.y + to.height / 2]).toEqual([10, 50, 45]);
+    // Put into play it lands on its whole place there, which is sideways already.
+    const inPlay = { x: 300, y: 100, width: 200, height: 143 };
+    expect(sidewaysOn(inPlay, lay, cardSized(inPlay, 200))).toEqual(inPlay);
   });
 
   test("only a card lying facedown as something is facedown", () => {

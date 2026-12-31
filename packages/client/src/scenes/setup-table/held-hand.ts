@@ -26,6 +26,8 @@ import { signal, surface, typeRole } from "../../tokens.js";
 import { BACK_OUT_GLYPH_IDS, DECLINE_GLYPH_IDS } from "../../view/choice-glyphs.js";
 import type { BoardDrawContext } from "../board/context.js";
 import { focusKey } from "../board/selection.js";
+import type { GlyphSet } from "../../ui/glyph-hints.js";
+import type { ShortcutId } from "../../view/input-shortcuts.js";
 import { addPressShield } from "../../ui/press-shield.js";
 import { paintYellowBox, YELLOW_TINT } from "../yellow-box.js";
 import { drawHeldCard, drawHeldPanel } from "./held-card.js";
@@ -65,7 +67,13 @@ export interface HandLift {
     /** Where it was drawn, for the keys and the pad. */
     readonly placed: (rect: Rect) => void;
   } | null;
-  readonly confirm: { readonly label: string; readonly enabled: boolean; readonly onClick: () => void };
+  readonly confirm: {
+    readonly label: string;
+    readonly enabled: boolean;
+    readonly onClick: () => void;
+    /** The keys that press it as things stand, for its glyph; read again as the focus moves. */
+    readonly glyph?: (set: GlyphSet) => readonly ShortcutId[] | null;
+  };
   /** Going on with none picked; null where some must be. */
   readonly decline: { readonly label: string; readonly onClick: () => void } | null;
   /** Taking the question back (Nevermind); null where there is no way back. */
@@ -166,7 +174,8 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
 
   // The gaps between the cards answer nothing on the table below; a drag that starts in one still scrolls the row.
   const block = around(row ? [row] : held.cards);
-  const ground = scene.add.zone(block.x, block.y, block.width, block.height).setOrigin(0, 0).setInteractive();
+  const ground = scene.add.zone(block.x, block.y, block.width, block.height).setOrigin(0, 0);
+  ground.setInteractive({ useHandCursor: lift.reveal !== undefined });
   // Facedown cards are one button as wide as the row shows, so none scrolled out of it answers over what lies there.
   if (lift.reveal) onTap(ground, lift.reveal, "foundReveal");
   if (row) bindDragSurface(scene, ground, scroll.drag);
@@ -245,6 +254,7 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
       art: ctx.art,
       button: (made) => ctx.frame.buttons.push(made),
       hint: (made, ids) => void (ctx.glyphsFit && ctx.hints.button(made, ids, input.corner ? "paper" : "ink")),
+      commitHint: (made, idsNow) => void (ctx.glyphsFit && ctx.hints.button(made, ["activate"], "ink", { idsNow })),
       hover: (cardId, rect) => ctx.frame.cardHovers.set(hoverSlotOf(cardId, "heldSource"), rect),
       backRect: (rect) => ctx.frame.focusRects.set("handBack", rect),
     },
@@ -369,6 +379,8 @@ export interface AnswersHost {
   readonly button: (made: McButton) => void;
   /** Hangs the pad's glyph on a button, where glyphs fit. */
   readonly hint: (made: McButton, ids: typeof DECLINE_GLYPH_IDS) => void;
+  /** The forward button's glyph, which comes and goes with the focus. */
+  readonly commitHint?: (made: McButton, glyph: NonNullable<HandLift["confirm"]["glyph"]>) => void;
   /** The asking card's picture, for the mouse's popover. */
   readonly hover: (cardId: string, rect: Rect & { readonly cardId: string; readonly face?: CardFace }) => void;
   readonly backRect: (rect: Rect) => void;
@@ -456,7 +468,9 @@ export function drawHeldAnswers(
     host.button(made);
     return made;
   };
-  button(at.confirm, "primary", lift.confirm.label, lift.confirm.onClick, at.press.confirm, lift.confirm.enabled);
+  const { confirm } = lift;
+  const go = button(at.confirm, "primary", confirm.label, confirm.onClick, at.press.confirm, confirm.enabled);
+  if (confirm.glyph) host.commitHint?.(go, confirm.glyph);
   if (lift.decline && at.decline) {
     const decline = button(at.decline, "quiet", lift.decline.label, lift.decline.onClick, at.press.decline);
     host.hint(decline, DECLINE_GLYPH_IDS);

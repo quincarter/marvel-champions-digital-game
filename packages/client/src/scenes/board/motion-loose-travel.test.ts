@@ -1,5 +1,6 @@
-import type { GameEvent, GameState, InstanceId, ZoneId } from "@mc/engine";
+import { locateCard, type GameEvent, type GameState, type InstanceId, type ZoneId } from "@mc/engine";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { FoundCard } from "../../view/found-cards.js";
 import type { BoardLayout } from "../../view/layout.js";
 import type { BoardFrame } from "./context.js";
 import { BoardMotion } from "./motion.js";
@@ -48,6 +49,7 @@ vi.mock("../../view/board-model.js", () => ({ faceOf: () => ({ kind: "front" }) 
 vi.mock("@mc/engine", async (original) => ({
   ...(await original<typeof import("@mc/engine")>()),
   cardOf: () => ({ type: "minion" }),
+  locateCard: vi.fn(() => null),
 }));
 vi.mock("../../ui/widgets.js", () => ({ fitText: () => undefined, hatchRect: () => undefined }));
 vi.mock("../../ui/theme.js", () => ({ cssOf: () => "", textStyle: () => ({}) }));
@@ -338,5 +340,85 @@ describe("a move of the villain phase and the held table", () => {
     expect(draw(attached)).toBe(0);
     motion.dropTravels(new Set([card]));
     expect(draw(discard)).toBe(0);
+  });
+});
+
+describe("cards found in a pile, off the table again", () => {
+  const [hand, , deck] = zones;
+  const lay = { x: 700, y: 300, width: 100, height: 140 };
+  const found = (pile: ZoneId): FoundCard => ({
+    instanceId: card,
+    name: "",
+    art: { key: "face" } as FoundCard["art"],
+    back: { key: "player-back" } as FoundCard["back"],
+    pile,
+    facedown: false,
+    sideways: false,
+  });
+
+  /** The question over with the card in `lies`: where each flight of the next draws starts. */
+  function left(lies: ZoneId, moves: readonly (readonly [ZoneId, ZoneId])[], ...later: (typeof moves)[]) {
+    const starts: number[] = [];
+    const object: unknown = new Proxy(() => undefined, { get: () => () => object });
+    const scene = {
+      time: { now: 0 },
+      add: { graphics: () => object, container: (x: number) => (starts.push(x), object) },
+      tweens: { add: () => undefined },
+      textures: { exists: () => true },
+      input: { on: () => undefined, off: () => undefined },
+    };
+    const motion = new BoardMotion(scene as never);
+    const land = (command: typeof moves) =>
+      motion.land(
+        command.map(([from, to]) => ({ type: "cardMoved", instanceId: card, from, to }) as unknown as GameEvent),
+        table.game as GameState,
+        null,
+      );
+    const draw = () => {
+      starts.length = 0;
+      motion.startTravels(frame(0), frame(400), layout);
+      motion.renderTravels(frame(400));
+      return [...starts];
+    };
+    vi.mocked(locateCard).mockReturnValue(lies);
+    land(moves);
+    motion.foundLeave([found(deck!)], new Map([[card, lay]]), layout, frame(0));
+    const draws = [draw()];
+    for (const command of later) {
+      scene.time.now += 5000;
+      land(command);
+      draws.push(draw());
+    }
+    return { motion, draw, draws };
+  }
+
+  beforeEach(() => {
+    table.scan = true;
+    table.missing = new Set();
+    table.loaded = new Set(["face", "player-back"]);
+    table.game = {
+      players: [{ playerId: "p1", identity: { instanceId: "hero" } }],
+      instances: { card: { instanceId: card, cardId: "card", ownerId: "p1" } },
+      cardPool: {},
+      encounterDecks: {},
+    };
+  });
+
+  it("flies one that stays back into its pile, until it is out of it again", () => {
+    const { motion, draw, draws } = left(deck!, []);
+    expect(draws).toEqual([[750]]);
+    motion.foundRise([found(deck!)]);
+    expect(draw()).toEqual([]);
+  });
+
+  it("flies one the answer moved from where it lay", () => {
+    expect(left(hand!, [[deck!, hand!]]).draws).toEqual([[750]]);
+  });
+
+  it("forgets where one lay that was taken back, so its next move starts from its own place", () => {
+    const { draws } = left(hand!, [], [[hand!, zones[3]!]]);
+    expect(draws[0]).toEqual([]);
+    expect(draws[1]).toHaveLength(1);
+    expect(draws[1]).not.toEqual([750]);
   });
 });
