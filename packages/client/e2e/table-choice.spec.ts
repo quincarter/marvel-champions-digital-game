@@ -219,9 +219,18 @@ async function fingerTap(page: Page, stop: string): Promise<void> {
   const control = page.locator(`mc-media-setup-route [data-stop="${stop}"]`);
   await expect(control).toBeVisible();
   const box = (await control.boundingBox())!;
+  // The browser's click after the lift is what used to press the next step's button in the same place: wait for it,
+  // heard first on the document (a stray one is stopped on the window, before it gets there) or a second at most.
+  const clicked = page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        const end = (): void => void setTimeout(done, 50);
+        document.addEventListener("click", end, { once: true, capture: true });
+        setTimeout(end, 1000);
+      }),
+  );
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-  // Past the browser's click, which is what used to press the next step's button in the same place.
-  await page.waitForTimeout(400);
+  await clicked;
 }
 
 // On a phone, the step each answer goes to has a button of its own where the finger just was.
