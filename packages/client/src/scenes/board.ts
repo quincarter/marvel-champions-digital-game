@@ -4831,7 +4831,7 @@ export class BoardScene extends Phaser.Scene {
   #cardInFocus(model: BoardModel): InstanceId | null {
     const focused = this.#focusedCard();
     const asksTable = this.#tableAsk
-      ? !this.#tableAsk.hand
+      ? !this.#tableAsk.hand || this.#tableAsk.hand.found !== undefined
       : this.#layout?.targetFoot !== undefined && this.#picksCharacter();
     return asksTable && model.hand.some((card) => card.instanceId === focused) ? null : focused;
   }

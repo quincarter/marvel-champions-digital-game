@@ -3349,7 +3349,7 @@ export class ChoiceOverlay extends Phaser.Scene {
             source: source ? this.#heldSourceOf(game, source, ask.stem) : null,
             confirm: covered
               ? {
-                  label: t("deckPick.reveal"),
+                  label: tPlural("deckPick.reveal", found?.cards.length ?? 0),
                   enabled: true,
                   onClick: reveal,
                   glyph: () => revealGlyphIds(focused(), choiceFocusKey({ kind: "reveal" })),
