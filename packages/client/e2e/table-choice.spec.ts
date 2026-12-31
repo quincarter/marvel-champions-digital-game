@@ -218,6 +218,7 @@ for (const input of INPUTS) {
 async function fingerTap(page: Page, stop: string): Promise<void> {
   const control = page.locator(`mc-media-setup-route [data-stop="${stop}"]`);
   await expect(control).toBeVisible();
+  await control.scrollIntoViewIfNeeded();
   const box = (await control.boundingBox())!;
   // The browser's click after the lift is what used to press the next step's button in the same place: wait for it,
   // heard first on the document (a stray one is stopped on the window, before it gets there) or a second at most.
