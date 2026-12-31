@@ -3427,7 +3427,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
     this.#onTable = { optionIds, many, held: lift !== null };
     if (lift) {
-      this.#heldTitle = { key, title: heldTitleOf(choice) };
+      this.#heldTitle = { key, title: found ? (held?.title ?? null) : heldTitleOf(choice) };
       // The Peek key and the pad's View press the panel's own button.
       this.#padPeek = () => void (answers() && this.#setPeek(key));
     }

@@ -1653,7 +1653,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     await startHandPickDevGame(HAND_PICKS.find((pick) => pick === params.get("pick")) ?? "cards");
     return { key: SCENES.board, data: {} };
   }
-  // `&fixture=deck-pick&pick=few|covered|many|look|order` (#1829): a question about cards found in a deck (`store/dev-deck-pick-game.ts`).
+  // `&fixture=deck-pick&pick=few|covered|covered-many|many|look|order` (#1829): a question about cards found in a deck (`store/dev-deck-pick-game.ts`).
   if (screen === "board" && params.get("fixture") === "deck-pick") {
     const { DECK_PICKS, startDeckPickDevGame } = await import("../store/dev-deck-pick-game.js");
     await startDeckPickDevGame(DECK_PICKS.find((pick) => pick === params.get("pick")) ?? "few");

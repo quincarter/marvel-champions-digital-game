@@ -131,6 +131,7 @@ import {
   handArrivalsFrom,
   looseTravels,
   releaseMoves,
+  sidewaysOn,
   travelsFrom,
   zoneKey,
   type LooseLook,
@@ -1531,8 +1532,9 @@ export class BoardMotion {
     const { perspectiveId } = appSession().store.state;
     const scenario =
       zone.kind === "scenarioDeck" ? frame.pileRects.get(pileKey(zone.kind, undefined, zone.name)) : null;
-    if (scenario) return scenario;
-    return perspectiveId === null ? null : pileAnchor(zone, layout, perspectiveId, frame);
+    const pile = scenario ?? (perspectiveId === null ? null : pileAnchor(zone, layout, perspectiveId, frame));
+    // Another player's piles are stood for by their whole panel, which is no size for a card.
+    return pile && cardSized(pile, layout.zones.hand?.height ?? pile.height);
   }
 
   /**
@@ -1746,6 +1748,8 @@ export class BoardMotion {
           from: travel.shown ? travel.from : size(travel.from),
           to: large ? travel.to : size(travel.to),
         };
+        if (travel.shown && travel.from.width > travel.from.height)
+          travel = { ...travel, to: sidewaysOn(travel.to, travel.from) };
       }
       // Into a fanned hand, the ghost turns as it flies, to land as the card will lie.
       const tilt = travel.draw ? (live.handTurns.get(travel.instanceId)?.angle ?? 0) : 0;

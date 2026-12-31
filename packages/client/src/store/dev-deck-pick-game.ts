@@ -5,6 +5,7 @@
  *
  * - `"few"`: Tony Stark's Futurist (01029b): one of the top three cards of the deck goes to hand.
  * - `"covered"`: the same with a second seat at the screen, so the cards are for one player's eyes.
+ * - `"covered-many"`: `"many"` with a second seat at the screen.
  * - `"many"`: Shuri (01041) enters play and any upgrade of the deck may be taken.
  * - `"look"`: Falcon (03011) enters play and the top three cards of the encounter deck are looked at, none picked.
  * - `"order"`: Heimdall (06020) has looked at three, discarded one, and the other two go back in any order.
@@ -15,7 +16,7 @@ import { ids, nextTurn, type Turn } from "./dev-game-steps.js";
 import { play } from "./dev-hand-pick-game.js";
 import type { SessionStore } from "./session-store.js";
 
-export const DECK_PICKS = ["few", "covered", "many", "look", "order"] as const;
+export const DECK_PICKS = ["few", "covered", "covered-many", "many", "look", "order"] as const;
 export type DeckPick = (typeof DECK_PICKS)[number];
 
 const SHURI = "01041";
@@ -30,16 +31,24 @@ const game = (players: SessionConfig["players"], hand: readonly string[] = []): 
   ...(hand.length > 0 ? { stack: { players: { 0: ids(...hand) } } } : {}),
 });
 const IRON_MAN = { starterDeckId: "core-iron-man-aggression" };
+const SPIDER_MAN = { starterDeckId: "core-spider-man-justice" };
+const BLACK_PANTHER = { starterDeckId: "core-black-panther-protection" };
 
 const CONFIGS: Record<DeckPick, SessionConfig> = {
   few: game([IRON_MAN]),
-  covered: game([IRON_MAN, { starterDeckId: "core-spider-man-justice" }]),
-  many: game([{ starterDeckId: "core-black-panther-protection" }], [SHURI]),
+  covered: game([IRON_MAN, SPIDER_MAN]),
+  "covered-many": game([BLACK_PANTHER, SPIDER_MAN], [SHURI]),
+  many: game([BLACK_PANTHER], [SHURI]),
   look: game([{ starterDeckId: "cap-leadership" }], [FALCON]),
   order: game([{ starterDeckId: "thor-aggression" }], [HEIMDALL]),
 };
 /** The card played from the hand to be asked; the others use the identity's own action. */
-const PLAYED: Partial<Record<DeckPick, string>> = { many: SHURI, look: FALCON, order: HEIMDALL };
+const PLAYED: Partial<Record<DeckPick, string>> = {
+  "covered-many": SHURI,
+  many: SHURI,
+  look: FALCON,
+  order: HEIMDALL,
+};
 
 const missing = (step: string): never => {
   throw new Error(`deck pick dev game: ${step}`);

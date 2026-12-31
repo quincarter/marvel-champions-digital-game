@@ -170,7 +170,8 @@ export function travelsFrom(
     });
   });
   // Deal the draws, and the facedown encounter deals, one after another, in the order the engine made them.
-  const draws = travels.filter((travel) => travel.draw || travel.facedown);
+  // One that lay over the table is not dealt: it leaves with the rest, or its place would stand empty meanwhile.
+  const draws = travels.filter((travel) => (travel.draw && !travel.shown) || travel.facedown);
   const gap = draws.length > 1 ? Math.min(DRAW_STAGGER_MS, DRAW_SPREAD_MAX_MS / (draws.length - 1)) : 0;
   return travels.map((travel) => {
     const order = draws.indexOf(travel);
@@ -277,6 +278,12 @@ export function looseTravels(
     const picture = facedown ? look.back : (look.face ?? look.back);
     return [{ ...travel, picture, spare: look.back }];
   });
+}
+
+/** Where a card that lay sideways over the table lands on `to`: as wide as it, and still lying sideways. */
+export function sidewaysOn(to: Rect, lay: Rect): Rect {
+  const height = (to.width * lay.height) / lay.width;
+  return { ...to, y: to.y + (to.height - height) / 2, height };
 }
 
 /** `rect` as a card no taller than `maxHeight`, about its middle: a panel or a side is not a card. */

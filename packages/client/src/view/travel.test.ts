@@ -17,6 +17,7 @@ import {
   flightOf,
   handArrivalsFrom,
   looseTravels,
+  sidewaysOn,
   travelsFrom,
 } from "./travel.js";
 import { CARD_ASPECT } from "./layout.js";
@@ -307,6 +308,26 @@ describe("a card found in a deck flies as the player saw it", () => {
 
   test("a card drawn and not shown flies as its back", () => {
     expect(pictureOf(deck, hand("p1"), false)).toBe(back);
+  });
+
+  test("one that lies over the table leaves at once, and only the drawn ones wait their turn", () => {
+    const events = [1, 2, 3].map((n) => moved(id(`card-${n}`), deck, hand("p1")));
+    const delays = (shown: boolean) =>
+      travelsFrom(
+        events,
+        () => RECT_A,
+        () => RECT_B,
+        () => null,
+        () => shown,
+      ).map((travel) => travel.delayMs);
+    expect(delays(true)).toEqual([0, 0, 0]);
+    expect(delays(false)).toEqual([0, DRAW_STAGGER_MS, 2 * DRAW_STAGGER_MS]);
+  });
+
+  test("a scheme lying sideways lands sideways, as wide as its pile", () => {
+    const to = sidewaysOn({ x: 10, y: 10, width: 50, height: 70 }, { x: 0, y: 0, width: 140, height: 100 });
+    expect(to.width / to.height).toBeCloseTo(1.4);
+    expect([to.x, to.width, to.y + to.height / 2]).toEqual([10, 50, 45]);
   });
 
   test("only a card lying facedown as something is facedown", () => {

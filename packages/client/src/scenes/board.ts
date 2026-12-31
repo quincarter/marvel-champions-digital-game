@@ -26,6 +26,7 @@
 import { ownArt } from "./board/card-lift.js";
 import { askerPicture } from "./asked-box/asker.js";
 import type { HeldHandInput } from "../view/held-hand.js";
+import { isPhoneSetup } from "../view/setup-table-places.js";
 import { ASKER_SIZE, askedFrame, pickCorner } from "../view/asked-box-layout.js";
 import type { AskedAnchor } from "../view/asked-box-layout.js";
 import { cardsChangedBetween, cardsTouchedBy } from "../view/cards-touched.js";
@@ -944,10 +945,16 @@ export class BoardScene extends Phaser.Scene {
   #boxRevealed: string | null = null;
   /** A hand held large for a decision: its row's scroll, the lift that brings it up, and the pose still to play. */
   readonly #liftScroll = new HandScroll(() => this.#draw());
-  #lift: { readonly key: string; readonly at: number; readonly from: ReadonlyMap<InstanceId, Rect> } | null = null;
+  #lift: {
+    readonly key: string;
+    readonly at: number;
+    readonly from: ReadonlyMap<InstanceId, Rect>;
+    /** Cards that lay faceup over the table already: they do not turn. */
+    readonly stayed: ReadonlySet<InstanceId>;
+  } | null = null;
   #liftPose: HeldHandDrawn | null = null;
   /** Where found cards wait for the next question about them, between it and the last. */
-  #foundStay: ReadonlyMap<InstanceId, Rect> = new Map();
+  #foundStay: { readonly key: string; readonly lay: ReadonlyMap<InstanceId, Rect> } | null = null;
   /** The cards the lift holds out of their piles (`TableAsk.hand.found`), and where each lies: they fly back from there. */
   #foundUp: {
     readonly key: string;
@@ -1513,6 +1520,7 @@ export class BoardScene extends Phaser.Scene {
     this.#lift = null;
     this.#liftPose = null;
     this.#foundUp = null;
+    this.#foundStay = null;
     this.#tableQuestion = null;
     this.input.on(Phaser.Input.Events.POINTER_MOVE, this.#pointAtTarget, this);
     this.input.on(Phaser.Input.Events.POINTER_DOWN, this.#pointAtTarget, this);
@@ -4099,8 +4107,9 @@ export class BoardScene extends Phaser.Scene {
           : [],
       );
       const stays = found.cards.filter((card) => asked.has(card.instanceId));
-      this.#foundStay = new Map(stays.flatMap((card) => [[card.instanceId, lay.get(card.instanceId)!]]));
-      const leaves = found.cards.filter((card) => !this.#foundStay.has(card.instanceId));
+      const waiting = new Map(stays.map((card) => [card.instanceId, lay.get(card.instanceId)!]));
+      this.#foundStay = next ? { key: choiceSheetKey(next), lay: waiting } : null;
+      const leaves = found.cards.filter((card) => !stays.includes(card));
       this.#motion.foundLeave(leaves, lay, layout, this.#frame);
     }
     this.#motion.startTravels(previous, this.#frame, layout, {
@@ -4502,25 +4511,32 @@ export class BoardScene extends Phaser.Scene {
     }
     const { found } = ask.hand;
     // The whole hand is held: the cards the question does not offer are greyed among the others.
-    const cards: readonly HeldCard[] = found
-      ? found.map((card) => (card.facedown || lift.reveal ? { ...card, turnsFrom: card.back } : card))
+    const lifts: readonly (HeldCard | FoundCard)[] = found
+      ? found
       : model.hand.filter((card) => ask.cards.includes(card.instanceId) || lift.blocked.has(card.instanceId));
     let lifted = this.#lift;
     // Facedown cards turned over are up already: they turn where they lie.
     const key = lift.reveal ? `${ask.key} facedown` : ask.key;
     if (lifted?.key !== key) {
-      const lying = lifted?.key === `${key} facedown` ? this.#foundUp?.lay() : this.#foundStay;
-      this.#foundStay = new Map();
-      const from = cards.flatMap(({ instanceId }, index) => {
+      const stay = this.#foundStay?.key === ask.key ? this.#foundStay.lay : null;
+      const lying = lifted?.key === `${key} facedown` ? this.#foundUp?.lay() : stay;
+      this.#foundStay = null;
+      const from = lifts.flatMap(({ instanceId }, index) => {
         const rect = found
           ? (lying?.get(instanceId) ?? this.#motion.pileRect(found[index]!.pile, layout, this.#frame))
           : previous.hitRects.get(instanceId);
         return rect ? [[instanceId, rect] as const] : [];
       });
-      lifted = { key, at: this.time.now, from: new Map(from) };
+      lifted = { key, at: this.time.now, from: new Map(from), stayed: new Set(lift.reveal ? [] : stay?.keys()) };
       this.#liftScroll.scrollBy(-this.#liftScroll.scrollX);
     }
     this.#lift = lifted;
+    const { stayed } = lifted;
+    const cards = lifts.map((card): HeldCard =>
+      "back" in card && !stayed.has(card.instanceId) && (card.facedown || lift.reveal)
+        ? { ...card, turnsFrom: card.back }
+        : card,
+    );
     const { width, height } = this.scale.gameSize;
     const { hitRects, sideHealth } = this.#frame;
     // Someone who is a whole side of the table is kept in sight by the health bar, anyone else by the card.
@@ -4600,12 +4616,22 @@ export class BoardScene extends Phaser.Scene {
     return false;
   }
 
-  /** The corner the yellow box asks from about cards found in a pile; a phone has no room for one beside its hand. */
+  /**
+   * The corner the yellow box asks from about cards found in a pile; a phone has no room for one beside its hand. An
+   * upright tablet, whose other questions take the whole foot, has it at the right end of that.
+   */
   #foundCorner(layout: BoardLayout): HeldHandInput["corner"] {
-    const anchor = this.#tableAsk?.hand?.found && !layout.smallScreen ? this.askBoxAnchor() : null;
+    const { gameSize } = this.scale;
     const { hand } = layout.zones;
-    if (!anchor || anchor.foot || !hand) return undefined;
-    const { x, width, bottom } = askedFrame(anchor, this.scale.gameSize);
+    const phone = isPhoneSetup({ x: 0, y: 0, width: gameSize.width, height: gameSize.height });
+    const anchor = this.#tableAsk?.hand?.found && !phone ? this.askBoxAnchor() : null;
+    if (!anchor || !hand) return undefined;
+    const { corner } = anchor;
+    const right = { ...corner, x: corner.x + corner.width, width: 0 };
+    const { x, width, bottom } = askedFrame(
+      layout.smallScreen ? { ...anchor, foot: false, corner: right } : anchor,
+      gameSize,
+    );
     return { x, width, bottom, floor: hand.y - 12 };
   }
 

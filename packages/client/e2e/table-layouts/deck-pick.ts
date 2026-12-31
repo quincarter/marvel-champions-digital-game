@@ -19,11 +19,12 @@ import {
   stop,
   type Layout,
 } from "./held-pick.js";
+import { openLog, tableLog } from "./table-log.js";
 import { drawnThreat } from "./villain-helpers.js";
 import { cardRect, centre, expectOnScreen, finger } from "./shared.js";
 
 type Size = { readonly width: number; readonly height: number };
-type Pick = "few" | "covered" | "many" | "look" | "order";
+type Pick = "few" | "covered" | "covered-many" | "many" | "look" | "order";
 
 const deckOf = (page: Page) => gameFacts<string[]>(page, "(s) => s.game.players[0].deck");
 
@@ -108,8 +109,11 @@ function coveredAt(layout: Layout, size: Size) {
     for (const id of offered) expect(await stop(page, `option:${id}`), "no stop on a facedown card").toBeNull();
     expect(await stop(page, "confirm")).toBeNull();
     await shot(page, layout.name, "deck-covered");
-    const over = centre((await stop(page, "reveal"))!);
-    await page.mouse.move(over.x, over.y - 150);
+    const button = (await stop(page, "reveal"))!;
+    const over = centre(button);
+    // On the last card: beside the yellow box, or over a phone's panel.
+    const onCard = size.width < 500 ? { x: over.x, y: button.y - 200 } : { x: button.x - 80, y: button.y - 150 };
+    await page.mouse.move(onCard.x, onCard.y);
     await page.waitForTimeout(700);
     const shown = await page.evaluate(() => (window as never as Hook).__mcBoardDebug.hoverShown());
     expect(offered, "a facedown card is not shown large").not.toContain(shown);
@@ -117,6 +121,11 @@ function coveredAt(layout: Layout, size: Size) {
     await waitFor(async () => (await stop(page, `option:${offered[0]}`)) !== null, "the cards turned over");
     expect(await picked(page), "turning them over picks nothing").toEqual([]);
     await ready(page);
+    const lies = await Promise.all(offered.map((id) => cardRect(page, id)));
+    const under = lies.some(
+      ({ x, y, width, height }) => onCard.x > x && onCard.x < x + width && onCard.y > y && onCard.y < y + height,
+    );
+    expect(under, "the mouse had rested on a card").toBe(true);
     await press(page, offered[0]!);
     expect(await picked(page)).toEqual([offered[0]]);
     expect(errors).toEqual([]);
@@ -188,7 +197,39 @@ export function deckPickTests(layout: Layout): void {
     expect(errors).toEqual([]);
   });
 
+  test("a tablet's docked log leaves the yellow box whole, its button pressed", async ({ page }) => {
+    test.setTimeout(150_000);
+    await open(page, layout, "few", { width: 1024, height: 768 });
+    // Back to the turn, the log opened there, and the same ability used again beside it.
+    const store = (run: string) =>
+      page.evaluate(async (body) => {
+        const { appSession } = await import("/src/session.ts" as string);
+        await new Function("store", `return (${body})(store)`)(appSession().store);
+      }, run);
+    await store("(store) => store.rewindTo(store.state.version - 1)");
+    await waitFor(async () => (await pending(page)) === null, "the turn");
+    await ready(page);
+    await openLog(page, false);
+    await store(`(store) => {
+      const identity = store.state.game.players[0].identity.instanceId;
+      const legal = store.state.legal.actions.legal;
+      return store.dispatch(
+        legal.find(({ action }) => action.kind === "useAbility" && action.instanceId === identity).example,
+      );
+    }`);
+    await waitFor(async () => (await stop(page, "option:held-source")) !== null, "the question beside the log", 30_000);
+    await tableLog(page).waitFor({ state: "visible" });
+    const [first] = await offeredOf(page);
+    await ready(page);
+    await press(page, first!);
+    expectOnScreen(page, (await stop(page, "confirm"))!, "the button");
+    await shot(page, layout.name, "deck-log");
+    await confirm(page);
+    await waitFor(async () => (await pending(page)) === null, "the pick answered");
+  });
+
   for (const [width, height] of [
+    [768, 1024],
     [1024, 768],
     [1440, 900],
     [3440, 1440],
@@ -199,12 +240,13 @@ export function deckPickTests(layout: Layout): void {
       test.setTimeout(150_000);
       await open(page, layout, "many", { width, height });
       const first = await cardRect(page, (await offeredOf(page))[0]!);
-      const box = (await stop(page, "option:held-source"))!;
       const inHand = await cardRect(page, (await handOf(page))[0]!);
       expectOnScreen(page, first, "the first card");
       expect(first.width, "large enough to read").toBeGreaterThanOrEqual(84);
       expect(first.y + first.height, "clear of the hand, which keeps its place").toBeLessThanOrEqual(inHand.y + 1);
-      expect(box.x, "the box asks at the right").toBeGreaterThan(width * 0.3);
+      await press(page, (await offeredOf(page))[0]!);
+      const button = centre((await stop(page, "confirm"))!);
+      expect(button.x, "the box asks at the right, not in the middle").toBeGreaterThan(width * 0.53);
     });
 
   test("cards put back in order wear their place, and go back in it", async ({ page }) => {
@@ -230,6 +272,19 @@ export function deckPickPhoneTests(layout: Layout): void {
   fewAt(layout, { width: 860, height: 412 });
   coveredAt(layout, { width: 412, height: 924 });
   peekAt(layout, { width: 375, height: 667 });
+
+  test("a swipe across a long facedown row turns nothing over", async ({ page }) => {
+    test.setTimeout(150_000);
+    await open(page, layout, "covered-many", { width: 375, height: 667 });
+    const { swipe, tap } = await finger(page);
+    const y = (await stop(page, "reveal"))!.y - 200;
+    await swipe({ x: 320, y }, { x: 60, y }, 16);
+    await ready(page);
+    expect(await stop(page, "reveal"), "still facedown").not.toBeNull();
+    await tap({ x: 60, y });
+    await waitFor(async () => (await stop(page, "reveal")) === null, "a tap on a card turns them over");
+    expect(await picked(page)).toEqual([]);
+  });
 
   test("a swipe across a long row of found cards scrolls it and picks nothing", async ({ page }) => {
     test.setTimeout(150_000);

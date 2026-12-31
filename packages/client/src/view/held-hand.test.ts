@@ -208,6 +208,30 @@ describe("the yellow box in its corner, over a hand that keeps its place", () =>
   });
 
   test.each([
+    [656, 768, 256],
+    [756, 820, 356],
+  ])("keeps its own size where a docked log leaves a table %i wide", (width, height, x) => {
+    const viewport = { x: 0, y: 0, width, height };
+    const at = { x, width: 400, bottom: height, floor: height - 150 };
+    const { cards, panel } = heldHand({ ...table, viewport, corner: at, count: 3 });
+    const { confirm, peek } = heldButtons(panel, viewport, { decline: false, back: true, peek: true, corner: true });
+    for (const part of [confirm, peek!]) expect(inside(part, panel)).toBe(true);
+    for (const card of cards) expect(rectsOverlap(card, panel)).toBe(false);
+  });
+
+  test("never leaves a strip of the row beside it too narrow for two cards", () => {
+    const viewport = { x: 0, y: 0, width: 912, height: 720 };
+    const sides = {
+      hero: { x: 0, y: 500, width: 149, height: 100 },
+      villain: { x: 712, y: 500, width: 200, height: 100 },
+    };
+    const inSight = [{ x: 300, y: 200, width: 120, height: 170 }];
+    const at = { x: 208, width: 400, bottom: 720, floor: 580 };
+    const { cards, row } = heldHand({ ...table, viewport, sides, inSight, corner: at, count: 3 });
+    expect(row?.width ?? Infinity).toBeGreaterThanOrEqual(cards[0]!.width * 2);
+  });
+
+  test.each([
     [false, false],
     [true, true],
   ])("its picture, words and buttons keep apart (decline %s, back %s)", (decline, back) => {

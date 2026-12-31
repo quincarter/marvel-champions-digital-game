@@ -41,6 +41,12 @@ describe("cards found in a deck, in real games", () => {
     expect(lookAtGateOf(at.game, at.choice)).not.toBeNull();
   }, 120_000);
 
+  test("with a second seat Shuri's search is for one player's eyes too", async () => {
+    const at = await asked("covered-many");
+    expect(questionOf(at)!.cards.length).toBeGreaterThan(6);
+    expect(lookAtGateOf(at.game, at.choice)).not.toBeNull();
+  }, 120_000);
+
   test("Shuri offers every upgrade of the deck, each once", async () => {
     const at = await asked("many");
     const found = questionOf(at)!;

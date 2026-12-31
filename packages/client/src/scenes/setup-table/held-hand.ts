@@ -106,9 +106,9 @@ export interface HeldHandDraw {
   /** What the cards leave showing: the minions and the villain's health, and the hero's where there is room. */
   readonly inSight: readonly Rect[];
   readonly inSightIfRoom: readonly Rect[];
-  /** The row's scroll, kept by the Board across draws. */
   /** Where the table's yellow box asks in the panel's place (`HeldHandInput.corner`). */
   readonly corner?: HeldHandInput["corner"];
+  /** The row's scroll, kept by the Board across draws. */
   readonly scroll: HandScroll;
   /** Where each card lay in the hand before it was lifted; a card with none comes straight up. */
   readonly from: ReadonlyMap<InstanceId, Rect>;
@@ -408,7 +408,7 @@ export function drawHeldAnswers(
     const top = words.y + words.displayHeight + 1;
     const buttons = Math.min(at.confirm.y, at.decline?.y ?? at.confirm.y);
     const room = { ...at.cardText, y: top, height: buttons - 2 - top };
-    const sideways = isPhoneSetup(input.viewport) && input.viewport.width > input.viewport.height;
+    const sideways = !input.corner && isPhoneSetup(input.viewport) && input.viewport.width > input.viewport.height;
     drawCardText(scene, room, lift.source, sideways);
   }
 
