@@ -9,8 +9,12 @@
  * window, but Safari and Firefox mark nothing. This guard tells an echo apart by where and when it comes, as the
  * browsers that mark them do: a mouse event while a finger is down, or within `ECHO_MS` of a touch ending and within
  * `ECHO_SLOP_PX` of where it ended. An echo is stopped in the window's capture phase, before Phaser or any element hears
- * it; its default (focusing a tapped text field) still happens. `click` is left alone: native buttons
- * need it, and Phaser never reads it. One that follows a tap already acted on is dropped by the tap itself (`onTap`).
+ * it; its default (focusing a tapped text field) still happens.
+ *
+ * The click a touch ends with is let through when it goes to what the finger pressed: native buttons press on it. A tap
+ * answered on the lift may already have drawn something else under the finger, though, and the click then goes to that,
+ * which the finger never touched: on a phone's first launch, "Choose your table" went on to the download step, whose Back
+ * stood where Use had been, and the click took the player straight back (#1831). Such a click is stopped (`strayClick`).
  *
  * On a device with both a touch screen and a mouse or trackpad (Safari, Firefox), a real mouse press within `ECHO_MS`
  * and `ECHO_SLOP_PX` of where a finger just lifted is taken for an echo and dropped: the price of telling them apart.
@@ -72,6 +76,27 @@ export class TouchEchoFilter {
   }
 }
 
+/** A touch press, for the click that ends it: what it went down on, and when it lifted. */
+export interface TouchPress {
+  readonly under: ReadonlySet<EventTarget>;
+  readonly upAt: number | null;
+}
+
+/**
+ * Whether the click that ends a touch went to something the finger never pressed: drawn there after the press went down.
+ * A click with no pointer behind it (`detail` 0: a key, the focus route's `click()`, assistive technology), or one long
+ * after the lift, is not the touch's.
+ */
+export function strayClick(
+  press: TouchPress | null,
+  click: { detail: number; timeStamp: number },
+  target: EventTarget | undefined,
+): boolean {
+  if (!press || click.detail === 0 || target === undefined) return false;
+  if (press.upAt !== null && click.timeStamp - press.upAt > ECHO_MS) return false;
+  return !press.under.has(target);
+}
+
 /** The window's parts the guard uses, so a test can pass its own. */
 export interface EchoTarget {
   addEventListener(type: string, listener: (event: Event) => void, options: AddEventListenerOptions): void;
@@ -105,6 +130,34 @@ export function installTouchEchoGuard(target: EchoTarget = window): TouchEchoFil
   );
   target.addEventListener("touchend", lift, opts);
   target.addEventListener("touchcancel", lift, opts);
+  let press: TouchPress | null = null;
+  target.addEventListener(
+    "pointerdown",
+    (event) => {
+      const pointer = event as PointerEvent;
+      press = pointer.pointerType === "mouse" ? null : { under: new Set(event.composedPath()), upAt: null };
+    },
+    opts,
+  );
+  target.addEventListener(
+    "pointerup",
+    (event) => {
+      if (press && press.upAt === null) press = { ...press, upAt: event.timeStamp };
+    },
+    opts,
+  );
+  target.addEventListener(
+    "click",
+    (event) => {
+      const ended = press;
+      // Only the first click: one a label passes on to its field is the same press, answered.
+      press = null;
+      if (!strayClick(ended, event as MouseEvent, event.composedPath()[0])) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
+    { capture: true },
+  );
   for (const type of ECHO_EVENTS) {
     target.addEventListener(
       type,

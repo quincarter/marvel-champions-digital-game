@@ -87,7 +87,6 @@ describe("installTouchEchoGuard", () => {
   it("stops the mousedown and mouseup a tap echoes, and leaves click and a later real mouse alone", () => {
     const win = fakeWindow();
     installTouchEchoGuard(win.target);
-    expect(win.types()).not.toContain("click");
     win.fire("touchstart", touch(100, 300, 10, 1));
     win.fire("touchend", touch(100, 300, 20, 0));
     const stopped: string[] = [];
@@ -110,5 +109,54 @@ describe("installTouchEchoGuard", () => {
     let stopped = false;
     win.fire("mousedown", { ...mouse(400, 400, 20 + DOWN_MS / 2), stopImmediatePropagation: () => (stopped = true) });
     expect(stopped, "the finger is known to be up, and this is far from where it lifted").toBe(false);
+  });
+});
+
+describe("the click a touch ends with (#1831)", () => {
+  const listeners = new Map<string, ((event: Event) => void)[]>();
+  const fire = (type: string, event: object): void => {
+    for (const listener of listeners.get(type) ?? []) listener(event as Event);
+  };
+  installTouchEchoGuard({
+    addEventListener: (type, listener) => listeners.set(type, [...(listeners.get(type) ?? []), listener]),
+  });
+  const pressed = { name: "Use" };
+  const drawnSince = { name: "Back" };
+  const down = (pointerType = "touch") =>
+    fire("pointerdown", { pointerType, timeStamp: 10, composedPath: () => [pressed, "page", "window"] });
+  /** Answers whether the click was stopped. */
+  const click = (on: object, at = 120, detail = 1): boolean => {
+    let stopped = false;
+    fire("click", {
+      detail,
+      timeStamp: at,
+      composedPath: () => [on, "page", "window"],
+      preventDefault: () => undefined,
+      stopImmediatePropagation: () => (stopped = true),
+    });
+    return stopped;
+  };
+
+  it("stops a click on what was drawn under the finger after it went down, once", () => {
+    down();
+    fire("pointerup", { timeStamp: 100 });
+    expect(click(drawnSince)).toBe(true);
+    expect(click(drawnSince), "a label's click passed on to its field").toBe(false);
+  });
+
+  it("lets through the click on what the finger pressed", () => {
+    down();
+    fire("pointerup", { timeStamp: 100 });
+    expect(click(pressed)).toBe(false);
+  });
+
+  it("lets through a mouse's click, a click with no pointer, and one long after the lift", () => {
+    down("mouse");
+    fire("pointerup", { timeStamp: 100 });
+    expect(click(drawnSince)).toBe(false);
+    down();
+    fire("pointerup", { timeStamp: 100 });
+    expect(click(drawnSince, 120, 0)).toBe(false);
+    expect(click(drawnSince, 100 + ECHO_MS + 1)).toBe(false);
   });
 });
