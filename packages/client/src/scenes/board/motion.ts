@@ -127,6 +127,7 @@ import { DEFEATED_BEAT_MS } from "../../view/loose-motion.js";
 import {
   cardSized,
   DRAW_SPREAD_MAX_MS,
+  flightOf,
   handArrivalsFrom,
   looseTravels,
   releaseMoves,
@@ -1561,6 +1562,8 @@ export class BoardMotion {
     const events = this.#movesDue(behind).filter(
       (event) => !(layout.looseCards && event.type === "cardMoved" && this.#tables.chosen.has(event.instanceId)),
     );
+    const foundAt = this.#foundAt;
+    this.#foundAt = new Map();
     if (events.length === 0) return;
 
     const perspectiveId = appSession().store.state.perspectiveId;
@@ -1568,7 +1571,7 @@ export class BoardMotion {
 
     const anchorBefore = (instanceId: InstanceId, zone: ZoneId): Rect | null =>
       this.loose.droppedFrom(instanceId) ??
-      this.#foundAt.get(instanceId) ??
+      foundAt.get(instanceId) ??
       previous.hitRects.get(instanceId) ??
       pileAnchor(zone, layout, perspectiveId, previous);
     // A card dealt facedown flies to its player's pile even when it is already in play by now (dealt and revealed in
@@ -1588,13 +1591,12 @@ export class BoardMotion {
     };
 
     const now = this.#scene.time.now;
-    const moves = travelsFrom(events, anchorBefore, anchorAfter, artOf, (id) => this.#foundAt.has(id));
+    const moves = travelsFrom(events, anchorBefore, anchorAfter, artOf, (id) => foundAt.has(id));
     const travels = layout.looseCards
       ? looseTravels(events, moves, (id) => this.#lookOf(id), { seat: perspectiveId, replaying, spotlit })
       : moves;
     if (layout.looseCards) this.#cardHeight = layout.zones.hand?.height ?? 0;
     this.#travels.push(...travels.map((travel) => ({ travel, startedAt: now })));
-    this.#foundAt = new Map();
     this.#lastWake = now;
     for (const travel of travels) {
       if (this.#arriving.has(travel.instanceId))
@@ -1614,14 +1616,11 @@ export class BoardMotion {
     const game = appSession().store.state.game;
     const card = game ? cardOf(game, instanceId) : undefined;
     const held = game ? getInstance(game, instanceId) : undefined;
-    const encounter = held?.ownerId === null || card?.type === "treachery" || card?.type === "minion";
-    const facedown = (held?.facedownAs ?? null) !== null;
+    const flight = flightOf(card?.type, held);
     const look: LooseLook = {
       face: (game && artFor(card, faceOf(game, instanceId))) ?? null,
-      back: encounter ? CARD_BACKS.encounter : CARD_BACKS.player,
-      facedown,
-      encounter,
-      character: card?.type === "ally" || card?.type === "minion" || facedown,
+      back: flight.encounter ? CARD_BACKS.encounter : CARD_BACKS.player,
+      ...flight,
     };
     const art = cardArt(this.#scene);
     art.request(this.#scene, look.face);

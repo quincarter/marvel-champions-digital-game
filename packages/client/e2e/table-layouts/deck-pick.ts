@@ -19,6 +19,7 @@ import {
   stop,
   type Layout,
 } from "./held-pick.js";
+import { drawnThreat } from "./villain-helpers.js";
 import { cardRect, centre, expectOnScreen, finger } from "./shared.js";
 
 type Size = { readonly width: number; readonly height: number };
@@ -51,7 +52,7 @@ function fewAt(layout: Layout, size: Size) {
     const lies = await Promise.all(offered.map((id) => cardRect(page, id)));
     for (const rect of lies) expectOnScreen(page, rect, "a found card");
     expect(lies[0]!.width, "large enough to read").toBeGreaterThanOrEqual(64);
-    expect(await hasText(page, "0 /7"), "the main scheme's threat stays in view").toBe(true);
+    expect(await drawnThreat(page), "the main scheme's threat stays in view").toBe(0);
     expect(await stop(page, "confirm"), "the button waits for a pick").toBeNull();
     await press(page, offered[1]!);
     expect(await picked(page)).toEqual([offered[1]]);
@@ -81,10 +82,10 @@ function lookAt(layout: Layout, size: Size) {
     await open(page, layout, "look", size);
     const [first] = await offeredOf(page);
     await press(page, first!);
-    await waitFor(() => isSceneUp(page, "Inspect"), "the card read large");
+    await waitFor(() => isSceneUp(page, "InspectOverlay"), "the card read large");
     expect(await pending(page), "reading answers nothing").toBe("lookAt");
     await page.keyboard.press("Escape");
-    await waitFor(async () => !(await isSceneUp(page, "Inspect")), "the card put down");
+    await waitFor(async () => !(await isSceneUp(page, "InspectOverlay")), "the card put down");
     await ready(page);
     expect(await hasText(page, "Done")).toBe(true);
     await confirm(page);
@@ -170,6 +171,39 @@ export function deckPickTests(layout: Layout): void {
     expect(await picked(page)).toEqual([card]);
     expect(errors).toEqual([]);
   });
+
+  test("cards looked at are put back with the keys", async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await open(page, layout, "look");
+    for (let i = 0; i < 6 && (await focusedOf(page)) !== "confirm"; i++) {
+      await page.keyboard.press("ArrowRight");
+      await settle(page);
+    }
+    expect(await focusedOf(page)).toBe("confirm");
+    await page.keyboard.press("Enter");
+    await waitFor(async () => (await pending(page)) !== "lookAt", "the look over");
+    expect(errors).toEqual([]);
+  });
+
+  for (const [width, height] of [
+    [1024, 768],
+    [1440, 900],
+    [3440, 1440],
+  ] as const)
+    test(`a long row of found cards and the yellow box keep apart, over the hand, at ${width}x${height}`, async ({
+      page,
+    }) => {
+      test.setTimeout(150_000);
+      await open(page, layout, "many", { width, height });
+      const first = await cardRect(page, (await offeredOf(page))[0]!);
+      const box = (await stop(page, "option:held-source"))!;
+      const inHand = await cardRect(page, (await handOf(page))[0]!);
+      expectOnScreen(page, first, "the first card");
+      expect(first.width, "large enough to read").toBeGreaterThanOrEqual(84);
+      expect(first.y + first.height, "clear of the hand, which keeps its place").toBeLessThanOrEqual(inHand.y + 1);
+      expect(box.x, "the box asks at the right").toBeGreaterThan(width * 0.3);
+    });
 
   test("cards put back in order wear their place, and go back in it", async ({ page }) => {
     test.setTimeout(150_000);

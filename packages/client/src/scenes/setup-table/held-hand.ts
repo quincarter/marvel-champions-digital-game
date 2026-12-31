@@ -9,7 +9,7 @@ import type Phaser from "phaser";
 import type { InstanceId } from "@mc/engine";
 import { SETUP_TIMING } from "../../view/setup-timeline.js";
 import { askingText, cardWords } from "../../view/choice-compact.js";
-import { heldButtons, heldHand } from "../../view/held-hand.js";
+import { heldButtons, heldHand, type HeldHandInput } from "../../view/held-hand.js";
 import { isPhoneSetup } from "../../view/setup-table-places.js";
 import type { HandScroll } from "../../view/hand-scroll.js";
 import type { Rect } from "../../view/layout.js";
@@ -107,6 +107,8 @@ export interface HeldHandDraw {
   readonly inSight: readonly Rect[];
   readonly inSightIfRoom: readonly Rect[];
   /** The row's scroll, kept by the Board across draws. */
+  /** Where the table's yellow box asks in the panel's place (`HeldHandInput.corner`). */
+  readonly corner?: HeldHandInput["corner"];
   readonly scroll: HandScroll;
   /** Where each card lay in the hand before it was lifted; a card with none comes straight up. */
   readonly from: ReadonlyMap<InstanceId, Rect>;
@@ -148,6 +150,7 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
     sides: input.sides,
     inSight: input.inSight,
     inSightIfRoom: input.inSightIfRoom,
+    ...(input.corner ? { corner: input.corner } : {}),
     count: cards.length,
     cardScale: ctx.cardScale,
     roomy: lift.source !== null,
@@ -162,6 +165,8 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
   // The gaps between the cards answer nothing on the table below; a drag that starts in one still scrolls the row.
   const block = around(row ? [row] : held.cards);
   const ground = scene.add.zone(block.x, block.y, block.width, block.height).setOrigin(0, 0).setInteractive();
+  // Facedown cards are one button as wide as the row shows, so none scrolled out of it answers over what lies there.
+  if (lift.reveal) onTap(ground, lift.reveal, "foundReveal");
   if (row) bindDragSurface(scene, ground, scroll.drag);
   ctx.frame.raisedHand = around([block, held.panel]);
   ctx.frame.innerScroll.push(block, held.panel);
@@ -186,11 +191,8 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
     const picked = input.picked.has(card.instanceId);
     const why = lift.blocked.get(card.instanceId);
     let back: Phaser.GameObjects.Image | null = null;
-    if (lift.reveal) {
-      drawHeldCard(scene, ctx.art, rect, { name: "", art: card.turnsFrom ?? null }, null);
-      const zone = scene.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0);
-      onTap(zone.setInteractive({ useHandCursor: true }), lift.reveal, "foundReveal");
-    } else if (ctx.motion.isArriving(card.instanceId))
+    if (lift.reveal) drawHeldCard(scene, ctx.art, rect, { name: "", art: card.turnsFrom ?? null }, null);
+    else if (ctx.motion.isArriving(card.instanceId))
       // As in the fan (`board/hand.ts`): a card still flying in from the deck leaves its slot empty until it lands.
       ctx.frame.heldArriving.add(card.instanceId);
     else {
@@ -357,7 +359,7 @@ export interface AnswersHost {
 export function drawHeldAnswers(
   host: AnswersHost,
   panel: Rect,
-  input: Pick<HeldHandDraw, "title" | "lead" | "words" | "refused" | "lift" | "viewport">,
+  input: Pick<HeldHandDraw, "title" | "lead" | "words" | "refused" | "lift" | "viewport" | "corner">,
 ): void {
   const { scene } = host;
   const { lift } = input;
@@ -366,6 +368,7 @@ export function drawHeldAnswers(
     back: lift.back !== null,
     source: lift.source !== null,
     peek: lift.peek !== null,
+    corner: input.corner !== undefined,
   });
   if (lift.source && at.source) drawSource(host, at.source, lift.source);
   const title = scene.add.text(at.title.x, at.title.y, input.title, textStyle(typeRole.barTitle, surface.paper.hex));

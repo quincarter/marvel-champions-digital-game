@@ -25,7 +25,8 @@
 
 import { ownArt } from "./board/card-lift.js";
 import { askerPicture } from "./asked-box/asker.js";
-import { ASKER_SIZE, pickCorner } from "../view/asked-box-layout.js";
+import type { HeldHandInput } from "../view/held-hand.js";
+import { ASKER_SIZE, askedFrame, pickCorner } from "../view/asked-box-layout.js";
 import type { AskedAnchor } from "../view/asked-box-layout.js";
 import { cardsChangedBetween, cardsTouchedBy } from "../view/cards-touched.js";
 import { focusOnTop } from "../view/loose-play-stacks.js";
@@ -945,8 +946,14 @@ export class BoardScene extends Phaser.Scene {
   readonly #liftScroll = new HandScroll(() => this.#draw());
   #lift: { readonly key: string; readonly at: number; readonly from: ReadonlyMap<InstanceId, Rect> } | null = null;
   #liftPose: HeldHandDrawn | null = null;
+  /** Where found cards wait for the next question about them, between it and the last. */
+  #foundStay: ReadonlyMap<InstanceId, Rect> = new Map();
   /** The cards the lift holds out of their piles (`TableAsk.hand.found`), and where each lies: they fly back from there. */
-  #foundUp: { readonly cards: readonly FoundCard[]; lay(): ReadonlyMap<InstanceId, Rect> } | null = null;
+  #foundUp: {
+    readonly key: string;
+    readonly cards: readonly FoundCard[];
+    lay(): ReadonlyMap<InstanceId, Rect>;
+  } | null = null;
   /** The decision `askOnTable` was last told of or turned down, so the sheet of cards in play may offer itself. */
   #askRefused: string | null = null;
   /** The decision that did not fit on the table, and in what room (`#askRoom`): not drawn again to find out. */
@@ -3943,7 +3950,10 @@ export class BoardScene extends Phaser.Scene {
     }
     // A hand held large has left its own place, and one under the question about cards out of a pile waits for it.
     const lifts = this.#tableAsk?.hand?.lift !== undefined && this.#handAsks(this.#tableAsk, model);
-    const handModel = lifts ? { ...model, hand: [] } : model;
+    // The yellow box in its corner asks about cards out of a pile, and leaves the hand where it is.
+    const cornered = lifts && this.#foundCorner(layout) !== undefined;
+    const handLifted = lifts && !cornered;
+    const handModel = handLifted ? { ...model, hand: [] } : model;
     // Put down again (answered, peeked past, backed out), the hand glides home from where it was held.
     if (!lifts && this.#lift && !this.#foundUp) {
       for (const { instanceId } of model.hand) {
@@ -3952,7 +3962,7 @@ export class BoardScene extends Phaser.Scene {
       }
     }
     // Its caption and row would only peek out from under the cards. The piles it draws where the table has none stay.
-    if (lifts && ctx.myPiles) this.#hand.release();
+    if (handLifted && ctx.myPiles) this.#hand.release();
     else
       part("hand", () =>
         drawHand(ctx, zones.hand, handModel, promptRect ?? layout.targetFoot?.box, layout.targetFoot !== undefined),
@@ -3973,7 +3983,7 @@ export class BoardScene extends Phaser.Scene {
     if (askedAt) readyFormBox(ctx);
     const { basics } = layout;
     // A question's box at the foot lies over them.
-    if (basics && !lifts && !(layout.targetFoot && this.#frame.promptBox))
+    if (basics && !handLifted && !(layout.targetFoot && this.#frame.promptBox))
       part("basics", () => drawBasicPowers(ctx, basics, model, sides?.hero));
     // Its buttons and messages answer nothing while a hand held large asks, and would show round the edges of it.
     if (!lifts)
@@ -4080,7 +4090,18 @@ export class BoardScene extends Phaser.Scene {
     const found = lifts ? null : this.#foundUp;
     if (found) {
       this.#foundUp = null;
-      this.#motion.foundLeave(found.cards, found.lay(), layout, this.#frame);
+      const lay = found.lay();
+      // One the next question asks about again waits where it lies (discard one, then order the rest).
+      const next = appSession().store.state.game?.pendingChoice;
+      const asked = new Set(
+        next && choiceSheetKey(next) !== found.key
+          ? next.options.flatMap(({ ref }) => (ref.kind === "card" ? [ref.instanceId] : []))
+          : [],
+      );
+      const stays = found.cards.filter((card) => asked.has(card.instanceId));
+      this.#foundStay = new Map(stays.flatMap((card) => [[card.instanceId, lay.get(card.instanceId)!]]));
+      const leaves = found.cards.filter((card) => !this.#foundStay.has(card.instanceId));
+      this.#motion.foundLeave(leaves, lay, layout, this.#frame);
     }
     this.#motion.startTravels(previous, this.#frame, layout, {
       replaying,
@@ -4488,7 +4509,8 @@ export class BoardScene extends Phaser.Scene {
     // Facedown cards turned over are up already: they turn where they lie.
     const key = lift.reveal ? `${ask.key} facedown` : ask.key;
     if (lifted?.key !== key) {
-      const lying = lifted?.key === `${key} facedown` ? this.#foundUp?.lay() : undefined;
+      const lying = lifted?.key === `${key} facedown` ? this.#foundUp?.lay() : this.#foundStay;
+      this.#foundStay = new Map();
       const from = cards.flatMap(({ instanceId }, index) => {
         const rect = found
           ? (lying?.get(instanceId) ?? this.#motion.pileRect(found[index]!.pile, layout, this.#frame))
@@ -4519,6 +4541,7 @@ export class BoardScene extends Phaser.Scene {
       sides: layout.sides ? { hero: layout.sides.hero.info, villain: layout.sides.villain.info } : null,
       inSight: healthOf([...others, ...(model.villain ? [model.villain.instanceId] : [])]),
       inSightIfRoom: healthOf([model.me.instanceId]),
+      corner: this.#foundCorner(layout),
       scroll: this.#liftScroll,
       from: lifted.from,
       still: appSession().settings.reducedMotion,
@@ -4527,6 +4550,7 @@ export class BoardScene extends Phaser.Scene {
     this.#liftPose = drawn.pose(this.time.now - lifted.at) ? null : drawn;
     this.#foundUp = found
       ? {
+          key: ask.key,
           cards: lift.reveal ? found.map((card) => ({ ...card, art: card.back, facedown: false })) : found,
           lay: drawn.slots,
         }
@@ -4574,6 +4598,15 @@ export class BoardScene extends Phaser.Scene {
     }
     this.#frame.promptBox = null;
     return false;
+  }
+
+  /** The corner the yellow box asks from about cards found in a pile; a phone has no room for one beside its hand. */
+  #foundCorner(layout: BoardLayout): HeldHandInput["corner"] {
+    const anchor = this.#tableAsk?.hand?.found && !layout.smallScreen ? this.askBoxAnchor() : null;
+    const { hand } = layout.zones;
+    if (!anchor || anchor.foot || !hand) return undefined;
+    const { x, width, bottom } = askedFrame(anchor, this.scale.gameSize);
+    return { x, width, bottom, floor: hand.y - 12 };
   }
 
   /** Whether the hand on show can ask `ask`: every card offered is in it, face up, or pays from where it is in play. */
@@ -4739,7 +4772,7 @@ export class BoardScene extends Phaser.Scene {
       looseCards,
       hand: model.hand.map((card) => card.instanceId),
       asked: this.#askedTargets(),
-      byHand: this.#tableAsk?.hand !== undefined,
+      byHand: this.#tableAsk?.hand !== undefined && !this.#tableAsk.hand.found,
       asker: this.#tableAsk ? (this.#tableAsk.panel?.source.instanceId ?? null) : played,
     });
   }

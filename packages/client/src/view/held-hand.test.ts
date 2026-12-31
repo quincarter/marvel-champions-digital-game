@@ -184,3 +184,41 @@ test.each([
   expect(at.confirm.height).toBe(bare.confirm.height);
   expect(at.source!.y).toBe(bare.title.y);
 });
+
+describe("the yellow box in its corner, over a hand that keeps its place", () => {
+  const corner = { x: 1040, width: 400, bottom: 900, floor: 730 };
+  const table = { viewport: { x: 0, y: 0, width: 1440, height: 900 }, hero: null, piles: null, corner };
+
+  test("a few cards stand on the hand, beside the box", () => {
+    const { cards, panel } = heldHand({ ...table, count: 3 });
+    expect(panel.x + panel.width).toBe(1440);
+    expect(panel.y + panel.height).toBe(900);
+    for (const card of cards) {
+      expect(card.y + card.height).toBe(730);
+      expect(rectsOverlap(card, panel)).toBe(false);
+    }
+  });
+
+  test("cards that would be too small beside the box stand over it", () => {
+    const viewport = { x: 0, y: 0, width: 1024, height: 768 };
+    const at = { x: 624, width: 400, bottom: 768, floor: 620 };
+    const { cards, panel } = heldHand({ ...table, viewport, corner: at, count: 7 });
+    expect(cards.every((card) => card.y + card.height <= panel.y)).toBe(true);
+    expect(cards[0]!.width).toBeGreaterThanOrEqual(96);
+  });
+
+  test.each([
+    [false, false],
+    [true, true],
+  ])("its picture, words and buttons keep apart (decline %s, back %s)", (decline, back) => {
+    const { panel } = heldHand({ ...table, count: 3 });
+    const at = heldButtons(panel, table.viewport, { decline, back, source: true, peek: true, corner: true });
+    const parts = [at.title, at.source, at.words, at.confirm, at.decline, at.back, at.peek].filter(
+      (part): part is Rect => part !== null,
+    );
+    for (const [i, part] of parts.entries()) {
+      expect(inside(part, panel)).toBe(true);
+      for (const other of parts.slice(i + 1)) expect(rectsOverlap(part, other)).toBe(false);
+    }
+  });
+});

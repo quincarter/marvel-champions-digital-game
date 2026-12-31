@@ -5060,7 +5060,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (payment) return payment.canConfirm;
     const local = this.#localNow();
     // The hand's button backs out by Nevermind alone, never by a confirm that is short of the cost.
-    if (this.#onTable?.held && !heldEnough(choice, this.#selected.length)) return false;
+    // Cards only looked at owe no pick (`foundEnough`).
+    if (this.#onTable?.held && !foundEnough(choice, this.#selected.length)) return false;
     return canConfirmChoice(choice, this.#selected.length) && (!local || local.canConfirm(this.#selected));
   }
 

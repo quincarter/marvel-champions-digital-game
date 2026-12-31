@@ -35,6 +35,9 @@ const ASKED_LEAST = hit.target * 2;
  */
 const PEEK_WIDTH = { phone: 84, wider: 188 } as const;
 const PHONE_BACK = { width: 92, height: 34 } as const;
+/** The yellow box in its corner: the title, the asking card beside the words, the answers, and the ways out of it. */
+const CORNER = { pad: 10, title: 36, picture: 100, gap: 6 } as const;
+const CORNER_HEIGHT = CORNER.pad * 2 + CORNER.title + CORNER.picture + CORNER.gap * 3 + hit.target * 2;
 
 export interface HeldHandInput {
   readonly viewport: Rect;
@@ -57,6 +60,11 @@ export interface HeldHandInput {
   readonly roomy?: boolean;
   /** The panel has a way back over its answers, a second row of buttons. */
   readonly back?: boolean;
+  /**
+   * The cards came out of a pile, and the hand keeps its place: the table's own yellow box asks, in its corner, and the
+   * cards stand over the hand (`floor`).
+   */
+  readonly corner?: { readonly x: number; readonly width: number; readonly bottom: number; readonly floor: number };
 }
 
 export interface HeldHand {
@@ -90,8 +98,11 @@ export function heldHand(input: HeldHandInput): HeldHand {
     const panel = { ...viewport, y: foot - tallestPanel, height: tallestPanel };
     return { ...rowOf(input, whole, panel.y - CLEAR), panel };
   }
-  const panel = setupPanelRect(viewport);
-  const bottom = panel.y - 12;
+  const { corner } = input;
+  const panel = corner
+    ? { x: corner.x, y: corner.bottom - CORNER_HEIGHT, width: corner.width, height: CORNER_HEIGHT }
+    : setupPanelRect(viewport);
+  const bottom = corner ? corner.floor : panel.y - 12;
   const middle = viewport.x + viewport.width / 2;
   const beside: Span = sides
     ? { left: sides.hero.x + sides.hero.width + EDGE, right: sides.villain.x - EDGE }
@@ -100,7 +111,16 @@ export function heldHand(input: HeldHandInput): HeldHand {
         right: piles && piles.x > middle ? piles.x - EDGE * 2 : whole.right,
       };
   const fits = fitted(beside, count) >= (sides ? LEAST_WIDTH.wider : BESIDE_WIDTH);
-  return { ...rowOf(input, fits ? beside : whole, bottom), panel };
+  const span = fits ? beside : whole;
+  const placed = rowOf(input, span, bottom);
+  // In its corner the box may reach up beside the cards: they then end before it.
+  const last = placed.row ?? placed.cards.at(-1);
+  if (!corner || !last || bottom <= panel.y || last.x + last.width <= panel.x - EDGE) return { ...placed, panel };
+  const cut = rowOf(input, { ...span, right: Math.min(span.right, panel.x - EDGE) }, bottom);
+  if (!cut.row && cut.cards[0]!.width >= BESIDE_WIDTH) return { ...cut, panel };
+  // Too narrow beside it to read: the cards stand over the box instead, with the whole span.
+  const over = rowOf(input, span, panel.y - EDGE);
+  return { ...(over.cards[0]!.width >= Math.min(WHOLE_WIDTH.phone, cut.cards[0]!.width) ? over : cut), panel };
 }
 
 const clamp = (low: number, value: number, high: number): number => Math.max(low, Math.min(high, value));
@@ -198,8 +218,9 @@ const SHORT = { title: 30, words: 13, commit: 32 } as const;
 export function heldButtons(
   panel: Rect,
   viewport: Rect,
-  has: { decline: boolean; back: boolean; source?: boolean; peek?: boolean },
+  has: { decline: boolean; back: boolean; source?: boolean; peek?: boolean; corner?: boolean },
 ): HeldButtons {
+  if (has.corner) return cornerButtons(panel, has);
   const phone = isPhoneSetup(viewport);
   const parts = phone
     ? phoneParts(panel, has.back, has.source ?? false)
@@ -255,6 +276,48 @@ export function heldButtons(
     back: parts.back,
     peek,
     press,
+  };
+}
+
+function cornerButtons(
+  panel: Rect,
+  has: { decline: boolean; back: boolean; source?: boolean; peek?: boolean },
+): HeldButtons {
+  const x = panel.x + CORNER.pad;
+  const width = panel.width - CORNER.pad * 2;
+  const title = { x, y: panel.y + CORNER.pad, width, height: CORNER.title };
+  const y = title.y + CORNER.title + CORNER.gap;
+  const source = has.source ? { x, y, width: Math.floor(CORNER.picture * CARD_ASPECT), height: CORNER.picture } : null;
+  const left = source ? source.width + GAP : 0;
+  const words = { x: x + left, y, width: width - left, height: CORNER.picture };
+  const row = (top: number, count: number): Rect[] => {
+    const each = Math.floor((width - CORNER.gap * (count - 1)) / Math.max(1, count));
+    return Array.from({ length: count }, (_, i) => ({
+      x: x + i * (each + CORNER.gap),
+      y: top,
+      width: each,
+      height: hit.target,
+    }));
+  };
+  const answersAt = y + CORNER.picture + CORNER.gap;
+  const answers = row(answersAt, has.decline ? 2 : 1);
+  const ways = row(answersAt + hit.target + CORNER.gap, Number(has.back) + Number(has.peek ?? false));
+  const buttons = {
+    confirm: answers[0]!,
+    decline: answers[1] ?? null,
+    back: has.back ? ways[0]! : null,
+    peek: has.peek ? ways.at(-1)! : null,
+  };
+  return {
+    source,
+    cardText: { x: words.x, width: words.width },
+    title,
+    titleLines: 2,
+    words,
+    // The count, and who asks; the card's own text takes the rest.
+    wordLines: 2,
+    ...buttons,
+    press: buttons,
   };
 }
 

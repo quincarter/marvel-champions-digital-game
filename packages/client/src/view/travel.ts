@@ -215,6 +215,19 @@ export interface LooseLook {
   readonly character: boolean;
 }
 
+/** The parts of a `LooseLook` a card's state decides. `facedownAs` is null, not absent, on a card lying faceup. */
+export function flightOf(
+  type: string | undefined,
+  held: { readonly ownerId: string | null; readonly facedownAs?: unknown } | undefined,
+): Pick<LooseLook, "facedown" | "encounter" | "character"> {
+  const facedown = (held?.facedownAs ?? null) !== null;
+  return {
+    facedown,
+    encounter: held?.ownerId === null || type === "treachery" || type === "minion",
+    character: type === "ally" || type === "minion" || facedown,
+  };
+}
+
 /** Where a card's face is not for reading: it goes there as its back. */
 const FACEDOWN_ZONES = new Set<ZoneId["kind"]>([
   "deck",
