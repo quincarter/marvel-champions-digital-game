@@ -19,7 +19,7 @@ vi.mock("phaser", () => ({
 }));
 
 import type Phaser from "phaser";
-import { bindHoldTarget } from "./hold-target.js";
+import { bindDragSurface, bindHoldTarget } from "./hold-target.js";
 import { addPressShield } from "./press-shield.js";
 import { onTap } from "./tap.js";
 
@@ -168,5 +168,38 @@ describe("a release that is no press", () => {
     expect(tapped).not.toHaveBeenCalled();
     gesture(card, { seen: false });
     expect(tapped).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a press that stops a gliding row", () => {
+  it("does not also press a tap zone that shares the row's drag surface, such as the facedown cards' reveal", () => {
+    const { scene, zone } = fakeScene();
+    Object.assign(scene, { time: { now: 0 } });
+    const input = scene.input as unknown as EventEmitter;
+    const ground = zone(20);
+    const revealed = vi.fn();
+    onTap(ground as unknown as Phaser.GameObjects.Zone, revealed);
+    let gliding = true;
+    const onPress = (): boolean => {
+      const stopped = gliding;
+      gliding = false;
+      return stopped;
+    };
+    bindDragSurface(scene, ground as unknown as Phaser.GameObjects.Zone, { onDrag() {}, onDragEnd() {}, onPress });
+    // One pointer object for the whole press, as Phaser keeps it.
+    const tap = (downTime: number): void => {
+      const pointer = { id: 1, x: 20, y: 20, downTime, upTime: downTime + 50, wasTouch: true, wasCanceled: false };
+      Object.assign(pointer, { button: 0, isDown: true, rightButtonDown: () => false });
+      ground.emit("pointerdown", pointer);
+      input.emit("pointerdown", pointer, [ground]);
+      Object.assign(pointer, { isDown: false });
+      ground.emit("pointerup", pointer);
+      input.emit("pointerup", pointer, [ground]);
+    };
+    tap(5);
+    expect(revealed).not.toHaveBeenCalled();
+    // Once the row is at rest, a tap turns the cards over.
+    tap(500);
+    expect(revealed).toHaveBeenCalledTimes(1);
   });
 });
