@@ -92,7 +92,8 @@ let stopWaiting: (() => void) | null = null;
  * One tap, one press. A tap acts on the finger's lift, and only then does the browser send its click, to whatever is
  * under the finger by that time. When the tap changed the screen that is another control: "Choose your table" went on to
  * the next step, whose Back stood in the same place and took the player straight back (#1831). That click is dropped
- * unless it still reaches the control that was tapped. A click with no pointer behind it (`detail` 0) is never the tap's.
+ * unless it still reaches the control that was tapped (a control drawn again inside the tapped one still takes it). A
+ * click with no pointer behind it (`detail` 0) is never the tap's.
  */
 function keepClickOf(element: Element): void {
   stopWaiting?.();
@@ -161,7 +162,7 @@ export function onTap(
     if (Math.hypot(event.clientX - held.x, event.clientY - held.y) > TAP_SLOP_PX) return;
     // The release arrives here even from outside the element (and pointerleave is suppressed): check where it lifted.
     if (!pointOnControl(element, held.clips, event.clientX, event.clientY)) return;
-    // A mouse sends no click once its control is gone.
+    // A mouse's click never reaches a control drawn after its press: only a touch needs this.
     if (event.pointerType !== "mouse") keepClickOf(element);
     handler(event);
   };

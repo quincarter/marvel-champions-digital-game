@@ -382,6 +382,22 @@ describe("the click a browser sends after a finger's lift (#1831)", () => {
     expect(clicks).toHaveBeenCalledTimes(2);
   });
 
+  it("leaves a mouse's clicks alone", () => {
+    const { button, handler } = setup();
+    const other = document.createElement("button");
+    document.body.append(other);
+    const clicks = vi.fn();
+    other.addEventListener("click", clicks);
+    for (const type of ["pointerdown", "pointerup"]) {
+      const event = new Event(type, { bubbles: true, composed: true }) as Event & Record<string, unknown>;
+      Object.assign(event, { pointerId: 1, button: 0, clientX: 50, clientY: 20, pointerType: "mouse" });
+      button.dispatchEvent(event);
+    }
+    expect(handler).toHaveBeenCalledTimes(1);
+    other.dispatchEvent(click());
+    expect(clicks).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves the click alone on the control that was tapped", () => {
     const { button } = setup();
     const clicks = vi.fn();
