@@ -16,7 +16,8 @@ import { TABLE_CHOICE_EVENT, type TableChoiceDetail } from "./mc-table-choice.ty
  * **Shown is not picked.** A press on a row (click, Enter, Space, pad A) picks it. Keys or a controller landing on a row
  * only shows its sample game, and when they leave the rows the picked one is shown again. So walking over the other rows
  * on the way to the button changes nothing, and the button always names the pick. A pointer going down on a row shows
- * nothing by itself, so the rows never move under a press.
+ * nothing by itself, so the rows never move under a press, and neither does the focus a finger's tap on the step before
+ * gives the row drawn under it.
  *
  * Every row is a native button, so a press is a press and release on it and a swipe's lift does nothing. The picked row
  * carries `data-first-stop`: the control a host's focus starts on.
@@ -90,6 +91,22 @@ export class McTableChoice extends LitElement {
     setTimeout(() => (this.#pressing = false), 0);
   }
 
+  /**
+   * Whether the focus a row just took was moved by keys or a controller, and so is a look. After a finger's tap on the
+   * step before (language Next), this step is drawn on the lift, and the phone's compatibility mousedown that follows
+   * focuses the row now under the finger: the touch guard stops that mousedown before it reaches the row, so `#press`
+   * never hears it, but not the focus it gives. That focus is not `:focus-visible`, and no glyph is shown on touch.
+   */
+  #movedByKeyOrPad(row: HTMLElement): boolean {
+    if (this.confirmGlyph !== undefined) return true;
+    try {
+      return row.matches(":focus-visible");
+    } catch {
+      // A browser that cannot answer keeps the looks, as before.
+      return true;
+    }
+  }
+
   /** The right stick: the page, or the list beside the sample game when that is what scrolls. */
   scrollByPx(dy: number): void {
     for (const part of this.renderRoot.querySelectorAll(".page, .choices")) part.scrollTop += dy;
@@ -150,8 +167,9 @@ export class McTableChoice extends LitElement {
               data-stop=${`table:${choice.id}`}
               @mousedown=${() => this.#press()}
               ${tapped(() => this.#pick(choice.id), undefined, { click: true })}
-              @focus=${() => {
-                if (!this.#pressing) this.looked = choice.id;
+              @focus=${(event: FocusEvent) => {
+                if (!this.#pressing && this.#movedByKeyOrPad(event.currentTarget as HTMLElement))
+                  this.looked = choice.id;
               }}
               @blur=${() => (this.looked = "")}
             >

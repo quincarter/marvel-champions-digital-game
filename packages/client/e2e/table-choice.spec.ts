@@ -220,8 +220,8 @@ async function fingerTap(page: Page, stop: string): Promise<void> {
   await expect(control).toBeVisible();
   await control.scrollIntoViewIfNeeded();
   const box = (await control.boundingBox())!;
-  // The browser's click after the lift is what used to press the next step's button in the same place: wait for it,
-  // heard first on the document (a stray one is stopped on the window, before it gets there) or a second at most.
+  // The browser's click after the lift is what used to press the next step's button in the same place. Wait for it to
+  // reach the document (the next step's controls now ignore it), or a second at most.
   const clicked = page.evaluate(
     () =>
       new Promise<void>((done) => {
@@ -254,9 +254,12 @@ for (const [width, height] of [
     await expect(language).toBeVisible({ timeout: 30_000 });
     await fingerTap(page, "next");
     await expect(table).toBeVisible();
+    // The row drawn under the finger may take the tap's focus; that is no look, so the picked table's game stays up.
+    expect(await shownRow(page), "the tap on Next shows no other table").toBe(await pickedRow(page));
     await fingerTap(page, "back");
     await expect(language, "Back leaves the table question").toBeVisible();
     await fingerTap(page, "next");
+    expect(await shownRow(page), "nor does the second one").toBe(await pickedRow(page));
 
     const rows = await page
       .locator("mc-table-choice [role=radio]")
@@ -279,3 +282,70 @@ for (const [width, height] of [
     );
   });
 }
+
+/** A finger's swipe from `from` to `to`, lifted at `to`, as the phone sends it. */
+async function swipe(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...from, id: 1 }] });
+  for (let i = 1; i <= 10; i++) {
+    const at = { x: from.x + ((to.x - from.x) * i) / 10, y: from.y + ((to.y - from.y) * i) / 10 };
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...at, id: 1 }] });
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+  // The click a lift can bring comes after it.
+  await page.waitForTimeout(300);
+}
+
+/** A swipe that starts on the first of `rows` and lifts over the last, which then lies under the finger. */
+async function swipeOver(page: Page, rows: ReturnType<Page["locator"]>): Promise<void> {
+  const first = (await rows.first().boundingBox())!;
+  const last = (await rows.last().boundingBox())!;
+  const x = first.x + first.width / 2;
+  await swipe(page, { x, y: first.y + first.height / 2 }, { x, y: last.y + last.height / 2 });
+}
+
+// CLAUDE.md, "No tap on finger lift": a swipe over a step's list that lifts over another row presses nothing.
+test("a swipe over the language and download lists that lifts on a row presses nothing (#1831)", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "phone", "a phone's swipe");
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await installMediaShell(page, []);
+  await page.addInitScript(() => localStorage.clear());
+  await page.goto(`/?tableChoice=ask&load=${++loads}`);
+  const language = page.locator("mc-media-language");
+  await expect(language).toBeVisible({ timeout: 30_000 });
+
+  const options = language.locator(".option");
+  expect(await options.count()).toBeGreaterThanOrEqual(2);
+  const pickedLanguage = () => language.locator(".option[aria-checked=true]").getAttribute("data-stop");
+  const before = await pickedLanguage();
+  await swipeOver(page, options);
+  expect(await pickedLanguage(), "a swipe over the languages").toBe(before);
+  await expect(language, "and the step stays").toBeVisible();
+
+  await fingerTap(page, "next");
+  const table = page.locator("mc-table-choice");
+  await expect(table).toBeVisible();
+  const tables = table.locator("[role=radio]");
+  const pickedTable = await pickedRow(page);
+  await swipeOver(page, tables);
+  expect(await pickedRow(page), "a swipe over the tables").toBe(pickedTable);
+  await expect(table, "and the step stays").toBeVisible();
+
+  await fingerTap(page, "next");
+  const parts = page.locator("mc-media-parts");
+  await expect(parts).toBeVisible();
+  const switches = parts.locator("[data-stop^='part:']");
+  const on = () => switches.evaluateAll((all) => all.map((row) => row.getAttribute("aria-checked")));
+  const switched = await on();
+  if (switched.length >= 2) {
+    await swipeOver(page, switches);
+    expect(await on(), "a swipe over the parts").toEqual(switched);
+  }
+  await expect(parts, "and the step stays").toBeVisible();
+  expect(await mediaShell(page).then((shell) => shell.installs), "nothing downloads").toEqual([]);
+});
+

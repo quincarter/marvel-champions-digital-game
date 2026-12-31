@@ -26,9 +26,6 @@ import { McMediaPartsStyles } from "./mc-media-parts.styles.js";
  * Wi-Fi it sends `true`, so the choice stands as Wi-Fi only if the download resumes on mobile data later.
  * @fires mc-media-later - Not now.
  */
-/** A tap, or a click with no pointer behind it (the focus route's): never the click a finger's lift sends after it. */
-const PRESS = { click: true } as const;
-
 export class McMediaParts extends LitElement {
   static override styles = [BaseStyles, MediaStepStyles, McMediaPartsStyles];
 
@@ -177,14 +174,14 @@ export class McMediaParts extends LitElement {
               </button>`
             : nothing
         }
-        <button class="quiet plain" data-stop="later" ${tapped(() => this.#later(), undefined, PRESS)}>
+        <button class="quiet plain" data-stop="later" ${tapped(() => this.#later(), undefined, { click: true })}>
           ${this.laterLabel}
         </button>
         ${
           this.backLabel
             ? withGlyph(
                 this.backGlyph,
-                html`<button class="quiet plain" data-stop="back" ${tapped(this.#back, undefined, PRESS)}>
+                html`<button class="quiet plain" data-stop="back" ${tapped(this.#back, undefined, { click: true })}>
                   ${this.backLabel}
                 </button>`,
               )
