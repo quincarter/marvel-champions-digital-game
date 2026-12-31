@@ -6,6 +6,13 @@ import type { McMediaParts } from "../McMediaParts.js";
 
 afterEach(() => document.body.replaceChildren());
 
+/** A finger's press and release in the same place. */
+function tap(element: Element): void {
+  const at = { bubbles: true, composed: true, clientX: 5, clientY: 5, pointerId: 1, button: 0 };
+  element.dispatchEvent(new PointerEvent("pointerdown", at));
+  element.dispatchEvent(new PointerEvent("pointerup", at));
+}
+
 async function render(set: Partial<McMediaParts> = {}) {
   const el = document.createElement("mc-media-parts");
   el.rows = [
@@ -22,6 +29,17 @@ async function render(set: Partial<McMediaParts> = {}) {
 }
 
 describe("mc-media-parts", () => {
+  it("answers a finger's tap, and not the click a phone sends after another step's tap in the same place (#1831)", async () => {
+    const el = await render({ backLabel: "Back" });
+    let back = 0;
+    el.addEventListener("mc-media-back", () => (back += 1));
+    const button = el.shadowRoot!.querySelector<HTMLElement>("[data-stop=back]")!;
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, detail: 1 }));
+    expect(back, "the click a lift elsewhere sends").toBe(0);
+    tap(button);
+    expect(back).toBe(1);
+  });
+
   it("makes a needed part fixed and the others switches", async () => {
     const el = await render();
     const root = el.shadowRoot!;

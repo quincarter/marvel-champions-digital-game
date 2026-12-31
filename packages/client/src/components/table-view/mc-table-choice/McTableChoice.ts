@@ -1,4 +1,4 @@
-import { BaseStyles, type ControlGlyph } from "@mc/ui";
+import { BaseStyles, type ControlGlyph, tapped } from "@mc/ui";
 import { html, LitElement, nothing, svg, type PropertyDeclarations, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { LAYOUT_PICTURE } from "../../../table-layouts/table-layout.js";
@@ -149,7 +149,7 @@ export class McTableChoice extends LitElement {
               ?data-first-stop=${choice.id === this.picked}
               data-stop=${`table:${choice.id}`}
               @mousedown=${() => this.#press()}
-              @click=${() => this.#pick(choice.id)}
+              ${tapped(() => this.#pick(choice.id), undefined, { click: true })}
               @focus=${() => {
                 if (!this.#pressing) this.looked = choice.id;
               }}

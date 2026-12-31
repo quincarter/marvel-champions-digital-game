@@ -653,7 +653,7 @@ describe("mc-media-setup-page", () => {
     await settle(page);
     const hints = [...step(page).shadowRoot!.querySelectorAll<HTMLElement & { glyph: unknown }>("mc-glyph-hint")];
     expect(hints.every((h) => h.glyph === undefined)).toBe(true);
-    expect(inside(page, "[data-stop=back]").textContent).toBe("Back");
+    expect(inside(page, "[data-stop=back]").textContent?.trim()).toBe("Back");
   });
 
   it("records the choice as the download starts where it outlives the game, so the next launch resumes it", async () => {

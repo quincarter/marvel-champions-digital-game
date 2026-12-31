@@ -9,13 +9,8 @@
  * window, but Safari and Firefox mark nothing. This guard tells an echo apart by where and when it comes, as the
  * browsers that mark them do: a mouse event while a finger is down, or within `ECHO_MS` of a touch ending and within
  * `ECHO_SLOP_PX` of where it ended. An echo is stopped in the window's capture phase, before Phaser or any element hears
- * it; its default (focusing a tapped text field) still happens.
- *
- * The click a touch ends with is let through when it goes to what the finger pressed: native buttons press on it. A tap
- * answered on the lift may already have drawn something else under the finger, though, and the click then goes to that,
- * which the finger never touched: on a phone's first launch, "Choose your table" went on to the download step, whose Back
- * stood where Use had been, and the click took the player straight back (#1831). A click whose pressed control has left
- * the page is stopped (`strayClick`). A tap the Phaser table answers is judged on its next frame, after its click.
+ * it; its default (focusing a tapped text field) still happens. `click` is left alone: panel controls press on the
+ * pointer's own tap and ignore a pointer's click (`bindActivation`), and Phaser never reads it.
  *
  * On a device with both a touch screen and a mouse or trackpad (Safari, Firefox), a real mouse press within `ECHO_MS`
  * and `ECHO_SLOP_PX` of where a finger just lifted is taken for an echo and dropped: the price of telling them apart.
@@ -77,23 +72,6 @@ export class TouchEchoFilter {
   }
 }
 
-/** A finger that lifted, for the click that ends its touch: what it went down on, and when it lifted. */
-export interface TouchLift {
-  readonly pressed: { readonly isConnected: boolean };
-  readonly at: number;
-}
-
-/**
- * Whether the click that ends a touch is stray: the control the finger went down on is gone, so the click went to
- * whatever was drawn in its place. A click is only judged by whether that control left the page, never by where the click
- * went: a browser moves a tap's click onto a control just beside the finger. A click with no pointer behind it (`detail`
- * 0: a key, the focus route's `click()`, assistive technology), or one long after the lift, is not the touch's.
- */
-export function strayClick(lift: TouchLift | null, click: { detail: number; timeStamp: number }): boolean {
-  if (!lift || click.detail === 0 || click.timeStamp - lift.at > ECHO_MS) return false;
-  return !lift.pressed.isConnected;
-}
-
 /** The window's parts the guard uses, so a test can pass its own. */
 export interface EchoTarget {
   addEventListener(type: string, listener: (event: Event) => void, options: AddEventListenerOptions): void;
@@ -127,43 +105,6 @@ export function installTouchEchoGuard(target: EchoTarget = window): TouchEchoFil
   );
   target.addEventListener("touchend", lift, opts);
   target.addEventListener("touchcancel", lift, opts);
-  /** Each finger down now, with what it went down on; the last to lift, for its click. */
-  const pressed = new Map<number, EventTarget>();
-  let lifted: TouchLift | null = null;
-  target.addEventListener(
-    "pointerdown",
-    (event) => {
-      const pointer = event as PointerEvent;
-      lifted = null;
-      const on = event.composedPath()[0];
-      if (pointer.pointerType !== "mouse" && on) pressed.set(pointer.pointerId, on);
-    },
-    opts,
-  );
-  target.addEventListener(
-    "pointerup",
-    (event) => {
-      const pointer = event as PointerEvent;
-      const on = pressed.get(pointer.pointerId);
-      pressed.delete(pointer.pointerId);
-      if (on && "isConnected" in on) lifted = { pressed: on as Node, at: event.timeStamp };
-    },
-    opts,
-  );
-  // A touch that turned into a scroll ends here, and no click follows it.
-  target.addEventListener("pointercancel", (event) => void pressed.delete((event as PointerEvent).pointerId), opts);
-  target.addEventListener(
-    "click",
-    (event) => {
-      const ended = lifted;
-      // Only the first click: one a label passes on to its field is the same press, answered.
-      lifted = null;
-      if (!strayClick(ended, event as MouseEvent)) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    },
-    { capture: true },
-  );
   for (const type of ECHO_EVENTS) {
     target.addEventListener(
       type,

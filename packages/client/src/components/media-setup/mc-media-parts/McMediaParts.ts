@@ -1,5 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
-import { BaseStyles, type ControlGlyph } from "@mc/ui";
+import { BaseStyles, type ControlGlyph, tapped } from "@mc/ui";
 import { withGlyph } from "../media-glyph.js";
 import { MediaStepStyles } from "../media-setup.styles.js";
 import {
@@ -26,6 +26,9 @@ import { McMediaPartsStyles } from "./mc-media-parts.styles.js";
  * Wi-Fi it sends `true`, so the choice stands as Wi-Fi only if the download resumes on mobile data later.
  * @fires mc-media-later - Not now.
  */
+/** A tap, or a click with no pointer behind it (the focus route's): never the click a finger's lift sends after it. */
+const PRESS = { click: true } as const;
+
 export class McMediaParts extends LitElement {
   static override styles = [BaseStyles, MediaStepStyles, McMediaPartsStyles];
 
@@ -121,7 +124,7 @@ export class McMediaParts extends LitElement {
       aria-checked=${row.on ? "true" : "false"}
       data-on=${row.on ? "true" : "false"}
       data-stop=${`part:${row.id}`}
-      @click=${() => this.#toggle(row.id)}
+      ${tapped(() => this.#toggle(row.id), undefined, { click: true })}
     >
       ${inner}
     </button>`;
@@ -157,7 +160,7 @@ export class McMediaParts extends LitElement {
             class="cta"
             data-stop="download"
             ?disabled=${this.blocked}
-            @click=${() => this.#start(!this.metered)}
+            ${tapped(() => this.#start(!this.metered), undefined, { click: true, enabled: () => !this.blocked })}
           >
             ${this.download} ▸
           </button>`,
@@ -168,18 +171,22 @@ export class McMediaParts extends LitElement {
                 class="quiet plain"
                 data-stop="wifi"
                 ?disabled=${this.blocked}
-                @click=${() => this.#start(true)}
+                ${tapped(() => this.#start(true), undefined, { click: true, enabled: () => !this.blocked })}
               >
                 ${this.waitLabel}
               </button>`
             : nothing
         }
-        <button class="quiet plain" data-stop="later" @click=${this.#later}>${this.laterLabel}</button>
+        <button class="quiet plain" data-stop="later" ${tapped(() => this.#later(), undefined, PRESS)}>
+          ${this.laterLabel}
+        </button>
         ${
           this.backLabel
             ? withGlyph(
                 this.backGlyph,
-                html`<button class="quiet plain" data-stop="back" @click=${this.#back}>${this.backLabel}</button>`,
+                html`<button class="quiet plain" data-stop="back" ${tapped(this.#back, undefined, PRESS)}>
+                  ${this.backLabel}
+                </button>`,
               )
             : nothing
         }
