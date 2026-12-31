@@ -1,0 +1,217 @@
+/**
+ * A question about cards found in a deck on a table of loose cards (#1829): the cards lie large over the table, off
+ * their pile, and the villain and the main scheme stay in view. Each layout's own specs call these with its way of
+ * opening the app. The games are `store/dev-deck-pick-game.ts`.
+ */
+import { expect, test, type Page } from "@playwright/test";
+import { clickText, hasText, isSceneUp, settle, trackPageErrors, waitFor } from "../helpers.js";
+import { gameFacts, openApp } from "../wave6-helpers-b.js";
+import {
+  discardOf,
+  focusedOf,
+  handOf,
+  offeredOf,
+  pending,
+  picked,
+  press,
+  ready,
+  shot,
+  stop,
+  type Layout,
+} from "./held-pick.js";
+import { cardRect, centre, expectOnScreen, finger } from "./shared.js";
+
+type Size = { readonly width: number; readonly height: number };
+type Pick = "few" | "covered" | "many" | "look" | "order";
+
+const deckOf = (page: Page) => gameFacts<string[]>(page, "(s) => s.game.players[0].deck");
+
+async function open(page: Page, layout: Layout, pick: Pick, size?: Size): Promise<void> {
+  if (size) await page.setViewportSize(size);
+  await layout.keep(page);
+  await openApp(page, `screen=board&unlock=all&fixture=deck-pick&pick=${pick}`, { landing: "Board" });
+  await waitFor(async () => (await pending(page)) !== null, "the question", 60_000);
+  await waitFor(async () => (await stop(page, "option:held-source")) !== null, "the question on the table", 30_000);
+  await ready(page);
+}
+
+const confirm = async (page: Page) => {
+  const at = centre((await stop(page, "confirm"))!);
+  await page.mouse.click(at.x, at.y);
+};
+
+/** One of three: it goes to hand, the others to the discard pile. */
+function fewAt(layout: Layout, size: Size) {
+  test(`cards found in a deck are picked on the table at ${size.width}x${size.height}`, async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await open(page, layout, "few", size);
+    const offered = await offeredOf(page);
+    const hand = await handOf(page);
+    const lies = await Promise.all(offered.map((id) => cardRect(page, id)));
+    for (const rect of lies) expectOnScreen(page, rect, "a found card");
+    expect(lies[0]!.width, "large enough to read").toBeGreaterThanOrEqual(64);
+    expect(await hasText(page, "0 /7"), "the main scheme's threat stays in view").toBe(true);
+    expect(await stop(page, "confirm"), "the button waits for a pick").toBeNull();
+    await press(page, offered[1]!);
+    expect(await picked(page)).toEqual([offered[1]]);
+    await shot(page, layout.name, "deck-few");
+    expect(await deckOf(page), "nothing moves before the button").toEqual(expect.arrayContaining(offered));
+    await confirm(page);
+    await waitFor(async () => (await pending(page)) === null, "the pick answered");
+    expect(await handOf(page)).toEqual([...hand, offered[1]]);
+    expect(await discardOf(page)).toEqual(expect.arrayContaining([offered[0], offered[2]]));
+    await settle(page);
+    expect(await page.evaluate(() => (window as never as Hook).__mcBoardDebug.millStrips()), "no strip of them").toBe(
+      0,
+    );
+    expect(errors).toEqual([]);
+  });
+}
+
+interface Hook {
+  readonly __mcBoardDebug: { millStrips(): number; hoverShown(): string | null };
+}
+
+/** Cards only looked at are read by a press, and Done puts them back. */
+function lookAt(layout: Layout, size: Size) {
+  test(`cards looked at are read and put back with Done at ${size.width}x${size.height}`, async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await open(page, layout, "look", size);
+    const [first] = await offeredOf(page);
+    await press(page, first!);
+    await waitFor(() => isSceneUp(page, "Inspect"), "the card read large");
+    expect(await pending(page), "reading answers nothing").toBe("lookAt");
+    await page.keyboard.press("Escape");
+    await waitFor(async () => !(await isSceneUp(page, "Inspect")), "the card put down");
+    await ready(page);
+    expect(await hasText(page, "Done")).toBe(true);
+    await confirm(page);
+    await waitFor(async () => (await pending(page)) !== "lookAt", "the look over");
+    expect(errors).toEqual([]);
+  });
+}
+
+/** With two seats at the screen nothing says what the cards are until the player who may look turns them over. */
+function coveredAt(layout: Layout, size: Size) {
+  test(`cards for one player's eyes lie facedown until turned over at ${size.width}x${size.height}`, async ({
+    page,
+  }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await open(page, layout, "covered", size);
+    const offered = await offeredOf(page);
+    for (const id of offered) expect(await stop(page, `option:${id}`), "no stop on a facedown card").toBeNull();
+    expect(await stop(page, "confirm")).toBeNull();
+    await shot(page, layout.name, "deck-covered");
+    const over = centre((await stop(page, "reveal"))!);
+    await page.mouse.move(over.x, over.y - 150);
+    await page.waitForTimeout(700);
+    const shown = await page.evaluate(() => (window as never as Hook).__mcBoardDebug.hoverShown());
+    expect(offered, "a facedown card is not shown large").not.toContain(shown);
+    await page.mouse.click(over.x, over.y);
+    await waitFor(async () => (await stop(page, `option:${offered[0]}`)) !== null, "the cards turned over");
+    expect(await picked(page), "turning them over picks nothing").toEqual([]);
+    await ready(page);
+    await press(page, offered[0]!);
+    expect(await picked(page)).toEqual([offered[0]]);
+    expect(errors).toEqual([]);
+  });
+}
+
+/** Peek puts the cards back on their pile and brings them out again, with the pick kept. */
+function peekAt(layout: Layout, size: Size) {
+  test(`the table is peeked at past the found cards at ${size.width}x${size.height}`, async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await open(page, layout, "few", size);
+    const offered = await offeredOf(page);
+    await press(page, offered[0]!);
+    await clickText(page, "Peek", { until: async () => (await stop(page, "peek-back")) !== null });
+    await ready(page);
+    expect(await pending(page), "peeking answers nothing").toBe("chooseCards");
+    const back = centre((await stop(page, "peek-back"))!);
+    await page.mouse.click(back.x, back.y);
+    await waitFor(async () => (await stop(page, "confirm")) !== null, "the question back with its pick");
+    expect(await picked(page)).toEqual([offered[0]]);
+    expect(errors).toEqual([]);
+  });
+}
+
+export function deckPickTests(layout: Layout): void {
+  fewAt(layout, { width: 1440, height: 900 });
+  fewAt(layout, { width: 1024, height: 768 });
+  fewAt(layout, { width: 768, height: 1024 });
+  fewAt(layout, { width: 2560, height: 1080 });
+  lookAt(layout, { width: 1440, height: 900 });
+  coveredAt(layout, { width: 1440, height: 900 });
+  peekAt(layout, { width: 1024, height: 768 });
+
+  test("facedown cards are turned over, and one picked, with the keys", async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await open(page, layout, "covered");
+    const offered = await offeredOf(page);
+    await page.keyboard.press("ArrowRight");
+    await settle(page);
+    expect(await focusedOf(page)).toBe("reveal");
+    await page.keyboard.press("Enter");
+    await waitFor(async () => (await stop(page, `option:${offered[0]}`)) !== null, "the cards turned over");
+    await ready(page);
+    for (let i = 0; i < 6 && !(await focusedOf(page))?.startsWith("option:i"); i++) {
+      await page.keyboard.press("ArrowRight");
+      await settle(page);
+    }
+    const card = (await focusedOf(page))!.slice("option:".length);
+    expect(offered).toContain(card);
+    await page.keyboard.press("Enter");
+    await ready(page);
+    expect(await picked(page)).toEqual([card]);
+    expect(errors).toEqual([]);
+  });
+
+  test("cards put back in order wear their place, and go back in it", async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await open(page, layout, "order");
+    const [one, two] = await offeredOf(page);
+    await press(page, two!);
+    expect(await stop(page, "confirm"), "the button waits for the whole order").toBeNull();
+    await press(page, one!);
+    expect(await picked(page)).toEqual([two, one]);
+    await shot(page, layout.name, "deck-order");
+    await confirm(page);
+    await waitFor(async () => (await pending(page)) === null, "the order given");
+    const deck = await gameFacts<string[]>(page, "(s) => Object.values(s.game.encounterDecks)[0].deck");
+    expect(deck.slice(0, 2)).toEqual([two, one]);
+    expect(errors).toEqual([]);
+  });
+}
+
+export function deckPickPhoneTests(layout: Layout): void {
+  fewAt(layout, { width: 375, height: 667 });
+  fewAt(layout, { width: 860, height: 412 });
+  coveredAt(layout, { width: 412, height: 924 });
+  peekAt(layout, { width: 375, height: 667 });
+
+  test("a swipe across a long row of found cards scrolls it and picks nothing", async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await open(page, layout, "many", { width: 375, height: 667 });
+    const offered = await offeredOf(page);
+    expect(offered.length).toBeGreaterThan(6);
+    const { swipe, tap } = await finger(page);
+    const before = await cardRect(page, offered[1]!);
+    await swipe({ x: 320, y: centre(before).y }, { x: 60, y: centre(before).y }, 16);
+    await ready(page);
+    expect((await cardRect(page, offered[1]!)).x, "the row scrolled").toBeLessThan(before.x);
+    expect(await picked(page)).toEqual([]);
+    const lies = await Promise.all(offered.map(async (id) => [id, await cardRect(page, id)] as const));
+    const [id, whole] = lies.find(([, { x, width }]) => x >= 0 && x + width <= 375)!;
+    await tap({ x: whole.x + 14, y: whole.y + whole.height / 3 });
+    await waitFor(async () => (await picked(page)).length === 1, "the card picked");
+    expect(await picked(page)).toEqual([id]);
+    expect(errors).toEqual([]);
+  });
+}

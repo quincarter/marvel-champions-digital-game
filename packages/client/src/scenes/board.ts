@@ -376,7 +376,8 @@ import type { GuideStripContent } from "../ui/guide-strip.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonObservation } from "../view/lesson-model.js";
 import { drawHand, drawPulledCard, HandScroll, shortReason } from "./board/hand.js";
-import { drawHeldHand, type HeldHandDrawn } from "./setup-table/held-hand.js";
+import type { FoundCard } from "../view/found-cards.js";
+import { drawHeldHand, type HeldCard, type HeldHandDrawn } from "./setup-table/held-hand.js";
 import type { RowDrag } from "../view/hand-scroll.js";
 import { StackState, pressHeading, hostOfGroup, villainPlaceOf } from "../view/stack-state.js";
 import { PlayAreaScroll, readyOutOfViewText } from "../view/play-area-row.js";
@@ -944,6 +945,8 @@ export class BoardScene extends Phaser.Scene {
   readonly #liftScroll = new HandScroll(() => this.#draw());
   #lift: { readonly key: string; readonly at: number; readonly from: ReadonlyMap<InstanceId, Rect> } | null = null;
   #liftPose: HeldHandDrawn | null = null;
+  /** The cards the lift holds out of their piles (`TableAsk.hand.found`), and where each lies: they fly back from there. */
+  #foundUp: { readonly cards: readonly FoundCard[]; lay(): ReadonlyMap<InstanceId, Rect> } | null = null;
   /** The decision `askOnTable` was last told of or turned down, so the sheet of cards in play may offer itself. */
   #askRefused: string | null = null;
   /** The decision that did not fit on the table, and in what room (`#askRoom`): not drawn again to find out. */
@@ -1502,6 +1505,7 @@ export class BoardScene extends Phaser.Scene {
     this.#tableTargets = null;
     this.#lift = null;
     this.#liftPose = null;
+    this.#foundUp = null;
     this.#tableQuestion = null;
     this.input.on(Phaser.Input.Events.POINTER_MOVE, this.#pointAtTarget, this);
     this.input.on(Phaser.Input.Events.POINTER_DOWN, this.#pointAtTarget, this);
@@ -3937,11 +3941,11 @@ export class BoardScene extends Phaser.Scene {
       setTapOccluders(this, []);
       if (seeThrough) drawTopBand();
     }
-    // A hand held large has left its own place.
+    // A hand held large has left its own place, and one under the question about cards out of a pile waits for it.
     const lifts = this.#tableAsk?.hand?.lift !== undefined && this.#handAsks(this.#tableAsk, model);
     const handModel = lifts ? { ...model, hand: [] } : model;
     // Put down again (answered, peeked past, backed out), the hand glides home from where it was held.
-    if (!lifts && this.#lift) {
+    if (!lifts && this.#lift && !this.#foundUp) {
       for (const { instanceId } of model.hand) {
         const rect = previous.hitRects.get(instanceId);
         if (rect) this.#frame.handReturns.set(instanceId, rect);
@@ -4072,6 +4076,12 @@ export class BoardScene extends Phaser.Scene {
       !layout.looseCards || !(heldTable || this.#walkthroughLaunching)
         ? null
         : { zoneNow: heldTable && !this.#walkthroughLaunching ? (id: InstanceId) => locateCard(heldTable, id) : null };
+    // Cards found in a pile and no longer asked about go where they belong.
+    const found = lifts ? null : this.#foundUp;
+    if (found) {
+      this.#foundUp = null;
+      this.#motion.foundLeave(found.cards, found.lay(), layout, this.#frame);
+    }
     this.#motion.startTravels(previous, this.#frame, layout, {
       replaying,
       behind,
@@ -4469,15 +4479,23 @@ export class BoardScene extends Phaser.Scene {
       this.#liftScroll.release();
       return;
     }
+    const { found } = ask.hand;
     // The whole hand is held: the cards the question does not offer are greyed among the others.
-    const cards = model.hand.filter((card) => ask.cards.includes(card.instanceId) || lift.blocked.has(card.instanceId));
+    const cards: readonly HeldCard[] = found
+      ? found.map((card) => (card.facedown || lift.reveal ? { ...card, turnsFrom: card.back } : card))
+      : model.hand.filter((card) => ask.cards.includes(card.instanceId) || lift.blocked.has(card.instanceId));
     let lifted = this.#lift;
-    if (lifted?.key !== ask.key) {
-      const from = cards.flatMap(({ instanceId }) => {
-        const rect = previous.hitRects.get(instanceId);
+    // Facedown cards turned over are up already: they turn where they lie.
+    const key = lift.reveal ? `${ask.key} facedown` : ask.key;
+    if (lifted?.key !== key) {
+      const lying = lifted?.key === `${key} facedown` ? this.#foundUp?.lay() : undefined;
+      const from = cards.flatMap(({ instanceId }, index) => {
+        const rect = found
+          ? (lying?.get(instanceId) ?? this.#motion.pileRect(found[index]!.pile, layout, this.#frame))
+          : previous.hitRects.get(instanceId);
         return rect ? [[instanceId, rect] as const] : [];
       });
-      lifted = { key: ask.key, at: this.time.now, from: new Map(from) };
+      lifted = { key, at: this.time.now, from: new Map(from) };
       this.#liftScroll.scrollBy(-this.#liftScroll.scrollX);
     }
     this.#lift = lifted;
@@ -4507,6 +4525,12 @@ export class BoardScene extends Phaser.Scene {
       moved: () => ask.moved(),
     });
     this.#liftPose = drawn.pose(this.time.now - lifted.at) ? null : drawn;
+    this.#foundUp = found
+      ? {
+          cards: lift.reveal ? found.map((card) => ({ ...card, art: card.back, facedown: false })) : found,
+          lay: drawn.slots,
+        }
+      : null;
     this.#askShown = "table";
   }
 
@@ -4554,6 +4578,7 @@ export class BoardScene extends Phaser.Scene {
 
   /** Whether the hand on show can ask `ask`: every card offered is in it, face up, or pays from where it is in play. */
   #handAsks(ask: TableAsk, model: BoardModel): boolean {
+    if (ask.hand?.found) return true;
     if (!ask.hand || model.handHidden) return false;
     const shown = new Set(model.hand.map((card) => card.instanceId));
     for (const source of ask.hand.payment?.tableSources ?? []) shown.add(source.instanceId);

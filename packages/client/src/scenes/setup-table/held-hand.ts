@@ -16,7 +16,7 @@ import type { Rect } from "../../view/layout.js";
 import type { HandCardView } from "../../view/board-model.js";
 import { hoverSlotOf } from "../../view/card-hover.js";
 import type { ArtSource, CardFace } from "../../art/art-source.js";
-import type { CardArt } from "../../art/card-art.js";
+import { drawArt, type CardArt } from "../../art/card-art.js";
 import { bindDragSurface } from "../../ui/hold-target.js";
 import { setMask } from "../../ui/rex.js";
 import { onTap } from "../../ui/tap.js";
@@ -42,6 +42,10 @@ const PHONE_TITLE_TALL = 34;
 export interface HandLift {
   /** Written on a picked card. */
   readonly tag: string;
+  /** What a picked card wears in place of `tag`: its place, where the order of the picks is the answer. */
+  readonly tags?: ReadonlyMap<InstanceId, string>;
+  /** The cards lie facedown, for one player's eyes: a press on any of them turns them all over. */
+  readonly reveal?: () => void;
   /** The cards of the hand a press cannot add, each with why in a word or two; they are greyed. */
   readonly blocked: ReadonlyMap<InstanceId, string>;
   /** The card that asks, where one does: its picture stands beside the words, and a press reads it. */
@@ -70,6 +74,20 @@ export interface HandLift {
   readonly placed: (rects: { confirm: Rect | null; decline: Rect | null }) => void;
 }
 
+/** A card of the row: one of the hand, or one found in a pile, with the back it turns over from. */
+export interface HeldCard extends Pick<HandCardView, "instanceId" | "name" | "art"> {
+  readonly turnsFrom?: ArtSource;
+  /** A scheme, which lies sideways in its place in the row. */
+  readonly sideways?: boolean;
+}
+
+/** Where a card lies in its place in the row: all of it, or as wide and in the middle for one printed sideways. */
+function lies(slot: Rect, card: HeldCard, x = slot.x): Rect {
+  if (!card.sideways) return { ...slot, x };
+  const height = Math.round((slot.width * slot.width) / slot.height);
+  return { ...slot, x, y: slot.y + (slot.height - height) / 2, height };
+}
+
 export interface HeldHandDraw {
   readonly title: string;
   /** The instruction in bold over the words, where the question has one to set apart. */
@@ -78,7 +96,7 @@ export interface HeldHandDraw {
   /** Why the last answer was turned down, in place of the words. */
   readonly refused: string | null;
   readonly lift: HandLift;
-  readonly cards: readonly HandCardView[];
+  readonly cards: readonly HeldCard[];
   readonly picked: ReadonlySet<InstanceId>;
   readonly viewport: Rect;
   readonly hero: Rect | null;
@@ -100,13 +118,23 @@ export interface HeldHandDraw {
 export interface HeldHandDrawn {
   /** Poses the lift as it is `elapsedMs` after it began; true once every card is in its place. */
   pose(elapsedMs: number): boolean;
+  /** Where each card lies now, however far the row has been scrolled since it was drawn. */
+  slots(): ReadonlyMap<InstanceId, Rect>;
 }
 
 interface Based {
   readonly box: Phaser.GameObjects.Container;
   readonly to: Rect;
   readonly from: Rect | null;
+  /** Its back, lying over it until it has turned; null for one that does not turn. */
+  readonly back: Phaser.GameObjects.Image | null;
+  /** How long after the first card it sets off. */
+  readonly delayMs: number;
 }
+
+/** Cards out of a pile leave it one after the other, and the last of a whole deck no later than this. */
+const DEAL_GAP_MS = 60;
+const DEAL_SPREAD_MS = 480;
 
 const easeOut = (t: number): number => 1 - (1 - t) ** 3;
 
@@ -140,23 +168,36 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
 
   const strip = scene.add.container(0, 0);
   const place = (scrollX: number): void => {
+    // Facedown cards answer only by being turned over: nothing may read one by its place.
+    if (lift.reveal) return;
     cards.forEach((card, index) => {
       const slot = held.cards[index]!;
-      const rect = { ...slot, x: slot.x - scrollX };
+      const rect = lies(slot, card, slot.x - scrollX);
       ctx.frame.hitRects.set(card.instanceId, rect);
       ctx.frame.focusRects.set(focusKey({ kind: "card", instanceId: card.instanceId }), rect);
     });
   };
+  const gap = Math.min(DEAL_GAP_MS, DEAL_SPREAD_MS / Math.max(1, cards.length - 1));
   const moving: Based[] = cards.map((card, index) => {
     const slot = held.cards[index]!;
-    const rect = { ...slot, x: slot.x - at };
+    const whole = { ...slot, x: slot.x - at };
+    const rect = lift.reveal ? whole : lies(slot, card, whole.x);
     const start = scene.children.list.length;
     const picked = input.picked.has(card.instanceId);
     const why = lift.blocked.get(card.instanceId);
-    // As in the fan (`board/hand.ts`): a card still flying in from the deck leaves its slot empty until it lands.
-    if (ctx.motion.isArriving(card.instanceId)) ctx.frame.heldArriving.add(card.instanceId);
+    let back: Phaser.GameObjects.Image | null = null;
+    if (lift.reveal) {
+      drawHeldCard(scene, ctx.art, rect, { name: "", art: card.turnsFrom ?? null }, null);
+      const zone = scene.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0);
+      onTap(zone.setInteractive({ useHandCursor: true }), lift.reveal, "foundReveal");
+    } else if (ctx.motion.isArriving(card.instanceId))
+      // As in the fan (`board/hand.ts`): a card still flying in from the deck leaves its slot empty until it lands.
+      ctx.frame.heldArriving.add(card.instanceId);
     else {
-      drawHeldCard(scene, ctx.art, rect, card, picked ? lift.tag : (why ?? null), picked ? "picked" : "blocked");
+      const tag = picked ? (lift.tags?.get(card.instanceId) ?? lift.tag) : (why ?? null);
+      drawHeldCard(scene, ctx.art, rect, card, tag, picked ? "picked" : "blocked");
+      if (card.turnsFrom && !input.still)
+        back = drawArt(scene, ctx.art.request(scene, card.turnsFrom), whole, { fit: "contain" });
       ctx.makeTapTarget(
         rect,
         card.instanceId,
@@ -168,7 +209,8 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
     }
     const box = scene.add.container(0, 0, scene.children.list.slice(start));
     strip.add(box);
-    return { box, to: rect, from: input.from.get(card.instanceId) ?? null };
+    const from = input.from.get(card.instanceId) ?? null;
+    return { box, to: rect, from, back, delayMs: card.turnsFrom ? index * gap : 0 };
   });
   place(at);
   if (row) {
@@ -216,12 +258,21 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
   }
 
   return {
+    slots() {
+      const moved = row ? scroll.scrollX - at : 0;
+      return new Map(cards.map(({ instanceId }, k) => [instanceId, { ...moving[k]!.to, x: moving[k]!.to.x - moved }]));
+    },
     pose(elapsedMs) {
       const duration = input.still ? SETUP_TIMING.fade : LIFT_MS;
-      const t = Math.min(1, Math.max(0, elapsedMs / duration));
-      const eased = easeOut(t);
-      for (const { box, to, from } of moving) {
+      let done = true;
+      for (const { box, to, from, back, delayMs } of moving) {
+        const t = Math.min(1, Math.max(0, (elapsedMs - (input.still ? 0 : delayMs)) / duration));
+        const eased = easeOut(t);
+        if (t < 1) done = false;
         if (!box.active) continue;
+        // Turned over halfway: narrowed to its edge, with the back in front until then.
+        const turn = back ? Math.abs(Math.cos(Math.PI * eased)) : 1;
+        back?.setVisible(eased < 0.5);
         if (input.still) {
           box.setAlpha(t);
           continue;
@@ -236,9 +287,9 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
         const cy = to.y + to.height / 2;
         const x = from.x + from.width / 2 + (cx - from.x - from.width / 2) * eased;
         const y = from.y + from.height / 2 + (cy - from.y - from.height / 2) * eased;
-        box.setScale(scale).setPosition(x - scale * cx, y - scale * cy);
+        box.setScale(scale * turn, scale).setPosition(x - scale * turn * cx, y - scale * cy);
       }
-      return t >= 1;
+      return done;
     },
   };
 }

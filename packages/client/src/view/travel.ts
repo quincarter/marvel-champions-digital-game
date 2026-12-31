@@ -53,6 +53,10 @@ export interface Travel {
   readonly picture?: ArtSource;
   /** What it flies as when `picture` turns out to have no file: its back. */
   readonly spare?: ArtSource;
+  /** It lay face up over the table (`view/found-cards.ts`): it flies as itself, from the size it lay at. */
+  readonly shown?: true;
+  /** What it has turned into by the end: the back of a card going facedown again. */
+  readonly turnsTo?: ArtSource;
   /** The card's own face, when the scene already has it cached — the ghost draws the scan instead of a plain parchment rectangle. Null falls back to the rectangle, the same as before this existed. */
   readonly art: ArtSource | null;
 }
@@ -77,7 +81,7 @@ function isHidden(zone: ZoneId): boolean {
 }
 
 /** A stable string for one zone, so "did this card actually change zone" is a plain comparison. */
-function zoneKey(zone: ZoneId): string {
+export function zoneKey(zone: ZoneId): string {
   switch (zone.kind) {
     case "hand":
     case "deck":
@@ -138,6 +142,7 @@ export function travelsFrom(
   anchorBefore: (instanceId: InstanceId, zone: ZoneId) => Rect | null,
   anchorAfter: (instanceId: InstanceId, zone: ZoneId) => Rect | null,
   artOf: (instanceId: InstanceId) => ArtSource | null,
+  shown: (instanceId: InstanceId) => boolean = () => false,
 ): readonly Travel[] {
   const travels: Travel[] = [];
   events.forEach((event, index) => {
@@ -159,6 +164,7 @@ export function travelsFrom(
       to,
       delayMs: 0,
       draw: isDraw(event.from, event.to),
+      ...(shown(event.instanceId) ? { shown: true as const } : {}),
       facedown: event.to.kind === "dealtEncounter",
       art: event.to.kind === "dealtEncounter" ? null : artOf(event.instanceId),
     });
@@ -251,7 +257,7 @@ export function looseTravels(
     const unturned = table.replaying && (from.kind === "boost" || (look.encounter && UNREVEALED.has(from.kind)));
     const facedown =
       unturned ||
-      travel.draw ||
+      (travel.draw && !travel.shown) ||
       look.facedown ||
       FACEDOWN_ZONES.has(to.kind) ||
       (to.kind === "hand" && to.playerId !== table.seat);

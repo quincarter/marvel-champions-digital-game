@@ -36,11 +36,13 @@ export interface AskFacts {
   readonly instruction: boolean;
   /** Cards turned up for one player alone, behind a tap to show them. */
   readonly lookAtGate: boolean;
+  /** Cards found in a pile, which lie facedown over the table until the player who may look turns them over. */
+  readonly found: boolean;
   /** The log lies over the whole table. */
   readonly logCovers: boolean;
   /** The Board's own question (a cost of a play under way), not a decision of the engine's. */
   readonly local: boolean;
-  /** The hand can ask it: cards of the hand, or a payment out of it. */
+  /** The hand can ask it: cards of the hand, a payment out of it, or cards found in a pile and held as one. */
   readonly hand: boolean;
   /** Every answer is a card in play, asked for by a card. */
   readonly inPlay: boolean;
@@ -53,7 +55,7 @@ export interface AskFacts {
 export function askSurfaceOf(facts: AskFacts): AskSurface {
   const { state, choice, looseTable, replay, canPeek, host, guided, instruction, lookAtGate } = facts;
   // The table is not there to be asked on: something else holds the sheet, or what it asks about is not the table's.
-  if (!canPeek || host || guided || lookAtGate) return "sheet";
+  if (!canPeek || host || guided || (lookAtGate && !facts.found)) return "sheet";
   if (
     looseTable &&
     !replay &&

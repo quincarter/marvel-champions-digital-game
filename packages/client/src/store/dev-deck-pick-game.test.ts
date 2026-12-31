@@ -1,0 +1,81 @@
+import { describe, expect, test } from "vitest";
+import type { GameState, PendingChoice } from "@mc/engine";
+import { gameDeps } from "../content/game-deps.js";
+import { LocalEngineHost } from "../engine/local-host.js";
+import {
+  foundConfirmLabelOf,
+  foundEnough,
+  foundLinesOf,
+  foundOrderTagsOf,
+  foundQuestionOf,
+} from "../view/found-cards.js";
+import { lookAtGateOf } from "../view/look-at-choice.js";
+import { startDeckPick, type DeckPick } from "./dev-deck-pick-game.js";
+import { SessionStore } from "./session-store.js";
+
+async function asked(which: DeckPick): Promise<{ game: GameState; choice: PendingChoice }> {
+  const store = new SessionStore(new LocalEngineHost());
+  await startDeckPick(store, which);
+  const game = store.state.game!;
+  return { game, choice: game.pendingChoice! };
+}
+const questionOf = ({ game, choice }: { game: GameState; choice: PendingChoice }, picked: string[] = []) =>
+  foundQuestionOf(game, choice, picked, gameDeps());
+
+describe("cards found in a deck, in real games", () => {
+  test("Futurist's three cards come facedown off the player's own deck, and one must be picked", async () => {
+    const at = await asked("few");
+    const first = at.choice.options[0]!.optionId;
+    const found = questionOf(at, [first])!;
+    expect(found.cards.map(({ instanceId }) => instanceId)).toEqual(at.game.players[0]!.deck.slice(0, 3));
+    expect(found.cards.every(({ pile, facedown }) => pile.kind === "deck" && facedown)).toBe(true);
+    expect([...found.picked].map((id) => found.optionIds.get(id))).toEqual([first]);
+    expect(foundEnough(at.choice, 0)).toBe(false);
+    expect(foundEnough(at.choice, 1)).toBe(true);
+    expect(lookAtGateOf(at.game, at.choice)).toBeNull();
+  }, 120_000);
+
+  test("with a second seat at the screen they are for one player's eyes", async () => {
+    const at = await asked("covered");
+    expect(questionOf(at)?.cards).toHaveLength(3);
+    expect(lookAtGateOf(at.game, at.choice)).not.toBeNull();
+  }, 120_000);
+
+  test("Shuri offers every upgrade of the deck, each once", async () => {
+    const at = await asked("many");
+    const found = questionOf(at)!;
+    expect(found.cards.length).toBeGreaterThan(6);
+    expect(new Set(found.cards.map(({ instanceId }) => instanceId)).size).toBe(found.cards.length);
+  }, 120_000);
+
+  test("Falcon's look has nothing to pick and is answered with Done", async () => {
+    const at = await asked("look");
+    const found = questionOf(at)!;
+    expect(found.cards.every(({ pile }) => pile.kind === "encounterDeck")).toBe(true);
+    expect(foundConfirmLabelOf(at.choice, 0)).toBe("Done");
+    expect(foundEnough(at.choice, 0)).toBe(true);
+  }, 120_000);
+
+  test("where the order is the answer, each pick wears its place and the panel says so", async () => {
+    const at = await asked("order");
+    const { choice } = at;
+    const [one, two] = choice.options.map(({ optionId }) => optionId);
+    const found = foundQuestionOf(at.game, choice, [two!, one!], gameDeps())!;
+    const tags = foundOrderTagsOf(choice, found, [two!, one!]);
+    expect([...tags].map(([id, tag]) => [found.optionIds.get(id), tag])).toEqual(
+      expect.arrayContaining([
+        [two, "1"],
+        [one, "2"],
+      ]),
+    );
+    expect(foundLinesOf(at.game, choice, []).length).toBeGreaterThan(1);
+  }, 120_000);
+
+  test("a question that is not about a pile, or is another team's, stays on the sheet", async () => {
+    const at = await asked("few");
+    const hand = at.game.players[0]!.hand[0]!;
+    const inHand = { ...at.choice.options[0]!, ref: { kind: "card" as const, instanceId: hand } };
+    expect(questionOf({ ...at, choice: { ...at.choice, options: [inHand] } })).toBeNull();
+    expect(questionOf({ ...at, choice: { ...at.choice, authority: "enemyTeam" } as PendingChoice })).toBeNull();
+  }, 120_000);
+});

@@ -131,9 +131,11 @@ import {
   looseTravels,
   releaseMoves,
   travelsFrom,
+  zoneKey,
   type LooseLook,
   type Travel,
 } from "../../view/travel.js";
+import type { FoundCard } from "../../view/found-cards.js";
 import { pileKey, type BoardFrame } from "./context.js";
 import { LossCalloutStrip } from "./loss-callout.js";
 import { TableChangeMotion } from "./table-change-motion.js";
@@ -244,6 +246,8 @@ export class BoardMotion {
   #wakeNow = false;
   /** Travels still in flight, with when each started — the same trick as beats, so a redraw mid-flight re-derives the ghost's position instead of losing it. */
   #travels: { readonly travel: Travel; readonly startedAt: number }[] = [];
+  /** Where the cards found in a pile lay over the table, until a move of theirs has been flown (`foundLeave`). */
+  #foundAt: ReadonlyMap<InstanceId, Rect> = new Map();
   /** The tallest a flying card of a loose table is: a hand card. */
   #cardHeight = 0;
 
@@ -1477,6 +1481,60 @@ export class BoardMotion {
   }
 
   /**
+   * The cards found in a pile are off the table: answered, or put aside for a look at it. One still in its pile flies
+   * back into it, and one the answer moved leaves from where it lay.
+   */
+  foundLeave(
+    cards: readonly FoundCard[],
+    lay: ReadonlyMap<InstanceId, Rect>,
+    layout: BoardLayout,
+    frame: BoardFrame,
+  ): void {
+    // They were just seen large: a strip of the ones discarded would only cover the table again.
+    this.#mills = this.#mills.filter(({ reveal }) => !reveal.discarded.every((card) => lay.has(card.instanceId)));
+    const { game } = appSession().store.state;
+    if (!game || appSession().settings.reducedMotion) return;
+    const startedAt = this.#scene.time.now;
+    const moved = new Map<InstanceId, Rect>();
+    for (const card of cards) {
+      const from = lay.get(card.instanceId);
+      const now = locateCard(game, card.instanceId);
+      if (!from || !now) continue;
+      if (zoneKey(now) !== zoneKey(card.pile)) {
+        moved.set(card.instanceId, from);
+        continue;
+      }
+      const to = this.pileRect(card.pile, layout, frame);
+      if (!to) continue;
+      const travel: Travel = {
+        id: `found-${card.instanceId}`,
+        instanceId: card.instanceId,
+        from,
+        to,
+        delayMs: 0,
+        draw: false,
+        facedown: false,
+        shown: true,
+        picture: card.art ?? card.back,
+        spare: card.back,
+        ...(card.facedown ? { turnsTo: card.back } : {}),
+        art: null,
+      };
+      this.#travels.push({ travel, startedAt });
+    }
+    this.#foundAt = moved;
+  }
+
+  /** Where a card out of `zone` comes from on this draw: its pile, or what stands for one not on the screen. */
+  pileRect(zone: ZoneId, layout: BoardLayout, frame: BoardFrame): Rect | null {
+    const { perspectiveId } = appSession().store.state;
+    const scenario =
+      zone.kind === "scenarioDeck" ? frame.pileRects.get(pileKey(zone.kind, undefined, zone.name)) : null;
+    if (scenario) return scenario;
+    return perspectiveId === null ? null : pileAnchor(zone, layout, perspectiveId, frame);
+  }
+
+  /**
    * Consumes the pending moves (if this is the first draw since they landed)
    * and turns them into travels, using `previous` for "where a card was" and
    * `current` for "where it is now". A no-op — cheaply, since nothing is
@@ -1510,6 +1568,7 @@ export class BoardMotion {
 
     const anchorBefore = (instanceId: InstanceId, zone: ZoneId): Rect | null =>
       this.loose.droppedFrom(instanceId) ??
+      this.#foundAt.get(instanceId) ??
       previous.hitRects.get(instanceId) ??
       pileAnchor(zone, layout, perspectiveId, previous);
     // A card dealt facedown flies to its player's pile even when it is already in play by now (dealt and revealed in
@@ -1529,12 +1588,13 @@ export class BoardMotion {
     };
 
     const now = this.#scene.time.now;
-    const moves = travelsFrom(events, anchorBefore, anchorAfter, artOf);
+    const moves = travelsFrom(events, anchorBefore, anchorAfter, artOf, (id) => this.#foundAt.has(id));
     const travels = layout.looseCards
       ? looseTravels(events, moves, (id) => this.#lookOf(id), { seat: perspectiveId, replaying, spotlit })
       : moves;
     if (layout.looseCards) this.#cardHeight = layout.zones.hand?.height ?? 0;
     this.#travels.push(...travels.map((travel) => ({ travel, startedAt: now })));
+    this.#foundAt = new Map();
     this.#lastWake = now;
     for (const travel of travels) {
       if (this.#arriving.has(travel.instanceId))
@@ -1555,12 +1615,13 @@ export class BoardMotion {
     const card = game ? cardOf(game, instanceId) : undefined;
     const held = game ? getInstance(game, instanceId) : undefined;
     const encounter = held?.ownerId === null || card?.type === "treachery" || card?.type === "minion";
+    const facedown = (held?.facedownAs ?? null) !== null;
     const look: LooseLook = {
       face: (game && artFor(card, faceOf(game, instanceId))) ?? null,
       back: encounter ? CARD_BACKS.encounter : CARD_BACKS.player,
-      facedown: held?.facedownAs !== undefined,
+      facedown,
       encounter,
-      character: card?.type === "ally" || card?.type === "minion" || held?.facedownAs !== undefined,
+      character: card?.type === "ally" || card?.type === "minion" || facedown,
     };
     const art = cardArt(this.#scene);
     art.request(this.#scene, look.face);
@@ -1616,6 +1677,8 @@ export class BoardMotion {
   #retargeted(travel: Travel, live: BoardFrame, perspectiveId: PlayerId | null): Travel {
     // A tilted card's hit rect is the box around it: the ghost takes the card's own size.
     const to = live.handTurns.get(travel.instanceId)?.rect ?? live.hitRects.get(travel.instanceId) ?? travel.to;
+    // One that lay over the table leaves from there, not from the deck.
+    if (travel.shown) return { ...travel, to };
     const from =
       (perspectiveId !== null ? live.pileRects.get(pileKey("deck", perspectiveId)) : undefined) ?? travel.from;
     return { ...travel, from, to };
@@ -1679,7 +1742,11 @@ export class BoardMotion {
         const size = (rect: Rect): Rect => cardSized(rect, this.#cardHeight || rect.height);
         // Into the hand held large it lands at the size the card will lie there.
         const large = live.heldArriving?.has(travel.instanceId) === true;
-        travel = { ...travel, from: size(travel.from), to: large ? travel.to : size(travel.to) };
+        travel = {
+          ...travel,
+          from: travel.shown ? travel.from : size(travel.from),
+          to: large ? travel.to : size(travel.to),
+        };
       }
       // Into a fanned hand, the ghost turns as it flies, to land as the card will lie.
       const tilt = travel.draw ? (live.handTurns.get(travel.instanceId)?.angle ?? 0) : 0;
@@ -1723,10 +1790,26 @@ export class BoardMotion {
           .fillRect(-halfW, -halfH, travel.from.width, travel.from.height);
       ghost?.lineStyle(3, accent.heroRed.hex, 0.85).strokeRect(-halfW, -halfH, travel.from.width, travel.from.height);
 
+      const turned = travel.turnsTo
+        ? drawArt(
+            scene,
+            cardArt(scene).request(scene, travel.turnsTo),
+            { x: -halfW, y: -halfH, width: travel.from.width, height: travel.from.height },
+            { fit: "cover" },
+          )
+        : null;
+      const turning = image && turned ? scene.add.container(0, 0, [image, turned]) : null;
+      const turnTo = (at: number): void => {
+        turning?.setScale(Math.abs(Math.cos(Math.PI * at)), 1);
+        image?.setVisible(at < 0.5);
+        turned?.setVisible(at >= 0.5);
+      };
+      if (turning) turnTo(progress);
+
       const container = scene.add.container(
         lerp(fromCenter.x, toCenter.x, progress),
         lerp(fromCenter.y, toCenter.y, progress),
-        [...(image ? [image] : []), ...(ghost ? [ghost] : [])],
+        [...(turning ? [turning] : image ? [image] : []), ...(ghost ? [ghost] : [])],
       );
       container.setScale(lerp(1, scaleTo.x, progress), lerp(1, scaleTo.y, progress));
       container.setDepth(900).setAngle(lerp(0, tilt, progress));
@@ -1740,14 +1823,21 @@ export class BoardMotion {
         angle: tilt,
         duration: remaining,
         ease: "Quad.easeOut",
+        ...(turning
+          ? { onUpdate: (tween: Phaser.Tweens.Tween) => turnTo(progress + (1 - progress) * tween.progress) }
+          : {}),
         onComplete: () => container.destroy(),
       });
     }
   }
 }
 
+/** A large card crosses the table to its place at the pace it came up. */
+const FOUND_FLIGHT_MS = 380;
+
 /** How long one travel's flight runs: a draw takes a beat longer than a card moving between two zones. */
 function travelMs(travel: Travel): number {
+  if (travel.shown) return FOUND_FLIGHT_MS;
   return travel.draw ? motion.cardDrawMs : motion.cardMoveMs;
 }
 

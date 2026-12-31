@@ -300,6 +300,13 @@ import {
 } from "../view/report-fact-entry.js";
 import { reportStepperLayout, type ReportStepperLayout } from "../view/report-stepper-layout.js";
 import { breakAnswerAt, breakReadout, breakStartedAt, clearBreakStart, isBreakChoice } from "../view/break-timer.js";
+import {
+  foundConfirmLabelOf,
+  foundEnough,
+  foundLinesOf,
+  foundOrderTagsOf,
+  foundQuestionOf,
+} from "../view/found-cards.js";
 import { lookAtCaption, lookAtAdvisoryOf, lookAtGateOf, lookAtTitleOf } from "../view/look-at-choice.js";
 import { stepFocus } from "../view/focus.js";
 import { directionOf, type GamepadIntent } from "../view/gamepad.js";
@@ -3133,6 +3140,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       logCovers: board.logCoversTable(),
       local: plan.local !== null,
       hand: plan.spending !== null || plan.inHand !== null,
+      found: plan.found !== null,
       inPlay: plan.question !== null,
       smallRoom: plan.smallRoom,
       wideRoom: plan.wideRoom,
@@ -3204,15 +3212,25 @@ export class ChoiceOverlay extends Phaser.Scene {
     const local = this.#localNow();
     // The Board knows the decision as the game asks it, which a payment's own tiles are not.
     const asked = local || !game.pendingChoice ? key : choiceSheetKey(game.pendingChoice);
-    const kind = local ? null : heldHereOf(game, choice, source?.instanceId ?? null);
+    // Cards found in a pile come out over a table of loose cards; Classic asks about them on the sheet.
+    const offPile = !local && board.looseCardsShown() && board.takesTableAsk(asked, true);
+    const found = offPile ? foundQuestionOf(game, choice, this.#selected, gameDeps()) : null;
+    const kind = local ? null : found ? "cards" : heldHereOf(game, choice, source?.instanceId ?? null);
     // Only a table of loose cards holds the hand large for a card's question: elsewhere it is asked as it was.
     const lifts = kind === "discard" || (kind !== null && board.looseCardsShown() && board.takesTableAsk(asked, true));
     const roomed = board.takesTableAsk(asked, lifts);
     // A wide table of loose cards takes a pick among cards in play too.
     const wideRoom = board.takesPickAsk(asked);
     const deps = gameDeps();
+    const looked =
+      found && choice.prompt.kind === "lookAt"
+        ? lookAtTitleOf(game, choice, this.#sessionState().perspectiveId ?? choice.playerId)
+        : null;
     const title =
-      local?.title ?? (lifts ? heldTitleOf(choice) : null) ?? promptTitleOf(choice.prompt, deps, choice, game);
+      local?.title ??
+      looked ??
+      (lifts ? heldTitleOf(choice) : null) ??
+      promptTitleOf(choice.prompt, deps, choice, game);
     const header = choiceHeaderOf(game, choice, deps, title);
     // The Board's own question says itself what it is for.
     const label = local?.title ?? header.title;
@@ -3222,7 +3240,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       (roomed || wideRoom) && !local && isSpendChoice(choice) && game.pendingChoice
         ? spendQuestionOf(game, game.pendingChoice, choice, this.#selected, label, deps)
         : null;
-    const inHand = !(roomed || wideRoom) || spending ? null : handQuestionOf(game, choice, this.#selected, deps, lifts);
+    const inHand =
+      found ?? (!(roomed || wideRoom) || spending ? null : handQuestionOf(game, choice, this.#selected, deps, lifts));
     const question =
       !(roomed || wideRoom) || spending || inHand || !source
         ? null
@@ -3236,7 +3255,7 @@ export class ChoiceOverlay extends Phaser.Scene {
           );
     // A hand held large whose question the hand cannot ask needs a small table's box like any other.
     const smallRoom = roomed && (!lifts || inHand !== null || board.takesTableAsk(asked));
-    return { local, asked, kind, lifts, label, header, spending, inHand, question, smallRoom, wideRoom };
+    return { local, asked, kind, lifts, label, header, spending, found, inHand, question, smallRoom, wideRoom };
   }
 
   /**
@@ -3254,14 +3273,22 @@ export class ChoiceOverlay extends Phaser.Scene {
     plan: TablePlan,
     source: ChoiceSourcePanel | null,
   ): boolean {
-    const { local, asked, kind, lifts, label, header, spending, inHand, question } = plan;
+    const { local, asked, kind, lifts, label, header, spending, found, inHand, question } = plan;
     const deps = gameDeps();
     const sheet = spending?.sheet ?? null;
     const held =
       !local && choice.prompt.kind === "discardDownToHandSize"
         ? heldDiscardWordsOf(choice.prompt.handSize, choice, this.#selected.length)
         : null;
-    const counted = lifts && inHand && kind !== "discard" ? heldPickLinesOf(choice, this.#selected) : null;
+    const counted = found
+      ? foundLinesOf(game, choice, this.#selected)
+      : lifts && inHand && kind !== "discard"
+        ? heldPickLinesOf(choice, this.#selected)
+        : null;
+    // For one player's eyes on a shared screen: they lie facedown until that player turns them over (Q74).
+    const gate = found ? lookAtGateOf(game, choice) : null;
+    const covered = gate !== null && this.#revealedChoiceId !== key;
+    const reveal = (): void => void (answers() && this.#reveal(choice));
     const optionIds = (spending ?? inHand ?? question)?.optionIds;
     if (!optionIds) return board.askOnTable(asked, null);
     // A card of the hand is picked and then sent, as one that pays a cost is.
@@ -3310,6 +3337,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const optionOf = (id: InstanceId): string => optionIds.get(id)!;
     const tap = (id: InstanceId): void => {
       if (!answers()) return;
+      if (found && isAcknowledgeOnly(choice)) return void this.scene.launch(SCENES.inspect, { instanceId: id });
       if (many) return this.#toggle(optionOf(id), choice.maxSelections);
       this.#selected = [optionOf(id)];
       void this.#confirm();
@@ -3319,30 +3347,41 @@ export class ChoiceOverlay extends Phaser.Scene {
       lifts && inHand
         ? {
             tag: t(kind === "cards" ? "handPick.pickedTag" : "handPick.discardTag"),
-            blocked: heldBlockedOf(
-              choice,
-              inHand.optionIds,
-              this.#selected,
-              game.players.find((player) => player.playerId === choice.playerId)!.hand,
-            ),
+            ...(found ? { tags: foundOrderTagsOf(choice, found, this.#selected) } : {}),
+            ...(covered ? { reveal } : {}),
+            blocked: isAcknowledgeOnly(choice)
+              ? new Map<InstanceId, string>()
+              : heldBlockedOf(
+                  choice,
+                  inHand.optionIds,
+                  this.#selected,
+                  found ? ids : game.players.find((player) => player.playerId === choice.playerId)!.hand,
+                ),
             source: source
               ? this.#heldSourceOf(
                   game,
                   source,
-                  t(kind === "cards" ? "handPick.fromHandStem" : "choice.words.discardStem"),
+                  t(found ? "deckPick.stem" : kind === "cards" ? "handPick.fromHandStem" : "choice.words.discardStem"),
                 )
               : null,
-            confirm: {
-              label: heldConfirmLabelOf(kind!, this.#selected.length),
-              enabled: heldEnough(choice, this.#selected.length) && this.#canCommit(choice),
-              onClick: () => void (answers() && this.#confirm()),
-            },
+            confirm: covered
+              ? { label: t("deckPick.reveal"), enabled: true, onClick: reveal }
+              : {
+                  label: found
+                    ? foundConfirmLabelOf(choice, this.#selected.length)
+                    : heldConfirmLabelOf(kind!, this.#selected.length),
+                  enabled:
+                    (found ? foundEnough(choice, this.#selected.length) : heldEnough(choice, this.#selected.length)) &&
+                    this.#canCommit(choice),
+                  onClick: () => void (answers() && this.#confirm()),
+                },
             decline: decline && { label: decline.label, onClick: decline.onClick },
             back: backOut,
             // Looking past the row has a button at every size, as the popup had: the popup's own control and words.
             peek,
             placed: (rects: { confirm: Rect | null; decline: Rect | null }) => {
-              if (rects.confirm) this.#focusRects.set(choiceFocusKey({ kind: "confirm" }), rects.confirm);
+              const go = covered ? ({ kind: "reveal" } as const) : ({ kind: "confirm" } as const);
+              if (rects.confirm) this.#focusRects.set(choiceFocusKey(go), rects.confirm);
               if (rects.decline) this.#focusRects.set(choiceFocusKey({ kind: "decline" }), rects.decline);
             },
           }
@@ -3358,13 +3397,16 @@ export class ChoiceOverlay extends Phaser.Scene {
               picked: inHand.picked,
               source: source?.instanceId ?? null,
               ...(lift ? { lift } : {}),
+              ...(found ? { found: found.cards } : {}),
             },
           }
         : {}),
       ...(spending
         ? { hand: { title: label, picked: new Set(), source: spending.payment.subject, payment: spending.payment } }
         : {}),
-      question: words.map((line) => `${line!.charAt(0).toUpperCase()}${line!.slice(1)}`).join("  ·  "),
+      question: (covered ? [gate.headline] : words)
+        .map((line) => `${line!.charAt(0).toUpperCase()}${line!.slice(1)}`)
+        .join("  ·  "),
       press: tap,
       moved: () => this.#onTable && this.#drawFocusRing(),
       lost: () => this.#rebuild(),
@@ -3393,15 +3435,18 @@ export class ChoiceOverlay extends Phaser.Scene {
     this.#heldSource = lift?.source || asker ? source : null;
     if (asker) this.#focusRects.set(choiceFocusKey({ kind: "option", optionId: HELD_SOURCE_STOP }), asker);
     this.#drawnBackOut = ways.backOutTarget;
+    // Facedown, no card is a stop: they are turned over together.
+    const stops = covered ? [] : ids;
     this.#route = [
-      ...ids.map((id): ChoiceFocusTarget => ({ kind: "option", optionId: optionOf(id) })),
+      ...(covered ? [{ kind: "reveal" } as const] : []),
+      ...stops.map((id): ChoiceFocusTarget => ({ kind: "option", optionId: optionOf(id) })),
       // The lifted hand's Discard is dead until a card is picked, and its "Keep all" stays beside it.
-      ...((lift ? lift.confirm.enabled : send) ? [{ kind: "confirm" } as const] : []),
+      ...(!covered && (lift ? lift.confirm.enabled : send) ? [{ kind: "confirm" } as const] : []),
       ...(decline && (lift || !send) ? [{ kind: "decline" } as const] : []),
       // Last: the first press of a key or a pad lands on a card to pick, not on the one asking.
       ...(this.#heldSource ? [{ kind: "option", optionId: HELD_SOURCE_STOP } as const] : []),
     ];
-    for (const id of ids) {
+    for (const id of stops) {
       const optionId = optionOf(id);
       this.#focusRects.set(choiceFocusKey({ kind: "option", optionId }), board.askedCardRect(id)!);
       this.#registerTilePick(board.askedCardRect(id)!, optionId, () => tap(id));
@@ -6228,6 +6273,10 @@ export class ChoiceOverlay extends Phaser.Scene {
     if (focus.kind === "option" && this.#onTable && !this.#onTable.many) {
       this.#selected = [focus.optionId];
       void this.#confirm();
+      return;
+    }
+    if (focus.kind === "option" && this.#onTable && isAcknowledgeOnly(choice)) {
+      this.#inspectOption(choice, focus.optionId);
       return;
     }
     if (focus.kind === "option") {
