@@ -1483,6 +1483,12 @@ export class BoardMotion {
     );
   }
 
+  /** Cards on their way back into their pile are out of it again (Peek, and straight back): that flight ends. */
+  foundRise(cards: readonly FoundCard[]): void {
+    const rising = new Set(cards.map((card) => `found-${card.instanceId}`));
+    this.#travels = this.#travels.filter(({ travel }) => !rising.has(travel.id));
+  }
+
   /**
    * The cards found in a pile are off the table: answered, or put aside for a look at it. One still in its pile flies
    * back into it, and one the answer moved leaves from where it lay.

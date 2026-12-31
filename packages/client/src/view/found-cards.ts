@@ -96,6 +96,17 @@ export function foundQuestionOf(
   return { optionIds, picked, cards };
 }
 
+/** Those of `cards` that wait where they lie, because the question that comes `next` asks about them in their pile too. */
+export function foundStaysOf(
+  state: GameState,
+  next: PendingChoice | null | undefined,
+  cards: readonly FoundCard[],
+  deps: EngineDeps,
+): readonly FoundCard[] {
+  const asked = next ? foundQuestionOf(state, next, [], deps) : null;
+  return asked ? cards.filter((card) => asked.optionIds.has(card.instanceId)) : [];
+}
+
 /** What each picked card wears where the order of the picks is the answer: its place in it. */
 export function foundOrderTagsOf(
   choice: Pick<PendingChoice, "ordered">,

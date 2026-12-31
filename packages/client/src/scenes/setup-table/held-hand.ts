@@ -217,13 +217,23 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
     return { box, to: rect, from, back, delayMs: card.turnsFrom ? index * gap : 0 };
   });
   place(at);
-  if (row) {
+  let clipped = row === null;
+  /** Cuts the strip off at the row's ends, once. */
+  const clip = (): void => {
+    if (clipped || !row) return;
+    clipped = true;
+    for (const { box } of moving) box.setVisible(true);
     // Scrolled cards end at the row's ends, not over what stands beside it. Only sideways: the lift comes from below.
     const mask = scene.make.graphics({}, false);
     mask.fillStyle(0xffffff).fillRect(row.x, viewport.y, row.width, viewport.height);
     ctx.frame.masks.push(mask);
     setMask(strip, mask, "world");
-  }
+  };
+  // Cards that come from beside the row are cut only once they lie in it, and the ones past its end come with it.
+  const reaches = (rect: Rect): boolean => row !== null && rect.x < row.x + row.width && rect.x + rect.width > row.x;
+  if (row && !input.still && moving.some(({ from }) => from && !reaches(from)))
+    for (const { box, to } of moving) box.setVisible(reaches(to));
+  else clip();
 
   if (input.corner) {
     addPressShield(scene, held.panel);
@@ -257,6 +267,7 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
     };
     hint(at);
     scroll.attach((scrollX) => {
+      clip();
       strip.setX(at - scrollX);
       place(scrollX);
       hint(scrollX);
@@ -296,6 +307,7 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
         const y = from.y + from.height / 2 + (cy - from.y - from.height / 2) * eased;
         box.setScale(scale * turn, scale).setPosition(x - scale * turn * cx, y - scale * cy);
       }
+      if (done) clip();
       return done;
     },
   };

@@ -8,6 +8,7 @@ import {
   foundLinesOf,
   foundOrderTagsOf,
   foundQuestionOf,
+  foundStaysOf,
 } from "../view/found-cards.js";
 import { lookAtGateOf } from "../view/look-at-choice.js";
 import { startDeckPick, type DeckPick } from "./dev-deck-pick-game.js";
@@ -33,6 +34,18 @@ describe("cards found in a deck, in real games", () => {
     expect(foundEnough(at.choice, 0)).toBe(false);
     expect(foundEnough(at.choice, 1)).toBe(true);
     expect(lookAtGateOf(at.game, at.choice)).toBeNull();
+  }, 120_000);
+
+  test("only the cards the next question asks about in their pile wait on the table", async () => {
+    const { game, choice } = await asked("few");
+    const { cards } = questionOf({ game, choice })!;
+    expect(foundStaysOf(game, null, cards, gameDeps())).toEqual([]);
+    expect(foundStaysOf(game, choice, cards, gameDeps())).toEqual(cards);
+    // Taken into the hand and asked about there (Training Regimen's discard), it goes to the hand first.
+    const [me, ...rest] = game.players;
+    const [taken, ...deck] = me!.deck;
+    const after = { ...game, players: [{ ...me!, deck, hand: [...me!.hand, taken!] }, ...rest] };
+    expect(foundStaysOf(after, choice, cards, gameDeps())).toEqual([]);
   }, 120_000);
 
   test("with a second seat at the screen they are for one player's eyes", async () => {

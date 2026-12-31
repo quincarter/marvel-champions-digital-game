@@ -378,7 +378,7 @@ import type { GuideStripContent } from "../ui/guide-strip.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonObservation } from "../view/lesson-model.js";
 import { drawHand, drawPulledCard, HandScroll, shortReason } from "./board/hand.js";
-import type { FoundCard } from "../view/found-cards.js";
+import { foundStaysOf, type FoundCard } from "../view/found-cards.js";
 import { drawHeldHand, type HeldCard, type HeldHandDrawn } from "./setup-table/held-hand.js";
 import type { RowDrag } from "../view/hand-scroll.js";
 import { StackState, pressHeading, hostOfGroup, villainPlaceOf } from "../view/stack-state.js";
@@ -4102,13 +4102,10 @@ export class BoardScene extends Phaser.Scene {
       this.#foundUp = null;
       const lay = found.lay();
       // One the next question asks about again waits where it lies (discard one, then order the rest).
-      const next = appSession().store.state.game?.pendingChoice;
-      const asked = new Set(
-        next && choiceSheetKey(next) !== found.key
-          ? next.options.flatMap(({ ref }) => (ref.kind === "card" ? [ref.instanceId] : []))
-          : [],
-      );
-      const stays = found.cards.filter((card) => asked.has(card.instanceId));
+      const { game } = appSession().store.state;
+      const next = game?.pendingChoice;
+      const stays =
+        game && next && choiceSheetKey(next) !== found.key ? foundStaysOf(game, next, found.cards, gameDeps()) : [];
       const waiting = new Map(stays.map((card) => [card.instanceId, lay.get(card.instanceId)!]));
       this.#foundStay = next ? { key: choiceSheetKey(next), lay: waiting } : null;
       const leaves = found.cards.filter((card) => !stays.includes(card));
@@ -4538,6 +4535,7 @@ export class BoardScene extends Phaser.Scene {
         uncovers,
       };
       this.#liftScroll.scrollBy(-this.#liftScroll.scrollX);
+      if (found) this.#motion.foundRise(found);
     }
     this.#lift = lifted;
     // Under the cover every card lay as a back, one from a faceup pile too.

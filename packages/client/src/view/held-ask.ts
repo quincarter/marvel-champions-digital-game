@@ -34,18 +34,19 @@ export interface HeldAsk {
   readonly confirm: { readonly label: string; readonly enough: boolean };
 }
 
-/** The ask of cards found in a pile. `title` is the question's as the decision names it. */
+/** The ask of cards found in a pile. `title` names the asking card; the banner does that itself, so it takes `plain`. */
 export function foundAskOf(
   state: GameState,
   choice: PendingChoice,
   question: FoundQuestion,
   selected: readonly string[],
   title: string,
+  plain: string,
 ): HeldAsk {
   const looks = isAcknowledgeOnly(choice);
   return {
     title,
-    peekTitle: title,
+    peekTitle: plain,
     count: foundLinesOf(state, choice, selected).join("  ·  "),
     tag: t("handPick.pickedTag"),
     tags: foundOrderTagsOf(choice, question, selected),

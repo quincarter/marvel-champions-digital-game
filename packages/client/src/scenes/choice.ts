@@ -3236,7 +3236,7 @@ export class ChoiceOverlay extends Phaser.Scene {
           );
     // A hand held large whose question the hand cannot ask needs a small table's box like any other.
     const smallRoom = roomed && (!lifts || inHand !== null || board.takesTableAsk(asked));
-    return { local, asked, kind, lifts, label, header, spending, found, inHand, question, smallRoom, wideRoom };
+    return { local, asked, kind, lifts, title, label, header, spending, found, inHand, question, smallRoom, wideRoom };
   }
 
   /**
@@ -3254,11 +3254,11 @@ export class ChoiceOverlay extends Phaser.Scene {
     plan: TablePlan,
     source: ChoiceSourcePanel | null,
   ): boolean {
-    const { local, asked, kind, lifts, label, header, spending, found, inHand, question } = plan;
+    const { local, asked, kind, lifts, title, label, header, spending, found, inHand, question } = plan;
     const deps = gameDeps();
     const sheet = spending?.sheet ?? null;
     const ask = found
-      ? foundAskOf(game, choice, found, this.#selected, label)
+      ? foundAskOf(game, choice, found, this.#selected, label, title)
       : lifts && inHand
         ? handAskOf(game, choice, kind!, inHand, this.#selected, label)
         : null;

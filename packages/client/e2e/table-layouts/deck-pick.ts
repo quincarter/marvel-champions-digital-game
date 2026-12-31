@@ -93,7 +93,8 @@ function lookAt(layout: Layout, size: Size) {
     await ready(page);
     expect(await hasText(page, "Done")).toBe(true);
     await clickText(page, "Peek", { until: async () => (await stop(page, "peek-back")) !== null });
-    expect(await hasText(page, "Look at the top 3 cards", "ChoiceOverlay"), "the banner keeps the question").toBe(true);
+    expect(await hasText(page, "Falcon: look at the top 3 cards"), "the banner keeps the question").toBe(true);
+    expect(await hasText(page, "Falcon: falcon"), "the asking card is named once").toBe(false);
     const back = centre((await stop(page, "peek-back"))!);
     await page.mouse.click(back.x, back.y);
     await waitFor(async () => (await stop(page, "confirm")) !== null, "the cards back");
