@@ -9,8 +9,8 @@
  * window, but Safari and Firefox mark nothing. This guard tells an echo apart by where and when it comes, as the
  * browsers that mark them do: a mouse event while a finger is down, or within `ECHO_MS` of a touch ending and within
  * `ECHO_SLOP_PX` of where it ended. An echo is stopped in the window's capture phase, before Phaser or any element hears
- * it; its default (focusing a tapped text field) still happens. `click` is left alone: panel controls press on the
- * pointer's own tap and ignore a pointer's click (`bindActivation`), and Phaser never reads it.
+ * it; its default (focusing a tapped text field) still happens. `click` is left alone: native buttons
+ * need it, and Phaser never reads it. One that follows a tap already acted on is dropped by the tap itself (`onTap`).
  *
  * On a device with both a touch screen and a mouse or trackpad (Safari, Firefox), a real mouse press within `ECHO_MS`
  * and `ECHO_SLOP_PX` of where a finger just lifted is taken for an echo and dropped: the price of telling them apart.

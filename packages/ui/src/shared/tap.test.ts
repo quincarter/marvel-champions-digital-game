@@ -349,3 +349,46 @@ describe("onHold", () => {
     expect(held).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("the click a browser sends after a finger's lift (#1831)", () => {
+  /** A tap that swaps its button for another in the same place, whose clicks are counted. */
+  function swapped(): { next: HTMLElement; clicks: ReturnType<typeof vi.fn> } {
+    const { button, scroller, handler } = setup();
+    const next = document.createElement("button");
+    const clicks = vi.fn();
+    next.addEventListener("click", clicks);
+    handler.mockImplementation(() => scroller.replaceChildren(next));
+    fire(button, "pointerdown", 50, 20);
+    fire(button, "pointerup", 50, 20);
+    expect(handler).toHaveBeenCalledTimes(1);
+    return { next, clicks };
+  }
+  const click = (detail = 1): MouseEvent =>
+    new MouseEvent("click", { bubbles: true, composed: true, cancelable: true, detail });
+
+  it("does not press the control the tap put in the same place", () => {
+    const { next, clicks } = swapped();
+    next.dispatchEvent(click());
+    expect(clicks).not.toHaveBeenCalled();
+  });
+
+  it("lets the next press through, and a click with no pointer behind it", () => {
+    const { next, clicks } = swapped();
+    next.dispatchEvent(click(0));
+    expect(clicks).toHaveBeenCalledTimes(1);
+    // The tap's own click never came: the next press ends the wait for it.
+    fire(next, "pointerdown", 50, 20);
+    next.dispatchEvent(click());
+    expect(clicks).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves the click alone on the control that was tapped", () => {
+    const { button } = setup();
+    const clicks = vi.fn();
+    button.addEventListener("click", clicks);
+    fire(button, "pointerdown", 50, 20);
+    fire(button, "pointerup", 50, 20);
+    button.dispatchEvent(click());
+    expect(clicks).toHaveBeenCalledTimes(1);
+  });
+});

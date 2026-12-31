@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, pressKey, settle, trackPageErrors, waitFor } from "./helpers.js";
-import { installMediaShell } from "./media-shell.js";
+import { installMediaShell, mediaShell } from "./media-shell.js";
 import { installPad, PAD, padTap } from "./pad-e2e-helpers.js";
 import { clickStop, routeStops, waitForScene } from "./wave6-helpers-a.js";
 import { openApp } from "./wave6-helpers-b.js";
@@ -211,5 +211,61 @@ for (const input of INPUTS) {
     await expect(page.locator("mc-table-choice")).toBeVisible();
     await expect.poll(() => pickedRow(page)).toBe(middle);
     if (input.name !== "keys") await expect.poll(() => focusedStop(page)).toBe(middle);
+  });
+}
+
+/** A finger's tap on a step's control, as the phone sends it: the browser adds its own click after the lift. */
+async function fingerTap(page: Page, stop: string): Promise<void> {
+  const control = page.locator(`mc-media-setup-route [data-stop="${stop}"]`);
+  await expect(control).toBeVisible();
+  const box = (await control.boundingBox())!;
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  // Past the browser's click, which is what used to press the next step's button in the same place.
+  await page.waitForTimeout(400);
+}
+
+// On a phone, the step each answer goes to has a button of its own where the finger just was.
+for (const [width, height] of [
+  [375, 667],
+  [412, 924],
+  [860, 360],
+] as const) {
+  test(`a new install gets past the table question by touch at ${width}x${height} (#1831)`, async ({ page }, info) => {
+    test.skip(info.project.name !== "phone", "a finger's tap");
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width, height });
+    await installMediaShell(page, []);
+    // No data at all, as on a new install: neither the shell's finished player nor the suite's settings.
+    await page.addInitScript(() => localStorage.clear());
+    await page.goto(`/?tableChoice=ask&load=${++loads}`);
+    const language = page.locator("mc-media-language");
+    const table = page.locator("mc-table-choice");
+    const parts = page.locator("mc-media-parts");
+    await expect(language).toBeVisible({ timeout: 30_000 });
+    await fingerTap(page, "next");
+    await expect(table).toBeVisible();
+    await fingerTap(page, "back");
+    await expect(language, "Back leaves the table question").toBeVisible();
+    await fingerTap(page, "next");
+
+    const rows = await page
+      .locator("mc-table-choice [role=radio]")
+      .evaluateAll((all) => all.map((row) => row.getAttribute("data-stop")!));
+    expect(rows.length).toBeGreaterThanOrEqual(3);
+    // Every table, the one already picked last.
+    for (const row of rows.toReversed()) {
+      await fingerTap(page, row);
+      expect(await pickedRow(page)).toBe(row);
+      await fingerTap(page, "next");
+      await expect(parts, `${row} goes on to the download`).toBeVisible();
+      expect((await layout(page)) ?? "classic").toBe(row.slice("table:".length));
+      if (row !== rows[0]) {
+        await fingerTap(page, "back");
+        await expect(table).toBeVisible();
+      }
+    }
+    expect(await mediaShell(page).then((shell) => shell.installs), "nothing downloads until it is asked for").toEqual(
+      [],
+    );
   });
 }

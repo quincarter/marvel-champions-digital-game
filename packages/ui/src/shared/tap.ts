@@ -85,6 +85,35 @@ export function cancelPressesWithin(host: Element): void {
   }
 }
 
+/** Stops waiting for the last finger tap's own click. */
+let stopWaiting: (() => void) | null = null;
+
+/**
+ * One tap, one press. A tap acts on the finger's lift, and only then does the browser send its click, to whatever is
+ * under the finger by that time. When the tap changed the screen that is another control: "Choose your table" went on to
+ * the next step, whose Back stood in the same place and took the player straight back (#1831). That click is dropped
+ * unless it still reaches the control that was tapped. A click with no pointer behind it (`detail` 0) is never the tap's.
+ */
+function keepClickOf(element: Element): void {
+  stopWaiting?.();
+  const hear = (event: MouseEvent): void => {
+    if (event.detail === 0) return;
+    stop();
+    if (event.composedPath().includes(element)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  const stop = (): void => {
+    window.removeEventListener("click", hear, true);
+    window.removeEventListener("pointerdown", stop, true);
+    stopWaiting = null;
+  };
+  window.addEventListener("click", hear, true);
+  // The next press is a new one: a click after it is not this tap's.
+  window.addEventListener("pointerdown", stop, true);
+  stopWaiting = stop;
+}
+
 /** Calls `handler` on each tap on `element`; returns the function that stops listening. */
 export function onTap(
   element: HTMLElement,
@@ -132,6 +161,8 @@ export function onTap(
     if (Math.hypot(event.clientX - held.x, event.clientY - held.y) > TAP_SLOP_PX) return;
     // The release arrives here even from outside the element (and pointerleave is suppressed): check where it lifted.
     if (!pointOnControl(element, held.clips, event.clientX, event.clientY)) return;
+    // A mouse sends no click once its control is gone.
+    if (event.pointerType !== "mouse") keepClickOf(element);
     handler(event);
   };
   const move = (event: PointerEvent): void => {
