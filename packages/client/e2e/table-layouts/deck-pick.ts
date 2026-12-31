@@ -34,6 +34,8 @@ async function open(page: Page, layout: Layout, pick: Pick, size?: Size): Promis
   await waitFor(async () => (await pending(page)) !== null, "the question", 60_000);
   await waitFor(async () => (await stop(page, "option:held-source")) !== null, "the question on the table", 30_000);
   await ready(page);
+  // Shuri beside T'Challa plays the Team-Up splash, which takes a press for itself.
+  await waitFor(async () => !(await isSceneUp(page, "TeamUpSplashOverlay")), "the splash over", 20_000);
 }
 
 const confirm = async (page: Page) => {
