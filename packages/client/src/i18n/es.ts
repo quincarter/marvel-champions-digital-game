@@ -2133,7 +2133,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "choice.deck.encounter": "el mazo de Encuentros",
   "choice.deck.yours": "tu mazo",
   "choice.deck.theirs": "el mazo de {name}",
-  "choice.title.chooseFromDeck": "Elige cartas de {deck}",
+  "choice.title.chooseFromDeck": "Elige cartas en {deck}",
   "choice.subtitle.loopKeywords": "Estos esbirros entraron en juego a la vez: elige el orden",
   "villain.pause.decision": "Avance automático en pausa — {what}",
   "villain.pause.yourWindow": "Avance automático en pausa por tu {timing}",
