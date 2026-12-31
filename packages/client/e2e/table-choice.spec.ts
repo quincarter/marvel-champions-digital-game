@@ -306,9 +306,7 @@ async function swipeOver(page: Page, rows: ReturnType<Page["locator"]>): Promise
 }
 
 // CLAUDE.md, "No tap on finger lift": a swipe over a step's list that lifts over another row presses nothing.
-test("a swipe over the language and download lists that lifts on a row presses nothing (#1831)", async ({
-  page,
-}, info) => {
+test("a swipe over a setup step's list that lifts on a row presses nothing (#1831)", async ({ page }, info) => {
   test.skip(info.project.name !== "phone", "a phone's swipe");
   test.setTimeout(150_000);
   await page.setViewportSize({ width: 375, height: 667 });
@@ -348,4 +346,3 @@ test("a swipe over the language and download lists that lifts on a row presses n
   await expect(parts, "and the step stays").toBeVisible();
   expect(await mediaShell(page).then((shell) => shell.installs), "nothing downloads").toEqual([]);
 });
-
