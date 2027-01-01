@@ -166,6 +166,11 @@ describe("rules reference", () => {
     expect(held).not.toContain("empowered");
   });
 
+  test("what only the villain holds is on the table too", () => {
+    const entry = rulesGlossaryOf(withVillainStatuses({ empowered: 1 }), POOL_DEPS).find((e) => e.id === "empowered");
+    expect(entry?.cardRefs.map((ref) => ref.instanceId)).toEqual([villainId()]);
+  });
+
   test("the entries are marked as preview wording, and read in Spanish", () => {
     expect(previewEntries().map((entry) => entry.playerCiteLabel)).toEqual(
       Array(4).fill("Preview wording from Core Set 2"),

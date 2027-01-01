@@ -73,8 +73,12 @@ export function logTickerOf(
   gate: { readonly locked: boolean; readonly reason: string | null },
 ): LogTicker {
   if (gate.locked) return { text: `Unlocks after ${gate.reason ?? "this lesson"}`, enabled: false };
+  // The line has no room for status chips, so it says the status in words ("Rhino is" alone names none).
   const newest = log.lines.at(-1);
-  return { text: newest ? shownLine(newest).text : "What happens at the table is written here.", enabled: true };
+  return {
+    text: newest ? plainLogLine(shownLine(newest)).text : "What happens at the table is written here.",
+    enabled: true,
+  };
 }
 
 /** A beat the villain phase has shown, for the log while the phase replays. */

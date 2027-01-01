@@ -329,10 +329,12 @@ function toRulesEntry(entry: GlossaryEntry, cardRefs: readonly RulesCardRef[] = 
   };
 }
 
-/** Every instance id "on the table" right now: identities, play areas, the villain area, the main scheme, and whatever is attached to or boosted onto any of those. */
+/** Every instance id "on the table" right now: identities, play areas, villains, the villain area, the main scheme, and whatever is attached to or boosted onto any of those. */
 function tableInstanceIds(state: GameState): readonly InstanceId[] {
   const seats = state.players.flatMap((player) => [player.identity.instanceId, ...player.playArea]);
-  const base = [...seats, ...state.villainArea, state.mainScheme.instanceId];
+  // A villain has its own place in the state, outside the villain area; a defeated stage is out of play.
+  const villains = state.villains.filter((v) => !v.defeated || v.defeatedInPlay).map((v) => v.instanceId);
+  const base = [...seats, ...villains, ...state.villainArea, state.mainScheme.instanceId];
   const withHosted = new Set<InstanceId>(base);
   for (const id of base) {
     const instance = getInstance(state, id);
