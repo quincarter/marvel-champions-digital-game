@@ -465,7 +465,10 @@ export async function dragsUpgradesAndSupports(
   expect(errors).toEqual([]);
 }
 
-/** On a phone, a sideways swipe along the opened row of upgrades uses none of them, wherever the finger lifts. */
+/**
+ * On a phone, a sideways swipe along a hero's stacked upgrades brings the next one to the front and uses none of them,
+ * wherever the finger lifts. (Playmat lays them side by side and scrolls nothing there, so a pull any way is a drag.)
+ */
 export async function swipeAlongUpgradesUsesNothing(page: Page, layout: string): Promise<void> {
   await page.setViewportSize({ width: 375, height: 667 });
   await keepLayoutIn(page, layout);
@@ -473,33 +476,22 @@ export async function swipeAlongUpgradesUsesNothing(page: Page, layout: string):
   await settle(page);
   const start = await abilityTable(page);
   const press = await pointer(page, true);
-  const apart = async () => {
-    const one = await focusRect(page, `card:${start.gauntlets}`);
-    const other = await focusRect(page, `card:${start.helmet}`);
-    return one !== null && other !== null && Math.abs(one.x - other.x) >= Math.max(one.width, other.width);
-  };
-  for (let presses = 0; presses < 3 && !(await apart()); presses++) {
-    await press.down(await middle(page, start.helmet));
-    await press.up();
-    await settle(page);
+  const width = async (id: string) => (await focusRect(page, `card:${id}`))!.width;
+  expect(await width(start.gauntlets), "the Gauntlets are in front").toBeGreaterThan(await width(start.helmet));
+  const [at, minion] = [await middle(page, start.gauntlets), await middle(page, start.minion)];
+  await press.down(at);
+  for (const x of [12, 24, 40, 60]) {
+    await press.move({ x: at.x - x, y: at.y + 1 });
+    await page.waitForTimeout(30);
   }
-  expect(await apart(), "the row is open").toBe(true);
-  for (const [from, to] of [
-    [start.gauntlets, start.minion],
-    [start.helmet, start.side],
-  ] as const) {
-    const [at, over] = [await middle(page, from), await middle(page, to)];
-    await press.down(at);
-    for (const x of [12, 24, 40]) {
-      await press.move({ x: at.x + x, y: at.y + 2 });
-      await page.waitForTimeout(16);
-    }
-    await press.move(over);
-    await page.waitForTimeout(60);
-    expect(await aimOf(page)).toBeNull();
-    await press.up();
-    await page.waitForTimeout(300);
-    expect(await activeScenes(page)).not.toContain("InspectOverlay");
-    expect(await abilityTable(page)).toEqual(start);
-  }
+  expect(await width(start.helmet), "the swipe brought the Helmet forward").toBeGreaterThan(
+    await width(start.gauntlets),
+  );
+  await press.move(minion);
+  await page.waitForTimeout(60);
+  expect(await aimOf(page)).toBeNull();
+  await press.up();
+  await page.waitForTimeout(300);
+  expect(await activeScenes(page)).not.toContain("InspectOverlay");
+  expect(await abilityTable(page)).toEqual(start);
 }
