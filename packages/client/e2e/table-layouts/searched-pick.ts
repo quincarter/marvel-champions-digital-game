@@ -100,7 +100,7 @@ export function searchedOnTableTests(table: string, pick: Pick, sizes: readonly 
       const peekBack = async () => (await tileRects(page)).find(([key]) => key === "peek-back")?.[1] ?? null;
       await clickText(page, "Peek", { until: async () => (await peekBack()) !== null });
       expect(await hasText(page, "Make the Call: make the Call"), "the banner names the card once").toBe(false);
-      await page.keyboard.press("Escape");
+      await page.keyboard.press("r");
       await waitFor(() => ally(page), "the allies again", 20_000);
       await page.waitForTimeout(900);
       await page.keyboard.press("Escape");
