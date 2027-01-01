@@ -66,6 +66,7 @@ import {
 } from "./log-words.js";
 import { LOG_LINES_EN } from "../i18n/log-lines-en.js";
 import { followActivations, NO_ACTIVATIONS, type ActivationOutcome, type ActivationState } from "./log-activations.js";
+import { keywordWaitsAfter, waitsToSay, type KeywordWait } from "./keyword-waits.js";
 import { isLastSpaceTaken } from "./grid-space-name.js";
 
 /**
@@ -184,6 +185,8 @@ export interface LogState {
   readonly activations?: ActivationState;
   /** The thwarts under way: a choice in the middle of one puts its threat in a later command. */
   readonly thwarts?: readonly OpenThwart[];
+  /** Keywords waiting for a reveal to finish that no line has mentioned yet (`keyword-waits.ts`). */
+  readonly waits?: readonly KeywordWait[];
   readonly lines: readonly LogEntry[];
   /** Beats so far in the current round, for the `R3.5` reference. */
   readonly round: number;
@@ -315,6 +318,7 @@ export function appendEvents(
   let heading = log.heading ?? t("logLine.row.setup");
   let activations = log.activations ?? NO_ACTIVATIONS;
   let thwarts = log.thwarts ?? [];
+  let waits = log.waits ?? [];
   // One person may play several heroes, each "you" in turn, so the new tables' rows name them all.
   const you = state.players.length > 1 ? null : perspectiveId;
   /** What the attacks and schemes that landed in these events came to. */
@@ -330,6 +334,8 @@ export function appendEvents(
     heading: string;
     thwarts: readonly OpenThwart[];
     of?: string;
+    /** Says no event of its own, so has no pictures or sums. */
+    plain?: true;
   }[] = [];
   let previous: GameEvent | undefined;
   // Cards a surge dealt that have not been revealed since, kept in event order as the loop runs: a deal from any other
@@ -353,6 +359,7 @@ export function appendEvents(
       heading,
       activations,
       thwarts,
+      waits,
       surgeDealt: surgeDealt.slice(-40),
       dealtBefore: dealtBefore.slice(-40),
     },
@@ -381,6 +388,7 @@ export function appendEvents(
     const followed = followActivations(activations, event);
     activations = followed.state;
     thwarts = thwartsAfter(thwarts, event);
+    waits = keywordWaitsAfter(waits, event);
     if (followed.outcome) {
       came.set(followed.outcome.of, followed.outcome.came);
       cameAt.set(followed.outcome.of, at);
@@ -405,6 +413,21 @@ export function appendEvents(
     previous = event;
     if (event.type === "encounterCardRevealed") unmark(event.instanceId);
     if (!described) continue;
+    // Something is about to happen while a keyword still waits: say why it has not resolved, once, first (#1827).
+    const toSay = waitsToSay(waits);
+    waits = toSay.waits;
+    for (const wait of toSay.due) {
+      beat += 1;
+      const card = cardNamer(event, state, undefined, { events: known, at })(wait.revealInstanceId);
+      fresh.push({
+        fields: { id: `line-${nextId++}`, ref: `R${round}.${beat}`, round, tags: [], voice: "scenario" },
+        words: t(`logLine.keywordWaits.${wait.keyword}`, { card }),
+        at,
+        heading,
+        thwarts,
+        plain: true,
+      });
+    }
     beat += 1;
     fresh.push({
       fields: {
@@ -432,23 +455,24 @@ export function appendEvents(
     if (log.lines.length + i < dropped) return;
     const event = known[line.at]!;
     // The exported text (`links` off) shows no pictures or sums, so it needs no facts either.
-    const facts = links
-      ? factsOf(event, {
-          state,
-          viewer: you,
-          events: known,
-          at: line.at,
-          heading: line.heading,
-          ...(line.of !== undefined ? { of: line.of } : {}),
-          thwarts: line.thwarts,
-          card: cardNamer(event, state, undefined, { events: known, at: line.at }),
-          shownThen: (id) => shownThen(id, event, state, { events: known, at: line.at }),
-          onlyOption: onlyOptionBefore({ events: known, at: line.at }),
-          heldAtZero:
-            event.type === "damageDealt" &&
-            villainHeldAtZero(state, deps, event.targetInstanceId, { events: known, at: line.at }),
-        })
-      : null;
+    const facts =
+      links && !line.plain
+        ? factsOf(event, {
+            state,
+            viewer: you,
+            events: known,
+            at: line.at,
+            heading: line.heading,
+            ...(line.of !== undefined ? { of: line.of } : {}),
+            thwarts: line.thwarts,
+            card: cardNamer(event, state, undefined, { events: known, at: line.at }),
+            shownThen: (id) => shownThen(id, event, state, { events: known, at: line.at }),
+            onlyOption: onlyOptionBefore({ events: known, at: line.at }),
+            heldAtZero:
+              event.type === "damageDealt" &&
+              villainHeldAtZero(state, deps, event.targetInstanceId, { events: known, at: line.at }),
+          })
+        : null;
     lines.push({
       ...line.fields,
       words: line.words,

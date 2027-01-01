@@ -1,0 +1,162 @@
+/**
+ * Issue #1827, section 2.5 (suggested by @bluefireF5ran): a keyword held until a card is fully revealed (RRG 1.8
+ * "Reveal", p. 38) gets one log line when something else happens first. Played on the engine's own commands against the
+ * real Gang-Up (01189), with the log written after every command.
+ */
+import { cardId, PLAYABLE_CARDS } from "@mc/content";
+import { applyCommand, type Command, type GameEvent, type GameState, type InstanceId } from "@mc/engine";
+import { describe, expect, test } from "vitest";
+import { POOL_DEPS } from "../content/pool.js";
+import { LocalEngineHost } from "../engine/local-host.js";
+import { inLanguage } from "../i18n/translate.js";
+import { playToHeroForm } from "../store/dev-amplify-withheld-game.js";
+import { SessionStore } from "../store/session-store.js";
+import { appendEvents, emptyLog } from "./log-lines.js";
+import { shownLine } from "./log-words.js";
+
+interface Harness {
+  stackEncounterDeck(state: GameState, ...codes: string[]): GameState;
+}
+interface Staging {
+  encounterCardInVillainArea(state: GameState, code: string): { state: GameState; id: InstanceId };
+}
+const HARNESS = import.meta.glob("../../../cards/src/testing/harness.ts");
+const STAGING = import.meta.glob("../../../cards/src/testing/staging.ts");
+const load = async <T>(glob: Record<string, () => Promise<unknown>>): Promise<T> =>
+  (await Object.values(glob)[0]!()) as T;
+
+const ADVANCE = "01186";
+const GANG_UP = "01189";
+const HYDRA_MERCENARY = "01101";
+const COLOSSUS = "45031";
+const HELLCAT = "56079"; // Quickstrike; "When Revealed: You are stunned…"
+const WASP = "56074"; // Teamwork (Avenger); "When Revealed: Place 1 threat on the main scheme."
+
+/** `id` printed as `code`, for a card this game's decks do not hold. */
+function printedAs(state: GameState, id: InstanceId, code: string): GameState {
+  const card = PLAYABLE_CARDS.find((c) => c.id === cardId(code))!;
+  return {
+    ...state,
+    cardPool: { ...state.cardPool, [card.id]: card },
+    instances: { ...state.instances, [id]: { ...state.instances[id]!, cardId: card.id } },
+  };
+}
+
+interface Table {
+  /** A Hydra Mercenary engaged with him, printed as this card. */
+  minion?: string;
+  /** The card he is dealt, Gang-Up unless said. */
+  dealt?: string;
+  colossus?: boolean;
+  /** Two Hydra Mercenaries engaged rather than one. */
+  minions?: 2;
+}
+
+async function table(options: Table = {}): Promise<GameState> {
+  const { minion = options.minions ? HYDRA_MERCENARY : undefined, dealt = GANG_UP, colossus = false } = options;
+  const store = new SessionStore(new LocalEngineHost());
+  const players = [{ starterDeckId: "core-black-panther-protection" }];
+  await store.start({ scenarioId: "rhino", difficulty: "standard", players, seed: 21 });
+  await playToHeroForm(store);
+  let state = store.state.game!;
+  for (let n = 0; minion && n < (options.minions ?? 1); n++) {
+    const placed = (await load<Staging>(STAGING)).encounterCardInVillainArea(state, HYDRA_MERCENARY);
+    const seat = state.players[0]!;
+    state = {
+      ...placed.state,
+      villainArea: placed.state.villainArea.filter((id) => id !== placed.id),
+      players: [{ ...placed.state.players[0]!, playArea: [...seat.playArea, placed.id] }],
+      instances: {
+        ...placed.state.instances,
+        [placed.id]: { ...placed.state.instances[placed.id]!, engagedWith: seat.playerId, controllerId: null },
+      },
+    };
+    if (minion !== HYDRA_MERCENARY) state = printedAs(state, placed.id, minion);
+  }
+  if (colossus) {
+    state = printedAs(state, state.players[0]!.hand.at(-1)!, COLOSSUS);
+  }
+  // Rhino's boost card for his activation, the card dealt, then his boost card for Gang-Up's attack.
+  const stacked = (await load<Harness>(HARNESS)).stackEncounterDeck(state, ADVANCE, GANG_UP, ADVANCE);
+  if (dealt === GANG_UP) return stacked;
+  return printedAs(stacked, Object.values(stacked.encounterDecks)[0]!.deck[1]!, dealt);
+}
+
+/** Ends the turn. Colossus is played only once Gang-Up is out, paid with everything offered. */
+function endTurn(start: GameState) {
+  let state = start;
+  let log = emptyLog();
+  const events: GameEvent[] = [];
+  const codeOf = (id: InstanceId): string => state.instances[id]!.cardId as string;
+  const step = (next: Command): void => {
+    const result = applyCommand(state, next, POOL_DEPS);
+    if (!result.ok) throw new Error(`${next.type}: ${JSON.stringify(result)}`);
+    state = result.state;
+    events.push(...result.events);
+    log = appendEvents(log, result.events, state, state.players[0]!.playerId, POOL_DEPS);
+  };
+  step({ type: "endTurn", playerId: state.players[0]!.playerId });
+  for (let guard = 0; guard < 60 && state.pendingChoice && !state.outcome; guard++) {
+    const choice = state.pendingChoice;
+    const out = events.some((e) => e.type === "encounterCardRevealed" && codeOf(e.instanceId) === GANG_UP);
+    const wanted = out ? choice.options.find((o) => o.optionId.includes("colossus-interrupt")) : undefined;
+    const paying = choice.prompt.kind === "spendResources" || choice.prompt.kind === "chooseCards";
+    step({
+      type: "resolveChoice",
+      playerId: choice.playerId,
+      choiceId: choice.choiceId,
+      selectedOptionIds: wanted
+        ? [wanted.optionId]
+        : choice.options.slice(0, paying ? choice.maxSelections : choice.minSelections).map((o) => o.optionId),
+    });
+  }
+  const text = (): string[] => log.lines.map(shownLine).map((line) => line.text);
+  return { state, events, en: text(), es: inLanguage("es", text) };
+}
+
+const waiting = (lines: readonly string[]): string[] => lines.filter((line) => /waits until|espera a que/.test(line));
+
+describe("a keyword waiting for a reveal to finish (#1827)", () => {
+  test("retaliate: said once, before the minion's attack that happens first", async () => {
+    const run = endTurn(await table({ minion: HYDRA_MERCENARY }));
+    expect(waiting(run.en)).toEqual(["Retaliate waits until Gang-Up is fully revealed."]);
+    expect(waiting(run.es)).toEqual(["Represalia espera a que Gang-Up se revele por completo."]);
+  });
+
+  test("retaliate: said once for the whole card, however many attacks it is held against", async () => {
+    const run = endTurn(await table({ minions: 2 }));
+    expect(run.events.filter((e) => e.type === "keywordWaits")).toHaveLength(3);
+    expect(waiting(run.en)).toEqual(["Retaliate waits until Gang-Up is fully revealed."]);
+  });
+
+  test("retaliate: nothing said when it resolves with nothing in between", async () => {
+    const run = endTurn(await table());
+    expect(waiting(run.en)).toEqual([]);
+  });
+
+  test("toughness: Colossus, played to defend during Gang-Up, is hit without his tough card", async () => {
+    const run = endTurn(await table({ colossus: true }));
+    expect(waiting(run.en)).toContain("Toughness waits until Gang-Up is fully revealed.");
+  });
+
+  test("a minion that only has to wait for its own reveal to end says nothing", async () => {
+    for (const dealt of ["37026", "38030", "21067"]) {
+      const run = endTurn(await table({ dealt }));
+      expect(waiting(run.en)).toEqual([]);
+    }
+  });
+
+  test("quickstrike: Hellcat's attack waits behind her own When Revealed", async () => {
+    const run = endTurn(await table({ dealt: HELLCAT }));
+    const said = "Quickstrike waits until Hellcat is fully revealed.";
+    expect(waiting(run.en)).toEqual([said]);
+    expect(run.en.indexOf(said)).toBeLessThan(run.en.findIndex((line) => line.endsWith("(Quickstrike).")));
+    expect(waiting(run.es)).toEqual(["Ataque veloz espera a que Hellcat se revele por completo."]);
+  });
+
+  test("teamwork: Wasp's activation waits behind her own When Revealed", async () => {
+    const run = endTurn(await table({ minion: HELLCAT, dealt: WASP }));
+    expect(waiting(run.en)).toEqual(["Teamwork waits until Wasp is fully revealed."]);
+    expect(waiting(run.es)).toEqual(["Trabajo en equipo espera a que Wasp se revele por completo."]);
+  });
+});

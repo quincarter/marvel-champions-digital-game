@@ -1691,6 +1691,23 @@ export type GameEvent =
       readonly amount: number;
     }
   /**
+   * A keyword of `instanceId` was triggered while `revealInstanceId` is being revealed, and waits for the end of that
+   * reveal (RRG 1.8 "Reveal", p. 38; `resolve/reveal-hold.ts`): the tough status card of a character that entered play,
+   * a retaliate, a revealed minion's quickstrike or teamwork. It says nothing about whether the keyword will still do
+   * anything when its turn comes. Told again, naming the outer card, when a reveal inside another hands it outward.
+   */
+  | {
+      readonly type: "keywordWaits";
+      readonly keyword: "toughness" | "retaliate" | "quickstrike" | "teamwork";
+      readonly instanceId: InstanceId;
+      readonly revealInstanceId: InstanceId;
+    }
+  /** The steps of `revealInstanceId`'s reveal are over, so nothing waits on it any more. */
+  | {
+      readonly type: "keywordWaitsOver";
+      readonly revealInstanceId: InstanceId;
+    }
+  /**
    * A villain's next stage was revealed with no defeat (`EffectSpec revealNextVillainStage`; docs/phase7-wave8.md
    * §3.18): it is now at `stageIndex`, the printed stage `toStageNumber`, at full hit points with everything on it
    * kept. A stage reached by defeating the one before it is `villainStageAdvanced` and never this.
