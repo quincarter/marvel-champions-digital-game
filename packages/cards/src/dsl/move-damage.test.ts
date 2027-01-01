@@ -1,8 +1,9 @@
 /** `moveDamage` (#1827): the DSL wrapper of the engine effect, its `bind` and its refusals. */
 
+import type { EffectSpec } from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import { heroAction } from "./abilities.js";
-import { chooseTarget, draw, ifThen, moveDamage } from "./effects.js";
+import { attack, chooseTarget, dealDamage, draw, ifThen, moveDamage } from "./effects.js";
 import { validateDefinition } from "./validate.js";
 import { chosen, each, query, self, theVillain, varAtLeast, varOf, yourIdentity } from "./values.js";
 
@@ -28,6 +29,27 @@ describe("moveDamage", () => {
     expect(validateDefinition(heroAction(moveDamage(self, self, { amount: 1 })))).toEqual([
       "moveDamage: the damage is moved from a character to that same character",
     ]);
+  });
+
+  it("refuses a move to an enemy in an (attack) ability, whose attack moves it; one to a friendly character is fine", () => {
+    const problem =
+      "moveDamage: damage an (attack) ability moves to an enemy is its attack's; use attack(n, enemy, { moveDamageFrom })";
+    const attackWith = (...effects: EffectSpec[]) => validateDefinition(heroAction({ label: "attack" }, ...effects));
+    expect(attackWith(moveDamage(yourIdentity, theVillain, { amount: 2 }))).toEqual([problem]);
+    const chosenMove = moveDamage(yourIdentity, chosen("to"), { amount: 2 });
+    expect(attackWith(chooseTarget("to", query("character")), chosenMove)).toEqual([problem]);
+    expect(attackWith(dealDamage(1, theVillain), chooseTarget("to", query("ally")), chosenMove)).toEqual([]);
+    expect(attackWith(attack(2, theVillain, { moveDamageFrom: yourIdentity }))).toEqual([]);
+  });
+
+  it("refuses each(...) for either end of an attack that moves its damage", () => {
+    const several = [
+      "attack: with moveDamageFrom, damage moves from one character to one enemy; choose each with chooseTarget, not each(...)",
+    ];
+    const attackOn = (target: Parameters<typeof attack>[1], moveDamageFrom: Parameters<typeof attack>[1]) =>
+      validateDefinition(heroAction({ label: "attack" }, attack(1, target, { moveDamageFrom })));
+    expect(attackOn(each(query("enemy")), yourIdentity)).toEqual(several);
+    expect(attackOn(theVillain, each(query("ally")))).toEqual(several);
   });
 
   it("refuses an end that names several characters: a move has one of each", () => {

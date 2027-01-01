@@ -1115,13 +1115,20 @@ function reportResults(ctx: Ctx, frame: Frame<"event">, happened: boolean): void
   if (!happened && gatesThen) {
     const about = "enemyInstanceId" in frame.event ? (frame.event.enemyInstanceId ?? undefined) : undefined;
     // An attack gates a "then" only when it moves its damage (`attack.movesDamage`).
-    const cause = frame.event.kind === "attack" ? "attackCancelled" : "activationDidNotHappen";
+    const notMade = frame.cancelled ? "attackCancelled" : "attackNotMade";
+    const cause = frame.event.kind === "attack" ? notMade : "activationDidNotHappen";
     markPreThenUnresolved(ctx, frameId, cause, about);
   }
   // Each place it writes results, once (`ReportTarget.alsoReportTo`: a redirect binding its own damage result also
   // reports where the damage it replaced would have).
   for (const { frameId, prefix } of resultsDestinations(frame.reportTo))
     writeResults(ctx, frame, happened, frameId, prefix);
+}
+
+/** Reports now that the event was not made, and nothing more when its frame finishes. */
+function reportNotMade(ctx: Ctx, frame: Frame<"event">): void {
+  reportResults(ctx, frame, false);
+  updateFrame(ctx, frame.frameId, (f) => (f.kind === "event" ? { ...f, reportTo: null } : f));
 }
 
 function writeResults(ctx: Ctx, frame: Frame<"event">, happened: boolean, frameId: FrameId, prefix: string): void {
@@ -3291,15 +3298,16 @@ function attackOfEliminatedResolves(
 }
 
 /**
- * The heal of an attack that moves its damage (`attack.movesDamage`; RRG 1.8 "Move", p. 30), made as the attack deals it.
- * Returns the damage the attack deals: `declared`, less what could no longer be moved. With no valid source or
- * destination any more (the attack's window healed the source, or turned the attack onto that same character or one that
- * cannot take damage) no damage is moved and none is dealt (engine reading: what the card adds to it goes with it).
+ * The heal of an attack that moves its damage (`attack.movesDamage`; RRG 1.8 "Move", p. 30), made as the attack deals
+ * it. Returns the damage the attack deals: `declared`, less what could no longer be moved. With no valid source or
+ * destination any more (the attack's window healed the source, or turned the attack onto that same character or one
+ * that cannot take damage) no damage is moved and none is dealt (engine reading: what the card adds to it goes with
+ * it).
  *
- * The heal and the damage are one occurrence (RRG 1.8 "Triggering Condition", p. 45), so what answers the heal joins the
- * attack's response window. There it is one of the attack's own conditions, all forced responses before any optional one
- * (p. 9), where `moveDamage`'s two halves are condition groups of their own (`sentence-hold.ts`). Nothing interrupts
- * this heal: it opens no window of its own (engine reading).
+ * The heal and the damage are one occurrence (RRG 1.8 "Triggering Condition", p. 45), so what answers the heal joins
+ * the attack's response window. There it is one of the attack's own conditions, all forced responses before any
+ * optional one (p. 9), where `moveDamage`'s two halves are condition groups of their own (`sentence-hold.ts`). Nothing
+ * interrupts this heal: it opens no window of its own (engine reading).
  */
 function moveAttackDamage(
   ctx: Ctx,
@@ -3373,6 +3381,8 @@ function applyPlayerAttack(
         reason: "attackerLeftPlay",
       });
     }
+    // An attack that moves its damage made no move if it ends here, so a later "then" is skipped ("'Then'", p. 44).
+    if (attack.movesDamage && marked?.kind === "event") reportNotMade(ctx, marked);
     return;
   }
   // The attack of an "(attack)" ability with no attack effect (owner ruling Q48, `attack-ability.ts`): it deals no
@@ -3558,8 +3568,7 @@ function applyPlayerAttack(
 function abortForLeftTarget(ctx: Ctx, frameId: FrameId, characterId: InstanceId, kind: "attack" | "thwart"): void {
   const frame = findFrame(ctx.state, frameId);
   if (frame?.kind !== "event") return;
-  reportResults(ctx, frame, false);
-  updateFrame(ctx, frameId, (f) => (f.kind === "event" ? { ...f, reportTo: null } : f));
+  reportNotMade(ctx, frame);
   const stack = ctx.state.stack;
   const at = stack.findIndex((f) => f.frameId === frameId);
   const powerOfCharacter = (f: StackFrame): boolean =>

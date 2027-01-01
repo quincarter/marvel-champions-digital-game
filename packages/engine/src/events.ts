@@ -58,7 +58,8 @@ export type PreThenFailure =
   | "attackCancelled"
   /**
    * An `attack` effect made no attack: every enemy it named may not be attacked (guard, a `cannotAttack` rule), each
-   * logged as `attackTargetSkipped` (RRG 1.8 "Guard", p. 21). `instanceId`: the first enemy it named.
+   * logged as `attackTargetSkipped` (RRG 1.8 "Guard", p. 21). `instanceId`: the first enemy it named. Also, without
+   * one, an attack that moves its damage whose attacker left play before the move (`playerAttackEnded`).
    */
   | "attackNotMade"
   /**

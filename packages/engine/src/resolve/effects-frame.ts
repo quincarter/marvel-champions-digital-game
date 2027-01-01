@@ -710,7 +710,7 @@ function beginEffectAfterCost(ctx: Ctx, frame: Frame<"effects">): boolean {
 }
 
 function statusAheadOfDamage(ctx: Ctx, frame: Frame<"effects">, effect: EffectSpec, context: EffectContext): boolean {
-  if (effect.kind !== "dealDamage" && effect.kind !== "attack") return false;
+  if (effect.kind !== "dealDamage" && effect.kind !== "attack" && effect.kind !== "moveDamage") return false;
   let damaged: readonly InstanceId[] | null = null;
   for (let at = frame.cursor + 1; at < frame.effects.length; at++) {
     const later = frame.effects[at];

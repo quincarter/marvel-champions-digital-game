@@ -73,7 +73,9 @@ const SWITCH = card("switch", [pickCharacter("from"), pickCharacter("to"), move(
 const GIVE_AND_DRAW = card("givedraw", [move(HERO, VILLAIN, 2), { kind: "draw", player: you, amount: n(1) }]);
 const NO_HEAL = rule("noheal", { kind: "cannotBeHealed", target: { categories: ["identity"] } });
 const NO_DAMAGE = rule("nodamage", { kind: "cannotTakeDamage", target: { categories: ["villain"] } });
-/** "Forced Response: After a character is healed / dealt damage, place 1 counter here", one each, to see what is heard. */
+/**
+ * "Forced Response: After a character is healed / dealt damage, place 1 counter here", one each, to see what is heard.
+ */
 const HEAR_HEAL = ability(
   "ear.heal",
   { kind: "response", forced: true, on: { on: "healDamage", playerIs: "controller" } },
@@ -167,6 +169,33 @@ const HURT_FIRST = card("hurtfirst", [
   { kind: "dealDamage", target: HERO, amount: n(2) },
   move(HERO, slot("to"), 2),
 ]);
+/** "Choose an ally. Deal 1 damage to each ally. Move 1 damage from that ally to the villain." */
+const HURT_SOURCE = card("hurtsource", [
+  { kind: "chooseTarget", slot: "from", chooser: you, query: { categories: ["ally"] } },
+  { kind: "dealDamage", target: { kind: "each", query: { categories: ["ally"] } }, amount: n(1) },
+  move(slot("from"), VILLAIN, 1),
+]);
+/** "Choose the villain. Assign 2 damage among your identity. Move 2 damage from it to that enemy." */
+const ASSIGN_FIRST = card("assignfirst", [
+  enemyTo,
+  { kind: "assignDamage", amount: n(2), among: { categories: ["identity"] }, chooser: you },
+  move(HERO, slot("to"), 2),
+]);
+/** "(attack): Move 1 damage from your identity to the villain / an enemy": the move as an attack's damage. */
+const attackMove = (from: TargetRef, to: TargetRef): EffectSpec => ({
+  kind: "attack",
+  target: to,
+  amount: n(1),
+  moveDamageFrom: from,
+});
+const attackCard = (id: string, effects: readonly EffectSpec[]) => {
+  const use = stubAbility(`${id}.action`, { trigger: { kind: "action" }, label: ["attack"], effects });
+  return { use, card: stubSupport({ id, cost: 0, abilities: [use.ref] }) };
+};
+const ATTACK_FIXED = attackCard("attackfixed", [attackMove(HERO, VILLAIN)]);
+const ATTACK_CHOSEN = attackCard("attackchosen", [enemyTo, attackMove(HERO, slot("to"))]);
+/** The source is chosen: "(attack): Move 1 damage from a friendly character to the villain." */
+const ATTACK_FROM = attackCard("attackfrom", [friendly("from"), attackMove(slot("from"), VILLAIN)]);
 /** "Move 1 damage from your identity to a minion" that names its minion instead of choosing it. */
 const NOBODY = card("nobody", [move(HERO, { kind: "each", query: { categories: ["minion"] } }, 1)]);
 
@@ -189,6 +218,11 @@ const SUPPORTS = [
   SAME_SLOT,
   TWICE,
   HURT_FIRST,
+  HURT_SOURCE,
+  ASSIGN_FIRST,
+  ATTACK_FIXED,
+  ATTACK_CHOSEN,
+  ATTACK_FROM,
 ];
 const CARDS = [...SUPPORTS.map((entry) => entry.card), EAR, SEER, BUDDY];
 const deps = depsOf(...SUPPORTS.map((entry) => entry.use), HEAR_HEAL, HEAR_DAMAGE, SEE_VILLAIN);
@@ -440,6 +474,41 @@ describe("moveDamage with no valid source or destination is not made", () => {
     const { state, ids } = table(1, TWICE.card, BUDDY);
     const after = run(state, ids[0]!, TWICE.use).state;
     expect([hero(after), ids[1]!, villain(after)].map((id) => damage(after, id))).toEqual([0, 0, 1]);
+  });
+
+  it("an effect before the move that damages its source: the source is offered undamaged, and the move made", () => {
+    const { state, ids } = table(0, HURT_SOURCE.card, BUDDY);
+    const after = run(state, ids[0]!, HURT_SOURCE.use).state;
+    expect([damage(after, ids[1]!), damage(after, villain(after))]).toEqual([0, 1]);
+  });
+
+  it("assigned damage counts as an effect that may damage the source", () => {
+    const { state, ids } = table(0, ASSIGN_FIRST.card);
+    const after = run(state, ids[0]!, ASSIGN_FIRST.use).state;
+    expect([damage(after, hero(after)), damage(after, villain(after))]).toEqual([0, 2]);
+  });
+
+  it("an '(attack)' that only moves damage is offered as moveDamage is: with a source to move it from", () => {
+    for (const shape of [ATTACK_FIXED, ATTACK_CHOSEN, ATTACK_FROM]) {
+      const hurt = table(1, shape.card);
+      expect(offered(hurt.state, hurt.ids[0]!)).toBe(true);
+      const unhurt = table(0, shape.card);
+      refused(unhurt.state, unhurt.ids[0]!, shape.use);
+      const unhealable = table(1, shape.card, NO_HEAL.card);
+      refused(unhealable.state, unhealable.ids[0]!, shape.use);
+      // A stunned hero's attempt discards the stunned card, whatever there is to move (RRG 1.8 "Stun", p. 41).
+      const stunned = change(unhurt.state, hero(unhurt.state), {
+        statuses: { ...mustInstance(unhurt.state, hero(unhurt.state)).statuses, stunned: 1 },
+      });
+      expect(offered(stunned, unhurt.ids[0]!)).toBe(true);
+    }
+  });
+
+  it("an '(attack)' whose source is chosen offers only a character the damage can leave", () => {
+    const { state, ids } = table(1, ATTACK_FROM.card, BUDDY);
+    const opened = applyCommand(state, using(ids[0]!, ATTACK_FROM.use), deps);
+    if (!opened.ok) throw new Error(opened.error.message);
+    expect(opened.state.pendingChoice?.options.map((o) => o.optionId)).toEqual([hero(state)]);
   });
 
   it("an effect before the move that damages its source: the destination is still offered, and the move made", () => {

@@ -903,7 +903,8 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
     addCounters("item", eventPaidAmount("mental")),
   ),
   // Move 1 damage from one character to another (one of the things That Shouldn't Be There, community pack
-  // `gwenpool-ptt`, can move; #1827), and the damage moved read back: `moveDamage`'s `bind`, which Daredevil (31014) does not use.
+  // `gwenpool-ptt`, can move; #1827), and the damage moved read back: `moveDamage`'s `bind`, which Daredevil (31014)
+  // does not use.
   "engine-only.move-damage": action(
     chooseTarget("from", query("character")),
     chooseTarget("to", query("character")),

@@ -2463,7 +2463,8 @@ export type EffectSpec =
    * "(attack)": "Deal N damage to an enemy" resolved as an attack by your
    * identity (or `attacker`): guard, retaliate, "after X attacks" and overkill
    * all apply. Pair with `label: ["attack"]` on the ability. `moveDamageFrom`
-   * is "move N damage from your hero to an enemy" (capped by the damage there).
+   * is "move N damage from your hero to an enemy" (capped by the damage there);
+   * one move, so one enemy: of several named, the first it may attack.
    */
   | {
       readonly kind: "attack";
@@ -5998,11 +5999,13 @@ export type EffectSpec =
    * fields are named as they are there.
    *
    * RRG 1.8 "Move" (p. 30): the damage moved off `moveDamageFrom` is healed from it and the damage moved to `target` is
-   * dealt to it, so a `healDamage` event, then a `dealDamage` event of the damage healed, never more than `amount` asked.
-   * It is one occurrence, so the responses to both share one window after both ("Triggering Condition", p. 45), and a
-   * later `then` is skipped when the move is not made in full ("'Then'", p. 44). Each half keeps its own rules: the heal takes no more than the damage there ("Heal", p. 22); the damage discards a tough status card
-   * (FAQ "Vibranium Suit (#49)", p. 58: "Does moving damage discard tough status cards …? Yes") and can be prevented, increased or defeat the
-   * character, none of which changes what was healed (rulings RRG 1.0 to 1.4, Vibranium Suit with Warrior Skill).
+   * dealt to it, so a `healDamage` event, then a `dealDamage` event of the damage healed, never more than `amount`
+   * asked. It is one occurrence, so the responses to both share one window after both ("Triggering Condition", p. 45),
+   * and a later `then` is skipped when the move is not made in full ("'Then'", p. 44). Each half keeps its own
+   * rules: the heal takes no more than the damage there ("Heal", p. 22); the damage discards a tough status card (FAQ
+   * "Vibranium Suit (#49)", p. 58: "Does moving damage discard tough status cards …? Yes") and can be prevented,
+   * increased or defeat the character, none of which changes what was healed (rulings RRG 1.0 to 1.4, Vibranium Suit
+   * with Warrior Skill).
    *
    * "If there is no valid source or destination for a move, the move cannot be made": nothing happens, neither half,
    * with no damage on the source, a source that cannot be healed (ruling Dec 8, 2023, Ruling 125), a target that

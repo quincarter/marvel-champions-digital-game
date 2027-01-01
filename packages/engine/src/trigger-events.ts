@@ -434,8 +434,8 @@ export type TriggerEventBody =
       /**
        * The damage this attack moves (`EffectSpec attack.moveDamageFrom`, Vibranium Suit), healed off `fromInstanceId`
        * by `playerId` as the attack deals its damage, so an attack cancelled in its window heals nothing. Its
-       * `amount` is part of the event's own (which adds the card's bonuses). Absent on an attack that moves none, and on
-       * one saved by an earlier version, whose source was healed as it was declared.
+       * `amount` is part of the event's own (which adds the card's bonuses). Absent on an attack that moves none, and
+       * on one saved by an earlier version, whose source was healed as it was declared.
        */
       readonly movesDamage?: {
         readonly fromInstanceId: InstanceId;

@@ -145,6 +145,57 @@ const PIERCING_MOVE = attackEvent("piercing-move", [
   aMinion,
   { kind: "attack", target: slot("m"), amount: n(2), keywords: ["piercing"], moveDamageFrom: yourIdentity },
 ]);
+const moveToVillain: EffectSpec = {
+  kind: "attack",
+  target: { kind: "villain" },
+  amount: n(2),
+  moveDamageFrom: yourIdentity,
+};
+/** "Hero Action (attack): Move 2 damage from your hero to the villain." beside another part, after it and before it. */
+const MOVE_FIRST = attackEvent("move-first", [moveToVillain, record("x")]);
+const MOVE_LAST = attackEvent("move-last", [record("x"), moveToVillain]);
+/** "(attack): Move 2 damage from Pal to a minion, as Pal's attack. Then, place 1 counter." */
+const PAL_MOVES = attackEvent("pal-moves", [
+  aMinion,
+  {
+    kind: "attack",
+    target: slot("m"),
+    amount: n(2),
+    attacker: { kind: "named", name: "pal" },
+    moveDamageFrom: { kind: "named", name: "pal" },
+    bind: "hit",
+  },
+  {
+    kind: "addCounters",
+    target: { kind: "mainScheme" },
+    counterType: "made",
+    amount: { kind: "var", name: "hit.made" },
+  },
+  { kind: "then", effects: [record("then")] },
+]);
+/** "Forced Interrupt: When an ally attacks, discard that ally." */
+const AMBUSH = stubAbility("ambush.forced-interrupt", {
+  trigger: { kind: "interrupt", forced: true, on: { on: "attack", playerIs: "controller" } },
+  effects: [{ kind: "discardFromPlay", target: { kind: "each", query: { categories: ["ally"] } } }],
+} satisfies AbilityDefinition);
+/** "The villain cannot take damage except from ranged attacks." */
+const FAR = stubAbility("far.constant", {
+  trigger: {
+    kind: "constant",
+    rules: [{ kind: "cannotTakeDamage", target: { categories: ["villain"] }, exceptAttackKeyword: "ranged" }],
+  },
+  effects: [],
+} satisfies AbilityDefinition);
+/** "Forced Interrupt: When you attack, that attack gains ranged." */
+const SCOPE = stubAbility("scope.forced-interrupt", {
+  trigger: { kind: "interrupt", forced: true, on: { on: "attack", playerIs: "controller" } },
+  effects: [{ kind: "modifyAttack", keywords: ["ranged"] }],
+} satisfies AbilityDefinition);
+/** "Your identity cannot be healed." */
+const SCAR = stubAbility("scar.constant", {
+  trigger: { kind: "constant", rules: [{ kind: "cannotBeHealed", target: { categories: ["identity"] } }] },
+  effects: [],
+} satisfies AbilityDefinition);
 /** "Forced Interrupt: When you attack, resolve this attack against your identity instead." */
 const MIRROR = stubAbility("mirror.forced-interrupt", {
   trigger: { kind: "interrupt", forced: true, on: { on: "attack", playerIs: "controller" } },
@@ -171,6 +222,9 @@ const IMMUNE = stubAbility("immune.constant", {
 const EVENTS = [
   SUIT,
   SUIT_THEN,
+  MOVE_FIRST,
+  MOVE_LAST,
+  PAL_MOVES,
   PIERCING_MOVE,
   PLAIN,
   BEGUN,
@@ -217,6 +271,10 @@ const BAIT = support("bait", LURE);
 const EAR = support("ear", HEARD);
 const WARD = support("ward", IMMUNE);
 const MIRROR_CARD = support("mirror", MIRROR);
+const TRAP = support("trap", AMBUSH);
+const HAZE = support("haze", FAR);
+const SIGHT = support("sight", SCOPE);
+const WOUND = support("wound", SCAR);
 const DECOY = { ...stubMinion({ id: "decoy", atk: 1, sch: 0, hp: 9, boostIcons: 0 }), name: "decoy" };
 
 const deps: EngineDeps = depsOf(
@@ -227,6 +285,10 @@ const deps: EngineDeps = depsOf(
   HEARD,
   IMMUNE,
   MIRROR,
+  AMBUSH,
+  FAR,
+  SCOPE,
+  SCAR,
   ...EVENTS.map((event) => event.ability),
 );
 const PLAYER_CARDS: readonly AnyCard[] = [
@@ -239,6 +301,10 @@ const PLAYER_CARDS: readonly AnyCard[] = [
   EAR,
   WARD,
   MIRROR_CARD,
+  TRAP,
+  HAZE,
+  SIGHT,
+  WOUND,
   ...EVENTS.map((event) => event.card),
 ];
 const CARDS: readonly AnyCard[] = [GOON, BODYGUARD, DECOY, BLANK, ...PLAYER_CARDS];
@@ -508,6 +574,40 @@ describe("an attack that moves damage heals its source only when the attack is m
     };
     const { state } = play({ ...t, state: damaged(tough, t.hero, 3) }, PIERCING_MOVE);
     expect(damageOn(state, t.hero)).toBe(3);
+  });
+
+  it("a keyword the attack's window grants lets the enemy take the damage, so the move is made", () => {
+    for (const event of [MOVE_FIRST, MOVE_LAST]) {
+      const t = table(GOON, HAZE, SIGHT);
+      const { state } = play({ ...t, state: damaged(t.state, t.hero, 3) }, event);
+      expect([damageOn(state, t.hero), damageOn(state, activeVillain(state).instanceId)]).toEqual([1, 2]);
+    }
+  });
+
+  it("the attacker leaves play in the window: nothing moved, the attack was not made, and a 'then' is skipped", () => {
+    const made = table(GOON, PAL);
+    const control = play({ ...made, state: damaged(made.state, made.ids[0]!, 2) }, PAL_MOVES).state;
+    expect([damageOn(control, made.minion), counter(control, "made"), counter(control, "then")]).toEqual([2, 1, 1]);
+    const t = table(GOON, PAL, TRAP);
+    const { state, events } = play({ ...t, state: damaged(t.state, t.ids[0]!, 2) }, PAL_MOVES);
+    expect(ofType(events, "playerAttackEnded")).toMatchObject([{ reason: "attackerLeftPlay" }]);
+    expect([damageOn(state, t.minion), counter(state, "made"), counter(state, "then")]).toEqual([0, 0, 0]);
+    expect(ofType(events, "preThenUnresolved").map((e) => e.cause)).toEqual(["attackNotMade"]);
+  });
+
+  it("the move cannot be made: the '(attack)' ability still makes one attack, and nothing is healed or dealt", () => {
+    for (const event of [MOVE_FIRST, MOVE_LAST]) {
+      for (const bar of [WARD, WOUND]) {
+        const t = table(GOON, bar);
+        const { state, events } = play({ ...t, state: damaged(t.state, t.hero, 3) }, event);
+        const attacks = ofType(events, "triggerEvent").filter(
+          (e) => e.phase === "initiated" && e.event.kind === "attack",
+        );
+        expect(attacks).toHaveLength(1);
+        expect([damageOn(state, t.hero), damageOn(state, activeVillain(state).instanceId)]).toEqual([3, 0]);
+        expect(counter(state, "x")).toBe(1);
+      }
+    }
   });
 
   it("a begun attack cancelled in its window: nothing is healed off the hero", () => {

@@ -121,6 +121,7 @@ import { ANY_COUNTER, landingCounterType } from "../counter-types.js";
 import {
   canBeReadied,
   cannotBeHealed,
+  canMoveDamageFrom,
   cannotFlip,
   cannotLeavePlay,
   cannotBeDealtDamage,
@@ -244,13 +245,6 @@ export const canMoveThreatFrom = (
     false,
     abilityId,
   ) === null;
-
-/**
- * Whether damage can be moved off this character by an effect of `source`: it has damage, and can be healed. RRG 1.8
- * "Move" (p. 30), as `canMoveThreatFrom`; damage moved off a character heals it (ruling Dec 8, 2023, Ruling 125).
- */
-const canMoveDamageFrom = (state: GameState, deps: EngineDeps, id: InstanceId, source: InstanceId | null): boolean =>
-  (getInstance(state, id)?.damage ?? 0) > 0 && !cannotBeHealed(state, deps, id, source);
 
 /**
  * Whether damage can be moved to this character: whether a `dealDamage` of the same ability could affect it, since
@@ -452,7 +446,7 @@ const attackerOf = (
  *
  * An attacker that cannot be told yet (a slot a later choice binds) is not judged: the target counts as valid.
  */
-export function attackCanDamage(
+function attackCanDamage(
   state: GameState,
   deps: EngineDeps,
   effect: Extract<EffectSpec, { kind: "attack" }>,
@@ -732,21 +726,15 @@ function effectCanAffect(
     if (!isSlotRef(from, slot) || refersToSlot(others, slot)) return undefined;
     return canMoveThreatFrom(state, deps, id, context.selfInstanceId, null, context.abilityId ?? null);
   }
-  if (effect.kind === "moveDamage") {
+  if (isDamageMove(effect)) {
     const { moveDamageFrom: from, target: to, ...others } = effect;
     const leaves = isSlotRef(from, slot);
     if (leaves === isSlotRef(to, slot) || refersToSlot(others, slot)) return undefined;
-    const canLeave = (from: InstanceId) => canMoveDamageFrom(state, deps, from, context.selfInstanceId);
-    const canArrive = (to: InstanceId) => canMoveDamageTo(state, deps, to, context);
-    if (!(leaves ? canLeave(id) : canArrive(id))) return false;
+    // An "(attack)" attacks the enemy chosen whether or not there is damage to move to it (Vibranium Suit resolved with
+    // an undamaged hero; FFG ruling 197, May 30, 2024), so its source does not narrow that choice.
+    if (effect.kind === "attack" && !leaves) return attackCanDamage(state, deps, effect, id, context);
     const before = effectsBefore(rest, effect);
-    // "Deal 2 damage to your hero. Move 2 damage from your hero to that enemy": what the source will hold is not known.
-    if (!leaves && (before === null || flattenEffects(before).some(mayDealDamage))) return true;
-    // RRG 1.8 "Move" (p. 30): it cannot move to its current placement, and needs a source and a destination, so the
-    // other end must be a different character the damage can move to (or from).
-    const pairs = (other: InstanceId) => other !== id && (leaves ? canArrive(other) : canLeave(other));
-    const ends = moveEndCandidates(state, leaves ? to : from, before, context);
-    return ends === null || ends.some(pairs);
+    return damageMoveCanBeMade(state, deps, effect, before, context, leaves ? { from: id } : { to: id });
   }
   if (effect.kind === "addCounters") {
     const { target, ...others } = effect;
@@ -775,12 +763,61 @@ function effectsBefore(list: readonly EffectSpec[], effect: EffectSpec): readonl
   return found.length === 1 ? found[0]! : null;
 }
 
-/** Whether this effect may leave more damage on a character than it has now, whoever it names. */
+/** An effect that moves damage: `moveDamage`, or an "(attack)" whose damage is moved (`attack.moveDamageFrom`). */
+type DamageMove =
+  | Extract<EffectSpec, { kind: "moveDamage" }>
+  | (Extract<EffectSpec, { kind: "attack" }> & { readonly moveDamageFrom: TargetRef });
+const isDamageMove = (effect: EffectSpec): effect is DamageMove =>
+  effect.kind === "moveDamage" || (effect.kind === "attack" && effect.moveDamageFrom !== undefined);
+
+/**
+ * Whether this move of damage can be made once the effects `before` it have resolved, as far as can be told now: RRG
+ * 1.8 "Move" (p. 30), it needs a source and a destination, two different characters, the first able to lose the damage
+ * (`canMoveDamageFrom`) and the second to take it. The one answer for the ability (or option) that makes the move and
+ * for the choice of either end (`chosen`: the candidate). Nothing is refused on a guess: an end not known yet counts as
+ * able, and after an effect that may deal damage ("deal 2 damage to your hero. Move 2 damage from your hero …") a
+ * source counts as damaged, and an end that names nobody now as not known. `before` null: the effects before it cannot
+ * be told.
+ */
+function damageMoveCanBeMade(
+  state: GameState,
+  deps: EngineDeps,
+  move: DamageMove,
+  before: readonly EffectSpec[] | null,
+  context: EffectContext,
+  chosen: { readonly from?: InstanceId; readonly to?: InstanceId } = {},
+): boolean {
+  const damagedFirst = before === null || flattenEffects(before).some(mayDealDamage);
+  const candidates = (end: TargetRef, picked: InstanceId | undefined, reading: EffectContext) => {
+    const named = picked !== undefined ? [picked] : moveEndCandidates(state, end, before, reading);
+    return named?.length === 0 && damagedFirst ? null : named;
+  };
+  const attacks = move.kind === "attack";
+  const sources = candidates(move.moveDamageFrom, chosen.from, context)?.filter((id) =>
+    canMoveDamageFrom(state, deps, id, context.selfInstanceId, damagedFirst),
+  );
+  const targets = candidates(
+    move.target,
+    chosen.to,
+    attacks ? { ...context, choosingAttackTarget: true } : context,
+  )?.filter((id) =>
+    attacks ? attackCanDamage(state, deps, move, id, context) : canMoveDamageTo(state, deps, id, context),
+  );
+  if (!sources || !targets) return sources?.length !== 0 && targets?.length !== 0;
+  return sources.some((from) => targets.some((to) => to !== from));
+}
+
+/**
+ * Whether this effect may leave more damage on a character than it has now, whoever it names: one that deals or places
+ * damage, makes an attack (retaliate, consequential damage), or resolves another card's text.
+ */
 const mayDealDamage = (effect: EffectSpec): boolean => DAMAGING_KINDS.has(effect.kind);
 const DAMAGING_KINDS: ReadonlySet<EffectSpec["kind"]> = new Set<EffectSpec["kind"]>([
   "dealDamage",
   "dealIndirectDamage",
+  "assignDamage",
   "placeDamage",
+  "setRemainingHitPoints",
   "divide",
   "divideDamageEvenly",
   "moveDamage",
@@ -789,12 +826,18 @@ const DAMAGING_KINDS: ReadonlySet<EffectSpec["kind"]> = new Set<EffectSpec["kind
   "enemyAttack",
   "enemyActivation",
   "enemyAttacksEnemy",
+  "resolveAttackAgainst",
+  "basicPowerBy",
+  "useActionAbility",
+  "resolveSpecials",
+  "revealCard",
+  "revealEncounterCard",
 ]);
 
 /**
- * The characters the other end of a `moveDamage` could be: the one it names (none when nobody in play is named), or, for
- * a slot, those the choice that fills it could offer: the last one `before` the move on its own path, else what the slot
- * holds now. Null when that cannot be told yet.
+ * The characters an end of a move of damage could be: the one it names (none when nobody in play is named), or, for
+ * a slot, those the choice that fills it could offer: the last one `before` the move on its own path, else what the
+ * slot holds now. Null when that cannot be told yet.
  */
 function moveEndCandidates(
   state: GameState,
@@ -810,14 +853,14 @@ function moveEndCandidates(
     if (choice === undefined && context.bindings[end.slot] === undefined) return null;
     if (choice !== undefined && (choice.kind !== "chooseTarget" || !fills(choice))) return null;
     if (choice === undefined) return inPlayFirst(state, end, context);
-    // "Another character" leaves out the first one, which the caller does too.
+    // "Another character" leaves out the first one, which the caller does too (`damageMoveCanBeMade`).
     const { excludeSlots: _narrows, ...query } = choice.query;
     return readsBindings(query) ? null : selectTargets(state, query, context);
   }
   return readsBindings(end) ? null : inPlayFirst(state, end, context);
 }
 
-/** The character a `moveDamage` end names in play: of several, the move takes the first (spec.ts). */
+/** The character an end of a move of damage names in play: of several, the move takes the first (spec.ts). */
 function inPlayFirst(state: GameState, end: TargetRef, context: EffectContext): readonly InstanceId[] {
   const inPlay = cardsInPlay(state);
   return resolveRef(state, end, context)
@@ -1331,7 +1374,7 @@ function hasIndependentPart(
         effect.kind !== "removeThreat" &&
         effect.kind !== "thwart" &&
         effect.kind !== "divide" &&
-        effect.kind !== "moveDamage"
+        !isDamageMove(effect)
       )
         return [];
       if (effect.kind === "divide" && effect.what !== "threat") return [];
@@ -1437,34 +1480,21 @@ function spentReadies(
 }
 
 /**
- * The ability's own moves of damage that can be told now to have no source or no destination ("move 1 damage from your
- * hero to an enemy" with no damage on your hero; RRG 1.8 "Move", p. 30). Read as `spentRemovals` reads a removal: an
- * end that is a slot is its choice's to judge, and one that reads a binding is judged as it resolves. An end that names
- * nobody in play ("the attacking enemy" once it is gone) is no source or destination, as in `spentReadies`.
+ * The ability's own moves of damage, an "(attack)"'s included, that can be told now to have no source or no destination
+ * (`damageMoveCanBeMade`): "move 1 damage from your hero to an enemy" with no damage on your hero. Read as
+ * `spentRemovals` reads a removal. An end that names nobody in play ("the attacking enemy" once it is gone) is no
+ * source or destination, as in `spentReadies`.
  */
-function spentDamageMoves(
+const spentDamageMoves = (
   state: GameState,
   deps: EngineDeps,
   effects: readonly EffectSpec[],
   context: EffectContext,
-): readonly EffectSpec[] {
-  const inPlay = cardsInPlay(state);
-  return effects.filter((effect) => {
-    if (effect.kind !== "moveDamage") return false;
-    // Undefined: not known yet. Null: nobody.
-    const named = (ref: TargetRef): InstanceId | null | undefined =>
-      ref.kind === "slot" || readsBindings(ref)
-        ? undefined
-        : (resolveRef(state, ref, context).find((id) => inPlay.includes(id)) ?? null);
-    const from = named(effect.moveDamageFrom);
-    const to = named(effect.target);
-    if (from === null || to === null) return true;
-    return (
-      (from !== undefined && (from === to || !canMoveDamageFrom(state, deps, from, context.selfInstanceId))) ||
-      (to !== undefined && !canMoveDamageTo(state, deps, to, context))
-    );
-  });
-}
+): readonly EffectSpec[] =>
+  effects.filter(
+    (effect, index) =>
+      isDamageMove(effect) && !damageMoveCanBeMade(state, deps, effect, effects.slice(0, index), context),
+  );
 
 /**
  * Whether a point of a division of threat could do anything to this scheme (RRG 1.8 "Target", pp. 42–43): it holds
@@ -1789,7 +1819,7 @@ function inlinedTargetFault(
     // So is a ready: a card that is already ready is no target for it (`canBeReadied`).
     flat.some((effect) => effect.kind === "ready") ||
     // And a move of damage: a character with no damage is no source for it.
-    flat.some((effect) => effect.kind === "moveDamage") ||
+    flat.some(isDamageMove) ||
     targetsCanBeInvalid(state, deps, playerId);
   const judging: Judging = { state, deps, context, judge };
   // What follows the printed cost is the effect (RRG 1.8 "Cost", p. 13: "An ability's cost cannot be paid if that

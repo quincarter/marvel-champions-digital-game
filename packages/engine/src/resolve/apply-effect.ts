@@ -213,7 +213,7 @@ import {
   revealCannotBeCanceled,
   sustainedDamageAllowance,
   schemeActivationDestination,
-  cannotBeHealed,
+  canMoveDamageFrom,
 } from "../rules.js";
 import {
   addMainSchemeStageToVictoryDisplay,
@@ -270,7 +270,7 @@ import { keywordFramesFor } from "./initiated-activation.js";
 import { abilityRootFrameId, addSessionExtraThreat } from "./thwart-session.js";
 import { namesYou } from "./you-perform.js";
 import { sentenceHoldsResponses } from "./sentence-hold.js";
-import { attackCanDamage, canMoveDamageTo, readsDeck, replacesStatusOn } from "./target-validity.js";
+import { canMoveDamageTo, readsDeck, replacesStatusOn } from "./target-validity.js";
 import { isUnpreventableDamage } from "./unpreventable.js";
 import { markPreThenUnresolved, UNRESOLVED_VAR } from "./then.js";
 import { heldRefKind } from "./targeted.js";
@@ -696,7 +696,9 @@ function activationToQueueBehind(state: GameState, afterCurrent: boolean): Frame
   // outer activation both queue behind it.
   return resolvingEnemyActivation(state.stack);
 }
-/** What a `moveDamage` waiting for its heal keeps on its frame: its heal's results, and the character to be dealt them. */
+/**
+ * What a `moveDamage` waiting for its heal keeps on its frame: its heal's results, and the character to be dealt them.
+ */
 const MOVING_DAMAGE = "$moveDamage";
 
 /** Resolves `effects` as one printed sentence of `frame`'s ability (spec.ts `sentence`, `sentence-hold.ts`). */
@@ -1069,25 +1071,18 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       if (cancelled) {
         skipForCancelledAttack(ctx, { attackerId: attacker, frameId: frame.frameId }, frame.selfInstanceId, attackable);
       }
-      let attacked = cancelled ? [] : attackable;
+      // A move is one: an attack that moves its damage is made against the first enemy it may attack.
+      const attacked = cancelled ? [] : moveFrom ? attackable.slice(0, 1) : attackable;
       let moving: Extract<TriggerEvent, { kind: "attack" }>["movesDamage"];
       if (moveFrom) {
-        // RRG 1.8 "Move" (p. 30) with "Target" (p. 43): an enemy that cannot take the damage is no valid destination.
-        const takes = attacked.filter((id) =>
-          attackCanDamage(ctx.state, ctx.deps, effect, begunAttackAgainst(ctx.state, attackOf, attacker, id), context),
-        );
-        for (const id of attacked)
-          if (!takes.includes(id))
-            emit(ctx, { type: "damagePrevented", targetInstanceId: id, amount, reason: "cannotTakeDamage" });
-        if (takes.length < attacked.length && takes.length === 0)
-          markPreThenUnresolved(ctx, frame.frameId, "moveNotCompleted", attacked[0]);
-        attacked = takes;
         // No attack is made (it was cancelled, or every enemy named is guarded), so nothing is moved: the damage stays
-        // on the source.
+        // on the source. Whether the enemy can take the damage is read as the attack deals it, after its window
+        // (`moveAttackDamage`): the attack is made either way, as one that deals its own damage is.
         if (attacked.length === 0) return;
         // RRG 1.8 "Heal" (p. 22): moving damage off a character heals it, so one that cannot be healed is no valid
-        // source and the move is not made (`RuleSpec cannotBeHealed`, docs/phase7-wave6.md §3.12).
-        if (cannotBeHealed(ctx.state, ctx.deps, moveFrom, frame.selfInstanceId)) {
+        // source and the move is not made (`RuleSpec cannotBeHealed`, docs/phase7-wave6.md §3.12). With a source that
+        // holds no damage (above), this is `canMoveDamageFrom`, which the attack's beginning reads (`attackAhead`).
+        if (!canMoveDamageFrom(ctx.state, ctx.deps, moveFrom, frame.selfInstanceId)) {
           emit(ctx, {
             type: "healBlocked",
             targetInstanceId: moveFrom,
@@ -1112,8 +1107,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       // Any other enemy the instruction names gets its own event, as it always has, resolved after it. Its damage goes
       // to the target its window left it with (`begun.target`: a retarget made there is kept).
       const begun = attackOf === undefined ? undefined : begunAttackTarget(ctx.state, attackOf, attacker, attacked);
-      // A move is one: the first enemy's attack makes it. An attack cancelled in its window leaves the move unmade, and a
-      // later "then" unresolved (RRG 1.8 "'Then'", p. 44).
+      // An attack cancelled in its window leaves the move unmade and a later "then" unresolved ("'Then'", p. 44).
       const report: ReportTarget | null = moving
         ? { frameId: frame.frameId, prefix: effect.bind ?? null, gatesThen: true }
         : reportTo(effect.bind);
@@ -1121,9 +1115,9 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         ctx,
         attacked
           .filter((id) => id !== begun?.instead)
-          .map((id, index) => ({
+          .map((id) => ({
             kind: "attack",
-            ...(moving && begun === undefined && index === 0 ? { movesDamage: moving } : {}),
+            ...(moving ? { movesDamage: moving } : {}),
             attackerInstanceId: attacker,
             targetInstanceId: id,
             playerId: controller,
@@ -3710,8 +3704,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       // deals damage, so the responses to both halves share one window after both have happened (rulings Dec 8, 2023,
       // Ruling 126, and Jan 11, 2024, Ruling 137: a sentence resolves in full before responses to it). So the move is
       // resolved as a sentence of its own (`sentence-hold.ts`), unless one already holds its responses.
-      // During a reveal the reveal holds them instead (`reveal-hold.ts`, which `pushWindow` asks first): at its end, each
-      // half opens a window of its own, as every occurrence of a reveal does.
+      // During a reveal the reveal holds them instead (`reveal-hold.ts`, which `pushWindow` asks first): at its end,
+      // each half opens a window of its own, as every occurrence of a reveal does.
       // Engine reading: p. 45 gives the occurrence a single interrupt window too; here each half keeps its own, so the
       // damage's interrupts open after the heal, when the amount that moves is known.
       if (!sentenceHoldsResponses(ctx, null)) {

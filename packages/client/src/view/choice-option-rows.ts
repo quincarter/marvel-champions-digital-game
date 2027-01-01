@@ -1,7 +1,7 @@
 /**
  * The rows of a "choose one" sheet (#412): every option the engine offered, then every option on the card it did not
- * offer (#1827), each group in the card's own order, so an option is never missing without a word. An offered row is the
- * engine's option (by its place in `choice.options`); a barred row is drawn disabled with why
+ * offer (#1827), each group in the card's own order, so an option is never missing without a word. An offered row is
+ * the engine's option (by its place in `choice.options`); a barred row is drawn disabled with why
  * (`unavailableOptionReasons`). Only what is drawn is grouped: the options keep the engine's order and ids, which saves
  * and replays hold, and the keyboard and controller walk them in that order (`choiceFocusOrder`), top to bottom.
  */

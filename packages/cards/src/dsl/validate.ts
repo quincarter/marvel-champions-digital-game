@@ -1811,13 +1811,44 @@ function nestedLists(effect: EffectSpec): (readonly EffectSpec[])[] {
   }
 }
 
+const FRIENDLY_CHARACTERS: readonly string[] = ["identity", "hero", "alterEgo", "ally"];
+
 /**
  * A move needs two placements: damage cannot move to where it is (RRG 1.8 "Move", p. 30). It goes from one character to
- * one other, so an `each(...)` end, which names several, would silently move to or from the first.
+ * one other, so an `each(...)` end, which names several, would silently move to or from the first. An "(attack)"
+ * ability's damage to an enemy is its attack's (RRG 1.8 "Attack (Player Ability Type)", p. 10), so a move to one is
+ * `attack.moveDamageFrom`, which a cancelled attack leaves unmade: `moveDamage` would heal its source all the same.
  */
 function checkDamageMoves(definition: AbilityDefinition, problems: string[]): void {
-  for (const effect of allEffects(definition.effects)) {
+  const effects = allEffects(definition.effects);
+  const onlyFriendly = (ref: Extract<EffectSpec, { kind: "moveDamage" }>["target"]): boolean => {
+    if (ref.kind === "self" || ref.kind === "identityOf") return true;
+    if (ref.kind !== "slot") return false;
+    const choices = effects.filter((effect) => "slot" in effect && effect.slot === ref.slot);
+    return (
+      choices.length > 0 &&
+      choices.every(
+        (choice) =>
+          choice.kind === "chooseTarget" &&
+          choice.query.categories !== undefined &&
+          choice.query.categories.length > 0 &&
+          choice.query.categories.every((category) => FRIENDLY_CHARACTERS.includes(category)),
+      )
+    );
+  };
+  for (const effect of effects) {
+    if (effect.kind === "attack" && effect.moveDamageFrom !== undefined) {
+      if (effect.moveDamageFrom.kind === "each" || effect.target.kind === "each")
+        problems.push(
+          "attack: with moveDamageFrom, damage moves from one character to one enemy; choose each with chooseTarget, not each(...)",
+        );
+      continue;
+    }
     if (effect.kind !== "moveDamage") continue;
+    if (definition.label?.includes("attack") && !onlyFriendly(effect.target))
+      problems.push(
+        "moveDamage: damage an (attack) ability moves to an enemy is its attack's; use attack(n, enemy, { moveDamageFrom })",
+      );
     if (JSON.stringify(effect.moveDamageFrom) === JSON.stringify(effect.target))
       problems.push("moveDamage: the damage is moved from a character to that same character");
     if (effect.moveDamageFrom.kind === "each" || effect.target.kind === "each")
