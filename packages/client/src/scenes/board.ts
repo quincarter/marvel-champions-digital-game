@@ -378,7 +378,7 @@ import type { GuideStripContent } from "../ui/guide-strip.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonObservation } from "../view/lesson-model.js";
 import { drawHand, drawPulledCard, HandScroll, shortReason } from "./board/hand.js";
-import { shuffledPilesOf } from "../view/deck-shuffles.js";
+import { shufflesShownOf } from "../view/deck-shuffles.js";
 import { asksForCards, foundStaysOf, type FoundCard } from "../view/found-cards.js";
 import { drawGapMs, drawHeldHand, type HeldCard, type HeldHandDrawn } from "./setup-table/held-hand.js";
 import type { RowDrag } from "../view/hand-scroll.js";
@@ -1936,7 +1936,7 @@ export class BoardScene extends Phaser.Scene {
         },
         // The discard strips queued or showing (#1655: none for a card the versus scene shows).
         millStrips: () => this.#motion.millStrips,
-        shuffles: () => this.#motion.shufflesStarted,
+        shuffles: () => this.#motion.shufflesPlayed,
         // Queues the warning each loss countdown would make had its counted cards just gone in, for the warnings strip.
         lossWarning: () => {
           const game = appSession().store.state.game;
@@ -2341,26 +2341,25 @@ export class BoardScene extends Phaser.Scene {
         !this.scene.isActive(SCENES.villainPhase);
       // A phase may begin with the last one's recap still up.
       if (beginsVillainPhase(state.lastEvents)) this.#motion.forgetWaitingMoves();
+      // On loose cards a villain phase's own motion shows each change at its step.
+      const own = this.#layout?.looseCards
+        ? eventsBeforePhase(
+            state.lastEvents,
+            state.game,
+            resumedPhase || this.#villainReplay?.hold ? "behind" : this.#villainReplay ? "telling" : null,
+          )
+        : state.lastEvents;
       this.#motion.land(
         state.lastEvents,
         state.game,
         moves ? { frame: this.#frame, model: this.#drawnModel, game: this.#drawnGame } : null,
-        // On loose cards a villain phase's own motion shows each change at its step.
-        this.#layout?.looseCards
-          ? eventsBeforePhase(
-              state.lastEvents,
-              state.game,
-              resumedPhase || this.#villainReplay?.hold ? "behind" : this.#villainReplay ? "telling" : null,
-            )
-          : state.lastEvents,
+        own,
       );
       const searched = this.#foundUp?.cards.map((card) => card.pile) ?? null;
-      const shuffled = moves || searched ? state.lastEvents : [];
-      this.#motion.shuffle(
-        forward && this.#layout?.looseCards
-          ? shuffledPilesOf(shuffled, state.game, state.perspectiveId, moves ? null : searched)
-          : [],
-      );
+      if (forward && this.#layout?.looseCards)
+        this.#motion.shuffle(
+          shufflesShownOf(state.lastEvents, moves ? own : null, state.game, state.perspectiveId, searched),
+        );
       if (this.#villainReplay !== null || this.scene.isActive(SCENES.villainPhase)) this.#motion.awaitRail();
       if (resumedPhase) this.#motion.tableChanges.muteUntilCaughtUp();
       // A hero going down is the one change nobody may miss. The last one
@@ -4080,6 +4079,8 @@ export class BoardScene extends Phaser.Scene {
     // Both take the whole table, and the card, which opened by itself, would lie over the sheet's Cancel.
     if (sheetUp || searchedPick) this.#missionCard?.hide();
     // Over the table and its bars; under the marks, so the first player token knows the cards are there.
+    // A deck still being shuffled is under them, and the ones drawn from it wait until it is whole.
+    if (layout.looseCards && lifts) this.#motion.renderShuffles(this.#frame, true);
     this.#drawLiftedHand(ctx, model, layout, previous);
     let onCards: readonly Phaser.GameObjects.GameObject[] = [];
     part("marks", () => {
@@ -4146,7 +4147,7 @@ export class BoardScene extends Phaser.Scene {
       ]),
     );
     this.#motion.renderTravels(this.#frame);
-    if (layout.looseCards) this.#motion.renderShuffles(layout, this.#frame);
+    if (layout.looseCards && !lifts) this.#motion.renderShuffles(this.#frame);
     if (layout.looseCards && this.#drawnGame) this.#motion.loose.preload(this.#drawnGame, model.perspectiveId);
     this.#motion.loose.render(this.#frame, layout.tableWindow, layout.formFactor);
     if (layout.looseCards)
@@ -4519,9 +4520,10 @@ export class BoardScene extends Phaser.Scene {
   }
 
   /** Each card drawn from a deck is heard as it leaves it. */
-  #soundDraws(lifted: unknown, count: number): void {
+  #soundDraws(lifted: { readonly at: number }, count: number): void {
+    const wait = lifted.at - this.time.now;
     for (let index = 0; index < count; index++)
-      this.time.delayedCall(index * drawGapMs(count), () => {
+      this.time.delayedCall(wait + index * drawGapMs(count), () => {
         if (this.#lift === lifted) appSession().music?.playAnimationSound("card-dealt");
       });
   }
@@ -4556,18 +4558,19 @@ export class BoardScene extends Phaser.Scene {
           : previous.hitRects.get(instanceId);
         return rect ? [[instanceId, rect] as const] : [];
       });
+      const draws = !uncovers && !stay?.size && found?.some((card) => card.facedown) === true;
       lifted = {
         key,
-        at: this.time.now,
+        at: this.time.now + (draws ? this.#motion.shuffleLeft : 0),
         from: new Map(from),
         stayed: new Set(lift.reveal ? [] : stay?.keys()),
         uncovers,
-        draws: !uncovers && !stay?.size && found?.some((card) => card.facedown) === true,
+        draws,
       };
       // Turned over, the cards are the same row: it stays where the player scrolled it.
       if (!uncovers) this.#liftScroll.reset();
       if (found) this.#motion.foundRise(found);
-      if (lifted.draws) this.#soundDraws(lifted, lifts.length);
+      if (draws && !appSession().settings.reducedMotion) this.#soundDraws(lifted, lifts.length);
     }
     this.#lift = lifted;
     // Under the cover every card lay as a back, one from a faceup pile too.

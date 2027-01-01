@@ -113,10 +113,6 @@ function flyoutsAt(layout: Layout, size: Size) {
     await page.mouse.click(decline.x, decline.y);
     await waitFor(async () => (await pending(page)) === null, "the search over");
     expect(await handOf(page)).toEqual(hand);
-    await waitFor(
-      () => page.evaluate(() => (window as never as Hook).__mcBoardDebug.shuffles() === 1),
-      "the deck seen shuffled, once",
-    );
   });
 
   test(`enemies the table cannot light up come out over it to be picked at ${at}`, async ({ page }) => {
@@ -137,6 +133,26 @@ function flyoutsAt(layout: Layout, size: Size) {
       "the damage dealt",
     );
     expect(errors).toEqual([]);
+  });
+}
+
+/** With motion on, a searched deck is seen shuffled when the search is over, and not before. */
+function shuffledAt(layout: Layout, size: Size) {
+  test.describe("with motion on", () => {
+    test.use({ reducedMotion: "no-preference" });
+    test(`a searched deck is shuffled on the table at ${size.width}x${size.height}`, async ({ page }) => {
+      test.setTimeout(150_000);
+      const errors = trackPageErrors(page);
+      await open(page, layout, "apartment", size, "flyout");
+      const shuffles = () => page.evaluate(() => (window as never as Hook).__mcBoardDebug.shuffles());
+      const [first] = await offeredOf(page);
+      await press(page, first!);
+      expect(await shuffles()).toBe(0);
+      await confirm(page);
+      await waitFor(async () => ((await shuffles()) === 1 ? true : null), "the deck seen shuffled");
+      expect(await handOf(page)).toContain(first);
+      expect(errors).toEqual([]);
+    });
   });
 }
 
@@ -287,6 +303,7 @@ export function deckPickTests(layout: Layout): void {
   flyoutsAt(layout, { width: 1440, height: 900 });
   flyoutsAt(layout, { width: 1024, height: 768 });
   resizedFrom(layout, { width: 1440, height: 900 }, { width: 1180, height: 820 });
+  shuffledAt(layout, { width: 1440, height: 900 });
   lookAt(layout, { width: 1440, height: 900 });
   coveredAt(layout, { width: 1440, height: 900 });
   peekAt(layout, { width: 1024, height: 768 });
@@ -407,6 +424,7 @@ export function deckPickPhoneTests(layout: Layout): void {
   fewAt(layout, { width: 860, height: 412 });
   flyoutsAt(layout, { width: 375, height: 667 });
   resizedFrom(layout, { width: 412, height: 924 }, { width: 860, height: 412 });
+  shuffledAt(layout, { width: 375, height: 667 });
   coveredAt(layout, { width: 412, height: 924 });
   peekAt(layout, { width: 375, height: 667 });
 

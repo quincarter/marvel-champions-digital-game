@@ -1,32 +1,42 @@
-import type { GameEvent, InstanceId, ZoneId } from "@mc/engine";
+import { locateCard, type GameEvent, type InstanceId, type ZoneId } from "@mc/engine";
 import { expect, test } from "vitest";
 import { CARD_BACKS } from "../art/art-source.js";
 import { flyoutHost, startFlyout } from "../store/dev-flyout-game.js";
 import { SessionStore } from "../store/session-store.js";
-import { shuffledPilesOf } from "./deck-shuffles.js";
+import { shufflesShownOf } from "./deck-shuffles.js";
 
-test("a searched deck is shown shuffled, and another player's never", async () => {
+test("a searched deck is shown shuffled when its search ends, and never for a step not told yet", async () => {
   const store = new SessionStore(await flyoutHost("patrol"));
   await startFlyout(store, "patrol");
-  const game = store.state.game!;
-  const [me, other] = game.players;
+  const [me, other] = store.state.game!.players;
+  const encounterDeck = store.state.game!.pendingChoice!.options.map(({ ref }) =>
+    ref.kind === "card" ? locateCard(store.state.game!, ref.instanceId) : null,
+  )[0]!;
+  const seat = me!.playerId;
   // Each of the two players searches, and then the deck is shuffled.
   for (const ends of [false, true]) {
     const { choiceId, playerId, options } = store.state.game!.pendingChoice!;
     const selectedOptionIds = [options[0]!.optionId];
     await store.dispatch({ type: "resolveChoice", playerId, choiceId, selectedOptionIds });
-    expect(shuffledPilesOf(store.state.lastEvents, store.state.game!, me!.playerId)).toHaveLength(ends ? 1 : 0);
+    const { lastEvents, game } = store.state;
+    const shown = [{ zone: encounterDeck, back: CARD_BACKS.encounter }];
+    expect(shufflesShownOf(lastEvents, lastEvents, game!, seat, null)).toEqual(ends ? shown : []);
+    // In the villain phase it is the answer's own.
+    expect(shufflesShownOf(lastEvents, null, game!, seat, [encounterDeck])).toEqual(ends ? shown : []);
+    expect(shufflesShownOf(lastEvents, null, game!, seat, null)).toEqual([]);
   }
-  const shuffled = shuffledPilesOf(store.state.lastEvents, store.state.game!, me!.playerId);
-  expect(shuffled.map(({ zone, back }) => [zone.kind, back.key])).toContainEqual([
-    "encounterDeck",
-    CARD_BACKS.encounter.key,
-  ]);
 
-  const deck = (seat: typeof me): ZoneId => ({ kind: "deck", playerId: seat!.playerId });
+  const game = store.state.game!;
+  const deck = (of: typeof me): ZoneId => ({ kind: "deck", playerId: of!.playerId });
   const event = (zone: ZoneId, order: readonly InstanceId[]): GameEvent => ({ type: "deckShuffled", zone, order });
-  const both = [event(deck(me), me!.deck), event(deck(other), other!.deck), event(deck(me), me!.deck)];
-  expect(shuffledPilesOf(both, game, me!.playerId)).toEqual([{ zone: deck(me), back: CARD_BACKS.player }]);
-  expect(shuffledPilesOf(both, game, me!.playerId, [{ kind: "victoryDisplay" }])).toEqual([]);
-  expect(shuffledPilesOf([event(deck(me), me!.deck.slice(0, 1))], game, me!.playerId)).toEqual([]);
+  const mine = event(deck(me), me!.deck);
+  const both = [mine, event(deck(other), other!.deck), mine];
+  expect(shufflesShownOf(both, both, game, seat, null), "another player's deck is not on this table").toEqual([
+    { zone: deck(me), back: CARD_BACKS.player },
+  ]);
+  const activates = { type: "enemyActivated" } as unknown as GameEvent;
+  expect(shufflesShownOf([activates, mine], null, game, seat, [deck(me)]), "a later step's").toEqual([]);
+  expect(shufflesShownOf([mine, activates], null, game, seat, [deck(me)])).toHaveLength(1);
+  // End turn: the phase it opens shuffles, and the table's own events stop before it.
+  expect(shufflesShownOf([mine], [], game, seat, [deck(me)])).toEqual([]);
 }, 120_000);

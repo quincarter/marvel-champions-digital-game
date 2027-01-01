@@ -25,12 +25,14 @@ vi.mock("../../session.js", () => ({
 vi.mock("./loss-callout.js", () => ({
   LossCalloutStrip: class {
     land(): void {}
+    reset(): void {}
   },
 }));
 vi.mock("./table-change-motion.js", () => ({
   TableChangeMotion: class {
     readonly chosen = new Set();
     land(): void {}
+    reset(): void {}
   },
 }));
 vi.mock("../../art/card-art.js", () => ({
@@ -455,5 +457,69 @@ describe("cards found in a pile, off the table again", () => {
     expect(draws[0]).toEqual([]);
     expect(draws[1]).toHaveLength(1);
     expect(draws[1]).not.toEqual([750]);
+  });
+});
+
+describe("a deck shuffled on a table of loose cards", () => {
+  const encounterDeck = zones[13]!;
+  const pile = { zone: encounterDeck, back: { key: "encounter-back" } } as never;
+
+  /** A motion whose clock is moved by hand; `drawn` counts the packets a draw puts on the deck. */
+  function shuffling() {
+    table.loaded = new Set(["encounter-back"]);
+    let packets = 0;
+    const calls: { at: number; run: () => void }[] = [];
+    const object: unknown = new Proxy(() => undefined, { get: () => () => object });
+    const time = {
+      now: 0,
+      delayedCall: (wait: number, run: () => void) => void calls.push({ at: time.now + wait, run }),
+    };
+    const scene = {
+      time,
+      add: { container: () => ((packets += 1), object) },
+      tweens: { add: () => undefined },
+      input: { on: () => undefined, off: () => undefined },
+    };
+    const motion = new BoardMotion(scene as never);
+    const at = frame(0);
+    at.pileRects.set("encounterDeck", rect(40));
+    const draw = (now: number, over = at): number => {
+      time.now = now;
+      for (const call of calls.splice(0)) {
+        if (call.at <= now) call.run();
+        else calls.push(call);
+      }
+      packets = 0;
+      motion.renderShuffles(over);
+      return packets;
+    };
+    return { motion, draw };
+  }
+
+  it("goes on through the next command, and ends by itself", () => {
+    const { motion, draw } = shuffling();
+    motion.shuffle([pile]);
+    expect(draw(0)).toBeGreaterThan(0);
+    motion.shuffle([]);
+    expect(draw(300)).toBeGreaterThan(0);
+    expect(motion.shufflesPlayed).toBe(1);
+    expect(motion.shuffleLeft).toBeGreaterThan(0);
+    expect(draw(5000)).toBe(0);
+    expect(motion.shuffleLeft).toBe(0);
+  });
+
+  it("is gone with the command that is undone, before it was seen", () => {
+    const { motion, draw } = shuffling();
+    motion.shuffle([pile]);
+    draw(0);
+    motion.reset();
+    expect(draw(10)).toBe(0);
+    expect(motion.shufflesPlayed).toBe(0);
+  });
+
+  it("is not shown for a deck the table does not draw", () => {
+    const { motion, draw } = shuffling();
+    motion.shuffle([pile]);
+    expect(draw(0, frame(0))).toBe(0);
   });
 });

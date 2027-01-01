@@ -28,14 +28,14 @@ export function shuffledBackAt(index: number, ms: number): { dx: number; dy: num
 }
 
 /** Plays the shuffle over `pile`, `elapsedMs` into it (negative: that long before it). */
-export function drawShuffle(scene: Phaser.Scene, pile: Rect, back: ArtSource, elapsedMs: number): void {
+export function drawShuffle(scene: Phaser.Scene, pile: Rect, back: ArtSource, elapsedMs: number, depth: number): void {
   const key = cardArt(scene).request(scene, back);
   if (!key) return;
   const { width, height } = pile;
   const middle = { x: pile.x + width / 2, y: pile.y + height / 2 };
   const cards = Array.from({ length: BACKS }, () => {
     const card = drawArt(scene, key, { x: -width / 2, y: -height / 2, width, height }, { fit: "cover" });
-    return scene.add.container(middle.x, middle.y, card ? [card] : []).setDepth(890);
+    return scene.add.container(middle.x, middle.y, card ? [card] : []).setDepth(depth);
   });
   const pose = (ms: number): void =>
     cards.forEach((card, index) => {

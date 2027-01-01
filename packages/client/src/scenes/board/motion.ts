@@ -500,6 +500,7 @@ export class BoardMotion {
     this.forgetWaitingMoves();
     this.#awaitingRail = false;
     this.#travels = [];
+    this.#shuffles = [];
     this.#arriving.clear();
     this.#banners = [];
     this.#bannerPoll?.remove();
@@ -539,6 +540,7 @@ export class BoardMotion {
     this.forgetWaitingMoves();
     this.#awaitingRail = false;
     this.#travels = [];
+    this.#shuffles = [];
     this.#arriving.clear();
     this.loose.reset();
   }
@@ -1547,39 +1549,50 @@ export class BoardMotion {
     this.#foundAt = new Map([...this.#foundAt, ...moved].filter(([id]) => told.has(id)));
   }
 
-  /** Piles shuffled, in the order told; one with no start yet is to be seen from the next draw on. */
+  /** Piles shuffled, in the order told; one with no start yet waits for the cards that were out of it. */
   #shuffles: { readonly pile: ShuffledPile; startedAt: number | null }[] = [];
-  #shufflesStarted = 0;
-  /** How many shuffles have been shown, for tests. */
-  get shufflesStarted(): number {
-    return this.#shufflesStarted;
+  #shufflesPlayed = 0;
+  /** How many shuffles have begun on the screen, for tests. */
+  get shufflesPlayed(): number {
+    return this.#shufflesPlayed;
   }
 
-  /** `piles` were shuffled by the command that just landed; none ends what still plays. */
+  /** `piles` were shuffled by the command that just landed. What still plays goes on. */
   shuffle(piles: readonly ShuffledPile[]): void {
-    this.#shuffles = appSession().settings.reducedMotion ? [] : piles.map((pile) => ({ pile, startedAt: null }));
+    if (appSession().settings.reducedMotion) return;
+    this.#shuffles.push(...piles.map((pile) => ({ pile, startedAt: null })));
   }
 
-  /** Each shuffled pile, once the cards that were out of it are back. */
-  renderShuffles(layout: BoardLayout, frame: BoardFrame): void {
+  /** How long until the last of them is over; 0 with none on the table. */
+  get shuffleLeft(): number {
     const now = this.#scene.time.now;
-    this.#shuffles = this.#shuffles.filter(({ startedAt }) => startedAt === null || now - startedAt < SHUFFLE_MS);
-    const { perspectiveId } = appSession().store.state;
-    if (perspectiveId === null) return;
+    return Math.max(0, ...this.#shuffles.map(({ startedAt }) => (startedAt ?? now) + SHUFFLE_MS - now));
+  }
+
+  /**
+   * Each shuffled pile, once the cards that were out of it are back; on one the table does not draw, none. `under` cards
+   * about to be held up over the table, they are drawn as the table's own.
+   */
+  renderShuffles(frame: BoardFrame, under = false): void {
+    // The old table is still shown: nothing has come back yet.
+    if (this.loose.holding) return;
+    const now = this.#scene.time.now;
+    this.#shuffles = this.#shuffles.filter(
+      ({ pile, startedAt }) => pileDrawn(pile.zone, frame) && (startedAt === null || now - startedAt < SHUFFLE_MS),
+    );
     for (const shuffle of this.#shuffles) {
-      const { zone, back } = shuffle.pile;
-      const lies = pileAnchor(zone, layout, perspectiveId, frame);
-      if (!lies) continue;
+      const lies = pileDrawn(shuffle.pile.zone, frame)!;
       if (shuffle.startedAt === null) {
         const landed = this.#travels.map(({ travel, startedAt }) => startedAt + travel.delayMs + travelMs(travel));
-        const startedAt = Math.max(now, ...landed);
-        shuffle.startedAt = startedAt;
-        this.#shufflesStarted += 1;
-        this.#scene.time.delayedCall(startedAt - now, () => {
-          if (this.#shuffles.includes(shuffle)) appSession().music?.playAnimationSound("deck-shuffle");
+        shuffle.startedAt = Math.max(now, ...landed);
+        this.#scene.time.delayedCall(shuffle.startedAt - now, () => {
+          if (!this.#shuffles.includes(shuffle)) return;
+          this.#shufflesPlayed += 1;
+          appSession().music?.playAnimationSound("deck-shuffle");
         });
       }
-      drawShuffle(this.#scene, cardSized(lies, lies.height), back, now - shuffle.startedAt);
+      const { back } = shuffle.pile;
+      drawShuffle(this.#scene, cardSized(lies, lies.height), back, now - shuffle.startedAt, under ? 0 : 890);
     }
   }
 
@@ -1897,6 +1910,13 @@ export class BoardMotion {
       });
     }
   }
+}
+
+/** Where a deck is drawn on this table; null for one that is not. */
+function pileDrawn(zone: ZoneId, frame: BoardFrame): Rect | null {
+  const seat = "playerId" in zone ? zone.playerId : undefined;
+  const name = "name" in zone ? zone.name : undefined;
+  return frame.pileRects.get(pileKey(zone.kind as Parameters<typeof pileKey>[0], seat, name)) ?? null;
 }
 
 /** A large card crosses the table to its place at the pace it came up. */

@@ -306,14 +306,29 @@ export function drawHeldHand(ctx: BoardDrawContext, input: HeldHandDraw): HeldHa
     });
   }
 
+  const duration = input.still ? SETUP_TIMING.fade : input.draws ? DRAW_MS : LIFT_MS;
+  let posedAt = Infinity;
+  /** Where a card is on its way, which is where it goes on from when the question is answered before it lands. */
+  const lieOf = ({ to, from, delayMs }: Based): Rect => {
+    const eased = easeOut(Math.min(1, Math.max(0, (posedAt - delayMs) / duration)));
+    if (input.still || !from || eased === 1) return to;
+    const between = (a: number, b: number): number => a + (b - a) * eased;
+    return {
+      x: between(from.x, to.x),
+      y: between(from.y, to.y),
+      width: between(from.width, to.width),
+      height: between(from.height, to.height),
+    };
+  };
   return {
     row,
     slots() {
       const moved = row ? scroll.scrollX - at : 0;
-      return new Map(cards.map(({ instanceId }, k) => [instanceId, { ...moving[k]!.to, x: moving[k]!.to.x - moved }]));
+      const lies = moving.map(lieOf);
+      return new Map(cards.map(({ instanceId }, k) => [instanceId, { ...lies[k]!, x: lies[k]!.x - moved }]));
     },
     pose(elapsedMs) {
-      const duration = input.still ? SETUP_TIMING.fade : input.draws ? DRAW_MS : LIFT_MS;
+      posedAt = elapsedMs;
       let done = true;
       for (const { box, to, from, back, delayMs } of moving) {
         const t = Math.min(1, Math.max(0, (elapsedMs - (input.still ? 0 : delayMs)) / duration));
