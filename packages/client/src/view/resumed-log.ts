@@ -26,3 +26,18 @@ export function commandPoints(total: number, commands: readonly (readonly GameEv
     return point;
   });
 }
+
+/**
+ * The commands a table handed over by the setup screen never saw (#1827): from the one that ended setup up to, not
+ * including, the latest, whose events the update itself carries. The setup screen can hold on a new hand while an online
+ * room's other players carry on. `from` is the version after the command that ended setup; null where the table was not
+ * handed over. A host's own latest command joins its trail a beat late, which changes nothing here.
+ */
+export function commandsMissed(
+  trail: readonly { readonly events: readonly GameEvent[] }[],
+  from: number | null,
+  version: number,
+): readonly (readonly GameEvent[])[] {
+  if (from === null || from < 1 || from >= version) return [];
+  return trail.slice(from - 1, version - 1).map(({ events }) => events);
+}

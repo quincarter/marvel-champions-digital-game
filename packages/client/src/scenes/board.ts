@@ -439,7 +439,7 @@ import { LogPanel, logCardInspect } from "./board/log.js";
 import { playerPickOnTable, type PlayerPick } from "../view/player-pick.js";
 import { logDockWidthFor, logTickerOf, logTypeFor, openLogRect } from "../view/log-dock.js";
 import { undoLinesOf } from "../view/table-log.js";
-import { commandPoints } from "../view/resumed-log.js";
+import { commandPoints, commandsMissed } from "../view/resumed-log.js";
 import { TEAM_UP_ART, teamUpArtFor } from "../art/team-up-art.js";
 import { evidenceInputOf } from "../view/evidence-model.js";
 import type { PileViewData } from "./pile-view.js";
@@ -1254,6 +1254,10 @@ export class BoardScene extends Phaser.Scene {
   }
 
   create(): void {
+    // Taken once: Phaser keeps a scene's start data, and a restart of this table must not read it again.
+    const handOver = this.sys.settings.data as { logFrom?: number } | undefined;
+    this.#logFrom = handOver?.logFrom ?? null;
+    delete handOver?.logFrom;
     this.#villainMotion = new VillainMotion(this);
     this.#villainMotion.redraw = () => this.#draw();
     this.#villainMotion.onCue = (sound) => void appSession().music?.playAnimationSound(sound);
@@ -2235,18 +2239,29 @@ export class BoardScene extends Phaser.Scene {
         !replay && !state.game.outcome && this.#ownsVillainPhase()
           ? villainPhaseToRebuild(readVillainPhaseMarker(state.gameId), state.gameId, state.resumedVillainPhase)
           : null;
-      if (state.resumedHistory.length > 0) {
+      // What ran while the setup screen still held the table is folded as a resumed game's history is.
+      const resumed = state.resumedHistory.length > 0;
+      const missed = resumed ? [] : commandsMissed(state.commandTrail, this.#logFrom, state.version);
+      const history = resumed ? state.resumedHistory : missed.flat();
+      const missedFrom = (this.#logFrom ?? 1) - 1;
+      this.#logFrom = null;
+      if (history.length > 0) {
         const parts = seed
-          ? splitResumedHistory(state.resumedHistory, seed)
-          : { before: state.resumedHistory, phase: [] as readonly GameEvent[], endOfTurn: null };
+          ? splitResumedHistory(history, seed)
+          : { before: history, phase: [] as readonly GameEvent[], endOfTurn: null };
         const phase = eventsForBlindLog(parts.phase, blind);
         const latest = eventsForBlindLog(state.lastEvents, blind);
         const before = eventsForBlindLog(parts.before, blind);
         // Undo reaches back past the reload, so the log is kept as it was at each command it can go back to.
-        const points = commandPoints(
-          before.length + phase.length + latest.length,
-          state.commandTrail.map(({ events }) => eventsForBlindLog(events, blind)),
-        );
+        // (Missed commands are not the whole game: their points count from the first of them, up to the latest's.)
+        const points = resumed
+          ? commandPoints(
+              before.length + phase.length + latest.length,
+              state.commandTrail.map(({ events }) => eventsForBlindLog(events, blind)),
+            )
+          : commandPoints(before.length, [...missed.map((events) => eventsForBlindLog(events, blind)), []]).map(
+              (point) => ({ ...point, version: point.version + missedFrom }),
+            );
         const cardHistory = this.#cardHistory;
         const keep = (log: LogState, at: number): void => {
           for (const { version, start, refill } of points)
@@ -2281,9 +2296,9 @@ export class BoardScene extends Phaser.Scene {
       const latest = eventsForBlindLog(state.lastEvents, blind);
       logBefore = this.#log;
       this.#log = appendEvents(this.#log, latest, state.game, state.perspectiveId, gameDeps());
-      this.#cardHistory = appendCardHistory(this.#cardHistory, state.lastEvents);
+      this.#cardHistory = appendCardHistory(this.#cardHistory, [...missed.flat(), ...state.lastEvents]);
       // A game resumed mid-refill has the refill's earlier draws only in its history.
-      if (state.resumedHistory.length > 0) this.#refill = trackRefill(NO_REFILL, state.resumedHistory).tracker;
+      if (history.length > 0) this.#refill = trackRefill(NO_REFILL, history).tracker;
       const refill = trackRefill(this.#refill, state.lastEvents);
       this.#refill = refill.tracker;
       this.#refillEnded = refill.ended;
@@ -6205,6 +6220,9 @@ export class BoardScene extends Phaser.Scene {
       },
     });
   }
+
+  /** Handed over by the setup screen: where this table's log starts (`commandsMissed`), until the first state. */
+  #logFrom: number | null = null;
 
   /** A guest's seat is being put away (#881): the table takes no more input, so nothing reaches the device's own store. */
   #leaving = false;

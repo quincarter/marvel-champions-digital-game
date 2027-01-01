@@ -5,9 +5,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CORE_DEPS, coreScenario } from "@mc/cards";
-import { applyCommand, createGame, type Command, type GameEvent, type GameState } from "@mc/engine";
+import { applyCommand, createGame, legalActions, type Command, type GameEvent, type GameState } from "@mc/engine";
 import type { GamepadIntent } from "../view/gamepad.js";
+import { appendEvents, emptyLog } from "../view/log-lines.js";
 import { shownLine } from "../view/log-words.js";
+import { commandsMissed } from "../view/resumed-log.js";
 
 const env = vi.hoisted(() => ({
   /** "screen" is the setup screen; "table" a layout's own table of loose cards. */
@@ -18,6 +20,7 @@ const env = vi.hoisted(() => ({
   draws: 0,
   launched: [] as string[],
   goneTo: [] as string[],
+  goneWith: undefined as unknown,
   intent: null as unknown as (intent: string) => void,
   room: null as unknown as (room: unknown) => void,
   /** Another device's seat, when a room is on. */
@@ -116,7 +119,10 @@ vi.mock("../ui/scroll-region.js", () => ({ McScrollRegion: class {} }));
 vi.mock("../ui/card-frame.js", () => ({ paintCardPanel() {} }));
 vi.mock("../ui/transitions.js", () => ({
   fadeScreenIn() {},
-  goToScreen: (_scene: unknown, key: string) => env.goneTo.push(key),
+  goToScreen: (_scene: unknown, key: string, data?: unknown) => {
+    env.goneTo.push(key);
+    env.goneWith = data;
+  },
 }));
 vi.mock("../art/card-art.js", () => ({
   cardArt: () => ({ onArrived: () => () => {}, request: () => null }),
@@ -231,6 +237,7 @@ beforeEach(() => {
   env.buttons.clear();
   env.launched.length = 0;
   env.goneTo.length = 0;
+  env.goneWith = undefined;
   const created = createGame(
     coreScenario("rhino", { players: [{ starterDeckId: "core-spider-man-justice" }], seed: 7 }),
     CORE_DEPS,
@@ -328,6 +335,39 @@ describe("the wait after a mulligan, on the setup screen (#1827)", () => {
     // The same update again, and a second store notification: nothing is logged twice.
     push({ ...now });
     expect(lines()).toHaveLength(1);
+  });
+
+  it("what runs during the wait reaches the Board's log, each line once", async () => {
+    await mulligan();
+    const ended = now.version;
+    // Two commands run while this screen still holds: what an online room's other players do.
+    for (const kind of ["changeForm", "endTurn"]) {
+      const actions = legalActions(now.game, now.game.players[0]!.playerId, CORE_DEPS);
+      if (actions.kind !== "turn") throw new Error(`no turn: ${actions.kind}`);
+      const result = applyCommand(now.game, actions.legal.find((e) => e.action.kind === kind)!.example, CORE_DEPS);
+      if (!result.ok) throw new Error(result.error.message);
+      push({
+        ...now,
+        game: result.state,
+        version: now.version + 1,
+        lastEvents: result.events,
+        commandTrail: [...now.commandTrail, { events: result.events }],
+      });
+    }
+    later();
+    press("Continue");
+    const { logFrom } = env.goneWith as { logFrom: number };
+    expect(logFrom).toBe(ended);
+
+    // What the Board folds: what it missed, then the latest update's own events.
+    const read = (events: readonly GameEvent[]): string[] =>
+      appendEvents(emptyLog(), events, now.game, null, CORE_DEPS).lines.map((line) => shownLine(line).text);
+    const missed = commandsMissed(now.commandTrail, logFrom, now.version).flat();
+    const board = read([...missed, ...now.lastEvents]);
+    expect(board).toEqual(read(now.commandTrail.flatMap((entry) => entry.events)));
+    expect(board.filter((text) => text.includes("in the mulligan"))).toHaveLength(1);
+    // Without the hand-over the Board would start at the last command alone.
+    expect(read(now.lastEvents).length).toBeLessThan(board.length);
   });
 
   it("an Undo during the wait asks the mulligan again", async () => {

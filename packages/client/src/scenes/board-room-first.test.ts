@@ -31,4 +31,11 @@ describe("the Board's create", () => {
     expect(subscribe).toBeGreaterThan(-1);
     expect(room).toBeLessThan(subscribe);
   });
+
+  it("logs what it missed while the setup screen held the table (#1827), taken once from its start data", () => {
+    expect(createBody()).toContain("this.#logFrom = handOver?.logFrom ?? null;");
+    expect(createBody()).toContain("delete handOver?.logFrom;");
+    expect(source).toContain("commandsMissed(state.commandTrail, this.#logFrom, state.version)");
+    expect(source).toContain("splitResumedHistory(history, seed)");
+  });
 });

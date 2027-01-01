@@ -250,6 +250,7 @@ export class SetupDealScene extends Phaser.Scene {
     this.#view = null;
     this.#answered = null;
     this.#review = null;
+    this.#setupVersion = null;
     this.#version = -1;
     this.#leaving = false;
     this.#answering = false;
@@ -479,13 +480,18 @@ export class SetupDealScene extends Phaser.Scene {
     if (!this.#review && choice && this.#heldChoice(choice) !== this.#drawnHeld) this.#onState(state);
   }
 
+  /** The last version read with setup still running: the command after it is the Board's first to log. */
+  #setupVersion: number | null = null;
+
   /** Hands the table to the Board, which owns whatever is open over it from here. */
   #goToBoard(): void {
     this.#handedOff = true;
     this.#toBoard = true;
+    // The Board logs from the command that ended setup, whatever has run since (a new hand held, a last motion).
+    const data = this.#setupVersion === null ? {} : { logFrom: this.#setupVersion + 1 };
     // From the table itself the Board opens at once, with every card where it lies.
-    if (this.#table?.mode() === "table") goToScreen(this, SCENES.board, { seated: true }, 0);
-    else goToScreen(this, SCENES.board);
+    if (this.#table?.mode() === "table") goToScreen(this, SCENES.board, { ...data, seated: true }, 0);
+    else goToScreen(this, SCENES.board, data);
   }
 
   /** Whether the Board comes next: it keeps an open Pause, anything else does not. */
@@ -598,6 +604,7 @@ export class SetupDealScene extends Phaser.Scene {
       this.#showOutcome(state);
       return;
     }
+    if (state.game.step.phase === "setup") this.#setupVersion = state.version;
     if (this.#holdForReview(state, state.game)) return;
 
     // Setup is over: hand off to the Board.

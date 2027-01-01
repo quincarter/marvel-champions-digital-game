@@ -1,11 +1,11 @@
 /** After a reload the log is kept as it was at each command, as it is while playing: Undo and its buttons read it. */
-import { expect, it } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
 import { MemoryGameStorage } from "../engine/game-storage.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
 import { appendEvents, emptyLog, type LogState } from "./log-lines.js";
-import { commandPoints } from "./resumed-log.js";
+import { commandPoints, commandsMissed } from "./resumed-log.js";
 import { NO_REFILL, trackRefill } from "./villain-end-of-turn.js";
 
 /** Moves tried, on the way through the first villain phase to the second turn. */
@@ -81,4 +81,21 @@ it("keeps the log a reload finds at each command as a game played on has it", as
   expect(whole).toEqual(live.at(-1));
   // The refill counts from the first command, as the setup's draws are none of it.
   expect(points.slice(1).map((point) => point.refill)).toEqual(refills.slice(1, -1));
+});
+
+describe("commandsMissed (#1827)", () => {
+  const trail = [0, 1, 2, 3].map((n) => ({ events: [{ type: `e${n}` } as never] }));
+  const types = (from: number | null, version: number) =>
+    commandsMissed(trail, from, version).map((events) => events.map((event) => event.type as string));
+
+  test("from the command that ended setup up to, not including, the latest", () => {
+    expect(types(2, 4)).toEqual([["e1"], ["e2"]]);
+    // A host's latest command joins the trail a beat late.
+    expect(commandsMissed(trail.slice(0, 3), 2, 4)).toHaveLength(2);
+  });
+  test("nothing when the latest ended setup, after an Undo past it, or with no hand-over", () => {
+    expect(types(4, 4)).toEqual([]);
+    expect(types(4, 2)).toEqual([]);
+    expect(types(null, 4)).toEqual([]);
+  });
 });
