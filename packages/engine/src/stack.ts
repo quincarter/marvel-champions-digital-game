@@ -1329,6 +1329,12 @@ export type StackFrame =
        */
       readonly heldToughness?: readonly InstanceId[];
       /**
+       * The `characterAttacked` conditions whose retaliate waits for the end of this reveal, oldest first: retaliate is
+       * a forced response to the attack (RRG 1.8 "Retaliate X", p. 38), so it resolves once the reveal's steps are done,
+       * beside `heldToughness` (owner decision 2027-01-01, issue #1827).
+       */
+      readonly heldRetaliate?: readonly TriggerEvent[];
+      /**
        * With `stage: "keywords"`: the engagement keywords still to resolve, in the order they resolve. Absent until the
        * order is known (a minion with both asks the first player, the owner's answer 34B).
        */

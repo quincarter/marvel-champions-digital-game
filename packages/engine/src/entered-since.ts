@@ -177,7 +177,12 @@ function note(state: GameState, id: InstanceId, replaced: boolean): GameState {
         };
       }
       case "reveal":
-        return frame.heldResponses !== undefined ? { ...frame, heldResponses: markAll(frame.heldResponses) } : frame;
+        if (frame.heldResponses === undefined && frame.heldRetaliate === undefined) return frame;
+        return {
+          ...frame,
+          ...(frame.heldResponses !== undefined ? { heldResponses: markAll(frame.heldResponses) } : {}),
+          ...(frame.heldRetaliate !== undefined ? { heldRetaliate: markAll(frame.heldRetaliate) } : {}),
+        };
       case "damageGroup": {
         if (frame.stage !== "responses") return frame;
         return {

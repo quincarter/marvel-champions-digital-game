@@ -1,0 +1,3 @@
+kind: Engine
+body: Retaliate against an attack made by an encounter card being revealed, such as Gang-Up, now waits until that card is finished (#1827)
+time: 2027-01-01T09:26:31.1430256-05:00

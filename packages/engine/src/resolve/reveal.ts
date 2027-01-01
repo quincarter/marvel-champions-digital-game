@@ -22,6 +22,7 @@ import {
   encounterDealAwaitingInterrupt,
 } from "../effects.js";
 import { type FrameId, type InstanceId, instanceId as asInstanceId, type PlayerId } from "../ids.js";
+import { enteredPlaySince } from "../entered-since.js";
 import { hasKeyword, keywordTotal } from "../keywords.js";
 import {
   cardOf,
@@ -68,6 +69,7 @@ import { asksTraitGrants, hasCandidates, heard } from "./triggers.js";
 import { noteUnoffered, pushWindow } from "./window.js";
 import { markPreThenUnresolved } from "./then.js";
 import { hasPerPlayerMainSchemes, mainSchemesFor } from "../per-player-main-schemes.js";
+import { holdRetaliateForReveal, retaliateDamage } from "./reveal-hold.js";
 import { base, eventFrame, type Frame, gameAbilityFrames, gameAbilityIds, pushEvent } from "./frames.js";
 
 /**
@@ -623,10 +625,13 @@ const REVEAL_KEYWORD_LABELS: Readonly<Record<RevealKeyword, string>> = {
  * A minion its When Revealed moved to another player has only teamwork live here (`revealKeywordApplies`), so nobody
  * is asked (answer 37A): teamwork activates it against its new player.
  *
- * Toughness held by this reveal comes first (`placeHeldToughness`).
+ * Toughness held by this reveal comes first (`placeHeldToughness`), then the retaliate it held (`pushHeldRetaliate`),
+ * whose damage resolves before this step is taken again.
  */
 function stepRevealKeywords(ctx: Ctx, held: Frame<"reveal">): void {
-  const frame = placeHeldToughness(ctx, held);
+  const settled = placeHeldToughness(ctx, held);
+  if (pushHeldRetaliate(ctx, held.frameId)) return;
+  const { heldRetaliate: _settled, ...frame } = settled;
   const { keywordOrder, ...bare } = frame;
   let order = keywordOrder;
   if (order === undefined) {
@@ -843,12 +848,45 @@ function placeHeldToughness(ctx: Ctx, frame: Frame<"reveal">): Frame<"reveal"> {
 }
 
 /**
+ * The retaliate this reveal held (`Frame<"reveal">.heldRetaliate`): each character attacked while the card was being
+ * revealed deals its damage now, oldest attack first, if it and its attacker have been in play since (RRG 1.8 "Retaliate
+ * X", p. 38). True when any damage was pushed, to resolve before the reveal goes on.
+ *
+ * Engine call where no official source answers: like toughness, a keyword with nothing to choose, it resolves before a
+ * revealed minion's quickstrike and teamwork and before the response window, without asking the first player for an order.
+ */
+function pushHeldRetaliate(ctx: Ctx, frameId: FrameId): boolean {
+  const found = findFrame(ctx.state, frameId);
+  if (found?.kind !== "reveal" || found.heldRetaliate === undefined) return false;
+  const { heldRetaliate: held, ...rest } = found;
+  setFrame(ctx, rest);
+  const inPlay = cardsInPlay(ctx.state);
+  const stayed = (event: TriggerEvent, id: InstanceId): boolean => inPlay.includes(id) && !enteredPlaySince(event, id);
+  const frames: StackFrame[] = [];
+  for (const event of held) {
+    // A reveal inside another's step: its end is still part of that step, so the retaliate waits for the outer one.
+    if (event.kind !== "characterAttacked" || holdRetaliateForReveal(ctx, event)) continue;
+    if (!stayed(event, event.targetInstanceId) || !stayed(event, event.attackerInstanceId)) continue;
+    const amount = keywordTotal(ctx.state, event.targetInstanceId, "retaliate", ctx.deps);
+    if (amount > 0) frames.push(eventFrame(ctx, retaliateDamage(event, amount)));
+  }
+  pushFrames(ctx, frames);
+  return frames.length > 0;
+}
+
+/**
  * A reveal that ended before its last step (turned away by the unique rule, an obligation removed from the game, a
  * reveal replaced): the tough status cards and response windows it held are released now, in one window as at a
  * finished reveal's end (`announceRevealFinished`). `ignoring`: the turned-away card, whose own entering play is
- * ignored (RRG 1.8 "Unique Icon", pp. 45-46: "any effects of it entering play are ignored").
+ * ignored (RRG 1.8 "Unique Icon", pp. 45-46: "any effects of it entering play are ignored"). The retaliate it held
+ * goes on top of that window, so it resolves first (`pushHeldRetaliate`).
  */
 function releaseHeld(ctx: Ctx, frameId: FrameId, ignoring?: InstanceId): void {
+  openHeldResponses(ctx, frameId, ignoring);
+  pushHeldRetaliate(ctx, frameId);
+}
+
+function openHeldResponses(ctx: Ctx, frameId: FrameId, ignoring?: InstanceId): void {
   const found = findFrame(ctx.state, frameId);
   if (found?.kind !== "reveal") return;
   const { heldResponses: held = [], ...rest } = placeHeldToughness(ctx, found);

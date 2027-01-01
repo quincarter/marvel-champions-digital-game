@@ -21,6 +21,10 @@
  * once the reveal's steps are done (`Frame<"reveal">.heldToughness`). This supersedes the owner's answer 33A
  * (2026-10-12), which kept the tough card as the minion entered play, under the order of rules authority of CLAUDE.md
  * (the latest RRG first). A card put into play with no reveal in progress is unchanged (answer 38A).
+ *
+ * Retaliate is one as well (RRG 1.8 "Retaliate X", p. 38): a character attacked by a card being revealed (Gang-Up,
+ * 01189) retaliates once the reveal's steps are done (`Frame<"reveal">.heldRetaliate`), and only if it and its attacker
+ * are still in play then (owner decision 2027-01-01, issue #1827).
  */
 
 import { type Ctx, updateFrame } from "../ctx.js";
@@ -80,6 +84,32 @@ export function holdToughnessForReveal(ctx: Ctx, id: InstanceId): boolean {
   if (!reveal) return false;
   updateFrame(ctx, reveal.frameId, (f): StackFrame =>
     f.kind === "reveal" ? { ...f, heldToughness: [...(f.heldToughness ?? []), id] } : f,
+  );
+  return true;
+}
+
+/** The damage a retaliating character deals to its attacker, `event` being the attack it answers. */
+export const retaliateDamage = (
+  event: Extract<TriggerEvent, { kind: "characterAttacked" }>,
+  amount: number,
+): TriggerEvent => ({
+  kind: "dealDamage",
+  targetInstanceId: event.attackerInstanceId,
+  amount,
+  sourceInstanceId: event.targetInstanceId,
+  fromAttack: false,
+  retaliate: true,
+});
+
+/**
+ * The retaliate that answers `event` (a `characterAttacked`) waits for the end of the reveal in progress
+ * (`Frame<"reveal">.heldRetaliate`). False, with nothing done, when no reveal is in progress.
+ */
+export function holdRetaliateForReveal(ctx: Ctx, event: TriggerEvent): boolean {
+  const reveal = holdingReveal(ctx.state);
+  if (!reveal) return false;
+  updateFrame(ctx, reveal.frameId, (f): StackFrame =>
+    f.kind === "reveal" ? { ...f, heldRetaliate: [...(f.heldRetaliate ?? []), event] } : f,
   );
   return true;
 }

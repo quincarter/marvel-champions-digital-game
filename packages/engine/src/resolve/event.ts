@@ -192,7 +192,7 @@ import { applyEncounterCardBeingDealt, resolveSurge } from "./reveal.js";
 import { answeredByNoResponse, candidatesFor, eachTimeEffectsFor, hasCandidates, heard } from "./triggers.js";
 import { openHeldSentenceResponses, sentenceHoldsResponses, sentenceWindowConditions } from "./sentence-hold.js";
 import { noteUnoffered, pushWindow } from "./window.js";
-import { holdingReveal } from "./reveal-hold.js";
+import { holdingReveal, holdRetaliateForReveal, retaliateDamage } from "./reveal-hold.js";
 import { markPreThenUnresolved } from "./then.js";
 import { mainSchemePlayAreaOf } from "../per-player-main-schemes.js";
 import {
@@ -2666,6 +2666,10 @@ function playerAttackOverkillRecipient(state: GameState, event: DamageEvent): In
  * RRG "Retaliate X": a forced response after the character is attacked; it must
  * still be in play once the attack resolves. RRG "Ranged": an attack with ranged
  * ignores retaliate entirely.
+ *
+ * An attack made while an encounter card is being revealed (Gang-Up) is answered once the reveal has finished
+ * (`holdRetaliateForReveal`). Whether the attack ignores retaliate is read here either way, while it is still the
+ * attack being made; who is in play and how much retaliate there is are read again as it resolves.
  */
 function applyRetaliate(ctx: Ctx, event: Extract<TriggerEvent, { kind: "characterAttacked" }>): void {
   // Ranged printed on the attacker, or granted to this attack alone ("each of your [Arrow] attacks gain ranged").
@@ -2707,14 +2711,7 @@ function applyRetaliate(ctx: Ctx, event: Extract<TriggerEvent, { kind: "characte
     if (heard(ctx.state, ctx.deps, ignored)) pushEvent(ctx, ignored);
     return;
   }
-  pushEvent(ctx, {
-    kind: "dealDamage",
-    targetInstanceId: event.attackerInstanceId,
-    amount,
-    sourceInstanceId: event.targetInstanceId,
-    fromAttack: false,
-    retaliate: true,
-  });
+  if (!holdRetaliateForReveal(ctx, event)) pushEvent(ctx, retaliateDamage(event, amount));
 }
 
 /**
