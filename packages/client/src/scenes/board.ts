@@ -872,6 +872,7 @@ export class BoardScene extends Phaser.Scene {
     openScenarioArea: (name) => this.#openScenarioArea(name),
     stripStops: () => [...this.#frame.stripStops.keys()],
     targetPanelUp: () => this.#targetingPanelUp,
+    powersAlly: () => this.#frame.powersAlly,
     pressStrip: (key) => this.#frame.stripStops.get(key)?.activate(),
     pressBarStop: (index) => {
       const stop = this.#frame.barStops[index];
