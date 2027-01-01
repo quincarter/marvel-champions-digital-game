@@ -604,7 +604,8 @@ function drawPips(ctx: BoardDrawContext, at: Rect, seat: SeatRow): void {
         fontSize: "11px",
       })
       .setOrigin(0.5);
-    fitText(text, width - 2, 11);
+    // A narrow tag shrinks the letters: cut to an ellipsis, "▼1" would lose its number.
+    text.setScale(Math.min(1, (width - 4) / text.width));
   });
 }
 

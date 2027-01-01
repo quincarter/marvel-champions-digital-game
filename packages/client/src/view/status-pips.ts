@@ -1,6 +1,6 @@
 /** A lettered status pip's width: square for one character, wider for two ("\u25bc1", "S2"). */
 const PIP_ONE = 16;
-const PIP_TWO = 22;
+const PIP_TWO = 26;
 
 export interface PipSpan {
   /** From the row's left edge. */

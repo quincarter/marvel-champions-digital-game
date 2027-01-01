@@ -5,8 +5,8 @@ describe("status pips", () => {
   it("gives two characters more width, and starts the next pip after it", () => {
     expect(pipSpans(["S", "\u25bc1", "T"], 4)).toEqual([
       { x: 0, width: 16 },
-      { x: 20, width: 22 },
-      { x: 46, width: 16 },
+      { x: 20, width: 26 },
+      { x: 50, width: 16 },
     ]);
   });
 
