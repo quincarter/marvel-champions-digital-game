@@ -452,10 +452,12 @@ export async function dragsUpgradesAndSupports(
   expect((await aimOf(page))?.note).toBeTruthy();
   await press.up();
 
-  // A press still opens the card.
-  const at = await middle(page, start.helmet);
-  await press.down(at);
-  await press.up();
+  // A press still opens the card. On a phone the card comes out from under its neighbour first, then its group opens.
+  for (let presses = 0; presses < 3 && !(await activeScenes(page)).includes("InspectOverlay"); presses++) {
+    await press.down(await middle(page, start.helmet));
+    await press.up();
+    await settle(page);
+  }
   await waitFor(async () => (await activeScenes(page)).includes("InspectOverlay") || null, "the card to open");
   expect(errors).toEqual([]);
 }

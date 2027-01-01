@@ -1,5 +1,11 @@
 import { test } from "@playwright/test";
-import { dragsATurn, dragsOntoEveryEnemy, mouseDragsNothingWhenOff, phoneDragsWhenAsked } from "../drag-aim.js";
+import {
+  dragsATurn,
+  dragsOntoEveryEnemy,
+  dragsUpgradesAndSupports,
+  mouseDragsNothingWhenOff,
+  phoneDragsWhenAsked,
+} from "../drag-aim.js";
 import { keepDrag } from "../layout-helpers.js";
 
 /** Dragging a hero or an ally to attack and thwart on this layout (issue #1341). */
