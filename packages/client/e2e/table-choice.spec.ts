@@ -297,54 +297,91 @@ async function swipe(page: Page, from: { x: number; y: number }, to: { x: number
   await page.waitForTimeout(300);
 }
 
-/** A swipe that starts on the first of `rows` and lifts over the last, which then lies under the finger. */
-async function swipeOver(page: Page, rows: ReturnType<Page["locator"]>): Promise<void> {
-  const first = (await rows.first().boundingBox())!;
-  const last = (await rows.last().boundingBox())!;
-  const x = first.x + first.width / 2;
-  await swipe(page, { x, y: first.y + first.height / 2 }, { x, y: last.y + last.height / 2 });
+/** How far the box that scrolls `rows` is scrolled, and how far it can be; 0 and 0 when they all fit. */
+const scrolled = (rows: ReturnType<Page["locator"]>) =>
+  rows.first().evaluate((row) => {
+    for (let at: Element | null = row; at; at = at.parentElement ?? (at.getRootNode() as ShadowRoot).host ?? null) {
+      const room = at.scrollHeight - at.clientHeight;
+      if (room > 1 && /auto|scroll/.test(getComputedStyle(at).overflowY)) return { by: at.scrollTop, room };
+    }
+    return { by: 0, room: 0 };
+  });
+
+/**
+ * A swipe up over `rows` that starts on the lowest one on screen and lifts over the list. Where the list scrolls it has
+ * to have moved under the finger, which then lifts over the row it came down on. Returns whether it scrolled.
+ */
+async function swipeUpOver(page: Page, rows: ReturnType<Page["locator"]>, what: string): Promise<boolean> {
+  const { width, height } = page.viewportSize()!;
+  const middles: { x: number; y: number }[] = [];
+  for (const row of await rows.all()) {
+    const box = (await row.boundingBox())!;
+    const at = { x: Math.min(box.x + box.width / 2, width - 4), y: box.y + box.height / 2 };
+    // On screen, and not under the step's own foot.
+    const shown = await row.evaluate((element, { x, y }) => {
+      const top = (element.getRootNode() as ShadowRoot).elementFromPoint(x, y);
+      return top !== null && (element === top || element.contains(top));
+    }, at);
+    if (at.y < height && shown) middles.push(at);
+  }
+  const from = middles.at(-1);
+  expect(from, `a row of ${what} is on screen`).toBeDefined();
+  const before = await scrolled(rows);
+  await swipe(page, from!, { x: from!.x, y: Math.max(from!.y - 150, 20) });
+  const after = await scrolled(rows);
+  if (before.room > 0) expect(after.by, `the swipe scrolls ${what}`).toBeGreaterThan(before.by);
+  return before.room > 0;
 }
 
-// CLAUDE.md, "No tap on finger lift": a swipe over a step's list that lifts over another row presses nothing.
-test("a swipe over a setup step's list that lifts on a row presses nothing (#1831)", async ({ page }, info) => {
-  test.skip(info.project.name !== "phone", "a phone's swipe");
-  test.setTimeout(150_000);
-  await page.setViewportSize({ width: 375, height: 667 });
-  await installMediaShell(page, []);
-  await page.addInitScript(() => localStorage.clear());
-  await page.goto(`/?tableChoice=ask&load=${++loads}`);
-  const language = page.locator("mc-media-language");
-  await expect(language).toBeVisible({ timeout: 30_000 });
+// CLAUDE.md, "No tap on finger lift": a swipe that scrolls a step's list and lifts over a row presses nothing. On a
+// phone on its side the lists are longer than the screen.
+for (const [width, height] of [
+  [375, 667],
+  [860, 360],
+] as const) {
+  test(`a swipe over a setup step's list that lifts on a row presses nothing at ${width}x${height} (#1831)`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== "phone", "a phone's swipe");
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width, height });
+    await installMediaShell(page, []);
+    await page.addInitScript(() => localStorage.clear());
+    await page.goto(`/?tableChoice=ask&load=${++loads}`);
+    const language = page.locator("mc-media-language");
+    await expect(language).toBeVisible({ timeout: 30_000 });
 
-  const options = language.locator(".option");
-  expect(await options.count()).toBeGreaterThanOrEqual(2);
-  const pickedLanguage = () => language.locator(".option[aria-checked=true]").getAttribute("data-stop");
-  const before = await pickedLanguage();
-  await swipeOver(page, options);
-  expect(await pickedLanguage(), "a swipe over the languages").toBe(before);
-  await expect(language, "and the step stays").toBeVisible();
+    const options = language.locator(".option");
+    expect(await options.count()).toBeGreaterThanOrEqual(2);
+    const pickedLanguage = () => language.locator(".option[aria-checked=true]").getAttribute("data-stop");
+    const before = await pickedLanguage();
+    await swipeUpOver(page, options, "the languages");
+    expect(await pickedLanguage(), "a swipe over the languages").toBe(before);
+    await expect(language, "and the step stays").toBeVisible();
 
-  await fingerTap(page, "next");
-  const table = page.locator("mc-table-choice");
-  await expect(table).toBeVisible();
-  const tables = table.locator("[role=radio]");
-  const pickedTable = await pickedRow(page);
-  await swipeOver(page, tables);
-  expect(await pickedRow(page), "a swipe over the tables").toBe(pickedTable);
-  await expect(table, "and the step stays").toBeVisible();
+    await fingerTap(page, "next");
+    const table = page.locator("mc-table-choice");
+    await expect(table).toBeVisible();
+    const tables = table.locator("[role=radio]");
+    const pickedTable = await pickedRow(page);
+    await swipeUpOver(page, tables, "the tables");
+    expect(await pickedRow(page), "a swipe over the tables").toBe(pickedTable);
+    await expect(table, "and the step stays").toBeVisible();
 
-  await fingerTap(page, "next");
-  const parts = page.locator("mc-media-parts");
-  await expect(parts).toBeVisible();
-  const switches = parts.locator("[data-stop^='part:']");
-  const on = () => switches.evaluateAll((all) => all.map((row) => row.getAttribute("aria-checked")));
-  const switched = await on();
-  expect(switched.length).toBeGreaterThanOrEqual(2);
-  await swipeOver(page, switches);
-  expect(await on(), "a swipe over the parts").toEqual(switched);
-  await expect(parts, "and the step stays").toBeVisible();
-  expect(await mediaShell(page).then((shell) => shell.installs), "nothing downloads").toEqual([]);
-});
+    await fingerTap(page, "next");
+    const parts = page.locator("mc-media-parts");
+    await expect(parts).toBeVisible();
+    const switches = parts.locator("[data-stop^='part:']");
+    const on = () => switches.evaluateAll((all) => all.map((row) => row.getAttribute("aria-checked")));
+    const switched = await on();
+    expect(switched.length).toBeGreaterThanOrEqual(2);
+    const moved = await swipeUpOver(page, switches, "the parts");
+    if (height < 400) expect(moved, "the parts are longer than a phone on its side").toBe(true);
+    expect(await on(), "a swipe over the parts").toEqual(switched);
+    await expect(parts, "and the step stays").toBeVisible();
+    expect(await mediaShell(page).then((shell) => shell.installs), "nothing downloads").toEqual([]);
+  });
+}
 
 /** A finger held down `ms` before it lifts, as a real tap is (`touchscreen.tap` lifts at once). */
 async function heldTap(page: Page, stop: string, ms = 90): Promise<void> {
