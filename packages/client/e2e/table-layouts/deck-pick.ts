@@ -239,11 +239,11 @@ function askedInMotionAt(layout: Layout, size: Size) {
         look();
       });
       await press(page, villain!);
-      expect(await page.evaluate(() => (window as never as Watched).moved), "the damage was seen to move").toBe(true);
       const hand = await handOf(page);
       await waitFor(async () => hand.includes((await offeredOf(page))[0]!) || null, "the hand asked");
       // The box of the table's own question; the popup has none.
       await waitFor(() => stop(page, "option:held-source"), "asked on the table", 20_000);
+      expect(await page.evaluate(() => (window as never as Watched).moved), "the damage was seen to move").toBe(true);
       await ready(page);
       await press(page, hand[0]!);
       expect(await picked(page)).toEqual([hand[0]]);
