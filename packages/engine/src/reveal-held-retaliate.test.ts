@@ -163,6 +163,32 @@ const RAM = stubMinion({
   boostIcons: 0,
   keywords: [{ name: "toughness" }, { name: "quickstrike" }],
 });
+/** Toughness and quickstrike. "When Revealed: Stun this minion." */
+const DAZED = stubMinion({
+  id: "dazed",
+  atk: 0,
+  sch: 0,
+  hp: 5,
+  boostIcons: 0,
+  keywords: [{ name: "toughness" }, { name: "quickstrike" }],
+  abilities: [whenRevealed("dazed", { kind: "giveStatus", target: { kind: "self" }, status: "stunned" })],
+});
+/** Toughness. "This minion cannot take damage. When Revealed: This minion attacks you." */
+const IDOL = stubMinion({
+  id: "idol",
+  atk: 0,
+  sch: 0,
+  hp: 5,
+  boostIcons: 0,
+  keywords: [{ name: "toughness" }],
+  abilities: [
+    whenRevealed("idol", attacksYou({ kind: "self" })),
+    ability("idol.constant", {
+      trigger: { kind: "constant", rules: [{ kind: "cannotTakeDamage", target: { self: true } }] },
+      effects: [],
+    }),
+  ],
+});
 /** Quickstrike, ATK 1. "When Revealed: This minion attacks you." */
 const PROWLER = stubMinion({
   id: "prowler",
@@ -303,7 +329,22 @@ const STAGED_VILLAIN = stubVillain({
   ],
 });
 const ATTACKS = [AMBUSH, DISARM, BRISTLE, AIM, GANG, FEINT, SWEEP, NESTER, REVOLVE, ORPHAN];
-const ENCOUNTER = [...ATTACKS, GOON, BOMB, SHELLBACK, DART, PROWLER, SCOUT, RAM, MATE, CAPTAIN, LANCER, BOSS];
+const ENCOUNTER = [
+  ...ATTACKS,
+  GOON,
+  BOMB,
+  SHELLBACK,
+  DART,
+  DAZED,
+  IDOL,
+  PROWLER,
+  SCOUT,
+  RAM,
+  MATE,
+  CAPTAIN,
+  LANCER,
+  BOSS,
+];
 const PLAYER_CARDS = [QUILL, PARRY, TRIPWIRE, UNBOWED, REVEAL];
 const deps: EngineDeps = depsOf(...abilities);
 
@@ -531,6 +572,14 @@ describe("the first player orders the forced responses at the end of a reveal (R
     expect([minion.damage, minion.statuses.tough]).toEqual([1, 1]);
     expect(reveals(table(), RAM).asked).toEqual([]);
   });
+
+  it("nobody is asked when the minion's stun takes that attack, or the retaliate would deal it nothing", () => {
+    const dazed = reveals(bristling(), DAZED);
+    expect([dazed.asked, attacksMade(dazed.events)]).toEqual([[], 0]);
+    const idol = reveals(bristling(), IDOL);
+    expect([idol.asked, attacksMade(idol.events)]).toEqual([[], 1]);
+    expect(mustInstance(idol.state, inPlayCopy(idol.state, IDOL)!).statuses.tough).toBe(1);
+  });
 });
 
 /** `id` with `damage` damage and `tough` tough status cards on it. */
@@ -565,7 +614,7 @@ describe("two characters' retaliate against one attacker is ordered only when th
     expect([allyFirst.state.villains[0]!.stageIndex, damageOf(allyFirst)]).toEqual([1, 0]);
   });
 
-  it("equal amounts from two characters, when the first ends the villain's stage: the new stage may defeat the other", () => {
+  it("equal amounts from two characters, when the first could end the villain's stage: asked", () => {
     expect(offered(sweep(1, 9, 0, undefined, STAGED_VILLAIN).asked)).toEqual([["retaliate:0", "retaliate:1"]]);
     expect(sweep(1, 9, 0).asked).toEqual([]);
   });

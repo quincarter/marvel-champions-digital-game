@@ -48,7 +48,8 @@ interface MinionStep {
 
 /**
  * Whether the order of two forced responses can change what they do, `live` being all of those waiting now:
- * - toughness and a retaliate against that same character: the damage removes the tough status card, or lands before it;
+ * - toughness and a retaliate that deals damage to that same character: the damage removes the tough status card, or
+ *   lands before it;
  * - a revealed minion's quickstrike or teamwork and a retaliate that could defeat its attacker or end a villain's stage
  *   (`couldBeDefeated`), whoever that is: the minion itself, the last one its teamwork needs, or an enemy whose defeat
  *   sets something off; or a retaliate against that minion whose damage changes its ATK or SCH;
@@ -59,7 +60,8 @@ interface MinionStep {
  * - a quickstrike or teamwork attack and a retaliate by a character that attack could defeat, or whose retaliate its
  *   damage changes ("while your hero's remaining hit points are …", Dauntless 16016; `attackChangesRetaliate`);
  * - the revealed minion's toughness and its quickstrike or teamwork, when the hero it is engaged with has retaliate: that
- *   hero strikes back as the attack ends (an ally that may defend is not looked at: who defends is not known yet);
+ *   hero strikes back as the attack ends (an ally that may defend is not looked at: who defends is not known yet), and
+ *   its stun does not take the attack;
  * - quickstrike and teamwork on one minion (the owner's answers 34B and 37A).
  */
 export function orderMatters(ctx: Ctx, live: readonly ForcedStep[], a: ForcedStep, b: ForcedStep): boolean {
