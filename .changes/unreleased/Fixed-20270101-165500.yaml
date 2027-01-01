@@ -1,0 +1,3 @@
+kind: Fixed
+body: After the table's layout changes, the keyboard and controller highlight on the top bar's music and dark mode buttons sits on the buttons again, not beside them.
+time: 2027-01-01T16:55:00.0000000-05:00

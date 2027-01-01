@@ -243,7 +243,7 @@ import {
   writeVillainPhaseMarker,
 } from "../view/villain-phase-resume.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
-import { musicSlots, setAskingStrip, shownMusicButton } from "../ui/music-slot.js";
+import { musicStopOf, setAskingStrip } from "../ui/music-slot.js";
 import { onReadyBarShowing, readyBarRect, readyBarShowing, setReadyBarSlot } from "../view/ready-bar-slot.js";
 import { coveringRect } from "../view/music-player.js";
 import {
@@ -3840,9 +3840,7 @@ export class BoardScene extends Phaser.Scene {
       // A decision sheet over the table keeps its press over the line (issue #1514).
       setTableLogLine(this.#logTickerRect);
       // The top bar's music note is a stop at the end of the focus route, so a pad can open the player (Pause has Music too).
-      // Where the note is drawn now; on the board's first draw it has not been placed yet, so its slot stands in.
-      // A replay's bar hides the row (`view/report-button.ts`), so there only a drawn note is a stop.
-      const music = shownMusicButton() ?? (this.#replay ? undefined : musicSlots().get(this.scene.key));
+      const music = musicStopOf(this.scene.key, this.#replay !== null);
       if (music) this.#frame.focusRects.set(focusKey({ kind: "music" }), music);
       // The dark mode button (#735), two slots left of the note past the language button, where
       // `scenes/theme-button.ts` draws it: a stop only while it is drawn there.

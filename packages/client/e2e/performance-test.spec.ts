@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { pressKey, trackPageErrors, waitFor } from "./helpers.js";
+import { pressKey, settle, trackPageErrors, waitFor } from "./helpers.js";
 import { openApp } from "./wave6-helpers-b.js";
 
 /** Where everything a player can choose is drawn. */
@@ -21,14 +21,10 @@ test("the performance test times every layout's redraw on the open table and put
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
   await openApp(page, "screen=board&fixture=crowded", { landing: "Board" });
-  const before = await waitFor(
-    async () => {
-      const found = await places(page);
-      return found.length > 5 ? found : null;
-    },
-    "the table drawn",
-    20_000,
-  );
+  await waitFor(async () => (await places(page)).length > 5 || null, "the table drawn", 20_000);
+  // Its first draws are still without the fonts and pictures that set some sizes.
+  await settle(page, { quietMs: 1000, maxMs: 15_000 });
+  const before = await places(page);
 
   await pressKey(page, "Escape");
   await page.locator('#mc-ui [data-scene="PauseOverlay"] [data-stop="settings"]').click();
@@ -39,7 +35,7 @@ test("the performance test times every layout's redraw on the open table and put
 
   const result = page.locator('#mc-ui [data-scene="EndTurnConfirmOverlay"]');
   await expect(result).toContainText("Rebuild", { timeout: 90_000 });
-  const text = await result.innerText();
+  const text = await result.getByText(/Rebuild \d+ ms/).innerText();
   expect(text).toMatch(/\d+ Hz/);
   const rebuilds = [...text.matchAll(/Rebuild (\d+) ms/g)].map((found) => Number(found[1]));
   expect(rebuilds.length).toBeGreaterThan(1);
