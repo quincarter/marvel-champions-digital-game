@@ -8,6 +8,7 @@ import { legalActions, type GameState, type InstanceId, type LegalActions, type 
 import { beforeAll, describe, expect, test } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
+import { rowNow, steppedFrom, steppedListOf } from "../scenes/inspect/siblings.js";
 import { nextTurn } from "../store/dev-game-steps.js";
 import { startDevSenseHeroGame } from "../store/dev-sense-game.js";
 import { SessionStore } from "../store/session-store.js";
@@ -111,5 +112,44 @@ describe("the Sense deck's top card offers Superhuman Senses", () => {
     const after = store.state.game!;
     expect(senseDeck(after)).not.toContain(top);
     expect(after.instances[top]!.attachedTo).toBeDefined();
+  });
+});
+
+/**
+ * "You can look through it at any time, but you cannot change the order" (MC60 p. 26; issue #1834). "Any time" is on
+ * another seat's turn too, and "you" is its owner: who must act (`perspectiveId`) decides neither.
+ */
+describe("the Sense deck is looked through in Inspect", () => {
+  const teammate = "p9" as PlayerId;
+  const mine = (playerId: PlayerId) => playerId === me;
+  const theirs = (playerId: PlayerId) => playerId === teammate;
+  const hiddenOnes = (acting: PlayerId, seesAs: typeof mine) =>
+    senseDeck(game).map((id) => inspectModel(game, id, legal, acting, POOL_DEPS, { seesAs }).hidden);
+
+  test.each([
+    ["the owner acts", () => me],
+    ["a teammate acts", () => teammate],
+  ])("the owner's device steps the whole deck in order and reads each card while %s", (_name, acting) => {
+    const deck = senseDeck(game);
+    expect(steppedFrom(game, deck[0]!, mine)).toEqual({ siblings: deck, follows: "deck" });
+    expect(hiddenOnes(acting(), mine)).toEqual([false, false, false, false, false]);
+  });
+
+  test("a teammate's device reads the faceup top card alone, even while the owner acts", () => {
+    expect(steppedFrom(game, senseDeck(game)[0]!, theirs)).toEqual({ siblings: [], follows: null });
+    expect(hiddenOnes(me, theirs)).toEqual([false, true, true, true, true]);
+    expect(hiddenOnes(teammate, theirs)).toEqual([false, true, true, true, true]);
+  });
+
+  test("the player deck is never looked through", () => {
+    expect(steppedFrom(game, game.players[0]!.deck[0]!, mine).siblings).toEqual([]);
+  });
+
+  test("the list follows the deck when a card returns to it under the sheet", () => {
+    const deck = senseDeck(game);
+    const before = deck.slice(0, 3);
+    const now = rowNow("deck", before, () => null, game);
+    expect(steppedListOf(before, now, before[0]!)).toEqual(deck);
+    expect(rowNow(null, before, () => null, game)).toBeNull();
   });
 });

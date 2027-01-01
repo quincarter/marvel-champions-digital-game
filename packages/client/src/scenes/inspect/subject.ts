@@ -31,6 +31,7 @@ import {
 } from "../../view/inspect-model.js";
 import { paymentShortBy, sourceCardsOf, type PaymentView } from "../../view/payment-model.js";
 import { tableGame } from "../../view/table-game.js";
+import { handVisibleHere } from "../hand-privacy-here.js";
 import type { ArtSource } from "../../art/art-source.js";
 import { settledActions } from "../../view/pending-targets.js";
 
@@ -211,6 +212,7 @@ export function modelOf(subject: Subject, board: BoardReads | null): InspectMode
     history: board?.cardHistory() ?? emptyCardHistoryLog(),
     payment: paymentOf(board?.paymentView() ?? null),
     looseCards: board?.looseCards ?? false,
+    seesAs: handVisibleHere,
     ...(toggle ? { face: toggle.face } : {}),
   });
 }

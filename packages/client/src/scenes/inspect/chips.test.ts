@@ -111,7 +111,7 @@ describe("named chips over a game", () => {
         subject: { instanceId, card: undefined, reference: undefined, sideStep: 0 },
         cardId: "01043b",
         siblings: [],
-        handRow: false,
+        follows: null,
         deckCopies: null,
       };
     };

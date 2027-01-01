@@ -75,6 +75,7 @@ import {
   type PlayCost,
   type PlayerId,
   type PlayerState,
+  type TableContext,
   type ViewerContext,
   mainSchemeValue,
   shownEncounterTop,
@@ -1794,7 +1795,7 @@ function standInOf(state: GameState, instance: CardInstance | undefined): StandI
  * card is *treated as*, and drawing its front would leak what the players
  * aren't allowed to see.
  */
-export function faceOf(state: GameState, instanceId: InstanceId, view?: ViewerContext): CardFace {
+export function faceOf(state: GameState, instanceId: InstanceId, view?: ViewerContext | TableContext): CardFace {
   const instance = getInstance(state, instanceId);
   const card = cardOf(state, instanceId);
   if (!instance || !card || !faceVisible(state, instanceId, view)) {

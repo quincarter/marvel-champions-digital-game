@@ -5,6 +5,7 @@
  * so they stand only while that one is shown.
  */
 import { faceVisible, type GameState, type InstanceId } from "@mc/engine";
+import type { FollowedRow } from "./siblings.js";
 import type { Subject } from "./subject.js";
 
 export interface Opening {
@@ -12,7 +13,7 @@ export interface Opening {
   /** The card's id, to know it again when a chip names it by card id. */
   readonly cardId: string | null;
   readonly siblings: readonly InstanceId[];
-  readonly handRow: boolean;
+  readonly follows: FollowedRow;
   readonly deckCopies: number | null;
 }
 

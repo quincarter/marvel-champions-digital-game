@@ -13,7 +13,8 @@
  *    the top card of a player deck kept faceup by a card ("Play with the top card of your deck faceup",
  *    `RuleSpec topOfDeckFaceup`, docs/phase7-wave8.md §3.48), which every player sees while that rule holds, as they
  *    do the top card of the encounter deck under the same rule ("Play with the top card of the encounter deck
- *    faceup", `deck: "encounter"`, docs/phase7-wave9.md §3.42);
+ *    faceup", `deck: "encounter"`, docs/phase7-wave9.md §3.42); and for a separate deck its owner may look through
+ *    at any time (Daredevil's Sense deck, MC60 p. 26), whose every card that player alone may read;
  *  - a card being played or resolving from out of play (a player's `resolving` area: an event while it resolves, RRG
  *    1.8 "Event", p. 19; a card played off the top of a deck; an Invocation whose Special is resolving) is on the table
  *    for every player to read, though nothing sets its `faceup` flag;
@@ -86,6 +87,7 @@ import {
   getInstance,
   getPlayer,
   locateCard,
+  mayLookThroughSeparateDeck,
   playerCardOwnerOf,
 } from "./query.js";
 import type { EncounterDeckId, InstanceId, PlayerId } from "./ids.js";
@@ -168,6 +170,17 @@ const viewerMayLookAtEncounterTop = (
 };
 
 /**
+ * "You can look through it at any time" (MC60 p. 26, Daredevil's Sense deck; `mayLookThroughSeparateDeck`): every card
+ * of the deck is open to its owner and to no other player. With no viewer named it stays closed.
+ */
+const viewerMayLookThrough = (
+  state: GameState,
+  ownerId: PlayerId,
+  name: string,
+  view: ViewerContext | TableContext | undefined,
+): boolean => view !== undefined && "viewer" in view && mayLookThroughSeparateDeck(state, view.viewer, ownerId, name);
+
+/**
  * "Play with the top card of your deck faceup" (`RuleSpec topOfDeckFaceup`, docs/phase7-wave8.md §3.48): the card is
  * the one that rule shows on top of its player's deck. Derived from the deck's order and the rule on each call
  * (`shownDeckTop`); the card's own `faceup` stays false. The same for every viewer, so `view` is only read for its deps.
@@ -243,8 +256,13 @@ export function faceVisible(state: GameState, id: InstanceId, view?: ViewerConte
     case "deck":
       return instance.faceup || offeredFromDeck(state, id, view) || shownOnTopOfDeck(state, id, zone.playerId, view);
     case "separateDeck":
+      // Its top card can be faceup by its own rules (the Invocation deck), which `faceup` already says.
+      return (
+        instance.faceup ||
+        offeredFromDeck(state, id, view) ||
+        viewerMayLookThrough(state, zone.playerId, zone.name, view)
+      );
     case "scenarioDeck":
-      // A separate deck's top card can be faceup by its own rules (the Invocation deck), which `faceup` already says.
       // A scenario deck's card is seen only while a look offers it ("look at the top card of the show deck", Erratic
       // Teleportation, `mojo` 39019; docs/phase7-wave6.md §3.66).
       return instance.faceup || offeredFromDeck(state, id, view);

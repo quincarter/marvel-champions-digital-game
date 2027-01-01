@@ -57,7 +57,6 @@ import { inspectModeOf, sheetStacked } from "../view/inspect-mode.js";
 import { glyphsForShortcut } from "../view/input-glyph-model.js";
 import { glyphSetOf } from "../view/input-mode.js";
 import type { ShortcutId } from "../view/input-shortcuts.js";
-import { tuckedSiblings } from "../view/inspect-notes.js";
 import { formFactorFor, isSmallScreen, type Rect } from "../view/layout.js";
 import { POOL_STATS_NAMES } from "../view/player-stats-names.js";
 import { tableGame } from "../view/table-game.js";
@@ -66,7 +65,7 @@ import type { LinkedChips } from "./inspect/context.js";
 import { answerFor, behind, returnTo, stillShows, type Opening, type Trail } from "./inspect/opening.js";
 import { villainInPlay } from "./inspect/villain.js";
 import { inspectRouteOptions, inspectStopOrder } from "./inspect/route.js";
-import { steppedListOf } from "./inspect/siblings.js";
+import { rowNow, steppedFrom, steppedListOf, type FollowedRow } from "./inspect/siblings.js";
 import type { BoardScene } from "./board.js";
 import { scanPictureOf, ScanSizes, textureSizeOf } from "./inspect/art.js";
 import { PictureLeases } from "../dom/picture-leases.js";
@@ -85,6 +84,7 @@ import {
   type NamedSide,
   type Subject,
 } from "./inspect/subject.js";
+import { handVisibleHere } from "./hand-privacy-here.js";
 import { SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 import type { RulesSceneData } from "./rules.js";
@@ -100,8 +100,8 @@ const padOnly =
 export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #subject: Subject = { instanceId: null, card: undefined, reference: undefined, sideStep: 0 };
   #siblings: readonly InstanceId[] = [];
-  /** The siblings are the board's hand row: the list then follows the row as it changes (#1498). */
-  #handRow = false;
+  /** What the siblings are (the board's hand row, a looked-through deck): the list then follows it as it changes (#1498). */
+  #follows: FollowedRow = null;
   /** The last step through the siblings (#1498): which way, and a count so the same way twice slides twice. */
   #stepped: { direction: -1 | 0 | 1; turn: number } = { direction: 0, turn: 0 };
   /** How many cards, or sides a chip turned to, this sheet has shown: each new one is read from its top. */
@@ -154,12 +154,15 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       reference: data.reference,
       sideStep: data.otherSide ? 1 : 0,
     };
-    // Opened on a card with cards under it (or on one of those): the arrows step through the host and what is tucked under it.
+    // Opened on a card with cards under it (or on one of those), or in a deck its owner may look through: the arrows step
+    // through the host and what is under it, or the whole deck.
     const game = tableGame(appSession().store.state.game);
-    this.#siblings =
-      data.siblings ??
-      (game && data.instanceId && !data.choice && !data.card ? [...tuckedSiblings(game, data.instanceId)] : []);
-    this.#handRow = data.handRow === true;
+    const own =
+      game && !data.siblings && data.instanceId && !data.choice && !data.card
+        ? steppedFrom(game, data.instanceId, handVisibleHere)
+        : null;
+    this.#siblings = data.siblings ?? own?.siblings ?? [];
+    this.#follows = data.handRow === true ? "hand" : (own?.follows ?? null);
     this.#stepped = { direction: 0, turn: 0 };
     this.#shown = 0;
     this.#choice = data.choice;
@@ -392,11 +395,11 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     if (id === this.#subject.instanceId) return;
     if (this.#returnTo((visit) => visit.subject.instanceId === id)) return;
     const game = tableGame(appSession().store.state.game);
-    const listed = this.#siblings.includes(id) || !game;
+    const own = !this.#siblings.includes(id) && game ? steppedFrom(game, id, handVisibleHere) : null;
     this.#leaveFor(
       { instanceId: id, card: undefined, reference: undefined, sideStep: 0 },
-      listed ? this.#siblings : [...tuckedSiblings(game, id)],
-      listed && this.#handRow,
+      own ? own.siblings : this.#siblings,
+      own ? own.follows : this.#follows,
       this.#deckCopies,
     );
   }
@@ -429,7 +432,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     this.#leaveFor(
       { instanceId: null, card: this.#ownCard({ cardId: card.id, face }), reference: undefined, sideStep: 0 },
       [],
-      false,
+      null,
       null,
     );
   }
@@ -471,16 +474,16 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
         (card?.cardId as string | undefined) ??
         (instanceId ? ((game?.instances[instanceId]?.cardId as string | undefined) ?? null) : null),
       siblings: this.#siblings,
-      handRow: this.#handRow,
+      follows: this.#follows,
       deckCopies: this.#deckCopies,
     };
   }
 
   /** A chip leads to another card: the one shown goes on the trail. */
-  #leaveFor(subject: Subject, siblings: readonly InstanceId[], handRow: boolean, deckCopies: number | null): void {
+  #leaveFor(subject: Subject, siblings: readonly InstanceId[], follows: FollowedRow, deckCopies: number | null): void {
     this.#trail = [...this.#trail, this.#here()];
     this.#siblings = siblings;
-    this.#handRow = handRow;
+    this.#follows = follows;
     this.#deckCopies = deckCopies;
     this.#show(subject);
   }
@@ -506,9 +509,9 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   }
 
   /** A card left behind, as it was: its actions, its list, its decision and the side it was turned to. */
-  #restore({ subject, siblings, handRow, deckCopies }: Opening): void {
+  #restore({ subject, siblings, follows, deckCopies }: Opening): void {
     this.#siblings = siblings;
-    this.#handRow = handRow;
+    this.#follows = follows;
     this.#deckCopies = deckCopies;
     this.#show(subject);
   }
@@ -669,11 +672,17 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #rebuild(): void {
     // The overlay is on its way out: redrawing it now would fight the exit.
     if (!this.overlay || this.leaving) return;
-    // A hand changes under the sheet (a discard, a draw): the stepper counts and steps the hand as it is now.
+    // A hand or a looked-through deck changes under the sheet (a discard, a Sense upgrade back in its deck): the stepper
+    // counts and steps it as it is now.
     // The Board subscribed to the store before this sheet opened, so its hand row is already the new one here.
     this.#siblings = steppedListOf(
       this.#siblings,
-      this.#handRow ? (this.#boardScene()?.handRowIds() ?? null) : null,
+      rowNow(
+        this.#follows,
+        this.#siblings,
+        () => this.#boardScene()?.handRowIds() ?? null,
+        tableGame(appSession().store.state.game),
+      ),
       this.#subject.instanceId,
     );
     const model = modelOf(this.#subject, this.#boardScene());

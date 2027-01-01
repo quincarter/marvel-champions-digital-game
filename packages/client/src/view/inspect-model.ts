@@ -89,10 +89,12 @@ import { inactiveKeywordNote } from "./keyword-tags.js";
 import {
   attachedLinks,
   hitPointFloorNote,
+  lookThroughDeckOf,
   placementNotes,
   resourceIconNote,
   scenarioAreaNotes,
   type AttachedLinks,
+  type SeesAs,
 } from "./inspect-notes.js";
 import {
   damageNote,
@@ -388,6 +390,8 @@ export function inspectModel(
     readonly face?: CardFace;
     /** Opened from a table of loose cards (`deckTopPlaysOf`'s `paid`). */
     readonly looseCards?: boolean;
+    /** Whose own cards this device reads; without it, `perspectiveId`'s alone. */
+    readonly seesAs?: SeesAs;
   } = {},
 ): InspectModel {
   const history = opts.history ?? emptyCardHistoryLog();
@@ -397,10 +401,17 @@ export function inspectModel(
   // Seen through this seat's eyes: a card only this player may look at (the encounter deck's top card under a "you may
   // look at the top card of the encounter deck" rule, docs/phase7-wave5.md §3.28) shows its face here and nowhere else.
   // A card the open decision offers is read by the player it belongs to (the engine's rule), whoever's seat is up.
-  const view = {
-    viewer: offeredByOpenChoice(state, instanceId) ? (state.pendingChoice?.playerId ?? perspectiveId) : perspectiveId,
-    deps,
-  };
+  // A deck its owner may look through at any time is read as its owner, where this device sees their cards, and as no
+  // one elsewhere: the seat that must act may be another player's, on this device or in a room (#1834).
+  const seesAs = opts.seesAs ?? ((playerId: PlayerId) => playerId === perspectiveId);
+  const ownDeck = lookThroughDeckOf(state, instanceId);
+  const view = offeredByOpenChoice(state, instanceId)
+    ? { viewer: state.pendingChoice?.playerId ?? perspectiveId, deps }
+    : !ownDeck
+      ? { viewer: perspectiveId, deps }
+      : seesAs(ownDeck.owner)
+        ? { viewer: ownDeck.owner, deps }
+        : { deps };
   const hidden = !faceVisible(state, instanceId, view);
 
   if (!instance || !card || hidden) {
