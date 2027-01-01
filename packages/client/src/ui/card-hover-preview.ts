@@ -27,6 +27,7 @@ import { gameDeps } from "../content/game-deps.js";
 import { hoverCardOf, hoverKindShown } from "../content/hover-card.js";
 import type { FacedownHover } from "../scenes/board/context.js";
 import { SCENES } from "../scenes/keys.js";
+import { tableCardModelOf } from "../scenes/table-card-model.js";
 import { appSession } from "../session.js";
 import { font, surface, typeRole } from "../tokens.js";
 import { drawGeneratedFace, faceModelOf } from "./generated-card-face.js";
@@ -74,7 +75,7 @@ import {
   plainHoverSignature,
   type Size,
 } from "../view/card-hover.js";
-import { cardInspectModel, inspectModel, type InspectModel } from "../view/inspect-model.js";
+import { cardInspectModel, type InspectModel } from "../view/inspect-model.js";
 import type { Rect } from "../view/layout.js";
 import { zoomPlacement } from "../view/inspect-hold.js";
 import { peekCardSize, peekPlacement, peekReadable } from "../view/long-press-peek.js";
@@ -846,7 +847,7 @@ export class HoverPreview {
     const game = tableGame(state.game);
     const onTable = this.#candidateRect;
     if (!game || state.perspectiveId === null || !onTable) return;
-    const model = inspectModel(game, id as InstanceId, null, state.perspectiveId, gameDeps());
+    const model = tableCardModelOf(game, id as InstanceId, state.perspectiveId);
     if (model.hidden && !isStandInArt(model.art)) return;
     const key = cardArt(this.scene).request(this.scene, model.art);
     if (!key) return;
@@ -1021,7 +1022,7 @@ export class HoverPreview {
     const state = appSession().store.state;
     const game = tableGame(state.game);
     if (!game || state.perspectiveId === null) return null;
-    const model = inspectModel(game, id, null, state.perspectiveId, gameDeps());
+    const model = tableCardModelOf(game, id, state.perspectiveId);
     // A facedown card or pile shows nothing the table doesn't: no popover. A Drone drawn with its earned Drone art
     // (#291) is the exception: the popover shows that picture, which is all the table sees of it too.
     if (model.hidden && !isStandInArt(model.art)) return null;
