@@ -6,7 +6,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { clickText, hasText, isSceneUp, rectsOverlap, settle, trackPageErrors, waitFor } from "../helpers.js";
 import { installPad, PAD, padTap, padWake } from "../pad-e2e-helpers.js";
-import { gameFacts, openApp } from "../wave6-helpers-b.js";
+import { gameFacts, openApp, type Rect } from "../wave6-helpers-b.js";
 import {
   discardOf,
   focusedOf,
@@ -171,7 +171,7 @@ function shuffledAt(layout: Layout, size: Size) {
       expect(await shuffles()).toBe(0);
       const lay = await cardRect(page, first!);
       await page.evaluate((id) => {
-        const at = window as never as Hook & { tookOff?: number };
+        const at = window as never as Hook & { tookOff?: number | undefined };
         const look = (): void => {
           at.tookOff ??= at.__mcBoardDebug.flights().find(([card]) => card === id)?.[1].x;
           if (at.tookOff === undefined) requestAnimationFrame(look);
