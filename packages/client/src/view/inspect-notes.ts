@@ -177,9 +177,10 @@ export function tuckedSiblings(state: GameState, id: InstanceId): readonly Insta
 }
 
 /**
- * Whether this device reads the cards `playerId` alone may read: their hand, a deck they may look through. In the app
- * it is `handVisibleHere`, so a player who shows their hand to the table, or a room whose hands are open, shows such a
- * deck with it: a choice of this app (those settings are for teaching a game), not a rule (phase7-wave11.md §1.1).
+ * Whether this device reads the cards `playerId` alone may read: their hand, a deck they may look through, the
+ * encounter deck's top card under Sector Scan (`playersWhoMayLookAt`), the cards of a look they are resolving. In the
+ * app it is `handVisibleHere`, so a player who shows their hand to the table, or a room whose hands are open, shows
+ * those with it: a choice of this app (those settings are for teaching a game), not a rule (phase7-wave11.md §1.1).
  */
 export type SeesAs = (playerId: PlayerId) => boolean;
 

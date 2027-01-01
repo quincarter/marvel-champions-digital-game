@@ -112,7 +112,8 @@ export function zoneOfTarget(target: FocusTarget, members: ZoneMembers): BoardZo
     // The hand's Sort button sits on the hand's caption row.
     case "handSort":
       return "hand";
-    // The victory display's pile sits in the encounter column, beside the villain.
+    // The encounter deck and the victory display's pile sit in the encounter column, beside the villain.
+    case "encounterDeck":
     case "victoryDisplay":
     case "scenarioArea":
     case "strip":
