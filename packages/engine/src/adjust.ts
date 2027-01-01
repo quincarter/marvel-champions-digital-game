@@ -38,6 +38,7 @@ import {
   discardFromPlay,
   drawCards,
   exhaustCard,
+  discardOpposingStatus,
   giveStatus,
   permanentStopsLeaving,
   removeCounters,
@@ -252,6 +253,8 @@ function adjustStatus(
 ): EngineError | null {
   const { instanceId, status, present } = adjustment;
   if (present) {
+    // Weakened given to an empowered character, or the other way round, takes that card away instead: done, not refused.
+    if (discardOpposingStatus(ctx, instanceId, status, null).length > 0) return null;
     if (giveStatus(ctx, instanceId, status, { sourceInstanceId: null, playerId: null, replacing: true })) return null;
     return engineError("no_valid_target", `that character cannot take another ${status} status card`, command);
   }

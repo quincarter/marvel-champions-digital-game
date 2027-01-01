@@ -31,12 +31,12 @@ export interface StatusCounts {
   readonly stunned: number;
   readonly confused: number;
   readonly tough: number;
+  /** Preview Core 2 statuses (`statuses.ts`, #1827): absent until the card is first given one, so older saves load. */
+  readonly weakened?: number;
+  readonly empowered?: number;
 }
 
 export const NO_STATUSES: StatusCounts = { stunned: 0, confused: 0, tough: 0 };
-
-/** Every status card type in the game, in RRG 1.8 "Status Cards" (p. 41) order. */
-export const STATUS_NAMES = ["confused", "stunned", "tough"] as const satisfies readonly (keyof StatusCounts)[];
 
 /**
  * Every zone a card instance can occupy, as data. `attachment` and `boost` are

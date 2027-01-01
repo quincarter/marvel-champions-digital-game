@@ -62,7 +62,8 @@ import { snapshotTitledAs } from "../titles.js";
 import { withLabeledPowerCost } from "../labeled-power-cost.js";
 import { candidateOf, type TriggerCandidate, type WindowTiming } from "../stack.js";
 import type { LastingEffect } from "../lasting.js";
-import { STATUS_NAMES, type Form, type GameState } from "../state.js";
+import type { Form, GameState } from "../state.js";
+import { STATUS_NAMES, statusesHeld } from "../statuses.js";
 import {
   carriedByEvent,
   DEFEATED_ATTACHMENT_PREFIX,
@@ -713,8 +714,8 @@ function matchesRest(
           return false;
         const held = was.statuses;
         if (held !== undefined) {
-          if (hasStatus !== undefined && held[hasStatus] <= 0) return false;
-          if (hasAnyStatus !== undefined && STATUS_NAMES.some((status) => held[status] > 0) !== hasAnyStatus)
+          if (hasStatus !== undefined && statusesHeld(held, hasStatus) <= 0) return false;
+          if (hasAnyStatus !== undefined && STATUS_NAMES.some((status) => statusesHeld(held, status) > 0) !== hasAnyStatus)
             return false;
         }
         // "After your hero attacks and defeats a minion" when the attack defeated a facedown Drone (issue #228): what

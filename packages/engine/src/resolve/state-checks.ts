@@ -317,6 +317,8 @@ function applyKeptStatuses(ctx: Ctx): void {
     const by = { sourceInstanceId: context.selfInstanceId, playerId: null };
     for (const id of cardsInPlay(ctx.state)) {
       if (!matchesQuery(ctx.state, id, rule.target, context)) continue;
+      // An opposite card (weakened, empowered) is discarded instead of the first give; the next one lands.
+      announceStatusDiscarded(ctx, discardOpposingStatus(ctx, id, rule.status, by.sourceInstanceId));
       while (giveStatus(ctx, id, rule.status, by, "constant"));
     }
   }

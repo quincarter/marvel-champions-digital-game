@@ -257,6 +257,7 @@ import { moveCardsTo } from "./resolve/cards.js";
 import { addFrameSlots, eventFrame, exhaustHeard } from "./resolve/frames.js";
 import { markDividedAttackShares } from "./resolve/divided-basic-attack.js";
 import { skipsConsequentialDamage } from "./resolve/basic-power-by.js";
+import { holdsActivationStatus } from "./resolve/activation-statuses.js";
 import {
   deferUsingAfterWould,
   pushCharacterBoost,
@@ -10578,6 +10579,8 @@ export function basicRecover(ctx: Ctx, command: Command & { type: "basicRecover"
     !heard(ctx.state, ctx.deps, recovery) &&
     !heard(ctx.state, ctx.deps, using) &&
     !resolvesBoostCards(ctx.state, ctx.deps, identityId) &&
+    // A weakened or empowered identity's recovery is changed on its own event (`resolve/activation-statuses.ts`).
+    !holdsActivationStatus(ctx, identityId) &&
     // "After Ben Grimm heals 4 or more damage" hears the healing (issue #1165): the announced path pushes it.
     !recoveryHealHeard(ctx, recoveryHealEvent(ctx, identityId))
   ) {

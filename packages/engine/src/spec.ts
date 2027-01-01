@@ -434,10 +434,15 @@ export interface TargetQuery {
    */
   readonly hasAccelerationToken?: true;
   readonly damaged?: boolean;
-  readonly hasStatus?: "stunned" | "confused" | "tough";
+  readonly hasStatus?: StatusName;
+  /**
+   * The character has at least one status with this trait ("a character with a Debuff", #1827 §5.5): a status card
+   * (`statuses.ts`) or a pack's own status a `statusCounter` rule in play gives the trait. Exclusion `missingStatus`.
+   */
+  readonly hasStatusTrait?: StatusTrait;
   /**
    * The character has at least one status card of any type (true), or none at all (false): "choose a status card in
-   * play" (Vapors of Valtorr, `drs` pack) is a choice among the characters that have one. An OR over the three
+   * play" (Vapors of Valtorr, `drs` pack) is a choice among the characters that have one. An OR over the
    * status types, which `hasStatus` — exactly one type — cannot say. Both may be given at once (`hasStatus:
    * "stunned"` narrows further); they are ANDed like every other field.
    */
@@ -451,7 +456,7 @@ export interface TargetQuery {
    * over this as the option's condition, and the same query as the choice (docs/phase7-wave7.md §3.11, §4.1 Q8 = A).
    * For "a character that cannot take one", put it under `not`. Exclusion `noStatusRoom`.
    */
-  readonly canTakeStatus?: "stunned" | "confused" | "tough";
+  readonly canTakeStatus?: StatusName;
   /** Restrict to (or exclude) the ability's own card. */
   readonly self?: boolean;
   readonly maxPrintedHp?: number;
@@ -1353,6 +1358,18 @@ export type ValueSpec =
    * Several cards named: their total. A card that left play, or a ref naming nothing, reads 0.
    */
   | { readonly kind: "statusCount"; readonly of: TargetRef; readonly status: StatusName }
+  /**
+   * "+1 ATK for this attack for each different Debuff status on the target" (Black Widow, Core 2 preview; #1827 §5.5):
+   * how many different statuses with `trait` are on the card(s) `of` names, two stunned cards counting once. Status
+   * cards by `statuses.ts`, and a pack's own status by its `statusCounter` rule in play. `cards`: every status card
+   * instead ("for each Debuff"), a pack status's each counter being one. A card not in play has none.
+   */
+  | {
+      readonly kind: "statusTraitCount";
+      readonly of: TargetRef;
+      readonly trait: StatusTrait;
+      readonly cards?: true;
+    }
   /** A character's remaining hit points (max HP minus damage): "X is equal to Titania's remaining hit points". */
   | { readonly kind: "remainingHp"; readonly of: TargetRef }
   /**
@@ -1783,7 +1800,7 @@ export type Predicate =
   | {
       readonly kind: "hasStatus";
       readonly of: TargetRef;
-      readonly status: "stunned" | "confused" | "tough";
+      readonly status: StatusName;
       readonly active?: true;
     }
   | { readonly kind: "exists"; readonly query: TargetQuery }
@@ -2262,7 +2279,14 @@ export type Predicate =
       readonly source?: TargetRef;
     };
 
-export type StatusName = "stunned" | "confused" | "tough";
+/**
+ * A status card type. `weakened` and `empowered` are preview Core 2 statuses no official card gives (#1827); what each
+ * type is and does is the table in `statuses.ts`.
+ */
+export type StatusName = "stunned" | "confused" | "tough" | "weakened" | "empowered";
+
+/** The trait a status card carries in the Core 2 preview (#1827 §5.5): tough and empowered are buffs, the rest debuffs. */
+export type StatusTrait = "buff" | "debuff";
 
 /**
  * "If you would be defeated this way, you may discard your hand and exhaust your identity instead." (Invisible
@@ -5017,6 +5041,20 @@ export type EffectSpec =
        * tough status cards this way" (Homesick, `mut_gen` 32025), "2 threat … for each tough status card discarded this
        * way" (Rampaging Juggernaut, 32027). docs/phase7-wave6.md §3.6, the `giveStatus.bind` shape.
        */
+      readonly bind?: string;
+    }
+  | {
+      /**
+       * "Discard a Debuff from X" (#1827 §5.5): one status with `trait` from each target, its `chooser` picking which when
+       * it holds several (default: the controller); `each`: every status card with the trait, nobody asked. A pack's
+       * own status (`RuleSpec statusCounter`) is among them, one counter being one card. A target with none is left
+       * as it is. `<bind>.amount`: how many were discarded, summed.
+       */
+      readonly kind: "removeStatusWithTrait";
+      readonly target: TargetRef;
+      readonly trait: StatusTrait;
+      readonly each?: true;
+      readonly chooser?: PlayerRef;
       readonly bind?: string;
     }
   | {

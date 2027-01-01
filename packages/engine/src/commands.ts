@@ -382,7 +382,7 @@ export const isAuthorityCommand = (command: Command): boolean =>
 export type CommandType = Command["type"];
 
 /** A status card a manual adjustment gives or removes. */
-export type AdjustableStatus = "stunned" | "confused" | "tough";
+export type AdjustableStatus = StatusName;
 
 /**
  * What one manual adjustment (`Command adjust`) does. Amounts are whole numbers and never 0: a positive amount places,

@@ -103,6 +103,7 @@ import {
   pushEventsJoiningResponses,
 } from "./frames.js";
 import { heard } from "./triggers.js";
+import { applyStatusesToBasicPower } from "./activation-statuses.js";
 import { boostCardsToResolve, pendingDefenderBoost, pushCharacterBoost, startDefenderBoost } from "./villainous.js";
 
 /**
@@ -1010,6 +1011,9 @@ export function announceBasicDefense(ctx: Ctx, defenderId: InstanceId, defenderP
   // A villainous hero's basic defense is recorded; its boost card resolves after the enemy's, at the end of step 3, its
   // icons added to its DEF for this attack (docs/phase7-wave11-scenarios.md §S3.7, `resolve/villainous.ts`).
   pushCharacterBoost(ctx, defenderId, "defense", "def", defenderPlayer);
+  // A weakened or empowered hero's card changes that DEF for this attack and is discarded (`activation-statuses.ts`).
+  const attack = basicPowerUseFrameId(ctx.state.stack, "defense", defenderId);
+  applyStatusesToBasicPower(ctx, defenderId, "defense", "def", defenderPlayer, attack);
   if (heard(ctx.state, ctx.deps, events.using)) announce(ctx, events.using);
 }
 

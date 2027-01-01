@@ -12,6 +12,7 @@ import type {
   SchemeValueName,
   StatName,
   StatusName,
+  StatusTrait,
   TargetCategory,
   TargetQuery,
   TargetRef,
@@ -2368,6 +2369,20 @@ export type RuleSpec =
       readonly max: "unlimited" | number;
     }
   /**
+   * A pack's own status card, carried as `counterType` counters on a character ("Exposed", community pack
+   * `sentinel-tw`), has this trait (#1827 §5.5): while the rule is in play, effects, queries and amounts that ask for
+   * "a Buff" or "a Debuff" count it (`TargetQuery.hasStatusTrait`, `ValueSpec statusTraitCount`, `EffectSpec
+   * removeStatusWithTrait`), each counter being one status card. Nothing else about the counters changes: how many a
+   * character may hold and what they do stay the pack's abilities. Put it on both faces of the identity that brings the
+   * status. `name`: what a choice among statuses calls it (default: the counter type, capitalized).
+   */
+  | {
+      readonly kind: "statusCounter";
+      readonly counterType: string;
+      readonly trait: StatusTrait;
+      readonly name?: string;
+    }
+  /**
    * "Increase all damage Venom takes by 1." (Bell Tower's Ringing side, `sm` 27076b; docs/phase7-wave5.md §3.8): the
    * mirror of `reduceDamageTaken`, once per damage event (§4 Q7). Summed with the reductions before the result is
    * floored at zero and before any cap (RRG 1.8 "Modifiers", p. 29: additive and subtractive modifiers are applied
@@ -2716,7 +2731,7 @@ export type RuleSpec =
   | {
       readonly kind: "cannotHaveStatus";
       readonly target: TargetQuery;
-      readonly statuses: readonly ("stunned" | "confused" | "tough")[];
+      readonly statuses: readonly StatusName[];
       readonly from?: TargetQuery;
       readonly while?: Predicate;
     }

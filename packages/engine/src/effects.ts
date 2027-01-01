@@ -25,7 +25,14 @@ import {
   updatePlayer,
   type Ctx,
 } from "./ctx.js";
-import { canTakeStatus, hasKeyword, isPermanent, usesKeyword, vulnerableTo } from "./keywords.js";
+import {
+  canTakeStatus,
+  hasKeyword,
+  isPermanent,
+  usesKeyword,
+  vulnerableTo,
+  type VulnerableStatus,
+} from "./keywords.js";
 import {
   activeEncounterDeckId,
   encounterDeckDiscardAt,
@@ -110,6 +117,7 @@ import { hasCandidates, heard } from "./resolve/triggers.js";
 import { landedInSeparateDeck, separateDeckWithHost } from "./resolve/leave-to-separate-deck.js";
 import { tuckLeavingCard } from "./resolve/tuck.js";
 import type { CardDestination, DefeatPlacement, StatusName } from "./spec.js";
+import { STATUS_RULES, statusesHeld } from "./statuses.js";
 import type {
   DeckDiscard,
   GameOutcome,
@@ -441,6 +449,9 @@ function listensForStatusPlaced(deps: EngineDeps): boolean {
  * (docs/phase7-wave7.md §3.27; `GameState.pendingStatusPlaced`, announced between frames by `announceStatusPlaced`):
  * one per card that lands, none for a give that placed nothing, and none for a card that replaces another
  * (`StatusGiver.replacing`; ruling May 10, 2024, post-RRG 1.5 #181).
+ *
+ * Nothing is given to a character holding the opposite status either (weakened and empowered, preview text, `statuses.ts`):
+ * that card is discarded instead, by the caller (`discardOpposingStatus`), which also announces the discard.
  */
 export function giveStatus(
   ctx: Ctx,
@@ -451,7 +462,8 @@ export function giveStatus(
 ): boolean {
   const instance = mustInstance(ctx.state, id);
   if (!canTakeStatus(ctx.state, id, status, ctx.deps, by.sourceInstanceId)) return false;
-  const held = instance.statuses[status] + 1;
+  if (opposingStatusHeld(ctx.state, id, status)) return false;
+  const held = statusesHeld(instance.statuses, status) + 1;
   updateInstance(ctx, id, (i) => ({ ...i, statuses: { ...i.statuses, [status]: held } }));
   emit(ctx, {
     type: "statusGiven",
@@ -464,8 +476,14 @@ export function giveStatus(
     const placed = { instanceId: id, status, sourceInstanceId: by.sourceInstanceId, playerId: by.playerId };
     ctx.state = { ...ctx.state, pendingStatusPlaced: [...(ctx.state.pendingStatusPlaced ?? []), placed] };
   }
-  if (status !== "tough" && vulnerableTo(ctx.state, id, status, ctx.deps)) discardAsVulnerable(ctx, id, status);
+  if (vulnerableTo(ctx.state, id, status, ctx.deps)) discardAsVulnerable(ctx, id, status);
   return true;
+}
+
+/** The status card `id` holds that is discarded instead of `status` being given to it (`STATUS_RULES.opposes`), or null. */
+export function opposingStatusHeld(state: GameState, id: InstanceId, status: StatusName): StatusName | null {
+  const opposite = STATUS_RULES[status].opposes;
+  return opposite && statusesHeld(getInstance(state, id)?.statuses, opposite) > 0 ? opposite : null;
 }
 
 /**
@@ -477,7 +495,7 @@ export function giveStatus(
  * "cannot leave play" stays and keeps the status card (RRG 1.8 "'Cannot'", p. 11; `leavePlayBlocked` is logged by
  * `leavePlay`). Logged before the move so the log reads cause first.
  */
-function discardAsVulnerable(ctx: Ctx, id: InstanceId, status: "stunned" | "confused"): void {
+function discardAsVulnerable(ctx: Ctx, id: InstanceId, status: VulnerableStatus): void {
   if (!staysThroughVulnerable(ctx.state, ctx.deps, id)) {
     emit(ctx, { type: "vulnerableDiscarded", instanceId: id, cardId: mustInstance(ctx.state, id).cardId, status });
   }
@@ -516,8 +534,9 @@ export function discardStatusCards(
   status: StatusName,
   cause: StatusDiscardCause,
   keep = 0,
+  details: Pick<Extract<GameEvent, { type: "statusRemoved" }>, "activation" | "insteadOf"> = {},
 ): readonly StatusDiscarded[] {
-  const held = getInstance(ctx.state, id)?.statuses[status] ?? 0;
+  const held = statusesHeld(getInstance(ctx.state, id)?.statuses, status);
   if (held <= keep) return [];
   updateInstance(ctx, id, (i) => ({ ...i, statuses: { ...i.statuses, [status]: keep } }));
   // An enemy (a minion, even a converted ally, or the villain) schemes; a hero identity or ally thwarts.
@@ -527,13 +546,37 @@ export function discardStatusCards(
         ? ("scheme" as const)
         : ("thwart" as const)
       : undefined;
-  emit(ctx, { type: "statusRemoved", instanceId: id, status, reason: cause, ...(cancelled ? { cancelled } : {}) });
+  emit(ctx, {
+    type: "statusRemoved",
+    instanceId: id,
+    status,
+    reason: cause,
+    ...(cancelled ? { cancelled } : {}),
+    ...details,
+  });
   return Array.from({ length: held - keep }, () => ({ kind: "statusDiscarded", instanceId: id, status, cause }));
+}
+
+/**
+ * "When this character would be empowered, discard this card instead" (weakened; the other way round for empowered;
+ * preview text, `statuses.ts`): discards the opposite of `status` from `id`, when it holds one and `status` could be
+ * given to it. Returns the discards to announce, empty when there is nothing to replace.
+ */
+export function discardOpposingStatus(
+  ctx: Ctx,
+  id: InstanceId,
+  status: StatusName,
+  sourceInstanceId: InstanceId | null,
+): readonly StatusDiscarded[] {
+  const opposite = opposingStatusHeld(ctx.state, id, status);
+  if (!opposite || !canTakeStatus(ctx.state, id, status, ctx.deps, sourceInstanceId)) return [];
+  const kept = statusesHeld(getInstance(ctx.state, id)?.statuses, opposite) - 1;
+  return discardStatusCards(ctx, id, opposite, "opposed", kept, { insteadOf: status });
 }
 
 /** Discards `id`'s `status` cards as an effect: at most `count` of them when given, else every one. */
 export function removeStatus(ctx: Ctx, id: InstanceId, status: StatusName, count?: number): readonly StatusDiscarded[] {
-  const held = mustInstance(ctx.state, id).statuses[status];
+  const held = statusesHeld(mustInstance(ctx.state, id).statuses, status);
   return discardStatusCards(ctx, id, status, "effect", count === undefined ? 0 : Math.max(0, held - count));
 }
 

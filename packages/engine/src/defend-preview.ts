@@ -111,6 +111,8 @@ export function plannedAttackDamage(
     readonly boostIcons: number;
     readonly defenderInstanceId: InstanceId | null;
     readonly basicDefense: boolean;
+    /** Not declared yet: a weakened or empowered defender's DEF will change as it defends (`activation-statuses.ts`). */
+    readonly undeclared?: boolean;
   },
 ): PlannedAttack | null {
   const enemy = characterProfile(state, frame.enemyInstanceId, deps);
@@ -133,8 +135,12 @@ export function plannedAttackDamage(
     : undefined;
   // "Use its ATK instead of its DEF for this attack" (The Best Defense…, `modifyAttack.defenseUsesAtk`; §3.22).
   const defenseStat = (vars.defenseUsesAtk ?? 0) > 0 ? "atk" : "def";
+  const toCome =
+    override.undeclared && defenseStat === "def" ? defenseBonusToCome(state, override.defenderInstanceId) : 0;
   const defenseReduction =
-    override.basicDefense && defenderProfile?.kind === "identity" ? defenderProfile[defenseStat] : 0;
+    override.basicDefense && defenderProfile?.kind === "identity"
+      ? Math.max(0, defenderProfile[defenseStat] + toCome)
+      : 0;
   return { baseAtk, totalAtk, defenseReduction, damage: Math.max(0, totalAtk - defenseReduction) };
 }
 
@@ -705,7 +711,8 @@ function friendlyDefendPreview(
       option.ref.kind === "card" && inPlay.includes(option.ref.instanceId) ? option.ref.instanceId : null;
     const targetInstanceId = defenderInstanceId ?? targetCharacterInstanceId;
     const profile = defenderInstanceId ? characterProfile(state, defenderInstanceId, deps) : undefined;
-    const defenseReduction = profile?.kind === "identity" ? profile.def : 0;
+    const defenseReduction =
+      profile?.kind === "identity" ? Math.max(0, profile.def + defenseBonusToCome(state, defenderInstanceId)) : 0;
     const extra = attackAdditionalDamage(state, deps, attackerId, targetInstanceId, frame.vars);
     const defendingPlayerId = (defenderInstanceId ? controllerOf(state, defenderInstanceId) : null) ?? targetPlayerId;
     const exhausts =

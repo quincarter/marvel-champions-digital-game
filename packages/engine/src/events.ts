@@ -23,7 +23,7 @@ import type {
   MainSchemeAdvancedBy,
   ZoneId,
 } from "./state.js";
-import type { BasicPowerName, StatName } from "./spec.js";
+import type { BasicPowerName, StatName, StatusName } from "./spec.js";
 import type { StackFrameKind, WindowTiming } from "./stack.js";
 import type { EncounterDealSource, TriggerEvent } from "./trigger-events.js";
 import type { KeywordAbilityName } from "./keyword-abilities.js";
@@ -1155,13 +1155,17 @@ export type GameEvent =
   | {
       readonly type: "statusRemoved";
       readonly instanceId: InstanceId;
-      readonly status: "stunned" | "confused" | "tough";
+      readonly status: StatusName;
       readonly reason: StatusDiscardCause;
       /**
        * Which activity a `cancelledSchemeOrThwart` removal cancelled, read from the character's role when it happened
        * (an ally treated as a minion schemes, so it cancels a scheme). Absent in older logs.
        */
       readonly cancelled?: "thwart" | "scheme";
+      /** `activated`: the activation the card changed and by how much (weakened −1, empowered +1; #1827). */
+      readonly activation?: { readonly power: BasicPowerName | "scheme"; readonly bonus: number };
+      /** `opposed`: the status card that would have been given, discarding this one instead (#1827). */
+      readonly insteadOf?: StatusName;
     }
   | {
       readonly type: "threatPlaced";
@@ -2397,7 +2401,7 @@ export type GameEvent =
   | {
       readonly type: "statusGiven";
       readonly instanceId: InstanceId;
-      readonly status: "stunned" | "confused" | "tough";
+      readonly status: StatusName;
       /** `constant`: given by a `keepsGivingStatus` rule between frames (docs/phase7-wave6.md §3.9). */
       readonly reason?: "constant";
       /**
@@ -2916,7 +2920,8 @@ export type GameEventType = GameEvent["type"];
  * Why status cards were discarded (`GameEvent statusRemoved.reason`, `TriggerEvent statusDiscarded.cause`).
  * `preventedDamage`: a tough card used up by damage; `cannotHave`: stalwart began to apply, or a status limit fell below
  * what is held (a `cannotHaveStatus` rule sheds nothing: ruling Feb 15, 2024, #145); `cost`: paid as an
- * `AbilityCost.discardStatus` (docs/phase7-wave6.md §3.6).
+ * `AbilityCost.discardStatus` (docs/phase7-wave6.md §3.6); `activated`: a weakened or empowered card that changed its
+ * character's activation; `opposed`: one discarded instead of its opposite being given (both `statuses.ts`, #1827).
  */
 export type StatusDiscardCause =
   | "cost"
@@ -2925,4 +2930,6 @@ export type StatusDiscardCause =
   | "preventedDamage"
   | "piercing"
   | "effect"
-  | "cannotHave";
+  | "cannotHave"
+  | "activated"
+  | "opposed";

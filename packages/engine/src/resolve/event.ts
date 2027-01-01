@@ -13,7 +13,14 @@ import {
 } from "./divided-basic-attack.js";
 import { applyMainSchemeTurnsToB } from "./main-scheme-side.js";
 import type { AbilityId, CardId } from "@mc/content";
-import { applyStatusBeingGiven, statusGiveAtWindow, statusGiveNotMade } from "./status-being-given.js";
+import { applyActivationStatuses } from "./activation-statuses.js";
+import {
+  applyStatusBeingGiven,
+  givenOpposite,
+  givesAgainstOpposite,
+  statusGiveAtWindow,
+  statusGiveNotMade,
+} from "./status-being-given.js";
 import { resolveTuck } from "./tuck.js";
 import {
   endEliminatedAttack,
@@ -128,7 +135,8 @@ import {
 import { defendedActivationFrameId, playFrameOf, resultsDestinations, type StackFrame, type Vars } from "../stack.js";
 import { releaseWaitingAbilities, resumeSuspended } from "./suspend.js";
 import { forgetEnteredWhileApplying } from "../entered-since.js";
-import { type AttackThisPhase, STATUS_NAMES, type GameState } from "../state.js";
+import type { AttackThisPhase, GameState } from "../state.js";
+import { STATUS_NAMES, statusesHeld } from "../statuses.js";
 import type { TriggerEvent } from "../trigger-events.js";
 import { announceStatusDiscarded } from "./status-discarded.js";
 import {
@@ -302,6 +310,12 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
       // places nothing (docs/phase7-wave9.md §3.33; RRG 1.8 "Status Cards", p. 41); its pre-"then" text is unresolved.
       // Unless an "already has" interrupt hears it (`statusGiveAtWindow`, issue #1224): then it goes on marked `noRoom`.
       if (frame.event.kind === "statusBeingGiven") {
+        // Weakened and empowered: the card held is discarded instead, ahead of any ability's interrupt to the give.
+        if (givesAgainstOpposite(ctx, frame.event)) {
+          popFrame(ctx);
+          givenOpposite(ctx, frame.event);
+          return;
+        }
         const atWindow = statusGiveAtWindow(ctx, frame.event);
         if (atWindow === null) {
           statusGiveNotMade(ctx, frame.event);
@@ -500,6 +514,9 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
         executeEventFrame(ctx, rechosen);
         return;
       }
+      // A weakened or empowered card of the activating character its window did not apply: none opened, or the card was
+      // given in it. The frame is run again from the stack with the bonus on it.
+      if (applyActivationStatuses(ctx, frame.frameId)) return;
       if (declareFriendlyDefender(ctx, frame)) return;
       // A divided basic attack's first share: its division is settled from the ATK it deals now (issue #1012 §5).
       if (settleBasicAttackDivision(ctx, frame)) return;
@@ -3358,9 +3375,9 @@ function applyPlayerAttack(
   const attackedAs = mustInstance(ctx.state, event.targetInstanceId);
   if (attackedAs.attachments.length > 0) addFrameSlots(ctx, frameId, { targetAttachments: attackedAs.attachments });
   const heldStatuses = Object.fromEntries(
-    STATUS_NAMES.filter((status) => attackedAs.statuses[status] > 0).map((status) => [
+    STATUS_NAMES.filter((status) => statusesHeld(attackedAs.statuses, status) > 0).map((status) => [
       `targetStatus.${status}`,
-      attackedAs.statuses[status],
+      statusesHeld(attackedAs.statuses, status),
     ]),
   );
   if (Object.keys(heldStatuses).length > 0) addFrameVars(ctx, frameId, heldStatuses);
