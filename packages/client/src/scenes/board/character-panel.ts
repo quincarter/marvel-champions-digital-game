@@ -1747,7 +1747,9 @@ function drawStatusPips(ctx: BoardDrawContext, rect: Rect, panel: CharacterPanel
     if (ctx.looseCards && status === "tough" && platesFit(panel, rect)) return;
     const label = pipLabel({ status, count });
     const fontPx = Math.max(small ? 8 : 9, Math.round(size * (label.length > 1 ? 0.46 : 0.62)));
-    const width = label.length > 1 ? Math.max(size, Math.ceil(label.length * fontPx * 0.62) + 6) : size;
+    // A triangle is a wider letter than an initial, and a two-color pip has its own line to clear.
+    const letters = statusTrim[status] ? label.length + 1 : label.length;
+    const width = label.length > 1 ? Math.max(size, Math.ceil(letters * fontPx * 0.62) + 6) : size;
     const pip = place(width);
     const firstDrawn = scene.children.list.length;
     const pg = scene.add.graphics();

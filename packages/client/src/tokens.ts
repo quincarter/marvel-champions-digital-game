@@ -129,7 +129,7 @@ export const status = {
  */
 export const statusTrim: Readonly<Partial<Record<keyof typeof status, { color: number; minHeight: number }>>> = {
   weakened: { color: 0xffffff, minHeight: 0 },
-  empowered: { color: 0x0a090c, minHeight: 15 },
+  empowered: { color: 0x0a090c, minHeight: 20 },
 };
 
 /** Lettering on each status hue, as the design's token cards set it: ink on the light ones, paper on the dark. */
