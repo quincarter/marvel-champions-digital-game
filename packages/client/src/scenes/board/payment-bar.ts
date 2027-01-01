@@ -230,9 +230,9 @@ export function drawPaymentFoot(
   const order = under ? t("board.bar.markUnder", { name: under }) : t("board.bar.markOnTop");
   const ordered = payment.spent.size > 1 && payment.orderNote !== null ? ` ${order}` : "";
   const notes = paymentNotes(ctx, payment, null);
-  const said = ask?.question || payment.headline;
-  const ended = /[.?!]$/.test(said) ? said : `${said}.`;
-  const what = payment.payReady && !ask ? t("board.bar.readyFor", { what: said }) : ended;
+  const sentence = (said: string): string => (/[.?!]$/.test(said) ? said : `${said}.`);
+  const asked = [payment.headline, ask?.question].flatMap((said) => (said ? [sentence(said)] : [])).join(" ");
+  const what = payment.payReady && !ask ? t("board.bar.readyFor", { what: payment.headline }) : asked;
   // Beside the hand there is no height for the row: what can pay stands at the end of the words.
   const aside = buttonsAt ? payersBeside(ctx, box, payment) : null;
   const instruction = aside || (payment.payReady && !ask) ? "" : ` ${t("board.bar.tapGlowing")}`;

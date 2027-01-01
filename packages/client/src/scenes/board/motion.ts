@@ -1563,6 +1563,11 @@ export class BoardMotion {
     this.#shuffles.push(...piles.map((pile) => ({ pile, startedAt: null })));
   }
 
+  /** Each card in the air and where it took off, for tests. */
+  get flights(): readonly (readonly [InstanceId, Rect])[] {
+    return this.#travels.map(({ travel }) => [travel.instanceId, travel.from]);
+  }
+
   /** How long until the last of them is over; 0 with none on the table. */
   get shuffleLeft(): number {
     const now = this.#scene.time.now;

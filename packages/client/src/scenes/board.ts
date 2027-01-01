@@ -378,7 +378,7 @@ import type { GuideStripContent } from "../ui/guide-strip.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonObservation } from "../view/lesson-model.js";
 import { drawHand, drawPulledCard, HandScroll, shortReason } from "./board/hand.js";
-import { shufflesShownOf } from "../view/deck-shuffles.js";
+import { askerDone, askerOf, shufflesShownOf, type Asker } from "../view/deck-shuffles.js";
 import { foundStaysOf, type FoundCard } from "../view/found-cards.js";
 import { drawGapMs, drawHeldHand, type HeldCard, type HeldHandDrawn } from "./setup-table/held-hand.js";
 import type { RowDrag } from "../view/hand-scroll.js";
@@ -966,11 +966,14 @@ export class BoardScene extends Phaser.Scene {
   /** The cards the lift holds out of their piles (`TableAsk.hand.found`), and where each lies: they fly back from there. */
   #foundUp: {
     readonly key: string;
+    readonly asker: Asker | null;
     readonly cards: readonly FoundCard[];
     lay(): ReadonlyMap<InstanceId, Rect>;
     /** The window they scroll in, if they do. */
     readonly row: Rect | null;
   } | null = null;
+  /** The effect that asked about found cards and is not over yet: another question came up before its end. */
+  #searching: Asker | null = null;
   /** The decision `askOnTable` was last told of or turned down, so the sheet of cards in play may offer itself. */
   #askRefused: string | null = null;
   /** The decision that did not fit on the table, and in what room (`#askRoom`): not drawn again to find out. */
@@ -1533,6 +1536,7 @@ export class BoardScene extends Phaser.Scene {
     this.#lift = null;
     this.#liftPose = null;
     this.#foundUp = null;
+    this.#searching = null;
     this.#foundStay = null;
     this.#tableQuestion = null;
     this.input.on(Phaser.Input.Events.POINTER_MOVE, this.#pointAtTarget, this);
@@ -1937,6 +1941,7 @@ export class BoardScene extends Phaser.Scene {
         // The discard strips queued or showing (#1655: none for a card the versus scene shows).
         millStrips: () => this.#motion.millStrips,
         shuffles: () => this.#motion.shufflesPlayed,
+        flights: () => this.#motion.flights,
         // Queues the warning each loss countdown would make had its counted cards just gone in, for the warnings strip.
         lossWarning: () => {
           const game = appSession().store.state.game;
@@ -2355,11 +2360,12 @@ export class BoardScene extends Phaser.Scene {
         moves ? { frame: this.#frame, model: this.#drawnModel, game: this.#drawnGame } : null,
         own,
       );
-      const searched = this.#foundUp?.cards ?? null;
+      const asked = this.#foundUp?.asker ?? this.#searching;
       if (forward && this.#layout?.looseCards)
         this.#motion.shuffle(
-          shufflesShownOf(state.lastEvents, moves ? own : null, state.game, state.perspectiveId, searched),
+          shufflesShownOf(state.lastEvents, moves ? own : null, state.game, state.perspectiveId, asked),
         );
+      this.#searching = forward && asked && !askerDone(state.lastEvents, asked) ? asked : null;
       if (this.#villainReplay !== null || this.scene.isActive(SCENES.villainPhase)) this.#motion.awaitRail();
       if (resumedPhase) this.#motion.tableChanges.muteUntilCaughtUp();
       // A hero going down is the one change nobody may miss. The last one
@@ -3997,8 +4003,11 @@ export class BoardScene extends Phaser.Scene {
     }
     if (!lifts && this.#foundUp) {
       const lay = this.#foundUp.lay();
-      for (const { instanceId } of model.hand)
-        if (lay.has(instanceId)) this.#frame.handReturns.set(instanceId, lay.get(instanceId)!);
+      const inHand = new Set(model.hand.map((card) => card.instanceId));
+      // One that came out of the hand. One out of a pile that is in it now flies there (`foundLeave`).
+      for (const { instanceId, pile } of this.#foundUp.cards)
+        if (pile.kind === "hand" && inHand.has(instanceId) && lay.has(instanceId))
+          this.#frame.handReturns.set(instanceId, lay.get(instanceId)!);
     }
     // Its caption and row would only peek out from under the cards. The piles it draws where the table has none stay.
     if (handLifted && ctx.myPiles) this.#hand.release();
@@ -4136,8 +4145,10 @@ export class BoardScene extends Phaser.Scene {
       const { game } = appSession().store.state;
       // Another player's own device asks theirs: here the cards go home.
       const next = this.#question(appSession().store.state);
+      // A phase being told comes back before it asks again, and the sheet holds cards of its own.
+      const atOnce = !replaying && next !== null && this.asksCardsItself();
       const stays =
-        game && next && choiceSheetKey(next) !== found.key ? foundStaysOf(game, next, found.cards, gameDeps()) : [];
+        game && atOnce && choiceSheetKey(next) !== found.key ? foundStaysOf(game, next, found.cards, gameDeps()) : [];
       const waiting = new Map(stays.map((card) => [card.instanceId, lay.get(card.instanceId)!]));
       this.#foundStay = next ? { key: choiceSheetKey(next), lay: waiting } : null;
       const leaves = found.cards.filter(
@@ -4591,13 +4602,15 @@ export class BoardScene extends Phaser.Scene {
     this.#lift = lifted;
     // Under the cover every card lay as a back, one from a faceup pile too.
     const { stayed, uncovers } = lifted;
-    const cards = lifts.map((card): HeldCard =>
-      "place" in card && card.place
-        ? { ...card, caption: card.place.caption }
-        : "back" in card && !stayed.has(card.instanceId) && (card.facedown || lift.reveal || uncovers)
-          ? { ...card, turnsFrom: card.back }
-          : card,
-    );
+    const cards = lifts.map((card): HeldCard => {
+      if (!("back" in card)) return card;
+      const turns = !stayed.has(card.instanceId) && (card.facedown || lift.reveal || uncovers);
+      return {
+        ...card,
+        ...(card.place?.caption.length ? { caption: card.place.caption } : {}),
+        ...(turns ? { turnsFrom: card.back } : {}),
+      };
+    });
     const { width, height } = this.scale.gameSize;
     const { hitRects, sideHealth } = this.#frame;
     // Someone who is a whole side of the table is kept in sight by the health bar, anyone else by the card.
@@ -4627,9 +4640,11 @@ export class BoardScene extends Phaser.Scene {
     });
     this.#liftRow = drawn.row;
     this.#liftPose = drawn.pose(this.time.now - lifted.at) ? null : drawn;
+    const { game } = appSession().store.state;
     this.#foundUp = found
       ? {
           key: ask.key,
+          asker: game?.pendingChoice ? askerOf(game, game.pendingChoice) : null,
           cards: lift.reveal ? found.map((card) => ({ ...card, art: card.back, facedown: false })) : found,
           lay: drawn.slots,
           row: drawn.row,

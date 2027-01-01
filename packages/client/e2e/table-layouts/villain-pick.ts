@@ -190,8 +190,10 @@ export function villainPickSpec(layout: string, sizes: readonly { width: number;
             page.evaluate(() =>
               (window as unknown as { __mcBoardDebug: { shuffles(): number } }).__mcBoardDebug.shuffles(),
             );
+          // Each answers once it is out of the deck.
+          const first = await waitFor(async () => (await offeredCards(page))[0] ?? null, "the cards out", 15_000);
           await page.waitForTimeout(600);
-          await tap(page, (await offeredCards(page))[0]!);
+          await tap(page, first);
           expect(await shuffles()).toBe(0);
           await tap(page, (await tileRects(page)).find(([key]) => key === "confirm")![1]);
           await waitFor(async () => ((await shuffles()) === 1 ? true : null), "the deck seen shuffled", 15_000);

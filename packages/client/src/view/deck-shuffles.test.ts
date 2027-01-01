@@ -1,9 +1,9 @@
-import { locateCard, type GameEvent, type InstanceId, type ZoneId } from "@mc/engine";
+import { locateCard, type FrameId, type GameEvent, type InstanceId, type ZoneId } from "@mc/engine";
 import { expect, test } from "vitest";
 import { CARD_BACKS } from "../art/art-source.js";
 import { flyoutHost, startFlyout } from "../store/dev-flyout-game.js";
 import { SessionStore } from "../store/session-store.js";
-import { shufflesShownOf } from "./deck-shuffles.js";
+import { askerOf, shufflesShownOf } from "./deck-shuffles.js";
 
 test("a searched deck is shown shuffled when its search ends, and never for a step not told yet", async () => {
   const store = new SessionStore(await flyoutHost("patrol"));
@@ -16,15 +16,14 @@ test("a searched deck is shown shuffled when its search ends, and never for a st
   // Each of the two players searches, and then the deck is shuffled.
   for (const ends of [false, true]) {
     const { choiceId, playerId, options } = store.state.game!.pendingChoice!;
+    const asked = askerOf(store.state.game!, store.state.game!.pendingChoice!);
     const selectedOptionIds = [options[0]!.optionId];
     await store.dispatch({ type: "resolveChoice", playerId, choiceId, selectedOptionIds });
     const { lastEvents, game } = store.state;
     const shown = [{ zone: encounterDeck, back: CARD_BACKS.encounter }];
     expect(shufflesShownOf(lastEvents, lastEvents, game!, seat, null)).toEqual(ends ? shown : []);
     // In the villain phase it is the answer's own.
-    expect(
-      shufflesShownOf(lastEvents, null, game!, seat, [{ instanceId: me!.identity.instanceId, pile: encounterDeck }]),
-    ).toEqual(ends ? shown : []);
+    expect(shufflesShownOf(lastEvents, null, game!, seat, asked)).toEqual(ends ? shown : []);
     expect(shufflesShownOf(lastEvents, null, game!, seat, null)).toEqual([]);
   }
 
@@ -36,12 +35,14 @@ test("a searched deck is shown shuffled when its search ends, and never for a st
   expect(shufflesShownOf(both, both, game, seat, null), "another player's deck is not on this table").toEqual([
     { zone: deck(me), back: CARD_BACKS.player },
   ]);
-  const searched = [{ instanceId: me!.identity.instanceId, pile: deck(me) }];
+  const asked = { frameId: "f1" as FrameId };
+  const popped = (frameId: string): GameEvent => ({ type: "framePopped", frameId, frame: "effects" }) as GameEvent;
   const theirs = event({ kind: "encounterDeck", deckId: "other" } as unknown as ZoneId, me!.deck);
   expect(shufflesShownOf([theirs], [theirs], game, seat, null), "an encounter deck not on this table").toEqual([]);
-  const activates = { type: "enemyActivated" } as unknown as GameEvent;
-  expect(shufflesShownOf([activates, mine], null, game, seat, searched), "a later step's").toEqual([]);
-  expect(shufflesShownOf([mine, activates], null, game, seat, searched)).toHaveLength(1);
+  const shownIn = (events: readonly GameEvent[]) => shufflesShownOf(events, null, game, seat, asked);
+  expect(shownIn([popped("f2"), mine, popped("f1")]), "after an effect inside it").toHaveLength(1);
+  expect(shownIn([popped("f1"), mine]), "after the effect that asked").toEqual([]);
+  expect(shownIn([{ type: "stepChanged" } as GameEvent, mine]), "a later step's").toEqual([]);
   // End turn: the phase it opens shuffles, and the table's own events stop before it.
-  expect(shufflesShownOf([mine], [], game, seat, searched)).toEqual([]);
+  expect(shufflesShownOf([mine], [], game, seat, asked)).toEqual([]);
 }, 120_000);

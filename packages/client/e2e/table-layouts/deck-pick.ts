@@ -169,9 +169,20 @@ function shuffledAt(layout: Layout, size: Size) {
       const [first] = await offeredOf(page);
       await press(page, first!);
       expect(await shuffles()).toBe(0);
+      const lay = await cardRect(page, first!);
+      await page.evaluate((id) => {
+        const at = window as never as Hook & { tookOff?: number };
+        const look = (): void => {
+          at.tookOff ??= at.__mcBoardDebug.flights().find(([card]) => card === id)?.[1].x;
+          if (at.tookOff === undefined) requestAnimationFrame(look);
+        };
+        look();
+      }, first!);
       await confirm(page);
       await waitFor(async () => ((await shuffles()) === 1 ? true : null), "the deck seen shuffled");
       expect(await handOf(page)).toContain(first);
+      const tookOff = await page.evaluate(() => (window as never as { tookOff?: number }).tookOff);
+      expect(Math.abs(tookOff! - lay.x), "to the hand from where it lay, not out of the deck again").toBeLessThan(60);
       expect(errors).toEqual([]);
     });
   });
@@ -232,7 +243,12 @@ function fewAt(layout: Layout, size: Size) {
 }
 
 interface Hook {
-  readonly __mcBoardDebug: { millStrips(): number; shuffles(): number; hoverShown(): string | null };
+  readonly __mcBoardDebug: {
+    millStrips(): number;
+    shuffles(): number;
+    flights(): readonly (readonly [string, Rect])[];
+    hoverShown(): string | null;
+  };
 }
 
 /** Cards only looked at are read by a press, and Done puts them back. */

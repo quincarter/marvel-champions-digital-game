@@ -88,6 +88,7 @@ import {
 import {
   confirmWordsOf,
   divideWordsOf,
+  discardsPicks,
   knownActionWords,
   orderPlayersLine,
   pickWordsOf,
@@ -3306,7 +3307,16 @@ export class ChoiceOverlay extends Phaser.Scene {
     const deps = gameDeps();
     const sheet = spending?.sheet ?? null;
     const ask = found
-      ? foundAskOf(game, choice, found, this.#selected, label, title, discards !== null)
+      ? foundAskOf(
+          game,
+          choice,
+          found,
+          this.#selected,
+          label,
+          title,
+          // Where none need be picked, only the cards picked tell.
+          discards !== null || (!choice.ordered && discardsPicks(game, choice, this.#selected, deps)),
+        )
       : lifts && inHand
         ? handAskOf(game, choice, kind!, inHand, this.#selected, label)
         : null;
