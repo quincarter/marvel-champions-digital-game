@@ -13,8 +13,9 @@ const h = vi.hoisted(() => ({
   alreadyExpert: false,
   played: [] as string[],
   opens: false,
-  everything: false,
+  winsUnlock: true,
   wonTrors: true,
+  closed: false,
   wonExpert: false,
   runAsked: [] as unknown[],
   momentAsked: [] as unknown[][],
@@ -34,7 +35,10 @@ vi.mock("../../../view/campaign-finale-model.js", () => ({
   finaleViewOf: () => ({ alreadyExpert: h.alreadyExpert }),
   finaleSpreadCropFor: () => (h.paged ? { file: "p" } : null),
 }));
-vi.mock("../../../view/unlock-splash-model.js", () => ({ campaignOpensWaves: () => h.opens }));
+vi.mock("../../../view/unlock-splash-model.js", () => ({
+  campaignOpensWaves: () => h.opens,
+  winsUnlock: () => h.winsUnlock,
+}));
 vi.mock("../../../progression/progression.js", () => ({
   refreshUnlocks: async () => true,
   runProgress: async (run: unknown) => {
@@ -42,7 +46,7 @@ vi.mock("../../../progression/progression.js", () => ({
     return { points: 60, earned: [], nearest: [], playedMs: 60_000 };
   },
   unlocks: () => ({
-    everything: h.everything,
+    campaignClosed: () => h.closed,
     progress: { wonCampaignIds: h.wonTrors ? ["trors"] : [], wonExpertCampaignIds: h.wonExpert ? ["trors"] : [] },
   }),
 }));
@@ -79,8 +83,9 @@ afterEach(() => {
   h.paged = false;
   h.alreadyExpert = false;
   h.opens = false;
-  h.everything = false;
+  h.winsUnlock = true;
   h.wonTrors = true;
+  h.closed = false;
   h.wonExpert = false;
   h.runAsked.length = 0;
   h.momentAsked.length = 0;
@@ -217,6 +222,14 @@ describe("the Finale screen", () => {
     one.press({ type: "primary" });
     await flush();
     expect(h.requests.at(-1)).toEqual({ key: "CampaignBriefing", data: { id: "trors", expert: true } });
+    // Switched off under Free picks (#1833): no new run of it starts here.
+    h.closed = true;
+    const off = open();
+    await off.loaded();
+    off.press({ type: "primary" });
+    await flush();
+    expect(h.requests.at(-1)?.key).toBe(SCENES.campaignSaga);
+    h.closed = false;
     h.alreadyExpert = true;
     const two = open();
     await two.loaded();
@@ -248,8 +261,8 @@ describe("the Finale screen", () => {
     await flush();
     expect(h.requests.at(-1)?.key).toBe("CampaignBriefing");
     h.wonTrors = true;
-    // With everything open, nothing was unlocked by the win: the big button keeps Expert campaign.
-    h.everything = true;
+    // With everything open, or under Free picks, the win unlocked nothing: the big button keeps Expert campaign.
+    h.winsUnlock = false;
     const three = open();
     await three.loaded();
     three.press({ type: "primary" });

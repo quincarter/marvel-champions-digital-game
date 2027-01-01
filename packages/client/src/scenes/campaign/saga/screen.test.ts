@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
+  closed: false,
   splash: null as { campaignId: string; expertRun: boolean; expertAlreadyOpen: boolean } | null,
   lists: [] as { resolve: (v: unknown) => void; reject: (e: unknown) => void }[],
   requests: [] as { key: string; data: unknown }[],
@@ -39,7 +40,7 @@ vi.mock("../shared/archive-run.js", () => ({
 vi.mock("./unlock-splash.js", () => ({ unseenSplashFor: () => h.splash, wonAtOf: () => () => 0 }));
 vi.mock("../../../progression/progression.js", () => ({
   refreshUnlocks: async () => true,
-  unlocks: () => ({ campaignLock: () => null, campaignManual: () => false }),
+  unlocks: () => ({ campaignLock: () => null, campaignManual: () => false, campaignClosed: () => h.closed }),
 }));
 vi.mock("../../../packs/pack-registry.js", () => ({
   loadedPacks: () => [],
@@ -103,6 +104,7 @@ afterEach(() => {
   h.active.clear();
   h.accept = true;
   h.splash = null;
+  h.closed = false;
 });
 
 const flush = async (): Promise<void> => {
@@ -237,6 +239,17 @@ describe("the Saga screen", () => {
     h.abandons[0]!.resolve();
     await flush();
     expect(h.requests.at(-1)).toEqual({ key: "CampaignRoster", data: { campaignId: "trors" } });
+  });
+
+  it("Start over archives nothing once the campaign was switched off after the shelf was read (#1833)", async () => {
+    const { press, shelf } = open();
+    await shelf();
+    press({ type: "alt", index: 0 });
+    h.closed = true;
+    press({ type: "alt", index: 0 });
+    await flush();
+    expect(h.abandons).toHaveLength(0);
+    expect(h.requests).toEqual([]);
   });
 
   it("an archive that fails gives the page back with the line", async () => {

@@ -98,3 +98,43 @@ test("under Free picks a scenario's switch opens it, and a box's scenario asks: 
   await expect(await row("brotherhood-of-badoon")).toContainText("Unlocked by hand");
   expect(errors).toEqual([]);
 });
+
+test("under Free picks something earned can be switched off, and stays off after a reload (#1833)", async ({
+  page,
+}) => {
+  const errors = trackPageErrors(page);
+  // A Rhino win kept from a removed game: it earns Captain America and opens Wave 1.
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "mc-retained-progress:seed-rhino",
+      JSON.stringify({
+        id: "seed-rhino",
+        status: "won",
+        round: 4,
+        updatedAt: 1,
+        outcome: null,
+        config: { scenarioId: "rhino", difficulty: "standard", players: [] },
+      }),
+    );
+  });
+  const cap = async () => {
+    const el = key(page, "row:hero:03001a");
+    await el.evaluate((node) => node.scrollIntoView({ block: "center" }));
+    return el;
+  };
+  await openApp(page, "screen=unlocks", { landing: "UnlocksOverlay" });
+  await expect(await cap()).toContainText("EARNED");
+
+  // Turning Free picks on closes nothing: the hero is on, on a switch that now answers.
+  await key(page, "row:free").click();
+  await expect(await cap()).toContainText("Earned · Beat Rhino");
+  await expect(await cap()).toContainText("ON");
+  await (await cap()).click();
+  await expect(await cap()).toContainText("Off. Switch it on to open it");
+
+  await openApp(page, "screen=unlocks", { landing: "UnlocksOverlay" });
+  await expect(await cap()).toContainText("Off. Switch it on to open it");
+  await (await cap()).click();
+  await expect(await cap()).toContainText("Earned · Beat Rhino");
+  expect(errors).toEqual([]);
+});

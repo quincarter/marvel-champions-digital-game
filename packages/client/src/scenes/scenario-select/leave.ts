@@ -10,6 +10,7 @@ import { leaveRoomSetup, placeholderSeats, roomSeatCount, roomSetupActive } from
 import type { SetupDraft } from "../../view/setup-draft.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import type { CivilWarBuilderData } from "../civil-war-builder.js";
+import { civilWarLeaderOpen } from "../civil-war-open.js";
 import { SCENES } from "../keys.js";
 import { reportRoomSetup } from "../room-setup-report.js";
 import type { SeatsData } from "../seats.js";
@@ -34,7 +35,7 @@ export function openBuilder(
   kind: "build" | "customize",
   scenarioId: string,
 ): void {
-  const entry = enterBuilder(kind, draft, scenarioId);
+  const entry = enterBuilder(kind, draft, scenarioId, civilWarLeaderOpen);
   setBuilderOrigin("scenarioSelect");
   screen.leave(SCENES.civilWarBuilder, {
     draft: entry.draft,
