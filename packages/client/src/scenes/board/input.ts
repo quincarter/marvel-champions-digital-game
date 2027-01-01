@@ -188,7 +188,8 @@ export function conflictPromptOwnsInput(scene: Phaser.Scene): boolean {
  * The one answer to "does this scene take keyboard and pad input right now?", read by every binding (the Board's, every
  * route's, the extra keys'): no when the sync prompt owns input (`conflictPromptOwnsInput`) or when a scene drawn above it
  * takes its input away (`sceneInputCovered`, the same policy the DOM guard and `aria-hidden` read; chrome scenes are the
- * exception), or while something holds all input (`holdAllInput`). A pop-up therefore never needs to name the scenes under it, and one that omits `silence` still holds them.
+ * exception), or while something holds all input (`holdAllInput`). A pop-up therefore never needs to name the scenes
+ * under it, and one that omits `silence` still holds them.
  */
 export function inputOwnedElsewhere(scene: Phaser.Scene): boolean {
   if (allInputHeld()) return true;

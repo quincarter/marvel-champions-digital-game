@@ -17,12 +17,22 @@ export interface GraphicsMode {
   readonly ask: boolean;
   /** The last press could not be saved (a folder the app can't write to). */
   readonly unsaved?: boolean;
+  /** Nothing can be saved here at all. */
+  readonly fixed?: boolean;
 }
 
 let known: GraphicsMode | null = null;
 
-/** An app that can't say (no home folder to keep the choice in): the safe way, and no switch to press. */
-const NO_ANSWER: GraphicsMode = { on: false, active: false, failed: false, fromEnv: false, ask: false, unsaved: true };
+/** A shell that can't keep the choice (no home folder): the safe way, and a switch that can't be pressed. */
+const NO_ANSWER: GraphicsMode = {
+  on: false,
+  active: false,
+  failed: false,
+  fromEnv: false,
+  ask: false,
+  unsaved: true,
+  fixed: true,
+};
 
 async function invokeShell<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const { invoke } = await import("@tauri-apps/api/core");
@@ -35,14 +45,14 @@ export const knownGraphicsMode = (): GraphicsMode | null => known;
 /** Reads the shell's answer, which also ends an "unsaved" from before. Null everywhere but the Linux app. */
 export async function readGraphicsMode(): Promise<GraphicsMode | null> {
   if (!runningInLinuxDesktopApp()) return null;
-  known = await invokeShell<GraphicsMode | null>("graphics_mode").catch(() => null);
-  known ??= NO_ANSWER;
+  known = (await invokeShell<GraphicsMode | null>("graphics_mode").catch(() => null)) ?? NO_ANSWER;
   return known;
 }
 
 /** Saves the choice for the next launch; on a failure the switch stays where it was and its row says why. */
 export async function saveGraphicsMode(on: boolean): Promise<void> {
-  known = await invokeShell<GraphicsMode | null>("set_graphics_mode", { on }).catch(
+  known = await invokeShell<GraphicsMode | null>("set_graphics_mode", { on }).then(
+    (mode) => mode ?? NO_ANSWER,
     () => known && { ...known, unsaved: true },
   );
 }

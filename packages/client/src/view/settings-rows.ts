@@ -1863,6 +1863,7 @@ export function hardwareAccelerationRowInfoOf(
     return { title, detail: t("settings.hardwareAcceleration.detail"), on: settings.hardwareAcceleration };
   const row = { title, detail: t("settings.hardwareAcceleration.detailLinux"), on: shell.on };
   if (shell.fromEnv) return { ...row, unavailable: t("settings.hardwareAcceleration.fromEnv") };
+  if (shell.fixed) return { ...row, unavailable: t("settings.hardwareAcceleration.unsaved") };
   if (shell.unsaved) return { ...row, detail: t("settings.hardwareAcceleration.unsaved") };
   return shell.failed ? { ...row, detail: t("settings.hardwareAcceleration.failed") } : row;
 }
