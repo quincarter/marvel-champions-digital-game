@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { clickFocus, focusRect, settle, trackPageErrors, waitFor } from "../helpers.js";
-import { landed } from "./playmat/helpers.js";
-import { centre } from "./shared.js";
+import { centre, landed } from "./shared.js";
 
 /** A hero's power over their attack: a real sheet from `art/powers/`, loaded, drawn and taken away. */
 

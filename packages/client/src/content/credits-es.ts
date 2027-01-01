@@ -271,7 +271,7 @@ export const CREDITS_ES: Readonly<Record<string, CreditTextEs>> = {
     notice: "(c) Marvel. Se usa en este proyecto de fans; no se reclama ninguna propiedad.",
   },
   "hero-powers": {
-    shownIn: "Las mesas Tapete y Cara a cara, cuando un héroe ataca",
+    shownIn: "La mesa, cuando un héroe ataca",
     credit:
       "Cada figura está recortada del escaneo de la propia carta del héroe (Fantasy Flight Games). La luz, el humo, las telarañas y las grietas que la rodean se han hecho para este proyecto.",
     notice: "(c) Marvel. Se usa en este proyecto de fans; no se reclama ninguna propiedad.",
