@@ -1,13 +1,8 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { newBriefingState, type BriefingState } from "./context.js";
 import { bottomModelOf, topBarOf } from "./chrome-model.js";
-
-// The campaign chrome draws with Phaser; the bottom bar needs none of it.
-vi.mock("../../../ui/campaign-chrome.js", () => ({
-  villainPicture: () => null,
-}));
 
 const record = (attempt: boolean): CampaignRecord =>
   ({ campaignId: "mut_gen", seats: [], position: { nextNodeId: null }, attempt: attempt ? {} : null }) as never;

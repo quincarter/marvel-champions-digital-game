@@ -221,3 +221,6 @@ export const chipOf = (model: CoverModel): string => {
   const box = boxLabelOf(model);
   return tag ? t("cover.chipBalanced", { box, tag }) : t("cover.chip", { box });
 };
+
+/** The letter that stands in for a pack campaign with no picture, on its Saga card and its Cover. */
+export const campaignInitialOf = (name: string): string => ([...name][0] ?? "").toLocaleUpperCase();

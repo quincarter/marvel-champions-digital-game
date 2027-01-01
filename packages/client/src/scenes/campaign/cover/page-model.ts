@@ -9,7 +9,7 @@ import { campaignBoxArt } from "../../../campaign/box-art.js";
 import { campaignMapOf } from "../../../campaign/maps/index.js";
 import { t } from "../../../i18n/translate.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
-import { boxLabelOf, chipOf, type CoverModel } from "../../../view/campaign-cover-model.js";
+import { boxLabelOf, campaignInitialOf, chipOf, type CoverModel } from "../../../view/campaign-cover-model.js";
 import { coverTitleSize } from "../../../view/campaign-cover-title.js";
 import { balancedTwoLines } from "../../../view/campaign-cover-title.js";
 import { sourcePicture } from "../briefing/pictures.js";
@@ -79,7 +79,7 @@ export function coverPageModelOf(
     phone: frame.phone,
     art: sourcePicture(leases, campaignBoxArt(model.campaignId), { x: 0.5, y: 0.1 }),
     // A pack campaign may ship no picture at all: its first letter stands on the ink, as on its Saga card.
-    glyph: model.boxCode === "" ? model.name.slice(0, 1).toLocaleUpperCase() : "",
+    glyph: model.boxCode === "" ? campaignInitialOf(model.name) : "",
     chip: chipOf(model),
     chipShort: boxLabelOf(model),
     name: model.name,

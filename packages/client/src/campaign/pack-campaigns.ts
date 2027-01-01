@@ -287,7 +287,7 @@ export function storyOfPackCampaign(campaign: PackCampaign, lang: CardLanguage =
       villain: own?.villain ?? node.label,
       blurb: own?.blurb ?? t("campaign.pack.nextIssue", { name: campaign.name }, lang),
       recap: own?.aftermath?.text ?? t("campaign.pack.recap", { title }, lang),
-      // One panel over the issue's villain picture (a pack's scenario has none; the opener draws its placeholder).
+      // One panel over the issue's villain picture (where the scenario has none, the opener draws its placeholder).
       opener: [{ art: { kind: "villain" }, caption: own?.blurb ?? title, lines: own?.briefing ? [briefing] : [] }],
       stageLines: {},
       briefing,

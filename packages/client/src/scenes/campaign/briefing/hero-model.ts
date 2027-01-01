@@ -16,7 +16,7 @@ import { sourcePicture } from "./pictures.js";
 
 const PANEL_TOP = 0.3;
 
-/** The picture for this issue: its story picture, its comic page, its opening panel, the box's cover, else this issue's villain. */
+/** The issue's picture: its story picture, its comic page, its opening panel, the box's cover, else its villain. */
 function pictureOf(campaignId: string, nodeId: string, leases: PictureLeases): PictureSource | null {
   // Only what plays before the issue: a later moment's picture would tell how it ends.
   for (const page of storyPagesOf(campaignId)) {

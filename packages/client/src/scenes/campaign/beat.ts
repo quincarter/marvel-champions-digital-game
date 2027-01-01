@@ -15,7 +15,7 @@ import { onTap } from "../../ui/tap.js";
 import { issueStoryFor, storyFor, type ComicBeatRef, type ComicPage } from "../../campaign/story.js";
 import { campaignFrame, campaignPagePicture, drawPicture, speechBubble } from "../../ui/campaign-chrome.js";
 import { ensurePictureLoaded } from "../../art/pictures.js";
-import { onLanguageChange } from "../../language-change.js";
+import { onArtChange, onLanguageChange } from "../../language-change.js";
 import { beatVillainName } from "../../view/campaign-beat-model.js";
 import { scaledGlyphHeight } from "../../view/glyph-placement.js";
 import { coverCropFavoringBeats } from "../../view/comic-crop.js";
@@ -137,6 +137,11 @@ export class CampaignBeatOverlay extends Phaser.Scene {
     this.events.once(
       Phaser.Scenes.Events.SHUTDOWN,
       onLanguageChange(() => this.#draw()),
+    );
+    // A pack's picture may be read only now.
+    this.events.once(
+      Phaser.Scenes.Events.SHUTDOWN,
+      onArtChange(() => this.#draw()),
     );
     this.#draw();
     if (!appSession().settings.reducedMotion) {

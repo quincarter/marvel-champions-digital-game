@@ -4,6 +4,7 @@ import type { PackManifest } from "@mc/content";
 import type { PackCampaign } from "@mc/mod-sdk";
 import sample from "../../../../content-packs/sample-scenario/campaigns/sample-scenario-crisis.json";
 
+const h = vi.hoisted(() => ({ villain: "x.demo.01" }));
 vi.mock("../art/campaign-art.js", () => ({
   CAMPAIGN_ART: {},
   campaignCoverFor: (_art: unknown, id: string) => (id === "gmw" ? { key: "cover", url: "gmw.jpg" } : null),
@@ -15,8 +16,11 @@ vi.mock("../art/scenario-art.js", () => ({
     ),
   },
 }));
+vi.mock("../art/matchup-pictures.js", () => ({
+  villainSourceOf: (_scenario: string, card: string) => ({ key: "scan", url: `scan:${card}` }),
+}));
 vi.mock("../content/pool.js", () => ({
-  currentScenarios: () => [{ id: "sample-scenario-clockwork", villainCardId: "x.demo.01" }],
+  currentScenarios: () => [{ id: "sample-scenario-clockwork", villainCardId: h.villain }],
 }));
 
 import { resetPackArt, setPackArt, type PackArtStore } from "../art/pack-art.js";
@@ -34,6 +38,7 @@ const runtime = (cover?: string): PackRuntime =>
     id: "demo",
     name: "Demo",
     version: "1.0.0",
+    scenarios: [{ id: "sample-scenario-clockwork" }],
     campaigns: [{ ...(sample as unknown as PackCampaign), ...(cover ? { art: { cover } } : {}) }],
   }) as unknown as PackRuntime;
 const manifest = {
@@ -42,7 +47,7 @@ const manifest = {
   version: "1.0.0",
   kind: "campaign",
   languages: { base: "en", available: ["en"] },
-  pictures: { villain: { "x.demo.01": VILLAIN } },
+  pictures: { villain: { "x.demo.01": VILLAIN, "01097": VILLAIN } },
   files: [COVER, VILLAIN].map((path) => ({ path, bytes: 1, sha256: "" })),
 } as unknown as PackManifest;
 
@@ -61,6 +66,7 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
   setLoadedPacks([]);
   resetPackArt();
+  h.villain = "x.demo.01";
   vi.useRealTimers();
 });
 
@@ -92,6 +98,21 @@ describe("a pack campaign's pictures", () => {
     await read();
     expect(campaignVillainArt(ID, "clockmaker")?.url).toBe(`blob:demo/${VILLAIN}`);
     expect(campaignVillainArt(ID, "street-fight")?.url).toBe("rhino.jpg");
+  });
+
+  it("a scenario on a base game villain shows the picture its own pack gives that villain", async () => {
+    h.villain = "01097";
+    load();
+    await read();
+    expect(campaignVillainArt(ID, "clockmaker")?.url).toBe(`blob:demo/${VILLAIN}`);
+  });
+
+  it("an issue's villain with no picture of its own shows its card; the box never does", async () => {
+    h.villain = "x.demo.02";
+    load();
+    await read();
+    expect(campaignVillainArt(ID, "clockmaker")?.url).toBe("scan:x.demo.02");
+    expect(campaignBoxArt(ID)?.url).toBe("rhino.jpg");
   });
 
   it("a run keeps the villains the base game has once its pack is removed", () => {

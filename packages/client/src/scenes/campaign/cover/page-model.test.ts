@@ -19,5 +19,6 @@ const pageOf = (boxCode: string, name: string) =>
 
 test("only a pack campaign has a letter to stand in for its picture", () => {
   expect(pageOf("", "élan vital").glyph).toBe("É");
+  expect(pageOf("", "🔥 Hot Streak").glyph).toBe("🔥");
   expect(pageOf("MC10", "The Rise of Red Skull").glyph).toBe("");
 });

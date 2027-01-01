@@ -16,7 +16,6 @@ const shape = vi.fn();
 
 vi.mock("../../../ui/campaign-chrome.js", () => ({
   campaignFrame: () => frame,
-  villainPicture: () => null,
 }));
 const viewFor = vi.fn();
 vi.mock("./view-of.js", () => ({ briefingViewFor: () => viewFor() }));

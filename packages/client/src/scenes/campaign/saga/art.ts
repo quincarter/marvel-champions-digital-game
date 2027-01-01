@@ -10,8 +10,8 @@ import type { SagaVolume } from "../../../campaign/story.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 
 /**
- * A volume's art: the box's own picture (`campaignBoxArt`, null for a pack campaign with none or whose pack is gone: the
- * tile then draws its generated ink cover), or the store's picture of a box set the player has only part of.
+ * A volume's art: the box's own picture (`campaignBoxArt`, null for a pack campaign with none: the tile then draws its
+ * generated ink cover), or the store's picture of a box set the player has only part of.
  */
 export const volumeArtOf = (volume: SagaVolume): Picture | ArtSource | null => {
   if (volume.custom?.partial) {

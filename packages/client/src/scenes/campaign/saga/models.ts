@@ -2,6 +2,7 @@
  * The Saga's elements' models, from the volume rows (`view/campaign-saga-model.ts`) and their words (`view/campaign-saga-copy.ts`).
  * Nothing is judged here: status, unlock, pips and roster names are the view model's; this only words and pictures them.
  */
+import { campaignInitialOf } from "../../../view/campaign-cover-model.js";
 import type { HintGlyph } from "@mc/ui";
 import type {
   SagaArtModel,
@@ -32,7 +33,7 @@ const tagOf = (row: SagaVolumeRow): string =>
 /** The big glyph of a box with no art: a pack campaign's first letter, `?` for a sealed box this build lacks, else the number. */
 const glyphOf = (row: SagaVolumeRow): string =>
   row.volume.custom
-    ? row.volume.name.slice(0, 1).toUpperCase()
+    ? campaignInitialOf(row.volume.name)
     : row.status === "sealed" && !row.hasDefinition
       ? "?"
       : `${row.volume.number}`;

@@ -52,7 +52,7 @@ describe("the picture that heads the Briefing", () => {
     expect(seen).toBeGreaterThan(20);
   });
 
-  test("an issue with no picture of its own gets the box's, with its own villain and not the last one to fall back on", () => {
+  test("an issue with no picture of its own asks for the box's, or its own villain's", () => {
     const issue = { nodeId: "demo-first", title: "Demo", opener: [] } as never;
     expect(heroModelOf("demo-campaign", issue, 1, leases).picture?.src).toBe("box:demo-campaign/demo-first");
   });

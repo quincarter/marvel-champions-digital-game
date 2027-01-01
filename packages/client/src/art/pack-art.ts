@@ -297,10 +297,10 @@ export function packPictureCreditFor(role: string, code: string, packId?: string
  * Whether a loaded pack gives `code` a full-bleed picture in `role` that it ships, read or not. A caller with a
  * fallback (a scenario tile's villain stage scan, #1215) shows the fallback only when this is false, so a picture that
  * is still being read is not replaced by the fallback for a moment. A picture whose read found no file or failed is
- * not vouched for (the change is announced), so the caller falls back to the scan.
+ * not vouched for (the change is announced), so the caller falls back to the scan. `packId` as in `packPictureFor`.
  */
-export function packHasPicture(role: string, code: string): boolean {
-  const id = packIdOfCardCode(code);
+export function packHasPicture(role: string, code: string, packId?: string): boolean {
+  const id = packId ?? packIdOfCardCode(code);
   const pack = id === undefined ? undefined : packs.get(id);
   const path = pack?.pictures?.[role]?.[code];
   return (
