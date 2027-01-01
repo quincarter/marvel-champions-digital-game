@@ -12,7 +12,8 @@ import { McSeatsTeamStyles } from "./mc-seats-team.styles.js";
  * empty slot with its number; the picking seat wears the heavy red frame and a filled number tab, so it never rests on
  * color alone), a summary and the word that opens or shuts the seat cards. The summary is two lines: the active seat's
  * status ("Seat 4 is picking") first, which wraps rather than truncates, and the seated heroes under it, which truncate
- * on their own. The whole bubble is one stop, `team-toggle`.
+ * on their own. With `deck` (the narrow layouts, shut) a third line names one hero's deck, truncated the same way. The
+ * whole bubble is one stop, `team-toggle`.
  *
  * @element mc-seats-team
  * @prop model - The bubble (`SeatsTeamModel`).
@@ -46,7 +47,7 @@ export class McSeatsTeam extends SeatsElement {
         data-stop="team-toggle"
         data-open=${team.open ? "true" : "false"}
         aria-expanded=${team.open ? "true" : "false"}
-        aria-label=${`${team.summary}. ${team.action}`}
+        aria-label=${[team.summary, team.deck, team.action].filter(Boolean).join(". ")}
       >
         <span class="avatars">
           ${repeat(
@@ -58,6 +59,7 @@ export class McSeatsTeam extends SeatsElement {
         <span class="summary">
           ${team.status ? html`<span class="status">${team.status}</span>` : nothing}
           <span class="heroes">${team.heroes}</span>
+          ${team.deck ? html`<span class="deck">${team.deck}</span>` : nothing}
         </span>
         <span class="action">${team.action}</span>
       </button></mc-seats-part

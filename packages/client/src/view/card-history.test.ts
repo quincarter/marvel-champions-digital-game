@@ -129,6 +129,21 @@ describe("eventRefs", () => {
     expect(refs).toEqual(["i7"]);
   });
 
+  test("a ready is in the history of the card that made it too (#1827)", () => {
+    const ready = { type: "cardReadied", instanceId: "a" as InstanceId } as const;
+    expect(eventRefs(ready)).toEqual(["a"]);
+    expect(eventRefs({ ...ready, sourceInstanceId: "b" as InstanceId })).toEqual(["a", "b"]);
+  });
+
+  test("a thwart for 0 is in the history of the thwarter and of the scheme (#1827)", () => {
+    const refs = eventRefs({
+      type: "thwartRemovedNothing",
+      thwarterInstanceId: "a" as InstanceId,
+      schemeInstanceId: "s" as InstanceId,
+    });
+    expect(refs).toEqual(["a", "s"]);
+  });
+
   test("a ranged attack ignoring retaliate names the attacker and the attacked character (#623)", () => {
     const refs = eventRefs({
       type: "retaliateIgnoredByRanged",

@@ -9,8 +9,8 @@
  * omitted"); a restricted pool (Spiral, Mojo) offers only its own six genre sets. A pairing rules QA bars
  * (`modular-exclusions.ts`) is listed disabled with its short reason.
  *
- * **Selection.** Capped at `Scenario.modularSetCount` (absent = 1, RRG
- * Appendix II's usual "one modular encounter set"). At the default cap of 1
+ * **Selection.** Capped at `modularSetCountOf` (RRG Appendix II's usual "one
+ * modular encounter set"). At the usual cap of 1
  * this reads as a single-select: choosing a new set replaces the old one. A
  * cap above 1 (none in this pool yet) is a small rolling window — the oldest
  * pick drops when a new one is added past the cap — rather than refusing the
@@ -29,7 +29,7 @@
  */
 import type { AnyCard, Campaign, EncounterSet, Scenario } from "@mc/content";
 import { POOL_ENCOUNTER_SETS, currentEncounterSets, isPackEncounterSet, isPackScenario } from "../content/pool.js";
-import { modularSetCountRangeOf, setAsideModularSetCountFor } from "@mc/content";
+import { modularSetCountOf, modularSetCountRangeOf, setAsideModularSetCountFor } from "@mc/content";
 import { modularPickCountProblem, scenarioOwnSetIds } from "@mc/cards";
 import { customBadge } from "./custom-content.js";
 import {
@@ -202,7 +202,7 @@ export function effectiveModularSetIds(draft: SetupDraft, scenario: Scenario): r
 /** How many sets the table picks on the picker: the scenario's modular count, or Mojo's 1 + 1 per hero set aside. */
 export function modularPickCountFor(scenario: Scenario, playerCount: number): number {
   if (modularPicksAreSetAside(scenario)) return setAsideModularSetCountFor(scenario, Math.max(1, playerCount));
-  return scenario.modularSetCount ?? 1;
+  return modularSetCountOf(scenario);
 }
 
 /** The number of sets the table may pick: a fixed count has `min === max`; a Civil War scenario has 3 to 4 (MC56 p. 4). */
@@ -513,7 +513,7 @@ export function modularCardLabel(
 
 /**
  * Toggles one set in or out of the draft's choice, capped at
- * `scenario.modularSetCount` (absent = 1). A scenario that calls for zero
+ * `modularSetCountOf`. A scenario that calls for zero
  * modular sets (Breakout) never gains one from this — every toggle is a no-op.
  */
 export function toggleModularSet(

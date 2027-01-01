@@ -115,12 +115,27 @@ function templateShapes(src: string): { readonly start: number; readonly shape: 
   return out;
 }
 
-/** The shapes of the template literals written as a `label:` or an `option(…)`'s label in the engine and the campaigns. */
+/**
+ * Where `src` declares a helper named for the label it returns (`forcedStepLabel`): from its name to the end of its body,
+ * the next line that is blank or closes it at the margin.
+ */
+function labelHelpers(src: string): readonly (readonly [number, number])[] {
+  return [...src.matchAll(/^(?:export )?(?:const|function) \w*Label\b/gm)].map(({ index }) => {
+    const length = src.slice(index).search(/\n(?:[})]|\r?\n)/);
+    return [index, length < 0 ? src.length : index + length] as const;
+  });
+}
+
+/**
+ * The shapes of the template literals written as a `label:` or an `option(…)`'s label, or returned by a label helper
+ * (`labelHelpers`), in the engine and the campaigns.
+ */
 function labelShapes(): Map<string, string> {
   const shapes = new Map<string, string>();
   const roots = [join(ENGINE_SRC, "actions.ts"), join(ENGINE_SRC, "resolve"), join(PACKAGES, "cards/src/campaigns")];
   for (const file of roots.flatMap(engineFiles)) {
     const src = readFileSync(file, "utf8");
+    const helpers = labelHelpers(src);
     for (const { start, shape } of templateShapes(src)) {
       const near = (word: string): boolean => {
         const at = src.lastIndexOf(word, start);
@@ -129,7 +144,8 @@ function labelShapes(): Map<string, string> {
           at >= 0 && start - at < 250 && !/;|\b(ref|optionId|options|kind|prompt|playerId|minSelections):/.test(between)
         );
       };
-      if (near("label:") || near("option(")) shapes.set(shape, file);
+      const returned = helpers.some(([from, to]) => start > from && start < to);
+      if (returned || near("label:") || near("option(")) shapes.set(shape, file);
     }
   }
   return shapes;
@@ -193,6 +209,8 @@ describe("the Spanish option labels (#1560)", () => {
   it("accounts for every run-time label the engine and the campaigns write", () => {
     const shapes = labelShapes();
     expect(shapes.size).toBeGreaterThan(20);
+    // One a helper returns (`forcedStepLabel`, `resolve/reveal.ts`), not written beside its `label:`.
+    expect([...shapes.keys()]).toContain("Toughness: {}");
     expect([...shapes.keys()].filter((shape) => !Object.hasOwn(LABEL_SHAPES_EN, shape))).toEqual([]);
     const templates = Object.values(LABEL_SHAPES_EN).flatMap((list) => list ?? []);
     expect(templates.filter((template) => !Object.hasOwn(OPTION_LABEL_TEMPLATES_EN, template))).toEqual([]);

@@ -4,7 +4,7 @@
  * `recommendedModularSetIds` is the whole pool, so naming the first of them ("Crime") says nothing true. Pure text
  * over `Scenario`'s own counts: no rules here, the engine's setup decides what really happens.
  */
-import { setAsideModularSetCountFor, type Scenario } from "@mc/content";
+import { modularSetCountOf, setAsideModularSetCountFor, type Scenario } from "@mc/content";
 
 const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
@@ -16,7 +16,7 @@ const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? "" 
 export function modularPicksAreSetAside(scenario: Scenario): boolean {
   return (
     scenario.modularSetPool !== undefined &&
-    (scenario.modularSetCount ?? 1) === 0 &&
+    modularSetCountOf(scenario) === 0 &&
     setAsideModularSetCountFor(scenario, 1) > 0
   );
 }
@@ -26,7 +26,7 @@ export const setAsideJoinsAtSetup = modularPicksAreSetAside;
 
 /** The table picks no modular set to shuffle in here, and none is drawn from a pool (Breakout, The Sinister Six, The Hood). */
 export const picksNoModularSets = (scenario: Scenario): boolean =>
-  scenario.modularSetCount === 0 && scenario.modularSetPool === undefined;
+  modularSetCountOf(scenario) === 0 && scenario.modularSetPool === undefined;
 
 /** A main scheme of this scenario brings modular sets in with it (`mainSchemeModularSets`, #1193). */
 export const bindsModularSets = (scenario: Scenario): boolean => (scenario.mainSchemeModularSets ?? []).length > 0;
@@ -34,7 +34,7 @@ export const bindsModularSets = (scenario: Scenario): boolean => (scenario.mainS
 /** A pooled scenario's modular sets as one phrase for Scenario select, null for every other scenario. */
 export function pooledModularSummary(scenario: Scenario): string | null {
   if (!scenario.modularSetPool) return null;
-  const count = scenario.modularSetCount ?? 1;
+  const count = modularSetCountOf(scenario);
   if (count > 0) return `${plural(count, "random genre set")}`;
   const aside = scenario.setAsideModularSetCount;
   if (aside === undefined) return "No modular sets";
@@ -50,7 +50,7 @@ export function pooledModularSummary(scenario: Scenario): string | null {
  */
 export function pooledModularShortSummary(scenario: Scenario): string | null {
   if (!scenario.modularSetPool) return null;
-  if ((scenario.modularSetCount ?? 1) > 0) return pooledModularSummary(scenario);
+  if (modularSetCountOf(scenario) > 0) return pooledModularSummary(scenario);
   return scenario.setAsideModularSetCount === undefined ? "No modular sets" : "Genre sets set aside";
 }
 
@@ -68,7 +68,7 @@ export function modularHeaderRightLabel(
   houseCount: number | null = null,
 ): string {
   const required = `${requiredCount} required`;
-  const count = scenario.modularSetCount ?? 1;
+  const count = modularSetCountOf(scenario);
   if (scenario.modularSetPool && count === 0) {
     const aside = setAsideModularSetCountFor(scenario, Math.max(1, playerCount));
     if (aside === 0) return `${required} · none used`;

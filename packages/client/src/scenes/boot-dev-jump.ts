@@ -1326,6 +1326,19 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `&fixture=retaliate-order`: stopped on the order of the retaliates Gang-Up left waiting, so the first player decides
+  // (`store/dev-retaliate-order-game.ts`, issue #1827).
+  if (screen === "board" && params.get("fixture") === "retaliate-order") {
+    const { store } = appSession();
+    if (!gameRunning(store)) {
+      const { startRetaliateOrderGame } = await import("../store/dev-retaliate-order-game.js");
+      const finish = await startRetaliateOrderGame(store);
+      // The walkthrough only collects beats while Board is mounted.
+      onceBoardIsUp(finish);
+    }
+    return { key: SCENES.board, data: {} };
+  }
+
   // `&fixture=engaged-target`: Iron Man and Spider-Man against Ultron, each with a facedown Drone, on Repulsor Blast's
   // choose-an-enemy, so each Drone tile says who it is engaged with (`store/dev-engaged-target-game.ts`, issue #1001).
   if (screen === "board" && params.get("fixture") === "engaged-target") {
