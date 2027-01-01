@@ -15,7 +15,10 @@ import type { AnyCard } from "@mc/content";
 import { settledPlayPayment, withoutAbandonedPlays, type GameEvent } from "@mc/engine";
 import { CARDS_BY_ID } from "../content/pool.js";
 import type { GuideLevel } from "../guide/guide-prefs.js";
-import type { Lesson, LessonListEntry } from "./lesson-model.js";
+import { cardNameOf } from "./card-win-name.js";
+import { t } from "../i18n/translate.js";
+import type { LessonListEntry } from "./lesson-model.js";
+import { LESSON_WINDOW, lessonWindowStart } from "./lesson-window.js";
 import { formFactorFor, type FormFactor, type Rect } from "./layout.js";
 
 // ---------------------------------------------------------------------------
@@ -28,7 +31,7 @@ export interface RoundDebriefLessonRow {
   readonly id: string;
   readonly title: string;
   readonly status: RoundDebriefLessonStatus;
-  /** "Next round" — only on the `upNext` row. */
+  /** "Next round · Lesson 7 of 11" — only on the `upNext` row. */
   readonly subline?: string;
 }
 
@@ -69,47 +72,37 @@ function cardOf(cardId: string, pool: CardPoolLookup | undefined): AnyCard | und
   return pool?.[cardId] ?? CARDS_BY_ID.get(cardId);
 }
 
-const HEADLINES: readonly string[] = [
-  "Nice work, recruit.",
-  "Solid round.",
-  "You're getting the hang of this.",
-  "Good instincts out there.",
-];
+const HEADLINES = [
+  "debrief.headline.recruit",
+  "debrief.headline.solid",
+  "debrief.headline.hang",
+  "debrief.headline.instincts",
+] as const;
 
 /** Varied but deterministic per round, so the same round always reads the same in a test or a replay. */
 export function headlineFor(round: number): string {
   const index = (((round - 1) % HEADLINES.length) + HEADLINES.length) % HEADLINES.length;
-  return HEADLINES[index] ?? HEADLINES[0]!;
+  return t(HEADLINES[index] ?? HEADLINES[0]);
 }
 
 /**
- * Short and plain, per the design-polish nit in `docs/guided-mode.md` §4 G8: "the Up next subline is wordy". The
- * lesson's own `waitingCopy` still exists for the callout/rail's "Next: …" line elsewhere — this row only ever
- * says "Next round" (no lesson never says "round" twice), never a full sentence.
- */
-function sublineFor(_lesson: Lesson): string {
-  return "Next round";
-}
-
-/**
- * The checklist rows, in `lessonList`'s own order: every `"done"` entry stays `"done"`; the first not-done entry
- * — the next lesson the run will pick up — becomes `"upNext"` and gets a "Next round · …" subline built from that
- * lesson's own `waitingCopy`; anything further out stays a plain `"upcoming"` row with no tag, since only one
- * lesson is ever "next" at a time.
+ * The checklist rows, in the run's own order: a done lesson stays `"done"`, the first one that isn't becomes `"upNext"`
+ * with where it stands in the run under it, and the rest are plain `"upcoming"`. A run with more lessons than the
+ * screen has room for shows the few around the next one (`view/lesson-window.ts`), or its last few once all are done.
  */
 export function lessonRowsOf(lessons: readonly LessonListEntry[]): readonly RoundDebriefLessonRow[] {
   const upNextIndex = lessons.findIndex((entry) => entry.status !== "done");
-  return lessons.map((entry, index) => {
-    if (entry.status === "done") return { id: entry.lesson.id, title: entry.lesson.title, status: "done" as const };
-    if (index === upNextIndex) {
-      return {
-        id: entry.lesson.id,
-        title: entry.lesson.title,
-        status: "upNext" as const,
-        subline: sublineFor(entry.lesson),
-      };
-    }
-    return { id: entry.lesson.id, title: entry.lesson.title, status: "upcoming" as const };
+  const start = lessonWindowStart(lessons.length, upNextIndex < 0 ? lessons.length : upNextIndex);
+  return lessons.slice(start, start + LESSON_WINDOW).map((entry, offset) => {
+    const index = start + offset;
+    const row = { id: entry.lesson.id, title: entry.lesson.title };
+    if (entry.status === "done") return { ...row, status: "done" as const };
+    if (index !== upNextIndex) return { ...row, status: "upcoming" as const };
+    return {
+      ...row,
+      status: "upNext" as const,
+      subline: t("debrief.nextRound", { n: index + 1, total: lessons.length }),
+    };
   });
 }
 
@@ -122,9 +115,7 @@ export function lessonRowsOf(lessons: readonly LessonListEntry[]): readonly Roun
 export function newOnBoardLines(lessons: readonly LessonListEntry[]): readonly string[] {
   if (lessons.length === 0) return [];
   const last = lessons[lessons.length - 1]!;
-  return last.status === "done"
-    ? ["The Log tab just unlocked."]
-    : [`The Log tab unlocks after lesson ${lessons.length}.`];
+  return last.status === "done" ? [t("debrief.logUnlocked")] : [t("debrief.logLocked", { n: lessons.length })];
 }
 
 // ---------------------------------------------------------------------------
@@ -140,7 +131,7 @@ function alliesPlayedThisRound(events: readonly GameEvent[], pool?: CardPoolLook
   for (const event of withoutAbandonedPlays(events)) {
     if (event.type !== "cardPlayed") continue;
     const card = cardOf(event.cardId as string, pool);
-    if (card?.type === "ally") allies.set(event.instanceId as string, card.name);
+    if (card?.type === "ally") allies.set(event.instanceId as string, cardNameOf(card));
   }
   return allies;
 }
@@ -151,15 +142,25 @@ export function blockedWithAllyLine(events: readonly GameEvent[], pool?: CardPoo
   for (const event of events) {
     if (event.type !== "defenderDeclared") continue;
     const name = allies.get(event.defenderInstanceId as string);
-    if (name) return `You blocked with ${name} — good call. That's what allies are for.`;
+    if (name) return t("debrief.line.blocked", { name });
   }
   return null;
 }
 
-/** The hero took an attack undefended (`defenseDeclined`) at least once this round. */
-export function tookDamageWithoutDefendingLine(events: readonly GameEvent[]): string | null {
-  if (!events.some((event) => event.type === "defenseDeclined")) return null;
-  return "You took a hit without defending. An ally or exhausting yourself can soak it next time.";
+/** An attack nobody defended this round: it landed, or a card prevented all of it (Backflip). */
+export function undefendedAttackLine(events: readonly GameEvent[]): string | null {
+  const declined = events.findIndex((event) => event.type === "defenseDeclined");
+  if (declined < 0) return null;
+  const after = events.slice(declined);
+  const attack = after.find((event) => event.type === "attackResolved");
+  // What became of its damage is the next word about the character it hit: dealt, or (Backflip) all prevented.
+  const outcome = after.find(
+    (event) =>
+      (event.type === "damageDealt" || event.type === "damagePrevented") &&
+      event.targetInstanceId === attack?.targetInstanceId,
+  );
+  const prevented = attack !== undefined && outcome?.type === "damagePrevented" && outcome.amount >= attack.damageDealt;
+  return t(prevented ? "debrief.line.prevented" : "debrief.line.undefended");
 }
 
 /** The main scheme gained threat this round (`threatPlaced`) with no thwart landing (`threatRemoved`) to answer it. */
@@ -167,7 +168,7 @@ export function schemeGrewUnthwartedLine(events: readonly GameEvent[]): string |
   const grew = events.some((event) => event.type === "threatPlaced" && event.amount > 0);
   const thwarted = events.some((event) => event.type === "threatRemoved" && event.amount > 0);
   if (!grew || thwarted) return null;
-  return "The scheme gained threat and you didn't thwart. Worth clearing once it's past halfway.";
+  return t("debrief.line.scheme");
 }
 
 /**
@@ -183,36 +184,29 @@ export function paidExactlyLine(events: readonly GameEvent[], pool?: CardPoolLoo
     const card = cardOf(event.cardId as string, pool);
     const cost = card && "cost" in card ? card.cost : undefined;
     if (typeof cost === "number" && cost > 0 && settledPlayPayment(events, at)?.resourcesPaid === cost) {
-      return `You paid exactly ${cost} for ${card!.name} — no resources wasted.`;
+      return t("debrief.line.paidExactly", { cost, name: cardNameOf(card!) });
     }
   }
   return null;
 }
 
-const NO_NOTABLE_EVENTS_LINE = "A clean round — nothing to flag.";
-
 /** Priority order matches `docs/guided-mode.md` §4 G8's own list. First match wins; empty round events fall back. */
 const WORTH_REMEMBERING_HEURISTICS: readonly ((
   events: readonly GameEvent[],
   pool?: CardPoolLookup,
-) => string | null)[] = [
-  blockedWithAllyLine,
-  tookDamageWithoutDefendingLine,
-  schemeGrewUnthwartedLine,
-  paidExactlyLine,
-];
+) => string | null)[] = [blockedWithAllyLine, undefendedAttackLine, schemeGrewUnthwartedLine, paidExactlyLine];
 
 export function worthRemembering(events: readonly GameEvent[], pool?: CardPoolLookup): string {
   for (const heuristic of WORTH_REMEMBERING_HEURISTICS) {
     const line = heuristic(events, pool);
     if (line) return line;
   }
-  return NO_NOTABLE_EVENTS_LINE;
+  return t("debrief.line.clean");
 }
 
 export function roundDebriefContentOf(input: RoundDebriefInput): RoundDebriefContent {
   return {
-    title: `End of round ${input.round}`,
+    title: t("debrief.title", { round: input.round }),
     headline: headlineFor(input.round),
     lessons: lessonRowsOf(input.lessons),
     worthRemembering: worthRemembering(input.events, input.cardPool),

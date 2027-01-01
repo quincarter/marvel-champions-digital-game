@@ -1,7 +1,7 @@
 /**
  * Starts an aspect's "Try it" game (guided mode G10d, `docs/guided-mode.md` §3.7, §4 G10d): the one call site
  * `scenes/aspect-lesson.ts#onTryIt` uses, the same shape `guide/start-tutorial.ts#startTutorialGame` is for the
- * five-lesson tutorial — loads `guide/aspect-tryit-config.ts`'s own `SessionConfig` for this aspect, answers its
+ * tutorial — loads `guide/aspect-tryit-config.ts`'s own `SessionConfig` for this aspect, answers its
  * mulligan choice as dealt (keeping the stacked opening hand, same as the tutorial), and marks
  * `appSession().guidedRun`/`guidedRunKind` so `BoardScene` mounts the guide controller against
  * `guide/aspect-lessons.ts`'s own one-lesson run instead of the tutorial's five.

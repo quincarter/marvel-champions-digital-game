@@ -11,6 +11,7 @@
  * neither host keeps a persistent instance across redraws (both scenes already tear down and rebuild their whole
  * display list every time, `scenes/board/guide-mount.ts`'s own header explains why that's the rule here).
  */
+import { t } from "../i18n/translate.js";
 import type Phaser from "phaser";
 import { border, hit, signal, surface, typeRole } from "../tokens.js";
 import type { Rect } from "../view/layout.js";
@@ -62,7 +63,7 @@ export function drawGuideStrip(scene: Phaser.Scene, rect: Rect, content: GuideSt
   // Measured before anything is drawn, so the box can be sized to the label without the label having to be
   // reparented on top of it after the fact — `scene.add.*` stacks strictly in call order.
   const stampMeasure = scene.add
-    .text(0, 0, "GUIDE", textStyle({ ...typeRole.label, size: 10 }, surface.paper.hex))
+    .text(0, 0, t("lesson.guideStamp"), textStyle({ ...typeRole.label, size: 10 }, surface.paper.hex))
     .setVisible(false);
   const stampPad = 8;
   const stampHeight = 20;
@@ -73,7 +74,12 @@ export function drawGuideStrip(scene: Phaser.Scene, rect: Rect, content: GuideSt
     .fillStyle(surface.ink.hex, 1)
     .fillRect(rect.x + pad, cy - stampHeight / 2, stampWidth, stampHeight);
   scene.add
-    .text(rect.x + pad + stampPad, cy, "GUIDE", textStyle({ ...typeRole.label, size: 10 }, surface.paper.hex))
+    .text(
+      rect.x + pad + stampPad,
+      cy,
+      t("lesson.guideStamp"),
+      textStyle({ ...typeRole.label, size: 10 }, surface.paper.hex),
+    )
     .setOrigin(0, 0.5)
     .setLetterSpacing(1);
 
@@ -92,7 +98,7 @@ export function drawGuideStrip(scene: Phaser.Scene, rect: Rect, content: GuideSt
   onTap(stopZone, () => content.onStop());
 
   const skipLabel = scene.add
-    .text(0, 0, "Skip", textStyle({ ...typeRole.label, size: 12 }, surface.inkOnHue.hex))
+    .text(0, 0, t("lesson.skip"), textStyle({ ...typeRole.label, size: 12 }, surface.inkOnHue.hex))
     .setOrigin(0.5, 0.5);
   const skipWidth = Math.max(hit.target, skipLabel.width + 16);
   const skipX = rect.x + rect.width - pad - stopWidth - 8 - skipWidth;

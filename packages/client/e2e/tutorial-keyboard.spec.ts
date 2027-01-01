@@ -4,7 +4,7 @@ import {
   guideStepId,
   installPageHelpers,
   settle,
-  startTutorialFromTitle,
+  startTutorialAtFirstPlay,
   trackPageErrors,
   waitFor,
 } from "./helpers.js";
@@ -22,8 +22,8 @@ test("Tab and Enter pick Black Cat on the table for the tutorial's attack step",
   const errors = trackPageErrors(page);
   await installPageHelpers(page);
   await page.goto("/");
-  await startTutorialFromTitle(page);
-  await waitFor(async () => (await guideStepId(page)) === "play-aunt-may" || null, "lesson 2 opens");
+  await startTutorialAtFirstPlay(page);
+  await waitFor(async () => (await guideStepId(page)) === "play-aunt-may" || null, "the first play");
 
   // Lesson 2's plays and the flip (`TUTORIAL_SCRIPT[1..4]`), through the store the guide watches.
   await page.evaluate(async () => {

@@ -39,9 +39,11 @@ const prefs = (overrides: { readonly tutorial?: Partial<TutorialProgress> } = {}
 
 describe("firstUnfinishedTutorialLesson", () => {
   test("skips how-to-win and returns the first lesson not done", () => {
-    expect(firstUnfinishedTutorialLesson(prefs())).toBe("paying-for-cards");
+    expect(firstUnfinishedTutorialLesson(prefs())).toBe("the-table");
     expect(
-      firstUnfinishedTutorialLesson(prefs({ tutorial: { lessonsDone: ["how-to-win", "paying-for-cards"] } })),
+      firstUnfinishedTutorialLesson(
+        prefs({ tutorial: { lessonsDone: ["how-to-win", "the-table", "paying-for-cards"] } }),
+      ),
     ).toBe("hero-and-alter-ego");
   });
 
@@ -59,7 +61,7 @@ describe("tutorialResumeDecisionFor", () => {
   test("tutorial, naming the first unfinished lesson", () => {
     const decision = tutorialResumeDecisionFor(
       save({ guided: { kind: "tutorial" } }),
-      prefs({ tutorial: { lessonsDone: ["how-to-win", "paying-for-cards"] } }),
+      prefs({ tutorial: { lessonsDone: ["how-to-win", "the-table", "paying-for-cards"] } }),
     );
     expect(decision).toEqual({ kind: "tutorial", lessonId: "hero-and-alter-ego", title: "Hero & alter-ego" });
   });

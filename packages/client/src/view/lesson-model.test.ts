@@ -300,6 +300,9 @@ describe("guide/tutorial-lessons.ts driven by TUTORIAL_SCRIPT", () => {
     // real controller re-observes right after every command (including a guide button press) anyway.
     state = acknowledge(state).state;
     state = observe(state, observationFrom(started.snapshot.state, started.snapshot.events)).state;
+    expect(currentLesson(state)?.id).toBe("the-table");
+    for (const _ of TUTORIAL_LESSONS[1]!.steps) state = acknowledge(state).state;
+    state = observe(state, observationFrom(started.snapshot.state, started.snapshot.events)).state;
     expect(currentLesson(state)?.id).toBe("paying-for-cards");
     expect(currentStep(state)?.id).toBe("play-aunt-may");
 
@@ -324,16 +327,14 @@ describe("guide/tutorial-lessons.ts driven by TUTORIAL_SCRIPT", () => {
     expect(currentStep(state)?.id).toBe("flip");
   });
 
-  test("the full script lands villain-phase's defend step, then round 2's thwart step, in order", async () => {
+  test("round 1 lands villain-phase's defend step, then round 2's thwart step, in order", async () => {
     const core = new EngineSessionCore();
     const started = await core.start(TUTORIAL_CONFIG);
 
-    let state = startLessons(TUTORIAL_LESSONS);
-    state = observe(state, observationFrom(started.snapshot.state, started.snapshot.events)).state;
-    state = acknowledge(state).state; // lesson 1 acknowledged off-board
+    let state = startLessons(TUTORIAL_LESSONS, ["how-to-win", "the-table"]);
 
     let snapshot = started.snapshot;
-    for (let i = 0; i < TUTORIAL_SCRIPT.length; i++) {
+    for (let i = 0; i < 11; i++) {
       const dispatched = core.dispatch(TUTORIAL_SCRIPT[i]!);
       if (!dispatched.ok) throw new Error(`command ${i} refused: ${dispatched.error.code}`);
       snapshot = dispatched.snapshot;
@@ -358,10 +359,9 @@ describe("guide/tutorial-lessons.ts driven by TUTORIAL_SCRIPT", () => {
         expect(currentStep(state)?.id).toBe("attack-with-spidey");
       }
       if (i === 6) {
-        // Spider-Man attacked Rhino too: lesson 3 finished. Lesson 4 waits for the villain phase
-        // (`when: stepIs("villain")`), which hasn't started yet, so nothing is current.
+        // Spider-Man attacked Rhino too: nothing is left to do but end the turn.
         expect(observed.lessonDone).toEqual(["hero-and-alter-ego"]);
-        expect(currentLesson(state)).toBeNull();
+        expect(currentStep(state)?.id).toBe("end-turn");
       }
       if (i === 9) {
         // Declined Spider-Sense: the villain phase has started, and Rhino's attack immediately opens the defend
@@ -387,12 +387,10 @@ describe("guide/tutorial-lessons.ts driven by TUTORIAL_SCRIPT", () => {
 
     // The round-1 debrief (G8) reads exactly this list — lessons 1-4 done, lesson 5 current, never stuck on
     // `villain-phase-order` or `declare-defender` even though `villain-phase-order` was never acknowledged.
-    expect(lessonList(state).map((entry) => [entry.lesson.id, entry.status])).toEqual([
-      ["how-to-win", "done"],
-      ["paying-for-cards", "done"],
-      ["hero-and-alter-ego", "done"],
-      ["villain-phase", "done"],
-      ["threat-and-thwarting", "current"],
+    expect(lessonList(state).map((entry) => entry.status)).toEqual([
+      ...Array<string>(6).fill("done"),
+      "current",
+      ...Array<string>(4).fill("upcoming"),
     ]);
 
     state = acknowledge(state).state;

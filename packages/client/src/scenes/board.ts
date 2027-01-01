@@ -374,6 +374,7 @@ import {
 } from "../view/story-bubble-model.js";
 import type { GuideStripContent } from "../ui/guide-strip.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
+import { wordTutorialLesson } from "../guide/tutorial-text.js";
 import type { LessonObservation } from "../view/lesson-model.js";
 import { drawHand, drawPulledCard, HandScroll, shortReason } from "./board/hand.js";
 import { drawHeldHand, type HeldHandDrawn } from "./setup-table/held-hand.js";
@@ -2577,7 +2578,7 @@ export class BoardScene extends Phaser.Scene {
    * (`appSession().guidedRun` false) — most games never allocate a `BoardGuideMount` at all.
    *
    * **Which run** (guided mode G10d, `docs/guided-mode.md` §4 G10d): `appSession().guidedRunKind` tells this the
-   * five-lesson tutorial (`TUTORIAL_LESSONS`) from a one-lesson aspect "Try it" run (`ASPECT_TRYIT_LESSONS`) —
+   * tutorial (`TUTORIAL_LESSONS`) from a one-lesson aspect "Try it" run (`ASPECT_TRYIT_LESSONS`) —
    * `undefined` (every tutorial call site predates this field) reads as tutorial, same as `{ kind: "tutorial" }`.
    * An aspect run has no "How to win" pre-game lesson to mark already-done, no round debrief and no Log lock
    * (`BoardGuideMount`'s own `lockLog`/`roundDebrief` options, both `false` here), and its own completion writes
@@ -2725,7 +2726,8 @@ export class BoardScene extends Phaser.Scene {
       {
         lessons: TUTORIAL_LESSONS,
         alreadyDone: appSession().guidedRunAlreadyDone ?? ["how-to-win"],
-        runLabel: "First game",
+        runLabel: t("lesson.firstGame"),
+        wordLesson: wordTutorialLesson,
       },
       observation,
     );
@@ -7776,6 +7778,11 @@ export class BoardScene extends Phaser.Scene {
   /** The open "Attack with" / "Thwart with" picker, if any — read by the guide to ring its suggested character. */
   sourceChoice(): SourceChoiceView | null {
     return this.#controller.sourceChoice();
+  }
+
+  /** What an action being aimed right now could be aimed at, else null — read by the guide to ring its suggestion. */
+  targetChoice(): readonly InstanceId[] | null {
+    return this.#controller.targetChoice();
   }
 
   /**

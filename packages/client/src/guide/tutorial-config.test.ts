@@ -1,6 +1,6 @@
 /**
  * Drives `TUTORIAL_CONFIG` through `TUTORIAL_SCRIPT` the way the client does — via `EngineSessionCore`, the same
- * layer `session-core.test.ts` and `dev-alliance-game.ts` use — and asserts each of §5.1's five lesson preconditions
+ * layer `session-core.test.ts` and `dev-alliance-game.ts` use — and asserts each of §5.1's lesson preconditions
  * along the way. If any of these breaks, a lesson's spotlighted step would find the board in a state it doesn't
  * expect, so this is the contract `guide/lesson-model.ts` (G5b) will script the tutorial lessons against.
  */
@@ -80,9 +80,9 @@ describe("TUTORIAL_CONFIG (docs/guided-mode.md G5a)", () => {
     expect(after.players[0]!.hand.map((id) => after.instances[id]?.cardId)).toEqual([
       "01003",
       "01089",
+      "01005",
       "01064",
       "01062",
-      "01005",
     ]);
   });
 
@@ -193,9 +193,64 @@ describe("TUTORIAL_CONFIG (docs/guided-mode.md G5a)", () => {
     });
   });
 
-  test("the full script runs start to finish with no refused command", async () => {
+  test("rounds 2 and 3 land the numbers their lessons name", async () => {
     const core = new EngineSessionCore();
     await core.start(TUTORIAL_CONFIG);
-    for (let i = 0; i < TUTORIAL_SCRIPT.length; i++) dispatch(core, i);
+    const at = (index: number) => {
+      const { state } = dispatch(core, index);
+      const damage = (id: string) => state.instances[id]!.damage;
+      return {
+        state,
+        rhino: damage(RHINO_ID),
+        hero: damage(SPIDER_MAN_ID),
+        threat: state.instances[MAIN_SCHEME_ID]!.threat,
+      };
+    };
+    for (let i = 0; i < 10; i++) at(i);
+    expect(at(10).threat).toBe(3); // "The main scheme has 3 threat"
+    expect(at(11).threat).toBe(2); // Spider-Man thwarts
+    at(12);
+    expect(at(13).rhino).toBe(11); // Swinging Web Kick's 8 on top of round 1's 3
+    for (let i = 14; i < 18; i++) at(i);
+    expect(at(18).hero).toBe(0); // Backflip prevents all of it
+    const round3 = at(19); // the Bomber's 2 damage
+    expect(round3).toMatchObject({ hero: 2, threat: 3, state: { round: 3 } });
+    expect(round3.state.instances[SPIDER_MAN_ID]!.exhausted).toBe(false); // he didn't defend
+    at(20);
+    expect(at(21).state.players[0]!.playArea).not.toContain("i68"); // one attack defeats the Bomber
+    at(22);
+    expect(at(23).threat).toBe(2); // Interrogation Room
+    const jessica = at(24);
+    expect(jessica.rhino).toBe(13);
+    expect(jessica.state.instances["i20"]!.damage).toBe(1); // her consequential damage
+    at(25);
+    expect(at(26).hero).toBe(0); // Aunt May
+    expect(at(27).state.players[0]!.hand).toEqual([]);
+  });
+
+  // Spider-Sense draws a card each time it is used, which is the guide's advice, so what round 2 and 3 deal can shift.
+  test.each([
+    [false, false],
+    [true, false],
+    [false, true],
+    [true, true],
+  ])("round 3's cards are in hand with Spider-Sense used in round 1: %s, round 2: %s", async (first, second) => {
+    const core = new EngineSessionCore();
+    let { state } = (await core.start(TUTORIAL_CONFIG)).snapshot;
+    for (let i = 0; i < 20; i++) {
+      const command = TUTORIAL_SCRIPT[i]!;
+      const use = (i === 9 && first) || (i === 16 && second);
+      const choice = state.pendingChoice;
+      const sent =
+        use && command.type === "resolveChoice"
+          ? { ...command, selectedOptionIds: [choice!.options[0]!.optionId] }
+          : command;
+      const result = core.dispatch(sent);
+      if (!result.ok) throw new Error(`command ${i} was refused: ${result.error.message}`);
+      state = result.snapshot.state;
+    }
+    const hand = state.players[0]!.hand.map((id) => state.instances[id]!.cardId as string);
+    expect(hand).toEqual(expect.arrayContaining(["01059", "01062", "01086", "01008"]));
+    expect(state.players[0]!.playArea).toContain("i68");
   });
 });

@@ -28,7 +28,7 @@ export const SILENCED_WARNING_KEYS: readonly SilencedWarningKey[] = [
 ];
 
 export interface TutorialProgress {
-  /** Ids of the scripted lessons completed this far (docs/guided-mode.md §5.1's five lessons). */
+  /** Ids of the scripted lessons completed this far (docs/guided-mode.md §5.1's lessons). */
   readonly lessonsDone: readonly string[];
   readonly finished: boolean;
   readonly skipped: boolean;
@@ -150,7 +150,7 @@ export function markLessonDone(prefs: GuidePrefs, lessonId: string): GuidePrefs 
   return { ...prefs, tutorial: { ...prefs.tutorial, lessonsDone: [...prefs.tutorial.lessonsDone, lessonId] } };
 }
 
-/** Marks the scripted tutorial finished (all five lessons done in order). */
+/** Marks the scripted tutorial finished (every lesson done). */
 export function markTutorialFinished(prefs: GuidePrefs): GuidePrefs {
   return { ...prefs, tutorial: { ...prefs.tutorial, finished: true } };
 }

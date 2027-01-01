@@ -4,7 +4,7 @@
  * that auto-advances once a predicate over the live store state holds. Pure data plus pure reducers, no Phaser and
  * no engine dispatch — G5c (the guide controller) feeds it `SessionState` on every store update and shows G4a/G4b/
  * G4c for whatever `currentStep` returns. G10d (aspect try-it games) drives the same machine with its own lesson
- * data, which is why every shape here is generic rather than tutorial-specific — the tutorial's own five lessons
+ * data, which is why every shape here is generic rather than tutorial-specific — the tutorial's own lessons
  * live as data in `guide/tutorial-lessons.ts`.
  *
  * **Anchors are semantic, not pixels** (`LessonAnchor`): a zone id, a named board action, a card code, or a named
@@ -58,13 +58,26 @@ export type LessonAnchor =
   | { readonly kind: "zone"; readonly id: string }
   | { readonly kind: "action"; readonly id: "flip" | "thwart" | "attack" | "endTurn" }
   | { readonly kind: "card"; readonly code: CardId }
-  | { readonly kind: "choice"; readonly id: string }
+  /** An open question. `pick` is the answer the guide recommends, which the sheet stamps `GUIDE PICK`. */
+  | { readonly kind: "choice"; readonly id: string; readonly pick?: LessonChoicePick }
   /** A control keyed by the live draw's own `BoardFrame.focusRects` id — the payment bar's "Pay" button
    * (`"payment:pay"`, `scenes/board/payment-bar.ts`), not a hand/play-area card and not a basic-bar action.
    * Only ever reached via a `GuideStepOverride` (`guide/guide-controller.ts`) — no scripted `LessonStep` names
    * one directly, since the control it points at doesn't exist until a mode (paying, choosing a target, ...)
    * opens it. */
   | { readonly kind: "control"; readonly id: string };
+
+/** The answer a choice step recommends, named by what it is rather than by this game's own option id
+ * (`view/guide-choice-pick.ts` finds the option). */
+export type LessonChoicePick =
+  /** Defend with this character. */
+  | { readonly kind: "defender"; readonly code: CardId }
+  /** Take the hit: nobody defends. */
+  | { readonly kind: "noDefender" }
+  /** Use this triggered ability. */
+  | { readonly kind: "ability"; readonly abilityId: AbilityId }
+  /** A "choose one" option, by the engine's own option id (its place on the card, from "0"). */
+  | { readonly kind: "option"; readonly optionId: string };
 
 /**
  * One entry in a `LessonStepCopy.payWith` walk: either a card from the perspective player's hand, discarded for
@@ -148,6 +161,11 @@ export interface LessonStepCopy {
    * which character goes first is the player's call. Only meaningful alongside a `{ kind: "action" }` anchor.
    */
   readonly pickSource?: { readonly code: CardId; readonly doThis: string };
+  /**
+   * The target the guide suggests once the step's action asks what it is aimed at, when there is more than one (Rhino
+   * and a minion): `TRY THIS` moves onto that card (`view/guide-target-override.ts`). A suggestion, like `pickSource`.
+   */
+  readonly pickTarget?: { readonly code: CardId; readonly doThis: string };
   /**
    * A second forward button on an `"acknowledge"` step, alongside the primary "Got it" — lesson 5's
    * spotlight-scheme step's "How do I stop it?" (guided mode G7d, `docs/guided-mode.md` §5.1 tile P03). Both
@@ -282,6 +300,54 @@ export function cardInPlay(code: CardId): LessonPredicate {
   };
 }
 
+/** True while the perspective player's card with this code is in play and exhausted, their identity included. */
+export function cardExhausted(code: CardId): LessonPredicate {
+  return (observation) => {
+    const player = observation.game.players.find((p) => p.playerId === observation.perspectiveId);
+    if (!player) return false;
+    return [player.identity.instanceId, ...player.playArea].some((id) => {
+      const instance = observation.game.instances[id];
+      return instance?.cardId === code && instance.exhausted;
+    });
+  };
+}
+
+/** True while the perspective player's identity has no damage on it. */
+export function identityUndamaged(): LessonPredicate {
+  return (observation) => {
+    const player = observation.game.players.find((p) => p.playerId === observation.perspectiveId);
+    return player ? (observation.game.instances[player.identity.instanceId]?.damage ?? 0) === 0 : false;
+  };
+}
+
+/** True during a player turn of round `round` or any later one. */
+export function playerTurnFromRound(round: number): LessonPredicate {
+  const turn = stepIs("player", "turn");
+  return (observation) => observation.game.round >= round && turn(observation);
+}
+
+/** True while the game is waiting on any answer. */
+export function choicePending(): LessonPredicate {
+  return (observation) => (observation.game.pendingChoice ?? null) !== null;
+}
+
+/** True while the open question offers this triggered ability (an interrupt or a response). */
+export function choiceOffers(abilityId: AbilityId): LessonPredicate {
+  return (observation) =>
+    observation.game.pendingChoice?.options.some((option) => optionIsAbility(option.optionId, abilityId)) ?? false;
+}
+
+/** A trigger's option id is `<instance>:<ability>` (`@mc/engine`'s trigger choices). */
+export const optionIsAbility = (optionId: string, abilityId: AbilityId): boolean => optionId.endsWith(`:${abilityId}`);
+
+export function anyOf(...predicates: readonly LessonPredicate[]): LessonPredicate {
+  return (observation) => predicates.some((predicate) => predicate(observation));
+}
+
+export function not(predicate: LessonPredicate): LessonPredicate {
+  return (observation) => !predicate(observation);
+}
+
 /** True once the most recent command removed threat from the main scheme (a thwart landing). */
 export function threatRemovedFromMainScheme(): LessonPredicate {
   return (observation) =>
@@ -379,6 +445,7 @@ export function fillCopy(
     ...(copy.doThisSmallScreen !== undefined ? { doThisSmallScreen: fill(copy.doThisSmallScreen) } : {}),
     ...(copy.payWith ? { payWith: copy.payWith.map((payer) => ({ ...payer, doThis: fill(payer.doThis) })) } : {}),
     ...(copy.pickSource ? { pickSource: { ...copy.pickSource, doThis: fill(copy.pickSource.doThis) } } : {}),
+    ...(copy.pickTarget ? { pickTarget: { ...copy.pickTarget, doThis: fill(copy.pickTarget.doThis) } } : {}),
   };
 }
 

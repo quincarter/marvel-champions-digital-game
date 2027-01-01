@@ -12,6 +12,7 @@
  * existed.
  */
 import type { GuideStepOverride } from "../guide/guide-controller.js";
+import { t } from "../i18n/translate.js";
 import type { LessonAnchor, LessonPayer, LessonStep } from "./lesson-model.js";
 
 /** `payment:pay`'s own `focusRects` key (`scenes/board/payment-bar.ts`). */
@@ -88,5 +89,5 @@ export function payingOverrideFor(
     return { anchor: anchorFor(payer, instanceId), doThis: payer.doThis };
   }
 
-  return { anchor: { kind: "control", id: PAY_CONTROL_ID }, doThis: "Tap Pay" };
+  return { anchor: { kind: "control", id: PAY_CONTROL_ID }, doThis: t("lesson.pressPay") };
 }

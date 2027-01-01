@@ -138,10 +138,16 @@ describe("How to play in Spanish", () => {
     const modules = howToPlayModules(defaultGuidePrefs);
     expect(modules.lessons.map((lesson) => lesson.title)).toEqual([
       "Cómo ganar",
+      "La mesa",
       "Pagar las cartas",
       "Héroe y alter ego",
+      "Terminar tu turno",
       "La fase del villano",
       "Amenaza e intervención",
+      "Eventos",
+      "Actuar en su turno",
+      "Esbirros y aliados",
+      "De vuelta a Peter",
     ]);
     expect(modules.aspects.find((aspect) => aspect.aspect === "justice")).toMatchObject({
       name: "Justicia",
@@ -155,5 +161,20 @@ describe("How to play in Spanish", () => {
     expect(english.aspects.map((aspect) => [aspect.name, aspect.tagline])).toEqual(
       ASPECT_GUIDES.filter((guide) => guide.aspect !== "basic").map((guide) => [guide.name, guide.tagline]),
     );
+  });
+});
+
+describe("howToPlayProgressOf after the tutorial grew (#1753)", () => {
+  const withTutorial = (lessonsDone: readonly string[], finished: boolean) =>
+    howToPlayProgressOf({ ...defaultGuidePrefs, tutorial: { lessonsDone, finished, skipped: false } });
+  const five = ["how-to-win", "paying-for-cards", "hero-and-alter-ego", "villain-phase", "threat-and-thwarting"];
+
+  it("keeps the basics for a player who finished the five-lesson tutorial", () => {
+    expect(withTutorial(five, true).done).toBe(TUTORIAL_LESSONS.length);
+  });
+
+  it("counts lesson by lesson until the tutorial is finished", () => {
+    expect(withTutorial(five, false).done).toBe(5);
+    expect(withTutorial(["back-to-peter"], true).done).toBe(1);
   });
 });

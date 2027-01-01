@@ -5,7 +5,7 @@
  *
  * **Three modules**, each reading done/next state straight from the live `GuidePrefs` (`guide/guide-store.ts`)
  * rather than any second copy of progress:
- * - **THE BASICS**: the tutorial's real five lessons (`guide/tutorial-lessons.ts` `TUTORIAL_LESSONS`), each ✓ done
+ * - **THE BASICS**: the tutorial's real lessons (`guide/tutorial-lessons.ts` `TUTORIAL_LESSONS`), each ✓ done
  *   or "Next" — the first one not in `prefs.tutorial.lessonsDone` is the recommended one.
  * - **ASPECTS**: the four playable aspects from `guide/aspects.ts` `ASPECT_GUIDES` (Basic is skipped — it has a
  *   tip card, not a lesson, per §5.4's own table), each with its tagline and a done mark from
@@ -102,14 +102,27 @@ export function howToPlayModules(prefs: GuidePrefs, boxPages: readonly BoxPage[]
   };
 }
 
+/** The tutorial's lessons before #1753 added to them. */
+const FIRST_LESSONS = [
+  "how-to-win",
+  "paying-for-cards",
+  "hero-and-alter-ego",
+  "villain-phase",
+  "threat-and-thwarting",
+] as const;
+
 /**
- * How much of How to Play is done: the five basics lessons and every aspect's Try it, the rows the hub marks ✓. What
- * the "Studying Like Doctor Strange" achievement counts (`progression/achievements.ts`).
+ * How much of How to Play is done: the basics lessons and every aspect's Try it, the rows the hub marks ✓. What the
+ * "Studying Like Doctor Strange" achievement counts (`progression/achievements.ts`). Achievements are read anew from
+ * what is done now, so a player who finished the five-lesson tutorial keeps the basics, and with them an achievement
+ * already earned; the hub still marks the newer lessons as not played.
  */
 export function howToPlayProgressOf(prefs: GuidePrefs): { readonly done: number; readonly total: number } {
   const modules = howToPlayModules(prefs);
-  const rows = [...modules.lessons, ...modules.aspects];
-  return { done: rows.filter((row) => row.done).length, total: rows.length };
+  const { finished, lessonsDone } = prefs.tutorial;
+  const basicsDone = finished && FIRST_LESSONS.every((id) => lessonsDone.includes(id));
+  const rows = [...modules.lessons.map((row) => basicsDone || row.done), ...modules.aspects.map((row) => row.done)];
+  return { done: rows.filter(Boolean).length, total: rows.length };
 }
 
 /** "Continue learning ▸" / "Play it again ▸" (once every lesson is done) — the hub's one red primary action's label. */

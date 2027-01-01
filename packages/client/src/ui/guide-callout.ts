@@ -48,6 +48,7 @@
  * calls `onSkip` — Escape always counts the step as skipped, never as "stop the tutorial", since Stop is
  * a deliberate click/tap on its own control, not an accidental key press.
  */
+import { t } from "../i18n/translate.js";
 import Phaser from "phaser";
 import { border, hit, signal, statHue, surface, typeRole, type TypeSpec } from "../tokens.js";
 import type { Rect } from "../view/layout.js";
@@ -180,7 +181,7 @@ export class McGuideCallout {
     // Sized to the measured "GUIDE" label plus `STAMP_PAD` on each side, not a fixed guess that can overflow.
     const stampLabel = confirmingStop
       ? null
-      : scene.add.text(0, 0, "GUIDE", textStyle(STAMP_TYPE, surface.paper.hex)).setOrigin(0, 0.5);
+      : scene.add.text(0, 0, t("lesson.guideStamp"), textStyle(STAMP_TYPE, surface.paper.hex)).setOrigin(0, 0.5);
     const stampWidth = stampLabel?.width ? stampLabel.width + STAMP_PAD * 2 : 0;
     const stepLabel =
       !confirmingStop && content.stepLabel
@@ -194,7 +195,7 @@ export class McGuideCallout {
     let skipUnderline: Phaser.GameObjects.Graphics | null = null;
     let skipZone: Phaser.GameObjects.Zone | null = null;
     if (!confirmingStop && this.#options.onSkip) {
-      const label = content.skipLabel ?? "Skip this step";
+      const label = content.skipLabel ?? t("lesson.skipStep");
       skipLabel = scene.add.text(0, 0, label.toUpperCase(), textStyle(STAMP_TYPE, surface.inkOnHue.hex));
       skipUnderline = scene.add.graphics();
     }
@@ -228,14 +229,24 @@ export class McGuideCallout {
       confirmQuestion = scene.add.text(
         0,
         0,
-        "Stop the tutorial?",
+        t("lesson.stopAsk"),
         textStyle({ ...typeRole.label, size: 12 }, surface.inkOnHue.hex),
       );
       // Red, matching the ATK stat badge's own hue (`statHue.atk`) — the one place in this palette a
       // destructive action is ever singled out — so "Stop" reads distinct from "Keep going" by more than word
       // choice alone (colorblind-safe: the two also carry different labels and different underline treatment).
-      confirmStopLabel = scene.add.text(0, 0, "STOP", textStyle(STAMP_TYPE, statHue.atk.hex));
-      confirmKeepGoingLabel = scene.add.text(0, 0, "KEEP GOING", textStyle(STAMP_TYPE, surface.inkOnHue.hex));
+      confirmStopLabel = scene.add.text(
+        0,
+        0,
+        t("lesson.stop").toLocaleUpperCase(),
+        textStyle(STAMP_TYPE, statHue.atk.hex),
+      );
+      confirmKeepGoingLabel = scene.add.text(
+        0,
+        0,
+        t("lesson.keepGoing").toLocaleUpperCase(),
+        textStyle(STAMP_TYPE, surface.inkOnHue.hex),
+      );
       confirmKeepGoingUnderline = scene.add.graphics();
     }
 

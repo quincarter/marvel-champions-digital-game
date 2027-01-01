@@ -1,6 +1,6 @@
 /**
  * Drives `ASPECT_TRYIT_LESSONS` (guided mode G10d, `docs/guided-mode.md` §4 G10d) through `GuideController` against
- * a real session core — the same shape `guide/guide-controller.test.ts` uses for the tutorial's own five lessons.
+ * a real session core — the same shape `guide/guide-controller.test.ts` uses for the tutorial's own lessons.
  * One aspect (Justice) is driven in full detail (intro → play → a quiet round 1 → attack-or-thwart in round 2); the other three each get a lighter
  * smoke test proving the same predicate wiring holds for a different hero/precon/signature card.
  */

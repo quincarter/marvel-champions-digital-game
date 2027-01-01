@@ -4,7 +4,7 @@ import { calloutContentOf } from "./guide-callout-content.js";
 
 const BASE_PANEL: McGuidePanelContent = {
   contextLabel: "Lesson 2 of 5",
-  lessons: [{ id: "flip", label: "Hero & alter-ego", status: "current" }],
+  lessons: [{ id: "flip", number: 1, label: "Hero & alter-ego", status: "current" }],
   stepLabel: "STEP 1 OF 5",
   title: "You're Peter Parker",
   body: "Flip once per turn.",
@@ -56,9 +56,9 @@ describe("calloutContentOf", () => {
     const waiting: McGuidePanelContent = {
       contextLabel: "Guide",
       lessons: [
-        { id: "how-to-win", label: "How to win", status: "done" },
-        { id: "hero-and-alter-ego", label: "Hero & alter-ego", status: "done" },
-        { id: "paying-for-cards", label: "Paying for cards", status: "upcoming" },
+        { id: "how-to-win", number: 1, label: "How to win", status: "done" },
+        { id: "hero-and-alter-ego", number: 2, label: "Hero & alter-ego", status: "done" },
+        { id: "paying-for-cards", number: 3, label: "Paying for cards", status: "upcoming" },
       ],
       stepLabel: null,
       title: "Next: Paying for cards",

@@ -1325,6 +1325,11 @@ export class BoardController {
     return ids;
   }
 
+  /** The targets of an action being aimed, or null when nothing is. */
+  targetChoice(): readonly InstanceId[] | null {
+    return this.#selection.kind === "targeting" ? this.#pickIdsNow() : null;
+  }
+
   #pickIdsNow(): readonly InstanceId[] | null {
     if (this.#readOnly) return null;
     const selection = this.#selection;

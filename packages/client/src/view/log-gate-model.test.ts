@@ -20,7 +20,7 @@ describe("logGateFor", () => {
   });
 
   test("locked with the last lesson still open, in a guided run", () => {
-    expect(logGateFor(true, entries("done", "done", "current"))).toEqual({ locked: true, reason: "Lesson 5" });
+    expect(logGateFor(true, entries("done", "done", "current"))).toEqual({ locked: true, reason: "Lesson 3" });
   });
 
   test("unlocked the moment the last lesson is done", () => {

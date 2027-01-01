@@ -466,14 +466,14 @@ export class ChoiceOverlay extends Phaser.Scene {
    */
   #guideOptionRects = new Map<InstanceId, Rect>();
   /**
-   * The defender instance id the guide wants a `GUIDE PICK` stamp on (guided mode G5c), set by
+   * The option the guide wants a `GUIDE PICK` stamp on (guided mode G5c), set by
    * `BoardGuideMount#draw` via `setGuidePick` — never anything this scene decides for itself. Drawn locally with
    * `McGuideTag` (rather than Board's own spotlight/tag) because this sheet is a separate, later-launched Phaser
    * scene layered *above* Board: a tag added to Board's own display list would render underneath this sheet's
    * scrim, not on top of it, which a headless click-through against the real defend prompt caught. The sheet
    * already provides its own "look here" via its scrim and layout, so no separate spotlight ring is drawn either.
    */
-  #guidePickInstanceId: InstanceId | null = null;
+  #guidePickOptionId: string | null = null;
   /** This opening's `GUIDE PICK` stamp, gliding in from the board's highlight (#552). */
   #guideStamp = new GuideStampGlide();
   /** This draw's own bottom guide strip content, if any (§3.10, §7 accessibility fix) — kept so `#activate` can
@@ -2221,6 +2221,8 @@ export class ChoiceOverlay extends Phaser.Scene {
       });
       this.#buttons.push(button);
       rowButtons.push(button);
+      if (option.optionId === this.#guidePickOptionId)
+        this.#guideStamp.draw(this, "guidePick", optionRect, this.#boardScene()?.guideHighlightRect() ?? null);
       if (state.game) {
         rowArt.push(
           ...this.#drawRowArt(
@@ -4531,9 +4533,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     onTap(zone, tap, `defend:${option.optionId}`);
   }
 
-  /** Whether the guide named this option's defender (guided mode G5c): its card carries the `GUIDE PICK` stamp. */
+  /** Whether the guide recommends this option (guided mode G5c): its card carries the `GUIDE PICK` stamp. */
   #isGuidePick(option: DefendOptionView): boolean {
-    return option.defenderInstanceId !== null && option.defenderInstanceId === this.#guidePickInstanceId;
+    return option.optionId === this.#guidePickOptionId;
   }
 
   /**
@@ -4646,7 +4648,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const { usual, picture, textX, textWidth, windowsShort, fit } = this.#defendOptionText(fullSlot, option);
     // The guide's own `GUIDE PICK` stamp (guided mode G5c), when this option's defender is the one it named —
     // drawn fresh every rebuild rather than kept as a persistent widget, since `#rebuild` already tears down and
-    // redraws every child of this scene each time (`#guidePickInstanceId`'s own doc comment).
+    // redraws every child of this scene each time (`#guidePickOptionId`'s own doc comment).
     if (this.#isGuidePick(option))
       this.#guideStamp.draw(this, "guidePick", usual, this.#boardScene()?.guideHighlightRect() ?? null);
     // The card the option is about: the defender who would exhaust, or for "No defense" the character left to take it.
@@ -6362,11 +6364,11 @@ export class ChoiceOverlay extends Phaser.Scene {
     return this.#guideOptionRects;
   }
 
-  /** Sets (or clears, with `null`) which defender's option gets the `GUIDE PICK` stamp (guided mode G5c) —
-   * see `#guidePickInstanceId`'s own doc comment. Idempotent; only rebuilds when the value actually changes. */
-  setGuidePick(instanceId: InstanceId | null): void {
-    if (this.#guidePickInstanceId === instanceId) return;
-    this.#guidePickInstanceId = instanceId;
+  /** Sets (or clears, with `null`) which option gets the `GUIDE PICK` stamp (guided mode G5c) —
+   * see `#guidePickOptionId`'s own doc comment. Idempotent; only rebuilds when the value actually changes. */
+  setGuidePick(optionId: string | null): void {
+    if (this.#guidePickOptionId === optionId) return;
+    this.#guidePickOptionId = optionId;
     if (this.#choiceId !== null) this.#rebuild();
   }
 

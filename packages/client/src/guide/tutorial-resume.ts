@@ -14,6 +14,7 @@
  */
 import type { GuidePrefs } from "./guide-prefs.js";
 import type { SaveMeta } from "../engine/game-storage.js";
+import { t, type MessageKey } from "../i18n/translate.js";
 import { TUTORIAL_LESSONS } from "./tutorial-lessons.js";
 import type { TutorialLessonId } from "./tutorial-checkpoints.js";
 import type { AspectTryItId } from "./aspect-tryit-config.js";
@@ -52,6 +53,5 @@ export function tutorialResumeDecisionFor(save: SaveMeta, prefs: GuidePrefs): Tu
   if (prefs.tutorial.skipped || prefs.tutorial.finished) return { kind: "plain" };
   const lessonId = firstUnfinishedTutorialLesson(prefs);
   if (!lessonId) return { kind: "plain" };
-  const title = TUTORIAL_LESSONS.find((lesson) => lesson.id === lessonId)?.title ?? lessonId;
-  return { kind: "tutorial", lessonId, title };
+  return { kind: "tutorial", lessonId, title: t(`howToPlay.lesson.${lessonId}` as MessageKey) };
 }
