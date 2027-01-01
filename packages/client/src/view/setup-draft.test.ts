@@ -631,7 +631,8 @@ describe("seatDetailSubject", () => {
 
   test("after another deck is seated in an earlier seat, describes that seat and not the last one (#1827)", () => {
     const two = assignToActiveSeat(assignToActiveSeat(base, "b"), "c");
-    const rerolled = assignToActiveSeat(setActiveSeat(two, 0), "d");
+    // The page prunes the seats on every full redraw, so the pick must survive it.
+    const rerolled = pruneSeats(assignToActiveSeat(setActiveSeat(two, 0), "d"), new Set(["c", "d"]), "c");
     expect(rerolled.seats).toEqual(["d", "c"]);
     expect(seatDetailSubject(rerolled)).toEqual({ deckId: "d", seatIndex: 0, pickingSeatIndex: 2 });
     expect(deckCheckDeckId(rerolled)).toBe("d");

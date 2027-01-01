@@ -443,6 +443,8 @@ export function pruneSeats(
   // A blank table (a fresh New game, nothing picked yet) stays blank: the fallback is for decks that went away.
   if (draft.seats.length === 0) return draft;
   const seats = draft.seats.filter((id) => availableDeckIds.has(id));
+  // The page prunes on every full redraw: with nobody gone the draft stands, `lastSeatedIndex` included.
+  if (seats.length === draft.seats.length) return draft;
   const kept = seats.length > 0 ? seats : [fallbackDeckId];
   return withSeats(draft, { seats: kept, activeSeatIndex: Math.min(draft.activeSeatIndex, kept.length) });
 }

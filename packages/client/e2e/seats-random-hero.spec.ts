@@ -15,6 +15,25 @@ const activeSeat = async (page: Page): Promise<number> =>
 /** The just-seated hero's deck: in the detail panel on a wide layout, in the shut team bubble on a narrow one. */
 const deckLine = (page: Page) => page.locator("mc-detail-hero .deck, mc-seats-team .deck");
 
+test("rerolling an earlier seat describes that seat's hero, not the last one seated (#1827)", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "the detail panel is beside the seat cards on a wide layout only");
+  test.setTimeout(120_000);
+  await openApp(page, "screen=seats&players=2", { landing: "Seats" });
+  await waitFor(async () => ((await seats(page)).length === 2 ? true : null), "two seats drawn", 30_000);
+  await settle(page);
+  await pressHookStop(page, "__mcSeatsDebug", "seat:0");
+  await waitFor(async () => ((await activeSeat(page)) === 0 ? true : null), "seat 1 picking", 10_000);
+  const [first, second] = await seats(page);
+  await pressHookStop(page, "__mcSeatsDebug", "hero-random");
+  await waitFor(async () => ((await seats(page))[0] !== first ? true : null), "seat 1 rerolled", 15_000);
+  expect((await seats(page))[1]).toBe(second);
+  // The panel's heading names the seat it describes; it said seat 2 when the last filled seat was taken for the pick.
+  await expect(page.getByText(/^seat 1 is set/i)).toBeVisible();
+  await expect(page.getByText(/^seat 2 is set/i)).toHaveCount(0);
+});
+
 test("Random seats a hero in the active seat and leaves the other seats alone", async ({ page }) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
