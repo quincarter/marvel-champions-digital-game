@@ -42,6 +42,16 @@ describe("mc-seat-summary", () => {
     expect(stops(element)).toEqual(["clear-seat"]);
   });
 
+  it("names the deck in the toggle, shut or open, and once", async () => {
+    for (const open of [false, true]) {
+      document.body.replaceChildren();
+      const element = await mount(summary({ deck: "Web Warriors", toggle: { label: "Seat 1 ▸", open } }));
+      const decks = [...element.shadowRoot!.querySelectorAll(".deck")];
+      expect(decks.map((deck) => deck.textContent)).toEqual(["Web Warriors"]);
+      expect(decks[0]!.closest(".toggle")).not.toBeNull();
+    }
+  });
+
   it("says the hint of an empty seat and has no Clear", async () => {
     const element = await mount(summary({ hint: "Tap a hero below for seat 2.", lines: [] }));
     expect(element.shadowRoot!.querySelector(".hint")!.textContent).toBe("Tap a hero below for seat 2.");

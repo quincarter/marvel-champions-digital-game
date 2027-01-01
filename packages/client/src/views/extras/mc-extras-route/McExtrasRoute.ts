@@ -8,7 +8,7 @@ import type { ExtrasEventDetail } from "../../../components/extras/shared/extras
 import { ControlGlyphs } from "../../../dom/control-glyphs.js";
 import { settleElements } from "../../../dom/element-settle.js";
 import { onLoadedPacksChange } from "../../../packs/pack-registry.js";
-import { onLanguageChange } from "../../../language-change.js";
+import { onArtChange, onLanguageChange } from "../../../language-change.js";
 import { extras, refreshUnlocks } from "../../../progression/progression.js";
 import { McRoutePage } from "../../../router/route-page.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
@@ -166,6 +166,8 @@ export class McExtrasRoute extends SignalWatcher(McRoutePage) {
     camera.on("camerafadeoutstart", fadeOut);
     visit.add(() => camera.off("camerafadeoutstart", fadeOut));
     visit.add(onLanguageChange(changed));
+    // A mod campaign's picture may be read only now.
+    visit.add(onArtChange(changed));
     // A pack that finishes loading while Extras is open appears on the Mod settings tab.
     visit.add(onLoadedPacksChange(changed));
     // A new song (the shuffle moving on, or Next) redraws the Music tab's player and its playing row.

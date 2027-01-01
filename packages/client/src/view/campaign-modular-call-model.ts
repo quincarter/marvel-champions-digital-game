@@ -8,7 +8,7 @@
  * Detected by shape, never by `campaignId`: every option of the pending choice is an encounter set the app knows.
  */
 import type { Campaign, Scenario } from "@mc/content";
-import { setAsideModularSetCountFor } from "@mc/content";
+import { modularSetCountOf, setAsideModularSetCountFor } from "@mc/content";
 import type { CampaignChoiceAnswer, CampaignPendingChoice } from "@mc/engine";
 import { isRoleChoice } from "./campaign-role-call-model.js";
 
@@ -91,7 +91,7 @@ export interface ModularSetCallInput {
 /** How many sets this scenario's setup picks at this table size: shuffled in, or set aside. */
 export function modularPickTotalOf(scenario: Scenario | undefined, seatCount: number): number | null {
   if (!scenario) return null;
-  const shuffledIn = scenario.modularSetCount ?? 1;
+  const shuffledIn = modularSetCountOf(scenario);
   const total = shuffledIn > 0 ? shuffledIn : setAsideModularSetCountFor(scenario, Math.max(1, seatCount));
   return total > 0 ? total : null;
 }
@@ -131,7 +131,7 @@ export function modularSetCallOf(input: ModularSetCallInput): ModularSetCallView
     return { ...base, status: "open", statusLabel: "", available: offered.has(id) };
   });
 
-  const setAside = !!scenario && (scenario.modularSetCount ?? 1) === 0;
+  const setAside = !!scenario && modularSetCountOf(scenario) === 0;
   const reusing = tiles.some((tile) => tile.status === "reusable");
   const anyChecked = tiles.some((tile) => tile.status === "checkedOff" || tile.status === "reusable");
   const rule = reusing

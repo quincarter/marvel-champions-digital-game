@@ -20,6 +20,13 @@ const TRAITS_ES: Readonly<Record<string, string>> = {
   // "si tu identidad de Héroe es Gigante ... es Diminuto" (Ant-Man's and Wasp's Spanish prints).
   GIANT: "Gigante",
   TINY: "Diminuto",
+  // Traits only community packs print, as their own Spanish cards word them (Human Torch, Gwenpool, Mephisto).
+  "FANTASTIC FOUR": "4 Fantásticos",
+  FIRE: "Fuego",
+  WATER: "Agua",
+  PLACE: "Lugar",
+  VARIANT: "Variante",
+  BARGAIN: "Trato",
 };
 
 /** The trait in `lang` when the catalog has it, else null (the caller keeps the English trait). */

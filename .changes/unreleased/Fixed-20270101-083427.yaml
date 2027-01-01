@@ -1,0 +1,3 @@
+kind: Fixed
+body: The "Stunned!" pop-up uses the stunned color, and the Spanish card text and search know the traits Fuego, Agua, 4 Fantásticos, Lugar, Variante and Trato (#1827, reported by @bluefireF5ran).
+time: 2027-01-01T08:34:27.0456403-05:00

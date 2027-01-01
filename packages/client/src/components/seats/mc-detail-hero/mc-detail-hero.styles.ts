@@ -16,6 +16,19 @@ export const McDetailHeroStyles = css`
     text-transform: uppercase;
     overflow-wrap: anywhere;
   }
+  /* The deck's name in its own casing, two lines at most. */
+  .deck {
+    margin: 0;
+    font-family: var(--mc-font-body);
+    font-weight: 700;
+    font-size: 14px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
   .credit,
   .stats {
     margin: 0;

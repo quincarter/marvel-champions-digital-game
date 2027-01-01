@@ -307,6 +307,22 @@ describe("Aerial Agility (42004)", () => {
     const after = driveEventsPicking(DEPS, stackEncounterDeck(next, "40176"), firstLegal, endTurn(P1)).state;
     expect(damageOn(after, stryfe(after))).toBe(1);
   });
+  it("against Gang-Up (01189) the retaliate waits for the card to finish, and still counts (#1827)", () => {
+    // RRG 1.8 "Reveal" (p. 38) holds it; the grant "for this attack" has expired by then and still counts (owner
+    // decision 2027-01-01, issue #1827).
+    const given = moveToHand(game(ARCHANGEL), P1, "42004");
+    const base = stackEncounterDeck(given.state, "40176", "01189", "40178");
+    const duringReveal: Picker = (s) =>
+      (s.stack.some((f) => f.kind === "reveal") ? accepting(AGILITY) : accepting("none"))(s);
+    const run = driveEventsPicking(DEPS, base, keeping(duringReveal, "42004"), endTurn(P1));
+    const at = (found: (e: GameEvent) => boolean) => run.events.findLastIndex(found);
+    const struck = at((e) => e.type === "damageDealt" && e.retaliate === true);
+    expect(damageOn(run.state, stryfe(base))).toBe(1);
+    expect(struck).toBeGreaterThan(at((e) => e.type === "lastingEffectEnded" && e.reason === "expired"));
+    expect(struck).toBeGreaterThan(
+      at((e) => e.type === "triggerEvent" && e.phase === "resolved" && e.event.kind === "enemyAttack"),
+    );
+  });
   it("is an AERIAL event: Angel of Life then draws 1; as Archangel Angel of Death deals its printed cost 1 on top of retaliate 1", () => {
     const given = (face: Face) => stackEncounterDeck(moveToHand(game(face), P1, "42004").state, "40176");
     const run = (face: Face, ability: string) =>

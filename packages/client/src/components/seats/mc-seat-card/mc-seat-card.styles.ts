@@ -45,7 +45,9 @@ export const McSeatCardStyles = css`
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 1px;
+    /* Label, name, two meta lines and the deck line fit the card's least height at 11px. */
+    line-height: 1.15;
   }
   .label {
     font-family: var(--mc-font-body);
@@ -81,6 +83,19 @@ export const McSeatCardStyles = css`
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
+  }
+  .deck {
+    flex: none;
+    font-family: var(--mc-font-body);
+    font-weight: 700;
+    font-size: var(--mc-small-11);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* With no meta line, the deck line still sits at the foot. */
+  .name + .deck {
+    margin-top: auto;
   }
   .empty {
     margin: auto 0;
