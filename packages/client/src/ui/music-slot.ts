@@ -48,12 +48,12 @@ export function setShownMusicButton(rect: Rect | null): void {
 }
 
 /**
- * Where a table's focus route stops for the button, as the table draws. The slot it has just set comes before where the
- * button was last drawn: the button follows a frame later, so after a change of layout it is still in its old place. A
- * replay's bar hides the row (`view/report-button.ts`), so there only a drawn button is a stop.
+ * Where a table's focus route stops for the button, as the table draws: the slot it has just set, or null where it left
+ * none. Not where the button is drawn: it follows a frame later, so after a change of layout it is still in its old
+ * place. Only a replay's bar, which hides the row (`view/report-button.ts`), goes by a drawn button.
  */
 export function musicStopOf(sceneKey: string, replay: boolean): Rect | null {
-  return replay ? shown : (slots.get(sceneKey) ?? shown);
+  return replay ? shown : (slots.get(sceneKey) ?? null);
 }
 
 let shownLanguage: Rect | null = null;

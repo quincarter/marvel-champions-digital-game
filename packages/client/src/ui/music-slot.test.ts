@@ -36,7 +36,7 @@ const drawn = { ...slot, x: 932 };
 
 it("stops a table's focus at the slot it has just set, not where the last layout's button is still drawn", () => {
   setShownMusicButton(drawn);
-  expect(musicStopOf("Board", false)).toEqual(drawn);
+  expect(musicStopOf("Board", false)).toBeNull();
   setMusicSlot("Board", slot);
   expect(musicStopOf("Board", false)).toEqual(slot);
 });
