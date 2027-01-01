@@ -3818,6 +3818,18 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "cameo.change": "Cambiar de Aliado",
   "cameo.clear": "Quitar",
   "cameo.note": "Es solo un plan: en la partida sigues buscando en tu colección.",
+  "allyNeed.character":
+    "{ally} busca a {names}, que no está en este mazo. Esa parte de la carta solo funciona si {names} está en la mesa.",
+  "allyNeed.card": "{ally} busca {names}, una carta que no está en este mazo.",
+  "allyNeed.identity":
+    "La habilidad de {ally} pide que seas {names}. El héroe de este mazo no lo es, así que aquí no hace nada.",
+  "allyNeed.form": "{ally} busca tu forma {names}, que el héroe de este mazo no tiene.",
+  "allyNeed.ownCards":
+    "{ally} busca cartas de {names} entre las tuyas, y este mazo no tiene ninguna que encontrar. Esa parte de la carta no hace nada aquí.",
+  "allyNeed.short.missing": "No está en este mazo: {names}",
+  "allyNeed.short.identity": "Este héroe no es {names}",
+  "allyNeed.short.form": "Este héroe no tiene la forma {names}",
+  "allyNeed.short.ownCards": "No hay cartas de {names} en este mazo",
   "cameo.pickTitle": "Aliado para Cameo",
   "cameo.search": "Buscar Aliados o Superhéroes",
   "cameo.searchClear": "Borrar la búsqueda",

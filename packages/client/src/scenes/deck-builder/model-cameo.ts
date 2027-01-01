@@ -18,10 +18,12 @@ export interface CameoModelEnv {
   readonly cardsById: ReadonlyMap<string, AnyCard>;
   readonly lang: CardLanguage;
   readonly scan: (source: ArtSource | null, missing: string) => PictureSource;
+  /** What an ally's ability looks for and the deck lacks, in a few words (`view/ally-need-words.ts`). */
+  readonly need: (ally: AnyCard, deck: Deck) => string | null;
 }
 
 /** What names an ally: everything but the pictures. */
-export type CameoNames = Omit<CameoModelEnv, "scan">;
+export type CameoNames = Omit<CameoModelEnv, "scan" | "need">;
 
 /** The identity whose set the ally belongs to (`aspect: "hero:<identity id>"`). */
 function identityOf(card: AnyCard, cardsById: ReadonlyMap<string, AnyCard>): AnyCard | undefined {
@@ -53,7 +55,7 @@ export function cameoSectionModel(deck: Deck, env: CameoModelEnv): CameoSectionM
   const card = plannedCameoAlly(deck, env.cardsById);
   return {
     label: t("cameo.label"),
-    ally: card ? { cardId: card.id as string, ...view(card, env) } : null,
+    ally: card ? { cardId: card.id as string, ...view(card, env), need: env.need(card, deck) } : null,
     noneText: t("cameo.none"),
     chooseLabel: card ? t("cameo.change") : t("cameo.choose"),
     clearLabel: t("cameo.clear"),
@@ -96,6 +98,7 @@ export function cameoPickerModel(deck: Deck, search: CameoSearch, env: CameoMode
     options: cards.map((card) => ({
       id: card.id as string,
       ...view(card, env),
+      need: env.need(card, deck),
       selected: card.id === chosen,
       selectedLabel: t("cameo.chosen"),
     })),
