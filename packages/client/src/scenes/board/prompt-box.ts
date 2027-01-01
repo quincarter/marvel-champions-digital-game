@@ -108,7 +108,6 @@ export interface BoxPrompt {
   readonly placed?: (rects: { readonly primary: Rect | null; readonly cancel: Rect | null }) => void;
 }
 
-/** A line with a `short` form that wraps past this many lines says that instead (a phone's or a low box's column). */
 const CHOICE_WIDTH = 130;
 const BUTTON_WIDTH = 96;
 /** Room for a word such as "Cancelar" with its key glyph beside it, which otherwise hangs over the box's words. */

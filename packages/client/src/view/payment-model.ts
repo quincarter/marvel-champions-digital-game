@@ -289,7 +289,7 @@ export interface PaymentView {
   readonly payLabel: string | null;
   /** The order note of the picked card tagged "on top" or "under <card>" (`PaymentSourceView.orderNote`), or null. */
   readonly orderNote: string | null;
-  /** "Overpaid by 2", or null: every resource past the cost. Left out once `overpayHint` says what was overpaid. */
+  /** "Overpaid by 2", or null: every resource past the cost. Left out where `overpayHint` counts the same number. */
   readonly overpaidNote: string | null;
   /**
    * What overpaying does for the card being paid for (`PaymentQuery.overpayCard`: the card played, or the one whose
@@ -1171,8 +1171,11 @@ export function paymentView(
       picked.length === 0 && poolTotal(requirement) === 0 && query.overpayMatters
         ? t("board.bar.withoutOverpaying")
         : null,
-    // A met hint says the count itself.
-    overpaidNote: overpaid > 0 && !hint?.met ? t("board.bar.overpaidBy", { n: overpaid }) : null,
+    // Left out where the met line counts the same number; one that counts only what the card reads says less.
+    overpaidNote:
+      overpaid > 0 && overpaid !== hint?.amounts?.reduce((sum, { count }) => sum + count, 0)
+        ? t("board.bar.overpaidBy", { n: overpaid })
+        : null,
     overpayHint: hint,
     orderNote: sources.find((source) => source.orderNote !== null)?.orderNote ?? null,
     // A helper's cards, then the parts of the cost a helper pays in the user's place (`costSelection.paidBy`).

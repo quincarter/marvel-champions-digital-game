@@ -1,7 +1,7 @@
 /**
  * The pay step's line about overpaying (issue #1827): the card's own printed sentence about it, in the card language,
- * lit once the picks overpay what the card reads. Which cards read it, which types, and whether the picks have enough are
- * all the engine's (`PaymentQuery.overpayReads`, `overpaidBy`); this only words it.
+ * lit once the picks overpay what the card reads. Which cards read it, which types, and whether the picks have enough
+ * are all the engine's (`PaymentQuery.overpayReads`, `overpaidBy`); this only words it.
  */
 import type { AnyCard } from "@mc/content";
 import type { OverpaidKind } from "@mc/engine";
@@ -15,6 +15,8 @@ export interface OverpayHint {
   readonly text: string;
   /** The picks overpay at least 1 of what the card reads. */
   readonly met: boolean;
+  /** Once met: what the picks overpay of each thing the card reads, as the line counts it. */
+  readonly amounts?: readonly OverpaidAmount[];
   /** A few words, for a box too narrow for the sentence: met, the count alone. */
   readonly short?: string;
 }
@@ -40,7 +42,7 @@ export function overpaySentence(text: string, lang: CardLanguage): string | null
   return bare.charAt(0).toUpperCase() + bare.slice(1);
 }
 
-/** A run of one resource icon as a count ("3 [energy]"): the pay step's line only; card text elsewhere keeps the icons. */
+/** A run of one resource icon as a count ("3 [energy]"): the pay step's line only, card text elsewhere keeps icons. */
 const countedIcons = (text: string): string =>
   text.replace(
     /\[(energy|mental|physical|wild)\](?:\s*\[\1\])+/g,
@@ -86,6 +88,7 @@ export function overpayHint(
     return {
       text: t("board.bar.overpay.met", { amount: amounts, text }),
       short: t("board.bar.overpay.metShort", { amount: amounts }),
+      amounts: met,
       met: true,
     };
   }

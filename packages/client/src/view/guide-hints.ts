@@ -463,15 +463,22 @@ export function wastedPayHint(
   let listed = given;
   const legal = () => (listed ??= legalActions(state, playerId, deps));
 
-  // What the picks pay beyond the cost. An overpay-only source (Mr. Hollywood) is there to overpay, so it isn't
-  // counted against the player.
-  const overpayOnly = poolTotal(sumPools([...spent.values()].filter((source) => source.overpayOnly)));
-  const excess = overpaid - overpayOnly;
-  // Overpaying that does what the card says is no waste (#1827). The engine names no most a card can use, so more
-  // than that is not warned about either.
-  if (excess > 0 && !overpayHint?.met) {
+  // What the picks pay beyond the cost to no end. An overpay-only source (Mr. Hollywood) is there to overpay, so it
+  // isn't counted against the player, and neither is what the card reads of the overpayment (#1827). The engine names
+  // no most a card can use, so more than that of a type it reads is not warned about.
+  const overpayOnly = sumPools([...spent.values()].filter((source) => source.overpayOnly));
+  const read = overpayHint?.amounts ?? [];
+  const used = read.reduce((sum, { count }) => sum + count, 0);
+  // An overpay-only resource the card reads is in both: counted once.
+  const both = read.reduce(
+    (sum, { kind, count }) =>
+      sum + Math.min(count, kind === "total" ? poolTotal(overpayOnly) : overpayOnly[kind] + overpayOnly.wild),
+    0,
+  );
+  const excess = overpaid - used - poolTotal(overpayOnly) + both;
+  if (excess > 0) {
     // What this payment spends, an X or a chosen size included: `required` is only the least that pays.
-    const needed = paid - excess;
+    const needed = paid - overpaid;
     return {
       key: "wastedPay",
       title: "This pays more than needed",

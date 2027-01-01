@@ -4,11 +4,19 @@
  * resource you overpaid").
  */
 import { WAVE10_DEPS } from "@mc/cards";
-import { cardOf, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import {
+  cardOf,
+  type GameState,
+  type InstanceId,
+  type PaymentSource,
+  type PlayerId,
+  type ResourcePool,
+} from "@mc/engine";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { POOL_CARDS } from "../content/pool.js";
 import { useEnglish, useSpanish } from "../i18n/test-language.js";
 import { loadCardText } from "./card-text.js";
+import { wastedPayHint } from "./guide-hints.js";
 import { heroPackGame, HERO_PACK_POOL } from "./hero-pack-fixture.js";
 import { overpayHint, overpaySentence } from "./overpay-hint.js";
 import { beginPayment, paymentView, togglePayment } from "./payment-model.js";
@@ -23,7 +31,8 @@ afterEach(useEnglish);
 describe("what the card says about overpaying", () => {
   const english: Readonly<Record<string, string>> = {
     "12011":
-      "When Ant-Man enters play, place 1 pym counter on him (to a maximum of 4) for each resource you overpaid for Ant-Man's cost.",
+      "When Ant-Man enters play, place 1 pym counter on him (to a maximum of 4) for each resource you overpaid for " +
+      "Ant-Man's cost.",
     "58005": "If you overpaid for this card with an energy resource, stun that enemy.",
     "58012": "If you overpaid for Firebird, put 1 rebirth counter on her.",
     "58018": "Remove 2 threat from each chosen scheme (3 threat instead if you overpaid for this card).",
@@ -55,6 +64,7 @@ describe("what the card says about overpaying", () => {
     expect(overpayHint(card("58012"), ["total"], [{ kind: "total", count: 1 }], "en")).toEqual({
       text: "✓ Overpaid by 1: If you overpaid for Firebird, put 1 rebirth counter on her.",
       short: "✓ Overpaid by 1",
+      amounts: [{ kind: "total", count: 1 }],
       met: true,
     });
   });
@@ -100,6 +110,9 @@ describe("what the card says about overpaying", () => {
   });
 });
 
+const total = (p: ResourcePool) => p.physical + p.mental + p.energy + p.wild;
+const ONE_ENERGY: ResourcePool = { physical: 0, mental: 0, energy: 1, wild: 0 };
+
 describe("the payment step for Ionic Blast", () => {
   let state: GameState;
   let me: PlayerId;
@@ -120,6 +133,41 @@ describe("the payment step for Ionic Blast", () => {
   }, 120_000);
 
   const begin = () => beginPayment(state, me, { kind: "playCard", instanceId: blast }, null, WAVE10_DEPS);
+
+  test("only what the card reads is no waste: the rest of an overpayment still warns", () => {
+    const start = begin()!;
+    const cost = (cardOf(state, blast) as { cost: number }).cost;
+    const single = (type: "energy" | "physical" | "mental") =>
+      start.query.sources.filter(
+        (s) => s.kind === "handCard" && s.instanceId !== blast && s.pool[type] === 1 && total(s.pool) === 1,
+      );
+    const other = [...single("physical"), ...single("mental")];
+    const view = (ids: readonly { optionId: string }[]) =>
+      paymentView(
+        state,
+        me,
+        ids.reduce((payment, s) => togglePayment(payment, s.optionId), { ...start, picked: [] as readonly string[] }),
+        "x",
+        WAVE10_DEPS,
+      );
+    const warned = (seen: ReturnType<typeof view>) => wastedPayHint(state, WAVE10_DEPS, me, seen);
+
+    const useful = view([...other.slice(0, cost), single("energy")[0]!]);
+    expect(warned(useful)).toBeNull();
+    const mixed = view([...other.slice(0, cost + 2), single("energy")[0]!]);
+    expect(warned(mixed)?.facts).toMatchObject({ required: cost, overpay: 2 });
+    // Mr. Hollywood's energy is there to overpay; a spare physical resource beside it is still wasted.
+    const held = view(other.slice(0, cost + 1));
+    const hollywood = { ...held.spent.values().next().value!, overpayOnly: true, pool: ONE_ENERGY } as PaymentSource;
+    const beside = {
+      ...held,
+      paid: held.paid + 1,
+      overpaid: held.overpaid + 1,
+      spent: new Map(held.spent).set("hollywood", hollywood),
+      overpayHint: overpayHint(card("58004"), ["energy"], [{ kind: "energy", count: 1 }], "en"),
+    };
+    expect(warned(beside)?.facts).toMatchObject({ overpay: 1 });
+  });
 
   test("says it from the start, and only an overpaid energy resource meets it", () => {
     const start = begin()!;
@@ -150,5 +198,7 @@ describe("the payment step for Ionic Blast", () => {
     const mixed = view(pick([...other.slice(0, cost + 2), energy[0]!]));
     expect(mixed.overpaid).toBe(3);
     expect(mixed.overpayHint!.text).toMatch(/^✓ Overpaid by 1 energy: /);
+    // The line counts less than was overpaid, so the whole count stays beside it; the same count is said once.
+    expect(mixed.overpaidNote).toBe("Overpaid by 3");
   });
 });

@@ -3535,10 +3535,11 @@ export interface PaymentQuery {
    */
   readonly overpayMatters?: true;
   /**
-   * The `overpaid.*` values the card being paid for reads in its printed abilities (`total`, or a resource type), so the
-   * pay step can say from the start what overpaying is for. The card is `overpayCard`: the card played, or the card whose
-   * printed cost this action's cost pays and that it puts into play (`payPrintedCostOf.entersPlay`). Set for any such
-   * card, costed or free; absent for every other payment. What a selection overpays of each is `overpaidBy`.
+   * The `overpaid.*` values the card being paid for reads in its printed abilities (`total`, or a resource type), so
+   * the pay step can say from the start what overpaying is for. The card is `overpayCard`: the card played, or the
+   * card whose printed cost this action's cost pays and that it puts into play (`payPrintedCostOf.entersPlay`). Set
+   * for any such card, costed or free; absent for every other payment. What a selection overpays of each is
+   * `overpaidBy`.
    */
   readonly overpayReads?: readonly OverpaidKind[];
   /** The card `overpayReads` is read from; present exactly when that is. */
@@ -3890,10 +3891,10 @@ function collectOverpaid(value: unknown, found: Set<OverpaidKind>): void {
 }
 
 /**
- * What this command would overpay, as `paidCardId` will read it (`overpaid.total` and `overpaid.<type>`, a wild counting
- * as the engine counts it): the card played, or the card whose printed cost the command pays (`PaymentQuery.overpayCard`).
- * The command is priced on a copy of the state by the engine's own handler, and nothing resolves. Null for a command the
- * engine refuses.
+ * What this command would overpay, as `paidCardId` will read it (`overpaid.total` and `overpaid.<type>`, a wild
+ * counting as the engine counts it): the card played, or the card whose printed cost the command pays
+ * (`PaymentQuery.overpayCard`). The command is priced on a copy of the state by the engine's own handler, and nothing
+ * resolves. Null for a command the engine refuses.
  */
 export function overpaidBy(
   state: GameState,

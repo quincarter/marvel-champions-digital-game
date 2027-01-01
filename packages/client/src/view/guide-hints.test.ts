@@ -493,11 +493,6 @@ describe("wastedPayHint", () => {
     expect(hint).not.toBeNull();
     expect(hint!.key).toBe("wastedPay");
     expect(hint!.facts.paid).toBeGreaterThan(hint!.facts.required as number);
-    // The same picks where overpaying does what the card says (#1827): no warning about them.
-    const met = { ...view, overpayHint: { text: "✓ Overpaid by 1", met: true } };
-    expect(wastedPayHint(base, CORE_DEPS, me, met)).toBeNull();
-    const unmet = { ...view, overpayHint: { text: "Overpay: draw 1 card.", met: false } };
-    expect(wastedPayHint(base, CORE_DEPS, me, unmet)?.key).toBe("wastedPay");
   });
 
   test("does not fire on the engine's own suggested payment", () => {

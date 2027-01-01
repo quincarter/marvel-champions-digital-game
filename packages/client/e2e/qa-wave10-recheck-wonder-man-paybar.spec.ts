@@ -34,15 +34,19 @@ const threat = (page: Page): Promise<number> =>
     Object.values(game.instances as Record<string, { threat?: number }>).reduce((n, i) => n + (i.threat ?? 0), 0),
   );
 
+/** What the pay bar writes, as one whole text object each. */
+const BAR_TEXT = new RegExp(
+  [
+    "^(pay|cancel|paying \\d+ / \\d+|play without overpaying",
+    "|overpaid by \\d+|✓ overpaid by \\d+( \\w+)?(: [\\s\\S]*)?",
+    "|x \\d+|extra|overpay only)$",
+  ].join(""),
+  "i",
+);
+
 /** The pay bar's own texts must sit inside the viewport and not on top of one another. */
 async function expectBarFits(page: Page, size: { width: number; height: number }, label: string): Promise<string[]> {
-  const bar = (await visibleTexts(page)).filter(
-    (t) =>
-      t.scene === "Board" &&
-      /^(pay|cancel|paying \d+ \/ \d+|play without overpaying|overpaid by \d+|✓ overpaid by \d+( \w+)?(: [\s\S]*)?|x \d+|extra|overpay only)$/i.test(
-        t.text.trim(),
-      ),
-  );
+  const bar = (await visibleTexts(page)).filter((t) => t.scene === "Board" && BAR_TEXT.test(t.text.trim()));
   expect(bar.length, `${label}: bar texts found`).toBeGreaterThan(1);
   // A visible text's `x` and `y` are its middle.
   const boxes = bar.map((t) => ({ text: t.text, x: t.x - t.w / 2, y: t.y - t.h / 2, w: t.w, h: t.h }));
