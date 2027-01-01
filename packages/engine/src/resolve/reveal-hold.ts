@@ -94,7 +94,10 @@ export function holdToughnessForReveal(ctx: Ctx, id: InstanceId): boolean {
   updateFrame(ctx, reveal.frameId, (f): StackFrame =>
     f.kind === "reveal" ? { ...f, heldToughness: [...(f.heldToughness ?? []), id] } : f,
   );
-  emit(ctx, { type: "keywordWaits", keyword: "toughness", instanceId: id, revealInstanceId: reveal.instanceId });
+  // Handed outward, it may be for a character defeated or turned away as unique since: nobody is waiting for that one.
+  if (cardsInPlay(ctx.state).includes(id)) {
+    emit(ctx, { type: "keywordWaits", keyword: "toughness", instanceId: id, revealInstanceId: reveal.instanceId });
+  }
   return true;
 }
 

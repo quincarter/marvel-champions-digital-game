@@ -15,6 +15,7 @@
  * (docs/phase3-encounter-ai.md).
  */
 
+import { keywordWaitsAfter, type KeywordWait } from "./keyword-waits.js";
 import { languageNow, t, tPlural } from "../i18n/translate.js";
 import type { AbilityId, CardId } from "@mc/content";
 import {
@@ -50,8 +51,10 @@ import {
   logLine,
   nameAsOf,
   shownPrintedName,
+  waitLinesBefore,
   type DealtBefore,
 } from "./log-lines.js";
+import { renderWords, wordingNow } from "./log-words.js";
 import { faceAtLine, faceChangesAfter } from "./log-face-then.js";
 import { faceOf } from "./board-model.js";
 import type { CardFace } from "../art/art-source.js";
@@ -609,6 +612,8 @@ export interface Walkthrough {
   readonly pausedAt: Pause | null;
   readonly complete: boolean;
   readonly nextBeatId: number;
+  /** Keywords waiting for a reveal to finish, as `LogState.waits` keeps them. */
+  readonly waits?: readonly KeywordWait[];
   /**
    * Cards a surge dealt that have not been revealed since, folded in event order over every event this saw, in or
    * out of the villain phase: the log's rule (`LogState.surgeDealt`), so a reveal line reads the same in both.
@@ -784,6 +789,7 @@ export function appendWalkthrough(
   let surgedAt = [...(working.encounter.surgedAt ?? [])];
   let surgeRevealedIds = [...(working.encounter.surgeRevealed ?? [])];
   let carriedIn = [...(working.encounter.dealtBefore ?? [])];
+  let waits = working.waits ?? [];
   const surgeDealt = [...(working.surgeDealt ?? [])];
   const dealtBefore = [...(working.dealtBefore ?? [])];
   const unmark = (id: InstanceId): void => {
@@ -917,6 +923,7 @@ export function appendWalkthrough(
   };
 
   for (const [at, event] of events.entries()) {
+    waits = keywordWaitsAfter(waits, event);
     // The log's event-order rule, before any phase check: a card a surge dealt outside the villain phase waits
     // facedown until its reveal, and that reveal line says so here as it does in the log.
     if (event.type === "encounterCardDealt") {
@@ -1287,6 +1294,13 @@ export function appendWalkthrough(
       surgeDealt: surgeRevealed && event.type === "encounterCardRevealed" ? [event.instanceId] : surgeDealt,
     });
     if (described) {
+      // The log's line for a keyword still waiting goes in front of the rail's next beat too (#1827).
+      const told = waitLinesBefore(waits, state, events, at);
+      waits = told.waits;
+      for (const { words, context } of told.lines) {
+        const waiting = renderWords(words, wordingNow()).text;
+        push(waiting, null, undefined, inPhase() ? cardMentionsOf(waiting, state, context, 0) : []);
+      }
       const text = beatTextWithStatus(described);
       const cards = inPhase() ? cardMentionsOf(text, state, events, at) : [];
       const schemeId = event.type === "threatPlaced" || event.type === "schemeResolved" ? event.schemeInstanceId : null;
@@ -1356,6 +1370,7 @@ export function appendWalkthrough(
     nextBeatId,
     hit,
     surgeDealt: surgeDealt.slice(-40),
+    waits,
     dealtBefore: dealtBefore.slice(-40),
     activation,
     nesting: { frames, held, inHand, begun },

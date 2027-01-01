@@ -174,6 +174,8 @@ export interface LogEntry {
   readonly voice: LogVoice;
   /** `LogLine.room`; its `ref` is worded when shown. */
   readonly room?: true;
+  /** Says nothing that happened (a keyword waiting), so "Go back to here" does not land on it (`undoLinesOf`). */
+  readonly aside?: true;
   /** What the new tables' log shows of it besides its words (`log-facts.ts`); absent for a line made of plain text. */
   readonly facts?: LogFacts;
 }
@@ -334,8 +336,8 @@ export function appendEvents(
     heading: string;
     thwarts: readonly OpenThwart[];
     of?: string;
-    /** Says no event of its own, so has no pictures or sums. */
-    plain?: true;
+    /** A keyword waiting: says no event of its own, so has no pictures or sums, and links its card from `context`. */
+    context?: readonly GameEvent[];
   }[] = [];
   let previous: GameEvent | undefined;
   // Cards a surge dealt that have not been revealed since, kept in event order as the loop runs: a deal from any other
@@ -414,18 +416,17 @@ export function appendEvents(
     if (event.type === "encounterCardRevealed") unmark(event.instanceId);
     if (!described) continue;
     // Something is about to happen while a keyword still waits: say why it has not resolved, once, first (#1827).
-    const toSay = waitsToSay(waits);
-    waits = toSay.waits;
-    for (const wait of toSay.due) {
+    const before = waitLinesBefore(waits, state, known, at);
+    waits = before.waits;
+    for (const { words, context } of before.lines) {
       beat += 1;
-      const card = cardNamer(event, state, undefined, { events: known, at })(wait.revealInstanceId);
       fresh.push({
-        fields: { id: `line-${nextId++}`, ref: `R${round}.${beat}`, round, tags: [], voice: "scenario" },
-        words: t(`logLine.keywordWaits.${wait.keyword}`, { card }),
+        fields: { id: `line-${nextId++}`, ref: `R${round}.${beat}`, round, tags: [], voice: "scenario", aside: true },
+        words,
         at,
         heading,
         thwarts,
-        plain: true,
+        context,
       });
     }
     beat += 1;
@@ -456,7 +457,7 @@ export function appendEvents(
     const event = known[line.at]!;
     // The exported text (`links` off) shows no pictures or sums, so it needs no facts either.
     const facts =
-      links && !line.plain
+      links && !line.context
         ? factsOf(event, {
             state,
             viewer: you,
@@ -476,7 +477,11 @@ export function appendEvents(
     lines.push({
       ...line.fields,
       words: line.words,
-      links: links ? linksOf(line.words, state, known, line.at) : [],
+      links: !links
+        ? []
+        : line.context
+          ? linksOf(line.words, state, line.context, 0)
+          : linksOf(line.words, state, known, line.at),
       ...(facts
         ? {
             facts:
@@ -499,6 +504,31 @@ export function appendEvents(
     keep({ lines: then, ...at.fields }, point);
   }
   return { lines: told.slice(Math.max(0, told.length - limit)), ...soFar().fields };
+}
+
+/**
+ * The lines to put in front of the one `events[at]` is about to get: one for each keyword still waiting for a reveal to
+ * finish and not yet written about (`keyword-waits.ts`), with the list so marked. `context` is what the line's card name
+ * is found in: the wait itself, which names the card being revealed however far back it was revealed, then what
+ * happened after. Shared by the log and the villain phase's rail.
+ */
+export function waitLinesBefore(
+  waits: readonly KeywordWait[],
+  state: GameState,
+  events: readonly GameEvent[],
+  at: number,
+): {
+  readonly waits: readonly KeywordWait[];
+  readonly lines: readonly { readonly words: string; readonly context: readonly GameEvent[] }[];
+} {
+  const toSay = waitsToSay(waits);
+  if (toSay.due.length === 0) return { waits: toSay.waits, lines: [] };
+  const name = cardNamer(events[at]!, state, undefined, { events, at });
+  const lines = toSay.due.map(({ said: _said, ...wait }) => ({
+    words: t(`logLine.keywordWaits.${wait.keyword}`, { card: name(wait.revealInstanceId) }),
+    context: [{ type: "keywordWaits" as const, ...wait }, ...events.slice(at + 1)],
+  }));
+  return { waits: toSay.waits, lines };
 }
 
 /**

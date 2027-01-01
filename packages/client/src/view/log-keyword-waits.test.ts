@@ -12,7 +12,10 @@ import { inLanguage } from "../i18n/translate.js";
 import { playToHeroForm } from "../store/dev-amplify-withheld-game.js";
 import { SessionStore } from "../store/session-store.js";
 import { appendEvents, emptyLog, type LogState } from "./log-lines.js";
+import { logWithShownBeats } from "./log-dock.js";
 import { shownLine } from "./log-words.js";
+import { undoLinesOf } from "./table-log.js";
+import { appendWalkthrough, emptyWalkthrough } from "./villain-walkthrough.js";
 
 interface Harness {
   stackEncounterDeck(state: GameState, ...codes: string[]): GameState;
@@ -130,6 +133,11 @@ describe("a keyword waiting for a reveal to finish (#1827)", () => {
     const run = endTurn(await table({ minions: 2 }));
     expect(run.events.filter((e) => e.type === "keywordWaits")).toHaveLength(3);
     expect(waiting(run.en)).toEqual(["Retaliate waits until Gang-Up is fully revealed."]);
+    // Its card is a link, though the reveal is many events back by now.
+    const line = run.log.lines.map(shownLine).find((each) => each.text.startsWith("Retaliate waits"))!;
+    expect(line.cards?.map((card) => [line.text.slice(card.start, card.end), card.cardId])).toEqual([
+      ["Gang-Up", GANG_UP],
+    ]);
   });
 
   test("retaliate: nothing said when it resolves with nothing in between", async () => {
@@ -173,6 +181,36 @@ describe("a keyword waiting for a reveal to finish (#1827)", () => {
         expect(said(rest)).toEqual(said(run.log));
       }
     }
+  });
+
+  test("the villain phase's rail, and the log opened from it, say the wait before the damage", async () => {
+    for (const [options, said, damage] of [
+      [{ colossus: true }, "Toughness waits until Gang-Up is fully revealed.", "Colossus took"],
+      [{ minions: 2 }, "Retaliate waits until Gang-Up is fully revealed.", "took 1 damage from Hydra Mercenary"],
+    ] as const) {
+      const run = endTurn(await table(options));
+      let walkthrough = emptyWalkthrough(1);
+      run.starts.forEach((start, n) => {
+        const events = run.events.slice(start, run.starts[n + 1]);
+        walkthrough = appendWalkthrough(walkthrough, events, run.state, run.state.players[0]!.playerId, POOL_DEPS);
+      });
+      const beats = walkthrough.steps.flatMap((step) => step.beats.map((beat) => ({ ...beat, step: step.number })));
+      const texts = beats.map((beat) => beat.text);
+      expect(waiting(texts)).toEqual([said]);
+      expect(texts.indexOf(said)).toBeLessThan(texts.map((text) => text.includes(damage)).lastIndexOf(true));
+      const beat = beats[texts.indexOf(said)]!;
+      expect(beat.cards?.map((card) => card.cardId)).toEqual([GANG_UP]);
+      const opened = logWithShownBeats(emptyLog(), 1, beats);
+      expect(waiting(opened.lines.map(shownLine).map((line) => line.text))).toEqual([said]);
+    }
+  });
+
+  test("Go back to here passes over the waiting line to the move it led up to", async () => {
+    const run = endTurn(await table({ colossus: true }));
+    const at = run.log.lines.findIndex((line) => shownLine(line).text.startsWith("Toughness waits"));
+    const before = run.log.lines[at - 1]!;
+    const undo = undoLinesOf(run.log.lines, [{ target: 3, lastLine: before.id }]);
+    expect([...undo.keys()]).toEqual([run.log.lines[at + 1]!.id]);
   });
 
   test("a minion that only has to wait for its own reveal to end says nothing", async () => {
