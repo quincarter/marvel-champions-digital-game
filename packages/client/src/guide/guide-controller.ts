@@ -345,17 +345,14 @@ export class GuideController {
     if (this.#isHeld()) {
       // Something is playing over the board and the guide has moved on underneath it: keep the last step on screen
       // (nothing at all if none was) until the board is waiting for the player again.
-      return (
-        this.#lastShown ?? {
-          step: null,
-          panel: null,
-          anchor: null,
-          tagVariant: null,
-          gate: null,
-          stripText: null,
-          active: false,
-        }
-      );
+      const last = this.#lastShown;
+      if (!last) {
+        return { step: null, panel: null, anchor: null, tagVariant: null, gate: null, stripText: null, active: false };
+      }
+      // What it asked for is done, so it stops asking: the rest of the villain phase only has to be watched.
+      if (!last.panel?.continueHint) return last;
+      const watch = t("lesson.watch");
+      return { ...last, panel: { ...last.panel, continueHint: watch }, stripText: last.stripText && watch };
     }
     const live = this.#liveView();
     this.#lastShown = live;

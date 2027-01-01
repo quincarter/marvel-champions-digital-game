@@ -39,10 +39,11 @@
 import { takesTouch } from "../../platform/takes-touch.js";
 import { guideHintText } from "../../view/guide-hint.js";
 import { inputDevice } from "../../platform/input-device.js";
-import { cardsInPlay, type GameEvent } from "@mc/engine";
+import { cardsInPlay, type GameEvent, type InstanceId } from "@mc/engine";
 import type { CardId } from "@mc/content";
 import type { BoardScene } from "../board.js";
 import type { ChoiceOverlay } from "../choice.js";
+import type { VillainPhaseOverlay } from "../villain-phase.js";
 import type { InspectOverlay } from "../inspect.js";
 import { SCENES } from "../keys.js";
 import { showRoundDebrief } from "../round-debrief.js";
@@ -576,13 +577,13 @@ export class BoardGuideMount {
     if (!view.active || !view.step || !view.stripText) return null;
     return {
       text: view.stripText,
-      onSkip: () => this.#act(() => this.#controller.skip()),
-      onStop: () => this.stop(),
+      onSkip: () => this.#actOnStrip(() => this.#controller.skip()),
+      onStop: () => this.#actOnStrip(() => this.stop()),
       // "Got it" (guided mode G11 note): the strip's own way to dismiss an acknowledge step — see `ui/guide-strip
       // .ts#GuideStripContent.onPrimary`'s own doc comment. `view.panel` is always built alongside a current step
       // (`GuideController#view`), so `primaryLabel` here already reflects the step's own mode.
       ...(view.panel?.primaryLabel
-        ? { onPrimary: () => this.#act(() => this.#controller.primary()), primaryLabel: view.panel.primaryLabel }
+        ? { onPrimary: () => this.#actOnStrip(() => this.#controller.primary()), primaryLabel: view.panel.primaryLabel }
         : {}),
     };
   }
@@ -1203,15 +1204,26 @@ export class BoardGuideMount {
       return;
     }
     this.#pickOverrideStepId = step.id;
-    const { game, perspectiveId } = this.#observation;
-    const idOf = (pick: { readonly code: CardId } | undefined): string | null =>
-      pick && perspectiveId ? instanceOfCode(game, perspectiveId, pick.code) : null;
     const sourceIds = this.#scene.sourceChoice()?.sources.map((source) => source.instanceId) ?? null;
     this.#controller.setOverride(
       step.id,
-      sourceOverrideFor(step, idOf(pickSource), sourceIds) ??
-        targetOverrideFor(step, idOf(pickTarget), this.#scene.targetChoice()),
+      sourceOverrideFor(step, this.#idOfPick(pickSource), sourceIds) ??
+        targetOverrideFor(step, this.pickTargetId(), this.#scene.targetChoice()),
     );
+  }
+
+  /** The target the current step suggests (`LessonStepCopy.pickTarget`), or null. */
+  pickTargetId(): InstanceId | null {
+    return this.#idOfPick(this.#controller.step?.copy.pickTarget);
+  }
+
+  #idOfPick(pick: { readonly code: CardId } | undefined): InstanceId | null {
+    const { game, perspectiveId } = this.#observation;
+    if (!pick || !perspectiveId) return null;
+    // The hero can be the one suggested, and `instanceOfCode` looks for cards only.
+    const identityId = game.players.find((player) => player.playerId === perspectiveId)?.identity.instanceId;
+    if (identityId && game.instances[identityId]?.cardId === pick.code) return identityId;
+    return instanceOfCode(game, perspectiveId, pick.code);
   }
 
   /** Applies a controller reducer, then asks the host for a full board redraw — the same "the whole table
@@ -1219,6 +1231,22 @@ export class BoardGuideMount {
   #act(fn: () => void): void {
     fn();
     this.#scene.requestGuideRedraw();
+  }
+
+  /** Lifts the rail or callout to `depth`, over what else the table shows above itself. */
+  raiseWords(depth: number): void {
+    this.#lastPanel?.container.setDepth(depth);
+    this.#lastCallout?.container.setDepth(depth);
+  }
+
+  /** `#act` for a button on the strip, which the scenes over the board draw: they don't redraw with it, so the strip
+   * would go on showing the step just left. */
+  #actOnStrip(fn: () => void): void {
+    this.#act(fn);
+    const { scene } = this.#scene;
+    if (scene.isActive(SCENES.villainPhase))
+      (scene.get(SCENES.villainPhase) as VillainPhaseOverlay).refreshGuideStrip();
+    if (scene.isActive(SCENES.choice)) (scene.get(SCENES.choice) as ChoiceOverlay).refresh();
   }
 
   /** "Stop tutorial" (§3.10): ends guidance for this game, clears the board's own gate outright, and requests a

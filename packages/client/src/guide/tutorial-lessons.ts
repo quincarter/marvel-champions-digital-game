@@ -345,7 +345,7 @@ const VILLAIN_PHASE: Lesson = {
           "The [[villainPhase|villain phase]] always runs in the same order. Threat goes on his plan, then Rhino and any " +
           "minions act, then you turn up an encounter card. You're a hero now, so he attacks you. As Peter, he would " +
           "have added threat instead.",
-        short: "Always the same order: threat, his attack, then an encounter card.",
+        short: "Threat, his attack, then an encounter card.",
       },
       // Also auto-advances: the player doesn't have to press "Got it" before Rhino's attack resolves. Without this, a
       // player who plays on stranded the guide here for a whole round, and `declare-defender` never got to show its
@@ -538,11 +538,11 @@ const ACTING_ON_HIS_TURN: Lesson = {
       copy: {
         title: "Pick your poison",
         body:
-          "You turned up Hydra Bomber, a minion who makes you choose as he arrives: 2 damage to you, or 1 more threat. " +
+          "Flip this round's card: it's Hydra Bomber, a minion who makes you choose as he arrives: 2 damage to you, or 1 more threat. " +
           "You have 10 health and a way to heal, so take the damage. With less health, or more room on the plan, pick " +
           "the other.",
         short: "You have plenty of health and can heal. Take the 2 damage.",
-        doThis: "Pick Take 2 damage",
+        doThis: "Flip the card, then take 2 damage",
       },
       mode: "await",
       completes: not(choicePending()),
@@ -666,7 +666,7 @@ const BACK_TO_PETER: Lesson = {
           "Aunt May has waited since your first turn. She [[exhaustCost|exhausts]] to heal Peter for up to 4. Her card " +
           "says Alter-Ego Action, so she only helps while you're Peter.",
         tip: "Peter can also Recover to heal 3, but that exhausts him, and he's tired already.",
-        doThis: "Tap Aunt May and use her",
+        doThis: "Tap Aunt May, then her red button",
       },
       mode: "await",
       completes: anyOf(cardExhausted(AUNT_MAY), not(cardInPlay(AUNT_MAY)), identityUndamaged(), turnOver),

@@ -131,7 +131,12 @@ export function resolveAnchor(anchor: LessonAnchor, table: AnchorTable, frame: A
     case "card": {
       const instanceId = frame.instanceOfCode(anchor.code);
       const rect = instanceId !== null ? frame.cardRects.get(instanceId) : undefined;
-      if (!rect || instanceId === null) return null;
+      if (instanceId === null) return null;
+      if (!rect) {
+        // A card in play that this draw left out may only be behind another tab.
+        const shelf = frame.offTable?.(instanceId) ? null : resolveZoneAnchor("playArea", table);
+        return shelf?.tab ? shelf : null;
+      }
       return frame.offTable?.(instanceId) ? { rect, tab: null } : shownOnTable(rect, table.layout);
     }
     case "choice": {

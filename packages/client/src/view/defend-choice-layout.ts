@@ -142,7 +142,8 @@ export function defendChoiceLayout(
     x: viewport.x + margin,
     y: viewport.y + margin,
     width: Math.max(280, viewport.width - margin * 2),
-    height: Math.max(280, viewport.height - margin * 2),
+    // Sideways it takes what is left over a lesson's guide strip: taller, Confirm would lie under the strip (#1753).
+    height: Math.max(formFactor === "phoneLandscape" ? 0 : 280, viewport.height - margin * 2),
   };
 
   const headerHeight = formFactor === "phoneLandscape" ? HEADER_HEIGHT_SHORT : HEADER_HEIGHT;

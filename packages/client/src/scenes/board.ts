@@ -588,6 +588,8 @@ const beginsVillainPhase = (events: readonly GameEvent[]): boolean =>
 
 /** Above the first player token (900), under what moves over the table (990 and up). */
 const TIP_DEPTH = 950;
+/** Over the discard banner (`board/loss-callout.ts`), which would cover what the guide says to do next. */
+const GUIDE_WORDS_DEPTH = 1005;
 /** Under the card a peek shows (2000), over all else. */
 const PEEK_DEPTH = 1990;
 /** The room its Inspect button takes at the foot of the screen. */
@@ -4197,7 +4199,12 @@ export class BoardScene extends Phaser.Scene {
     );
     // Last of all, so the guide's spotlight/tag/panel sit above everything else this draw put on the table
     // (guided mode G5c, `scenes/board/guide-mount.ts`).
+    const underGuide = this.children.length;
     this.#guide?.draw(layout, viewport);
+    // Over the first player token, which stands above the table (as the tip below).
+    for (const part of this.children.list.slice(underGuide) as Phaser.GameObjects.Graphics[])
+      if (part.depth === 0) part.setDepth(TIP_DEPTH);
+    this.#guide?.raiseWords(GUIDE_WORDS_DEPTH);
     // The opportunistic-tip toast (guided mode G10e part 2) — after the guide's own lesson surface, so a step's
     // callout (when one happens to be up, though `#tipBlocked()` normally keeps a tip from arming at all then)
     // never sits under it.
@@ -4457,6 +4464,7 @@ export class BoardScene extends Phaser.Scene {
     const focused = this.#focus?.kind === "card" ? this.#focus.instanceId : null;
     // On loose cards the panel covers the table under the top bar, so the table's glyphs go with it: MENU's stays.
     if (ctx.looseCards) this.#hints.dropFrom(top);
+    this.#targetingScroll.openOn = this.#guide?.pickTargetId() ?? null;
     drawTargetingPanel(ctx, viewport, panel, this.#targetingHover, focused, top, this.#targetingScroll);
     return true;
   }

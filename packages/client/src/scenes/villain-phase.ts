@@ -3089,8 +3089,9 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       ink.secondary,
     );
 
-    if (!phone) this.#drawStepStrip(layout.stepStrip, reveal.steps);
-    else this.#drawStepLine(layout.stepLine, reveal.steps);
+    if (!phone) {
+      if (layout.stepStrip.height > 0) this.#drawStepStrip(layout.stepStrip, reveal.steps);
+    } else this.#drawStepLine(layout.stepLine, reveal.steps);
 
     // `this.#walkthrough.pausedAt`, not `reveal.current?.pause`: the engine's own `game.pendingChoice` and this
     // are set together the instant `choiceRequested` arrives (`appendWalkthrough`), but the *reveal* cursor
@@ -3113,7 +3114,12 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       // The inline interrupt window takes over the whole main column (and, on
       // phone, the rail too — P09's "full-bleed interrupt") rather than
       // fighting the breakdown/queued layout for room it doesn't have.
-      const mergedBottom = phone ? layout.phaseLog.y + layout.phaseLog.height : layout.queued.y + layout.queued.height;
+      // On a screen too low for the step strip it takes the footer's row as well, or its cards would have no room.
+      const mergedBottom = phone
+        ? layout.phaseLog.y + layout.phaseLog.height
+        : layout.stepStrip.height > 0
+          ? layout.queued.y + layout.queued.height
+          : layout.footer.y + layout.footer.height;
       const merged: Rect = {
         x: layout.happeningNow.x,
         y: layout.happeningNow.y,
@@ -3342,6 +3348,11 @@ export class VillainPhaseOverlay extends Phaser.Scene {
 
   /** Whether this device was asked a pick on the hero cards when the phase last drew. */
   #drawnForPick = false;
+
+  /** What the guide strip says changed under this screen (a step was acknowledged or skipped on it). */
+  refreshGuideStrip(): void {
+    if (!this.#motion.leaving) this.#draw();
+  }
 
   /** A seat changed hands (the Board calls it): the phase steps off a pick that is now this device's, or comes back. */
   seatsChanged(): void {

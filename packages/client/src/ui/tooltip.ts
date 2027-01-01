@@ -73,7 +73,8 @@ export class McTooltip {
     this.#container = scene.add
       .container(0, 0, [this.#panel, this.#title, this.#definition, this.#link, this.#linkZone])
       .setVisible(false)
-      .setDepth(1000);
+      // Over the guide's callout (`GUIDE_WORDS_DEPTH` in `scenes/board.ts`), whose words open it.
+      .setDepth(1010);
 
     const inside = (pointer: Phaser.Input.Pointer, rect: Rect): boolean =>
       pointer.x >= rect.x &&

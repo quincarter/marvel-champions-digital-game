@@ -56,7 +56,7 @@ import {
   guideCalloutExitsLayoutOf,
   guideCalloutLayoutOf,
   guideCalloutStopConfirmLayoutOf,
-  type GuideCalloutSide,
+  type GuideCalloutLayout,
 } from "../view/guide-callout-model.js";
 import { tooltipContentOf, type TermTextTerm } from "../view/term-text-model.js";
 import { McButton } from "./widgets.js";
@@ -311,7 +311,7 @@ export class McGuideCallout {
 
     // --- Panel + arrow. ---
     const panel = scene.add.graphics();
-    paintCalloutPanel(panel, rect, layout.side, layout.arrowX);
+    paintCalloutPanel(panel, layout);
     objects.push(panel);
 
     // --- Position everything at the final rect. ---
@@ -617,14 +617,19 @@ function makeZoneAt(scene: Phaser.Scene, rect: Rect, onClick: () => void): Phase
 const ARROW_SIZE = 10;
 
 /** The yellow ink-bordered panel and its arrow toward the anchor, mirroring `McTooltip#draw`'s own shape. */
-function paintCalloutPanel(
-  g: Phaser.GameObjects.Graphics,
-  rect: Rect,
-  side: GuideCalloutSide,
-  arrowX: number | null,
-): void {
+function paintCalloutPanel(g: Phaser.GameObjects.Graphics, { rect, side, arrowX, arrowY }: GuideCalloutLayout): void {
   g.fillStyle(signal.caution.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
   g.lineStyle(border.object, surface.inkOnHue.hex, 1).strokeRect(rect.x, rect.y, rect.width, rect.height);
+  if (arrowY !== null) {
+    // Beside its anchor: the arrow points back at it from the near edge.
+    const edge = side === "right" ? rect.x : rect.x + rect.width;
+    const tip = side === "right" ? edge - ARROW_SIZE : edge + ARROW_SIZE;
+    g.fillStyle(signal.caution.hex, 1).fillTriangle(edge, arrowY - ARROW_SIZE, edge, arrowY + ARROW_SIZE, tip, arrowY);
+    g.lineStyle(border.object, surface.inkOnHue.hex, 1);
+    g.lineBetween(edge, arrowY - ARROW_SIZE, tip, arrowY);
+    g.lineBetween(tip, arrowY, edge, arrowY + ARROW_SIZE);
+    return;
+  }
   if (side === "center" || arrowX === null) return;
   g.fillStyle(signal.caution.hex, 1);
   const tipX = arrowX;

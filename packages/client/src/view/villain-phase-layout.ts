@@ -92,6 +92,9 @@ export interface VillainPhaseLayout {
   readonly footer: Rect;
 }
 
+/** Below this the five-step strip gives its row up: a phone held sideways with a lesson's guide strip along its foot. */
+const NO_STEP_STRIP = 320;
+
 /**
  * `boostCount` is how many boost cards the current activation has revealed so
  * far (`activation.boosts.length` off the walkthrough model) — defaulted to
@@ -134,7 +137,7 @@ export function villainPhaseLayout(bounds: Rect, formFactor: FormFactor, boostCo
   const subtitle: Rect = { x: contentX, y, width: contentWidth, height: 20 };
   y += subtitle.height;
 
-  const stepStripHeight = phone ? 0 : 58;
+  const stepStripHeight = phone || bounds.height < NO_STEP_STRIP ? 0 : 58;
   const stepLineHeight = phone ? 20 : 0;
   const stepStrip: Rect = { x: contentX, y, width: contentWidth, height: stepStripHeight };
   const stepLine: Rect = { x: contentX, y, width: contentWidth, height: stepLineHeight };

@@ -556,3 +556,14 @@ describe("the shape the layout picks holds the lines it was told of, at the phon
     expect(defendChoiceLayout(viewport, 3, false, 2).compact).toBe(true);
   });
 });
+
+test("sideways over a lesson's guide strip, Confirm and the answers stay clear of the strip (#1753)", () => {
+  // 860x360 less Classic's corner buttons and the strip.
+  const viewport = { x: 0, y: 44, width: 860, height: 246 };
+  for (const count of [2, 3]) {
+    const layout = defendChoiceLayout(viewport, count, false, 2);
+    for (const rect of [layout.commit, layout.options]) expect(rect.y + rect.height).toBeLessThanOrEqual(290);
+    expect(layout.stack.height).toBeGreaterThanOrEqual(44);
+    expect(layout.options.height).toBeGreaterThanOrEqual(70);
+  }
+});

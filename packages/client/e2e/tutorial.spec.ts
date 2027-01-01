@@ -1,266 +1,158 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
-  AUNT_MAY_CODE,
-  BLACK_CAT_CODE,
-  ENERGY_CODE,
-  FOR_JUSTICE_CODE,
-  INTERROGATION_ROOM_CODE,
   activeScenes,
-  clickFocus,
-  clickHandCard,
   clickText,
   findText,
   guideStepId,
-  guideStopped,
   installPageHelpers,
   pressAt,
-  pressEndTurn,
-  pressUntil,
   settle,
   startTutorialFromTitle,
   trackPageErrors,
-  waitFor,
+  type Rect,
 } from "./helpers.js";
-import { skipVillainPhase } from "./wave6-helpers-a.js";
 
 /**
- * The tutorial's happy path, end to end (`docs/guided-mode.md` §4 G11, §5.1): New Game → chooser → Learn as you
- * play → How to win → Start the fight → all five lessons → "Tutorial complete". Ported from the scratchpad
- * `reorder/run.mjs` QA script that verified the lesson reorder (`8fad90dc`) — this is that script's spine, kept
- * lean per the brief (state assertions via the debug hooks, not pixel screenshots).
+ * The whole tutorial (`docs/guided-mode.md` §5.1), played the way a beginner plays it: this only ever presses what the
+ * guide points at, "Got it", the answer the lesson names and the buttons that close a screen. So it fails when a
+ * lesson points at nothing, at the wrong thing, or at something the player cannot press.
  */
-test("plays the tutorial to completion", async ({ page }) => {
-  // A full guided run clicks through many real steps; on a software-rendered CI runner that takes minutes, not seconds.
-  test.setTimeout(240_000);
+
+/** Every step of the eleven lessons, in order. */
+const STEPS = [
+  ...["table-villain", "table-scheme", "table-identity", "table-hand", "table-encounter"],
+  ...["play-aunt-may", "play-black-cat", "play-interrogation-room"],
+  ...["flip", "attack-with-black-cat", "attack-with-spidey"],
+  ...["end-turn", "keep-your-cards"],
+  ...["villain-phase-order", "spider-sense", "declare-defender"],
+  ...["spotlight-scheme", "thwart"],
+  ...["play-web-kick", "why-keep-cards"],
+  ...["end-turn-again", "boost-cards", "take-the-hit", "play-backflip", "encounter-choice"],
+  ...["spotlight-minion", "play-jessica", "attack-bomber", "interrogation-room", "attack-with-jessica"],
+  ...["flip-back", "aunt-may-heals", "play-web-shooter", "turn-in-short"],
+];
+
+/** The option each lesson's words name, where the game asks a question. */
+const ANSWERS: Readonly<Record<string, string>> = {
+  "declare-defender": "i4",
+  "take-the-hit": "decline",
+  "encounter-choice": "0",
+  "interrogation-room": "i27:01063.interrogation-room-response",
+};
+/** The interrupts, each on its own button in the villain phase. */
+const INTERRUPTS: Readonly<Record<string, string>> = {
+  "spider-sense": "USE SPIDER-SENSE",
+  "boost-cards": "USE SPIDER-SENSE",
+  "play-backflip": "PLAY BACKFLIP",
+};
+
+const hook = <T>(page: Page, name: string, method: string, ...args: unknown[]): Promise<T | null> =>
+  page.evaluate(
+    ([from, call, given]) => {
+      const debug = (window as unknown as Record<string, Record<string, (...a: unknown[]) => unknown> | undefined>)[
+        from
+      ];
+      return (debug?.[call]?.(...given) ?? null) as T | null;
+    },
+    [name, method, args] as const,
+  ) as Promise<T | null>;
+
+const pressRect = (page: Page, rect: Rect, across = 0.5): Promise<void> =>
+  pressAt(page, rect.x + rect.width * across, rect.y + rect.height / 2, { verify: false });
+
+/** Presses the last button drawn whose label is `word`, or matches `label`, if one is up. */
+async function pressLabel(
+  page: Page,
+  word: string,
+  sceneKey?: string,
+  label = new RegExp(`^${word}$`, "i"),
+): Promise<boolean> {
+  const button = (await findText(page, word, sceneKey)).filter((found) => label.test(found.text.trim())).at(-1);
+  if (button) await pressAt(page, button.x, button.y, { verify: false });
+  return button !== undefined;
+}
+
+/** One press of what the guide, or the screen over the table, asks for. */
+async function followTheGuide(page: Page, step: string | null, scenes: readonly string[]): Promise<void> {
+  if (scenes.includes("RoundDebriefOverlay")) {
+    const next = (await hook<{ nextRound?: Rect }>(page, "__mcRoundDebriefDebug", "layout"))?.nextRound;
+    if (next) await pressRect(page, next);
+    return;
+  }
+  const sheet = scenes.includes("ChoiceOverlay") || scenes.includes("VillainPhaseOverlay");
+  if (await pressLabel(page, "Got it", sheet ? undefined : "Board")) return;
+  if (scenes.includes("InspectOverlay")) {
+    // Aunt May's ability, by name.
+    if (await pressLabel(page, "exhaust", "InspectOverlay", /^.{0,20}exhaust$/i)) return;
+    await pressLabel(page, "Play", "InspectOverlay", /^Play\b.{0,20}$/i);
+    return;
+  }
+  const interrupt = step ? INTERRUPTS[step] : undefined;
+  if (interrupt && (await pressLabel(page, interrupt))) return;
+  if (scenes.includes("ChoiceOverlay")) {
+    const answer = step ? ANSWERS[step] : undefined;
+    const picked = (await hook<string[]>(page, "__mcChoiceDebug", "selected")) ?? [];
+    const option = answer ? await hook<Rect>(page, "__mcChoiceDebug", "optionRect", answer) : null;
+    if (option && !picked.includes(answer!)) return pressRect(page, option);
+    // "Discard any cards?": the lessons keep both.
+    if (picked.length === 0 && (await pressLabel(page, "Keep all", "ChoiceOverlay"))) return;
+    if (picked.length === 0 && (await pressLabel(page, "Decline", "ChoiceOverlay"))) return;
+    if (await pressLabel(page, "Confirm", "ChoiceOverlay", /^Confirm\b/i)) return;
+  }
+  if (scenes.includes("EndTurnConfirmOverlay")) {
+    await clickText(page, "End turn", { sceneKey: "EndTurnConfirmOverlay" });
+    return;
+  }
+  if (scenes.includes("VillainPhaseOverlay")) {
+    const close = await hook<Rect>(page, "__mcVillainPhaseDebug", "continueRect");
+    if (close) await pressRect(page, close);
+    return;
+  }
+  const target = await hook<Rect>(page, "__mcBoardDebug", "guideAnchorRect");
+  if (target) await pressRect(page, target);
+}
+
+async function playTheTutorial(page: Page): Promise<void> {
   const errors = trackPageErrors(page);
   await installPageHelpers(page);
   await page.goto("/");
   await startTutorialFromTitle(page);
-  expect(await guideStepId(page)).not.toBeNull();
 
-  // === Lesson 2: Paying for cards (still Peter Parker) — Aunt May, Black Cat, Interrogation Room ===
-  await waitFor(async () => (await guideStepId(page)) === "play-aunt-may" || null, "lesson2 play-aunt-may step");
-  await settle(page);
-
-  const form0 = await page.evaluate(async () => {
-    const mod = await import("/src/session.ts");
-    const state = (mod as unknown as { appSession: () => { store: { state: unknown } } }).appSession().store.state as {
-      game?: { players: { playerId: unknown; identity: { form: string } }[] };
-      perspectiveId: unknown;
-    };
-    const me = state.game!.players.find((p) => p.playerId === state.perspectiveId)!;
-    return me.identity.form;
-  });
-  expect(form0, "still Peter Parker (alter-ego) when lesson 2 opens").toBe("alterEgo");
-
-  await clickHandCard(page, AUNT_MAY_CODE);
-  await settle(page);
-
-  const identityId = await page.evaluate(async () => {
-    const mod = await import("/src/session.ts");
-    const state = (mod as unknown as { appSession: () => { store: { state: unknown } } }).appSession().store.state as {
-      game?: { players: { playerId: unknown; identity: { instanceId: string } }[] };
-      perspectiveId: unknown;
-    };
-    const me = state.game!.players.find((p) => p.playerId === state.perspectiveId)!;
-    return me.identity.instanceId;
-  });
-  expect(identityId, "identity instance id resolved").toBeTruthy();
-  await clickFocus(page, `card:${identityId}`);
-  await settle(page);
-
-  await clickFocus(page, "payment:pay");
-  await settle(page);
-  await waitFor(async () => (await guideStepId(page)) === "play-black-cat" || null, "Aunt May played");
-
-  await clickHandCard(page, BLACK_CAT_CODE);
-  await settle(page);
-  await clickHandCard(page, ENERGY_CODE);
-  await settle(page);
-  await clickFocus(page, "payment:pay");
-  await settle(page);
-  await waitFor(async () => (await guideStepId(page)) === "play-interrogation-room" || null, "Black Cat played");
-
-  await clickHandCard(page, INTERROGATION_ROOM_CODE);
-  await settle(page);
-  await clickHandCard(page, FOR_JUSTICE_CODE);
-  await settle(page);
-  await clickFocus(page, "payment:pay");
-  await settle(page);
-
-  // === Lesson 3: Hero & alter-ego — flip ===
-  await waitFor(async () => (await guideStepId(page)) === "flip" || null, "lesson3 flip step");
-  const formNow = () =>
-    page.evaluate(async () => {
-      const mod = await import("/src/session.ts");
-      const state = (mod as unknown as { appSession: () => { store: { state: unknown } } }).appSession().store
-        .state as {
-        game?: { players: { playerId: unknown; identity: { form: string } }[] };
-        perspectiveId: unknown;
-      };
-      const me = state.game!.players.find((p) => p.playerId === state.perspectiveId)!;
-      return me.identity.form;
-    });
-  await pressUntil(
-    page,
-    () => clickFocus(page, "basic:changeForm"),
-    async () => (await formNow()) === "hero",
-    "the flip turns Peter Parker into Spider-Man",
-  );
-  expect(await formNow(), "flipped to Spider-Man").toBe("hero");
-
-  // === Lesson 3's own "Attack Rhino" steps: Black Cat, then Spider-Man ===
-  await waitFor(
-    async () => (await guideStepId(page)) === "attack-with-black-cat" || null,
-    "lesson3 attack-with-black-cat step",
-  );
-  await clickFocus(page, "basic:attack");
-  await settle(page);
-  // Both Spider-Man and Black Cat can attack right now, so the "Attack with" picker opens, and the guide's
-  // TRY THIS moves onto Black Cat's own button (`view/guide-source-override.ts`).
-  const sources = await waitFor(async () => {
-    const rects = await page.evaluate(() =>
-      (window as unknown as { __mcBoardDebug: { allFocusRects: () => [string, unknown][] } }).__mcBoardDebug
-        .allFocusRects()
-        .filter(([key]) => key.startsWith("source:")),
-    );
-    return rects.length === 2 ? rects : null;
-  }, "attack-with picker");
-  const anchor = await page.evaluate(() =>
-    (window as unknown as { __mcBoardDebug: { guideAnchorRect: () => unknown } }).__mcBoardDebug.guideAnchorRect(),
-  );
-  const suggested = sources.find(([, rect]) => JSON.stringify(rect) === JSON.stringify(anchor));
-  expect(suggested, "TRY THIS rings one of the picker's buttons").toBeTruthy();
-  await clickFocus(page, suggested![0]);
-  await settle(page);
-
-  await waitFor(
-    async () => (await guideStepId(page)) === "attack-with-spidey" || null,
-    "lesson3 attack-with-spidey step",
-  );
-  // Only Spider-Man can attack now (Black Cat is exhausted), so this dispatches straight away — no picker.
-  await clickFocus(page, "basic:attack");
-  await settle(page);
-
-  await waitFor(async () => {
+  const seen: string[] = [];
+  let debriefs = 0;
+  let inDebrief = false;
+  let last = "";
+  let same = 0;
+  for (;;) {
+    await settle(page, { maxMs: 900 });
+    if ((await findText(page, "Tutorial complete")).length > 0) break;
+    const scenes = await activeScenes(page);
     const step = await guideStepId(page);
-    return step !== "attack-with-spidey" ? "advanced" : null;
-  }, "lesson3 complete");
-
-  // === End turn -> villain phase (lesson 4) ===
-  await pressEndTurn(page);
-  await settle(page);
-  let scenes = await activeScenes(page);
-  if (scenes.includes("ChoiceOverlay")) {
-    // The end-of-turn discard is titled by what is owed (`promptTitleOf`): "Discard any cards?" when nothing is.
-    const headline = [
-      ...(await findText(page, "DISCARD ANY CARDS?", "ChoiceOverlay")),
-      ...(await findText(page, "TO HAND SIZE", "ChoiceOverlay")),
-    ];
-    if (headline.length > 0) {
-      try {
-        await clickText(page, "DECLINE", { sceneKey: "ChoiceOverlay" });
-      } catch {
-        await clickText(page, "CONFIRM", { sceneKey: "ChoiceOverlay" });
-      }
-      await settle(page);
-    }
+    if (step && seen.at(-1) !== step) seen.push(step);
+    const debrief = scenes.includes("RoundDebriefOverlay");
+    if (debrief && !inDebrief) debriefs++;
+    inDebrief = debrief;
+    const now = `${step} ${scenes.join("+")}`;
+    same = now === last ? same + 1 : 0;
+    last = now;
+    expect(same, `the guide leads on from ${now}`).toBeLessThan(15);
+    await followTheGuide(page, step, scenes);
   }
 
-  let guidePickSeen = false;
-  let defendClicked = false;
-  for (let i = 0; i < 25; i++) {
-    scenes = await activeScenes(page);
-    if (!scenes.includes("VillainPhaseOverlay")) break;
-    const guidePick = defendClicked ? [] : await findText(page, "GUIDE PICK");
-    if (guidePick.length > 0) {
-      guidePickSeen = true;
-      await clickText(page, "Black Cat defends");
-      await settle(page);
-      await clickText(page, "CONFIRM");
-      defendClicked = true;
-      await settle(page);
-      continue;
-    }
-    const letResolve = await findText(page, "LET IT RESOLVE", "VillainPhaseOverlay");
-    if (letResolve.length > 0) {
-      await pressAt(page, letResolve[0].x, letResolve[0].y);
-      await settle(page);
-      continue;
-    }
-    // Motion is off for the suite, so the walkthrough waits for the player to close it: once the defense is
-    // answered, close it with its own Continue/Skip, as a player would.
-    if (defendClicked) await skipVillainPhase(page);
-    await settle(page);
-  }
-  expect(guidePickSeen, "GUIDE PICK shown on lesson 4's defend choice").toBe(true);
-  await waitFor(
-    async () => (!(await activeScenes(page)).includes("VillainPhaseOverlay") ? true : null),
-    "villain phase walkthrough closes",
-  );
+  expect(seen).toEqual(STEPS);
+  expect(debriefs, "a debrief between each of the three rounds").toBe(2);
+  expect(errors).toEqual([]);
+}
 
-  // === Round debrief after round 1 ===
-  scenes = await activeScenes(page);
-  if (!scenes.includes("RoundDebriefOverlay")) {
-    await waitFor(async () => {
-      const s = await activeScenes(page);
-      return s.includes("RoundDebriefOverlay") ? s : null;
-    }, "round debrief opens").catch(() => null);
-  }
-  scenes = await activeScenes(page);
-  if (scenes.includes("RoundDebriefOverlay")) {
-    const content = await page.evaluate(
-      () =>
-        (
-          window as unknown as { __mcRoundDebriefDebug?: { content?: () => { lessons: { status: string }[] } | null } }
-        ).__mcRoundDebriefDebug?.content?.() ?? null,
-    );
-    const doneCount = (content?.lessons ?? []).filter((l) => l.status === "done").length;
-    expect(doneCount, "round-1 debrief shows 4 lessons done").toBe(4);
+test("plays all eleven lessons by following the guide", async ({ page }) => {
+  test.setTimeout(300_000);
+  await playTheTutorial(page);
+});
 
-    const layout = await page.evaluate(
-      () =>
-        (
-          window as unknown as {
-            __mcRoundDebriefDebug?: {
-              layout?: () => { nextRound?: { x: number; y: number; width: number; height: number } } | null;
-            };
-          }
-        ).__mcRoundDebriefDebug?.layout?.() ?? null,
-    );
-    if (layout?.nextRound) {
-      const r = layout.nextRound;
-      await pressAt(page, r.x + r.width / 2, r.y + r.height / 2);
-    }
-    await settle(page);
-  }
-
-  // === Round 2: lesson 5, threat & thwarting ===
-  await waitFor(
-    async () => (await guideStepId(page)) === "spotlight-scheme" || null,
-    "lesson5 spotlight-scheme step",
-    10000,
-  );
-  try {
-    await clickText(page, "Got it", { sceneKey: "Board" });
-  } catch {
-    // Some layouts acknowledge the step by other means; the thwart-step wait below still holds it accountable.
-  }
-  await settle(page);
-  await waitFor(async () => (await guideStepId(page)) === "thwart" || null, "lesson5 thwart step", 8000);
-  await clickFocus(page, "basic:thwart");
-  await settle(page);
-
-  const tutorialComplete = await waitFor(
-    async () => {
-      const stopped = await guideStopped(page);
-      const matches = await findText(page, "Tutorial complete");
-      return stopped || matches.length > 0 ? true : null;
-    },
-    "tutorial complete",
-    10000,
-  );
-  expect(tutorialComplete, "Tutorial reaches complete state").toBe(true);
-
-  expect(errors, `no page errors during the tutorial (${JSON.stringify(errors)})`).toEqual([]);
+test.describe("on a phone held sideways", () => {
+  test.use({ viewport: { width: 860, height: 360 } });
+  test("plays all eleven lessons by following the guide", async ({ page }) => {
+    test.setTimeout(300_000);
+    await playTheTutorial(page);
+  });
 });

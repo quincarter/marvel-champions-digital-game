@@ -169,7 +169,7 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
           "La [[villainPhase|fase del villano]] siempre va en el mismo orden. Su plan gana Amenaza, luego actúan Rino y " +
           "sus esbirros, y luego muestras una carta de Encuentro. Ahora eres un héroe, así que te ataca. Con Peter " +
           "habría añadido Amenaza.",
-        short: "Siempre en el mismo orden: Amenaza, su ataque y una carta de Encuentro.",
+        short: "Amenaza, ataque y carta de Encuentro.",
       },
       "spider-sense": {
         title: "El Sentido arácnido te avisa",
@@ -271,11 +271,11 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
       "encounter-choice": {
         title: "Elige tu veneno",
         body:
-          "Has mostrado a Terrorista de Hydra, un esbirro que te hace elegir al llegar: 2 de daño para ti o 1 de Amenaza " +
+          "Muestra la carta de esta ronda: es Terrorista de Hydra, un esbirro que te hace elegir al llegar: 2 de daño para ti o 1 de Amenaza " +
           "más. Tienes 10 de Vida y una forma de curarte, así que sufre el daño. Con menos Vida, o con más margen en el " +
           "plan, elige lo otro.",
         short: "Tienes Vida de sobra y puedes curarte. Sufre los 2 de daño.",
-        doThis: "Elige Sufre 2 de Daño",
+        doThis: "Muestra la carta y sufre 2 de Daño",
       },
     },
   },
@@ -343,7 +343,7 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
           "La Tía May espera desde tu primer turno. Se [[exhaustCost|agota]] para curar a Peter hasta 4. Su carta dice " +
           "Acción de Alter ego, así que solo te ayuda mientras eres Peter.",
         tip: "Peter también puede Recuperar para curarse 3, pero eso lo agota, y ya está cansado.",
-        doThis: "Toca a la Tía May y úsala",
+        doThis: "Toca a la Tía May y pulsa su botón rojo",
       },
       "play-web-shooter": {
         title: "Prepara el próximo turno",
@@ -361,9 +361,9 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
           "1. Mira la Amenaza. Si una mala ronda puede completar su plan, intervén primero.\n" +
           "2. Juega lo que se queda: aliados, mejoras, apoyos.\n" +
           "3. Quita de en medio a los esbirros y luego pega a Rino.\n" +
-          "4. ¿Herido? Cambia de identidad y cúrate mientras el plan tenga margen.\n" +
+          "4. ¿Herido? Cambia a Peter y cúrate si el plan da margen.\n" +
           "5. Guárdate una carta para su turno.",
-        tip: "Puedes hacerlo en cualquier orden, y tantas veces como puedas pagar.",
+        tip: "En cualquier orden y cuantas veces puedas pagar.",
       },
     },
   },
