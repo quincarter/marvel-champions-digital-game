@@ -84,6 +84,15 @@ describe("mc-seats-team", () => {
     expect(element.shadowRoot!.querySelector(".status")!.textContent!.trim()).toBe("Seat 4 is picking");
   });
 
+  it("names a deck under the heroes and in the accessible name (#1827)", async () => {
+    const element = await mount(team({ deck: "Spider-Man · Web Warriors" }));
+    const line = element.shadowRoot!.querySelector(".heroes")!.nextElementSibling!;
+    expect([line.className, line.textContent]).toEqual(["deck", "Spider-Man · Web Warriors"]);
+    expect(element.shadowRoot!.querySelector(".bubble")!.getAttribute("aria-label")).toBe(
+      "Spider-Man · Seat 2 is picking. Spider-Man · Web Warriors. Edit seats ▾",
+    );
+  });
+
   it("raises a team toggle when pressed", async () => {
     const element = await mount(team());
     const seen: SeatsEvent[] = [];

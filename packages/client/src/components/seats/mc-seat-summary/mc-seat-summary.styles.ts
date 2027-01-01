@@ -31,9 +31,19 @@ export const McSeatSummaryStyles = css`
     font-size: var(--mc-small-11);
     letter-spacing: 1px;
     text-transform: uppercase;
+  }
+  .toggle span {
+    display: block;
+    line-height: 1.3;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* The deck's name is a name, not chrome: its own casing, under the label, inside the button's 44px. */
+  .toggle .deck {
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
   }
   .hint {
     margin: 0;

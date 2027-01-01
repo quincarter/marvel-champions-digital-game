@@ -3,7 +3,8 @@
  * the plain models the page's sections take (`components/seats/seats.types.ts`). Words are translated here; nothing here
  * draws or decides what may be seated.
  */
-import { deckDisplayName, identityLabelOf } from "../../view/deck-names.js";
+import { deckDisplayName, identityLabelOf, preconProductOf } from "../../view/deck-names.js";
+import { titleCase } from "../../view/deck-title.js";
 import type { PackLeases } from "../../art/pack-art.js";
 import { artFor } from "../../art/art-source.js";
 import { TEAM_UP_ART, teamUpArtFor } from "../../art/team-up-art.js";
@@ -29,6 +30,20 @@ import { seatFrameOf, seatLabelOf } from "../../view/seats-panel-model.js";
 import { seatDetailSubject, seatIsSelectable, type SetupDraft } from "../../view/setup-draft.js";
 
 const PARCHMENT = (): string => sheetColor(surface.parchment.hex, "fill");
+
+/**
+ * Which deck a seat holds, said with the hero's name (#1827): a precon by its product, since its title opens with the
+ * hero, any other deck by its own name. Null when that only repeats the hero (with or without its "(alter ego)").
+ */
+function seatDeckNameOf(option: DeckOption, heroName: string | null): string | null {
+  const product = preconProductOf(option.deck, option.identityName);
+  // The product stands alone, so it starts with a capital; a player's own name keeps the casing they gave it.
+  const name = product === null ? deckDisplayName(option.deck).trim() : titleCase(product);
+  const heroes = [heroName, identityLabelOf(option)].flatMap((hero) =>
+    hero ? [hero.toLocaleLowerCase(), hero.replace(/ \([^()]*\)$/, "").toLocaleLowerCase()] : [],
+  );
+  return name === "" || heroes.includes(name.toLocaleLowerCase()) ? null : name;
+}
 
 /** The four seats: the card's words and the chip's shorter ones. `slotWidth` decides where " · YOU" still fits. */
 export function seatModelsOf(
@@ -58,6 +73,7 @@ export function seatModelsOf(
       // " · YOU" only where the card is wide enough to keep the name beside the clear button whole.
       label: seatLabelOf(words, frame, index, slotWidth >= 260),
       name: slot.identityName,
+      deck: option ? seatDeckNameOf(option, slot.identityName) : null,
       meta: slot.deckId
         ? t("seats.slotMeta", { aspect: slot.aspectLabel ?? "", hp: slot.hp ?? "—", hand: slot.handSize ?? "—" })
         : null,
@@ -113,6 +129,7 @@ export function summaryModelOf(draft: SetupDraft, option: DeckOption | undefined
   const detail = heroCandidateDetailOf(option, currentCardsById(), POOL_ENCOUNTER_SETS);
   return {
     hint: null,
+    deck: seatDeckNameOf(option, detail.identityName),
     lines: [
       {
         text: t("seats.detailHpHand", {
@@ -158,6 +175,7 @@ export function detailModelOf(
       : null;
   const detail = option ? heroCandidateDetailOf(option, currentCardsById(), POOL_ENCOUNTER_SETS) : null;
   const credit = option ? testedSubtitleOf(option.deck, testedCatalog()) : null;
+  const deck = option && detail ? seatDeckNameOf(option, detail.identityName) : null;
   const lines: { text: string; tone: "meta" | "caution" }[] = [];
   for (const pair of insights.pairs) {
     lines.push({ text: t("seats.pairSeats", { label: pair.label, a: pair.seats[0], b: pair.seats[1] }), tone: "meta" });
@@ -178,7 +196,9 @@ export function detailModelOf(
       option && detail
         ? {
             name: detail.identityName,
-            credit: credit ? `${deckDisplayName(option.deck)} · ${credit}` : null,
+            deck,
+            // The deck line says the name; the credit repeats it only where there is none.
+            credit: credit && !deck ? `${deckDisplayName(option.deck)} · ${credit}` : credit,
             stats: t("seats.detailFull", {
               aspect: detail.aspectLabel,
               hp: detail.hp ?? "—",
