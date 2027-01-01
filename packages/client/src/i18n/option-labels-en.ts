@@ -38,6 +38,10 @@ export const OPTION_LABEL_TEMPLATES_EN: Readonly<Record<string, string>> = {
   "{card}: Incite {n}": "engine/src/resolve/effects-frame.ts (order revealed keywords)",
   "Quickstrike: {card}": "engine/src/resolve/initiated-activation.ts (order keyword activations)",
   "Teamwork: {card}": "engine/src/resolve/initiated-activation.ts (order keyword activations)",
+  "Toughness: {card}": "engine/src/resolve/reveal.ts (order what waited for a reveal's end)",
+  // Before the plain one, whose card name would take the attack in too.
+  "{card}'s Retaliate {n} against {card2} (attack {k})": "engine/src/resolve/reveal.ts (two attackers of one name)",
+  "{card}'s Retaliate {n} against {card2}": "engine/src/resolve/reveal.ts (order what waited for a reveal's end)",
 };
 
 /**
@@ -66,6 +70,9 @@ export const LABEL_SHAPES_EN: Readonly<Record<string, readonly string[] | null>>
   ],
   "Incite {}": ["Incite {n}"],
   "{}: {}": ["{card}: Surge", "{card}: Incite {n}", "Quickstrike: {card}", "Teamwork: {card}"],
+  "Toughness: {}": ["Toughness: {card}"],
+  "{}'s Retaliate {} against {}": ["{card}'s Retaliate {n} against {card2}"],
+  "{}'s Retaliate {} against {} (attack {})": ["{card}'s Retaliate {n} against {card2} (attack {k})"],
   "Resolve {}'s boost cards first": ["Resolve {card}'s boost cards first"],
   "Facedown card {} from {}'s hand": ["Facedown card {n} from {player}'s hand"],
   "{} → {}": null, // two card names
@@ -73,6 +80,7 @@ export const LABEL_SHAPES_EN: Readonly<Record<string, readonly string[] | null>>
   "Remove {} {} counter{}": ["Remove {n} {counter} counter", "Remove {n} {counter} counters"],
   "Remaining Secret Counters by Scenario, #{}": null, // a campaign log field
   "Heal to full · +{} threat": ["Heal to full · +{n} threat"],
+  "{} · +{} threat": ["Rejoin at full · +{n} threat"],
   "Villain: {}": null, // a campaign log field
   "Completed: {}": null, // a campaign log field
   "Shuffle {} into a player's deck": ["Shuffle {card} into a player's deck"],

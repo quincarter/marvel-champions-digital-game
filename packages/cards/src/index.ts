@@ -224,7 +224,6 @@ export {
   isModularChoice,
   isScenarioSpecificSet,
   modularPickCountProblem,
-  modularPickCountRange,
   modularPickProblem,
   nemesisModularPickProblem,
   scenarioOwnSetIds,

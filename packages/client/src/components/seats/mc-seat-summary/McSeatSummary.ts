@@ -8,9 +8,10 @@ import { McSeatSummaryStyles } from "./mc-seat-summary.styles.js";
  * # Seat summary
  * The narrow layouts' strip for the active seat: its facts on short lines (stats, hand, obligation, nemesis) beside a
  * Clear seat button, the chips having no room for a ✕; an empty active seat shows its hint instead. With `toggle` the
- * strip is a disclosure: one quiet button (`seat-details-toggle`) that opens and shuts the block under it. Clear seat is
- * stop `clear-seat`, and only a seat with a hero has one. While the last hero stays, Clear carries `clearBlocked` as its
- * tooltip and `aria-disabled`; the press is still raised, for the scene to explain.
+ * strip is a disclosure: one quiet button (`seat-details-toggle`) that opens and shuts the block under it. The seated
+ * deck's name (`deck`) is the button's second line, so it reads with the strip shut. Clear seat is stop `clear-seat`,
+ * and only a seat with a hero has one. While the last hero stays, Clear carries `clearBlocked` as its tooltip and
+ * `aria-disabled`; the press is still raised, for the scene to explain.
  *
  * @element mc-seat-summary
  * @prop model - The strip (`SeatSummaryModel`).
@@ -33,6 +34,7 @@ export class McSeatSummary extends SeatsElement {
     if (!summary) return nothing;
     const toggle = summary.toggle ?? null;
     const open = toggle === null || toggle.open;
+    const deck = summary.deck ?? null;
     return html`
       ${
         toggle
@@ -43,7 +45,8 @@ export class McSeatSummary extends SeatsElement {
                 data-stop="seat-details-toggle"
                 aria-expanded=${toggle.open ? "true" : "false"}
               >
-                ${toggle.label}
+                <span class="toggle-label">${toggle.label}</span>
+                ${deck ? html`<span class="deck">${deck}</span>` : nothing}
               </button></mc-seats-part
             >`
           : nothing

@@ -22,6 +22,7 @@ import type { SeatsState } from "./seats-state.js";
 import { teamModelOf } from "./seats-team-model.js";
 import { detailModelOf, footerModelOf, pairModelsOf, seatModelsOf, summaryModelOf } from "./seats-table-model.js";
 import type { SeatInsights } from "../../view/seat-recommendations.js";
+import { seatDetailSubject } from "../../view/setup-draft.js";
 import type { DeckOption } from "../../view/deck-list-model.js";
 import { tinkererRoll } from "../../view/hero-random.js";
 import type { SeatOption } from "../../view/seats.js";
@@ -180,7 +181,7 @@ export function buildSeatsPage(input: PageInput): PageBuild {
     decks: group ? decksSheetOf(book, group, active, leases) : null,
     wide,
     hints: wide ? input.hints() : null,
-    team: teamModelOf(seats, st.teamOpen),
+    team: teamModelOf(seats, st.teamOpen, wide ? null : seatDetailSubject(draft).seatIndex),
     tinkerer: tinkererSheetOf(st.tinkerer),
     short: height < SHORT_HEIGHT,
     notice: conflicts > 0 ? `${conflictNoticeOf(conflicts)} ▸` : null,
