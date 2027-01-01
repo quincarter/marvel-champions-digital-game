@@ -41,7 +41,6 @@ import { guideHintText } from "../../view/guide-hint.js";
 import { inputDevice } from "../../platform/input-device.js";
 import { isMinion, type GameEvent, type InstanceId } from "@mc/engine";
 import type { CardId } from "@mc/content";
-import { TUTORIAL_LESSONS } from "../../guide/tutorial-lessons.js";
 import type { BoardScene } from "../board.js";
 import type { ChoiceOverlay } from "../choice.js";
 import type { VillainPhaseOverlay } from "../villain-phase.js";
@@ -75,7 +74,7 @@ import { calloutContentOf } from "../../view/guide-callout-content.js";
 import { GuideGlide } from "../../view/guide-glide.js";
 import { calloutFitsDottedWordHint, dottedWordHintFor } from "../../view/dotted-word-hint.js";
 import { formFactorFor, type BoardLayout, type PhoneTab, type Rect } from "../../view/layout.js";
-import { type LessonAnchor, type LessonObservation } from "../../view/lesson-model.js";
+import type { LessonAnchor, LessonObservation, LessonStep } from "../../view/lesson-model.js";
 import { logGateFor, type LogGate } from "../../view/log-gate-model.js";
 import { payingOverrideFor, resolvePayers } from "../../view/guide-paying-override.js";
 import { guideChoiceOptionId } from "../../view/guide-choice-pick.js";
@@ -93,11 +92,6 @@ import { cardSizeFactor } from "../../settings.js";
 import { onTap } from "../../ui/tap.js";
 
 const RAIL_FORM_FACTORS: ReadonlySet<string> = new Set(["desktop", "tabletLandscape"]);
-/** The tutorial's villain phase steps (guided mode G7c, `docs/guided-mode.md` §4 "Left for G7") — the only steps
- * whose rail shows the villain phase's own progress instead of the ordinary lesson list. */
-const VILLAIN_PHASE_STEP_IDS: ReadonlySet<string> = new Set(
-  TUTORIAL_LESSONS.flatMap(({ steps }) => steps.filter((step) => step.overWalkthrough).map((step) => step.id)),
-);
 /** Where the engine's own `GameStep.kind` (villain phase only) lands among the tutorial's three rows — the same
  * order the villain-phase walkthrough narrates (`view/villain-walkthrough.ts`'s own numbered steps). Anything
  * past the third row (`passFirstPlayer`/`endOfRound`) reads as "all three are done" rather than a fourth row. */
@@ -110,35 +104,28 @@ const VILLAIN_STEP_ROW: Readonly<Record<string, number>> = {
   endOfRound: 3,
 };
 const VILLAIN_ROW_LABELS = ["lesson.phase.threat", "lesson.phase.attack", "lesson.phase.encounter"] as const;
-/** The tutorial's own thwart step (guided mode G7d, `docs/guided-mode.md` §5.1 tile D01) — the only step that draws
- * `#drawThreatPreview`'s projected-removal overlay on the main scheme's own meter. */
-const THWART_STEP_ID = "thwart";
-
 /**
- * Those steps' own rail extra rows (guided mode G7c): the villain phase's three steps, in order, with the current
+ * The side panel's extra rows for a step about the villain phase (`overWalkthrough`, guided mode G7c): the villain phase's three steps, in order, with the current
  * one highlighted — read straight off the engine's own `GameState.step`, never re-derived, so the rail always
  * agrees with whatever the villain-phase walkthrough is narrating on the same frame. `null` for every step but
  * those (every other step's rail keeps its ordinary lesson list instead — `ui/guide-panel.ts`'s
  * own `lessons`/`extra` are mutually exclusive by convention, not enforced by the type).
  */
 function villainPhaseExtraRowsOf(
-  stepId: string,
+  step: LessonStep,
   observation: LessonObservation,
 ): { readonly heading: string; readonly rows: readonly GuidePanelExtraRow[] } | null {
-  if (!VILLAIN_PHASE_STEP_IDS.has(stepId)) return null;
+  if (!step.overWalkthrough) return null;
   const gameStep = observation.game.step;
   const row = gameStep.phase === "villain" ? (VILLAIN_STEP_ROW[gameStep.kind] ?? 0) : 0;
   const rows = VILLAIN_ROW_LABELS.map((key, index) => ({ label: t(key), done: row > index, current: row === index }));
   return { heading: t("lesson.phase.heading"), rows };
 }
 
-/** The "Paying for cards" steps — the only steps whose rail shows the resource legend. */
-const PAYMENT_STEP_IDS: ReadonlySet<string> = new Set(["play-aunt-may", "play-black-cat", "play-interrogation-room"]);
-
-/** Those steps' own rail extra rows (owner's tutorial reorder, `docs/guided-mode.md` §4): the T02 tile's resource
+/** The side panel's extra rows for a step that pays for a card (owner's tutorial reorder, `docs/guided-mode.md` §4): the T02 tile's resource
  * legend, one row per resource type. Each swatch is the type's printed card color (`view/resource-glyphs.ts#resourceFill`),
- * and the letter in each row's label still names the type (never color alone). Only the payment steps show it
- * (`PAYMENT_STEP_IDS`); the callout surfaces (phone, tablet portrait) get the step's own one-line `tip` instead —
+ * and the letter in each row's label still names the type (never color alone). Only steps with `extra: "resources"`
+ * show it; the callout surfaces (phone, tablet portrait) get the step's own one-line `tip` instead —
  * `McGuideCallout` has no `extra` rows at all. */
 const resourceLegendRows = (): readonly GuidePanelExtraRow[] =>
   // One line each: a status row has no room for a second line, and the step's own tip already says any type pays.
@@ -148,9 +135,9 @@ const resourceLegendRows = (): readonly GuidePanelExtraRow[] =>
   }));
 
 function resourceLegendExtraRowsOf(
-  stepId: string,
+  step: LessonStep,
 ): { readonly heading: string; readonly rows: readonly GuidePanelExtraRow[] } | null {
-  return PAYMENT_STEP_IDS.has(stepId) ? { heading: t("lesson.resources.heading"), rows: resourceLegendRows() } : null;
+  return step.extra === "resources" ? { heading: t("lesson.resources.heading"), rows: resourceLegendRows() } : null;
 }
 
 /**
@@ -225,7 +212,7 @@ export class BoardGuideMount {
   /** The step whose off-screen hand card the hand has already been scrolled to (once per step, like the tab switch). */
   #handRevealStepId: string | null | undefined = undefined;
   /** The step id `#syncPayingOverride` last set (or cleared) an override for — see that method's own doc comment
-   * for why this is tracked rather than re-derived from `PAYMENT_STEP_IDS` (guided mode G10d fix, any
+   * for why this is tracked rather than re-derived from the step (guided mode G10d fix, any
    * card-play step with a `payWith` can drive this, not only the tutorial's hero lesson). */
   #payingOverrideStepId: string | null = null;
   /** The step id `#syncPickOverride` last set an override for, so it only clears its own. */
@@ -277,7 +264,7 @@ export class BoardGuideMount {
         ...options,
         holdGate: mountOptions.holdGate ?? true,
         blocked: () => this.#walkthroughPlaying(),
-        panelExtraFor: (step, obs) => villainPhaseExtraRowsOf(step.id, obs) ?? resourceLegendExtraRowsOf(step.id),
+        panelExtraFor: (step, obs) => villainPhaseExtraRowsOf(step, obs) ?? resourceLegendExtraRowsOf(step),
       },
       observation,
     );
@@ -307,7 +294,8 @@ export class BoardGuideMount {
    * villain-phase overlay have cleared), everything at/after it starts the new round's own accumulator.
    */
   noteRoundEvents(events: readonly GameEvent[]): void {
-    if (this.#controller.hidden || !this.#roundDebrief) {
+    // Closing the finished panel doesn't stop the run: its last debrief is still to come.
+    if (this.#controller.stopped || !this.#roundDebrief) {
       this.#roundEvents = [];
       this.#pendingDebrief = null;
       return;
@@ -396,7 +384,7 @@ export class BoardGuideMount {
    * `BoardScene#guideBannerClear()` check itself.
    */
   pollBanner(): void {
-    if (this.#controller.hidden) return;
+    if (this.#controller.stopped) return;
     // The falling edge of the walkthrough: a step the controller held back while it played shows now.
     const playing = this.#walkthroughPlaying();
     if (!playing && this.#lastWalkthroughPlaying) this.#scene.requestGuideRedraw();
@@ -693,7 +681,7 @@ export class BoardGuideMount {
     // would have to track them too, for no benefit: neither is ever the thing being spotlit).
     if (this.#lastPanel) this.#scene.children.bringToTop(this.#lastPanel.container);
     if (this.#lastCallout) this.#scene.children.bringToTop(this.#lastCallout.container);
-    this.#drawThreatPreview(view.step?.id ?? null);
+    this.#drawThreatPreview(view.step);
     return true;
   }
 
@@ -1028,8 +1016,8 @@ export class BoardGuideMount {
    * with no board model yet, no THW this turn (an alter-ego's panel prints REC, not THW — `BoardModel.me.stats`'s
    * own doc comment), a THW of 0, the scheme's rect not on the current phone tab, or nothing left to remove.
    */
-  #drawThreatPreview(stepId: string | null): void {
-    if (stepId !== THWART_STEP_ID) return;
+  #drawThreatPreview(step: LessonStep | null): void {
+    if (step?.extra !== "threatPreview") return;
     const model = this.#scene.guideBoardModel();
     if (!model) return;
     const thwTile = model.me.stats.find((tile) => tile.label === "THW");

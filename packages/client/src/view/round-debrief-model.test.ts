@@ -226,7 +226,7 @@ describe("newOnBoardLines", () => {
 
   test("the run's last lesson just finished: the unlocked note", () => {
     const rows = entries(["done", lesson("l1")], ["done", lesson("l2")]);
-    expect(newOnBoardLines(rows)).toEqual(["The Log tab just unlocked."]);
+    expect(newOnBoardLines(rows)).toEqual(["The Log tab is open. It lists everything that has happened."]);
   });
 
   test("empty run: nothing to say", () => {

@@ -303,7 +303,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   // `?screen=holdondemo`: the "Hold on!" overlay dev demo (guided mode G9b, `docs/guided-mode.md` §4).
   if (screen === "holdondemo") return { key: SCENES.holdOnDemo, data: {} };
   // `?screen=debrief[&final=1]`: the round debrief dev demo (guided mode G8, `docs/guided-mode.md` §4) — sample
-  // data for round 1, lessons 1-4 done, lesson 5 up next, the same state the real end-of-round-1 debrief shows.
+  // data for round 1, lessons 1-6 done, lesson 7 up next, the same state the real end-of-round-1 debrief shows.
   // `&final=1` shows every lesson done instead, the state the tutorial's own last debrief shows ("Keep playing ▸"
   // in place of "Round N ▸"). No live game underneath: "Round N+1 ▸"/"Keep playing ▸" and "Replay a lesson" both
   // just log to the console here.

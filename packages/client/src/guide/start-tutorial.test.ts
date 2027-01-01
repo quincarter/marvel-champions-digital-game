@@ -18,7 +18,10 @@ vi.mock("./tutorial-checkpoints.js", () => ({
   tutorialLessonsDoneBefore: () => ["how-to-win"],
 }));
 const overrides: (string | null)[] = [];
-vi.mock("./guide-store.js", () => ({ setGuideRunLevelOverride: (level: string | null) => overrides.push(level) }));
+vi.mock("./guide-store.js", async (original) => ({
+  ...(await original<typeof import("./guide-store.js")>()),
+  setGuideRunLevelOverride: (level: string | null) => overrides.push(level),
+}));
 
 const deferred = () => {
   let release!: () => void;
@@ -162,5 +165,15 @@ describe("startTutorialGame ownership", () => {
     expect(log).toEqual(["start", "a", "b", "c"]);
     expect(session.guidedRun).toBe(true);
     expect(session.guidedRunKind).toEqual({ kind: "tutorial" });
+  });
+
+  test("a tutorial stopped earlier doesn't keep this game from being resumed", async () => {
+    const { startTutorialGame } = await import("./start-tutorial.js");
+    const { guidePrefs, setGuidePrefs } = await import("./guide-store.js");
+    const { markTutorialSkipped } = await import("./guide-prefs.js");
+    setGuidePrefs(markTutorialSkipped(guidePrefs()));
+    session.store = storeLogging([]);
+    expect(await startTutorialGame()).toBe(true);
+    expect(guidePrefs().tutorial.skipped).toBe(false);
   });
 });

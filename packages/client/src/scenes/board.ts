@@ -5500,7 +5500,7 @@ export class BoardScene extends Phaser.Scene {
     return this.#logWhole && this.#focusRegion === "board";
   }
 
-  /** A guided run keeps the log locked until its last lesson (`view/log-gate-model.ts`). */
+  /** A guided run keeps the log locked until "Threat & thwarting" (`view/log-gate-model.ts`). */
   logLocked(): boolean {
     return this.#guide?.logGate().locked === true;
   }

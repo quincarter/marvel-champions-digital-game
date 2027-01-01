@@ -403,14 +403,14 @@ describe("guide/tutorial-lessons.ts driven by TUTORIAL_SCRIPT", () => {
       }
     }
 
-    // i === 8 declared Black Cat as defender: lesson 4 finishes, and round 2's lesson 5 becomes current once its
+    // i === 8 declared Black Cat as defender: the villain phase lesson finishes, and round 2's first becomes current once its
     // own step is re-observed against the post-defend state (already folded into the loop above via `observe`).
     expect(currentLesson(state)?.id).toBe("threat-and-thwarting");
     expect(currentStep(state)?.id).toBe("spotlight-scheme");
     expect(snapshot.state.round).toBe(2);
     expect(state.doneLessonIds).toContain("villain-phase");
 
-    // The round-1 debrief (G8) reads exactly this list — lessons 1-4 done, lesson 5 current, never stuck on
+    // The round-1 debrief (G8) reads exactly this list — the first six done, the seventh current, never stuck on
     // `villain-phase-order` or `declare-defender` even though `villain-phase-order` was never acknowledged.
     expect(lessonList(state).map((entry) => entry.status)).toEqual([
       ...Array<string>(6).fill("done"),

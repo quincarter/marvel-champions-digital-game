@@ -198,7 +198,7 @@ describe("addSaveData: progress and online copies", () => {
     expect(json(here.localStorage, "mc-guide")).toEqual({
       level: "hints",
       aspectLessonsDone: ["leadership", "justice"],
-      tutorial: { lessonsDone: ["one", "two"], finished: false },
+      tutorial: { lessonsDone: ["one", "two"], finished: false, finishedFirst: false },
     });
     expect((await addSaveData(file, ADD_ALL, here)).progress).toBe(false);
   });

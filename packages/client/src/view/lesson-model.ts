@@ -212,6 +212,8 @@ export interface LessonStep {
    * (`GuideControllerOptions.blocked`).
    */
   readonly overWalkthrough?: boolean;
+  /** What is drawn with the step besides its words: the resource legend in the side panel, or what the thwart removes. */
+  readonly extra?: "resources" | "threatPreview";
   /** Action ids left live while this step is up (§3.10's soft gate). Absent = the controller gates nothing extra. */
   readonly gate?: readonly string[];
 }

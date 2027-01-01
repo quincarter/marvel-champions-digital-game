@@ -72,7 +72,7 @@ describe("parseGuidePrefs", () => {
       "threat-and-thwarting",
     ];
     expect(record(1, { lessonsDone, finished: true })).toBe(true);
-    expect(record(1, { lessonsDone, finished: false })).toBe(false);
+    expect(record(1, { lessonsDone, finished: false }), "its lessons came from a save file").toBe(true);
     expect(record(1, { lessonsDone: ["threat-and-thwarting"], finished: true })).toBe(false);
     expect(record(1, { lessonsDone, finished: true, finishedFirst: false })).toBe(false);
     expect(record(2, { lessonsDone, finished: true })).toBe(false);

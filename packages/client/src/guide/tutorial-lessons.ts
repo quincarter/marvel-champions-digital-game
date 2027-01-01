@@ -217,6 +217,7 @@ const PAYING_FOR_CARDS: Lesson = {
   steps: [
     {
       id: "play-aunt-may",
+      extra: "resources",
       anchor: { kind: "card", code: AUNT_MAY },
       copy: {
         title: "Play Aunt May, as Peter Parker",
@@ -244,6 +245,7 @@ const PAYING_FOR_CARDS: Lesson = {
     },
     {
       id: "play-black-cat",
+      extra: "resources",
       anchor: { kind: "card", code: BLACK_CAT },
       copy: {
         title: "Play Black Cat",
@@ -261,6 +263,7 @@ const PAYING_FOR_CARDS: Lesson = {
     },
     {
       id: "play-interrogation-room",
+      extra: "resources",
       anchor: { kind: "card", code: INTERROGATION_ROOM },
       copy: {
         title: "Play Interrogation Room",
@@ -467,6 +470,7 @@ const THREAT_AND_THWARTING: Lesson = {
     FLIP_FIRST,
     {
       id: "thwart",
+      extra: "threatPreview",
       anchor: { kind: "action", id: "thwart" },
       copy: {
         title: "Thwart it",
@@ -490,6 +494,7 @@ const EVENTS: Lesson = {
   steps: [
     {
       id: "play-web-kick",
+      extra: "resources",
       anchor: { kind: "card", code: WEB_KICK },
       copy: {
         title: "One more thing to play",
@@ -655,6 +660,7 @@ const MINIONS_AND_ALLIES: Lesson = {
     },
     {
       id: "play-jessica",
+      extra: "resources",
       anchor: { kind: "card", code: JESSICA_JONES },
       copy: {
         title: "Call in Jessica Jones",
@@ -780,6 +786,7 @@ const BACK_TO_PETER: Lesson = {
     },
     {
       id: "play-web-shooter",
+      extra: "resources",
       anchor: { kind: "card", code: WEB_SHOOTER },
       copy: {
         title: "Build for next turn",

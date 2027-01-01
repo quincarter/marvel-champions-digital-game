@@ -17,6 +17,7 @@ import { CARDS_BY_ID } from "../content/pool.js";
 import type { GuideLevel } from "../guide/guide-prefs.js";
 import { cardNameOf } from "./card-win-name.js";
 import { t } from "../i18n/translate.js";
+import { logLessonOf } from "./log-gate-model.js";
 import type { LessonListEntry } from "./lesson-model.js";
 import { LESSON_WINDOW, lessonWindowStart } from "./lesson-window.js";
 import { formFactorFor, type FormFactor, type Rect } from "./layout.js";
@@ -107,15 +108,13 @@ export function lessonRowsOf(lessons: readonly LessonListEntry[]): readonly Roun
 }
 
 /**
- * The Log tab's own unlock note (`docs/guided-mode.md` §3.11: "The Log tab and the Log chip unlock after lesson
- * 5... Flip is taught in lesson 2, so it's live from the start" — which is why Flip never gets a line here).
- * `lessons.length` stands in for "lesson 5" generically, so this still reads right if the run's lesson count ever
- * changes: pending until the run's last lesson is done, then a one-line "just unlocked" note.
+ * The Log tab's own unlock note (`docs/guided-mode.md` §3.11): which lesson unlocks it, then that it is open. Flip is
+ * taught before the first debrief, so it never gets a line here.
  */
 export function newOnBoardLines(lessons: readonly LessonListEntry[]): readonly string[] {
   if (lessons.length === 0) return [];
-  const last = lessons[lessons.length - 1]!;
-  return last.status === "done" ? [t("debrief.logUnlocked")] : [t("debrief.logLocked", { n: lessons.length })];
+  const { lesson, done } = logLessonOf(lessons);
+  return [done ? t("debrief.logUnlocked") : t("debrief.logLocked", { n: lesson })];
 }
 
 // ---------------------------------------------------------------------------

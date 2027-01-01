@@ -28,7 +28,7 @@
  * opens the guide on the right lesson rather than the paying lesson.
  */
 import { appSession } from "../session.js";
-import { setGuideRunLevelOverride } from "./guide-store.js";
+import { guidePrefs, setGuidePrefs, setGuideRunLevelOverride } from "./guide-store.js";
 import { tutorialCheckpointFor, tutorialLessonsDoneBefore, type TutorialLessonId } from "./tutorial-checkpoints.js";
 
 export interface StartTutorialGameOptions {
@@ -101,6 +101,9 @@ export async function startTutorialGame(options: StartTutorialGameOptions = {}):
     if (store.state.game?.pendingChoice) await store.resolveChoice([]);
     if (!mineStill() || !playable()) return giveUp();
 
+    // "Stop tutorial" was about the game it was pressed in: this one can be resumed.
+    const prefs = guidePrefs();
+    if (prefs.tutorial.skipped) setGuidePrefs({ ...prefs, tutorial: { ...prefs.tutorial, skipped: false } });
     appSession().guidedRun = true;
     appSession().guidedRunKind = { kind: "tutorial" };
     appSession().guidedRunAlreadyDone = options.startAtLesson

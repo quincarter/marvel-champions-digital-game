@@ -72,7 +72,7 @@ function stringArray(value: unknown): readonly string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 }
 
-/** The first tutorial's lessons. Starting its last one from How to play marked it finished too. */
+/** The first tutorial's lessons. A save file added or replaced back then brought these over, but never `finished`. */
 const FIRST_LESSONS = ["how-to-win", "paying-for-cards", "hero-and-alter-ego", "villain-phase", "threat-and-thwarting"];
 
 function parseTutorialProgress(value: unknown, version: unknown): TutorialProgress {
@@ -84,7 +84,7 @@ function parseTutorialProgress(value: unknown, version: unknown): TutorialProgre
     finishedFirst:
       typeof record.finishedFirst === "boolean"
         ? record.finishedFirst
-        : version === 1 && record.finished === true && FIRST_LESSONS.every((id) => lessonsDone.includes(id)),
+        : version === 1 && FIRST_LESSONS.every((id) => lessonsDone.includes(id)),
     lessonsDone,
     // Finishing the first tutorial isn't finishing this one: a game left partway through it can still be resumed.
     finished: version !== 1 && record.finished === true,

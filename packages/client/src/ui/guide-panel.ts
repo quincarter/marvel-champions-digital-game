@@ -131,7 +131,7 @@ export interface McGuidePanelContent {
    * `secondaryLabel` when both happen to be set (never happens in practice: `secondaryLabel` only ever appears on
    * a lesson's first step, guided mode G7d, where `backLabel` is always null). */
   readonly backLabel?: string | null;
-  /** A second forward button beside the primary one — lesson 5's "How do I stop it?" (guided mode G7d,
+  /** A second forward button beside the primary one — the thwarting lesson's "How do I stop it?" (guided mode G7d,
    * `docs/guided-mode.md` §5.1 tile P03). Fires `McGuidePanelOptions.onSecondary`, not `onBack`. Shares the
    * footer's left-hand secondary slot with `backLabel`; see that field's own doc comment for why they never
    * collide in the tutorial's own data. */

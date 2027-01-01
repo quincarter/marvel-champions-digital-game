@@ -4625,7 +4625,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "lesson.firstGame": "Primera partida",
   "lesson.complete.title": "Tutorial completado",
   "lesson.complete.body":
-    "Ya conoces todo el juego: lo demás son cartas nuevas. Rino aún no está derrotado y todavía le queda su etapa II. Termina tu turno cuando quieras y acaba el combate. Las lecciones de los aspectos están en Aprende a jugar.",
+    "Ya conoces todo el juego: lo demás son cartas nuevas. Rino aún no está derrotado. Termina tu turno cuando quieras y acaba el combate. Las lecciones de los aspectos están en Aprende a jugar.",
   "lesson.complete.close": "Cerrar",
   "lesson.backToLessons": "Volver a las lecciones",
   "lesson.pressPay": "Toca Pagar",
@@ -4636,7 +4636,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "lesson.keysEither": "Pulsa {key} (o X en un mando) para usar estos botones.",
   "lesson.phase.heading": "Esta fase del villano",
   "lesson.phase.threat": "El plan avanza",
-  "lesson.phase.attack": "Rino te ataca",
+  "lesson.phase.attack": "Rino actúa",
   "lesson.phase.encounter": "Carta de Encuentro",
   "lesson.resources.heading": "Tipos de recurso",
   "lesson.resources.energy": "E — Energía",
@@ -4666,7 +4666,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "debrief.replay": "Repetir una lección",
   "debrief.keepPlaying": "Seguir jugando ▸",
   "debrief.round": "Ronda {round} ▸",
-  "debrief.logUnlocked": "La pestaña Registro se acaba de desbloquear.",
+  "debrief.logUnlocked": "La pestaña Registro ya está abierta. Ahí está todo lo que ha pasado.",
   "debrief.logLocked": "La pestaña Registro se desbloquea tras la lección {n}.",
   "debrief.line.blocked": "Has parado el golpe con {name}: buena decisión. Para eso están los aliados.",
   "debrief.line.undefended":

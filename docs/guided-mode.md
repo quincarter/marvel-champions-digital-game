@@ -98,8 +98,9 @@ The phase 4 ground rules apply unchanged ([phase4-screen-gaps.md §0](phase4-scr
     - **Pause has "Stop tutorial" and "Turn guide off"** whenever a guided run is active.
     - **Out of the game, every tutorial screen has Back** (hub, How to win, aspect pages), and the chooser has "No guide".
     - On desktop the side panel can also be collapsed, without stopping the lesson.
-11. **Tutorial progressive unlocks** (tiles D01/D03). The Log tab and the Log chip unlock after the last lesson. They
-    stay visible, dashed, with that lesson's number ("Lesson 11") as the reason. Flip is taught in lesson 4, so it's live from the start.
+11. **Tutorial progressive unlocks** (tiles D01/D03). The Log tab and the Log chip unlock after "Threat & thwarting".
+    They stay visible, dashed, with that lesson's number ("Lesson 7") as the reason. Flip is taught in lesson 4, so it's
+    live from the start.
 
 12. **Resuming a half-finished tutorial** (owner, 2026-09-29). Continue on a saved guided tutorial game asks "Resume
     the tutorial at lesson N?" Yes fast-forwards a fresh tutorial game to that lesson's start (the hub's start-at-lesson
@@ -315,8 +316,8 @@ This one plays a whole round slowly, then two more that each add one idea.
   `content/tutorial-lessons-es.ts`; `guide/tutorial-text.ts` puts them together when a step is shown.
 - **The rail and the debrief show five lessons at a time** (`view/lesson-window.ts`), around the current one.
 
-The round debrief (G8) opens after each round and names the lesson that comes next. After lesson 11 the last debrief
-unlocks the Log. The game then continues at the Hints level unless the player picks Full.
+The round debrief (G8) opens after each round and names the lesson that comes next. Lesson 7 unlocks the
+Log. After the last debrief the game continues at the Hints level unless the player picks Full.
 
 ### 5.2 Hint warnings (Full and Hints)
 
