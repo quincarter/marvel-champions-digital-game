@@ -2,12 +2,12 @@
 import type Phaser from "phaser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const layouts = vi.hoisted(() => ({ inUse: "playmat", chosen: [] as string[], onChoose: (_id: string): void => {} }));
+const layouts = vi.hoisted(() => ({ inUse: "own", chosen: [] as string[], onChoose: (_id: string): void => {} }));
 const screens = vi.hoisted(() => ({ couch: [] as string[] }));
 const session = vi.hoisted(() => ({ settings: { couchMode: "250", frameRate: "screen" } }));
 
 vi.mock("../table-layouts/index.js", () => ({
-  TABLE_LAYOUTS: ["classic", "playmat", "face-off"].map((id) => ({ id, name: { en: id, es: id } })),
+  TABLE_LAYOUTS: ["second", "own", "third"].map((id) => ({ id, name: { en: id, es: id } })),
   tableLayoutInUse: () => layouts.inUse,
   currentTableLayout: () => ({}),
   chooseTableLayout: async (id: string) => {
@@ -75,7 +75,7 @@ const note = (): Element | null => document.querySelector('[role="status"]');
 describe("the performance test", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    Object.assign(layouts, { inUse: "playmat", chosen: [], onChoose: () => {} });
+    Object.assign(layouts, { inUse: "own", chosen: [], onChoose: () => {} });
     screens.couch = [];
   });
   afterEach(() => void vi.useRealTimers());
@@ -124,7 +124,7 @@ describe("the performance test", () => {
     const run = runPerformanceTest(board);
     await vi.advanceTimersByTimeAsync(60_000);
     await run;
-    expect(layouts.chosen).toEqual(["playmat", "classic", "face-off", "playmat"]);
+    expect(layouts.chosen).toEqual(["own", "second", "third", "own"]);
     expect(screens.couch).toEqual(["off", "250"]);
     expect((launch.mock.calls[0]![1] as { sentence: string }).sentence.split("\n")).toHaveLength(5);
   });
@@ -139,7 +139,7 @@ describe("the performance test", () => {
     // No timer moves on: nothing waits for the rest of the measurement.
     await run;
     expect(screens.couch).toEqual(["off", "250"]);
-    expect(layouts.inUse).toBe("playmat");
+    expect(layouts.inUse).toBe("own");
     expect(note()).toBeNull();
     expect(redraws).not.toHaveBeenCalled();
     expect(launch).not.toHaveBeenCalled();
@@ -148,7 +148,7 @@ describe("the performance test", () => {
   it("gives the game back when a layout throws while drawing", async () => {
     const { board, resize } = table();
     resize.on("resize", () => {
-      if (layouts.inUse === "classic") throw new Error("drawing failed");
+      if (layouts.inUse === "second") throw new Error("drawing failed");
     });
     const run = runPerformanceTest(board).catch((error: Error) => error.message);
     await vi.advanceTimersByTimeAsync(60_000);
@@ -156,6 +156,6 @@ describe("the performance test", () => {
     expect(note()).toBeNull();
     expect(keyHeard()).toBe(true);
     expect(board.input.enabled).toBe(true);
-    expect(layouts.inUse).toBe("playmat");
+    expect(layouts.inUse).toBe("own");
   });
 });
