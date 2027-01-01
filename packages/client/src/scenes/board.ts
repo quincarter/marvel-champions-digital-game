@@ -2355,7 +2355,7 @@ export class BoardScene extends Phaser.Scene {
         moves ? { frame: this.#frame, model: this.#drawnModel, game: this.#drawnGame } : null,
         own,
       );
-      const searched = this.#foundUp?.cards.map((card) => card.pile) ?? null;
+      const searched = this.#foundUp?.cards ?? null;
       if (forward && this.#layout?.looseCards)
         this.#motion.shuffle(
           shufflesShownOf(state.lastEvents, moves ? own : null, state.game, state.perspectiveId, searched),

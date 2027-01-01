@@ -179,6 +179,26 @@ export function villainPickSpec(layout: string, sizes: readonly { width: number;
         expect(errors).toEqual([]);
       });
 
+      test.describe("with motion on", () => {
+        test.use({ reducedMotion: "no-preference" });
+        test("the encounter deck it searched is seen shuffled afterwards", async ({ page }) => {
+          test.setTimeout(150_000);
+          const errors = trackErrors(page);
+          await keepLayoutIn(page, layout);
+          await reach(page, "villain-search");
+          const shuffles = () =>
+            page.evaluate(() =>
+              (window as unknown as { __mcBoardDebug: { shuffles(): number } }).__mcBoardDebug.shuffles(),
+            );
+          await page.waitForTimeout(600);
+          await tap(page, (await offeredCards(page))[0]!);
+          expect(await shuffles()).toBe(0);
+          await tap(page, (await tileRects(page)).find(([key]) => key === "confirm")![1]);
+          await waitFor(async () => ((await shuffles()) === 1 ? true : null), "the deck seen shuffled", 15_000);
+          expect(errors).toEqual([]);
+        });
+      });
+
       test("is paid for on the table when it is a payment, with the phase off it", async ({ page }, info) => {
         test.setTimeout(150_000);
         const errors = trackErrors(page);

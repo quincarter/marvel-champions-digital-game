@@ -11,6 +11,7 @@
  *   pick comes to.
  * - `"apartment"`: Jessica Drew's Apartment (04034) searches the top five cards of the deck for one that may be taken,
  *   as the Human Torch community pack's Ignition does.
+ * - `"mixed"`: Parental Guidance (27003) offers the events of the hand and of the discard pile together.
  */
 import type { AnyCard } from "@mc/content";
 import type { GameState, InstanceId } from "@mc/engine";
@@ -20,15 +21,17 @@ import type { EngineHost, SessionConfig } from "../engine/host.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { appSession, useDevHost } from "../session.js";
 import { codeOf, ids, nextTurn, type Turn } from "./dev-game-steps.js";
-import { play } from "./dev-hand-pick-game.js";
+import { GEORGE_STACY, GEORGE_STACY_DEV_CONFIG, play } from "./dev-hand-pick-game.js";
 import { SessionStore } from "./session-store.js";
 
-export const FLYOUTS = ["patrol", "target", "target-many", "apartment"] as const;
+export const FLYOUTS = ["patrol", "target", "target-many", "apartment", "mixed"] as const;
 export type Flyout = (typeof FLYOUTS)[number];
 
 const TURN_THE_TIDE = "15015";
 const HYDRA_PATROL = "04154";
 const APARTMENT = "04034";
+
+const PARENTAL_GUIDANCE = "27003";
 
 const PATROL: SessionConfig = {
   scenarioId: "crossbones",
@@ -86,7 +89,7 @@ async function patrolState(count: number): Promise<GameState> {
 
 /** The host `which` is played on: an ordinary one, or one that starts from the staged table. */
 export async function flyoutHost(which: Flyout): Promise<EngineHost> {
-  return which === "apartment"
+  return which === "apartment" || which === "mixed"
     ? new LocalEngineHost()
     : new DevStateHost(await patrolState(which === "target-many" ? 6 : 1), POOL_DEPS);
 }
@@ -108,6 +111,19 @@ async function startApartment(store: SessionStore): Promise<void> {
     (id) => codeOf(game, id) === APARTMENT,
   );
   await store.dispatch(use.example);
+}
+
+/** George Stacy is paid for with events, so that some lie in the discard pile beside the two kept in the hand. */
+async function startMixed(store: SessionStore): Promise<void> {
+  const kept = [PARENTAL_GUIDANCE, "27002", "27004"];
+  await store.start({
+    ...GEORGE_STACY_DEV_CONFIG,
+    stack: { players: { 0: ids(GEORGE_STACY, ...kept, "27005", "27005") } },
+  });
+  const first = (await nextTurn(store)) ?? missing("no first turn");
+  await play(store, first, GEORGE_STACY, kept);
+  const turn = (await nextTurn(store)) ?? missing("no turn after George Stacy is played");
+  await play(store, turn, PARENTAL_GUIDANCE, kept);
 }
 
 /** Scarlet Witch thwarts the last threat off Hydra Patrol; what comes before the question asked for is answered. */
@@ -133,12 +149,13 @@ async function startPatrol(store: SessionStore, which: Flyout): Promise<void> {
 }
 
 export async function startFlyout(store: SessionStore, which: Flyout): Promise<void> {
-  await (which === "apartment" ? startApartment(store) : startPatrol(store, which));
+  if (which === "mixed") await startMixed(store);
+  else await (which === "apartment" ? startApartment(store) : startPatrol(store, which));
   const kind = which === "target" || which === "target-many" ? "chooseTarget" : "chooseCards";
   if (store.state.game?.pendingChoice?.prompt.kind !== kind) missing(`${which} asked for no card`);
 }
 
 export async function startFlyoutDevGame(which: Flyout): Promise<void> {
-  if (which !== "apartment") useDevHost(await flyoutHost(which));
+  if (which !== "apartment" && which !== "mixed") useDevHost(await flyoutHost(which));
   await startFlyout(appSession().store, which);
 }

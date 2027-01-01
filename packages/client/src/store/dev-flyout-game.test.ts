@@ -24,6 +24,12 @@ describe("the questions whose cards come out over the table, in real games", () 
     );
   }, 120_000);
 
+  test("Parental Guidance's events come from the hand and the discard pile", async () => {
+    const { game, choice } = await asked("mixed");
+    const piles = foundQuestionOf(game, choice, [], gameDeps())!.cards.map(({ pile }) => pile.kind);
+    expect(new Set(piles)).toEqual(new Set(["hand", "discard"]));
+  }, 120_000);
+
   test("a search that may take nothing can be sent with nothing picked", async () => {
     const { game, choice } = await asked("apartment");
     expect(foundQuestionOf(game, choice, [], gameDeps())!.cards.length).toBeGreaterThan(0);

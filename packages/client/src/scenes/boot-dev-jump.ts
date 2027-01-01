@@ -1663,17 +1663,19 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     await startDeckPickDevGame(DECK_PICKS.find((pick) => pick === params.get("pick")) ?? "few");
     return { key: SCENES.board, data: {} };
   }
-  // `&fixture=villain-pay` (#1829): a payment asked in the villain phase (`store/dev-villain-pay-game.ts`).
-  if (screen === "board" && params.get("fixture") === "villain-pay") {
+  // `&fixture=villain-pay|villain-search` (#1829): a payment or a search in the villain phase (`store/dev-villain-pay-game.ts`).
+  const villainAsks = params.get("fixture");
+  if (screen === "board" && (villainAsks === "villain-pay" || villainAsks === "villain-search")) {
     const { store } = appSession();
     if (!gameRunning(store)) {
-      const { startVillainPayGame } = await import("../store/dev-villain-pay-game.js");
+      const games = await import("../store/dev-villain-pay-game.js");
+      const start = villainAsks === "villain-pay" ? games.startVillainPayGame : games.startVillainSearchGame;
       // The walkthrough only collects beats while Board is mounted.
-      onceBoardIsUp(await startVillainPayGame(store));
+      onceBoardIsUp(await start(store));
     }
     return { key: SCENES.board, data: {} };
   }
-  // `&fixture=flyout&pick=patrol|target|target-many|apartment` (#1829): cards that come out over the table to be picked (`store/dev-flyout-game.ts`).
+  // `&fixture=flyout&pick=patrol|target|target-many|apartment|mixed` (#1829): cards that come out over the table to be picked (`store/dev-flyout-game.ts`).
   if (screen === "board" && params.get("fixture") === "flyout") {
     const { FLYOUTS, startFlyoutDevGame } = await import("../store/dev-flyout-game.js");
     await startFlyoutDevGame(FLYOUTS.find((pick) => pick === params.get("pick")) ?? "patrol");
