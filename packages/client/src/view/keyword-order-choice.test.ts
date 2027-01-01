@@ -6,12 +6,15 @@
  */
 import { applyCommand, type Command, type GameState, type PendingChoice } from "@mc/engine";
 import { cardId, glossaryEntry, trait } from "@mc/content";
-import { beforeAll, describe, expect, test } from "vitest";
+import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
+import { setArtLanguage } from "../art/art-source.js";
+import { GLOSSARY_ES } from "../content/glossary-es.js";
 import { POOL_DEPS } from "../content/pool.js";
 import { EngineSessionCore } from "../engine/session-core.js";
 import { inLanguage } from "../i18n/translate.js";
 import { choiceSourcePanelOf } from "./choice-source-panel.js";
 import { firstSentence, keywordOrderTilesOf } from "./keyword-order-choice.js";
+import { optionLabelOf } from "./names.js";
 
 const run = (state: GameState, command: Command): GameState => {
   const result = applyCommand(state, command, POOL_DEPS);
@@ -26,6 +29,15 @@ const answerDefault = (state: GameState): GameState => {
     choiceId: choice.choiceId,
     selectedOptionIds: choice.options.slice(0, choice.minSelections).map((option) => option.optionId),
   });
+};
+
+afterEach(() => {
+  setArtLanguage("en");
+  vi.unstubAllGlobals();
+});
+const inSpanish = (): void => {
+  vi.stubGlobal("__CARD_LANGS__", "en,es");
+  setArtLanguage("es");
 };
 
 let asked: { state: GameState; choice: PendingChoice } | null = null;
@@ -106,6 +118,22 @@ describe("the keyword-order choice tiles", () => {
     expect(tiles.get("1")!.line).toBe(firstSentence(glossaryEntry("teamwork")!.definition));
   });
 
+  test("in Spanish, the keyword's name and its glossary line are Spanish, in a loop's order too", () => {
+    inSpanish();
+    const { choice } = asked!;
+    const loop: PendingChoice = {
+      ...choice,
+      prompt: { kind: "orderLoopKeywords" },
+      options: choice.options.map((option) => ({ ...option, label: `${option.label}: Hydra Bomber` })),
+    };
+    for (const each of [choice, loop]) {
+      expect([...keywordOrderTilesOf(each)!.values()].map(({ name, line }) => [name, line])).toEqual([
+        ["Ataque veloz", firstSentence(GLOSSARY_ES["quickstrike"]!.definition)],
+        ["Trabajo en equipo", firstSentence(GLOSSARY_ES["teamwork"]!.definition)],
+      ]);
+    }
+  });
+
   test("any other choice has no tiles", () => {
     expect(keywordOrderTilesOf({ ...asked!.choice, prompt: { kind: "orderPlayers" } as never })).toBeNull();
   });
@@ -156,6 +184,21 @@ describe("retaliate that waited for Gang-Up (01189) to finish (#1827)", () => {
     );
     const [first] = inLanguage("es", tiles);
     expect([first!.name, first!.line]).toEqual(["Represalia 1", "Inflige 1 de daño a Rhino."]);
+  });
+
+  test("where an option is a line of words, two attackers of one name say which attack, in both languages", async () => {
+    const { state, choice } = await ganged();
+    const labels = () => choice.options.map((option) => optionLabelOf(state, option));
+    expect(labels()).toEqual([
+      "Retaliate 1: Rhino",
+      "Retaliate 1: Hydra Mercenary (attack 2)",
+      "Retaliate 1: Hydra Mercenary (attack 3)",
+    ]);
+    inSpanish();
+    const [villain, first, second] = labels();
+    expect(villain).toBe("Represalia 1: Rhino");
+    expect(first).toMatch(/^Represalia 1: .+ \(ataque 2\)$/);
+    expect(second).toMatch(/^Represalia 1: .+ \(ataque 3\)$/);
   });
 
   test("a held toughness reads as its character getting a tough status card", async () => {

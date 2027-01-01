@@ -29,7 +29,8 @@
  *
  * Held toughness, held retaliate and a revealed minion's quickstrike and teamwork are forced responses of one moment, so
  * the first player orders them (RRG 1.8 "Forced", p. 20; "First Player", p. 19; "Simultaneous Resolution", p. 40) where
- * the order can matter: the reveal frame's `keywords` stage (`stepRevealKeywords` in `reveal.ts`).
+ * the order can matter: the reveal frame's `keywords` stage (`stepRevealKeywords` in `reveal.ts`; `orderMatters` in
+ * `reveal-forced-order.ts`). A reveal inside another's step hands both outward as it finishes (`handHeldOutward`).
  */
 
 import { type Ctx, updateFrame } from "../ctx.js";

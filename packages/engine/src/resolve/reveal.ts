@@ -68,7 +68,14 @@ import { asksTraitGrants, hasCandidates, heard } from "./triggers.js";
 import { noteUnoffered, pushWindow } from "./window.js";
 import { markPreThenUnresolved } from "./then.js";
 import { hasPerPlayerMainSchemes, mainSchemesFor } from "../per-player-main-schemes.js";
-import { heldRetaliateNow, holdRetaliates, retaliateDamage } from "./reveal-hold.js";
+import { type ForcedStep, orderMatters } from "./reveal-forced-order.js";
+import {
+  heldRetaliateNow,
+  holdingReveal,
+  holdRetaliates,
+  holdToughnessForReveal,
+  retaliateDamage,
+} from "./reveal-hold.js";
 import { base, eventFrame, type Frame, gameAbilityFrames, gameAbilityIds, pushEvent } from "./frames.js";
 
 /**
@@ -627,7 +634,7 @@ const REVEAL_KEYWORD_LABELS: Readonly<Record<RevealKeyword, string>> = {
  * is asked (answer 37A): teamwork activates it against its new player.
  */
 function stepRevealKeywords(ctx: Ctx, entered: Frame<"reveal">): void {
-  const frame = entered.keywordOrder === undefined ? handRetaliateOutward(ctx, entered) : entered;
+  const frame = entered.keywordOrder === undefined ? handHeldOutward(ctx, entered) : entered;
   const order = frame.keywordOrder ?? forcedStepOrder(ctx, frame);
   if (order === null) return;
   const [next, ...rest] = order;
@@ -654,27 +661,18 @@ function finishRevealKeywords(ctx: Ctx, frame: Frame<"reveal">): void {
 }
 
 /**
- * A reveal inside another's step is part of that step, so the retaliate it held waits for the outer reveal's end
- * (`holdingReveal`). Returns the frame as it now stands.
+ * A reveal inside another's step is part of that step (RRG 1.8 "Reveal", p. 38), so the toughness and retaliate it held
+ * wait for the outer reveal's end (`holdingReveal`), where the first player orders them with what that one held. Returns
+ * the frame as it now stands.
  */
-function handRetaliateOutward(ctx: Ctx, frame: Frame<"reveal">): Frame<"reveal"> {
-  const { heldRetaliate: held, ...rest } = frame;
-  if (held === undefined || !holdRetaliates(ctx, held)) return frame;
+function handHeldOutward(ctx: Ctx, frame: Frame<"reveal">): Frame<"reveal"> {
+  const { heldToughness, heldRetaliate, ...rest } = frame;
+  if ((heldToughness ?? heldRetaliate) === undefined || !holdingReveal(ctx.state)) return frame;
+  for (const id of heldToughness ?? []) holdToughnessForReveal(ctx, id);
+  holdRetaliates(ctx, heldRetaliate ?? []);
   setFrame(ctx, rest);
   return rest;
 }
-
-/** One forced response of the `keywords` stage that would do something if it resolved now (`RevealForcedStep`). */
-type ForcedStep =
-  | { readonly kind: "toughness"; readonly id: RevealForcedStep; readonly character: InstanceId }
-  | {
-      readonly kind: "retaliate";
-      readonly id: RevealForcedStep;
-      readonly character: InstanceId;
-      readonly attacker: InstanceId;
-      readonly amount: number;
-    }
-  | { readonly kind: "minion"; readonly id: RevealKeyword; readonly character: InstanceId };
 
 /** What `step` would do if it resolved now, or null for nothing. */
 function forcedStepNow(ctx: Ctx, frame: Frame<"reveal">, step: RevealForcedStep): ForcedStep | null {
@@ -704,31 +702,23 @@ const retaliateOf = (frame: Frame<"reveal">, step: RevealForcedStep): HeldRetali
   step.startsWith(RETALIATE_STEP) ? frame.heldRetaliate?.[Number(step.slice(RETALIATE_STEP.length))] : undefined;
 
 /**
- * Whether the order of two forced responses can change what they do:
- * - toughness and a retaliate against that same character: the damage removes the tough status card, or lands before it;
- * - a revealed minion's quickstrike or teamwork and a retaliate against that minion: the damage may defeat it first;
- * - two retaliates against different attackers: the first's damage can take the second's character out of play;
- * - the revealed minion's toughness and its quickstrike or teamwork, when the hero it is engaged with has retaliate: that
- *   hero strikes back as the attack ends (an ally that may defend is not looked at: who defends is not known yet);
- * - quickstrike and teamwork on one minion (the owner's answers 34B and 37A).
+ * A forced response as the order prompt names it. `all`: the ones asked about. Two retaliates against attackers of one
+ * name, for one amount, say which attack each answers, counted from 1 in the order the attacks were made.
  */
-function orderMatters(ctx: Ctx, a: ForcedStep, b: ForcedStep): boolean {
-  if (a.kind === "retaliate" && b.kind === "retaliate") return a.attacker !== b.attacker;
-  if (a.kind === "retaliate") return a.attacker === b.character;
-  if (b.kind === "retaliate") return b.attacker === a.character;
-  if (a.kind === b.kind) return a.kind === "minion";
-  if (a.character !== b.character) return false;
-  const engagedWith = getInstance(ctx.state, a.character)?.engagedWith;
-  const player = ctx.state.players.find((p) => p.playerId === engagedWith);
-  return (
-    player?.identity.form === "hero" && keywordTotal(ctx.state, player.identity.instanceId, "retaliate", ctx.deps) > 0
-  );
-}
-
-const forcedStepLabel = (ctx: Ctx, step: ForcedStep): string => {
+const forcedStepLabel = (ctx: Ctx, step: ForcedStep, all: readonly ForcedStep[]): string => {
   if (step.kind === "minion") return REVEAL_KEYWORD_LABELS[step.id];
   if (step.kind === "toughness") return `Toughness: ${displayNameOf(ctx.state, step.character)}`;
-  return `Retaliate ${step.amount}: ${displayNameOf(ctx.state, step.attacker)}`;
+  const attacker = displayNameOf(ctx.state, step.attacker);
+  const twin = all.some(
+    (other) =>
+      other.kind === "retaliate" &&
+      other.id !== step.id &&
+      other.amount === step.amount &&
+      displayNameOf(ctx.state, other.attacker) === attacker,
+  );
+  if (!twin) return `Retaliate ${step.amount}: ${attacker}`;
+  const attack = Number(step.id.slice(RETALIATE_STEP.length)) + 1;
+  return `Retaliate ${step.amount}: ${attacker} (attack ${attack})`;
 };
 
 /**
@@ -745,7 +735,7 @@ function forcedStepOrder(ctx: Ctx, frame: Frame<"reveal">): readonly RevealForce
   ];
   const minion = REVEAL_KEYWORDS.filter((keyword) => revealKeywordApplies(ctx, frame, keyword));
   const live = [...held, ...minion].flatMap((step) => forcedStepNow(ctx, frame, step) ?? []);
-  const asked = live.filter((step) => live.some((other) => other !== step && orderMatters(ctx, step, other)));
+  const asked = live.filter((step) => live.some((other) => other !== step && orderMatters(ctx, live, step, other)));
   if (asked.length === 0) return [...held, ...minion];
   if (!frame.answer) {
     const retaliates = asked.flatMap((step) =>
@@ -770,7 +760,7 @@ function forcedStepOrder(ctx: Ctx, frame: Frame<"reveal">): readonly RevealForce
       },
       options: asked.map((step) => ({
         optionId: step.id,
-        label: forcedStepLabel(ctx, step),
+        label: forcedStepLabel(ctx, step, asked),
         ref: { kind: "card", instanceId: step.kind === "retaliate" ? step.attacker : step.character } as const,
       })),
       minSelections: asked.length,
@@ -978,7 +968,7 @@ function placeHeldToughness(ctx: Ctx, frame: Frame<"reveal">): Frame<"reveal"> {
 function releaseHeld(ctx: Ctx, frameId: FrameId, ignoring?: InstanceId): void {
   const ended = findFrame(ctx.state, frameId);
   if (ended?.kind !== "reveal") return;
-  const found = handRetaliateOutward(ctx, ended);
+  const found = handHeldOutward(ctx, ended);
   if (found.heldRetaliate === undefined) {
     openHeldResponses(ctx, frameId, ignoring);
     return;

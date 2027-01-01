@@ -9,10 +9,12 @@ import { glossaryEntry, type GlossaryId } from "@mc/content";
 import type { GameState, InstanceId, PendingChoice } from "@mc/engine";
 import { t } from "../i18n/translate.js";
 import { cardName } from "./names.js";
+import { localizedOptionLabel } from "./option-label-text.js";
+import { glossaryWordsOf } from "./rules-reference.js";
 
 export interface KeywordOrderTile {
   readonly optionId: string;
-  /** "Quickstrike", "Teamwork": the name the engine gave the option (for `orderLoopKeywords`, the keyword alone). */
+  /** "Quickstrike", "Teamwork": the engine's name for the option (for `orderLoopKeywords`, the keyword alone), in the app language. */
   readonly name: string;
   /**
    * `orderLoopKeywords` only: the minion the keyword belongs to, which no source card shows (several minions can be
@@ -89,14 +91,15 @@ export function keywordOrderTilesOf(
     }
     const keyword = keywordOf(option.optionId);
     if (keyword === null) continue;
-    const line = firstSentence(glossaryEntry(keyword as GlossaryId)?.definition ?? "");
+    const entry = glossaryEntry(keyword as GlossaryId);
+    const line = entry ? firstSentence(glossaryWordsOf(entry).definition) : "";
     const subject = subjects?.get(option.optionId);
     if (subject) {
-      const name = keyword.charAt(0).toUpperCase() + keyword.slice(1);
+      const name = localizedOptionLabel(keyword.charAt(0).toUpperCase() + keyword.slice(1));
       tiles.push([option.optionId, { optionId: option.optionId, name, line, ...subject }]);
       continue;
     }
-    tiles.push([option.optionId, { optionId: option.optionId, name: option.label, line }]);
+    tiles.push([option.optionId, { optionId: option.optionId, name: localizedOptionLabel(option.label), line }]);
   }
   return tiles.length > 0 ? new Map(tiles) : null;
 }
