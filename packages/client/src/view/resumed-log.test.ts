@@ -130,7 +130,7 @@ describe("takeHandOver (#1827)", () => {
     }
     const handOver = (from: number) => {
       const logAt = new Map<number, TableRecords>();
-      const input = { trail, from, version, log: logs[0]!, cardHistory: histories[0]!, logAt, append };
+      const input = { trail, from, version, lastEvents: [], log: logs[0]!, cardHistory: histories[0]!, logAt, append };
       return { ...takeHandOver(input), logAt };
     };
 
@@ -145,5 +145,43 @@ describe("takeHandOver (#1827)", () => {
     expect([...handOver(version).logAt.keys()]).toEqual([version - 1]);
     // Undone past the command that ended setup.
     expect([...handOver(version + 1).logAt.keys()]).toEqual([]);
+  });
+});
+
+describe("takeHandOver after an Undo during the wait (#1827)", () => {
+  it("takes the newest command from the trail, as the Undo's update has no events", async () => {
+    const store = new SessionStore(new LocalEngineHost(new MemoryGameStorage()));
+    await store.start({
+      scenarioId: "rhino",
+      difficulty: "standard",
+      players: [{ starterDeckId: "core-spider-man-justice" }],
+      seed: 7,
+    });
+    await store.resolveChoice([]);
+    const from = store.state.version;
+    const { actions } = store.state.legal!;
+    if (actions.kind !== "turn") throw new Error(`no turn: ${actions.kind}`);
+    await store.dispatch(actions.legal.find((entry) => entry.action.kind === "changeForm")!.example);
+    expect(await store.rewindTo(from)).toBe(true);
+    const { commandTrail: trail, version, lastEvents, game, perspectiveId } = store.state;
+    expect([version, lastEvents]).toEqual([from, []]);
+
+    const append = (log: LogState, events: Parameters<typeof appendEvents>[1]): LogState =>
+      appendEvents(log, events, game!, perspectiveId, POOL_DEPS);
+    const logAt = new Map<number, TableRecords>();
+    const input = { trail, from, version, lastEvents, logAt, append };
+    const handed = takeHandOver({ ...input, log: emptyLog(), cardHistory: emptyCardHistoryLog() });
+    // The command that ended setup, which nothing else would bring.
+    expect(handed.latest).toEqual(trail[from - 1]!.events);
+    expect(handed.latest.length).toBeGreaterThan(0);
+    expect([...logAt.keys()]).toEqual([from - 1]);
+
+    // A trail a beat late leaves the update's own events; so does an Undo past the command that ended setup.
+    const own = [{ type: "roundStarted", round: 1 } as const];
+    const late = { ...input, trail: trail.slice(0, -1), lastEvents: own, logAt: new Map<number, TableRecords>() };
+    expect(takeHandOver({ ...late, log: emptyLog(), cardHistory: emptyCardHistoryLog() }).latest).toBe(own);
+    const past = { ...input, from: version + 1, lastEvents: own, logAt: new Map<number, TableRecords>() };
+    expect(takeHandOver({ ...past, log: emptyLog(), cardHistory: emptyCardHistoryLog() }).latest).toBe(own);
+    expect(past.logAt.size).toBe(0);
   });
 });

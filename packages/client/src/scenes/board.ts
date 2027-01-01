@@ -2244,11 +2244,14 @@ export class BoardScene extends Phaser.Scene {
       const history = state.resumedHistory;
       const from = history.length > 0 ? null : this.#logFrom;
       this.#logFrom = null;
+      /** The newest command's events, for the log, the cards' history and the refill. */
+      let newest = state.lastEvents;
       if (from !== null) {
         const handed = takeHandOver({
           trail: state.commandTrail,
           from,
           version: state.version,
+          lastEvents: state.lastEvents,
           log: this.#log,
           cardHistory: this.#cardHistory,
           logAt: this.#logAt,
@@ -2258,6 +2261,7 @@ export class BoardScene extends Phaser.Scene {
         this.#log = handed.log;
         this.#cardHistory = handed.cardHistory;
         this.#refill = handed.refill;
+        newest = handed.latest;
       }
       if (history.length > 0) {
         const parts = seed
@@ -2302,14 +2306,14 @@ export class BoardScene extends Phaser.Scene {
           (log, at) => keep(log, at + before.length),
         );
       }
-      const latest = eventsForBlindLog(state.lastEvents, blind);
+      const latest = eventsForBlindLog(newest, blind);
       logBefore = this.#log;
       this.#log = appendEvents(this.#log, latest, state.game, state.perspectiveId, gameDeps());
       // A resumed game's past stays out of the cards' history: it would stand there as one command.
-      this.#cardHistory = appendCardHistory(this.#cardHistory, state.lastEvents);
+      this.#cardHistory = appendCardHistory(this.#cardHistory, newest);
       // A game resumed mid-refill has the refill's earlier draws only in its history.
       if (history.length > 0) this.#refill = trackRefill(NO_REFILL, history).tracker;
-      const refill = trackRefill(this.#refill, state.lastEvents);
+      const refill = trackRefill(this.#refill, newest);
       this.#refill = refill.tracker;
       this.#refillEnded = refill.ended;
       // Mirrored for Pause's "Jump to a moment" (`session.ts`'s own doc comment on `gameLog`). `#logBeforePhase` is set

@@ -551,6 +551,15 @@ describe("the wait after a mulligan, on the setup screen (#1827)", () => {
     expect(labels()).not.toContain("Continue");
     expect(labels().some((label) => label.startsWith("Keep all"))).toBe(true);
     expect(env.texts.filter((words) => words === "NEW")).toHaveLength(1);
+    // Picked for this mulligan, its own tag stands where NEW did.
+    for (let i = 0; i < now.game.players[0]!.hand.length; i++)
+      for (const key of ["next", "activate"] as GamepadIntent[]) env.intent(key);
+    expect(labels()).toContain(`Mulligan ${now.game.players[0]!.hand.length}`);
+    expect(env.texts).not.toContain("NEW");
+    for (let i = 0; i < now.game.players[0]!.hand.length; i++) {
+      env.intent("activate");
+      env.intent("previous");
+    }
     press("Keep all");
     await vi.waitFor(() => expect(wentToBoard()).toBe(true));
   });

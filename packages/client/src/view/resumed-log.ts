@@ -55,18 +55,20 @@ export interface TableRecords {
  * What a table handed over by the setup screen (`from`, `commandsMissed`) folds before the latest command: each command
  * it missed, one at a time as live play would have. `logAt` is given the records as they stood before each command an
  * Undo can take back, the latest among them, by the version Undo goes back to; the records up to, not including, the
- * latest are returned.
+ * latest are returned, with the latest command's events. Those are the trail's: an Undo by another player during the
+ * wait brings an update with no events of its own (`lastEvents`, which stand in only while the trail is a beat late).
  */
 export function takeHandOver(input: {
   readonly trail: readonly { readonly events: readonly GameEvent[] }[];
   readonly from: number;
   readonly version: number;
+  readonly lastEvents: readonly GameEvent[];
   readonly log: LogState;
   readonly cardHistory: CardHistoryLog;
   readonly logAt: Map<number, TableRecords>;
   readonly append: (log: LogState, events: readonly GameEvent[]) => LogState;
-}): TableRecords {
-  const { trail, from, version, logAt, append } = input;
+}): TableRecords & { readonly latest: readonly GameEvent[] } {
+  const { trail, from, version, lastEvents, logAt, append } = input;
   let { log, cardHistory } = input;
   let refill = NO_REFILL;
   commandsMissed(trail, from, version).forEach((events, i) => {
@@ -76,6 +78,7 @@ export function takeHandOver(input: {
     refill = trackRefill(refill, events).tracker;
   });
   // (Not after an Undo past the command that ended setup.)
-  if (from >= 1 && from <= version) logAt.set(version - 1, { log, cardHistory, refill });
-  return { log, cardHistory, refill };
+  if (from < 1 || from > version) return { log, cardHistory, refill, latest: lastEvents };
+  logAt.set(version - 1, { log, cardHistory, refill });
+  return { log, cardHistory, refill, latest: trail[version - 1]?.events ?? lastEvents };
 }

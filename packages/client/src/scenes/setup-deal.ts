@@ -1431,7 +1431,8 @@ export class SetupDealScene extends Phaser.Scene {
     if (onTable) {
       drawHandCard(this, this.#art, slot, card, picked ? t("setupScreen.swap") : null);
     } else drawHeldCard(this, this.#art, slot, card, picked ? t("setupScreen.mulliganTag") : null);
-    if (this.#isNew(card.instanceId)) this.#drawNewMark(slot);
+    // A picked card says so where the mark would stand.
+    if (!picked && this.#isNew(card.instanceId)) this.#drawNewMark(slot);
 
     addTapTarget(this, slot, {
       onTap: () => this.#toggle(card.instanceId),
