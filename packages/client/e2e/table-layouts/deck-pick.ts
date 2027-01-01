@@ -188,7 +188,7 @@ function shuffledAt(layout: Layout, size: Size) {
   });
 }
 
-/** Heimdall: one of three is discarded, and the same answer asks the order of the two left while it still flies. */
+/** Heimdall: one of three is discarded, and the same answer asks the order of the two left, which stay where they lie. */
 function followedAt(layout: Layout, size: Size) {
   test.describe("with motion on", () => {
     test.use({ reducedMotion: "no-preference" });

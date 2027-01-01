@@ -1,5 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, focusRect, handInstanceFor, settle, trackPageErrors, waitFor } from "../helpers.js";
+import {
+  activeScenes,
+  clickText,
+  focusRect,
+  handInstanceFor,
+  hasText,
+  settle,
+  trackPageErrors,
+  waitFor,
+} from "../helpers.js";
 import { PAD, installPad, padTap, padWake } from "../pad-e2e-helpers.js";
 import { openApp } from "../wave6-helpers-b.js";
 import { installWave6Helpers } from "../wave6-helpers-a.js";
@@ -88,6 +97,12 @@ export function searchedOnTableTests(table: string, pick: Pick, sizes: readonly 
       const asker = (await tileRects(page)).some(([key]) => key === "option:held-source");
       expect(asker, "the table asks, not a popup over it").toBe(true);
       await shot(page, table, `make-the-call-${size.width}`);
+      const peekBack = async () => (await tileRects(page)).find(([key]) => key === "peek-back")?.[1] ?? null;
+      await clickText(page, "Peek", { until: async () => (await peekBack()) !== null });
+      expect(await hasText(page, "Make the Call: make the Call"), "the banner names the card once").toBe(false);
+      await page.keyboard.press("Escape");
+      await waitFor(() => ally(page), "the allies again", 20_000);
+      await page.waitForTimeout(900);
       await page.keyboard.press("Escape");
       await waitFor(async () => ((await ally(page)) ? null : true), "backed out");
       await settle(page);

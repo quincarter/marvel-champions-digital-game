@@ -53,6 +53,7 @@ const PROMPTS = {
   "cost-two": "chooseCostCards",
   research: "chooseCards",
   meditate: "chooseTarget",
+  "meditate-twice": "chooseTarget",
   bunker: "chooseTarget",
 } as const;
 
@@ -474,6 +475,35 @@ export function heldPickTests(layout: Layout): void {
     await padTap(page, PAD.a);
     await waitFor(async () => (await pending(page)) !== "chooseCostCards", "the cost paid");
     expect(await discardOf(page)).toContain(card);
+    expect(errors).toEqual([]);
+  });
+
+  test("a question that comes with a card still in the air is asked on the table, not in a popup", async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await layout.keep(page);
+    await open(page, "meditate-twice");
+    const choiceId = () => gameFacts<string | null>(page, "(s) => s.game.pendingChoice?.choiceId ?? null");
+    const asked = await choiceId();
+    await press(page, (await offeredOf(page))[0]!);
+    const running = () =>
+      page.evaluate(
+        () =>
+          (
+            window as unknown as { __mcBoardDebug: { looseMotion(): { running: boolean } } }
+          ).__mcBoardDebug.looseMotion().running,
+      );
+    const confirm = centre((await stop(page, "confirm"))!);
+    await page.mouse.click(confirm.x, confirm.y);
+    await waitFor(async () => ((await choiceId()) !== asked ? true : null), "the second question");
+    expect(await running(), "the first card is still in the air").toBe(true);
+    await waitFor(async () => ((await running()) ? null : true), "the card at rest");
+    await waitFor(() => stop(page, "option:held-source"), "asked on the table");
+    await ready(page);
+    const next = (await offeredOf(page))[0]!;
+    await press(page, next);
+    expect(await picked(page)).toEqual([next]);
     expect(errors).toEqual([]);
   });
 
