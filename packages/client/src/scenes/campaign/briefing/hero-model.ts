@@ -4,21 +4,19 @@
  */
 import type { PictureSource } from "@mc/ui";
 import { CAMPAIGN_ART, campaignStoryArtFor } from "../../../art/campaign-art.js";
-import { packFileArt } from "../../../art/pack-art.js";
-import { packCampaignEntryOf } from "../../../campaign/pack-campaigns.js";
+import { campaignBoxArt } from "../../../campaign/box-art.js";
 import { issueTitleIn } from "../../../campaign/campaign-text.js";
 import { storyPagesOf } from "../../../campaign/story-pages/index.js";
 import { issueStoryFor, storyFor, type IssueStory } from "../../../campaign/story.js";
 import type { HeroModel } from "../../../components/briefing/mc-briefing-hero/mc-briefing-hero.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
-import { loadedPacks } from "../../../packs/pack-registry.js";
-import { campaignCoverPicture, campaignPagePicture, villainPicture } from "../../../ui/campaign-chrome.js";
-import { coverOf, sourcePicture } from "./pictures.js";
+import { campaignPagePicture } from "../../../ui/campaign-chrome.js";
+import { sourcePicture } from "./pictures.js";
 
 const PANEL_TOP = 0.3;
 
-/** The picture for this issue: its story picture, its comic page, its opening panel, the box's cover, else the villain. */
+/** The issue's picture: its story picture, its comic page, its opening panel, the box's cover, else its villain. */
 function pictureOf(campaignId: string, nodeId: string, leases: PictureLeases): PictureSource | null {
   // Only what plays before the issue: a later moment's picture would tell how it ends.
   for (const page of storyPagesOf(campaignId)) {
@@ -55,19 +53,7 @@ function pictureOf(campaignId: string, nodeId: string, leases: PictureLeases): P
     const held = sourcePicture(leases, campaignPagePicture(campaignId, panelArt.name));
     if (held) return held;
   }
-  const cover = campaignCoverPicture(campaignId) ?? packCover(campaignId);
-  return (
-    sourcePicture(leases, cover, coverOf((cover as { focus?: { x?: number; y?: number } } | null)?.focus)) ??
-    sourcePicture(leases, villainPicture(nodeId)) ??
-    null
-  );
-}
-
-/** A community campaign's cover is the file its pack lists. */
-function packCover(campaignId: string) {
-  const entry = packCampaignEntryOf(loadedPacks(), campaignId);
-  const file = entry?.campaign.art?.cover;
-  return entry && file !== undefined ? packFileArt(entry.pack.id, file) : null;
+  return sourcePicture(leases, campaignBoxArt(campaignId, nodeId));
 }
 
 export function heroModelOf(

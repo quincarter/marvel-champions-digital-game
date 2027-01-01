@@ -1,5 +1,6 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
-import { BaseStyles, type ControlGlyph } from "@mc/ui";
+import { repeat } from "lit/directives/repeat.js";
+import { BaseStyles, type ControlGlyph, tapped } from "@mc/ui";
 import { withGlyph } from "../media-glyph.js";
 import { MediaStepStyles } from "../media-setup.styles.js";
 import {
@@ -121,7 +122,7 @@ export class McMediaParts extends LitElement {
       aria-checked=${row.on ? "true" : "false"}
       data-on=${row.on ? "true" : "false"}
       data-stop=${`part:${row.id}`}
-      @click=${() => this.#toggle(row.id)}
+      ${tapped(() => this.#toggle(row.id), undefined, { click: true })}
     >
       ${inner}
     </button>`;
@@ -136,7 +137,13 @@ export class McMediaParts extends LitElement {
       <div class="content">
         <h1>${this.heading}</h1>
         <p>${this.body}</p>
-        <div class="rows">${this.rows.map((row) => this.#row(row))}</div>
+        <div class="rows">
+          ${repeat(
+            this.rows,
+            ({ id }) => id,
+            (row) => this.#row(row),
+          )}
+        </div>
         <div class="total">
           <div class="line"><span class="label">${this.totalLabel}</span><span class="amount">${this.total}</span></div>
           <div class="space"><div class="add"></div></div>
@@ -157,7 +164,7 @@ export class McMediaParts extends LitElement {
             class="cta"
             data-stop="download"
             ?disabled=${this.blocked}
-            @click=${() => this.#start(!this.metered)}
+            ${tapped(() => this.#start(!this.metered), undefined, { click: true, enabled: () => !this.blocked })}
           >
             ${this.download} ▸
           </button>`,
@@ -168,18 +175,22 @@ export class McMediaParts extends LitElement {
                 class="quiet plain"
                 data-stop="wifi"
                 ?disabled=${this.blocked}
-                @click=${() => this.#start(true)}
+                ${tapped(() => this.#start(true), undefined, { click: true, enabled: () => !this.blocked })}
               >
                 ${this.waitLabel}
               </button>`
             : nothing
         }
-        <button class="quiet plain" data-stop="later" @click=${this.#later}>${this.laterLabel}</button>
+        <button class="quiet plain" data-stop="later" ${tapped(() => this.#later(), undefined, { click: true })}>
+          ${this.laterLabel}
+        </button>
         ${
           this.backLabel
             ? withGlyph(
                 this.backGlyph,
-                html`<button class="quiet plain" data-stop="back" @click=${this.#back}>${this.backLabel}</button>`,
+                html`<button class="quiet plain" data-stop="back" ${tapped(this.#back, undefined, { click: true })}>
+                  ${this.backLabel}
+                </button>`,
               )
             : nothing
         }

@@ -15,6 +15,12 @@ const unlocksOf = (progress: Partial<UnlockProgress>, unlockAll = false) =>
 const base = { expertAlreadyOpen: false, expertRun: false, firstShowing: true, lang: "en" as const };
 
 describe("unlockSplashOf (#1524)", () => {
+  it("is not shown under Free picks, where a win opens nothing (#1833)", () => {
+    const prefs = { ...DEFAULT_UNLOCK_PREFS, freePicks: true, freePicksSwitches: {} };
+    const unlocks = new Unlocks({ progress: { ...NO_PROGRESS, wonCampaignIds: ["next_evol"] }, prefs });
+    expect(unlockSplashOf({ ...base, finishedCampaignId: "next_evol", unlocks })).toBeNull();
+  });
+
   it("opens the next box with its cast first, then the wave's other heroes as locked silhouettes", () => {
     const splash = unlockSplashOf({
       ...base,

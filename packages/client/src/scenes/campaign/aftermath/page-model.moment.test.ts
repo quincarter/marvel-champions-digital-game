@@ -19,9 +19,7 @@ vi.mock("../../../session.js", () => ({
 }));
 vi.mock("../../../ui/campaign-chrome.js", () => ({
   campaignAccentOf: () => "",
-  campaignCoverPicture: () => null,
   campaignPagePicture: () => null,
-  villainPicture: () => null,
 }));
 vi.mock("../briefing/pictures.js", () => ({
   heroFace: () => null,

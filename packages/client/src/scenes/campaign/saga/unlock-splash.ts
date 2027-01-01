@@ -7,7 +7,7 @@ import type { CampaignSummary } from "../../../engine/campaign-storage.js";
 import { countsForRun, type PlayedInRunSave } from "../../../engine/room-play.js";
 import { unseenUnlockSplash } from "../../../platform/unlock-splash-seen.js";
 import { UNLOCK_CAMPAIGNS, type Unlocks } from "../../../progression/unlocks.js";
-import { campaignOpensWaves } from "../../../view/unlock-splash-model.js";
+import { campaignOpensWaves, winsUnlock } from "../../../view/unlock-splash-model.js";
 import type { CampaignUnlocksData } from "../routes.js";
 
 type PrefStorage = Pick<Storage, "getItem" | "setItem">;
@@ -36,14 +36,14 @@ export function wonAtOf(
 
 /**
  * The splash the Saga should play now, in release order, or null: none is news (never seen and won after the record
- * began), or everything is open (nothing was unlocked by a win then). Offered once per page load.
+ * began), or a win opens nothing (everything is open, or Free picks is on). Offered once per page load.
  */
 export function unseenSplashFor(
   unlocked: Unlocks,
   wonAt: (campaignId: string) => number,
   storage?: PrefStorage | null,
 ): CampaignUnlocksData | null {
-  if (unlocked.everything) return null;
+  if (!winsUnlock(unlocked)) return null;
   const won = new Set(unlocked.progress.wonCampaignIds);
   const candidates = UNLOCK_CAMPAIGNS.map((box) => box.campaignId).filter(
     (id) => won.has(id) && campaignOpensWaves(id) && !offered.has(id),

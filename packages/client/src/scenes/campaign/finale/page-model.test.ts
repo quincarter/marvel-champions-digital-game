@@ -10,7 +10,7 @@ vi.mock("../../../campaign/story.js", async (original) => ({
   crewLineForSeat: () => null,
 }));
 vi.mock("../briefing/pictures.js", () => ({ heroFace: () => null, sourcePicture: () => null }));
-vi.mock("../../../ui/campaign-chrome.js", () => ({ campaignPagePicture: () => null, villainPicture: () => null }));
+vi.mock("../../../ui/campaign-chrome.js", () => ({ campaignPagePicture: () => null }));
 vi.mock("../../../content/campaign-pool.js", () => ({
   campaignCardsById: () =>
     new Map([
