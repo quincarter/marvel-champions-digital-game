@@ -289,12 +289,17 @@ describe("the sheets of the powers", () => {
     loaded.mockRestore();
     (pictures.ensurePictureLoaded.mock.lastCall as unknown as [unknown, unknown, () => void])[2]();
     expect(drawn).toHaveLength(1);
-    expect(drawn[0]!.uniforms()).toMatchObject({ uAlpha: 0 });
     expect(drawn[0]!.scene).not.toBeNull();
-    for (const listener of onRender) listener();
+    const rendered = (): void => onRender.splice(0).forEach((listener) => listener());
+    rendered();
     expect(drawn[0]!.scene).toBeNull();
+    // That frame passed without drawing it, so it is tried again.
     readyPowers(ready, game("p1"), p1);
-    expect(drawn).toHaveLength(1);
+    expect(drawn).toHaveLength(2);
+    expect(drawn[1]!.uniforms()).toMatchObject({ uAlpha: 0 });
+    rendered();
+    readyPowers(ready, game("p1"), p1);
+    expect(drawn).toHaveLength(2);
     releasePowers(ready);
   });
 

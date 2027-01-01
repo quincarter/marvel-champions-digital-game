@@ -721,7 +721,6 @@ describe("a second deck's card in flight", () => {
       const frame = { ...attacking(art()), sideShapes: new Map([["minion", []]]) } as unknown as BoardFrame;
       motion.land(events, hawkeye, { frame, model: before, game: hawkeye });
       // Ready before it is first drawn: its sheet is not let go, whatever became of the ally.
-      powers.powerReady.mockReturnValue(true);
       motion.preload({ ...hawkeye, players: [] }, "p1" as never);
       expect(powers.readyPowers).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "p1", ["hawkeye"]);
       powers.powerReady.mockReturnValue(false);

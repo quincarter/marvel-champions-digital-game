@@ -1472,7 +1472,7 @@ export class LooseMotion {
 
   /** From the card that used it, over the moving cards and under the numbers. */
   #power(act: Extract<MotionAct, { kind: "power" }>): void {
-    // One that was still loading as the motion began would only appear halfway through.
+    // One let go before it was first drawn would only appear halfway through.
     if (this.#missed.has(act)) return;
     const aim = this.#aimed.get(act) ?? this.#course(act);
     if (!aim) return;
