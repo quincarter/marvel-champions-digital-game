@@ -300,7 +300,11 @@ async function swipe(page: Page, from: { x: number; y: number }, to: { x: number
 /** How far the box that scrolls `rows` is scrolled, and how far it can be; 0 and 0 when they all fit. */
 const scrolled = (rows: ReturnType<Page["locator"]>) =>
   rows.first().evaluate((row) => {
-    for (let at: Element | null = row; at; at = at.parentElement ?? (at.getRootNode() as ShadowRoot).host ?? null) {
+    for (
+      let at: Element | null = row;
+      at;
+      at = at.assignedSlot ?? at.parentElement ?? (at.getRootNode() as ShadowRoot).host ?? null
+    ) {
       const room = at.scrollHeight - at.clientHeight;
       if (room > 1 && /auto|scroll/.test(getComputedStyle(at).overflowY)) return { by: at.scrollTop, room };
     }
@@ -429,8 +433,9 @@ for (const [width, height] of [
     await expect(parts).toBeVisible();
     expect(await focusedStop(page), "the tap leaves the focus off Back").not.toBe("back");
     await page.keyboard.press("Enter");
-    await page.waitForTimeout(300);
-    await expect(table, "Enter does not go back to the table question").toBeHidden();
-    await expect(parts).toBeVisible();
+    await expect
+      .poll(async () => (await mediaShell(page)).installs.length, { message: "Enter presses the step's main button" })
+      .toBe(1);
+    await expect(table, "and does not go back to the table question").toBeHidden();
   });
 }
