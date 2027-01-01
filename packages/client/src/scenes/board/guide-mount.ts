@@ -79,7 +79,7 @@ import { logGateFor, type LogGate } from "../../view/log-gate-model.js";
 import { payingOverrideFor, resolvePayers } from "../../view/guide-paying-override.js";
 import { guideChoiceOptionId } from "../../view/guide-choice-pick.js";
 import { sourceOverrideFor } from "../../view/guide-source-override.js";
-import { suggestedTarget, targetOverrideFor } from "../../view/guide-target-override.js";
+import { suggestedTarget, targetOverrideFor, targetQuestionOverrideFor } from "../../view/guide-target-override.js";
 import { t } from "../../i18n/translate.js";
 import { shouldFireRoundDebrief, splitAtRoundBoundary } from "../../view/round-debrief-trigger.js";
 import { waitingNoteKeyOf, waitingNoteVisible } from "../../view/guide-waiting-note.js";
@@ -1179,8 +1179,11 @@ export class BoardGuideMount {
   #syncPickOverride(): void {
     const step = this.#controller.step;
     const { pickSource, pickTarget } = step?.copy ?? {};
-    if (!step || (!pickSource && !pickTarget)) {
-      if (this.#pickOverrideStepId) this.#controller.setOverride(this.#pickOverrideStepId, null);
+    const asked = targetQuestionOverrideFor(step, this.#observation.game?.pendingChoice?.prompt.kind ?? null);
+    if (!step || (!pickSource && !pickTarget && !asked)) {
+      // A step that pays for a card has just had that override set: it is not this one's to clear.
+      if (this.#pickOverrideStepId && this.#pickOverrideStepId !== this.#payingOverrideStepId)
+        this.#controller.setOverride(this.#pickOverrideStepId, null);
       this.#pickOverrideStepId = null;
       return;
     }
@@ -1188,7 +1191,8 @@ export class BoardGuideMount {
     const sourceIds = this.#scene.sourceChoice()?.sources.map((source) => source.instanceId) ?? null;
     this.#controller.setOverride(
       step.id,
-      sourceOverrideFor(step, this.#idOfPick(pickSource), sourceIds) ??
+      asked ??
+        sourceOverrideFor(step, this.#idOfPick(pickSource), sourceIds) ??
         targetOverrideFor(step, this.pickTargetId(), this.#scene.targetChoice()),
     );
   }

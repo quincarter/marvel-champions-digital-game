@@ -16,6 +16,7 @@ export interface TutorialStepText {
   readonly payWith?: readonly string[];
   readonly pickSource?: string;
   readonly pickTarget?: string;
+  readonly confirmTarget?: string;
 }
 
 export interface TutorialLessonText {
@@ -240,6 +241,7 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
         doThis: "Toca Balanceo con patada para jugarla",
         doThisSmallScreen: "Toca Balanceo con patada y luego Jugar",
         payWith: ["Toca Genio: da 2", "Toca Equipo de vigilancia para el que falta"],
+        confirmTarget: "Confirma a Rino como objetivo",
       },
       "why-keep-cards": {
         title: "¿Y por qué no pagar con Voltereta?",
@@ -360,6 +362,7 @@ export const TUTORIAL_LESSONS_ES: Readonly<Record<string, TutorialLessonText>> =
           "algo.",
         short: "Usa Sala de interrogatorios: quita 1 de Amenaza del plan, gratis.",
         doThis: "Usa Sala de interrogatorios",
+        confirmTarget: "Confirma su plan como objetivo",
       },
       "attack-with-jessica": {
         title: "Ahora, Jessica",

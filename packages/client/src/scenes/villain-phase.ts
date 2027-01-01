@@ -2722,7 +2722,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     }
 
     // Guided mode G7c (`docs/guided-mode.md` §4 "Left for G7"): on desktop/tablet landscape this full-bleed panel
-    // used to draw straight over Board's own guide rail, hiding lesson 4's copy entirely — so it leaves the
+    // used to draw straight over Board's own guide rail, hiding the lesson's copy entirely — so it leaves the
     // rail's own reserved width clear instead of covering it (`BoardScene.guideRailWidth`). On a small screen
     // there's no rail to leave room for, but there's also no room for the full callout — a compact bottom strip
     // (`ui/guide-strip.ts`) takes a fixed slice of the *height* instead, inside this same panel rather than a

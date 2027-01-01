@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { cardId } from "@mc/content";
 import type { LessonStep } from "./lesson-model.js";
-import { suggestedTarget, targetOverrideFor } from "./guide-target-override.js";
+import { suggestedTarget, targetOverrideFor, targetQuestionOverrideFor } from "./guide-target-override.js";
 
 const BOMBER = cardId("01110");
 const step: LessonStep = {
@@ -25,4 +25,12 @@ test("suggests the Bomber to Spider-Man, whom the step names, and not to an ally
   expect(suggestedTarget("i68", { named: "i1", aiming: "i1" })).toBe("i68");
   expect(suggestedTarget("i68", { named: "i1", aiming: "i9" })).toBeNull();
   expect(suggestedTarget("i68", null)).toBe("i68");
+});
+
+test("says to confirm the target while the game asks for it, not to use the card again", () => {
+  const room: LessonStep = { ...step, copy: { title: "T", body: "B", doThis: "Use it", confirmTarget: "Confirm it" } };
+  expect(targetQuestionOverrideFor(room, "chooseTarget")).toEqual({ doThis: "Confirm it" });
+  expect(targetQuestionOverrideFor(room, "chooseTriggers")).toBeNull();
+  expect(targetQuestionOverrideFor(room, null)).toBeNull();
+  expect(targetQuestionOverrideFor(step, "chooseTarget")).toBeNull();
 });

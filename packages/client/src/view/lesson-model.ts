@@ -166,6 +166,8 @@ export interface LessonStepCopy {
    * and a minion): `TRY THIS` moves onto that card (`view/guide-target-override.ts`). A suggestion, like `pickSource`.
    */
   readonly pickTarget?: { readonly code: CardId; readonly doThis: string };
+  /** What to do once the taught card is used and the game asks for its target (`targetQuestionOverrideFor`). */
+  readonly confirmTarget?: string;
   /**
    * A second forward button on an `"acknowledge"` step, alongside the primary "Got it" — the thwarting lesson's
    * spotlight-scheme step's "How do I stop it?" (guided mode G7d, `docs/guided-mode.md` §5.1 tile P03). Both
@@ -489,6 +491,7 @@ export function fillCopy(
     ...(copy.rows ? { rows: copy.rows.map(fill) } : {}),
     ...(copy.doThis !== undefined ? { doThis: fill(copy.doThis) } : {}),
     ...(copy.doThisSmallScreen !== undefined ? { doThisSmallScreen: fill(copy.doThisSmallScreen) } : {}),
+    ...(copy.confirmTarget !== undefined ? { confirmTarget: fill(copy.confirmTarget) } : {}),
     ...(copy.payWith ? { payWith: copy.payWith.map((payer) => ({ ...payer, doThis: fill(payer.doThis) })) } : {}),
     ...(copy.pickSource ? { pickSource: { ...copy.pickSource, doThis: fill(copy.pickSource.doThis) } } : {}),
     ...(copy.pickTarget ? { pickTarget: { ...copy.pickTarget, doThis: fill(copy.pickTarget.doThis) } } : {}),

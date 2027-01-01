@@ -4108,7 +4108,7 @@ export class BoardScene extends Phaser.Scene {
     // Guided mode follow-up to G7c: the band is drawn at a depth above everything else in this scene
     // (`motion.ts#drawWipeBand`'s `setDepth(1150)`), including the guide rail's own panel — a plain depth-0
     // container, so add-order alone can't put the rail back on top of it. Left full-width, the band crossed
-    // straight over the rail and hid whatever step copy was under it (found in browser verification: lesson 4's
+    // straight over the rail and hid whatever step copy was under it (found in browser verification: the lesson's
     // "WHO TAKES THE HIT?" body, at the round-1 villain phase's own band). So on a rail form factor the band's
     // own area starts after the rail instead, the same inset `boardLayout` already gave every other zone.
     const bandArea: Rect = guideRail
@@ -8512,7 +8512,7 @@ export class BoardScene extends Phaser.Scene {
 
   /** The guide rail's own width, reserved on the left, for a scene launched *above* this one to leave clear
    * beside it (guided mode G7c: the villain-phase walkthrough and the defend choice sheet both cover the whole
-   * canvas otherwise, hiding the rail and lesson 4's copy along with it — `docs/guided-mode.md` §4 "Left for
+   * canvas otherwise, hiding the rail and the lesson's copy along with it — `docs/guided-mode.md` §4 "Left for
    * G7"). `null` off desktop/tablet landscape, or once no guided run is showing — mirrors `#guide.railOptionFor`'s
    * own contract, read fresh against the live scale since the caller isn't the one laying the board out this
    * frame. */

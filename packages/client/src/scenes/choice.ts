@@ -1314,7 +1314,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     const phone = formFactor === "phone";
 
     // Guided mode G7c (`docs/guided-mode.md` §4 "Left for G7"): this sheet used to cover Board's own guide rail
-    // entirely on desktop/tablet landscape, hiding lesson 4's copy along with it — so it leaves the rail's own
+    // entirely on desktop/tablet landscape, hiding the lesson's copy along with it — so it leaves the rail's own
     // reserved width clear (`BoardScene.guideRailWidth`) the same way `scenes/villain-phase.ts` now does. On a
     // small screen there's no rail, but there's also no room for the full callout — a compact bottom strip
     // (`ui/guide-strip.ts`) takes a fixed slice of the height instead. Read once, shared by both this generic
@@ -3809,7 +3809,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     // Ink void, board dimmed but visible underneath (this class's own doc comment) — the design's own D10/P15
     // composition is a run of cream cards and an ink rail over a dark ground, never one big white sheet behind them.
     // Clear of the guide rail's own reserved width and the bottom guide strip's own height (guided mode G7c,
-    // `docs/guided-mode.md` §4 "Left for G7") — this is the very sheet lesson 4's own "Who takes the hit?" step
+    // `docs/guided-mode.md` §4 "Left for G7") — this is the very sheet the lesson's own "Who takes the hit?" step
     // opens, so it's the one place this box's screenshot check actually exercises.
     //
     // Fully opaque, not the 70%-ink scrim the generic sheet (`#rebuild`) uses over the plain board: this sheet

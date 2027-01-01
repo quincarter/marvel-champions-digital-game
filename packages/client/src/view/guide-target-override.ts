@@ -24,3 +24,9 @@ export function targetOverrideFor(
   if (!pick || suggestedId === null || !targetIds?.includes(suggestedId)) return null;
   return { anchor: { kind: "card", code: pick.code }, doThis: pick.doThis };
 }
+
+/** While the game asks what the taught card is aimed at, the step says that: the card itself has been used. */
+export function targetQuestionOverrideFor(step: LessonStep | null, asked: string | null): GuideStepOverride | null {
+  const doThis = step?.copy.confirmTarget;
+  return doThis !== undefined && asked === "chooseTarget" ? { doThis } : null;
+}

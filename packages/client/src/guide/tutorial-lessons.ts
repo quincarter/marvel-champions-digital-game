@@ -506,6 +506,7 @@ const EVENTS: Lesson = {
         tip: "Events don't exhaust your hero. Your own attack, thwart and defense do.",
         doThis: "Tap Swinging Web Kick to play it",
         doThisSmallScreen: "Tap Swinging Web Kick, then Play",
+        confirmTarget: "Confirm Rhino as the target",
         payWith: [
           { kind: "handCard", code: GENIUS, doThis: "Tap Genius: it gives 2" },
           { kind: "handCard", code: SURVEILLANCE_TEAM, doThis: "Tap Surveillance Team for the last 1" },
@@ -713,6 +714,7 @@ const MINIONS_AND_ALLIES: Lesson = {
           "happens.",
         short: "Use Interrogation Room: it takes 1 threat off the plan, for free.",
         doThis: "Use Interrogation Room",
+        confirmTarget: "Confirm his plan as the target",
       },
       mode: "await",
       completes: not(choicePending()),

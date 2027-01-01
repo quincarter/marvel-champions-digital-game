@@ -2,7 +2,7 @@
  * The compact bottom guide strip (guided mode G7c, `docs/guided-mode.md` §4 "Left for G7"): a single yellow band
  * pinned to the bottom of the villain-phase walkthrough (`scenes/villain-phase.ts`) or the defend choice sheet
  * (`scenes/choice.ts`) on a small screen — both overlays cover the whole canvas there, which used to hide
- * `McGuideCallout` (and lesson 4's own copy) entirely (guided-phone.dc's own P05: a yellow strip with the `GUIDE`
+ * `McGuideCallout` (and the lesson's own copy) entirely (guided-phone.dc's own P05: a yellow strip with the `GUIDE`
  * stamp, the step's short line, and the two §3.10 exits, never the full callout — there's no room for its
  * title/body/step-label inside either overlay's own layout at 390px).
  *
@@ -29,7 +29,7 @@ export interface GuideStripContent {
    * An `"acknowledge"` step's own primary label ("Got it", `GuideControllerView.panel.primaryLabel`) — the strip's
    * one way to advance a step that has no `completes` predicate and no other surface to press. Omit for an
    * `"await"` step (nothing to acknowledge; the strip's own text already says what to do) — found in G11 QA on
-   * phone/tablet portrait: with no primary here at all, `villain-phase-order` (guided mode lesson 4's opening
+   * phone/tablet portrait: with no primary here at all, `villain-phase-order` (the villain phase lesson's opening
    * acknowledge step) had no way to dismiss from this strip, so a player who didn't also have a rail/callout open
    * could never advance it by hand (only lesson-model.ts's own auto-advance rescued it).
    */
