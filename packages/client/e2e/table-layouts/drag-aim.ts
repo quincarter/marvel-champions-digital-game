@@ -467,7 +467,7 @@ export async function dragsUpgradesAndSupports(
 
 /**
  * On a phone, a sideways swipe along a hero's stacked upgrades brings the next one to the front and uses none of them,
- * wherever the finger lifts. (Playmat lays them side by side and scrolls nothing there, so a pull any way is a drag.)
+ * wherever the finger lifts. (A table that lays them side by side scrolls nothing there, so a pull any way is a drag.)
  */
 export async function swipeAlongUpgradesUsesNothing(page: Page, layout: string): Promise<void> {
   await page.setViewportSize({ width: 375, height: 667 });
