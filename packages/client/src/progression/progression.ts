@@ -262,6 +262,7 @@ export async function refreshUnlocks(): Promise<boolean> {
   }
   const switched = switchEarnedForFreePicks();
   // A box finished under Free picks opens nothing, so its unlock splash is never news, also not once it is off (#1833).
+  // Nor is an earlier one not seen yet: what it would announce is on a switch the player has had in hand since.
   if (unlocks().switchesDecide) for (const id of progress.wonCampaignIds) rememberUnlockSplashSeen(id);
   applyEarnedItems();
   if (!progressed && !switched) {

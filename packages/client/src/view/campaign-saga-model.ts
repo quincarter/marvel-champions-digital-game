@@ -193,6 +193,7 @@ export function campaignSagaRows(
     if (activeRow) {
       status = "live";
       featuredRow = activeRow;
+      if (closed) lockReason = waveLock;
     } else if (wonRows.length > 0) {
       status = "done";
       featuredRow = wonRows[0]!;

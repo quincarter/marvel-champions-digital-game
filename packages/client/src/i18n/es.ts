@@ -997,6 +997,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "unlock.playOn": "Sigue jugando",
   "unlock.switchedOff": "Desactivado en Opciones ▸ Desbloqueos (Elección libre está activada)",
   "unlock.switchedOffShort": "Desactivado",
+  "unlock.waveSwitchedOff": "Activa algo de {name} en Desbloqueos",
   "unlock.modPoints": "Un paquete mod: desbloquéalo con puntos de campeón",
   "unlock.modWins":
     "Gana {count} escenarios distintos más para desbloquear este paquete mod gratis, o usa puntos de campeón",

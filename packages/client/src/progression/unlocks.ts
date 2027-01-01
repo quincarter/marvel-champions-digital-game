@@ -694,7 +694,7 @@ export class Unlocks {
             lockReasonIn(lang: CardLanguage) {
               if (unlocked || !gate) return null;
               return byHand
-                ? t("unlock.switchedOffShort", undefined, lang)
+                ? t("unlock.waveSwitchedOff", { name: localName(wave.name, lang) }, lang)
                 : t("unlock.toUnlock", { hint: gateHintOf(gate, lang), name: localName(wave.name, lang) }, lang);
             },
           },
@@ -873,7 +873,7 @@ export class Unlocks {
   }
 
   /** Null when the hero may sit at a table; otherwise what opens it. */
-  heroLock(identityCardId: string, lang: CardLanguage = "en"): string | null {
+  heroLock(identityCardId: string, lang: CardLanguage = artLanguageNow()): string | null {
     // An installed custom pack's hero is not on the waves' unlock path. It seats whenever the pack is installed, unless
     // the player turned off "Custom content starts unlocked" and its creator asked for points or wins (issue #734).
     if (isCustomCardCode(identityCardId)) {
@@ -902,7 +902,7 @@ export class Unlocks {
   /** `heroLock` for a deck: only a preconstructed deck is ever locked; an imported or built deck always seats. */
   deckLock(
     deck: { readonly identityCardId: string; readonly source: { readonly kind: string } },
-    lang: CardLanguage = "en",
+    lang: CardLanguage = artLanguageNow(),
   ): string | null {
     return deck.source.kind === "precon" ? this.heroLock(deck.identityCardId, lang) : null;
   }

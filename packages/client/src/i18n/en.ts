@@ -983,6 +983,7 @@ export const en = {
   "unlock.playOn": "Play on",
   "unlock.switchedOff": "Switched off in Settings ▸ Unlocks (Free picks is on)",
   "unlock.switchedOffShort": "Off in Unlocks",
+  "unlock.waveSwitchedOff": "Switch on anything from {name} in Unlocks",
   "unlock.modPoints": "A mod pack: unlock it with champion points",
   "unlock.modWins": "Win {count} more different scenarios to unlock this mod pack for free, or use champion points",
   "unlock.modWinsHint": "Win {count} more different scenarios",

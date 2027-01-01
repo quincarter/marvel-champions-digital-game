@@ -62,7 +62,9 @@ export function featuredCopyOf(row: SagaVolumeRow): FeaturedCopy {
           row.issueNumber !== null ? t("campaign.issueOf", { number: row.issueNumber, total: row.totalIssues }) : "",
         sub: row.rosterNames.join(" · "),
         hasPips: true,
-        foot: `${row.packNote ? `${row.packNote} ` : ""}${t("saga.foot.live")}`,
+        foot: row.closed
+          ? t("saga.sub.closed", { reason: row.lockReason ?? "" })
+          : `${row.packNote ? `${row.packNote} ` : ""}${t("saga.foot.live")}`,
       };
     case "fresh":
       return {
@@ -176,7 +178,7 @@ export function altsOf(row: SagaVolumeRow, confirming: boolean): readonly SagaAl
   if (row.status === "live") {
     const dossier: SagaAlt = { action: "dossier", label: t("saga.alt.dossier"), enabled: row.hasDefinition };
     // Switched off: the run under way may be finished, not begun again.
-    if (row.closed) return [dossier];
+    if (row.closed) return [dossier, { action: "unlock", label: t("saga.cta.unlockFree"), enabled: true }];
     return [
       dossier,
       { action: "startOver", label: confirming ? t("saga.alt.confirm") : t("saga.alt.startOver"), enabled: true },

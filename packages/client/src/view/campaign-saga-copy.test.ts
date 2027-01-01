@@ -70,7 +70,9 @@ describe("the Saga's words", () => {
     expect(altsOf(row, false).map((alt) => alt.action)).toEqual(["unlock"]);
     expect(featuredCopyOf(row).foot).toBe("Switched off. Unlock it here for free.");
     // A run under way can be finished, not started over.
-    expect(altsOf({ ...rowsOf([summary()])[0]!, closed: true }, false).map((alt) => alt.action)).toEqual(["dossier"]);
+    const live = { ...rowsOf([summary()])[0]!, closed: true, lockReason: "Switched off" };
+    expect(altsOf(live, false).map((alt) => alt.action)).toEqual(["dossier", "unlock"]);
+    expect(featuredCopyOf(live).foot).toBe("Switched off. Unlock it here for free.");
   });
 
   test("reads in Spanish where the language is Spanish", () => {

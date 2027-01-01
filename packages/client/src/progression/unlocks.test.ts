@@ -532,7 +532,7 @@ describe("Free picks: only the switches open and close things (issue #1833)", ()
   it("opens what has no switch with the wave's first switch, never by a win", () => {
     const won1 = won(["rhino"], withEarnedSwitches(won([], freePicks)));
     const wave = heroCycleOf(cap)!;
-    expect(won1.waveLock(wave, "en")).toBe("Off in Unlocks");
+    expect(won1.waveLock(wave, "en")).toMatch(/^Switch on anything from /);
     const opened = won([], unlockByHand(won1, { kind: "hero", identityCardId: cap }));
     expect(opened.waveLock(wave)).toBeNull();
     expect(won([], relock(opened.prefs, { kind: "hero", identityCardId: cap })).waveLock(wave)).not.toBeNull();

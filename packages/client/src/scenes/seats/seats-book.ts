@@ -61,9 +61,7 @@ export const REC_SHELF_ID = "recommended";
 
 /** What shuts a deck to this player: a precon's hero, or a tested community deck's hero or card wave. Null when it may be seated. */
 export function deckLockOf(deck: Deck): string | null {
-  return (
-    testedDeckLockOf(deck, testedCatalog(), currentPool(), unlocks()) ?? unlocks().deckLock(deck, artLanguageNow())
-  );
+  return testedDeckLockOf(deck, testedCatalog(), currentPool(), unlocks()) ?? unlocks().deckLock(deck);
 }
 
 /** The pool's Team-Up pairs, derived once: the pool never changes under a running app, but a pack that finishes loading does. */
