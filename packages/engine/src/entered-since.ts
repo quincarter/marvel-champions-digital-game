@@ -57,7 +57,7 @@
  */
 
 import type { InstanceId } from "./ids.js";
-import type { StackFrame } from "./stack.js";
+import type { DeferredEffects, StackFrame } from "./stack.js";
 import type { GameState, ZoneId } from "./state.js";
 import { eventSubjects, type TriggerEvent } from "./trigger-events.js";
 
@@ -139,7 +139,21 @@ function note(state: GameState, id: InstanceId, replaced: boolean): GameState {
   const markHeld = (held: readonly (readonly TriggerEvent[])[]): readonly (readonly TriggerEvent[])[] =>
     held.map(markAll);
 
-  const stack = state.stack.map((frame): StackFrame => {
+  /**
+   * An ability suspended behind an activation keeps its frames off the stack (`DeferredEffects.suspended`): what they
+   * hold has occurred all the same.
+   */
+  const markDeferred = (deferred: readonly DeferredEffects[]): readonly DeferredEffects[] =>
+    deferred.map((d) => (d.suspended === undefined ? d : { ...d, suspended: d.suspended.map(markFrame) }));
+  const markFrame = (frame: StackFrame): StackFrame => {
+    const own = markOwn(frame);
+    if (own.kind === "event" && own.endEffects.some((d) => d.suspended))
+      return { ...own, endEffects: markDeferred(own.endEffects) };
+    if (own.kind === "effects" && own.waitingAbilities)
+      return { ...own, waitingAbilities: markDeferred(own.waitingAbilities) };
+    return own;
+  };
+  const markOwn = (frame: StackFrame): StackFrame => {
     switch (frame.kind) {
       case "event": {
         // `responses` with its apply step done: occurred, unless it is a procedure still resolving above this frame.
@@ -177,7 +191,14 @@ function note(state: GameState, id: InstanceId, replaced: boolean): GameState {
         };
       }
       case "reveal":
-        return frame.heldResponses !== undefined ? { ...frame, heldResponses: markAll(frame.heldResponses) } : frame;
+        if (frame.heldResponses === undefined && frame.heldRetaliate === undefined) return frame;
+        return {
+          ...frame,
+          ...(frame.heldResponses !== undefined ? { heldResponses: markAll(frame.heldResponses) } : {}),
+          ...(frame.heldRetaliate !== undefined
+            ? { heldRetaliate: frame.heldRetaliate.map((held) => ({ ...held, event: mark(held.event) })) }
+            : {}),
+        };
       case "damageGroup": {
         if (frame.stage !== "responses") return frame;
         return {
@@ -238,7 +259,8 @@ function note(state: GameState, id: InstanceId, replaced: boolean): GameState {
       default:
         return frame;
     }
-  });
+  };
+  const stack = state.stack.map(markFrame);
   return changed ? { ...state, stack } : state;
 }
 

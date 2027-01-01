@@ -616,6 +616,12 @@ describe("publishIssues", () => {
     expect(publishIssues({ manifest: manifest({ permission: grant }) })).toEqual([]);
   });
 
+  it("counts the translated titles of a campaign's pictures to earn as languages the pack ships", () => {
+    const campaigns = [{ art: { extras: [{ file: "a.webp", translations: { es: { title: "y" } } }] } }];
+    const issues = publishIssues({ manifest: manifest({ permission: { ...grant, languages: ["en"] } }), campaigns });
+    expect(issues.map((issue) => issue.path)).toEqual(["pack.json permission.languages"]);
+  });
+
   it("counts a campaign story's translations as languages the pack ships (#1275)", () => {
     const campaigns = [{ story: { blurb: "x", translations: { es: { blurb: "y" } } } }];
     expect(publishIssues({ manifest: manifest({ permission: grant }), campaigns })).toEqual([]);

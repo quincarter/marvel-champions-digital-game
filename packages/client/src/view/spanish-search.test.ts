@@ -15,6 +15,7 @@ import { loadSearchTables } from "./search-tables.js";
 import { poolSearchDocuments } from "./pool-documents.js";
 import { matchesClauses, parsePoolQuery } from "./pool-query.js";
 import { searchHelpRows } from "./search-help.js";
+import { localizedTraitOf } from "./trait-names.js";
 import {
   loadSpanishSearch,
   resetSpanishSearchForTest,
@@ -55,6 +56,17 @@ describe("searching with the card language in Spanish (issue #1655)", () => {
     expect(await loadSearchTables("es")).toBe(true);
     await loadCardNames("es");
     expect(cardTextReady("es") && cardNamesReady("es")).toBe(true);
+  });
+
+  // Issue #1827: traits only community cards print, so no Spanish card of the pool carried the word.
+  test("a community card's trait is shown and found by its printed Spanish word", () => {
+    const base = cardOf("01002");
+    const torch = { ...base, traits: ["FANTASTIC FOUR", "FIRE"] } as unknown as AnyCard;
+    expect(localizedTraitOf("FANTASTIC FOUR", "es")).toBe("4 Fantásticos");
+    const { clauses } = parsePoolQuery("trait:fuego");
+    expect(matchesClauses(torch, clauses, PACKS, "es")).toBe(true);
+    expect(matchesClauses(base, clauses, PACKS, "es")).toBe(false);
+    expect(spanishWordsOf(torch).traits).toEqual(expect.arrayContaining(["Fuego"]));
   });
 
   test("Spanish and accented field names parse in every language", () => {

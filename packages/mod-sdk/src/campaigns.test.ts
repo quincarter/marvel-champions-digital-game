@@ -287,6 +287,19 @@ describe("validatePack: campaigns", () => {
     expect(issuesWith((c) => (c.art = { cover: "../x.webp" }))).toMatch(/art must be/);
   });
 
+  it("checks the pictures the campaign gives away", () => {
+    const extra = { file: "art/x.webp", title: "X", at: { after: 1 } };
+    const withExtra = (change: object): string => issuesWith((c) => (c.art = { extras: [{ ...extra, ...change }] }));
+    expect(withExtra({})).toMatch(/extras\[0\] file "art\/x.webp" is not a listed file/);
+    expect(withExtra({})).not.toMatch(/\.at|title|translations/);
+    expect(withExtra({ at: { after: 99 } })).toMatch(/at.after must be an issue number/);
+    expect(withExtra({ at: { before: 1 } })).toMatch(/at must be { after: N } or { end: true }/);
+    expect(withExtra({ at: { end: true } })).not.toMatch(/\.at/);
+    expect(withExtra({ title: "" })).toMatch(/title must be text/);
+    expect(withExtra({ translations: { xx: { title: "X" } } })).toMatch(/translations must be/);
+    expect(issuesWith((c) => (c.art = { extras: [extra, extra] }))).toMatch(/is listed twice/);
+  });
+
   describe("story.translations (#1275)", () => {
     const translate = (c: any, es: unknown): void => {
       c.story.translations = { es };

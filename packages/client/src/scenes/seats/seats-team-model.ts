@@ -26,9 +26,24 @@ export function teamSummaryOf(seats: readonly SeatModel[]): string {
   return status ? `${teamHeroesOf(seats)} · ${status}` : teamHeroesOf(seats);
 }
 
-export function teamModelOf(seats: readonly SeatModel[], open: boolean): SeatsTeamModel {
+/** "<hero> · <deck>" for the seat at `index`; null with no such seat or no deck to name. */
+function teamDeckOf(seats: readonly SeatModel[], index: number | null): string | null {
+  const seat = seats.find((candidate) => candidate.index === index);
+  return seat?.deck ? `${seat.name ?? "?"} · ${seat.deck}` : null;
+}
+
+/**
+ * `deckSeat`: the seat whose deck the bubble names (`seatDetailSubject`), or null where a detail panel does. Open, the
+ * summary strip names a filled active seat's deck, so the bubble does only while the next seat is being picked.
+ */
+export function teamModelOf(
+  seats: readonly SeatModel[],
+  open: boolean,
+  deckSeat: number | null = null,
+): SeatsTeamModel {
   return {
     open,
+    deck: open && !seats.some((seat) => seat.frame === "activeEmpty") ? null : teamDeckOf(seats, deckSeat),
     avatars: seats.map((seat) => ({
       index: seat.index,
       frame: seat.frame,

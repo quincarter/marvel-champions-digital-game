@@ -36,6 +36,7 @@ import {
   type PlayModes,
   type Scenario,
   type ScenarioSetupVariant,
+  modularSetCountRangeOf,
 } from "@mc/content";
 import { COMPETITIVE_MODE_UNAVAILABLE_MESSAGE, type GameMode } from "@mc/engine";
 import { resolveModes } from "../core/setup.js";
@@ -44,7 +45,6 @@ import {
   PLAYABLE_ENCOUNTER_SETS,
   PLAYABLE_SCENARIO_RECORDS,
   modularPickCountProblem,
-  modularPickCountRange,
   modularPickProblem,
   scenarioOwnSetIds,
 } from "../modular-pool.js";
@@ -567,7 +567,7 @@ export function playableScenarioOffer(
       modes,
     ),
     modularSetCount: {
-      ...modularPickCountRange(scenario),
+      ...modularSetCountRangeOf(scenario),
       problem: choices.modularSetIds ? modularPickCountProblem(scenario, choices.modularSetIds.length) : null,
     },
     sides: civilWar ? civilWarSidesOffer() : null,

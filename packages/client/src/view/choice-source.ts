@@ -602,6 +602,12 @@ export function promptTitleOf(
     return Object.hasOwn(en, prompt.title) ? t(prompt.title as MessageKey) : prompt.title;
   }
   if (kind === "divideEvenlyRemainder") return t("choice.title.divideEvenlyRemainder");
+  // Toughness and retaliate that waited for a reveal's end (#1827) are effects to put in order, not keywords to pick from.
+  if (
+    kind === "orderKeywords" &&
+    (prompt.retaliates || counts?.options?.some(({ optionId }) => optionId.includes(":")))
+  )
+    return t("choice.title.orderTriggers");
   const titles: Record<string, MessageKey> = {
     declareDefender: "choice.title.declareDefender",
     discardDownToHandSize: "choice.title.discardDownToHandSize",
