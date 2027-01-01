@@ -200,7 +200,11 @@ export async function runPerformanceTest(board: Phaser.Scene): Promise<void> {
     // Another of the player's devices may have changed the layout in the meantime (`save-data/synced-settings.ts`).
     const now = appSession().settings.tableLayout;
     await chooseTableLayout(now === wanted ? own : now);
-    if (!closed.aborted) rebuild(game);
+    try {
+      if (!closed.aborted) rebuild(game);
+    } catch {
+      // The player's own layout is the one that fails: the result says so.
+    }
   }
   if (closed.aborted) return;
   showResult(board, lines.join("\n"));

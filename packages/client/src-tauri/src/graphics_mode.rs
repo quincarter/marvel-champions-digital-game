@@ -13,7 +13,8 @@
 //! count goes back to none once the launch is known to work:
 //! - Until the player has said the picture looks right (the question over the first table, `graphics_mode_looks_right`),
 //!   only that answer does: a page can run its script behind a blank or broken window.
-//! - After that, leaving the title screen is enough (`graphics_mode_seen`): nobody finds their way through a blank one.
+//! - After that, going on from the first screen is enough (`graphics_mode_seen`): a player at a blank
+//!   window hardly gets that far, except by a lucky press.
 //!
 //! That answer holds for the WebKit it was given for, so a new one is asked about again. Steam's Game Mode, which shows
 //! the window by a path of its own, keeps a choice and an answer of its own, in a file of its own.

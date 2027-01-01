@@ -176,10 +176,10 @@ describe("the performance test", () => {
     expect(launch).not.toHaveBeenCalled();
   });
 
-  it("gives the game back when a layout throws while drawing", async () => {
+  it.each(["own", "second"])("gives the game back and says why when the %s layout fails to draw", async (broken) => {
     const { board, launch, resize } = table();
     resize.on("resize", () => {
-      if (layouts.inUse === "second") throw new Error("drawing failed");
+      if (layouts.inUse === broken) throw new Error("drawing failed");
     });
     const run = runPerformanceTest(board);
     await vi.advanceTimersByTimeAsync(60_000);

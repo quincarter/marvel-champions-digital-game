@@ -10,10 +10,9 @@ vi.mock("@tauri-apps/api/core", () => ({
     return { on: true, active: true, failed: false, fromEnv: null, ask: shell.ask };
   },
 }));
-const router = vi.hoisted(() => ({ scene: "Title", hear: (_change: unknown): void => {} }));
+const router = vi.hoisted(() => ({ hear: (_change: unknown): void => {} }));
 vi.mock("../router/app-router.js", () => ({
   appRouter: () => ({
-    current: { scene: router.scene },
     onChange: (hear: (change: unknown) => void) => {
       router.hear = hear;
       return () => void (router.hear = () => {});
@@ -31,7 +30,8 @@ function gameWith(running: string[]) {
     getScenes: () => running.map((key) => ({ sys: { settings: { key } } })),
     getScene: () => ({ scene: { launch } }),
   };
-  return { running, launch, game: { scene } as unknown as Phaser.Game };
+  const input = { activePointer: { isDown: false } };
+  return { running, launch, input, game: { scene, input } as unknown as Phaser.Game };
 }
 
 describe("the question about the picture", () => {
@@ -74,23 +74,33 @@ describe("the question about the picture", () => {
     expect(launch).not.toHaveBeenCalled();
   });
 
-  it("tells the shell once the player has gone on from Title, and not for reaching Title", async () => {
-    router.scene = "Boot";
-    await watchPicture(gameWith([]).game);
-    router.hear({ route: { scene: "Title" } });
-    expect(shell.said).toEqual([]);
-    router.hear({ route: { scene: "Decks" } });
-    await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_seen"]));
+  it("does not open over a card being dragged", async () => {
+    const { launch, input, game } = gameWith(["Board"]);
+    input.activePointer.isDown = true;
+    await watchPicture(game);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(launch).not.toHaveBeenCalled();
   });
 
-  it("keeps the new way only on a yes, and a no or backing out turns it off", async () => {
+  it.each(["Title", "Online"])(
+    "tells the shell once the player has gone on from %s, and not for opening there",
+    async (first) => {
+      await watchPicture(gameWith([]).game);
+      router.hear({ route: { scene: first } });
+      router.hear({ route: { scene: first } });
+      expect(shell.said).toEqual([]);
+      router.hear({ route: { scene: "Decks" } });
+      await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_seen"]));
+    },
+  );
+
+  it("keeps the new way only on a yes, and a no turns it off", async () => {
     const { launch, game } = gameWith(["Board"]);
     await watchPicture(game);
     await vi.advanceTimersByTimeAsync(5000);
     const data = launch.mock.calls[0]![1] as EndTurnConfirmData;
     expect(shell.said).toEqual([]);
-    // Start, pressed at a window that shows nothing, is no yes.
-    expect(data.startConfirms).toBe(false);
+    expect(data.buttonsOnly).toBe(true);
     data.onConfirm();
     await vi.waitFor(() => expect(shell.said).toEqual(["graphics_mode_looks_right"]));
     data.onCancel!();

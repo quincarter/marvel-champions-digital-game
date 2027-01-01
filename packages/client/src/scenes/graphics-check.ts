@@ -26,16 +26,18 @@ import { allInputHeld } from "./overlay/silenced-input.js";
 const TABLE_UP_MS = 3000;
 const LOOK_EVERY_MS = 500;
 
-/** Tells the shell once the player has gone from Title to another screen, and asks the question when it is due. */
+/**
+ * Tells the shell once the player has gone on from the screen the game opened with (Title, or the one a link or a
+ * replay names), and asks the question when it is due.
+ */
 export async function watchPicture(game: Phaser.Game): Promise<void> {
   if (!runningInLinuxDesktopApp()) return;
-  let onTitle = appRouter().current.scene === SCENES.title;
+  let first: string | null = null;
   const stop = appRouter().onChange(({ route }) => {
-    if (onTitle && route.scene !== SCENES.title) {
-      stop();
-      reportPictureSeen();
-    }
-    onTitle = route.scene === SCENES.title;
+    first ??= route.scene;
+    if (route.scene === first) return;
+    stop();
+    reportPictureSeen();
   });
   if ((await readGraphicsMode())?.ask) askOverTable(game);
 }
@@ -45,9 +47,12 @@ function askOverTable(game: Phaser.Game): void {
   let up = 0;
   const timer = setInterval(() => {
     const running = game.scene.getScenes(true).map((scene) => scene.sys.settings.key);
-    // The Performance test holds the input of a table that looks clear (`scenes/performance-test.ts`).
+    // Not over a card being dragged. The Performance test holds the input of a table that looks clear (`scenes/performance-test.ts`).
     const clear =
-      !allInputHeld() && running.includes(SCENES.board) && titleIsTopScene(running, SCENES.board, ALWAYS_UP_OVER_TITLE);
+      !allInputHeld() &&
+      !game.input.activePointer.isDown &&
+      running.includes(SCENES.board) &&
+      titleIsTopScene(running, SCENES.board, ALWAYS_UP_OVER_TITLE);
     up = clear ? up + LOOK_EVERY_MS : 0;
     if (up < TABLE_UP_MS) return;
     clearInterval(timer);
@@ -63,8 +68,8 @@ function ask(board: Phaser.Scene): void {
     cancelLabel: t("graphicsCheck.no"),
     confirmLabel: t("graphicsCheck.yes"),
     from: SCENES.board,
-    // Start pressed at a window that shows nothing must not say that it looks right.
-    startConfirms: false,
+    // It comes up in the middle of play: a stray press must not turn a good setup off, or keep a broken one.
+    buttonsOnly: true,
     onConfirm: () => void graphicsLookRight(),
     onCancel: () => void saveGraphicsMode(false),
   } satisfies EndTurnConfirmData);

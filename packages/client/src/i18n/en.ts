@@ -4389,7 +4389,7 @@ export const en = {
   "settings.hardwareAcceleration.unanswered":
     "Takes effect the next time the game opens. Over the first table it asks whether the picture looks right. Without an answer it turns itself off again after three starts.",
   "settings.hardwareAcceleration.failed":
-    "The game went back to the safe way, because it could not draw with this on, or closed before you said the picture looks right. You can turn it on to try again. Takes effect the next time the game opens.",
+    "The game went back to the safe way, because it could not draw with this on, was closed before you said the picture looks right, or was closed on the title screen three times in a row. You can turn it on to try again. Takes effect the next time the game opens.",
   "settings.hardwareAcceleration.fromEnv":
     "A WEBKIT setting in how the game was started decides this. If you just updated, close the game and open it again. If you set it yourself, remove it to use the switch.",
   "settings.resolution.title": "Resolution",
