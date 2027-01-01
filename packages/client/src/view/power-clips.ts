@@ -4,7 +4,7 @@
  * picture is. `scenes/board/loose/power.ts` plays them; no character has code of their own.
  */
 import type { Rect } from "./layout.js";
-import type { MotionRole, MotionTone } from "./loose-motion.js";
+import type { MotionRole } from "./loose-motion.js";
 
 /** The name of a sheet in `art/powers/`. What it leaves on the target is a second one, `<name>-marks`, if it has any. */
 export type PowerClip = string;
@@ -39,7 +39,7 @@ export interface Point {
 interface Character {
   readonly identity: string;
   readonly clip: PowerClip;
-  /** The same person as an ally. */
+  /** Allies with the same powers: the same person, or for Venom the same symbiote. */
   readonly allies?: readonly string[];
   /** Their own cards that look like something else. */
   readonly cards?: Readonly<Record<string, PowerClip>>;
@@ -97,7 +97,7 @@ export const CHARACTERS: readonly Character[] = [
 /** These come down from the sky over the whole table, so they are never turned. */
 const FROM_ABOVE: ReadonlySet<PowerClip> = new Set(["storm", "thor"]);
 /** Thor's hammer is raised over his card, here in the frame, and only then crosses the table. */
-const RAISED = { x: 207, y: 71 } as const;
+const RAISED = { x: 207, y: 185 } as const;
 
 const HEROES = new Map(CHARACTERS.map((character) => [character.identity, character]));
 const ALLIES = new Map(CHARACTERS.flatMap(({ allies = [], clip }) => allies.map((id) => [id, clip] as const)));
@@ -112,9 +112,9 @@ export interface PowerSource {
   readonly signature: boolean;
 }
 
-/** The clip of what `source` does; null for none, and the card then has only its lunge or flight. */
-export function powerClip({ role, cardId, identityId, signature }: PowerSource, tone: MotionTone): PowerClip | null {
-  if (tone !== "damage" || cardId === null) return null;
+/** The clip of the damage `source` deals; null for none, and the card then has only its lunge or flight. */
+export function powerClip({ role, cardId, identityId, signature }: PowerSource): PowerClip | null {
+  if (cardId === null) return null;
   if (role === "ally") return ALLIES.get(cardId) ?? null;
   const hero = identityId === null ? undefined : HEROES.get(identityId);
   // An event is the character's own doing; an upgrade or support anyone can have need not be.
@@ -129,6 +129,15 @@ export function clipsOf(cardIds: readonly string[]): readonly PowerClip[] {
     return hero ? [hero.clip, ...Object.values(hero.cards ?? {})] : (ALLIES.get(id) ?? []);
   });
   return [...new Set(clips)];
+}
+
+/**
+ * Where in its clip a power is, in ms from the hit. One that has less than the clip's own lead before it strikes, as
+ * after a drop on its target, goes through that part faster, so it still comes out of its card.
+ */
+export function clipTime(act: { readonly start: number; readonly hit: number }, now: number): number {
+  const t = now - act.hit;
+  return t < 0 ? (t * POWER_LEAD_MS) / (act.hit - act.start) : t;
 }
 
 /**

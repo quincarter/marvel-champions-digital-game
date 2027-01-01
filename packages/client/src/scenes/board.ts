@@ -391,6 +391,7 @@ import {
 import { seatOfPlayerIn } from "../live/room-state.js";
 import { BoardMotion, type OpeningTable } from "./board/motion.js";
 import type { LooseLanding } from "./board/loose/motion.js";
+import { releasePowers } from "./board/loose/power.js";
 import { VillainMotion } from "./board/loose/villain-motion.js";
 import type { VillainMotionPlan } from "../view/loose-villain-motion.js";
 import { HAND_SORT, PlayAreaShuffle } from "../view/play-area-shuffle.js";
@@ -4088,7 +4089,8 @@ export class BoardScene extends Phaser.Scene {
       ]),
     );
     this.#motion.renderTravels(this.#frame);
-    if (layout.looseCards && this.#drawnGame) this.#motion.loose.preload(this.#drawnGame, model.perspectiveId);
+    if (!layout.looseCards) releasePowers(this);
+    else if (this.#drawnGame) this.#motion.loose.preload(this.#drawnGame, model.perspectiveId);
     this.#motion.loose.render(this.#frame, layout.tableWindow, layout.formFactor);
     if (layout.looseCards)
       this.#villainMotion?.render(this.#frame, this.#drawnGame, layout.tableWindow, isPhoneBar(layout.formFactor));

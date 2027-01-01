@@ -163,8 +163,8 @@ export interface LooseMotionInput {
   /** What a change of form is read from; absent, none is shown. */
   readonly identity?: SpecialInput["identity"];
   readonly cardId?: SpecialInput["cardId"];
-  /** What the attack or thwart of a character or an event looks like; absent or null, only its lunge or flight. */
-  readonly power?: (card: InstanceId, tone: MotionTone) => PowerClip | null;
+  /** What the damage a card deals looks like; absent or null, only its lunge or flight. */
+  readonly power?: (card: InstanceId) => PowerClip | null;
   readonly deckOf?: SpecialInput["deckOf"];
   readonly onSide?: SpecialInput["onSide"];
   /** The character just dropped on its target: it strikes at once, since the arrow has shown where it goes. */
@@ -206,6 +206,8 @@ interface Act {
   readonly role: MotionRole;
   tone: MotionTone;
   readonly targets: InstanceId[];
+  /** Those of them it dealt damage to, whatever else it did first. */
+  readonly damaged: InstanceId[];
   /** Nothing to burst: the target's own floating words say what happened. */
   readonly plain?: true;
 }
@@ -260,8 +262,9 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     if (playerId === null || role === "enemy" || role === "scheme" || role === "other") return;
     if (actor === target) return;
     let act = acts.find((each) => each.card === actor);
-    if (!act) acts.push((act = { card: actor, role, tone, targets: [] }));
+    if (!act) acts.push((act = { card: actor, role, tone, targets: [], damaged: [] }));
     if (!act.targets.includes(target)) act.targets.push(target);
+    if (tone === "damage" && !act.damaged.includes(target)) act.damaged.push(target);
   };
 
   for (const event of events) {
@@ -312,7 +315,7 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
     });
     const { role } = card(user);
     const others = [...new Set(targets)].filter((target) => target !== user);
-    if (others.length > 0) acts.push({ card: user, role, tone: "damage", targets: others, plain: true });
+    if (others.length > 0) acts.push({ card: user, role, tone: "damage", targets: others, damaged: [], plain: true });
   }
 
   const discarded = new Set(
@@ -401,10 +404,11 @@ export function planLooseMotion(input: LooseMotionInput): LooseMotionPlan | null
       if (next.pile !== null) cues.push(cueFor("card-discarded", Math.min(next.hit + DISCARD_AFTER_HIT, next.end)));
     }
     if (thwart) cues.push(cueFor("basic-thwart", next.hit));
-    const clip = act.plain ? null : (input.power?.(act.card, act.tone) ?? null);
-    if (clip) {
-      // Not on a scheme its excess damage thwarts, or a friend it also touches.
-      const struck = act.targets.filter((target) => card(target).role === "enemy");
+    // Not on a scheme its excess damage thwarts, or a friend it also touches.
+    const struck = act.damaged.filter((target) => card(target).role === "enemy");
+    const clip = struck.length > 0 ? (input.power?.(act.card) ?? null) : null;
+    // One the cap would cut short is left out.
+    if (clip && next.hit + POWER_AFTER_MS <= LOOSE_MOTION_CAP_MS) {
       for (const target of struck.slice(0, POWERS_MOST)) {
         out.push({
           kind: "power",

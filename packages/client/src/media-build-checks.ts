@@ -32,13 +32,15 @@ export function musicFolderHasTracks(root: string): boolean {
 
 /**
  * The groups the installed app downloads (the media download store's `PART_GROUPS`): card art by language and style, and
- * music.
+ * music, and the big pictures.
  */
-const DOWNLOADED_GROUP = /^(card-art(-[a-z]{2})?(-v2)?|music)$/;
+const DOWNLOADED_GROUP = /^(card-art(-[a-z]{2})?(-v2)?|music|art)$/;
+/** Of those, what comes with the app instead (`NEVER_DOWNLOADED` in `platform/native-media.ts`). */
+const COMES_WITH_APP: ReadonlySet<string> = new Set(["music/soundtrack", "art/title"]);
 
 /**
- * The names of manifest bundles the installed app would offer (card art and music, not the soundtrack copy or any other
- * group) that have no checksum yet.
+ * The names of manifest bundles the installed app would offer (card art, pictures and music, not what comes with the
+ * app or any other group) that have no checksum yet.
  */
 export function bundlesWithoutChecksum(
   bundles: readonly {
@@ -49,7 +51,7 @@ export function bundlesWithoutChecksum(
   }[],
 ): string[] {
   return bundles
-    .filter((b) => DOWNLOADED_GROUP.test(b.group ?? "") && b.dir !== "music/soundtrack" && typeof b.sha256 !== "string")
+    .filter((b) => DOWNLOADED_GROUP.test(b.group ?? "") && !COMES_WITH_APP.has(b.dir) && typeof b.sha256 !== "string")
     .map((b) => b.name);
 }
 

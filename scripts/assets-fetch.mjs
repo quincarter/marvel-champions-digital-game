@@ -142,6 +142,19 @@ for (const bundle of bundles) {
   }
 }
 
+if (check) {
+  const missing = new Set();
+  for (const { rel, bundle } of overlay) {
+    const [ours, placed] = await Promise.all(
+      [path.join(root, INCOMING_DIR, ...rel.split("/")), path.join(root, ...rel.split("/"))].map((file) =>
+        fs.readFile(file).catch(() => null),
+      ),
+    );
+    if (!placed || !ours?.equals(placed)) missing.add(bundle.name);
+  }
+  for (const name of missing) console.log(`[assets] ${name}: files in incoming/ not placed, or changed since`);
+  stale += missing.size;
+}
 if (check && stale > 0) {
   console.error(`[assets] ${stale} bundle(s) not current: run pnpm assets:fetch`);
   process.exit(1);

@@ -69,7 +69,7 @@ import type { Place } from "../../../view/loose-motion-special.js";
 import { MotionClock } from "../../../view/motion-clock.js";
 import { clampedProgress, cubicBezier, easeBoth, lerp } from "../../../view/motion-math.js";
 import { fitsPictures } from "../../../view/motion-picture-rules.js";
-import { powerClip } from "../../../view/power-clips.js";
+import { clipTime, powerClip } from "../../../view/power-clips.js";
 import { handArrivalsFrom } from "../../../view/travel.js";
 import { closingBoxes } from "./closing-boxes.js";
 import { STONE_DECK } from "../../../view/loose-campaign-changes.js";
@@ -156,6 +156,8 @@ export class LooseMotion {
   #plan: LooseMotionPlan | null = null;
   /** Powers left out of the motion being played. */
   readonly #missed = new WeakSet<MotionAct>();
+  /** Where each power goes, settled as it is first drawn: a villain who loses their side to the hit is struck there. */
+  readonly #aimed = new WeakMap<MotionAct, Rect>();
   /** An event held up for a target the last command asked for, however long the pick takes. */
   #heldUp: InstanceId | null = null;
   #using: InstanceId | null = null;
@@ -436,13 +438,13 @@ export class LooseMotion {
         return { id, traits: traitsOf(game, id), name: currentName(game, id) ?? "" };
       },
       cardId: (id) => getInstance(game, id)?.cardId ?? null,
-      power: (id, tone) => {
+      power: (id) => {
         const { role, playerId } = cardFacts(game, landing.game, id);
         const seat = game.players.find((player) => player.playerId === playerId);
         const identityId = (seat && getInstance(game, seat.identity.instanceId)?.cardId) ?? null;
         const card = cardOf(game, id);
         const signature = !!card && "aspect" in card && card.aspect === `hero:${identityId}`;
-        return powerClip({ role, cardId: getInstance(game, id)?.cardId ?? null, identityId, signature }, tone);
+        return powerClip({ role, cardId: getInstance(game, id)?.cardId ?? null, identityId, signature });
       },
       onSide: (id) => landing.frame.sideShapes.has(id),
       seat: landing.model?.perspectiveId ?? null,
@@ -1051,7 +1053,8 @@ export class LooseMotion {
     // Drawn first, so an undone or resumed game has them for its first attack too.
     if (appSession().settings.reducedMotion) releasePowers(this.#scene);
     else {
-      const playing = this.#plan?.acts.flatMap((act) => (act.kind === "power" ? act.clip : [])) ?? [];
+      const playing =
+        this.#plan?.acts.flatMap((act) => (act.kind === "power" && this.#plays(act) ? act.clip : [])) ?? [];
       readyPowers(this.#scene, game, seat, playing);
     }
     const player = game.players.find((each) => each.playerId === seat);
@@ -1420,6 +1423,11 @@ export class LooseMotion {
     return offSide ?? this.#rects.get(id);
   }
 
+  /** It is being played, or its sheet is ready for when it is. */
+  #plays(act: Extract<MotionAct, { kind: "power" }>): boolean {
+    return this.#aimed.has(act) || (!this.#missed.has(act) && powerReady(this.#scene, act.clip));
+  }
+
   /** A power comes out of `card` and does the striking, so the card only leans into it. */
   #sendsPower(card: InstanceId): boolean {
     return this.#plan!.acts.some(
@@ -1434,7 +1442,7 @@ export class LooseMotion {
 
   /** From the card that used it, over the moving cards and under the numbers. */
   #power(act: Extract<MotionAct, { kind: "power" }>): void {
-    const target = this.#struck(act.target);
+    const target = this.#aimed.get(act) ?? this.#struck(act.target);
     if (!target) return;
     // One that was still loading as the motion began would only appear halfway through.
     if (this.#missed.has(act)) return;
@@ -1449,8 +1457,9 @@ export class LooseMotion {
       this.#missed.add(act);
       return;
     }
+    this.#aimed.set(act, target);
     for (const quad of played.quads) this.#add(quad.setDepth(950));
-    this.#placers.push((now) => played.place(now - act.hit));
+    this.#placers.push((now) => played.place(clipTime(act, now)));
   }
 
   #burst(act: Extract<MotionAct, { kind: "burst" }>, still: boolean): void {

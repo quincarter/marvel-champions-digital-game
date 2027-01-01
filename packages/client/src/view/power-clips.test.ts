@@ -6,6 +6,7 @@ import { POWER_ART } from "../art/power-art.js";
 import {
   CHARACTERS,
   clipsOf,
+  clipTime,
   dashLeft,
   FRAME_TIMES,
   MARKS_SHARE,
@@ -45,6 +46,9 @@ describe("the clip of a power", () => {
     if (POWER_ART.size === 0) return;
     for (const clip of clipsOf(CHARACTERS.map(({ identity }) => identity)))
       expect(POWER_ART.has(clip), clip).toBe(true);
+    // What the others leave on the card and the table is a sheet of its own.
+    const bare = [...POWER_ART.keys()].filter((name) => !name.endsWith("-marks") && !POWER_ART.has(`${name}-marks`));
+    expect([...bare].sort()).toEqual(["drs", "groot", "hawkeye", "magneto", "msm", "spider-man-kick", "venom"]);
   });
 
   it("is cut up the way its sheet was made", () => {
@@ -63,26 +67,23 @@ describe("the clip of a power", () => {
   });
 
   it("is the hero's for their attack and events, or a card's own", () => {
-    expect(powerClip(source({}), "damage")).toBe("thor");
-    expect(powerClip(source({ role: "event", cardId: "01088", signature: false }), "damage")).toBe("thor");
-    expect(powerClip(source({ role: "event", cardId: "01005", identityId: "01001a" }), "damage")).toBe(
-      "spider-man-kick",
-    );
-    expect(powerClip(source({}), "threat")).toBeNull();
+    expect(powerClip(source({}))).toBe("thor");
+    expect(powerClip(source({ role: "event", cardId: "01088", signature: false }))).toBe("thor");
+    expect(powerClip(source({ role: "event", cardId: "01005", identityId: "01001a" }))).toBe("spider-man-kick");
   });
 
   it("is the hero's for an upgrade of theirs, not for one anyone can have", () => {
-    expect(powerClip(source({ role: "upgrade", cardId: "06009" }), "damage")).toBe("thor");
-    expect(powerClip(source({ role: "upgrade", cardId: "01090", signature: false }), "damage")).toBeNull();
+    expect(powerClip(source({ role: "upgrade", cardId: "06009" }))).toBe("thor");
+    expect(powerClip(source({ role: "upgrade", cardId: "01090", signature: false }))).toBeNull();
   });
 
   it("is an ally's own, never the hero's", () => {
-    expect(powerClip(source({ role: "ally", cardId: "01066" }), "damage")).toBe("hawkeye");
-    expect(powerClip(source({ role: "ally", cardId: "01002" }), "damage")).toBeNull();
+    expect(powerClip(source({ role: "ally", cardId: "01066" }))).toBe("hawkeye");
+    expect(powerClip(source({ role: "ally", cardId: "01002" }))).toBeNull();
   });
 
   it("is none for a hero it does not know, such as one from a mod", () => {
-    expect(powerClip(source({ cardId: "mod:hero", identityId: "mod:hero" }), "damage")).toBeNull();
+    expect(powerClip(source({ cardId: "mod:hero", identityId: "mod:hero" }))).toBeNull();
     expect(clipsOf(["mod:hero"])).toEqual([]);
   });
 
@@ -143,7 +144,7 @@ describe("where a clip lies", () => {
   ])("dashes out of the card at its start, to strike in time: %s", (_, clip, from, far) => {
     const placed = placeClip(clip, from, far, 900);
     // Thor is there with his hammer raised.
-    const stands = clip === "thor" ? figure(placed, 207, 71) : figure(placed);
+    const stands = clip === "thor" ? figure(placed, 207, 185) : figure(placed);
     const at = (t: number) => ({
       x: stands.x + placed.dash.x * dashLeft(clip, t),
       y: stands.y + placed.dash.y * dashLeft(clip, t),
@@ -151,6 +152,12 @@ describe("where a clip lies", () => {
     expect(at(-POWER_LEAD_MS).x).toBeCloseTo(from.x, 0);
     expect(at(-POWER_LEAD_MS).y).toBeCloseTo(from.y, 0);
     expect(at(-40)).toEqual(stands);
+  });
+
+  it("runs its lead-in faster when there is less time for it, so a dropped hero's figure still sets out from the card", () => {
+    const dropped = { start: 100, hit: 431 };
+    expect([100, 431, 531].map((now) => clipTime(dropped, now))).toEqual([-POWER_LEAD_MS, 0, 100]);
+    expect(clipTime({ start: 260, hit: 820 }, 540)).toBe(-280);
   });
 
   it("leaves its marks upright on the target", () => {

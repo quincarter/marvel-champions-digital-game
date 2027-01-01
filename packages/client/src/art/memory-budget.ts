@@ -37,6 +37,19 @@ export function artBudgetBytes(ios: boolean = smallBudget()): number {
   return (ios ? 128 : 256) * MB;
 }
 
+/**
+ * How the powers' sheets (`scenes/board/loose/power.ts`) are kept: `side` is the size they are scaled down to (null: as
+ * they are, 60 MB each), and `bytes` how much of them is resident at once. The small budgets get half the size, and
+ * Android, whose browser also ends a page that holds too much, three quarters. Each has room for a hero of two clips.
+ */
+export function powerBudget(userAgent: string = globalThis.navigator?.userAgent ?? ""): {
+  readonly side: number | null;
+  readonly bytes: number;
+} {
+  if (smallBudget()) return { side: 2048, bytes: 56 * MB };
+  return /Android/i.test(userAgent) ? { side: 3072, bytes: 96 * MB } : { side: null, bytes: 240 * MB };
+}
+
 /** Baked card faces resident at once. A desktop card at 2x is ~1.2 MB, so the larger budget holds about eighty. */
 export function faceBudgetBytes(ios: boolean = smallBudget()): number {
   return (ios ? 48 : 96) * MB;

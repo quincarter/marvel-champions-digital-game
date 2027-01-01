@@ -152,6 +152,9 @@ async function bakeOnMain(
  * `forPage` is for a canvas put on the page itself rather than handed to Phaser: it is always a plain 2D canvas. A
  * `bitmaprenderer` canvas on screen crashed the Android app's WebView (158, Vulkan, a Pixel) on its first draw: the
  * RenderThread died on a SIGTRAP in WebView's Vulkan draw, right after the Title art arrived (PR #1093).
+ *
+ * `patience` is how long this one may take before the worker counts as stuck: the worker downloads it too, and a file
+ * of several megabytes takes a phone longer than a card picture does.
  */
 export async function decodedBakedPicture(
   url: string,
@@ -159,8 +162,9 @@ export async function decodedBakedPicture(
   gray: boolean,
   pixelate?: PixelateCrop,
   forPage: boolean = false,
+  patience: number = BAKE_WORKER_TIMEOUT_MS,
 ): Promise<HTMLCanvasElement | null> {
-  return bake(url, slot, gray, pixelate, forPage, false);
+  return bake(url, slot, gray, pixelate, forPage, false, patience);
 }
 
 /** A card scan baked for the table (`art/card-art.ts`): as `decodedBakedPicture`, its corners rounded when asked. */
@@ -175,6 +179,7 @@ async function bake(
   pixelate: PixelateCrop | undefined,
   forPage: boolean,
   rounded: boolean,
+  patience: number = BAKE_WORKER_TIMEOUT_MS,
 ): Promise<HTMLCanvasElement | null> {
   const baker = bakeWorker();
   if (!baker) return bakeOnMain(url, slot, gray, pixelate, rounded);
@@ -186,14 +191,14 @@ async function bake(
     const expire = (): void => {
       if (worker === baker && answers !== heard) {
         heard = answers;
-        timer = setTimeout(expire, BAKE_WORKER_TIMEOUT_MS);
+        timer = setTimeout(expire, patience);
         return;
       }
       pending.delete(id);
       resolve(UNAVAILABLE);
       if (worker === baker) retireWorker();
     };
-    timer = setTimeout(expire, BAKE_WORKER_TIMEOUT_MS);
+    timer = setTimeout(expire, patience);
     pending.set(id, (reply) => {
       clearTimeout(timer);
       resolve(reply);

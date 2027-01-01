@@ -1,11 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GameState, PlayerId } from "@mc/engine";
 
-const pictures = vi.hoisted(() => ({ ensurePictureLoaded: vi.fn(), releasePicture: vi.fn() }));
+const pictures = vi.hoisted(() => ({
+  ensurePictureLoaded: vi.fn(),
+  ensureBakedPictureLoaded: vi.fn(),
+  releasePicture: vi.fn(),
+  bakedKeyOf: (picture: { key: string }, slot: { width: number }) => `${picture.key}@${slot.width}`,
+}));
 vi.mock("../../../art/pictures.js", () => pictures);
 vi.mock("../../../art/power-art.js", () => ({
   POWER_ART: new Map(
-    ["thor", "thor-marks", "hawkeye", "iron-man", "iron-man-marks"].map((name) => [
+    ["thor", "thor-marks", "hawkeye", "hawkeye-marks", "iron-man", "iron-man-marks"].map((name) => [
       name,
       { key: `art/powers/${name}`, url: `mcart:powers/${name}.webp` },
     ]),
@@ -36,6 +41,7 @@ describe("the sheets of the powers", () => {
   afterEach(() => {
     releasePowers(scene);
     vi.clearAllMocks();
+    vi.unstubAllGlobals();
     setInstalledArt({});
   });
 
@@ -72,6 +78,36 @@ describe("the sheets of the powers", () => {
     expect(released()).toEqual([]);
   });
 
+  it.each([
+    [
+      "half-size",
+      "an iPhone",
+      2048,
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1",
+    ],
+    ["half-size", "the Linux app", 2048, "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 Safari/605.1.15"],
+    [
+      "three-quarter-size",
+      "an Android phone",
+      3072,
+      "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36",
+    ],
+  ])("keeps %s sheets on %s, as far as its budget goes", (_size, _device, side, userAgent) => {
+    vi.stubGlobal("navigator", { userAgent, maxTouchPoints: 0 });
+    install("thor", "thor-marks", "hawkeye", "hawkeye-marks", "iron-man", "iron-man-marks");
+    readyPowers(scene, game("p2"), p1);
+    expect(loaded()).toEqual([]);
+    const baked = pictures.ensureBakedPictureLoaded.mock.calls.map(([, { url }, { width }]) => [url, width]);
+    expect(baked).toEqual([
+      ["asset://thor.webp", side],
+      ["asset://thor-marks.webp", side / 2],
+      ["asset://iron-man.webp", side],
+      ["asset://iron-man-marks.webp", side / 2],
+    ]);
+    readyPowers(scene, game("p1"), p1);
+    expect(released()).toEqual([`art/powers/iron-man@${side}`, `art/powers/iron-man-marks@${side / 2}`]);
+  });
+
   it("lets them all go as the table closes", () => {
     install("thor", "thor-marks");
     readyPowers(scene, game("p1"), p1);
@@ -88,7 +124,7 @@ describe("the sheets of the powers", () => {
     }
     const drawn: Quad[] = [];
     const table = {
-      textures: { exists: () => true },
+      textures: { exists: () => true, get: () => ({ source: [{ width: 3960, height: 3942 }] }) },
       scale: { gameSize: { width: 1440, height: 900 } },
       add: {
         shader: (config: { setupUniforms: (set: (name: string, value: unknown) => void) => void }) => {

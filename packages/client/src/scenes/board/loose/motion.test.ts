@@ -709,6 +709,29 @@ describe("a second deck's card in flight", () => {
       powers.playPower.mockReturnValue(null);
     });
 
+    it("keeps its power on the place it set out for, though the blow costs the villain their side of the table", () => {
+      powers.playPower.mockClear();
+      powers.readyPowers.mockClear();
+      powers.playPower.mockReturnValue({ quads: [], place: () => undefined });
+      const { motion } = table();
+      const frame = { ...attacking(art()), sideShapes: new Map([["minion", []]]) } as unknown as BoardFrame;
+      motion.land(events, hawkeye, { frame, model: before, game: hawkeye });
+      // Ready before it is first drawn: its sheet is not let go, whatever became of the ally.
+      powers.powerReady.mockReturnValue(true);
+      motion.preload({ ...hawkeye, players: [] }, "p1" as never);
+      expect(powers.readyPowers).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "p1", ["hawkeye"]);
+      powers.powerReady.mockReturnValue(false);
+      motion.render(frame);
+      const small = new Map([["minion", { x: 600, y: 100, width: 100, height: 60 }]]);
+      motion.render({ ...frame, sideShapes: new Map(), hitRects: small } as unknown as BoardFrame);
+      const targets = powers.playPower.mock.calls.map((call: unknown[]) => call[3]);
+      expect(targets).toEqual([deckBox, deckBox]);
+      // And its sheet is held until it is over.
+      motion.preload({ ...hawkeye, players: [] }, "p1" as never);
+      expect(powers.readyPowers).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "p1", ["hawkeye"]);
+      powers.playPower.mockReturnValue(null);
+    });
+
     it("sends its power from where the card is when it sets out", () => {
       powers.playPower.mockClear();
       const { motion } = table();
@@ -720,7 +743,9 @@ describe("a second deck's card in flight", () => {
       motion.land(events, hawkeye, { frame, model: before, game: hawkeye });
       motion.render(frame);
       expect(powers.playPower).toHaveBeenCalledWith(expect.anything(), "hawkeye", { x: 90, y: 570 }, deckBox);
-      // Still loading as it began: not tried again halfway through.
+      // Still loading as it began: not tried again halfway through, nor does its sheet push out one that is ready.
+      motion.preload({ ...hawkeye, players: [] }, "p1" as never);
+      expect(powers.readyPowers).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "p1", []);
       motion.render(frame);
       expect(powers.playPower).toHaveBeenCalledTimes(1);
     });

@@ -111,7 +111,8 @@ export function ensurePictureLoaded(scene: Phaser.Scene, picture: Picture, onRea
  * `ensurePictureLoaded` for a copy of the picture baked for the slot it is drawn in (`graySlotOf`, device pixels),
  * off the main thread (`art/picture-bake-client.ts`): scaled to that size (issue #722), so a small tile doesn't upload
  * a 2400 x 3600 picture, and gray when `gray` (issue #716), so a locked tile draws without a filter re-rendering it
- * every frame. Returns the baked texture's key (`bakedKeyOf`).
+ * every frame. `patience` is for a file that takes long to download (`decodedBakedPicture`). Returns the baked
+ * texture's key (`bakedKeyOf`).
  */
 export function ensureBakedPictureLoaded(
   scene: Phaser.Scene,
@@ -119,6 +120,7 @@ export function ensureBakedPictureLoaded(
   slot: Size,
   gray: boolean,
   onReady: () => void,
+  patience?: number,
 ): string | null {
   const exact = bakedKeyOf(picture, slot, gray);
   if (!scene.textures.exists(exact)) {
@@ -130,7 +132,12 @@ export function ensureBakedPictureLoaded(
   }
   const url = resolveArtUrl(picture.url);
   if (url === null) return null;
-  return ensureTextureLoaded(scene, exact, () => decodedBakedPicture(url, slot, gray), onReady);
+  return ensureTextureLoaded(
+    scene,
+    exact,
+    () => decodedBakedPicture(url, slot, gray, undefined, false, patience),
+    onReady,
+  );
 }
 
 /** The key of a copy of `picture` already loaded that covers `slot`: a larger bucket's, or (in color) the original. */

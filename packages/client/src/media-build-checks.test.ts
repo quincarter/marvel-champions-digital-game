@@ -33,11 +33,13 @@ describe("checkMediaChecksums", () => {
     { name: "card-art-es-fill", group: "card-art-es", dir: "assets/card-art-locales/es/bundles", sha256: undefined },
     { name: "card-art-v2", group: "card-art-v2", dir: "assets/card-art/bundles/cards-v2", sha256: undefined },
     { name: "soundtrack", group: "music", dir: "music/soundtrack" },
+    { name: "art-title", group: "art", dir: "art/title" },
+    { name: "art-powers", group: "art", dir: "art/powers" },
     { name: "archive", group: "archive", dir: "assets/archive" },
   ];
 
-  it("names the bundles without a checksum, ignoring the soundtrack copy and groups the app does not download", () => {
-    expect(bundlesWithoutChecksum(bundles)).toEqual(["card-art-es-fill", "card-art-v2"]);
+  it("names the bundles without a checksum, ignoring what comes with the app and groups it does not download", () => {
+    expect(bundlesWithoutChecksum(bundles)).toEqual(["card-art-es-fill", "card-art-v2", "art-powers"]);
   });
 
   it("throws on a strict (unbundled) build and only warns otherwise", () => {

@@ -343,6 +343,23 @@ describe("loose card motion", () => {
     const power = (): string => "thor";
     const powers = (made: ReturnType<typeof plan>) => actsOf(made?.acts, "power");
 
+    it("plays for the damage of a card that first removes threat", () => {
+      const list = events(
+        played("kick"),
+        { type: "threatRemoved", sourceInstanceId: "hero", schemeInstanceId: "scheme", amount: 1 },
+        damage("hero", "villain"),
+      );
+      expect(powers(plan(list.slice(0, 2), { power }))).toEqual([]);
+      expect(powers(plan(list, { power })).map((act) => act.target)).toEqual(["villain"]);
+    });
+
+    it("leaves out one that the longest motion would cut short", () => {
+      const list = events(damage("hero", "minion"), damage("ally", "a"), damage("ally2", "b"), damage("ally3", "c"));
+      const made = plan(list, { power, dropped: id("hero") });
+      expect(actsOf(made?.acts, "lunge").map((act) => act.card)).toEqual(["hero", "ally", "ally2", "ally3"]);
+      expect(powers(made).map((act) => act.card)).toEqual(["hero", "ally", "ally2"]);
+    });
+
     it("lands with the lunge, without moving the hit", () => {
       const list = events(exhausted("hero"), damage("hero", "villain"));
       const [lunge] = actsOf(plan(list)!.acts, "lunge");
