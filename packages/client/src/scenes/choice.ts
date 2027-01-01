@@ -3333,7 +3333,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       choiceSheetNoteOf(game, choice, deps),
       // One press answers a single pick: its cards say what each comes to, and nothing is picked to count.
       many ? local?.note(this.#selected) : null,
-      spending ? (sheet?.note ?? label) : null,
+      sheet?.note ?? null,
       count
         ? null
         : ask?.count ||

@@ -7,8 +7,8 @@
  *   HYDRA minion.
  * - `"target"`: the same thwart, answered with Turn the Tide (15015): 3 damage to an enemy, one of them engaged with
  *   the other player, whose cards the table does not draw.
- * - `"target-many"`: the same with six HYDRA minions on the other player, too many enemies for the box to say what each
- *   pick comes to.
+ * - `"target-many"`: the same with six HYDRA minions on the other player, which a desktop's table still lights where
+ *   they lie.
  * - `"apartment"`: Jessica Drew's Apartment (04034) searches the top five cards of the deck for one that may be taken,
  *   as the Human Torch community pack's Ignition does.
  * - `"mixed"`: Parental Guidance (27003) offers the events of the hand and of the discard pile together.

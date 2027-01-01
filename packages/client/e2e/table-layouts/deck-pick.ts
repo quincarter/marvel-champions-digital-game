@@ -137,6 +137,26 @@ function flyoutsAt(layout: Layout, size: Size) {
   });
 }
 
+/** Eight enemies, seven of them another player's: each is lit where it lies and answers by itself. */
+function crowdAt(layout: Layout, size: Size) {
+  test(`a crowd of enemies is lit where it lies at ${size.width}x${size.height}`, async ({ page }) => {
+    test.setTimeout(150_000);
+    const errors = trackPageErrors(page);
+    await open(page, layout, "target-many", size, "flyout");
+    const offered = await offeredOf(page);
+    expect(offered.length).toBe(9);
+    for (const id of offered) expectOnScreen(page, await cardRect(page, id), "an enemy");
+    expect(await stop(page, "confirm"), "no cards out to confirm").toBeNull();
+    const last = offered.at(-1)!;
+    await press(page, last);
+    await waitFor(
+      () => gameFacts<boolean>(page, `(s) => (s.game.instances["${last}"]?.damage ?? 9) > 0`),
+      "the damage dealt by the press alone",
+    );
+    expect(errors).toEqual([]);
+  });
+}
+
 /** With motion on, a searched deck is seen shuffled when the search is over, and not before. */
 function shuffledAt(layout: Layout, size: Size) {
   test.describe("with motion on", () => {
@@ -304,6 +324,8 @@ export function deckPickTests(layout: Layout): void {
   flyoutsAt(layout, { width: 1440, height: 900 });
   flyoutsAt(layout, { width: 1024, height: 768 });
   resizedFrom(layout, { width: 1440, height: 900 }, { width: 1180, height: 820 });
+  crowdAt(layout, { width: 1440, height: 900 });
+  crowdAt(layout, { width: 1024, height: 768 });
   shuffledAt(layout, { width: 1440, height: 900 });
   lookAt(layout, { width: 1440, height: 900 });
   coveredAt(layout, { width: 1440, height: 900 });
