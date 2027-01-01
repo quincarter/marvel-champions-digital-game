@@ -1,5 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
-import { BaseStyles, type ControlGlyph } from "@mc/ui";
+import { BaseStyles, type ControlGlyph, tapped } from "@mc/ui";
 import { withGlyph } from "../media-glyph.js";
 import { MediaStepStyles } from "../media-setup.styles.js";
 import { MEDIA_MOBILE_EVENT, MEDIA_PLAY_EVENT, MEDIA_RETRY_EVENT, type MediaSplashPart } from "../media-setup.types.js";
@@ -133,11 +133,17 @@ export class McMediaSplash extends LitElement {
                 <span>${this.failure}</span>
                 ${
                   this.waiting
-                    ? html`<button data-stop="mobile" @click=${() => this.#say(MEDIA_MOBILE_EVENT)}>
+                    ? html`<button
+                        data-stop="mobile"
+                        ${tapped(() => this.#say(MEDIA_MOBILE_EVENT), undefined, { click: true })}
+                      >
                         ${this.mobileLabel}
                       </button>`
                     : this.retryLabel
-                      ? html`<button data-stop="retry" @click=${() => this.#say(MEDIA_RETRY_EVENT)}>
+                      ? html`<button
+                          data-stop="retry"
+                          ${tapped(() => this.#say(MEDIA_RETRY_EVENT), undefined, { click: true })}
+                        >
                           ${this.retryLabel}
                         </button>`
                       : nothing
@@ -147,7 +153,7 @@ export class McMediaSplash extends LitElement {
         }
       </div>
       <div slot="foot" class="actions">
-        ${withGlyph(this.confirmGlyph, html`<button class="quiet" data-stop="play" @click=${() => this.#say(MEDIA_PLAY_EVENT)}>${this.play} ▸</button>`)}
+        ${withGlyph(this.confirmGlyph, html`<button class="quiet" data-stop="play" ${tapped(() => this.#say(MEDIA_PLAY_EVENT), undefined, { click: true })}>${this.play} ▸</button>`)}
         <span class="small">${this.playNote}</span>
       </div>
     </mc-media-frame>`;

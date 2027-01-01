@@ -94,6 +94,19 @@ describe("mc-table-choice", () => {
     expect(shown(el).getAttribute("src")).toBe("two-wide.webp");
   });
 
+  it("picks a row on a finger's tap, and not on the click a lift on the step before sends (#1831)", async () => {
+    const el = await mount();
+    const row = all(el, "[data-stop='table:one']")[0]!;
+    row.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, detail: 1 }));
+    await el.updateComplete;
+    expect(pickedOf(el), "the click a lift elsewhere sends").toBe("table:two");
+    const at = { bubbles: true, composed: true, clientX: 5, clientY: 5, pointerId: 1, button: 0 };
+    row.dispatchEvent(new PointerEvent("pointerdown", at));
+    row.dispatchEvent(new PointerEvent("pointerup", at));
+    await el.updateComplete;
+    expect(pickedOf(el)).toBe("table:one");
+  });
+
   it("marks the picked row as the one focus starts on", async () => {
     const el = await mount();
     const first = () => all(el, "[data-first-stop]").map((row) => row.dataset.stop);
